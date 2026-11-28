@@ -1,0 +1,79 @@
+# How the model reaches long context: approach (Lab 5, lead addition 11)
+
+**Author:** Vardhan Walavalkar · GitHub: @vpw · Team 5 (Architecture, core member). Draft approach note; the plan, tests and evidence follow in this PR.
+
+**Brief item (Team 5, lead addition 11):** "Context. Plan how the model reaches long context (the position-free recalibration phase, a longer-sequence stage, or both). Which stage trains at which length?"
+
+## Scope and split
+
+- **#891 (Deepjyoti)** owns the length schedule: which stage is at 2,048 and 4,096, what changes at each switch, the packing link, and the speed-up review. This note takes #891's stages as given and does not restate them.
+- **Design task 5b (Shivanshu)** owns *when* DroPE is introduced: the fraction of the token budget, the recalibration tokens, the learning rate. He said on 28 Nov that the timing is neither chosen nor measured. **This note does not choose them.** It lists what the sources say and what a test would need.
+- **This note** owns the path from the training length to a longer usable context: the options, what each costs the trainer and loader, the evaluation that would tell them apart, and what is missing from the code today.
+- #825 (`docs/long_context_plan.md`) is the base: start at 2,048, extend to 4,096 first, defer 8,192. Its Week 3 SmolLM-135M test is the only context-extension measurement in the repo.
+
+## What it delivers (in this PR, by Wed 2 Dec 07:00 IST)
+
+1. An options table: (a) RoPE scaling (YaRN or NTK) with no training, (b) a longer-sequence training stage, (c) DroPE recalibration, (d) a combination. For each: compute cost, code needed in the G5 trainer and loader, risk, and the evidence for it, with every number marked **measured here / cited from a source / estimated**.
+2. A recommended ordering for the main run at "the production scale TSAI sets", with the condition under which each stage is skipped.
+3. The long-context test, defined so a reviewer can run it: a synthetic needle test at 2x, 4x and 8x the training length, plus short-context bits per byte on the frozen held-out bytes. The frozen held-out set has only 15 documents of 4,096 tokens or more (#825), so it cannot decide this by itself.
+4. A small-model test plan at 49M to 100M parameters (100M to 500M tokens, at least 2 seeds, same held-out bytes, tokens per second and peak memory reported), with the gradient-coverage check of #953 on every fast-path arm.
+
+## What I found in the code today (measured here, `upstream/main` 493e8da3)
+
+| Question | Answer | How to check |
+|---|---|---|
+| Can the G5 model run with no position signal? | Almost. `GQA.rotary` with `rotary_fraction: 0` has `rotary_dim = 0` and returns its input unchanged, so the layer is position-free. But `week2/config.py` `validate()` rejects it: "rotary_fraction must be 0.5 or 1.0". | Build a `LanguageModel` with `rotary_fraction=0.0`; `validate(config)` returns that error; `rotary(x)` is the identity. |
+| Is the position-free model still order-aware? | Yes, through the causal mask: the last-position logits change when the earlier tokens are permuted. (Expected for a causal decoder; it is why NoPE works at all.) | Same build; compare `model(ids)[0,-1]` for a permuted prefix. |
+| Does the attention have QK-norm? | No. `GQA` has no query/key normalisation. | `grep -n "norm" harness/week2/model.py` shows only the block RMSNorms and the final norm. |
+| Does the trainer need a position-free switch beyond that? | The documented arm `attn3_prope_half.yaml` uses `rotary_fraction: 0.5`; there is no arm with no positions and no recalibration schedule. | `ls configs/arms`. |
+
+So the first code change a DroPE test needs is small: allow `rotary_fraction: 0` (or a `position: none` switch) in `validate()`, and add optional QK-norm to `GQA` behind a flag that defaults to off, so dry run 2's arm and its hashes do not change. I will test that default-off claim with the gradient-coverage check and the existing eager/SDPA tests, and I will not touch `dryrun2.yaml`.
+
+## What the sources say (cited, not measured here)
+
+Provenance: the numbers below were read from the papers' HTML by a fetch tool. "Table" rows were read verbatim; rows marked *(summary)* came from a model summary of the page and must be checked against the paper before anyone relies on them.
+
+**DroPE (Gelberg et al., arXiv 2512.12167).**
+- Recipe: take a RoPE-pretrained model, remove the positional embedding, continue training for a short recalibration phase "performed at the original context length". QK-norm is used during recalibration; softmax temperature scaling is applied only at evaluation on longer inputs *(summary)*.
+- Budgets *(summary)*: SmolLM-360M recalibrated with 30B, 60B and 120B tokens out of about 600B pretraining; SmolLM-1.7B 20B tokens (2% of 1T); Llama2-7B 20B tokens (0.5% of 4T). The paper does not state the 5/10/20% fractions; those are my arithmetic on the first set.
+- When to drop *(summary, App. D.1)*: validation perplexity 23.77 if dropped at step 0 (NoPE), 22.42 at 8K, 21.73 at 14K, 21.72 for RoPE with no drop, so later is better in that from-scratch setup (about 494M parameters, 1,024-token context).
+- Needle test at 2x / 4x / 8x of the training length, SmolLM, Table 10 (verbatim): RoPE-NTK 29.84 / 14.37 / 7.19; YaRN 48.25 / 25.62 / 12.18; LongRoPE2 44.20 / 26.20 / 16.45; DroPE 74.92 / 55.00 / 52.20.
+- Open conflict inside the paper: the main text gives a peak learning rate of 1e-3 (summary), App. D.3 says the default is 3e-4 (verbatim), and Table 11 shows that 1e-3 without QK-norm is much worse than with it (6.334 vs 2.496 loss, verbatim). The learning rate is a decision for 5b, and this conflict is a reason to test it, not to copy it.
+- Validated up to 7B on RoPE transformers *(verbatim, intro)*. No source tests it on a 30B or 100B sparse MoE.
+
+**LightningLM report (arXiv 2606.07404), the course's own reference.**
+- Contexts (verbatim abstract and Table 16): early stages (2B, 5B) at 4,096; the 9B and 120B stages at 8,192. A schedule of two lengths, not a smooth curriculum.
+- DroPE *(summary)*: not used for 2B or 5B; switched on at 9B at step 53,708 with QK-norm, with about 2,800 steps of recalibration before the anneal; on throughout at 120B.
+- Long-context reach was **not measured** in that report *(summary)*; its evaluation is held-out loss by domain. So it is evidence that the recipe trains, not that it extends context.
+
+**This repo (#616, measured).** SmolLM-135M with no training: 4K input with original RoPE gives NLL 7.125; with static YaRN x2, 1.696; native 2K, 1.674. Three OpenWebMath documents, 512 targets each. It says YaRN removes the failure and does not show a gain from the extra prefix.
+
+## Draft option table (to be filled with the tests, not yet decided)
+
+| Option | Needs from trainer/loader | Cost | Evidence today | Main risk |
+|---|---|---|---|---|
+| (a) YaRN or NTK scaling at inference, no training | A rotary scale factor in `GQA.rotary` | none | #616: removes the 4K failure on a 135M model; no multilingual or MoE result | short-context penalty (+0.021 NLL in #616); no gain from the prefix |
+| (b) Longer-sequence training stage (4,096, later 8,192) | Re-pack at the new length (#890), same tokens per step, per-document `pos_ids` | attention cost per row; with packing the padding part disappears (#831) | schedule and costs in #825 and #891 | needs long same-document examples in the target languages; #825 finds the science tail is long, the Indic tail is not |
+| (c) DroPE recalibration | position-free switch, optional QK-norm, a recalibration stage at the last training length | 0.5% to 20% of pretraining tokens in the cited runs, scale-dependent | Table 10 above, from 360M to 7B dense | not tested on MoE with KAS input; learning rate and fraction unresolved (5b) |
+| (d) (b) then (c) | all of the above | sum | LightningLM does this at 9B and 120B, unevaluated at long context | cannot be separated without a test |
+
+## Small-model test plan (49M to 100M, not run)
+
+Arms, one change at a time, same data order, at least 2 seeds, same held-out bytes: RoPE baseline; RoPE plus YaRN at evaluation; RoPE with a 4K stage; RoPE then DroPE recalibration (QK-norm on and off); and the DroPE fraction at two values, supplied by 5b. Each arm reports bits per byte at the training length, the needle score at 2x/4x/8x, tokens per second, peak memory and the recalibration cost in tokens. Each fast-path arm also reports the gradient-coverage lists (#953). A rejected arm with numbers is a result.
+
+## What it needs from others
+
+Shivanshu (5b): the DroPE fraction, recalibration tokens and learning rate to test, or the statement that I may sweep two values. Deepjyoti (#891, #890): the stage table and the `pos_ids` field. Team 9: a long-context held-out set or approval of the synthetic needle. Team 6: loader limits at 8,192. Team 7: the memory budget at 4,096 and 8,192.
+
+## What it cannot tell
+
+Scale, depth and the data mix. A 49M to 100M dense or small-MoE test says nothing certain about a 30B or 100B model, and LightningLM's own long-context reach is unmeasured. Nothing here sets a production model size; that stays with TSAI.
+
+## Plan and dates
+
+| Step | What | By |
+|---|---|---|
+| 1 | This approach note, then the position-free switch and default-off QK-norm with tests | Sun 29 Nov |
+| 2 | Needle test and the two cheap arms (RoPE baseline, YaRN at evaluation) at 49M | Mon 30 Nov (70%) |
+| 3 | DroPE arms with 5b's values, options table filled, recommendation | Tue 1 Dec |
+| 4 | Final note with evidence | Wed 2 Dec, 07:00 IST |
