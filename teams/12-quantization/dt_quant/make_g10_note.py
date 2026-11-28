@@ -38,7 +38,7 @@ def render(res: dict, a) -> str:
              f"python teams/12-quantization/dt_quant/dt_on_quantized.py --model {args['model']}"
              + (f" --revision {args['revision']}" if args.get('revision') not in (None, 'None') else "")
              + f" --out results.json --arms {args['arms']} --steps {args['steps']} --batch {args['batch']} --micro {args['micro']} --length {args['length']} "
-             f"--train-windows {args['train_windows']} --test-windows {args['test_windows']} --lr {args['lr']} --seed {args['seed']} --device cuda",
+             f"--train-windows {args['train_windows']} --test-windows {args['test_windows']} --lr {args['lr']} --seed {args['seed']} --device cuda" + (" --grad-check" if str(args.get('grad_check')) == "True" else ""),
              "```", f"On Kaggle: G12 notebook `dt_on_quantized.ipynb` version `{a.notebook_version}`. G12 PR: {a.pr}. Raw output: `results.json`.", "",
              "| Arm | Held-out NLL | Paired change vs same-format base (95% interval) | Deleted (% of targeted) | Prior-deleted at init | Weights stored (GB) | DT state (GB) | Peak CUDA (GB) | Train (s) |",
              "|---|---:|---|---:|---:|---:|---:|---:|---:|"]
@@ -56,6 +56,13 @@ def render(res: dict, a) -> str:
         lines += ["", "Direct comparison with DT on the unquantized base (paired, 95% interval): "
                   + "; ".join(f"`{k}` {v['mean_diff']:+.4f} [{v['ci95'][0]:+.4f}, {v['ci95'][1]:+.4f}]" for k, v in paired.items() if k in ("dt_q8_0-dt", "dt_q4_0-dt"))
                   + "."]
+    then = [(k, v) for k, v in paired.items() if k in ("dt_then_q8_0-dt_q8_0", "dt_then_q4_0-dt_q4_0")]
+    if then:
+        lines += ["", "DT first and quantize the baked weights after, against DT learned on the quantized base (paired; a positive change means the baked model is worse): "
+                  + "; ".join(f"`{k}` {v['mean_diff']:+.4f} [{v['ci95'][0]:+.4f}, {v['ci95'][1]:+.4f}]" for k, v in then) + "."]
+    if any(k.startswith("dt") and k.endswith("-base") or "-base_" in k for k in paired):
+        lines += ["", "The change against the same-format base mixes two things: the mask is trained on wikitext-2 training windows and scored on held-out wikitext-2 windows, so it includes adaptation to that text as well as the effect of deleting "
+                  "weights. It is not a claim that deletion improves the model; the comparisons that isolate the quantized base are the two above."]
     gc = res.get("grad_coverage")
     gc_text = ""
     if gc:
