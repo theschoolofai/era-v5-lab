@@ -1,0 +1,14 @@
+person well-known: 2000 returned, 1998 labels kept
+  HTTP 429, retry 1 of 3 in 30 s
+  HTTP 500, retry 2 of 3 in 60 s
+  HTTP 429, retry 3 of 3 in 90 s
+person less-known: 2000 returned, 1998 labels kept
+place well-known: 2000 returned, 2000 labels kept
+  HTTP 429, retry 1 of 3 in 30 s
+place less-known: 2000 returned, 1988 labels kept
+organisation well-known: 2000 returned, 1989 labels kept
+organisation less-known: 2000 returned, 1981 labels kept
+11,893 names -> out/ke2_r4
+real 290.03
+user 0.34
+sys 0.05

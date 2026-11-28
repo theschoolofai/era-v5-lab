@@ -1,0 +1,78 @@
+{
+  "request": "KE2 (Team 4) R4, Team 1's part: English names (people, places, organisations)",
+  "endpoint": "https://qlever.cs.uni-freiburg.de/api/wikidata",
+  "endpoint_snapshot": {
+    "name_index": "Complete Wikidata, TTL from https://dumps.wikimedia.org/wikidatawiki/entities (latest-all.ttl.bz2 from 10.08.2026 munged, latest-lexemes.ttl.bz2 from 07.08.2026), updated LIVE",
+    "git_hash_index": "ed5ca93"
+  },
+  "fetched_utc": "2026-11-28T18:45:54Z",
+  "licence": "CC0-1.0 (Wikidata)",
+  "per_tier": 2000,
+  "queries": [
+    {
+      "type": "person",
+      "tier": "well-known",
+      "query": "PREFIX wd: <http://www.wikidata.org/entity/>\nPREFIX wdt: <http://www.wikidata.org/prop/direct/>\nPREFIX wikibase: <http://wikiba.se/ontology#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT DISTINCT ?item ?label ?sl WHERE {\n  VALUES ?class { wd:Q5 }\n  ?item wdt:P31 ?class .\n  ?item wikibase:sitelinks ?sl . \n  ?item rdfs:label ?label . FILTER(LANG(?label) = \"en\")\n} ORDER BY DESC(?sl) ?item LIMIT 2000",
+      "sha256": "f4e6a9a49b52de9356126cc740ff3680965d13cffc07e8fb99d475e131c2c6a4",
+      "rows_returned": 2000,
+      "rows_kept": 1998
+    },
+    {
+      "type": "person",
+      "tier": "less-known",
+      "query": "PREFIX wd: <http://www.wikidata.org/entity/>\nPREFIX wdt: <http://www.wikidata.org/prop/direct/>\nPREFIX wikibase: <http://wikiba.se/ontology#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT DISTINCT ?item ?label ?sl WHERE {\n  VALUES ?class { wd:Q5 }\n  ?item wdt:P31 ?class .\n  ?item wikibase:sitelinks ?sl . FILTER(?sl >= 5 && ?sl <= 10)\n  ?item rdfs:label ?label . FILTER(LANG(?label) = \"en\")\n} ORDER BY MD5(STR(?item)) ?item LIMIT 2000",
+      "sha256": "fd8ede1075ae1e48fe69ae83b495adb48aa5a949c31791f68afa095b8666e10a",
+      "rows_returned": 2000,
+      "rows_kept": 1998
+    },
+    {
+      "type": "place",
+      "tier": "well-known",
+      "query": "PREFIX wd: <http://www.wikidata.org/entity/>\nPREFIX wdt: <http://www.wikidata.org/prop/direct/>\nPREFIX wikibase: <http://wikiba.se/ontology#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT DISTINCT ?item ?label ?sl WHERE {\n  VALUES ?class { wd:Q486972 wd:Q6256 wd:Q56061 wd:Q811979 }\n  ?item wdt:P31/wdt:P279* ?class .\n  ?item wikibase:sitelinks ?sl . \n  FILTER NOT EXISTS { VALUES ?not { wd:Q5 wd:Q192350 wd:Q15217609 wd:Q245016 } ?item wdt:P31/wdt:P279* ?not }\n  ?item rdfs:label ?label . FILTER(LANG(?label) = \"en\")\n} ORDER BY DESC(?sl) ?item LIMIT 2000",
+      "sha256": "138e52502d6a213f9159e401d1d49beaadd71aa568241b6f50a0bef0c1b924f8",
+      "rows_returned": 2000,
+      "rows_kept": 2000
+    },
+    {
+      "type": "place",
+      "tier": "less-known",
+      "query": "PREFIX wd: <http://www.wikidata.org/entity/>\nPREFIX wdt: <http://www.wikidata.org/prop/direct/>\nPREFIX wikibase: <http://wikiba.se/ontology#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT DISTINCT ?item ?label ?sl WHERE {\n  VALUES ?class { wd:Q486972 wd:Q6256 wd:Q56061 wd:Q811979 }\n  ?item wdt:P31/wdt:P279* ?class .\n  ?item wikibase:sitelinks ?sl . FILTER(?sl >= 5 && ?sl <= 10)\n  FILTER NOT EXISTS { VALUES ?not { wd:Q5 wd:Q192350 wd:Q15217609 wd:Q245016 } ?item wdt:P31/wdt:P279* ?not }\n  ?item rdfs:label ?label . FILTER(LANG(?label) = \"en\")\n} ORDER BY MD5(STR(?item)) ?item LIMIT 2000",
+      "sha256": "cd5b95a6253581af378c10b78206cb1e80205432c675e0e882c26481febbc7de",
+      "rows_returned": 2000,
+      "rows_kept": 1988
+    },
+    {
+      "type": "organisation",
+      "tier": "well-known",
+      "query": "PREFIX wd: <http://www.wikidata.org/entity/>\nPREFIX wdt: <http://www.wikidata.org/prop/direct/>\nPREFIX wikibase: <http://wikiba.se/ontology#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT DISTINCT ?item ?label ?sl WHERE {\n  VALUES ?class { wd:Q4830453 wd:Q783794 wd:Q484652 wd:Q7278 wd:Q3918 wd:Q2385804 wd:Q163740 wd:Q476028 wd:Q215380 wd:Q327333 wd:Q31855 wd:Q33506 wd:Q1530022 wd:Q15911314 }\n  ?item wdt:P31/wdt:P279* ?class .\n  ?item wikibase:sitelinks ?sl . \n  FILTER NOT EXISTS { VALUES ?not { wd:Q5 wd:Q486972 wd:Q6256 wd:Q56061 wd:Q811979 wd:Q7275 wd:Q3024240 wd:Q1048835 wd:Q82794 wd:Q3917681 wd:Q640506 wd:Q15217609 wd:Q17524420 } ?item wdt:P31/wdt:P279* ?not }\n  ?item rdfs:label ?label . FILTER(LANG(?label) = \"en\")\n} ORDER BY DESC(?sl) ?item LIMIT 2000",
+      "sha256": "85c77772459593c9bf77ef067b58c14606fd5f26e1781c75cb59d72a4f350a1c",
+      "rows_returned": 2000,
+      "rows_kept": 1989
+    },
+    {
+      "type": "organisation",
+      "tier": "less-known",
+      "query": "PREFIX wd: <http://www.wikidata.org/entity/>\nPREFIX wdt: <http://www.wikidata.org/prop/direct/>\nPREFIX wikibase: <http://wikiba.se/ontology#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT DISTINCT ?item ?label ?sl WHERE {\n  VALUES ?class { wd:Q4830453 wd:Q783794 wd:Q484652 wd:Q7278 wd:Q3918 wd:Q2385804 wd:Q163740 wd:Q476028 wd:Q215380 wd:Q327333 wd:Q31855 wd:Q33506 wd:Q1530022 wd:Q15911314 }\n  ?item wdt:P31/wdt:P279* ?class .\n  ?item wikibase:sitelinks ?sl . FILTER(?sl >= 5 && ?sl <= 10)\n  FILTER NOT EXISTS { VALUES ?not { wd:Q5 wd:Q486972 wd:Q6256 wd:Q56061 wd:Q811979 wd:Q7275 wd:Q3024240 wd:Q1048835 wd:Q82794 wd:Q3917681 wd:Q640506 wd:Q15217609 wd:Q17524420 } ?item wdt:P31/wdt:P279* ?not }\n  ?item rdfs:label ?label . FILTER(LANG(?label) = \"en\")\n} ORDER BY MD5(STR(?item)) ?item LIMIT 2000",
+      "sha256": "5530947234e54bb80066948667ffd8ad82fc0bc61e49b455bb89dd4c0570792f",
+      "rows_returned": 2000,
+      "rows_kept": 1981
+    }
+  ],
+  "counts": {
+    "organisation": {
+      "well-known": 1987,
+      "less-known": 1972
+    },
+    "person": {
+      "well-known": 1989,
+      "less-known": 1996
+    },
+    "place": {
+      "well-known": 1975,
+      "less-known": 1974
+    }
+  },
+  "rows": 11893,
+  "csv_sha256": "fe378670a2e00986eb3f0cfe90f51915f63e639e8ff4bf7e2577dd788f0075e3",
+  "seconds": 290.0
+}

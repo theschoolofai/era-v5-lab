@@ -1,0 +1,283 @@
+{
+  "docs": [
+    {
+      "file": "code-adjacent/docs.parquet",
+      "sha256": "357b51c86c8166e632b52d0db4a7b6e7126c9fab3738ac102d973163e7d59382"
+    },
+    {
+      "file": "english/docs.parquet",
+      "sha256": "76a2d80273c7a4b7695e747ac9ae4598dde85ed04c814bfac1311b6c53833031"
+    },
+    {
+      "file": "math/docs.parquet",
+      "sha256": "c6fc1b6716b1df76e3b421aab0f8bc9fb329faf53f3dd4cfe8abebc02373a53c"
+    },
+    {
+      "file": "science/docs.parquet",
+      "sha256": "dce65a713087fa49c7bf69545bdbfe3ddc86dac9ea8c7b39d62532b21e557446"
+    }
+  ],
+  "held_out_docs": 6093,
+  "train_parts": 48,
+  "train_docs": 1430307,
+  "exact": {
+    "text_hits": [],
+    "doc_id_hits": []
+  },
+  "dedup_files": {
+    "dedup_groups.csv": "76ad65d046dc4c534a2c1f9dd0bddd4f09034116e9a498a734597aa6f9cca270",
+    "remove_list.csv": "4d4ea3893fa9b646f95e9c51cbe227bc304a5dc8f74ae7fd2ab4e2c6f72ed871"
+  },
+  "near_copies": {
+    "docs": 26,
+    "per_pack": {
+      "cadj-commits": 19,
+      "cadj-stackexchange": 4,
+      "en-dclm": 1,
+      "en-nemotroncc": 1,
+      "math-finemath": 1
+    },
+    "train_copies": 29,
+    "all_on_remove_list": true,
+    "list": [
+      {
+        "doc_id": "09b9b222978830ec",
+        "pack_id": "cadj-commits",
+        "group_id": "G000553",
+        "train_copies": [
+          "cadj-commits:aea145fc630ae80d"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "0d20e7994e8b2e3f",
+        "pack_id": "cadj-commits",
+        "group_id": "G000146",
+        "train_copies": [
+          "cadj-commits:3d40c1dffb3f03c3"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "1fd3bb8635b80ee8",
+        "pack_id": "cadj-commits",
+        "group_id": "G000771",
+        "train_copies": [
+          "cadj-commits:c77a96732ba82453"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "3e5b783cd125a439",
+        "pack_id": "cadj-commits",
+        "group_id": "G000767",
+        "train_copies": [
+          "cadj-commits:a8edffbb7d59f50c"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "4d8f63101bbf5b81",
+        "pack_id": "cadj-commits",
+        "group_id": "G000358",
+        "train_copies": [
+          "cadj-commits:585137539de051e0"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "58a9e566773f2ee9",
+        "pack_id": "cadj-commits",
+        "group_id": "G000582",
+        "train_copies": [
+          "cadj-commits:81879d40f036d7cc",
+          "cadj-commits:8b9102ebe41d0319"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "61fc28ab0662a6cb",
+        "pack_id": "cadj-commits",
+        "group_id": "G000271",
+        "train_copies": [
+          "cadj-commits:238ec4cac6192d9f"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "81937d985edc5286",
+        "pack_id": "cadj-commits",
+        "group_id": "G000513",
+        "train_copies": [
+          "cadj-commits:5089cd457cd10fa6",
+          "cadj-commits:e47ff56c468690b8"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "85c4a7399262618d",
+        "pack_id": "cadj-commits",
+        "group_id": "G000335",
+        "train_copies": [
+          "cadj-commits:f3b932c8dd2a6919"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "9238b118fdcb3c46",
+        "pack_id": "cadj-commits",
+        "group_id": "G000409",
+        "train_copies": [
+          "cadj-commits:51191f6f33516dd6"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "9dcdb7d7b1a6bdfa",
+        "pack_id": "cadj-commits",
+        "group_id": "G000741",
+        "train_copies": [
+          "cadj-commits:a072262768d851a2"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "9f22f8d4b540064a",
+        "pack_id": "cadj-commits",
+        "group_id": "G000413",
+        "train_copies": [
+          "cadj-commits:f91066c8ef8f3f1d"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "a963f9ccbdd15689",
+        "pack_id": "cadj-commits",
+        "group_id": "G000617",
+        "train_copies": [
+          "cadj-commits:22446baeeeecd47c"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "bcae51fd5420aa8d",
+        "pack_id": "cadj-commits",
+        "group_id": "G000397",
+        "train_copies": [
+          "cadj-commits:902556774eb0b4b4"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "ccce13a9525dbb4b",
+        "pack_id": "cadj-commits",
+        "group_id": "G000228",
+        "train_copies": [
+          "cadj-commits:f86c4391c3b65dba"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "d4ce3d69da32ea90",
+        "pack_id": "cadj-commits",
+        "group_id": "G000677",
+        "train_copies": [
+          "cadj-commits:66eb8331fb13b826"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "dacdf8b29059ff33",
+        "pack_id": "cadj-commits",
+        "group_id": "G000561",
+        "train_copies": [
+          "cadj-commits:c474c71e2163fcfb"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "e88920fde0681723",
+        "pack_id": "cadj-commits",
+        "group_id": "G000763",
+        "train_copies": [
+          "cadj-commits:afb8382742b9ef62"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "fe78463112e3be49",
+        "pack_id": "cadj-commits",
+        "group_id": "G000091",
+        "train_copies": [
+          "cadj-commits:9813353fe350aedf"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "3ed2121f4ef6b162",
+        "pack_id": "cadj-stackexchange",
+        "group_id": "G000860",
+        "train_copies": [
+          "cadj-stackexchange:053fd68ba92c4eb2"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "62404217054a82d6",
+        "pack_id": "cadj-stackexchange",
+        "group_id": "G000962",
+        "train_copies": [
+          "cadj-stackexchange:dbb0153333bdfb2e"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "8507293e365b6b97",
+        "pack_id": "cadj-stackexchange",
+        "group_id": "G000964",
+        "train_copies": [
+          "cadj-stackexchange:c90b88c68b3fa475"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "bbcaac9e6c4fa7b6",
+        "pack_id": "cadj-stackexchange",
+        "group_id": "G000976",
+        "train_copies": [
+          "cadj-stackexchange:15a6c3189ec40637"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "dba9b711e51bfd56",
+        "pack_id": "en-dclm",
+        "group_id": "G001004",
+        "train_copies": [
+          "en-dclm:40b1157924d683b7",
+          "en-dclm:621ac7df14bef917"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "c6402106c8212060",
+        "pack_id": "en-nemotroncc",
+        "group_id": "G001032",
+        "train_copies": [
+          "en-nemotroncc:416145e3741647a6"
+        ],
+        "all_on_remove_list": true
+      },
+      {
+        "doc_id": "1a75f0b258e34510",
+        "pack_id": "math-finemath",
+        "group_id": "G001076",
+        "train_copies": [
+          "math-finemath:2d10df9851e07bc2"
+        ],
+        "all_on_remove_list": true
+      }
+    ]
+  },
+  "seconds": 11.0
+}
