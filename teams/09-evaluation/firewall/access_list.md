@@ -44,6 +44,15 @@ the date here.
 | `tejaswivinnakota` (to confirm) | to confirm | to confirm | to confirm | |
 | `vedang-patel-10` | Team 5 | MuSR (llama-3.2-3b) | Row merged, #389; deletion confirmed in G9 on 12 Nov | 12 Nov |
 
+## 2b. Lab 5 rotators (28 Nov to 2 Dec)
+
+Tasks from the Team 9 lead's owner list of 28 Nov that read eval files. As in section 2: scoring only, no
+`--log-samples`; after the task's PR merges, delete the items and caches and add the date here.
+
+| Handle | From team | Task | Benchmarks (models) | Status | Ended |
+|---|---|---|---|---|---|
+| `sourav-dhar` | Team 1 (Data A); also Team 12 (section 4) | Lead addition 7, peer table (`peer_table/`) | eval_lab_v1 Tier A and B (MMLU, MILU, ARC-C, HellaSwag, MMLU-Pro, Belebele), plus full MMLU, ARC-Easy, ARC-Challenge, HellaSwag and PIQA where a published setting can be matched (Qwen3-30B-A3B-Base, Sarvam-30B, SmolLM3-3B-Base, sarvam-1, the dry run 2 checkpoint) | Proposed, for the Team 9 lead to accept. Kaggle only, never on the machine that holds corpus data; per-item rows hold only task, doc_id, filter and metric; no item text in any Data A work (`eval_firewall.md`, section 4, rule 5) | |
+
 ## 3. Week-3 rotators: no access needed
 
 Task, from 15 Nov: run the decontamination check on 2 shards. That needs the fingerprints and the shards, not eval
