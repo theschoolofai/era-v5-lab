@@ -17,7 +17,7 @@ The release makes the lab's work public: the model card, the run report, the sit
 | Launch announcement | Release | `launch/launch_announcement_v0.md` |
 | What is released, the model licence and the model name | TSAI | TSAI decides. Release records each decision in the decision log. |
 
-Every section of the model card has an owner team in `model_card/model_card_outline.md`. Its Lead OK column shows which lead confirmed the section. The Infrastructure lead confirmed Training infrastructure and Compute ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7241313628)). Personal data still waits for the Data A and Data B leads.
+Every section of the model card has an owner team in `model_card/model_card_outline.md`. Its Lead OK column shows which lead confirmed the section. The Infrastructure lead confirmed Training infrastructure and Compute ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7241313628)). The Data A lead confirmed the scope of Personal data and the Data A rows below ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7246346566)). Personal data still waits for the Data B lead.
 
 ## Delivery table
 
@@ -27,8 +27,8 @@ Each row is one thing that a team gives to the release. "Lab 5" means the deadli
 |---|---|---|---|---|
 | Data A | The dataset list, with the source, size, token count and licence of each dataset | Model card (Training data), run report, dataset card | Lab 5 | Waiting for Data A |
 | Data A | The text on its sources and cleaning for the model card | Model card (Training data, Data cleaning) | Done | On main, [#811](https://github.com/theschoolofai/era-v5-lab/pull/811). The explanation of corpus v1: [#859](https://github.com/theschoolofai/era-v5-lab/pull/859). |
-| Data A | The licence lines for its sources | Model card (Licence and attribution) | Lab 5 | Waiting for the co-owners to confirm |
-| Data A, Data B | The Personal data text: what the cleaner masks, what it drops and what it could not check | Model card (Personal data), dataset card | Lab 5 | Release drafted it from the code on main (`teams/01-data-a/spec_v1_1/clean.py`, `build/f1_rule.py`). Waiting for the Data A and Data B OK. [#866](https://github.com/theschoolofai/era-v5-lab/pull/866) has merged, so the text can go into the card. |
+| Data A | The licence lines for its sources | Model card (Licence and attribution) | Lab 5 | In progress: the Data A lead sends Data A's licence text ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7246341769)) |
+| Data A, Data B | The Personal data text: what the cleaner masks, what it drops and what it could not check | Model card (Personal data), dataset card | Lab 5 | Release drafted it from the code on main (`teams/01-data-a/spec_v1_1/clean.py`, `build/f1_rule.py`). In the card in [#922](https://github.com/theschoolofai/era-v5-lab/pull/922), with the Data A lead's last line. Data A confirmed the scope. The final wording waits for the Data A and Data B OKs on #922. |
 | Data B | The dataset list for Indian-language and code-adjacent text, and the language check of each pack | Model card (Languages), run report, dataset card | Lab 5 | Waiting for Data B |
 | Data B | Its parts of Data cleaning, and Licence and attribution | Model card | Done | On main: `teams/02-data-b/model_card/`, merged in [#866](https://github.com/theschoolofai/era-v5-lab/pull/866). Release adds it to the card. |
 | Tokenizer | The frozen tokenizer files, with their hashes | Downloads | Done | On main, `teams/03-tokenizer/release/` |
