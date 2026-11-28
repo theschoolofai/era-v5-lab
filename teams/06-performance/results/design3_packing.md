@@ -13,6 +13,7 @@
   - `--rows 890` (default, for the official run): #890's format, which Team 6's loader follows. Windows of at most T targets with BOS (or the previous token) as the first input, so every document token is a target and no end-of-text is; windows in #890's seeded order; packed rows by best fit from a pool of 16, never cutting a window. On the same windows and order the rows are identical to #890's `BatchStream.next_packed` (checked against #890's code, below).
   - `--rows stream`: the first format (sections 1 to 3): documents with their end-of-text end to end, rows cut every T (documents cut at row ends); window rows of T+1 tokens of one document.
   - In both formats every arm scores the same targets, each once (`correctness/test_packing.py`). `--attn eager|sdpa` picks the attention for every arm.
+- `perfkit/heldout.py` (with `correctness/test_heldout.py`): bpb on G5's `heldout_v1`, scored as G5 scores it (`teams/05-architecture/harness/week2/evaluation.py`, `scoring.py`): the file checked against `results/heldout_v1.sha256`, each document bound to its slice by `heldout_v1_sources.jsonl` (id, order, text sha256), windows of at most T targets with BOS first, summed NLL / ln 2 / original UTF-8 bytes within each slice, then English, code, the mean of the 11 Indic slices and the three-group mean. `packing.py --heldout-v1 <class-repo checkout>` adds it to every arm. With the G6 tokenizer the token bytes add up to the text bytes in all 1,059 documents (3,775,551 bytes, 654,581 tokens), the byte count G5 reports. Not run on a GPU yet; the tables below are provisional.
 - Reported per arm: fill, median step time, positions/s, scored tokens/s, bytes/s (UTF-8 bytes of the scored targets, #888), peak memory, held-out bpb, and the window fill at T = 256 to 4096 from the document lengths.
 
 **Check against #890's code.** `perfkit/packing.py`'s `pool_rows` and #890's `BatchStream.next_packed` (head `ceec7796`) on the same windows and the same seeded order give identical rows (`input_ids`, `targets`, `doc_ids`, `pos_ids`) for a whole pass: T = 64 / 256 / 64 / 128 with pools of 16 / 16 / 1 / 4 (216, 475, 192 and 200 rows; on the last row of a pass up to the end of its windows, where #890 continues into the next pass). A `--rows stream` CPU smoke run gives the same fill, loss and bpb as the first version of this PR.
@@ -108,15 +109,15 @@ From sections 1 to 3 (first format, eager):
 
 ## What this cannot tell
 
-- The model: G6's small dense model with softmax attention, not V4 (gated DeltaNet + GSA). For the DeltaNet layers a document mask means resetting the recurrent state at each document start (variable-length sequences), not an attention mask; that is not implemented here.
+- The model: G6's small dense model with softmax attention, not V4 (gated DeltaNet + GSA). For the DeltaNet layers a document mask means resetting the recurrent state and the short convolutions at each document start (variable-length sequences, `cu_seqlens`), not an attention mask; that is not implemented here (Next, 2).
 - Data and tokenizer: FineWeb English with BrahmicTokenizer-131K, not the main-run mix with p1536; fill depends on the document-length mix (Dry Run 2: 41.2% at T=2048, here 30.3%).
 - Shape and GPU: T4, fp16, B=8 at T=2048 (B=4 in sections 1 to 3); short runs (61 to 200 steps), two seeds; bpb provisional. The SDPA mask cost depends on the kernels the GPU has; the T4 has no flash kernel at all.
 - Loader: packing is done in this script; Vaibhav's mixture-aware loader (S5) does the packing in the main pipeline.
 
 ## Next
 
-1. Official runs on Sunil's GPU against the 1(b) baseline (V4 body + KAS head, p1536; Sunil's entry point: perfkit step loop + #888 metrics): one window per row and packed without the mask (Raj, 28 Nov), fixed steps at the baseline shape, at least 2 seeds, bpb on `heldout_v1` (`teams/05-architecture/heldout_v1/data/heldout_v1.jsonl`, the file named by `teams/05-architecture/results/heldout_v1.sha256`; fingerprints v2, Raj 28 Nov). The bpb here is on 200 FineWeb val documents, not `heldout_v1`, so it is provisional.
-2. packed_mask on V4 once a mask patch lands (owner to be agreed with Tharun): a mask in the GSA layers and a state reset per document in the DeltaNet layers. Finding 4 is the reason to add it.
+1. Official runs on Sunil's GPU against the 1(b) baseline (V4 body + KAS head, p1536; Sunil's entry point: perfkit step loop + #888 metrics): one window per row and packed without the mask (Raj, 28 Nov), fixed steps at the baseline shape, at least 2 seeds, bpb on `heldout_v1` (`teams/05-architecture/heldout_v1/data/heldout_v1.jsonl`, the file named by `teams/05-architecture/results/heldout_v1.sha256`; fingerprints v2, Raj 28 Nov) with `perfkit/heldout.py`. The bpb in the tables here is on 200 FineWeb val documents, not `heldout_v1`, so it is provisional.
+2. packed_mask on V4 once a mask patch lands (owner to be agreed; the GSA part overlaps Tharun's S5 mask work). V4 at `2c18402e` cannot mask packed rows as it is (Sunil, 28 Nov): `ReferenceLLM.forward` takes `attention_mask` but no `position_ids`; GSA's top-k indexer applies causal only, and the Triton sparse kernel that `train_2b.yaml` uses ignores `attention_mask`; DeltaNet ignores the mask and calls fla without `cu_seqlens`, and its short convolutions run across documents; the reversible path passes `attention_mask=None`. The patch needs per-document positions, the document mask in the GSA indexer and kernel, and `cu_seqlens` plus a convolution reset in DeltaNet. Finding 4 is the reason to add it.
 3. Rows from Vaibhav's loader after S5 (#890 format): check they equal `--rows 890` on the same windows and order.
 4. The SDPA mask cost (finding 2) on the training GPU, and a variable-length or block-sparse attention kernel if it stays large.
 
@@ -129,8 +130,10 @@ cd teams/06-performance
 python -m dataio.prepare_fineweb --out /content/fineweb-brahmic131k --train-shards 2 --tokens-per-shard 2000000
 python -B perfkit/packing.py --rows 890 --source fineweb --data-dir /content/fineweb-brahmic131k --warmup 10 --seeds 0 1 --out packing890_T2048_B8_sdpa_steps200.json --attn sdpa --steps 200 run.dtype=bf16 run.batch_size=8 model.block_size=2048 model.ce_impl=chunked
 python -B perfkit/packing.py --rows 890 --source fineweb --data-dir /content/fineweb-brahmic131k --warmup 10 --seeds 0 1 --out packing890_T2048_B8_eager_steps100.json --attn eager --steps 100 run.dtype=bf16 run.batch_size=8 model.block_size=2048 model.ce_impl=chunked
-python -m pytest correctness/test_document_mask.py correctness/test_packing.py -q --all-configs
+python -m pytest correctness/test_document_mask.py correctness/test_packing.py correctness/test_heldout.py -q --all-configs
 ```
+
+heldout_v1 bpb (official held-out): add `--heldout-v1 <class-repo checkout>` to a `packing.py` command, or score a model alone with `python -B perfkit/heldout.py --repo-root <class-repo checkout> [--checkpoint FILE] overrides`.
 
 Sections 1 to 3 (`--rows stream`; the first version of this PR ran the same commands without the flag, which was then the only format):
 

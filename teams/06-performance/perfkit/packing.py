@@ -22,7 +22,8 @@ In both formats every arm scores the same targets (each once), so fill = scored 
 
 Per arm: fill, median step time, positions/s, scored tokens/s, bytes/s (UTF-8 bytes of the scored targets, #888), peak
 memory, train loss over the last steps, and held-out bpb on held-out documents scored one window per row (the same
-held-out bytes for every arm). bpb here is provisional (Raj, 28 Nov): not the G5 held-out set.
+held-out bytes for every arm): provisional, not the G5 held-out set. --heldout-v1 REPO_ROOT also scores G5's heldout_v1
+(perfkit/heldout.py: per slice, English / code / Indic groups, three-group mean), the official bpb (Raj, 28 Nov).
 
   python -B perfkit/packing.py --source fineweb --data-dir DIR --steps 200 --seeds 0 1 --attn sdpa --out packing.json
   python -B perfkit/packing.py --config configs/tiny_cpu.yaml --source synthetic --steps 5 --warmup 1   # smoke
@@ -46,6 +47,7 @@ from dataio.loader import open_shard  # noqa: E402
 from models.config import load_config  # noqa: E402
 from models.gpt import IGNORE_INDEX, document_mask  # noqa: E402
 from perfkit import bench as B  # noqa: E402
+from perfkit import heldout as H  # noqa: E402
 from perfkit import metrics as M  # noqa: E402
 
 ARMS = ("window", "packed_mask", "packed_nomask")
@@ -209,7 +211,8 @@ def window_fill(docs, T: int, bos: bool = True) -> float:
     return float(n.sum() / (rows.sum() * T))
 
 
-def run_arm(cfg_path, overrides, arm, docs, heldout_rows, seed, steps, warmup, byte_len, fmt, attn, budget=None):
+def run_arm(cfg_path, overrides, arm, docs, heldout_rows, seed, steps, warmup, byte_len, fmt, attn, budget=None,
+            heldout_v1=None):
     cfg = load_config(cfg_path, list(overrides) + [f"run.seed={seed}", "data.source=synthetic",
                                                    f"model.attn_impl={attn}"])
     device = B.pick_device(cfg["run"]["device"])
@@ -282,6 +285,8 @@ def run_arm(cfg_path, overrides, arm, docs, heldout_rows, seed, steps, warmup, b
         **{k: round(v, 2) for k, v in rates.items()},
         "train_loss_last": round(float(torch.stack(losses[-tail:]).float().mean()), 4),
         "heldout_bpb": heldout_bpb(s, heldout_rows, byte_len),
+        **({"heldout_v1": H.evaluate(s, heldout_v1["held"], heldout_v1["encode"], byte_len, fmt["bos"])}
+           if heldout_v1 else {}),
         "peak_memory": M.memory(device), "dtype": s.dtype, "gpu": M.device_name(device),
     }
 
@@ -331,6 +336,8 @@ def main(argv=None):
                     help="attention for every arm (#890: sdpa with the mask is faster than eager)")
     ap.add_argument("--pack-pool", type=int, default=PACK_POOL, help="#890 run.pack_pool (rows 890)")
     ap.add_argument("--data-seed", type=int, default=1234, help="window order (rows 890), same for every arm")
+    ap.add_argument("--heldout-v1", default=None, metavar="REPO_ROOT",
+                    help="also score G5 heldout_v1 (official bpb) from this class-repo checkout")
     ap.add_argument("--equal-budget", action="store_true",
                     help="every arm trains on the scored tokens the window arm gets in --steps steps (fair bpb)")
     ap.add_argument("--out", default=None)
@@ -356,6 +363,7 @@ def main(argv=None):
         docs = synthetic_documents(a.max_docs, V, 0.4 * cfg["model"]["block_size"], seed=123)
         heldout = synthetic_documents(a.heldout_docs, V, 0.4 * cfg["model"]["block_size"], seed=456)
     fmt = {"rows": a.rows, "bos": vocab["<|begin_of_text|>"], "data_seed": a.data_seed, "pool": a.pack_pool}
+    hv1 = {"held": H.load_heldout_v1(a.heldout_v1), "encode": tok.encode} if a.heldout_v1 else None
 
     full = load_config(a.config, list(a.overrides))
     T = full["model"]["block_size"]
@@ -370,7 +378,7 @@ def main(argv=None):
         w = batches(arm_rows("window", fmt, docs, T), Bsz, a.warmup + a.steps)[a.warmup:]
         budget = int(sum(int((b[1] != IGNORE_INDEX).sum()) for b in w))
     rows = [run_arm(a.config, a.overrides, arm, docs, heldout_rows, seed, a.steps, a.warmup, byte_len, fmt, a.attn,
-                    budget)
+                    budget, hv1)
             for seed in a.seeds for arm in a.arms]
     commit, dirty = M.git_state()
     bos_rule = a.rows == "890"
@@ -381,9 +389,10 @@ def main(argv=None):
            "documents": len(docs), "document_tokens": int(sum(len(d) for d in docs)),
            "document_len_median": float(np.median([len(d) for d in docs])),
            "heldout_documents": len(heldout), "equal_budget_scored_tokens": budget,
+           "heldout_v1_sha256": hv1["held"]["sha256"] if hv1 else None,
            "window_fill_by_T": {T_: round(window_fill(docs, T_, bos_rule), 4) for T_ in (256, 512, 1024, 2048, 4096)},
            "runs": rows,
-           "notes": ["bpb provisional: held-out documents from the same source, not the G5 held-out set",
+           "notes": ["heldout_bpb is provisional (documents from the same source); heldout_v1 is the official held-out",
                      ("rows 890: #890 windows (BOS first input, no end-of-text target), best-fit pool, doc_ids 0 on "
                       "padding" if bos_rule else
                       "rows stream: packed arms ignore the target that crosses a document boundary"),
@@ -395,9 +404,10 @@ def main(argv=None):
     print("rows:", a.rows, "| attn:", a.attn, "| window fill by T:", res["window_fill_by_T"], "| budget:", budget)
     keys = ("arm", "seed", "steps", "fill", "step_ms_median", "positions_per_s", "scored_tokens_per_s", "bytes_per_s",
             "train_loss_last", "heldout_bpb")
-    print(" | ".join(keys))
+    print(" | ".join(keys + (("heldout_v1_bpb", "three_group_bpb") if hv1 else ())))
     for r in rows:
-        print(" | ".join(str(r[k]) for k in keys))
+        extra = (f"{r['heldout_v1']['bpb']:.5f}", f"{r['heldout_v1']['three_group_bpb']:.5f}") if hv1 else ()
+        print(" | ".join([str(r[k]) for k in keys] + list(extra)))
 
 
 if __name__ == "__main__":
