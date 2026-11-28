@@ -11,7 +11,7 @@ against PyTorch bf16: no PyTorch decode speed is measured, and the note says so.
 """
 from __future__ import annotations
 
-import argparse, json
+import argparse, re, json
 from pathlib import Path
 
 
@@ -22,6 +22,8 @@ def load_llama(run_dir: Path) -> dict:
         if p.name in ("torch_reference.json", "environment.json"):
             continue
         d = json.loads(p.read_text())
+        if p.name.startswith("spread") or not isinstance(d, dict) or "formats" not in d:      # spread, check, manifest and metadata files of the same folder
+            continue
         # runs made before the prompt selection existed do not record it: None, and the note says so
         meta = meta or {k: d.get(k) for k in ("reference", "prompts", "prompt_selection", "prompt_categories", "k", "max_new", "eps", "temperature")}
         for f in d["formats"]:
@@ -42,6 +44,9 @@ def render(llama: dict, torch_ref: dict, a) -> str:
     order = [f["format"] for f in torch_ref["formats"]]
     engine = getattr(a, "engine", None) or "llama.cpp"
     vllm = engine == "vllm"
+    # the quantized format of a vLLM run is named vllm_<scheme> (vllm_W4A16, vllm_W8A16); more than one is not supported by this sentence
+    schemes = sorted({m.group(1) for f in torch_ref["formats"] for m in [re.fullmatch(r"vllm_(W\d+A16)", f["format"])] if m})
+    vllm_scheme = " and ".join(schemes) if schemes else "quantized"
     speed_base = getattr(a, "speed_base", None) or ("vllm_fp16" if vllm else "bf16")
     baseline_label = "baseline note" if vllm else "llama.cpp-reference baseline"
     nb_name = "rollout_vllm.ipynb" if vllm else "rollout_mismatch.ipynb"
@@ -54,7 +59,7 @@ def render(llama: dict, torch_ref: dict, a) -> str:
     lines = [f"# Quantized-rollout mismatch against a PyTorch bf16 reference: {a.model} (Team 12 follow-up to #894)", "",
              f"**Scope and limits:** {a.model}, {a.hardware}, {meta['k']} rollouts per prompt, at most {meta['max_new']} new tokens, "
              f"eps = {eps}, temperature = {meta['temperature']} (Team 10's defaults). Prompts: {meta['prompts']} from the fixed prompt file, "
-             f"selection `{selection}` ({cats}). " + ("The sampler is vLLM (an unquantized model and a W4A16 GPTQ copy made with llm-compressor)" if vllm else "The sampler is a quantized llama.cpp GGUF") + "; the reference scores the same token ids in "
+             f"selection `{selection}` ({cats}). " + (f"The sampler is vLLM (an unquantized model and a {vllm_scheme} GPTQ copy made with llm-compressor)" if vllm else "The sampler is a quantized llama.cpp GGUF") + "; the reference scores the same token ids in "
              f"PyTorch ({torch_ref['dtype']} weights, fp32 logits, {torch_ref['device']}, torch {torch_ref['torch']}), the setup of `rl-loop/policy.py`. "
              "Intervals are 95% percentile intervals that resample prompts (the rollouts of a prompt are not independent). "
              "One seed, one model. Mean KL is not available in PyTorch mode (it needs the sampler's full distribution). " +

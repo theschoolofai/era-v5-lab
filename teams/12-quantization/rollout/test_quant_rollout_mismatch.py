@@ -393,3 +393,21 @@ def test_g10_note_wording_follows_the_engine(tmp_path):
     ns2 = argparse.Namespace(**{**vars(ns), "engine": "llama.cpp", "speed_base": "vllm_fp16"})
     md2 = g.render(g.load_llama(d), t, ns2)
     assert "The sampler is a quantized llama.cpp GGUF" in md2 and "llama-cpp-python decode" in md2          # the default wording is unchanged
+
+
+def test_g10_note_names_the_scheme_and_ignores_the_other_json_files_of_the_folder(tmp_path):
+    import make_g10_note as g
+    d = tmp_path / "v"; d.mkdir()
+    meta = {"reference": "m", "prompts": 50, "prompt_selection": "balanced", "prompt_categories": {"code": 50}, "k": 8, "max_new": 256, "eps": 0.2, "temperature": 1.0}
+    for fmt, tps in (("vllm_fp16", 1000.0), ("vllm_W8A16", 1020.0)):
+        (d / f"{fmt}.json").write_text(json.dumps({**meta, "formats": [{"format": fmt, "rollout_tokens_per_s": tps}]}))
+    # files of the same folder that sort first and carry a "formats" key (the spread output), or none (check, manifest)
+    (d / "spread_x.json").write_text(json.dumps({"formats": [{"format": "vllm_fp16", "per_step": {}}]}))
+    (d / "check_W8A16.json").write_text(json.dumps({"packed": 196}))
+    (d / "W8A16_manifest.json").write_text(json.dumps({"files": {}}))
+    loaded = g.load_llama(d)
+    assert loaded["meta"]["k"] == 8 and set(loaded["rows"]) == {"vllm_fp16", "vllm_W8A16"}
+    t = _torch_ref(); t["formats"] = [{**t["formats"][0], "format": "vllm_fp16"}, {**t["formats"][2], "format": "vllm_W8A16"}]
+    ns = argparse.Namespace(model="toy", notebook_version="v", pr_this="a", pr_baseline="b", hardware="Kaggle T4 x2", prompt_note="", engine="vllm", speed_base=None)
+    md = g.render(loaded, t, ns)
+    assert "a W8A16 GPTQ copy" in md and "W4A16" not in md and "None" not in md.split("Scope and limits")[1].split("Reference model")[0]
