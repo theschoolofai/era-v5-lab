@@ -18,10 +18,31 @@ Outputs:         out/first-training-inputs/{input_manifest.json,expected_invento
 Test log:        teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/ (all 86 parts of sample v0, 38 packs, frozen p1536, Linux + pinned env: 59/59 checks; with the inventory, prepare_run's run.json at 2691c44: 74/74)
 ```
 
-## Current cleaner validation: full rerun after merged #88
+## Current production cleaner: TSAI-approved #948 (28 Nov 2026)
+
+TSAI accepted [#948](https://github.com/theschoolofai/era-v5-lab/pull/948)'s cleaner for corpus-v1:
+`b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10`.
+Run from TSAI's `main` after #948 and this job-owner documentation follow-up are merged. This supersedes the
+22 Nov code/cleaner pins below for the next production run. #948 updates both `pipeline/clean.json` and
+`spec_v1_1/jobs/tokenizer_sample_v0_clean.json` to this hash; this follow-up changes the job instructions only.
+
+The cleaner defers DA-A5-002's NFKC folds and preserves LaTeX bracket groups in DA-B4-001, with the frozen sheet
+unchanged. The disclosed side effects, including one F1 e-mail-masking miss, remain as accepted with this pin;
+an F1 fix is a separate follow-up with its own cleaner pin and validation. See
+[`spec_v1_1/README_clean.md`](../spec_v1_1/README_clean.md) and #948 for the new cleaner's tests, harm checks,
+1% rerun and full-sample comparison. The post-#88 results below describe the previous cleaner.
+
+Before sizing and again before production adopts the clean output, verify the checkout, both config pins and the
+clean job's `job_summary.json` against the accepted hash (command in the sizing gate below). A clean folder or
+sizing result made with `d275556e` is historical evidence, not evidence for the new cleaner. If those outputs already
+exist, stop and regenerate the clean output and its sizing in fresh run/output folders before production; do not
+change provenance metadata to relabel an old output. The runner's input-manifest check alone does not establish
+which cleaner an adopted folder used.
+
+## Historical cleaner validation: full rerun after merged #88
 
 The rebuilt cleaner is byte-identical to merged #88, SHA-256
-`d275556ee87a259b05ac5e474ed40b569c2e821aaaffa99d5d07035e40948989`; both active cleaner job configs already pin these bytes.
+`d275556ee87a259b05ac5e474ed40b569c2e821aaaffa99d5d07035e40948989`. Both active cleaner job configs pinned these bytes before #948.
 Fresh harm across all original packs and both teams' gold folders covers
 4,768 gold documents: **28 of 32 supported packs PASS, four raw FAIL** on the
 same 11 affected IDs. `cadj-commits` is now supported, with zero of 413 gold
@@ -75,7 +96,7 @@ The post-#88 full-gold rerun gives 28/32 supported packs PASS and four raw FAIL,
 with the same affected IDs; the five amended rules touch zero gold documents.
 Cleaner tests: 1,952 PASS and nine subtests; clean-job/preparation: 125 PASS.
 See `../spec_v1_1/results/cleaner/harm_tests.md` for replaced evidence and limits.
-The tokenizer-sample job config now pins this cleaner too; historical rehearsal
+The tokenizer-sample job config pinned this cleaner too at that time; historical rehearsal
 timings and hashes below remain historical and are not evidence for this build.
 
 ### MinHash overlap sizing (measured at 1x on the sample)
@@ -112,6 +133,28 @@ reconcile, so the clean pass is its own run, and the production run adopts its f
    `"first-training-v1-clean"`, `"to": "clean"` and no `"inventory"` (a run with an inventory must end at reconcile):
    `python -I teams/01-data-a/pipeline/run_pipeline.py --config out/first-training-inputs/run_clean.json`.
    The cleaned parts are in `out/pipeline/first-training-v1-clean/clean/`.
+
+   **Accepted-cleaner check:** from the repository root, run the following before sizing and repeat it immediately
+   before step 5. If a different run/output folder is used, replace the summary path with the folder that
+   `run_production.json` will adopt. A missing or mismatched hash stops the handoff.
+
+   ```bash
+   python - <<'PY'
+   import hashlib
+   import json
+   from pathlib import Path
+
+   expected = "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10"
+   cleaner = Path("teams/01-data-a/spec_v1_1/clean.py")
+   assert hashlib.sha256(cleaner.read_bytes()).hexdigest() == expected, "checkout cleaner differs from TSAI's pin"
+   for config in ("teams/01-data-a/pipeline/clean.json", "teams/01-data-a/spec_v1_1/jobs/tokenizer_sample_v0_clean.json"):
+       assert json.loads(Path(config).read_text())["clean_sha256"] == expected, f"wrong cleaner pin: {config}"
+   summary = Path("out/pipeline/first-training-v1-clean/clean/job_summary.json")
+   assert json.loads(summary.read_text())["clean_sha256"] == expected, "adopted output used a different cleaner"
+   print("Accepted cleaner verified in checkout, both configs and clean output:", expected)
+   PY
+   ```
+
 3. **Size** on those parts, with the 16 workers of the MinHash config:
    `python -I teams/01-data-a/dedup/minhash_sizing.py --inputs out/pipeline/first-training-v1-clean/clean --factors 1 2 4 --out out/minhash_sizing/corpus-v1`.
    It takes about 45 minutes and about 26 GB of scratch disk for the three `work/` folders (1x + 2x + 4x).
@@ -132,7 +175,8 @@ reconcile, so the clean pass is its own run, and the production run adopts its f
    `stages.clean` set to `{"mode": "adopt", "output": "out/pipeline/first-training-v1-clean/clean"}`. Check it with
    `--plan`, then run it (step 3 of "Run from the repository root"). Before anything runs, the runner checks that the
    adopted clean job's `job_summary.json` read the inventory's input manifest, and it then checks the adopted
-   folder's parts and rows as after its own clean stage; nothing is cleaned again.
+   folder's parts and rows as after its own clean stage; nothing is cleaned again. The separate accepted-cleaner
+   check in step 2 is required: adoption does not compare the summary's cleaner pin with the current config.
 6. **Return** `sizing.csv`, `sizing.json`, and each factor's `config.json` and `overlap/overlap_summary.json` under
    `teams/01-data-a/jobs/results/2026-11-19-first-training/minhash_sizing/` (IDs and counts only).
 
@@ -142,7 +186,7 @@ This revises the request of #599 now that TSAI has confirmed the input manifest.
 
 - **Dataset version:** `prepare_run.py` generated `dataset_version` `first-training-v1`; it now generates `corpus-v1`. The `run_id` argument is unchanged and is only the output folder name.
 - **Pinned code:** `main` at `421f8497ddb1585666e8f5a274c524e4462402cc` (merge of #716), plus this update, which touches only `prepare_run.py` (the constant), its test, and these docs. Run from `main` once this update is merged.
-- **Pinned cleaner:** `teams/01-data-a/spec_v1_1/clean.py`, SHA-256 `d275556ee87a259b05ac5e474ed40b569c2e821aaaffa99d5d07035e40948989`, which equals `clean_sha256` in `teams/01-data-a/pipeline/clean.json`; the clean stage refuses any other file.
+- **Pinned cleaner (updated 28 Nov, TSAI approval of #948):** `teams/01-data-a/spec_v1_1/clean.py`, SHA-256 `b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10`, which must equal `clean_sha256` in both `teams/01-data-a/pipeline/clean.json` and `teams/01-data-a/spec_v1_1/jobs/tokenizer_sample_v0_clean.json`. The clean stage refuses a cleaner that differs from its config; verify the adopted clean output separately as above.
 - **Pinned scope:** `approved_inputs.json`, SHA-256 `10f313750235902d401cfb1023555b37e575fc8a11a5adccceeab84af7515f5f` (the confirmed version). The input manifest records this hash and `prepare_run.py` refuses a manifest built from any other version.
 - **Checks:** `pytest` of the command under "Scope and prerequisites" passes (146 tests) on this branch.
 
