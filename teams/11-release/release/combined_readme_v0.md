@@ -34,7 +34,7 @@ its steps with `python -I`, which does not see packages in the user folder.
 ```
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r teams/04-ke2/src/requirements.txt
+pip install -r teams/04-ke2/src/requirements.txt   # pins torch 2.14.1, the version that works: the restore test and the scorer refuse an older torch
 pip install safetensors pyarrow pyyaml
 ```
 
@@ -53,8 +53,12 @@ The small sample: [text: waiting for Data A, which public slice of the data]
 The pipeline cleans the text, removes duplicates, and writes tokenised training shards with a shard-v1 manifest. It
 checks the text against Evaluation's benchmark fingerprints before tokenisation.
 
-The commands below are from Data A's README, `teams/01-data-a/pipeline/local_trial/README.md`. Release has not run
-them yet. The first line checks the config and prints the command of each step, and writes nothing.
+The commands below are from Data A's README, `teams/01-data-a/pipeline/local_trial/README.md`. The first line checks
+the config and prints the command of each step, and writes nothing.
+
+This is the only stage that Release has not run, so it has no **Run by Release** line. The local trial reads six
+parts of TSAI's tokenizer sample v0, which is not in the repository. Release waits for Data A's command on the public small
+sample, and then runs it.
 
 ```
 python -I teams/01-data-a/pipeline/run_pipeline.py --config teams/01-data-a/pipeline/local_trial/configs/1-full.json --plan
