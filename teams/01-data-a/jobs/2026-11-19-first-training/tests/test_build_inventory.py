@@ -61,7 +61,7 @@ def test_scope_matches_the_actual_dedup_allowlist_and_source_policy(scope):
     assert 'chandassu' not in scope['allowed_train_packs']
 
 
-def test_expanded_inputs_preserve_both_splits_but_only_train_expects_shards(raw, tmp_path):
+def test_expanded_inputs_expect_shards_for_both_splits(raw, tmp_path):
     original = raw / 'train/code-go/part-00000.parquet'
     for index in range(1, 21):
         original.with_name(f'part-{index:05d}.parquet').write_bytes(original.read_bytes())
@@ -74,6 +74,7 @@ def test_expanded_inputs_preserve_both_splits_but_only_train_expects_shards(raw,
     assert inventory['input_manifest_sha256'] == hashlib.sha256(manifest_bytes).hexdigest()
     assert manifest['total_docs'] == 154
     scope = json.loads((JOB / 'approved_inputs.json').read_bytes())
+    assert manifest['split_policy'] == scope['split_policy']
     raw_inventory = json.loads((out / 'expected_inventory.json').read_text())
     assert raw_inventory['_approval'] == scope['tsai_manifest_approval']  # copied from the approved scope
     assert raw_inventory['_approval'].startswith('confirmed_22_nov_2026')
@@ -81,7 +82,7 @@ def test_expanded_inputs_preserve_both_splits_but_only_train_expects_shards(raw,
     for name, entry in inventory['parts'].items():
         assert entry['raw_sha256'] == hashlib.sha256((raw / name).read_bytes()).hexdigest()
         assert entry['raw_rows'] == pq.ParquetFile(raw / name).metadata.num_rows
-        assert entry['expected'] == (['all_left_out', 'empty', 'written'] if entry['split'] == 'train' else ['not_sharded'])
+        assert entry['expected'] == ['all_left_out', 'empty', 'written']
     assert all(p['license_source'] and p['license'] for p in manifest['packs'])
     assert len([p for p in inventory['parts'].values() if p['split'] == 'heldout']) == 38
     shards = tmp_path / 'shards'
@@ -90,7 +91,8 @@ def test_expanded_inputs_preserve_both_splits_but_only_train_expects_shards(raw,
                for name, p in inventory['parts'].items()}
     (shards / 'shards_summary.json').write_text(json.dumps({'parts': entries}))
     assert inventory_check.check(inventory, shards=shards)['ok']
-    entries['heldout/code-go/part-00000.parquet']['status'] = 'written'
+    # The previous train-only runner must fail against the new inventory.
+    entries['heldout/code-go/part-00000.parquet']['status'] = 'not_sharded'
     (shards / 'shards_summary.json').write_text(json.dumps({'parts': entries}))
     assert not inventory_check.check(inventory, shards=shards)['ok']
 
@@ -143,7 +145,11 @@ def test_prepare_run_pins_the_actual_inventory_and_refuses_incomplete_pack_metad
     assert cfg['stages']['overlap']['settings'].endswith('/minhash_overlap_partial.json' if partial else '/minhash_overlap.json')
     assert cfg['run_id'] == 'first-training-v1'
     assert cfg['stages']['shards']['dataset_version'] == 'corpus-v1'  # not derived from run_id
+    assert cfg['stages']['shards']['split'] == 'all'
+    assert cfg['stages']['shards']['validation_fraction'] == 1.0
+    assert cfg['stages']['shards']['validation_seed'] == 20261101
     assert cfg['intermediates'] == 'keep' and cfg['stages']['h3']['mode'] == 'run'
+    assert cfg['stages']['h3']['remove'] == {'hi-en': True}  # TSAI, 27 Nov: hi-en only; every other pair report-only
     assert cfg['stages']['f2'] == {'pool': True, 'workers': 30}
     # the staged-data sizing gate: a clean-only run without the inventory, and the full run adopting its folder
     clean = json.loads((out / 'run_clean.json').read_text())
@@ -267,12 +273,60 @@ def test_frozen_output_cannot_be_overwritten(raw, tmp_path):
     assert (out / 'expected_inventory.json').read_bytes() == before
 
 
-def test_scope_cannot_enable_heldout_sharding(raw, tmp_path, scope):
-    scope['split_policy']['shard_splits'].append('heldout')
+@pytest.mark.parametrize('field,value', [
+    ('shard_splits', ['train']), ('process_splits', ['train']),
+    ('heldout_output_split', 'heldout'), ('validation_fraction', 0.1),
+    ('validation_fraction', True), ('validation_seed', -1), ('validation_seed', True),
+])
+def test_scope_cannot_revert_the_same_job_validation_policy(raw, tmp_path, scope, field, value):
+    scope['split_policy'][field] = value
     file = tmp_path / 'wrong_scope.json'
     file.write_text(json.dumps(scope))
-    with pytest.raises(ValueError, match='only train may be sharded'):
+    with pytest.raises(ValueError, match='both splits must be sharded in one job'):
         run(raw, tmp_path / 'wrong_split', file)
+
+
+@pytest.mark.parametrize('expected', ['not_sharded', ['written'], ['written', 'skipped']])
+def test_scope_requires_accounted_outcomes_for_heldout_parts(raw, tmp_path, scope, expected):
+    scope['splits']['heldout']['expected'] = expected
+    file = tmp_path / 'wrong_scope.json'
+    file.write_text(json.dumps(scope))
+    with pytest.raises(ValueError, match='written/empty/all_left_out for both'):
+        run(raw, tmp_path / 'wrong_outcomes', file)
+
+
+@pytest.mark.parametrize('status', ['written', 'empty', 'all_left_out'])
+def test_inventory_accepts_heldout_sharding_outcomes(raw, tmp_path, status):
+    out = tmp_path / 'inputs'
+    run(raw, out)
+    inventory = inventory_check.load(out / 'expected_inventory.json')
+    shards = tmp_path / 'shards'
+    shards.mkdir()
+    entries = {name: {'pack_id': p['pack_id'], 'status': status} for name, p in inventory['parts'].items()}
+    (shards / 'shards_summary.json').write_text(json.dumps({'parts': entries}))
+    # Accounting/reason checks belong to reconciliation; this checks allowed inventory statuses.
+    assert inventory_check.check(inventory, shards=shards)['ok']
+
+
+@pytest.mark.parametrize('change', ['inventory', 'manifest_policy'])
+def test_prepare_run_refuses_a_stale_split_contract(raw, tmp_path, monkeypatch, change):
+    out = tmp_path / 'out' / 'inputs'
+    run(raw, out)
+    monkeypatch.setattr(prepare_run, 'REPO', tmp_path)
+    inventory_file = out / 'expected_inventory.json'
+    inventory = json.loads(inventory_file.read_text())
+    if change == 'inventory':
+        next(p for p in inventory['parts'] if p['split'] == 'heldout')['expected'] = 'not_sharded'
+    else:
+        manifest_file = out / 'input_manifest.json'
+        manifest = json.loads(manifest_file.read_text())
+        manifest['split_policy']['validation_fraction'] = 0.1
+        manifest_file.write_text(json.dumps(manifest))
+        inventory['input_manifest_sha256'] = prepare_run.sha256(manifest_file)
+    inventory_file.write_text(json.dumps(inventory))
+    with pytest.raises(ValueError, match='rebuild the inventory'):
+        prepare_run.prepare(out, raw, tmp_path / 'tokenizer.json', None, 'first-training-v1')
+    assert not (out / 'run.json').exists()
 
 
 def test_scope_without_a_recorded_tsai_approval_is_rejected(raw, tmp_path, scope):
