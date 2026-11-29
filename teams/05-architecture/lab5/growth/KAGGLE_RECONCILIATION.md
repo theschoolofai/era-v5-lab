@@ -24,7 +24,7 @@ FP32. The frozen acceptance text incorrectly says BF16; resolved configs are
 authoritative and the discrepancy is retained as an erratum. Model totals are
 52.63M dense, 52.67M MoE, 73.15M depth-grown and 115.69M expanded. The last exceeds
 the brief's 100M ceiling. The 200k-target continuations are screening, not the
-required 100MÃ¢â‚¬â€œ500M per-growth-step evidence. Do not rewrite those frozen inputs.
+required 100M to 500M per-growth-step evidence. Do not rewrite those frozen inputs.
 
 Latest class main was merged on 29 November. G7 `ckpt.py` follows main rather
 than the package local patch. Native and scientific/DCP paths must be requalified
