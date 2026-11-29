@@ -10,15 +10,15 @@ Data B, Lab 5. Reply to KE2's (Team 4) design task 00 request: R4 (names with In
 - **Marathi:** model-checked, partial review by Rajiv. **Still needs a Marathi reader** before anyone relies on it.
 - Every row has a `reader` column that says this per row. All mr rows say `unreviewed: needs Marathi reader (19 rows spot-checked)`.
 - Column `checked` (names) and `spot_checked` (misspellings) say which rows were in a checked sample.
-- **Validator:** `ke2_validate.py` runs 30 checks over every row of both files and this md, and exits 1 if any fails (see "Validate" below).
+- **Validator:** `ke2_validate.py` runs 32 checks over every row of both files and this md, and exits 1 if any fails (see "Validate" below).
 
 ## Files
 
 | file | rows | sha256 |
 |---|---:|---|
-| `ke2_names_hi_sa_mr_v1.csv` | 14,669 | `ca22de5fdcd90fce2dbdbe5c8a5acc99cd988f37f0860d7a8c420cfe36815ca9` |
-| `ke2_misspell_hi_sa_mr_v1.csv` | 492 | `6a6cdbef8164e43dd5a41edb9a4875861ab38b30bb4c674f66c114d9a0c6d94e` |
-| `ke2_names_hi_sa_mr_v1_dropped.tsv` | 1,632 | `2982ef771c142260ff8c241ee475dec8c6a7fd5c550325f6db378af03d0bbc1e` |
+| `ke2_names_hi_sa_mr_v1.csv` | 14,375 | `a10a78c72267153293c4ccab0bcfa6c508ba3d02a792dfc73745a7d0f1ffe4e7` |
+| `ke2_misspell_hi_sa_mr_v1.csv` | 489 | `3101c27249021fbae32fa2d6ed58ac79629de4c39ae6b410ab510d5b3f40e11b` |
+| `ke2_names_hi_sa_mr_v1_dropped.tsv` | 1,926 | `71c4aa9184b00eefe3bc14f6fea50052590efa79d811f409f2781decbcab852e` |
 | `ke2_wd_place_p31.tsv` | 3,094 | `78285f19ffc22d5d046d3daedb74188304ea0dea7ccd5212c1777246bb33ba58` |
 
 Scripts: `ke2_validate.py` (checks), `ke2_hi_sa_mr_fix.py` (the review cleanup), `ke2_misspell.py` (R6 candidate generator).
@@ -29,7 +29,7 @@ Scripts: `ke2_validate.py` (checks), `ke2_hi_sa_mr_fix.py` (the review cleanup),
 python3 teams/02-data-b/mix/ke2_validate.py teams/02-data-b/mix
 ```
 
-Standard library only, about 20 s. The last lines must read `checks failed: 0 of 30`.
+Standard library only, about 20 s. The last lines must read `checks failed: 0 of 32`.
 
 ## Rebuild: what can and cannot be rerun
 
@@ -59,9 +59,9 @@ Same layout as the Telugu file, plus four columns.
 
 | lang | main pairs | people | places | latin variants | deva variants |
 |---|---:|---:|---:|---:|---:|
-| hi | 6,733 | 5,346 | 1,387 | 39 | 2 |
-| sa | 1,902 | 1,245 | 657 | 27 | 0 |
-| mr | 5,946 | 5,307 | 639 | 19 | 1 |
+| hi | 6,628 | 5,252 | 1,376 | 38 | 2 |
+| sa | 1,829 | 1,181 | 648 | 26 | 0 |
+| mr | 5,832 | 5,205 | 627 | 19 | 1 |
 
 How it was built (Wikidata Query Service, 29 Nov 2026; Wikidata changes, so a rerun can differ a little):
 
@@ -73,27 +73,30 @@ How it was built (Wikidata Query Service, 29 Nov 2026; Wikidata changes, so a re
 6. English-variant rule (Rajiv): the main row keeps the well-known spelling; common variants (Deo/Dev, v/w, J/Y, sh/s, ee/i, oo/u, aa/a, final -a, th/t, dh/d) are extra rows.
 7. **Review cleanup (30 Nov, after the Data B and TSAI reviews), `ke2_hi_sa_mr_fix.py`.** Every dropped row is listed with its reason and its old line number in `ke2_names_hi_sa_mr_v1_dropped.tsv`:
    - `not_a_place`: place rows whose Wikidata P31 class is not a place (architecture styles, statues, courts, dioceses, societies, "culture/history/geography of ...", battles, post offices, companies, schools, languages, festivals, power stations, ...), or with no P31. The class of every place item is in `ke2_wd_place_p31.tsv`; kept place rows carry it in `wd_class`.
-   - `crime_or_victim`: crime-event rows (murder, massacre, kidnapping, "case"/प्रकरण/मामला/हत्याकांड) and people whose English Wikidata description says they were a crime victim. Old line 6859 (Q116687309) is one of these.
+   - `crime_or_victim`: crime-event rows (murder, massacre, kidnapping, "case"/प्रकरण/मामला/हत्याकांड), people whose English Wikidata description says they were a crime victim, and people known mainly for a crime (description says terrorist, gangster, convicted of ..., assassin, rapist, serial killer or mafia: 24 items; politicians and others only accused are kept). Old line 6859 (Q116687309) is one of these.
    - `regnal_number`: a Devanagari digit or ordinal and the Latin Roman numeral disagree, or only one side has one (old lines 7696, 8039, 8080 to 8085, 8087, 7943, ...).
    - `extra_of_text`: person rows whose Latin adds "of ..." text the Devanagari lacks (all 33 such rows; 8 of them were already dropped as `regnal_number`).
-   - `not_word_aligned`: every Latin word must line up, in order, with a Devanagari word (a consonant-skeleton match; initials must match initials). Rows where the Latin adds or drops a name, expands initials, swaps the order, or translates a word are dropped. This covers the ratio-band rows (old 1818, 3627, 6508) and the latin_variant rows that drop words (old 23, 7447, 7466). A random 45-row sample of these drops had about 2 to 3 pairs that were fine; we drop them anyway.
+   - `not_word_aligned`: every Latin word must line up, in order, with a Devanagari word (a consonant-skeleton match; initials must match initials; one word may match two or three joined words only at similarity 0.9 or more, so a dropped title such as Baba, Dr. or Swami is caught). Rows where the Latin adds or drops a name, expands initials, swaps the order, or translates a word are dropped. This covers the ratio-band rows (old 1818, 3627, 6508) and the latin_variant rows that drop words (old 23, 7447, 7466). A random 45-row sample of these drops had about 2 to 3 pairs that were fine; we drop them anyway.
    - `duplicate`: same pair twice after the whitespace fix.
+   - `reader_review_2`: a second, reader-style read of the whole file after the first cleanup (every place row with an uncommon class, the person rows that the checks pass only narrowly, every Devanagari name with a stray space or dot). Rows dropped by hand, each with its reason in the drop log: translated words the word check let through (Agra Province, Bhander/Kaas Plateau, New Delhi, Mahim/Thane/Malad Creek, Bhimbetka rock shelters, Jammu and Kashmir, Gwalior Rural), different names or people (जालौर / Ajmer, टीना मुनीम / Tina Ambani, सुनीता / Surita Narain, ...), an added or missing title or name part (Baba Gurdit Singh, Dr. Rajasekhar, Swami Muktananda, Jiddu / जे., ...) and 4 garbled Hindi labels. 14 Devanagari fixes (stray spaces किन् नर → किन्नर, अमृतानन् दमयी → अमृतानन्दमयी, कर् हाड → कऱ्हाड; typos गरु → गुरु, ज्योतिर्लिग → ज्योतिर्लिंग, कारण → शरण; " ." spacing in initials) and 5 Latin fixes (Kohoj → Kohojgad, Suamargad → Sumargad, initials spacing). The table is `REVIEW2` in `ke2_hi_sa_mr_fix.py`.
+   - Latin tidying (all rows): a lowercase word is capitalised (Navya nair → Navya Nair, Sawai madhopur → Sawai Madhopur; particles de, da, van, von, bin, al, ki, ka stay lowercase) and a space is put after the dot of an initial (I.V.Chalapati Rao → I. V. Chalapati Rao).
    - Text fixes kept in place: double and edge spaces collapsed (old 293, 620, 13705, ...); a danda or ० used as the dot of an initial replaced by `.` (17 rows).
-   - 14 rows that had been in the checked sample were dropped by these rules (mostly latin_variant rows like "Lal Ded" and "P. B. Pandit" that are other names, not other spellings).
+   - 16 rows that had been in the checked sample were dropped by these rules (mostly latin_variant rows like "Lal Ded" and "P. B. Pandit" that are other names, not other spellings, and the 2 rows of a crime victim).
 
 | reason | hi | sa | mr | all |
 |---|---:|---:|---:|---:|
+| reader_review_2 | 27 | 18 | 31 | 76 |
 | not_a_place | 200 | 40 | 76 | 316 |
-| crime_or_victim | 8 | 1 | 2 | 11 |
+| crime_or_victim | 28 | 5 | 13 | 46 |
 | regnal_number | 4 | 32 | 1 | 37 |
 | extra_of_text | 4 | 19 | 2 | 25 |
-| not_word_aligned | 431 | 258 | 552 | 1241 |
+| not_word_aligned | 490 | 310 | 624 | 1424 |
 | duplicate | 1 | 0 | 1 | 2 |
-| **total** | 648 | 350 | 634 | **1632** |
+| **total** | 754 | 424 | 748 | **1926** |
 
 Limits: Sanskrit labels often carry case endings or Sanskritised forms of modern names; Latin spellings follow Wikidata's English labels (often the official spelling, not a transliteration). Outside the checked samples, rows are rule-filtered only.
 
-**Personal data.** Only names and Wikidata Q-ids, no other personal data. For hi and mr, people only needed a Hindi or Marathi label on Wikidata (no Wikipedia article required), so some are less well known; all 9,583 person items were screened on their English Wikidata description (29 Nov 2026) and crime victims dropped (3 items). Crime-event rows that name a person are dropped (see `crime_or_victim`).
+**Personal data.** Only names and Wikidata Q-ids, no other personal data. For hi and mr, people only needed a Hindi or Marathi label on Wikidata (no Wikipedia article required), so some are less well known; all 9,583 person items were screened on their English Wikidata description (29 Nov 2026) and crime victims (3 items) and people known mainly for a crime (24 items) dropped. Crime-event rows that name a person are dropped (see `crime_or_victim`).
 
 ## R6 misspellings: `ke2_misspell_hi_sa_mr_v1.csv`
 
@@ -110,19 +113,19 @@ Limits: Sanskrit labels often carry case endings or Sanskritised forms of modern
 
 | lang | misspelling | real_word_confusion |
 |---|---:|---:|
-| hi | 120 | 40 |
-| sa | 128 | 32 |
-| mr | 120 | 52 |
+| hi | 117 | 41 |
+| sa | 127 | 33 |
+| mr | 115 | 56 |
 
 Rows per pattern (not capped evenly; see below):
 
 | lang | pattern | rows |
 |---|---|---:|
 | hi | ba_va | 25 |
-| hi | halant | 21 |
+| hi | halant | 20 |
 | hi | na_nna | 4 |
 | hi | nukta | 28 |
-| hi | sibilant | 31 |
+| hi | sibilant | 30 |
 | hi | vowel_length | 51 |
 | sa | ba_va | 20 |
 | sa | halant | 41 |
@@ -135,7 +138,7 @@ Rows per pattern (not capped evenly; see below):
 | mr | na_nna | 36 |
 | mr | nukta | 22 |
 | mr | ri | 1 |
-| mr | sibilant | 29 |
+| mr | sibilant | 28 |
 | mr | vowel_length | 39 |
 
 How it was built: `ke2_misspell.py` (rule-based edit candidates where the "right" form is much more frequent), 700 candidates per language, then filtered by Rajiv's pattern rulings:
@@ -145,6 +148,7 @@ How it was built: `ke2_misspell.py` (rule-based edit candidates where the "right
 - Pairs of two different real words are kept but tagged `real_word_confusion`; sa valid inflection pairs (भवती/भवति) are tagged the same way.
 - sa: standalone stem forms used as words (पत्नि, विष्णू, योगि) count as misspellings.
 - mr: ण-for-न and final short -u/-i (चालु for चालू) are kept as misspellings (standard Marathi spelling); pairs where both are words (वाहणे/वाहने, and राहु/संधि/जाति, which are also words) are `real_word_confusion`; names that collide (वरूण) are dropped.
+- Second read (30 Nov) of all rows: 6 rows whose "wrong" form is itself a word are now `real_word_confusion` (hi बाले, sa शर्वेण, mr अस्त, क्रू, ब्रीच, शिटी); 3 rows dropped: hi पर्त/परत (both are accepted spellings) and hi and mr दोशी/दोषी (दोशी is a common surname, like वरूण). The validator checks these rulings.
 - At most 2 rows per "right" word. The generator caps each pattern at 30% of the 700 candidates; after the rulings the per-pattern counts are uneven (table above). An earlier version of this note said "36 per pattern"; that was wrong.
 
 ## Not covered

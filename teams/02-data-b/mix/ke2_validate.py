@@ -24,6 +24,10 @@ READER = {
 LANGS = set(READER)
 # mr short final forms that are words in their own right (Sanskrit/Hindi forms or another word), so kept as real_word_confusion
 MR_SHORT_WORDS = {'राहु', 'संधि', 'जाति'}
+# second reader pass (29 Nov 2026): wrong forms that are real words themselves (so the row is a real_word_confusion),
+# accepted variant spellings, and surnames/names that collide (dropped like वरूण)
+REAL_WRONG = {('hi', 'बाले'), ('sa', 'शर्वेण'), ('mr', 'अस्त'), ('mr', 'क्रू'), ('mr', 'ब्रीच'), ('mr', 'शिटी')}
+NOT_A_MISSPELLING = {('hi', 'पर्त'), ('hi', 'दोशी'), ('mr', 'दोशी'), ('mr', 'वरूण')}
 
 # ---------- text hygiene ----------
 DEVA_OK = re.compile(r'^[ऀ-ॿ .\-]+$')
@@ -52,21 +56,33 @@ def hygiene_errors(s, deva):
         if re.search(r'(?<![०-९])०(?![०-९])', s): e.append('० used as a dot')
         if not DEVA_OK.match(s): e.append('non-Devanagari character')
         if re.search(r'[A-Za-z]', s): e.append('Latin letter in Devanagari')
+        if re.search(r'\s\.', s): e.append('space before a dot')
     else:
         if not LATIN_OK.match(s): e.append('non-Latin character')
+        if re.search(r'\.[A-Z]', s): e.append('no space after a dot')
+        if [w for w in s.split(' ') if w[:1].islower() and w not in PARTICLES]: e.append('lowercase word')
     return e
+
+PARTICLES = {'de', 'da', 'van', 'von', 'der', 'bin', 'bint', 'al', 'ki', 'ka', 'ud', 'din', 'ul'}
 
 # ---------- crime / private-person screen ----------
 CRIME_DEVA = {'हत्या','हत्याकांड','हत्याकाण्ड','बलात्कार','कांड','काण्ड','प्रकरण','मामला','प्रकरणम्','नरसंहार','हत्याकाण्डम्','अपहरण','खून','हत्याकांडः'}
 CRIME_LAT = re.compile(r"\b(murder\w*|killings?|death of|rape|massacre|case|lynching|victims?|kidnapping|hatyakand|assassination of|riots?)\b", re.I)
 # people whose English Wikidata description (fetched 29 Nov 2026 for all 9,583 person items) says they were victims of a crime
 VICTIM_QIDS = {'Q5619920', 'Q1285597', 'Q4288715'}
+# people known mainly for a crime (English Wikidata description: terrorist, gangster, convicted of ..., assassin, rapist,
+# serial killer, mafia; read for all person items on 29 Nov 2026; politicians and others merely accused are kept)
+CRIME_QIDS = {'Q46536', 'Q4665730', 'Q3630352', 'Q3530243', 'Q4701402', 'Q4777802', 'Q3633026', 'Q4815838', 'Q2872505',
+              'Q4838039', 'Q4853135', 'Q4876319', 'Q4919084', 'Q553191', 'Q5639905', 'Q3501481', 'Q5493306', 'Q2546004',
+              'Q3528301', 'Q555252', 'Q69573', 'Q5436809', 'Q7421932', 'Q7402690'}
+VICTIM_QIDS = VICTIM_QIDS | CRIME_QIDS
 def crime(d, l):
     return bool(CRIME_DEVA & set(re.split(r'[\s.\-]+', d))) or bool(CRIME_LAT.search(l))
 
 # ---------- place check (offline, from the wd_class column = Wikidata P31 label) ----------
 PLACE_RE = re.compile(r'settlement|village|town|city|metropol|constituency|neighbo|suburb|vorort|subdivision|region|territor|\barea\b|mountain|hill|river|stream|watercourse|creek|lake|lagoon|marsh|solonchak|plain|waterfall|glacier|pass\b|valley|cave|cape|desert|wetland|island|gulf|bay|beach|forest|park|refuge|protected|fort|palace|residence|estate|temple|mosque|gurdwara|church|monastery|matha|ashram|stupa|minaret|tower|tomb|mausoleum|dolmen|stepwell|ghat|archaeological|heritage|historic site|religious site|museum|zoo|garden|venue|building|structure|landmark|monument|column|arch\b|road|street|tunnel|station|airport|lighthouse|dam|barrage|reservoir|state of india|sovereign state|union territory|princely state|historical country|municipal|panchayat|cantonment|hamlet|locality|slum|residential|pilgrimage|sacred place|observatory|amusement park|ancient city|geographical|physical location|administrative|census town', re.I)
 NOT_PLACE_RE = re.compile(r'architect|style|culture|history|geography|cuisine|\bart\b|music|dance|literature|university|college|school|institut|academ|diocese|archdiocese|statue|sculpture|battle|war\b|siege|murder|massacre|killing|accident|derailment|post office|court|council|society|organi[sz]ation|association|company|business|enterprise|publish|festival|holiday|award|fire\b|election|language|dialect|cattle|breed|power station|refinery|factory|project|scheme|program|party|newspaper|periodical|magazine|film|book|religion|buddhism|jainism|hinduism|deity|team|club|ethnic|caste|tribe|dynasty|event|disaster|proposed|time zone|calendar|board\b|agency|research|library|hospital|bank|broadcast|radio|rapid transit|monorail|railway line|aerial lift|restaurant|shopping|market|congress|convention|protest|ritual|prayer|celebration|population|singer|instrument|cultivar|tree\b|farming|list article|movement|proposition|ministry|committee|governing body|service', re.I)
+PLACE_EN = re.compile(r'\b(Province|Plateau|Creek|New|and|Rock|Shelters?|Bk|Lake|Falls|Valley|Hills?|Range|Peak|Island|Bridge|Gate|Garden|Market|Square|Rural|District|Temple|River|University)\b')
 def place_ok(label):
     if not label: return False
     if re.search(r'constituency|municipal', label, re.I): return True
@@ -110,8 +126,9 @@ def tsim(d, l):
             if a and b: best = max(best, SequenceMatcher(None, a, b).ratio())
     return best
 TH = 0.66
+MERGE_TH = 0.9   # one word against 2-3 joined words must match closely (catches a dropped title such as Baba, Dr., Swami)
 def aligned(deva, latin, th=TH):
-    """True if the Devanagari and Latin words line up in order (1:1 at sim >= th, or one word against 2-3 joined words at sim >= 0.8)."""
+    """True if the Devanagari and Latin words line up in order (1:1 at sim >= th, or one word against 2-3 joined words at sim >= MERGE_TH)."""
     D = [t for t in re.split(r'[\s.\-॰।]+', ud.normalize('NFC', deva)) if t]
     L = [t for t in re.split(r'[\s.\-]+', latin.replace("'", '').replace('’', '')) if t]
     n, m = len(D), len(L)
@@ -124,7 +141,7 @@ def aligned(deva, latin, th=TH):
                 if (di > 1 and dj > 1) or i + di > n or j + dj > m: continue
                 if dj > 1 and any(len(x) == 1 for x in L[j:j+dj]): continue
                 if di > 1 and len(L[j]) == 1: continue
-                if tsim(''.join(D[i:i+di]), ''.join(L[j:j+dj])) >= (th if di == dj == 1 else 0.8) and f(i + di, j + dj): return True
+                if tsim(''.join(D[i:i+di]), ''.join(L[j:j+dj])) >= (th if di == dj == 1 else MERGE_TH) and f(i + di, j + dj): return True
         return False
     return f(0, 0)
 
@@ -211,6 +228,7 @@ def main(d):
     r.check('names: crime/victim/private-person screen (label words + Wikidata description list)', [L(x) for x in N if crime(x['name_deva'], x['name_latin']) or x['source_id'] in VICTIM_QIDS])
     r.check('names: regnal numbers agree (Devanagari digit/ordinal vs Latin Roman numeral)', [L(x) for x in N if not regnal_ok(x['name_deva'], x['name_latin'])])
     r.check("names: person Latin adds 'of ...' text", [L(x) for x in N if x['kind'] == 'person' and re.search(r'\bof\b', x['name_latin'])])
+    r.check('names: place Latin has an English word the Devanagari translates (Province, Plateau, Creek, New, and, ...)', [L(x) for x in N if x['kind'] == 'place' and PLACE_EN.search(x['name_latin'])])
     r.check('names: extra or translated words (every word must line up)', [L(x) for x in N if not aligned(x['name_deva'], x['name_latin'])])
     def ratio(x):
         a = len(x['name_deva'].replace(' ', '')); b = len(x['name_latin'].replace(' ', ''))
@@ -240,6 +258,7 @@ def main(d):
     rights = collections.defaultdict(set)
     for x in M: rights[x['lang']].add(x['right'])
     r.check('misspell: both sides real words (wrong also a right form) => real_word_confusion', [ML(x) for x in M if x['wrong'] in rights[x['lang']] and x['kind'] != 'real_word_confusion'])
+    r.check('misspell: reader rulings (real-word wrong forms tagged real_word_confusion; accepted variants and names absent)', [ML(x) for x in M if ((x['lang'], x['wrong']) in REAL_WRONG and x['kind'] != 'real_word_confusion') or (x['lang'], x['wrong']) in NOT_A_MISSPELLING])
     pr = collections.Counter((x['lang'], x['right']) for x in M)
     r.check('misspell: at most 2 rows per right word', [ML(x) for x in M if pr[(x['lang'], x['right'])] > 2])
     # Marathi coverage: every mr row carries the Marathi reader flag (checked above); report mr rules
