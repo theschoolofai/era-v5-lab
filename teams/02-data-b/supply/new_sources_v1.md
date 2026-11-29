@@ -61,8 +61,8 @@ medicines**: `indic_rules/rules_status.md` (listed 2 Nov; the cleaner sheet was 
 
 ## If TSAI admits a new source
 
-The Indic supply is short (`supply_v1.md`: 291.6B unique tokens at 20T; Sanskrit limits a v1-split run to 24.9B
-tokens). Each fix by "another source" is a new source, so it needs a TSAI ruling first, then all three items. None is
+The Indic supply is short (`supply_v1.md`, at 3 reads (TSAI, G6 28 Nov): 425.0B unique tokens at 20T; Sanskrit limits
+a v1-split run to 18.7B tokens). Each fix by "another source" is a new source, so it needs a TSAI ruling first, then all three items. None is
 started. Candidates, from `indic_sources_v1.md` (main) and #959's `new_sources_preliminary.csv` (open PR):
 
 | Candidate | Helps | Licence (card) | Clean rules | pack_table row | Parquet |

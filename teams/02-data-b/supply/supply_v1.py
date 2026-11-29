@@ -8,6 +8,9 @@ Indic share needs per 1B training tokens at the v1 split (mix/indic_share_v1.csv
 
 "Unique tokens" follows Team 1's PR #959: the tokens of a source, counted once, before repeats. #959 does no hash dedup;
 the exact-dedup columns here are an extra check on the sample shards.
+Reads: --repeats, default 3. Lab 5 brief (Team 1 task 1): "up to 3 repeats per source in pre-training, up to 4 epochs per
+dataset"; TSAI in G6, 28 Nov 08:02 UTC: "'3 repeats' means the data is read 3 times in total", and the 4 epochs are a
+per-dataset cap over pre-training and mid-training together. #959 uses 4; run with --repeats 4 to compare.
 Task 4 columns (is a pack new, and does it have the three things a source needs): pack_table row with no null field
 (pack_table.row of main), rules of the corpus-v1 cleaner clean.py that name the pack, shared F1 scope, Data B medicines
 (indic_rules/rules_status.md), and with --raw the sample-v0 parquet parts and their required columns.
@@ -23,7 +26,7 @@ Outputs: --out supply_v1.csv (row_type pack, language, total). Prints the tables
 
 Command (from this folder; about 1 s):
   ARROW_DEFAULT_MEMORY_POOL=system python3 -I -B supply_v1.py --repo ../../.. --shards <shards-p1536> \
-      --full <pr959 dataset_list.csv> --raw <tok-sample-v0> --out supply_v1.csv
+      --full <pr959 dataset_list.csv> --raw <tok-sample-v0> --out supply_v1.csv     # --repeats 3 is the default
 """
 import argparse, csv, hashlib, importlib.util, json, re, sys
 from pathlib import Path
@@ -31,7 +34,7 @@ from pathlib import Path
 import numpy as np
 
 EOS = 130822
-REPEATS = 4            # brief, Team 1 task 1: up to 4 reads per dataset (S16)
+REPEATS = 3            # default of --repeats: 3 reads per source in pre-training (brief, Team 1 task 1; TSAI, G6 28 Nov)
 STAGE1 = 20e12         # brief, Team 1 design task 1: Stage 1 budget of 20T tokens
 FLOOR = 0.3            # indic_share_v1.md: 0.3 points of the 8% per language once it has a shard
 T1_LOG = "teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/logs/run-38pack/shards.log"
@@ -111,8 +114,10 @@ def main():
     ap.add_argument("--shards", type=Path, required=True)
     ap.add_argument("--full", type=Path)
     ap.add_argument("--raw", type=Path)
+    ap.add_argument("--repeats", type=int, default=REPEATS, help="reads per source in Stage 1 (default 3, TSAI)")
     ap.add_argument("--out", type=Path, default=Path("supply_v1.csv"))
     a = ap.parse_args()
+    R = a.repeats
     table = json.loads((a.repo / "teams/01-data-a/shards/pack_table.json").read_text(encoding="utf-8"))["packs"]
     scope_file = json.loads((a.repo / JOB / "approved_inputs.json").read_text(encoding="utf-8"))
     approved = {p["pack_id"]: p for p in scope_file["packs"]}
@@ -163,21 +168,26 @@ def main():
                          "full_tokens_native_all38": round(tot([r for r in rs if r["kind"] == "native"], "full_source_tokens_p1536")),
                          "full_tokens_native_staged": round(f_nat), "full_tokens_all_staged": round(f_all),
                          "v1_share_pct": sh, "share_used_pct": eff, "share_note": "v1 split" if sh else "0 in v1; 0.3 floor once it has a shard",
-                         "need_per_1B_tokens": round(eff / 100 * 1e9), "need_unique_per_1B_at_4_reads": round(eff / 100 * 1e9 / REPEATS),
+                         "reads": R, "need_per_1B_tokens": round(eff / 100 * 1e9), "need_unique_per_1B": round(eff / 100 * 1e9 / R),
                          "sample_all_staged_covers_B_at_1_read": round(tot(st, "sample_tokens_p1536") / (eff / 100 * 1e9), 2),
-                         "max_run_4_reads_native_staged_B": round(REPEATS * f_nat / (eff / 100) / 1e9, 1),
-                         "max_run_4_reads_all_staged_B": round(REPEATS * f_all / (eff / 100) / 1e9, 1),
-                         "need_unique_20T_B": round(eff / 100 * STAGE1 / REPEATS / 1e9, 1),
-                         "gap_20T_native_staged_B": round(eff / 100 * STAGE1 / REPEATS / 1e9 - f_nat / 1e9, 1),
-                         "gap_20T_all_staged_B": round(eff / 100 * STAGE1 / REPEATS / 1e9 - f_all / 1e9, 1)})
-    cols = list(rows[0]) + [c for c in out_lang[0] if c not in rows[0]]
+                         "max_run_native_staged_B": round(R * f_nat / (eff / 100) / 1e9, 1),
+                         "max_run_all_staged_B": round(R * f_all / (eff / 100) / 1e9, 1),
+                         "need_unique_20T_B": round(eff / 100 * STAGE1 / R / 1e9, 1),
+                         "gap_20T_native_staged_B": round(eff / 100 * STAGE1 / R / 1e9 - f_nat / 1e9, 1),
+                         "gap_20T_all_staged_B": round(eff / 100 * STAGE1 / R / 1e9 - f_all / 1e9, 1)})
+    cols = list(rows[0]) + [c for c in out_lang[0] if c not in rows[0]] + ["max_share_of_20T_pct"]
     totals = []
     for name, rs in (("indic all 38", [r for r in rows if r["kind"] != "code-adjacent"]),
                      ("indic staged", [r for r in rows if r["kind"] != "code-adjacent" and r["staged_corpus_v1"] == "yes"]),
+                     ("indic staged native", [r for r in rows if r["kind"] == "native" and r["staged_corpus_v1"] == "yes"]),
                      ("code-adjacent", [r for r in rows if r["kind"] == "code-adjacent"])):
-        totals.append({"row_type": "total", "pack_id": name, "sample_docs": tot(rs, "sample_docs"), "sample_tokens_p1536": tot(rs, "sample_tokens_p1536"),
-                       "full_source_tokens_p1536": round(tot(rs, "full_source_tokens_p1536")),
-                       "max_run_4_reads_all_staged_B": "", "v1_share_pct": 8.0 if name.startswith("indic") else ""})
+        f = tot(rs, "full_source_tokens_p1536")
+        t = {"row_type": "total", "pack_id": name, "sample_docs": tot(rs, "sample_docs"), "sample_tokens_p1536": tot(rs, "sample_tokens_p1536"),
+             "full_source_tokens_p1536": round(f), "reads": R, "max_share_of_20T_pct": round(100 * R * f / STAGE1, 2)}
+        if name.startswith("indic"):   # the fixed 8% of every batch (TSAI)
+            need = 0.08 * STAGE1 / R
+            t.update(v1_share_pct=8.0, need_unique_20T_B=round(need / 1e9, 1), gap_20T_all_staged_B=round((need - f) / 1e9, 1))
+        totals.append(t)
     with open(a.out, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
@@ -206,17 +216,19 @@ def main():
         print(f"| {r['language']} | {r['packs_staged'].replace('ind-' + r['language'] + '-', '')} | {n(r['sample_tokens_native_staged'])} | "
               f"{n(r['sample_tokens_all_staged'])} | {n(r['full_tokens_native_all38'], 1e9, '.2f')} | "
               f"{n(r['full_tokens_native_staged'], 1e9, '.2f')} | {n(r['full_tokens_all_staged'], 1e9, '.2f')} |")
-    print("\n| lang | v1 share % | need per 1B (M) | unique per 1B at 4 reads (M) | sample covers, 1 read (B) | full native staged (B) | full all staged (B) "
-          "| max run at 4 reads, native (B) | all staged (B) | 20T needs unique (B) | gap native (B) | gap all (B) |")
+    print(f"\n| lang | v1 share % | need per 1B (M) | unique per 1B at {R} reads (M) | sample covers, 1 read (B) | full native staged (B) | full all staged (B) "
+          f"| max run at {R} reads, native (B) | all staged (B) | 20T needs unique (B) | gap native (B) | gap all (B) |")
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for r in out_lang:
         print(f"| {r['language']} | {r['share_used_pct']}{'' if r['v1_share_pct'] else ' (floor)'} | {r['need_per_1B_tokens'] / 1e6:.1f} | "
-              f"{r['need_unique_per_1B_at_4_reads'] / 1e6:.2f} | {r['sample_all_staged_covers_B_at_1_read']} | "
+              f"{r['need_unique_per_1B'] / 1e6:.2f} | {r['sample_all_staged_covers_B_at_1_read']} | "
               f"{r['full_tokens_native_staged'] / 1e9:.2f} | {r['full_tokens_all_staged'] / 1e9:.2f} | "
-              f"{r['max_run_4_reads_native_staged_B']:,} | {r['max_run_4_reads_all_staged_B']:,} | {r['need_unique_20T_B']} | "
+              f"{r['max_run_native_staged_B']:,} | {r['max_run_all_staged_B']:,} | {r['need_unique_20T_B']} | "
               f"{r['gap_20T_native_staged_B']} | {r['gap_20T_all_staged_B']} |")
     for t in totals:
-        print(f"total {t['pack_id']}: sample docs {t['sample_docs']:,}, sample tokens {t['sample_tokens_p1536']:,}, full source {t['full_source_tokens_p1536'] / 1e9:.1f}B")
+        extra = f"; 8% of 20T at {R} reads needs {t['need_unique_20T_B']}B unique, short {t['gap_20T_all_staged_B']}B" if "need_unique_20T_B" in t else ""
+        print(f"total {t['pack_id']}: sample docs {t['sample_docs']:,}, sample tokens {t['sample_tokens_p1536']:,}, full source "
+              f"{t['full_source_tokens_p1536'] / 1e9:.1f}B, at most {t['max_share_of_20T_pct']}% of 20T at {R} reads{extra}")
     print(f"cross-pack exact duplicates over the {sum(1 for r in rows if r['tsai_sample_shard'] == 'yes')} TSAI shards: "
           f"{sum(r['docs_also_in_earlier_pack'] or 0 for r in rows)} documents; wrote {a.out}")
 
