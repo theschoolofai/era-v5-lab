@@ -1,0 +1,3 @@
+{"attempt": 0, "pid": 27155, "rc": -9, "meaning": "crash: killed by SIGKILL", "action": "restart", "reason": "crash: retry", "seconds": 91.259, "pointer_step": 0, "pointer": null}
+{"attempt": 1, "pid": 27381, "rc": -9, "meaning": "crash: killed by SIGKILL", "action": "restart", "reason": "crash: retry", "seconds": 92.242, "pointer_step": 0, "pointer": null}
+{"attempt": 2, "pid": 27797, "rc": 0, "meaning": "done", "action": "stop", "reason": "finished", "seconds": 239.851, "exit": 0}
