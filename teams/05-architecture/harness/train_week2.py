@@ -55,6 +55,18 @@ def scored_ntp_loss(model, ids, targets):
     return token_nll(model.head(hidden[scored]), targets[scored]).sum()
 
 
+def scored_ntp_and_z(model, ids, targets):
+    """Like scored_ntp_loss, plus z = log(sum(exp(logits))) per scored token (T4 test 1, #893).
+
+    Returns the summed NLL, the summed z (for the mean-z log) and the summed z squared (the z-loss,
+    PaLM, Chowdhery et al. 2022), all over scored tokens only."""
+    scored = targets != -100
+    hidden = model.hidden(ids, scored)
+    logits = model.head(hidden[scored])
+    z = torch.logsumexp(logits.float(), dim=-1)
+    return token_nll(logits, targets[scored]).sum(), z.sum(), z.square().sum()
+
+
 # G7 exit-note detail is capped at 500 characters. Keep the complete G5 error
 # below that boundary, with 100 characters of headroom; no G7 contract change.
 NONFINITE_MESSAGE_LIMIT = 400
@@ -253,6 +265,16 @@ def main():
     )
     p.add_argument("--stop-after", type=int)
     p.add_argument(
+        "--weight-snapshots", metavar="START:END:EVERY",
+        help="T4 averaging (#893): save the model weights only (no optimizer) to OUT/snapshots/step-NNNNN.pt "
+        "at every EVERY-th completed step from START to END. Does not change training.",
+    )
+    p.add_argument(
+        "--init-weights", type=Path,
+        help="Smoke runs only: load a weights-only file (for example an average of snapshots) before step 0, "
+        "so the step-0 held-out evaluation scores it.",
+    )
+    p.add_argument(
         "--no-checkpoint",
         action="store_true",
         help="Smoke checks only: omit large checkpoint output",
@@ -432,6 +454,16 @@ def main():
                 "Heldout report must bind this file/document count to full-set zero matches"
             )
     model = LanguageModel(cfg["model"], artifacts.bytes, artifacts.lengths).to(device)
+    if args.init_weights is not None:
+        if not args.smoke or args.resume or args.resume_committed:
+            p.error("--init-weights is for smoke runs that start fresh")
+        model.load_state_dict(torch.load(args.init_weights, map_location=device, weights_only=True), strict=True)
+    snapshot_steps = set()
+    if args.weight_snapshots:
+        s_start, s_end, s_every = (int(v) for v in args.weight_snapshots.split(":"))
+        if s_every <= 0 or s_end < s_start:
+            p.error("--weight-snapshots needs START <= END and EVERY > 0")
+        snapshot_steps = set(range(s_start, s_end + 1, s_every))
     # Use the optimizer selected by the resolved arm configuration.
     optimizer = build_optimizer(model, cfg["optim"])
     stream = BatchStream(train, cfg["run"]["batch_size"], seed)
@@ -702,6 +734,10 @@ def main():
         checkpoint_deadline = (
             checkpoint_clock() + args.checkpoint_interval_s if checkpointer is not None else None
         )
+        # T4 test 1 (#893): None = off (no z computed); 0.0 = log mean z only (the control); > 0 = add the z-loss.
+        z_weight = cfg["run"].get("z_loss_weight")
+        if z_weight is not None and model.mtp_head is not None:
+            raise ValueError("run.z_loss_weight is wired for the next-token head only; the MTP path is not covered")
         for step in range(completed + 1, steps + 1):
             if stop_signal is not None:
                 break
@@ -729,6 +765,8 @@ def main():
             total = 0.0
             ntp_value = 0.0
             mtp_value = 0.0
+            z_value = 0.0
+            z_loss_value = 0.0
             micro_losses = []
             sample_expert_load = args.expert_load_every and step % args.expert_load_every == 0
             if sample_expert_load:
@@ -740,8 +778,15 @@ def main():
                 # Normalize each microbatch by the full batch target count.
                 with amp():
                     mtp = None
+                    z_penalty = None
                     if tst_on:
                         ntp = tst_mod.tst_loss(model, tx, ty, cfg["run"]["tst_bag"]) / max(bag_count, 1)
+                    elif model.mtp_head is None and z_weight is not None:
+                        nll_sum, z_sum, z2_sum = scored_ntp_and_z(model, tx, ty)
+                        ntp = nll_sum / count
+                        z_value += float(z_sum.detach()) / count
+                        if z_weight:
+                            z_penalty = z_weight * z2_sum / count
                     elif model.mtp_head is None:
                         ntp = scored_ntp_loss(model, tx, ty) / count
                     else:
@@ -755,6 +800,9 @@ def main():
                         if mtp is None or cfg["model"]["mtp_weight"] == 0
                         else ntp + cfg["model"]["mtp_weight"] * mtp
                     )
+                    if z_penalty is not None:
+                        loss = loss + z_penalty
+                        z_loss_value += float(z_penalty.detach())
                 if args.consolidate_step_checks:
                     mtp_log = mtp.detach() if mtp is not None else ntp.new_zeros(())
                     micro_losses.append(
@@ -797,6 +845,11 @@ def main():
             trace.append(total)
             ntp_trace.append(ntp_value)
             completed = step
+            if step in snapshot_steps:
+                snap_dir = args.out / "snapshots"
+                snap_dir.mkdir(parents=True, exist_ok=True)
+                torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()},
+                           snap_dir / f"step-{step:05d}.pt")
             tokens += count
             if watchdog is not None:
                 watchdog.arm(completed)
@@ -822,6 +875,14 @@ def main():
                     else 0.0
                 ),
             }
+            attn_scores = model.attention_max_scores()
+            if attn_scores is not None:
+                # T4 QK-norm screen (#893): largest attention score per layer this step, in both arms.
+                row["train/attn_max_score"] = attn_scores
+            if z_weight is not None:
+                # T4 test 1 (#893): mean z over scored tokens, logged in both arms; the z-loss term itself.
+                row["train/z_mean"] = z_value
+                row["train/z_loss"] = z_loss_value
             if sample_expert_load:
                 row["expert_load"] = model.finish_expert_load()
             if (

@@ -176,6 +176,7 @@ def load_runtime(arm_path, runtime_path=None):
             "attn_gate_init",
             "head_mode",
             "kas_prior",
+            "qk_norm",
         ],
         "lead model",
     )
@@ -226,6 +227,7 @@ def load_runtime(arm_path, runtime_path=None):
             "tst",
             "tst_bag",
             "tst_frac",
+            "z_loss_weight",
         ],
         "lead run",
     )
@@ -278,6 +280,7 @@ def load_runtime(arm_path, runtime_path=None):
         "attn_gate_init",
             "head_mode",
             "kas_prior",
+            "qk_norm",
     ]:
         if key in src:
             model[key] = (
@@ -546,4 +549,12 @@ def validate(c):
         errors.append("Invalid gradient clip")
     if not number(r.get("max_time_min")) or r["max_time_min"] <= 0:
         errors.append("Invalid time cap")
+    if "qk_norm" in c["model"] and not isinstance(c["model"]["qk_norm"], bool):
+        errors.append("model.qk_norm must be true or false")
+    if "z_loss_weight" in r:
+        # T4 test 1 (#893): output z-loss, PaLM's weight 1e-4. Present (even 0.0) means mean z is logged.
+        if not number(r["z_loss_weight"]) or r["z_loss_weight"] < 0:
+            errors.append("Invalid z-loss weight")
+        elif r.get("tst"):
+            errors.append("z-loss is not wired into the TST loss")
     return errors

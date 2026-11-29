@@ -1,0 +1,6 @@
+# T4 recipe test 1 (#893): output z-loss at PaLM's weight (Chowdhery et al. 2022); one change from the control.
+inherit: control.yaml
+intended:
+  arm: recipe-z-loss
+run:
+  z_loss_weight: 1.0e-4

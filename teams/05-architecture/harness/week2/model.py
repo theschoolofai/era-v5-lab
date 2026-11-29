@@ -108,6 +108,13 @@ class GQA(nn.Module):
             if self.local and m.get("attn_sink", False)
             else None
         )
+        # T4 proposal (#893): QK-norm, an RMS norm on each head's query and key before RoPE (Wortsman et al. 2023;
+        # OLMo 2). model.qk_norm present (true or false) also records the largest attention score per layer.
+        qk = m.get("qk_norm")
+        self.q_norm = RMSNorm(self.d, m.get("norm_eps", 1e-5)) if qk else None
+        self.k_norm = RMSNorm(self.d, m.get("norm_eps", 1e-5)) if qk else None
+        self.track_scores = qk is not None
+        self.max_score = None
         self.gate = None
         if m.get("attn_gate", False):
             required = ["attn_gate_input", "attn_gate_bias", "attn_gate_init"]
@@ -153,8 +160,11 @@ class GQA(nn.Module):
 
     def forward(self, x, residual=None):
         b, t, w = x.shape
-        q = self.rotary(self.q(x).view(b, t, self.nh, self.d).transpose(1, 2))
-        k = self.rotary(self.k(x).view(b, t, self.nkv, self.d).transpose(1, 2))
+        q = self.q(x).view(b, t, self.nh, self.d).transpose(1, 2)
+        k = self.k(x).view(b, t, self.nkv, self.d).transpose(1, 2)
+        if self.q_norm is not None:
+            q, k = self.q_norm(q), self.k_norm(k)
+        q, k = self.rotary(q), self.rotary(k)
         v = self.v(x).view(b, t, self.nkv, self.d).transpose(1, 2)
         if self.sdpa:
             # Fused causal attention on the shared K/V heads, without a T x T score matrix.
@@ -183,6 +193,9 @@ class GQA(nn.Module):
             positions = torch.arange(t, device=q.device)
             mask = mask & ((positions[:, None] - positions[None, :]) < self.window)
         logits = logits.masked_fill(~mask, float("-inf"))
+        if self.track_scores and self.training:
+            score = float(logits.detach().max())
+            self.max_score = score if self.max_score is None else max(self.max_score, score)
         # A disabled (-inf) sink takes the exact legacy softmax path. This also
         # avoids changing reduction shape in the equivalence regression test.
         if self.sink is not None and not bool(torch.isneginf(self.sink).all()):
@@ -352,6 +365,16 @@ class LanguageModel(nn.Module):
         for block in self.blocks:
             moe = block.moe
             moe.expert_load = moe.router.weight.new_zeros(len(moe.experts), dtype=torch.long)
+
+    def attention_max_scores(self):
+        """T4 QK-norm screen (#893): the largest attention score per layer in the last training forward (eager
+        attention; None where not recorded), or None when model.qk_norm is not set."""
+        if not any(b.attn.track_scores for b in self.blocks):
+            return None
+        scores = [b.attn.max_score for b in self.blocks]
+        for b in self.blocks:
+            b.attn.max_score = None  # the next step records afresh
+        return scores
 
     def finish_expert_load(self):
         counts = []

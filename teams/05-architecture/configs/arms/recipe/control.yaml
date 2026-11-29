@@ -1,0 +1,13 @@
+# T4 recipe tests (#893), the control: dry run 2's recipe on dry run 2's model with 6 routed experts (D7, 29 Nov):
+# 82.0M total, 44.2M per token, inside TSAI's 49M to 100M, same work per token as dry run 2 so its rates apply.
+# z_loss_weight 0.0 adds no penalty; it turns on the mean-z log, so the control and the z-loss arm log the same.
+inherit: ../dryrun2.yaml
+intended:
+  arm: recipe-control
+  owner: Deepjyoti Saha
+  comparison_final: false
+model:
+  moe:
+    num_experts: 6
+run:
+  z_loss_weight: 0.0
