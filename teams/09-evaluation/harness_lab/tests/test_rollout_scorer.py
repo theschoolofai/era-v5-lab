@@ -233,3 +233,16 @@ def test_a_killed_job_leaves_no_lock_behind(tmp_path):
         holder.wait()
     scorer = stand_in()
     assert run(tmp_path, [tmp_path / "run"], scorer) == 0 and len(scorer.calls) == 2
+
+
+def test_a_half_written_log_line_from_a_crash_is_skipped_at_restart(tmp_path):
+    export(tmp_path / "run", 10, learner=False)
+    scorer = stand_in(fail=True)
+    assert run(tmp_path, [tmp_path / "run"], scorer) == 1
+    with (tmp_path / "run" / rs.LOG).open("a", encoding="utf-8") as stream:
+        stream.write('{"step": 10, "role": "rollout", "sta')
+    assert run(tmp_path, [tmp_path / "run"], scorer) == 1   # the second attempt, logged on a line of its own
+    assert run(tmp_path, [tmp_path / "run"], scorer) == 1
+    assert len(scorer.calls) == 2
+    lines = (tmp_path / "run" / rs.LOG).read_text(encoding="utf-8").splitlines()
+    assert [json.loads(x)["status"] for x in lines[2:]] == ["failed", "gave_up"]

@@ -124,8 +124,11 @@ class Scorer:
             if not log.is_file():
                 continue
             for line in log.read_text(encoding="utf-8").splitlines():
-                row = json.loads(line)
-                k = (str(root), row["step"], row["role"], row["sha256"])
+                try:
+                    row = json.loads(line)
+                    k = (str(root), row["step"], row["role"], row["sha256"])
+                except (ValueError, KeyError, TypeError):
+                    continue   # half a line from a crash during a write
                 if row["status"] in ("failed", "refused"):
                     self.attempts[k] = self.attempts.get(k, 0) + 1
                 elif row["status"] in ("gave_up", "no_weights"):
@@ -134,8 +137,10 @@ class Scorer:
     def log(self, job: Job, status: str, queue: int, **fields) -> None:
         row = {"time": ew.now_utc(), "step": job.step, "role": job.role, "sha256": job.sha256, "status": status,
                "queue": queue, "profile": self.a.profile, "device": self.a.device, **fields}
-        with (job.check_dir / LOG).open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(row, sort_keys=True) + "\n")
+        path = job.check_dir / LOG
+        torn = path.is_file() and path.stat().st_size > 0 and not path.read_bytes().endswith(b"\n")
+        with path.open("a", encoding="utf-8") as stream:   # after half a line, start a new one
+            stream.write(("\n" if torn else "") + json.dumps(row, sort_keys=True) + "\n")
         extra = "".join(f" {k} {v}" for k, v in fields.items())
         print(f"{job.check_dir.name} step {job.step} {job.role}: {status}{extra}", flush=True)
 

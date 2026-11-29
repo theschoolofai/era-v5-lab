@@ -179,9 +179,14 @@ checks each weights file against the request's sha256, runs Team 10's documented
 quick --weights-safetensors ... --out <step folder>/<role>.score.json`) and leaves the verdict to the trainer or to
 `rollout_check.py judge`.
 
+Not run on real weights yet: the tests use a stand-in for minibench_lab.py. Team 10's trainer should not depend on it
+before one run on dry run 2 weights.
+
 ```bash
 # a run and its bf16 control run in one job, so every score file comes from the same device, dtype and hardware
-python teams/09-evaluation/harness_lab/rollout_scorer.py --check-dir <run>/checks --check-dir <control run>/checks     --watch --profile quick --device cuda --tokenizer <tokenizer.json> --tokenizer-sha256 <sha256>     --byte-table <raw table .npz> --cache <eval cache>
+python teams/09-evaluation/harness_lab/rollout_scorer.py --check-dir <run>/checks --check-dir <control run>/checks \
+    --watch --profile quick --device cuda --tokenizer <tokenizer.json> --tokenizer-sha256 <sha256> \
+    --byte-table <raw table .npz> --cache <eval cache>
 
 # after the run, Team 10 (or anyone) reads the verdicts
 python teams/10-post-training/rl-loop/rollout_check.py judge --check-dir <run>/checks
