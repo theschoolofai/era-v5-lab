@@ -228,6 +228,8 @@ def load_runtime(arm_path, runtime_path=None):
             "tst_bag",
             "tst_frac",
             "z_loss_weight",
+            "pack",
+            "pack_pool",
         ],
         "lead run",
     )
@@ -477,6 +479,22 @@ def validate(c):
         errors.append("optim.router_on_muon must be true or false")
     if o.get("name") == "adamw" and o.get("router_on_muon"):
         errors.append("router_on_muon set on an AdamW arm would be ignored")
+    # Packed rows (Lab 5, lab5/packed_rows/README.md): several documents per row with a document mask.
+    pack = r.get("pack")
+    if pack is not None and type(pack) is not bool:
+        errors.append("run.pack must be true or false")
+    elif pack:
+        # Both attention paths take the document mask (eager in eager_attention, SDPA as attn_mask).
+        pool = r.get("pack_pool", 16)
+        if type(pool) is not int or pool < 1:
+            errors.append("run.pack_pool must be a whole number of at least 1")
+        if r.get("tst"):
+            errors.append("run.pack with run.tst is not tested; turn one off")
+    if o.get("name") == "muon":
+        if o.get("router_on_muon", True) is not True:
+            errors.append("Muon requires router_on_muon=true: every 2D matrix uses Muon")
+        if o.get("head_sgd", False):
+            errors.append("Muon does not support head_sgd: every 2D matrix uses Muon")
     tst = r.get("tst")
     if tst is not None and type(tst) is not bool:
         errors.append("run.tst must be true or false")

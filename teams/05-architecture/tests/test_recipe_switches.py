@@ -37,6 +37,20 @@ class ZLossTests(unittest.TestCase):
         nll, _, _ = train_week2.scored_ntp_and_z(m, ids, targets)
         self.assertTrue(torch.allclose(nll, train_week2.scored_ntp_loss(m, ids, targets)))
 
+    def test_packed_rows_pass_their_segments(self):
+        """With packed rows (#890) the z-loss path hands the model the same segments as the plain loss."""
+
+        class Seen(Tiny):
+            def hidden(self, ids, scored, segments=None):
+                self.segments = segments
+                return self.emb(ids) * (1.0 if segments is None else 2.0)
+
+        m, (ids, targets) = Seen(), self.batch()
+        segments = (torch.ones_like(ids, dtype=torch.int32), torch.arange(5).repeat(2, 1).to(torch.int32))
+        nll, _, _ = train_week2.scored_ntp_and_z(m, ids, targets, segments)
+        self.assertIs(m.segments, segments)
+        self.assertTrue(torch.allclose(nll, train_week2.scored_ntp_loss(m, ids, targets, segments)))
+
     def test_z_is_logsumexp_over_scored_tokens_only(self):
         m, (ids, targets) = Tiny(), self.batch()
         _, z_sum, z2_sum = train_week2.scored_ntp_and_z(m, ids, targets)

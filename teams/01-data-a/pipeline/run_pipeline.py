@@ -26,7 +26,9 @@ STAGES
 
 clean, overlap and dedup take "mode": "adopt" (TSAI ran the job; "output" names the folder it returned) or "mode": "run".
 H3 runs only when stages.h3 is configured, and must use "mode": "run" on this job's cleaned parts. Its matches are
-passed to dedup with remove: false; the runner verifies H3's summary, match-file hash and dedup's recorded hash.
+passed to dedup with stages.h3.remove: false (the default, report only), true, or one setting per language pair, e.g.
+{"hi-en": true} (dedup/h3_join.py; a pair that is not named stays report-only). The runner verifies H3's summary,
+match-file hash, dedup's recorded hash, and that dedup recorded the same remove setting.
 A run stage names a "settings" file (settings only, no paths) and the runner works out the rest: its folder is <run>/<stage>
 (or "output", below ./out), it reads the previous stage's folder, and stage_args.py turns that into the script's command. clean
 gets a copy of its settings with the path keys filled in (clean: input_root from "input", output_root, and the input set's
@@ -72,7 +74,10 @@ documents in flight). shards takes "tokenizer" (required: G3's frozen tokenizer.
 corpus release written into every shard manifest, e.g. "corpus-v1" for the first training shards or "sample"; with
 "any_tokenizer" it is "test" and may be left out), and optionally "script" (default
 teams/01-data-a/shards/run_shards.py), "out" (default <run>/shards), "tokens", "packs" (only these packs), "pack_table", "workers" (packs written at the same time, default 1: each pack's parts stay in
-order, each part has a process of its own; about 1 to 4 GB each) and
+order, each part has a process of its own; about 1 to 4 GB each), "split" (run_shards.py --split: "train", the default, shards
+the train parts; "validation" the heldout parts, as validation shards; "all" both. With an inventory, the held-out parts'
+expected status must then be "written"), "validation_fraction" and "validation_seed" (run_shards.py --validation-fraction and
+--validation-seed: the validation shards hold a fixed-seed slice of each held-out part; default 1, every doc) and
 "any_tokenizer" (tests only). apply takes "link" (default true: untouched parts are hard-linked, not copied) and "workers"
 (default 4: parts checked and written at once, one row group in memory each). ledger takes "raw"
 (optional: the raw parts the cleaner read; with it the ledger says keep / fix / drop per document, mode B, else the
@@ -114,7 +119,8 @@ CHECKS (any failure stops the run; exit code 1)
             sha256, .bin header and size, index, special ids, metadata, pack table row, tokenizer, F2 set, and the first and
             last document of every shard against the final part. This is the one verification of a pipeline run: the default
             run_shards.py is told --no-verify, so a shard is read once (its hashes go to the hash cache for the digest)
-  from      every earlier stage's output still has the digest the manifest recorded for it
+  from      every earlier stage's output still has the digest the manifest recorded for it; a recorded dedup output was
+            made with this run config's stages.h3.remove (its dedup_summary.json says so), else rerun from dedup
   inventory (only with "inventory") before the shard stage does anything, also when the run resumes there: the
             ledger is mode B and holds exactly the listed parts, each with its listed raw sha256 and raw rows; every
             listed pack is in it and no other pack has kept documents; the clean job's job_summary.json names the
@@ -164,6 +170,7 @@ NEEDED = {"overlap":("overlap_summary.json", "overlap_matches.csv", "overlap_doc
           "dedup": ("remove_list.csv", "dedup_groups.csv", "dedup_summary.json")}
 DEFAULT_F2 = "teams/01-data-a/spec_v1/run_f2.py"
 DEFAULT_SHARDS = "teams/01-data-a/shards/run_shards.py"
+SHARD_SPLITS = ("train", "validation", "all")  # stages.shards.split: run_shards.py --split
 POOL = "teams/01-data-a/pipeline/f2_pool.py"
 SPLITS = ("train", "heldout")
 RESERVED = ("deduped", "final", "report", "ledger", "shards", "reconcile", "cfg", "logs", "cache", "h3_cache")  # folders of the run that no stage output may take
@@ -442,15 +449,39 @@ class Run:
         if spec.get("command"):
             return {"command": spec["command"], "settings": None, "settings_sha256": None, "config": None, "config_sha256": None}
         try:
-            return stage_args.build(stage, spec, {s: self.output(s) for s in EXTERNAL if s != "h3" or s in self.stages}, self.dir / "cfg", REPO, write, self.only)
+            return stage_args.build(stage, spec, {s: self.output(s) for s in EXTERNAL if s != "h3" or s in self.stages}, self.dir / "cfg", REPO, write, self.only,
+                                    h3_remove=self.h3_remove())
         except stage_args.ConfigError as e:
             raise Stop(f"config: {stage}: {e}")
+
+    def h3_remove(self):
+        """stages.h3.remove: which H3 matches dedup removes (false, true or per language pair); false without stages.h3."""
+        h3 = self.stages.get("h3")
+        return h3.get("remove", False) if isinstance(h3, dict) else False
+
+    def check_resumed_h3_remove(self, out):
+        """A resume after dedup reuses dedup's recorded output, so that output must have been made with the H3 removal
+        setting of this run config: a report-only dedup must not stand in for a run that removes hi-en matches, nor the
+        other way round. Its folder's digest is already checked; this reads the setting dedup recorded in it."""
+        s = load_json(out / "dedup_summary.json") if (out / "dedup_summary.json").is_file() else {}
+        recorded = (s.get("h3") or {}).get("remove", False)
+        want = self.h3_remove()
+        if json.dumps(recorded, sort_keys=True) != json.dumps(want, sort_keys=True):
+            raise Stop(f"dedup: its recorded output removed H3 matches with remove {json.dumps(recorded, sort_keys=True)}, "
+                       f"but stages.h3.remove is now {json.dumps(want, sort_keys=True)}; rerun from dedup (\"from\": \"dedup\")")
 
     def validate(self, upto):
         """The config of every stage up to `upto`, before anything runs."""
         active = [s for s in EXTERNAL if STAGES.index(s) <= STAGES.index(upto) and (s != "h3" or s in self.stages)]
         if "h3" in active and isinstance(self.stages["h3"], dict) and self.stages["h3"].get("mode") != "run":
             raise Stop("config: stages.h3 must run on this job's cleaned parts")
+        misplaced = [s for s, spec in self.stages.items() if s != "h3" and isinstance(spec, dict) and "remove" in spec]
+        if misplaced:  # it would be ignored there, and H3 would stay report-only without a word
+            raise Stop(f"config: stages.{misplaced[0]}.remove: only stages.h3 takes remove (which H3 matches dedup removes)")
+        try:
+            stage_args.check_h3_remove(self.h3_remove())
+        except stage_args.ConfigError as e:
+            raise Stop(f"config: {e}")
         if self.only:
             clean = self.stages.get("clean") or {}
             if clean.get("mode", "adopt") != "run" or clean.get("command"):
@@ -676,6 +707,14 @@ class Run:
         packs = spec.get("packs", [])
         if not isinstance(packs, list) or not all(isinstance(p, str) for p in packs):
             raise Stop("config: stages.shards.packs must be a list of pack ids")
+        if spec.get("split", "train") not in SHARD_SPLITS:
+            raise Stop(f"config: stages.shards.split is {spec['split']!r}, expected one of {', '.join(SHARD_SPLITS)}")
+        fraction = spec.get("validation_fraction")
+        if fraction is not None and (not isinstance(fraction, (int, float)) or isinstance(fraction, bool) or not 0 < fraction <= 1):
+            raise Stop(f"config: stages.shards.validation_fraction is {fraction!r}, expected a number above 0 and at most 1")
+        seed = spec.get("validation_seed")
+        if seed is not None and (not isinstance(seed, int) or isinstance(seed, bool) or seed < 0):
+            raise Stop(f"config: stages.shards.validation_seed is {seed!r}, expected a whole number >= 0")
         workers = spec.get("workers")
         if workers is not None and (not isinstance(workers, int) or isinstance(workers, bool) or workers < 1):
             raise Stop(f"config: stages.shards.workers is {workers!r}, expected a whole number >= 1")
@@ -715,6 +754,8 @@ class Run:
                     lines.append(f"     generated config {self.shown(built['config'])}: " + ", ".join(
                         f"{k} = {v}" for k, v in stage_args.generated_values(stage, {s: self.output(s) for s in EXTERNAL if s != "h3" or s in self.stages}, REPO, self.stages[stage]).items()
                         if k in stage_args.PATH_KEYS or k in ("resume", "workers")))
+                if stage == "dedup" and "h3" in self.stages:
+                    lines.append(f"     H3 matches it removes (stages.h3.remove): {json.dumps(self.h3_remove())}")
             elif stage == "f2":
                 f2 = self.stages.get("f2", {})
                 how = (f"{POOL} (the set loaded once) calling {f2.get('script', DEFAULT_F2)}" if f2.get("pool")
@@ -723,7 +764,9 @@ class Run:
             elif stage == "shards":
                 spec = self.stages["shards"]
                 lines.append(f"{n:02d} {stage:13} run    {out}   {spec.get('script', DEFAULT_SHARDS)}, tokenizer {spec['tokenizer']}, "
-                             f"dataset_version {'test' if spec.get('any_tokenizer') else spec.get('dataset_version')}")
+                             f"dataset_version {'test' if spec.get('any_tokenizer') else spec.get('dataset_version')}"
+                             + (f", split {spec['split']}" if spec.get("split") else "")
+                             + "".join(f", {k} {spec[k]}" for k in ("validation_fraction", "validation_seed") if spec.get(k) is not None))
             else:
                 lines.append(f"{n:02d} {stage:13} run    {out}")
         if self.cfg.get("intermediates", "keep") == "drop":
@@ -884,7 +927,9 @@ class Run:
         self.check("H3 read this run's cleaned folder",
                    s.get("inputs", {}).get("root") == self.shown(self.output("clean")),
                    f"H3 inputs {s.get('inputs', {}).get('root')!r}")
-        return {"matches": s.get("qualifying"), "matches_sha256": actual}
+        # H3 verifies at most max_verify candidates; the rest are neither checked nor removed. Recorded, not a failure.
+        return {"matches": s.get("qualifying"), "matches_sha256": actual, "verified": s.get("verified"),
+                "not_verified_over_max_verify": s.get("not_verified_over_max_verify")}
 
     def counts_dedup(self, out):
         s = load_json(out / "dedup_summary.json")
@@ -905,9 +950,12 @@ class Run:
             used = s.get("h3", {})
             self.check("dedup used this run's H3 matches",
                        used.get("matches", {}).get("sha256") == evidence["matches_sha256"]
-                       and used.get("matches", {}).get("pairs") == evidence["matches"]
-                       and used.get("remove") is False,
+                       and used.get("matches", {}).get("pairs") == evidence["matches"],
                        f"H3 summary {evidence}, dedup H3 {used}")
+            want = json.dumps(self.h3_remove(), sort_keys=True)  # false and 0 differ in JSON, as they must
+            self.check("dedup removed H3 matches only as stages.h3.remove says",
+                       json.dumps(used.get("remove"), sort_keys=True) == want,
+                       f"stages.h3.remove {want}, dedup recorded {json.dumps(used.get('remove'), sort_keys=True)}")
         self.check("dedup summary matches its remove list", counts["removed"] == counts["remove_list_rows"],
                    f"summary removed {counts['removed']}, remove_list.csv rows {counts['remove_list_rows']}")
         self.check("dedup removed no held-out doc", counts["heldout_removed"] == 0,
@@ -1128,6 +1176,11 @@ class Run:
             args += ["--pack", pack]
         if spec.get("pack_table"):
             args += ["--pack-table", path(spec["pack_table"])]
+        split = ["--split", spec["split"]] if spec.get("split") else []  # left out when not set: the command stays as before
+        for key in ("validation_fraction", "validation_seed"):
+            if spec.get(key) is not None:
+                split += ["--" + key.replace("_", "-"), spec[key]]
+        args += split
         if spec.get("any_tokenizer"):
             args.append("--any-tokenizer")
         else:
@@ -1168,7 +1221,7 @@ class Run:
         self.check("shards: the shard files on disk verify (files, sha256, format, counts, pack table, first and last document)",
                    not problems, f"{len(problems)} problem(s), the first {min(3, len(problems))}: {'; '.join(problems[:3])}")
         return {"mode": "run", "command": [script, "--input", "<run>/final", "--manifest", "<run>/pipeline_manifest.json", "--out", "<out>",
-                                           *(["--no-verify"] if skip_own else [])],
+                                           *split, *(["--no-verify"] if skip_own else [])],
                 "code_sha256": sha256(path(script)), "output": spec.get("out") or "shards", "cleaning_pipeline_sha256": record_sha,
                 "counts": {**counts, "parts": len(s["parts"])}}
 
@@ -1219,6 +1272,8 @@ class Run:
                     raise Stop(f"\"from\": {start}: stage {stage} has no record in {self.manifest_path}; run it first")
                 if not out.exists() or digest(out, self.cache)[0] != old[stage]["digest"]:
                     raise Stop(f"{stage}: {out} changed after the manifest recorded it; rerun from {stage}")
+                if stage == "dedup":
+                    self.check_resumed_h3_remove(out)
                 self.done[stage] = old[stage]
                 continue
             t0, self.checks, self.checked = time.time(), [], None
