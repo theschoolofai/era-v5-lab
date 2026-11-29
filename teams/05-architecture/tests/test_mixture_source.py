@@ -7,6 +7,7 @@ names a config.
 """
 
 import hashlib
+import io
 import itertools
 import json
 import os
@@ -53,10 +54,18 @@ class StandInLoader:
                 at, doc = at + n_tok, doc + 1
         return out
 
+    skip = ()
+
     def next(self):
+        while self.position in self.skip:
+            self.position += 1
         batch = self.global_batch(self.position)
         self.position += 1
         return batch
+
+    def add_skip(self, k):
+        """As MixtureLoader.add_skip: skip the next k batch numbers."""
+        self.skip = tuple(range(self.position, self.position + k))
 
     def state_dict(self):
         return {"position": self.position, "config_sha256": self.config_sha256}
@@ -105,6 +114,24 @@ class AdapterTests(unittest.TestCase):
         progress = CheckpointProgress(mixture_source.MixtureStream(loader, 2, 8), "identity", "run")
         self.assertEqual(progress.next_batch_id(), loader.next_batch_id())
         self.assertEqual(loader.position, 0)  # asking for the id does not use a batch
+
+
+class SkipTests(unittest.TestCase):
+    """Team 7's Checkpointer calls loader.add_skip(k) on restore after a loss-spike rollback (#1006 review)."""
+
+    def test_add_skip_reaches_the_loader_through_the_checkpoint_adapter(self):
+        loader = StandInLoader(2, 8)
+        progress = CheckpointProgress(mixture_source.MixtureStream(loader, 2, 8), "identity", "run")
+        progress.add_skip(3)
+        batch = progress.stream.next("cpu")
+        self.assertTrue(torch.equal(batch[0].long(), StandInLoader(2, 8).global_batch(3)[:, 0]))
+
+    def test_add_skip_without_the_mixture_loader_is_refused_clearly(self):
+        class NoSkip:
+            def state_dict(self):
+                return {}
+        with self.assertRaisesRegex(ValueError, "add_skip"):
+            CheckpointProgress(NoSkip(), "identity", "run").add_skip(1)
 
 
 class TrainerTests(unittest.TestCase):
@@ -166,6 +193,18 @@ class TrainerTests(unittest.TestCase):
         )
         base = ["t", "--config", "c", "--tokenizer", "t", "--byte-table", "b", "--heldout-data", "h", "--out", "o",
                 "--smoke"]
+        with (
+            patch.object(sys, "argv", base + ["--mixture-config", "m"]),
+            patch.object(train_week2, "load_runtime", return_value={**cfg, "run": {**cfg["run"], "pack": True}}),
+            patch.object(train_week2, "Artifacts", return_value=artifacts),
+            patch.object(mixture_source, "load_loader", side_effect=lambda path: StandInLoader(1, 8)),
+            patch.dict(os.environ, {"WORLD_SIZE": "2"}),
+            patch("sys.stderr", new_callable=io.StringIO) as err,
+            self.assertRaises(SystemExit) as failure,
+        ):
+            train_week2.main()  # one process only: refused before the loader is built
+        self.assertEqual(failure.exception.code, 2)
+        self.assertIn("WORLD_SIZE must be 1", err.getvalue())
         for extra in ([], ["--train-data", "a", "--mixture-config", "m"]):
             with patch.object(sys, "argv", base + extra), self.assertRaises(SystemExit) as failure:
                 train_week2.main()
@@ -206,6 +245,10 @@ class RealLoaderTests(unittest.TestCase):
         for n in (2, 3):
             batch = other.next("cpu")
             self.assertTrue(all(torch.equal(batch[i].long(), reference[n][:, i]) for i in range(5)))
+        skipping = mixture_source.MixtureStream(mixture_source.load_loader(path), rows, seq_len)
+        CheckpointProgress(skipping, "i", "r").add_skip(2)
+        batch = skipping.next("cpu")
+        self.assertTrue(all(torch.equal(batch[i].long(), reference[2][:, i]) for i in range(5)))
 
 
 if __name__ == "__main__":

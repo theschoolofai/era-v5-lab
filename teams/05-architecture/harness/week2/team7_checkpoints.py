@@ -35,6 +35,12 @@ class CheckpointProgress:
         self.stream.load_state_dict(sampler)
         self.history = state["history"]
 
+    def add_skip(self, k):
+        """Team 7's Checkpointer calls loader.add_skip(k) on restore when a rollback skips k batches (#1006 review)."""
+        if not hasattr(self.stream, "add_skip"):
+            raise ValueError("skipping batches on restore needs a batch source with add_skip (the mixture loader)")
+        self.stream.add_skip(k)
+
     def next_batch_id(self):
         if hasattr(self.stream, "next_batch_id"):  # Team 6's mixture loader has its own (#1002 contract)
             return self.stream.next_batch_id()

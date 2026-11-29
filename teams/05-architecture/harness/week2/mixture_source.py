@@ -65,6 +65,10 @@ class MixtureStream:
     def next_batch_id(self):
         return self.loader.next_batch_id()
 
+    def add_skip(self, k):
+        """Skip the next k batches (Team 7's Checkpointer calls this on restore after a loss-spike rollback)."""
+        self.loader.add_skip(k)
+
     def identity(self):
         """What fixes the batches: the loader's config hash (seed, stages, weights, packing, ids)."""
         return getattr(self.loader, "config_sha256", None)

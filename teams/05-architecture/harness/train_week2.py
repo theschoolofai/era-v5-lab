@@ -386,6 +386,10 @@ def main():
         # Team 6's loader (#991) gives #890's packed rows; the trainer reads them as it reads its own packed rows.
         if not cfg["run"].get("pack", False):
             p.error("--mixture-config needs run.pack: true (the loader's rows are #890's packed format)")
+        # The G5 trainer is one process: the loader is built for data-parallel rank 0 of 1. On N processes every
+        # rank would read the whole global batch and the data would repeat (#1006 review), so refuse.
+        if int(os.environ.get("WORLD_SIZE", "1")) != 1:
+            p.error("--mixture-config supports one process only (WORLD_SIZE must be 1)")
         try:
             mixture = mixture_source.MixtureStream(
                 mixture_source.load_loader(args.mixture_config),
