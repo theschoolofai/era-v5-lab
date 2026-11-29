@@ -2,3 +2,5 @@
 evidence/post-main-recovery/*.tests.txt -text -whitespace
 evidence/public-checkpoint-contract/*.tests.txt -text -whitespace
 evidence/kaggle-checkpoint-qualification/*.tests.txt -text -whitespace
+evidence/kaggle-919-qualification/*.tests.txt -text -whitespace
+evidence/kaggle-919-qualification/guard-cuda-tests.txt -text -whitespace

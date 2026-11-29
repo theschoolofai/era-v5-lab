@@ -72,3 +72,22 @@ receipt to #919, another code revision, a different runtime, or the original
 frozen training state. Guard-on-GPU compatibility and trained stage SIGKILL
 recovery remain separate obligations. The routing window from #892 remains
 unqualified. Full-budget quality experiments remain unfinished.
+
+## Exact #919 guard: Kaggle GPU PASS
+
+Returned evidence pins PR head 938000fb47291742fb0b46d18140aba06767788e,
+Torch 2.11.0+cu130, CUDA 13.0, Tesla T4. The selected hybrid/G7 checkpoint suite
+passes 22 tests in 19.90 seconds. The 15 original guard regressions are forced onto
+CUDA by torch.set_default_device('cuda') in a separate process and pass in 2.83
+seconds. Both subprocess exit codes are zero. All packaged source hashes match
+the expected input manifest; readiness test-log hash matches its receipt.
+Evidence: `evidence/kaggle-919-qualification/`.
+
+This clears the selected single-process GPU qualification for that exact guard,
+checkpoint implementation and runtime. It is not throughput benchmarking,
+distributed execution, production-scale correctness or hard-kill recovery of the
+trained study checkpoints. #919 remains an explicit source dependency until
+merged; the growth branch optimizer has not been overwritten. Original frozen
+study code/state remains unchanged. Checkpoint payload download and per-stage
+trained replay are the next obligations. No new G7 implementation request is
+needed for the now-qualified cases.
