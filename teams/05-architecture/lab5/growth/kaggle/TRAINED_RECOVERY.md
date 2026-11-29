@@ -1,7 +1,7 @@
 # Bounded recovery from trained checkpoints
 
 Prepared runner: `harness/trained_recovery_runner.py`; notebook:
-`g5-trained-recovery.ipynb`; external package: `g5-trained-recovery.zip` (~1.9MB).
+`g5-trained-recovery.ipynb`; external package: `g5-trained-recovery.zip` (~3.6MB).
 Use a fresh Kaggle T4 x2 session, same Torch 2.11.0+cu130 runtime. Attach the code
 package, the original saved notebook output containing the eight checkpoints,
 and the existing data dataset if its data/artifacts are not already in that
@@ -46,3 +46,10 @@ Package correction: include the fixed Team 4 KAS V2 NPZ fixture and verify
 KASCodec construction before starting workers. The first Kaggle attempt failed
 before any update because that fixture was absent. Its source/data/checkpoints
 are unchanged. Packaged codec construction now passes in an isolated extraction.
+
+The package also includes the original p1536 unigram counts and supporting
+fixture/count assets from the uploaded run package. A new CPU-only preflight
+constructs and strictly restores all eight real trained checkpoints, checking
+exact weight and optimizer-state hashes before any recovery updates. All eight
+local import checks pass; see evidence/trained-checkpoint-inputs/import-preflight.txt.
+No forward, backward or optimizer update occurs during this preflight.
