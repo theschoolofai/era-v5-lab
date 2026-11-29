@@ -81,6 +81,18 @@ def validate_registry(registry):
         fields = mapping.get("fields")
         require(isinstance(fields, list) and fields and all(nonblank(f) for f in fields), f"{pack}: invalid text fields")
         require(len(set(fields)) == len(fields), f"{pack}: duplicate text fields")
+        allow_blank = mapping.get("allow_blank", False)
+        require(type(allow_blank) is bool, f"{pack}: allow_blank must be boolean")
+        require(not allow_blank or (source["status"] == "candidate" and len(fields) == 1),
+                f"{pack}: blank staging requires an explicit single-field candidate mapping")
+        ordinal_field = mapping.get("row_ordinal_field")
+        upstream_asset = source.get("upstream_asset_path")
+        if ordinal_field is not None or upstream_asset is not None:
+            require(source["status"] == "candidate" and nonblank(ordinal_field)
+                    and ordinal_field not in fields and nonblank(upstream_asset)
+                    and not Path(upstream_asset).is_absolute() and ".." not in Path(upstream_asset).parts
+                    and "\\" not in upstream_asset,
+                    f"{pack}: routed identity requires a candidate, ordinal field and safe upstream asset path")
         require(isinstance(mapping.get("separator", "\n\n"), str), f"{pack}: invalid separator")
         profile = source.get("cleaning")
         require(isinstance(profile, dict) and profile.get("status") in {"proposed", "approved"}, f"{pack}: missing cleaning review")
@@ -143,7 +155,8 @@ def extract_text(row, mapping):
     values = []
     for name in mapping["fields"]:
         value = row.get(name)
-        require(isinstance(value, str) and bool(value.strip()), f"missing, non-string or blank mapped field: {name}")
+        require(isinstance(value, str) and (mapping.get("allow_blank", False) or bool(value.strip())),
+                f"missing, non-string or blank mapped field: {name}")
         values.append(value)
     # NFC only: preserve compatibility characters, whitespace, indentation and joiners.
     # This is canonical normalization, not the downstream cleaner or F2.
@@ -152,6 +165,9 @@ def extract_text(row, mapping):
 
 def doc_id(source, asset_sha, ordinal):
     # WIP convention; reconcile with repo's canonical ID contract before production.
+    if source.get("upstream_asset_path"):
+        return hashlib.sha256(canonical([source["source_id"], source["revision"], source["upstream_split"],
+                                        source["pack_id"], ["upstream-path", source["upstream_asset_path"]], ordinal])).hexdigest()
     return hashlib.sha256(canonical([source["source_id"], source["revision"], source["upstream_split"], source["pack_id"], asset_sha, ordinal])).hexdigest()
 
 
@@ -216,18 +232,25 @@ def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part
     pack = source["pack_id"]
     parts = []
     count = 0
+    previous_ordinal = -1
     text_bytes = 0
     try:
         directory = staging / split / pack
         directory.mkdir(parents=True)
-        rows = input_rows(input_path, fmt, source["text_mapping"]["fields"], min(part_rows, 4096))
+        ordinal_field = source["text_mapping"].get("row_ordinal_field")
+        fields = source["text_mapping"]["fields"] + ([ordinal_field] if ordinal_field else [])
+        rows = input_rows(input_path, fmt, fields, min(part_rows, 4096))
         with_rows = islice(rows, limit)
         try:
             while True:
                 batch = []
                 for row in islice(with_rows, part_rows):
                     text = extract_text(row, source["text_mapping"])
-                    record = {"doc_id": doc_id(source, expected_sha, count), "pack_id": pack, "text": text}
+                    ordinal = row.get(ordinal_field) if ordinal_field else count
+                    require(type(ordinal) is int and ordinal >= 0 and ordinal > previous_ordinal,
+                            "upstream ordinals must be nonnegative, unique and increasing")
+                    previous_ordinal = ordinal
+                    record = {"doc_id": doc_id(source, expected_sha, ordinal), "pack_id": pack, "text": text}
                     if pipeline_schema:
                         record["lang_label"] = source["metadata"]["language"]
                     batch.append(record)
@@ -250,7 +273,9 @@ def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part
             "source": source, "input_sha256": expected_sha, "input_format": fmt, "target_split": split,
             "row_limit": limit, "part_rows": part_rows, "rows": count, "columns": schema.names,
             "manifest_sha256": sha256(staging / "manifest.json"), "pyarrow_version": pa.__version__,
-            "doc_id_scheme": "sha256-source-revision-split-pack-asset-row-v1-provisional",
+            "doc_id_scheme": ("sha256-source-revision-split-pack-upstream-path-row-v2-provisional"
+                              if source.get("upstream_asset_path") else
+                              "sha256-source-revision-split-pack-asset-row-v1-provisional"),
             "sample_only": True, "candidate_pilot": allow_candidate_sample,
             "cleaned": False, "production_ready": False,
             "performance": {"elapsed_seconds": elapsed, "rows_per_second": count / elapsed,

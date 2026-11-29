@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 from collections import Counter
 import csv
 import hashlib
@@ -16,6 +17,8 @@ from adapters import AdapterError, TransferBudget, remote_rows, render_record
 from cleaning_trial import PIN, flags, load_cleaner
 from source_catalog import build_catalog
 from source_profiles import PROFILE_NOTES, Profile
+from language_routing import validate_algebraic_records
+from record_routing import POLICY as OPC_POLICY, partition_records, validate_group, validate_template
 
 ROOT = Path(__file__).resolve().parent
 
@@ -40,6 +43,11 @@ def prepare(discovery, output):
     catalog = build_catalog(discovery)
     output.mkdir(parents=True)
     save_json(output / 'source_catalog.json', catalog)
+    routed_sources = [{'source_key': s['source_key'], 'dataset': s['dataset'],
+                       'revision': s['revision'], **s['routing']}
+                      for s in catalog['sources'] if 'routing' in s]
+    if routed_sources:
+        save_json(output / 'language_routing.json', {'sources': routed_sources})
     complete, metadata, blocked = {}, [], []
     for source in catalog['sources']:
         for pack in source['packs']:
@@ -113,12 +121,24 @@ def verify_parts(root, manifest):
     return docs
 
 
-def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budget, reuse_data=None):
+def validate_routing(pack, rows):
+    if pack.get('routing', {}).get('policy') == OPC_POLICY:
+        return validate_group(pack, rows)
+    return validate_algebraic_records(pack, rows)
+
+
+def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budget, reuse_data=None, selection=None):
     import pyarrow as pa
     import pyarrow.parquet as pq
     started = time.perf_counter()
+    if pack.get('routing'):
+        validate_routing(pack, [])  # Reject unsafe paths before any input read.
+    if pack.get('routing', {}).get('policy') == OPC_POLICY and selection is None:
+        raise AdapterError('OPC generated groups must execute through their source template')
     cached = reuse_data / pack['pack_id'] if reuse_data else None
-    if cached and (cached / 'acquisition.json').is_file():
+    if selection is not None:
+        rows, acquisition = selection['rows'], dict(selection['acquisition'])
+    elif cached and (cached / 'acquisition.json').is_file():
         acquisition = b2.read_json(cached / 'acquisition.json')
         expected = {'hub_id': source['hub_id'], 'revision': source['revision'],
                     'asset_path': pack['asset_path'], 'original_text_mapping': pack['text_mapping']}
@@ -139,17 +159,25 @@ def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budg
                                         budget=asset_budget, shared_budget=shared_budget)
     if not rows:
         raise AdapterError('upstream sample is empty')
+    routing_validation = validate_routing(pack, rows) if pack.get('routing') else None
+    ordinals = selection['ordinals'] if selection is not None else list(range(len(rows)))
+    if (len(ordinals) != len(rows) or any(type(i) is not int or i < 0 for i in ordinals)
+            or ordinals != sorted(set(ordinals))):
+        raise AdapterError('routed source ordinals must be unique, nonnegative and increasing')
     texts = [render_record(row, pack['text_mapping']) for row in rows]
     output.mkdir(parents=True)
     # Retain original metadata/attribution locally, outside Git. Conversion is
     # projected from this sample; do not call its hash the whole upstream hash.
     provenance = output / 'upstream_rows.jsonl'
     with provenance.open('x', encoding='utf-8') as stream:
-        for ordinal, row in enumerate(rows):
+        for ordinal, row in zip(ordinals, rows):
             stream.write(json.dumps({'upstream_row_ordinal': ordinal, 'record': row},
                                     ensure_ascii=False, default=str, sort_keys=True) + '\n')
     staged = output / 'sample.parquet'
-    pq.write_table(pa.table({'text': texts}), staged, compression='zstd')
+    staged_columns = {'text': texts}
+    if selection is not None:
+        staged_columns['b2_upstream_row_ordinal'] = ordinals
+    pq.write_table(pa.table(staged_columns), staged, compression='zstd')
     acquisition.update({'hub_id': source['hub_id'], 'revision': source['revision'],
                         'upstream_split': pack['upstream_split'], 'rows': len(rows),
                         'sample_sha256': b2.sha256(staged),
@@ -157,6 +185,11 @@ def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budg
                         'original_text_mapping': pack['text_mapping'],
                         'full_upstream_asset_sha256': None,
                         'identity_note': 'Sample hash is not a whole-asset checksum; IDs remain provisional.'})
+    if routing_validation:
+        acquisition['language_routing_validation'] = routing_validation
+    if selection is not None:
+        acquisition.update(upstream_row_ordinals=ordinals,
+                           identity_note='Candidate IDs use immutable upstream path and original row ordinal; staged checksum verifies data separately.')
     save_json(output / 'acquisition.json', acquisition)
     source_config = {'pack_id': pack['pack_id'], 'source_id': source['hub_id'],
                      'revision': source['revision'], 'upstream_split': 'train',
@@ -170,6 +203,11 @@ def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budg
                      'acquisition': acquisition,
                      'pilot_asset': {'path': 'sample.parquet', 'sha256': b2.sha256(staged),
                                      'evidence_url': f"https://huggingface.co/datasets/{source['hub_id']}/blob/{source['revision']}/{pack['asset_path']}"}}
+    if pack['text_mapping'].get('allow_blank'):
+        source_config['text_mapping']['allow_blank'] = True
+    if selection is not None:
+        source_config['upstream_asset_path'] = pack['asset_path']
+        source_config['text_mapping']['row_ordinal_field'] = 'b2_upstream_row_ordinal'
     converted = output / 'converted'
     conversion = b2.convert(source_config, staged, b2.sha256(staged), converted,
                             fmt='parquet', split='train', limit=len(rows), part_rows=min(250, len(rows)),
@@ -211,6 +249,88 @@ def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budg
             'candidate_only': True, 'production_ready': False, 'sample_only': True}
 
 
+def failure_result(exc):
+    if isinstance(exc, HTTPError):
+        return {'status': 'blocked', 'blockers': [f'HTTP {exc.code}; data access failed']}
+    if isinstance(exc, (AdapterError, b2.OnboardingError)):
+        return {'status': 'blocked', 'blockers': [str(exc)]}
+    return {'status': 'error', 'blockers': [f'{type(exc).__name__}; details suppressed']}
+
+
+def execute_record_template(source, template, output, cleaner, limit, asset_budget, shared, reuse_data):
+    """Acquire once, account for every row, then convert each explicit label group."""
+    validate_template(source, template)
+    expected = {'hub_id': source['hub_id'], 'revision': source['revision'],
+                'asset_path': template['asset_path'], 'requested_prefix_limit': limit,
+                'original_text_mapping': template['text_mapping']}
+    cached = reuse_data / 'source_samples' / template['pack_id'] if reuse_data else None
+    if cached and (cached / 'acquisition.json').is_file():
+        acquisition = b2.read_json(cached / 'acquisition.json')
+        if any(acquisition.get(k) != v for k, v in expected.items()):
+            raise AdapterError('OPC cached prefix identity/mapping mismatch')
+        if b2.sha256(cached / 'upstream_rows.jsonl') != acquisition['prefix_records_sha256']:
+            raise AdapterError('OPC cached prefix hash mismatch')
+        with (cached / 'upstream_rows.jsonl').open(encoding='utf-8') as stream:
+            stored = [json.loads(line) for line in stream]
+        rows = [r['record'] for r in stored]
+        if (len(rows) != acquisition['prefix_rows'] or len(rows) > limit
+                or [r['upstream_row_ordinal'] for r in stored] != list(range(len(rows)))):
+            raise AdapterError('OPC cached prefix row/ordinal mismatch')
+        acquisition = dict(acquisition, cache_reused=True,
+                           original_remote_bytes_read=acquisition['remote_bytes_read'], remote_bytes_read=0)
+    else:
+        rows, acquisition = remote_rows(source['hub_id'], source['revision'], template['asset_path'],
+                                        template['text_mapping']['fields'], limit,
+                                        budget=asset_budget, shared_budget=shared)
+        acquisition.update(expected)
+    if not rows:
+        raise AdapterError('OPC upstream prefix is empty')
+    folder = output / 'source_samples' / template['pack_id']
+    folder.mkdir(parents=True)
+    with (folder / 'upstream_rows.jsonl').open('x', encoding='utf-8') as stream:
+        for ordinal, row in enumerate(rows):
+            stream.write(json.dumps({'upstream_row_ordinal': ordinal, 'record': row},
+                                    ensure_ascii=False, sort_keys=True) + '\n')
+    acquisition.update(prefix_records_sha256=b2.sha256(folder / 'upstream_rows.jsonl'),
+                       prefix_rows=len(rows), full_upstream_asset_sha256=None)
+    save_json(folder / 'acquisition.json', acquisition)
+    groups, routing = partition_records(template, rows)
+    results = []
+    for pack, records in groups:
+        selection = {'rows': [r for _, r in records], 'ordinals': [i for i, _ in records],
+                     'acquisition': dict(acquisition, selection='label group from a bounded upstream prefix',
+                                         remote_bytes_read=0,
+                                         transfer_note='Source prefix acquired once; transfer counted in record_routing.json.')}
+        try:
+            result = execute_pack(source, pack, output / pack['pack_id'], cleaner,
+                                  limit, asset_budget, shared, selection=selection)
+        except Exception as exc:
+            result = dict(failure_result(exc), input_rows=len(records))
+        results.append((pack, result))
+    if routing['unresolved_rows']:
+        unresolved = deepcopy(template)
+        unresolved['pack_id'] += '-unresolved'
+        unresolved['blockers'] = sorted(routing['unresolved_reasons'])
+        results.append((unresolved, {'status': 'blocked', 'input_rows': routing['unresolved_rows'],
+                                    'blockers': unresolved['blockers'],
+                                    'unresolved_ordinals': routing['unresolved_ordinals']}))
+    routing.update(source_key=source['source_key'], asset_path=template['asset_path'],
+                   acquisition=acquisition,
+                   generated_packs=[{'pack_id': p['pack_id'], 'metadata': p['metadata'],
+                                     'input_rows': r.get('input_rows', 0)} for p, r in results])
+    return results, routing
+
+
+def pack_report(source, pack):
+    report = {'source_key': source['source_key'], 'dataset': source['dataset'],
+              'hub_id': source['hub_id'], 'revision': source['revision'],
+              'pack_id': pack['pack_id'], 'subset': pack['subset'], 'metadata': pack['metadata'],
+              'metadata_status': pack['metadata_status'], 'profile': pack['profile'], 'production_ready': False}
+    if pack.get('routing'):
+        report['routing'] = pack['routing']
+    return report
+
+
 def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256, packs=(), reuse_data=None):
     if output.exists() or evidence.exists():
         raise ValueError('run output/evidence exists; use fresh directories')
@@ -224,19 +344,33 @@ def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256
     shared = TransferBudget(total_mib * 1024 * 1024)
     output.mkdir(parents=True)
     evidence.mkdir(parents=True)
-    reports, source_rows = [], []
+    reports, source_rows, record_routes, observed_packs = [], [], [], []
     for source in catalog['sources']:
         per_source = []
         for pack in source['packs']:
-            report = {'source_key': source['source_key'], 'dataset': source['dataset'],
-                      'hub_id': source['hub_id'], 'revision': source['revision'],
-                      'pack_id': pack['pack_id'], 'subset': pack['subset'],
-                      'metadata': pack['metadata'], 'metadata_status': pack['metadata_status'],
-                      'profile': pack['profile'], 'production_ready': False}
+            report = pack_report(source, pack)
             if packs and pack['pack_id'] not in packs:
                 report.update(status='not_run', blockers=['not selected in this run'])
             elif pack['blockers']:
                 report.update(status='blocked', blockers=pack['blockers'])
+            elif pack.get('routing', {}).get('policy') == OPC_POLICY and pack['routing'].get('kind') == 'template':
+                try:
+                    generated, route = execute_record_template(source, pack, output, cleaner,
+                        limit, asset_mib * 1024 * 1024, shared, reuse_data)
+                except Exception as exc:
+                    report.update(failure_result(exc))
+                else:
+                    record_routes.append(route)
+                    for routed_pack, result in generated:
+                        routed_report = dict(pack_report(source, routed_pack), **result)
+                        save_json(evidence / f"{routed_pack['pack_id']}.json", routed_report)
+                        reports.append(routed_report)
+                        per_source.append(routed_report)
+                        observed_packs.append(routed_pack)
+                        print(json.dumps({'pack_id': routed_pack['pack_id'], 'status': result['status'],
+                                          'input_rows': result.get('input_rows', 0),
+                                          'blockers': result.get('blockers', [])}), flush=True)
+                    continue
             else:
                 try:
                     report.update(execute_pack(source, pack, output / pack['pack_id'], cleaner,
@@ -264,6 +398,26 @@ def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256
                             'status': 'all_packs_executed_candidate' if counts['executed_candidate'] == len(per_source)
                                       else 'partial_or_blocked'})
     save_csv(evidence / 'source_coverage.csv', source_rows, list(source_rows[0]))
+    if record_routes:
+        save_json(evidence / 'record_routing.json', {'templates': record_routes,
+                                                   'note': 'All ordinals refer to the original source-asset prefix.'})
+        save_json(evidence / 'observed_packs.json', {
+            'purpose': 'Observed candidate metadata; replay through the original source templates.',
+            'production_ready': False, 'packs': observed_packs})
+        complete = {p['pack_id']: p['metadata'] for p in observed_packs
+                    if all(b2.nonblank(v) for v in p['metadata'].values())}
+        table_path = evidence / 'pack_table.candidates.json'
+        save_json(table_path, {'_note': 'OPC observed candidate rows only; not approved.', 'packs': complete})
+        sys.path.insert(0, str(ROOT.parent / 'shards'))
+        import pack_table
+        table = pack_table.load(table_path)
+        for ident in table:
+            pack_table.row(ident, table)
+        save_csv(evidence / 'pack_metadata.csv', [
+            {'pack_id': p['pack_id'], **p['metadata'], 'subset': p['subset'],
+             'natural_language': p['routing'].get('natural_language'),
+             'metadata_status': p['metadata_status']} for p in observed_packs],
+             ['pack_id', *b2.FIELDS, 'subset', 'natural_language', 'metadata_status'])
     statuses = Counter(p['status'] for p in reports)
     summary = {'inventory_revision': catalog['inventory_revision'], 'catalog_sha256': b2.sha256(catalog_path),
                'source_rows': len(source_rows), 'candidate_packs': len(reports), 'pack_statuses': dict(statuses),
@@ -273,6 +427,12 @@ def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256
                'input_rows': sum(p.get('input_rows', 0) for p in reports),
                'cleaner_sha256': PIN, 'production_ready': False,
                'completion_note': 'Executed candidate prefixes are not full-source conversion, gold approval or B2 closure.'}
+    if record_routes:
+        summary.update(record_routing_input_rows=sum(r['input_rows'] for r in record_routes),
+                       record_routing_routed_rows=sum(r['routed_rows'] for r in record_routes),
+                       record_routing_unresolved_rows=sum(r['unresolved_rows'] for r in record_routes),
+                       converted_input_rows=sum(p.get('input_rows', 0) for p in reports
+                                                if p['status'] == 'executed_candidate'))
     save_json(evidence / 'summary.json', summary)
     return summary
 

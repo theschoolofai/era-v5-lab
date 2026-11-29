@@ -8,6 +8,8 @@ from pathlib import Path
 
 from reconcile_inventory import CURRENT_FILE, CURRENT_REV, current_inventory
 from source_profiles import PROFILE_NOTES
+from language_routing import algebraic_packs
+from record_routing import HUB as OPC_HUB, POLICY as OPC_POLICY, opc_templates
 
 
 def slug(value):
@@ -125,6 +127,13 @@ def build_catalog(discovery):
                 'asset_path': candidates[0] if candidates else None,
                 'blockers': blockers,
             })
+        if hub == 'EleutherAI/proof-pile-2' and row['subset'] == 'algebraic-stack':
+            source['packs'], source['routing'] = algebraic_packs(source['packs'][0], files)
+        if hub == OPC_HUB:
+            source['packs'] = opc_templates(source['packs'], files)
+            source['routing'] = {'policy': OPC_POLICY, 'kind': 'record-label templates',
+                                 'template_pack_ids': [p['pack_id'] for p in source['packs']],
+                                 'status': 'language groups instantiated from bounded records at execution'}
         sources.append(source)
     ids = [p['pack_id'] for s in sources for p in s['packs']]
     if len(ids) != len(set(ids)):

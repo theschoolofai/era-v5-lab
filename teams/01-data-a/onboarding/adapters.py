@@ -162,6 +162,10 @@ def render_record(row, mapping):
             raise AdapterError('commit adapter requires message/old_contents/new_contents')
         return '\n\n'.join(f'{label}\n{value}' for label, value in
                              zip(('Commit message:', 'Before:', 'After:'), values))
-    if mapping.get('adapter', 'text') != 'text' or not values or any(not v.strip() for v in values):
+    allow_blank = mapping.get('allow_blank', False)
+    if type(allow_blank) is not bool or (allow_blank and len(fields) != 1):
+        raise AdapterError('blank text requires an explicit single-field mapping')
+    if (mapping.get('adapter', 'text') != 'text' or not values
+            or (not allow_blank and any(not v.strip() for v in values))):
         raise AdapterError('invalid text mapping or blank source text')
     return mapping.get('separator', '\n\n').join(values)

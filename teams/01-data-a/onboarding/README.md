@@ -172,7 +172,7 @@ Review-fix commit `8557d632`: owner reported **26 passed, zero skipped** in the 
 
 See [CLEANING_TRIAL.md](CLEANING_TRIAL.md) for the pinned OpenWebMath diagnostic trial, optional new-source gold harm tests, and the historical inventory reconciliation. Conversion evidence records 1,000 documents in four parts at 946.62 docs/sec. The actual diagnostic has run; all profiles have nonzero second-pass changes and no gold, so their harm status is `NOT_TESTABLE`. This older pilot retains its own revision and manifest pins.
 
-## All-source MVP batch (29 November 2026)
+## Initial all-source MVP batch (29 November 2026)
 
 The current inventory snapshot is `inventory/new_sources_43854e40.csv`, pinned to #959 head `43854e40a974206bf458c011f8e01bde809f4e00` and original Git blob `a26d36d7cc98a1522255c1357e72076632825ee1`. The snapshot is normalized to LF in this checkout; the reconciliation verifies the original CRLF blob. It covers all **35 non-Indic source rows**; new Indic sources still need a G2 inventory. B1 overlap and licence checks are inherited claims, not B2 acceptance. NC, ND and unstated licences are allowed under TSAI's lab ruling; generator restrictions and actual terms still need review.
 
@@ -192,7 +192,7 @@ python "$B2/batch_onboarding.py" run \
 
 Use the existing Python 3.12 `llm` environment. Discovery caches public cards and file lists, resolves the three formerly missing revisions separately and records hashes. It never accepts gated terms. Preserve the generated catalog to replay those exact resolved revisions. Use fresh preparation/run/evidence directories. Discovery can reuse matching cache files, but requires a fresh `inspection.json` log destination.
 
-`prepare` produces `source_catalog.json`, `cleaning_profiles.json`, a complete-only `pack_table.candidates.json`, `pack_metadata.csv` covering every proposed pack, and `metadata_blockers.csv` for null fields. All six complete metadata fields are checked by the existing shard pack-table loader and row validator. The catalog expands multi-subset sources: the current output has **133 candidate packs, 125 complete candidate metadata rows and eight incomplete rows**. Metadata classification and terms remain proposed; no production pack table is overwritten. Mixed programming-language sources remain blocked until routing is implemented rather than receiving a fabricated language.
+`prepare` produces `source_catalog.json`, `cleaning_profiles.json`, a complete-only `pack_table.candidates.json`, `pack_metadata.csv` covering every proposed pack, and `metadata_blockers.csv` for null fields. All six complete metadata fields are checked by the existing shard pack-table loader and row validator. The catalog expands multi-subset sources: the recorded initial output has **133 candidate packs, 125 complete candidate metadata rows and eight incomplete rows**. Metadata classification and terms remain proposed; no production pack table is overwritten. Mixed programming-language sources remain blocked until routing is implemented rather than receiving a fabricated language. The AlgebraicStack increment below expands its original blocked row into separate language packs.
 
 Adapters support Parquet, JSONL, gzip and zstd (through existing PyArrow), plus an explicit commit message/before/after renderer. HTTP range responses, offsets, sizes, per-asset and aggregate byte budgets are checked. The sample's checksum is **not** presented as the full upstream asset checksum. Original projected metadata and row ordinals are retained locally in `upstream_rows.jsonl`; staged sample hashes and immutable upstream identity are recorded separately. IDs are still provisional, and prefixes are not representative full-source samples.
 
@@ -203,3 +203,55 @@ The final local batch executed **31 pack pilots across 20 source rows, 1,984 inp
 Reviewed count/hash evidence and source coverage are under `results/batch-43854e40/`. Raw samples and cleaned Parquet stay under `out/`. `--reuse-data <prior-output>` reuses only samples matching source revision, asset path, mapping, sample/metadata hashes and row limit; it reruns conversion and cleaning into fresh outputs. `--pack <pack_id>` can select a retry, while every other pack is explicitly reported `not_run`. Do not treat a selective retry report as full inventory coverage.
 
 Next delivery work: implement language routing and remaining structured/retrieval adapters; obtain existing authorized gated access; review metadata classifications, transferred rules and preservation alerts; complete required gold/harm approval; then agree and execute the full-source conversion scale. This batch is evidence of working bounded onboarding, not B2 closure or authorization to train.
+
+## AlgebraicStack language routing
+
+`language_routing.py` routes the pinned Proof-Pile-2 `algebraic-stack` training files using their explicit source-language names. It covers 16 languages: Agda, C, C++, Coq, Fortran, GAP, Haskell, Idris, Isabelle, Julia, Lean, Maple, Matlab, Python, R and TeX. The upstream card and file list are pinned at `901a9273a770e9d4138c5ddd91802f9c5c6cdc4b`; `examples/algebraic_stack_files.fixture.json` contains public file names only for offline tests.
+
+Every one of the 79 training assets has an assignment: 78 assets route to the 16 language packs, and the notebook asset stays in an explicitly blocked `unresolved` group. `Jupyter Notebook` is a container label, not proof of a Python kernel. Unknown future file names also remain unresolved. The 19 test and 19 validation assets are recorded as exclusions. Edited catalogs cannot read held-out paths through the routed execution path: validation happens before acquisition.
+
+Each routed pack retains the upstream subset `algebraic-stack`, records its full training-asset list and receives its own language metadata. Domain/lane stay `math`, with candidate classification pending review. The sample uses the first asset by name, preferring the explicit proof-step asset for Isabelle and Lean. This maps all assets but executes only one bounded asset prefix per language; it is not multi-asset or full-source conversion.
+
+The runner cross-checks explicit record language claims against the asset route, accepting documented spelling aliases such as `C++`/`cpp`. Metadata can be a JSON object or the upstream JSON string. Conflicts and malformed metadata block the pack; known source assets without language claims use the path-derived language and report that count separately. The original metadata and zero-based source row ordinals remain in the local provenance sidecar.
+
+All AlgebraicStack packs use `preserve-v1`; prose/math cleanup rules are not transferred onto code or formal proofs. Candidate-only `text_mapping.allow_blank: true` permits a single string field to retain blank records during staging. The profile's blank guard then drops and counts them, preserving the original ordinals and IDs of other documents. Null, non-string and missing text still fail. Accepted-source conversion retains its default blank-input refusal.
+
+The new scoped catalog and count/hash evidence are in `results/algebraicstack-901a9273/`; earlier batch evidence is unchanged. The actual run converted 1,024 documents (64 per language), retained 1,021 unchanged staged texts and dropped three blank Lean proof-step records. Explicit metadata language claims matched for 768 records; 256 records used the known asset language without a record language label. All 32 converted/cleaned manifest sets passed hash/schema/ID checks, with no retained preservation alerts or second-pass changes. Fifteen nonblank pilots reproduced the initial run's manifest/part hashes. The notebook group is still blocked, so the source is not fully onboarded. Re-run the scoped catalog into fresh output directories, with `B2_DATA` set to an external data directory:
+
+```bash
+B2=teams/01-data-a/onboarding
+python "$B2/batch_onboarding.py" run \
+  --catalog "$B2/results/algebraicstack-901a9273/source_catalog.json" \
+  --out "$B2_DATA/algebraicstack-new" --evidence out/b2-algebraicstack-new \
+  --limit 64 --asset-mib 8 --total-mib 64
+```
+
+`prepare` now also writes `language_routing.json`. Regenerating the complete 35-row catalog produces 149 candidate packs, 141 complete metadata rows and eight incomplete rows; the initial 35-source execution has not been rerun. Notebook routing, per-source licence/cleaner approval and gold remain pending. No production registry, cleaner scope or pin is changed by this increment.
+
+## OPC record-level language routing
+
+`record_routing.py` handles all three subsets of the pinned `OpenCoder-LLM/opc-annealing-corpus` revision `078e4bc1d39725cccc18514d2e3278a3fe191110`. Real schema inspection found that `algorithmic_corpus` and `synthetic_code_snippet` use `lang` for programming language, while `synthetic_qa` uses `program_lang` for code and `lang` for natural language. Routing respects that distinction; it never interprets Q&A's `en`, `zh` or `ko` as a programming language.
+
+`prepare` creates three executable source templates across the two B1 inventory rows. Their language remains null until records are read, so they are excluded from the complete metadata table at preparation time. During `run`, each selected template acquires one bounded prefix, partitions it once using explicit record labels, and instantiates separate candidate packs. Common aliases are normalized (`JS`, `TS`, `c#`, `Bash`, etc.). File extensions, when supplied, must agree with the programming-language claim. This is metadata routing, not a syntax classifier or a guarantee that every code block has one language.
+
+Q&A is grouped by programming language **and** natural language. Its proposed script comes from the natural-language label (`en → Latn`, `zh → Hani`, `ko → Hang`); the code can also contain Latin characters. Natural language stays outside the strict six-field pack metadata and is recorded in routing evidence and provenance. These script/classification choices remain proposals requiring review. All packs retain the code lane/domain and use `preserve-v1`.
+
+Missing, mixed, unknown or conflicting language labels, unsupported natural languages, incompatible extensions and non-string text are retained as explicit unresolved rows with original ordinals and reasons. They are not guessed, silently discarded or converted with invented metadata. Blank string records can reach the profile's counted blank guard. Every prefix must satisfy `input rows = routed rows + unresolved rows`.
+
+Each routed group preserves its **original source-asset row ordinals**, including gaps. Its candidate IDs use the immutable source revision, source asset path, pack and original ordinal (`...upstream-path-row-v2-provisional`). Changing the prefix size or the local staged sample checksum therefore does not renumber an existing routed document. Input checksums are still independently verified. This new candidate-only identity option does not change the legacy ID scheme or settle the production canonical-ID contract.
+
+The actual pilot acquired 64 rows from each subset's `1.jsonl` asset: **192 rows routed into 19 candidate packs covering 10 programming languages**, with zero unresolved rows in these prefixes. All 192 staged texts were retained unchanged, with no preservation alerts or second-pass changes. Synthetic Q&A included 53 English, nine Chinese and two Korean rows. These observed groups are not an exhaustive language inventory for the full sources, and generator/model licence evidence remains pending.
+
+The runner saves verified source prefixes under `source_samples/` in the external data output. `--reuse-data` checks their identity, requested limit, mapping, record hash and original ordinals before rerouting them; it does not download the same prefix for every language group. Replay through the original templates, not the generated `observed_packs.json`, which records observed metadata only. A `--pack` selection refers to a template and reroutes that template's complete bounded prefix.
+
+The scoped template catalog, observed metadata rows, routing counts and checksums are under `results/opc-078e4bc1/`. To repeat with `B2_DATA` set to your external data directory:
+
+```bash
+B2=teams/01-data-a/onboarding
+python "$B2/batch_onboarding.py" run \
+  --catalog "$B2/results/opc-078e4bc1/source_catalog.json" \
+  --out "$B2_DATA/opc-new" --evidence out/b2-opc-new \
+  --limit 64 --asset-mib 8 --total-mib 24
+```
+
+The new metadata table contains only the groups observed in these samples. Full-file/multi-asset coverage, source acceptance, licence/generator checks and cleaner/gold approval remain separate tasks. Other mixed-code sources with different schemas or external-content requirements remain blocked; the OPC field convention is not automatically applied to them.
