@@ -630,9 +630,10 @@ class MixtureLoader:
         return self._peek[1]
 
     def next_batch_id(self) -> dict:
-        """{"position": global batch number, "sha256": hash of this rank's next batch}, without consuming it."""
+        """{"position": global batch number, "sha256": hash of the whole next global batch}, without consuming it.
+        The same on every rank: the Checkpointer saves rank 0's and every rank checks its own against it at restore."""
         n = self._resolve()
-        return {"position": n, "sha256": batch_sha256(self._get(n))}
+        return {"position": n, "sha256": batch_sha256(self.global_batch(n))}
 
     def next_batch_full(self) -> torch.Tensor:
         """All rows of the next global batch, without consuming it."""

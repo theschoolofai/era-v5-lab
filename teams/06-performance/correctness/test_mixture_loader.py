@@ -469,6 +469,11 @@ def test_team7_contract_and_world_sizes(corpus, tmp_path, monkeypatch, world):
     ranks = [ml.MixtureLoader(cfg, dp_rank=r, dp_world=world) for r in range(world)]
     for n in (0, 5, 17):
         assert torch.equal(ranks_to_global(ranks, n), one.global_batch(n))
+    for r in ranks:                                                       # move every rank to batch 3
+        for _ in range(3):
+            r.next()
+    ids = [r.next_batch_id() for r in ranks]                              # the Checkpointer compares these across
+    assert ids == [{"position": 3, "sha256": ml.batch_sha256(one.global_batch(3))}] * world   # ranks at restore
     path = tmp_path / "mixture.yaml"
     path.write_text(yaml.safe_dump(cfg))
     monkeypatch.setenv("G6_MIXTURE_CONFIG", str(path))
