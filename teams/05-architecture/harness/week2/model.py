@@ -227,6 +227,11 @@ class MoE(nn.Module):
         # A5 small auxiliary loss (moe.aux_loss_weight): the Switch Transformer load-balancing term, kept per forward.
         self.aux_weight = float(cfg.get("aux_loss_weight") or 0.0)
         self.aux_loss = None
+        # A7x (moe.gate_over_chosen): the same gate values, computed as a softmax over the chosen experts' logits only
+        # (exp z_i / sum over the chosen of exp z_k, which is the softmax probability renormalised over the chosen).
+        # An expert that no token chose is then not in the graph, so its router row gets an exactly-zero gradient
+        # instead of rounding-level noise (about 1e-8 of the largest row), and Muon's exact idle-row mask can find it.
+        self.gate_over_chosen = bool(cfg.get("gate_over_chosen") or False)
         # Loss-free balancer (Session 14). A buffer, not a parameter: it is added only when choosing
         # the experts. It is not part of the gate that multiplies the expert output.
         self.register_buffer("router_bias", torch.zeros(cfg["num_experts"]))
@@ -253,7 +258,8 @@ class MoE(nn.Module):
         flat = x.reshape(-1, shape[-1])
         active = valid.reshape(-1)
         with torch.autocast(device_type=x.device.type, enabled=False):
-            scores = F.linear(flat.float(), self.router.weight.float()).softmax(-1)
+            logits = F.linear(flat.float(), self.router.weight.float())
+            scores = logits.softmax(-1)
         if self.route_sample and self.training:
             # A4: experts drawn in proportion to the router probabilities, without replacement. The bias is not
             # used for the choice in the window (it keeps updating from the load); gates stay the probabilities.
@@ -286,7 +292,10 @@ class MoE(nn.Module):
             selected = torch.zeros_like(scores, dtype=torch.bool)
             selected.scatter_(-1, choice, True)
             self.expert_load.add_((selected & active[:, None]).sum(dim=0))
-        gates = gates / gates.sum(-1, keepdim=True)
+        if self.gate_over_chosen:
+            gates = logits.gather(-1, choice).softmax(-1)  # A7x: equal to the line below, exact zeros for unchosen rows
+        else:
+            gates = gates / gates.sum(-1, keepdim=True)
         output = torch.zeros_like(flat)
         # Execution-only fast path (TSAI): every expert runs on every token in one batched product, then each
         # token keeps only its selected experts with their normalised gates. Same value as the loop below,

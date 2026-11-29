@@ -1,0 +1,8 @@
+{"matrix": "router-like wide 16x512", "row0_scaled_by": 1e-08, "row0_out_over_median_out": 2e-06}
+{"matrix": "router-like wide 16x512", "row0_scaled_by": 0.001, "row0_out_over_median_out": 0.159025}
+{"matrix": "expert down wide 512x768", "row0_scaled_by": 1e-08, "row0_out_over_median_out": 0.0}
+{"matrix": "expert down wide 512x768", "row0_scaled_by": 0.001, "row0_out_over_median_out": 0.013824}
+{"matrix": "expert gate tall 768x512", "row0_scaled_by": 1e-08, "row0_out_over_median_out": 0.0}
+{"matrix": "expert gate tall 768x512", "row0_scaled_by": 0.001, "row0_out_over_median_out": 0.001606}
+{"matrix": "tok_u-like tall 4096x64", "row0_scaled_by": 1e-08, "row0_out_over_median_out": 0.0}
+{"matrix": "tok_u-like tall 4096x64", "row0_scaled_by": 0.001, "row0_out_over_median_out": 0.000902}
