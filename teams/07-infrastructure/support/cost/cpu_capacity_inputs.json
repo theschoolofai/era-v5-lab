@@ -1,0 +1,94 @@
+{
+  "_comment": "Inputs for cpu_capacity.py (Lab 5, core task 3). Every rate is a measurement: tokens / (seconds x cores), with its source. Tokens are p1536 tokens. Swap a rate or a scenario here when a better measurement lands; the code does not change.",
+  "rates": [
+    {
+      "stage": "clean",
+      "brief": "download pass (read + clean)",
+      "input": "raw",
+      "tokens": 1132509915,
+      "seconds": 1433,
+      "cores": 1,
+      "machine": "rehearsal pod, 32 vCPU, Linux",
+      "source": "teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/README.md (clean 1,433 s, 1,444,766 rows)",
+      "caveats": "one process: clean workers came later (#767, 24 Nov). Old cleaner 6a57276c, not b9e78f73. Tokens are the sample's train shard tokens, a proxy for the text cleaned."
+    },
+    {
+      "stage": "exact-hash dedup (B3)",
+      "brief": "dedup hashing",
+      "input": "raw",
+      "tokens": 11987677,
+      "seconds": 0.9,
+      "cores": 1,
+      "machine": "Apple M4, 10 cores",
+      "source": "#898, teams/01-data-a/jobs/2026-11-28-d2-b3-sample-1pct/README.md (hash-only overlap 0.9 s on the 1% slice)",
+      "caveats": "the finding pass only. The hash itself is computed inside clean; on the 1% slice its added time was within run-to-run noise (#898)."
+    },
+    {
+      "stage": "MinHash near-dup overlap",
+      "brief": "dedup hashing",
+      "input": "cleaned",
+      "tokens": 1132509915,
+      "seconds": 2376,
+      "cores": 2,
+      "machine": "Linux, 2 cores",
+      "source": "teams/01-data-a/jobs/logs/2026-11-23-minhash-overlap-sample/README.md (39.6 min on 2 cores, 47 train parts, 1,395,320 documents)",
+      "caveats": "token proxy is the rehearsal's 48 train parts (the run had 47). The signature step is about 16 ms per code document (Pygments), so the rate depends on the code share."
+    },
+    {
+      "stage": "F2 benchmark-overlap check",
+      "brief": "(Team 1 pipeline, same pass)",
+      "input": "cleaned",
+      "tokens": 1132509915,
+      "seconds": 10802,
+      "cores": 1,
+      "machine": "rehearsal pod, 32 vCPU, Linux, 30 workers",
+      "source": "#935, teams/01-data-a/pipeline/f2_full_scale_v1.md (train shard tokens / train worker-seconds, about 105,000)",
+      "caveats": "30 workers on 32 vCPU share the machine; one worker alone on an Apple M6 measured 0.37M to 0.65M tokens/s (#935).",
+      "pool": {
+        "tokens": 1132509915,
+        "seconds": 687.7,
+        "workers": 30,
+        "source": "#935, f2_full_scale_v1.md: the 19 Nov train pool, 30 workers, 687.7 s wall (four parts ran past 600 s while the rest had finished)"
+      }
+    },
+    {
+      "stage": "tokenize + write shards",
+      "brief": "tokenization",
+      "input": "cleaned",
+      "tokens": 568766305,
+      "seconds": 116.7,
+      "cores": 12,
+      "machine": "Apple M3 Pro, 12 cores (6 performance + 6 efficiency)",
+      "source": "#1010 (open), teams/01-data-a/jobs/logs/2026-11-29-b5-shard-writer-twice-mac/README.md (mean wall of runs 1 and 2: 114.4 s, 119.0 s; --workers 12, RAYON_NUM_THREADS=1)",
+      "caveats": "per core of 12, about 10.5 busy. Not measured on Linux. On 19 Nov the pod's single writer did 657K tokens/s using the tokenizer's threads (not per core)."
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "sample v0 (check: clean, MinHash and F2 give back their measured core-seconds)",
+      "raw": 1132509915,
+      "cleaned": 1132509915,
+      "source": "rehearsal train shard tokens"
+    },
+    {
+      "name": "corpus-v1 (estimate: 2.91x sample v0 by documents)",
+      "raw": 3298000000,
+      "cleaned": 3298000000,
+      "source": "4,208,197 staged documents (TSAI's sizing, 24 Nov, teams/01-data-a/pipeline/passes_design_v1.md section 4) / 1,444,766 = 2.91 x 1.13B; replace with corpus-v1's shards_summary.json"
+    },
+    {
+      "name": "full supply, all 38 packs",
+      "raw": 7229700000000,
+      "cleaned": 7080800000000,
+      "source": "#959 draft at 43854e40: 7,229.7B raw, x 0.9794 cleaned"
+    }
+  ],
+  "boxes_vcpu": [32, 128],
+  "_boxes_vcpu": "32: the rehearsal pod. 128: an example size. The main run's node CPU count is not known yet (asked of TSAI).",
+  "download": {
+    "stored_bytes": 11370000000000,
+    "source": "#959 draft at 43854e40, dataset_list.csv: stored_bytes of the 35 counted rows with a size; Nemotron-CC synthetic (1,900B tokens, card count) has none",
+    "bandwidths_gbit_s": [1, 10],
+    "_bandwidths": "assumptions, not measured: the node's network bandwidth is not known yet"
+  }
+}
