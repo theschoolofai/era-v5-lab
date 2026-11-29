@@ -3,7 +3,7 @@
 **Brief (Team 5, design task 4):** "Look at expert load per layer in the dry run 2 record ... Is balancing working? Test: bias step size, warm-up, a window with probabilistic routing after growth, and a small auxiliary term. Report the evenness percentage per layer over time. A chart where one expert takes 5 times the even share is a failed router."
 **Owner:** Deepjyoti Saha (@deepjyotisaha), Team 5. **PR:** #892. **Works with:** design task 3 (growth: the same sampling window after experts are added), #919 (Udit Singhania's guard), Sourav Dhar's row mask.
 
-> **Status, 30 Nov.** T3 is complete as TSAI asked it: the diagnosis of dry run 2, the four tests (bias step size, warm-up, the routing window, a small auxiliary loss) and evenness per layer over time. **A4b+A7 is a proposed solution, not a decision:** it comes from one-seed T4 screens at dry run 2's size and length, below TSAI's protocol for architecture experiments (49M to 100M parameters, 100M to 500M tokens, at least 2 seeds). It needs that test before it is used. **No run is requested here;** whether and when to test it is TSAI's call.
+> **Status, 29 Nov, late.** All T4 runs are in (the last, A6 and A4b+A7 to 1,221 steps on Kaggle, finished 29 Nov). **A4b+A7 is the only arm that passes every balance condition.** The confirmation on the team GPU (2 seeds, bf16) is requested in `jobs/2026-11-30-router-balance-confirm.md`.
 
 ---
 
@@ -11,13 +11,13 @@
 
 | Question | Answer | Evidence |
 |---|---|---|
-| Evenness per layer over time (TSAI's ask) | Every arm, every layer, every 5 steps: [the chart](#evenness-per-layer-over-time). Below 20% evenness (TSAI's 5x line) only in the first 200 to 385 steps of A0, A6 and A7; never in A4b or A4b+A7 | `results/evenness_per_layer.svg`, `results/results.md` |
+| Evenness per layer over time (TSAI's ask) | Every arm, every layer, every 5 steps: [the chart](#evenness-per-layer-over-time). Below 20% evenness (TSAI's 5x line) only in the early collapse of A0, A6 and A7; never in A4b or A4b+A7 | `results/evenness_per_layer.svg`, `results/results.md` |
 | Is balancing working in dry run 2? | **No.** Two separate problems: an **early collapse** (one expert takes up to 50% of a layer's choices, above TSAI's 31.25% line until step 350) and **late idle experts** (an expert gets zero tokens for hundreds of steps near the end) | dry run 2 (#869), [`dryrun2_report.md`](dryrun2_report.md) |
 | What fixes the early collapse? | **A4b only:** routing sampled from the router probabilities plus the bias, for the first 200 steps. Highest 30.9% from step 25 on. Bias step size (A2, A2b), the warm-up (A3: identical to A2 for its first 200 steps, so it fails with A2) and the balancing loss (A5, A5b) do not | 6 screens + a run to 800, test log sections 3 and 6 |
 | What fixes the late idle experts? | **The guard plus Sourav's row mask (A7).** A0: one expert at zero from step 945 to the end. A6 (#919's guard alone): three experts idle for 125 to 290 steps, one coming back only at the last logged step (1,220). A7: one expert for 125 steps, then back. With A4b too (A4b+A7): none | Kaggle, 1,221 steps, test log sections 7 and 8 |
 | Does it cost loss? | No clear cost, one seed each. Held-out bits per byte at step 1,221: A4b+A7 2.031, A0 2.032, A6 2.010, A7 1.959; at step 600 A4b+A7 is 0.103 lower than A0 (2.194 against 2.297). A4b+A7's training loss over the last 20 steps is slightly higher (5.515 against 5.468). Dry run 2's evaluations moved by about 0.1, so the 2-seed confirmation decides | sections 6 to 8 |
 | Do the two fixes work together? | **Yes.** A4b+A7 never goes above 31.25% (highest 30.9%, step 255, the same as A4b alone) and has no idle expert at all | Kaggle, test log section 8 |
-| Proposed solution | **A4b+A7** (or A4b+A7x, Sourav Dhar's cheaper exact mask): the only arm that passed every balance condition on the T4s. **To be tested** to TSAI's protocol before it is used; see [how](#proposed-solution-and-how-to-test-it) | one seed, fp32, T4s |
+| Recommendation | **A4b+A7** for the main run, confirmed on the team GPU with 2 seeds in bf16 (A0 and A4b+A7: 4 runs, about 5.5 hours); **A4b+A7x** (Sourav Dhar's exact mask: no threshold, the guard's cost) as an optional pair, the version to use at main-run size if it matches A4b+A7 | [below](#recommendation-and-what-goes-to-tsai) |
 
 ---
 
@@ -47,7 +47,7 @@ flowchart LR
 | A7 | `guard_row_mask.yaml` | A6 plus `optim.mask_idle_rows: true` (Sourav Dhar, bb78dd5e) | problem 2 |
 | **A4b+A7** | `sample_window_bias_guard_mask.yaml` | A4b's `model.moe` and A7's `optim`, nothing else (a test checks it) | both |
 | A7x (Sourav Dhar) | `guard_row_mask_exact.yaml` | A7 without its threshold: exact zero rows, routers only (`gate_over_chosen`, `mask_idle_rows: exact`) | problem 2 |
-| A4b+A7x (alternative, not yet trained) | `sample_window_bias_guard_mask_exact.yaml` | A4b's `model.moe` and A7x | both, at main-run cost |
+| A4b+A7x (optional, not yet trained) | `sample_window_bias_guard_mask_exact.yaml` | A4b's `model.moe` and A7x | both, at main-run cost |
 
 A7 already contains A6's guard, so no three-way arm is needed: A6 against A7 tells whether the row mask adds anything.
 
@@ -110,22 +110,20 @@ No fix shows a clear cost. At step 600, A4b and A4b+A7 are about 0.1 lower than 
 
 ---
 
-## Proposed solution and how to test it
+## Recommendation and what goes to TSAI
 
 **The rule, written before the last run (R22):**
 
-| If R22 shows | Proposed solution | Test planned at the time (2 seeds, bf16, 1,221 steps; withdrawn 30 Nov) |
+| If R22 shows | Recommendation for the main run | Team-GPU confirmation (2 seeds, bf16, 1,221 steps) |
 |---|---|---|
 | A4b+A7 stays under 31.25% from step 25, and no expert stays at zero to the end | **A4b+A7** | A0 and A4b+A7, seeds 1234 and 1235: 4 runs, about 5.5 hours |
 | As above, and A6 also brings its idle experts back (no expert at zero to the end) | **A4b + #919's guard** (main already has #919; the row mask adds nothing here) | the same, with A4b + A6 (one new arm file) |
 | A4b+A7 crosses the line after sampling stops | A4b+A7 with a longer window (300 steps), screened first | A0 and the longer window |
 | An expert stays at zero to the end in A4b+A7 | A4b for the collapse; the idle experts stay open, reported with the evidence | A0, A4b+A7, A6 |
 
-**Applied to the result (29 Nov):** row 1 is met: A4b+A7 never crossed the line and had no idle expert. Row 2, read literally, is also met, since all three of A6's idle experts came back; but one came back only at step 1,220, the last logged step, after 245 steps at zero, which is effectively idle to the end, and A6 had three idle experts against A7's one. So the proposed solution is **A4b+A7** (row 1), with **A4b+A7x** (`sample_window_bias_guard_mask_exact.yaml`) as its alternative: after R22, Sourav Dhar showed that A7's threshold can come close to a live low-load expert at a larger batch and that A7 costs about 19% more per Muon step and memory at A1's size, and contributed A7x, the exact mask on the routers only, at the guard's cost (merged 29 Nov). A6's result already shows a mask is needed; a test of A4b+A7x would show whether the cheaper exact mask does as well as A7. Decided with the user, 29 Nov (D16, updated for A7x); on 30 Nov the confirmation request was withdrawn and T3 presents this as a proposal to be tested (D17).
+**Applied to the result (29 Nov):** row 1 is met: A4b+A7 never crossed the line and had no idle expert. Row 2, read literally, is also met, since all three of A6's idle experts came back; but one came back only at step 1,220, the last logged step, after 245 steps at zero, which is effectively idle to the end, and A6 had three idle experts against A7's one. So the recommendation is **A4b+A7** (row 1). **The optional pair is A4b+A7x** (`sample_window_bias_guard_mask_exact.yaml`): after R22, Sourav Dhar showed that A7's threshold can come close to a live low-load expert at a larger batch and that A7 costs about 19% more per Muon step and memory at A1's size, and contributed A7x, the exact mask on the routers only, at the guard's cost (merged 29 Nov). A6's result already shows a mask is needed; the optional pair tests whether the cheaper exact mask does as well as A7. Decided with the user, 29 Nov (D16, updated for A7x).
 
-**The proposed solution: A4b+A7** (A4b's sampled routing for the first 200 steps, plus #919's guard and Sourav Dhar's idle-row mask), or **A4b+A7x** (the same with Sourav's exact mask on the routers only, which avoids A7's threshold and its cost at main-run size; not yet trained). **It is a proposal, not a decision:** every result here is one seed, in fp32, on T4s, at dry run 2's 176M model and about 8.4M real tokens.
-
-**How it would be tested** (TSAI's protocol for architecture experiments): a 16-expert, top-2 model of 49M to 100M parameters (dry run 2's shape with narrower experts, so the router problem stays the same; the size to be confirmed with the trainer's parameter count), 100M to 500M real tokens, A0 against A4b+A7 (and A4b+A7x), at least 2 seeds, bits per byte on the same held-out bytes, tokens per second and peak memory, in bf16 on the team GPU. A first check on a T4 should confirm that the smaller model still shows the early collapse. `jobs/2026-11-30-router-balance-confirm.md` keeps the arms and the pass rule at dry run 2's size; it is **not requested**. Whether and when to run a test is TSAI's call.
+**Why a team-GPU confirmation, and not straight into the main run:** every result here is one seed, in fp32, on T4s. TSAI's rules ask for 2 seeds for the best arm, and the main run trains in bf16. The confirmation runs dry run 2's exact setup (bf16, the staged inputs, about 80 minutes a run) and reads the same three measures (busiest share, idle experts, held-out bits per byte), plus real tokens per second.
 
 **Pass rule** (unchanged from the plan): in every layer the busiest expert stays under 31.25% at every logged step from step 25; no expert at zero for 50+ steps in a row to the end of the run; held-out bits per byte no worse than A0 by more than the seed spread; real tokens per second within 5% of A0. (The plan's "no expert at zero after step 200" is read as "for 50 steps or more": a single logged step at zero happens in every arm and recovers.)
 
@@ -179,6 +177,6 @@ Dry run 2 (#869), from `run_report.py`: at step 50 one expert takes 50.0% of a l
 | 400 | 17.8% | 0 |
 | 1,200 | 15.5% | 2 |
 
-The plan was eight arms (A0 to A7) on the team GPU at 2 seeds (`jobs/2026-11-29-router-balance.md`). The Colab and Kaggle runs replaced that: they ruled out A1, A2, A3 and A5 cheaply, found A4b, and showed that the idle experts appear only over the full schedule. So T3 now reports the diagnosis, the tests and a proposed solution; no team-GPU run is requested (30 Nov).
+The plan was eight arms (A0 to A7) on the team GPU at 2 seeds (`jobs/2026-11-29-router-balance.md`). The Colab and Kaggle runs replaced that: they ruled out A1, A2, A3 and A5 cheaply, found A4b, and showed that the idle experts appear only over the full schedule. So the team-GPU request is now a short confirmation of the winner.
 
 </details>
