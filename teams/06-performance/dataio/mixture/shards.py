@@ -94,6 +94,10 @@ def _code_sha() -> str:
 
 
 CODE_SHA = _code_sha()
+# "Already checked" shard markers need ctime to change on every write (POSIX). On Windows ctime is the creation time,
+# so a rewrite that puts mtime back would keep its marker: there, markers are not used and shards are checked at
+# every start (the doc tables and epoch orders are still cached; their keys come from the manifest's content shas).
+TRUST_MARKERS = os.name == "posix"
 
 
 def cache_key(*parts) -> str:
@@ -176,7 +180,7 @@ def read_shard(path: Path, tokenizer_sha256: str, eos_id: int, verify: str = "si
         raise bad(f"{idx_path.name} sha256 differs from index_sha256")
     st = bin_path.stat()
     marker = None
-    if cache is not None:                    # ctime and inode change on any write, even if mtime is put back
+    if cache is not None and TRUST_MARKERS:  # ctime and inode change on any write, even if mtime is put back
         key = cache_key(str(bin_path.resolve()), m.get("payload_sha256"), m.get("index_sha256"), st.st_size,
                         st.st_mtime_ns, st.st_ctime_ns, st.st_ino, tokenizer_sha256, eos_id, verify)
         marker = Path(cache) / "verified" / f"{sid}-{key}"

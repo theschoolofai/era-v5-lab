@@ -6,6 +6,11 @@ source, and a state that resumes the same data at any world size.
 
 Run every command from `teams/06-performance` with `PYTHONPATH=$PWD`.
 
+Platforms: Linux (training) and macOS (development). Windows is not supported: there the loader refuses at start
+if `runtime.index_cache_dir` or `log_path` is set (`ValueError`), before the cache or the log lock is touched
+(Windows `ctime` does not change on a rewrite, so a cache marker could skip a rewritten shard, and `os.kill(pid, 0)`
+terminates a process there). A plain loader without either still runs, for tests.
+
 ## 1. Look at the data
 
 ```bash
@@ -154,7 +159,8 @@ shard checks, document tables and epoch orders a one-time cost: start-up on the 
   per batch: tokens and bytes per pack, lane, language, docs, pieces, padding, always-on share vs target, passes
   per pack and source, the batch's sha256. Reopened on a resume, it skips batches already written and cuts a
   half-written last line.
-- Index cache: `verified/` (one marker per checked shard), `tables/` and `epochs/` (`.npy`, memory-mapped). Every
+- Index cache: `verified/` (one marker per checked shard; not used on Windows), `tables/` and `epochs/` (`.npy`,
+  memory-mapped). Every
   key includes the sha256 of the loader's code and the numpy version, so files from other code are never read. A
   marker is tied to the shard file's path, size, mtime, ctime and inode, so any rewrite is checked again. A cached
   file that is unreadable or has the wrong shape or sums is rebuilt, with a warning. A folder that cannot be

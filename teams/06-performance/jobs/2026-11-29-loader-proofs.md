@@ -4,9 +4,11 @@ What was run to show that `dataio.mixture` gives Team 5's packed rows (#890), ho
 batch, meets Team 7's loader contract, and resumes exactly, on one machine, across world sizes and across
 machines. Usage: `docs/MIXTURE_LOADER.md`.
 
-Git SHA: `b3bfeb4d`. Final run there: sample-v0, equal weights, 40 batches, `proofs` pass (contract and its CLI;
-resume same world, 4 -> 2, 2 -> 4; Indic worst batch 0.057 points). The same commands on macOS and Linux gave
-identical batches (logs in the PR's gist).
+Git SHA: `d2f9b4e9` (clean checkout). Final runs there: `proofs` pass on synthetic and on sample-v0 with equal and
+skewed weights (contract and its CLI; resume same world, 4 -> 2, 2 -> 4; Indic worst batch 0.057 points with
+equal weights). Team 7's checks through the real Checkpointer (#1002's scripts) pass on sample-v0: kill and
+resume with AdamW and Muon, restore 2 -> 1 and 2 -> 2. Batches are the same as at the earlier SHAs, and the same
+on macOS and Linux (logs in the PR's gist).
 
 ## Environments
 

@@ -9,6 +9,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import socket
 from pathlib import Path
 
 import numpy as np
@@ -708,6 +709,8 @@ def test_index_cache_gives_the_same_batches_and_rechecks_changed_shards(corpus, 
     assert len(list((cache / "verified").iterdir())) == len(list(corpus.root.glob("*-train-*.json")))
     assert isinstance(second.tables["en-web"].length, np.memmap)
     assert any((cache / "epochs").iterdir())
+    if os.name != "posix":                    # Windows cannot rewrite a file the loaders above still map
+        return
     path = corpus.root / "en-web-train-000000.bin"                        # break a doc end after caching
     data = bytearray(path.read_bytes())
     data[-4:] = (5).to_bytes(4, "little")
@@ -760,8 +763,8 @@ def _read_only(cache):
 def test_stale_or_broken_index_cache_is_rebuilt_not_used(corpus, tmp_path, damage):
     """A cache file that is truncated, not a .npy, of the wrong shape, or a cache folder that cannot be written:
     the loader warns, rebuilds (or runs without the cache) and gives the batches of an uncached loader."""
-    if damage is _read_only and os.geteuid() == 0:
-        pytest.skip("root can write a read-only folder")
+    if damage is _read_only and (os.name != "posix" or os.geteuid() == 0):
+        pytest.skip("root (or Windows) can write a read-only folder")
     want = [ml.batch_sha256(ml.MixtureLoader(corpus.config()).global_batch(n)) for n in range(12)]
     cfg = corpus.config()
     cfg["runtime"]["index_cache_dir"] = str(tmp_path / "cache")
@@ -787,7 +790,15 @@ def test_index_cache_written_by_other_code_is_not_read(corpus, tmp_path, monkeyp
     assert cached == plain
 
 
-def test_index_cache_rechecks_a_shard_rewritten_with_its_mtime_put_back(corpus, tmp_path):
+@pytest.mark.parametrize("trust_markers", [True, False])
+def test_index_cache_rechecks_a_shard_rewritten_with_its_mtime_put_back(corpus, tmp_path, monkeypatch,
+                                                                         trust_markers):
+    """POSIX: the marker key changes (ctime, inode). Without trusted markers (as on Windows) the shard is checked
+    at every start anyway."""
+    if os.name != "posix":
+        pytest.skip("needs POSIX file times; on Windows markers are not trusted (TRUST_MARKERS False)")
+    from dataio.mixture import shards as sh
+    monkeypatch.setattr(sh, "TRUST_MARKERS", trust_markers)
     cfg = corpus.config()
     cfg["runtime"]["index_cache_dir"] = str(tmp_path / "cache")
     ml.MixtureLoader(cfg)
@@ -799,3 +810,31 @@ def test_index_cache_rechecks_a_shard_rewritten_with_its_mtime_put_back(corpus, 
     os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
     with pytest.raises(ValueError, match="does not end with EOS"):
         ml.MixtureLoader(cfg)
+
+
+def test_log_lock_without_a_process_check_refuses_instead_of_probing(corpus, tmp_path, monkeypatch):
+    """Where a process cannot be tested safely (Windows: os.kill(pid, 0) terminates it), a left-over lock is
+    refused with the remove-it message, and os.kill is never called."""
+    log = tmp_path / "comp.jsonl"
+    log.with_name(log.name + ".lock").write_text(f"999999@{socket.gethostname()}")   # a pid that does not exist
+    monkeypatch.setattr(ml, "CAN_PROBE_PIDS", False)                         # as on Windows
+    monkeypatch.setattr(ml.os, "kill", lambda *a: pytest.fail("os.kill called"))
+    with pytest.raises(ValueError, match="remove comp.jsonl.lock if that run is gone"):   # the log itself (the
+        ml.CompositionLog(log, {"manifest": "m", "config_sha256": "c"})       # loader refuses even earlier there)
+    monkeypatch.undo()
+    ml.MixtureLoader(corpus.config(), log_path=log)._log.close()        # POSIX: the stale lock is cleared
+
+
+def test_windows_refuses_the_cache_and_the_log_at_start(corpus, tmp_path, monkeypatch):
+    """As on Windows (no safe pid probe): index_cache_dir or log_path stop the loader before either is touched; a
+    plain loader still runs."""
+    monkeypatch.setattr(ml, "CAN_PROBE_PIDS", False)
+    cfg = corpus.config()
+    cfg["runtime"]["index_cache_dir"] = str(tmp_path / "cache")
+    with pytest.raises(ValueError, match="not supported on Windows"):
+        ml.MixtureLoader(cfg)
+    assert not (tmp_path / "cache").exists()
+    with pytest.raises(ValueError, match="not supported on Windows"):
+        ml.MixtureLoader(corpus.config(), log_path=tmp_path / "comp.jsonl")
+    assert not list(tmp_path.glob("comp.jsonl*"))
+    assert ml.MixtureLoader(corpus.config()).global_batch(0).shape[1] == 5

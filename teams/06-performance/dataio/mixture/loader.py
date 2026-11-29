@@ -165,6 +165,8 @@ def batch_sha256(batch) -> str:
     return hashlib.sha256(batch.cpu().numpy().tobytes()).hexdigest()
 
 
+CAN_PROBE_PIDS = os.name == "posix"   # signal 0 tests a pid only on POSIX; on Windows os.kill(pid, 0) terminates it
+
 class MixtureLoader:
     """See the module docstring. Config keys: seed, shards {roots, split, tokenizer_sha256, eos_id, verify, missing},
     stages [{from_batch, seq_len, rows}], weights {lanes, always_on [...]} or {file}, sources_file,
@@ -187,6 +189,9 @@ class MixtureLoader:
         self.snap_every, self.max_open = self.runtime["snapshot_every"], self.runtime["max_open_shards"]
         self.resume_check = self.runtime["resume_check_batches"]
         cache = self.runtime["index_cache_dir"]
+        if not CAN_PROBE_PIDS and (cache or log_path):   # Windows: stop before the cache or the log lock is touched
+            raise ValueError("runtime.index_cache_dir and log_path are not supported on Windows (Linux and macOS "
+                             "only): unset them, or run on Linux")
         self.cache = resolve_path(cache, base, "runtime.index_cache_dir") if cache else None
         self.stages = self._stages(cfg["stages"])
         for stage in self.stages:
@@ -846,7 +851,13 @@ class CompositionLog:
         self.last = line["batch"]
 
 
+
+
 def _alive(pid: int) -> bool:
+    """Whether a process exists. Where a pid cannot be tested safely (Windows), every lock counts as live, and the
+    error says to remove it if that run is gone."""
+    if not CAN_PROBE_PIDS:
+        return True
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
