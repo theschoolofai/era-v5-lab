@@ -1,7 +1,7 @@
 # Training recipe (lead addition 10) and two go/no-go gates (lead addition 12)
 
 **Owner:** Deepjyoti Saha (Team 5). **PR:** #893. **Builds on:** the week-4 recipe (#713), dry run 2 (#869), packed rows (#890).
-**Status (29 Nov):** the recipe plan is posted on #893 for TSAI's review. The switches for the two tests are in this PR, with tests; the job request for the team GPU is `jobs/2026-11-29-recipe-tests.md`, checked on CPU (`jobs/evidence/2026-11-29-recipe-tests/test-log.md`). Results and `--gates` follow the runs.
+**Status (29 Nov):** the recipe plan is posted on #893 for TSAI's review. The switches for the two tests are in this PR, with tests; the job request for the team GPU is `jobs/2026-11-29-recipe-tests.md`, checked on CPU (`jobs/evidence/2026-11-29-recipe-tests/test-log.md`). Results and the two gate values (for #951's sheet) follow the runs.
 **Depends on #890.** The test arms train on packed rows, so this branch carries #890's code (merged in on 29 Nov). Merge #890 first; until then #890's commits show in this PR.
 
 **In one paragraph.** The main run needs one training recipe in which every number has a source. This note takes dry run 2's recipe setting by setting, reads dry run 2's own record for evidence, and proposes to keep most settings, and to test two: an output z-loss (PaLM's 1e-4), and the batch size once rows are packed (3 packed rows, about dry run 2's real tokens per step, against 8). Both run on dry run 2's model with 6 routed experts (82.0M parameters), 1,221 steps, 2 seeds: 6 runs on the team GPU. Each run also saves weight-only snapshots, so checkpoint averaging can be scored without extra training. QK-norm and checkpoint averaging are proposals waiting for TSAI's feedback. The tests rank options at this size; they do not show how the recipe behaves at the main-run size.
@@ -12,7 +12,7 @@ Contents: 1. What it delivers · 2. Starting point · 3. The recipe, setting by 
 
 1. **Recipe.** The learning-rate schedule, the batch size, how the learning rate is reset after each growth stage, guards against loss spikes (z-loss, QK-norm, gradient clipping) and checkpoint averaging, each with its current value, dry run 2's evidence and its source.
 2. **Two tests on the team GPU:** z-loss, and the batch size with packed rows (section 4).
-3. **Two gates for the main run:** pass levels for router evenness and for tokens per second, checked from a run's `metrics.jsonl` by `run_report.py --gates` (section 8).
+3. **The two gate values for the main run:** the router-evenness line and the tokens-per-second floor, for Stephen's gate sheet and checker (#951, merged: `lab5/go_no_go/gates_v1.yaml`, `check_gates.py`), which already run every gate on a run's `metrics.jsonl` (section 8).
 
 Who does what (#893, 28 Nov): the learning-rate reset after growth is Udit Singhania's (#897); the gate sheet and checker are Stephen Raj Arokiasamy's (#951); the recipe, the two tests and the two threshold values are this note's.
 
@@ -102,7 +102,12 @@ Two other candidates. TSAI's brief asks for two recipe tests on the team GPU, so
 
 ## 8. Gates
 
-Router evenness: every layer stays under the line chosen in `router_balance/` (#892) throughout the run. Tokens per second: a floor from dry run 2's measured rate scaled to the main-run model, agreed with Team 6; the measured numbers are on #951 (2,299 real tokens per second in dry run 2, about 24% of the run outside training steps, 2.24 times with packed rows). Implemented as `run_report.py --gates`, printing pass or fail per gate; the values follow the test results and T3's.
+The gates are checked by Stephen's checker from #951 (merged): `lab5/go_no_go/check_gates.py` reads `lab5/go_no_go/gates_v1.yaml` and reports pass, fail or pending for each gate from a run's `metrics.jsonl`. This PR adds no checker of its own; it supplies two of the sheet's values.
+
+| Gate in `gates_v1.yaml` | Value now in the sheet | What T4 supplies |
+|---|---|---|
+| `router_evenness` | Busiest expert under 5 times the even share in every layer at every recorded step; no idle expert after step 200 | The final values come from the router-balance tests (#892, T3); this note records them when they are in |
+| `throughput` | Real tokens per second at least the rate that finishes the token budget in the time budget; `idle_allowance: 0.10`; the budgets stay empty until posted | The measured rates, posted on #951: 2,299 real tokens per second in dry run 2, about 24% of the run outside training steps (so 0.10 looks optimistic), 2.24 times with packed rows |
 
 ## 9. TSAI's review and what changed
 
@@ -135,4 +140,4 @@ These are Team 5's own target dates, not dates set by TSAI.
 | 2 | Recipe plan for TSAI's review (#893 comment), switches and tests | Sun 29 Nov, done |
 | 3 | Packed rows in, the job request and its CPU checks | Sun 29 Nov, done |
 | 4 | The two tests on the team GPU | Mon 30 Nov to Tue 1 Dec, once accepted |
-| 5 | Results, final recipe and `--gates` | Wed 2 Dec, 07:00 IST |
+| 5 | Results, final recipe, and the two gate values for #951's sheet | Wed 2 Dec, 07:00 IST |
