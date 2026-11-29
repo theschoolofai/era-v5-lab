@@ -435,7 +435,7 @@ def test_polar_muon_adamw_is_one_optimizer_and_matches_reference():
                 param.detach().clone(), grad, None, None,
                 muon_lr, 0.0)
         else:
-            decay = weight_decay if param.ndim >= 2 else 0.0
+            decay = weight_decay  # G5 #913: configured wd for all AdamW params (0D/1D)
             ref_param = torch.nn.Parameter(param.detach().clone())
             ref_opt = torch.optim.AdamW([ref_param], lr=lr, betas=(0.9, 0.95),
                                         weight_decay=decay, foreach=False, fused=False)
