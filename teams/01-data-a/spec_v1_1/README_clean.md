@@ -44,7 +44,28 @@ Paths are from `teams/01-data-a`.
 | [`spec_v1_1/results/cleaner/speed.md`](results/cleaner/speed.md) | Wall time on each 500-doc sample pack, spec v1 against spec v1.1 |
 | [`spec_v1_1/results/cleaner/tokenizer_sample_run.md`](results/cleaner/tokenizer_sample_run.md) | The end-to-end run on all 86 parts of the tokenizer sample v0 (a sample, not the full packs) |
 
-## This cleaner (28 Nov): DA-A5-002 deferred, DA-B4-001 keeps LaTeX groups
+## Candidate follow-up: F1 recognises Latin ligatures in e-mail addresses
+
+The follow-up promised on #948 changes the shared F1's e-mail patterns to accept
+U+FB00–U+FB06 in the local part and domain. The reported math-megamath document
+`24eb58a1f92356ad` has U+FB01 inside its local part; the ASCII-only pattern misses it.
+Only matched mailbox keys are expanded for role/domain exemptions. The output
+preserves every character outside masked spans: no NFKC or whole-text fold is added.
+Phones, addresses, pack scope, English's separate F1 and code's comment/string
+restriction retain their existing rules. This does not add fullwidth-address detection.
+
+Candidate `clean.py` SHA-256:
+`cfa71ff3962f506eb484ca230a49c2d0904fb1ebaa3ecd025b60522209b770a4`.
+The frozen sheet and production/job pins remain unchanged at `b9e78f73…`.
+This candidate needs review and an explicit adoption/pin decision; it is not a
+request to restart or modify the active corpus-v1 job.
+
+Regression tests: `tests/test_f1_ligature_email.py`. Reproducible sample/gold
+comparison: `../tools/validate_f1_ligatures.py`; counts, hashes and commands are in
+`results/cleaner/f1_ligature_followup/README.md`. The accepted limitation below
+describes the pinned 28 November cleaner, not this candidate.
+
+## Approved cleaner (28 Nov): DA-A5-002 deferred, DA-B4-001 keeps LaTeX groups
 
 `b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10` is the one cleaner change TSAI ruled for, before
 corpus-v1. `pipeline/clean.json` and `jobs/tokenizer_sample_v0_clean.json` pin it.

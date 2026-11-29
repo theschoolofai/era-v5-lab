@@ -13429,7 +13429,11 @@ _F1_PROSE = ("math-", "sci-")
 _F1_EMAIL_ONLY = ("cadj-commits",)
 _F1_CADJ_SAFE = re.compile(r"(?i)(^|\.)(test\.com|domain\.com|email\.com|noreply\.github\.com)$")
 _F1_CADJ_ROLE = re.compile(r"(?i)^mail$")
-_F1_EMAIL = re.compile(r"(?<![\w.+%-])([A-Za-z0-9._%+-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})(?![\w-])")
+# Latin presentation ligatures are valid detection characters after #948 deferred the
+# earlier fold. Fold only matched mailbox keys for exemptions; never rewrite source text.
+_F1_EMAIL_LIGATURES = str.maketrans(dict(zip("\ufb00\ufb01\ufb02\ufb03\ufb04\ufb05\ufb06",
+                                               ("ff", "fi", "fl", "ffi", "ffl", "st", "st"))))
+_F1_EMAIL = re.compile(r"(?<![\w.+%-])([A-Za-z0-9._%+\ufb00-\ufb06-]+)@([A-Za-z0-9\ufb00-\ufb06-]+(?:\.[A-Za-z0-9\ufb00-\ufb06-]+)*\.[A-Za-z\ufb00-\ufb06]{2,})(?![\w-])")
 _F1_ROLE = re.compile(r"(?i)^(info|contact|contacts|support|help|helpdesk|admin|administrator|sales|office|press|media|hello|enquiries|inquiries|"
                       r"webmaster|postmaster|noreply|no-reply|donotreply|service|services|customerservice|billing|careers|jobs|hr|legal|security|abuse|team|git|root)$")
 _F1_SAFE_DOMAIN = re.compile(r"(?i)(^|\.)(example\.(com|org|net)|localhost|test|invalid|users\.noreply\.github\.com)$|(^|\.)(gov|mil)(\.[a-z]{2})?$")
@@ -13472,7 +13476,9 @@ def _f1_is_phone(m, line):
 def _f1_emails(line):
     """(start, end, "<EMAIL>") of each private e-mail address on one line: not a role mailbox, an example domain or a file name."""
     return [(m.start(), m.end(), "<EMAIL>") for m in _F1_EMAIL.finditer(line)
-            if not (_F1_ROLE.match(m.group(1)) or _F1_SAFE_DOMAIN.search(m.group(2)) or _F1_FILE_END.search(m.group(2)))] if "@" in line else []
+            if not (_F1_ROLE.match(m.group(1).translate(_F1_EMAIL_LIGATURES))
+                    or _F1_SAFE_DOMAIN.search(m.group(2).translate(_F1_EMAIL_LIGATURES))
+                    or _F1_FILE_END.search(m.group(2).translate(_F1_EMAIL_LIGATURES)))] if "@" in line else []
 
 
 def _f1_emails_only(text):
@@ -13483,7 +13489,7 @@ def _f1_emails_only(text):
     for line in text.split("\n"):
         for s, e, tag in reversed(_f1_emails(line)):
             m = _F1_EMAIL.match(line, s)
-            if _F1_CADJ_SAFE.search(m.group(2)) or _F1_CADJ_ROLE.match(m.group(1)):
+            if _F1_CADJ_SAFE.search(m.group(2).translate(_F1_EMAIL_LIGATURES)) or _F1_CADJ_ROLE.match(m.group(1).translate(_F1_EMAIL_LIGATURES)):
                 continue
             line = line[:s] + tag + line[e:]
         out.append(line)
@@ -13520,7 +13526,10 @@ _F1P_PHONE_PH, _F1P_EMAIL_PH, _F1P_ADDRESS_PH = "<PHONE>", "<EMAIL>", "<ADDRESS>
 _F1P_PLACEHOLDER = re.compile(r"<(?:PHONE|EMAIL|ADDRESS)>")
 
 # ---------------------------------------------------------------- emails
-_F1P_EMAIL = re.compile(r"(?<![\w.+-])([A-Za-z0-9][A-Za-z0-9._%+-]*)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})(?![\w-])")
+# Keep the original context matcher for Indic phone/organisation decisions. The
+# email-only extension must not make an adjacent phone become exempt.
+_F1P_EMAIL_CONTEXT = re.compile(r"(?<![\w.+-])([A-Za-z0-9][A-Za-z0-9._%+-]*)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})(?![\w-])")
+_F1P_EMAIL = re.compile(r"(?<![\w.+-])([A-Za-z0-9\ufb00-\ufb06][A-Za-z0-9._%+\ufb00-\ufb06-]*)@([A-Za-z0-9\ufb00-\ufb06-]+(?:\.[A-Za-z0-9\ufb00-\ufb06-]+)*\.[A-Za-z\ufb00-\ufb06]{2,})(?![\w-])")
 # "name at host.tld" as written in mailing-list archives: only alone on its line, or inside <...>
 _F1P_AT_EMAIL = re.compile(r"(?m)(?:^[ \t]*|<)([a-z0-9][a-z0-9._%+-]*) at ((?:[a-z0-9-]+\.)+[a-z]{2,})(?=[ \t]*$|>)")
 # Speed: every match of the pattern above holds " at " and a host name, so a text without this cannot match, and the slower
@@ -13544,6 +13553,7 @@ _F1P_EMAIL_ORG = re.compile(
 
 
 def _F1P_email_is_private(text, start, end, local, domain):
+    local, domain = local.translate(_F1_EMAIL_LIGATURES), domain.translate(_F1_EMAIL_LIGATURES)
     if _F1P_SAFE_DOMAIN.search(domain) or _F1P_ROLE_LOCAL.match(local):
         return False
     near = text[max(0, start - 160):start] + " " + text[end:end + 40]      # may cross one blank line ("Contact us")
@@ -13764,7 +13774,7 @@ def _F1I_org_near(text, start, end):
     if _F1I_ORG_WORDS.search(ctx) or _F1P_ORG.search(ctx):
         return True
     return any(_F1P_ROLE_LOCAL.match(m.group(1)) or _F1I_ORG_DOMAIN.search(m.group(2))
-               for m in _F1P_EMAIL.finditer(left + " " + right))
+               for m in _F1P_EMAIL_CONTEXT.finditer(left + " " + right))
 
 
 def _F1I_labelled(text, start):
@@ -13799,7 +13809,8 @@ def _f1_indic(text):
     out = "".join(out) + text[last:]
 
     def email(m):
-        local, domain = m.group(1), m.group(2)
+        local, domain = (m.group(1).translate(_F1_EMAIL_LIGATURES),
+                         m.group(2).translate(_F1_EMAIL_LIGATURES))
         if _F1P_SAFE_DOMAIN.search(domain) or _F1P_ROLE_LOCAL.match(local) or _F1I_ORG_DOMAIN.search(domain):
             return m.group(0)
         if not _F1I_PERSONAL.search(m.string[max(0, m.start() - 50):m.start()]) and _F1I_org_near(m.string, m.start(), m.end()):
