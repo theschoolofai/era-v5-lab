@@ -2,7 +2,7 @@
 
     python teams/05-architecture/jobs/evidence/2026-11-29-router-balance/colab-800/summarize.py
 """
-import gzip, json
+import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -33,7 +33,7 @@ def mean_ntp(rows, lo, hi):
 
 
 for arm in ("A0", "A6", "A7"):
-    rows = [json.loads(l) for l in gzip.open(HERE / arm / "metrics.jsonl.gz", "rt") if l.strip()]
+    rows = [json.loads(l) for l in open(HERE / arm / "metrics.jsonl", encoding="utf-8") if l.strip()]
     seen = [r for r in rows if "expert_load" in r]
     trace = [(r["step"], busiest(r)) for r in seen]
     last = trace[-1][0]
