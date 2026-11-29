@@ -37,9 +37,9 @@ Owners: keep your PR description current; this list is built from the PRs and th
 | 6. Architecture discovery at 49M-100M (four comparisons) | Shivanshu Thapliyal | #946 (`056840ef`) | plan | `lab5/design_5_6/README.md` | not yet (29 Nov, `056840ef`) | |
 | 7. Speed profile of one step, test two fusions or overlaps | Vedang Patel | none found | claimed 28 Nov | baseline trace promised Mon 30 | not yet (29 Nov, no PR; main `4464cddb`) | |
 | 7, support. Shared gradient-coverage check for speed and kernel claims | Vardhan Walavalkar | #953 | open | `lab5/gradient_coverage/grad_coverage.py`, `tests/test_lab5_grad_coverage.py` | code + tests | |
-| 8. bf16 vs fp8 (per-tensor, block) for the expert matmuls | Anusha Umashankar; Sourav Dhar | #1030; #1015 | open | #1030: `lab5/precision/` (Colab sweep, L4 ablation results). #1015: `lab5/fp8_expert_matmuls/` (`fp8_bench.py`, raw H100 log and jsonl) | measured | two PRs on one item: owners to agree how they combine |
+| 8. bf16 vs fp8 (per-tensor, block) for the expert matmuls | Sourav Dhar (kernel level); Anusha Umashankar (trainer side) | #1015; #1030 | open; separate folders, merge independently in either order | #1015: `lab5/fp8_expert_matmuls/` (`fp8_bench.py`, raw H100 log and jsonl): per-tensor, rowwise and block scaling for 8 expert shapes, both compile modes. #1030: `lab5/precision/`: why fp8 cannot run in the current trainer, the L4 crossover and eager control, the L4 ablation running both scripts side by side, the simulated scale-granularity error; cites #1015 for H100 and block scaling | measured (H100: #1015; L4: #1030) | combined answer as posted by the owners on #968: the trainer cannot use fp8 today; on the H100, fp8 wins only for experts at least 1,536 wide at at least 4,096 tokens per expert, so 768-wide experts (the #906 design examples) stay in bf16 |
 | Optimizer rule: Muon on every 2D matrix, AdamW on 1D, no weight decay on Muon | Udit Singhania | #913 (merged `08fc4db8`) | merged | `harness/week2/optim.py`: grouping by tensor shape | code | |
-| Optimizer rule: idle experts (exact-zero gradients) | Udit Singhania; Tanmay Sharma | #919 (`938000fb`) fix; #875 (`59d71bea`) xfail tests | both open | `tests/test_week2_muon_idle.py`; `harness/week2/test_muon_zero_grad.py` | code + tests | merge order: #875 before #919, and #919 removes the two `xfail(strict=True)` markers in the same commit |
+| Optimizer rule: idle experts (exact-zero gradients) | Udit Singhania; Tanmay Sharma | #919 (`938000fb`) fix; #875 (`59d71bea`) xfail tests | both open | `tests/test_week2_muon_idle.py`; `harness/week2/test_muon_zero_grad.py` | code + tests | merge order (lead, 29 Nov): do not merge #875 before #919; the two idle tests are still written to fail, and #919 is the change that skips an exact-zero gradient. #875's author had proposed the opposite order; the strict xfail markers must be reconciled with #919 |
 | Optimizer rule: save and restore Muon momentum | Team 7 | #899 (merged `725fa613`), #945 (merged `d9745be9`) | merged | Team 7 `support/tests/test_ckpt.py` T32-T34 | tests | |
 
 ## Lead additions
@@ -86,13 +86,14 @@ Owners: keep your PR description current; this list is built from the PRs and th
 
 - Design task 5: the first draft gave the earlier run (width 32, 4 layers, 2 seeds). The held-out run in #946 is width
   64, 8 layers, seeds 1234 to 1236, scored as held-out cross-entropy on a two-token sum, not bits per byte.
-- #875 is open, not merged. The first draft read a commit on main that mentions #875 as its merge.
+- #875 is open, not merged. The first draft read a commit on main that mentions #875 as its merge. The merge order
+  is the lead's: not #875 before #919.
 - #906's counts are now exact against `sizing.py`; the "within 0.02B" note is removed.
 
 ## Gaps for the Mon 30 Nov check (70%)
 
 - No PR found yet for design task 7 and lead addition 11.
-- Design task 8 has two PRs (#1015, #1030); the owners have not said how they combine.
+- Design task 8: two PRs, split by the owners (kernel level #1015, trainer side #1030), both open.
 - Design tasks 5b and 6 and lead addition 9 are plans with no run.
 - The GPU items (router arms, recipe tests, growth runs, architecture discovery) have no measured result yet.
 - The model size and `data.seq_len` stay empty in `config_v1.yaml`, by the lead's decision, until the corpus-v1 count.
