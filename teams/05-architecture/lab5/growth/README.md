@@ -10,6 +10,14 @@ two-seed screening and trained-state engineering recovery. Source data, plot
 script and PNG/SVG exports are included. Full-budget quality evidence remains
 unfinished.
 
+## Claims, failures and technique coverage
+
+[Current screen and claim ledger](CLAIMS_AND_SCREEN_STATUS.md) distinguishes
+what is implemented/observed from unproven or failed acceptance criteria.
+[LightningLM scope and resource estimates](LIGHTNINGLM_SCOPE.md) records adopted,
+modified and excluded techniques, adjacent task ownership, and explicit estimate
+assumptions. Our study is not a full LightningLM-system replication.
+
 ## What it delivers
 
 A path from a small trained dense model toward the two target scales specified by **TSAI's 28 Nov three-part briefing, Design task 2**: about 30B total with 8%-10% active, and about 100B total with 2%-3% active. These are requirements from the brief, not model-size decisions made in this growth task. Concrete architecture inputs come from the Design 1/2 owner's [provisional #906](https://github.com/theschoolofai/era-v5-lab/pull/906); unresolved deviations stay explicit in [FOLLOWUP_AND_RECOVERY.md](FOLLOWUP_AND_RECOVERY.md). The deliverables are the growth recipe, conversion code and tests, small-run comparisons, kill/resume evidence at every tested stage, and a proposed eight-GPU placement for every target-scale stage. We do not train the target models this week.
@@ -18,7 +26,7 @@ The recipe covers inherited FFN experts (clone and perturb, never random expert 
 
 ## Initial implemented check
 
-[Copy-reference implementation and reproduction commands](COPY_REFERENCE.md): 14 tests pass, and the real 52.6M model passes dense/copy-only output and gradient checks using the p1536 raw table. All 267 target state entries are accounted for; maximum valid-token logit error is 2.86e-6. This is untrained CPU correctness evidence. [Seeded sparse upcycling](SPARSE_UPCYCLE.md) passes its full-size finite-gradient check. [Depth growth](DEPTH_GROWTH.md) implements all three planned maps. [Expert-count growth](EXPERT_GROWTH.md) passes standalone and combined-path checks up to 89.7M parameters; the combined suite has 44 passing tests, including byte/head-buffer identity guards. The expert-growth probe exposes unresolved clone-family crowding. [Stage-state and recovery machinery](STAGE_STATE.md) now passes 56 unit tests and 18 hard-kill/resume paths across eight synthetic stages. These are initial mechanics results, not the completed Kaggle growth study. The G5 optimizer and native-runner reconciliation is documented in [KAGGLE_RECONCILIATION.md](KAGGLE_RECONCILIATION.md); current frozen-run configuration evidence is in `evidence/kaggle-screen-v1/`. Trained recovery comparisons and scientific/DCP qualification remain unfinished.
+[Copy-reference implementation and reproduction commands](COPY_REFERENCE.md): 14 tests pass, and the real 52.6M model passes dense/copy-only output and gradient checks using the p1536 raw table. All 267 target state entries are accounted for; maximum valid-token logit error is 2.86e-6. This is untrained CPU correctness evidence. [Seeded sparse upcycling](SPARSE_UPCYCLE.md) passes its full-size finite-gradient check. [Depth growth](DEPTH_GROWTH.md) implements all three planned maps. [Expert-count growth](EXPERT_GROWTH.md) passes standalone and combined-path checks up to 89.7M parameters; the combined suite has 44 passing tests, including byte/head-buffer identity guards. The expert-growth probe exposes unresolved clone-family crowding. [Stage-state and recovery machinery](STAGE_STATE.md) now passes 56 unit tests and 18 hard-kill/resume paths across eight synthetic stages. These are initial mechanics results, not the completed Kaggle growth study. The G5 optimizer and native-runner reconciliation is documented in [KAGGLE_RECONCILIATION.md](KAGGLE_RECONCILIATION.md); current frozen-run configuration evidence is in `evidence/kaggle-screen-v1/`. Subsequent trained-endpoint engineering recovery and selected checkpoint qualification now pass; full-budget comparisons remain unfinished.
 
 ## Starting point: reuse the lab
 

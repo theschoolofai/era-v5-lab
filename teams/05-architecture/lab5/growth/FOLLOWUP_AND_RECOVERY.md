@@ -62,9 +62,9 @@ joint-routing measurements. Sampling counts must exclude padding.
 | Boundary | Test | Acceptance | Evidence status |
 |---|---|---|---|
 | Dense source | Ordinary 4→8 resume vs uninterrupted 8 | All recorded model/optimizer/stream/RNG/trace/step fields equal | Both seed proofs supplied; tensor hashes not independently rechecked |
-| Dense→MoE | SIGKILL after committed update, restart | Same next batches, Muon/AdamW state, RNG and schedule as uninterrupted | Pending trained test |
-| Depth growth | Same, including copied/repeated role states | Strict destination keys and inherited head; exact replay in same environment | Pending trained test |
-| Expert growth | Same, with nonempty momentum | Explicit cloned/reset optimizer policy, parent map and exact replay | Pending trained test |
+| Dense→MoE | SIGKILL after committed update, restart | Same next batches, Muon/AdamW state, RNG and schedule as uninterrupted | Trained-endpoint engineering continuation passes; historical/native-trainer case remains unproven |
+| Depth growth | Same, including copied/repeated role states | Strict destination keys and inherited head; exact replay in same environment | Trained-endpoint engineering continuation passes; historical/native-trainer case remains unproven |
+| Expert growth | Same, with nonempty momentum | Explicit cloned/reset optimizer policy, parent map and exact replay | Trained-endpoint engineering continuation passes; historical/native-trainer case remains unproven |
 | Protected routing | Interrupt inside window and after expiry | Remaining window/RNG persist; no restart of sampling or warm-up | Depends on #892 |
 | Conversion publication | Kill before/after completion receipt | No partial stage reused; intact parent; only affected stage reruns | Existing synthetic tests; trained artifact audit pending |
 
