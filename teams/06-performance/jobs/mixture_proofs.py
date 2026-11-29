@@ -243,7 +243,7 @@ def environment(cfg: Path, git_sha: str | None = None) -> dict:
             "numpy": np.__version__, "torch": torch.__version__, "platform": platform.platform(),
             "git_head": git_sha or _git("rev-parse", "HEAD") or "unknown",
             "git_dirty_files": len(status.splitlines()) if status is not None else "unknown",
-            "config": str(cfg), "config_sha256": hashlib.sha256(cfg.read_bytes()).hexdigest(),
+            "config": str(cfg), "config_file_sha256": hashlib.sha256(cfg.read_bytes()).hexdigest(),
             "manifest": loader.manifest, "config_sha256": loader.config_sha256, "packing": loader.packing,
             "byte_table": loader.byte_table,
             "stages": loader.header()["stages"], "packs_read": len(loader.packs),

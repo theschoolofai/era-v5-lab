@@ -4,8 +4,9 @@ What was run to show that `dataio.mixture` gives Team 5's packed rows (#890), ho
 batch, meets Team 7's loader contract, and resumes exactly, on one machine, across world sizes and across
 machines. Usage: `docs/MIXTURE_LOADER.md`.
 
-Git SHA: (after commit). Runs were on the working tree based on `9fe90840`; they are rerun on the committed SHA
-and the `proofs.json` sha256 is added here then.
+Git SHA: `b3bfeb4d`. Final run there: sample-v0, equal weights, 40 batches, `proofs` pass (contract and its CLI;
+resume same world, 4 -> 2, 2 -> 4; Indic worst batch 0.057 points). The same commands on macOS and Linux gave
+identical batches (logs in the PR's gist).
 
 ## Environments
 
