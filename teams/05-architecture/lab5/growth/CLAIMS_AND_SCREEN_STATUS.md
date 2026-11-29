@@ -57,7 +57,7 @@ engineering recovery, figures/tables and proposed target paths.
 
 Required unfinished evidence: compliant full-budget comparisons; a usable
 post-expansion routing policy; production-stage placement/fit and architecture
-constraints. Protected-window recovery depends on #892. Historical-trajectory,
+constraints. Protected-window CPU resume is now reported in #892 at 3f741ca6; our GPU and trained post-growth comparison remain unqualified. Historical-trajectory,
 mid-conversion trained kill recovery and complete-trainer/distributed guarantees
 are not substituted by the bounded continuation test. Additional LightningLM
 features are classified in [LIGHTNINGLM_SCOPE.md](LIGHTNINGLM_SCOPE.md), not silently

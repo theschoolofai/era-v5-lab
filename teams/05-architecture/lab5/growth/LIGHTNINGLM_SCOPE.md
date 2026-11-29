@@ -9,10 +9,10 @@ the report's complete system or to reproduce its measured gains.
 | Trained FFN inheritance | Copy-reference mechanics; trained partitioned width1536 to 8x192, top-2 | Used as a lab-specific variant; shared experts are zero, so not the report's full dense/shared construction |
 | Depth mapping and terminal/head interface | Three explicit mappings; terminal wins versus interior on both seeds | Implemented and screened; no universal winner claim |
 | Target-keyspace transfer | Destination schema, roles, shapes, buffers and strict load checks | Implemented; full-scale sharded loading not demonstrated |
-| Clone, perturb, protect | Uniform expert cloning and seeded perturbation screened | Clone/perturb implemented; protection is not integrated and routing fails |
+| Clone, perturb, protect | Uniform expert cloning and seeded perturbation screened | Clone/perturb implemented; protection is not integrated and routing fails; #892 now reports persisted-window CPU resume evidence at 3f741ca6 |
 | Role-aware expansion | Experts/router mapped explicitly; head and other roles not expanded by matching shape | Implemented; auxiliary architectures outside declared roles are rejected |
 | Optimizer and resume discipline | TSAI shape-based hybrid, recorded transfer policy and bounded recovery | Used; optimizer policy follows TSAI rather than the report's optimizer choices |
-| Reversible activation stack (section 4) | Baseline `reversible: false`; model has no reversible layer implementation | Not used. G5 validation rejects true. Adding it changes the backbone, not a growth-script toggle |
+| Reversible activation stack (section 4) | Baseline `reversible: false`; model has no reversible layer implementation | Not used in G5. G6 has midpoint code, but rejects reversible + KAS V2 (#856). Adding it here changes the backbone, not a growth-script toggle |
 | DroPE recalibration (section 5.3) | RoPE stays unchanged throughout our current comparisons | Not used in DT3. Coordinate stage/LR/reset interfaces with DT5b, context task11, G6 and G9 |
 | Longer context | Current sequence remains 2048 | Not tested; schedule/loader/evaluation comes from the sequence/context lanes |
 | Multiple residual/mixed streams | Existing lab stack kept | DT5 residual-stream study, not an implicit DT3 feature |
@@ -81,3 +81,6 @@ range from different stage shapes, not a measured follow-up. The full eleven-arm
 two-seed continuation matrix is 2.2B targets, roughly 537-854 GPU-hours plus
 source work and omitted costs. Freeze fewer targeted comparisons only after an
 allocation decision; do not describe reduced exposure as budget compliance.
+
+See [CROSS_TEAM_STUDY_INPUTS.md](CROSS_TEAM_STUDY_INPUTS.md) for the latest
+#892 persistence update, G6 midpoint implementation and KAS compatibility boundary.
