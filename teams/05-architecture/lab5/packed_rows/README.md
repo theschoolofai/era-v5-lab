@@ -6,7 +6,7 @@
 
 **In one paragraph.** Today about two thirds of every training row is padding. This PR fills rows with several whole documents, keeps each document blind to the others with a document mask, and restarts positions per document. On all 41 sample-v0 shards, rows go from 35.2% to 99.5% real tokens at 2,048. On a T4, packed rows with SDPA train on 2.24 times the real tokens per second of today's rows, and SDPA keeps its speed-up over eager with the mask. Each document starts with BOS and ends with EOS as its last target, as agreed with Team 6, and the contract with Team 6's loader is per piece: `piece_check.py` builds the pieces from a shard alone and checks any loader against them (Team 5's reader matches on 300 random documents of a real shard). It is behind `run.pack` (off by default), with 24 tests. Team 6 ran `piece_check.py` on their loader on 29 Nov: every piece matches. Left: using Team 6's loader as the trainer's batch source, in a separate PR.
 
-Contents: 1. The problem · 2. The solution · 3. Approach and experiments · 4. TSAI's review and what changed · 5. Results · 6. Tests · 7. What is left · 8. Limits
+Contents: 1. The problem · 2. The solution · 3. Approach and experiments · 4. TSAI's review and what changed · 5. Results · 6. Tests · 7. What is left · 8. Limits · 9. Team 6's loader in the trainer
 
 ## 1. The problem
 
@@ -207,10 +207,23 @@ All in `tests/test_packed_rows.py`: 24 passed. Full Team 5 suite after merging m
 | Start and end of a document: BOS first, EOS as the last target with 0 bytes | Agreed with Team 6 (Vaibhav, 28 Nov); in the code and tested (m, n) | Done |
 | The sampler offset in windows for the restart test | Team 7 | With their restart test |
 | Mark #890 ready for review | Deepjyoti | Done 29 Nov |
-| Team 6's loader (#991) as the trainer's batch source, its state saved through the Checkpointer | To be agreed (Udit's question on #991) | Separate PR |
+| Team 6's loader (#991) as the trainer's batch source, its state saved through the Checkpointer | Deepjyoti (Udit reviews) | Separate PR, section 9 |
 
 ## 8. Limits
 
 - **Speed on the training GPU.** The T4 numbers are for a T4 with this model in fp16; the ratios are the result, not the absolute speeds. Team 6's profile measures the training GPU.
 - **A mask-aware flash kernel.** With a custom mask PyTorch cannot use the flash kernel; on the T4 SDPA is still 1.29x eager. A variable-length kernel might add more on the training GPU.
 - **Training quality.** Not measured with a training run. Test c shows each token's output is unchanged by packing; what changes is that a step holds about twice the real tokens, which is a batch-size question for the main-run recipe, not for the format. A training-scale check belongs in Team 6's or the main run's A/B.
+
+## 9. Team 6's loader in the trainer
+
+The G5 trainer can take its batches from Team 6's mixture loader (`dataio.mixture`, #991) instead of reading a JSONL file: `--mixture-config <the loader's config.yaml>` in place of `--train-data`, with `run.pack: true`.
+
+| Part | What it does |
+|---|---|
+| Batch source (`week2/mixture_source.py`) | `MixtureStream` gives the trainer the loader's rows as the same five tensors as #890's packed rows (`input_ids`, `targets`, `byte_lengths` int64; `doc_ids`, `pos_ids` int32), so the training step is unchanged. A batch that is not `run.batch_size` rows of `model.block_size` positions stops the run with a message naming both |
+| Checkpoint | The loader's `state_dict()` (plain JSON) is saved in the G5 checkpoint through `CheckpointProgress`, and `next_batch_id()` is the loader's own, as Team 7's loader contract asks (#1002). A resume continues the same data stream |
+| Identity | The run's identity uses the loader's `config_sha256` (seed, stages, weights, packing, ids) in place of the training file's hash; the manifest records the config path and hash |
+| Held-out overlap | The exact-document check against the training file is skipped: the shards' decontamination is the data owners' check (Data A, Team 9) |
+
+Tests (`tests/test_mixture_source.py`): the trainer gets exactly the loader's rows; a wrong batch shape is refused; the state survives a JSON round trip through the checkpoint adapter; a run stopped at step 3 and resumed gives the same losses as a straight run (it fails when the restore is removed); with `G6_MIXTURE_CONFIG` set, the same checks on Team 6's real loader (passed on its synthetic shards, #991 at d2f9b4e9).
