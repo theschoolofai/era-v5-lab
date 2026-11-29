@@ -18,7 +18,7 @@ has `"dedup": null` and its `inputs_sha256` uses the older line format. It is re
 |---|---|---|
 | `<shard_id>.bin` | the token IDs | a 1,024-byte header (256 little-endian int32: magic `20261025`, version `2`, token count, then zeros), then the tokens as little-endian uint32. Byte-compatible with G6's shards |
 | `<shard_id>.idx.npy` | where each document starts | `np.save` of int64, `doc_count + 1` entries: the start offset of each document, then `token_count` |
-| `<shard_id>.docs.parquet` | sample metadata, one row per document in shard order | `doc_id`, `input_part`, `input_row`, `n_tokens` (EOS included), `n_chars` (characters of the stored text), `n_bytes` (UTF-8 bytes of the tokenizer-normalized text, the bytes the doc's tokens decode to: the denominator of bits per byte, G9), `n_raw_bytes` (UTF-8 bytes of the stored text), `lang_label`. IDs and counts only, no text. Shards written before `n_bytes` was added have neither byte column |
+| `<shard_id>.docs.parquet` | sample metadata, one row per document in shard order | `doc_id`, `input_part`, `input_row`, `n_tokens` (EOS included), `n_chars` (characters of the stored text), `n_bytes` (UTF-8 bytes of the tokenizer-normalized text, the bytes the doc's tokens decode to), `n_raw_bytes` (UTF-8 bytes of the stored, cleaned text, before the tokenizer's normalizer: **G9's bits-per-byte denominator**), `lang_label`. IDs and counts only, no text. Shards written before the byte columns were added have neither |
 | `<shard_id>.json` | the manifest | `shard_manifest_v1.template.json` |
 
 - **The `.bin` layout is Data's format,** byte-compatible with G6's (`teams/06-performance/dataio/loader.py` opens it), so
@@ -31,6 +31,17 @@ has `"dedup": null` and its `inputs_sha256` uses the older line format. It is re
   gets a shard of its own. The header's int32 count caps a shard at 2^31 − 1 tokens.
 - **One pack and one split per shard,** so mixture weights can be set per pack and language by choosing shards.
 - **`payload_bytes = 1,024 + 4 × token_count`**, which the loader checks.
+- **Bits per byte (G9):** divide by `n_raw_bytes`, the bytes of the text as stored after cleaning. `n_bytes` is the same
+  count after the tokenizer's normalizer (NFC, chillu, nukta), i.e. of the decoded tokens; the two differ only where the
+  normalizer changes the text (214 of 3,266 held-out docs of the smoke run, evidence in
+  `jobs/logs/2026-11-28-b4-validation-shards/`).
+- **`docs.parquet` columns are added, not versioned.** `n_bytes` and `n_raw_bytes` came in with no version bump (TSAI,
+  28 Nov 2026), and later columns may too. A reader that asserts the exact column set (`column_names == [...]`) breaks on these
+  shards: read the columns you need by name, as the readers here do. Checked on the 38 validation shards of the smoke run:
+  G9's `teams/09-evaluation/decontam/decode_shard.py` (needs `doc_id` and `n_tokens`) decoded all 38, and every one of the
+  3,266 docs decodes to as many UTF-8 bytes as its `n_bytes`; G3's `teams/03-tokenizer/harness/roundtrip_shards.py`
+  (reads `doc_id`, `input_part`, `input_row`) passes on 2,498 docs with `--clean` on the run's `final/`. Data A's own
+  `verify_shards.py`, `reconcile_shards.py` and `audit/check_shard.py` also read only the columns they name.
 
 ## Tokenizing (G3's answers)
 
@@ -109,6 +120,11 @@ summary's settings, accounts for every held-out doc, and fails if a shard holds 
 not the recomputed one. They are not lost
 to the leak check: dedup protects the whole held-out part, so no train copy of any held-out doc survives. The manifest
 format does not change.
+
+**Production policy** (TSAI's review of PR #952, 28 Nov 2026): every held-out doc becomes a validation shard (fraction 1,
+the default; G9 chooses its evaluation slice later), and the validation shards are written in the same job as the train
+shards (`--split all`, `stages.shards.split: "all"`), so both come from one data state. The slice options stay for other
+runs.
 
 ## Sharding a whole run
 
@@ -225,6 +241,6 @@ corpus-v1/
 
 ## Not done yet
 
-- Which validation slice the main run uses (`--validation-fraction`, `--validation-seed`): every held-out doc by default.
+- The corpus-v1 job on `split: all` (#973), and the leak check of train against validation (B4, after #898).
 - The release's `SHA256SUMS` and `admission.jsonl`, and the release folder layout (`<pack>/<split>/`; shards are written flat for now).
 - The loader and its run of `ckpt/loader_contract.py`.

@@ -24,6 +24,9 @@ RAYON_NUM_THREADS=1 python -I teams/01-data-a/shards/run_shards.py $S --split va
 RAYON_NUM_THREADS=1 python -I teams/01-data-a/shards/run_shards.py $S --out out/b4-evidence/train-default
 python -I teams/01-data-a/shards/verify_shards.py --out out/b4-evidence/<run> --manifest $R/pipeline_manifest.json --tokenizer $T --pack-table $P
 python -I teams/01-data-a/pipeline/reconcile_shards.py --ledger $R/ledger --shards out/b4-evidence/<run> --out out/b4-evidence/reconcile_<run>
+# two readers of docs.parquet from other teams, on the validation shards (the decoded text stays outside the repository)
+python -I teams/09-evaluation/decontam/decode_shard.py out/b4-evidence/validation-all --tokenizer $T --out <scratch>/g9-decode
+python -I teams/03-tokenizer/harness/roundtrip_shards.py out/b4-evidence/validation-all --tokenizer $T --clean $R/final --out <scratch>/g3-roundtrip.md
 ```
 
 Commit `a8f82c75`. AMD Ryzen 7 6800H (16 threads), Python 3.12.15, PyArrow 26.0.0, NumPy 2.5.2, tokenizers 0.23.3.
@@ -38,19 +41,21 @@ Commit `a8f82c75`. AMD Ryzen 7 6800H (16 threads), Python 3.12.15, PyArrow 26.0.
 | `reconcile_shards.py` | passes for both: every kept doc accounted for. The slice run adds the slice check: no shard doc outside the slice, and every part's `not_in_slice` count (counted by the writer, not listed) is the slice recomputed |
 | Same command twice (slice 0.1) | 229 of 229 files byte-identical (every `.bin`, `.idx.npy`, `docs.parquet`, manifest, quality report, dump) |
 | Default `--split` (train) against the shards written before this branch (`smoke-corpus-v1/shards`) | 76 of 76 `.bin` and `.idx.npy` byte-identical; 38 of 38 `docs.parquet` equal apart from the two new byte columns |
-| `n_bytes` against `n_raw_bytes` | 17,775,691 against 17,807,813 bytes; they differ in 214 of 3,266 docs (the tokenizer's normalizer changes those texts) |
+| `n_raw_bytes` against `n_bytes` | 17,807,813 against 17,775,691 bytes; they differ in 214 of 3,266 docs (the tokenizer's normalizer changes those texts). `n_raw_bytes` is G9's bits-per-byte denominator |
+| G9's `decode_shard.py` (needs `doc_id`, `n_tokens`) | all 38 validation shards decoded, exit 0; every one of the 3,266 decoded docs has as many UTF-8 bytes as its `n_bytes` |
+| G3's `roundtrip_shards.py` (reads `doc_id`, `input_part`, `input_row`), `--clean` on `final/` | PASS: 2,498 docs drawn from 38 shards in 6 domains (up to 1,000 per domain, seed 4), eos, ids, normal and source checks, 0 failures |
 
-Per lane (validation shards, from the manifests and `docs.parquet`):
+Per lane (validation shards, from the manifests and `docs.parquet`; `n_raw_bytes` is what G9 divides by):
 
-| Lane | Packs | Docs | Tokens | `n_bytes` | Docs (slice 0.1) | Tokens (slice 0.1) | `n_bytes` (slice 0.1) |
+| Lane | Packs | Docs | Tokens | `n_raw_bytes` | Docs (slice 0.1) | Tokens (slice 0.1) | `n_raw_bytes` (slice 0.1) |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | code | 6 | 581 | 660,728 | 2,544,876 | 64 | 47,323 | 178,582 |
 | code-adjacent | 3 | 294 | 348,264 | 1,314,996 | 24 | 21,796 | 84,608 |
 | english | 4 | 387 | 294,449 | 1,388,536 | 44 | 42,766 | 197,127 |
-| indic | 22 | 1,768 | 1,256,041 | 10,848,864 | 205 | 188,357 | 1,471,623 |
-| math | 2 | 176 | 215,271 | 834,311 | 25 | 29,888 | 109,417 |
-| science | 1 | 60 | 199,905 | 844,108 | 8 | 11,527 | 50,308 |
-| **total** | **38** | **3,266** | **2,974,658** | **17,775,691** | **370** | **341,657** | **2,091,665** |
+| indic | 22 | 1,768 | 1,256,041 | 10,880,982 | 205 | 188,357 | 1,476,666 |
+| math | 2 | 176 | 215,271 | 834,312 | 25 | 29,888 | 109,417 |
+| science | 1 | 60 | 199,905 | 844,111 | 8 | 11,527 | 50,308 |
+| **total** | **38** | **3,266** | **2,974,658** | **17,807,813** | **370** | **341,657** | **2,096,708** |
 
 ## Files
 
@@ -63,7 +68,9 @@ Per lane (validation shards, from the manifests and `docs.parquet`):
 
 ## Not in this run
 
-- The leak check of train against validation (B4's third part) comes next. Dedup rule 0 already removes every train copy
-  of a held-out doc, so it verifies that on the final data.
-- Which validation fraction the main run uses is TSAI's to say; the default (1) keeps every held-out doc.
+- The leak check of train against validation (B4's third part): a separate PR, after #898 (`text_hash`). Dedup rule 0
+  already removes every train copy of a held-out doc, so it verifies that on the final data.
+- TSAI's production policy (#952): fraction 1 (every held-out doc; G9 picks its slice later) and `split: all`, train and
+  validation from one job. The runs above use `--split validation` on an already-sharded run only to test the code; the
+  corpus-v1 job moves to `split: all` in #973.
 - Rates: the runs above are dominated by starting a writer process per part; the shard writer's rate is B5's.

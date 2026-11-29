@@ -236,7 +236,7 @@ def heldout_run(tmp_path, monkeypatch):
                                                          ("heldout", part): rows_of(SLICE_DOCS, "x-pack")}), part
 
 
-def test_a_validation_slice_keeps_the_docs_its_seed_and_fraction_choose(tmp_path, monkeypatch):
+def test_a_validation_slice_keeps_the_docs_its_seed_and_fraction_choose_and_another_seed_a_slice_of_similar_size(tmp_path, monkeypatch):
     run, part = heldout_run(tmp_path, monkeypatch)
     every = [d for d, _, _ in SLICE_DOCS]
     kept = {}
@@ -254,6 +254,9 @@ def test_a_validation_slice_keeps_the_docs_its_seed_and_fraction_choose(tmp_path
         assert "outside the validation slice (fraction 0.5, seed " in (out / f"{m['shard_id']}.dump.md").read_text(encoding="utf-8")
         kept[seed] = want
     assert kept[7] != kept[8]  # another seed, another slice
+    tol = 3 * (len(every) * 0.5 * 0.5) ** 0.5  # 3 standard deviations of a 40-doc slice at fraction 0.5: about 9.5 docs
+    assert all(abs(len(k) - 0.5 * len(every)) <= tol for k in kept.values())  # of similar size: 17 and 18 of 40
+    assert abs(len(kept[7]) - len(kept[8])) <= tol
 
 
 def test_a_slice_is_decided_doc_by_doc_and_grows_with_its_fraction():
