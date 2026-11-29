@@ -31,8 +31,20 @@ The pattern is `[\p{L}\p{M}]+(?:[‌‍]+[\p{L}\p{M}]+)*` (Python `regex`), afte
   programming language and the lane `code`; the code-adjacent packs are `code` (commits, notebooks) or `en`
   (StackExchange).
 - **Licence:** `results/r1/packs.csv` lists the packs behind each table with their source, licence and licence source
-  (KE2's licence column, once per pack rather than on every word row).
+  (KE2's licence column, once per pack rather than on every word row). All 38 packs' licences come from one table,
+  written short as `licence_table.md (Stage 0)`: it is
+  `teams/10-post-training/licences/licence_table.md` at commit `ecb9a27d367189a9bfd58a37dba28e44dfcb500a`, also in
+  `r1_summary.json` (`license_sources`).
 - **Only words and counts** leave the packs: no document, sentence or doc_id is written.
+
+## Use now, or wait for corpus-v1?
+
+- **Use now** for what depends on the shape of the vocabulary: picking rare, long and unseen-looking test words, the
+  word rule, R5's long Indic words, and planning the KE2 tests. Raw and cleaned text share almost all their words.
+- **Wait for the corpus-v1 tables** for any number about *training*: "this word never or rarely appears in training"
+  and the share of held-out positions with unseen units. The cleaner, dedup and F2 remove documents and lines, so
+  corpus-v1's counts will be lower and some rare words here will be absent there. Those tables come from the same
+  script with the same files and columns, and replace these.
 
 ## The tables
 
@@ -66,9 +78,12 @@ fewer; Malayalam is close behind.
 
 ## Getting the tables
 
-- **Link:** <to be added>: `ke2_r1_tables.tar` holds the 21 tables gzipped (`<lane>__<lang>.csv.gz`), `packs.csv` and
-  `r1_summary.json`.
-- **Check:** the sha256 values in `r1_summary.json` are of the uncompressed CSV files: `gunzip` first, then compare.
+- **Link:** https://github.com/kunal2016/era-v5-lab/releases/download/ke2-r1-v0/ke2_r1_tables.tar (a release asset
+  of the team fork, as the lead agreed; 87,951,360 bytes).
+- **Archive sha256:** `ddd4c3b501e194f1a8a9e178d0de5bb98deccb204ccea858059eb4777ed3a61a`. It holds the 21 tables
+  gzipped (`<lane>__<lang>.csv.gz`), `packs.csv` and `r1_summary.json` (the same files as `results/r1/`).
+- **Check:** `sha256sum ke2_r1_tables.tar`, then `tar -xf`, `gunzip *.csv.gz` and compare each CSV with the sha256 in
+  `r1_summary.json` (those are of the uncompressed CSV files).
 
 ## Reproduce
 

@@ -56,11 +56,11 @@ def setup(tmp_path, monkeypatch):
     approved = tmp_path / "approved.json"
     approved.write_text(json.dumps({"packs": [
         {"pack_id": "en-a", "language": "en", "lane": "english", "source": "src/a", "license": "odc-by",
-         "license_source": "table@x"},
+         "license_source": "teams/x/licence_table.md@ecb9a27d36 (Stage 0)"},
         {"pack_id": "en-b", "language": "en", "lane": "english", "source": "src/b", "license": "cc-by-4.0",
-         "license_source": "table@x"},
+         "license_source": "teams/x/licence_table.md@ecb9a27d36 (Stage 0)"},
         {"pack_id": "ind-hi", "language": "hi", "lane": "indic", "source": "src/h", "license": "cc0",
-         "license_source": "table@x"},
+         "license_source": "teams/x/licence_table.md@ecb9a27d36 (Stage 0)"},
     ]}), encoding="utf-8")
     return packs, manifest, approved
 
@@ -92,6 +92,15 @@ def test_tables_per_language_and_lane(tmp_path, monkeypatch):
     assert summary["docs"] == 6 and summary["parts"] == 4 and summary["packs"] == 3
     assert summary["files"]["english__en.csv"]["sha256"] == hashlib.sha256((out / "english__en.csv").read_bytes()).hexdigest()
     assert all(p["path"].startswith("train/") for p in summary["inputs"])
+    assert packs["en-a"]["license_source"] == "licence_table.md (Stage 0)"      # short in packs.csv, full once in the summary
+    assert summary["license_sources"] == {"licence_table.md (Stage 0)": "teams/x/licence_table.md@ecb9a27d36 (Stage 0)"}
+
+
+def test_short_source():
+    assert wf.short_source("teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9 (Stage 0)") == \
+        "licence_table.md (Stage 0)"
+    assert wf.short_source("Common Crawl terms") == "Common Crawl terms"
+    assert wf.short_source(None) is None
 
 
 def test_same_input_same_tables(tmp_path, monkeypatch):
@@ -122,3 +131,10 @@ def test_out_must_be_inside_out_and_empty(tmp_path, monkeypatch):
     run(monkeypatch, tmp_path, *args, out="out/r1")
     with pytest.raises(SystemExit, match="not empty"):
         run(monkeypatch, tmp_path, *args, out="out/r1")
+
+
+def test_text_sha256_ignores_crlf(tmp_path):
+    lf, crlf = tmp_path / "lf.json", tmp_path / "crlf.json"
+    lf.write_bytes(b'{"a": 1}\n{"b": 2}\n')
+    crlf.write_bytes(b'{"a": 1}\r\n{"b": 2}\r\n')
+    assert wf.text_sha256(lf) == wf.text_sha256(crlf) == hashlib.sha256(lf.read_bytes()).hexdigest()

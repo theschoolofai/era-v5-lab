@@ -22,9 +22,13 @@ code-adjacent packs it is "code" or "en". One file per (lane, language): words o
 What it writes, in --out (inside the repository's out/, which is not committed):
   <lane>__<language>.csv   word,count,lang,lane, sorted by count (descending) then word; UTF-8, no BOM
   packs.csv                pack_id,lang,lane,source,license,license_source,docs,words,distinct_words,file:
-                           which packs went into which file, with each pack's licence (KE2's licence column)
+                           which packs went into which file, with each pack's licence (KE2's licence column).
+                           license_source is short: the licence table's file name and note ("licence_table.md
+                           (Stage 0)"); its full path and commit are in r1_summary.json's license_sources.
   r1_summary.json          the rule, the inputs (path, rows, sha256 of every part read), per file its words, distinct
-                           words and sha256, and the versions
+                           words and sha256, license_sources (short form -> full path@commit), and the versions.
+                           The manifest's and approved_inputs.json's sha256 are of their LF form (as in the
+                           repository), so a Windows checkout gives the same values.
 
 Only words and counts leave the packs: no document, sentence or doc_id is written.
 Needs pyarrow and regex.
@@ -32,7 +36,7 @@ Needs pyarrow and regex.
 import sys
 sys.dont_write_bytecode = True
 
-import argparse, csv, hashlib, json, platform, time, unicodedata  # noqa: E402
+import argparse, csv, hashlib, json, platform, re, time, unicodedata  # noqa: E402
 from collections import Counter, defaultdict  # noqa: E402
 from concurrent.futures import ProcessPoolExecutor  # noqa: E402
 from pathlib import Path  # noqa: E402
@@ -41,6 +45,17 @@ REPO = Path(__file__).resolve().parents[3]
 APPROVED = REPO / "teams/01-data-a/jobs/2026-11-19-first-training/approved_inputs.json"
 MANIFEST = REPO / "teams/01-data-a/jobs/2026-11-02-tokenizer-sample-v0-clean/tokenizer_sample_v0_manifest.json"
 WORD = r"[\p{L}\p{M}]+(?:[‌‍]+[\p{L}\p{M}]+)*"
+
+
+def short_source(value):
+    """'teams/.../licence_table.md@<commit> (Stage 0)' -> 'licence_table.md (Stage 0)'; anything else unchanged."""
+    m = re.fullmatch(r"(\S+?)@[0-9a-f]{7,40}(.*)", value or "", re.S)
+    return Path(m[1]).name + m[2] if m else value
+
+
+def text_sha256(path):
+    """sha256 of a text file with LF line endings, as the repository holds it: a Windows checkout (CRLF) gives the same."""
+    return hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def sha256(path):
@@ -120,17 +135,21 @@ def main():
     if missing:
         raise SystemExit(f"ERROR: the manifest lists no train part for {missing}")
     jobs = [(pid, train_parts(a.packs, pid, listed[pid])) for pid in sorted(packs)]
-    groups, pack_rows, inputs = defaultdict(Counter), [], []
+    groups, pack_rows, inputs, sources = defaultdict(Counter), [], [], {}
     with ProcessPoolExecutor(max_workers=a.workers) as pool:
         for pid, counts, docs, parts in pool.map(count_pack, jobs):
             p = packs[pid]
             key = (p["lane"], p["language"])
             groups[key].update(counts)
             pack_rows.append({"pack_id": pid, "lang": p["language"], "lane": p["lane"], "source": p.get("source"),
-                              "license": p.get("license"), "license_source": p.get("license_source"), "docs": docs,
+                              "license": p.get("license"), "license_source": short_source(p.get("license_source")), "docs": docs,
                               "words": sum(counts.values()), "distinct_words": len(counts),
                               "file": f"{key[0]}__{key[1]}.csv"})
             inputs.extend(dict(part, pack_id=pid) for part in parts)
+            if p.get("license_source"):
+                full = sources.setdefault(short_source(p["license_source"]), p["license_source"])
+                if full != p["license_source"]:
+                    raise SystemExit(f"ERROR: two licence sources shorten to {short_source(full)!r}: {full} and {p['license_source']}")
             print(f"{pid}: {docs:,} docs, {sum(counts.values()):,} words, {len(counts):,} distinct", flush=True)
 
     files = {}
@@ -153,14 +172,16 @@ def main():
         "word_rule": {"normalization": "NFC", "pattern": WORD, "case": "kept as written",
                       "separators": "everything that is not a letter or a mark (digits, _, ', -, punctuation, spaces)",
                       "joiners": "ZWJ/ZWNJ kept inside a word, dropped at its edges"},
-        "split": "train", "approved_inputs_sha256": sha256(a.approved), "manifest_sha256": sha256(a.manifest),
+        "split": "train", "approved_inputs_sha256": text_sha256(a.approved), "manifest_sha256": text_sha256(a.manifest),
         "packs": len(pack_rows), "parts": len(inputs),
-        "docs": sum(r["docs"] for r in pack_rows), "files": files, "inputs": inputs,
+        "docs": sum(r["docs"] for r in pack_rows), "files": files, "license_sources": dict(sorted(sources.items())),
+        "inputs": inputs,
         "seconds": round(time.time() - t0, 1),
         "versions": {"python": platform.python_version(), "pyarrow": pyarrow.__version__, "regex": regex.__version__,
                      "unicodedata": unicodedata.unidata_version},
     }
-    (out / "r1_summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (out / "r1_summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8",
+                                         newline="\n")
     print(f"{len(files)} files, {summary['docs']:,} docs, {summary['seconds']} s -> {out}")
 
 

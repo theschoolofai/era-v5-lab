@@ -183,6 +183,9 @@
       "sha256": "7d6c12cffbbb6ff18094281bfaab42ee125a706d85bd1d22bf780b9f078471ac"
     }
   },
+  "license_sources": {
+    "licence_table.md (Stage 0)": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+  },
   "inputs": [
     {
       "path": "train/cadj-commits/part-00000.parquet",
@@ -473,11 +476,11 @@
       "pack_id": "sci-finepdfs"
     }
   ],
-  "seconds": 334.9,
+  "seconds": 243.3,
   "versions": {
-    "python": "3.13.18",
-    "pyarrow": "26.0.1",
-    "regex": "2026.11.25",
-    "unicodedata": "15.1.0"
+    "python": "3.14.3",
+    "pyarrow": "26.0.0",
+    "regex": "2026.11.9",
+    "unicodedata": "16.0.0"
   }
 }

@@ -1,4 +1,4 @@
-$ python3 -I teams/01-data-a/ke2/word_freq.py --packs <the 38 raw sample-v0 packs> --out out/ke2_r1 --workers 2
+$ python -I teams/01-data-a/ke2/word_freq.py --packs <the 38 raw sample-v0 packs> --out out/ke2_r1_v3 --workers 4
 cadj-commits: 74,753 docs, 15,589,721 words, 354,887 distinct
 cadj-notebooks: 15,563 docs, 18,462,120 words, 238,414 distinct
 cadj-stackexchange: 41,396 docs, 20,414,474 words, 337,630 distinct
@@ -37,9 +37,6 @@ ind-te-sangraha-v: 8,609 docs, 2,129,021 words, 357,457 distinct
 math-finemath: 29,122 docs, 23,422,232 words, 245,907 distinct
 math-megamath: 17,647 docs, 22,925,915 words, 408,827 distinct
 sci-finepdfs: 6,011 docs, 23,927,115 words, 388,183 distinct
-21 files, 1,430,307 docs, 334.9 s -> out/ke2_r1
-
-real	5m35.306s
-user	8m26.207s
-sys	0m6.736s
-an earlier run of the same script on the same parts gave byte-identical tables: 21 of 21 (same sha256)
+21 files, 1,430,307 docs, 243.3 s -> out/ke2_r1_v3
+(Windows 11, Python 3.14.3; the 21 tables are byte-identical to the first run's, sha256 in r1_summary.json. The summary
+was written with CRLF by this run and is stored with LF; word_freq.py now writes it with LF on every system.)
