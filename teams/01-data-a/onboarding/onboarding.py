@@ -8,6 +8,7 @@ import json
 import re
 import shutil
 import tempfile
+import time
 import unicodedata
 from itertools import islice
 from pathlib import Path
@@ -19,6 +20,8 @@ PACK = re.compile(r"[a-z0-9][a-z0-9-]{0,79}\Z")
 SHA = re.compile(r"[0-9a-f]{64}\Z")
 REV = re.compile(r"[0-9a-f]{40}\Z|[0-9a-f]{64}\Z")
 SPLITS = {"train", "heldout"}
+PILOT_MAX_ROWS = 10_000
+PILOT_MAX_PART_ROWS = 1_000
 
 
 class OnboardingError(ValueError):
@@ -170,9 +173,34 @@ def input_rows(path, fmt, fields, batch_size):
                 yield from batch.to_pylist()
 
 
-def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part_rows, pipeline_schema=False, allow_fixture=False):
+def check_candidate_pilot(source, expected_sha, fmt, split, limit, part_rows):
+    """A pilot is inspection-only, against one declared, hash-pinned upstream asset."""
+    require(source["status"] == "candidate", "candidate pilot requires candidate status")
+    asset = source.get("pilot_asset")
+    require(isinstance(asset, dict), "candidate has no pinned pilot asset")
+    path = asset.get("path")
+    require(nonblank(path) and not Path(path).is_absolute() and ".." not in Path(path).parts
+            and "\\" not in path and path.endswith(".parquet"), "invalid pilot asset path")
+    pin = asset.get("sha256")
+    require(isinstance(pin, str) and SHA.fullmatch(pin) and expected_sha == pin,
+            "pilot asset SHA-256 must match registry pin")
+    require(nonblank(asset.get("evidence_url")), "missing pilot asset evidence URL")
+    require(fmt == "parquet" and split == "train" and source["upstream_split"] == "train",
+            "candidate pilot supports only upstream train Parquet; no heldout allocation")
+    require(type(limit) is int and 0 < limit <= PILOT_MAX_ROWS and
+            type(part_rows) is int and 0 < part_rows <= PILOT_MAX_PART_ROWS,
+            "candidate pilot row limit exceeds bounds")
+
+
+def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part_rows, pipeline_schema=False, allow_fixture=False, allow_candidate_sample=False):
     validate_registry({"schema_version": 1, "sources": [source]})
-    require(source["status"] == "accepted" or (allow_fixture and source["status"] == "fixture"), "source is not accepted; fixture requires --allow-fixture")
+    started = time.perf_counter()
+    if allow_candidate_sample:
+        require(not allow_fixture, "fixture and candidate pilot modes are mutually exclusive")
+        check_candidate_pilot(source, expected_sha, fmt, split, limit, part_rows)
+    else:
+        require(source["status"] == "accepted" or (allow_fixture and source["status"] == "fixture"),
+                "source is not accepted; fixture requires --allow-fixture; candidate requires --allow-candidate-sample")
     require(split in SPLITS and fmt in {"jsonl", "parquet"}, "invalid split/format")
     require(isinstance(expected_sha, str) and SHA.fullmatch(expected_sha), "input SHA-256 required")
     require(type(limit) is int and limit > 0 and type(part_rows) is int and part_rows > 0, "positive limit and part-rows required")
@@ -188,6 +216,7 @@ def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part
     pack = source["pack_id"]
     parts = []
     count = 0
+    text_bytes = 0
     try:
         directory = staging / split / pack
         directory.mkdir(parents=True)
@@ -203,6 +232,7 @@ def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part
                         record["lang_label"] = source["metadata"]["language"]
                     batch.append(record)
                     count += 1
+                    text_bytes += len(text.encode("utf-8"))
                 if not batch:
                     break
                 relative = f"{split}/{pack}/part-{len(parts):06d}.parquet"
@@ -215,14 +245,24 @@ def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part
         require(count > 0, "no rows converted")
         require(sha256(input_path) == expected_sha, "input changed during conversion")
         write_json(staging / "manifest.json", {"shards": parts, "total_docs": count})
+        elapsed = max(time.perf_counter() - started, 1e-9)
         write_json(staging / "onboarding_evidence.json", {
             "source": source, "input_sha256": expected_sha, "input_format": fmt, "target_split": split,
             "row_limit": limit, "part_rows": part_rows, "rows": count, "columns": schema.names,
             "manifest_sha256": sha256(staging / "manifest.json"), "pyarrow_version": pa.__version__,
             "doc_id_scheme": "sha256-source-revision-split-pack-asset-row-v1-provisional",
-            "sample_only": True, "cleaned": False, "production_ready": False,
+            "sample_only": True, "candidate_pilot": allow_candidate_sample,
+            "cleaned": False, "production_ready": False,
+            "performance": {"elapsed_seconds": elapsed, "rows_per_second": count / elapsed,
+                            "output_text_utf8_bytes": text_bytes,
+                            "output_text_mib_per_second": text_bytes / elapsed / (1024 ** 2),
+                            "input_asset_bytes": input_path.stat().st_size,
+                            "output_parquet_bytes": sum(p["bytes"] for p in parts),
+                            "timing_scope": "local conversion including two input hashes and output part hashes; excludes download"},
             "unicode_normalization": "NFC", "unicode_database_version": unicodedata.unidata_version,
-            "split_note": "caller supplies an independently approved split; no split/leakage guarantee in v1"})
+            "split_note": ("candidate upstream train prefix only; no training authorization or leakage guarantee"
+                           if allow_candidate_sample else
+                           "caller supplies an independently approved split; no split/leakage guarantee in v1")})
         require(not output.exists() and not output.is_symlink(), "output appeared during conversion")
         staging.rename(output)
         return {"rows": count, "parts": len(parts), "manifest_sha256": sha256(output / "manifest.json")}
@@ -255,7 +295,9 @@ def main(argv=None):
     p.add_argument("--limit", type=int, required=True)
     p.add_argument("--part-rows", type=int, default=4096)
     p.add_argument("--pipeline-schema", action="store_true")
-    p.add_argument("--allow-fixture", action="store_true")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--allow-fixture", action="store_true")
+    mode.add_argument("--allow-candidate-sample", action="store_true", help="inspection-only pinned candidate Parquet; never training-ready")
     args = parser.parse_args(argv)
     try:
         registry = read_json(args.registry)
@@ -278,7 +320,8 @@ def main(argv=None):
             require(args.pack in sources, "pack not in registry")
             result = convert(sources[args.pack], args.input, args.input_sha256, args.out, fmt=args.format,
                              split=args.split, limit=args.limit, part_rows=args.part_rows,
-                             pipeline_schema=args.pipeline_schema, allow_fixture=args.allow_fixture)
+                             pipeline_schema=args.pipeline_schema, allow_fixture=args.allow_fixture,
+                             allow_candidate_sample=args.allow_candidate_sample)
         print(json.dumps(result, indent=2))
     except (OnboardingError, OSError, ImportError, json.JSONDecodeError) as exc:
         parser.exit(2, f"B2: {exc}\n")

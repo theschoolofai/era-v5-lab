@@ -1,4 +1,4 @@
-# G1 B2 — new source onboarding (v1 / WIP)
+# G1 B2 — new source onboarding (WIP)
 
 **Owner:** Vijay Patil (`patilvijay23`). Lab 5, build task 2. This is a draft, not a completed B2 or a production job request.
 
@@ -74,6 +74,70 @@ This command and the PyArrow smoke are supplied for the branch checkout; not yet
 4. Run `pack-overlay`, `preflight` and `convert` using `--registry "$B2/sources.json"`; use `--pipeline-schema` only when preparing the downstream sample. Mapping supports one or several flat string fields with an explicit separator. Blank/non-string/missing fields fail the run, rather than silently dropping documents. Batching is by rows, not bytes; bound the part size for long documents.
 5. Review resulting `manifest.json` and `onboarding_evidence.json`. Files are staged in a temporary directory and published only on successful conversion; use a single writer, stable local inputs and a fresh output directory. No resume support in v1; failed runs can be restarted from scratch. Do not commit raw outputs or access tokens.
 
+## First real-source pilot (next WIP increment)
+
+`pilot_sources.json` is a **separate candidate registry**, not an accepted-source list. OpenWebMath is proposed because #959 lists it as a MegaMath fallback and the upstream card and one asset can be pinned. `candidates.csv` now records a proposed classification, coordination owner, cleaning reference and remaining acceptance gate for all nine fallback candidates. The classifications are proposals, not verified unique-token supply or approvals. #941 also surveys peS2o and other data kinds; select an exact peS2o release/subset with SD before adding it as a pilot. Keep structured G10 sources in their own workstream.
+
+### Source and metadata
+
+- Hub: `open-web-math/open-web-math`, revision `2467608a559a4cf3e23b69c8d4e99fb94eb44e09`, train split. The [pinned card](https://huggingface.co/datasets/open-web-math/open-web-math/blob/2467608a559a4cf3e23b69c8d4e99fb94eb44e09/README.md) declares `text`, `url`, `date`, `metadata` string fields and ODC-By 1.0 plus Common Crawl terms. The text mapping is `text`; do not infer upstream article licensing or unique supply. This pilot keeps source identity and original row ordinal through the asset checksum and provisional ID, but does not retain all upstream per-document metadata in the B2 parquet.
+- Proposed pack `math-openwebmath`: language `en`, script `Latn`, domain/lane `math`, licence and source in the registry. It is not written into the production pack table.
+- [Pinned asset and SHA-256](https://huggingface.co/datasets/open-web-math/open-web-math/blob/2467608a559a4cf3e23b69c8d4e99fb94eb44e09/data/train-00000-of-00114-5a023365406cb9c4.parquet): `18d7ef70a6ef61f09c020950626d7e6e61d1300f3f85beddbd3b3c6801071a41`, about 236 MB. Obtain locally only if permitted by the source terms. The first 1,000 rows are a prefix smoke, not a random or representative sample.
+
+### Cleaning review (proposed, not executed)
+
+Use `math-megamath` as a reference, compare with `math-finemath`. Both are source-specific; `preflight` reports actual scope memberships from the approved hash-pinned cleaner. Shared math rules are candidates for transfer; MegaMath-only rules need separate source-specific justification. Inspect the rule implementations and preserve LaTeX, math compatibility characters, NFC and joiners; explicitly validate F1 and second-pass idempotence. The cleaner is generated from its spec sheet: coordinate any approved scope extension through the sheet/build process with AD, not by hand-editing generated `clean.py` or disguising the new pack as an existing one. Build new-source gold/harm evidence before enabling rules. Exact/near-copy overlap with MegaMath and FineMath, benchmark F2, dedup priority, canonical document IDs and train/heldout policy remain unresolved. Do not promote pilot parts into a training inventory.
+
+### Run the pilot from repo root
+
+```bash
+B2=teams/01-data-a/onboarding
+REG="$B2/pilot_sources.json"
+REV=2467608a559a4cf3e23b69c8d4e99fb94eb44e09
+ASSET=data/train-00000-of-00114-5a023365406cb9c4.parquet
+SHA=18d7ef70a6ef61f09c020950626d7e6e61d1300f3f85beddbd3b3c6801071a41
+mkdir -p out/b2-input
+INPUT=out/b2-input/openwebmath.parquet
+# Optional, approximately 236 MB; do not download if not authorized.
+curl --fail --location --retry 2 \
+  "https://huggingface.co/datasets/open-web-math/open-web-math/resolve/$REV/$ASSET" \
+  --output "$INPUT"
+printf '%s  %s\n' "$SHA" "$INPUT" | sha256sum -c -
+python "$B2/onboarding.py" --registry "$REG" validate
+python "$B2/onboarding.py" --registry "$REG" preflight \
+  --cleaner teams/01-data-a/spec_v1_1/clean.py \
+  --cleaner-sha256 b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10
+python "$B2/onboarding.py" --registry "$REG" convert \
+  --pack math-openwebmath --input "$INPUT" --input-sha256 "$SHA" \
+  --format parquet --split train --limit 1000 --part-rows 250 \
+  --pipeline-schema --allow-candidate-sample --out out/b2-openwebmath-pilot
+```
+
+Candidate mode requires explicit `--allow-candidate-sample`, candidate status, a matching registry and local asset SHA-256, upstream train Parquet, at most 10,000 rows and 1,000 rows/part. It does not change source acceptance, pack registration or production readiness. Candidate mode is distinct from fixture mode. The `train` directory denotes upstream split layout only, not authorization to train. Run only in a fresh output directory. `--pipeline-schema` adds `lang_label` for downstream schema compatibility; it does not authorize running the cleaner.
+
+After conversion, verify the manifest and record count-only evidence:
+
+```bash
+python - <<'PY2'
+import json
+import sys
+from collections import Counter
+from pathlib import Path
+sys.path.insert(0, 'teams/01-data-a/pipeline')
+import clean_manifest
+root = Path('out/b2-openwebmath-pilot')
+p = root / 'manifest.json'
+m = json.loads(p.read_text())
+clean_manifest.validate(p, clean_manifest.sha256(p), dict(Counter(x['split'] for x in m['shards'])))
+for part in m['shards']:
+    assert clean_manifest.sha256(root / part['path']) == part['sha256']
+print('Manifest and part hashes verified; pilot only')
+print((root / 'onboarding_evidence.json').read_text())
+PY2
+```
+
+`onboarding_evidence.json` reports elapsed seconds, rows/sec, NFC output UTF-8 bytes and MiB/sec, input asset bytes and output parquet bytes. Timing includes the two full input checksum reads and output part hashing; excludes download. This is conversion throughput, not tokenization throughput or whole-corpus performance. The evidence JSON contains variable wall-clock timing; the part files and manifest remain deterministic for the same pinned inputs and environment. Commit only reviewed count/hash evidence (no raw source data, source URLs containing credentials, or benchmark text). The new code is tested with a synthetic stand-in; the real pilot has not yet been executed in the packaging environment.
+
 ## Remaining work before B2 closure
 
 - [ ] Reconcile TK/G2/SD candidate inventories; add verified source-specific configurations for every agreed new source; record blocked/excluded sources and reasons.
@@ -99,3 +163,7 @@ The import check must succeed and pytest must report zero skips. Two new end-to-
 ## Initial validation (historical v1)
 
 Packaging environment: Python 3.13; `python -m pytest tests -q` returned **20 passed, 3 skipped**. The three skipped tests require PyArrow (not installed and package installation unavailable). `python -m compileall -q onboarding.py tests` and default registry validation succeeded. No real dataset or Parquet conversion was executed here. Run the full test/smoke commands in the existing repo environment before reporting conversion evidence.
+
+## Review-fix and pilot validation
+
+Review-fix commit `8557d632`: owner reported **26 passed, zero skipped** in the repo Python 3.12 environment, with one non-blocking AnyIO pytest deprecation warning. Next WIP increment: packaging run **24 passed, 6 skipped** (PyArrow absent; five existing Parquet tests and one new candidate pilot roundtrip). Re-run all 30 tests in the repo environment; this does not substitute for real-source pilot evidence.

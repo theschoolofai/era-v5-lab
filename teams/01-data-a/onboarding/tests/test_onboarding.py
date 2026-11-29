@@ -196,3 +196,66 @@ def test_converter_nfc_only_and_joiners(registry, tmp_path, fmt):
     assert evidence["unicode_normalization"] == "NFC"
     assert evidence["cleaned"] is False
     assert evidence["production_ready"] is False
+
+
+def test_pilot_registry_is_candidate_only(base):
+    registry = b2.read_json(ROOT / "pilot_sources.json")
+    sources = b2.validate_registry(registry)
+    source = sources["math-openwebmath"]
+    assert source["status"] == "candidate"
+    assert source["cleaning"]["status"] == "proposed"
+    base["packs"]["math-megamath"] = dict(source["metadata"])
+    assert b2.pack_overlay(registry, base) == base
+    assert b2.pack_overlay(registry, base, include_fixtures=True) == base
+    assert b2.validate_registry(b2.read_json(ROOT / "sources.json")) == {}
+    assert not b2.preflight(registry, base, {})["sources"][0]["production_ready"]
+
+
+def test_candidate_pilot_guards(tmp_path):
+    source = b2.read_json(ROOT / "pilot_sources.json")["sources"][0]
+    pin = source["pilot_asset"]["sha256"]
+    b2.check_candidate_pilot(source, pin, "parquet", "train", 1000, 100)
+    for args in [("0" * 64, "parquet", "train", 1000, 100),
+                 (pin, "jsonl", "train", 1000, 100),
+                 (pin, "parquet", "heldout", 1000, 100),
+                 (pin, "parquet", "train", b2.PILOT_MAX_ROWS + 1, 100),
+                 (pin, "parquet", "train", 1000, b2.PILOT_MAX_PART_ROWS + 1)]:
+        with pytest.raises(b2.OnboardingError):
+            b2.check_candidate_pilot(source, *args)
+    with pytest.raises(b2.OnboardingError, match="not accepted"):
+        b2.convert(source, tmp_path / "missing", pin, tmp_path / "out", fmt="parquet", split="train", limit=1, part_rows=1)
+    with pytest.raises(b2.OnboardingError, match="SHA-256 mismatch"):
+        b2.convert(source, tmp_path / "missing", pin, tmp_path / "out", fmt="parquet", split="train", limit=1, part_rows=1, allow_candidate_sample=True)
+    source.pop("pilot_asset")
+    with pytest.raises(b2.OnboardingError, match="no pinned pilot asset"):
+        b2.check_candidate_pilot(source, pin, "parquet", "train", 1, 1)
+
+
+def test_candidate_sample_roundtrip_and_performance(tmp_path):
+    pa = pytest.importorskip("pyarrow")
+    import pyarrow.parquet as pq
+    source = b2.read_json(ROOT / "pilot_sources.json")["sources"][0]
+    # Synthetic stand-in only; the real pinned SHA is not modified on disk.
+    p = tmp_path / "asset.parquet"
+    pq.write_table(pa.table({"text": ["cafe\u0301", "math x²", "third"], "url": ["u", "v", "w"]}), p)
+    pin = b2.sha256(p)
+    source["pilot_asset"]["sha256"] = pin
+    out = tmp_path / "pilot"
+    result = b2.convert(source, p, pin, out, fmt="parquet", split="train", limit=2, part_rows=1,
+                        pipeline_schema=True, allow_candidate_sample=True)
+    assert result["rows"] == result["parts"] == 2
+    evidence = b2.read_json(out / "onboarding_evidence.json")
+    assert evidence["candidate_pilot"] and evidence["sample_only"]
+    assert not evidence["cleaned"] and not evidence["production_ready"]
+    perf = evidence["performance"]
+    assert perf["output_text_utf8_bytes"] == len("café".encode()) + len("math x²".encode())
+    assert perf["input_asset_bytes"] == p.stat().st_size
+    assert perf["output_parquet_bytes"] == sum(x["bytes"] for x in b2.read_json(out / "manifest.json")["shards"])
+    assert perf["elapsed_seconds"] > 0 and perf["rows_per_second"] > 0
+
+
+def test_candidate_review_columns():
+    with (ROOT / "candidates.csv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    for row in rows:
+        assert all(row[key].strip() for key in ("proposed_classification", "coordination", "proposed_cleaning_reference", "next_gate"))
