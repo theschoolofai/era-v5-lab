@@ -1,7 +1,18 @@
 # Growth strategy (design task 3): approach
 
-**Owner:** Udit Singhania. **Status:** implementation, audited two-seed screening, selected Kaggle checkpoint qualification and eight trained-endpoint engineering SIGKILL comparisons are complete. Protected routing and compliant full-budget quality comparisons remain unfinished. No production readiness is claimed.
+**Owner:** Udit Singhania. **Status:** earlier two-seed screening and trained-endpoint engineering recovery are complete within their recorded scope. The corrected four-stage shared-channel study is prepared; new GPU evidence is pending. Compliant full-budget comparisons and production readiness remain unproven.
 **Due:** Wed 2 Dec 2026, 07:00 IST; 70% checkpoint Mon 30 Nov.
+
+## Current follow-up (29 November)
+
+[Four-stage shared-channel study and evidence status](FOUR_STAGE_SHARED_CHANNEL_STUDY.md)
+is the current plan: 52.63M dense -> 52.67M MoE -> 62.91M depth-grown -> 92.46M
+expanded. Fixed versus training-domain-selected dense shared channels branch before
+depth growth, then split into A/C and B/D for ordinary versus family-protected
+#892 sampling. Warm-up is common. Corrected GPU qualification and overnight
+findings are pending; an 11-hour screening target does not satisfy the per-step
+100M-500M-token requirement. The candidate training code is isolated and is not
+integrated by this documentation-only update. Earlier follow-up shapes are superseded.
 
 ## Results at a glance
 

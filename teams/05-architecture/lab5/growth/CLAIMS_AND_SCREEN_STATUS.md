@@ -1,6 +1,14 @@
 # Current screen, defensible claims and failures
 
-## Current experiment
+## Current follow-up: evidence pending
+
+The [four-stage shared-channel study](FOUR_STAGE_SHARED_CHANNEL_STUDY.md) is the
+current candidate. It keeps all stages below 100M parameters and restores the
+fixed/domain-selected shared-channel and family-protection questions. Local
+checks pass; corrected GPU qualification receipts and overnight results are
+pending. The claims below concern the previous completed screen only.
+
+## Previous completed experiment
 
 Two seeds (1234/1235), lab model/KAS V2, pinned tokenizer/data/held-out artifacts,
 FP32, sequence 2048, batch 2, microbatch 1. Dense source: about 1M loss targets.
