@@ -65,7 +65,7 @@ Same layout as the Telugu file, plus four columns.
 
 How it was built (Wikidata Query Service, 29 Nov 2026; Wikidata changes, so a rerun can differ a little):
 
-1. People: Indian citizens (P27 = Q668) with an English label and a hi / mr label; for sa, people with a Sanskrit Wikipedia article. Places: hi in the Hindi-belt states (UP, Bihar, MP, Rajasthan, Haryana, Uttarakhand, Jharkhand, Chhattisgarh, HP, Delhi); mr in Maharashtra; sa places with a Sanskrit Wikipedia article and coordinates in India.
+1. People: Indian citizens (P27 = Q668) with an English label and a Hindi label (hi), or with a Marathi Wikipedia article (mr); for sa, people with a Sanskrit Wikipedia article. Each query had `LIMIT 6000` and no `ORDER BY`, and the hi people query returned exactly 6,000 rows, so hi people are an arbitrary subset of the far more than 6,000 Indian people with a Hindi label, not the best-known ones (see "Coverage and known biases"). Places: hi in the Hindi-belt states (UP, Bihar, MP, Rajasthan, Haryana, Uttarakhand, Jharkhand, Chhattisgarh, HP, Delhi); mr in Maharashtra; sa places with a Sanskrit Wikipedia article and coordinates in India.
 2. Cleaning: strip a trailing "(...)", NFC, Devanagari label only Devanagari letters/marks/space/./-, Latin label only Latin letters/space/.'-; dedupe. Constituency labels cut to the place name; place rows dropped when the English has a generic word the Devanagari does not spell (district, temple, river, university, ...); sa places ending in a Sanskrit geographic word dropped.
 3. Checked sample: 30 people + 30 places per language at random. Wrong pairs were corrected using the Wikidata description, or dropped (hi 7, sa 9, mr 2 dropped).
 4. Dropped: pairs whose Latin and Devanagari lengths differ a lot (ratio outside 0.6 to 2.6) and were not checked: hi 163, sa 111, mr 145.
@@ -150,6 +150,31 @@ How it was built: `ke2_misspell.py` (rule-based edit candidates where the "right
 - mr: ण-for-न and final short -u/-i (चालु for चालू) are kept as misspellings (standard Marathi spelling); pairs where both are words (वाहणे/वाहने, and राहु/संधि/जाति, which are also words) are `real_word_confusion`; names that collide (वरूण) are dropped.
 - Second read (30 Nov) of all rows: 6 rows whose "wrong" form is itself a word are now `real_word_confusion` (hi बाले, sa शर्वेण, mr अस्त, क्रू, ब्रीच, शिटी); 3 rows dropped: hi पर्त/परत (both are accepted spellings) and hi and mr दोशी/दोषी (दोशी is a common surname, like वरूण). The validator checks these rulings.
 - At most 2 rows per "right" word. The generator caps each pattern at 30% of the 700 candidates; after the rulings the per-pattern counts are uneven (table above). An earlier version of this note said "36 per pattern"; that was wrong.
+
+## Coverage and known biases (for KE2 users)
+
+What the lists over- and under-represent, so KE2 can read scores on them correctly. Gender and sitelinks are from Wikidata (P21, sitelink count), 29 Nov 2026.
+
+| | hi | sa | mr |
+|---|---|---|---|
+| people (Q-ids) | 5,252 | 1,181 | 5,205 |
+| women | 24% | 16% | 28% |
+| median Wikimedia sitelinks per person | 9 | 31 | 10 |
+| people with 2 or fewer sitelinks (less known) | 341 | 16 | 213 |
+| places | 1,384 | 656 | 636 |
+| places that are assembly or Lok Sabha constituencies (cut to the town name) | 56% | 0% | 0% |
+| person rows with an initial, kept vs dropped | 7.6% vs 16.7% | 4.4% vs 11.5% | 8.1% vs 12.8% |
+| person rows of 3+ words, kept vs dropped | 23% vs 51% | 19% vs 45% | 22% vs 45% |
+
+- **People outnumber places** about 4 to 1 (11,699 person rows, 2,676 place rows). Score people and places separately.
+- **Women are 16 to 28%** of people, as on Wikidata. Do not read a gap between men's and women's names as a tokenizer effect without matching on length and fame.
+- **The word check drops long names and initials more often** (table above), so the kept rows lean to 2-word names that are spelt word for word. The lists test spelling, not expansion of initials or added titles.
+- **hi people are a capped, unordered sample** (see "How it was built", step 1). sa people all have a Sanskrit Wikipedia article, so they are better known (median 31 sitelinks).
+- **Hindi places are mostly constituency names** (56%); these are usually the town's name, but the mix differs from sa and mr, which are mostly settlements.
+- **Same item in more than one language:** 2,724 Q-ids appear in two or three of hi, sa and mr (often with the same Devanagari). If KE2 holds out part of a list, split by `source_id`, not by row, or the same name lands on both sides.
+- **One spelling per item by default:** use `form = main` for one pair per item; `latin_variant` and `deva_variant` rows are extra spellings of the same item.
+- **Precision over recall:** about 15 of the 183 extra `not_word_aligned` drops (and 2 to 3 per 45 of the earlier ones) were fine pairs. We kept them out on purpose: a wrong pair in a scoring list costs more than a missing one.
+- **Schema:** the first seven columns are the Telugu file's (#978), with `name_deva` in place of `name_te`; the extra columns can be ignored. The Bengali file (#969) uses a different layout (one row per script).
 
 ## Not covered
 
