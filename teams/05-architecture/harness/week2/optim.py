@@ -95,12 +95,16 @@ class Muon(torch.optim.Optimizer):
                 # Like AdamW: an expert that saw no tokens gets no update and keeps its momentum.
                 if p.grad is None:
                     continue
-                # A6 (#919): the fused MoE gives unselected experts dense zero gradients, not None.
-                if self.skip_zero_grad and not p.grad.is_sparse and p.grad.count_nonzero() == 0:
-                    continue
+                # The momentum buffer exists before the A6 skip, so every matrix with a gradient has
+                # one: a checkpoint restore builds its target with an all-zero-gradient step, and
+                # without this the skipped matrices had no buffer and the restore refused (29 Nov).
+                # A new buffer is zeros, so the update is unchanged.
                 state = self.state[p]
                 if "buf" not in state:
                     state["buf"] = torch.zeros_like(p.grad)
+                # A6 (#919): the fused MoE gives unselected experts dense zero gradients, not None.
+                if self.skip_zero_grad and not p.grad.is_sparse and p.grad.count_nonzero() == 0:
+                    continue
                 by_shape.setdefault((tuple(p.shape), p.dtype), []).append(p)
             for (shape, _), ps in by_shape.items():
                 bufs = [self.state[p]["buf"] for p in ps]

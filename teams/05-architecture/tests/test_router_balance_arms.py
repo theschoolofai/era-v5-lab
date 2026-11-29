@@ -179,6 +179,18 @@ class ZeroGuardTests(unittest.TestCase):
         self.assertTrue(torch.equal(p, w))
         self.assertTrue(torch.equal(opt.state[p]["buf"], buf))
 
+    def test_zero_gradient_first_step_still_creates_the_buffer(self):
+        # A checkpoint restore builds its target with an all-zero-gradient step; with the guard
+        # on, every matrix must still get its momentum buffer, and the weight must not move.
+        p = torch.nn.Parameter(torch.randn(16, 24))
+        opt = Muon([p], lr=0.02, **MUON, skip_zero_grad=True)
+        w = p.detach().clone()
+        p.grad = torch.zeros(16, 24)
+        opt.step()
+        self.assertIn("buf", opt.state[p])
+        self.assertTrue(torch.equal(opt.state[p]["buf"], torch.zeros(16, 24)))
+        self.assertTrue(torch.equal(p, w))
+
     def test_without_the_guard_the_idle_weight_drifts(self):
         p = torch.nn.Parameter(torch.randn(16, 24))
         opt = Muon([p], lr=0.02, **MUON)
