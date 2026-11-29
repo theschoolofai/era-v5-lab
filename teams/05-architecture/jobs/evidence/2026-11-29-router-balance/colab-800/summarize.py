@@ -32,7 +32,7 @@ def mean_ntp(rows, lo, hi):
     return round(sum(v) / len(v), 4) if v else None
 
 
-for arm in ("A0", "A6", "A7"):
+for arm in ("A0", "A4b", "A6", "A7"):
     rows = [json.loads(l) for l in open(HERE / arm / "metrics.jsonl", encoding="utf-8") if l.strip()]
     seen = [r for r in rows if "expert_load" in r]
     trace = [(r["step"], busiest(r)) for r in seen]

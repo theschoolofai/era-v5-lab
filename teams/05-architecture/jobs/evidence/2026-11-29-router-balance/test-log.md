@@ -135,12 +135,12 @@ Laptop CPU, the small shape of section 2, Team 7 checkpoint store, stop and resu
 
 Dry run 2's model, recipe, batch and 1,221-step schedule in fp32 on a Colab T4, seed 1234, expert load every 5 steps, held-out evaluation at steps 0 and 600, **no early stop**: every arm runs to step 800 so all can be compared at the same steps. The learning rate is still at its plateau at step 800, so compare arms with each other, not with dry run 2's final loss. Commit 4e75162a (A0 and A6 resumed across the code fixes with `--resume-allow-change`, section 5). Two Colab accounts: A0 then A4b on one, A6 then A7 on the other. Notebooks: `notebooks/t3_resume_a0_a4b.ipynb`, `notebooks/t3_resume_a6_a7.ipynb`.
 
-Every number below comes from the metrics files in `colab-800/` and is recomputed by `python teams/05-architecture/jobs/evidence/2026-11-29-router-balance/colab-800/summarize.py` (A4b: the printed trace, `colab-800/A4b-printed-trace.txt`).
+Every number below comes from the metrics files in `colab-800/` and is recomputed by `python teams/05-architecture/jobs/evidence/2026-11-29-router-balance/colab-800/summarize.py` A4b's first run was cut off at step 650 (its printed trace is kept in `colab-800/A4b-printed-trace.txt`); the numbers below are from its rerun to step 800 (29 Nov afternoon, the same commit, seed and settings), whose busiest share matches the first run's at every printed step to 650.
 
 | Arm | Reached | Busiest share, highest from step 25 | Last logged step above 31.25% | Idle experts from step 300 (50+ steps at zero) | Held-out bpb, step 600 | Training loss, steps 781 to 800 |
 |---|---|---|---|---|---|---|
 | A0 (dry run 2, the control) | 800 | 50.0% | 385 | 0 (longest 25 steps) | 2.297 | 5.790 |
-| A4b (sampling plus bias, steps 0 to 200) | 650 (printed every 25 steps only) | 27.7% (step 275) | none | none at a printed step | not kept | not kept |
+| A4b (sampling plus bias, steps 0 to 200) | 800 | **30.9% (step 255)** | **none** | **0** (no expert at zero for 5 steps in a row) | **2.187** | 5.796 |
 | A6 (#919's guard) | 800 | 50.0% | 305 | 1: layer 3, expert 6, at zero from step 725 to 800 | 2.317 | 5.785 |
 | A7 (Sourav's guard plus row mask) | 630 | 50.0% | 280 | 0 to step 630 (longest 15 steps) | 2.281 | — |
 
@@ -149,19 +149,20 @@ Busiest share every 100 steps (%):
 | Step | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 |
 |---|---|---|---|---|---|---|---|---|
 | A0 | 43.2 | 41.2 | 34.2 | 25.9 | 14.1 | 16.8 | 13.8 | 12.8 |
-| A4b | 14.5 | 12.0 | 20.6 | 17.7 | 10.6 | 9.8 | — | — |
+| A4b | 14.5 | 12.0 | 20.6 | 17.7 | 10.6 | 9.8 | 11.9 | 11.5 |
 | A6 | 47.2 | 40.4 | 34.1 | 19.9 | 13.3 | 12.7 | 13.8 | 15.6 |
 | A7 | 47.4 | 40.5 | 27.4 | 22.7 | 16.7 | 17.0 | — | — |
 
 **What this shows.**
-- **The early collapse is reproduced, and only A4b prevents it.** A0, A6 and A7 reach 50% by step 25 to 50 (51 to 53 experts at zero at step 25) and stay above the line to step 280 to 385. A6 and A7 do not change it, as expected: they target the late idle experts. A4b stays at 10% to 20% while sampling is on; when it stops at step 200 the busiest share rises to about 27.7% (as in the second screen), then falls to 10% to 14% from step 425, with no expert at zero at any printed step.
+- **The early collapse is reproduced, and only A4b prevents it.** A0, A6 and A7 reach 50% by step 25 to 50 (51 to 53 experts at zero at step 25) and stay above the line to step 280 to 385. A6 and A7 do not change it, as expected: they target the late idle experts. A4b stays at 10% to 21% while sampling is on (steps 5 to 200); when it stops at step 200 the busiest share rises, to 30.9% at step 255 at most, 0.35 points under the line, then falls to about 10% to 15% from step 425 to step 800. At most 2 experts are at zero at any logged step from step 25, and none stays at zero for 5 steps in a row.
 - **The late idle experts are not reproduced on Colab by step 800.** In dry run 2 they appeared from about step 650; here A0 has none (no expert at zero for more than 25 steps in a row). So these runs cannot show whether A6 or A7 fixes them. A6 has one expert at zero from step 725 to the end; with one seed and a control without the problem, this does not say the guard causes it.
-- **Loss: no difference beyond noise.** Held-out bpb at step 600 is within 0.04 across A0, A6 and A7 (one seed each; held-out bpb has moved by more than that between evaluations in dry run 2). Training loss at steps 781 to 800: A0 5.790, A6 5.785.
+- **Loss.** Held-out bits per byte at step 600: A4b 2.187, against 2.281 to 2.317 for A0, A6 and A7, which are within 0.04 of each other. A4b is 0.110 lower than A0; with one seed each, and held-out bits per byte moving by more than that between evaluations in dry run 2, this is a lead to confirm with a second seed, not a result. Training loss at steps 781 to 800 is the same across arms: A0 5.790, A4b 5.796, A6 5.785.
+- **So A4b is the candidate for the early collapse:** under the line at every logged step from step 25 to 800, with no idle experts and no cost in training loss. Its closest approach (30.9%, step 255, just after sampling stops) is the point to watch at full length and in bf16.
 
-**What was lost, and why.** Colab's GPU limit cut both accounts' runtimes: A4b at about step 650 and A7 at about step 630. Colab writes to Google Drive in the background, and the upload ran about 30 minutes behind (A0's `progress.txt` records step 800 at 06:14 UTC; Drive received it at about 06:43 UTC). So A4b's checkpoints (steps 137 to 547) and metrics, and A7's step-483 weights file, never reached Drive. A0, A6 and A7's metrics did.
+**What was lost, and why.** Colab's GPU limit cut both accounts' runtimes in the first attempt: A4b at about step 650 (rerun to 800, above) and A7 at about step 630. Colab writes to Google Drive in the background, and the upload ran about 30 minutes behind (A0's `progress.txt` records step 800 at 06:14 UTC; Drive received it at about 06:43 UTC). So A4b's checkpoints (steps 137 to 547) and metrics, and A7's step-483 weights file, never reached Drive. A0, A6 and A7's metrics did.
 
-**In progress (29 Nov).**
-- A4b again from step 0 to step 800 on Colab, with checkpoints uploaded through the Drive API and confirmed before they count (`notebooks/t3_a4b_only_confirmed_ckpt.ipynb`).
+**Reruns (29 Nov).**
+- A4b again from step 0 to step 800 on Colab: done (above).
 - A0 and A7 to the full 1,221 steps, side by side on Kaggle's two T4s (`notebooks/t3_long1221_a0_a7_kaggle.ipynb`): the whole schedule, including the decay, to see whether the late idle experts appear at this scale at all. If A0 shows them and A7 does not, that is Colab-scale evidence for A7; if A0 still shows none, the idle experts depend on the team GPU's setup, and A6/A7 can only be judged there.
 
 **Files.** `colab-800/<arm>/metrics.jsonl` (every logged step, with the per-layer expert load), `result.json` (the notebook's summary), `trainer-log-N.txt` (the trainer's output per attempt); `screen1/`, `screen2/`: the metrics of the two screens in section 3; `notebooks/`: every Colab and Kaggle notebook used.
