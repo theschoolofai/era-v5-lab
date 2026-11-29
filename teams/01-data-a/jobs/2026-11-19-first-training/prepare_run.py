@@ -101,6 +101,8 @@ def prepare(bundle, raw, tokenizer, pack_table, run_id, model_path=None, f2_work
     scope = json.loads((HERE / "approved_inputs.json").read_text(encoding="utf-8"))
     if manifest.get("approved_inputs_sha256") != sha256(HERE / "approved_inputs.json"):
         raise ValueError("input manifest was built from another approved_inputs.json; rebuild the inventory")
+    if manifest.get("split_policy") != scope["split_policy"]:
+        raise ValueError("input manifest has another split policy; rebuild the inventory")
     packs = [p["pack_id"] for p in scope["packs"]]
     selection = manifest.get("pack_selection")
     if selection is not None:
@@ -118,6 +120,10 @@ def prepare(bundle, raw, tokenizer, pack_table, run_id, model_path=None, f2_work
     parts = manifest.get("shards") or []
     if {p["path"] for p in parts} != {p["part"] for p in inventory["parts"]}:
         raise ValueError("manifest and inventory list different parts")
+    for part in inventory["parts"]:
+        expected = scope["splits"].get(part.get("split"), {}).get("expected")
+        if expected is None or part.get("expected") != expected:
+            raise ValueError("inventory must expect written/empty/all_left_out for both splits; rebuild the inventory")
     if ({p["pack_id"] for p in manifest["packs"]} != set(packs)
             or {(p["pack_id"], p["split"]) for p in parts}
             != {(pack, split) for pack in packs for split in ("train", "heldout")}):
@@ -166,6 +172,8 @@ def prepare(bundle, raw, tokenizer, pack_table, run_id, model_path=None, f2_work
             "f2": {"pool": True, "workers": f2_workers},
             "ledger": {"raw": relative_or_absolute(raw)},
             "shards": {"tokenizer": relative_or_absolute(tokenizer), "dataset_version": DATASET_VERSION,
+                       "split": "all", "validation_fraction": scope["split_policy"]["validation_fraction"],
+                       "validation_seed": scope["split_policy"]["validation_seed"],
                        "pack_table": relative_or_absolute(pack_table)},
             "reconcile": {},
         },

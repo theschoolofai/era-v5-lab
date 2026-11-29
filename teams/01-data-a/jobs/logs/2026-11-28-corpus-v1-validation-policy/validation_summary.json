@@ -1,0 +1,45 @@
+{
+  "validation_environment": "prospective #973 working tree plus #952 head 8bcbc0f258952d6eab0dd28263c2b985812f6eda",
+  "scope_sha256": "1e23375b6b84ac84ffff05bf017e735ea7877b4761d301ad131c75e46385adfb",
+  "synthetic_bundle_regeneration": {
+    "38": {
+      "packs": 38,
+      "parts": 76,
+      "raw_rows": 114,
+      "input_manifest_sha256": "c6b3bc168b144af93973548d351d9265c1fdb8923f60721a795432240f3cc69e",
+      "expected_inventory_sha256": "43ff6dafd46713036b8d816e23c4f874ba9b35dfa68b9081e600d3ee087a1510",
+      "shard_split": "all",
+      "validation_fraction": 1.0
+    },
+    "33": {
+      "packs": 33,
+      "parts": 66,
+      "raw_rows": 99,
+      "input_manifest_sha256": "0f40fcbd5615ad5d96b232612c3eb34b6c7bcfdfebe848be927f125661cc2df4",
+      "expected_inventory_sha256": "e8dd678c14041a1729783c6c6e01b8888d0d87cd830724abf9c3508853a2f0f1",
+      "shard_split": "all",
+      "validation_fraction": 1.0
+    }
+  },
+  "synthetic_smoke": {
+    "production_run": false,
+    "input_documents": 6,
+    "input_parts": 4,
+    "pipeline_checks_passed": 63,
+    "inventory_ok": true,
+    "shard_part_statuses": {
+      "heldout/en-fineweb-edu/part-00000.parquet": "written",
+      "heldout/en-fineweb-edu/part-00001.parquet": "all_left_out",
+      "heldout/en-fineweb-edu/part-00002.parquet": "empty",
+      "train/en-fineweb-edu/part-00000.parquet": "written"
+    },
+    "reconciliation": {
+      "kept": 3,
+      "in_shard": 2,
+      "left_out_empty": 1,
+      "ok": true
+    },
+    "tokenizer": "G6 baseline with any_tokenizer=True and dataset_version=test; production p1536 pin unchanged",
+    "upstream": "adopted synthetic clean/overlap/dedup fixtures; fake F2; real raw ledger, sharder, verifier and reconciliation"
+  }
+}

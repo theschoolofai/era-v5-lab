@@ -1,0 +1,62 @@
+Error in sitecustomize; set PYTHONVERBOSE for traceback:
+ModuleNotFoundError: No module named 'wrapt'
+Token indices sequence length is longer than the specified maximum sequence length for this model (2518423 > 131072). Running this sequence through the model will result in indexing errors
+== base
+`torch_dtype` is deprecated! Use `dtype` instead!
+base: NLL 2.8879, deleted None, 0.0s, peak 2.385 GB
+== dt_q8_0
+  step 0/4 loss 3.0653
+  step 1/4 loss 3.1061
+  step 2/4 loss 3.0574
+  step 3/4 loss 2.9956
+dt_q8_0: NLL 2.8816, deleted 0.001954067321050735, 26.5s, peak 10.765 GB
+grad coverage q8_0: on [] none / [] zero, off the same: True, max grad difference 0.0
+grad coverage q4_0: on [] none / [] zero, off the same: True, max grad difference 0.0
+Error in sitecustomize; set PYTHONVERBOSE for traceback:
+ModuleNotFoundError: No module named 'wrapt'
+Token indices sequence length is longer than the specified maximum sequence length for this model (2518423 > 131072). Running this sequence through the model will result in indexing errors
+== base
+`torch_dtype` is deprecated! Use `dtype` instead!
+base: NLL 2.8337, deleted None, 0.0s, peak 2.385 GB
+== base_q8_0
+base_q8_0: NLL 2.8379, deleted None, 0.2s, peak 2.444 GB
+== base_q4_0
+base_q4_0: NLL 2.9842, deleted None, 0.2s, peak 2.434 GB
+== dt
+  step 0/400 loss 2.8642
+  step 40/400 loss 2.6936
+  step 80/400 loss 2.4390
+  step 120/400 loss 2.3503
+  step 160/400 loss 2.6146
+  step 200/400 loss 2.5374
+  step 240/400 loss 2.3212
+  step 280/400 loss 2.2930
+  step 320/400 loss 2.4206
+  step 360/400 loss 2.2695
+dt: NLL 2.5989, deleted 0.017287878763108028, 1940.8s, peak 10.667 GB
+== dt_q8_0
+  step 0/400 loss 2.8680
+  step 40/400 loss 2.6955
+  step 80/400 loss 2.4403
+  step 120/400 loss 2.3516
+  step 160/400 loss 2.6163
+  step 200/400 loss 2.5381
+  step 240/400 loss 2.3230
+  step 280/400 loss 2.2935
+  step 320/400 loss 2.4209
+  step 360/400 loss 2.2702
+dt_q8_0: NLL 2.5998, deleted 0.017199016752697173, 1986.7s, peak 10.764 GB
+== dt_q4_0
+  step 0/400 loss 3.0000
+  step 40/400 loss 2.7878
+  step 80/400 loss 2.5181
+  step 120/400 loss 2.4501
+  step 160/400 loss 2.7019
+  step 200/400 loss 2.5990
+  step 240/400 loss 2.3794
+  step 280/400 loss 2.3614
+  step 320/400 loss 2.4756
+  step 360/400 loss 2.3264
+dt_q4_0: NLL 2.6755, deleted 0.01601938974289667, 1974.8s, peak 10.72 GB
+grad coverage q8_0: on [] none / [] zero, off the same: True, max grad difference 0.0
+grad coverage q4_0: on [] none / [] zero, off the same: True, max grad difference 0.0
