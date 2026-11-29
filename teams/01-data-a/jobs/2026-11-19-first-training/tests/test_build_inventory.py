@@ -148,6 +148,8 @@ def test_prepare_run_pins_the_actual_inventory_and_refuses_incomplete_pack_metad
     assert cfg['stages']['shards']['split'] == 'all'
     assert cfg['stages']['shards']['validation_fraction'] == 1.0
     assert cfg['stages']['shards']['validation_seed'] == 20261101
+    assert cfg['stages']['leak'] == {'workers': 16}
+    assert list(cfg['stages'])[-2:] == ['reconcile', 'leak']
     assert cfg['intermediates'] == 'keep' and cfg['stages']['h3']['mode'] == 'run'
     assert cfg['stages']['h3']['remove'] == {'hi-en': True}  # TSAI, 27 Nov: hi-en only; every other pair report-only
     assert cfg['stages']['f2'] == {'pool': True, 'workers': 30}

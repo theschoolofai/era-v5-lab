@@ -176,6 +176,7 @@ def prepare(bundle, raw, tokenizer, pack_table, run_id, model_path=None, f2_work
                        "validation_seed": scope["split_policy"]["validation_seed"],
                        "pack_table": relative_or_absolute(pack_table)},
             "reconcile": {},
+            "leak": {"workers": 16},
         },
     }
     if make_table:

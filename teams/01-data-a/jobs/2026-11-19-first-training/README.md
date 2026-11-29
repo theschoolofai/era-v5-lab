@@ -8,8 +8,8 @@ are a reference, not the production part count.
 TSAI's 28 Nov ruling on #952 requires **train and validation shards in the same
 job**, from the same final data state: `stages.shards.split: all` and
 `validation_fraction: 1.0`. Raw `heldout/` parts become `validation` shards;
-G9 chooses its evaluation slice later. Merge #952 before this job-owner update
-and production execution. The current scope hash includes this split policy.
+G9 chooses its evaluation slice later. The sharder from #952 is merged. Merge #994 before this leak-stage job-owner
+update and revalidate the final integration before production execution. The current scope hash includes this split policy.
 
 Use the recorded subsets: MegaMath is `megamath-web`; code retains per-file
 licensing and attribution; notebook, Stack Exchange and Nemotron configs must
@@ -107,6 +107,7 @@ and H3 requirements agree on NumPy 2.4.3 and PyArrow 23.0.1.
 | `stages.shards.validation_fraction` | `1.0`: every eligible held-out document |
 | `stages.shards.validation_seed` | `20261101` (recorded; fraction 1.0 does not sample) |
 | `stages.reconcile` | Enabled |
+| `stages.leak` | `{"workers": 16}`; requires #994, runs after reconciliation |
 | `stages.f2.workers` | Selected with `--f2-workers` |
 | `stages.shards.pack_table` | Generated `out/first-training-inputs/pack_metadata.json` |
 
@@ -138,7 +139,12 @@ recorded writer reasons). Reconciliation must account for each final document;
 no `not_in_slice` exclusions. Use a pack table with lane and licence metadata
 for all selected packs. G9's bits-per-byte denominator is `n_raw_bytes` in
 `docs.parquet` (stored, cleaned text before tokenizer normalization); `n_bytes`
-counts normalized text. The separate B4 leak check and D4 mixing remain follow-ups.
+counts normalized text. Newly generated production configs end with the independent B4 leak check
+from #994 (`doc_id`, token sequence, decoded-text H1). D4 mixing and mix-level cross-run
+checks remain separate. See [the leak handoff](leak_check_handoff.md) for runtime,
+acceptance and the proposed procedure for the already active run. Adding this
+setting does not enable it in that run; TSAI confirmation and dependency landing
+are still required.
 
 The clean settings retain Parquets and enable five audit samples per pack/rule.
 `clean/rule_examples.csv` contains IDs, actions and character counts; per-part
@@ -150,8 +156,9 @@ sidecars live in `clean/audit/`. See the job request for the return contract.
 python -m pytest -q teams/01-data-a/jobs/2026-11-19-first-training/tests
 ```
 
-The synthetic train/validation integration test requires #952; it skips with an
-explicit dependency reason on a checkout without validation-shard support.
-Run it after rebasing onto merged #952 before production. It uses adopted
-synthetic upstream stages, the existing fake F2, and the real raw ledger,
-shard writer/verifier and reconciliation with the generated job shard settings.
+The synthetic train/validation integration test requires merged #952 and #994.
+It uses adopted synthetic upstream stages, the existing fake F2, and the real raw
+ledger, shard writer/verifier, reconciliation and leak checker with the generated
+job settings. It verifies a clean pass and a planted cross-split token/H1 leak
+that stops the run after reconciliation. Rebase and revalidate the final merged
+revision before production; synthetic evidence is not a production B4 result.

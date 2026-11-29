@@ -14,7 +14,7 @@ Max time:        720 minutes for the combined job (H3's own limit is 180 minutes
 Precision:       H3 fp16 on CUDA (precision auto); shard token IDs are integers
 Measures:        Raw/cleaned/dedup/F2/final counts, H3 matches, train and validation shards/tokens, per-part reconciliation and SHA-256 checks
 Expected result: Every listed raw part reaches the ledger; every train and heldout part is written or has a justified empty/all_left_out status; heldout becomes validation at fraction 1.0 in the same job as train; all checks pass; H3 removes only hi–en train documents matched directly to a held-out document (stages.h3.remove, TSAI 27 Nov), and no held-out document
-Outputs:         out/first-training-inputs/{input_manifest.json,expected_inventory.json,pack_metadata.json,run.json,run_clean.json,run_production.json}; out/pipeline/<run_id>-clean/clean/ (the clean run); out/minhash_sizing/corpus-v1/ (sizing.csv, sizing.json, x1/x2/x4); out/pipeline/<run_id>/{overlap,h3,dedup,deduped,final,report,ledger,shards,reconcile}/ and pipeline_manifest.json
+Outputs:         out/first-training-inputs/{input_manifest.json,expected_inventory.json,pack_metadata.json,run.json,run_clean.json,run_production.json}; out/pipeline/<run_id>-clean/clean/ (the clean run); out/minhash_sizing/corpus-v1/ (sizing.csv, sizing.json, x1/x2/x4); out/pipeline/<run_id>/{overlap,h3,dedup,deduped,final,report,ledger,shards,reconcile,leak}/ and pipeline_manifest.json
 Test log:        teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/ (all 86 parts of sample v0, 38 packs, frozen p1536, Linux + pinned env: 59/59 checks; with the inventory, prepare_run's run.json at 2691c44: 74/74)
 ```
 
@@ -57,8 +57,11 @@ remain `heldout/`; their shard IDs and manifests use `validation`.
 
 Both splits permit `written`, `empty` or `all_left_out`, with reasons and document
 accounting checked by reconciliation. Heldout `not_sharded` is no longer accepted.
-This requires #952's sharder support. The separate B4 train/validation leak check
-and D4 mixing are not completed by this job-policy change.
+This requires merged #952 and #994's independent leak stage. New generated
+production configs add `"leak": {"workers": 16}` after reconciliation. The
+active run is not thereby amended or checked: follow the TSAI coordination and
+runtime plan in [the leak handoff](2026-11-19-first-training/leak_check_handoff.md).
+D4 mixing and mix-level cross-run checks remain separate.
 
 The scope hash below changes with this policy. Rebuild the input manifest and
 inventory in a new bundle, regenerate `run.json`, `run_clean.json` and
@@ -180,7 +183,7 @@ reconcile, so the clean pass is its own run, and the production run adopts its f
 1. **Prepare** `out/first-training-inputs/run.json` with `build_inventory.py` (with `--packs-file` for the 33 staged
    packs) and `prepare_run.py`, as in "Run from the repository root" below.
 2. **Clean only** with `run_clean.json`, which `prepare_run.py` writes beside `run.json`: the same stages, `"run_id"`
-   `"first-training-v1-clean"`, `"to": "clean"` and no `"inventory"` (a run with an inventory must end at reconcile):
+   `"first-training-v1-clean"`, `"to": "clean"` and no `"inventory"` (a run with an inventory must end at reconcile or leak):
    `python -I teams/01-data-a/pipeline/run_pipeline.py --config out/first-training-inputs/run_clean.json`.
    The cleaned parts are in `out/pipeline/first-training-v1-clean/clean/`.
 
@@ -219,7 +222,7 @@ reconcile, so the clean pass is its own run, and the production run adopts its f
      `elapsed job time + projected production overlap + remaining stages + margin <= 720 minutes`.
      Elapsed job time is measured from the start of the job, so it includes the clean run and the sizing (about 45
      minutes). Projected production overlap is `projection_whole_staged_inputs.hours_linear` × 60 (overlap on every
-     staged document). Remaining stages are H3, dedup, apply, F2, survivor loss, raw ledger, shards and reconcile.
+     staged document). Remaining stages are H3, dedup, apply, F2, survivor loss, raw ledger, shards, reconcile and leak (include the reserve in the [leak runtime plan](2026-11-19-first-training/leak_check_handoff.md#runtime-and-resources)).
      Record the figures used for each term, and the margin, in the returned log.
 5. **Production run** with `run_production.json`, also written by `prepare_run.py`: `run.json` with its inventory and
    `stages.clean` set to `{"mode": "adopt", "output": "out/pipeline/first-training-v1-clean/clean"}`. Check it with
@@ -356,7 +359,8 @@ python -m pytest teams/01-data-a/tests/audit/test_check_shard.py teams/01-data-a
          "validation_seed": 20261101,
          "pack_table": "out/first-training-inputs/pack_metadata.json"
        },
-       "reconcile": {}
+       "reconcile": {},
+       "leak": {"workers": 16}
      }
    }
    ```
@@ -377,7 +381,7 @@ python -m pytest teams/01-data-a/tests/audit/test_check_shard.py teams/01-data-a
 
    `run.json` is the same run in one go, without the gate; the job uses the two gate configs.
 
-The runner runs clean → overlap → H3 → dedup → apply → F2 → survivor loss → raw ledger → shards → reconcile. It verifies each handoff and the inventory at the ledger/shard and reconciliation checkpoints. H3 feeds its matches to dedup with `stages.h3.remove`, which `prepare_run.py` sets to `{"hi-en": true}` (TSAI, 27 Nov): only a hi–en train document matched directly to a held-out document is removed; sa–en, sa–hi and or–en stay report-only. The runner fails the run if dedup recorded another setting, and acceptance requires H3's removals to be hi–en only, with `heldout_removed: 0`.
+The runner runs clean → overlap → H3 → dedup → apply → F2 → survivor loss → raw ledger → shards → reconcile → leak (16 workers). It verifies each handoff and the inventory at the ledger/shard and reconciliation checkpoints. H3 feeds its matches to dedup with `stages.h3.remove`, which `prepare_run.py` sets to `{"hi-en": true}` (TSAI, 27 Nov): only a hi–en train document matched directly to a held-out document is removed; sa–en, sa–hi and or–en stay report-only. The runner fails the run if dedup recorded another setting, and acceptance requires H3's removals to be hi–en only, with `heldout_removed: 0`.
 
 **A run config written before these policy updates.** Use a new bundle and regenerate the manifest, inventory and all three configs with the commands above. Do not hand-edit an old train-only inventory or relabel a historical cleaned folder. Re-run cleaning and sizing under the current cleaner and input manifest before production adopts that output. After a current-policy run fails, normal resume rules still apply; the runner refuses a later-stage resume with another recorded `stages.h3.remove`.
 
@@ -434,6 +438,7 @@ out/pipeline/first-training-v1/
     <pack>-validation-000000.dump.md
     shards_summary.json
   reconcile/
+  leak/                 # leak_summary.json, leaks.csv (IDs/hashes only)
   pipeline_manifest.json
   inventory_check.json
 ```
@@ -444,6 +449,6 @@ The clean settings enable `audit_samples: 5`. Each part has an audit sidecar; `r
 
 ## Return and acceptance
 
-Return the console log, `pipeline_manifest.json`, `inventory_check.json`, clean `job_summary.json`, `cleaned_manifest.json`, `rule_counts.csv` and `rule_examples.csv`, H3 summary and match counts, `shards_summary.json`, and `reconcile_summary.json` under `teams/01-data-a/jobs/results/2026-11-19-first-training/`. Limit repository-returned logs/reports to 50 MiB total. Keep audit sidecars, Parquet, token binaries and document text in TSAI's job storage; report their paths and hashes without committing their content. With them, return the sizing gate's `out/minhash_sizing/corpus-v1/sizing.csv` and `sizing.json`, and each factor's `config.json` and `overlap/overlap_summary.json`, under `teams/01-data-a/jobs/results/2026-11-19-first-training/minhash_sizing/`, also when the gate stops the job; the clean run's `pipeline_manifest.json` and `logs/clean.log` go with the clean `job_summary.json`.
+Return the console log, `pipeline_manifest.json`, `inventory_check.json`, clean `job_summary.json`, `cleaned_manifest.json`, `rule_counts.csv` and `rule_examples.csv`, H3 summary and match counts, `shards_summary.json`, `reconcile_summary.json`, `leak_summary.json` and `leaks.csv` under `teams/01-data-a/jobs/results/2026-11-19-first-training/`. Limit repository-returned logs/reports to 50 MiB total. Keep audit sidecars, Parquet, token binaries and document text in TSAI's job storage; report their paths and hashes without committing their content. With them, return the sizing gate's `out/minhash_sizing/corpus-v1/sizing.csv` and `sizing.json`, and each factor's `config.json` and `overlap/overlap_summary.json`, under `teams/01-data-a/jobs/results/2026-11-19-first-training/minhash_sizing/`, also when the gate stops the job; the clean run's `pipeline_manifest.json` and `logs/clean.log` go with the clean `job_summary.json`.
 
-Acceptance requires exit code 0, inventory report `ok: true`, no missing or unlisted input part, both splits sharded in the same job (`split: all`, fraction 1.0), no `not_sharded` or `not_in_slice` outcome, H3 removals only on hi–en (`h3_pairs.csv`: every `removed` row is a hi–en pair) and none of a held-out document, shard files verified on disk, and reconciliation of every kept train and held-out document. Empty/all-left-out parts require recorded reasons and complete accounting. Include runtime, peak memory, H3 model hash and package versions, separate train/validation document/token/shard counts, validation paths and manifest SHA256, and all empty or all-left-out parts in the returned log.
+Acceptance requires exit code 0, inventory report `ok: true`, no missing or unlisted input part, both splits sharded in the same job (`split: all`, fraction 1.0), no `not_sharded` or `not_in_slice` outcome, H3 removals only on hi–en (`h3_pairs.csv`: every `removed` row is a hi–en pair) and none of a held-out document, shard files verified on disk, reconciliation of every kept train and held-out document, and an independent leak result with `passed: true`, zero leaking pairs and exact written-shard coverage. For the active run, also return the separately confirmed execution handoff and standalone coverage result described above. Empty/all-left-out parts require recorded reasons and complete accounting. Include runtime, peak memory, H3 model hash and package versions, separate train/validation document/token/shard counts, validation paths and manifest SHA256, and all empty or all-left-out parts in the returned log.

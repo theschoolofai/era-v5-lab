@@ -1,7 +1,7 @@
-"""Prospective #952 integration: generated job policy, real ledger/shards/reconciliation.
+"""Generated job policy: real ledger, shards, reconciliation and independent leak check.
 
 All documents and the reduced one-pack scope are synthetic. Upstream stages are
-adopted fixtures and F2 is the existing stand-in; the shard writer/verifier run for real.
+adopted fixtures and F2 is the existing stand-in; the ledger, shard writer/verifier, reconciliation and leak check run for real.
 """
 import importlib.util
 import json
@@ -24,7 +24,8 @@ def module(name, path):
     return mod
 
 
-def test_generated_policy_shards_and_reconciles_both_splits(tmp_path, monkeypatch):
+@pytest.mark.parametrize("plant_leak", [False, True])
+def test_generated_policy_shards_reconciles_and_checks_leaks(tmp_path, monkeypatch, plant_leak):
     if '--validation-fraction' not in (REPO / 'teams/01-data-a/shards/run_shards.py').read_text():
         pytest.skip('requires PR #952 validation-shard support; validate in the combined checkout')
     sys.path.insert(0, str(REPO / 'teams/01-data-a/shards/tests'))
@@ -45,13 +46,17 @@ def test_generated_policy_shards_and_reconciles_both_splits(tmp_path, monkeypatc
     monkeypatch.setattr(prepare, 'HERE', job)
     monkeypatch.setattr(prepare, 'REPO', tmp_path)
 
-    def doc(doc_id, text='The river carries water through the valley to the sea.\n'):
+    def doc(doc_id, text=None):
+        if text is None:
+            text = f'The river carries water past the {doc_id} station to the sea.\n'
         return {'doc_id': doc_id, 'text': text, 'pack_id': pack, 'lang_label': 'en', 'url': ''}
 
     parts = {('train', f'{pack}/part-00000.parquet'): [doc('train-kept'), doc('train-f2')],
              ('heldout', f'{pack}/part-00000.parquet'): [doc('validation-kept'), doc('validation-f2')],
              ('heldout', f'{pack}/part-00001.parquet'): [doc('empty-text', '')],
              ('heldout', f'{pack}/part-00002.parquet'): [doc('all-f2')]}
+    if plant_leak:
+        parts[('heldout', f'{pack}/part-00000.parquet')][0]['text'] = parts[('train', f'{pack}/part-00000.parquet')][0]['text']
     raw = tmp_path / 'raw'
     for (split, part), docs in parts.items():
         dst = raw / split / part
@@ -96,10 +101,32 @@ def test_generated_policy_shards_and_reconciles_both_splits(tmp_path, monkeypatc
         return path
 
     monkeypatch.setattr(synthetic, 'write_config', with_inventory)
-    run = synthetic.make_run(tmp_path / 'pipeline', monkeypatch, parts,
-                             f2_drop=('train-f2', 'validation-f2', 'all-f2'), shards=shards, reconcile=True)
+    assert generated['stages']['leak'] == {'workers': 16}
+
+    def execute():
+        return synthetic.make_run(tmp_path / 'pipeline', monkeypatch, parts,
+                                  f2_drop=('train-f2', 'validation-f2', 'all-f2'), shards=shards,
+                                  reconcile=True, leak=generated['stages']['leak'])
+
+    if plant_leak:
+        with pytest.raises(synthetic.rp.Stop, match='leak: no validation document'):
+            execute()
+        run = tmp_path / 'pipeline/runs/test-run'
+        manifest = json.loads((run / 'pipeline_manifest.json').read_text())
+        assert manifest['stages'][-1]['stage'] == 'reconcile'
+        assert json.loads((run / 'reconcile/reconcile_summary.json').read_text())['ok']
+        leaks = json.loads((run / 'leak/leak_summary.json').read_text())
+        assert not leaks['passed'] and leaks['leaks']['pairs'] == 1
+        assert leaks['leaks']['by_level']['tokens']['pairs'] == 1
+        assert leaks['leaks']['by_level']['h1']['pairs'] == 1
+        return
+    run = execute()
     manifest = json.loads((run / 'pipeline_manifest.json').read_text())
     assert all(check['ok'] for check in manifest['checks'])
+    assert [s['stage'] for s in manifest['stages']][-3:] == ['shards', 'reconcile', 'leak']
+    assert manifest['stages'][-1]['command'][-2:] == ['--workers', '16']
+    leak = json.loads((run / 'leak/leak_summary.json').read_text())
+    assert leak['passed'] and leak['leaks']['pairs'] == 0
     assert json.loads((run / 'inventory_check.json').read_text())['ok']
     summary = json.loads((run / 'shards/shards_summary.json').read_text())
     statuses = {name: entry['status'] for name, entry in summary['parts'].items()}
