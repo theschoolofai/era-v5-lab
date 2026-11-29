@@ -59,12 +59,19 @@ def build(root, out, scope_file, selected_packs=None):
         deferred = [p for p in ids if p not in selected_packs]
         packs = [p for p in packs if p['pack_id'] in selected_packs]
         ids = [p['pack_id'] for p in packs]
-    if scope['split_policy']['shard_splits'] != ['train']:
-        raise ValueError('only train may be sharded')
+    split_policy = scope['split_policy']
+    if (split_policy['process_splits'] != ['train', 'heldout']
+            or split_policy['shard_splits'] != ['train', 'heldout']
+            or split_policy.get('heldout_output_split') != 'validation'
+            or type(split_policy.get('validation_fraction')) not in (int, float)
+            or split_policy['validation_fraction'] != 1.0
+            or type(split_policy.get('validation_seed')) is not int
+            or split_policy['validation_seed'] < 0):
+        raise ValueError('both splits must be sharded in one job, heldout as validation with fraction 1.0 and a fixed seed')
     if (set(scope['splits']) != {'train', 'heldout'}
-            or scope['splits']['train']['expected'] != ['written', 'empty', 'all_left_out']
-            or scope['splits']['heldout']['expected'] != 'not_sharded'):
-        raise ValueError('inventory must expect train written/empty/all_left_out and heldout not_sharded')
+            or any(scope['splits'][split]['expected'] != ['written', 'empty', 'all_left_out']
+                   for split in ('train', 'heldout'))):
+        raise ValueError('inventory must expect written/empty/all_left_out for both train and heldout')
     if dedup['default_licence_usable'] is not False:
         raise ValueError('unknown packs must remain unusable by default')
     for pack in ids:
@@ -121,6 +128,7 @@ def build(root, out, scope_file, selected_packs=None):
         '_scope': 'Source scope as approved in approved_inputs.json (approved_inputs_sha256); actual files enumerated before cleaning.',
         '_source_metadata': 'Source labels copied from sample v0; fetch revisions require separate provenance.',
         'approved_inputs_sha256': sha256(scope_file),
+        'split_policy': split_policy,
         'source_policy': scope['source_policy'],
         'total_docs': sum(p['rows'] for p in shards),
         'total_file_bytes': sum(p['bytes'] for p in shards),

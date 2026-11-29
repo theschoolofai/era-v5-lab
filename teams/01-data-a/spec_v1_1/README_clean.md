@@ -57,6 +57,16 @@ corpus-v1. `pipeline/clean.json` and `jobs/tokenizer_sample_v0_clean.json` pin i
 
 Both changes are made by `build/build_clean.py` while the sheet is frozen; `sheets/specv1_1.md` is unchanged.
 
+**Side effects, on record here while the sheet is frozen** (TSAI, 29 Nov). The documents are named in
+`jobs/logs/2026-11-28-clean-fix-1pct/sample_math_docs.txt`.
+- DA-C7-002 no longer drops 2 documents, because DA-A5-002's NFKC fold is deferred.
+- The shared F1 no longer replaces 1 e-mail address, because DA-A5-002's NFKC fold is deferred.
+- DA-A8-001 no longer changes 1 document, because of the DA-B4-001 fix.
+
+TSAI accepted the first two, as they follow lab rule 2 (NFC only, never NFKC). When the sheet is unfrozen, they move into
+the "Side effects" lines of the DA-A5-002 card (medicine 51) and the DA-C7-002 card (medicine 67), with the deferral.
+The DA-A8-001 line moves into the "Side effects" line of the DA-B4-001 card (medicine 53).
+
 **When the sheet is unfrozen:**
 - DA-A5-002 is in `DEFERRED_RULES` only because `DEFER_AT_BUILD` in `build/build_clean.py` lists it. To keep it deferred, give its card (medicine 51) a `python deferred` fence, `STATUS = "DEFERRED"` and the same `DEFER_REASON`, remove it from `DEFER_AT_BUILD`, and move DA-B4-001's `\s+` into its card (medicine 53) with that build patch dropped. Checked on copies of the sheet and the build (29 Nov): the rebuild is `b9e78f73…` again, byte for byte, once the build's `literal()` reads the whole line; today it cuts a value at " #", so the reason's "#915" breaks the build, and writing "issue 915" instead builds `ef7b0da8…`, a new pin. A card changed while the build still makes the change stops the build; removing only the build's part rebuilds the old `d275556e…` exactly.
 - A rule leaves `DEFERRED_RULES` only through its card: `STATUS` back to `CANDIDATE` or `APPROVED`, an executable `python` fence, and code that keeps to lab rule 2 (NFC only). The rebuild then runs the rule again, so it is a new cleaner: a new sha256, both pins moved, and the tests, gold harm and a 1% rerun again, as for this change.
@@ -121,8 +131,8 @@ Both changes are made by `build/build_clean.py` while the sheet is frozen; `shee
   - **1,444,357 are identical.** The 82 non-math parts are identical document for document.
   - **409 differ, all math** (220 math-finemath, 189 math-megamath): 320 because of DA-A5-002 only, 88 because of
     DA-B4-001 only, and 1 because of both.
-  - **In 4 of them a later rule acts differently, because DA-A5-002's NFKC fold used to run before it** (all
-    math-megamath):
+  - **In 4 of them a later rule acts differently** (all math-megamath), 3 because DA-A5-002's NFKC fold no longer runs
+    before it and 1 because of the DA-B4-001 fix:
     - DA-C7-002 no longer drops 2 documents that write "ﬁgure" with the U+FB01 ligature, since its pattern matches
       only `figure` (`7f0c9036831f32d1` is kept, `9cb311703c53c1e0` is fixed);
     - DA-A8-001 no longer changes 1 document (`c07b8380d5ccf71f`), which has no ligature; this follows from the B4
