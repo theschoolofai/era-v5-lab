@@ -1,7 +1,7 @@
 """Loader proofs (CPU, loader only): Team 7 contract at world 1/2/4, resume (same world, 4->2, 2->4, separate
-processes), and exact shares from the composition log.
+processes), and shares from the composition log (always-on entries in every batch, every pack over the run).
 
-  python jobs/loader_proofs.py --out <dir> [--config <yaml>] [--synthetic <dir>] [--batches 40] [--resume-at 25]
+  python jobs/mixture_proofs.py --out <dir> [--config <yaml>] [--synthetic <dir>] [--batches 40] [--resume-at 25]
 
 Without --synthetic, G6_SHARD_ROOT must point at shards. Writes <out>/proofs.json; exit 0 when all pass.
 """
@@ -18,6 +18,8 @@ import sys
 import time
 from pathlib import Path
 
+import yaml
+
 PKG = Path(__file__).resolve().parents[1]                 # teams/06-performance
 REPO = PKG.parents[1]
 if str(PKG) not in sys.path:
@@ -25,16 +27,16 @@ if str(PKG) not in sys.path:
 
 CONTRACT = REPO / "teams" / "07-infrastructure" / "ckpt" / "loader_contract.py"
 APPROVED = REPO / "teams" / "01-data-a" / "jobs" / "2026-11-19-first-training" / "approved_inputs.json"
-DEFAULT_CONFIG = PKG / "configs" / "mix" / "stage1_placeholder.yaml"
+DEFAULT_CONFIG = PKG / "configs" / "mixture" / "stage1_placeholder.yaml"
 
 
 # ---- synthetic shard-v1 -------------------------------------------------------------------------------------------
 
-def write_synthetic(root: Path, tokens_per_pack: int = 600_000, shards_per_pack: int = 2, seed: int = 0) -> dict:
+def write_synthetic(root: Path, tokenizer_sha256: str, eos_id: int, tokens_per_pack: int = 600_000,
+                    shards_per_pack: int = 2, seed: int = 0) -> dict:
     """Synthetic shard-v1 files for every approved pack (random tokens, lognormal doc lengths)."""
     import numpy as np
     from dataio.prepare_fineweb import write_shard
-    from dataio.shards import EOS_ID, P1536_SHA256
 
     root.mkdir(parents=True, exist_ok=True)
     packs = json.loads(APPROVED.read_text())["packs"]
@@ -50,7 +52,7 @@ def write_synthetic(root: Path, tokens_per_pack: int = 600_000, shards_per_pack:
                 lens.append(int(np.clip(rng.lognormal(np.log(600), 1.0), 8, 16384)))
             toks = rng.integers(0, 130_000, size=sum(lens), dtype=np.int64)
             ends = np.cumsum(lens)
-            toks[ends - 1] = EOS_ID
+            toks[ends - 1] = eos_id
             idx = np.concatenate([[0], ends]).astype(np.int64)
             sid = f"{pack}-train-{num:06d}"
             write_shard(root / f"{sid}.bin", toks)
@@ -59,11 +61,11 @@ def write_synthetic(root: Path, tokens_per_pack: int = 600_000, shards_per_pack:
                  "format": "brahmic_u32_v2+doc_index", "token_dtype": "uint32", "payload_uri": f"{sid}.bin",
                  "payload_sha256": sha(root / f"{sid}.bin"), "payload_bytes": 1024 + 4 * len(toks),
                  "index_uri": f"{sid}.idx.npy", "index_sha256": sha(root / f"{sid}.idx.npy"),
-                 "doc_count": len(lens), "token_count": len(toks), "eos_token_id": EOS_ID,
-                 "tokenizer_sha256": P1536_SHA256, "pack_id": pack, "language": row["language"],
+                 "doc_count": len(lens), "token_count": len(toks), "eos_token_id": eos_id,
+                 "tokenizer_sha256": tokenizer_sha256, "pack_id": pack, "language": row["language"],
                  "script": row["script"], "domain": row["domain"], "capability_lane": row["lane"],
                  "license": row.get("license"), "license_source": row.get("license_source"), "split": "train",
-                 "created_by": "teams/06-performance/jobs/loader_proofs.py (synthetic)"}
+                 "created_by": "teams/06-performance/jobs/mixture_proofs.py (synthetic)"}
             (root / f"{sid}.json").write_text(json.dumps(m, indent=1))
             total += len(toks)
     info = {"packs": len(packs), "shards": len(packs) * shards_per_pack, "tokens": total,
@@ -75,19 +77,19 @@ def write_synthetic(root: Path, tokens_per_pack: int = 600_000, shards_per_pack:
 # ---- child process: one rank, some batches ------------------------------------------------------------------------
 
 def child(a) -> int:
-    from dataio import mix_loader as ml
-    L = ml.MixLoader(a.config, dp_rank=a.rank, dp_world=a.world, log_path=a.log or None)
+    from dataio.mixture import loader as ml
+    loader = ml.MixtureLoader(a.config, dp_rank=a.rank, dp_world=a.world, log_path=a.log or None)
     if a.state_in:
-        L.load_state_dict(json.loads(Path(a.state_in).read_text()))
-    start, rows, batch_sha = L.position, [], []
+        loader.load_state_dict(json.loads(Path(a.state_in).read_text()))
+    start, rows, batch_sha = loader.position, [], []
     for _ in range(a.batches):
-        b = L.next()
+        b = loader.next()
         rows.append([hashlib.sha256(r.numpy().tobytes()).hexdigest() for r in b])
         batch_sha.append(ml.batch_sha256(b))
     if a.state_out:
-        Path(a.state_out).write_text(json.dumps(L.state_dict(), sort_keys=True))
+        Path(a.state_out).write_text(json.dumps(loader.state_dict(), sort_keys=True))
     Path(a.result).write_text(json.dumps({"rank": a.rank, "world": a.world, "start": start, "rows": rows,
-                                          "batch_sha256": batch_sha, "state": L.state_dict()}))
+                                          "batch_sha256": batch_sha, "state": loader.state_dict()}))
     return 0
 
 
@@ -130,18 +132,18 @@ def global_digests(results: list) -> list:
 # ---- proofs -------------------------------------------------------------------------------------------------------
 
 def proof_contract(cfg: Path) -> dict:
-    env = dict(os.environ, G6_MIX_CONFIG=str(cfg), PYTHONPATH=str(PKG))
-    cli = subprocess.run([sys.executable, str(CONTRACT), "--factory", "dataio.mix_loader:contract_factory"],
+    env = dict(os.environ, G6_MIXTURE_CONFIG=str(cfg), PYTHONPATH=str(PKG))
+    cli = subprocess.run([sys.executable, str(CONTRACT), "--factory", "dataio.mixture:contract_factory"],
                          env=env, cwd=PKG, capture_output=True, text=True, timeout=1800)
     try:
         cli_out = json.loads(cli.stdout)
     except json.JSONDecodeError:
         cli_out = {"pass": False, "problems": [f"no JSON from the CLI: {cli.stdout[-400:]} {cli.stderr[-400:]}"]}
-    os.environ["G6_MIX_CONFIG"] = str(cfg)
+    os.environ["G6_MIXTURE_CONFIG"] = str(cfg)
     spec = importlib.util.spec_from_file_location("loader_contract", CONTRACT)
     lc = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(lc)
-    from dataio.mix_loader import contract_factory
+    from dataio.mixture import contract_factory
     by_world = {}
     for w in (1, 2, 4):
         probs = lc.check(contract_factory, world=w)
@@ -181,50 +183,62 @@ def _first_diff(got, ref):
     return next((i for i, (x, y) in enumerate(zip(got, ref)) if x != y), min(len(got), len(ref)))
 
 
-def proof_shares(cfg: Path, log: Path) -> dict:
-    from dataio import mix_loader as ml
-    L = ml.MixLoader(cfg)
+def proof_shares(cfg: Path, log: Path, tol_points: float = 0.25) -> dict:
+    """Shares from the composition log of run A. Pass: in every batch each always-on entry is within tol_points of
+    its share of the real tokens, and every pack is within its pool span ((pool + max_windows + 1) x loader tokens) of
+    its share of the tokens read. Reported: the measured per-batch error of each entry, lane shares, the fill."""
+    from dataio.mixture import loader as ml
+    loader = ml.MixtureLoader(cfg)
     lines = [json.loads(x) for x in log.read_text().splitlines()]
     head, body = lines[0], lines[1:]
     target: dict = {}
-    for p, w in L.weights.items():
-        target[L.tables[p].lane] = target.get(L.tables[p].lane, 0.0) + w
-    worst = dict.fromkeys(target, 0.0)
-    quota_ok = True
+    for p, w in loader.weights.items():
+        target[loader.tables[p].lane] = target.get(loader.tables[p].lane, 0.0) + w
+    got, lanes, total, positions, worst_pack, ok = {}, dict.fromkeys(target, 0), 0, 0, 0.0, True
+    err = {e["name"]: [] for e in head["always_on"]}
     for line in body:
-        st = bisect_stage(head["stages"], line["batch"])
-        quota_ok &= line["by_pack"] == head["quotas"][st]
-        for lane, share in target.items():
-            worst[lane] = max(worst[lane], abs(line["by_lane"].get(lane, 0) - share * line["tokens"]))
-    lanes_ok = all(v < 1 for v in worst.values())
-    return {"pass": bool(quota_ok and lanes_ok and len(body) > 0), "batches": len(body),
-            "by_pack_equals_quotas_every_batch": bool(quota_ok),
+        st = loader.stage(line["batch"])
+        tol = (loader.pool_size + loader.always_max + 1) * st.seq_len
+        total, positions = total + line["tokens"], positions + line["positions"]
+        for p, v in line["by_pack"].items():
+            got[p] = got.get(p, 0) + v
+        for p, w in loader.weights.items():
+            dev = abs(got.get(p, 0) - w * total)
+            worst_pack = max(worst_pack, dev / st.seq_len)
+            ok &= dev <= tol
+        for lane in target:
+            lanes[lane] += line["by_lane"].get(lane, 0)
+        for name, v in line["always_on"].items():
+            err[name].append(100 * (v["share"] - v["target"]))
+    worst = {k: round(max((abs(x) for x in v), default=0.0), 4) for k, v in err.items()}
+    ok &= all(v <= tol_points for v in worst.values())
+    return {"pass": bool(ok and len(body) > 0), "batches": len(body),
+            "fill": round(total / positions, 6) if positions else None,
+            "always_on": {e["name"]: {"target": e["share"], "worst_error_per_batch_points": worst[e["name"]],
+                                      "mean_error_points": round(sum(err[e["name"]]) / max(len(body), 1), 5)}
+                          for e in head["always_on"]},
             "lane_target_share": {k: round(v, 6) for k, v in sorted(target.items())},
-            "lane_worst_abs_error_tokens": {k: round(v, 4) for k, v in sorted(worst.items())},
-            "tolerance": "each lane and the Indic total within 1 token of tokens x target share, every batch"}
-
-
-def bisect_stage(stages: list, n: int) -> int:
-    i = 0
-    for k, s in enumerate(stages):
-        if s["from_batch"] <= n:
-            i = k
-    return i
+            "lane_share_over_run": {k: round(v / total, 6) for k, v in sorted(lanes.items())} if total else {},
+            "pack_worst_deviation_windows": round(worst_pack, 3),
+            "tolerance": f"each always-on entry within {tol_points:g} points of its share in every batch; each pack "
+                         "within (pool + max_windows + 1) x loader tokens of its share of the tokens read"}
 
 
 def environment(cfg: Path) -> dict:
     import numpy as np
     import torch
-    from dataio import mix_loader as ml
-    L = ml.MixLoader(cfg)
+    from dataio.mixture import loader as ml
+    loader = ml.MixtureLoader(cfg)
     git = lambda *a: subprocess.run(["git", *a], cwd=REPO, capture_output=True, text=True).stdout.strip()
     return {"date": time.strftime("%Y-%m-%d %H:%M:%S %z"), "python": platform.python_version(),
             "numpy": np.__version__, "torch": torch.__version__, "platform": platform.platform(),
             "git_head": git("rev-parse", "HEAD"), "git_dirty_files": len(git("status", "--porcelain").splitlines()),
             "config": str(cfg), "config_sha256": hashlib.sha256(cfg.read_bytes()).hexdigest(),
-            "algo": ml.ALGO, "manifest": L.manifest, "mix": L.mix, "packing": L.packing,
-            "stages": L.header()["stages"], "packs_read": len(L.packs), "batches_allowed": L.header()["batches_allowed"],
-            "limit": L.limit_reason, "weights_file": L.weights_file, "sources_file": L.sources_file, "notes": L.notes}
+            "manifest": loader.manifest, "config_sha256": loader.config_sha256, "packing": loader.packing,
+            "byte_table": loader.byte_table,
+            "stages": loader.header()["stages"], "packs_read": len(loader.packs),
+            "always_on": loader.always_on, "weights_file": loader.weights_file, "sources_file": loader.sources_file,
+            "notes": loader.notes}
 
 
 def main(argv=None) -> int:
@@ -255,10 +269,11 @@ def main(argv=None) -> int:
     out = Path(a.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     cfg = Path(a.config).resolve()
-    report = {"schema": "g6-loader-proofs-v1"}
+    report = {}
     if a.synthetic:
         root = Path(a.synthetic).resolve()
-        report["synthetic"] = write_synthetic(root, a.tokens_per_pack)
+        sc = yaml.safe_load(cfg.read_text())["shards"]
+        report["synthetic"] = write_synthetic(root, sc["tokenizer_sha256"], int(sc["eos_id"]), a.tokens_per_pack)
         os.environ["G6_SHARD_ROOT"] = str(root)
     elif not os.environ.get("G6_SHARD_ROOT"):
         ap.error("set G6_SHARD_ROOT or pass --synthetic")
