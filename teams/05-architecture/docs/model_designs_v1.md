@@ -5,9 +5,25 @@
 **The two designs, named up front so a reader knows what this file is about:**
 
 - **A1 — a design example at the 30 B brief.** `d=3072, L=32, E=128, top-8, d_ex=768, head dim 128` →
-  **29.71 B total / 2.53 B active (8.5 %)**, 64.6 GB fp32 per GPU with Muon resident, **fits** 8×80 GB.
+  **29.73 B total / 2.55 B active (8.6 %)**, 64.6 GB fp32 per GPU with Muon resident, **fits** 8×80 GB.
 - **B3 — a design example at the 100 B brief.** `d=4096, L=40, E=256, top-6, d_ex=768, n_head=32, head dim 128` →
-  **98.33 B / 3.96 B (4.0 %)**, 167.5 GB resident, **does not fit** 8×80 GB in FP32; needs bf16 and offload.
+  **98.38 B / 4.01 B (4.1 %)**, 167.6 GB resident, **does not fit** 8×80 GB in FP32; needs bf16 and offload.
+
+**Counts verified against `harness/sizing.py` (29 Nov, after @asraj's evidence-list check).** The first version of
+this note was wrong, and the evidence list caught it. My script omitted three groups the toolkit counts: the KAS head's
+`β + V + 64V + 64d` terms, the two per-block RMSNorms plus the final one, and the router. It also used `V = 152064`
+where `sizing.py` uses `131072`.
+
+Corrected, the two now agree **to the parameter**:
+
+| Design | earlier (wrong) | **verified** | `sizing.py` |
+|---|---|---|---|
+| A1 | 29.71 B / 2.53 B (8.5 %) | **29.73 B / 2.55 B (8.6 %)** | 29,729,754,145 / 2,550,664,225 — identical |
+| B3 | 98.33 B / 3.96 B (4.0 %) | **98.38 B / 4.01 B (4.1 %)** | 98,382,319,649 / 4,010,479,649 — identical |
+
+Checked by running both counters on the same shapes and asserting equality on the exact integers, not by comparing
+rounded billions. The conclusions are unchanged: **B3 still does not fit 8×80 GB in FP32**, and **B3's 4.1 % is
+still outside the brief's 2–3 % active band.**
 
 **Neither is a production size.** The brief asks for a 30 B design and a 100 B design; these are worked examples of
 each. A plan does not name a production scale — TSAI sets that, and Shivanshu holds the model-size recommendation
@@ -29,8 +45,8 @@ Muon's single 4 B/param buffer:
 
 | Design | total | fp32 resident | fp32 + optimizer offload | bf16 + optimizer offload |
 |---|---:|---:|---:|---:|
-| **A1** | 29.71 B | **64.6 GB** ✅ | 49.7 GB ✅ | 34.9 GB ✅ |
-| **B3** | 98.33 B | **167.5 GB** ❌ | **118.3 GB** ❌ | 69.2 GB ✅ |
+| **A1** | 29.73 B | **64.6 GB** ✅ | 49.7 GB ✅ | 34.9 GB ✅ |
+| **B3** | 98.38 B | **167.6 GB** ❌ | **118.4 GB** ❌ | 69.2 GB ✅ |
 
 **A1 fits as-is. B3 fits only if weights and gradients are bf16 *and* the optimizer state is offloaded to host
 memory, which needs 393 GB of CPU RAM** (785 GB with AdamW). Optimizer offload alone is *not* sufficient — the
@@ -69,7 +85,7 @@ design, so the recommendation is deliberately shaped differently.
 | expert width | 768 |
 | shared experts | 0 |
 | vocab | 131,072 (p1536) |
-| **total / active** | **29.71 B / 2.53 B (8.5 %)** — G5 sizing formula |
+| **total / active** | **29.73 B / 2.55 B (8.6 %)** — G5 sizing formula |
 | D_crit at W=3072 | 34 → **L/D_crit = 0.93** (just inside) |
 | memory/GPU | **64.6 GB fp32 resident** (was 50.1 GB under the wrong bf16 assumption) |
 
@@ -83,7 +99,7 @@ not, that is a publishable negative result and the brief explicitly asks for tho
 
 | | shape | total / active | act % | D_crit | L/D_crit | mem/GPU | what it tests |
 |---|---|---|---|---|---|---|---|
-| **A3** | d=2560, L=40, E=128, k=8, d_ex=768 | 30.84 B / 2.53 B | 8.2 | 32 | 1.27 | 66.3 GB | a middle point between A1 and Qwen3's shape |
+| **A3** | d=2560, L=40, E=128, k=8, d_ex=768 | 30.84 B / 2.55 B | 8.2 | 32 | 1.27 | 66.3 GB | a middle point between A1 and Qwen3's shape |
 
 **Experts per GPU (constraint: expert count divides evenly over 8):**
 `E=64 → 8/GPU`, `E=96 → 12`, `E=128 → 16`, `E=192 → 24`, `E=256 → 32`, `E=384 → 48`, `E=512 → 64`. All three
@@ -105,7 +121,7 @@ designs use E ∈ {64, 128}, both divisible.
 | expert width | 768 |
 | shared experts | 0 |
 | vocab | 131,072 |
-| **total / active** | **98.33 B / 3.96 B (4.0 %)** — G5 sizing formula, **head dim 128** (`n_head=32`) |
+| **total / active** | **98.38 B / 4.01 B (4.1 %)** — G5 sizing formula, **head dim 128** (`n_head=32`) |
 | D_crit at W=4096 | 39 → **L/D_crit = 1.03** |
 | memory/GPU | **167.2 GB fp32 resident** ❌; **118.2 GB with the optimizer offloaded** ❌; **69.1 GB only if weights and grads are bf16** ✅ |
 | CPU RAM for optimizer | **393 GB** (Muon) / 785 GB (AdamW) |
@@ -121,11 +137,11 @@ inactive.
 **So design (b) is presented at 3.9 % active, which is *above* the brief's 2–3 % band — stated rather than hidden.**
 If 2–3 % is mandatory, the honest alternative is the Qwen3-Next shape (d=2048, 512 experts, k=10 → 78.5 B /
 2.73 B = 3.5 %), which is closer to the target but is again a copy of an existing model. **On the corrected KAS
-sizing, B3's active ratio is 3.96 B of 98.33 B.**
+sizing, B3's active ratio is 4.01 B of 98.38 B.**
 
 | | shape | total / active | act % | D_crit | L/D_crit | mem w/ offload | CPU RAM |
 |---|---|---|---|---|---|---|---|
-| **B3 (recommended)** | d=4096, L=40, E=256, k=6, d_ex=768, **head dim 128** (`n_head=32`) | 98.33 B / 3.96 B | 4.0 | 39 | 1.03 | bf16 offload only: 69.2 GB ✅ | 393 GB |
+| **B3 (recommended)** | d=4096, L=40, E=256, k=6, d_ex=768, **head dim 128** (`n_head=32`) | 98.38 B / 4.01 B | 4.0 | 39 | 1.03 | bf16 offload only: 69.2 GB ✅ | 393 GB |
 | B2 | d=3072, L=64, E=256, k=6, d_ex=1024 | 157.84 B / 6.85 B | 4.3 | 34 | 1.88 | 98.9 GB ❌ | 631 GB |
 | B1 | d=4096, L=48, E=256, k=6, d_ex=1280 | 197.43 B / 8.69 B | 4.4 | 39 | 1.23 | 118.7 GB ❌ | 790 GB |
 
@@ -161,7 +177,7 @@ be checked against it.
   unchanged. A1 is placed inside it deliberately; that is a bet, and it is falsifiable.
 - The head dim is **derived as `d // n_head`** (`model.py`, `GQA.__init__`), not chosen. Both designs land on
   **128**: A1 is `4096/32` and B3 uses `n_head=32` so `4096 // 32 = 128`. An earlier revision of this note said B3
-  was head dim 64 (98.85 B); that was wrong and is corrected here — B3 is **98.33 B / 3.96 B**.
+  was head dim 64 (98.85 B); that was wrong and is corrected here — B3 is **98.38 B / 4.01 B**.
 
 ---
 
@@ -188,8 +204,8 @@ python teams/05-architecture/scripts/model_design_search.py
 `model_design_search.py` needs no downloads. Measured on `tanmays369`, Apple M1 Pro, 32 GB, macOS 26.6.2,
 Python 3.12.9, 29 Nov 2026: study table reproduces Qwen3-30B-A3B `30.21 B / 3.03 B`, DeepSeek-V3
 `671.12 B / 37.64 B`, GLM-4.5 `351.95 B / 32.78 B` — matching the published figures, which is the check that
-the formula is right. Design table reproduces A1 `29.71 B / 2.53 B` (64.6 GB fp32 resident, fits) and B3
-`98.33 B / 3.96 B` (167.5 GB resident, 118.3 GB offloaded — does not fit 8×80 GB without bf16).
+the formula is right. Design table reproduces A1 `29.73 B / 2.55 B` (64.6 GB fp32 resident, fits) and B3
+`98.38 B / 4.01 B` (167.6 GB resident, 118.4 GB offloaded — does not fit 8×80 GB without bf16).
 
 **Measured vs estimate:** every parameter count and memory figure here is **computed from config**, not measured on
 a GPU. The one measured input is the 20 GB activation reserve, which is an assumption, not a measurement.

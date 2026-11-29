@@ -23,16 +23,27 @@ import math
 
 NGPU, GPU_GB, GB = 8, 80, 1e9
 KAS_WIDTH = 2048          # the fixed KAS V2 codec width
+KAS_RANK = 64             # KASHead tok_u / tok_c rank (harness/sizing.py)
+KAS_BETA = 33             # KASHead scalar terms (harness/sizing.py)
+VOCAB = 131072            # the toolkit default in harness/sizing.py (p1536 vocab at Gate 2)
 
 
 def params(d, L, E, k, d_ex, n_head, n_kv):
     """(total, active, two_d) for one design. head_dim is derived, as model.py does."""
     hd = d // n_head
-    emb_head = 2 * d * KAS_WIDTH                     # KAS input projection + head
+    # KAS V2, counted as harness/sizing.py does (it is validated against the real model in #821):
+    #   input  KASInput.projection            = 2048 * d
+    #   head   KASHead: 2048 * d + beta + V + 64*V + 64*d   (tok_u rank 64, tok_c over the vocab)
+    # An earlier version of this script used only 2 * d * 2048, which undercounted by V + 64V + 64d + beta.
+    emb_head = (KAS_WIDTH * d) + (KAS_WIDTH * d + KAS_BETA + VOCAB + KAS_RANK * VOCAB + KAS_RANK * d)
     attn = d * hd * n_head * 2 + d * hd * n_kv * 2   # q,o at n_head; k,v at n_kv
     per_expert = 3 * d * d_ex
-    total = emb_head + L * attn + L * E * per_expert
-    active = emb_head + L * attn + L * k * per_expert
+    # Two RMSNorm per block plus the final one, and the router, are separate groups in
+    # harness/sizing.py and were missing here: L * 2 * d + d and L * d * E.
+    norms = L * 2 * d + d
+    router = L * d * E
+    total = emb_head + norms + router + L * attn + L * E * per_expert
+    active = emb_head + norms + router + L * attn + L * k * per_expert
     return total, active, total - emb_head
 
 
