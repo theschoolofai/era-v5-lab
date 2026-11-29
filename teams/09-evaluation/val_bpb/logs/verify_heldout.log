@@ -1,0 +1,43 @@
+pack                            rows   text bytes  result
+cadj-commits                     826    1,549,806  PASS
+cadj-notebooks                   169    1,379,992  PASS
+cadj-stackexchange               409    1,371,886  PASS
+code-cpp                         613    3,814,681  PASS
+code-go                          872    3,544,872  PASS
+code-java                        847    3,359,568  PASS
+code-js-ts                      1234    3,731,529  PASS
+code-python                      718    3,385,804  PASS
+code-rust                        612    3,958,724  PASS
+en-dclm                          608    3,264,636  PASS
+en-fineweb-edu                   732    3,466,386  PASS
+en-nemotroncc                    954    3,927,226  PASS
+en-nemotroncc-synth             1975    3,308,100  PASS
+ind-bn-fw2                       112      780,940  PASS
+ind-bn-sangraha-v                102      823,190  PASS
+ind-gu-fw2                       239    1,348,910  PASS
+ind-hi-fw2                       132      754,534  PASS
+ind-hi-hplt                       95      777,572  PASS
+ind-hi-indiccorp                1094      787,772  PASS
+ind-hi-sangraha-s                 88      778,667  PASS
+ind-hi-sangraha-v                122      606,388  PASS
+ind-kn-fw2                        82      479,062  PASS
+ind-kn-sangraha-s                 53      423,013  PASS
+ind-kn-sangraha-v                 89      430,674  PASS
+ind-ml-fw2                       185    1,174,302  PASS
+ind-mr-fw2                        95      491,167  PASS
+ind-mr-sangraha-v                127      740,318  PASS
+ind-or-fw2                       328    1,265,224  PASS
+ind-sa-fw2                        55      766,547  PASS
+ind-ta-fw2                        58      373,897  PASS
+ind-ta-sangraha-s                 36      590,351  PASS
+ind-ta-sangraha-v                 65      424,191  PASS
+ind-te-fw2                        59      382,539  PASS
+ind-te-sangraha-s                 47      280,086  PASS
+ind-te-sangraha-v                 83      405,811  PASS
+math-finemath                    312    1,483,525  PASS
+math-megamath                    169    1,139,759  PASS
+sci-finepdfs                      63      851,970  PASS
+
+Packs expected: 38, found: 38
+Total: 14,459 docs, 58,423,619 text bytes (manifest: 14,459 docs, 58.4 MB of text)
+ALL HELD-OUT PARTS MATCH THE MANIFEST
