@@ -104,3 +104,11 @@ active with an explicit replication/sharding policy. Neither distributed dispatc
 nor changed-world-size optimizer resharding is established by our single-GPU
 per-seed tests. These paths therefore remain design proposals with no production
 launch configuration or memory/throughput acceptance claimed.
+
+## Recovery evidence update
+
+Eight trained-endpoint engineering SIGKILL/replay comparisons now pass on Kaggle;
+see [TRAINED_RECOVERY_RESULTS.md](TRAINED_RECOVERY_RESULTS.md). They supersede
+the pending trained-state engineering test entries above within that exact scope.
+Historical trajectory recovery, routing-window recovery, conversion interrupted
+mid-write and distributed/native-trainer integration remain separate claims.

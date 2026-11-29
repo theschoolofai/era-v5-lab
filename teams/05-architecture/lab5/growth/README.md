@@ -177,3 +177,11 @@ hard-kill replay. See GPU_RUNTIME_QUALIFICATION.md.
 Exact #919 GPU qualification also passes on Kaggle Torch 2.11.0+cu130/T4:
 22 selected checkpoint tests plus 15 CUDA guard regressions. Evidence is under
 `evidence/kaggle-919-qualification/`. Trained-stage hard-kill recovery is pending.
+
+## Trained-state recovery result
+
+[Eight trained-state SIGKILL recovery comparisons pass](TRAINED_RECOVERY_RESULTS.md),
+covering dense, MoE, terminal-depth and expanded-expert endpoints on both seeds.
+Scope: separate six-update engineering continuations on Kaggle, not historical
+trajectory replay, full native-trainer/G7 DCP integration or distributed recovery.
+Protected routing and full-budget quality evidence remain unfinished.

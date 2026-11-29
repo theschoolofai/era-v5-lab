@@ -1,0 +1,69 @@
+{
+  "device": "cuda",
+  "checkpoint_root": "/",
+  "data_root": "/kaggle/input/notebooks/udisinghania98/notebook66053f1ba3/g5-dt3-screen",
+  "schedule": {
+    "steps": 6,
+    "warmup_steps": 2
+  },
+  "kill_after_step": 2,
+  "checkpoints": [
+    {
+      "stage": "dense",
+      "seed": 1234,
+      "path": "kaggle/input/notebooks/udisinghania98/notebook66053f1ba3/g5-dt3-screen/screen-state/runs/1234/dense-s1234/attempts/0027/checkpoint.pt",
+      "sha256": "b4bea14e006004a631bf6697bad9ba3c081c85353550d9895bc1df036373547a",
+      "original_output_path": "g5-dt3-screen/screen-state/runs/1234/dense-s1234/attempts/0027/checkpoint.pt"
+    },
+    {
+      "stage": "moe",
+      "seed": 1234,
+      "path": "kaggle/input/notebooks/udisinghania98/notebook66053f1ba3/g5-dt3-screen/screen-state/runs/1234/moe-s1234/attempts/0005/checkpoint.pt",
+      "sha256": "1db2d8e278b8aabf01671f5fca6a2116f1f1e7c5c60b972130eda72219dcea12",
+      "original_output_path": "g5-dt3-screen/screen-state/runs/1234/moe-s1234/attempts/0005/checkpoint.pt"
+    },
+    {
+      "stage": "depth_terminal",
+      "seed": 1234,
+      "path": "kaggle/input/notebooks/udisinghania98/notebook66053f1ba3/g5-dt3-screen/screen-state/runs/1234/depth_terminal-s1234/attempts/0005/checkpoint.pt",
+      "sha256": "bf15744324f95759cce9730884c4382e8d82e52893d10b37f914dc2785900531",
+      "original_output_path": "g5-dt3-screen/screen-state/runs/1234/depth_terminal-s1234/attempts/0005/checkpoint.pt"
+    },
+    {
+      "stage": "experts",
+      "seed": 1234,
+      "path": "kaggle/input/notebooks/udisinghania98/notebook66053f1ba3/g5-dt3-screen/screen-state/runs/1234/experts-s1234/attempts/0005/checkpoint.pt",
+      "sha256": "75f0a047bb12502e96e046469ba301f82b0480aec5005845b39c8f4005439916",
+      "original_output_path": "g5-dt3-screen/screen-state/runs/1234/experts-s1234/attempts/0005/checkpoint.pt"
+    },
+    {
+      "stage": "dense",
+      "seed": 1235,
+      "path": "kaggle/input/notebooks/udisinghania98/notebook66053f1ba3/g5-dt3-screen/screen-state/runs/1235/dense-s1235/attempts/0027/checkpoint.pt",
+      "sha256": "47a3638288ba49030f85c98d295fb1b75fc76bec6ae18b39e18c45ea9505c7f9",
+      "original_output_path": "g5-dt3-screen/screen-state/runs/1235/dense-s1235/attempts/0027/checkpoint.pt"
+    },
+    {
+      "stage": "moe",
+      "seed": 1235,
+      "path": "kaggle/input/notebooks/udisinghania98/notebook66053f1ba3/g5-dt3-screen/screen-state/runs/1235/moe-s1235/attempts/0005/checkpoint.pt",
+      "sha256": "39160ff85a30cbc206364a6aebef526268bdd3080f7649360f5dd0dc17506b4e",
+      "original_output_path": "g5-dt3-screen/screen-state/runs/1235/moe-s1235/attempts/0005/checkpoint.pt"
+    },
+    {
+      "stage": "depth_terminal",
+      "seed": 1235,
+      "path": "kaggle/input/notebooks/udisinghania98/notebook66053f1ba3/g5-dt3-screen/screen-state/runs/1235/depth_terminal-s1235/attempts/0005/checkpoint.pt",
+      "sha256": "16a2864ce4b6754b67b8d3101169988be2dbbac6bd7de19ce3f3520bdc8f225a",
+      "original_output_path": "g5-dt3-screen/screen-state/runs/1235/depth_terminal-s1235/attempts/0005/checkpoint.pt"
+    },
+    {
+      "stage": "experts",
+      "seed": 1235,
+      "path": "kaggle/input/notebooks/udisinghania98/notebook66053f1ba3/g5-dt3-screen/screen-state/runs/1235/experts-s1235/attempts/0005/checkpoint.pt",
+      "sha256": "05e2487c00c932432f5b16805e0c04d6e456949e7eb6290f35858e98c6b75c7d",
+      "original_output_path": "g5-dt3-screen/screen-state/runs/1235/experts-s1235/attempts/0005/checkpoint.pt"
+    }
+  ],
+  "scope": "New engineering continuation from trained weights and momentum; immutable original inputs"
+}
