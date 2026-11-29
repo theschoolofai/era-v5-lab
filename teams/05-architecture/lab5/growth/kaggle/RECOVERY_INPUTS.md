@@ -23,8 +23,27 @@ cannot extract it remotely. Attach that saved notebook output to a fresh Kaggle
 session and retrieve/extract the selected files there, without rerunning training.
 Do not reset the original study or alter its frozen identity for qualification.
 
-The eight trained checkpoints are not yet present locally. A per-stage SIGKILL
+The eight trained checkpoints are now present locally and all SHA256 hashes
+match their completion receipts. Saved steps match and every checkpoint contains
+nonzero Muon buffers, sampler state and growth identity. Both optimizer learning
+rates are zero at these completed WSD endpoints. See
+`../evidence/trained-checkpoint-inputs/`. A per-stage SIGKILL
 runner and exact interrupted/uninterrupted continuations must be validated against
 them before claiming trained recovery. Replays need new isolated output namespaces;
 additional updates are engineering recovery cost, never added to original
 scientific exposure. Preserve source weights and ordinary-resume schedules.
+
+
+## Avoid a zero-learning-rate replay
+
+A replay past a completed endpoint at LR zero does not establish meaningful
+training-update recovery. Create a separate engineering continuation from each
+trained checkpoint with an explicitly declared nonzero schedule and preserved
+optimizer momentum. Freeze that new continuation before its paired interrupted
+and uninterrupted branches. Restore ordinary-resume schedule position exactly;
+never restart the continuation's LR reset after a crash. Keep all original study
+inputs/checkpoints immutable and report extra updates as recovery-test cost.
+This tests recovery from trained state, not an interruption inside the historical
+screening trajectory. Testing that historical trajectory requires an earlier
+checkpoint that still has remaining nonzero-LR updates. No recovery PASS is
+claimed by payload verification alone.
