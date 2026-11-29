@@ -15,6 +15,9 @@ size computes the same rows (mix_design.md, "The sampler"):
              (k + 1/2) / rows_l of the way through the run, and the rows are taken in the order they are due (on a
              clock of one tick per row; ties go in LANES order). Each lane gets exactly train.lane_rows[l] rows, spread
              evenly: any n consecutive rows (a batch) hold n x share of each lane to within about 2 rows.
+             With train.exact_lane (default indic): first that lane against all the others together, in due order, so
+             any n consecutive rows hold floor or ceil of n x its share (8% of a 512-row batch: 40 or 41 rows; tested
+             for every batch of 16 to 1,000 rows); then the other lanes share the rest of the rows in due order.
   2. pack    The same, inside the lane: its rows are shared out between its packs (train.resolved) in due order.
   3. window  The pack's k-th row is in epoch e = k // windows_p and reads window perm_e(k % windows_p), perm_e a keyed
              permutation of 0 .. windows_p - 1 (seed, pack_id, e): every window once per epoch, in another order each
@@ -138,11 +141,32 @@ class Plan:
             if packs:
                 self.lanes.append((lane, packs))
         self.lane_counts = [sum(p["rows"] for p in packs) for _, packs in self.lanes]
+        names = [lane for lane, _ in self.lanes]
+        exact = mix["train"].get("exact_lane")
+        self.exact = names.index(exact) if exact in names else None
+
+    def lane_rows(self, start, n):
+        """(lane index, k) of rows start .. start + n - 1: the k-th row of that lane. With an exact lane: first that
+        lane against all the others together, then the others among themselves, each in due order."""
+        if self.exact is None:
+            return due_order(self.lane_counts, start, n)
+        rest = [i for i in range(len(self.lanes)) if i != self.exact]
+        top = due_order([self.lane_counts[self.exact], sum(self.lane_counts[i] for i in rest)], start, n)
+        others = [j for q, j in top if q == 1]
+        inside = iter(due_order([self.lane_counts[i] for i in rest], others[0], len(others)) if others else [])
+        out = []
+        for q, j in top:
+            if q == 0:
+                out.append((self.exact, j))
+            else:
+                i, k = next(inside)
+                out.append((rest[i], k))
+        return out
 
     def rows(self, start, n):
         if start < 0 or n < 0 or start + n > self.rows_total:
             raise IndexError(f"rows {start} .. {start + n - 1}: the mix has {self.rows_total} rows")
-        by_lane = due_order(self.lane_counts, start, n)
+        by_lane = self.lane_rows(start, n)
         inside = {}
         for li in sorted({li for li, _ in by_lane}):
             mine = [j for l2, j in by_lane if l2 == li]  # consecutive: j0, j0 + 1, ...
@@ -272,10 +296,12 @@ def summary(mix, n, batch_rows):
     rows = plan.rows(0, n)
     lanes, packs, reads, worst = Counter(), Counter(), Counter(), Counter()
     share = {lane: c / plan.rows_total for (lane, _), c in zip(plan.lanes, plan.lane_counts)}
+    span = {lane: [batch_rows, 0] for lane in share}  # fewest and most rows of the lane in one batch
     for b in range(0, n - batch_rows + 1, batch_rows):
         got = Counter(r.lane for r in rows[b:b + batch_rows])
         for lane in share:
             worst[lane] = max(worst[lane], abs(got[lane] - batch_rows * share[lane]))
+            span[lane] = [min(span[lane][0], got[lane]), max(span[lane][1], got[lane])]
     for r in rows:
         lanes[r.lane] += 1
         packs[r.pack_id] += 1
@@ -284,8 +310,10 @@ def summary(mix, n, batch_rows):
     for (pid, _), c in reads.items():
         most[pid] = max(most[pid], c)
     return {"mix_id": mix["mix_id"], "rows": n, "of": plan.rows_total, "batch_rows": batch_rows,
+            "exact_lane": t.get("exact_lane"),
             "lanes": {lane: {"planned": round(share[lane], 6), "realized": round(lanes[lane] / n, 6),
-                             "most_off_in_a_batch": round(worst[lane], 3)} for lane in share},
+                             "most_off_in_a_batch": round(worst[lane], 3), "rows_in_a_batch": span[lane]}
+                      for lane in share},
             "packs": {p["pack_id"]: {"planned_rows": p["rows"], "rows": packs[p["pack_id"]], "windows": p["windows"],
                                      "most_reads_of_a_window": most[p["pack_id"]], "epochs_planned": p["epochs"]}
                       for p in t["resolved"]}}

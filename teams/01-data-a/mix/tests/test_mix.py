@@ -6,6 +6,7 @@ base being the shard's own, so a row's first token says which shard and offset i
 import hashlib
 import json
 import random
+import textwrap
 import sys
 from collections import Counter
 from fractions import Fraction
@@ -189,7 +190,8 @@ def test_check_mix_refuses_an_edited_mix(shards):
                  lambda m: m["shards"][0].update(payload_sha256="00" * 32),
                  lambda m: m["shards"].pop(),
                  lambda m: m["train"]["resolved"].reverse(),
-                 lambda m: m["train"].update(max_epochs=1)):
+                 lambda m: m["train"].update(max_epochs=1),
+                 lambda m: m["train"].update(exact_lane="general_language")):
         bad = json.loads(json.dumps(mix))
         edit(bad)
         with pytest.raises(mm.Refused):
@@ -209,7 +211,95 @@ def test_cli(shards, tmp_path, capsys):
     assert not (tmp_path / "no.json").exists()
 
 
+def test_lane_caps(shards):
+    caps = make(shards)["train"]["lane_caps"]
+    rows = 40_000 // SEQ
+    assert caps["math"] == round(4 * 99 / rows, 6)  # math-a: 1,599 // 16 = 99 windows
+    assert caps["code"] == round(4 * (187 + 156 + 62) / rows, 6)
+    with pytest.raises(mm.Refused, match=r"lane math can take at most 0\.1584 at this budget \(weight 0\.17\)"):
+        make(shards, spec(lanes=dict(LANES, math=0.17, english=0.35)))
+    assert make(shards, spec(lanes=dict(LANES, math=0.158, english=0.362)))["train"]["lane_rows"]["math"] == 395
+    weighted = make(shards, spec(packs={"ind-b": 3.0}))["train"]["lane_caps"]  # the most weighted pack binds
+    assert weighted["indic"] == round(4 * (62 + 3 * 93) / 3 / rows, 6)
+
+
+W1 = textwrap.dedent("""\
+    # D6 proxy-run mix W1 (the format of #1046's mix/weights/*.yaml)
+    name: W1
+    lanes:
+      english: .335
+      code: .292
+      code-adjacent: .100
+      math: .148
+      science: .045
+      indic: .08
+    """)
+
+
+def test_weights_file(shards, tmp_path, capsys):
+    pytest.importorskip("yaml")
+    path = tmp_path / "W1.yaml"
+    path.write_text(W1, encoding="utf-8")
+    s = spec(tokens=20_000)
+    del s["train"]["lanes"]
+    w = mm.read_weights(path)
+    mix = make(shards, s, weights=w)
+    assert mix["train"]["lanes"] == {"english": 0.335, "code": 0.292, "code-adjacent": 0.1, "math": 0.148,
+                                     "science": 0.045, "indic": 0.08}
+    assert mix["train"]["weights_file"] == {"name": "W1", "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    assert mix["train"]["lane_rows"]["indic"] == 100  # 0.08 x 1,250
+    with pytest.raises(mm.Refused, match="not both"):
+        make(shards, spec(tokens=20_000), weights=w)
+    path.write_text(W1 + "exclude_packs: [ind-b]\n", encoding="utf-8")
+    assert "ind-b" not in packs(make(shards, s, weights=mm.read_weights(path)))
+    path.write_text(W1 + "indic_split: indic_share_v1.csv\n", encoding="utf-8")
+    with pytest.raises(mm.Refused, match="indic_split"):
+        mm.read_weights(path)
+    path.write_text(W1, encoding="utf-8")
+    sp, out = tmp_path / "spec.json", tmp_path / "mix.json"
+    sp.write_text(json.dumps(s))
+    assert mm.main(["--spec", str(sp), "--weights", str(path), "--shards", str(shards), "--out", str(out),
+                    "--print"]) == 0
+    printed = capsys.readouterr().out
+    assert "weights file W1" in printed and "| indic | 0.08 | 100 |" in printed
+
+
+def test_exact_lane_setting(shards):
+    assert make(shards)["train"]["exact_lane"] == "indic"
+    off = make(shards, spec(exact_lane=None))
+    assert off["train"]["exact_lane"] is None and ml.Plan(off).exact is None
+    assert make(shards, spec(exact_lane="math"))["train"]["exact_lane"] == "math"
+    assert make(shards, spec(lanes=dict(LANES, indic=0.0, english=0.48)))["train"]["exact_lane"] is None
+    with pytest.raises(mm.Refused, match="exact_lane"):
+        make(shards, spec(exact_lane="general_language"))
+
+
 # --- the order ------------------------------------------------------------------------------------------------------------
+
+def floor_or_ceil(got, n, part, total):
+    return n * part // total <= got <= -(-n * part // total)
+
+
+def test_two_items_in_due_order_are_floor_or_ceil_in_every_window():
+    rng = random.Random(5)
+    for _ in range(40):
+        total = rng.randint(50, 20_000)
+        a = rng.randint(1, total - 1)
+        full = [q for q, _ in ml.due_order([a, total - a], 0, total)]
+        for n in (7, 64, 512):
+            for s in range(0, max(0, total - n), max(1, (total - n) // 200)):
+                assert floor_or_ceil(full[s:s + n].count(0), n, a, total)
+
+
+def test_the_exact_lane_is_floor_or_ceil_in_every_batch(shards):
+    mix = make(shards)
+    plan = ml.Plan(mix)
+    lanes = [r.lane for r in plan.rows(0, plan.rows_total)]
+    indic = mix["train"]["lane_rows"]["indic"]
+    for n in (8, 16, 64, 100):
+        for s in range(0, plan.rows_total - n + 1):
+            assert floor_or_ceil(lanes[s:s + n].count("indic"), n, indic, plan.rows_total)
+    assert Counter(lanes) == Counter(mix["train"]["lane_rows"])  # every lane still gets exactly its rows
 
 def test_due_order_exact_counts_and_any_start():
     rng = random.Random(3)
@@ -349,6 +439,8 @@ def test_summary_and_cli(shards, tmp_path, capsys):
         assert got["rows"] == p["rows"] and got["most_reads_of_a_window"] == -(-p["rows"] // p["windows"])
     for lane in s["lanes"].values():
         assert lane["realized"] == pytest.approx(lane["planned"], abs=1e-6) and lane["most_off_in_a_batch"] < 2
+    assert s["exact_lane"] == "indic"
+    assert s["lanes"]["indic"]["rows_in_a_batch"] == [5, 6]  # 64 x 200 / 2,500 = 5.12
     assert ml.main(["--mix", str(out), "--rows", "0", "3"]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 3 and json.loads(lines[0])["row"] == 0

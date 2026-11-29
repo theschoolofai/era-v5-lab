@@ -247,7 +247,9 @@ A mix (lane weights, repeats per pack, the validation shards) is its own file, `
 `mix/make_mix.py` from a spec and the shard folders; the shard manifests are not changed, they carry what a mix selects
 on (`pack_id`, `capability_lane`, `split`, `token_count`, `payload_sha256`, `tokenizer_sha256`). A new mix is a new mix
 file over the same shards. `mix/mix_loader.py` applies it at read time: every row is a function of its global number
-(lane and pack in due order, window by a keyed permutation per epoch), and `MixLoader` passes `ckpt/loader_contract.py`.
+(lane and pack in due order, window by a keyed permutation per epoch; Indic at the floor or ceiling of 8% of every
+batch), and `MixLoader` passes `ckpt/loader_contract.py`. D6's weights files (`mix/weights/*.yaml`) become mix files
+with `make_mix.py --weights`.
 Mix files sit beside the release, not in it: `SHA256SUMS` does not change for a new mix. Format, rules and sampler:
 `mix/mix_design.md`; evidence: `jobs/logs/2026-11-30-d4-mix/`.
 
