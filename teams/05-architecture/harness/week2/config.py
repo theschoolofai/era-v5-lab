@@ -195,6 +195,7 @@ def load_runtime(arm_path, runtime_path=None):
             "route_sample_steps",
             "aux_loss_weight",
             "route_sample_bias",
+            "gate_over_chosen",
         ],
         "lead model.moe",
     )
@@ -505,10 +506,22 @@ def validate(c):
     if o.get("name") == "adamw" and o.get("router_on_muon"):
         errors.append("router_on_muon set on an AdamW arm would be ignored")
     for k in ("skip_zero_grad", "mask_idle_rows"):
-        if k in o and type(o[k]) is not bool:
-            errors.append("optim." + k + " must be true or false")
+        if k in o and type(o[k]) is not bool and not (k == "mask_idle_rows" and o[k] == "exact"):
+            errors.append("optim." + k + (" must be true, false or exact" if k == "mask_idle_rows" else " must be true or false"))
         elif o.get(k) and o.get("name") != "muon":
             errors.append("optim." + k + " applies to Muon only")
+    goc = e.get("gate_over_chosen")
+    if goc is not None and type(goc) is not bool:
+        errors.append("model.moe.gate_over_chosen must be true or false")
+    if o.get("mask_idle_rows") == "exact" and goc is not True:
+        # Without it the router rows of unchosen experts keep rounding-level gradients and are never masked.
+        errors.append("optim.mask_idle_rows exact needs model.moe.gate_over_chosen true")
+    if o.get("mask_idle_rows") == "exact" and o.get("skip_zero_grad") is not True:
+        # A7x masks rows of the routers only; an idle expert's all-zero matrices need #919's guard.
+        errors.append("optim.mask_idle_rows exact needs optim.skip_zero_grad true")
+    if o.get("mask_idle_rows") == "exact" and o.get("router_on_muon", True) is not True:
+        # The exact mask acts on the routers' Muon rows; a router on AdamW would leave it with nothing to do.
+        errors.append("optim.mask_idle_rows exact needs the router on Muon (optim.router_on_muon true)")
     tst = r.get("tst")
     if tst is not None and type(tst) is not bool:
         errors.append("run.tst must be true or false")

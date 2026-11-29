@@ -1,0 +1,13 @@
+# T3 router balance (#892), arm A4b+A7x: A4b's sampling window for the first 200 steps plus A7x (A7's guard and
+# idle-row mask, with exactly-zero router rows instead of the 1e-6 threshold, on the routers only).
+inherit: ../dryrun2.yaml
+intended:
+  arm: router-balance-A4b-A7x
+model:
+  moe:
+    route_sample_steps: 200
+    route_sample_bias: true
+    gate_over_chosen: true
+optim:
+  skip_zero_grad: true
+  mask_idle_rows: exact

@@ -1,0 +1,13 @@
+# T3 router balance (#892), arm A7x: A7 without the 1e-6 threshold, on the routers only. The gates are computed over the
+# chosen experts' logits only (the same values), so an expert no token chose gets an exactly-zero router-row gradient.
+# Muon then keeps exactly-zero router rows (weights and momentum), as #919's guard (skip_zero_grad) keeps an idle
+# expert's exactly-zero matrices; no other matrix is row-masked.
+inherit: ../dryrun2.yaml
+intended:
+  arm: router-balance-A7x
+model:
+  moe:
+    gate_over_chosen: true
+optim:
+  skip_zero_grad: true
+  mask_idle_rows: exact
