@@ -1,6 +1,6 @@
 # Router balance (design task 4): confirm the fix at full length, 2 seeds, bf16
 
-REQUEST FOR LEAD/TSAI REVIEW. No lead approval and no run result is claimed. Replaces the eight-arm request `jobs/2026-11-29-router-balance.md`: the Colab and Kaggle runs since then narrowed eight arms to one candidate.
+**NOT REQUESTED (30 Nov).** T3 presents A4b+A7 as a proposed solution to be tested, not as a request for runs. This file keeps the arms and the pass rule at dry run 2's size and length, for reference; a test to TSAI's protocol would use a 49M to 100M model and 100M to 500M tokens (README, "Proposed solution and how to test it"). No lead approval and no run result is claimed. Replaces the eight-arm request `jobs/2026-11-29-router-balance.md`: the Colab and Kaggle runs since then narrowed eight arms to one candidate.
 
 > **Final (29 Nov, late):** the last T4 run is in; A4b+A7 is the only arm that passed every balance condition (test log section 8).
 ```text

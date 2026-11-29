@@ -221,3 +221,11 @@ Busiest share every 100 steps (%):
 **Recommendation** (README, "Recommendation and what goes to TSAI"; D16): A4b+A7, with A4b+A7x (Sourav Dhar's exact row mask, merged 29 Nov: no threshold, routers only, the cost of #919's guard; evidence in `a7x/`) as an optional pair of runs in the confirmation.
 
 **Files (section 8).** `kaggle-1221/A6/metrics.jsonl`, `kaggle-1221/A4b+A7/metrics.jsonl`.
+
+## 9. Warm-up (A3) against A2 on CPU, and evenness per layer (30 Nov)
+
+**Warm-up.** A CPU check confirms it: run for 6 steps with the same seed and data, A2 and A3 give the same expert load in every layer at every step and the same losses (test log section 9), so A2's screen (47.3% at step 25) is A3's too. Setup: laptop CPU, dry run 2's model (176.4M), `--smoke --smoke-seq-len 64 --smoke-steps 6 --expert-load-every 1`, seed 1234, the 400-document training file and 30 held-out documents of section 2's checks; arms `gamma_high.yaml` (A2) and `fast_start.yaml` (A3).
+
+**Evenness per layer over time** for every arm: `lab5/router_balance/results/evenness_per_layer.svg` and the per-layer tables in `results/results.md`, both from `lab5/router_balance/charts.py` on the committed metrics. A0, A6 and A7 fall below 20% evenness (one expert at 5 times the even share) in every layer during the early collapse; A4b and A4b+A7 never do (lowest 20.2%, A4b, layer 5, step 255).
+
+**Presentation.** T3 is reported as complete (diagnosis, four tests, evenness per layer); A4b+A7 is a proposed solution to be tested to TSAI's protocol, and the confirmation request is withdrawn (`jobs/2026-11-30-router-balance-confirm.md`, marked not requested).

@@ -8,6 +8,7 @@ arm in both, the longer run is used) and writes, in lab5/router_balance/results/
   idle_experts.svg    every expert at zero tokens for 50+ steps in a row from step 300, as a bar from first to last step
   heldout_bpb.svg     held-out bits per byte at steps 600, 1,200 and 1,221
   screens.svg         the six early-collapse screens (screen1/, screen2/): highest busiest share, pass or fail
+  evenness_per_layer.svg  evenness per layer over time for every arm (TSAI's ask), red below 20%
   results.md          the same numbers as tables
 Arms that have not run yet are left out; run it again when they land.
 """
@@ -249,6 +250,93 @@ def table(data):
     return "\n".join(o) + "\n"
 
 
+# Evenness per layer (TSAI's ask: "Report the evenness percentage per layer over time"). Evenness of a layer at a step
+# = the even share (6.25% with 16 experts, top-2) / the busiest expert's share, as a percentage: 100% is perfectly even;
+# TSAI's fail line, one expert at 5 times the even share (31.25%), is evenness 20%.
+EVEN_SHARE, FAIL_EVENNESS = 6.25, 20.0
+RAMP = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"]  # light (uneven) to dark (even)
+FAIL = "#d03b3b"
+
+
+def layer_evenness(row):
+    """Evenness (%) per layer at one logged step."""
+    out = []
+    for c in row["expert_load"]:
+        total = sum(c)
+        out.append(EVEN_SHARE / (max(c) / total * 100) * 100 if total else None)
+    return out
+
+
+def colour(ev):
+    if ev is None:
+        return "#ffffff"
+    if ev < FAIL_EVENNESS:
+        return FAIL
+    k = min(len(RAMP) - 1, int((ev - FAIL_EVENNESS) / (100 - FAIL_EVENNESS) * len(RAMP)))
+    return RAMP[k]
+
+
+def chart_layers(data):
+    """One heat map per arm: layers (rows) by logged step (columns), coloured by evenness; red = below 20% (failed)."""
+    arms = [(k, l, c) for k, l, c in ARMS if k in data]
+    W, L, R, T = 1000, 120, 30, 50
+    cell_h, gap = 9, 34
+    n_layers = len(next(r for r in data[arms[0][0]][1] if "expert_load" in r)["expert_load"])
+    panel = cell_h * n_layers
+    H = T + len(arms) * (panel + gap) + 90
+    pw = W - L - R
+    sx = lambda st: L + st / LAST * pw
+    b = [f'<text x="20" y="22" font-size="14" font-weight="600" fill="{INK}">Evenness per layer over time: even share / busiest share (100% = perfectly even)</text>',
+         f'<text x="20" y="40" fill="{INK2}" font-size="12">Red: below 20%, one expert at 5 times the even share or more (TSAI\'s fail line). Layers 1 to 8, top to bottom; one column per logged step (every 5 steps).</text>']
+    y = T
+    for key, label, col in arms:
+        seen = [r for r in data[key][1] if "expert_load" in r]
+        b.append(f'<text x="{L - 10}" y="{y + panel / 2 + 4}" text-anchor="end" fill="{INK}">{key}</text>')
+        for r in seen:
+            x0 = sx(r["step"])
+            w = max(sx(r["step"] + LOAD_EVERY) - x0, 1)
+            for li, ev in enumerate(layer_evenness(r)):
+                b.append(f'<rect x="{x0:.1f}" y="{y + li * cell_h}" width="{w:.2f}" height="{cell_h - 1}" fill="{colour(ev)}"/>')
+        last = seen[-1]["step"]
+        if last < LAST - 10:
+            b.append(f'<text x="{sx(last) + 6:.1f}" y="{y + panel / 2 + 4}" fill="{INK2}" font-size="11">run ends at step {last:,}</text>')
+        y += panel + gap
+    for st in (0, 200, 400, 600, 800, 1000, 1221):
+        b.append(f'<text x="{sx(st):.1f}" y="{y - gap + 18}" text-anchor="middle" fill="{INK2}">{st:,}</text>')
+    ly = y - gap + 36
+    b.append(f'<text x="{L}" y="{ly + 10}" fill="{INK2}" font-size="12">evenness:</text>')
+    x = L + 70
+    b.append(f'<rect x="{x}" y="{ly}" width="26" height="12" fill="{FAIL}"/><text x="{x + 32}" y="{ly + 10}" fill="{INK}" font-size="12">below 20% (failed)</text>')
+    x += 160
+    for k, c in enumerate(RAMP):
+        b.append(f'<rect x="{x + k * 26}" y="{ly}" width="26" height="12" fill="{c}"/>')
+    b.append(f'<text x="{x}" y="{ly + 26}" fill="{INK2}" font-size="11">20%</text><text x="{x + 26 * len(RAMP)}" y="{ly + 26}" text-anchor="end" fill="{INK2}" font-size="11">100%</text>')
+    return svg(W, H, b, "Evenness per layer over time, per arm")
+
+
+def layer_table(data):
+    """Per arm and layer: lowest evenness from step 25 (its step), logged steps below 20% from step 25, mean evenness over the last 200 steps."""
+    o = ["", "## Evenness per layer", "",
+         "Evenness = the even share (6.25%) / the busiest expert's share; 100% is perfectly even, below 20% fails TSAI's line. "
+         "From step 25 (step 0's router is untrained).", ""]
+    for key, label, col in ARMS:
+        if key not in data:
+            continue
+        seen = [r for r in data[key][1] if "expert_load" in r]
+        last = seen[-1]["step"]
+        o += [f"**{label}** (to step {last:,})", "",
+              "| Layer | Lowest evenness (step) | Logged steps below 20% | Mean evenness, last 200 steps |", "|---|---|---|---|"]
+        for li in range(len(seen[0]["expert_load"])):
+            tr = [(r["step"], layer_evenness(r)[li]) for r in seen if r["step"] >= 25]
+            tr = [(st, ev) for st, ev in tr if ev is not None]
+            lo = min(tr, key=lambda t: t[1])
+            below = sum(ev < FAIL_EVENNESS for _, ev in tr)
+            tail = [ev for st, ev in tr if st > last - 200]
+            o.append(f"| {li + 1} | {lo[1]:.1f}% ({lo[0]}) | {below} | {sum(tail) / len(tail):.1f}% |")
+        o.append("")
+    return "\n".join(o) + "\n"
+
+
 if __name__ == "__main__":
     data = {k: d for k, _, _ in ARMS if (d := load(k))}
     OUT.mkdir(exist_ok=True)
@@ -256,6 +344,7 @@ if __name__ == "__main__":
     (OUT / "idle_experts.svg").write_text(chart_idle(data), encoding="utf-8")
     (OUT / "heldout_bpb.svg").write_text(chart_bpb(data), encoding="utf-8")
     (OUT / "screens.svg").write_text(chart_screens(), encoding="utf-8")
-    (OUT / "results.md").write_text(table(data), encoding="utf-8")
+    (OUT / "evenness_per_layer.svg").write_text(chart_layers(data), encoding="utf-8")
+    (OUT / "results.md").write_text(table(data) + layer_table(data), encoding="utf-8")
     print("arms:", {k: (v[0], v[1][-1]["step"]) for k, v in data.items()})
     print("written:", sorted(p.name for p in OUT.iterdir()))
