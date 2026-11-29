@@ -8,9 +8,9 @@ stage's own summary, then the bytes on disk, the number of files to list, and th
     python teams/07-infrastructure/support/cost/shard_storage.py      # the inputs file next to this script
     python teams/07-infrastructure/support/cost/shard_storage.py --summary <corpus-v1>/shards_summary.json --label corpus-v1
 
-The inputs (shard_storage_inputs.json) name the summary, the dry run whose measured rates set the streaming table,
-token totals with no shards yet (projections), token budgets and ranks per node, each with its source. Paths in it are
-relative to the repository root.
+The shared inputs file (data_capacity_inputs.json) names the summary, the dry run whose measured rates set the
+streaming table, the full supply (a token total with no shards yet), token budgets and GPUs per node, each with its
+source. Paths in it are relative to the repository root.
 
 Sizes follow Team 1's shard format (teams/01-data-a/shards/shard_writer.py, format brahmic_u32_v2+doc_index):
   <shard>.bin        1,024-byte header + 4 bytes per token (uint32; the p1536 vocabulary has 131,072 ids, so uint16
@@ -280,23 +280,26 @@ def report(path, summary, result, label):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--inputs", default=str(HERE / "shard_storage_inputs.json"),
-                    help="summary, dry run, projections, budgets and ranks (JSON; default: the file next to this script)")
+    ap.add_argument("--inputs", default=str(HERE / "data_capacity_inputs.json"),
+                    help="the shared inputs file (default: next to this script)")
     ap.add_argument("--summary", default=None, help="another shards_summary.json than the inputs file's (e.g. corpus-v1)")
     ap.add_argument("--label", default=None, help="what that summary is")
     ap.add_argument("--json", default=None, help="also write the numbers as JSON here")
     a = ap.parse_args(argv)
     inp = json.load(open(a.inputs, encoding="utf-8"))
-    summary_path = a.summary or str(REPO / inp["summary"])
-    label = a.label or (inp.get("label") if not a.summary else None)
+    sh = inp["shards"]
+    summary_path = a.summary or str(REPO / sh["summary"])
+    label = a.label or (sh.get("label") if not a.summary else None)
     summary = json.load(open(summary_path, encoding="utf-8"))
     dryrun = None
-    if inp.get("dryrun_metrics"):
-        with open(REPO / inp["dryrun_metrics"], encoding="utf-8") as f:
+    if inp.get("dry_run"):
+        with open(REPO / inp["dry_run"]["metrics"], encoding="utf-8") as f:
             metrics = [json.loads(line) for line in f if line.strip()]
-        dryrun = dryrun_rates(metrics, json.load(open(REPO / inp["dryrun_summary"], encoding="utf-8"))["wall_seconds"])
-    result = build(summary, inp.get("shard_tokens"), inp.get("projections", []), dryrun, inp.get("rates", []),
-                   inp.get("budgets", []), inp.get("ranks", 8))
+        dryrun = dryrun_rates(metrics, json.load(open(REPO / inp["dry_run"]["summary"], encoding="utf-8"))["wall_seconds"])
+    supply = inp.get("supply")
+    projections = [{"name": supply["name"], "tokens": supply["cleaned_tokens"], "source": supply["source"]}] if supply else []
+    result = build(summary, sh.get("shard_tokens"), projections, dryrun, sh.get("rates", []),
+                   sh.get("budgets", []), inp.get("node", {}).get("gpus", 8))
     print(report(summary_path, summary, result, label or summary.get("run_id", "?")))
     if a.json:
         result["input"] = {"inputs": a.inputs, "summary": summary_path, "label": label}

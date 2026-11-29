@@ -9,17 +9,32 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, ".."), os.path.join(HERE, "..", "..")]
 from cost import cpu_capacity as cc  # noqa: E402
 
-INPUTS = os.path.join(HERE, "..", "cost", "cpu_capacity_inputs.json")
-
 
 def inputs():
-    return {"rates": [{"stage": "a", "brief": "x", "input": "raw", "tokens": 3600, "seconds": 1, "cores": 2,
-                       "machine": "m", "source": "s", "caveats": "c"},
-                      {"stage": "b", "brief": "y", "input": "cleaned", "tokens": 7200, "seconds": 2, "cores": 1,
-                       "machine": "m", "source": "s", "caveats": "c"}],
-            "scenarios": [{"name": "n", "raw": 3600 * 1800, "cleaned": 3600 * 3600, "source": "s"}],
-            "boxes_vcpu": [2, 4],
-            "download": {"stored_bytes": 450e9, "source": "s", "bandwidths_gbit_s": [1]}}
+    return {"supply": {"name": "S", "raw_tokens": 3600 * 3600, "cleaned_tokens": 3600 * 7200, "source": "s"},
+            "node": {"gpus": 8, "boxes_vcpu": [2, 4]},
+            "cpu": {"rates": [{"stage": "a", "input": "raw", "tokens": 3600, "seconds": 1, "cores": 2,
+                               "machine": "m", "source": "s", "caveats": "c"},
+                              {"stage": "b", "input": "cleaned", "tokens": 7200, "seconds": 2, "cores": 1,
+                               "machine": "m", "source": "s", "caveats": "c"}],
+                    "scenarios": [{"name": "n", "raw": 3600 * 1800, "cleaned": 3600 * 3600, "source": "s"},
+                                  {"name": "supply", "from_supply": True}],
+                    "download": {"stored_bytes": 450e9, "source": "s", "bandwidths_gbit_s": [1]}}}
+
+
+def run_files(tmp_path):
+    """A small run: 2 stages in its manifest, 1,000 train + 200 validation shard tokens, F2 parts in a CSV."""
+    manifest = {"stages": [{"stage": "clean", "seconds": 10.0},
+                           {"stage": "f2", "workers": 4, "wall_seconds": 5.0, "seconds": 5.1}]}
+    summary = {"parts": {"train/a/p.parquet": {"status": "written", "tokens": 1000},
+                         "heldout/a/p.parquet": {"status": "written", "tokens": 200},
+                         "train/b/p.parquet": {"status": "empty"}}}
+    (tmp_path / "m.json").write_text(json.dumps(manifest))
+    (tmp_path / "s.json").write_text(json.dumps(summary))
+    (tmp_path / "f2.csv").write_text("split,pack,part,rows,dropped_by_f2,seconds\n"
+                                     "train,a,p,1,0,8.0\ntrain,b,p,1,0,2.0\nheldout,a,p,1,0,4.0\n")
+    return {"label": "test run", "machine": "box", "pipeline_manifest": str(tmp_path / "m.json"),
+            "shards_summary": str(tmp_path / "s.json"), "f2_part_seconds": str(tmp_path / "f2.csv")}
 
 
 def test_rate_and_core_hours():
@@ -30,32 +45,61 @@ def test_rate_and_core_hours():
     assert b["tokens"] == 3600 * 3600 and b["core_hours"] == pytest.approx(1.0)   # cleaned input for "b"
     s = p["scenarios"][0]
     assert s["core_hours"] == pytest.approx(2.0) and s["hours_on"] == {"2": pytest.approx(1.0), "4": pytest.approx(0.5)}
+    sup = p["scenarios"][1]                                                       # from the supply section
+    assert [x["tokens"] for x in sup["stages"]] == [3600 * 3600, 3600 * 7200]
     assert p["download"]["hours_at"]["1"] == pytest.approx(1.0)                  # 450 GB x 8 / 1 Gbit/s = 3,600 s
 
 
-def test_measured_pool_efficiency():
+def test_rates_from_a_run(tmp_path):
     data = inputs()
-    data["rates"][1]["pool"] = {"tokens": 7200, "seconds": 1, "workers": 4, "source": "s"}  # 7,200/s vs 4 x 3,600
-    p = cc.plan(data)
-    assert p["rates"][1]["efficiency"] == pytest.approx(0.5)
+    data["cpu"]["run"] = run_files(tmp_path)
+    data["cpu"]["rates"] = [
+        {"stage": "clean", "input": "raw", "from_run": {"stage": "clean", "workers": 2}, "source": "s", "caveats": "c"},
+        {"stage": "F2", "input": "cleaned", "from_run": {"stage": "f2", "busy_seconds": "f2_part_seconds", "split": "train"},
+         "source": "s", "caveats": "c"}]
+    data["cpu"]["scenarios"] = [{"name": "run", "from_run": True}]
+    p = cc.plan(data, cc.load_run(data["cpu"]["run"]))
+    clean, f2 = p["rates"]
+    assert clean["tokens_per_core_s"] == pytest.approx(1200 / (10.0 * 2))        # all shard tokens / (seconds x workers)
+    assert f2["tokens_per_core_s"] == pytest.approx(1000 / 10.0)                # train tokens / train worker-seconds
+    assert f2["efficiency"] == pytest.approx(14.0 / (4 * 5.0))                  # all worker-seconds / (workers x wall)
     s = p["scenarios"][0]
-    b = s["stages"][1]
-    assert b["hours_on_measured"]["2"] == pytest.approx(b["hours_on"]["2"] * 2)
-    # "a" has no pool, so it stays at its best case: 0.5 h + 0.5 h x 2 on 2 vCPU
-    assert s["hours_on_with_measured"]["2"] == pytest.approx(1.5)
-    assert "hours_on_measured" not in s["stages"][0]
+    assert s["stages"][0]["tokens"] == 1200
+    assert s["stages"][0]["core_hours"] * 3600 == pytest.approx(20.0)           # gives back seconds x workers
+    data["cpu"]["rates"][0]["from_run"] = {"stage": "clean"}                     # no workers in the run, none given
+    with pytest.raises(ValueError):
+        cc.plan(data, cc.load_run(data["cpu"]["run"]))
 
 
-def test_committed_inputs_give_back_the_sample_measurements():
-    """The sample-v0 scenario must return the core-seconds each rate was measured from."""
-    data = json.load(open(INPUTS))
-    p = cc.plan(data)
-    sample = next(s for s in p["scenarios"] if s["name"].startswith("sample v0"))
-    for r, x in zip(data["rates"], sample["stages"]):
-        if r["tokens"] == sample["stages"][0]["tokens"]:  # rates measured on the sample's own token count
-            assert x["core_hours"] * 3600 == pytest.approx(r["seconds"] * r["cores"])
-    full = next(s for s in p["scenarios"] if s["name"].startswith("full supply"))
+def test_measured_efficiency_row(tmp_path):
+    """Only the stage with a measured pool efficiency is slowed down in the "measured" total."""
+    data = inputs()
+    data["cpu"]["run"] = run_files(tmp_path)
+    data["cpu"]["rates"].append({"stage": "F2", "input": "cleaned", "source": "s", "caveats": "c",
+                                 "from_run": {"stage": "f2", "busy_seconds": "f2_part_seconds", "split": "train"}})
+    p = cc.plan(data, cc.load_run(data["cpu"]["run"]))
+    s = p["scenarios"][0]
+    a, b, f2 = s["stages"]
+    eff = p["rates"][2]["efficiency"]
+    assert "hours_on_measured" not in a and "hours_on_measured" not in b
+    assert f2["hours_on_measured"]["2"] == pytest.approx(f2["hours_on"]["2"] / eff)
+    assert s["hours_on_with_measured"]["2"] == pytest.approx(
+        a["hours_on"]["2"] + b["hours_on"]["2"] + f2["hours_on"]["2"] / eff)
+
+
+def test_committed_inputs_run_and_give_back_the_run():
+    """The shared inputs file runs, and the sample-v0 scenario gives back the run's own clean and F2 seconds."""
+    data = json.load(open(cc.DEFAULT_INPUTS))
+    run = cc.load_run(data["cpu"]["run"])
+    p = cc.plan(data, run)
+    sample = p["scenarios"][0]
+    by = {x["stage"]: x for x in sample["stages"]}
+    assert by["clean"]["core_hours"] * 3600 == pytest.approx(run["stages"]["clean"]["seconds"])
+    f2 = next(r for r in p["rates"] if r["stage"].startswith("F2"))
+    assert 0.4 < f2["efficiency"] < 0.6
+    full = next(s for s in p["scenarios"] if s["name"].startswith("Full supply"))
     assert 30_000 < full["core_hours"] < 40_000
+    assert cc.main([]) == 0
 
 
 def test_cli(tmp_path, capsys):
@@ -66,7 +110,3 @@ def test_cli(tmp_path, capsys):
     text = capsys.readouterr().out
     assert "### Measured rates" in text and "| **Total** | | **2.0** |" in text and "### Download" in text
     assert json.loads(out.read_text())["scenarios"][0]["core_hours"] == pytest.approx(2.0)
-
-
-def test_committed_inputs_run():
-    assert cc.main([]) == 0

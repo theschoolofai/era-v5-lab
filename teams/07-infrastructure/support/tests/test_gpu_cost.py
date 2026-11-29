@@ -9,14 +9,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, ".."), os.path.join(HERE, "..", "..")]
 from cost import gpu_cost as gc  # noqa: E402
 
-INPUTS = os.path.join(HERE, "..", "cost", "gpu_cost_inputs.json")
+INPUTS = os.path.join(HERE, "..", "cost", "data_capacity_inputs.json")
 
 
 def inputs():
-    return {"gpus_per_node": 8,
-            "prices": [{"gpu": "G", "on_demand": 4.0, "spot": 2.0, "statistic": "s", "url": "u",
-                        "page_updated": "d", "read": "d"}],
-            "restart": {"unplanned_node_hours": 0.5, "planned_node_hours": 0.25, "source": "s"}}
+    return {"node": {"gpus": 8},
+            "gpu": {"prices": [{"gpu": "G", "on_demand": 4.0, "spot": 2.0, "statistic": "s", "url": "u",
+                                "page_updated": "d", "read": "d"}],
+                    "restart": {"unplanned_node_hours": 0.5, "planned_node_hours": 0.25, "source": "s"}}}
 
 
 def dryrun():
@@ -47,7 +47,7 @@ def test_restart_cost_and_spot_breakeven():
 
 
 def test_committed_inputs_name_a_source_and_date_for_every_price():
-    data = json.load(open(INPUTS))
+    data = json.load(open(INPUTS))["gpu"]
     assert [x["gpu"] for x in data["prices"]] == ["H100 80GB", "B200"]   # TSAI, 29 Nov
     for x in data["prices"] + data.get("cross_check", []):
         assert x["url"].startswith("https://") and x["read"] and x["page_updated"]
@@ -61,7 +61,7 @@ def test_cli(tmp_path, capsys):
         {"step": 1, "train/input_positions": 100, "train/scored_tokens": 50, "perf/step_ms": 100.0},
         {"step": 2, "train/input_positions": 100, "train/scored_tokens": 50, "perf/step_ms": 100.0}]) + "\n")
     s.write_text(json.dumps({"wall_seconds": 0.5}))
-    f.write_text(json.dumps({**inputs(), "dryrun_metrics": str(m), "dryrun_summary": str(s)}))  # absolute paths
+    f.write_text(json.dumps({**inputs(), "dry_run": {"metrics": str(m), "summary": str(s)}}))  # absolute paths
     out = tmp_path / "out.json"
     assert gc.main(["--inputs", str(f), "--json", str(out)]) == 0
     text = capsys.readouterr().out

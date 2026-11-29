@@ -116,10 +116,12 @@ def test_cli_reads_the_inputs_file(tmp_path, capsys):
     s.write_text(json.dumps({"wall_seconds": 3.0}))
     inputs = tmp_path / "inputs.json"   # absolute paths: they do not depend on the repository root
     inputs.write_text(json.dumps({
-        "summary": str(p), "label": "Test", "dryrun_metrics": str(m), "dryrun_summary": str(s),
-        "projections": [{"name": "Supply", "tokens": 1000, "source": "s"}],
-        "budgets": [{"name": "b", "tokens": 4000, "source": "s", "example_days": [1]}],
-        "rates": [{"name": "x", "tokens_per_s": 1000, "source": "s"}]}))
+        "supply": {"name": "Supply", "raw_tokens": 1000, "cleaned_tokens": 1000, "source": "s"},
+        "node": {"gpus": 8},
+        "dry_run": {"metrics": str(m), "summary": str(s)},
+        "shards": {"summary": str(p), "label": "Test",
+                   "budgets": [{"name": "b", "tokens": 4000, "source": "s", "example_days": [1]}],
+                   "rates": [{"name": "x", "tokens_per_s": 1000, "source": "s"}]}}))
     out = tmp_path / "r.json"
     assert ss.main(["--inputs", str(inputs), "--json", str(out)]) == 0
     text = capsys.readouterr().out
@@ -134,5 +136,5 @@ def test_cli_reads_the_inputs_file(tmp_path, capsys):
 
 
 def test_committed_inputs_run():
-    """The inputs file next to the script names files that exist in the repository."""
+    """The shared inputs file next to the script names files that exist in the repository."""
     assert ss.main([]) == 0

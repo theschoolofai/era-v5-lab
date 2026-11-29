@@ -10,7 +10,7 @@ than on-demand until reclaims come often enough to eat the saving: the break-eve
     cost per million tokens = price per GPU-hour x 1,000,000 / (tokens per second per GPU x 3,600)
     break-even restarts per hour = (on-demand price / spot price - 1) / node-hours per restart
 
-Prices and their sources live in the inputs file. Only the stdlib is used.
+Prices and their sources live in the shared inputs file (data_capacity_inputs.json). Only the stdlib is used.
 """
 import argparse
 import json
@@ -34,25 +34,25 @@ def per_million(price_per_gpu_h, tokens_per_s):
 
 def plan(inputs, dryrun):
     """Every number of the cost section, as one dict (also what --json writes)."""
-    gpus = inputs["gpus_per_node"]
+    gpus, g = inputs["node"]["gpus"], inputs["gpu"]
     rates = {k: dryrun["rates"][k] for k, _ in RATES}
     rows, restarts, breakeven = [], [], []
-    for p in inputs["prices"]:
+    for p in g["prices"]:
         for kind in ("on_demand", "spot"):
             price = p[kind]
             rows.append({"gpu": p["gpu"], "kind": kind, "price": price,
                          "per_million": {k: per_million(price, rates[k]["value"]) for k in rates}})
-            r = inputs["restart"]
+            r = g["restart"]
             restarts.append({"gpu": p["gpu"], "kind": kind, "node_hour": price * gpus,
                              "unplanned": r["unplanned_node_hours"] * gpus * price,
                              "planned": r["planned_node_hours"] * gpus * price})
         ratio = p["spot"] / p["on_demand"]
         saving = p["on_demand"] / p["spot"] - 1
         breakeven.append({"gpu": p["gpu"], "ratio": ratio,
-                          "unplanned_per_h": saving / inputs["restart"]["unplanned_node_hours"],
-                          "planned_per_h": saving / inputs["restart"]["planned_node_hours"]})
-    return {"gpus_per_node": gpus, "prices": inputs["prices"], "cross_check": inputs.get("cross_check", []),
-            "restart": inputs["restart"], "rates": rates, "dryrun_steps": dryrun["steps"],
+                          "unplanned_per_h": saving / g["restart"]["unplanned_node_hours"],
+                          "planned_per_h": saving / g["restart"]["planned_node_hours"]})
+    return {"gpus_per_node": gpus, "prices": g["prices"], "cross_check": g.get("cross_check", []),
+            "restart": g["restart"], "rates": rates, "dryrun_steps": dryrun["steps"],
             "scored_share": dryrun["scored_share"], "cost": rows, "restarts": restarts, "breakeven": breakeven}
 
 
@@ -111,16 +111,15 @@ def report(p):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--inputs", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "gpu_cost_inputs.json"),
-                    help="prices with sources, GPUs per node, restart node-hours, dry run files (JSON; default: next to "
-                         "this script)")
+    ap.add_argument("--inputs", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "data_capacity_inputs.json"),
+                    help="the shared inputs file (default: next to this script)")
     ap.add_argument("--json", default=None, help="also write the numbers as JSON here")
     a = ap.parse_args(argv)
     inp = json.load(open(a.inputs, encoding="utf-8"))
     base = str(shard_storage.REPO)  # relative dry run paths are from the repository root; absolute ones stay as they are
-    with open(os.path.join(base, inp["dryrun_metrics"]), encoding="utf-8") as f:
+    with open(os.path.join(base, inp["dry_run"]["metrics"]), encoding="utf-8") as f:
         metrics = [json.loads(line) for line in f if line.strip()]
-    wall = json.load(open(os.path.join(base, inp["dryrun_summary"]), encoding="utf-8"))["wall_seconds"]
+    wall = json.load(open(os.path.join(base, inp["dry_run"]["summary"]), encoding="utf-8"))["wall_seconds"]
     p = plan(inp, shard_storage.dryrun_rates(metrics, wall))
     print(report(p))
     if a.json:

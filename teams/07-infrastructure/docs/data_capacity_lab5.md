@@ -3,32 +3,33 @@
 Team 07, Lab 5. Owner: Smita. Review: Suresh. Due Wed 2 Dec 2026, 7:00 AM IST. Builds on Pradeep's draft
 (`pradeep-kumar-gs:g7-lab5-data-capacity`) and uses his restart costs from [restart_cost_lab5.md](restart_cost_lab5.md).
 
-> **Status: measured rates, placeholder sizes.** corpus-v1 (Team 1's job, amended in #973; it includes Team 2's Indic
-> packs) started on 29 Nov and has not returned yet. The shard tables are from Team 1's **sample v0 rehearsal** (38
-> packs, 19 Nov), which ran the same pipeline and sharder; TSAI agreed to this placeholder. The full supply is #959's
-> draft. Every rate is a measurement, named with its machine and source. When corpus-v1's `shards_summary.json` lands in
-> `teams/01-data-a/jobs/results/2026-11-19-first-training/`, the same commands give the real tables.
+> **Status: measured rates; corpus-v1 files pending.** corpus-v1 (Team 1's job, amended in #973; it includes Team 2's
+> Indic packs) finished on 30 Nov. TSAI reported **103 shards (70 train, 33 validation) and 3.65B tokens** (3.61B train,
+> 37.4M validation); its files are not in the repository yet. Until they are, the shard tables are from Team 1's
+> **sample v0 rehearsal** (38 packs, 19 Nov), which ran the same pipeline and sharder; TSAI agreed to this placeholder.
+> The full supply is #959's draft. Every rate is a measurement, named with its machine and source. When corpus-v1's
+> files land, pointing the inputs file at them gives the real tables (section 7).
 
 ## 0. Summary
 
 | Item | Value | Section |
 |---|---|---|
 | Shards, sample v0: formula against actual | 17 against **48** (the formula undercounts 2.8x) | 2.1 |
+| Shards, corpus-v1 (reported): formula against actual | about 55 against **103**; validation alone 1 against 33 | 2.1 |
 | Shards, full supply (formula, the fewest possible) | at least **105,513** | 2.2 |
 | Storage, full supply (uint32) | **28.3 TB** (25.8 TiB) | 2.2 |
 | Average read rate for 20T tokens over D days | 926 / D MB/s (31 MB/s over 30 days) | 2.6 |
 | Start or restore burst, per node | 2 GiB read; 4 GiB local disk | 2.7 |
-| CPU, full supply | **34,548 core-hours**: 45 days on 32 vCPU at best, 67 days with F2 at its measured efficiency | 3.2 |
+| CPU, full supply | **34,548 core-hours**: 45 days on 32 vCPU at best, 68 days with F2 at its measured efficiency | 3.2 |
 | Download, full supply | 11.37 TB stored: 25 h at 1 Gbit/s | 3.5 |
 | Cost per million real tokens, dry run 2 shape (on-demand / spot) | H100 80GB **$0.60 / $0.38**; B200 **$1.36 / $0.71** | 4.2 |
 | Restart cost, 8-GPU node (unplanned / planned) | H100 on-demand $3.55 / $0.79; B200 on-demand $7.99 / $1.78 | 4.3 |
 
 ## 1. Inputs
 
-Each script reads an inputs file next to it, where every number has its source:
-[`shard_storage_inputs.json`](../support/cost/shard_storage_inputs.json),
-[`cpu_capacity_inputs.json`](../support/cost/cpu_capacity_inputs.json) and
-[`gpu_cost_inputs.json`](../support/cost/gpu_cost_inputs.json).
+All three scripts read one inputs file, [`data_capacity_inputs.json`](../support/cost/data_capacity_inputs.json), where
+every value has its source and each value appears once. Where a Team 1 run recorded a number, the file names the run's
+files and the script reads the number from them (section 3); it holds by hand only what no run records.
 
 | Input | Value | Source |
 |---|---|---|
@@ -36,7 +37,7 @@ Each script reads an inputs file next to it, where every number has its source:
 | Shard limit | 2^26 = 67,108,864 tokens (`settings.tokens` in the summary) | Team 1's sharder default (`shards/shard_format_v1.md`) |
 | Shard format | `.bin`: 1,024-byte header + uint32 ids; `.idx.npy`: int64 per document + 1 | `teams/01-data-a/shards/shard_writer.py` (format `brahmic_u32_v2+doc_index`) |
 | Vocabulary | 131,072 ids, so ids need 4 bytes | `shard_writer.py` `VOCAB` |
-| Sizes | sample v0 1.13B; corpus-v1 about 3.3B (estimate: 4,208,197 staged documents, 2.91x the sample); full supply 7,229.7B raw (non-Indic 7,085.6B + Indic 144.1B), x 0.9794 cleaned = **7,080.8B** | rehearsal; TSAI's corpus-v1 sizing (`pipeline/passes_design_v1.md` section 4); Team 1 #959 (draft, at `43854e40`), `supply/supply_by_part.md`. 0.9794 is sample v0's document keep rate, applied to tokens. 1,900B (English synthetic) is a paper count |
+| Sizes | sample v0 1.13B; corpus-v1 3.65B (reported); full supply 7,229.7B raw (non-Indic 7,085.6B + Indic 144.1B), x 0.9794 cleaned = **7,080.8B** | rehearsal `shards_summary.json`; TSAI's message in the Team 1 channel, 30 Nov (files pending); Team 1 #959 (draft, at `43854e40`), `supply/supply_by_part.md`. 0.9794 is sample v0's document keep rate, applied to tokens. 1,900B (English synthetic) is a paper count |
 | Training rate | measured in dry run 2: **dry run 2 shape, not the production model** (176M parameters, 1 GPU, 8 rows x 2,048 positions a step, rows right-padded) | `teams/05-architecture/results/dryrun2-1234/` `metrics.jsonl`, `summary.json`, `manifest.json`; TSAI's instruction, 29 Nov |
 | Token budget | Stage 1: 20T tokens. The run time is not set, so read rates are given per D days | TSAI (Stage 1 budget, stated in #959) |
 | CPU stage rates | 5 stages, p1536 tokens per core-second (section 3.1) | Team 1: rehearsal (19 Nov), #898, MinHash sample run (23 Nov), #935, #1010 |
@@ -80,6 +81,17 @@ Shard summary: `rehearsal-38pack` (sha256 `6e0a7d2868ce168d…`), tokenizer `e6b
 This table gives both shard counts, the formula ("Formula" row) and the actual ("Actual shards written" row), for
 train and validation separately. The validation column is 0 here only because the rehearsal did not shard held-out
 parts. corpus-v1 shards them as validation in the same job (#973), so its run fills that column.
+
+corpus-v1, as reported by TSAI on 30 Nov (to be replaced by its `shards_summary.json`):
+
+| | train | validation | total |
+|---|---:|---:|---:|
+| Tokens | 3.61B | 37.4M | 3.65B |
+| Formula: ceil(tokens / 67,108,864) | about 54 | 1 | about 55 |
+| **Actual shards written** | **70** | **33** | **103** |
+
+The token counts are rounded, so the formula counts may be off by one. Validation shows the per-part effect most: 33
+held-out parts give 33 shards for 37.4M tokens, about 1.7% full on average.
 
 ### 2.2 Storage
 
@@ -148,35 +160,40 @@ keeping the next shard too needs **4.0 GiB** of local disk. Part-full shards nee
 python teams/07-infrastructure/support/cost/cpu_capacity.py
 ```
 
-Tests: `python -m pytest -q teams/07-infrastructure/support/tests/test_cpu_capacity.py` (5 passed); one checks that the
-sample-v0 scenario gives back the core-seconds each sample-measured rate came from.
+Where a Team 1 run measured a stage, the script reads its rate from the run's own files: seconds per stage from
+`pipeline_manifest.json`, tokens from `shards_summary.json`, and F2's worker-seconds per part from `f2_part_seconds.csv`
+(the inputs file names the run). Today the run is the sample v0 rehearsal, which measured clean and F2. Its overlap
+stage was the older all-pairs version and its shard stage ran one writer on the tokenizer's own threads, so MinHash and
+tokenizing come from Team 1's separate runs, typed into the inputs file with their sources; exact hashing too, as #898
+did not commit its run files. Tests: `python -m pytest -q teams/07-infrastructure/support/tests/test_cpu_capacity.py`
+(5 passed).
 
 ### 3.1 Measured rates (p1536 tokens per core-second)
 
 | Stage | Tokens/s per core | Formula | Machine | Source |
 |---|---:|---|---|---|
-| clean | 790,307 | 1,132,509,915 tokens / (1,433 s x 1 core) | rehearsal pod, 32 vCPU, Linux | rehearsal README (clean 1,433 s, 1,444,766 rows) |
+| clean | 790,197 | 1,132,509,915 shard tokens / (1,433.2 s x 1 core) (`pipeline_manifest.json` stage clean) | rehearsal pod, 32 vCPU, Linux | sample v0 rehearsal, 19 Nov: clean stage seconds |
 | exact-hash dedup (B3) | 13,319,641 | 11,987,677 tokens / (0.9 s x 1 core) | Apple M4, 10 cores | #898, 1% slice README (hash-only overlap 0.9 s) |
-| MinHash near-dup overlap | 238,323 | 1,132,509,915 tokens / (2,376 s x 2 cores) | Linux, 2 cores | MinHash sample run README (39.6 min on 2 cores, 1,395,320 documents) |
-| F2 benchmark-overlap check | 104,843 | 1,132,509,915 tokens / (10,802 s x 1 core) | rehearsal pod, 32 vCPU, Linux, 30 workers | #935, `f2_full_scale_v1.md` |
+| MinHash near-dup overlap | 238,323 | 1,132,509,915 tokens / (2,376 s x 2 cores) | Linux, 2 cores | MinHash sample run README and log (first full run: 39.6 min on 2 cores, 1,395,320 documents) |
+| F2 benchmark-overlap check | 104,846 | 1,132,509,915 train shard tokens / 10,801.7 worker-seconds (train parts of `f2_part_seconds.csv`) | rehearsal pod, 32 vCPU, Linux | sample v0 rehearsal, 19 Nov; #935 reads the same files |
 | tokenize + write shards | 406,146 | 568,766,305 tokens / (116.7 s x 12 cores) | Apple M3 Pro, 12 cores | #1010 (open), B5 README (runs 1 and 2, `--workers 12`, `RAYON_NUM_THREADS=1`) |
 
 Caveats per rate:
 
-- **clean:** one process (clean workers came later, #767, 24 Nov), and the old cleaner `6a57276c`, not `b9e78f73`.
-  The tokens are the sample's train shard tokens, a proxy for the text cleaned.
+- **clean:** one process (clean workers came later, #767, 24 Nov; the manifest does not record it, so the inputs file
+  gives 1 worker), and the old cleaner `6a57276c`, not `b9e78f73`. The tokens are the run's shard tokens, a proxy for
+  the text cleaned.
 - **exact-hash dedup (B3):** the finding pass only. The hash is computed inside clean; on the 1% slice its added time
   was within run-to-run noise (#898).
 - **MinHash:** the token proxy is the rehearsal's 48 train parts (the run had 47). The signature step costs about
   16 ms per code document (Pygments), so the rate depends on the share of code.
 - **F2:** 30 workers on 32 vCPU share the machine; one worker alone on an Apple M6 measured 0.37M to 0.65M tokens/s
   (#935).
-- **tokenize + write shards:** per core of 12, about 10.5 busy; not measured on Linux. On 19 Nov the pod's single
-  writer did 657K tokens/s using the tokenizer's own threads, which is a per-machine figure, not per core.
+- **tokenize + write shards:** per core of 12, about 10.5 busy; not measured on Linux.
 
-Measured pool efficiency, F2: **52%** = (1,132,509,915 tokens / 687.7 s) / (30 workers x 104,843). On 19 Nov the
-30-worker train pool ran 687.7 s; four parts ran past 600 s while the other workers had finished (#935,
-`f2_full_scale_v1.md`). F2 is the only stage with a measured pool efficiency so far.
+Measured pool efficiency, F2: **52%** = 11,161.8 worker-seconds (all parts) / (30 workers x 719.3 s wall,
+`pipeline_manifest.json` stage f2). A few large parts kept running after the other workers had finished (#935).
+F2 is the only stage with a measured pool efficiency so far.
 
 ### 3.2 Full supply, all 38 packs
 
@@ -188,23 +205,26 @@ Measured pool efficiency, F2: **52%** = (1,132,509,915 tokens / 687.7 s) / (30 w
 | F2 benchmark-overlap check | 7,080,800,000,000 | 18,760 | 586 | 147 |
 | tokenize + write shards | 7,080,800,000,000 | 4,843 | 151 | 37.8 |
 | **Total** | | **34,548** | **1,080** (45.0 days) | **270** (11.2 days) |
-| Total with F2 at its measured efficiency (52%) | | | 1,613 (67.2 days) | 403 (16.8 days) |
+| Total with F2 at its measured efficiency (52%) | | | 1,627 (67.8 days) | 407 (16.9 days) |
 
 Core-hours = tokens / (tokens per core-second x 3,600). Hours on a box = core-hours / its vCPUs: every core busy to the
 end, so a lower bound on the time. The last row divides F2's hours by its measured 52% and keeps the other stages at
-their best case; F2 alone is then 1,119 h (46.6 days) on 32 vCPU.
+their best case; F2 alone is then 1,133 h (47.2 days) on 32 vCPU.
 
-### 3.3 corpus-v1 (estimate: 2.91x sample v0 by documents)
+### 3.3 corpus-v1 (reported: 3.65B tokens)
 
 | Stage | Tokens in | Core-hours | Hours on 32 vCPU (best case) | Hours on 128 vCPU (best case) |
 |---|---:|---:|---:|---:|
-| clean | 3,298,000,000 | 1.2 | 0.04 | 0.01 |
-| exact-hash dedup (B3) | 3,298,000,000 | 0.07 | 0.00 | 0.00 |
-| MinHash near-dup overlap | 3,298,000,000 | 3.8 | 0.12 | 0.03 |
-| F2 benchmark-overlap check | 3,298,000,000 | 8.7 | 0.27 | 0.07 |
-| tokenize + write shards | 3,298,000,000 | 2.3 | 0.07 | 0.02 |
-| **Total** | | **16.1** | **0.50** | **0.13** |
-| Total with F2 at its measured efficiency (52%) | | | 0.75 | 0.19 |
+| clean | 3,650,000,000 | 1.3 | 0.04 | 0.01 |
+| exact-hash dedup (B3) | 3,650,000,000 | 0.08 | 0.00 | 0.00 |
+| MinHash near-dup overlap | 3,650,000,000 | 4.3 | 0.13 | 0.03 |
+| F2 benchmark-overlap check | 3,650,000,000 | 9.7 | 0.30 | 0.08 |
+| tokenize + write shards | 3,650,000,000 | 2.5 | 0.08 | 0.02 |
+| **Total** | | **17.8** | **0.56** | **0.14** |
+| Total with F2 at its measured efficiency (52%) | | | 0.84 | 0.21 |
+
+Shard tokens stand in for raw tokens, as for sample v0. When corpus-v1's files land, its own stage seconds replace
+these projections: a measured run, on one Linux machine, for every stage.
 
 ### 3.4 Sample v0 (check)
 
@@ -217,9 +237,9 @@ their best case; F2 alone is then 1,119 h (46.6 days) on 32 vCPU.
 | tokenize + write shards | 1,132,509,915 | 0.77 | 0.02 | 0.01 |
 | **Total** | | **5.5** | **0.17** | **0.04** |
 
-Clean, MinHash and F2 give back the core-seconds they were measured from (1,433; 4,752; 10,802). The 19 Nov rehearsal's
-whole pipeline took 2 h 35 min on the 32 vCPU pod: far above the 0.17 h best case, because its overlap stage was the
-older all-pairs version (5,036 s on one core) and most stages did not use all cores.
+Clean and F2 give back the run's own core-seconds (1,433.2 and 10,801.7), and MinHash its sample run's (4,752). The 19
+Nov rehearsal's whole pipeline took 2 h 35 min on the 32 vCPU pod: far above the 0.17 h best case, because its overlap
+stage was the older all-pairs version (5,036 s on one core) and most stages did not use all cores.
 
 ### 3.5 Download
 
@@ -320,8 +340,8 @@ restarts costs less than on-demand. Calendar time lost waiting for a spot node i
 Shards, storage and streaming:
 
 1. **The shard formula gives the fewest shards possible, not the count.** On the sample it gives 17; the sharder wrote
-   48, because it writes each pack's part into its own shards (35% full on average). The full supply's 105,513 is a
-   lower bound for the same reason.
+   48, because it writes each pack's part into its own shards (35% full on average). corpus-v1 confirms it: about 55
+   by the formula, 103 written (reported). The full supply's 105,513 is a lower bound for the same reason.
 2. **Ids take 4 bytes.** The 131,072-id vocabulary is above uint16's range, which doubles storage against 2-byte ids.
 3. **Storage capacity matters; read speed does not.** 20T tokens over even 30 days reads about 31 MB/s. The plan
    should size the capacity (28.3 TB at least for the full supply), the 2 GiB start and restore burst per node, and
@@ -329,12 +349,13 @@ Shards, storage and streaming:
 4. **58% of dry run 2's input positions are padding.** Cost per position understates cost per real token by 2.4x, so
    costs here use real tokens, as Team 5's go/no-go throughput gate does (`lab5/go_no_go/check_gates.py`). Whether
    production rows are packed, removing most of the padding, is a question for Team 5.
-5. **corpus-v1 shards validation too** (#973), so its run fills the validation column of 2.1.
+5. **Validation shards are nearly empty.** corpus-v1 wrote its 37.4M validation tokens as 33 shards, one per held-out
+   part, about 1.7% full (reported). Small, but 33 more files to list, verify and open.
 
 CPU and download:
 
-6. **Data preparation is a planning item of its own.** The full supply needs about 34,500 core-hours: weeks on one
-   box, not a side job of the GPU node.
+6. **Data preparation is a planning item of its own.** The full supply needs about 34,500 core-hours: 45 to 68 days on a
+   32 vCPU box, not a side job of the GPU node.
 7. **F2 is over half of it.** Its pool lost half its capacity to a few large parts finishing last, so splitting large
    parts (or spreading them over boxes, as #935 plans) helps more than adding workers. Moving F2 into the tokenizing
    pass saves a copy of the text, not F2's time (#935).
@@ -374,16 +395,17 @@ Cost:
 
 ## 7. To do
 
-When corpus-v1 returns:
-- Rerun `shard_storage.py --summary <corpus-v1>/shards_summary.json --label corpus-v1` and replace the tables in
-  section 2; replace the corpus-v1 estimate in 3.3, and the Mac tokenizing rate with the per-part `seconds` from its
-  summary (Linux, the job's machine).
+When corpus-v1's files are in the repository (TSAI posts the download path and manifests):
+- In `data_capacity_inputs.json`, point `shards.summary` at its `shards_summary.json` and rerun `shard_storage.py`:
+  section 2 gets the real shard count, storage and validation column. Replace the reported numbers in 2.1 and 3.3.
+- Point `cpu.run` at its `pipeline_manifest.json` and `shards_summary.json`, and move MinHash and tokenizing to
+  `from_run`: every CPU rate then comes from one Linux run (finding 10). Read the worker counts from its run config.
 - Measure the files the summary does not cover (`du` on the shard folder) and add them to the storage table.
 
 Other:
 - Replace dry run 2's rate with one measured per GPU type at the production model's shape (section 4.2).
 - Confirm with Suresh where the prices should live. TSAI's review of #150 said "no price in the repo"; TSAI's
-  29 Nov instruction asks for prices with their URL and date. They are in this doc and `gpu_cost_inputs.json` for now.
+  29 Nov instruction asks for prices with their URL and date. They are in this doc and the inputs file for now.
 - Update the full-supply projection when #959 is final.
 - Measure the new cleaner `b9e78f73` per core on a large slice (only the old cleaner's rate is measured at scale).
 - The main node's CPU count and network bandwidth (asked of TSAI): replace the example box sizes and bandwidths.
