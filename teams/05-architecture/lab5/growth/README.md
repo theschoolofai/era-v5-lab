@@ -117,7 +117,7 @@ Small tests do not establish final 30B/100B quality, production memory/throughpu
 
 ## Budget clarification and evidence status (29 November)
 
-TSAI clarified that **each growth step receives its own 100MÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“500M-token budget**.
+TSAI clarified that **each growth step receives its own 100MÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“500M-token budget**.
 This applies separately to dense-to-MoE, depth growth and expert-count growth;
 matched controls retain the same continuation exposure. Dense-source cost is
 reported separately. The reply does not independently prescribe 100M tokens for
@@ -134,7 +134,7 @@ in the separate Codex workspace. They have not all been reconciled into this
 checkout. The earlier status paragraphs describe their original implementation
 snapshot and must be updated against verified artifacts during that integration.
 Udit reported T4 source-prefix exact-resume passes for both seeds, approximately
-1,340ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“1,357 useful targets/second and 7.35 GiB peak allocation. These are reported
+1,340ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“1,357 useful targets/second and 7.35 GiB peak allocation. These are reported
 engineering measurements; the downloaded logs and hashes must accompany a PR
 claim. No completed trained-growth comparison is established by those numbers.
 ## Saved Kaggle launcher
@@ -151,4 +151,7 @@ study and outstanding recovery obligations. Screening is not full-budget evidenc
 
 Post-main checkpoint qualification and native synthetic recovery results:
 [CHECKPOINT_QUALIFICATION.md](CHECKPOINT_QUALIFICATION.md). Native fixture:
-18/18 interrupted paths pass; G7 DCP remains unqualified on local Torch 2.5.1.
+18/18 interrupted paths pass; G7 public-contract CPU checks pass on 2.14.1; 2.5.1 CUDA is unqualified.
+
+See [GPU_RUNTIME_QUALIFICATION.md](GPU_RUNTIME_QUALIFICATION.md) for current
+checkpoint results, runtime compatibility and the prepared GPU validation notebook.

@@ -1,3 +1,9 @@
+# Superseded qualification diagnosis
+
+See [GPU_RUNTIME_QUALIFICATION.md](GPU_RUNTIME_QUALIFICATION.md) for the updated
+public-contract tests: Torch 2.14.1 CPU passes. This file retains the historical
+pre-alignment failures and the valid synthetic recovery result.
+
 # Checkpoint qualification after main merge
 
 29 November, local Torch 2.5.1, CPU and RTX 3070 CUDA; bounded mechanics tests.
