@@ -1,0 +1,10 @@
+part,candidate,reference,status,notes
+code,bigcode/the-stack-v2-dedup,#959,candidate,Review language slices and gated access; upstream attribution
+code-adjacent,bigcode/commitpack,#959,candidate,Review overlap with commitpackft and G2 ownership
+code-adjacent,bigcode/starcoder2data-extras (kaggle),#959,candidate,Review whether new slice of existing dataset; G2 coordination
+English real,HuggingFaceFW/fineweb,#959,candidate,Common Crawl overlap; avoid double counting
+English real,nvidia/Nemotron-CC-v2,#959,candidate,Manual gate noted; access and licence review
+English synthetic,HuggingFaceTB/cosmopedia,#959,candidate,Review generator and licence terms
+math,open-web-math/open-web-math,#959,candidate,Review overlap with MegaMath and FineMath
+math,HuggingFaceTB/finemath (finemath-3plus),#959,candidate,Same dataset alternate subset; review overlap and new-source classification
+science,allenai/peS2o,#959,candidate,Review source licence and document fields

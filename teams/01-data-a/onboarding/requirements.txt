@@ -1,0 +1,2 @@
+# Use the repository environment's existing pinned PyArrow where possible.
+pyarrow>=15
