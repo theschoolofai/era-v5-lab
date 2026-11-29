@@ -67,3 +67,11 @@ Index of the files in this folder. Each entry says what produced it and what it 
 
 - SFT decontamination, conversion and OCR-2 records are under `../sft/` and `../docs/`, not here.
 - RL data v1 records are in `../rl-data/` (see its README).
+
+## Week 5 studies (29 Nov 2026)
+
+| File | What it is | Limits |
+|---|---|---|
+| `h7_moe_routing_shift_20261129.md` | Routing shift after 120 SFT steps on the Team 5 `b_small` MoE stand-in: frozen-router arms change 14.6% to 19.8% of top-2 sets; training the router adds 8% to 9% of the shift; DT and LoRA share 88.8% to 91.7% of layer-3 flips, 96.35% to 96.50% to the same new pair. Led to PR #197. | 24.7M, 4 layers, CPU fp32, two seeds; no magnitude transfers to the real model. |
+| `rl_objective_mbpp_20261129.md` | `objective_v1` trust-region form and updates per rollout batch, 5 arms x 2 seeds, 256 unfiltered MBPP held-out problems with a hidden third assert: keep symmetric `[0.8, 1.2]` at `ppo_epochs: 1`; 4x lr cuts entropy 61% for no pass@1 gain; HF sampler `repetition_penalty` gap 1.714 -> 0.0 (PR #196). | Dense 0.5B, attention only, 8 steps, two seeds; N4 and GSPO arms not run. |
+| `h12_8b_rep_loop_and_olmoe_decode_20261129.md` | Repetition loops in budget-hit 8B SFT generations (DT + markers 34/76 vs tuned full FT 4/58), and OLMoE-1B-7B rollout decode on H200 (`batched_mm` OOM, `use_cache: false`, chunked decode memory, GPU sample non-determinism, GSPO clip scale). | 8B dense surrogate generations; the OLMoE study stopped at its step-0 gate, so no RL arm was compared. |
