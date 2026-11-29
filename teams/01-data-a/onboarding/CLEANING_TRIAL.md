@@ -14,7 +14,7 @@ From the repo root (GitHub CLI authenticated as needed):
 B2=teams/01-data-a/onboarding
 mkdir -p out/b2-input "$B2/results"
 gh api 'repos/TEJASKUMAR-REDDY-J/era-v5-lab/contents/teams/01-data-a/supply/new_sources_preliminary.csv?ref=e31e5d60e032ac18ba879d1354f37b27837c9c51' --jq .content | base64 -d > out/b2-input/new_sources_preliminary.csv
-python "$B2/reconcile_inventory.py" --input out/b2-input/new_sources_preliminary.csv --out "$B2/results/new_sources_review_queue.csv"
+python "$B2/reconcile_inventory.py" --snapshot legacy --input out/b2-input/new_sources_preliminary.csv --out "$B2/results/new_sources_review_queue.csv"
 ```
 
 Expected: 35 rows, zero accepted, one pilot row (revision reconciliation pending). The queue is a planning artifact, not verified licences or a final list; gated, overlap, generator, adapter and schema checks remain open. Use it to coordinate acceptance and G2 ownership; reconcile later revisions separately.

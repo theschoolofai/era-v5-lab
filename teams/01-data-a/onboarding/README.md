@@ -74,7 +74,7 @@ This command and the PyArrow smoke are supplied for the branch checkout; not yet
 4. Run `pack-overlay`, `preflight` and `convert` using `--registry "$B2/sources.json"`; use `--pipeline-schema` only when preparing the downstream sample. Mapping supports one or several flat string fields with an explicit separator. Blank/non-string/missing fields fail the run, rather than silently dropping documents. Batching is by rows, not bytes; bound the part size for long documents.
 5. Review resulting `manifest.json` and `onboarding_evidence.json`. Files are staged in a temporary directory and published only on successful conversion; use a single writer, stable local inputs and a fresh output directory. No resume support in v1; failed runs can be restarted from scratch. Do not commit raw outputs or access tokens.
 
-## First real-source pilot (next WIP increment)
+## Initial real-source pilot
 
 `pilot_sources.json` is a **separate candidate registry**, not an accepted-source list. OpenWebMath is proposed because #959 lists it as a MegaMath fallback and the upstream card and one asset can be pinned. `candidates.csv` now records a proposed classification, coordination owner, cleaning reference and remaining acceptance gate for all nine fallback candidates. The classifications are proposals, not verified unique-token supply or approvals. #941 also surveys peS2o and other data kinds; select an exact peS2o release/subset with SD before adding it as a pilot. Keep structured G10 sources in their own workstream.
 
@@ -84,7 +84,7 @@ This command and the PyArrow smoke are supplied for the branch checkout; not yet
 - Proposed pack `math-openwebmath`: language `en`, script `Latn`, domain/lane `math`, licence and source in the registry. It is not written into the production pack table.
 - [Pinned asset and SHA-256](https://huggingface.co/datasets/open-web-math/open-web-math/blob/2467608a559a4cf3e23b69c8d4e99fb94eb44e09/data/train-00000-of-00114-5a023365406cb9c4.parquet): `18d7ef70a6ef61f09c020950626d7e6e61d1300f3f85beddbd3b3c6801071a41`, about 236 MB. Obtain locally only if permitted by the source terms. The first 1,000 rows are a prefix smoke, not a random or representative sample.
 
-### Cleaning review (proposed, not executed)
+### Cleaning review (candidate profiles; approval pending)
 
 Use `math-megamath` as a reference, compare with `math-finemath`. Both are source-specific; `preflight` reports actual scope memberships from the approved hash-pinned cleaner. Shared math rules are candidates for transfer; MegaMath-only rules need separate source-specific justification. Inspect the rule implementations and preserve LaTeX, math compatibility characters, NFC and joiners; explicitly validate F1 and second-pass idempotence. The cleaner is generated from its spec sheet: coordinate any approved scope extension through the sheet/build process with AD, not by hand-editing generated `clean.py` or disguising the new pack as an existing one. Build new-source gold/harm evidence before enabling rules. Exact/near-copy overlap with MegaMath and FineMath, benchmark F2, dedup priority, canonical document IDs and train/heldout policy remain unresolved. Do not promote pilot parts into a training inventory.
 
@@ -136,7 +136,7 @@ print((root / 'onboarding_evidence.json').read_text())
 PY2
 ```
 
-`onboarding_evidence.json` reports elapsed seconds, rows/sec, NFC output UTF-8 bytes and MiB/sec, input asset bytes and output parquet bytes. Timing includes the two full input checksum reads and output part hashing; excludes download. This is conversion throughput, not tokenization throughput or whole-corpus performance. The evidence JSON contains variable wall-clock timing; the part files and manifest remain deterministic for the same pinned inputs and environment. Commit only reviewed count/hash evidence (no raw source data, source URLs containing credentials, or benchmark text). The new code is tested with a synthetic stand-in; the real pilot has not yet been executed in the packaging environment.
+`onboarding_evidence.json` reports elapsed seconds, rows/sec, NFC output UTF-8 bytes and MiB/sec, input asset bytes and output parquet bytes. Timing includes the two full input checksum reads and output part hashing; excludes download. This is conversion throughput, not tokenization throughput or whole-corpus performance. The evidence JSON contains variable wall-clock timing; the part files and manifest remain deterministic for the same pinned inputs and environment. Commit only reviewed count/hash evidence (no raw source data, source URLs containing credentials, or benchmark text). Real conversion and cleaning diagnostics have executed in the repository environment; their aggregate evidence is under `results/openwebmath-pilot/`.
 
 ## Remaining work before B2 closure
 
@@ -168,6 +168,38 @@ Packaging environment: Python 3.13; `python -m pytest tests -q` returned **20 pa
 
 Review-fix commit `8557d632`: owner reported **26 passed, zero skipped** in the repo Python 3.12 environment, with one non-blocking AnyIO pytest deprecation warning. Next WIP increment: packaging run **24 passed, 6 skipped** (PyArrow absent; five existing Parquet tests and one new candidate pilot roundtrip). Re-run all 30 tests in the repo environment; this does not substitute for real-source pilot evidence.
 
-## Next increment: cleaning diagnostics and source inventory intake
+## Initial cleaning diagnostics and source inventory intake
 
-See [CLEANING_TRIAL.md](CLEANING_TRIAL.md) for the pinned OpenWebMath diagnostic trial, optional new-source gold harm tests, and reconciliation of the 35 preliminary #959 inventory rows. The committed pilot evidence records 30 tests passed, zero skipped; 1,000 documents converted, four parts, 946.62 docs/sec. The diagnostic is separate from production and has not yet run on the real pilot.
+See [CLEANING_TRIAL.md](CLEANING_TRIAL.md) for the pinned OpenWebMath diagnostic trial, optional new-source gold harm tests, and the historical inventory reconciliation. Conversion evidence records 1,000 documents in four parts at 946.62 docs/sec. The actual diagnostic has run; all profiles have nonzero second-pass changes and no gold, so their harm status is `NOT_TESTABLE`. This older pilot retains its own revision and manifest pins.
+
+## All-source MVP batch (29 November 2026)
+
+The current inventory snapshot is `inventory/new_sources_43854e40.csv`, pinned to #959 head `43854e40a974206bf458c011f8e01bde809f4e00` and original Git blob `a26d36d7cc98a1522255c1357e72076632825ee1`. The snapshot is normalized to LF in this checkout; the reconciliation verifies the original CRLF blob. It covers all **35 non-Indic source rows**; new Indic sources still need a G2 inventory. B1 overlap and licence checks are inherited claims, not B2 acceptance. NC, ND and unstated licences are allowed under TSAI's lab ruling; generator restrictions and actual terms still need review.
+
+The reusable path is: inspect pinned cards/file lists, generate per-subset candidate configurations and metadata, read bounded upstream prefixes, convert, execute a candidate profile, verify parts and report every source's status. No source is silently omitted.
+
+```bash
+B2=teams/01-data-a/onboarding
+python "$B2/reconcile_inventory.py" --out out/b2-current-review.csv
+python "$B2/discover_sources.py" --out out/b2-discovery-new
+python "$B2/batch_onboarding.py" prepare \
+  --discovery out/b2-discovery-new --out out/b2-catalog-new
+python "$B2/batch_onboarding.py" run \
+  --catalog out/b2-catalog-new/source_catalog.json \
+  --out out/b2-batch-new --evidence out/b2-evidence-new \
+  --limit 64 --asset-mib 64 --total-mib 256
+```
+
+Use the existing Python 3.12 `llm` environment. Discovery caches public cards and file lists, resolves the three formerly missing revisions separately and records hashes. It never accepts gated terms. Preserve the generated catalog to replay those exact resolved revisions. Use fresh preparation/run/evidence directories. Discovery can reuse matching cache files, but requires a fresh `inspection.json` log destination.
+
+`prepare` produces `source_catalog.json`, `cleaning_profiles.json`, a complete-only `pack_table.candidates.json`, `pack_metadata.csv` covering every proposed pack, and `metadata_blockers.csv` for null fields. All six complete metadata fields are checked by the existing shard pack-table loader and row validator. The catalog expands multi-subset sources: the current output has **133 candidate packs, 125 complete candidate metadata rows and eight incomplete rows**. Metadata classification and terms remain proposed; no production pack table is overwritten. Mixed programming-language sources remain blocked until routing is implemented rather than receiving a fabricated language.
+
+Adapters support Parquet, JSONL, gzip and zstd (through existing PyArrow), plus an explicit commit message/before/after renderer. HTTP range responses, offsets, sizes, per-asset and aggregate byte budgets are checked. The sample's checksum is **not** presented as the full upstream asset checksum. Original projected metadata and row ordinals are retained locally in `upstream_rows.jsonl`; staged sample hashes and immutable upstream identity are recorded separately. IDs are still provisional, and prefixes are not representative full-source samples.
+
+The candidate profiles are executable and pin the existing cleaner. Math and English profiles use shared scope intersections through explicit rule adapters. `preserve-v1` applies NFC and a blank guard while preserving code/IR/markup; source-specific disease rules and privacy coverage remain pending for those sources. No production cleaner SCOPE or approved pin changes. Cleaned Parquet contains first-pass output only; the second pass measures idempotence without rewriting output. Gold is not generated or inferred. These profiles are not approved cleaners.
+
+The final local batch executed **31 pack pilots across 20 source rows, 1,984 input documents**, with no execution errors. All executed converted/cleaned parts passed physical hash/schema/ID validation. The remaining **102 packs across 15 source rows** are explicitly blocked, chiefly by gated access, external content retrieval and unresolved language/structured mappings. The 64-row samples had zero second-pass changes, but compatibility/LaTeX alerts remain, and the larger historical OpenWebMath trial still has idempotence findings. Every harm result remains `NOT_TESTABLE` without gold.
+
+Reviewed count/hash evidence and source coverage are under `results/batch-43854e40/`. Raw samples and cleaned Parquet stay under `out/`. `--reuse-data <prior-output>` reuses only samples matching source revision, asset path, mapping, sample/metadata hashes and row limit; it reruns conversion and cleaning into fresh outputs. `--pack <pack_id>` can select a retry, while every other pack is explicitly reported `not_run`. Do not treat a selective retry report as full inventory coverage.
+
+Next delivery work: implement language routing and remaining structured/retrieval adapters; obtain existing authorized gated access; review metadata classifications, transferred rules and preservation alerts; complete required gold/harm approval; then agree and execute the full-source conversion scale. This batch is evidence of working bounded onboarding, not B2 closure or authorization to train.

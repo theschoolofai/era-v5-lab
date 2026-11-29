@@ -11,10 +11,45 @@ BLOB = '5442f4bf7d602c8c4a0988c82d70d29ce614b954'
 SOURCE = f'https://github.com/TEJASKUMAR-REDDY-J/era-v5-lab/blob/{REV}/teams/01-data-a/supply/new_sources_preliminary.csv'
 PILOT_HUB = 'open-web-math/open-web-math'
 PILOT_REV = '2467608a559a4cf3e23b69c8d4e99fb94eb44e09'
+CURRENT_REV = '43854e40a974206bf458c011f8e01bde809f4e00'
+CURRENT_BLOB = 'a26d36d7cc98a1522255c1357e72076632825ee1'
+CURRENT_FILE = Path(__file__).parent / 'inventory/new_sources_43854e40.csv'
 
 
 def blob_sha(raw):
     return hashlib.sha1(f'blob {len(raw)}\0'.encode() + raw).hexdigest()
+
+
+def current_inventory(raw):
+    # The checked-in snapshot uses LF; GitHub's source blob uses CRLF.
+    normalized = raw.replace(b'\r\n', b'\n')
+    if blob_sha(normalized.replace(b'\n', b'\r\n')) != CURRENT_BLOB:
+        raise ValueError('inventory does not match current pinned #959 blob')
+    reader = csv.DictReader(io.StringIO(normalized.decode('utf-8'), newline=''))
+    required = {'in_38_or_new', 'part', 'dataset', 'hub_id', 'subset', 'revision',
+                'licence', 'licence_source', 'access', 'adds_new_supply', 'overlaps_with',
+                'generator', 'licence_rule_check'}
+    if not required <= set(reader.fieldnames or []):
+        raise ValueError('current inventory missing required fields')
+    rows, seen = [], set()
+    for row in reader:
+        if None in row or any(row[k] is None for k in required) or row['in_38_or_new'] != 'new':
+            raise ValueError('malformed or non-new inventory row')
+        key = (row['hub_id'], row['subset'], row['dataset'])
+        if key in seen or not row['hub_id'] or not row['dataset']:
+            raise ValueError('duplicate or missing source identity')
+        seen.add(key)
+        row['inventory_revision'] = CURRENT_REV
+        row['inventory_git_blob'] = CURRENT_BLOB
+        row['inventory_record_url'] = SOURCE.replace(REV, CURRENT_REV)
+        row['b2_status'] = 'candidate_pending'
+        row['policy_note'] = ('Inventory licence_rule_check is inherited, not an acceptance gate: '
+                              'TSAI allows NC, ND and unstated licences; retain actual terms/source. '
+                              'Generator/model restrictions require separate review.')
+        rows.append(row)
+    if len(rows) != 35:
+        raise ValueError('unexpected current inventory row count')
+    return rows
 
 
 def reconcile(raw, expected_blob=BLOB, expected_rows=35):
@@ -63,14 +98,21 @@ def reconcile(raw, expected_blob=BLOB, expected_rows=35):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--input', type=Path, required=True)
+    p.add_argument('--input', type=Path)
+    p.add_argument('--snapshot', choices=['legacy', 'current'], default='current')
     p.add_argument('--out', type=Path, required=True)
     args = p.parse_args()
-    rows = reconcile(args.input.read_bytes())
+    if args.snapshot == 'legacy' and args.input is None:
+        p.error('--snapshot legacy requires --input')
+    rows = (current_inventory if args.snapshot == 'current' else reconcile)(
+        (args.input or CURRENT_FILE).read_bytes())
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open('x', encoding='utf-8', newline='') as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator='\n'); w.writeheader(); w.writerows(rows)
-    print(json.dumps({'inventory_revision':REV,'git_blob':BLOB,'rows':len(rows),'accepted':0,'pilot_rows':sum(x['b2_status'].startswith('pilot_') for x in rows)}))
+    print(json.dumps({'inventory_revision':CURRENT_REV if args.snapshot == 'current' else REV,
+                      'git_blob':CURRENT_BLOB if args.snapshot == 'current' else BLOB,
+                      'rows':len(rows),'accepted':0,
+                      'pilot_rows':sum(x['b2_status'].startswith('pilot_') for x in rows)}))
 
 if __name__ == '__main__':
     main()

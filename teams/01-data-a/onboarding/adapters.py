@@ -1,0 +1,167 @@
+"""Bounded, anonymous reads of immutable Hub assets; source text stays local."""
+from __future__ import annotations
+
+import gzip
+import io
+import json
+import re
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+
+class AdapterError(ValueError):
+    pass
+
+
+class TransferBudget:
+    def __init__(self, limit):
+        self.limit, self.reserved = limit, 0
+
+    def reserve(self, count):
+        if count > self.limit - self.reserved:
+            raise AdapterError('batch remote byte budget exceeded')
+        self.reserved += count
+
+
+def hub_url(hub, revision, path):
+    if not re.fullmatch(r'[0-9a-f]{40}', revision):
+        raise AdapterError('immutable Hub revision required')
+    if path.startswith('/') or '..' in path.split('/') or '\\' in path:
+        raise AdapterError('unsafe asset path')
+    return f'https://huggingface.co/datasets/{hub}/resolve/{revision}/{quote(path, safe="/")}'
+
+
+class RangeFile(io.RawIOBase):
+    """Seekable file with a strict cumulative transfer budget, including footer reads."""
+
+    def __init__(self, url, budget=32 * 1024 * 1024, shared_budget=None):
+        self.url, self.budget, self.transferred, self.position = url, budget, 0, 0
+        self.shared_budget = shared_budget
+        self.size = None
+        self._range(0, 1)
+
+    def _range(self, start, count):
+        if count > self.budget - self.transferred:
+            raise AdapterError('remote byte budget exceeded')
+        if self.shared_budget is not None:
+            self.shared_budget.reserve(count)
+        # A distinct query prevents proxies reusing a previous Range response.
+        url = self.url + f'?b2_range={start}-{start + count - 1}'
+        request = Request(url, headers={'Range': f'bytes={start}-{start + count - 1}',
+                                       'Accept-Encoding': 'identity'})
+        with urlopen(request, timeout=30) as response:
+            match = re.fullmatch(r'bytes (\d+)-(\d+)/(\d+)', response.headers.get('Content-Range', ''))
+            if response.status != 206 or not match:
+                raise AdapterError('server did not honor bounded range request')
+            first, last, total = map(int, match.groups())
+            if first != start or last != min(start + count, total) - 1:
+                raise AdapterError('incorrect remote range')
+            if self.size is not None and total != self.size:
+                raise AdapterError('remote size changed')
+            self.size = total
+            raw = response.read(count + 1)
+            self.transferred += len(raw)
+            if len(raw) != last - first + 1:
+                raise AdapterError('truncated remote range')
+            return raw
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return True
+
+    def tell(self):
+        return self.position
+
+    def seek(self, offset, whence=0):
+        position = offset if whence == 0 else self.position + offset if whence == 1 else self.size + offset
+        if whence not in (0, 1, 2) or position < 0:
+            raise AdapterError('invalid seek')
+        self.position = position
+        return position
+
+    def read(self, size=-1):
+        count = self.size - self.position if size < 0 else min(size, self.size - self.position)
+        if count <= 0:
+            return b''
+        raw = self._range(self.position, count)
+        self.position += len(raw)
+        return raw
+
+    def readinto(self, buffer):
+        raw = self.read(len(buffer))
+        buffer[:len(raw)] = raw
+        return len(raw)
+
+
+def jsonl_rows(stream, *, max_line_bytes=4 * 1024 * 1024):
+    while True:
+        line = stream.readline(max_line_bytes + 1)
+        if not line:
+            return
+        if len(line) > max_line_bytes:
+            raise AdapterError('JSONL line exceeds byte bound')
+        try:
+            row = json.loads(line)
+        except (ValueError, UnicodeError):
+            raise AdapterError('invalid JSONL record; text suppressed') from None
+        if not isinstance(row, dict):
+            raise AdapterError('JSONL record must be an object')
+        yield row
+
+
+def remote_rows(hub, revision, path, fields, limit, *, budget=32 * 1024 * 1024, shared_budget=None):
+    """Read a prefix, never an implicit full download. Return rows plus transfer evidence."""
+    if type(limit) is not int or not 0 < limit <= 1000:
+        raise AdapterError('remote sample limit must be 1..1000')
+    import itertools
+    with RangeFile(hub_url(hub, revision, path), budget, shared_budget) as raw:
+        if path.endswith('.parquet'):
+            import pyarrow.parquet as pq
+            with pq.ParquetFile(raw) as reader:
+                if not set(fields) <= set(reader.schema_arrow.names):
+                    raise AdapterError('mapped fields absent from Parquet schema')
+                provenance = {'metadata', 'url', 'license', 'licenses', 'repo_name', 'id', 'blob_id',
+                              'source', 'path', 'language'}
+                columns = sorted(set(fields) | (provenance & set(reader.schema_arrow.names)))
+                iterator = (r for batch in reader.iter_batches(batch_size=limit, columns=columns)
+                            for r in batch.to_pylist())
+                rows = list(itertools.islice(iterator, limit))
+        else:
+            stream = io.BufferedReader(raw, buffer_size=64 * 1024)
+            if path.endswith(('.gz', '.gzip')):
+                stream = gzip.GzipFile(fileobj=stream)
+            elif path.endswith(('.zst', '.zstd')):
+                # PyArrow is already required by conversion and includes zstd;
+                # no separate decompressor package or full download is needed.
+                import pyarrow as pa
+                stream = io.BufferedReader(pa.CompressedInputStream(stream, 'zstd'))
+            elif not path.endswith('.jsonl'):
+                raise AdapterError('unsupported asset format')
+            try:
+                rows = list(itertools.islice(jsonl_rows(stream), limit))
+                transferred, size = raw.transferred, raw.size
+            finally:
+                stream.close()
+            return rows, {'remote_bytes_read': transferred, 'remote_asset_bytes': size,
+                          'selection': 'prefix; not representative', 'asset_path': path}
+        return rows, {'remote_bytes_read': raw.transferred, 'remote_asset_bytes': raw.size,
+                      'selection': 'prefix; not representative', 'asset_path': path}
+
+
+def render_record(row, mapping):
+    """Explicit adapters only; do not silently choose among plausible text fields."""
+    fields = mapping['fields']
+    values = [row.get(k) for k in fields]
+    if not all(isinstance(v, str) for v in values):
+        raise AdapterError('missing or non-string mapped text; source text suppressed')
+    if mapping.get('adapter', 'text') == 'commit':
+        # Empty old/new contents are legitimate additions/deletions. Preserve boundaries.
+        if fields != ['message', 'old_contents', 'new_contents']:
+            raise AdapterError('commit adapter requires message/old_contents/new_contents')
+        return '\n\n'.join(f'{label}\n{value}' for label, value in
+                             zip(('Commit message:', 'Before:', 'After:'), values))
+    if mapping.get('adapter', 'text') != 'text' or not values or any(not v.strip() for v in values):
+        raise AdapterError('invalid text mapping or blank source text')
+    return mapping.get('separator', '\n\n').join(values)
