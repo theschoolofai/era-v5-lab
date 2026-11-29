@@ -39,7 +39,12 @@ draw unseen names and seen names from one file. 3,849 of the 8,000 Bengali forms
 ## Sources
 
 1. **Wikidata** (query service, read 28 Nov 2026): items with a Bengali Wikipedia article, a Bengali label and an
-   English label. `person` = instance of human (Q5), 61,524 in the pool after the filters. `org` = instance of one of
+   English label. **Only entities with a Bengali Wikipedia article are used**: every query holds the line
+   `?a schema:about ?item; schema:isPartOf <https://bn.wikipedia.org/>` (a bn.wikipedia.org sitelink), and
+   `test_every_entity_query_needs_a_bengali_wikipedia_article` checks that no query loses it. An English Wikipedia
+   article is not required (the Latin form is Wikidata's English label). This holds for the 5,000 Wikidata entities
+   (10,000 rows). It does **not** hold for the 3,000 Aksharantar pairs (6,000 rows): those are word pairs, not
+   entities, so there is no article to require (see source 2). `person` = instance of human (Q5), 61,524 in the pool after the filters. `org` = instance of one of
    21 organisation classes (university, political party, company, newspaper, ...; list in `ORG_CLASSES`), 7,502 in
    the pool, one query per class (a single query timed out). `place` = has coordinates (P625) and is neither a person
    nor an org, 29,274 in the pool. Seeded sample: half `in_bd`, half `other` per type.
@@ -61,8 +66,10 @@ test split, which is Aksharantar's transliteration benchmark, and a read of 25 f
 
 **Licence note.** Wikidata's data is CC0. The Aksharantar card gives CC-BY for manually collected data and CC0 for
 "mined dataset (from Samanantar and IndicCorp)" and existing sources; it does not name its Wikidata-mined pairs. We
-record them as CC0 because they are mined (not manually collected) from Wikidata labels, which are CC0 themselves:
-that is our reading, not a statement on the card.
+record them as CC0 because they are mined (not manually collected) from Wikidata labels, which are CC0 themselves.
+**This CC0 licence for the Aksharantar pairs is inferred by us, not stated on the card**; the `licence` column says
+`CC0-1.0` for these rows on that basis, and the `source` column (`aksharantar:Wikidata`) marks them. If the card or
+AI4Bharat says otherwise, these 6,000 rows are the ones to drop or relicense.
 
 ## Read before use
 
@@ -94,7 +101,7 @@ hf download ai4bharat/Aksharantar ben.zip --repo-type dataset \
 python ke2_names_bn.py --cache <wikidata answers folder> --aksharantar-zip dl_aksharantar/ben.zip \
     --bn-parts <raw>/train/ind-bn-fw2/part-00000.parquet <raw>/train/ind-bn-sangraha-v/part-00000.parquet \
     --out ke2_names_bn_v1.csv --summary ke2_names_bn_v1.json
-python -m unittest test_ke2_names_bn        # 13 tests, made-up data, no network
+python -m unittest test_ke2_names_bn        # 14 tests, made-up data, no network
 ```
 
 An empty `--cache` folder makes the script query Wikidata (about 4 minutes: 25 queries, 1 to 37 s each); with the
@@ -109,6 +116,10 @@ document was counted more than once. After the fix, `count_bn_sample` was recoun
 recheck's row checks match all 3,000 Aksharantar pairs to the zip (source Wikidata, right split) and 4,998 of the
 5,000 Wikidata entities to the saved answers; the other 2 differ only by the filter fixes above (a double space
 collapsed in one English label, and Ḥabīb al-Raḥmān al-Aʻẓamī kept under the ʻ ʼ rule).
+
+**Article check (29 Nov).** All 5,000 Wikidata entity ids in the file were looked up in QLever's copy of Wikidata
+(live, https://qlever.dev/api/wikidata, one query with the 5,000 ids): 5,000 of 5,000 have a bn.wikipedia.org sitelink,
+0 missing. The Aksharantar pairs (words, not entities) are outside this rule.
 
 ## Not covered here
 

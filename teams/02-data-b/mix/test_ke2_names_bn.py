@@ -135,6 +135,15 @@ ANSWERS = {
 }
 
 
+class ArticleRule(unittest.TestCase):
+    def test_every_entity_query_needs_a_bengali_wikipedia_article(self):
+        """Only entities with a Bengali Wikipedia article are used: every query that returns entities asks for one."""
+        qs = names.queries()
+        self.assertEqual(sorted(k for k in qs if not k.startswith("region_")), sorted(["person", "place"] + [f"org_{q}" for q in names.ORG_CLASSES]))
+        for name, text in qs.items():
+            self.assertIn("?a schema:about ?item; schema:isPartOf <https://bn.wikipedia.org/>.", text, name)
+
+
 class WikidataAndMain(unittest.TestCase):
     def test_types_are_exclusive(self):
         with tempfile.TemporaryDirectory() as d:
