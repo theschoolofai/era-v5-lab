@@ -83,3 +83,24 @@ Scale, depth and the data mix. A 49M to 100M dense or small-MoE test says nothin
 `needle.py` (this folder) is the synthetic needle test: a key and value hidden once at a chosen depth in filler token ids, the same key repeated at the end, scored on the value tokens (teacher-forced accuracy and NLL) at 1x, 2x, 4x and 8x the training length. It works on token ids, so it needs no tokenizer and no natural long text. Built-in controls: chance level, a no-needle copy of every episode (must fall to chance), and the 1x row (the RoPE baseline must be clearly above chance there, or a long-length zero says nothing). Command: `python teams/05-architecture/lab5/long_context/needle.py --selftest --train-len 32 --episodes 4`.
 
 Measured so far: only the construction. `tests/test_lab5_needle.py` (7 tests) checks the layout, that the key is unique, that an oracle predictor scores 1.0 and falls to chance without the needle, and that a uniform predictor sits at chance. The tiny fixture at random init is at chance (0.111) and scores the same with and without the needle. No trained model has been scored: checkpoint loading is not wired (`--selftest` only), and the first real score needs a trained arm.
+
+## Toy RoPE baseline, CPU (Sun 29 Nov): first measured numbers
+
+Command (per seed; about 10 minutes on 2 CPUs): `python teams/05-architecture/lab5/long_context/train_toy.py --seed 1234 --out results/needle_toy_rope_seed1234.json` (seeds 1234 and 1235; raw results in `results/`).
+
+Setup: week2 model, 611,904 parameters (4 layers, width 64, 4 query and 2 key/value heads, 4 routed experts, RoPE theta 10,000, vocabulary 64), trained 1,500 steps of 32 episodes at length 64 on the needle task itself (key 3 tokens, value 2 tokens, depth uniform), AdamW at 3e-3, loss on the value tokens only. Scored by `needle.py` on fresh episodes: 40 per cell, 5 depths, chance 0.062.
+
+| length | mult | seed 1234 acc | seed 1235 acc | no-needle acc (both seeds) |
+|---|---|---|---|---|
+| 64 | 1x | 1.000 | 1.000 | 0.050, 0.048 |
+| 128 | 2x | 0.980 | 0.997 | 0.062, 0.055 |
+| 256 | 4x | 0.955 | 0.948 | 0.048, 0.082 |
+| 512 | 8x | 0.735 | 0.703 | 0.068, 0.075 |
+
+Reading it: the controls pass (1x is at 1.0 and the no-needle runs are at chance), so the test can tell retrieval from guessing. The RoPE baseline holds to 4x and loses about a quarter of its accuracy at 8x, with the same pattern in both seeds. Accuracy at 8x is lowest at the middle depths (0.60 to 0.74), but that is one pattern across five depths and 40 episodes each, not a finding.
+
+What this does not show:
+- It is a toy mechanism check, not language-model pretraining: no natural text, no tokenizer, 0.6M parameters, and the model was trained on the recall task directly. It says nothing about the 49M to 100M scale.
+- RoPE did not collapse at 2x to 4x here. At these lengths and this head size there is little room for a position-free recalibration to help, so a DroPE gain is only visible at 8x or beyond. Longer multiples (16x, 32x) would show whether RoPE collapses; the models were not saved, so that needs a rerun with a `--save` flag.
+- Two seeds, one configuration. The 8x gap between seeds (0.735 and 0.703) is a measure of seed noise at that point.
+- No position-free arm, no QK-norm arm and no recalibration have been run yet.
