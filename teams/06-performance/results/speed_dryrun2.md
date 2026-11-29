@@ -2,7 +2,7 @@
 
 **In PR #97:** only the SDPA switch. The other rows (step caches, grouped_mm, compile, micro-batch, fused, and the combined runs) come from separate branches that are not merged; their PRs follow.
 
-**Status:** GPU smoke, full per-branch run and merged run done. All switches on (except grouped_mm) plus compile: 1.66x at micro-batch 1, 2.02x at micro-batch 2, 0 graph breaks. Open: grouped_mm on pre-SM90 GPUs.
+**Status:** GPU smoke, full per-branch run and merged run done. All switches on (except grouped_mm) plus compile: 1.66x at micro-batch 1, 2.02x at micro-batch 2, 0 graph breaks. Open: grouped_mm on pre-SM90 GPUs. TSAI A/B (28 Nov, class [#805](https://github.com/theschoolofai/era-v5-lab/pull/805)): `dryrun2-sdpa-1234` beside eager `dryrun2-1234` — 1.33x wall, 1.48x median tok/s, quality no claim (section below).
 **Raw results:** https://gist.github.com/vaibh27/87b8ba41c1abb3a092edd29e26e07bdf
 **Target:** `teams/05-architecture/harness/train_week2.py` with `configs/arms/dryrun2.yaml` (dry run 2 and the main run).
 **Not ours:** the KE2 input embedding and the KAS output head (Team 4 owns their kernels).
@@ -240,6 +240,37 @@ modal run teams/06-performance/jobs/modal_muon_ns.py --smoke
 modal run teams/06-performance/jobs/modal_muon_ns.py --batch B8T2048
 ```
 
+
+## TSAI A/B: `dryrun2-sdpa-1234` beside eager `dryrun2-1234` (class #805, 28 Nov)
+
+The full-trainer A/B behind a possible main-run SDPA default. Run `dryrun2-sdpa-1234` (`dryrun2_sdpa.yaml`, `model.attn_impl: sdpa`, seed 1234; config landed in class [#804](https://github.com/theschoolofai/era-v5-lab/pull/804), merge `a685a439`) beside the eager run `dryrun2-1234` (class [#720](https://github.com/theschoolofai/era-v5-lab/pull/720)): same staged inputs, same seed, same machine. Job requested in class [#805](https://github.com/theschoolofai/era-v5-lab/pull/805); every number below is TSAI's result post on that PR ([comment](https://github.com/theschoolofai/era-v5-lab/pull/805#issuecomment-7235066675)).
+
+Run status: COMPLETED, exit 0. 1,221 of 1,221 steps. No NaN or inf. Finished inside the 90-minute limit.
+
+| Metric | sdpa | eager | Source |
+|---|---|---|---|
+| GPU | not reported by TSAI | same machine (both arms) | TSAI #805 |
+| Run SHA | not reported by TSAI | not reported by TSAI | TSAI #805 |
+| Wall time | 3,610 s (60.2 min) | 4,788 s | TSAI #805 |
+| Median tokens per second | 8,043 | 5,438 | TSAI #805 |
+| Train cross-entropy, first step | 10.2706 | 10.2705 | TSAI #805 |
+| Train cross-entropy, last step | 5.2248 | 5.2447 | TSAI #805 |
+| Held-out bits per byte, step 0 | 2.1607 | 2.1607 | TSAI #805 |
+| Held-out bits per byte, step 1,221 | 2.1013 | 2.0561 | TSAI #805 |
+| Held-out bpb swing, after step 600 | 2.02–2.66 | 2.05–2.44 | TSAI #805 |
+| Max grad norm | 26.87 | 26.87 | TSAI #805 |
+
+- **Speed, as posted by TSAI:** sdpa is 1.33x faster in wall time and 1.48x faster in median tokens per second.
+- **Quality: no claim.** Held-out bpb changes a lot from one evaluation to the next in both runs (sdpa 2.02–2.66, eager 2.05–2.44, after step 600); the 0.045 difference at the last step is inside that change, for one seed. The G5 "within noise" band for the main-run default decision is still open (job note in #805).
+- **Other, as posted:** the final model hashes differ, as the job note said they would. Job outputs (`summary.json`, `metrics.jsonl`, `losses.txt`, `manifest.json`) are on the job machine.
+
+Label: `dryrun2_sdpa.yaml` / seed 1234 / TSAI A/B #805 — end-to-end trainer wall and tokens/s (train steps + held-out evals + checkpointing in one job). Distinct from the Modal `g5_speed_bench` step medians above (1.049x is the isolated-step number on synthetic data); do not put the two ratios side by side. The outside-step share of this wall (eval + checkpoint) is #869's fill, not this row's.
+
+Command (the queued job command from #805; the eager arm #720 is the same command with `--config .../arms/dryrun2.yaml`, `--run-id dryrun2-1234`, `--out ./out/dryrun2-1234` — `teams/05-architecture/jobs/2026-11-22-dryrun2.md`):
+
+```text
+PYTHONPATH=teams/07-infrastructure python teams/05-architecture/harness/train_week2.py --config teams/05-architecture/configs/arms/dryrun2_sdpa.yaml --runtime teams/05-architecture/configs/runtime.yaml --resolution ./inputs/resolution.yaml --tokenizer-release frozen-p1536 --tokenizer ./inputs/tokenizer_p1536.json --byte-table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --train-data ./inputs/train.jsonl --heldout-data ./inputs/heldout_v1.jsonl --heldout-sources ./inputs/heldout_v1_sources.jsonl --heldout-sha256 ./inputs/heldout_v1.sha256 --heldout-report ./inputs/heldout_report.json --device cuda --seed 1234 --run-id dryrun2-sdpa-1234 --checkpoint-store /shared/ckpt --checkpoint-interval-s 600 --checkpoint-at-start --expert-load-every 50 --out ./out/dryrun2-sdpa-1234
+```
 
 ## Recommendation for the main run
 
