@@ -1,7 +1,7 @@
 # Sequence length and a review of pre-training speed-ups (Lab 5, Team 5)
 
 **Brief item (Team 5, Tasks):** "Write a sequence-length strategy: the length at each stage of training, the batch size at each, and what changes when the length changes (memory, loader, evaluation). Also review published methods that speed up pre-training (for example Token Superposition Training, arXiv 2605.06546). Say which one you would test first, what it costs, and what it needs from the loader."
-**Owner:** Deepjyoti Saha (@deepjyotisaha), Team 5. **PR:** #891. **Builds on:** Revant's #825 (`docs/long_context_plan.md`), packed rows (#890).
+**Owner:** Deepjyoti Saha (@deepjyotisaha), Team 5. **PR:** #891. **Builds on:** Revant Gupta's #825 (`docs/long_context_plan.md`), Tanmay Sharma's design A1 (#906), Team 7's memory budget (#944), Data A's token supply (#959), Team 6's loader (#991), packed rows (#890); [credits](#credits-the-work-this-plan-builds-on).
 
 > **Status, 29 Nov.** The plan is complete and asks TSAI for one short team-GPU run (`jobs/2026-11-30-seq-length-speed.md`, under 1 GPU hour). Two free-GPU runs follow on Mon 30 (the TST test and an indicative speed check on Kaggle); their results are added here when they land, marked **(Mon 30)**. This README is the canonical file; there is no copy in `docs/`.
 
@@ -175,6 +175,19 @@ Peng, Gigant, Quesnelle (Nous Research), "Efficient Pre-Training with Token Supe
 Kaggle, two T4s side by side: T4's control (dry run 2's model with 6 routed experts, 82.0M, 3 packed rows, #893) against the same with TST in the paper's form, 1,221 steps, one seed, held-out bits per byte at the same steps. TST counts as a gain only if it is lower by well over dry run 2's evaluation noise (about 0.1 bits per byte). **Result: (Mon 30).**
 
 ---
+
+## Credits: the work this plan builds on
+
+| PR | Author | What this plan uses |
+|---|---|---|
+| #825 | Revant Gupta (Team 5) | The context-length recommendation (2,048, then 4,096; 8,192 held), the document-length table over the 41 shards that every measured number here comes from, `context_length_profile.py`, and the method for deciding 4,096 (measure R2 and R4 on the intended hardware; the split formula; the distant-fact test). This plan takes up #825's own alternative, 4K from the start |
+| #906 | Tanmay Sharma (Team 5) | Design A1 (29.7B total, 2.55B active, 32 layers, width 3,072, GQA 24/4, head dim 128): the shape behind the cost estimate for the main run |
+| #944 | Suresh Mantha (Team 7) | The memory budget at 4k and 8k (44 GB and 50 GB per GPU for 25B with Muon, ZeRO-3 and recompute) and the one-process trainer's limit (about 6B parameters) |
+| #959 | Tejaskumar Reddy J (Data A, Team 1) | The 20T Stage 1 budget and the unique-token supply (code, math and Indic short at 4 reads), which sets when TST's extra data use matters |
+| #991 | Vaibhav (Team 6) | The mixture loader's length stages (`stages: [{from_batch, seq_len, rows}]`) and its loader doc, section 8: what TST needs from the loader, and the two fixes for packed rows with TST |
+| #869 | TSAI | Dry run 2's record: the model, recipe and step times the speed check builds on; TSAI's TST recipe and evidence in `harness/week2/tst.py` |
+
+Papers: Peng, Gigant and Quesnelle (TST, arXiv 2605.06546); Li, Zhang and He (sequence-length warm-up, arXiv 2108.06084); Pouransari et al. (dataset decomposition, arXiv 2405.13226); the Qwen3, DeepSeek-V3, OLMo 2 and Llama 3 reports (cited where used).
 
 ## Open with other teams
 
