@@ -305,8 +305,11 @@ The 19 benchmarks of v2 built with `g9-v2` are byte for byte the set that these 
 
 ## The fingerprint set (v3) — Lab 5
 
-**set_sha256 (v3): `876f3b866e5ef3fcb7632735d791bd484dfa5f17fa0799408602c9d79c91061a`**, normalizer `g9-v2`
-(the same as v2, so v2 and v3 scores are directly comparable).
+**set_sha256 (v3): `3f14c40a1505b1337a49bf4b4abe1e68ea4054bc43896f920931b6ce57e8da4b`**, normalizer `g9-v2`
+(the same as v2, so v2 and v3 scores are directly comparable). Changed from `876f3b86…` when the MATH licence
+text was corrected in `benchmarks.toml` and MATH was rebuilt: the licence string is copied into
+`math/MANIFEST.json`, so the set hash moves even though no hash, item or id changed. If you have a result that
+quotes `876f3b86…`, re-run it against this set; the numbers cannot differ, only the manifest text.
 
 v3 exists to close the gap recorded in `results/known_failures.md`: **12 benchmarks were scored or reported with no
 fingerprint at all**, including four of the six tasks the watcher scores on every tenth checkpoint.
@@ -315,9 +318,9 @@ fingerprint at all**, including four of the six tasks the watcher scores on ever
 |---|---|---|
 | Benchmarks | 20 | **32** |
 | Items | 133,285 | **159,594** |
-| Hashes (13-word / 20-token runs) | 8,940,301 | **11,726,238** |
-| Size on disk | 149 MB | 195 MB |
-| Largest file | <4 MB | <4 MB |
+| Hashes (13-word / 20-token runs) | 8,940,301 | **12,364,348** |
+| Size on disk | 149 MB | 205 MB |
+| Largest file | 4.00 MB | 4.00 MB (guard is 5 MB) |
 
 Added (revision and file sha256 pinned in `benchmarks.toml`, read 28 Nov 2026):
 
@@ -344,20 +347,42 @@ or redistribute it, and ask TSAI before quoting HellaSwag numbers in a release.*
 `known_failures.md`'s list of 12 that v3 does not close.
 
 **MATH was added after the lead-8 list (#931)** asked for it. It matters beyond coverage: Team 1's reply #914 reports
-that `zwhe99/DeepMath-103K` contains MATH test items, and with MATH in the set that is now checkable. Measured:
-**302 of the first 3,000 rows in DeepMath's `train-0000-9` are flagged by the MATH fingerprint, against 2 of 3,000
-in `train-0000-0`** — matching the 2,118 exact copies I counted in that shard.
+that `zwhe99/DeepMath-103K` contains MATH test items, and with MATH in the set that is now checkable. Measured
+(`tanmays369`, Apple M1 Pro, 32 GB, macOS 26.6.2, final, 29 Nov):
+
+- **302 of the first 3,000 rows** in DeepMath's `train-0000-9` are flagged by the MATH fingerprint, against
+  **2 of 3,000** in `train-0000-0`.
+- That shard holds **10,302 rows**, so 302 is **10.1 % of the 3,000 sampled** and at most **2.9 % of the shard**.
+  Sampling the first 3,000 does not establish the shard's full rate; the whole-shard scan is not run.
+
+The exact-copy count is measured independently by Team 10 and is **2,118 exact copies of MATH test items, all of
+them in shard 9 and none in the other nine** (G10, #183). The two numbers measure different things — 2,118 is exact
+text copies over every row of every shard, 302 is the fingerprint flagging a sample of one shard — so they should not
+be quoted as the same finding. This README does not claim the fingerprint "matches" the 2,118.
 
 ### Measured on v3
 
+All measurements below were run by `tanmays369` on an Apple M1 Pro, 32 GB, macOS 26.6.2 (25G83), Python 3.12.9,
+and are **final** except where a row says otherwise.
+
 - **Recall**, real item text checked back (50 sampled per set): ARC-Challenge **94%**, MMLU-Pro / HumanEval / MBPP /
-  BBH **100%**.
+  BBH **100%**. Final.
 - **False hits on a real pack**, `cadj-stackexchange` (500 documents): **identical between v2 and v3** — 1 document
-  (0.20%), the same `swe_bench_live` hit, same offset, same coverage. **v3 adds no false hits on this pack.**
-- `pytest teams/09-evaluation/decontam/tests -q`: **143 passed, 2 skipped**.
+  (0.20%), the same `swe_bench_live` hit, same offset, same coverage. **v3 adds no false hits on this pack.** Final.
+- `pytest teams/09-evaluation/decontam/tests -q`: **199 passed, 2 skipped**, Python 3.12.9 / pytest 9.2.0 with
+  `numpy`, `pyarrow` and `tokenizers` installed. The two skips need an optional input, not a dependency:
+  `test_decode_shard.py` skips when `tokenizers` is missing, and `test_decontam.py` skips unless `ERA_CLEAN_DOCS`
+  points at a Parquet pack. **The count depends on the environment**: without `tokenizers` this folder collects
+  **145** tests and reports 144 passed instead of 199, so quote 199 only with the install line above. Final.
 - The 38-pack false-hit baseline in the v2 section below (**20 flagged, 0.11 %**) has **not** been re-measured on
-  v3, because the 19,000-document sample is not available locally. **Who runs it:** `tanmays369`, as soon as the
-  sample is staged again (the presigned link from 4–13 Nov returns HTTP 403). Due before v3 is used for a gate.
+  v3, because the 19,000-document sample is not available locally. **Who runs it:** `tanmays369`, on the same
+  machine as above, as soon as the sample is staged again (the presigned link from 4–13 Nov returns HTTP 403, and
+  Sagar's replacement ask on 29 Nov is for the 38 held-out parts, 18.6 MB). Due before v3 is used for a gate.
+  **Not final.**
+- **Known limitation, inherited:** items under 8 words have no n-gram. That is why 218 of TruthfulQA's 817 and 176
+  of ARC-Easy's 2,376 are uncovered — the items are short questions, under the 8-word floor. It is
+  the documented `short_min` behaviour, not a template fault, but it means v3 does not fully cover those two sets.
+  1,939 items across v3 are in this class.
 
 ### Which jobs pin a version, and which follow the default
 
@@ -374,9 +399,6 @@ Adding v3 must not change what an existing job checks. `fpset.VERSION` is the ne
 
 The corpus-v1 F2 step therefore stays on v2 until someone passes `--fingerprints .../v3` deliberately. A test
 (`test_v2_still_ships_and_resolves_to_g9_v2`) asserts v2 still ships, keeps its `set_sha256` and stays the default.
-- **Known limitation, inherited:** items under 8 words have no n-gram. That is why 218 of TruthfulQA's 817 and 176
-  of ARC-Easy's 2,376 are uncovered — the items are short questions, under the 8-word floor. It is
-  the documented `short_min` behaviour, not a template fault, but it means v3 does not fully cover those two sets.
 
 ## The fingerprint set (v2)
 

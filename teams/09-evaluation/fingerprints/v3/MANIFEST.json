@@ -1,6 +1,6 @@
 {
   "version": "v3",
-  "set_sha256": "876f3b866e5ef3fcb7632735d791bd484dfa5f17fa0799408602c9d79c91061a",
+  "set_sha256": "3f14c40a1505b1337a49bf4b4abe1e68ea4054bc43896f920931b6ce57e8da4b",
   "normalize_id": "g9-v2",
   "normalize": "spec v1 normalize of Team 1 (g1-spec-v1), then ZWJ and ZWNJ removed from each word (match key only; the training text keeps them)",
   "hash": "blake2b, digest_size=8, hex, of the n words joined by one space (UTF-8)",

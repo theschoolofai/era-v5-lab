@@ -17,7 +17,7 @@ from pathlib import Path
 import normalize as norms
 from lab_canary import LAB_CANARY, LAB_CANARY_ID, read_canary_file
 
-VERSION = "v3"            # the newest set shipped: v3 = v2 + the 11 Lab 5 sets (closes known_failures.md)
+VERSION = "v3"            # the newest set shipped: v3 = v2 + the 12 Lab 5 sets (closes known_failures.md)
 # DEFAULT_VERSION is what the checkers use when --fingerprints is not given. It stays at v2 on purpose:
 # a run that has to stay comparable with earlier results (the corpus-v1 F2 step, every shard check whose
 # reports quote a set_sha256) must not switch sets because a newer one was added. Pass --fingerprints to

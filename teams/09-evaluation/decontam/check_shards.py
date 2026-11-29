@@ -93,7 +93,7 @@ def fingerprint_set_sha(folder):
 
 
 def default_fingerprints():
-    """The set decontam_check.py and canary_scan.py use without --fingerprints (fpset.VERSION)."""
+    """The set decontam_check.py and canary_scan.py use without --fingerprints (fpset.DEFAULT_VERSION)."""
     if str(HERE) not in sys.path:  # python -I leaves the script's folder out of sys.path
         sys.path.insert(0, str(HERE))
     from fpset import DEFAULT_VERSION
