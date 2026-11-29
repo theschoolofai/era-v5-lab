@@ -58,14 +58,27 @@ rather than folding it in and making the list harder to audit.
 
 ## Measured, not assumed
 
-`code_contests` (`deepmind/code_contests`, 39 train parquets) carries `cf_contest_id` and `cf_index`. Over the first
-5 shards (1,710 rows) the contest ids present run **2 to 1547**, while `open-r1/codeforces` is **1993 to 2067** —
-so the two sets are structurally disjoint in that sample and the exclusion list above removes nothing from
-`code_contests` today. That is a **negative result and it is the useful one**: it means the Codeforces benchmark
-cannot have leaked into `code_contests` by contest id, so the leak risk for this pool is a *reworded or re-titled*
-problem, which only the fingerprint check can catch.
+`code_contests` (`deepmind/code_contests` @ `802411c3`) carries `cf_contest_id` and `cf_index`. **All 39 train
+parquets scanned, 13,328 rows:**
 
-Full 39-shard scan: see the PR comment; it is the same procedure over all shards.
+| | |
+|---|---|
+| Rows scanned | **13,328** (all 39 train shards) |
+| `cf_contest_id` range present | **1 to 1550** |
+| Match to `open-r1/codeforces` by `(contest, index)` | **0** |
+| Match to LiveCodeBench Codeforces contest numbers | **0** |
+
+`open-r1/codeforces` spans contests **1993 to 2067**, entirely above the 1550 ceiling of `code_contests`. The two
+sets are **structurally disjoint**, so this exclusion list removes nothing from `code_contests` today.
+
+That is a **negative result and it is the useful one**: the Codeforces benchmark cannot have leaked into
+`code_contests` by contest id, which means the remaining leak risk for this pool is a **reworded or re-titled
+problem** — and only the fingerprint check can catch that. It is also why TSAI's ruling asks for both, not one.
+
+Method: `deepmind/code_contests`, `data/train-0000*-of-00039-*.parquet`, columns `cf_contest_id` and `cf_index`,
+compared against `(contest, index)` pairs parsed from the v3 `codeforces` fingerprint item refs. Run by
+`tanmays369`, Apple M1 Pro, 29 Nov 2026, 17 minutes. The one test parquet is not included; it is not screened into
+the pool.
 
 ## Regenerate
 
