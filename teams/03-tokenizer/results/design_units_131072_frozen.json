@@ -1,0 +1,11 @@
+{
+ "file": "g3_units_1GB_names_131k_32B.tokenizer.json",
+ "sha256": "6597c2e2320d8ac9bbb35facf217a647ac95e0c19785709e064d896260481fe1",
+ "ids": 131003,
+ "merges": 130816,
+ "max_unit_bytes": 32,
+ "from": "super_1GB_t80k_1000k_names.tokenizer.json",
+ "stage1_merges": 80000,
+ "stage2_regex": "(?<![\\p{L}\\p{M}_])\\p{N}{1,3}| ?[^\\s\\p{L}\\p{M}\\p{N}]{2,}[\\r\\n/]*| +(?!\\S)",
+ "script_sha256": "5cae0bdd8334772872f07f0138ba3018de46079eb611780244d58be1fea9fa85"
+}

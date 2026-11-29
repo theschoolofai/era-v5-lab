@@ -95,6 +95,16 @@ def summarise_comparison(reps: dict[str, dict], before: dict | None) -> tuple[di
             mi = rep.get("method") or {}  # sft_g5.py writes the DT block (band_at_init, deletion_final) here
             m["dt_band_at_init"] = mi.get("band_at_init")
             m["dt_deletion_final"] = mi.get("deletion_final")
+            wp = mi.get("wanda_prior") or {}
+            m["dt_unseen_policy"] = wp.get("unseen_policy")
+            m["dt_layers_without_scores"] = wp.get("layers_without_scores", mi.get("wanda_layers_without_tokens"))
+            m["dt_unseen_at_init"] = mi.get("unseen_at_init")
+            m["dt_unseen_final"] = mi.get("unseen_final")
+        if rep.get("train_peak_memory_bytes") is not None:  # CUDA only
+            m["train_peak_memory_bytes"] = rep["train_peak_memory_bytes"]
+        if isinstance(rep.get("optimizer"), dict):
+            m["optim_kind"] = rep["optimizer"].get("kind")
+            m["optim_step_share"] = rep["optimizer"].get("optim_step_share")
         arms_out[arm] = m
 
     steps_set = {arms_out[arm]["steps"] for arm in present}
@@ -137,6 +147,22 @@ def summarise_comparison(reps: dict[str, dict], before: dict | None) -> tuple[di
             f"{_fmt(m.get('format_validity'), '.3f')} | {_fmt(m.get('closed_im_end'), '.3f')} | "
             f"{m.get('rl_mixed_groups', '—')} / {_fmt(m.get('rl_pass_rate'), '.3f')} |"
         )
+    if "dt" in arms_out and (arms_out["dt"].get("dt_unseen_policy") is not None
+                             or arms_out["dt"].get("dt_layers_without_scores") is not None):
+        dt_m = arms_out["dt"]
+        lines.append("")
+        lines.append(
+            f"DT calibration unseen experts: policy=`{dt_m.get('dt_unseen_policy')}`, "
+            f"`layers_without_scores={dt_m.get('dt_layers_without_scores')}`"
+        )
+        for when, key in (("at init", "dt_unseen_at_init"), ("final", "dt_unseen_final")):
+            rep = dt_m.get(key)
+            if rep:
+                lines.append(
+                    f"Deleted fraction {when}: uncalibrated layers {_fmt(rep['unseen']['deleted_frac'], '.5f')} "
+                    f"({rep['unseen']['layers']} layers), calibrated layers {_fmt(rep['seen']['deleted_frac'], '.5f')} "
+                    f"({rep['seen']['layers']} layers)"
+                )
     return comp, "\n".join(lines) + "\n"
 
 
