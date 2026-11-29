@@ -167,3 +167,7 @@ Packaging environment: Python 3.13; `python -m pytest tests -q` returned **20 pa
 ## Review-fix and pilot validation
 
 Review-fix commit `8557d632`: owner reported **26 passed, zero skipped** in the repo Python 3.12 environment, with one non-blocking AnyIO pytest deprecation warning. Next WIP increment: packaging run **24 passed, 6 skipped** (PyArrow absent; five existing Parquet tests and one new candidate pilot roundtrip). Re-run all 30 tests in the repo environment; this does not substitute for real-source pilot evidence.
+
+## Next increment: cleaning diagnostics and source inventory intake
+
+See [CLEANING_TRIAL.md](CLEANING_TRIAL.md) for the pinned OpenWebMath diagnostic trial, optional new-source gold harm tests, and reconciliation of the 35 preliminary #959 inventory rows. The committed pilot evidence records 30 tests passed, zero skipped; 1,000 documents converted, four parts, 946.62 docs/sec. The diagnostic is separate from production and has not yet run on the real pilot.
