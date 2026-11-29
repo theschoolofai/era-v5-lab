@@ -417,7 +417,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 అమీన్ సాయాన్ని,Ameen Sayani,te,person,wikidata,Q4742111,CC0-1.0
 అమీర్,Ameer Sultan,te,person,wikidata,Q4742138,CC0-1.0
 అమీత,Ameeta,te,person,wikidata,Q4742143,CC0-1.0
-అమే  పాండ్య,Amey Pandya,te,person,wikidata,Q4745964,CC0-1.0
+అమే పాండ్య,Amey Pandya,te,person,wikidata,Q4745964,CC0-1.0
 అమీ త్రివేది,Ami Trivedi,te,person,wikidata,Q4746097,CC0-1.0
 అమీ వాషి,Ami Vashi,te,person,wikidata,Q2722556,CC0-1.0
 అమీష్ సాహెబా,Amiesh Saheba,te,person,wikidata,Q3530785,CC0-1.0
@@ -723,7 +723,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 అనషువా మజుందార్,Anusuya Majumdar,te,person,wikidata,Q4777947,CC0-1.0
 అనుతాయి వాఘ్,Anutai Wagh,te,person,wikidata,Q4777949,CC0-1.0
 అనుయా భగవత్,Anuya Bhagvath,te,person,wikidata,Q4777962,CC0-1.0
-అన్విత దత్ గుప్తన్,Anvita Dutt,te,person,wikidata,Q4777994,CC0-1.0
+అన్విత దత్ గుప్తన్,Anvita Dutt Guptan,te,person,wikidata,Q4777994,CC0-1.0
 అన్వర్ అలీ,Anwar Ali,te,person,wikidata,Q4778018,CC0-1.0
 అన్వర్ హుస్సేన్,Anwar Hussain,te,person,wikidata,Q4778033,CC0-1.0
 అన్వారా తైమూర్,Anwara Taimur,te,person,wikidata,Q1528278,CC0-1.0
@@ -1183,7 +1183,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 బానోత్ చంద్రావతి,Banoth Chandravathi,te,person,wikidata,Q4857037,CC0-1.0
 బన్సీ కౌల్,Bansi Kaul,te,person,wikidata,Q4857138,CC0-1.0
 బన్సీ లాల్,Bansi Lal,te,person,wikidata,Q3634914,CC0-1.0
-బంట్వల్  వైకుంఠ బలిగ,Bantwal Vaikunta Baliga,te,person,wikidata,Q4857273,CC0-1.0
+బంట్వల్ వైకుంఠ బలిగ,Bantwal Vaikunta Baliga,te,person,wikidata,Q4857273,CC0-1.0
 బన్వారిలాల్ పురోహిత్,Banwarilal Purohit,te,person,wikidata,Q4857338,CC0-1.0
 బప్పీలహరి,Bappi Lahiri,te,person,wikidata,Q3345399,CC0-1.0
 బాపు,Bapu,te,person,wikidata,Q4857745,CC0-1.0
@@ -1450,7 +1450,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 బ్రీజ్ కృష్ణ ఛండివాలా,Brij Krishna Chandiwala,te,person,wikidata,Q4967975,CC0-1.0
 బ్రీజ్ మోహన్ కౌల్,Brij Mohan Kaul,te,person,wikidata,Q4967976,CC0-1.0
 బ్రిజేంద్ర కాలా,Brijendra Kala,te,person,wikidata,Q4967985,CC0-1.0
-మహారాజా బ్రిజేంద్ర సింగ్,Brijendra Singh I of Bharatpur,te,person,wikidata,Q4967989,CC0-1.0
 బ్రిజేష్ ధర్ జయల్,Brijesh Dhar Jayal,te,person,wikidata,Q4967988,CC0-1.0
 బ్రిజేష్ పటేల్,Brijesh Patel,te,person,wikidata,Q3520390,CC0-1.0
 బ్రిజ్మోహన్ అగర్వాల్,Brijmohan Agrawal,te,person,wikidata,Q4967995,CC0-1.0
@@ -1542,7 +1541,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 సెలీనా జైట్లీ,Celina Jaitly,te,person,wikidata,Q292967,CC0-1.0
 బీరేందర్ సింగ్,Ch. Birender Singh,te,person,wikidata,Q5065890,CC0-1.0
 సిహెచ్. మోహన్ రావు,Ch. Mohan Rao,te,person,wikidata,Q5065892,CC0-1.0
-చొబిలాల్  ఉపాద్యాయ,Chabilal Upadhyaya,te,person,wikidata,Q5103480,CC0-1.0
+చొబిలాల్ ఉపాద్యాయ,Chabilal Upadhyaya,te,person,wikidata,Q5103480,CC0-1.0
 చదలవాడ కుటుంబరావు,Chadalavada Kutumba Rao,te,person,wikidata,Q5066407,CC0-1.0
 చదలవాడ ఉమేశ్ చంద్ర,Chadalavada Umesh Chandra,te,person,wikidata,Q5066404,CC0-1.0
 చతురంగ,Chaduranga,te,person,wikidata,Q5066505,CC0-1.0
@@ -1639,7 +1638,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 చౌదరి హుకమ్ సింగ్,Chaudhari Hukam Singh,te,person,wikidata,Q5935381,CC0-1.0
 చౌదరి కుంభారామ్ ఆర్య,Chaudhari Kumbharam Arya,te,person,wikidata,Q5088061,CC0-1.0
 చౌదరీ బ్రహ్మ ప్రకాష్,Chaudhary Brahm Prakash Yadav,te,person,wikidata,Q5088068,CC0-1.0
-చౌదరి దాల్  సింగ్,Chaudhary Dal Singh,te,person,wikidata,Q5088070,CC0-1.0
+చౌదరి దాల్ సింగ్,Chaudhary Dal Singh,te,person,wikidata,Q5088070,CC0-1.0
 దేవీలాల్,Chaudhary Devi Lal,te,person,wikidata,Q1764533,CC0-1.0
 ఛాయా సింగ్,Chaya Singh,te,person,wikidata,Q5088608,CC0-1.0
 చెడ్డి బి. జగన్,Cheddi Jagan,te,person,wikidata,Q724156,CC0-1.0
@@ -2058,7 +2057,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 దొడ్డపనేని కళ్యాణ్కృష్ణ,Doddapaneni Kalyankrishna,te,person,wikidata,Q5287754,CC0-1.0
 డొక్కా మాణిక్యవరప్రసాద్,Dokka Manikya Vara Prasad,te,person,wikidata,Q5288746,CC0-1.0
 డోలా బెనర్జీ,Dola Banerjee,te,person,wikidata,Q2104148,CC0-1.0
-డోల్లరై  మాన్కద్,Dolarrai Mankad,te,person,wikidata,Q2759572,CC0-1.0
+డోల్లరై మాన్కద్,Dolarrai Mankad,te,person,wikidata,Q2759572,CC0-1.0
 డాలీ అహ్లువాలియా,Dolly Ahluwalia,te,person,wikidata,Q5289321,CC0-1.0
 డాలీ బింద్రా,Dolly Bindra,te,person,wikidata,Q5289323,CC0-1.0
 డాలీ గులేరియా,Dolly Guleria,te,person,wikidata,Q5289331,CC0-1.0
@@ -2881,7 +2880,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 జయ బచ్చన్,Jaya Bachchan,te,person,wikidata,Q464932,CC0-1.0
 జయప్రద,Jaya Prada,te,person,wikidata,Q3518383,CC0-1.0
 జయచామరాజ వడయార్ బహదూర్,Jayachamarajendra Wadiyar,te,person,wikidata,Q1391321,CC0-1.0
-డి.జయకాంతన్,Jayakanthan,te,person,wikidata,Q3163288,CC0-1.0
+డి.జయకాంతన్,D. Jayakanthan,te,person,wikidata,Q3163288,CC0-1.0
 జయమాల,Jayamala,te,person,wikidata,Q6123633,CC0-1.0
 జయమాలిని,Jayamalini,te,person,wikidata,Q3595271,CC0-1.0
 జయంత్ ఖత్రి,Jayant Khatri,te,person,wikidata,Q2757497,CC0-1.0
@@ -3741,11 +3740,10 @@ name_te,name_latin,lang,kind,source,source_id,licence
 ఎం.సరోజ,M. Saroja,te,person,wikidata,Q6713141,CC0-1.0
 ఎం. శశికుమార్,M. Sasikumar,te,person,wikidata,Q6713144,CC0-1.0
 ఎం. సెల్వరసు,M. Selvarasu,te,person,wikidata,Q6713154,CC0-1.0
-ఎంఏ. సుబ్రమణియన్,M. Subramaniam,te,person,wikidata,Q6713173,CC0-1.0
 ఎం.టి.వాసుదేవన్ నాయర్,M. T. Vasudevan Nair,te,person,wikidata,Q3532812,CC0-1.0
 ఎం. తంబిదురై,M. Thambi Durai,te,person,wikidata,Q6713205,CC0-1.0
 ఎం.వి.గంగాధర శివ,M. V. Gangadhara Siva,te,person,wikidata,Q6713222,CC0-1.0
-ఎం వి  కామత్,M. V. Kamath,te,person,wikidata,Q3877603,CC0-1.0
+ఎం వి కామత్,M. V. Kamath,te,person,wikidata,Q3877603,CC0-1.0
 ఎమ్. వీ. సీతారామయ్య,M. V. Seetharamiah,te,person,wikidata,Q6713226,CC0-1.0
 ఎం.వి.శ్రీధర్,M. V. Sridhar,te,person,wikidata,Q6713229,CC0-1.0
 మోక్షగుండం విశ్వేశ్వరయ్య,M. Visvesvaraya,te,person,wikidata,Q741700,CC0-1.0
@@ -4215,7 +4213,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 ఎన్.వి.కృష్ణయ్య,N. V. Krishnaiah,te,person,wikidata,Q6951816,CC0-1.0
 ఎన్.వీ.ఎన్.సోము,N. V. N. Somu,te,person,wikidata,Q6951817,CC0-1.0
 నా. ముత్తుకుమార్,Na. Muthukumar,te,person,wikidata,Q6956345,CC0-1.0
-నా.   పార్థసారథి,Na. Parthasarathy,te,person,wikidata,Q6956348,CC0-1.0
+నా. పార్థసారథి,Na. Parthasarathy,te,person,wikidata,Q6956348,CC0-1.0
 నబకంఠ బారువా,Nabakanta Barua,te,person,wikidata,Q5756276,CC0-1.0
 నాబాకృష్ణ చౌదరి,Nabakrushna Choudhuri,te,person,wikidata,Q5092340,CC0-1.0
 నబం రెబియా,Nabam Rebia,te,person,wikidata,Q6956739,CC0-1.0
@@ -4256,7 +4254,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 నలినీ బాలాదేవి,Nalini Bala Devi,te,person,wikidata,Q6960908,CC0-1.0
 నళిని జమీలా,Nalini Jameela,te,person,wikidata,Q6960910,CC0-1.0
 నళిని జయవంత్,Nalini Jaywant,te,person,wikidata,Q2926155,CC0-1.0
-నలిని రంజన్  సర్కార్,Nalini Ranjan Sarkar,te,person,wikidata,Q6960915,CC0-1.0
+నలిని రంజన్ సర్కార్,Nalini Ranjan Sarkar,te,person,wikidata,Q6960915,CC0-1.0
 నళినీ వేంకటసుబ్రమణ్యన్,Nalini Venkatasubramanian,te,person,wikidata,Q16372,CC0-1.0
 నళినిదర్ భట్టాచార్య,Nalinidhar Bhattacharya,te,person,wikidata,Q491474,CC0-1.0
 నల్లా రెడ్డి నాయుడు,Nalla Reddi Naidu,te,person,wikidata,Q6960930,CC0-1.0
@@ -4603,7 +4601,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 పి. సత్యనారాయణ రాజు,Penmetsa Satyanarayana Raju,te,person,wikidata,Q7163116,CC0-1.0
 పెన్మెత్స సుబ్బరాజు,Penmetsa Subbaraju,te,person,wikidata,Q7163119,CC0-1.0
 పెనుమర్తి విశ్వనాథశాస్త్రి,Penumarti Viswanatha Sastry,te,person,wikidata,Q7165349,CC0-1.0
-పెరియసామి  తూరన్,Periyasaamy Thooran,te,person,wikidata,Q7168986,CC0-1.0
+పెరియసామి తూరన్,Periyasaamy Thooran,te,person,wikidata,Q7168986,CC0-1.0
 పెరిజాద్ జోరాబియన్,Perizaad Zorabian,te,person,wikidata,Q427623,CC0-1.0
 పెర్సిస్ ఖంబాటా,Persis Khambatta,te,person,wikidata,Q432731,CC0-1.0
 పెరుగు రామకృష్ణ,Perugu Ramakrishna,te,person,wikidata,Q7171025,CC0-1.0
@@ -4874,7 +4872,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 రాజ్దీప్ సర్దేశాయ్,Rajdeep Sardesai,te,person,wikidata,Q3521617,CC0-1.0
 రాజేంద్ర గుప్తా,Rajendra Gupta,te,person,wikidata,Q2003979,CC0-1.0
 రాజేంద్ర కుమర్ ప్రచౌరి,Rajendra K. Pachauri,te,person,wikidata,Q377861,CC0-1.0
-రాజేంద్ర కేశవలాల్  షా,Rajendra Keshavlal Shah,te,person,wikidata,Q2723011,CC0-1.0
+రాజేంద్ర కేశవలాల్ షా,Rajendra Keshavlal Shah,te,person,wikidata,Q2723011,CC0-1.0
 రాజేంద్ర కుమార్,Rajendra Kumar,te,person,wikidata,Q3632712,CC0-1.0
 రాజేంద్ర నారాయణ్ సింగ్ దేవ్,Rajendra Narayan Singh Deo,te,person,wikidata,Q5092831,CC0-1.0
 బాబూ రాజేంద్ర ప్రసాద్,Rajendra Prasad,te,person,wikidata,Q197736,CC0-1.0
@@ -4930,7 +4928,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 రామచంద్రన్ బాలసుబ్రహ్మణ్యన్,Ramachandran Balasubramanian,te,person,wikidata,Q2129894,CC0-1.0
 రమాకాంత్ దేశాయ్,Ramakant Desai,te,person,wikidata,Q2723684,CC0-1.0
 రమాకాంత్ రథ్,Ramakanta Rath,te,person,wikidata,Q6573652,CC0-1.0
-రాజా శ్వేతా చలపతి రామకృష్ణ రంగారావు,Ramakrishna Ranga Rao of Bobbili,te,person,wikidata,Q3531795,CC0-1.0
 రామణ్ లాంబా,Raman Lamba,te,person,wikidata,Q3345085,CC0-1.0
 రామన్ పరిమళా,Raman Parimala,te,person,wikidata,Q450277,CC0-1.0
 రమణ్ సింగ్,Raman Singh,te,person,wikidata,Q3521181,CC0-1.0
@@ -5842,7 +5839,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 అడిక్మెట్,Adikmet,te,place,wikidata,Q4682781,CC0-1.0
 ఆదిలాబాద్,Adilabad,te,place,wikidata,Q494281,CC0-1.0
 ఆదిలాబాద్ రైల్వే స్టేషన్,Adilabad railway station,te,place,wikidata,Q12414969,CC0-1.0
-అదిలాబాదు మండలం,Adilabad Urban mandal,te,place,wikidata,Q11100248,CC0-1.0
 ఆదిత్య యూనివర్సిటీ,Aditya University,te,place,wikidata,Q4683068,CC0-1.0
 ఆదివారంపేట,Adivarampet,te,place,wikidata,Q12991121,CC0-1.0
 ఆదివేముల,Adivemula,te,place,wikidata,Q12991118,CC0-1.0
@@ -5880,7 +5876,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 ఆలగడప,Alagadapa,te,place,wikidata,Q15690049,CC0-1.0
 ఆలేరు,Alair,te,place,wikidata,Q3428143,CC0-1.0
 అలేరు మండలం,Alair Mandal,te,place,wikidata,Q59259864,CC0-1.0
-ఆలేరు పురపాలకసంఘం,Alair municipality,te,place,wikidata,Q124762459,CC0-1.0
 అలంపల్లి,Alampally,te,place,wikidata,Q139982252,CC0-1.0
 అలంపూర్,Alampur,te,place,wikidata,Q14201843,CC0-1.0
 అలంపూర్ మండలం,Alampur mandal,te,place,wikidata,Q65317270,CC0-1.0
@@ -5888,7 +5883,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 అలంపూర్ నవబ్రహ్మ దేవాలయాలు,Alampur Navabrahma Temples,te,place,wikidata,Q4706010,CC0-1.0
 అలంపూర్ పాపనాసి దేవాలయాలు,Alampur Papanasi Temples,te,place,wikidata,Q48730192,CC0-1.0
 అలంపూర్ రోడ్ రైల్వే స్టేషన్,Alampur Road railway station,te,place,wikidata,Q25568868,CC0-1.0
-అలంపూర్ పురపాలకసంఘం,Alamput municipality,te,place,wikidata,Q125397942,CC0-1.0
 అలంగాపురం,Alangapuram,te,place,wikidata,Q12990734,CC0-1.0
 అలీటి రామయ్య పల్లి,Aleeti Ramaiah Pally,te,place,wikidata,Q4714371,CC0-1.0
 అలేర్ రైల్వే స్టేషన్,Aler railway station,te,place,wikidata,Q63369751,CC0-1.0
@@ -5901,7 +5895,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 ఆలీరాజపేట్,Alirajapet,te,place,wikidata,Q12991265,CC0-1.0
 ఆళ్ళదుర్గ్,Alladurg,te,place,wikidata,Q13564655,CC0-1.0
 ఆళ్ళదుర్గ్ మండలం,Alladurg Mandal,te,place,wikidata,Q58495646,CC0-1.0
-ఆళ్లగడ్డ పురపాలక ప్రభుత్వం,Allagadda Municipality,te,place,wikidata,Q139890625,CC0-1.0
 ఆళ్లపాడు,Allapadu,te,place,wikidata,Q12991289,CC0-1.0
 ఆళ్లపల్లి మండలం,Allapalli Mandal,te,place,wikidata,Q65317292,CC0-1.0
 అల్లాపూర్,Allapur,te,place,wikidata,Q4731127,CC0-1.0
@@ -5955,12 +5948,9 @@ name_te,name_latin,lang,kind,source,source_id,licence
 అనంతపురం మండలం,Anantapur mandal,te,place,wikidata,Q11105843,CC0-1.0
 అనంతపురం రైల్వే స్టేషన్,Anantapur railway station,te,place,wikidata,Q28035273,CC0-1.0
 అనంతపురం రెవెన్యూ డివిజను,Anantapur revenue division,te,place,wikidata,Q24948562,CC0-1.0
-ఆనంతపురం గ్రామీణ మండలం,Anantapur Rural Mandal,te,place,wikidata,Q131446740,CC0-1.0
-అనంతపురం పట్టణ మండలం,Anantapur Urban Mandal,te,place,wikidata,Q131395709,CC0-1.0
 అనంతారం,Anantaram,te,place,wikidata,Q12990258,CC0-1.0
 అనంతసాగర్,Anantasagar,te,place,wikidata,Q4751456,CC0-1.0
 అనంతగిరి,Ananthagiri,te,place,wikidata,Q15688619,CC0-1.0
-అనంతగిరి కొండలు,Ananthagiri Hills,te,place,wikidata,Q4751479,CC0-1.0
 అనంతగిరిపల్లి,Ananthagiripalli,te,place,wikidata,Q15688621,CC0-1.0
 అనంతపురం,Ananthapuram,te,place,wikidata,Q760144,CC0-1.0
 అనంతరం,Anantharam,te,place,wikidata,Q4751485,CC0-1.0
@@ -5971,9 +5961,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 అనపర్తి మండలం,Anaparthy mandal,te,place,wikidata,Q59939785,CC0-1.0
 అనంతారం,Anatharam,te,place,wikidata,Q15688680,CC0-1.0
 అందే,Andey,te,place,wikidata,Q15687672,CC0-1.0
-ఆంధ్ర బ్యాంక్ మీర్పెట్ శాఖ,Andhra Bank Meerpet branch,te,place,wikidata,Q73527258,CC0-1.0
 ఆంధ్రా వంటకాలు,Andhra cuisine,te,place,wikidata,Q122238522,CC0-1.0
-ఆంధ్ర ప్రదేశ్ రాజధాని ప్రాంతము,Andhra Pradesh Capital Region,te,place,wikidata,Q19881966,CC0-1.0
 ఆంధ్రప్రదేశ్ సాహిత్య అకాడమీ,Andhra Pradesh Sahitya Akademi,te,place,wikidata,Q12991009,CC0-1.0
 ఆంధ్రప్రదేశ్ ఐక్య ఉపాధ్యాయ ఫెడరేషన్,Andhra Pradesh United Teachers Federation,te,place,wikidata,Q4754397,CC0-1.0
 ఆంధ్ర సారస్వత పరిషత్తు,Andhra Saraswata Parishat,te,place,wikidata,Q21686491,CC0-1.0
@@ -5997,7 +5985,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 అన్నంపట్ల,Annampatla,te,place,wikidata,Q4767901,CC0-1.0
 అన్నపరెడ్డిగూడా,Annapareddiguda,te,place,wikidata,Q12990338,CC0-1.0
 అన్నపురెడ్డిపల్లి మండలం,Annapureddypalli Mandal,te,place,wikidata,Q65317251,CC0-1.0
-అన్నపూర్ణ భోజన పథకం,Annapurna Canteen Scheme,te,place,wikidata,Q113293192,CC0-1.0
 అన్నపూర్ణ కాలేజ్ ఆఫ్ ఫిల్మ్ అండ్ మీడియా,Annapurna College of Film and Media,te,place,wikidata,Q4767997,CC0-1.0
 అన్నారం,Annaram,te,place,wikidata,Q4768010,CC0-1.0
 అన్నారం బ్యారేజి,Annaram Barrage,te,place,wikidata,Q39050522,CC0-1.0
@@ -6023,7 +6010,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 అప్పాజీపేట,Appajipeta,te,place,wikidata,Q4780816,CC0-1.0
 అప్పన్పల్లి,Appanpalli,te,place,wikidata,Q12990419,CC0-1.0
 అప్పిరెడ్డిపల్లి,Appireddipalli,te,place,wikidata,Q12990447,CC0-1.0
-తెలంగాణ వాస్తు శిల్పం,Architecture of Telangana,te,place,wikidata,Q60763957,CC0-1.0
 అరెకోడు,Arekodu,te,place,wikidata,Q15689090,CC0-1.0
 ఆరెపల్లి,Arepalle,te,place,wikidata,Q126415021,CC0-1.0
 ఆరేపల్లి,Arepalli,te,place,wikidata,Q15689965,CC0-1.0
@@ -6042,7 +6028,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 అషిరెడ్డిపల్లి,Ashireddipally,te,place,wikidata,Q15192635,CC0-1.0
 అశోక్నగర్,Ashok Nagar,te,place,wikidata,Q4805774,CC0-1.0
 ఆసిఫాబాద్,Asifabad,te,place,wikidata,Q589709,CC0-1.0
-ఆసిఫాబాద్ మండలం,Asifabad  mandal,te,place,wikidata,Q15690158,CC0-1.0
+ఆసిఫాబాద్ మండలం,Asifabad mandal,te,place,wikidata,Q15690158,CC0-1.0
 ఆస్మాన్ ఘర్ ప్యాలెస్,Asman Garh Palace,te,place,wikidata,Q4807409,CC0-1.0
 అసెంబ్లీ మెట్రో స్టేషన్,Assembly metro station,te,place,wikidata,Q83718950,CC0-1.0
 అశ్వరావ్ పల్లి,Aswarao Palli,te,place,wikidata,Q15689312,CC0-1.0
@@ -6121,13 +6107,12 @@ name_te,name_latin,lang,kind,source,source_id,licence
 బంగారిగడ్డ,Bangarigadda,te,place,wikidata,Q16341692,CC0-1.0
 బంగారుపాలెం మండలం,Bangarupalem mandal,te,place,wikidata,Q60366780,CC0-1.0
 బంగర్వాడి,Bangarwadi,te,place,wikidata,Q13003517,CC0-1.0
-బంగ్లా  వెంకటాపూర్,Bangla Venkatapur,te,place,wikidata,Q13003555,CC0-1.0
+బంగ్లా వెంకటాపూర్,Bangla Venkatapur,te,place,wikidata,Q13003555,CC0-1.0
 బంజారా హిల్స్,Banjara Hills,te,place,wikidata,Q4855814,CC0-1.0
 బ్యాంక్ స్ట్రీట్,Bank Street,te,place,wikidata,Q4855977,CC0-1.0
 బంకాపూర్,Bankapur,te,place,wikidata,Q13003514,CC0-1.0
 బాన్సువాడ,Banswada,te,place,wikidata,Q3428196,CC0-1.0
 బాన్స్వాడ మండలం,Banswada Mandal,te,place,wikidata,Q58931061,CC0-1.0
-బాన్సువాడ పురపాలకసంఘం,Banswada Municipality,te,place,wikidata,Q140636325,CC0-1.0
 బంట్వారం,Bantwaram,te,place,wikidata,Q125604618,CC0-1.0
 బాపట్ల రైల్వే స్టేషను,Bapatla railway station,te,place,wikidata,Q17747228,CC0-1.0
 బరాఖత్ గూడెం,Barakatha Guda,te,place,wikidata,Q13003734,CC0-1.0
@@ -6181,12 +6166,10 @@ name_te,name_latin,lang,kind,source,source_id,licence
 భద్రాచలం,Bhadrachalam,te,place,wikidata,Q759204,CC0-1.0
 భద్రాచలం మండలం,Bhadrachalam Mandal,te,place,wikidata,Q65319413,CC0-1.0
 భద్రాచలం రెవెన్యూ డివిజను,Bhadrachalam Revenue Division,te,place,wikidata,Q4900540,CC0-1.0
-భద్రాద్రి థర్మల్ విద్యుత్ కేంద్రం,Bhadradri Thermal Power Plant,te,place,wikidata,Q19882295,CC0-1.0
 భాగ్యనగర్ ఎక్స్ప్రెస్,Bhagyanagar Express,te,place,wikidata,Q20313273,CC0-1.0
 భైరన్దిబ్బ,Bhahirandibba,te,place,wikidata,Q16342640,CC0-1.0
 భైంసా,Bhainsa,te,place,wikidata,Q759999,CC0-1.0
 భైంసా మండలం,Bhainsa mandal,te,place,wikidata,Q58925421,CC0-1.0
-బైంసా పురపాలకసంఘం,Bhainsa Municipality,te,place,wikidata,Q139986476,CC0-1.0
 భక్తలాపురం,Bhakthalapuram,te,place,wikidata,Q13004697,CC0-1.0
 భానాపూర్,Bhanapur,te,place,wikidata,Q13004823,CC0-1.0
 భాంజిపేట,Bhanjipet,te,place,wikidata,Q13004793,CC0-1.0
@@ -6223,7 +6206,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 భీంపూర్,Bhimpur,te,place,wikidata,Q16342549,CC0-1.0
 భువనగిరి,Bhongir,te,place,wikidata,Q797132,CC0-1.0
 భువనగిరి మండలం,Bhongir Mandal,te,place,wikidata,Q59124159,CC0-1.0
-భువనగిరి పట్టణం,Bhongir Municipality,te,place,wikidata,Q17018000,CC0-1.0
 భువనగిరి రైల్వే స్టేషను,Bhongir railway station,te,place,wikidata,Q18110576,CC0-1.0
 భువనగిరి రెవెన్యూ డివిజన్,Bhongir revenue division,te,place,wikidata,Q28172890,CC0-1.0
 భూంపల్లి,Bhoompalli,te,place,wikidata,Q16342603,CC0-1.0
@@ -6252,8 +6234,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 బీర్కూర్ మండలం,Birkoor Mandal,te,place,wikidata,Q65318481,CC0-1.0
 బ్లూ లైన్,Blue Line,te,place,wikidata,Q54366530,CC0-1.0
 బోట్ గ్రంథాలయం,Boat Library,te,place,wikidata,Q20898002,CC0-1.0
-బోథ్ నగరం,Boath City,te,place,wikidata,Q3412911,CC0-1.0
-బోథ్ నగరం,Boath City Telangana,te,place,wikidata,Q61576839,CC0-1.0
 బోడగట్,Bodagat,te,place,wikidata,Q13004554,CC0-1.0
 బోదలదిన్నె,Bodaladinna,te,place,wikidata,Q16312551,CC0-1.0
 బోడంగిపర్తి,Bodangi Parthy,te,place,wikidata,Q16311700,CC0-1.0
@@ -6331,7 +6311,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 బుచ్నెల్లి,Buchnelli,te,place,wikidata,Q16317133,CC0-1.0
 బుడ్డాయిపల్లి,Buddaipalli,te,place,wikidata,Q16317183,CC0-1.0
 బుద్దారం,Buddaram,te,place,wikidata,Q4984126,CC0-1.0
-హైదరాబాద్ బుద్ధ విగ్రహం,Buddha Statue of Hyderabad,te,place,wikidata,Q4984164,CC0-1.0
 బుద్ధవనం ప్రాజెక్టు,Buddhavanam,te,place,wikidata,Q18379292,CC0-1.0
 బుడమెర్లపల్లి,Budemerla Palle,te,place,wikidata,Q13004112,CC0-1.0
 బుధారామ్,Budharam,te,place,wikidata,Q16317290,CC0-1.0
@@ -6381,7 +6360,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 చంపాపేట,Champapet,te,place,wikidata,Q5069930,CC0-1.0
 చనుపల్లి,Chan Palle,te,place,wikidata,Q15699953,CC0-1.0
 చంచల్గూడ,Chanchalguda,te,place,wikidata,Q5070853,CC0-1.0
-చంచల్గూడ జైలు,Chanchalguda Central Jail,te,place,wikidata,Q5070855,CC0-1.0
 చందానగర్,Chanda Nagar,te,place,wikidata,Q5070902,CC0-1.0
 చందాయిపేట,Chandaipet,te,place,wikidata,Q12996491,CC0-1.0
 చందంపల్లి,Chandam Palle,te,place,wikidata,Q15699800,CC0-1.0
@@ -6408,7 +6386,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 చండూరు,Chandur,te,place,wikidata,Q721388,CC0-1.0
 చండూరు మండలం,Chandur Mandal,te,place,wikidata,Q59125300,CC0-1.0
 చందూర్ మండలం,Chandur Mandal,te,place,wikidata,Q65316864,CC0-1.0
-చండూరు పురపాలకసంఘం,Chandur municipality,te,place,wikidata,Q125399195,CC0-1.0
 చందుర్తి,Chandurthi,te,place,wikidata,Q5071519,CC0-1.0
 చందుర్తి మండలం,Chandurthi mandal,te,place,wikidata,Q61754024,CC0-1.0
 చెన్నంనేనిపల్లి,Channamneni Palle,te,place,wikidata,Q15700995,CC0-1.0
@@ -6459,7 +6436,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 చెర్ల అంకిరెడ్డిపల్లి,Cherla Ankireddipalli,te,place,wikidata,Q12997389,CC0-1.0
 చర్లపల్లె,Cherlapalle,te,place,wikidata,Q12996586,CC0-1.0
 చర్లపల్లి,Cherlapally,te,place,wikidata,Q5092010,CC0-1.0
-చర్లపల్లి కేంద్ర కారాగారం,Cherlapally Central Jail,te,place,wikidata,Q5092011,CC0-1.0
 చెర్లపటెల్గూడ,Cherlapatelguda,te,place,wikidata,Q5092012,CC0-1.0
 చెర్వుగట్టు,Cherughat,te,place,wikidata,Q15701133,CC0-1.0
 చెరుకుపల్లి,Cheruku Palle,te,place,wikidata,Q12997364,CC0-1.0
@@ -6538,7 +6514,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 చింతల మానేపల్లి మండలం,Chintalamanepally Mandal,te,place,wikidata,Q65318102,CC0-1.0
 చింతలపాలెం,Chintalapalem,te,place,wikidata,Q12996776,CC0-1.0
 చింతలపల్లి,Chintalapalle,te,place,wikidata,Q15700280,CC0-1.0
-చింతలపూడి ఎత్తిపోతల పథకం,Chintalapudi Lift Irrigation Scheme,te,place,wikidata,Q133854567,CC0-1.0
 చింతల్చెరు,Chintalcheru,te,place,wikidata,Q12996791,CC0-1.0
 చింతల్పల్లి,Chintalpalli,te,place,wikidata,Q12996794,CC0-1.0
 చింతమడక,Chintamadaka,te,place,wikidata,Q15700245,CC0-1.0
@@ -6570,17 +6545,13 @@ name_te,name_latin,lang,kind,source,source_id,licence
 చిత్తూరు మండలం,Chittoor mandal,te,place,wikidata,Q11103437,CC0-1.0
 చిత్తూరు రైల్వే స్టేషను,Chittoor railway station,te,place,wikidata,Q24946538,CC0-1.0
 చిత్తూరు రెవెన్యూ డివిజను,Chittoor revenue division,te,place,wikidata,Q24944571,CC0-1.0
-చిత్తూరు గ్రామీణ  మండలం,Chittoor Rural Mandal,te,place,wikidata,Q131446675,CC0-1.0
-చిత్తూరు పట్టణ మండలం,Chittoor Urban Mandal,te,place,wikidata,Q131395708,CC0-1.0
 చిట్యాల్,Chityal,te,place,wikidata,Q12996851,CC0-1.0
 చిట్యాల,Chityal,te,place,wikidata,Q3416958,CC0-1.0
-చిట్యాల పురపాలకసంఘం,Chityal municipality,te,place,wikidata,Q125399205,CC0-1.0
 చిట్యాల,Chityala,te,place,wikidata,Q15700398,CC0-1.0
 చిట్యాల మండలం,Chityala Mandal,te,place,wikidata,Q59124775,CC0-1.0
 చివ్వెంల,Chivvemla,te,place,wikidata,Q3418868,CC0-1.0
 చేవేముల మండలం,Chivvemla Mandal,te,place,wikidata,Q59260376,CC0-1.0
 చొల్లేడు,Cholledu,te,place,wikidata,Q12997481,CC0-1.0
-చొల్లేరు,Choller,te,place,wikidata,Q15701243,CC0-1.0
 చొప్పదండి,Choppadandi,te,place,wikidata,Q3430089,CC0-1.0
 చొప్పదండి మండలం,Choppadandi mandal,te,place,wikidata,Q61754139,CC0-1.0
 చౌడంపల్లి,Choudampalle,te,place,wikidata,Q12997529,CC0-1.0
@@ -6599,11 +6570,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 చౌటకూరు మండలం,Chowtakur Mandal,te,place,wikidata,Q111777765,CC0-1.0
 చౌటపల్లి,Chowtapally,te,place,wikidata,Q12997506,CC0-1.0
 చుంచుపల్లి,Chunchupalle,te,place,wikidata,Q970934,CC0-1.0
-నగర కేంద్ర గ్రంథాలయం,City Central Library,te,place,wikidata,Q28450960,CC0-1.0
 కోస్తా,Coastal Andhra,te,place,wikidata,Q3537284,CC0-1.0
-కోరింగ వన్యప్రాణి అభయారణ్యం,Coringa Wildlife Sanctuary,te,place,wikidata,Q5170559,CC0-1.0
-తెలుగు సంస్కృతి,culture of Andhra Pradesh,te,place,wikidata,Q5193520,CC0-1.0
-తెలంగాణ సంస్కృతి,culture of Telangana,te,place,wikidata,Q18111445,CC0-1.0
 పరదా,Curtain,te,place,wikidata,Q15706345,CC0-1.0
 సైబరాబాదు,Cyberabad,te,place,wikidata,Q138714663,CC0-1.0
 సైబరాబాద్ మెట్రోపాలిటన్ పోలీసు,Cyberabad Metropolitan Police,te,place,wikidata,Q39056183,CC0-1.0
@@ -6639,7 +6606,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 దండేపల్లి,Dandenapalli,te,place,wikidata,Q11099073,CC0-1.0
 దండేపల్లి మండలం,Dandepalle mandal,te,place,wikidata,Q5215709,CC0-1.0
 దండుమైలారం,Dandu Mailaram,te,place,wikidata,Q5215749,CC0-1.0
-దండుమల్కాపూర్ హరిత పారిశ్రామిక పార్కు,Dandumalkapur Green Industrial Park,te,place,wikidata,Q121095963,CC0-1.0
 దంతెపల్లి,Dantepalli,te,place,wikidata,Q12999531,CC0-1.0
 దంతాలపల్లి మండలం,Danthalapalle Mandal,te,place,wikidata,Q65317467,CC0-1.0
 దంతాలపల్లి,Danthalapally,te,place,wikidata,Q12999530,CC0-1.0
@@ -6661,7 +6627,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 దౌల్తాపూర్,Daulatpur,te,place,wikidata,Q13000244,CC0-1.0
 దవ్వూర్,Davvur,te,place,wikidata,Q15704030,CC0-1.0
 దయానంద్ నగర్ రైల్వే స్టేషను,Dayanandnagar railway station,te,place,wikidata,Q5243054,CC0-1.0
-దక్కన్ ఉద్యానవనం,Deccan Park,te,place,wikidata,Q5248861,CC0-1.0
 దక్కన్ రేడియో,Deccan Radio,te,place,wikidata,Q5248863,CC0-1.0
 దీపాయంపల్లి,Deepayampalli,te,place,wikidata,Q12999819,CC0-1.0
 డేగులవాడి,Degulawadi,te,place,wikidata,Q12998333,CC0-1.0
@@ -6720,7 +6685,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 దిల్సుఖ్నగర్,Dilsukhnagar,te,place,wikidata,Q5272113,CC0-1.0
 దిల్సుఖ్నగర్ మెట్రో స్టేషను,Dilsukhnagar metro station,te,place,wikidata,Q81724990,CC0-1.0
 డిండి రిజర్వాయర్,Dindi reservoir,te,place,wikidata,Q62033240,CC0-1.0
-దిండి జలాశయం,Dindi Reservoir,te,place,wikidata,Q25567911,CC0-1.0
 దిరిసనపల్లి,Dirisana Palle,te,place,wikidata,Q12999792,CC0-1.0
 దిరిసెనచర్ల,Dirsencherla,te,place,wikidata,Q15704228,CC0-1.0
 డాల్ఫిన్స్ నోస్ దీపస్తంభం,Dolphin's Nose lighthouse,te,place,wikidata,Q57499110,CC0-1.0
@@ -6745,7 +6709,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 దొరకుంట,Dorakunta,te,place,wikidata,Q15704640,CC0-1.0
 దోరేపల్లి,Dorepalle,te,place,wikidata,Q13000221,CC0-1.0
 డోర్నకల్,Dornakal,te,place,wikidata,Q26789867,CC0-1.0
-డోర్నకల్లు పురపాలకసంఘం,Dornakal Municipality,te,place,wikidata,Q139997271,CC0-1.0
 దోసపహాడ్,Dosapahad,te,place,wikidata,Q13000229,CC0-1.0
 దోసపల్లి,Dosapalli,te,place,wikidata,Q13000226,CC0-1.0
 దౌలాపూర్,Doulapur,te,place,wikidata,Q13000243,CC0-1.0
@@ -6754,11 +6717,9 @@ name_te,name_latin,lang,kind,source,source_id,licence
 దౌలతాబాద్,Doultabad,te,place,wikidata,Q13000242,CC0-1.0
 దౌల్తాబాద్,Doultabad,te,place,wikidata,Q15704697,CC0-1.0
 దౌలతాబాదు మండలం,Doultabad Mandal,te,place,wikidata,Q58507393,CC0-1.0
-ధవళేశ్వరం ఆనకట్ట,Dowleswaram Barrage,te,place,wikidata,Q5302740,CC0-1.0
 డాక్టర్ ఏపిజె అబ్దుల్ కలాం మిస్సైల్ కాంప్లెక్స్,Dr APJ Abdul Kalam Missile Complex,te,place,wikidata,Q28456778,CC0-1.0
 బాలానగర్ మెట్రో స్టేషను,Dr. B. R. Ambedkar Balanagar metro station,te,place,wikidata,Q82064377,CC0-1.0
 డా. బి.ఆర్. అంబేద్కర్ స్మృతివనం,Dr. B.R. Ambedkar statue,te,place,wikidata,Q117447723,CC0-1.0
-డాక్టర్ బి.ఆర్. అంబేడ్కర్ తెలంగాణ రాష్ట్ర సచివాలయం,Dr. B.R. Ambedkar Telangana State Secretariat,te,place,wikidata,Q28169423,CC0-1.0
 దుబ్బాక,Dubbak,te,place,wikidata,Q3428254,CC0-1.0
 దుబ్బాక,Dubbaka,te,place,wikidata,Q12999885,CC0-1.0
 దుబ్బాక మండలం,Dubbaka mandal,te,place,wikidata,Q58496907,CC0-1.0
@@ -6799,7 +6760,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 ఏదులపల్లి,Edulapalli,te,place,wikidata,Q12992302,CC0-1.0
 ఏదులాపూర్,Edulapur,te,place,wikidata,Q15691248,CC0-1.0
 ఈదులూరు,Eduluru,te,place,wikidata,Q15690457,CC0-1.0
-ఎగువ రుగడ,Eguva Rugada Village,te,place,wikidata,Q141899667,CC0-1.0
 ఏకాంబరకుప్పం రైల్వే స్టేషన్,Ekambarakuppam railway station,te,place,wikidata,Q63369563,CC0-1.0
 ఏక్లాష్ఖాన్ పేట,Eklashkhanpet,te,place,wikidata,Q15691212,CC0-1.0
 ఏక్లాస్పూర్,Eklaspur,te,place,wikidata,Q15691207,CC0-1.0
@@ -6839,7 +6799,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 ఏటిగడ్డసంగం,Etigaddasangam,te,place,wikidata,Q12992281,CC0-1.0
 ఈటూర్,Etoor,te,place,wikidata,Q25565267,CC0-1.0
 ఏటూరునాగారం,Eturnagaram,te,place,wikidata,Q5405089,CC0-1.0
-ఏటూరునాగారం వన్యప్రాణుల అభయారణ్యం,Eturnagaram Wildlife Sanctuary,te,place,wikidata,Q5405090,CC0-1.0
 ఏటూరునాగారం మండలం,Eturunagaram Mandal,te,place,wikidata,Q12992049,CC0-1.0
 ఫైజాబాద్,Faizabad,te,place,wikidata,Q16341621,CC0-1.0
 ఫకీర్పూర్,Fakeerpoor,te,place,wikidata,Q13003463,CC0-1.0
@@ -6962,7 +6921,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 ఘన్పూర్ మండలం,Ghanpur Mandal,te,place,wikidata,Q65317402,CC0-1.0
 ఘనస్మియాగూడ,Ghansmiyaguda,te,place,wikidata,Q5555614,CC0-1.0
 ఘటకేసర్ మండలం,Ghatkesar Mandal,te,place,wikidata,Q16891632,CC0-1.0
-ఘటకేసర్ పురపాలకసంఘం,Ghatkesar municipality,te,place,wikidata,Q125253696,CC0-1.0
 ఘటకేసర్ రైల్వే స్టేషను,Ghatkesar railway station,te,place,wikidata,Q18125093,CC0-1.0
 ఘటకేసర్,Ghatkeser,te,place,wikidata,Q1707290,CC0-1.0
 ఘట్లమల్లపల్లి,Ghatlamallapalle,te,place,wikidata,Q12996419,CC0-1.0
@@ -7004,7 +6962,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 గొండ్రియాల,Gondriyala,te,place,wikidata,Q12995934,CC0-1.0
 గోనేపల్లి,Gonepalli,te,place,wikidata,Q15699393,CC0-1.0
 గుత్తి మండలం,Gooty mandal,te,place,wikidata,Q58820833,CC0-1.0
-గుత్తి పురపాలక ప్రభుత్వం,Gooty Municipality,te,place,wikidata,Q139890621,CC0-1.0
 గోపాలపురం,Gopal Puram,te,place,wikidata,Q12996240,CC0-1.0
 గోపాలపురం,Gopalapuram,te,place,wikidata,Q60745462,CC0-1.0
 గోపాలపురం మండలం,Gopalapuram mandal,te,place,wikidata,Q60021442,CC0-1.0
@@ -7045,7 +7002,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 గౌరెల్లి,Gowrelli,te,place,wikidata,Q5590126,CC0-1.0
 గౌతాపూర్,Gowtapoor,te,place,wikidata,Q12996366,CC0-1.0
 గ్రీన్ లైన్,Green Line,te,place,wikidata,Q84767109,CC0-1.0
-గృహలక్ష్మి పథకం,Gruhalakshmi Scheme,te,place,wikidata,Q117180892,CC0-1.0
 గూడపర్తి రైల్వే స్టేషను,Gudaparti railway station,te,place,wikidata,Q30622846,CC0-1.0
 గూడాపూర్,Gudapur,te,place,wikidata,Q15698954,CC0-1.0
 గుడిమల్కాపురం,Guddimalkapuram,te,place,wikidata,Q12995681,CC0-1.0
@@ -7067,7 +7023,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 గూడూరు,Gudur,te,place,wikidata,Q5614704,CC0-1.0
 గూడూర్,Gudur,te,place,wikidata,Q12995872,CC0-1.0
 గూడూర్ మండలం,Gudur Mandal,te,place,wikidata,Q65317391,CC0-1.0
-గూడూరు-కాట్పాడి శాఖ రైలు మార్గము,Gudur-Katpadi Branch line,te,place,wikidata,Q28408048,CC0-1.0
 గుజ్జ,Gujja,te,place,wikidata,Q12995643,CC0-1.0
 గుమ్లాపూర్,Gumlapur,te,place,wikidata,Q5618146,CC0-1.0
 గుమ్మడవల్లి,Gummadavally,te,place,wikidata,Q12995745,CC0-1.0
@@ -7081,7 +7036,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 గుండవల్లిఖుర్ద్,Gundavallikhurd,te,place,wikidata,Q15698260,CC0-1.0
 గుండెబోయినగూడెం,Gundeboina Gudem,te,place,wikidata,Q12995603,CC0-1.0
 గుండి,Gundi,te,place,wikidata,Q12995586,CC0-1.0
-గుండ్ల బ్రహ్మేశ్వరం వన్యప్రాణుల అభయారణ్యం,Gundla Brahmeswaram Wildlife Sanctuary,te,place,wikidata,Q112193588,CC0-1.0
 గుండ్లమాచనూర్,Gundla Machanur,te,place,wikidata,Q12995625,CC0-1.0
 గుండ్లపల్లి,Gundla Palle,te,place,wikidata,Q15698356,CC0-1.0
 గుండ్లసింగారం,Gundla Singaram,te,place,wikidata,Q15698383,CC0-1.0
@@ -7157,9 +7111,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 హథ్నూర,Hathnoora,te,place,wikidata,Q13012045,CC0-1.0
 హవేలిఘన్పూర్ మండలం,Havelighanapur Mandal,te,place,wikidata,Q58498997,CC0-1.0
 హవేలిఘన్పూర్,Havelighanpur,te,place,wikidata,Q16341713,CC0-1.0
-హాక్ఐ యాప్,HawkEye App,te,place,wikidata,Q111904081,CC0-1.0
 హాజీపూర్,Hazipur,te,place,wikidata,Q16341758,CC0-1.0
-హెచ్డిఎఫ్సి బ్యాంక్ మెదక్ శాఖ,HDFC Bank Medak branch,te,place,wikidata,Q66642439,CC0-1.0
 హెచ్ డి ఎఫ్ సి బ్యాంక్ సూరారం బ్రాంచ్,HDFC Bank Suraram branch,te,place,wikidata,Q132161731,CC0-1.0
 హెల్తియర్ హార్ట్స్ ఫౌండేషన్,Healthier Hearts Foundation,te,place,wikidata,Q111469660,CC0-1.0
 హెరిటేజ్ జైలు మ్యూజియం,Heritage Jail Museum,te,place,wikidata,Q48731402,CC0-1.0
@@ -7200,10 +7152,8 @@ name_te,name_latin,lang,kind,source,source_id,licence
 హైదరాబాద్ హంటర్స్,Hyderabad Hunters,te,place,wikidata,Q46915733,CC0-1.0
 హైదరాబాదు కాళీబారి దేవాలయం,Hyderabad Kalibari,te,place,wikidata,Q104533648,CC0-1.0
 హైదరాబాద్ మెట్రో,Hyderabad Metro,te,place,wikidata,Q646209,CC0-1.0
-హైదరాబాదు మెట్రోపాలిటన్ ప్రాంతం,Hyderabad Metropolitan Region,te,place,wikidata,Q24949051,CC0-1.0
 హైదరాబాదు ఎం.ఎం.టి.ఎస్,Hyderabad Multi-Modal Transport System,te,place,wikidata,Q1952301,CC0-1.0
 హైదరాబాద్ - ముంబై ఎక్స్ప్రెస్,Hyderabad Mumbai Express,te,place,wikidata,Q5953919,CC0-1.0
-హైదరాబాదు పాత నగరం,Hyderabad Old City,te,place,wikidata,Q7083679,CC0-1.0
 హైదరాబాద్ ఫార్మా సిటీ,Hyderabad Pharma City,te,place,wikidata,Q55074850,CC0-1.0
 హైదరాబాద్ పబ్లిక్ స్కూల్,Hyderabad Public School,te,place,wikidata,Q12060641,CC0-1.0
 హైదరాబాద్ రేస్ క్లబ్,Hyderabad Race Club,te,place,wikidata,Q5455744,CC0-1.0
@@ -7292,7 +7242,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 ఇజ్జత్ నగర్,Izzat Nagar,te,place,wikidata,Q6103141,CC0-1.0
 జబ్బాపూర్,Jabbapur,te,place,wikidata,Q15701645,CC0-1.0
 జడ్చర్ల,Jadcherla,te,place,wikidata,Q3416192,CC0-1.0
-జడ్చర్ల మండలం,Jadcherla  Mandal,te,place,wikidata,Q59099799,CC0-1.0
+జడ్చర్ల మండలం,Jadcherla Mandal,te,place,wikidata,Q59099799,CC0-1.0
 జగద్గిరిగుట్ట,Jagadgirigutta,te,place,wikidata,Q19459031,CC0-1.0
 జగన్ గూడ,Jaganguda,te,place,wikidata,Q6122129,CC0-1.0
 జగన్నాథ్పూర్,Jagannathpur,te,place,wikidata,Q15701528,CC0-1.0
@@ -7320,11 +7270,9 @@ name_te,name_latin,lang,kind,source,source_id,licence
 జక్రాన్పల్లె,Jakranpalle,te,place,wikidata,Q6125448,CC0-1.0
 జక్రాన్పల్లి మండలం,Jakranpally Mandal,te,place,wikidata,Q65318124,CC0-1.0
 జాల,Jala,te,place,wikidata,Q15701863,CC0-1.0
-జలగం వెంగళరావు ఉద్యానవనం,Jalagam Vengal Rao Park,te,place,wikidata,Q28154001,CC0-1.0
 జలాల్పూర్,Jalal Pur,te,place,wikidata,Q15701753,CC0-1.0
 జలాల్ పురం,Jalal Puram,te,place,wikidata,Q25565274,CC0-1.0
 జలాల్పూర్,Jalalpur,te,place,wikidata,Q12997829,CC0-1.0
-జలపుట్ ఆనకట్ట,Jalaput Dam,te,place,wikidata,Q6126664,CC0-1.0
 జలిగావ్,Jaligaon,te,place,wikidata,Q15701754,CC0-1.0
 జల్లారం,Jallaram Kamanpur,te,place,wikidata,Q721357,CC0-1.0
 జలపల్లి,Jalpally,te,place,wikidata,Q6126976,CC0-1.0
@@ -7430,7 +7378,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 కాకర్లపల్లి,Kakarlapalli,te,place,wikidata,Q6349274,CC0-1.0
 కాకతీయ కళా తోరణం,Kakatiya Kala Thoranam,te,place,wikidata,Q17151930,CC0-1.0
 కాకతీయ మ్యూజికల్ గార్డెన్,Kakatiya Musical Garden,te,place,wikidata,Q48727737,CC0-1.0
-కాకతీయ థర్మల్ విద్యుత్ కేంద్రం,Kakatiya Thermal Power Station,te,place,wikidata,Q6349291,CC0-1.0
 కాకతీయ వైభవ సప్తాహం,Kakatiya Vaibhava Sapthaham,te,place,wikidata,Q112914402,CC0-1.0
 కాకీజాన్వాడ,Kakijanwada,te,place,wikidata,Q15692234,CC0-1.0
 కాకినాడ పోర్ట్ రైల్వే స్టేషను,Kakinada Port railway station,te,place,wikidata,Q12419015,CC0-1.0
@@ -7443,7 +7390,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 కాలవలపల్లి,Kalavalapalle,te,place,wikidata,Q15692415,CC0-1.0
 కల్బేమల్,Kalbemal,te,place,wikidata,Q12993037,CC0-1.0
 కాళేశ్వరం,Kaleshwaram,te,place,wikidata,Q6352173,CC0-1.0
-కాళేశ్వరం ఎత్తిపోతల పథకం,Kaleshwaram Lift Irrigation Project,te,place,wikidata,Q55615596,CC0-1.0
 కళేరు,Kalher,te,place,wikidata,Q12993089,CC0-1.0
 కల్లకల్,Kallakal,te,place,wikidata,Q15692098,CC0-1.0
 కల్లపల్లి,Kallapalli,te,place,wikidata,Q12993046,CC0-1.0
@@ -7491,7 +7437,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 కామారెడ్డి మండలం,Kamareddy Mandal,te,place,wikidata,Q58931532,CC0-1.0
 కంబదూరు మండలం,Kambadur mandal,te,place,wikidata,Q60213278,CC0-1.0
 కంబాలపల్లి,Kambala Palle,te,place,wikidata,Q15691578,CC0-1.0
-కంబాలకొండ వన్యప్రాణి సంరక్షణ కేంద్రం,Kambalakonda Wildlife Sanctuary,te,place,wikidata,Q12060948,CC0-1.0
 కంబాల్పల్లి,Kambalpalli,te,place,wikidata,Q12992570,CC0-1.0
 కామేపల్లి,Kame Palle,te,place,wikidata,Q15692351,CC0-1.0
 కామేపల్లి,Kamepalle,te,place,wikidata,Q15692354,CC0-1.0
@@ -7512,7 +7457,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 కాంచన్పల్లి,Kanchanpalli,te,place,wikidata,Q15692203,CC0-1.0
 కందగట్ల,Kandagatla,te,place,wikidata,Q6361183,CC0-1.0
 కందకుతి త్రివేణి సంగమం,Kandakuthi Triveni Sangamam,te,place,wikidata,Q6361229,CC0-1.0
-కండలేరు ఆనకట్ట,Kandaleru Dam,te,place,wikidata,Q6361260,CC0-1.0
 కంది,Kandi,te,place,wikidata,Q12992531,CC0-1.0
 కంది మండలం,Kandi Mandal,te,place,wikidata,Q58393521,CC0-1.0
 కందిబండ,Kandibanda,te,place,wikidata,Q15691533,CC0-1.0
@@ -7553,7 +7497,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 కరీంనగర్ ఐటీ టవర్,Karimnagar IT Tower,te,place,wikidata,Q117336318,CC0-1.0
 కరీంనగర్ మండలం,Karimnagar mandal,te,place,wikidata,Q11102168,CC0-1.0
 కరీంనగర్ రైల్వే స్టేషన్,Karimnagar railway station,te,place,wikidata,Q18126606,CC0-1.0
-కరీంనగర్ గ్రామీణ మండలం,Karimnagar Rural Mandal,te,place,wikidata,Q82428804,CC0-1.0
 కరివిరాల,Karivirala,te,place,wikidata,Q12992913,CC0-1.0
 కర్కపట్ల,Karkapatla,te,place,wikidata,Q15691966,CC0-1.0
 కార్ఖాన,Karkhana,te,place,wikidata,Q6371291,CC0-1.0
@@ -7575,7 +7518,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 కస్లాపూర్,Kaslapur,te,place,wikidata,Q15692192,CC0-1.0
 కస్లాపురం,Kaslapuram,te,place,wikidata,Q12993130,CC0-1.0
 కస్తాల,Kasthala,te,place,wikidata,Q12993120,CC0-1.0
-కాసు బ్రహ్మానంద రెడ్డి జాతీయ వనం,Kasu Brahmananda Reddy National Park,te,place,wikidata,Q969593,CC0-1.0
 కసులాబాద్,Kasulabad,te,place,wikidata,Q12993121,CC0-1.0
 కాటారం,Kataram,te,place,wikidata,Q6375134,CC0-1.0
 కాటారం మండలం,Kataram mandal,te,place,wikidata,Q61707719,CC0-1.0
@@ -7590,7 +7532,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 కావెల్లి,Kavelli,te,place,wikidata,Q15692459,CC0-1.0
 కవ్వగూడ,Kavvaguda,te,place,wikidata,Q6379375,CC0-1.0
 కవాడిపల్లి,Kawadipally,te,place,wikidata,Q6379481,CC0-1.0
-కవ్వాల్ వన్యప్రాణుల అభయారణ్యం,Kawal Wildlife Sanctuary,te,place,wikidata,Q6379588,CC0-1.0
 కాజీపేట,Kazipet,te,place,wikidata,Q6381323,CC0-1.0
 కాజీపేట మండలం,Kazipet Mandal,te,place,wikidata,Q65317915,CC0-1.0
 ఖాజీపేట రైల్వే స్టేషను,Kazipet railway station,te,place,wikidata,Q16893224,CC0-1.0
@@ -7600,7 +7541,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 కేంద్రీయ విద్యాలయ తిరుమలగిరి,Kendriya Vidyalaya Tirumalagiri,te,place,wikidata,Q6389093,CC0-1.0
 కేపాల్,Kepal,te,place,wikidata,Q6393099,CC0-1.0
 కెరమెరి,Kerameri,te,place,wikidata,Q3430024,CC0-1.0
-కెరమెరి మండలం,Kerameri  mandal,te,place,wikidata,Q61574187,CC0-1.0
+కెరమెరి మండలం,Kerameri mandal,te,place,wikidata,Q61574187,CC0-1.0
 కేరూర్,Keroor,te,place,wikidata,Q12993983,CC0-1.0
 కేసముద్రం,Kesamudram,te,place,wikidata,Q6394847,CC0-1.0
 కేసముద్రం మండలం,Kesamudram Mandal,te,place,wikidata,Q65317352,CC0-1.0
@@ -7653,7 +7594,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 ఖుస్రో మంజిల్,Khusro Manzil,te,place,wikidata,Q60748132,CC0-1.0
 కీచనపల్లి,Kichanapalli,te,place,wikidata,Q15692559,CC0-1.0
 కింగ్ కోఠి ప్యాలెస్,King Kothi Palace,te,place,wikidata,Q12061007,CC0-1.0
-కిన్నెరసాని వన్యప్రాణుల అభయారణ్యం,Kinnerasani Wildlife Sanctuary,te,place,wikidata,Q6414074,CC0-1.0
 కిస్మత్పూర్,Kismatpur,te,place,wikidata,Q6416792,CC0-1.0
 కిష్టాపురం,Kista Puram,te,place,wikidata,Q12993514,CC0-1.0
 కిస్టాయిపల్లి,Kistaipalli,te,place,wikidata,Q12993535,CC0-1.0
@@ -7663,7 +7603,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 కిష్టారెడ్డిపేట,Kistareddypet,te,place,wikidata,Q6417309,CC0-1.0
 కోదాడ,Kodad,te,place,wikidata,Q3250597,CC0-1.0
 కోదాడ మండలం,Kodad mandal,te,place,wikidata,Q24946472,CC0-1.0
-కోదాడ పురపాలకసంఘం,Kodad municipality,te,place,wikidata,Q125373213,CC0-1.0
 కోదాడ రెవెన్యూ డివిజను,Kodad revenue division,te,place,wikidata,Q28172902,CC0-1.0
 కోడేరు,Kodair,te,place,wikidata,Q3416885,CC0-1.0
 కోడేరు మండలం,Kodair Mandal,te,place,wikidata,Q65317360,CC0-1.0
@@ -7673,7 +7612,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 కొడకొండ్ల,Kodakondla,te,place,wikidata,Q15693359,CC0-1.0
 కొడంగల్,Kodangal,te,place,wikidata,Q3413545,CC0-1.0
 కొడంగల్ మండలం,Kodangal mandal,te,place,wikidata,Q65317974,CC0-1.0
-కొడంగల్ పురపాలకసంఘం,Kodangal municipality,te,place,wikidata,Q125339192,CC0-1.0
 కొడపాక్,Kodapak,te,place,wikidata,Q15693360,CC0-1.0
 కోడెకల్,Kodekal,te,place,wikidata,Q12994759,CC0-1.0
 కొడిమ్యాల్,Kodimial,te,place,wikidata,Q11102134,CC0-1.0
@@ -7684,7 +7622,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 కొడురు,koduru,te,place,wikidata,Q15693379,CC0-1.0
 కోడూరుపాక,Kodurupaka,te,place,wikidata,Q6425482,CC0-1.0
 కోహెడ,Koheda,te,place,wikidata,Q12994892,CC0-1.0
-కోహెడ వ్యవసాయ మార్కెట్,Koheda Agriculture Market,te,place,wikidata,Q113571292,CC0-1.0
 కోహిర్,Kohir,te,place,wikidata,Q12994891,CC0-1.0
 కోయిలకొండ మండలం,Koilkonda,te,place,wikidata,Q3416891,CC0-1.0
 కోయిలకొండ మండలం,Koilkonda Mandal,te,place,wikidata,Q122678127,CC0-1.0
@@ -7703,7 +7640,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 కొల్లాపూర్,Kollapur,te,place,wikidata,Q3413618,CC0-1.0
 కొల్లాపూర్ మండలం,Kollapur mandal,te,place,wikidata,Q65317359,CC0-1.0
 కొల్లాపూర్ రెవెన్యూ డివిజను,Kollapur Revenue Division,te,place,wikidata,Q115233898,CC0-1.0
-కొల్లేరు పక్షుల సంరక్షణ కేంద్రం,Kolleru Bird Sanctuary,te,place,wikidata,Q17014014,CC0-1.0
 కొల్లిపర మండలం,Kollipara mandal,te,place,wikidata,Q18353111,CC0-1.0
 కొల్లూర్,Kollur,te,place,wikidata,Q12994667,CC0-1.0
 కొల్లూరు,Kolluru,te,place,wikidata,Q12994658,CC0-1.0
@@ -7743,7 +7679,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 కొండనాగుల,Kondanagula,te,place,wikidata,Q6428946,CC0-1.0
 కొండపాక,Kondapak,te,place,wikidata,Q3422567,CC0-1.0
 కొండపాక మండలం,Kondapak Mandal,te,place,wikidata,Q58496018,CC0-1.0
-కొండపోచమ్మ జలాశయం,KondaPochamma Reservoir,te,place,wikidata,Q97253327,CC0-1.0
 కొండాపూర్,Kondapur,te,place,wikidata,Q6428962,CC0-1.0
 కొండపూర్,Kondapur,te,place,wikidata,Q15693181,CC0-1.0
 కొండాపూర్ మండలం,Kondapur mandal,te,place,wikidata,Q11107929,CC0-1.0
@@ -7794,7 +7729,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 కొత్తగూడెం,Kothagudem,te,place,wikidata,Q2238988,CC0-1.0
 కొత్తగూడెం మండలం,Kothagudem mandal,te,place,wikidata,Q59082299,CC0-1.0
 కొత్తగూడెం రెవెన్యూ డివిజను,Kothagudem Revenue Division,te,place,wikidata,Q112765536,CC0-1.0
-కొత్తగూడెం థర్మల్ విద్యుత్ కేంద్రం,Kothagudem Thermal Power Station,te,place,wikidata,Q6433975,CC0-1.0
 కొత్తకోట,Kothakota,te,place,wikidata,Q3424142,CC0-1.0
 కొత్తలూరు,Kothalur,te,place,wikidata,Q12994447,CC0-1.0
 కొత్తపల్లి,Kothapalle,te,place,wikidata,Q15693439,CC0-1.0
@@ -7822,12 +7756,10 @@ name_te,name_latin,lang,kind,source,source_id,licence
 కోటిపల్లి రైల్వే స్టేషను,Kotipalli railway station,te,place,wikidata,Q6434068,CC0-1.0
 కోట్ల విజయభాస్కరరెడ్డి బొటానికల్ గార్డెన్స్,Kotla Vijayabhaskara Reddy Botanical Gardens,te,place,wikidata,Q6434103,CC0-1.0
 కోట్పల్లి మండలం,Kotpally Mandal,te,place,wikidata,Q12994488,CC0-1.0
-కోట్పల్లి ప్రాజెక్టు,Kotpally Reservoir,te,place,wikidata,Q119982591,CC0-1.0
 కొత్తపల్లి,Kottapalle,te,place,wikidata,Q12994372,CC0-1.0
 కొట్టూరు రైల్వే స్టేషన్,Kottur railway station,te,place,wikidata,Q63369764,CC0-1.0
 కౌకుంట్ల,Koukuntla,te,place,wikidata,Q12994893,CC0-1.0
 కౌలంపేట్,Koulampet,te,place,wikidata,Q12994898,CC0-1.0
-కౌండిన్య వన్యప్రాణి సంరక్షణ కేంద్రం,Koundinya Wildlife Sanctuary,te,place,wikidata,Q6434637,CC0-1.0
 కౌటల మండలం,Koutala Mandal,te,place,wikidata,Q65318015,CC0-1.0
 కౌతల,Kouthala,te,place,wikidata,Q6434774,CC0-1.0
 కొవ్వూరు మండలం,Kovvur mandal,te,place,wikidata,Q58871737,CC0-1.0
@@ -7839,7 +7771,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 కోయల్పహాడ్,Koyalpahad,te,place,wikidata,Q12994840,CC0-1.0
 కృష్ణ మండలం,Krishna mandal,te,place,wikidata,Q123254306,CC0-1.0
 కృష్ణా నగర్,Krishna Nagar,te,place,wikidata,Q6437460,CC0-1.0
-కృష్ణ వన్యప్రాణి సంరక్షణ కేంద్రం,Krishna Wildlife Sanctuary,te,place,wikidata,Q6437498,CC0-1.0
 కృష్ణాజీగూడెం,Krishnajigudem,te,place,wikidata,Q12993881,CC0-1.0
 కృష్ణాపూర్,Krishnapoor,te,place,wikidata,Q12993901,CC0-1.0
 కృష్ణాపూర్,Krishnapur,te,place,wikidata,Q15692936,CC0-1.0
@@ -7929,7 +7860,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 లాలాగూడ,Lallaguda,te,place,wikidata,Q6480468,CC0-1.0
 లంగర్హౌస్,Langar Houz,te,place,wikidata,Q16043886,CC0-1.0
 లంజగూడ,Lanjaguda,te,place,wikidata,Q131439258,CC0-1.0
-లంకా సాగర్ ఆనకట్ట,Lanka Sagar Dam,te,place,wikidata,Q15241656,CC0-1.0
 లంకలపల్లి,Lankalapalle,te,place,wikidata,Q13008541,CC0-1.0
 లతీఫ్ సాహెబ్ దర్గా,Lateef Saheb Dargah,te,place,wikidata,Q6495417,CC0-1.0
 లక్ష్మాపురం,Laxma Puram,te,place,wikidata,Q16316655,CC0-1.0
@@ -7945,7 +7875,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 లింగాల,Lingal,te,place,wikidata,Q6553743,CC0-1.0
 లింగాల మండలం,Lingal Mandal,te,place,wikidata,Q65317693,CC0-1.0
 లింగాల,Lingala,te,place,wikidata,Q13008878,CC0-1.0
-లింగాల,Lingala village,te,place,wikidata,Q6553748,CC0-1.0
 లింగాలఘన్పూర్,Lingalaghanpur,te,place,wikidata,Q16317561,CC0-1.0
 లింగంపల్లి,Lingam Palle,te,place,wikidata,Q16317252,CC0-1.0
 లింగంపల్లి,Lingampalle,te,place,wikidata,Q16317256,CC0-1.0
@@ -7970,11 +7899,8 @@ name_te,name_latin,lang,kind,source,source_id,licence
 లింగోజీగూడా,Lingoji Guda,te,place,wikidata,Q16317647,CC0-1.0
 లింగోజీగూడ,Lingojiguda,te,place,wikidata,Q16317644,CC0-1.0
 లింగుపల్లి,Lingupalli,te,place,wikidata,Q16317634,CC0-1.0
-ఆంధ్రప్రదేశ్ షెడ్యూల్డు తెగల జాబితా,list of scheduled tribes of Andhra Pradesh,te,place,wikidata,Q135188582,CC0-1.0
-తెలంగాణలోని నర్సింగ్ స్కూళ్ళ జాబితా,list of Schools of Nursing in Telangana State,te,place,wikidata,Q112056474,CC0-1.0
 లోకుర్తి,Lokurthi,te,place,wikidata,Q16345002,CC0-1.0
 లోతుకుంట,Lothukunta,te,place,wikidata,Q16317997,CC0-1.0
-లోయర్ జూరాల జలవిద్యుత్ కేంద్రం,Lower Jurala Hydro Electric Project,te,place,wikidata,Q18127541,CC0-1.0
 దిగువ మానేరు డ్యామ్,Lower Manair Dam,te,place,wikidata,Q18127543,CC0-1.0
 లక్సెట్టిపేట,Luxettipet,te,place,wikidata,Q6706382,CC0-1.0
 లక్సెట్టిపేట మండలం,Luxettipet mandal,te,place,wikidata,Q11105912,CC0-1.0
@@ -7998,7 +7924,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 మాచిరెడ్డిపల్లి,Machreddipalli,te,place,wikidata,Q16315546,CC0-1.0
 మాదాపూర్,Madapur,te,place,wikidata,Q13006096,CC0-1.0
 మదరంకలన్,Madaram Kalan,te,place,wikidata,Q13005393,CC0-1.0
-మద్దెలగూడెం గ్రామం,Maddelagudem Village,te,place,wikidata,Q6726593,CC0-1.0
 మద్దికుంట,Maddikunta,te,place,wikidata,Q13005417,CC0-1.0
 మద్దిరాల,Maddirala,te,place,wikidata,Q28404135,CC0-1.0
 మద్దూరు,Maddur,te,place,wikidata,Q3418789,CC0-1.0
@@ -8020,7 +7945,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 మధుర,Madhura,te,place,wikidata,Q16343048,CC0-1.0
 మడికొండ,Madikonda,te,place,wikidata,Q6727752,CC0-1.0
 మాదినిపూర్,Madinipur,te,place,wikidata,Q13006106,CC0-1.0
-మేడిపల్లి,Madipally,te,place,wikidata,Q6727801,CC0-1.0
 మద్మద్క,Madmadka,te,place,wikidata,Q13005464,CC0-1.0
 మద్నాపూర్,Madnapur,te,place,wikidata,Q16343026,CC0-1.0
 మద్నూర్ మండలం,Madnoor Mandal,te,place,wikidata,Q65318551,CC0-1.0
@@ -8035,7 +7959,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 మహబూబాబాద్ మండలం,Mahabubabad Mandal,te,place,wikidata,Q11106614,CC0-1.0
 మహబూబాబాదు రెవెన్యూ డివిజను,Mahabubabad Revenue Division,te,place,wikidata,Q112576930,CC0-1.0
 మహబూబ్ నగర్,Mahabubnagar,te,place,wikidata,Q2768192,CC0-1.0
-మహబూబ్ నగర్ మండలం,Mahabubnagar Urban Mandal,te,place,wikidata,Q11036511,CC0-1.0
 మహదాపూర్,Mahadaapur,te,place,wikidata,Q16343377,CC0-1.0
 మహదేవ్పల్లి,Mahadev Palle,te,place,wikidata,Q16343383,CC0-1.0
 మహదేవపూర్,Mahadevapur,te,place,wikidata,Q16343381,CC0-1.0
@@ -8055,7 +7978,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 మహాత్మా గాంధీ బస్ స్టేషన్,Mahatma Gandhi Bus Station,te,place,wikidata,Q6733489,CC0-1.0
 మహాత్మా గాంధీ ఇన్స్టిట్యూట్ ఆఫ్ టెక్నాలజీ,Mahatma Gandhi Institute of Technology,te,place,wikidata,Q6733497,CC0-1.0
 మహాత్మా గాంధీ రోడ్డు,Mahatma Gandhi Road,te,place,wikidata,Q17009236,CC0-1.0
-మహావీర్ హరీనా వనస్థలి జాతీయ వనం,Mahavir Harina Vanasthali National Park,te,place,wikidata,Q3092314,CC0-1.0
 మహబత్పూర్,Mahbathpur,te,place,wikidata,Q13005891,CC0-1.0
 మహబూబ్ చౌక్ క్లాక్ టవర్,Mahboob Chowk Clock Tower,te,place,wikidata,Q24906388,CC0-1.0
 మహబూబ్నగర్ ఐటీ టవర్,Mahbubnagar IT Tower,te,place,wikidata,Q118187201,CC0-1.0
@@ -8099,7 +8021,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 మల్కన్గిరి,Malkangiri,te,place,wikidata,Q16343250,CC0-1.0
 మల్కన్పహాడ్,Malkanpahad,te,place,wikidata,Q16343251,CC0-1.0
 మల్కపేట్,Malkapet,te,place,wikidata,Q13005692,CC0-1.0
-మల్కపేట జలాశయం,Malkapet Reservoir,te,place,wikidata,Q118645239,CC0-1.0
 మల్కాపూర్,Malkapur,te,place,wikidata,Q13005709,CC0-1.0
 మల్కాపుర్,Malkapur,te,place,wikidata,Q13005700,CC0-1.0
 మల్కారం,Malkaram,te,place,wikidata,Q6743872,CC0-1.0
@@ -8107,7 +8028,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 మల్లాయిపల్లి,Mallaipalli,te,place,wikidata,Q13005793,CC0-1.0
 మల్లంపల్లి,Mallampalli,te,place,wikidata,Q16343280,CC0-1.0
 మల్లంపేట్,Mallampet,te,place,wikidata,Q16343282,CC0-1.0
-మల్లన్నసాగర్ జలాశయం,Mallanna Sagar Reservoir,te,place,wikidata,Q131333451,CC0-1.0
 మల్లపరాజుపల్లి,Mallaparajpalle,te,place,wikidata,Q16343285,CC0-1.0
 మల్లాపూర్,Mallapur,te,place,wikidata,Q6744068,CC0-1.0
 మల్లాపూర్ మండలం,Mallapur mandal,te,place,wikidata,Q61694249,CC0-1.0
@@ -8151,7 +8071,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 మంచిర్యాల,Mancherial,te,place,wikidata,Q720842,CC0-1.0
 మంచిర్యాల మండలం,Mancherial mandal,te,place,wikidata,Q58925954,CC0-1.0
 మంచిరేవుల,Manchirevula,te,place,wikidata,Q17071691,CC0-1.0
-మంచిరేవుల అటవీ పార్కు,Manchirevula Urban Park,te,place,wikidata,Q117750791,CC0-1.0
 మంచిర్యాల రైల్వే స్టేషన్,Manchiryal railway station,te,place,wikidata,Q6747214,CC0-1.0
 మండలపూర్,Mandalapur,te,place,wikidata,Q13005187,CC0-1.0
 మందలాపురం,Mandalapuram,te,place,wikidata,Q6747754,CC0-1.0
@@ -8172,7 +8091,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 మణికొండ,Manikonda,te,place,wikidata,Q6749627,CC0-1.0
 మనిమద్దె,Manimadde,te,place,wikidata,Q13005507,CC0-1.0
 మనియార్పల్లి,Maniyarpalli,te,place,wikidata,Q13005510,CC0-1.0
-మంజీర వన్యప్రాణుల అభయారణ్యం,Manjira Wildlife Sanctuary,te,place,wikidata,Q6750402,CC0-1.0
 మన్మర్రి,Manmarri,te,place,wikidata,Q16343115,CC0-1.0
 మన్ననూర్,Mannanur,te,place,wikidata,Q13005535,CC0-1.0
 మన్నాపూర్,Mannapur,te,place,wikidata,Q16343101,CC0-1.0
@@ -8211,8 +8129,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 మరికల్ మండలం,Marikal Mandal,te,place,wikidata,Q65317631,CC0-1.0
 మరిపెడ,Maripeda,te,place,wikidata,Q3417016,CC0-1.0
 మరిపెడ మండలం,Maripeda Mandal,te,place,wikidata,Q65317633,CC0-1.0
-మర్రిపెడ పురపాలకసంఘం,Maripeda Municipality,te,place,wikidata,Q139997286,CC0-1.0
-మార్కండేయ ఎత్తిపోతల పథకం,Markandeya Lift Irrigation Scheme,te,place,wikidata,Q113114890,CC0-1.0
 మర్కొదె,Markode,te,place,wikidata,Q16343175,CC0-1.0
 మర్కూక్,Markook,te,place,wikidata,Q13005615,CC0-1.0
 మర్కూక్ మండలం,Markook Mandal,te,place,wikidata,Q58497935,CC0-1.0
@@ -8288,7 +8204,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 మేళ్లచెరువు,Mella Cheruvu,te,place,wikidata,Q3422465,CC0-1.0
 మేళ్ళచెరువు,Mellacheruvu,te,place,wikidata,Q16343800,CC0-1.0
 మెల్లోర్,Mellor,te,place,wikidata,Q13006889,CC0-1.0
-మెన్హిర్స్ మరియు అమరికలు,Menhirs and Alignments,te,place,wikidata,Q97143137,CC0-1.0
 మెంటపల్లి,Mentapalli,te,place,wikidata,Q16343688,CC0-1.0
 మెంటూరు,Mentur,te,place,wikidata,Q13006840,CC0-1.0
 మేతల్కుంట,Metalkunta,te,place,wikidata,Q16343775,CC0-1.0
@@ -8398,7 +8313,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 మౌలా అలీ రైల్వే స్టేషన్,Moula Ali railway station,te,place,wikidata,Q59322807,CC0-1.0
 మౌలాలి,Moula-Ali,te,place,wikidata,Q6918935,CC0-1.0
 మొవాద్,Mowaad,te,place,wikidata,Q16343931,CC0-1.0
-మృగవని జాతీయ వనం,Mrugavani National Park,te,place,wikidata,Q3092307,CC0-1.0
 ముబారక్పూర్,Mubarakpoor,te,place,wikidata,Q13006679,CC0-1.0
 ముబారక్పూర్,Mubarakpur,te,place,wikidata,Q13006681,CC0-1.0
 ముచ్చెర్ల,Mucherla,te,place,wikidata,Q15260166,CC0-1.0
@@ -8505,7 +8419,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 మేడారం,Myadaram,te,place,wikidata,Q13006920,CC0-1.0
 మైలారం,Mylaram,te,place,wikidata,Q13007003,CC0-1.0
 మైలార్గడ్డ,Mylargadda,te,place,wikidata,Q6947634,CC0-1.0
-మైలవరం ఆనకట్ట,Mylavaram Dam,te,place,wikidata,Q15260512,CC0-1.0
 మైనంపల్లి,Mynam Palle,te,place,wikidata,Q13006981,CC0-1.0
 ఎన్.అనారం,N.Annaram,te,place,wikidata,Q12992104,CC0-1.0
 నాచారం,Nacharam,te,place,wikidata,Q6957137,CC0-1.0
@@ -8530,8 +8443,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 నగరి మండలం,Nagari mandal,te,place,wikidata,Q58375519,CC0-1.0
 నగరి రైల్వే స్టేషన్,Nagari railway station,te,place,wikidata,Q63369564,CC0-1.0
 నగరి రెవెన్యూ డివిజను,Nagari Revenue Division,te,place,wikidata,Q111936126,CC0-1.0
-నాగార్జునసాగర్,Nagarjuna Sagar Dam,te,place,wikidata,Q1112896,CC0-1.0
-నాగార్జునసాగర్ టెయిల్ పాండ్ జలవిద్యుత్ విద్యుత్ కేంద్రం,Nagarjuna Sagar tail pond  hydroelectric power station,te,place,wikidata,Q111045679,CC0-1.0
 నాగార్జున సాగర్ శ్రీశైలం పులుల అభయారణ్యం,Nagarjunsagar-Srisailam Tiger Reserve,te,place,wikidata,Q3895706,CC0-1.0
 నాగర్కర్నూల్,Nagarkarnool,te,place,wikidata,Q16315268,CC0-1.0
 నాగర్కర్నూల్,Nagarkurnool,te,place,wikidata,Q31502217,CC0-1.0
@@ -8568,7 +8479,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 నల్లబెల్లి,Nallabelly,te,place,wikidata,Q11037057,CC0-1.0
 నల్లబెల్లి మండలం,Nallabelly mandal,te,place,wikidata,Q65317507,CC0-1.0
 నల్లజర్ల మండలం,Nallajerla mandal,te,place,wikidata,Q24947329,CC0-1.0
-నల్లమల అడవులు,Nallamala Hills,te,place,wikidata,Q1579454,CC0-1.0
 నల్లంపల్లి,Nallampalli,te,place,wikidata,Q15705180,CC0-1.0
 నల్లపల్లి,Nallapalli,te,place,wikidata,Q15705196,CC0-1.0
 నల్టూరు,Nalthur,te,place,wikidata,Q13000695,CC0-1.0
@@ -8632,7 +8542,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 నర్సంపల్లి,Narsampally,te,place,wikidata,Q6966358,CC0-1.0
 నర్సంపేట,Narsampet,te,place,wikidata,Q13000630,CC0-1.0
 నర్సంపేట మండలం,Narsampet Mandal,te,place,wikidata,Q6966360,CC0-1.0
-నర్సంపేట పురపాలకసంఘం,Narsampet Municipality,te,place,wikidata,Q139973327,CC0-1.0
 నర్సంపేట రెవెన్యూ డివిజను,Narsampet Revenue Division,te,place,wikidata,Q112072292,CC0-1.0
 నర్సాపూర్,Narsapur,te,place,wikidata,Q6966365,CC0-1.0
 నర్సాపూర్ దీపస్తంభం,Narsapur Lighthouse,te,place,wikidata,Q57518490,CC0-1.0
@@ -8656,7 +8565,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 నాతాళ్ళగూడెం,Nathallagudem,te,place,wikidata,Q142243963,CC0-1.0
 నతినోయిపల్లి,Nathinoipalli,te,place,wikidata,Q15705043,CC0-1.0
 నేషనల్ అకాడమీ ఆఫ్ అగ్రికల్చరల్ రీసెర్చ్ మేనేజ్మెంట్,National Academy of Agricultural Research Management,te,place,wikidata,Q6970115,CC0-1.0
-జాతీయ పసుపు బోర్డు,National Turmeric Board,te,place,wikidata,Q131822476,CC0-1.0
 నౌదిన్నె,Naudinne,te,place,wikidata,Q15705988,CC0-1.0
 నవీపేట్,Navipet,te,place,wikidata,Q6982489,CC0-1.0
 నవీపేట్ మండలం,Navipet Mandal,te,place,wikidata,Q65318295,CC0-1.0
@@ -8667,7 +8575,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 నీరిడిగుంట,Neerdigunta,te,place,wikidata,Q13001220,CC0-1.0
 నీర్నేముల,Neernemula,te,place,wikidata,Q15705702,CC0-1.0
 నెహతాపూర్,Nehatapur,te,place,wikidata,Q15705883,CC0-1.0
-నెహ్రూ జంతుప్రదర్శనశాల,Nehru Zoological Park,te,place,wikidata,Q3493970,CC0-1.0
 నెక్కొండ,Nekkonda,te,place,wikidata,Q11106408,CC0-1.0
 నెక్కొండ మండలం,Nekkonda mandal,te,place,wikidata,Q65317519,CC0-1.0
 నేకనాంపూర్,Neknampur,te,place,wikidata,Q15705884,CC0-1.0
@@ -8711,7 +8618,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 నిర్జిపాల,Nirjipala,te,place,wikidata,Q15705669,CC0-1.0
 నిర్మల్,Nirmal,te,place,wikidata,Q2087729,CC0-1.0
 నిర్మల్ మండలం,Nirmal mandal,te,place,wikidata,Q58925460,CC0-1.0
-నిర్మల్ గ్రామీణ మండలం,Nirmal Rural Mandal,te,place,wikidata,Q59766587,CC0-1.0
 నిజాం క్లబ్,Nizam Club,te,place,wikidata,Q7042093,CC0-1.0
 నిజాం మ్యూజియం,Nizam Museum,te,place,wikidata,Q15727606,CC0-1.0
 నిజామాబాదు,Nizamabad,te,place,wikidata,Q41473,CC0-1.0
@@ -8770,7 +8676,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 పైగా సమాధులు,Paigah Tombs,te,place,wikidata,Q7124701,CC0-1.0
 పైతర,Paithara,te,place,wikidata,Q16340137,CC0-1.0
 పజ్జూరు,Pajjur,te,place,wikidata,Q13001548,CC0-1.0
-పాఖల్ వన్యప్రాణుల అభయారణ్యం,Pakhal Wildlife Sanctuary,te,place,wikidata,Q120756030,CC0-1.0
 పాలడుగు,Paladugu,te,place,wikidata,Q16317128,CC0-1.0
 పాలకీడు,Palakeedu,te,place,wikidata,Q16317054,CC0-1.0
 పాలకీడు మండలం,Palakeedu mandal,te,place,wikidata,Q28404317,CC0-1.0
@@ -8790,7 +8695,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 పాలెం,Palem,te,place,wikidata,Q7127101,CC0-1.0
 పల్మెల మండలం,Palimela Mandal,te,place,wikidata,Q65317540,CC0-1.0
 పలివెల,Palivela,te,place,wikidata,Q16315641,CC0-1.0
-పాల్కొండ కొండలు,Palkonda Hills,te,place,wikidata,Q15265187,CC0-1.0
 పల్లగుట్ట,pallagutta,te,place,wikidata,Q16315734,CC0-1.0
 పల్లెపహాడ్,Palle Pahad,te,place,wikidata,Q16315864,CC0-1.0
 పల్లిపహాడ్,Palle Pahad,te,place,wikidata,Q16315804,CC0-1.0
@@ -8802,7 +8706,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 పల్వట్ల,Palvatla,te,place,wikidata,Q13001830,CC0-1.0
 పాల్వాయి,Palwai,te,place,wikidata,Q13002102,CC0-1.0
 పాల్వంచ మండలం,Palwancha mandal,te,place,wikidata,Q59084063,CC0-1.0
-పాల్వంచ పురపాలకసంఘం,Palwancha Municipality,te,place,wikidata,Q125764634,CC0-1.0
 పమనగుండ్ల,Pamanagundla,te,place,wikidata,Q15706334,CC0-1.0
 పాంబండ,Pambanda,te,place,wikidata,Q13001892,CC0-1.0
 పామిడి మండలం,Pamidi mandal,te,place,wikidata,Q60213303,CC0-1.0
@@ -8826,7 +8729,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 పన్యాల్,Panyal,te,place,wikidata,Q13001660,CC0-1.0
 పాపన్నపేట,Papannapet,te,place,wikidata,Q58497409,CC0-1.0
 పాపన్నపేట మండలం,Papannapet mandal,te,place,wikidata,Q3424160,CC0-1.0
-పాపికొండ వన్యప్రాణుల అభయారణ్యం,Papikonda National Park,te,place,wikidata,Q18129185,CC0-1.0
 పరడా,Parada,te,place,wikidata,Q13001679,CC0-1.0
 పరేడ్ గ్రౌండ్ మెట్రో స్టేషను,Parade Ground Metro Station,te,place,wikidata,Q58814859,CC0-1.0
 ప్యారడైజ్ హోటల్,Paradise Hotel,te,place,wikidata,Q7134282,CC0-1.0
@@ -8875,7 +8777,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 పెద్దఅడిసేర్లపల్లి,Pedda Adiserla Palle,te,place,wikidata,Q3424181,CC0-1.0
 పెద్దఅడిసేర్లపల్లి మండలం,Pedda Adiserlapalli Mandal,te,place,wikidata,Q59260629,CC0-1.0
 పెద్ద అంబర్పేట్,Pedda Amberpet,te,place,wikidata,Q7159021,CC0-1.0
-పెద్ద అంబర్పేట్ పట్టణ అటవీ పార్కు,Pedda Amberpet Kalan Urban Forest Park,te,place,wikidata,Q119934931,CC0-1.0
 పెద్ద బండరావీర్యాల,Pedda Bandaraviryala,te,place,wikidata,Q7159023,CC0-1.0
 పెద్దచెల్మెడ,Pedda Chelmeda,te,place,wikidata,Q13002750,CC0-1.0
 పెద్దచింతకుంట,Pedda Chintakunta,te,place,wikidata,Q13002748,CC0-1.0
@@ -8949,7 +8850,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 పెరుమాండ్ల సంకీస,Perumandla Sankeesa,te,place,wikidata,Q7171041,CC0-1.0
 పేరూర్,Perur,te,place,wikidata,Q7171112,CC0-1.0
 పేరూరు,Perur,te,place,wikidata,Q13002985,CC0-1.0
-పేరూరు ఎత్తిపోతల పథకం,Peruru Lift Irrigation Scheme,te,place,wikidata,Q116323846,CC0-1.0
 పేర్వాల్,Perval,te,place,wikidata,Q13002993,CC0-1.0
 పేట్ బషీరాబాద్,Pet Basheerabad,te,place,wikidata,Q7171529,CC0-1.0
 ఫణిగిరి,Phanigiri,te,place,wikidata,Q106356219,CC0-1.0
@@ -8975,7 +8875,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 పోచంపల్లి చీర,Pochampally saree,te,place,wikidata,Q7206316,CC0-1.0
 పోచాపూర్,Pochapoor,te,place,wikidata,Q16340552,CC0-1.0
 పోచారం,Pocharam,te,place,wikidata,Q13003161,CC0-1.0
-పోచారం అభయారణ్యం,Pocharam Wildlife Sanctuary,te,place,wikidata,Q7206319,CC0-1.0
 పోడ్చెన్పల్లి,Podchenpalli,te,place,wikidata,Q13003165,CC0-1.0
 పొద్దటూరు,Poddatur,te,place,wikidata,Q13003083,CC0-1.0
 పొదిచేడు,Podichedu,te,place,wikidata,Q13003079,CC0-1.0
@@ -9022,8 +8921,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 ప్రగతి నగర్,Pragathi Nagar,te,place,wikidata,Q15268421,CC0-1.0
 ప్రజ్ఞాపూర్,Pragnapur,te,place,wikidata,Q16341066,CC0-1.0
 ప్రకాశం బ్యారేజి,Prakasam Barrage,te,place,wikidata,Q7238160,CC0-1.0
-ప్రాణహిత వన్యప్రాణుల అభయారణ్యం,Pranahita Wildlife Sanctuary,te,place,wikidata,Q19895392,CC0-1.0
-ప్రాణవాయు పట్టణ అటవీ పార్కు,Pranavayu Urban Forest Park,te,place,wikidata,Q117860084,CC0-1.0
 ప్రసాద్ ఐమాక్స్,Prasads IMAX,te,place,wikidata,Q7238450,CC0-1.0
 ప్రతాపసింగారం,Pratap Singaram,te,place,wikidata,Q7238594,CC0-1.0
 ప్రత్తిపాడు మండలం,Prathipadu mandal,te,place,wikidata,Q30642580,CC0-1.0
@@ -9125,10 +9022,8 @@ name_te,name_latin,lang,kind,source,source_id,licence
 రాజగోపాల్పేట్,Rajagopalpet,te,place,wikidata,Q16344302,CC0-1.0
 రాజమహేంద్రవరం,Rajahmundry,te,place,wikidata,Q1639492,CC0-1.0
 రాజమహేంద్రవరం రెవెన్యూ డివిజను,Rajahmundry revenue division,te,place,wikidata,Q24938604,CC0-1.0
-రాజమండ్రి గ్రామీణ మండలం,Rajahmundry Rural mandal,te,place,wikidata,Q59939832,CC0-1.0
 రాజక్కపేట్,Rajakkapet,te,place,wikidata,Q13007737,CC0-1.0
 రాజలింగంపేట,Rajalingampet,te,place,wikidata,Q7285690,CC0-1.0
-రాజమండ్రి పట్టణ మండలం,Rajamahendravaram Urban mandal,te,place,wikidata,Q18393240,CC0-1.0
 రాజంపేట్ మండలం,Rajampet Mandal,te,place,wikidata,Q65318654,CC0-1.0
 రాజానగరం మండలం,Rajanagaram mandal,te,place,wikidata,Q59939835,CC0-1.0
 రాజన్నపేట్,Rajanna Pet,te,place,wikidata,Q16344311,CC0-1.0
@@ -9143,7 +9038,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 రాజేశ్వరపురం,Rajeswarapuram,te,place,wikidata,Q16344402,CC0-1.0
 రజిలాపూర్,Rajilapur,te,place,wikidata,Q13007516,CC0-1.0
 రాజీవ్ గాంధీ అంతర్జాతీయ క్రికెట్ స్టేడియం,Rajiv Gandhi International Cricket Stadium,te,place,wikidata,Q7286209,CC0-1.0
-రాజీవ్ గాంధీ జాతీయ ఉద్యానవనం,Rajiv Gandhi National Park,te,place,wikidata,Q96401141,CC0-1.0
 రాజ్ఖాన్పేట,Rajkhanpeta,te,place,wikidata,Q16344417,CC0-1.0
 రాజ్నెల్లి,Rajnelli,te,place,wikidata,Q16344418,CC0-1.0
 రజోల,Rajola,te,place,wikidata,Q13007514,CC0-1.0
@@ -9441,7 +9335,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 సత్వర్,Satwar,te,place,wikidata,Q16317103,CC0-1.0
 సైదాని మా సమాధి,Sayedani Maa Tomb,te,place,wikidata,Q7429191,CC0-1.0
 జోగులాంబ హాల్ట్ రైల్వేస్టేషన్,SBB Jogulamba Halt railway station,te,place,wikidata,Q15702163,CC0-1.0
-సచివాలయ మసీదు,Secretariat Mosque,te,place,wikidata,Q121733944,CC0-1.0
 సికింద్రాబాద్,Secunderabad,te,place,wikidata,Q1003502,CC0-1.0
 సికింద్రాబాద్ క్లాక్ టవర్,Secunderabad Clock Tower,te,place,wikidata,Q7444804,CC0-1.0
 సికింద్రాబాద్ క్లబ్,Secunderabad Club,te,place,wikidata,Q7444805,CC0-1.0
@@ -9494,7 +9387,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 శంషాబాద్ మండలం,Shamshabad mandal,te,place,wikidata,Q7487753,CC0-1.0
 షమ్షల్లాపూర్,Shamshallapur,te,place,wikidata,Q16316030,CC0-1.0
 షమ్షుద్దీన్పూర్,Shamshuddinpur,te,place,wikidata,Q13010766,CC0-1.0
-శనిగరం జలాశయం,Shanigaram Reservoir,te,place,wikidata,Q18357562,CC0-1.0
 శంకరాజ్కొండాపూర్,Shankaraj Kondapur,te,place,wikidata,Q13010329,CC0-1.0
 శంకరంపేట,Shankarampet,te,place,wikidata,Q16346890,CC0-1.0
 శంకరపట్నం మండలం,Shankarapatnam mandal,te,place,wikidata,Q24906537,CC0-1.0
@@ -9516,7 +9408,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 శివంపేట,Shivampet,te,place,wikidata,Q3424101,CC0-1.0
 శివంపేట మండలం,Shivampet mandal,te,place,wikidata,Q58454693,CC0-1.0
 శివనేనిగూడెం,Shivaneni Gudem,te,place,wikidata,Q13010459,CC0-1.0
-శివ్వారం వన్యప్రాణుల అభయారణ్యం,Shivaram Wildlife Sanctuary,te,place,wikidata,Q7499351,CC0-1.0
 శోభనాద్రిపురం,Shobanadripuram,te,place,wikidata,Q13010575,CC0-1.0
 శ్రీమన్ నారాయణపుర్,Shriman Narayanapur,te,place,wikidata,Q13010684,CC0-1.0
 శాయంపేట,Shyampet,te,place,wikidata,Q7505987,CC0-1.0
@@ -9525,17 +9416,14 @@ name_te,name_latin,lang,kind,source,source_id,licence
 సిద్దపూర్,Siddapur,te,place,wikidata,Q126415067,CC0-1.0
 సిద్దాపూర్ పట్టి కోహిర్,Siddapur Pattikohir,te,place,wikidata,Q16339734,CC0-1.0
 సిద్ధాపురం,Siddhapuram,te,place,wikidata,Q7508085,CC0-1.0
-సిద్దిపేట గ్రామీణ మండలం,Siddhipeta Rural Mandal,te,place,wikidata,Q13011423,CC0-1.0
 సిద్ధిపేట,Siddipet,te,place,wikidata,Q260547,CC0-1.0
 సిద్దిపేట ఐటీ టవర్,Siddipet IT Tower,te,place,wikidata,Q119410832,CC0-1.0
 సిద్దిపేట రైల్వే స్టేషన్,Siddipet railway station,te,place,wikidata,Q123125266,CC0-1.0
 సిద్ధిపేట రెవెన్యూ డివిజను,Siddipet Revenue Division,te,place,wikidata,Q113481409,CC0-1.0
 సిద్దిపేట శిల్పారామం,Siddipet Shilparamam,te,place,wikidata,Q118343213,CC0-1.0
-సిద్దిపేట పట్టణ మండలం,Siddipeta Urban mandal,te,place,wikidata,Q106497972,CC0-1.0
 సిధన్గర్గ,Sidhangarga,te,place,wikidata,Q16339789,CC0-1.0
 సికందర్పూర్,Sikandarpur,te,place,wikidata,Q13011384,CC0-1.0
 సికంద్లాపూర్,Sikandlapur,te,place,wikidata,Q13011385,CC0-1.0
-సిక్కు గ్రామం,Sikh Village,te,place,wikidata,Q7513663,CC0-1.0
 సికింద్లాపూర్,Sikindlapur,te,place,wikidata,Q16339654,CC0-1.0
 సిల్గాపూర్,Silgapur,te,place,wikidata,Q16339979,CC0-1.0
 సిందోల్,Sindole,te,place,wikidata,Q13011368,CC0-1.0
@@ -9551,7 +9439,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 సింగారెడ్డిపాలెం,Singareddy Palem,te,place,wikidata,Q16339578,CC0-1.0
 సింగరేణి,Singareni,te,place,wikidata,Q7523345,CC0-1.0
 సింగరేణి మండలం,Singareni mandal,te,place,wikidata,Q61633457,CC0-1.0
-సింగరేణి థర్మల్ విద్యుత్ కేంద్రం,Singareni Thermal Power Plant,te,place,wikidata,Q24949052,CC0-1.0
 సింగర్నేనిపల్లి,Singarneni Palle,te,place,wikidata,Q13011331,CC0-1.0
 సింగాటం,Singatam,te,place,wikidata,Q16339539,CC0-1.0
 సింగవరం,Singavaram,te,place,wikidata,Q16339527,CC0-1.0
@@ -9588,7 +9475,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 శివంపేట్,Sivampet,te,place,wikidata,Q13010453,CC0-1.0
 శివనగర్,Sivanagar,te,place,wikidata,Q13010458,CC0-1.0
 శివారువెంకటాపూర్,Sivar Venkatapur,te,place,wikidata,Q13010494,CC0-1.0
-శ్రీమతి ఈశ్వరమ్మ ఉన్నత పాఠశాల,Smt Eashwaramma English Medium School,te,place,wikidata,Q17461105,CC0-1.0
 సోన్ మండలం,Soan Mandal,te,place,wikidata,Q65318897,CC0-1.0
 సోలక్పల్లి,Solakpalli,te,place,wikidata,Q13011918,CC0-1.0
 సోలిపేట్,Solipet,te,place,wikidata,Q16341323,CC0-1.0
@@ -9600,20 +9486,15 @@ name_te,name_latin,lang,kind,source,source_id,licence
 సోమన్గుర్తి,Somangurti,te,place,wikidata,Q13011872,CC0-1.0
 సోమారం,Somaram,te,place,wikidata,Q16341250,CC0-1.0
 సోమశిల,Somasila,te,place,wikidata,Q16341237,CC0-1.0
-సోమశిల ప్రాజెక్టు,Somasila Dam,te,place,wikidata,Q21855118,CC0-1.0
 సోమవరం,Somavaram,te,place,wikidata,Q16341217,CC0-1.0
 సోంపల్లి,Sompalle,te,place,wikidata,Q16341127,CC0-1.0
 సోమరాజుగూడా,Somrajguda,te,place,wikidata,Q13011885,CC0-1.0
-దక్షిణ మధ్య రైల్వే,South Central Railway zone,te,place,wikidata,Q3595157,CC0-1.0
-దక్షిణ తీర రైల్వే జోన్,South Coast Railway zone,te,place,wikidata,Q61900058,CC0-1.0
 స్పానిష్ మసీదు,Spanish Mosque,te,place,wikidata,Q7573247,CC0-1.0
 శ్రీనాథపూర్,Sreerampalle,te,place,wikidata,Q13010655,CC0-1.0
 శ్రీరంగాపురం,Sreerangapuram,te,place,wikidata,Q7585739,CC0-1.0
 శ్రీ భ్రమరాంబ మల్లికార్జున స్వామివార్ల దేవస్థానం,Sri Bhramaramba Mallikarjuna Swamy Varla Devasthanam,te,place,wikidata,Q116784548,CC0-1.0
 శ్రీ కృష్ణ దేవరాయాంధ్ర భాషా నిలయం,Sri Krishna Devaraya Bhasha Nilayam,te,place,wikidata,Q7585863,CC0-1.0
-శ్రీ లంకమల్లేశ్వర వన్యప్రాణి సంరక్షణ కేంద్రం,Sri Lankamalleswara Wildlife Sanctuary,te,place,wikidata,Q19898458,CC0-1.0
 శ్రీముఖలింగం,Sri Mukhalingam,te,place,wikidata,Q16339060,CC0-1.0
-శ్రీ పెనుశిల నరసింహ వన్యప్రాణి సంరక్షణ కేంద్రం,Sri Penusila Narasimha Wildlife Sanctuary,te,place,wikidata,Q24906034,CC0-1.0
 శ్రీ సునామా జకినీ మాతా,Sri Sunama Jakini Matha,te,place,wikidata,Q23808627,CC0-1.0
 త్యాగరాయ గానసభ,Sri Thyagaraya Gana Sabha,te,place,wikidata,Q15703814,CC0-1.0
 శ్రీ వరాహ లక్ష్మీ నరసింహ స్వామి వారి దేవస్థానం,Sri Varaha Lakshmi Narasimha Swamy Vari Devasthanam,te,place,wikidata,Q116790172,CC0-1.0
@@ -9629,20 +9510,16 @@ name_te,name_latin,lang,kind,source,source_id,licence
 శ్రీరంగాపూర్,Srirangapur,te,place,wikidata,Q13010707,CC0-1.0
 శ్రీరంగాపూర్ మండలం,Srirangapur Mandal,te,place,wikidata,Q65317736,CC0-1.0
 శ్రీరంగరాజపురం మండలం,Srirangarajapuram mandal,te,place,wikidata,Q60366803,CC0-1.0
-శ్రీశైలం ప్రాజెక్టు,Srisailam Dam,te,place,wikidata,Q1552235,CC0-1.0
 సెయింట్ ఫ్రాన్సిస్ కాలేజ్ ఫర్ ఉమెన్,St Francis College for Women,te,place,wikidata,Q7593081,CC0-1.0
 సెయింట్ జార్జ్ గ్రామర్ స్కూల్,St. George's Grammar School,te,place,wikidata,Q7588140,CC0-1.0
 సెయింట్ మేరీస్ హైస్కూల్,St. Mary's High School,te,place,wikidata,Q7590308,CC0-1.0
 స్టేడియం మెట్రో స్టేషను,Stadium Metro Station,te,place,wikidata,Q63250628,CC0-1.0
-రాష్ట్ర కేంద్ర గ్రంథాలయం,State Central Library,te,place,wikidata,Q3764208,CC0-1.0
-సమతామూర్తి,Statue of Equality,te,place,wikidata,Q30668287,CC0-1.0
 స్థంభంపల్లి,Sthambampally,te,place,wikidata,Q7616078,CC0-1.0
 సుచిత్ర సెంటర్,Suchitra Centre,te,place,wikidata,Q7632915,CC0-1.0
 సుద్దాల,Suddala,te,place,wikidata,Q16340412,CC0-1.0
 సుజాతనగర్ మండలం,Sujathanagar mandal,te,place,wikidata,Q65317232,CC0-1.0
 సూకల్తీర్థ్,Sukalteerth,te,place,wikidata,Q13011717,CC0-1.0
 శుక్లాపేట్,Suklapet,te,place,wikidata,Q16338601,CC0-1.0
-సూళ్లూరుపేట పురపాలక ప్రభుత్వం,Sullurpeta Municipality,te,place,wikidata,Q139890626,CC0-1.0
 సుల్తాన్ బజార్ మెట్రో స్టేషన్,Sultan Bazaar metro station,te,place,wikidata,Q108874559,CC0-1.0
 సుల్తాన్బజార్,Sultan Bazar,te,place,wikidata,Q7636646,CC0-1.0
 సుల్తానాబాద్,Sultanabad,te,place,wikidata,Q7636780,CC0-1.0
@@ -9653,7 +9530,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 సుల్తాన్పూర్,Sulthanpur,te,place,wikidata,Q16340689,CC0-1.0
 సుందరయ్య విజ్ఞాన కేంద్రము,Sundarayya Vignana Kendram,te,place,wikidata,Q7639249,CC0-1.0
 సుంకెనపల్లి,Sunkene Palle,te,place,wikidata,Q25564425,CC0-1.0
-సుంకేశుల ఆనకట్ట,Sunkesula Barrage,te,place,wikidata,Q16900881,CC0-1.0
 సన్కెట్,Sunket,te,place,wikidata,Q7640446,CC0-1.0
 సుంకిశాల,Sunkishala,te,place,wikidata,Q13011572,CC0-1.0
 శుంకిశాల,Sunkishala,te,place,wikidata,Q13010515,CC0-1.0
@@ -9668,7 +9544,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 సూరేపల్లి,Surepalle,te,place,wikidata,Q16340845,CC0-1.0
 సూర్యాపేట,Suryapet,te,place,wikidata,Q2573090,CC0-1.0
 సూర్యాపేట ఐటీ టవర్,Suryapet IT Tower,te,place,wikidata,Q122834328,CC0-1.0
-సూర్యాపేట పురపాలకసంఘం,Suryapet Municipality,te,place,wikidata,Q139997297,CC0-1.0
 సూర్యాపేట రెవెన్యూ డివిజను,Suryapet revenue division,te,place,wikidata,Q24946462,CC0-1.0
 సూర్యాపేట మండలం,Suryapeta Mandal,te,place,wikidata,Q24946475,CC0-1.0
 సుతార్పల్లి,Sutarpalli,te,place,wikidata,Q13011607,CC0-1.0
@@ -9680,7 +9555,7 @@ name_te,name_latin,lang,kind,source,source_id,licence
 సయ్యద్పల్లి,Syedpally,te,place,wikidata,Q7660477,CC0-1.0
 రాయదుర్గం మెట్రో స్టేషను,Synchrony Raidurg metro station,te,place,wikidata,Q58814837,CC0-1.0
 టి రేపాక,T Repaka,te,place,wikidata,Q7672672,CC0-1.0
-టీ వర్క్స్,T Works,te,place,wikidata,Q113083076,CC0-1.0
+టీ వర్క్స్,T Works,te,org,wikidata,Q113083076,CC0-1.0
 టి.గౌరారం,T.Gowararam,te,place,wikidata,Q12998196,CC0-1.0
 తడమానూర్,Tadamanoor,te,place,wikidata,Q15702466,CC0-1.0
 తడ్డన్పల్లి,Taddanpalli,te,place,wikidata,Q15702484,CC0-1.0
@@ -9753,30 +9628,15 @@ name_te,name_latin,lang,kind,source,source_id,licence
 టేకూర్,Tekur,te,place,wikidata,Q15702273,CC0-1.0
 తెలంగాణ,Telangana,te,place,wikidata,Q57156514,CC0-1.0
 తెలంగాణ వంటకాలు,Telangana cuisine,te,place,wikidata,Q55634879,CC0-1.0
-తెలంగాణ రాష్ట్ర వ్యవసాయ శాఖ,Telangana Department of Agriculture,te,place,wikidata,Q18388399,CC0-1.0
-తెలంగాణ డయాగ్నస్టిక్ మొబైల్ యాప్,Telangana Diagnostic Mobile App,te,place,wikidata,Q111972814,CC0-1.0
 తెలంగాణ డిజిటల్ మీడియా,Telangana Digital Media,te,place,wikidata,Q114089708,CC0-1.0
 తెలంగాణ ఆహార సంస్థ,Telangana Foods,te,place,wikidata,Q114071860,CC0-1.0
 తెలంగాణ అవతరణ దశాబ్ది ఉత్సవాలు,Telangana Formation Decennial Celebrations,te,place,wikidata,Q119873670,CC0-1.0
 తెలంగాణ హైకోర్టు,Telangana High Court,te,place,wikidata,Q3276107,CC0-1.0
-తెలంగాణ నీటిపారుదల దినోత్సవం,Telangana Irrigation Day,te,place,wikidata,Q115209188,CC0-1.0
 తెలంగాణ భాషా దినోత్సవం,Telangana Language Day,te,place,wikidata,Q24283331,CC0-1.0
 తెలంగాణ శాసన మండలి,Telangana Legislative Council,te,place,wikidata,Q17152221,CC0-1.0
 తెలంగాణ అమరవీరుల స్మారకస్థూపం,Telangana Martyrs Memorial,te,place,wikidata,Q17142637,CC0-1.0
 తెలంగాణ ఓపెన్ డేటా,Telangana Open Data,te,place,wikidata,Q97290216,CC0-1.0
 తెలంగాణ పోలీస్ అకాడమీ,Telangana Police Academy,te,place,wikidata,Q4754377,CC0-1.0
-తెలంగాణ రాష్ట్ర వ్యవసాయ పరిశ్రమల అభివృద్ధి సంస్థ,Telangana State Agro Industries Development Corporation Limited,te,place,wikidata,Q117223169,CC0-1.0
-తెలంగాణ రాష్ట్ర పౌరసరఫరాల సంస్థ,Telangana State Civil Supplies Corporation Limited,te,place,wikidata,Q115633933,CC0-1.0
-తెలంగాణ రాష్ట్ర ఆహార కమిషన్,Telangana State Food Commission,te,place,wikidata,Q112172998,CC0-1.0
-తెలంగాణ రాష్ట్ర అతిథి గృహం,Telangana state guest house,te,place,wikidata,Q5096843,CC0-1.0
-తెలంగాణ రాష్ట్ర సమాచార కమిషన్,Telangana State Information Commission,te,place,wikidata,Q112195263,CC0-1.0
-తెలంగాణ రాష్ట్ర నీటిపారుదల అభివృద్ధి సంస్థ,Telangana State Irrigation Development Corporation Limited,te,place,wikidata,Q116027337,CC0-1.0
-తెలంగాణ రాష్ట్ర భాషా సాంస్కృతిక శాఖ,Telangana State Language and Culture Department,te,place,wikidata,Q31498482,CC0-1.0
-తెలంగాణ పోలీస్ కమాండ్ కంట్రోల్ సెంటర్,Telangana State Police Integrated Command and Control Centre,te,place,wikidata,Q113328454,CC0-1.0
-తెలంగాణ రాష్ట్ర పునరుత్పాదక శక్తి అభివృద్ధి సంస్థ,Telangana State Renewable Energy Development Corporation,te,place,wikidata,Q112667141,CC0-1.0
-తెలంగాణ రాష్ట్ర క్రీడా పాఠశాల,Telangana State Sports School,te,place,wikidata,Q55634877,CC0-1.0
-తెలంగాణ సూపర్ థర్మల్ విద్యుత్ కేంద్రం,Telangana Super Thermal Power Project,te,place,wikidata,Q24948985,CC0-1.0
-తెలంగాణ రాష్ట్ర వికలాంగుల సహకార సంస్థ,Telangana Vikalangula Co-operative Corporation,te,place,wikidata,Q112670459,CC0-1.0
 తేలెల్మ,Telelma,te,place,wikidata,Q12999344,CC0-1.0
 తెల్కపల్లి,Telkapalle,te,place,wikidata,Q3428217,CC0-1.0
 తెల్కపల్లి మండలం,Telkapalle mandal,te,place,wikidata,Q65317462,CC0-1.0
@@ -9785,7 +9645,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 తెల్లాపూర్,Tellapur,te,place,wikidata,Q97185649,CC0-1.0
 తెలుగు లలితకళాతోరణం,Telugu Lalitha Kala Thoranam,te,place,wikidata,Q15703550,CC0-1.0
 తెలుగు రాష్ట్రాలు,Telugu states,te,place,wikidata,Q96407932,CC0-1.0
-హైదరాబాదు దేవాలయాలు,Temples of Hyderabad,te,place,wikidata,Q7698802,CC0-1.0
 తెనాలి రైల్వే స్టేషను,Tenali Junction railway station,te,place,wikidata,Q7699465,CC0-1.0
 తెనాలి మండలం,Tenali mandal,te,place,wikidata,Q18388560,CC0-1.0
 తెనాలి రెవెన్యూ డివిజను,Tenali revenue division,te,place,wikidata,Q19898604,CC0-1.0
@@ -9855,7 +9714,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 తొర్రూర్,Thorrur,te,place,wikidata,Q7796733,CC0-1.0
 తొర్రూర్ మండలం,Thorrur Mandal,te,place,wikidata,Q11105924,CC0-1.0
 తొర్రూరు రెవెన్యూ డివిజను,Thorrur Revenue Division,te,place,wikidata,Q112618532,CC0-1.0
-తోటపల్లి ఆనకట్ట,Thotapalli Barrage,te,place,wikidata,Q20992492,CC0-1.0
 తోటపల్లి,Thotapally,te,place,wikidata,Q7796906,CC0-1.0
 త్రిపురారం,Thripuraram,te,place,wikidata,Q7843890,CC0-1.0
 త్రిపురారం మండలం,Thripuraram Mandal,te,place,wikidata,Q59260195,CC0-1.0
@@ -9915,7 +9773,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 తుమ్మలపల్లి,Tummalapalli,te,place,wikidata,Q15703213,CC0-1.0
 తమ్మన్పల్లి,Tummanpalli,te,place,wikidata,Q12998457,CC0-1.0
 మోట్ల తిమ్మాపురం,Tummapuram,te,place,wikidata,Q13007118,CC0-1.0
-తుమ్మిడిహట్టి ప్రాజెక్టు,Tummidihetti Barrage,te,place,wikidata,Q105320356,CC0-1.0
 తుమ్నూర్,Tumnoor,te,place,wikidata,Q12999013,CC0-1.0
 తుంగపతి గౌరారం,Tungapathi Gouraram,te,place,wikidata,Q12998970,CC0-1.0
 తునికిబొల్లారం,Tuniki Bollaram,te,place,wikidata,Q12999000,CC0-1.0
@@ -9937,7 +9794,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 ఉజ్జెల్లి,Ujjelli,te,place,wikidata,Q7878224,CC0-1.0
 ఉల్లి తిమ్మయపల్లి,Ulli Thimmaipalli,te,place,wikidata,Q15690727,CC0-1.0
 ఉల్షాయపాలెం,Ulshayapalem,te,place,wikidata,Q12991928,CC0-1.0
-ఉమామహేశ్వర జలాశయం,Umamaheshwara Reservoir,te,place,wikidata,Q118612227,CC0-1.0
 ఉమామహేశ్వరం,Umamaheshwaram,te,place,wikidata,Q17070110,CC0-1.0
 ఉందానగర్,Umdanagar,te,place,wikidata,Q55636507,CC0-1.0
 ఉందానగర్ రైల్వేస్టేషన్,Umdanagar railway station,te,place,wikidata,Q12991702,CC0-1.0
@@ -9955,7 +9811,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 ఉప్పల్ గ్రామం,Uppal Village,te,place,wikidata,Q7898426,CC0-1.0
 ఉప్పలపహాడ్,Uppala Pahad,te,place,wikidata,Q15690610,CC0-1.0
 ఉప్పలంచ,Uppalancha,te,place,wikidata,Q15690608,CC0-1.0
-ఉప్పలపాడు పక్షుల రక్షిత కేంద్రం,Uppalapadu Bird Sanctuary,te,place,wikidata,Q18357307,CC0-1.0
 ఉప్పరపల్లె,Upparapalle,te,place,wikidata,Q7898438,CC0-1.0
 ఉప్పరపల్లి,Upparapalle,te,place,wikidata,Q12991814,CC0-1.0
 ఉప్పరిగూడ,Uppariguda,te,place,wikidata,Q7898440,CC0-1.0
@@ -10011,7 +9866,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 వైలాల్,Vailal,te,place,wikidata,Q13010232,CC0-1.0
 వైలసింగారం,Vailasingaram,te,place,wikidata,Q7908771,CC0-1.0
 వేల్పూర్ మండలం,Vailpoor Mandal,te,place,wikidata,Q65318828,CC0-1.0
-వైష్ణో అకాడమి,Vaishno Academy,te,place,wikidata,Q7908876,CC0-1.0
 వాజిద్నగర్,Vajidnagar,te,place,wikidata,Q16345620,CC0-1.0
 వజినేపల్లి,Vajinepalle,te,place,wikidata,Q13009084,CC0-1.0
 వజ్జెపల్లె,Vajjepalle,te,place,wikidata,Q16345079,CC0-1.0
@@ -10079,7 +9933,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 వీపనగండ్ల,Veepangandla,te,place,wikidata,Q3416990,CC0-1.0
 వీరభద్రారం,Veerabhadraram,te,place,wikidata,Q16346366,CC0-1.0
 వీరబోయినపల్లి,Veeraboina Palle,te,place,wikidata,Q13009700,CC0-1.0
-వీరాంజనేయ జలాశయం,Veeranjaneya Reservoir,te,place,wikidata,Q118783912,CC0-1.0
 వీరన్నపేట,Veerannapeta,te,place,wikidata,Q7918180,CC0-1.0
 వీరాపూర్,Veerapur,te,place,wikidata,Q16346410,CC0-1.0
 వీరపురం,Veerapuram,te,place,wikidata,Q16346330,CC0-1.0
@@ -10167,7 +10020,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 విడపనకల్లు మండలం,Vidapanakal mandal,te,place,wikidata,Q60213326,CC0-1.0
 విద్యానగర్,Vidyanagar,te,place,wikidata,Q7928205,CC0-1.0
 విద్యానగర్ రైల్వే స్టేషను,Vidyanagar railway station,te,place,wikidata,Q7928208,CC0-1.0
-విద్యారణ్య ఉన్నత పాఠశాల,Vidyaranya High School,te,place,wikidata,Q7928211,CC0-1.0
 విజ్ఞాన జ్యోతి ఇన్స్టిట్యూట్ ఆఫ్ మేనేజ్మెంట్,Vignana Jyothi Institute of Management,te,place,wikidata,Q7928954,CC0-1.0
 విజయపురం మండలం,Vijayapuram mandal,te,place,wikidata,Q60366797,CC0-1.0
 విజయపురి నార్త్,Vijayapuri North,te,place,wikidata,Q2046416,CC0-1.0
@@ -10175,7 +10027,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 విజయవాడ బైపాస్ రోడ్డు,Vijayawada Western Bypass,te,place,wikidata,Q126921496,CC0-1.0
 వికారాబాద్,Vikarabad,te,place,wikidata,Q568778,CC0-1.0
 వికారాబాద్ మండలం,Vikarabad mandal,te,place,wikidata,Q59099031,CC0-1.0
-వికారాబాదు పురపాలకసంఘం,Vikarabad municipality,te,place,wikidata,Q125298467,CC0-1.0
 వికారాబాదు రెవెన్యూ డివిజను,Vikarabad Revenue Division,te,place,wikidata,Q113807206,CC0-1.0
 వికార్ మంజిల్,Vikhar Manzil,te,place,wikidata,Q7929422,CC0-1.0
 విలాసాగర్,Vilasagar,te,place,wikidata,Q13009604,CC0-1.0
@@ -10245,7 +10096,6 @@ name_te,name_latin,lang,kind,source,source_id,licence
 యాచారం,yaacharam,te,place,wikidata,Q16343991,CC0-1.0
 యాచారం,Yacharam,te,place,wikidata,Q16312467,CC0-1.0
 యాచారం మండలం,Yacharam Mandal,te,place,wikidata,Q65319482,CC0-1.0
-యాదాద్రి థర్మల్ విద్యుత్ కేంద్రం,Yadadri Thermal Power Plant,te,place,wikidata,Q24947561,CC0-1.0
 యాదగిరిగుట్ట,Yadagirigutta,te,place,wikidata,Q577793,CC0-1.0
 యాదగిరిగుట్ట మండలం,Yadagirigutta Mandal,te,place,wikidata,Q59124034,CC0-1.0
 యాదమరి మండలం,Yadamarri mandal,te,place,wikidata,Q60366786,CC0-1.0
