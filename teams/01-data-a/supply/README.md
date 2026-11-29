@@ -9,7 +9,7 @@ The Lab 5 brief gives Team 1 two linked tasks:
 
 **Who does what with the new sources:** B1 (this folder) finds and measures them. B2 (Team 1 lead) onboards the ones we use: clean rules, pack_table row and parquet conversion.
 
-No dataset is downloaded. Every number comes from Hub metadata, dataset cards and Parquet footers.
+No dataset is downloaded. Every number comes from Hub metadata, dataset cards, Parquet footers, and for jsonl files the first 4 MB of 3 files, read in memory (nothing saved).
 
 ## Files
 
@@ -21,6 +21,7 @@ No dataset is downloaded. Every number comes from Hub metadata, dataset cards an
 | `supply_by_part.md` | | Table made by `supply.py`: raw and cleaned, 4 and 3 passes. |
 | `hub_meta.py` | | Fills `revision` and `stored_bytes` from Hub metadata. |
 | `text_bytes.py` | | Fills `text_bytes` from Parquet footers, then `tokens_p1536`. |
+| `jsonl_sample.py` | | Fills token counts for jsonl rows (plain, .gz, .zst) from the first 4 MB of 3 files, read in memory. Works on both CSVs. |
 | `supply.py` | | Marks overlaps (`COUNT`), then totals per part. |
 
 The 22 Indic packs of the 38 are not listed: Indic is not in D1's parts list, and Data B covers it.
@@ -33,7 +34,7 @@ Share of 20T each part can fill at 4 passes, using `dataset_list.csv` only:
 |---|---:|---:|---|
 | code | 84.3B | 1.7% | Short |
 | synthetic code | 0 (no pack in the 38) | 0% | Short |
-| code-adjacent | 10.6B | 0.2% | Short |
+| code-adjacent | 11.0B | 0.2% | Short |
 | math | 219.4B | 4.4% | Short |
 | English real | 3,664B (dclm) | 73% | Yes |
 | English synthetic | 1,900B (paper count) | 38% | Yes |
@@ -84,6 +85,7 @@ Ordered as the brief asks for B1, then the extra columns B2 needs.
 
 1. **Size.** `hub_meta.py` sums the file sizes of each row's subset from Hub metadata and records the revision.
 2. **Text share.** `text_bytes.py` reads the Parquet footers of 3 files per row (footer bytes only). A footer gives the uncompressed size of the text column, so text bytes = stored bytes × (text column size ÷ file size).
+   For jsonl files (no footer), `jsonl_sample.py` reads the first 4 MB of 3 files (first, middle, last) in memory, decompressing .gz or .zst, and takes text bytes ÷ file bytes over the complete lines. The text field is `text` or `content`, or every string field for records that have neither (commits).
 3. **Tokens.** Text bytes ÷ p1536 bytes per token for that pack, from G3's held-out measurement (`teams/03-tokenizer/results/fertility_domains.json`).
 4. **Overlaps and totals.** `supply.py` marks rows that repeat another row's documents (the `COUNT` dict) and totals the rest per part: raw and cleaned, 4 and 3 passes.
 
@@ -100,18 +102,22 @@ From this folder:
 ```
 python hub_meta.py dataset_list.csv
 python text_bytes.py dataset_list.csv ../../03-tokenizer/results/fertility_domains.json
+python jsonl_sample.py dataset_list.csv ../../03-tokenizer/results/fertility_domains.json
 python supply.py dataset_list.csv supply_by_part.md
+python jsonl_sample.py new_sources_preliminary.csv ../../03-tokenizer/results/fertility_domains.json
 ```
+
+`jsonl_sample.py` was run 29 Nov 2026 (zstandard 0.23.0).
 
 Each script skips rows it already filled, so it can be rerun after rows are added. Gated repos need a Hub token that has accepted their terms.
 
 ## Known gaps in the numbers
 
-- Rows stored as jsonl (commitpackft, opc-annealing-corpus, common-pile pubmed) have no footer, so no measured token count.
-- Gated-manual NVIDIA repos need someone with Hub access who accepted their terms.
+- jsonl rows (commitpackft, commitpack, opc-annealing-corpus, proof-pile-2, peS2o v2, common-pile) are measured from the first 4 MB of 3 files, a smaller sample than a footer gives.
+- Not measured, gated: the-stack-github-issues and Nemotron-CC-Math-v1 (gated-auto: someone must click "accept" on the Hub), and the 3 gated-manual NVIDIA repos (the owner must approve).
 - Nemotron-CC v1 counts come from its paper; its data is served from data.commoncrawl.org, not the Hub.
 - the-stack-v2 and stack-edu hold file ids only; their content is on Software Heritage, so there is no Hub size.
-- peS2o's card count is whitespace words, not tokens.
+- peS2o: `data/` holds v1, v2 and v3 of the same corpus; only v2 is listed (87.1 GB, 62.3B p1536 tokens; the card's 42B is whitespace words).
 - Footer sampling uses 3 files per row; datasets with uneven files can be off by a few %.
 
 ## Sources for the in-38 rows

@@ -17,7 +17,7 @@ From `supply_by_part.md` (`python supply.py dataset_list.csv supply_by_part.md`)
 |---|---:|---:|---:|---:|---:|
 | code | 84.3 | 1.7% | 1.3% | 1.7% | 1.2% |
 | synthetic code | 0 (no pack in the 38) | 0% | 0% | 0% | 0% |
-| code-adjacent | 10.6 (commitpackft not measured, jsonl) | 0.2% | 0.2% | 0.2% | 0.2% |
+| code-adjacent | 11.0 | 0.2% | 0.2% | 0.2% | 0.2% |
 | math | 219.4 | 4.4% | 3.3% | 4.3% | 3.2% |
 | English real | 3,664.0 (dclm) | 73% | 55% | 72% | 54% |
 | English synthetic | 1,900 (Nemotron-CC paper count) | 38% | 29% | 37% | 28% |
@@ -39,7 +39,8 @@ From `supply_by_part.md` (`python supply.py dataset_list.csv supply_by_part.md`)
 2. `text_bytes.py`: `text_bytes` = stored_bytes × (uncompressed size of the text column ÷ file size).
    - The ratio comes from the Parquet footers of 3 files per row (footer bytes only).
    - `tokens_p1536` = text_bytes ÷ p1536 bytes per token for that pack, from G3's measurement on the held-out part of each pack (`teams/03-tokenizer/results/fertility_domains.json`).
-3. `supply.py`: marks overlaps, totals per part.
+3. `jsonl_sample.py`: for rows stored as jsonl (no Parquet footer), reads the first 4 MB of 3 files in memory and takes text bytes ÷ file bytes from the complete lines. Used for commitpackft (ratio 0.895, 0.35B tokens).
+4. `supply.py`: marks overlaps, totals per part.
 
 **Check against the cards:**
 
@@ -55,7 +56,7 @@ From `supply_by_part.md` (`python supply.py dataset_list.csv supply_by_part.md`)
 - The cleaned figures multiply tokens by a document drop rate (0.9794, from sample-v0). This assumes the dropped documents are of average length. Per-part token drop rates would replace it.
 - dclm, fineweb-edu and Nemotron-CC real are all Common Crawl, so only dclm is counted. This is conservative.
 - Nemotron-CC v1 counts come from its paper, not the Hub (it is served from data.commoncrawl.org).
-- commitpackft is jsonl, so it has no footer to read.
+- commitpackft is jsonl, so its text share comes from the first 4 MB of 3 files instead of a footer.
 
 ## Still to do
 
