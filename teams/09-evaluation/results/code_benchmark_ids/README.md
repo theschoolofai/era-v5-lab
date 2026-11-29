@@ -14,8 +14,8 @@ the recipe at the bottom.
 
 | File | What | sha256 |
 |---|---|---|
-| `codeforces_exclude_ids.txt` | **The file to pass to `--exclude-problem-ids`.** 1,404 keys covering 468 problems (64 contests) from `open-r1/codeforces`. All three accepted key forms per problem. | `8d04614bf62af7b41d288838dbbf430fe97850c451ab4ee9a62793e5f343ea09` |
-| `codeforces_problem_ids.tsv` | The same 468 problems as `contest<TAB>index`, one per line, for auditing the list by eye. | `708a1bd84d66b1cff2cccc01da4b4aa5cac684e31574e80f6130dfe1e03b088b` |
+| `codeforces_exclude_ids.txt` | **The file to pass to `--exclude-problem-ids`.** 1,431 keys covering **477 problems** — 468 from `open-r1/codeforces` plus the 9 LiveCodeBench items that carry a problem letter. All three accepted key forms per problem. Also covers Rahul's 477-ID list exactly, so you can pass either. | `8c915f6e34c65ee7ffbd7e5770547790996d128f2edf2a7c11b1ae52697e7d31` |
+| `codeforces_problem_ids.tsv` | The same 477 as bare `<contest><index>`, one per line. **sha256 is identical to Rahul's `cf_benchmark_ids.txt`** (`e2c5720b…3881`), so this file reproduces his list exactly. | `e2c5720b75ebfce85e1ac1dbe2e22265189eda5bc15e55130cc609f5603c3881` |
 | `livecodebench_platforms.tsv` | Why LiveCodeBench is **not** a `code_contests` exclusion source, with counts. | `5771b034464903587cb53b9b2070f6399dcef5ff8e41b6e6a2e3a1f2b00528c0` |
 
 ## The two code benchmarks in our eval plan, and what each means for exclusion
@@ -42,11 +42,14 @@ This is the part that would have been a trap. It is **not** a Codeforces set:
 there and do not need to be. For the 453 Codeforces items, only the contest number is available on 444 of them, so
 the finest exclusion possible is **by contest**, not by problem — which over-excludes.
 
-**Recommendation for Team 10:** pass `codeforces_exclude_ids.txt` (problem-level, from `open-r1/codeforces`). The
-Codeforces contest numbers in LiveCodeBench do **not** appear in `open-r1/codeforces` (measured: 0 shared contests
-between the 64 and the 447 distinct numbers), so a contest-level LiveCodeBench exclusion would drop a different set
-of problems, not the same ones. If you want that belt-and-braces, say so and I will generate it as a second file
-rather than folding it in and making the list harder to audit.
+The 9 LiveCodeBench items that *do* carry a letter are `1873A, 1873B, 1873D, 1883B, 1883C, 1899A, 1899B, 1899C,
+1899D`. They are in the list. The other 444 carry only a contest number, so they cannot be expressed as a problem id
+— **the fingerprint check is what covers those.**
+
+**Reconciled with Rahul's list.** Rahul posted a 477-ID list on G (29 Nov 07:31Z), generated with a one-line `grep`
+over the v2 TSVs. I reproduced it byte for byte (`e2c5720b…3881`) and my set is the same 477 problems. The difference
+is only form: his is one `<contest><index>` per line, which is what the grep emits; mine is the same set in all
+three key forms so it cannot miss whichever form `_problem_keys()` builds. **Both are correct — pass either.**
 
 ### Other code-ish sets in `benchmarks_v1.md`, checked
 
