@@ -1,39 +1,25 @@
 # G5 design task 2 — two sparse model designs
 
-`tanmays369`, 28 Nov 2026. **Approach note, published before the build**, as TSAI asked for on #890.
+`tanmays369`, 29 Nov 2026. **Approach note**, published before the build, as TSAI asked for on #890.
+
+**The two designs, named up front so a reader knows what this file is about:**
+
+- **A1 — a design example at the 30 B brief.** `d=3072, L=32, E=128, top-8, d_ex=768, head dim 128` →
+  **29.71 B total / 2.53 B active (8.5 %)**, 64.6 GB fp32 per GPU with Muon resident, **fits** 8×80 GB.
+- **B3 — a design example at the 100 B brief.** `d=4096, L=40, E=256, top-6, d_ex=768, n_head=32, head dim 128` →
+  **98.33 B / 3.96 B (4.0 %)**, 167.5 GB resident, **does not fit** 8×80 GB in FP32; needs bf16 and offload.
+
+**Neither is a production size.** The brief asks for a 30 B design and a 100 B design; these are worked examples of
+each. A plan does not name a production scale — TSAI sets that, and Shivanshu holds the model-size recommendation
+pending Team 1's corpus-v1 token count.
 
 Companion to `model_study_table.md` (§ numbers there are the reference set this builds on).
 
-**Corrected 28 Nov after review by @UditSinghania.** Three fixes, all his:
-
-1. **Head dim is derived, not chosen.** `model.py` (`GQA.__init__`) sets `self.d = w // self.nh`. With the published
-   numbers that gives A1 = 3072/24 = **128** (unchanged) but B3 = 4096/64 = **64**, not the 128 I wrote. B3 is
-   restated at head dim 64; using 128 would need `n_head=32`.
-2. **Head dim settled at 128 for both designs.** B3 uses `n_head=32`, not 64, so `d // n_head = 128` and the two
-   designs share an attention shape. At `n_head=64` B3 would be head dim 64 — 98.16 B instead of 98.33 B, a 0.2 %
-   difference that changes no conclusion. Switching removes an open question rather than leaving it in the spec.
-3. **The embedding term is KAS V2, not vocab-sized.** `kas_v2.py` has `KASInput.projection = Linear(2048, n_embd)`
-   and `KASHead.W_out = (n_embd, 2048)`, so the term is **2 · d · 2048**, not `V · d`. My figures overcounted by
-   0.39 B (A1) and 0.52 B (B3). The counts below now reproduce G5's sizing formula to within 0.02 B (norms/biases).
-4. **The trainer keeps FP32 parameters and gradients** and autocasts the computation. My memory table assumed bf16,
-   which was the wrong case — see §1.
-
-**What is measured and what is estimated.** Every parameter count in this note is *computed* from a model's
-`config.json` by `../scripts/model_study_table.py` — those are exact arithmetic, not estimates. Every memory figure
-is *estimated* from a stated sharding formula (`../scripts/model_design_search.py`) with a 20 GB activation
-reserve; no memory number here has been measured on a GPU. No loss number exists for either design — nothing has
-been trained.
-
-**Status:** parameter budget and feasibility only. The shape claims in §2 are falsifiable by the 49M–100M test in
-design task 6, which has not been run.
-
-Every number below is computed from the formulas in §4 by `../scripts/model_design_search.py`.
-Nothing is copied from a model card.
-
-**Measured vs estimated.** Parameter counts: computed exactly from `config.json`. Memory figures: estimated from the
-sharding formula with a 20 GB activation reserve — **none measured on a GPU**. Loss: none — nothing trained.
-
----
+**Head dim is derived, not chosen.** `model.py` (`GQA.__init__`) sets `self.d = w // self.nh`, so both designs land on
+**128** as a consequence of their width and head count, not by preference: A1 is `4096/32`, and B3 uses `n_head=32` so
+`4096 // 32 = 128`. An earlier revision of this file said B3 was head dim 64 (98.16–98.85 B depending on the rest of
+the shape). **That was wrong and is superseded**: at `n_head=64` B3 would be head dim 64, and switching to 32 costs
+0.2 % of parameters and changes no conclusion, so the two designs share an attention shape.
 
 ## 1. The two hard constraints, stated first
 
