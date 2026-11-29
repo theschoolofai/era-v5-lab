@@ -33,9 +33,25 @@ def test_lane_table_matches_approved_inputs():
 def test_steps_one_and_two_count_every_row_once():
     rows = [{"doc_id": "a", "text": "seen in train"}, {"doc_id": "b", "text": "drop"},
             {"doc_id": "c", "text": "fixme"}, {"doc_id": "d", "text": "plain"}]
-    kept, counts = ht.first_two_steps(rows, {ht.text_key("seen in train")}, StubCleaner())
-    assert counts == {"rows": 4, "in_train_exact": 1, "clean_dropped": 1, "clean_fixed": 1}
+    kept, counts, near = ht.first_two_steps(rows, {ht.text_key("seen in train")}, StubCleaner())
+    assert counts == {"rows": 4, "in_train_exact": 1, "near_train": 0, "clean_dropped": 1, "clean_fixed": 1}
     assert [(d["doc_id"], d["text"]) for d in kept] == [("c", "fixed"), ("d", "plain")]
+
+
+def test_a_near_copy_of_train_is_left_out_and_counted():
+    rows = [{"doc_id": "a", "text": "x"}, {"doc_id": "b", "text": "y"}]
+    seen = []
+
+    class Recording(StubCleaner):
+        @staticmethod
+        def clean(doc):
+            seen.append(doc["doc_id"])
+            return ("keep", doc["text"])
+
+    rows += [{"doc_id": "c", "text": "in train"}]
+    kept, counts, near = ht.first_two_steps(rows, {ht.text_key("in train")}, Recording(), near={"b", "c"})
+    assert [d["doc_id"] for d in kept] == ["a"] and counts["near_train"] == 1 and counts["in_train_exact"] == 1
+    assert near == ["b"] and seen == ["a"]  # an exact copy counts once, as exact; the cleaner never sees a near copy
 
 
 def test_a_train_copy_is_left_out_before_the_cleaner_sees_it():
@@ -126,7 +142,7 @@ def test_main_end_to_end_train_copy_cleaner_drop_and_f2_drop_leave_the_output(tm
     base = {"url": None, "lang_label": "en", "pack_id": pid, "source": "hub/x"}
     held = [dict(base, doc_id="d3", text="kept"), dict(base, doc_id="d1", text="fixme"),
             dict(base, doc_id="d2", text="in train"), dict(base, doc_id="d4", text="drop"),
-            dict(base, doc_id="d5", text="leaks a benchmark")]
+            dict(base, doc_id="d5", text="leaks a benchmark"), dict(base, doc_id="d6", text="near copy")]
     hpart = write_part(tmp_path / "packs" / "heldout" / pid / "part-00000.parquet", held)
     tpart = write_part(tmp_path / "packs" / "train" / pid / "part-00000.parquet", [dict(base, doc_id="t1", text="in train")])
     shards = [dict(hpart, pack_id=pid, split="heldout"), dict(tpart, pack_id=pid, split="train")]
@@ -139,21 +155,26 @@ def test_main_end_to_end_train_copy_cleaner_drop_and_f2_drop_leave_the_output(tm
                        "    if doc['text'] == 'fixme':\n        return ('fix', 'fixed')\n"
                        "    return ('keep', doc['text'])\n")
     (tmp_path / "clean.json").write_text(json.dumps({"clean": str(cleaner), "clean_sha256": ht.sha256(cleaner)}))
+    (tmp_path / "groups.csv").write_text("group_id,pack_id,split,doc_id\nG1,sci-finepdfs,heldout,d6\nG1,sci-finepdfs,train,t9\n"
+                                         "G2,sci-finepdfs,heldout,d3\nG2,sci-finepdfs,heldout,d1\n")
     monkeypatch.setattr(ht, "load_run_f2", FakeF2)
     monkeypatch.setattr(ht, "LANE_PACKS", {"science": (pid,)})
     made_root = not (ht.REPO / "out").exists()
     out = ht.REPO / "out" / "test_heldout_text_main"
     try:
         ht.main(["--packs", str(tmp_path / "packs"), "--out", str(out), "--approved", str(tmp_path / "approved.json"),
-                 "--manifest", str(tmp_path / "manifest.json"), "--clean-settings", str(tmp_path / "clean.json")])
+                 "--manifest", str(tmp_path / "manifest.json"), "--clean-settings", str(tmp_path / "clean.json"),
+                 "--dedup-groups", str(tmp_path / "groups.csv")])
         rows = pq.read_table(out / "science" / "docs.parquet").to_pylist()
         assert [(r["doc_id"], r["text"]) for r in rows] == [("d1", "fixed"), ("d3", "kept")]
         assert (rows[0]["license"], rows[0]["lang_label"], rows[0]["lane"]) == ("L", "en", "science")
         s = json.loads((out / "r2_summary.json").read_text())
         p = s["packs"][pid]
-        steps = (p["rows"], p["in_train_exact"], p["clean_dropped"], p["clean_fixed"], p["f2_dropped"], p["docs"])
-        assert steps == (5, 1, 1, 1, 1, 2)
-        assert p["f2_dropped_docs"] == [{"doc_id": "d5", "items": ["bench:test:1"]}] and s["set_sha256"] == "fake"
+        steps = (p["rows"], p["in_train_exact"], p["near_train"], p["clean_dropped"], p["clean_fixed"], p["f2_dropped"],
+                 p["docs"])
+        assert steps == (6, 1, 1, 1, 1, 1, 2)  # d3 and d1 are grouped only with each other (held-out): kept
+        assert p["f2_dropped_docs"] == [{"doc_id": "d5", "item_ids": ["bench:test:1"]}] and s["set_sha256"] == "fake"
+        assert p["near_train_docs"] == [{"doc_id": "d6", "group_id": "G1", "train_copies": ["sci-finepdfs:t9"]}]
     finally:
         shutil.rmtree(out, ignore_errors=True)
         if made_root and (ht.REPO / "out").exists() and not any((ht.REPO / "out").iterdir()):

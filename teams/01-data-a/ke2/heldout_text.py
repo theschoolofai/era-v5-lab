@@ -10,12 +10,17 @@ Indic is Team 2's.
 What it takes. The held-out part of each pack that the sample-v0 manifest lists (one part per pack), found by size and
 sha256 under --packs/heldout/<pack>/ if that folder exists, else word_freq.train_parts' search (--packs/train/<pack>/
 and --packs/<pack>/, the course download with Heldout/ inside it), and checked against the manifest's row count.
-Train parts (--packs/train/<pack>/ or --packs/<pack>/) are read only for step 1. It reads the sample-v0 manifest: corpus-v1 needs its own manifest and may have more than one
-held-out part per pack, which this script stops on.
+Train parts (--packs/train/<pack>/ or --packs/<pack>/) are read only for step 1. It reads the sample-v0 manifest:
+corpus-v1 needs its own manifest and may have more than one held-out part per pack, which this script stops on.
 
 What it does to each held-out doc, in order (each step's counts go to r2_summary.json):
-  1. Exact match with train: a doc whose text is byte-for-byte the text of a doc in the same pack's sample-v0 train
-     parts is left out. (Corpus-v1's train shards are not checked: they do not exist yet.)
+  1. Exact and near copies of train: a doc whose text is byte-for-byte the text of a doc in the same pack's sample-v0
+     train parts is left out, and so is a doc that TSAI's dedup run on sample v0 puts in one group with a train doc
+     (--dedup-groups: jobs/results/2026-11-14-dedup/dedup_groups.csv; overlap #469 with dedup #547, rules in
+     dedup/overlap_rules.py: H1, equal after normalisation; H2, word 5-gram Jaccard computed exactly for every pair, at
+     least 0.80 for prose packs (en-*, sci-*, cadj-*) with 50 words or more, at least 0.90 for math packs with the same
+     numbers). R3 also leaves out near copies (its own MinHash run; none found). (Corpus-v1's train shards are not
+     checked: they do not exist yet.)
   2. Clean: the pipeline's pinned cleaner (pipeline/clean.json), clean.clean(doc), unchanged; a dropped doc is left
      out, a fixed doc keeps the fixed text.
   3. F2: spec_v1/run_f2.py's run_file() with G9's pinned fingerprint set (v2), unchanged.
@@ -25,23 +30,25 @@ What it writes, in --out (inside the repository's out/, which is not committed; 
                        pack_id then doc_id. lang is the pack's language (approved_inputs.json); lang_label is the
                        label the pack carries on each doc. R2 asks for a verified language label: this is not one in
                        that sense, as no language-ID model is run here.
-  r2_summary.json      inputs (path, rows, sha256), the cleaner, run_f2.py and set sha256, per pack and per lane the
-                       counts of every step, the doc_ids F2 dropped with their benchmark items, text bytes and each
-                       docs.parquet's sha256. No document text.
+  r2_summary.json      inputs (path, rows, sha256), the cleaner, run_f2.py, set and dedup groups sha256, per pack and
+                       per lane the counts of every step, the doc_ids F2 dropped with their benchmark item ids
+                       (item_ids), the near copies left out (near_train_docs: doc_id, dedup group, train copies), text
+                       bytes and each docs.parquet's sha256. No document or benchmark text.
   work/                the cleaned parts and F2's outputs and .f2.json reports (intermediate).
 """
 import sys
 sys.dont_write_bytecode = True
 
-import argparse, json, platform, time  # noqa: E402
+import argparse, csv, json, platform, time  # noqa: E402
 from collections import defaultdict  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from word_freq import sha256, train_parts  # noqa: E402
+from word_freq import sha256, text_sha256, train_parts  # noqa: E402
 from heldout_code import (APPROVED, CLEAN_SETTINGS, MANIFEST, REPO, RUN_F2, load_cleaner, load_run_f2,  # noqa: E402
                           text_key)
+from heldout_checks import DEDUP, near_copies  # noqa: E402
 
 LANE_PACKS = {
     "english": ("en-dclm", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth"),
@@ -52,13 +59,23 @@ LANE_PACKS = {
 COLUMNS = ("doc_id", "text", "url", "lang", "lang_label", "lane", "pack_id", "source", "license", "license_source")
 
 
-def first_two_steps(rows, in_train, cleaner):
-    """Steps 1 and 2 on one pack's held-out rows: (kept docs, counts). Kept docs carry the cleaner's text."""
-    counts = {"rows": len(rows), "in_train_exact": 0, "clean_dropped": 0, "clean_fixed": 0}
-    kept = []
+def repo_path(p):
+    p = Path(p).resolve()
+    return str(p.relative_to(REPO)) if REPO in p.parents else p.name
+
+
+def first_two_steps(rows, in_train, cleaner, near=frozenset()):
+    """Steps 1 and 2 on one pack's held-out rows: (kept docs, counts, doc_ids left out as near copies). Kept docs
+    carry the cleaner's text. near: the doc_ids with a near copy in train."""
+    counts = {"rows": len(rows), "in_train_exact": 0, "near_train": 0, "clean_dropped": 0, "clean_fixed": 0}
+    kept, near_left_out = [], []
     for doc in rows:
         if text_key(doc["text"]) in in_train:
             counts["in_train_exact"] += 1
+            continue
+        if doc["doc_id"] in near:
+            counts["near_train"] += 1
+            near_left_out.append(doc["doc_id"])
             continue
         action, text = cleaner.clean(doc)
         if action == "drop":
@@ -67,7 +84,7 @@ def first_two_steps(rows, in_train, cleaner):
         if action == "fix":
             counts["clean_fixed"] += 1
         kept.append(dict(doc, text=text))
-    return kept, counts
+    return kept, counts, near_left_out
 
 
 def find_heldout(packs_root, pack_id, held):
@@ -94,6 +111,8 @@ def main(argv=None):
     ap.add_argument("--approved", default=str(APPROVED))
     ap.add_argument("--manifest", default=str(MANIFEST))
     ap.add_argument("--clean-settings", default=str(CLEAN_SETTINGS))
+    ap.add_argument("--dedup-groups", default=str(DEDUP / "dedup_groups.csv"),
+                    help="TSAI's dedup groups on sample v0 (a held-out doc grouped with a train doc is left out)")
     a = ap.parse_args(argv)
     out = (REPO / a.out).resolve() if not Path(a.out).is_absolute() else Path(a.out).resolve()
     if (REPO / "out").resolve() not in out.parents:
@@ -114,7 +133,11 @@ def main(argv=None):
     cleaner, crlf_to_lf = load_cleaner(REPO / settings["clean"], settings["clean_sha256"])
     f2 = load_run_f2()
     fp = f2.fingerprints()
-    f2_sha = sha256(RUN_F2)
+    f2_sha = text_sha256(RUN_F2)
+    with open(a.dedup_groups, newline="", encoding="utf-8") as f:
+        groups = list(csv.DictReader(f))
+    held_ids = {g["doc_id"] for g in groups if g["split"] == "heldout"}
+    near = {d["doc_id"]: d for d in near_copies(groups, [], held_ids)}  # remove list not needed here
     out.mkdir(parents=True, exist_ok=True)
 
     inputs, packs_summary, lanes = [], {}, {}
@@ -137,7 +160,7 @@ def main(argv=None):
             table = pq.read_table(src)
             if table.num_rows != part["rows"]:
                 raise SystemExit(f"ERROR: {src} has {table.num_rows} rows, the manifest lists {part['rows']}")
-            kept, counts = first_two_steps(table.to_pylist(), in_train, cleaner)
+            kept, counts, near_left_out = first_two_steps(table.to_pylist(), in_train, cleaner, near)
             clean_part = out / "work" / "clean" / pid / "part-00000.parquet"
             clean_part.parent.mkdir(parents=True, exist_ok=True)
             pq.write_table(pa.Table.from_pylist(kept, schema=table.schema), clean_part)
@@ -146,15 +169,19 @@ def main(argv=None):
             if report["errors"]:
                 raise SystemExit(f"ERROR: F2 could not check {len(report['errors'])} docs of {pid}")
             rows = final_rows(pq.read_table(f2_part).to_pylist(), meta, pid)
-            if counts["rows"] - counts["in_train_exact"] - counts["clean_dropped"] - report["dropped_by_f2"] != len(rows):
+            if (counts["rows"] - counts["in_train_exact"] - counts["near_train"] - counts["clean_dropped"]
+                    - report["dropped_by_f2"] != len(rows)):
                 raise SystemExit(f"ERROR: {pid}: the step counts do not add up")
             packs_summary[pid] = {"lane": lane, "lang": meta["language"], **counts,
                                   "f2_dropped": report["dropped_by_f2"],
-                                  "f2_dropped_docs": [{"doc_id": d["doc_id"], "items": d["items"]} for d in report["dropped"]],
+                                  "f2_dropped_docs": [{"doc_id": d["doc_id"], "item_ids": d["items"]} for d in report["dropped"]],
+                                  "near_train_docs": [{k: near[i][k] for k in ("doc_id", "group_id", "train_copies")}
+                                                      for i in near_left_out],
                                   "docs": len(rows), "text_bytes": sum(len(r["text"].encode("utf-8")) for r in rows),
                                   "license": meta["license"], "license_source": meta["license_source"]}
             print(f"{pid}: {counts['rows']} held-out docs -> {len(rows)} ({packs_summary[pid]['text_bytes'] / 1e6:.2f} MB): "
-                  f"{counts['in_train_exact']} in train, {counts['clean_dropped']} dropped and {counts['clean_fixed']} fixed "
+                  f"{counts['in_train_exact']} in train, {counts['near_train']} near copies of train, "
+                  f"{counts['clean_dropped']} dropped and {counts['clean_fixed']} fixed "
                   f"by the cleaner, {report['dropped_by_f2']} dropped by F2", flush=True)
             lane_rows += rows
         lane_rows.sort(key=lambda r: (r["pack_id"], r["doc_id"]))
@@ -173,10 +200,12 @@ def main(argv=None):
     summary = {
         "request": "KE2 (Team 4) R2: held-out text per lane (Team 1's English, code-adjacent, math and science packs), "
                    "through the F2 check, with the language label",
-        "split": "heldout", "steps": ["exact match with the pack's train text", "pinned cleaner", "F2 (fingerprints v2)"],
+        "split": "heldout", "steps": ["exact match with the pack's train text", "near copy of train in TSAI's dedup run",
+                                      "pinned cleaner", "F2 (fingerprints v2)"],
+        "dedup_groups": {"path": repo_path(a.dedup_groups), "sha256": sha256(a.dedup_groups)},  # the file's bytes (CRLF)
         "cleaner": {"path": settings["clean"], "sha256": settings["clean_sha256"], "crlf_to_lf": crlf_to_lf},
         "run_f2_py_sha256": f2_sha, "set_sha256": fp.set_sha256,
-        "approved_inputs_sha256": sha256(a.approved), "manifest_sha256": sha256(a.manifest),
+        "approved_inputs_sha256": text_sha256(a.approved), "manifest_sha256": text_sha256(a.manifest),
         "lanes": lanes, "packs": packs_summary, "docs": sum(v["docs"] for v in lanes.values()),
         "text_bytes": sum(v["text_bytes"] for v in lanes.values()), "inputs": inputs,
         "seconds": round(time.time() - t0, 1),

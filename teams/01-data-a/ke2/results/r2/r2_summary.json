@@ -3,17 +3,22 @@
   "split": "heldout",
   "steps": [
     "exact match with the pack's train text",
+    "near copy of train in TSAI's dedup run",
     "pinned cleaner",
     "F2 (fingerprints v2)"
   ],
+  "dedup_groups": {
+    "path": "teams/01-data-a/jobs/results/2026-11-14-dedup/dedup_groups.csv",
+    "sha256": "76ad65d046dc4c534a2c1f9dd0bddd4f09034116e9a498a734597aa6f9cca270"
+  },
   "cleaner": {
     "path": "teams/01-data-a/spec_v1_1/clean.py",
-    "sha256": "d275556ee87a259b05ac5e474ed40b569c2e821aaaffa99d5d07035e40948989",
+    "sha256": "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10",
     "crlf_to_lf": false
   },
   "run_f2_py_sha256": "1651b3725357b2a2b684fda6a047cc5697c1331d1b43bb242712f422403af040",
   "set_sha256": "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a",
-  "approved_inputs_sha256": "10f313750235902d401cfb1023555b37e575fc8a11a5adccceeab84af7515f5f",
+  "approved_inputs_sha256": "1e23375b6b84ac84ffff05bf017e735ea7877b4761d301ad131c75e46385adfb",
   "manifest_sha256": "7fd647c8d4662d17e2310efbcc20981d70656fdad2fabb7663c266a2153a1b7e",
   "lanes": {
     "english": {
@@ -23,14 +28,14 @@
         "en-nemotroncc",
         "en-nemotroncc-synth"
       ],
-      "docs": 4200,
-      "text_bytes": 13786556,
+      "docs": 4198,
+      "text_bytes": 13786144,
       "lang_labels": {
-        "en": 4200
+        "en": 4198
       },
       "file": "english/docs.parquet",
-      "file_bytes": 6051145,
-      "sha256": "76a2d80273c7a4b7695e747ac9ae4598dde85ed04c814bfac1311b6c53833031"
+      "file_bytes": 6050863,
+      "sha256": "934e9cdb15980e26cdfd738f760cb763990d6095a13fd93a74be1025e1f8ecfb"
     },
     "code-adjacent": {
       "packs": [
@@ -38,29 +43,29 @@
         "cadj-notebooks",
         "cadj-stackexchange"
       ],
-      "docs": 1402,
-      "text_bytes": 4286346,
+      "docs": 1379,
+      "text_bytes": 4214409,
       "lang_labels": {
-        "code": 994,
-        "en": 408
+        "code": 975,
+        "en": 404
       },
       "file": "code-adjacent/docs.parquet",
-      "file_bytes": 1361294,
-      "sha256": "357b51c86c8166e632b52d0db4a7b6e7126c9fab3738ac102d973163e7d59382"
+      "file_bytes": 1339012,
+      "sha256": "be2cf58ea757650da23d6680b530b14e047dad0f8940537def059b55acf1736b"
     },
     "math": {
       "packs": [
         "math-finemath",
         "math-megamath"
       ],
-      "docs": 431,
-      "text_bytes": 2039493,
+      "docs": 430,
+      "text_bytes": 2034909,
       "lang_labels": {
-        "en": 431
+        "en": 430
       },
       "file": "math/docs.parquet",
-      "file_bytes": 826377,
-      "sha256": "c6fc1b6716b1df76e3b421aab0f8bc9fb329faf53f3dd4cfe8abebc02373a53c"
+      "file_bytes": 824497,
+      "sha256": "3ebc5478acfbf5643604af63f68685747e9d8eeeb0c490dc2cc7fbb9abfe93f6"
     },
     "science": {
       "packs": [
@@ -82,12 +87,23 @@
       "lang": "en",
       "rows": 608,
       "in_train_exact": 0,
+      "near_train": 1,
       "clean_dropped": 17,
       "clean_fixed": 73,
       "f2_dropped": 0,
       "f2_dropped_docs": [],
-      "docs": 591,
-      "text_bytes": 3212452,
+      "near_train_docs": [
+        {
+          "doc_id": "dba9b711e51bfd56",
+          "group_id": "G001004",
+          "train_copies": [
+            "en-dclm:40b1157924d683b7",
+            "en-dclm:621ac7df14bef917"
+          ]
+        }
+      ],
+      "docs": 590,
+      "text_bytes": 3212044,
       "license": "CC-BY-4.0 (DCLM packaging, rev `817d675276`; Common Crawl terms; card's \"intended/designed for research purposes only\" under Uses/Bias is a statement of intent/fitness disclaimer, not a licence term, same as Dolci; fastText filter only, no generated text)",
       "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
     },
@@ -96,10 +112,12 @@
       "lang": "en",
       "rows": 732,
       "in_train_exact": 0,
+      "near_train": 0,
       "clean_dropped": 6,
       "clean_fixed": 11,
       "f2_dropped": 0,
       "f2_dropped_docs": [],
+      "near_train_docs": [],
       "docs": 726,
       "text_bytes": 3440087,
       "license": "ODC-By v1.0 (commercial use permitted with attribution)",
@@ -110,19 +128,29 @@
       "lang": "en",
       "rows": 954,
       "in_train_exact": 0,
+      "near_train": 1,
       "clean_dropped": 39,
       "clean_fixed": 146,
       "f2_dropped": 1,
       "f2_dropped_docs": [
         {
           "doc_id": "ed55dbbe9f852c8e",
-          "items": [
+          "item_ids": [
             "heldout_g5_v1:heldout:c4-val-000026"
           ]
         }
       ],
-      "docs": 914,
-      "text_bytes": 3832884,
+      "near_train_docs": [
+        {
+          "doc_id": "c6402106c8212060",
+          "group_id": "G001032",
+          "train_copies": [
+            "en-nemotroncc:416145e3741647a6"
+          ]
+        }
+      ],
+      "docs": 913,
+      "text_bytes": 3832880,
       "license": "Common Crawl terms (pipeline Apache-2.0)",
       "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
     },
@@ -131,17 +159,19 @@
       "lang": "en",
       "rows": 1975,
       "in_train_exact": 0,
+      "near_train": 0,
       "clean_dropped": 5,
       "clean_fixed": 66,
       "f2_dropped": 1,
       "f2_dropped_docs": [
         {
           "doc_id": "527c8038c2e5b23b",
-          "items": [
+          "item_ids": [
             "milu:test:18206"
           ]
         }
       ],
+      "near_train_docs": [],
       "docs": 1969,
       "text_bytes": 3301133,
       "license": "Common Crawl terms + permissive synthetic contribution (Mistral-NeMo-12B-Instruct, Apache-2.0; Wikipedia rewrites inherit CC-BY-SA)",
@@ -152,12 +182,150 @@
       "lang": "code",
       "rows": 826,
       "in_train_exact": 0,
+      "near_train": 19,
       "clean_dropped": 0,
-      "clean_fixed": 61,
+      "clean_fixed": 60,
       "f2_dropped": 0,
       "f2_dropped_docs": [],
-      "docs": 826,
-      "text_bytes": 1547387,
+      "near_train_docs": [
+        {
+          "doc_id": "58a9e566773f2ee9",
+          "group_id": "G000582",
+          "train_copies": [
+            "cadj-commits:81879d40f036d7cc",
+            "cadj-commits:8b9102ebe41d0319"
+          ]
+        },
+        {
+          "doc_id": "d4ce3d69da32ea90",
+          "group_id": "G000677",
+          "train_copies": [
+            "cadj-commits:66eb8331fb13b826"
+          ]
+        },
+        {
+          "doc_id": "81937d985edc5286",
+          "group_id": "G000513",
+          "train_copies": [
+            "cadj-commits:5089cd457cd10fa6",
+            "cadj-commits:e47ff56c468690b8"
+          ]
+        },
+        {
+          "doc_id": "85c4a7399262618d",
+          "group_id": "G000335",
+          "train_copies": [
+            "cadj-commits:f3b932c8dd2a6919"
+          ]
+        },
+        {
+          "doc_id": "9f22f8d4b540064a",
+          "group_id": "G000413",
+          "train_copies": [
+            "cadj-commits:f91066c8ef8f3f1d"
+          ]
+        },
+        {
+          "doc_id": "3e5b783cd125a439",
+          "group_id": "G000767",
+          "train_copies": [
+            "cadj-commits:a8edffbb7d59f50c"
+          ]
+        },
+        {
+          "doc_id": "bcae51fd5420aa8d",
+          "group_id": "G000397",
+          "train_copies": [
+            "cadj-commits:902556774eb0b4b4"
+          ]
+        },
+        {
+          "doc_id": "0d20e7994e8b2e3f",
+          "group_id": "G000146",
+          "train_copies": [
+            "cadj-commits:3d40c1dffb3f03c3"
+          ]
+        },
+        {
+          "doc_id": "1fd3bb8635b80ee8",
+          "group_id": "G000771",
+          "train_copies": [
+            "cadj-commits:c77a96732ba82453"
+          ]
+        },
+        {
+          "doc_id": "e88920fde0681723",
+          "group_id": "G000763",
+          "train_copies": [
+            "cadj-commits:afb8382742b9ef62"
+          ]
+        },
+        {
+          "doc_id": "ccce13a9525dbb4b",
+          "group_id": "G000228",
+          "train_copies": [
+            "cadj-commits:f86c4391c3b65dba"
+          ]
+        },
+        {
+          "doc_id": "a963f9ccbdd15689",
+          "group_id": "G000617",
+          "train_copies": [
+            "cadj-commits:22446baeeeecd47c"
+          ]
+        },
+        {
+          "doc_id": "9238b118fdcb3c46",
+          "group_id": "G000409",
+          "train_copies": [
+            "cadj-commits:51191f6f33516dd6"
+          ]
+        },
+        {
+          "doc_id": "4d8f63101bbf5b81",
+          "group_id": "G000358",
+          "train_copies": [
+            "cadj-commits:585137539de051e0"
+          ]
+        },
+        {
+          "doc_id": "61fc28ab0662a6cb",
+          "group_id": "G000271",
+          "train_copies": [
+            "cadj-commits:238ec4cac6192d9f"
+          ]
+        },
+        {
+          "doc_id": "9dcdb7d7b1a6bdfa",
+          "group_id": "G000741",
+          "train_copies": [
+            "cadj-commits:a072262768d851a2"
+          ]
+        },
+        {
+          "doc_id": "09b9b222978830ec",
+          "group_id": "G000553",
+          "train_copies": [
+            "cadj-commits:aea145fc630ae80d"
+          ]
+        },
+        {
+          "doc_id": "dacdf8b29059ff33",
+          "group_id": "G000561",
+          "train_copies": [
+            "cadj-commits:c474c71e2163fcfb"
+          ]
+        },
+        {
+          "doc_id": "fe78463112e3be49",
+          "group_id": "G000091",
+          "train_copies": [
+            "cadj-commits:9813353fe350aedf"
+          ]
+        }
+      ],
+      "docs": 807,
+      "text_bytes": 1507390,
       "license": "mit (per-file upstream repository licences; attribution required)",
       "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
     },
@@ -166,17 +334,19 @@
       "lang": "code",
       "rows": 169,
       "in_train_exact": 0,
+      "near_train": 0,
       "clean_dropped": 0,
       "clean_fixed": 0,
       "f2_dropped": 1,
       "f2_dropped_docs": [
         {
           "doc_id": "28ea604b5629b1b4",
-          "items": [
+          "item_ids": [
             "hle:test:67238cd54b5264ad52901059"
           ]
         }
       ],
+      "near_train_docs": [],
       "docs": 168,
       "text_bytes": 1371399,
       "license": "apache-2.0",
@@ -187,19 +357,50 @@
       "lang": "en",
       "rows": 409,
       "in_train_exact": 0,
+      "near_train": 4,
       "clean_dropped": 0,
       "clean_fixed": 0,
       "f2_dropped": 1,
       "f2_dropped_docs": [
         {
           "doc_id": "5d34d48315e0c2aa",
-          "items": [
+          "item_ids": [
             "swe_bench_pro:test:instance_ansible__ansible-1b70260d5aa2f6c9782fd2b848e8d16566e50d85-vba6da65a0f3baefda7a058ebbd0a8dcafb8512f5"
           ]
         }
       ],
-      "docs": 408,
-      "text_bytes": 1367560,
+      "near_train_docs": [
+        {
+          "doc_id": "62404217054a82d6",
+          "group_id": "G000962",
+          "train_copies": [
+            "cadj-stackexchange:dbb0153333bdfb2e"
+          ]
+        },
+        {
+          "doc_id": "8507293e365b6b97",
+          "group_id": "G000964",
+          "train_copies": [
+            "cadj-stackexchange:c90b88c68b3fa475"
+          ]
+        },
+        {
+          "doc_id": "bbcaac9e6c4fa7b6",
+          "group_id": "G000976",
+          "train_copies": [
+            "cadj-stackexchange:15a6c3189ec40637"
+          ]
+        },
+        {
+          "doc_id": "3ed2121f4ef6b162",
+          "group_id": "G000860",
+          "train_copies": [
+            "cadj-stackexchange:053fd68ba92c4eb2"
+          ]
+        }
+      ],
+      "docs": 404,
+      "text_bytes": 1335620,
       "license": "cc-by-sa-4.0 (commercial use permitted with attribution)",
       "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
     },
@@ -208,12 +409,22 @@
       "lang": "en",
       "rows": 312,
       "in_train_exact": 0,
+      "near_train": 1,
       "clean_dropped": 32,
-      "clean_fixed": 89,
+      "clean_fixed": 84,
       "f2_dropped": 0,
       "f2_dropped_docs": [],
-      "docs": 280,
-      "text_bytes": 1231973,
+      "near_train_docs": [
+        {
+          "doc_id": "1a75f0b258e34510",
+          "group_id": "G001076",
+          "train_copies": [
+            "math-finemath:2d10df9851e07bc2"
+          ]
+        }
+      ],
+      "docs": 279,
+      "text_bytes": 1227369,
       "license": "ODC-By v1.0 (commercial use permitted with attribution)",
       "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
     },
@@ -222,19 +433,21 @@
       "lang": "en",
       "rows": 169,
       "in_train_exact": 0,
+      "near_train": 0,
       "clean_dropped": 17,
-      "clean_fixed": 22,
+      "clean_fixed": 20,
       "f2_dropped": 1,
       "f2_dropped_docs": [
         {
           "doc_id": "b09564ee5d7faa1b",
-          "items": [
+          "item_ids": [
             "milu:test:7542"
           ]
         }
       ],
+      "near_train_docs": [],
       "docs": 151,
-      "text_bytes": 807520,
+      "text_bytes": 807540,
       "license": "ODC-By v1.0 (`megamath-web` subset; commercial use permitted with attribution)",
       "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
     },
@@ -243,18 +456,20 @@
       "lang": "en",
       "rows": 63,
       "in_train_exact": 0,
+      "near_train": 0,
       "clean_dropped": 3,
       "clean_fixed": 11,
       "f2_dropped": 0,
       "f2_dropped_docs": [],
+      "near_train_docs": [],
       "docs": 60,
       "text_bytes": 844472,
       "license": "ODC-By v1.0 (commercial use permitted with attribution)",
       "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
     }
   },
-  "docs": 6093,
-  "text_bytes": 20956867,
+  "docs": 6067,
+  "text_bytes": 20879934,
   "inputs": [
     {
       "path": "heldout/en-dclm/part-00000.parquet",
@@ -473,7 +688,7 @@
       "sha256": "87dd59b9268bf5784e8f60e40a829ccfb6c6b62d28e6c88ddb4770782af0eb69"
     }
   ],
-  "seconds": 18.9,
+  "seconds": 18.2,
   "versions": {
     "python": "3.13.18",
     "pyarrow": "23.0.1",

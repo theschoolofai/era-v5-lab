@@ -7,10 +7,11 @@ packs, and near copies from TSAI's dedup run.
 1. Exact copies: every train part under --packs (<pack>/Part_*/*.parquet, or train/<pack>/*.parquet) is read; a held-out
    doc whose text (byte for byte) or doc_id is in any of them is reported.
 2. Near copies: TSAI's 15 Nov dedup run on sample v0 (jobs/results/2026-11-14-dedup/dedup_groups.csv: overlap #469, H1
-   exact after normalisation and H2 MinHash word Jaccard 0.80 or more; dedup #547) puts each held-out doc that a train
-   doc copies in one group with it. Dedup's rule 0 removes the train copies (remove_list.csv), never the held-out doc.
-   Every held-out doc of --docs in such a group is reported with the train copies and whether all of them are on the
-   remove list. (That run used the #244 cleaning; doc_ids are the packs' own, so they carry over.)
+   exact after normalisation and H2 word 5-gram Jaccard, computed exactly, of at least 0.80 for prose, 0.90 for math
+   and 0.85 for code; dedup #547) puts each held-out doc that a train doc copies in one group with it. Dedup's rule 0
+   removes the train copies (remove_list.csv), never the held-out doc. Every held-out doc of --docs in such a group is
+   reported with the train copies and whether all of them are on the remove list. (That run used the #244 cleaning;
+   doc_ids are the packs' own, so they carry over.)
 
 Writes heldout_checks.json in --out (inside the repository's out/): the inputs with sha256, counts and doc_ids. No text.
 """

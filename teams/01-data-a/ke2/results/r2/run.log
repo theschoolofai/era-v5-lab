@@ -1,25 +1,25 @@
-part-00000.parquet: 591/591 dropped=0 errors=0
-en-dclm: 608 held-out docs -> 591 (3.21 MB): 0 in train, 17 dropped and 73 fixed by the cleaner, 0 dropped by F2
+part-00000.parquet: 590/590 dropped=0 errors=0
+en-dclm: 608 held-out docs -> 590 (3.21 MB): 0 in train, 1 near copies of train, 17 dropped and 73 fixed by the cleaner, 0 dropped by F2
 part-00000.parquet: 726/726 dropped=0 errors=0
-en-fineweb-edu: 732 held-out docs -> 726 (3.44 MB): 0 in train, 6 dropped and 11 fixed by the cleaner, 0 dropped by F2
-part-00000.parquet: 915/915 dropped=1 errors=0
-en-nemotroncc: 954 held-out docs -> 914 (3.83 MB): 0 in train, 39 dropped and 146 fixed by the cleaner, 1 dropped by F2
+en-fineweb-edu: 732 held-out docs -> 726 (3.44 MB): 0 in train, 0 near copies of train, 6 dropped and 11 fixed by the cleaner, 0 dropped by F2
+part-00000.parquet: 914/914 dropped=1 errors=0
+en-nemotroncc: 954 held-out docs -> 913 (3.83 MB): 0 in train, 1 near copies of train, 39 dropped and 146 fixed by the cleaner, 1 dropped by F2
 part-00000.parquet: 1000/1970 dropped=0 errors=0
 part-00000.parquet: 1970/1970 dropped=1 errors=0
-en-nemotroncc-synth: 1975 held-out docs -> 1969 (3.30 MB): 0 in train, 5 dropped and 66 fixed by the cleaner, 1 dropped by F2
-part-00000.parquet: 826/826 dropped=0 errors=0
-cadj-commits: 826 held-out docs -> 826 (1.55 MB): 0 in train, 0 dropped and 61 fixed by the cleaner, 0 dropped by F2
+en-nemotroncc-synth: 1975 held-out docs -> 1969 (3.30 MB): 0 in train, 0 near copies of train, 5 dropped and 66 fixed by the cleaner, 1 dropped by F2
+part-00000.parquet: 807/807 dropped=0 errors=0
+cadj-commits: 826 held-out docs -> 807 (1.51 MB): 0 in train, 19 near copies of train, 0 dropped and 60 fixed by the cleaner, 0 dropped by F2
 part-00000.parquet: 169/169 dropped=1 errors=0
-cadj-notebooks: 169 held-out docs -> 168 (1.37 MB): 0 in train, 0 dropped and 0 fixed by the cleaner, 1 dropped by F2
-part-00000.parquet: 409/409 dropped=1 errors=0
-cadj-stackexchange: 409 held-out docs -> 408 (1.37 MB): 0 in train, 0 dropped and 0 fixed by the cleaner, 1 dropped by F2
-part-00000.parquet: 280/280 dropped=0 errors=0
-math-finemath: 312 held-out docs -> 280 (1.23 MB): 0 in train, 32 dropped and 89 fixed by the cleaner, 0 dropped by F2
+cadj-notebooks: 169 held-out docs -> 168 (1.37 MB): 0 in train, 0 near copies of train, 0 dropped and 0 fixed by the cleaner, 1 dropped by F2
+part-00000.parquet: 405/405 dropped=1 errors=0
+cadj-stackexchange: 409 held-out docs -> 404 (1.34 MB): 0 in train, 4 near copies of train, 0 dropped and 0 fixed by the cleaner, 1 dropped by F2
+part-00000.parquet: 279/279 dropped=0 errors=0
+math-finemath: 312 held-out docs -> 279 (1.23 MB): 0 in train, 1 near copies of train, 32 dropped and 84 fixed by the cleaner, 0 dropped by F2
 part-00000.parquet: 152/152 dropped=1 errors=0
-math-megamath: 169 held-out docs -> 151 (0.81 MB): 0 in train, 17 dropped and 22 fixed by the cleaner, 1 dropped by F2
+math-megamath: 169 held-out docs -> 151 (0.81 MB): 0 in train, 0 near copies of train, 17 dropped and 20 fixed by the cleaner, 1 dropped by F2
 part-00000.parquet: 60/60 dropped=0 errors=0
-sci-finepdfs: 63 held-out docs -> 60 (0.84 MB): 0 in train, 3 dropped and 11 fixed by the cleaner, 0 dropped by F2
-6,093 docs, 20.96 MB, 18.9 s -> out/ke2_r2
-real 19.08
-user 18.40
-sys 0.48
+sci-finepdfs: 63 held-out docs -> 60 (0.84 MB): 0 in train, 0 near copies of train, 3 dropped and 11 fixed by the cleaner, 0 dropped by F2
+6,067 docs, 20.88 MB, 18.2 s -> out/ke2_r2_new
+real 18.33
+user 17.92
+sys 0.33
