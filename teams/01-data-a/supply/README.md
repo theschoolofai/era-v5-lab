@@ -5,6 +5,7 @@ No dataset is downloaded. The numbers come from Hub metadata, dataset cards and 
 | File | What |
 |---|---|
 | `dataset_list.csv` | B1 list: the 16 non-Indic packs of the 38, at full Hub size, each with a fallback |
+| `new_sources_preliminary.csv` | preliminary list of 35 sources outside the 38, for B2 onboarding. Same columns; not in the supply totals. `counted` / `count_reason` say whether a row would add new supply or overlaps one already listed. p1536 rate = mean of that part's packs. |
 | `unique_tokens.md` | D1 write-up: supply per part, findings, method, limits, what is left |
 | `supply_by_part.md` | table made by `supply.py` |
 | `hub_meta.py` | revision and stored_bytes from Hub metadata |

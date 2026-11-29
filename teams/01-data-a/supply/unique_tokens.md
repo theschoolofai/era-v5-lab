@@ -2,7 +2,7 @@
 
 Team 1, Lab 5 design task 1 + B1. Stage 1 budget 20T tokens. All token counts are p1536 (sha `e6b93a93...`) unless marked.
 
-**Scope.** The list holds the datasets behind the 16 non-Indic packs of the 38, each measured at its full Hub size, not the sample slice. Indic is not in D1's parts list. Each row names a fallback, as B1 asks. No new source is added or processed; the fallback named in the list is the "another source" fix for a gap.
+**Scope.** The list holds the datasets behind the 16 non-Indic packs of the 38, each measured at its full Hub size, not the sample slice. Indic is not in D1's parts list. Each row names a fallback, as B1 asks. No new source is added to the totals; the fallback named in the list is the "another source" fix for a gap. A preliminary list of 35 sources outside the 38 (`new_sources_preliminary.csv`, marked "new") is kept apart for B2 onboarding.
 
 **Status (draft):**
 - Supply side: done. Raw and cleaned, 4 and 3 passes.
