@@ -3,6 +3,13 @@
 **Owner:** Udit Singhania. **Status:** G5 native study runner, prepared-data reader and Kaggle screening support reconciled locally. Preliminary trained-growth artifacts are audited in SCREENING_RESULTS.md; native and scientific/DCP qualification must be rerun after merging latest main. No production readiness is claimed.
 **Due:** Wed 2 Dec 2026, 07:00 IST; 70% checkpoint Mon 30 Nov.
 
+## Results at a glance
+
+[Figures, comparison tables and recovery matrix](RESULTS.md) summarize the audited
+two-seed screening and trained-state engineering recovery. Source data, plot
+script and PNG/SVG exports are included. Full-budget quality evidence remains
+unfinished.
+
 ## What it delivers
 
 A path from a small trained dense model toward the two target scales specified by **TSAI's 28 Nov three-part briefing, Design task 2**: about 30B total with 8%-10% active, and about 100B total with 2%-3% active. These are requirements from the brief, not model-size decisions made in this growth task. Concrete architecture inputs come from the Design 1/2 owner's [provisional #906](https://github.com/theschoolofai/era-v5-lab/pull/906); unresolved deviations stay explicit in [FOLLOWUP_AND_RECOVERY.md](FOLLOWUP_AND_RECOVERY.md). The deliverables are the growth recipe, conversion code and tests, small-run comparisons, kill/resume evidence at every tested stage, and a proposed eight-GPU placement for every target-scale stage. We do not train the target models this week.
