@@ -34,7 +34,7 @@ image = (
 
 @app.function(image=image, gpu="A100-40GB", timeout=1800)
 def bench(steps: int = 20, warmup: int = 5, smoke: bool = False,
-          seeds: str = "1234,4321") -> dict:
+          seeds: str = "1234,4321", batch: str = "B8T2048") -> dict:
     import subprocess, json as _json, os
     from pathlib import Path as P
 
@@ -63,7 +63,8 @@ def bench(steps: int = 20, warmup: int = 5, smoke: bool = False,
     if smoke:
         extra = ["--steps", "3", "--warmup", "1", "--seeds", "1234"]
     else:
-        extra = ["--steps", str(steps), "--warmup", str(warmup), "--seeds", seeds]
+        extra = ["--steps", str(steps), "--warmup", str(warmup), "--seeds", seeds,
+                 "--batch", batch]
 
     cmd = [
         sys.executable, "-B",
@@ -97,11 +98,12 @@ def main(
     gpu: str = "A100-40GB",
     out: str = "result_muon_ns.json",
     seeds: str = "1234,4321",
+    batch: str = "B8T2048",
 ):
     # Allow GPU override at call time without editing the file.
     fn = bench.with_options(gpu=gpu) if gpu != "A100-40GB" else bench
 
-    result = fn.remote(steps=steps, warmup=warmup, smoke=smoke, seeds=seeds)
+    result = fn.remote(steps=steps, warmup=warmup, smoke=smoke, seeds=seeds, batch=batch)
 
     out_path = Path(out)
     out_path.write_text(json.dumps(result, indent=2))

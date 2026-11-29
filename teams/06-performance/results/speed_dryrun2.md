@@ -156,46 +156,89 @@ Class main changed `dryrun2.yaml` after the runs above: KAS V2 output head (#717
 
 **Owner:** Adinath Auti (adinathauti)  
 **GPU:** NVIDIA A100-SXM4-40GB · torch 2.5.1+cu124  
-**Branch:** `g6/w5-muon-ns-cost` @ `58829b2`  
-**Method:** `perfkit.bench --modes clean,layer --level 3`, 20 timed steps + 5 warmup, synthetic tokens.
-NS region: `opt:opt.muon.ns` at profiler level 3 (summed over all 8 blocks in the layer pass).
-Step time and tokens/s from clean mode. Chunked CE (`model.ce_impl=chunked`) used to avoid
+**Branch:** `g6/w5-muon-ns-cost` @ `ff8f32a9` (shape-based Muon rule, post-G5-#913)  
+**Method:** `perfkit.bench --modes clean,layer --level 3`, 20 timed steps + 5 warmup,
+synthetic tokens, 2 seeds (1234, 4321). Numbers below are seed-averaged.
+NS region: `opt:opt.muon.ns` at profiler level 3.
+Step time and tokens/s from clean mode. Chunked CE (`model.ce_impl=chunked`) avoids
 materialising the 8 GB fp32 logit tensor at V=131,072 on 40 GB; does not affect NS cost.
-KAS V2 head excluded: no matching perfkit key; its matrices are outside `blocks.*` and not
-covered by the current Muon rule.
+
+**Muon grouping rule:** shape-based (G5 #913) — every trainable 2D parameter → Muon,
+0D/1D → AdamW. Adds `tok.proj.weight` (512×8192), `pos.weight` (2048×512), and
+`head.weight` (131072×512) vs the previous name-based rule (`blocks.*.weight` only).
+
+### Post-#913 results (shape-based rule, 299 chains, 2 seeds avg)
 
 | impl | step ms | tok/s | opt.muon ms | muon %step | NS ms | NS %step | NS %Muon | NS calls/step |
 |------|--------:|------:|------------:|-----------:|------:|---------:|---------:|--------------:|
-| loop | 584.1 | 28,050 | 174.4 | 29.4% | 162.8 | **27.5%** | **93.3%** | 296 |
-| batched | 439.2 | 37,307 | 25.7 | 5.8% | 19.3 | **4.3%** | **75.0%** | 4 |
+| loop | 599.6 | 27,329 | 196.4 | 32.0% | 185.1 | **30.2%** | **94.3%** | 299 |
+| batched | 451.7 | 36,276 | 47.8 | 10.3% | 39.1 | **8.4%** | **81.8%** | 7 |
 
-Step speedup loop → batched: **1.330x**  
-NS time speedup loop → batched: **8.444x**
+Spread: loop p10 592 ms · p90 607 ms, batched p10 450 ms · p90 455 ms.
 
-Spread: loop 1.9% (p10 581 ms, p90 592 ms), batched 0.7% (p10 438 ms, p90 441 ms).
+**Step speedup loop → batched: 1.328x**  
+**NS time speedup loop → batched: 4.736x**
 
-Reading:
+Modal run: https://modal.com/apps/adinathauti/main/ap-7KGv7QOKbHb4smYbXydkXI
 
-- With the loop impl, NS orthogonalization is **27.5% of total step time** and **93.3% of all
-  Muon time** — the dominant optimizer cost by a large margin.
-- The loop runs **296 NS chains/step** (one per 2D weight matrix across all 8 blocks × 17 experts).
-  SDPA at 73 ms is the next largest single region (12.3% of step).
-- The batched impl groups those 296 matrices into **4 shape classes** (the four distinct 2D weight
-  shapes in T2: 512×512 attn Q/O, 128×512 attn KV, 768×512 expert gate/up, 512×768 expert down)
-  and runs one bmm NS chain per class — **4 chains vs 296**, an 8.4x NS speedup.
-- The batched impl cuts the full step from 584 ms to 439 ms (**1.33x speedup**) with no model or
-  numeric change. `opt:opt.muon` drops from 174 ms to 26 ms; fwd and bwd are unchanged (157/256 ms).
-- GPU utilisation rises from 84% (loop, clean) to 100% (batched, clean): the loop's sequential
-  small GEMMs starve the GPU; batching fills it.
-- Next step: zero-gradient expert skip (Soma's tip from G10). An expert with zero routed tokens
-  has an all-zero gradient; NS on stale momentum still applies a full-size update. Skipping NS
-  for zero-gradient experts removes that spurious update and cuts NS calls further.
+### Pre-#913 baseline (name-based rule, 296 chains, seed 1234)
 
-Reproduce:
+For comparison, the original measurement under the old `blocks.*.weight` name filter
+(commit `0369ff3a`, before shape-based rule added 3 non-block matrices):
+
+| impl | step ms | tok/s | NS ms | NS %step | NS %Muon | NS calls/step |
+|------|--------:|------:|------:|---------:|---------:|--------------:|
+| loop | 584.1 | 28,050 | 162.8 | **27.5%** | **93.3%** | 296 |
+| batched | 439.2 | 37,307 | 19.3 | **4.3%** | **75.0%** | 4 |
+
+Step speedup 1.330x, NS speedup 8.444x.
+
+Modal run: https://modal.com/apps/adinathauti/main/ap-PwErQEVFMz4cZ9nPsUlw7W
+
+### Pre/post comparison
+
+| | loop step | loop NS | batched step | batched NS | step ×  | NS × |
+|---|----------:|--------:|-------------:|-----------:|--------:|-----:|
+| pre-#913 | 584.1 ms | 162.8 ms | 439.2 ms | 19.3 ms | 1.330× | 8.44× |
+| post-#913 | 599.6 ms | 185.1 ms | 451.7 ms | 39.1 ms | 1.328× | 4.74× |
+| delta | +2.6% | +13.7% | +2.8% | +103% | ≈same | ↓ |
+
+**NS calls:** loop 296→299 (+3 non-block chains), batched 4→7 (+3 new singleton shape groups).
+
+**Why NS speedup halved:** `head.weight` (131072×512) has a unique shape; in the batched
+impl it forms its own singleton group that cannot be stacked. Its NS chain alone accounts
+for most of the extra 19.8 ms. The 4 original stacked groups (512×512, 128×512, 768×512,
+512×768) are unchanged; the step speedup ratio is therefore preserved.
+
+**KAS head caveat (Yasir #856):** The perfkit model uses a dense linear head (131072×512).
+KAS V2 uses a folded `tok_u` projection (131072×64), so KAS head NS cost ≈ 2% of the
+dense head measured here. The numbers above are worst-case for the dense head.
+
+### Reading
+
+- With the loop impl, NS orthogonalization is **30.2% of total step time** and **94.3% of
+  all Muon time** — the dominant optimizer cost by a large margin.
+- The loop runs **299 NS chains/step**: 296 from `blocks.*` (attn + all experts), plus
+  `tok.proj.weight`, `pos.weight`, and `head.weight`. SDPA at 73 ms is the next-largest
+  single region (12% of step).
+- The batched impl groups those 299 matrices into **7 shape classes** (4 original stacked
+  groups + 3 new singletons) and runs one bmm NS chain per class — **7 chains vs 299**,
+  a 4.7x NS speedup.
+- The batched impl cuts the full step from ~600 ms to ~452 ms (**1.33x speedup**) with no
+  model or numeric change. `opt:opt.muon` drops from 196 ms to 48 ms; fwd and bwd unchanged.
+- GPU utilisation rises from 78–88% (loop, clean) to 100% (batched, clean).
+- **This is a free switch:** `optim.muon_impl=batched` with no model or checkpoint change.
+
+### Reproduce
+
+```bash
+# Smoke (3 steps, ~$0.07):
+modal run teams/06-performance/jobs/modal_muon_ns.py --smoke
+
+# Full run (20 steps, 2 seeds, B8T2048 only):
+modal run teams/06-performance/jobs/modal_muon_ns.py --batch B8T2048
 ```
-modal run teams/06-performance/jobs/modal_muon_ns.py --smoke   # smoke (3 steps)
-modal run teams/06-performance/jobs/modal_muon_ns.py           # full run (20 steps)
-```
+
 
 ## Recommendation for the main run
 
