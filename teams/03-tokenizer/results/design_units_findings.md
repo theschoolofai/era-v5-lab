@@ -123,7 +123,7 @@ corpus60 (#414). This flatters our lists somewhat. #939 repeats the method on pu
   | `g3_units_1GB_names_200k_32B.tokenizer.json` | 199,910 | `1945067bd30a70c1a36ca54ec33851ede551b77ccb6ed2bbbfe3f61cf3854e58` |
 
   Details in `design_units_{100256,131072,200005}_frozen.json`. The files (4.6–9.8 MB) are built from the private
-  sample, so they are shared privately on request, not committed. They are candidates; TSAI decides whether one
+  sample, so they are not committed; they are in the private Kaggle dataset `sohiyiy/g3-units-frozen` (access on request). They are candidates; TSAI decides whether one
   replaces p1536.
 - **Encoder rate** (tokens per second on one core: `rate` step, one list at a time, RAYON_NUM_THREADS=1, best of 3,
   200 KB of each brief domain; Kaggle CPU): p1536 0.30M, plain 1 GB 131k 0.27M, SuperBPE 131k 0.24M, SuperBPE 1M
