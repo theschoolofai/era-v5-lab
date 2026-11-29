@@ -4,9 +4,9 @@
 **Status (29 Nov):** the recipe plan is posted on #893 for TSAI's review. The switches for the two tests are in this PR, with tests; the job request for the team GPU is `jobs/2026-11-29-recipe-tests.md`, checked on CPU (`jobs/evidence/2026-11-29-recipe-tests/test-log.md`). Results and the two gate values (for #951's sheet) follow the runs.
 **Depends on #890.** The test arms train on packed rows, so this branch carries #890's code (merged in on 29 Nov). Merge #890 first; until then #890's commits show in this PR.
 
-**In one paragraph.** The main run needs one training recipe in which every number has a source. This note takes dry run 2's recipe setting by setting, reads dry run 2's own record for evidence, and proposes to keep most settings, and to test two: an output z-loss (PaLM's 1e-4), and the batch size once rows are packed (3 packed rows, about dry run 2's real tokens per step, against 8). Both run on dry run 2's model with 6 routed experts (82.0M parameters), 1,221 steps, 2 seeds: 6 runs on the team GPU. Each run also saves weight-only snapshots, so checkpoint averaging can be scored without extra training. QK-norm and checkpoint averaging are proposals waiting for TSAI's feedback. The tests rank options at this size; they do not show how the recipe behaves at the main-run size.
+**In one paragraph.** The main run needs one training recipe in which every number has a source. This note takes dry run 2's recipe setting by setting, reads dry run 2's own record for evidence, and proposes to keep most settings, and to test two: an output z-loss (PaLM's 1e-4), and the batch size once rows are packed (3 packed rows, about dry run 2's real tokens per step, against 8). Both run on dry run 2's model with 6 routed experts (82.0M parameters), 1,221 steps, 2 seeds: 6 runs on the team GPU. Each run also saves weight-only snapshots, so checkpoint averaging can be scored without extra training. QK-norm and checkpoint averaging are proposals waiting for TSAI's feedback. The tests rank options at this size; they do not show how the recipe behaves at the main-run size. **The main-run batch size is open:** Test 2 sets the batch for the tests and shows whether more tokens per step work at today's learning rates; the main-run value is set after it, by T4 and TSAI, with a critical-batch sweep as a possible follow-up request (section 12).
 
-Contents: 1. What it delivers · 2. Starting point · 3. The recipe, setting by setting · 4. The two tests · 5. What changed on 29 Nov to make the tests runnable · 6. Checks before the request · 7. Proposals for TSAI's feedback · 8. Gates · 9. TSAI's review and what changed · 10. What it cannot tell · 11. Plan
+Contents: 1. What it delivers · 2. Starting point · 3. The recipe, setting by setting · 4. The two tests · 5. What changed on 29 Nov to make the tests runnable · 6. Checks before the request · 7. Proposals for TSAI's feedback · 8. Gates · 9. TSAI's review and what changed · 10. What it cannot tell · 11. Plan · 12. Follow-ups after the six runs
 
 ## 1. What it delivers
 
@@ -34,7 +34,8 @@ Current state: dry run 2's recipe (`configs/arms/dryrun2.yaml`, which inherits `
 | Weight decay | None on Muon; AdamW 0.0 | Cannot show anything: each token is seen once in 8.4M tokens | **Keep;** asked TSAI whether it holds at the main-run length | TSAI, 21 Nov (no weight decay on Muon); `t2.yaml`; why we ask again: Liu et al. (2025) |
 | Head SGD-momentum | Off | Not used | **Keep off** | TSAI, 21 and 22 Nov: optional, unconfirmed at scale |
 | Gradient clip | Norm 1.0 | Section 2: all warm-up steps clipped; after step 200 no late spikes | **Keep 1.0.** 0.5 would clip most normal late steps; a looser cap exposes the start. Clipped steps are a measure in test 1 | `t2.yaml`: `run.grad_clip: 1.0` |
-| Batch size | 8 padded rows of 2,048 (about 6,880 real tokens per step) | With packed rows (99.5% fill) the same 8 rows would carry about 16,300 real tokens, 2.4 times as many | **3 packed rows** (about 6,110 real tokens per step). **Test 2** compares it with 8 packed rows | `t2.yaml`: `batch_size: 8`; #890: 99.5% packed fill on the 41 shards; #869: 41.8% fill |
+| Batch size, tests | 8 padded rows of 2,048 (about 6,880 real tokens per step) | With packed rows (99.5% fill) the same 8 rows would carry about 16,300 real tokens, 2.4 times as many | **3 packed rows** (about 6,110 real tokens per step). **Test 2** compares it with 8 packed rows | `t2.yaml`: `batch_size: 8`; #890: 99.5% packed fill on the 41 shards; #869: 41.8% fill |
+| Batch size, main run | Not set | None at the main-run size: the tests run at 82M parameters and about 6,110 real tokens per step | **Open.** Set after Test 2 by T4 and TSAI, at the final model size: Test 2 shows whether more tokens per step work at today's learning rates; a critical-batch sweep (section 12) would measure the best value; a batch warm-up in the main run is the alternative. The sequence-length plan (#891) keeps tokens per step the same across its length switch (half the rows at twice the length), whatever value is chosen | Reference: the TST paper (arXiv 2605.06546) trained at 2M tokens per step for 270M to 3B models and 8M for a 10B MoE |
 | z-loss | None | No direct evidence (z was not logged); early clipping is mostly the random start | **Test 1:** weight 1e-4, with mean z logged on every arm | PaLM (Chowdhery et al., 2022) |
 | Checkpoint averaging | None: only the final weights are kept | Held-out bits per byte moves by up to 0.3 between nearby evaluations, the kind of wobble averaging smooths | **Proposal** (section 7), scored on the tests' snapshots | LAWA (Kaddour, 2022); Sanyal et al. (2023); Hägele et al. (2024) |
 | QK-norm | None | No attention problem seen (attention scores were not logged) | **Proposal** (section 7), lower priority | Wortsman et al. (2023); OLMo 2 |
@@ -127,7 +128,7 @@ This is a limit of the evidence, not a claim about the main run.
 
 - **Size and length:** the tests run 1,221 steps at 82M parameters. They rank options at this size, and do not show how the recipe behaves at the main-run size or length.
 - **Tokens, below TSAI's protocol:** each run sees about 7.5M real tokens in the control and z-loss arms (3 rows × about 2,038 real tokens × 1,221 steps) and about 19.9M in the 8-row arm. TSAI's protocol for recipe tests is 100M to 500M tokens. Team 5 chose dry run 2's length for this lab (D8) so the six runs fit in about 9 GPU hours; a 100M-token run (about 48 GPU hours) is the follow-up, and the request offers to resize if TSAI wants it now.
-- **Batch size:** the test keeps TSAI's learning rates. A retuned-rate comparison (a critical-batch sweep) is a follow-up.
+- **Batch size:** the test keeps TSAI's learning rates. A larger batch usually wants a higher learning rate, so if 8 rows does worse, the cause may be the learning rate, not the batch. Test 2 therefore shows whether a larger batch works at today's rates, not which batch is best, and it does not give the main-run batch size. A retuned-rate comparison (a critical-batch sweep) is a follow-up (section 12).
 - **Seeds:** two seeds give a rough noise floor, not a confidence interval.
 
 ## 11. Plan
@@ -141,3 +142,15 @@ These are Team 5's own target dates, not dates set by TSAI.
 | 3 | Packed rows in, the job request and its CPU checks | Sun 29 Nov, done |
 | 4 | The two tests on the team GPU | Mon 30 Nov to Tue 1 Dec, once accepted |
 | 5 | Results, final recipe, and the two gate values for #951's sheet | Wed 2 Dec, 07:00 IST |
+| 6 | The follow-ups (section 12) proposed to TSAI with the results; a new job request only if TSAI wants one | With step 5 |
+
+## 12. Follow-ups after the six runs
+
+Proposed to TSAI with the results; none is in the current job request. Each would be its own job request, in the same template, with Shivanshu's approval.
+
+| Follow-up | Question | What it would run | Size | When it matters |
+|---|---|---|---|---|
+| **Critical-batch sweep** | What batch size should the main run use? | The test model (82M) at about 4 batch sizes (for example 3, 8, 16, 32 packed rows), each with 2 to 3 learning rates, 1 seed first; compare the compute to reach the same loss. The critical batch is where a larger batch stops cutting the steps needed | About 8 to 12 runs, about 12 to 18 GPU hours (each 82M run is about 1.5 hours: six runs, about 9) | Needed for a measured main-run batch size. Cheaper path: a one-seed screen on Kaggle or Colab first, then the best two on the team GPU with 2 seeds |
+| **100M-token recipe test** | Do the kept settings hold at TSAI's protocol length (100M to 500M tokens)? | The control and the best arm at about 100M real tokens | About 48 GPU hours | If TSAI wants the protocol length before the main run |
+
+**Reading Test 2 for the sweep:** if 8 rows is clearly worse than 3 at the same learning rates, a larger batch needs a retuned rate and the sweep is worth running; if 8 rows is as good or better, larger batches already work at today's rates and the main run can start from a larger batch, or grow it (batch warm-up). **Alternatives to a sweep:** TSAI sets the main-run batch size from published practice, or the main run uses a batch warm-up.
