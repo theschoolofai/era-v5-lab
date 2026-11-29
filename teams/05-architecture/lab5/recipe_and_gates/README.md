@@ -94,7 +94,7 @@ Full record: `jobs/evidence/2026-11-29-recipe-tests/test-log.md`. Laptop CPU: ev
 
 ## 7. Proposals for TSAI's feedback
 
-Asked on #893 (29 Nov). Not in the job request; the switches are in this PR, so either can run once TSAI answers.
+Two other candidates. TSAI's brief asks for two recipe tests on the team GPU, so these two are planned on Colab instead, open to TSAI's feedback (asked on #893, 29 Nov). They are not in the job request; the switches and arm files are in this PR, so either can run once TSAI answers.
 
 - **QK-norm** (Wortsman et al. 2023, OLMo 2): an RMS norm on each head's query and key before RoPE (`model.qk_norm`), with the largest attention score per layer logged. It changes the model, and dry run 2 shows no attention problem, so it is lower priority. Proposed: a Colab screen of `qk_norm.yaml` against `control_scores.yaml`.
 - **Checkpoint averaging** (LAWA, Kaddour 2022; Sanyal et al. 2023; Hägele et al. 2024): weight-only snapshots (`--weight-snapshots`), `average_weights.py`, and the average scored through the trainer's step-0 evaluation (`--init-weights`). Three variants: the final checkpoint, the average over the decay, and the average over the late flat phase (which tests whether WSD's flat phase gives a usable model without a decay). Scored on the six runs' snapshots.
