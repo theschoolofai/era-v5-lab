@@ -77,3 +77,9 @@ Scale, depth and the data mix. A 49M to 100M dense or small-MoE test says nothin
 | 2 | Needle test and the two cheap arms (RoPE baseline, YaRN at evaluation) at 49M | Mon 30 Nov (70%) |
 | 3 | DroPE arms with 5b's values, options table filled, recommendation | Tue 1 Dec |
 | 4 | Final note with evidence | Wed 2 Dec, 07:00 IST |
+
+## Needle test script (Sun 29 Nov)
+
+`needle.py` (this folder) is the synthetic needle test: a key and value hidden once at a chosen depth in filler token ids, the same key repeated at the end, scored on the value tokens (teacher-forced accuracy and NLL) at 1x, 2x, 4x and 8x the training length. It works on token ids, so it needs no tokenizer and no natural long text. Built-in controls: chance level, a no-needle copy of every episode (must fall to chance), and the 1x row (the RoPE baseline must be clearly above chance there, or a long-length zero says nothing). Command: `python teams/05-architecture/lab5/long_context/needle.py --selftest --train-len 32 --episodes 4`.
+
+Measured so far: only the construction. `tests/test_lab5_needle.py` (7 tests) checks the layout, that the key is unique, that an oracle predictor scores 1.0 and falls to chance without the needle, and that a uniform predictor sits at chance. The tiny fixture at random init is at chance (0.111) and scores the same with and without the needle. No trained model has been scored: checkpoint loading is not wired (`--selftest` only), and the first real score needs a trained arm.
