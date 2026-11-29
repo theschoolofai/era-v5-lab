@@ -1,0 +1,2 @@
+# Preserve exact raw test evidence, including traceback whitespace.
+evidence/post-main-recovery/*.tests.txt -text -whitespace
