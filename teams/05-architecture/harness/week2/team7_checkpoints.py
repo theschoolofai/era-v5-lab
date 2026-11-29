@@ -38,7 +38,10 @@ class CheckpointProgress:
     def add_skip(self, k):
         """Team 7's Checkpointer calls loader.add_skip(k) on restore when a rollback skips k batches (#1006 review)."""
         if not hasattr(self.stream, "add_skip"):
-            raise ValueError("skipping batches on restore needs a batch source with add_skip (the mixture loader)")
+            # Team 7's CheckpointError, so the trainer's restore catches it and exits 78 rather than with a
+            # traceback (Pradeep's note on #1006). The Checkpointer is the only caller, so its module is on the path.
+            from ckpt.ckpt import CheckpointError
+            raise CheckpointError("skipping batches on restore needs a batch source with add_skip (the mixture loader)")
         self.stream.add_skip(k)
 
     def next_batch_id(self):

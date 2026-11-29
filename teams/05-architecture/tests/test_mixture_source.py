@@ -130,8 +130,11 @@ class SkipTests(unittest.TestCase):
         class NoSkip:
             def state_dict(self):
                 return {}
-        with self.assertRaisesRegex(ValueError, "add_skip"):
-            CheckpointProgress(NoSkip(), "identity", "run").add_skip(1)
+        # Team 7's CheckpointError, which the trainer's restore turns into exit 78 (not a traceback).
+        with patch.object(sys, "path", [str(TEAM.parent / "07-infrastructure"), *sys.path]):
+            from ckpt.ckpt import CheckpointError
+            with self.assertRaisesRegex(CheckpointError, "add_skip"):
+                CheckpointProgress(NoSkip(), "identity", "run").add_skip(1)
 
 
 class TrainerTests(unittest.TestCase):
