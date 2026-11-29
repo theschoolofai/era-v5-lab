@@ -1,0 +1,133 @@
+"""Cost per million tokens on two GPU types, on-demand and spot, plus what a restart costs (Lab 5, design task 5).
+
+In simple words: a GPU is paid for every hour it is rented, so the cost of a million tokens is the price of a GPU-hour
+divided by the tokens one GPU gets through in an hour. The rate is measured in a real run (dry run 2), over the wall
+clock, which includes evaluations and saves. A restart costs node-hours (restart_cost_lab5.md), and spot is cheaper
+than on-demand until reclaims come often enough to eat the saving: the break-even is printed.
+
+    python support/cost/gpu_cost.py --inputs support/cost/gpu_cost_inputs.json \\
+        --dryrun-metrics <dryrun2>/metrics.jsonl --dryrun-summary <dryrun2>/summary.json [--json out.json]
+
+    cost per million tokens = price per GPU-hour x 1,000,000 / (tokens per second per GPU x 3,600)
+    break-even restarts per hour = (on-demand price / spot price - 1) / node-hours per restart
+
+Prices and their sources live in the inputs file. Only the stdlib is used.
+"""
+import argparse
+import json
+import os
+import sys
+
+try:
+    from . import shard_storage  # imported as cost.gpu_cost (tests)
+except ImportError:              # run as a script: shard_storage.py sits next to this file
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import shard_storage
+
+RATES = (("wall_scored", "real tokens, wall clock"), ("step_scored", "real tokens, inside steps"),
+         ("wall_positions", "input positions, wall clock"))
+PRIMARY = "wall_scored"
+
+
+def per_million(price_per_gpu_h, tokens_per_s):
+    return price_per_gpu_h * 1e6 / (tokens_per_s * 3600)
+
+
+def plan(inputs, dryrun):
+    """Every number of the cost section, as one dict (also what --json writes)."""
+    gpus = inputs["gpus_per_node"]
+    rates = {k: dryrun["rates"][k] for k, _ in RATES}
+    rows, restarts, breakeven = [], [], []
+    for p in inputs["prices"]:
+        for kind in ("on_demand", "spot"):
+            price = p[kind]
+            rows.append({"gpu": p["gpu"], "kind": kind, "price": price,
+                         "per_million": {k: per_million(price, rates[k]["value"]) for k in rates}})
+            r = inputs["restart"]
+            restarts.append({"gpu": p["gpu"], "kind": kind, "node_hour": price * gpus,
+                             "unplanned": r["unplanned_node_hours"] * gpus * price,
+                             "planned": r["planned_node_hours"] * gpus * price})
+        ratio = p["spot"] / p["on_demand"]
+        saving = p["on_demand"] / p["spot"] - 1
+        breakeven.append({"gpu": p["gpu"], "ratio": ratio,
+                          "unplanned_per_h": saving / inputs["restart"]["unplanned_node_hours"],
+                          "planned_per_h": saving / inputs["restart"]["planned_node_hours"]})
+    return {"gpus_per_node": gpus, "prices": inputs["prices"], "cross_check": inputs.get("cross_check", []),
+            "restart": inputs["restart"], "rates": rates, "dryrun_steps": dryrun["steps"],
+            "scored_share": dryrun["scored_share"], "cost": rows, "restarts": restarts, "breakeven": breakeven}
+
+
+def money(x):
+    return f"${x:,.2f}" if x >= 0.995 else f"${x:,.3f}"
+
+
+def kind_name(kind):
+    return "on-demand" if kind == "on_demand" else "spot"
+
+
+def report(p):
+    g = p["gpus_per_node"]
+    lines = ["### Prices (per GPU-hour, bf16)", "",
+             f"| GPU | On-demand | Spot | Spot / on-demand | {g}-GPU node-hour, on-demand | {g}-GPU node-hour, spot | "
+             "Statistic | Source | Page updated | Read |",
+             "|---|---:|---:|---:|---:|---:|---|---|---|---|"]
+    for x in p["prices"]:
+        lines.append(f"| {x['gpu']} | {money(x['on_demand'])} | {money(x['spot'])} | {x['spot'] / x['on_demand']:.0%} | "
+                     f"{money(x['on_demand'] * g)} | {money(x['spot'] * g)} | {x['statistic']} | {x['url']} | "
+                     f"{x['page_updated']} | {x['read']} |")
+    if p["cross_check"]:
+        lines += ["", "Cross-check, a second tracker:", "",
+                  "| GPU | On-demand | Spot | Statistic | Source | Page updated | Read |", "|---|---:|---:|---|---|---|---|"]
+        lines += [f"| {x['gpu']} | {money(x['on_demand'])} | {money(x['spot'])} | {x['statistic']} | {x['url']} | "
+                  f"{x['page_updated']} | {x['read']} |" for x in p["cross_check"]]
+    r = p["rates"]
+    lines += ["", "### Cost per million tokens (dry run 2 shape, not the production model)", "",
+              "| GPU | Price | " + " | ".join(f"Per million {name}" for _, name in RATES) + " |",
+              "|---|---|" + "---:|" * len(RATES)]
+    for x in p["cost"]:
+        cells = [(f"**{money(x['per_million'][k])}**" if k == PRIMARY else money(x["per_million"][k])) for k, _ in RATES]
+        lines.append(f"| {x['gpu']} | {kind_name(x['kind'])}, {money(x['price'])}/GPU-h | " + " | ".join(cells) + " |")
+    lines += ["", "Cost per million tokens = price per GPU-hour x 1,000,000 / (tokens per second per GPU x 3,600), with "
+              "dry run 2's measured rates on 1 GPU: " + "; ".join(f"{name} {r[k]['value']:,.0f}/s ({r[k]['formula']})"
+                                                               for k, name in RATES) + ".",
+              f"The bold column is the one to use: real (scored) tokens over the wall clock. Dry run 2's GPU type is not "
+              f"named in its record, so both GPUs get the same measured rate; the GPUs differ here only by price.", ""]
+    rs = p["restart"]
+    lines += ["### What a restart costs", "",
+              f"| GPU | Price | {g}-GPU node-hour | Unplanned restart ({rs['unplanned_node_hours']} node-h) | "
+              f"Planned stop ({rs['planned_node_hours']} node-h) |", "|---|---|---:|---:|---:|"]
+    lines += [f"| {x['gpu']} | {kind_name(x['kind'])} | {money(x['node_hour'])} | {money(x['unplanned'])} | "
+              f"{money(x['planned'])} |" for x in p["restarts"]]
+    lines += ["", f"Restart cost = node-hours x {g} GPUs x price per GPU-hour. Node-hours: {rs['source']}.", "",
+              "### When spot stops being cheaper", "",
+              "| GPU | Spot / on-demand | Break-even unplanned restarts per hour | Break-even planned stops per hour |",
+              "|---|---:|---:|---:|"]
+    lines += [f"| {x['gpu']} | {x['ratio']:.0%} | {x['unplanned_per_h']:,.1f} | {x['planned_per_h']:,.1f} |"
+              for x in p["breakeven"]]
+    lines += ["", "Break-even restarts per hour = (on-demand price / spot price - 1) / node-hours per restart: below "
+              "it, spot plus its restarts costs less than on-demand. Calendar time lost waiting for a spot node is not "
+              "in node-hours.", ""]
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--inputs", required=True, help="prices with sources, GPUs per node, restart node-hours (JSON)")
+    ap.add_argument("--dryrun-metrics", required=True, help="dry run 2's metrics.jsonl")
+    ap.add_argument("--dryrun-summary", required=True, help="dry run 2's summary.json (wall_seconds)")
+    ap.add_argument("--json", default=None, help="also write the numbers as JSON here")
+    a = ap.parse_args(argv)
+    with open(a.dryrun_metrics, encoding="utf-8") as f:
+        metrics = [json.loads(line) for line in f if line.strip()]
+    wall = json.load(open(a.dryrun_summary, encoding="utf-8"))["wall_seconds"]
+    p = plan(json.load(open(a.inputs, encoding="utf-8")), shard_storage.dryrun_rates(metrics, wall))
+    print(report(p))
+    if a.json:
+        with open(a.json, "w", encoding="utf-8") as f:
+            json.dump(p, f, indent=2)
+            f.write("\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

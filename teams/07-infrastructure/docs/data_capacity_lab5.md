@@ -21,7 +21,8 @@ Owner: Smita (Team 07). Review: Suresh. Due Wed 2 Dec 2026, 7:00 AM IST. Builds 
 | Start or restore burst, per node | 2 GiB read; 4 GiB local disk | 2.8 |
 | CPU, full supply | **34,548 core-hours**: 45 days on 32 vCPU at best, 67 days with F2 at its measured efficiency | 3.2 |
 | Download, full supply | 11.37 TB stored: 25 h at 1 Gbit/s | 3.5 |
-| Cost per million tokens, H100 80GB and B200 | next step | 4 |
+| Cost per million real tokens, dry run 2 shape (on-demand / spot) | H100 80GB **$0.60 / $0.38**; B200 **$1.36 / $0.71** | 4.2 |
+| Restart cost, 8-GPU node (unplanned / planned) | H100 on-demand $3.55 / $0.79; B200 on-demand $7.99 / $1.78 | 4.3 |
 
 ## 1. Inputs
 
@@ -252,14 +253,75 @@ outgrows one machine (finding 8).
 
 ## 4. Cost per million tokens (design task 5)
 
-Next step. The table will price the **H100 80GB and the B200** in bf16, on-demand and spot, each price with its public
-source URL and the date it was read (TSAI, 29 Nov). It counts **real (scored) tokens over the wall clock** (section 2.5),
-shows input positions beside them, and adds the restart cost from [restart_cost_lab5.md](restart_cost_lab5.md)
-(0.117 node-hours per unplanned restart, 0.026 per planned stop). Formula:
+GPU types and prices as TSAI asked on 29 Nov: the **H100 80GB and the B200**, bf16, on-demand and spot, from a public
+source, with the URL and the date next to each price. The rate is dry run 2's, measured, labelled **dry run 2 shape,
+not the production model**, with the formula shown so it can be replaced.
 
 ```
-cost per million tokens = price per GPU-hour x 1,000,000 / (tokens per second per GPU x 3,600)
+python support/cost/gpu_cost.py --inputs support/cost/gpu_cost_inputs.json \
+  --dryrun-metrics teams/05-architecture/results/dryrun2-1234/metrics.jsonl \
+  --dryrun-summary teams/05-architecture/results/dryrun2-1234/summary.json --json <out.json>
 ```
+
+Prices, their sources and the restart node-hours are in
+[`support/cost/gpu_cost_inputs.json`](../support/cost/gpu_cost_inputs.json). Tests:
+`python -m pytest -q support/tests/test_gpu_cost.py` (4 passed).
+
+### 4.1 Prices (per GPU-hour, bf16)
+
+| GPU | On-demand | Spot | Spot / on-demand | 8-GPU node-hour, on-demand | 8-GPU node-hour, spot | Statistic | Source | Page updated | Read |
+|---|---:|---:|---:|---:|---:|---|---|---|---|
+| H100 80GB | $3.79 | $2.38 | 63% | $30.32 | $19.04 | median per GPU-hour: on-demand over 242 configs, spot over 57; mostly SXM, some PCIe | https://getdeploying.com/gpus/nvidia-h100 | 2026-11-29 | 2026-11-30 |
+| B200 | $8.54 | $4.46 | 52% | $68.32 | $35.68 | median per GPU-hour: on-demand over 85 configs (24 providers), spot over 30; mostly SXM | https://getdeploying.com/gpus/nvidia-b200 | 2026-11-29 | 2026-11-30 |
+
+Cross-check, a second tracker (each price within 8% of the medians above):
+
+| GPU | On-demand | Spot | Statistic | Source | Page updated | Read |
+|---|---:|---:|---|---|---|---|
+| H100 80GB | $4.01 | $2.40 | average per GPU-hour over 63 providers | https://www.bargo.ai/gpu/h100 | 2026-11-15 | 2026-11-30 |
+| B200 | $8.28 | $4.80 | average per GPU-hour over 45 providers | https://www.bargo.ai/gpu/b200 | 2026-11-15 | 2026-11-30 |
+
+One tracker gives the main prices, so both GPUs are priced the same way (median, same day). Single providers range
+widely around these medians (for the H100 roughly $2 to $6 on-demand); the medians are a market price, not a quote.
+
+### 4.2 Cost per million tokens (dry run 2 shape, not the production model)
+
+| GPU | Price | Per million real tokens, wall clock | Per million real tokens, inside steps | Per million input positions, wall clock |
+|---|---|---:|---:|---:|
+| H100 80GB | on-demand, $3.79/GPU-h | **$0.603** | $0.461 | $0.252 |
+| H100 80GB | spot, $2.38/GPU-h | **$0.378** | $0.290 | $0.158 |
+| B200 | on-demand, $8.54/GPU-h | **$1.36** | $1.04 | $0.568 |
+| B200 | spot, $4.46/GPU-h | **$0.709** | $0.543 | $0.297 |
+
+Cost per million tokens = price per GPU-hour x 1,000,000 / (tokens per second per GPU x 3,600), with dry run 2's
+measured rates on 1 GPU (section 2.5): real tokens over the wall clock 1,747/s, inside steps 2,282/s; input positions
+over the wall clock 4,178/s. **The bold column is the one to use:** real (scored) tokens over the wall clock, what a
+paid hour actually produces. Dry run 2's GPU type is not named in its record, so both GPUs get the same measured rate
+and differ here only by price.
+
+### 4.3 What a restart costs
+
+| GPU | Price | 8-GPU node-hour | Unplanned restart (0.117 node-h) | Planned stop (0.026 node-h) |
+|---|---|---:|---:|---:|
+| H100 80GB | on-demand | $30.32 | $3.55 | $0.788 |
+| H100 80GB | spot | $19.04 | $2.23 | $0.495 |
+| B200 | on-demand | $68.32 | $7.99 | $1.78 |
+| B200 | spot | $35.68 | $4.17 | $0.928 |
+
+Restart cost = node-hours x 8 GPUs x price per GPU-hour. The node-hours are Pradeep's (#900,
+[restart_cost_lab5.md](restart_cost_lab5.md) section 2): unplanned = half the measured 671 s commit spacing + MTTR +
+restore; planned = finish the step + save + MTTR + restore; 1 node, dry run 2's 2,081 MiB checkpoint. They grow with the
+checkpoint of a larger model.
+
+### 4.4 When spot stops being cheaper
+
+| GPU | Spot / on-demand | Break-even unplanned restarts per hour | Break-even planned stops per hour |
+|---|---:|---:|---:|
+| H100 80GB | 63% | 5.1 | 22.8 |
+| B200 | 52% | 7.8 | 35.2 |
+
+Break-even restarts per hour = (on-demand price / spot price - 1) / node-hours per restart: below it, spot plus its
+restarts costs less than on-demand. Calendar time lost waiting for a spot node is not in node-hours.
 
 ## 5. Findings
 
@@ -301,6 +363,20 @@ CPU and download:
     with `RAYON_NUM_THREADS=1` was 4.6x faster with byte-identical output (#1010). The corpus-v1 job should set
     `stages.shards.workers` to the box's cores.
 
+Cost:
+
+12. **A million real tokens costs $0.60 on an H100 on demand, $0.38 on spot; $1.36 and $0.71 on a B200**, at dry run 2's
+    shape. Both GPUs get the same measured rate (dry run 2's GPU is not named), so the B200 looks 2.3x dearer only
+    because its hour is. A B200 does more work per hour; comparing the two needs a rate measured on each.
+13. **The rate, not the price, is the big unknown.** Dry run 2 ran at about 6 x 176M parameters x 4,178 positions/s =
+    4.4 TFLOP/s, about 0.45% of an H100's dense bf16 peak (989 TFLOP/s; NVIDIA's H100 datasheet gives 1,979 with
+    sparsity). A production-shape run should be far more efficient per token, so these costs are an upper bound for
+    a model of this size; the formula takes a new rate without code changes.
+14. **Spot stays cheaper unless reclaimed more than about 5 times an hour** (H100; 7.8 for the B200), or 23 and 35
+    times an hour when each reclaim saves within its notice. Hardware failures are far rarer (one per node every 1,240
+    to 6,335 hours, #900). What spot really costs is calendar time waiting for capacity, and a save that must finish
+    within the notice (the `--signal` work in #950).
+
 ## 6. Differences from Pradeep's draft
 
 - **Full supply:** his 6,939.2B (from #959 at `6aa37abe`) is non-Indic only; this file adds the 144.1B Indic tokens,
@@ -319,7 +395,9 @@ When corpus-v1 returns:
 - Measure the files the summary does not cover (`du` on the shard folder) and add them to the storage table.
 
 Other:
-- The cost table (section 4).
+- Replace dry run 2's rate with one measured per GPU type at the production model's shape (section 4.2).
+- Confirm with Suresh where the prices should live. TSAI's review of #150 said "no price in the repo"; TSAI's
+  29 Nov instruction asks for prices with their URL and date. They are in this doc and its inputs file for now.
 - Update the full-supply projection when #959 is final.
 - Confirm the run duration for the 20T budget (30 or 60 days, or another).
 - Measure the new cleaner `b9e78f73` per core on a large slice (only the old cleaner's rate is measured at scale).

@@ -1,0 +1,49 @@
+{
+  "_comment": "Inputs for gpu_cost.py (Lab 5, design task 5). GPU types and prices per TSAI, 29 Nov: H100 80GB and B200, bf16, on-demand and spot, any public source, with the URL and the date next to each price. Prices are per GPU-hour, read on the date given. Swap a price here when a better source lands; the code does not change.",
+  "gpus_per_node": 8,
+  "prices": [
+    {
+      "gpu": "H100 80GB",
+      "on_demand": 3.79,
+      "spot": 2.38,
+      "statistic": "median per GPU-hour: on-demand over 242 configs, spot over 57; mostly SXM, some PCIe",
+      "url": "https://getdeploying.com/gpus/nvidia-h100",
+      "page_updated": "2026-11-29",
+      "read": "2026-11-30"
+    },
+    {
+      "gpu": "B200",
+      "on_demand": 8.54,
+      "spot": 4.46,
+      "statistic": "median per GPU-hour: on-demand over 85 configs (24 providers), spot over 30; mostly SXM",
+      "url": "https://getdeploying.com/gpus/nvidia-b200",
+      "page_updated": "2026-11-29",
+      "read": "2026-11-30"
+    }
+  ],
+  "cross_check": [
+    {
+      "gpu": "H100 80GB",
+      "on_demand": 4.01,
+      "spot": 2.40,
+      "statistic": "average per GPU-hour over 63 providers",
+      "url": "https://www.bargo.ai/gpu/h100",
+      "page_updated": "2026-11-15",
+      "read": "2026-11-30"
+    },
+    {
+      "gpu": "B200",
+      "on_demand": 8.28,
+      "spot": 4.80,
+      "statistic": "average per GPU-hour over 45 providers",
+      "url": "https://www.bargo.ai/gpu/b200",
+      "page_updated": "2026-11-15",
+      "read": "2026-11-30"
+    }
+  ],
+  "restart": {
+    "unplanned_node_hours": 0.117,
+    "planned_node_hours": 0.026,
+    "source": "docs/restart_cost_lab5.md section 2 (#900): unplanned = half the measured 671 s commit spacing + MTTR + restore; planned = finish step + save + MTTR + restore; 1 node, dry run 2's 2,081 MiB checkpoint"
+  }
+}
