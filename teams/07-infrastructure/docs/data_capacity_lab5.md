@@ -383,15 +383,14 @@ Cost:
 
 ## 6. Differences from Pradeep's draft
 
-- **Full supply:** his 6,939.2B (from #959 at `6aa37abe`) is non-Indic only; this file adds the 144.1B Indic tokens,
-  since corpus-v1 shards Indic packs too (7,080.8B, at `43854e40`).
-- **Training rate:** his wall-clock rate (4,113 tokens/s) differs from the 4,178 positions/s in 2.4, and his ~6,759
-  scored tokens a step from the 6,851 mean here (8,365,665 / 1,221). The formulas are printed so they can be checked.
-- **Tokenizing:** his draft gives "Tokenize the raw 7,085.2 B once at 105k tokens/s per core: 18,744 core-hours".
-  105K tokens/s is F2's rate (#935), not tokenizing's. Tokenizing measured 406K per core (#1010), so 4,843 core-hours
-  here; F2 is a separate stage of 18,760 core-hours on the cleaned 7,080.8B. All stages together: 34,548 core-hours.
-- **Read rate:** his draft gives 20T tokens in 30 and in 60 days as two scenarios; this file gives the read rate for any
-  run time D (926 / D MB/s), since the run time is not set.
+Two choices differ enough to change the results:
+
+- **Tokenizing rate.** His draft gives "Tokenize the raw 7,085.2 B once at 105k tokens/s per core: 18,744
+  core-hours". 105K tokens/s is F2's rate (#935), not tokenizing's. Here tokenizing uses its own measured rate, 406K
+  per core (#1010): 4,843 core-hours. F2 is a separate stage of 18,760 core-hours, and all stages together need 34,548
+  core-hours, about twice his figure.
+- **Full supply includes Indic.** His 6,939.2B (from #959 at `6aa37abe`) is non-Indic only. corpus-v1 shards the Indic
+  packs too, so this file adds their 144.1B tokens: 7,080.8B cleaned (#959 at `43854e40`).
 
 ## 7. To do
 
