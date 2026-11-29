@@ -15,7 +15,7 @@ checkpoint or optimizer implementation was changed.
 | Torch 2.14.1+cpu | 19 passed, 10 subtests | Current main + growth public-contract tests |
 | Torch 2.5.1+CUDA12.1, RTX3070 | 18 passed, 4 failed, 10 subtests | CPU/CUDA growth tests plus selected G7 tests |
 | Torch 2.14.1+cpu + exact #919 guard | 19 passed, 10 subtests | Isolated tree; PR head 938000fb; growth optimizer unchanged |
-| Saved Kaggle run: Torch 2.11.0+cu130 | Not yet qualified | Original native dense-prefix proofs are separate |
+| Kaggle Torch 2.11.0+cu130, CUDA 13.0, Tesla T4 | 22 passed in 24.00s | Single-process CPU/CUDA public contract; main optimizer |
 
 The 2.5.1 failures include warm lazy hybrid restore on CPU/CUDA and G7 T33 in both
 plain and idle-guard configurations. They are reproducible runtime compatibility
@@ -55,3 +55,20 @@ Which GPU Torch/CUDA build is supported for the merged checkpoint implementation
 and is there a GPU T33/T34 + hybrid-resume result we can pin? We can supply the
 version-bound logs and run the prepared small qualification on the chosen build.
 No additional checkpoint rewrite is requested.
+
+## Kaggle result received and verified
+
+The uploaded evidence ZIP SHA256 is
+`e559cfa4cf1d58ba6fed15bdf554530061f3720415c59bd8e2e12f8eacf54a44`.
+All 221 source files match the original package SOURCE_HASHES.json and the test
+log hash matches readiness.json. Selected public tests pass on the actual Kaggle
+runtime: 22 passed, CUDA enabled, two T4 devices visible. This is single-process
+validation, not two-GPU distributed execution. G7 DCP qualification for this
+selected runtime/source combination is PASS. No new G7 implementation request
+is needed for those tested cases. Evidence: `evidence/kaggle-checkpoint-qualification/`.
+
+This package used main's optimizer, without #919. Do not transfer the passing
+receipt to #919, another code revision, a different runtime, or the original
+frozen training state. Guard-on-GPU compatibility and trained stage SIGKILL
+recovery remain separate obligations. The routing window from #892 remains
+unqualified. Full-budget quality experiments remain unfinished.

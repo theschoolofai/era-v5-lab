@@ -117,7 +117,7 @@ Small tests do not establish final 30B/100B quality, production memory/throughpu
 
 ## Budget clarification and evidence status (29 November)
 
-TSAI clarified that **each growth step receives its own 100MÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“500M-token budget**.
+TSAI clarified that **each growth step receives its own 100MÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ500M-token budget**.
 This applies separately to dense-to-MoE, depth growth and expert-count growth;
 matched controls retain the same continuation exposure. Dense-source cost is
 reported separately. The reply does not independently prescribe 100M tokens for
@@ -134,7 +134,7 @@ in the separate Codex workspace. They have not all been reconciled into this
 checkout. The earlier status paragraphs describe their original implementation
 snapshot and must be updated against verified artifacts during that integration.
 Udit reported T4 source-prefix exact-resume passes for both seeds, approximately
-1,340ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“1,357 useful targets/second and 7.35 GiB peak allocation. These are reported
+1,340ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ1,357 useful targets/second and 7.35 GiB peak allocation. These are reported
 engineering measurements; the downloaded logs and hashes must accompany a PR
 claim. No completed trained-growth comparison is established by those numbers.
 ## Saved Kaggle launcher
@@ -155,3 +155,8 @@ Post-main checkpoint qualification and native synthetic recovery results:
 
 See [GPU_RUNTIME_QUALIFICATION.md](GPU_RUNTIME_QUALIFICATION.md) for current
 checkpoint results, runtime compatibility and the prepared GPU validation notebook.
+
+Kaggle checkpoint qualification now passes: **22 selected tests**, Torch
+2.11.0+cu130 on T4, main optimizer. All packaged sources/log hashes verified.
+This does not qualify the #919 GPU guard, distributed execution or trained-stage
+hard-kill replay. See GPU_RUNTIME_QUALIFICATION.md.
