@@ -21,5 +21,18 @@ class NumbersTests(unittest.TestCase):
         self.assertAlmostEqual(n["science, share past 4,096"], 0.7111, places=4)
 
 
+class CostTests(unittest.TestCase):
+    def test_the_estimates_the_note_quotes(self):
+        lo, hi = t2_numbers.slowdown(*t2_numbers.MODELS["design A1 (#906)"][:3])
+        self.assertAlmostEqual(lo, 0.073, places=3)
+        self.assertAlmostEqual(hi, 0.136, places=3)
+        lo, hi = t2_numbers.slowdown(*t2_numbers.MODELS["dry run 2's model (176.4M)"][:3])
+        self.assertAlmostEqual(lo, 0.160, places=3)
+        self.assertAlmostEqual(hi, 0.275, places=3)
+
+    def test_the_weights_cost_does_not_depend_on_the_length(self):
+        self.assertEqual(t2_numbers.cost(1e9, 1, 1, 0), 6e9)
+
+
 if __name__ == "__main__":
     unittest.main()

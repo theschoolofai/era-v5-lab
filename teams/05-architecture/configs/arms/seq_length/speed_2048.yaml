@@ -1,0 +1,16 @@
+# T2 sequence length (#891), the speed check (D15, 29 Nov): dry run 2's model and recipe with packed rows (#890) and
+# SDPA with the document mask, 4 rows of 2,048 per step (8,192 positions). Measured against speed_4096.yaml, which
+# keeps the same positions per step in 2 rows of 4,096: real tokens per second at each length (Revant's R2 and R4,
+# #825, step 2). Only the speed is read; the run stops after 200 steps (--stop-after 200).
+inherit: ../dryrun2.yaml
+intended:
+  arm: seq-length-speed-2048
+  owner: Deepjyoti Saha
+  comparison_final: false
+model:
+  attn_impl: sdpa
+  block_size: 2048
+run:
+  pack: true
+  pack_pool: 16
+  batch_size: 4
