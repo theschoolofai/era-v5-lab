@@ -1,6 +1,6 @@
 # Growth strategy (design task 3): approach
 
-**Owner:** Udit Singhania. **Status:** G5 native study runner, prepared-data reader and Kaggle screening support reconciled locally. Preliminary trained-growth artifacts are audited in SCREENING_RESULTS.md; native and scientific/DCP qualification must be rerun after merging latest main. No production readiness is claimed.
+**Owner:** Udit Singhania. **Status:** implementation, audited two-seed screening, selected Kaggle checkpoint qualification and eight trained-endpoint engineering SIGKILL comparisons are complete. Protected routing and compliant full-budget quality comparisons remain unfinished. No production readiness is claimed.
 **Due:** Wed 2 Dec 2026, 07:00 IST; 70% checkpoint Mon 30 Nov.
 
 ## Results at a glance
