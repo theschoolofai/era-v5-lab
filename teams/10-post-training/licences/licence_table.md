@@ -109,7 +109,7 @@ Three stages. Sets marked `excluded` stay in the table with the reason and are n
 | sft-numinamath-tir | [AI-MO/NuminaMath-TIR](https://huggingface.co/datasets/AI-MO/NuminaMath-TIR) | English / Python Math Tools | GPT-4 (OpenAI, proprietary closed) generated Python tool-integrated reasoning traces | apache-2.0 (Hub tag; commercial use permitted per tag) | excluded |
 | sft-ultradata-cot-agent | [openbmb/UltraInteract_sft](https://huggingface.co/datasets/openbmb/UltraInteract_sft) | English / Code & Reasoning | GPT-3.5 / GPT-4 (OpenAI, proprietary closed) in OpenBMB UltraInteract tree construction | mit (Hub tag; commercial use permitted per tag) | excluded |
 | sft-glaive-fc-v2 | [glaiveai/glaive-function-calling-v2](https://huggingface.co/datasets/glaiveai/glaive-function-calling-v2) | JSON / Tool Calls | Unknown (synthetic schema generator by Glaive AI; generator model and its licence are not named on the card) | apache-2.0 (Hub tag; commercial use permitted per tag) | excluded |
-| sft-salesforce-xlam-60k | [Salesforce/xlam-function-calling-60k](https://huggingface.co/datasets/Salesforce/xlam-function-calling-60k) | Multi-tool / API | Mixtral-8x22B-Instruct (Apache-2.0, open weights) and DeepSeek-V2-Chat (DeepSeek Licence; keep only Mixtral-8x22B-Instruct Apache-2.0 rows if split by generator) via Salesforce APIGen (arXiv 2406.18518) | cc-by-4.0 (Hub tag; commercial use permitted per tag) | TSAI reserves |
+| sft-salesforce-xlam-60k | [Salesforce/xlam-function-calling-60k](https://huggingface.co/datasets/Salesforce/xlam-function-calling-60k) | Multi-tool / API | mixed generators: Mixtral (`Mixtral-8x22B-Instruct`, Apache-2.0) and `DeepSeek-V2-Chat` (DeepSeek Model License), no per-row column (Salesforce APIGen, arXiv 2406.18518) | cc-by-4.0 (Hub tag; commercial use permitted per tag) | allowed (TSAI ruling 29 Nov 2026; keep in required v1 SFT list; model licence and release scope stay with TSAI) |
 | sft-code-swe-gym-trajectories | [SWE-Gym/OpenHands-SFT-Trajectories](https://huggingface.co/datasets/SWE-Gym/OpenHands-SFT-Trajectories) | Code / Python SWE | Claude 3.5 Sonnet (Anthropic, proprietary closed) and GPT-4o (OpenAI, closed) via OpenHands | mit (Hub tag; commercial use permitted per tag) | excluded |
 | sft-chat-nemotron-if-v1 | [nvidia/Nemotron-Instruction-Following-Chat-v1](https://huggingface.co/datasets/nvidia/Nemotron-Instruction-Following-Chat-v1) | English / Chat, instruction following, JSON | GPT-OSS-120B (Apache-2.0), Qwen3-235B-A22B-Thinking-2507 (Apache-2.0), Qwen3-235B-A22B-Instruct-2507 (Apache-2.0) for chat split; structured-outputs split has unknown generator (exclude structured-outputs split) | ODC-By-1.0 (chat); CC-BY-4.0 (structured outputs) | TSAI reserves |
 | sft-chat-nemotron-if-v2 | [nvidia/Nemotron-SFT-Instruction-Following-Chat-v2](https://huggingface.co/datasets/nvidia/Nemotron-SFT-Instruction-Following-Chat-v2) | English / Chat, instruction following | Kimi-K2-Thinking (Modified MIT), GLM-4.6 (MIT), Qwen3-235B-A22B-Thinking-2507 (Apache-2.0), GPT-OSS-120b (Apache-2.0), Kimi-K2-Instruct-0905 (Modified MIT), Qwen3-235B-A22B-Instruct-2507 (Apache-2.0) | ODC-By (card does not specify version) | TSAI reserves |
@@ -181,7 +181,7 @@ Three stages. Sets marked `excluded` stay in the table with the reason and are n
 | rl-code-codeforces | [open-r1/codeforces](https://huggingface.co/datasets/open-r1/codeforces) | Code (competitive) | none for problems (human Codeforces problems); DeepSeek-R1 (MIT) for generated test inputs | cc-by-4.0 (Hub tag; commercial use permitted per tag) | allowed (TSAI, 6 Nov: train split only; G9 checks the RL pool against its Codeforces benchmark) |
 | rl-math-dapo-17k | [BytedTsinghua-SIA/DAPO-Math-17k](https://huggingface.co/datasets/BytedTsinghua-SIA/DAPO-Math-17k) | English / Mathematics | Unknown (an unnamed LLM rewrote competition questions so the answer is an integer, arXiv 2503.14476) | apache-2.0 (Hub tag; commercial use permitted per tag) | excluded |
 | rl-math-big-math | [SynthLabsAI/Big-Math-RL-Verified](https://huggingface.co/datasets/SynthLabsAI/Big-Math-RL-Verified) | English / Mathematics | Llama-3.1-405B / Llama-3.1-70B / Llama-3.1-8B (Llama 3.1 Community Licence) and gpt-4o-mini (OpenAI, closed) (arXiv 2502.17387) | apache-2.0 (Hub tag; commercial use permitted per tag) | excluded |
-| rl-math-deepmath-103k | [zwhe99/DeepMath-103K](https://huggingface.co/datasets/zwhe99/DeepMath-103K) | English / Mathematics | DeepSeek-R1 (MIT, open weights) | mit (Hub tag; commercial use permitted per tag) | TSAI reserves |
+| rl-math-deepmath-103k | [zwhe99/DeepMath-103K](https://huggingface.co/datasets/zwhe99/DeepMath-103K) @ `5cf055d1` | English / Mathematics | DeepSeek-R1 (MIT, open weights) | mit (Hub tag; commercial use permitted per tag) | needs TSAI decision |
 | rl-nvidia-helpsteer2 | [nvidia/HelpSteer2](https://huggingface.co/datasets/nvidia/HelpSteer2) | English / Multi-domain | Human-annotated ratings, but candidate responses include Nemotron-4-340B (NVIDIA Open Model Licence) and Mixtral-8x7B-Instruct (Apache-2.0); response generator per row is not mapped to MIT/Apache-2.0 only | cc-by-4.0 (Hub tag; commercial use permitted per tag) | excluded |
 | rl-skywork-reward-80k | [Skywork/Skywork-Reward-Preference-80K-v0.2](https://huggingface.co/datasets/Skywork/Skywork-Reward-Preference-80K-v0.2) | English / Multi-domain | Upstream Magpie/OffsetBias/WildGuardMix sets generated by Llama-3-70B-Instruct (Llama 3 licence) and GPT-4 (OpenAI, closed) | apache-2.0 (Hub tag; commercial use permitted per tag) | excluded |
 | rl-ultrafeedback-clean | [argilla/ultrafeedback-binarized-preferences-cleaned](https://huggingface.co/datasets/argilla/ultrafeedback-binarized-preferences-cleaned) | English / Multi-domain | GPT-4 (OpenAI, proprietary closed) preference annotations and Llama-2 (Llama 2 licence) responses | mit (Hub tag; commercial use permitted per tag) | excluded |
@@ -1739,9 +1739,9 @@ Verifiable-answer and test-based sets for RL (math, code, SWE tasks). Each entry
 - **Language:** Multi-tool / API
 - **Source:** [`Salesforce/xlam-function-calling-60k`](https://huggingface.co/datasets/Salesforce/xlam-function-calling-60k)
 - **Licence:** `cc-by-4.0` — commercial use permitted with attribution.
-- **Generator model:** DeepSeek-V2-Chat and Mixtral-8x22B-Instruct (open weights) via Salesforce APIGen pipeline (arXiv 2406.18518).
-- **Decision:** `TSAI reserves`
-- **Our opinion:** use. Multi-tool agent orchestration dialogues generated by open-weight models and verified by execution.
+- **Generator model:** mixed generators: Mixtral (`Mixtral-8x22B-Instruct`, Apache-2.0) and `DeepSeek-V2-Chat` (DeepSeek Model License), no per-row column (via Salesforce APIGen pipeline, arXiv 2406.18518).
+- **Decision:** `allowed (TSAI ruling 29 Nov 2026; keep in required v1 SFT list; model licence and release scope stay with TSAI)` — TSAI ruled on 29 Nov 2026 that `xLAM-function-calling-60k` is allowed for training under the 28 Nov post-training data rule (record `"mixed generators: Mixtral and DeepSeek-V2-Chat, no per-row column"` and the licence of each).
+- **Our opinion:** use and keep in the required v1 SFT tool-calling list. Multi-tool agent orchestration dialogues generated by open-weight models and verified by execution.
 
 ### `sft-code-swe-gym-trajectories` — SWE-Gym OpenHands Trajectories
 
@@ -2130,3 +2130,78 @@ Evaluation prompts only, not training data. Proposed 20 Nov 2026 by `f20201351h-
 |---|---|---|---|---|---|
 | eval-general-qasc | [allenai/qasc](https://huggingface.co/datasets/allenai/qasc), revision a34ba204eb9a33b919c10cc08f4f1c8dae5ec070, validation split (the split that carries `answerKey`) | English / 8-way multiple choice science questions | none (questions human-authored by crowd workers, per the dataset card and paper) | cc-by-4.0 (Hub card) | allowed (G10 lead sign-off, 20 Nov 2026; eval-only, not training data) |
 | eval-tool-api-bank | [AlibabaResearch/DAMO-ConvAI](https://github.com/AlibabaResearch/DAMO-ConvAI) `api-bank/`, commit f30ccf22b4e2617fab32958d4c03f5c1f2e7dfcf, level-1 dialogues in `api-bank/lv1-lv2-samples/level-1-given-desc` and the API definitions in `api-bank/apis` | English / tool-use dialogues with one gold API call per slot | none (evaluation dialogues written by annotators, per the paper; the API definitions are the set's own code) | Apache-2.0 (`api-bank/LICENSE`, first line "Apache License"; the repository root carries a different licence file, not used here) | allowed (G10 lead sign-off, 20 Nov 2026; eval-only, not training data) |
+
+### tanmays369: Lab 5 RL math rows, from Team 1's reply (#914, 28 Nov)
+
+Two sources Team 1 built the RL math pool from were not in this table. Added because Team 1's reply §6 names them as
+needing a row before staging, and a source cannot be staged without one.
+
+| Set | Source | Language | Generator model | Licence (and where it was read) | Decision |
+|---|---|---|---|---|---|
+| rl-math-omr-aops-v1 | [nvidia/Nemotron-RL-math-OpenMathReasoning](https://huggingface.co/datasets/nvidia/Nemotron-RL-math-OpenMathReasoning), `train.jsonl` @ `219bf0170cd87cd5db2bbf33715ce9ea43a2c59c` | English / Mathematics | none for the problem text (AoPS forum posts, human-written); problems refined and answers extracted with Qwen2.5-32B-Instruct (Apache-2.0) | cc-by-4.0 (dataset card; "ready for commercial use") | TSAI reserves |
+| rl-math-stack-overflow | [nvidia/Nemotron-RL-math-stack_overflow](https://huggingface.co/datasets/nvidia/Nemotron-RL-math-stack_overflow) @ `81ee8592` | English / Mathematics | not named on the card (the card says the method is "similar to" OpenMathReasoning's, which uses Qwen2.5-32B-Instruct, Apache-2.0) | cc-by-sa-4.0 (dataset card; attribution and share-alike) | needs TSAI decision |
+
+**Notes, from Team 1's reply:**
+- `rl-math-omr-aops-v1`: 109,246 rows, 41,180 with an exact-number answer; F2 full set 0 flagged, 0 canary.
+- `rl-math-stack-overflow`: 110,976 exact-number rows after the same checks. **606 documents flagged before
+  filtering** — the pool must ship filtered, not raw.
+- The **`validation.jsonl` file of `Nemotron-RL-math-OpenMathReasoning` is AIME 2024.** Any loader must read
+  `train.jsonl` only; loading the repository whole would put benchmark items on the machine.
+- Fingerprints v2 has no MATH, MATH-500 or Omni-MATH, so AoPS-derived pools need the separate overlap check described
+  in Team 1's reply §1.2.
+- **DeepMath-103K changed to `needs TSAI decision`, measured 28 Nov.** It holds **2,118 exact copies of MATH test
+  problems, all in `train-0000-9-of-00010.parquet`** (0 in the other nine shards). Checked against the public MATH
+  test set (`EleutherAI/hendrycks_math` @21a56338, 5,000 problems, 10,345 unique after normalising): normalised
+  exact match per shard is 0,0,0,0,0,0,0,0,0,**2118** out of 103,022 rows. Team 1's reply #914 §6 estimated 2,909;
+  the method differs (they also counted GPT-4o-rewritten variants) but the conclusion is the same: **the set cannot
+  be `TSAI reserves` as a whole.** Dropping shard 9 would remove the MATH-test copies but also 10% of the data and
+  would not touch the rewritten variants, so this needs a TSAI ruling, not a silent filter.
+
+### tanmays369: Lab 5 evaluation-only benchmark licences (28 Nov 2026)
+
+**Evaluation-only, never training data.** These are the benchmark sets the Lab 5 peer table and mini-benchmark
+score. Added because `results/known_failures.md` and the G9 firewall §5 record that these benchmarks are scored
+with no licence and no fingerprint row. Revisions and file `sha256` read 28 Nov 2026; the matching fingerprint
+rows are in `teams/09-evaluation/decontam/benchmarks.toml` (fingerprints v3).
+
+| Set | Source | Holder | Licence | Decision |
+|---|---|---|---|---|
+| ARC-Challenge / ARC-Easy | [`allenai/ai2_arc`](https://huggingface.co/datasets/allenai/ai2_arc) @ `210d026f` | Allen Institute for AI | **CC-BY-SA-4.0** | allowed (evaluation only; attribution + share-alike) |
+| MMLU-Pro | [`TIGER-Lab/MMLU-Pro`](https://huggingface.co/datasets/TIGER-Lab/MMLU-Pro) @ `b189ec76` | TIGER-Lab | **MIT** | allowed (evaluation only) |
+| Belebele (hin/tel/tam) | [`facebook/belebele`](https://huggingface.co/datasets/facebook/belebele) @ `7899cdfa` | Meta | **CC-BY-SA-4.0** | allowed (evaluation only; attribution + share-alike) |
+| MuSR | [`TAUR-Lab/MuSR`](https://huggingface.co/datasets/TAUR-Lab/MuSR) @ `7c365b43` | TAUR Lab | **CC-BY-4.0** | allowed (evaluation only) |
+| TruthfulQA | [`truthfulqa/truthful_qa`](https://huggingface.co/datasets/truthfulqa/truthful_qa) @ `741b8276` | Owain Evans et al. | **Apache-2.0** | allowed (evaluation only) |
+| HumanEval | [`openai/openai_humaneval`](https://huggingface.co/datasets/openai/openai_humaneval) @ `7dce6050` | OpenAI | **MIT** | allowed (evaluation only) |
+| HumanEval+ | [`evalplus/humanevalplus`](https://huggingface.co/datasets/evalplus/humanevalplus) @ `d32357cf` | EvalPlus | **Apache-2.0** | allowed (evaluation only) |
+| MBPP | [`google-research-datasets/mbpp`](https://huggingface.co/datasets/google-research-datasets/mbpp) @ `4bb6404f` | Google Research | **CC-BY-4.0** | allowed (evaluation only) |
+| MBPP+ | [`evalplus/mbppplus`](https://huggingface.co/datasets/evalplus/mbppplus) @ `b2d74c91` | EvalPlus | **Apache-2.0** | allowed (evaluation only) |
+| BBH | [`lukaemon/bbh`](https://huggingface.co/datasets/lukaemon/bbh) @ `982bb89f` | Suzgun et al. (mirror has no licence tag) | **MIT** per the original release; the Hub mirror declares none | needs TSAI decision |
+| MATH-500 | derived from [`hendrycks/competition_math`](https://huggingface.co/datasets/hendrycks/competition_math) @ `71b758ec` | Hendrycks et al. | **MIT** (the derived `HuggingFaceH4/MATH-500` carries no Hub tag) | allowed (evaluation only; cite the original) |
+| HellaSwag | `github.com/rowanz/hellaswag` (blocked, HTTP 451) / `Rowan/hellaswag` | Zellers et al. (wikiHow contexts) | Card says MIT; wikiHow DMCA takedown `2026-09-14` (`HTTP 451`); **TSAI ruling: 28 Nov 2026** | excluded |
+
+**Excluded — HellaSwag, `status = excluded` (TSAI ruling: 28 Nov 2026).** *Table scope:* this licence table marks HellaSwag `excluded` for training/data admission, whereas Team 9's `#909` (`teams/09-evaluation/decontam/benchmarks.toml`, fingerprints v3) is a separate fingerprints table that marks it `skip` (do not fingerprint). Do not fingerprint it, score it as a diagnostic only, and ask TSAI
+before quoting it in a release. **wikiHow, Inc. filed a DMCA takedown on 2026-09-14** naming
+`github.com/rowanz/hellaswag`; the repository is blocked and returns **HTTP 451**. The dataset card says MIT, but
+that grant covers the authors' release, not the wikiHow article text that about 45k of the 70k contexts are taken
+from. Downloadable is not the same as licensed. It is the one benchmark of the 12 in
+`teams/09-evaluation/results/known_failures.md` that the Lab 5 fingerprint refresh cannot close.
+
+**Unclear licence — keep internal-only** (already marked ⚠️ in `teams/09-evaluation/benchmarks_v1.md`): τ²-bench,
+WebArena, WorkArena, BrowseComp, OSWorld, Aider Polyglot.
+
+**Update on the Lab 5 Task 1 rule (TSAI 28 Nov Lab Rules #1):** TSAI confirmed on 28 Nov that **NC, ND and unstated licences are allowed for all data, post-training data too** — fill in the licence and where it was found, and if a model made the data, also write the model and the licence terms of that model. Every evaluation row above is already permissive (`MIT`, `Apache-2.0`, `CC-BY-4.0`, `CC-BY-SA-4.0`); `BBH` (`MIT` on original release, unstated on Hub mirror) is eligible under this rule, while **HellaSwag remains `excluded` due to the 2026-09-14 wikiHow DMCA takedown (HTTP 451)**, not because of an NC/ND tag. Earlier NC/ND/unstated rows marked `excluded` in historical Gate 2/3 tables stay documented as historical entries until re-reviewed for staging.
+
+### Lab 5 Task 1: New Hindi Sources from Team 2 (`#938`) (28 Nov 2026)
+
+| Set | Source | Language / Domain | Generator | Licence | Decision |
+|---|---|---|---|---|---|
+| `rl-indic-hawp-hi` | [`github.com/hellomasaya/hawp`](https://github.com/hellomasaya/hawp) (LTRC, IIIT-Hyderabad, LREC 2022; not on Hugging Face; also `lighteval/HAWP` eval set) | Hindi / RL arithmetic (2,336 human problems with `Equation`; Team 9 `#909`: `0/2,336` flagged on v2 & v3) | none (human-written, LREC 2022) | unstated (no `LICENSE` file in repo, checked 28 Nov) | needs TSAI decision |
+| `sft-indic-hindichat` | [`rishiraj/hindichat`](https://huggingface.co/datasets/rishiraj/hindichat) | Hindi / SFT chat (10,000 rows per card) | not stated on card | `cc-by-nc-4.0` (HF tag) | needs TSAI decision |
+| `sft-indic-hindi-187k` | [`guneetsk99/hindi_instruction_set_187K`](https://huggingface.co/datasets/guneetsk99/hindi_instruction_set_187K) | Hindi / SFT instructions (~187k rows) | not stated (empty card) | `cc-by-nc-nd-4.0` (HF tag) | needs TSAI decision |
+| `sft-indic-indic-instruct-hi-anudesh` | [`ai4bharat/indic-instruct-data-v0.1`](https://huggingface.co/datasets/ai4bharat/indic-instruct-data-v0.1) (`anudesh`, hi) | Hindi / SFT chat (7,577 crowd prompts) | Llama-2-70B (Llama 2 Community Licence) responses | `cc-by-4.0` (Airavata report, `arXiv 2401.15006`) | needs TSAI decision |
+| `sft-indic-indic-instruct-hi-hh-rlhf` | [`ai4bharat/indic-instruct-data-v0.1`](https://huggingface.co/datasets/ai4bharat/indic-instruct-data-v0.1) (`hh-rlhf`, hi) | Hindi / SFT chat (5,000 rows) | closed Anthropic model responses, translated | `mit` (Airavata report, `arXiv 2401.15006`) | needs TSAI decision |
+| `sft-indic-indic-instruct-hi-lm-sys` | [`ai4bharat/indic-instruct-data-v0.1`](https://huggingface.co/datasets/ai4bharat/indic-instruct-data-v0.1) (`lm_sys`, hi) | Hindi / SFT chat (50,000 rows) | mixed chat models (some closed) | LMSYS-Chat-1M Dataset License Agreement (Airavata report) | needs TSAI decision |
+
+**Flag on existing `sft-indic-indic-instruct-hi` (`wikihow` subset, 6,055 Hindi rows):** `ai4bharat/indic-instruct-data-v0.1` `wikihow` carries `CC-0` in the Airavata report (`arXiv 2401.15006`), but wikiHow content was the basis of the 2026-09-14 DMCA takedown on HellaSwag (`HTTP 451`); ask TSAI before staging the `wikihow` subset.
+
+**Note on `rl-indic-hawp-hi` (Team 9 check `#909`, 29 Nov 2026):** Team 9 checked `github.com/hellomasaya/hawp` (not on Hugging Face) against fingerprints v2 and v3 (`#909`): `0/2,336` flagged. Because HAWP is also an evaluation set (`lighteval/HAWP`), if TSAI admits it for RL training, Team 10 will never report a HAWP benchmark score.

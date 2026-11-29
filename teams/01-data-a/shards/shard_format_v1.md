@@ -18,7 +18,7 @@ has `"dedup": null` and its `inputs_sha256` uses the older line format. It is re
 |---|---|---|
 | `<shard_id>.bin` | the token IDs | a 1,024-byte header (256 little-endian int32: magic `20261025`, version `2`, token count, then zeros), then the tokens as little-endian uint32. Byte-compatible with G6's shards |
 | `<shard_id>.idx.npy` | where each document starts | `np.save` of int64, `doc_count + 1` entries: the start offset of each document, then `token_count` |
-| `<shard_id>.docs.parquet` | sample metadata, one row per document in shard order | `doc_id`, `input_part`, `input_row`, `n_tokens`, `n_chars`, `lang_label`. IDs and counts only, no text |
+| `<shard_id>.docs.parquet` | sample metadata, one row per document in shard order | `doc_id`, `input_part`, `input_row`, `n_tokens` (EOS included), `n_chars` (characters of the stored text), `n_bytes` (UTF-8 bytes of the tokenizer-normalized text, the bytes the doc's tokens decode to), `n_raw_bytes` (UTF-8 bytes of the stored, cleaned text, before the tokenizer's normalizer: **G9's bits-per-byte denominator**), `lang_label`. IDs and counts only, no text. Shards written before the byte columns were added have neither |
 | `<shard_id>.json` | the manifest | `shard_manifest_v1.template.json` |
 
 - **The `.bin` layout is Data's format,** byte-compatible with G6's (`teams/06-performance/dataio/loader.py` opens it), so
@@ -31,6 +31,17 @@ has `"dedup": null` and its `inputs_sha256` uses the older line format. It is re
   gets a shard of its own. The header's int32 count caps a shard at 2^31 − 1 tokens.
 - **One pack and one split per shard,** so mixture weights can be set per pack and language by choosing shards.
 - **`payload_bytes = 1,024 + 4 × token_count`**, which the loader checks.
+- **Bits per byte (G9):** divide by `n_raw_bytes`, the bytes of the text as stored after cleaning. `n_bytes` is the same
+  count after the tokenizer's normalizer (NFC, chillu, nukta), i.e. of the decoded tokens; the two differ only where the
+  normalizer changes the text (214 of 3,266 held-out docs of the smoke run, evidence in
+  `jobs/logs/2026-11-28-b4-validation-shards/`).
+- **`docs.parquet` columns are added, not versioned.** `n_bytes` and `n_raw_bytes` came in with no version bump (TSAI,
+  28 Nov 2026), and later columns may too. A reader that asserts the exact column set (`column_names == [...]`) breaks on these
+  shards: read the columns you need by name, as the readers here do. Checked on the 38 validation shards of the smoke run:
+  G9's `teams/09-evaluation/decontam/decode_shard.py` (needs `doc_id` and `n_tokens`) decoded all 38, and every one of the
+  3,266 docs decodes to as many UTF-8 bytes as its `n_bytes`; G3's `teams/03-tokenizer/harness/roundtrip_shards.py`
+  (reads `doc_id`, `input_part`, `input_row`) passes on 2,498 docs with `--clean` on the run's `final/`. Data A's own
+  `verify_shards.py`, `reconcile_shards.py` and `audit/check_shard.py` also read only the columns they name.
 
 ## Tokenizing (G3's answers)
 
@@ -70,7 +81,7 @@ A shard is made from one part of the pipeline's final folder, in the order TSAI 
 The writer's `--input` is a part under `final/`, and `--manifest` is the run's `pipeline_manifest.json`. The folder layout
 is the pipeline's, not the writer's: apply, dedup and F2 all name a part by its split and its path under the split
 (`<pack>/<part>.parquet`), so the writer finds the part's records by the same two names. The `<split>` folder gives the
-shard's split.
+shard's split: `train/` gives `train` shards, `heldout/` gives `validation` shards (`<pack>-validation-<number>`).
 
 `provenance.py` checks the chain before anything is written, one sha256 per link, and stops naming the link that broke:
 
@@ -94,8 +105,26 @@ What the writer records from it:
 
 `domain` is `--domain`, else clean.py's family of the pack (code, english, math, sci, indic); a pack clean.py does not list needs `--domain`.
 
-**Held-out parts are not sharded yet.** The pipeline keeps `heldout/` apart (dedup never removes from it), and this format
-has `train` and `validation` only. Whether a held-out part becomes `validation` is for G3 and G9 to say; the writer refuses it until then.
+**Held-out parts become validation shards** (Lab 5, B4). The pipeline keeps `heldout/` apart (dedup never removes from it, and
+removes every train copy of a held-out document), and this format has `train` and `validation` only, so a held-out part is
+written as `validation`. Which parts a run shards is `run_shards.py --split` (next section); by default only train, as before.
+
+**Validation slice** (B4: a fixed-seed slice per pack). `--validation-fraction F` (default 1: every held-out doc) and
+`--validation-seed N` (default 20261101, the seed of the week-2 sample's held-out split) make a pack's validation shards hold
+a slice of its held-out part: a doc is in it when the first 8 bytes of `sha256("<seed>:<pack_id>:<doc_id>")`, as a fraction
+of 2^64, are below F. Each doc is decided alone, so the slice is the same whatever the row order, parts or workers, and a
+larger F keeps every doc of a smaller one (`validation_slice.py`, shared by the writer and reconcile). The docs outside it
+are left out as `not_in_slice` and counted in the quality report (which records `validation_slice`: fraction, seed, rule),
+not listed: at scale that would be most of every held-out part. Reconcile recomputes them from the fraction and seed in the
+summary's settings, accounts for every held-out doc, and fails if a shard holds a doc outside the slice or a part's count is
+not the recomputed one. They are not lost
+to the leak check: dedup protects the whole held-out part, so no train copy of any held-out doc survives. The manifest
+format does not change.
+
+**Production policy** (TSAI's review of PR #952, 28 Nov 2026): every held-out doc becomes a validation shard (fraction 1,
+the default; G9 chooses its evaluation slice later), and the validation shards are written in the same job as the train
+shards (`--split all`, `stages.shards.split: "all"`), so both come from one data state. The slice options stay for other
+runs.
 
 ## Sharding a whole run
 
@@ -103,9 +132,15 @@ has `train` and `validation` only. Whether a held-out part becomes `validation` 
 `<run>/cleaning_pipeline.json`, runs `run_shards.py` on `final/`, records the stage in `pipeline_manifest.json` and rewrites
 the manifest, like every stage; a part that failed or was skipped stops the run. By hand:
 
-`run_shards.py --input <run>/final --manifest <run>/pipeline_manifest.json --tokenizer <tokenizer.json> --out <dir>` hands every
-`<split>/<pack>/<part>.parquet` of the final folder to the writer, except parts in a `heldout`, `validation` or `val` folder:
-those are reported as `not_sharded`, which is not an error (the writer refuses a non-train part as well).
+`run_shards.py --input <run>/final --manifest <run>/pipeline_manifest.json --tokenizer <tokenizer.json> --out <dir> [--split S]`
+hands the `<split>/<pack>/<part>.parquet` parts of the final folder that `--split` names to the writer: `train` (the default)
+the train parts, `validation` the heldout parts, `all` both (`stages.shards.split` in a pipeline run). The other parts, and
+any `validation` or `val` folder, are reported as `not_sharded`, which is not an error.
+
+- **Validation shards of a run already sharded:** `--split validation` into a new `--out` writes them from the same `final/`,
+  without touching the train shards. The split is in the summary's settings, so a rerun into the same `--out` with another
+  `--split` is refused: one folder per choice (`all` puts both in one folder from the start). The same holds for the
+  validation fraction and seed.
 
 - **Pack metadata:** `pack_table.json` has a `language`, `script`, `domain` and `lane` for each of the 38 week-2 packs. A pack
   that is not in it, or has a null field, is skipped, not guessed: a manifest never changes. `language` is the programming
@@ -151,7 +186,7 @@ those are reported as `not_sharded`, which is not an error (the writer refuses a
 | `doc_count`, `token_count` | documents and tokens in the shard, EOS included |
 | `eos_token_id` | 130,822 |
 | `tokenizer_sha256` | sha256 of the `tokenizer.json` bytes that made the IDs (p1536: `e6b93a93…`) |
-| `pack_id`, `language`, `script`, `domain`, `capability_lane`, `split` | what is in the shard. `split` is `train` or `validation` only: test and benchmark data are never sharded (eval firewall, G9 #269). It is taken from the input's folder, and only `train` is written for now |
+| `pack_id`, `language`, `script`, `domain`, `capability_lane`, `split` | what is in the shard. `split` is `train` or `validation` only: test and benchmark data are never sharded (eval firewall, G9 #269). It is taken from the input's folder: `train/` gives `train`, `heldout/` gives `validation` |
 | `license`, `license_source` | the pack's licence and where that licence is recorded, placed after `capability_lane`. Both come from the pack table the run is given (`run_shards.py --pack-table`, a job's `pack_metadata.json`), together or not at all: a table without them gives a manifest without them, and a pack whose licence is null there is not sharded |
 | `inputs_sha256` | sha256 of the line `<raw part sha256> <split>/<pack>/<part>.parquet`: the raw sample part the shard's documents came from (from the clean job's `job_summary.json`) |
 | `cleaning_pipeline_sha256` | sha256 of `cleaning_pipeline.json`: the `clean.py` sha256, the F2 fingerprint set, the dedup remove list and the pipeline run |
@@ -206,6 +241,6 @@ corpus-v1/
 
 ## Not done yet
 
-- What a held-out part becomes (G3, G9).
+- The corpus-v1 job on `split: all` (#973), and the leak check of train against validation (B4, after #898).
 - The release's `SHA256SUMS` and `admission.jsonl`, and the release folder layout (`<pack>/<split>/`; shards are written flat for now).
 - The loader and its run of `ckpt/loader_contract.py`.
