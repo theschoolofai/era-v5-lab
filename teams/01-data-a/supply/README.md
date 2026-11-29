@@ -6,25 +6,26 @@ The Lab 5 brief gives Team 1 two linked tasks:
 
 - **B1, dataset list.** For each dataset: Hub ID or URL, stored size, token count, licence, access type and a fallback. Mark each one "in the 38" or "new" (task 0: any source that is not one of the 38 sample packs is a new source).
 - **D1, unique tokens.** Stage 1 trains on 20T tokens, and each dataset may be read at most 4 times (1 read + 3 repeats). For each part (code, synthetic code, code-adjacent, math, English web real and synthetic, science): how many unique tokens exist, where the gaps are, and a fix for each gap (more repeats, another source, a smaller share) with its cost.
+- **TSAI on D1 (29 Nov):** there is no fixed mix yet (D6 finds it by experiment), so D1 measures supply without one. The one fixed number is **Indic = 8% of every batch**, translated sangraha-s packs included. D1 includes the 22 Indic packs, with unique tokens per Indic language, so the 8% can be checked against supply.
 
 **Who does what with the new sources:** B1 (this folder) finds and measures them. B2 (Team 1 lead) onboards the ones we use: clean rules, pack_table row and parquet conversion.
 
-No dataset is downloaded. Every number comes from Hub metadata, dataset cards, Parquet footers, and for jsonl files the first 4 MB of 3 files, read in memory (nothing saved).
+No dataset is downloaded. Every number comes from Hub metadata, dataset cards, Parquet footers, and for jsonl / .txt / HPLT files the first 4 MB of 3 files, read in memory (nothing saved).
 
 ## Files
 
 | File | Rows | What it is |
 |---|---:|---|
-| `dataset_list.csv` | 16 | The datasets behind the 16 non-Indic packs of the 38, at full Hub size. **The D1 supply totals use this file only.** |
-| `new_sources_preliminary.csv` | 35 | Datasets outside the 38, marked "new". Candidates for the "another source" fix and for B2 onboarding. **Not in the D1 totals.** Preliminary: the final picks depend on the gaps, which wait on the shares per part. |
+| `dataset_list.csv` | 38 | The datasets behind all 38 packs (16 non-Indic, 22 Indic), at full source size. **The D1 supply totals use this file only.** |
+| `new_sources_preliminary.csv` | 35 | Datasets outside the 38, marked "new". Candidates for the "another source" fix and for B2 onboarding. **Not in the D1 totals.** Preliminary: the final picks depend on the gaps. |
 | `unique_tokens.md` | | D1 write-up: supply per part, findings, method, limits, what is left. |
-| `supply_by_part.md` | | Table made by `supply.py`: raw and cleaned, 4 and 3 passes. |
+| `supply_by_part.md` | | Table made by `supply.py`: raw and cleaned, 4 and 3 passes; Indic per language and the 8% check. |
 | `hub_meta.py` | | Fills `revision` and `stored_bytes` from Hub metadata. |
 | `text_bytes.py` | | Fills `text_bytes` from Parquet footers, then `tokens_p1536`. |
-| `jsonl_sample.py` | | Fills token counts for jsonl rows (plain, .gz, .zst) from the first 4 MB of 3 files, read in memory. Works on both CSVs. |
-| `supply.py` | | Marks overlaps (`COUNT`), then totals per part. |
+| `jsonl_sample.py` | | Fills token counts for rows with no Parquet footer (jsonl plain / .gz / .zst, .txt, and HPLT over HTTP) from the first 4 MB of 3 files, read in memory. Works on both CSVs. |
+| `supply.py` | | Marks overlaps (`COUNT`), totals per part, then the Indic per-language table and the 8% check (`INDIC_SHARE`). |
 
-The 22 Indic packs of the 38 are not listed: Indic is not in D1's parts list, and Data B covers it.
+Indic rows: fineweb-2 (10 languages), sangraha verified (6) and synthetic (4, translated), IndicCorpV2 hi, and HPLT 3.0 hi. HPLT is not on the Hub, so its size comes from HTTP HEAD of the files in `hin_Deva.map`.
 
 ## The result in short (from `unique_tokens.md`)
 
@@ -39,8 +40,9 @@ Share of 20T each part can fill at 4 passes, using `dataset_list.csv` only:
 | English real | 3,664B (dclm) | 73% | Yes |
 | English synthetic | 1,900B (paper count) | 38% | Yes |
 | science | 1,206.9B | 24% | Yes |
+| Indic | 144.1B | 2.9% (fixed share: 8%) | Short: 256B unique tokens short |
 
-Short = less than 5% of 20T; Yes = 20% or more.
+Short = less than 5% of 20T; Yes = 20% or more. Indic is judged against its fixed 8%: at 4 reads, 8% of 20T needs 400B unique tokens. Per-language table in `unique_tokens.md`.
 
 ## Licence status of the new sources
 
@@ -119,10 +121,12 @@ Each script skips rows it already filled, so it can be rerun after rows are adde
 - the-stack-v2 and stack-edu hold file ids only; their content is on Software Heritage, so there is no Hub size.
 - peS2o: `data/` holds v1, v2 and v3 of the same corpus; only v2 is listed (87.1 GB, 62.3B p1536 tokens; the card's 42B is whitespace words).
 - Footer sampling uses 3 files per row; datasets with uneven files can be off by a few %.
+- Indic sources are all counted but can overlap (fineweb-2 and HPLT both crawl the web), so the Indic total is an upper bound.
 
 ## Sources for the in-38 rows
 
 - Hub IDs and licences: `teams/10-post-training/licences/licence_table.md` (Stage 0) and `teams/01-data-a/jobs/2026-11-19-first-training/approved_inputs.json`.
+- Indic subsets: the language and script of each pack in `approved_inputs.json` (fineweb-2 `data/<lang>_<Script>`, sangraha `verified/<lang>` and `synthetic/<lang>_<Script>`, IndicCorpV2 `data/hi-1..3.txt`, HPLT 3.0 `sorted/hin_Deva`).
 - Subsets:
   - MegaMath `megamath-web`, starcoder2data-extras `stackoverflow` and issues-kaggle-notebooks `kaggle` come from `teams/01-data-a/dedup/licence_status_before_scale_v1.md`.
   - finemath `finemath-4plus` comes from the week-1 diagnosis `medicine.md`.
@@ -131,6 +135,7 @@ Each script skips rows it already filled, so it can be rerun after rows are adde
 
 ## Still to do
 
-1. Shares per part (team decision, on hold).
-2. Need per part, the gap in tokens, a fix for each gap and its cost. The fix "another source" picks from `new_sources_preliminary.csv`.
-3. Compare with TSAI's list, after ours is finished.
+1. Indic gap (256B unique tokens): measure the candidate Indic sources outside the 38 (IndicCorpV2 other languages, sangraha verified gu/ml/or/sa and unverified, HPLT 3.0 other languages) and give the cost of each fix.
+2. Compare with TSAI's list, after ours is finished.
+
+No mix is needed for the other parts (TSAI, 29 Nov): D1 reports the largest share each can carry.

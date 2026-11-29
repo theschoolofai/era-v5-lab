@@ -10,6 +10,9 @@ api = HfApi()
 
 
 def folder_bytes(repo, rev, path):
+    info = api.get_paths_info(repo, [path], repo_type="dataset", revision=rev)
+    if info and getattr(info[0], "size", None) is not None:  # path is a single file
+        return info[0].size, 1
     files = api.list_repo_tree(repo, repo_type="dataset", path_in_repo=None if path == "." else path, revision=rev, recursive=True)
     sizes = [getattr(f, "size", 0) or 0 for f in files if getattr(f, "size", None) is not None]
     return sum(sizes), len(sizes)

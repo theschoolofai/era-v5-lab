@@ -1,4 +1,5 @@
-"""Fill token counts that text_bytes.py left empty: rows stored as jsonl (plain, .gz or .zst), and gated Parquet rows.
+"""Fill token counts that text_bytes.py left empty: rows stored as jsonl (plain, .gz or .zst) or plain .txt, and gated Parquet rows.
+HPLT rows (hub_id data.hplt-project.org/...) are read over HTTP: file list from <lang>.map, sizes from HEAD, Range reads.
 
 jsonl rows: reads only the first 4 MB of up to 3 files per row (first, middle, last), in memory; nothing is saved.
   ratio = UTF-8 bytes of the text field(s) in the complete lines / file bytes those lines take, then
@@ -12,12 +13,12 @@ Handles both CSV layouts; rows that already have a token count are skipped.
 """
 import csv, json, sys, zlib
 from statistics import mean
-import zstandard
+import requests, zstandard
 from huggingface_hub import HfApi, HfFileSystem
 from text_bytes import PART_PACKS, TEXT_COLS, text_ratio
 
 HEAD = 4 * 2**20
-EXT = (".jsonl", ".json", ".jsonl.gz", ".json.gz", ".jsonl.zst", ".zst")
+EXT = (".jsonl", ".json", ".jsonl.gz", ".json.gz", ".jsonl.zst", ".zst", ".txt")
 api, fs = HfApi(), HfFileSystem()
 
 
@@ -34,26 +35,38 @@ def text_of(rec):
     return vals or [v for v in rec.values() if isinstance(v, str)]
 
 
-def jsonl_ratio(repo, rev, paths):
-    files = []
+def list_files(repo, rev, paths):
+    """(path, size, reader) for each data file; reader(n) returns the first n bytes."""
+    if repo.startswith("data.hplt-project.org"):  # HPLT is not on the Hub: file list from its .map, sizes from HEAD
+        base = f"https://{repo}/"
+        urls = [u for p in paths.split(";") for u in requests.get(f"{base}{p}.map", timeout=60).text.split()]
+        return [(u, int(requests.head(u, timeout=60).headers["Content-Length"]),
+                 lambda n, u=u: requests.get(u, headers={"Range": f"bytes=0-{n - 1}"}, timeout=120).content) for u in urls]
+    out = []
     for p in paths.split(";"):
-        files += [f for f in api.list_repo_tree(repo, repo_type="dataset", path_in_repo=None if p == "." else p,
-                                                revision=rev or None, recursive=True)
-                  if getattr(f, "size", None) and f.path.endswith(EXT)]
+        info = api.get_paths_info(repo, [p], repo_type="dataset", revision=rev or None)
+        items = info if info and getattr(info[0], "size", None) is not None else api.list_repo_tree(
+            repo, repo_type="dataset", path_in_repo=None if p == "." else p, revision=rev or None, recursive=True)
+        out += [(f.path, f.size, lambda n, f=f: fs.open(f"datasets/{repo}@{rev or 'main'}/{f.path}", block_size=n).read(n))
+                for f in items if getattr(f, "size", None) and f.path.endswith(EXT)]
+    return out
+
+
+def jsonl_ratio(repo, rev, paths):
+    files = list_files(repo, rev, paths)
     if not files:
         return None, "no jsonl files"
-    pick = list({f.path: f for f in ([files[i * (len(files) - 1) // 2] for i in range(3)] if len(files) >= 3 else files)}.values())
+    pick = list({f[0]: f for f in ([files[i * (len(files) - 1) // 2] for i in range(3)] if len(files) >= 3 else files)}.values())
     text = used = 0
-    for f in pick:
-        with fs.open(f"datasets/{repo}@{rev or 'main'}/{f.path}", block_size=HEAD) as fh:
-            raw = fh.read(HEAD)
-        d = decode(f.path, raw)
-        whole = d[: d.rfind(b"\n") + 1] if len(raw) < f.size else d
+    for path, size, read in pick:
+        raw = read(min(HEAD, size))
+        d = decode(path, raw)
+        whole = d[: d.rfind(b"\n") + 1] if len(raw) < size else d
         for line in whole.splitlines():
             if line.strip():
-                text += sum(len(s.encode("utf-8")) for s in text_of(json.loads(line)))
+                text += len(line) if path.endswith(".txt") else sum(len(s.encode("utf-8")) for s in text_of(json.loads(line)))
         used += len(raw) * len(whole) / len(d)  # file bytes behind the complete lines
-    return text / used, f"first 4 MB of {len(pick)} files ({pick[0].path.rsplit('.', 1)[-1]}), read in memory"
+    return text / used, f"first 4 MB of {len(pick)} files ({pick[0][0].rsplit('.', 1)[-1]}), read in memory"
 
 
 def main(csv_path, fert_path):
