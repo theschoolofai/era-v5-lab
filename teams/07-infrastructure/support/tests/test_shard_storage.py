@@ -56,13 +56,6 @@ def test_bytes_follow_team1_shard_format():
     assert tot["files"] == 4 * 6 + 1 and tot["list_requests"] == 1
 
 
-def test_streaming_rate():
-    x = ss.streaming(train_tokens=3_600_000, mean_shard_tokens=1_000, rate_tokens_s=1_000)
-    assert x["h_per_train_pass"] == pytest.approx(1.0)
-    assert x["read_mib_s"] == pytest.approx(4000 / 1024 ** 2)
-    assert x["s_per_mean_shard"] == pytest.approx(1.0)
-
-
 def test_problems_and_unknown_split():
     s = summary()
     s["parts"]["train/a/part-00000.parquet"]["tokens"] = 999          # part total disagrees with its shards
@@ -94,45 +87,52 @@ def test_dryrun_rates():
         ss.dryrun_rates([{"step": 0}], 1.0)
 
 
-def test_projection_budget_and_burst():
+def test_projection_budget_streaming_and_burst():
     p = ss.project(250, shard_tokens=LIMIT)
     assert p["min_shards"] == 3 and p["bin_bytes"] == 4 * 250 + 1024 * 3
-    b = ss.budget(tokens=86_400 * 2, days=2)
-    assert b["tokens_per_s"] == pytest.approx(1) and b["read_mb_s"] == pytest.approx(4e-6)
+    b = ss.budget(tokens=86_400 * 2 * 250_000)          # 2 days at 250,000 tokens/s = 1 MB/s
+    assert b["read_mb_s_x_days"] == pytest.approx(2.0)
+    x = ss.streaming(1000, shard_tokens=3_600_000)
+    assert x["read_mib_s"] == pytest.approx(4000 / 1024 ** 2) and x["h_per_full_shard"] == pytest.approx(1.0)
     x = ss.burst(8)
     assert x["shard_bytes"] == 1024 + 4 * 2 ** 26 and x["local_disk_bytes"] == 2 * x["burst_bytes"] == 16 * x["shard_bytes"]
-    assert ss.parse_budget("Stage 1=20e12@30") == ("Stage 1", 20e12, 30.0)
-    assert ss.parse_named("supply=7,080.8e9") == ("supply", 7080.8e9)
-    with pytest.raises(ValueError):
-        ss.parse_budget("Stage 1=20e12")
 
 
-def test_budget_passes_use_projections_when_given():
-    r = ss.build(summary(), projections=[("supply", 1000)], budgets=[("b", 4000, 1)])
-    assert r["budgets"]["b"]["passes"] == {"supply": 4.0}
-    r = ss.build(summary(), budgets=[("b", 320, 1)])
-    assert r["budgets"]["b"]["passes"] == {"summary train split": 2.0}  # 320 / 160 train tokens
+def test_build_projections_budgets_and_rates():
+    r = ss.build(summary(), projections=[{"name": "Supply", "tokens": 1000, "source": "s"}],
+                 budgets=[{"name": "b", "tokens": 4000, "source": "s", "example_days": [1, 2]}],
+                 rates=[{"name": "x", "tokens_per_s": 1000, "source": "s"}])
+    assert r["projections"][0]["min_shards"] == 10                 # 1,000 tokens at the summary's 100-token limit
+    b = r["budgets"][0]
+    assert b["passes"] == {"Supply": 4.0} and b["examples"]["2"] == pytest.approx(b["examples"]["1"] / 2)
+    assert r["streaming"][0]["tokens_per_s"] == 1000
 
 
-def test_cli_writes_report_and_json(tmp_path, capsys):
+def test_cli_reads_the_inputs_file(tmp_path, capsys):
     p = tmp_path / "shards_summary.json"
     p.write_text(json.dumps(summary()))
     m, s = tmp_path / "metrics.jsonl", tmp_path / "summary.json"
     m.write_text("\n".join(json.dumps(r) for r in metrics()) + "\n")
     s.write_text(json.dumps({"wall_seconds": 3.0}))
+    inputs = tmp_path / "inputs.json"   # absolute paths: they do not depend on the repository root
+    inputs.write_text(json.dumps({
+        "summary": str(p), "label": "Test", "dryrun_metrics": str(m), "dryrun_summary": str(s),
+        "projections": [{"name": "Supply", "tokens": 1000, "source": "s"}],
+        "budgets": [{"name": "b", "tokens": 4000, "source": "s", "example_days": [1]}],
+        "rates": [{"name": "x", "tokens_per_s": 1000, "source": "s"}]}))
     out = tmp_path / "r.json"
-    assert ss.main(["--summary", str(p), "--label", "test", "--rate", "x=1,000", "--json", str(out),
-                    "--dryrun-metrics", str(m), "--dryrun-summary", str(s),
-                    "--tokens", "supply=1000", "--budget", "b=4000@1"]) == 0
+    assert ss.main(["--inputs", str(inputs), "--json", str(out)]) == 0
     text = capsys.readouterr().out
     assert "**Actual shards written** | **3** | **1** | **4**" in text
-    for section in ("### Projection", "### Training rate (dry run 2 shape, not the production model)",
+    assert "| Shards | 4 written (2 by formula) | at least 10 (formula) |" in text
+    for section in ("### Storage", "### Training rate (dry run 2 shape, not the production model)",
                     "### Streaming", "### Token budget", "### Start and restore burst"):
         assert section in text
     j = json.loads(out.read_text())
-    assert j["total"]["shards"] == 4 and j["streaming"]["x"]["tokens_per_s"] == 1000
-    assert j["dryrun"]["rates"]["wall_positions"]["value"] == pytest.approx(100)
-    assert j["projections"]["supply"]["min_shards"] == 10    # 1,000 tokens at the summary's 100-token limit
-    assert j["budgets"]["b"]["passes"]["supply"] == 4.0
-    with pytest.raises(SystemExit):
-        ss.main(["--summary", str(p), "--dryrun-metrics", str(m)])  # the summary.json is needed for the wall clock
+    assert j["total"]["shards"] == 4 and j["dryrun"]["rates"]["wall_positions"]["value"] == pytest.approx(100)
+    assert j["budgets"][0]["passes"]["Supply"] == 4.0
+
+
+def test_committed_inputs_run():
+    """The inputs file next to the script names files that exist in the repository."""
+    assert ss.main([]) == 0

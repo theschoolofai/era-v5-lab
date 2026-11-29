@@ -61,9 +61,14 @@ def test_cli(tmp_path, capsys):
         {"step": 1, "train/input_positions": 100, "train/scored_tokens": 50, "perf/step_ms": 100.0},
         {"step": 2, "train/input_positions": 100, "train/scored_tokens": 50, "perf/step_ms": 100.0}]) + "\n")
     s.write_text(json.dumps({"wall_seconds": 0.5}))
+    f.write_text(json.dumps({**inputs(), "dryrun_metrics": str(m), "dryrun_summary": str(s)}))  # absolute paths
     out = tmp_path / "out.json"
-    assert gc.main(["--inputs", str(f), "--dryrun-metrics", str(m), "--dryrun-summary", str(s), "--json", str(out)]) == 0
+    assert gc.main(["--inputs", str(f), "--json", str(out)]) == 0
     text = capsys.readouterr().out
     for section in ("### Prices", "### Cost per million tokens", "### What a restart costs", "### When spot stops"):
         assert section in text
     assert json.loads(out.read_text())["rates"]["wall_scored"]["value"] == pytest.approx(200)  # 100 tokens / 0.5 s
+
+
+def test_committed_inputs_run():
+    assert gc.main([]) == 0

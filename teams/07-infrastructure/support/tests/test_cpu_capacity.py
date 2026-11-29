@@ -66,3 +66,7 @@ def test_cli(tmp_path, capsys):
     text = capsys.readouterr().out
     assert "### Measured rates" in text and "| **Total** | | **2.0** |" in text and "### Download" in text
     assert json.loads(out.read_text())["scenarios"][0]["core_hours"] == pytest.approx(2.0)
+
+
+def test_committed_inputs_run():
+    assert cc.main([]) == 0

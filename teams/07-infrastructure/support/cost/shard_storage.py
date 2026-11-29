@@ -5,9 +5,12 @@ each pack's part into its own shards and opens a new one only when a part passes
 split). So the real count is per part, and most shards are part-full. This script reports both counts from the shard
 stage's own summary, then the bytes on disk, the number of files to list, and the read rate a training run needs.
 
-    python support/cost/shard_storage.py --summary <run>/shards/shards_summary.json --label "corpus-v1" \\
-        --dryrun-metrics <dryrun2>/metrics.jsonl --dryrun-summary <dryrun2>/summary.json \\
-        --tokens "full supply=7080.8e9" --budget "Stage 1=20e12@30"
+    python teams/07-infrastructure/support/cost/shard_storage.py      # the inputs file next to this script
+    python teams/07-infrastructure/support/cost/shard_storage.py --summary <corpus-v1>/shards_summary.json --label corpus-v1
+
+The inputs (shard_storage_inputs.json) name the summary, the dry run whose measured rates set the streaming table,
+token totals with no shards yet (projections), token budgets and ranks per node, each with its source. Paths in it are
+relative to the repository root.
 
 Sizes follow Team 1's shard format (teams/01-data-a/shards/shard_writer.py, format brahmic_u32_v2+doc_index):
   <shard>.bin        1,024-byte header + 4 bytes per token (uint32; the p1536 vocabulary has 131,072 ids, so uint16
@@ -20,8 +23,10 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import statistics
 import sys
+from pathlib import Path
 
 SHARD_TOKENS = 2 ** 26          # Team 1's default --tokens per shard (about 67 million)
 BIN_HEADER_BYTES = 1024         # 256 little-endian int32 (verify_shards.py HEADER_BYTES)
@@ -37,6 +42,8 @@ VALIDATION_DIRS = ("heldout", "validation", "val")
 DRYRUN_LABEL = "dry run 2 shape, not the production model"
 MIB, GIB, TIB = 1024 ** 2, 1024 ** 3, 1024 ** 4
 MB, TB = 1000 ** 2, 1000 ** 4
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[3]  # support/cost -> support -> 07-infrastructure -> teams -> repo
 
 
 def split_of(part_key):
@@ -122,20 +129,16 @@ def dryrun_rates(metrics, wall_seconds):
         }}
 
 
-def streaming(train_tokens, mean_shard_tokens, rate_tokens_s):
-    """What a run reading the train shards at this rate needs: payload read rate, time per shard, time per pass."""
-    return {"tokens_per_s": rate_tokens_s,
-            "read_mib_s": rate_tokens_s * TOKEN_BYTES / MIB,
-            "s_per_mean_shard": mean_shard_tokens / rate_tokens_s if mean_shard_tokens else None,
-            "s_per_full_shard": SHARD_TOKENS / rate_tokens_s,
-            "h_per_train_pass": train_tokens / rate_tokens_s / 3600}
+def streaming(rate_tokens_s, shard_tokens=SHARD_TOKENS):
+    """What a run reading real tokens at this rate needs from the shards: payload read rate, and how long one full shard
+    lasts (how often the next shard must be ready)."""
+    return {"tokens_per_s": rate_tokens_s, "read_mib_s": rate_tokens_s * TOKEN_BYTES / MIB,
+            "h_per_full_shard": shard_tokens / rate_tokens_s / 3600}
 
 
-def budget(tokens, days):
-    """A token budget trained in so many days: the average read rate it implies."""
-    rate = tokens / (days * 86400)
-    return {"tokens": tokens, "days": days, "tokens_per_s": rate,
-            "read_mb_s": rate * TOKEN_BYTES / MB, "read_mib_s": rate * TOKEN_BYTES / MIB}
+def budget(tokens):
+    """A token budget: the average read rate it needs is (tokens x 4 bytes) / run time, i.e. read_mb_s_x_days / days."""
+    return {"tokens": tokens, "read_mb_s_x_days": tokens * TOKEN_BYTES / 86400 / MB}
 
 
 def burst(ranks, shard_tokens=SHARD_TOKENS):
@@ -144,70 +147,57 @@ def burst(ranks, shard_tokens=SHARD_TOKENS):
     return {"ranks": ranks, "shard_bytes": shard, "burst_bytes": ranks * shard, "local_disk_bytes": 2 * ranks * shard}
 
 
-def parse_named(text, what="value"):
-    """'label=number' (or just a number) -> (label, float). Commas and underscores in the number are ignored."""
-    label, _, value = text.rpartition("=")
-    number = float(value.replace(",", "").replace("_", ""))
-    return (label or f"{number:,.0f} {what}"), number
-
-
-def parse_budget(text):
-    """'label=tokens@days' -> (label, tokens, days)."""
-    label, _, value = text.rpartition("=")
-    tokens, _, days = value.partition("@")
-    if not days:
-        raise ValueError(f"--budget {text!r}: use label=tokens@days, e.g. 'Stage 1=20e12@30'")
-    tokens, days = float(tokens.replace(",", "").replace("_", "")), float(days)
-    return (label or f"{tokens:,.0f} tokens in {days:g} days"), tokens, days
-
-
 def fmt_int(n):
     return "n/a" if n is None else f"{n:,}"
 
 
-def fmt_gib(n):
-    return f"{n / GIB:,.2f}"
+def fmt_bytes(n):
+    """GiB below 1 TiB, else TiB with decimal TB beside it."""
+    if n < TIB:
+        return f"{n / GIB:,.2f} GiB"
+    return f"{n / TIB:,.1f} TiB ({n / TB:,.1f} TB)"
 
 
 def build(summary, shard_tokens=None, projections=(), dryrun=None, rates=(), budgets=(), ranks=8):
-    """Every number of the report, as one dict (also what --json writes)."""
+    """Every number of the report, as one dict (also what --json writes).
+    projections: [{name, tokens, source}]; rates: [{name, tokens_per_s, source}]; budgets: [{name, tokens, source,
+    example_days}]."""
     result = analyse(summary, shard_tokens)
     S = result["shard_tokens"]
-    train = result["splits"]["train"]
-    mean = train["tokens"] / train["shards"] if train["shards"] else 0
-    result["projections"] = {name: project(t, S) for name, t in projections}
+    result["projections"] = [{**p, **project(p["tokens"], S)} for p in projections]
     stream_rates = []
     if dryrun:
         result["dryrun"] = dryrun
         r = dryrun["rates"]
         # only real tokens come from the shards; the padding is made in memory, so it is not read
-        stream_rates += [(f"{DRYRUN_LABEL}: scored tokens/s, wall clock", r["wall_scored"]["value"]),
-                         (f"{DRYRUN_LABEL}: scored tokens/s, inside steps", r["step_scored"]["value"])]
+        stream_rates += [{"name": "real tokens, wall clock", "tokens_per_s": r["wall_scored"]["value"]},
+                         {"name": "real tokens, inside steps", "tokens_per_s": r["step_scored"]["value"]}]
     stream_rates += list(rates)
-    result["streaming"] = {name: streaming(train["tokens"], mean, v) for name, v in stream_rates}
-    result["budgets"] = {}
-    for name, tokens, days in budgets:
-        b = budget(tokens, days)
-        # passes over a projection when one is given (the sample's train split is far too small to read as a supply)
-        b["passes"] = ({p: tokens / t for p, t in projections} if projections else
-                       {"summary train split": tokens / train["tokens"] if train["tokens"] else None})
-        result["budgets"][name] = b
+    result["streaming"] = [{**x, **streaming(x["tokens_per_s"], S)} for x in stream_rates]
+    result["budgets"] = []
+    for b in budgets:
+        x = {**b, **budget(b["tokens"])}
+        x["examples"] = {str(d): x["read_mb_s_x_days"] / d for d in b.get("example_days", [])}
+        x["passes"] = {p["name"]: b["tokens"] / p["tokens"] for p in projections}
+        result["budgets"].append(x)
     result["burst"] = burst(ranks, S)
     return result
 
 
 def report(path, summary, result, label):
     sha = hashlib.sha256(open(path, "rb").read()).hexdigest()
+    inside = os.path.abspath(path).startswith(str(REPO) + os.sep)
+    path = os.path.relpath(os.path.abspath(path), REPO) if inside else path  # shown from the repository root
     st = summary.get("settings", {})
     sp, tot, S = result["splits"], result["total"], result["shard_tokens"]
     cols = [*SPLITS, "total"]
     row = lambda name, f: f"| {name} | " + " | ".join(f(sp[c]) if c in sp else f(tot) for c in cols) + " |"
     lines = [
-        f"## Shard count and storage: {label}", "",
-        f"Input: `{path}` (sha256 `{sha[:16]}…`), run `{summary.get('run_id')}`, dataset `{st.get('dataset_version')}`, "
-        f"tokenizer `{str(st.get('tokenizer_sha256'))[:12]}…`, shard limit {S:,} tokens.", "",
+        f"Shard summary: {label}: `{path}` (sha256 `{sha[:16]}…`), run `{summary.get('run_id')}`, dataset "
+        f"`{st.get('dataset_version')}`, tokenizer `{str(st.get('tokenizer_sha256'))[:12]}…`, shard limit {S:,} tokens. "
         "Part statuses: " + "; ".join(
-            f"{s} " + ", ".join(f"{k} {v}" for k, v in sorted(sp[s]["statuses"].items())) for s in SPLITS if sp[s]["statuses"]), "",
+            f"{s} " + ", ".join(f"{k} {v}" for k, v in sorted(sp[s]["statuses"].items())) for s in SPLITS if sp[s]["statuses"])
+        + ".", "",
         "### Shard count", "",
         "| | " + " | ".join(cols) + " |", "|---|" + "---:|" * len(cols),
         row("Parts written", lambda d: fmt_int(d["parts_written"])),
@@ -220,33 +210,30 @@ def report(path, summary, result, label):
     ]
     lines += [f"| Largest / smallest shard | " + " | ".join(
         f"{fmt_int(sp[s]['largest_shard'])} / {fmt_int(sp[s]['smallest_shard'])}" for s in SPLITS) + " | |", ""]
+    # storage: the summary (measured, from its shards) beside each projection (estimated from its token total)
+    heads = [f"{label} (measured)"] + [f"{p['name']} (estimate)" for p in result["projections"]]
+    srow = lambda name, cells: f"| {name} | " + " | ".join(cells) + " |"
+    proj = result["projections"]
     lines += [
-        "### Storage (bytes the summary determines)", "",
-        "| | " + " | ".join(cols) + " |", "|---|" + "---:|" * len(cols),
-        row(".bin payload, uint32 (GiB)", lambda d: fmt_gib(d["bin_bytes"])),
-        row(".idx.npy document index (GiB)", lambda d: fmt_gib(d["idx_bytes"])),
-        row("**.bin + .idx.npy (GiB)**", lambda d: f"**{fmt_gib(d['bin_bytes'] + d['idx_bytes'])}**"),
-        row(".bin if ids were uint16 (GiB), not usable", lambda d: fmt_gib(d["uint16_bin_bytes"])), "",
-        f"uint16 is not usable: the p1536 vocabulary has {VOCAB:,} ids (above 65,535), so ids are 4 bytes and the payload "
-        "is twice the 2-byte size. Not counted: `.docs.parquet`, `.quality_report.json`, `.dump.md` and the manifest `.json` "
-        "per shard (IDs and counts only; measure them on disk).", "",
+        "### Storage", "",
+        "| | " + " | ".join(heads) + " |", "|---|" + "---:|" * len(heads),
+        srow("Tokens", [fmt_int(tot["tokens"])] + [f"{p['tokens']:,.0f}" for p in proj]),
+        srow("Shards", [f"{tot['shards']:,} written ({tot['formula_shards']:,} by formula)"]
+             + [f"at least {p['min_shards']:,} (formula)" for p in proj]),
+        srow(".bin payload, uint32", [fmt_bytes(tot["bin_bytes"])] + [fmt_bytes(p["bin_bytes"]) for p in proj]),
+        srow(".idx.npy document index", [fmt_bytes(tot["idx_bytes"])] + ["needs the document count" for _ in proj]),
+        srow(".bin if ids were uint16 (not usable)", [fmt_bytes(tot["uint16_bin_bytes"])]
+             + [fmt_bytes(p["bin_bytes"] - (TOKEN_BYTES - 2) * p["tokens"]) for p in proj]), "",
+        f".bin = 4 bytes x tokens + {BIN_HEADER_BYTES:,} bytes x shards. A projection has no shards yet, so its count is the "
+        "formula's, the fewest possible: the sharder fills shards only partly, so the real count is higher. uint16 cannot "
+        f"hold the p1536 vocabulary's {VOCAB:,} ids. Not counted: each shard's `.docs.parquet`, `.quality_report.json`, "
+        "`.dump.md` and manifest `.json` (IDs and counts only; measure them on disk).", "",
         "### Shard listing", "",
         f"Shard files sit flat in one folder: {tot['shards']:,} shards x {FILES_PER_SHARD} files + {FILES_PER_FOLDER} "
         f"`cleaning_pipeline.json` = **{tot['files']:,} files**, {tot['list_requests']:,} LIST request(s) at "
         f"{LIST_PAGE:,} keys each on an S3-compatible store. A loader needs only the `.json` manifests to plan "
         f"({tot['shards']:,} small reads), then the `.bin` and `.idx.npy` of each shard it reads.", "",
     ]
-    if result["projections"]:
-        lines += ["### Projection: token totals with no shards yet", "",
-                  "| Scenario | Tokens | Shards, formula (lower bound) | .bin payload (TiB) | (TB) |", "|---|---:|---:|---:|---:|"]
-        for name, p in result["projections"].items():
-            lines.append(f"| {name} | {p['tokens']:,.0f} | {p['min_shards']:,} | {p['bin_bytes'] / TIB:,.1f} | "
-                         f"{p['bin_bytes'] / TB:,.1f} |")
-        fill = sp["train"]["fill"]
-        lines += ["", f"Shards = ceil(tokens / {S:,}); payload = 4 bytes x tokens + {BIN_HEADER_BYTES:,} bytes x shards. "
-                  "The count is a lower bound: the sharder writes per part, and the summary above shows "
-                  f"{tot['shards']:,} shards where the formula gives {tot['formula_shards']:,}"
-                  + (f" (mean fill {fill:.1%})." if fill else "."), ""]
     if "dryrun" in result:
         d = result["dryrun"]
         lines += [f"### Training rate ({DRYRUN_LABEL})", "",
@@ -254,34 +241,32 @@ def report(path, summary, result, label):
                   f"{', '.join(f'{p:,}' for p in d['positions_per_step'])} input positions a step; "
                   f"{d['scored_share']:.1%} of positions are scored tokens (row fill).", "",
                   "| Rate | Tokens/s | Formula |", "|---|---:|---|"]
-        names = {"wall_scored": "Scored tokens/s, wall clock", "step_scored": "Scored tokens/s, inside steps",
+        names = {"wall_scored": "Real (scored) tokens/s, wall clock", "step_scored": "Real (scored) tokens/s, inside steps",
                  "wall_positions": "Input positions/s, wall clock", "step_positions": "Input positions/s, inside steps"}
         for key, name in names.items():
             r = d["rates"][key]
             lines.append(f"| {name} | {r['value']:,.0f} | {r['formula']} |")
-        lines += ["", "Scored tokens are the real tokens: read from the shards, predicted and counted in the loss. "
-                  "Input positions add the right padding that fills each row (made in memory, not read). "
-                  "Wall clock includes evaluations and saves, which a node-hour also pays for.", ""]
+        lines += ["", "Real (scored) tokens are read from the shards, predicted and counted in the loss. Input positions "
+                  "add the right padding that fills each row (made in memory, not read). Wall clock includes evaluations "
+                  "and saves, which a node-hour also pays for.", ""]
     if result["streaming"]:
-        lines += ["### Streaming (train split of the summary)", "",
-                  "| Rate | Tokens/s | Read MiB/s (payload) | s per mean shard | s per full 2^26 shard | h per pass over train |",
-                  "|---|---:|---:|---:|---:|---:|"]
-        for name, x in result["streaming"].items():
-            per_mean = "n/a" if x["s_per_mean_shard"] is None else f"{x['s_per_mean_shard']:,.0f}"
-            lines.append(f"| {name} | {x['tokens_per_s']:,.0f} | {x['read_mib_s']:,.3f} | {per_mean} | "
-                         f"{x['s_per_full_shard']:,.0f} | {x['h_per_train_pass']:,.2f} |")
-        lines += ["", f"Read rate = tokens/s x {TOKEN_BYTES} bytes; the index adds 8 bytes per document.", ""]
-    if result["budgets"]:
-        heads = list(next(iter(result["budgets"].values()))["passes"])
+        lines += ["### Streaming", ""]
+        if "dryrun" in result:
+            lines += [f"Rates: {DRYRUN_LABEL}.", ""]
+        lines += ["| Rate | Tokens/s | Read MiB/s | Hours to read one full shard |", "|---|---:|---:|---:|"]
+        lines += [f"| {x['name']} | {x['tokens_per_s']:,.0f} | {x['read_mib_s']:,.3f} | {x['h_per_full_shard']:,.1f} |"
+                  for x in result["streaming"]]
+        lines += ["", f"Read MiB/s = tokens/s x {TOKEN_BYTES} bytes (the index adds 8 bytes per document). Hours per full "
+                  f"shard = {S:,} tokens / tokens/s: how long the next shard has to be ready.", ""]
+    for b in result["budgets"]:
+        ex = ", ".join(f"{v:,.1f} MB/s over {d} days" for d, v in b["examples"].items())
+        passes = "; ".join(f"{v:,.2f} passes over the {name[:1].lower() + name[1:]}" for name, v in b["passes"].items())
+        size = f"{b['tokens'] / 1e12:g}T" if b["tokens"] >= 1e12 else f"{b['tokens']:,.0f}"
         lines += ["### Token budget", "",
-                  "| Budget | Tokens | Days | Average tokens/s | Read MB/s | Read MiB/s | " +
-                  " | ".join(f"Passes over {h}" for h in heads) + " |",
-                  "|---|---:|---:|---:|---:|---:|" + "---:|" * len(heads)]
-        for name, b in result["budgets"].items():
-            passes = " | ".join("n/a" if b["passes"][h] is None else f"{b['passes'][h]:,.2f}" for h in heads)
-            lines.append(f"| {name} | {b['tokens']:,.0f} | {b['days']:g} | {b['tokens_per_s']:,.0f} | "
-                         f"{b['read_mb_s']:,.1f} | {b['read_mib_s']:,.1f} | {passes} |")
-        lines += ["", "Average tokens/s = tokens / (days x 86,400); read = that x 4 bytes. Passes = budget / unique tokens.", ""]
+                  f"{b['name']}, {size} tokens ({b['source']}): trained over D days, it reads on average "
+                  f"**{b['read_mb_s_x_days']:,.1f} / D MB/s**" + (f" ({ex})" if ex else "") + "."
+                  + (f" That is {passes}." if passes else ""), "",
+                  "Read rate = tokens x 4 bytes / (D x 86,400 s). Passes = budget / unique tokens.", ""]
     b = result["burst"]
     lines += ["### Start and restore burst (one node)", "",
               f"If each of {b['ranks']} ranks opens its own full shard ({b['shard_bytes'] / MIB:,.0f} MiB) at start or "
@@ -295,34 +280,26 @@ def report(path, summary, result, label):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--summary", required=True, help="Team 1's shards_summary.json")
-    ap.add_argument("--label", default=None, help="what the summary is, e.g. 'corpus-v1' or 'sample v0 rehearsal'")
-    ap.add_argument("--shard-tokens", type=int, default=None, help="shard limit; default: settings.tokens in the summary")
-    ap.add_argument("--tokens", action="append", default=[], metavar="LABEL=TOKENS",
-                    help="a token total with no shards yet, for the projection table (repeatable); give its source in the label")
-    ap.add_argument("--dryrun-metrics", default=None, help="a run's metrics.jsonl, for measured training rates")
-    ap.add_argument("--dryrun-summary", default=None, help="the same run's summary.json (wall_seconds)")
-    ap.add_argument("--rate", action="append", default=[], metavar="LABEL=TOKENS_PER_S",
-                    help="another training read rate for the streaming table (repeatable); give its source in the label")
-    ap.add_argument("--budget", action="append", default=[], metavar="LABEL=TOKENS@DAYS",
-                    help="a token budget and the days to train it, e.g. 'Stage 1=20e12@30' (repeatable)")
-    ap.add_argument("--ranks", type=int, default=8, help="ranks (GPUs) per node, for the start/restore burst")
-    ap.add_argument("--json", default=None, help="also write the numbers as JSON here (for the cost table)")
+    ap.add_argument("--inputs", default=str(HERE / "shard_storage_inputs.json"),
+                    help="summary, dry run, projections, budgets and ranks (JSON; default: the file next to this script)")
+    ap.add_argument("--summary", default=None, help="another shards_summary.json than the inputs file's (e.g. corpus-v1)")
+    ap.add_argument("--label", default=None, help="what that summary is")
+    ap.add_argument("--json", default=None, help="also write the numbers as JSON here")
     a = ap.parse_args(argv)
-    if bool(a.dryrun_metrics) != bool(a.dryrun_summary):
-        ap.error("--dryrun-metrics and --dryrun-summary go together")
-    summary = json.load(open(a.summary, encoding="utf-8"))
+    inp = json.load(open(a.inputs, encoding="utf-8"))
+    summary_path = a.summary or str(REPO / inp["summary"])
+    label = a.label or (inp.get("label") if not a.summary else None)
+    summary = json.load(open(summary_path, encoding="utf-8"))
     dryrun = None
-    if a.dryrun_metrics:
-        with open(a.dryrun_metrics, encoding="utf-8") as f:
+    if inp.get("dryrun_metrics"):
+        with open(REPO / inp["dryrun_metrics"], encoding="utf-8") as f:
             metrics = [json.loads(line) for line in f if line.strip()]
-        dryrun = dryrun_rates(metrics, json.load(open(a.dryrun_summary, encoding="utf-8"))["wall_seconds"])
-        dryrun["source"] = {"metrics": a.dryrun_metrics, "summary": a.dryrun_summary, "label": DRYRUN_LABEL}
-    result = build(summary, a.shard_tokens, [parse_named(t, "tokens") for t in a.tokens], dryrun,
-                   [parse_named(r, "tokens/s") for r in a.rate], [parse_budget(b) for b in a.budget], a.ranks)
-    print(report(a.summary, summary, result, a.label or summary.get("run_id", "?")))
+        dryrun = dryrun_rates(metrics, json.load(open(REPO / inp["dryrun_summary"], encoding="utf-8"))["wall_seconds"])
+    result = build(summary, inp.get("shard_tokens"), inp.get("projections", []), dryrun, inp.get("rates", []),
+                   inp.get("budgets", []), inp.get("ranks", 8))
+    print(report(summary_path, summary, result, label or summary.get("run_id", "?")))
     if a.json:
-        result["input"] = {"summary": a.summary, "label": a.label, "run_id": summary.get("run_id")}
+        result["input"] = {"inputs": a.inputs, "summary": summary_path, "label": label}
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(result, f, indent=2)
             f.write("\n")

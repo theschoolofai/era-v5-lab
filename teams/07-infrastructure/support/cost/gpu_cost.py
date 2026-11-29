@@ -5,8 +5,7 @@ divided by the tokens one GPU gets through in an hour. The rate is measured in a
 clock, which includes evaluations and saves. A restart costs node-hours (restart_cost_lab5.md), and spot is cheaper
 than on-demand until reclaims come often enough to eat the saving: the break-even is printed.
 
-    python support/cost/gpu_cost.py --inputs support/cost/gpu_cost_inputs.json \\
-        --dryrun-metrics <dryrun2>/metrics.jsonl --dryrun-summary <dryrun2>/summary.json [--json out.json]
+    python teams/07-infrastructure/support/cost/gpu_cost.py [--inputs <file>] [--json out.json]
 
     cost per million tokens = price per GPU-hour x 1,000,000 / (tokens per second per GPU x 3,600)
     break-even restarts per hour = (on-demand price / spot price - 1) / node-hours per restart
@@ -112,15 +111,17 @@ def report(p):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--inputs", required=True, help="prices with sources, GPUs per node, restart node-hours (JSON)")
-    ap.add_argument("--dryrun-metrics", required=True, help="dry run 2's metrics.jsonl")
-    ap.add_argument("--dryrun-summary", required=True, help="dry run 2's summary.json (wall_seconds)")
+    ap.add_argument("--inputs", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "gpu_cost_inputs.json"),
+                    help="prices with sources, GPUs per node, restart node-hours, dry run files (JSON; default: next to "
+                         "this script)")
     ap.add_argument("--json", default=None, help="also write the numbers as JSON here")
     a = ap.parse_args(argv)
-    with open(a.dryrun_metrics, encoding="utf-8") as f:
+    inp = json.load(open(a.inputs, encoding="utf-8"))
+    base = str(shard_storage.REPO)  # relative dry run paths are from the repository root; absolute ones stay as they are
+    with open(os.path.join(base, inp["dryrun_metrics"]), encoding="utf-8") as f:
         metrics = [json.loads(line) for line in f if line.strip()]
-    wall = json.load(open(a.dryrun_summary, encoding="utf-8"))["wall_seconds"]
-    p = plan(json.load(open(a.inputs, encoding="utf-8")), shard_storage.dryrun_rates(metrics, wall))
+    wall = json.load(open(os.path.join(base, inp["dryrun_summary"]), encoding="utf-8"))["wall_seconds"]
+    p = plan(inp, shard_storage.dryrun_rates(metrics, wall))
     print(report(p))
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:

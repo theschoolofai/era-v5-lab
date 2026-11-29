@@ -5,14 +5,17 @@ corpus's tokens by that rate gives the core-hours the stage needs; dividing core
 fewest hours it can take on that box (every core busy to the end, which real runs do not reach). Download is not a
 CPU rate: its time is the stored bytes over the network bandwidth.
 
-    python support/cost/cpu_capacity.py --inputs support/cost/cpu_capacity_inputs.json [--json out.json]
+    python teams/07-infrastructure/support/cost/cpu_capacity.py [--inputs <file>] [--json out.json]
 
 Every number comes from the inputs file, with its source: swap a rate or a scenario there when a better measurement
 lands. Only the stdlib is used.
 """
 import argparse
 import json
+import os
 import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def rate(r):
@@ -64,9 +67,9 @@ def fmt_h(h):
 def report(p):
     boxes = p["boxes_vcpu"]
     lines = ["### Measured rates (p1536 tokens per core-second)", "",
-             "| Stage | Brief item | Tokens/s per core | Formula | Machine | Source |", "|---|---|---:|---|---|---|"]
+             "| Stage | Tokens/s per core | Formula | Machine | Source |", "|---|---:|---|---|---|"]
     for r in p["rates"]:
-        lines.append(f"| {r['stage']} | {r['brief']} | {r['tokens_per_core_s']:,.0f} | {r['formula']} | {r['machine']} | {r['source']} |")
+        lines.append(f"| {r['stage']} | {r['tokens_per_core_s']:,.0f} | {r['formula']} | {r['machine']} | {r['source']} |")
     lines += ["", "Caveats per rate:", ""] + [f"- **{r['stage']}:** {r['caveats']}" for r in p["rates"]] + [""]
     pooled = [r for r in p["rates"] if "efficiency" in r]
     for r in pooled:
@@ -103,7 +106,8 @@ def report(p):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--inputs", required=True, help="rates, scenarios, boxes and download size (JSON)")
+    ap.add_argument("--inputs", default=os.path.join(HERE, "cpu_capacity_inputs.json"),
+                    help="rates, scenarios, boxes and download size (JSON; default: the file next to this script)")
     ap.add_argument("--json", default=None, help="also write the numbers as JSON here (for the cost table)")
     a = ap.parse_args(argv)
     p = plan(json.load(open(a.inputs, encoding="utf-8")))

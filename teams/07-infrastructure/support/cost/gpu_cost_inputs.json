@@ -1,5 +1,7 @@
 {
-  "_comment": "Inputs for gpu_cost.py (Lab 5, design task 5). GPU types and prices per TSAI, 29 Nov: H100 80GB and B200, bf16, on-demand and spot, any public source, with the URL and the date next to each price. Prices are per GPU-hour, read on the date given. Swap a price here when a better source lands; the code does not change.",
+  "_comment": "Inputs for gpu_cost.py (Lab 5, design task 5). GPU types and prices per TSAI, 29 Nov: H100 80GB and B200, bf16, on-demand and spot, any public source, with the URL and the date next to each price. Prices are per GPU-hour, read on the date given. Swap a price here when a better source lands; the code does not change. Dry run paths are relative to the repository root.",
+  "dryrun_metrics": "teams/05-architecture/results/dryrun2-1234/metrics.jsonl",
+  "dryrun_summary": "teams/05-architecture/results/dryrun2-1234/summary.json",
   "gpus_per_node": 8,
   "prices": [
     {
@@ -25,7 +27,7 @@
     {
       "gpu": "H100 80GB",
       "on_demand": 4.01,
-      "spot": 2.40,
+      "spot": 2.4,
       "statistic": "average per GPU-hour over 63 providers",
       "url": "https://www.bargo.ai/gpu/h100",
       "page_updated": "2026-11-15",
@@ -34,7 +36,7 @@
     {
       "gpu": "B200",
       "on_demand": 8.28,
-      "spot": 4.80,
+      "spot": 4.8,
       "statistic": "average per GPU-hour over 45 providers",
       "url": "https://www.bargo.ai/gpu/b200",
       "page_updated": "2026-11-15",
