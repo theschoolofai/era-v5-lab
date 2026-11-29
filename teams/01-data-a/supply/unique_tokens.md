@@ -52,7 +52,7 @@ From `supply_by_part.md` (`python supply.py dataset_list.csv supply_by_part.md`)
 ## Known limits
 
 - Footer sampling uses 3 files per row; datasets with uneven files can be off by a few %.
-- The cleaned figures use sample-v0 document drop rates, not per-part token rates.
+- The cleaned figures multiply tokens by a document drop rate (0.9794, from sample-v0). This assumes the dropped documents are of average length. Per-part token drop rates would replace it.
 - dclm, fineweb-edu and Nemotron-CC real are all Common Crawl, so only dclm is counted. This is conservative.
 - Nemotron-CC v1 counts come from its paper, not the Hub (it is served from data.commoncrawl.org).
 - commitpackft is jsonl, so it has no footer to read.

@@ -11,7 +11,8 @@ COUNT = {
     "fineweb-edu": (False, "same Common Crawl as dclm, which is counted"),
     "Nemotron-CC v1 (real)": (False, "same Common Crawl as dclm; paper count only"),
 }
-# ponytail: sample-v0 document rates (clean #244, dedup v1), applied to tokens; swap for per-part token rates when measured
+# Share of documents kept by sample-v0 cleaning (#244) and dedup v1, applied to tokens.
+# Replace with per-part token rates once they are measured.
 CLEAN_KEEP = (1 - 0.0197) * (1 - 1345 / 1414996)
 PARTS = ["code", "synthetic code", "code-adjacent", "math", "English real", "English synthetic", "science"]
 

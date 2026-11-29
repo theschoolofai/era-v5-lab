@@ -20,7 +20,7 @@ def main(path):
     shas = {}
     for r in rows:
         if not (r["hub_id"] and r["hub_paths"]) or r["stored_bytes"]:
-            continue  # ponytail: rows already sized are skipped; blank stored_bytes to re-pull
+            continue  # row already sized; blank its stored_bytes to pull it again
         repo = r["hub_id"]
         if repo not in shas:
             shas[repo] = api.dataset_info(repo).sha
