@@ -56,6 +56,22 @@ path guard for the container; the timed code is otherwise the same.
   synchronisations dominate (the third case). One synchronisation per shape group would keep the saving.
 - A7x costs the same as #919 within the run-to-run spread.
 
+## How many experts are idle per step (for Team 6's design task 5)
+
+An expert counts as idle when it gets no token in a whole optimizer step: the trainer's `expert_load` sums the step's
+micro-batches, so a 0 means its matrices have an exactly-zero gradient and #919's guard skips their Newton-Schulz.
+Out of 128 experts (8 layers x 16), `idle_counts.py` (`idle_counts.txt`) finds:
+
+| Idle experts per optimizer step | dry run 2 (#869, every 50 steps) | A0 on Kaggle (every 5 steps) |
+|---|---:|---:|
+| mean over the run | 3.3 (2.6%) | 3.8 (3.0%) |
+| steps 25-299 (the early collapse) | 9.6 (7.5%), at most 37 | 11.2 (8.8%), at most 66 |
+| steps 300-799 | 0.7 (0.5%) | 0.11 (0.1%) |
+| steps 800-1,221 | 2.8 (2.2%) | 1.5 (1.2%) |
+
+With the cost table above: at dry run 2's expert shapes the guard costs more than it saves (+5.0 ms per Muon step with 1
+in 8 experts idle, and the real share is lower); with large expert matrices it saves time.
+
 ## A7x
 
 - `model.moe.gate_over_chosen: true`: the gates are a softmax over the chosen experts' logits, `exp z_i / sum over the
@@ -97,5 +113,6 @@ python ns_shape.py > ns_shape.jsonl
 python exact_gate.py              # writes exact_gate.jsonl
 python moe_rows.py                # writes moe_rows.jsonl (about 10 minutes on a laptop CPU)
 python mutants.py                 # writes mutants.txt
+python idle_counts.py > idle_counts.txt
 modal run modal_guard.py          # one L4, about 10 minutes; writes guard_overhead.jsonl
 ```
