@@ -92,11 +92,34 @@ def test_none_gradient_is_still_skipped():
     assert float((p.detach() - start).norm()) == 0.0
 
 
-def test_zero_gradient_norm_is_reported():
-    """The condition a fix needs: an all-zero gradient is detectable as grad.norm() == 0."""
-    g = torch.zeros(16, 16)
-    assert float(g.norm()) == 0.0
-    assert g is not None
+def test_zero_gradient_is_detectable_inside_step():
+    """The condition a fix needs, evaluated on the gradient Muon actually receives in `step()`.
+
+    This runs a real all-zero gradient through `Muon.step` rather than checking a bare tensor, so the
+    predicate a guard would use (`grad is not None and grad.count_nonzero() == 0`) is tested where it
+    has to live. Recorded on `_muon`'s parameter at the moment `step()` is entered.
+    """
+    p, opt = _muon()
+    opt.zero_grad(set_to_none=True)
+    p.grad = torch.zeros_like(p)
+
+    seen = {}
+    real_step = opt.step
+
+    def step_with_probe(*args, **kwargs):
+        for group in opt.param_groups:
+            for q in group["params"]:
+                seen["grad"] = q.grad
+                seen["is_none"] = q.grad is None
+                seen["nonzero"] = None if q.grad is None else int(q.grad.count_nonzero())
+                seen["norm"] = None if q.grad is None else float(q.grad.norm())
+        return real_step(*args, **kwargs)
+
+    step_with_probe()
+
+    assert seen["is_none"] is False, "the gradient must reach step() as a tensor, not None"
+    assert seen["nonzero"] == 0, f"expected an all-zero gradient, got {seen['nonzero']} non-zeros"
+    assert seen["norm"] == 0.0, f"expected grad.norm() == 0, got {seen['norm']}"
 
 
 if __name__ == "__main__":
