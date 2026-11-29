@@ -76,8 +76,9 @@ corpus60 (#414). This flatters our lists somewhat. #939 repeats the method on pu
 
 - **Lossless:** decode(encode(x)) == x on **14,459 / 14,459** held-out docs for all 79 of our lists (brief and extra
   domains). p1536: 14,040 / 14,459. The 419 failures are all its normalizer (NFC plus the Malayalam chillu and
-  Bengali/Gurmukhi nukta fixes); after normalizing, 14,459. Sarvam-1: 14,426. So **normalizing belongs in cleaning, not
-  in the tokenizer**, or the lossless check is against normalized text (TheAdmin's ZWJ question).
+  Bengali/Gurmukhi nukta fixes); after normalizing, 14,459. Sarvam-1: 14,426. TheAdmin's rule (29 Nov): p1536's
+  joins stay frozen and stored text stays NFC, so p1536 is checked against its normalized text (14,459 / 14,459). Our
+  lists have no normalizer and pass on the raw text, so they need no such rule.
 - **Unseen units** (share of held-out tokens whose id never occurs when the list encodes its own training text, i.e.
   ids whose embedding is never trained): p1536 0.61% (its #719 counts; 9,702 zero-count ids); plain 1 GB 131k 0.0000%
   (101 zero-count ids); SuperBPE 1 GB 131k 0.0001% (647), 200k 0.0004% (1,317), 1M 0.0085% (20,295).
@@ -121,6 +122,14 @@ corpus60 (#414). This flatters our lists somewhat. #939 repeats the method on pu
   | `g3_units_1GB_names_100k_32B.tokenizer.json` | 100,210 | `7da004605bc8827abf1946a9cd24735b3624efcd85b97263c713b6478908e658` |
   | `g3_units_1GB_names_131k_32B.tokenizer.json` | 131,003 | `6597c2e2320d8ac9bbb35facf217a647ac95e0c19785709e064d896260481fe1` |
   | `g3_units_1GB_names_200k_32B.tokenizer.json` | 199,910 | `1945067bd30a70c1a36ca54ec33851ede551b77ccb6ed2bbbfe3f61cf3854e58` |
+
+  **Proposal for TSAI (three sizes, as asked on 29 Nov):**
+
+  | Size | Ids | Fewer tokens than p1536 | Unseen units (held-out) | Logits per byte vs p1536 | Names kept whole | sha256 |
+  |---|---:|---:|---:|---:|---:|---|
+  | 100k | 100,210 | 1.18x | 0.0001% | 0.65x | 14.6% | `7da00460…` |
+  | 131k | 131,003 | 1.22x | 0.0001% | 0.82x | 20.6% | `6597c2e2…` |
+  | 200k | 199,910 | 1.29x | 0.0004% | 1.19x | 25.3% | `1945067b…` |
 
   Details in `design_units_{100256,131072,200005}_frozen.json`. The files (4.6–9.8 MB) are built from the private
   sample, so they are not committed; they are in the private Kaggle dataset `sohiyiy/g3-units-frozen` (access on request). They are candidates; TSAI decides whether one

@@ -8,7 +8,7 @@ script named there.
 
 | Task | PR | Files | Result |
 |---|---|---|---|
-| Task 0: special tokens | #873 (merged) | `release/SPECIAL_TOKENS.md`, `release/special_slots.{json,py}`, `results/special_tokens_test.md` | test PASS, `verify_release.py` passes; Team 10 confirmed option (a) |
+| Task 0: special tokens | #873 (merged) | `release/SPECIAL_TOKENS.md`, `release/special_slots.{json,py}`, `results/special_tokens_test.md` | test PASS, `verify_release.py` passes; TheAdmin chose option (a) on 29 Nov: sha stays, ids 130827/130828 keep their slot strings |
 | Tasks A–D | #874 (merged) | `harness/determinism_shards.py`, `harness/fertility_domains.py`, `results/determinism_shards*.md`, `results/fertility_domains.md`, `results/stage1_coverage.md` | 22 shards, 19,970 docs, 36.0M tokens byte-identical; round trip 0 failures; sha and EOS enforced: PASS |
 | Task 5: FLORES on p1536 | #876 (merged) | `harness/flores_task5.py`, `results/flores_task5.md`, `results/flores_task5_findings.md` | every sentence round trips. Negative: Sarvam-1 uses 8–10% fewer tokens on Hi/Mr/Ta/Te/Gu; o200k fewer on Fr/De/Es/Ru |
 | Design tasks 1–4, v1 | #887 (merged) | `harness/design_units.py`, `results/design_units*.md` | first version, replaced by v2 below |
@@ -30,8 +30,17 @@ Kaggle run):
 - **Caps:** 64 B ≤0.1%, 32 B ≤0.4% up to 200k ids.
 - **Encoder rate**, one core: p1536 0.30M tokens/s, ours 0.24–0.27M at 131k (Kaggle CPU).
 - **Published lists:** none beats our own merges at the same size; released SuperBPE is English-only.
-- **Frozen candidates** (sha256 in `results/design_units_*_frozen.json`), 100k / 131k / 200k ids; files in the private
-  Kaggle dataset `sohiyiy/g3-units-frozen` (ask Soham for access). TSAI decides.
+- **Dictionary proposal, three sizes** (agreed with Rajiv: SuperBPE "names", 1 GB sample v0, ≤32 B; TSAI picks the
+  size). Unseen units: share of held-out tokens whose unit never occurs in the list's own training text; #924 gives the
+  same against a smaller model text (1.1–4.1%). Files in the private Kaggle dataset `sohiyiy/g3-units-frozen`
+  (ask Soham for access); full sha256 in `results/design_units_*_frozen.json`.
+
+| Size | Ids | Fewer tokens than p1536 | Unseen units (held-out) | Logits per byte vs p1536 | Names kept whole | sha256 |
+|---|---:|---:|---:|---:|---:|---|
+| 100k | 100,210 | 1.18x | 0.0001% | 0.65x | 14.6% | `7da00460…` |
+| 131k | 131,003 | 1.22x | 0.0001% | 0.82x | 20.6% | `6597c2e2…` |
+| 200k | 199,910 | 1.29x | 0.0004% | 1.19x | 25.3% | `1945067b…` |
+
 
 **Handoffs:** to Teams 1, 2, 4, 6, 9, 10, 12 posted in CAP's G (acks pending). Release asks answered on #877, #879, #881.
 
@@ -40,14 +49,14 @@ Kaggle run):
 | Item | Owner |
 |---|---|
 | Task 00 with KE2: Team 4 columns of the shared table (#924) | Rajiv + Swati (Team 4) |
-| Recommended unit dictionary, if any: candidates in #977 and #924 | Soham + Rajiv + KE2; TSAI decides |
-| #873: (a) keep sha vs (b) re-freeze with renamed subagent markers | TheAdmin |
-| p1536 normalizer: keep the Malayalam ZWJ → chillu rule as frozen? | TheAdmin |
+| Unit dictionary size: three sizes measured (above, #977; #924 on p1536 merges) | TSAI decides |
+| chat_format_check v2 on the release (embedded template, `apply_chat_template`, stop ids 130816/130822) | Sonu, PR by Mon 30 Nov |
 
 ## Caveats
 
-- Ids 130827 / 130828 are still named `g10_slot_05/06` until TheAdmin picks (a) or (b).
+- Ids 130827 / 130828 keep the names `g10_slot_05/06` (option (a)); G10 uses them by id.
 - The sample-v0 lists are trained and tested on the same packs (train vs held-out split), which flatters them against
   p1536; #939 repeats the method on public FineWeb as a check.
 - SuperBPE stage 2 at 1M merges on 1 GB did not fit in 26 GB RAM and ran on half of the 1 GB (every other doc).
-- p1536's normalizer makes decode(encode(x)) return normalized text for 419 of 14,459 held-out docs.
+- p1536's normalizer makes decode(encode(x)) return normalized text for 419 of 14,459 held-out docs. TheAdmin (29 Nov):
+  p1536's joins stay frozen and stored text stays NFC, so p1536's round trips are checked against its normalized text.
