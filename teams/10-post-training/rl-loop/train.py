@@ -42,6 +42,11 @@ GPU-run options (config `train.*`, all optional):
                    max_pending: 3}. Every `every` steps (and at the last step) the learner and the rollout copy are written
                    to dir for Team 9's mini-benchmark, which a separate evaluation job runs; score files that have arrived
                    are judged (rollout_check.py). action stop ends the run after a worse verdict (exit code 4, stays stopped)
+    lora           {r: 4, alpha: 8.0}: LoRA as the RL method, with the SFT bench's own code (sft/bench/train.py
+                   apply_method "lora": every q/k/v/o/gate/up/down_proj nn.Linear wrapped, B = 0 so step 0 equals the base
+                   model). Only lora_A / lora_B train; the sampler (vLLM) gets the merged W + (alpha / r) B A under the Hugging
+                   Face weight names. Hugging Face models only (kind hf or tiny_olmoe); not with dt, trainable patterns
+                   or sampler quant (which would quantize the base weights and drop the adapter)
     fp32_master    default true: trainable weights in fp32 under bf16 autocast (policy.use_fp32_master)
     autocast       bf16 | unset (default): force bf16 autocast for the policy's forward. Needed for a G5 checkpoint,
                    which is stored in fp32 (fp32_master then converts nothing and the run would be all-fp32)
@@ -334,6 +339,8 @@ def state_identity(cfg: dict, trainable_named, *, init_state_sha256: str | None 
         keys += ("quant",)
     if t.get("dt"):  # only present for Deletion Tuning runs, so states saved before train.dt existed stay valid
         keys += ("dt",)
+    if t.get("lora"):  # likewise only for LoRA runs
+        keys += ("lora",)
     if t.get("update_mode", "train") != "train":  # default runs keep the identities they had
         keys += ("update_mode",)
     model = {k_: cfg["model"].get(k_) for k_ in ("kind", "path", "dtype", "config")}
@@ -425,6 +432,21 @@ def load_dt():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def load_bench():
+    """teams/10-post-training/sft/bench/train.py (LoRALinear and apply_method, the SFT bench's LoRA), loaded by path."""
+    import importlib.util  # noqa: PLC0415
+    spec = importlib.util.spec_from_file_location("g10_sft_bench", HERE.parent / "sft" / "bench" / "train.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def lora_merged_weights(model, lora_cls) -> list[tuple[str, torch.Tensor]]:
+    """What a LoRA policy samples with: W + (alpha / r) B A for every wrapped layer, under its Hugging Face weight
+    name (the wrapper takes the original Linear's place, so its module name is the original one)."""
+    return [(f"{name}.weight", m.merged_weight()) for name, m in model.named_modules() if isinstance(m, lora_cls)]
 
 
 def dt_hard_weights(dtmask, model) -> list[tuple[str, torch.Tensor]]:
@@ -813,6 +835,39 @@ def check_vllm_sync(policy, vllm, prompts, trainable_named, max_new: int = 16) -
 
 
 @no_grad()
+def check_vllm_sync_lora(policy, vllm, prompts, model, lora_cls, max_new: int = 16) -> dict:
+    """The sync check for LoRA: give every wrapped layer of the first block a random B (so W + (alpha / r) B A moves
+    well away from W in q/k/v/o and the MLP of that block), and measure the sampler/trainer gap before the change,
+    after it without a sync, and after syncing the merged weights; then restore B and sync again. Working sync:
+    unsynced gap >> synced gap ~ baseline gap. (One perturbed layer moved Qwen2.5-0.5B too little: unsynced k3 was
+    only 8.6x the synced one, under the 10x the check asks for.)"""
+    def gap():
+        rolls = vllm.sample(prompts, 2, max_new, 1.0, None)
+        ks = [grpo.mismatch(completion_logprobs(policy, r.seq, len(p)), r.rollout_lp, r.cmask)["k3"]
+              for p, r in zip(prompts, rolls)]
+        return sum(ks) / len(ks)
+
+    wrapped = [(n, m) for n, m in model.named_modules() if isinstance(m, lora_cls)]
+    block = wrapped[0][0].rsplit(".", 2)[0] + "."  # e.g. model.layers.0.
+    layers = [(n, m) for n, m in wrapped if n.startswith(block)]
+    gen = torch.Generator().manual_seed(0)
+    base = gap()
+    saved = [m.lora_B.detach().clone() for _, m in layers]
+    for (_, m), s_ in zip(layers, saved):
+        m.lora_B.copy_(torch.randn(s_.shape, generator=gen).to(s_))
+    unsynced = gap()
+    vllm.sync(lora_merged_weights(model, lora_cls))
+    synced = gap()
+    for (_, m), s_ in zip(layers, saved):
+        m.lora_B.copy_(s_)
+    vllm.sync(lora_merged_weights(model, lora_cls))
+    restored = gap()
+    ok = unsynced > 10 * max(synced, 1e-4) and synced < 10 * base + 0.05 and restored < 10 * base + 0.05
+    return {"baseline_k3": base, "perturbed_layer": f"{block}* ({len(layers)} layers)", "perturbed_unsynced_k3": unsynced,
+            "perturbed_synced_k3": synced, "restored_k3": restored, "ok": bool(ok), "sync_path": vllm.sync_path}
+
+
+@no_grad()
 def check_vllm_sync_dt(policy, vllm, prompts, dtmask, model, max_new: int = 16) -> dict:
     """The sync check for Deletion Tuning: delete one whole masked layer (all its logits negative), and measure the
     sampler/trainer gap before the change, after it without a sync, and after syncing the hard-masked weights; then
@@ -990,6 +1045,18 @@ def train(cfg: dict) -> dict:
                    "official": dtmask.OFFICIAL}
         del scores
         model.eval()
+    lora_cfg, lora_cls, lora_info = t.get("lora"), None, None
+    if lora_cfg:  # LoRA as the RL method: the only trainable tensors are lora_A / lora_B (the SFT bench's code)
+        if (dt_cfg or adapter is not None or t.get("trainable") or sampler_kind == "quant"
+                or cfg["model"]["kind"] not in ("hf", "tiny_olmoe")):
+            raise ValueError("train.lora needs a Hugging Face model (kind hf or tiny_olmoe), no train.dt, no "
+                             "train.trainable patterns and no sampler quant")
+        bench = load_bench()
+        lora_cls = bench.LoRALinear
+        lora_info = bench.apply_method(model, "lora", argparse.Namespace(
+            lora_r=int(lora_cfg.get("r", 4)), lora_alpha=float(lora_cfg.get("alpha", 8.0)), seed=seed))
+        if not lora_info["wrapped_modules"]:
+            raise ValueError(f"train.lora wrapped no layer (targets {lora_info['targets']})")
     n_trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     n_fp32 = use_fp32_master(policy) if t.get("fp32_master", True) and not dt_cfg else 0
     if t.get("autocast") is not None:
@@ -1025,7 +1092,11 @@ def train(cfg: dict) -> dict:
             raise ValueError(f"{kz_log['deleted_nonzero_at_start']} deleted weights are nonzero before RL starts")
 
     def sync_named():  # what the sampler must hold after an update
-        return dt_hard_weights(dtmask, model) if dt_cfg else trainable_named
+        if dt_cfg:
+            return dt_hard_weights(dtmask, model)
+        if lora_cfg:
+            return lora_merged_weights(model, lora_cls)
+        return trainable_named
     pad_id = tok.pad_token_id if tok is not None and tok.pad_token_id is not None else None
     if sampler_kind == "quant":
         sampler = quant_rollout.QuantRolloutSampler(policy, quant_cfg["scheme"], pad_id,
@@ -1225,6 +1296,7 @@ def train(cfg: dict) -> dict:
     sync_check = None
     if vllm is not None and t.get("verify_sync", True):
         sync_check = (check_vllm_sync_dt(policy, vllm, task.train[:2], dtmask, model) if dt_cfg else
+                      check_vllm_sync_lora(policy, vllm, task.train[:2], model, lora_cls) if lora_cfg else
                       check_vllm_sync(policy, vllm, task.train[:2], trainable_named))
         print(json.dumps({"vllm_sync_check": sync_check}), flush=True)
         (out / "vllm_sync_check.json").write_text(json.dumps(sync_check, indent=1))
@@ -1696,6 +1768,8 @@ def train(cfg: dict) -> dict:
     if dt_cfg:
         summary["deletion_tuning"] = {**dt_info, "deletion_final": dtmask.deletion_stats(model),
                                       "alpha_final": dt_layer0.alpha, "optimizer_steps": dt_layer0.current_step}
+    if lora_cfg:  # adapter size at 4 bytes per trained value (fp32 lora_A and lora_B)
+        summary["lora"] = {**lora_info, "adapter_bytes_fp32": int(lora_info["trainable"]) * 4}
     if state_dir is not None:
         summary["status"] = "COMPLETE"
         summary["state"] = json.loads((state_dir / "LATEST.json").read_text())
