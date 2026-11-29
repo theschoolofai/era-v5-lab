@@ -1,0 +1,261 @@
+== 1. the gate, before tokenizing
+PASS  1_tokenizer_hash: 10/10 checks
+PASS  2_dictionary: 10/10 checks
+PASS  3_pack_table_rows: 38/38 checks
+PASS  4_licence_rows: 38/38 checks
+PASS  5_mix: 6/6 checks
+note: the repository's pack table differs from this one in ['license_source'] for 38 packs (not used by this job)
+freeze_sha256 1b8128fff2c9e4a2d60ec80790cd429a7d59c0901925cbb0dd382f93869fefab -> out\d3_draft\proof\freeze_before.json
+== 2. G3's check of the tokenizer file
+G3 SHA256SUMS, repository files in LF form: all match
+1. sha256
+  ok   tokenizer.json e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b (pinned for release/tokenizer.json)
+  FAIL repo file train/p1536_s0_manifest.json
+  FAIL repo file train/slots_p1536.json
+  FAIL repo file train/o200k_v2.json
+  FAIL repo file train/mix_s0.json
+  FAIL repo file train/train_bpe.py
+  FAIL repo file v1/normalizer_experiment_v2.py
+  FAIL repo file v0/build_v0.py
+  FAIL repo file v0/build_v0_1.py
+  FAIL repo file train/sample_to_corpus.py
+  FAIL repo file train/rebuild_cand.py
+  FAIL repo file train/rebuild_cand.json
+  FAIL repo file jobs/2026-11-02-c3-s0-rebuild.md
+  FAIL repo file jobs/2026-11-16-p1536-rebuild.log
+  FAIL repo file release/tokenizer_config.json
+  FAIL repo file release/generation_config.json
+  FAIL repo file release/special_tokens_map.json
+  FAIL repo file release/SPECIAL_TOKENS.md
+  FAIL repo file release/special_slots.json
+  FAIL repo file release/special_slots.py
+  FAIL repo file release/verify_release.py
+2. structure
+  ok   model type BPE
+  ok   ids 0..131071 with no gaps (131072 ids)
+  ok   130460 merges
+  ok   356 special tokens
+3. special-token roles
+  ok   bos <|begin_of_text|> = 130725 (SPECIAL_TOKENS.md: 130725)
+  ok   eos <|endoftext|> = 130822 (SPECIAL_TOKENS.md: 130822)
+  ok   pad <|pad|> = 130726 (SPECIAL_TOKENS.md: 130726)
+  ok   unk <|unk|> = 130727 (SPECIAL_TOKENS.md: 130727)
+  ok   each of the 356 special tokens encodes to its own single id
+4. round trip (no bos / eos added)
+  ok   Hi: 6 tokens
+  ok   Mr: 6 tokens
+  ok   Bn: 4 tokens
+  ok   As: 3 tokens
+  ok   Ta: 3 tokens
+  ok   Te: 5 tokens
+  ok   Kn: 5 tokens
+  ok   Ml: 4 tokens
+  ok   Gu: 6 tokens
+  ok   Pa: 3 tokens
+  ok   Or: 5 tokens
+  ok   En: 10 tokens
+  ok   Code: 15 tokens
+5. transformers AutoTokenizer
+  ok   eos_token_id 130822
+  ok   same ids as tokenizers, nothing added
+RESULT: FAIL
+G3 checks other than the CRLF repo-file hashes: all ok
+== 3. the pipeline on the 1% slice, through shards and reconcile
+clean: {"rows": 14106, "by_split": {"train": 13962, "heldout": 144}}
+overlap: {"documents_all": 14106, "parts": 86, "files_sha256": {"overlap_matches.csv": "484f20ed7b46de3a70ba005306a099290bee80096a3d3daa9aad3e69988c0153", "overlap_docs.parquet": "5dd7c988a2cfc681ee2a3402ffe2be1d5d37be063c1e6f59175428b5ee4bbe31"}}
+dedup: {"remove_list_rows": 0, "removed": 0, "heldout_removed": 0, "groups": 0}
+apply: {"rows": 14106, "removed": 0, "kept": 14106, "kept_by_split": {"train": 13962, "heldout": 144}}
+f2: {"rows": 14106, "kept": 14092, "dropped_by_f2": 14, "errors": 0, "by_split": {"train": {"rows": 13962, "kept": 13948, "dropped_by_f2": 14, "errors": 0}, "heldout": {"rows": 144, "kept": 144, "dropped_by_f2": 0, "errors": 0}}}
+survivor_loss: {"total": 0, "with_survivor": 0, "without_survivor": 0, "with_several_survivors": 0, "lost": 0, "partly_hit": 0, "untouched": 0, "survivors_dropped_by_f2": 0}
+ledger: {"rows": 14450, "rows_cleaned": 14106, "kept": 14092, "dropped_by_clean": 344, "removed_by_dedup": 0, "dropped_by_f2": 14, "f2_error": 0, "clean_fix_by_text": 3675}
+shards: {"written": 86, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 86, "parts": 86}
+reconcile: {"kept": 14092, "in_shards": 14057, "in_shard": 14057, "left_out:secret": 35}
+pack                 split       raw  -clean  cleaned  -dedup  -f2   final
+cadj-commits         train       748       0      748       0    0     748
+cadj-commits         heldout       8       0        8       0    0       8
+cadj-notebooks       train       156       0      156       0    1     155
+cadj-notebooks       heldout       2       0        2       0    0       2
+cadj-stackexchange   train       414       0      414       0    0     414
+cadj-stackexchange   heldout       4       0        4       0    0       4
+code-cpp             train       555      10      545       0    1     544
+code-cpp             heldout       6       0        6       0    0       6
+code-go              train       833      68      765       0    2     763
+code-go              heldout       9       1        8       0    0       8
+code-java            train       852      12      840       0    0     840
+code-java            heldout       8       0        8       0    0       8
+code-js-ts           train     1,220      50    1,170       0    2   1,168
+code-js-ts           heldout      12       1       11       0    0      11
+code-python          train       749      23      726       0    0     726
+code-python          heldout       7       0        7       0    0       7
+code-rust            train       601      20      581       0    0     581
+code-rust            heldout       6       0        6       0    0       6
+en-dclm              train       613      12      601       0    0     601
+en-dclm              heldout       6       0        6       0    0       6
+en-fineweb-edu       train       719       6      713       0    1     712
+en-fineweb-edu       heldout       7       0        7       0    0       7
+en-nemotroncc        train       918      37      881       0    0     881
+en-nemotroncc        heldout      10       0       10       0    0      10
+en-nemotroncc-synth  train     1,972       3    1,969       0    1   1,968
+en-nemotroncc-synth  heldout      20       0       20       0    0      20
+ind-bn-fw2           train       112       5      107       0    0     107
+ind-bn-fw2           heldout       1       0        1       0    0       1
+ind-bn-sangraha-v    train       103       4       99       0    0      99
+ind-bn-sangraha-v    heldout       1       0        1       0    0       1
+ind-gu-fw2           train       231       2      229       0    0     229
+ind-gu-fw2           heldout       2       0        2       0    0       2
+ind-hi-fw2           train       143       5      138       0    0     138
+ind-hi-fw2           heldout       1       0        1       0    0       1
+ind-hi-hplt          train        87       2       85       0    0      85
+ind-hi-hplt          heldout       1       0        1       0    0       1
+ind-hi-indiccorp     train     1,108       8    1,100       0    0   1,100
+ind-hi-indiccorp     heldout      11       0       11       0    0      11
+ind-hi-sangraha-s    train        83       9       74       0    0      74
+ind-hi-sangraha-s    heldout       1       0        1       0    0       1
+ind-hi-sangraha-v    train       147       2      145       0    0     145
+ind-hi-sangraha-v    heldout       1       0        1       0    0       1
+ind-kn-fw2           train        78       1       77       0    0      77
+ind-kn-fw2           heldout       1       0        1       0    0       1
+ind-kn-sangraha-s    train        52       0       52       0    0      52
+ind-kn-sangraha-s    heldout       1       0        1       0    0       1
+ind-kn-sangraha-v    train        86       0       86       0    0      86
+ind-kn-sangraha-v    heldout       1       0        1       0    0       1
+ind-ml-fw2           train       190       0      190       0    1     189
+ind-ml-fw2           heldout       2       0        2       0    0       2
+ind-mr-fw2           train       115       1      114       0    0     114
+ind-mr-fw2           heldout       1       0        1       0    0       1
+ind-mr-sangraha-v    train       122       0      122       0    0     122
+ind-mr-sangraha-v    heldout       1       0        1       0    0       1
+ind-or-fw2           train       337       0      337       0    0     337
+ind-or-fw2           heldout       3       0        3       0    0       3
+ind-sa-fw2           train        59       0       59       0    0      59
+ind-sa-fw2           heldout       1       0        1       0    0       1
+ind-ta-fw2           train        68       0       68       0    0      68
+ind-ta-fw2           heldout       1       0        1       0    0       1
+ind-ta-sangraha-s    train        43       0       43       0    0      43
+ind-ta-sangraha-s    heldout       1       0        1       0    0       1
+ind-ta-sangraha-v    train        68       0       68       0    0      68
+ind-ta-sangraha-v    heldout       1       0        1       0    0       1
+ind-te-fw2           train        60       4       56       0    1      55
+ind-te-fw2           heldout       1       0        1       0    0       1
+ind-te-sangraha-s    train        48       4       44       0    0      44
+ind-te-sangraha-s    heldout       1       0        1       0    0       1
+ind-te-sangraha-v    train        86       0       86       0    0      86
+ind-te-sangraha-v    heldout       1       0        1       0    0       1
+math-finemath        train       291      18      273       0    3     270
+math-finemath        heldout       3       1        2       0    0       2
+math-megamath        train       176      32      144       0    1     143
+math-megamath        heldout       2       0        2       0    0       2
+sci-finepdfs         train        60       3       57       0    0      57
+sci-finepdfs         heldout       1       0        1       0    0       1
+total                         14,450     344   14,106       0   14  14,092
+{"raw": 14450, "dropped_by_clean": 344, "cleaned": 14106, "removed_by_dedup": 0, "dropped_by_f2": 14, "final": 14092, "shards_written": 86}
+== 4. the shard stage again, same inputs, into another folder
+written  heldout/cadj-commits/part-00000.parquet: 1 shard(s), 8 docs, 3574 tokens, 2.8 s, None MiB peak
+written  heldout/cadj-notebooks/part-00000.parquet: 1 shard(s), 2 docs, 3457 tokens, 2.9 s, None MiB peak
+written  heldout/cadj-stackexchange/part-00000.parquet: 1 shard(s), 4 docs, 4414 tokens, 2.9 s, None MiB peak
+written  heldout/code-cpp/part-00000.parquet: 1 shard(s), 6 docs, 5864 tokens, 2.8 s, None MiB peak
+written  heldout/code-go/part-00000.parquet: 1 shard(s), 8 docs, 6052 tokens, 2.9 s, None MiB peak
+written  heldout/code-java/part-00000.parquet: 1 shard(s), 8 docs, 8139 tokens, 2.8 s, None MiB peak
+written  heldout/code-js-ts/part-00000.parquet: 1 shard(s), 11 docs, 5514 tokens, 2.9 s, None MiB peak
+written  heldout/code-python/part-00000.parquet: 1 shard(s), 7 docs, 4303 tokens, 2.7 s, None MiB peak
+written  heldout/code-rust/part-00000.parquet: 1 shard(s), 6 docs, 17433 tokens, 2.9 s, None MiB peak
+written  heldout/en-dclm/part-00000.parquet: 1 shard(s), 6 docs, 14264 tokens, 2.9 s, None MiB peak
+written  heldout/en-fineweb-edu/part-00000.parquet: 1 shard(s), 7 docs, 4385 tokens, 2.9 s, None MiB peak
+written  heldout/en-nemotroncc/part-00000.parquet: 1 shard(s), 10 docs, 7691 tokens, 2.9 s, None MiB peak
+written  heldout/en-nemotroncc-synth/part-00000.parquet: 1 shard(s), 20 docs, 6164 tokens, 2.8 s, None MiB peak
+written  heldout/ind-bn-fw2/part-00000.parquet: 1 shard(s), 1 docs, 459 tokens, 2.8 s, None MiB peak
+written  heldout/ind-bn-sangraha-v/part-00000.parquet: 1 shard(s), 1 docs, 599 tokens, 2.8 s, None MiB peak
+written  heldout/ind-gu-fw2/part-00000.parquet: 1 shard(s), 2 docs, 452 tokens, 2.9 s, None MiB peak
+written  heldout/ind-hi-fw2/part-00000.parquet: 1 shard(s), 1 docs, 432 tokens, 2.8 s, None MiB peak
+written  heldout/ind-hi-hplt/part-00000.parquet: 1 shard(s), 1 docs, 725 tokens, 2.7 s, None MiB peak
+written  heldout/ind-hi-indiccorp/part-00000.parquet: 1 shard(s), 11 docs, 710 tokens, 2.7 s, None MiB peak
+written  heldout/ind-hi-sangraha-s/part-00000.parquet: 1 shard(s), 1 docs, 109 tokens, 2.8 s, None MiB peak
+written  heldout/ind-hi-sangraha-v/part-00000.parquet: 1 shard(s), 1 docs, 1244 tokens, 2.9 s, None MiB peak
+written  heldout/ind-kn-fw2/part-00000.parquet: 1 shard(s), 1 docs, 289 tokens, 2.8 s, None MiB peak
+written  heldout/ind-kn-sangraha-s/part-00000.parquet: 1 shard(s), 1 docs, 135 tokens, 2.9 s, None MiB peak
+written  heldout/ind-kn-sangraha-v/part-00000.parquet: 1 shard(s), 1 docs, 262 tokens, 2.8 s, None MiB peak
+written  heldout/ind-ml-fw2/part-00000.parquet: 1 shard(s), 2 docs, 608 tokens, 2.7 s, None MiB peak
+written  heldout/ind-mr-fw2/part-00000.parquet: 1 shard(s), 1 docs, 284 tokens, 2.8 s, None MiB peak
+written  heldout/ind-mr-sangraha-v/part-00000.parquet: 1 shard(s), 1 docs, 391 tokens, 2.8 s, None MiB peak
+written  heldout/ind-or-fw2/part-00000.parquet: 1 shard(s), 3 docs, 1710 tokens, 3.2 s, None MiB peak
+written  heldout/ind-sa-fw2/part-00000.parquet: 1 shard(s), 1 docs, 949 tokens, 2.9 s, None MiB peak
+written  heldout/ind-ta-fw2/part-00000.parquet: 1 shard(s), 1 docs, 497 tokens, 3.0 s, None MiB peak
+written  heldout/ind-ta-sangraha-s/part-00000.parquet: 1 shard(s), 1 docs, 176 tokens, 3.0 s, None MiB peak
+written  heldout/ind-ta-sangraha-v/part-00000.parquet: 1 shard(s), 1 docs, 331 tokens, 2.8 s, None MiB peak
+written  heldout/ind-te-fw2/part-00000.parquet: 1 shard(s), 1 docs, 2178 tokens, 3.2 s, None MiB peak
+written  heldout/ind-te-sangraha-s/part-00000.parquet: 1 shard(s), 1 docs, 137 tokens, 3.1 s, None MiB peak
+written  heldout/ind-te-sangraha-v/part-00000.parquet: 1 shard(s), 1 docs, 276 tokens, 3.3 s, None MiB peak
+written  heldout/math-finemath/part-00000.parquet: 1 shard(s), 2 docs, 1576 tokens, 3.0 s, None MiB peak
+written  heldout/math-megamath/part-00000.parquet: 1 shard(s), 2 docs, 6457 tokens, 3.0 s, None MiB peak
+written  heldout/sci-finepdfs/part-00000.parquet: 1 shard(s), 1 docs, 7367 tokens, 2.9 s, None MiB peak
+written  train/cadj-commits/part-00000.parquet: 1 shard(s), 745 docs, 326942 tokens, 4.2 s, None MiB peak
+written  train/cadj-notebooks/part-00000.parquet: 1 shard(s), 155 docs, 337579 tokens, 4.1 s, None MiB peak
+written  train/cadj-stackexchange/part-00000.parquet: 1 shard(s), 412 docs, 357861 tokens, 4.5 s, None MiB peak
+written  train/code-cpp/part-00000.parquet: 1 shard(s), 403 docs, 731794 tokens, 5.9 s, None MiB peak
+written  train/code-cpp/part-00001.parquet: 1 shard(s), 141 docs, 220835 tokens, 3.5 s, None MiB peak
+written  train/code-go/part-00000.parquet: 1 shard(s), 555 docs, 546062 tokens, 5.4 s, None MiB peak
+written  train/code-go/part-00001.parquet: 1 shard(s), 206 docs, 191239 tokens, 3.9 s, None MiB peak
+written  train/code-java/part-00000.parquet: 1 shard(s), 617 docs, 625234 tokens, 5.6 s, None MiB peak
+written  train/code-java/part-00001.parquet: 1 shard(s), 223 docs, 181740 tokens, 3.5 s, None MiB peak
+written  train/code-js-ts/part-00000.parquet: 1 shard(s), 859 docs, 652812 tokens, 5.9 s, None MiB peak
+written  train/code-js-ts/part-00001.parquet: 1 shard(s), 309 docs, 253054 tokens, 3.6 s, None MiB peak
+written  train/code-python/part-00000.parquet: 1 shard(s), 534 docs, 579283 tokens, 5.4 s, None MiB peak
+written  train/code-python/part-00001.parquet: 1 shard(s), 192 docs, 247904 tokens, 3.6 s, None MiB peak
+written  train/code-rust/part-00000.parquet: 1 shard(s), 429 docs, 603162 tokens, 5.4 s, None MiB peak
+written  train/code-rust/part-00001.parquet: 1 shard(s), 152 docs, 221090 tokens, 3.5 s, None MiB peak
+written  train/en-dclm/part-00000.parquet: 1 shard(s), 451 docs, 546407 tokens, 5.4 s, None MiB peak
+written  train/en-dclm/part-00001.parquet: 1 shard(s), 149 docs, 189912 tokens, 3.6 s, None MiB peak
+written  train/en-fineweb-edu/part-00000.parquet: 1 shard(s), 534 docs, 545426 tokens, 5.4 s, None MiB peak
+written  train/en-fineweb-edu/part-00001.parquet: 1 shard(s), 177 docs, 180805 tokens, 3.6 s, None MiB peak
+written  train/en-nemotroncc/part-00000.parquet: 1 shard(s), 649 docs, 455760 tokens, 4.9 s, None MiB peak
+written  train/en-nemotroncc/part-00001.parquet: 1 shard(s), 221 docs, 204749 tokens, 3.7 s, None MiB peak
+written  train/en-nemotroncc-synth/part-00000.parquet: 1 shard(s), 1464 docs, 484167 tokens, 5.6 s, None MiB peak
+written  train/en-nemotroncc-synth/part-00001.parquet: 1 shard(s), 493 docs, 185341 tokens, 3.7 s, None MiB peak
+written  train/ind-bn-fw2/part-00000.parquet: 1 shard(s), 107 docs, 55452 tokens, 3.0 s, None MiB peak
+written  train/ind-bn-sangraha-v/part-00000.parquet: 1 shard(s), 99 docs, 73912 tokens, 3.2 s, None MiB peak
+written  train/ind-gu-fw2/part-00000.parquet: 1 shard(s), 229 docs, 173897 tokens, 3.6 s, None MiB peak
+written  train/ind-hi-fw2/part-00000.parquet: 1 shard(s), 138 docs, 81179 tokens, 3.2 s, None MiB peak
+written  train/ind-hi-hplt/part-00000.parquet: 1 shard(s), 85 docs, 78388 tokens, 3.2 s, None MiB peak
+written  train/ind-hi-indiccorp/part-00000.parquet: 1 shard(s), 1100 docs, 99027 tokens, 3.3 s, None MiB peak
+written  train/ind-hi-sangraha-s/part-00000.parquet: 1 shard(s), 74 docs, 43212 tokens, 3.0 s, None MiB peak
+written  train/ind-hi-sangraha-v/part-00000.parquet: 1 shard(s), 145 docs, 76002 tokens, 3.0 s, None MiB peak
+written  train/ind-kn-fw2/part-00000.parquet: 1 shard(s), 77 docs, 45167 tokens, 2.9 s, None MiB peak
+written  train/ind-kn-sangraha-s/part-00000.parquet: 1 shard(s), 52 docs, 42195 tokens, 2.9 s, None MiB peak
+written  train/ind-kn-sangraha-v/part-00000.parquet: 1 shard(s), 86 docs, 55873 tokens, 3.0 s, None MiB peak
+written  train/ind-ml-fw2/part-00000.parquet: 1 shard(s), 189 docs, 153456 tokens, 3.7 s, None MiB peak
+written  train/ind-mr-fw2/part-00000.parquet: 1 shard(s), 114 docs, 75997 tokens, 3.3 s, None MiB peak
+written  train/ind-mr-sangraha-v/part-00000.parquet: 1 shard(s), 122 docs, 64011 tokens, 3.1 s, None MiB peak
+written  train/ind-or-fw2/part-00000.parquet: 1 shard(s), 337 docs, 156842 tokens, 3.4 s, None MiB peak
+written  train/ind-sa-fw2/part-00000.parquet: 1 shard(s), 59 docs, 245292 tokens, 4.0 s, None MiB peak
+written  train/ind-ta-fw2/part-00000.parquet: 1 shard(s), 68 docs, 54459 tokens, 3.0 s, None MiB peak
+written  train/ind-ta-sangraha-s/part-00000.parquet: 1 shard(s), 43 docs, 44864 tokens, 3.0 s, None MiB peak
+written  train/ind-ta-sangraha-v/part-00000.parquet: 1 shard(s), 68 docs, 40866 tokens, 3.0 s, None MiB peak
+written  train/ind-te-fw2/part-00000.parquet: 1 shard(s), 55 docs, 46186 tokens, 3.0 s, None MiB peak
+written  train/ind-te-sangraha-s/part-00000.parquet: 1 shard(s), 44 docs, 123057 tokens, 3.4 s, None MiB peak
+written  train/ind-te-sangraha-v/part-00000.parquet: 1 shard(s), 86 docs, 86554 tokens, 3.4 s, None MiB peak
+written  train/math-finemath/part-00000.parquet: 1 shard(s), 268 docs, 312285 tokens, 4.1 s, None MiB peak
+written  train/math-megamath/part-00000.parquet: 1 shard(s), 141 docs, 155707 tokens, 3.3 s, None MiB peak
+written  train/sci-finepdfs/part-00000.parquet: 1 shard(s), 57 docs, 293579 tokens, 4.2 s, None MiB peak
+{"written": 86, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 86}
+== 5. byte-identical? (every file of both shard folders)
+517 of 517 files byte-identical; only in one folder: []
+== 6. every manifest carries the frozen values (both folders)
+PASS  1_tokenizer_hash: 10/10 checks
+PASS  2_dictionary: 10/10 checks
+PASS  3_pack_table_rows: 38/38 checks
+PASS  4_licence_rows: 38/38 checks
+PASS  5_mix: 6/6 checks
+PASS  proof_manifests: 87/87 checks
+note: the repository's pack table differs from this one in ['license_source'] for 38 packs (not used by this job)
+freeze_sha256 1b8128fff2c9e4a2d60ec80790cd429a7d59c0901925cbb0dd382f93869fefab -> out\d3_draft\proof\freeze_manifests.json
+PASS  1_tokenizer_hash: 10/10 checks
+PASS  2_dictionary: 10/10 checks
+PASS  3_pack_table_rows: 38/38 checks
+PASS  4_licence_rows: 38/38 checks
+PASS  5_mix: 6/6 checks
+PASS  proof_manifests: 87/87 checks
+note: the repository's pack table differs from this one in ['license_source'] for 38 packs (not used by this job)
+freeze_sha256 1b8128fff2c9e4a2d60ec80790cd429a7d59c0901925cbb0dd382f93869fefab -> out\d3_draft\proof\freeze_manifests_again.json
+== 7. the shard writer's own verification
+verify_shards: 0 problem(s) in out\pipeline\d3-freeze-proof\shards
+== done: all steps passed

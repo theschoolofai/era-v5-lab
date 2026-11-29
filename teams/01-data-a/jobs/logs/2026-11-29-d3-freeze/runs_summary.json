@@ -1,0 +1,420 @@
+{
+ "note": "Every run of the hardened gate (freeze_check.py at this PR's head, after TSAI's second pass), on main f7a893b1, 29 Nov 2026 IST. Two full reports are kept (job_freeze_report.json, proof/freeze_manifests.json); for the others, the pass/fail per item, the first failed checks and the report's sha256.",
+ "runs": [
+  {
+   "run": "the corpus-v1-shaped job config (full report: job_freeze_report.json)",
+   "command": "--run-config job/run.json",
+   "passed": true,
+   "freeze_sha256": "2f1831ba1c8759495df1628802e0556211487989f3e693d7817ff22cdd93ec5c",
+   "report_sha256": "6d4a6b0ba95c5eb56aae0b7a590337f2aad6c0dbb09e113a9fd3bc24a4e9b48e",
+   "items": {
+    "1_tokenizer_hash": {
+     "passed": true,
+     "checks": 11,
+     "failed": []
+    },
+    "2_dictionary": {
+     "passed": true,
+     "checks": 10,
+     "failed": []
+    },
+    "3_pack_table_rows": {
+     "passed": true,
+     "checks": 39,
+     "failed": []
+    },
+    "4_licence_rows": {
+     "passed": true,
+     "checks": 38,
+     "failed": []
+    },
+    "5_mix": {
+     "passed": true,
+     "checks": 7,
+     "failed": []
+    }
+   }
+  },
+  {
+   "run": "the same, second run",
+   "command": "--run-config job/run.json",
+   "passed": true,
+   "freeze_sha256": "2f1831ba1c8759495df1628802e0556211487989f3e693d7817ff22cdd93ec5c",
+   "report_sha256": "6d4a6b0ba95c5eb56aae0b7a590337f2aad6c0dbb09e113a9fd3bc24a4e9b48e",
+   "items": {
+    "1_tokenizer_hash": {
+     "passed": true,
+     "checks": 11,
+     "failed": []
+    },
+    "2_dictionary": {
+     "passed": true,
+     "checks": 10,
+     "failed": []
+    },
+    "3_pack_table_rows": {
+     "passed": true,
+     "checks": 39,
+     "failed": []
+    },
+    "4_licence_rows": {
+     "passed": true,
+     "checks": 38,
+     "failed": []
+    },
+    "5_mix": {
+     "passed": true,
+     "checks": 7,
+     "failed": []
+    }
+   }
+  },
+  {
+   "run": "the same, third run",
+   "command": "--run-config job/run.json",
+   "passed": true,
+   "freeze_sha256": "2f1831ba1c8759495df1628802e0556211487989f3e693d7817ff22cdd93ec5c",
+   "report_sha256": "6d4a6b0ba95c5eb56aae0b7a590337f2aad6c0dbb09e113a9fd3bc24a4e9b48e",
+   "items": {
+    "1_tokenizer_hash": {
+     "passed": true,
+     "checks": 11,
+     "failed": []
+    },
+    "2_dictionary": {
+     "passed": true,
+     "checks": 10,
+     "failed": []
+    },
+    "3_pack_table_rows": {
+     "passed": true,
+     "checks": 39,
+     "failed": []
+    },
+    "4_licence_rows": {
+     "passed": true,
+     "checks": 38,
+     "failed": []
+    },
+    "5_mix": {
+     "passed": true,
+     "checks": 7,
+     "failed": []
+    }
+   }
+  },
+  {
+   "run": "the inputs also given as flags: bound to the run config's",
+   "command": "--run-config job/run.json --tokenizer <the same> --pack-table <the same>",
+   "passed": true,
+   "freeze_sha256": "2f1831ba1c8759495df1628802e0556211487989f3e693d7817ff22cdd93ec5c",
+   "report_sha256": "7fac667600b112f7e52dd22691adaee1ac191ea34ac70cfc9b955f389b08ce36",
+   "items": {
+    "1_tokenizer_hash": {
+     "passed": true,
+     "checks": 12,
+     "failed": []
+    },
+    "2_dictionary": {
+     "passed": true,
+     "checks": 10,
+     "failed": []
+    },
+    "3_pack_table_rows": {
+     "passed": true,
+     "checks": 40,
+     "failed": []
+    },
+    "4_licence_rows": {
+     "passed": true,
+     "checks": 38,
+     "failed": []
+    },
+    "5_mix": {
+     "passed": true,
+     "checks": 7,
+     "failed": []
+    }
+   }
+  },
+  {
+   "run": "the repository's default pack table: the licence-source finding",
+   "command": "--run-config <job/run.json with pack_table = shards/pack_table.json>",
+   "passed": false,
+   "freeze_sha256": "0afe59f8c399e4f602616e8378fa9a108ad8ab0743b8c86004205cbadf0cd39b",
+   "report_sha256": "2013e09d886dd04fe509952f633d0cd7e3a4176de93eb1a563784e316837403a",
+   "items": {
+    "1_tokenizer_hash": {
+     "passed": true,
+     "checks": 11,
+     "failed": []
+    },
+    "2_dictionary": {
+     "passed": true,
+     "checks": 10,
+     "failed": []
+    },
+    "3_pack_table_rows": {
+     "passed": true,
+     "checks": 39,
+     "failed": []
+    },
+    "4_licence_rows": {
+     "passed": false,
+     "checks": 38,
+     "failed": [
+      {
+       "check": "code-go: licence set, equal to approved_inputs.json, licence_usable",
+       "detail": {
+        "empty": [],
+        "differ": [
+         "license_source"
+        ],
+        "licence_usable": true
+       }
+      },
+      {
+       "check": "code-js-ts: licence set, equal to approved_inputs.json, licence_usable",
+       "detail": {
+        "empty": [],
+        "differ": [
+         "license_source"
+        ],
+        "licence_usable": true
+       }
+      },
+      {
+       "check": "code-java: licence set, equal to approved_inputs.json, licence_usable",
+       "detail": {
+        "empty": [],
+        "differ": [
+         "license_source"
+        ],
+        "licence_usable": true
+       }
+      }
+     ]
+    },
+    "5_mix": {
+     "passed": true,
+     "checks": 7,
+     "failed": []
+    }
+   }
+  },
+  {
+   "run": "the 1% trial config",
+   "command": "--run-config jobs/2026-11-28-clean-fix-1pct/run.json",
+   "passed": false,
+   "freeze_sha256": null,
+   "report_sha256": "8f573284c535703dcf6be179e8b5683ab5ffed50245112240771b492f85400d1",
+   "items": {
+    "1_tokenizer_hash": {
+     "passed": false,
+     "checks": 1,
+     "failed": [
+      {
+       "check": "the run config's shard stage names its tokenizer",
+       "detail": {
+        "named": "inputs/sample_1pct/tokenizer.json",
+        "exists": false
+       }
+      }
+     ]
+    },
+    "3_pack_table_rows": {
+     "passed": false,
+     "checks": 1,
+     "failed": [
+      {
+       "check": "the run config's shard stage names its pack table",
+       "detail": {
+        "named": null,
+        "exists": false
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "run": "the committed example shard",
+   "command": "--run-config job/run.json --manifests teams/01-data-a/shards/sample",
+   "passed": false,
+   "freeze_sha256": "2f1831ba1c8759495df1628802e0556211487989f3e693d7817ff22cdd93ec5c",
+   "report_sha256": "da228822ed1cfbf2ce81176b8adbdc8a06375889d1a8308fb6d36a4e459c9191",
+   "items": {
+    "1_tokenizer_hash": {
+     "passed": true,
+     "checks": 11,
+     "failed": []
+    },
+    "2_dictionary": {
+     "passed": true,
+     "checks": 10,
+     "failed": []
+    },
+    "3_pack_table_rows": {
+     "passed": true,
+     "checks": 39,
+     "failed": []
+    },
+    "4_licence_rows": {
+     "passed": true,
+     "checks": 38,
+     "failed": []
+    },
+    "5_mix": {
+     "passed": true,
+     "checks": 7,
+     "failed": []
+    },
+    "proof_manifests": {
+     "passed": false,
+     "checks": 4,
+     "failed": [
+      {
+       "check": "shards_summary.json is there and readable (the shard inventory)",
+       "detail": {
+        "error": "FileNotFoundError"
+       }
+      },
+      {
+       "check": "code-go-train-000000 carries the frozen values",
+       "detail": {
+        "tokenizer_sha256": {
+         "manifest": "15468e66457b43af79f695cbe585c0d03e3cfe7a4a5d04d189dd3c6b9f02ddc3",
+         "frozen": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+        },
+        "dataset_version": {
+         "manifest": "sample",
+         "frozen": "corpus-v1"
+        },
+        "license": {
+         "manifest": null,
+         "frozen": "other (per-file permissive Stack licences; attribution required)"
+        },
+        "license_source": {
+         "manifest": null,
+         "frozen": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "run": "the proof config, before tokenizing",
+   "command": "--run-config proof/run.json",
+   "passed": true,
+   "freeze_sha256": "1b8128fff2c9e4a2d60ec80790cd429a7d59c0901925cbb0dd382f93869fefab",
+   "report_sha256": "29eb7ca0677ae7d633635db79945dcc1e6e0488f1fb080f2fd6efffbeedc2a45",
+   "items": {
+    "1_tokenizer_hash": {
+     "passed": true,
+     "checks": 11,
+     "failed": []
+    },
+    "2_dictionary": {
+     "passed": true,
+     "checks": 10,
+     "failed": []
+    },
+    "3_pack_table_rows": {
+     "passed": true,
+     "checks": 39,
+     "failed": []
+    },
+    "4_licence_rows": {
+     "passed": true,
+     "checks": 38,
+     "failed": []
+    },
+    "5_mix": {
+     "passed": true,
+     "checks": 7,
+     "failed": []
+    }
+   }
+  },
+  {
+   "run": "the proof's shards (full report: proof/freeze_manifests.json)",
+   "command": "--run-config proof/run.json --manifests out/pipeline/d3-freeze-proof/shards",
+   "passed": true,
+   "freeze_sha256": "1b8128fff2c9e4a2d60ec80790cd429a7d59c0901925cbb0dd382f93869fefab",
+   "report_sha256": "6aa2f1c60dbefd69af112dc58d36c98071f8f1e4e2525c984ef5f19285ca8ae6",
+   "items": {
+    "1_tokenizer_hash": {
+     "passed": true,
+     "checks": 11,
+     "failed": []
+    },
+    "2_dictionary": {
+     "passed": true,
+     "checks": 10,
+     "failed": []
+    },
+    "3_pack_table_rows": {
+     "passed": true,
+     "checks": 39,
+     "failed": []
+    },
+    "4_licence_rows": {
+     "passed": true,
+     "checks": 38,
+     "failed": []
+    },
+    "5_mix": {
+     "passed": true,
+     "checks": 7,
+     "failed": []
+    },
+    "proof_manifests": {
+     "passed": true,
+     "checks": 93,
+     "failed": []
+    }
+   }
+  },
+  {
+   "run": "the proof's second shard run",
+   "command": "--run-config proof/run.json --manifests <the second shard run's folder>",
+   "passed": true,
+   "freeze_sha256": "1b8128fff2c9e4a2d60ec80790cd429a7d59c0901925cbb0dd382f93869fefab",
+   "report_sha256": "d20a63ea3d64a9a88f1daac84130f5d40710ad1c2c40d5dd8043f4369820db41",
+   "items": {
+    "1_tokenizer_hash": {
+     "passed": true,
+     "checks": 11,
+     "failed": []
+    },
+    "2_dictionary": {
+     "passed": true,
+     "checks": 10,
+     "failed": []
+    },
+    "3_pack_table_rows": {
+     "passed": true,
+     "checks": 39,
+     "failed": []
+    },
+    "4_licence_rows": {
+     "passed": true,
+     "checks": 38,
+     "failed": []
+    },
+    "5_mix": {
+     "passed": true,
+     "checks": 7,
+     "failed": []
+    },
+    "proof_manifests": {
+     "passed": true,
+     "checks": 93,
+     "failed": []
+    }
+   }
+  }
+ ]
+}

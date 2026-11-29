@@ -1,0 +1,17 @@
+$ python -I teams/01-data-a/dedup/minhash_overlap.py --config teams/01-data-a/ke2/r3_near_dup.json   (Windows 11, 4 workers)
+step 1: 9 parts (0 reused from work/), 2117.1s
+step 3: 153521 word (representative) and 16939 code candidate pairs, 8.8s
+documents_all 254991; qualifying pairs: H2 23 (all train x train); wall 2141.9 s; peak_rss_mb null (measured on Linux and macOS only)
+
+$ python3 -B teams/01-data-a/ke2/heldout_code.py --packs <the raw sample-v0 packs> --out out/ke2_r3_v6 --near-dups out/ke2_r3_nd/overlap   (Linux, 2 cores)
+part-00000.parquet: 701/701 dropped=1 errors=0
+code__python: 718 held-out docs -> 700 (3.28 MB): 0 in train, 0 near copies of train, 17 dropped and 413 fixed by the cleaner, 1 dropped by F2
+part-00000.parquet: 1000/1145 dropped=3 errors=0
+part-00000.parquet: 1145/1145 dropped=3 errors=0
+code__js-ts: 1234 held-out docs -> 1142 (3.25 MB): 0 in train, 0 near copies of train, 89 dropped and 638 fixed by the cleaner, 3 dropped by F2
+part-00000.parquet: 607/607 dropped=1 errors=0
+code__cpp: 613 held-out docs -> 606 (3.63 MB): 0 in train, 0 near copies of train, 6 dropped and 430 fixed by the cleaner, 1 dropped by F2
+2,448 docs, 10.16 MB, 27.6 s -> out/ke2_r3_v6
+real	0m27.954s
+user	0m16.978s
+sys	0m1.244s
