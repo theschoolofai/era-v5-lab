@@ -1,7 +1,7 @@
 {
  "rows": 16000,
- "bytes": 1325535,
- "sha256": "1f062843d07b173dfbd6c69f9f68a4f8c4ecdf4cb5550a414bdc7124e10428ff",
+ "bytes": 1473291,
+ "sha256": "cbd0cb76d3e0c08762687de7cb691df8b3d5f1966d8a2ea82041a3b7f04caf18",
  "pool_entities": {
   "person": 61524,
   "org": 7502,
@@ -32,6 +32,18 @@
  },
  "bengali_forms_seen_in_sample": 1774,
  "bengali_forms_unseen_in_sample": 6226,
+ "picked_types_after_event_retag": {
+  "event": 53,
+  "name_word": 3000,
+  "org": 1000,
+  "person": 2000,
+  "place": 1947
+ },
+ "latin_is_spelling_false_entities": {
+  "event": 47,
+  "org": 234,
+  "place": 588
+ },
  "seed": 20261129,
  "inputs": {
   "aksharantar_zip_sha256": "4ab6edcc6ab556040d8f43ee75eec73cc25af0cf72d09e4650dab26b196d5fe7",
@@ -65,7 +77,8 @@
    "org_Q46970": "77b374fbd30e4498773df0330cc836170bda48844fde912f5f172aabddf8e5a2",
    "org_Q215380": "7a768ab7d04d80d62e1ff26e59949c08d2c39e4769be73dc8a4ce9167061e943",
    "org_Q2001305": "e25996f9eba6f8b0d42dab4edfc0dfb5cdc69e744f0c973628f2f852e2980c8e",
-   "place": "aeaeca84d8d8b7b0cc5f57c107f212fd9937a08c2167174ce15bb73ea28f29a0"
+   "place": "aeaeca84d8d8b7b0cc5f57c107f212fd9937a08c2167174ce15bb73ea28f29a0",
+   "event_Q1190554": "9065ef41f4811643249fd3a88d7569bc008e143ceb4cc9406f20d60cd9c1a16d"
   }
  }
 }

@@ -22,8 +22,14 @@ Output CSV columns: KE2's six (name,lang,script,type,source,licence), then
   region           in_bd / other (Wikidata); blank for Aksharantar
   count_bn_sample  how often the Bengali form occurs as whole words in the two bn raw packs of sample v0
                    (ind-bn-fw2, ind-bn-sangraha-v), so KE2 can pick seen and unseen names; blank on Latin rows
+  latin_is_spelling  "false" when the Latin form holds a generic English word that the Bengali form translates (see
+                   GENERIC and latin_is_spelling()), else "true"; the same value on both rows of an entity or pair.
+                   KE2 keeps only the "true" rows when it needs spelling pairs.
   lang/script: bn/Beng for the Bengali form, en/Latn for Wikidata's English label, bn/Latn for Aksharantar's
-  Latin spelling. type: person / place / org (Wikidata), name_word (Aksharantar).
+  Latin spelling. type: person / place / org / event (Wikidata), name_word (Aksharantar). event = a Wikidata item
+  that the place query returned but that is an occurrence (war, battle, attack, festival; see event_query()); the
+  retag happens after the sampling, so no name changes.
+  licence: CC0-1.0 for Wikidata; "CC0-1.0 (inferred)" for Aksharantar (its card does not name its Wikidata pairs).
 
 Filters: labels are NFC with single spaces. A Bengali form is kept only if every letter is in the Bengali block, it
 has no ৰ / ৱ (Assamese letters), no digit and no "(...)" disambiguator; a Latin form only if its letters are Latin
@@ -60,6 +66,7 @@ import pyarrow.parquet as pq
 import regex
 
 ENDPOINT = "https://query.wikidata.org/sparql"
+QLEVER = "https://qlever.dev/api/wikidata"             # QLever's copy of Wikidata: the event query runs there
 USER_AGENT = "era-v5-lab-data-b/0.1 (course project; python urllib)"
 AKSHARANTAR_REV = "e418c1fc928d9f5393af33268472cf20c1891be8"
 BN_WIKI = "<https://bn.wikipedia.org/>"
@@ -74,6 +81,7 @@ ORG_CLASSES = {
 }
 SAMPLE = {"person": 2000, "place": 2000, "org": 1000}   # entities per type; up to half from region in_bd
 AK_SAMPLE = 3000                                        # Aksharantar Wikidata-mined pairs
+AK_LICENCE = "CC0-1.0 (inferred)"                       # the card does not name the Wikidata-mined pairs; see the md
 SEED = 20261129
 
 SPLIT = regex.compile(r"[\s\p{P}\p{S}]+")
@@ -101,6 +109,112 @@ def region_query(prop):
 }}"""
 
 
+# Classes that make an item a structure, a line or a style, not an event, although Wikidata's class tree puts them
+# under "occurrence" (Q1190554): architectural structure, building, rapid transit (system and line), bazaar, town
+# panchayat, proposed tower, art movement, museum.
+NOT_EVENT = "wd:Q811979 wd:Q41176 wd:Q5503 wd:Q15079663 wd:Q219760 wd:Q7130304 wd:Q124835105 wd:Q968159 wd:Q33506"
+
+
+def event_query():
+    """Items with coordinates and a bn.wikipedia article that are an occurrence and not a structure (run on QLever)."""
+    return f"""PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX schema: <http://schema.org/>
+SELECT DISTINCT ?item WHERE {{
+ ?item wdt:P625 ?coord. FILTER NOT EXISTS {{ ?item wdt:P31 wd:Q5 }}
+ ?a schema:about ?item; schema:isPartOf {BN_WIKI}.
+ ?item wdt:P31/wdt:P279* wd:Q1190554.
+ FILTER NOT EXISTS {{ ?item wdt:P31/wdt:P279* ?s. VALUES ?s {{ {NOT_EVENT} }} }}
+}}"""
+
+
+# Generic English words (a plural is reduced to the singular before the lookup) with the Bengali words that translate them. A
+# Latin form with such a word AND a Bengali form that holds one of its Bengali words is a translation, not a
+# spelling: White Horse Temple / শুভ্রাশ্ব মন্দির. A word that Bengali spells out (station / স্টেশন, club / ক্লাব,
+# bank / ব্যাংক, union / ইউনিয়ন, stadium / স্টেডিয়াম, park / পার্ক) is not listed: its pair is a spelling.
+_G = {
+    "temple": "মন্দির", "mosque": "মসজিদ", "church": "গির্জা গীর্জা", "tomb": "সমাধি কবর",
+    "mausoleum": "সমাধিসৌধ", "cemetery": "কবরস্থান", "palace": "প্রাসাদ", "fort": "দুর্গ", "castle": "দুর্গ",
+    "university": "বিশ্ববিদ্যালয়", "college": "মহাবিদ্যালয়", "school": "বিদ্যালয়", "institute": "প্রতিষ্ঠান শিক্ষালয়",
+    "council": "পরিষদ", "party": "দল", "association": "সমিতি সংঘ", "society": "সমিতি", "hospital": "হাসপাতাল",
+    "library": "গ্রন্থাগার পাঠাগার", "museum": "জাদুঘর সংগ্রহালয়", "court": "আদালত", "prison": "কারাগার",
+    "airport": "বিমানবন্দর", "port": "বন্দর", "harbour": "বন্দর", "bridge": "সেতু", "tunnel": "সুড়ঙ্গ",
+    "dam": "বাঁধ", "canal": "খাল", "lighthouse": "বাতিঘর", "gate": "তোরণ ফটক", "building": "ভবন",
+    "memorial": "স্মৃতিসৌধ স্মারক", "monument": "স্মৃতিস্তম্ভ", "square": "চত্বর", "market": "বাজার",
+    "garden": "বাগান উদ্যান", "zoo": "চিড়িয়াখানা", "sanctuary": "অভয়ারণ্য", "forest": "বন", "reservoir": "জলাধার",
+    "river": "নদী", "lake": "হ্রদ", "sea": "সাগর সমুদ্র", "ocean": "মহাসাগর", "bay": "উপসাগর", "gulf": "উপসাগর",
+    "island": "দ্বীপ দ্বীপপুঞ্জ", "peninsula": "উপদ্বীপ", "mountain": "পর্বত পাহাড় পর্বতমালা", "mount": "পর্বত পাহাড়",
+    "valley": "উপত্যকা", "fall": "জলপ্রপাত", "waterfall": "জলপ্রপাত", "desert": "মরুভূমি",
+    "district": "জেলা", "province": "প্রদেশ", "state": "রাজ্য রাষ্ট্র", "municipality": "পৌরসভা",
+    "city": "শহর নগর", "town": "শহর", "village": "গ্রাম", "division": "বিভাগ", "region": "অঞ্চল",
+    "constituency": "কেন্দ্র নির্বাচনী",
+    "war": "যুদ্ধ গৃহযুদ্ধ", "battle": "যুদ্ধ আক্রমণ", "siege": "অবরোধ বিজয়", "conquest": "বিজয়",
+    "campaign": "অভিযান যুদ্ধ", "sack": "লুণ্ঠন",
+    "invasion": "আক্রমণ অভিযান", "operation": "অভিযান", "offensive": "আক্রমণ", "massacre": "হত্যাকাণ্ড গণহত্যা",
+    "attack": "হামলা আক্রমণ", "bombing": "বিস্ফোরণ হামলা", "shooting": "গুলি গুলিবর্ষণ",
+    "assassination": "হত্যা হত্যাকাণ্ড", "killing": "হত্যা হত্যাকাণ্ড", "death": "মৃত্যু হত্যাকাণ্ড",
+    "festival": "উৎসব", "fair": "মেলা পুস্তকমেলা", "agreement": "চুক্তি",
+    "declaration": "ঘোষণা",
+    "national": "জাতীয়", "international": "আন্তর্জাতিক", "government": "সরকারি সরকার", "central": "কেন্দ্রীয়",
+    "high": "উচ্চ", "girl": "বালিকা", "boy": "বালক", "woman": "মহিলা নারী", "science": "বিজ্ঞান",
+    "technology": "প্রযুক্তি", "agricultural": "কৃষি", "education": "শিক্ষা", "educational": "শিক্ষা",
+    "research": "গবেষণা", "development": "উন্নয়ন", "welfare": "কল্যাণ", "royal": "রাজকীয়", "great": "মহান",
+    "new": "নতুন নূতন", "old": "পুরাতন পুরনো", "north": "উত্তর", "south": "দক্ষিণ", "east": "পূর্ব", "west": "পশ্চিম",
+    "geography": "ভূগোল", "team": "দল", "nuclear": "পারমাণবিক পরমাণু", "power": "বিদ্যুৎ", "plant": "কেন্দ্র",
+    "authority": "কর্তৃপক্ষ", "department": "বিভাগ", "empire": "সাম্রাজ্য", "republic": "প্রজাতন্ত্র",
+    "movement": "আন্দোলন", "corporation": "নিগম", "kingdom": "রাজ্য রাজ্যের", "ministry": "মন্ত্রণালয়",
+    "board": "পর্ষদ", "revolutionary": "বিপ্লবী", "democratic": "গণতান্ত্রিক", "socialist": "সমাজতান্ত্রিক",
+    "labour": "শ্রমিক", "cooperative": "সমবায়", "daily": "দৈনিক", "weekly": "সাপ্তাহিক", "youth": "যুব",
+    "health": "স্বাস্থ্য", "environment": "পরিবেশ", "engineering": "প্রকৌশল", "law": "আইন", "culture": "সংস্কৃতি",
+    "literature": "সাহিত্য", "history": "ইতিহাস", "sport": "ক্রীড়া", "hill": "পাহাড় টিলা", "monastery": "মঠ",
+    "red": "লাল", "blue": "নীল", "white": "সাদা শুভ্র", "black": "কালো", "green": "সবুজ", "golden": "সোনালি স্বর্ণ",
+}
+GENERIC = {en: tuple(bn.split()) for en, bn in _G.items()}
+BN_SUFFIXES = ("", "র", "ের", "ে", "য়", "য়ের", "তে", "কে", "ও")   # case endings a Bengali word may carry
+COMPOUND_END = {"মন্দির", "মসজিদ", "যুদ্ধ"}            # these also count at the end of a compound: কালীমন্দির, শিবমন্দির
+NOT_PLURAL = {"news"}                                  # "news" is not the plural of "new"
+IRREGULAR = {"women": "woman", "men": "man", "children": "child"}
+
+
+def _singulars(t):
+    """The word itself and its possible singulars: women -> woman, universities -> university, churches -> church,
+    mosques -> mosque."""
+    out = [t]
+    if t in IRREGULAR:
+        out.append(IRREGULAR[t])
+    elif t not in NOT_PLURAL:
+        if t.endswith("ies"):
+            out.append(t[:-3] + "y")
+        if t.endswith("es"):
+            out.append(t[:-2])
+        if t.endswith("s"):
+            out.append(t[:-1])
+    return out
+
+
+def _latin_generic(en):
+    out = []
+    for t in regex.findall(r"[a-z]+", en.lower()):
+        for k in _singulars(t):
+            if k in GENERIC:
+                out.append(k)
+                break
+    return out
+
+
+def latin_is_spelling(bn, en):
+    """False when the Latin form holds a generic English word (GENERIC) whose Bengali word is in the Bengali form."""
+    bn_words = set(w for w in SPLIT.split(unicodedata.normalize("NFC", bn)) if w)
+    for g in _latin_generic(en):
+        for stem in GENERIC[g]:
+            if stem in COMPOUND_END:
+                if any(w.endswith(stem + suf) for w in bn_words for suf in BN_SUFFIXES):
+                    return False
+            elif any(stem + suf in bn_words for suf in BN_SUFFIXES):
+                return False
+    return True
+
+
 def queries():
     q = {"person": label_query("?item wdt:P31 wd:Q5."),
          "place": label_query("?item wdt:P625 ?coord. FILTER NOT EXISTS { ?item wdt:P31 wd:Q5 }"),
@@ -108,12 +222,13 @@ def queries():
          "region_P17": region_query("P17")}
     for qid in ORG_CLASSES:
         q[f"org_{qid}"] = label_query(f"?item wdt:P31 wd:{qid}.")
+    q["event_Q1190554"] = event_query()
     return q
 
 
-def run_query(text, tries=4):
+def run_query(text, tries=4, endpoint=ENDPOINT):
     data = urllib.parse.urlencode({"query": text}).encode()
-    req = urllib.request.Request(ENDPOINT, data=data, headers={
+    req = urllib.request.Request(endpoint, data=data, headers={
         "User-Agent": USER_AGENT, "Accept": "application/sparql-results+json"})
     for k in range(tries):
         try:
@@ -127,11 +242,11 @@ def run_query(text, tries=4):
             time.sleep(wait)
 
 
-def cached(cache, name, text):
+def cached(cache, name, text, endpoint=ENDPOINT):
     path = cache / f"{name}.json"
     if not path.exists():
         t = time.time()
-        raw = run_query(text)
+        raw = run_query(text, endpoint=endpoint)
         path.write_bytes(raw)
         print(f"  {name}: fetched in {time.time() - t:.1f}s")
         time.sleep(2)                                   # be gentle with the public endpoint
@@ -226,7 +341,9 @@ def wikidata_entities(cache):
     by_type["place"] = {k: v for k, v in collect(rows).items() if k not in by_type["org"]}
     kept = set().union(*by_type.values())
     drops.update(reason for qid, reason in bad.items() if qid not in kept)
-    return by_type, region, shas, dict(sorted(drops.items()))
+    rows, shas["event_Q1190554"] = cached(cache, "event_Q1190554", q["event_Q1190554"], QLEVER)
+    events = {r["item"]["value"].rsplit("/", 1)[1] for r in rows}
+    return by_type, region, shas, dict(sorted(drops.items())), events
 
 
 def sample_entities(by_type, region):
@@ -274,7 +391,7 @@ def main():
     a = ap.parse_args()
     a.cache.mkdir(parents=True, exist_ok=True)
 
-    by_type, region, shas, drops = wikidata_entities(a.cache)
+    by_type, region, shas, drops, events = wikidata_entities(a.cache)
     picked = sample_entities(by_type, region)
     ak, ak_pool = aksharantar_pairs(a.aksharantar_zip)
 
@@ -286,15 +403,18 @@ def main():
         for qid in picked[t]:
             bn, en, sl = by_type[t][qid]
             reg = "in_bd" if qid in region else "other"
-            rows.append([bn, "bn", "Beng", t, "wikidata", "CC0-1.0", qid, sl, reg, counts[bn]])
-            rows.append([en, "en", "Latn", t, "wikidata", "CC0-1.0", qid, sl, reg, ""])
+            ty = "event" if t == "place" and qid in events else t       # retag after the sampling: no name changes
+            spell = str(latin_is_spelling(bn, en)).lower()
+            rows.append([bn, "bn", "Beng", ty, "wikidata", "CC0-1.0", qid, sl, reg, counts[bn], spell])
+            rows.append([en, "en", "Latn", ty, "wikidata", "CC0-1.0", qid, sl, reg, "", spell])
     for uid, bn, lat in ak:
-        rows.append([bn, "bn", "Beng", "name_word", "aksharantar:Wikidata", "CC0-1.0", uid, "", "", counts[bn]])
-        rows.append([lat, "bn", "Latn", "name_word", "aksharantar:Wikidata", "CC0-1.0", uid, "", "", ""])
+        rows.append([bn, "bn", "Beng", "name_word", "aksharantar:Wikidata", AK_LICENCE, uid, "", "", counts[bn], "true"])
+        rows.append([lat, "bn", "Latn", "name_word", "aksharantar:Wikidata", AK_LICENCE, uid, "", "", "", "true"])
 
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
-    w.writerow(["name", "lang", "script", "type", "source", "licence", "id", "sitelinks", "region", "count_bn_sample"])
+    w.writerow(["name", "lang", "script", "type", "source", "licence", "id", "sitelinks", "region", "count_bn_sample",
+                "latin_is_spelling"])
     w.writerows(rows)
     data = buf.getvalue().encode("utf-8")
     a.out.write_bytes(data)
@@ -313,13 +433,15 @@ def main():
         "aksharantar_pairs": {"pool": ak_pool, "picked": len(ak)},
         "bengali_forms_seen_in_sample": sum(1 for r in beng if r[9] > 0),
         "bengali_forms_unseen_in_sample": sum(1 for r in beng if r[9] == 0),
+        "picked_types_after_event_retag": dict(sorted(collections.Counter(r[3] for r in rows if r[2] == "Beng").items())),
+        "latin_is_spelling_false_entities": dict(sorted(collections.Counter(r[3] for r in beng if r[10] == "false").items())),
         "seed": SEED,
         "inputs": {"aksharantar_zip_sha256": file_sha(a.aksharantar_zip), "aksharantar_rev": AKSHARANTAR_REV,
                    "bn_parts_sha256": {p.parent.name: file_sha(p) for p in a.bn_parts},
                    "wikidata_query_sha256": shas},
     }
     a.summary.write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print(json.dumps({k: summary[k] for k in list(summary)[:10]}, ensure_ascii=False))
+    print(json.dumps({k: v for k, v in summary.items() if k != "inputs"}, ensure_ascii=False))   # inputs: in the json
 
 
 if __name__ == "__main__":
