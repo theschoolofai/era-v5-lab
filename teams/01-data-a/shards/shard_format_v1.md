@@ -237,6 +237,19 @@ corpus-v1/
   found); the manifest and the shard do not. The latest row for a shard wins.
 - **A run pins its shard list:** the admitted shards at the start of a run, as `<payload_sha256>  <shard_id>` lines. Its
   sha256 is the `manifest` in the loader state (G7's loader contract), so a resume on another list is refused.
+  **Proposed (D4, for G7's sign-off):** the run pins its mix file instead, which holds the train and validation shard
+  lists (both hashes) and everything else that decides a row, and `manifest` is the mix file's sha256, so a resume on
+  another list or on the same shards with other weights is refused.
+
+## Mix (D4)
+
+A mix (lane weights, repeats per pack, the validation shards) is its own file, `mix-v1`, written by
+`mix/make_mix.py` from a spec and the shard folders; the shard manifests are not changed, they carry what a mix selects
+on (`pack_id`, `capability_lane`, `split`, `token_count`, `payload_sha256`, `tokenizer_sha256`). A new mix is a new mix
+file over the same shards. `mix/mix_loader.py` applies it at read time: every row is a function of its global number
+(lane and pack in due order, window by a keyed permutation per epoch), and `MixLoader` passes `ckpt/loader_contract.py`.
+Mix files sit beside the release, not in it: `SHA256SUMS` does not change for a new mix. Format, rules and sampler:
+`mix/mix_design.md`; evidence: `jobs/logs/2026-11-30-d4-mix/`.
 
 ## Kept outside the manifest
 
@@ -245,7 +258,8 @@ corpus-v1/
 | Document IDs, source IDs, per-document language and provenance | `<shard_id>.docs.parquet` |
 | Docs left out by the writer, dedup, contamination and held-out overlap results | quality report |
 | License and admission status | `admission.jsonl` |
-| Sequence length, mixture weights, curriculum | training config |
+| Sequence length, mixture weights, repeats per pack, which validation shards | the mix file (`mix/mix_design.md`) |
+| Curriculum, phases | training config |
 | OPUS accept/reject decisions | OPUS records |
 | Samples consumed per step, resume position | training ledger and checkpoint (G7) |
 | Cache location, scheduling | runtime |
@@ -258,14 +272,16 @@ corpus-v1/
    `V5_VERIFY_MODE=head` (the store's checksum at upload) is enough for data too, or a full sha256 at load.
 3. **The loader contract.** The loader state is one global offset, the skip list and `manifest` = the sha256 of the run's
    shard list. Teams 01/02 own the loader and run `ckpt/loader_contract.py` on it. Agree that the shard list format above is
-   what `manifest` hashes.
+   what `manifest` hashes. D4 proposes the mix file's sha256 instead ("Dataset level" above).
 4. **A shard revoked mid-run.** Removing it changes the shard list, so a resume is refused (`DataManifestError`). Is
    the answer a new branch on the new list, or the skip list?
 5. **The global sampler.** How a global offset maps to (shard, document, window) at any world size, so a resharded resume gives
-   the same global batch (`_reshard_check`). Who owns the sampler: Data or G7?
+   the same global batch (`_reshard_check`). Who owns the sampler: Data or G7? D4 proposes Data: `mix/mix_loader.py`
+   (`Plan.rows`, global row to shard and offset, windows of `seq_len + 1` tokens), with G6's fast loader reading the rows
+   it names.
 6. **The ledger.** Whether the training ledger logs `(shard_id, document range)` per step, or only the offset (the sampler then replays it).
 
 ## Not done yet
 
 - The release's `SHA256SUMS` and `admission.jsonl`, and the release folder layout (`<pack>/<split>/`; shards are written flat for now).
-- The loader and its run of `ckpt/loader_contract.py`.
+- G6's fast loader on a mix. `mix/mix_loader.py`'s `MixLoader` is the plain one; it passes `ckpt/loader_contract.py`.

@@ -1,0 +1,45 @@
+mix smoke-example-a: 1,464 rows of 2048 tokens (2,998,272 of the 3,000,000 budget), max_epochs 4, seed 20261201
+
+| Pack | Lane | Share | Rows | Windows | Epochs | Shards |
+|---|---|---:|---:|---:|---:|---:|
+| code-cpp | code | 6.0411% | 89 | 103 | 0.8641 | 1 |
+| code-go | code | 2.4633% | 36 | 42 | 0.8571 | 1 |
+| code-java | code | 2.2287% | 33 | 38 | 0.8684 | 1 |
+| code-js-ts | code | 1.5836% | 23 | 27 | 0.8519 | 1 |
+| code-python | code | 3.2845% | 48 | 56 | 0.8571 | 1 |
+| code-rust | code | 4.3988% | 64 | 75 | 0.8533 | 1 |
+| cadj-commits | code-adjacent | 0.6289% | 9 | 20 | 0.45 | 1 |
+| cadj-notebooks | code-adjacent | 2.9560% | 43 | 94 | 0.4574 | 1 |
+| cadj-stackexchange | code-adjacent | 1.4151% | 21 | 45 | 0.4667 | 1 |
+| en-dclm | english | 20.8485% | 305 | 86 | 3.5465 | 1 |
+| en-fineweb-edu | english | 9.4545% | 139 | 39 | 3.5641 | 1 |
+| en-nemotroncc | english | 6.3030% | 92 | 26 | 3.5385 | 1 |
+| en-nemotroncc-synth | english | 3.3939% | 50 | 14 | 3.5714 | 1 |
+| ind-bn-fw2 | indic | 0.2677% | 4 | 26 | 0.1538 | 1 |
+| ind-bn-sangraha-v | indic | 0.3398% | 5 | 33 | 0.1515 | 1 |
+| ind-gu-fw2 | indic | 0.2677% | 4 | 26 | 0.1538 | 1 |
+| ind-hi-fw2 | indic | 0.3192% | 5 | 31 | 0.1613 | 1 |
+| ind-hi-hplt | indic | 0.3912% | 6 | 38 | 0.1579 | 1 |
+| ind-hi-indiccorp | indic | 0.0309% | 0 | 3 | 0.0 | 1 |
+| ind-hi-sangraha-s | indic | 0.2780% | 4 | 27 | 0.1481 | 1 |
+| ind-hi-sangraha-v | indic | 0.2574% | 4 | 25 | 0.16 | 1 |
+| ind-kn-fw2 | indic | 0.2986% | 4 | 29 | 0.1379 | 1 |
+| ind-kn-sangraha-s | indic | 0.4839% | 7 | 47 | 0.1489 | 1 |
+| ind-kn-sangraha-v | indic | 0.3398% | 5 | 33 | 0.1515 | 1 |
+| ind-ml-fw2 | indic | 0.3501% | 5 | 34 | 0.1471 | 1 |
+| ind-mr-fw2 | indic | 0.3192% | 5 | 31 | 0.1613 | 1 |
+| ind-mr-sangraha-v | indic | 0.3089% | 5 | 30 | 0.1667 | 1 |
+| ind-or-fw2 | indic | 0.2162% | 3 | 21 | 0.1429 | 1 |
+| ind-sa-fw2 | indic | 1.3076% | 19 | 127 | 0.1496 | 1 |
+| ind-ta-fw2 | indic | 0.3192% | 5 | 31 | 0.1613 | 1 |
+| ind-ta-sangraha-s | indic | 0.3501% | 5 | 34 | 0.1471 | 1 |
+| ind-ta-sangraha-v | indic | 0.2986% | 4 | 29 | 0.1379 | 1 |
+| ind-te-fw2 | indic | 0.4839% | 7 | 47 | 0.1489 | 1 |
+| ind-te-sangraha-s | indic | 0.4942% | 7 | 48 | 0.1458 | 1 |
+| ind-te-sangraha-v | indic | 0.2780% | 4 | 27 | 0.1481 | 1 |
+| math-finemath | math | 6.0000% | 88 | 51 | 1.7255 | 1 |
+| math-megamath | math | 6.0000% | 88 | 51 | 1.7255 | 1 |
+| sci-finepdfs | science | 15.0000% | 219 | 305 | 0.718 | 1 |
+
+validation: 38 shards, 2,974,658 tokens (not sampled into training)
+make_mix: wrote teams/01-data-a/jobs/logs/2026-11-30-d4-mix/mix_a.json (38 packs, 1,464 rows; sha256 3edd4537e5a21472c347bb9e84dd9280ac252e169b6207f0f3456ef3ef0fb814)

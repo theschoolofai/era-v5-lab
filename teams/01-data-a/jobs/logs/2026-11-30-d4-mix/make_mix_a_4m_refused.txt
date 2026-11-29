@@ -1,0 +1,1 @@
+make_mix: refused: above max_epochs: en-dclm (english): 407 rows, 4.73 epochs (max 4); 32,256 unique tokens short; en-fineweb-edu (english): 185 rows, 4.74 epochs (max 4); 14,848 unique tokens short; en-nemotroncc (english): 123 rows, 4.73 epochs (max 4); 9,728 unique tokens short; en-nemotroncc-synth (english): 66 rows, 4.71 epochs (max 4); 5,120 unique tokens short

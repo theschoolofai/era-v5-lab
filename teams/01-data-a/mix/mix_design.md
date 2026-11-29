@@ -14,7 +14,8 @@ out. So:
 - **The shard manifest carries the selectors** (unchanged, no new field).
 - **A mix file (`mix-v1`) carries the mix**: the dataset-level manifest of one training run. It names every shard it
   uses by `shard_id` and `payload_sha256`, gives the lane weights, and records the repeats per pack that follow from
-  them. It sits next to the release's `SHA256SUMS` and `admission.jsonl` ("Dataset level" in `shard_format_v1.md`).
+  them. It sits beside the release ("Dataset level" in `shard_format_v1.md`), not in it: a new mix does not change the
+  release's `SHA256SUMS`.
 - **The loader reads the mix file and the manifests it names**, checks each named shard against its manifest, and
   samples at read time. A new mix is a new mix file; no shard, index or manifest is touched.
 
@@ -148,9 +149,10 @@ seed or `seq_len` give other batches, so a resume on another mix must be refused
 
 ## Evidence (smoke shards)
 
-On the 38 + 38 smoke shards of the `split: all` run: `make_mix.py` with an example spec (illustrative weights, not a
-proposal), the resolved table, the realized lane shares and epochs over all rows against the planned ones, the loader
-contract passing, and a second mix with other weights on the same, unchanged shards.
+`jobs/logs/2026-11-30-d4-mix/`: on the 38 + 38 smoke shards of the `split: all` run, two mixes with illustrative weights
+(not a proposal), the resolved tables, a mix refused above `max_epochs`, the realized lane shares and reads over all rows
+against the planned ones, the loader contract passing for both, a resume on the other mix refused, and the 458 shard
+files byte-identical before and after.
 
 ## Who reads what (Data and G6)
 
@@ -182,3 +184,5 @@ test runs on.
 
 - G7: the `manifest` proposal (above), and who owns the sampler (G7 open item 5).
 - G6: whether their loader calls `Plan.rows`, or reads through `MixLoader`.
+- Data B's split of the Indic share by language (`teams/02-data-b/mix/indic_share_v1.md`) can be given as `packs`
+  weights inside the Indic lane; a spec field that takes a share per pack directly is not built.

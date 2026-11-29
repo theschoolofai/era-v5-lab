@@ -1,0 +1,28 @@
+{
+ "a": {
+  "manifest": "3edd4537e5a21472c347bb9e84dd9280ac252e169b6207f0f3456ef3ef0fb814",
+  "verify_full": "passed",
+  "batch_shape": [
+   64,
+   2049
+  ],
+  "dtype": "torch.int64",
+  "loader_contract_problems": []
+ },
+ "b": {
+  "manifest": "b4d6374e128bbed266ae7b78d4bcf7b5e90adab6651b7f23a75d3f42597b8414",
+  "verify_full": "passed",
+  "batch_shape": [
+   64,
+   2049
+  ],
+  "dtype": "torch.int64",
+  "loader_contract_problems": []
+ },
+ "resume_a_state_on_b": "refused: loader state of another mix (3edd4537e5a21472...), not this one (b4d6374e128bbed2...)",
+ "state_after_one_batch": {
+  "offset": 64,
+  "skip": [],
+  "manifest": "3edd4537e5a21472c347bb9e84dd9280ac252e169b6207f0f3456ef3ef0fb814"
+ }
+}
