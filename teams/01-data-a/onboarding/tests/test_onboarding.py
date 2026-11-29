@@ -1,7 +1,9 @@
 import copy
+import csv
 import importlib.util
 import json
 import sys
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -90,9 +92,14 @@ def test_inspect_scope(tmp_path):
         b2.inspect_scope(p, "0" * 64)
 
 
-def test_preserve_unicode_and_whitespace():
-    t = "  cafe\u0301 क्\u200dष\u200c\n"
-    assert b2.extract_text({"a": t, "b": "answer"}, {"fields": ["a", "b"]}) == t + "\n\nanswer"
+def test_nfc_only_and_preserve_unicode_and_whitespace():
+    t = "  cafe\u0301 क्\u200dष\u200c ① ﬁ Ａ x²\n"
+    expected = "  café क्\u200dष\u200c ① ﬁ Ａ x²\n\n\nanswer"
+    result = b2.extract_text({"a": t, "b": "answer"}, {"fields": ["a", "b"]})
+    assert result == expected
+    assert unicodedata.is_normalized("NFC", result)
+    assert result != unicodedata.normalize("NFKC", result)
+    assert b2.extract_text({"a": result}, {"fields": ["a"]}) == result
     with pytest.raises(b2.OnboardingError):
         b2.extract_text({"a": 1}, {"fields": ["a"]})
 
@@ -146,3 +153,46 @@ def test_bad_row_no_partial_output(registry, tmp_path):
     with pytest.raises(b2.OnboardingError):
         b2.convert(registry["sources"][0], p, b2.sha256(p), out, fmt="jsonl", split="train", limit=2, part_rows=1, allow_fixture=True)
     assert not out.exists()
+
+
+def test_candidate_licence_sources():
+    with (ROOT / "candidates.csv").open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert rows
+    assert len({row["candidate"] for row in rows}) == len(rows)
+    for row in rows:
+        assert row["status"] == "candidate"
+        assert row["license"].strip()
+        assert row["license_source"].startswith("https://")
+        assert row["license_review"].strip()
+
+
+@pytest.mark.parametrize("fmt", ["jsonl", "parquet"])
+def test_converter_nfc_only_and_joiners(registry, tmp_path, fmt):
+    pa = pytest.importorskip("pyarrow")
+    import pyarrow.parquet as pq
+
+    # Decomposed accent, compatibility-only characters, and both Indic joiners.
+    raw = "  cafe\u0301 ① ﬁ Ａ x² क्\u200dष क्\u200cष\n"
+    expected = "  café ① ﬁ Ａ x² क्\u200dष क्\u200cष\n"
+    source = registry["sources"][0]
+    path = tmp_path / f"input.{fmt}"
+    if fmt == "jsonl":
+        path.write_text(json.dumps({"text": raw}, ensure_ascii=False) + "\n", encoding="utf-8")
+    else:
+        pq.write_table(pa.table({"text": [raw]}), path)
+    out = tmp_path / "out"
+    b2.convert(source, path, b2.sha256(path), out, fmt=fmt, split="train",
+               limit=1, part_rows=1, allow_fixture=True)
+    manifest = b2.read_json(out / "manifest.json")
+    assert manifest["total_docs"] == 1
+    part = manifest["shards"][0]
+    result = pq.ParquetFile(out / part["path"]).read()["text"].to_pylist()[0]
+    assert result == expected
+    assert unicodedata.is_normalized("NFC", result)
+    assert result != unicodedata.normalize("NFKC", result)
+    assert result.count("\u200d") == result.count("\u200c") == 1
+    evidence = b2.read_json(out / "onboarding_evidence.json")
+    assert evidence["unicode_normalization"] == "NFC"
+    assert evidence["cleaned"] is False
+    assert evidence["production_ready"] is False

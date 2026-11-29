@@ -1,10 +1,10 @@
-part,candidate,reference,status,notes
-code,bigcode/the-stack-v2-dedup,#959,candidate,Review language slices and gated access; upstream attribution
-code-adjacent,bigcode/commitpack,#959,candidate,Review overlap with commitpackft and G2 ownership
-code-adjacent,bigcode/starcoder2data-extras (kaggle),#959,candidate,Review whether new slice of existing dataset; G2 coordination
-English real,HuggingFaceFW/fineweb,#959,candidate,Common Crawl overlap; avoid double counting
-English real,nvidia/Nemotron-CC-v2,#959,candidate,Manual gate noted; access and licence review
-English synthetic,HuggingFaceTB/cosmopedia,#959,candidate,Review generator and licence terms
-math,open-web-math/open-web-math,#959,candidate,Review overlap with MegaMath and FineMath
-math,HuggingFaceTB/finemath (finemath-3plus),#959,candidate,Same dataset alternate subset; review overlap and new-source classification
-science,allenai/peS2o,#959,candidate,Review source licence and document fields
+part,candidate,reference,status,license,license_source,license_review,notes
+code,bigcode/the-stack-v2-dedup,#959,candidate,mixed upstream code licences; attribution required; some unstated,https://huggingface.co/datasets/bigcode/the-stack-v2-dedup#licensing-information,Review per-file licence and gated terms; dataset card does not grant blanket rights.,Review language slices and gated access; upstream attribution
+code-adjacent,bigcode/commitpack,#959,candidate,MIT (Hub metadata); upstream per-sample licences vary,https://huggingface.co/datasets/bigcode/commitpack#licensing-information,Retain each sample licence; card also lists unknown values.,Review overlap with commitpackft and G2 ownership
+code-adjacent,bigcode/starcoder2data-extras (kaggle),#959,candidate,unstated (Kaggle subset),https://huggingface.co/datasets/bigcode/starcoder2data-extras,No licence statement found in dataset card; verify upstream notebook licences before acceptance.,Review whether new slice of existing dataset; G2 coordination
+English real,HuggingFaceFW/fineweb,#959,candidate,ODC-By 1.0,https://huggingface.co/datasets/HuggingFaceFW/fineweb,Review Common Crawl terms and underlying content rights.,Common Crawl overlap; avoid double counting
+English real,nvidia/Nemotron-CC-v2,#959,candidate,NVIDIA Data Agreement for Model Training,https://huggingface.co/datasets/nvidia/Nemotron-CC-v2/blob/main/LICENSE.md,Custom restricted terms; review gated agreement and eligibility.,Manual gate noted; access and licence review
+English synthetic,HuggingFaceTB/cosmopedia,#959,candidate,Apache-2.0 (Hub metadata),https://huggingface.co/datasets/HuggingFaceTB/cosmopedia,Verify generator model terms and source-specific restrictions.,Review generator and licence terms
+math,open-web-math/open-web-math,#959,candidate,ODC-By 1.0,https://huggingface.co/datasets/open-web-math/open-web-math/blob/2467608a559a4cf3e23b69c8d4e99fb94eb44e09/README.md,Dataset card also requires Common Crawl terms.,Review overlap with MegaMath and FineMath
+math,HuggingFaceTB/finemath (finemath-3plus),#959,candidate,ODC-By 1.0,https://huggingface.co/datasets/HuggingFaceTB/finemath,Verify exact subset revision and upstream terms.,Same dataset alternate subset; review overlap and new-source classification
+science,allenai/peS2o,#959,candidate,ODC-By (Hub metadata),https://huggingface.co/datasets/allenai/peS2o/blob/a824956174b708274741b40b93568cca76ae8d94/README.md,Underlying Creative Commons paper licences may vary; verify selected release.,Review source licence and document fields

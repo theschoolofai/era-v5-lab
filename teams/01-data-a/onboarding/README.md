@@ -6,16 +6,16 @@ TSAI asks for each source outside the 38 sample packs: cleaning rules, a complet
 
 ## Scope and current state
 
-- `sources.json`: accepted-source registry, initially empty pending B1/D1 (#959) and G2 reconciliation. The fixture registry is separate. `candidates.csv` records the fallback candidates in #959 as of the initial inspection; none are approved, and alternate slices/overlapping sources must be classified before registration.
+- `sources.json`: accepted-source registry, initially empty pending B1/D1 (#959) and G2 reconciliation. The fixture registry is separate. `candidates.csv` records the fallback candidates in #959 as of the initial inspection; none are approved, and alternate slices/overlapping sources must be classified before registration. Candidate licence labels and upstream evidence URLs are recorded with caveats; they are preliminary, not authorization or a substitute for pinned-revision licence verification.
 - `onboarding.py`: registry validation, non-destructive pack-table overlay, read-only cleaner/dedup preflight and bounded conversion of local staged JSONL or Parquet (single input asset per run). No network fetch, automatic licence acceptance, or automatic production registration.
 - `examples/`: synthetic test input only. No real dataset or benchmark content is included.
-- `tests/`: validation/refusal, deterministic IDs, raw text preservation, and Parquet roundtrip/failure tests.
+- `tests/`: validation/refusal, deterministic IDs, NFC-only text normalization and joiner preservation, and Parquet roundtrip/failure tests.
 
 ### Compatibility with the existing branch
 
 The branch's `shards/pack_table.py` accepts a `{"packs": {...}}` table with four metadata fields plus the optional pair `license` / `license_source`. B2 requires all six for each new row. Existing rows are retained exactly as supplied; the branch's original 38 rows still need the licence restoration in #966. No new capability lane is invented: the six existing lane names are used. Synthetic code belongs to the code lane unless the team changes that contract. Keep generator model/licence and attribution metadata in the registry; the existing pack table rejects extra fields. Do not change the production table until reviewed.
 
-The pinned cleaner in `pipeline/clean.json` is `spec_v1_1/clean.py` (SHA-256 `b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10`). Its explicit `SCOPE` and `_FAMILY` dispatch mean a new pack may pass through unchanged. The reference-pack mapping is a **proposal**, not a cleaner alias or proof of cleaning. `preflight` can statically list literal `SCOPE` memberships from a hash-checked cleaner; this does not establish runtime dispatch, shared F1 coverage or harm-test safety. No cleaner code is modified in this draft. When integrating, enforce NFC only (no global NFKC), preserve ZWJ/ZWNJ and test new/extended rules before adoption. The converter itself preserves input text exactly (except explicit multi-field serialization); it performs no normalization or cleaning.
+The pinned cleaner in `pipeline/clean.json` is `spec_v1_1/clean.py` (SHA-256 `b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10`). Its explicit `SCOPE` and `_FAMILY` dispatch mean a new pack may pass through unchanged. The reference-pack mapping is a **proposal**, not a cleaner alias or proof of cleaning. `preflight` can statically list literal `SCOPE` memberships from a hash-checked cleaner; this does not establish runtime dispatch, shared F1 coverage or harm-test safety. No cleaner code is modified in this draft. When integrating, enforce NFC only (no global NFKC), preserve ZWJ/ZWNJ and test new/extended rules before adoption. The converter serializes mapped fields, then applies Unicode NFC only. It preserves compatibility characters (including ligatures, full-width forms and superscripts), ZWJ/ZWNJ, whitespace and indentation; it never applies NFKC. Canonical normalization is not full cleaning, and outputs remain `cleaned: false`. The evidence records the normalization form and Unicode database version.
 
 `pipeline/clean_job.py` requires `lang_label` in addition to B2's three fields. Default conversion emits the exact three-field B2 contract. `--pipeline-schema` adds `lang_label` using the registry language value (verify source-specific label conventions before handoff). The manifest uses `pipeline/clean_manifest.py`'s `shards` and `total_docs` shape, with `split/pack/file`, rows, bytes, SHA-256. This is a candidate raw input, not evidence that the full pipeline has run.
 
@@ -83,6 +83,19 @@ This command and the PyArrow smoke are supplied for the branch checkout; not yet
 - [ ] Real source sample/full conversion evidence per accepted source; confirm TSAI's required execution scale and submit job request if needed. Run F2, dedup, shard verification and provenance integration; keep B2 outside current corpus-v1 scope.
 - [ ] Update #937 with actual results, gaps and delivery paths. No assertion of production readiness until the above checks pass.
 
-## Initial validation
+## TSAI review follow-up
+
+Run with the repository environment activated (do not count skips as passes):
+
+```bash
+set -o pipefail
+B2=teams/01-data-a/onboarding
+python -c 'import sys, pyarrow; print(sys.version); print("PyArrow", pyarrow.__version__)' && \
+  python -m pytest "$B2/tests" -q -rs
+```
+
+The import check must succeed and pytest must report zero skips. Two new end-to-end Unicode tests cover JSONL and Parquet inputs; the original three conversion cases still run. Save the actual test output in the PR or a committed count-only evidence log. No accepted sources, real-data conversion or downstream integration are claimed by this review update.
+
+## Initial validation (historical v1)
 
 Packaging environment: Python 3.13; `python -m pytest tests -q` returned **20 passed, 3 skipped**. The three skipped tests require PyArrow (not installed and package installation unavailable). `python -m compileall -q onboarding.py tests` and default registry validation succeeded. No real dataset or Parquet conversion was executed here. Run the full test/smoke commands in the existing repo environment before reporting conversion evidence.

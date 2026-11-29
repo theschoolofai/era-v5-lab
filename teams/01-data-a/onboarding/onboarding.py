@@ -8,6 +8,7 @@ import json
 import re
 import shutil
 import tempfile
+import unicodedata
 from itertools import islice
 from pathlib import Path
 
@@ -141,8 +142,9 @@ def extract_text(row, mapping):
         value = row.get(name)
         require(isinstance(value, str) and bool(value.strip()), f"missing, non-string or blank mapped field: {name}")
         values.append(value)
-    # Preserve whitespace, Unicode, code indentation and joiners. No cleaning here.
-    return mapping.get("separator", "\n\n").join(values)
+    # NFC only: preserve compatibility characters, whitespace, indentation and joiners.
+    # This is canonical normalization, not the downstream cleaner or F2.
+    return unicodedata.normalize("NFC", mapping.get("separator", "\n\n").join(values))
 
 
 def doc_id(source, asset_sha, ordinal):
@@ -219,6 +221,7 @@ def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part
             "manifest_sha256": sha256(staging / "manifest.json"), "pyarrow_version": pa.__version__,
             "doc_id_scheme": "sha256-source-revision-split-pack-asset-row-v1-provisional",
             "sample_only": True, "cleaned": False, "production_ready": False,
+            "unicode_normalization": "NFC", "unicode_database_version": unicodedata.unidata_version,
             "split_note": "caller supplies an independently approved split; no split/leakage guarantee in v1"})
         require(not output.exists() and not output.is_symlink(), "output appeared during conversion")
         staging.rename(output)
