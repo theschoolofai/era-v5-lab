@@ -81,3 +81,21 @@ How it was built: `ke2_misspell.py` (rule-based edit candidates where the "right
 
 - Telugu R6, and bn/ta R4/R6.
 - A Marathi reader pass on both mr lists.
+
+## Reader fixes and limits (added after the TSAI review)
+
+Names, in the 60-row checked sample per language (before the spot check):
+
+| lang | ok as drafted | fixed | dropped |
+|---|---:|---:|---:|
+| hi | 42 | 11 | 7 |
+| sa | 44 | 7 | 9 |
+| mr | 53 | 5 | 2 |
+
+Fixes were wrong or extra initials, a missing or extra middle name, a title or translated word, or an old/other place name; drops were different names, languages labelled as places, and translations.
+
+Spot check by Rajiv (after the fixes above): hi 2 changes (a Devanagari variant added), sa 3 (one main Latin spelling changed to Jayasimha Varman; two Sanskrit pairs moved from real_word_confusion to misspelling), mr 2 (वरूण dropped as ambiguous; विणा moved to real_word_confusion).
+
+The Marathi spot check covers 19 rows of the final files, not 20: one of its 20 rows (वरूण) was dropped from the list.
+
+**Marathi rows have no Marathi reader yet. Do not use the `mr` rows of either file for training or scoring until a Marathi reader has checked them.**
