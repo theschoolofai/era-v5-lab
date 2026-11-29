@@ -1,6 +1,6 @@
 # Growth strategy (design task 3): approach
 
-**Owner:** Udit Singhania. **Status:** G5 native study runner, prepared-data reader and Kaggle screening support reconciled locally. Trained-growth conclusions await downloaded artifacts; native and scientific/DCP qualification must be rerun after merging latest main. No production readiness is claimed.
+**Owner:** Udit Singhania. **Status:** G5 native study runner, prepared-data reader and Kaggle screening support reconciled locally. Preliminary trained-growth artifacts are audited in SCREENING_RESULTS.md; native and scientific/DCP qualification must be rerun after merging latest main. No production readiness is claimed.
 **Due:** Wed 2 Dec 2026, 07:00 IST; 70% checkpoint Mon 30 Nov.
 
 ## What it delivers
@@ -117,7 +117,7 @@ Small tests do not establish final 30B/100B quality, production memory/throughpu
 
 ## Budget clarification and evidence status (29 November)
 
-TSAI clarified that **each growth step receives its own 100Mâ€“500M-token budget**.
+TSAI clarified that **each growth step receives its own 100MÃ¢â‚¬â€œ500M-token budget**.
 This applies separately to dense-to-MoE, depth growth and expert-count growth;
 matched controls retain the same continuation exposure. Dense-source cost is
 reported separately. The reply does not independently prescribe 100M tokens for
@@ -134,7 +134,7 @@ in the separate Codex workspace. They have not all been reconciled into this
 checkout. The earlier status paragraphs describe their original implementation
 snapshot and must be updated against verified artifacts during that integration.
 Udit reported T4 source-prefix exact-resume passes for both seeds, approximately
-1,340â€“1,357 useful targets/second and 7.35 GiB peak allocation. These are reported
+1,340Ã¢â‚¬â€œ1,357 useful targets/second and 7.35 GiB peak allocation. These are reported
 engineering measurements; the downloaded logs and hashes must accompany a PR
 claim. No completed trained-growth comparison is established by those numbers.
 ## Saved Kaggle launcher
@@ -142,3 +142,9 @@ claim. No completed trained-growth comparison is established by those numbers.
 The original notebook, editable plan and data setup are archived in
 [kaggle/README.md](kaggle/README.md). They reproduce the original package and
 must not overwrite the merged-main code. Completed run evidence is pending import.
+
+## Trained screening evidence
+
+See [SCREENING_RESULTS.md](SCREENING_RESULTS.md) for audited results and negative
+findings, and [FOLLOWUP_AND_RECOVERY.md](FOLLOWUP_AND_RECOVERY.md) for the next
+study and outstanding recovery obligations. Screening is not full-budget evidence.

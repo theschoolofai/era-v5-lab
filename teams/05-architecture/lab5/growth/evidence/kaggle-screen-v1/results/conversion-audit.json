@@ -1,0 +1,90 @@
+[
+  {
+    "stage": "dense_control-s1234",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "depth_control-s1234",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "depth_interior-s1234",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "depth_stack-s1234",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "depth_terminal-s1234",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "experts-s1234",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "experts_clone-s1234",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "moe-s1234",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "moe_control-s1234",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "moe_copy-s1234",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "moe_no_rewarm-s1234",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "dense_control-s1235",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "depth_control-s1235",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "depth_interior-s1235",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "depth_stack-s1235",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "depth_terminal-s1235",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "experts-s1235",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "experts_clone-s1235",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "moe-s1235",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "moe_control-s1235",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "moe_copy-s1235",
+    "conversion_hash_matches": true
+  },
+  {
+    "stage": "moe_no_rewarm-s1235",
+    "conversion_hash_matches": true
+  }
+]

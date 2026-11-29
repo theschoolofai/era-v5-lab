@@ -1,0 +1,30 @@
+{
+  "study_sha256": "4414c38ab72fc720464967398fe10427789ee085b97b97afd476e2974f18e16e",
+  "stage_key": "moe_no_rewarm-s1234",
+  "steps": 146,
+  "loss_targets": 200175,
+  "content_targets": 199915,
+  "eos_targets": 260,
+  "cumulative_loss_targets": 1200296,
+  "parent_receipt_sha256": "01aaa4151f6fb3abf7415ba6d28b8d7c23d74172d0ab45d7cbf6a64b431eaf79",
+  "quality_result": false,
+  "files": {
+    "checkpoint": {
+      "path": "/kaggle/working/g5-dt3-screen/screen-state/runs/1234/moe_no_rewarm-s1234/attempts/0005/checkpoint.pt",
+      "sha256": "ea670c5b26b688e1c6a52aa1c2e69343642e0848c3ec97e2778b61591b665df4"
+    },
+    "manifest": {
+      "path": "/kaggle/working/g5-dt3-screen/screen-state/runs/1234/moe_no_rewarm-s1234/attempts/0005/manifest.json",
+      "sha256": "c2d651ffb8714b93906645a547a995a7c55cb22a11d7d72c0ca5267d8674018e"
+    },
+    "summary": {
+      "path": "/kaggle/working/g5-dt3-screen/screen-state/runs/1234/moe_no_rewarm-s1234/attempts/0005/summary.json",
+      "sha256": "b8230c4151ef0dab96824dad845c040c6cca99b1ac9f0539ac044a617173bfcc"
+    },
+    "metrics": {
+      "path": "/kaggle/working/g5-dt3-screen/screen-state/runs/1234/moe_no_rewarm-s1234/attempts/0005/metrics.jsonl",
+      "sha256": "b5678308ed533122354d365f2a17c90dd51b55e9561d8c16007efe41606ac7f3"
+    }
+  },
+  "seal": "916dd02ba6920dae5c3d0848b8173be4bb79f8a8a0f46b29f9994c98034d6b1e"
+}
