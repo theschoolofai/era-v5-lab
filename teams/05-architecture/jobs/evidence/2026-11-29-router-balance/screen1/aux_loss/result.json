@@ -1,0 +1,1 @@
+{"arm": "A5", "file": "aux_loss", "verdict": "FAIL at step 25: busiest 47.5% in layer 1", "attempts": 1, "wall_s_last_attempt": 451, "commit": "25d0e51bd6a0af3561db112872eab299a1ccbcc3", "bpb_step0": 2.160660032078147, "trace": [[5, 48.9, 40], [10, 49.7, 41], [15, 49.8, 50], [20, 49.7, 27], [25, 47.5, 35]]}

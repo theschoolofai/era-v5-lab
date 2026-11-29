@@ -118,4 +118,50 @@ Training loss (next-token) at step 25: A4b 8.067, A2b 8.070, A5b 8.082; A4b at s
 
 ## 4. Tests
 
-`python -m pytest teams/05-architecture/tests -q`: all pass, including `tests/test_router_balance_arms.py` (18 tests: each switch does what it says, is off by default, and Udit's two row-mask checks) and `tests/test_run_report.py` (17, including the expert-load charts, peak memory and idle time). The exact count is in the PR's latest commit message.
+`python -m pytest teams/05-architecture/tests -q`: 332 passed, 12 skipped (29 Nov), including `tests/test_router_balance_arms.py` (21 tests: each switch does what it says, is off by default, Udit's two row-mask checks, and the guard's buffer on a zero-gradient first step) and `tests/test_run_report.py` (17, including the expert-load charts, peak memory and idle time). The exact count is in the PR's latest commit message.
+
+## 5. Resuming checkpoints (29 Nov)
+
+Laptop CPU, the small shape of section 2, Team 7 checkpoint store, stop and resume.
+
+| Check | How | Result |
+|---|---|---|
+| A6 and A7 resume (56534dbf) | Stop at step 4, resume to step 6, against a straight run to 6 | Same losses at steps 5 and 6 |
+| Old checkpoints continue (`--resume-allow-change`, 4e75162a) | A checkpoint from 24a1cfd2 (old code, 90-minute cap) at step 4, resumed by the new code with the switch to step 6 and then normally to step 8, against a straight 24a1cfd2 run to step 8 | Same losses at steps 5 to 8 for A0, A6 and A7 |
+| Growth window across a resume (design task 3) | `--route-window 2:4` (sampled routing for steps 3 to 6), stop at step 4, resume to step 8 without the flag, against a straight run to 8 | Same losses and expert loads at steps 5 to 8; the window changes routing (step 3 differs from a run without it; steps 1 and 2 are the same) |
+
+
+## 6. Colab T4 runs to step 800: A0, A4b, A6, A7 (29 Nov)
+
+Dry run 2's model, recipe, batch and 1,221-step schedule in fp32 on a Colab T4, seed 1234, expert load every 5 steps, held-out evaluation at steps 0 and 600, **no early stop**: every arm runs to step 800 so all can be compared at the same steps. The learning rate is still at its plateau at step 800, so compare arms with each other, not with dry run 2's final loss. Commit 4e75162a (A0 and A6 resumed across the code fixes with `--resume-allow-change`, section 5). Two Colab accounts: A0 then A4b on one, A6 then A7 on the other. Notebooks: `notebooks/t3_resume_a0_a4b.ipynb`, `notebooks/t3_resume_a6_a7.ipynb`.
+
+Every number below comes from the metrics files in `colab-800/` and is recomputed by `python teams/05-architecture/jobs/evidence/2026-11-29-router-balance/colab-800/summarize.py` (A4b: the printed trace, `colab-800/A4b-printed-trace.txt`).
+
+| Arm | Reached | Busiest share, highest from step 25 | Last logged step above 31.25% | Idle experts from step 300 (50+ steps at zero) | Held-out bpb, step 600 | Training loss, steps 781 to 800 |
+|---|---|---|---|---|---|---|
+| A0 (dry run 2, the control) | 800 | 50.0% | 385 | 0 (longest 25 steps) | 2.297 | 5.790 |
+| A4b (sampling plus bias, steps 0 to 200) | 650 (printed every 25 steps only) | 27.7% (step 275) | none | none at a printed step | not kept | not kept |
+| A6 (#919's guard) | 800 | 50.0% | 305 | 1: layer 3, expert 6, at zero from step 725 to 800 | 2.317 | 5.785 |
+| A7 (Sourav's guard plus row mask) | 630 | 50.0% | 280 | 0 to step 630 (longest 15 steps) | 2.281 | — |
+
+Busiest share every 100 steps (%):
+
+| Step | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 |
+|---|---|---|---|---|---|---|---|---|
+| A0 | 43.2 | 41.2 | 34.2 | 25.9 | 14.1 | 16.8 | 13.8 | 12.8 |
+| A4b | 14.5 | 12.0 | 20.6 | 17.7 | 10.6 | 9.8 | — | — |
+| A6 | 47.2 | 40.4 | 34.1 | 19.9 | 13.3 | 12.7 | 13.8 | 15.6 |
+| A7 | 47.4 | 40.5 | 27.4 | 22.7 | 16.7 | 17.0 | — | — |
+
+**What this shows.**
+- **The early collapse is reproduced, and only A4b prevents it.** A0, A6 and A7 reach 50% by step 25 to 50 (51 to 53 experts at zero at step 25) and stay above the line to step 280 to 385. A6 and A7 do not change it, as expected: they target the late idle experts. A4b stays at 10% to 20% while sampling is on; when it stops at step 200 the busiest share rises to about 27.7% (as in the second screen), then falls to 10% to 14% from step 425, with no expert at zero at any printed step.
+- **The late idle experts are not reproduced on Colab by step 800.** In dry run 2 they appeared from about step 650; here A0 has none (no expert at zero for more than 25 steps in a row). So these runs cannot show whether A6 or A7 fixes them. A6 has one expert at zero from step 725 to the end; with one seed and a control without the problem, this does not say the guard causes it.
+- **Loss: no difference beyond noise.** Held-out bpb at step 600 is within 0.04 across A0, A6 and A7 (one seed each; held-out bpb has moved by more than that between evaluations in dry run 2). Training loss at steps 781 to 800: A0 5.790, A6 5.785.
+
+**What was lost, and why.** Colab's GPU limit cut both accounts' runtimes: A4b at about step 650 and A7 at about step 630. Colab writes to Google Drive in the background, and the upload ran about 30 minutes behind (A0's `progress.txt` records step 800 at 06:14 UTC; Drive received it at about 06:43 UTC). So A4b's checkpoints (steps 137 to 547) and metrics, and A7's step-483 weights file, never reached Drive. A0, A6 and A7's metrics did.
+
+**In progress (29 Nov).**
+- A4b again from step 0 to step 800 on Colab, with checkpoints uploaded through the Drive API and confirmed before they count (`notebooks/t3_a4b_only_confirmed_ckpt.ipynb`).
+- A0 and A7 to the full 1,221 steps, side by side on Kaggle's two T4s (`notebooks/t3_long1221_a0_a7_kaggle.ipynb`): the whole schedule, including the decay, to see whether the late idle experts appear at this scale at all. If A0 shows them and A7 does not, that is Colab-scale evidence for A7; if A0 still shows none, the idle experts depend on the team GPU's setup, and A6/A7 can only be judged there.
+
+**Files.** `colab-800/<arm>/metrics.jsonl.gz` (every logged step, with the per-layer expert load), `result.json` (the notebook's summary), `trainer-log-N.txt` (the trainer's output per attempt); `screen1/`, `screen2/`: the metrics of the two screens in section 3; `notebooks/`: every Colab and Kaggle notebook used.

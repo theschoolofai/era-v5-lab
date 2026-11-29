@@ -1,0 +1,1 @@
+{"arm": "A2b", "file": "gamma_mid", "verdict": "FAIL at step 25: busiest 49.7% in layer 0", "attempts": 1, "wall_s_last_attempt": 421, "commit": "ceac45e43ecf19b81f068892244e3cdfe672614d", "bpb_step0": 2.160660032078147, "trace": [[5, 48.6, 32], [10, 49.7, 34], [15, 49.8, 32], [20, 49.8, 18], [25, 49.7, 19]]}

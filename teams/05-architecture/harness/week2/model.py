@@ -412,7 +412,8 @@ class LanguageModel(nn.Module):
 
     def start_route_sampling(self, steps, from_step):
         """A4 for growth (Udit, #897): sample routes for `steps` steps after `from_step` (e.g. right after experts are
-        added). The trainer asks route_sampling_active(step) each step; the window is not saved in a checkpoint."""
+        added). The trainer asks route_sampling_active(step) each step. Team 7 checkpoints carry the window in the
+        trainer's history, so an ordinary resume continues it (steps counted as completed optimizer updates)."""
         self._route_window = (int(from_step), int(from_step) + int(steps))
 
     def route_sampling_active(self, step, configured_steps=0):

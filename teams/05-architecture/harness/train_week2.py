@@ -279,6 +279,11 @@ def main():
         "(for example a raised time cap, or a fix that leaves the numbers unchanged). Both "
         "fingerprints are logged. Off by default; smoke runs only.",
     )
+    p.add_argument(
+        "--route-window", metavar="START:STEPS",
+        help="Open a sampled-routing window for STEPS optimizer updates after step START (start_route_sampling; "
+        "design task 3). A resume inside the window continues the saved one and ignores this flag.",
+    )
     args = p.parse_args()
     if args.resume_allow_change and (not args.resume_committed or not args.smoke):
         p.error("--resume-allow-change needs --resume-committed and --smoke")
@@ -651,9 +656,17 @@ def main():
         ntp_trace = history["ntp_trace"]
         rows = history["rows"]
         resumed_seconds = history["wall_seconds"]
+        if history.get("route_window"):
+            # Design task 3 (Udit, #892): a growth window opened before the save continues after an
+            # ordinary resume, with the steps it had left; it is not opened again.
+            start, end = history["route_window"]
+            model.start_route_sampling(end - start, start)
 
     if checkpoint is not None:
         tokens = sum(row.get("train/scored_tokens", 0) for row in rows)
+    if args.route_window and getattr(model, "_route_window", None) is None:
+        window_start, window_steps = (int(v) for v in args.route_window.split(":"))
+        model.start_route_sampling(window_steps, window_start)
 
     def save_committed(reason):
         nonlocal last_requested_step
@@ -664,6 +677,11 @@ def main():
             "trace": trace, "ntp_trace": ntp_trace, "rows": rows,
             "wall_seconds": resumed_seconds + time.perf_counter() - started,
         }
+        window = getattr(model, "_route_window", None)
+        if window and window[1] > window[0]:
+            # The growth window (start_route_sampling) rides in the history, not in the model's
+            # tensors, so checkpoints without one keep the same keys.
+            progress.history["route_window"] = [int(window[0]), int(window[1])]
         initial_optimizer = copy.deepcopy(optimizer.state_dict()) if reason == "start" else None
         inactive_mtp = reason == "start" and model.mtp_head is not None and cfg["model"]["mtp_weight"] == 0
         if initial_optimizer is not None:

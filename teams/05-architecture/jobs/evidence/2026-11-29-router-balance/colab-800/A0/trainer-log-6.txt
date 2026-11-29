@@ -1,0 +1,3 @@
+RESUME ACROSS A CHANGE: checkpoint identity 2b36b044d24338d4fdb3f90e614cc67c44c18eb822139c437a2298ef31377167, this run 9bdceaf47c74f3236dfe5de80eea3331ceebe5f25e704195f6992eb857cbf7af (--resume-allow-change)
+[W1129 05:36:50.664203779 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 1073741824 bytes (free: 150798336, total: 15637086208).
+[W1129 05:44:58.422970832 CUDACachingAllocator.cpp:3934] memory allocation failed with OOM on device 0 while trying to allocate 1073741824 bytes (free: 203227136, total: 15637086208).
