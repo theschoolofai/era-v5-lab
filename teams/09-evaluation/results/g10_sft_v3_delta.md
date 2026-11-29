@@ -1,9 +1,18 @@
-# The v2 → v3 delta for post-training data
+# How a fingerprint set hides a leak: the v2 → v3 delta, measured
 
-Team 09, design task 10 (the F2 half). `tanmays369`, 29 Nov 2026.
+Team 09, **design task 5 (leaks) and task 1 (F2 refresh)** — `tanmays369`, 29 Nov 2026. Owner per Rahul's list of
+28 Nov 07:03.
 
-**Question this answers:** Team 10's SFT decontamination is complete and enforced, but it was run against
-**fingerprints v2**. v2 has 20 benchmarks; **v3 has 32**. What did v2 structurally miss, and which sets need a rerun?
+Design task 5 asks one question: *"say how a new unit list could hide a leak."* This answers it with a measurement
+rather than an argument, on a real consumer of the set.
+
+**The case.** Team 10's SFT decontamination is complete and enforced, but it ran against **fingerprints v2**. v2 has
+20 benchmarks; **v3 has 32**. Twelve benchmarks exist in one and not the other, so a set cleaned with v2 was never
+checked against them — and the tool prints `by benchmark {}` for both "clean" and "never looked". This document
+measures what that costs and scopes the rerun.
+
+**Scope note, so ownership is clear:** design 10 (Team 10 prompt sets and F2 check) is **Mahesh's**, not mine. This
+document does not claim it. It is the evidence design 5 owes, applied to the data design 10 is about.
 
 **Short answer:** the gap is real and measured — **not** hypothetical. It is concentrated in math, and v2 was blind to it
 by construction.
@@ -151,7 +160,21 @@ v3 value is the one change required; if it is omitted the report refuses the run
 
 ---
 
-## 5. What this does not claim
+## 5. What this means for design task 5
+
+The rule the task asks for, stated once: **a leak is invisible whenever the benchmark has no set.** It is not that the
+old set was wrong or that the run was careless — it is that absence of evidence is printed the same way as evidence of
+absence. The defence is three things, and only the third is new:
+
+1. **Name the set and its `set_sha256` in every report** — Team 10 already does.
+2. **Refuse a set that does not match the pin** — `decontam_report.py` already does.
+3. **Record what the set could not have found.** That is the missing piece: every decontamination report should carry
+   the list of benchmarks its set does *not* contain, so a reader can see the blind spot instead of inferring it from a
+   zero. v2's blind list is the 12 names in §2.
+
+That is a one-line addition to a report template and it costs nothing.
+
+## 6. What this does not claim
 
 - **No count is predicted for any Team 10 set.** The 7.75 % is two public sets, not their mix.
 - **This does not say v2 was wrong.** v2 removed 464,365 documents and caught the Codeforces leak at 45 %. It did what
