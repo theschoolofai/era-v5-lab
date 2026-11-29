@@ -110,34 +110,46 @@ def chart_busiest(data):
 
 
 def chart_idle(data):
+    """One band per arm; inside it, one line per idle (layer, expert), so several idle experts never overlap."""
     arms = [(k, l, c) for k, l, c in ARMS if k in data]
-    W, L, R, T, rowh = 1000, 200, 30, 44, 34
-    H = T + rowh * len(arms) + 44
+    W, L, R, T, line = 1000, 200, 30, 44, 30
+    info = []
+    for key, label, col in arms:
+        seen = [r for r in data[key][1] if "expert_load" in r]
+        runs = idle_runs(seen)
+        experts = list(dict.fromkeys((l, e) for l, e, *_ in runs)) or [None]
+        info.append((key, col, seen[-1]["step"], runs, experts))
+    rows_total = sum(len(x[4]) for x in info)
+    H = T + line * rows_total + 12 * len(info) + 44
     pw = W - L - R
     sx = lambda s: L + (s - 300) / (LAST - 300) * pw
+    bottom = H - 44
     b = [f'<text x="20" y="22" font-size="14" font-weight="600" fill="{INK}">Idle experts: zero tokens for 50+ steps in a row, from step 300</text>']
     for s in (300, 400, 600, 800, 1000, 1221):
-        b.append(f'<line x1="{sx(s):.1f}" x2="{sx(s):.1f}" y1="{T - 4}" y2="{T + rowh * len(arms)}" stroke="{GRID}"/>')
-        b.append(f'<text x="{sx(s):.1f}" y="{T + rowh * len(arms) + 18}" text-anchor="middle" fill="{INK2}">{s:,}</text>')
+        b.append(f'<line x1="{sx(s):.1f}" x2="{sx(s):.1f}" y1="{T - 4}" y2="{bottom}" stroke="{GRID}"/>')
+        b.append(f'<text x="{sx(s):.1f}" y="{bottom + 18}" text-anchor="middle" fill="{INK2}">{s:,}</text>')
     b.append(f'<text x="{L + pw / 2}" y="{H - 6}" text-anchor="middle" fill="{INK2}">training step</text>')
-    for i, (key, label, col) in enumerate(arms):
-        sub, rows = data[key]
-        seen = [r for r in rows if "expert_load" in r]
-        last = seen[-1]["step"]
-        y = T + i * rowh
-        b.append(f'<text x="{L - 10}" y="{y + rowh / 2 + 4}" text-anchor="end" fill="{INK}">{key} <tspan fill="{INK2}">(to {last:,})</tspan></text>')
-        b.append(f'<line x1="{sx(300):.1f}" x2="{sx(min(last, LAST)):.1f}" y1="{y + rowh / 2}" y2="{y + rowh / 2}" stroke="{GRID}" stroke-width="6" stroke-linecap="round"/>')
-        runs = idle_runs(seen)
-        if not runs:
-            b.append(f'<text x="{sx(min(last, LAST)) + 8:.1f}" y="{y + rowh / 2 + 4}" fill="{INK2}">none</text>' if last < 1200 else
-                     f'<text x="{sx(310):.1f}" y="{y + rowh / 2 - 7}" fill="{INK2}">none</text>')
-        labels = {}
-        for l, e, a, z, back in runs:
-            x0, x1 = sx(a), sx(z + LOAD_EVERY)
-            b.append(f'<rect x="{x0:.1f}" y="{y + rowh / 2 - 7}" width="{max(x1 - x0, 3):.1f}" height="14" rx="4" fill="{col}"/>')
-            labels.setdefault((l, e), [x0, []])[1].append(f"{z - a + LOAD_EVERY} steps{', back in use' if back else ' to the end'}")
-        for (l, e), (x0, parts) in labels.items():
-            b.append(f'<text x="{x0:.1f}" y="{y + rowh / 2 - 10}" fill="{INK}" font-size="11">layer {l}, expert {e}: {"; then ".join(parts)}</text>')
+    y = T
+    for key, col, last, runs, experts in info:
+        band = line * len(experts)
+        b.append(f'<text x="{L - 10}" y="{y + line / 2 + 4}" text-anchor="end" fill="{INK}">{key} <tspan fill="{INK2}">(to {last:,})</tspan></text>')
+        for k, ex in enumerate(experts):
+            yy = y + k * line + line / 2
+            b.append(f'<line x1="{sx(300):.1f}" x2="{sx(min(last, LAST)):.1f}" y1="{yy}" y2="{yy}" stroke="{GRID}" stroke-width="6" stroke-linecap="round"/>')
+            if ex is None:
+                b.append(f'<text x="{sx(min(last, LAST)) + 8:.1f}" y="{yy + 4}" fill="{INK2}">none</text>' if last < 1200 else
+                         f'<text x="{sx(310):.1f}" y="{yy - 7}" fill="{INK2}">none</text>')
+                continue
+            parts, x_first = [], None
+            for l, e, a, z, back in runs:
+                if (l, e) != ex:
+                    continue
+                x0, x1 = sx(a), sx(z + LOAD_EVERY)
+                x_first = x0 if x_first is None else x_first
+                b.append(f'<rect x="{x0:.1f}" y="{yy - 6}" width="{max(x1 - x0, 3):.1f}" height="12" rx="4" fill="{col}"/>')
+                parts.append(f"{z - a + LOAD_EVERY} steps{', back in use' if back else ' to the end'}")
+            b.append(f'<text x="{x_first:.1f}" y="{yy - 9}" fill="{INK}" font-size="11">layer {ex[0]}, expert {ex[1]}: {"; then ".join(parts)}</text>')
+        y += band + 12
     return svg(W, H, b, "Idle experts per arm")
 
 

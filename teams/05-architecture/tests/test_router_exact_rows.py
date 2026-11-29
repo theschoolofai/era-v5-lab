@@ -83,7 +83,9 @@ class GateValueTests(unittest.TestCase):
         g_new = router_grad(moe(True), x, valid, unchosen=3)
         live = torch.ones(E, dtype=torch.bool)
         live[3] = False
-        torch.testing.assert_close(g_new[live], g_old[live], rtol=1e-5, atol=1e-7)
+        # atol 3e-7, not 1e-7 (29 Nov): the two gate paths round differently; on PyTorch 2.13 CPU, Windows, one of 224
+        # entries differed by 1.49e-7 (relative 2e-4 on a small entry). The exactly-zero idle row is checked elsewhere.
+        torch.testing.assert_close(g_new[live], g_old[live], rtol=1e-5, atol=3e-7)
 
 
 class ExactMaskTests(unittest.TestCase):

@@ -185,12 +185,39 @@ Busiest share every 100 steps (%):
 
 **What this shows.**
 - **The late idle experts do appear at Colab scale, but only over the full schedule.** By step 800 (section 6) A0 had none; here one of A0's experts stops getting tokens at step 835, and from step 945 it stays at zero to the end (280 steps, through the whole decay). That is the dry run 2 problem, smaller (one expert here).
-- **A7's idle expert comes back.** One A7 expert is at zero for 125 steps (815 to 935) and then is used again until the end. That is what the guard and the row mask are for: with no gradient, AdamW's weight decay and stale moments keep pushing an idle expert's router row down; A7 stops that, so the expert can win tokens again.
+- **A7's idle expert comes back.** One A7 expert is at zero for 125 steps (815 to 935) and then is used again until the end. That is what the guard and the row mask are for: with no gradient, the optimizer keeps moving an idle expert's router row on stale momentum; A7 stops that, so the expert can win tokens again. (Corrected 29 Nov after Sourav Dhar's review: the router is on Muon (since #736) and weight decay is 0 in dry run 2's settings, so it is Muon's momentum that moves an idle row: it shrinks by 0.95 a step, and Newton-Schulz scales a small router row back up to a sizeable step (Sourav Dhar, a7x/ evidence).)
 - **Loss.** At the end A7 is lower: held-out bits per byte 1.959 against 2.032 at step 1,221 (0.073 lower), 1.944 against 2.022 at step 1,200, and training loss 5.449 against 5.468 over the last 20 steps. One seed each; at step 600, before any idle expert, the two are within 0.02 (2.281 against 2.297).
 - **The early collapse is the same in both** (50% at step 35 to 40, above the line to step 280 to 385), as expected: A7 does not target it. Only A4b fixes that (section 6).
 
 **What this does not show yet.** Whether A6 (#919's guard alone, without the row mask; #919 is approved, so this is what main will do) is enough, and whether A4b and A7 work together. Both run next (below).
 
-**Next run (29 Nov): A6 and A4b+A7 to 1,221, side by side on Kaggle** (`notebooks/t3_long1221_a6_a4b_a7_kaggle.ipynb`). A4b+A7 is the new arm `configs/arms/router_balance/sample_window_bias_guard_mask.yaml`: A4b's `model.moe` (sampling plus bias for steps 0 to 200) and A7's `optim` (`skip_zero_grad` and `mask_idle_rows`), nothing else changed; `tests/test_router_balance_arms.py` checks that it is exactly the two. A laptop CPU check (2 steps, 176,398,881 parameters) runs both arms.
+**Next run (29 Nov), done: section 8. A6 and A4b+A7 to 1,221, side by side on Kaggle** (`notebooks/t3_long1221_a6_a4b_a7_kaggle.ipynb`). A4b+A7 is the new arm `configs/arms/router_balance/sample_window_bias_guard_mask.yaml`: A4b's `model.moe` (sampling plus bias for steps 0 to 200) and A7's `optim` (`skip_zero_grad` and `mask_idle_rows`), nothing else changed; `tests/test_router_balance_arms.py` checks that it is exactly the two. A laptop CPU check (2 steps, 176,398,881 parameters) runs both arms.
 
 **Files (section 7).** `kaggle-1221/<arm>/metrics.jsonl`, `kaggle-1221/summarize.py`.
+
+## 8. Kaggle, the full 1,221 steps: A6 and A4b+A7 side by side (29 Nov)
+
+The same setup as section 7, on Kaggle's two T4s, one arm per GPU (R22). Branch `g5-lab5-router` as pushed with ab7dfe17, which added the arm file `sample_window_bias_guard_mask.yaml` (A4b+A7); A6 is `zero_guard.yaml`. (The metrics zip does not record the commit; the notebook clones the branch at start.) Notebook: `notebooks/t3_long1221_a6_a4b_a7_kaggle.ipynb`. Every number is recomputed by `python teams/05-architecture/jobs/evidence/2026-11-29-router-balance/kaggle-1221/summarize.py`, which now covers all four full runs. Layers counted from 1, experts from 0.
+
+| Arm | Busiest share, highest from step 25 | Last logged step above 31.25% | Idle experts from step 300 (50+ steps at zero) | Held-out bpb, step 600 | step 1,200 | step 1,221 | Training loss, steps 1,201 to 1,221 |
+|---|---|---|---|---|---|---|---|
+| A0 (section 7) | 50.0% (step 40) | 385 | layer 7, expert 10: from 945 to the end | 2.297 | 2.022 | 2.032 | 5.468 |
+| A6 (#919's guard) | 50.0% (step 40) | 305 | three: layer 3, expert 9 (805 to 1,090); layer 4, expert 6 (725 to 845); layer 7, expert 15 (975 to 1,215, back only at step 1,220) | 2.317 | 2.004 | 2.010 | 5.491 |
+| A7 (section 7) | 50.0% (step 35) | 280 | layer 8, expert 3: 815 to 935, then back | 2.281 | 1.944 | 1.959 | 5.449 |
+| **A4b+A7** | **30.9% (step 255)** | **none** | **none** | **2.194** | 2.040 | 2.031 | 5.515 |
+
+Busiest share every 100 steps (%):
+
+| Step | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900 | 1,000 | 1,100 | 1,200 | 1,220 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A6 | 47.2 | 40.4 | 34.1 | 19.9 | 13.3 | 12.7 | 13.8 | 15.6 | 15.9 | 20.3 | 17.0 | 19.3 | 18.2 |
+| A4b+A7 | 14.5 | 12.0 | 20.8 | 19.0 | 11.5 | 13.1 | 12.0 | 13.3 | 13.7 | 11.5 | 10.2 | 10.7 | 12.6 |
+
+**What this shows.**
+- **A4b+A7 fixes both problems in one run:** under the line at every logged step from step 25 (highest 30.9% at step 255, as A4b alone in section 6) and no idle expert; its late busiest share (10% to 14%) is the lowest of the arms.
+- **The guard alone (A6) is not enough:** three experts sit idle for 125 to 290 steps; one comes back only at the last logged step. With the row mask (A7) one expert, for 125 steps; with A4b as well, none.
+- **Loss:** A4b+A7 ends level with A0 on held-out bits per byte (2.031 against 2.032) and 0.103 lower at step 600; its training loss over the last 20 steps is 0.047 higher. A7 alone has the lowest end score (1.959). One seed each; the confirmation (2 seeds, bf16) decides.
+
+**Recommendation** (README, "Recommendation and what goes to TSAI"; D16): A4b+A7, with A4b+A7x (Sourav Dhar's exact row mask, merged 29 Nov: no threshold, routers only, the cost of #919's guard; evidence in `a7x/`) as an optional pair of runs in the confirmation.
+
+**Files (section 8).** `kaggle-1221/A6/metrics.jsonl`, `kaggle-1221/A4b+A7/metrics.jsonl`.

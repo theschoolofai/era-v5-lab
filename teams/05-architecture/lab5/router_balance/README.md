@@ -3,7 +3,7 @@
 **Brief (Team 5, design task 4):** "Look at expert load per layer in the dry run 2 record ... Is balancing working? Test: bias step size, warm-up, a window with probabilistic routing after growth, and a small auxiliary term. Report the evenness percentage per layer over time. A chart where one expert takes 5 times the even share is a failed router."
 **Owner:** Deepjyoti Saha (@deepjyotisaha), Team 5. **PR:** #892. **Works with:** design task 3 (growth: the same sampling window after experts are added), #919 (Udit Singhania's guard), Sourav Dhar's row mask.
 
-> **Status, 29 Nov.** Two of the three result runs are in; the last one (R22: A6 and A4b+A7 to 1,221 steps on Kaggle) is running. Every place that waits on it is marked **⏳ R22**. After R22: re-run `charts.py`, fill those places, and send the team-GPU confirmation request (`jobs/2026-11-30-router-balance-confirm.md`).
+> **Status, 29 Nov, late.** All T4 runs are in (the last, A6 and A4b+A7 to 1,221 steps on Kaggle, finished 29 Nov). **A4b+A7 is the only arm that passes every balance condition.** The confirmation on the team GPU (2 seeds, bf16) is requested in `jobs/2026-11-30-router-balance-confirm.md`.
 
 ---
 
@@ -13,10 +13,10 @@
 |---|---|---|
 | Is balancing working in dry run 2? | **No.** Two separate problems: an **early collapse** (one expert takes up to 50% of a layer's choices, above TSAI's 31.25% line until step 350) and **late idle experts** (an expert gets zero tokens for hundreds of steps near the end) | dry run 2 (#869), [`dryrun2_report.md`](dryrun2_report.md) |
 | What fixes the early collapse? | **A4b only:** routing sampled from the router probabilities plus the bias, for the first 200 steps. Highest 30.9% from step 25 on. Bias step size (A2, A2b) and the balancing loss (A5, A5b) do not | 6 screens + a run to 800, test log sections 3 and 6 |
-| What fixes the late idle experts? | **A7** (#919's guard plus Sourav's row mask): its one idle expert came back after 125 steps; in the control (A0) one stayed at zero from step 945 to the end. Is #919's guard alone (A6) enough? **⏳ R22** | Kaggle, 1,221 steps, test log section 7 |
-| Does it cost loss? | No sign of it. Held-out bits per byte, one seed: A4b 2.187 against A0 2.297 at step 600; A7 1.959 against A0 2.032 at step 1,221 | sections 6 and 7 |
-| Do the two fixes work together? | **⏳ R22** (A4b+A7, the candidate) | |
-| Recommendation | **⏳ R22.** Expected: **A4b+A7** for the main run, confirmed with 2 seeds in bf16 on the team GPU | [below](#recommendation-and-what-goes-to-tsai) |
+| What fixes the late idle experts? | **The guard plus Sourav's row mask (A7).** A0: one expert at zero from step 945 to the end. A6 (#919's guard alone): three experts idle for 125 to 290 steps, one coming back only at the last logged step (1,220). A7: one expert for 125 steps, then back. With A4b too (A4b+A7): none | Kaggle, 1,221 steps, test log sections 7 and 8 |
+| Does it cost loss? | No clear cost, one seed each. Held-out bits per byte at step 1,221: A4b+A7 2.031, A0 2.032, A6 2.010, A7 1.959; at step 600 A4b+A7 is 0.103 lower than A0 (2.194 against 2.297). A4b+A7's training loss over the last 20 steps is slightly higher (5.515 against 5.468). Dry run 2's evaluations moved by about 0.1, so the 2-seed confirmation decides | sections 6 to 8 |
+| Do the two fixes work together? | **Yes.** A4b+A7 never goes above 31.25% (highest 30.9%, step 255, the same as A4b alone) and has no idle expert at all | Kaggle, test log section 8 |
+| Recommendation | **A4b+A7** for the main run, confirmed on the team GPU with 2 seeds in bf16 (A0 and A4b+A7: 4 runs, about 5.5 hours); **A4b+A7x** (Sourav Dhar's exact mask: no threshold, the guard's cost) as an optional pair, the version to use at main-run size if it matches A4b+A7 | [below](#recommendation-and-what-goes-to-tsai) |
 
 ---
 
@@ -31,7 +31,7 @@ flowchart LR
     end
     subgraph P2["Problem 2: late idle experts (step 650 on)"]
         direction TB
-        b1["An expert gets no tokens<br/>for a few steps"] --> b2["Its gradient is all zeros, but the optimizer<br/>still moves it (momentum, weight decay)"]
+        b1["An expert gets no tokens<br/>for a few steps"] --> b2["Its gradient is all zeros, but Muon still moves<br/>its router row on stale momentum"]
         b2 --> b3["Its router row drifts down,<br/>so it keeps losing: idle to the end"]
     end
     F1["A4b: for steps 0 to 200, sample the 2 experts<br/>from router probabilities + bias"] -. fixes .-> a1
@@ -45,6 +45,8 @@ flowchart LR
 | A6 | `zero_guard.yaml` | `optim.skip_zero_grad: true` (#919, approved for main) | problem 2 |
 | A7 | `guard_row_mask.yaml` | A6 plus `optim.mask_idle_rows: true` (Sourav Dhar, bb78dd5e) | problem 2 |
 | **A4b+A7** | `sample_window_bias_guard_mask.yaml` | A4b's `model.moe` and A7's `optim`, nothing else (a test checks it) | both |
+| A7x (Sourav Dhar) | `guard_row_mask_exact.yaml` | A7 without its threshold: exact zero rows, routers only (`gate_over_chosen`, `mask_idle_rows: exact`) | problem 2 |
+| A4b+A7x (optional, not yet trained) | `sample_window_bias_guard_mask_exact.yaml` | A4b's `model.moe` and A7x | both, at main-run cost |
 
 A7 already contains A6's guard, so no three-way arm is needed: A6 against A7 tells whether the row mask adds anything.
 
@@ -64,7 +66,7 @@ Each screen ran dry run 2's setup on a Colab T4 and stopped at the first logged 
 
 ![Busiest expert share per arm](results/busiest_share.svg)
 
-A0, A6 and A7 collapse to 50% by step 35 to 40 and stay above the line until step 280 to 385 (A6 and A7 are not meant to change this). A4b stays at 10% to 21% while sampling is on; when it stops at step 200 the share jumps, peaks at 30.9% at step 255 (0.35 points under the line), then settles at 10% to 15%. **⏳ R22:** A4b+A7's line, to 1,221.
+A0, A6 and A7 collapse to 50% by step 35 to 40 and stay above the line until step 280 to 385 (A6 and A7 are not meant to change this). A4b stays at 10% to 21% while sampling is on; when it stops at step 200 the share jumps, peaks at 30.9% at step 255 (0.35 points under the line), then settles at 10% to 15%. **A4b+A7 follows the same path over the full run:** 30.9% at step 255 at most, then 10% to 14% to the end, the lowest late line of all the arms.
 
 ## Problem 2: the late idle experts
 
@@ -72,14 +74,15 @@ A0, A6 and A7 collapse to 50% by step 35 to 40 and stay above the line until ste
 
 - By step 800 (Colab) the control had none, so the 800-step runs could not judge A6 or A7.
 - Over the full 1,221 steps (Kaggle) the problem appears: **in A0, layer 7, expert 10 gets no tokens from step 945 to the end**, through the whole learning-rate decay.
-- **In A7, layer 8, expert 3 is idle for 125 steps and then comes back.** This is what the guard and mask are for: with no gradient, the optimizer's momentum and weight decay keep pushing an idle expert's router row down; A7 stops that, so the expert can win tokens again.
-- A6 to step 800 had one expert at zero from step 725 to the end of that run. **⏳ R22:** A6 over the full 1,221 steps.
+- **In A7, layer 8, expert 3 is idle for 125 steps and then comes back.** This is what the guard and mask are for: with no gradient, the optimizer keeps moving an idle expert's router row on stale momentum; A7 stops that, so the expert can win tokens again. (Precisely: the router is on Muon (since #736) and weight decay is 0 in dry run 2's settings, so it is Muon's momentum that moves an idle row: it shrinks by 0.95 a step, and Newton-Schulz scales a small router row back up to a sizeable step (Sourav Dhar, a7x/ evidence).)
+- **A6 (#919's guard alone) over the full run: three idle experts,** for 290, 125 and 245 steps (layer 3, expert 9; layer 4, expert 6; layer 7, expert 15). All come back, but layer 7, expert 15 only at step 1,220, the last logged step, after 245 steps at zero through most of the decay. So the guard alone does not stop experts going idle; with the row mask (A7) there is one, for 125 steps.
+- **A4b+A7: no idle expert at all** (no expert at zero for 50 steps in a row from step 300).
 
 ## Loss
 
 ![Held-out bits per byte](results/heldout_bpb.svg)
 
-No fix costs loss. At step 600, A4b is 0.110 lower than A0 (2.187 against 2.297); at the end, A7 is 0.073 lower (1.959 against 2.032). One seed each, and dry run 2's held-out score moved by about 0.1 between evaluations, so these are leads for the 2-seed confirmation, not results. **⏳ R22:** A6 and A4b+A7 at 1,200 and 1,221.
+No fix shows a clear cost. At step 600, A4b and A4b+A7 are about 0.1 lower than A0 (2.187 and 2.194 against 2.297). At the end, A7 is 0.073 lower (1.959 against 2.032), A6 0.022 lower (2.010), and A4b+A7 level with A0 (2.031). A4b+A7's training loss over the last 20 steps is 0.047 higher than A0's (5.515 against 5.468). One seed each, and dry run 2's held-out score moved by about 0.1 between evaluations, so these are leads for the 2-seed confirmation, not results.
 
 ## All the numbers
 
@@ -90,13 +93,14 @@ No fix costs loss. At step 600, A4b is 0.110 lower than A0 (2.187 against 2.297)
 | 1 | Sizing on a Colab T4: reproduces dry run 2's step 0 (held-out 2.1607) and its collapse | Colab |
 | 3 | 6 early-collapse screens (A2, A4, A5, A2b, A4b, A5b) | Colab, `screen1/`, `screen2/` |
 | 6 | A0, A4b, A6, A7 to step 800 | Colab, `colab-800/` |
-| 7 | A0, A7 to 1,221; **⏳ R22:** A6, A4b+A7 to 1,221 | Kaggle (two T4s), `kaggle-1221/` |
+| 7 | A0, A7 to 1,221 | Kaggle (two T4s), `kaggle-1221/` |
+| 8 | A6, A4b+A7 to 1,221 | Kaggle (two T4s), `kaggle-1221/` |
 
 ---
 
 ## Recommendation and what goes to TSAI
 
-**⏳ R22 decides between these.** The rule is written now, before the result:
+**The rule, written before the last run (R22):**
 
 | If R22 shows | Recommendation for the main run | Team-GPU confirmation (2 seeds, bf16, 1,221 steps) |
 |---|---|---|
@@ -104,6 +108,8 @@ No fix costs loss. At step 600, A4b is 0.110 lower than A0 (2.187 against 2.297)
 | As above, and A6 also brings its idle experts back (no expert at zero to the end) | **A4b + #919's guard** (main already has #919; the row mask adds nothing here) | the same, with A4b + A6 (one new arm file) |
 | A4b+A7 crosses the line after sampling stops | A4b+A7 with a longer window (300 steps), screened first | A0 and the longer window |
 | An expert stays at zero to the end in A4b+A7 | A4b for the collapse; the idle experts stay open, reported with the evidence | A0, A4b+A7, A6 |
+
+**Applied to the result (29 Nov):** row 1 is met: A4b+A7 never crossed the line and had no idle expert. Row 2, read literally, is also met, since all three of A6's idle experts came back; but one came back only at step 1,220, the last logged step, after 245 steps at zero, which is effectively idle to the end, and A6 had three idle experts against A7's one. So the recommendation is **A4b+A7** (row 1). **The optional pair is A4b+A7x** (`sample_window_bias_guard_mask_exact.yaml`): after R22, Sourav Dhar showed that A7's threshold can come close to a live low-load expert at a larger batch and that A7 costs about 19% more per Muon step and memory at A1's size, and contributed A7x, the exact mask on the routers only, at the guard's cost (merged 29 Nov). A6's result already shows a mask is needed; the optional pair tests whether the cheaper exact mask does as well as A7. Decided with the user, 29 Nov (D16, updated for A7x).
 
 **Why a team-GPU confirmation, and not straight into the main run:** every result here is one seed, in fp32, on T4s. TSAI's rules ask for 2 seeds for the best arm, and the main run trains in bf16. The confirmation runs dry run 2's exact setup (bf16, the staged inputs, about 80 minutes a run) and reads the same three measures (busiest share, idle experts, held-out bits per byte), plus real tokens per second.
 
@@ -138,7 +144,8 @@ Dry run 2's own figures: `python teams/05-architecture/harness/run_report.py tea
 - **Today (`harness/week2/model.py`, `MoE`):** the router's softmax picks the top 2 of 16 experts. A per-expert `router_bias` is added to the scores **only to choose** experts; the gate values stay the unbiased softmax. After each step `bias += gamma * sign(mean_load - load)`, with gamma 0.001. Expert load counts real (non-padding) tokens only.
 - **A4b's window:** for `route_sample_steps` steps the 2 experts are drawn without replacement in proportion to the router probabilities plus the bias (`route_sample_bias: true`; a negative sum gets a tiny weight); gates stay the router probabilities; the bias keeps updating from the load.
 - **A6's guard:** an all-zero dense gradient is treated like a missing one, so an idle expert keeps its weights and momentum (#919; #875 found the problem).
-- **A7's mask:** also rows with no gradient signal (an idle expert's router row) keep their values, so weight decay and momentum cannot push them down.
+- **A7's mask:** also rows with no gradient signal (an idle expert's router row) keep their values and momentum, so stale momentum cannot move them (weight decay is 0 in these settings).
+- **A7x (Sourav Dhar, merged 29 Nov):** the same idea without A7's threshold. `model.moe.gate_over_chosen` computes the gates over the chosen experts only (the same value), so an expert no token chose gets an exactly zero router gradient; `optim.mask_idle_rows: exact` then freezes only rows that are exactly zero, and only in the routers (#919's guard covers the experts' own matrices). Why: A7 counts a row as idle below 1e-6 of the largest row, and a live expert with one token came within 2 times of that line, so a larger batch could freeze a used expert; A7 also masks every matrix, about 19% slower per Muon step than #919's guard and out of memory for one A1-like layer on a 22 GiB L4, while A7x costs the same as the guard. Evidence: `jobs/evidence/2026-11-29-router-balance/a7x/`. Not yet trained at full length.
 - **All switches are off by default,** so every other arm, and main, is unchanged.
 
 </details>
