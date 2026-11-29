@@ -98,6 +98,12 @@ class GQA(nn.Module):
         self.o = nn.Linear(w, w, bias=False)
         self.theta = m["rope_theta"]
         self.rotary_dim = 2 * math.floor(m.get("rotary_fraction", 1.0) * self.d / 2)
+        # Optional RMSNorm on each query and key head (DroPE recalibration). Default off:
+        # no new parameters and no change to existing arms.
+        self.qk_norm = bool(m.get("qk_norm", False))
+        if self.qk_norm:
+            self.q_norm = RMSNorm(self.d, m["norm_eps"])
+            self.k_norm = RMSNorm(self.d, m["norm_eps"])
         pattern = m.get("attn_pattern", ["G"] * m["n_layer"])
         self.local = pattern[layer_index] == "L"
         # SDPA covers causal global layers only; local layers keep the eager window and sink.
@@ -125,6 +131,8 @@ class GQA(nn.Module):
                 raise ValueError("Invalid gate initialization")
 
     def rotary(self, x):
+        if self.rotary_dim == 0:
+            return x  # position-free: attention sees order only through the causal mask
         # One window per document; position offset zero for each independent window.
         inv = self.theta ** (
             -torch.arange(0, self.rotary_dim, 2, device=x.device).float()
@@ -153,8 +161,11 @@ class GQA(nn.Module):
 
     def forward(self, x, residual=None):
         b, t, w = x.shape
-        q = self.rotary(self.q(x).view(b, t, self.nh, self.d).transpose(1, 2))
-        k = self.rotary(self.k(x).view(b, t, self.nkv, self.d).transpose(1, 2))
+        q = self.q(x).view(b, t, self.nh, self.d).transpose(1, 2)
+        k = self.k(x).view(b, t, self.nkv, self.d).transpose(1, 2)
+        if self.qk_norm:
+            q, k = self.q_norm(q), self.k_norm(k)
+        q, k = self.rotary(q), self.rotary(k)
         v = self.v(x).view(b, t, self.nkv, self.d).transpose(1, 2)
         if self.sdpa:
             # Fused causal attention on the shared K/V heads, without a T x T score matrix.

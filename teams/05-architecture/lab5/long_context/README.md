@@ -73,7 +73,7 @@ Scale, depth and the data mix. A 49M to 100M dense or small-MoE test says nothin
 
 | Step | What | By |
 |---|---|---|
-| 1 | This approach note, then the position-free switch and default-off QK-norm with tests | Sun 29 Nov |
+| 1 | This approach note, then the position-free switch and default-off QK-norm with tests. **Done Sun 29 Nov:** `rotary_fraction: 0` validates and is the identity; `qk_norm: true` adds a q and k RMSNorm per layer, default off (state dict and output unchanged when off). 4 new tests; Team 5 suite 309 passed, 12 skipped. Gradient coverage (#953 `scan`) on baseline, `rotary_fraction=0`, `qk_norm`, both: 0 uncovered of 47, 47, 51, 51 parameters on the tiny fixture. | Sun 29 Nov |
 | 2 | Needle test and the two cheap arms (RoPE baseline, YaRN at evaluation) at 49M | Mon 30 Nov (70%) |
 | 3 | DroPE arms with 5b's values, options table filled, recommendation | Tue 1 Dec |
 | 4 | Final note with evidence | Wed 2 Dec, 07:00 IST |
