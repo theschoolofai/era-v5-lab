@@ -375,15 +375,44 @@ and are **final** except where a row says otherwise.
   `test_decode_shard.py` skips when `tokenizers` is missing, and `test_decontam.py` skips unless `ERA_CLEAN_DOCS`
   points at a Parquet pack. **The count depends on the environment**: without `tokenizers` this folder collects
   **145** tests and reports 144 passed instead of 199, so quote 199 only with the install line above. Final.
-- The 38-pack false-hit baseline in the v2 section below (**20 flagged, 0.11 %**) has **not** been re-measured on
-  v3, because the 19,000-document sample is not available locally. **Who runs it:** `tanmays369`, on the same
-  machine as above, as soon as the sample is staged again (the presigned link from 4–13 Nov returns HTTP 403, and
-  Sagar's replacement ask on 29 Nov is for the 38 held-out parts, 18.6 MB). Due before v3 is used for a gate.
-  **Not final.**
+- The 38-pack false-hit baseline is now **measured on v3 and v2 on the same 19,000 documents** — see the next
+  section. Final.
 - **Known limitation, inherited:** items under 8 words have no n-gram. That is why 218 of TruthfulQA's 817 and 176
   of ARC-Easy's 2,376 are uncovered — the items are short questions, under the 8-word floor. It is
   the documented `short_min` behaviour, not a template fault, but it means v3 does not fully cover those two sets.
   1,939 items across v3 are in this class.
+
+### False hits on the 38 sample packs — v2 against v3, same 19,000 documents
+
+Sample: 500 documents drawn at random (seed `20261129`) from `Part_1` of each of the 38 packs, **19,000 documents**
+in total, from 1,198,843 rows. `decontam_check.py --min-hits 1` (the default), full set, no `--exclude`. Run by
+`tanmays369`, Apple M1 Pro, 32 GB, macOS 26.6.2, Python 3.12.9, 29 Nov 2026. **Final.**
+
+Source packs: Aneesha's raw week-2 packs (`Cap1-packs`), the same 38 packs the v2 baseline used.
+
+| | v2 (`2826a3b8…`) | v3 (`3f14c40a…`) |
+|---|---:|---:|
+| Documents flagged | **29 (0.15 %)** | **34 (0.18 %)** |
+| By benchmark | `heldout_g5_v1` 9, `milu` 6, `swe_bench_live` 5, `hle` 3, `swe_bench_pro` 3, `mmlu` 2, `terminal_bench_2` 1, `livecodebench` 1 | the same, **plus** `math` 4, `mmlu_pro` 2, `humanevalplus` 1 |
+
+**Every document v2 flags, v3 also flags — 0 regressions.** The 5 that v3 adds are all shared *idiom*, not shared
+*problem*, and all sit in code or LaTeX scaffolding:
+
+| Pack | Item | Coverage | What the shared text actually is |
+|---|---|---:|---|
+| `code-python` | `humanevalplus:test:HumanEval/39` | 7.8 % (10 grams) | a **Miller–Rabin primality test** in a CTF write-up. HumanEval/39 is `prime_fib`; the shared n-grams are the standard modular-exponentiation loop |
+| `code-cpp` | `math:test:1308`, `math:test:1490` | 2.0 % | C++ camera-matrix accessors; the shared runs are `for(int i = 0; i < 3; ++i)`-style loops |
+| `math-finemath` | `math:test:3528` | 1.0 % | LaTeX scaffolding |
+| `math-megamath` | `math:test:1940` | 1.3 % | LaTeX scaffolding |
+| `cadj-stackexchange` | `math:test:1640`, `math:test:3623` | 1.0 % | LaTeX scaffolding |
+
+At `--min-hits 1` a hit means "shares one 13-word run", which catches boilerplate. **A gate should read the
+`coverage` column, not the flag**: 0.01 coverage on a 103-gram MATH item is one shared LaTeX line. This is a
+finding for the F2 gate definition, not a v3 defect — v3 is strictly more sensitive than v2 at the same threshold.
+
+The earlier v2 figure in this README (**20 flagged of 19,000, 0.11 %**) was measured on the 4–13 Nov sample, which
+is no longer available. The paired numbers above supersede it; they are on identical documents, so the difference
+is attributable to the set and not to the sample.
 
 ### Which jobs pin a version, and which follow the default
 
