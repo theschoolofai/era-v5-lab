@@ -308,8 +308,9 @@ The 19 benchmarks of v2 built with `g9-v2` are byte for byte the set that these 
 **set_sha256 (v3): `3f14c40a1505b1337a49bf4b4abe1e68ea4054bc43896f920931b6ce57e8da4b`**, normalizer `g9-v2`
 (the same as v2, so v2 and v3 scores are directly comparable). Changed from `876f3b86…` when the MATH licence
 text was corrected in `benchmarks.toml` and MATH was rebuilt: the licence string is copied into
-`math/MANIFEST.json`, so the set hash moves even though no hash, item or id changed. If you have a result that
-quotes `876f3b86…`, re-run it against this set; the numbers cannot differ, only the manifest text.
+`math/MANIFEST.json`, so the set hash moves even though no hash, item or id changed. **A result that quotes
+`876f3b86…` does not need re-running** — every fingerprint hash, item and id is identical, so no score can differ;
+only the manifest text changed. Re-quote the new `set_sha256` if the old one is being cited, and nothing else.
 
 v3 exists to close the gap recorded in `results/known_failures.md`: **12 benchmarks were scored or reported with no
 fingerprint at all**, including four of the six tasks the watcher scores on every tenth checkpoint.
@@ -352,8 +353,9 @@ that `zwhe99/DeepMath-103K` contains MATH test items, and with MATH in the set t
 
 - **302 of the first 3,000 rows** in DeepMath's `train-0000-9` are flagged by the MATH fingerprint, against
   **2 of 3,000** in `train-0000-0`.
-- That shard holds **10,302 rows**, so 302 is **10.1 % of the 3,000 sampled** and at most **2.9 % of the shard**.
-  Sampling the first 3,000 does not establish the shard's full rate; the whole-shard scan is not run.
+- That shard holds **10,302 rows**, so 302 is **10.1 % of the 3,000 sampled** and **at least 2.9 % of the shard**
+  (302 of 10,302). It cannot be less: those 302 rows are in the shard, so the shard's true rate is 2.9 % or higher.
+  The whole-shard scan was not run, so the upper bound is unknown.
 
 The exact-copy count is measured independently by Team 10 and is **2,118 exact copies of MATH test items, all of
 them in shard 9 and none in the other nine** (G10, `saitej123/era-v5-lab#183`; that is the G10 licence PR in the
@@ -393,7 +395,12 @@ Source packs: Aneesha's raw week-2 packs (`Cap1-packs`), the same 38 packs the v
 | | v2 (`2826a3b8…`) | v3 (`3f14c40a…`) |
 |---|---:|---:|
 | Documents flagged | **29 (0.15 %)** | **34 (0.18 %)** |
-| By benchmark | `heldout_g5_v1` 9, `milu` 6, `swe_bench_live` 5, `hle` 3, `swe_bench_pro` 3, `mmlu` 2, `terminal_bench_2` 1, `livecodebench` 1 | the same, **plus** `math` 4, `mmlu_pro` 2, `humanevalplus` 1 |
+| By benchmark | `heldout_g5_v1` 9, `milu` 6, `swe_bench_live` 5, `hle` 3, `swe_bench_pro` 3, `mmlu` 2, `terminal_bench_2` 1, `livecodebench` 1 | the same, **plus** `math` 4, `humanevalplus` 1 |
+
+**The `mmlu_pro` hits do not add a document.** v3 reports 2 `mmlu_pro` hits, and both are on documents v2 already
+flagged (`1db3b268f4876f17` on `mmlu`, `bec4011905bc0eff` on `milu` + `mmlu`). They appear in the v3 benchmark list
+because the column counts benchmark hits, not documents. So the whole 5-document increase is `math` (4) plus
+`humanevalplus` (1).
 
 **Every document v2 flags, v3 also flags — 0 regressions.** The 5 that v3 adds are all shared *idiom*, not shared
 *problem*, and all sit in code or LaTeX scaffolding:
@@ -406,9 +413,13 @@ Source packs: Aneesha's raw week-2 packs (`Cap1-packs`), the same 38 packs the v
 | `math-megamath` | `math:test:1940` | 1.3 % | LaTeX scaffolding |
 | `cadj-stackexchange` | `math:test:1640`, `math:test:3623` | 1.0 % | LaTeX scaffolding |
 
-At `--min-hits 1` a hit means "shares one 13-word run", which catches boilerplate. **A gate should read the
-`coverage` column, not the flag**: 0.01 coverage on a 103-gram MATH item is one shared LaTeX line. This is a
-finding for the F2 gate definition, not a v3 defect — v3 is strictly more sensitive than v2 at the same threshold.
+At `--min-hits 1` a hit means "shares one 13-word run", which catches boilerplate. This is a finding for the F2
+gate definition, not a v3 defect — v3 is strictly more sensitive than v2 at the same threshold.
+
+> **Proposal, not a change.** I suggest a gate could read the `coverage` column rather than the boolean, because
+> 0.01 coverage on a 103-gram MATH item is one shared LaTeX line. **I am not asking for it and I am not
+> implementing it:** TSAI's #985 condition is "0 flagged", and this README does not reinterpret a ruling. It is
+> recorded as an observation for whoever defines the gate.
 
 The earlier v2 figure in this README (**20 flagged of 19,000, 0.11 %**) was measured on the 4–13 Nov sample, which
 is no longer available. The paired numbers above supersede it; they are on identical documents, so the difference
