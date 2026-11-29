@@ -9,13 +9,15 @@ Run every command from `teams/06-performance` with `PYTHONPATH=$PWD`.
 ## 1. Look at the data
 
 ```bash
-python -m dataio.mixture --data synthetic --weights skewed                    # batch 0 of synthetic shards
+python -m dataio.mixture --data synthetic --weights skewed --allow-missing    # batch 0 of synthetic shards
 python -m dataio.mixture --data <shard dir> --weights equal --allow-missing  # batch 0 of real shards
 python -m dataio.mixture --data <shard dir> --weights equal --allow-missing summary   # shares, caps, sources
 ```
 
 - `--weights`: `equal`, `skewed` (both in `configs/mixture/`) or a weights file.
-- `--allow-missing`: drop packs or lanes the shards lack (listed in the notes); without it they are an error.
+- `--allow-missing`: drop packs or lanes the shards lack, and packs an always-on split CSV does not list (listed in
+  the notes); without it both are an error. Synthetic shards follow Team 1's approved inputs, which have 7 Indic
+  packs `indic_share_v1.csv` does not list, so synthetic runs need it until Team 2's v2.
 - `--fix-lanes general_language`: for the sample-v0 shards, whose manifests say `general_language` for English and
   Indic (the shard spec says `english` / `indic`); the lane is taken from the manifest's `domain`.
 - `--seq-len N --rows R`: another batch shape. `--config`: another base config (default `stage1_placeholder.yaml`).
@@ -140,6 +142,8 @@ shard checks, document tables and epoch orders a one-time cost: start-up on the 
 | A typo or a missing key in the config | `ValueError: config: missing [...], unknown [...]` |
 | An unset environment variable in a path | `ValueError: shards.roots: '$X/...' uses an environment variable that is not set` |
 | A pack or lane in the weights but not in the shards | `ValueError: lane ...: no pack in the shard set` (unless `missing: renormalise`) |
+| A split CSV that files a pack under another language than its manifests | `ValueError: always_on indic: indic_share_v1.csv lists pack ... under hi, but its manifests say language ta` |
+| A pack an always-on entry selects but its split CSV does not list | `ValueError: always_on indic: packs [...] match select ... but are not in indic_share_v1.csv` (unless `missing: renormalise`, which leaves them out with a note) |
 | A shard whose doc does not end with EOS, wrong sizes, wrong sha (with `verify: full`) | `ValueError: shard ...: <the check that failed>` |
 | A second process writing the same composition log | `ValueError: ... another process (pid@host) writes this log` |
 | World size that does not divide the rows | `AssertionError` (Team 7's contract skips such a world size) |

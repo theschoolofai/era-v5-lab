@@ -1,6 +1,6 @@
 """Command line for the mixture loader: pick data and weights, then show, check or prove.
 
-  python -m dataio.mixture --data synthetic --weights skewed              (show is the default)
+  python -m dataio.mixture --data synthetic --weights skewed --allow-missing   (show is the default)
   python -m dataio.mixture --data <shard dir> --weights equal same
   python -m dataio.mixture --data <shard dir> --weights equal --fix-lanes general_language --allow-missing proofs
 

@@ -34,7 +34,7 @@ PACKS = {
     "ind-hi-fw2": ("indic", "hi", [40]),
     "ind-hi-hplt": ("indic", "hi", [30]),
     "ind-ta-sangraha-v": ("indic", "ta", [30]),
-    "ind-hi-sangraha-s": ("indic", "hi", [20]),          # matches lane indic but is not in the split: never read
+    "ind-hi-sangraha-s": ("indic", "hi", [20]),          # translated; inside the 8% (TSAI), so in the split
 }
 P1536_SHA256 = "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"   # the fixture's tokenizer
 EOS_ID = 130822
@@ -43,7 +43,8 @@ PACKING = {"pool": 16, "always_on": {"min_windows": 64, "max_windows": 256, "spa
 RUNTIME = {"snapshot_every": 64, "max_open_shards": 256, "resume_check_batches": 2, "index_cache_dir": None}
 SPECIALS = {"tokenizer_sha256": P1536_SHA256, "eos_id": EOS_ID, "bos_id": 130725, "pad_id": 130726}
 LANES = {"code": 0.4, "code-adjacent": 0.1, "english": 0.3, "math": 0.1, "science": 0.1}
-SPLIT = [("hi", "ind-hi-fw2 ind-hi-hplt", 5.0), ("ta", "ind-ta-sangraha-v", 3.0), ("ml", "no shard", 0.0)]
+SPLIT = [("hi", "ind-hi-fw2 ind-hi-hplt ind-hi-sangraha-s", 5.0), ("ta", "ind-ta-sangraha-v", 3.0),
+         ("ml", "no shard", 0.0)]
 
 
 def byte_lengths(ids):
@@ -219,7 +220,7 @@ def test_always_on_share_holds_in_every_batch(corpus, share):
     """Within 1.5% of each batch's real tokens on this tiny corpus (docs up to 61 tokens in 2,048-token batches bound
     it; on the sample at 32 x 4096 it is within 0.05 points); exact over the run."""
     loader = ml.MixtureLoader(corpus.config(rows=8, seq_len=256, always_on=corpus.always_on(share)))
-    assert "ind-hi-sangraha-s" not in loader.weights and any("ind-hi-sangraha-s" in n for n in loader.notes)
+    assert "ind-hi-sangraha-s" in loader.weights
     total = got_all = 0
     for n in range(60):
         comp = loader.composition(n)
@@ -557,6 +558,16 @@ def test_config_values_and_errors(corpus, tmp_path_factory):
     with pytest.raises(ValueError, match="ind-bn-fw2"):
         ml.MixtureLoader(gap.config())
     assert any("ind-bn-fw2" in n for n in ml.MixtureLoader(gap.config(missing="renormalise")).notes)
+    wrong_lang = Corpus(tmp_path_factory.mktemp("lang"),                 # a Tamil pack filed under hi
+                        split_rows=[("hi", "ind-hi-fw2 ind-hi-hplt ind-hi-sangraha-s ind-ta-sangraha-v", 5.0)])
+    with pytest.raises(ValueError, match="lists pack ind-ta-sangraha-v under hi, but its manifests say language ta"):
+        ml.MixtureLoader(wrong_lang.config())
+    unlisted = Corpus(tmp_path_factory.mktemp("unlisted"),                # a matching pack left out of the split
+                      split_rows=[("hi", "ind-hi-fw2 ind-hi-hplt", 5.0)] + SPLIT[1:])
+    with pytest.raises(ValueError, match=r"packs \['ind-hi-sangraha-s'\] match select .* not in indic_share.csv"):
+        ml.MixtureLoader(unlisted.config())
+    assert any("ind-hi-sangraha-s" in n and "not in the split" in n
+               for n in ml.MixtureLoader(unlisted.config(missing="renormalise")).notes)
 
     base = ml.MixtureLoader(corpus.config())                 # packing and specials change the config fingerprint ...
     for kw in ({"pool": 8}, {"min_windows": 16}, {"span_batches": [1, 4]}, {"max_wait_batches": 4}):

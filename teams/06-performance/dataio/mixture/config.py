@@ -98,14 +98,20 @@ def mix_tree(weights: dict, tables: dict, base_dir: Path, missing: str = "error"
                 for pk in kept:
                     if pk not in match:
                         raise ValueError(f"{where} {lang}: pack {pk} of the split does not match select {sel}")
+                    if tables[pk].language != lang:              # the manifest is the source of a pack's language
+                        raise ValueError(f"{where}: {csv_path.name} lists pack {pk} under {lang}, but its manifests "
+                                         f"say language {tables[pk].language}")
                 if kept:
                     kids[lang] = {"w": pct, "children": kept}
                 else:
                     notes.append(f"{where} {lang}: no pack in the shard set; language dropped and renormalised")
             listed = {pk for v in kids.values() for pk in v["children"]}
-            for pk in match:
-                if pk not in listed:
-                    notes.append(f"{where}: pack {pk} matches but is not in the split; not read")
+            unlisted = [pk for pk in match if pk not in listed]
+            if unlisted and missing == "error":           # a pack the entry selects would silently not be read
+                raise ValueError(f"{where}: packs {unlisted} match select {sel} but are not in {csv_path.name}; "
+                                 "list them in the split (or shards.missing: renormalise to leave them out)")
+            for pk in unlisted:
+                notes.append(f"{where}: pack {pk} matches but is not in the split; not read")
         else:
             kids = {pk: {"w": tables[pk].tokens} for pk in match}
         if not kids:
