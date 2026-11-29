@@ -14,6 +14,15 @@ G9 Lab 5, tasks 1 and 5. Closes **all 12** benchmarks in `results/known_failures
 4. **New test** `test_v2_still_ships_and_resolves_to_g9_v2`: asserts v2 still ships, keeps `set_sha256 2826a3b8…`, and stays the checker default.
 5. **Machine and ownership named** for every measured number in the README. The 38-pack false-hit measurement is assigned to `tanmays369`, to run before any gate, because the presigned sample link returns HTTP 403.
 
+## Review fixes (Rahul, 18:35 — all six)
+
+1. **MATH licence said "gated". It is disabled.** Hugging Face set `hendrycks/competition_math` to `disabled` on **2025-01-15** after a DMCA takedown from **Art of Problem Solving** (notice dated 2025-01-02). The MIT grant covers Hendrycks et al.'s release, not the competition problems' own provenance. Built from `EleutherAI/hendrycks_math`, a copy of the same files that is still served. **This is the same disclosure shape as HellaSwag — hashes and row numbers only, no item text — so whether MATH stays `active` is TSAI's call, not mine.** MATH was rebuilt with `--only math`; all 8 TSVs are byte-identical, only the licence string in `math/MANIFEST.json` changed.
+2. README v3 table: **12,364,348** hashes and **205 MB**.
+3. README DeepMath line: 302 of 3,000 is **10.1% of the sample** and at most **2.9% of the 10,302-row shard**. Dropped the claim that it "matches" Team 10's 2,118 exact copies — those measure different things.
+4. `fpset.py`: "the **12** Lab 5 sets".
+5. Every `Measured on v3` bullet names the machine and says final or not. pytest is now **199 passed, 2 skipped**, with the install line — it collects only 145 and reports 144 without `tokenizers`.
+6. `check_shards.py` docstring and `build_fingerprints.py` usage say `DEFAULT_VERSION`.
+
 ## What changed
 
 | | v2 | v3 |
@@ -26,9 +35,19 @@ G9 Lab 5, tasks 1 and 5. Closes **all 12** benchmarks in `results/known_failures
 
 Added, each pinned to a revision and file `sha256`: ARC-Challenge, ARC-Easy, MMLU-Pro, Belebele (hi/te/ta), MuSR, BBH, TruthfulQA, HumanEval, HumanEval+, MBPP, MBPP+, **MATH**.
 
-**MATH was added after #931** (Rahul's lead-8 fixed-item list) and it immediately confirmed Team 1's finding on DeepMath-103K: 302 of 3,000 sampled rows in shard 9 carry MATH test n-grams against 2 of 3,000 in shard 0.
+**MATH was added after #931** (Rahul's lead-8 fixed-item list).
 
-**`set_sha256` (v3): `876f3b866e5ef3fcb7632735d791bd484dfa5f17fa0799408602c9d79c91061a`** (changed twice — once when two sets were rebuilt with opaque ids, once when MATH landed).
+### `set_sha256` (v3): `3f14c40a1505b1337a49bf4b4abe1e68ea4054bc43896f920931b6ce57e8da4b`
+
+This has moved three times and the reason matters if you already quoted one:
+
+| Hash | Why it changed |
+|---|---|
+| `2a235987…` | first push |
+| `876f3b86…` | two sets rebuilt with opaque ids, then MATH added |
+| **`3f14c40a…`** | MATH licence text corrected, MATH rebuilt. **No hash, item or id changed** — only manifest text. |
+
+Results quoted against `876f3b86…` do not need re-running for correctness; only the manifest text differs.
 
 ## Verification
 
@@ -37,9 +56,10 @@ Added, each pinned to a revision and file `sha256`: ARC-Challenge, ARC-Easy, MML
 | Registry ↔ built set | 32 active, 32 built, zero mismatch |
 | Recall, real item text checked back (50 per set) | ARC-C 94%, MMLU-Pro / HumanEval / MBPP / BBH **100%** |
 | False hits, `cadj-stackexchange` (500 real docs) | **identical to v2** — same single `swe_bench_live` hit, same offset 1944, coverage 0.019 |
-| `pytest teams/09-evaluation/decontam/tests -q` | **144 passed, 2 skipped** |
+| `pytest teams/09-evaluation/decontam/tests -q` | **199 passed, 2 skipped** |
 | Item text in any id | **none** (longest id is one word) |
 | v2 unchanged | verifies, `set_sha256 2826a3b8…` |
+| MATH rebuild | 8 TSVs byte-identical, 5,000 items, 638,110 n-grams |
 
 Totals recomputed from the 32 per-set `MANIFEST.json` files: 159,594 items, 12,364,348 item grams, 3 canaries.
 
@@ -51,7 +71,7 @@ Totals recomputed from the 32 per-set `MANIFEST.json` files: 159,594 items, 12,3
 
 ## Known limitation
 
-Items under 8 words have no n-gram (`short_min`, documented). Consequence: **218 of TruthfulQA's 817** and **176 of ARC-Easy's 2,376** remain uncovered, because those items are short questions. 1,939 items across v3 are in this class. Documented in the README; v3 does not fully cover those two sets.
+Items under 8 words have no n-gram (`short_min`, documented). **218 of TruthfulQA's 817** and **176 of ARC-Easy's 2,376** remain uncovered. 1,939 items across v3 are in this class.
 
 ## Not measured here
 
