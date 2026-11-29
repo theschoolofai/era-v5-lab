@@ -162,3 +162,73 @@ shard checks, document tables and epoch orders a one-time cost: start-up on the 
 `correctness/test_mixture_loader.py`, `test_mixture_determinism.py`, `test_mixture_cli.py` (synthetic shards, CPU,
 about 10 s). Random access to a batch from a fresh loader replays the plan from batch 0 (about 2 ms per batch);
 training resumes from the state and does not replay.
+
+## 8. Token Superposition Training (TST): what it needs from the loader
+
+TSAI's recipe (G5 `harness/week2/tst.py`, "unconfirmed on KE2"): for the first `tst_frac` of the steps (0.3),
+position j's input is the mean embedding of tokens [s·j, s·j + s) and it predicts the next bag of s tokens
+(s = `tst_bag`, 6). After that, normal training.
+
+- **Sequence length.** Set in config (`stages: seq_len, rows`), in tokens, and not changed by TST: a row of L
+  tokens is L / s bags while TST is on and L positions after. The data and its order are the same on both sides
+  of the switch, so the switch needs nothing from the loader and a resume across it is exact. G5 needs
+  L >= 2s (refused otherwise); every stage here is far above that.
+- **Packing.** Today #890 refuses `run.pack` with `run.tst` (not tested together). The reason: `tst.py` cuts bags
+  by column, so in a packed row a bag can hold the end of one piece and the start of the next, and its next-bag
+  target can come from another document. Packing with TST needs one of:
+  1. *Trainer side, no loader change:* a bag counts only if its s inputs and its s targets share one `doc_ids`
+     value (others are masked like padding); bag j's position is `pos_ids[s·j] / s`; the bag-level attention
+     mask is the same-piece mask taken every s columns. Cost: about one bag lost per piece boundary.
+  2. *Loader side:* start every piece at a column that is a multiple of s (padding in between), so no bag ever
+     spans two pieces and every `pos_ids[s·j]` is a multiple of s. On the sample, at 32 x 4096 with about 4 pieces
+     per row, this costs 0.14% of positions at s = 4, 0.24% at s = 6, 0.34% at s = 8 and 0.72% at s = 16. It
+     would be one packing value (`packing.align`, default 1), so it is part of `config_sha256`; to keep the data
+     order the same across the switch it should stay on for the whole run rather than turn off at 30%. Not built.
+- **Targets and bytes.** EOS stays the last target of each document, so a bag may predict EOS; padding targets
+  are -100, which `tst.py` already skips. `byte_lengths` is not used by the TST loss; bits per byte after the
+  switch is unchanged.
+- **Proposal:** option 1 first (no change to the data, so a run with and without TST reads the same tokens), and
+  option 2 only if the lost bags matter. Either way the change is agreed with Team 5, who own the trainer and the
+  #890 switch.
+
+## 9. Context in bytes or in positions (design task 2)
+
+When units get longer (a unit list with more bytes per token), a fixed context can be held fixed in positions
+(tokens per row) or in bytes (text per row). Team 3's design units (#977, bytes per token over the 12 brief
+domains) give the size of the effect at 4096 positions:
+
+| Unit list | Ids | Bytes per token (mean) | Bytes per row at 4096 positions | Positions for p1536's bytes per row |
+|---|---:|---:|---:|---:|
+| p1536 (frozen) | 131,072 | 5.84 | 23.9 KB | 4096 |
+| plain 1GB, 130,816 merges | 131,072 | 6.27 | 25.7 KB | 3815 |
+| plain 1GB, 199,749 merges | 200,005 | 6.60 | 27.0 KB | 3624 |
+| SuperBPE 1GB t80k, 130,816 merges | 131,003 | 6.75 | 27.6 KB | 3544 |
+| SuperBPE 1GB t80k, 199,749 merges | 199,910 | 7.21 | 29.5 KB | 3318 |
+
+**Choice: hold the context fixed in positions; hold the training budget fixed in bytes.**
+
+- Compute, memory and kernel shapes per step depend on positions, not bytes; fixed positions keep step time,
+  activation memory and the throughput metrics (`positions_per_s`, `scored_tokens_per_s`) comparable across unit
+  lists, and keep one compiled shape per stage.
+- Bytes per token differ about 3x across domains (C++ 3.5, Tamil 10.5 for p1536), and a row mixes domains, so
+  "fixed bytes per row" cannot be exact for any row; it would only hold on average.
+- Longer units then show up as more text per step, which is their point. To compare unit lists on equal data,
+  fix the bytes trained on, not the row: set the number of steps (`total_batches`) so that steps x bytes per
+  step is the same, and compare bits per byte. The loader logs bytes per batch (`bytes`, `by_pack_bytes` in the
+  composition log), so the bytes seen so far are known at every step.
+- The always-on share is counted in tokens today; if TSAI or Team 2 move it to bytes (Team 2 said the unit may
+  move), the budget per batch needs bytes per pack, which the loader already reads (the byte table); that is the
+  only code change the move would bring.
+
+**Loader rows of the stage table.** The stages come from config (`stages: [{from_batch, seq_len, rows}]`, a new
+stage may be added on resume); the growth stages themselves are not defined yet (TSAI / G6 lead).
+
+| Per stage | Formula | 32 x 4096 (placeholder stage) |
+|---|---|---|
+| Positions per global batch | rows x seq_len | 131,072 |
+| Bytes per global batch | positions x fill x bytes per token of the mix | about 590 KB on the sample (99.6% fill; this mix averages about 4.5 B/token, below the 12-domain mean of 5.84, as code and English weigh more) |
+| Batch tensor per global batch (host) | rows x 5 x seq_len x 8 B (int64) | 5.2 MB; each rank holds its rows (1/world) |
+| Loader index memory | 20 B per document (tables) + 16 B per document per cached epoch (2 kept) | 52 B per document; with `index_cache_dir` memory-mapped and shared by the ranks of a node |
+| Loader time per global batch | measured | 2-5 ms (layout and rows), CPU |
+
+GPU memory and step time per stage belong to the training arm (G5 / G6 timing), not the loader.

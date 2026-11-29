@@ -224,15 +224,25 @@ def proof_shares(cfg: Path, log: Path, tol_points: float = 0.25) -> dict:
                          "within (pool + max_windows + 1) x loader tokens of its share of the tokens read"}
 
 
-def environment(cfg: Path) -> dict:
+def _git(*args) -> str | None:
+    """git output, or None where git or the repository is not there (a container): the proofs do not need it."""
+    try:
+        out = subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True)
+    except OSError:
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def environment(cfg: Path, git_sha: str | None = None) -> dict:
     import numpy as np
     import torch
     from dataio.mixture import loader as ml
     loader = ml.MixtureLoader(cfg)
-    git = lambda *a: subprocess.run(["git", *a], cwd=REPO, capture_output=True, text=True).stdout.strip()
+    status = _git("status", "--porcelain")
     return {"date": time.strftime("%Y-%m-%d %H:%M:%S %z"), "python": platform.python_version(),
             "numpy": np.__version__, "torch": torch.__version__, "platform": platform.platform(),
-            "git_head": git("rev-parse", "HEAD"), "git_dirty_files": len(git("status", "--porcelain").splitlines()),
+            "git_head": git_sha or _git("rev-parse", "HEAD") or "unknown",
+            "git_dirty_files": len(status.splitlines()) if status is not None else "unknown",
             "config": str(cfg), "config_sha256": hashlib.sha256(cfg.read_bytes()).hexdigest(),
             "manifest": loader.manifest, "config_sha256": loader.config_sha256, "packing": loader.packing,
             "byte_table": loader.byte_table,
@@ -254,6 +264,7 @@ def main(argv=None) -> int:
     c.add_argument("--state-out")
     c.add_argument("--log")
     ap.add_argument("--out")
+    ap.add_argument("--git-sha", help="the commit to record where git is not available (default: git rev-parse HEAD)")
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--synthetic", help="write synthetic shard-v1 shards here and use them")
     ap.add_argument("--tokens-per-pack", type=int, default=600_000)
@@ -278,7 +289,7 @@ def main(argv=None) -> int:
     elif not os.environ.get("G6_SHARD_ROOT"):
         ap.error("set G6_SHARD_ROOT or pass --synthetic")
     report["shard_root"] = os.environ["G6_SHARD_ROOT"]
-    report["environment"] = environment(cfg)
+    report["environment"] = environment(cfg, a.git_sha)
     t = time.time()
     report["contract"] = proof_contract(cfg)
     report["resume"] = proof_resume(cfg, out, a.batches, a.resume_at)
