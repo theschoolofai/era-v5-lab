@@ -733,6 +733,31 @@ def test_t32_peak_lr_survives_a_restore_in_warmup(env, monkeypatch, name, phase)
     assert peaks == ([1e-3, 6e-3] if name == "muon" else [1e-3])
 
 
+@parametrize("world", [1, pytest.param(2, marks=needs(2))])
+def test_t37_muon_bit_equal_resume(env, world):
+    """Muon + AdamW (TSAI's shape rule, Lab 5): resume is bit-equal, so the Muon momentum is saved and restored.
+    An AdamW trainer refuses that checkpoint (strict keys, exit 78); every step event carries the optimizer share."""
+    straight = env.tmp / "straight.jsonl"
+    resumed = env.tmp / "resumed.jsonl"
+    m = ("--optim", "muon", "--interval-s", 999)
+    env.run("--run-id", "ms", "--steps", 30, "--loss-log", straight, *m, world=world, check=0)
+    env.run("--run-id", "mr", "--steps", 15, "--loss-log", resumed, *m, world=world, check=0)
+    env.run("--run-id", "mr", "--steps", 30, "--loss-log", resumed, *m, world=world, check=0)
+    assert losses(straight) == losses(resumed) and len(losses(straight)) == 30
+    env.run("--run-id", "mr", "--steps", 40, "--interval-s", 999, "--optim", "adamw", check=78)   # torchrun turns 78 into 1
+    steps = [e for e in env.events_named("train.step") if e["run_id"] == "ms"]
+    assert steps and all(e["optim"] == "muon" and 0 < e["opt_share"] < 1 for e in steps)
+
+
+@needs(2)
+def test_t38_muon_reshard_to_1(env):
+    """Muon checkpoint saved on 2 ranks restores on 1 (another world size): digest and probe loss pass."""
+    env.run("--run-id", "mw", "--steps", 12, "--interval-s", 999, "--optim", "muon", world=2, check=0)
+    env.run("--run-id", "mw", "--steps", 16, "--interval-s", 999, "--optim", "muon", world=1, check=0)
+    done = env.events_named("restore.done")[0]
+    assert done["resharded"] and done["saved_world"] == 2 and done["step"] == 12
+
+
 @parametrize("nproc", [1, pytest.param(2, marks=needs(2))])
 def test_restore_job(tmp_path, nproc):
     """jobs/restore_test: Team 05's tiny MoE, restored from our step-10 checkpoint in new processes, gives
