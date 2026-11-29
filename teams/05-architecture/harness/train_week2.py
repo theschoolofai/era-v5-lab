@@ -273,7 +273,15 @@ def main():
     resume.add_argument(
         "--resume-committed", action="store_true", help="Restore from the trusted Team 7 checkpoint store"
     )
+    p.add_argument(
+        "--resume-allow-change", action="store_true",
+        help="With --resume-committed: continue a checkpoint written under other settings or code "
+        "(for example a raised time cap, or a fix that leaves the numbers unchanged). Both "
+        "fingerprints are logged. Off by default; smoke runs only.",
+    )
     args = p.parse_args()
+    if args.resume_allow_change and (not args.resume_committed or not args.smoke):
+        p.error("--resume-allow-change needs --resume-committed and --smoke")
     if args.expert_load_every < 0:
         p.error("--expert-load-every must be nonnegative")
     if not args.smoke:
@@ -544,7 +552,7 @@ def main():
         if not args.resume_committed and checkpointer.store.exists("latest.json"):
             p.error("Team 7 run ID already exists. Use --resume-committed or a fresh run ID")
         optimizers = tuple(o for _, o in optimizer.named) if isinstance(optimizer, Optimizers) else optimizer
-        progress = CheckpointProgress(stream, identity_hash, run_id)
+        progress = CheckpointProgress(stream, identity_hash, run_id, allow_change=args.resume_allow_change)
         manifest["team7_checkpoint"] = {
             "store": args.checkpoint_store,
             "run_id": run_id,
@@ -591,10 +599,42 @@ def main():
             # DCP initializes state for trainable parameters when preparing a restore.
             # This head did not contribute to the objective and has no optimizer state.
             model.mtp_head.requires_grad_(False)
+        if args.resume_allow_change:
+            # A checkpoint written before the 29 Nov Muon fix has momentum buffers only for the
+            # matrices that had a non-zero gradient (A6/A7 guard). Give the restore target exactly
+            # those buffers (zeros, overwritten by the load), so its keys match the checkpoint.
+            cands = checkpointer.candidates(None)
+            if cands:
+                from ckpt.ckpt import MANIFEST
+                keys = checkpointer.store.get_json(f"{cands[0]['path']}/{MANIFEST}")["keys"]
+                names = {id(p): n for n, p in model.named_parameters()}
+                for o in (optimizers if isinstance(optimizers, tuple) else (optimizers,)):
+                    if type(o).__name__ != "Muon" or o.state:
+                        continue
+                    for group in o.param_groups:
+                        for q in group["params"]:
+                            if f"optim.state.{names[id(q)]}.buf" in keys:
+                                o.state[q]["buf"] = torch.zeros_like(q)
+                # The load must then accept matrices with no saved buffer (they get a zero buffer at
+                # their first step, as the fixed Muon gives them). Only for this run, only with the flag.
+                import ckpt.ckpt as team7
+                from torch.distributed.checkpoint.state_dict import StateDictOptions
+                strict_set = team7.set_state_dict
+                team7.set_state_dict = lambda m, o, **kw: strict_set(
+                    m, o, options=StateDictOptions(strict=False), **kw
+                )
         try:
-            info = checkpointer.restore(model, optimizers, progress, probe)
+            info = checkpointer.restore(
+                model, optimizers, progress, probe, allow_env_change=args.resume_allow_change
+            )
             if info is None:
                 checkpoint_exit(EXIT_FATAL, "CheckpointError", "No committed Team 7 checkpoint for this run ID")
+            if progress.changed_from is not None:
+                print(
+                    f"RESUME ACROSS A CHANGE: checkpoint identity {progress.changed_from}, "
+                    f"this run {identity_hash} (--resume-allow-change)",
+                    flush=True,
+                )
         except CheckpointError as error:
             checkpoint_exit(EXIT_FATAL, type(error).__name__, str(error))
         finally:
