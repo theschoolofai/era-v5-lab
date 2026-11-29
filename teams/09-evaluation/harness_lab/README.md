@@ -171,6 +171,36 @@ the result is written costs nothing. SIGTERM stops the scorer on purpose (the sl
 stops) and the next start scores that commit again. A kill during a load costs a reload (`load_jsonl.py` deletes the
 run_id's rows before it inserts).
 
+## rollout_scorer.py: score Team 10's rollout exports (Lab 5 design 6)
+
+Team 10's RL trainer (`teams/10-post-training/rl-loop/rollout_check.py`, #960) exports the learner and the rollout copy
+every N updates and waits for Team 9 to score them. `rollout_scorer.py` is that job: for each `step_<N>/request.json` it
+checks each weights file against the request's sha256, runs Team 10's documented command (`minibench_lab.py --profile
+quick --weights-safetensors ... --out <step folder>/<role>.score.json`) and leaves the verdict to the trainer or to
+`rollout_check.py judge`.
+
+```bash
+# a run and its bf16 control run in one job, so every score file comes from the same device, dtype and hardware
+python teams/09-evaluation/harness_lab/rollout_scorer.py --check-dir <run>/checks --check-dir <control run>/checks     --watch --profile quick --device cuda --tokenizer <tokenizer.json> --tokenizer-sha256 <sha256>     --byte-table <raw table .npz> --cache <eval cache>
+
+# after the run, Team 10 (or anyone) reads the verdicts
+python teams/10-post-training/rl-loop/rollout_check.py judge --check-dir <run>/checks
+
+# tests (no GPU, no benchmark data: a stand-in writes the score files, Team 10's and Team 9's code judge them)
+python -m pytest teams/09-evaluation/harness_lab/tests/test_rollout_scorer.py -q
+```
+
+| Point | How |
+|---|---|
+| Order | Oldest step first across all `--check-dir` folders, learner before rollout. The trainer exports nothing new while `max_pending` (3) steps still hold weights, so the oldest step frees disk first. |
+| Same scorer | One job, one `--device`: rollout_check.py refuses two score files that differ in device, dtype or hardware. |
+| GPU slot | Each score takes eval_watcher.py's GPU slot lock (same default path), so it never runs beside a checkpoint score on the eval GPU. |
+| Isolation | eval_watcher.py's `run_scorer`: own process (own process group on Linux), `--timeout` (default 1,800 s), log per file in `<check dir>/team9_scorer_logs/`. |
+| Restarts | A score file counts as done when its `model_revision` and `step` match the request, so a restart skips it. A redone step has new weights and is scored again. `--max-attempts 2` per weights sha256, counted across restarts from the log. One job per check folder (OS lock, released when the process dies). |
+| Log | One row per file in `<check dir>/team9_scorer.jsonl`: `scored` (seconds, slot wait, queue left), `refused` (sha256 differs), `failed`, `gave_up`, `no_weights` (removed before it was scored). |
+| N | The job keeps up when the files of one step score faster than N updates take. A step without a control run has two files; quick takes about 7 s per file on a laptop GPU and 129 s on a laptop CPU, without loading (minibench_v1 card). |
+| Exit codes | 0 all scored or skipped, 1 a file failed, was refused or was given up, 2 another job holds a folder, 75 stopped. |
+
 ## Dry run 1: a Team 5 run folder (`--team5-run`)
 
 TSAI on #475 (16 Nov): dry run 1 is finished, trained with p1536, and saved **one** checkpoint at the end
