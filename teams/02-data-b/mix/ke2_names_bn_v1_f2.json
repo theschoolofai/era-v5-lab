@@ -1,0 +1,33 @@
+{
+ "date": "2026-11-29",
+ "csv": "ke2_names_bn_v1.csv",
+ "csv_sha256": "1f062843d07b173dfbd6c69f9f68a4f8c4ecdf4cb5550a414bdc7124e10428ff",
+ "runner": "teams/01-data-a/spec_v1/run_f2.py",
+ "run_f2_py_sha256": "1651b3725357b2a2b684fda6a047cc5697c1331d1b43bb242712f422403af040",
+ "set": "G9 fingerprints v2",
+ "set_sha256": "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a",
+ "inputs": [
+  {
+   "name": "rows",
+   "what": "one doc per CSV row: doc_id <row>:<id>:<script>, text = name",
+   "input_sha256": "ceeba167bee9d5e945307d6f01ab67eadced07b5279f377d203721eb53e7262d",
+   "rows": 16000,
+   "kept": 16000,
+   "dropped_by_f2": 0
+  },
+  {
+   "name": "whole_file",
+   "what": "the whole CSV file as one doc",
+   "input_sha256": "47f010ec8808748257fda5684d906a75d926ec7eaf654d09fd18f48aa77ffde1",
+   "rows": 1,
+   "kept": 1,
+   "dropped_by_f2": 0
+  }
+ ],
+ "errors": 0,
+ "positive_control": {
+  "what": "a doc holding the lab canary and a plain doc",
+  "rows": 2,
+  "dropped_by_f2": 1
+ }
+}

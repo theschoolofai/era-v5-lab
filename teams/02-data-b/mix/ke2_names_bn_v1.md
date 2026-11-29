@@ -102,6 +102,12 @@ python ke2_names_bn.py --cache <wikidata answers folder> --aksharantar-zip dl_ak
     --bn-parts <raw>/train/ind-bn-fw2/part-00000.parquet <raw>/train/ind-bn-sangraha-v/part-00000.parquet \
     --out ke2_names_bn_v1.csv --summary ke2_names_bn_v1.json
 python -m unittest test_ke2_names_bn        # 14 tests, made-up data, no network
+# F2: one doc per row (doc_id <row>:<id>:<script>, text = name), and the whole CSV as one doc, then Team 1's runner
+mkdir -p f2_in
+python -I -c "import csv,pyarrow as pa,pyarrow.parquet as pq; r=list(csv.DictReader(open('ke2_names_bn_v1.csv',encoding='utf-8'))); \
+pq.write_table(pa.table({'doc_id':[f\"{i}:{x['id']}:{x['script']}\" for i,x in enumerate(r)],'text':[x['name'] for x in r]}),'f2_in/rows.parquet'); \
+pq.write_table(pa.table({'doc_id':['ke2_names_bn_v1.csv'],'text':[open('ke2_names_bn_v1.csv',encoding='utf-8').read()]}),'f2_in/whole_file.parquet')"
+python -I ../../01-data-a/spec_v1/run_f2.py --inputs f2_in --out f2_out
 ```
 
 An empty `--cache` folder makes the script query Wikidata (about 4 minutes: 25 queries, 1 to 37 s each); with the
@@ -120,6 +126,13 @@ collapsed in one English label, and Ḥabīb al-Raḥmān al-Aʻẓamī kept und
 **Article check (29 Nov).** All 5,000 Wikidata entity ids in the file were looked up in QLever's copy of Wikidata
 (live, https://qlever.dev/api/wikidata, one query with the 5,000 ids): 5,000 of 5,000 have a bn.wikipedia.org sitelink,
 0 missing. The Aksharantar pairs (words, not entities) are outside this rule.
+
+**F2 (29 Nov).** Team 1's `spec_v1/run_f2.py` (sha256 `1651b372…`) with G9's fingerprint set v2 (set_sha256
+`2826a3b8…`), run on the committed CSV two ways: one document per row (16,000 docs, text = the name) and the whole
+file as one document. **0 flagged in both, 0 errors** (`ke2_names_bn_v1_f2.json`). A positive control (a document
+holding the lab canary, next to a plain one) was dropped as expected, so the check was live. F2 matches runs of 13
+words, and only one name here has 13 or more, so the per-row run can only find a name that is itself a whole short
+benchmark item or a canary; the whole-file run covers runs across rows.
 
 ## Not covered here
 
