@@ -5,7 +5,7 @@
 
 ## What it delivers
 
-A path from a small trained dense model to each of the two designs from design task 2: about 30B total with 8%-10% active, and about 100B total with 2%-3% active. The deliverables are the growth recipe, conversion code and tests, small-run comparisons, kill/resume evidence at every tested stage, and a proposed eight-GPU placement for every target-scale stage. We do not train the target models this week.
+A path from a small trained dense model toward the two target scales specified by **TSAI's 28 Nov three-part briefing, Design task 2**: about 30B total with 8%-10% active, and about 100B total with 2%-3% active. These are requirements from the brief, not model-size decisions made in this growth task. Concrete architecture inputs come from the Design 1/2 owner's [provisional #906](https://github.com/theschoolofai/era-v5-lab/pull/906); unresolved deviations stay explicit in [FOLLOWUP_AND_RECOVERY.md](FOLLOWUP_AND_RECOVERY.md). The deliverables are the growth recipe, conversion code and tests, small-run comparisons, kill/resume evidence at every tested stage, and a proposed eight-GPU placement for every target-scale stage. We do not train the target models this week.
 
 The recipe covers inherited FFN experts (clone and perturb, never random expert initialization), depth mappings and the output-head interface, expert-count expansion, transfer by tensor role, and strict loading. I also take the **learning-rate reset/warm-up after growth** portion of [#893](https://github.com/theschoolofai/era-v5-lab/pull/893), with a draft policy and test plan by Sunday 29 Nov. General launch-config recommendations remain outside this task.
 
@@ -70,7 +70,20 @@ Distinguish two operations:
 - **Architecture transition:** new stage identity and lineage; explicit transfer/reset policy for unchanged and expanded optimizer state, the data cursor, schedule progress, post-growth peak LR and re-warm duration. Determine this policy before runs; an Adam-moment mapping is not automatically a valid Muon-buffer mapping.
 - **Ordinary resume within a stage:** restore model, Muon momentum, AdamW state, CPU/CUDA/Python/NumPy RNG, sampler position, progress and schedule. Do not restart warm-up or silently reset state.
 
-Follow TSAI's 28 Nov rule: every 2D weight matrix uses Muon by shape, the small 1D group uses AdamW, no Muon weight decay, no SGD or frozen 1D parameters, and report optimizer step-time share. The original inspected revision had the older grouping; the reconciled G5 factory now selects all 2D matrices by shape. Its imported dependency fixes are recorded in `evidence/kaggle-screen-v1/source-reconciliation.json`. Coordinate TSAI's update and the idle-expert policy from [#875](https://github.com/theschoolofai/era-v5-lab/pull/875); Deepjyoti owns its investigation. The G10 helper in [#882](https://github.com/theschoolofai/era-v5-lab/pull/882) is draft supporting work, not a landed G5 update. D3/D4 ([#826](https://github.com/theschoolofai/era-v5-lab/pull/826), [#847](https://github.com/theschoolofai/era-v5-lab/pull/847)) remain separate drafts, not growth dependencies to assume merged.
+Follow TSAI's 28 Nov rule: every 2D weight matrix uses Muon by shape, the small 1D group uses AdamW, no Muon weight decay, no SGD or frozen 1D parameters, and report optimizer step-time share. Main now supplies the shape-based factory; this PR does not introduce another optimizer implementation.
+
+Historical evidence requested by TSAI: at [revision 8440077f, optim.py lines 120-129](https://github.com/theschoolofai/era-v5-lab/blob/8440077f24e89fab7d8baefa86d857ccd8c2978f/teams/05-architecture/harness/week2/optim.py#L120-L129), `uses_muon` restricted membership by name as well as shape:
+
+```python
+return (
+    p.ndim == 2
+    and name.startswith("blocks.")
+    and name.endswith(".weight")
+    and (router_on_muon or ".moe.router." not in name)
+)
+```
+
+The `blocks.` condition excluded the 2D embedding projection and output-head matrices. This documents the original mismatch, not a claim that the mismatch remains on current main. The separate [#919](https://github.com/theschoolofai/era-v5-lab/pull/919) exact-zero guard was qualified with main's checkpoint implementation on Kaggle; it remains a pinned dependency until merged. See [GPU_RUNTIME_QUALIFICATION.md](GPU_RUNTIME_QUALIFICATION.md) for current results and [#892](https://github.com/theschoolofai/era-v5-lab/pull/892) for the separate protected-routing dependency.
 
 ### 6. Eight-GPU stage mapping
 
@@ -88,7 +101,7 @@ For each target-scale stage, show experts per GPU, placement of shared/dense com
 | LR after growth | Recorded peak rate, schedule progress and re-warm; resume does not repeat the transition. Any compared LR policies use otherwise matched conditions. |
 | Reference comparison | Reproduction commands, input/output hashes and all differences from the named check. |
 
-Architecture comparisons follow the briefing: **49M-100M parameters, fixed 100M-500M-token budgets, at least two training seeds, same data order, same held-out bytes, one change at a time**. Report total and active counts, BPB, useful tokens/s, peak memory and optimizer time. State incremental and cumulative token budgets, source-training cost and any reused controls. Mechanics smokes are labelled separately, not substituted for architecture results. Exact shapes, run counts, token allocations and numerical tolerances are frozen in the experiment plan before expensive runs; no result-dependent thresholds.
+Architecture comparisons follow the briefing: **49M-100M parameters, fixed 100M-500M-token budgets per growth step, at least two training seeds, same data order, same held-out bytes, one change at a time**. Report total and active counts, BPB, useful tokens/s, peak memory and optimizer time. State incremental and cumulative token budgets, source-training cost and any reused controls. Mechanics smokes are labelled separately, not substituted for architecture results. Exact shapes, run counts, token allocations and numerical tolerances are frozen in the experiment plan before expensive runs; no result-dependent thresholds.
 
 Freeze and hash inputs, prove them on a sample and measure rate before scaling. Every stage has a manifest and completion/skip records; interruption resumes completed work and only affected stages rerun. Preserve supplied dedup/overlap evidence; perform any new overlap check in the tokenization pass. Report idle time and cause. Negative results and limits concerning scale, depth and data mix are deliverables.
 
@@ -117,7 +130,7 @@ Small tests do not establish final 30B/100B quality, production memory/throughpu
 
 ## Budget clarification and evidence status (29 November)
 
-TSAI clarified that **each growth step receives its own 100MÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“500M-token budget**.
+TSAI clarified that **each growth step receives its own 100MÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ500M-token budget**.
 This applies separately to dense-to-MoE, depth growth and expert-count growth;
 matched controls retain the same continuation exposure. Dense-source cost is
 reported separately. The reply does not independently prescribe 100M tokens for
@@ -134,7 +147,7 @@ in the separate Codex workspace. They have not all been reconciled into this
 checkout. The earlier status paragraphs describe their original implementation
 snapshot and must be updated against verified artifacts during that integration.
 Udit reported T4 source-prefix exact-resume passes for both seeds, approximately
-1,340ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“1,357 useful targets/second and 7.35 GiB peak allocation. These are reported
+1,340ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ1,357 useful targets/second and 7.35 GiB peak allocation. These are reported
 engineering measurements; the downloaded logs and hashes must accompany a PR
 claim. No completed trained-growth comparison is established by those numbers.
 ## Saved Kaggle launcher
