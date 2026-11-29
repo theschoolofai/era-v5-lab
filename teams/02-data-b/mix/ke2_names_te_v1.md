@@ -18,6 +18,8 @@ Data B, Lab 5. Owner: ANkumar-ai. Request: KE2 (Team 4) R4, names with Indic and
 
 sha256 `88674a4616d1f5681519117e54c610e29c9a7e34f30c5864c079e1f2a9f1f775`
 
+Reader review in total: **351 pairs read by a native Telugu reader** (all 151 length-suspicious pairs, a random 100 from the rest, and a second random 100 from the final file).
+
 ## How it was built
 
 1. `ke2_names_te.ipynb` (or `ke2_names_te.py`, the same code) asks Wikidata for items with both a Telugu and an English label:
