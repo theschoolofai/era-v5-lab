@@ -163,6 +163,34 @@ Busiest share every 100 steps (%):
 
 **Reruns (29 Nov).**
 - A4b again from step 0 to step 800 on Colab: done (above).
-- A0 and A7 to the full 1,221 steps, side by side on Kaggle's two T4s (`notebooks/t3_long1221_a0_a7_kaggle.ipynb`): the whole schedule, including the decay, to see whether the late idle experts appear at this scale at all. If A0 shows them and A7 does not, that is Colab-scale evidence for A7; if A0 still shows none, the idle experts depend on the team GPU's setup, and A6/A7 can only be judged there.
+- A0 and A7 to the full 1,221 steps, side by side on Kaggle's two T4s: done, section 7.
 
 **Files.** `colab-800/<arm>/metrics.jsonl` (every logged step, with the per-layer expert load), `result.json` (the notebook's summary), `trainer-log-N.txt` (the trainer's output per attempt); `screen1/`, `screen2/`: the metrics of the two screens in section 3; `notebooks/`: every Colab and Kaggle notebook used.
+
+## 7. Kaggle, the full 1,221 steps: A0 and A7 side by side (29 Nov)
+
+The same setup as section 6 (dry run 2's model, recipe, batch and schedule in fp32, seed 1234, expert load every 5 steps), on Kaggle's two T4s, one arm per GPU, **to the end of the schedule, decay included**. Held-out evaluation at steps 0, 600, 1,200 and 1,221. Commit 4e75162a. Notebook: `notebooks/t3_long1221_a0_a7_kaggle.ipynb`. Every number below is recomputed by `python teams/05-architecture/jobs/evidence/2026-11-29-router-balance/kaggle-1221/summarize.py` from `kaggle-1221/<arm>/metrics.jsonl`. Layers are counted from 1, experts from 0. The last logged expert load is at step 1,220 (it is logged every 5 steps).
+
+| Arm | Busiest share, highest from step 25 | Last logged step above 31.25% | Idle experts from step 300 (50+ steps at zero) | Held-out bpb, step 600 | step 1,200 | step 1,221 | Training loss, steps 1,201 to 1,221 |
+|---|---|---|---|---|---|---|---|
+| A0 (dry run 2, the control) | 50.0% (step 40) | 385 | **layer 7, expert 10: at zero from step 835 to 915, back for a while, then at zero from step 945 to the end** (280 steps) | 2.297 | 2.022 | 2.032 | 5.468 |
+| A7 (Sourav's guard plus row mask) | 50.0% (step 35) | 280 | layer 8, expert 3: at zero from step 815 to 935 (125 steps), **then back in use to the end** | 2.281 | **1.944** | **1.959** | **5.449** |
+
+Busiest share every 100 steps (%):
+
+| Step | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900 | 1,000 | 1,100 | 1,200 | 1,220 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A0 | 43.2 | 41.2 | 34.2 | 25.9 | 14.1 | 16.8 | 13.8 | 12.8 | 13.9 | 13.6 | 14.9 | 15.1 | 16.4 |
+| A7 | 47.4 | 40.5 | 27.4 | 22.7 | 16.7 | 17.0 | 16.8 | 14.1 | 15.1 | 14.4 | 14.1 | 14.8 | 13.0 |
+
+**What this shows.**
+- **The late idle experts do appear at Colab scale, but only over the full schedule.** By step 800 (section 6) A0 had none; here one of A0's experts stops getting tokens at step 835, and from step 945 it stays at zero to the end (280 steps, through the whole decay). That is the dry run 2 problem, smaller (one expert here).
+- **A7's idle expert comes back.** One A7 expert is at zero for 125 steps (815 to 935) and then is used again until the end. That is what the guard and the row mask are for: with no gradient, AdamW's weight decay and stale moments keep pushing an idle expert's router row down; A7 stops that, so the expert can win tokens again.
+- **Loss.** At the end A7 is lower: held-out bits per byte 1.959 against 2.032 at step 1,221 (0.073 lower), 1.944 against 2.022 at step 1,200, and training loss 5.449 against 5.468 over the last 20 steps. One seed each; at step 600, before any idle expert, the two are within 0.02 (2.281 against 2.297).
+- **The early collapse is the same in both** (50% at step 35 to 40, above the line to step 280 to 385), as expected: A7 does not target it. Only A4b fixes that (section 6).
+
+**What this does not show yet.** Whether A6 (#919's guard alone, without the row mask; #919 is approved, so this is what main will do) is enough, and whether A4b and A7 work together. Both run next (below).
+
+**Next run (29 Nov): A6 and A4b+A7 to 1,221, side by side on Kaggle** (`notebooks/t3_long1221_a6_a4b_a7_kaggle.ipynb`). A4b+A7 is the new arm `configs/arms/router_balance/sample_window_bias_guard_mask.yaml`: A4b's `model.moe` (sampling plus bias for steps 0 to 200) and A7's `optim` (`skip_zero_grad` and `mask_idle_rows`), nothing else changed; `tests/test_router_balance_arms.py` checks that it is exactly the two. A laptop CPU check (2 steps, 176,398,881 parameters) runs both arms.
+
+**Files (section 7).** `kaggle-1221/<arm>/metrics.jsonl`, `kaggle-1221/summarize.py`.

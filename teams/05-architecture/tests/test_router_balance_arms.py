@@ -284,6 +284,18 @@ class ArmFileTests(unittest.TestCase):
             self.assertEqual(c["model"]["n_layer"], base["model"]["n_layer"], arm)
             self.assertEqual(c["run"]["dtype"], base["run"]["dtype"], arm)
 
+    def test_the_combination_is_exactly_a4b_plus_a7(self):
+        """A4b+A7 (29 Nov): A4b's model settings and A7's optimizer settings, nothing else."""
+        combo = load_runtime(ARMS / "sample_window_bias_guard_mask.yaml")
+        a4b = load_runtime(ARMS / "sample_window_bias.yaml")
+        a7 = load_runtime(ARMS / "guard_row_mask.yaml")
+        self.assertEqual(validate(combo), [])
+        self.assertEqual(combo["model"], a4b["model"])
+        self.assertEqual(combo["optim"], a7["optim"])
+        self.assertEqual(combo["run"], a4b["run"])
+        self.assertTrue(combo["model"]["moe"]["route_sample_bias"])
+        self.assertTrue(combo["optim"]["skip_zero_grad"] and combo["optim"]["mask_idle_rows"])
+
     def test_bad_values_are_refused(self):
         c = load_runtime(ARMS / "base.yaml")
         c["model"]["moe"]["bias_gamma_start"] = 0.01      # without its step count
