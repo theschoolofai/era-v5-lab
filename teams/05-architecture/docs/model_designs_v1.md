@@ -173,18 +173,51 @@ be checked against it.
 - The Depth Delusion critical-depth rule is used as a **design prior**, not a law — §3 of the study table shows
   every production MoE is 11–55 layers past it at its own width, so the rule clearly does not extrapolate to MoE
   unchanged. A1 is placed inside it deliberately; that is a bet, and it is falsifiable.
-- The head dim for (b) is 64, derived from `d // n_head`. If 128 is wanted the design needs `n_head=32`, which changes
-the attention cost but not the total much (98.85 B). It is stated rather than hidden.
+- The head dim is **derived as `d // n_head`** (`model.py`, `GQA.__init__`), not chosen. Both designs land on
+  **128**: A1 is `4096/32` and B3 uses `n_head=32` so `4096 // 32 = 128`. An earlier revision of this note said B3
+  was head dim 64 (98.85 B); that was wrong and is corrected here — B3 is **98.33 B / 3.96 B**.
 
 ---
 
-## 6. Deliverable status
+## 6. How to reproduce every number here
+
+Both tables are produced by one script each, from config files fetched at the pinned Hub revisions. No number in
+this note is hand-computed.
+
+```bash
+# study table (task 1)
+mkdir -p configs-cache
+for m in Qwen/Qwen3-30B-A3B Qwen/Qwen3-235B-A22B Qwen/Qwen3-Next-80B-A3B-Thinking \
+         deepseek-ai/DeepSeek-V3 deepseek-ai/DeepSeek-V3.2 zai-org/GLM-4.5 \
+         MiniMaxAI/MiniMax-M2 moonshotai/Kimi-K2-Instruct; do
+  curl -sL "https://huggingface.co/$m/raw/main/config.json" \
+       -o "configs-cache/$(echo $m | tr / _).json"
+done
+python teams/05-architecture/scripts/model_study_table.py configs-cache
+
+# the two designs (task 2)
+python teams/05-architecture/scripts/model_design_search.py
+```
+
+`model_design_search.py` needs no downloads. Measured on `tanmays369`, Apple M1 Pro, 32 GB, macOS 26.6.2,
+Python 3.12.9, 29 Nov 2026: study table reproduces Qwen3-30B-A3B `30.21 B / 3.03 B`, DeepSeek-V3
+`671.12 B / 37.64 B`, GLM-4.5 `351.95 B / 32.78 B` — matching the published figures, which is the check that
+the formula is right. Design table reproduces A1 `29.71 B / 2.53 B` (64.6 GB fp32 resident, fits) and B3
+`98.33 B / 3.96 B` (167.5 GB resident, 118.3 GB offloaded — does not fit 8×80 GB without bf16).
+
+**Measured vs estimate:** every parameter count and memory figure here is **computed from config**, not measured on
+a GPU. The one measured input is the 20 GB activation reserve, which is an assumption, not a measurement.
+
+---
+
+## 7. Deliverable status
 
 | Item | Status |
 |---|---|
-| Study table (task 1) | ✅ `g5_study_table.md` |
+| Study table (task 1) | ✅ `teams/05-architecture/docs/model_study_table.md` |
 | Two designs (task 2) | ✅ this file |
 | Experts-per-GPU arithmetic | ✅ §2–3 |
 | Memory feasibility | ✅ §1, §4 — **100 B needs bf16 *and* offload (393 GB RAM); in FP32 it does not fit at all** |
-| Smoke test at 49M–100M to test the shape | ⬜ task 6, not started |
-| PR to upstream | ⬜ Monday (fork → PR; no push access) |
+| Reproduction commands | ✅ §6 |
+| Smoke test at 49M–100M to test the shape | ⬜ task 6, not started — Shivanshu owns task 6 |
+| PR to upstream | 🟡 **#906, open (was draft), awaiting Udit's review** |

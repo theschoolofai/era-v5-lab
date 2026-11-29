@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Data and caches (never commit benchmark items or downloaded packs)
+configs-cache/
+bench-cache/
+*.parquet.tmp
+
+# macOS
+.DS_Store
