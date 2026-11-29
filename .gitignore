@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Data and caches (never commit benchmark items or downloaded packs)
+configs-cache/
+bench-cache/
+*.parquet.tmp
+
+# PR body scratch files (keep them outside the repo)
+pr*_body.md
+
+# macOS
+.DS_Store
