@@ -1,6 +1,6 @@
 # Growth strategy (design task 3): approach
 
-**Owner:** Udit Singhania. **Status:** approach note, before implementation; no growth result or production readiness is claimed.
+**Owner:** Udit Singhania. **Status:** G5 native study runner, prepared-data reader and Kaggle screening support reconciled locally. Trained-growth conclusions await downloaded artifacts; native and scientific/DCP qualification must be rerun after merging latest main. No production readiness is claimed.
 **Due:** Wed 2 Dec 2026, 07:00 IST; 70% checkpoint Mon 30 Nov.
 
 ## What it delivers
@@ -8,6 +8,10 @@
 A path from a small trained dense model to each of the two designs from design task 2: about 30B total with 8%-10% active, and about 100B total with 2%-3% active. The deliverables are the growth recipe, conversion code and tests, small-run comparisons, kill/resume evidence at every tested stage, and a proposed eight-GPU placement for every target-scale stage. We do not train the target models this week.
 
 The recipe covers inherited FFN experts (clone and perturb, never random expert initialization), depth mappings and the output-head interface, expert-count expansion, transfer by tensor role, and strict loading. I also take the **learning-rate reset/warm-up after growth** portion of [#893](https://github.com/theschoolofai/era-v5-lab/pull/893), with a draft policy and test plan by Sunday 29 Nov. General launch-config recommendations remain outside this task.
+
+## Initial implemented check
+
+[Copy-reference implementation and reproduction commands](COPY_REFERENCE.md): 14 tests pass, and the real 52.6M model passes dense/copy-only output and gradient checks using the p1536 raw table. All 267 target state entries are accounted for; maximum valid-token logit error is 2.86e-6. This is untrained CPU correctness evidence. [Seeded sparse upcycling](SPARSE_UPCYCLE.md) passes its full-size finite-gradient check. [Depth growth](DEPTH_GROWTH.md) implements all three planned maps. [Expert-count growth](EXPERT_GROWTH.md) passes standalone and combined-path checks up to 89.7M parameters; the combined suite has 44 passing tests, including byte/head-buffer identity guards. The expert-growth probe exposes unresolved clone-family crowding. [Stage-state and recovery machinery](STAGE_STATE.md) now passes 56 unit tests and 18 hard-kill/resume paths across eight synthetic stages. These are initial mechanics results, not the completed Kaggle growth study. The G5 optimizer and native-runner reconciliation is documented in [KAGGLE_RECONCILIATION.md](KAGGLE_RECONCILIATION.md); current frozen-run configuration evidence is in `evidence/kaggle-screen-v1/`. Trained recovery comparisons and scientific/DCP qualification remain unfinished.
 
 ## Starting point: reuse the lab
 
@@ -66,7 +70,7 @@ Distinguish two operations:
 - **Architecture transition:** new stage identity and lineage; explicit transfer/reset policy for unchanged and expanded optimizer state, the data cursor, schedule progress, post-growth peak LR and re-warm duration. Determine this policy before runs; an Adam-moment mapping is not automatically a valid Muon-buffer mapping.
 - **Ordinary resume within a stage:** restore model, Muon momentum, AdamW state, CPU/CUDA/Python/NumPy RNG, sampler position, progress and schedule. Do not restart warm-up or silently reset state.
 
-Follow TSAI's 28 Nov rule: every 2D weight matrix uses Muon by shape, the small 1D group uses AdamW, no Muon weight decay, no SGD or frozen 1D parameters, and report optimizer step-time share. At the inspected revision G5 still has the older grouping. Coordinate TSAI's update and the idle-expert policy from [#875](https://github.com/theschoolofai/era-v5-lab/pull/875); Deepjyoti owns its investigation. The G10 helper in [#882](https://github.com/theschoolofai/era-v5-lab/pull/882) is draft supporting work, not a landed G5 update. D3/D4 ([#826](https://github.com/theschoolofai/era-v5-lab/pull/826), [#847](https://github.com/theschoolofai/era-v5-lab/pull/847)) remain separate drafts, not growth dependencies to assume merged.
+Follow TSAI's 28 Nov rule: every 2D weight matrix uses Muon by shape, the small 1D group uses AdamW, no Muon weight decay, no SGD or frozen 1D parameters, and report optimizer step-time share. The original inspected revision had the older grouping; the reconciled G5 factory now selects all 2D matrices by shape. Its imported dependency fixes are recorded in `evidence/kaggle-screen-v1/source-reconciliation.json`. Coordinate TSAI's update and the idle-expert policy from [#875](https://github.com/theschoolofai/era-v5-lab/pull/875); Deepjyoti owns its investigation. The G10 helper in [#882](https://github.com/theschoolofai/era-v5-lab/pull/882) is draft supporting work, not a landed G5 update. D3/D4 ([#826](https://github.com/theschoolofai/era-v5-lab/pull/826), [#847](https://github.com/theschoolofai/era-v5-lab/pull/847)) remain separate drafts, not growth dependencies to assume merged.
 
 ### 6. Eight-GPU stage mapping
 
@@ -110,3 +114,31 @@ Freeze and hash inputs, prove them on a sample and measure rate before scaling. 
 ## What this cannot establish
 
 Small tests do not establish final 30B/100B quality, production memory/throughput, target-scale router specialization or multi-GPU replay. Historical assignments and another report's measurements are not our results. Final target recipes depend on the design and hardware inputs above; every untested estimate or unresolved choice stays labelled.
+
+## Budget clarification and evidence status (29 November)
+
+TSAI clarified that **each growth step receives its own 100Mâ€“500M-token budget**.
+This applies separately to dense-to-MoE, depth growth and expert-count growth;
+matched controls retain the same continuation exposure. Dense-source cost is
+reported separately. The reply does not independently prescribe 100M tokens for
+the dense source. Results are small-model proxies, not production claims.
+See [the recorded decision](BUDGET_DECISION.md).
+
+The proposed T4 screening study uses 1M source targets and 200k per continuation,
+with seeds 1234 and 1235. Those continuations are preliminary screening and do
+not meet the clarified full-budget requirement. Do not relabel them as such or
+change an existing frozen study in place.
+
+Subsequent Kaggle notebooks, runner extensions and local evidence were prepared
+in the separate Codex workspace. They have not all been reconciled into this
+checkout. The earlier status paragraphs describe their original implementation
+snapshot and must be updated against verified artifacts during that integration.
+Udit reported T4 source-prefix exact-resume passes for both seeds, approximately
+1,340â€“1,357 useful targets/second and 7.35 GiB peak allocation. These are reported
+engineering measurements; the downloaded logs and hashes must accompany a PR
+claim. No completed trained-growth comparison is established by those numbers.
+## Saved Kaggle launcher
+
+The original notebook, editable plan and data setup are archived in
+[kaggle/README.md](kaggle/README.md). They reproduce the original package and
+must not overwrite the merged-main code. Completed run evidence is pending import.
