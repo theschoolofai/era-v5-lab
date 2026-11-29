@@ -19,7 +19,7 @@ All four are staged for corpus v1. Data: the sample-v0 raw parts (train and held
   0 changed, 0 dropped, joiners kept. ml, or and ta-sangraha-s have one reader each, so no gold set.
 - **Language ID:** main's `lang_label_check.py` does not run on these languages (below). A stop-word check
   (Data B's own lists, not yet reviewed by a native reader) confirms 71% (ml), 95% (or), 89% (ta-fw2) and 88% (ta-sangraha-s) of the documents.
-- **Open:** TSAI's ruling on how a pack with no gold set is cleaned (asked 18 Nov) is still owed.
+- **TSAI ruling (review of #1037, 29 Nov):** for corpus-v1 these packs pass with the universal rules only and are marked "not testable" in the evidence, as for packs with no gold set. Before corpus-v2, each needs a pack rule or a written reason why none is needed.
 
 ## 1. Documents, script share, joiners (train split; heldout in the CSV)
 
@@ -76,7 +76,8 @@ OK. The lower Malayalam rate may come from the list, since Malayalam joins many 
 
 1. `ind-ta-fw2` can now be cleaned the normal way: it has gold, and Data B's filters pass on it. Its 8 written Tamil
    medicines and the shared F1 can be harm-tested on that gold set and added to the sheet.
-2. `ind-ml-fw2`, `ind-or-fw2`, `ind-ta-sangraha-s` need either a second reader (then gold) or TSAI's ruling.
+2. `ind-ml-fw2`, `ind-or-fw2`, `ind-ta-sangraha-s`: "not testable" for corpus-v1 (TSAI ruling above). Before corpus-v2,
+   a second reader (then gold and a harm-tested rule) or a written reason why no rule is needed.
 3. Until then, if corpus v1 shards these packs as they are, they go in with no F1. Whether TSAI's production run shards
    pass-through parts is a Gap; Team 1's rehearsal did write shards for them.
 
@@ -86,7 +87,7 @@ OK. The lower Malayalam rate may come from the list, since Malayalam joins many 
 cd teams/02-data-b/audit
 ARROW_DEFAULT_MEMORY_POOL=system python3 -I -B no_shard_check_v1.py --raw <sample-v0 root> --repo ../../.. --out no_shard_check_v1.csv
 ```
-Run 30 Nov 2026 on main `4464cddb`, pyarrow from `/usr/local/bin/python3`, wall time 23 s. Last lines:
+Run 29 Nov 2026 on main `4464cddb`, pyarrow from `/usr/local/bin/python3`, wall time 23 s. Last lines:
 ```
 | ind-ta-sangraha-s | 0 | no | no | no | 2 docs fixed, 0 dropped; train <PHONE>:4, heldout none | gold set empty, not testable. |
 train/heldout documents with the same text: ind-ml-fw2 0, ind-or-fw2 0, ind-ta-fw2 0, ind-ta-sangraha-s 0
@@ -102,6 +103,6 @@ Language-check coverage (wall time under 1 s): `lang_id.load_config()` and `lang
 
 ## 6. Open
 
-- **TSAI ruling owed** (asked 18 Nov): how a pack with no gold set is cleaned. It decides ml, or and ta-sangraha-s.
+- Before corpus-v2: a pack rule or a written reason for each of the four packs (TSAI ruling, review of #1037).
 - Gold for Malayalam, Odia and translated Tamil: each pack has one reader (`gold/gold_coverage.csv`).
 - A native reader's OK for the stop-word lists.

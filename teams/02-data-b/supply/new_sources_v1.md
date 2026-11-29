@@ -59,6 +59,8 @@ medicines**: `indic_rules/rules_status.md` (listed 2 Nov; the cleaner sheet was 
 | pack_table row | none | all 25 rows present, no null |
 | Parquet parts | none | all 25 packs have train and heldout parts with the required columns |
 
+**TSAI ruling (review of #1037, 29 Nov):** for corpus-v1 these packs pass with the universal rules only and are marked "not testable" in the evidence, as for packs with no gold set. Before corpus-v2, each needs a pack rule or a written reason why none is needed.
+
 ## If TSAI admits a new source
 
 The Indic supply is short (`supply_v1.md`, at 3 reads (TSAI, G6 28 Nov): 425.0B unique tokens at 20T; Sanskrit limits
@@ -88,5 +90,5 @@ cd teams/02-data-b/supply
 ARROW_DEFAULT_MEMORY_POOL=system python3 -I -B supply_v1.py --repo ../../.. --shards <TSAI 16 Nov p1536 shards> \
     --full <#959 dataset_list.csv @43854e4> --raw <sample-v0 root> --out supply_v1.csv
 ```
-Run 30 Nov 2026 on main `4464cddb`, wall time 1 s. The line after the table:
+Run 29 Nov 2026 on main `4464cddb`, wall time 1 s. The line after the table:
 `staged packs not in the 38: none; Indic and code-adjacent packs staged: 24 of 25`.

@@ -133,7 +133,7 @@ cd teams/02-data-b/supply
 ARROW_DEFAULT_MEMORY_POOL=system python3 -I -B supply_v1.py --repo ../../.. --shards <TSAI 16 Nov p1536 shards> \
     --full <#959 dataset_list.csv @43854e4> --raw <sample-v0 root> --out supply_v1.csv
 ```
-`--repeats` is left at its default, 3. Run 30 Nov 2026 on main `4464cddb`, numpy 2.4.4, wall time 1 s (`--raw` only adds
+`--repeats` is left at its default, 3. Run 29 Nov 2026 on main `4464cddb`, numpy 2.4.4, wall time 1 s (`--raw` only adds
 the task 4 columns). Last lines:
 ```
 total indic all 38: sample docs 336,713, sample tokens 173,214,918, full source 144.1B, at most 2.16% of 20T at 3 reads; 8% of 20T at 3 reads needs 533.3B unique, short 389.3B
