@@ -141,7 +141,7 @@ Every number below comes from the metrics files in `colab-800/` and is recompute
 |---|---|---|---|---|---|---|
 | A0 (dry run 2, the control) | 800 | 50.0% | 385 | 0 (longest 25 steps) | 2.297 | 5.790 |
 | A4b (sampling plus bias, steps 0 to 200) | 800 | **30.9% (step 255)** | **none** | **0** (no expert at zero for 5 steps in a row) | **2.187** | 5.796 |
-| A6 (#919's guard) | 800 | 50.0% | 305 | 1: layer 3, expert 6, at zero from step 725 to 800 | 2.317 | 5.785 |
+| A6 (#919's guard) | 800 | 50.0% | 305 | 1: layer 4, expert 6, at zero from step 725 to 800 (layers counted from 1) | 2.317 | 5.785 |
 | A7 (Sourav's guard plus row mask) | 630 | 50.0% | 280 | 0 to step 630 (longest 15 steps) | 2.281 | — |
 
 Busiest share every 100 steps (%):

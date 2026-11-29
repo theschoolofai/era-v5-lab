@@ -1,0 +1,249 @@
+"""T3 router balance (#892): the results charts and table, from the committed metrics.
+
+    python teams/05-architecture/lab5/router_balance/charts.py
+
+Reads every arm's metrics.jsonl under jobs/evidence/2026-11-29-router-balance/ (colab-800/ and kaggle-1221/; for an
+arm in both, the longer run is used) and writes, in lab5/router_balance/results/:
+  busiest_share.svg   each arm's busiest expert share (worst layer) over the run, with TSAI's 31.25% line
+  idle_experts.svg    every expert at zero tokens for 50+ steps in a row from step 300, as a bar from first to last step
+  heldout_bpb.svg     held-out bits per byte at steps 600, 1,200 and 1,221
+  screens.svg         the six early-collapse screens (screen1/, screen2/): highest busiest share, pass or fail
+  results.md          the same numbers as tables
+Arms that have not run yet are left out; run it again when they land.
+"""
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+EVID = ROOT / "jobs" / "evidence" / "2026-11-29-router-balance"
+OUT = Path(__file__).resolve().parent / "results"
+LINE, LOAD_EVERY, IDLE_STEPS, LAST = 31.25, 5, 50, 1221
+
+# Fixed order and colour per arm (reference categorical palette, slots 1 to 5; validated), never by rank.
+ARMS = [
+    ("A0", "A0 control (dry run 2)", "#2a78d6"),
+    ("A4b", "A4b sampling + bias, steps 0-200", "#eb6834"),
+    ("A6", "A6 #919's guard", "#1baf7a"),
+    ("A7", "A7 guard + row mask", "#eda100"),
+    ("A4b+A7", "A4b+A7 (candidate)", "#e87ba4"),
+]
+INK, INK2, GRID, BG = "#1f1f1e", "#5c5b55", "#e4e3de", "#ffffff"
+
+
+def load(arm):
+    best = None
+    for sub in ("colab-800", "kaggle-1221"):
+        f = EVID / sub / arm / "metrics.jsonl"
+        if f.exists():
+            rows = [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]
+            if best is None or rows[-1]["step"] > best[1][-1]["step"]:
+                best = (sub, rows)
+    return best
+
+
+def busiest(row):
+    return max(max(c) / sum(c) for c in row["expert_load"] if sum(c)) * 100
+
+
+def idle_runs(seen, lo=300):
+    late = [r for r in seen if r["step"] >= lo]
+    out = []
+    for l in range(len(late[0]["expert_load"])):
+        for e in range(len(late[0]["expert_load"][l])):
+            start = None
+            for i, r in enumerate(late + [None]):
+                zero = r is not None and r["expert_load"][l][e] == 0
+                if zero and start is None:
+                    start = r["step"]
+                if not zero and start is not None:
+                    end = late[i - 1]["step"]
+                    if end - start + LOAD_EVERY >= IDLE_STEPS:
+                        out.append((l + 1, e, start, end, r is not None))
+                    start = None
+    return out
+
+
+def svg(w, h, body, title):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" '
+            f'font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" role="img" aria-label="{title}">'
+            f'<rect width="{w}" height="{h}" fill="{BG}"/>' + "".join(body) + "</svg>")
+
+
+def legend(arms, x, y):
+    b = []
+    for i, (key, label, col) in enumerate(arms):
+        yy = y + i * 18
+        b.append(f'<line x1="{x}" y1="{yy}" x2="{x + 18}" y2="{yy}" stroke="{col}" stroke-width="3" stroke-linecap="round"/>')
+        b.append(f'<text x="{x + 24}" y="{yy + 4}" fill="{INK}">{label}</text>')
+    return b
+
+
+def chart_busiest(data):
+    W, H, L, R, T, B = 1000, 380, 52, 300, 40, 44
+    pw, ph = W - L - R, H - T - B
+    sx = lambda s: L + s / LAST * pw
+    sy = lambda v: T + ph - v / 55 * ph
+    b = [f'<text x="{L}" y="22" font-size="14" font-weight="600" fill="{INK}">Busiest expert share, worst layer (%), every 5 steps</text>']
+    for v in (0, 10, 20, 30, 40, 50):
+        b.append(f'<line x1="{L}" x2="{L + pw}" y1="{sy(v):.1f}" y2="{sy(v):.1f}" stroke="{GRID}"/>')
+        b.append(f'<text x="{L - 8}" y="{sy(v) + 4:.1f}" text-anchor="end" fill="{INK2}">{v}</text>')
+    for s in (0, 200, 400, 600, 800, 1000, 1221):
+        b.append(f'<text x="{sx(s):.1f}" y="{T + ph + 18}" text-anchor="middle" fill="{INK2}">{s:,}</text>')
+    b.append(f'<text x="{L + pw / 2}" y="{H - 6}" text-anchor="middle" fill="{INK2}">training step</text>')
+    b.append(f'<line x1="{L}" x2="{L + pw}" y1="{sy(LINE):.1f}" y2="{sy(LINE):.1f}" stroke="{INK}" stroke-dasharray="5 4"/>')
+    b.append(f'<text x="{L + pw - 4}" y="{sy(LINE) - 6:.1f}" text-anchor="end" fill="{INK}">31.25%: TSAI\'s fail line (5 &#215; the even share)</text>')
+    b.append(f'<line x1="{L}" x2="{L + pw}" y1="{sy(6.25):.1f}" y2="{sy(6.25):.1f}" stroke="{INK2}" stroke-dasharray="2 4"/>')
+    b.append(f'<text x="{L + pw - 4}" y="{sy(6.25) - 6:.1f}" text-anchor="end" fill="{INK2}">6.25%: perfectly even</text>')
+    b.append(f'<rect x="{sx(0):.1f}" y="{T}" width="{sx(200) - sx(0):.1f}" height="{ph}" fill="#eb6834" opacity="0.06"/>')
+    b.append(f'<text x="{sx(100):.1f}" y="{T + 14}" text-anchor="middle" fill="{INK2}">A4b\'s sampling window</text>')
+    shown = []
+    for key, label, col in ARMS:
+        if key not in data:
+            continue
+        sub, rows = data[key]
+        pts = [(r["step"], busiest(r)) for r in rows if "expert_load" in r]
+        d = " ".join(f"{sx(s):.1f},{sy(v):.1f}" for s, v in pts)
+        b.append(f'<polyline points="{d}" fill="none" stroke="{col}" stroke-width="2" stroke-linejoin="round"/>')
+        shown.append((key, label + ("" if pts[-1][0] >= 1200 else f" (to {pts[-1][0]})"), col))
+    b += legend(shown, L + pw + 20, T + 10)
+    return svg(W, H, b, "Busiest expert share over training, per arm")
+
+
+def chart_idle(data):
+    arms = [(k, l, c) for k, l, c in ARMS if k in data]
+    W, L, R, T, rowh = 1000, 200, 30, 44, 34
+    H = T + rowh * len(arms) + 44
+    pw = W - L - R
+    sx = lambda s: L + (s - 300) / (LAST - 300) * pw
+    b = [f'<text x="20" y="22" font-size="14" font-weight="600" fill="{INK}">Idle experts: zero tokens for 50+ steps in a row, from step 300</text>']
+    for s in (300, 400, 600, 800, 1000, 1221):
+        b.append(f'<line x1="{sx(s):.1f}" x2="{sx(s):.1f}" y1="{T - 4}" y2="{T + rowh * len(arms)}" stroke="{GRID}"/>')
+        b.append(f'<text x="{sx(s):.1f}" y="{T + rowh * len(arms) + 18}" text-anchor="middle" fill="{INK2}">{s:,}</text>')
+    b.append(f'<text x="{L + pw / 2}" y="{H - 6}" text-anchor="middle" fill="{INK2}">training step</text>')
+    for i, (key, label, col) in enumerate(arms):
+        sub, rows = data[key]
+        seen = [r for r in rows if "expert_load" in r]
+        last = seen[-1]["step"]
+        y = T + i * rowh
+        b.append(f'<text x="{L - 10}" y="{y + rowh / 2 + 4}" text-anchor="end" fill="{INK}">{key} <tspan fill="{INK2}">(to {last:,})</tspan></text>')
+        b.append(f'<line x1="{sx(300):.1f}" x2="{sx(min(last, LAST)):.1f}" y1="{y + rowh / 2}" y2="{y + rowh / 2}" stroke="{GRID}" stroke-width="6" stroke-linecap="round"/>')
+        runs = idle_runs(seen)
+        if not runs:
+            b.append(f'<text x="{sx(min(last, LAST)) + 8:.1f}" y="{y + rowh / 2 + 4}" fill="{INK2}">none</text>' if last < 1200 else
+                     f'<text x="{sx(310):.1f}" y="{y + rowh / 2 - 7}" fill="{INK2}">none</text>')
+        labels = {}
+        for l, e, a, z, back in runs:
+            x0, x1 = sx(a), sx(z + LOAD_EVERY)
+            b.append(f'<rect x="{x0:.1f}" y="{y + rowh / 2 - 7}" width="{max(x1 - x0, 3):.1f}" height="14" rx="4" fill="{col}"/>')
+            labels.setdefault((l, e), [x0, []])[1].append(f"{z - a + LOAD_EVERY} steps{', back in use' if back else ' to the end'}")
+        for (l, e), (x0, parts) in labels.items():
+            b.append(f'<text x="{x0:.1f}" y="{y + rowh / 2 - 10}" fill="{INK}" font-size="11">layer {l}, expert {e}: {"; then ".join(parts)}</text>')
+    return svg(W, H, b, "Idle experts per arm")
+
+
+def chart_bpb(data):
+    steps = (600, 1200, 1221)
+    vals = {}
+    for key, label, col in ARMS:
+        if key in data:
+            ev = {r["step"]: r["val/bpb"] for r in data[key][1] if "val/bpb" in r}
+            vals[key] = [ev.get(s) for s in steps]
+    arms = [(k, l, c) for k, l, c in ARMS if k in vals]
+    W, H, L, R, T, B = 1000, 330, 52, 300, 40, 44
+    pw, ph = W - L - R, H - T - B
+    lo, hi = 1.8, 2.4
+    sy = lambda v: T + ph - (v - lo) / (hi - lo) * ph
+    gw = pw / len(steps)
+    bw = min(34, (gw - 30) / max(len(arms), 1) - 4)
+    b = [f'<text x="{L}" y="22" font-size="14" font-weight="600" fill="{INK}">Held-out bits per byte (lower is better), one seed; axis starts at 1.8</text>']
+    for v in (1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4):
+        b.append(f'<line x1="{L}" x2="{L + pw}" y1="{sy(v):.1f}" y2="{sy(v):.1f}" stroke="{GRID}"/>')
+        b.append(f'<text x="{L - 8}" y="{sy(v) + 4:.1f}" text-anchor="end" fill="{INK2}">{v:.1f}</text>')
+    for j, s in enumerate(steps):
+        gx = L + j * gw + 15
+        b.append(f'<text x="{gx + (gw - 30) / 2:.1f}" y="{T + ph + 18}" text-anchor="middle" fill="{INK2}">step {s:,}</text>')
+        for i, (key, label, col) in enumerate(arms):
+            v = vals[key][j]
+            x = gx + i * (bw + 4)
+            if v is None:
+                b.append(f'<text x="{x + bw / 2:.1f}" y="{T + ph - 4}" text-anchor="middle" font-size="10" fill="{INK2}">&#8212;</text>')
+                continue
+            b.append(f'<rect x="{x:.1f}" y="{sy(v):.1f}" width="{bw:.1f}" height="{T + ph - sy(v):.1f}" rx="4" fill="{col}"/>')
+            b.append(f'<text x="{x + bw / 2:.1f}" y="{sy(v) - 5:.1f}" text-anchor="middle" font-size="10" fill="{INK}">{v:.3f}</text>')
+    b += legend(arms, L + pw + 20, T + 10)
+    return svg(W, H, b, "Held-out bits per byte per arm")
+
+
+SCREENS = [  # (folder, arm, what changed), in the order they were tried
+    ("screen1/gamma_high", "A2", "bias step 0.01 (10x)"),
+    ("screen2/gamma_mid", "A2b", "bias step 0.003 (3x)"),
+    ("screen1/aux_loss", "A5", "balancing loss 0.001"),
+    ("screen2/aux_loss_strong", "A5b", "balancing loss 0.01"),
+    ("screen1/sample_window", "A4", "sampled routing, steps 0-200"),
+    ("screen2/sample_window_bias", "A4b", "sampled routing + bias, steps 0-200"),
+]
+
+
+def chart_screens():
+    W, L, R, T, rowh = 1000, 300, 170, 60, 30
+    H = T + rowh * len(SCREENS) + 40
+    pw = W - L - R
+    sx = lambda v: L + v / 55 * pw
+    b = [f'<text x="20" y="22" font-size="14" font-weight="600" fill="{INK}">Early-collapse screens (Colab T4): highest busiest share from step 25 until the screen stopped</text>']
+    for v in (0, 10, 20, 30, 40, 50):
+        b.append(f'<line x1="{sx(v):.1f}" x2="{sx(v):.1f}" y1="{T - 4}" y2="{T + rowh * len(SCREENS)}" stroke="{GRID}"/>')
+        b.append(f'<text x="{sx(v):.1f}" y="{T + rowh * len(SCREENS) + 18}" text-anchor="middle" fill="{INK2}">{v}%</text>')
+    for i, (folder, arm, what) in enumerate(SCREENS):
+        f = EVID / folder / "metrics.jsonl"
+        if not f.exists():
+            continue
+        rows = [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]
+        tr = [(r["step"], busiest(r)) for r in rows if "expert_load" in r and r["step"] >= 25]
+        pk = max(tr, key=lambda t: t[1])
+        fail = next((st for st, v in tr if v > LINE), None)
+        y = T + i * rowh
+        ok = fail is None
+        col = "#eb6834" if ok else "#8a8984"
+        b.append(f'<text x="{L - 10}" y="{y + rowh / 2 + 4}" text-anchor="end" fill="{INK}">{arm}: {what}</text>')
+        b.append(f'<rect x="{L}" y="{y + 6}" width="{sx(pk[1]) - L:.1f}" height="{rowh - 12}" rx="4" fill="{col}"/>')
+        verdict = f"pass to step {tr[-1][0]}" if ok else f"fail at step {fail}"
+        b.append(f'<text x="{sx(pk[1]) + 6:.1f}" y="{y + rowh / 2 + 4}" fill="{INK}">{pk[1]:.1f}%: {verdict}</text>')
+    b.append(f'<line x1="{sx(LINE):.1f}" x2="{sx(LINE):.1f}" y1="{T - 8}" y2="{T + rowh * len(SCREENS)}" stroke="{INK}" stroke-dasharray="5 4"/>')
+    b.append(f'<text x="{sx(LINE) + 4:.1f}" y="{T - 10}" fill="{INK}">31.25% fail line</text>')
+    return svg(W, H, b, "Early-collapse screens")
+
+
+def table(data):
+    o = ["# T3 router balance: results table", "",
+         "Generated by `python teams/05-architecture/lab5/router_balance/charts.py` from the metrics in "
+         "`jobs/evidence/2026-11-29-router-balance/`. One seed (1234), fp32, dry run 2's model and recipe. "
+         "Layers counted from 1, experts from 0.", "",
+         "| Arm | Run | Reached | Busiest share, highest from step 25 | Last logged step above 31.25% | Idle experts from step 300 (50+ steps at zero) | bpb 600 | bpb 1,200 | bpb 1,221 |",
+         "|---|---|---|---|---|---|---|---|---|"]
+    for key, label, col in ARMS:
+        if key not in data:
+            o.append(f"| {label} | not run yet | | | | | | | |")
+            continue
+        sub, rows = data[key]
+        seen = [r for r in rows if "expert_load" in r]
+        tr = [(r["step"], busiest(r)) for r in seen if r["step"] >= 25]
+        pk = max(tr, key=lambda t: t[1])
+        above = [s for s, v in tr if v > LINE]
+        runs = idle_runs(seen)
+        idle = "; ".join(f"layer {l}, expert {e}: {a} to {z} ({'back in use' if bk else 'to the end'})" for l, e, a, z, bk in runs) or "none"
+        ev = {r["step"]: r["val/bpb"] for r in rows if "val/bpb" in r}
+        f = lambda s: f"{ev[s]:.3f}" if s in ev else "&#8212;"
+        o.append(f"| {label} | {sub} | {seen[-1]['step']:,} | {pk[1]:.1f}% (step {pk[0]}) | {above[-1] if above else '**none**'} | {idle} | {f(600)} | {f(1200)} | {f(1221)} |")
+    return "\n".join(o) + "\n"
+
+
+if __name__ == "__main__":
+    data = {k: d for k, _, _ in ARMS if (d := load(k))}
+    OUT.mkdir(exist_ok=True)
+    (OUT / "busiest_share.svg").write_text(chart_busiest(data), encoding="utf-8")
+    (OUT / "idle_experts.svg").write_text(chart_idle(data), encoding="utf-8")
+    (OUT / "heldout_bpb.svg").write_text(chart_bpb(data), encoding="utf-8")
+    (OUT / "screens.svg").write_text(chart_screens(), encoding="utf-8")
+    (OUT / "results.md").write_text(table(data), encoding="utf-8")
+    print("arms:", {k: (v[0], v[1][-1]["step"]) for k, v in data.items()})
+    print("written:", sorted(p.name for p in OUT.iterdir()))

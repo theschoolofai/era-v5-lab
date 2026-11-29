@@ -2,6 +2,8 @@
 
 REQUEST FOR LEAD/TSAI REVIEW. No lead approval and no run result is claimed.
 
+> **Superseded (29 Nov)** by `jobs/2026-11-30-router-balance-confirm.md`: the Colab and Kaggle runs (test log sections 3, 6, 7) narrowed the eight arms to one candidate, A4b+A7. Kept for the record.
+
 ```text
 Team:            05-architecture
 Owner:           Deepjyoti Saha (@deepjyotisaha)
