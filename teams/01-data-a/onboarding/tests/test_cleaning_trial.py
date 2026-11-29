@@ -21,7 +21,9 @@ def fake_cleaner():
     def fine():
         return lambda d: ('keep',d['text'])
     def f1():
-        return lambda d: ('fix',d['text'].replace('b2.audit.person@example.net','<EMAIL>')) if 'b2.audit.person@example.net' in d['text'] else ('keep',d['text'])
+        probe, span = ct.synthetic_f1_input()
+        target = probe[span['start']:span['end']]
+        return lambda d: ('fix',d['text'].replace(target,'<EMAIL>')) if target in d['text'] else ('keep',d['text'])
     ids = {shared:'S',mega:'M',fine:'F',f1:'f1_rule.py'}
     m = types.SimpleNamespace(_FAMILY={ct.MEGA:'math',ct.FINE:'math'}, _PIPELINES={'math':(shared,mega,fine)},
                               _shared_f1_rule=f1,_ID=ids,SCOPE={'S':{ct.MEGA,ct.FINE},'M':{ct.MEGA},'F':{ct.FINE},'f1_rule.py':{ct.MEGA,ct.FINE}})
@@ -47,6 +49,8 @@ def test_comparison_and_gold():
     assert r['profiles']['megamath']['reference_equivalence_mismatches']==0
     assert r['candidate_dispatch_changes']==0 and docs[0]['pack_id']==ct.PACK
     assert r['synthetic_f1_probe'][ct.MEGA]['email_placeholder_present']
+    assert r['synthetic_f1_probe'][ct.MEGA]['synthetic_address_removed_or_dropped']
+    assert r['synthetic_f1_probe'][ct.MEGA]['span'] == {'type': 'EMAIL', 'start': 47, 'end': 74}
     assert not r['production_ready']
 
 

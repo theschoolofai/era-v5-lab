@@ -104,6 +104,14 @@ def gold_ids(path):
     return ids
 
 
+def synthetic_f1_input():
+    # Generate the synthetic fixture in memory; evidence records only its type
+    # and character offsets, never the contact value or document text.
+    prefix = 'The following equation is an example. Contact: '
+    contact = '@'.join(('b2.audit.person', 'example.net'))
+    return prefix + contact, {'type': 'EMAIL', 'start': len(prefix), 'end': len(prefix) + len(contact)}
+
+
 def trial(cleaner, docs, gold=frozenset()):
     variants = profiles(cleaner)
     results = {}
@@ -165,11 +173,11 @@ def trial(cleaner, docs, gold=frozenset()):
             'PASS' if r['gold_per_rule_changed'][rid] <= threshold else 'FAIL') for rid in r['rule_ids']}
         r['gold_per_rule_changed'] = {rid: r['gold_per_rule_changed'][rid] for rid in r['rule_ids']}
     probe = {}
-    fake = 'The following equation is an example. Contact: b2.audit.person@example.net'
+    fake, span = synthetic_f1_input()
     for ref in (MEGA, FINE):
         action, out = run_rules(cleaner, {'doc_id': 'synthetic-f1', 'pack_id': PACK, 'lang_label': 'en', 'text': fake}, ref, [cleaner._shared_f1_rule])
-        probe[ref] = {'action': action, 'email_placeholder_present': '<EMAIL>' in out,
-                      'synthetic_address_removed_or_dropped': action == 'drop' or 'b2.audit.person@example.net' not in out}
+        probe[ref] = {'action': action, 'span': dict(span), 'email_placeholder_present': '<EMAIL>' in out,
+                      'synthetic_address_removed_or_dropped': action == 'drop' or fake[span['start']:span['end']] not in out}
     unicode_probe = {}
     synthetic = 'A worked example: x² + y² = z²; \\alpha; ﬁ; Ａ; ①. Joiners: a\u200db\u200cc.'
     for name, (ref, rules) in variants.items():
