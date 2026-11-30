@@ -206,8 +206,8 @@ python -m unittest discover -s teams/05-architecture/tests -p "test_week2*.py"
 
 **Run by Release:** on main `493e8da3`, 292 tests OK and 9 skipped, in 145 s.
 
-Architecture's tiny smoke test, from `teams/05-architecture/harness/train.py`. It trains a tiny model for 40 steps on
-a seeded stream of token ids, not on text:
+Architecture's tiny smoke test, from `teams/05-architecture/harness/train.py`, is a check of the code. It trains a
+tiny model for 40 steps on a seeded stream of token ids, not on the small sample:
 
 ```
 python teams/05-architecture/harness/train.py --config teams/05-architecture/configs/config_v0.yaml     --tiny teams/05-architecture/configs/small/tiny_moe.yaml --out tiny_run --device cpu
@@ -218,9 +218,9 @@ python teams/05-architecture/harness/train.py --config teams/05-architecture/con
 **Run by Release:** on main `0f4cf34f`, twice: the same `losses.txt`, the loss fell from 4.31 to 0.44, and no NaN, in
 7 s each.
 
-The trainer of the main run, `train_week2.py`, has a `--smoke` mode too. On a laptop CPU it trains the full-size model,
-so Release stopped it after 25 minutes, before its first training step ended. [text: waiting for Architecture, a smoke
-arm of `train_week2.py` that finishes on a laptop CPU]
+The trainer of the main run, `train_week2.py`, has a `--smoke` mode too. It builds the full-size model, so it does not
+finish on a laptop CPU. Release stopped it after 25 minutes, before its first training step ended. Architecture has no
+smaller arm of it. [text: waiting for Data A's public small sample, and then Architecture's command that trains on it]
 
 **Code on main:** `teams/05-architecture/harness/train_week2.py`, with the configuration
 `teams/05-architecture/configs/config_v1.yaml`. The restore test in stage 8 trains the tiny model in
