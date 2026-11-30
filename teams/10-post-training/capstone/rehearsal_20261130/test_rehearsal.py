@@ -377,3 +377,27 @@ def test_collect_c_x2_fails_when_any_private_source_missing(tmp_path):
     checks = json.loads((ev / "checks.json").read_text())["checks"]
     assert checks["C-X2"]["status"] == "fail"
     assert checks["C-X2"]["detail"]["missing_private_sources"] == ["does_not_exist.jsonl"]
+
+
+# ---------------------------------------------------------------- c4_local.py: same C-C4 condition as collect.py
+
+def _smoke_ok(**over):
+    s = {"router_checksum_before": "a", "router_checksum_after": "a", "router_unchanged": True,
+         "router_bias_unchanged": True, "keep_zero": {"max_deleted_nonzero": 0, "deleted_at_start": 10},
+         "objective": {"steps_with_optimizer_update": 40}, "steps": 40, "resumed_from_step": C.PARTC["rl_pause_at"]}
+    s.update(over)
+    return s
+
+
+def test_c4_local_condition_matches_collect():
+    import c4_local  # noqa: PLC0415
+    assert c4_local.c4(_smoke_ok())["pass"]
+    # Part C's failing GPU run: router held, but only 5 of 40 steps updated
+    assert not c4_local.c4(_smoke_ok(objective={"steps_with_optimizer_update": 5}))["pass"]
+    assert c4_local.c4(_smoke_ok(objective={"steps_with_optimizer_update": 30}))["pass"]  # 0.75 x 40
+    assert not c4_local.c4(_smoke_ok(objective={"steps_with_optimizer_update": 29}))["pass"]
+    assert not c4_local.c4(_smoke_ok(router_checksum_after="b", router_unchanged=False))["pass"]
+    assert not c4_local.c4(_smoke_ok(router_bias_unchanged=False))["pass"]
+    assert not c4_local.c4(_smoke_ok(keep_zero={"max_deleted_nonzero": 1, "deleted_at_start": 10}))["pass"]
+    assert not c4_local.c4(_smoke_ok(keep_zero={"max_deleted_nonzero": 0, "deleted_at_start": 0}))["pass"]
+    assert not c4_local.c4(_smoke_ok(resumed_from_step=None))["pass"]

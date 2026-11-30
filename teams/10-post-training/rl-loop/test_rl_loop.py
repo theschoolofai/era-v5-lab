@@ -487,3 +487,66 @@ def test_t3_kl_uneven_lengths_chunked_matches_global_normalisation():
             assert r["kl_reported"] == pytest.approx(rows["global_k3"], rel=1e-6), (lengths, micro, r)
             assert abs(r["loss_diff"]) < 1e-6 and r["max_abs_grad_diff"] <= 1e-6 + 1e-4 * r["max_abs_grad"], (
                 lengths, micro, r)
+
+
+# --- B4 (results/tsai_rehearsal_20261130.md): model.init_state on a tied-head model ------------------------------
+
+def _tiny_llama(tied: bool):
+    from transformers import LlamaConfig, LlamaForCausalLM  # noqa: PLC0415
+    torch.manual_seed(3)
+    return LlamaForCausalLM(LlamaConfig(vocab_size=16, hidden_size=32, intermediate_size=64, num_hidden_layers=2,
+                                        num_attention_heads=4, num_key_value_heads=2, max_position_embeddings=64,
+                                        tie_word_embeddings=tied, bos_token_id=None, eos_token_id=None,
+                                        pad_token_id=None))
+
+
+TIED = ("lm_head.weight", "model.embed_tokens.weight")
+
+
+def _tied_files(tmp_path):
+    """The same tied model saved both ways a run writes it: HF save_pretrained and safetensors save_model.
+    Each keeps the shared tensor under one of the two names (which one differs between them)."""
+    from safetensors.torch import load_file, save_model  # noqa: PLC0415
+    src = _tiny_llama(tied=True)
+    with torch.no_grad():
+        src.model.embed_tokens.weight.add_(0.5)  # differs from a fresh init, so a silent no-op load would show
+    src.save_pretrained(tmp_path / "hf")
+    save_model(src, str(tmp_path / "st.safetensors"))
+    return src, {"save_pretrained": load_file(str(tmp_path / "hf" / "model.safetensors")),
+                 "save_model": load_file(str(tmp_path / "st.safetensors"))}
+
+
+def test_init_state_loads_a_tied_head_file_and_keeps_the_tie(tmp_path):
+    src, files = _tied_files(tmp_path)
+    assert "lm_head.weight" not in files["save_pretrained"]  # the file the rehearsal's B4 run could not load
+    for how, sd in files.items():
+        missing = [k for k in TIED if k not in sd]
+        assert len(missing) == 1, (how, missing)
+        dst = _tiny_llama(tied=True)
+        with pytest.raises(RuntimeError, match="Missing key"):
+            dst.load_state_dict(sd, strict=True)  # the defect: the strict load refused this file
+        assert train.load_init_state(dst, sd) == missing, how
+        assert dst.lm_head.weight is dst.model.embed_tokens.weight, how
+        assert torch.equal(dst.lm_head.weight, src.lm_head.weight), how
+
+
+def test_init_state_still_refuses_a_missing_untied_head(tmp_path):
+    _, files = _tied_files(tmp_path)
+    for how, sd in files.items():
+        with pytest.raises(RuntimeError, match="missing"):
+            train.load_init_state(_tiny_llama(tied=False), dict(sd))  # untied: the absent key is its own tensor
+        with pytest.raises(RuntimeError, match="unexpected"):
+            train.load_init_state(_tiny_llama(tied=True), {**sd, "extra.weight": torch.zeros(1)})
+
+
+def test_train_runs_from_a_tied_head_init_state(tmp_path):
+    import hashlib  # noqa: PLC0415
+    _tied_files(tmp_path)
+    init = tmp_path / "hf" / "model.safetensors"
+    cfg = yaml.safe_load((HERE / "config" / "smoke_tiny_olmoe.yaml").read_text())
+    cfg.update(out_dir=str(tmp_path / "out"), verbose=False,
+               model={"kind": "hf", "path": str(tmp_path / "hf"), "dense": True, "init_state": str(init),
+                      "init_state_sha256": hashlib.sha256(init.read_bytes()).hexdigest()})
+    cfg["train"].update(steps=2, eval_every=1, eval_k=1, prompts_per_step=4, k=4)
+    s = train.train(cfg)
+    assert s["init_state"]["tied_keys_not_in_file"] == ["lm_head.weight"]

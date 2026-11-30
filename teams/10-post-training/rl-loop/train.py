@@ -505,6 +505,27 @@ def score_completions(task, pairs: list[tuple[list[int], list[int]]], workers: i
         return list(ex.map(lambda pc: task.reward(*pc), pairs))
 
 
+def load_init_state(model, sd: dict) -> list[str]:
+    """Strict load of a trained state dict, except for tied weights the file holds once.
+
+    safetensors stores a shared tensor once, so a tied-head model (lm_head.weight is embed_tokens.weight) saved by
+    save_pretrained or save_model has no lm_head.weight key, and load_state_dict(strict=True) refused it (defect B4,
+    results/tsai_rehearsal_20261130.md). A missing key is accepted only when its parameter is the same tensor as a
+    parameter whose key is in the file; any other missing or unexpected key still fails. Returns the accepted keys.
+    """
+    names_of: dict[int, list[str]] = {}
+    for n, p in model.named_parameters(remove_duplicate=False):
+        names_of.setdefault(id(p), []).append(n)
+    alias = {n: ns for ns in names_of.values() if len(ns) > 1 for n in ns}
+    missing, unexpected = model.load_state_dict(sd, strict=False)
+    tied = sorted(k for k in missing if any(o in sd for o in alias.get(k, ()) if o != k))
+    bad = sorted(set(missing) - set(tied))
+    if bad or unexpected:
+        raise RuntimeError(f"model.init_state does not match the model: missing {bad[:5]} ({len(bad)}), "
+                           f"unexpected {sorted(unexpected)[:5]} ({len(unexpected)})")
+    return tied
+
+
 def set_trainable(model, patterns: list[str] | None) -> int:
     """If patterns are given, train only matching parameters (e.g. attention); the router stays frozen regardless."""
     if patterns:
@@ -1074,9 +1095,11 @@ def train(cfg: dict) -> dict:
         got = hashlib.sha256(raw).hexdigest()
         if want and want != got:
             raise ValueError(f"model.init_state sha256 {got} != expected {want}")
-        policy.model.load_state_dict(load(raw), strict=True)
+        tied_skipped = load_init_state(policy.model, load(raw))
         del raw
         init_state_info = {"path": str(ip), "sha256": got}
+        if tied_skipped:
+            init_state_info["tied_keys_not_in_file"] = tied_skipped
     task = build_task(cfg["task"], tok, seed) if pool is None else build_task(cfg["task"], tok, seed, pool)
 
     model = policy.model

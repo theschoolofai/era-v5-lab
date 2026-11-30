@@ -1,0 +1,59 @@
+seed: 1
+device: cuda
+out_dir: <OUT>/rl
+model:
+  kind: team5
+  arm: configs/arms/dryrun2.yaml
+  resolution: configs/small/smoke_resolution.yaml
+  overrides:
+    vocab_size: 131072
+    n_embd: 64
+    n_layer: 2
+    n_head: 4
+    n_kv_head: 2
+    block_size: 16
+    mtp: false
+    mtp_weight: 0.0
+    moe:
+      num_experts: 16
+      top_k: 2
+      num_shared: 1
+      ffn_hidden: 64
+  init_state: <OUT>/model.safetensors
+  init_state_sha256: 13403a0a1a422061fde1362ec8789e29b59a668cc4701435fb3a1ffe395446d0
+task:
+  kind: toy
+  rule: even
+  vocab: 131072
+  prompt_len: 8
+  n_train: 256
+  n_heldout: 64
+  seed: 7
+train:
+  algo: objective_v1
+  micro_rows: 8
+  update_mode: auto
+  logprob_gate: true
+  time_sync: true
+  steps: 40
+  prompts_per_step: 16
+  k: 8
+  max_new: 2
+  temperature: 1.0
+  lr: 0.001
+  ppo_epochs: 1
+  kl_coef: 0.0
+  grad_clip: 1.0
+  weight_decay: 0.0
+  tr_epsilon: 0.2
+  fp32_master: true
+  autocast: bf16
+  eval_every: 10
+  eval_k: 4
+  state_dir: <OUT>/rl/rl_state
+  state_every: 10
+  keep_zero:
+    path: <OUT>/dt_keep_masks.bin
+    sha256: ee367b530677273408962f4ee725685e82f1a42707d92e8cffcea1e717473c20
+    metadata_sha256: c4f523b3711514ee89a57b3a209ec829867d56fbce0aa28f43a74269fa4cb842
+    enforce: false
