@@ -37,7 +37,7 @@ training forward and none in eval (F6).
 
 The fault tests in `teams/04-ke2/tests/test_kas_v2_team6_head.py` show the check fails when the head is wrong. These
 faults each fail: `beta` forced to ones, `unigram` removed, two bytes swapped, nothing dropped, and the mask shifted by
-one id.
+one id. The pin test shows that a different pin ends `OVERALL STALE` with exit code 2.
 
 ## A note on the fixture
 
@@ -62,17 +62,32 @@ python -m pytest teams/04-ke2/tests/test_kas_v2_team6_head.py -q          # add 
 
 Each run takes about 11 s. Without `--table`, it skips T1 to T3 and takes under a second.
 
+The run ends with one `OVERALL` line, and the JSON report has the same word in `status`:
+
+| `OVERALL` | Exit code | Meaning |
+|---|---|---|
+| `PASS` | 0 | every check passes, on the pinned `kas_v2.py` |
+| `FAIL` | 1 | a check fails, whether or not `kas_v2.py` is the pinned file |
+| `STALE` | 2 | every check passes, but `kas_v2.py` is not the pinned file, so `results/` describes another version |
+
+The JSON's `pass` is true only for `PASS`.
+
+The check does not use `kronecker_embeddings`. The tests run without it: the team's `tests/conftest.py` skips the
+tests that need the package, with the install hint as the reason, and these tests are marked `no_kronecker`.
+
 ## When Team 6 changes `kas_v2.py`
 
 The reports in `results/` hold for one version of `teams/06-performance/models/kas_v2.py`. The script pins its sha256
 (LF) as `PINNED_TEAM6_SHA256`, and the same value is in the provenance table below. The first row of every report, `P0`,
-says whether the file still matches the pin.
+compares the file with the pin.
 
-When Team 6 changes the file, its sha256 changes, `P0` reports the mismatch, and the reports here are stale:
+When Team 6 changes the file, its sha256 changes. The run then ends `OVERALL STALE` with exit code 2 (or `FAIL`, exit
+code 1, if a check also fails), and the pytest test fails, so a stale report cannot pass as current:
 
 1. Rerun both commands under "Run" on the new commit, on CPU and CUDA, with `--table`.
-2. If every check passes, commit the new reports. Set `PINNED_TEAM6_SHA256` in `check_team6_kas_head.py` and the hash in
-   the provenance table to the new value. Post the new commit on #856.
+2. If every row except `P0` passes, set `PINNED_TEAM6_SHA256` in `check_team6_kas_head.py` and the hash in the provenance
+   table to the new value. Rerun both commands, which now end `OVERALL PASS`, commit those reports, and post the new
+   commit on #856.
 3. If a check fails, post the failing row and its value on #856, for Team 6 and Team 4, before that version of the head is
    used in a run.
 
@@ -95,7 +110,7 @@ The script hashes text files with LF line endings, as Git stores them, so a CRLF
 
 | File | What it is |
 |---|---|
-| `check_team6_kas_head.py` | the check (F1 to F6b, D1, T1 to T3, P); writes a JSON report |
+| `check_team6_kas_head.py` | the check (P0, F1 to F6b, D1, T1 to T3, P); writes a JSON report |
 | `results/team6_kas_head_cpu.json`, `.log` | the CPU run, with `--table` |
 | `results/team6_kas_head_cuda.json`, `.log` | the CUDA run, with `--table` |
-| `../../tests/test_kas_v2_team6_head.py` | the same check in the test suite, plus the fault tests |
+| `../../tests/test_kas_v2_team6_head.py` | the same check in the test suite, plus the fault tests and the pin test |

@@ -1,4 +1,4 @@
-INFO  P0_team6_kas_v2_py_matches_pinned  true
+PASS  P0_team6_kas_v2_py_matches_pinned
 PASS  F1_G_equals_fixture  0
 PASS  F1_Phi_equals_fixture  0
 PASS  F1_G_bit_columns_decode_bytes  0
@@ -24,4 +24,4 @@ PASS  T2_codes_fp32_sha256_matches
 PASS  T2_codes_bf16_sha256_matches
 PASS  T3_head_byte_path_all_ids_float64_abs  8.88e-16  [derived]
 PASS  T3_head_byte_path_all_ids_float32_rel_to_row_max  2.87e-07  [derived]
-OVERALL PASS (20.7 s, device cuda)
+OVERALL PASS (12.4 s, device cuda)
