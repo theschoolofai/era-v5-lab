@@ -142,6 +142,7 @@ RUN_ID=<run_id> V5_REMOTE_ROOT=<remote_root> \
 |---|---|
 | `0` done | stops, exit 0 |
 | `75` saved and stopped | restarts, at most `--max-stops` times (default 100); then stops with 78 |
+| `75` with an exit note of this attempt saying `hang_watchdog` (the step watchdog ended a hang; nothing saved) | restarts; stops with 78 after **3 hangs in a row while `latest.json` stays at the same step** (`HANGLOOP_N`). A new commit, or any other exit, starts the count again |
 | `78` a person must look | stops, exit 78, no restart |
 | anything else (exception, SIGKILL, segfault) | restarts after `--backoff` (default 5 s); stops with 78 after **3 crashes in 30 min** (`CRASHLOOP_N`, `CRASHLOOP_WINDOW_S`) or after `--max-restarts` crashes (default 10) |
 | SIGTERM, SIGUSR1 or Ctrl-C to the supervisor | passes SIGTERM and SIGUSR1 on to the trainer (Ctrl-C as SIGTERM, because the trainer saves on SIGTERM), starts no new trainer, exits 75 |
