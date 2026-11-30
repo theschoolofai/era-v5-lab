@@ -11,14 +11,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 import pr_hygiene_check as hygiene
 
 LIMIT = hygiene.LIMIT
-AWS = "AKIAIOSFODNN7EXAMPLE"
-GPU = "GPU-9db1f03d-f398-74ba-74df-36a4686d36fa"
-PIN = (
-    '  "command": "/home/sunil-jakkaraju/sjk/erav5/.venv-cuda/bin/python '
-    "jobs/run_v4_baseline_1b.py --seed 1234 --head dense --out "
-    "/tmp/claude-1000/-home-sunil-jakkaraju-sjk-erav5/"
-    'd84e1a5d-6582-496f-9c45-cc1362d9f801/scratchpad/v4pin/pin_dense_s1234.json"'
-)
+AWS = "AKIADUMMYKEY0EXAMPLE"
+GPU = "GPU-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 
 
 def rules(text, path):
@@ -56,10 +50,10 @@ class HygieneTests(unittest.TestCase):
         self.assertEqual(rules("src /Users/ada/proj", "a.py")[0][1], "/Users/ada/proj")
         self.assertEqual(rules(r"src C:\Users\ada\proj", "a.py")[0][1], r"C:\Users\ada\proj")
         self.assertEqual(rules("src C:/Users/ada/proj", "a.py")[0][1], "C:/Users/ada/proj")
-        self.assertIn(("PERSONAL_PATH", "/mnt/c/Users/heman/Downloads"), rules(
-            "p /mnt/c/Users/heman/Downloads", "a.json"))
+        self.assertIn(("PERSONAL_PATH", "/mnt/c/Users/ada/Downloads"), rules(
+            "p /mnt/c/Users/ada/Downloads", "a.json"))
         self.assertEqual(rules("store /content/store", "a.json")[0][1], "/content/store")
-        clean = "https://aikosh.indiaai.gov.in/home/datasets\nhttps://example.com/content/page\n"
+        clean = "https://example.com/home/datasets\nhttps://example.com/content/page\n"
         self.assertEqual(rules(clean, "a.md"), [])
 
     def test_temp_paths_json_and_markdown_only(self):
@@ -139,7 +133,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_clean_input_has_no_findings(self):
         text = "\n".join([
-            "https://aikosh.indiaai.gov.in/home/datasets/details/updesh.html",
+            "https://example.com/home/datasets/details/page.html",
             "@pytest.fixture",
             "GPU-0",
             "see the hostname later",
@@ -148,32 +142,29 @@ class HygieneTests(unittest.TestCase):
         ])
         self.assertEqual(hygiene.scan_text("readme.md", text), [])
 
-    def test_week_examples(self):
-        pin = rules(PIN, "teams/06-performance/results/v4_1b/pin_dense_s1234.json")
+    def test_dummy_result_lines(self):
+        pin = rules(
+            '  "command": "/home/ada/venv/bin/python run.py --out /tmp/dummy-job/out.json"',
+            "result.json")
         self.assertEqual(pin, [
-            ("PERSONAL_PATH", "/home/sunil-jakkaraju/sjk/erav5/.venv-cuda/bin/python"),
-            ("TEMP_PATH", "/tmp/claude-1000/-home-sunil-jakkaraju-sjk-erav5/"
-             "d84e1a5d-6582-496f-9c45-cc1362d9f801/scratchpad/v4pin/pin_dense_s1234.json"),
+            ("PERSONAL_PATH", "/home/ada/venv/bin/python"),
+            ("TEMP_PATH", "/tmp/dummy-job/out.json"),
         ])
         note = rules(
-            "- Prospective integration tree: `/tmp/pr973-integration`, the same base with #952\n"
-            "- Python 3.12.12 from `/home/vijay/envs/llm/bin/python` on Linux.\n",
+            "- scratch: `/tmp/work`, same tree\n"
+            "- Python from `/home/ada/envs/py/bin/python` on Linux.\n",
             "README.md")
         self.assertEqual(note, [
-            ("TEMP_PATH", "/tmp/pr973-integration"),
-            ("PERSONAL_PATH", "/home/vijay/envs/llm/bin/python"),
+            ("TEMP_PATH", "/tmp/work"),
+            ("PERSONAL_PATH", "/home/ada/envs/py/bin/python"),
         ])
-        proofs = rules(
-            ' "shard_root": "/Users/siva/Downloads/g6-w5-review-results/synthetic-shards",',
-            "proofs.json")
-        self.assertEqual(proofs, [
-            ("PERSONAL_PATH", "/Users/siva/Downloads/g6-w5-review-results/synthetic-shards"),
+        self.assertEqual(rules(
+            ' "shard_root": "/Users/ada/Downloads/shards",', "proofs.json"), [
+            ("PERSONAL_PATH", "/Users/ada/Downloads/shards"),
         ])
-        wsl = rules(
-            '  "packs_root": "/mnt/c/Users/heman/Documents/vijay/erav5-lab-other-files/packs",',
-            "summary.json")
-        self.assertEqual(wsl, [
-            ("PERSONAL_PATH", "/mnt/c/Users/heman/Documents/vijay/erav5-lab-other-files/packs"),
+        self.assertEqual(rules(
+            '  "packs_root": "/mnt/c/Users/ada/packs",', "summary.json"), [
+            ("PERSONAL_PATH", "/mnt/c/Users/ada/packs"),
         ])
         self.assertEqual(rules('    "store": "/content/store",', "manifest.json"), [
             ("PERSONAL_PATH", "/content/store"),
