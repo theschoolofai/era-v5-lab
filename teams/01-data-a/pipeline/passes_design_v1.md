@@ -50,7 +50,7 @@ tokenized **once**.
 
 | Cut | What changes | Pass removed | Saving | Status |
 |---|---|---|---|---|
-| **C1. Exact-hash dedup at the first pass** | The clean job writes `text_hash` (sha256 of the H1 key) while it cleans. Exact copies are found in one pass over the hashes, never the text (`dedup/hash_overlap.py`). The copies can then be skipped by every later stage. | The overlap stage's work on exact copies | **1%:** overlap stage 18.5 s → 0.9 s, peak RSS 233 MB per worker → 135 MB, the same 48 shards byte for byte. **38 packs:** exact copies are 148 documents (0.01%), so skipping them saves almost nothing later. **corpus-v1:** 12,085 extra exact copies (0.29%), so the same holds (section 6). | **Built** (B3) |
+| **C1. Exact-hash dedup at the first pass** | The clean job writes `text_hash` (sha256 of the H1 key) while it cleans. Exact copies are found in one pass over the hashes, never the text (`dedup/hash_overlap.py`). The copies can then be skipped by every later stage. | The overlap stage's work on exact copies | **1%:** overlap stage 18.5 s → 0.9 s, peak RSS 233 MiB per worker → 135 MiB, the same 48 shards byte for byte. **38 packs:** exact copies are 148 documents (0.01%), so skipping them saves almost nothing later. **corpus-v1:** 12,085 extra exact copies (0.29%), so the same holds (section 6). | **Built** (B3) |
 | **C2. MinHash instead of all-pairs Jaccard** | `dedup/minhash_overlap.py` (#744, #767) | The all-pairs comparison: 5,036 s and 14.0 GB on 38 packs | **corpus-v1:** 5,651.4 s at 16 workers for 4,102,241 documents, 23% of the run (section 6). TSAI's sizing files were not returned. | Built |
 | **C3. Ledger without text** | The clean job records each document's action (keep or fix). The ledger then reads IDs only, instead of comparing the raw and cleaned text. | The ledger's re-read of raw and cleaned text | 97 s and one read of both texts on 38 packs. | Proposal |
 | **C4. F2 in the tokenizing pass** | The shard writer checks each batch against G9's fingerprint set before it tokenizes, so no final parts are written. | F2's read and write of all text | Up to the input and output part of F2's 722 s. The matching stays. **corpus-v1:** F2 took 3,890.6 s at 16 workers, 15.9% of the run (section 6). | Proposal; for F2's owners |
@@ -99,12 +99,15 @@ byte-identical; only the two math train shards changed from the first runs (`job
 ## 4. The overlap stage's peak RAM, and when it does not fit
 
 **Answer.** MinHash overlap's memory is the main process plus every worker. The main process grows with the corpus (about
-2 GB per 1× of sample v0); each worker costs a fixed ~0.13–0.16 GiB plus the part it is working on. When it does not fit,
+2 GiB per 1× of sample v0); each worker costs a fixed ~0.13–0.16 GiB plus the part it is working on. When it does not fit,
 lower `workers` first (same results, a config change), then cut large parts into row ranges (#807). The main process has
 no sharded pass yet.
 
-**Measured on corpus-v1 (section 6):** with 16 workers the main process peaked at 11.5 GB and the largest worker at
-4.4 GB, about twice and three times the estimates below, so pick `workers` by the worst case under "When it does not
+**Units.** Memory is in MiB and GiB, except figures quoted from other reports (C2's 14.0 GB, the machines' RAM in
+section 1). The tools' `peak_rss_mb` fields are MiB: Linux's `ru_maxrss` (KiB) / 1024, macOS's (bytes) / 2^20.
+
+**Measured on corpus-v1 (section 6):** with 16 workers the main process peaked at 11.2 GiB and the largest worker at
+4.3 GiB, about twice and three times the estimates below, so pick `workers` by the worst case under "When it does not
 fit".
 
 ### On the 1% slice
@@ -116,9 +119,9 @@ Per stage, 16 workers (`overlap_summary.json`, `peak_rss_mb_after_stage`):
 
 | Stage | Main | Largest worker |
 |---|---:|---:|
-| signatures (per part, in the workers) | 110 MB | 169 MB |
-| LSH table and bands | 117–128 MB | — |
-| verify, rules, outputs | 128–149 MB | — |
+| signatures (per part, in the workers) | 110 MiB | 169 MiB |
+| LSH table and bands | 117–128 MiB | — |
+| verify, rules, outputs | 128–149 MiB | — |
 
 Total of main and all workers, by worker count (`minhash_sizing.py --factors 1 --workers N`, fresh `work/` each):
 
@@ -132,7 +135,7 @@ Total of main and all workers, by worker count (`minhash_sizing.py --factors 1 -
 - **Outputs do not depend on the worker count:** the same 43 candidates and a byte-identical `overlap_matches.csv`.
 - **At 1%, the total is almost all fixed cost per worker:** each worker holds Python, NumPy, PyArrow and Pygments
   (~0.13–0.16 GiB) before it reads a row. 16 workers cost 2.25 GiB for 14,106 documents that one worker handles in 0.30.
-- The #898 run on an Apple M4 measured 233 MB in its largest worker and 104 MB in the main process at 16 workers; the
+- The #898 run on an Apple M4 measured 233 MiB in its largest worker and 104 MiB in the main process at 16 workers; the
   difference is the platform's allocator and package builds, not the data.
 
 ### At scale
@@ -140,14 +143,14 @@ Total of main and all workers, by worker count (`minhash_sizing.py --factors 1 -
 | Input | Documents | Main | Largest worker | Total | Source |
 |---|---:|---:|---:|---:|---|
 | 1% slice | 14,106 | 0.15 GiB | 0.16–0.20 GiB | 0.30–2.25 GiB | this section |
-| Sample v0, 47 train parts | 1,395,320 | 2.18 GB | 1.51 GB | — | #807 (2 workers) |
+| Sample v0, 47 train parts | 1,395,320 | 2.13 GiB | 1.48 GiB | — | #807 (2 workers) |
 | corpus-v1, 33 staged packs (raw) | 4,208,197 (~3×) | not returned | not returned | ~70% of 64 GiB | TSAI's sizing, 24 Nov |
-| corpus-v1 production run, 33 packs (cleaned) | 4,102,241 | 11.5 GB | 4.37 GB | not measured | `overlap_summary.json`, 30 Nov (section 6) |
+| corpus-v1 production run, 33 packs (cleaned) | 4,102,241 | 11.25 GiB | 4.27 GiB | not measured | `overlap_summary.json`, 30 Nov (section 6) |
 
-- **Main process:** about 2 GB per 1× of sample v0 (signatures, H1 maps, candidates), so ~6 GB at corpus-v1's ~3×. The
-  production run measured 11.5 GB.
+- **Main process:** about 2 GiB per 1× of sample v0 (signatures, H1 maps, candidates), so ~6 GiB at corpus-v1's ~3×. The
+  production run measured 11.2 GiB.
 - **Workers:** set by the size of the part each one holds, not by the corpus. On sample v0's parts a worker peaks at
-  0.8–0.9 GB while signing and ~1.5 GB while re-reading candidates. On corpus-v1 a worker peaked at 4.1 GB while
+  0.8–0.9 GiB while signing and ~1.5 GiB while re-reading candidates. On corpus-v1 a worker peaked at 4.0 GiB while
   signing; its largest part has 461,200 documents.
 - **corpus-v1:** TSAI's sizing passed at about 70% of 64 GiB (~45 GiB), above the ~32 GiB that the sample figures give
   for 16 workers. Its per-factor files (`sizing.csv`, `sizing.json`) have not been returned, so the split between main and
@@ -155,34 +158,36 @@ Total of main and all workers, by worker count (`minhash_sizing.py --factors 1 -
 
 ### When it does not fit
 
-On corpus-v1's figures (section 6), the worst case is the main process plus every worker at its peak at once:
+On corpus-v1's figures (section 6), the worst case is the main process plus every worker at its peak at once. Against
+the 64 GiB job envelope of TSAI's sizing bar (23 Nov, `minhash_sizing.py`):
 
-| Workers | Main + workers × 4,373.1 MB |
-|---:|---:|
-| 16 | 81.5 GB |
-| 12 | 64.0 GB |
-| 8 | 46.5 GB |
-| 4 | 29.0 GB |
+| Workers | Main + workers × 4,373.1 MiB | Share of 64 GiB |
+|---:|---:|---:|
+| 16 | 79.6 GiB | 124% |
+| 12 | 62.5 GiB | 98% |
+| 8 | 45.4 GiB | 71% |
+| 4 | 28.3 GiB | 44% |
 
-The run's total at one time was not measured, so this is a bound to choose `workers` by against the machine's RAM. In
-order of cost:
+The run's total at one time and its machine's RAM were not returned, so this is a bound to choose `workers` by. Within
+64 GiB, 12 workers fit even the worst case, with 1.5 GiB to spare; 16 fit only if the workers do not all peak at once.
+In order of cost:
 
 | Lever | Saves | Cost | Status |
 |---|---|---|---|
-| **Fewer workers** (`workers` in `minhash_overlap.json`) | each worker's fixed ~0.13–0.16 GiB plus its part's working set: up to 4.4 GB a worker on corpus-v1, so 16 → 12 saves up to 17.5 GB | slower signatures; results unchanged | a config change |
-| **Row ranges for large parts** (`chunk_rows`) | caps the documents a worker signs at once (20,000), so large parts no longer set the signing peak | none: outputs byte-identical | **Built** (#807, merged 30 Nov). corpus-v1 ran without it: signing was 93% of overlap's time and a worker's signing peak 4.1 GB (section 6). #807's corpus-v1 note estimates step 1 at about 2,900 s instead of 5,254 s, from rows; not measured |
-| **Sharded pass for the main process** | the main process's peak: 11.5 GB on corpus-v1, most of it in the rules step | design and tests | not built; needed when the main process alone does not fit beside the fewest workers that finish in time |
+| **Fewer workers** (`workers` in `minhash_overlap.json`) | each worker's fixed ~0.13–0.16 GiB plus its part's working set: up to 4.27 GiB a worker on corpus-v1, so 16 → 12 saves up to 17.1 GiB | slower signatures; results unchanged | a config change |
+| **Row ranges for large parts** (`chunk_rows`) | caps the documents a worker signs at once (20,000), so large parts no longer set the signing peak | none: outputs byte-identical | **Built** (#807, merged 30 Nov). corpus-v1 ran without it: signing was 93% of overlap's time and a worker's signing peak 4.0 GiB (section 6). #807's corpus-v1 note estimates step 1 at about 2,900 s instead of 5,254 s, from rows; not measured |
+| **Sharded pass for the main process** | the main process's peak: 11.2 GiB on corpus-v1, most of it in the rules step | design and tests | not built; needed when the main process alone does not fit beside the fewest workers that finish in time |
 
-Row ranges do not cap the candidate re-read (`verify_words`, `rules`), which still reads per part; that step's ~1.5 GB
+Row ranges do not cap the candidate re-read (`verify_words`, `rules`), which still reads per part; that step's ~1.5 GiB
 per worker on sample v0 is the next one to bound if a larger corpus needs it. On corpus-v1 the largest worker reached
-4,373.1 MB in the rules step's re-read, above its 4,068.2 MB while signing, so the worst case above holds with row
+4,373.1 MiB in the rules step's re-read, above its 4,068.2 MiB while signing, so the worst case above holds with row
 ranges too.
 
 ### The exact-hash pass (B3)
 
 `dedup/hash_overlap.py` runs in one process and reads only the clean job's `text_hash` and `key_words` columns, never the
 text.
-- On the 1% slice its peak RSS was 135 MB (the hash-only run on the Apple M4, `jobs/2026-11-28-d2-b3-sample-1pct/`).
+- On the 1% slice its peak RSS was 135 MiB (the hash-only run on the Apple M4, `jobs/2026-11-28-d2-b3-sample-1pct/`).
 - It holds about 150 bytes per document for the whole table. When that does not fit, partition the pass by the hash's
   first byte: 256 independent buckets. Exact copies share a hash, so they always fall in the same bucket.
 
@@ -255,23 +260,23 @@ removed by H2) still need MinHash. The exact copies are mostly in one pack: cadj
 (83% of H1's removals, 3.1% of its 302,316), and the other 32 packs lost 1,892 of 3,799,925 (0.05%). cadj-commits also
 holds 23,754 of dedup's 28,879 removals (82%), 7.9% of the pack.
 
-**MinHash overlap's peak RAM** (`overlap_summary.json`, 16 workers, 66 parts):
+**MinHash overlap's peak RAM** (`overlap_summary.json`'s `peak_rss_mb`, in MiB; 16 workers, 66 parts):
 
 | After step | Main | Largest worker |
 |---|---:|---:|
-| signatures | 291.3 MB | 4,068.2 MB |
-| table | 2,601.9 MB | 4,068.2 MB |
-| LSH | 3,693.8 MB | 4,068.2 MB |
-| verify_words | 4,002.1 MB | 4,068.2 MB |
-| rules | 10,862.8 MB | 4,373.1 MB |
-| **peak** | **11,518.5 MB** | **4,373.1 MB** |
+| signatures | 291.3 MiB | 4,068.2 MiB |
+| table | 2,601.9 MiB | 4,068.2 MiB |
+| LSH | 3,693.8 MiB | 4,068.2 MiB |
+| verify_words | 4,002.1 MiB | 4,068.2 MiB |
+| rules | 10,862.8 MiB | 4,373.1 MiB |
+| **peak** | **11,518.5 MiB** | **4,373.1 MiB** |
 
-- The main process reached 11.5 GB, about twice section 4's ~6 GB estimate; most of it came in the rules step (4.0 →
-  10.9 GB). `console_production.log` gives the same peak for the run's largest process (11,794,972 KB).
-- A worker peaked at 4.1 GB while signing (4,068.2 MB), against 0.8–0.9 GB on sample v0's parts, and reached
-  4,373.1 MB by the end of the rules step. corpus-v1's largest part has 461,200 documents (code-js-ts train), 1.8× an
+- The main process reached 11.2 GiB, about twice section 4's ~6 GiB estimate; most of it came in the rules step (3.9 →
+  10.6 GiB). `console_production.log` gives the same peak for the run's largest process (11,794,972 KiB = 11,518.5 MiB).
+- A worker peaked at 4.0 GiB while signing (4,068.2 MiB), against 0.8–0.9 GiB on sample v0's parts, and reached
+  4,373.1 MiB by the end of the rules step. corpus-v1's largest part has 461,200 documents (code-js-ts train), 1.8× an
   even share for 16 workers (256,390).
 - Signing took 5,254.4 of overlap's 5,639.9 s (93%). That is the step #807's row ranges change; the run was before
   #807 merged.
 - Main and all workers together at one time is not measured. If all 16 workers peaked at once it would be at most
-  81.5 GB.
+  79.6 GiB, over the 64 GiB job envelope (section 4).
