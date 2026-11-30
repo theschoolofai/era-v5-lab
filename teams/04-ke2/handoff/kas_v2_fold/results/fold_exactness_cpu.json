@@ -1,7 +1,7 @@
 {
  "what": "the folded KAS v2 head (kas_fold.py) against Team 6's KASHead and Team 4's KAS V2 fixture (#765)",
  "provenance": {
-  "lab_commit": "390181e7",
+  "lab_commit": "94d17db3",
   "kas_fold_py_sha256_lf": "04c2f3ab5baffe7245e4f2c5d13721e704a140f2cc49b89836e4f7d9d879fc3d",
   "team6_kas_v2_py_sha256_lf": "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7",
   "team6_kas_v2_py_pinned_sha256": "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7",
@@ -195,22 +195,45 @@
    "limit": 1e-05,
    "pass": true
   },
-  "B3_state_dict_keys": {
+  "B3_state_dict_round_trip": {
    "reference": "Team 6's KASHead with the same parameters and mask",
-   "value": [
-    "W_out",
-    "beta",
-    "unigram",
-    "tok_u",
-    "tok_c"
-   ],
-   "limit": [
-    "W_out",
-    "beta",
-    "unigram",
-    "tok_u",
-    "tok_c"
-   ],
+   "value": {
+    "keys": [
+     "W_out",
+     "beta",
+     "unigram",
+     "tok_u",
+     "tok_c"
+    ],
+    "fold_loads_kashead": true,
+    "kashead_loads_fold": true,
+    "logits_after_load_float64_abs": 2.220446049250313e-16
+   },
+   "limit": "strict=True both ways, every tensor equal, logits within float64 1e-10",
+   "pass": true
+  },
+  "S1_parameters_after_each_step_float64_rel": {
+   "reference": "Team 6's KASHead after the same SGD steps from the same parameters, loss and mask",
+   "value": 5.986224770314e-16,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "S1_logits_after_each_step_eval_float64_abs": {
+   "reference": "Team 6's KASHead after the same SGD steps from the same parameters, loss and mask",
+   "value": 2.6645352591003757e-15,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "S1_logits_after_each_step_train_float64_abs": {
+   "reference": "Team 6's KASHead after the same SGD steps from the same parameters, loss and mask",
+   "value": 3.552713678800501e-15,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "S1_fold_logits_moved_by_each_step_abs": {
+   "reference": "Team 6's KASHead after the same SGD steps from the same parameters, loss and mask",
+   "value": 2.6848441668495022,
+   "limit": "> 1e-07",
    "pass": true
   },
   "C1_fused_ce_loss_rel": {
@@ -273,7 +296,7 @@
    "reference": "Team 6's KASHead on all 131,072 ids, with the same parameters and mask (float32 rows: its float64 result)",
    "value": {
     "W_out": 2.4441802088048554e-06,
-    "beta": 6.579040142015707e-07,
+    "beta": 2.4563396835013365e-06,
     "unigram": 4.5906955559322964e-08,
     "tok_u": 2.8453818064274495e-07,
     "tok_c": 4.835253695907698e-07,
@@ -313,7 +336,7 @@
    "pass": true,
    "detail": {
     "W_out": 2.8231709445406035e-06,
-    "beta": 1.7772334967282316e-06,
+    "beta": 1.6587520497436044e-06,
     "unigram": 3.3529237215441554e-07,
     "tok_u": 1.0634579540628702e-06,
     "tok_c": 5.279123402180141e-07,
@@ -351,5 +374,5 @@
  },
  "status": "PASS",
  "pass": true,
- "seconds": 7.6
+ "seconds": 8.8
 }

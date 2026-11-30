@@ -12,7 +12,11 @@ and so as the #765 contract, under the same vocabulary-dropout mask.
                     (train uses the A4 mask)                    float64 1e-10, float32 1e-5 of each tensor's max [derived]
   B1 logits         vs Team 6's KASHead with the same parameters and mask, eval and train
   B2 gradients      vs Team 6's KASHead, train
-  B3 state_dict     the folded head has KASHead's keys, so checkpoints load either way
+  B3 state_dict     each head's state_dict loads into the other with strict=True (into heads that start from other
+                    values); every tensor is then equal, and the logits agree, so checkpoints load either way
+  S1 after steps    two SGD steps on KASHead and the folded head from the same parameters, loss and mask: after
+                    each, parameters and logits (eval and train) agree in float64, and the folded logits moved with
+                    the step, so the fold keeps nothing between steps
   C1 fused loss     Team 6's fused CE (models/linear_ce.py, linear_cross_entropy_fused, 4 chunks) on the fold vs
                     cross-entropy of KASHead's logits: loss and gradients, float32, at the tolerances of Team 6's own
                     correctness/test_ce.py fused pair (1e-5 loss, 1e-4 gradients); 256 tokens, some targets ignored
@@ -74,6 +78,10 @@ REFERENCES = (
         "T",
         "Team 6's KASHead on all 131,072 ids, with the same parameters and mask (float32 rows: its float64 result)",
     ),
+    (
+        "S",
+        "Team 6's KASHead after the same SGD steps from the same parameters, loss and mask",
+    ),
     ("I", "information"),
 )
 
@@ -98,13 +106,17 @@ def reference_of(name: str) -> str:
     return next(label for prefix, label in REFERENCES if name.startswith(prefix))
 
 
-def make_pair(ctx, dtype, rows=None, lengths=None, values=None, width=None):
-    """Team 6's KASHead and the folded head, with the same parameters (the fixture's, or ``values``) and buffers."""
+def make_pair(
+    ctx, dtype, rows=None, lengths=None, values=None, width=None, folded_cls=None
+):
+    """Team 6's KASHead and the folded head, with the same parameters (the fixture's, or ``values``) and buffers.
+
+    folded_cls replaces folded_class(KASHead), for the tests' negative controls."""
     rows = torch.from_numpy(ctx.z["bytes"].copy()) if rows is None else rows
     lengths = torch.from_numpy(ctx.z["lengths"].copy()) if lengths is None else lengths
     width = ctx.z["h"].shape[1] if width is None else width
     pair = []
-    for cls in (ctx.t6.KASHead, FOLD.folded_class(ctx.t6.KASHead)):
+    for cls in (ctx.t6.KASHead, folded_cls or FOLD.folded_class(ctx.t6.KASHead)):
         head = cls(rows, lengths, width, ctx.codec)
         if dtype == torch.float64:
             head = head.to(torch.float64)
@@ -115,6 +127,89 @@ def make_pair(ctx, dtype, rows=None, lengths=None, values=None, width=None):
                 )
         pair.append(head.to(ctx.dev))
     return pair
+
+
+def state_dict_round_trip(ctx, folded_cls=None) -> dict:
+    """B3: load each head's state_dict into the other with strict=True, then compare every tensor and the logits.
+
+    The heads loaded into start from other parameter values, so a load that did nothing would show."""
+    z = ctx.z
+    source_head, source_fold = make_pair(ctx, torch.float64, folded_cls=folded_cls)
+    other = {n: z[n] * 1.5 + 0.1 for n in PARAMS}
+    target_head, target_fold = make_pair(
+        ctx, torch.float64, values=other, folded_cls=folded_cls
+    )
+    out = {"keys": list(source_fold.state_dict())}
+    for name, target, source in (
+        ("fold_loads_kashead", target_fold, source_head),
+        ("kashead_loads_fold", target_head, source_fold),
+    ):
+        try:
+            target.load_state_dict(source.state_dict(), strict=True)
+            loaded, expected = target.state_dict(), source.state_dict()
+            out[name] = list(loaded) == list(expected) and all(
+                torch.equal(loaded[k], expected[k]) for k in expected
+            )
+        except RuntimeError as err:  # strict=True: a missing or unexpected key
+            out[name] = False
+            out[f"{name}_error"] = str(err).splitlines()[0][:200]
+    h = torch.from_numpy(z["h"]).to(ctx.dev)
+    for m in (source_head, target_fold, source_fold, target_head):
+        m.eval()
+    with torch.no_grad():
+        out["logits_after_load_float64_abs"] = max(
+            float(np.abs(as_np(target_fold(h)) - as_np(source_head(h))).max()),
+            float(np.abs(as_np(target_head(h)) - as_np(source_fold(h))).max()),
+        )
+    return out
+
+
+def after_optimizer_steps(ctx, keep, steps=2, lr=0.5, folded_cls=None) -> dict:
+    """S1: the same SGD steps on KASHead and on the folded head (same parameters, loss and mask), float64.
+
+    After each step: the parameters and the logits (eval, and train with the mask) of the two heads agree, and the
+    folded head's logits moved with the step. A fold kept from an earlier step would fail these."""
+    z, dev = ctx.z, ctx.dev
+    head, folded = make_pair(ctx, torch.float64, folded_cls=folded_cls)
+    h = torch.from_numpy(z["h"]).to(dev)
+    targets = torch.tensor([(7 * n + 3) % len(z["lengths"]) for n in range(len(h))]).to(
+        dev
+    )
+    opts = [torch.optim.SGD(m.parameters(), lr=lr) for m in (head, folded)]
+    worst = {"parameters_rel": 0.0, "logits_eval_abs": 0.0, "logits_train_abs": 0.0}
+    moved = float("inf")
+    for _ in range(steps):
+        folded.eval()
+        with torch.no_grad():
+            before = as_np(folded(h))
+        for m, opt in zip((head, folded), opts):
+            m.train()
+            opt.zero_grad()
+            with CHECK.FixedKeep(keep):
+                F.cross_entropy(m(h), targets).backward()
+            opt.step()
+        params = max(
+            CHECK.rel_tensor_max(as_np(getattr(folded, n)), as_np(getattr(head, n)))
+            for n in PARAMS
+        )
+        with torch.no_grad():
+            head.eval()
+            folded.eval()
+            a, b = as_np(head(h)), as_np(folded(h))
+            head.train()
+            folded.train()
+            with CHECK.FixedKeep(keep):
+                at, bt = as_np(head(h)), as_np(folded(h))
+        worst["parameters_rel"] = max(worst["parameters_rel"], params)
+        worst["logits_eval_abs"] = max(
+            worst["logits_eval_abs"], float(np.abs(b - a).max())
+        )
+        worst["logits_train_abs"] = max(
+            worst["logits_train_abs"], float(np.abs(bt - at).max())
+        )
+        moved = min(moved, float(np.abs(b - before).max()))
+    worst["fold_logits_moved_by_each_step_abs"] = moved
+    return worst
 
 
 def as_np(t: torch.Tensor) -> np.ndarray:
@@ -338,11 +433,31 @@ def run(
                     "limit": GRAD_TOL[tag],
                     "pass": max(worst.values()) <= GRAD_TOL[tag],
                 }
-    keys_head, keys_fold = list(head.state_dict()), list(folded.state_dict())
-    C["B3_state_dict_keys"] = {
-        "value": keys_fold,
-        "limit": keys_head,
-        "pass": keys_fold == keys_head,
+    trip = state_dict_round_trip(ctx)
+    C["B3_state_dict_round_trip"] = {
+        "value": trip,
+        "limit": "strict=True both ways, every tensor equal, logits within float64 1e-10",
+        "pass": trip["fold_loads_kashead"]
+        and trip["kashead_loads_fold"]
+        and trip["logits_after_load_float64_abs"] <= tol64,
+    }
+
+    # S the fold follows the parameters through optimizer steps: nothing is kept between steps
+    step = after_optimizer_steps(ctx, keep_d)
+    record(
+        "S1_parameters_after_each_step_float64_rel",
+        step["parameters_rel"],
+        GRAD_TOL["float64"],
+    )
+    record("S1_logits_after_each_step_eval_float64_abs", step["logits_eval_abs"], tol64)
+    record(
+        "S1_logits_after_each_step_train_float64_abs", step["logits_train_abs"], tol64
+    )
+    moved = step["fold_logits_moved_by_each_step_abs"]
+    C["S1_fold_logits_moved_by_each_step_abs"] = {
+        "value": moved,
+        "limit": f"> {1e3 * tol64:g}",
+        "pass": moved > 1e3 * tol64,
     }
 
     # C the fused loss on the fold vs cross-entropy of KASHead's logits (float32, as Team 6's fused CE accumulates)

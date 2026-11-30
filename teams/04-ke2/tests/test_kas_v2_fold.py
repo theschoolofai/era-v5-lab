@@ -72,6 +72,52 @@ def test_one_mask_per_forward_whatever_the_chunks(check, ctx):
         assert (fold_draws, chunk_draws) == (1, chunks)
 
 
+def test_fold_follows_the_parameters_through_optimizer_steps(check, ctx):
+    """TSAI review of #1069: after an optimizer step the folded head still equals KASHead (nothing kept)."""
+    tol = ctx.meta["tolerances"]["float64_abs"]
+    keep = check.CHECK.derived_keep(len(ctx.z["lengths"]))
+    r = check.after_optimizer_steps(ctx, keep)
+    assert r["parameters_rel"] <= check.GRAD_TOL["float64"], r
+    assert r["logits_eval_abs"] <= tol and r["logits_train_abs"] <= tol, r
+    assert r["fold_logits_moved_by_each_step_abs"] > 1e3 * tol, r
+
+
+def test_a_fold_kept_between_steps_fails_the_step_check(check, ctx):
+    """Negative control: a fold built once and kept goes stale after a step, and the step check shows it."""
+    base = check.FOLD.folded_class(ctx.t6.KASHead)
+
+    class KeptFold(base):
+        def fold(self, keep=None):
+            if "_kept" not in self.__dict__:
+                self.__dict__["_kept"] = super().fold(keep)
+            return self.__dict__["_kept"]
+
+    tol = ctx.meta["tolerances"]["float64_abs"]
+    keep = check.CHECK.derived_keep(len(ctx.z["lengths"]))
+    r = check.after_optimizer_steps(ctx, keep, folded_cls=KeptFold)
+    assert r["logits_eval_abs"] > 1e3 * tol, r
+
+
+def test_state_dict_round_trip_is_strict_and_exact(check, ctx):
+    """TSAI review of #1069: each state_dict loads into the other head with strict=True, and every tensor matches."""
+    r = check.state_dict_round_trip(ctx)
+    assert r["fold_loads_kashead"] and r["kashead_loads_fold"], r
+    assert r["logits_after_load_float64_abs"] <= ctx.meta["tolerances"]["float64_abs"], r
+
+
+def test_an_extra_buffer_fails_the_strict_round_trip(check, ctx):
+    """Negative control: a folded class with one more persistent buffer cannot load KASHead's state_dict, nor give it."""
+    base = check.FOLD.folded_class(ctx.t6.KASHead)
+
+    class WithBuffer(base):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.register_buffer("fold_cache", torch.zeros(1))
+
+    r = check.state_dict_round_trip(ctx, folded_cls=WithBuffer)
+    assert not r["fold_loads_kashead"] and not r["kashead_loads_fold"], r
+
+
 def _faulty_fold(head, fault):
     """kas_fold.fold_kas_head with one mistake. It never applies a mask (the mask_ignored fault, in training)."""
     d, W = head.in_features, head.W_out

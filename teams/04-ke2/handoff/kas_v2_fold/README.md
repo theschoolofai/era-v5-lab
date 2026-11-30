@@ -62,7 +62,9 @@ under the same parameters and mask. It also compares Team 6's fused CE on the fo
 | A4: a derived mask that drops 10 of the 48 rows, float64 / float32 | 1e-10 / 1e-5 | 2.3e-16, 6.6e-8 / 2.2e-16, 6.6e-8 |
 | D1: gradients of the five parameters and `h` vs autograd of the README equations, float64 / float32 | 1e-10 / 1e-5 | 8.1e-16, 3.0e-7 / 8.1e-16, 2.4e-7 |
 | B1, B2: logits and gradients vs Team 6's `KASHead`, float64 / float32 | 1e-10 / 1e-5 | 6.6e-16, 3.3e-7 / 2.1e-15, 2.2e-7 |
-| B3: `state_dict` keys | equal to `KASHead`'s | equal |
+| B3: each head's `state_dict` loaded into the other with `strict=True` (into heads that start from other values), then every tensor and the logits compared | equal; 1e-10 | equal; 2.2e-16 / 2.2e-16 |
+| S1: two SGD steps on both heads from the same parameters, loss and mask; after each, parameters / logits (eval and train), float64 | 1e-10 | 6.0e-16, 3.6e-15 / 4.8e-16, 3.6e-15 |
+| S1: the folded logits move with each step (so nothing is kept between steps) | more than 1e-7 | 2.7 / 2.7 |
 | C1: Team 6's fused CE (`linear_cross_entropy_fused`, 4 chunks) on the fold vs CE on `KASHead`, float32: loss / gradients | 1e-5 / 1e-4 | 0, 5.6e-7 / 0, 4.5e-7 |
 | C2: masks drawn per forward, fold with fused CE vs `KASHead` with 4-chunk CE | fold: 1 | 1 vs 4 |
 | T1: logits on all 131,072 ids vs `KASHead`, float64 / float32 | 1e-10 / 1e-5 | 5.8e-15, 5.0e-7 / 9.8e-15, 2.5e-7 |
@@ -83,6 +85,10 @@ What each row compares with:
 
 The fault tests in `teams/04-ke2/tests/test_kas_v2_fold.py` show these references catch a wrong fold. These faults each
 fail: channels and positions swapped in `W_out`, the 1/sqrt(L) scale left out, `beta` left out, and the mask ignored.
+
+B3 and S1 were added after TSAI's review of #1069, each with a negative control in the tests:
+- A fold built once and kept fails S1 after the first step.
+- A folded class with one more persistent buffer fails B3's strict load in both directions.
 
 ## Use in Team 6's stack
 
@@ -128,7 +134,7 @@ python -I teams/04-ke2/handoff/kas_v2_fold/check_fold.py --device cuda --table -
 python -m pytest teams/04-ke2/tests/test_kas_v2_fold.py -q          # add KE2_KAS_FOLD_FULL=1 for the all-ids rows
 ```
 
-Each run takes under 10 s. Without `--table`, the run skips T1 to T4 and takes under a second. The run ends `OVERALL
+Each run takes about 7 to 11 s. Without `--table`, the run skips T1 to T4 and takes about 2 s. The run ends `OVERALL
 PASS` (exit code 0), `FAIL` (1) or `STALE` (2). `STALE` means Team 6's `kas_v2.py` is no longer the file pinned in
 `../kas_v2_team6/check_team6_kas_head.py`. The fold subclasses that file's `KASHead` and draws its mask with that file's
 function, so a change there needs a rerun.
@@ -153,4 +159,4 @@ Each JSON report records these hashes, plus the sha256 of `kas_fold.py`.
 | `check_fold.py` | the exactness check; writes a JSON report |
 | `results/fold_exactness_cpu.json`, `.log` | the CPU run, with `--table` |
 | `results/fold_exactness_cuda.json`, `.log` | the CUDA run, with `--table` |
-| `../../tests/test_kas_v2_fold.py` | the check in the test suite, plus the mask and fault tests |
+| `../../tests/test_kas_v2_fold.py` | the check in the test suite, plus the mask, optimizer-step, `state_dict` and fault tests |

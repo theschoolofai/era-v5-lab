@@ -16,7 +16,11 @@ PASS  B2_gradients_train_float64  2.13e-15
 PASS  B1_logits_eval_float32_rel_to_row_max  9.1e-08
 PASS  B1_logits_train_float32_rel_to_row_max  8.81e-08
 PASS  B2_gradients_train_float32  2.18e-07
-PASS  B3_state_dict_keys  ["W_out", "beta", "unigram", "tok_u", "tok_c"]
+PASS  B3_state_dict_round_trip  {"keys": ["W_out", "beta", "unigram", "tok_u", "tok_c"], "fold_loads_kashead": true, "kashead_loads_fold": true, "logits_after_load_float64_abs": 2.220446049250313e-16}
+PASS  S1_parameters_after_each_step_float64_rel  4.79e-16
+PASS  S1_logits_after_each_step_eval_float64_abs  3.55e-15
+PASS  S1_logits_after_each_step_train_float64_abs  3.55e-15
+PASS  S1_fold_logits_moved_by_each_step_abs  2.68
 PASS  C1_fused_ce_loss_rel  0
 PASS  C1_fused_ce_gradients_rel_to_tensor_max  4.51e-07
 PASS  C2_mask_draws_per_forward  {"fold_with_fused_ce": 1, "kashead_with_chunked_ce": 4}
@@ -31,4 +35,4 @@ PASS  T4_fused_ce_all_ids_gradients_rel_to_tensor_max  4.53e-06
 PASS  T4_mask_draws_per_forward  {"fold_with_fused_ce": 1, "kashead_with_chunked_ce": 4}
 INFO  I1_values_gathered_per_forward  {"sum_L_p1536": 1033989, "fold": "sum_L x d, once", "kashead": "sum_L x N", "fold_gathers_fewer_when": "N > d"}
 INFO  I2_fold_weight_fp32_MiB  {"d512": 256.0, "d1024": 512.0, "d4096": 2048.0}
-OVERALL PASS (5.5 s, device cuda)
+OVERALL PASS (6.6 s, device cuda)
