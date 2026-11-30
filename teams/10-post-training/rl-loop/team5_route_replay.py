@@ -45,7 +45,8 @@ Speed (TSAI run gate). No host read during forward: flip counters are device ten
 routes move to each layer's device once in `__enter__`; replay keeps no per-forward records unless
 `record_natural=True`; the Team 5 source hash is computed once per function object.
 
-Not covered: KV-cached decoding (Team 5's model recomputes the prefix), expert-parallel or fused dispatch (Team 5 runs
+Not covered: #892's route sampling (A4) and auxiliary balance loss (A5), which raise in a training forward; KV-cached
+decoding (Team 5's model recomputes the prefix), expert-parallel or fused dispatch (Team 5 runs
 a dense einsum over all experts), and `_balance_load` semantics under replay (it counts the experts actually run;
 the trainer keeps router_bias frozen during RL).
 """
@@ -63,9 +64,13 @@ from types import MethodType
 import torch
 from torch.nn import functional as F
 
-# SHA-256 of inspect.getsource(MoE.forward), identical at saitej/g10-week5-post-training 0a5e4dc8 and
-# origin/main b270a4f2. Any change to Team 5's forward makes RouteReplay refuse to attach.
-TEAM5_MOE_FORWARD_SHA256 = "d8e789ba3f6583911a43b9cd319b4be794f4a64ab19a3a2921b98dc885d08e08"
+# SHA-256 of inspect.getsource(MoE.forward) for the two Team 5 versions _team5_forward re-implements. Any other source
+# makes RouteReplay refuse to attach.
+#   current: lab main 0250c4f0 (#892, router-balance arms, all off by default)
+#   pre-892: the version before it, which the dry run 2 run folder's sources match (lab main a685a439)
+TEAM5_MOE_FORWARD_SHA256 = "12a237ec0ae62ee51498d1fd24972d9e21e20572e3be0a8cf1b1af4538d4b6ce"
+TEAM5_MOE_FORWARD_SHA256_PRE_892 = "d8e789ba3f6583911a43b9cd319b4be794f4a64ab19a3a2921b98dc885d08e08"
+TEAM5_MOE_FORWARD_SUPPORTED = (TEAM5_MOE_FORWARD_SHA256, TEAM5_MOE_FORWARD_SHA256_PRE_892)
 REPO = Path(__file__).resolve().parents[3]
 TEAM5_MODEL_PY = REPO / "teams" / "05-architecture" / "harness" / "week2" / "model.py"
 
@@ -122,8 +127,9 @@ def moe_modules(model, moe_cls=None) -> list:
     if old:
         raise RouteReplayError(
             f"{old[0][0]}: Team 5 MoE without `router_bias` (an older model.py, before the loss-free balancer). "
-            f"This wrapper re-implements MoE.forward sha256 {TEAM5_MOE_FORWARD_SHA256[:16]} only; use a Team 5 "
-            "checkout at or after saitej/g10-week5-post-training 0a5e4dc8")
+            f"This wrapper re-implements MoE.forward sha256 "
+            f"{' or '.join(h[:16] for h in TEAM5_MOE_FORWARD_SUPPORTED)} only; use a Team 5 checkout at or after "
+            "saitej/g10-week5-post-training 0a5e4dc8")
     if not mods:
         raise RouteReplayError("no Team 5 MoE module found in model")
     return mods
@@ -137,7 +143,13 @@ def _team5_forward(self, x, valid, override=None, want_natural=False):
     equals Team 5's gather-then-renormalise of the full softmax, but it cannot underflow: a replayed set need not hold
     the largest logit, and when it trails by about 104 the full fp32 softmax is exactly 0 there and 0/0 gives NaN.
     want_natural (override only): also return the top-k the learner would have chosen, detached, for flip counting.
+    #892's A7x (gate_over_chosen) is followed; its training-only arms A4 (route_sample) and A5 (aux_weight) are refused.
     """
+    # getattr: a pre-892 MoE has none of these three attributes
+    if self.training and (getattr(self, "route_sample", False) or getattr(self, "aux_weight", 0.0) != 0.0):
+        raise RouteReplayError(
+            "Team 5's route sampling (A4) or auxiliary balance loss (A5) is on in a training forward; this wrapper "
+            "re-implements neither, so turn them off before recording or replaying")
     shape = x.shape
     flat = x.reshape(-1, shape[-1])
     active = valid.reshape(-1)
@@ -172,7 +184,10 @@ def _team5_forward(self, x, valid, override=None, want_natural=False):
         selected.scatter_(-1, choice, True)
         self.expert_load.add_((selected & active[:, None]).sum(dim=0))
     if override is None:
-        gates = gates / gates.sum(-1, keepdim=True)
+        if getattr(self, "gate_over_chosen", False):
+            gates = logits.gather(-1, choice).softmax(-1)
+        else:
+            gates = gates / gates.sum(-1, keepdim=True)
     gate_dense = torch.zeros_like(logits).scatter(-1, choice, gates) * active[:, None]
     Wg = torch.stack([e.gate.weight for e in self.experts])
     Wu = torch.stack([e.up.weight for e in self.experts])
@@ -221,12 +236,12 @@ class RouteReplay:
         self.allow_reuse, self.count_flips, self.record_natural = allow_reuse, count_flips, record_natural
         self.mods = moe_modules(model, moe_cls)
         if check_source:
-            want = TEAM5_MOE_FORWARD_SHA256
             for name, mod in self.mods:
                 got = moe_forward_sha256(type(mod))
-                if got != want:
+                if got not in TEAM5_MOE_FORWARD_SUPPORTED:
+                    pinned = ", ".join(h[:16] for h in TEAM5_MOE_FORWARD_SUPPORTED)
                     raise RouteReplayError(
-                        f"{name}: Team 5 MoE.forward source changed (sha256 {got[:16]} != pinned {want[:16]}); "
+                        f"{name}: Team 5 MoE.forward source changed (sha256 {got[:16]} is not a pinned one: {pinned}); "
                         "re-check _team5_forward against it before replaying")
         self._chunks, self._valid = [], []
         if routes is not None:
