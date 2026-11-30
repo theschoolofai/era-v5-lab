@@ -1,78 +1,59 @@
-# D4: a mix carried by a mix file over unchanged shards, applied at read time (30 Nov 2026)
+# D4: a mix applied at read time over unchanged shards, with Team 6's loader (30 Nov 2026)
 
-Evidence for `mix/make_mix.py` and `mix/mix_loader.py` (design: `mix/mix_design.md`). Two mixes with different lane
-weights over the same shards, the loader applying each at read time, and the shards unchanged. IDs, counts and hashes
-only, never text. **The weights are illustrative, not a proposal** (choosing them is D6).
+Evidence for D4 (`mix/mix_design.md`): Team 6's loader (`dataio.mixture`, #991, the loader of the main run) reads the
+same shards with three weights files, takes each mix from the shard manifests' fields at read time, reads no validation
+shard, enforces the repeat cap, and writes nothing to the shards. IDs, counts and hashes only, never text. **Mixes A
+and B are illustrative, not a proposal; W1 is D6's predicted best mix (#1046), whose check runs are pending.**
 
 ## Input
 
 The 38 train and 38 validation shards of the `smoke-corpus-v1-split-all` run (local, not in the repository): sample
 v0's 38 packs, about 100 docs per part, 3,824,661 train tokens; the run of the B4 leak-check evidence
-(`2026-11-29-b4-leak-check/`), whose `leak_summary.json` (sha256 `89fcab01…`) is given to `make_mix.py`. Tokenizer:
-G3's frozen p1536 (`e6b93a93…`); `dataset_version` `corpus-v1`. A small input for checking the method, not for rates.
+(`2026-11-29-b4-leak-check/`, whose `leak_summary.json` is read here). Tokenizer: G3's frozen p1536 (`e6b93a93…`);
+`dataset_version` `corpus-v1`. Team 6's loader at #991's head `f25bac61` (its behaviour last changed at `d2f9b4e9`,
+which Team 7 accepted). A small input for checking the method, not for rates.
 
 ## Commands (from the repository root)
 
 ```bash
-R=out/pipeline/smoke-corpus-v1-split-all/shards; E=teams/01-data-a/jobs/logs/2026-11-30-d4-mix
-L=teams/01-data-a/jobs/logs/2026-11-29-b4-leak-check/leak_summary.json
+R=$PWD/out/pipeline/smoke-corpus-v1-split-all/shards; E=$PWD/teams/01-data-a/jobs/logs/2026-11-30-d4-mix
+L=$PWD/teams/01-data-a/jobs/logs/2026-11-29-b4-leak-check/leak_summary.json
+git fetch https://github.com/theschoolofai/era-v5-lab pull/991/head && git archive f25bac61 teams | tar -x -C <scratch>/pr991
 (cd $R && sha256sum *) > <scratch>/before.sha256
-for m in a b; do
-  python -I teams/01-data-a/mix/make_mix.py --spec $E/spec_$m.json --shards $R --leak-summary $L --out $E/mix_$m.json --print > $E/make_mix_$m.txt
-  python -I teams/01-data-a/mix/mix_loader.py --mix $E/mix_$m.json --summary 1464 --batch-rows 64 > $E/summary_$m.json
-done
-python -I teams/01-data-a/mix/make_mix.py --spec $E/spec_a_4m.json --shards $R --out <scratch>/no.json   # refused, exit 2
-python -I - $E $R > $E/loader_check.json <<'EOF'
-import json, sys
-sys.path[:0] = ["teams/01-data-a/mix", "teams/07-infrastructure/ckpt"]
-import mix_loader as ml, loader_contract
-E, shards = sys.argv[1], sys.argv[2]
-out = {}
-for m in "ab":
-    path = f"{E}/mix_{m}.json"
-    full = ml.MixLoader(path, [shards], verify="full")  # every listed shard against its manifest, every train .bin's sha256
-    factory = lambda r, w, path=path: ml.MixLoader(path, [shards], r, w, batch_rows=64)
-    x = factory(0, 1).next()
-    out[m] = {"manifest": full.manifest, "verify_full": "passed", "batch_shape": list(x.shape), "dtype": str(x.dtype),
-              "loader_contract_problems": loader_contract.check(factory)}
-a = ml.MixLoader(f"{E}/mix_a.json", [shards], batch_rows=64)
-a.next()
-try:
-    ml.MixLoader(f"{E}/mix_b.json", [shards], batch_rows=64).load_state_dict(a.state_dict())
-    out["resume_a_state_on_b"] = "accepted"
-except ValueError as e:
-    out["resume_a_state_on_b"] = f"refused: {e}"
-out["state_after_one_batch"] = a.state_dict()
-print(json.dumps(out, indent=1))
-EOF
+cd <scratch>/pr991/teams/06-performance
+PYTHONPATH=$PWD python -I $E/g6_check.py --shards $R --leak-summary $L --batches 20 \
+    --weights $E/weights_a.yaml $E/weights_b.yaml $E/weights_w1.yaml --work <scratch>/work --out $E > $E/g6_check.json
 (cd $R && sha256sum *) > <scratch>/after.sha256 && cmp <scratch>/before.sha256 <scratch>/after.sha256
 ```
 
-Commit `7849548f` (`make_mix.py` sha256 `ceae4761…`, in each mix's `created_by`). AMD Ryzen 7 6800H, Python 3.12.15,
-NumPy 2.5.2, PyTorch 2.14.1.
+`g6_check.py` (sha256 `08cf9278…`) builds each loader config with Team 6's own CLI (`python -m dataio.mixture
+summary`, 2,048 tokens × 32 rows per batch; everything else from its `stage1_placeholder.yaml`: seed 1234, caps 3 passes
+per source and 4 epochs, `verify: full`), then reads 20 global batches per mix. AMD Ryzen 7 6800H, Python 3.12.15,
+NumPy 2.5.2, PyTorch 2.14.1, 9 s in all.
 
 ## Results
 
 | Check | Result |
 |---|---|
-| The two mixes | 1,464 rows of 2,048 tokens each (budget 3,000,000 tokens), seed 20261201, `max_epochs` 4. Mix A: code 0.20, code-adjacent 0.05, english 0.40, indic 0.08, math 0.12, science 0.15. Mix B: code 0.30, english 0.25, science 0.20, the rest as A. Every lane got its weight × 1,464 rows to within one row (Indic: 117 rows for 117.12, in both) |
-| Repeats per source | per pack its rows, windows and epochs in `make_mix_{a,b}.txt`; at most 3.57 epochs in A (the four English packs), 2.23 in B. Packs of one lane are read the same number of times (code in B: 1.28 to 1.30) |
-| Above `max_epochs` | `spec_a_4m.json` (A's weights, 4,000,000 tokens) is refused, nothing written: the four English packs would need 4.71 to 4.74 epochs; the message gives each pack's unique tokens short (en-dclm 32,256): `make_mix_a_4m_refused.txt` |
-| Validation shards | all 38 listed in each mix (2,974,658 tokens), none in a train batch. Each mix's two shard-list hashes are the leak check's (`train` `e38ac6e3…`, `validation` `755d252a…`), and the leak summary covers every shard: `leak_check.passed` true in both |
-| Read time, over all 1,464 rows (`summary_{a,b}.json`) | every pack got exactly its planned rows; no window was read more than the ceiling of its pack's epochs; in every 64-row batch each lane was within 1.4 rows of 64 × its share (A: at most 1.38, English; B: 1.19, code) |
-| The loader (`loader_check.json`) | `verify="full"` passed for both (every listed shard is its manifest's, every train `.bin` its sha256); a batch is (64, 2,049) int64; G7's `loader_contract.check` returns no problem for either mix (resume, skip, `manifest` refusal, world size 2 → 1); a's state loaded on mix B is refused (another `manifest`) |
-| No rewrite | the 458 files of the shard folder are byte-identical before and after both mixes and all reads (one `sha256sum` listing, `3cd571b1…` both times); only the two mix files differ (`3edd4537…`, `b4d6374e…`) |
+| The mix comes from manifest fields | the loader read all 38 train shards and no validation shard (it selects `split: train`), grouped them by `pack_id`, `capability_lane` and `language`, and put each pack's tokens (`token_count`) behind its lane's weight: per-pack weights and supply in `header_{a,b,w1}.json`. No pack or lane was dropped (`notes` empty) |
+| Lane weights, at read time | over 20 batches (about 1.3M real tokens each mix), every lane's share of the real tokens is within 0.0023 of its weight: largest gaps A science 0.15179 for 0.15, B science 0.20218 for 0.20, W1 english 0.33335 for 0.335 (`g6_check.json`) |
+| Indic, 8% of every batch | per batch 7.83% to 8.24% (A), 7.77% to 8.14% (B), 7.86% to 8.13% (W1); all 22 Indic packs read (the weights here have no `split_csv`; Team 2's v1 CSV lists 15) |
+| Repeats per source | a config asking for 100,000 batches is refused at start, naming the cap that binds: "source mlfoundations/dclm-baseline-1.0-parquet at 3 passes (pack en-dclm)", at batch 39 (A), 62 (B), 46 (W1). The loader caps 3 passes per source in a run and 4 epochs over all phases (D1 reads the rule as 4 reads: open in `mix_design.md`) |
+| Pinned to the shards and the leak check | the loader state's `manifest` is `e38ac6e3…` for all three mixes: the leak check's train shard-list hash (B4, passed) for the same shards |
+| Pinned to the mix | mix A's saved state loaded by mix B's loader is refused: "the per-pack shares (weights file, split CSV or packs read) changed" (`config_sha256` differs) |
+| No rewrite | the 458 files of the shard folder are byte-identical before and after (one `sha256sum` listing, `3cd571b1…` both times) |
 
 ## Files
 
-- `spec_a.json`, `spec_b.json`, `spec_a_4m.json`: the specs
-- `mix_a.json`, `mix_b.json`: the mix files (mix-v1); their sha256 is the loader's `manifest`
-- `make_mix_a.txt`, `make_mix_b.txt`: the resolved tables; `make_mix_a_4m_refused.txt`: the refusal
-- `summary_a.json`, `summary_b.json`: planned against realized over all rows, 64-row batches
-- `loader_check.json`: the loader checks and the contract result
+- `weights_a.yaml`, `weights_b.yaml`: the illustrative mixes; `weights_w1.yaml`: D6's W1 (`mix/weights/W1.yaml` in
+  #1046 at `4e1f5188`, sha256 `75758bec…`) with the same six numbers in Team 6's format
+- `header_a.json`, `header_b.json`, `header_w1.json`: the loader's record of each mix (shard-list hash,
+  `config_sha256`, seed, stages, packing, per-pack weights and supply, sources, caps), as its composition log starts
+  with it; `runtime` (cache paths) left out
+- `g6_check.json`: the checks above; `g6_check.py`: the script
 
 ## Not in this run
 
-- Corpus-v1: its shards are not written yet. A mix for it is the same two commands on its shard folder and its
-  `leak_summary.json`, with the weights D6 finds.
-- G6's fast loader: this is `MixLoader`, the plain one (`mix_design.md`, "Who reads what").
+- Corpus-v1: TSAI posts its manifests and path when the upload is done; the same commands on its shard folder, with
+  its `leak_summary.json`.
+- Training on the batches: Team 5's trainer wiring (#1006).

@@ -1,0 +1,148 @@
+{
+ "a": {
+  "weights_file": {
+   "name": "weights_a.yaml",
+   "sha256": "65276204f14d610da999bee3ae3ff0facdffcd84e80ff62c5c32f176f91a115d"
+  },
+  "manifest": "e38ac6e3d0566f783e22c83014940f5e72da6d3fa6c6ddfc088ad4a6c3108644",
+  "config_sha256": "66ccf2b2039d2f325a2711990b7a936b9ebff587953363b50c19f3827361dd30",
+  "manifest_is_the_leak_check_train_hash": true,
+  "shards_read": 38,
+  "train_shards_in_folder": 38,
+  "validation_shards_read": 0,
+  "all_train_shards_read": true,
+  "notes": [],
+  "batches": 20,
+  "real_tokens": 1298553,
+  "lanes": {
+   "code": {
+    "weight": 0.2,
+    "realized": 0.2005
+   },
+   "code-adjacent": {
+    "weight": 0.05,
+    "realized": 0.04965
+   },
+   "english": {
+    "weight": 0.4,
+    "realized": 0.39801
+   },
+   "indic": {
+    "weight": 0.08,
+    "realized": 0.08002
+   },
+   "math": {
+    "weight": 0.12,
+    "realized": 0.12003
+   },
+   "science": {
+    "weight": 0.15,
+    "realized": 0.15179
+   }
+  },
+  "indic_share_per_batch": {
+   "min": 0.07832,
+   "max": 0.08243
+  },
+  "total_batches_100000": "refused: total_batches=100000 exceeds the caps (batch 39: source mlfoundations/dclm-baseline-1.0-parquet at 3 passes (pack en-dclm))"
+ },
+ "b": {
+  "weights_file": {
+   "name": "weights_b.yaml",
+   "sha256": "8ca55ddd2214efc3c129e4fddf06c81e5ed250fe7475dabc2865605e95a6d6eb"
+  },
+  "manifest": "e38ac6e3d0566f783e22c83014940f5e72da6d3fa6c6ddfc088ad4a6c3108644",
+  "config_sha256": "12b91886e87739bd3305fe8b7e5bf192b3f61c396adf85d8d2acd055d2424b78",
+  "manifest_is_the_leak_check_train_hash": true,
+  "shards_read": 38,
+  "train_shards_in_folder": 38,
+  "validation_shards_read": 0,
+  "all_train_shards_read": true,
+  "notes": [],
+  "batches": 20,
+  "real_tokens": 1296806,
+  "lanes": {
+   "code": {
+    "weight": 0.3,
+    "realized": 0.30034
+   },
+   "code-adjacent": {
+    "weight": 0.05,
+    "realized": 0.0503
+   },
+   "english": {
+    "weight": 0.25,
+    "realized": 0.24814
+   },
+   "indic": {
+    "weight": 0.08,
+    "realized": 0.07992
+   },
+   "math": {
+    "weight": 0.12,
+    "realized": 0.11912
+   },
+   "science": {
+    "weight": 0.2,
+    "realized": 0.20218
+   }
+  },
+  "indic_share_per_batch": {
+   "min": 0.07766,
+   "max": 0.08139
+  },
+  "total_batches_100000": "refused: total_batches=100000 exceeds the caps (batch 62: source mlfoundations/dclm-baseline-1.0-parquet at 3 passes (pack en-dclm))"
+ },
+ "w1": {
+  "weights_file": {
+   "name": "weights_w1.yaml",
+   "sha256": "bdd230f9769548a990198f0efe0bb505330d3ec5325101493a8210a060936d97"
+  },
+  "manifest": "e38ac6e3d0566f783e22c83014940f5e72da6d3fa6c6ddfc088ad4a6c3108644",
+  "config_sha256": "56eb8658cda6413838342c39bd62caac65258204fe0940368ac1bfdbd3ad5f4a",
+  "manifest_is_the_leak_check_train_hash": true,
+  "shards_read": 38,
+  "train_shards_in_folder": 38,
+  "validation_shards_read": 0,
+  "all_train_shards_read": true,
+  "notes": [],
+  "batches": 20,
+  "real_tokens": 1297437,
+  "lanes": {
+   "code": {
+    "weight": 0.292,
+    "realized": 0.29261
+   },
+   "code-adjacent": {
+    "weight": 0.1,
+    "realized": 0.10071
+   },
+   "english": {
+    "weight": 0.335,
+    "realized": 0.33335
+   },
+   "indic": {
+    "weight": 0.08,
+    "realized": 0.08001
+   },
+   "math": {
+    "weight": 0.148,
+    "realized": 0.1477
+   },
+   "science": {
+    "weight": 0.045,
+    "realized": 0.04561
+   }
+  },
+  "indic_share_per_batch": {
+   "min": 0.07864,
+   "max": 0.08128
+  },
+  "total_batches_100000": "refused: total_batches=100000 exceeds the caps (batch 46: source mlfoundations/dclm-baseline-1.0-parquet at 3 passes (pack en-dclm))"
+ },
+ "resume": {
+  "state_of": "a",
+  "loaded_by": "b",
+  "result": "refused: the saved run's config differs from this loader's: the per-pack shares (weights file, split CSV or packs read) changed"
+ }
+}

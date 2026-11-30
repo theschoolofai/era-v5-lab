@@ -1,3 +1,0 @@
-{"mix_id": "smoke-example-b", "seq_len": 2048, "seed": 20261201,
- "train": {"tokens": 3000000, "max_epochs": 4,
-           "lanes": {"code": 0.30, "code-adjacent": 0.05, "english": 0.25, "indic": 0.08, "math": 0.12, "science": 0.20}}}
