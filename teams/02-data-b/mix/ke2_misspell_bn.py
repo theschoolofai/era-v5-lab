@@ -17,8 +17,12 @@ Rules (all in this file, no other input):
   3. Drops after the caps: a row whose `reader_ruling` (last column of the marks file) starts with "drop after caps" is
      removed from the capped result, and nothing takes its slot (no refill). These are the reader's rulings of 30 Nov 2026
      on Rajiv's check of #1042. The earlier re-marks are `drop` in `ke2_kind` and act before the caps.
-  4. Order of the output: misspellings, then real-word confusions; inside a kind by `wrong_count` (high to low), then id.
-  5. Text is NFC (never NFKC).
+  4. The `kind` cell: `old_spelling` for the rows of the reader's group ruling 1 (old spellings that are no longer
+     standard; marks file: `category` = `old-orthography`, kind `misspelling`), else the mark's kind (`misspelling` or
+     `real_word_confusion`). This is KE2's request of 30 Nov 2026 (a column to filter on). It changes only the cell: the caps,
+     their priority and the order treat `old_spelling` as `misspelling`, so the same rows come out in the same order.
+  5. Order of the output: misspellings, then real-word confusions; inside a kind by `wrong_count` (high to low), then id.
+  6. Text is NFC (never NFKC).
 
 Usage:  python ke2_misspell_bn.py --marks ke2_misspell_bn_marks_v1.csv --out ke2_misspell_bn_v1.csv
 """
@@ -29,7 +33,10 @@ import json
 import sys
 import unicodedata
 
-KINDS = ("misspelling", "real_word_confusion")
+KINDS = ("misspelling", "real_word_confusion")           # the marks' kinds: they decide membership, caps and order
+OLD_SPELLING = "old_spelling"
+OLD_CATEGORY = "old-orthography"                         # `category` in the marks file of the 17 ids of group ruling 1
+OUT_KINDS = ("misspelling", OLD_SPELLING, "real_word_confusion")   # the values of the `kind` column
 MAX_PER_RIGHT = 2
 MAX_PER_PATTERN = 36
 LANG = "bn"
@@ -83,6 +90,11 @@ def apply_caps(rows):
     return out
 
 
+def out_kind(r):
+    """The `kind` cell of a row: old spellings (group ruling 1) are marked, the mark's kind otherwise."""
+    return OLD_SPELLING if r["ke2_kind"] == "misspelling" and r["category"] == OLD_CATEGORY else r["ke2_kind"]
+
+
 def drop_after_caps(rows):
     """Remove the rows the reader ruled `drop after caps`; the caps have already run, so no other row takes the slot."""
     return [r for r in rows if not r.get("reader_ruling", "").startswith(AFTER_CAPS_DROP)]
@@ -93,7 +105,7 @@ def build(marks):
     accepted = [r for r in marks if r["ke2_kind"] in KINDS]
     capped = apply_caps(accepted)
     final = sorted(drop_after_caps(capped), key=lambda r: (KINDS.index(r["ke2_kind"]), -int(r["count_wrong"]), r["id"]))
-    out = [{"wrong": r["wrong"], "right": r["right"], "lang": LANG, "kind": r["ke2_kind"], "pattern": r["pattern"],
+    out = [{"wrong": r["wrong"], "right": r["right"], "lang": LANG, "kind": out_kind(r), "pattern": r["pattern"],
             "wrong_count": r["count_wrong"], "right_count": r["count_right"], "source": SOURCE, "licence": LICENCE,
             "spot_checked": "y" if r["id"] in READER_IDS else "",
             "reader": READER_ONE if r["id"] in READER_IDS else READER_NONE} for r in final]
@@ -105,7 +117,7 @@ def build(marks):
         "by_pattern": cnt(out, "pattern"),
         "rows": len(out),
         "by_kind": cnt(out, "kind"),
-        "by_kind_pattern": {k: cnt([r for r in out if r["kind"] == k], "pattern") for k in KINDS},
+        "by_kind_pattern": {k: cnt([r for r in out if r["kind"] == k], "pattern") for k in OUT_KINDS},
         "dropped_after_caps": sorted(r["id"] for r in capped if r not in final),
         "reader_checked_included": sum(1 for r in out if r["spot_checked"] == "y"),
         "reader_ids_not_included": sorted(READER_IDS - {r["id"] for r in final}),
