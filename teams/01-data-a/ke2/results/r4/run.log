@@ -1,14 +1,8 @@
-person well-known: 2000 returned, 1998 labels kept
-  HTTP 429, retry 1 of 3 in 30 s
-  HTTP 500, retry 2 of 3 in 60 s
-  HTTP 429, retry 3 of 3 in 90 s
-person less-known: 2000 returned, 1998 labels kept
-place well-known: 2000 returned, 2000 labels kept
-  HTTP 429, retry 1 of 3 in 30 s
-place less-known: 2000 returned, 1988 labels kept
-organisation well-known: 2000 returned, 1989 labels kept
-organisation less-known: 2000 returned, 1981 labels kept
-11,893 names -> out/ke2_r4
-real 290.03
-user 0.34
-sys 0.05
+person well-known: 2000 returned, 1987 kept, 11 items dropped (bracketed label or crime description)
+person less-known: 2000 returned, 1986 kept, 12 items dropped (bracketed label or crime description)
+place well-known: 2000 returned, 1998 kept, 2 items dropped (bracketed label or crime description)
+place less-known: 2000 returned, 1985 kept, 6 items dropped (bracketed label or crime description)
+organisation well-known: 2000 returned, 1988 kept, 1 items dropped (bracketed label or crime description)
+organisation less-known: 2000 returned, 1965 kept, 16 items dropped (bracketed label or crime description)
+11,843 names -> out/ke2_r4_run1
+real 52 s (the committed run, 2026-11-30 07:35 UTC); the runs at 07:35 and 07:36 UTC gave a byte-identical csv and drop log; no run differed
