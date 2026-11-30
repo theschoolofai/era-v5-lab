@@ -18,10 +18,10 @@ TSAI, 30 Nov: run the quantization pipeline end to end now, on a model we alread
 | File | What |
 |---|---|
 | `chain.py` | The record (standard library only): `init`, `fetch`, `record`, `ingest`, `attach`, `verify`, `release`. `verify` fails if a stage's input is not an earlier output or a checkpoint file, if a file changed, or if the checkpoint differs from Hugging Face's hash |
-| `build_chain_notebook.py` → `e2e_gguf.ipynb` | `eval_wide.ipynb` with the settings, the hash record and an end-of-run check added at four exact anchors (the build stops if an anchor moves). The committed `e2e_gguf.ipynb` is the notebook of the real run (version `e2e-4fb944ce3721`); its version hashes `eval_wide.ipynb`, `chain.py` and the builder, so a rebuild after a later change gives a newer one (`chain.py` has since gained `release --kept`, which the notebook does not use) |
+| `build_chain_notebook.py` → `e2e_gguf.ipynb` | `eval_wide.ipynb` with the settings, the hash record and an end-of-run check added at four exact anchors (the build stops if an anchor moves). The committed `e2e_gguf.ipynb` is **the notebook of the real run**: the built notebook (version `e2e-4fb944ce3721`) with the two settings edited on Kaggle, `SMOKE = False` and `RUN_BY = "SomaKorada07"` (`environment.json` records the rest: five formats, full splits, no guard overrides). The executed copy could not be downloaded, because the Kaggle notebook slot was later reused for another notebook. A rebuild gives a newer version (see "Run and code" below) |
 | `summarize_chain.py` | writes `RESULTS.md` from `chain.json`, `release.json`, `scores_long.json` and `paired.md`; refuses a chain that does not verify |
 | `scores_from_runs.py` | compact rollout-mismatch scores from a `torch_reference.json`, for `chain.py attach` |
-| `test_chain.py`, `test_build_chain_notebook.py` | 24 tests, no GPU |
+| `test_chain.py`, `test_build_chain_notebook.py` | 31 tests, no GPU; they fail if the guard leaves its defaults, if verify stops checking the checkpoint against Hugging Face, or if the quantize hash moves after the scoring |
 
 ## Run each stage on its own
 
@@ -36,6 +36,12 @@ python chain.py release --chain chain.json --out release.json --kept <file> ... 
 ```
 
 On Kaggle (GPU T4 x2, Internet on): import `e2e_gguf.ipynb`, set `RUN_BY`, run with `SMOKE = True` first (cap 20, bf16 and Q8_0), then restart and set `SMOKE = False` (Save & Run All; about 4 hours).
+
+## Run and code
+
+The notebook that ran differs from the code in this folder in two things, both fixed for future runs after TSAI's review:
+- **Quantize hash.** The run hashed each quantized GGUF after the guard test and the scoring, so for those four files the quantize-to-score link compares two hashes taken at the same moment. The bf16 file was hashed after the convert, before scoring, so its link is a real check. The builder now hashes each quantized file right after `llama-quantize`. For the Q8_0 file the bytes are anyway tied to the private handoff's hash, which was taken before any scoring.
+- **Paired stage.** The run recorded the five `summary.json` files as the inputs of the paired stage; `paired.py` reads the per-format `samples.jsonl` files. `chain.json` was corrected after the run: the stage's inputs are now those ten files, named with their format (`Q8_0/mmlu.samples.jsonl`), re-hashed from the downloaded files, and the stage says so in its `notes`. The builder records them this way.
 
 ## What it shows and what it does not
 
