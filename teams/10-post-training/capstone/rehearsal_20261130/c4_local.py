@@ -22,7 +22,7 @@ What differs from Part C (all recorded in OUT/c4_summary.json):
   task / lr  set on the command line; the defaults are Part C's (rule even, lr 1e-3).
 Everything else is Part C's: common.PARTC rl_train (40 steps, 16 prompts x k 8, max_new 2, g5_batch, state_every 10),
 objective_v1 from task11_code_canary.yaml, keep_zero enforce false, one pause at step 20 and a resume from rl_state.
-The output carries FIXTURE_SMOKE_NOT_A_RESULT: mechanics only, no quality claim.
+OUT/c4_summary.json carries FIXTURE_SMOKE_NOT_A_RESULT (train.py's kind team5 writes no label in rl/summary.json): mechanics only.
 """
 from __future__ import annotations
 
