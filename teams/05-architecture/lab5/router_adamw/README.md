@@ -1,6 +1,6 @@
 # A8: the router on AdamW, beside A7x (Team 5, follow-up to #892)
 
-**Status, 30 Nov: plan only (draft PR).** No code or runs yet. TSAI's ask (05 Architecture, 30 Nov), relaxing ruling 3 (28 Nov) for one ablation:
+**Status, 30 Nov: the code is in and checked; the two arms run on Kaggle next** (`a8_router_adamw_kaggle.ipynb`). An early screen when it lands. TSAI's ask (05 Architecture, 30 Nov), relaxing ruling 3 (28 Nov) for one ablation:
 
 > add arm A8, the router on AdamW (an explicit flag, default unchanged), beside A7x, with the same seed, data and steps. Report for both arms: router drift (std of logit change per step), the busiest expert share per layer, max/mean load, dead experts, early collapse (first 200 steps), and val bpb. If A8 balances better at equal bpb, propose it as the default in a PR, with the numbers.
 
@@ -21,8 +21,20 @@ Udit Singhania agreed that Team 5 takes it (same thread) and will review the opt
 
 1. **The flag.** Today `optim.router_on_muon: false` is refused in Muon runs (ruling 3). Allow it only with an explicit `optim.router_adamw_ablation: true` (default off, so the default and the refusal stay as they are). The router matrices then join the AdamW group at AdamW's learning rate.
 2. **The router-drift log.** Every logged step, per layer: the standard deviation of the change in router logits from the previous step, on that step's tokens: `std(x · (W_t − W_{t−1})ᵀ)`. It needs only the previous step's router weights (experts &times; width per layer), not a second forward pass.
-3. **Optimizer state and resume** (Udit's point). The router's state then lives in AdamW's group. Checks: an A8 run saves and resumes exactly; a resume that would move the router between Muon and AdamW is refused with a clear message (the state cannot carry across), unless it is an explicit, logged restart of that state. Growth (#897) resumes from a checkpoint, so it is covered by the same check.
+3. **Optimizer state and resume** (@udisinghania's point). The router's state then lives in AdamW's group. An A8 run saves and resumes like any run. A resume that would move the router between Muon and AdamW is **refused before the restore**, with a clear message ("The checkpoint has the router on muon; this run puts it on adamw ... start a fresh run"): the trainer reads which optimizer held the router from the checkpoint manifest's keys (`optim.state.<router>.buf` for Muon, `exp_avg` for AdamW). Growth (#897) resumes from a checkpoint, so it is covered by the same check.
 4. **Tests** for all three, on CPU.
+
+## What is built (30 Nov)
+
+| Part | Where |
+|---|---|
+| The flag | `optim.router_adamw_ablation` (`harness/week2/optim.py`: `router_on_adamw`, `uses_muon(..., ablation=True)`; `config.py` checks: Muon only, not with `router_on_muon: true`, not with `mask_idle_rows: exact`). The manifest's optimizer record says `router_adamw_ablation` and the grouping `all_2d_muon_except_routers_0d_1d_and_routers_adamw` |
+| The arm | `configs/arms/router_balance/sample_window_bias_router_adamw.yaml`: A4b+A7x's file with the flag and without A7x's mask (a test checks those are the only differences) |
+| Router drift | `--router-drift-every N`: per layer, std of x &middot; (W<sub>after</sub> &minus; W<sub>before</sub>) over up to 4,096 of the step's router inputs (`LanguageModel.start_router_drift`, `finish_router_drift`); logged as `train/router_drift` |
+| Resume check | `saved_router_optimizer` (`optim.py`) and the check before Team 7's restore (`train_week2.py`) |
+| Tests | `tests/test_router_adamw.py`, 7: the flag moves only the routers; the default and ruling 3 unchanged; the config checks; drift equals std(x &middot; &Delta;W) and nothing is kept unless asked; which optimizer held the routers; the state differs by optimizer. Team 5 suite: 428 passed, 12 skipped, 0 failed |
+| End to end, CPU | A4b+A7x 3 steps with the drift log (8 layers each step); its checkpoint resumed as A8: refused, exit 78, with the message; a fresh A8 run trains (176.19M on Muon, 0.21M on AdamW) |
+| Kaggle notebook | `a8_router_adamw_kaggle.ipynb` (builder `make_a8_kaggle.py`, in the team's working folder): both arms side by side, 1,221 steps, load and drift every 5 steps; prints TSAI's six measures |
 
 ## What is reported for both arms
 
@@ -47,6 +59,6 @@ Udit Singhania agreed that Team 5 takes it (same thread) and will review the opt
 | Step | What | By |
 |---|---|---|
 | 1 | This plan (draft PR) | Mon 30 Nov |
-| 2 | The flag, the drift log, the resume checks, tests | Thu 3 Dec (after Lab 5's deadline) |
-| 3 | The two arms on Kaggle | Thu 3 to Fri 4 Dec |
-| 4 | Results here; the PR ready; a default PR only if A8 wins | By Sun 6 Dec |
+| 2 | The flag, the drift log, the resume checks, tests | Tue 1 Dec |
+| 3 | The two arms on Kaggle | Tue 1 to Wed 2 Dec |
+| 4 | Results here; the PR ready; a default PR only if A8 wins | Wed 2 to Thu 3 Dec |

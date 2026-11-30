@@ -225,6 +225,8 @@ class SwiGLU(nn.Module):
 
 
 class MoE(nn.Module):
+    DRIFT_SAMPLE = 4096  # router inputs kept per layer for the A8 drift log
+
     def __init__(self, m):
         super().__init__()
         w = m["n_embd"]
@@ -252,6 +254,10 @@ class MoE(nn.Module):
         # An expert that no token chose is then not in the graph, so its router row gets an exactly-zero gradient
         # instead of rounding-level noise (about 1e-8 of the largest row), and Muon's exact idle-row mask can find it.
         self.gate_over_chosen = bool(cfg.get("gate_over_chosen") or False)
+        # A8 router-drift log (#1093): when on, the last training forward keeps up to DRIFT_SAMPLE router inputs
+        # (detached), so the trainer can measure std(x . (W_new - W_old)) after the optimizer step.
+        self.drift_inputs = None
+        self.keep_drift_inputs = False
         # Loss-free balancer (Session 14). A buffer, not a parameter: it is added only when choosing
         # the experts. It is not part of the gate that multiplies the expert output.
         self.register_buffer("router_bias", torch.zeros(cfg["num_experts"]))
@@ -277,6 +283,9 @@ class MoE(nn.Module):
         shape = x.shape
         flat = x.reshape(-1, shape[-1])
         active = valid.reshape(-1)
+        if self.keep_drift_inputs and self.training:
+            real = flat[active].detach()
+            self.drift_inputs = real[: self.DRIFT_SAMPLE].float().clone()
         with torch.autocast(device_type=x.device.type, enabled=False):
             logits = F.linear(flat.float(), self.router.weight.float())
             scores = logits.softmax(-1)
@@ -410,6 +419,33 @@ class LanguageModel(nn.Module):
             if return_mtp
             else logits
         )
+
+    def start_router_drift(self):
+        """A8 (#1093): keep each layer's router inputs from the next training forward and its router weights now."""
+        snap = []
+        for b in self.blocks:
+            moe = getattr(b, "moe", None)
+            if moe is None:
+                snap.append(None)
+                continue
+            moe.keep_drift_inputs, moe.drift_inputs = True, None
+            snap.append(moe.router.weight.detach().float().clone())
+        return snap
+
+    def finish_router_drift(self, before):
+        """Per layer, std of the router-logit change x . (W_after - W_before) over the kept inputs (None where no MoE
+        or no inputs). Called after the optimizer step, with what start_router_drift returned."""
+        out = []
+        for b, w0 in zip(self.blocks, before):
+            moe = getattr(b, "moe", None)
+            if moe is None or w0 is None or moe.drift_inputs is None or moe.drift_inputs.numel() == 0:
+                out.append(None)
+            else:
+                change = moe.drift_inputs @ (moe.router.weight.detach().float() - w0).t()
+                out.append(float(change.std()))
+            if moe is not None:
+                moe.keep_drift_inputs, moe.drift_inputs = False, None
+        return out
 
     def start_expert_load(self):
         for block in self.blocks:

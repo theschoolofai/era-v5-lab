@@ -207,6 +207,7 @@ def load_runtime(arm_path, runtime_path=None):
             "weight_decay",
             "muon_lr",
             "router_on_muon",
+            "router_adamw_ablation",
             "schedule",
             "warmup_frac",
             "decay_frac",
@@ -518,8 +519,18 @@ def validate(c):
             errors.append("run.pack_pool must be a whole number of at least 1")
         if r.get("tst"):
             errors.append("run.pack with run.tst is not tested; turn one off")
+    abl = o.get("router_adamw_ablation")
+    if abl is not None and type(abl) is not bool:
+        errors.append("optim.router_adamw_ablation must be true or false")
+    elif abl and o.get("name") != "muon":
+        errors.append("optim.router_adamw_ablation applies to Muon runs only")
+    elif abl and o.get("router_on_muon") is True:
+        errors.append("optim.router_adamw_ablation puts the router on AdamW; router_on_muon true contradicts it")
+    elif abl and o.get("mask_idle_rows") == "exact":
+        # A7x masks the routers' Muon rows; with the router on AdamW it has nothing to act on (A8, #1093).
+        errors.append("optim.mask_idle_rows exact cannot run with optim.router_adamw_ablation (the router is on AdamW)")
     if o.get("name") == "muon":
-        if o.get("router_on_muon", True) is not True:
+        if o.get("router_on_muon", True) is not True and not abl:
             errors.append("Muon requires router_on_muon=true: every 2D matrix uses Muon")
         if o.get("head_sgd", False):
             errors.append("Muon does not support head_sgd: every 2D matrix uses Muon")
