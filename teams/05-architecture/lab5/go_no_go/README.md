@@ -81,7 +81,7 @@ that the budgets stay empty, and the dry run 2 record end to end.
 2. **The token budget and the time budget.** They stay empty until posted. The corpus-v1 token count and TSAI's wall-clock budget set the
    tokens-per-second floor. With them: `--token-budget <tokens> --wall-hours <h>`. The 24% idle allowance is dry run 2's
    measured share, to agree with Team 7.
-3. **The router numbers:** confirmed by #893 (30 Nov) from #892's passing arm.
+3. **The router numbers:** kept by #893 (30 Nov) from an early screen of #892's passing arm (one seed, fp32); still a proposal.
 4. **The main-run checkpoint's step-0 scores** from Team 9's watcher, and Team 7's restart test on the main-run config.
 5. **Team 9's verdicts** on Gate A and on watcher lag. The Gate B tolerance is accepted. B stays "not measured" until the fit and a matched baseline exist.
 
