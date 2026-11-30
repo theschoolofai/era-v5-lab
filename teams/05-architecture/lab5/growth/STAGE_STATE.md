@@ -95,23 +95,14 @@ Resume restores the saved WSD point and all state, without conversion, momentum 
 
 
 | Stage | Resume paths |
-
 |---|---:|
-
 | Functional dense | 2 |
-
 | Sparse upcycle | 4 |
-
 | Depth: terminal stack | 2 |
-
 | Depth: interposed | 2 |
-
 | Depth: interior ending | 2 |
-
 | Expert growth with re-warm | 2 |
-
 | Expert growth without re-warm | 2 |
-
 | Combined depth/expert path | 2 |
 
 

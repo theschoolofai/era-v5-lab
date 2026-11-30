@@ -35,29 +35,17 @@ We combined small, testable ideas to answer separate transition questions. A cit
 
 
 | Source | Specific contribution to our reasoning | What our experiment does, and does not do |
-
 |---|---|---|
-
 | [LightningLM, §5.1 and §7.1](https://lightninglm.theschoolofai.in/) | Inherit trained FFNs rather than replace learned computation | Copy/partition trained channels and perturb them; no SVD expert initialization |
-
 | [LightningLM, §5.2](https://lightninglm.theschoolofai.in/) | A copied terminal representation has a learned relationship with the head | Test explicit maps; do not assume terminal-ending always wins |
-
 | [LightningLM, §5.4, §7.2 and §7.4](https://lightninglm.theschoolofai.in/) | Transfer must follow target keys and architectural roles | Strict checks and role receipts; matching shape alone is insufficient |
-
 | [LightningLM, §5.5 and §7.3](https://lightninglm.theschoolofai.in/) | Duplicated families can starve before differentiating | Clone/perturb, measure family traffic and test temporary protection |
-
 | [Qwen1.5-MoE: Architecture and Upcycling](https://qwenlm.github.io/blog/qwen-moe/) | Fine-grained inherited experts and shared/routed computation | Background for partitioned inheritance; not a reproduction of Qwen's recipe |
-
 | [DeepSeekMoE](https://arxiv.org/abs/2401.06066) | Shared-expert isolation as a way to separate reusable computation | Motivates the shared/routed architecture; does not establish our channel selector |
-
 | [Share First, Route What Remains, §II-B/II-C and §III-B](https://arxiv.org/html/2608.10392v1) | Which computation is shared affects what routed experts need to provide | Inspired our fixed-width cross-domain selector. We do not implement its token-adaptive blocks, dynamic routing count or regularizer |
-
 | [Orthogonal Growth, §3.1–3.3](https://arxiv.org/html/2510.08008v2) | Layer copying and noisy expert duplication are growth primitives | Prior art for the operators, not a novelty claim for copying them |
-
 | [Expert Upcycling, §3.2–3.4](https://arxiv.org/html/2604.19835v2) | Increasing expert count at fixed top-k and studying recovery | Uniform duplication only; utility-guided unequal duplication remains untested |
-
 | [When is Warmstarting Effective?](https://arxiv.org/abs/2605.13405v2) | Initial performance preservation and eventual recovery are different questions | Measure recovery and endpoints; its dense-model conclusions are not MoE guarantees |
-
 | [Depth Delusion](https://arxiv.org/abs/2601.20994) | Depth must justify its cost rather than be treated as interchangeable capacity | Compare depth mappings and cost; no target critical-depth optimum is validated here |
 
 
@@ -137,31 +125,18 @@ This graph applies to each seed. Controls are separately trained siblings, not m
 
 
 | Record / arm | Parent and operation | Size | Why it exists |
-
 |---|---|---:|---|
-
 | `dense` | Train the dense source | 52.63M | Supply learned FFNs, not random experts |
-
 | `dense_control` | Continue that dense source | 52.63M | Compare upcycling with spending the same continuation exposure on the parent |
-
 | `moe_copy` | Partition dense FFN into 8 experts of width 192, top-2; zero perturbation | 52.67M | Separate inherited partitioning from added perturbation; sparse conversion is not exact whole-model equivalence |
-
 | `moe` | Same upcycle, relative-RMS perturbation 0.001 | 52.67M | Main inherited MoE path; test symmetry breaking |
-
 | `moe_no_rewarm` | Same perturbed conversion, 0% instead of 5% warm-up | 52.67M | Isolate LR re-warm from peaks and optimizer migration |
-
 | `moe_control` | Continue trained `moe` without adding layers | 52.67M | Depth-growth continuation control |
-
 | `depth_stack` | Copy layers using the stack map below | 73.15M | Test one terminal-ending arrangement |
-
 | `depth_terminal` | Copy layers using the interleaved terminal map below | 73.15M | Test another arrangement and supply the expansion parent |
-
 | `depth_interior` | Copy layers but terminate on source layer 3 | 73.15M | Probe the terminal representation/head interface |
-
 | `depth_control` | Continue trained `depth_terminal` without more experts | 73.15M | Expansion continuation control |
-
 | `experts_clone` | 8→16 experts with zero perturbation, top-2 unchanged | 115.69M | Clone-only expansion control |
-
 | `experts` | Same expansion with relative-RMS perturbation 0.001 | 115.69M | Test perturbation and expanded capacity |
 
 
@@ -175,13 +150,9 @@ Run 1 depth maps, zero-indexed:
 
 
 | Map | Target layers read source layers |
-
 |---|---|
-
 | Stack | `[0,1,2,3,4,5,6,7,4,5,6,7]` |
-
 | Terminal | `[0,1,1,2,3,3,4,5,5,6,7,7]` |
-
 | Interior | `[0,1,2,3,4,5,6,7,0,1,2,3]` |
 
 
@@ -203,19 +174,12 @@ Both stack and terminal maps end on layer 7; their distinction is the arrangemen
 
 
 | Difference, arm minus reference | Seed 1234 | Seed 1235 | What it tells us |
-
 |---|---:|---:|---|
-
 | Copy upcycle − dense continuation | -0.052236 | +0.007171 | Inherited sparse upcycling is not consistently better here |
-
 | Perturbed upcycle − copy upcycle | -0.001913 | +0.014983 | Perturbation effect is mixed |
-
 | Re-warm − no re-warm | -0.003987 | +0.027133 | No universal LR re-warm winner |
-
 | Terminal depth − interior depth | -0.021330 | -0.018817 | This terminal map wins this short comparison in both seeds |
-
 | Perturbed expansion − clone-only | -0.092185 | +0.007047 | Expansion perturbation is seed-sensitive |
-
 | Expanded experts − depth continuation | -0.017206 | -0.006899 | Lower BPB against its control, with substantial qualifications |
 
 
@@ -267,15 +231,10 @@ We reused the **exact Run 1 dense checkpoints**, verified by checkpoint and mani
 
 
 | Stage | Layers | Routed experts / top-k / width | Shared branch | Total parameters |
-
 |---|---:|---|---|---:|
-
 | Dense source | 8 | Functionally dense / 1 / 1536 | None | 52,628,257 |
-
 | Upcycle | 8 | 8 / 2 / 160 | One always-on, width 256 | 52,671,265 |
-
 | Depth | 10 | 8 / 2 / 160 | Retained | 62,910,241 |
-
 | Expert growth | 10 | 16 / 2 / 160 | Retained | 92,462,881 |
 
 
@@ -321,15 +280,10 @@ There are ten trained continuations per seed: two upcycles, four depth candidate
 
 
 | Policy | Initial shared channels | Final protected window | Matched contrast |
-
 |---|---|---|---|
-
 | A | First 256 trained dense channels per layer | Probability-plus-bias sampling | Simple shared baseline |
-
 | B | 256 training-calibrated cross-domain channels | Same sampling | B−A: shared-selection lineage |
-
 | C | Same trained lineage and expansion initializer as A | Add distinct-family constraint | C−A: protection on fixed sharing |
-
 | D | Same trained lineage and expansion initializer as B | Add distinct-family constraint | D−B: protection on informed sharing |
 
 
@@ -355,15 +309,10 @@ All twenty jobs completed: **55,030,260 scored targets in 6h44m on T4×2**. Each
 
 
 | Final policy | Seed 1234 BPB | Seed 1235 BPB | Mean BPB |
-
 |---|---:|---:|---:|
-
 | A | 1.444757 | 1.488989 | 1.466873 |
-
 | B | 1.457626 | 1.493469 | 1.475548 |
-
 | C | 1.442925 | 1.489593 | 1.466259 |
-
 | D | 1.449878 | 1.488220 | 1.469049 |
 
 
@@ -393,15 +342,10 @@ The depth results are also mixed: terminal beats interior slightly in fixed/1234
 
 
 | Shared branch / seed | Terminal BPB | Interior BPB | Interior minus terminal |
-
 |---|---:|---:|---:|
-
 | Fixed / 1234 | 1.539673 | 1.540194 | +0.000520 |
-
 | Fixed / 1235 | 1.531657 | 1.528192 | -0.003465 |
-
 | Informed / 1234 | 1.549900 | 1.538571 | -0.011329 |
-
 | Informed / 1235 | 1.533445 | 1.533458 | +0.000013 |
 
 
@@ -455,17 +399,11 @@ Two local evaluations of each seed-1234 upcycle endpoint were identical and repr
 
 
 | Earlier expectation | Observation | Consequence |
-
 |---|---|---|
-
 | Terminal-ending depth should be safer | Stronger in Run 1, mixed in Run 2 | Test maps and head-interface recovery; no universal depth rule |
-
 | Broadly active channels should make better shared computation | Informed sharing alone loses at final endpoints | Treat the selector as an unvalidated proxy, not discovered common knowledge |
-
 | Protecting families should preserve expanded capacity | Constraint works inside the window; concentration returns | A short protection window is insufficient as a router-health solution |
-
 | Lower loss implies successful expansion | BPB can improve while routing still fails | Quality and capacity-health gates must both be reported |
-
 | Re-warm should help growth | Short paired outcomes are mixed | Keep the state-reset contract; do not claim a tuned warm-up fraction |
 
 
@@ -487,13 +425,9 @@ The first LR pair was short and mixed. We therefore held the final Arm A archite
 
 
 | Warm-up | Seed 1234 BPB | Seed 1235 BPB | Descriptive mean | Warm-up updates |
-
 |---|---:|---:|---:|---:|
-
 | 0% | 1.454209 | **1.489816** | **1.472013** | 0 |
-
 | 1% | **1.451904** | 1.499611 | 1.475758 | 7 |
-
 | 5% | 1.452887 | 1.494577 | 1.473732 | 34 |
 
 

@@ -15,27 +15,16 @@ Status: 30 November 2026. Owner: @udisinghania. Scope: Design Task 3 and the agr
 
 
 | Instruction | Delivered component | Evidence and limit |
-
 |---|---|---|
-
 | Read LightningLM and invent a growth strategy | Inherited four-stage lineage, controlled shared-channel selection and family-protection hypotheses | Adaptations, not a claim to have invented cloning or stochastic routing |
-
 | Small dense model to each target MoE | Separate same-width A1/B3 stage paths below | Model shapes originate in the brief and DT1/2; final production size remains TSAI's decision |
-
 | Upcycle FFNs; clone/perturb, never random experts | Trained dense-channel inheritance and seeded perturbation; one always-on shared expert | New router initialization is declared separately; selected-channel conversion is not function preserving |
-
 | Grow depth and test mappings | Terminal/interior candidates trained in both branches, two seeds | Outcomes are mixed; no universal mapping winner |
-
 | Better loss ending on an unfamiliar layer | Explicit decision and optional repair protocol below | Initial copied-head mismatch is a hypothesis; the head is trainable during continuation |
-
 | Grow experts | Trained 8→16 expansion, explicit parent map | Different target expansion factors require separate validation |
-
 | Expand by role, not shape | Named routed expert/router transformations; unchanged roles copied | Shared, attention and head tensors are not expanded merely because dimensions match |
-
 | Strict key check | Target-driven tensor mapping, key/shape/dtype/finite checks, strict loading and receipts | Saved-artifact integrity verified; compatible tensors do not prove quality |
-
 | Kill/resume at every stage | Earlier dense recovery plus corrected upcycle/depth/expert qualification | Stage-level coverage is not exhaustive arm/map coverage or new-main GPU qualification |
-
 | Eight-GPU mapping at every stage | DP8 seed and proposed EP8 stage tables below | No EP8 token exchange, target throughput or target distributed recovery was executed |
 
 
@@ -45,15 +34,10 @@ Status: 30 November 2026. Owner: @udisinghania. Scope: Design Task 3 and the agr
 
 
 | Stage | Model | Stored parameters | Transition |
-
 |---|---|---:|---|
-
 | 1 | 8 layers, width 768, one FFN of width 1536; functionally dense | 52,628,257 | Reuse a genuinely trained, seed-matched source of approximately 1M targets |
-
 | 2 | 8 routed experts, top-2, width 160; one shared expert of width 256 | 52,671,265 | Inherit dense channels; compare fixed and informed shared selection |
-
 | 3 | 10 layers; same expert geometry | 62,910,241 | Compare terminal-ending and interior-ending maps |
-
 | 4 | 16 routed experts, top-2; shared expert retained | 92,462,881 | Clone/perturb parents and compare family protection |
 
 
@@ -67,15 +51,10 @@ All stages use FP32, GQA 12 query / 4 KV heads at head dimension 64, KAS v2, seq
 
 
 | Policy | Shared selection at Stage 2 | Final-stage sampling window |
-
 |---|---|---|
-
 | A | First 256 trained dense channels per layer | Probability-plus-bias sampling |
-
 | B | Training-calibrated cross-domain selection of 256 channels | Same sampling |
-
 | C | Same trained fixed-shared parents as A | Sampling constrained to distinct ancestral families |
-
 | D | Same trained informed-shared parents as B | Same family constraint |
 
 
@@ -97,27 +76,16 @@ Each row below runs for both seeds 1234 and 1235: ten continuations per seed, tw
 
 
 | Job per seed | Trained parent | Role |
-
 |---|---|---|
-
 | upcycle-fixed / A | Dense source | Fixed shared selection |
-
 | depth-terminal-fixed / A | Trained fixed upcycle | Principal depth path |
-
 | depth-interior-fixed / A | Same fixed upcycle | Diagnostic depth comparison |
-
 | experts-fixed / A | Trained fixed terminal-depth parent | Final A |
-
 | experts-fixed / C | Same parent and initializer as A | Final C |
-
 | upcycle-informed / B | Same dense source | Informed shared selection |
-
 | depth-terminal-informed / B | Trained informed upcycle | Principal depth path |
-
 | depth-interior-informed / B | Same informed upcycle | Diagnostic depth comparison |
-
 | experts-informed / B | Trained informed terminal-depth parent | Final B |
-
 | experts-informed / D | Same parent and initializer as B | Final D |
 
 
@@ -201,15 +169,10 @@ Ordinary resume restores model/optimizer, LR/stage progress, stream/manifest/ski
 
 
 | Stage | Existing evidence | Exact boundary |
-
 |---|---|---|
-
 | Dense | `evidence/trained-state-recovery/results/{1234,1235}/dense-sSEED/comparison.json` | Earlier trained-source six-update engineering continuation with actual SIGKILL; legacy data/code identity, not Run 2 endpoint replay |
-
 | Upcycle | `evidence/shared-qualification-v1/qualification/SEED/upcycle-{fixed,informed}/kill-resume-proof.json` | A/B, both seeds, corrected short GPU qualification |
-
 | Depth | Same qualification directory, `depth-terminal-{fixed,informed}` | Terminal A/B, both seeds; no dedicated interior-map interruption proof |
-
 | Expert growth | Same qualification directory, `experts-{fixed,informed}` | C/D family-constrained paths, both seeds; not an independent proof for final A/B |
 
 
@@ -235,11 +198,8 @@ Each target uses an independent same-width dense source; no unimplemented width-
 
 
 | Target | Stage 1 | Stage 2 | Stage 3 | Stage 4 |
-
 |---|---|---|---|---|
-
 | A1 | 8L / d3072 dense | 8L / E16 / top-8 / h768 | 32L / E16 | 32L / E128 |
-
 | B3 | 8L / d4096 dense | 8L / E16 / top-6 / h768 | 40L / E16 | 40L / E256 |
 
 
@@ -249,11 +209,8 @@ For depth, proposed explicit maps are blocked repeats `floor(8*j/L)` or interlea
 
 
 | Endpoint | Zero-shared reference total / active | Separate one-shared-expert variant total / active |
-
 |---|---|---|
-
 | A1 | 29.730B / 2.551B | 29.956B / 2.777B |
-
 | B3 | 98.382B / 4.010B | 98.760B / 4.388B |
 
 
@@ -267,23 +224,14 @@ For depth, proposed explicit maps are blocked repeats `floor(8*j/L)` or interlea
 
 
 | Target / stage | Placement | Routed experts per GPU | Proposed common placement | FP32 reference / shared-variant GB per GPU |
-
 |---|---|---:|---|---:|
-
 | A1 dense | DP8 | Not applicable | Entire dense model replicated | 33.2 / 33.2 |
-
 | A1 upcycle | Proposed EP8 | 2 | Attention/head/router/shared replicated | 23.7 / 24.4 |
-
 | A1 depth | Proposed EP8 | 2 | Same | 34.2 / 36.9 |
-
 | A1 final | Proposed EP8 | 16 | Same | 72.4 / 75.1 |
-
 | B3 dense | DP8 | Not applicable | Entire dense model replicated | 38.8 / 38.8 |
-
 | B3 upcycle | Proposed EP8 | 2 | Attention/head/router/shared replicated | 26.2 / 27.1 |
-
 | B3 depth | Proposed EP8 | 2 | Same | 49.5 / 54.1 |
-
 | B3 final | Proposed EP8 | 32 | Same | 185.9 / 190.4 |
 
 
@@ -357,31 +305,18 @@ The contribution is the controlled local combination and its measured outcomes, 
 
 
 | Check | Evidence | Verdict / boundary |
-
 |---|---|---|
-
 | Complete trained comparison ledger | `evidence/run2-study/audit.json` | PASS: 20 continuations, 55,030,260 aggregate targets, 345 checks with no failures. Aggregate is not per-step or per-lineage exposure. |
-
 | Returned checkpoint integrity | `evidence/run2-study/checkpoint-verification.json` | PASS: 20 files, eight native resume payloads and twelve model-only intermediates. Hash, tensor and recorded state checks passed; not a resume execution. |
-
 | Independent repeated endpoint evaluation | `evidence/run2-study/evaluation-replay.json` | Two selected upcycle endpoints replayed twice on the laptop; scores reproduce within floating-point tolerance. Not all 20 endpoints and not an explanation of the late score swings. |
-
 | Conversion lineage / roles / strict keys | Checkpoint verification, conversion receipts and study audit | Saved artifacts reconcile with recorded source, specification and lineage. No random replacement experts are claimed. |
-
 | Dense interruption | Earlier two-seed trained-state recovery records | Recorded actual kill/resume, legacy execution identity. Does not certify current main. |
-
 | Upcycle / depth / expert interruption | Twelve corrected GPU qualification records | Stage mechanisms covered for A/B upcycle, terminal A/B depth, final C/D expansion. Interior maps and final A/B do not each have a dedicated proof. |
-
 | New Run 2 interruption proof | `audit.json`: `new_run_kill_resume_proofs=0` | NOT RUN. Saved endpoints must not be counted as new kill tests. |
-
 | Routing health | Run 2 routing table/figure | FAIL: final policies reach 8× even share in logged loads. DT4 owns remedy testing; DT3 retains the failed gate. |
-
 | Target shared paths and EP8 placement | Sections 5–6 | PROPOSED / CALCULATED. No distributed execution, target loss or demonstrated memory fit. B3 misses the requested active band. |
-
 | LR reset / re-warm | `LR_RESET_HANDOFF.md`, Run 1 matched pair | Measured mixed two-seed result. Run 3 complete: six matched expert-growth continuations, cold reset in every arm. Mixed rankings, no universal winner. See RUN3_LR_RESULTS.md; no new interruption qualification is inferred. |
-
 | Protocol exposure | Frozen budgets and actual ledger | UNMET: 2.75M requested per continuation is below 100M–500M per growth step. |
-
 | Idle time | No direct idle instrumentation | UNMEASURED. Wall minus optimizer/training time is not an idle measurement. |
 
 

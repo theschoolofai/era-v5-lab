@@ -35,27 +35,16 @@ Run 2 completed 20 continuations across two seeds. C has the lowest mean BPB nar
 
 
 | Document | Purpose |
-
 |---|---|
-
 | [GROWTH_STUDY.md](GROWTH_STUDY.md) | Main report: questions, experimental design, all arms, findings and interpretation |
-
 | [RUN3_LR_RESULTS.md](RUN3_LR_RESULTS.md) | Six-run LR tables, recovery/stability/routing figures, metrics, hashes and reproduction commands |
-
 | [RESULTS.md](RESULTS.md) | Detailed numeric results and engineering evidence, with Run 1/Run 2 identities separated |
-
 | [DT3_DELIVERY.md](DT3_DELIVERY.md) | Complete requirement map, operators, head-interface handling, recovery coverage and both target paths / eight-GPU placement |
-
 | [LR_RESET_HANDOFF.md](LR_RESET_HANDOFF.md) | Completed Run 1/Run 3 comparisons, mixed rankings and explicit optimizer-state boundaries |
-
 | [REVIEW_READINESS.md](REVIEW_READINESS.md) | Submission checks, current evidence boundaries and integrated Run 3 results |
-
 | [OPEN_PR_DEPENDENCIES.md](OPEN_PR_DEPENDENCIES.md) | Scoped upstream dependencies; not additional DT3 assignments |
-
 | [target_planning/README.md](target_planning/README.md) | Provisional target arithmetic and source-pin boundary |
-
 | [kaggle/README.md](kaggle/README.md) | Historical frozen launcher instructions, not approval to overlay them over current main |
-
 | [Recorded qualification](evidence/shared-qualification-v1/README.md) | Scope of earlier short GPU recovery qualification, distinct from Run 2 quality measurements |
 
 
