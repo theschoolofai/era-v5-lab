@@ -111,9 +111,9 @@ None switches from a short length to 4K partway through pre-training.
 | Item | What | Owner |
 |---|---|---|
 | Attention | SDPA with the document mask (#890: 1.29&times; eager's speed, 29% less memory, T4) | Trainer, Team 5 |
-| Memory | Fits for a model of A1's size with ZeRO-3 and full recompute: 44 GB per GPU at 4k, 50 GB at 8k, for 25B with Muon (#944, estimate). **Measured on a T4:** memory per pass doubles at 4,096 (one row per pass); dry run 2's model does not fit a 15 GB GPU in fp32 at 4,096; the KAS v2 head alone needs 2 GiB of scores per 4,096 row (`run.head_chunk` scores it in pieces, at about 10 to 19% speed) | Team 7 |
+| Memory | Fits for a model of A1's size with ZeRO-3 and full recompute: 44 GB per GPU at 4k, 50 GB at 8k, for 25B with Muon (#944, estimate). **Measured on a T4:** memory per pass doubles at 4,096 (one row per pass); dry run 2's model does not fit a 15 GB GPU in fp32 at 4,096, T4's 82M model (6 experts) does (run A); the KAS v2 head alone needs 2 GiB of scores per 4,096 row (`run.head_chunk` scores it in pieces, at about 10 to 19% speed) | Team 7 |
 | Loader | One stage, `seq_len: 4096`; its position is saved in the checkpoint (#1006) | Team 6 |
-| Batch | Tokens per step from the recipe (#893: open for the main run); rows = tokens &divide; 4,096 | T4, TSAI |
+| Batch | Tokens per step from the recipe; rows = tokens &divide; 4,096. #893's early screen (30 Nov): at equal tokens and today's learning rates, more rows per step trained worse (3 rows: held-out 2.03; 8 rows: 2.29; 16 rows: 2.36), so keep today's batch until a larger one is tested with a higher rate | T4, TSAI |
 | Evaluation | The evaluator's limit is 4,096 tokens. **The held-out window follows the training length** (windows of `block_size`), so a model trained at 4,096 is scored with more context and a lower number without being better: report held-out bits per byte at **both 2,048 and 4,096**, and compare with dry run 2, a baseline or a gate only at the same window (Team 9's scorer and #951's gates). Only 15 held-out documents reach 4,096, none in English, code or science: long held-out examples, and a long-context test, are for Team 9 and design task 5b | G5, Team 9 |
 
 ### The check
