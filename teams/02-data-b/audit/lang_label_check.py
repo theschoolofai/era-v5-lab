@@ -18,7 +18,8 @@ Four steps, each writes counts and doc IDs only (never document text):
   purity    Lab 5 task 0: per pack, part and language, how many documents are short, in another script, called the
             pack's language by both models, another language by both, or split; Latin-heavy; and clean (both models
             say the pack's language, under latin_heavy_share Latin letters). From the run step's work dir.
-            -> lang_label_purity.csv
+            -> lang_label_purity.csv, lang_label_both_say_other_ids.csv (the documents both models call another
+               language: IDs and both models' labels)
   report    The tables of all of them as Markdown -> lang_label_tables.md
 
 Setup: the IndicLID environment of ../romanised (README, Part 2), whose Python has fasttext and pyarrow:
@@ -185,6 +186,8 @@ def run(cfg, predict, out_dir, cap1_dir, work_dir, predict2=None, only_packs=Non
 
 # ---------------------------------------------------------------- purity (Lab 5 task 0)
 PURITY_CLASSES = ("short", "other_script", "both_say_other", "models_split", "both_say_pack")
+OTHER_COLS = ["pack", "part", "doc_id", "lid_label", "lid_lang", "vote_share", "lid2_label", "lid2_lang", "lid2_share",
+              "marker_lang", "verdict"]  # the both_say_other documents: IDs and the tools' labels, no text
 
 
 def purity_class(r, lang):
@@ -217,7 +220,7 @@ def purity(cfg, out_dir, work_dir):
     """Per pack and part, then per language: what share of the documents the tools call clean, from the run step's
     per-document results. clean = both models say the pack's language and under latin_heavy_share Latin letters."""
     line = cfg["sheets"]["latin_heavy_share"]  # the same line as the reading sheets' latin_heavy flag
-    out, by_lang = [], defaultdict(list)
+    out, by_lang, other = [], defaultdict(list), []
     for pack, lang in cfg["packs"].items():
         f = work_dir / f"{pack}_lang.csv"
         if not f.exists():
@@ -225,6 +228,8 @@ def purity(cfg, out_dir, work_dir):
             continue
         rows = read_csv(f)
         by_lang[lang] += rows
+        other += [{"pack": pack, **{k: r[k] for k in OTHER_COLS[1:]}} for r in rows
+                  if purity_class(r, lang) == "both_say_other"]
         for part in sorted({r["part"] for r in rows}) + ["all"]:
             sel = rows if part == "all" else [r for r in rows if r["part"] == part]
             out.append({"level": "pack", "lang": lang, "pack": pack, "part": part, **purity_row(sel, lang, line)})
@@ -235,6 +240,7 @@ def purity(cfg, out_dir, work_dir):
             sel = rows if part == "all" else [r for r in rows if r["part"] == part]
             out.append({"level": "lang", "lang": lang, "pack": "", "part": part, **purity_row(sel, lang, line)})
     write_csv(out_dir / "lang_label_purity.csv", out, list(out[0]))
+    write_csv(out_dir / "lang_label_both_say_other_ids.csv", other, OTHER_COLS)
     return out
 
 

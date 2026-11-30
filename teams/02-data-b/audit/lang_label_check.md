@@ -460,7 +460,11 @@ By pack:
 | `ind-te-sangraha-v` | 8,692 | 2 | 6 | 0 | 0 | 8,684 | 101 | 8,591 | 98.84 |
 
 `both_say_other` is 49: the 47 named in the 30 Nov post (40 Sanskrit, 6 Marathi, 1 Assamese) plus 2 where both
-models give a label outside the check's languages (one Dogri, one Kashmiri, both in hi packs). Heldout alone:
+models give a label outside the check's languages (one Dogri, one Kashmiri, both in hi packs). Their IDs and both
+models' labels are in `lang_label_both_say_other_ids.csv` (no text). Their verdicts: 29 `short_disagree` (too few
+letters to trust a disagreement), 19 `uncertain` (the marker words do not back the models) and 1 `mislabelled`. The
+other 2 `mislabelled` documents (bn-sangraha-v) are Sanskrit in Bengali script by the as / sa_Beng marker group:
+IndicLID says Assamese, the marker words Sanskrit, GlotLID Bengali. Readers decide them. Heldout alone:
 `level` = lang, `part` = Heldout in the CSV (3,346 documents).
 
 ### 8.2 Validation sets (d2)

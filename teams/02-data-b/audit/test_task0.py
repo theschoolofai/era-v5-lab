@@ -208,6 +208,21 @@ class PurityTest(unittest.TestCase):
                                     ("pack", "ind-ta-b", "all", 1), ("lang", "", "Heldout", 1),
                                     ("lang", "", "Part_1", 2), ("lang", "", "all", 3)])
             self.assertTrue((d / "lang_label_purity.csv").exists())
+            self.assertEqual(llc.read_csv(d / "lang_label_both_say_other_ids.csv"), [])
+
+    def test_both_say_other_ids(self):
+        cfg = {"packs": {"ind-hi-a": "hi"}, "sheets": {"latin_heavy_share": 0.25}}
+        rows = [dict(self.doc(1, "Part_1", "mislabelled", "sa", "sa", found="sa"), lid_label="san_Deva",
+                     lid2_label="san_Deva", vote_share="0.9", lid2_share="0.8", marker_lang="sa"),
+                self.doc(2, "Heldout", "agree", "hi", "hi")]
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            llc.write_csv(d / "ind-hi-a_lang.csv", rows, ["doc_id", "part"] + llc.RESULT_COLS)
+            llc.purity(cfg, d, d)
+            out = llc.read_csv(d / "lang_label_both_say_other_ids.csv")
+            self.assertEqual(list(out[0]), llc.OTHER_COLS)
+            self.assertEqual([(r["pack"], r["doc_id"], r["lid2_label"], r["marker_lang"]) for r in out],
+                             [("ind-hi-a", "d1", "san_Deva", "sa")])
 
 
 class HeldoutTest(unittest.TestCase):
