@@ -95,7 +95,9 @@ def main(path):
                 if tok:
                     r["tokens_per_doc"] = f"{tok / docs:,.0f}"
         except Exception as e:  # gated without access, or a file that cannot be read
-            r["notes"] = "; ".join(x for x in [r["notes"], f"extra_meta not read: {type(e).__name__}"] if x)
+            msg = f"extra_meta not read: {type(e).__name__}"
+            if msg not in r["notes"]:
+                r["notes"] = "; ".join(x for x in [r["notes"], msg] if x)
         print(f"{r['dataset'][:40]:40} files={r['files']:>6} {r['format']:18} docs={r['docs_est']:>16} tok/doc={r['tokens_per_doc']}", flush=True)
     w = csv.DictWriter(open(path, "w", newline="", encoding="utf-8"), fieldnames=cols)
     w.writeheader()

@@ -96,7 +96,7 @@ New sources are in `new_sources_preliminary.csv` (79 rows, all marked "new"). "S
 |---|---:|---:|---:|---:|---:|---|---|
 | code | 84.3 | 182.1 | 0 | 5.3% | 5.3% | starcoderdata other languages 86.0, opc-fineweb-code 61.1, compiler IR 34.1 | the-stack-v2-dedup, stack-edu (content on Software Heritage, no Hub size) |
 | synthetic code | 0 | 57.4 | 0 | 1.1% | 1.1% | OpenCodeReasoning-2 31.3, OpenThoughts3 15.7, opc-annealing synthetic 5.5, OpenCodeInstruct 4.9 | Nemotron-Pretraining-Code-v1, Nemotron-Pretraining-SFT-v1 code (waiting for NVIDIA approval) |
-| code-adjacent | 11.0 | 981.1 | 0 | 19.8% | 19.8% | commitpack (full) 941.8 net of commitpackft, starcoderdata commits 14.8 and issues 15.6 | xlam-function-calling-60k (gated) |
+| code-adjacent | 11.0 | 981.1 | 0 | 19.8% | 19.8% | commitpack (full) 941.8 net of commitpackft, starcoderdata commits 14.8 and issues 15.6 | - (xlam-function-calling-60k is measured: 0.022B) |
 | math | 219.4 | 63.8 | 144.6 | 5.7% | 8.6% | sure: OpenMathReasoning 29.3, finemath-3plus 22.4 net of 4plus, algebraic-stack 7.1, SFT-Math-v4 5.0; may overlap: Nemotron-CC-Math-v1 124.2, infiwebmath-3plus 20.4 | Nemotron-Pretraining-SFT-v1 math (waiting for NVIDIA) |
 | English real | 3,664.0 | 6.8 | 17,361.4 | 73.4% | (fineweb, Common Crawl) | PG-19 2.4, wikipedia 4.4; fineweb may overlap dclm | dolma, Nemotron-CC-v2 real |
 | English synthetic | 1,900.0 | 54.8 | 0 | 39.1% | 39.1% | cosmopedia-v2 29.4, cosmopedia 25.4 | Nemotron-CC-v2 synthetic (waiting for NVIDIA) |
@@ -209,5 +209,5 @@ No separate dataset list from TSAI has been posted (G1 chat and repo checked on 
 ## 10. Still open
 
 - **Gated rows** have no count yet: Nemotron-Pretraining-Code-v1, Nemotron-CC-v2 real and synthetic, and Nemotron-Pretraining-SFT-v1. The NVIDIA owner must approve access. `jsonl_sample.py` and `extra_meta.py` fill them on the next run once access is granted.
-- **xlam-function-calling-60k** needs its terms accepted on the Hub.
+- **xlam-function-calling-60k** is measured (30 Nov, after its terms were accepted): 0.022B tokens, 60,000 rows.
 - **Picking the fix is not D1's job.** D1 gives the options and their cost. B2 onboards the sources chosen, D6 sets the shares, and TSAI decides the Indic cap and translation.

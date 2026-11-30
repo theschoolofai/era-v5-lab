@@ -62,7 +62,7 @@ Need = share of every batch x 20T. New = Indic sources outside the 38 in `new_so
 |---|---:|---:|---:|---:|---:|---:|---|
 | code | 84.3 | 1.69% | 182.1 | 0.0 | 5.33% | 5.33% | the-stack-v2-dedup; stack-edu |
 | synthetic code | 0.0 | 0.00% | 57.4 | 0.0 | 1.15% | 1.15% | Nemotron-Pretraining-Code-v1 synthetic; Nemotron-Pretraining-SFT-v1 code |
-| code-adjacent | 11.0 | 0.22% | 981.1 | 0.0 | 19.84% | 19.84% | xlam-function-calling-60k |
+| code-adjacent | 11.0 | 0.22% | 981.1 | 0.0 | 19.84% | 19.84% | - |
 | math | 219.4 | 4.39% | 63.8 | 144.6 | 5.66% | 8.56% | Nemotron-Pretraining-SFT-v1 math |
 | English real | 3,664.0 | 73.28% | 6.8 | 17,361.4 | 73.42% | 420.64% | dolma; Nemotron-CC-v2 real |
 | English synthetic | 1,900.0 | 38.00% | 54.8 | 0.0 | 39.10% | 39.10% | Nemotron-CC-v2 synthetic; Nemotron-Pretraining-SFT-v1 general |

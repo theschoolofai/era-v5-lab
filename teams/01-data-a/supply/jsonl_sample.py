@@ -71,6 +71,19 @@ def jsonl_ratio(repo, rev, paths):
     for path, size, read in pick:
         raw = read(min(HEAD, size))
         d = decode(path, raw)
+        if d.lstrip()[:1] == b"[":  # one JSON array, not one record per line: take the complete records in the sample
+            s, dec, i, n = d.decode("utf-8", "ignore"), json.JSONDecoder(), d.decode("utf-8", "ignore").index("[") + 1, 0
+            while True:
+                while i < len(s) and s[i] in " \t\r\n,":
+                    i += 1
+                try:
+                    rec, i = dec.raw_decode(s, i)
+                except ValueError:
+                    break
+                text += sum(len(x.encode("utf-8")) for x in text_of(rec))
+                n = i
+            used += len(s[:n].encode("utf-8")) * len(raw) / len(d)
+            continue
         whole = d[: d.rfind(b"\n") + 1] if len(raw) < size else d
         for line in whole.splitlines():
             if line.strip():
@@ -104,7 +117,7 @@ def main(csv_path, fert_path):
             continue
         tok = stored * ratio / bpt
         if new:
-            r["tokens_p1536_B"] = f"{tok / 1e9:.1f}"
+            r["tokens_p1536_B"] = f"{tok / 1e9:.1f}" if tok >= 1e9 else f"{tok / 1e9:.3f}"
             note = f"tokens from {how}"
             r["notes"] = "; ".join(x for x in [note, r["notes"].replace("tokens not measured (jsonl or gated, no Parquet footer read)", "").strip("; ")] if x)
         else:

@@ -146,6 +146,6 @@ Gated repos need a Hub token whose account has accepted their terms.
 
 ## 7. Still open
 
-- **No count yet** for 4 NVIDIA sets waiting for the owner's approval: Nemotron-Pretraining-Code-v1, Nemotron-CC-v2 real and synthetic, Nemotron-Pretraining-SFT-v1. xlam-function-calling-60k needs its terms accepted.
+- **No count yet** for 4 NVIDIA sets waiting for the owner's approval: Nemotron-Pretraining-Code-v1, Nemotron-CC-v2 real and synthetic, Nemotron-Pretraining-SFT-v1. xlam-function-calling-60k is now measured (0.022B; one JSON array, read from its first 4 MB).
 - **No Hub size:** the-stack-v2-dedup and stack-edu hold file ids only. Their content is on Software Heritage.
 - **Translation cost** is an estimate. The cap on translated text inside the 8% is TSAI's decision.
