@@ -2,6 +2,8 @@
 
 Rollout generation accounts for **70–85%** of wall-clock time in verifiable-reward GRPO (`16` prompts × `8` completions × `1,536+` tokens per step). This document compares published rollout acceleration methods, states their quality/mismatch costs, names the method Team 10 will test first, and specifies the integration with **Team 12** (quantized policy copy) and **Team 9** (mini-benchmark check every `N` steps).
 
+PR numbers `#190` and `#192` are on the team fork `saitej123/era-v5-lab` (written `saitej123/era-v5-lab#N`); the others are on `theschoolofai/era-v5-lab`. Statuses checked with `gh pr view` on 30 Nov 2026.
+
 ---
 
 ## 1. Comparison of Published Rollout Speedup Methods
@@ -20,11 +22,11 @@ Rollout generation accounts for **70–85%** of wall-clock time in verifiable-re
 
 **Pick-first: 8-bit Quantized Rollouts (Method 2) — `vLLM W8A16` (GPTQ) for batched GPU GRPO rollouts and `llama.cpp Q8_0` (with `Q6_K` secondary) for single-stream GGUF — on top of `g5_batch` / `vLLM` with TIS + trust-region mismatch correction.**
 
-### Measured Mismatch Data: First-48 (`#894`, `#908`), Balanced 50-Prompt `llama.cpp` (`#190` / `#965`), & `vLLM` W8A16/W4A16 (`#192` / `#965`)
+### Measured Mismatch Data: First-48 (`#894`, `#908`), Balanced 50-Prompt `llama.cpp` (`saitej123/era-v5-lab#190` / `#965`), & `vLLM` W8A16/W4A16 (`saitej123/era-v5-lab#192` / `#965`)
 
 1. **`llama.cpp` `bf16` ref (`#894`, `teams/12-quantization/rollout/results/rollout_mismatch_sarvam-1.md`):** `sarvam-1`, Kaggle T4 x2, `384` rollouts/format (`48` prompts: **40 English, 8 Indic, 0 code**), `max_new = 256`, `eps = 0.2`, `temperature = 1.0`.
 2. **PyTorch `bf16` trainer ref — first-48 (`#908`, `teams/12-quantization/rollout/results/rollout_mismatch_torch_sarvam-1.md`):** same 48 prompts, `llama.cpp` GGUF sampler vs PyTorch (`bfloat16` weights, `fp32` logits — `rl-loop/policy.py` setup) with prompt-clustered 95% intervals (`Q8_0` `k3=0.0079`, `Q6_K` `0.0141`, `Q5_K_M` `0.0276`, `Q4_K_M` `0.0751` [`0.0739` against `llama.cpp` `bf16`]).
-3. **Balanced 50-prompt PyTorch `bf16` trainer ref with engine-floor row (`#190` & `#192` / Team 12 `#965`):** `10` each of English, Indic, code, tool-call, and reasoning (`400` rollouts/format) across **`llama.cpp` GGUF** (`results/quant_rollout_mismatch_pytorch_balanced_sarvam-1.md`, `results/quant_rollout_mismatch_pytorch_balanced_qwen2.5-coder-1.5b.md`) and **`vLLM` GPTQ** (`results/quant_rollout_mismatch_pytorch_vllm_w8a16_qwen2.5-coder-1.5b.md`, `results/quant_rollout_mismatch_pytorch_vllm_qwen2.5-coder-1.5b.md`), plus Team 12's 20k simulated 16-prompt step spread:
+3. **Balanced 50-prompt PyTorch `bf16` trainer ref with engine-floor row (`saitej123/era-v5-lab#190` & `saitej123/era-v5-lab#192` / Team 12 `#965`):** `10` each of English, Indic, code, tool-call, and reasoning (`400` rollouts/format) across **`llama.cpp` GGUF** (`results/quant_rollout_mismatch_pytorch_balanced_sarvam-1.md`, `results/quant_rollout_mismatch_pytorch_balanced_qwen2.5-coder-1.5b.md`) and **`vLLM` GPTQ** (`results/quant_rollout_mismatch_pytorch_vllm_w8a16_qwen2.5-coder-1.5b.md`, `results/quant_rollout_mismatch_pytorch_vllm_qwen2.5-coder-1.5b.md`), plus Team 12's 20k simulated 16-prompt step spread:
 
 | Model, Engine & Format | PyTorch Outside `[0.8, 1.2]` (95% CI) | PyTorch `k3` (95% CI) | Top-1 | `tok/s` (T4, vs same-engine floor) | Sim. 16-prompt steps `> 0.05` (`#965`) | Team 10 Gate (`k3 <= 0.05`) |
 |---|---:|---:|---:|---:|---:|---|
@@ -63,5 +65,6 @@ Rollout generation accounts for **70–85%** of wall-clock time in verifiable-re
    - **Hard stop rule:** abort quantized rollouts if `mean_mismatch_k3 > 0.05` or if Team 9 mini-benchmark drops by `> 2 * stderr` relative to the `bf16` control arm.
 
 ### External Dependencies to Execute Live Run
-- **Team 12:** Merge TSAI-approved `#965` and stage the verified `vLLM W8A16` (1.8 GB) or `Q8_0` policy copy outside Git with a `sha256` manifest (`manifest.sha256`) for the RL loop (balanced 50-prompt `llama.cpp` `#190` & `vLLM W8A16`/`W4A16` `#192` notes already landed).
-- **Team 9:** Merge TSAI-approved `#929` (`minibench_v1` suite definition; `ARC-Easy`/`HumanEval`/`MBPP` cleared as label-only diagnostics) for every-`N`-step rollout policy checks (`rl-loop/rollout_check.py`).
+- **Team 12 (done):** `#965` merged (29 Nov); the verified `vLLM W8A16` (1.80 GB) and `Q8_0` GGUF policy copies are staged outside Git (private Kaggle dataset) with `teams/12-quantization/rollout/handoff/{manifest.sha256,MANIFEST_NOTE.md}` merged on `main` in `#987` (30 Nov). The Q8_0 GGUF there is a same-recipe rebuild of the scored file (see `MANIFEST_NOTE.md`). Balanced 50-prompt `llama.cpp` (`saitej123/era-v5-lab#190`) and `vLLM W8A16`/`W4A16` (`saitej123/era-v5-lab#192`) notes landed earlier.
+- **Team 9 (done):** `#929` merged (29 Nov; `minibench_v1` suite definition; `ARC-Easy`/`HumanEval`/`MBPP` cleared as label-only diagnostics) for every-`N`-step rollout policy checks (`rl-loop/rollout_check.py`). Team 9's scoring job `#1008` (`rollout_scorer.py`) is still open.
+- **Live runs so far (simulated copies, dense 0.5B surrogate):** `results/quant_rollout_tis_mbpp_20261130.md` (`saitej123/era-v5-lab#203`). Study 6: `objective_v1` broke on 4-bit-class rollouts and `dr_grpo` learned with or without TIS. Study 6B (addendum): `objective_v1` with 8-bit-class copies was inconclusive and ran before the copy fix `saitej123/era-v5-lab#208`; a rerun with that fix is open.

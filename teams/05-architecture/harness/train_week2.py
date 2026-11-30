@@ -300,7 +300,13 @@ def main():
         "--resume-allow-change", action="store_true",
         help="With --resume-committed: continue a checkpoint written under other settings or code "
         "(for example a raised time cap, or a fix that leaves the numbers unchanged). Both "
-        "fingerprints are logged. Off by default; smoke runs only.",
+        "fingerprints are logged. Tensors still load strictly (Team 7's key, shape and dtype check). "
+        "Off by default; smoke runs only.",
+    )
+    p.add_argument(
+        "--route-window", metavar="START:STEPS",
+        help="Open a sampled-routing window for STEPS optimizer updates after step START (start_route_sampling; "
+        "design task 3). A resume inside the window continues the saved one and ignores this flag.",
     )
     args = p.parse_args()
     if args.resume_allow_change and (not args.resume_committed or not args.smoke):
@@ -642,33 +648,9 @@ def main():
             # DCP initializes state for trainable parameters when preparing a restore.
             # This head did not contribute to the objective and has no optimizer state.
             model.mtp_head.requires_grad_(False)
-        if args.resume_allow_change:
-            # A checkpoint written before the 29 Nov Muon fix has momentum buffers only for the
-            # matrices that had a non-zero gradient (A6/A7 guard). Give the restore target exactly
-            # those buffers (zeros, overwritten by the load), so its keys match the checkpoint.
-            cands = checkpointer.candidates(None)
-            if cands:
-                from ckpt.ckpt import MANIFEST
-                keys = checkpointer.store.get_json(f"{cands[0]['path']}/{MANIFEST}")["keys"]
-                names = {id(p): n for n, p in model.named_parameters()}
-                for o in (optimizers if isinstance(optimizers, tuple) else (optimizers,)):
-                    if type(o).__name__ != "Muon" or o.state:
-                        continue
-                    for group in o.param_groups:
-                        for q in group["params"]:
-                            if f"optim.state.{names[id(q)]}.buf" in keys:
-                                o.state[q]["buf"] = torch.zeros_like(q)
-                # The load must then accept matrices with no saved buffer (they get a zero buffer at
-                # their first step, as the fixed Muon gives them). Only for this run, only with the flag.
-                # (Only where Team 7's checkpoint code still loads through set_state_dict; newer Team 7 code
-                # loads differently, and a checkpoint written by the fixed Muon needs no relaxing.)
-                import ckpt.ckpt as team7
-                if hasattr(team7, "set_state_dict"):
-                    from torch.distributed.checkpoint.state_dict import StateDictOptions
-                    strict_set = team7.set_state_dict
-                    team7.set_state_dict = lambda m, o, **kw: strict_set(
-                        m, o, options=StateDictOptions(strict=False), **kw
-                    )
+        # --resume-allow-change (smoke runs only) accepts a changed code/config identity and environment. It does
+        # not relax the tensor load: Team 7's restore keeps its strict key, shape and dtype check, and only Muon
+        # buffers its manifest records as never created may be absent (TSAI's review of #892, 30 Nov).
         try:
             info = checkpointer.restore(
                 model, optimizers, progress, probe, allow_env_change=args.resume_allow_change
@@ -697,9 +679,17 @@ def main():
         ntp_trace = history["ntp_trace"]
         rows = history["rows"]
         resumed_seconds = history["wall_seconds"]
+        if history.get("route_window"):
+            # Design task 3 (Udit, #892): a growth window opened before the save continues after an
+            # ordinary resume, with the steps it had left; it is not opened again.
+            start, end = history["route_window"]
+            model.start_route_sampling(end - start, start)
 
     if checkpoint is not None:
         tokens = sum(row.get("train/scored_tokens", 0) for row in rows)
+    if args.route_window and getattr(model, "_route_window", None) is None:
+        window_start, window_steps = (int(v) for v in args.route_window.split(":"))
+        model.start_route_sampling(window_steps, window_start)
 
     def save_committed(reason):
         nonlocal last_requested_step
@@ -710,6 +700,11 @@ def main():
             "trace": trace, "ntp_trace": ntp_trace, "rows": rows,
             "wall_seconds": resumed_seconds + time.perf_counter() - started,
         }
+        window = getattr(model, "_route_window", None)
+        if window and window[1] > window[0]:
+            # The growth window (start_route_sampling) rides in the history, not in the model's
+            # tensors, so checkpoints without one keep the same keys.
+            progress.history["route_window"] = [int(window[0]), int(window[1])]
         initial_optimizer = copy.deepcopy(optimizer.state_dict()) if reason == "start" else None
         inactive_mtp = reason == "start" and model.mtp_head is not None and cfg["model"]["mtp_weight"] == 0
         if initial_optimizer is not None:
@@ -832,6 +827,10 @@ def main():
                 model.start_expert_load()
             micro = cfg["run"]["micro_batch_size"]
             model.clear_router_bias_load()
+            # Router-balance arm A4 (#892): sampled routing while step <= moe.route_sample_steps (off by default).
+            moe_cfg = cfg["model"]["moe"]
+            model.set_route_sampling(model.route_sampling_active(step, moe_cfg.get("route_sample_steps") or 0))
+            aux_weight = float(moe_cfg.get("aux_loss_weight") or 0.0)
             for start in range(0, len(x), micro):
                 tx, ty = x[start : start + micro], y[start : start + micro]
                 segments = (
@@ -873,6 +872,11 @@ def main():
                     if z_penalty is not None:
                         loss = loss + z_penalty
                         z_loss_value += float(z_penalty.detach())
+                    # Router-balance arm A5 (#892): the load-balancing loss, weighted by this microbatch's share of
+                    # the batch so the step's total is the batch average (off by default: no term, no change).
+                    aux = model.moe_aux_loss() if aux_weight else None
+                    if aux is not None:
+                        loss = loss + aux_weight * aux * (len(tx) / len(x))
                 if args.consolidate_step_checks:
                     mtp_log = mtp.detach() if mtp is not None else ntp.new_zeros(())
                     micro_losses.append(
@@ -889,7 +893,7 @@ def main():
                     ntp_value += float(ntp.detach())
                     if mtp is not None:
                         mtp_value += float(mtp.detach())
-            model.update_router_bias()
+            model.update_router_bias(step)
             if not args.consolidate_step_checks:
                 grads = [q.grad for q in model.parameters() if q.grad is not None]
                 if grads and not bool(torch.isfinite(torch.stack(torch._foreach_norm(grads))).all()):
@@ -941,6 +945,13 @@ def main():
                 "tokens_per_second": x.numel() / (ms / 1000),
                 "gpu_alloc_gb": (
                     torch.cuda.memory_allocated() / 1024**3
+                    if device.type == "cuda"
+                    else 0.0
+                ),
+                # Peak since the run started (Lab 5: "measure the rate and peak memory per GPU"); gpu_alloc_gb above
+                # is only the memory in use when this row is written, between steps.
+                "gpu_peak_gb": (
+                    torch.cuda.max_memory_allocated() / 1024**3
                     if device.type == "cuda"
                     else 0.0
                 ),

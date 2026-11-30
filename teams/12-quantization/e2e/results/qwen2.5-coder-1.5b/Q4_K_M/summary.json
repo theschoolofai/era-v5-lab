@@ -1,0 +1,46 @@
+{
+ "run_meta": {
+  "model": "Qwen/Qwen2.5-Coder-1.5B",
+  "model_revision": "df3ce67c0e24480f20468b6ef2894622d69eb73b",
+  "format": "Q4_K_M",
+  "gguf": "Qwen2.5-Coder-1.5B-Q4_K_M.gguf",
+  "gguf_bytes": 1042568160,
+  "eval_set": "G12 wide pass",
+  "cap": null,
+  "backend": "llama-cpp-python 0.3.36 (in-process, logits_all)",
+  "lm_eval": "0.4.13",
+  "hardware": "Tesla T4, 15360 MiB + Tesla T4, 15360 MiB",
+  "n_ctx": 4096,
+  "n_gpu_layers": -1,
+  "seed": 42,
+  "load_s": 1.3,
+  "run_date": "2026-11-30",
+  "runner_sha256": "66f9de0b6b168f49"
+ },
+ "records": [
+  {
+   "task": "mmlu",
+   "metric": "acc",
+   "filter": "none",
+   "value": 0.5148839196695627,
+   "n_items": 14042,
+   "stderr": 0.0040702321645501765,
+   "num_fewshot": 0,
+   "cap": null,
+   "truncated_requests": 0,
+   "wall_clock_s": 1572.4
+  },
+  {
+   "task": "arc_challenge",
+   "metric": "acc_norm",
+   "filter": "none",
+   "value": 0.3873720136518771,
+   "n_items": 1172,
+   "stderr": 0.014235872487909897,
+   "num_fewshot": 0,
+   "cap": null,
+   "truncated_requests": 0,
+   "wall_clock_s": 258.6
+  }
+ ]
+}

@@ -1,0 +1,86 @@
+{
+ "format": "bf16",
+ "mode": "cpu",
+ "gguf": "granite-3.0-3b-a800m-base-bf16.gguf",
+ "n_gpu_layers": 0,
+ "n_ctx": 512,
+ "check3_value_reproduced": 0.0,
+ "worst_prompt_id": 0,
+ "worst_prompt_scoring_rank": 0,
+ "worst_prompt_n_cont_tokens": 5,
+ "worst_prompt_per_token": [
+  {
+   "cont_index": 0,
+   "position": 18,
+   "token_id": 11478,
+   "logprob_cached": -1.30706,
+   "logprob_fresh": -1.30706,
+   "abs_diff": 0.0
+  },
+  {
+   "cont_index": 1,
+   "position": 19,
+   "token_id": 343,
+   "logprob_cached": -0.263512,
+   "logprob_fresh": -0.263512,
+   "abs_diff": 0.0
+  },
+  {
+   "cont_index": 2,
+   "position": 20,
+   "token_id": 716,
+   "logprob_cached": -0.001319,
+   "logprob_fresh": -0.001319,
+   "abs_diff": 0.0
+  },
+  {
+   "cont_index": 3,
+   "position": 21,
+   "token_id": 106,
+   "logprob_cached": -0.001177,
+   "logprob_fresh": -0.001177,
+   "abs_diff": 0.0
+  },
+  {
+   "cont_index": 4,
+   "position": 22,
+   "token_id": 805,
+   "logprob_cached": -0.000688,
+   "logprob_fresh": -0.000688,
+   "abs_diff": 0.0
+  }
+ ],
+ "worst_position_in_worst_prompt": {
+  "position": 18,
+  "token_id": 11478,
+  "cont_index": 0,
+  "abs_diff": 0.0
+ },
+ "per_prompt_check3_quantity": [
+  0.0,
+  0.0,
+  0.0,
+  0.0
+ ],
+ "max_continuation_position_abs_diff_any_prompt": 0.0,
+ "max_context_position_abs_diff_any_prompt": 0.0,
+ "max_row_abs_diff_all_vocab_any_position": 0.0,
+ "noise_floor": {
+  "max_fresh_vs_fresh_repeat": 0.0,
+  "max_cached_vs_cached_repeat": 0.0
+ },
+ "scores": {
+  "cached": [
+   -1.5738,
+   -1.77,
+   -6.7499,
+   -11.0033
+  ],
+  "fresh": [
+   -1.5738,
+   -1.77,
+   -6.7499,
+   -11.0033
+  ]
+ }
+}

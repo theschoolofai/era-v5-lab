@@ -32,8 +32,13 @@ Measures the encoder on
 FLORES is an evaluation benchmark (G9 decontaminates against it): it is read here to test the encoder, never added to
 training data.
 
+FLORES goes into its own Hugging Face cache, never the default one that holds corpus downloads
+(`teams/09-evaluation/firewall/eval_firewall.md`, section 4, rule 4): set `HF_HOME` to a folder of its own first.
+`labse_check.py` refuses the download without it.
+
 ```bash
 pip install sentence-transformers datasets pyarrow numpy
+export HF_HOME=<eval folder>/hf_home   # FLORES's own cache, away from the corpus samples
 hf auth login            # then accept the terms once at https://huggingface.co/datasets/openlanguagedata/flores_plus
 cd /d/TheSchoolofAI/Capstone/Wk2/h3
 python labse_check.py --pairs out/known_pairs.parquet --out out/labse

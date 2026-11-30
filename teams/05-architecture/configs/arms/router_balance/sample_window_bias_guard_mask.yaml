@@ -1,0 +1,14 @@
+# T3 router balance (#892), arm A4b+A7 (29 Nov): the two fixes together, the candidate for the main run.
+# A4b's sampling window for the first 200 steps (against the early collapse; under 31.25% at every logged step to
+# step 800 on Colab) plus A7's guard and idle-row mask (against the late idle experts; on Colab to step 1,221 its one
+# idle expert came back after 125 steps, while A0's stayed at zero from step 945 to the end).
+inherit: ../dryrun2.yaml
+intended:
+  arm: router-balance-A4b-A7
+model:
+  moe:
+    route_sample_steps: 200
+    route_sample_bias: true
+optim:
+  skip_zero_grad: true
+  mask_idle_rows: true

@@ -107,8 +107,15 @@ TRANSCRIPTS = {
     "openai_call_no_id": [
         {"role": "user", "content": "x"},
         {"role": "assistant", "tool_calls": [{"type": "function", "id": None,
-                                              "function": {"name": "f", "arguments": {}}}]},
+                                             "function": {"name": "f", "arguments": {}}}]},
         {"role": "tool", "content": "ok"}],
+    "openai_reasoning_multi_turn": [
+        {"role": "user", "content": "Weather in Pune?"},
+        {"role": "assistant", "content": None, "reasoning_content": "use the tool",
+         "tool_calls": [{"id": "call_1", "type": "function",
+                         "function": {"name": "get_weather", "arguments": {"unit": "c", "city": "Pune"}}}]},
+        {"role": "tool", "content": "24C"},
+        {"role": "assistant", "reasoning": "format reply", "content": "24C in Pune."}],
 }
 
 
@@ -180,9 +187,37 @@ def test_convert_nemotron_row_matches_template():
                      "tool_calls": [{"id": "call_1", "type": "function",
                                      "function": {"name": "get_weather", "arguments": {"unit": "c", "city": "Pune"}}}]},
                     {"role": "tool", "content": "24C"}], tools=[WEATHER])
+    served_openai = serve([{"role": "user", "content": "Weather in Pune?"},
+                           {"role": "assistant", "content": "", "reasoning_content": "use the tool",
+                            "tool_calls": [{"id": "call_1", "type": "function",
+                                            "function": {"name": "get_weather", "arguments": {"unit": "c", "city": "Pune"}}}]},
+                           {"role": "tool", "content": "24C"}], tools=[WEATHER])
     assert served == trained
+    assert served_openai == trained
 
 
+def test_reasoning_content_history_and_whitespace_parity():
+    # Exact PR #1071 C2 multi-turn history case plus whitespace trimming parity with sft/convert.py.
+    history_row = {"messages": [
+        {"role": "user", "content": "Hello"},
+        {"role": "assistant", "reasoning_content": "  हिन्दी विचार\n", "content": "Hello"},
+        {"role": "user", "content": "வணக்கம்"},
+        {"role": "assistant", "reasoning_content": "   ", "content": "வணக்கம்"},
+    ]}
+    trained = render_mod.render(convert_mod.nemotron_chat(history_row), effort="4k")
+    served = serve(history_row["messages"], effort="4k")
+    assert served == trained
+    assert "<|think|>\nहिन्दी विचार\n<|/think|>\n" in served
+    assert served.count("<|think|>") == 1  # whitespace-only reasoning_content emits no empty think block
+
+
+awaiting_t3_sync = pytest.mark.xfail(
+    strict=True,
+    reason="Awaiting Team 3 re-embed of updated chat_template.jinja (#1071 finding 7 / #1072) into release/tokenizer_config.json",
+)
+
+
+@awaiting_t3_sync
 def test_team3_release_tokenizer_config_chat_template_parity():
     # Team 3 (#686) embeds G10's chat_template.jinja into teams/03-tokenizer/release/tokenizer_config.json.
     cfg_path = TEAM.parents[1] / "teams" / "03-tokenizer" / "release" / "tokenizer_config.json"

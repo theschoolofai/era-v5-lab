@@ -1,15 +1,17 @@
 r"""FLORES-200 test data for E5d's reader sheets (h3_e5d_sheets.py): pairs whose answer is known, so the sheets can be
 checked before E5c (theschoolofai/era-v5-lab#625) and theschoolofai/era-v5-lab#666 return.
 
-FLORES-200 is an evaluation benchmark (openlanguagedata/flores_plus on Hugging Face, gated): it is read here to test the
-tools and is never training data. Its text stays in out/; only the counts in flores_build.json and flores_check.json
-are kept.
+FLORES-200 is an evaluation benchmark (openlanguagedata/flores_plus on Hugging Face, CC-BY-SA-4.0, gated): it is read
+here to test the tools and is never training data. --flores-dir is its own folder, with its own HF_HOME, outside the
+repository and not next to it (refused otherwise; README_h3.md, "FLORES+"). Run this from a worktree of the
+repository kept in that eval folder: its out/ then holds the FLORES text, and only the counts in flores_build.json and
+flores_check.json are kept.
 
 HOW TO RUN IT
 =============
 numpy and pyarrow; no model and no network. Paths are relative to the repository root, and it writes only to out/.
 
-    python teams/01-data-a/dedup/h3_e5d_flores.py build --flores-dir ../flores_plus --out out/e5d_flores
+    python teams/01-data-a/dedup/h3_e5d_flores.py build --flores-dir "$FLORES_DIR" --out out/e5d_flores
     python teams/01-data-a/dedup/h3.py --config teams/01-data-a/dedup/h3_e5d_flores.json
     python teams/01-data-a/dedup/h3.py --config teams/01-data-a/dedup/h3_e5d_flores_t07.json
     python teams/01-data-a/dedup/h3_e5d_sheets.py --config teams/01-data-a/dedup/h3_e5d_flores_sheets.json
@@ -61,6 +63,18 @@ def out_dir(path):
     if Path(path).is_absolute() or not out.resolve().is_relative_to((REPO / "out").resolve()):
         sys.exit(f"ERROR: --out must be inside out/ in the repository root, not {path!r}")
     return out
+
+
+def flores_folder(path, repo=None):
+    """--flores-dir, resolved. FLORES+ is an evaluation set, kept in its own folder with its own HF_HOME, away from
+    the corpus samples (eval_firewall.md, section 4, rule 4; TSAI on theschoolofai/era-v5-lab#1044), so a folder
+    inside the repository, the folder that holds it, or a folder next to it is refused."""
+    root = Path(repo or REPO).resolve()
+    d = (path if path.is_absolute() else Path.cwd() / path).resolve()
+    if d.is_relative_to(root) or d == root.parent or d.parent == root.parent:
+        sys.exit(f"ERROR: --flores-dir {path} is inside the repository or next to it; keep FLORES+ in its own folder, "
+                 f"with its own HF_HOME (README_h3.md, \"FLORES+\")")
+    return d
 
 
 def sha256(data):
@@ -276,7 +290,7 @@ def main(argv=None):
     if args.step == "build":
         if args.block < 1:
             sys.exit("ERROR: --block must be at least 1")
-        build(args.flores_dir if args.flores_dir.is_absolute() else Path.cwd() / args.flores_dir, out, args.block)
+        build(flores_folder(args.flores_dir), out, args.block)
         return 0
     return 1 if check(REPO / args.sheets, out, args.threshold)["status"] != "ok" else 0
 

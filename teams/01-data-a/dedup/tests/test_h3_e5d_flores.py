@@ -26,9 +26,14 @@ WORDS = {"en": "English line {i} is long enough to keep.", "hi": "हिंद�
          "sa": "संस्कृतवाक्यम् {i} रक्षितुं पर्याप्तं दीर्घम् अस्ति।", "or": "ଓଡ଼ିଆ ଧାଡ଼ି {i} ରଖିବା ପାଇଁ ଯଥେଷ୍ଟ ଲମ୍ବା।"}
 
 
-def flores_dir(tmp_path, short=None):
-    d = tmp_path / "flores"
-    d.mkdir()
+def outside(tmp_path, name):
+    """A FLORES folder outside the repository (tmp_path) and not next to it, as flores_folder() asks."""
+    return tmp_path.parent / f"{tmp_path.name}-eval" / name
+
+
+def flores_dir(tmp_path, short=None, d=None):
+    d = d or outside(tmp_path, "flores")
+    d.mkdir(parents=True)
     for lang, code in flores.LANGS.items():
         n = LINES - 1 if lang == short else LINES
         (d / f"{code}.txt").write_text("\n".join(WORDS[lang].format(i=i) for i in range(n)) + "\n", encoding="utf-8")
@@ -76,14 +81,14 @@ def test_files_of_unequal_length_are_refused(tmp_path, monkeypatch):
 
 def test_build_reads_flores_plus_jsonl_in_id_order(tmp_path, monkeypatch):
     monkeypatch.setattr(flores, "REPO", tmp_path)
-    d = tmp_path / "flores_plus" / "devtest"
+    d = outside(tmp_path, "flores_plus") / "devtest"
     d.mkdir(parents=True)
     order = list(range(LINES))[::-1]                              # records out of id order, extra fields ignored
     for lang, code in flores.LANGS.items():
         (d / f"{code}.jsonl").write_text("".join(
             json.dumps({"id": i, "iso_639_3": code[:3], "text": WORDS[lang].format(i=i), "url": "https://x.org/"},
                        ensure_ascii=False) + "\n" for i in order), encoding="utf-8")
-    flores.main(["build", "--flores-dir", str(tmp_path / "flores_plus"), "--out", "out/fl"])
+    flores.main(["build", "--flores-dir", str(d.parent), "--out", "out/fl"])
     sa = pq.read_table(tmp_path / "out/fl/inputs/flores-sa/Part_1/part-00000.parquet").to_pylist()
     assert [x["text"] for x in sa] == [block("sa", i) for i in range(4)]
     summary = json.loads((tmp_path / "out/fl/flores_build.json").read_text())
@@ -92,7 +97,7 @@ def test_build_reads_flores_plus_jsonl_in_id_order(tmp_path, monkeypatch):
 
 def test_languages_with_different_sentence_ids_are_refused(tmp_path, monkeypatch):
     monkeypatch.setattr(flores, "REPO", tmp_path)
-    d = tmp_path / "flores_plus" / "devtest"
+    d = outside(tmp_path, "flores_plus") / "devtest"
     d.mkdir(parents=True)
     for lang, code in flores.LANGS.items():                       # as many records everywhere; Odia's ids are shifted
         ids = range(1, LINES + 1) if lang == "or" else range(LINES)
@@ -100,7 +105,7 @@ def test_languages_with_different_sentence_ids_are_refused(tmp_path, monkeypatch
             json.dumps({"id": i, "text": WORDS[lang].format(i=i)}, ensure_ascii=False) + "\n" for i in ids),
             encoding="utf-8")
     with pytest.raises(SystemExit, match="ory_Orya and eng_Latn hold different sentence ids"):
-        flores.main(["build", "--flores-dir", str(tmp_path / "flores_plus"), "--out", "out/fl"])
+        flores.main(["build", "--flores-dir", str(d.parent), "--out", "out/fl"])
 
 
 def test_a_missing_language_is_refused(tmp_path, monkeypatch):
@@ -108,6 +113,15 @@ def test_a_missing_language_is_refused(tmp_path, monkeypatch):
     d = flores_dir(tmp_path)
     (d / "ory_Orya.txt").unlink()
     with pytest.raises(SystemExit, match="neither ory_Orya.txt nor devtest/ory_Orya.jsonl"):
+        flores.main(["build", "--flores-dir", str(d), "--out", "out/fl"])
+
+
+@pytest.mark.parametrize("where", ["inside", "next_to", "holder"])
+def test_a_flores_folder_in_or_next_to_the_repository_is_refused(tmp_path, monkeypatch, where):
+    monkeypatch.setattr(flores, "REPO", tmp_path / "repo")
+    d = {"inside": tmp_path / "repo" / "flores", "next_to": tmp_path / "flores_plus", "holder": tmp_path}[where]
+    flores_dir(tmp_path, d=d / "x" if where == "holder" else d)   # the holder itself: files one level down
+    with pytest.raises(SystemExit, match="inside the repository or next to it"):
         flores.main(["build", "--flores-dir", str(d), "--out", "out/fl"])
 
 

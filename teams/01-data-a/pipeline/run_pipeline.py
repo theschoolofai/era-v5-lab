@@ -1,4 +1,5 @@
-"""One command for Data A's pipeline: clean -> overlap -> optional H3 -> dedup -> apply -> F2 -> survivor loss -> ledger -> shards.
+"""One command for Data A's pipeline: clean -> overlap -> optional H3 -> dedup -> apply -> F2 -> survivor loss -> ledger -> shards
+-> reconcile -> leak (shards, reconcile and leak when configured).
 
   python -I teams/01-data-a/pipeline/run_pipeline.py --config teams/01-data-a/pipeline/pipeline.json [--plan]
 
@@ -23,6 +24,8 @@ STAGES
                  It runs after the manifest holds every earlier stage, which is what the shard writer reads; its own record is
                  added to the manifest afterwards. The stage stops the run if a part failed or was skipped, if no shard was
                  written, if the summary is not this run's, or if the shards on disk do not verify (verify_shards.py). "from": "shards" runs only this stage, into an out folder without shards.
+  leak           optional, only with stages.leak, after reconcile, for shards written with split "all": shards/leak_check.py,
+                 the run's train shards against its validation shards (doc_id, tokens, H1 key of the decoded text)   -> <run>/leak
 
 clean, overlap and dedup take "mode": "adopt" (TSAI ran the job; "output" names the folder it returned) or "mode": "run".
 H3 runs only when stages.h3 is configured, and must use "mode": "run" on this job's cleaned parts. Its matches are
@@ -55,14 +58,14 @@ RUN PARAMETERS (all in the config file; the manifest embeds the whole config)
                          one that fails stops the drop before anything is deleted). A held-out part, a part of a pack
                          the shard stage was not asked for and a part without kept documents stay, in both folders. The
                          cleaned folder is never touched (other runs adopt it), nor the raw input, the reports, summaries,
-                         ledger, manifest and shards. It needs a run that ends at reconcile, and such a run cannot be
+                         ledger, manifest and shards. It needs a run that ends at reconcile (or at leak, after it), and such a run cannot be
                          resumed or rerun in place afterwards (new run_id)
   inventory              optional: the expected inventory of the run (inventory_check.py): every part of the approved
                          input manifest with its pack, raw sha256, raw rows and the status its shards must end in. It is
                          written before the run, from the manifest, so it can say what the run's own outputs cannot:
                          that a pack or part never reached the run. A run with an inventory is the production run: it
                          needs stages.ledger.raw (every raw document accounted for, mode B), stages.shards and
-                         stages.reconcile, it must end at reconcile (no earlier "to"), and stages.shards.packs, if
+                         stages.reconcile, it must end at reconcile or leak (no earlier "to"), and stages.shards.packs, if
                          given, must be the inventory's packs. Without the key nothing of this is checked or required:
                          --plan and the manifest then say "inventory: none"
 A top-level key that is none of these and does not start with "_" (a comment) is refused; so are a key under "stages"
@@ -78,7 +81,8 @@ order, each part has a process of its own; about 1 to 4 GB each), "split" (run_s
 the train parts; "validation" the heldout parts, as validation shards; "all" both. With an inventory, the held-out parts'
 expected status must then be "written"), "validation_fraction" and "validation_seed" (run_shards.py --validation-fraction and
 --validation-seed: the validation shards hold a fixed-seed slice of each held-out part; default 1, every doc) and
-"any_tokenizer" (tests only). apply takes "link" (default true: untouched parts are hard-linked, not copied) and "workers"
+"any_tokenizer" (tests only). leak takes "workers" (processes keying the shards, default 1; one shard of up to 256 MiB in
+memory each); it needs stages.reconcile and stages.shards.split "all". apply takes "link" (default true: untouched parts are hard-linked, not copied) and "workers"
 (default 4: parts checked and written at once, one row group in memory each). ledger takes "raw"
 (optional: the raw parts the cleaner read; with it the ledger says keep / fix / drop per document, mode B, else the
 cleaner's decision is "unknown", mode C); it reads dedup_log.jsonl when the dedup folder has one. Scripts run with
@@ -119,6 +123,10 @@ CHECKS (any failure stops the run; exit code 1)
             sha256, .bin header and size, index, special ids, metadata, pack table row, tokenizer, F2 set, and the first and
             last document of every shard against the final part. This is the one verification of a pipeline run: the default
             run_shards.py is told --no-verify, so a shard is read once (its hashes go to the hash cache for the digest)
+  leak      (with stages.leak) leak_check.py checked every shard shards_summary.json lists as written, and no validation
+            document is in a train shard: not by doc_id, not by its tokens, not by the H1 key of its decoded text (dedup's
+            exact level). leak/leaks.csv lists any leaking pair (IDs only), leak/leak_summary.json has the counts and the
+            shard-list hash of each set
   from      every earlier stage's output still has the digest the manifest recorded for it; a recorded dedup output was
             made with this run config's stages.h3.remove (its dedup_summary.json says so), else rerun from dedup
   inventory (only with "inventory") before the shard stage does anything, also when the run resumes there: the
@@ -161,8 +169,10 @@ sys.path.insert(0, str(HERE))
 import inventory_check  # noqa: E402  (the expected inventory: "inventory" in the config)
 import stage_args  # noqa: E402  (how clean, overlap and dedup get their paths)
 from hashing import HashCache, code_sha256  # noqa: E402  (every sha256 once, in parallel)
-STAGES = ("clean", "overlap", "h3", "dedup", "apply", "f2", "survivor_loss", "ledger", "shards", "reconcile")
-OPTIONAL = ("h3", "shards", "reconcile")  # run only when configured
+STAGES = ("clean", "overlap", "h3", "dedup", "apply", "f2", "survivor_loss", "ledger", "shards", "reconcile", "leak")
+OPTIONAL = ("h3", "shards", "reconcile", "leak")  # run only when configured
+LEAK_CHECK = "teams/01-data-a/shards/leak_check.py"
+ENDS = ("reconcile", "leak")  # where a run with an inventory, or one that drops its intermediates, may end
 EXTERNAL = ("clean", "overlap", "h3", "dedup")
 CLEAN_SUMMARY = ("completed_parts", "expected_parts", "input_rows", "output_rows", "actions", "errors", "parts")  # a clean job's job_summary.json
 NEEDED = {"overlap":("overlap_summary.json", "overlap_matches.csv", "overlap_docs.parquet"),
@@ -173,7 +183,7 @@ DEFAULT_SHARDS = "teams/01-data-a/shards/run_shards.py"
 SHARD_SPLITS = ("train", "validation", "all")  # stages.shards.split: run_shards.py --split
 POOL = "teams/01-data-a/pipeline/f2_pool.py"
 SPLITS = ("train", "heldout")
-RESERVED = ("deduped", "final", "report", "ledger", "shards", "reconcile", "cfg", "logs", "cache", "h3_cache")  # folders of the run that no stage output may take
+RESERVED = ("deduped", "final", "report", "ledger", "shards", "reconcile", "leak", "cfg", "logs", "cache", "h3_cache")  # folders of the run that no stage output may take
 BESIDE = (".partial", ".old", ".lock")  # what the scripts make next to a folder they write: <x>.partial, <x>.old, <x>.lock
 INTERMEDIATES = ("keep", "drop")  # the run's own Parquet between the input and the shards: left on disk, or deleted at the end
 KEYS = ("run_id", "out", "stages", "from", "to", "hash_cache", "intermediates", "inventory")  # every top-level key of a run config
@@ -424,10 +434,13 @@ class Run:
         if stage == "shards":
             return path(self.stages["shards"]["out"]) if self.stages.get("shards", {}).get("out") else self.dir / "shards"
         return self.dir / {"apply": "deduped", "f2": "final", "survivor_loss": "report", "ledger": "ledger",
-                           "reconcile": "reconcile"}[stage]
+                           "reconcile": "reconcile", "leak": "leak"}[stage]
 
     def last_stage(self):
-        """Where a run stops without "to": reconcile when configured (with shards), else shards when configured, else the ledger."""
+        """Where a run stops without "to": leak when configured (validate() checks it has reconcile and shards), else
+        reconcile when configured (with shards), else shards when configured, else the ledger."""
+        if "leak" in self.stages:
+            return "leak"
         if "shards" in self.stages and "reconcile" in self.stages:
             return "reconcile"
         return "shards" if "shards" in self.stages else "ledger"
@@ -525,6 +538,10 @@ class Run:
             raise Stop("config: stages.reconcile needs stages.shards: it reconciles the shards with the ledger")
         if upto == "reconcile" and "reconcile" not in self.stages:
             raise Stop("config: \"to\": \"reconcile\" needs stages.reconcile (it runs only when configured)")
+        if "leak" in self.stages:
+            self.validate_leak()
+        elif upto == "leak":
+            raise Stop("config: \"to\": \"leak\" needs stages.leak (it runs only when configured)")
         if STAGES.index(upto) >= STAGES.index("f2"):
             script = self.stages.get("f2", {}).get("script", DEFAULT_F2)
             if not path(script).is_file():
@@ -578,8 +595,8 @@ class Run:
         if "shards" not in self.stages or "reconcile" not in self.stages:
             raise Stop("config: \"inventory\" needs stages.shards and stages.reconcile: each part's expected shard status "
                        "is checked after reconcile")
-        if upto != "reconcile":
-            raise Stop(f"config: \"inventory\" needs a run that ends at reconcile, and \"to\" is {upto}: the ledger is checked "
+        if upto not in ENDS:
+            raise Stop(f"config: \"inventory\" needs a run that ends at reconcile or leak, and \"to\" is {upto}: the ledger is checked "
                        "against the inventory before the shard stage and each part's status after reconcile, and a run "
                        "that stops earlier would end without those checks (leave \"to\" out, or run without \"inventory\")")
         packs = shards.get("packs") if isinstance(shards, dict) else None
@@ -666,8 +683,9 @@ class Run:
 
     def validate_drop(self, upto):
         """"intermediates": "drop" deletes Parquet, so: only in a run that ends at reconcile (the kept documents of a part
-        are then known to be in the shards), and nothing the run reads or keeps may lie in a folder it deletes from."""
-        if upto != "reconcile":
+        are then known to be in the shards; or at leak, after it), and nothing the run reads or keeps may lie in a folder
+        it deletes from."""
+        if upto not in ENDS:
             raise Stop("config: \"intermediates\": \"drop\" needs a run that ends at reconcile (stages.shards and "
                        "stages.reconcile, and no earlier \"to\"): a part's Parquet is deleted only once its kept documents "
                        "are accounted for in the shards")
@@ -689,6 +707,22 @@ class Run:
             return False
         first = p.relative_to(r).parts[0]
         return first in RESERVED or any(first == name + end for name in RESERVED for end in BESIDE)
+
+    def validate_leak(self):
+        """stages.leak: after reconcile, on shards with both splits, with a whole number of workers."""
+        spec, shards = self.stages["leak"], self.stages.get("shards")
+        if not isinstance(spec, dict):
+            raise Stop("config: stages.leak must be an object of settings ({} for the defaults)")
+        if not isinstance(shards, dict) or "reconcile" not in self.stages:
+            raise Stop("config: stages.leak needs stages.shards and stages.reconcile: it checks the run's shards after reconcile")
+        if shards.get("split", "train") != "all":
+            raise Stop(f"config: stages.leak needs stages.shards.split \"all\" (it is {shards.get('split', 'train')!r}): it checks "
+                       "the run's train shards against its validation shards, written in the same job")
+        workers = spec.get("workers", 1)
+        if not isinstance(workers, int) or isinstance(workers, bool) or workers < 1:
+            raise Stop(f"config: stages.leak.workers is {workers!r}, expected a whole number >= 1")
+        if not path(LEAK_CHECK).is_file():
+            raise Stop(f"config: {LEAK_CHECK} not found")
 
     def validate_shards(self, upto):
         spec = self.stages.get("shards")
@@ -767,6 +801,9 @@ class Run:
                              f"dataset_version {'test' if spec.get('any_tokenizer') else spec.get('dataset_version')}"
                              + (f", split {spec['split']}" if spec.get("split") else "")
                              + "".join(f", {k} {spec[k]}" for k in ("validation_fraction", "validation_seed") if spec.get(k) is not None))
+            elif stage == "leak":
+                lines.append(f"{n:02d} {stage:13} run    {out}   {LEAK_CHECK}: train against validation shards in "
+                             f"{self.shown(self.output('shards'))}, workers {self.stages['leak'].get('workers', 1)}")
             else:
                 lines.append(f"{n:02d} {stage:13} run    {out}")
         if self.cfg.get("intermediates", "keep") == "drop":
@@ -1238,6 +1275,30 @@ class Run:
         self.check_inventory("reconcile")
         return {"mode": "run", "command": ["teams/01-data-a/pipeline/reconcile_shards.py"], "code_sha256": r["code_sha256"],
                 "output": "reconcile", "counts": {"kept": r["kept"], "in_shards": r["in_shards"], **r["totals"]}}
+
+    def stage_leak(self):
+        """leak_check.py on the run's shards (split all): no validation document is in a train shard. It reads the shards
+        only; on a leak it has written leaks.csv and leak_summary.json before the check stops the run."""
+        sys.path.insert(0, str(HERE.parent / "shards"))
+        import leak_check, verify_shards
+        shards, out, workers = self.output("shards"), self.output("leak"), self.stages["leak"].get("workers", 1)
+        try:
+            s = leak_check.check([shards], [shards], path(self.stages["shards"]["tokenizer"]), out, workers)
+        except leak_check.Refused as e:
+            raise Stop(f"leak: the leak check refused the run's shards: {e}")
+        written = set(verify_shards.summary_shards(load_json(shards / "shards_summary.json")))
+        self.check("leak: it checked every shard the shard stage wrote", set(s["shards"]) == written,
+                   f"{len(s['shards'])} shard(s) checked, {len(written)} written")
+        lk, sets = s["leaks"], s["sets"]
+        self.check("leak: no validation document is in a train shard (doc_id, tokens, H1 key of the decoded text)", s["passed"],
+                   f"{lk['pairs']} leaking pair(s): " + ", ".join(f"{x} {lk['by_level'][x]['pairs']}" for x in leak_check.LEVELS)
+                   + f"; {lk['validation_docs']} validation and {lk['train_docs']} train document(s); see {self.shown(out)}/leaks.csv")
+        return {"mode": "run", "command": [LEAK_CHECK, "--train", "<shards>", "--validation", "<shards>", "--out", "<run>/leak",
+                                           "--workers", str(workers)],
+                "code_sha256": s["settings"]["code_sha256"], "output": "leak",
+                "shard_list_sha256": {name: sets[name]["shard_list_sha256"] for name in sets},
+                "counts": {**{f"{name}_{k}": sets[name][k] for name in ("train", "validation") for k in ("shards", "docs", "tokens")},
+                           "leak_pairs": lk["pairs"], **{f"{x}_pairs": lk["by_level"][x]["pairs"] for x in leak_check.LEVELS}}}
 
     # --- the run ----------------------------------------------------------------------------------------------------
     def execute(self, start=None, to=None):
