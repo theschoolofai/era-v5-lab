@@ -1,6 +1,8 @@
-# Router balance (design task 4): confirm the fix at full length, 2 seeds, bf16
+# Router balance (design task 4): confirm the fix at full length, 2 seeds, bf16 (NOT REQUESTED)
 
-REQUEST FOR LEAD/TSAI REVIEW. No lead approval and no run result is claimed. Replaces the eight-arm request `jobs/2026-11-29-router-balance.md`: the Colab and Kaggle runs since then narrowed eight arms to one candidate.
+**NOT REQUESTED (30 Nov).** TSAI's re-review of #892: a GPU request may be at most 60 minutes, with a Run ID, Devices and what stops a stuck step; each run here is about 80 minutes, and the runs are below TSAI's protocol (49M to 100M parameters, 100M to 500M tokens, 2 seeds), so they would not back the proposal. TSAI does not fund runs of this size (05 Architecture, 30 Nov). Kept as the written plan of a check at dry run 2's size; the proposal (A4b+A7x, A4b+A7 the fallback) and the proposed test to TSAI's protocol are in `lab5/router_balance/README.md`.
+
+No lead approval and no run result is claimed. Replaces the eight-arm request `jobs/2026-11-29-router-balance.md`: the Colab and Kaggle runs since then narrowed eight arms to one candidate.
 
 > **Final (29 Nov, late):** the last T4 run is in; A4b+A7 is the only arm that passed every balance condition (test log section 8).
 ```text

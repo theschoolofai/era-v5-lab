@@ -227,3 +227,19 @@ Busiest share every 100 steps (%):
 **Warm-up.** A CPU check confirms it: run for 6 steps with the same seed and data, A2 and A3 give the same expert load in every layer at every step and the same losses (test log section 9), so A2's screen (47.3% at step 25) is A3's too. Setup: laptop CPU, dry run 2's model (176.4M), `--smoke --smoke-seq-len 64 --smoke-steps 6 --expert-load-every 1`, seed 1234, the 400-document training file and 30 held-out documents of section 2's checks; arms `gamma_high.yaml` (A2) and `fast_start.yaml` (A3).
 
 **Evenness per layer over time** for every arm: `lab5/router_balance/results/evenness_per_layer.svg` and the per-layer tables in `results/results.md`, both from `lab5/router_balance/charts.py` on the committed metrics. A0, A6 and A7 fall below 20% evenness (one expert at 5 times the even share) in every layer during the early collapse; A4b and A4b+A7 never do (lowest 20.2%, A4b, layer 5, step 255).
+
+## 10. A7 and A7x: where the masks differ (30 Nov)
+
+TSAI's re-review asked for "proposed solution, to be tested to TSAI's protocol". The proposal is A4b+A7x (Sourav Dhar's exact router-row mask) with A4b+A7 as the fallback, so two checks, with no new GPU run, say what of A4b+A7's result carries over.
+
+**Check 1, Kaggle metrics.** `python teams/05-architecture/jobs/evidence/2026-11-29-router-balance/kaggle-1221/low_load_counts.py` (output `kaggle-1221/low_load_counts.txt`). From the expert load logged every 5 steps over the full 1,221 steps: experts with exactly 1 or 2 tokens in a step, the only case where A7's 1e-6 threshold could hold a live router row. A4b+A7: 7 of 31,232 logged expert-steps (steps 210 to 345; five of them layer 4, expert 10, at steps 265 to 280). A7: 347; A0: 278; A6: 251.
+
+**Check 2, CPU.** `python teams/05-architecture/jobs/evidence/2026-11-29-router-balance/kaggle-1221/a7_a7x_shadow.py --tokenizer <p1536 tokenizer.json> --train-data <first 2,000 documents of the Colab training file> --heldout-data <30 held-out documents> --steps 60 --out <dir>` (report `kaggle-1221/a7_a7x_shadow_report.json`). Dry run 2's model at full size in fp32, 8 rows of 256 per step, seed 1234, 60 steps; A7 against A7x and A4b+A7 against A4b+A7x; at every Muon step every row each mask held, with expert load every step.
+
+| | A7 against A7x | A4b+A7 against A4b+A7x |
+|---|---|---|
+| Router rows of experts with no token (expert-layer-steps) | 1499: all held by A7; A7 also held 1 live row | 0 (A4b's window): the router masks never differ |
+| Head `tok_u` rows held per step by A7 (A7x: none) | 17,246 (126,983 of 131,072 at some step) | 16,506 (126,508 at some step) |
+| Loss gap, largest / mean of the last 10 steps | 0.105 / 0.036 | 0.016 / 0.007 |
+
+Reading: in A4b+A7x the routers behave as in A4b+A7; the difference is A7's freezing of rare units' head rows, so A4b+A7x's loss is untested. Rounding divergence between two runs was not measured separately. A CPU, 60-step check: it shows where the masks act, not how the runs end.
