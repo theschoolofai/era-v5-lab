@@ -11,6 +11,7 @@ equations written out in plain numpy. No reference source is copied; the referen
 | `kas_v2_fixture.json` | ids, bytes, tolerances, the sha256 of the npz, and two fingerprints of the full 131,072 x 2,048 code table (fp32 and bf16) |
 | `check_kas_v2_fixture.py` | the contract as numpy functions, and a checker that compares them (or your module) with the fixture |
 | `../../tests/test_kas_v2_fixture.py` | the same check in the test suite |
+| `kas_v2_dropmask.npz`, `.json`, `make_dropmask.py` | a second `keep` mask that drops 4 of the 48 rows, with its `logits_dropped`; derived from the pinned fixture by the contract arithmetic (seed 5), see "Vocabulary dropout" |
 
 Generator: `theschoolofai/era-v5-ke2` `code/experiments/make_kas_fixture.py` (private; it uses the reference library). The
 generator re-derives every array from `G`, `Phi`, the bytes and the parameters with plain numpy before writing:
@@ -61,6 +62,10 @@ path in float32 and agrees with the float64 equations to 9e-8 relative.
 own mask; nothing is shared across an optimizer step, and no state is kept. If a trainer recomputes the head in the
 backward pass (checkpointing, reversible stacks), derive the mask from the step so the recomputation sees the same one.
 The fixture carries one fixed `keep` and `logits_dropped` so the masking arithmetic can be tested without an RNG.
+That draw kept all 48 rows, so `logits_dropped` alone tests only the `1 / 0.95` rescaling. `kas_v2_dropmask.npz` adds a
+second `keep` (seed 5) that drops 4 rows (ids 33, 360, 72647, 79496; lengths 1, 2, 7, 9) with its `logits_dropped`,
+derived from the pinned arrays with the same arithmetic (`make_dropmask.py`); a dropped row loses exactly its correction
+term. The checker and the test use both masks. The pinned `kas_v2_fixture.npz` and its sha256 are unchanged.
 
 ## Tolerances
 
@@ -69,6 +74,7 @@ The fixture carries one fixed `keep` and `logits_dropped` so the masking arithme
 | `M_pos`, `K`, `E`, `logits` in float64 | 1e-10 absolute | 0, 0, 5e-17, 6e-16 |
 | `logits_f32` (fused fp32 path) vs float64 | 1e-5 of each row's largest `|logit|` | 9.3e-8 |
 | `logits_dropped` | 1e-10 absolute | 0 |
+| `logits_dropped` of `kas_v2_dropmask.npz` (4 rows dropped) | 1e-10 absolute | 0 |
 | full p1536 code table, fp32 and bf16 bit patterns | sha256 equal to the JSON | `--p1536-table` option |
 
 ## Run
