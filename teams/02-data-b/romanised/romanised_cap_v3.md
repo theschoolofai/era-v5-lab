@@ -18,6 +18,14 @@ command: [Rerun on corpus-v1](#rerun-on-corpus-v1).
   `ind-kn-fw2` `5b549129d9f39541` (4,584 tokens, Kannada with its IAST transliteration and an English translation).
   Cap share: kn 0.0311%, bn 0.0011%, every other language 0%. The cap is 1% per language, so **nothing is dropped**;
   both documents are kept and labelled `romanised`.
+- **Why so few.** Two in 273,114 is expected: every Indic pack is a one-language subset of its source, chosen by
+  language label upstream. FineWeb-2 subsets are chosen by its GlotLID label, per language and script (`hin_Deva`,
+  ...; `teams/02-data-b/mix/ke2_heldout_v1.md`, `teams/02-data-b/mix/word_cost_v1.md`). HPLT 3.0 comes from its
+  `sorted/hin_Deva` release and Sangraha from its per-language folders (`verified/<iso3>/`, `synthetic/<lang_Script>/`;
+  `teams/02-data-b/indic_sources_v1.md`). IndicCorp v2 is split by language upstream; how is not recorded in this repo.
+  TSAI's README of the sample-v0 download also says "Romanised Indic is not in v0". The cap guards against sources
+  added later. The detector's recall on known romanised documents is in
+  [Recall](#recall-on-known-romanised-documents).
 - **Code-mixed with English.** 6,648 documents (2.43%), 4,642,667 tokens (3.43%) have at least 10% of their words, and
   at least 5 words, in Latin letters outside romanised segments. Highest: mr 6.16% of tokens; lowest: bn 2.38%. Kept
   and labelled `code_mixed`.
@@ -31,8 +39,10 @@ command: [Rerun on corpus-v1](#rerun-on-corpus-v1).
 ## What the cap and the labels do, per language
 
 Every document gets one label in the column **`script_mix`**: `native`, `code_mixed`, `english_heavy`, `latin_other` or
-`romanised`. Romanised documents also get **`cap`** = `keep` or `drop`. Both are in `script_mix_labels.csv` (one row per
-document that is not `native`: `pack_id`, `doc_id`, `script_mix`, `n_tokens`, `cap`; ids and counts only).
+`romanised`. Romanised documents also get **`cap`** = `keep` or `drop`. Both are in `script_mix_labels.csv`, committed
+here: one row per document that is not `native` (6,985 rows: 6,648 `code_mixed`, 288 `english_heavy`, 47
+`latin_other`, 2 `romanised`), columns `pack_id`, `doc_id`, `script_mix`, `n_tokens`, `cap`; ids and counts only, no
+text. sha256 in [Files](#files).
 
 | lang | docs | tokens | romanised: kept docs (tokens) | romanised: dropped | cap share | code_mixed: docs, tokens (share of tokens) | english_heavy: docs, tokens (share) | latin_other: docs, tokens (share) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -184,6 +194,33 @@ romanised ones:
 - `romanised` (both): see [Result](#result). In `5b549129d9f39541` the romanised share (58%) also counts English words
   that share a segment with the IAST text.
 
+## Recall on known romanised documents
+
+The rule `cap_shards.py` uses (`doc_detector.decide`, word list), run once on the 100 labelled documents of
+`testset_100.csv` (#213, part 1): 52 a reader marked D2, 33 after `checked_labels.csv`, and 48 no reader marked.
+Command (0.5 s; it checks the packs against `packs_SHA256SUMS` and prints `21 packs match packs_SHA256SUMS; 100 test
+documents`):
+
+```bash
+python3 recall_testset.py --packs-dir <folder with the week-1 ind-* sample packs>
+```
+
+| level | labels | known D2 | flagged | true pos | false pos | missed | precision | recall |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| contains (a romanised segment) | readers | 52 | 25 | 25 | 0 | 27 | 100% | 48% |
+| contains (a romanised segment) | checked | 33 | 25 | 23 | 2 | 10 | 92% | 70% |
+
+- These are the word-list rows of `eval_v2.md`, reproduced with the same code.
+- At the majority level (the cap's rule, `script_mix` = `romanised`) 0 of the 100 documents are flagged; the highest
+  romanised word share is 35% (`ind-hi-indiccorp` `62707cd1ddf37b45`). No test document is labelled mostly romanised,
+  so this level has no recall to give (Gap). In review (#327), every week-1 document with more than half its words in
+  Latin letters was English, another language or broken text, apart from a Kannada phrasebook well under half
+  romanised; the closest case, `ind-te-fw2` `8cac6c338ccde963`, is about 40% romanised by a rough count
+  (`romanised_policy_v1.md`).
+- Most misses at the contains level are reader marks on English or names, or one or two romanised words in a title or
+  comment (`README.md`; every miss is listed in `eval_v1.md`). One or two words cannot make a document mostly
+  romanised, so these misses do not change the cap's count (Data B's reading, not measured).
+
 ## Compared with v2
 
 v2 is `romanised_token_share_v2.csv` (#481): `token_share.py` on the 22 week-1 diagnosis packs. Two steps in between
@@ -263,7 +300,9 @@ python3 cap_shards.py --shards-dir <corpus-v1 shards folder> --tokenizer <p1536 
 | file | what |
 |---|---|
 | `cap_shards.py` | labels and cap on the shards (or raw parts); uses `doc_detector.py` and `detector.py` |
-| `test_cap_shards.py` | 10 tests: labels, cap, byte map, segment tokens (`python3 test_cap_shards.py`) |
+| `test_cap_shards.py` | 18 tests: labels, cap, byte map, segment tokens, and `read_shard`'s refusals on tiny synthetic shards (wrong tokenizer, payload sha256, token count, document count, no EOS at a document end, a special id or an id outside the vocab inside a document) (`python3 test_cap_shards.py`) |
+| `recall_testset.py` | recall of the document decision on the known D2 documents of `testset_100.csv` |
 | `codemix_thresholds_v1.json` | every threshold of the labels and the cap |
 | `romanised_token_share_v3.csv` | per language: `token_share.py`'s columns and the cap result |
 | `codemix_share_v1.csv` | per pack, per language and all: documents and tokens of each label |
+| `script_mix_labels.csv` | every shard document that is not `native`: 6,985 rows (plus a header) of `pack_id`, `doc_id`, `script_mix`, `n_tokens`, `cap`; ids and counts only. sha256 `7699b9fb0f92af306d4eb36c888a580a8ad4184f11ceb4d4d8d09ab2f134f54e`. Written by the command in [What the cap and the labels do](#what-the-cap-and-the-labels-do-per-language); a rerun gives the same bytes |
