@@ -417,6 +417,10 @@ The runner never reimplements these. In **adopt** mode it checks the returned fo
 > [!IMPORTANT]
 > **`doc_id` alone is not a key.** In cleaned sample v0 (86 files, 1,432,552 rows), 22,773 doc_ids appear in two parts of the same pack and split. A document is found by **split + part + row** (apply) or **split + part + doc_id** (survivor loss), never by doc_id alone.
 
+### The corpus-v2 skip list (proposed)
+
+`corpus_v2_skip_list.csv` lists documents that TSAI has ruled out of the training inputs outside dedup's remove list. It holds the three source wiki pages of FLORES English sentences that G9 rated "translation-source" (TSAI on theschoolofai/era-v5-lab#1044, 30 Nov). Each row gives the pack, the doc_id, the FLORES+ item the document matches, and where it was found in sample v0 (each doc_id once there, in train). A doc_id alone is not a key, so the corpus-v2 run finds each document by its pack, its doc_id and the FLORES+ match (G9's `decontam_check.py --benchmarks flores200` flags it). No stage applies the list yet.
+
 ### Audit examples from the clean job
 
 The readers who sign off a pack need, for each rule, a few documents it acted on, before and after. The clean job keeps the list without slowing the run; a separate script builds the before and after.
