@@ -16,6 +16,11 @@ normalizer; BOS starts each document, EOS is not scored, no context crosses docu
 token windows of block_size tokens (bpb@tokwin). A pack is pooled bits / pooled bytes. A lane is pooled bits / pooled
 bytes over its packs (main), with the unweighted mean of its pack scores beside it.
 
+Checks built in (review of #1051): the reference comparison gives PASS/FAIL per row (ALL within ±0.001, the
+three-group mean and each group within ±0.002, scored tokens and bytes equal); the text modes count the documents
+whose stored text is not NFC (unicodedata.is_normalized), so the denominator rule is checked, not assumed;
+--shards checks the lane of every shard against the pack table and scores only --split (default validation).
+
 Examples (Git Bash, from a folder next to a lab checkout):
 
   # 1. plumbing test on CPU: random weights, 3 docs per pack. The numbers mean nothing.
@@ -51,6 +56,7 @@ import platform
 import sys
 import tempfile
 import time
+import unicodedata
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -58,6 +64,9 @@ LN2 = math.log(2)
 P1536_SHA256 = "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
 BYTE_TABLE = "teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz"
 PACK_TABLE = "teams/01-data-a/shards/pack_table.json"
+LIMIT_ALL, LIMIT_GROUP = 0.001, 0.002  # reference check: pooled and per group (agreed with Team 5, G5 00:26)
+GROUPS = (("three-group mean", "val/three_group_bpb"), ("english", "val/groups/english_bpb"),
+          ("code", "val/groups/code_bpb"), ("indic mean", "val/groups/indic_mean_bpb"))
 HARNESS05 = "teams/05-architecture/harness"
 
 
@@ -176,11 +185,22 @@ def read_docs(paths: list[Path], limit: int | None) -> list[dict]:
     return docs
 
 
+def non_nfc(texts) -> tuple[int, int]:
+    """Docs whose stored text is not NFC, and their UTF-8 bytes. metric_v1 divides by the bytes as stored, which
+    the lab's NFC-only cleaning rule should make NFC already; this checks it instead of assuming it."""
+    docs = size = 0
+    for text in texts:
+        if not unicodedata.is_normalized("NFC", text):
+            docs += 1
+            size += len(text.encode("utf-8"))
+    return docs, size
+
+
 SHARD_MAGIC, SHARD_VERSION, SHARD_HEADER = 20261025, 2, 1024
 
 
-def find_shards(folder: Path) -> dict[str, list[Path]]:
-    """Shard manifests (<shard_id>.json with a payload_uri) under folder, grouped by pack_id."""
+def find_shards(folder: Path, split: str | None = "validation") -> dict[str, list[Path]]:
+    """Shard manifests (<shard_id>.json with a payload_uri) of one split under folder, grouped by pack_id."""
     shards: dict[str, list[Path]] = {}
     for p in sorted(folder.rglob("*.json")):
         if "__MACOSX" in p.parts or p.name.startswith("._"):
@@ -189,7 +209,7 @@ def find_shards(folder: Path) -> dict[str, list[Path]]:
             j = json.loads(p.read_text(encoding="utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             continue
-        if isinstance(j, dict) and "payload_uri" in j and "shard_id" in j:
+        if isinstance(j, dict) and "payload_uri" in j and "shard_id" in j and (split is None or j.get("split") == split):
             shards.setdefault(j["pack_id"], []).append(p)
     return shards
 
@@ -287,6 +307,8 @@ def pooled(rows: list[dict]) -> dict:
         "bits": nats / LN2,
         "bpb_pooled": nats / LN2 / size,
         "bpb_pack_mean": math.fsum(r["bpb"] for r in rows) / len(rows),
+        **({"non_nfc_docs": sum(r["non_nfc_docs"] for r in rows), "non_nfc_bytes": sum(r["non_nfc_bytes"] for r in rows)}
+           if all("non_nfc_docs" in r for r in rows) else {}),
     }
 
 
@@ -308,11 +330,14 @@ def run_packs(t5, model, art, a, seq_len, amp) -> dict:
                 for d in docs:
                     f.write(json.dumps(d, ensure_ascii=False) + "\n")
             result, seconds, n = score_jsonl(t5, model, art, path, seq_len, a.device, amp)
+            bad_docs, bad_bytes = non_nfc(d["text"] for d in docs)
             row = {"pack": pack, "lane": lane_of[pack], **row_from(result, n, seconds),
+                   "non_nfc_docs": bad_docs, "non_nfc_bytes": bad_bytes,
                    "files": [{"path": p.relative_to(a.packs).as_posix(), "sha256": sha256_file(p)} for p in parts[pack]]}
             packs.append(row)
             print(f"[{i:2d}/{len(parts)}] {pack:24s} {row['docs']:5d} docs {row['scored_tokens']:9,d} tokens "
-                  f"{row['utf8_bytes']:11,d} bytes  bpb {row['bpb']:.4f}  ({seconds:.1f} s)", flush=True)
+                  f"{row['utf8_bytes']:11,d} bytes  bpb {row['bpb']:.4f}  non-NFC {bad_docs}  ({seconds:.1f} s)",
+                  flush=True)
 
     lanes = {}
     for lane in sorted({r["lane"] for r in packs}):
@@ -328,21 +353,34 @@ def lane_table(a) -> dict:
     return {r["pack_id"]: r["lane"] for r in rows_t}
 
 
+def check_lanes(pack: str, manifests: list[Path], expected: str | None) -> str:
+    """Every shard of a pack must carry the pack table's lane (or, for a pack outside the table, all the same lane)."""
+    lanes = {m.name: json.loads(m.read_text(encoding="utf-8")).get("capability_lane") for m in manifests}
+    if expected is not None:
+        bad = sorted(name for name, lane in lanes.items() if lane not in (None, expected))
+        if bad:
+            sys.exit(f"{pack}: lane differs from the pack table's {expected!r} in {', '.join(bad)}")
+        return expected
+    known = {lane for lane in lanes.values() if lane}
+    if len(known) != 1:
+        sys.exit(f"{pack}: not in the pack table, and its shards give lanes {sorted(known) or 'none'}")
+    return known.pop()
+
+
 def run_shards(t5, model, art, a, seq_len, amp) -> dict:
-    shards = find_shards(a.shards)
+    shards = find_shards(a.shards, a.split)
     if not shards:
-        sys.exit(f"no shard manifests under {a.shards}")
+        sys.exit(f"no {a.split} shard manifests under {a.shards}")
     lane_of = lane_table(a)
     packs = []
     for i, pack in enumerate(sorted(shards), 1):
+        lane = check_lanes(pack, shards[pack], lane_of.get(pack))
         ds = ShardWindows(shards[pack], art, seq_len, a.max_docs_per_pack)
         t0 = time.perf_counter()
         result = t5.evaluate(model, ds, 1, a.device, amp, max_batch_tokens=t5.EVAL_BATCH_TOKENS)
         seconds = time.perf_counter() - t0
-        lane = lane_of.get(pack) or ds.shards[0]["lane"]
-        if pack in lane_of and ds.shards[0]["lane"] not in (None, lane):
-            sys.exit(f"{pack}: shard lane {ds.shards[0]['lane']} differs from the pack table's {lane}")
-        row = {"pack": pack, "lane": lane, **row_from(result, ds.document_count, seconds), "shards": ds.shards}
+        row = {"pack": pack, "lane": lane, **row_from(result, ds.document_count, seconds),
+               "lane_checked_shards": len(shards[pack]), "shards": ds.shards}
         packs.append(row)
         print(f"[{i:2d}/{len(shards)}] {pack:24s} {row['docs']:5d} docs {row['scored_tokens']:9,d} tokens "
               f"{row['utf8_bytes']:11,d} bytes  bpb {row['bpb']:.4f}  ({seconds:.1f} s)", flush=True)
@@ -357,7 +395,20 @@ def run_reference(t5, model, art, a, seq_len, amp) -> dict:
         if key.startswith("val/slices/"):
             _, _, name, field = key.split("/", 3)
             slices.setdefault(name, {})[field] = value
-    out = {"all": row_from(result, n, seconds), "slices": slices,
+    slice_of = {}
+    for line in a.sources.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            r = json.loads(line)
+            slice_of[str(r["id"])] = r["slice"]
+    texts: dict[str, list[str]] = {}
+    for line in a.jsonl.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            r = json.loads(line)
+            texts.setdefault(slice_of.get(str(r["id"]), "?"), []).append(r["text"])
+    nfc = {name: dict(zip(("non_nfc_docs", "non_nfc_bytes"), non_nfc(t)), docs=len(t)) for name, t in texts.items()}
+    nfc_all = {k: sum(v[k] for v in nfc.values()) for k in ("docs", "non_nfc_docs", "non_nfc_bytes")}
+    out = {"all": {**row_from(result, n, seconds), **{k: nfc_all[k] for k in ("non_nfc_docs", "non_nfc_bytes")}},
+           "slices": slices, "nfc_by_slice": nfc,
            "groups": {k: v for k, v in result.items() if k.startswith("val/groups/") or k == "val/three_group_bpb"}}
     if a.reference_metrics:
         ref = None
@@ -368,18 +419,36 @@ def run_reference(t5, model, art, a, seq_len, amp) -> dict:
                     ref = r
         if ref is None:
             sys.exit(f"{a.reference_metrics}: no held-out row at step {a.reference_step}")
-        cmp = [{"slice": "ALL", "bpb": result["val/bpb"], "ref_bpb": ref["val/bpb"],
-                "tokens": result["val/scored_tokens"], "ref_tokens": ref["val/scored_tokens"],
+        cmp = [{"row": "ALL (pooled)", "kind": "all", "limit": a.limit_all, "bpb": result["val/bpb"],
+                "ref_bpb": ref["val/bpb"], "tokens": result["val/scored_tokens"], "ref_tokens": ref["val/scored_tokens"],
                 "bytes": result["val/utf8_bytes"], "ref_bytes": ref["val/utf8_bytes"]}]
+        for label, key in GROUPS:
+            cmp.append({"row": label, "kind": "group", "limit": a.limit_group, "bpb": result.get(key),
+                        "ref_bpb": ref.get(key)})
         for name, s in sorted(slices.items()):
             p = f"val/slices/{name}/"
-            cmp.append({"slice": name, "bpb": s["bpb"], "ref_bpb": ref.get(p + "bpb"),
+            cmp.append({"row": f"slice: {name}", "kind": "slice", "limit": None, "bpb": s["bpb"], "ref_bpb": ref.get(p + "bpb"),
                         "tokens": s["scored_tokens"], "ref_tokens": ref.get(p + "scored_tokens"),
                         "bytes": s["utf8_bytes"], "ref_bytes": ref.get(p + "utf8_bytes")})
+        judged = not a.random_init
         for c in cmp:
-            c["bpb_diff"] = None if c["ref_bpb"] is None else c["bpb"] - c["ref_bpb"]
+            c["bpb_diff"] = None if c["ref_bpb"] is None or c["bpb"] is None else c["bpb"] - c["ref_bpb"]
+            c["bpb_pass"] = (None if not judged or c["limit"] is None
+                             else c["bpb_diff"] is not None and abs(c["bpb_diff"]) <= c["limit"])
+            c["counts_pass"] = (None if "tokens" not in c
+                                else (c["tokens"], c["bytes"]) == (c["ref_tokens"], c["ref_bytes"]))
+        counts_ok = all(c["counts_pass"] for c in cmp if c["counts_pass"] is not None)
+        bpb_ok = all(c["bpb_pass"] for c in cmp if c["bpb_pass"] is not None)
+        slice_diffs = [abs(c["bpb_diff"]) for c in cmp if c["kind"] == "slice" and c["bpb_diff"] is not None]
+        if judged:
+            verdict = "PASS" if counts_ok and bpb_ok else "FAIL"
+        else:
+            verdict = ("COUNTS PASS" if counts_ok else "COUNTS FAIL") + " (random weights: bits per byte not judged)"
         out["reference"] = {"metrics": str(a.reference_metrics), "metrics_sha256": sha256_file(a.reference_metrics),
-                            "step": a.reference_step, "compare": cmp}
+                            "step": a.reference_step, "limits": {"all": a.limit_all, "group": a.limit_group},
+                            "compare": cmp, "max_slice_bpb_diff": max(slice_diffs) if slice_diffs else None,
+                            "verdict": verdict}
+        print(f"reference check against {a.reference_metrics} step {a.reference_step}: {verdict}", flush=True)
     return out
 
 
@@ -397,30 +466,49 @@ def markdown(doc: dict) -> str:
               f"weights: `{h['weights'].get('weights_sha256', 'random init')}`",
               f"- device {h['device']}, {h['precision']}, segmentation `{h['segmentation']}`, "
               f"max docs per pack: {h['max_docs_per_pack'] or 'all'}",
-              *([f"- bytes: docs.parquet n_raw_bytes (the text as stored); tokens: the shards' own"] if doc["mode"] == "shards" else []),
+              *([f"- bytes: docs.parquet n_raw_bytes (the text as stored); tokens: the shards' own; "
+                 f"lane checked on every shard; NFC: not checked here (shards hold tokens, not text)"]
+                if doc["mode"] == "shards" else []),
+              *([f"- text not in NFC: {doc['result']['all']['non_nfc_docs']:,} of {doc['result']['all']['docs']:,} docs "
+                 f"({doc['result']['all']['non_nfc_bytes']:,} bytes)"] if "non_nfc_docs" in doc["result"]["all"] else []),
               f"- wall time {h['seconds']:.1f} s, {h['tokens_per_second']:,.0f} scored tokens/s", ""]
     if doc["mode"] in ("packs", "shards"):
-        lines += ["| pack | lane | docs | UTF-8 bytes | scored tokens | bits | bpb |", "|---|---|---:|---:|---:|---:|---:|"]
+        nfc = "non_nfc_docs" in doc["result"]["all"]
+        extra, extra_rule = (" non-NFC docs |", "---:|") if nfc else ("", "")
+        lines += [f"| pack | lane | docs | UTF-8 bytes | scored tokens | bits | bpb |{extra}",
+                  f"|---|---|---:|---:|---:|---:|---:|{extra_rule}"]
         for r in doc["result"]["packs"]:
             lines.append(f"| {r['pack']} | {r['lane']} | {r['docs']:,} | {r['utf8_bytes']:,} | {r['scored_tokens']:,} "
-                         f"| {r['bits']:,.1f} | {r['bpb']:.4f} |")
-        lines += ["", "| lane | packs | docs | UTF-8 bytes | scored tokens | bits | bpb pooled (main) | pack mean |",
-                  "|---|---:|---:|---:|---:|---:|---:|---:|"]
+                         f"| {r['bits']:,.1f} | {r['bpb']:.4f} |" + (f" {r['non_nfc_docs']:,} |" if nfc else ""))
+        lines += ["", f"| lane | packs | docs | UTF-8 bytes | scored tokens | bits | bpb pooled (main) | pack mean |{extra}",
+                  f"|---|---:|---:|---:|---:|---:|---:|---:|{extra_rule}"]
         lanes = dict(doc["result"]["lanes"], ALL=doc["result"]["all"])
         for name, r in lanes.items():
             lines.append(f"| {name} | {r['packs']} | {r['docs']:,} | {r['utf8_bytes']:,} | {r['scored_tokens']:,} "
-                         f"| {r['bits']:,.1f} | {r['bpb_pooled']:.4f} | {r['bpb_pack_mean']:.4f} |")
+                         f"| {r['bits']:,.1f} | {r['bpb_pooled']:.4f} | {r['bpb_pack_mean']:.4f} |"
+                         + (f" {r['non_nfc_docs']:,} |" if nfc else ""))
     else:
         ref = doc["result"].get("reference")
         if ref:
-            lines += [f"Compared with `{ref['metrics']}` at step {ref['step']}.", "",
-                      "| slice | bpb | reference | difference | tokens | ref tokens | bytes | ref bytes |",
-                      "|---|---:|---:|---:|---:|---:|---:|---:|"]
+            def mark(v):
+                return "" if v is None else ("PASS" if v else "**FAIL**")
+
+            def f6(v, spec=".6f"):
+                return "" if v is None else format(v, spec)
+
+            lines += [f"Compared with `{ref['metrics']}` (sha256 `{ref['metrics_sha256'][:16]}…`) at step {ref['step']}. "
+                      f"Limits: ALL ±{ref['limits']['all']}, each group ±{ref['limits']['group']}; "
+                      "scored tokens and bytes must be equal.", "",
+                      "| row | bpb | reference | difference | limit | bpb result | tokens | ref tokens | bytes "
+                      "| ref bytes | counts |",
+                      "|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---|"]
             for c in ref["compare"]:
-                diff = "" if c["bpb_diff"] is None else f"{c['bpb_diff']:+.4f}"
-                ref_bpb = "" if c["ref_bpb"] is None else f"{c['ref_bpb']:.4f}"
-                lines.append(f"| {c['slice']} | {c['bpb']:.4f} | {ref_bpb} | {diff} | {c['tokens']:,} "
-                             f"| {num(c['ref_tokens'])} | {c['bytes']:,} | {num(c['ref_bytes'])} |")
+                limit = "" if c["limit"] is None else f"±{c['limit']}"
+                lines.append(f"| {c['row']} | {f6(c['bpb'])} | {f6(c['ref_bpb'])} | {f6(c['bpb_diff'], '+.6f')} "
+                             f"| {limit} | {mark(c['bpb_pass'])} | {num(c.get('tokens'))} | {num(c.get('ref_tokens'))} "
+                             f"| {num(c.get('bytes'))} | {num(c.get('ref_bytes'))} | {mark(c['counts_pass'])} |")
+            largest = ref["max_slice_bpb_diff"]
+            lines += ["", f"Largest slice difference: {f6(largest)}. **Verdict: {ref['verdict']}**"]
         else:
             lines += ["| slice | bpb | scored tokens | UTF-8 bytes |", "|---|---:|---:|---:|"]
             for name, s in sorted(doc["result"]["slices"].items()):
@@ -439,6 +527,9 @@ def parse(argv=None):
     ap.add_argument("--sources", type=Path, help="heldout_v1_sources.jsonl (reference mode)")
     ap.add_argument("--reference-metrics", type=Path, help="a run's metrics.jsonl to compare with (reference mode)")
     ap.add_argument("--reference-step", type=int, default=1221)
+    ap.add_argument("--limit-all", type=float, default=LIMIT_ALL, help="reference check: |bpb difference| for ALL")
+    ap.add_argument("--limit-group", type=float, default=LIMIT_GROUP, help="reference check: per group")
+    ap.add_argument("--split", default="validation", help="--shards: the manifests' split to score (default validation)")
     ap.add_argument("--repo", type=Path, help="your era-v5-lab checkout (Team 5's harness, byte table, pack table)")
     ap.add_argument("--model-config", type=Path, required=True, help="the run's manifest.json (its config.model)")
     ap.add_argument("--tokenizer", type=Path, required=True, help="frozen p1536 tokenizer.json")

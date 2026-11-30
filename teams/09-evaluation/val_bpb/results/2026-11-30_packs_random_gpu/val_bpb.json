@@ -1,17 +1,17 @@
 {
  "mode": "packs",
  "header": {
-  "command": "val_bpb.py --packs heldout_v0 --repo ../lab5_check --model-config dryrun2/manifest.json --tokenizer ../lab5_check/teams/03-tokenizer/release/tokenizer.json --random-init --device cuda --out out_test_gpu",
+  "command": "teams/09-evaluation/val_bpb/val_bpb.py --packs ../../week5/heldout_v0 --repo . --model-config ../../week5/dryrun2/manifest.json --tokenizer ../../lab5_check/teams/03-tokenizer/release/tokenizer.json --random-init --device cuda --out teams/09-evaluation/val_bpb/results/2026-11-30_packs_random_gpu",
   "metric": "metric_v1 (#971): summed -log2 p / UTF-8 bytes as stored; BOS start, no EOS, no cross-doc context",
   "segmentation": "bpb@tokwin (2048-token windows)",
-  "tokenizer": "..\\lab5_check\\teams\\03-tokenizer\\release\\tokenizer.json",
+  "tokenizer": "..\\..\\lab5_check\\teams\\03-tokenizer\\release\\tokenizer.json",
   "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
-  "byte_table": "D:\\ERA_V5\\Capstone\\lab5_check\\teams\\04-ke2\\results\\tables\\p1536-s0\\raw_table_P32.npz",
+  "byte_table": "D:\\ERA_V5\\Capstone\\team9\\era-v5-lab\\teams\\04-ke2\\results\\tables\\p1536-s0\\raw_table_P32.npz",
   "byte_table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
-  "model_config": "dryrun2\\manifest.json",
+  "model_config": "..\\..\\week5\\dryrun2\\manifest.json",
   "model_config_sha256": "7802ed8cb2a2bab855b0ff5263dd2cfa7bca04f4f59102348b019e5d3c1719e3",
-  "pack_table_sha256": "b655254123664e61a8e0ed021a028cf5ebbaafdb1d98d9ccabee87e4e604ac19",
-  "input": "heldout_v0",
+  "pack_table_sha256": "42bd8b470d6c36b83a60af276911197584d5db448f6eeeceeacfcb12e43b7bdf",
+  "input": "..\\..\\week5\\heldout_v0",
   "sources": null,
   "weights": {
    "random_init": true
@@ -22,8 +22,8 @@
   "torch": "2.13.0+cu126",
   "python": "3.14.4",
   "platform": "Windows-11-10.0.26200-SP0",
-  "seconds": 1041.6143985999997,
-  "tokens_per_second": 12004.967497383828
+  "seconds": 1062.8192676999997,
+  "tokens_per_second": 11765.450044070558
  },
  "result": {
   "packs": [
@@ -37,7 +37,9 @@
     "nll_nats": 4289447.483476877,
     "bits": 6188364.612565734,
     "bpb": 3.99299306659397,
-    "seconds": 29.56,
+    "seconds": 30.11,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/cadj-commits/Heldout/part-00000.parquet",
@@ -55,7 +57,9 @@
     "nll_nats": 4012742.0941536427,
     "bits": 5789163.119601854,
     "bpb": 4.195070058088636,
-    "seconds": 31.27,
+    "seconds": 31.68,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/cadj-notebooks/Heldout/part-00000.parquet",
@@ -73,7 +77,9 @@
     "nll_nats": 3838914.151861906,
     "bits": 5538382.409289633,
     "bpb": 4.037057313282323,
-    "seconds": 28.41,
+    "seconds": 28.64,
+    "non_nfc_docs": 1,
+    "non_nfc_bytes": 2924,
     "files": [
      {
       "path": "Cap1-packs/cadj-stackexchange/Heldout/part-00000.parquet",
@@ -91,7 +97,9 @@
     "nll_nats": 12689941.413666964,
     "bits": 18307715.54666881,
     "bpb": 4.799278248081245,
-    "seconds": 95.2,
+    "seconds": 95.14,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/code-cpp/Heldout/part-00000.parquet",
@@ -109,7 +117,9 @@
     "nll_nats": 11982200.854609251,
     "bits": 17286661.751880266,
     "bpb": 4.8765263602974285,
-    "seconds": 88.51,
+    "seconds": 88.64,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/code-go/Heldout/part-00000.parquet",
@@ -127,7 +137,9 @@
     "nll_nats": 9279490.132152319,
     "bits": 13387474.395634223,
     "bpb": 3.9848797213314993,
-    "seconds": 64.94,
+    "seconds": 65.83,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/code-java/Heldout/part-00000.parquet",
@@ -145,7 +157,9 @@
     "nll_nats": 10857199.27674818,
     "bits": 15663627.55450784,
     "bpb": 4.197643259507789,
-    "seconds": 78.11,
+    "seconds": 78.47,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/code-js-ts/Heldout/part-00000.parquet",
@@ -163,7 +177,9 @@
     "nll_nats": 9124079.812859774,
     "bits": 13163264.698687898,
     "bpb": 3.887781070223763,
-    "seconds": 70.73,
+    "seconds": 71.52,
+    "non_nfc_docs": 1,
+    "non_nfc_bytes": 15972,
     "files": [
      {
       "path": "Cap1-packs/code-python/Heldout/part-00000.parquet",
@@ -181,7 +197,9 @@
     "nll_nats": 11724403.851979256,
     "bits": 16914739.29462993,
     "bpb": 4.27277559502252,
-    "seconds": 86.02,
+    "seconds": 87.06,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/code-rust/Heldout/part-00000.parquet",
@@ -199,7 +217,9 @@
     "nll_nats": 7367431.398966789,
     "bits": 10628956.743379025,
     "bpb": 3.255786171376847,
-    "seconds": 58.25,
+    "seconds": 58.69,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/en-dclm/Heldout/part-00000.parquet",
@@ -217,7 +237,9 @@
     "nll_nats": 7559279.8065235615,
     "bits": 10905735.489563625,
     "bpb": 3.14613995370499,
-    "seconds": 58.65,
+    "seconds": 59.1,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/en-fineweb-edu/Heldout/part-00000.parquet",
@@ -235,7 +257,9 @@
     "nll_nats": 8665400.213252068,
     "bits": 12501529.914976925,
     "bpb": 3.1832978074032217,
-    "seconds": 67.39,
+    "seconds": 67.87,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/en-nemotroncc/Heldout/part-00000.parquet",
@@ -253,7 +277,9 @@
     "nll_nats": 7010051.180875778,
     "bits": 10113366.075027307,
     "bpb": 3.057152466680967,
-    "seconds": 48.11,
+    "seconds": 48.69,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/en-nemotroncc-synth/Heldout/part-00000.parquet",
@@ -271,7 +297,9 @@
     "nll_nats": 1020802.9481117725,
     "bits": 1472707.350965688,
     "bpb": 1.8858137001122852,
-    "seconds": 7.35,
+    "seconds": 7.39,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-bn-fw2/Heldout/part-00000.parquet",
@@ -289,7 +317,9 @@
     "nll_nats": 1111918.5403068066,
     "bits": 1604159.363973125,
     "bpb": 1.948710946407421,
-    "seconds": 8.29,
+    "seconds": 8.33,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-bn-sangraha-v/Heldout/part-00000.parquet",
@@ -307,7 +337,9 @@
     "nll_nats": 1568717.7433364391,
     "bits": 2263181.3088660063,
     "bpb": 1.6777852554032562,
-    "seconds": 13.02,
+    "seconds": 13.1,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-gu-fw2/Heldout/part-00000.parquet",
@@ -325,7 +357,9 @@
     "nll_nats": 710730.3244407177,
     "bits": 1025367.1144800275,
     "bpb": 1.358940901907704,
-    "seconds": 6.92,
+    "seconds": 6.98,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-hi-fw2/Heldout/part-00000.parquet",
@@ -343,7 +377,9 @@
     "nll_nats": 741361.2954685688,
     "bits": 1069558.264479522,
     "bpb": 1.3755102607598035,
-    "seconds": 7.54,
+    "seconds": 7.6,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-hi-hplt/Heldout/part-00000.parquet",
@@ -361,7 +397,9 @@
     "nll_nats": 719912.6892771721,
     "bits": 1038614.4666932134,
     "bpb": 1.3184201351320095,
-    "seconds": 6.52,
+    "seconds": 6.59,
+    "non_nfc_docs": 143,
+    "non_nfc_bytes": 166267,
     "files": [
      {
       "path": "Cap1-packs/ind-hi-indiccorp/Heldout/part-00000.parquet",
@@ -379,7 +417,9 @@
     "nll_nats": 774251.4324808121,
     "bits": 1117008.7020412437,
     "bpb": 1.4345139861343086,
-    "seconds": 8.25,
+    "seconds": 8.31,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-hi-sangraha-s/Heldout/part-00000.parquet",
@@ -397,7 +437,9 @@
     "nll_nats": 558301.2261228561,
     "bits": 805458.4102496724,
     "bpb": 1.3282888352831395,
-    "seconds": 5.48,
+    "seconds": 5.5,
+    "non_nfc_docs": 2,
+    "non_nfc_bytes": 12218,
     "files": [
      {
       "path": "Cap1-packs/ind-hi-sangraha-v/Heldout/part-00000.parquet",
@@ -415,7 +457,9 @@
     "nll_nats": 519409.17451667786,
     "bits": 749349.0402674413,
     "bpb": 1.5642005424505414,
-    "seconds": 3.96,
+    "seconds": 3.98,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-kn-fw2/Heldout/part-00000.parquet",
@@ -433,7 +477,9 @@
     "nll_nats": 506232.26390981674,
     "bits": 730338.7766806856,
     "bpb": 1.7265161512310156,
-    "seconds": 4.12,
+    "seconds": 4.14,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-kn-sangraha-s/Heldout/part-00000.parquet",
@@ -451,7 +497,9 @@
     "nll_nats": 477484.59588837624,
     "bits": 688864.6585890312,
     "bpb": 1.5995037048650051,
-    "seconds": 3.6,
+    "seconds": 3.61,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-kn-sangraha-v/Heldout/part-00000.parquet",
@@ -469,7 +517,9 @@
     "nll_nats": 1240782.3318543434,
     "bits": 1790070.5169889054,
     "bpb": 1.5243698103119174,
-    "seconds": 9.0,
+    "seconds": 9.02,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-ml-fw2/Heldout/part-00000.parquet",
@@ -488,6 +538,8 @@
     "bits": 678611.5996791574,
     "bpb": 1.381631094269683,
     "seconds": 4.05,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-mr-fw2/Heldout/part-00000.parquet",
@@ -505,7 +557,9 @@
     "nll_nats": 702473.7625861168,
     "bits": 1013455.4136376018,
     "bpb": 1.368946065930589,
-    "seconds": 6.12,
+    "seconds": 6.17,
+    "non_nfc_docs": 53,
+    "non_nfc_bytes": 448245,
     "files": [
      {
       "path": "Cap1-packs/ind-mr-sangraha-v/Heldout/part-00000.parquet",
@@ -523,7 +577,9 @@
     "nll_nats": 1331562.2251729965,
     "bits": 1921038.2188921554,
     "bpb": 1.5183384277346583,
-    "seconds": 10.59,
+    "seconds": 10.67,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-or-fw2/Heldout/part-00000.parquet",
@@ -541,7 +597,9 @@
     "nll_nats": 1143108.0927393436,
     "bits": 1649156.3765950925,
     "bpb": 2.1514093416256177,
-    "seconds": 10.79,
+    "seconds": 10.85,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-sa-fw2/Heldout/part-00000.parquet",
@@ -559,7 +617,9 @@
     "nll_nats": 382131.48980402946,
     "bits": 551299.2053077848,
     "bpb": 1.47446811637372,
-    "seconds": 2.91,
+    "seconds": 2.92,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-ta-fw2/Heldout/part-00000.parquet",
@@ -577,7 +637,9 @@
     "nll_nats": 622139.7806901932,
     "bits": 897557.976341489,
     "bpb": 1.5203802082853912,
-    "seconds": 5.15,
+    "seconds": 5.17,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-ta-sangraha-s/Heldout/part-00000.parquet",
@@ -595,7 +657,9 @@
     "nll_nats": 436938.1209683418,
     "bits": 630368.4602963688,
     "bpb": 1.486048643880631,
-    "seconds": 3.33,
+    "seconds": 3.34,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-ta-sangraha-v/Heldout/part-00000.parquet",
@@ -613,7 +677,9 @@
     "nll_nats": 443231.8939023018,
     "bits": 639448.455296674,
     "bpb": 1.6715902307913024,
-    "seconds": 3.44,
+    "seconds": 3.45,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-te-fw2/Heldout/part-00000.parquet",
@@ -631,7 +697,9 @@
     "nll_nats": 349735.160418272,
     "bits": 504561.18155994714,
     "bpb": 1.801450917075281,
-    "seconds": 2.92,
+    "seconds": 2.93,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-te-sangraha-s/Heldout/part-00000.parquet",
@@ -649,7 +717,9 @@
     "nll_nats": 483148.54106259346,
     "bits": 697036.0042037413,
     "bpb": 1.7176370384335105,
-    "seconds": 3.71,
+    "seconds": 3.72,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/ind-te-sangraha-v/Heldout/part-00000.parquet",
@@ -667,7 +737,9 @@
     "nll_nats": 4439168.277575016,
     "bits": 6404366.059729077,
     "bpb": 4.316992339009506,
-    "seconds": 35.66,
+    "seconds": 35.85,
+    "non_nfc_docs": 2,
+    "non_nfc_bytes": 5809,
     "files": [
      {
       "path": "Cap1-packs/math-finemath/Heldout/part-00000.parquet",
@@ -685,7 +757,9 @@
     "nll_nats": 2867283.300501108,
     "bits": 4136615.3984566885,
     "bpb": 3.6293772617340054,
-    "seconds": 23.35,
+    "seconds": 23.4,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0,
     "files": [
      {
       "path": "Cap1-packs/math-megamath/Heldout/part-00000.parquet",
@@ -703,7 +777,9 @@
     "nll_nats": 2065141.0938284397,
     "bits": 2979368.8148022997,
     "bpb": 3.4970348894941132,
-    "seconds": 17.24,
+    "seconds": 17.33,
+    "non_nfc_docs": 1,
+    "non_nfc_bytes": 52642,
     "files": [
      {
       "path": "Cap1-packs/sci-finepdfs/Heldout/part-00000.parquet",
@@ -721,7 +797,9 @@
     "nll_nats": 65657315.34201574,
     "bits": 94723483.24200897,
     "bpb_pooled": 4.346075230127002,
-    "bpb_pack_mean": 4.336480709077374
+    "bpb_pack_mean": 4.336480709077374,
+    "non_nfc_docs": 1,
+    "non_nfc_bytes": 15972
    },
    "code-adjacent": {
     "packs": 3,
@@ -731,7 +809,9 @@
     "nll_nats": 12141103.729492426,
     "bits": 17515910.141457222,
     "bpb_pooled": 4.071872815729194,
-    "bpb_pack_mean": 4.07504014598831
+    "bpb_pack_mean": 4.07504014598831,
+    "non_nfc_docs": 1,
+    "non_nfc_bytes": 2924
    },
    "english": {
     "packs": 4,
@@ -741,7 +821,9 @@
     "nll_nats": 30602162.599618196,
     "bits": 44149588.22294688,
     "bpb_pooled": 3.161140494490534,
-    "bpb_pack_mean": 3.1605940997915063
+    "bpb_pack_mean": 3.1605940997915063,
+    "non_nfc_docs": 0,
+    "non_nfc_bytes": 0
    },
    "indic": {
     "packs": 22,
@@ -751,7 +833,9 @@
     "nll_nats": 16314751.35007143,
     "bits": 23537210.866084572,
     "bpb_pooled": 1.5812539987715661,
-    "bpb_pack_mean": 1.583385196109036
+    "bpb_pack_mean": 1.583385196109036,
+    "non_nfc_docs": 198,
+    "non_nfc_bytes": 626730
    },
    "math": {
     "packs": 2,
@@ -761,7 +845,9 @@
     "nll_nats": 7306451.578076124,
     "bits": 10540981.458185766,
     "bpb_pooled": 4.018238764154306,
-    "bpb_pack_mean": 3.9731848003717554
+    "bpb_pack_mean": 3.9731848003717554,
+    "non_nfc_docs": 2,
+    "non_nfc_bytes": 5809
    },
    "science": {
     "packs": 1,
@@ -771,7 +857,9 @@
     "nll_nats": 2065141.0938284397,
     "bits": 2979368.8148022997,
     "bpb_pooled": 3.4970348894941132,
-    "bpb_pack_mean": 3.4970348894941132
+    "bpb_pack_mean": 3.4970348894941132,
+    "non_nfc_docs": 1,
+    "non_nfc_bytes": 52642
    }
   },
   "all": {
@@ -782,7 +870,9 @@
    "nll_nats": 134086925.69310236,
    "bits": 193446542.74548572,
    "bpb_pooled": 3.3111016752571545,
-   "bpb_pack_mean": 2.556954207795569
+   "bpb_pack_mean": 2.556954207795569,
+   "non_nfc_docs": 203,
+   "non_nfc_bytes": 704077
   }
  }
 }

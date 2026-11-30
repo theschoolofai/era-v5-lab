@@ -84,14 +84,15 @@ def write_packs(root: Path):
     (junk / "._part-00000.parquet").write_bytes(b"\x00\x05\x16\x07 mac metadata")
 
 
-def write_shards(root: Path, art, raw_extra=0, n_bytes_extra=0):
+def write_shards(root: Path, art, raw_extra=0, n_bytes_extra=0, texts_by_pack=None, lane=None, split="validation",
+                 index=0):
     """Shard-v1 files of TEXTS, tokenized with the stand-in. raw_extra/n_bytes_extra fake a normalizer."""
     import numpy as np
     import pyarrow as pa
     import pyarrow.parquet as pq
 
-    root.mkdir(parents=True)
-    for pack, texts in TEXTS.items():
+    root.mkdir(parents=True, exist_ok=True)
+    for pack, texts in (texts_by_pack or TEXTS).items():
         toks, idx, rows = [], [0], []
         for k, text in enumerate(texts):
             ids = art.encode(text) + [EOS]
@@ -101,13 +102,13 @@ def write_shards(root: Path, art, raw_extra=0, n_bytes_extra=0):
             rows.append({"doc_id": f"{pack}-{k}", "input_part": "p", "input_row": k, "n_tokens": len(ids),
                          "n_chars": len(text), "n_bytes": n + n_bytes_extra, "n_raw_bytes": n + raw_extra,
                          "lang_label": "x"})
-        sid = f"{pack}-validation-000000"
+        sid = f"{pack}-{split}-{index:06d}"
         head = np.zeros(256, dtype="<i4")
         head[:3] = [val_bpb.SHARD_MAGIC, val_bpb.SHARD_VERSION, len(toks)]
         (root / f"{sid}.bin").write_bytes(head.tobytes() + np.array(toks, dtype="<u4").tobytes())
         np.save(root / f"{sid}.idx.npy", np.array(idx, dtype=np.int64))
         pq.write_table(pa.Table.from_pylist(rows), root / f"{sid}.docs.parquet")
-        m = {"shard_id": sid, "pack_id": pack, "split": "validation", "eos_token_id": EOS,
+        m = {"shard_id": sid, "pack_id": pack, "split": split, "capability_lane": lane, "eos_token_id": EOS,
              "tokenizer_sha256": art.tokenizer_sha, "token_count": len(toks), "doc_count": len(texts)}
         for key, ext in (("payload", ".bin"), ("index", ".idx.npy"), ("sample_metadata", ".docs.parquet")):
             m[f"{key}_uri"] = sid + ext
@@ -115,13 +116,13 @@ def write_shards(root: Path, art, raw_extra=0, n_bytes_extra=0):
         (root / f"{sid}.json").write_text(json.dumps(m), encoding="utf-8")
 
 
-def run(tmp_path, art, monkeypatch, *args):
+def run(tmp_path, art, monkeypatch, *args, weights=("--random-init",)):
     config = tmp_path / "config.json"
     config.write_text(json.dumps({"config": {"model": TINY}}), encoding="utf-8")
     monkeypatch.setattr(val_bpb, "load_artifacts", lambda t5, a, m: art)
     out = tmp_path / f"out{len(list(tmp_path.glob('out*')))}"
     val_bpb.main([*args, "--repo", str(REPO), "--model-config", str(config), "--tokenizer", "unused",
-                  "--random-init", "--out", str(out)])
+                  *weights, "--out", str(out)])
     return json.loads((out / "val_bpb.json").read_text(encoding="utf-8"))
 
 
@@ -172,3 +173,91 @@ def test_shard_mode_rejects_n_bytes_that_do_not_match_the_tokens(tmp_path, art, 
     write_shards(tmp_path / "shards", art, n_bytes_extra=1)
     with pytest.raises(ValueError, match="n_bytes"):
         run(tmp_path, art, monkeypatch, "--shards", str(tmp_path / "shards"))
+
+
+def test_text_mode_counts_documents_that_are_not_nfc(tmp_path, art, monkeypatch):
+    texts = dict(TEXTS, **{"en-dclm": ["Plain ASCII text.", "Cafe\u0301 au lait"]})  # e + combining acute: not NFC
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    for pack, rows in texts.items():
+        d = tmp_path / "text" / pack / "Heldout"
+        d.mkdir(parents=True)
+        pq.write_table(pa.table({"doc_id": [f"{pack}-{k}" for k in range(len(rows))], "text": rows}), d / "p.parquet")
+    doc = run(tmp_path, art, monkeypatch, "--packs", str(tmp_path / "text"))
+    en = next(r for r in doc["result"]["packs"] if r["pack"] == "en-dclm")
+    assert (en["non_nfc_docs"], en["non_nfc_bytes"]) == (1, len("Cafe\u0301 au lait".encode("utf-8")))
+    assert doc["result"]["all"]["non_nfc_docs"] == 1
+    assert doc["result"]["lanes"]["code"]["non_nfc_docs"] == 0
+
+
+def test_shard_mode_checks_the_lane_of_every_shard(tmp_path, art, monkeypatch):
+    one = {"en-dclm": TEXTS["en-dclm"]}
+    write_shards(tmp_path / "shards", art, texts_by_pack=one, lane="english", index=0)
+    write_shards(tmp_path / "shards", art, texts_by_pack=one, lane="code", index=1)  # the second shard is wrong
+    with pytest.raises(SystemExit, match="validation-000001"):
+        run(tmp_path, art, monkeypatch, "--shards", str(tmp_path / "shards"))
+
+
+def test_shard_mode_scores_only_the_chosen_split(tmp_path, art, monkeypatch):
+    one = {"en-dclm": TEXTS["en-dclm"]}
+    write_shards(tmp_path / "shards", art, texts_by_pack=one, lane="english", split="validation")
+    write_shards(tmp_path / "shards", art, texts_by_pack={"en-dclm": ["train text " * 20]}, lane="english",
+                 split="train")
+    doc = run(tmp_path, art, monkeypatch, "--shards", str(tmp_path / "shards"))
+    assert doc["result"]["all"]["docs"] == len(TEXTS["en-dclm"])
+    assert doc["result"]["packs"][0]["lane_checked_shards"] == 1
+
+
+def write_mini_heldout(tmp_path):
+    """The shortest heldout_v1 doc of every slice, so Team 5's group metrics (en, code, every Indic slice) exist."""
+    data = REPO / "teams/05-architecture/heldout_v1/data"
+    docs = [json.loads(x) for x in (data / "heldout_v1.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+    srcs = [json.loads(x) for x in (data / "heldout_v1_sources.jsonl").read_text(encoding="utf-8").splitlines()
+            if x.strip()]
+    keep = sorted(min((i for i, s in enumerate(srcs) if s["slice"] == sl), key=lambda i: len(docs[i]["text"]))
+                  for sl in {s["slice"] for s in srcs})
+    jsonl, sources = tmp_path / "mini.jsonl", tmp_path / "mini_sources.jsonl"
+    jsonl.write_text("".join(json.dumps(docs[i], ensure_ascii=False) + "\n" for i in keep), encoding="utf-8")
+    sources.write_text("".join(json.dumps(srcs[i]) + "\n" for i in keep), encoding="utf-8")
+    return jsonl, sources
+
+
+def test_reference_mode_passes_and_fails_by_the_limits(tmp_path, art, monkeypatch):
+    import torch
+
+    jsonl, sources = write_mini_heldout(tmp_path)
+    first = run(tmp_path, art, monkeypatch, "--jsonl", str(jsonl), "--sources", str(sources))["result"]
+    assert first["all"]["non_nfc_docs"] >= 0 and set(first["nfc_by_slice"]) == set(first["slices"])
+
+    # a checkpoint of the same seeded model, and a "trainer" metrics row made from the first run
+    t5 = val_bpb.Team5(REPO)
+    __import__("importlib").import_module("week2.kas_v2")
+    torch.manual_seed(0)
+    model = t5.LanguageModel(TINY, art.bytes, art.lengths)
+    ckpt = tmp_path / "checkpoint.pt"
+    torch.save({"model": model.state_dict()}, ckpt)
+    row = {"step": 40, "val/bpb": first["all"]["bpb"], "val/scored_tokens": first["all"]["scored_tokens"],
+           "val/utf8_bytes": first["all"]["utf8_bytes"], **first["groups"]}
+    for name, s in first["slices"].items():
+        row.update({f"val/slices/{name}/{k}": v for k, v in s.items()})
+
+    def compare(ref_row):
+        metrics = tmp_path / "metrics.jsonl"
+        metrics.write_text(json.dumps({"step": 39, "loss": 1.0}) + "\n" + json.dumps(ref_row) + "\n", encoding="utf-8")
+        return run(tmp_path, art, monkeypatch, "--jsonl", str(jsonl), "--sources", str(sources),
+                   "--reference-metrics", str(metrics), "--reference-step", "40",
+                   weights=("--checkpoint", str(ckpt)))["result"]["reference"]
+
+    same = compare(row)
+    assert same["verdict"] == "PASS"
+    assert [c["row"] for c in same["compare"][:5]] == ["ALL (pooled)", "three-group mean", "english", "code",
+                                                       "indic mean"]
+    assert all(c["bpb_pass"] for c in same["compare"] if c["kind"] in ("all", "group"))
+
+    off = compare(dict(row, **{"val/bpb": row["val/bpb"] + 0.0015,
+                               "val/groups/code_bpb": row["val/groups/code_bpb"] + 0.0015}))
+    by = {c["row"]: c for c in off["compare"]}
+    assert off["verdict"] == "FAIL"
+    assert by["ALL (pooled)"]["bpb_pass"] is False  # 0.0015 > 0.001
+    assert by["code"]["bpb_pass"] is True  # 0.0015 <= 0.002
