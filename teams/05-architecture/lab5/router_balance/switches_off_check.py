@@ -7,10 +7,16 @@ PR adds left at their defaults, and prints the exact losses (as float hex) and a
 
 Run it once with main's harness and once with this branch's: the two outputs must be identical. The values from main
 are kept in tests/data/switches_off_main.json and checked by tests/test_router_switches_off.py.
+
+The exact values depend on the PyTorch version, the OS and the CPU. tests/test_router_switches_off.py therefore runs this
+script on the harness and configs of main before #892 merged (a checkout of 6bb1e523, from git) and on this tree's, and
+compares the two. The data file keeps one stored entry per environment (the "environment" string this script prints)
+for a checkout without git history; to add one, run this script on 6bb1e523's harness and configs and add its output.
 """
 import hashlib
 import json
 from pathlib import Path
+import platform
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -21,6 +27,11 @@ import torch
 
 TEAM = Path(__file__).resolve().parents[2]
 STEPS = 4
+
+
+def environment():
+    """What the exact values depend on besides the code: the OS, the CPU type and the PyTorch version."""
+    return f"{platform.system()} {platform.machine()}, PyTorch {torch.__version__}"
 
 
 def fixture_cfg(load_runtime, load, merge, configs):
@@ -60,7 +71,7 @@ def run(harness, configs=TEAM / "configs"):
     for k in sorted(state):
         h.update(k.encode())
         h.update(state[k].detach().cpu().contiguous().numpy().tobytes())
-    return {"steps": STEPS, "losses_hex": losses, "weights_sha256": h.hexdigest()}
+    return {"environment": environment(), "steps": STEPS, "losses_hex": losses, "weights_sha256": h.hexdigest()}
 
 
 if __name__ == "__main__":

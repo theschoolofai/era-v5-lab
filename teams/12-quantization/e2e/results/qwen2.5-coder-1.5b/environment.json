@@ -1,0 +1,72 @@
+{
+ "started": "2026-11-30T06:31:36",
+ "platform": "kaggle",
+ "output_dir": "/kaggle/working/eval_mini_out",
+ "run_by": "SomaKorada07",
+ "notebook_version": "e2e-4fb944ce3721",
+ "settings": {
+  "LIMIT": null,
+  "FORMATS": [
+   "bf16",
+   "Q8_0",
+   "Q6_K",
+   "Q5_K_M",
+   "Q4_K_M"
+  ],
+  "BASE": "bf16",
+  "MODEL": "Qwen/Qwen2.5-Coder-1.5B",
+  "REVISION": "df3ce67c0e24480f20468b6ef2894622d69eb73b",
+  "LLAMA_TAG": "b11669",
+  "LLAMA_CPP_PYTHON": "0.3.36",
+  "BF16_FALLBACK_GPU_LAYERS": 12
+ },
+ "python": "3.13.16",
+ "formats": {
+  "bf16": {
+   "gpu_layers": -1,
+   "gguf_bytes": 3093668832,
+   "wall_clock_s": 3707,
+   "finished": "2026-11-30T08:04:55"
+  },
+  "Q8_0": {
+   "gpu_layers": -1,
+   "gguf_bytes": 1646572512,
+   "wall_clock_s": 1914,
+   "finished": "2026-11-30T08:36:58"
+  },
+  "Q6_K": {
+   "gpu_layers": -1,
+   "gguf_bytes": 1329259488,
+   "wall_clock_s": 1911,
+   "finished": "2026-11-30T09:09:06"
+  },
+  "Q5_K_M": {
+   "gpu_layers": -1,
+   "gguf_bytes": 1181570016,
+   "wall_clock_s": 1904,
+   "finished": "2026-11-30T09:41:06"
+  },
+  "Q4_K_M": {
+   "gpu_layers": -1,
+   "gguf_bytes": 1042568160,
+   "wall_clock_s": 1909,
+   "finished": "2026-11-30T10:13:10"
+  }
+ },
+ "gpu": "Tesla T4, 15360 MiB, 580.178.04\nTesla T4, 15360 MiB, 580.178.04",
+ "cuda_arch": [
+  "75"
+ ],
+ "packages": {
+  "python": "3.13.16",
+  "llama_cpp_python": "0.3.36",
+  "lm_eval": "0.4.13",
+  "datasets": "5.1.0",
+  "gpu_offload": true,
+  "torch_visible": false,
+  "transformers_visible": false
+ },
+ "bf16_gguf_bytes": 3093668832,
+ "guard_overrides": {},
+ "finished": "2026-11-30T10:13:25"
+}

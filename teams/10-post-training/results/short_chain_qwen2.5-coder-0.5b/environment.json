@@ -1,0 +1,30 @@
+{
+ "started": "2026-11-30T10:56:17",
+ "run_by": "SomaKorada07",
+ "notebook_version": "072517796d06",
+ "gpu": "Tesla T4, 15360 MiB\nTesla T4, 15360 MiB",
+ "g10_repo": "https://github.com/saitej123/era-v5-lab",
+ "g10_ref": "g10-week5-post-training",
+ "g10_commit": "08092b4f7608e002b4e1bd08f2dfb49496f8781c",
+ "smoke": false,
+ "settings": {
+  "MODEL": "Qwen/Qwen2.5-Coder-0.5B",
+  "REVISION": "8123ea2e9354afb7ffcc6c8641d1b2f5ecf18301",
+  "DOLLY_REVISION": "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a",
+  "WIKITEXT_REVISION": "b08601e04326c79dfdd32d625aee71d232d685c3",
+  "SEED": 1,
+  "N_TRAIN": 2000,
+  "N_EVAL": 200,
+  "MAX_TOKENS": 512,
+  "STEPS": 150,
+  "BATCH": 8,
+  "MICRO_TOKENS": 2048,
+  "RL_STEPS": 30
+ },
+ "packages": {
+  "torch": "2.11.0+cu126",
+  "cuda": true,
+  "transformers": "4.57.6"
+ },
+ "finished": "2026-11-30T11:21:36"
+}
