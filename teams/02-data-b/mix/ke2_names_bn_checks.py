@@ -349,11 +349,30 @@ STRUCTURE_CLASSES = {"road", "street", "museum", "building", "residential buildi
                      "railway station", "metro station", "station located on surface", "airport", "amusement park",
                      "astronomical observatory", "venue", "official residence", "tower", "monument", "Mughal gardens", "palace",
                      "stepwell"}
-STRUCTURE_RE = re.compile(r"\b(road|street|museum|buildings?|dam|barrage|mausoleum|station|airport|aerodrome|amusement park|"
-                          r"observatory|venue|residence|tower|monument|palace|stepwell|skyscraper|built structure|"
-                          r"stadium|arena|pitch|cricket (field|ground)|sports complex|"
-                          r"Mughal gardens|gateways?|gates?|city walls?|walls?|forts?|fortress(es)?|fortifications?|castles?|minarets?|"
-                          r"market crosses|market cross|buttercross|cathedrals?)\b", re.I)
+# Religious buildings are structures (TSAI's review of 30 Nov 2026 on #969, which overrides the parity with #1013, whose PLACE_RE
+# keeps them): mosque, masjid, temple (also "temple complex"), mandir, church, chapel, cathedral, basilica, shrine, tomb, mausoleum,
+# dargah, gurdwara, synagogue, pagoda, monastery, matha, stupa and vihara.
+_STRUCTURE_WORDS = (r"road|street|museum|buildings?|dam|barrage|mausoleum|station|airport|aerodrome|amusement park|"
+                    r"observatory|venue|residence|tower|monument|palace|stepwell|skyscraper|built structure|"
+                    r"stadium|arena|pitch|cricket (field|ground)|sports complex|"
+                    r"Mughal gardens|gateways?|gates?|city walls?|walls?|forts?|fortress(es)?|fortifications?|castles?|minarets?|"
+                    r"market crosses|market cross|buttercross|cathedrals?|"
+                    r"highways?|abbeys?|concentration camps?|separation barriers?|cordons?")
+_RELIGIOUS_WORDS = (r"mosques?|masjids?|temples?|temple complex(es)?|mandirs?|churche?s?|chapels?|basilicas?|shrines?|tombs?|"
+                    r"mausoleums?|dargahs?|gurdwaras?|synagogues?|pagodas?|monaster(y|ies)|mathas?|stupas?|viharas?")
+# The class QIDs of the structure classes of #972 (the English R4, teams/01-data-a/ke2/names_en.py, NOT_PLACE), matched on the
+# P31 class QIDs of the cache (direct P31 only: #972 uses P31/P279*, which this cache does not hold, so a subclass is caught by its
+# label words above instead): building, road, highway, dam, museum, railway station, station, airport, religious building, mosque,
+# abbey, monument, tower, castle, castle ruin, fortification, fortress, fort, city gate, wall, separation barrier, cordon,
+# concentration camp, destroyed building or structure; built structure (Q811979), which #972 names in its text and in its NOT_ORG
+# but not in its NOT_PLACE tuple; and, from its NOT_PLACE, a human, a ministry, a titular see, a military base
+# and an ecclesiastical district (dioceses and eparchies).
+STRUCTURE_QIDS = frozenset("Q41176 Q34442 Q269949 Q12323 Q33506 Q55488 Q12819564 Q1248784 Q24398318 Q32815 Q160742 Q4989906 Q12518 "
+                           "Q23413 Q17715832 Q57821 Q57831 Q1785071 Q82117 Q42948 Q27627826 Q1784293 Q152081 Q19860854 Q811979".split())
+NOT_PLACE_QIDS = STRUCTURE_QIDS | frozenset("Q5 Q192350 Q15217609 Q245016 Q1492823".split())
+STRUCTURE_BASE_RE = re.compile(r"\b(" + _STRUCTURE_WORDS + r")\b", re.I)
+RELIGIOUS_RE = re.compile(r"\b(" + _RELIGIOUS_WORDS + r")\b", re.I)
+STRUCTURE_RE = re.compile(r"\b(" + _STRUCTURE_WORDS + "|" + _RELIGIOUS_WORDS + r")\b", re.I)
 # #1013 NOT_PLACE_RE, as is
 NOT_PLACE_RE = re.compile(
     r'architect|style|culture|history|geography|cuisine|\bart\b|music|dance|literature|university|college|school|institut|academ|diocese|archdiocese|statue|sculpture|battle|war\b|siege|murder|massacre|killing|accident|derailment|post office|court|council|society|organi[sz]ation|association|company|business|enterprise|publish|festival|holiday|award|fire\b|election|language|dialect|cattle|breed|power station|refinery|factory|project|scheme|program|party|newspaper|periodical|magazine|film|book|religion|buddhism|jainism|hinduism|deity|team|club|ethnic|caste|tribe|dynasty|event|disaster|proposed|time zone|calendar|board\b|agency|research|library|hospital|bank|broadcast|radio|rapid transit|monorail|railway line|aerial lift|restaurant|shopping|market|congress|convention|protest|ritual|prayer|celebration|population|singer|instrument|cultivar|tree\b|farming|list article|movement|proposition|ministry|committee|governing body|service',
@@ -378,12 +397,13 @@ PLACE_EXTRA_RE = re.compile(
 # PLACE_EXTRA_RE holds geographic features (seas, plateaus, trenches, islets, ...), administrative units, states and countries,
 # and a few place-like classes (tourist attraction, tourist destination, botanical and urban gardens, safari park). "country", "nation"
 # and "quarter" are whole class words, so "country house", "religious denomination" and "headquarters" are not places. Structures (gate, city wall, fort, castle,
-# minaret, tower, cathedral, market cross, kasbah, dzong, ...) are not here: STRUCTURE_RE drops them. #1013 keeps mosques, temples,
-# churches, tombs and monasteries (they are in its PLACE_RE and not in its STRUCTURE_CLASSES), and so does the gate here; a bare
-# "shrine" is in neither list, so it is no place class.
+# minaret, tower, cathedral, market cross, kasbah, dzong, ...) are not here: STRUCTURE_RE drops them. Religious buildings (mosque,
+# temple, church, shrine, tomb, ...) are structures too, following TSAI's review of 30 Nov 2026 on #969; this differs from #1013,
+# whose PLACE_RE keeps mosques, temples, churches, tombs and monasteries and whose STRUCTURE_CLASSES do not list them.
 # added for the Bengali data (Rajiv's list of non-place rows): brothel, power plant, madrasa, international body, trade union
 NOT_PLACE_EXTRA = re.compile(r"brothel|power plant|nuclear|madrasa|madrassa|seminary|kindergarten|intergovernmental|"
-                             r"\binternational\b.*\b(body|treaty)\b|trade union|labou?r union|student union", re.I)
+                             r"\binternational\b.*\b(body|treaty)\b|trade union|labou?r union|student union|ecclesiastical district|eparch\w*|titular see|military base|naval base|air base|"
+                             r"\bfestival\b|\bfair\b|carnival|recurring (\w+ )?event|annual event|\borgani[sz]ation\b|non-?profit|\bsociety\b", re.I)
 # class labels that hold a word of the lists but are places: a college town, a union council of Bangladesh, a market town
 PLACE_LABEL_OK = re.compile(r"college town|university town|union council|market town|municipal council|city council|"
                             r"school district|sacred place|marketplace town|cultural region", re.I)
@@ -414,7 +434,7 @@ DESC_PLACE_RE = re.compile(
     r"suburb|\blake\b|\bpond\b|\briver\b|stream|\bcanal\b|waterfall|\bcave\b|forest|\bisland\b|mountain|\bhill\b|"
     r"archaeological site|\bpark\b|district|municipality|\bregion\b|\barea\b|beach|\bbay\b|valley|\bhaor\b|\bbeel\b|"
     r"wetland|\bplain\b|\bcape\b|\bdesert\b|\bdivision\b|\bprovince\b|\bcountry\b|\bstate\b|\bcounty\b|\bcommune\b|"
-    r"\bmahalla\b|\bvillages?\b|historical site|pilgrimage|heritage site|\btemple\b|\bmosque\b|monastery", re.I)
+    r"\bmahalla\b|\bvillages?\b|historical site|pilgrimage|heritage site", re.I)
 
 
 def desc_is_place(desc):
@@ -426,7 +446,18 @@ def desc_is_place(desc):
     return bool(DESC_PLACE_RE.search(first)) and not NOT_PLACE_RE.search(first)
 
 
-def place_ok(classes, desc=""):
+# a description that begins with an event or an organisation (up to its first "in", "of", ...) is no place: a festival held at a temple,
+# a temple society
+EVENT_ORG_DESC_RE = re.compile(r"^\W*(\w+ ){0,2}(festival|fair|carnival|mela|pooram|jatra|society|organi[sz]ation|association|club)\b", re.I)
+
+
+def desc_is_event_or_org(desc):
+    d = desc or ""
+    first = re.split(r"\b(?:in|of|at|near|on|under|from)\b", d, maxsplit=1)[0]
+    return bool(EVENT_ORG_DESC_RE.search(first))
+
+
+def place_ok(classes, desc="", qids=()):
     """#1013's gate, kept: a place item needs at least one P31 class that is a place class (PLACE_RE or an added unit, and
     no NOT_PLACE_RE word), and none of its classes may be a structure or extra class (road, street, dam, museum, building,
     station, airport, tower, monument, palace, mausoleum, venue, power plant, brothel, ...). A class that is in no list (a
@@ -434,13 +465,15 @@ def place_ok(classes, desc=""):
     a place; one with only 'college' does not. An item with no P31 passes only if its English description names a place."""
     labels = list(classes)
     if not labels:
-        return desc_is_place(desc)
-    if any(class_is_hard_not_place(c) for c in labels):
+        return desc_is_place(desc)  # (an item with no P31 has no class QID either)
+    if desc_is_event_or_org(desc) or any(class_is_hard_not_place(c) for c in labels) or NOT_PLACE_QIDS & set(qids or ()):
         return False
     return any(class_is_place(c) for c in labels)
 
 
-PLACE_KINDS = [("structure", STRUCTURE_RE),
+PLACE_KINDS = [("event_or_organisation", re.compile(r"festival|\bfair\b|carnival|recurring|annual event", re.I)),
+               ("structure", STRUCTURE_BASE_RE),
+               ("religious_building", RELIGIOUS_RE),
                ("education", re.compile(r"universit|college|school|institut|academ|madrasa|madrassa|seminary|educational|library", re.I)),
                ("language", re.compile(r"language|dialect", re.I)),
                ("geography_of", re.compile(r"geography", re.I)),
@@ -537,7 +570,7 @@ def pair_failures(p, wd, first_seen):
         out.append("regnal_number")
     if first_seen.get((bn, la), p["id"]) != p["id"]:
         out.append("duplicate")
-    if ty == "place" and not place_ok(info["classes"], info["desc"]):
+    if ty == "place" and not place_ok(info["classes"], info["desc"], info.get("qids", ())):
         out.append("not_a_place")
     if ty in ("event", "place") and crime_event(info["classes"]):
         out.append("crime_event")
@@ -578,9 +611,11 @@ def load_screen(cache):
     wd = {}
     for f in sorted(Path(cache).glob("p31_*.json")):
         for b in json.loads(f.read_text(encoding="utf-8"))["results"]["bindings"]:
-            e = wd.setdefault(b["item"]["value"].rsplit("/", 1)[1], {"classes": [], "desc": ""})
+            e = wd.setdefault(b["item"]["value"].rsplit("/", 1)[1], {"classes": [], "desc": "", "qids": []})
             if "cl" in b and b["cl"]["value"] not in e["classes"]:
                 e["classes"].append(b["cl"]["value"])
+            if "c" in b and b["c"]["value"].rsplit("/", 1)[1] not in e["qids"]:
+                e["qids"].append(b["c"]["value"].rsplit("/", 1)[1])
             if "d" in b:
                 e["desc"] = b["d"]["value"]
     return wd

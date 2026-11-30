@@ -1,7 +1,7 @@
 {
- "rows": 12024,
- "bytes": 1086788,
- "sha256": "2742d0905496d4b3a08173496dc541b1117071af6607672c5d04a3e5bd9d3535",
+ "rows": 11974,
+ "bytes": 1082494,
+ "sha256": "eea17297a48e3e24068a85ba71f83a133fb9aac3a75fc4f9e4c0d7b5a725990c",
  "pool_entities": {
   "person": 61524,
   "org": 7502,
@@ -31,7 +31,7 @@
   "picked": 3000
  },
  "bengali_forms_seen_in_sample": 1608,
- "bengali_forms_unseen_in_sample": 4404,
+ "bengali_forms_unseen_in_sample": 4379,
  "pairs_before_checks": {
   "event": 53,
   "name_word": 3000,
@@ -44,14 +44,14 @@
   "name_word": 2991,
   "org": 542,
   "person": 1790,
-  "place": 686
+  "place": 661
  },
  "pairs_dropped": {
   "event": 50,
   "name_word": 9,
   "org": 458,
   "person": 210,
-  "place": 1261
+  "place": 1286
  },
  "failed_checks_pairs_by_type": {
   "translated_word": {
@@ -91,7 +91,7 @@
    "person": 1
   },
   "not_a_place": {
-   "place": 663
+   "place": 833
   },
   "crime_event": {
    "event": 16
@@ -108,13 +108,14 @@
   }
  },
  "not_a_place_by_kind_pairs": {
-  "education": 101,
+  "education": 100,
   "geography_of": 10,
   "language": 13,
   "no_p31": 14,
-  "organisation_or_other": 123,
+  "organisation_or_other": 119,
   "power_plant": 3,
   "rapid_transit": 11,
+  "religious_building": 175,
   "restaurant_shopping_brothel": 22,
   "structure": 366
  },
@@ -134,8 +135,8 @@
  },
  "dropped_log": {
   "file": "ke2_names_bn_v1_dropped.csv",
-  "rows": 1988,
-  "sha256": "15bf2926b0d67cf3608495b9105550ec3624b446a70b72282260895f40a4aea5"
+  "rows": 2013,
+  "sha256": "f470b1191800c320bbee043018fdadb3ba3778feb1ba548a378064764016180e"
  },
  "seed": 20261129,
  "inputs": {

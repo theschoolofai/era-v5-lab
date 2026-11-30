@@ -381,9 +381,11 @@ def wikidata_screen(cache, ids):
         name = f"p31_{k // SCREEN_BATCH:03d}"
         rows, shas[name] = cached(cache, name, p31_query(ids[k:k + SCREEN_BATCH]), QLEVER)
         for b in rows:
-            e = wd.setdefault(b["item"]["value"].rsplit("/", 1)[1], {"classes": [], "desc": ""})
+            e = wd.setdefault(b["item"]["value"].rsplit("/", 1)[1], {"classes": [], "desc": "", "qids": []})
             if "cl" in b and b["cl"]["value"] not in e["classes"]:
                 e["classes"].append(b["cl"]["value"])
+            if "c" in b and b["c"]["value"].rsplit("/", 1)[1] not in e["qids"]:
+                e["qids"].append(b["c"]["value"].rsplit("/", 1)[1])
             if "d" in b:
                 e["desc"] = b["d"]["value"]
     missing = [q for q in ids if q not in wd]

@@ -2,7 +2,7 @@
  "date": "2026-11-30",
  "status": "rerun on this CSV (the checked file)",
  "csv": "ke2_names_bn_v1.csv",
- "csv_sha256": "2742d0905496d4b3a08173496dc541b1117071af6607672c5d04a3e5bd9d3535",
+ "csv_sha256": "eea17297a48e3e24068a85ba71f83a133fb9aac3a75fc4f9e4c0d7b5a725990c",
  "runner": "teams/01-data-a/spec_v1/run_f2.py",
  "run_f2_py_sha256": "1651b3725357b2a2b684fda6a047cc5697c1331d1b43bb242712f422403af040",
  "set": "G9 fingerprints v2",
@@ -11,15 +11,15 @@
   {
    "name": "rows",
    "what": "one doc per CSV row: doc_id <row>:<id>:<script>, text = name",
-   "input_sha256": "bdb7ebbedb1fedc97de3f4feaabca5b46eeaee9458f6678f6e623f2d1535e87e",
-   "rows": 12024,
-   "kept": 12024,
+   "input_sha256": "36f36ac4fb9978c2e75144bbb42f387667de547059bd5030c998c6e473745734",
+   "rows": 11974,
+   "kept": 11974,
    "dropped_by_f2": 0
   },
   {
    "name": "whole_file",
    "what": "the whole CSV file as one doc",
-   "input_sha256": "439c12d1160e81ea67ca2e9b4f93eef2879aeb375b0929d911cffd1df53dfe21",
+   "input_sha256": "bda2b582ce5026603fb34bcbe498659dbbfa91a78d24d592120172791709ce07",
    "rows": 1,
    "kept": 1,
    "dropped_by_f2": 0

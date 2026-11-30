@@ -48,8 +48,9 @@ def write_screen_cache(cache, info):
         for k, c in enumerate(classes or [None]):
             b = {"item": {"value": f"http://www.wikidata.org/entity/{qid}"}}
             if c:
-                b["c"] = {"value": f"http://www.wikidata.org/entity/Q{9000 + k}"}
-                b["cl"] = {"value": c}
+                label, cq = c if isinstance(c, tuple) else (c, f"Q{9000 + k}")          # a class may come with its own QID
+                b["c"] = {"value": f"http://www.wikidata.org/entity/{cq}"}
+                b["cl"] = {"value": label}
             if desc:
                 b["d"] = {"value": desc}
             rows.append(b)
@@ -400,6 +401,16 @@ class WikidataAndMain(unittest.TestCase):
         self.assertIn("train:ben1", ids)
         self.assertEqual(summary["failed_checks_pairs_by_type"]["duplicate"], {"person": 1})
 
+    def test_a_structure_class_qid_in_the_cache_drops_a_place_row(self):
+        answers = dict(ANSWERS)
+        answers["place"] = ANSWERS["place"] + [binding("Q70", "রংপুর", "Rangpur", 5), binding("Q71", "খুলনা", "Khulna", 5)]
+        screen = dict(SCREEN, Q70=([("city", "Q515"), ("settlement-like label", "Q32815")], "town"), Q71=([("city", "Q515")], "town"))
+        with tempfile.TemporaryDirectory() as d:
+            data, summary = self.run_main(Path(d), answers, screen)
+        log = {r[0]: r[1:] for r in csv.reader(io.StringIO(self.last_log.decode("utf-8")))}
+        self.assertEqual(log["Q70"], ["place", "not_a_place"])                      # class QID Q32815 (mosque), whatever the label
+        self.assertNotIn("Q71", log)
+
     def test_crime_rows_are_dropped_and_logged_by_id_and_reason_only(self):
         answers = dict(ANSWERS)
         answers["person"] = ANSWERS["person"] + [binding("Q50", "আহমেদ আলী", "Ahmed Ali", 5)]
@@ -694,9 +705,9 @@ class PortedChecks(unittest.TestCase):
             self.assertTrue(checks.class_is_hard_not_place(c), c)
 
     def test_place_screen_keeps_places(self):
-        for classes in [["city"], ["big city"], ["union council of Bangladesh"], ["upazila of Bangladesh"], ["mosque"],
-                        ["village in India"], ["river"], ["college town"], ["mosque", "educational institution"],
-                        ["human settlement", "college"], ["Hindu temple"], ["sovereign state"], ["thana of Bangladesh"],
+        for classes in [["city"], ["big city"], ["union council of Bangladesh"], ["upazila of Bangladesh"],
+                        ["village in India"], ["river"], ["college town"], ["sacred place"],
+                        ["human settlement", "college"], ["pilgrimage site"], ["sovereign state"], ["thana of Bangladesh"],
                         ["union of Bangladesh"], ["mouza"], ["ward of Nepal"], ["district of India"], ["division of Bangladesh"],
                         ["municipality of Spain"], ["mahalle"], ["waterfall"], ["archaeological site"]]:
             self.assertTrue(checks.place_ok(classes), classes)
@@ -756,14 +767,77 @@ class PortedChecks(unittest.TestCase):
         self.assertFalse(checks.place_ok(["sanctuary", "Sufi lodge"]))
         self.assertFalse(checks.place_ok(["shrine", "castle", "archaeological site"]))   # a castle class is a structure
 
-    def test_place_gate_religious_buildings_follow_1013(self):
-        """#1013's PLACE_RE keeps mosque, temple, church, monastery, tomb and stupa and its STRUCTURE_CLASSES do not list them, so they stay
-        places; a bare shrine is in neither list, so it fails."""
-        for c in ["mosque", "Hindu temple", "Buddhist temple", "temple complex", "Church of England parish church", "tomb",
-                  "monastery", "stupa", "gurdwara"]:
-            self.assertTrue(checks.place_ok([c]), c)
-        self.assertFalse(checks.place_ok(["shrine"]))
-        self.assertTrue(checks.place_ok(["shrine", "mosque"]))
+    RELIGIOUS = ["mosque", "masjid", "Jame Masjid", "Hindu temple", "Buddhist temple", "Chinese temple", "temple", "temple complex",
+                 "mandir", "church", "Church of England parish church", "chapel", "cathedral", "Anglican or Episcopal cathedral", "basilica",
+                 "shrine", "tomb", "mausoleum", "dargah", "gurdwara", "synagogue", "pagoda", "monastery", "matha", "stupa", "vihara"]
+
+    def test_place_gate_religious_buildings_are_structures(self):
+        """TSAI's review of 30 Nov on #969: a mosque, temple, church, shrine, tomb and the like is a built structure, not a place
+        (this overrides #1013, whose PLACE_RE keeps them)."""
+        for c in self.RELIGIOUS:
+            self.assertFalse(checks.place_ok([c]), c)
+            self.assertFalse(checks.place_ok(["city", c]), c)                        # one such class is enough
+            self.assertFalse(checks.place_ok(["archaeological site", c]), c)
+            self.assertTrue(checks.class_is_hard_not_place(c), c)
+            self.assertIn(checks.place_failure_kind([c]), ("religious_building", "structure"), c)
+            self.assertIn("not_a_place", failures("ঢাকা", "Dhaka", "place", info={"classes": [c], "desc": ""}), c)
+        self.assertEqual(checks.place_failure_kind(["mosque"]), "religious_building")
+        self.assertFalse(checks.place_ok(["archaeological site", "Buddhist temple", "Hindu temple", "temple complex"]))
+        self.assertFalse(checks.place_ok(["mosque", "tomb"]))
+        self.assertFalse(checks.place_ok(["mosque", "educational institution"]))
+        for c in ["sacred place", "pilgrimage site", "holy city", "city", "archaeological site"]:
+            self.assertTrue(checks.place_ok([c]), c)                                 # a holy place that is no building stays a place
+
+    def test_religious_buildings_are_dropped_in_every_plural_and_word_form(self):
+        for c in ["mosques", "temples", "churches", "shrines", "tombs", "monasteries", "stupas", "pagodas", "synagogues", "dargahs"]:
+            self.assertFalse(checks.place_ok(["village", c]), c)
+        self.assertFalse(checks.place_ok(["village", "temple town"]))                # the word temple, whatever the rest says
+
+    # the structure classes of #972 (the English R4), by label words and by class QID
+    def test_place_gate_covers_the_structure_classes_of_972_by_label(self):
+        for c in ["building", "road", "highway", "dam", "museum", "railway station", "station", "airport", "religious building", "mosque",
+                  "abbey", "monument", "tower", "castle", "castle ruin", "fortification", "fortress", "fort", "city gate", "wall",
+                  "separation barrier", "cordon", "concentration camp", "destroyed building or structure", "Nazi concentration camp",
+                  "ecclesiastical district", "eparchy", "titular see", "military base", "naval base", "air base"]:
+            self.assertFalse(checks.place_ok(["city", c]), c)
+            self.assertFalse(checks.place_ok([c]), c)
+
+    def test_place_gate_covers_the_structure_classes_of_972_by_qid(self):
+        q972 = ("Q41176 Q34442 Q269949 Q12323 Q33506 Q55488 Q12819564 Q1248784 Q24398318 Q32815 Q160742 Q4989906 Q12518 Q23413 "
+                "Q17715832 Q57821 Q57831 Q1785071 Q82117 Q42948 Q27627826 Q1784293 Q152081 Q19860854 Q811979 "
+                "Q5 Q192350 Q15217609 Q245016 Q1492823").split()
+        self.assertEqual(set(q972), set(checks.NOT_PLACE_QIDS))
+        for q in q972:
+            self.assertFalse(checks.place_ok(["city"], "", [q]), q)                  # a label that looks like a place, a structure QID
+            self.assertFalse(checks.place_ok(["city", "town"], "", ["Q515", q]), q)
+            info = {"classes": ["city"], "desc": "", "qids": ["Q515", q]}
+            self.assertIn("not_a_place", failures("ঢাকা", "Dhaka", "place", info=info), q)
+        self.assertTrue(checks.place_ok(["city"], "", ["Q515"]))
+        self.assertTrue(checks.place_ok(["city"], "", []))
+        self.assertTrue(checks.place_ok(["city"], "", None))
+        info = {"classes": ["city"], "desc": ""}                                      # no "qids" key at all
+        self.assertNotIn("not_a_place", failures("ঢাকা", "Dhaka", "place", info=info))
+
+    def test_place_gate_festival_event_and_organisation_classes_are_not_places(self):
+        for c in ["festival", "music festival", "Hindu festival", "fair", "book fair", "carnival", "recurring event", "recurring sporting event",
+                  "annual event", "organization", "non-profit organization", "religious organization", "society", "learned society",
+                  "nonprofit organisation"]:
+            self.assertFalse(checks.place_ok(["city", c]), c)                        # one such class drops the item
+            self.assertFalse(checks.place_ok([c]), c)
+        self.assertEqual(checks.place_failure_kind(["festival"]), "event_or_organisation")
+        self.assertEqual(checks.place_failure_kind(["recurring sporting event"]), "event_or_organisation")
+
+    def test_place_gate_a_festival_or_society_description_is_no_place(self):
+        for desc in ["Festival a temple in Kerala, South India", "festival held every year", "Annual fair in a town", "Carnival of an invented city",
+                     "Pooram festival at an invented village", "Hindu society in an invented city", "Cultural association of an invented town",
+                     "club of an invented city"]:
+            self.assertTrue(checks.desc_is_event_or_org(desc), desc)
+            self.assertFalse(checks.place_ok(["city"], desc), desc)
+            self.assertFalse(checks.place_ok([], desc), desc)
+        for desc in ["", None, "town in Kerala", "village development committee in Nepal", "city with a festival in spring",
+                     "village in the Society Islands", "river near a fair", "village in Club Town", "town of Festival Road"]:
+            self.assertFalse(checks.desc_is_event_or_org(desc), desc)
+        self.assertTrue(checks.place_ok(["city"], "city with a festival in spring"))
 
     def test_place_gate_country_nation_quarter_are_whole_class_words(self):
         for c in ["headquarters", "country house", "country inn", "country pub", "country store", "country code", "country seat",
@@ -788,14 +862,14 @@ class PortedChecks(unittest.TestCase):
                      "waterfall in Rangamati District, Bangladesh", "archaeological site in Mainamati, Comilla, Bangladesh",
                      "village in Barisal", "union in Betagi Upazila", "pond in Dhaka", "lake in Kashmir", "island in the Bay of Bengal",
                      "forest beat under the Rajkandi Reserved Forest of Bangladesh", "mountain in Nepal", "park in Kolkata",
-                     "temple in a village of Tamil Nadu", "mosque in Dhaka"]:
+                     "locality in Dhaka"]:
             self.assertTrue(checks.place_ok([], desc), desc)
             self.assertTrue(checks.desc_is_place(desc), desc)
         for desc in ["", None, "shopping mall in Cairo, Egypt", "College in Jhenaidah", "Law College in Chittagong",
                      "brothel complex in Narayanganj, Bangladesh", "150 years old Zamindar Palace", "historical local market of Chittagong",
                      "A proposed economic zone in Cox's Bazar", "stadium in Dhaka", "hotel in the town of Cox's Bazar",
                      "educational institute of the Army Medical Corps", "Nestle trademark", "robotic lander on Mars",
-                     "town hall building", "village museum", "shrine in a village of Tamil Nadu", "fort in Delhi", "castle in a town", "village football club", "district court"]:
+                     "town hall building", "village museum", "shrine in a village of Tamil Nadu", "temple in a village of Tamil Nadu", "mosque in Dhaka", "church in a town", "tomb in a village", "monastery in a district", "fort in Delhi", "castle in a town", "village football club", "district court"]:
             self.assertFalse(checks.place_ok([], desc), desc)
         self.assertIn("not_a_place", failures("ঢাকা", "Dhaka", "place", info={"classes": [], "desc": "Nestle trademark"}))
         self.assertNotIn("not_a_place", failures("ঢাকা", "Dhaka", "place", info={"classes": [], "desc": "Urban settlement in Bangladesh"}))
@@ -977,10 +1051,12 @@ class CommandLine(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             write_screen_cache(Path(d), {"Q1": (["a", "b"], "desc"), "Q2": ([], "")})
             (Path(d) / "p31_001.json").write_text(json.dumps({"results": {"bindings": [          # the same class again
-                {"item": {"value": "http://www.wikidata.org/entity/Q1"}, "c": {"value": "x"}, "cl": {"value": "a"}}]}}),
+                {"item": {"value": "http://www.wikidata.org/entity/Q1"}, "c": {"value": "http://www.wikidata.org/entity/Q9000"},
+                 "cl": {"value": "a"}}]}}),
                 encoding="utf-8")
             wd = checks.load_screen(d)
-        self.assertEqual(wd, {"Q1": {"classes": ["a", "b"], "desc": "desc"}, "Q2": {"classes": [], "desc": ""}})
+        self.assertEqual(wd, {"Q1": {"classes": ["a", "b"], "desc": "desc", "qids": ["Q9000", "Q9001"]},
+                              "Q2": {"classes": [], "desc": "", "qids": []}})
 
 
 class CommittedFile(unittest.TestCase):
@@ -996,7 +1072,7 @@ class CommittedFile(unittest.TestCase):
         beng = [r for r in rows if r["script"] == "Beng"]
         self.assertEqual(len(rows), 2 * len(beng))
         self.assertEqual(dict(collections.Counter(r["type"] for r in beng)),
-                         {"person": 1790, "place": 686, "event": 3, "org": 542, "name_word": 2991})
+                         {"person": 1790, "place": 661, "event": 3, "org": 542, "name_word": 2991})
 
     def test_dropped_log_holds_ids_types_and_reasons_only(self):
         text = (self.HERE / "ke2_names_bn_v1_dropped.csv").read_text(encoding="utf-8")

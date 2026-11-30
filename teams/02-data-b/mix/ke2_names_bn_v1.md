@@ -5,10 +5,10 @@ The Hindi, Tamil and other languages are answered by their own readers (G2 chat,
 
 ## What is in the file
 
-12,024 rows (6,012 pairs), 1,086,788 bytes, sha256 `2742d0905496d4b3a08173496dc541b1117071af6607672c5d04a3e5bd9d3535`.
+11,974 rows (5,987 pairs), 1,082,494 bytes, sha256 `eea17297a48e3e24068a85ba71f83a133fb9aac3a75fc4f9e4c0d7b5a725990c`.
 Every entity or pair has two rows, one per spelling, linked by `id`. **Versions.** The first push (commit `a354d276`, 16,000 rows,
 sha256 `1f062843…`) and the file at commit `f60fdc9` (16,000 rows, sha256 `cbd0cb76d3e0c08762687de7cb691df8b3d5f1966d8a2ea82041a3b7f04caf18`) hold
-the same 8,000 pairs; **this file is the checked one.** Rajiv ran his validator on the f60fdc9 file (PR #969, comment of 30 Nov) and
+the same 8,000 pairs; the file at commit `0a82b665` (6,012 pairs kept, sha256 `2742d090…`, ready for review) is the checked file before TSAI's review of 30 Nov, and **this file is the checked file after it.** Rajiv ran his validator on the f60fdc9 file (PR #969, comment of 30 Nov) and
 found words that do not line up, hygiene errors, length ratios out of band, person " of " text, duplicates, place rows that are not
 places, and crime rows. Every pair that fails one of the ported checks is dropped (both rows); **nothing is drawn to replace a
 dropped pair, and no name is edited**, so every kept row is a row Rajiv saw (byte-identical to the same row at f60fdc9), and each drop can
@@ -27,15 +27,15 @@ be read against his lists. The pairs dropped are in
 | Type | Pairs before the checks | Dropped | Kept pairs | Kept rows |
 |---|---:|---:|---:|---:|
 | `person` | 2,000 | 210 | 1,790 | 3,580 |
-| `place` | 1,947 | 1,261 | 686 | 1,372 |
+| `place` | 1,947 | 1,286 | 661 | 1,322 |
 | `event` | 53 | 50 | 3 | 6 |
 | `org` | 1,000 | 458 | 542 | 1,084 |
 | `name_word` | 3,000 | 9 | 2,991 | 5,982 |
-| all | 8,000 | 1,988 | 6,012 | 12,024 |
+| all | 8,000 | 2,013 | 5,987 | 11,974 |
 
 | Part | Rows | `type` | Bengali form | Latin form | Licence |
 |---|---:|---|---|---|---|
-| Wikidata entities | 6,042 | `person` 1,790 · `place` 686 · `event` 3 · `org` 542 (entities) | Bengali label (`bn`, `Beng`) | English label (`en`, `Latn`) | `CC0-1.0` (Wikidata data) |
+| Wikidata entities | 5,992 | `person` 1,790 · `place` 661 · `event` 3 · `org` 542 (entities) | Bengali label (`bn`, `Beng`) | English label (`en`, `Latn`) | `CC0-1.0` (Wikidata data) |
 | Aksharantar word pairs | 5,982 | `name_word` 2,991 (pairs) | Bengali word (`bn`, `Beng`) | Latin spelling (`bn`, `Latn`) | `CC0-1.0 (inferred)` (see the licence note) |
 
 `event` rows are the 53 of the 2,000 sampled place-query entities that are an occurrence (war, battle, attack, massacre,
@@ -44,15 +44,15 @@ names) is unchanged: the same 5,000 entities and 3,000 pairs as in the first pus
 
 ### Seen and unseen in our Bengali text
 
-4,404 of the 6,012 Bengali forms never occur as whole words in the two bn packs (`count_bn_sample = 0`), so KE2 can
-draw unseen names and seen names from one file. 2,124 of the 6,012 Bengali forms are longer than 32 bytes.
+4,379 of the 5,987 Bengali forms never occur as whole words in the two bn packs (`count_bn_sample = 0`), so KE2 can
+draw unseen names and seen names from one file. 2,109 of the 5,987 Bengali forms are longer than 32 bytes.
 
 | type | region | unseen | seen | median words | median bytes |
 |---|---|---:|---:|---:|---:|
 | person | in_bd | 718 | 209 | 2 | 38 |
 | person | other | 814 | 49 | 2 | 40 |
-| place | in_bd | 291 | 129 | 1 | 27.5 |
-| place | other | 212 | 54 | 1 | 24.5 |
+| place | in_bd | 276 | 129 | 1 | 27 |
+| place | other | 202 | 54 | 1 | 24 |
 | event | other | 3 | 0 | 3 | 44 |
 | org | in_bd | 214 | 53 | 3 | 59 |
 | org | other | 250 | 25 | 2 | 43 |
@@ -65,7 +65,7 @@ draw unseen names and seen names from one file. 2,124 of the 6,012 Bengali forms
    `?a schema:about ?item; schema:isPartOf <https://bn.wikipedia.org/>` (a bn.wikipedia.org sitelink), and
    `test_every_entity_query_needs_a_bengali_wikipedia_article` checks that no query loses it (the event query too). An English Wikipedia
    article is not required (the Latin form is Wikidata's English label). This holds for the 5,000 sampled Wikidata entities
-   (10,000 rows before the checks; 3,021 entities and 6,042 rows are kept, see "Checks that drop a pair"). It does **not** hold for the 3,000 Aksharantar pairs (6,000 rows): those are word pairs, not
+   (10,000 rows before the checks; 2,996 entities and 5,992 rows are kept, see "Checks that drop a pair"). It does **not** hold for the 3,000 Aksharantar pairs (6,000 rows): those are word pairs, not
    entities, so there is no article to require (see source 2). `person` = instance of human (Q5), 61,524 in the pool after the filters. `org` = instance of one of
    21 organisation classes (university, political party, company, newspaper, ...; list in `ORG_CLASSES`), 7,502 in
    the pool, one query per class (a single query timed out). `place` = has coordinates (P625) and is neither a person
@@ -87,7 +87,7 @@ Aksharantar pairs also need at least 2 Bengali letters and 2 Latin characters, w
 test split, which is Aksharantar's transliteration benchmark, and a read of 25 found ordinary words among them
 (স্পেশাল / special, অথোরিটি / authority).
 
-**Licence note.** Wikidata's data is CC0: `licence` is `CC0-1.0` on the Wikidata rows (6,042 kept). For the kept 5,982
+**Licence note.** Wikidata's data is CC0: `licence` is `CC0-1.0` on the Wikidata rows (5,992 kept). For the kept 5,982
 Aksharantar rows (6,000 before the checks) the column says `CC0-1.0 (inferred)`. We checked the card on 29 Nov
 (`https://huggingface.co/api/datasets/ai4bharat/Aksharantar` at `e418c1fc`, and its README): the metadata says only
 `license: cc` (no version), and the text gives a scheme, not a licence per source: "Manually collected data: CC-BY",
@@ -152,7 +152,7 @@ The 3,000 `name_word` pairs were filtered by Aksharantar's own validator (paper 
 
 **Rule.** After the sampling, a pair is dropped (both of its rows) when it fails any one of the checks below. Nothing is
 drawn to replace it, no name is edited (no stripping of a description after a comma), and the order of the kept rows is the
-order of the f60fdc9 file. 1,988 of the 8,000 pairs are dropped, 6,012 kept. The checks are in
+order of the f60fdc9 file. 2,013 of the 8,000 pairs are dropped, 5,987 kept. The checks are in
 `ke2_names_bn_checks.py` (run it on a CSV: `python ke2_names_bn_checks.py ke2_names_bn_v1.csv <wikidata-cache-2026-11-30>`), ported from Rajiv's `ke2_validate.py` of #1013 (the hi/sa/mr names list, read at its head
 81570b64): his thresholds and word lists are kept (TH 0.66, MERGE_TH 0.9, ratio 0.6 to 2.6, STRUCTURE_CLASSES, PLACE_RE, NOT_PLACE_RE, the crime
 and victim classes, the crime label words), and what had to be adapted from Devanagari to Bengali is listed in the header of the module. #1013 has no
@@ -165,19 +165,19 @@ all-capitals Latin token (HSBC, GPH, FC, PWD, also written H.S.B.C.) matches the
 | Check | Rule | Pairs that fail it | Pairs dropped by this check alone |
 |---|---|---|---:|
 | `translated_word` | the Latin form holds a generic English word that the Bengali form translates (the old `latin_is_spelling` = `false`) | 869 (place 588, event 47, org 234) | 9 |
-| `not_word_aligned` | every Latin word must line up, in order, with a Bengali word (consonant skeleton with the spelling variants below, TH 0.66; one word against two or three joined words only at 0.9; a Latin initial must match an initial; an all-capitals token matches the Bengali letter names written together) | 1,549 (person 186, place 876, event 50, org 435, name_word 2) | 404 |
-| `hygiene` | a comma, apostrophe, "&", dash, digit or any character outside the Bengali block (Bengali form: letters, marks, ZWJ/ZWNJ, space, dot, hyphen) or the Latin letters (Latin form: letters incl. ʻ ʼ ḥ, space, dot, apostrophe, hyphen); double or edge space, not NFC, double dot, danda, a dot written as zero, space before a dot | 214 (person 25, place 126, event 3, org 60) | 40 |
+| `not_word_aligned` | every Latin word must line up, in order, with a Bengali word (consonant skeleton with the spelling variants below, TH 0.66; one word against two or three joined words only at 0.9; a Latin initial must match an initial; an all-capitals token matches the Bengali letter names written together) | 1,549 (person 186, place 876, event 50, org 435, name_word 2) | 398 |
+| `hygiene` | a comma, apostrophe, "&", dash, digit or any character outside the Bengali block (Bengali form: letters, marks, ZWJ/ZWNJ, space, dot, hyphen) or the Latin letters (Latin form: letters incl. ʻ ʼ ḥ, space, dot, apostrophe, hyphen); double or edge space, not NFC, double dot, danda, a dot written as zero, space before a dot | 214 (person 25, place 126, event 3, org 60) | 35 |
 | `length_ratio` | Latin letters / Bengali characters (spaces left out) outside 0.6 to 2.6, glued capital initials (JRD, TATA) exempt | 133 (person 23, place 72, event 1, org 30, name_word 7) | 11 |
 | `person_of_text` | `person` Latin form with the word "of" (Louis XIV of France, Pittacus of Mytilene) | 9 (person 9) | 0 |
 | `regnal_number` | the numerals of the Bengali form (ordinal words প্রথম ... বিংশ) and of the Latin form (Roman or 1st/2nd) differ | 18 (person 10, place 4, event 4) | 0 |
 | `duplicate` | the same Bengali and Latin form as an earlier pair: the first pair is kept, the later one is dropped | 1 (person 1) | 1 |
-| `not_a_place` | `place` row that fails #1013's place gate: it needs a P31 class that is a place class (PLACE_RE, plus the added units) with no not-place word, and no class may be a structure (road, street, dam, museum, building, station, airport, tower, monument, palace, mausoleum, venue, stadium, arena, ...), power plant, brothel or madrasa; a class in no list (a lander, a trademark, a tram stop, a hotel, a bare shrine) is no place class; gate, city wall, fort, fortress, castle, minaret, tower, market cross and cathedral are structures; mosques, temples, churches, tombs and monasteries stay places, as in #1013; with no P31 the English description must name a place | 663 (place 663) | 346 |
+| `not_a_place` | `place` row that fails #1013's place gate: it needs a P31 class that is a place class (PLACE_RE, plus the added units) with no not-place word, and no class may be a structure (road, street, dam, museum, building, station, airport, tower, monument, palace, mausoleum, venue, stadium, arena, ...), power plant, brothel or madrasa; a class in no list (a lander, a trademark, a tram stop, a hotel, a bare shrine) is no place class; gate, city wall, fort, fortress, castle, minaret, tower, market cross, cathedral and all religious buildings (mosque, masjid, temple, mandir, church, chapel, basilica, shrine, tomb, mausoleum, dargah, gurdwara, synagogue, pagoda, monastery, matha, stupa, vihara) are structures, and so are the other structure classes of #972; a festival, a recurring event and an organisation are no places; with no P31 the English description must name a place | 833 (place 833) | 371 |
 | `crime_event` | `event` or `place` row whose P31 classes name a crime (killing, murder, massacre, assassination, attack, bombing, hijacking, terrorist incident, mass shooting, rape, war crime, lynching, kidnapping, abduction, riot, any `-cide` word such as parricide or regicide except suicide, and any class holding the word crime) | 16 (event 16) | 0 |
 | `crime_person` | `person` row whose English Wikidata description says terrorist, jihadist, militant, insurgent, hijacker, gangster, mobster, mafia, pirate(s), terror suspect, suspected terrorist, serial killer, murderer, rapist, assassin, assassinated, murdered, war criminal, convicted, executed for / tried and executed, killed by or in a bomb or attack, a victim of a murder or other crime, or involved in an assassination | 15 (person 15) | 15 |
 | `crime_org` | `org` row whose English Wikidata description names a militant, terrorist, insurgent, jihadist, guerrilla or separatist organisation, group, movement, front, network, faction, force or outfit (up to three words in between), or an armed group or organisation; a description with anti-/counter- terrorism, victims of, police, army, armed forces, border guard, task force, liberation war, freedom fighters, resistance, war of independence or 1971 is never a crime organisation | 1 (org 1) | 1 |
 | `crime_words` | #1013's crime label words on every row: Bengali হত্যা, হত্যাকাণ্ড, গণহত্যা, ধর্ষণ, কাণ্ড, মামলা, অপহরণ, খুন, দাঙ্গা; Latin murder, killing, death of, rape, massacre, case, lynching, victim, kidnapping, assassination of, riot | 15 (event 14, org 1) | 1 |
 
-A pair can fail several checks, so the third column does not add up to 1,988; the drop log lists all the checks a pair fails,
+A pair can fail several checks, so the third column does not add up to 2,013; the drop log lists all the checks a pair fails,
 joined with `+`. The checks that need Wikidata data (`not_a_place`, `crime_event`, `crime_person`, `crime_org`) read the P31 (instance of)
 class labels and the English description of each of the 5,000 sampled entities, fetched once from QLever
 (`https://qlever.dev/api/wikidata`, which the old `qlever.cs.uni-freiburg.de` address redirects to), 200 ids per query,
@@ -218,24 +218,24 @@ thana, ward, mouza, mahalla/mahalle, para, district, division, county, commune, 
 colony, personal union, ancient civilization (read as a historical state), uzlah, bantustan, haor, sea, plateau, oceanic trench, islet, strait, archipelago, peninsula and a few other geographic features; no structure is in this list (a gate, a kasbah, a dzong, a Sufi lodge, a market cross and a ruin are not places here). "country", "nation" and "quarter" are whole class words there ("country house" has no place class, nor do "headquarters", "religious denomination" or a micronation). Without them, #1013's test as it stands would fail all 114 union councils and 31 upazilas of the sample (89 and 29 of them are kept). (2) An item has several P31 classes, so the rule is: at least one
 class is a place class and no class is a structure class; one structure class is enough to drop the item (an archaeological site that also has a museum class goes, as in #1013: Herculaneum). (3) A class that is in no list is no place class: a lander, a trademark, a tram stop, a hotel, a casino, a cinema, an opera house, a concert hall, a mall,
 a watermill, a military base, a flood barrier and a bare shrine (not in #1013's PLACE_RE) fail. Gate, city gate, city wall, fort, fortress, fortification, castle, minaret, tower, market cross and cathedral are structure classes, so they are dropped even though #1013's PLACE_RE has fort, minaret and tower words and its `city` pattern would let a city gate pass.
-Mosques, temples, churches, tombs, monasteries and stupas are kept as places: they are in #1013's PLACE_RE and not in its STRUCTURE_CLASSES, so the gate follows it (25 kept pairs have such a class; a class label with the word "building", such as "church building", is dropped by the building rule). Stadiums, cricket grounds, pitches, arenas and sports complexes are structures (the venue class of #1013), so they fail, whether or not another class would pass.
+Religious buildings are structures, by TSAI's review of 30 Nov on #969 (this overrides #1013, whose PLACE_RE keeps mosques, temples, churches and tombs): any class with the word mosque, masjid, temple (also temple complex), mandir, church, chapel, cathedral, basilica, shrine, tomb, mausoleum, dargah, gurdwara, synagogue, pagoda, monastery, matha, stupa or vihara drops the item, even with a place class beside it; a holy city, a sacred place and a pilgrimage site, which are no buildings, stay places. The structure classes of #972, the English R4, are covered too (see "Changes after TSAI's review"). Stadiums, cricket grounds, pitches, arenas and sports complexes are structures (the venue class of #1013), so they fail, whether or not another class would pass.
 (4) College town, university town, union council, market town, municipal and city council, school district and sacred place are read as places although they hold a word of the not-place list; trade, labour and student unions are not.
 (5) No P31: the English description is read, up to its first "in", "of", "at", "near", "on", "under" or "from", and must name a place class (settlement, village, town, union, upazila, lake, river, pond, waterfall, cave, forest, island,
-mountain, archaeological site, park, temple, mosque, ...) and no structure or not-place word (a shrine, a fort and a castle fail). Six of the 20 items with no P31 pass: Betagi and Hatia ("Urban settlement in Bangladesh") and an archaeological site are kept; a cave, a waterfall and a forest beat (Q65317795) also pass the gate but are dropped by the alignment check. It drops a shopping mall, a college and a brothel complex. 
+mountain, archaeological site, park, ...) and no structure or not-place word (a shrine, a fort and a castle fail). Six of the 20 items with no P31 pass: Betagi and Hatia ("Urban settlement in Bangladesh") and an archaeological site are kept; a cave, a waterfall and a forest beat (Q65317795) also pass the gate but are dropped by the alignment check. It drops a shopping mall, a college and a brothel complex. 
 
 **What the place gate drops.** `not_a_place`: a place item with no P31 and no place description (14), a structure class (366: stations, museums, buildings,
-airports, palaces, mausoleums, towers, monuments, venues, stadiums), educational institutions (101), languages (13), "geography of" (10),
+airports, palaces, mausoleums, cathedrals, towers, monuments, venues, stadiums), a religious building (175: mosques, temples, churches, tombs, ...), educational institutions (100), languages (13), "geography of" (10),
 rapid transit (11), restaurants, shopping centres, clubs, hotels, a brothel and similar (22), power plants (3),
-and everything else with no place class: international organisations, companies, publishers, landers, trademarks, theatres, military bases (123).
+and everything else with no place class: international organisations, companies, publishers, landers, trademarks, theatres, military bases (119).
 
-**Error rates of the place gate.** Read by the recheck and by me: among the 686 kept place pairs, about 4% are religious buildings that #1013's rule keeps (25 mosques, temples and tombs), and about 1% are other non-places (a festival named for a temple, a temple society, and the Minoan civilization, which passes only on the class "ancient civilization", read as a historical state so that Urartu, also a "historical country", is not the only state kept; a culture is no place, so this is a known false keep). Among the dropped place pairs, about 1 to 3% are real places: a read of 100 `not_a_place` drops found the Parthenon (a "religious building ruin", caught by the building word), Herculaneum (a museum class, #1013's rule) and an esplanade (the class "esplanade"); the recheck also found a sea bank caught by #1013's "bank" word, a sea stack, a neighbourhood with a wrong P31 and two places with no Wikidata data. Sea, plateau, oceanic trench and islet (and strait, archipelago, peninsula, reef and atoll) are place classes: 10 items pass the gate on these classes alone (five seas, the Deccan Plateau, the Puerto Rico Trench, an island with an islet class and two straits, the Sunda Strait and the Strait of Tiquina), and none of the 10 is kept: all fail alignment.
+**Error rates of the place gate.** Read by the recheck and by me: among the 661 kept place pairs, about 1% are non-places (the Minoan civilization, which passes only on the class "ancient civilization", read as a historical state so that Urartu, also a "historical country", is not the only state kept; a culture is no place, so this is a known false keep). Among the dropped place pairs, about 1 to 3% are real places: a read of 100 `not_a_place` drops found the Parthenon (a "religious building ruin", caught by the building word), Herculaneum (a museum class, #1013's rule) and an esplanade (the class "esplanade"); the recheck also found a sea bank caught by #1013's "bank" word, a sea stack, a neighbourhood with a wrong P31 and two places with no Wikidata data. Sea, plateau, oceanic trench and islet (and strait, archipelago, peninsula, reef and atoll) are place classes: 10 items pass the gate on these classes alone (five seas, the Deccan Plateau, the Puerto Rico Trench, an island with an islet class and two straits, the Sunda Strait and the Strait of Tiquina), and none of the 10 is kept: all fail alignment.
 `crime_person` reads the description only: people merely accused of an ordinary crime, executed by a state for political reasons, or killed in
 other ways, and politicians, are kept; terror suspects and people tried and executed for a crime are dropped; the description words are #1013's (terrorist, gangster, convicted, assassin, rapist, serial killer, mafia, crime victim) with jihadist, militant, insurgent, assassinated,
 murdered, executed for, tried and executed, pirate(s), terror suspect, suspected terrorist and killed by or in a bomb or an attack added. `crime_org` reads the description of an `org` row and drops a militant, terrorist, insurgent, jihadist, guerrilla or separatist organisation, group, movement, front, network, faction, force or outfit, or an armed group or organisation, unless the description holds anti-/counter- terrorism, victims of, police, army, armed forces, border guard, task force, liberation war, freedom fighters, resistance, war of independence or 1971 (so a counter-terrorism force, a victims' support group and the liberation-war fighters stay); `paramilitary` is not a word of this check (the volunteer wing of a legal mass organisation would be dropped by it). `crime_words` is #1013's CRIME_DEVA and CRIME_LAT (Bengali words for killing, rape, case, kidnapping; the Latin words) ported and run on every row; it flags 14 events and one org. Eleven of the events are crime events that the class check already drops; the other three are not crime events (a suicide and two items whose P31 is "death", flagged by the words "death of") and other checks drop them too. The one org is a band whose name holds a crime word, the only pair that this check drops alone. Persons with no English description are not screened by the description-based crime screen: 37 of the kept person pairs have none (and 20 of the kept org pairs). `person_of_text` and `regnal_number` are separate checks so the drop log shows which. The
 Latin "no space after a dot" rule of #1013 (M.A. Jalil, F.C.) is **not** applied: those are accepted Wikidata spellings, this
 file drops and never edits, and Rajiv's run on this file did not list it (32 pairs of the f60fdc9 file have it, and 8 of them are kept here and would be dropped by that rule alone).
 
-**Drop log** `ke2_names_bn_v1_dropped.csv`: columns `qid,type,reason`, 1,988 rows, one per dropped pair, sha256 `15bf2926b0d67cf3608495b9105550ec3624b446a70b72282260895f40a4aea5`. The `qid` is the Wikidata id, or the Aksharantar
+**Drop log** `ke2_names_bn_v1_dropped.csv`: columns `qid,type,reason`, 2,013 rows, one per dropped pair, sha256 `f470b1191800c320bbee043018fdadb3ba3778feb1ba548a378064764016180e`. The `qid` is the Wikidata id, or the Aksharantar
 `<split>:<unique_identifier>`. The log holds no name text at all, for any row (a test checks this), which is stricter than #1013's log (name text for non-crime rows). No
 crime or victim name, and no real Wikidata description or class list of a crime or victim item, is left in any file of this PR (the tests use made-up ones of the same shape).
 
@@ -249,7 +249,7 @@ crime or victim name, and no real Wikidata description or class list of a crime 
 | 4. person " of " | 9 | 9 | same |
 | 4. regnal | 5 | 18 | see below |
 | 5. duplicate pair | 2 | 1 | the later of his two pairs; the first is kept |
-| 6. place row is not a place | 162 | 663 | 366 by the road/dam/museum/building/station/stadium rule of #1013; 297 other |
+| 6. place row is not a place | 162 | 833 | 366 by the road/dam/museum/building/station/stadium rule of #1013, 175 religious buildings (TSAI); 292 other |
 | 7. crime events | 15 | 16 | one more than his list |
 | 7. crime persons | 9 | 15 | his 9, and 6 more by the wider description words |
 | (crime organisations) | not counted | 1 | an org described as a militant, terrorist or armed group |
@@ -259,15 +259,43 @@ crime or victim name, and no real Wikidata description or class list of a crime 
 **Reading the table.** Every example Rajiv names is caught (the 7 alignment examples, Charles IV, Baden-Powell, Poros, the al-Idrisi name, Louis XIV of France, Faisal I of Iraq, Pittacus of Mytilene,
 David Howell, Mosharraf Hossain twice, the six place examples at his lines 4030, 4604, 4984, 5914, 6740, 7164, his three crime events at 4622, 4714, 4934 and all nine crime persons at 80, 716, 730, 1124,
 1228, 1262, 2900, 3808, 3926; the tests hold the non-crime ones, and the crime ones with made-up names, class lists and descriptions).
-**Alignment.** Ours is now lower than his (1,549 against 1,608), and 404 pairs are dropped by alignment alone (the count of drop-log rows whose only reason is `not_word_aligned`; the check itself also fires on 1,145 pairs that other checks drop too). The error rates were measured by the recheck by reading 100 pairs of each kind: false drops, real spelling pairs that the check drops, are about 7 to 9% of the alignment-only drops, and false keeps, wrong pairs that the check lets through, about 1 to 2% of the kept pairs. The false drops are of kinds, not of names: a Spanish j said h, a German z said ts, French silent letters, a Chinese name written in the Bengali way, a d/t swap. The false keeps are a Bengali surname against its anglicised form that scores at exactly the 0.667 boundary, and a translated word that happens to share a skeleton ("civilization"). **TH 0.66 is #1013's, kept for parity**; pairs that score exactly 0.667 include some wrong ones. I did not add a Spanish j-as-h or a German z-as-ts spelling variant (a d/t swap and a j/h swap that I tried let translations through in a 30-pair read, so I removed them), and I left TH alone; they are documented here as the known limits.
-**Place** (162 against 663): his count is the non-place classes; the
-#1013 structure rule (stations, museums, buildings, roads, dams, stadiums, ...) that TSAI asked for adds 366, and the rest (297) is his kind of row
+**Alignment.** Ours is now lower than his (1,549 against 1,608), and 398 pairs are dropped by alignment alone (the count of drop-log rows whose only reason is `not_word_aligned`; the check itself also fires on 1,151 pairs that other checks drop too). The error rates were measured by the recheck by reading 100 pairs of each kind: false drops, real spelling pairs that the check drops, are about 7 to 9% of the alignment-only drops, and false keeps, wrong pairs that the check lets through, about 1 to 2% of the kept pairs. The false drops are of kinds, not of names: a Spanish j said h, a German z said ts, French silent letters, a Chinese name written in the Bengali way, a d/t swap. The false keeps are a Bengali surname against its anglicised form that scores at exactly the 0.667 boundary, and a translated word that happens to share a skeleton ("civilization"). **TH 0.66 is #1013's, kept for parity**; pairs that score exactly 0.667 include some wrong ones. I did not add a Spanish j-as-h or a German z-as-ts spelling variant (a d/t swap and a j/h swap that I tried let translations through in a 30-pair read, so I removed them), and I left TH alone; they are documented here as the known limits.
+**Place** (162 against 833): his count is the non-place classes; the
+#1013 structure rule (stations, museums, buildings, roads, dams, stadiums, ...) that TSAI asked for adds 366, and TSAI's rule for religious buildings 175 more, and the rest (292) is his kind of row
 with every class family counted (universities as well as colleges and schools, publishers, international bodies) plus the classes that are in no list, which the positive gate now drops (landers, trademarks, hotels, theatres, military bases). **Regnal** (18 against 5): #1013's numeral rule applied to all types and to
 "1st Baron", "I" before a word and ordinals; none of the 18 is dropped by it alone (the other checks already drop each of them), so his 5 may be a subset. **Crime events** (16 against 15): the same classes, one more event. **Crime persons**: his 9, and 6 more that
 the wider words catch (a jihadist, a militant, an MP killed by a bomb, a sailor executed for piracy, "pirates", a terror suspect). **Crime organisations** (1): an Islamist militant organisation. **Length ratio** (+4): 7 of ours are Aksharantar word pairs; his alignment count has the same 7. **Where ours is lower: hygiene (214 against 224).** His five kinds match ours exactly for the comma in the Bengali, the comma in the Latin and the apostrophe, and are a little lower
 for "&" and dashes; the union of the five kinds is 203 pairs here, and 11 more pairs fail on other characters (digits in a Latin label such as a year, ə, "+", "!", "/"). We cannot say which 10 pairs bring his total to 224; we did
 not add the lowercase-word rule of #1013, which is about capitalisation, not Bengali text. **Translated words** (not in his list): the old `latin_is_spelling` = `false` pairs, 869, are dropped by the decision above. Of the
 alignment fails, 693 are marked `true` against his 753 ("which they can't be"), and 856 `false`; none is kept.
+
+## Changes after TSAI's review (30 Nov)
+
+TSAI's change request on #969 (30 Nov 16:23 UTC, head `0a82b665`): "Built structures are still places": 22 kept place rows were
+religious buildings (14 mosques, 7 Hindu temples and Angkor Wat), plus a festival and an organisation. Done here:
+
+- **Religious buildings are structures.** A class with the word mosque, masjid, temple, mandir, church, chapel, cathedral, basilica,
+  shrine, tomb, mausoleum, dargah, gurdwara, synagogue, pagoda, monastery, matha, stupa or vihara (also "temple complex") drops a
+  place row, as every other structure class does. The rule follows TSAI's review, not #1013 (whose PLACE_RE keeps them); the md's
+  earlier "religious buildings are kept as in #1013" is gone. All 25 place rows with a religious-building class are dropped, which
+  covers every row TSAI named. By kind: 14 rows with a mosque class (three of them with a tomb or shrine class beside it); 7 rows with a
+  Hindu temple class, namely Mahavir Mandir, Angkor Wat (which also has Buddhist temple and temple complex classes), Uthralikavu Pooram
+  and the Hindu Temple Society of North America (the last two carry only a Hindu temple class) and 3 more; a temple complex (Abu Simbel);
+  a rock-cut cave temple (a temple class with a cave class); a Chinese temple; and a matha (a Hindu monastery).
+- **Festival, event and organisation.** The two rows TSAI names (a temple festival and a temple society) carry only the Hindu temple
+  class, so they are dropped by the temple rule; a place row is now also dropped when a class is a festival, fair, carnival,
+  recurring or annual event, organisation, non-profit or society, or when its description begins with a festival, fair, carnival,
+  society, association or club (reason `not_a_place`). No other kept place row has such a class or description.
+- **#972's structure classes.** `teams/01-data-a/ke2/names_en.py` of #972 (merged 30 Nov) lists building, road, highway, dam,
+  museum, railway station, station, airport, religious building, mosque, abbey, monument, tower, castle, castle ruin,
+  fortification, fortress, fort, city gate, wall, separation barrier, cordon, concentration camp, destroyed building or structure and
+  ecclesiastical district, and excludes humans, ministries, titular sees and military bases. Its text also calls built structures (Q811979) no places, but its `NOT_PLACE` tuple does not hold that class (only its `NOT_ORG` does); the list here holds Q811979 as well. The structure list here now covers
+  all of them, by class label words and by the P31 class QIDs of the cache (`NOT_PLACE_QIDS`). The cache holds the direct P31 only,
+  where #972 follows P31/P279*, so a subclass whose label has none of the words above is not matched. In the cache no kept place
+  row is dropped by a QID alone: every row with a #972 structure QID was already dropped by the label words.
+- **Counts.** Kept pairs 6,012 → 5,987 (place 686 → 661); `not_a_place` 663 → 833; no other check changed.
+  The CSV had 12,024 rows at `0a82b665` and has 11,974 now; the drop log has 2,013 rows (1,988 before).
+- **Follow-up proposed by TSAI:** one shared Data B `ke2_validate.py` for all languages, with one place-class list and one crime screen, run in CI on every `ke2_names_*` file; the structure and crime lists here are written to be moved into it.
 
 ## Events typed `place`
 
@@ -285,7 +313,7 @@ that the query also returns (a university) stays `org`.
 The query is `event_query()` in the script; it runs on QLever's copy of Wikidata (`https://qlever.dev/api/wikidata`),
 is cached like the other 25 answers (`event_Q1190554.json`, sha256 in `ke2_names_bn_v1.json`) and returned 1,329
 items, 53 of them among the sampled place entities. Counts after the retag, before the checks: place 1,947, event 53, org 1,000, person
-2,000; after the checks: place 686, event 3, org 542, person 1,790. The three attacks (lines 5533, 7135, 7423 of the f60fdc9 file) are dropped as translated words and crime events. The occurrence query
+2,000; after the checks: place 661, event 3, org 542, person 1,790. The three attacks (lines 5533, 7135, 7423 of the f60fdc9 file) are dropped as translated words and crime events. The occurrence query
 answers as QLever's copy stood on 29 Nov; the other 25 answers are WDQS answers of 28 Nov.
 
 ## Personal data
@@ -297,7 +325,7 @@ not people.
 
 ## Spellings KE2 may meet
 
-Three word-initial র্য forms (lines 3760 র্যালি, 10768 র্যুবের্গ and 1066, the third word of a person's name, of this CSV) are written as the sources spell them,
+Three word-initial র্য forms (lines 3760 র্যালি, 10718 র্যুবের্গ and 1066, the third word of a person's name, of this CSV) are written as the sources spell them,
 without a ZWJ (the common typing is র‍্য with a ZWJ); no row of the file has a ZWJ or ZWNJ. They are kept as they are (NFC, never NFKC; ZWJ and ZWNJ are allowed by the hygiene check).
 
 ## Read before use
@@ -310,8 +338,8 @@ without a ZWJ (the common typing is র‍্য with a ZWJ); no row of the file
   the `org` and `event` types lose the most (458 of 1,000 orgs and 50 of 53 events are dropped; 542 and 3 are kept).
   The sample is no longer half `in_bd` per type.
 - **`place` is screened by Wikidata class.** Places whose P31 class is a station, museum, building, road, dam, school, college, language and so on
-  are dropped (`not_a_place`); what is kept are items whose classes are places (cities, villages, union councils, upazilas, rivers, mountains, mosques, temples, historical states and countries, ...). A class that is in no list (a lander, a trademark, a hotel) does not make a place, and stadiums, grounds and
-  arenas are structures; the gate is described under "The place gate". A mosque or temple is kept unless one of its classes is a venue, a building, a museum or the like.
+  are dropped (`not_a_place`); what is kept are items whose classes are places (cities, villages, union councils, upazilas, rivers, mountains, historical states and countries, ...). A class that is in no list (a lander, a trademark, a hotel) does not make a place, and stadiums, grounds and
+  arenas are structures; the gate is described under "The place gate". Religious buildings (mosques, temples, churches, shrines, tombs and the like) are structures and are dropped; a holy city, a sacred place and a pilgrimage site, which are no buildings, stay places.
 - 48 Bengali forms occur more than once (49 extra rows): 46 are one Bengali word with two Latin spellings in
   Aksharantar, and the rest are two entities with the same Bengali label or a word pair that is also an entity's label (pairs with the same
   Bengali and Latin forms: the first is kept, the later one is dropped as `duplicate`).
@@ -334,7 +362,7 @@ python ke2_names_bn.py --cache <wikidata-cache-2026-11-28> --screen-cache <wikid
     --bn-parts <raw>/train/ind-bn-fw2/part-00000.parquet <raw>/train/ind-bn-sangraha-v/part-00000.parquet \
     --out ke2_names_bn_v1.csv --dropped ke2_names_bn_v1_dropped.csv --summary ke2_names_bn_v1.json
 python ke2_names_bn_checks.py ke2_names_bn_v1.csv <wikidata-cache-2026-11-30>   # the ported validator on the CSV: 0 in every check, exit 0
-python -m unittest test_ke2_names_bn        # 83 tests; made-up data and the committed files, no network
+python -m unittest test_ke2_names_bn        # 89 tests; made-up data and the committed files, no network
 # F2: one doc per row (doc_id <row>:<id>:<script>, text = name), and the whole CSV as one doc, then Team 1's runner
 mkdir -p f2_in
 python -I -c "import csv,pyarrow as pa,pyarrow.parquet as pq; r=list(csv.DictReader(open('ke2_names_bn_v1.csv',encoding='utf-8'))); \
@@ -359,7 +387,7 @@ collapsed in one English label, and Ḥabīb al-Raḥmān al-Aʻẓamī kept und
 
 **Article check (29 Nov).** All 5,000 Wikidata entity ids in the file were looked up in QLever's copy of Wikidata
 (live, `https://qlever.dev/api/wikidata`, one query with the 5,000 ids in `VALUES`): **5,000 of 5,000 have a
-bn.wikipedia.org sitelink, 0 missing** (run on the CSV of 29 Nov; the 3,021 ids kept in this version are a subset of those 5,000, and the 5,000 sampled ids are the same).
+bn.wikipedia.org sitelink, 0 missing** (run on the CSV of 29 Nov; the 2,996 ids kept in this version are a subset of those 5,000, and the 5,000 sampled ids are the same).
 The Aksharantar pairs (words, not entities) are outside this rule. The query (the ids come from the `id` column of the
 CSV of 29 Nov, the rows that start with `Q`):
 
@@ -391,18 +419,18 @@ PY
 `ke2_names_bn_v1.json`).**
 
 ```json
-{"rows": 12024, "bytes": 1086788, "sha256": "2742d0905496d4b3a08173496dc541b1117071af6607672c5d04a3e5bd9d3535", "pool_entities": {"person": 61524, "org": 7502, "place": 29274}, "wikidata_dropped_by_filters": {"bengali label": 4266, "english label": 171}, "pool_in_bd": {"person": 21960, "org": 2445, "place": 16509}, "picked_entities": {"person": 2000, "place": 2000, "org": 1000}, "picked_in_bd": {"person": 1000, "place": 1000, "org": 500}, "aksharantar_pairs": {"pool": 18596, "picked": 3000}, "bengali_forms_seen_in_sample": 1608, "bengali_forms_unseen_in_sample": 4404, "pairs_before_checks": {"event": 53, "name_word": 3000, "org": 1000, "person": 2000, "place": 1947}, "pairs_kept": {"event": 3, "name_word": 2991, "org": 542, "person": 1790, "place": 686}, "pairs_dropped": {"event": 50, "name_word": 9, "org": 458, "person": 210, "place": 1261}, "failed_checks_pairs_by_type": {"translated_word": {"event": 47, "org": 234, "place": 588}, "not_word_aligned": {"event": 50, "name_word": 2, "org": 435, "person": 186, "place": 876}, "hygiene": {"event": 3, "org": 60, "person": 25, "place": 126}, "length_ratio": {"event": 1, "name_word": 7, "org": 30, "person": 23, "place": 72}, "person_of_text": {"person": 9}, "regnal_number": {"event": 4, "person": 10, "place": 4}, "duplicate": {"person": 1}, "not_a_place": {"place": 663}, "crime_event": {"event": 16}, "crime_person": {"person": 15}, "crime_org": {"org": 1}, "crime_words": {"event": 14, "org": 1}}, "not_a_place_by_kind_pairs": {"education": 101, "geography_of": 10, "language": 13, "no_p31": 14, "organisation_or_other": 123, "power_plant": 3, "rapid_transit": 11, "restaurant_shopping_brothel": 22, "structure": 366}, "hygiene_kinds_pairs": {"apostrophe": 22, "comma": 141, "latin ampersand": 19, "latin comma": 74, "latin dash": 7, "latin non-Latin character": 108, "non-Bengali character": 168}, "latin_is_spelling_false_pairs_before_checks": {"event": 47, "org": 234, "place": 588}, "dropped_log": {"file": "ke2_names_bn_v1_dropped.csv", "rows": 1988, "sha256": "15bf2926b0d67cf3608495b9105550ec3624b446a70b72282260895f40a4aea5"}, "seed": 20261129}
+{"rows": 11974, "bytes": 1082494, "sha256": "eea17297a48e3e24068a85ba71f83a133fb9aac3a75fc4f9e4c0d7b5a725990c", "pool_entities": {"person": 61524, "org": 7502, "place": 29274}, "wikidata_dropped_by_filters": {"bengali label": 4266, "english label": 171}, "pool_in_bd": {"person": 21960, "org": 2445, "place": 16509}, "picked_entities": {"person": 2000, "place": 2000, "org": 1000}, "picked_in_bd": {"person": 1000, "place": 1000, "org": 500}, "aksharantar_pairs": {"pool": 18596, "picked": 3000}, "bengali_forms_seen_in_sample": 1608, "bengali_forms_unseen_in_sample": 4379, "pairs_before_checks": {"event": 53, "name_word": 3000, "org": 1000, "person": 2000, "place": 1947}, "pairs_kept": {"event": 3, "name_word": 2991, "org": 542, "person": 1790, "place": 661}, "pairs_dropped": {"event": 50, "name_word": 9, "org": 458, "person": 210, "place": 1286}, "failed_checks_pairs_by_type": {"translated_word": {"event": 47, "org": 234, "place": 588}, "not_word_aligned": {"event": 50, "name_word": 2, "org": 435, "person": 186, "place": 876}, "hygiene": {"event": 3, "org": 60, "person": 25, "place": 126}, "length_ratio": {"event": 1, "name_word": 7, "org": 30, "person": 23, "place": 72}, "person_of_text": {"person": 9}, "regnal_number": {"event": 4, "person": 10, "place": 4}, "duplicate": {"person": 1}, "not_a_place": {"place": 833}, "crime_event": {"event": 16}, "crime_person": {"person": 15}, "crime_org": {"org": 1}, "crime_words": {"event": 14, "org": 1}}, "not_a_place_by_kind_pairs": {"education": 100, "geography_of": 10, "language": 13, "no_p31": 14, "organisation_or_other": 119, "power_plant": 3, "rapid_transit": 11, "religious_building": 175, "restaurant_shopping_brothel": 22, "structure": 366}, "hygiene_kinds_pairs": {"apostrophe": 22, "comma": 141, "latin ampersand": 19, "latin comma": 74, "latin dash": 7, "latin non-Latin character": 108, "non-Bengali character": 168}, "latin_is_spelling_false_pairs_before_checks": {"event": 47, "org": 234, "place": 588}, "dropped_log": {"file": "ke2_names_bn_v1_dropped.csv", "rows": 2013, "sha256": "f470b1191800c320bbee043018fdadb3ba3778feb1ba548a378064764016180e"}, "seed": 20261129}
 ```
 
-**Kept rows against the f60fdc9 file (30 Nov).** Every one of the 12,024 rows of this file is byte-identical to the same row of the f60fdc9 file (checked line by line), in the same order: nothing was edited, rows were only removed.
+**Kept rows against the f60fdc9 file (30 Nov).** Every one of the 11,974 rows of this file is byte-identical to the same row of the f60fdc9 file (checked line by line), in the same order: nothing was edited, rows were only removed.
 
 **Events and the licence column (first push):** the name columns are byte-identical to the first push of the CSV (all 16,000
 `name` values and every column except `type`, `licence` and the new `latin_is_spelling`; changed cells: `type` 106 (the 53
 events, two rows each), `licence` 6,000, checked by a column-by-column comparison with the first push at `a354d276`).
 
 **F2 (30 Nov, rerun on this CSV).** Team 1's `spec_v1/run_f2.py` (sha256 `1651b372…`, unchanged) with G9's fingerprint set v2 (set_sha256
-`2826a3b8…`), run on this CSV (sha256 `2742d090…`) two ways: one document per row (12,024 docs, text = the name) and the whole
-file as one document, with the commands above (inputs `f2_in/rows.parquet` sha256 `00dc2047…`, `f2_in/whole_file.parquet` sha256 `533b4590…`). **0 flagged in both, 0 errors**
+`2826a3b8…`), run on this CSV (sha256 `eea17297…`) two ways: one document per row (11,974 docs, text = the name) and the whole
+file as one document, with the commands above (inputs `f2_in/rows.parquet` sha256 `36f36ac4…`, `f2_in/whole_file.parquet` sha256 `bda2b582…`). **0 flagged in both, 0 errors**
 (`ke2_names_bn_v1_f2.json`; the run took about 3 s, so the 15-minute limit was not near). A positive control (a document holding the lab canary, next to a plain one) was dropped
 as expected again, so the check was live. F2 matches runs of 13 words, and no name here has 13 words (the longest has 9), so the per-row run can only find a canary string; the whole-file run covers
 runs across rows. Earlier runs, for the record: on the first push (`a354d276`, 16,000 rows, sha256 `1f062843…`) on 29 Nov, 0 flagged; not rerun on the f60fdc9 file (`cbd0cb76…`). The names in this file are a subset of the names in
