@@ -1,16 +1,16 @@
 # CPU rehearsal of jobs/2026-11-30-hang-watchdog-gpu.md: the same command with --device cpu.
-# 2026-11-30T09:31:54Z, Darwin arm64, Python 3.13.14, torch 2.14.1, numpy 2.2.6, branch commit a476a842
+# 2026-11-30T09:42:15Z, Darwin arm64, Python 3.13.14, torch 2.14.1, numpy 2.2.6, branch commit 61e1e081 (lab main merged in)
 $ CUDA_VISIBLE_DEVICES="" python jobs/restart_test/restart_test.py --run-id g7-hang-watchdog-gpu-20261130-01 --device cpu --optim muon --hang --kill-seed 20261130 --watchdog-s 20 --max-time-min 30
 kill step drawn with --kill-seed 20261130: 60
-restart_test: run g7-hang-watchdog-gpu-20261130-01, device cpu, steps 200, save every 25, kill after step 60, optim muon, torch 2.14.1
+restart_test: run g7-hang-watchdog-gpu-20261130-01, device cpu, steps 200, save every 25, hang after step 60, optim muon, torch 2.14.1
 hang: no progress after step 60; only the watchdog can end this
 G5 step watchdog: No optimizer step completed for 20.01s after step 60
 [supervisor] attempt 0: exit 75 (saved_and_stopped) -> restart (saved and stopped), latest.json at step 50
 [supervisor] attempt 1: exit 0 (done) -> stop (finished)
-PASS restart_test cpu muon: hang after step 60, watchdog exit 75 after 21.889 s, restarted from COMPLETE checkpoint step 50, steps 1-200: loss_ntp and loss_mtp bit-equal, data ids equal
+PASS restart_test cpu muon: hang after step 60, watchdog exit 75 after 21.801 s, restarted from COMPLETE checkpoint step 50, steps 1-200: loss_ntp and loss_mtp bit-equal, data ids equal
 exit 0
 $ python queue/queue_rules.py check-out ./out --run-id g7-hang-watchdog-gpu-20261130-01
 PASS: ./out follows queue rules v1.
 $ result.json
-{"status": "pass", "exit_code": 0, "elapsed_s": 28.9} {"bit_equal_steps": 200, "compared_steps": 200, "killed_after_step": 60, "restarted_from_step": 50, "pointer_step": 50, "redone_steps": 10, "restarts": 1, "fault": "hang", "watchdog_s": 20.0, "hung_attempt_s": 21.889}
+{"status": "pass", "exit_code": 0, "elapsed_s": 28.6} {"bit_equal_steps": 200, "compared_steps": 200, "killed_after_step": 60, "restarted_from_step": 50, "pointer_step": 50, "redone_steps": 10, "restarts": 1, "fault": "hang", "watchdog_s": 20.0, "hung_attempt_s": 21.801}
 {"exit_note": {"code": 75, "cause": "hang_watchdog", "step": 60, "detail": "No optimizer step completed for 20.01s after step 60"}}
