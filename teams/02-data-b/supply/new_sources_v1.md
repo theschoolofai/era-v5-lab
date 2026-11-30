@@ -55,7 +55,7 @@ medicines**: `indic_rules/rules_status.md` (listed 2 Nov; the cleaner sheet was 
 
 | Item | Missing for | Status |
 |---|---|---|
-| Clean rules | `ind-ml-fw2`, `ind-or-fw2`, `ind-ta-fw2`, `ind-ta-sangraha-s`, `cadj-notebooks`, `cadj-stackexchange` | pass through unchanged (`spec_v1_1/README_clean.md` line 7). The four Indic packs: `../audit/no_shard_check_v1.md`. The two code-adjacent packs: F1 deferred 24 Nov, no gold set (`f1_rule.py` lines 21-23) |
+| Clean rules | `ind-ml-fw2`, `ind-or-fw2`, `ind-ta-fw2`, `ind-ta-sangraha-s`, `cadj-notebooks`, `cadj-stackexchange` | pass with the universal rules only (TSAI ruling below). `spec_v1_1/README_clean.md` line 7 says they "pass through unchanged" because `clean.py` has no rule that names them; under the ruling that means the universal rules only, and "not testable" in the evidence. The four Indic packs: `../audit/no_shard_check_v1.md`. The two code-adjacent packs: F1 deferred 24 Nov, no gold set (`f1_rule.py` lines 21-23) |
 | pack_table row | none | all 25 rows present, no null |
 | Parquet parts | none | all 25 packs have train and heldout parts with the required columns |
 
@@ -63,8 +63,8 @@ medicines**: `indic_rules/rules_status.md` (listed 2 Nov; the cleaner sheet was 
 
 ## If TSAI admits a new source
 
-The Indic supply is short (`supply_v1.md`, at 3 reads (TSAI, G6 28 Nov): 425.0B unique tokens at 20T; Sanskrit limits
-a v1-split run to 18.7B tokens). Each fix by "another source" is a new source, so it needs a TSAI ruling first, then all three items. None is
+The Indic supply is short (`supply_v1.md`, at 3 reads (TSAI, G6 28 Nov): 425.0B unique tokens at 20T; at the v2 split
+(`indic_share_v2.csv`, #1038) Sanskrit limits a run to 20.9B tokens). Each fix by "another source" is a new source, so it needs a TSAI ruling first, then all three items. None is
 started. Candidates, from `indic_sources_v1.md` (main) and #959's `new_sources_preliminary.csv` (open PR):
 
 | Candidate | Helps | Licence (card) | Clean rules | pack_table row | Parquet |
@@ -88,7 +88,7 @@ The comparison table is the second table `supply_v1.py` prints, and the columns 
 ```
 cd teams/02-data-b/supply
 ARROW_DEFAULT_MEMORY_POOL=system python3 -I -B supply_v1.py --repo ../../.. --shards <TSAI 16 Nov p1536 shards> \
-    --full <#959 dataset_list.csv @43854e4> --raw <sample-v0 root> --out supply_v1.csv
+    --share ../mix/indic_share_v2.csv --full <#959 dataset_list.csv @43854e4> --raw <sample-v0 root> --out supply_v1.csv
 ```
-Run 29 Nov 2026 on main `4464cddb`, wall time 1 s. The line after the table:
+Run 30 Nov 2026 on main `a485a151`, wall time 3 s (the table is the same as on main `4464cddb`). The line after the table:
 `staged packs not in the 38: none; Indic and code-adjacent packs staged: 24 of 25`.

@@ -12,8 +12,8 @@ All four are staged for corpus v1. Data: the sample-v0 raw parts (train and held
   mostly another Indic script.
 - **Clean, as far as these checks see:** every document is NFC, no exact duplicates, no text shared between train and
   heldout. Joiners are rare: ZWNJ 4 times in 2 Odia documents, ZWJ once in one Malayalam heldout document.
-- **No cleaning reaches them.** The corpus-v1 cleaner (`clean.py`, sha256 `b9e78f73...`, #948) has no rule for these
-  packs, and **F1 does not cover them** (confirmed below). They pass through unchanged. If F1 covered them, its Indic
+- **No pack rule reaches them.** The corpus-v1 cleaner (`clean.py`, sha256 `b9e78f73...`, #948) has no rule for these
+  packs, and **F1 does not cover them** (confirmed below). They pass with the universal rules only (TSAI ruling below). If F1 covered them, its Indic
   path would mask 230 (ml), 260 (or), 49 (ta-fw2) and 4 (ta-sangraha-s) phone numbers; it finds no private e-mail.
 - **Gold:** only `ind-ta-fw2` has one (218 documents). Re-run today, Data B's filters (D1, A1, G1) pass on it:
   0 changed, 0 dropped, joiners kept. ml, or and ta-sangraha-s have one reader each, so no gold set.
@@ -65,11 +65,12 @@ OK. The lower Malayalam rate may come from the list, since Malayalam joins many 
 - **F1 confirmed.** `teams/01-data-a/spec_v1_1/clean.py` line 258: the scope of `f1_rule.py` lists 18 Indic packs, not
   these four. The rule's own Indic path (`f1_rule.py` line 417) takes any `ind-*` pack, but `build_clean.py` line 168
   scopes F1 to the packs of the family rules, and no Indic medicine names these packs. README_clean.md line 7 lists them
-  as packs with no rules that pass through unchanged (with `cadj-notebooks` and `cadj-stackexchange`).
+  (with `cadj-notebooks` and `cadj-stackexchange`) as "Packs with no rules" that "pass through unchanged"; under TSAI's
+  ruling of 29 Nov they pass with the universal rules only and are marked "not testable".
 - **Harm.** On main, `filters/harm_<pack>.md` says "gold set empty, not testable" for all four; the `ind-ta-fw2` file is
   older than its gold set. Re-run today (`run_harm.py`, medicine.md sha256 `099e41a7ce39`) on the 500-document pack and
   its 218 gold documents: D1, A1, G1 and all in order: **0 changed, 0 dropped, PASS**; joiner and normal-form audits
-  PASS. Data A's cleaner harm test gives `ind-ta-fw2` PASS too, but only because nothing runs on it.
+  PASS. Data A's cleaner harm test gives `ind-ta-fw2` PASS too, but only because no pack rule runs on it.
   For the other three the re-run repeats main's "information only" counts (G1 changes 19, 4 and 1 of 500).
 
 ## 4. What this means *(Data B's proposals)*
@@ -78,8 +79,8 @@ OK. The lower Malayalam rate may come from the list, since Malayalam joins many 
    medicines and the shared F1 can be harm-tested on that gold set and added to the sheet.
 2. `ind-ml-fw2`, `ind-or-fw2`, `ind-ta-sangraha-s`: "not testable" for corpus-v1 (TSAI ruling above). Before corpus-v2,
    a second reader (then gold and a harm-tested rule) or a written reason why no rule is needed.
-3. Until then, if corpus v1 shards these packs as they are, they go in with no F1. Whether TSAI's production run shards
-   pass-through parts is a Gap; Team 1's rehearsal did write shards for them.
+3. Until then they pass into corpus v1 with the universal rules only (TSAI ruling), so with no F1: F1's scope in
+   `clean.py` lists 18 Indic packs, not these four. Team 1's rehearsal also wrote shards for them.
 
 ## 5. How the numbers were made
 
@@ -93,6 +94,8 @@ Run 29 Nov 2026 on main `4464cddb`, pyarrow from `/usr/local/bin/python3`, wall 
 train/heldout documents with the same text: ind-ml-fw2 0, ind-or-fw2 0, ind-ta-fw2 0, ind-ta-sangraha-s 0
 wrote no_shard_check_v1.csv
 ```
+Rerun 30 Nov 2026 on main `a485a151` (wall time 20 s): the CSV is byte-identical (`cmp`).
+
 Harm re-run (wall time 2 s; output not committed, last line `result: PASS` for `ind-ta-fw2`):
 ```
 cd teams/02-data-b/filters

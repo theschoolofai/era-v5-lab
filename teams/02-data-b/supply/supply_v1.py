@@ -4,7 +4,9 @@
 Purpose. One row per Indic and code-adjacent pack of the 38: source, licence, language, staged for corpus v1 or not,
 sample-v0 shard or not; its sample-v0 supply (documents, p1536 tokens, and the same after exact dedup of each document's
 token sequence); its full-source tokens where a source states them. Then one row per language and what the fixed 8%
-Indic share needs per 1B training tokens at the v1 split (mix/indic_share_v1.csv), against that supply.
+Indic share needs per 1B training tokens at the split given by --share (lang, share_of_batch_pct), against that supply.
+A language with 0 in the split gets the 0.3 floor (indic_share_v1.md); then the rows no longer add up to 8 (the
+script prints the sum). indic_share_v2.csv (#1038) has the floor inside the split and sums to 8.00.
 
 "Unique tokens" follows Team 1's PR #959: the tokens of a source, counted once, before repeats. #959 does no hash dedup;
 the exact-dedup columns here are an extra check on the sample shards.
@@ -16,9 +18,10 @@ Task 4 columns (is a pack new, and does it have the three things a source needs)
 (indic_rules/rules_status.md), and with --raw the sample-v0 parquet parts and their required columns.
 
 Inputs (read only):
-  --repo    lab repo main: pack_table.json/.py, approved_inputs.json, staged_packs_33.json, mix/indic_share_v1.csv,
+  --repo    lab repo main: pack_table.json/.py, approved_inputs.json, staged_packs_33.json,
             spec_v1_1/clean.py, indic_rules/rules_status.md, and Team 1's 19 Nov rehearsal shards.log (p1536 counts for
             the packs TSAI's 16 Nov shards do not have)
+  --share   the per-language split CSV, e.g. ../mix/indic_share_v2.csv (columns lang, share_of_batch_pct)
   --shards  TSAI's 16 Nov p1536 sample-v0 shards: <pack>-train-000000.json (shard-v1 manifest), .bin (uint32), .idx.npy
   --full    dataset_list.csv of PR #959 (head 43854e4): full-source p1536 tokens per pack. Without it: "Gap".
   --raw     sample-v0 raw root (<split>/<pack>/part-*.parquet), optional; needs pyarrow
@@ -26,7 +29,8 @@ Outputs: --out supply_v1.csv (row_type pack, language, total). Prints the tables
 
 Command (from this folder; about 1 s):
   ARROW_DEFAULT_MEMORY_POOL=system python3 -I -B supply_v1.py --repo ../../.. --shards <shards-p1536> \
-      --full <pr959 dataset_list.csv> --raw <tok-sample-v0> --out supply_v1.csv     # --repeats 3 is the default
+      --share ../mix/indic_share_v2.csv --full <pr959 dataset_list.csv> --raw <tok-sample-v0> --out supply_v1.csv
+  (--repeats 3 is the default)
 """
 import argparse, csv, hashlib, importlib.util, json, re, sys
 from pathlib import Path
@@ -36,7 +40,7 @@ import numpy as np
 EOS = 130822
 REPEATS = 3            # default of --repeats: 3 reads per source in pre-training (brief, Team 1 task 1; TSAI, G6 28 Nov)
 STAGE1 = 20e12         # brief, Team 1 design task 1: Stage 1 budget of 20T tokens
-FLOOR = 0.3            # indic_share_v1.md: 0.3 points of the 8% per language once it has a shard
+FLOOR = 0.3            # indic_share_v1.md: 0.3 points of the 8% per language; used only where the split gives 0
 T1_LOG = "teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/logs/run-38pack/shards.log"
 JOB = "teams/01-data-a/jobs/2026-11-19-first-training"
 
@@ -112,6 +116,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--repo", type=Path, required=True)
     ap.add_argument("--shards", type=Path, required=True)
+    ap.add_argument("--share", type=Path, required=True, help="per-language split CSV (lang, share_of_batch_pct)")
     ap.add_argument("--full", type=Path)
     ap.add_argument("--raw", type=Path)
     ap.add_argument("--repeats", type=int, default=REPEATS, help="reads per source in Stage 1 (default 3, TSAI)")
@@ -123,7 +128,7 @@ def main():
     approved = {p["pack_id"]: p for p in scope_file["packs"]}
     t4 = task4_columns(a.repo, a.raw, scope_file["required_columns"])
     staged = set(json.loads((a.repo / JOB / "staged_packs_33.json").read_text(encoding="utf-8")))
-    share = {r["lang"]: float(r["share_of_batch_pct"]) for r in csv.DictReader(open(a.repo / "teams/02-data-b/mix/indic_share_v1.csv", encoding="utf-8"))}
+    share = {r["lang"]: float(r["share_of_batch_pct"]) for r in csv.DictReader(open(a.share, encoding="utf-8"))}
     t1 = rehearsal(a.repo / T1_LOG)
     full = {}
     if a.full:
@@ -161,13 +166,14 @@ def main():
         nat = [r for r in st if r["kind"] == "native"]
         sh = share.get(lang, 0.0)
         f_nat, f_all = tot(nat, "full_source_tokens_p1536"), tot(st, "full_source_tokens_p1536")
-        eff = sh if sh else FLOOR         # ml, or: no share in v1; the floor they get once they have a shard
+        eff = sh if sh else FLOOR         # 0 in the split (ml, or in v1): the floor, which makes the rows non-additive
         out_lang.append({"row_type": "language", "language": lang, "packs_in_38": " ".join(r["pack_id"] for r in rs),
                          "packs_staged": " ".join(r["pack_id"] for r in st),
                          "sample_tokens_native_staged": tot(nat, "sample_tokens_p1536"), "sample_tokens_all_staged": tot(st, "sample_tokens_p1536"),
                          "full_tokens_native_all38": round(tot([r for r in rs if r["kind"] == "native"], "full_source_tokens_p1536")),
                          "full_tokens_native_staged": round(f_nat), "full_tokens_all_staged": round(f_all),
-                         "v1_share_pct": sh, "share_used_pct": eff, "share_note": "v1 split" if sh else "0 in v1; 0.3 floor once it has a shard",
+                         "split_file": a.share.name, "split_share_pct": sh, "share_used_pct": eff,
+                         "share_note": "from the split" if sh else "0 in the split; the 0.3 floor is used",
                          "reads": R, "need_per_1B_tokens": round(eff / 100 * 1e9), "need_unique_per_1B": round(eff / 100 * 1e9 / R),
                          "sample_all_staged_covers_B_at_1_read": round(tot(st, "sample_tokens_p1536") / (eff / 100 * 1e9), 2),
                          "max_run_native_staged_B": round(R * f_nat / (eff / 100) / 1e9, 1),
@@ -186,7 +192,7 @@ def main():
              "full_source_tokens_p1536": round(f), "reads": R, "max_share_of_20T_pct": round(100 * R * f / STAGE1, 2)}
         if name.startswith("indic"):   # the fixed 8% of every batch (TSAI)
             need = 0.08 * STAGE1 / R
-            t.update(v1_share_pct=8.0, need_unique_20T_B=round(need / 1e9, 1), gap_20T_all_staged_B=round((need - f) / 1e9, 1))
+            t.update(split_share_pct=8.0, need_unique_20T_B=round(need / 1e9, 1), gap_20T_all_staged_B=round((need - f) / 1e9, 1))
         totals.append(t)
     with open(a.out, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
@@ -216,15 +222,17 @@ def main():
         print(f"| {r['language']} | {r['packs_staged'].replace('ind-' + r['language'] + '-', '')} | {n(r['sample_tokens_native_staged'])} | "
               f"{n(r['sample_tokens_all_staged'])} | {n(r['full_tokens_native_all38'], 1e9, '.2f')} | "
               f"{n(r['full_tokens_native_staged'], 1e9, '.2f')} | {n(r['full_tokens_all_staged'], 1e9, '.2f')} |")
-    print(f"\n| lang | v1 share % | need per 1B (M) | unique per 1B at {R} reads (M) | sample covers, 1 read (B) | full native staged (B) | full all staged (B) "
+    print(f"\n| lang | share % ({a.share.name}) | need per 1B (M) | unique per 1B at {R} reads (M) | sample covers, 1 read (B) | full native staged (B) | full all staged (B) "
           f"| max run at {R} reads, native (B) | all staged (B) | 20T needs unique (B) | gap native (B) | gap all (B) |")
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for r in out_lang:
-        print(f"| {r['language']} | {r['share_used_pct']}{'' if r['v1_share_pct'] else ' (floor)'} | {r['need_per_1B_tokens'] / 1e6:.1f} | "
+        print(f"| {r['language']} | {r['share_used_pct']}{'' if r['split_share_pct'] else ' (floor)'} | {r['need_per_1B_tokens'] / 1e6:.1f} | "
               f"{r['need_unique_per_1B'] / 1e6:.2f} | {r['sample_all_staged_covers_B_at_1_read']} | "
               f"{r['full_tokens_native_staged'] / 1e9:.2f} | {r['full_tokens_all_staged'] / 1e9:.2f} | "
               f"{r['max_run_native_staged_B']:,} | {r['max_run_all_staged_B']:,} | {r['need_unique_20T_B']} | "
               f"{r['gap_20T_native_staged_B']} | {r['gap_20T_all_staged_B']} |")
+    print(f"split {a.share.name}: sum of the file's shares {sum(share.values()):.2f}; sum of the shares used "
+          f"{sum(r['share_used_pct'] for r in out_lang):.2f} (floor used for: {', '.join(r['language'] for r in out_lang if not r['split_share_pct']) or 'none'})")
     for t in totals:
         extra = f"; 8% of 20T at {R} reads needs {t['need_unique_20T_B']}B unique, short {t['gap_20T_all_staged_B']}B" if "need_unique_20T_B" in t else ""
         print(f"total {t['pack_id']}: sample docs {t['sample_docs']:,}, sample tokens {t['sample_tokens_p1536']:,}, full source "

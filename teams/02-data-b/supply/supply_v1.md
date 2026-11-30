@@ -17,16 +17,17 @@ read 3 times in total"; the brief: "up to 3 repeats per source in pre-training, 
   Exact dedup finds 4 repeated documents (1,338 tokens, all in `ind-sa-fw2`) and none across packs.
 - **Full source** (#959's counts): Indic staged **108.4B** tokens (85.3B native, 23.1B translated). 8% of 20T at
   3 reads (TSAI, G6 28 Nov) needs 533.3B unique, so Indic is **425.0B short**; the staged supply carries 1.63% of 20T.
-- **Per language, at the v1 split, Sanskrit runs out first**: its 0.95% of every batch needs 9.5M tokens per 1B, and
-  FineWeb-2 Sanskrit holds 59M. Past **18.7B training tokens** Sanskrit is read a 4th time. Gujarati is next (446B),
-  then Odia at the floor (597B). Every language is short for 20T.
+- **Per language, at the v2 split (`indic_share_v2.csv`, #1038), Sanskrit runs out first**: its 0.85% of every batch
+  needs 8.5M tokens per 1B, and FineWeb-2 Sanskrit holds 59M. Past **20.9B training tokens** Sanskrit is read a 4th
+  time. Gujarati is next (504B), then Odia at the floor (597B). Every language is short for 20T. (At the v1 split,
+  before the 28 Nov ruling: Sanskrit 18.7B, Gujarati 446B, Odia 597B.)
 - **Code-adjacent**: 11.0B tokens, at most 0.16% of 20T at 3 reads (#959: 0.22% at 4 reads).
 
 ## 1. Dataset list (one row per pack)
 
 Licence: `pack_table.json` on main (Team 10's Stage 0 licence table). Staged: `staged_packs_33.json`. Sample: TSAI's
-16 Nov p1536 shards; where there is none, Team 1's 19 Nov rehearsal (`shards.log`, same 86 raw parts; the
-uncleaned pass-through text for ml, or, ta-fw2, ta-sangraha-s). Sample tokens include one EOS per document.
+16 Nov p1536 shards; where there is none, Team 1's 19 Nov rehearsal (`shards.log`, same 86 raw parts; for ml, or,
+ta-fw2, ta-sangraha-s the text had no pack rule applied). Sample tokens include one EOS per document.
 Full source: #959's `dataset_list.csv`, "Gap" if absent.
 
 | Pack | Source | Licence | Lang | Kind | Staged v1 | TSAI shard | Sample docs | Sample tokens | Full source (B) |
@@ -76,33 +77,37 @@ repeated here. Exact-dedup columns, per-pack licence text and all counts are in 
 | sa | fw2 | 13,940,676 | 13,940,676 | 0.06 | 0.06 | 0.06 |
 | **all** | 21 Indic packs | | **165,124,202** | 121.0 (incl. hplt) | **85.3** | **108.4** |
 
-## 3. The 8% at the v1 split, per 1B training tokens, against supply
+## 3. The 8% at the v2 split, per 1B training tokens, against supply
 
-Share: `mix/indic_share_v1.csv` (native only; ml and or have 0 there, and get the 0.3 floor once they have a shard, so
-the floor is used for them). Reads: 3 (TSAI, G6 28 Nov). "Max run" = 3 x full staged supply / share: the longest run
-before that language is read a 4th time. "20T needs" = share x 20T / 3.
+Share: `mix/indic_share_v2.csv` (#1038, on main), which applies TSAI's ruling of 28 Nov: the translated sangraha-s packs
+count inside the 8%, ml and or get the 0.3-point floor, and only the corpus-v1 staged packs count. v2 is interim (from
+the sample-v0 shards; `ta` counts only `ind-ta-sangraha-v`). Reads: 3 (TSAI, G6 28 Nov). "Max run" = 3 x full staged
+supply / share: the longest run before that language is read a 4th time. "20T needs" = share x 20T / 3.
 
-| Lang | Share % | Needs per 1B (M) | Unique per 1B at 3 reads (M) | Sample covers, 1 read (B) | Max run at 3 reads, native (B) | Max run at 3 reads, all staged (B) | 20T needs unique, 3 reads (B) | Short, all staged (B) |
+**The rows add up to 8.00 with v2**, because the floor is inside the split. The first version of this file used v1's
+split and gave ml and or the floor on top of it; those rows summed to 8.59, not 8, so they were not additive.
+
+| Lang | Share % (indic_share_v2, #1038) | Needs per 1B (M) | Unique per 1B at 3 reads (M) | Sample covers, 1 read (B) | Max run at 3 reads, native (B) | Max run at 3 reads, all staged (B) | 20T needs unique, 3 reads (B) | Short, all staged (B) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| hi | 1.97 | 19.7 | 6.57 | 1.70 | 5,404 | 6,277 | 131.3 | 90.1 |
-| gu | 1.05 | 10.5 | 3.50 | 1.53 | **446** | **446** | 70.0 | 68.4 |
-| bn | 1.01 | 10.1 | 3.37 | 1.50 | 6,066 | 6,066 | 67.3 | 46.9 |
-| mr | 0.98 | 9.8 | 3.27 | 1.47 | 1,868 | 1,868 | 65.3 | 59.2 |
-| sa | 0.95 | 9.5 | 3.17 | 1.47 | **18.7** | **18.7** | 63.3 | 63.3 |
-| te | 0.77 | 7.7 | 2.57 | 1.93 | 2,395 | 4,708 | 51.3 | 39.2 |
-| kn | 0.75 | 7.5 | 2.50 | 1.96 | 1,423 | 3,761 | 50.0 | 40.6 |
-| ta | 0.51 | 5.1 | 1.70 | 2.65 | 5,271 | 8,563 | 34.0 | 19.4 |
-| ml | 0.3 (floor) | 3.0 | 1.00 | 4.52 | 2,376 | 2,376 | 20.0 | 17.6 |
-| or | 0.3 (floor) | 3.0 | 1.00 | 5.11 | **597** | **597** | 20.0 | 19.4 |
-| **all** | 8.0 | 80 | 26.7 | | | | **533.3** | **425.0** |
+| hi | 1.62 | 16.2 | 5.40 | 2.07 | 6,571 | 7,633 | 108.0 | 66.8 |
+| gu | 0.93 | 9.3 | 3.10 | 1.73 | **504** | **504** | 62.0 | 60.4 |
+| bn | 0.89 | 8.9 | 2.97 | 1.70 | 6,884 | 6,884 | 59.3 | 38.9 |
+| kn | 0.88 | 8.8 | 2.93 | 1.67 | 1,213 | 3,205 | 58.7 | 49.3 |
+| te | 0.88 | 8.8 | 2.93 | 1.69 | 2,096 | 4,119 | 58.7 | 46.6 |
+| mr | 0.87 | 8.7 | 2.90 | 1.66 | 2,104 | 2,104 | 58.0 | 51.9 |
+| sa | 0.85 | 8.5 | 2.83 | 1.64 | **20.9** | **20.9** | 56.7 | 56.6 |
+| ta | 0.48 | 4.8 | 1.60 | 2.82 | 5,600 | 9,098 | 32.0 | 17.4 |
+| or | 0.30 | 3.0 | 1.00 | 5.11 | **597** | **597** | 20.0 | 19.4 |
+| ml | 0.30 | 3.0 | 1.00 | 4.52 | 2,376 | 2,376 | 20.0 | 17.6 |
+| **all** | 8.00 | 80 | 26.7 | | | | **533.3** | **425.0** |
 
 What it says:
-1. **The v1 split is set by sample tokens, not by supply.** TSAI drew sample v0 at about 2.3% of bytes per language
-   (1.5% Sanskrit, 7% Hindi; `sample_manifest.json`), so the split gives Sanskrit and Gujarati about 1% each, while
-   their full sources are the two smallest. `indic_share_v1.md` already says the sample does not give supply. *(Data B's reading.)*
-2. **Sanskrit limits any run longer than 18.7B tokens** at the v1 split and 3 reads. Gujarati limits it at 446B, Odia
-   (at the floor) at 597B.
-3. **At 20T every language is short**, even before Sanskrit: the smallest gap is Tamil, 19.4B with translated text.
+1. **The split is set by sample tokens, not by supply** (v1 and v2 alike; `indic_share_v2.md` says so too). TSAI drew
+   sample v0 at about 2.3% of bytes per language (1.5% Sanskrit, 7% Hindi; `sample_manifest.json`), so the split gives
+   Sanskrit and Gujarati close to 1% each, while their full sources are the two smallest. *(Data B's reading.)*
+2. **Sanskrit limits any run longer than 20.9B tokens** at the v2 split and 3 reads. Gujarati limits it at 504B, Odia
+   (at the floor) at 597B. At the v1 split, before the 28 Nov ruling, the three were 18.7B, 446B and 597B.
+3. **At 20T every language is short**, even before Sanskrit: the smallest gap is Tamil, 17.4B with translated text.
 4. Translated text helps only te, kn, ta and hi (23.1B in all).
 
 Fixes inside the rule *(Data B's proposals; TSAI decides)*: (a) add a source for the short languages: Sangraha verified
@@ -119,7 +124,7 @@ than its "max run". (c) a smaller Indic share: fixed by TSAI, so not ours.
 | `ind-hi-hplt` | counted: Hindi 71.2B native, Indic 144.1B | not counted in staged totals: Hindi 35.5B, Indic **108.4B** | not staged for corpus v1 (TSAI, G1 24 Nov) |
 | Reads per source | 4 | **3** | TSAI, G6 28 Nov: "'3 repeats' means the data is read 3 times in total" |
 | Indic gap at 20T | 256B at 4 reads, with hplt | **425.0B at 3 reads, without hplt** | 3 reads needs 533.3B unique, not 400B; supply 108.4B, not 144.1B. Run with `--repeats 4`, the script gives #959's 255.9B (all 38) and 291.6B (staged) |
-| 8% check | Indic total only | per language at the v1 split | the binding limit is per language (Sanskrit, 18.7B at 3 reads) |
+| 8% check | Indic total only | per language at the v2 split (#1038) | the binding limit is per language (Sanskrit, 20.9B at 3 reads) |
 | Sample-v0 tokens | not given | measured p1536, per pack | from the shards |
 | Full-source counts | measured from Hub metadata | **taken from #959 unchanged** | not re-measured; one spot check: FineWeb-2 `san_Deva/train` is one file of 88,005,869 bytes on the Hub API (#959: 89,616,714 stored, train and test) |
 
@@ -131,11 +136,12 @@ per-source cap for pre-training is 3 reads (brief, Team 1 task 1; TSAI, G6 28 No
 ```
 cd teams/02-data-b/supply
 ARROW_DEFAULT_MEMORY_POOL=system python3 -I -B supply_v1.py --repo ../../.. --shards <TSAI 16 Nov p1536 shards> \
-    --full <#959 dataset_list.csv @43854e4> --raw <sample-v0 root> --out supply_v1.csv
+    --share ../mix/indic_share_v2.csv --full <#959 dataset_list.csv @43854e4> --raw <sample-v0 root> --out supply_v1.csv
 ```
-`--repeats` is left at its default, 3. Run 29 Nov 2026 on main `4464cddb`, numpy 2.4.4, wall time 1 s (`--raw` only adds
-the task 4 columns). Last lines:
+`--repeats` is left at its default, 3. Run 30 Nov 2026 on main `a485a151` (#1038 merged), numpy 2.4.4, wall time 3 s
+(`--raw` only adds the task 4 columns; the pack rows are the same as on main `4464cddb`). Last lines:
 ```
+split indic_share_v2.csv: sum of the file's shares 8.00; sum of the shares used 8.00 (floor used for: none)
 total indic all 38: sample docs 336,713, sample tokens 173,214,918, full source 144.1B, at most 2.16% of 20T at 3 reads; 8% of 20T at 3 reads needs 533.3B unique, short 389.3B
 total indic staged: sample docs 328,327, sample tokens 165,124,202, full source 108.4B, at most 1.63% of 20T at 3 reads; 8% of 20T at 3 reads needs 533.3B unique, short 425.0B
 total indic staged native: sample docs 306,922, sample tokens 144,478,440, full source 85.3B, at most 1.28% of 20T at 3 reads; 8% of 20T at 3 reads needs 533.3B unique, short 448.1B
@@ -144,6 +150,8 @@ cross-pack exact duplicates over the 18 TSAI shards: 0 documents; wrote supply_v
 ```
 Comparison with #959: the same command with `--repeats 4` (wall time 1 s, output not committed) prints
 `total indic all 38: ... at most 2.88% of 20T at 4 reads; 8% of 20T at 4 reads needs 400.0B unique, short 255.9B`.
+Comparison with v1's split: the same command with `--share ../mix/indic_share_v1.csv` (wall time under 1 s, output not
+committed) prints `split indic_share_v1.csv: sum of the file's shares 7.99; sum of the shares used 8.59 (floor used for: ml, or)`.
 The script checks each shard against its manifest (header, token and document counts, EOS at the end of every document)
 before counting. The 18 TSAI shard counts equal `indic_share_v1.csv` (native packs) and #523's audit.
 
@@ -153,5 +161,6 @@ before counting. The 18 TSAI shard counts equal `indic_share_v1.csv` (native pac
   "full source" number is #959's estimate from Hub metadata (text bytes / G3 bytes per token), an upper bound because
   fw2, Sangraha and IndicCorp can overlap.
 - **Run length**: not decided. The 20T column uses Team 1's Stage 1 budget from the brief.
-- **How translated text enters the 8%** (TSAI, 29 Nov: inside it) is not in the v1 split yet; task 2 reruns `share_split.py`.
-- Sample-v0 tokens of ml, or, ta-fw2 and ta-sangraha-s are uncleaned (no rules, see `../audit/no_shard_check_v1.md`).
+- **The split is interim**: `indic_share_v2.csv` comes from the sample-v0 shards and counts no tokens for ml, or,
+  `ind-ta-fw2` and `ind-ta-sangraha-s` (no shard yet). It is rerun on the corpus-v1 shards (#1038), and section 3 with it.
+- Sample-v0 tokens of ml, or, ta-fw2 and ta-sangraha-s had no pack rule applied (see `../audit/no_shard_check_v1.md`).
