@@ -90,6 +90,9 @@ def main(argv=None):
     if not args.allow_mock:
         print(REFUSAL, file=sys.stderr)
         return 2
+    for flag, folder in (("--out", args.out), ("--keep-canary-state-dir", args.keep_canary_state_dir)):
+        if folder and folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
+            parser.error(f"{flag} {folder} is not an empty folder; the mock never writes over existing files")
 
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
