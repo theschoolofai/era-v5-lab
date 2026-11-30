@@ -1,0 +1,159 @@
+{
+ "algo": "objective_v1",
+ "end_gpu_total_gb": 22.03,
+ "end_gpu_used_gb": 16.01,
+ "end_peak_torch_gb": 14.75,
+ "fp32_master_params": 0,
+ "gpu_name": "NVIDIA L4",
+ "groups_used_total": 19,
+ "heldout_change": {
+  "ci_excludes_zero": false,
+  "ci_high": 0.2188,
+  "ci_low": -0.0312,
+  "diff": 0.0938,
+  "end": 0.125,
+  "problems": 8,
+  "resamples": 10000,
+  "start": 0.0312
+ },
+ "heldout_curve": [
+  [
+   0,
+   0.03125
+  ],
+  [
+   2,
+   0.125
+  ]
+ ],
+ "heldout_reward_end": 0.125,
+ "heldout_reward_start": 0.03125,
+ "k": 8,
+ "keep_zero": {
+  "deleted_at_start": 0,
+  "deleted_nonzero_at_start": 0,
+  "deleted_nonzero_end": null,
+  "deleted_share_of_masked_at_start": 0.0,
+  "deleted_zero_end": null,
+  "enforce": null,
+  "masked_entries": 0,
+  "max_deleted_nonzero": 0,
+  "persistent_mask_tensor_bytes": 0,
+  "zero_share_at_start": 0.000953,
+  "zero_share_end": 0.0
+ },
+ "logprob_gate": {
+  "eps": 0.2,
+  "finite": true,
+  "k": 8,
+  "max_abs": 0.0,
+  "max_new": 256,
+  "mean_abs": 0.0,
+  "mean_abs_tol": 0.01,
+  "ok": true,
+  "outside_frac": 0.0,
+  "outside_frac_tol": 0.005,
+  "prompts": 1,
+  "reference": [
+   "eval_forward"
+  ],
+  "seconds": 9.806,
+  "tokens": 632,
+  "update_mode": "train"
+ },
+ "max_new": 256,
+ "mean_rollout_tokens_per_s": 469.8,
+ "mean_step_s_after_step1": 29.732,
+ "mean_times_s_after_step1": {
+  "keep_zero_checks": 0.029,
+  "old_logprobs": 1.007,
+  "reward": 0.181,
+  "rollout": 25.581,
+  "sync": 0.0,
+  "train": 2.934
+ },
+ "objective": {
+  "contract": "rl/objective_v1.md (lead, commit ff19ce2)",
+  "group_kinds_total": {
+   "all_one": 0,
+   "all_zero": 13,
+   "mixed": 19,
+   "singleton": 0,
+   "tied_other": 0
+  },
+  "name": "objective_v1",
+  "reference_kl": "none (not in the contract)",
+  "steps_with_optimizer_update": 2,
+  "tr_epsilon": 0.2
+ },
+ "optimizer": {
+  "adamw_lr": 1e-05,
+  "adamw_params": 357897216,
+  "dt_gate_optim": "adamw",
+  "kind": "adamw",
+  "muon_lr": null,
+  "muon_params": 0,
+  "optim_seconds": 0.2684,
+  "optim_step_share": 0.0027,
+  "optim_steps": 2,
+  "train_seconds": 99.0591
+ },
+ "peak_gpu_memory_gb": 14.75,
+ "prompts_per_step": 16,
+ "router_bias_check": {
+  "after": null,
+  "before": null,
+  "buffers": 0,
+  "expected": false,
+  "pass": true,
+  "rule": "the bias stays as delivered; update_router_bias() is never called"
+ },
+ "router_bias_checksum": null,
+ "router_bias_unchanged": true,
+ "router_checksum_after": "dense model: no router",
+ "router_checksum_before": "dense model: no router",
+ "router_params_frozen": [],
+ "router_trainable": false,
+ "router_unchanged": true,
+ "routing_curve": [
+  {
+   "mean_tokens": 91.5,
+   "step": 0,
+   "truncated": 0.0938
+  },
+  {
+   "mean_tokens": 145.1,
+   "step": 2,
+   "truncated": 0.3125
+  }
+ ],
+ "sampler": "hf_batch",
+ "saved_trainable_weights": {
+  "bytes": 1431682313,
+  "path": "<path>/B4/trainable_fp32.pt",
+  "sha256": "b7185716a0ff6d8408c11e6ceceb0cb52a97390548090eea5a7933a337207be5"
+ },
+ "seconds": 99.1,
+ "seconds_per_step": 49.53,
+ "step1_s": 29.262,
+ "steps": 2,
+ "tis_clip": null,
+ "trainable_params": 357897216,
+ "trainable_weight_change": {
+  "relative_l2": 0.0003549,
+  "share_changed": 1.0
+ },
+ "update_mode_resolution": {
+  "reason": "no train-mode randomness: historical train mode",
+  "requested": "auto",
+  "resolved": "train",
+  "train_mode_randomness": []
+ },
+ "versions": {
+  "torch": "2.14.1+cu130",
+  "transformers": "5.22.1",
+  "vllm": null
+ },
+ "vllm_sync_check": null,
+ "vllm_sync_path": null
+}

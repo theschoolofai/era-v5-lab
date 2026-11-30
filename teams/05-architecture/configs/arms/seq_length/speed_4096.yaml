@@ -1,0 +1,9 @@
+# T2 sequence length (#891), the speed check (D15, 29 Nov): as speed_2048.yaml, with 2 rows of 4,096 per step, the
+# same 8,192 positions per step. The only changes are the row length and the rows per step.
+inherit: speed_2048.yaml
+intended:
+  arm: seq-length-speed-4096
+model:
+  block_size: 4096
+run:
+  batch_size: 2

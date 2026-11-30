@@ -19,7 +19,8 @@ class CheckpointProgress:
 
     def state_dict(self):
         sampler = self.stream.state_dict()
-        sampler["rng"] = sampler["rng"].tolist()
+        if "rng" in sampler:  # BatchStream's generator state; Team 6's mixture loader state is plain JSON
+            sampler["rng"] = sampler["rng"].tolist()
         return {
             "identity_sha256": self.identity, "run_id": self.run_id,
             "sampler": sampler, "history": self.history,
@@ -33,11 +34,23 @@ class CheckpointProgress:
         if state.get("run_id") != self.run_id:
             raise ValueError("G5 checkpoint run ID does not match --run-id")
         sampler = dict(state["sampler"])
-        sampler["rng"] = torch.tensor(sampler["rng"], dtype=torch.uint8, device="cpu")
+        if "rng" in sampler:
+            sampler["rng"] = torch.tensor(sampler["rng"], dtype=torch.uint8, device="cpu")
         self.stream.load_state_dict(sampler)
         self.history = state["history"]
 
+    def add_skip(self, k):
+        """Team 7's Checkpointer calls loader.add_skip(k) on restore when a rollback skips k batches (#1006 review)."""
+        if not hasattr(self.stream, "add_skip"):
+            # Team 7's CheckpointError, so the trainer's restore catches it and exits 78 rather than with a
+            # traceback (Pradeep's note on #1006). The Checkpointer is the only caller, so its module is on the path.
+            from ckpt.ckpt import CheckpointError
+            raise CheckpointError("skipping batches on restore needs a batch source with add_skip (the mixture loader)")
+        self.stream.add_skip(k)
+
     def next_batch_id(self):
+        if hasattr(self.stream, "next_batch_id"):  # Team 6's mixture loader has its own (#1002 contract)
+            return self.stream.next_batch_id()
         state = self.stream.state_dict()
         try:
             batch = self.stream.next("cpu")

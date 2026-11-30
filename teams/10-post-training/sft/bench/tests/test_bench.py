@@ -517,6 +517,61 @@ def test_crash_and_resume_equals_uninterrupted(tiny_setup, monkeypatch):
     assert not (tiny_setup / "crashed" / "train_state.pt").exists()
 
 
+def test_dt_crash_and_resume_equals_uninterrupted(tiny_setup, monkeypatch):
+    pytest.importorskip("transformers", minversion="4.56")  # the trainer passes `dtype=` to from_pretrained
+    # B2 (results/tsai_rehearsal_20261130.md): --save-every used to be refused for DT. The sharpness counters of the
+    # masked layers now travel with the state, so a killed DT run continues bit for bit on CPU.
+    dt = ["--save-every", "2", "--dt-targets", "mlp", "--dt-eta", "0.01", "--dt-calib-rows", "8"]
+    whole = _run_extra(tiny_setup, "dt_whole", dt, method="dt", steps=7)
+    real = train.accumulate
+    calls = {"n": 0}
+
+    def dying(*a, **kw):
+        calls["n"] += 1
+        if calls["n"] == 6:  # killed during update 6, after the state of update 4 was saved
+            raise KeyboardInterrupt("simulated crash")
+        return real(*a, **kw)
+
+    monkeypatch.setattr(train, "accumulate", dying)
+    with pytest.raises(KeyboardInterrupt):
+        _run_extra(tiny_setup, "dt_crashed", dt, method="dt", steps=7)
+    monkeypatch.setattr(train, "accumulate", real)
+    st = torch.load(tiny_setup / "dt_crashed" / "train_state.pt", map_location="cpu", weights_only=False)
+    assert st["step"] == 4 and set(st["dt_steps"].values()) == {4}
+    done = _run_extra(tiny_setup, "dt_crashed", dt, method="dt", steps=7)
+    assert [r["loss"] for r in done["log"]] == [r["loss"] for r in whole["log"]]
+    assert [r["reg"] for r in done["log"]] == [r["reg"] for r in whole["log"]]
+    assert done["saved_state_sha256"] == whole["saved_state_sha256"]
+    assert done["method"]["alpha_final"] == whole["method"]["alpha_final"] == 1000.0
+    assert done["checks"]["bake_parity"]["pass"] and done["checks"]["frozen_weights_unchanged"]["pass"]
+    assert not (tiny_setup / "dt_crashed" / "train_state.pt").exists()
+
+
+def test_dt_resume_refuses_a_state_without_step_counters(tiny_setup, monkeypatch):
+    pytest.importorskip("transformers", minversion="4.56")  # the trainer passes `dtype=` to from_pretrained
+    # A DT state saved before B2 was fixed has no "dt_steps"; resuming it would restart every sharpness schedule at 0.
+    dt = ["--save-every", "2", "--dt-targets", "mlp", "--dt-eta", "0.01", "--dt-calib-rows", "8"]
+    real = train.accumulate
+    calls = {"n": 0}
+
+    def dying(*a, **kw):
+        calls["n"] += 1
+        if calls["n"] == 6:
+            raise KeyboardInterrupt("simulated crash")
+        return real(*a, **kw)
+
+    monkeypatch.setattr(train, "accumulate", dying)
+    with pytest.raises(KeyboardInterrupt):
+        _run_extra(tiny_setup, "dt_old_state", dt, method="dt", steps=7)
+    monkeypatch.setattr(train, "accumulate", real)
+    ckpt = tiny_setup / "dt_old_state" / "train_state.pt"
+    st = torch.load(ckpt, map_location="cpu", weights_only=False)
+    del st["dt_steps"]
+    torch.save(st, ckpt)
+    with pytest.raises(SystemExit, match="no DT step counters"):
+        _run_extra(tiny_setup, "dt_old_state", dt, method="dt", steps=7)
+
+
 def test_resolve_compute_dtype_matches_team9_watcher(monkeypatch):
     assert evaluate.resolve_compute_dtype("cpu", "float32") == ("float32 (TF32 off)", False)
     assert evaluate.resolve_compute_dtype("cpu", "auto") == ("float32 (TF32 off)", False)

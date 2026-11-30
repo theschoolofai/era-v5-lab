@@ -211,15 +211,9 @@ def test_reasoning_content_history_and_whitespace_parity():
     assert served.count("<|think|>") == 1  # whitespace-only reasoning_content emits no empty think block
 
 
-awaiting_t3_sync = pytest.mark.xfail(
-    strict=True,
-    reason="Awaiting Team 3 re-embed of updated chat_template.jinja (#1071 finding 7 / #1072) into release/tokenizer_config.json",
-)
-
-
-@awaiting_t3_sync
 def test_team3_release_tokenizer_config_chat_template_parity():
     # Team 3 (#686) embeds G10's chat_template.jinja into teams/03-tokenizer/release/tokenizer_config.json.
+    # Team 3 re-embedded the #1072 template (reasoning_content / reasoning) in #1088, so this is a plain test again.
     cfg_path = TEAM.parents[1] / "teams" / "03-tokenizer" / "release" / "tokenizer_config.json"
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     t3_source = cfg.get("chat_template")

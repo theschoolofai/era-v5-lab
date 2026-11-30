@@ -682,8 +682,8 @@ def train(args) -> dict:
     # --save-every: resumable state (a crash or a killed session continues from the last save, bit-identical on CPU)
     ckpt = Path(args.out) / "train_state.pt"
     start_step, prior_s = 0, 0.0
-    if args.save_every and args.method == "dt":
-        raise SystemExit("--save-every is not implemented for dt (mask schedules keep their own step counters)")
+    # DT: each MaskedLinear keeps its own sharpness step counter (dt/mask.py current_step) outside state_dict, so the
+    # counters are saved with the state and restored on resume; lambda_at(step) is a pure function of the step.
     if args.save_every and ckpt.exists():
         st = torch.load(ckpt, map_location="cpu", weights_only=False)
         if st["key"] != resume_key(args):
@@ -697,6 +697,15 @@ def train(args) -> dict:
         checks.update(st["checks"])
         seen_rows, start_step, prior_s = st["seen_rows"], st["step"], st["elapsed_s"]
         optim_seconds = st.get("optim_seconds", 0.0)
+        if args.method == "dt":
+            saved = st.get("dt_steps")
+            layers = dict(dtmask.masked_layers(model))
+            if saved is None or set(saved) != set(layers):
+                raise SystemExit(f"{ckpt} has no DT step counters for this model's masked layers; delete it or change --out")
+            for name, layer in layers.items():
+                layer.current_step = int(saved[name])
+            if {int(v) for v in saved.values()} != {start_step}:
+                raise SystemExit(f"{ckpt}: DT step counters {sorted(set(saved.values()))} != saved step {start_step}")
         print(json.dumps({"resumed_from_step": start_step}), flush=True)
     n_tgt = [sum(r["loss_mask"][1:]) for r in rows] if args.batch_target_tokens else None
     for step in range(start_step, args.steps):
@@ -765,7 +774,9 @@ def train(args) -> dict:
                         "rng": rng.getstate(), "py_random": random.getstate(), "torch_rng": torch.get_rng_state(),
                         "order": list(order), "log": list(log), "per100": list(per100), "checks": dict(checks),
                         "seen_rows": seen_rows, "elapsed_s": prior_s + time.perf_counter() - t_start,
-                        "optim_seconds": optim_seconds}, tmp)
+                        "optim_seconds": optim_seconds,
+                        "dt_steps": ({n: m.current_step for n, m in dtmask.masked_layers(model)}
+                                     if args.method == "dt" else None)}, tmp)
             os.replace(tmp, ckpt)
     sync(device)
     train_seconds = prior_s + time.perf_counter() - t_start

@@ -428,7 +428,8 @@ pair it gives:
   made in the worst and the best case for both, and is pending when the two differ; only then are they read again;
 - agreement and Cohen's kappa over yes, no and unsure on the candidates only, which must be at least 0.6 to set a cut
   (undefined, when every candidate has one answer, sets none); also, reported, on all items and on the items both
-  readers answered yes or no;
+  readers answered yes or no. Only blind readers are counted (rule 8, below): with fewer than two, the kappa is
+  undefined and no cut is set;
 - the candidates by bucket and band (with how many the band held) and by the encoder they were drawn for;
 - per encoder, on the candidates drawn for it, a sweep at each of their coverage values from 0.30: the candidates at or
   above the cut and below it, the precision, and the E5c pairs estimated at or above it (each candidate weighted by its
@@ -438,17 +439,26 @@ pair it gives:
   called not a translation. A language pair in `--removal-on` (hi–en, by TSAI's ruling of 27 Nov) keeps its removal,
   and E5d reports.
 
+Rule 8 is checked in code (TSAI's review of theschoolofai/era-v5-lab#1090, 30 Nov). `--readers` is a CSV with one row
+per reader role of the sheets: `role` (`<pair>_reader<k>`), `blind` (`yes` or `no`: had the reader seen the sheet's
+key?) and `basis` (why, with no names). The scorer refuses to run if a role is missing, unknown or listed twice, if
+`blind` is not yes or no, or if a basis is empty, so every rerun says who read blind. The log prints every reader's
+blind field. A reader who was not blind is left out of the kappa, but their answers still count in the consensus and the
+reader check; with `--count-non-blind` they are counted in the kappa too, and the log and `e5d_scores.json` say so.
+`h3_e5d_readers.csv` is the record for the sheets from E5c and #666.
+
 `status` is `partial` until every reader has answered every item. It writes `e5d_scores.json` and `e5d_items.csv` (IDs,
 scores and answers, with readers by role, never by name) and `e5d_notes.csv` (the readers' notes, which may quote a
 document, so it stays in `out/`; notes never change an answer).
 
 ```sh
-python3 -I teams/01-data-a/dedup/h3_e5d_labels.py --sheets-out out/e5d_e5c --labels out/e5d_labels --out out/e5d_scores \
-    --removal-on hi-en
+python3 -I teams/01-data-a/dedup/h3_e5d_labels.py --sheets-out out/e5d_e5c --labels out/e5d_labels \
+    --readers teams/01-data-a/dedup/h3_e5d_readers.csv --out out/e5d_scores --removal-on hi-en
 ```
 
 Speed and end-to-end check on the FLORES+ test sheets, with two test readers made from the known answers (reader 2
-answers "unsure" on every item whose ID ends in 5):
+answers "unsure" on every item whose ID ends in 5). This run is from before `--readers`; FLORES+ has since been
+deleted (`teams/09-evaluation/firewall/access_list.md`), so it is not rerun:
 
 - Hardware: Apple laptop, CPU (Darwin arm64); Python 3.12.10, numpy 2.4.3, pyarrow 23.0.1
 - Wall time: 0.60 s from a cold start (0.319 s inside the script), peak memory 67 MB; 217 items, 8 answer files
@@ -487,25 +497,28 @@ removal outcome is covered by the unit tests. The full log is
 
 ### The readers' answers (rescored 30 Nov)
 
-All six answer files, scored from a cold start with the command above (`--out out/e5d_scores_30nov`): 0.58 s wall
-(0.31 s inside the script), peak memory 67 MB; 105 items. The rules (`h3_design_v1.md`, "E5d decision rules") were
-proposed on 25 Nov, revised on 29 Nov after the answers were read, changed on 30 Nov at TSAI's review of #1027 and
-frozen that day. None of the changes alters an outcome; TSAI decides E5d's outcome at the gate after Gate 4.
+All six answer files, scored from a cold start with the command above and `h3_e5d_readers.csv`
+(`--out out/e5d_scores_blind`): 0.57 s wall (0.32 s inside the script), peak memory 64 MB; 105 items. The rules
+(`h3_design_v1.md`, "E5d decision rules") were proposed on 25 Nov, revised on 29 Nov after the answers were read,
+changed on 30 Nov at TSAI's review of #1027 and frozen that day, and changed again for rule 8 at TSAI's review of #1090
+the same day. None of the changes alters an outcome; TSAI decides E5d's outcome at the gate after Gate 4.
 
 | Language pair | Kappa on the candidates, which decides (all items; yes or no only) | Reader check | Agreed translations | Outcome |
 |---|---|---|---|---|
 | sa-en | −0.0462 (0.6253; 0.9) | both pass, with or without the contested control sa-en-024, so it is not read again | 0 of 17 | report-only: kappa, too few translations to set a cut |
 | sa-hi | 0.3913 (0.3429; 0.3774) | reader 2 fails: missed the only known translation | 1 of 35 | report-only: reader check, kappa, too few translations |
-| hi-en | 0.2373 (0.2373; 0.6462) | no controls; reader 2 not blind (rule 8) | 1 of 27 | removal stays on at E5c's settings, as TSAI ruled (#860); E5d reports. hi-en-007 (coverage 0.6667), the only hi–en item that qualifies at those settings, is called not a translation by both readers, but only reader 1 read blind |
+| hi-en | undefined: reader 2 is not blind (rule 8) and is left out, leaving one blind reader. With `--count-non-blind`: 0.2373 (0.2373; 0.6462) | no controls | 1 of 27 | removal stays on at E5c's settings, as TSAI ruled (#860); E5d reports. hi-en-007 (coverage 0.6667), the only hi–en item that qualifies at those settings, is called not a translation by both readers, but only reader 1 read blind |
 
 No sheet has 5 agreed translations at or above any cut, so LaBSE stays for both Sanskrit pairs. Three candidates that
 qualify at E5c's settings are called not translations by both readers: hi-en-007 (coverage 0.6667, the only hi–en
 one), and sa-hi-002 and sa-hi-024. Only reader 1 read the hi–en sheet blind: hi–en reader 2, an H3 owner who could
 get to the key, cannot rule out having seen it before answering, so is not blind on that sheet (rule 8, 30 Nov). No
-outcome depends on it. The log is `teams/01-data-a/jobs/logs/2026-11-30-h3-e5d-scores.txt`, with
-`e5d_scores.json` in `teams/01-data-a/jobs/logs/2026-11-30-h3-e5d-scores/`. The scoring of 29 Nov, under the rules of
-that day, is `teams/01-data-a/jobs/logs/2026-11-29-h3-e5d-scores.txt`; its folder holds `e5d_items.csv` (IDs, scores
-and answers by role), which the rescoring left byte for byte the same.
+outcome depends on it: the kappa on the candidates sets no cut either undefined or at 0.2373. With `--count-non-blind`
+every number is that of the scoring before `--readers`. The log is
+`teams/01-data-a/jobs/logs/2026-11-30-h3-e5d-scores-blind.txt`, with both runs' `e5d_scores.json` in its folder. The
+scoring before `--readers` is `teams/01-data-a/jobs/logs/2026-11-30-h3-e5d-scores.txt`, and the scoring of 29 Nov,
+under the rules of that day, is `teams/01-data-a/jobs/logs/2026-11-29-h3-e5d-scores.txt`; its folder holds
+`e5d_items.csv` (IDs, scores and answers by role), which both rescorings left byte for byte the same.
 
 ## Harm check with planted cases (task 3.5)
 
@@ -628,6 +641,12 @@ before `h3.py` on new inputs; `run_h3_harm.sh` runs it on the diagnosis packs as
 real copy of a Wikinews, Wikivoyage or Wikibooks page, the sources of FLORES+'s English: stop, and report its ID and
 offset to G9 and TSAI, never its text.
 
+The allow-list, `h3_flores_allow.csv`, holds the documents TSAI has ruled on, with the FLORES+ item each matches, G9's
+verdict and the decision. A flagged document passes only when every item it matches is listed with its doc_id; its line
+in `flores_check.jsonl` says `"allowed": true`, and the status is `allowed`. Any other hit, including another item in a
+listed document, still fails. The list applies only inside this check and does not make a document safe to train on.
+`--no-allow` checks without it.
+
 What it cannot see: G9's fingerprints keep a 13-word run of each item, or the whole item when it has 8 to 12 words, so
 461 of FLORES-200's 22,099 items, those under 8 words, have no fingerprint, and a lone sentence that short is not
 found. H3's FLORES+ test data is always found: each test document is a block of 8 devtest sentences, and every one of
@@ -640,17 +659,19 @@ python3 -I teams/01-data-a/dedup/h3_flores_check.py --config teams/01-data-a/job
 python3 -I teams/01-data-a/dedup/h3_flores_check.py --inputs out/tokenizer_sample_v0_clean --out out/h3_flores_check
 ```
 
-Speed and end-to-end check (`teams/01-data-a/jobs/logs/2026-11-30-h3-flores-check.txt`):
+Speed and end-to-end check, with the allow-list (`teams/01-data-a/jobs/logs/2026-11-30-h3-flores-check-allow.txt`):
 
 - Hardware: Apple laptop, CPU (Darwin arm64); Python 3.12.10, pyarrow 23.0.1
-- E5c's input (the #244 cleaning of sample v0, 23 parts, 417,176 documents): 1,397 s wall from a cold start, peak
-  memory 227 MB. Almost all of it is G9's `decontam_check.py`, which checks one document at a time; hashing the parts
+- E5c's input (the #244 cleaning of sample v0, 23 parts, 417,176 documents): 1,375 s wall from a cold start, peak
+  memory 221 MB. Almost all of it is G9's `decontam_check.py`, which checks one document at a time; hashing the parts
   takes 0.6 s
-- The nine diagnosis packs (4,500 documents): 34 s, clean
+- The nine diagnosis packs (4,500 documents): 34.5 s, clean
 - Sync check: not applicable, no torch is used
-- No Python loops over documents in `h3_flores_check.py`: the loops run over the parts and the flagged lines printed
+- No Python loops over documents in `h3_flores_check.py`: the loops run over the parts, the flagged documents and the
+  allow-list's rows
 
-On E5c's input the check fails, exit 1, on three English train documents that hold a whole FLORES+ English sentence:
+On E5c's input the check finds three English train documents that hold a whole FLORES+ English sentence. Without the
+allow-list it fails on them, exit 1 (`teams/01-data-a/jobs/logs/2026-11-30-h3-flores-check.txt`):
 
 | Part | doc_id | FLORES+ item |
 |---|---|---|
@@ -660,8 +681,10 @@ On E5c's input the check fails, exit 1, on three English train documents that ho
 
 G9 has reviewed all three (`teams/09-evaluation/results/tokenizer_sample_scan/verdicts_v0-clean.csv`) as
 "translation-source": the original wiki page of a FLORES English sentence, not a copy of H3's FLORES+ test data. The
-check finds the same three as G9's scan. Whether it should accept hits G9 has reviewed is for TSAI to decide; until
-then it fails on them.
+check finds the same three as G9's scan. TSAI ruled on theschoolofai/era-v5-lab#1044 (30 Nov): remove them from the
+training inputs through the corpus-v2 skip list (proposed in theschoolofai/era-v5-lab#1058) and allow them only in
+this check. They are in `h3_flores_allow.csv`, and with it the check on E5c's input passes: exit 0, status `allowed`,
+all 3 allowed and no entry unused. On the diagnosis packs it is clean, and the three entries are reported unused.
 
 ## Tests
 
@@ -769,8 +792,8 @@ python3 -B -m pytest teams/01-data-a/dedup/tests/test_h3_e5d_labels.py -q -rs -p
 ```
 
 ```text
-................................                                         [100%]
-32 passed in 0.87s
+..........................................                               [100%]
+42 passed in 2.09s
 ```
 
 They check the consensus rule and Cohen's kappa (three ways) against hand counts, and the counts per reader, control
@@ -782,6 +805,9 @@ kind, stratum and encoder. They also check that:
   below every cut, and the estimate weighted by band;
 - the cut is the lowest with no "no" and 5 "yes" at or above it; a tie keeps LaBSE, and more "yes" picks BGE-M3;
 - the kappa on the candidates decides, not the one on all items, and an undefined one sets no cut;
+- a reader who was not blind is left out of the kappa, which is then undefined with one blind reader, while the
+  consensus and the reader check are unchanged; with `--count-non-blind` they are counted, and the log says so; the
+  log prints every reader's blind field;
 - the outcome gives every reason, and a pair in `--removal-on` keeps its removal, with its qualifying "no" listed;
 - a sheet's answers are not read until every reader is in, and blank or missing rows count as unanswered;
 - answer files written by the viewer are read, a BOM is read, and answers are trimmed and lowercased;
@@ -790,7 +816,9 @@ kind, stratum and encoder. They also check that:
 
 These are refused, without naming the reader: other columns, an item not on the key, an item twice, an answer other
 than yes, no, unsure or empty, two files for one reader, a key changed since the sheets were made, an unfinished sheets
-run, a `--removal-on` pair not on the sheets and `--out` outside `out/`. The keys, answers and names are made up.
+run, a `--removal-on` pair not on the sheets and `--out` outside `out/`. So are a missing `--readers` file and one
+with a reader role missing, unknown or listed twice, a blind other than yes or no, an empty basis or other columns.
+The keys, answers and names are made up.
 
 The harm check with planted cases:
 
@@ -817,14 +845,17 @@ python3 -B -m pytest teams/01-data-a/dedup/tests/test_h3_flores_check.py -q -rs 
 ```
 
 ```text
-.........                                                                [100%]
-9 passed in 8.86s
+....................                                                     [100%]
+20 passed in 2.77s
 ```
 
 They check, with a stand-in for `decontam_check.py`, that clean inputs pass with every part's sha256 and counts; that a
 flagged train document fails with exit 1 and is listed by split, part and ID with no text; that a flagged held-out
 document is reported without failing; that `--config` names the inputs; and that a part without a text column, a
-missing inputs folder and a failing `decontam_check.py` exit 2, with no local path in the outputs. The last test runs
+missing inputs folder and a failing `decontam_check.py` exit 2, with no local path in the outputs. For the allow-list,
+they check that a listed document passes only when every item it matches is listed, that unused entries are reported,
+that `--no-allow` ignores the list, that a bad allow-list exits 2, and that the committed list holds the three pages
+TSAI ruled on. The last test runs
 G9's `decontam_check.py` with the FLORES-200 fingerprints on made-up text and expects nothing flagged. Every text in
 them is made up.
 

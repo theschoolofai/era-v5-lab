@@ -1,6 +1,6 @@
 # RL objective: trust-region form and updates per rollout batch (Qwen2.5-Coder-0.5B, MBPP, 29 Nov 2026)
 
-> **Scope:** Public-model method study (`Qwen2.5-Coder-0.5B` on MBPP), with no claim about the capstone model; no MBPP item enters any lab data pool, chat template, or SFT/RL training set for our model. Splits: the RL pool used MBPP's train **and validation** splits; the 256 held-out problems are from the test split. The RL pool therefore goes outside the train split. The study ran before TSAI's 30 November ruling, whose condition (a) allows training on MBPP's train split only and scoring on its test split only. Recorded in `teams/09-evaluation/firewall/access_list.md` (Section 4).
+> **Scope:** Public-model method study (`Qwen2.5-Coder-0.5B` on MBPP), with no claim about the capstone model; no MBPP item enters any lab data pool, chat template, or SFT/RL training set for our model. Splits: the RL pool used MBPP's train **and validation** splits; the 256 held-out problems are from the test split. TSAI ruled on 30 November (theschoolofai/era-v5-lab#1072) that this is allowed: its condition (a) now reads "no MBPP test-split item in training". Recorded in `teams/09-evaluation/firewall/access_list.md` (Section 4).
 
 **Question.** With `objective_v1`, does the form of the trust region (symmetric band, asymmetric upper bound, PPO
 clip) or the number of updates per rollout batch change held-out pass@1, and is a larger learning rate the same as

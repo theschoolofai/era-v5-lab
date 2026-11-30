@@ -577,6 +577,7 @@ CUDA (incl. FSDP2 and DeepSpeed fp16), the stall benchmark and the NCCL checks, 
 | `V5_REMOTE_ROOT`, `V5_S3_ENDPOINT`, `V5_S3_CONCURRENCY` | checkpoint store | `/shared/ckpt`, the library default, 16 |
 | `V5_TRAIN_SCRIPT` | wrapper | test trainer |
 | `CRASHLOOP_N`, `CRASHLOOP_WINDOW_S` | wrapper | 3, 1800 |
+| `HANGLOOP_N` | `ckpt/supervisor.py` | 3 (hang_watchdog exits in a row with no new commit, then 78) |
 | `V5_EVENTS_DIR` | everything | `/var/log/v5/events` |
 | `V5_EXPECT_GPUS`, `V5_NVME`, `V5_NVME_MIN_FREE_GB`, `V5_MEM_MIN_GB`, `V5_HEALTH_STATE`, `V5_COLL_MAX_MB` | health check | thresholds.yaml |
 | `V5_SPOT_NOTICE_FILE`, `V5_IMDS_URL`, `V5_SPOT_POLL_S` | spot watcher | file, none, 5 |

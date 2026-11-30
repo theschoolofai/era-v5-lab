@@ -1,0 +1,50 @@
+device: cuda
+model:
+  adapter_config: <path>/partc/adapter.yaml
+  allow_fixture_smoke: true
+  init_state: <path>/dt/model.safetensors
+  init_state_sha256: 26456d2b046bb91df71f0c2349853c54fc953f490018339094932cad4f08566e
+  kind: team5_adapter
+  kv_cache: true
+out_dir: <path>/partc/rl
+seed: 1
+task:
+  kind: toy
+  n_heldout: 64
+  n_train: 256
+  prompt_len: 8
+  rule: even
+  seed: 7
+  vocab: 131072
+train:
+  algo: objective_v1
+  autocast: bf16
+  eval_every: 10
+  eval_k: 4
+  fp32_master: true
+  grad_clip: 1.0
+  k: 8
+  keep_zero:
+    enforce: false
+    metadata_sha256: 744190659767b96cac1db40a4e612c74d8ef2347cad12658728b6aae1777ad7c
+    path: <path>/dt/dt_keep_masks.bin
+    sha256: 7e195ffa03992797b84170e17fe7ab6e71d81b7ea4b12d709c8727609a10e2a2
+  kl_coef: 0.0
+  logprob_gate: true
+  lr: 0.001
+  max_new: 2
+  micro_rows: 8
+  ppo_epochs: 1
+  prompts_per_step: 16
+  sampler: g5_batch
+  sampler_max_rows: 128
+  save_trainable: <path>/rl/trainable_fp32.pt
+  save_trainable_dtype: float32
+  state_dir: <path>/rl/rl_state
+  state_every: 10
+  steps: 40
+  temperature: 1.0
+  time_sync: true
+  tr_epsilon: 0.2
+  update_mode: auto
+  weight_decay: 0.0

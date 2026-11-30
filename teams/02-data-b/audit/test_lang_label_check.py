@@ -189,13 +189,18 @@ class FlagTest(unittest.TestCase):
 
 class ConfigTest(unittest.TestCase):
     def test_every_pack_language_has_a_script_and_markers(self):
+        """Markers are needed where the script is shared with another language of the check (Lab 5: gu, kn, ml, or,
+        ta and te have no such neighbour yet, so no markers are required for them)."""
         for pack, lang in CFG["packs"].items():
-            self.assertIn(CFG["lang_script"][lang], lang_id.SCRIPT_RANGES, pack)
-            self.assertIn(lang, CFG["markers"], pack)
+            script = CFG["lang_script"][lang]
+            self.assertIn(script, lang_id.SCRIPT_RANGES, pack)
+            if sum(sc == script for sc in CFG["lang_script"].values()) > 1:
+                self.assertIn(lang, CFG["markers"], pack)
 
     def test_mapped_labels_are_known_languages(self):
-        for lab, lang in CFG["lid_label_to_lang"].items():
-            self.assertIn(lang, CFG["lang_script"], lab)
+        for key in ("lid_label_to_lang", "lid2_label_to_lang"):
+            for lab, lang in CFG[key].items():
+                self.assertIn(lang, CFG["lang_script"], f"{key}: {lab}")
 
 
 class SanskritWordsFileTest(unittest.TestCase):

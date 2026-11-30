@@ -1,0 +1,31 @@
+{
+ "calls": [
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "<path>/rl-loop/train.py",
+    "--config",
+    "<path>/rl/config_call1.yaml"
+   ],
+   "rc": 0,
+   "seconds": 15.7
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "<path>/rl-loop/train.py",
+    "--config",
+    "<path>/rl/config.yaml"
+   ],
+   "rc": 0,
+   "seconds": 17.1
+  }
+ ],
+ "resumed": [
+  {
+   "elapsed_s": 7.2,
+   "resumed_from": "state.step000020.pt",
+   "step": 20
+  }
+ ]
+}

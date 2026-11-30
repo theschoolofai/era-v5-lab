@@ -1,0 +1,174 @@
+{
+ "algo": "objective_v1",
+ "end_gpu_total_gb": 22.03,
+ "end_gpu_used_gb": 16.5,
+ "end_peak_torch_gb": 15.24,
+ "fp32_master_params": 0,
+ "gpu_name": "NVIDIA L4",
+ "groups_used_total": 140,
+ "heldout_change": {
+  "ci_excludes_zero": true,
+  "ci_high": 0.1914,
+  "ci_low": 0.084,
+  "diff": 0.1348,
+  "end": 0.2344,
+  "problems": 128,
+  "resamples": 10000,
+  "start": 0.0996
+ },
+ "heldout_curve": [
+  [
+   0,
+   0.099609375
+  ],
+  [
+   6,
+   0.291015625
+  ],
+  [
+   12,
+   0.234375
+  ]
+ ],
+ "heldout_reward_end": 0.234375,
+ "heldout_reward_start": 0.099609375,
+ "k": 8,
+ "keep_zero": {
+  "deleted_at_start": 340365,
+  "deleted_nonzero_at_start": 0,
+  "deleted_nonzero_end": 0,
+  "deleted_share_of_masked_at_start": 0.003254,
+  "deleted_zero_end": 340365,
+  "enforce": false,
+  "mask": {
+   "metadata_sha256": "716146fb55a5e1975bdb6d2c36e7c9a2ce0738c1067ed43ba51fd3e225262bab",
+   "path": "<path>/dt/dt_keep_masks.bin",
+   "sha256": "b3d70bfcb599484ba611a324f5e1e20acbcd12d43a13568a79efb2e8e72e09b5"
+  },
+  "masked_entries": 104595456,
+  "max_deleted_nonzero": 0,
+  "persistent_mask_tensor_bytes": 522977280,
+  "zero_share_at_start": 0.000953,
+  "zero_share_end": 0.000951
+ },
+ "logprob_gate": {
+  "eps": 0.2,
+  "finite": true,
+  "k": 8,
+  "max_abs": 0.0,
+  "max_new": 256,
+  "mean_abs": 0.0,
+  "mean_abs_tol": 0.01,
+  "ok": true,
+  "outside_frac": 0.0,
+  "outside_frac_tol": 0.005,
+  "prompts": 1,
+  "reference": [
+   "eval_forward"
+  ],
+  "seconds": 4.187,
+  "tokens": 603,
+  "update_mode": "train"
+ },
+ "max_new": 256,
+ "mean_rollout_tokens_per_s": 860.4,
+ "mean_step_s_after_step1": 30.245,
+ "mean_times_s_after_step1": {
+  "keep_zero_checks": 0.044,
+  "old_logprobs": 1.318,
+  "reward": 0.284,
+  "rollout": 24.715,
+  "sync": 0.0,
+  "train": 3.885
+ },
+ "objective": {
+  "contract": "rl/objective_v1.md (lead, commit ff19ce2)",
+  "group_kinds_total": {
+   "all_one": 13,
+   "all_zero": 39,
+   "mixed": 140,
+   "singleton": 0,
+   "tied_other": 0
+  },
+  "name": "objective_v1",
+  "reference_kl": "none (not in the contract)",
+  "steps_with_optimizer_update": 12,
+  "tr_epsilon": 0.2
+ },
+ "optimizer": {
+  "adamw_lr": 1e-05,
+  "adamw_params": 357897216,
+  "dt_gate_optim": "adamw",
+  "kind": "adamw",
+  "muon_lr": null,
+  "muon_params": 0,
+  "optim_seconds": 0.6977,
+  "optim_step_share": 0.0022,
+  "optim_steps": 6,
+  "train_seconds": 318.5258
+ },
+ "peak_gpu_memory_gb": 15.24,
+ "prompts_per_step": 16,
+ "resumed_from_step": 6,
+ "router_bias_check": {
+  "after": null,
+  "before": null,
+  "buffers": 0,
+  "expected": false,
+  "pass": true,
+  "rule": "the bias stays as delivered; update_router_bias() is never called"
+ },
+ "router_bias_checksum": null,
+ "router_bias_unchanged": true,
+ "router_checksum_after": "dense model: no router",
+ "router_checksum_before": "dense model: no router",
+ "router_params_frozen": [],
+ "router_trainable": false,
+ "router_unchanged": true,
+ "routing_curve": [
+  {
+   "mean_tokens": 254.2,
+   "step": 12,
+   "truncated": 0.9863
+  }
+ ],
+ "sampler": "hf_batch",
+ "saved_trainable_weights": {
+  "bytes": 1431682313,
+  "path": "<path>/B1/trainable_fp32.pt",
+  "sha256": "4c1362f8efa371734661552bc904595df9851da5d2acbcd015d247671bccdc17"
+ },
+ "seconds": 318.5,
+ "seconds_all_invocations": 1054.9,
+ "seconds_per_step": 26.54,
+ "state": {
+  "bytes": 4295143075,
+  "file": "state.step000012.pt",
+  "identity_sha256": "110c0ad70e949ee172076aeb9f3d06286a6e6e417f369618535d03940c263b7d",
+  "saved_unix": 1796035955.383156,
+  "step": 12,
+  "write_s": 11.93
+ },
+ "status": "COMPLETE",
+ "step1_s": 30.351,
+ "steps": 12,
+ "tis_clip": null,
+ "trainable_params": 357897216,
+ "trainable_weight_change": {
+  "relative_l2": 0.0009433,
+  "share_changed": 0.999
+ },
+ "update_mode_resolution": {
+  "reason": "no train-mode randomness: historical train mode",
+  "requested": "auto",
+  "resolved": "train",
+  "train_mode_randomness": []
+ },
+ "versions": {
+  "torch": "2.14.1+cu130",
+  "transformers": "5.22.1",
+  "vllm": null
+ },
+ "vllm_sync_check": null,
+ "vllm_sync_path": null
+}
