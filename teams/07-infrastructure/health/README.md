@@ -39,7 +39,8 @@ exit code:  0 pass, 3 warn, 4 fail   (prolog: warn exits 0, so a healthy node is
 output:     one JSON report (schema v5-health/1) + a health.report event
 ```
 
-A tool that is missing gives **skipped**, never pass. Xid 94 (a contained memory error) only warns the first time;
+A tool that is missing gives **skipped**, never pass. One exception: on a GPU node a missing `dcgmi` **fails**
+(TSAI, lab chat 29 Nov), because a node must not pass without DCGM having looked at it. Xid 94 (a contained memory error) only warns the first time;
 the same GPU logging it again within 24 h fails the node. Thresholds live in `health/thresholds.yaml`.
 
 ---
@@ -112,8 +113,8 @@ Two details that are easy to get wrong (both found while designing and testing):
 | PCIe link width | `nvidia-smi` | — | below max (e.g. x8 of x16) |
 | Row remapping | `nvidia-smi` | remap failed (replace the GPU) | remap pending (reset needed) |
 | **Xid errors** | kernel log (`journalctl -k` / `dmesg`) | fatal codes | warn and unknown codes |
-| DCGM diag | `dcgmi diag -r 1` in prolog only (level 2 in full): it loads the GPUs, so never during training | any failure | — |
-| DCGM health | `dcgmi health -c` in periodic mode: reads DCGM's background watches, no load | `Failure` | `Warning`, or the tool errored |
+| DCGM diag | `dcgmi diag -r 1` in prolog only (level 2 in full): it loads the GPUs, so never during training | any failure; `dcgmi` missing on a GPU node | — |
+| DCGM health | `dcgmi health -c` in periodic mode: reads DCGM's background watches, no load | `Failure`; `dcgmi` missing on a GPU node | `Warning`, or the tool errored |
 | Clock offset | `chrony` | > 100 ms | > 50 ms |
 | Free NVMe | disk | < need (≥ 1.2 × this node's checkpoint share) | — |
 | Host memory | `/proc/meminfo` | — | below the pinned-memory need for async saves |

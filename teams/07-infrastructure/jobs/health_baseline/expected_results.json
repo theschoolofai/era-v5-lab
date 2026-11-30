@@ -47,7 +47,7 @@
         "clock_offset": {"status": ["pass", "skipped"], "optional": true},
         "nvme_free": {"status": ["pass", "skipped"], "optional": true},
         "host_mem": {"status": ["pass"]},
-        "dcgm_diag": {"status": ["pass", "skipped"], "optional": true}
+        "dcgm_diag": {"status": ["pass"]}
       }
     },
     "gpu": {
@@ -70,7 +70,7 @@
         "clock_offset": {"status": ["pass", "skipped"], "optional": true},
         "nvme_free": {"status": ["pass", "skipped"], "optional": true},
         "host_mem": {"status": ["pass"]},
-        "dcgm_diag": {"status": ["pass", "skipped"], "optional": true},
+        "dcgm_diag": {"status": ["pass"]},
         "nccl_all_reduce": {"status": ["pass"]},
         "nccl_reduce_scatter": {"status": ["pass"]},
         "nccl_all_gather": {"status": ["pass"]},

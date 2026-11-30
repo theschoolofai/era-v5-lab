@@ -7,18 +7,71 @@ the KAS head **exactly** into a standard Granite MoE Shared model, and Ollama an
 
 ```
 G5 checkpoint --export_hf.py--> HF Granite MoE Shared --package_ollama.py--> <name>-BF16.gguf, <name>-Q8_0.gguf,
-                                                                            Modelfiles, README.md (model card)
+                                                                            Modelfiles, README.md (the approved card, `--card`)
                                     ollama run hf.co/<TSAI org>/<repo>:Q8_0
 ```
 
 | File | What |
 |---|---|
-| [`package_ollama.py`](package_ollama.py) | HF export -> BF16 + Q8_0 GGUF (frozen tokenizer, forced pre-tokenizer, Gurmukhi vocabulary remap), Modelfiles, model card, `release.json`; `--smoke` runs each file in Ollama and in llama.cpp and requires the same greedy text |
+| [`package_ollama.py`](package_ollama.py) | HF export -> BF16 + Q8_0 GGUF (frozen tokenizer, forced pre-tokenizer, Gurmukhi vocabulary remap), Modelfiles, `release.json`, and README.md: the approved model card with `--card` (below); `--smoke` runs each file in Ollama and in llama.cpp and requires the same greedy text |
+| [`test_package_ollama.py`](test_package_ollama.py) | tests of `--card` (CPU, no model, no network): `python -m pytest teams/12-quantization/ollama/test_package_ollama.py -q` |
 | [`remap_vocab.py`](remap_vocab.py) | rewrites token strings so llama.cpp's NFC-only normalization gives the training ids for Gurmukhi; ids never change |
 | [`measure_export_gaps.py`](measure_export_gaps.py) | on real text: bits per byte of the checkpoint against the checkpoint without each part Granite cannot carry, and the cost of llama.cpp's tokenization |
 | [`stage_texts.py`](stage_texts.py) | stages Wikipedia text (10 languages) for the measurement, once, with network |
 | [`run_ollama_job.py`](run_ollama_job.py) | export + measurement + packaging in one command, offline (for the dry run 2 job, once that checkpoint exists) |
 | [`smoke_standin.md`](smoke_standin.md) | the whole path on a random checkpoint in dry run 2's shape: Ollama == llama.cpp, remap, fold |
+
+## The model card (`--card`)
+
+Release and Quantization give one card to the public model page (`teams/11-release/release/publish_plan.md`, "One model
+card for Hugging Face and Ollama"). With `--card <file>` the packager writes that card as the README.md of the release
+folder. From the repository root:
+
+```
+python teams/12-quantization/ollama/package_ollama.py ... --out release \
+    --card teams/11-release/model_card/model_card_v0.md
+```
+
+- It removes the review record: the `## Review record` heading to the end of the file, and the `---` rule before it
+  (a rule line counts only when the line before it is blank). The review record must be the last section, and no heading
+  that starts with "Review record" may be left: otherwise the packager refuses.
+- It adds the file table (file, format, size in GB, full sha256) at the end of the "What is released" section: before
+  the next heading of level 1 or 2, and before a closing `---` rule of that section if it has one (again: a rule line
+  after a blank line). Headings are ATX (`## Title`, up to 3 leading spaces), outside code fences and `<!-- -->`
+  comments; **setext headings** (a text line over `---` or `===`) **are not recognised**: the card uses ATX headings.
+  It changes no other text. It applies no Unicode normalization (not NFC, not NFKC), so Indic
+  text stays as TSAI approved it; only a byte order mark and line ends are changed (CRLF and a lone CR become LF; the
+  README is written with LF).
+- The metadata header (license, language, pipeline_tag, tags) is the card's own. The packager adds nothing to it: the
+  licence is TSAI's decision. The header must open and close with exactly `---` (no trailing space, as Hugging Face
+  reads it), and each of the four keys needs a value (`license:` with nothing after it, or `""`, `~`, `null`, `[]`, `{}`, is refused).
+- It refuses, with exit 1, before it creates `--out` or converts anything: a card that is missing, empty or not UTF-8;
+  that has none, or more than one, "## What is released" heading; whose review record is not the last section or leaves
+  a heading that starts with "Review record"; that has no metadata header with those four keys and a value for each; or that still has a
+  `[... waiting for ...]` placeholder, with any label (`[sha256: waiting for TSAI]`, `[text: still waiting for X]`), also
+  when it wraps over lines (the count and the first one are in the message). The check ignores the review record, which
+  quotes one.
+- A second placeholder check (TSAI, #1014): a whole-word, upper-case `TBD` or `TODO` (also `[TBD]`, `TBD:`; not `tbd`,
+  `to do` or `TODOS`) outside code fences and comments, in the published part (the metadata header too, so `license: TBD`
+  counts). Strict mode refuses and names the token and the first line numbers; `--draft-card` warns.
+- `--draft-card` (only with `--card`) turns the header, placeholder and TBD/TODO refusals into warnings and prints the
+  number of placeholders left, to try a draft of the card. The README.md of such a run is not for upload.
+- `release.json` has a `card` entry (`source`, `sha256` of the file, `draft`, `placeholders` (`waiting for`),
+  `other_placeholders` (TBD/TODO), `review_record_removed`); it is `null` without `--card`. `source` is the card's file name, or its path inside this repository (for example
+  `teams/11-release/model_card/model_card_v0.md`), never a path outside it: `release.json` is uploaded.
+- Without `--card` the packager writes its own draft card, as before, and prints a note that it is not for upload. It
+  has text and numbers TSAI has not approved for the model card. The note is printed again as the last line of the run
+  and on stderr, so a long `--smoke` output does not bury it; `"card": null` in `release.json` marks it for machines.
+- `run_ollama_job.py` does not pass `--card`: its release folder has the packager's own README. The release README comes
+  from running `package_ollama.py` again on the job's folder, with `--card`: the same `--hf-dir` (`<work>/hf_export`),
+  `--tokenizer`, `--name`, `--repo` and `--out` (`<work>/release`). The GGUF files are then reused, not converted again
+  (`_sources.json` holds the sha256 of the export and of the tokenizer used; the files are kept only if both are
+  unchanged, and a different `--name` makes new files); only `README.md`, `release.json` and the Modelfiles are
+  written again, and the copies in the job's `--out` folder stay as they were until copied over.
+  A rerun with a `--formats` list without `BF16` deletes `<name>-BF16.gguf` from the folder at its end, also one the
+  job made (`if "BF16" not in a.formats: bf16.unlink()`); a GGUF of a format that is not in the list stays in the folder
+  but not in `release.json` or the file table; and asking for `BF16` again converts the export again. Use the job's own
+  list (the default, `BF16 Q8_0`) to keep both files.
 
 ## What the GGUF version cannot carry
 
@@ -82,3 +135,46 @@ python package_ollama.py --hf-dir work/hf_export ... --out work/release --smoke 
 
 Python: the venv of llama.cpp b11669's `requirements/requirements-convert_hf_to_gguf.txt` (torch 2.11.0,
 transformers 4.57.6) runs all of it; `export_hf.py` needs transformers 4.57.x (5.x renamed the MoE weights).
+
+## A small-sample run (for the combined repository)
+
+A small random model with the head and router bias of dry run 2, through `run_flow.py` (bf16 and Q8_0), then the
+packager with the card. It runs the same commands as the real model and needs no trained checkpoint.
+
+Run on 29 Nov 2026 (Team 12): the first two commands with a venv that has torch and transformers 4.57.6; `export_hf.py`
+and the packager's conversion with the converter venv of the section above (`.venv-convert` below); the packager itself
+with the repository's Python 3.13 venv. Paths are relative to one working folder (the repository root) that holds `q-sample/`. `q-sample/work/` has links to
+`llama.cpp-b11669` and `.venv-convert`, as `quantize_eval.py` expects; `<llama bin>` is a directory with
+`llama-quantize` and `llama-server` (`--llama-bin` needs both).
+
+```
+TOK=<frozen p1536 tokenizer.json>        # sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b
+python teams/12-quantization/scripts/make_random_checkpoint.py --tokenizer $TOK --out q-sample/standin \
+    --d-model 128 --head-mode kas_v2 --bias-gamma 0.001 --router-bias-std 0.01
+python teams/12-quantization/scripts/run_flow.py --checkpoint q-sample/standin --tokenizer $TOK \
+    --eval teams/12-quantization/prompts/eval_own_20.json --work q-sample/work --out q-sample/out \
+    --formats bf16,Q8_0 --qe-args --verify 4 --drop-router-bias --drop-head-bias --llama-bin <llama bin>
+q-sample/work/.venv-convert/bin/python teams/12-quantization/scripts/export_hf.py --checkpoint q-sample/standin \
+    --out q-sample/hf --tokenizer $TOK --drop-router-bias --drop-head-bias
+python teams/12-quantization/ollama/package_ollama.py --hf-dir q-sample/hf --tokenizer $TOK \
+    --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b \
+    --llama-cpp q-sample/work/llama.cpp-b11669 --convert-python q-sample/work/.venv-convert/bin/python \
+    --quantize <llama bin>/llama-quantize --out q-sample/release --name era-v5-sample \
+    --card teams/11-release/model_card/model_card_v0.md --draft-card
+```
+
+`--draft-card` is there because the card still has `waiting for` placeholders and no metadata header; without it the
+last command refuses (exit 1, 36 placeholders on main of 29 Nov, nothing created).
+
+What to check (measured on 29 Nov 2026, Apple M6 32 GB, macOS 27.2.1, llama.cpp b11669; every command exits 0 except
+the refusal just named):
+
+| Step | Check | Measured |
+|---|---|---|
+| `make_random_checkpoint.py` | writes `standin/checkpoint.pt` and `manifest.json` | 0.8 s |
+| `run_flow.py` | A1 with router_bias zeroed PASS (A1 against G5 as trained FAILs, as expected with the bias dropped); A3 over its 0.05 limit with random weights (16 of 16 same top-1); `out/runs.csv` has a bf16 and a Q8_0 row; 100 prompts x 2 formats | 45 s; A1 max 1.8e-05 (256 of 256 positions), A3 max 0.68 |
+| `export_hf.py` | exit 0, two warnings (the dropped biases) | 3 s |
+| `package_ollama.py` | `release/` has the two GGUF files, two Modelfiles, `release.json` and `README.md`; the README has no `Review record`; `release.json` has `card` with `draft: true`, `placeholders: 36`, `review_record_removed: true` (this run predates the TBD/TODO check; the smoke run in `smoke_standin.md` shows `other_placeholders: 0` on the same card) | 3 s; 76.6 MB and 43.5 MB |
+
+In all, about 52 s from the first command to the last. The model has random weights, so the scores (0.0 on the 20 own
+items) say only that the files run.

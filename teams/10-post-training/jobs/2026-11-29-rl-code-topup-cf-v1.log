@@ -1,14 +1,18 @@
-# Full rebuild run on local WSL2 Docker host, 29 Nov 2026 (8 workers, Docker).
-# Order: screen (with BROKEN_EXPONENT and 477-ID cf_benchmark_ids.txt), dedup, decontam, verify,
-# decontam of the final pool file, free-reward audit, statement check, rebuild from the id list.
-# Same bytes as this commit (git blob ids): rl-data/build_code_topup.py 0cf733680510
-#   rl-data/code_topup_read_exclusions.txt 84916060fe8f
+# Full rebuild run on a local Docker host, 30 Nov 2026 (8 workers). It replaces the run of 29 Nov.
+# Order: screen (with the 477-ID cf_benchmark_ids.txt), dedup, decontam, verify, decontam of the final pool file,
+# free-reward audit, statement check, rebuild from the id list. A second full run
+# shared 997 of the 1,000 tasks: 3 differ because of timeouts (see the report). This is the first run.
+# Same bytes as this commit (git blob ids): rl-data/build_code_topup.py 5aa79cd8b9d3
+#   rl-data/code_topup_read_exclusions.txt 4f6520d33605
 ## screen
-{"codeforces_rows": 7819, "refused_by_v1_builder": 188, "read_list_ids": 26, "read_list_sha256": "24d29c45b6de206bfbc385b00fe633ff112ef65190b6cbf113f4ace2ba255950", "benchmark_exclude_ids": 477, "benchmark_exclude_sha256": "e2c5720b75ebfce85e1ac1dbe2e22265189eda5bc15e55130cc609f5603c3881", "records": 7631, "candidates": 1632, "removed": {"several_right_answers": 1559, "no_python3_reference": 1525, "needs_an_image": 1481, "broken_exponent": 824, "duplicate_in_candidates": 149, "interactive": 109, "unscorable_outputs": 91, "damaged_formula": 82, "needs_numeric_tolerance": 57, "any_letter_case": 33, "sft_heldout_rule": 32, "statement_less": 25, "excluded_after_reading": 18, "fewer_than_5_tests": 6, "free_reward_after_examples": 4, "free_reward_constant": 4}, "candidates_sha256": "07f6e8d0088c595f21a54229f2f1bdace45afe572921a30b7189b2df8ee0b93e", "seconds": 16.6}
+{"codeforces_rows": 7819, "refused_by_v1_builder": 188, "read_list_ids": 56, "read_list_sha256": "27cb655a3b422818940a83e9ea284c71001ee9ffc35c98ef92d59caeb9ceebd9", "benchmark_exclude_ids": 477, "benchmark_exclude_sha256": "e2c5720b75ebfce85e1ac1dbe2e22265189eda5bc15e55130cc609f5603c3881", "records": 7631, "candidates": 1562, "removed": {"several_right_answers": 1559, "no_python3_reference": 1525, "needs_an_image": 1481, "broken_exponent": 871, "duplicate_in_candidates": 145, "interactive": 109, "unscorable_outputs": 91, "damaged_formula": 82, "needs_numeric_tolerance": 57, "excluded_after_reading": 47, "any_letter_case": 33, "sft_heldout_rule": 31, "statement_less": 25, "fewer_than_5_tests": 6, "free_reward_constant": 4, "free_reward_after_examples": 3}, "candidates_sha256": "a48134fb73cf934f200b5631776d28390e0b9a35dce694941dbfc96f0a3841c9", "seconds": 40.4}
+wall 0:40.64, peak 900256 kB
 ## dedup
-{"candidates": 1632, "candidates_sha256": "07f6e8d0088c595f21a54229f2f1bdace45afe572921a30b7189b2df8ee0b93e", "compared_without_judges": ["codeforces"], "code_contests": {"files": 39, "rows": 5509, "tests": 110694}, "removed": 1, "removed_by_signals": {"shared_tests": 1}, "removed_by_matched_judges": {"hackerearth": 1}, "near_misses_kept": {}, "kept": 1631, "deduped_sha256": "f7aec397b03de52db83aff657b634b1a145549707d8c4882d5291ba3e0729872", "seconds": 8.6}
+{"candidates": 1562, "candidates_sha256": "a48134fb73cf934f200b5631776d28390e0b9a35dce694941dbfc96f0a3841c9", "compared_without_judges": ["codeforces"], "code_contests": {"files": 39, "rows": 5509, "tests": 110694}, "removed": 1, "removed_by_signals": {"shared_tests": 1}, "removed_by_matched_judges": {"hackerearth": 1}, "near_misses_kept": {}, "kept": 1561, "deduped_sha256": "637fcb419c753f3ae313774ab3b5a2d58e4483a618079ed840e8b6941f7e2a0c", "seconds": 18.2}
+wall 0:18.42, peak 665664 kB
 ## decontam
-rl-code-code-contests: rows 1631 flagged 283 canary 0 kept 1348 set_sha256 2826a3b8... OK
+rl-code-code-contests: rows 1561 flagged 283 canary 0 kept 1278 set_sha256 2826a3b8... OK
+wall 0:21.92, peak 922868 kB
 ## verify
 checked 64, kept 63
 checked 128, kept 125
@@ -16,33 +20,26 @@ checked 192, kept 188
 checked 256, kept 248
 checked 320, kept 311
 checked 384, kept 372
-checked 448, kept 432
-checked 512, kept 493
+checked 448, kept 431
+checked 512, kept 494
 checked 576, kept 556
 checked 640, kept 617
 checked 704, kept 677
-checked 768, kept 738
-checked 832, kept 796
-checked 896, kept 857
-checked 960, kept 910
-checked 1024, kept 970
-checked 1059, kept 1000
-{"kept": 1000, "checked": 1059, "skipped": {"references disagree": 29, "wrong answer on a test": 21, "error on a test": 6, "timeout on a test": 3}, "target": 1000, "workers": 8, "image": "python@sha256:78387bc3881b8273120a12ebe6c1ab22b018ccc2c9adf565ae1ac9b536e184ea", "max_tests": 20, "reference_time_margin": 0.5, "seconds": 617.5, "outputs": {"rl-code-topup-cf-v1.tasks.jsonl": "d8a8aed0e42f825918a73133c674ee7f95f16903149ea85459e27ce2f8d3d1c1", "rl-code-topup-cf-v1.pool.jsonl": "ee7140b00c3c0b094717d798b681394ad964a8dcb996a645134f1c8737227dd7"}}
+checked 768, kept 739
+checked 832, kept 803
+checked 896, kept 861
+checked 960, kept 923
+checked 1024, kept 983
+checked 1042, kept 1000
+{"kept": 1000, "checked": 1042, "skipped": {"references disagree": 21, "wrong answer on a test": 12, "error on a test": 6, "timeout on a test": 3}, "target": 1000, "workers": 8, "image": "python@sha256:78387bc3881b8273120a12ebe6c1ab22b018ccc2c9adf565ae1ac9b536e184ea", "max_tests": 20, "reference_time_margin": 0.5, "seconds": 759.5, "outputs": {"rl-code-topup-cf-v1.tasks.jsonl": "65f3a3451ddd2b27497bd59f52167d707d4a8e1bcdd332808c9b1a659dd1cea9", "rl-code-topup-cf-v1.pool.jsonl": "402956d183adc24f6a845f043bf786f71edbff3c416b678bcf529420ad7f150a"}}
+wall 12:39.69, peak 57092 kB
 ## decontam of the final pool file
 rl-code-code-contests: rows 1000 flagged 0 canary 0 kept 1000 set_sha256 2826a3b8... OK
+wall 0:17.29, peak 922240 kB
 ## free-reward audit
-{
- "tasks": 1000,
- "free_reward": 0,
- "by_reason": {},
- "already_listed": 0,
- "new": 0,
- "whole_ge_0.5": 163,
- "per_case_defined": 143,
- "per_case_ge_0.5": 12,
- "existing_not_free_by_this_rule": 66
-}
+{"tasks":1000,"free_reward":0,"by_reason":{},"already_listed":0,"new":0,"whole_ge_0.5":159,"per_case_defined":148,"per_case_ge_0.5":12,"existing_not_free_by_this_rule":0}
 ## statement check
 {"tasks": 1000, "flagged": 0, "min_chars": 40, "by_judge": {"codeforces": {"tasks": 1000, "flagged": 0}}}
 ## rebuild from the id list
-{"tasks": 1000, "outputs": {"rl-code-topup-cf-v1.tasks.jsonl": "d8a8aed0e42f825918a73133c674ee7f95f16903149ea85459e27ce2f8d3d1c1", "rl-code-topup-cf-v1.pool.jsonl": "ee7140b00c3c0b094717d798b681394ad964a8dcb996a645134f1c8737227dd7"}, "ok": true}
+{"tasks": 1000, "outputs": {"rl-code-topup-cf-v1.tasks.jsonl": "65f3a3451ddd2b27497bd59f52167d707d4a8e1bcdd332808c9b1a659dd1cea9", "rl-code-topup-cf-v1.pool.jsonl": "402956d183adc24f6a845f043bf786f71edbff3c416b678bcf529420ad7f150a"}, "ok": true}
+wall 0:27.94, peak 903568 kB
