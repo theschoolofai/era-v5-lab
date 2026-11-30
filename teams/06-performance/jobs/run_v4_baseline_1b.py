@@ -3,10 +3,14 @@
     PYTHONPATH=. python jobs/run_v4_baseline_1b.py --seed 1234 --out results/v4_1b/kas_s1234.json
     PYTHONPATH=. python jobs/run_v4_baseline_1b.py --seed 1234 --head dense --out results/v4_1b/dense_s1234.json
     ... key=value overrides any key of configs/v4_baseline_1b.yaml, e.g. data.batch=4 model.shape.hidden_size=2048
+    1(c) loss/head arms (#1069): model.ce_impl=chunked (the pin) | chunked_one_mask | fold_chunked | fold_fused, e.g.
+    PYTHONPATH=. python jobs/run_v4_baseline_1b.py --seed 1234 model.ce_impl=fold_fused data.batch=1 --out ...
 
 Reports the three #888 rates from perfkit.bench.throughput_rates (scored tokens/s is the headline), the tokens per step,
-peak memory, and the loss parts. Also the lab rule 6 gradient coverage after the first step (trainable parameters whose
-gradient is None or all zero). Step time is the median of the timed steps; every step is synchronised.
+peak memory, and the loss parts. After the timed steps (so peak memory is the training steps' own): the head + loss
+alone, forward and backward, on hidden states of the step's shape (head_loss_ms, head_share_of_step), and for the
+fold arms the fold's own time (in-step forward, and forward + backward alone). Also the lab rule 6 gradient coverage
+after the first step (trainable parameters whose gradient is None or all zero). Step time is the median of the timed steps; every step is synchronised.
 
 Training follows V4's DeepSpeed bf16 mode: the V4 body holds bf16 weights, the optimizer steps fp32 master copies
 (AdamW, V4's betas/eps, clip 1.0), and the master values are copied back after every step. The KAS head is fp32.
@@ -103,6 +107,44 @@ def grad_report(uncovered: list) -> dict:
             "unexplained": unexplained, "passed": not unexplained}
 
 
+def cuda_ms(fn, reps: int, warm: int = 2) -> float:
+    """Median ms of fn() over reps calls after warm calls, each synchronised (CUDA events)."""
+    for _ in range(warm):
+        fn()
+    out = []
+    for _ in range(reps):
+        start, end = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+        torch.cuda.synchronize()
+        start.record()
+        fn()
+        end.record()
+        torch.cuda.synchronize()
+        out.append(start.elapsed_time(end))
+    return sorted(out)[len(out) // 2]
+
+
+def head_timings(model, B: int, T: int, vocab: int, dev, reps: int) -> dict:
+    """The head + loss (NTP and MTP, through model.head_loss) alone, forward + backward, on bf16 hidden states of the
+    step's shape; and for the fold arms the fold alone, forward + backward. Gradients are cleared afterwards."""
+    d = model.v4_cfg.hidden_size
+    g = torch.Generator(device=dev).manual_seed(0)
+    h = [torch.randn(B, T, d, device=dev, generator=g).to(torch.bfloat16).requires_grad_(True) for _ in range(2)]
+    y = [torch.randint(0, vocab, (B, T), device=dev, generator=g) for _ in range(2)]
+
+    def head_step():
+        loss, _ = model.head_loss(h[0], y[0], h[1], y[1])
+        loss.backward()
+
+    out = {"head_loss_ms": round(cuda_ms(head_step, reps), 2)}
+    if model.folds:
+        def fold_step():
+            W, b = model.fold_head()
+            (W.sum() + b.sum()).backward()
+        out["fold_fwd_bwd_ms"] = round(cuda_ms(fold_step, reps), 2)
+    model.zero_grad(set_to_none=True)
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
@@ -125,7 +167,7 @@ def main(argv=None):
 
     torch.manual_seed(a.seed)
     model = V4KAS(head=mc["head"], shape=mc["shape"], vocab_size=mc["vocab_size"], kas_prior=mc["kas_prior"],
-                  ce_chunks=mc["ce_chunks"]).to(dev).body_to(torch.bfloat16).train()
+                  ce_chunks=mc["ce_chunks"], ce_impl=mc.get("ce_impl", "chunked")).to(dev).body_to(torch.bfloat16).train()
     opt = MasterAdamW(model.parameters(), cfg["optim"])
     total, _ = model.param_counts()
     head_params = sum(p.numel() for p in model.head.parameters())
@@ -138,8 +180,9 @@ def main(argv=None):
     _, lengths = load_kas_table(mc["vocab_size"])
     scored_bytes = float(torch.as_tensor(lengths)[ids[:, 1:-1].cpu()].sum())
 
+    model.record_fold_time = model.folds
     torch.cuda.reset_peak_memory_stats(dev)
-    times, losses, parts_first, uncovered = [], [], None, None
+    times, fold_times, losses, parts_first, uncovered = [], [], [], None, None
     steps, warmup = int(rc["steps"]), int(rc["warmup"])
     for i in range(warmup + steps):
         torch.cuda.synchronize(dev)
@@ -156,17 +199,26 @@ def main(argv=None):
         losses.append(float(loss.detach()))
         if i >= warmup:
             times.append(dt)
+            if model.fold_events is not None:
+                fold_times.append(model.fold_events[0].elapsed_time(model.fold_events[1]))
+    peak_mem = torch.cuda.max_memory_allocated(dev) / 2**30
     srt = sorted(times)
     step_ms = srt[len(srt) // 2] * 1e3
+    model.record_fold_time = False
+    head_t = head_timings(model, B, T, mc["vocab_size"], dev, reps=max(5, steps // 3))
+    if fold_times:
+        head_t["fold_fwd_ms_in_step"] = round(sorted(fold_times)[len(fold_times) // 2], 2)
+    head_t["head_share_of_step"] = round(head_t["head_loss_ms"] / step_ms, 3)
     rates = throughput_rates(step_ms, positions_per_step=B * T, scored_tokens_per_step=scored,
                              scored_bytes_per_step=scored_bytes)
     result = {
         "check": "v4_baseline_1b", "status": "bring-up (synthetic ids, reduced shape; not the official 1(b) number)",
-        "head": mc["head"], "seed": a.seed, "batch": B, "seq": T,
+        "head": mc["head"], "ce_impl": model.ce_impl, "kas_masks_per_step": model.masks_per_step(),
+        "seed": a.seed, "batch": B, "seq": T,
         "tokens_per_step": {"positions": B * T, "scored_tokens": scored, "scored_bytes": scored_bytes},
         "step_ms_median": round(step_ms, 2), "step_ms_min": round(srt[0] * 1e3, 2), "timed_steps": steps,
         **{k: round(v, 1) for k, v in rates.items()},
-        "peak_mem_GiB": round(torch.cuda.max_memory_allocated(dev) / 2**30, 3),
+        "peak_mem_GiB": round(peak_mem, 3), "head_timing": head_t,
         "params_total": total, "params_head": head_params,
         "loss_first": losses[0], "loss_last": losses[-1], "loss_parts_first_step": parts_first,
         "grad_coverage": grad_report(uncovered),
