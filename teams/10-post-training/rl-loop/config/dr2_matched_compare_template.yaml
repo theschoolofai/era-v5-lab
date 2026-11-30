@@ -1,0 +1,125 @@
+# Matched 3-arm GRPO comparison (full FT / LoRA / Deletion Tuning): a TEMPLATE, not a run record.
+#
+# status: template, not yet run on the DR2 checkpoint. It holds no results. Every value marked REPLACE must be
+# filled in before a launch, and every number below is a setting, not a measurement.
+#
+# Not a train.py config by itself. One config per arm = deep-merge `base` with `arms.<arm>` (dicts merge key by key;
+# a scalar or list in the arm replaces the base value). test_dr2_template_config.py does that merge and checks every
+# resulting key against what rl-loop/train.py actually reads, so a typo fails a test instead of being ignored.
+#
+# Where the settings come from (all in teams/10-post-training/):
+#   results/grpo_full_lora_dt_compare.md (#199): the 40-step 3-arm run on one L4. Its arms ran at their own lr
+#     (full 1e-6, LoRA 1e-5), so it ranks nothing. LoRA at 1e-5 kept about 21% of the update in the bf16 sampler
+#     (measured on the saved step-40 adapter, reported in the #199 review thread).
+#   rl-loop/lora_sync_guard.py (#202): retained_proj = <q, d> / <d, d>; 0.5 is a judgement floor, not a measured one.
+#   results/rl_objective_mbpp_20261129.md (#200, "Study 3"): keep objective_v1 symmetric [0.8, 1.2], ppo_epochs 1;
+#     a 4x lr bought no pass@1 over 4 updates and cut entropy by 61%.
+#   results/quant_rollout_tis_mbpp_20261130.md (#203, "Study 6"): objective_v1 on 4-bit-class rollouts lost the RL gain
+#     (Vq - Vb = -4.39 points); dr_grpo learned with or without tis_clip 2.0.
+#
+# Hard limit of today's trainer (rl-loop/train.py at 0a5e4dc8 + #199): train.lora needs model.kind hf or tiny_olmoe,
+# and train.dt needs an hf model; both raise ValueError on model.kind team5_adapter. So on the Team 5 DR2 checkpoint
+# only the full arm runs through this file. The matched 3-arm GRPO compare runs on a Hugging Face model (a stand-in,
+# or an HF export of the DR2 checkpoint if one exists). The SFT 3-arm compare on DR2 is capstone/dryrun2_dt_compare.py.
+
+template:
+  name: dr2_matched_compare
+  status: "template: not yet run on DR2 checkpoint"
+  results: none
+  checklist: teams/10-post-training/docs/dr2_day_one_checklist.md
+  changes_between_arms: [lr, lora, dt, out_dir, state_dir, save_trainable]  # nothing else may differ (the test checks)
+
+base:
+  seed: 1234                      # same prompts, order and seed in every arm; a second seed is a second file run
+  device: cuda
+  out_dir: REPLACE/runs/dr2_compare/ARM
+  model:
+    kind: hf                      # team5_adapter refuses train.lora and train.dt (see header)
+    path: REPLACE/hf/MODEL@REVISION   # pin the revision; the same path in all three arms (shared base weights)
+    dtype: bfloat16
+    stop_at_eos: true
+    dense: false                  # true only for a dense stand-in; an MoE keeps its routers frozen (train.py default)
+  task:
+    kind: math
+    tasks: REPLACE/data/math_tasks.jsonl          # the #914 v3 pool, not the v1 pool #199 used
+    train_ids: REPLACE/train_ids.txt              # screened to the 1-3 of 4 band on the base model
+    heldout_ids: REPLACE/heldout_ids.txt          # unfiltered; Team 9 MATH-test hits removed
+    instruction_file: REPLACE/data/instruction.txt
+  train:
+    algo: objective_v1            # Study 3: symmetric band, ppo_epochs 1. For quantized rollouts see variants below
+    steps: 40                     # REPLACE from the budget; dt.alpha_steps below must equal steps x ppo_epochs
+    prompts_per_step: 64
+    k: 8
+    max_new: 1024                 # REPLACE: full-trace models are cut off at 1,024 in 69-88% of SFT draws (E9 2x2);
+                                  # raise to >= 2,048 if the post-SFT policy writes full traces
+    temperature: 1.0
+    ppo_epochs: 1
+    kl_coef: 0.0                  # objective_v1 refuses a KL term
+    tr_epsilon: 0.2
+    fail_on_lost_update: true     # raise when a small update rounds away in bf16 storage
+    fp32_master: true             # E9 2x2: a bf16-stored first update moved 2.2% of entries
+    grad_clip: 1.0
+    eval_every: 10
+    eval_k: 4
+    kl_to_start: true
+    routing_log: true             # no-op on a dense model; on an MoE logs expert load and top-k flips (H7)
+    routing_probe: 8
+    sampler: vllm
+    vllm:
+      gpu_memory_utilization: 0.22   # full FT fitted on one L4 only at this setting with micro_rows 1 (#199)
+      max_model_len: 2048            # REPLACE: must hold prompt + max_new
+    micro_rows: 1
+    time_sync: true               # exact phase split (rollout / reward / update) on CUDA
+    state_dir: REPLACE/runs/dr2_compare/ARM/state   # resumable state before every evaluation
+    state_every: 10
+
+arms:
+  full:
+    out_dir: REPLACE/runs/dr2_compare/full
+    train:
+      lr: 5.0e-6                  # G10's main GRPO lr (#199 ran 1e-6)
+      state_dir: REPLACE/runs/dr2_compare/full/state
+      save_trainable: REPLACE/runs/dr2_compare/full/trainable.pt   # kept for the held-out bpb forgetting check
+  lora:
+    out_dir: REPLACE/runs/dr2_compare/lora
+    train:
+      lr: 1.0e-4                  # 1e-4 to 2e-4. At 1e-5 the bf16 sampler kept about 21% of the update (#199 review)
+      lora:
+        r: 4
+        alpha: 8.0
+      state_dir: REPLACE/runs/dr2_compare/lora/state
+      save_trainable: REPLACE/runs/dr2_compare/lora/trainable.pt
+      # Not a config key yet: lora_sync_guard.summarize_lora_retention (#202) is not wired into train.py.
+      # Run it on the saved adapter at the first state save and stop the arm if retained_proj < 0.5.
+  dt:
+    out_dir: REPLACE/runs/dr2_compare/dt
+    train:
+      lr: 3.0e-4
+      dt:                         # #199's paper GRPO settings, with alpha_steps scaled to this run's length
+        targets: gate             # needs nn.Linear gate_proj (dense HF). An HF MoE with fused 3D experts (OLMoE on
+                                  # transformers 5.x) has none: DT raises "no nn.Linear matched" (test covers it)
+        eta: 0.00048828125
+        prior_strength: 3.0
+        alpha_start: 1000.0
+        alpha_end: 10000.0
+        lambda: 1.0e-5
+        calib_prompts: 64
+        alpha_steps: 40           # = steps x ppo_epochs; #199 compressed the paper's 150-step ramp into 40
+      state_dir: REPLACE/runs/dr2_compare/dt/state
+      save_trainable: REPLACE/runs/dr2_compare/dt/trainable.pt
+
+# Quantized-rollout variant (Study 6). Applies to the full arm only: train.py refuses sampler quant with lora and dt.
+# Merge order: base, then arms.full, then this block. The quant schemes in quant_rollout.py are simulated or CPU-only;
+# a real Team 12 quantized copy is not wired in, and objective_v1 at an 8-bit-class copy was never run live.
+variants:
+  quantized_rollout_full:
+    train:
+      algo: dr_grpo               # objective_v1's sampler-ratio mask dropped the rare tokens the copy gets wrong
+      tis_clip: 2.0               # objective_v1 refuses tis_clip; dr_grpo takes it
+      sampler: quant
+      quant:
+        scheme: w8a8_sim          # REPLACE with the scheme under test
+        max_k3: 0.05              # hard stop (exit code 4); required wherever objective_v1 is the objective
+        guard: true
+      # Also watch masked_frac at the first update whenever ratio_source is rollout_lp. A provisional 2% line
+      # (not measured) would pass a W8A16-class copy (0.81% in Study 6) and stop w8a8_sim (6.2%).
