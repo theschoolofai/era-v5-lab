@@ -133,15 +133,15 @@ Laptop CPU, the small shape of section 2, Team 7 checkpoint store, stop and resu
 
 ## 6. Colab T4 runs to step 800: A0, A4b, A6, A7 (29 Nov)
 
-Dry run 2's model, recipe, batch and 1,221-step schedule in fp32 on a Colab T4, seed 1234, expert load every 5 steps, held-out evaluation at steps 0 and 600, **no early stop**: every arm runs to step 800 so all can be compared at the same steps. The learning rate is still at its plateau at step 800, so compare arms with each other, not with dry run 2's final loss. Commit 4e75162a (A0 and A6 resumed across the code fixes with `--resume-allow-change`, section 5). Two Colab accounts: A0 then A4b on one, A6 then A7 on the other. Notebooks: `notebooks/t3_resume_a0_a4b.ipynb`, `notebooks/t3_resume_a6_a7.ipynb`.
+Dry run 2's model, recipe, batch and 1,221-step schedule in fp32 on a Colab T4, seed 1234, expert load every 5 steps, held-out evaluation at steps 0 and 600, **no early stop**: every arm runs to step 800 so all can be compared at the same steps. The learning rate is still at its plateau at step 800, so compare arms with each other, not with dry run 2's final loss. Commit 4e75162a. **Resumed runs: A0 and A6** (marked in the table) were stopped and resumed across the code fixes with `--resume-allow-change` (section 5 shows such a resume matches a straight run); A4b and A7 ran straight. No other section's run was resumed. Two Colab accounts: A0 then A4b on one, A6 then A7 on the other. Notebooks: `notebooks/t3_resume_a0_a4b.ipynb`, `notebooks/t3_resume_a6_a7.ipynb`.
 
 Every number below comes from the metrics files in `colab-800/` and is recomputed by `python teams/05-architecture/jobs/evidence/2026-11-29-router-balance/colab-800/summarize.py` A4b's first run was cut off at step 650 (its printed trace is kept in `colab-800/A4b-printed-trace.txt`); the numbers below are from its rerun to step 800 (29 Nov afternoon, the same commit, seed and settings), whose busiest share matches the first run's at every printed step to 650.
 
 | Arm | Reached | Busiest share, highest from step 25 | Last logged step above 31.25% | Idle experts from step 300 (50+ steps at zero) | Held-out bpb, step 600 | Training loss, steps 781 to 800 |
 |---|---|---|---|---|---|---|
-| A0 (dry run 2, the control) | 800 | 50.0% | 385 | 0 (longest 25 steps) | 2.297 | 5.790 |
+| A0 (dry run 2, the control), **resumed** | 800 | 50.0% | 385 | 0 (longest 25 steps) | 2.297 | 5.790 |
 | A4b (sampling plus bias, steps 0 to 200) | 800 | **30.9% (step 255)** | **none** | **0** (no expert at zero for 5 steps in a row) | **2.187** | 5.796 |
-| A6 (#919's guard) | 800 | 50.0% | 305 | 1: layer 4, expert 6, at zero from step 725 to 800 (layers counted from 1) | 2.317 | 5.785 |
+| A6 (#919's guard), **resumed** | 800 | 50.0% | 305 | 1: layer 4, expert 6, at zero from step 725 to 800 (layers counted from 1) | 2.317 | 5.785 |
 | A7 (Sourav's guard plus row mask) | 630 | 50.0% | 280 | 0 to step 630 (longest 15 steps) | 2.281 | — |
 
 Busiest share every 100 steps (%):

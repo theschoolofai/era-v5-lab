@@ -102,6 +102,57 @@ class Team7CheckpointTests(unittest.TestCase):
             with self.subTest(optimizer=optimizer, inactive_mtp=mtp):
                 self.check_resume(optimizer, mtp, at_start=True)
 
+    def test_resume_allow_change_keeps_the_tensor_load_strict(self):
+        """TSAI's review of #892 (30 Nov): --resume-allow-change accepts a changed identity (here a different
+        gradient clip), but a checkpoint whose tensors do not match the model (here a wider model) still fails
+        with exit 78 through Team 7's strict key, shape and dtype check."""
+        import copy
+        cfg, byte_rows, _ = fixture()
+        cfg["model"].update(ke_max_pos=byte_rows.shape[1])
+        cfg["optim"].update(name="muon", muon_lr=0.01)
+        artifacts = SimpleNamespace(
+            bytes=byte_rows, lengths=np.ones(len(byte_rows), dtype=np.int16), pos_dim=byte_rows.shape[1],
+            bos_id=0, pad_id=1, encode=lambda text: [ord(char) - ord("a") + 2 for char in text],
+            identity=lambda: {}, normalize_input=False,
+        )
+        team7 = TEAM.parent / "07-infrastructure"
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            train, val = root / "train.jsonl", root / "val.jsonl"
+            train.write_text('{"text":"aaaa"}\n{"text":"aaa"}\n', encoding="utf8")
+            val.write_text('{"text":"bbbb"}\n', encoding="utf8")
+            common = [
+                "train_week2.py", "--config", "fixture.yaml", "--tokenizer", "fixture.json",
+                "--byte-table", "fixture.npz", "--train-data", str(train), "--heldout-data", str(val),
+                "--smoke", "--smoke-steps", "4", "--smoke-batch-size", "1",
+                "--checkpoint-store", str(root / "store"), "--run-id", "g5-allow", "--checkpoint-interval-s", "600",
+            ]
+
+            def run(name, run_cfg, *args):
+                with (
+                    patch.object(sys, "argv", [*common, "--out", str(root / name), *args]),
+                    patch.object(train_week2, "load_runtime", return_value=run_cfg),
+                ):
+                    train_week2.main()
+
+            with (
+                patch.object(train_week2, "Artifacts", return_value=artifacts),
+                patch.object(sys, "path", [str(team7), *sys.path]),
+                patch.dict(os.environ, {"V5_RUNS_DIR": str(root / "notes")}),
+            ):
+                run("first", cfg, "--checkpoint-at-start", "--stop-after", "2")
+                changed = copy.deepcopy(cfg)
+                changed["run"]["grad_clip"] = 0.5
+                run("resumed", changed, "--resume-committed", "--resume-allow-change")
+                self.assertTrue((root / "resumed" / "summary.json").exists())
+                wider = copy.deepcopy(cfg)
+                wider["model"]["n_embd"] = cfg["model"]["n_embd"] * 2
+                with self.assertRaises(SystemExit) as failure:
+                    run("wider", wider, "--resume-committed", "--resume-allow-change")
+                self.assertEqual(failure.exception.code, 78)
+                notes = [json.loads(p.read_text()) for p in (root / "notes").rglob("exit-*.json")]
+                self.assertTrue(any("strict load failed" in n["detail"] for n in notes), notes)
+
     def test_failed_native_export_preserves_previous_artifact(self):
         with TemporaryDirectory() as temp:
             checkpoint = Path(temp) / "checkpoint.pt"

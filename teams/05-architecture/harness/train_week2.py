@@ -277,7 +277,8 @@ def main():
         "--resume-allow-change", action="store_true",
         help="With --resume-committed: continue a checkpoint written under other settings or code "
         "(for example a raised time cap, or a fix that leaves the numbers unchanged). Both "
-        "fingerprints are logged. Off by default; smoke runs only.",
+        "fingerprints are logged. Tensors still load strictly (Team 7's key, shape and dtype check). "
+        "Off by default; smoke runs only.",
     )
     p.add_argument(
         "--route-window", metavar="START:STEPS",
@@ -604,30 +605,9 @@ def main():
             # DCP initializes state for trainable parameters when preparing a restore.
             # This head did not contribute to the objective and has no optimizer state.
             model.mtp_head.requires_grad_(False)
-        if args.resume_allow_change:
-            # A checkpoint written before the 29 Nov Muon fix has momentum buffers only for the
-            # matrices that had a non-zero gradient (A6/A7 guard). Give the restore target exactly
-            # those buffers (zeros, overwritten by the load), so its keys match the checkpoint.
-            cands = checkpointer.candidates(None)
-            if cands:
-                from ckpt.ckpt import MANIFEST
-                keys = checkpointer.store.get_json(f"{cands[0]['path']}/{MANIFEST}")["keys"]
-                names = {id(p): n for n, p in model.named_parameters()}
-                for o in (optimizers if isinstance(optimizers, tuple) else (optimizers,)):
-                    if type(o).__name__ != "Muon" or o.state:
-                        continue
-                    for group in o.param_groups:
-                        for q in group["params"]:
-                            if f"optim.state.{names[id(q)]}.buf" in keys:
-                                o.state[q]["buf"] = torch.zeros_like(q)
-                # The load must then accept matrices with no saved buffer (they get a zero buffer at
-                # their first step, as the fixed Muon gives them). Only for this run, only with the flag.
-                import ckpt.ckpt as team7
-                from torch.distributed.checkpoint.state_dict import StateDictOptions
-                strict_set = team7.set_state_dict
-                team7.set_state_dict = lambda m, o, **kw: strict_set(
-                    m, o, options=StateDictOptions(strict=False), **kw
-                )
+        # --resume-allow-change (smoke runs only) accepts a changed code/config identity and environment. It does
+        # not relax the tensor load: Team 7's restore keeps its strict key, shape and dtype check, and only Muon
+        # buffers its manifest records as never created may be absent (TSAI's review of #892, 30 Nov).
         try:
             info = checkpointer.restore(
                 model, optimizers, progress, probe, allow_env_change=args.resume_allow_change

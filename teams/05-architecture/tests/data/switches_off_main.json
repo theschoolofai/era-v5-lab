@@ -1,0 +1,12 @@
+{
+ "source": "main at 4464cddb (theschoolofai/era-v5-lab), lab5/router_balance/switches_off_check.py on main's harness and configs, CPU, PyTorch 2.13",
+ "note": "TSAI's review of #892 (30 Nov): with every new switch off, the branch must train exactly as main",
+ "steps": 4,
+ "losses_hex": [
+  "0x1.cfbea80000000p+1",
+  "0x1.a3ae6e0000000p+1",
+  "0x1.b84b2e0000000p+1",
+  "0x1.a563220000000p+1"
+ ],
+ "weights_sha256": "61b55269339f78af7d2da712c7eaa6d37917b11ce524a3c07f1c909cf464855d"
+}
