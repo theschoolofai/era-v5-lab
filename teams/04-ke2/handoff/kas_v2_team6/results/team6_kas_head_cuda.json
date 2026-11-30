@@ -1,7 +1,7 @@
 {
  "what": "Team 6 models/kas_v2.py against Team 4's KAS V2 fixture (#765)",
  "provenance": {
-  "lab_commit": "16de6a96",
+  "lab_commit": "f8e71dd5",
   "team6_kas_v2_py_sha256_lf": "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7",
   "team6_kas_v2_py_pinned_sha256": "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7",
   "fixture_npz_sha256": "1d77a48ed3fc1e2609dcb9eb91a2036f9ca773613f7a4b4be45d4c198b7cd50f",
@@ -23,8 +23,10 @@
  "checks": {
   "P0_team6_kas_v2_py_matches_pinned": {
    "reference": "pin: PINNED_TEAM6_SHA256 in this script and the README",
-   "value": true,
-   "info": "kas_v2.py equals the pinned file"
+   "value": "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7",
+   "pinned": "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7",
+   "stale": false,
+   "info": "kas_v2.py is the pinned file"
   },
   "F1_G_equals_fixture": {
    "reference": "fixture: the arrays in kas_v2_fixture.npz",
@@ -253,6 +255,7 @@
   "tok_u",
   "unigram"
  ],
+ "status": "PASS",
  "pass": true,
- "seconds": 20.7
+ "seconds": 12.4
 }

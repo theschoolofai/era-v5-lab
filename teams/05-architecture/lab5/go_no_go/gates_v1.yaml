@@ -1,7 +1,8 @@
 # Go / no-go gates for the main run (Lab 5, lead addition 12). Proposal v1: thresholds, not decisions.
 # check_gates.py reads this file. A gate whose input is missing reports PENDING, and PENDING is a no-go.
 # "source" says where each number comes from. "status" says who has accepted it: every line here is a proposal
-# until TSAI accepts it. Empty budgets stay empty until they are posted; this sheet does not change config v1.
+# until TSAI accepts it. TSAI accepted the Team 9 Gate B rule on 30 Nov 2026; the words are team9_holds.rule.
+# Empty budgets stay empty until they are posted; this sheet does not change config v1.
 
 run_health:
   what: "no NaN or inf in any training loss or gradient norm"
@@ -53,7 +54,9 @@ throughput:
   status: "proposal; open until the token and time budgets are posted"
 
 team9_holds:
-  what: "Team 9's two holds before launch: early quality (held-out bpb by group at matching token counts against the matched baseline) and watcher integrity and lag (once-only scored commits across a kill; Tier A age under the approved 30 minutes)"
+  what: "Gate A checks that Team 9's held-out bits per byte, by group, matches the trainer on the same short-run checkpoint. The watcher check is integrity and lag. early_quality in holds.json is Gate A only."
   checks: [early_quality, watcher]
-  source: "#931 (Team 9 Lab 5 plan, 'Go or hold for the main run'); thresholds are Team 9's, and the bpb tolerance is to be agreed with Team 5"
-  status: "proposal; Team 9 owns the verdicts, this sheet only reads them"
+  gate_b: "not measured"       # not in checks, so a go on early_quality cannot be read as Gate B passing
+  rule: "Gate A stays as it is. Gate B uses one rule: tolerance = the larger of 2 x the fit's held-out error and 2 x the eval spread near 1B tokens, for each group (three-group mean, code, Indic mean). Until the fit and a matched baseline exist, B is \"not measured\", and the Wed verdict covers only A and watcher lag."
+  source: "TSAI, 05 Architecture, 30 Nov 2026, for #951. The comparison against the matched baseline is Gate B, not Gate A."
+  status: "TSAI accepted this rule on 30 Nov 2026. Gate B is not measured until the fit and a matched baseline exist. Team 9 owns the verdicts."

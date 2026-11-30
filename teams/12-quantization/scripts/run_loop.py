@@ -22,9 +22,9 @@ the same key, so a changed setting or a bumped STAGES version reruns that stage 
 KAS V2 checkpoints need --drop-head-bias --drop-router-bias (quantize_eval.py's flags); the table carries them as a label.
 Other arguments of quantize_eval.py go after --qe-args; arguments this script does not know go to run_lab_ckpt.py.
 
-Device limit with --minibench-profile: --score-device and --mini-ngl must match (--score-device cpu with --mini-ngl 0, or
---score-device cuda with --mini-ngl above 0). Team 9's minibench_compare.py compares scores from one device only, so with
-different devices the report stops at the native-to-bf16 GGUF gap, after every scoring stage has run.
+Devices with --minibench-profile: use the same device for --score-device and --mini-ngl (--score-device cpu with --mini-ngl
+0, or --score-device cuda with --mini-ngl above 0) to get the native-to-bf16 GGUF gap. Team 9's minibench_compare.py compares
+scores from one device only, so with different devices the report marks that gap as not compared; every other score is kept.
 """
 from __future__ import annotations
 
@@ -238,7 +238,12 @@ def report_minibench(a, loop, formats):
         for name in native['files']:
             if name.endswith('.continuous.json'):
                 source = json.loads((loop.out / name).read_text(encoding='utf-8'))
-                paired_export_gap = compare(source, baseline)
+                paired_export_gap = compare(source, baseline, allow_device_change=True)
+                if paired_export_gap['device_change']:
+                    # --score-device and --mini-ngl put the two scores on different devices. The device moves task
+                    # bpb by itself (minibench_v1 card, design check 6), so the gap is not reported.
+                    paired_export_gap = dict(status='not compared: native and bf16 GGUF scored on different devices or hardware',
+                                             settings=paired_export_gap['settings'])
     return scores, paired_export_gap
 
 
@@ -327,6 +332,15 @@ def report(a, loop: Loop, formats: list, strip_m: dict) -> dict:
         diagnostic = ', '.join(next(iter(minibench.values()))['diagnostic_tasks'])
         md += ['', 'Per-slice bpb and paired item score intervals are in `gap.json`. '
                f'Diagnostic, not cleared for contamination: {diagnostic} (`minibench/diagnostic/` in metrics.jsonl).']
+        export_gap = doc['native_to_bf16_gguf']
+        if export_gap and 'status' in export_gap:
+            # A GGUF on the GPU records no hardware name (minibench_compare.run_setting).
+            sides = {k: v['device'] + (f' ({v["hardware"]})' if v['hardware'] else '') for k, v in export_gap['settings'].items()}
+            md += ['', f'Native weights to bf16 GGUF: {export_gap["status"]}: native on {sides["baseline"]}, '
+                   f'GGUF on {sides["candidate"]}. Use the same device for both to get this gap.']
+        elif export_gap:
+            md += ['', f'Native weights to bf16 GGUF (pooled bpb, bf16 GGUF minus native): '
+                   f'{export_gap["heldout_bpb_delta"]["val/bpb"]:+.4f}']
     md += ['', f'Full copy (Team 9 scorer, score_full.v1.json): {doc["score_full"] or "not scored (needs a store input)"}',
            f'Watcher: {watcher["status"]}' + (f' {watcher.get("loop_vs_watcher", "")}' if watcher.get('loop_vs_watcher') else ''), '', 'Commands:']
     md += [f'- {r["format"]}: `{r["command"]}`' for r in rows]
@@ -343,7 +357,7 @@ def main(argv=None) -> int:
     ap.add_argument('--step', type=int); ap.add_argument('--manifest', type=Path, help="the run's manifest.json (config.model): quantize_eval.py's --spec")
     ap.add_argument('--scorer', default='smoke', help='run_lab_ckpt.py --scorer (its other arguments go through as they are)')
     ap.add_argument('--score-device', choices=('cpu', 'cuda'), default='cpu',
-                    help='device of the score_full stage; with --minibench-profile it must match --mini-ngl (see the device limit below)')
+                    help='device of the score_full stage; with --minibench-profile, match --mini-ngl for the native-to-bf16 gap (see below)')
     ap.add_argument('--config', type=Path, default=TEAMS / '05-architecture/configs/config_v0.yaml'); ap.add_argument('--tiny', type=Path, default=TEAMS / '05-architecture/configs/small/tiny_moe.yaml')
     ap.add_argument('--steps', type=int, default=200)
     ap.add_argument('--tokenizer', required=True); ap.add_argument('--tokenizer-sha256')
@@ -352,9 +366,9 @@ def main(argv=None) -> int:
     ap.add_argument('--stages', help='default: strip,score_full,quantize,report, and mini when --mini-python is given'); ap.add_argument('--verify', type=int, default=16)
     ap.add_argument('--mini-python', help="a venv's python with llama-cpp-python==0.3.36, lm_eval==0.4.13, datasets (the mini stage runs in it)")
     ap.add_argument('--mini-tasks', default=MINI_TASKS, help='comma list from G9\'s mini profile; default: the English tasks of the bit-width proposal v2 evidence')
-    ap.add_argument('--mini-limit', type=int, help='override every task\'s item limit (smoke tests only)'); ap.add_argument('--mini-ngl', type=int, default=0, help='layers on the GPU (0: CPU); with --minibench-profile it must match --score-device')
+    ap.add_argument('--mini-limit', type=int, help='override every task\'s item limit (smoke tests only)'); ap.add_argument('--mini-ngl', type=int, default=0, help='layers on the GPU (0: CPU); with --minibench-profile, match --score-device for the native-to-bf16 gap')
     ap.add_argument('--minibench-profile', choices=('quick', 'full', 'smoke'),
-                    help='use Team 9 minibench_v1 on every GGUF; --score-device and --mini-ngl must then use the same device')
+                    help='use Team 9 minibench_v1 on every GGUF; give --score-device and --mini-ngl the same device for the native-to-bf16 gap')
     ap.add_argument('--minibench-cache', action='append', type=Path, default=[])
     ap.add_argument('--minibench-byte-table', type=Path)
     ap.add_argument('--g9-harness', default=str(G9_HARNESS)); ap.add_argument('--keep-gguf', action='store_true', help='keep every quantized GGUF after its stages')

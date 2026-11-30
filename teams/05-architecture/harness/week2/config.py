@@ -189,6 +189,13 @@ def load_runtime(arm_path, runtime_path=None):
             "bias",
             "dispatch",
             "bias_gamma",
+            # Router-balance test arms (#892): all off by default.
+            "bias_gamma_start",
+            "bias_gamma_start_steps",
+            "route_sample_steps",
+            "aux_loss_weight",
+            "route_sample_bias",
+            "gate_over_chosen",
         ],
         "lead model.moe",
     )
@@ -207,6 +214,9 @@ def load_runtime(arm_path, runtime_path=None):
             "head_sgd",
             "head_sgd_lr",
             "head_sgd_momentum",
+            # Router-balance test arms A6 and A7 (#892): Muon idle-expert guards, off by default.
+            "skip_zero_grad",
+            "mask_idle_rows",
             "warmup_steps",
             "betas",
             "eps",
@@ -396,6 +406,27 @@ def validate(c):
     gamma = e.get("bias_gamma")
     if type(gamma) not in (int, float) or isinstance(gamma, bool) or not math.isfinite(gamma) or gamma < 0:
         errors.append("bias_gamma must be 0 or a positive finite number")
+    # Router-balance test arms (#892, Lab 5 design task 4).
+    start, start_steps = e.get("bias_gamma_start"), e.get("bias_gamma_start_steps")
+    if start is not None or start_steps is not None:
+        if not number(start) or start <= 0 or type(start_steps) is not int or start_steps < 1:
+            errors.append("model.moe.bias_gamma_start needs a positive number and bias_gamma_start_steps a whole number of at least 1")
+        elif not number(gamma) or gamma <= 0:
+            errors.append("model.moe.bias_gamma_start needs balancing on (bias_gamma above 0)")
+    rs = e.get("route_sample_steps")
+    if rs is not None and (type(rs) is not int or rs < 0):
+        errors.append("model.moe.route_sample_steps must be a whole number of at least 0")
+    aux = e.get("aux_loss_weight")
+    if aux is not None and (not number(aux) or aux < 0):
+        errors.append("model.moe.aux_loss_weight must be 0 or a positive number")
+    rsb = e.get("route_sample_bias")
+    if rsb is not None:
+        if type(rsb) is not bool:
+            errors.append("model.moe.route_sample_bias must be true or false")
+        elif rsb and (not number(gamma) or gamma <= 0):
+            errors.append("model.moe.route_sample_bias needs balancing on (bias_gamma above 0)")
+        elif rsb and not rs:
+            errors.append("model.moe.route_sample_bias needs a sampling window (route_sample_steps of at least 1)")
     if m.get("activation") != "swiglu" or m.get("position") != "rope":
         errors.append("Week2 requires SwiGLU/RoPE")
     if not number(m.get("rope_theta")) or m["rope_theta"] <= 0:
@@ -492,6 +523,23 @@ def validate(c):
             errors.append("Muon requires router_on_muon=true: every 2D matrix uses Muon")
         if o.get("head_sgd", False):
             errors.append("Muon does not support head_sgd: every 2D matrix uses Muon")
+    for k in ("skip_zero_grad", "mask_idle_rows"):
+        if k in o and type(o[k]) is not bool and not (k == "mask_idle_rows" and o[k] == "exact"):
+            errors.append("optim." + k + (" must be true, false or exact" if k == "mask_idle_rows" else " must be true or false"))
+        elif o.get(k) and o.get("name") != "muon":
+            errors.append("optim." + k + " applies to Muon only")
+    goc = e.get("gate_over_chosen")
+    if goc is not None and type(goc) is not bool:
+        errors.append("model.moe.gate_over_chosen must be true or false")
+    if o.get("mask_idle_rows") == "exact" and goc is not True:
+        # Without it the router rows of unchosen experts keep rounding-level gradients and are never masked.
+        errors.append("optim.mask_idle_rows exact needs model.moe.gate_over_chosen true")
+    if o.get("mask_idle_rows") == "exact" and o.get("skip_zero_grad") is not True:
+        # A7x masks rows of the routers only; an idle expert's all-zero matrices need #919's guard.
+        errors.append("optim.mask_idle_rows exact needs optim.skip_zero_grad true")
+    if o.get("mask_idle_rows") == "exact" and o.get("router_on_muon", True) is not True:
+        # The exact mask acts on the routers' Muon rows; a router on AdamW would leave it with nothing to do.
+        errors.append("optim.mask_idle_rows exact needs the router on Muon (optim.router_on_muon true)")
     tst = r.get("tst")
     if tst is not None and type(tst) is not bool:
         errors.append("run.tst must be true or false")
