@@ -30,6 +30,8 @@ result.json with status stopped_at_limit and exits 75 (R1). Exit 0 and one PASS 
     python jobs/restart_test/restart_test.py --run-id g7-restart-test-20261104-01 --device cpu    # the CPU test
     python jobs/restart_test/restart_test.py --run-id g7-restart-test-20261104-01 --device cuda   # the GPU job
     python jobs/restart_test/restart_test.py --report results/restart_cpu.txt   # local: jobs/restart_test/out/
+    PYTHONPATH=<team 6> G6_MIXTURE_CONFIG=<yaml> python jobs/restart_test/restart_test.py --kill-seed 1 \
+        --loader-factory dataio.mixture:contract_factory     # another team's loader, as in restore_test.py
 """
 import argparse
 import json
@@ -78,7 +80,7 @@ def trainer(a) -> int:
     model = rt.TinyMoE(cfg).to(dev)
     optims = rt.make_optim(model, cfg, a.optim, a.muon_lr)     # adamw, or Muon (2D) + AdamW (1D) by shape
     optim = optims[0] if len(optims) == 1 else optims
-    loader = rt.StreamLoader(cfg, seed, 0, 1)
+    loader = rt.make_loader(cfg, seed, 0, 1, a.loader_factory)
     clip = float(cfg["run.grad_clip"])
     probe_batch = rt.stream_for(cfg, seed + 1)[:int(cfg["tiny.batch"])].to(dev)
 
@@ -123,7 +125,8 @@ def trainer(a) -> int:
 def trainer_cmd(a, arm: str) -> list:
     return [sys.executable, str(Path(__file__).resolve()), "--trainer", "--arm", arm, "--root", str(a.root),
             "--device", a.device, "--steps", str(a.steps), "--save-every", str(a.save_every),
-            "--config", str(a.config), "--tiny", str(a.tiny), "--optim", a.optim, "--muon-lr", str(a.muon_lr)]
+            "--config", str(a.config), "--tiny", str(a.tiny), "--optim", a.optim, "--muon-lr", str(a.muon_lr)] \
+        + (["--loader-factory", a.loader_factory] if a.loader_factory else [])
 
 
 def read_rows(path: Path) -> list:
@@ -334,7 +337,8 @@ def run_test(a) -> int:
                    "restarts": len([r for r in sup_rows if r["action"] == "restart"]),
                    "run_a_s": round(t_a, 1), "run_b_s": round(t_b, 1), "torch": torch.__version__}
         status, code = ("pass", 0) if diff is None else ("fail", 1)
-        where = (f"{a.device} {a.optim}: SIGKILL after step {kill['step']}, restarted from COMPLETE checkpoint step "
+        where = (f"{a.device} {a.optim}" + (f" loader={a.loader_factory}" if a.loader_factory else "")
+                 + f": SIGKILL after step {kill['step']}, restarted from COMPLETE checkpoint step "
                  f"{restored}, steps 1-{a.steps}")
         line = (f"PASS restart_test {where}: loss_ntp and loss_mtp bit-equal, data ids equal" if diff is None
                 else f"FAIL restart_test {where}: {json.dumps(diff)[:600]}")
@@ -351,7 +355,7 @@ def run_test(a) -> int:
     print(line, flush=True)
     numbers.setdefault("first_diff", diff)
     detail = {"pass": status == "pass", "first_diff": diff, "device": a.device, "nproc": 1, "steps": a.steps,
-              "save_every": a.save_every, "kill_at": a.kill_at, "kill_seed": a.kill_seed, "optim": a.optim, **numbers, "fields": FIELDS,
+              "save_every": a.save_every, "kill_at": a.kill_at, "kill_seed": a.kill_seed, "optim": a.optim, "loader": a.loader_factory or "stream", **numbers, "fields": FIELDS,
               "supervisor": sup_rows, "run_a": run_a, "run_b": run_b}
     (root / "detail.json").write_text(json.dumps(detail, indent=1) + "\n")
     if a.report and status == "pass":
@@ -469,6 +473,9 @@ def main(argv=None) -> int:
                     "their result lines to --report (e.g. 31,99,164); not with --run-id")
     ap.add_argument("--config", type=Path, default=rt.CONFIGS / "config_v0.yaml")
     ap.add_argument("--tiny", type=Path, default=rt.CONFIGS / "small" / "tiny_moe.yaml")
+    ap.add_argument("--loader-factory", default=None, metavar="MODULE:FUNCTION",
+                    help="factory(rank, world) of a loader that passes loader_contract.py, in place of Team 05's "
+                         "stream (see restore_test.py)")
     ap.add_argument("--trainer", action="store_true", help=argparse.SUPPRESS)   # one attempt of the trainer
     ap.add_argument("--arm", default="a", help=argparse.SUPPRESS)
     ap.add_argument("--root", type=Path, default=None, help=argparse.SUPPRESS)

@@ -11,6 +11,11 @@ ERNIE-4.5 biases (a common offset of about 22 to 63, a per-layer spread of 0.003
 one layer of ERNIE-4.5-21B the patch then routes worse than no patch (47% of tokens against 21.5% differ from
 transformers, on synthetic router logits). The upstream fix is the SGLang PR linked in README.md.
 """
+if __name__ != '__main__':
+    # A diagnostic patch that rewrites the installed sglang in place. It is run as a script inside the Modal image
+    # (modal_sgl.py) and must never be imported, copied into other code or used as a fix.
+    raise ImportError('patch_topk.py is a diagnostic that edits the installed sglang; run it as a script, never import it')
+
 import pathlib, sglang
 p = pathlib.Path(sglang.__file__).parent / 'srt/layers/moe/topk.py'
 src = p.read_text()

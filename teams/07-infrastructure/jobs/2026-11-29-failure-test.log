@@ -1,0 +1,131 @@
+2026-11-29T06:15:36Z r0 start ref: --standalone --nproc_per_node=2 teams/07-infrastructure/support/simulation/trainer/train.py --run-id ref --device cpu --steps 600 --step-sleep 0.05 --interval-s 10 --local-root teams/07-infrastructure/out/g7-failure-test-20261129-01/local --remote-root teams/07-infrastructure/out/g7-failure-test-20261129-01/ckpt --loss-log teams/07-infrastructure/out/g7-failure-test-20261129-01/rows/ref.jsonl --watchdog-s 600
+2026-11-29T06:16:20Z r0 start f1: --standalone --nproc_per_node=2 teams/07-infrastructure/support/simulation/trainer/train.py --run-id f1 --device cpu --steps 600 --step-sleep 0.05 --interval-s 10 --local-root teams/07-infrastructure/out/g7-failure-test-20261129-01/local --remote-root teams/07-infrastructure/out/g7-failure-test-20261129-01/ckpt --loss-log teams/07-infrastructure/out/g7-failure-test-20261129-01/rows/f1.jsonl --watchdog-s 600
+2026-11-29T06:16:39Z r0 W1129 11:46:39.538000 84812 site-packages/torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 84844 closing signal SIGTERM
+2026-11-29T06:16:39Z r0 E1129 11:46:39.602000 84812 site-packages/torch/distributed/elastic/multiprocessing/api.py:1002] failed (exitcode: 75) local_rank: 1 (pid: 84845) of binary: python
+2026-11-29T06:16:39Z r0 Traceback (most recent call last):
+2026-11-29T06:16:39Z r0   File "<frozen runpy>", line 198, in _run_module_as_main
+2026-11-29T06:16:39Z r0   File "<frozen runpy>", line 88, in _run_code
+2026-11-29T06:16:39Z r0   File "<site-packages>/torch/distributed/run.py", line 1142, in <module>
+2026-11-29T06:16:39Z r0     main()
+2026-11-29T06:16:39Z r0     ~~~~^^
+2026-11-29T06:16:39Z r0   File "<site-packages>/torch/distributed/elastic/multiprocessing/errors/__init__.py", line 380, in wrapper
+2026-11-29T06:16:39Z r0     return f(*args, **kwargs)
+2026-11-29T06:16:39Z r0   File "<site-packages>/torch/distributed/run.py", line 1138, in main
+2026-11-29T06:16:39Z r0     run(args)
+2026-11-29T06:16:39Z r0     ~~~^^^^^^
+2026-11-29T06:16:39Z r0   File "<site-packages>/torch/distributed/run.py", line 1129, in run
+2026-11-29T06:16:39Z r0     elastic_launch(
+2026-11-29T06:16:39Z r0     ~~~~~~~~~~~~~~~
+2026-11-29T06:16:39Z r0         config=config,
+2026-11-29T06:16:39Z r0         ~~~~~~~~~~~~~~
+2026-11-29T06:16:39Z r0         entrypoint=cmd,
+2026-11-29T06:16:39Z r0         ~~~~~~~~~~~~~~~
+2026-11-29T06:16:39Z r0     )(*cmd_args)
+2026-11-29T06:16:39Z r0     ~^^^^^^^^^^^
+2026-11-29T06:16:39Z r0   File "<site-packages>/torch/distributed/launcher/api.py", line 197, in __call__
+2026-11-29T06:16:39Z r0     return launch_agent(
+2026-11-29T06:16:39Z r0         self._config,
+2026-11-29T06:16:39Z r0     ...<2 lines>...
+2026-11-29T06:16:39Z r0         health_check_server=self._health_check_server,
+2026-11-29T06:16:39Z r0     )
+2026-11-29T06:16:39Z r0   File "<site-packages>/torch/distributed/launcher/api.py", line 386, in launch_agent
+2026-11-29T06:16:39Z r0     raise ChildFailedError(
+2026-11-29T06:16:39Z r0     ...<2 lines>...
+2026-11-29T06:16:39Z r0     )
+2026-11-29T06:16:39Z r0 torch.distributed.elastic.multiprocessing.errors.ChildFailedError: 
+2026-11-29T06:16:39Z r0 ============================================================
+2026-11-29T06:16:39Z r0 teams/07-infrastructure/support/simulation/trainer/train.py FAILED
+2026-11-29T06:16:39Z r0 ------------------------------------------------------------
+2026-11-29T06:16:39Z r0 Failures:
+2026-11-29T06:16:39Z r0 [1]:
+2026-11-29T06:16:39Z r0   time      : 2026-11-29_11:46:39
+2026-11-29T06:16:39Z r0   host      : laptop
+2026-11-29T06:16:39Z r0   rank      : 0 (local_rank: 0)
+2026-11-29T06:16:39Z r0   exitcode  : 75 (pid: 84844) 
+2026-11-29T06:16:39Z r0   error_file: <N/A>
+2026-11-29T06:16:39Z r0   traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+2026-11-29T06:16:39Z r0 ------------------------------------------------------------
+2026-11-29T06:16:39Z r0 Root Cause (first observed failure):
+2026-11-29T06:16:39Z r0 [0]:
+2026-11-29T06:16:39Z r0   time      : 2026-11-29_11:46:39
+2026-11-29T06:16:39Z r0   host      : laptop
+2026-11-29T06:16:39Z r0   rank      : 1 (local_rank: 1)
+2026-11-29T06:16:39Z r0   exitcode  : 75 (pid: 84845) 
+2026-11-29T06:16:39Z r0   error_file: <N/A>
+2026-11-29T06:16:39Z r0   traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+2026-11-29T06:16:39Z r0 ============================================================
+2026-11-29T06:16:40Z r0 start f1: --standalone --nproc_per_node=2 teams/07-infrastructure/support/simulation/trainer/train.py --run-id f1 --device cpu --steps 600 --step-sleep 0.05 --interval-s 10 --local-root teams/07-infrastructure/out/g7-failure-test-20261129-01/local --remote-root teams/07-infrastructure/out/g7-failure-test-20261129-01/ckpt --loss-log teams/07-infrastructure/out/g7-failure-test-20261129-01/rows/f1.jsonl --watchdog-s 600
+2026-11-29T06:17:08Z r0 f1: PASS {"detect_s": 5.2, "reason": "drill_force_fail", "health_checks": 1, "exit_after_signal": 1, "trainer_exit_code": 75, "signal_to_exit_s": 1.01, "saved_step": 246, "last_step_reached": 246, "lost_steps": 0, "held_verdict": "fail", "repaired_verdict": "pass", "resume_exit": 0, "restored_step": 246, "bit_equal": {"steps": 600, "equal": 600, "first_diff": null}, "pass": true}
+2026-11-29T06:17:08Z r0 f2: SKIP {"pass": null, "skipped": "needs NCCL (GPU)"}
+2026-11-29T06:17:08Z r0 start f3: --standalone --nproc_per_node=2 teams/07-infrastructure/support/simulation/trainer/train.py --run-id f3 --device cpu --steps 600 --step-sleep 0.05 --interval-s 10 --local-root teams/07-infrastructure/out/g7-failure-test-20261129-01/local --remote-root teams/07-infrastructure/out/g7-failure-test-20261129-01/ckpt --loss-log teams/07-infrastructure/out/g7-failure-test-20261129-01/rows/f3.jsonl --watchdog-s 20
+2026-11-29T06:17:43Z r0 Thread 0x00007ebeae5dd6c0 (most recent call first):
+2026-11-29T06:17:43Z r0   <no Python frame>
+2026-11-29T06:17:43Z r0 
+2026-11-29T06:17:43Z r0 Current thread 0x00007ebebd6fc6c0 (most recent call first):
+2026-11-29T06:17:43Z r0   File "teams/07-infrastructure/support/simulation/trainer/train.py", line 92 in run
+2026-11-29T06:17:43Z r0   File "<python-lib>/threading.py", line 1043 in _bootstrap_inner
+2026-11-29T06:17:43Z r0   File "<python-lib>/threading.py", line 1014 in _bootstrap
+2026-11-29T06:17:43Z r0 
+2026-11-29T06:17:43Z r0 Thread 0x00007ebff5ac0740 (most recent call first):
+2026-11-29T06:17:43Z r0   File "<site-packages>/torch/distributed/distributed_c10d.py", line 3913 in all_reduce
+2026-11-29T06:17:43Z r0   File "<site-packages>/torch/distributed/c10d_logger.py", line 83 in wrapper
+2026-11-29T06:17:43Z r0   File "teams/07-infrastructure/support/simulation/trainer/train.py", line 308 in main
+2026-11-29T06:17:43Z r0   File "teams/07-infrastructure/support/simulation/trainer/train.py", line 350 in <module>
+2026-11-29T06:17:43Z r0 W1129 11:47:43.839000 85956 site-packages/torch/distributed/elastic/multiprocessing/api.py:1028] Sending process 86014 closing signal SIGTERM
+2026-11-29T06:18:13Z r0 W1129 11:48:13.840000 85956 site-packages/torch/distributed/elastic/multiprocessing/api.py:1047] Unable to shutdown process 86014 via 15, forcefully exiting via 9
+2026-11-29T06:18:13Z r0 E1129 11:48:13.954000 85956 site-packages/torch/distributed/elastic/multiprocessing/api.py:1002] failed (exitcode: 75) local_rank: 0 (pid: 86013) of binary: python
+2026-11-29T06:18:13Z r0 Traceback (most recent call last):
+2026-11-29T06:18:13Z r0   File "<frozen runpy>", line 198, in _run_module_as_main
+2026-11-29T06:18:13Z r0   File "<frozen runpy>", line 88, in _run_code
+2026-11-29T06:18:13Z r0   File "<site-packages>/torch/distributed/run.py", line 1142, in <module>
+2026-11-29T06:18:13Z r0     main()
+2026-11-29T06:18:13Z r0     ~~~~^^
+2026-11-29T06:18:13Z r0   File "<site-packages>/torch/distributed/elastic/multiprocessing/errors/__init__.py", line 380, in wrapper
+2026-11-29T06:18:13Z r0     return f(*args, **kwargs)
+2026-11-29T06:18:13Z r0   File "<site-packages>/torch/distributed/run.py", line 1138, in main
+2026-11-29T06:18:13Z r0     run(args)
+2026-11-29T06:18:13Z r0     ~~~^^^^^^
+2026-11-29T06:18:13Z r0   File "<site-packages>/torch/distributed/run.py", line 1129, in run
+2026-11-29T06:18:13Z r0     elastic_launch(
+2026-11-29T06:18:13Z r0     ~~~~~~~~~~~~~~~
+2026-11-29T06:18:13Z r0         config=config,
+2026-11-29T06:18:13Z r0         ~~~~~~~~~~~~~~
+2026-11-29T06:18:13Z r0         entrypoint=cmd,
+2026-11-29T06:18:13Z r0         ~~~~~~~~~~~~~~~
+2026-11-29T06:18:13Z r0     )(*cmd_args)
+2026-11-29T06:18:13Z r0     ~^^^^^^^^^^^
+2026-11-29T06:18:13Z r0   File "<site-packages>/torch/distributed/launcher/api.py", line 197, in __call__
+2026-11-29T06:18:13Z r0     return launch_agent(
+2026-11-29T06:18:13Z r0         self._config,
+2026-11-29T06:18:13Z r0     ...<2 lines>...
+2026-11-29T06:18:13Z r0         health_check_server=self._health_check_server,
+2026-11-29T06:18:13Z r0     )
+2026-11-29T06:18:13Z r0   File "<site-packages>/torch/distributed/launcher/api.py", line 386, in launch_agent
+2026-11-29T06:18:13Z r0     raise ChildFailedError(
+2026-11-29T06:18:13Z r0     ...<2 lines>...
+2026-11-29T06:18:13Z r0     )
+2026-11-29T06:18:13Z r0 torch.distributed.elastic.multiprocessing.errors.ChildFailedError: 
+2026-11-29T06:18:13Z r0 ============================================================
+2026-11-29T06:18:13Z r0 teams/07-infrastructure/support/simulation/trainer/train.py FAILED
+2026-11-29T06:18:13Z r0 ------------------------------------------------------------
+2026-11-29T06:18:13Z r0 Failures:
+2026-11-29T06:18:13Z r0 [1]:
+2026-11-29T06:18:13Z r0   time      : 2026-11-29_11:48:13
+2026-11-29T06:18:13Z r0   host      : laptop
+2026-11-29T06:18:13Z r0   rank      : 1 (local_rank: 1)
+2026-11-29T06:18:13Z r0   exitcode  : -9 (pid: 86014)  (SIGKILL)
+2026-11-29T06:18:13Z r0   error_file: <N/A>
+2026-11-29T06:18:13Z r0   traceback : Signal 9 (SIGKILL) received by PID 86014
+2026-11-29T06:18:13Z r0 ------------------------------------------------------------
+2026-11-29T06:18:13Z r0 Root Cause (first observed failure):
+2026-11-29T06:18:13Z r0 [0]:
+2026-11-29T06:18:13Z r0   time      : 2026-11-29_11:47:43
+2026-11-29T06:18:13Z r0   host      : laptop
+2026-11-29T06:18:13Z r0   rank      : 0 (local_rank: 0)
+2026-11-29T06:18:13Z r0   exitcode  : 75 (pid: 86013) 
+2026-11-29T06:18:13Z r0   error_file: <N/A>
+2026-11-29T06:18:13Z r0   traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+2026-11-29T06:18:13Z r0 ============================================================
+2026-11-29T06:18:14Z r0 start f3: --standalone --nproc_per_node=2 teams/07-infrastructure/support/simulation/trainer/train.py --run-id f3 --device cpu --steps 600 --step-sleep 0.05 --interval-s 10 --local-root teams/07-infrastructure/out/g7-failure-test-20261129-01/local --remote-root teams/07-infrastructure/out/g7-failure-test-20261129-01/ckpt --loss-log teams/07-infrastructure/out/g7-failure-test-20261129-01/rows/f3.jsonl --watchdog-s 20
+2026-11-29T06:18:45Z r0 f3: PASS {"frozen_rank": 1, "watchdog_detect_s": 20.61, "exit_codes": [75], "causes": ["hang_watchdog"], "exit": 1, "saved_step": 161, "last_step_reached": 173, "lost_steps": 12, "resume_exit": 0, "restored_step": 161, "bit_equal": {"steps": 600, "equal": 600, "first_diff": null}, "pass": true}
+2026-11-29T06:18:45Z r0 PASS: ref True, f1 True, f2 None, f3 True

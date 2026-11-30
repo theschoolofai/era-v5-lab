@@ -128,7 +128,7 @@ class CorrectionDropoutTests(unittest.TestCase):
         for name, tensor in restored.state_dict().items():
             torch.testing.assert_close(tensor, expected_parameters[name], rtol=0, atol=0)
 
-    def test_confirmed_parameter_names_are_grouped_with_the_output_head(self):
+    def test_confirmed_head_parameters_follow_shape_based_grouping(self):
         cfg, rows, lengths = fixture()
         cfg["optim"].update(name="muon", muon_lr=0.006)
         model = LanguageModel(cfg["model"], rows, lengths)
@@ -136,12 +136,12 @@ class CorrectionDropoutTests(unittest.TestCase):
         # legacy Linear head's forward implements KAS.
         model.head.unigram = torch.nn.Parameter(torch.zeros(cfg["model"]["vocab_size"]))
         model.head.tok_u = torch.nn.Parameter(torch.zeros(cfg["model"]["vocab_size"], 64))
-        for sgd in (False, True):
-            cfg["optim"].update(head_sgd=sgd, head_sgd_lr=0.01, head_sgd_momentum=0.99)
-            optimizers = build_optimizer(model, cfg["optim"])
-            owners = {id(p): name for name, opt in optimizers.named for group in opt.param_groups for p in group["params"]}
-            for name, parameter in model.head.named_parameters():
-                self.assertEqual(owners[id(parameter)], "sgd" if sgd else "adamw", name)
+        # The shape-based rule (#913) also covers head correction matrices:
+        # 2D weights/tok_u use Muon; 1D bias/unigram use AdamW.
+        optimizers = build_optimizer(model, cfg["optim"])
+        owners = {id(p): name for name, opt in optimizers.named for group in opt.param_groups for p in group["params"]}
+        for name, parameter in model.head.named_parameters():
+            self.assertEqual(owners[id(parameter)], "muon" if parameter.ndim == 2 else "adamw", name)
 
     def test_invalid_arguments_fail(self):
         for probability in (-1, 1, True, float("nan")):

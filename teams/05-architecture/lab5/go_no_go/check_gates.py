@@ -109,6 +109,10 @@ def gate_router(rows, cfg):
     if not loads:
         return PENDING, "no expert_load rows in metrics.jsonl"
     limit, after = cfg["max_busiest_over_even"], cfg["no_idle_after_step"]
+    widths = {len(c) for r in loads for c in r["expert_load"]}
+    if len(widths) != 1:                                 # the 5x line in % depends on one expert count
+        return FAIL, f"expert_load rows disagree on the number of experts per layer: {sorted(widths)}"
+    n_exp = widths.pop()
     over, idle, worst = [], [], (0.0, None, None)
     for r in loads:
         for layer, counts in enumerate(r["expert_load"]):
@@ -118,13 +122,12 @@ def gate_router(rows, cfg):
             ratio = max(s) * len(s)                      # busiest share / even share
             if ratio > worst[0]:
                 worst = (ratio, r["step"], layer)
-            if ratio >= limit:
+            if ratio >= limit:                           # passes only strictly under the line; exactly 5x fails
                 over.append((r["step"], layer, max(s)))
             if r["step"] > after and min(counts) == 0:
                 idle.append((r["step"], layer))
-    n_exp = len(loads[0]["expert_load"][0])
     head = (f"worst busiest expert {worst[0]:.2f}x the even share (step {worst[1]}, layer {worst[2]}); "
-            f"line {limit:g}x = {limit / n_exp:.2%} at {n_exp} experts")
+            f"passes only under {limit:g}x = {limit / n_exp:.2%} at {n_exp} experts in every layer (exactly {limit:g}x fails)")
     if over or idle:
         parts = [head]
         if over:
@@ -156,11 +159,18 @@ def gate_eval(path, model, cfg):
             bad.append(f"{task}: {r['n_items']} of {t['items']} items")
             continue
         v = r["value"]
-        inside = t["band"][0] <= v <= t["band"][1] or t["one_letter"][0] <= v <= t["one_letter"][1]
-        (ok if inside else bad).append(f"{task} {v:.1f}")
+        in_band = t["band"][0] <= v <= t["band"][1]
+        in_letter = t["one_letter"][0] <= v <= t["one_letter"][1]
+        if in_band:
+            ok.append(f"{task} {v:.1f} (chance band)")
+        elif in_letter:
+            ok.append(f"{task} {v:.1f} (one-letter range only, outside the chance band)")
+        else:
+            bad.append(f"{task} {v:.1f} (outside the band {t['band'][0]}-{t['band'][1]} "
+                       f"and the one-letter range {t['one_letter'][0]}-{t['one_letter'][1]})")
     if bad:
-        return FAIL, "outside the step-0 band or incomplete: " + ", ".join(bad)
-    return PASS, "inside the step-0 band: " + ", ".join(ok)
+        return FAIL, "step-0 check failed: " + ", ".join(bad)
+    return PASS, "step-0 check: " + ", ".join(ok)
 
 
 def measured_tps(rows):
@@ -171,11 +181,24 @@ def measured_tps(rows):
     return (tok / secs if secs else None), (tok / pos if pos else None)
 
 
-def gate_throughput(rows, cfg, token_budget, wall_hours):
+def idle_share(rows, summary):
+    """Share of the run's wall time spent outside training steps (evals, saves, start-up)."""
+    wall = (summary or {}).get("wall_seconds")
+    step_s = sum(r["perf/step_ms"] for r in rows if r.get("step", 0) > 0 and "perf/step_ms" in r) / 1000
+    return (1 - step_s / wall) if wall and step_s else None
+
+
+def gate_throughput(rows, cfg, token_budget, wall_hours, summary=None):
     tps, fill = measured_tps(rows)
     if tps is None:
         return PENDING, "no step times in metrics.jsonl"
     have = f"measured {tps:,.0f} real tokens/s (row fill {fill:.1%})"
+    idle = idle_share(rows, summary)
+    if idle is not None:
+        have += f"; measured idle share {idle:.0%} (allowance {cfg['idle_allowance']:.0%})"
+    if fill is not None and fill < cfg["packed_fill_min"]:
+        have += (f"; rows not packed (fill under {cfg['packed_fill_min']:.0%}), so this is not the main-run rate: "
+                 "measure the gate on a run with packed rows (#890)")
     token_budget = token_budget or cfg.get("token_budget")
     wall_hours = wall_hours or cfg.get("wall_hours")
     if not (token_budget and wall_hours):
@@ -203,6 +226,8 @@ def gate_team9(path, cfg):
 
 def run_gates(a, cfg):
     rows = read_metrics(a.run)
+    sp = Path(a.run) / "summary.json"
+    summary = json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else None
     fit = json.loads(Path(a.fit).read_text(encoding="utf-8")) if a.fit else None
     return [
         ("Run health", *gate_health(rows, cfg["run_health"])),
@@ -210,7 +235,7 @@ def run_gates(a, cfg):
         ("Resume test (Team 7)", *gate_resume(a.restart, cfg["resume"])),
         ("Router evenness", *gate_router(rows, cfg["router_evenness"])),
         ("Evaluation pass at step 0 (Team 9)", *gate_eval(a.eval, a.eval_model, cfg["eval_pass"])),
-        ("Tokens per second", *gate_throughput(rows, cfg["throughput"], a.token_budget, a.wall_hours)),
+        ("Tokens per second", *gate_throughput(rows, cfg["throughput"], a.token_budget, a.wall_hours, summary)),
         ("Team 9 holds: early quality, watcher lag (#931)", *gate_team9(a.team9, cfg["team9_holds"])),
     ]
 

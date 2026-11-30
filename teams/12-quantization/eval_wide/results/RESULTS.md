@@ -13,6 +13,14 @@ no Indic task significant at p < 0.01, Q8_0 within ±0.8 points of bf16 on all 1
 **sarvam-1 at Q6_K and Q5_K_M (section 10):** Q6_K passes the proposal (MMLU −0.01, no task at p < 0.01). Q5_K_M
 fails on MMLU by the p < 0.01 rule (−0.70, p 0.002), a quarter of Q4_K_M's loss, and passes every Indic task.
 
+**Granite Q5_K_M, scored with check 4 of the guard in warn mode (section 11, #857):** it passes (MMLU −0.24, p 0.41;
+ARC-C +0.60, p 0.43). These numbers are labelled "check 4 warn mode" and kept out of the ship table.
+
+**Check 3 (section 12, #998):** TSAI answered on 29 Nov that the check-3 limit stays 0.05 for every format. Granite's
+Q6_K **fails check 3 (0.0784), not shipped**, and sarvam-1's Q3_K_M **fails check 3 (0.0862), not shipped**. Granite
+Q6_K, quantized twice from one bf16 conversion as TSAI asked, gives two byte-identical files, both 0.0784, as on 26 Nov.
+Section 12 shows where the gap sits; TSAI decides what follows.
+
 Scope and sample sizes: [`../../docs/wide_benchmark_scope.md`](../../docs/wide_benchmark_scope.md). Approved job
 requests: [`../../jobs/2026-11-22-wide-bench-sarvam1.md`](../../jobs/2026-11-22-wide-bench-sarvam1.md),
 [`../../jobs/2026-11-22-wide-bench-granite30-3b.md`](../../jobs/2026-11-22-wide-bench-granite30-3b.md). The runs were
@@ -42,7 +50,7 @@ Accuracy in %; ARC-C is `acc_norm`, every other task `acc`. Chance is 25% on eve
 | | bf16 | Q8_0 | Q4_K_M | Q3_K_M |
 |---|---:|---:|---:|---:|
 | GGUF size | 5.05 GB | 2.69 GB | 1.58 GB | not scored (section 4) |
-| Guard test (`test_llamacpp_lm.py`), prefix-cache diff | PASS, 0.0001 | PASS, 0.0093 | PASS, 0.0074 | **FAIL, 0.0862** |
+| Guard test (`test_llamacpp_lm.py`), prefix-cache diff | PASS, 0.0001 | PASS, 0.0093 | PASS, 0.0074 | **FAIL, 0.0862**: fails check 3, not shipped |
 | Scoring time, all 12 tasks | 3.6 h | 1.4 h | 1.3 h (over three runs, each task counted once) | |
 
 ## 2. sarvam-1: each format against bf16 on the same items
@@ -100,9 +108,10 @@ sarvam-1 Q3_K_M failed check 3 of `../eval_mini/test_llamacpp_lm.py` in two sepa
 times: scoring with the prefix cache moved a score by **0.0862 nats** against scoring from scratch (limit 0.05).
 Checks 1 and 2 passed (log p(' Paris') −0.537 in scoring and in generation; off-by-one value −6.067), so the
 shifted-logprob bug is not back. At 3 bits the cached and uncached computations differ more (bf16 0.0001, Q8_0
-0.0093, Q4_K_M 0.0074). The guard was not loosened to get a number; Q3_K_M is reported as not scored. A rerun with
-check 3 at 0.10 for Q3_K_M only is possible if the lab wants it on the ladder. It would not change the ship decision:
-the proposal already drops Q3_K_M, and Q4_K_M already fails.
+0.0093, Q4_K_M 0.0074). The guard was not loosened to get a number; Q3_K_M is reported as **fails check 3 (0.0862),
+not shipped** (TSAI's answer on #998, 29 Nov: the limit does not change for any format, so no rerun at a higher limit
+is planned; section 12). The ship decision does not depend on it: the proposal already drops Q3_K_M, and Q4_K_M already
+fails.
 
 ## 5. Provenance and differences from the job requests
 
@@ -156,6 +165,8 @@ truncated. English tasks only: Granite 3.0 is not trained on Indic languages. Fu
   - **Q5_K_M passes check 3 just under the limit (0.0498)** and fails check 4: right answer −1.84, a wrong one −1.84 at two
     decimals, and the wrong one is higher.
   - The guard was not loosened (as in section 4). Logs: `raw/granite-3.0-3b-a800m/logs/`.
+  - Q5_K_M was scored on 29 Nov with check 4 in warn mode (#857): section 11. Q6_K is not scored: it fails check 3
+    (0.0784), not shipped; its 29 Nov rebuild is in section 12.
 
 ## 7. gemma-2-2b (base)
 
@@ -244,7 +255,10 @@ Assigned by the Team 12 lead on 26 Nov. Same model and revision, runner (`66f9de
 | sarvam-1 | Q6_K | −0.01, p 1.00 | −1.78 to −0.11, all p ≥ 0.029 | pass |
 | sarvam-1 | Q5_K_M | −0.70, p 0.002 | −1.89 to +0.89, all p ≥ 0.057 | fail (MMLU) |
 | sarvam-1 | Q4_K_M | −2.94, p < 0.001 | −4.00 to −7.56, all p ≤ 0.002 | fail |
+| sarvam-1 | Q3_K_M | not scored | not run | fails check 3 (0.0862), not shipped (section 4) |
 | Granite 3.0 3B-A800M (MoE, English) | Q8_0 | −0.04, p 0.84 | not run | pass |
+| Granite 3.0 3B-A800M | Q6_K | not scored | not run | fails check 3 (0.0784), not shipped (section 12) |
+| Granite 3.0 3B-A800M | Q5_K_M (check 4 warn mode, section 11) | −0.24, p 0.41 | not run | pass, outside the ship table |
 | Granite 3.0 3B-A800M | Q4_K_M | −2.31, p < 0.001 | not run | fail |
 | gemma-2-2b (dense, multilingual) | Q8_0 | +0.01, p 1.00 | −0.78 to +0.33, all p ≥ 0.28 | pass |
 | gemma-2-2b | Q6_K | −0.11, p 0.47 | −0.56 to +0.44, all p ≥ 0.44 | pass |
@@ -263,10 +277,19 @@ drop significantly.
 | `raw/<model>/<format>/summary*.json` | run metadata and one record per task (sarvam-1 Q4_K_M: one file per run) |
 | `raw/sarvam-1/logs/` | guard-test and quantize logs of the sarvam-1 Q6_K / Q5_K_M run (section 10) |
 | [`paired_sarvam-1.md`](paired_sarvam-1.md), [`paired_granite-3.0-3b-a800m.md`](paired_granite-3.0-3b-a800m.md), [`paired_gemma-2-2b.md`](paired_gemma-2-2b.md) | the paired tables, written by `../paired.py` |
+| `raw/granite-3.0-3b-a800m/q6k_check3/` | the Q6_K check-3 rebuild (section 12): results, per-position files, logs, notebook and its two source scripts |
+| `raw/<model>/check4warn_*` | a check 4 warn-mode rerun (#857): `environment.json`, `scores_long.csv` (with the `guard` label and `ship_table` flag) and `reproduction.json` (the rerun's files against the committed ones, by `../reproduce.py`) |
 
 Rebuild a paired table, from this folder: `python ../paired.py raw/sarvam-1 --base bf16 --out paired_sarvam-1.md`
 (Granite: `raw/granite-3.0-3b-a800m`; gemma-2-2b: `raw/gemma-2-2b`). Rerun a format: `../eval_wide.ipynb` on Kaggle, `CAP = 2500`, the model and revision above, and `TASKS` for
 a subset.
+
+Rebuild a `check4warn_reproduction.json` (section 11 here, section 7 of the Llama file) from the rerun's Kaggle
+output, from this folder: `python ../reproduce.py --this <output>/eval_mini_out/runs_<formats>_full --committed
+raw/<model> --formats <formats> --what "<the file's own what string>" --out raw/<model>/check4warn_reproduction.json`.
+It records the sha256 of both files for each format and task; where they agree, the committed file is the rerun's file
+byte for byte. `paired.py --out` does not write the warn-mode footnote of `paired_granite-3.0-3b-a800m.md` and
+`paired_llama-3.2-1b-instruct.md`; add it back after a rebuild.
 
 ## 10. sarvam-1: Q6_K and Q5_K_M (26 Nov)
 
@@ -322,3 +345,179 @@ Against bf16 on the same items (statistics as in section 2; full table in [`pair
 - On MMLU the loss grows Q8_0 −0.24, Q6_K −0.01, Q5_K_M −0.70, Q4_K_M −2.94; on the five Belebele languages the
   worst drop is Q8_0 −1.22, Q6_K −1.78, Q5_K_M −1.89, Q4_K_M −7.56. Q6_K is 78% of Q8_0's size (2.11 against 2.69 GB).
 - One model and one seed, as in section 3.
+
+## 11. Granite 3.0 3B-A800M: Q5_K_M with check 4 of the guard in warn mode (29 Nov, #857)
+
+TSAI approved #857 (a check-4 miss can be a warning for quantized files; checks 1 and 2 stay strict; every result
+scored under it says so and stays out of the ship table). The Team 12 lead asked for the same setting on every format
+of a model, and for Llama first (`RESULTS_llama-3.2-1b-instruct.md`, section 7). Same model, revision, runner
+(`66f9de0b6b168f49`), full MMLU and ARC-C (no cap, nothing truncated), `n_ctx` 4,096, seed 42 and output layer as
+section 6. The notebook is `../eval_wide.ipynb` (version b8a11b4740b1) with `GUARD = {"EVAL_GUARD_CHECK4": "warn"}`
+([`raw/granite-3.0-3b-a800m/eval_wide_granite30_3b_check4warn.ipynb`](raw/granite-3.0-3b-a800m/eval_wide_granite30_3b_check4warn.ipynb)),
+run on a member's own Kaggle quota on **2 × Tesla T4**. bf16, Q8_0, Q4_K_M and Q5_K_M were all scored under that
+setting. Q6_K was not run: it also misses check 3 (0.0784 against the 0.05 limit, section 6), and warn mode covers
+check 4 only. #857 also added a check-3 limit option (`EVAL_GUARD_CACHE_TOL=0.10`); TSAI answered on #998 (29 Nov) that
+the limit does not change for any format, so it is not used. Granite Q6_K (0.0784) and sarvam-1 Q3_K_M (0.0862) are
+shown as "fails check 3, not shipped"; section 12 has the Q6_K rebuild.
+
+| Task | Items | Shots | bf16 | Q5_K_M (check 4 warn mode) |
+|---|---:|---:|---:|---:|
+| MMLU | 14,042 | 0 | 47.46 | 47.22 |
+| ARC-C | 1,172 | 0 | 46.50 | 47.10 |
+
+| | Q5_K_M |
+|---|---:|
+| GGUF size | 2.43 GB (36% of bf16, 67% of Q8_0) |
+| Guard test (`test_llamacpp_lm.py`) | checks 1 to 3 PASS (prefix-cache diff 0.0498); check 4 **warning**: right answer −1.84, a wrong one −1.84 at two decimals (the wrong one higher), as on 26 Nov |
+| Scoring time, 2 tasks | 26 min |
+
+Q5_K_M (check 4 warn mode) against bf16 on the same items (statistics as in section 2; full table in
+[`paired_granite-3.0-3b-a800m.md`](paired_granite-3.0-3b-a800m.md)):
+
+| Task | Q5_K_M (check 4 warn mode) | p | b / c |
+|---|---|---:|---:|
+| MMLU | −0.24 (−0.77 to +0.30) | 0.406 | 758 / 725 |
+| ARC-C | +0.60 (−0.69 to +1.88) | 0.435 | 26 / 33 |
+
+- **Q5_K_M passes on Granite under `docs/bitwidth_proposal.md`:** no task near the p < 0.01 rule, and the MMLU interval
+  (−0.77 to +0.30) is far from the −3 limit. 10.6% of MMLU items change answer (Q8_0 4.6%, Q4_K_M 18.3%), evenly
+  in both directions.
+  It loses 1% of bf16's MMLU margin above chance (Q4_K_M: 10%). Q5_K_M now passes on two models (gemma-2-2b and,
+  in warn mode, Granite) and fails MMLU on two (sarvam-1; Llama-3.2-1B-Instruct in warn mode).
+- **The setting changes nothing for formats that pass check 4.** bf16, Q8_0 and Q4_K_M, scored again under it, give
+  the same answer on every item as section 6's files: 14,042 and 1,172 of 14,042 and 1,172 for each format, and each
+  rerun file has the same sha256 as the committed one
+  ([`raw/granite-3.0-3b-a800m/check4warn_reproduction.json`](raw/granite-3.0-3b-a800m/check4warn_reproduction.json),
+  rebuilt with `../reproduce.py`, section 9). Those three reruns are labelled "check 4 warn mode" in
+  `check4warn_scores_long.csv` and are not used in any table; section 6's default-scored files stay the record.
+- **The check-3 values are the same as before:** 0.0434 (bf16), 0.0097 (Q8_0), 0.0424 (Q4_K_M) and 0.0498 (Q5_K_M),
+  as section 6 reports for 23 Nov and the 26 Nov Q5_K_M log shows (`raw/granite-3.0-3b-a800m/logs/`
+  `test_llamacpp_lm_Q5_K_M.log`), so on the same hardware they do not look like run-to-run noise.
+- **Labels:** every Q5_K_M number above and in the paired table was scored with check 4 in warn mode and is kept out of
+  the ship table (`raw/granite-3.0-3b-a800m/Q5_K_M/guard.json`; `ship_table` False in `check4warn_scores_long.csv`).
+- One model, one seed and one runtime, as in section 3. English only.
+- Files: `raw/granite-3.0-3b-a800m/Q5_K_M/` (per-item rows, `summary.json` and `guard.json`, no item text); in
+  `raw/granite-3.0-3b-a800m/logs/`, the four guard logs of this run (`*_check4warn.log`) and its Q5_K_M quantize log;
+  `check4warn_environment.json`, `check4warn_scores_long.csv` and `check4warn_reproduction.json` beside them.
+
+## 12. Granite Q6_K rebuilt, check 3 rerun, and where the gap is (29 Nov, TSAI's answer on #998)
+
+**What TSAI asked** (comment on #998, 29 Nov 09:16 UTC). The check-3 limit does not change: `EVAL_GUARD_CACHE_TOL` stays
+at its value for every format, and a limit is not raised after a result misses it, and never for one or two formats only.
+The reason given: Granite Q6_K misses check 3 (0.0784) while Q5_K_M (0.0498) and Q4_K_M (0.0424) pass, and a format with
+more bits should not have a larger cache gap, which points to the run or the build. To do: (1) Granite Q6_K and
+sarvam-1 Q3_K_M stay out of the ship table; (2) rebuild Granite Q6_K once from the same base revision and run check 3
+again, recording both values and the build hashes; (3) if it still misses, report the check-3 gap per layer or per
+position; then TSAI decides; (4) show both formats as "fails check 3, not shipped", with the number.
+
+**What was run.** Guard test only, no benchmark scored and none downloaded (`environment.json`, `no_benchmark_items`:
+no dataset cache before or after, no scoring script run). Same model and revision as sections 6 and 11
+(`ibm-granite/granite-3.0-3b-a800m-base` @ `142d2c8e`), llama.cpp b11669 (commit `620d2225`), llama-cpp-python 0.3.36
+with CUDA, Kaggle 2 × Tesla T4 on a member's own quota (about 42 minutes). The bf16 GGUF was converted once from that
+revision; every quantized file has the output layer at Q8_0, as in the earlier runs. Q6_K was then quantized **twice
+from that one bf16 file** (the "rebuild"), and Q5_K_M and Q4_K_M once. The guard test `../eval_mini/test_llamacpp_lm.py`
+is unchanged (`n_ctx` 512, seed 42, check-3 limit 0.05), with the one setting of section 11, `EVAL_GUARD_CHECK4=warn`.
+After each guard test, `src/check3_diag.py` repeats the guard's check 3 with the same four requests and splits the
+number by position; it also repeats each pass once more (the noise floor) and runs once more on the CPU
+(`n_gpu_layers=0`) as a control. The notebook is `eval_wide_granite30_3b_q6k_check3.ipynb` (the shared cells of
+`../eval_wide.ipynb` version b8a11b4740b1, unchanged, plus the diagnostic); `src/build_notebook.py` builds it.
+
+| File (Granite 3.0 3B-A800M) | sha256 (first 12) | Size (bytes) | Check 3 (limit 0.05) | Check 4 (warn mode) | CPU control, check-3 quantity |
+|---|---|---:|---|---|---:|
+| bf16 | `9b0633e5e551` | 6,754,445,120 | pass, 0.0434 | passes | 0.0000 |
+| Q6_K, build 1 | `0b02856a0dd9` | 2,794,563,392 | **fails, 0.0784** | warning: right −1.60, a wrong one −1.53 | 0.266 |
+| Q6_K, build 2 (same bf16 file) | `0b02856a0dd9` | 2,794,563,392 | **fails, 0.0784** | the same warning | 0.266 |
+| Q5_K_M | `c98dc33156ce` | 2,425,235,264 | pass, 0.0498 | warning: right −1.84, a wrong one −1.84 | 0.173 |
+| Q4_K_M | `7a401a2e5bbf` | 2,077,632,320 | pass, 0.0424 | passes | 0.411 |
+
+Full hashes are in `check3_results.json`. The two Q6_K files have the same sha256 (`0b02856a0dd9…`), so the second
+quantization is byte-identical to the first.
+
+- **Rebuilding did not change the result.** Both Q6_K builds fail at 0.0784, the value of 26 Nov. The other three give
+  the values of 23 and 26 Nov to four decimals (bf16 0.0434, Q5_K_M 0.0498, Q4_K_M 0.0424). The 26 Nov runs recorded no
+  GGUF sha256, so the two builds of this run are the "both build hashes" TSAI asked for, and nobody should read them as
+  matching the 26 Nov file byte for byte; that was not checked.
+- **What ties this run to 26 Nov.** The 26 Nov `raw/granite-3.0-3b-a800m/logs/quantize_Q6_K.log` matches this run's
+  `q6k_check3/logs/quantize_Q6_K.log` line for line except the two timing lines (quantize time 79651.10 ms against
+  66179.40 ms, and the total), and the Q5_K_M logs match the same way (131727.67 ms against 130405.53 ms); so do the bf16
+  size (6,754,445,120 bytes, the same in `check4warn_environment.json`) and the Q5_K_M and Q4_K_M sizes. The 26 Nov file
+  came from its own conversion in another Kaggle session and also gave 0.0784, which is the closest thing to an
+  independent rebuild; it is not a hash match.
+- **The gap is deterministic.** Repeating the cached pass and repeating the fresh pass each give exactly the same
+  numbers (largest difference 0.0 in all ten runs), so the gap is not run-to-run noise.
+
+**Reading the numbers.** The guard has four requests: the same question with four answers, numbered from 0 here
+(request 0 = the first answer, request 3 = the fourth). Check 3 is the largest, over the four requests, of
+|score with the prefix cache − score from scratch|, where a score sums the continuation (answer) tokens' log-probabilities.
+In the cached pass, requests 1 to 3 reuse the first 19 cache rows of the request before and evaluate only the last two
+or three tokens (never one); the fresh pass evaluates each request whole. A position is a row of the model's output:
+row p scores token p+1, so "position 19" is the row that scores the second continuation token (continuation index 1).
+`check3_positions_all.csv` has one row per scored row, context rows included, 84 per file and mode.
+
+**Where the gap is (GPU, per position).**
+
+| Request | bf16 | Q6_K | Q5_K_M | Q4_K_M |
+|---|---:|---:|---:|---:|
+| 0 (scored first, nothing reused) | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| 1 | **0.0434** | 0.0035 | 0.0027 | **0.0424** |
+| 2 | 0.0037 | 0.0058 | 0.0047 | 0.0082 |
+| 3 | 0.0185 | **0.0784** | **0.0498** | 0.0212 |
+| Check 3 (largest) | 0.0434 | 0.0784 | 0.0498 | 0.0424 |
+
+- **Q6_K's and Q5_K_M's maxima are at the same place:** request 3, position 19 (token id 3876), 0.0784 and 0.0498. For
+  Q6_K the cached log-probability there is −0.2457 against −0.1672 from scratch; for Q5_K_M −0.2695 against −0.3192. The
+  signs differ, so it is not one direction. The first continuation token of that request (position 18, a reused row) is
+  identical in both passes for both files. bf16's and Q4_K_M's maxima are on request 1 instead (0.0434 and 0.0424;
+  bf16's largest single position there is 18, Q4_K_M's 19).
+- **For the quantized files the difference is on the continuation tokens only.** On the GPU, context positions differ by
+  0.0 exactly for Q6_K, Q5_K_M and Q4_K_M, and so does every reused row; all non-zero differences are in rows the cached
+  pass recomputed (position 19 and later). bf16 on the GPU also differs on context positions (up to 0.129).
+- The top-1 token is the same at every position, cached against fresh, in all four GPU files. The largest difference
+  of a single vocabulary entry in any row is larger than the continuation tokens' (0.74 for Q6_K, 0.59 for Q5_K_M),
+  but the guard scores only the continuation tokens.
+- **The gap does not follow the bits, as TSAI said, but with four requests the check is the maximum of four numbers.**
+  On request 3, Q6_K is the largest of the four files; on request 1 it is one of the two smallest (0.0035, with
+  Q5_K_M's 0.0027), while Q4_K_M's 0.0424 and bf16's 0.0434 come from request 1.
+
+**CPU control (`n_gpu_layers=0`, same files).** bf16 gives 0.0000 exactly: cached and fresh are the same at every
+position (to the six decimals the files keep). All three quantized files differ much more than on the GPU: Q6_K 0.266,
+Q5_K_M 0.173, Q4_K_M 0.411 (the same for both Q6_K builds). The order is again not by bits (Q5_K_M lowest). On the CPU
+the largest continuation gap is at row 18 (a reused row, computed in request 0's 24-token batch against the fresh
+21 to 22-token batch), and context rows differ too: 51 to 54 of the 57 reused rows per quantized file are non-zero
+(largest 0.14, 0.20 and 0.48 for Q6_K, Q5_K_M, Q4_K_M). The top-1 token changes at 3 positions for Q6_K (row 18 of
+requests 1 to 3, the first answer token), at 2 for Q4_K_M (context row 6 of requests 1 and 2), and at none for Q5_K_M.
+
+**Reading, with the limits of what was measured.**
+
+- Rebuilding gives two identical files and the same value as 26 Nov, and the repeated passes give no noise, so the miss
+  does not look like a one-off or a bad build; it looks like a property of this file with this runtime on this hardware.
+- The gap is a cached-against-fresh difference on the continuation tokens. On the GPU only the rows the cached pass
+  recomputes in its 2 to 3 token batch differ, while the fresh pass computes them inside the whole request. The same
+  position carries Q5_K_M's 0.0498, so Q6_K's number is of the same kind as the passing formats', only larger on this
+  request.
+- bf16 on the CPU gives exactly 0, while every quantized file differs there, and more than on the GPU. I think this is
+  consistent with the quantized matrix kernels giving slightly different numbers depending on how many tokens are
+  evaluated together: on the GPU only the rows of the 2 to 3 token batch differ, on the CPU every row can differ. That
+  fits a batch-shape dependence of the kernels better than a fault in the Q6_K file; it was not tested directly.
+- **Per layer was not measured.** The diagnostic keeps the final log-probabilities of every position, not the hidden
+  states of each layer, so it cannot say in which layer the difference starts. Whether MoE routing near-ties (the
+  earlier guess) or the quantized matmul causes it is not separated here.
+- Four requests, one prompt, one model, one runtime (b11669, CPU and T4). The scoring runs use `n_ctx` 4,096 and
+  one request at a time; check 3 here is at the guard's `n_ctx` 512, and the effect on the benchmark scores is not
+  measured.
+
+**Result, as TSAI asked.** Granite 3.0 3B-A800M Q6_K: **fails check 3 (0.0784), not shipped.** sarvam-1 Q3_K_M:
+**fails check 3 (0.0862), not shipped** (section 4). The limit stays at 0.05, neither is scored, and neither is in the
+ship table. TSAI decides what follows.
+
+Files, all under `raw/granite-3.0-3b-a800m/q6k_check3/` (no benchmark item text; the diagnostic's files hold token ids
+and numbers, and the guard's own easy prompt is in `test_llamacpp_lm.py`):
+
+| Path | What |
+|---|---|
+| `check3_results.json` | per file: sha256, size, guard line, check-3 and check-4 result, GPU and CPU diagnostic summary |
+| `check3_positions_all.csv` | one row per scored row (context and continuation), all files and both modes (840 rows = 5 files × 2 modes × 84) |
+| `check3/` | per file and mode: `check3_diag_*.json`, `check3_positions_*.csv`, `check3_requests_*.csv` |
+| `environment.json` | settings, versions, GPU, llama.cpp commit, the no-benchmark record |
+| `logs/` | the guard tests (`test_llamacpp_lm_*.log`), the diagnostics and the four quantize logs; the `sitecustomize` / `wrapt` line at the top of the guard and diagnostic logs is Kaggle's image, as in the earlier logs (the quantize logs do not have it) |
+| `eval_wide_granite30_3b_q6k_check3.ipynb`, `src/` | the notebook as run, `check3_diag.py` and `build_notebook.py`; to rerun `check3_diag.py` from the repo, copy it next to `../eval_mini/llamacpp_lm.py` (it imports that file from its own folder, where the notebook writes it) |

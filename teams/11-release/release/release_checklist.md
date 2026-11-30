@@ -68,6 +68,8 @@ Release ticks each line when its evidence is in place.
 - [ ] The model card says how the lab handled personal data, and gives the safety evaluation summary.
 - [ ] The decision log lists every decision, experiment and job, with its evidence.
 - [ ] The downloads match the upload checklist in `release/publish_plan.md`, with a hash for each file.
+- [ ] The packager ran once with the final card and without `--draft-card` ([#1014](https://github.com/theschoolofai/era-v5-lab/pull/1014)).
+- [ ] Public text holds no model design detail before TSAI publishes it ([TSAI review on #993](https://github.com/theschoolofai/era-v5-lab/pull/993#pullrequestreview-6102627669)).
 - [ ] The laptop run works from the published files alone.
 - [ ] The site has the run report, the dashboard, the evaluation tables and the downloads.
 - [ ] The combined code runs each stage on a small sample, as `release/combined_repository.md` says.

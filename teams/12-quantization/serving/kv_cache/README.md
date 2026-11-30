@@ -14,10 +14,11 @@ fp8 and TurboQuant KV caches, measured in vLLM 0.33.0 and in an emulation &nbsp;
 
 **In one minute**
 
-- **fp8 is the safe first step.** On sarvam-1 it holds about 2× the KV tokens with no measurable drift, and gives 19% more
-  output tokens per second on an L4 (one timed run, end to end).
+- **fp8 is the safe first step.** On sarvam-1 it holds about 2× the KV tokens with no measurable drift, and gives 18–19%
+  more output tokens per second on an L4, consistently on two runs on different days (the second timed three times).
 - **TurboQuant buys tokens with drift.** `turboquant_4bit_nc` adds 36–40% more tokens on top of fp8 for about +0.011 nats
-  of next-token NLL (about +1% perplexity), and runs about 20% slower than fp8.
+  of next-token NLL (about +1% perplexity), and runs 20–26% slower than fp8 (against bf16: −4% on 26 Nov, −12% on
+  30 Nov).
 - **On our shapes, fp8 wins outright.** vLLM keeps two layers at each end in bf16, so on the dry-run-2 shape (T2, 8
   layers) `4bit_nc` would hold 1.57× bf16’s tokens, below fp8’s 2× (computed from vLLM’s slot sizes, not run).
 
@@ -39,15 +40,19 @@ fp8 and TurboQuant KV caches, measured in vLLM 0.33.0 and in an emulation &nbsp;
 One NVIDIA L4 per dtype on Modal; bf16 weights, `max_model_len` 2,048, `gpu_memory_utilization` 0.85, prefix caching
 off. Drift is against the bf16 KV cache (`auto`) on 18 documents (3 per pack: English, Python, Hindi, Bengali, Tamil,
 Kannada) × 1,024 tokens. Speed is output tokens per second over the whole `generate()` call for 64 prompts × (512 in,
-256 out), prefill included. From [`results/vllm_summary.json`](results/vllm_summary.json).
+256 out), prefill included. Capacity, drift and the 26 Nov speeds are from
+[`results/vllm_summary.json`](results/vllm_summary.json) (one timed run per dtype). The 30 Nov speeds are from
+[`results/vllm_speed_repeats3.json`](results/vllm_speed_repeats3.json): a new container per dtype, three timed runs
+in the same engine, the shared settings recorded and checked. Its KV token counts differ from 26 Nov's by under
+0.2%.
 
-| `--kv-cache-dtype` | KV tokens | vs bf16 | Bits per element¹ | tok/s | ΔNLL, nats (s.e.) | Docs worse | Same top-1 |
-|:---|---:|---:|---:|---:|---:|---:|---:|
-| auto (bf16) | 120,736 | 1.00× | 16 | 1,206 | | | |
-| fp8 | 234,544 | 1.94× | 8 | 1,438 (+19%) | +0.0006 (0.0008) | 12/18 | 96.6% |
-| turboquant_4bit_nc | 329,216 | 2.73× | 5.875 | 1,156 (−4%) | +0.0114 (0.0016) | 17/18 | 93.7% |
-| turboquant_k3v4_nc | 354,592 | 2.94× | 5.446 | 1,077 (−11%) | +0.0336 (0.0029) | 18/18 | 89.3% |
-| turboquant_3bit_nc | 385,440 | 3.19× | 5.018 | 1,085 (−10%) | +0.0501 (0.0034) | 18/18 | 87.8% |
+| `--kv-cache-dtype` | KV tokens | vs bf16 | Bits per element¹ | tok/s, 26 Nov (1 run) | tok/s, 30 Nov: median of 3 (min–max); vs bf16 (range) | ΔNLL, nats (s.e.) | Docs worse | Same top-1 |
+|:---|---:|---:|---:|---:|---:|---:|---:|---:|
+| auto (bf16) | 120,736 | 1.00× | 16 | 1,206 | 1,225 (1,223–1,231) | | | |
+| fp8 | 234,544 | 1.94× | 8 | 1,438 (+19%) | 1,446 (1,443–1,454); +18% (+17% to +19%) | +0.0006 (0.0008) | 12/18 | 96.6% |
+| turboquant_4bit_nc | 329,216 | 2.73× | 5.875 | 1,156 (−4%) | 1,075 (1,072–1,102); −12% (−13% to −10%) | +0.0114 (0.0016) | 17/18 | 93.7% |
+| turboquant_k3v4_nc | 354,592 | 2.94× | 5.446 | 1,077 (−11%) | 1,127 (1,120–1,135); −8% (−9% to −7%) | +0.0336 (0.0029) | 18/18 | 89.3% |
+| turboquant_3bit_nc | 385,440 | 3.19× | 5.018 | 1,085 (−10%) | 1,090 (1,087–1,100); −11% (−12% to −10%) | +0.0501 (0.0034) | 18/18 | 87.8% |
 
 <sub>¹ Averaged over all 28 layers, the 4 that vLLM keeps in bf16 included.</sub>
 
@@ -64,8 +69,17 @@ Kannada) × 1,024 tokens. Speed is output tokens per second over the whole `gene
   17 or 18 of 18 documents.
 - **Same top-1 has a floor below 100%:** two bf16 attention kernels alone agree on 98.8–99.8% of positions, so about a
   point of each figure may be kernel numerics.
-- **Speed** is one timed run per dtype. All 64 sequences fit in every cache, so it is not capacity-bound; at this batch a
-  decode step reads about as many KV bytes as weight bytes, which is the likely reason fp8 is faster.
+- **Speed differs more between runs than between repeats.** A run is one Modal job with a fresh container per dtype;
+  a repeat is one timed `generate()` inside that container's engine.
+  - On 30 Nov the three repeats of each dtype agree to within 3%, but they fall in order (repeat 1 fastest) in all
+    five dtypes, so the spread is mostly a drift within the container, such as GPU clocks, not random noise.
+  - Between the two runs, fp8 was consistent against bf16 (+19%, then +18%; +18.0–18.1% repeat by repeat).
+    The TurboQuant presets were not. `4bit_nc` moved from −4% to −12% (−10.5% comparing first repeats, as the
+    26 Nov run was), `k3v4_nc` moved the other way (−11% to −8%), and their order flipped.
+  - So read fp8's gain as consistent and the TurboQuant speeds as a range. Two runs cannot say why they differ
+    (day, host, driver, clocks).
+  - All 64 sequences fit in every cache, so speed is not capacity-bound. At this batch a decode step reads about as
+    many KV bytes as weight bytes, which is the likely reason fp8 is faster.
 
 </details>
 
@@ -179,7 +193,7 @@ enough to fill bf16’s cache, which is where extra capacity would turn into spe
 |:---|:---|
 | [`kvq_study.py`](kvq_study.py) | the emulation; `--dump-docs` writes the documents as token ids for the vLLM run |
 | [`modal_vllm_kv.py`](modal_vllm_kv.py) | the vLLM run on Modal: `run()` capacity and speed, `drift()` drift |
-| [`vllm_summary.py`](vllm_summary.py) | the section 1 table and `results/vllm_summary.json` from the two Modal outputs |
+| [`vllm_summary.py`](vllm_summary.py) | the section 1 table, `results/vllm_summary.json` (26 Nov) and `results/vllm_speed_repeats3.json` (30 Nov, three repeats) from the Modal outputs |
 | [`test_kvq.py`](test_kvq.py) | bit accounting, quantizers, metrics, the `@skip`/split logic and the summary (CPU, seconds; the TurboQuant tests need `LIGHTNINGLM`) |
 | [`figures/make_figures.py`](figures/make_figures.py) | the figures above (light and dark), drawn from `results/` and vLLM’s slot sizes |
 | `results/` | per-document metrics only: no text and no token ids |
@@ -202,9 +216,12 @@ python kvq_study.py $C --packs $SIX --per-pack 4 --tokens 1024 --methods fp8 int
 python kvq_study.py $C --packs en-fineweb-edu code-python ind-hi-fw2 ind-kn-fw2 --per-pack 2 --tokens 4096 \
     --methods fp8 int4 tq4 tq3 --out results/sarvam1_T4096.json
 python kvq_study.py $C --packs $SIX --per-pack 3 --tokens 1024 --dump-docs docs.json
-modal run modal_vllm_kv.py::main --docs-path docs.json --out-path vllm_capacity_speed.json
+modal run modal_vllm_kv.py::main --docs-path docs.json --out-path vllm_capacity_speed.json --repeats 1   # 26 Nov
 modal run modal_vllm_kv.py::drift_main --docs-path docs.json --out-path vllm_drift.json
 python vllm_summary.py vllm_capacity_speed.json vllm_drift.json --out results/vllm_summary.json
+modal run modal_vllm_kv.py::main --docs-path docs.json --out-path vllm_repeats3.json --repeats 3          # 30 Nov
+python vllm_summary.py vllm_repeats3.json vllm_drift.json --out results/vllm_speed_repeats3.json
+# KVQ_GPU=<card> picks another GPU (default L4); each result records the device it ran on
 python figures/make_figures.py
 LIGHTNINGLM=<LLM> python test_kvq.py
 ```

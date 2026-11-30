@@ -1,0 +1,235 @@
+{
+ "canary": {
+  "command": "python -s teams/09-evaluation/decontam/canary_scan.py <projection>",
+  "docs": 13851,
+  "docs_with_canary": 0,
+  "hits": 0
+ },
+ "conversation": "the top-ranked path through each message tree, usable when >= 2 turns and it ends on an assistant turn",
+ "f2": {
+  "by_benchmark": {
+   "hle": 1,
+   "in22_conv": 1,
+   "milu": 2,
+   "mmlu": 1,
+   "swe_bench_live": 3
+  },
+  "command": "python -s teams/09-evaluation/decontam/decontam_check.py <projection> --max-items 100000",
+  "docs": 13851,
+  "flagged": 8,
+  "flagged_docs": [
+   {
+    "doc_id": "oasst2:train:0c98d3c5-e73e-45d1-bc4f-169aebd83f76",
+    "item_ids": [
+     "swe_bench_live:test:kozea__weasyprint-2326"
+    ]
+   },
+   {
+    "doc_id": "oasst2:train:495d8ae4-c4f0-4907-98d7-4baef448086f",
+    "item_ids": [
+     "swe_bench_live:test:kozea__weasyprint-2326"
+    ]
+   },
+   {
+    "doc_id": "oasst2:train:734c3636-af51-4b1b-b5a7-acac8d8bcfe5",
+    "item_ids": [
+     "milu:test:18206"
+    ]
+   },
+   {
+    "doc_id": "oasst2:train:8bf8ed73-0d20-4da8-bf24-539c18ce1c76",
+    "item_ids": [
+     "mmlu:test:5882",
+     "mmlu:test:6050",
+     "mmlu:test:5857",
+     "mmlu:test:5962"
+    ]
+   },
+   {
+    "doc_id": "oasst2:train:ac66d8c2-aa93-4784-8bdd-fe0a898f7748",
+    "item_ids": [
+     "hle:test:66e932f00bd16d40d4bc4d81"
+    ]
+   },
+   {
+    "doc_id": "oasst2:train:af313312-bb94-4002-9def-e991c1ce0ddd",
+    "item_ids": [
+     "milu:test:15661"
+    ]
+   },
+   {
+    "doc_id": "oasst2:train:c5096fa0-16db-49eb-9e04-3afcc9cc210f",
+    "item_ids": [
+     "in22_conv:test:34-42"
+    ]
+   },
+   {
+    "doc_id": "oasst2:train:dc93ab33-630d-4472-b54c-a2532e905e62",
+    "item_ids": [
+     "swe_bench_live:test:kozea__weasyprint-2326"
+    ]
+   }
+  ],
+  "projection_sha256": "b25003c21c9f67a02960744123b936a2dc1cfbefaec6f11dca1a1622d93f6665",
+  "scope": "full set",
+  "set_sha256": "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a"
+ },
+ "files": {
+  "data/train-00000-of-00001-88ba0162028a73fc.parquet": "9638227b41b0a4fb69afa5d5c4b52e3fb6abfd56c9870d81bae32c9981e769b1",
+  "data/validation-00000-of-00001-1deeef95c3248fe0.parquet": "fd46c63babc0756909a957ee40975bcf5610d58c5d1ab5ff2c57c0f57be1f273"
+ },
+ "license": "apache-2.0 (Hub tag at the revision)",
+ "repo": "OpenAssistant/oasst2",
+ "revision": "179dd21fc55192153d94adb0e0ce8f69e222bf75",
+ "splits": {
+  "train": {
+   "conversations_over_8192_tokens": 0,
+   "conversations_usable": 13159,
+   "dropped_deleted": 4155,
+   "dropped_review_false": 2555,
+   "dropped_review_none": 272,
+   "generator_check": {
+    "model_name": {
+     "None": 128575
+    },
+    "synthetic": {
+     "False": 128575
+    },
+    "usable_conversations_with_a_synthetic_turn": 0
+   },
+   "languages": {
+    "ar": 15,
+    "ca": 236,
+    "cs": 1,
+    "da": 10,
+    "de": 543,
+    "en": 5125,
+    "eo": 21,
+    "es": 4047,
+    "eu": 63,
+    "fi": 12,
+    "fr": 340,
+    "he": 2,
+    "hu": 19,
+    "id": 3,
+    "it": 140,
+    "ja": 81,
+    "ko": 4,
+    "nl": 6,
+    "pl": 54,
+    "pt-BR": 272,
+    "ru": 1186,
+    "th": 161,
+    "tr": 9,
+    "uk-UA": 89,
+    "vi": 39,
+    "zh": 681
+   },
+   "messages": 128575,
+   "messages_kept": 121593,
+   "p1536_tokens": {
+    "max": 5474,
+    "mean": 409.7,
+    "n": 13159,
+    "p50": 328,
+    "p90": 824,
+    "p99": 1634,
+    "total": 5391613
+   },
+   "p1536_tokens_english": {
+    "max": 3585,
+    "mean": 403.0,
+    "n": 5125,
+    "p50": 342,
+    "p90": 777,
+    "p99": 1413,
+    "total": 2065472
+   },
+   "root_to_leaf_paths": 60733,
+   "top_paths_ending_on_assistant": 9757,
+   "top_paths_not_usable": 1,
+   "trees": 13162,
+   "trees_with_a_kept_root": 13160,
+   "turns": {
+    "max": 6,
+    "mean": 2.9,
+    "n": 13159,
+    "p50": 2,
+    "p90": 4,
+    "p99": 6,
+    "total": 38002
+   }
+  },
+  "validation": {
+   "conversations_over_8192_tokens": 0,
+   "conversations_usable": 692,
+   "dropped_deleted": 221,
+   "dropped_review_false": 119,
+   "dropped_review_none": 12,
+   "generator_check": {
+    "model_name": {
+     "None": 6599
+    },
+    "synthetic": {
+     "False": 6599
+    },
+    "usable_conversations_with_a_synthetic_turn": 0
+   },
+   "languages": {
+    "ar": 1,
+    "ca": 19,
+    "da": 1,
+    "de": 36,
+    "en": 275,
+    "eo": 2,
+    "es": 203,
+    "eu": 4,
+    "fr": 20,
+    "it": 7,
+    "ja": 4,
+    "ko": 1,
+    "pl": 1,
+    "pt-BR": 14,
+    "ru": 60,
+    "th": 6,
+    "uk-UA": 2,
+    "vi": 1,
+    "zh": 35
+   },
+   "messages": 6599,
+   "messages_kept": 6247,
+   "p1536_tokens": {
+    "max": 4632,
+    "mean": 392.7,
+    "n": 692,
+    "p50": 320,
+    "p90": 758,
+    "p99": 1764,
+    "total": 271748
+   },
+   "p1536_tokens_english": {
+    "max": 4632,
+    "mean": 419.8,
+    "n": 275,
+    "p50": 324,
+    "p90": 799,
+    "p99": 1895,
+    "total": 115444
+   },
+   "root_to_leaf_paths": 3108,
+   "top_paths_ending_on_assistant": 537,
+   "trees": 692,
+   "trees_with_a_kept_root": 692,
+   "turns": {
+    "max": 6,
+    "mean": 2.9,
+    "n": 692,
+    "p50": 2,
+    "p90": 4,
+    "p99": 6,
+    "total": 2016
+   }
+  }
+ },
+ "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+}

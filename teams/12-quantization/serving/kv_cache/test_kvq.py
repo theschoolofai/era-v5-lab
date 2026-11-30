@@ -133,8 +133,55 @@ class SummaryTests(unittest.TestCase):
     def run_pair(self, actual_q, top_q):
         base = dict(kv_dtype='auto', vllm='0.33.0', gpu='L4', kv_tokens=100, bench=dict(tok_per_s=10.0), chunk=32,
                     docs=[dict(actual=[-1.0, -2.0], top1=[5, 6])])
-        q = dict(kv_dtype='q', kv_tokens=250, bench=dict(tok_per_s=9.0), docs=[dict(actual=actual_q, top1=top_q)])
+        q = dict(kv_dtype='q', vllm='0.33.0', gpu='L4', kv_tokens=250, bench=dict(tok_per_s=9.0), docs=[dict(actual=actual_q, top1=top_q)])
         return V.summarize([base, q], [base, q])
+
+    SETTINGS = dict(prompts=2, prompt_tokens=8, max_tokens=5, max_model_len=2048, gpu_memory_utilization=0.85)
+
+    def arm(self, name, kv, tps, settings=SETTINGS, gpu='L4'):
+        runs = [dict(gen_tokens=10, seconds=10 / t, tok_per_s=t) for t in tps]
+        return dict(kv_dtype=name, vllm='0.33.0', gpu=gpu, kv_tokens=kv, bench_settings=dict(settings), chunk=32,
+                    bench=dict(repeats=len(tps), runs=runs, tok_per_s=0.0), docs=[dict(actual=[-1.0], top1=[5])])
+
+    def test_repeats_give_the_median_and_the_spread_from_the_runs(self):
+        s = V.summarize([self.arm('auto', 100, [11.0, 9.0, 10.0]), self.arm('q', 200, [13.0, 12.0, 11.0])],
+                        [self.arm('auto', 100, [1.0]), self.arm('q', 200, [1.0])])
+        e = s['dtypes']['q']
+        self.assertEqual(s['bench_settings'], self.SETTINGS)
+        self.assertEqual((e['tok_per_s'], e['tok_per_s_range'], e['repeats']), (12.0, [11.0, 13.0], 3))  # not bench.tok_per_s
+        self.assertEqual(e['speed_change'], 0.2)                    # medians: 12 / 10 - 1
+        self.assertEqual(e['speed_change_range'], [0.0, 0.444])     # 11 / 11 - 1 and 13 / 9 - 1
+        self.assertIn('12.0 (11.0–13.0); +20% (+0% to +44%), n=3', V.table(s))
+
+    def test_an_even_number_of_repeats_takes_the_middle_two(self):
+        s = V.summarize([self.arm('auto', 100, [10.0, 12.0]), self.arm('q', 200, [10.0, 11.0])],
+                        [self.arm('auto', 100, [1.0]), self.arm('q', 200, [1.0])])
+        self.assertEqual(s['dtypes']['auto']['tok_per_s'], 11.0)
+
+    def test_an_old_one_run_output_counts_as_one_repeat(self):
+        old = lambda k, kv, t: dict(kv_dtype=k, vllm='0.33.0', gpu='L4', kv_tokens=kv, bench=dict(tok_per_s=t),  # noqa: E731
+                                    docs=[dict(actual=[-1.0], top1=[5])])
+        s = V.summarize([old('auto', 100, 10.0), old('q', 200, 12.0)], [old('auto', 100, 0), old('q', 200, 0)])
+        e = s['dtypes']['q']
+        self.assertIsNone(s['bench_settings'])
+        self.assertEqual((e['tok_per_s'], e['tok_per_s_range'], e['repeats'], e['speed_change']), (12.0, [12.0, 12.0], 1, 0.2))
+
+    def test_arms_with_different_bench_settings_gpus_or_token_counts_stop(self):
+        drift = [self.arm('auto', 100, [1.0]), self.arm('q', 200, [1.0])]
+        bad_runs = self.arm('q', 200, [12.0]); bad_runs['bench']['runs'][0]['gen_tokens'] = 9   # a run cut short
+        no_settings = self.arm('q', 200, [12.0]); no_settings.pop('bench_settings')
+        for q in (self.arm('q', 200, [12.0], settings=dict(self.SETTINGS, max_model_len=4096)), no_settings,
+                  self.arm('q', 200, [12.0], gpu='A10G'), bad_runs):
+            with self.assertRaises(SystemExit):
+                V.summarize([self.arm('auto', 100, [10.0]), q], drift)
+
+    def test_figure_speed_labels(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('make_figures', HERE / 'figures' / 'make_figures.py')
+        F = importlib.util.module_from_spec(spec); spec.loader.exec_module(F)
+        self.assertEqual(F.speed_label([0.192, 0.18]), '+19% / +18%')     # in run order
+        self.assertEqual(F.speed_label([-0.042, -0.122]), '−4% / −12%')
+        self.assertEqual(F.speed_label([0.181, 0.179]), '+18%')           # the runs round alike: one value
 
     def test_drift_capacity_and_speed(self):
         s = self.run_pair([-1.5, -2.0], [5, 7])['dtypes']['q']
@@ -144,7 +191,7 @@ class SummaryTests(unittest.TestCase):
     def test_two_documents_standard_error_and_a_tie(self):
         base = dict(kv_dtype='auto', vllm='0.33.0', gpu='L4', kv_tokens=100, bench=dict(tok_per_s=10.0), chunk=32,
                     docs=[dict(actual=[-1.0, -1.0], top1=[1, 2]), dict(actual=[-1.0, -1.0], top1=[1, 2])])
-        q = dict(kv_dtype='q', kv_tokens=200, bench=dict(tok_per_s=10.0),
+        q = dict(kv_dtype='q', vllm='0.33.0', gpu='L4', kv_tokens=200, bench=dict(tok_per_s=10.0),
                  docs=[dict(actual=[-1.2, -1.2], top1=[1, 2]), dict(actual=[-1.0, -1.0], top1=[1, 3])])
         d = V.summarize([base, q], [base, q])['dtypes']['q']['drift']
         self.assertAlmostEqual(d['dnll_mean'], 0.1, places=6)
