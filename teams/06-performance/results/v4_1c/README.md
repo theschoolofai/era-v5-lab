@@ -1,5 +1,7 @@
 # Lab 5 1(c): KAS v2 head on the 1(b) pin, fused vs chunked loss at batch 1 and 2
 
+**Status: bring-up numbers, not the official 1(c) result.** Reduced shape (hidden 1024, 8 layers), a synthetic batch repeated every step, one 16 GB card (RTX 5070 Ti), 2 seeds. The official numbers need the production shape TSAI sets, p1536 data and a lab GPU, as for 1(b).
+
 The four loss/head arms run on the 1(b) pin's model and runner (`models/v4_kas.py`, `jobs/run_v4_baseline_1b.py`, `configs/v4_baseline_1b.yaml` unchanged, sha256 `d3e97dc2…`). Each arm changes one thing from the one before:
 
 | Arm | `model.ce_impl` | What changes | KAS dropout masks per step |
@@ -9,7 +11,9 @@ The four loss/head arms run on the 1(b) pin's model and runner (`models/v4_kas.p
 | B | `fold_chunked` | fold the head once per forward into `W` [V, d] + `b` [V] (Team 4's #1069, `models/kas_fold.py`), the same chunked CE on `h Wᵀ + b`; NTP and MTP share the fold | 1 |
 | C | `fold_fused` | as B, with `linear_cross_entropy_fused` (the cached-gradient linear CE) instead of the chunked CE | 1 |
 
-In training, A1, B and C draw the same mask from the same RNG state and give the same loss and gradients (`correctness/test_kas_fold.py`), so A → A1 measures the mask count alone.
+**Dtypes.** The V4 body runs in bf16 (V4's DeepSpeed bf16 mode, no autocast). The KAS head, the fold and every CE arm run in **fp32**. In C, `linear_cross_entropy_fused` gets fp32 hidden states (`h.float()`) and the fp32 `W_fold` with autocast off, so its matmuls are fp32. TF32 is off (PyTorch's default `float32_matmul_precision="highest"`; neither V4 nor the runner changes it), and its reductions and gradient buffers are fp32. This differs from TSAI's head-speed row (bf16 matmuls, fp32 accumulation), so C here is the fp32 version of that path.
+
+In training, A1, B and C draw the same mask from the same RNG state and give the same loss and gradients on a step (`correctness/test_kas_fold.py`), so A → A1 measures the mask count alone. Over 30 training steps their losses drift apart; see "Why the losses differ by step 30" below.
 
 ## Setup
 
@@ -52,7 +56,25 @@ The fold itself takes 7.6 ms of forward in the step (B and C), and 28.8 ms forwa
 - **C moves the head's gradient work into the forward:** the cached-gradient CE computes dW and dh while it computes the loss, so its head forward is 352 ms and its head backward 24 ms. Head forward + backward goes from 493 ms (A) to 376 ms (C) at batch 2.
 - **The fold costs memory:** +1.27 GiB at batch 2 and +1.64 GiB at batch 1 (C vs A), for the [V, d] `W_fold`, its gradient and the CE's cached-gradient buffer. This is TSAI's open memory item for the fold path.
 - **The head is still 74–79% of the step in every arm.** C at batch 2 (503 ms) is 1.46× the dense head's step in the 1(b) pin (345.6 ms).
-- **Absolute times:** A runs at 611 ms here against 627.8 ms in the 1(b) pin, about 2.7% faster on the same code. The GPU was reseated and the machine restarted between the two sessions. Each arm is compared with the A runs from the same session, so the ratios hold, but don't compare these step times with `results/v4_1b/` directly. A's losses equal the pin's (19.42 → 2.93 and 19.48 → 3.24). The other arms draw their dropout masks from a different RNG sequence, so their losses differ. They are not a quality comparison (the batch repeats).
+- **Absolute times:** A runs at 611 ms here against 627.8 ms in the 1(b) pin, about 2.7% faster on the same code. The GPU was reseated and the machine restarted between the two sessions. Each arm is compared with the A runs from the same session, so the ratios hold, but don't compare these step times with `results/v4_1b/` directly. A's losses equal the pin's (19.42 → 2.93 and 19.48 → 3.24). A1, B and C draw one mask per step instead of 16, so they differ from A. They also drift apart from each other, for the reason in the next section. The losses are not a quality comparison (the batch repeats).
+
+## Why the losses differ by step 30
+
+A1, B and C compute the same function with the same mask, but their losses at the last step differ, e.g. seed 4321, batch 2: A1 3.214, B 3.617, C 3.333. A differs from all three anyway, because it draws 16 masks per step. Measured with the runner's own training loop (seed 4321, batch 2, per-step losses):
+
+| | step 1 | step 2 | step 5 | step 15 | step 35 |
+|---|---|---|---|---|---|
+| A1 | 19.481598 | 18.28615 | 17.0338 | 13.7511 | 3.2141 |
+| A1, run again | 19.481598 | 18.28615 | 17.0338 | 13.7511 | 3.2141 |
+| B | 19.481598 | 18.27522 | 17.0882 | 13.9662 | 3.6169 |
+| C | 19.481598 | 18.27792 | 17.0391 | 13.6601 | 3.3326 |
+
+- **Not run-to-run noise.** A1 run twice gives bit-identical losses at every step.
+- **The forward is equal.** The step-1 loss is the same in all three to the digits shown. Their head gradients agree to about 1e-7 relative: fp32 rounding, from the different order of the sums (byte-table `embedding_bag` vs one [V, d] GEMM; chunked vs fused CE).
+- **The first optimizer step turns rounding into real differences.** The head's tiny gradient differences reach the V4 body through dL/dh, and the body's backward runs in bf16. There they flip the sign of 0.72% of all non-zero gradient elements between A1 and B (and between A1 and C): about 595,000 of 82.8 million, almost all in the body (2–3 in the head). On its first step, AdamW moves each parameter by lr · g / (|g| + eps), which is lr · sign(g) here because eps = 1e-10. So each flipped sign is a full-size update in the opposite direction. The losses differ from step 2 on (by about 1e-2).
+- **The repeated batch amplifies it.** The model memorises the one synthetic batch, so different weights give different paths to it. By step 35 the losses are 0.1–0.4 apart.
+
+So the drift is a property of the training dynamics at this setup (bf16 body, AdamW eps 1e-10, one repeated batch), not a difference in what the arms compute. The losses here are not a quality comparison. The speed numbers don't depend on them: every step does the same work whatever the loss. Scripts: `results/v4_1c/loss_drift.py` (per-step losses) and `results/v4_1c/grad_signs.py` (step-1 gradient sign flips), run from `teams/06-performance` with `PYTHONPATH=.`; output `results/v4_1c/loss_drift_s4321.json`.
 
 ## The head's share of the step
 

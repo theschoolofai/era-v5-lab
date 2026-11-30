@@ -192,5 +192,5 @@
   },
   "git_sha": "73ba0c4eb34756af0fbf4d5b2676ffb36ae14985",
   "git_dirty": false,
-  "command": "/home/sunil-jakkaraju/sjk/erav5/.venv-cuda/bin/python jobs/run_v4_baseline_1b.py --seed 1234 model.ce_impl=chunked_one_mask data.batch=1 --out results/v4_1c/chunked_one_mask_b1_s1234.json"
+  "command": "python jobs/run_v4_baseline_1b.py --seed 1234 model.ce_impl=chunked_one_mask data.batch=1 --out results/v4_1c/chunked_one_mask_b1_s1234.json"
 }

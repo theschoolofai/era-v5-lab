@@ -314,7 +314,7 @@ def main(argv=None):
                 "python": platform.python_version(), "triton": pkg_version("triton"),
                 "flash-linear-attention": pkg_version("flash-linear-attention")},
         "git_sha": git("rev-parse", "HEAD"), "git_dirty": bool(git("status", "--porcelain", "--untracked-files=no", "--", ".")),
-        "command": " ".join([sys.executable] + sys.argv),
+        "command": " ".join(["python"] + sys.argv),          # not sys.executable: no local home folder in results
     }
     text = json.dumps(result, indent=2)
     print(text)

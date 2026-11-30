@@ -194,5 +194,5 @@
   },
   "git_sha": "73ba0c4eb34756af0fbf4d5b2676ffb36ae14985",
   "git_dirty": false,
-  "command": "/home/sunil-jakkaraju/sjk/erav5/.venv-cuda/bin/python jobs/run_v4_baseline_1b.py --seed 4321 model.ce_impl=fold_chunked data.batch=1 --out results/v4_1c/fold_chunked_b1_s4321.json"
+  "command": "python jobs/run_v4_baseline_1b.py --seed 4321 model.ce_impl=fold_chunked data.batch=1 --out results/v4_1c/fold_chunked_b1_s4321.json"
 }
