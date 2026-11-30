@@ -102,7 +102,7 @@ The chain exists and was tested in parts:
 
 | Link | Where | Evidence |
 |---|---|---|
-| Slurm warns the batch shell before the time limit | `#SBATCH --signal=B:USR1@<lead>` | Slurm simulation drill `time_limit_self_requeue` PASS, 1 Nov: saved 770, restored 770, lost 0 ([evidence](../support/simulation/results/evidence/time_limit.log)) |
+| Slurm warns the batch shell before the time limit | `#SBATCH --signal=B:USR1@300` in `slurm/mainrun.sbatch` (#950) | Slurm simulation drill `time_limit_self_requeue` PASS, 1 Nov: saved 770, restored 770, lost 0 ([evidence](../support/simulation/results/evidence/time_limit.log)) |
 | The wrapper passes SIGUSR1 to the trainers | `queue/job_queue.py:191-200` | same drill |
 | The trainer finishes the step, saves (`reason=signal`), waits for the commit, exits 75 | `train_week2.py:664-676, 853-863` | Team 05 `tests/test_week2_team7_checkpoints.py`: signal after batch 1, exit 75, commit at step 1 with reason `signal`; 5 passed on 28 Nov |
 | Exit 75 requeues the job | `slurm/slurm.conf` `RequeueExit=75` | same drill |
@@ -112,13 +112,13 @@ Our own cluster sets no cap on the main run: the `gpu` partition has `MaxTime=IN
 `MaxWall` (`slurm/nodes.cloud.conf`, `slurm/setup_accounts.sh`). A cap comes from a site or a provider (a `--time`
 on the job). Then:
 
-**Gap:** `slurm/mainrun.sbatch` has no `--signal` line, on main and in #820. Without it, the time limit
+**Gap (closed 29 Nov by #950):** until #950, `slurm/mainrun.sbatch` had no `--signal` line. Without it, the time limit
 sends SIGTERM and then, after `KillWait=30` (`slurm.conf:62`), SIGKILL. The trainer also saves on SIGTERM, but in
 30 s it must finish the step (up to 6.1 s), an evaluation if one is due (45.4 s), the save, and the commit. A save
 that does not commit in time is lost, and **the job ends TIMEOUT, which Slurm does not requeue: the run stops until
-a person restarts it.**
+a person restarts it.** `mainrun.sbatch` now has `#SBATCH --signal=B:USR1@300` (fix and lead below).
 
-**Drill, 28 Nov (Docker Slurm, `mainrun.sbatch` from main, 1 node x 2 ranks, `--time=00:07:00`, upload slowed to
+**Drill, 28 Nov, before #950 (Docker Slurm, `mainrun.sbatch` from main, 1 node x 2 ranks, `--time=00:07:00`, upload slowed to
 20 s per file with the `upload_delay_s` hook so a save takes about a minute):**
 
 ```
@@ -127,11 +127,11 @@ python3 support/simulation/run_sim.py --only mainrun_time_cap_signal mainrun_tim
 
 | Arm | Signal save committed | Lost steps | Job after the cap | Result |
 |---|---|---|---|---|
-| `--signal=B:USR1@120` | yes, step 4044 | **0** | requeued (Restarts 1), restored step 4044 | PASS |
-| no `--signal` (as on main and in #820) | **no**: SIGKILL 30 s after SIGTERM | **2,891** (stopped at 6,585, latest.json at 3,694) | **TIMEOUT**, Restarts 0, not requeued | PASS (the failure as predicted) |
+| `--signal=B:USR1@120` (on the `sbatch` command line) | yes, step 4044 | **0** | requeued (Restarts 1), restored step 4044 | PASS |
+| no `--signal` (`mainrun.sbatch` as it was before #950) | **no**: SIGKILL 30 s after SIGTERM | **2,891** (stopped at 6,585, latest.json at 3,694) | **TIMEOUT**, Restarts 0, not requeued | PASS (the failure as predicted) |
 
-Evidence: `support/simulation/results/evidence/mainrun_time_cap_signal.log`, `mainrun_time_cap_nosignal.log`
-(every command, exit code and output). 2 of 2 selected drills passed in 943 s.
+Evidence: the 28 Nov versions of `support/simulation/results/evidence/mainrun_time_cap_signal.log` and
+`mainrun_time_cap_nosignal.log` (git history; replaced by the 30 Nov rerun below). 2 of 2 selected drills passed in 943 s.
 
 **Found by the first run of this drill:** with the slow upload and a 30 s interval, every save waited on the previous
 upload (`checkpoint.backpressure`), no step finished for `WATCHDOG_S` (20 s), and the step watchdog restarted a
@@ -141,7 +141,7 @@ watchdog after each step (`:802`), and the evaluation and the save then run whil
 main-run default 600 s is fine). The interval must stay longer than the upload, which `checkpoint_interval.md`
 already requires (1.2 x save pipeline).
 
-**Fix (for #820, Max):** add
+**Fix (done: #950, Max, merged 29 Nov):** `slurm/mainrun.sbatch` now has
 
 ```
 #SBATCH --signal=B:USR1@300
@@ -153,5 +153,18 @@ Lead = step 6.1 s + evaluation 45.4 s + save 1.43 s + commit (not measured, see 
 most 300 s of node time per cap, which is less than one unplanned restart. Raising `KillWait` instead would not
 help with a save that is still running when the step does not end. Keep `KillWait=30`.
 
-**After #820 merges:** rerun the two drills above on the new `mainrun.sbatch`; the signal arm must still give 0 lost
-steps with the `--signal` line in the script instead of on the `sbatch` command line.
+**Rerun after #950, 30 Nov (Docker Slurm, `mainrun.sbatch` from main, `run_sim.py --only mainrun_time_cap_signal
+mainrun_time_cap_nosignal`, 2 of 2 passed in 1,035 s).** #950 changed both arms, because a `--signal` on the
+`sbatch` command line replaces the script's own line: the signal arm now runs `mainrun.sbatch` unchanged, so the
+script's line is what is tested (cap `00:11:00`, since a 300 s lead on a 7-minute cap would warn before the first
+commit); the no-signal arm runs a copy with the line removed (cap `00:07:00`). Each arm first counts the script's
+`--signal` lines (1 and 0) and stops if that count is wrong.
+
+| Arm | Signal save committed | Lost steps | Job after the cap | Result |
+|---|---|---|---|---|
+| `mainrun.sbatch` as on main (`--signal=B:USR1@300` in the script) | yes, step 4945 | **0** | requeued (Restarts 1), restored step 4945 | PASS |
+| copy without the `--signal` line | **no**: SIGKILL 30 s after SIGTERM | **2,888** (stopped at 6,588, latest.json at 3,700) | **TIMEOUT**, Restarts 0, not requeued | PASS (the failure as predicted) |
+
+Evidence: `support/simulation/results/evidence/mainrun_time_cap_signal.log`, `mainrun_time_cap_nosignal.log`,
+replaced with this run (the 28 Nov logs are in git history). Max's own rerun on #950 gave the same outcome
+(0 lost with the line; TIMEOUT and 3,350 lost without it).
