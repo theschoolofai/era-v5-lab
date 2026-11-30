@@ -1,0 +1,175 @@
+{
+  "pass_all": true,
+  "stages": [
+    {
+      "costs": {
+        "perf/step_ms": 134.8543000058271,
+        "perf/optimizer_ms": 71.63440002477728,
+        "perf/batch_fetch_ms": 0.7762000313960016,
+        "peak_gpu_alloc_gb": 0.0,
+        "direct_gpu_idle": "unmeasured; elapsed-minus-step time includes CPU, evaluation, startup and checkpoint overhead"
+      },
+      "fingerprints": {
+        "model": "ab10a400e8d8b7eddfb6a66e8c7e3908f9254348c93e17cd9b8113347e1bf97c",
+        "optimizer": "5ae3b30a051e9c85c10ddd533a4f4ade26465327aecd25279fdf291976d7c4b0",
+        "stream": "7329099219dc0f9eb1acc2e323ae955854df015e2a7285c29de89921133c0bdf",
+        "trace": "5d701c4a39e40fe5c6ec14066e93b3bb0f46f1a87fbeddec914a03c35484e888",
+        "ntp_trace": "5d701c4a39e40fe5c6ec14066e93b3bb0f46f1a87fbeddec914a03c35484e888"
+      },
+      "stage": "dense",
+      "pass_all": true,
+      "checks": {
+        "model": true,
+        "optimizer": true,
+        "stream": true,
+        "torch_rng": true,
+        "cuda_rng": true,
+        "python_rng": true,
+        "trace": true,
+        "ntp_trace": true,
+        "step": true,
+        "route_window": true,
+        "identity_sha256": true,
+        "numpy_rng": true,
+        "lineage": true,
+        "nonzero_muon_at_interrupt": true,
+        "routing_trace": true
+      },
+      "process_elapsed_seconds": {
+        "baseline": 4.0939999999827705,
+        "interrupted": 3.7810000000172295,
+        "resumed": 4.125
+      },
+      "scope": "CPU/GPU engineering only; process elapsed includes startup, scoring, training and checkpoint; not measured GPU idle"
+    },
+    {
+      "costs": {
+        "perf/step_ms": 165.63770003267564,
+        "perf/optimizer_ms": 83.6688999843318,
+        "perf/batch_fetch_ms": 0.8129000198096037,
+        "peak_gpu_alloc_gb": 0.0,
+        "direct_gpu_idle": "unmeasured; elapsed-minus-step time includes CPU, evaluation, startup and checkpoint overhead"
+      },
+      "fingerprints": {
+        "model": "52b04e10626e704b65324e48dfc98e978aaae1714d352e87b6eac42754135b4f",
+        "optimizer": "5327290ce1f349af05ed7a7822217888bcadb523f47f7bc8cb67771ea9de4981",
+        "stream": "5a91cd25a9eb4d7347adebde2b28f48436c8a6c38bdb4d35ad106333790ef8ce",
+        "trace": "c544226a71a90a22e56691ad7799b3deda8ae07c3131971ebf4beba857859180",
+        "ntp_trace": "c544226a71a90a22e56691ad7799b3deda8ae07c3131971ebf4beba857859180"
+      },
+      "stage": "upcycle",
+      "pass_all": true,
+      "checks": {
+        "model": true,
+        "optimizer": true,
+        "stream": true,
+        "torch_rng": true,
+        "cuda_rng": true,
+        "python_rng": true,
+        "trace": true,
+        "ntp_trace": true,
+        "step": true,
+        "route_window": true,
+        "identity_sha256": true,
+        "numpy_rng": true,
+        "lineage": true,
+        "window_interrupted_inside": true,
+        "nonzero_muon_at_interrupt": true,
+        "routing_trace": true,
+        "sampled_then_ordinary": true
+      },
+      "process_elapsed_seconds": {
+        "baseline": 4.530999999988126,
+        "interrupted": 3.8440000000118744,
+        "resumed": 4.187999999994645
+      },
+      "scope": "CPU/GPU engineering only; process elapsed includes startup, scoring, training and checkpoint; not measured GPU idle"
+    },
+    {
+      "costs": {
+        "perf/step_ms": 192.19980004709214,
+        "perf/optimizer_ms": 89.58670002175495,
+        "perf/batch_fetch_ms": 0.7643999997526407,
+        "peak_gpu_alloc_gb": 0.0,
+        "direct_gpu_idle": "unmeasured; elapsed-minus-step time includes CPU, evaluation, startup and checkpoint overhead"
+      },
+      "fingerprints": {
+        "model": "dea77bfc24f0426491e37471f310d0c5bceecde153d8cdebeee9f13952af078c",
+        "optimizer": "7a5d7cfdca446fc3e5772bd52df85ed16494e0bb69b4ff2c575659a9f03b3551",
+        "stream": "7d76a506425f3015811c68b54a3ed6ebfcb7fe6f69df084a27e005331d78f065",
+        "trace": "c0b7a06aaba74a00c73fb8ed7ce3a859824a4ef6ebd9380e0c82a56808c52be5",
+        "ntp_trace": "c0b7a06aaba74a00c73fb8ed7ce3a859824a4ef6ebd9380e0c82a56808c52be5"
+      },
+      "stage": "depth",
+      "pass_all": true,
+      "checks": {
+        "model": true,
+        "optimizer": true,
+        "stream": true,
+        "torch_rng": true,
+        "cuda_rng": true,
+        "python_rng": true,
+        "trace": true,
+        "ntp_trace": true,
+        "step": true,
+        "route_window": true,
+        "identity_sha256": true,
+        "numpy_rng": true,
+        "lineage": true,
+        "window_interrupted_inside": true,
+        "nonzero_muon_at_interrupt": true,
+        "routing_trace": true,
+        "sampled_then_ordinary": true
+      },
+      "process_elapsed_seconds": {
+        "baseline": 4.282000000006519,
+        "interrupted": 3.8439999999827705,
+        "resumed": 4.25
+      },
+      "scope": "CPU/GPU engineering only; process elapsed includes startup, scoring, training and checkpoint; not measured GPU idle"
+    },
+    {
+      "costs": {
+        "perf/step_ms": 217.34130001277663,
+        "perf/optimizer_ms": 98.42809996916912,
+        "perf/batch_fetch_ms": 0.7569000008516014,
+        "peak_gpu_alloc_gb": 0.0,
+        "direct_gpu_idle": "unmeasured; elapsed-minus-step time includes CPU, evaluation, startup and checkpoint overhead"
+      },
+      "fingerprints": {
+        "model": "eedb48752e09e83d6f641df9d710c980a5f5624b8a591ed54d54194c4e858a16",
+        "optimizer": "2521b4bbb20cbe15e1edc565ac39fe7d59791029726c5bff2987306d9bb0ce8b",
+        "stream": "bda8c82ca3ba06a484aa5080d8669a647de759786a1dafe8e237b6b882da61df",
+        "trace": "c971c84bb04dfbaaeb953fd033076c7594474d5cf2aeb5e7bdc2176ac399faf0",
+        "ntp_trace": "c971c84bb04dfbaaeb953fd033076c7594474d5cf2aeb5e7bdc2176ac399faf0"
+      },
+      "stage": "experts",
+      "pass_all": true,
+      "checks": {
+        "model": true,
+        "optimizer": true,
+        "stream": true,
+        "torch_rng": true,
+        "cuda_rng": true,
+        "python_rng": true,
+        "trace": true,
+        "ntp_trace": true,
+        "step": true,
+        "route_window": true,
+        "identity_sha256": true,
+        "numpy_rng": true,
+        "lineage": true,
+        "window_interrupted_inside": true,
+        "nonzero_muon_at_interrupt": true,
+        "routing_trace": true,
+        "sampled_then_ordinary": true
+      },
+      "process_elapsed_seconds": {
+        "baseline": 4.437999999994645,
+        "interrupted": 3.9839999999967404,
+        "resumed": 4.532000000006519
+      },
+      "scope": "CPU/GPU engineering only; process elapsed includes startup, scoring, training and checkpoint; not measured GPU idle"
+    }
+  ]
+}

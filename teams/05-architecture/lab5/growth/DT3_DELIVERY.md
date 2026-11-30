@@ -1,18 +1,10 @@
 # DT3: growth strategy, measured evidence and proposed target paths
 
-
-
 Status: 30 November 2026. Owner: @udisinghania. Scope: Design Task 3 and the agreed LR reset/re-warm slice of #893.
-
-
 
 **Proposed growth solution, to be tested to TSAI's protocol.** Concrete components were evaluated in two-seed short screens. Run 2 has 2.75M requested targets per continuation, below the prescribed 100M–500M tokens for each growth step. All final policies fail the observed routing-concentration check. Target placement and fit are estimates, not executed distributed training.
 
-
-
 ## 1. Requirement-to-deliverable map
-
-
 
 | Instruction | Delivered component | Evidence and limit |
 |---|---|---|
@@ -27,11 +19,7 @@ Status: 30 November 2026. Owner: @udisinghania. Scope: Design Task 3 and the agr
 | Kill/resume at every stage | Earlier dense recovery plus corrected upcycle/depth/expert qualification | Stage-level coverage is not exhaustive arm/map coverage or new-main GPU qualification |
 | Eight-GPU mapping at every stage | DP8 seed and proposed EP8 stage tables below | No EP8 token exchange, target throughput or target distributed recovery was executed |
 
-
-
 ## 2. The measured four-stage lineage
-
-
 
 | Stage | Model | Stored parameters | Transition |
 |---|---|---:|---|
@@ -40,15 +28,9 @@ Status: 30 November 2026. Owner: @udisinghania. Scope: Design Task 3 and the agr
 | 3 | 10 layers; same expert geometry | 62,910,241 | Compare terminal-ending and interior-ending maps |
 | 4 | 16 routed experts, top-2; shared expert retained | 92,462,881 | Clone/perturb parents and compare family protection |
 
-
-
 All stages use FP32, GQA 12 query / 4 KV heads at head dimension 64, KAS v2, sequence length 2048, and the same official held-out bytes. The dense source is reused, not retrained separately for each final policy.
 
-
-
 ### Shared inheritance and the four policies
-
-
 
 | Policy | Shared selection at Stage 2 | Final-stage sampling window |
 |---|---|---|
@@ -57,23 +39,13 @@ All stages use FP32, GQA 12 query / 4 KV heads at head dimension 64, KAS v2, seq
 | C | Same trained fixed-shared parents as A | Sampling constrained to distinct ancestral families |
 | D | Same trained informed-shared parents as B | Same family constraint |
 
-
-
 All policies have an always-on, trainable shared expert and a protected sampling window. A/B are not unprotected controls. A/C share the same numeric expert-expansion initializer; B/D likewise. Evaluation and post-window training use the ordinary routing path.
-
-
 
 The informed selector measures mean absolute SwiGLU activation times down-column norm, normalizes per layer/domain, then selects channels with the largest minimum normalized contribution across domains. Calibration uses frozen training-only windows from code, English, Indic, math and science; held-out data is forbidden. This is a contribution proxy, not causal importance or proof of common knowledge.
 
-
-
 ### Twenty continuations, not twenty independent algorithms
 
-
-
 Each row below runs for both seeds 1234 and 1235: ten continuations per seed, twenty in total. Every continuation requests 2.75M scored targets, rounded to complete batches.
-
-
 
 | Job per seed | Trained parent | Role |
 |---|---|---|
@@ -88,85 +60,45 @@ Each row below runs for both seeds 1234 and 1235: ten continuations per seed, tw
 | experts-informed / B | Trained informed terminal-depth parent | Final B |
 | experts-informed / D | Same parent and initializer as B | Final D |
 
-
-
 ## 3. Exact growth operations and state handling
-
-
 
 ### Dense FFN to experts
 
-
-
 Divide the trained 1536-channel FFN into eight contiguous partitions of 192 channels; retain the first 160 channels of each partition for the routed branches. Transfer matching gate/up rows and down columns together. The audited reference mapping multiplies routed down projections by eight. Apply relative-RMS expert perturbation 0.01 using seed `seed+200000`; declare a fresh router with standard deviation 0.01 separately from inherited experts.
-
-
 
 Copy the shared expert's selected gate/up/down channels directly from the trained dense source without shared-weight perturbation. The width-256 branch does not copy the complete width-1536 dense FFN. Shared/routed channels can overlap, and their outputs are additive: claim inheritance, not exact preservation of the parent function.
 
-
-
 ### Depth mapping
-
-
 
 - Terminal: `[0,1,2,3,4,5,6,7,6,7]`.
 
 - Interior: `[0,1,2,3,4,5,6,7,0,1]`.
 
-
-
 Both preserve the original eight layers and add two copied positions. Preserve final norm/head roles. Copy eligible original optimizer state; reset momentum for newly repeated copies according to the receipt. Do not decide transfers solely from equal tensor dimensions.
-
-
 
 ### If the interior-ending candidate wins
 
-
-
 At conversion, the copied head has not previously been trained on the new terminal representation. During our continuation, the head and the rest of the model remain trainable, so it is incorrect to say that the head still “never read” that representation after training.
-
-
 
 Preserve an interior winner as a finding; do not discard it merely because it violates the terminal heuristic. Compare initial loss jump, recovery, final held-out BPB, stability and cost, rather than the last training loss alone. Run 2 predeclared the terminal parent for Stage 4 and retained it; selecting the alternative afterward would be a new comparison.
 
-
-
 Proposed follow-up: compare the original interior map, the terminal map, and an explicit terminal repair such as `[0,1,2,3,4,5,6,7,0,7]` at equal depth, parameters and exposure. This repair changes computation and must be tested; it is not guaranteed function preserving. Use declared end-to-end recalibration with all required parameters trainable, not an unannounced head-only freeze. Adopt a different parent only after its interface/recovery and all gates pass. This repair comparison has not run.
-
-
 
 ### Expert growth and protection
 
-
-
 For 8→16, use `parent(child)=child%8`; siblings are i and i+8. Inherit expert matrices and router rows, then perturb at relative RMS 0.001 with seed `seed+300000`. No additional factor-of-two output rescaling is applied. Copy attention, head and shared tensors by role; record router-bias handling and reset transformed optimizer roles explicitly.
-
-
 
 The common protected window requests 275,000 targets and is converted into a recorded update boundary. Sampling uses clamped router probability plus balancing bias, while output gates retain normalized unbiased probabilities. C/D additionally prevent two selected children belonging to the same ancestral family during this window. This does not guarantee balanced family traffic or persistence after protection ends.
 
-
-
 ### Strict loading, LR and ordinary resume
-
-
 
 Build from the complete target keyspace; require every target tensor to have an explicit inherited/new-role action. Check keys, shapes, dtypes, finite values and hashes, then load strictly. Never accept a missing tensor silently through `strict=False`.
 
-
-
 Use native shape-based optimization: 2D matrices on Muon, scalar/1D parameters on AdamW, no Muon decay, no frozen 1D group or SGD. At structural growth start a named new schedule stage, retain cumulative exposure and migrate optimizer state by recorded role. Run 2 uses common 5% warm-up / 10% decay, Muon peak 0.006 and AdamW peak 0.001. Those settings are not established optima.
-
-
 
 Ordinary resume restores model/optimizer, LR/stage progress, stream/manifest/skip position, RNG, traces and the protection window. It must not repeat conversion or restart warm-up. Model-only compacted intermediates cannot provide optimizer resume.
 
-
-
 ## 4. Recovery evidence at every lineage stage
-
-
 
 | Stage | Existing evidence | Exact boundary |
 |---|---|---|
@@ -175,51 +107,46 @@ Ordinary resume restores model/optimizer, LR/stage progress, stream/manifest/ski
 | Depth | Same qualification directory, `depth-terminal-{fixed,informed}` | Terminal A/B, both seeds; no dedicated interior-map interruption proof |
 | Expert growth | Same qualification directory, `experts-{fixed,informed}` | C/D family-constrained paths, both seeds; not an independent proof for final A/B |
 
-
-
 The corrected transition tests stop at update 2, interrupt update 3 after the first microbatch backward, resume, and compare against uninterrupted execution. Recorded checks include model, optimizer, loader, RNG, traces, routing and window state. Twelve transition receipts plus two earlier dense records cover the principal stage mechanisms. Their source/execution context must remain attached; all-pass booleans are not independently replayable tensor payloads.
-
-
 
 Run 2 itself adds twenty verified saved artifacts, not twenty new kill tests. Eight final native checkpoints preserve resume fields; twelve intermediates were compacted to model-only files after their children completed. New-main GPU qualification remains pending and cannot inherit old qualification by changing its label.
 
-
-
 ## 5. Our proposed shared-expert paths to both target scales
-
-
 
 Reference source: the Lab 5 brief sets the target bands. The Design 1/2 owner's merged #906 supplies reference geometries in `teams/05-architecture/docs/model_designs_v1.md` and `teams/05-architecture/scripts/model_design_search.py` (merge `8e45f2ab`). Its corrected B3 KV accounting is included. This is a study reference, not production approval.
 
-
-
 Each target uses an independent same-width dense source; no unimplemented width-growth operator from the 52M proxy is implied. Target dense FFN width 12288 partitions into sixteen width-768 routed experts.
-
-
 
 | Target | Stage 1 | Stage 2 | Stage 3 | Stage 4 |
 |---|---|---|---|---|
 | A1 | 8L / d3072 dense | 8L / E16 / top-8 / h768 | 32L / E16 | 32L / E128 |
 | B3 | 8L / d4096 dense | 8L / E16 / top-6 / h768 | 40L / E16 | 40L / E256 |
 
-
-
 For depth, proposed explicit maps are blocked repeats `floor(8*j/L)` or interleaved repeats `j%8`, with the principal candidates ending on source layer 7. They require proxy testing at the applicable attention period. For final expert growth, `parent(child)=child%16`: eight children per family for A1, sixteen for B3.
-
-
 
 | Endpoint | Zero-shared reference total / active | Separate one-shared-expert variant total / active |
 |---|---|---|
 | A1 | 29.730B / 2.551B | 29.956B / 2.777B |
 | B3 | 98.382B / 4.010B | 98.760B / 4.388B |
 
-
-
 **Our DT3 proposal is the one-shared-expert variant**, retained at every MoE stage. The zero-shared endpoint is a DT2 comparison reference, not our intended endpoint. We own these proposed growth paths; they do not require @tanmays369 to add a shared expert or change #906. The shared variant uses width 768 and needs fresh training-only channel calibration. It is separately counted, not silently substituted for DT2's zero-shared reference. No operation for removing a trained shared expert has been tested. The shared variants have active ratios of approximately **9.27% for A1 and 4.44% for B3**. A1 remains within the brief’s 8–10% band; B3 fails the 2–3% band, as does its zero-shared reference. The B3 path is therefore a worked conditional growth proposal, not a compliant 100B design or production recommendation. Reaching the requested band would require a separately counted architecture revision; it is not established by extrapolating our proxy.
 
-
-
 ## 6. Eight-GPU placement at every target stage
+
+### Eight-GPU mapping of our measured small-model lineage
+
+The table below maps the actual Run 2 model shapes, including the dense source. It is a proposed placement, not the execution topology of our T4 x2 runs. Those GPUs each ran an independent seed with a complete model.
+
+| Measured stage | Stored parameters/model | Proposed eight-GPU placement | Routed experts/GPU | Common/shared placement |
+|---|---:|---|---:|---|
+| Dense source, 8 layers | 52,628,257 | DP8: one complete model replica on each GPU; distinct data per rank and synchronized gradients | One dense FFN per layer on every replica | Full attention, embeddings and head replicated; no shared MoE expert |
+| Upcycled MoE, 8 layers | 52,671,265 | EP8: distribute eight routed experts per layer over eight GPUs | 1 per layer | Attention, embeddings, head and one always-on shared expert per layer replicated |
+| Depth-grown MoE, 10 layers | 62,910,241 | EP8: keep the same expert partition after layer mapping | 1 per layer | Common weights and shared expert replicated at all ten layers |
+| Expanded MoE, 10 layers | 92,462,881 | EP8: distribute sixteen routed experts per layer over eight GPUs | 2 per layer | Common weights and shared expert replicated; checkpoint parent/child ownership explicitly |
+
+DP8 does not split the dense model into eight parameter fragments: it replicates the full dense model and distributes data. Tensor/pipeline parallelism would instead partition its weights or layers, but requires a separate implementation and is unnecessary for this small model. EP8 requires token dispatch/combine, collective communication and ownership-aware gradient/optimizer handling; it is not enabled merely by choosing expert counts divisible by eight.
+
+Run 2 used a global batch of two rows per independent seed. A conventional DP8 run with one row per rank would require at least eight rows per optimizer update, changing the batch/optimization comparison. This table therefore does not claim the frozen Run 2 schedule can be replayed unchanged on DP8. DP-to-EP transition would also need an explicit data/rank topology and checkpoint redistribution plan before execution. Neither topology transition nor distributed recovery was tested. Existing target-scale estimates below remain separate deliverables.
 
 
 
@@ -234,49 +161,25 @@ For depth, proposed explicit maps are blocked repeats `floor(8*j/L)` or interlea
 | B3 depth | Proposed EP8 | 2 | Same | 49.5 / 54.1 |
 | B3 final | Proposed EP8 | 32 | Same | 185.9 / 190.4 |
 
-
-
 All routed expert counts divide by eight. Owned expert matrices remain complete on their assigned GPU for Muon; routed tokens require dispatch/return communication and replicated common gradients require synchronization. An always-on shared expert is replicated in the proposed layout, not sent through the sparse expert dispatcher.
-
-
 
 These estimates include an assumed 20 decimal GB activation allowance and count FP32 weights, gradients and optimizer state; they exclude unmeasured communication, optimizer scratch and fragmentation. A1's margin is not a demonstrated fit. B3 does not fit 80GB under this FP32 placement. Conditional BF16/offload alternatives in the calculator require actual resident dtype/offload support and explicit master-copy accounting; autocast alone does not establish them.
 
-
-
 The current prototype is single-process and evaluates all expert branches before masking. It neither implements EP8 nor demonstrates constant compute at fixed top-k. Target throughput, memory and distributed recovery are unmeasured. The existing target calculator reproduces the arithmetic at its explicitly retained older pin; it is not a fresh review or approval of #906. The stage tables above are our proposed placement, with shared/common weights replicated. Keep the source pin attached rather than silently replacing provenance.
-
-
 
 ## 7. Ownership boundary, decisions and pending dependencies
 
-
-
 **DT4 owns router-balance tuning and its confirmation study.** DT3 owns documenting the traffic/family behavior caused by its growth operators and refusing to call a failed transition healthy. We retain the A–D growth comparisons already performed; no additional router-tuning arm is added here. #892 merged with A4b+A7x labelled proposed and its trained loss untested. Its historical baseline predates #919; current main already skips exact-zero expert gradients. Do not relabel those old results as a comparison against current main. Sourav’s router-Muon amplification hypothesis is a possible mechanism, not a demonstrated explanation of Run 2. Router remedies remain a DT4 dependency.
-
-
-
-
 
 Run 2 provides concrete comparisons, not a universal winner: C has the lowest descriptive mean BPB; D improves over B in both seeds; informed sharing alone is worse than A at both final endpoints. All final policies reach 8× even-share concentration somewhere in recorded loads and fail routing acceptance. Preserve that failure beside the BPB results. Require agreed recovery/evaluation, resume, router, memory and throughput gates before advancing a production lineage; do not fabricate thresholds from these short results.
 
-
-
 Run 1's matched LR comparison is mixed. Run 2's common warm-up does not replace it. The completed six-run follow-up compared 0%, 1% and 5% warm-up after expert growth under an explicit all-group reset. Zero warm-up has the lowest mean, but rankings conflict across seeds; 5% remains a provisional reference, not an optimum. No protocol-length validation is claimed. See the LR handoff for the changed state policy.
-
-
 
 Packed rows/document masks/EOS are the #890 contract. The mixture loader and trainer/checkpoint wiring are merged dependencies #991 and #1006. Earlier local/Kaggle experiments used staged revisions; current integration consumes their merged implementation, including mandatory leak-report validation. DT3 must consume those interfaces rather than replace them or claim ownership. The shard exporter is historical preparation and is not needed for the current pipeline.
 
-
-
 Missing direct GPU idle measurement, target EP8 execution, unresolved target assumptions, failed router health and unmet token budgets remain explicit. DroPE, context extension, dynamic curriculum, reversibility, TQP and other owners' studies are not claimed as DT3 results.
 
-
-
 ## 8. Source attribution
-
-
 
 - [LightningLM §5.1/§7.1](https://lightninglm.theschoolofai.in/): inherited FFN computation. Our selected-width shared branch differs from the full shared copy.
 
@@ -294,15 +197,9 @@ Missing direct GPU idle measurement, target EP8 execution, unresolved target ass
 
 - [Depth Delusion](https://arxiv.org/abs/2601.20994): architecture context; no target critical-depth optimum is established here.
 
-
-
 The contribution is the controlled local combination and its measured outcomes, not novelty claims for the individual primitives. Architecture configs/reports from Qwen, Kolibri and DeepSeek supply wider interface context; they do not override TSAI's optimizer rule or establish undocumented growth procedures.
 
-
-
 ## 9. Run 2 artifact acceptance and remaining execution gaps
-
-
 
 | Check | Evidence | Verdict / boundary |
 |---|---|---|
@@ -319,10 +216,7 @@ The contribution is the controlled local combination and its measured outcomes, 
 | Protocol exposure | Frozen budgets and actual ledger | UNMET: 2.75M requested per continuation is below 100M–500M per growth step. |
 | Idle time | No direct idle instrumentation | UNMEASURED. Wall minus optimizer/training time is not an idle measurement. |
 
-
-
 No new broad training is required to reconcile these artifacts. Closing the uncovered execution cases would require targeted qualification; closing protocol exposure requires additional training. These remain distinct from completing the written growth recipe.
-
 
 ## Dependency reconciliation, 30 November
 

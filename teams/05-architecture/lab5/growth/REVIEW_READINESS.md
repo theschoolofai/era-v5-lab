@@ -67,3 +67,7 @@ No new broad growth experiment is needed merely to write a complete proposal. Fr
 ## Current merged interfaces
 
 Packed preparation requires `--leak-check` and validates Data A coverage through the upstream checker. Historical screens are not retroactively certified. Attention-score tracking remains screen-only and off by default. Automatic gate checking with blocked next-stage production requests remains a follow-up, not an implemented claim.
+
+## Current-runtime qualification handoff
+
+[Qualification scope and launch guide](CURRENT_RUNTIME_QUALIFICATION.md): both seeds pass all four synthetic stages on CPU (132 checks). A hash-verified T4 x2 notebook is prepared with sampled GPU-utilization logging. GPU execution is pending; native checkpoints, real-shard loader recovery and DCP remain distinct scopes. Interior-terminal repair remains a documented, untrained proposal.

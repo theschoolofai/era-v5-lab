@@ -101,3 +101,7 @@ Historical optimizer/checkpoint dependency probes are separately consolidated in
 ## Dependency reconciliation, 30 November
 
 #906, #1006 and #893 are merged in main. Current integration supersedes earlier pending-dependency notes above; historical experiment pins remain historical. Target calculations now read canonical corrected #906 files. Packed growth preparation consumes #1006 and requires a matching `--leak-check` report. No historical run is retroactively certified. Plans do not state a production model scale. This is a proposed solution, to be tested to TSAI's protocol at the production scale TSAI sets.
+
+## Current-runtime qualification handoff
+
+[Qualification scope and launch guide](CURRENT_RUNTIME_QUALIFICATION.md): both seeds pass all four synthetic stages on CPU (132 checks). A hash-verified T4 x2 notebook is prepared with sampled GPU-utilization logging. GPU execution is pending; native checkpoints, real-shard loader recovery and DCP remain distinct scopes. Interior-terminal repair remains a documented, untrained proposal.

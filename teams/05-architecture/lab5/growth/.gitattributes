@@ -5,3 +5,6 @@ evidence/kaggle-checkpoint-qualification/*.tests.txt -text -whitespace
 evidence/kaggle-919-qualification/*.tests.txt -text -whitespace
 evidence/kaggle-919-qualification/guard-cuda-tests.txt -text -whitespace
 evidence/trained-state-recovery/** -text -whitespace
+
+# Keep report table rows consistent across Windows and GitHub.
+*.md text eol=lf
