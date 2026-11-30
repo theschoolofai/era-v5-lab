@@ -861,7 +861,9 @@ def main():
             external.write(row)
 
     if growth_stage is not None:
+        from week2.growth_runtime import enable_growth_runtime
         for block in model.blocks:
+            enable_growth_runtime(block.moe)
             block.moe._growth_parent_map = growth_lineage.get("parent_map")
             block.moe.family_distinct = args.family_distinct
             if args.family_distinct and not args.prepare_only:

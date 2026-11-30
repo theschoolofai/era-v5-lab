@@ -2,11 +2,19 @@
 
 ## Current main integration, 30 November
 
-The cleaned growth patch was checked on main `a485a151`, including merged #1084 and #991. **577 tests passed, 12 skipped, 125 subtests passed** in the full G5 CPU suite (PyTorch 2.14.1, Windows). A focused default-training/#1084 selection passed 56 tests and 17 subtests. The actual trainer with growth unused matches main for model, optimizer, stream, RNG, loss traces, checkpoint keys and identity hash; it does not rely on stored cross-platform numeric goldens.
+The cleaned growth patch was checked on main `a485a151`, including merged #1084 and #991. **580 tests passed, 12 skipped, 125 subtests passed** in the full G5 CPU suite (PyTorch 2.14.1, Windows). A focused default-training/#1084 selection passed 56 tests and 17 subtests. The actual trainer with growth unused matches main for model, optimizer, stream, RNG, loss traces, checkpoint keys and identity hash; it does not rely on stored cross-platform numeric goldens.
 
 Fixed during integration: growth-only identity fields had invalidated ordinary-run evidence, and an optional retention addition had changed the default from two local copies to three. Growth identity/history fields are now opt-in; default retention is unchanged. A sealed arm and explicit screening stage are required before puzzle initialization/family protection, so an arm cannot silently start random experts. The duplicate per-step routing toggle was removed.
 
 **No optimizer algorithm or default grouping changed.** #1084's merged tests pass. The current studies use router Muon; TSAI's newly authorized A8 router-on-AdamW ablation is separate work, not silently enabled in growth or the queued LR package.
+
+### Cross-team source-pin compatibility
+
+The broader recheck found that G10 RouteReplay deliberately hashes the source of the shared `MoE.forward`. Optional branches inside that function broke its guard even with growth disabled. The shared function is now exactly main (SHA256 `12a237ec0ae62ee51498d1fd24972d9e21e20572e3be0a8cf1b1af4538d4b6ce`). Growth-family sampling and diagnostics live in `week2/growth_runtime.py`, activated explicitly only in growth workflows.
+
+Activation preserves parameter objects, state-dict keys and tensors. Exported state-dicts load strictly into the ordinary lab model; the runtime class is not serialized into native checkpoint weights. Activation refuses an existing instance-level forward override, and refuses an unreviewed base-forward revision. Live growth runtime and route replay are not silently composed. No G10 pin or other team's code was changed.
+
+Post-fix checks: 580 G5 tests / 125 subtests (12 skips), 41 G10 route-replay tests and six G9 model/scorer tests pass. Selected G7 checkpoint tests pass eight; G8 monitoring passes 36. G10 artifact-adapter tests have one pass and 35 skips without their external fixtures; HF rollout tests need missing Transformers and are not certified. No new GPU/distributed qualification is claimed. The queued LR package remains unchanged.
 
 ### Upstream loader boundary
 

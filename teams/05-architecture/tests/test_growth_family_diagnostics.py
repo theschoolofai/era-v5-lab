@@ -3,6 +3,7 @@ import copy
 import torch
 from growth_recovery_fixture import model_for
 from week2.growth_diagnostics import family_counts
+from week2.growth_runtime import enable_growth_runtime
 
 def test_family_counts_ignore_padding_and_count_sibling_choices():
  choice=torch.tensor([[0,8],[1,2],[9,1],[3,11]])
@@ -13,7 +14,9 @@ def test_family_counts_ignore_padding_and_count_sibling_choices():
 def test_measurement_does_not_change_output_gradient_or_rng():
  torch.set_num_threads(1);torch.manual_seed(12)
  a=model_for('expert_warm');b=copy.deepcopy(a)
- for block in b.blocks:block.moe._growth_parent_map=list(range(8))*2
+ for block in b.blocks:
+  enable_growth_runtime(block.moe)
+  block.moe._growth_parent_map=list(range(8))*2
  x=torch.arange(16).reshape(2,8)%31;valid=torch.ones_like(x,dtype=torch.bool);valid[1,-2:]=False
  outputs=[];grads=[];rngs=[]
  for m in [a,b]:

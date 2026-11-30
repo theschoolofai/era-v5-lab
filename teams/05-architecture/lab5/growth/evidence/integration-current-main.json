@@ -6,7 +6,7 @@
   "pending_wiring_revision": "7fbc5368714e49468f1f187c7c4053b7e107b510",
   "runtime": "PyTorch 2.14.1+cpu, Windows",
   "full_g5": {
-    "passed": 577,
+    "passed": 580,
     "skipped": 12,
     "subtests_passed": 125
   },
@@ -31,17 +31,18 @@
     "Duplicate routing toggle removed",
     "Borrowed #1006 loader CLI/adapter/progress changes excluded",
     "Packed growth preparation defers to #1006, with explicit dependency error",
-    "Superseded two-setting LR launcher excluded"
+    "Superseded two-setting LR launcher excluded",
+    "Preserve shared MoE.forward source pin; growth hooks moved to explicit parameter-preserving subclass"
   ],
   "source_sha256": {
     "teams/05-architecture/harness/prepare_four_stage.py": "184433fd25b5ea6ad0215dc1bf62be3a59535ab35f3979594b64a9700f471b9d",
     "teams/05-architecture/harness/prepare_puzzle_arms.py": "fa975856f314abeb797e320acdea73e2c3d80809187f4568fc94453f67b07faa",
     "teams/05-architecture/harness/qualify_packed_data.py": "88f9a2886ad20a6723a2710397be67db31960014c6a1651bbdee88fa4bcfcadb",
-    "teams/05-architecture/harness/train_week2.py": "7de2f21abfaae02456a06a09039282d1e0db4e56385d75364ae62402a838a4a4",
+    "teams/05-architecture/harness/train_week2.py": "988a286f4af53f1f05b784ec77c3a8676451857a1462d3d1000c142e5c30ab01",
     "teams/05-architecture/harness/trained_recovery_runner.py": "99d315f61628cfe009059a51c7d26dd0cbf61a40b51ec3992e16842ad9e06b0d",
     "teams/05-architecture/harness/week2/config.py": "bfe43354e074b318b6c2f7e811f6a58881093f8ac28eba9866132e3e40151615",
     "teams/05-architecture/harness/week2/growth_arm_import.py": "4d6bb3712e199c237ad06878b6d17b19b07342456fec9d21b9ecf99baf219825",
-    "teams/05-architecture/harness/week2/growth_arms.py": "7817efa12bc9737fac2b7666c714e7584d65ee88d70d8edf1e3f74325f2130de",
+    "teams/05-architecture/harness/week2/growth_arms.py": "2d51061161bc59cdca4f493d435f08c704c803bc0acd2a05eb77d5145a36103e",
     "teams/05-architecture/harness/week2/growth_dense_channels.py": "62dc89774be771eb785513b2d3240e0371173c1d44865ee4426ba29cd5fc2770",
     "teams/05-architecture/harness/week2/growth_dense_shared.py": "bfce2661dfced90b2eaa301e775d8fd9c2474bc1152ff69ae0ef64ee34e84d1b",
     "teams/05-architecture/harness/week2/growth_diagnostics.py": "491116008348ce635b09f80550f3882398d9b733f6c3cb70257d3ad5432b487d",
@@ -52,18 +53,48 @@
     "teams/05-architecture/harness/week2/growth_selection.py": "ebdf5a0118c955a66706efa65f1853cd3465ea561e1cbe6fed26c205ea664516",
     "teams/05-architecture/harness/week2/growth_shared.py": "37db8a373d657b03c340a9ec6d9e1e38268a45a9bcacab9ad206607245e8ec1f",
     "teams/05-architecture/harness/week2/growth_study.py": "edb5b0533619e589e07fa16833088274bb7d32c8b8efa8a27be700e6b130b456",
-    "teams/05-architecture/harness/week2/model.py": "f7ecf9ee376e9c022de35646e9948eeb99f4f0daafcd81b67e1765a40fd7c76e",
+    "teams/05-architecture/harness/week2/model.py": "7e116e054ef5726349eaaa66bec0129da2af9b0c380335ed460eef1257e5979e",
     "teams/05-architecture/harness/write_puzzle_configs.py": "59ec26828708e5557f8345478ec66ea5418764dd092cce4b88f0c9b31d1f540b",
-    "teams/05-architecture/tests/test_growth_default_compatibility.py": "fcb4ea3fcf5190c477b366581a3d2960041140f4113ac5eb9cbdbc6dce1ed7e3",
+    "teams/05-architecture/tests/test_growth_default_compatibility.py": "0659d1edce1e2bef398765f46ed42a54049c7f7745827225e8fa4482b2cad25e",
     "teams/05-architecture/tests/test_growth_dense_channels.py": "535d69ffc620a7dcbc3261f91ab6a5512a7068509eeedf604546b66c623e0da3",
-    "teams/05-architecture/tests/test_growth_family_diagnostics.py": "861ba9d8041841277b8b79132be0e807cd9a55b320d243db143c789b0efeb522",
+    "teams/05-architecture/tests/test_growth_family_diagnostics.py": "c95b14b5b4fee9caf06829a0e03868ec8727d27b2af57771827e361f36f0abf2",
     "teams/05-architecture/tests/test_growth_mixture_budget.py": "32795fdbe074ddf75b7747b914dc0e999fa2be3611235209ebbe2204bd2b7723",
-    "teams/05-architecture/tests/test_growth_puzzle_arms.py": "34dfb55533f3f3050c19ff8dbe365e848ebae9c2dee9508f433e7eab17d7cd2b"
+    "teams/05-architecture/tests/test_growth_puzzle_arms.py": "682b0598497b297bcf64e2715c3a0b0ffd02d7cbb915c80062cb0e6a3f8dde99",
+    "teams/05-architecture/harness/week2/growth_runtime.py": "821ae03a66b46f16e238aae5b26a9629a14c44171ba674d39d22b068958367ed"
   },
   "limits": [
     "CPU integration evidence only",
     "No new GPU/distributed/SIGKILL qualification",
     "Queued LR package remains frozen on its original source",
     "A8/router optimizer ablation remains separate and unimplemented here"
-  ]
+  ],
+  "cross_team_recheck": {
+    "checked_main_revision": "ab97933dd7a43c141a0d7fd4dba3bd42367b843d",
+    "g5_sources_unchanged_since_test_base": true,
+    "shared_moe_forward_sha256": "12a237ec0ae62ee51498d1fd24972d9e21e20572e3be0a8cf1b1af4538d4b6ce",
+    "issue_found": "Adding optional hooks inside shared MoE.forward invalidated G10 RouteReplay source pins even when inactive",
+    "resolution": "Keep shared MoE.forward exactly main; activate source-pinned GrowthMoE only in explicit growth workflows; state_dict keys, parameters and default reconstruction unchanged",
+    "g7_checkpoint": {
+      "passed": 8,
+      "deselected": 54
+    },
+    "g8_monitoring": {
+      "passed": 36
+    },
+    "g9_model_scorer": {
+      "passed": 6,
+      "temporary_dependency": "safetensors 0.8.0 in workspace only; no requirements changes"
+    },
+    "g10_route_replay": {
+      "passed": 41
+    },
+    "g10_artifact_adapter": {
+      "passed": 1,
+      "skipped": 35,
+      "reason": "Tokenizer/OLMoE fixture inputs not configured"
+    },
+    "hf_rollout_scope": "Not certified: transformer dependency unavailable; failures in HF-only tests are not claimed resolved by this G5 fix",
+    "foreign_team_files_changed": false,
+    "gpu_qualification": false
+  }
 }

@@ -59,7 +59,9 @@ def apply_arm_runtime(model,lineage):
     validate_family_map(lineage['parent_map'],model.spec['moe']['num_experts'],model.spec['moe']['top_k'])
     if model.spec['moe']['num_shared']!=1:raise ValueError('Every puzzle arm needs one shared expert')
     model.start_route_sampling(end-start,start)
+    from .growth_runtime import enable_growth_runtime
     for block in model.blocks:
+        enable_growth_runtime(block.moe)
         block.moe._growth_parent_map=list(lineage['parent_map'])
         block.moe.family_distinct=lineage['family_distinct']
         block.moe.route_sample_bias=True

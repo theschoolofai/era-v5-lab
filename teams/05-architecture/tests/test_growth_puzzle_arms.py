@@ -4,7 +4,7 @@ from unittest.mock import patch
 import pytest
 import torch
 from growth_recovery_fixture import prepare,settings
-from week2.model import MoE
+from week2.growth_runtime import GrowthMoE as MoE
 from week2.growth_selection import select_shared_channels,rank_common_channels
 from week2.growth_family_routing import sample_distinct_families
 from week2.growth_arms import prepare_puzzle_arm,apply_arm_runtime

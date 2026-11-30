@@ -48,3 +48,36 @@ def test_growth_unused_preserves_main_training_checkpoint_and_rng(tmp_path):
 def test_family_protection_cannot_start_without_a_sealed_arm():
     args=['train_week2.py','--config','fixture.yaml','--tokenizer','fixture.json','--byte-table','fixture.npz','--train-data','train.jsonl','--heldout-data','heldout.jsonl','--out','never-created','--smoke','--family-distinct']
     with patch.object(sys,'argv',args),pytest.raises(SystemExit,match='2'):train_week2.main()
+
+
+def test_growth_runtime_preserves_shared_forward_parameters_and_export():
+    from week2.model import MoE
+    from week2.growth_runtime import GrowthMoE, enable_growth_runtime
+    config=dict(n_embd=8,moe=dict(ffn_hidden=4,num_experts=8,num_shared=1,top_k=2,bias=False,bias_gamma=.001))
+    torch.manual_seed(12);model=MoE(config);before=tree_sha256(model.state_dict())
+    ids=[id(p)for p in model.parameters()];forward=MoE.forward
+    assert enable_growth_runtime(model) is model and type(model)is GrowthMoE
+    assert MoE.forward is forward and ids==[id(p)for p in model.parameters()]
+    assert before==tree_sha256(model.state_dict())
+    plain=MoE(config);plain.load_state_dict(model.state_dict(),strict=True)
+    x=torch.randn(2,4,8);valid=torch.ones(2,4,dtype=torch.bool)
+    assert torch.equal(model(x,valid),plain(x,valid))
+
+
+def test_growth_runtime_refuses_unreviewed_shared_forward():
+    from week2.model import MoE
+    from week2.growth_runtime import enable_growth_runtime
+    config=dict(n_embd=8,moe=dict(ffn_hidden=4,num_experts=8,num_shared=0,top_k=2,bias=False,bias_gamma=.001))
+    model=MoE(config)
+    def changed_forward(self,x,valid):return x
+    with patch.object(MoE,'forward',changed_forward),pytest.raises(ValueError,match='Main MoE.forward changed'):
+        enable_growth_runtime(model)
+    assert type(model)is MoE
+
+
+def test_growth_runtime_refuses_an_existing_route_override():
+    from week2.model import MoE
+    from week2.growth_runtime import enable_growth_runtime
+    config=dict(n_embd=8,moe=dict(ffn_hidden=4,num_experts=8,num_shared=0,top_k=2,bias=False,bias_gamma=.001))
+    model=MoE(config);model.forward=lambda x,valid:x
+    with pytest.raises(ValueError,match='route-replay overrides'):enable_growth_runtime(model)
