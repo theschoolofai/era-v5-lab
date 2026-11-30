@@ -1,0 +1,33 @@
+{
+  "data_position_restored_after_restart": "yes",
+  "resume_step": 10,
+  "batch_hash_uninterrupted_step10": "3008957215b3475d558ee74ce9844c208b5df4f33305568a76b189707cba1168",
+  "batch_hash_same_world_size_step10": "3008957215b3475d558ee74ce9844c208b5df4f33305568a76b189707cba1168",
+  "batch_hash_diff_world_size_step10": "3008957215b3475d558ee74ce9844c208b5df4f33305568a76b189707cba1168",
+  "loss_step10_uninterrupted": 4.470905065536499,
+  "loss_step10_same_ws": 4.470905065536499,
+  "loss_step10_diff_ws": 4.470905303955078,
+  "abs_loss_diff_same_ws": 0.0,
+  "abs_loss_diff_diff_ws": 2.384185791015625e-07,
+  "scalars_same_ws": {
+    "restored_step": 9,
+    "restored_lr_muon": 0.004629874257261827,
+    "saved_lr_muon": 0.004629874257261827,
+    "restored_lr_adamw": 9.259748514523655e-05,
+    "saved_lr_adamw": 9.259748514523655e-05,
+    "restored_muon_mom": 118.6490266106772,
+    "saved_muon_mom": 118.6490266106772,
+    "manifest_next_batch_hash": "3008957215b3475d558ee74ce9844c208b5df4f33305568a76b189707cba1168"
+  },
+  "scalars_diff_ws": {
+    "restored_step": 9,
+    "restored_lr_muon": 0.004629874257261827,
+    "saved_lr_muon": 0.004629874257261827,
+    "restored_lr_adamw": 9.259748514523655e-05,
+    "saved_lr_adamw": 9.259748514523655e-05,
+    "restored_muon_mom": 118.64903252764574,
+    "saved_muon_mom": 118.64903252764574,
+    "manifest_next_batch_hash": "3008957215b3475d558ee74ce9844c208b5df4f33305568a76b189707cba1168"
+  },
+  "optimizer_step_time_share_pct": 21.04
+}
