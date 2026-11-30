@@ -182,15 +182,17 @@ def test_lora_engine_gets_the_merged_weights_under_hf_names(monkeypatch, tmp_pat
     assert want and all(set(names) == want for names in fake.syncs)  # every wrapped layer, nothing else
     recs = rows(tmp_path / "run", "metrics.jsonl")
     assert any(r.get("optimizer_stepped") for r in recs)
-    assert max(r["mismatch_k3"] for r in recs if r["groups_used"]) < 1e-9  # the engine held W + (alpha / r) B A
-    # after the last update the engine holds exactly base W + (alpha / r) B A of the final adapters (alpha 8, r 4)
+    # the engine holds bf16(W + (alpha / r) B A): k3 is bf16 rounding only, logged to 6 decimals
+    assert max(r["mismatch_k3"] for r in recs if r["groups_used"]) < 1e-6
+    # after the last update the engine holds bf16(base W + (alpha / r) B A) of the final adapters (alpha 8, r 4): the
+    # sync streams the bf16 cast that rollout.VLLMSampler.sync would make, and this fake engine stores it in fp32
     st = final_state(tmp_path / "run")
     eng = dict(fake.engine.named_parameters())
     moved = 0
     for n in want:
         mod = n[:-len(".weight")]
         delta = 2.0 * (st["trainable"][mod + ".lora_B"] @ st["trainable"][mod + ".lora_A"])
-        assert torch.allclose(eng[n], fake.base[n] + delta.to(eng[n].dtype), atol=1e-6), n
+        assert torch.equal(eng[n], (fake.base[n] + delta).to(torch.bfloat16).to(eng[n].dtype)), n
         moved += int(delta.abs().max() > 0)
     assert moved > 0  # the adapters did train, so the synced weights are not the base
 
@@ -203,7 +205,7 @@ def test_lora_restore_syncs_the_merged_weights_before_sampling(monkeypatch, tmp_
     assert done["status"] == "COMPLETE" and done["resumed_from_step"] == 3
     assert set(fake.syncs[0]) == lora_names(fake)  # the first thing after the restore is a full merged sync
     late = [r["mismatch_k3"] for r in rows(out, "metrics.jsonl")[3:] if r["groups_used"]]
-    assert late and max(late) < 1e-9
+    assert late and max(late) < 1e-6  # bf16 rounding only, as above
 
 
 def _sync_check_setup():
@@ -268,6 +270,29 @@ def test_retained_share_falls_when_the_update_is_below_bf16_rounding():
         assert abs(out[size]["retained"] - want) < 1e-3, (size, out[size]["retained"], want)
     assert out[1e-6]["retained"] < 0.2 and out[1e-6]["changed"] < 0.2    # rounds back to W: the sampler keeps little
     assert out[1e-2]["retained"] > 0.95 and out[1e-2]["changed"] > 0.9   # well above the step: the sampler keeps it
+
+
+def test_retained_share_is_right_for_an_fp32_base():
+    # f20201351h-maker's review of #209: a base trained and stored in fp32 is off the bf16 grid, so the sampler gets
+    # bf16(W + delta) and holds about the whole update. The share must say so, not round W to bf16 first.
+    torch.manual_seed(0)
+    net = torch.nn.Module()
+    net.blk = torch.nn.Module()
+    net.blk.q_proj = torch.nn.Linear(256, 256, bias=False)
+    with torch.no_grad():
+        net.blk.q_proj.weight.copy_(0.02 * torch.randn(256, 256))  # fp32, off the bf16 grid
+    bench = train.load_bench()
+    bench.apply_method(net, "lora", argparse.Namespace(lora_r=4, lora_alpha=8.0, seed=0))
+    m = net.blk.q_proj
+    with torch.no_grad():
+        m.lora_B.copy_(7.92e-5 * torch.randn(m.lora_B.shape, generator=torch.Generator().manual_seed(1)))
+    got = train.lora_sync_retained(net, bench.LoRALinear)
+    w = m.base.weight.detach().float()
+    delta = m.scale * (m.lora_B.detach().float() @ m.lora_A.detach().float())
+    held = ((w + delta).to(torch.bfloat16).float() - w.to(torch.bfloat16).float()).double()
+    want = float((held * delta.double()).sum() / (delta.double() ** 2).sum())
+    assert want > 0.9 and abs(got["retained"] - want) < 1e-3, (got, want)
+    assert got["changed"] == round(float((held != 0).double().mean()), 6), got
 
 
 def test_the_loop_logs_the_retained_share_and_warns_below_the_floor(monkeypatch, tmp_path, capsys):

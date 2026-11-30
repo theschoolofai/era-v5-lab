@@ -6,7 +6,7 @@
 LoRA: the sampler gets W + (alpha / r) B A cast to bf16 (rollout.VLLMSampler.sync), and W is already on the bf16 grid,
 so an update far below W's rounding step rounds back to W. For each state this prints the share of merged entries
 that differ from W, and retained = <got, delta> / |delta|^2 over the wrapped layers (got = bf16(W + delta) - W), the
-same measure train.lora_sync_retained logs per step.
+same measure train.lora_sync_retained logs per step (W is on the bf16 grid here, a bf16 checkpoint).
 
 Full FT (--full-state): the trainer keeps fp32 master weights, and both its bf16-autocast matmuls and the sampler use
 their bf16 cast. The same measure with delta = master - W and got = bf16(master) - W, by kind of tensor.

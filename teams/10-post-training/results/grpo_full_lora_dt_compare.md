@@ -117,24 +117,30 @@ opened saitej123#202 with the same measure as a standalone guard and a streaming
     which at step 40 keeps 24% of their change (10.2% of entries differ from W; 23% over all weights; same script).
     The exception is the embedding lookup and the norm weights, which the trainer uses in fp32; the sampler's bf16
     norms keep none of their change.
-  - So in bf16 a small update shows only in part, for LoRA and full FT alike. In the weights the two updates are of
-    similar size: |ΔW| is 0.10 for LoRA and 0.14 for full FT, on the same linear weights.
-- What sets LoRA apart is how little its update moved the policy: its drift from the start stayed at 0.0009, against
-  0.0070 for full FT. The LoRA row is therefore a near-frozen control at its lr, 1e-5. A rerun at 1e-4 or more would
-  show whether the lr is the cause. Sampling with the adapter unmerged (vLLM's LoRA support) would make the sampler
-  round like the trainer, not keep more of the update.
-- `train.py` now logs `lora_sync_retained` (the merge's share, timed with the sync) at every sync and warns once below
-  `lora.min_retained` (default 0.5). A CPU test drives the loop with a bf16 engine. It checks that the logged share
-  equals what the engine's weights hold, that the warning fires at lr 1e-7, and that the share stays above 0.9 at
-  lr 1e-2.
-- saitej123#202 computes the same share inside a streaming merge, which also removes the eager merge's fp32 copy of
-  every merged weight (1.43 GB at 0.5B in its measurement). Once both land, `sync_named()` can use it and this
-  separate pass can go.
+  - So in bf16 a small update shows only in part, for LoRA and full FT alike.
+- What sets LoRA apart is how little its update moved the policy. Its update was 0.7x full FT's in size (|ΔW| 0.10
+  against 0.14, on the same linear weights), but it moved the policy about 8x less (drift from the start 0.0009
+  against 0.0070). The LoRA row is a near-frozen control at its lr, 1e-5.
+  - A rerun at 1e-4 or more makes the update larger. It would not show whether rank is why an update of similar
+    size moved the policy less (`f20201351h-maker`'s point on saitej123#209).
+  - Sampling with the adapter unmerged (vLLM's LoRA support) would make the sampler round like the trainer, not keep
+    more of the update.
+- The LoRA sync now uses saitej123#202's streaming merge (`lora_sync_guard.iter_merged_lora_weights`). It sends the
+  same bf16 bytes, merged one layer at a time, without the eager merge's fp32 copy of every merged weight (1.43 GB at
+  0.5B in #202's measurement), and measures the share in the same pass. The startup sync check uses it too.
+  - `train.py` logs that share as `lora_sync_retained` at each step's sync and warns once below `lora.min_retained`
+    (default 0.5). It does not stop the run.
+  - It is also right for an fp32 base, which is off the bf16 grid. The first version rounded W to bf16 before adding
+    the update and read far too low there (0.19 where the engine held the whole update, in `f20201351h-maker`'s
+    check). The run's base is bf16, so none of its numbers change.
+  - CPU tests drive the loop with a bf16 engine. They check that the logged share equals what the engine's weights
+    hold, that the warning fires at lr 1e-7, and that the share stays above 0.9 at lr 1e-2. A separate test checks
+    the fp32-base case against an independent formula.
 
-**No forgetting by the lab's rule at step 40.** Bits per byte on G5 held-out v1 (1,059 documents, 1.58M tokens), from
-`sft/bench/evaluate.py --metrics forget` in fp32 on CPU. The step-40 weights were rebuilt from the saved states by
-`forgetting_models.py`; the reports are `forget_<arm>.json`. Their `model` field is a neutral label, and
-`model_safetensors_sha256` identifies the scored folder (checked against `forgetting_models.txt`).
+**No forgetting by the bits-per-byte half of the lab's rule at step 40.** Bits per byte on G5 held-out v1 (1,059
+documents, 1.58M tokens), from `sft/bench/evaluate.py --metrics forget` in fp32 on CPU. The step-40 weights were rebuilt
+from the saved states by `forgetting_models.py`; the reports are `forget_<arm>.json`. Their `model` field is a neutral
+label, and `model_safetensors_sha256` identifies the scored folder (checked against `forgetting_models.txt`).
 
 | arm | bits per byte | change | English / code / Indic mean |
 |---|---|---|---|
@@ -243,8 +249,8 @@ It shows:
   containers, so it is not a clean speed result.
 - On the training problems, full FT gains most (+6.3 points from step 1 to steps 31–40), then DT (+4.7), and LoRA
   barely moves (+0.6). In 40 steps none of it shows up in held-out reward.
-- No arm forgets by the lab's rule on G5 held-out v1 at step 40. DT's bits per byte rose 0.21%, and full FT's and
-  LoRA's moved by less than 0.0001.
+- No measurable held-out gain, and no forgetting by the bits-per-byte half of the lab's rule on G5 held-out v1, at
+  step 40. DT's bits per byte rose 0.21%, and full FT's and LoRA's moved by less than 0.0001.
 
 It does not show:
 - That any method improves held-out reward. That needs more steps and a stronger held-out test: more problems, more
@@ -300,7 +306,8 @@ After the run, `launch.py` was changed in two ways:
 main3 itself ran with a 3-hour timeout per arm. All three arms finished their 40 steps inside the 1.65-hour budget.
 
 Tests, from `teams/10-post-training`:
-`python -m pytest rl-loop/test_lora_rl.py rl-loop/pilots/grpo_dt_compare_20261129/test_compare.py -q` (19 passed).
+`python -m pytest rl-loop/test_lora_rl.py rl-loop/pilots/grpo_dt_compare_20261129/test_compare.py -q` (20 passed),
+and #202's `rl-loop/test_lora_sync_guard.py` (20 passed).
 
 ## 6. Cost
 

@@ -50,8 +50,8 @@ GPU-run options (config `train.*`, all optional):
                    model). Only lora_A / lora_B train; the sampler (vLLM) gets the merged W + (alpha / r) B A under the Hugging
                    Face weight names. Hugging Face models only (kind hf or tiny_olmoe); not with dt, trainable patterns
                    or sampler quant (which would quantize the base weights and drop the adapter). With the vLLM sampler
-                   each step logs lora_sync_retained (the share of the update the bf16 merge keeps; a small update
-                   rounds back to W) and warns once below min_retained (default 0.5)
+                   each step logs lora_sync_retained (the share of the update the bf16 merge keeps; on a bf16
+                   checkpoint a small update rounds back to W) and warns once below min_retained (default 0.5)
     fp32_master    default true: trainable weights in fp32 under bf16 autocast (policy.use_fp32_master)
     autocast       bf16 | unset (default): force bf16 autocast for the policy's forward. Needed for a G5 checkpoint,
                    which is stored in fp32 (fp32_master then converts nothing and the run would be all-fp32)
@@ -127,6 +127,7 @@ sys.path.insert(0, str(HERE))
 
 import grpo  # noqa: E402
 import heldout  # noqa: E402
+import lora_sync_guard  # noqa: E402
 import quant_objective  # noqa: E402
 import quant_rollout  # noqa: E402
 import rollout  # noqa: E402
@@ -512,29 +513,35 @@ def lora_merged_weights(model, lora_cls) -> list[tuple[str, torch.Tensor]]:
     return [(f"{name}.weight", m.merged_weight()) for name, m in model.named_modules() if isinstance(m, lora_cls)]
 
 
-@no_grad()
+def lora_stream(model, lora_cls, on_stats=None):
+    """The LoRA sync as #202's streaming merge (lora_sync_guard.iter_merged_lora_weights): yields (Hugging Face
+    name.weight, bf16(W + (alpha / r) B A)) one wrapped layer at a time, the bytes rollout.VLLMSampler.sync sends for
+    lora_merged_weights, without an fp32 copy of every merged weight. With on_stats it measures the retained share in
+    the same pass and calls on_stats(summary) once the stream is used up."""
+    return lora_sync_guard.iter_merged_lora_weights(
+        [(n, m) for n, m in model.named_modules() if isinstance(m, lora_cls)], torch.bfloat16,
+        check_retention=on_stats is not None, warn=False, on_stats=on_stats)
+
+
+def lora_share(summary: dict) -> dict:
+    """lora_sync_guard's summary as the loop logs it: retained (None when the update is zero) and changed."""
+    return {"retained": round(summary["retained_proj"], 4) if summary.get("delta_norm") else None,
+            "changed": round(summary.get("changed_frac", 0.0), 6)}
+
+
 def lora_sync_retained(model, lora_cls) -> dict:
-    """How much of the LoRA update a bf16 sampler holds. vLLM gets W + (alpha / r) B A cast to bf16, and W is already on
-    the bf16 grid, so an update much smaller than W's bf16 rounding step rounds back to W. retained = <got, delta> /
-    |delta|^2 summed over the wrapped layers, where got = bf16(W + delta) - bf16(W): 1.0 when the sampler holds the whole
-    update, near 0 when it rounds away. changed = the share of merged entries that differ from bf16(W). The trainer's
-    own forward under bf16 autocast adds the adapter's output to the bf16 W x and rounds it, so a small update is
-    partly lost there too (results/grpo_full_lora_dt_compare.md). The step loop logs it at every vLLM sync; after a
-    resume the summary's `first` is the first step of that call."""
-    num = den = 0.0
-    changed = total = 0
-    for _, m in model.named_modules():
-        if not isinstance(m, lora_cls):
-            continue
-        w = m.base.weight.detach().to(torch.bfloat16)
-        delta = m.scale * (m.lora_B.detach().float() @ m.lora_A.detach().float())
-        merged = (w.float() + delta).to(torch.bfloat16)
-        got = merged.float() - w.float()
-        num += float((got * delta).sum())
-        den += float((delta * delta).sum())
-        changed += int((merged != w).sum())
-        total += w.numel()
-    return {"retained": round(num / den, 4) if den > 0 else None, "changed": round(changed / max(total, 1), 6)}
+    """How much of the LoRA update a bf16 sampler holds, from #202's measure: retained = <got, delta> / |delta|^2 summed
+    over the wrapped layers, with got = bf16(W + delta) - bf16(W), what vLLM is sent (so an fp32 base is measured
+    right too). 1.0 when the sampler holds the whole update, near 0 when it rounds away; changed = the share of merged
+    entries that differ from bf16(W). When W is on the bf16 grid (a bf16 checkpoint), an update much smaller than its
+    rounding step rounds back to W. The trainer's own forward under bf16 autocast adds the adapter's output to the bf16
+    W x and rounds it, so a small update is partly lost there too (results/grpo_full_lora_dt_compare.md). The step loop
+    takes the same numbers from the sync's own stream at every vLLM sync; after a resume the summary's `first` is the
+    first step of that call."""
+    box: dict = {}
+    for _ in lora_stream(model, lora_cls, on_stats=box.update):
+        pass
+    return lora_share(box)
 
 
 def dt_hard_weights(dtmask, model) -> list[tuple[str, torch.Tensor]]:
@@ -1020,11 +1027,11 @@ def check_vllm_sync_lora(policy, vllm, prompts, model, lora_cls, max_new: int = 
     for (_, m), s_ in zip(layers, saved):
         m.lora_B.copy_(torch.randn(s_.shape, generator=gen).to(s_))
     unsynced = gap()
-    vllm.sync(lora_merged_weights(model, lora_cls))
+    vllm.sync(lora_stream(model, lora_cls))
     synced = gap()
     for (_, m), s_ in zip(layers, saved):
         m.lora_B.copy_(s_)
-    vllm.sync(lora_merged_weights(model, lora_cls))
+    vllm.sync(lora_stream(model, lora_cls))
     restored = gap()
     ok = unsynced > 10 * max(synced, 1e-4) and synced < 10 * base + 0.05 and restored < 10 * base + 0.05
     return {"baseline_k3": base, "perturbed_layer": f"{block}* ({len(layers)} layers)", "perturbed_unsynced_k3": unsynced,
@@ -1287,11 +1294,14 @@ def train(cfg: dict) -> dict:
         if kz_log["deleted_nonzero_at_start"]:
             raise ValueError(f"{kz_log['deleted_nonzero_at_start']} deleted weights are nonzero before RL starts")
 
+    lora_stats: dict = {}  # filled by the LoRA sync stream once vllm.sync has used it up
+
     def sync_named():  # what the sampler must hold after an update
         if dt_cfg:
             return dt_hard_weights(dtmask, model)
         if lora_cfg:
-            return lora_merged_weights(model, lora_cls)
+            lora_stats.clear()
+            return lora_stream(model, lora_cls, on_stats=lora_stats.update)
         return trainable_named
     pad_id = tok.pad_token_id if tok is not None and tok.pad_token_id is not None else None
     if sampler_kind == "quant":
@@ -1897,8 +1907,8 @@ def train(cfg: dict) -> dict:
             vllm.wake_up()
             if groups:
                 sync_bytes = vllm.sync(sync_named())
-                if lora_cfg:  # what the bf16 sampler's weights hold of the adapters' update (timed with the sync)
-                    lr_ = lora_sync_retained(model, lora_cls)
+                if lora_cfg and lora_stats:  # the sync's stream measured what the bf16 sampler holds of the update
+                    lr_ = lora_share(lora_stats)
                     lora_rec = {"lora_sync_retained": lr_["retained"], "lora_sync_changed": lr_["changed"]}
         times["sync"] = clock() - c0
         if lora_rec and lora_rec["lora_sync_retained"] is not None:
