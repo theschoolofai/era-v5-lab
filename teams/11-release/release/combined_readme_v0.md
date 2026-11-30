@@ -188,12 +188,14 @@ fixture, so it needs no data:
 python -I teams/04-ke2/handoff/kas_v2_fold/check_fold.py --device cpu --table --out fold_cpu.json
 ```
 
-Run it with torch 2.14.1, the version in `teams/04-ke2/src/requirements.txt`. On torch 2.9.1 it prints
-`OVERALL FAIL`, on a T2 row (TSAI's review of #1129).
+Run it with torch 2.14.1, the version in `teams/04-ke2/src/requirements.txt`.
 
-**Check:** the last line starts with `OVERALL PASS`.
+**Check:** the last line starts with `OVERALL PASS`. `OVERALL STALE` (exit code 2) means that every check passed, but
+Performance's `teams/06-performance/models/kas_v2.py` is no longer the file that KE2 pinned. KE2 then reruns the check
+and updates the pin.
 
-**Run by Release:** on main `0f4cf34f`, `OVERALL PASS` with torch 2.14.1, in 31 s, and also with torch 2.11.0.
+**Run by Release:** on main `0f4cf34f`, `OVERALL PASS` with torch 2.14.1, in 31 s, and also with torch 2.11.0. On main
+`ab26bf89`, every check passed, but the run ended `OVERALL STALE`: [#1123](https://github.com/theschoolofai/era-v5-lab/pull/1123) changed `kas_v2.py` after the pin.
 
 **Code on main:** `teams/04-ke2/src/ke2/`. Tests: `teams/04-ke2/tests/`.
 
