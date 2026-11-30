@@ -51,7 +51,7 @@ Kaggle run):
 |---|---|
 | Task 00 with KE2: Team 4 columns of the shared table (#924) | Rajiv + Swati (Team 4) |
 | Unit dictionary size: three sizes measured (above, #977; #924 on p1536 merges) | TSAI decides |
-| chat_format_check v2 on the release (embedded template, `apply_chat_template`, stop ids 130816/130822) | Sonu, PR by Mon 30 Nov |
+| chat_format_check v2 on the release (embedded template, `apply_chat_template`, stop ids 130816/130822) | **Done**: v2 #1071 (Sonu); v3 after G10's #1072, template re-embedded, 0 failed (Rajiv, 30 Nov) |
 
 ## Caveats
 

@@ -340,3 +340,20 @@ def test_no_warning_when_a_pack_has_a_written_part(tmp_path):
     summary(shards, tok)
     code, r = run(root, tok, "--manifests", str(shards))
     assert code == 0 and "warnings" not in r["notes"]
+
+
+def test_the_repository_pack_table_must_pin_the_approved_licence_commit(tmp_path):     # TSAI ruling, 30 Nov
+    root, tok = repo(tmp_path, table_row={**{k: PACK[k] for k in ("language", "script", "domain", "lane", "license")},
+                                          "license_source": "teams/10-post-training/licences/licence_table.md@1ee65d5c (Stage 0)"})
+    job_table = root / "out" / "job_table.json"                      # the job's own table agrees with approved_inputs
+    job_table.write_text(json.dumps({"packs": {"code-go": {k: PACK[k] for k in ("language", "script", "domain", "lane",
+                                                                                 "license", "license_source")}}}))
+    write_run(root, tok, pack_table=str(job_table))
+    code, r = run(root, tok)
+    bad = [c for c in r["items"]["4_licence_rows"]["checks"] if not c["ok"]]
+    assert code == 1 and bad[0]["detail"] == {"pack_table": ["1ee65d5c"], "approved_inputs": ["ecb9a27d"]}
+
+
+def test_licence_commits():
+    assert fc.licence_commits("teams/x/licence_table.md@ecb9a27d367189a9 (Stage 0)") == {"ecb9a27d367189a9"}
+    assert fc.licence_commits("licence_table.md at fb7d5e6") == set() and fc.licence_commits(None) == set()

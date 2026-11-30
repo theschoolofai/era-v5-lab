@@ -107,6 +107,16 @@ BROKEN_EXPONENT = re.compile(
     r"|\b23[01]\s*-\s*1\b",
     re.IGNORECASE,
 )
+# The bound is often given in words ("does not exceed 105"), which no operator marks. So before the examples a power of
+# ten from 103 to 109 or 1010 to 1018 standing on its own counts as lost; the few literal ones go too. After the
+# examples such numbers are mostly values from the sample tests. Powers of two count only in their bound forms.
+LOST_POWER = re.compile(
+    r"(?<![\w.,])10(?:[3-9]|1[0-8])(?!\w|[.,]\d)"
+    r"|\b2(?:3[0-2]|6[34])\s*[-\u2212\u2013]\s*1\b"
+    r"|\b(?:less than|smaller than|below|exceed(?:s|ing)?)\s+2(?:3[0-2]|6[34])(?!\w|[.,]\d)"
+    r"|(?:<=?|\u2264|\bgoogol,)\s*10(?:100|105|1000|10000|100000)(?:\s?000)?(?!\w|[.,]\d)",  # 10^100, 10^100000
+    re.IGNORECASE,
+)
 _HEADING = re.IGNORECASE | re.MULTILINE
 OUTPUT_HEADING = re.compile(r"^[ \t]*-*[ \t]*output(?: format| specification)?[ \t]*-*[ \t]*:?[ \t]*$", _HEADING)
 EXAMPLE_HEADING = re.compile(r"^[ \t]*-*[ \t]*(?:examples?|sample[ -]?(?:inputs?|tests?)|sample \d+)\b", _HEADING)
@@ -236,7 +246,7 @@ def screen_reason(task: dict, held, listed: frozenset = frozenset(),
         return "any_letter_case"
     if LOST_MODULUS.search(text):
         return "damaged_formula"
-    if BROKEN_EXPONENT.search(text):
+    if BROKEN_EXPONENT.search(text) or LOST_POWER.search(before_examples(text)):
         return "broken_exponent"
     if task.get("id") in listed:
         return "excluded_after_reading"
@@ -645,7 +655,9 @@ def cmd_verify(a) -> int:
 
 def cmd_build(a) -> int:
     manifest = json.loads(a.manifest.read_text(encoding="utf-8"))
-    if "ids_file_sha256" in manifest and deepcoder.sha256_file(a.ids) != manifest["ids_file_sha256"]:
+    if not manifest.get("ids_file_sha256"):
+        raise ValueError("the manifest has no ids_file_sha256")
+    if deepcoder.sha256_file(a.ids) != manifest["ids_file_sha256"]:
         raise ValueError("the id file does not match the manifest")
     ids = a.ids.read_text(encoding="utf-8").split()
     if overlap.ids_sha256(ids) != manifest["ids_sha256"]:

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -95,6 +96,71 @@ def test_the_copy_follows_the_learners_weights():
     assert not torch.allclose(a, sampler.refresh().logits(ids, mask))
 
 
+@parametrize("scheme, qmax, grid_step", [("w8a8_sim", 127, 2 ** -12), ("w4a16_sim", 7, 2 ** -8)])
+@parametrize("read_dtype", [torch.bfloat16, torch.float16])
+def test_simulated_refresh_quantizes_the_learner_read(scheme, qmax, grid_step, read_dtype):
+    # Larger weights give fp16 enough spacing to hide the same AdamW step.
+    if read_dtype == torch.float16:
+        grid_step *= 8
+
+    class HalfGridModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.head = nn.Linear(3, 2, bias=False)
+            half_grid = (qmax - 2.5) * grid_step
+            with torch.no_grad():
+                self.head.weight[:] = torch.tensor([half_grid, half_grid, qmax * grid_step])
+            gain = 0.5 / grid_step
+            self.register_buffer("inputs", torch.tensor([[1.0, -1.0, 0.0], [gain, -gain, 0.0]]))
+
+        def forward(self, ids, valid):
+            return self.head(self.inputs[ids])
+
+    policy = module_policy(HalfGridModel(), None, "cpu")
+    policy.amp_dtype = read_dtype
+    sampler = qr.QuantRolloutSampler(policy, scheme)
+    weight = policy.model.head.weight
+    before = weight.detach().clone()
+    assert before.dtype == torch.float32 and torch.equal(before, before.to(read_dtype).float())
+    fixed_seq = torch.tensor([[1, 0, 0, 0, 0, 0, 0, 0], [1, 1, 0, 0, 0, 0, 0, 0]])
+
+    def gaps():
+        with torch.no_grad():
+            learner_lp = completion_logprobs(policy, fixed_seq, 1)
+            master_copy, _ = qr.quantized_copy(policy.model, scheme, source_dtype=None)
+            read_copy, _ = qr.quantized_copy(policy.model, scheme, source_dtype=read_dtype)
+            refreshed = sampler.refresh()
+            assert refreshed.amp_dtype == read_dtype
+            assert read_copy.head.weight.dtype == weight.dtype
+            torch.testing.assert_close(refreshed.model.head.weight, read_copy.head.weight, rtol=0, atol=0)
+            bits, group = (8, None) if scheme == "w8a8_sim" else (4, qr.W4_GROUP)
+            expected = qr.fake_quantize(weight.to(read_dtype), bits, group)
+            torch.testing.assert_close(read_copy.head.weight, expected.float(), rtol=0, atol=0)
+            torch.testing.assert_close(read_copy.head.weight.to(read_dtype), expected, rtol=0, atol=0)
+
+            results = []
+            for q in (policy.with_model(master_copy), refreshed):
+                r = (learner_lp - completion_logprobs(q, fixed_seq, 1)).double()
+                outside = ((r < math.log(0.8)) | (r > math.log(1.2))).double().mean().item()
+                results.append((outside, (r.expm1() - r).mean().item()))
+            return results
+
+    old_before, fixed_before = gaps()
+    optimizer = torch.optim.AdamW([weight], lr=1e-5)
+    # The pair starts on an int quantization boundary. Opposite gradients split its master values
+    # across that boundary while both weights still round to the same autocast value.
+    loss = -completion_logprobs(policy, torch.tensor([[1, 0]]), 1).mean()
+    loss.backward()
+    optimizer.step()
+    assert not torch.equal(weight, before) and torch.equal(weight.to(read_dtype), before.to(read_dtype))
+    old_after, fixed_after = gaps()
+
+    assert old_before == fixed_before == (0.0, 0.0)
+    assert old_after[0] > 0.15 and old_after[1] > 0.01
+    assert fixed_after == fixed_before
+    print(f"{scheme} {read_dtype}: outside_band_frac / k3 before={old_before}, master={old_after}, autocast={fixed_after}")
+
+
 def test_native_policy_path_and_a_greater_gap_with_fewer_bits():
     policy = module_policy(_Toy(), None, "cpu")
     gaps = {}
@@ -109,8 +175,8 @@ def test_fake_quantize_rounds_to_the_expected_levels():
     w = torch.tensor([[1.27, -0.004, 0.5], [0.0, 0.0, 0.0]])
     out = qr.fake_quantize(w, 8)
     torch.testing.assert_close(out, torch.tensor([[1.27, 0.0, 0.5], [0.0, 0.0, 0.0]]))
-    four = qr.fake_quantize(torch.tensor([[7.0, 0.4, 0.7, 0.2]]), 4, group=2)
-    torch.testing.assert_close(four, torch.tensor([[7.0, 0.0, 0.7, 0.2]]))
+    four = qr.fake_quantize(torch.tensor([[7.0, 0.4, 0.7, 0.2, 0.3]]), 4, group=2)
+    torch.testing.assert_close(four, torch.tensor([[7.0, 0.0, 0.7, 0.2, 0.3]]))
 
 
 def test_router_weights_are_never_quantized():

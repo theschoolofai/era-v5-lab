@@ -1,0 +1,4 @@
+6,067 held-out docs; 1,430,307 train docs in 48 parts: 0 exact text copies, 0 doc_ids in train; 0 with near copies in TSAI's dedup run (0 train copies, all on the remove list: True); 11.1 s -> out/ke2_r2_checks
+real 11.21
+user 10.57
+sys 0.41

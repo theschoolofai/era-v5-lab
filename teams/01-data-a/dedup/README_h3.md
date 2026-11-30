@@ -496,11 +496,13 @@ frozen that day. None of the changes alters an outcome; TSAI decides E5d's outco
 |---|---|---|---|---|
 | sa-en | −0.0462 (0.6253; 0.9) | both pass, with or without the contested control sa-en-024, so it is not read again | 0 of 17 | report-only: kappa, too few translations to set a cut |
 | sa-hi | 0.3913 (0.3429; 0.3774) | reader 2 fails: missed the only known translation | 1 of 35 | report-only: reader check, kappa, too few translations |
-| hi-en | 0.2373 (0.2373; 0.6462) | no controls | 1 of 27 | removal stays on at E5c's settings, as TSAI ruled (#860); E5d reports. hi-en-007 (coverage 0.6667), the only hi–en item that qualifies at those settings, is called not a translation by both readers |
+| hi-en | 0.2373 (0.2373; 0.6462) | no controls; reader 2 not blind (rule 8) | 1 of 27 | removal stays on at E5c's settings, as TSAI ruled (#860); E5d reports. hi-en-007 (coverage 0.6667), the only hi–en item that qualifies at those settings, is called not a translation by both readers, but only reader 1 read blind |
 
 No sheet has 5 agreed translations at or above any cut, so LaBSE stays for both Sanskrit pairs. Three candidates that
 qualify at E5c's settings are called not translations by both readers: hi-en-007 (coverage 0.6667, the only hi–en
-one), and sa-hi-002 and sa-hi-024. The log is `teams/01-data-a/jobs/logs/2026-11-30-h3-e5d-scores.txt`, with
+one), and sa-hi-002 and sa-hi-024. Only reader 1 read the hi–en sheet blind: hi–en reader 2, an H3 owner who could
+get to the key, cannot rule out having seen it before answering, so is not blind on that sheet (rule 8, 30 Nov). No
+outcome depends on it. The log is `teams/01-data-a/jobs/logs/2026-11-30-h3-e5d-scores.txt`, with
 `e5d_scores.json` in `teams/01-data-a/jobs/logs/2026-11-30-h3-e5d-scores/`. The scoring of 29 Nov, under the rules of
 that day, is `teams/01-data-a/jobs/logs/2026-11-29-h3-e5d-scores.txt`; its folder holds `e5d_items.csv` (IDs, scores
 and answers by role), which the rescoring left byte for byte the same.

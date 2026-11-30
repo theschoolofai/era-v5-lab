@@ -334,6 +334,7 @@ export OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=""
 python jobs/restore_test/restore_test.py                       # 1 CPU process
 python jobs/restore_test/restore_test.py --nproc 2             # 2 CPU processes (gloo)
 python jobs/restart_test/restart_test.py --also-kill-at 31,99,164   # SIGKILL + supervisor, 4 kill points
+python jobs/restart_test/restart_test.py --hang --kill-seed 1       # hang: step watchdog exits 75, supervisor restarts
 python jobs/restore_time/restore_time.py --parts tiny          # restore_s, 9 runs per process count
 ```
 

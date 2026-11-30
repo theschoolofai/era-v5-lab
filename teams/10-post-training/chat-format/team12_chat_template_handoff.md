@@ -116,6 +116,8 @@ prompt = tokenizer.apply_chat_template(
 )
 ```
 
+Plain-`transformers` notes (`#1071` Findings 6–8): pass `content` as a `str` (not an OpenAI list of parts) and pass `tool_calls[*].function.arguments` as a `dict` (not a spaced/unsorted JSON string); vLLM 0.33.0 normalizes both before applying the template. For multi-turn reasoning history, the template reads `think`, falling back to `reasoning_content` or `reasoning` (trimmed).
+
 ### 4.2 vLLM Serving
 ```bash
 python -m vllm.entrypoints.openai.api_server \

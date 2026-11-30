@@ -198,10 +198,23 @@ class Team9Holds(unittest.TestCase):
         self.assertEqual(state, G.FAIL)
         self.assertIn("watcher", msg)
 
+    def test_a_pass_does_not_pass_gate_b(self):
+        self.assertEqual(CFG["team9_holds"]["gate_b"], "not measured")
+        self.assertNotIn("gate_b", CFG["team9_holds"]["checks"])
+        p = self.write({"early_quality": "go", "watcher": "go"})
+        state, msg = G.gate_team9(p, CFG["team9_holds"])
+        self.assertEqual(state, G.PASS)
+        self.assertIn("Gate B is not measured", msg)
+        self.assertIn("Gate A only", msg)
+
 
 class Sheet(unittest.TestCase):
     def test_every_gate_is_a_proposal(self):
         for name, g in CFG.items():
+            if name == "team9_holds":
+                self.assertIn("TSAI accepted", g["status"])
+                self.assertIn('B is "not measured"', g["rule"])
+                continue
             self.assertTrue(g["status"].startswith("proposal"), name)
 
     def test_budgets_stay_empty(self):
