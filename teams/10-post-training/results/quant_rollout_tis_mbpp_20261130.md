@@ -230,6 +230,11 @@ and the mask table above.
   outside) and at `w5_g128` (12.8%), two seeds, against the Vb already on disk would take about 4 runs x 270 s,
   roughly 25 minutes of L4. It would decide whether the locked 8-bit class is safe under the production objective
   and where the alarm line belongs.
+  *Update, 30 Nov 2026:* this item was then run live as Study 6B (`w8a16` and `w8a8_sim`, two seeds); see the
+  Addendum at the end of this file. Its verdict is **inconclusive**, `masked_frac` grew after the first update, and both
+  8-bit arms used the simulated copy as it was before `saitej123/era-v5-lab#208` (copy quantized from the fp32 master
+  instead of the learner's bf16 read), so the question above is still open. A rerun with `#208` has not been done. The
+  text of this section is kept as Study 6 recorded it.
 - **Any real quantized speed-up or memory saving.** Every in-repo scheme below bf16 is simulated. The real-kernel
   probe (gate G7) was skipped (`optional_dependencies_omitted`). Real-engine rollout speed belongs to Team 12.
 - **Xn (EXTREME dose):** no scheme qualified.
