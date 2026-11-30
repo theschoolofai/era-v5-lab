@@ -4,11 +4,56 @@
 
 TSAI asks for each source outside the 38 sample packs: cleaning rules, a complete pack-table row (language, script, domain, lane, licence and licence source), and conversion to Parquet parts containing `doc_id`, `pack_id`, `text`. The downstream pack-table refusal, shard verification and provenance checks remain part of the handoff.
 
+## Consolidated coverage
+
+Start with [current source coverage](results/current/source_coverage.csv),
+[pack coverage](results/current/pack_coverage.csv) and the
+[summary](results/current/summary.json). These combine the initial batch,
+AlgebraicStack and OPC evidence; the older per-run reports below remain historical.
+
+| Measure | Combined evidence |
+|---|---:|
+| Pinned inventory source rows | 35 |
+| Effective candidate packs | 165 |
+| Complete / incomplete candidate metadata rows | 160 / 5 |
+| Executed / blocked pack pilots | 66 / 99 |
+| Source rows with at least one executed pilot | 23 |
+| Converted input / retained output documents | 3,200 / 3,180 |
+| Accepted sources | 0 |
+
+Of the 35 source rows, 22 have all currently listed candidate pack pilots executed,
+AlgebraicStack has partial coverage, and 12 remain blocked. These statuses describe
+bounded samples, not full-source conversion or approval. OPC pack counts reflect
+the language groups observed in its sampled prefixes, not every language in the
+full dataset. Six executed packs have retained-text preservation alerts requiring
+review. Gold-based harm remains `NOT_TESTABLE` for all 66 pilots. The separate
+1,000-document OpenWebMath diagnostic is not added to these counts; its
+idempotence findings remain open.
+
+`consolidate_coverage.py` reads committed count/hash evidence only; it does not
+download data or rerun cleaning. It replaces the earlier AlgebraicStack and OPC
+source snapshots by stable source identity rather than appending their obsolete
+blocked pack rows. [Input hashes and supersession records](results/current/evidence_inputs.json)
+make those replacements reviewable. Baseline inventory coverage, source revisions,
+declared counts, physical-validation results and replacement subset coverage are
+checked; selective `not_run` snapshots are refused as whole-source replacements.
+
+```bash
+python teams/01-data-a/onboarding/consolidate_coverage.py --check
+# Generate a fresh candidate update for review without overwriting existing evidence:
+python teams/01-data-a/onboarding/consolidate_coverage.py --out out/b2-coverage-next
+```
+
+The generated files are deterministic and retain links to each source report.
+Extend the explicit `RUNS` list only when adding a reviewed source snapshot.
+The dedicated Lab 5 evidence tracker is updated through #1018; this B2 branch
+keeps its implementation and consolidated reports under `onboarding/`.
+
 ## Scope and current state
 
-- `sources.json`: accepted-source registry, initially empty pending B1/D1 (#959) and G2 reconciliation. The fixture registry is separate. `candidates.csv` records the fallback candidates in #959 as of the initial inspection; none are approved, and alternate slices/overlapping sources must be classified before registration. Candidate licence labels and upstream evidence URLs are recorded with caveats; they are preliminary, not authorization or a substitute for pinned-revision licence verification.
+- `sources.json`: accepted-source registry, still empty pending B1/D1 (#959), G2 reconciliation and acceptance. The fixture registry is separate. `candidates.csv` records the fallback candidates in #959 as of the initial inspection; none are approved, and alternate slices/overlapping sources must be classified before registration. Candidate licence labels and upstream evidence URLs are recorded with caveats; they are preliminary, not authorization or a substitute for pinned-revision licence verification.
 - `onboarding.py`: registry validation, non-destructive pack-table overlay, read-only cleaner/dedup preflight and bounded conversion of local staged JSONL or Parquet (single input asset per run). No network fetch, automatic licence acceptance, or automatic production registration.
-- `examples/`: synthetic test input only. No real dataset or benchmark content is included.
+- `examples/`: synthetic test records and a pinned public file-list fixture. No source document or benchmark text is included.
 - `tests/`: validation/refusal, deterministic IDs, NFC-only text normalization and joiner preservation, and Parquet roundtrip/failure tests.
 
 ### Compatibility with the existing branch

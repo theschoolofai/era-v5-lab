@@ -1,0 +1,105 @@
+{
+  "implementation_sha256": "086baf384a7f4d254567aebef782e184cb0174712682ccbf69e64544dd007316",
+  "inputs": [
+    {
+      "path": "results/batch-43854e40/source_evidence.json",
+      "sha256": "65c0ec42b2e09a654991a62cee2d8e27c897149a53d2d995e1730d4e16a7eecd"
+    },
+    {
+      "path": "results/batch-43854e40/summary.json",
+      "sha256": "58aee2f02975ef58c54f57f477b0d5fe8ccd88d662405afe799dbd317cdb1fba"
+    },
+    {
+      "path": "results/algebraicstack-901a9273/source_evidence.json",
+      "sha256": "893bb29593cc278c0cee71b206a86e55c4ce72d820aeea52c3fc0ad5547cdaff"
+    },
+    {
+      "path": "results/algebraicstack-901a9273/summary.json",
+      "sha256": "910f185d13288883e9854885dfd8017a648c8f906e2a6896221c2742498f6ca2"
+    },
+    {
+      "path": "results/opc-078e4bc1/source_evidence.json",
+      "sha256": "20e4aee048da2782b52be168dad11d877e42b9d7713529209b35af7486b3d36c"
+    },
+    {
+      "path": "results/opc-078e4bc1/summary.json",
+      "sha256": "54ec7428942bb0342224c100e6b1ebe205db5ae27ed61188b510cc5a8430a9d6"
+    }
+  ],
+  "inventory_revision": "43854e40a974206bf458c011f8e01bde809f4e00",
+  "inventory_sha256": "16fab66e3a45e7445dba2de4bba9f896f9e1b45d8dac126b5c4e947c0172c838",
+  "note": "Source snapshots replace earlier packs for the same source key; underlying evidence files are unchanged.",
+  "registry_sha256": "a22dedf6efbb8e2882d0ef055b93d2eb07d25119af346ef2379ec9d0349471ad",
+  "superseded_sources": [
+    {
+      "dataset": "proof-pile-2 algebraic-stack",
+      "previous_evidence": "results/batch-43854e40/source_evidence.json",
+      "previous_pack_ids": [
+        "b2-proof-pile-2-algebraic-stack"
+      ],
+      "replacement_evidence": "results/algebraicstack-901a9273/source_evidence.json",
+      "replacement_pack_ids": [
+        "b2-proof-pile-2-algebraic-stack-agda",
+        "b2-proof-pile-2-algebraic-stack-c",
+        "b2-proof-pile-2-algebraic-stack-coq",
+        "b2-proof-pile-2-algebraic-stack-cpp",
+        "b2-proof-pile-2-algebraic-stack-fortran",
+        "b2-proof-pile-2-algebraic-stack-gap",
+        "b2-proof-pile-2-algebraic-stack-haskell",
+        "b2-proof-pile-2-algebraic-stack-idris",
+        "b2-proof-pile-2-algebraic-stack-isabelle",
+        "b2-proof-pile-2-algebraic-stack-julia",
+        "b2-proof-pile-2-algebraic-stack-lean",
+        "b2-proof-pile-2-algebraic-stack-maple",
+        "b2-proof-pile-2-algebraic-stack-matlab",
+        "b2-proof-pile-2-algebraic-stack-python",
+        "b2-proof-pile-2-algebraic-stack-r",
+        "b2-proof-pile-2-algebraic-stack-tex",
+        "b2-proof-pile-2-algebraic-stack-unresolved"
+      ],
+      "source_key": "3204b2a1ea37c0e6"
+    },
+    {
+      "dataset": "opc-annealing-corpus algorithmic",
+      "previous_evidence": "results/batch-43854e40/source_evidence.json",
+      "previous_pack_ids": [
+        "b2-opc-annealing-corpus-algorithmic"
+      ],
+      "replacement_evidence": "results/opc-078e4bc1/source_evidence.json",
+      "replacement_pack_ids": [
+        "b2-opc-annealing-corpus-algorithmic-python"
+      ],
+      "source_key": "ba1bf60fdff12ff7"
+    },
+    {
+      "dataset": "opc-annealing-corpus synthetic",
+      "previous_evidence": "results/batch-43854e40/source_evidence.json",
+      "previous_pack_ids": [
+        "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet",
+        "b2-opc-annealing-corpus-synthetic-synthetic-qa"
+      ],
+      "replacement_evidence": "results/opc-078e4bc1/source_evidence.json",
+      "replacement_pack_ids": [
+        "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-csharp",
+        "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-java",
+        "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-shell",
+        "b2-opc-annealing-corpus-synthetic-synthetic-qa-python-zh",
+        "b2-opc-annealing-corpus-synthetic-synthetic-qa-java-zh",
+        "b2-opc-annealing-corpus-synthetic-synthetic-qa-java-ko",
+        "b2-opc-annealing-corpus-synthetic-synthetic-qa-groovy-en",
+        "b2-opc-annealing-corpus-synthetic-synthetic-qa-kotlin-en",
+        "b2-opc-annealing-corpus-synthetic-synthetic-qa-csharp-en",
+        "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-javascript",
+        "b2-opc-annealing-corpus-synthetic-synthetic-qa-cpp-en",
+        "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-typescript",
+        "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-php",
+        "b2-opc-annealing-corpus-synthetic-synthetic-qa-javascript-zh",
+        "b2-opc-annealing-corpus-synthetic-synthetic-qa-java-en",
+        "b2-opc-annealing-corpus-synthetic-synthetic-qa-python-en",
+        "b2-opc-annealing-corpus-synthetic-synthetic-qa-python-ko",
+        "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-cpp"
+      ],
+      "source_key": "f6fdee0bfe72ddff"
+    }
+  ]
+}
