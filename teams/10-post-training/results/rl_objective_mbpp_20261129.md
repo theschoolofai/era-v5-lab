@@ -1,5 +1,7 @@
 # RL objective: trust-region form and updates per rollout batch (Qwen2.5-Coder-0.5B, MBPP, 29 Nov 2026)
 
+> **Scope:** Public-model method study (`Qwen2.5-Coder-0.5B` on MBPP, trained only on MBPP's train split and scored only on its test split). Makes no claim about the capstone model; no MBPP item enters any lab data pool, chat template, or SFT/RL training set for our model. Recorded in `teams/09-evaluation/firewall/access_list.md` (Section 4).
+
 **Question.** With `objective_v1`, does the form of the trust region (symmetric band, asymmetric upper bound, PPO
 clip) or the number of updates per rollout batch change held-out pass@1, and is a larger learning rate the same as
 more updates?

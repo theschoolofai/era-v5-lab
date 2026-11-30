@@ -1,5 +1,7 @@
 # Quantized rollouts and the mismatch correction: live GRPO (Qwen2.5-Coder-0.5B, MBPP, 30 Nov 2026)
 
+> **Scope:** Public-model method study (`Qwen2.5-Coder-0.5B` on MBPP, trained only on MBPP's train split and scored only on its test split). Makes no claim about the capstone model; no MBPP item enters any lab data pool, chat template, or SFT/RL training set for our model. Recorded in `teams/09-evaluation/firewall/access_list.md` (Section 4).
+
 Lab 5, Design Task 4.
 
 **Question.** If the rollouts come from a 4-bit-class copy of the policy and the learner trains in bf16, do we lose
