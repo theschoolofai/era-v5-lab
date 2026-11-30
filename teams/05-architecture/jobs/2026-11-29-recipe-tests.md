@@ -1,6 +1,6 @@
 # T4 recipe tests: z-loss and batch size on packed rows (lead addition 10, #893)
 
-REQUEST FOR LEAD/TSAI REVIEW. No approval and no run result is claimed.
+**NOT REQUESTED (30 Nov).** TSAI does not fund these runs (05 Architecture, 30 Nov); the two tests ran as early screens on Kaggle and Colab instead (`lab5/recipe_and_gates/README.md`, section 4; `jobs/evidence/2026-11-30-recipe-screens/`). Kept as the written plan of a team-GPU run. No approval and no run result on the team GPU is claimed.
 
 ```text
 Team:            05-architecture

@@ -14,6 +14,8 @@ No training. Dry run 2 (#869) and T3's router-balance runs (#892, metrics in #89
 | A6, Colab to 800 | 800 | 185 (142 / 43) | 758 | 27.8 (2.15) | 0.82 | 2 [528, 532] | 2 | nan |
 | A7, Colab to 630 | 630 | 180 (144 / 36) | 630 | 27.8 (2.08) | 0.82 | 2 [528, 532] | 2 | nan |
 
+**Caveat (30 Nov):** these runs train 8 unpadded rows per step. The recipe screens (3 packed rows, 6 experts; `jobs/evidence/2026-11-30-recipe-screens/`) clip on every step, with a median gradient norm of about 2 late in the run, so "clipping is mostly early" holds for these runs only (README, section 4).
+
 **Command** (from the repository root, on #892's branch for the T3 metrics; dry run 2's file is `teams/05-architecture/results/dryrun2-1234/metrics.jsonl` on main):
 
 ```
