@@ -68,21 +68,37 @@ From its dataset card, the `source` field is `CODECHEF` 1, `CODEFORCES` 2, `HACK
 exposure** and belong in the exclusion — an earlier revision of this file said AtCoder was "not in `code_contests`",
 which was wrong and would have left 57 % of LiveCodeBench unchecked.
 
-## What to pass
+## What to pass — and one file that cannot be passed
 
-**Two files, both:**
+**Pass this one:**
 
 ```
---exclude-problem-ids  codeforces_exclude_ids.txt  livecodebench_atcoder_contests.txt
+--exclude-problem-ids  codeforces_exclude_ids.txt
 ```
 
-- `codeforces_exclude_ids.txt` covers `open-r1/codeforces` (468) plus the 9 LiveCodeBench Codeforces ids, in all
-  three key forms.
-- `livecodebench_atcoder_contests.txt` lists the **114 AtCoder contest ids** behind the 602 AtCoder items. `code_contests`
-  rows do not carry a Codeforces-style `<contest><index>` key for AtCoder problems, so the exclusion has to be by
-  **contest id**, and the file is the list of them.
+`codeforces_exclude_ids.txt` covers `open-r1/codeforces` (468) plus the 9 LiveCodeBench Codeforces ids, in all three
+key forms `_problem_keys()` builds.
 
-**The 444 LeetCode ids need no exclusion** — `code_contests` contains no LeetCode problem, so no row can match.
+**`livecodebench_atcoder_contests.txt` cannot be used with `--exclude-problem-ids`, and this is checked, not assumed.**
+
+`_problem_keys()` in `build_code_topup.py:212-220` builds only the task id and, when both are present,
+`{cf_contest_id}{cf_index}`, `{cf_contest_id}/{cf_index}`, `{cf_contest_id}_{cf_index}`. **Every AtCoder row in
+`code_contests` has `cf_contest_id = 0` and `cf_index = ''`** (verified: 137 of 137 AtCoder rows in 4 of the 39 train
+parquets), so those three forms collapse to nothing and the only key left is the task id. An id of the form
+`abc301` can therefore never match, and passing the file would remove **0 rows while looking like coverage**.
+
+Measured overlap, so the number is on record rather than predicted:
+
+| Check | Result |
+|---|---:|
+| AtCoder rows in `code_contests` (4 of 39 train parquets) | 137 |
+| Of those, whose task name matches one of LiveCodeBench's 114 contests | **0** |
+
+**So AtCoder is covered by the fingerprint check, not by an id exclusion.** That is the honest position: F2's
+`livecodebench` set holds hashes for all 602 AtCoder items and finds them in text; the id list cannot, because
+`code_contests` does not carry an AtCoder problem id in a form the builder can match.
+
+**The 444 LeetCode ids need no exclusion at all** — `code_contests` contains no LeetCode problem, so no row can match.
 
 ## Reproduction
 
