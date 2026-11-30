@@ -157,14 +157,15 @@ and 1.5–2 B on the active count.
 | 8 × 80 GB node, full ZeRO-3 | ✅ 50 GB/GPU | ✅ 70 GB/GPU with offload | Team 7 |
 | Optimizer state offload to host | not needed | **required, 394 GB RAM, and only with bf16 weights+grads** | **unowned** — Team 7's own Lab 5 split lists "Memory budget + fit more (design 1, 2)" as *open, Suresh to assign* (28 Nov 12:03). No dtype decision exists yet. |
 | Expert count divisible by 8 | ✅ 16/GPU | ✅ 32/GPU | arithmetic |
-| KV cache at 2,048 context | **2 × 4 × 128 × 32 layers = 32,768 values/token = 64 KB/token in bf16** | larger (8 KV heads) | Team 9 (memory budget) |
+| KV cache at 2,048 context | **A1: 2 × 4 KV × 128 × 32 layers = 32,768 values/token (64 KB bf16)**; **B3: 2 × 8 KV × 128 × 40 layers = 81,920 values/token (160 KB bf16)** — values per token across all layers | B3 is 2.5× A1 | Team 9 (memory budget) |
 | Packed-row format with document mask | needed by both | needed by both | Team 5 task 1 (Deepjyoti) |
 | Token count from corpus-v1 | still unknown | still unknown | Team 1 |
 
 **Note on KV:** the figures above are parameter counts, not decode cost. GQA 24/4 at `d=3072` stores
 `2 × 4 × 128 = 1,024` elements per token per layer (same as Qwen3-30B), so (a) has no KV disadvantage versus
-the reference. (b) at **32 Q / 8 KV** stores 2×4×128 values per token; at 64/8 head dim would be 64 and the cache
-would double — acceptable at 40 layers, but the long-context claim must
+the reference. (b) is **32 Q / 8 KV at head dim 128**, so it stores **2 × 8 × 128 = 2,048 values per token per layer**
+— 81,920 across 40 layers, 160 KB per token in bf16. At `n_head=64` the head dim would be 64, so the per-layer cache
+would **halve**, not double. The long-context claim must
 be checked against it.
 
 ---
