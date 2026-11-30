@@ -146,7 +146,53 @@ What this shows:
 
 ### The proposed test to TSAI's protocol
 
-For TSAI's proxy runs, not a job file: a model of 49M to 100M parameters (T4's 82M model), 4 &times; 2,048 against 2 &times; 4,096 (the same tokens per step), optionally #825's fallback (2,048 then 4,096) as a third arm; 100M real tokens; seeds 1234 and 1235; held-out bits per byte on the same bytes **scored at the same windows** (2,048 and 4,096), real tokens per second and peak memory; plus #825's distant-fact test, the one way to show a gain from 4,096 (held-out bits per byte barely tests long context: only 15 held-out documents reach 4,096). About 12 GPU hours per run on the team GPU.
+For TSAI's proxy runs, not a job file. Each arm makes one change from the control (TSAI's rule), at the same tokens per step:
+
+| Arm | Length | Why |
+|---|---|---|
+| 1. Control | 2,048 throughout (4 rows) | Today's length |
+| 2. **Proposed** | **4,096 from the start** (2 rows) | This plan |
+| 3. #825's plan | 2,048 for the first 80%, then 4,096 (Team 6's `stages`) | **Recommended:** the only arm that compares the proposal with the plan it would replace. Early screen on Colab (S24) |
+
+**Setup:** a model of 49M to 100M parameters (T4's 82M model), 100M real tokens, seeds 1234 and 1235 (#825 proposes a third, 1236, for the retention guard). About 12 GPU hours per run on the team GPU: 6 runs for 3 arms and 2 seeds.
+
+**Measures and what each decides:**
+
+| Measure | How | Decides |
+|---|---|---|
+| Held-out bits per byte | At **both** windows, 2,048 and 4,096, on the same bytes; whole file, English, code, Indic (equal weight) and per language | **No worse** (#825's retention guard: each group's increase no larger than the larger within-arm seed spread) |
+| **Distant-fact accuracy** | `distant_fact.py` (below), each model at its supported window, the same items for every arm | **Better**: can the model use a fact more than 2,048 tokens back? |
+| Real tokens per second, peak memory | From the runs' metrics | The cost at proxy size |
+
+**Decision rule (#825, step 5):** 4,096 from the start is supported if (a) it is no worse on held-out text, and (b) on far facts it beats the control with the paired 95% lower bound above zero, while both arms solve near facts well above chance. Against arm 3, the question is only whether starting at 4,096 is at least as good as switching late; if it is, the single stage is simpler and avoids a loader and checkpoint switch.
+
+**What this test answers, and what it does not:**
+
+| Question | Answered by this test? | If not, what is needed |
+|---|---|---|
+| Is 4,096 from the start no worse? | Yes: two seeds give a seed spread to compare against | |
+| Is it better at using long context? | **Only if the models solve near facts.** A 49M to 100M model after 100M tokens may not; then far facts say nothing (#825: check the short version first) | If near facts fail: decide on "no worse and cheap", and test distant facts in the main run's checkpoints and its long-context stage (design task 5b) |
+| From the start, or switch late? | Yes, with arm 3 | |
+| Does it hold at the main-run size? | Partly: still a proxy | A judgment from the proxy, then the main run's own held-out and distant-fact checks |
+| What does 4,096 cost on the main run? | **No**: proxy models on any GPU are far from A1's shape | The bf16 check on the team GPU (`jobs/2026-11-30-seq-length-speed.md`, not requested), or the step time of the main run's first steps, against the estimate (+7% to +14% for A1) |
+| Long-context quality beyond 4,096 | No | Design task 5b (Stage C) |
+
+### The distant-fact scorer
+
+`distant_fact.py` builds #825's step-4 test and scores any trainer checkpoint with it (built 30 Nov; `tests/test_distant_fact.py`).
+
+- **An item** is one long text: held-out filler (never trained on), a fact ("Note: the locker code for Asha is 4817."), more filler, then a question that ends where the code should follow ("... the locker code for Asha is"). The model scores 10 candidate codes; it is right when the true code gets the highest log-probability. Chance is 10%.
+- **Distance bins** from the fact to the question: **near** 64 to 256 tokens (the short version every model must solve first), **mid** 1,024 to 1,536 (inside 2,048), **far** 2,560 to 3,584 (beyond 2,048, inside 4,096). The longest item is 3,748 tokens with the p1536 tokenizer.
+- **Control:** the same text with the fact replaced by filler of the same length ("removed"): accuracy should stay at chance; above chance means the model guesses from something else.
+- **Languages:** English and Hindi (#825: English and native-script Indic), 100 items per language, bin and condition by default (1,200 items), drawn with a fixed seed so every arm is scored on the same items.
+- **Each model at its supported window:** the text is cut from the left to the window. A 2,048 model cannot see a far fact; the scorer reports how many facts were visible.
+- **Comparison:** `compare` gives each group's paired difference with a 95% bootstrap interval, the rule above.
+- **Checked:** unit tests (items, fact position and distance, the control, what each window keeps, batched scores equal one row at a time, the comparison); end to end on CPU with the p1536 tokenizer and a small checkpoint. Not yet run on a trained model: our 500-step runs are too short to expect near facts solved.
+
+```
+python teams/05-architecture/lab5/sequence_length/distant_fact.py score <run dir> 4096 <tokenizer.json> teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz teams/05-architecture/heldout_v1/data/heldout_v1.jsonl teams/05-architecture/heldout_v1/data/heldout_v1_sources.jsonl --device cuda --out arm2.json
+python teams/05-architecture/lab5/sequence_length/distant_fact.py compare arm1.json arm2.json
+```
 ---
 
 ## Speed-ups: TST first
@@ -193,6 +239,14 @@ Peng, Gigant, Quesnelle (Nous Research), "Efficient Pre-Training with Token Supe
 ### No TST run before Wed
 
 The plan was a Kaggle run of T4's control against TST in the paper's form. Our trainer's TST (`harness/week2/tst.py`) is TSAI's recipe: it bags the same window (the same data per step, less compute, power weights at s = 6), and TSAI found no gain with it on KE2. The paper's form needs a trainer change first: packed rows with TST (refused today) and 4&times; the tokens per step in its phase. So TST stays a costed proposal (above); testing it is for TSAI's proxy runs, with the change listed in [What TST costs and needs](#what-tst-costs-and-needs).
+
+**A small test of the paper's form, in a separate PR (linked here when opened).** Control against TST as the paper runs it: bags of 4, plain average, the first 30% of steps at 4&times; the tokens per step (the same compute per step), on T4's 82M model with unpacked rows in both arms (packing with TST is a main-run fix, not needed for a fair small test). Trainer changes it needs: a plain-average option, and 4&times; the rows while TST is on. An early screen, like the others. If it shows a gain, the next steps are:
+
+1. **TSAI's protocol test:** control against the paper's TST at equal compute on a 49M to 100M model, 100M tokens, 2 seeds, also recording the tokens each arm uses (about 1.9&times; with TST).
+2. **The data check:** TST trades data for compute. Use it only if Stage 1 has the tokens to spare (Data A, #959); if tokens are scarce, the paper's output-only form needs no extra data.
+3. **The main-run setup:** packed rows with TST (Team 5's trainer, Team 6's option 1); a first loader stage at 4&times; the tokens per step (Team 6); resuming inside the TST phase (Team 7); expert balance during the TST phase (T3's settings).
+4. **Evaluation:** training loss during the TST phase is not comparable; the gates (#951) and held-out checks apply after it ends; expect a short loss jump at the switch.
+5. **Settings and decision:** bags of 4, plain average, the first 30% of steps; TSAI decides; then the main-run config.
 
 ---
 
@@ -243,11 +297,12 @@ Papers: Peng, Gigant and Quesnelle (TST, arXiv 2605.06546); Li, Zhang and He (se
 python teams/05-architecture/lab5/sequence_length/seq_numbers.py
 python -m pytest -q teams/05-architecture/tests/test_seq_length_numbers.py
 python teams/05-architecture/lab5/sequence_length/speed_check.py <2,048 run>/metrics.jsonl <4,096 run>/metrics.jsonl
+python -m pytest -q teams/05-architecture/tests/test_distant_fact.py
 ```
 
 ## What this cannot tell
 
-- Whether 4,096 trains a **better** model: the plan argues the cost is small and follows published practice; #825's distant-fact test (its step 4) is the way to show the gain.
+- Whether 4,096 trains a **better** model: the plan argues the cost is small and follows published practice; #825's distant-fact test (its step 4, now built: `distant_fact.py`) is the way to show the gain, in the proposed test above, if the proxy models solve near facts.
 - The main-run model's real speed: A1 cannot run in today's trainer; the T4 runs measure small models in fp32, and the estimate carries them to A1. The team GPU in bf16 is not measured.
 - **Held-out bits per byte depends on the window.** The trainer cuts held-out text into windows of its own training length, so a model trained at 4,096 is scored with more context; comparisons (with dry run 2, a baseline, a gate) must score at the same window. Team 9's scorer and Stephen's gates (#951) must follow.
 - TST at the main-run size, and whether Stage 1 is limited by compute or by data.
