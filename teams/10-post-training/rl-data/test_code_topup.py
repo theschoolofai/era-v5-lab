@@ -85,6 +85,18 @@ def test_plain_task_passes_the_screen():
     (PROBLEM + "\nThere are 105 items in the shop.", None),
     (PROBLEM + "\nThe string consists of lowercase letters.", None),
     (PROBLEM + "\nThe absolute or relative error must not exceed 10^{-6}.", "needs_numeric_tolerance"),
+    # Bounds given in words, before the examples.
+    (PROBLEM.replace("Two integers a and b.", "Two integers. The length doesn't exceed 105."), "broken_exponent"),
+    (PROBLEM.replace("Two integers a and b.", "A string of 1 to 106 letters."), "broken_exponent"),
+    (PROBLEM.replace("Two integers a and b.", "Two integers, strictly less than 230."), "broken_exponent"),
+    (PROBLEM.replace("Two integers a and b.", "Two integers (0 ≤ a, b ≤ 264 - 1)."), "broken_exponent"),
+    (PROBLEM.replace("Two integers a and b.", "Two integers (1 ≤ n < 10100000)."), "broken_exponent"),
+    (PROBLEM.replace("Two integers a and b.", "Two integers up to a googol, 10100."), "broken_exponent"),
+    (PROBLEM.replace("Two integers a and b.", "Two integers (1 ≤ n ≤ 10100 000)."), "broken_exponent"),
+    (PROBLEM.replace("Two integers a and b.", "Two integers (1 ≤ n ≤ 100000), such as 10100."), None),
+    (PROBLEM.replace("Two integers a and b.", "Two integers, at most 250, one of them 1,105 or 105.5."), None),
+    (PROBLEM.replace("One integer.", "One integer modulo 998 244 353."), None),
+    (PROBLEM + "\n\nNote\n\nTheir sum is 105.", None),
 ])
 def test_statement_rules(problem, expected):
     assert reason(problem) == expected
@@ -358,6 +370,10 @@ def test_verify_then_build_give_the_same_bytes(tmp_path, monkeypatch, pinned_doc
         topup.main(rebuild)
     ids.write_text("cc-codeforces-2\n")
     with pytest.raises(ValueError, match="id list|id file"):
+        topup.main(rebuild)
+    del manifest["ids_file_sha256"]  # the id file check cannot be skipped by leaving the field out
+    (tmp_path / "m.json").write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="no ids_file_sha256"):
         topup.main(rebuild)
 
 
