@@ -29,10 +29,32 @@ from week2.team7_checkpoints import CheckpointProgress
 BOS, PAD, VOCAB = 0, 1, 31
 
 
+SHARDS = {"en-a-train-000000": "1" * 64, "en-a-train-000001": "2" * 64}
+
+
+def shard_list_sha256(shards):
+    """Team 6's manifest and Data A's shard_list_sha256: sha256 of the sorted `<payload_sha256>  <shard_id>` lines."""
+    return hashlib.sha256("".join(f"{sha}  {sid}\n" for sid, sha in sorted(shards.items())).encode()).hexdigest()
+
+
+def leak_summary(train=SHARDS, passed=True, pairs=0, validation_shards=2, list_hash=True):
+    """Data A's leak_summary.json, cut to the fields the trainer reads."""
+    return {
+        "passed": passed,
+        "settings": {"code_sha256": "c" * 64},
+        "sets": {"train": {"shard_list_sha256": shard_list_sha256(train) if list_hash else "x" * 64, "shards": len(train)},
+                 "validation": {"shard_list_sha256": "v" * 64, "shards": validation_shards}},
+        "leaks": {"pairs": pairs},
+        "shards": {sid: {"set": "train", "payload_sha256": sha} for sid, sha in train.items()},
+    }
+
+
 class StandInLoader:
     """MixtureLoader's interface; batch n depends only on n, as Team 6's global ledger does."""
 
     config_sha256 = "stand-in"
+    manifest = shard_list_sha256(SHARDS)
+    tables = {"en-a": SimpleNamespace(shards=[SimpleNamespace(shard_id=s, payload_sha256=h) for s, h in SHARDS.items()])}
 
     def __init__(self, rows, seq_len):
         self.rows, self.seq_len, self.position = rows, seq_len, 0
@@ -154,10 +176,12 @@ class TrainerTests(unittest.TestCase):
             root = Path(temp)
             val = root / "val.jsonl"
             val.write_text('{"text":"bbbb"}\n', encoding="utf8")
+            leak = root / "leak_summary.json"
+            leak.write_text(json.dumps(leak_summary()), encoding="utf8")
             common = [
                 "train_week2.py", "--config", "fixture.yaml", "--tokenizer", "fixture.json",
                 "--byte-table", "fixture.npz", "--mixture-config", "mixture.yaml", "--heldout-data", str(val),
-                "--smoke", "--smoke-steps", "6", "--smoke-batch-size", "2",
+                "--leak-check", str(leak), "--smoke", "--smoke-steps", "6", "--smoke-batch-size", "2",
             ]
             committed = ["--checkpoint-store", str(root / "store"), "--run-id", "mix"]
 
@@ -184,6 +208,10 @@ class TrainerTests(unittest.TestCase):
             self.assertEqual((resumed / "losses.txt").read_bytes(), (straight / "losses.txt").read_bytes())
             manifest = json.loads((straight / "manifest.json").read_text())
             self.assertEqual(manifest["batch_source"]["config_sha256"], "stand-in")
+            self.assertEqual(manifest["batch_source"]["shard_manifest_sha256"], StandInLoader.manifest)
+            record = manifest["batch_source"]["leak_check"]
+            self.assertEqual(record["sha256"], hashlib.sha256(leak.read_bytes()).hexdigest())
+            self.assertEqual((record["pairs"], record["validation_shards"]), (0, 2))
             self.assertIsNone(manifest["train_documents"])
 
     def test_mixture_needs_packed_rows_and_one_data_source(self):
@@ -221,6 +249,57 @@ class TrainerTests(unittest.TestCase):
         ):
             train_week2.main()
         self.assertEqual(failure.exception.code, 2)
+
+
+class LeakCheckTests(unittest.TestCase):
+    """TSAI's review of #1006: with the loader, a leak check covering its shards is required (held-out guard)."""
+
+    def test_a_check_covering_the_loaders_shards_passes(self):
+        manifest = shard_list_sha256(SHARDS)
+        self.assertEqual(mixture_source.check_leak_summary(leak_summary(), SHARDS, manifest), [])
+        # a loader reading a subset: covered shard by shard, though the list hashes differ
+        bigger = {**SHARDS, "en-b-train-000000": "3" * 64}
+        self.assertEqual(mixture_source.check_leak_summary(leak_summary(train=bigger), SHARDS, manifest), [])
+
+    def test_leaks_missing_shards_or_no_validation_are_refused(self):
+        manifest = shard_list_sha256(SHARDS)
+        cases = {
+            "did not pass": leak_summary(passed=False, pairs=3),
+            "no validation shards": leak_summary(validation_shards=0),
+            "not in the leak check's train set": leak_summary(train={"en-a-train-000000": "1" * 64}, list_hash=False),
+        }
+        for words, summary in cases.items():
+            problems = mixture_source.check_leak_summary(summary, SHARDS, manifest)
+            self.assertTrue(any(words in p for p in problems), (words, problems))
+        changed = leak_summary(train={**SHARDS, "en-a-train-000001": "9" * 64})   # same id, other bytes
+        self.assertTrue(mixture_source.check_leak_summary(changed, SHARDS, manifest))
+        self.assertTrue(mixture_source.check_leak_summary([], SHARDS, manifest))
+
+    def test_the_trainer_refuses_to_start_without_it(self):
+        cfg, byte_rows, _ = fixture()
+        cfg["model"].update(ke_max_pos=byte_rows.shape[1], mtp_weight=0.0)
+        cfg["run"]["pack"] = True
+        artifacts = SimpleNamespace(
+            bytes=byte_rows, lengths=np.ones(len(byte_rows), dtype=np.int16), pos_dim=byte_rows.shape[1],
+            bos_id=BOS, pad_id=PAD, encode=lambda text: [2], identity=lambda: {}, normalize_input=False,
+        )
+        with TemporaryDirectory() as temp:
+            bad = Path(temp) / "leaks.json"
+            bad.write_text(json.dumps(leak_summary(passed=False, pairs=1)), encoding="utf8")
+            base = ["t", "--config", "c", "--tokenizer", "t", "--byte-table", "b", "--heldout-data", "h", "--out", "o",
+                    "--smoke", "--mixture-config", "m"]
+            for extra, words in (([], "needs --leak-check"), (["--leak-check", str(bad)], "did not pass")):
+                with (
+                    patch.object(sys, "argv", base + extra),
+                    patch.object(train_week2, "load_runtime", return_value=cfg),
+                    patch.object(train_week2, "Artifacts", return_value=artifacts),
+                    patch.object(mixture_source, "load_loader", side_effect=lambda path: StandInLoader(1, 8)),
+                    patch("sys.stderr", new_callable=io.StringIO) as err,
+                    self.assertRaises(SystemExit) as failure,
+                ):
+                    train_week2.main()
+                self.assertEqual(failure.exception.code, 2)
+                self.assertIn(words, err.getvalue())
 
 
 @unittest.skipUnless(os.environ.get("G6_MIXTURE_CONFIG"), "set G6_MIXTURE_CONFIG to run on Team 6's real loader")

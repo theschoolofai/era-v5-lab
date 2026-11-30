@@ -7,6 +7,12 @@ same tuple `BatchStream.next()` gives for packed rows, so the training step is u
 Its state is the loader's own `state_dict()` (about 1 KB of JSON, the same on every data-parallel rank), saved in the
 G5 checkpoint through `CheckpointProgress`, so a resume continues the same data stream. `next_batch_id()` is the
 loader's, as Team 7's loader contract asks (#1002: the same id on every rank).
+
+Held-out guard (TSAI's review of #1006, 30 Nov): the trainer's exact-document overlap check reads a JSONL training
+file, so it cannot see the loader's shards. With the loader, the trainer instead needs Data A's leak check
+(`teams/01-data-a/shards/leak_check.py`, its `leak_summary.json`) for the shards it reads: passed, zero leaks, and
+every shard the loader reads in its train set. `check_leak_summary` decides that; the trainer refuses to start
+otherwise and records the result in the manifest next to `batch_source`.
 """
 
 from pathlib import Path
@@ -69,6 +75,52 @@ class MixtureStream:
         """Skip the next k batches (Team 7's Checkpointer calls this on restore after a loss-spike rollback)."""
         self.loader.add_skip(k)
 
+    def shard_manifest(self):
+        """The loader's shard list hash (its `manifest`: sha256 of `<payload_sha256>  <shard_id>` lines, sorted)."""
+        return getattr(self.loader, "manifest", None)
+
+    def shards(self):
+        """{shard_id: payload_sha256} of every shard the loader reads (from its per-pack tables)."""
+        out = {}
+        for table in (getattr(self.loader, "tables", None) or {}).values():
+            for s in table.shards:
+                out[s.shard_id] = s.payload_sha256
+        return out
+
     def identity(self):
         """What fixes the batches: the loader's config hash (seed, stages, weights, packing, ids)."""
         return getattr(self.loader, "config_sha256", None)
+
+
+def check_leak_summary(summary, shards, manifest):
+    """Problems that stop a run on these shards, from Data A's leak_summary.json; [] when it covers them.
+
+    Covered means: the check passed with zero leaking pairs; it compared against at least one validation shard; and
+    every shard the loader reads is in its train set with the same payload sha256 (the whole list at once when the
+    train set's shard_list_sha256 equals the loader's manifest, else shard by shard, for a loader reading a subset).
+    """
+    problems = []
+    if not isinstance(summary, dict):
+        return ["the leak check is not a JSON object (expected Data A's leak_summary.json)"]
+    leaks = summary.get("leaks") or {}
+    if summary.get("passed") is not True or leaks.get("pairs") != 0:
+        problems.append(f"the leak check did not pass (passed={summary.get('passed')!r}, pairs={leaks.get('pairs')!r})")
+    sets = summary.get("sets") or {}
+    train, validation = sets.get("train") or {}, sets.get("validation") or {}
+    if not validation.get("shards"):
+        problems.append("the leak check compared against no validation shards")
+    if not shards and not manifest:
+        problems.append("the loader reports no shards to check")
+        return problems
+    if manifest and train.get("shard_list_sha256") == manifest:
+        return problems
+    listed = summary.get("shards") or {}
+    missing = sorted(sid for sid, sha in shards.items()
+                     if (listed.get(sid) or {}).get("set") != "train" or (listed.get(sid) or {}).get("payload_sha256") != sha)
+    if not shards:
+        problems.append(f"the leak check's train set ({train.get('shard_list_sha256')}) is not the loader's shard list ({manifest})")
+    elif missing:
+        problems.append(f"{len(missing)} of the loader's {len(shards)} shards are not in the leak check's train set "
+                        f"(first: {missing[0]})")
+    return problems
+

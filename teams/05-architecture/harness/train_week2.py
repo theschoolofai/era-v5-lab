@@ -195,7 +195,13 @@ def main():
         "--mixture-config",
         type=Path,
         help="Team 6's mixture loader config (#991, dataio.mixture) as the batch source instead of --train-data; "
-        "needs run.pack (its rows are #890's packed format)",
+        "needs run.pack (its rows are #890's packed format) and --leak-check",
+    )
+    p.add_argument(
+        "--leak-check",
+        type=Path,
+        help="With --mixture-config: Data A's leak_summary.json (teams/01-data-a/shards/leak_check.py) covering the "
+        "loader's shards against the validation shards; the run refuses to start without it (TSAI's #1006 review)",
     )
     p.add_argument(
         "--runtime",
@@ -396,6 +402,7 @@ def main():
     if artifacts.pos_dim != cfg["model"]["ke_max_pos"]:
         p.error("Byte-table P differs from model config")
     mixture = None
+    leak_record = None
     if args.mixture_config is not None:
         # Team 6's loader (#991) gives #890's packed rows; the trainer reads them as it reads its own packed rows.
         if not cfg["run"].get("pack", False):
@@ -411,8 +418,32 @@ def main():
             )
         except (RuntimeError, ValueError) as error:
             p.error(f"--mixture-config: {error}")
-        train_hash = "mixture:" + str(mixture.identity())
+        # Held-out guard (TSAI's review of #1006): the exact-document overlap check below reads a JSONL file and
+        # cannot see shards, so a leak check that covers the loader's shards is required instead.
+        if args.leak_check is None:
+            p.error("--mixture-config needs --leak-check: Data A's leak_summary.json covering these shards "
+                    "(teams/01-data-a/shards/leak_check.py)")
+        try:
+            summary = json.loads(args.leak_check.read_text(encoding="utf8"))
+        except (OSError, ValueError) as error:
+            p.error(f"--leak-check: {error}")
+        problems = mixture_source.check_leak_summary(summary, mixture.shards(), mixture.shard_manifest())
+        if problems:
+            p.error("--leak-check: " + "; ".join(problems))
+        sets = summary.get("sets") or {}
+        leak_record = {
+            "path": str(args.leak_check),
+            "sha256": sha256(args.leak_check),
+            "train_shard_list_sha256": (sets.get("train") or {}).get("shard_list_sha256"),
+            "validation_shard_list_sha256": (sets.get("validation") or {}).get("shard_list_sha256"),
+            "validation_shards": (sets.get("validation") or {}).get("shards"),
+            "pairs": summary["leaks"]["pairs"],
+            "code_sha256": (summary.get("settings") or {}).get("code_sha256"),
+        }
+        train_hash = "mixture:" + str(mixture.identity()) + ":" + str(mixture.shard_manifest())
     else:
+        if args.leak_check is not None:
+            p.error("--leak-check applies to --mixture-config only (a JSONL training file gets the exact overlap check)")
         train_hash = sha256(args.train_data)
     heldout_hash = sha256(args.heldout_data)
     if train_hash == heldout_hash:
@@ -425,8 +456,8 @@ def main():
         train_eos = getattr(artifacts, "eos_id", None)
         if train_eos is None:
             p.error("run.pack needs the tokenizer's end-of-document token <|endoftext|>")
-    # With the mixture loader the batches come from shard-v1 shards; held-out decontamination is then the
-    # shard owners' check (Data A, Team 9), not this exact-document check.
+    # With the mixture loader the batches come from shard-v1 shards, which this exact-document check cannot read;
+    # --leak-check (Data A's leak check over those shards, checked above) guards held-out text instead.
     train = None if mixture is not None else DocumentWindows(
         args.train_data, artifacts, cfg["model"]["block_size"], eos_id=train_eos
     )
@@ -517,6 +548,9 @@ def main():
         "smoke": args.smoke,
         "consolidate_step_checks": args.consolidate_step_checks,
     }
+    if leak_record is not None:
+        # Only loader runs carry it, so a JSONL run's identity (and its checkpoints) stay as before.
+        identity["leak_check_sha256"] = leak_record["sha256"]
     if artifacts.normalize_input:
         identity["bpb_policy"] = (
             f"original UTF-8 bytes, with {args.tokenizer_release} tokenizer normalization"
@@ -561,7 +595,8 @@ def main():
         "token_budget_note": "Input positions include right padding; scored tokens/bytes reported separately",
         "train_documents": None if train is None else train.document_count,
         "batch_source": (
-            {"mixture_config": str(args.mixture_config), "config_sha256": mixture.identity()}
+            {"mixture_config": str(args.mixture_config), "config_sha256": mixture.identity(),
+             "shard_manifest_sha256": mixture.shard_manifest(), "leak_check": leak_record}
             if mixture is not None else "train_data"
         ),
         "heldout_documents": val.document_count,
