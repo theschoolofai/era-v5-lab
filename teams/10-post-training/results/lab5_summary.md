@@ -30,6 +30,7 @@ Status at Mon 30 Nov 2026, 21:00 IST. Gate 5 100% is due Wed 2 Dec, 7:00 AM IST.
 | TSAI-3 | Store the code top-up pool `402956d1…` (tasks `65f3a345…`, ids `d84acf08…`) | TSAI | T9-2, RL training on the top-up |
 | TSAI-4 | Stage `xLAM-60k` without the 184 rows flagged by fingerprints v3 (`#1068`) | TSAI, Team 1 | Tool-use SFT share |
 | TSAI-5 | Rulings on the open `#1039` rows and on `sft-indic-assameseqa-author` | TSAI | Indic SFT pool |
+| G10-e | TSAI follow-up on `#1108`: route the `sft_g5.py` resume state through Team 7's Checkpointer. Probe (1 Dec, local): saving the hybrid-Muon pair (Muon + AdamW) as a list commits; restore stops at Team 7's own checks (`no usable checkpoint: every committed checkpoint failed its checks`), and Team 10's loader state has no `load_state_dict` yet | Team 10 with Team 7 | Restartable SFT through the production checkpointer |
 | G10-d | SFT decontamination rerun with fingerprints v3: 19 sets in one pass, after `#909` merges (decision on `#1017`, `docs/sft_v3_rerun_plan_v1.md`); OCR-2's 69,690 held rows (Codeforces train rows not yet joined) released through an amended TSAI OCR-2 pack job (`#565`), the only job on the access list for the Codeforces test read; Team 10 first adds the join from the train split at `fbe3f6e9` to `sft/run_ocr2.py` | Team 10; TSAI for the OCR-2 part | Final SFT mix shares |
 | T9-1 | `#1043` Step 2: verify the two benchmark-derived Indic sets are out of the SFT outputs | Team 9 | Closing `#1043` |
 | T9-2 | v3 check on the stored top-up pool (0 flagged) | Team 9 | RL training on the top-up |
@@ -37,7 +38,7 @@ Status at Mon 30 Nov 2026, 21:00 IST. Gate 5 100% is due Wed 2 Dec, 7:00 AM IST.
 | T8-1 | Written confirmation of the six new metrics-feed fields | Team 8 | D3 dashboard panels |
 | T2-1..3 | `te` F1/F6; templates and readers for `kn, mr, gu, ml, or, pa` | Team 2 | Indic RL coverage |
 | G10-a | Model-card text for Team 11 (Intended use, Post-training, Alignment, licence paragraph under the 28 Nov rule) | Team 10 | Team 11 `#1053` |
-| G10-c | **Done** (`saitej123/era-v5-lab#219`): trainer defect B3 (`capstone/sft_g5.py` mid-run resume), TSAI follow-up on `#1092`: `--save-every` added; a run killed mid-run and resumed on the CPU stand-in matches the uninterrupted run in every loss and in the saved model's sha256, and the test fails when the restore is removed (`capstone/test_sft_g5_resume.py`), also on CUDA (RTX 5070 Ti: full, full + Muon, LoRA, DT, DT + Muon resume bit-equal, `test_crash_and_resume_equals_uninterrupted_on_cuda`) | Team 10 | Restartable SFT at the production scale TSAI sets |
+| G10-c | **Done** (`#1108`, `d9c85f4e`; fork `#219`): trainer defect B3 (`capstone/sft_g5.py` mid-run resume), TSAI follow-up on `#1092`: `--save-every` added; a run killed mid-run and resumed on the CPU stand-in matches the uninterrupted run in every loss and in the saved model's sha256, and the test fails when the restore is removed (`capstone/test_sft_g5_resume.py`), also on CUDA (RTX 5070 Ti: full, full + Muon, LoRA, DT, DT + Muon resume bit-equal, `test_crash_and_resume_equals_uninterrupted_on_cuda`) | Team 10 | Restartable SFT at the production scale TSAI sets |
 
 ## 3. TSAI rulings recorded here
 
