@@ -1,6 +1,8 @@
-# Sequence length (T2): how much slower is a token at 4,096 than at 2,048, with packed rows?
+# Sequence length (T2): how much slower is a token at 4,096 than at 2,048, with packed rows? (NOT REQUESTED)
 
-REQUEST FOR LEAD/TSAI REVIEW. No lead approval and no run result is claimed.
+**NOT REQUESTED (30 Nov).** TSAI does not fund GPU runs for these questions (05 Architecture, 30 Nov) and a request may be at most 60 minutes with a Run ID, Devices and what stops a stuck step; the Kaggle T4 measurements are in the README. Kept as the written plan of a bf16 measurement on the team GPU.
+
+No lead approval and no run result is claimed.
 
 ```text
 Team:            05-architecture

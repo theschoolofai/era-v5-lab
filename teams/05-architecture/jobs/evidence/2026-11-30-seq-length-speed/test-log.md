@@ -30,3 +30,17 @@ PYTHONPATH=teams/07-infrastructure python teams/05-architecture/harness/train_we
 
 - `tests/test_seq_length_numbers.py`: 3 passed (the quoted numbers; the cost estimates for design A1, +7.3% to +13.6%, and for dry run 2's model, +16.0% to +27.5%).
 - Team 5 suite on this branch after merging #890's branch: 335 passed, 12 skipped, 1 failed. The failure, `test_week2_kas_terms.py::test_confirmed_parameter_names_are_grouped_with_the_output_head`, fails the same way on main and is fixed in #919.
+
+## 2. Kaggle T4s, 30 Nov: the speed check, two attempts
+
+Notebook `t2_speed_check_kaggle.ipynb` (two T4s side by side, two rounds with the GPUs swapped): dry run 2's model (176.4M), packed rows, the arm files `speed_2048.yaml` and `speed_4096.yaml` with `run.dtype: fp32`, 200 steps of dry run 2's 1,221-step schedule (`--smoke --smoke-steps 1221 --stop-after 200`), seed 1234, held-out evaluation at step 0 only. Real tokens per second from step 21 (`speed_check.rate`). Metrics and logs: `kaggle-30nov/attempt1/` (commit 1b62d5f4) and `kaggle-30nov/attempt2/` (commit 85d9b5bd, `run.head_chunk: 1024` in both arms, `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`).
+
+| Attempt | Run | Result |
+|---|---|---|
+| 1 | 2,048, GPU 0 / GPU 1 | 1,279 / 1,163 real tokens per second (6.32 / 6.95 s per step), 180 timed steps each |
+| 1 | 4,096, both rounds | out of memory at step 1, in the KAS v2 head (`torch.OutOfMemoryError ... Tried to allocate 2.00 GiB ... 13.88 GiB memory in use`) |
+| 2 | 2,048, GPU 0 / GPU 1 | 1,034 / 1,050 real tokens per second (7.81 / 7.70 s per step) |
+| 2 | 4,096, both rounds | out of memory at step 1, in the head's first pieces (`Tried to allocate 512.00 MiB ... 14.10 GiB memory in use`) |
+
+No slowdown is measured from these: the 4,096 side never trained. Run A measures it on T4's 82M model.
+

@@ -1,0 +1,35 @@
+Traceback (most recent call last):
+  File "/kaggle/temp/era-v5-lab/teams/05-architecture/harness/train_week2.py", line 969, in <module>
+    main()
+    ~~~~^^
+  File "/kaggle/temp/era-v5-lab/teams/05-architecture/harness/train_week2.py", line 765, in main
+    ntp = scored_ntp_loss(model, tx, ty, segments) / count
+          ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/kaggle/temp/era-v5-lab/teams/05-architecture/harness/train_week2.py", line 55, in scored_ntp_loss
+    return token_nll(model.head(hidden[scored]), targets[scored]).sum()
+                     ~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1779, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1790, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "/kaggle/temp/era-v5-lab/teams/05-architecture/harness/week2/kas_v2.py", line 132, in forward
+    scores = F.embedding_bag(
+             ~~~~~~~~~~~~~~~^
+        self.indices, byte_scores.flatten(1).t().contiguous(), self.offsets,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        mode="sum", per_sample_weights=self.scales.to(h.dtype), include_last_offset=True,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ).t()
+    ^
+  File "/usr/local/lib/python3.13/dist-packages/torch/nn/functional.py", line 2774, in embedding_bag
+    ret, _, _, _ = torch.embedding_bag(
+                   ~~~~~~~~~~~~~~~~~~~^
+        weight,
+        ^^^^^^^
+    ...<7 lines>...
+        padding_idx,
+        ^^^^^^^^^^^^
+    )
+    ^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB. GPU 0 has a total capacity of 14.56 GiB of which 696.81 MiB is free. Including non-PyTorch memory, this process has 13.88 GiB memory in use. Of the allocated memory 13.65 GiB is allocated by PyTorch, and 79.33 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
