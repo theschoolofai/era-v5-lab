@@ -3,20 +3,26 @@
 TSAI asked for this check in the review of #1053: every hash in a team's `lab5_evidence.md` resolves to a commit
 on main, or to the head of the pull request named in the same table cell.
 
-What counts as a hash: inline code of 7 to 40 hex characters with at least one letter, such as `3dafa047`. Inline
-code right after "sha256" (or "sha1", "md5", "set_sha256") is a file hash, and inline code right after "version"
-is a notebook or package version. Neither is a commit, so both are skipped. Each
-table cell is checked on its own. A line outside a table counts as one cell.
+What counts as a hash: inline code of 7 to 40 hex characters, such as `3dafa047`. Inline code right after "sha256"
+(or "sha1", "md5", "set_sha256") is a file hash, and inline code right after "version" is a notebook or package
+version. Neither is a commit, so both are skipped. Each table cell is checked on its own. A line outside a table
+counts as one cell.
+
+A short hash can be all digits, such as `1234567`. Such a value is checked like any other hash. Only when it is not
+a commit at all is it skipped, as it is then a number, such as a date. The summary line counts these skips.
 
 Each hash gets one result:
-  main     the commit is on main
-  pr-head  the commit is the head of a pull request named in the same cell (#1097, or a /pull/1097 link)
-  pr-old   the commit is in a pull request named in the same cell, but that pull request has moved on   (error)
-  unknown  none of the above                                                                           (error)
+  main       the commit is on main
+  pr-head    the commit is the head of an open pull request named in the same cell (#1097, or a /pull/1097 link)
+  pr-merged  the commit is the head of a named pull request that has merged, but it is not on main, as after a
+             squash merge. The error names the merge commit to cite                                      (error)
+  pr-old     the commit is in a named pull request, but that pull request has moved on or merged         (error)
+  unknown    none of the above                                                                           (error)
+  skipped    all digits, and not a commit: a number, not a hash
 
 Usage:
     python check_evidence_hashes.py [file ...] [--main-ref upstream/main] [--repo theschoolofai/era-v5-lab] [--all]
-With no file, it checks every teams/*/lab5_evidence.md under the current folder. --all prints every hash, not only
+With no file, it checks every lab5_evidence.md under teams/, at any depth. --all prints every hash, not only
 the errors. Run it from the repository root, with main fetched: it uses git for main, and the GitHub API for the
 heads of pull requests. The token comes from GITHUB_TOKEN or GH_TOKEN, or from `gh auth token`. Without one, the
 API still answers, with a lower rate limit.
@@ -35,6 +41,7 @@ import urllib.request
 
 HASH = re.compile(r"`([0-9a-fA-F]{7,40})`")
 SKIP_AFTER = ("sha256", "sha1", "md5", "set_sha256", "version")
+ERRORS = ("pr-merged", "pr-old", "unknown")
 PR_REF = re.compile(r"(?:/pull/|#)(\d+)\b")
 
 
@@ -47,27 +54,35 @@ def cells(line):
 
 
 def find_hashes(text):
-    """Yield (line number, hash, pull requests named in the same cell) for each commit hash in the text."""
+    """Yield (line number, hash, pull requests named in the same cell, all digits) for each hash in the text."""
     for number, line in enumerate(text.splitlines(), start=1):
         for cell in cells(line):
             prs = sorted({int(n) for n in PR_REF.findall(cell)})
             for match in HASH.finditer(cell):
                 value = match.group(1).lower()
-                if not re.search(r"[a-f]", value):
-                    continue
                 before = cell[:match.start()].rstrip().lower()
                 if before.endswith(SKIP_AFTER):
                     continue
-                yield number, value, prs
+                yield number, value, prs, value.isdigit()
 
 
-def classify(value, prs, on_main, pr_head, pr_commits, pr_merge=lambda pr: None):
+def classify(value, prs, on_main, pr_head, pr_commits, pr_merge=lambda pr: None, digits=False):
     """Return (result, detail) for one hash. The functions are passed in so that tests need no git or API."""
+    result, detail = _classify(value, prs, on_main, pr_head, pr_commits, pr_merge)
+    if digits and result == "unknown":
+        return "skipped", "all digits, and not a commit"
+    return result, detail
+
+
+def _classify(value, prs, on_main, pr_head, pr_commits, pr_merge):
     if on_main(value):
         return "main", ""
     for pr in prs:
         head = pr_head(pr)
         if head and head.startswith(value):
+            merged = pr_merge(pr)
+            if merged:
+                return "pr-merged", f"the head of #{pr}, which merged as `{merged[:8]}`: cite that commit"
             return "pr-head", f"#{pr}"
     for pr in prs:
         if any(sha.startswith(value) for sha in pr_commits(pr)):
@@ -160,7 +175,7 @@ def main(argv=None):
     parser.add_argument("--all", action="store_true", help="print every hash, not only the errors")
     args = parser.parse_args(argv)
 
-    files = args.files or sorted(glob.glob(os.path.join("teams", "*", "lab5_evidence.md")))
+    files = args.files or sorted(glob.glob(os.path.join("teams", "**", "lab5_evidence.md"), recursive=True))
     if not files:
         print("error: no evidence file found. Run from the repository root, or name the files.")
         return 2
@@ -170,7 +185,7 @@ def main(argv=None):
         return 2
     github = GitHub(args.repo)
 
-    total = errors = 0
+    total = errors = skipped = 0
     for path in files:
         try:
             with open(path, encoding="utf-8") as handle:
@@ -179,15 +194,19 @@ def main(argv=None):
             print(f"{path}: error: cannot read the file ({error})")
             errors += 1
             continue
-        for number, value, prs in find_hashes(text):
-            total += 1
-            result, detail = classify(value, prs, git.on_main, github.pr_head, github.pr_commits, github.pr_merge)
-            bad = result in ("pr-old", "unknown")
+        for number, value, prs, digits in find_hashes(text):
+            result, detail = classify(value, prs, git.on_main, github.pr_head, github.pr_commits, github.pr_merge,
+                                      digits)
+            if result == "skipped":
+                skipped += 1
+            else:
+                total += 1
+            bad = result in ERRORS
             errors += bad
             if bad or args.all:
-                kind = "error" if bad else "ok"
+                kind = "error" if bad else ("skipped" if result == "skipped" else "ok")
                 print(f"{path}:{number}: {kind}: `{value}` {result}" + (f" ({detail})" if detail else ""))
-    print(f"{len(files)} file(s), {total} hash(es), {errors} error(s)")
+    print(f"{len(files)} file(s), {total} hash(es), {errors} error(s), {skipped} all-digit value(s) skipped")
     return 1 if errors else 0
 
 
