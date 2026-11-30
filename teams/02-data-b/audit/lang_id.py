@@ -41,6 +41,7 @@ HERE = Path(__file__).resolve().parent
 SCRIPT_RANGES = {
     "Devanagari": ((0x0900, 0x097F), (0xA8E0, 0xA8FF), (0x1CD0, 0x1CFF), (0x11B00, 0x11B5F)),
     "Bengali": ((0x0980, 0x09FF),),
+    "Gurmukhi": ((0x0A00, 0x0A7F),),
     "Gujarati": ((0x0A80, 0x0AFF),),
     "Oriya": ((0x0B00, 0x0B7F),),
     "Tamil": ((0x0B80, 0x0BFF), (0x11FC0, 0x11FFF)),
@@ -49,7 +50,7 @@ SCRIPT_RANGES = {
     "Malayalam": ((0x0D00, 0x0D7F),),
 }
 LATIN_LETTER = re.compile(r"[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]")  # Latin Extended Additional: IAST ṛ ṣ ṭ ṇ ṃ ḥ
-WORD = re.compile(r"[^\s.,;:!?\"'()\[\]{}<>«»“”‘’|/\\\-–—।॥0-9०-९০-৯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯]+")
+WORD = re.compile(r"[^\s.,;:!?\"'()\[\]{}<>«»“”‘’|/\\\-–—।॥0-9०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯]+")
 VERDICTS = ("short", "other_script", "agree", "mislabelled", "uncertain", "short_disagree")
 
 

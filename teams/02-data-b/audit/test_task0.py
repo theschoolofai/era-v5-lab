@@ -37,7 +37,7 @@ class ScriptsTest(unittest.TestCase):
         self.assertEqual(r["verdict"], "other_script")
 
     def test_indic_digits_are_not_words(self):
-        self.assertEqual(lang_id.WORD.findall("௧௨௩ ೧೨ ൧൨ ౧౨ ૧૨ ୧୨"), [])
+        self.assertEqual(lang_id.WORD.findall("௧௨௩ ೧೨ ൧൨ ౧౨ ૧૨ ୧୨ ੧੨"), [])
 
 
 class LatinShareTest(unittest.TestCase):
@@ -208,6 +208,22 @@ class PurityTest(unittest.TestCase):
                                     ("pack", "ind-ta-b", "all", 1), ("lang", "", "Heldout", 1),
                                     ("lang", "", "Part_1", 2), ("lang", "", "all", 3)])
             self.assertTrue((d / "lang_label_purity.csv").exists())
+
+
+class HeldoutTest(unittest.TestCase):
+    def test_only_indic_fw2_slices_are_checked(self):
+        import heldout_check as hc
+        docs = [("fw2-ta-test-000001", TA), ("fw2-kn-test-000002", KN), ("c4-val-000003", "English text"),
+                ("vault-py-test-000004", "def f(): pass"), ("fw2-xx-test-000005", TA)]
+        rows, skipped = hc.check(CFG, docs, stub({"": "tam_Tamil"}), stub({"": "tam_Taml"}))
+        self.assertEqual([(r["doc_id"], r["slice_lang"]) for r in rows],
+                         [("fw2-ta-test-000001", "ta"), ("fw2-kn-test-000002", "kn")])
+        self.assertEqual(skipped, {"c4-val": 1, "vault-py-test": 1, "fw2-xx-test": 1})
+        self.assertEqual(rows[0]["purity_class"], "both_say_pack")
+        self.assertEqual(rows[1]["purity_class"], "both_say_other")  # both stubs say Tamil on a Kannada page
+        s = hc.summary(CFG, rows)
+        self.assertEqual([r["slice_lang"] for r in s], ["kn", "ta", "all"])
+        self.assertEqual((s[-1]["docs"], s[-1]["both_say_pack"], s[-1]["clean_pct"]), (2, 1, "50.00"))
 
 
 if __name__ == "__main__":

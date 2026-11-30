@@ -359,7 +359,7 @@ labels and doc IDs are committed, never document text. The per-document results 
 ## 8. Lab 5 task 0: language truth (in progress)
 
 The same check, extended for Lab 5 task 0 to every Indic pack and validation shard. Work in progress: the purity table
-(tools only) is in 8.1; the readers' labels (#1060, due Tue 1 Dec) and the keep / relabel / drop rule come next.
+(tools only) is in 8.1, the validation sets (d2) in 8.2; the readers' labels (#1060, due Tue 1 Dec) and the keep / relabel / drop rule come next.
 
 **What changed (v5, `_v5_changes` in the config)**
 
@@ -384,6 +384,7 @@ The same check, extended for Lab 5 task 0 to every Indic pack and validation sha
 | `reading_sheets.py` | Task 0 (c): one reading sheet per language, 50 random and 50 flagged documents (flagged by rule, and still flagged on the excerpt the reader sees), shuffled; the reader's sheet has no model output. A private key (not committed until the labels come back) holds each row's pack, part, reasons, both models' votes on the whole document and on the excerpt, and the SHA-256 of the excerpt. |
 | `marker_candidates.py` | Task 0 (b): draft stop-word candidates for a language (frequent in every pack, by rule); the reader keeps or drops each word, and `words` writes the kept ones as a `words_file`. |
 | `lid_compare.py` | IndicLID and GlotLID side by side per pack (agreement, cross-table). |
+| `heldout_check.py` | Task 0 (d2): the check on a JSONL validation set, by default Team 5's heldout_v1 (Indic FineWeb-2 slices). |
 | `*_marker_candidates.csv` | The ta, te, kn and ml candidates: words and document shares only. |
 
 **How to run**
@@ -393,6 +394,7 @@ PY=../romanised/.venv-lid/bin/python     # fasttext, pyarrow (and openpyxl for t
 $PY lang_label_check.py --out-dir <dir> run --cap1-dir <Cap1-packs> --work-dir <work dir> [--packs <list>]
 $PY reading_sheets.py --cap1-dir <Cap1-packs> --work-dir <work dir> --out-dir <private folder> --langs hi,bn,...
 $PY lang_label_check.py --out-dir <dir> purity --work-dir <work dir>
+$PY heldout_check.py                      # Team 5's heldout_v1 (d2)
 $PY marker_candidates.py candidates --lang ta --cap1-dir <Cap1-packs>
 $PY -m unittest test_lang_label_check test_lid2 test_task0 test_marker_vote_group_total
 ```
@@ -460,3 +462,36 @@ By pack:
 `both_say_other` is 49: the 47 named in the 30 Nov post (40 Sanskrit, 6 Marathi, 1 Assamese) plus 2 where both
 models give a label outside the check's languages (one Dogri, one Kashmiri, both in hi packs). Heldout alone:
 `level` = lang, `part` = Heldout in the CSV (3,346 documents).
+
+### 8.2 Validation sets (d2)
+
+**Team 5's `heldout_v1`** (`teams/05-architecture/heldout_v1/data/heldout_v1.jsonl`, sha256 `21c6e4b2…12bb`, as in
+its manifest). `heldout_check.py` judges the 356 documents of its 11 FineWeb-2 test slices (`fw2-<lang>-test-NNN`)
+against the slice's language, with both models; the 703 English, maths, science and code documents are skipped.
+Punjabi (Gurmukhi) was added to the check for its `pa` slice (no CAP-1 pack is Punjabi).
+-> `heldout_v1_lang.csv` (one row per document: IDs, codes and shares only) and `heldout_v1_purity.csv`.
+
+| slice | docs | other_script | both_say_other | models_split | both_say_pack | latin_heavy | clean_pct |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| as | 20 | 0 | 0 | 0 | 20 | 0 | 100.00 |
+| bn | 27 | 0 | 0 | 0 | 27 | 1 | 96.30 |
+| gu | 31 | 0 | 0 | 0 | 31 | 0 | 100.00 |
+| hi | 34 | 1 | 0 | 0 | 33 | 1 | 97.06 |
+| kn | 38 | 0 | 0 | 0 | 38 | 2 | 94.74 |
+| ml | 30 | 1 | 0 | 0 | 29 | 1 | 96.67 |
+| mr | 38 | 0 | 0 | 0 | 38 | 0 | 100.00 |
+| or | 53 | 0 | 0 | 0 | 53 | 0 | 100.00 |
+| pa | 27 | 1 | 0 | 0 | 26 | 1 | 96.30 |
+| ta | 37 | 0 | 0 | 0 | 37 | 0 | 100.00 |
+| te | 21 | 0 | 0 | 0 | 21 | 0 | 100.00 |
+| all | 356 | 3 | 0 | 0 | 353 | 6 | 98.31 |
+
+Every judged document (353 of 356) is in its slice's language by both models; no slice has a document that both
+models call another language, and none is split. The 3 `other_script` documents (hi, ml, pa) are more than half
+Latin letters, and with 3 more Latin-heavy ones (1 bn, 2 kn) they are the 6 under `clean`: 350 of 356 (98.31%).
+
+**Our packs' Heldout parts** (the input of Data A's validation shards) are the `part` = Heldout rows of
+`lang_label_purity.csv`: 3,249 of 3,346 clean (97.10%), against 97.40% for Part_1; 0 documents that both models
+call another language (Part_1: 49); Latin-heavy 1.29% (Part_1: 1.13%); short 37 (Part_1: 3,281). Train and
+validation show the same picture, with no fault only in one of them. Data A's shards themselves are checked when
+their paths are out; Team 9's sets (#929) after that.

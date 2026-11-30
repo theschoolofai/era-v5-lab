@@ -53,7 +53,8 @@
     "ta": "Tamil",
     "te": "Telugu",
     "kn": "Kannada",
-    "ml": "Malayalam"
+    "ml": "Malayalam",
+    "pa": "Gurmukhi"
   },
   "lid_model": "../romanised/indiclid/models/indiclid-ftn/model_baseline_roman.bin",
   "_lid_model_note": "IndicLID-FTN, the native-script fastText model: its labels are hin_Deva, ben_Beng and so on. The 'roman' is AI4Bharat's own file name: their release names both fastText models model_baseline_roman.bin, and their IndicLID.py loads the one under indiclid-ftn as the native-script model and the one under indiclid-ftr as the romanised one. The folder, not the file name, says which model it is.",
@@ -71,7 +72,8 @@
     "tam_Tamil": "ta",
     "tel_Telu": "te",
     "kan_Knda": "kn",
-    "mal_Mlym": "ml"
+    "mal_Mlym": "ml",
+    "pan_Guru": "pa"
   },
   "_lid_note": "mai_Deva counts as Hindi: IndicLID-FTN labels plain Hindi as Maithili, and Hindi vs its close dialects is out of scope (lead, 16 Nov). Labels not listed (doi, brx, mni, eng, other ...) show as other:<label> and are no evidence on their own: the document is 'agree' when the marker words say the pack's language, else 'uncertain'; never 'mislabelled'. Lab 5: IndicLID-FTN's Tamil label is tam_Tamil (its own spelling), the others are <code>_<script>.",
   "lid2_model": "../romanised/glotlid/model_v4.bin",
@@ -89,7 +91,8 @@
     "tam_Taml": "ta",
     "tel_Telu": "te",
     "kan_Knda": "kn",
-    "mal_Mlym": "ml"
+    "mal_Mlym": "ml",
+    "pan_Guru": "pa"
   },
   "_lid2_note": "GlotLID's own codes: npi is Nepali, gom is Goan Konkani. Unlike the IndicLID map, mai_Deva (Maithili) is not counted as Hindi here: GlotLID separates Hindi from its neighbours (bho, mag, mai, hne, awa ...), and whether it calls plain Hindi Maithili, as IndicLID does, is one thing the comparison checks. Unlisted labels show as other:<label>. Lab 5 (Shankar, 28 Nov): Maithili, Bodo, Dogri (and ne, kok) are reported as their own rows from GlotLID; the 16 Nov rule (mai counts as Hindi) stays for IndicLID's column only. GlotLID's tcy_Knda (Tulu, Kannada script) is left unmapped, so it shows as its own row.",
   "min_letters": 20,
@@ -324,7 +327,8 @@
     "every Indic pack and script (gu, kn, ml, or, ta, te added)",
     "latin_share and part (Part_1 / Heldout) per document",
     "marker_vote: the named language must reach marker_min_hits on its own hits (#842)",
-    "bn marker words from Sourav's list (#1012, bn_marker_words.txt), on top of the 13 inline words"
+    "bn marker words from Sourav's list (#1012, bn_marker_words.txt), on top of the 13 inline words",
+    "Gurmukhi (pa) added, for the pa slice of Team 5's heldout_v1 (d2); no CAP-1 pack is Punjabi"
   ],
   "sheets": {
     "n_random": 50,
