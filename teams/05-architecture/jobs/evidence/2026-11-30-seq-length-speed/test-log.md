@@ -44,3 +44,13 @@ Notebook `t2_speed_check_kaggle.ipynb` (two T4s side by side, two rounds with th
 
 No slowdown is measured from these: the 4,096 side never trained. Run A measures it on T4's 82M model.
 
+## 3. Kaggle T4s, 30 Nov: run A, 2,048 against 4,096 on T4's 82M model
+
+Notebook `t2_quality_runA_kaggle.ipynb` at 85d9b5bd: T4's 82M model (dry run 2's design, 6 routed experts), packed rows, 4 &times; 2,048 (GPU 0) against 2 &times; 4,096 (GPU 1), 500 steps, seed 1234, fp32, `run.head_chunk: 1024` in both. At the end both final models re-scored on held-out (`t2_rescore.py`): both at a 2,048 window, the 4,096 model also at 4,096. Files in `kaggle-30nov/runA/`.
+
+| Run | Wall time | Held-out bpb at step 0 / 250 / 500 | Re-scored at 2,048 | Re-scored at 4,096 | Train loss, steps 451 to 500 | Median real tokens/s | Clipped steps |
+|---|---|---|---|---|---|---|---|
+| 2,048 | 3,163 s | 2.177 / 2.349 / 2.270 | 2.2701 | | 6.081 | 1,477 | 500 of 500 |
+| 4,096 | 3,312 s | 2.177 / 2.398 / 2.237 | 2.2375 | 2.2372 | 6.163 | 1,402 | 500 of 500 |
+
+Both arms trained to step 500 with no memory error. Every step was clipped at 1.0 in both arms (a short run: the model is early in training throughout, see #893's session 2).

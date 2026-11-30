@@ -3,7 +3,7 @@
 **Brief item (Team 5, Tasks):** "Write a sequence-length strategy: the length at each stage of training, the batch size at each, and what changes when the length changes (memory, loader, evaluation). Also review published methods that speed up pre-training (for example Token Superposition Training, arXiv 2605.06546). Say which one you would test first, what it costs, and what it needs from the loader."
 **Owner:** Deepjyoti Saha (@deepjyotisaha), Team 5. **PR:** #891. **Builds on:** Revant Gupta's #825 (`docs/long_context_plan.md`), Tanmay Sharma's design A1 (#906), Team 7's memory budget (#944), Data A's token supply (#959), Team 6's loader (#991), packed rows (#890); [credits](#credits-the-work-this-plan-builds-on).
 
-> **Status, 30 Nov.** **Proposed, to be tested: train the main run at 4,096 from the start.** Measured on Kaggle T4s (fp32, early screens): the rate at 2,048, and the memory limit of a 4,096 row on a 15 GB GPU (below). Run A (T4's 82M model, 2,048 against 4,096) is running: it gives the measured slowdown and the quality check, marked **(run A)** until it lands. The team-GPU speed check is **not requested** (TSAI does not fund GPU runs for these questions; 05 Architecture, 30 Nov); no TST run before Wed (below). This README is the canonical file; there is no copy in `docs/`.
+> **Status, 30 Nov.** **Proposed, to be tested: train the main run at 4,096 from the start.** Measured on Kaggle T4s (fp32, early screens): the rate at 2,048, and the memory limit of a 4,096 row on a 15 GB GPU (below). **Run A** (T4's 82M model, 2,048 against 4,096, 500 steps): **4,096 fits, trains no worse and scores no worse** at the same window, about 5% slower in this single run (below). The team-GPU speed check is **not requested** (TSAI does not fund GPU runs for these questions; 05 Architecture, 30 Nov); no TST run before Wed (below). This README is the canonical file; there is no copy in `docs/`.
 
 ---
 
@@ -16,7 +16,7 @@
 | Batch at each length | The batch size (tokens per step) is the recipe's (#893, still open for the main run); rows per step = batch tokens &divide; 4,096 | [What 4,096 needs](#what-4096-needs) |
 | Batch at each stage | **The same tokens per step at every length**: half the rows at twice the length. The value is the recipe's (#893) | [Length plan](#the-length-plan-4096-from-the-start) |
 | What changes at 4,096 | SDPA with the document mask; one loader stage; **memory per pass doubles** (one row per pass: measured, a 4,096 row of dry run 2's model does not fit a 15 GB T4 in fp32; the KAS v2 head alone needs 2 GiB per row; fine on 80 GB); **evaluation**: the held-out window follows the training length, so report bits per byte at both 2,048 and 4,096 | [What 4,096 needs](#what-4096-needs) |
-| The check | Measured on Kaggle T4s: 2,048 at 1,163 to 1,279 real tokens per second (dry run 2's model); 4,096 did not fit. Run A measures both lengths on T4's 82M model **(run A)**. The team-GPU check is described, not requested | [The check](#the-check) |
+| The check | Measured on Kaggle T4s: 2,048 at 1,163 to 1,279 real tokens per second (dry run 2's model); 4,096 did not fit. **Run A, on T4's 82M model:** 4,096 fits; held-out bpb at the same 2,048 window 2.238 against 2.270 for 2,048 (no worse); about 5% fewer tokens per second (one round) The team-GPU check is described, not requested | [The check](#the-check) |
 | Speed-up method to test first | **TST in the paper's form** (bag of 4, plain average, first 30% of steps, 4&times; the tokens per step there), for the main run only if it is limited by compute, not data; output-only TST as the fallback | [Speed-ups](#speed-ups-tst-first) |
 | What TST needs | A trainer change (packed rows with TST, refused today); 4&times; the data per step in its phase | [What TST needs](#what-tst-costs-and-needs) |
 | Our own TST test | **Not run before Wed**: our trainer's TST is TSAI's recipe (the same data per step); the paper's form needs a trainer change first. TST stays a costed proposal | [No TST run](#no-tst-run-before-wed) |
@@ -130,7 +130,17 @@ What this shows:
 - **Scoring the head in pieces costs time**: about 10 to 19% at 2,048 here (each piece is recomputed in the backward pass). `run.head_chunk` is off by default; any comparison sets it the same in both arms.
 - The 2,048 rate differs by about 10% between the two GPUs of one machine, which is why every comparison runs both lengths in both positions or side by side.
 
-**Run A (T4's 82M model, 6 routed experts instead of 16)** fits at 4,096 if the smaller expert activations make the difference, and measures both the slowdown and the quality: **(run A)**.
+**Run A, Kaggle T4s, 30 Nov** (85d9b5bd; T4's 82M model, 6 routed experts instead of 16; packed rows; 4 &times; 2,048 on GPU 0 against 2 &times; 4,096 on GPU 1, the same tokens per step; 500 steps, seed 1234, fp32, `run.head_chunk: 1024` in both; `jobs/evidence/2026-11-30-seq-length-speed/kaggle-30nov/runA/`, test log section 3):
+
+| Trained at | Held-out bpb, scored at 2,048 | Held-out bpb, scored at 4,096 | Train loss, steps 451 to 500 | Real tokens per second (median) |
+|---|---|---|---|---|
+| 2,048 | **2.270** | | 6.081 | 1,477 |
+| 4,096 | **2.238** | 2.237 | 6.163 | 1,402 |
+
+- **4,096 fits** on a 15 GB GPU at this size: dry run 2's model ran out of memory, T4's model (fewer experts, less activation memory) does not.
+- **No sign that 4,096 trains worse.** Scored at the same 2,048 window, the 4,096 model is 0.03 bpb lower; its training loss over the last 50 steps is 0.08 higher. Both gaps are within one run's noise (the held-out score moves by 0.15 to 0.34 between evaluations in our runs, #893), so the reading is "no worse", not "better".
+- **The window barely matters on this held-out set** (2.238 at 2,048, 2.237 at 4,096): few held-out documents are longer than 2,048. The rule stays: report both windows.
+- **About 5% slower** (1,402 against 1,477 real tokens per second), inside the estimate for a #1048-like shape (+3.0% to +5.9%) and below design A1's (+7.3% to +13.6%). One round, without swapping GPUs: the two GPUs of one machine differed by 1.5% to 10% in the speed check, so this is a rough figure.
 
 **The team-GPU check** (`jobs/2026-11-30-seq-length-speed.md`) is kept as the written plan of a bf16 measurement on dry run 2's model, and marked **not requested**: TSAI does not fund GPU runs for these questions (05 Architecture, 30 Nov) and tests what matters on its own proxy runs.
 
@@ -250,6 +260,6 @@ Team 5's own target dates.
 |---|---|---|
 | 1 | Plan, decisions (this PR) | Sun 29 Nov, done |
 | 2 | Kaggle speed check (2,048 measured; 4,096 out of memory); `run.head_chunk` (85d9b5bd) | Mon 30 Nov, done |
-| 3 | Run A: 2,048 against 4,096 on T4's 82M model | Mon 30 Nov |
+| 3 | Run A: 2,048 against 4,096 on T4's 82M model (4,096 fits, no worse, about 5% slower) | Mon 30 Nov, done |
 | 4 | Results added here; #891 ready for review | Tue 1 Dec |
 | 5 | The proposed protocol test | TSAI, if TSAI takes it |
