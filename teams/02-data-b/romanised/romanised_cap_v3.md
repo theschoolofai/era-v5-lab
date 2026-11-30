@@ -270,6 +270,10 @@ Every difference, and where it comes from:
 
 ## Rerun on corpus-v1
 
+**Done on 30 Nov:** the corpus-v1 results (10 romanised documents of 1,310,700, 0.0015%, nothing dropped;
+code-mixed 3.09% of tokens) are in `romanised_cap_corpus_v1.md`, with `romanised_token_share_v4.csv`,
+`codemix_share_v2.csv` and `script_mix_labels_v4.csv`.
+
 One command, from this folder, once TSAI posts the corpus-v1 shards:
 
 ```bash
