@@ -358,8 +358,8 @@ labels and doc IDs are committed, never document text. The per-document results 
 
 ## 8. Lab 5 task 0: language truth (in progress)
 
-The same check, extended for Lab 5 task 0 to every Indic pack and validation shard. Work in progress: the readers'
-labels (#1060, due Tue 1 Dec) and the purity table and keep / relabel / drop rule come next.
+The same check, extended for Lab 5 task 0 to every Indic pack and validation shard. Work in progress: the purity table
+(tools only) is in 8.1; the readers' labels (#1060, due Tue 1 Dec) and the keep / relabel / drop rule come next.
 
 **What changed (v5, `_v5_changes` in the config)**
 
@@ -392,8 +392,71 @@ labels (#1060, due Tue 1 Dec) and the purity table and keep / relabel / drop rul
 PY=../romanised/.venv-lid/bin/python     # fasttext, pyarrow (and openpyxl for the .xlsx sheets)
 $PY lang_label_check.py --out-dir <dir> run --cap1-dir <Cap1-packs> --work-dir <work dir> [--packs <list>]
 $PY reading_sheets.py --cap1-dir <Cap1-packs> --work-dir <work dir> --out-dir <private folder> --langs hi,bn,...
+$PY lang_label_check.py --out-dir <dir> purity --work-dir <work dir>
 $PY marker_candidates.py candidates --lang ta --cap1-dir <Cap1-packs>
 $PY -m unittest test_lang_label_check test_lid2 test_task0 test_marker_vote_group_total
 ```
 
 The run on all 22 packs (345,890 documents, both models) takes about 15 minutes on four processes.
+
+### 8.1 Purity (tools only, 30 Nov)
+
+`$PY lang_label_check.py purity --work-dir <work dir>` -> `lang_label_purity.csv` (per pack and part, then per
+language). Each document gets one class, so the five add up to `docs`:
+
+- `short`: under `min_letters` letters of the pack's script; `other_script`: under half its letters are;
+- `both_say_pack`: IndicLID and GlotLID both say the pack's language;
+- `both_say_other`: both name the same other language (candidates only: the full mislabelled rule also needs the
+  marker words, `mislabelled_full_rule`, or a reader);
+- `models_split`: anything else.
+
+Not a class: `latin_heavy`, at least `sheets.latin_heavy_share` (0.25) of the letters are Latin (English-heavy or
+romanised candidates; the readers set this line). `clean` = `both_say_pack` and not `latin_heavy`; `clean_pct` is
+over all documents. These are the tools' numbers; the reading sheets (#1060) check them.
+
+By language, Part_1 and Heldout together (345,890 documents; 336,886 clean,
+97.40%):
+
+| lang | docs | short | other_script | both_say_other | models_split | both_say_pack | latin_heavy | clean | clean_pct |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| hi | 158,362 | 3,133 | 136 | 47 | 1,718 | 153,328 | 1,136 | 152,346 | 96.20 |
+| mr | 23,854 | 3 | 18 | 1 | 18 | 23,814 | 258 | 23,578 | 98.84 |
+| sa | 5,963 | 0 | 18 | 0 | 0 | 5,945 | 375 | 5,588 | 93.71 |
+| bn | 21,747 | 2 | 45 | 1 | 7 | 21,692 | 243 | 21,494 | 98.84 |
+| gu | 23,357 | 0 | 126 | 0 | 0 | 23,231 | 343 | 23,003 | 98.48 |
+| kn | 21,800 | 112 | 37 | 0 | 30 | 21,621 | 315 | 21,387 | 98.11 |
+| ml | 19,161 | 0 | 66 | 0 | 0 | 19,095 | 327 | 18,834 | 98.29 |
+| or | 34,012 | 0 | 91 | 0 | 0 | 33,921 | 468 | 33,537 | 98.60 |
+| ta | 18,057 | 45 | 45 | 0 | 2 | 17,965 | 191 | 17,824 | 98.71 |
+| te | 19,577 | 23 | 35 | 0 | 0 | 19,519 | 259 | 19,295 | 98.56 |
+
+By pack:
+
+| pack | docs | short | other_script | both_say_other | models_split | both_say_pack | latin_heavy | clean | clean_pct |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `ind-hi-fw2` | 14,393 | 0 | 80 | 1 | 9 | 14,303 | 464 | 13,919 | 96.71 |
+| `ind-hi-hplt` | 8,840 | 0 | 19 | 0 | 1 | 8,820 | 285 | 8,554 | 96.76 |
+| `ind-hi-indiccorp` | 111,930 | 2,881 | 11 | 8 | 1,492 | 107,538 | 110 | 107,446 | 95.99 |
+| `ind-hi-sangraha-s` | 8,368 | 251 | 4 | 21 | 167 | 7,925 | 22 | 7,917 | 94.61 |
+| `ind-hi-sangraha-v` | 14,831 | 1 | 22 | 17 | 49 | 14,742 | 255 | 14,510 | 97.84 |
+| `ind-mr-fw2` | 11,555 | 0 | 13 | 0 | 3 | 11,539 | 147 | 11,405 | 98.70 |
+| `ind-mr-sangraha-v` | 12,299 | 3 | 5 | 1 | 15 | 12,275 | 111 | 12,173 | 98.98 |
+| `ind-sa-fw2` | 5,963 | 0 | 18 | 0 | 0 | 5,945 | 375 | 5,588 | 93.71 |
+| `ind-bn-fw2` | 11,317 | 0 | 38 | 0 | 0 | 11,279 | 99 | 11,217 | 99.12 |
+| `ind-bn-sangraha-v` | 10,430 | 2 | 7 | 1 | 7 | 10,413 | 144 | 10,277 | 98.53 |
+| `ind-gu-fw2` | 23,357 | 0 | 126 | 0 | 0 | 23,231 | 343 | 23,003 | 98.48 |
+| `ind-kn-fw2` | 7,916 | 0 | 32 | 0 | 1 | 7,883 | 134 | 7,780 | 98.28 |
+| `ind-kn-sangraha-s` | 5,244 | 72 | 0 | 0 | 28 | 5,144 | 6 | 5,143 | 98.07 |
+| `ind-kn-sangraha-v` | 8,640 | 40 | 5 | 0 | 1 | 8,594 | 175 | 8,464 | 97.96 |
+| `ind-ml-fw2` | 19,161 | 0 | 66 | 0 | 0 | 19,095 | 327 | 18,834 | 98.29 |
+| `ind-or-fw2` | 34,012 | 0 | 91 | 0 | 0 | 33,921 | 468 | 33,537 | 98.60 |
+| `ind-ta-fw2` | 6,824 | 0 | 27 | 0 | 0 | 6,797 | 95 | 6,726 | 98.56 |
+| `ind-ta-sangraha-s` | 4,372 | 43 | 0 | 0 | 2 | 4,327 | 8 | 4,325 | 98.92 |
+| `ind-ta-sangraha-v` | 6,861 | 2 | 18 | 0 | 0 | 6,841 | 88 | 6,773 | 98.72 |
+| `ind-te-fw2` | 6,056 | 0 | 29 | 0 | 0 | 6,027 | 156 | 5,898 | 97.39 |
+| `ind-te-sangraha-s` | 4,829 | 21 | 0 | 0 | 0 | 4,808 | 2 | 4,806 | 99.52 |
+| `ind-te-sangraha-v` | 8,692 | 2 | 6 | 0 | 0 | 8,684 | 101 | 8,591 | 98.84 |
+
+`both_say_other` is 49: the 47 named in the 30 Nov post (40 Sanskrit, 6 Marathi, 1 Assamese) plus 2 where both
+models give a label outside the check's languages (one Dogri, one Kashmiri, both in hi packs). Heldout alone:
+`level` = lang, `part` = Heldout in the CSV (3,346 documents).

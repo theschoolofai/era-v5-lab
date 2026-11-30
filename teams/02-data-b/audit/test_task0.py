@@ -170,5 +170,45 @@ class MarkerCandidatesTest(unittest.TestCase):
             self.assertEqual([x for x in lines if not x.startswith("#")], ["இந்த"])
 
 
+class PurityTest(unittest.TestCase):
+    @staticmethod
+    def doc(i, part, verdict, lid, lid2, latin="0.0", found=""):
+        return {"doc_id": f"d{i}", "part": part, "verdict": verdict, "lid_lang": lid, "lid2_lang": lid2,
+                "latin_share": latin, "found_lang": found}
+
+    def test_classes_add_up_and_clean_drops_latin_heavy(self):
+        rows = [self.doc(1, "Part_1", "short", "", ""), self.doc(2, "Part_1", "other_script", "", ""),
+                self.doc(3, "Part_1", "agree", "ta", "ta"), self.doc(4, "Part_1", "agree", "ta", "ta", "0.25"),
+                self.doc(5, "Heldout", "mislabelled", "sa", "sa", found="sa"),
+                self.doc(6, "Heldout", "uncertain", "ta", "other:tcy_Knda"),
+                self.doc(7, "Heldout", "uncertain", "other:mai", "other:mai")]
+        r = llc.purity_row(rows, "ta", 0.25)
+        self.assertEqual(sum(r[k] for k in llc.PURITY_CLASSES), r["docs"])
+        self.assertEqual((r["short"], r["other_script"], r["both_say_pack"], r["both_say_other"], r["models_split"]),
+                         (1, 1, 2, 2, 1))
+        self.assertEqual((r["judged"], r["latin_heavy"], r["clean"], r["mislabelled_full_rule"]), (5, 1, 1, 1))
+        self.assertEqual(r["clean_pct"], "14.29")
+
+    def test_needs_the_second_model(self):
+        with self.assertRaises(ValueError):
+            llc.purity_class(self.doc(1, "Part_1", "agree", "ta", ""), "ta")
+
+    def test_rows_per_part_pack_and_language(self):
+        cfg = {"packs": {"ind-ta-a": "ta", "ind-ta-b": "ta"}, "sheets": {"latin_heavy_share": 0.25}}
+        cols = ["doc_id", "part"] + llc.RESULT_COLS
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            llc.write_csv(d / "ind-ta-a_lang.csv", [self.doc(1, "Part_1", "agree", "ta", "ta"),
+                                                     self.doc(2, "Heldout", "agree", "ta", "ta")], cols)
+            llc.write_csv(d / "ind-ta-b_lang.csv", [self.doc(3, "Part_1", "short", "", "")], cols)
+            out = llc.purity(cfg, d, d)
+            keys = [(r["level"], r["pack"], r["part"], r["docs"]) for r in out]
+            self.assertEqual(keys, [("pack", "ind-ta-a", "Heldout", 1), ("pack", "ind-ta-a", "Part_1", 1),
+                                    ("pack", "ind-ta-a", "all", 2), ("pack", "ind-ta-b", "Part_1", 1),
+                                    ("pack", "ind-ta-b", "all", 1), ("lang", "", "Heldout", 1),
+                                    ("lang", "", "Part_1", 2), ("lang", "", "all", 3)])
+            self.assertTrue((d / "lang_label_purity.csv").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
