@@ -219,7 +219,10 @@ def gate_team9(path, cfg):
     ev = f" (evidence: {r['evidence']})" if r.get("evidence") else ""
     if held:
         return FAIL, "Team 9 holds on " + ", ".join(held) + ev
-    return PASS, "Team 9: go on " + ", ".join(cfg["checks"]) + ev
+    note = ""
+    if cfg.get("gate_b") == "not measured":
+        note = ". Gate B is not measured; early_quality is Gate A only"
+    return PASS, "Team 9: go on " + ", ".join(cfg["checks"]) + note + ev
 
 
 # ---- report ------------------------------------------------------------------------------------------------

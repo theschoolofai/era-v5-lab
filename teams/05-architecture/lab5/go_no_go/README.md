@@ -20,7 +20,7 @@ tokens, resume test pass, router evenness, evaluation pass, tokens per second." 
 | Router evenness | every layer, every recorded step: busiest expert strictly under 5 × the even share (31.25% at 16 experts; exactly 5 × fails); no zero-token expert after step 200; one expert count in every layer | `expert_load` in `metrics.jsonl` | brief design task 4 (the 5× line); #892 (the idle rule) | proposal; numbers owned by #892 |
 | Evaluation pass | the step-0 checkpoint scores inside each Tier A task's chance band or one-letter range, with every item scored | `eval_mini_v1.json` | Team 9 `eval_schedule.md` 5.2 (D2) | proposal: Team 9's D2, not approved on main |
 | Tokens per second | real (scored) tokens/s ≥ token budget / (time budget × (1 − 0.24)), measured on a run with packed rows | `metrics.jsonl` | brief "measure the rate before you scale" | proposal; budgets empty until posted |
-| Team 9 holds (#931) | Gate A stays as it is. Gate B uses one rule: tolerance = the larger of 2 × the fit's held-out error and 2 × the eval spread near 1B tokens, for each group (three-group mean, code, Indic mean). Until the fit and a matched baseline exist, B is "not measured", and the Wed verdict covers only A and watcher lag | Team 9 verdict file | TSAI, 30 Nov 2026, for #951 | accepted; B is not measured |
+| Team 9 holds (#931) | Gate A checks that Team 9's held-out bits per byte, by group, matches the trainer on the same short-run checkpoint. `early_quality` in `holds.json` is Gate A only. Gate B uses one rule: tolerance = the larger of 2 × the fit's held-out error and 2 × the eval spread near 1B tokens, for each group (three-group mean, code, Indic mean). Until the fit and a matched baseline exist, B is "not measured", and the Wed verdict covers only A and watcher lag | Team 9 verdict file | TSAI, 30 Nov 2026, for #951 | accepted; B is not measured |
 
 Why these choices:
 
@@ -39,7 +39,7 @@ Why these choices:
 - **The rate must come from packed rows.** The main run uses packed rows (#890), which gave about 2.24 × the real
   tokens/s on a T4 (#893). A rate from rows under 90% full is flagged as not the main-run rate.
 - **The evaluation gate says which test carried each task:** the chance band, or the one-letter range only.
-- **Team 9's Gate B rule is the one TSAI accepted.** Gate A stays as it is. Gate B uses one rule: tolerance = the larger of 2 × the fit's held-out error and 2 × the eval spread near 1B tokens, for each group (three-group mean, code, Indic mean). Until the fit and a matched baseline exist, B is "not measured", and the Wed verdict covers only A and watcher lag. The sheet still reads Team 9's verdict. It does not invent the fit.
+- **Gate A and Gate B are different checks.** Gate A checks that Team 9's held-out bits per byte, by group, matches the trainer on the same short-run checkpoint. `early_quality` in `holds.json` is that check only. Gate B is the comparison against the matched baseline: tolerance = the larger of 2 × the fit's held-out error and 2 × the eval spread near 1B tokens, for each group (three-group mean, code, Indic mean). Until the fit and a matched baseline exist, B is "not measured", and the Wed verdict covers only A and watcher lag. A go on Gate A does not pass Gate B.
 
 ## Dry run 2 through the checker
 
