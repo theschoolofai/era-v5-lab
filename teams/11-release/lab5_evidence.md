@@ -14,7 +14,7 @@ of Lab 5 is merged.
 | # | Task from the brief | Evidence | Status |
 |---|---|---|---|
 | Objective | The launch announcement, approved | `launch/launch_announcement_v0.md`, merged in [#600](https://github.com/theschoolofai/era-v5-lab/pull/600) (`afa244b8`), [#603](https://github.com/theschoolofai/era-v5-lab/pull/603) (`88b5b233`), [#753](https://github.com/theschoolofai/era-v5-lab/pull/753) (`f74bce4d`) and [#796](https://github.com/theschoolofai/era-v5-lab/pull/796) (`c8021de3`). Its line on the model design is a placeholder, in [#1023](https://github.com/theschoolofai/era-v5-lab/pull/1023) (`ad7e2ebb`) | Done. TSAI approves the final text, with the date and the dashboard link |
-| Build | The model card, with an owner team for each section | `model_card/model_card_outline.md`, merged in [#878](https://github.com/theschoolofai/era-v5-lab/pull/878) (`00544974`). `model_card/model_card_v0.md`, merged in [#922](https://github.com/theschoolofai/era-v5-lab/pull/922) (`9dc00292`) | Done. Post-training's text and OK are in [#1097](https://github.com/theschoolofai/era-v5-lab/pull/1097), open. The Data B OK on one line about translated text is still open |
+| Build | The model card, with an owner team for each section | `model_card/model_card_outline.md`, merged in [#878](https://github.com/theschoolofai/era-v5-lab/pull/878) (`00544974`). `model_card/model_card_v0.md`, merged in [#922](https://github.com/theschoolofai/era-v5-lab/pull/922) (`9dc00292`) | Done. Post-training's text and OK are on main, merged in [#1097](https://github.com/theschoolofai/era-v5-lab/pull/1097) (`b95bfffa`). The Data B OK on one line about translated text is still open |
 | Build | The release checklist: what the release needs from each team, and by when | `release/release_checklist.md`, merged in [#878](https://github.com/theschoolofai/era-v5-lab/pull/878) (`00544974`) and [#1023](https://github.com/theschoolofai/era-v5-lab/pull/1023) (`ad7e2ebb`) | Done |
 | 1 | The decision log: decisions, experiments and jobs | `records/decision_log.md`, merged in [#877](https://github.com/theschoolofai/era-v5-lab/pull/877) (`1d0c4509`), [#921](https://github.com/theschoolofai/era-v5-lab/pull/921) (`896a1845`) and [#1023](https://github.com/theschoolofai/era-v5-lab/pull/1023) (`ad7e2ebb`) | Done. The date of the tokenizer decision waits for the Tokenizer lead. The experiments and jobs since 28 Nov are in progress |
 | 2 | The combined repository: one README that runs each stage on a sample, and what each team contributed | `release/combined_repository.md`, merged in [#879](https://github.com/theschoolofai/era-v5-lab/pull/879) (`a981f618`). `release/combined_readme_v0.md`, merged in [#943](https://github.com/theschoolofai/era-v5-lab/pull/943) (`280000c1`) | Done as draft v0. Release ran each stage on main except stage 1, which waits for Data A's command on a public sample |
@@ -22,13 +22,14 @@ of Lab 5 is merged.
 | 4 | Publish: the site plan, the Hugging Face upload checklist and the laptop run | `release/publish_plan.md`, merged in [#881](https://github.com/theschoolofai/era-v5-lab/pull/881) (`37f5d892`), [#921](https://github.com/theschoolofai/era-v5-lab/pull/921) (`896a1845`) and [#1023](https://github.com/theschoolofai/era-v5-lab/pull/1023) (`ad7e2ebb`). The site home page, `release/site_home_v1.md`, merged in [#993](https://github.com/theschoolofai/era-v5-lab/pull/993) (`a7ae5539`) | Done. The packager takes the approved card, merged in [#1014](https://github.com/theschoolofai/era-v5-lab/pull/1014) (`29531d8a`) |
 | 4 | Publish: the dataset card | `release/dataset_card_v0.md`, merged in [#1024](https://github.com/theschoolofai/era-v5-lab/pull/1024) (`0ff20d30`). It links Data A's data card, `teams/01-data-a/data_card_v1.md`, merged in [#975](https://github.com/theschoolofai/era-v5-lab/pull/975) (`da838fa0`) | Done as a draft, with every lead OK in |
 | 5 | The delivery table: what each team delivers, when, and what is blocked | `release/release_checklist.md`, merged in [#878](https://github.com/theschoolofai/era-v5-lab/pull/878) (`00544974`) | Done |
-| 6 | The licence and safety section of the model card | `model_card/model_card_v0.md`, merged in [#922](https://github.com/theschoolofai/era-v5-lab/pull/922) (`9dc00292`): Licence and attribution, Personal data, Intended use, Limitations and risks, Safety evaluation | Done. Post-training's new licence paragraph, under the rule of 28 Nov, is in [#1097](https://github.com/theschoolofai/era-v5-lab/pull/1097), open |
+| 6 | The licence and safety section of the model card | `model_card/model_card_v0.md`, merged in [#922](https://github.com/theschoolofai/era-v5-lab/pull/922) (`9dc00292`): Licence and attribution, Personal data, Intended use, Limitations and risks, Safety evaluation | Done. Post-training's new licence paragraph, under the rule of 28 Nov, is on main, merged in [#1097](https://github.com/theschoolofai/era-v5-lab/pull/1097) (`b95bfffa`) |
 | 7 | The weekly public progress post | `release/publish_plan.md` (The weekly progress post), merged in [#881](https://github.com/theschoolofai/era-v5-lab/pull/881) (`37f5d892`) and [#1023](https://github.com/theschoolofai/era-v5-lab/pull/1023) (`ad7e2ebb`) | Done. The posts for week 4 and week 5 are drafted. They wait for the dashboard link from Monitoring, and for TSAI to approve the numbers and say where they go |
 | Every team | Reply in the team channel within 2 hours, and name one owner of the evidence list | The G11 channel, 28 Nov. The chat is internal, so this file does not link it | Done |
 
 ## Checks
 
-- Each file above is on main at the merge commit given, or in the open pull request named.
+- Each file above is on main at the merge commit given.
+- `checks/check_evidence_hashes.py` resolves every commit hash in this file to a commit on main.
 - `check_style.py` gives 0 errors on each Release file above that is on main.
 - This file names teams and GitHub handles only, and nothing from the internal list in `public_internal.md`.
 
@@ -49,7 +50,7 @@ python -c "import sys; sys.path.insert(0, 'teams/12-quantization/ollama'); from 
 | #922 at `96a6d493` | Loads, with warnings | Refused | No metadata header. 57 placeholders |
 | #922 at `a096abcc` | Loads, with one warning | Refused | 63 placeholders. The header is fixed in `b62ac973` |
 | main at `0ff20d30` | Loads, with one warning | Refused | 62 placeholders. Data A's licence paragraph filled one |
-| [#1097](https://github.com/theschoolofai/era-v5-lab/pull/1097) at `7e9b1753` | Loads, with one warning | Refused | 58 placeholders. Post-training's text filled five, and one sentence is a placeholder for TSAI |
+| main at `b95bfffa`, after [#1097](https://github.com/theschoolofai/era-v5-lab/pull/1097) | Loads, with one warning | Refused | 58 placeholders. Post-training's text filled five, and one sentence is a placeholder for TSAI |
 
 Each placeholder waits for its owner team or for TSAI. The count rose with the three values of the header. It rose again when
 the lines on the model design became placeholders, as TSAI ruled on [#922](https://github.com/theschoolofai/era-v5-lab/pull/922). The final run, without `--draft-card`, is on the release checklist
@@ -65,3 +66,4 @@ the lines on the model design became placeholders, as TSAI ruled on [#922](https
 - 30 Nov 2026: the dataset card row, after TSAI's approval of #1024 and the merge of #975.
 - 30 Nov 2026: every row cites its merge commit, after TSAI merged #922, #993, #1011, #1014, #1023 and #1024.
 - 30 Nov 2026: Post-training's text for the model card is in #1097, after the lead's comment on this pull request.
+- 30 Nov 2026: #1097 merged. The hash check from TSAI's review of #1053 passes on this file.
