@@ -258,6 +258,35 @@ Study harness code and per-run archives are not part of this repository. SHA-256
 | aggregate (`RESULTS_QUANT_RL.json`) | `ceaa2e403ee1a688d2b4086501250c8f68e0031e3626409407a2236e03ed81d0` |
 | preregistration (`PREREG_QUANT_RL.md`, no amendments) | `e59ff4592f059165441668087bf12984693c18aa990e132365c5389c41324d2c` |
 | independent recomputation (`verify_out.json`) | `da0de39cf70fb210e66c25c6293447f12326e52fa33a7e59f9f1c7ac46d40542` |
+| Study 6B preregistration (`PREREG_8BIT.md`, no amendments) | `2efc6cdc9dd5c40ae38bc456a1d1513eaaf368538319a2518f62194a0849b502` |
+| Study 6B aggregate (`RESULTS_8BIT.json`) | `f9e46cb4e2a5ffadca6122f0af797d38da9f7da95bbebf5313c7c9b32ab0c7fa` |
+| Study 6B independent recomputation (`verify_8bit_out.json`) | `2e9472223c8da5be302e3292b29d123c0a0c5da543a7254d05b23e2ad9b278f3` |
+
+## Addendum: Study 6B (live 8-bit rollouts under `objective_v1`, 30 Nov 2026)
+
+Modal L4, $0.59, same pins as Study 6, 8 steps, seeds 1234 and 4242, preregistration sha256
+`2efc6cdc9dd5c40ae38bc456a1d1513eaaf368538319a2518f62194a0849b502`. Live 8-bit rollout copies under `objective_v1`.
+Against the same-session exact-copy arm, strict held-out pass@1 was -1.22 points for `w8a8_sim` (97.5% interval
+-3.08 to +0.68) and -1.61 for `w8a16` (-3.27 to +0.05). Neither separates. By the preregistered rule both are
+**inconclusive**: a loss of 3 points is not excluded. An identical rerun of the exact-copy arm differed from Study
+6's by +1.03 points, so run-to-run noise is as large as these differences, and two seeds cannot bound it. No 8-bit
+run showed the 4-bit failure signature: probe entropy fell in all four and held-out syntax and runtime errors fell.
+Against Study 6's 4-bit arm (a cross-session comparison) `w8a8_sim` is 4.20 points higher (95%: 2.34 to 6.10).
+
+Masked share of tokens: `w8a8_sim` 6.2 to 6.5% pooled. `w8a16` 0.5 to 0.7% at the first update and 1.6 to 5.2% on
+steps 2 to 8 (1.9 to 3.2% pooled), so a first-update check understates it; `masked_frac` has to be read at every
+step. Trainer k3 stayed below 0.009 and flagged nothing. This supersedes Study 6's proposal of a first-update alarm
+at 2%: 2% is a warning to look, not a stop, and no stop line is established.
+
+An independent audit traced the growth to how the simulated copy is built, not to 8-bit rounding: the copy is
+quantized from the fp32 master weights while the learner's forward reads their bf16 cast, and after the first
+optimizer step those differ. In a local probe a copy quantized from the bf16-cast weights held at 0.2 to 0.4%
+through four updates. That probe is one seed on a laptop with a stand-in reward; it has not been repeated on the L4.
+Both 8-bit arms carried this extra mismatch, so the differences above cannot be assigned to 8-bit rounding.
+
+**Not shown:** that 8-bit rollouts are safe under `objective_v1`; that they are unsafe; where a stop line belongs
+between 6.5% and 22%; anything about the capstone MoE, a real INT8 or FP8 engine, runs longer than 8 steps, Muon,
+or speed (every scheme here is simulated).
 
 The independent recomputation uses the standard library only and does not import the study's analysis code. It
 reads only the transferred per-run archives and their receipts, and ends with `PROBLEMS FOUND: 0`. It found every
