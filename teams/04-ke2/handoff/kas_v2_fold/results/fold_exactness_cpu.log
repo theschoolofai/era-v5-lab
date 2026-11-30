@@ -6,6 +6,13 @@ PASS  A4_derived_mask_float64_abs  2.29e-16  [derived]
 PASS  A1_logits_float32_rel_to_row_max  9.06e-08
 PASS  A2_logits_dropped_float32_rel_to_row_max  8.36e-08
 PASS  A4_derived_mask_float32_rel_to_row_max  6.64e-08  [derived]
+PASS  A5_passed_keep_vs_logits_dropped_float64_abs  2.36e-16
+PASS  A6_passed_mask_vs_drawn_float64_abs  0
+PASS  A6_passed_mask_draws  []
+PASS  A6_passed_mask_ignored_in_eval_float64_abs  0
+PASS  A6_passed_mask_gradients_vs_drawn_float64  0
+PASS  A6_passed_mask_vs_drawn_float32_rel_to_row_max  0
+PASS  A6_passed_mask_gradients_vs_drawn_float32  0
 PASS  D1_gradients_eval_float64  5.43e-16  [derived]
 PASS  D1_gradients_eval_float32  2.79e-07  [derived]
 PASS  D1_gradients_train_float64  8.11e-16  [derived]
@@ -27,12 +34,12 @@ PASS  C2_mask_draws_per_forward  {"fold_with_fused_ce": 1, "kashead_with_chunked
 PASS  T1_logits_all_ids_float64_abs  5.77e-15
 PASS  T2_gradients_all_ids_float64  1.05e-14
 PASS  T1_logits_all_ids_float32_rel_to_row_max  4.99e-07
-INFO  T2_kashead_float32_gradients_all_ids  {"W_out": 2.44e-06, "beta": 2.46e-06, "unigram": 4.59e-08, "tok_u": 2.85e-07, "tok_c": 4.84e-07, "h": 5.91e-07}
+INFO  T2_kashead_float32_gradients_all_ids  {"W_out": 2.44e-06, "beta": 1.04e-06, "unigram": 4.59e-08, "tok_u": 2.85e-07, "tok_c": 4.84e-07, "h": 5.91e-07}
 PASS  T2_gradients_all_ids_float32  2.9e-06
 PASS  T3_logits_all_ids_float64_abs  5.77e-15  [derived]
 PASS  T4_fused_ce_all_ids_loss_rel  0
-PASS  T4_fused_ce_all_ids_gradients_rel_to_tensor_max  2.82e-06
+PASS  T4_fused_ce_all_ids_gradients_rel_to_tensor_max  3.32e-06
 PASS  T4_mask_draws_per_forward  {"fold_with_fused_ce": 1, "kashead_with_chunked_ce": 4}
 INFO  I1_values_gathered_per_forward  {"sum_L_p1536": 1033989, "fold": "sum_L x d, once", "kashead": "sum_L x N", "fold_gathers_fewer_when": "N > d"}
 INFO  I2_fold_weight_fp32_MiB  {"d512": 256.0, "d1024": 512.0, "d4096": 2048.0}
-OVERALL PASS (8.8 s, device cpu)
+OVERALL PASS (14.9 s, device cpu)

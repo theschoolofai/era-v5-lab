@@ -6,6 +6,13 @@ PASS  A4_derived_mask_float64_abs  2.22e-16  [derived]
 PASS  A1_logits_float32_rel_to_row_max  7.38e-08
 PASS  A2_logits_dropped_float32_rel_to_row_max  8.95e-08
 PASS  A4_derived_mask_float32_rel_to_row_max  6.64e-08  [derived]
+PASS  A5_passed_keep_vs_logits_dropped_float64_abs  2.36e-16
+PASS  A6_passed_mask_vs_drawn_float64_abs  0
+PASS  A6_passed_mask_draws  []
+PASS  A6_passed_mask_ignored_in_eval_float64_abs  0
+PASS  A6_passed_mask_gradients_vs_drawn_float64  0
+PASS  A6_passed_mask_vs_drawn_float32_rel_to_row_max  0
+PASS  A6_passed_mask_gradients_vs_drawn_float32  0
 PASS  D1_gradients_eval_float64  5.43e-16  [derived]
 PASS  D1_gradients_eval_float32  2.36e-07  [derived]
 PASS  D1_gradients_train_float64  8.11e-16  [derived]

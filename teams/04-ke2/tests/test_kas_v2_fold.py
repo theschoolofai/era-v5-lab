@@ -72,6 +72,36 @@ def test_one_mask_per_forward_whatever_the_chunks(check, ctx):
         assert (fold_draws, chunk_draws) == (1, chunks)
 
 
+@pytest.mark.parametrize("form", ["bool_V", "bool_V1", "float_V", "float_V1"])
+def test_passed_mask_equals_the_drawn_mask(check, ctx, form):
+    """Both mask paths (Team 5, 30 Nov): fold(keep=...) gives the drawn path's logits and draws nothing."""
+    keep = check.CHECK.derived_keep(len(ctx.z["lengths"]))
+    mask = torch.from_numpy(keep if form.startswith("bool") else keep.astype(np.float64))
+    mask = mask.view(-1, 1) if form.endswith("V1") else mask
+    _, folded = check.make_pair(ctx, torch.float64)
+    folded.train()
+    h = torch.from_numpy(ctx.z["h"])
+    with torch.no_grad():
+        with check.CHECK.FixedKeep(keep):
+            drawn = folded(h).numpy()
+        with check.CHECK.FixedKeep(np.ones_like(keep)) as passing:
+            passed = folded(h, keep=mask).numpy()
+    assert passing.calls == []
+    assert np.abs(passed - drawn).max() <= ctx.meta["tolerances"]["float64_abs"]
+
+
+def test_the_passed_mask_is_used(check, ctx):
+    """Negative control: a shifted mask changes the logits, so A6 would catch a fold that ignored the passed mask."""
+    keep = check.CHECK.derived_keep(len(ctx.z["lengths"]))
+    _, folded = check.make_pair(ctx, torch.float64)
+    folded.train()
+    h = torch.from_numpy(ctx.z["h"])
+    with torch.no_grad():
+        a = folded(h, keep=torch.from_numpy(keep)).numpy()
+        b = folded(h, keep=torch.from_numpy(np.roll(keep, 1))).numpy()
+    assert np.abs(a - b).max() > 1e3 * ctx.meta["tolerances"]["float64_abs"]
+
+
 def test_fold_follows_the_parameters_through_optimizer_steps(check, ctx):
     """TSAI review of #1069: after an optimizer step the folded head still equals KASHead (nothing kept)."""
     tol = ctx.meta["tolerances"]["float64_abs"]

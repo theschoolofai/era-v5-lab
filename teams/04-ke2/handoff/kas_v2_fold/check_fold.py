@@ -8,6 +8,9 @@ and so as the #765 contract, under the same vocabulary-dropout mask.
   A2 dropout        the folded head (train, the fixture's keep) vs logits_dropped   same tolerances
   A3 mask draws     one torch.rand of shape (V, 1) per training forward, none in eval
   A4 dropped rows   a derived mask that drops 10 of the 48 rows, vs the README equations                  [derived]
+  A5 passed keep    the fixture's keep passed in, fold(keep=...), vs logits_dropped                     float64 1e-10
+  A6 both paths     the A4 mask passed in vs the same mask drawn: logits and gradients equal, no draw when a mask
+                    is passed, and the mask ignored in eval        float64 1e-10, float32 1e-5 (Team 5's ask, 30 Nov)
   D1 gradients      the five parameter gradients and dL/dh vs autograd of the README equations, eval and train
                     (train uses the A4 mask)                    float64 1e-10, float32 1e-5 of each tensor's max [derived]
   B1 logits         vs Team 6's KASHead with the same parameters and mask, eval and train
@@ -68,6 +71,10 @@ REFERENCES = (
         "derived: autograd of the README equations in float64 (the fixture has no reference gradients)",
     ),
     ("T3_", "derived: the README equations in float64, on all 131,072 ids"),
+    (
+        "A6_",
+        "the folded head with the same mask drawn by correction_row_dropout (the no-mask path)",
+    ),
     ("A", "fixture: the arrays in kas_v2_fixture.npz"),
     ("B", "Team 6's KASHead with the same parameters and mask"),
     (
@@ -372,8 +379,64 @@ def run(
                 tol32,
             )
 
-    # D1 gradients vs autograd of the README equations
+    # A5, A6 a mask passed in, fold(keep=...), vs the mask the fold draws itself: both paths, as Team 5 asked for
+    # Team 6's planned keep argument. A passed mask must give the same logits and gradients and draw nothing.
     targets = torch.tensor([(7 * n + 3) % V for n in range(N)])
+    keep_pass = torch.from_numpy(keep_d).to(dev)
+    for dtype, tag in dtypes:
+        _, folded = make_pair(ctx, dtype)
+        folded.train()
+        h_drawn, h_passed = hidden(dtype, grad=True), hidden(dtype, grad=True)
+        with CHECK.FixedKeep(keep_d):
+            drawn = folded(h_drawn)
+        F.cross_entropy(drawn, targets.to(dev)).backward()
+        g_drawn = grads(folded, h_drawn)
+        folded.zero_grad()
+        with CHECK.FixedKeep(np.ones(V)) as passing:  # records any draw
+            passed = folded(h_passed, keep=keep_pass)
+        F.cross_entropy(passed, targets.to(dev)).backward()
+        worst = compare_grads(grads(folded, h_passed), g_drawn)
+        a, b = as_np(drawn), as_np(passed)
+        with torch.no_grad():
+            folded.eval()
+            plain = as_np(folded(hidden(dtype)))
+            eval_passed = as_np(folded(hidden(dtype), keep=keep_pass))
+            folded.train()
+            fixture_keep = as_np(
+                folded(hidden(dtype), keep=torch.from_numpy(z["keep"]).to(dev))
+            )
+        if tag == "float64":
+            record(
+                "A5_passed_keep_vs_logits_dropped_float64_abs",
+                float(np.abs(fixture_keep - z["logits_dropped"]).max()),
+                tol64,
+            )
+            record(
+                "A6_passed_mask_vs_drawn_float64_abs", float(np.abs(b - a).max()), tol64
+            )
+            C["A6_passed_mask_draws"] = {
+                "value": [list(c) for c in passing.calls],
+                "limit": [],
+                "pass": passing.calls == [],
+            }
+            record(
+                "A6_passed_mask_ignored_in_eval_float64_abs",
+                float(np.abs(eval_passed - plain).max()),
+                tol64,
+            )
+        else:
+            record(
+                "A6_passed_mask_vs_drawn_float32_rel_to_row_max",
+                CHECK.rel_row_max(b, a),
+                tol32,
+            )
+        C[f"A6_passed_mask_gradients_vs_drawn_{tag}"] = {
+            "value": worst,
+            "limit": GRAD_TOL[tag],
+            "pass": max(worst.values()) <= GRAD_TOL[tag],
+        }
+
+    # D1 gradients vs autograd of the README equations
     ref_t = {n: torch.from_numpy(z[n]).clone().requires_grad_(True) for n in PARAMS}
     for mode in ("eval", "train"):
         h_ref = torch.from_numpy(z["h"]).clone().requires_grad_(True)

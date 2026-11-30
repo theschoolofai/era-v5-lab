@@ -1,7 +1,7 @@
 {
  "what": "the folded KAS v2 head (kas_fold.py) against Team 6's KASHead and Team 4's KAS V2 fixture (#765)",
  "provenance": {
-  "lab_commit": "94d17db3",
+  "lab_commit": "0ada3665",
   "kas_fold_py_sha256_lf": "04c2f3ab5baffe7245e4f2c5d13721e704a140f2cc49b89836e4f7d9d879fc3d",
   "team6_kas_v2_py_sha256_lf": "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7",
   "team6_kas_v2_py_pinned_sha256": "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7",
@@ -90,6 +90,62 @@
   "A4_derived_mask_float32_rel_to_row_max": {
    "reference": "derived: the README equations in float64, with a mask that drops 10 of the 48 rows",
    "value": 6.639896594166102e-08,
+   "limit": 1e-05,
+   "pass": true
+  },
+  "A5_passed_keep_vs_logits_dropped_float64_abs": {
+   "reference": "fixture: the arrays in kas_v2_fixture.npz",
+   "value": 2.3592239273284576e-16,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "A6_passed_mask_vs_drawn_float64_abs": {
+   "reference": "the folded head with the same mask drawn by correction_row_dropout (the no-mask path)",
+   "value": 0.0,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "A6_passed_mask_draws": {
+   "reference": "the folded head with the same mask drawn by correction_row_dropout (the no-mask path)",
+   "value": [],
+   "limit": [],
+   "pass": true
+  },
+  "A6_passed_mask_ignored_in_eval_float64_abs": {
+   "reference": "the folded head with the same mask drawn by correction_row_dropout (the no-mask path)",
+   "value": 0.0,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "A6_passed_mask_gradients_vs_drawn_float64": {
+   "reference": "the folded head with the same mask drawn by correction_row_dropout (the no-mask path)",
+   "value": {
+    "W_out": 0.0,
+    "beta": 0.0,
+    "unigram": 0.0,
+    "tok_u": 0.0,
+    "tok_c": 0.0,
+    "h": 0.0
+   },
+   "limit": 1e-10,
+   "pass": true
+  },
+  "A6_passed_mask_vs_drawn_float32_rel_to_row_max": {
+   "reference": "the folded head with the same mask drawn by correction_row_dropout (the no-mask path)",
+   "value": 0.0,
+   "limit": 1e-05,
+   "pass": true
+  },
+  "A6_passed_mask_gradients_vs_drawn_float32": {
+   "reference": "the folded head with the same mask drawn by correction_row_dropout (the no-mask path)",
+   "value": {
+    "W_out": 0.0,
+    "beta": 0.0,
+    "unigram": 0.0,
+    "tok_u": 0.0,
+    "tok_c": 0.0,
+    "h": 0.0
+   },
    "limit": 1e-05,
    "pass": true
   },
