@@ -30,6 +30,7 @@ Status at Mon 30 Nov 2026, 21:00 IST. Gate 5 100% is due Wed 2 Dec, 7:00 AM IST.
 | TSAI-3 | Store the code top-up pool `402956d1…` (tasks `65f3a345…`, ids `d84acf08…`) | TSAI | T9-2, RL training on the top-up |
 | TSAI-4 | Stage `xLAM-60k` without the 184 rows flagged by fingerprints v3 (`#1068`) | TSAI, Team 1 | Tool-use SFT share |
 | TSAI-5 | Rulings on the open `#1039` rows and on `sft-indic-assameseqa-author` | TSAI | Indic SFT pool |
+| G10-d | SFT decontamination rerun with fingerprints v3: 19 sets in one pass, after `#909` merges (decision on `#1017`, `docs/sft_v3_rerun_plan_v1.md`); OCR-2's 69,690 held rows released through an amendment to TSAI's OCR-2 pack job (`#565`), the only job on the access list for the Codeforces test read | Team 10; TSAI for the OCR-2 part | Final SFT mix shares |
 | T9-1 | `#1043` Step 2: verify the two benchmark-derived Indic sets are out of the SFT outputs | Team 9 | Closing `#1043` |
 | T9-2 | v3 check on the stored top-up pool (0 flagged) | Team 9 | RL training on the top-up |
 | T9-3 | Tier B watcher rows on the dry-run-2 base and kept arms | Team 9 | D5 result |
