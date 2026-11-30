@@ -198,6 +198,18 @@ class SummaryTests(unittest.TestCase):
         self.assertAlmostEqual(d['dnll_se'], 0.1, places=6)    # sd 0.1414 across the 2 documents / sqrt(2)
         self.assertEqual((d['docs_worse'], d['same_top1']), (1, 0.75))   # the tied document is not counted as worse
 
+    def test_drift_note_is_a_top_level_key_only_when_given(self):
+        args = ([self.arm('auto', 100, [10.0]), self.arm('q', 200, [12.0])], [self.arm('auto', 100, [1.0]), self.arm('q', 200, [1.0])])
+        plain = V.summarize(*args)
+        self.assertNotIn('drift_note', plain)
+        note = ("The drift columns (docs, dnll_mean, dnll_se, docs_worse, same_top1, per_doc) are the 26 Nov values from vllm_drift.json, "
+                "the same as in vllm_summary.json; they are not a rerun. Only capacity (kv_tokens) and speed were run again on 30 Nov "
+                "(three timed repeats per dtype).")   # the text of results/vllm_speed_repeats3.json
+        noted = V.summarize(*args, drift_note=note)
+        self.assertEqual(noted['drift_note'], note)
+        self.assertEqual(list(noted), ['vllm', 'gpu', 'chunk', 'base', 'bench_settings', 'drift_note', 'dtypes'])
+        self.assertEqual({k: v for k, v in noted.items() if k != 'drift_note'}, plain)     # the note changes nothing else
+
     def test_unequal_positions_and_failed_runs_stop(self):
         with self.assertRaises(SystemExit):
             self.run_pair([-1.0], [5])

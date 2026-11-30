@@ -446,6 +446,8 @@ quantization is byte-identical to the first.
 - **The gap is deterministic.** Repeating the cached pass and repeating the fresh pass each give exactly the same
   numbers (largest difference 0.0 in all ten runs), so the gap is not run-to-run noise.
 
+**TSAI's reading on #998 (29 Nov, 18:21 UTC).** The per-position file (`check3_positions_all.csv`) shows that the worst position is the same one for Q6_K and Q5_K_M and close to bf16's, so the gap looks like a run or cache effect at one position. Q5_K_M's 0.0498 is 0.0002 under the 0.05 limit and Q6_K's 0.0784 is above it; the limit is unchanged, and TSAI decides the next step. In the file (GPU): Q6_K's and Q5_K_M's largest row difference is at request 3, row 19 (0.0784 and 0.0498). bf16's is one row earlier, in request 1: row 18, 0.0477 (a reused row). Check 3 sums a request's continuation rows, and row 19 moves the other way by 0.0043, so bf16's check 3 is 0.0434. At request 3, row 19, bf16 differs by 0.0139.
+
 **Reading the numbers.** The guard has four requests: the same question with four answers, numbered from 0 here
 (request 0 = the first answer, request 3 = the fourth). Check 3 is the largest, over the four requests, of
 |score with the prefix cache − score from scratch|, where a score sums the continuation (answer) tokens' log-probabilities.
@@ -454,7 +456,7 @@ or three tokens (never one); the fresh pass evaluates each request whole. A posi
 row p scores token p+1, so "position 19" is the row that scores the second continuation token (continuation index 1).
 `check3_positions_all.csv` has one row per scored row, context rows included, 84 per file and mode.
 
-**Where the gap is (GPU, per position).**
+**Where the gap is (GPU, per request).**
 
 | Request | bf16 | Q6_K | Q5_K_M | Q4_K_M |
 |---|---:|---:|---:|---:|

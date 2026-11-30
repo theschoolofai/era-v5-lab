@@ -2,10 +2,13 @@
 
 The check is teams/04-ke2/handoff/kas_v2_team6/check_team6_kas_head.py. The quick checks run on CPU (and on CUDA
 when a GPU is present); set KE2_KAS_TEAM6_FULL=1 to add the full 131,072-id table checks. The fault tests show the
-check fails when the head is wrong.
+check fails when the head is wrong, and the pin test shows a changed kas_v2.py ends STALE with exit code 2.
+
+The check does not use kronecker_embeddings, so these tests are marked no_kronecker and run without it.
 """
 
 import importlib.util
+import json
 import os
 import sys
 from pathlib import Path
@@ -16,6 +19,7 @@ import torch
 
 CHECK = Path(__file__).resolve().parents[1] / "handoff" / "kas_v2_team6" / "check_team6_kas_head.py"
 FULL = os.environ.get("KE2_KAS_TEAM6_FULL") == "1"
+pytestmark = pytest.mark.no_kronecker
 
 
 @pytest.fixture(scope="module")
@@ -33,12 +37,29 @@ def ctx(check):
 
 
 def _failed(rep):
-    return [name for name, v in rep["checks"].items() if v.get("pass") is False]
+    return [name for name, v in rep["checks"].items() if v.get("pass") is False or v.get("stale")]
 
 
 def test_team6_head_matches_fixture_cpu(check):
     rep = check.run(check.REPO, "cpu", table=FULL)
-    assert rep["pass"], _failed(rep)
+    assert rep["status"] == "PASS" and rep["pass"], _failed(rep)
+
+
+def test_pin_mismatch_ends_stale_with_exit_2(check, monkeypatch, tmp_path, capsys):
+    """A changed kas_v2.py (simulated by another pin) must not end PASS: OVERALL STALE, exit 2, "pass": false."""
+    out = tmp_path / "report.json"
+    assert check.main(["--device", "cpu", "--out", str(out)]) == 0
+    assert capsys.readouterr().out.rstrip().splitlines()[-1].startswith("OVERALL PASS")
+
+    monkeypatch.setattr(check, "PINNED_TEAM6_SHA256", "0" * 64)
+    assert check.main(["--device", "cpu", "--out", str(out)]) == 2
+    lines = capsys.readouterr().out.rstrip().splitlines()
+    assert lines[-1].startswith("OVERALL STALE"), lines[-1]
+    assert any(line.startswith("STALE  P0_team6_kas_v2_py_matches_pinned") for line in lines)
+    rep = json.loads(out.read_text(encoding="utf-8"))
+    assert rep["status"] == "STALE" and rep["pass"] is False
+    assert rep["checks"]["P0_team6_kas_v2_py_matches_pinned"]["stale"] is True
+    assert all(v["pass"] for v in rep["checks"].values() if "pass" in v)  # the head itself still passes
 
 
 def test_report_labels_derived_rows(check):
@@ -54,7 +75,7 @@ def test_report_labels_derived_rows(check):
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="no CUDA device")
 def test_team6_head_matches_fixture_cuda(check):
     rep = check.run(check.REPO, "cuda", table=FULL)
-    assert rep["pass"], _failed(rep)
+    assert rep["status"] == "PASS" and rep["pass"], _failed(rep)
 
 
 @pytest.mark.parametrize("fault", ["beta_ones", "unigram_zero", "bytes_swapped"])

@@ -44,7 +44,7 @@ Kannada) × 1,024 tokens. Speed is output tokens per second over the whole `gene
 [`results/vllm_summary.json`](results/vllm_summary.json) (one timed run per dtype). The 30 Nov speeds are from
 [`results/vllm_speed_repeats3.json`](results/vllm_speed_repeats3.json): a new container per dtype, three timed runs
 in the same engine, the shared settings recorded and checked. Its KV token counts differ from 26 Nov's by under
-0.2%.
+0.2%. Its drift columns are the 26 Nov values, not a rerun (the file says so in `drift_note`).
 
 | `--kv-cache-dtype` | KV tokens | vs bf16 | Bits per element¹ | tok/s, 26 Nov (1 run) | tok/s, 30 Nov: median of 3 (min–max); vs bf16 (range) | ΔNLL, nats (s.e.) | Docs worse | Same top-1 |
 |:---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -220,7 +220,8 @@ modal run modal_vllm_kv.py::main --docs-path docs.json --out-path vllm_capacity_
 modal run modal_vllm_kv.py::drift_main --docs-path docs.json --out-path vllm_drift.json
 python vllm_summary.py vllm_capacity_speed.json vllm_drift.json --out results/vllm_summary.json
 modal run modal_vllm_kv.py::main --docs-path docs.json --out-path vllm_repeats3.json --repeats 3          # 30 Nov
-python vllm_summary.py vllm_repeats3.json vllm_drift.json --out results/vllm_speed_repeats3.json
+python vllm_summary.py vllm_repeats3.json vllm_drift.json --out results/vllm_speed_repeats3.json \
+    --drift-note "The drift columns (docs, dnll_mean, dnll_se, docs_worse, same_top1, per_doc) are the 26 Nov values from vllm_drift.json, the same as in vllm_summary.json; they are not a rerun. Only capacity (kv_tokens) and speed were run again on 30 Nov (three timed repeats per dtype)."
 # KVQ_GPU=<card> picks another GPU (default L4); each result records the device it ran on
 python figures/make_figures.py
 LIGHTNINGLM=<LLM> python test_kvq.py

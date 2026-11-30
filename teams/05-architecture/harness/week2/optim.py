@@ -12,6 +12,25 @@ import torch
 
 NS_COEFFS = (3.4445, -4.7750, 2.0315)
 MUON = {"momentum": 0.95, "nesterov": True, "ns_steps": 5}
+# Router-balance arm A7 (#892): Sourav Dhar's row mask (sourav-dhar/era-v5-lab commit bb78dd5e). A row whose gradient
+# norm is at most this share of its matrix's largest row norm has no gradient signal.
+IDLE_ROW_REL = 1e-6
+
+
+def live_rows(grads, exact=False):
+    """[n, rows, 1], True where a row of a same-shape gradient stack has gradient signal (from bb78dd5e).
+
+    The fused MoE gives an expert that saw no tokens an all-zero gradient (not None), and its router row a rounding-level
+    gradient (about 1e-8 of the largest row). Newton-Schulz scales a small row of a wide matrix such as the router back
+    up, so those rows would otherwise take a sizeable step from stale momentum. An all-zero matrix has no live rows.
+    exact=True (arm A7x): a row is idle only when every entry of its gradient is exactly zero, with no threshold. The
+    router rows of unchosen experts are exactly zero only with model.moe.gate_over_chosen. A7x applies it to the MoE
+    routers only."""
+    G = torch.stack(grads)
+    if exact:
+        return G.ne(0).any(dim=-1, keepdim=True)
+    norms = G.float().norm(dim=-1, keepdim=True)
+    return norms > IDLE_ROW_REL * norms.amax(dim=1, keepdim=True)
 
 
 def _native_bf16():
@@ -51,10 +70,31 @@ def zeropower_batched(G, steps=5, eps=1e-7):
     return X.transpose(1, 2) if transpose else X
 
 
+def router_rows(named):
+    """The MoE router matrices (one row per expert): the only Muon matrices whose rows go idle one at a time."""
+    return [p for n, p in named if n.endswith("moe.router.weight") and p.ndim == 2]
+
+
+def _mask_mode(value):
+    """optim.mask_idle_rows: false, true (A7: the 1e-6 relative threshold) or "exact" (A7x: exactly-zero rows)."""
+    return "exact" if value == "exact" else bool(value)
+
+
 class Muon(torch.optim.Optimizer):
     def __init__(
-        self, params, lr, momentum=0.95, nesterov=True, ns_steps=5, weight_decay=0.0
+        self, params, lr, momentum=0.95, nesterov=True, ns_steps=5, weight_decay=0.0,
+        skip_zero_grad=False, mask_idle_rows=False, row_mask_params=None,
     ):
+        # skip_zero_grad (router-balance arm A6, from Udit Singhania's #919): an all-zero dense gradient is treated
+        # like a missing one. mask_idle_rows (arm A7, Sourav Dhar's bb78dd5e): rows without gradient signal keep
+        # their weights and momentum. Both off by default: the update is then exactly the one before.
+        self.skip_zero_grad = bool(skip_zero_grad)
+        # mask_idle_rows "exact" (arm A7x): only rows whose gradient is exactly zero count as idle (no threshold).
+        self.mask_idle_rows = "exact" if mask_idle_rows == "exact" else bool(mask_idle_rows)
+        # row_mask_params: the matrices that get the row mask (build_optimizer passes the MoE routers for A7x); None
+        # means every matrix, as A7 does. Rows matter only in the router: an idle expert's own matrices are all
+        # zero (skip_zero_grad covers them), and stacking every matrix for the mask costs time and memory.
+        self._row_mask_ids = None if row_mask_params is None else {id(p) for p in row_mask_params}
         super().__init__(
             params,
             dict(
@@ -78,16 +118,33 @@ class Muon(torch.optim.Optimizer):
                 # and never-used parameters keep lazy state. No near-zero threshold.
                 if p.grad is None or (not p.grad.is_sparse and p.grad.count_nonzero() == 0):
                     continue
+                # The momentum buffer exists before the A6 skip, so every matrix with a gradient has
+                # one: a checkpoint restore builds its target with an all-zero-gradient step, and
+                # without this the skipped matrices had no buffer and the restore refused (29 Nov).
+                # A new buffer is zeros, so the update is unchanged.
                 state = self.state[p]
                 if "buf" not in state:
                     state["buf"] = torch.zeros_like(p.grad)
-                by_shape.setdefault((tuple(p.shape), p.dtype), []).append(p)
-            for (shape, _), ps in by_shape.items():
+                # A6 (#919): the fused MoE gives unselected experts dense zero gradients, not None.
+                if self.skip_zero_grad and not p.grad.is_sparse and p.grad.count_nonzero() == 0:
+                    continue
+                masked = bool(self.mask_idle_rows) and (self._row_mask_ids is None or id(p) in self._row_mask_ids)
+                by_shape.setdefault((tuple(p.shape), p.dtype, masked), []).append(p)
+            for (shape, _, masked), ps in by_shape.items():
                 bufs = [self.state[p]["buf"] for p in ps]
                 grads = [p.grad for p in ps]
-                torch._foreach_lerp_(bufs, grads, 1 - group["momentum"])
-                gs = torch._foreach_lerp(grads, bufs, group["momentum"]) if group["nesterov"] else bufs
-                U = zeropower_batched(torch.stack(gs), group["ns_steps"])
+                if masked:
+                    # A7 (bb78dd5e): rows with no gradient signal keep their weights and momentum.
+                    live = live_rows(grads, exact=self.mask_idle_rows == "exact")
+                    B, G = torch.stack(bufs), torch.stack(grads)
+                    B = torch.where(live, B.lerp(G, 1 - group["momentum"]), B)
+                    torch._foreach_copy_(bufs, list(B.unbind(0)))
+                    gs = G.lerp(B, group["momentum"]) if group["nesterov"] else B
+                    U = zeropower_batched(gs * live, group["ns_steps"]) * live
+                else:
+                    torch._foreach_lerp_(bufs, grads, 1 - group["momentum"])
+                    gs = torch._foreach_lerp(grads, bufs, group["momentum"]) if group["nesterov"] else bufs
+                    U = zeropower_batched(torch.stack(gs), group["ns_steps"])
                 if group["weight_decay"]:
                     torch._foreach_mul_(ps, 1 - group["lr"] * group["weight_decay"])
                 alpha = -group["lr"] * max(1.0, shape[0] / shape[1]) ** 0.5
@@ -228,7 +285,10 @@ def _build_optimizer(model, o):
         [
             (
                 "muon",
-                Muon(muon, lr=o["muon_lr"], weight_decay=0.0, **MUON),
+                Muon(muon, lr=o["muon_lr"], weight_decay=0.0, **MUON,
+                     skip_zero_grad=bool(o.get("skip_zero_grad", False)),
+                     mask_idle_rows=_mask_mode(o.get("mask_idle_rows", False)),
+                     row_mask_params=router_rows(named) if o.get("mask_idle_rows") == "exact" else None),
             ),
             ("adamw", adamw(rest)),
         ]

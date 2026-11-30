@@ -24,8 +24,11 @@ means tokenizing again (the tokens, or the manifests that describe them, would b
   3. pack table rows  every pack in scope has language, script, domain and lane, each a non-empty string, the lane one
                       of pack_table.LANES, and each equal to approved_inputs.json. They go into every shard manifest.
   4. licence rows     every pack has license and license_source equal to approved_inputs.json and licence_usable true.
-                      The distinct licence sources are reported; the job's table and the repository default
-                      (shards/pack_table.json) are compared, as a note, since only the job's table is used.
+                      The distinct licence sources are reported. The repository's pack table (shards/pack_table.json)
+                      must pin the same licence-table commit as approved_inputs.json (TSAI, 30 Nov: corpus-v1 keeps
+                      licence_table.md@ecb9a27d; from corpus-v2 on both pin the same, latest commit), so a run given
+                      the repository default cannot write another commit into its manifests; other differences of
+                      the repository default are a note, since only the job's table is used.
   5. mix              lane weights and repeats are NOT frozen here: the loader applies them at read time from the shard
                       manifests, so they can change without tokenizing again. What a mix reads must be frozen: each
                       pack's lane (item 3), the split mapping (shard_writer.SHARD_SPLIT: heldout -> validation), and the
@@ -186,6 +189,11 @@ def tokenizer_items(r, tokenizer, root):
     r.freeze("2_dictionary", "ke2_byte_tables", {k: v["sha256"] for k, v in sorted(ke2["tables"].items())})
 
 
+def licence_commits(source):
+    """The commits a licence source cites ('…/licence_table.md@<commit> (Stage 0)' -> {'<commit>'})."""
+    return set(re.findall(r"@([0-9a-f]{7,40})\b", source or ""))
+
+
 def table_items(r, table_path, approved_path, scope, root):
     approved = json.loads(Path(approved_path).read_text(encoding="utf-8"))
     ap = {x["pack_id"]: x for x in approved["packs"]}
@@ -217,6 +225,12 @@ def table_items(r, table_path, approved_path, scope, root):
     r.freeze("4_licence_rows", "licence_sources", sources)
     default = root / PATHS["repo_pack_table"]
     note = None
+    if default.is_file():
+        d = json.loads(default.read_text(encoding="utf-8"))["packs"]
+        want = sorted({c for pid in scope if pid in ap for c in licence_commits(ap[pid].get("license_source"))})
+        got = sorted({c for pid in scope if pid in d for c in licence_commits(d[pid].get("license_source"))})
+        r.check("4_licence_rows", "shards/pack_table.json pins the same licence-table commit as approved_inputs.json",
+                got == want, None if got == want else {"pack_table": got, "approved_inputs": want})
     if default.is_file() and default.resolve() != Path(table_path).resolve():
         d = json.loads(default.read_text(encoding="utf-8"))["packs"]
         differ = sorted(pid for pid in scope if pid in d and any(d[pid].get(f) != table.get(pid, {}).get(f) for f in FIELDS + LICENCE))

@@ -163,14 +163,19 @@ the results files by hand (no committed script).
 Team 6's lead item 7 asks for speculative decoding with a multi-token-prediction head. For our model that needs:
 
 1. **A checkpoint trained with `mtp: true`.** Dry run 2 has none (`teams/05-architecture/configs/arms/t2.yaml` and the
-   run record in #869: `mtp: false`).
+   run record in #869: `mtp: false`). This is for Team 5's own head; heads added after training, as in
+   [`mtp_heads/`](mtp_heads/README.md), do not need it.
 2. **A runtime that can use the head.** Team 5's MTP head is one extra `Linear(n_embd, vocab)` on the last hidden state,
-   trained on token t+2 (`harness/week2/model.py:319`). llama.cpp b11669's `--spec-type draft-mtp` reads DeepSeek-style
+   trained on token t+2 (`harness/week2/model.py`, `mtp_head`). llama.cpp b11669's `--spec-type draft-mtp` reads DeepSeek-style
    "nextn" layers (a whole extra transformer block), and neither of our export routes has them: `src/models/ernie4-5-moe.cpp`
    and the Granite MoE graph (`src/models/granite-moe.cpp`, and `granite.cpp`, which it builds on) have no nextn
    code; 28 other model files do. So a t+2 head would need a
    small runtime change, or a first test in PyTorch: how often the head's t+2 guess equals the model's own next-but-one
-   greedy token, which bounds the speed-up before any runtime work.
+   greedy token, which bounds the speed-up before any runtime work. That first test, on a public 1B model with heads
+   added after training (proxy results, not a production claim), is in [`mtp_heads/`](mtp_heads/README.md). At one
+   shared, untuned learning rate, a head of Team 5's design had 23.4% of its drafts accepted and made decoding slower
+   (0.86× with its matrix in fp32; about 0.98× estimated in bf16, not run); a DeepSeek-style module had 39.7 to 41.0%
+   accepted and made it 1.06 to 1.08× faster, and the same module without the next token 28.0% (0.97×).
 3. Until then, a small draft model of the same tokenizer (section 1) or n-gram drafting are what a laptop can use with
    stock llama.cpp. For our model a draft would need the same p1536 tokenizer, so it would be a smaller model of our own.
 

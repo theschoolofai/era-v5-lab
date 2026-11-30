@@ -554,9 +554,9 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-oasst2": (oasst2_thread, "id", ("oasst2", "data/train-00000-of-00001-88ba0162028a73fc.parquet"), None,
                    "best-ranked reply at each step; not deleted, not synthetic, ready_for_export trees"),
     "sft-indic-aya-collection": (aya_collection, "source_key", ("aya", ""), lambda row: row.get("language") in AYA_INDIC,
-                                 "10 templated Indic subsets with permissive source licences (PR #399; hindi_headline "
-                                 "excluded, hindi_news pending TSAI), language in " + ",".join(sorted(AYA_INDIC))
-                                 + ", equal share of rows from the start of each"),
+                                 "8 non-benchmark templated Indic subsets with permissive source licences (PR #399; "
+                                 "hindi_headline, indic_paraphrase, indic_sentiment excluded; hindi_news pending TSAI), "
+                                 "language in " + ",".join(sorted(AYA_INDIC)) + ", equal share of rows from the start of each"),
     "sft-dolly-15k": (dolly, "", ("file", "databricks-dolly-15k.jsonl"), None, ""),
 }
 
