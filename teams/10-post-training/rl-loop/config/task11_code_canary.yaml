@@ -45,7 +45,7 @@ train:
   eval_k: 4
   reward_workers: 4
   reward_pool: 16
-  screen: {n: 64, k: 8, min_mixed: 4}
+  screen: {n: 64, k: 8, min_mixed: 4, max_truncated: 0.9}  # NO_GO_TRUNCATED above this cut-off share (capstone/rl_job_v1.py MAX_TRUNCATED)
   state_dir: out/task11-code-canary/rl_state
   state_every: 1
   deadline_unix: FROM_JOB_START_PLUS_25_MINUTES

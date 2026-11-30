@@ -1,0 +1,133 @@
+# Are these real shards? Team 6's loader (open_shard), EOS at document ends, sampled docs decoded against their source (b5_shard_check.py), and the #60 audit (audit/check_shard.py), on run 1 of each pair
+
+=== B5 pair run 1: loader and decode check (shard_check.txt) ===
+cadj-commits-train-000000            tokens  33,271,497  docs  73,550  EOS at doc ends: yes  decoded = source: 20/20
+cadj-notebooks-train-000000          tokens  37,130,664  docs  15,482  EOS at doc ends: yes  decoded = source: 20/20
+cadj-stackexchange-train-000000      tokens  36,295,685  docs  41,091  EOS at doc ends: yes  decoded = source: 20/20
+code-cpp-train-000000                tokens  23,638,895  docs  14,147  EOS at doc ends: yes  decoded = source: 20/20
+code-go-train-000000                 tokens  20,266,739  docs  20,217  EOS at doc ends: yes  decoded = source: 20/20
+code-java-train-000000               tokens  19,878,388  docs  22,230  EOS at doc ends: yes  decoded = source: 20/20
+code-js-ts-train-000000              tokens  20,656,633  docs  30,447  EOS at doc ends: yes  decoded = source: 20/20
+code-python-train-000000             tokens  21,521,729  docs  19,123  EOS at doc ends: yes  decoded = source: 20/20
+code-rust-train-000000               tokens  21,030,788  docs  15,014  EOS at doc ends: yes  decoded = source: 20/20
+en-dclm-train-000000                 tokens  17,783,550  docs  14,737  EOS at doc ends: yes  decoded = source: 20/20
+en-fineweb-edu-train-000000          tokens  17,675,975  docs  17,738  EOS at doc ends: yes  decoded = source: 20/20
+en-nemotroncc-synth-train-000000     tokens  16,961,110  docs  49,006  EOS at doc ends: yes  decoded = source: 20/20
+en-nemotroncc-train-000000           tokens  16,780,640  docs  21,909  EOS at doc ends: yes  decoded = source: 20/20
+ind-bn-fw2-train-000000              tokens   7,127,920  docs  10,704  EOS at doc ends: yes  decoded = source: 20/20
+ind-bn-sangraha-v-train-000000       tokens   8,014,527  docs  10,111  EOS at doc ends: yes  decoded = source: 20/20
+ind-gu-fw2-train-000000              tokens  16,066,252  docs  22,689  EOS at doc ends: yes  decoded = source: 20/20
+ind-hi-fw2-train-000000              tokens   8,988,818  docs  13,773  EOS at doc ends: yes  decoded = source: 20/20
+ind-hi-hplt-train-000000             tokens   8,090,716  docs   8,386  EOS at doc ends: yes  decoded = source: 20/20
+ind-hi-indiccorp-train-000000        tokens   9,342,997  docs 109,664  EOS at doc ends: yes  decoded = source: 20/20
+ind-hi-sangraha-s-train-000000       tokens   5,985,300  docs   7,432  EOS at doc ends: yes  decoded = source: 20/20
+ind-hi-sangraha-v-train-000000       tokens   9,238,621  docs  14,463  EOS at doc ends: yes  decoded = source: 20/20
+ind-kn-fw2-train-000000              tokens   4,737,714  docs   7,735  EOS at doc ends: yes  decoded = source: 20/20
+ind-kn-sangraha-s-train-000000       tokens   5,217,346  docs   5,185  EOS at doc ends: yes  decoded = source: 20/20
+ind-kn-sangraha-v-train-000000       tokens   4,760,323  docs   8,351  EOS at doc ends: yes  decoded = source: 20/20
+ind-ml-fw2-train-000000              tokens  13,560,007  docs  18,822  EOS at doc ends: yes  decoded = source: 20/20
+ind-mr-fw2-train-000000              tokens   7,146,419  docs  11,250  EOS at doc ends: yes  decoded = source: 20/20
+ind-mr-sangraha-v-train-000000       tokens   7,255,524  docs  12,159  EOS at doc ends: yes  decoded = source: 20/20
+ind-or-fw2-train-000000              tokens  15,326,730  docs  33,683  EOS at doc ends: yes  decoded = source: 20/20
+ind-sa-fw2-train-000000              tokens  13,938,416  docs   5,655  EOS at doc ends: yes  decoded = source: 20/20
+ind-ta-fw2-train-000000              tokens   4,369,657  docs   6,760  EOS at doc ends: yes  decoded = source: 20/20
+ind-ta-sangraha-s-train-000000       tokens   4,658,285  docs   4,334  EOS at doc ends: yes  decoded = source: 20/20
+ind-ta-sangraha-v-train-000000       tokens   4,497,005  docs   6,795  EOS at doc ends: yes  decoded = source: 20/20
+ind-te-fw2-train-000000              tokens   4,758,086  docs   5,670  EOS at doc ends: yes  decoded = source: 20/20
+ind-te-sangraha-s-train-000000       tokens   4,781,160  docs   4,419  EOS at doc ends: yes  decoded = source: 20/20
+ind-te-sangraha-v-train-000000       tokens   5,312,512  docs   8,591  EOS at doc ends: yes  decoded = source: 20/20
+math-finemath-train-000000           tokens  32,581,508  docs  26,160  EOS at doc ends: yes  decoded = source: 20/20
+math-megamath-train-000000           tokens  20,787,841  docs  14,828  EOS at doc ends: yes  decoded = source: 20/20
+sci-finepdfs-train-000000            tokens  39,330,328  docs   5,829  EOS at doc ends: yes  decoded = source: 20/20
+
+38 shards opened by G6's loader, 568,766,305 tokens, 738,139 docs; sampled docs decoding to their source text: 760 of 760; problems: 0
+
+=== B5 pair run 1: audit/check_shard.py (summary of check_shard.json) ===
+counts: {'PASS': 2324, 'FAIL': 0, 'NOT CHECKED': 0}
+FAIL checks by kind: none
+
+=== --split all pair run 1: loader and decode check (shard_check.txt) ===
+cadj-commits-train-000000            tokens  33,271,497  docs  73,550  EOS at doc ends: yes  decoded = source: 20/20
+cadj-commits-validation-000000       tokens     377,524  docs     823  EOS at doc ends: yes  decoded = source: 20/20
+cadj-notebooks-train-000000          tokens  37,130,664  docs  15,482  EOS at doc ends: yes  decoded = source: 20/20
+cadj-notebooks-validation-000000     tokens     369,291  docs     168  EOS at doc ends: yes  decoded = source: 20/20
+cadj-stackexchange-train-000000      tokens  36,295,685  docs  41,091  EOS at doc ends: yes  decoded = source: 20/20
+cadj-stackexchange-validation-000000 tokens     354,824  docs     407  EOS at doc ends: yes  decoded = source: 20/20
+code-cpp-train-000000                tokens  23,638,895  docs  14,147  EOS at doc ends: yes  decoded = source: 20/20
+code-cpp-validation-000000           tokens   1,030,737  docs     606  EOS at doc ends: yes  decoded = source: 20/20
+code-go-train-000000                 tokens  20,266,739  docs  20,217  EOS at doc ends: yes  decoded = source: 20/20
+code-go-validation-000000            tokens     812,275  docs     807  EOS at doc ends: yes  decoded = source: 20/20
+code-java-train-000000               tokens  19,878,388  docs  22,230  EOS at doc ends: yes  decoded = source: 20/20
+code-java-validation-000000          tokens     739,843  docs     839  EOS at doc ends: yes  decoded = source: 20/20
+code-js-ts-train-000000              tokens  20,656,633  docs  30,447  EOS at doc ends: yes  decoded = source: 20/20
+code-js-ts-validation-000000         tokens     828,071  docs   1,142  EOS at doc ends: yes  decoded = source: 20/20
+code-python-train-000000             tokens  21,521,729  docs  19,123  EOS at doc ends: yes  decoded = source: 20/20
+code-python-validation-000000        tokens     819,837  docs     700  EOS at doc ends: yes  decoded = source: 20/20
+code-rust-train-000000               tokens  21,030,788  docs  15,014  EOS at doc ends: yes  decoded = source: 20/20
+code-rust-validation-000000          tokens     908,065  docs     594  EOS at doc ends: yes  decoded = source: 20/20
+en-dclm-train-000000                 tokens  17,783,550  docs  14,737  EOS at doc ends: yes  decoded = source: 20/20
+en-dclm-validation-000000            tokens     698,133  docs     588  EOS at doc ends: yes  decoded = source: 20/20
+en-fineweb-edu-train-000000          tokens  17,675,975  docs  17,738  EOS at doc ends: yes  decoded = source: 20/20
+en-fineweb-edu-validation-000000     tokens     719,839  docs     725  EOS at doc ends: yes  decoded = source: 20/20
+en-nemotroncc-synth-train-000000     tokens  16,961,110  docs  49,006  EOS at doc ends: yes  decoded = source: 20/20
+en-nemotroncc-synth-validation-000000 tokens     656,332  docs   1,962  EOS at doc ends: yes  decoded = source: 20/20
+en-nemotroncc-train-000000           tokens  16,780,640  docs  21,909  EOS at doc ends: yes  decoded = source: 20/20
+en-nemotroncc-validation-000000      tokens     768,797  docs     905  EOS at doc ends: yes  decoded = source: 20/20
+ind-bn-fw2-train-000000              tokens   7,127,920  docs  10,704  EOS at doc ends: yes  decoded = source: 20/20
+ind-bn-fw2-validation-000000         tokens      81,944  docs     105  EOS at doc ends: yes  decoded = source: 20/20
+ind-bn-sangraha-v-train-000000       tokens   8,014,527  docs  10,111  EOS at doc ends: yes  decoded = source: 20/20
+ind-bn-sangraha-v-validation-000000  tokens      96,108  docs     101  EOS at doc ends: yes  decoded = source: 20/20
+ind-gu-fw2-train-000000              tokens  16,066,252  docs  22,689  EOS at doc ends: yes  decoded = source: 20/20
+ind-gu-fw2-validation-000000         tokens     160,514  docs     237  EOS at doc ends: yes  decoded = source: 20/20
+ind-hi-fw2-train-000000              tokens   8,988,818  docs  13,773  EOS at doc ends: yes  decoded = source: 20/20
+ind-hi-fw2-validation-000000         tokens      82,731  docs     131  EOS at doc ends: yes  decoded = source: 20/20
+ind-hi-hplt-train-000000             tokens   8,090,716  docs   8,386  EOS at doc ends: yes  decoded = source: 20/20
+ind-hi-hplt-validation-000000        tokens      90,554  docs      92  EOS at doc ends: yes  decoded = source: 20/20
+ind-hi-indiccorp-train-000000        tokens   9,342,997  docs 109,664  EOS at doc ends: yes  decoded = source: 20/20
+ind-hi-indiccorp-validation-000000   tokens      88,778  docs   1,080  EOS at doc ends: yes  decoded = source: 20/20
+ind-hi-sangraha-s-train-000000       tokens   5,985,300  docs   7,432  EOS at doc ends: yes  decoded = source: 20/20
+ind-hi-sangraha-s-validation-000000  tokens      62,473  docs      75  EOS at doc ends: yes  decoded = source: 20/20
+ind-hi-sangraha-v-train-000000       tokens   9,238,621  docs  14,463  EOS at doc ends: yes  decoded = source: 20/20
+ind-hi-sangraha-v-validation-000000  tokens      68,762  docs     121  EOS at doc ends: yes  decoded = source: 20/20
+ind-kn-fw2-train-000000              tokens   4,737,714  docs   7,735  EOS at doc ends: yes  decoded = source: 20/20
+ind-kn-fw2-validation-000000         tokens      49,532  docs      81  EOS at doc ends: yes  decoded = source: 20/20
+ind-kn-sangraha-s-train-000000       tokens   5,217,346  docs   5,185  EOS at doc ends: yes  decoded = source: 20/20
+ind-kn-sangraha-s-validation-000000  tokens      49,210  docs      53  EOS at doc ends: yes  decoded = source: 20/20
+ind-kn-sangraha-v-train-000000       tokens   4,760,323  docs   8,351  EOS at doc ends: yes  decoded = source: 20/20
+ind-kn-sangraha-v-validation-000000  tokens      44,146  docs      87  EOS at doc ends: yes  decoded = source: 20/20
+ind-ml-fw2-train-000000              tokens  13,560,007  docs  18,822  EOS at doc ends: yes  decoded = source: 20/20
+ind-ml-fw2-validation-000000         tokens     115,215  docs     184  EOS at doc ends: yes  decoded = source: 20/20
+ind-mr-fw2-train-000000              tokens   7,146,419  docs  11,250  EOS at doc ends: yes  decoded = source: 20/20
+ind-mr-fw2-validation-000000         tokens      51,528  docs      94  EOS at doc ends: yes  decoded = source: 20/20
+ind-mr-sangraha-v-train-000000       tokens   7,255,524  docs  12,159  EOS at doc ends: yes  decoded = source: 20/20
+ind-mr-sangraha-v-validation-000000  tokens      77,526  docs     127  EOS at doc ends: yes  decoded = source: 20/20
+ind-or-fw2-train-000000              tokens  15,326,730  docs  33,683  EOS at doc ends: yes  decoded = source: 20/20
+ind-or-fw2-validation-000000         tokens     141,372  docs     328  EOS at doc ends: yes  decoded = source: 20/20
+ind-sa-fw2-train-000000              tokens  13,938,416  docs   5,655  EOS at doc ends: yes  decoded = source: 20/20
+ind-sa-fw2-validation-000000         tokens     124,047  docs      54  EOS at doc ends: yes  decoded = source: 20/20
+ind-ta-fw2-train-000000              tokens   4,369,657  docs   6,760  EOS at doc ends: yes  decoded = source: 20/20
+ind-ta-fw2-validation-000000         tokens      35,877  docs      58  EOS at doc ends: yes  decoded = source: 20/20
+ind-ta-sangraha-s-train-000000       tokens   4,658,285  docs   4,334  EOS at doc ends: yes  decoded = source: 20/20
+ind-ta-sangraha-s-validation-000000  tokens      59,579  docs      36  EOS at doc ends: yes  decoded = source: 20/20
+ind-ta-sangraha-v-train-000000       tokens   4,497,005  docs   6,795  EOS at doc ends: yes  decoded = source: 20/20
+ind-ta-sangraha-v-validation-000000  tokens      41,216  docs      65  EOS at doc ends: yes  decoded = source: 20/20
+ind-te-fw2-train-000000              tokens   4,758,086  docs   5,670  EOS at doc ends: yes  decoded = source: 20/20
+ind-te-fw2-validation-000000         tokens      39,868  docs      56  EOS at doc ends: yes  decoded = source: 20/20
+ind-te-sangraha-s-train-000000       tokens   4,781,160  docs   4,419  EOS at doc ends: yes  decoded = source: 20/20
+ind-te-sangraha-s-validation-000000  tokens      32,140  docs      44  EOS at doc ends: yes  decoded = source: 20/20
+ind-te-sangraha-v-train-000000       tokens   5,312,512  docs   8,591  EOS at doc ends: yes  decoded = source: 20/20
+ind-te-sangraha-v-validation-000000  tokens      46,819  docs      83  EOS at doc ends: yes  decoded = source: 20/20
+math-finemath-train-000000           tokens  32,581,508  docs  26,160  EOS at doc ends: yes  decoded = source: 20/20
+math-finemath-validation-000000      tokens     342,253  docs     279  EOS at doc ends: yes  decoded = source: 20/20
+math-megamath-train-000000           tokens  20,787,841  docs  14,828  EOS at doc ends: yes  decoded = source: 20/20
+math-megamath-validation-000000      tokens     192,352  docs     148  EOS at doc ends: yes  decoded = source: 20/20
+sci-finepdfs-train-000000            tokens  39,330,328  docs   5,829  EOS at doc ends: yes  decoded = source: 20/20
+sci-finepdfs-validation-000000       tokens     200,082  docs      60  EOS at doc ends: yes  decoded = source: 20/20
+
+76 shards opened by G6's loader, 580,224,499 tokens, 752,184 docs; sampled docs decoding to their source text: 1520 of 1520; problems: 0
+
+=== --split all pair run 1: audit/check_shard.py (summary of check_shard.json) ===
+counts: {'PASS': 4604, 'FAIL': 38, 'NOT CHECKED': 0}
+FAIL checks by kind: {'shards numbered from 000000 across its parts, in part order': 38}
+The 38 FAILs are the audit's map check, which takes the split from the input folder (heldout) and expects <pack>-heldout-NNNNNN;
+the shards are named <pack>-validation-NNNNNN, as split_policy says (heldout_output_split: validation). Every per-shard check passes.

@@ -8,14 +8,20 @@
 # other two languages in two of the three runs. dedup.py runs three times per layout: no H3, h3.remove false, h3.remove
 # true. h3_harm_check.py then checks every planted case and the harm check, and exits 1 if one fails.
 # Inputs outside the repository: the diagnosis packs, FLORES+ devtest (G9's revision e707e62e) and the ind-sa-fw2
-# same-page pairs with the ones read as real translations. Everything they hold stays in out/.
-# Run from the repository root:  mkdir -p out && zsh teams/01-data-a/dedup/run_h3_harm.sh 2>&1 | tee out/h3harm.log
+# same-page pairs with the ones read as real translations.
+# FLORES+ is an evaluation set (teams/09-evaluation/firewall/eval_firewall.md, section 4, rule 4): FLORES_DIR is its own
+# folder, with its own HF_HOME, outside the repository and not next to it, and the planted packs in out/h3harm hold its
+# text. So run this from a worktree of the repository kept in that eval folder, never from the one with the corpus
+# samples (README_h3.md, "FLORES+").
+# Run from that worktree's root, with the three corpus inputs named if they are not at the default paths:
+#   mkdir -p out && FLORES_DIR=<the FLORES+ folder> [DIAG_DIR=... KNOWN_PAIRS=... REAL_TRANSLATIONS=...] \
+#       zsh teams/01-data-a/dedup/run_h3_harm.sh 2>&1 | tee out/h3harm.log
 set -euo pipefail
 SCR=${0:A:h}
-DIAG=../../../All-parquets            # the week-1 diagnosis packs, 500 documents each
-FLORES=../flores_plus                 # FLORES+ devtest: devtest/<code>.jsonl
-KNOWN=../known_pairs.parquet          # build_known_pairs.py's 433 ind-sa-fw2 same-page pairs
-REAL=../real_translations.csv         # the ones read by hand as real translations
+DIAG=${DIAG_DIR:-../../../All-parquets}              # the week-1 diagnosis packs, 500 documents each
+FLORES=${FLORES_DIR:?set FLORES_DIR to the FLORES+ folder: its own folder, outside the repository and not next to it}
+KNOWN=${KNOWN_PAIRS:-../known_pairs.parquet}         # build_known_pairs.py's 433 ind-sa-fw2 same-page pairs
+REAL=${REAL_TRANSLATIONS:-../real_translations.csv}  # the ones read by hand as real translations
 OUT=out/h3harm
 PACKS=(ind-sa-fw2 ind-hi-fw2 ind-hi-hplt ind-hi-indiccorp ind-hi-sangraha-s ind-hi-sangraha-v en-fineweb-edu en-dclm en-nemotroncc)
 typeset -A PLANG
@@ -29,9 +35,12 @@ rm -rf $OUT out/h3harm_cache          # cold start: no cleaned files, no embeddi
 mkdir -p $OUT/clean
 T0=$SECONDS
 
-echo "\n== 0. Input files (SHA-256)"
-for p in $PACKS; do shasum -a 256 $DIAG/$p.parquet; done
-shasum -a 256 $FLORES/devtest/eng_Latn.jsonl $FLORES/devtest/hin_Deva.jsonl $FLORES/devtest/san_Deva.jsonl $KNOWN $REAL
+echo "\n== 0. Input files (SHA-256), and no FLORES+ text in the diagnosis packs"
+(cd $DIAG && for p in $PACKS; do shasum -a 256 $p.parquet; done)     # file names only: no local path in the log
+(cd $FLORES && shasum -a 256 devtest/eng_Latn.jsonl devtest/hin_Deva.jsonl devtest/san_Deva.jsonl)
+(cd ${KNOWN:h} && shasum -a 256 ${KNOWN:t}); (cd ${REAL:h} && shasum -a 256 ${REAL:t})
+mkdir -p $OUT/diag && for p in $PACKS; do ln -s ${DIAG:A}/$p.parquet $OUT/diag/$p.parquet; done
+python3 -I $SCR/h3_flores_check.py --inputs $OUT/diag --out $OUT/flores_check   # exits 1 on a FLORES+ copy
 
 echo "\n== 1. spec v1.1 clean.py on each pack"
 t=$SECONDS

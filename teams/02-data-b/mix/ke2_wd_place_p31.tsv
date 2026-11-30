@@ -1,0 +1,3095 @@
+qid	verdict	p31_label
+Q668	keep	sovereign state
+Q987	keep	big city
+Q1070	keep	largest city
+Q1156	keep	megacity
+Q1186	keep	state of India
+Q1348	keep	megacity
+Q1352	keep	largest city
+Q1353	keep	megacity
+Q1355	keep	largest city
+Q1513	keep	city
+Q1538	keep	city
+Q1571	drop	natural language
+Q1617	drop	natural language
+Q1800	keep	city
+Q4527	keep	mountain range
+Q4629	keep	city
+Q5087	keep	big city
+Q5089	keep	river
+Q5451	keep	mountain range
+Q5885	drop	natural language
+Q8097	drop	natural language
+Q9443	keep	ancient city
+Q9824	keep	city
+Q9878	keep	hill station
+Q9888	keep	town
+Q9894	keep	town
+Q9923	keep	town
+Q10086	keep	city
+Q11059	drop	language
+Q11854	keep	big city
+Q11864	keep	city
+Q11909	keep	city
+Q11910	keep	city
+Q13196	drop	natural language
+Q22424	keep	state of India
+Q26732	keep	archaeological site
+Q26927	keep	union territory of India
+Q27832	keep	town
+Q28729	keep	city
+Q29401	drop	natural language
+Q30651	keep	city
+Q30771	keep	city
+Q30951	keep	city
+Q32730	drop	natural language
+Q33334	keep	city
+Q33377	keep	city
+Q33414	keep	city
+Q33492	drop	modern language
+Q33552	drop	natural language
+Q33904	drop	natural language
+Q33965	drop	natural language
+Q36123	keep	neighborhood
+Q36796	keep	city
+Q37112	keep	town in India
+Q37415	keep	waterfall
+Q40888	keep	union territory of India
+Q41128	keep	city
+Q41561	keep	town
+Q41562	keep	city
+Q41827	keep	town in India
+Q42941	keep	city
+Q43433	keep	big city
+Q46641	keep	human settlement
+Q47264	keep	city
+Q47916	keep	big city
+Q47934	keep	human settlement
+Q48403	keep	city
+Q56106	drop	public holidays in India
+Q58635	drop	modern language
+Q58794	keep	city
+Q59018	keep	city
+Q61394	keep	city
+Q61434	keep	city
+Q61445	keep	city
+Q66485	keep	big city
+Q66568	keep	city
+Q66710	keep	former administrative territorial entity
+Q66743	keep	union territory of India
+Q79980	keep	city
+Q80338	keep	historical region
+Q80484	keep	city
+Q82019	keep	mountain
+Q83442	keep	town
+Q83443	keep	town in India
+Q83473	keep	town
+Q83661	keep	town
+Q83786	keep	city
+Q111552	drop	railway accident
+Q118278	keep	municipality of West Bengal
+Q119219	keep	town in India
+Q127041	keep	big city
+Q139706	keep	city
+Q142526	keep	neighborhood
+Q143676	keep	human settlement
+Q147886	keep	ancient city
+Q155776	keep	Jain temple
+Q158455	keep	town
+Q158467	keep	city
+Q162442	keep	city
+Q162830	keep	city
+Q163798	keep	city
+Q167715	keep	city
+Q169132	keep	region
+Q169997	keep	big city
+Q170454	keep	big city
+Q171675	keep	river
+Q171771	keep	city
+Q172581	keep	city
+Q172691	keep	desert
+Q172903	keep	human settlement
+Q174461	keep	big city
+Q178948	keep	city
+Q179046	keep	city
+Q179842	keep	region
+Q186040	keep	city
+Q186141	keep	city
+Q186182	keep	city
+Q187635	keep	minaret
+Q192295	keep	mausoleum
+Q192379	keep	city
+Q195931	keep	human settlement
+Q199528	keep	largest city
+Q199605	keep	largest city
+Q199925	keep	Hindu temple
+Q200017	keep	big city
+Q200019	keep	city
+Q200049	keep	city
+Q200119	keep	city
+Q200123	keep	largest city
+Q200235	keep	big city
+Q200237	keep	city
+Q200311	keep	town in India
+Q200340	keep	town in India
+Q200663	keep	largest city
+Q200667	keep	union territory of India
+Q200713	keep	city
+Q200718	keep	city
+Q200878	keep	city
+Q202132	keep	human settlement
+Q202139	keep	big city
+Q203233	drop	battle
+Q203476	keep	city
+Q205697	keep	municipal corporation of West Bengal
+Q207324	keep	city
+Q207749	keep	city
+Q207752	keep	city
+Q208000	keep	town
+Q208097	keep	city
+Q208162	keep	city
+Q209698	keep	city
+Q211030	keep	town
+Q212332	keep	big city
+Q213014	keep	city
+Q213026	keep	city
+Q213248	keep	city
+Q213380	drop	supreme court
+Q214681	keep	city
+Q219039	keep	city
+Q222267	keep	city
+Q223517	keep	big city
+Q228405	keep	city
+Q229058	drop	space agency
+Q230818	keep	city
+Q234056	keep	city
+Q235884	keep	station located on surface
+Q237847	keep	city
+Q238508	keep	city
+Q239809	keep	human settlement
+Q240123	drop	ethnic group
+Q242895	keep	city
+Q242898	keep	city
+Q242995	keep	city
+Q244159	keep	city
+Q248705	keep	historical region
+Q251329	keep	city
+Q253851	keep	city
+Q255234	keep	Lok Sabha constituency
+Q255780	keep	city
+Q256194	keep	human settlement
+Q257622	keep	suburb
+Q269899	keep	city
+Q270176	keep	city
+Q271044	keep	river
+Q271195	drop	rapid transit
+Q271287	keep	island
+Q271911	keep	human settlement
+Q273030	keep	city
+Q277258	keep	town
+Q278204	keep	city
+Q279102	keep	Lok Sabha constituency
+Q279951	keep	city
+Q280709	keep	city
+Q281031	keep	village in India
+Q297511	keep	big city
+Q297732	keep	human settlement
+Q298416	keep	human settlement
+Q298706	keep	town
+Q300577	keep	city
+Q301996	keep	sea fort
+Q302654	keep	city
+Q307442	keep	municipality of West Bengal
+Q313640	keep	town in India
+Q318404	keep	town in India
+Q321437	drop	remarkable tree
+Q321475	keep	city
+Q324394	keep	census town of India
+Q330531	keep	city
+Q330643	keep	city
+Q331603	keep	archaeological site
+Q338371	keep	human settlement
+Q368499	keep	village in India
+Q371869	keep	Lok Sabha constituency
+Q372773	keep	city
+Q378646	keep	human settlement
+Q385394	keep	human settlement
+Q385987	keep	human settlement
+Q389755	keep	ancient city
+Q404851	keep	village in India
+Q420448	drop	Roman Catholic metropolitan archdiocese
+Q429215	keep	city
+Q456624	keep	city
+Q460222	keep	city
+Q462766	keep	city
+Q463252	keep	city
+Q463273	keep	hill station
+Q463437	keep	hill station
+Q463526	keep	human settlement
+Q490883	keep	city
+Q490886	keep	human settlement
+Q493091	keep	human settlement
+Q494281	keep	town in India
+Q502141	keep	city
+Q510832	keep	village in India
+Q515117	keep	city
+Q522760	keep	human settlement
+Q526757	keep	city
+Q532883	keep	human settlement
+Q538013	keep	human settlement
+Q542146	keep	region
+Q546955	keep	city
+Q547984	keep	region
+Q550691	keep	region
+Q558603	keep	area
+Q559834	keep	big city
+Q564781	keep	human settlement
+Q568561	keep	region
+Q576952	keep	residential building
+Q579702	keep	city
+Q579832	keep	human settlement
+Q580604	keep	village in India
+Q580965	keep	city
+Q581562	keep	big city
+Q581999	keep	municipality of India
+Q582186	keep	human settlement
+Q582573	keep	town panchayat
+Q582800	keep	human settlement
+Q582908	keep	human settlement
+Q583818	keep	city
+Q583887	keep	human settlement
+Q583982	keep	city
+Q583995	keep	human settlement
+Q584021	keep	human settlement
+Q584032	keep	municipality
+Q584146	keep	human settlement
+Q584515	keep	city
+Q585640	keep	human settlement
+Q585836	keep	human settlement
+Q588587	keep	city
+Q588612	keep	human settlement
+Q588701	keep	human settlement
+Q588804	keep	Nagar Panchayat government
+Q588817	keep	town
+Q588826	keep	hill station
+Q588944	keep	human settlement
+Q589083	keep	town
+Q589095	keep	human settlement
+Q589163	keep	city
+Q589224	keep	human settlement
+Q589234	keep	human settlement
+Q589527	keep	human settlement
+Q589653	keep	human settlement
+Q589878	keep	human settlement
+Q590361	keep	city
+Q590521	keep	village in India
+Q590751	keep	town
+Q591243	keep	human settlement
+Q592673	keep	human settlement
+Q593193	keep	city
+Q593695	keep	city
+Q596783	keep	human settlement
+Q598985	keep	town in India
+Q604055	drop	time zone
+Q605197	keep	human settlement
+Q605321	drop	battle
+Q608181	keep	town
+Q612328	keep	city
+Q614401	keep	town
+Q614890	keep	human settlement
+Q617987	keep	city
+Q620804	keep	city
+Q622610	keep	human settlement
+Q624402	keep	town in India
+Q625687	keep	human settlement
+Q625761	keep	town
+Q629396	keep	human settlement
+Q630397	keep	river
+Q631849	keep	town
+Q633291	keep	human settlement
+Q633308	keep	human settlement
+Q633415	keep	mountain pass
+Q633427	keep	human settlement
+Q633530	keep	big city
+Q636552	keep	Town Municipal Council
+Q638621	keep	city
+Q638649	keep	human settlement
+Q640646	keep	human settlement
+Q640943	keep	human settlement
+Q645725	keep	city
+Q648370	keep	human settlement
+Q649632	keep	slum
+Q651377	keep	historical country
+Q652098	keep	town in India
+Q652376	keep	city
+Q653988	keep	human settlement
+Q654010	keep	gulf
+Q666519	keep	lagoon
+Q668395	keep	human settlement
+Q671757	keep	city
+Q677555	keep	official residence
+Q685315	keep	big city
+Q688281	keep	town in India
+Q695221	keep	mountain
+Q695229	keep	group of structures or buildings
+Q695585	keep	town
+Q695852	drop	appellate court
+Q708645	keep	human settlement
+Q709267	keep	big city
+Q709319	keep	city
+Q711996	keep	city
+Q712015	keep	city
+Q712019	keep	human settlement
+Q712388	keep	human settlement
+Q712422	keep	human settlement
+Q712480	keep	human settlement
+Q712521	keep	city
+Q712619	keep	human settlement
+Q712644	keep	city
+Q720084	keep	human settlement
+Q720133	keep	human settlement
+Q720244	keep	human settlement
+Q727181	keep	town in India
+Q740167	keep	Nagar Panchayat government
+Q741991	keep	city
+Q749108	keep	archaeological site
+Q759204	keep	census town of India
+Q759212	keep	human settlement
+Q759222	keep	big city
+Q759544	keep	human settlement
+Q760144	keep	city
+Q760146	keep	city
+Q760153	keep	city
+Q760166	keep	Town Municipal Council
+Q760603	keep	town
+Q760714	keep	city
+Q762823	keep	human settlement
+Q766933	keep	town
+Q773213	keep	village in India
+Q773603	keep	city
+Q775255	keep	human settlement
+Q777380	keep	river
+Q780995	keep	human settlement
+Q781354	keep	city
+Q781615	keep	town
+Q796501	keep	human settlement
+Q796505	keep	human settlement
+Q796650	keep	human settlement
+Q796664	keep	city
+Q796669	keep	city
+Q796809	keep	human settlement
+Q797462	keep	human settlement
+Q798382	keep	city
+Q798839	keep	city
+Q809660	keep	city
+Q814033	keep	city
+Q817218	keep	city
+Q817250	keep	archaeological site
+Q818612	keep	Nagar Panchayat government
+Q836527	keep	city
+Q842411	keep	big city
+Q844917	keep	gulf
+Q845662	keep	city
+Q847606	keep	city
+Q851955	keep	region
+Q853945	keep	city
+Q854682	drop	research center
+Q855122	keep	city
+Q856259	keep	mausoleum
+Q858309	drop	proposed administrative territorial entity
+Q858592	keep	human settlement
+Q858598	keep	human settlement
+Q860192	keep	town
+Q861160	keep	human settlement
+Q861169	keep	human settlement
+Q861194	keep	city
+Q861248	keep	city
+Q861330	keep	human settlement
+Q861355	keep	human settlement
+Q861388	keep	human settlement
+Q862612	keep	city
+Q863038	keep	administrative territorial entity
+Q863683	keep	town
+Q864862	keep	triumphal arch
+Q867111	keep	town in India
+Q869350	drop	Diocese of the Catholic Church
+Q869735	drop	Diocese of the Catholic Church
+Q870021	drop	Diocese of the Catholic Church
+Q870461	drop	Diocese of the Catholic Church
+Q878237	keep	human settlement
+Q878566	keep	village in India
+Q882172	keep	town in India
+Q886590	keep	city
+Q888908	keep	human settlement
+Q888920	keep	human settlement
+Q914156	keep	town
+Q916838	keep	town in India
+Q920947	keep	human settlement
+Q922701	keep	city
+Q928349	keep	city
+Q932399	keep	human settlement
+Q934153	keep	human settlement
+Q938857	keep	human settlement
+Q939610	keep	city
+Q940829	keep	city
+Q941901	keep	town
+Q944769	keep	human settlement
+Q946827	keep	city
+Q949907	keep	city
+Q955652	keep	village in India
+Q957719	keep	human settlement
+Q958334	keep	cantonment town
+Q959109	keep	human settlement
+Q963674	keep	town
+Q968203	drop	school
+Q976328	keep	sacred place
+Q985666	keep	neighborhood
+Q986135	keep	human settlement
+Q989925	keep	human settlement
+Q993332	keep	human settlement
+Q1000485	keep	human settlement
+Q1000495	keep	city
+Q1000511	keep	town
+Q1003496	keep	town in India
+Q1006256	keep	neighborhood
+Q1006321	keep	city
+Q1006330	keep	big city
+Q1006338	keep	big city
+Q1006343	keep	city
+Q1006350	keep	city
+Q1006355	keep	city
+Q1012951	keep	town
+Q1013556	keep	town
+Q1020740	keep	human settlement
+Q1021162	keep	city
+Q1023671	keep	cantonment town
+Q1023689	keep	town
+Q1024667	keep	city
+Q1025124	keep	town
+Q1025272	keep	human settlement
+Q1025286	keep	city
+Q1025289	keep	human settlement
+Q1025396	keep	city
+Q1025399	keep	town
+Q1025402	keep	town
+Q1025468	keep	city
+Q1025625	keep	city
+Q1026193	keep	town
+Q1026391	drop	high court
+Q1026431	keep	neighborhood
+Q1026773	keep	human settlement
+Q1026885	keep	human settlement
+Q1026888	keep	human settlement
+Q1026891	keep	human settlement
+Q1058785	keep	region
+Q1068408	keep	historical country
+Q1068595	keep	town in India
+Q1069636	keep	region
+Q1071500	keep	museum
+Q1071519	keep	city
+Q1089275	keep	Hindu temple
+Q1089504	keep	city
+Q1089897	keep	Hindu temple
+Q1093264	drop	group
+Q1104169	keep	human settlement
+Q1105246	keep	city
+Q1105755	keep	hill station
+Q1109355	keep	human settlement
+Q1112188	keep	human settlement
+Q1113891	keep	town
+Q1117869	keep	city
+Q1119991	keep	human settlement
+Q1130165	keep	human settlement
+Q1133636	keep	plain
+Q1136189	keep	city
+Q1141272	keep	mountain
+Q1151572	keep	region
+Q1155818	keep	historical country
+Q1156653	drop	organization
+Q1173995	keep	human settlement
+Q1182325	keep	built structure
+Q1184183	drop	appellate court
+Q1190226	keep	town
+Q1190798	keep	human settlement
+Q1190840	keep	human settlement
+Q1192231	keep	human settlement
+Q1192238	keep	city
+Q1192416	keep	human settlement
+Q1192430	keep	town
+Q1192446	keep	human settlement
+Q1192453	keep	city
+Q1192614	keep	city
+Q1192807	keep	town
+Q1197824	keep	city
+Q1227167	keep	human settlement
+Q1259725	keep	human settlement
+Q1262380	keep	town
+Q1263751	keep	human settlement
+Q1264412	keep	city
+Q1264572	keep	human settlement
+Q1264596	keep	human settlement
+Q1266413	keep	city
+Q1266586	keep	human settlement
+Q1266630	keep	human settlement
+Q1266637	keep	city
+Q1284453	keep	city
+Q1320187	keep	town
+Q1321122	drop	international broadcasting
+Q1325683	keep	human settlement
+Q1371252	drop	National Olympic Committee
+Q1382194	keep	human settlement
+Q1383573	keep	town
+Q1389472	keep	city
+Q1410702	keep	museum
+Q1425430	keep	village in India
+Q1436816	keep	city
+Q1452315	drop	political party
+Q1452991	keep	city
+Q1453180	keep	city
+Q1453196	keep	city
+Q1475631	drop	deemed university
+Q1496251	keep	glacier
+Q1501306	keep	historical country
+Q1509463	keep	Buddhist pilgrimage sites in India
+Q1522736	drop	radio interferometer
+Q1523144	keep	town
+Q1523294	keep	human settlement
+Q1523435	keep	human settlement
+Q1525175	keep	human settlement
+Q1525260	keep	human settlement
+Q1525269	keep	town in India
+Q1525274	keep	human settlement
+Q1525330	keep	city
+Q1557962	keep	human settlement
+Q1592000	keep	human settlement
+Q1619376	drop	multi-level marketing company
+Q1623188	keep	human settlement
+Q1636939	keep	human settlement
+Q1637471	keep	city
+Q1639492	keep	city
+Q1642138	drop	proposed building or structure
+Q1647167	keep	city
+Q1648551	keep	city
+Q1654133	keep	human settlement
+Q1654883	keep	human settlement
+Q1656897	keep	human settlement
+Q1657099	keep	human settlement
+Q1691003	keep	Hindu pilgrimage
+Q1706933	keep	human settlement
+Q1707151	keep	human settlement
+Q1707629	keep	city
+Q1707802	keep	human settlement
+Q1707839	keep	city
+Q1707848	keep	city
+Q1707857	keep	city
+Q1708042	keep	city
+Q1708114	keep	town
+Q1708143	keep	city
+Q1708149	keep	city
+Q1708167	keep	human settlement
+Q1708205	keep	human settlement
+Q1708334	keep	town
+Q1708363	keep	human settlement
+Q1708869	keep	human settlement
+Q1709323	keep	human settlement
+Q1709695	keep	city
+Q1710379	keep	human settlement
+Q1729385	keep	city
+Q1748169	keep	human settlement
+Q1748341	keep	city
+Q1748687	keep	human settlement
+Q1755404	keep	town
+Q1755440	keep	human settlement
+Q1755879	keep	city
+Q1756158	keep	human settlement
+Q1771696	keep	monument
+Q1771762	keep	city
+Q1772763	keep	town in India
+Q1772819	keep	city
+Q1772825	keep	city
+Q1774606	keep	city
+Q1779418	keep	human settlement
+Q1780136	keep	Lok Sabha constituency
+Q1780350	keep	city
+Q1784846	keep	city
+Q1785641	keep	suburb
+Q1798750	keep	city
+Q1807935	keep	city
+Q1814470	keep	city
+Q1815875	keep	human settlement
+Q1816726	keep	city
+Q1816866	keep	town
+Q1827419	drop	periodical
+Q1850393	keep	solonchak
+Q1852046	keep	temple
+Q1854330	keep	victory column
+Q1920249	keep	city
+Q1920284	keep	human settlement
+Q1922248	keep	town
+Q1922257	keep	city
+Q1922267	keep	human settlement
+Q1922275	keep	city
+Q1922283	keep	big city
+Q1924998	keep	town
+Q1925191	keep	city
+Q1928876	keep	human settlement
+Q1929511	keep	hill station
+Q1929549	keep	human settlement
+Q1929578	keep	human settlement
+Q1929621	keep	human settlement
+Q1931382	keep	human settlement
+Q1935271	keep	human settlement
+Q1936947	keep	city
+Q1938135	keep	city
+Q1949030	keep	municipality of West Bengal
+Q1949041	keep	cantonment town
+Q1949058	keep	town
+Q1949069	keep	city
+Q1949085	keep	human settlement
+Q1949097	keep	human settlement
+Q1949112	keep	human settlement
+Q1949125	keep	big city
+Q1949134	keep	city
+Q1949143	keep	human settlement
+Q1949356	keep	human settlement
+Q1949364	keep	city
+Q1949375	keep	town
+Q1949385	keep	city
+Q1949403	keep	city
+Q1949410	keep	city
+Q1949422	keep	city
+Q1949462	keep	human settlement
+Q1949850	keep	town in India
+Q1955600	drop	news magazine
+Q1964214	keep	town
+Q1964842	keep	town
+Q2007986	keep	human settlement
+Q2008189	keep	city
+Q2018128	keep	human settlement
+Q2019118	keep	human settlement
+Q2036966	keep	city
+Q2038816	keep	city
+Q2038874	keep	human settlement
+Q2070576	keep	human settlement
+Q2070587	keep	human settlement
+Q2077421	keep	human settlement
+Q2078241	keep	human settlement
+Q2080796	keep	village in India
+Q2085326	keep	town
+Q2086217	keep	human settlement
+Q2087566	keep	human settlement
+Q2087583	keep	city
+Q2087676	keep	human settlement
+Q2087687	keep	human settlement
+Q2087713	keep	city
+Q2087749	keep	human settlement
+Q2087762	keep	village in India
+Q2088480	keep	city
+Q2088889	keep	human settlement
+Q2092054	drop	intelligence agency
+Q2095533	drop	academy of sciences
+Q2120338	keep	human settlement
+Q2120381	keep	human settlement
+Q2120803	keep	town
+Q2138438	keep	human settlement
+Q2182763	keep	town
+Q2223823	keep	village in India
+Q2231133	keep	human settlement
+Q2234098	keep	city
+Q2234110	keep	village in India
+Q2234384	keep	human settlement
+Q2234392	keep	cantonment town
+Q2235584	keep	human settlement
+Q2237516	keep	human settlement
+Q2238564	keep	human settlement
+Q2238894	keep	human settlement
+Q2238903	keep	human settlement
+Q2238928	keep	town
+Q2239036	keep	human settlement
+Q2241490	keep	human settlement
+Q2241574	keep	human settlement
+Q2242859	keep	town
+Q2244259	keep	human settlement
+Q2247428	keep	human settlement
+Q2247572	keep	human settlement
+Q2248438	keep	city
+Q2249295	keep	human settlement
+Q2249428	keep	town
+Q2249594	keep	human settlement
+Q2249856	keep	city
+Q2249870	keep	human settlement
+Q2269015	keep	census town of India
+Q2282286	keep	town
+Q2283149	keep	human settlement
+Q2283155	keep	city
+Q2283184	keep	municipality of India
+Q2284099	keep	human settlement
+Q2287060	keep	municipality of West Bengal
+Q2287173	keep	city
+Q2287206	keep	human settlement
+Q2287213	keep	human settlement
+Q2287224	keep	human settlement
+Q2299018	keep	city
+Q2299130	keep	human settlement
+Q2304016	keep	human settlement
+Q2308228	keep	human settlement
+Q2308247	keep	human settlement
+Q2308343	keep	human settlement
+Q2317427	keep	human settlement
+Q2317441	keep	human settlement
+Q2317479	keep	human settlement
+Q2317504	keep	city
+Q2317517	keep	city
+Q2330643	keep	municipality of West Bengal
+Q2333417	keep	city
+Q2333431	keep	human settlement
+Q2340181	keep	human settlement
+Q2341367	keep	human settlement
+Q2341393	keep	city
+Q2341439	keep	human settlement
+Q2341453	keep	human settlement
+Q2341590	keep	human settlement
+Q2341728	keep	city
+Q2341756	keep	human settlement
+Q2341786	keep	neighborhood
+Q2341832	keep	human settlement
+Q2341892	keep	city
+Q2341909	keep	human settlement
+Q2349914	keep	human settlement
+Q2350113	keep	human settlement
+Q2350142	keep	human settlement
+Q2350184	keep	village in India
+Q2351777	keep	human settlement
+Q2352081	keep	mountain range
+Q2360633	keep	town
+Q2362462	keep	human settlement
+Q2390873	keep	human settlement
+Q2413034	drop	non-governmental organization
+Q2427885	keep	human settlement
+Q2428556	keep	city
+Q2429161	keep	protected area
+Q2440875	keep	human settlement
+Q2441398	keep	city
+Q2441593	keep	human settlement
+Q2442575	keep	human settlement
+Q2442616	keep	human settlement
+Q2442665	keep	human settlement
+Q2442675	keep	city
+Q2442684	keep	human settlement
+Q2444446	keep	human settlement
+Q2445434	keep	human settlement
+Q2445448	keep	human settlement
+Q2445461	keep	city
+Q2445497	keep	human settlement
+Q2445508	keep	human settlement
+Q2445514	keep	human settlement
+Q2445534	keep	human settlement
+Q2445542	keep	city
+Q2445558	keep	human settlement
+Q2445568	keep	human settlement
+Q2450888	keep	town
+Q2450958	keep	human settlement
+Q2450994	keep	city
+Q2451016	keep	human settlement
+Q2462135	keep	city
+Q2465688	keep	human settlement
+Q2465700	keep	human settlement
+Q2468221	keep	city
+Q2475042	keep	town
+Q2483802	keep	human settlement
+Q2483850	keep	human settlement
+Q2483868	keep	town in India
+Q2483873	keep	human settlement
+Q2483900	keep	human settlement
+Q2483919	keep	city
+Q2483929	keep	town in India
+Q2483944	keep	village in India
+Q2483998	keep	human settlement
+Q2484025	keep	city
+Q2484039	keep	human settlement
+Q2487341	keep	city
+Q2542407	keep	human settlement
+Q2544521	keep	human settlement
+Q2544718	keep	human settlement
+Q2544731	keep	human settlement
+Q2544743	keep	human settlement
+Q2544755	keep	human settlement
+Q2544787	keep	human settlement
+Q2544796	keep	city
+Q2544948	keep	city
+Q2544958	keep	human settlement
+Q2544979	keep	human settlement
+Q2545004	keep	human settlement
+Q2545016	keep	human settlement
+Q2545540	keep	human settlement
+Q2545550	keep	human settlement
+Q2546668	keep	human settlement
+Q2546677	keep	human settlement
+Q2546690	keep	human settlement
+Q2546703	keep	town
+Q2546796	keep	town
+Q2546805	keep	human settlement
+Q2546870	keep	human settlement
+Q2546907	keep	human settlement
+Q2547125	drop	art movement
+Q2549200	keep	human settlement
+Q2557889	keep	human settlement
+Q2558144	keep	human settlement
+Q2558283	keep	human settlement
+Q2558539	keep	town
+Q2558713	keep	human settlement
+Q2565480	keep	village in India
+Q2566453	keep	city
+Q2566494	keep	human settlement
+Q2566517	keep	human settlement
+Q2566539	keep	human settlement
+Q2568304	keep	human settlement
+Q2570708	keep	human settlement
+Q2570716	keep	human settlement
+Q2572203	keep	town
+Q2572967	keep	human settlement
+Q2573006	keep	human settlement
+Q2573064	keep	historical region
+Q2573077	keep	human settlement
+Q2575156	keep	town
+Q2575907	keep	human settlement
+Q2575928	keep	human settlement
+Q2575938	keep	town
+Q2576072	keep	town
+Q2576192	keep	human settlement
+Q2577678	keep	human settlement
+Q2594448	keep	ancient city
+Q2594860	keep	city
+Q2597901	keep	town
+Q2631025	keep	human settlement
+Q2639563	keep	national park
+Q2667680	keep	human settlement
+Q2667851	keep	municipality of West Bengal
+Q2668704	keep	pilgrimage site
+Q2669054	keep	village in India
+Q2673732	keep	human settlement
+Q2673737	keep	village in India
+Q2717515	keep	human settlement
+Q2717708	keep	human settlement
+Q2718583	keep	human settlement
+Q2718673	keep	human settlement
+Q2718721	keep	human settlement
+Q2718737	keep	town
+Q2718792	keep	human settlement
+Q2718828	keep	human settlement
+Q2718945	keep	human settlement
+Q2719085	keep	human settlement
+Q2719107	keep	town
+Q2719114	keep	human settlement
+Q2719142	keep	human settlement
+Q2719159	keep	human settlement
+Q2719414	keep	human settlement
+Q2719440	keep	human settlement
+Q2721992	keep	Hindu temple
+Q2722087	keep	stepwell
+Q2722255	keep	human settlement
+Q2722311	keep	amusement park
+Q2722343	keep	suburb
+Q2722386	keep	human settlement
+Q2722481	keep	human settlement
+Q2722762	keep	big city
+Q2723578	keep	hill station
+Q2723631	keep	village in India
+Q2723770	drop	business
+Q2724317	drop	government agency
+Q2724417	keep	human settlement
+Q2724534	keep	city
+Q2724580	keep	human settlement
+Q2724596	keep	human settlement
+Q2724627	keep	human settlement
+Q2725579	keep	human settlement
+Q2725925	keep	village in India
+Q2726292	keep	human settlement
+Q2727978	keep	human settlement
+Q2728994	keep	human settlement
+Q2729341	keep	human settlement
+Q2729757	keep	human settlement
+Q2731787	keep	human settlement
+Q2732976	keep	human settlement
+Q2733368	keep	human settlement
+Q2735016	keep	human settlement
+Q2735171	keep	human settlement
+Q2747733	keep	human settlement
+Q2757726	keep	village in India
+Q2758177	keep	human settlement
+Q2761728	keep	town in India
+Q2762566	keep	human settlement
+Q2763226	keep	human settlement
+Q2764242	keep	human settlement
+Q2764801	keep	human settlement
+Q2766664	keep	human settlement
+Q2767858	keep	human settlement
+Q2768113	keep	village in India
+Q2768880	keep	human settlement
+Q2771876	keep	village in India
+Q2773350	keep	human settlement
+Q2773905	keep	human settlement
+Q2774601	keep	human settlement
+Q2867626	drop	organization
+Q2887927	keep	town
+Q2891737	keep	region
+Q2941402	keep	region
+Q2992986	keep	human settlement
+Q3025704	keep	human settlement
+Q3077403	keep	physical location
+Q3078248	keep	fort
+Q3127441	drop	cattle breed
+Q3241461	keep	river
+Q3249785	keep	human settlement
+Q3249952	keep	mountain pass
+Q3285556	keep	human settlement
+Q3309717	keep	mountain pass
+Q3310789	keep	village in India
+Q3361894	keep	city
+Q3366054	keep	neighborhood
+Q3418050	keep	village in India
+Q3429329	keep	village in India
+Q3429538	keep	town in India
+Q3429894	keep	Jain temple
+Q3435620	keep	human settlement
+Q3473475	drop	book series
+Q3488406	drop	organization
+Q3519730	keep	village in India
+Q3519817	keep	river
+Q3519967	drop	research institute
+Q3522720	drop	superior court
+Q3532776	keep	human settlement
+Q3532946	drop	appellate court
+Q3533921	keep	mountain
+Q3536427	keep	human settlement
+Q3536486	keep	hill station
+Q3536528	keep	reservoir
+Q3536951	keep	suburb
+Q3566356	drop	holiday
+Q3582929	keep	fortress
+Q3595192	keep	village in India
+Q3595545	keep	region
+Q3595887	keep	hill station
+Q3595955	drop	sculpture
+Q3606967	keep	human settlement
+Q3628827	keep	region
+Q3630222	keep	village in India
+Q3630402	keep	ghat
+Q3630530	keep	archaeological site
+Q3630669	keep	Lok Sabha constituency
+Q3630705	keep	Lok Sabha constituency
+Q3630725	keep	Lok Sabha constituency
+Q3630738	keep	village in India
+Q3630763	keep	Lok Sabha constituency
+Q3630885	keep	village in India
+Q3631650	keep	human settlement
+Q3632170	keep	village in India
+Q3632179	keep	human settlement
+Q3632253	keep	Lok Sabha constituency
+Q3632303	keep	Lok Sabha constituency
+Q3632559	keep	neighborhood
+Q3632585	keep	Lok Sabha constituency
+Q3632592	keep	Lok Sabha constituency
+Q3632604	keep	Lok Sabha constituency
+Q3632618	keep	Lok Sabha constituency
+Q3632662	keep	Lok Sabha constituency
+Q3632686	keep	Lok Sabha constituency
+Q3632704	keep	Lok Sabha constituency
+Q3632717	keep	Lok Sabha constituency
+Q3633148	keep	Lok Sabha constituency
+Q3633170	keep	Lok Sabha constituency
+Q3633183	keep	fort
+Q3633217	keep	Lok Sabha constituency
+Q3633242	keep	Lok Sabha constituency
+Q3633257	keep	Lok Sabha constituency
+Q3633289	keep	Lok Sabha constituency
+Q3633305	keep	Lok Sabha constituency
+Q3633316	keep	Lok Sabha constituency
+Q3633321	keep	Lok Sabha constituency
+Q3633377	keep	Lok Sabha constituency
+Q3633391	keep	Lok Sabha constituency
+Q3633418	keep	Lok Sabha constituency
+Q3633423	keep	Lok Sabha constituency
+Q3633461	keep	Lok Sabha constituency
+Q3633465	keep	Lok Sabha constituency
+Q3633919	keep	village in India
+Q3634165	keep	Lok Sabha constituency
+Q3634168	keep	Lok Sabha constituency
+Q3634171	keep	Lok Sabha constituency
+Q3634176	keep	Lok Sabha constituency
+Q3634185	keep	Lok Sabha constituency
+Q3634190	keep	Lok Sabha constituency
+Q3634194	keep	Lok Sabha constituency
+Q3634204	keep	Lok Sabha constituency
+Q3634216	keep	Lok Sabha constituency
+Q3634234	keep	Lok Sabha constituency
+Q3634240	keep	Lok Sabha constituency
+Q3634246	keep	Lok Sabha constituency
+Q3634262	keep	Lok Sabha constituency
+Q3634359	keep	Lok Sabha constituency
+Q3634413	keep	museum
+Q3634666	keep	mountain
+Q3635068	keep	street
+Q3635276	keep	city
+Q3635773	keep	Lok Sabha constituency
+Q3636023	keep	human settlement
+Q3639294	keep	human settlement
+Q3663904	keep	Lok Sabha constituency
+Q3674596	keep	human settlement
+Q3696257	keep	fort
+Q3703003	keep	human settlement
+Q3764920	keep	town in India
+Q3776662	keep	glacier
+Q3777888	keep	mountain range
+Q3780142	keep	city
+Q3785959	keep	city
+Q3815660	keep	municipal corporation
+Q3823603	keep	Lok Sabha constituency
+Q3823613	keep	town
+Q3827655	keep	human settlement
+Q3827782	keep	village in India
+Q3827799	keep	human settlement
+Q3828120	keep	human settlement
+Q3844824	keep	human settlement
+Q3866513	drop	periodical
+Q3961862	keep	human settlement
+Q4007184	keep	town
+Q4026866	keep	salt marsh
+Q4058307	keep	museum
+Q4120540	drop	library
+Q4128071	keep	human settlement
+Q4162688	drop	murder
+Q4180735	keep	mountain range
+Q4216682	keep	hamlet
+Q4231788	drop	organization
+Q4294590	drop	youth ministry
+Q4344438	keep	Hindu pilgrimage
+Q4379433	keep	human settlement
+Q4408172	keep	temple
+Q4520709	keep	railway station
+Q4520739	keep	railway station
+Q4660870	keep	city
+Q4661576	keep	village in India
+Q4661699	keep	neighborhood
+Q4673888	keep	village in India
+Q4680994	keep	village in India
+Q4683110	drop	cultural institution
+Q4692383	keep	village in India
+Q4693670	keep	Lok Sabha constituency
+Q4693686	keep	administrative territorial entity
+Q4693777	keep	village in India
+Q4694726	keep	village in India
+Q4695131	keep	village in India
+Q4695135	keep	town
+Q4695139	keep	princely state
+Q4695149	keep	village in India
+Q4696292	keep	constituency of the Rajasthan Legislative Assembly
+Q4699904	keep	Lok Sabha constituency
+Q4699957	keep	village in India
+Q4699959	drop	gharana
+Q4700729	drop	convention
+Q4701316	keep	human settlement
+Q4701448	keep	village in India
+Q4701451	keep	human settlement
+Q4701521	keep	administrative territorial entity
+Q4701534	keep	village in India
+Q4705914	keep	archaeological site
+Q4716000	keep	waterfall
+Q4726859	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q4727727	keep	village in India
+Q4730342	keep	Lok Sabha constituency
+Q4732011	keep	human settlement
+Q4734639	keep	village in India
+Q4738368	keep	Lok Sabha constituency
+Q4739320	keep	village in India
+Q4740334	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q4740340	keep	village in India
+Q4740641	keep	village in India
+Q4740928	keep	mountain pass
+Q4740949	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q4740955	keep	Lok Sabha constituency
+Q4741187	keep	constituency of the Delhi Legislative Assembly
+Q4741391	keep	village in India
+Q4745924	keep	Lok Sabha constituency
+Q4747478	keep	village in India
+Q4747993	keep	constituency of the Bihar Legislative Assembly
+Q4754327	keep	human settlement
+Q4765780	keep	village in India
+Q4765785	keep	village in India
+Q4777920	keep	human settlement
+Q4778703	keep	Lok Sabha constituency
+Q4784615	keep	region
+Q4787166	drop	architecture of geographic location
+Q4787182	drop	architecture of geographic location
+Q4788035	keep	human settlement
+Q4795551	keep	village in India
+Q4797248	drop	art of an area
+Q4801215	keep	village in India
+Q4802158	keep	geographical feature
+Q4803494	keep	barrage
+Q4805777	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q4807664	keep	village in India
+Q4811928	keep	village in India
+Q4813112	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q4817467	keep	village in India
+Q4822111	keep	Lok Sabha constituency
+Q4827896	keep	fort
+Q4838070	keep	constituency of the Bihar Legislative Assembly
+Q4840591	keep	village in India
+Q4841063	keep	human settlement
+Q4842278	keep	constituency of the Bihar Legislative Assembly
+Q4842583	keep	village in India
+Q4842725	keep	Lok Sabha constituency
+Q4848875	keep	village in India
+Q4849369	keep	village in India
+Q4849827	drop	caste
+Q4849912	keep	village in India
+Q4850824	keep	constituency of the Rajasthan Legislative Assembly
+Q4851665	keep	Lok Sabha constituency
+Q4853076	keep	human settlement
+Q4853289	keep	village in India
+Q4853516	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q4853984	keep	human settlement
+Q4854285	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q4854459	keep	mountain
+Q4854568	keep	village in India
+Q4854612	keep	neighborhood
+Q4855768	keep	village in India
+Q4856080	keep	suburb
+Q4856235	keep	Lok Sabha constituency
+Q4856263	keep	neighborhood
+Q4856435	keep	human settlement
+Q4857123	keep	Lok Sabha constituency
+Q4858204	drop	ethnic group
+Q4858511	drop	oil refinery
+Q4860389	keep	village in India
+Q4860392	keep	Lok Sabha constituency
+Q4861268	keep	Lok Sabha constituency
+Q4861454	keep	village in India
+Q4862064	keep	village in India
+Q4866347	keep	village in India
+Q4867405	keep	church building
+Q4868265	keep	Lok Sabha constituency
+Q4873752	keep	village in India
+Q4873763	keep	constituency of the Haryana Legislative Assembly
+Q4880639	keep	Lok Sabha constituency
+Q4883042	keep	village in India
+Q4884688	keep	village in India
+Q4890846	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q4891101	keep	village in India
+Q4899044	keep	Lok Sabha constituency
+Q4900504	keep	human settlement
+Q4900529	keep	Lok Sabha constituency
+Q4900696	keep	village in India
+Q4900827	keep	village in India
+Q4900954	keep	human settlement
+Q4900983	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q4900984	keep	mountain range
+Q4900993	keep	suburb
+Q4901021	keep	village in India
+Q4901061	keep	human settlement
+Q4901252	keep	Lok Sabha constituency
+Q4901455	keep	village in India
+Q4901615	keep	suburb
+Q4901736	keep	Lok Sabha constituency
+Q4901801	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q4901824	keep	village in India
+Q4901842	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q4901856	keep	Lok Sabha constituency
+Q4901860	keep	village in India
+Q4901861	keep	human settlement
+Q4901901	keep	village in India
+Q4901912	keep	human-geographic territorial entity
+Q4901994	keep	Lok Sabha constituency
+Q4902027	keep	human settlement
+Q4902228	keep	fort
+Q4903616	keep	village in India
+Q4907101	drop	culture of an area
+Q4907188	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q4907311	keep	Lok Sabha constituency
+Q4907732	keep	village in India
+Q4913799	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q4916922	keep	village in India
+Q4932603	keep	village in India
+Q4933737	keep	human settlement
+Q4933909	keep	human settlement
+Q4934047	keep	human settlement
+Q4986844	drop	restaurant
+Q4991859	keep	neighborhood
+Q4991869	keep	neighborhood
+Q4998134	keep	village in India
+Q5003234	keep	Lok Sabha constituency
+Q5003904	drop	cultivar
+Q5042099	keep	geographical feature
+Q5042162	keep	human settlement
+Q5062632	drop	research institute
+Q5066089	keep	village in India
+Q5066095	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q5068359	keep	village in India
+Q5068375	keep	village in India
+Q5069477	keep	village in India
+Q5069844	keep	human settlement
+Q5070236	keep	village in India
+Q5070983	keep	Lok Sabha constituency
+Q5071007	keep	village in India
+Q5071013	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q5071026	keep	human settlement
+Q5071039	keep	human settlement
+Q5071118	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q5071226	keep	Lok Sabha constituency
+Q5071472	keep	village in India
+Q5072107	keep	village in India
+Q5072920	keep	village in India
+Q5087769	keep	human settlement
+Q5087772	keep	Lok Sabha constituency
+Q5088050	keep	village in India
+Q5088139	keep	village in India
+Q5088166	keep	village in India
+Q5088335	keep	village in India
+Q5094758	keep	human settlement
+Q5094800	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q5094896	keep	human settlement
+Q5094902	keep	Lok Sabha constituency
+Q5097420	keep	village in India
+Q5097487	keep	village in India
+Q5101379	keep	human settlement
+Q5102254	keep	village in India
+Q5102315	keep	village in India
+Q5102363	keep	village in India
+Q5102518	keep	Lok Sabha constituency
+Q5104884	keep	village in India
+Q5105370	keep	village in India
+Q5121998	keep	suburb
+Q5155302	keep	human settlement
+Q5179489	keep	museum
+Q5184963	drop	sports club
+Q5198290	drop	organization
+Q5207479	keep	human settlement
+Q5207545	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q5208117	keep	constituency of the Haryana Legislative Assembly
+Q5208846	keep	neighborhood
+Q5209403	keep	village in India
+Q5211559	keep	human settlement
+Q5212789	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q5212921	keep	village in India
+Q5221789	keep	town
+Q5222212	keep	Lok Sabha constituency
+Q5222803	keep	human settlement
+Q5224073	keep	village in India
+Q5227655	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q5228102	keep	Lok Sabha constituency
+Q5253779	drop	monorail
+Q5253788	drop	public library
+Q5253847	keep	village in India
+Q5260027	drop	cattle breed
+Q5260049	keep	human settlement
+Q5260050	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q5266154	keep	village in India
+Q5266385	keep	village in India
+Q5267962	keep	village in India
+Q5268097	keep	suburb
+Q5268661	keep	village in India
+Q5268789	keep	human settlement
+Q5268930	keep	Lok Sabha constituency
+Q5269147	keep	village in India
+Q5269504	keep	village in India
+Q5269583	keep	village in India
+Q5270753	drop	comics publishing company
+Q5276588	keep	village in India
+Q5277157	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q5283881	keep	human settlement
+Q5287696	keep	human settlement
+Q5289934	keep	Lok Sabha constituency
+Q5311646	keep	village in India
+Q5311755	keep	village in India
+Q5313623	keep	village in India
+Q5313895	keep	Lok Sabha constituency
+Q5323014	drop	business
+Q5328213	keep	Lok Sabha constituency
+Q5350499	drop	non-governmental organization
+Q5350628	drop	Hindu deity
+Q5383080	keep	Vorort
+Q5402433	keep	human settlement
+Q5402455	keep	Lok Sabha constituency
+Q5431351	keep	Lok Sabha constituency
+Q5435282	keep	Lok Sabha constituency
+Q5436365	keep	Lok Sabha constituency
+Q5437430	keep	Lok Sabha constituency
+Q5440824	drop	organization
+Q5452174	keep	Lok Sabha constituency
+Q5456385	keep	neighborhood
+Q5516327	keep	village in India
+Q5516804	keep	town
+Q5520666	drop	music school
+Q5521052	keep	Lok Sabha constituency
+Q5521078	keep	village in India
+Q5521478	keep	human settlement
+Q5527870	keep	Lok Sabha constituency
+Q5528431	keep	residential area
+Q5529940	keep	neighborhood
+Q5535126	drop	geography of geographic location
+Q5555493	keep	village in India
+Q5555560	keep	village in India
+Q5555602	keep	human settlement
+Q5556091	keep	Lok Sabha constituency
+Q5556103	keep	Lok Sabha constituency
+Q5556905	keep	village in India
+Q5556912	keep	human settlement
+Q5562638	keep	village in India
+Q5564263	keep	Lok Sabha constituency
+Q5576233	keep	Lok Sabha constituency
+Q5577510	keep	village in India
+Q5577560	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q5581475	keep	human settlement
+Q5584396	keep	city
+Q5586419	keep	stream
+Q5586981	drop	no P31
+Q5588390	keep	village in India
+Q5589924	keep	human settlement
+Q5614481	keep	village in India
+Q5618924	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q5620004	keep	Lok Sabha constituency
+Q5620347	drop	film studio
+Q5620470	drop	no P31
+Q5620491	keep	gurdwara
+Q5623259	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q5623262	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q5623264	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q5624014	keep	astronomical observatory
+Q5628071	drop	university
+Q5638034	keep	historical region
+Q5642791	keep	village in India
+Q5645327	keep	human settlement
+Q5645333	keep	Lok Sabha constituency
+Q5656282	keep	Lok Sabha constituency
+Q5657364	keep	Lok Sabha constituency
+Q5657411	keep	human settlement
+Q5659706	keep	village in India
+Q5673891	keep	village in India
+Q5678073	keep	village in India
+Q5678626	keep	village in India
+Q5679037	drop	massacre
+Q5681557	keep	Lok Sabha constituency
+Q5681686	keep	human settlement
+Q5767080	keep	human settlement
+Q5767170	keep	human settlement
+Q5775300	drop	aspect of history
+Q5872827	keep	village in India
+Q5902594	keep	village in India
+Q5939756	keep	village in India
+Q5972193	keep	neighborhood
+Q5987286	keep	human settlement
+Q6013487	keep	village in India
+Q6020082	drop	government agency
+Q6020928	drop	mathematical society
+Q6026572	drop	organization
+Q6026995	keep	dam
+Q6096471	keep	Hindu temple
+Q6109952	keep	Lok Sabha constituency
+Q6110105	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6121999	keep	geographical feature
+Q6123334	keep	village in India
+Q6124067	drop	Jainism of an area
+Q6124086	drop	Jainism of an area
+Q6124117	keep	Lok Sabha constituency
+Q6124137	keep	Lok Sabha constituency
+Q6124284	keep	human settlement
+Q6126683	keep	Lok Sabha constituency
+Q6126876	keep	human settlement
+Q6126947	keep	constituency of the Rajasthan Legislative Assembly
+Q6148213	keep	Lok Sabha constituency
+Q6154769	keep	Lok Sabha constituency
+Q6161175	keep	village in India
+Q6161864	keep	village in India
+Q6164501	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6164852	keep	Lok Sabha constituency
+Q6165873	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6172898	keep	village in India
+Q6190738	keep	village in India
+Q6190793	keep	Lok Sabha constituency
+Q6190886	keep	Lok Sabha constituency
+Q6190895	keep	human settlement
+Q6191108	keep	village in India
+Q6202994	keep	Jain temple
+Q6203925	drop	social organization
+Q6206777	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6214698	keep	village in India
+Q6294621	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6305253	drop	no P31
+Q6343582	keep	geographical feature
+Q6344710	keep	village in India
+Q6345022	drop	festival
+Q6346377	keep	village in India
+Q6349396	keep	village in India
+Q6350176	keep	human settlement
+Q6350735	keep	village in India
+Q6352754	keep	village in India
+Q6354398	keep	Hindu temple
+Q6354773	keep	village in India
+Q6354795	keep	village in India
+Q6355699	keep	fort
+Q6359025	keep	human settlement
+Q6360738	keep	hamlet
+Q6361552	keep	neighborhood
+Q6362861	keep	Lok Sabha constituency
+Q6363531	keep	suburb
+Q6364212	keep	village in India
+Q6366367	keep	village in India
+Q6368090	keep	Lok Sabha constituency
+Q6368105	keep	village in India
+Q6368460	keep	village in India
+Q6368815	keep	Lok Sabha constituency
+Q6369106	keep	village in India
+Q6370177	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6372812	keep	Lok Sabha constituency
+Q6373938	keep	human settlement
+Q6375897	keep	human settlement
+Q6375911	keep	human settlement
+Q6376088	keep	village in India
+Q6377847	keep	suburb
+Q6378946	keep	Lok Sabha constituency
+Q6379154	keep	human settlement
+Q6386790	keep	human settlement
+Q6398963	keep	Lok Sabha constituency
+Q6400472	keep	human settlement
+Q6400611	keep	village in India
+Q6400614	keep	human settlement
+Q6400639	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6400730	keep	village in India
+Q6400983	keep	village in India
+Q6401783	keep	village in India
+Q6401965	keep	human settlement
+Q6403035	keep	Lok Sabha constituency
+Q6403054	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6403969	keep	village in India
+Q6415917	keep	town
+Q6417723	keep	village in India
+Q6419912	keep	city
+Q6425225	keep	village in India
+Q6425227	keep	Lok Sabha constituency
+Q6426854	keep	human settlement
+Q6426868	keep	village in India
+Q6427068	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6430526	keep	human settlement
+Q6431067	keep	village in India
+Q6431194	keep	human settlement
+Q6431388	keep	village in India
+Q6433044	keep	village in India
+Q6433781	keep	Lok Sabha constituency
+Q6433940	keep	Hindu temple
+Q6433988	keep	fort
+Q6435154	keep	human settlement
+Q6441481	keep	village in India
+Q6441659	keep	pilgrimage site
+Q6441717	keep	village in India
+Q6442511	keep	monastery
+Q6442565	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6443580	keep	village in India
+Q6443738	keep	village in India
+Q6444241	keep	village in India
+Q6444254	keep	mountain
+Q6444344	keep	village in India
+Q6444649	keep	human settlement
+Q6448212	keep	village in India
+Q6473148	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6474493	keep	human settlement
+Q6479500	keep	human settlement
+Q6479529	keep	village in India
+Q6480280	keep	Lok Sabha constituency
+Q6482470	keep	village in India
+Q6502301	keep	village in India
+Q6522433	keep	village in India
+Q6523426	keep	cave
+Q6547558	keep	village in India
+Q6553737	keep	village in India
+Q6634626	keep	city
+Q6667935	keep	fort
+Q6667970	keep	Lok Sabha constituency
+Q6667978	keep	constituency of the Haryana Legislative Assembly
+Q6697765	keep	Lok Sabha constituency
+Q6723526	keep	Lok Sabha constituency
+Q6727338	keep	village in India
+Q6727343	keep	Lok Sabha constituency
+Q6727366	keep	village in India
+Q6727628	keep	Hindu temple
+Q6730925	keep	town
+Q6732456	keep	village in India
+Q6732880	keep	geographical feature
+Q6733273	keep	Lok Sabha constituency
+Q6733274	keep	Lok Sabha constituency
+Q6733277	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6733315	drop	academic institution
+Q6733344	drop	State Legislative Council (India)
+Q6733910	keep	village in India
+Q6733999	keep	watercourse
+Q6734974	keep	human settlement
+Q6734978	keep	human settlement
+Q6734980	keep	village in India
+Q6736725	keep	Lok Sabha constituency
+Q6740929	keep	suburb
+Q6741274	keep	fort
+Q6741450	keep	city
+Q6743239	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6746984	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6748042	keep	Lok Sabha constituency
+Q6748699	keep	fort
+Q6748809	keep	town
+Q6748827	keep	village in India
+Q6750464	drop	no P31
+Q6760862	keep	locality
+Q6771772	keep	village in India
+Q6785719	keep	village in India
+Q6786841	drop	university
+Q6792282	keep	human settlement
+Q6792641	keep	village in India
+Q6796862	keep	human settlement
+Q6797365	keep	village in India
+Q6797601	keep	human settlement
+Q6807296	keep	human settlement
+Q6809211	keep	human settlement
+Q6809243	keep	village in India
+Q6809494	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6826857	keep	village in India
+Q6874958	keep	Lok Sabha constituency
+Q6875956	keep	Lok Sabha constituency
+Q6880777	keep	village in India
+Q6894280	keep	human settlement
+Q6895283	keep	town
+Q6933854	keep	human settlement
+Q6935217	keep	suburb
+Q6935320	drop	oil refinery
+Q6935373	keep	town
+Q6935985	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6935998	keep	village in India
+Q6958261	keep	mountain
+Q6958582	drop	factory
+Q6958583	keep	human settlement
+Q6958833	keep	Lok Sabha constituency
+Q6959714	keep	Lok Sabha constituency
+Q6960794	keep	Lok Sabha constituency
+Q6963130	drop	holiday
+Q6963218	keep	human settlement
+Q6963472	keep	village in India
+Q6965289	keep	human settlement
+Q6965545	keep	fort
+Q6965557	keep	human settlement
+Q6966394	keep	village in India
+Q6966532	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6967322	keep	village in India
+Q6982242	keep	human settlement
+Q6982297	drop	no P31
+Q6982670	keep	human settlement
+Q6982864	keep	human settlement
+Q6986871	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q6996771	keep	human settlement
+Q6998609	drop	college
+Q6998661	keep	village in India
+Q7003750	keep	human settlement
+Q7041877	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7055185	keep	Lok Sabha constituency
+Q7057245	keep	Lok Sabha constituency
+Q7123215	keep	village in India
+Q7123842	keep	sea fort
+Q7127475	keep	village in India
+Q7127502	keep	constituency of the Rajasthan Legislative Assembly
+Q7128744	keep	village in India
+Q7129885	keep	village in India
+Q7130524	keep	constituency of the Bihar Legislative Assembly
+Q7130851	keep	village in India
+Q7131359	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7131558	keep	village in India
+Q7132301	keep	village in India
+Q7136005	keep	human settlement
+Q7139173	keep	ashram
+Q7139955	keep	human settlement
+Q7141801	keep	Lok Sabha constituency
+Q7141806	keep	suburb
+Q7144222	keep	Lok Sabha constituency
+Q7144229	keep	Hindu temple
+Q7144679	keep	human settlement
+Q7144721	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7145112	keep	constituency of the Bihar Legislative Assembly
+Q7156096	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7160927	keep	human settlement
+Q7180187	keep	city
+Q7180664	keep	town
+Q7180703	keep	village in India
+Q7188306	keep	human settlement
+Q7188338	keep	Lok Sabha constituency
+Q7190627	drop	no P31
+Q7190635	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7193997	keep	Lok Sabha constituency
+Q7194250	keep	village in India
+Q7194685	keep	village in India
+Q7198608	keep	temple complex
+Q7207977	keep	cape
+Q7229724	drop	book publisher
+Q7229927	keep	human settlement
+Q7237204	keep	fortress
+Q7260110	keep	metropolitan area
+Q7260111	drop	proposed entity
+Q7260486	keep	geographical feature
+Q7260576	keep	human settlement
+Q7261660	keep	human-geographic territorial entity
+Q7261669	keep	Lok Sabha constituency
+Q7278491	keep	human settlement
+Q7280226	drop	no P31
+Q7282974	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7283322	keep	village in India
+Q7283325	keep	human settlement
+Q7283813	drop	aerial lift
+Q7285054	keep	human settlement
+Q7285287	drop	book publisher
+Q7285587	keep	clock tower
+Q7286208	drop	organization
+Q7286307	keep	Lok Sabha constituency
+Q7286328	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7286332	keep	Lok Sabha constituency
+Q7286873	keep	human settlement
+Q7290059	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7290802	keep	Lok Sabha constituency
+Q7293113	keep	village in India
+Q7294727	keep	village in India
+Q7295479	keep	human settlement
+Q7295713	keep	village in India
+Q7295816	keep	Lok Sabha constituency
+Q7309769	keep	human settlement
+Q7311225	drop	religion of an area
+Q7312547	keep	village in India
+Q7315455	keep	village in India
+Q7317762	keep	village in India
+Q7319005	keep	Lok Sabha constituency
+Q7319111	keep	village in India
+Q7336045	keep	mountain
+Q7352073	keep	Lok Sabha constituency
+Q7359839	keep	Lok Sabha constituency
+Q7359842	keep	road tunnel
+Q7368825	keep	Mughal gardens
+Q7395857	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7397884	keep	village in India
+Q7399004	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7399517	keep	Lok Sabha constituency
+Q7399528	keep	constituency of the Bihar Legislative Assembly
+Q7399538	keep	sacred place
+Q7400169	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7402696	keep	fort
+Q7402875	keep	neighborhood
+Q7403046	keep	human settlement
+Q7403058	keep	village in India
+Q7404269	keep	town in India
+Q7408890	keep	Lok Sabha constituency
+Q7409031	keep	Lok Sabha constituency
+Q7409990	keep	village in India
+Q7416127	keep	village in India
+Q7417037	keep	village in India
+Q7417805	keep	human settlement
+Q7418104	keep	human settlement
+Q7418715	keep	village in India
+Q7418839	keep	village in India
+Q7419095	keep	Lok Sabha constituency
+Q7420006	keep	suburb
+Q7422969	keep	human settlement
+Q7423046	keep	Lok Sabha constituency
+Q7423205	keep	village in India
+Q7424586	keep	village in India
+Q7426366	keep	glacier
+Q7426367	keep	glacial lake
+Q7427557	keep	archaeological site
+Q7433927	keep	ghat
+Q7447639	drop	shopping center
+Q7450539	keep	human settlement
+Q7458210	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7461420	keep	human settlement
+Q7461799	keep	Lok Sabha constituency
+Q7462332	keep	human settlement
+Q7462500	keep	village in India
+Q7493270	keep	village in India
+Q7494049	keep	human settlement
+Q7494394	keep	Lok Sabha constituency
+Q7494397	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7495714	keep	village in India
+Q7496063	drop	nonprofit organization
+Q7496659	keep	village in India
+Q7496887	keep	Lok Sabha constituency
+Q7498256	keep	human settlement
+Q7498904	keep	village in India
+Q7498967	keep	human settlement
+Q7499307	keep	human settlement
+Q7499423	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7503442	keep	Lok Sabha constituency
+Q7504111	keep	village in India
+Q7504117	keep	village in India
+Q7508029	keep	village in India
+Q7508587	keep	town
+Q7513103	keep	neighborhood
+Q7525052	keep	village in India
+Q7529947	keep	village in India
+Q7530566	keep	human settlement
+Q7530618	keep	Lok Sabha constituency
+Q7530633	keep	village in India
+Q7531640	keep	Lok Sabha constituency
+Q7532526	keep	Lok Sabha constituency
+Q7553262	keep	geographical feature
+Q7553482	keep	human settlement
+Q7561886	keep	Lok Sabha constituency
+Q7567435	keep	human settlement
+Q7586433	keep	matha
+Q7586465	keep	city
+Q7601803	drop	cuisine by ethnic group
+Q7604504	drop	statue
+Q7633748	keep	fort
+Q7635116	keep	human settlement
+Q7635281	keep	village in India
+Q7636767	keep	village in India
+Q7636812	keep	Lok Sabha constituency
+Q7637024	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7637083	keep	constituency of the Rajasthan Legislative Assembly
+Q7640412	keep	lighthouse
+Q7645294	drop	organization
+Q7646425	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7650090	keep	village in India
+Q7653920	keep	village in India
+Q7659460	keep	village in India
+Q7674648	keep	village in India
+Q7675177	keep	village in India
+Q7676800	keep	dam
+Q7678233	drop	no P31
+Q7678924	keep	human settlement
+Q7679000	keep	human settlement
+Q7694914	keep	Lok Sabha constituency
+Q7695302	keep	village in India
+Q7698022	keep	village in India
+Q7709437	keep	village in India
+Q7709674	keep	town
+Q7710235	keep	stream
+Q7710734	keep	village in India
+Q7737678	drop	statue
+Q7793909	keep	human settlement
+Q7801880	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7802034	keep	neighborhood
+Q7802946	keep	village in India
+Q7803040	keep	village in India
+Q7808744	keep	human settlement
+Q7813673	keep	village in India
+Q7821522	keep	Lok Sabha constituency
+Q7825410	keep	waterfall
+Q7827605	keep	constituency of the Haryana Legislative Assembly
+Q7827929	keep	village in India
+Q7851955	keep	village in India
+Q7853750	keep	town
+Q7876885	keep	Lok Sabha constituency
+Q7878191	keep	Lok Sabha constituency
+Q7881715	keep	dam
+Q7881788	keep	temple
+Q7881790	keep	village in India
+Q7896862	keep	village in India
+Q7897148	keep	Lok Sabha constituency
+Q7898287	drop	structure fire
+Q7901522	keep	village in India
+Q7903314	keep	human settlement
+Q7904954	keep	human settlement
+Q7908334	keep	human settlement
+Q7908692	keep	human settlement
+Q7908854	keep	Lok Sabha constituency
+Q7912496	keep	Lok Sabha constituency
+Q7914753	keep	human settlement
+Q7915385	keep	village in India
+Q7915995	keep	village in India
+Q7916118	drop	no P31
+Q7916821	keep	city
+Q7928100	keep	Lok Sabha constituency
+Q7929021	drop	organization
+Q7929322	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q7929408	keep	human settlement
+Q7937067	keep	human settlement
+Q7958920	drop	no P31
+Q7962400	keep	human settlement
+Q7971022	keep	human settlement
+Q7984938	keep	Lok Sabha constituency
+Q8046818	keep	village in India
+Q8066771	keep	human settlement
+Q8180265	keep	human settlement
+Q8197166	keep	city
+Q8521167	keep	mountain
+Q8787204	keep	human settlement
+Q9656239	keep	constituency of the Chhattisgarh Legislative Assembly
+Q10737568	keep	human settlement
+Q10904104	keep	historic site
+Q10943911	drop	state public university
+Q11015556	keep	village in India
+Q11031937	keep	Lok Sabha constituency
+Q11032972	keep	Lok Sabha constituency
+Q11139912	keep	human settlement
+Q11198998	keep	city
+Q11360899	keep	town in India
+Q11934826	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q11938328	keep	city
+Q11954902	keep	hillfort
+Q11955498	keep	island
+Q11978558	drop	coal-fired power station
+Q12061085	keep	Hindu temple
+Q12413015	keep	suburb
+Q12416194	drop	culture of an area
+Q12418036	keep	Lok Sabha constituency
+Q12419668	keep	Lok Sabha constituency
+Q12420304	keep	Lok Sabha constituency
+Q12420818	keep	Lok Sabha constituency
+Q12424329	keep	Lok Sabha constituency
+Q12424844	keep	human settlement
+Q12428079	keep	Lok Sabha constituency
+Q12428505	keep	Lok Sabha constituency
+Q12429782	keep	former constituency of the Lok Sabha
+Q12431913	keep	village in India
+Q12434696	keep	Lok Sabha constituency
+Q12435629	keep	town
+Q12436050	keep	human settlement
+Q12441698	keep	village in India
+Q12442355	keep	village in India
+Q12447537	keep	big city
+Q12447565	keep	Lok Sabha constituency
+Q12449885	keep	Lok Sabha constituency
+Q12452801	keep	human settlement
+Q12453868	keep	Lok Sabha constituency
+Q12457988	keep	Lok Sabha constituency
+Q12458744	keep	village in India
+Q12460611	keep	Lok Sabha constituency
+Q12691936	keep	airport
+Q12935423	keep	village in India
+Q13115598	keep	subdivision of Maharashtra
+Q13115669	keep	village in India
+Q13115826	keep	village in India
+Q13115923	keep	fort
+Q13116294	keep	subdivision of Maharashtra
+Q13116310	keep	subdivision of Maharashtra
+Q13116668	keep	fort
+Q13116794	keep	fort
+Q13117015	drop	religious holiday
+Q13117071	keep	fort
+Q13117917	keep	fort
+Q13118156	keep	village in India
+Q13118215	keep	Lok Sabha constituency
+Q13118291	keep	subdivision of Maharashtra
+Q13118611	keep	human settlement
+Q13118637	keep	fort
+Q13118675	keep	fort
+Q13119026	keep	fort
+Q13119641	keep	fort
+Q13119866	keep	fort
+Q13119929	keep	human settlement
+Q13119949	keep	waterfall
+Q13119970	keep	subdivision of Maharashtra
+Q13119978	keep	subdivision of Maharashtra
+Q13121635	keep	subdivision of Maharashtra
+Q13121668	keep	subdivision of Maharashtra
+Q13121689	keep	fort
+Q13121880	keep	village in India
+Q13121907	keep	fort
+Q13122399	keep	human settlement
+Q13139279	keep	city
+Q13447506	drop	run-of-river hydroelectric power station
+Q13512175	keep	Lok Sabha constituency
+Q13521924	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q13521926	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q13521927	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q13521928	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q13521929	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q13628244	keep	human settlement
+Q13636343	drop	sports governing body
+Q13642301	drop	no P31
+Q14006763	keep	human settlement
+Q14008316	keep	human settlement
+Q14152759	drop	school
+Q14219787	keep	city
+Q14220837	keep	village in India
+Q14227216	keep	region
+Q14238852	keep	human settlement
+Q14475768	drop	no P31
+Q14478204	keep	village in India
+Q14547483	keep	mosque
+Q14867591	keep	village in India
+Q14906871	keep	human settlement
+Q15043998	keep	village in India
+Q15192703	keep	village in India
+Q15195827	keep	village in India
+Q15196273	keep	village in India
+Q15196566	keep	village in India
+Q15196628	keep	village in India
+Q15197602	keep	suburb
+Q15202764	keep	village in India
+Q15207942	keep	human settlement
+Q15209783	keep	village in India
+Q15209833	keep	human settlement
+Q15210130	keep	village in India
+Q15213893	keep	village in India
+Q15221871	keep	human settlement
+Q15222498	keep	constituency of the Delhi Legislative Assembly
+Q15223285	keep	barrage
+Q15229221	keep	human settlement
+Q15229430	keep	village in India
+Q15233143	keep	fort
+Q15233578	keep	human settlement
+Q15236521	keep	village in India
+Q15239667	keep	village in India
+Q15242073	keep	human settlement
+Q15244088	keep	tidal creek
+Q15244406	keep	village in India
+Q15244520	keep	village in India
+Q15253544	keep	village in India
+Q15260172	keep	village in India
+Q15260784	keep	village in India
+Q15265094	keep	village in India
+Q15265572	keep	village in India
+Q15265640	keep	village in India
+Q15272986	keep	town
+Q15275535	keep	human settlement
+Q15277857	keep	village in India
+Q15278190	keep	village in India
+Q15297967	keep	human settlement
+Q15298095	keep	human settlement
+Q15406478	keep	village in India
+Q15550660	keep	constituency of the Delhi Legislative Assembly
+Q15643503	keep	constituency of the Haryana Legislative Assembly
+Q15644489	keep	constituency of the Haryana Legislative Assembly
+Q15644721	keep	constituency of the Haryana Legislative Assembly
+Q15644815	keep	constituency of the Delhi Legislative Assembly
+Q15645008	keep	constituency of the Haryana Legislative Assembly
+Q15645106	keep	constituency of the Haryana Legislative Assembly
+Q15645185	keep	constituency of the Haryana Legislative Assembly
+Q15645196	keep	constituency of the Haryana Legislative Assembly
+Q15645250	keep	constituency of the Rajasthan Legislative Assembly
+Q15645256	keep	constituency of the Rajasthan Legislative Assembly
+Q15645598	keep	constituency of the Delhi Legislative Assembly
+Q15645880	keep	constituency of the Delhi Legislative Assembly
+Q15645923	keep	constituency of the Haryana Legislative Assembly
+Q15645924	keep	constituency of the Haryana Legislative Assembly
+Q15645981	keep	constituency of the Delhi Legislative Assembly
+Q15646118	keep	constituency of the Haryana Legislative Assembly
+Q15646132	keep	constituency of the Haryana Legislative Assembly
+Q15646379	keep	constituency of the Delhi Legislative Assembly
+Q15646463	keep	constituency of the Haryana Legislative Assembly
+Q15646544	keep	constituency of the Delhi Legislative Assembly
+Q15646704	keep	constituency of the Haryana Legislative Assembly
+Q15646816	keep	constituency of the Rajasthan Legislative Assembly
+Q15646902	keep	constituency of the Haryana Legislative Assembly
+Q15646991	keep	constituency of the Rajasthan Legislative Assembly
+Q15647058	keep	constituency of the Haryana Legislative Assembly
+Q15647074	keep	constituency of the Haryana Legislative Assembly
+Q15647113	keep	constituency of the Delhi Legislative Assembly
+Q15647221	keep	constituency of the Delhi Legislative Assembly
+Q15647291	keep	constituency of the Haryana Legislative Assembly
+Q15647323	keep	constituency of the Delhi Legislative Assembly
+Q15647360	keep	constituency of the Haryana Legislative Assembly
+Q15647385	keep	constituency of the Delhi Legislative Assembly
+Q15647536	keep	constituency of the Delhi Legislative Assembly
+Q15647648	keep	constituency of the Rajasthan Legislative Assembly
+Q15647724	keep	constituency of the Haryana Legislative Assembly
+Q15647831	keep	constituency of the Haryana Legislative Assembly
+Q15647842	keep	constituency of the Haryana Legislative Assembly
+Q15647912	keep	constituency of the Haryana Legislative Assembly
+Q15647921	keep	constituency of the Rajasthan Legislative Assembly
+Q15647957	keep	constituency of the Haryana Legislative Assembly
+Q15647974	keep	constituency of the Haryana Legislative Assembly
+Q15648110	keep	constituency of the Rajasthan Legislative Assembly
+Q15648115	keep	constituency of the Haryana Legislative Assembly
+Q15648116	keep	village in India
+Q15648147	keep	constituency of the Delhi Legislative Assembly
+Q15648149	keep	constituency of the Delhi Legislative Assembly
+Q15648157	keep	constituency of the Haryana Legislative Assembly
+Q15648557	keep	constituency of the Rajasthan Legislative Assembly
+Q15649090	drop	state private university
+Q15649866	keep	constituency of the Rajasthan Legislative Assembly
+Q15650184	keep	constituency of the Haryana Legislative Assembly
+Q15650266	keep	constituency of the Haryana Legislative Assembly
+Q15650308	keep	constituency of the Rajasthan Legislative Assembly
+Q15650438	keep	constituency of the Haryana Legislative Assembly
+Q15650568	keep	constituency of the Haryana Legislative Assembly
+Q15650569	keep	constituency of the Haryana Legislative Assembly
+Q15650573	keep	constituency of the Haryana Legislative Assembly
+Q15650797	keep	constituency of the Rajasthan Legislative Assembly
+Q15650821	keep	constituency of the Haryana Legislative Assembly
+Q15650851	keep	constituency of the Haryana Legislative Assembly
+Q15651207	keep	constituency of the Haryana Legislative Assembly
+Q15651350	keep	constituency of the Delhi Legislative Assembly
+Q15651360	keep	constituency of the Haryana Legislative Assembly
+Q15652421	keep	constituency of the Haryana Legislative Assembly
+Q15653658	keep	constituency of the Haryana Legislative Assembly
+Q15654895	keep	constituency of the Rajasthan Legislative Assembly
+Q15655225	keep	constituency of the Haryana Legislative Assembly
+Q15655418	keep	constituency of the Haryana Legislative Assembly
+Q15656280	keep	constituency of the Haryana Legislative Assembly
+Q15656995	keep	constituency of the Haryana Legislative Assembly
+Q15659387	keep	constituency of the Rajasthan Legislative Assembly
+Q15659406	keep	constituency of the Haryana Legislative Assembly
+Q15659546	keep	constituency of the Haryana Legislative Assembly
+Q15660052	keep	constituency of the Haryana Legislative Assembly
+Q15661814	keep	constituency of the Haryana Legislative Assembly
+Q15661898	keep	constituency of the Haryana Legislative Assembly
+Q15662772	keep	constituency of the Haryana Legislative Assembly
+Q15663492	keep	constituency of the Haryana Legislative Assembly
+Q15663519	keep	constituency of the Delhi Legislative Assembly
+Q15664074	keep	constituency of the Haryana Legislative Assembly
+Q15664424	keep	constituency of the Rajasthan Legislative Assembly
+Q15664735	keep	constituency of the Haryana Legislative Assembly
+Q15664785	keep	constituency of the Haryana Legislative Assembly
+Q15664934	keep	constituency of the Delhi Legislative Assembly
+Q15665519	keep	constituency of the Haryana Legislative Assembly
+Q15667279	keep	constituency of the Haryana Legislative Assembly
+Q15671437	keep	constituency of the Haryana Legislative Assembly
+Q15672562	keep	constituency of the Delhi Legislative Assembly
+Q15673392	keep	constituency of the Rajasthan Legislative Assembly
+Q15675099	keep	constituency of the Haryana Legislative Assembly
+Q15675734	keep	constituency of the Haryana Legislative Assembly
+Q15676692	keep	constituency of the Delhi Legislative Assembly
+Q15676769	keep	constituency of the Rajasthan Legislative Assembly
+Q15678009	keep	constituency of the Haryana Legislative Assembly
+Q15679196	keep	constituency of the Delhi Legislative Assembly
+Q15679804	keep	constituency of the Haryana Legislative Assembly
+Q15680490	keep	constituency of the Rajasthan Legislative Assembly
+Q15680593	keep	constituency of the Haryana Legislative Assembly
+Q15681247	keep	constituency of the Haryana Legislative Assembly
+Q15681732	keep	constituency of the Delhi Legislative Assembly
+Q15681948	keep	constituency of the Haryana Legislative Assembly
+Q15682021	keep	constituency of the Haryana Legislative Assembly
+Q15689582	keep	constituency of the Haryana Legislative Assembly
+Q15694356	keep	constituency of the Haryana Legislative Assembly
+Q15694552	keep	constituency of the Delhi Legislative Assembly
+Q15694677	keep	constituency of the Rajasthan Legislative Assembly
+Q15695013	keep	constituency of the Haryana Legislative Assembly
+Q15695324	keep	constituency of the Delhi Legislative Assembly
+Q15695416	keep	constituency of the Rajasthan Legislative Assembly
+Q15695850	keep	constituency of the Delhi Legislative Assembly
+Q15696285	keep	constituency of the Delhi Legislative Assembly
+Q15696431	keep	constituency of the Delhi Legislative Assembly
+Q15696466	keep	constituency of the Delhi Legislative Assembly
+Q15696486	keep	constituency of the Haryana Legislative Assembly
+Q15696762	keep	constituency of the Rajasthan Legislative Assembly
+Q15697015	keep	constituency of the Haryana Legislative Assembly
+Q15697032	keep	constituency of the Delhi Legislative Assembly
+Q15697070	keep	constituency of the Haryana Legislative Assembly
+Q15697174	keep	constituency of the Haryana Legislative Assembly
+Q15697306	keep	constituency of the Rajasthan Legislative Assembly
+Q15697396	keep	constituency of the Rajasthan Legislative Assembly
+Q15697580	keep	constituency of the Rajasthan Legislative Assembly
+Q15697588	keep	constituency of the Delhi Legislative Assembly
+Q15697593	keep	constituency of the Delhi Legislative Assembly
+Q15697610	keep	constituency of the Rajasthan Legislative Assembly
+Q15697701	keep	constituency of the Rajasthan Legislative Assembly
+Q15697822	keep	constituency of the Haryana Legislative Assembly
+Q15697949	keep	constituency of the Haryana Legislative Assembly
+Q15698030	keep	constituency of the Haryana Legislative Assembly
+Q15698176	keep	constituency of the Haryana Legislative Assembly
+Q15717747	drop	cattle breed
+Q15718003	drop	cattle breed
+Q15721164	drop	cattle breed
+Q15816551	keep	museum
+Q16039783	keep	town in India
+Q16056718	drop	no P31
+Q16058217	keep	constituency of the Bihar Legislative Assembly
+Q16193457	keep	Lok Sabha constituency
+Q16251429	keep	constituency of the Rajasthan Legislative Assembly
+Q16251862	keep	village in India
+Q16253382	keep	village in India
+Q16254548	keep	constituency of the Rajasthan Legislative Assembly
+Q16254586	keep	village in India
+Q16254698	keep	village in India
+Q16254723	keep	constituency of the Rajasthan Legislative Assembly
+Q16254729	keep	constituency of the Rajasthan Legislative Assembly
+Q16255727	keep	village in India
+Q16256007	keep	human settlement
+Q16257587	keep	constituency of the Rajasthan Legislative Assembly
+Q16258198	keep	constituency of the Rajasthan Legislative Assembly
+Q16258625	keep	village in India
+Q16380421	keep	village in India
+Q16508414	keep	mountain
+Q16726900	keep	village in India
+Q16827014	keep	village in India
+Q16829863	keep	building
+Q16837064	keep	constituency of the Chhattisgarh Legislative Assembly
+Q16841221	keep	village in India
+Q16842208	keep	village in India
+Q16858920	keep	village in India
+Q16861663	keep	village in India
+Q16868422	keep	village in India
+Q16878588	keep	village in India
+Q16882392	keep	village in India
+Q16885121	drop	university
+Q16888949	keep	village in India
+Q16892634	keep	village in India
+Q16893366	keep	village in India
+Q16893718	keep	constituency of the Bihar Legislative Assembly
+Q16894320	keep	village in India
+Q16895243	keep	village in India
+Q16895672	keep	village in India
+Q16898089	keep	village in India
+Q16901039	keep	village in India
+Q16901979	keep	village in India
+Q16902210	keep	village in India
+Q16902264	keep	pilgrimage site
+Q16902846	keep	neighborhood
+Q16903725	keep	village in India
+Q16909221	drop	rapid transit
+Q16917176	keep	village in India
+Q16920283	keep	village in India
+Q16934801	keep	village in India
+Q16938827	keep	constituency of the Chhattisgarh Legislative Assembly
+Q16939136	keep	mountain pass
+Q16948164	keep	village in India
+Q16948270	keep	village in India
+Q16956907	drop	coal-fired power station
+Q16957029	keep	village in India
+Q16958169	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q16960493	keep	village in India
+Q16960571	keep	village in India
+Q16991554	keep	constituency of the Rajasthan Legislative Assembly
+Q16999613	keep	village in India
+Q17000201	keep	village in India
+Q17007801	drop	festival
+Q17027080	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q17042089	keep	village in India
+Q17049107	keep	village in India
+Q17049391	keep	village in India
+Q17049507	keep	village in India
+Q17049606	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q17050577	keep	village in India
+Q17050582	drop	organization
+Q17051294	keep	constituency of the Bihar Legislative Assembly
+Q17051828	keep	village in India
+Q17051842	keep	village in India
+Q17052120	keep	constituency of the Rajasthan Legislative Assembly
+Q17052156	keep	constituency of the Rajasthan Legislative Assembly
+Q17053220	keep	village in India
+Q17053346	keep	constituency of the Rajasthan Legislative Assembly
+Q17054606	keep	village in India
+Q17054974	keep	Hindu temple
+Q17055090	keep	city
+Q17056605	drop	college
+Q17059056	keep	constituency of the Rajasthan Legislative Assembly
+Q17059083	keep	village in India
+Q17059715	keep	human settlement
+Q17064047	keep	constituency of the Rajasthan Legislative Assembly
+Q17064086	drop	restaurant chain
+Q17064727	keep	village in India
+Q17064760	keep	constituency of the Rajasthan Legislative Assembly
+Q17067648	keep	constituency of the Rajasthan Legislative Assembly
+Q17067823	keep	constituency of the Rajasthan Legislative Assembly
+Q17068214	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q17069267	keep	village in India
+Q17069935	drop	book publisher
+Q17070415	keep	constituency of the Rajasthan Legislative Assembly
+Q17072157	keep	village in India
+Q17075340	keep	village in India
+Q17076838	keep	constituency of the Bihar Legislative Assembly
+Q17076889	keep	village in India
+Q17077265	keep	human settlement
+Q17079106	keep	village in India
+Q17080057	keep	constituency of the Rajasthan Legislative Assembly
+Q17080072	keep	constituency of the Rajasthan Legislative Assembly
+Q17082907	keep	constituency of the Rajasthan Legislative Assembly
+Q17082999	keep	constituency of the Rajasthan Legislative Assembly
+Q17083096	keep	village in India
+Q17085482	keep	constituency of the Rajasthan Legislative Assembly
+Q17086911	drop	religion of an area
+Q17088088	keep	constituency of the Rajasthan Legislative Assembly
+Q17088533	keep	constituency of the Rajasthan Legislative Assembly
+Q17088543	keep	constituency of the Rajasthan Legislative Assembly
+Q17088839	keep	constituency of the Rajasthan Legislative Assembly
+Q17089371	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q17089517	keep	constituency of the Rajasthan Legislative Assembly
+Q17090616	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q17096284	keep	constituency of the Rajasthan Legislative Assembly
+Q17097345	keep	constituency of the Rajasthan Legislative Assembly
+Q17097940	keep	constituency of the Bihar Legislative Assembly
+Q17126052	keep	human settlement
+Q17141138	drop	railway line
+Q17320310	keep	human settlement
+Q17509785	drop	academic institution
+Q17593727	keep	village in India
+Q18109687	keep	village in India
+Q18110967	keep	human settlement
+Q18111081	keep	village in India
+Q18111254	keep	constituency of the Rajasthan Legislative Assembly
+Q18111573	keep	village in India
+Q18124999	drop	school
+Q18126790	keep	village in India
+Q18126964	keep	village in India
+Q18127606	keep	village in India
+Q18128408	drop	coal-fired power station
+Q18204744	drop	organization
+Q18345404	drop	non-governmental organization
+Q18350748	keep	village in India
+Q18351553	keep	village in India
+Q18351631	keep	village in India
+Q18354616	keep	human settlement
+Q18356268	keep	village in India
+Q18357914	keep	human settlement
+Q18357915	keep	village in India
+Q18358093	keep	village in India
+Q18378474	drop	photovoltaic power station
+Q18378527	keep	human-geographic territorial entity
+Q18378809	keep	village in India
+Q18386310	keep	village in India
+Q18393377	keep	village in India
+Q18544712	keep	village in India
+Q18693056	keep	constituency of the Rajasthan Legislative Assembly
+Q18857789	keep	human settlement
+Q18922715	keep	human-geographic territorial entity
+Q18922842	keep	village in India
+Q18986820	keep	village in India
+Q19059895	keep	mountain
+Q19457201	keep	human settlement
+Q19458866	keep	human settlement
+Q19459305	keep	town in India
+Q19573577	drop	no P31
+Q19672272	keep	village in India
+Q19672275	keep	village in India
+Q19672823	keep	village in India
+Q19678363	keep	human settlement
+Q19689851	keep	village in India
+Q19689852	keep	human settlement
+Q19726729	keep	village in India
+Q19726767	keep	human settlement
+Q19802110	keep	building
+Q19803658	keep	constituency of the Rajasthan Legislative Assembly
+Q19803659	keep	constituency of the Rajasthan Legislative Assembly
+Q19803778	keep	constituency of the Rajasthan Legislative Assembly
+Q19803779	keep	constituency of the Rajasthan Legislative Assembly
+Q19803854	keep	constituency of the Rajasthan Legislative Assembly
+Q19803894	keep	constituency of the Rajasthan Legislative Assembly
+Q19803953	keep	constituency of the Rajasthan Legislative Assembly
+Q19804493	keep	constituency of the Rajasthan Legislative Assembly
+Q19804574	keep	constituency of the Rajasthan Legislative Assembly
+Q19804605	keep	constituency of the Rajasthan Legislative Assembly
+Q19804673	keep	constituency of the Rajasthan Legislative Assembly
+Q19804770	keep	constituency of the Rajasthan Legislative Assembly
+Q19804856	keep	constituency of the Rajasthan Legislative Assembly
+Q19804858	keep	constituency of the Rajasthan Legislative Assembly
+Q19804868	keep	constituency of the Rajasthan Legislative Assembly
+Q19804956	keep	constituency of the Rajasthan Legislative Assembly
+Q19805061	keep	constituency of the Rajasthan Legislative Assembly
+Q19805107	keep	constituency of the Rajasthan Legislative Assembly
+Q19805203	keep	constituency of the Rajasthan Legislative Assembly
+Q19805207	keep	constituency of the Rajasthan Legislative Assembly
+Q19805381	keep	constituency of the Rajasthan Legislative Assembly
+Q19805443	keep	constituency of the Rajasthan Legislative Assembly
+Q19805449	keep	subdivision of Maharashtra
+Q19805474	keep	constituency of the Rajasthan Legislative Assembly
+Q19805489	keep	constituency of the Rajasthan Legislative Assembly
+Q19805511	keep	constituency of the Rajasthan Legislative Assembly
+Q19805569	keep	constituency of the Rajasthan Legislative Assembly
+Q19805572	keep	fort
+Q19805629	drop	prayer
+Q19805648	keep	constituency of the Rajasthan Legislative Assembly
+Q19805805	keep	constituency of the Rajasthan Legislative Assembly
+Q19805937	keep	constituency of the Rajasthan Legislative Assembly
+Q19806076	keep	constituency of the Rajasthan Legislative Assembly
+Q19806205	keep	constituency of the Rajasthan Legislative Assembly
+Q19806276	keep	subdivision of Maharashtra
+Q19806323	keep	constituency of the Rajasthan Legislative Assembly
+Q19806343	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q19806348	keep	constituency of the Rajasthan Legislative Assembly
+Q19806425	keep	constituency of the Rajasthan Legislative Assembly
+Q19806505	keep	constituency of the Rajasthan Legislative Assembly
+Q19806545	keep	constituency of the Rajasthan Legislative Assembly
+Q19806648	keep	constituency of the Rajasthan Legislative Assembly
+Q19806658	keep	constituency of the Rajasthan Legislative Assembly
+Q19806688	keep	constituency of the Rajasthan Legislative Assembly
+Q19806702	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q19806734	keep	constituency of the Rajasthan Legislative Assembly
+Q19806759	keep	constituency of the Rajasthan Legislative Assembly
+Q19806799	keep	fort
+Q19806815	keep	human-geographic territorial entity
+Q19806820	keep	constituency of the Rajasthan Legislative Assembly
+Q19806826	keep	constituency of the Rajasthan Legislative Assembly
+Q19806836	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q19806863	keep	constituency of the Rajasthan Legislative Assembly
+Q19806913	keep	constituency of the Rajasthan Legislative Assembly
+Q19806915	keep	constituency of the Rajasthan Legislative Assembly
+Q19806941	keep	constituency of the Rajasthan Legislative Assembly
+Q19806947	keep	constituency of the Rajasthan Legislative Assembly
+Q19807084	keep	constituency of the Rajasthan Legislative Assembly
+Q19807085	keep	village in India
+Q19807166	keep	constituency of the Rajasthan Legislative Assembly
+Q19807417	keep	constituency of the Rajasthan Legislative Assembly
+Q19807532	keep	constituency of the Rajasthan Legislative Assembly
+Q19807538	keep	fort
+Q19807562	keep	constituency of the Rajasthan Legislative Assembly
+Q19807589	keep	constituency of the Rajasthan Legislative Assembly
+Q19807614	keep	constituency of the Rajasthan Legislative Assembly
+Q19807697	keep	constituency of the Rajasthan Legislative Assembly
+Q19807735	keep	constituency of the Rajasthan Legislative Assembly
+Q19807742	keep	constituency of the Rajasthan Legislative Assembly
+Q19807767	keep	subdivision of Maharashtra
+Q19807786	keep	constituency of the Rajasthan Legislative Assembly
+Q19807814	keep	constituency of the Rajasthan Legislative Assembly
+Q19807841	keep	constituency of the Rajasthan Legislative Assembly
+Q19807903	keep	subdivision of Maharashtra
+Q19807991	keep	constituency of the Rajasthan Legislative Assembly
+Q19808056	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q19808102	keep	constituency of the Rajasthan Legislative Assembly
+Q19808285	keep	constituency of the Rajasthan Legislative Assembly
+Q19808305	keep	constituency of the Rajasthan Legislative Assembly
+Q19808386	keep	constituency of the Rajasthan Legislative Assembly
+Q19808437	keep	subdivision of Maharashtra
+Q19808470	keep	constituency of the Rajasthan Legislative Assembly
+Q19808510	keep	constituency of the Rajasthan Legislative Assembly
+Q19808656	keep	constituency of the Rajasthan Legislative Assembly
+Q19808784	keep	constituency of the Rajasthan Legislative Assembly
+Q19808808	keep	constituency of the Rajasthan Legislative Assembly
+Q19808842	keep	subdivision of Maharashtra
+Q19808862	keep	constituency of the Rajasthan Legislative Assembly
+Q19808937	keep	constituency of the Rajasthan Legislative Assembly
+Q19808946	keep	constituency of the Rajasthan Legislative Assembly
+Q19808952	keep	constituency of the Rajasthan Legislative Assembly
+Q19808985	keep	constituency of the Rajasthan Legislative Assembly
+Q19809000	keep	constituency of the Rajasthan Legislative Assembly
+Q19809001	keep	constituency of the Rajasthan Legislative Assembly
+Q19809030	keep	constituency of the Rajasthan Legislative Assembly
+Q19809040	keep	constituency of the Rajasthan Legislative Assembly
+Q19809081	keep	constituency of the Rajasthan Legislative Assembly
+Q19809121	keep	fort
+Q19809174	keep	constituency of the Rajasthan Legislative Assembly
+Q19809201	keep	constituency of the Rajasthan Legislative Assembly
+Q19809299	keep	constituency of the Rajasthan Legislative Assembly
+Q19809496	keep	subdivision of Maharashtra
+Q19809524	keep	constituency of the Rajasthan Legislative Assembly
+Q19809526	keep	constituency of the Rajasthan Legislative Assembly
+Q19809576	keep	constituency of the Rajasthan Legislative Assembly
+Q19809621	keep	constituency of the Rajasthan Legislative Assembly
+Q19809729	keep	constituency of the Rajasthan Legislative Assembly
+Q19809833	keep	constituency of the Rajasthan Legislative Assembly
+Q19809901	keep	constituency of the Rajasthan Legislative Assembly
+Q19809919	keep	constituency of the Rajasthan Legislative Assembly
+Q19809922	keep	constituency of the Rajasthan Legislative Assembly
+Q19809986	keep	constituency of the Rajasthan Legislative Assembly
+Q19810007	keep	constituency of the Rajasthan Legislative Assembly
+Q19810009	keep	fort
+Q19810023	keep	subdivision of Maharashtra
+Q19810062	drop	celebration
+Q19810099	keep	constituency of the Rajasthan Legislative Assembly
+Q19810106	keep	fort
+Q19810113	keep	village in India
+Q19810216	keep	constituency of the Rajasthan Legislative Assembly
+Q19810929	keep	fort
+Q19811164	keep	fort
+Q19811481	keep	constituency of the Rajasthan Legislative Assembly
+Q19811507	keep	constituency of the Rajasthan Legislative Assembly
+Q19811542	keep	constituency of the Rajasthan Legislative Assembly
+Q19811596	keep	constituency of the Rajasthan Legislative Assembly
+Q19811620	keep	constituency of the Rajasthan Legislative Assembly
+Q19811898	keep	constituency of the Rajasthan Legislative Assembly
+Q19812090	keep	constituency of the Rajasthan Legislative Assembly
+Q19812091	keep	constituency of the Rajasthan Legislative Assembly
+Q19812123	keep	constituency of the Rajasthan Legislative Assembly
+Q19812131	keep	subdivision of Maharashtra
+Q19812315	keep	constituency of the Rajasthan Legislative Assembly
+Q19812631	keep	constituency of the Rajasthan Legislative Assembly
+Q19812639	keep	fort
+Q19812873	keep	constituency of the Rajasthan Legislative Assembly
+Q19813239	keep	constituency of the Rajasthan Legislative Assembly
+Q19813386	keep	constituency of the Rajasthan Legislative Assembly
+Q19813902	keep	constituency of the Rajasthan Legislative Assembly
+Q19814000	keep	constituency of the Rajasthan Legislative Assembly
+Q19814062	drop	no P31
+Q19814108	drop	singer
+Q19815610	keep	constituency of the Rajasthan Legislative Assembly
+Q19815621	keep	constituency of the Rajasthan Legislative Assembly
+Q19815645	keep	constituency of the Rajasthan Legislative Assembly
+Q19815678	keep	constituency of the Rajasthan Legislative Assembly
+Q19815747	keep	constituency of the Rajasthan Legislative Assembly
+Q19815807	keep	constituency of the Rajasthan Legislative Assembly
+Q19815808	keep	constituency of the Rajasthan Legislative Assembly
+Q19815893	keep	subdivision of Maharashtra
+Q19815936	keep	constituency of the Rajasthan Legislative Assembly
+Q19816205	keep	constituency of the Rajasthan Legislative Assembly
+Q19840172	keep	mountain
+Q19881225	drop	organization
+Q19891256	drop	university
+Q19891326	keep	human settlement
+Q19893153	keep	zoo
+Q19894403	drop	no P31
+Q19894794	drop	no P31
+Q19895587	keep	human settlement
+Q19895829	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q19898396	keep	human settlement
+Q19944898	keep	human-geographic territorial entity
+Q20190797	keep	mountain
+Q20449227	keep	village in India
+Q20455371	keep	village in India
+Q20551985	keep	village in India
+Q20552106	keep	village in India
+Q20552688	keep	constituency of the Rajasthan Legislative Assembly
+Q20552699	keep	constituency of the Rajasthan Legislative Assembly
+Q20573276	keep	fort
+Q20574314	keep	fort
+Q20579771	keep	subdivision of Maharashtra
+Q20580834	keep	subdivision of Maharashtra
+Q20581750	keep	subdivision of Maharashtra
+Q20582190	drop	scouting association
+Q20583012	keep	fort
+Q20583733	keep	subdivision of Maharashtra
+Q20584295	keep	fort
+Q20584360	keep	fort
+Q20586267	keep	subdivision of Maharashtra
+Q20682050	keep	village in India
+Q21008583	drop	no P31
+Q21011975	drop	school
+Q21034824	keep	village in India
+Q21083633	drop	academic institution
+Q21095764	drop	non-governmental organization
+Q21587995	keep	village in India
+Q22080977	drop	school
+Q22132450	keep	city
+Q22330298	drop	sculpture
+Q22813236	drop	statue
+Q23013507	drop	research institute
+Q23808201	keep	human settlement
+Q23808324	keep	town
+Q23808328	keep	city
+Q23808330	keep	city
+Q23808454	keep	village in India
+Q23808564	keep	human settlement
+Q23823685	keep	hamlet
+Q24810366	keep	town
+Q24843238	keep	village in India
+Q24884999	keep	village in India
+Q24887475	keep	village in India
+Q24895718	keep	village in India
+Q24897288	keep	village in India
+Q24906131	keep	city
+Q24906241	keep	human settlement
+Q24906364	keep	fort
+Q24906377	drop	cattle breed
+Q24907845	keep	village in India
+Q24908126	keep	village in India
+Q24908155	keep	Hindu temple
+Q24908439	keep	village in India
+Q24908493	keep	village in India
+Q24909289	keep	village in India
+Q24909299	keep	village in India
+Q24909959	keep	village in India
+Q24909985	keep	village in India
+Q24909987	keep	village in India
+Q24910423	keep	village in India
+Q24912124	keep	village in India
+Q24912608	keep	village in India
+Q24912950	keep	village in India
+Q24912951	keep	village in India
+Q24913088	drop	no P31
+Q24913607	keep	waterfall
+Q24927925	keep	town
+Q24928386	keep	village in India
+Q24928391	keep	village in India
+Q24929349	drop	no P31
+Q24930140	drop	school
+Q24930287	drop	no P31
+Q24931397	keep	human settlement
+Q24931597	keep	village in India
+Q24932837	keep	village in India
+Q24933541	keep	village in India
+Q24933862	keep	village in India
+Q24935526	keep	village in India
+Q24935802	keep	village in India
+Q24936240	keep	village in India
+Q24937279	keep	village in India
+Q24938305	keep	village in India
+Q24938661	keep	census town of India
+Q24939175	keep	village in India
+Q24939986	keep	village in India
+Q24940013	drop	no P31
+Q24942096	keep	theatre building
+Q24942433	keep	venue
+Q24942665	keep	village in India
+Q24943145	keep	village in India
+Q24944506	keep	railway tunnel
+Q24945459	drop	no P31
+Q24945769	keep	village in India
+Q24945996	keep	stepwell
+Q24946702	keep	human settlement
+Q24947692	drop	organization
+Q24947748	keep	village in India
+Q24949095	keep	wetland
+Q24949391	keep	fort
+Q24949937	keep	fort
+Q24950029	keep	barrage
+Q24950036	keep	fort
+Q24950045	keep	fort
+Q24950082	keep	fort
+Q24950132	keep	village in India
+Q24950161	keep	village in India
+Q24950170	keep	village in India
+Q24950313	keep	village in India
+Q24951391	keep	fort
+Q24951547	keep	village in India
+Q24951557	keep	village in India
+Q24951786	keep	village in India
+Q24951841	keep	fort
+Q24951948	keep	village in India
+Q24952263	keep	city
+Q25209106	keep	constituency of the Chhattisgarh Legislative Assembly
+Q25209156	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q25209159	keep	constituency of the Chhattisgarh Legislative Assembly
+Q25209162	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q25209168	keep	constituency of the Chhattisgarh Legislative Assembly
+Q25209214	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q25209529	keep	constituency of the Chhattisgarh Legislative Assembly
+Q25209531	keep	constituency of the Chhattisgarh Legislative Assembly
+Q25222156	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q25241268	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q25241269	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q25241270	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q25241271	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q25241279	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q25241281	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q25241397	keep	constituency of the Bihar Legislative Assembly
+Q25241398	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q25241399	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q25241408	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q25241413	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q25241425	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q25245522	drop	congress
+Q25247811	keep	census town of India
+Q25247863	keep	town
+Q25248261	keep	village in India
+Q25302987	keep	village in India
+Q25513904	keep	human settlement
+Q25541624	keep	village in India
+Q25542656	keep	village in India
+Q25542695	keep	village in India
+Q25543447	keep	human settlement
+Q25544221	keep	village in India
+Q25544555	keep	village in India
+Q25544662	keep	village in India
+Q25544771	keep	town
+Q25544826	keep	human settlement
+Q25586239	keep	village
+Q25586992	keep	waterfall
+Q25646485	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q26792647	keep	human settlement
+Q26800938	keep	village
+Q27644414	keep	town
+Q27890661	drop	derailment
+Q27946679	keep	human-geographic territorial entity
+Q27961987	keep	human settlement
+Q28130151	drop	lesbian organization
+Q28148168	keep	human-geographic territorial entity
+Q28169232	keep	village in India
+Q28172376	drop	school
+Q28172665	keep	metro station
+Q28172700	keep	village in India
+Q28172961	keep	village in India
+Q28173500	keep	village in India
+Q28173862	keep	town
+Q28174126	keep	village in India
+Q28174148	keep	town
+Q28175250	keep	gram panchayat
+Q28179324	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q28182732	keep	village in India
+Q28405755	keep	village in India
+Q28598810	drop	organization
+Q28746077	keep	human-geographic territorial entity
+Q29024970	keep	human-geographic territorial entity
+Q29025708	keep	road
+Q29025716	keep	road
+Q29025728	keep	road
+Q29026086	keep	road
+Q29026128	keep	road
+Q29156637	keep	village in India
+Q29467393	keep	human-geographic territorial entity
+Q30256652	drop	organization
+Q30302095	keep	human settlement
+Q30587895	keep	stupa
+Q30595876	keep	village in India
+Q30598756	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q30598758	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q30598761	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q30599368	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q30599373	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q30599642	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q30599646	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q30599904	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q30599908	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q30601051	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q30605757	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q30622001	keep	city
+Q30623527	keep	village in India
+Q30624191	keep	city
+Q30624894	keep	suburb
+Q30628703	keep	village in India
+Q30637468	keep	village in India
+Q30637725	keep	village in India
+Q30716996	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q30717000	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q30717001	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q30717003	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q31737712	keep	village in India
+Q31740291	keep	village in India
+Q32753070	keep	river
+Q38249547	keep	village in India
+Q38249621	keep	village in India
+Q38249622	keep	village in India
+Q38249623	keep	village in India
+Q38249721	keep	village in India
+Q38249860	keep	human-geographic territorial entity
+Q38251004	keep	fort
+Q39060111	keep	village in India
+Q43252540	keep	human-geographic territorial entity
+Q44963487	drop	organization
+Q47293821	keep	human-geographic territorial entity
+Q48723573	keep	region
+Q48726686	keep	constituency of the Chhattisgarh Legislative Assembly
+Q48726695	keep	village in India
+Q48726757	drop	dialect
+Q50375091	keep	village in India
+Q50608767	keep	human-geographic territorial entity
+Q54209809	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q54242873	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q54243230	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q54244050	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q54244481	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q54244590	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q54244694	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q54244874	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q54245096	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q54332606	keep	constituency of the Rajasthan Legislative Assembly
+Q55073461	keep	village in India
+Q55074851	keep	wildlife refuge
+Q55129743	keep	village in India
+Q55192633	keep	human-geographic territorial entity
+Q55236710	keep	human-geographic territorial entity
+Q55337494	keep	constituency of the Bihar Legislative Assembly
+Q55337496	keep	constituency of the Bihar Legislative Assembly
+Q55339183	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339184	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339185	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339186	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339188	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339189	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339190	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339191	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339192	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339194	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339195	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339196	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339197	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339198	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339199	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339200	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339201	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339202	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339205	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339206	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339207	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339208	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339210	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339211	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339212	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339213	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339214	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339215	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339216	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339218	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339219	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339220	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339221	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339222	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339223	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339226	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339227	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339229	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339230	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339235	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339247	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339251	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339252	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339253	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339254	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339255	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339256	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339257	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339258	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339261	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339262	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339263	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339264	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339265	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339266	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339268	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339269	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339270	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339272	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339273	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339274	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339275	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339276	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55339278	keep	constituency of the Chhattisgarh Legislative Assembly
+Q55379907	drop	Buddhism of an area
+Q55423524	keep	fort
+Q55442593	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442594	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442595	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442596	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442597	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442598	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442599	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442600	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442601	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442604	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442605	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442606	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442607	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442609	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442610	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442611	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442612	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442615	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442616	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442617	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442618	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442619	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442621	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442622	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442623	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442625	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442626	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442627	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442628	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442629	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442630	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442631	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442632	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442633	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442634	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442636	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442637	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442638	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442639	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442641	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442642	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442643	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442644	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442645	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442646	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442649	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442650	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442651	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442652	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442654	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442655	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442656	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442657	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442659	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442662	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442663	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442664	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442665	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442666	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442667	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442668	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442670	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442671	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442672	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442673	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442675	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442676	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442677	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442678	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442679	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442680	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442681	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442682	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442683	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442685	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442686	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442687	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442688	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442689	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442690	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442691	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442692	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442695	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442697	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442698	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442699	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442700	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55442701	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55443077	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55443673	keep	constituency of the Madhya Pradesh Legislative Assembly
+Q55605318	keep	fort
+Q55605342	keep	fort
+Q55606955	keep	tower
+Q55614827	drop	company
+Q55641198	keep	village in India
+Q55641411	keep	village in India
+Q55642614	keep	village in India
+Q55648620	keep	religious site
+Q55676200	keep	constituency of the Rajasthan Legislative Assembly
+Q55740703	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q55740711	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q55740712	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q55740719	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q55740745	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q55740769	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q55740789	keep	constituency of the Uttar Pradesh Legislative Assembly
+Q57156481	keep	Rajya Sabha constituency
+Q59100038	keep	human-geographic territorial entity
+Q59536412	drop	organization
+Q60057544	keep	human-geographic territorial entity
+Q60153153	keep	village in India
+Q60740423	drop	culture of an area
+Q60740817	keep	village in India
+Q60741240	drop	no P31
+Q60752029	drop	organization
+Q60776161	keep	village in India
+Q61361674	keep	built structure
+Q61363292	keep	village in India
+Q61363414	keep	building
+Q61453211	keep	human settlement
+Q61932621	drop	organization
+Q63117558	keep	Lok Sabha constituency
+Q63121240	keep	Lok Sabha constituency
+Q63360756	keep	human settlement
+Q63670462	drop	school
+Q63940917	keep	village in India
+Q64143460	drop	organization
+Q64143536	drop	organization
+Q64484444	keep	administrative territorial entity
+Q65046853	keep	human settlement
+Q65046995	keep	human settlement
+Q65071926	drop	business
+Q65119479	keep	human settlement
+Q65120534	keep	human settlement
+Q65263387	keep	hamlet
+Q65326517	keep	human settlement
+Q65327625	keep	neighborhood
+Q65327791	keep	village in India
+Q65962666	keep	village in India
+Q65962700	keep	village in India
+Q66278313	keep	union territory of India
+Q66370772	keep	human settlement
+Q67165645	keep	village in India
+Q67200561	keep	village in India
+Q68106844	keep	human settlement
+Q69703090	drop	sub post office
+Q69703100	drop	sub post office
+Q69703108	drop	sub post office
+Q69703114	drop	sub post office
+Q69703120	drop	sub post office
+Q77997266	keep	union territory of India
+Q78496124	drop	organization
+Q84323835	drop	political party
+Q85638157	keep	village in India
+Q85692020	keep	village in India
+Q85773723	keep	locality
+Q85774937	keep	village in India
+Q85787651	keep	human settlement
+Q86751029	keep	road
+Q88922228	drop	school
+Q91610650	keep	village in India
+Q96376152	drop	rapid transit
+Q97096042	keep	temple
+Q97226633	keep	village in India
+Q97232401	keep	village in India
+Q97307459	keep	tomb
+Q97340842	keep	palace
+Q97342342	keep	building
+Q97357292	drop	government program
+Q97602560	keep	dolmen
+Q97668626	keep	village in India
+Q98478773	keep	village in India
+Q99576588	drop	no P31
+Q99576590	drop	no P31
+Q99576638	drop	no P31
+Q99576639	drop	no P31
+Q99576653	drop	no P31
+Q101239729	keep	village in India
+Q104713660	keep	human settlement
+Q104845160	keep	lake
+Q105092504	drop	social organization
+Q105092619	drop	social organization
+Q105190238	keep	village in India
+Q105654119	keep	industrial region
+Q108049425	keep	village in India
+Q108103451	keep	city
+Q108103556	keep	city
+Q108114535	keep	city
+Q108114607	keep	city
+Q108124174	keep	city
+Q108133113	keep	city
+Q108150764	keep	city
+Q108208378	keep	city
+Q108209953	keep	city
+Q108223053	keep	city
+Q108227837	keep	city
+Q108228329	keep	city
+Q108250894	keep	city
+Q108254387	keep	city
+Q108254637	keep	city
+Q108266881	keep	city
+Q108756612	drop	secondary school
+Q108854349	drop	statue
+Q108861374	drop	statue
+Q109715359	keep	village in India
+Q110079983	keep	suburb
+Q110144074	keep	village in India
+Q110269248	keep	administrative territorial entity
+Q110351160	keep	village in India
+Q110418971	keep	village in India
+Q110535357	drop	business
+Q110960672	keep	village in India
+Q111469503	drop	nonprofit organization
+Q111469699	drop	nonprofit organization
+Q111469721	drop	nonprofit organization
+Q111469795	drop	nonprofit organization
+Q111470122	drop	nonprofit organization
+Q111662706	keep	human settlement
+Q111944972	keep	village in India
+Q112567986	keep	village in India
+Q113213879	drop	statue
+Q113258441	drop	statue
+Q113363085	drop	government agency
+Q113383597	drop	holiday
+Q113997351	keep	estate
+Q115429674	keep	human settlement
+Q115606583	keep	historic landmark
+Q116055838	drop	award
+Q116153439	keep	village in India
+Q116481682	drop	human population
+Q116687309	drop	murder
+Q117661682	keep	administrative territorial entity
+Q121338601	keep	museum
+Q121886817	keep	building
+Q122495361	keep	river
+Q122808415	drop	battle
+Q122903044	keep	village in India
+Q122908845	keep	village in India
+Q122984816	keep	human settlement
+Q123232163	keep	mosque
+Q123488225	keep	village in India
+Q124069012	keep	human settlement
+Q124069229	keep	human settlement
+Q124098418	keep	human settlement
+Q124098426	keep	human settlement
+Q124098539	keep	human settlement
+Q124099253	keep	human settlement
+Q124099438	keep	human settlement
+Q124112870	keep	human settlement
+Q124113711	keep	human settlement
+Q124123491	keep	human settlement
+Q124358161	drop	research institute
+Q124362217	keep	human settlement
+Q124369578	keep	administrative territorial entity
+Q124435023	keep	human settlement
+Q124435039	keep	human settlement
+Q124435046	keep	human settlement
+Q124727243	drop	recurring event
+Q124807180	keep	human settlement
+Q124853944	keep	human settlement
+Q124981478	keep	human settlement
+Q125768443	keep	village in India
+Q126162992	keep	village in India
+Q126490540	keep	administrative territorial entity
+Q126909596	drop	statue
+Q126909623	drop	statue
+Q126909641	drop	statue
+Q126909748	drop	statue
+Q126909789	drop	statue
+Q130551555	keep	administrative territorial entity
+Q130741763	drop	non-banking financial company
+Q131147791	keep	human settlement
+Q131430867	keep	village in India
+Q131455686	keep	human settlement
+Q133518863	keep	hamlet
+Q133699141	keep	human settlement
+Q133934528	keep	village in India
+Q134293383	drop	festival
+Q134395423	keep	human settlement
+Q134426102	keep	human settlement
+Q134547476	keep	town
+Q134720951	drop	architectural ensemble
+Q134721105	keep	village in India
+Q134726663	keep	human settlement
+Q134880548	keep	human settlement
+Q134880551	keep	human settlement
+Q134971851	drop	enterprise
+Q134985219	drop	radio station
+Q134985417	keep	human settlement
+Q135105580	keep	human settlement
+Q135191226	drop	Ritual
+Q135437544	keep	human settlement
+Q135472441	drop	Hindu deity
+Q135767378	keep	human settlement
+Q135767392	keep	human settlement
+Q135767405	keep	human settlement
+Q135905424	keep	human settlement
+Q136388148	keep	human settlement
+Q136428414	keep	human settlement
+Q136834268	keep	village
+Q136996204	keep	village in India
+Q137106853	drop	architectural style
+Q137116705	drop	architectural style
+Q137116707	drop	architectural style
+Q137117657	drop	architectural style
+Q137117768	drop	architectural style
+Q137120011	drop	architectural style
+Q137120118	drop	architectural style
+Q137120307	drop	architectural style
+Q137121707	drop	architectural style
+Q137122808	drop	architectural style
+Q137123995	drop	architectural style
+Q137124473	drop	architectural style
+Q137125028	drop	architectural style
+Q137125232	drop	architectural style
+Q137125242	drop	architectural style
+Q137125253	drop	architectural style
+Q137125256	drop	architectural style
+Q137127078	drop	architectural style
+Q137127083	drop	architectural style
+Q137127098	drop	architectural style
+Q137127131	drop	architectural style
+Q137127144	drop	architectural style
+Q137127577	drop	architectural style
+Q137127593	drop	architectural style
+Q137127597	drop	architectural style
+Q137128181	drop	architectural style
+Q137129680	drop	architectural style
+Q137129786	drop	architectural style
+Q137132092	drop	architectural style
+Q137132543	drop	architectural style
+Q137133964	drop	architectural style
+Q137134949	drop	architectural style
+Q137135008	drop	architectural style
+Q137135165	drop	architectural style
+Q137143885	drop	architectural style
+Q137194201	keep	village
+Q137215452	keep	village
+Q137439380	keep	heritage site
+Q137776962	keep	village
+Q137825910	keep	village
+Q139378489	drop	proposition
+Q139763242	drop	online service
+Q139829693	drop	vacation home
+Q139963492	drop	educational institution
+Q139964699	drop	software company
+Q140190995	drop	business
+Q140192228	drop	travel agency
+Q140390142	keep	village
+Q140454292	drop	business
+Q140521053	drop	folk dance
+Q140636941	drop	protest
+Q140811543	drop	business
+Q140937056	drop	folk instrument
+Q141000040	drop	market
+Q141068731	drop	no P31
+Q141239771	drop	software company
+Q141472912	drop	arable farming
+Q141568265	keep	village in India
+Q141568749	keep	village in India
+Q141646795	drop	no P31
+Q141659862	drop	food culture
+Q141695549	drop	business
+Q141742837	keep	geographical feature
+Q141777178	drop	mass murder
+Q141944981	drop	Wikimedia list article
+Q141959218	drop	traditional activity
+Q142153569	drop	festival
+Q142154265	keep	Block Panchayat

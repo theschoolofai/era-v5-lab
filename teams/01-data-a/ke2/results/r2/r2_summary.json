@@ -1,0 +1,697 @@
+{
+  "request": "KE2 (Team 4) R2: held-out text per lane (Team 1's English, code-adjacent, math and science packs), through the F2 check, with the language label",
+  "split": "heldout",
+  "steps": [
+    "exact match with the pack's train text",
+    "near copy of train in TSAI's dedup run",
+    "pinned cleaner",
+    "F2 (fingerprints v2)"
+  ],
+  "dedup_groups": {
+    "path": "teams/01-data-a/jobs/results/2026-11-14-dedup/dedup_groups.csv",
+    "sha256": "76ad65d046dc4c534a2c1f9dd0bddd4f09034116e9a498a734597aa6f9cca270"
+  },
+  "cleaner": {
+    "path": "teams/01-data-a/spec_v1_1/clean.py",
+    "sha256": "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10",
+    "crlf_to_lf": false
+  },
+  "run_f2_py_sha256": "1651b3725357b2a2b684fda6a047cc5697c1331d1b43bb242712f422403af040",
+  "set_sha256": "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a",
+  "approved_inputs_sha256": "1e23375b6b84ac84ffff05bf017e735ea7877b4761d301ad131c75e46385adfb",
+  "manifest_sha256": "7fd647c8d4662d17e2310efbcc20981d70656fdad2fabb7663c266a2153a1b7e",
+  "lanes": {
+    "english": {
+      "packs": [
+        "en-dclm",
+        "en-fineweb-edu",
+        "en-nemotroncc",
+        "en-nemotroncc-synth"
+      ],
+      "docs": 4198,
+      "text_bytes": 13786144,
+      "lang_labels": {
+        "en": 4198
+      },
+      "file": "english/docs.parquet",
+      "file_bytes": 6050863,
+      "sha256": "934e9cdb15980e26cdfd738f760cb763990d6095a13fd93a74be1025e1f8ecfb"
+    },
+    "code-adjacent": {
+      "packs": [
+        "cadj-commits",
+        "cadj-notebooks",
+        "cadj-stackexchange"
+      ],
+      "docs": 1379,
+      "text_bytes": 4214409,
+      "lang_labels": {
+        "code": 975,
+        "en": 404
+      },
+      "file": "code-adjacent/docs.parquet",
+      "file_bytes": 1339012,
+      "sha256": "be2cf58ea757650da23d6680b530b14e047dad0f8940537def059b55acf1736b"
+    },
+    "math": {
+      "packs": [
+        "math-finemath",
+        "math-megamath"
+      ],
+      "docs": 430,
+      "text_bytes": 2034909,
+      "lang_labels": {
+        "en": 430
+      },
+      "file": "math/docs.parquet",
+      "file_bytes": 824497,
+      "sha256": "3ebc5478acfbf5643604af63f68685747e9d8eeeb0c490dc2cc7fbb9abfe93f6"
+    },
+    "science": {
+      "packs": [
+        "sci-finepdfs"
+      ],
+      "docs": 60,
+      "text_bytes": 844472,
+      "lang_labels": {
+        "en": 60
+      },
+      "file": "science/docs.parquet",
+      "file_bytes": 329639,
+      "sha256": "dce65a713087fa49c7bf69545bdbfe3ddc86dac9ea8c7b39d62532b21e557446"
+    }
+  },
+  "packs": {
+    "en-dclm": {
+      "lane": "english",
+      "lang": "en",
+      "rows": 608,
+      "in_train_exact": 0,
+      "near_train": 1,
+      "clean_dropped": 17,
+      "clean_fixed": 73,
+      "f2_dropped": 0,
+      "f2_dropped_docs": [],
+      "near_train_docs": [
+        {
+          "doc_id": "dba9b711e51bfd56",
+          "group_id": "G001004",
+          "train_copies": [
+            "en-dclm:40b1157924d683b7",
+            "en-dclm:621ac7df14bef917"
+          ]
+        }
+      ],
+      "docs": 590,
+      "text_bytes": 3212044,
+      "license": "CC-BY-4.0 (DCLM packaging, rev `817d675276`; Common Crawl terms; card's \"intended/designed for research purposes only\" under Uses/Bias is a statement of intent/fitness disclaimer, not a licence term, same as Dolci; fastText filter only, no generated text)",
+      "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+    },
+    "en-fineweb-edu": {
+      "lane": "english",
+      "lang": "en",
+      "rows": 732,
+      "in_train_exact": 0,
+      "near_train": 0,
+      "clean_dropped": 6,
+      "clean_fixed": 11,
+      "f2_dropped": 0,
+      "f2_dropped_docs": [],
+      "near_train_docs": [],
+      "docs": 726,
+      "text_bytes": 3440087,
+      "license": "ODC-By v1.0 (commercial use permitted with attribution)",
+      "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+    },
+    "en-nemotroncc": {
+      "lane": "english",
+      "lang": "en",
+      "rows": 954,
+      "in_train_exact": 0,
+      "near_train": 1,
+      "clean_dropped": 39,
+      "clean_fixed": 146,
+      "f2_dropped": 1,
+      "f2_dropped_docs": [
+        {
+          "doc_id": "ed55dbbe9f852c8e",
+          "item_ids": [
+            "heldout_g5_v1:heldout:c4-val-000026"
+          ]
+        }
+      ],
+      "near_train_docs": [
+        {
+          "doc_id": "c6402106c8212060",
+          "group_id": "G001032",
+          "train_copies": [
+            "en-nemotroncc:416145e3741647a6"
+          ]
+        }
+      ],
+      "docs": 913,
+      "text_bytes": 3832880,
+      "license": "Common Crawl terms (pipeline Apache-2.0)",
+      "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+    },
+    "en-nemotroncc-synth": {
+      "lane": "english",
+      "lang": "en",
+      "rows": 1975,
+      "in_train_exact": 0,
+      "near_train": 0,
+      "clean_dropped": 5,
+      "clean_fixed": 66,
+      "f2_dropped": 1,
+      "f2_dropped_docs": [
+        {
+          "doc_id": "527c8038c2e5b23b",
+          "item_ids": [
+            "milu:test:18206"
+          ]
+        }
+      ],
+      "near_train_docs": [],
+      "docs": 1969,
+      "text_bytes": 3301133,
+      "license": "Common Crawl terms + permissive synthetic contribution (Mistral-NeMo-12B-Instruct, Apache-2.0; Wikipedia rewrites inherit CC-BY-SA)",
+      "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+    },
+    "cadj-commits": {
+      "lane": "code-adjacent",
+      "lang": "code",
+      "rows": 826,
+      "in_train_exact": 0,
+      "near_train": 19,
+      "clean_dropped": 0,
+      "clean_fixed": 60,
+      "f2_dropped": 0,
+      "f2_dropped_docs": [],
+      "near_train_docs": [
+        {
+          "doc_id": "58a9e566773f2ee9",
+          "group_id": "G000582",
+          "train_copies": [
+            "cadj-commits:81879d40f036d7cc",
+            "cadj-commits:8b9102ebe41d0319"
+          ]
+        },
+        {
+          "doc_id": "d4ce3d69da32ea90",
+          "group_id": "G000677",
+          "train_copies": [
+            "cadj-commits:66eb8331fb13b826"
+          ]
+        },
+        {
+          "doc_id": "81937d985edc5286",
+          "group_id": "G000513",
+          "train_copies": [
+            "cadj-commits:5089cd457cd10fa6",
+            "cadj-commits:e47ff56c468690b8"
+          ]
+        },
+        {
+          "doc_id": "85c4a7399262618d",
+          "group_id": "G000335",
+          "train_copies": [
+            "cadj-commits:f3b932c8dd2a6919"
+          ]
+        },
+        {
+          "doc_id": "9f22f8d4b540064a",
+          "group_id": "G000413",
+          "train_copies": [
+            "cadj-commits:f91066c8ef8f3f1d"
+          ]
+        },
+        {
+          "doc_id": "3e5b783cd125a439",
+          "group_id": "G000767",
+          "train_copies": [
+            "cadj-commits:a8edffbb7d59f50c"
+          ]
+        },
+        {
+          "doc_id": "bcae51fd5420aa8d",
+          "group_id": "G000397",
+          "train_copies": [
+            "cadj-commits:902556774eb0b4b4"
+          ]
+        },
+        {
+          "doc_id": "0d20e7994e8b2e3f",
+          "group_id": "G000146",
+          "train_copies": [
+            "cadj-commits:3d40c1dffb3f03c3"
+          ]
+        },
+        {
+          "doc_id": "1fd3bb8635b80ee8",
+          "group_id": "G000771",
+          "train_copies": [
+            "cadj-commits:c77a96732ba82453"
+          ]
+        },
+        {
+          "doc_id": "e88920fde0681723",
+          "group_id": "G000763",
+          "train_copies": [
+            "cadj-commits:afb8382742b9ef62"
+          ]
+        },
+        {
+          "doc_id": "ccce13a9525dbb4b",
+          "group_id": "G000228",
+          "train_copies": [
+            "cadj-commits:f86c4391c3b65dba"
+          ]
+        },
+        {
+          "doc_id": "a963f9ccbdd15689",
+          "group_id": "G000617",
+          "train_copies": [
+            "cadj-commits:22446baeeeecd47c"
+          ]
+        },
+        {
+          "doc_id": "9238b118fdcb3c46",
+          "group_id": "G000409",
+          "train_copies": [
+            "cadj-commits:51191f6f33516dd6"
+          ]
+        },
+        {
+          "doc_id": "4d8f63101bbf5b81",
+          "group_id": "G000358",
+          "train_copies": [
+            "cadj-commits:585137539de051e0"
+          ]
+        },
+        {
+          "doc_id": "61fc28ab0662a6cb",
+          "group_id": "G000271",
+          "train_copies": [
+            "cadj-commits:238ec4cac6192d9f"
+          ]
+        },
+        {
+          "doc_id": "9dcdb7d7b1a6bdfa",
+          "group_id": "G000741",
+          "train_copies": [
+            "cadj-commits:a072262768d851a2"
+          ]
+        },
+        {
+          "doc_id": "09b9b222978830ec",
+          "group_id": "G000553",
+          "train_copies": [
+            "cadj-commits:aea145fc630ae80d"
+          ]
+        },
+        {
+          "doc_id": "dacdf8b29059ff33",
+          "group_id": "G000561",
+          "train_copies": [
+            "cadj-commits:c474c71e2163fcfb"
+          ]
+        },
+        {
+          "doc_id": "fe78463112e3be49",
+          "group_id": "G000091",
+          "train_copies": [
+            "cadj-commits:9813353fe350aedf"
+          ]
+        }
+      ],
+      "docs": 807,
+      "text_bytes": 1507390,
+      "license": "mit (per-file upstream repository licences; attribution required)",
+      "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+    },
+    "cadj-notebooks": {
+      "lane": "code-adjacent",
+      "lang": "code",
+      "rows": 169,
+      "in_train_exact": 0,
+      "near_train": 0,
+      "clean_dropped": 0,
+      "clean_fixed": 0,
+      "f2_dropped": 1,
+      "f2_dropped_docs": [
+        {
+          "doc_id": "28ea604b5629b1b4",
+          "item_ids": [
+            "hle:test:67238cd54b5264ad52901059"
+          ]
+        }
+      ],
+      "near_train_docs": [],
+      "docs": 168,
+      "text_bytes": 1371399,
+      "license": "apache-2.0",
+      "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+    },
+    "cadj-stackexchange": {
+      "lane": "code-adjacent",
+      "lang": "en",
+      "rows": 409,
+      "in_train_exact": 0,
+      "near_train": 4,
+      "clean_dropped": 0,
+      "clean_fixed": 0,
+      "f2_dropped": 1,
+      "f2_dropped_docs": [
+        {
+          "doc_id": "5d34d48315e0c2aa",
+          "item_ids": [
+            "swe_bench_pro:test:instance_ansible__ansible-1b70260d5aa2f6c9782fd2b848e8d16566e50d85-vba6da65a0f3baefda7a058ebbd0a8dcafb8512f5"
+          ]
+        }
+      ],
+      "near_train_docs": [
+        {
+          "doc_id": "62404217054a82d6",
+          "group_id": "G000962",
+          "train_copies": [
+            "cadj-stackexchange:dbb0153333bdfb2e"
+          ]
+        },
+        {
+          "doc_id": "8507293e365b6b97",
+          "group_id": "G000964",
+          "train_copies": [
+            "cadj-stackexchange:c90b88c68b3fa475"
+          ]
+        },
+        {
+          "doc_id": "bbcaac9e6c4fa7b6",
+          "group_id": "G000976",
+          "train_copies": [
+            "cadj-stackexchange:15a6c3189ec40637"
+          ]
+        },
+        {
+          "doc_id": "3ed2121f4ef6b162",
+          "group_id": "G000860",
+          "train_copies": [
+            "cadj-stackexchange:053fd68ba92c4eb2"
+          ]
+        }
+      ],
+      "docs": 404,
+      "text_bytes": 1335620,
+      "license": "cc-by-sa-4.0 (commercial use permitted with attribution)",
+      "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+    },
+    "math-finemath": {
+      "lane": "math",
+      "lang": "en",
+      "rows": 312,
+      "in_train_exact": 0,
+      "near_train": 1,
+      "clean_dropped": 32,
+      "clean_fixed": 84,
+      "f2_dropped": 0,
+      "f2_dropped_docs": [],
+      "near_train_docs": [
+        {
+          "doc_id": "1a75f0b258e34510",
+          "group_id": "G001076",
+          "train_copies": [
+            "math-finemath:2d10df9851e07bc2"
+          ]
+        }
+      ],
+      "docs": 279,
+      "text_bytes": 1227369,
+      "license": "ODC-By v1.0 (commercial use permitted with attribution)",
+      "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+    },
+    "math-megamath": {
+      "lane": "math",
+      "lang": "en",
+      "rows": 169,
+      "in_train_exact": 0,
+      "near_train": 0,
+      "clean_dropped": 17,
+      "clean_fixed": 20,
+      "f2_dropped": 1,
+      "f2_dropped_docs": [
+        {
+          "doc_id": "b09564ee5d7faa1b",
+          "item_ids": [
+            "milu:test:7542"
+          ]
+        }
+      ],
+      "near_train_docs": [],
+      "docs": 151,
+      "text_bytes": 807540,
+      "license": "ODC-By v1.0 (`megamath-web` subset; commercial use permitted with attribution)",
+      "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+    },
+    "sci-finepdfs": {
+      "lane": "science",
+      "lang": "en",
+      "rows": 63,
+      "in_train_exact": 0,
+      "near_train": 0,
+      "clean_dropped": 3,
+      "clean_fixed": 11,
+      "f2_dropped": 0,
+      "f2_dropped_docs": [],
+      "near_train_docs": [],
+      "docs": 60,
+      "text_bytes": 844472,
+      "license": "ODC-By v1.0 (commercial use permitted with attribution)",
+      "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+    }
+  },
+  "docs": 6067,
+  "text_bytes": 20879934,
+  "inputs": [
+    {
+      "path": "heldout/en-dclm/part-00000.parquet",
+      "split": "heldout",
+      "pack_id": "en-dclm",
+      "rows": 608,
+      "text_bytes": 3264636,
+      "bytes": 1450976,
+      "sha256": "60d0741e754b70dffab4398ca617b37a408121b2f60fed95f8cf871996aacc36"
+    },
+    {
+      "path": "train/en-dclm/part-00000.parquet",
+      "split": "train",
+      "pack_id": "en-dclm",
+      "rows": 46245,
+      "text_bytes": 256005530,
+      "bytes": 112531894,
+      "sha256": "67b305d60aa0f4091612f6fefe0c7aee867872943017c5ebb598293c19dfeb88"
+    },
+    {
+      "path": "train/en-dclm/part-00001.parquet",
+      "split": "train",
+      "pack_id": "en-dclm",
+      "rows": 15122,
+      "text_bytes": 85732213,
+      "bytes": 37403872,
+      "sha256": "0dec2d4fc09db2950d6f619810b6d2abf6d854b5d44d402c646cce2b74bd96a6"
+    },
+    {
+      "path": "heldout/en-fineweb-edu/part-00000.parquet",
+      "split": "heldout",
+      "pack_id": "en-fineweb-edu",
+      "rows": 732,
+      "text_bytes": 3466386,
+      "bytes": 1485536,
+      "sha256": "727ee3f5ee0ef235fdd5839e516130e3b3fbb4a95345bfc827175f69ecd2647a"
+    },
+    {
+      "path": "train/en-fineweb-edu/part-00000.parquet",
+      "split": "train",
+      "pack_id": "en-fineweb-edu",
+      "rows": 54004,
+      "text_bytes": 256009155,
+      "bytes": 109320898,
+      "sha256": "53cbbf7a77b84e46108836c889e6cb83e6fcdc048c316fbf699586a7fef1dbe2"
+    },
+    {
+      "path": "train/en-fineweb-edu/part-00001.parquet",
+      "split": "train",
+      "pack_id": "en-fineweb-edu",
+      "rows": 17929,
+      "text_bytes": 85604106,
+      "bytes": 36607806,
+      "sha256": "bdd5d5b4f7aa8ec00e17865b5ebe13344728569aa7ffff7f37ba942b6fe42229"
+    },
+    {
+      "path": "heldout/en-nemotroncc/part-00000.parquet",
+      "split": "heldout",
+      "pack_id": "en-nemotroncc",
+      "rows": 954,
+      "text_bytes": 3927226,
+      "bytes": 1665953,
+      "sha256": "76653abac4785a2a7b14931142af29f64d3d621e8ea0c26c8d729a82b29f7845"
+    },
+    {
+      "path": "train/en-nemotroncc/part-00000.parquet",
+      "split": "train",
+      "pack_id": "en-nemotroncc",
+      "rows": 68777,
+      "text_bytes": 256004624,
+      "bytes": 110274883,
+      "sha256": "19d641f52f5fc9c884da2fc4b4df1bc0327d73e327c12abb8efe0201c1668fda"
+    },
+    {
+      "path": "train/en-nemotroncc/part-00001.parquet",
+      "split": "train",
+      "pack_id": "en-nemotroncc",
+      "rows": 23043,
+      "text_bytes": 85077624,
+      "bytes": 36680661,
+      "sha256": "afba6a19de409e5208b3eb690ed360ad90aebb5c4cfd7f2bd389b468d2066202"
+    },
+    {
+      "path": "heldout/en-nemotroncc-synth/part-00000.parquet",
+      "split": "heldout",
+      "pack_id": "en-nemotroncc-synth",
+      "rows": 1975,
+      "text_bytes": 3308100,
+      "bytes": 1540625,
+      "sha256": "3fcbb50614d90f680168e0c95479e364e995a6ebbbdfc56df90746b58c38aff8"
+    },
+    {
+      "path": "train/en-nemotroncc-synth/part-00000.parquet",
+      "split": "train",
+      "pack_id": "en-nemotroncc-synth",
+      "rows": 147754,
+      "text_bytes": 256000509,
+      "bytes": 118009469,
+      "sha256": "a601748f22e32bfb839bdb76e8e645f3beae510460857eb206fbdf3ce53a2427"
+    },
+    {
+      "path": "train/en-nemotroncc-synth/part-00001.parquet",
+      "split": "train",
+      "pack_id": "en-nemotroncc-synth",
+      "rows": 49365,
+      "text_bytes": 85709286,
+      "bytes": 39492056,
+      "sha256": "03a9efeb92e210dcb5b32d350cdee60fa032d21ea9454cefc913b0785f55ae9f"
+    },
+    {
+      "path": "heldout/cadj-commits/part-00000.parquet",
+      "split": "heldout",
+      "pack_id": "cadj-commits",
+      "rows": 826,
+      "text_bytes": 1549806,
+      "bytes": 395179,
+      "sha256": "d348562970bac1d6234e54bbbc4a1c3973865a676cc69ace8718bf1f6c2760dc"
+    },
+    {
+      "path": "train/cadj-commits/part-00000.parquet",
+      "split": "train",
+      "pack_id": "cadj-commits",
+      "rows": 74753,
+      "text_bytes": 138450468,
+      "bytes": 34873634,
+      "sha256": "d2d2b3bfa92e8e8c1915118546e7c2fcc8fd0735eadf7ddd516921f07b5e0f9c"
+    },
+    {
+      "path": "heldout/cadj-notebooks/part-00000.parquet",
+      "split": "heldout",
+      "pack_id": "cadj-notebooks",
+      "rows": 169,
+      "text_bytes": 1379992,
+      "bytes": 437294,
+      "sha256": "b837a991cecf754667fd19d002f6fa8bd0b336782ce25f4c6306d079f02b3f5a"
+    },
+    {
+      "path": "train/cadj-notebooks/part-00000.parquet",
+      "split": "train",
+      "pack_id": "cadj-notebooks",
+      "rows": 15563,
+      "text_bytes": 138625656,
+      "bytes": 41938088,
+      "sha256": "736aded769d6ba112639bfc2def11f32c6d339257ae597e0b699526552c1f333"
+    },
+    {
+      "path": "heldout/cadj-stackexchange/part-00000.parquet",
+      "split": "heldout",
+      "pack_id": "cadj-stackexchange",
+      "rows": 409,
+      "text_bytes": 1371886,
+      "bytes": 544408,
+      "sha256": "0fddecede001859988619051842b74f1fb72af9638e27a38e06daa6f9b3f9fd5"
+    },
+    {
+      "path": "train/cadj-stackexchange/part-00000.parquet",
+      "split": "train",
+      "pack_id": "cadj-stackexchange",
+      "rows": 41396,
+      "text_bytes": 138629710,
+      "bytes": 54819981,
+      "sha256": "f313932bc7a3206edf0e4fdf5a3c0836f106ea97fecccfabdbee961ccc556de4"
+    },
+    {
+      "path": "heldout/math-finemath/part-00000.parquet",
+      "split": "heldout",
+      "pack_id": "math-finemath",
+      "rows": 312,
+      "text_bytes": 1483525,
+      "bytes": 587745,
+      "sha256": "63e6eab00769eeb6805bd4eccdada9f4bc61ebe8d0cd23654cb6da95e0a290e4"
+    },
+    {
+      "path": "train/math-finemath/part-00000.parquet",
+      "split": "train",
+      "pack_id": "math-finemath",
+      "rows": 29122,
+      "text_bytes": 148518843,
+      "bytes": 56525427,
+      "sha256": "a5dbb4da6d0c2e890901aecb10b5c2bd71378d8e66e5975adc0d7d98592f51b2"
+    },
+    {
+      "path": "heldout/math-megamath/part-00000.parquet",
+      "split": "heldout",
+      "pack_id": "math-megamath",
+      "rows": 169,
+      "text_bytes": 1139759,
+      "bytes": 440426,
+      "sha256": "294a31a67392329a1fcf6f01da95fec064c7f1d63ad93449cdd7d2c90c223872"
+    },
+    {
+      "path": "train/math-megamath/part-00000.parquet",
+      "split": "train",
+      "pack_id": "math-megamath",
+      "rows": 17647,
+      "text_bytes": 148894300,
+      "bytes": 53355385,
+      "sha256": "e8c53baf0e1c842d303199b93cc36768199edbc64a142925df890915c4cb7d91"
+    },
+    {
+      "path": "heldout/sci-finepdfs/part-00000.parquet",
+      "split": "heldout",
+      "pack_id": "sci-finepdfs",
+      "rows": 63,
+      "text_bytes": 851970,
+      "bytes": 330771,
+      "sha256": "88566b9a129599950dc2f6eacf89908abac238e0541988f06c5e2bb808164ad6"
+    },
+    {
+      "path": "train/sci-finepdfs/part-00000.parquet",
+      "split": "train",
+      "pack_id": "sci-finepdfs",
+      "rows": 6011,
+      "text_bytes": 179268526,
+      "bytes": 58676205,
+      "sha256": "87dd59b9268bf5784e8f60e40a829ccfb6c6b62d28e6c88ddb4770782af0eb69"
+    }
+  ],
+  "seconds": 18.2,
+  "versions": {
+    "python": "3.13.18",
+    "pyarrow": "23.0.1",
+    "regex": "2026.11.23"
+  }
+}

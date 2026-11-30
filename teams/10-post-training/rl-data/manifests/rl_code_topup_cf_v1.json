@@ -1,0 +1,160 @@
+{
+ "name": "rl-code-topup-cf-v1",
+ "status": "proposed: not to be trained on until the team lead lifts the v1 Codeforces exclusion and Team 9 has checked the pool file",
+ "dataset": "deepmind/code_contests",
+ "revision": "802411c3010cb00d1b05bad57ca77365a3c699d6",
+ "split": "train",
+ "licence_table_set": "rl-code-code-contests",
+ "screen": {
+  "codeforces_rows": 7819,
+  "refused_by_v1_builder": 188,
+  "read_list_ids": 56,
+  "read_list_sha256": "27cb655a3b422818940a83e9ea284c71001ee9ffc35c98ef92d59caeb9ceebd9",
+  "benchmark_exclude_ids": 477,
+  "benchmark_exclude_sha256": "e2c5720b75ebfce85e1ac1dbe2e22265189eda5bc15e55130cc609f5603c3881",
+  "records": 7631,
+  "candidates": 1562,
+  "removed": {
+   "several_right_answers": 1559,
+   "no_python3_reference": 1525,
+   "needs_an_image": 1481,
+   "broken_exponent": 871,
+   "duplicate_in_candidates": 145,
+   "interactive": 109,
+   "unscorable_outputs": 91,
+   "damaged_formula": 82,
+   "needs_numeric_tolerance": 57,
+   "excluded_after_reading": 47,
+   "any_letter_case": 33,
+   "sft_heldout_rule": 31,
+   "statement_less": 25,
+   "fewer_than_5_tests": 6,
+   "free_reward_constant": 4,
+   "free_reward_after_examples": 3
+  },
+  "candidates_sha256": "a48134fb73cf934f200b5631776d28390e0b9a35dce694941dbfc96f0a3841c9",
+  "seconds": 40.4
+ },
+ "dedup": {
+  "candidates": 1562,
+  "candidates_sha256": "a48134fb73cf934f200b5631776d28390e0b9a35dce694941dbfc96f0a3841c9",
+  "compared_without_judges": [
+   "codeforces"
+  ],
+  "code_contests": {
+   "files": 39,
+   "rows": 5509,
+   "tests": 110694
+  },
+  "removed": 1,
+  "removed_by_signals": {
+   "shared_tests": 1
+  },
+  "removed_by_matched_judges": {
+   "hackerearth": 1
+  },
+  "near_misses_kept": {},
+  "kept": 1561,
+  "deduped_sha256": "637fcb419c753f3ae313774ab3b5a2d58e4483a618079ed840e8b6941f7e2a0c",
+  "seconds": 18.2
+ },
+ "decontam": {
+  "fingerprints": "v2",
+  "set_sha256": "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a",
+  "scope": "full set",
+  "benchmarks": [
+   "aime_2024",
+   "aime_2025",
+   "bfcl_v3",
+   "codeforces",
+   "flores200",
+   "gaia",
+   "gpqa_diamond",
+   "gsm8k",
+   "heldout_g5_v1",
+   "hle",
+   "in22_conv",
+   "in22_gen",
+   "livecodebench",
+   "longbench_v2",
+   "milu",
+   "mmlu",
+   "swe_bench_live",
+   "swe_bench_pro",
+   "swe_bench_verified",
+   "terminal_bench_2"
+  ],
+  "tools": {
+   "files": {
+    "decontam_check.py": "62a269a25123543b5470c4956ba1be530ea257c597bc2be2eab19201cb62df8f",
+    "canary_scan.py": "938558979ea5ac284c39ab7b53bb55ebdf386c6b1a9f34957bf9337e2f703fd1",
+    "fpset.py": "7beb6d741580e55d8d9a518c7930b1c1ea154c883c52e45b9ac489f0d81ef06b",
+    "normalize.py": "570dcb820ac2ae6c667b1abc5ea1d781a6795aa42a7735aa94377e756d7d70e9",
+    "lab_canary.py": "373536a777c9f16367cf6affcc2cc6243755ac23e75850a2624eadf65918ea09"
+   },
+   "git_commit": "0a5e4dc899691548d1ff8ef6931adc12cb053931"
+  },
+  "rows_in": 1561,
+  "flagged": 283,
+  "flagged_by_benchmark": {
+   "hle": 8,
+   "codeforces": 259,
+   "livecodebench": 152,
+   "gaia": 1
+  },
+  "canary": 0,
+  "kept": 1278,
+  "clean_sha256": "5fe78adc2e2b8effec38fc02d2915b0c6a44d66812b6527ba3c5f36f76e19b5f"
+ },
+ "verify": {
+  "checked": 1042,
+  "kept": 1000,
+  "skipped": {
+   "references disagree": 21,
+   "wrong answer on a test": 12,
+   "error on a test": 6,
+   "timeout on a test": 3
+  },
+  "target": 1000,
+  "workers": 8,
+  "image": "python@sha256:78387bc3881b8273120a12ebe6c1ab22b018ccc2c9adf565ae1ac9b536e184ea",
+  "max_tests": 20,
+  "reference_time_margin": 0.5,
+  "seconds": 759.5
+ },
+ "selected": {
+  "by_rating": {
+   "800": 145,
+   "900": 84,
+   "1000": 92,
+   "1100": 56,
+   "1200": 80,
+   "1300": 75,
+   "1400": 66,
+   "1500": 73,
+   "1600": 75,
+   "1700": 64,
+   "1800": 62,
+   "1900": 68,
+   "2000": 51,
+   "2100": 9
+  },
+  "statement_chars": {
+   "median": 1639,
+   "p95": 2771,
+   "max": 4986
+  },
+  "contest_ids": {
+   "min": 2,
+   "max": 1550,
+   "tasks_without_one": 0
+  }
+ },
+ "tasks": 1000,
+ "ids_sha256": "76272e8f221719fe1134301d3506f59b1152d1592b23b249a6476dca4ac6594b",
+ "ids_file_sha256": "d84acf080b30e367f9ec451cb6998d12bc006b5a71486bdbd9eac59614d44389",
+ "outputs": {
+  "rl-code-topup-cf-v1.tasks.jsonl": "65f3a3451ddd2b27497bd59f52167d707d4a8e1bcdd332808c9b1a659dd1cea9",
+  "rl-code-topup-cf-v1.pool.jsonl": "402956d183adc24f6a845f043bf786f71edbff3c416b678bcf529420ad7f150a"
+ }
+}

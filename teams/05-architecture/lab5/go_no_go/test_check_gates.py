@@ -97,6 +97,22 @@ class Router(unittest.TestCase):
         self.assertEqual(state, G.FAIL)
         self.assertIn("step 100", msg)
 
+    def test_exactly_five_times_fails(self):
+        rows = [{"step": 50, "expert_load": [[75] + [11] * 15]}]   # 75 / 240 = 31.25% = 5.00x
+        state, msg = G.gate_router(rows, CFG["router_evenness"])
+        self.assertEqual(state, G.FAIL)
+        self.assertIn("exactly 5x fails", msg)
+
+    def test_just_under_five_times_passes(self):
+        rows = [{"step": 50, "expert_load": [[74] + [11] * 15]}]   # 74 / 239 = 4.95x
+        self.assertEqual(G.gate_router(rows, CFG["router_evenness"])[0], G.PASS)
+
+    def test_mixed_expert_counts_fail(self):
+        rows = [{"step": 50, "expert_load": [[10] * 16, [10] * 8]}]
+        state, msg = G.gate_router(rows, CFG["router_evenness"])
+        self.assertEqual(state, G.FAIL)
+        self.assertIn("[8, 16]", msg)
+
     def test_idle_expert_after_warmup_fails(self):
         rows = [{"step": 150, "expert_load": [[0] + [10] * 15]}, {"step": 250, "expert_load": [[0] + [10] * 15]}]
         state, msg = G.gate_router(rows, CFG["router_evenness"])
@@ -116,7 +132,10 @@ class Eval(unittest.TestCase):
         return {"mmlu": 25.0, "milu_Hindi": 26.0, "milu_Telugu": 25.0, "milu_Tamil": 34.0, "milu_Bengali": 22.0}
 
     def test_chance_passes(self):                           # milu_Tamil 34.0 passes only through its one-letter range
-        self.assertEqual(G.gate_eval(self.write(self.chance()), "lab:run", CFG["eval_pass"])[0], G.PASS)
+        state, msg = G.gate_eval(self.write(self.chance()), "lab:run", CFG["eval_pass"])
+        self.assertEqual(state, G.PASS)
+        self.assertIn("mmlu 25.0 (chance band)", msg)
+        self.assertIn("milu_Tamil 34.0 (one-letter range only, outside the chance band)", msg)
 
     def test_above_band_fails(self):
         v = self.chance() | {"mmlu": 40.0}
@@ -137,9 +156,20 @@ class Throughput(unittest.TestCase):
     def test_floor(self):
         rows = train_rows(10, 1000, step_ms=1000.0)          # 1,000 tokens/s
         cfg = CFG["throughput"]
-        # 1,000 tokens/s for 0.9 x 10 h = 32.4M tokens
-        self.assertEqual(G.gate_throughput(rows, cfg, 32.4e6, 10)[0], G.PASS)
-        self.assertEqual(G.gate_throughput(rows, cfg, 33e6, 10)[0], G.FAIL)
+        # 1,000 tokens/s for (1 - 0.24) x 10 h = 27.36M tokens
+        self.assertEqual(G.gate_throughput(rows, cfg, 27.36e6, 10)[0], G.PASS)
+        self.assertEqual(G.gate_throughput(rows, cfg, 28e6, 10)[0], G.FAIL)
+
+    def test_idle_share_reported(self):
+        rows = train_rows(10, 1000, step_ms=1000.0)          # 10 s of steps in 20 s of wall time
+        _, msg = G.gate_throughput(rows, CFG["throughput"], None, None, {"wall_seconds": 20.0})
+        self.assertIn("measured idle share 50%", msg)
+
+    def test_unpacked_rows_flagged(self):
+        _, msg = G.gate_throughput(train_rows(4, 400, positions=1000), CFG["throughput"], None, None)
+        self.assertIn("rows not packed", msg)
+        _, msg = G.gate_throughput(train_rows(4, 950, positions=1000), CFG["throughput"], None, None)
+        self.assertNotIn("rows not packed", msg)
 
     def test_counts_real_tokens_not_positions(self):
         tps, fill = G.measured_tps(train_rows(4, 500, step_ms=1000.0, positions=1000))
@@ -168,10 +198,23 @@ class Team9Holds(unittest.TestCase):
         self.assertEqual(state, G.FAIL)
         self.assertIn("watcher", msg)
 
+    def test_a_pass_does_not_pass_gate_b(self):
+        self.assertEqual(CFG["team9_holds"]["gate_b"], "not measured")
+        self.assertNotIn("gate_b", CFG["team9_holds"]["checks"])
+        p = self.write({"early_quality": "go", "watcher": "go"})
+        state, msg = G.gate_team9(p, CFG["team9_holds"])
+        self.assertEqual(state, G.PASS)
+        self.assertIn("Gate B is not measured", msg)
+        self.assertIn("Gate A only", msg)
+
 
 class Sheet(unittest.TestCase):
     def test_every_gate_is_a_proposal(self):
         for name, g in CFG.items():
+            if name == "team9_holds":
+                self.assertIn("TSAI accepted", g["status"])
+                self.assertIn('B is "not measured"', g["rule"])
+                continue
             self.assertTrue(g["status"].startswith("proposal"), name)
 
     def test_budgets_stay_empty(self):
@@ -193,12 +236,17 @@ class DryRun2(unittest.TestCase):
         state, msg = G.gate_router(self.rows, CFG["router_evenness"])
         self.assertEqual(state, G.FAIL)
         self.assertIn("8.00x the even share (step 50", msg)
+        self.assertIn("16 experts in every layer", msg)
         self.assertIn("steps 50 to 300", msg)
 
     def test_real_tokens_per_second(self):
         tps, fill = G.measured_tps(self.rows)
         self.assertEqual(round(tps), 2299)
         self.assertAlmostEqual(fill, 0.418, places=3)
+
+    def test_idle_share_matches_893(self):                  # #893 T4: about 24% outside training steps
+        summary = json.loads((DRYRUN2 / "summary.json").read_text())
+        self.assertAlmostEqual(G.idle_share(self.rows, summary), 0.24, delta=0.01)
 
     def test_overall_is_no_go(self):
         code = G.main(["--run", str(DRYRUN2)])

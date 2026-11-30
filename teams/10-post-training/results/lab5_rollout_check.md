@@ -96,8 +96,7 @@ python teams/10-post-training/rl-loop/rollout_check.py files \
   The item loader was replaced by made-up questions, so no benchmark data was opened; the held-out part used Team 5's
   held-out files.
 - A run with the check on logs the same training rewards, losses and k3 as one without it (tiny model, 4 steps).
-- `rl-loop/test_rollout_check.py`: 23 tests. One needs `minibench_compare.py` and is skipped until lab PR 929 is merged.
-  All 23 pass with that file from `8ed4b554` or from `935b969a` in place.
+- `rl-loop/test_rollout_check.py`: 23 tests. All 23 pass against Team 9's merged `minibench_compare.py` (`#929` `e00603f5`).
 
 ## Cost to the trainer
 

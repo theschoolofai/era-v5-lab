@@ -312,6 +312,75 @@ def test_t15_loader_with_per_rank_state_fails_the_contract():
     assert any("global ledger offset" in p for p in probs)
 
 
+def test_t15c_batch_id_not_tied_to_the_data_fails_the_contract():
+    """TSAI review 2 on #1002: an id that is constant, or names the batch before the next one, is the same on every
+    rank, so only checking it against the batch next() returns catches it. Also the rollback path: an id that names
+    a skipped batch, or a cached id that add_skip does not drop, would be saved and compared at restore unnoticed."""
+    import hashlib
+    from ckpt.loader_contract import check
+
+    def sha(t):
+        return hashlib.sha256(t.numpy().tobytes()).hexdigest()
+
+    class ConstantId(SyntheticLoader):
+        def next_batch_id(self):
+            return {"position": 0, "sha256": "constant"}
+
+    class LagsOne(SyntheticLoader):
+        def next_batch_id(self):
+            p = self._next_pos(self.position) - 1
+            return {"position": p, "sha256": sha(self._global(p))}
+
+    class IgnoresSkip(SyntheticLoader):
+        def next_batch_id(self):
+            return {"position": self.position, "sha256": sha(self._global(self.position))}
+
+    class StaleCache(SyntheticLoader):  # cache keyed on position only, so add_skip leaves it stale
+        _c = None
+
+        def next_batch_id(self):
+            if self._c is None or self._c[0] != self.position:
+                self._c = (self.position, super().next_batch_id())
+            return self._c[1]
+
+    for cls in (ConstantId, LagsOne, IgnoresSkip, StaleCache):
+        for world in (1, 2):
+            probs = check(lambda r, w: cls(SEED, 8, r, w), world=world)
+            assert any("not the sha256 of the batch next() returns" in p for p in probs), (cls.__name__, probs)
+    assert check(lambda r, w: SyntheticLoader(SEED, 8, r, w)) == []
+
+
+def test_t15b_loader_with_per_rank_batch_id_fails_the_contract(tmp_path, monkeypatch):
+    """A loader whose next_batch_id() hashes only its own rank's rows (Team 06's #991 at c2f0729a, 29 Nov) passes
+    every per-rank check, but the Checkpointer saves rank 0's id and every rank compares its own to it, so rank 1
+    refuses every checkpoint (RestoreCheckError "next batch saved=..."). The contract must refuse such a loader."""
+    import hashlib
+    from ckpt.ckpt import CheckpointError
+    from ckpt.loader_contract import check
+
+    class PerRankId(SyntheticLoader):
+        def next_batch_id(self):
+            p = self._next_pos(self.position)
+            return {"position": p, "sha256": hashlib.sha256(
+                self._global(p)[self.rank::self.world].numpy().tobytes()).hexdigest()}
+
+    probs = check(lambda r, w: PerRankId(SEED, 8, r, w))
+    assert any("next_batch_id() differs between ranks" in p for p in probs), probs
+    assert check(lambda r, w: PerRankId(SEED, 8, r, w), world=1) == []     # one rank cannot show it
+    monkeypatch.setenv("V5_ASYNC_SAVE", "0")
+    monkeypatch.setenv("V5_EVENTS_DIR", str(tmp_path / "ev"))
+    probe = make_probe_fn(SEED)
+    model = TinyLM(SEED)
+    ck = Checkpointer("pr", str(tmp_path / "l"), str(tmp_path / "r"), seed=SEED)
+    assert ck.save(1, model, torch.optim.AdamW(model.parameters()), PerRankId(SEED, 8, 0, 2), probe) and ck.wait()
+    m2 = TinyLM(SEED)                                   # rank 1 restores: its own id is not rank 0's
+    with pytest.raises(CheckpointError, match="every committed checkpoint failed"):
+        Checkpointer("pr", str(tmp_path / "l2"), str(tmp_path / "r"), seed=SEED).restore(
+            m2, torch.optim.AdamW(m2.parameters()), PerRankId(SEED, 8, 1, 2), probe)
+    failed = [e for e in read_all(str(tmp_path / "ev")) if e["event"] == "restore.failed"]
+    assert failed and all(e["cause"] == "RestoreCheckError" and "next batch saved" in e["detail"] for e in failed)
+
+
 def test_t13_loader_contract():
     """The synthetic loader passes the contract that Teams 01/02's real loader must pass."""
     from ckpt.loader_contract import check
@@ -780,6 +849,118 @@ def test_restore_job(tmp_path, nproc):
     assert res["pass"] and [r["step"] for r in res["run_b"]] == list(range(1, 21))
 
 
+def _factory_env():
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([os.path.join(HERE, "fixtures"),
+                                                       os.environ.get("PYTHONPATH", "")]))
+    env.pop("V5_EVENTS_DIR", None)
+    return env
+
+
+@parametrize("nproc", [1, pytest.param(2, marks=needs(2))])
+def test_restore_job_with_loader_factory(tmp_path, nproc):
+    """--loader-factory: another team's loader (here a stand-in with Team 06's packed [rows, 5, L] batch and ids
+    above the tiny vocabulary) goes through the real Checkpointer. The batch ids are that loader's own, steps
+    11-20 match the straight run (nproc 1), and with 2 -> 1 ranks the data ids still match (its state is one global
+    position). The stand-in passes the loader contract first, so a failure here is the job's, not the loader's."""
+    pytest.importorskip("kronecker_embeddings")
+    from ckpt.loader_contract import check
+    sys.path.insert(0, os.path.join(HERE, "fixtures"))
+    import packed_loader
+    assert check(packed_loader.factory) == []
+    job = os.path.join(SUB, "jobs", "restore_test")
+    out = tmp_path / "out"
+    cmd = [sys.executable, os.path.join(job, "restore_test.py"), "--steps", "20", "--save-at", "10", "--stop-at",
+           "15", "--nproc", str(nproc), "--resume-nproc", "1", "--device", DEVICE, "--out", str(out),
+           "--loader-factory", "packed_loader:factory"]
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=600, env=_factory_env())
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert p.stdout.splitlines()[-1].startswith("PASS") and "loader=packed_loader:factory" in p.stdout
+    res = json.loads((out / "result.json").read_text())
+    assert res["pass"] and res["loader"] == "packed_loader:factory"
+    want = packed_loader.factory(0, 1)
+    for _ in range(10):
+        want.next()
+    assert res["run_b"][10]["batch_id"] == want.next_batch_id()   # step 11 reads global batch 10 of that loader
+
+
+@needs(2)
+def test_t39_small_weight_change_after_a_reshard_restore_fails(tmp_path):
+    """The negative case for the 4-unit rounding floor (TSAI on #1002): after a 2 -> 1 restore, every weight
+    scaled by (1 + 1e-6), a millionth, must still fail the first-step check (measured gap 3.6e-06 against a
+    tolerance of 1.0e-06). The same run without the change passes, so the floor is what decides."""
+    pytest.importorskip("kronecker_embeddings")
+    job = os.path.join(SUB, "jobs", "restore_test", "restore_test.py")
+
+    def run(name, *extra):
+        out = tmp_path / name
+        cmd = [sys.executable, job, "--steps", "20", "--save-at", "10", "--stop-at", "15", "--nproc", "2",
+               "--resume-nproc", "1", "--device", DEVICE, "--out", str(out), *extra]
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        return p, json.loads((out / "result.json").read_text())
+
+    ok, good = run("ok")
+    assert ok.returncode == 0 and good["pass"], ok.stdout + ok.stderr
+    bad, res = run("bad", "--perturb", "1e-6")
+    assert bad.returncode == 1 and not res["pass"], bad.stdout + bad.stderr
+    gaps = res["reshard_loss_gaps"]
+    assert res["first_diff"]["step"] == 11 and res["first_diff"]["field"] == "loss"
+    assert gaps["first_step"] > gaps["first_step_tolerance"] >= gaps["ulp_floor"]
+    assert gaps["first_step"] < 1e-4, gaps                       # a small change, not a wrecked model
+
+
+@needs(2)
+def test_restore_job_mode_follows_queue_rules(tmp_path):
+    """--run-id (job mode, jobs/2026-11-29-reshard-drill.md): a 2 -> 1 restore writes only ./out/<run_id>/ and the
+    output passes queue_rules.py check-out (job.log, events.jsonl, ckpt/<arm>/ COMPLETE, result.json last)."""
+    pytest.importorskip("kronecker_embeddings")
+    rid = "g7-reshard-drill-20261129-01"
+    cmd = [sys.executable, os.path.join(SUB, "jobs", "restore_test", "restore_test.py"), "--run-id", rid,
+           "--device", DEVICE, "--nproc", "2", "--resume-nproc", "1", "--steps", "20", "--save-at", "10",
+           "--stop-at", "15", "--max-time-min", "5"]
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=600, cwd=tmp_path)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert sorted(os.listdir(tmp_path)) == ["out"] and os.listdir(tmp_path / "out") == [rid]
+    q = subprocess.run([sys.executable, os.path.join(SUB, "queue", "queue_rules.py"), "check-out",
+                        str(tmp_path / "out"), "--run-id", rid], capture_output=True, text=True)
+    assert q.returncode == 0 and "PASS" in q.stdout, q.stdout + q.stderr
+    res = json.loads((tmp_path / "out" / rid / "result.json").read_text())
+    assert res["status"] == "pass" and res["numbers"]["resume_nproc"] == 1 and res["numbers"]["pass"]
+    assert sorted(os.listdir(tmp_path / "out" / rid / "ckpt")) == ["a", "b", "c"]
+
+
+def test_restart_job_with_loader_factory(tmp_path):
+    """--loader-factory through restart_test: SIGKILL at a drawn step, the supervisor restarts, the trainer
+    restores that loader's state from the newest COMPLETE checkpoint, and steps 1-40 are bit-equal."""
+    pytest.importorskip("kronecker_embeddings")
+    if DEVICE != "cpu":
+        pytest.skip("restart_test's CPU path is the one this checks")
+    out = tmp_path / "out"
+    cmd = [sys.executable, os.path.join(SUB, "jobs", "restart_test", "restart_test.py"), "--steps", "40",
+           "--save-every", "10", "--kill-seed", "3", "--out", str(out), "--loader-factory", "packed_loader:factory"]
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=600, env=_factory_env(), cwd=SUB)
+    assert p.returncode == 0, p.stdout + p.stderr
+    last = [x for x in p.stdout.splitlines() if x.startswith(("PASS", "FAIL"))][-1]
+    assert last.startswith("PASS restart_test") and "loader=packed_loader:factory" in last, last
+
+
+def test_restart_job_hang_watchdog(tmp_path):
+    """--hang (TSAI, 30 Nov): run B stops making progress; Team 05's step watchdog exits 75 with cause
+    hang_watchdog, the supervisor restarts it, and steps 1-40 are bit-equal with no lost or repeated step."""
+    pytest.importorskip("kronecker_embeddings")
+    if DEVICE != "cpu":
+        pytest.skip("restart_test's CPU path is the one this checks")
+    out = tmp_path / "out"
+    cmd = [sys.executable, os.path.join(SUB, "jobs", "restart_test", "restart_test.py"), "--steps", "40",
+           "--save-every", "10", "--kill-at", "25", "--hang", "--watchdog-s", "3", "--out", str(out)]
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=600, cwd=SUB)
+    assert p.returncode == 0, p.stdout + p.stderr
+    last = [x for x in p.stdout.splitlines() if x.startswith(("PASS", "FAIL"))][-1]
+    assert last.startswith("PASS restart_test") and "watchdog exit 75" in last, last
+    detail = json.loads((out / "detail.json").read_text())
+    assert (detail["restarted_from_step"], detail["exit_note"]["cause"]) == (20, "hang_watchdog")
+    assert detail["watchdog_idle_s"] >= 3
+
+
 def test_t31_restore_candidates_follow_the_shared_rule(tmp_path):
     """Checkpointer.candidates() and queue/job_queue.py start-mode share ckpt/candidates.py, so they cannot drift."""
     from ckpt.candidates import pick_candidates
@@ -920,3 +1101,28 @@ def test_t34_missing_populated_optimizer_state_is_refused(env, monkeypatch, drop
     want = ("e2.weight", "optim.state.e2.bias.exp_avg") if drop == "undeclared" else \
         ("optim.state.e1.bias.exp_avg", "optim.state.e1.bias.exp_avg_sq")
     assert all(k in str(e.value) for k in want), str(e.value)
+
+
+@parametrize("idle_guard", [False, True])
+def test_t35_parameter_wrongly_recorded_as_never_updated_is_refused(env, monkeypatch, idle_guard):
+    """The reverse of T34: the manifest lists expert 1 (Muon weight, AdamW bias) as never updated, but the checkpoint
+    holds its optimizer state. The two disagree, so the manifest cannot be trusted and the restore must stop
+    (StrictLoadError, exit 78) and name both parameters, not quietly load the state or drop it."""
+    import ckpt.ckpt as ckmod
+    monkeypatch.setenv("V5_EVENTS_DIR", env.events)
+    monkeypatch.setenv("V5_ASYNC_SAVE", "0")
+    m, optims, loader, probe = two_experts(idle_guard)
+    two_expert_steps(m, optims, loader, 3)
+    real = ckmod.absent_optim_state
+    monkeypatch.setattr(ckmod, "absent_optim_state", lambda sd: sorted(set(real(sd)) | {"e1.bias", "e1.weight"}))
+    ck = Checkpointer("wa", env.local, env.remote, seed=SEED)
+    assert ck.save(3, m, optims, loader, probe) and ck.wait()
+    monkeypatch.undo()
+    man = env.store("wa").get_json(f"{env.latest('wa')['path']}/MANIFEST.json")
+    assert {"e1.bias", "e1.weight"} <= set(man["optim_state_absent"])
+    assert "optim.state.e1.weight.buf" in man["keys"] and "optim.state.e1.bias.exp_avg" in man["keys"]
+    m2, o2, l2, p2 = two_experts(idle_guard)
+    with pytest.raises(StrictLoadError) as e:
+        Checkpointer("wa", env.local + "_2", env.remote, seed=SEED).restore(m2, o2, l2, p2)
+    assert "recorded as never updated but the checkpoint holds their state" in str(e.value), str(e.value)
+    assert all(k in str(e.value) for k in ("e1.bias", "e1.weight")), str(e.value)

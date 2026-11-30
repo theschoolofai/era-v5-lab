@@ -21,7 +21,8 @@ Bengali rows; **local** = file downloaded and counted; **viewer** = datasets-ser
 
 - **Native, human-written Bengali SFT data is small.** `aya_dataset` has 1,534 Bengali rows (about 0.4M p1536
   tokens). With the templated news rows of `aya_collection` (19,096) and MultiNativQA's train split (13,909, NC-SA),
-  the human-made Bengali total is about 34.5k rows and about 3.1M tokens (estimates from 300-row samples, section 3).
+  the human-made Bengali total is **about 34.5k rows (est.) and about 3.1M tokens (est.)**: the rows are not
+  deduplicated across sources, and the tokens come from 300-row samples (section 3, last table row).
   Everything larger is translated or written by a model.
 - **Two `aya_collection` subsets that Team 10's SFT v1 already reads are benchmark items.**
   `templated_indic_sentiment` (Bengali) holds every IndicSentiment validation and test item: all 1,156 English
@@ -95,14 +96,17 @@ Bengali share of at least 0.8; **as-marked** = Assamese marker words outnumber B
 
 | Sample | Rows in source | Tokens / row (mean, median, p95) | Est. tokens in source | Bytes / token | bn purity | Latin-heavy | as-marked | Changed by NFC |
 |---|---:|---|---:|---:|---:|---:|---:|---:|
-| aya_dataset (ben) | 1,534 | 260, 200, 659 | 0.40M | 8.58 | 1.00 | 0.00 | 0.00 | 0.27 |
-| aya_collection templated_bengali_news | 19,096 | 81, 78, 118 | 1.55M | 8.18 | 1.00 | 0.00 | 0.00 | 0.97 |
-| indic-align OpenAssistant_T (ben_Beng) | 19,909 | 467, 383, 1,159 | 9.3M | 8.58 | 1.00 | 0.00 | 0.00 | 0.00 |
-| indic-align Dolly_T (ben_Beng) | 15,011 | 137, 90, 363 | 2.1M | 8.24 | 1.00 | 0.00 | 0.00 | 0.00 |
-| MultiNativQA train (bd + in) | 13,909 | 80, 79, 125 | 1.11M | 8.19 | 1.00 | 0.00 | 0.00 | 0.02 |
-| Bangla-Math BdMO (problem + answer) | 1,455 | 56, 50, 115 | 0.08M | 6.46 | 0.86 | 0.05 | 0.00 | 0.13 |
+| aya_dataset (ben) | 1,534 | 260, 200, 659 | 0.40M (est.) | 8.58 | 1.00 | 0.00 | 0.00 | 0.27 |
+| aya_collection templated_bengali_news | 19,096 | 81, 78, 118 | 1.55M (est.) | 8.18 | 1.00 | 0.00 | 0.00 | 0.97 |
+| indic-align OpenAssistant_T (ben_Beng) | 19,909 | 467, 383, 1,159 | 9.3M (est.) | 8.58 | 1.00 | 0.00 | 0.00 | 0.00 |
+| indic-align Dolly_T (ben_Beng) | 15,011 | 137, 90, 363 | 2.1M (est.) | 8.24 | 1.00 | 0.00 | 0.00 | 0.00 |
+| MultiNativQA train (bd + in) | 13,909 | 80, 79, 125 | 1.11M (est.) | 8.19 | 1.00 | 0.00 | 0.00 | 0.02 |
+| Bangla-Math BdMO (problem + answer) | 1,455 | 56, 50, 115 | 0.08M (est.) | 6.46 | 0.86 | 0.05 | 0.00 | 0.13 |
+| **Human-made Bengali total** (aya_dataset + templated_bengali_news + MultiNativQA train) | **34,539 (est.)** | — | **3.06M (est.)** | | | | | |
 
 - "Est. tokens in source" = rows × the sample's mean tokens (unrounded), an estimate. p95 is the nearest rank.
+- The total row is an estimate twice over: its rows are summed without deduplication across the three sources, and
+  its tokens are rows × sample means.
 - All six are Bengali: no sampled row is Assamese by the marker words. Bangla-Math's lower purity comes from LaTeX
   and Latin letters in the math (`$\frac{1}{2}$`, `ABCD`). Dolly_T: 299 of 300 rows pass.
 - Junk: 1 of the 300 MultiNativQA rows holds U+200B (zero-width space), which Team 10's rule strips; no chat ghost
@@ -111,7 +115,7 @@ Bengali share of at least 0.8; **as-marked** = Assamese marker words outnumber B
   NFC splits into letter + nukta. Team 10's text rule applies NFC, so these rows will change; this is the same
   nukta question Team 3 raised for p1536's normalizer (G3 chat, 28 Nov).
 - For scale: Team 10 asks for about 0.8B tokens of Indic SFT across 10 languages. The human-made Bengali rows above
-  (rows 1, 2, 13 of section 1) come to about 3.1M tokens.
+  (rows 1, 2, 13 of section 1) come to about 3.1M tokens (est.).
 
 ## 4. Finding: two aya_collection subsets in Team 10's SFT v1 are benchmark items
 

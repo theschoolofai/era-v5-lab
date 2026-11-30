@@ -11,7 +11,7 @@ Follow-up to the W4A16 run (same notebook, same model, prompts, seed and setting
 |---|---|
 | Model | `Qwen/Qwen2.5-Coder-1.5B@df3ce67c0e24480f20468b6ef2894622d69eb73b` |
 | Sampler | vLLM 0.33.0 on a T4, dtype `half` (a T4 has no bf16 compute, so fp16): the unquantized model (`vllm_fp16`) and the W8A16 copy (`vllm_W8A16`), temperature 1, top-k, top-p and min-p off |
-| Quantization | llm-compressor 0.15.0 GPTQ, scheme W8A16 (8-bit symmetric weights, group size 128), `lm_head` kept in bf16 (tied to the embedding, which stays bf16); calibration 256 documents x 1024 tokens of `HuggingFaceFW/fineweb-edu/sample-10BT` (web text, not code); 1169 s |
+| Quantization | llm-compressor 0.15.0 GPTQ, scheme W8A16 (8-bit symmetric weights, group size 128), `lm_head` kept in bf16 (tied to the embedding, which stays bf16); calibration 256 documents x 1024 tokens of `HuggingFaceFW/fineweb-edu/sample-10BT` (web text, not code; licence ODC-By 1.0 per its Hugging Face dataset card); 1169 s |
 | Quantized folder | 196 of 196 decoder linears packed, 1.80 GB (0.58 of the base), 8 files; sha256 of every file in `W8A16_manifest.json` (the exported zip was checked against it) |
 | W8A16 kernel on the T4 | `MarlinLinearKernel` for CompressedTensorsWNA16 (from the vLLM log of the sampling process) |
 | Prompts | 50 of `prompts/fixed_100.jsonl`, balanced: 10 each of english, indic, code, tool_call, reasoning; 8 rollouts each (400 per format), at most 256 new tokens |
@@ -61,5 +61,5 @@ For comparison (same model, prompts and reference):
 - **vLLM's tokens/s is batched throughput** (all 400 sequences at once), not the single-stream decode speed of the llama.cpp rows; compare it only with the vLLM baseline. No training or kernel speed claim is made, so no gradient-coverage check applies.
 - **The step shares** are drawn from 50 prompts with completions of at most 256 tokens (Team 10's are 1,536 or more); read them as indicative. With k3 this far below 0.05 the conclusion does not depend on them.
 - **The kernel line** comes from the vLLM log of the sampling process; the log holds the smoke and the real load, and both used the same kernel.
-- **This is the same run's baseline:** the `vllm_fp16` row reproduces the one of the W4A16 run to every digit shown (same seed, same prompts).
+- **This is the same run's baseline:** the `vllm_fp16` row reproduces the one of the W4A16 run in every quality number shown (same seed, same prompts); its batched tok/s differs between the two runs (2682.63 and 2778.89), so each speed ratio is against the baseline of its own run.
 - The quantized folder (a zip of about 1.8 GB) is not committed; releasing any model file is TSAI's decision (Qwen2.5-Coder-1.5B is Apache-2.0). The token-id dumps are not committed either.
