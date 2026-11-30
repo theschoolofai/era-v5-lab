@@ -540,6 +540,7 @@ def test_init_state_still_refuses_a_missing_untied_head(tmp_path):
 
 
 def test_train_runs_from_a_tied_head_init_state(tmp_path):
+    pytest.importorskip("transformers", minversion="4.56")  # the trainer passes `dtype=` to from_pretrained
     import hashlib  # noqa: PLC0415
     _tied_files(tmp_path)
     init = tmp_path / "hf" / "model.safetensors"
