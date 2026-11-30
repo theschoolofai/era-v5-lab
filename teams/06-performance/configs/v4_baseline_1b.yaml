@@ -1,0 +1,34 @@
+# Lab 5 design task 1(b): V4 body (The-School-of-AI/LLM @ 2c18402e, Model1B = the 2B run's class) + KAS v2 head.
+# Used by jobs/run_v4_baseline_1b.py (not by perfkit.bench, which times models/gpt.py).
+# Bring-up shape for a 16 GB card. V4's 2B shape is models/v4_kas.py:V4_2B_SHAPE (hidden 4096, T 4096, B 4 per GPU);
+# the official 1(b) numbers need a lab GPU job (#967 open question 3).
+model:
+  head: kas_v2            # kas_v2 | dense (V4's own lm_head, the same-body control)
+  kas_prior: true         # head.unigram from G3 p1536 counts (G5 default)
+  vocab_size: 131072      # p1536 tokenizer e6b93a93 (TSAI review of #967)
+  ce_chunks: 8
+  shape:                  # V4 ModelConfig fields; the rest stay V4's defaults (MTP on, n_streams 4, GSA k 32..256)
+    hidden_size: 1024     # 4096 / 4; heads keep V4's head dims (DeltaNet 128, GSA 256)
+    num_layers: 8         # DDDGDDDG, as V4
+    num_deltanet_layers: 6
+    num_gsa_layers: 2
+    delta_v_heads: 8      # hidden / 128
+    delta_head_dim: 128
+    delta_gate_dim: 96    # 9.4% of hidden, as V4
+    gsa_num_heads: 4      # hidden / 256
+    gsa_head_dim: 256
+    shared_expert_intermediate_size: 512   # V4's 2048 / 4096 ratio
+data:
+  source: synthetic       # synthetic uniform ids (shape and speed only) until the p1536 mixture loader (Vaibhav, PR-A)
+  batch: 2
+  seq: 2048               # positions per row; ids per row = seq + 2 (V4 drops 2 for the NTP and MTP targets)
+optim:                    # V4 deepspeed/zero-3-1b.json: AdamW, bf16 with fp32 master weights, clip 1.0
+  lr: 3.0e-4              # V4's DeepSpeed lr; the staged schedule (configs/lr_schedule.yaml, peak 1e-3) is not applied
+  betas: [0.9, 0.99]
+  eps: 1.0e-10
+  weight_decay: 0.1       # V4 lr_schedule.yaml stage 1B
+  grad_clip: 1.0
+run:
+  seeds: [1234, 4321]     # G6 Lab 5 seeds (also Design 5, Adinath 28 Nov)
+  steps: 30
+  warmup: 5

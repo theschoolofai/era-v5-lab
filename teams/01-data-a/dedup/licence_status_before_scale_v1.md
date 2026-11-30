@@ -26,7 +26,8 @@ So an Out pack must be left out **before cleaning**, not removed by dedup.
 ## The rule applied (TSAI, as recorded in G10's table and in #461)
 
 - **In:** permissive licences (MIT, Apache-2.0, BSD, CC0, CC-BY, ODC-By) and CC-BY-SA (with attribution); text made by open-weight models under permissive licences (gpt-oss, and others G10 has allowed, such as DeepSeek-R1 and Qwen3).
-- **Out:** non-commercial (NC), no-derivatives (ND), no stated licence; text made by closed OpenAI, Anthropic or Google models, or by Llama models; output of models whose licence carries use restrictions into a model trained on it (OpenRAIL-M, TSAI 3 Nov).
+- **Update, 28 Nov 2026 (TSAI, Lab 5 lab rule 1):** NC, ND and unstated licences are **In**, for all data, post-training data too (Team 10's `licence_table.md`, 1ee65d5c). The licence and where it is recorded are still written for every pack (`shards/pack_table.json`, #966). The generator exclusions in the next line are not part of the ruling and are kept until TSAI says otherwise. Dedup rule 1 follows this (`source_priority_v1.md`).
+- **Out:** ~~non-commercial (NC), no-derivatives (ND), no stated licence~~ (In from 28 Nov, above); text made by closed OpenAI, Anthropic or Google models, or by Llama models; output of models whose licence carries use restrictions into a model trained on it (OpenRAIL-M, TSAI 3 Nov).
 
 ## Status per source (15 sources, 38 packs)
 

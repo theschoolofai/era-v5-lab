@@ -1,0 +1,14 @@
+Telugu-LLM-Labs/telugu_alpaca_yahma_cleaned_filtered_romanized	default	train	Telu	telugu_instruction,telugu_input,telugu_output
+Telugu-LLM-Labs/telugu_teknium_GPTeacher_general_instruct_filtered_romanized	default	train	Telu	telugu_instruction,telugu_input,telugu_output
+amitagh/marathi-orca-v05	default	train	Deva	mar_question,mar_response
+Telugu-LLM-Labs/marathi_alpaca_yahma_cleaned_filtered	default	train	Deva	marathi_instruction,marathi_input,marathi_output
+OdiaGenAI/Odia_Alpaca_instructions_52k	default	train	Orya	instruction,input,output
+OdiaGenAI/gpt-teacher-instruct-odia-18k	default	train	Orya	instruction,input,output
+OdiaGenAI/hardcode_odia_qa_105	default	train	Orya	instruction,input,output
+tripathysagar/odia-gsm8k	default	train	Orya	odia_question,odia_answer
+Telugu-LLM-Labs/assamese_alpaca_yahma_cleaned_filtered	default	train	Beng	assamese_instruction,assamese_input,assamese_output
+QCRI/MultiNativQA	assamese_in	train	Beng	question,answer
+snegha24/Tamil_tnpscExam	default	train	Taml	question,options
+roshansk23/Malayalam_KPSC_MCQ_Datasets	default	train	Mlym	question,options
+l3cube-pune/indic-squad	default	train	Beng	context,question
+OdiaGenAI/dolly-odia-15k	default	train	Orya	instruction,context,response

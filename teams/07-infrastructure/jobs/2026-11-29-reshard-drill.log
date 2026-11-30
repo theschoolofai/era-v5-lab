@@ -1,0 +1,9 @@
+# CPU rehearsal of jobs/2026-11-29-reshard-drill.md: the same command with --device cpu (2 gloo processes).
+# 2026-11-29T10:34:27Z, macOS arm64, torch 2.14.1, branch g7-lab5-loader-factory
+$ python jobs/restore_test/restore_test.py --run-id g7-reshard-drill-20261129-01 --device cpu --nproc 2 --resume-nproc 1 --optim muon --max-time-min 30
+PASS restore_test nproc=2->1 muon cpu: steps 101-200: data ids equal; first forward loss after the restore differs by 1.49e-08, within 4.77e-07 (the larger of a straight run at 1 processes at its step 1, 4.77e-07, and 4 float32 units of the loss, 1.12e-07); later updates not compared: drift 9.1e-05, straight run 0.00043
+exit 0
+$ python queue/queue_rules.py check-out ./out --run-id g7-reshard-drill-20261129-01
+PASS: ./out follows queue rules v1.
+$ result.json (numbers.reshard_loss_gaps)
+{"status": "pass", "exit_code": 0, "elapsed_s": 43.8} {"first_step": 1.4901161193847656e-08, "first_step_tolerance": 4.76837158203125e-07, "run_c_first_step": 4.76837158203125e-07, "ulp_floor": 1.1232929608695486e-07, "window_max": 9.102374315261841e-05, "window_max_run_c": 0.0004296302795410156}

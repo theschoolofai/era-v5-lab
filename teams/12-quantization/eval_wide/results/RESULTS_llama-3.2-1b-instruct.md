@@ -200,7 +200,11 @@ Q5_K_M (check 4 warn mode) against bf16 on the same items (statistics as in sect
   with the proposal's "do not ship Q5_K_M". ARC-C and Belebele Hindi are inside their limits.
 - **The setting changes nothing for formats that pass check 4.** bf16 and Q6_K, scored again under it, give the same
   answer on every item as the files above: 14,042, 1,172 and 900 of 14,042, 1,172 and 900 for each format
-  ([`raw/llama-3.2-1b-instruct/check4warn_reproduction.json`](raw/llama-3.2-1b-instruct/check4warn_reproduction.json)).
+  ([`raw/llama-3.2-1b-instruct/check4warn_reproduction.json`](raw/llama-3.2-1b-instruct/check4warn_reproduction.json)),
+  and each rerun file has the same sha256 as the committed one. Rebuild that file from the rerun's Kaggle output,
+  from this folder: `python ../reproduce.py --this <output>/eval_mini_out/runs_bf16-Q6_K-Q5_K_M_full
+  --committed raw/llama-3.2-1b-instruct --formats bf16,Q6_K --what "<the file's own what string>"
+  --out raw/llama-3.2-1b-instruct/check4warn_reproduction.json` (29 Nov; [`RESULTS.md`](RESULTS.md) section 9).
   Those two reruns are labelled "check 4 warn mode" in `check4warn_scores_long.csv` and are not used in any table; the
   default-scored files above stay the record for bf16 and Q6_K.
 - **bf16 now also reproduces across one and two GPUs.** Section 1's bf16 ran on one T4 and this one on two, with the same

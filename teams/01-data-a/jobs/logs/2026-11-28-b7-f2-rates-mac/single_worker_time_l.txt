@@ -1,0 +1,57 @@
+== en-dclm_Part_1 (one worker, /usr/bin/time -l)
+      153.14 real       151.76 user         0.87 sys
+          1367425024  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              106606  page reclaims
+                  25  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 167  voluntary context switches
+               92104  involuntary context switches
+       3286548751637  instructions retired
+        620958513055  cycles elapsed
+          1314621048  peak memory footprint
+== code-java_Part_1 (one worker, /usr/bin/time -l)
+       96.72 real        95.85 user         0.62 sys
+          1371242496  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               90531  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  15  voluntary context switches
+               67667  involuntary context switches
+       2090833967719  instructions retired
+        402926267099  cycles elapsed
+          1302005392  peak memory footprint
+== math-finemath_Part_1 (one worker, /usr/bin/time -l)
+       90.63 real        89.78 user         0.56 sys
+          1399816192  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              100297  page reclaims
+                  23  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  13  voluntary context switches
+               69638  involuntary context switches
+       1992718775696  instructions retired
+        374399688665  cycles elapsed
+          1326384736  peak memory footprint

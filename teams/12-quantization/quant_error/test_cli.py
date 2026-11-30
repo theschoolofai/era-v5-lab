@@ -144,6 +144,7 @@ class PureTests(unittest.TestCase):
             self.assertEqual(qe.folder_bytes(Path(t)), 100)
             self.assertTrue(qe.within_limit(Path(t), limit=100))
             self.assertFalse(qe.within_limit(Path(t), limit=99))
+        self.assertEqual(qe.MAX_OUT_BYTES, 5 * 1024 * 1024)   # the cap the lab relies on
 
     def test_parse_quant(self):
         self.assertEqual(qe.parse_quant('Q8_0=/a/b=c.gguf'), ('Q8_0', Path('/a/b=c.gguf')))
@@ -324,6 +325,27 @@ class EndToEndTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, r'preflight.*slice c4-val: \d+ tokens are fewer than one sequence'):
             run_main(self.argv(hf, bf16, {'Q8_0': q8}, out, '--tokens-per-slice', '100000000', '--seq-len', '100000000'))
         self.assertEqual(folder_texts(out), old)
+
+    def test_out_over_the_size_limit_exits_1(self):
+        """The 5 MB cap is a property the lab relies on: a run whose --out is over the limit writes its files and
+        summary but exits 1 (here with the limit lowered to 1 KB, since a real run is far below 5 MB)."""
+        hf, bf16, q8, t = self.models()
+        out = t / 'out-cap'
+        with mock.patch.object(qe, 'MAX_OUT_BYTES', 1024):
+            self.assertEqual(run_main(self.argv(hf, bf16, {'Q8_0': q8}, out)), 1)
+        self.assertGreater(qe.folder_bytes(out), 1024)
+        self.assertIsNone(json.loads((out / 'summary.json').read_text(encoding='utf-8'))['failed'])
+
+    def test_no_cell_holds_text_or_token_ids(self):
+        """Numbers only: every CSV cell is empty, a number, or a short name with no whitespace (format, slice, tensor,
+        kind). Slice text or a list of token ids would have spaces or brackets in it."""
+        hf, bf16, q8, t = self.models()
+        out = t / 'out-cells'
+        self.assertEqual(run_main(self.argv(hf, bf16, {'Q8_0': q8}, out)), 0)
+        for name in FILES[1:]:
+            for row in read_csv(out / name):
+                for key, cell in row.items():
+                    self.assertFalse(re.search(r'\s|[\[\]{}]', cell) or len(cell) > 80, (name, key, cell[:80]))
 
     @staticmethod
     def quantize(src: Path, out: Path, kind: str) -> Path:

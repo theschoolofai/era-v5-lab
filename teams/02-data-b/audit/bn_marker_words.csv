@@ -1,0 +1,81 @@
+word,gloss,in_current_list,df_ind_bn_fw2,df_ind_bn_sangraha_v,df_assamese,decision
+করে,does / having done,,0.7673,0.7029,0.0005,kept
+ও,"and, also",,0.767,0.6923,0.0243,dropped: Assamese share 0.0243 > 0.01
+থেকে,from,yes,0.7122,0.6345,0.0003,kept
+এই,this,,0.5983,0.6203,0.7406,dropped: Assamese share 0.7406 > 0.01
+হয়,"is, happens",,0.6414,0.5948,0.5323,dropped: Assamese share 0.5323 > 0.01
+করা,doing (verbal noun),,0.6596,0.5746,0.0003,kept
+না,not,,0.5545,0.5731,0.0363,dropped: Assamese share 0.0363 > 0.01
+এবং,and,yes,0.5737,0.5236,0.0004,kept
+এ,this / in,,0.599,0.5227,0.0986,dropped: Assamese share 0.0986 > 0.01
+হয়েছে,has become,yes,0.5819,0.515,0.0001,kept
+জন্য,for,yes,0.5328,0.4837,0.0004,kept
+এক,one,,0.4768,0.4698,0.4494,dropped: Assamese share 0.4494 > 0.01
+নিয়ে,"taking, about",,0.4812,0.4638,0.0144,dropped: Assamese share 0.0144 > 0.01
+তিনি,"he, she (honorific)",yes,0.4698,0.451,0.0743,dropped: Assamese share 0.0743 > 0.01
+তার,"his, her",,0.4451,0.4247,0.0003,kept
+এর,"of this, 's",yes,0.4634,0.4173,0.0001,kept
+একটি,"one, a",,0.4805,0.416,0.0005,kept
+করতে,to do,yes,0.4611,0.4114,0.0003,kept
+হবে,will be,,0.4519,0.4104,0.0003,kept
+মধ্যে,"in, among",,0.3946,0.3896,0.0009,kept
+হয়ে,having become,,0.4061,0.3868,0.0008,kept
+করেন,does (honorific),yes,0.4369,0.3864,0.0,kept
+বলে,saying that (quotative),,0.3706,0.3795,0.0057,kept
+যে,"that, who",,0.3599,0.3978,0.5917,dropped: Assamese share 0.5917 > 0.01
+যায়,"goes, can be",,0.3465,0.3521,0.2179,dropped: Assamese share 0.2179 > 0.01
+পর,after,,0.3474,0.3462,0.0001,kept
+সময়,time,,0.3988,0.3439,0.1401,dropped: Assamese share 0.1401 > 0.01
+তবে,however,,0.3428,0.343,0.0004,kept
+আর,"and, more",,0.3346,0.3913,0.0001,kept
+দিয়ে,"with, giving",,0.353,0.3174,0.2351,dropped: Assamese share 0.2351 > 0.01
+কথা,"word, talk",,0.3129,0.3372,0.322,dropped: Assamese share 0.3220 > 0.01
+সঙ্গে,with,yes,0.312,0.3465,0.0007,kept
+বলেন,says (honorific),,0.4021,0.3032,0.0009,dropped: the two bn packs differ (1.33 > 1.3)
+তাদের,their,yes,0.352,0.3014,0.0001,kept
+কিন্তু,but,yes,0.3006,0.3506,0.3365,dropped: Assamese share 0.3365 > 0.01
+করার,of doing,,0.3508,0.2882,0.0001,kept
+তা,"that, it",,0.2802,0.2932,0.0037,kept
+সেই,that,,0.2776,0.3366,0.3063,dropped: Assamese share 0.3063 > 0.01
+আগে,before,,0.27,0.2693,0.0138,dropped: Assamese share 0.0138 > 0.01
+শুরু,start,,0.31,0.2685,0.0,dropped: noun 'start'
+করেছে,has done,,0.3057,0.2607,0.0,kept
+কিছু,some,,0.2568,0.2549,0.1451,dropped: Assamese share 0.1451 > 0.01
+রয়েছে,there is,,0.2854,0.2507,0.0,kept
+তারা,they,,0.2837,0.2498,0.0001,kept
+হচ্ছে,is happening,,0.2786,0.2488,0.0001,kept
+করেছেন,has done (honorific),,0.2776,0.2461,0.0001,kept
+ছিল,was,yes,0.2427,0.2767,0.0014,kept
+পারে,can,,0.2415,0.2505,0.0001,kept
+বা,or,,0.2357,0.2564,0.2442,dropped: Assamese share 0.2442 > 0.01
+কাছে,"near, to",,0.2381,0.2302,0.0003,kept
+সব,all,,0.2272,0.2274,0.0034,kept
+নয়,is not,,0.2256,0.2485,0.0008,kept
+আরও,more,,0.2623,0.2243,0.0,kept
+এখন,now,,0.2238,0.225,0.2966,dropped: Assamese share 0.2966 > 0.01
+গত,"last, past",,0.2419,0.2237,0.0014,"dropped: adjective 'last, past'"
+কাজ,work,,0.26,0.2229,0.0185,dropped: Assamese share 0.0185 > 0.01
+তাই,so,,0.2254,0.221,0.0321,dropped: Assamese share 0.0321 > 0.01
+অনেক,many,,0.2292,0.2195,0.0246,dropped: Assamese share 0.0246 > 0.01
+দেখা,seeing,,0.2164,0.2414,0.1913,dropped: Assamese share 0.1913 > 0.01
+আছে,"is, has",,0.215,0.2397,0.4243,dropped: Assamese share 0.4243 > 0.01
+দিন,day,,0.2147,0.2152,0.1094,dropped: Assamese share 0.1094 > 0.01
+পরে,"later, after",,0.223,0.2139,0.0,kept
+হতে,to be,,0.2402,0.2134,0.0006,kept
+দুই,two,,0.2132,0.2283,0.1121,dropped: Assamese share 0.1121 > 0.01
+ছিলেন,was (honorific),,0.2406,0.2126,0.0001,kept
+নেই,there is not,,0.214,0.2121,0.0005,kept
+এমন,such,,0.2102,0.2105,0.0001,kept
+দেওয়া,giving,,0.209,0.2077,0.0001,kept
+বছর,year,,0.2221,0.2074,0.0001,dropped: noun 'year'
+আমাদের,our,,0.2391,0.2032,0.0,kept
+প্রথম,first,,0.2031,0.219,0.0114,dropped: Assamese share 0.0114 > 0.01
+আমরা,we,yes,0.2445,0.201,0.0001,kept
+সে,"he, she",,0.2004,0.242,0.0013,kept
+দিকে,towards,,0.1993,0.2071,0.0,kept
+জানান,informs (news),,0.2674,0.1985,0.0,dropped: the two bn packs differ (1.35 > 1.3)
+দিতে,to give,,0.1968,0.1976,0.0003,kept
+গেছে,has gone,,0.213,0.1953,0.0008,kept
+ওই,that,,0.1927,0.1934,0.0002,kept
+শেষ,end,,0.1921,0.1982,0.0878,dropped: Assamese share 0.0878 > 0.01
+যা,"what, which",,0.1958,0.1918,0.0095,kept

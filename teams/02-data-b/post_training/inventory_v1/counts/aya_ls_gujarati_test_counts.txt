@@ -1,0 +1,10 @@
+rows 274905
+148968	SODA-inst (T)
+72974	Xlel_wd-inst (T)
+23180	MLQA-en (T)
+11490	CNN-Daily-Mail (T)
+8000	PAWS-Wiki (T)
+5000	Wiki-split-inst (T)
+4000	Mintaka-inst (T)
+1000	Adversarial QA (T)
+293	WIKI QA (T)

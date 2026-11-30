@@ -44,7 +44,8 @@ Release and Quantization both give files to the public model pages. The page sho
 
 - The README of each model page is the model card that TSAI approves, `model_card/model_card_v0.md`, without its review record.
 - On top of it goes the metadata header that Hugging Face reads: `license`, `language`, `pipeline_tag: text-generation` and `tags`. The licence and the model name come from TSAI. The language codes come from the Languages section of the card. [text: waiting for TSAI, the licence and the model name]
-- Quantization's packager, `teams/12-quantization/ollama/package_ollama.py`, writes a README of its own today. That README has text and numbers that TSAI has not approved for the card. Before the release, the packager takes the approved card instead. [text: waiting for Quantization, how the packager takes the card]
+- Quantization's packager, `teams/12-quantization/ollama/package_ollama.py`, writes a README of its own on main. That README has text and numbers that TSAI has not approved for the card. When Quantization's [#1014](https://github.com/theschoolofai/era-v5-lab/pull/1014) merges, the packager gets `--card`. With it, the packager writes the approved card as the README, without its review record, and adds the file table. It refuses a card with a placeholder left or with no metadata header.
+- Before the upload, the packager runs once with the final card and without `--draft-card`. TSAI asked for this run on [#1014](https://github.com/theschoolofai/era-v5-lab/pull/1014).
 - The file table of the packager, with the size and sha256 of each file, can stay. It goes into the What is released section of the card.
 
 ## The laptop run
@@ -68,6 +69,11 @@ The form of the post:
 
 > ERA V5 Lab, week [number]: [one sentence on what changed]. [One number that moved, with its source.] Live dashboard: [link]. All the work is in the public lab repository: https://github.com/theschoolofai/era-v5-lab
 
-The first post, drafted for week 4. It waits for the link to the training dashboard from Monitoring, and for TSAI to say where it goes. It gives the training loss, not the held-out bits per byte. TSAI notes that the held-out value moves by about 0.1 between evals. Its change in this run is not a stable result:
+The first post, drafted for week 4. It waits for the link to the training dashboard from Monitoring, and for TSAI to say where it goes. It gives the training loss, not the held-out bits per byte. TSAI notes that the held-out value moves by about 0.1 between evals. Its change in this run is not a stable result. Its words on the model design came out after the [TSAI review on #993](https://github.com/theschoolofai/era-v5-lab/pull/993#pullrequestreview-6102627669):
 
-> ERA V5 Lab, week 4: the second dry run finished all its planned steps with the KE2 output head. The training loss fell from 10.27 to 5.25, in one run with one seed on one English web shard (TSAI's result on [#705](https://github.com/theschoolofai/era-v5-lab/pull/705)). Live dashboard: [link: waiting for Monitoring]. All the work is in the public lab repository: https://github.com/theschoolofai/era-v5-lab
+> ERA V5 Lab, week 4: the second dry run finished all its planned steps. The training loss fell from 10.27 to 5.25, in one run with one seed on one English web shard (TSAI's result on [#705](https://github.com/theschoolofai/era-v5-lab/pull/705)). Live dashboard: [link: waiting for Monitoring]. All the work is in the public lab repository: https://github.com/theschoolofai/era-v5-lab
+
+The post for week 5. It waits for the dashboard link from Monitoring, for TSAI to approve its number, and for TSAI to say
+where it goes. Its number is in Data A's pull request, which TSAI merged:
+
+> ERA V5 Lab, week 5: Data A now records the licence of each set of training text, and where the licence comes from. The table that builds the training files has a licence for 38 of its 38 sets, up from none ([#966](https://github.com/theschoolofai/era-v5-lab/pull/966)). Live dashboard: [link: waiting for Monitoring]. All the work is in the public lab repository: https://github.com/theschoolofai/era-v5-lab

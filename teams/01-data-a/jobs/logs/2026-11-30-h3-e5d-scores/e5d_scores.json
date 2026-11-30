@@ -1,0 +1,1477 @@
+{
+  "status": "complete",
+  "missing": [],
+  "rules": {
+    "frozen": "2026-11-30",
+    "consensus": "yes or no when all readers agree, split when yes and no are both given, unsure when any is unsure, missing when any is blank; only yes and no enter the sweep",
+    "reader_check": "at most 1 wrong on the known-answer controls and a known translation answered yes, in the worst and the best case for contested and to_check controls",
+    "kappa": "the candidates only, over yes, no and unsure, at least 0.6; undefined fails; all items and the items answered yes or no are reported",
+    "cut": "per encoder on the candidates drawn for it: the lowest of their coverages from 0.3 with no 'no' and at least 5 'yes' at or above it",
+    "encoder": "more 'yes' at its cut; labse on a tie or when no encoder sets a cut",
+    "removal_on": [
+      "hi-en"
+    ]
+  },
+  "answer_files_ignored": 0,
+  "pairs": {
+    "sa-en": {
+      "items": 32,
+      "candidates": 17,
+      "controls": 15,
+      "readers_in": [
+        "sa-en_reader1",
+        "sa-en_reader2"
+      ],
+      "answers": {
+        "sa-en_reader1": {
+          "yes": 6,
+          "no": 23,
+          "unsure": 3,
+          "blank": 0,
+          "rows_absent": 0
+        },
+        "sa-en_reader2": {
+          "yes": 7,
+          "no": 24,
+          "unsure": 1,
+          "blank": 0,
+          "rows_absent": 0
+        }
+      },
+      "agreement": {
+        "readers": [
+          "sa-en_reader1",
+          "sa-en_reader2"
+        ],
+        "decides": "candidates",
+        "all_items": {
+          "items_both_answered": 32,
+          "agree": 27,
+          "agreement": 0.8438,
+          "kappa": 0.6253,
+          "table": {
+            "yes": {
+              "yes": 6,
+              "no": 0,
+              "unsure": 0
+            },
+            "no": {
+              "yes": 1,
+              "no": 21,
+              "unsure": 1
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 3,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 28,
+          "yes_or_no_agree": 27
+        },
+        "all_items_yes_or_no": {
+          "items_both_answered": 28,
+          "agree": 27,
+          "agreement": 0.9643,
+          "kappa": 0.9,
+          "table": {
+            "yes": {
+              "yes": 6,
+              "no": 0,
+              "unsure": 0
+            },
+            "no": {
+              "yes": 1,
+              "no": 21,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 28,
+          "yes_or_no_agree": 27
+        },
+        "candidates": {
+          "items_both_answered": 17,
+          "agree": 13,
+          "agreement": 0.7647,
+          "kappa": -0.0462,
+          "table": {
+            "yes": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            },
+            "no": {
+              "yes": 1,
+              "no": 13,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 3,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 14,
+          "yes_or_no_agree": 13
+        }
+      },
+      "consensus_candidates": {
+        "yes": 0,
+        "no": 13,
+        "split": 1,
+        "unsure": 3,
+        "missing": 0
+      },
+      "consensus_controls": {
+        "yes": 6,
+        "no": 8,
+        "split": 0,
+        "unsure": 1,
+        "missing": 0
+      },
+      "controls_by_reader": {
+        "sa-en_reader1": {
+          "low_both_encoders": {
+            "n": 8,
+            "expected_yes": 0,
+            "expected_no": 8,
+            "right": 8,
+            "wrong": 0,
+            "unsure": 0,
+            "blank": 0
+          },
+          "read_translation": {
+            "n": 5,
+            "expected_yes": 5,
+            "expected_no": 0,
+            "right": 5,
+            "wrong": 0,
+            "unsure": 0,
+            "blank": 0
+          },
+          "read_not_translation": {
+            "n": 2,
+            "expected_yes": 0,
+            "expected_no": 2,
+            "right": 1,
+            "wrong": 1,
+            "unsure": 0,
+            "blank": 0
+          }
+        },
+        "sa-en_reader2": {
+          "low_both_encoders": {
+            "n": 8,
+            "expected_yes": 0,
+            "expected_no": 8,
+            "right": 7,
+            "wrong": 0,
+            "unsure": 1,
+            "blank": 0
+          },
+          "read_translation": {
+            "n": 5,
+            "expected_yes": 5,
+            "expected_no": 0,
+            "right": 5,
+            "wrong": 0,
+            "unsure": 0,
+            "blank": 0
+          },
+          "read_not_translation": {
+            "n": 2,
+            "expected_yes": 0,
+            "expected_no": 2,
+            "right": 1,
+            "wrong": 1,
+            "unsure": 0,
+            "blank": 0
+          }
+        }
+      },
+      "reader_check": {
+        "verdict": "pass",
+        "known_controls": 7,
+        "known_translations": 5,
+        "max_wrong": 1,
+        "contested": [
+          "sa-en-024"
+        ],
+        "readers": {
+          "sa-en_reader1": {
+            "wrong": 1,
+            "wrong_without_contested": 0,
+            "to_check": 0,
+            "known_translations_answered_yes": 5,
+            "verdict": "pass"
+          },
+          "sa-en_reader2": {
+            "wrong": 1,
+            "wrong_without_contested": 0,
+            "to_check": 0,
+            "known_translations_answered_yes": 5,
+            "verdict": "pass"
+          }
+        }
+      },
+      "to_check": {
+        "items": [],
+        "by_reader": {
+          "sa-en_reader1": [],
+          "sa-en_reader2": []
+        }
+      },
+      "split_items": [
+        "sa-en-029"
+      ],
+      "unsure_items": [
+        "sa-en-018",
+        "sa-en-019",
+        "sa-en-020",
+        "sa-en-027"
+      ],
+      "missing_items": [],
+      "strata": [
+        {
+          "bucket": "above",
+          "band": "0.60-1.00",
+          "items": 1,
+          "drawn": 1,
+          "available": 1,
+          "consensus": {
+            "yes": 0,
+            "no": 0,
+            "split": 1,
+            "unsure": 0,
+            "missing": 0
+          }
+        },
+        {
+          "bucket": "above",
+          "band": "0.45-0.60",
+          "items": 2,
+          "drawn": 2,
+          "available": 2,
+          "consensus": {
+            "yes": 0,
+            "no": 1,
+            "split": 0,
+            "unsure": 1,
+            "missing": 0
+          }
+        },
+        {
+          "bucket": "below",
+          "band": "0.30-0.45",
+          "items": 14,
+          "drawn": 14,
+          "available": 14,
+          "consensus": {
+            "yes": 0,
+            "no": 12,
+            "split": 0,
+            "unsure": 2,
+            "missing": 0
+          }
+        }
+      ],
+      "by_encoder_drawn_for": {
+        "labse": {
+          "yes": 0,
+          "no": 12,
+          "split": 1,
+          "unsure": 3,
+          "missing": 0
+        },
+        "bge-m3": {
+          "yes": 0,
+          "no": 1,
+          "split": 0,
+          "unsure": 0,
+          "missing": 0
+        }
+      },
+      "sweep": {
+        "labse": {
+          "drawn": 16,
+          "consensus": {
+            "yes": 0,
+            "no": 12,
+            "split": 1,
+            "unsure": 3,
+            "missing": 0
+          },
+          "highest_no": {
+            "coverage": 0.5,
+            "item": "sa-en-006"
+          },
+          "cut": null,
+          "at_cut": null,
+          "cuts": [
+            {
+              "cut": 0.3333,
+              "at_or_above": {
+                "yes": 0,
+                "no": 12,
+                "split": 1,
+                "unsure": 3,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 0.0,
+              "estimated_e5c_pairs_at_or_above": 16.0
+            },
+            {
+              "cut": 0.375,
+              "at_or_above": {
+                "yes": 0,
+                "no": 1,
+                "split": 1,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 11,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 0.0,
+              "estimated_e5c_pairs_at_or_above": 4.0
+            },
+            {
+              "cut": 0.5,
+              "at_or_above": {
+                "yes": 0,
+                "no": 1,
+                "split": 1,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 11,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 0.0,
+              "estimated_e5c_pairs_at_or_above": 3.0
+            },
+            {
+              "cut": 0.6875,
+              "at_or_above": {
+                "yes": 0,
+                "no": 0,
+                "split": 1,
+                "unsure": 0,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 12,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "precision": null,
+              "estimated_e5c_pairs_at_or_above": 1.0
+            }
+          ]
+        },
+        "bge-m3": {
+          "drawn": 1,
+          "consensus": {
+            "yes": 0,
+            "no": 1,
+            "split": 0,
+            "unsure": 0,
+            "missing": 0
+          },
+          "highest_no": {
+            "coverage": 0.3333,
+            "item": "sa-en-013"
+          },
+          "cut": null,
+          "at_cut": null,
+          "cuts": [
+            {
+              "cut": 0.3333,
+              "at_or_above": {
+                "yes": 0,
+                "no": 1,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 0.0,
+              "estimated_e5c_pairs_at_or_above": 1.0
+            }
+          ]
+        }
+      },
+      "qualifying": {
+        "labse": {
+          "consensus": {
+            "yes": 0,
+            "no": 0,
+            "split": 1,
+            "unsure": 0,
+            "missing": 0
+          },
+          "not_translations": []
+        },
+        "bge-m3": {
+          "consensus": {
+            "yes": 0,
+            "no": 0,
+            "split": 0,
+            "unsure": 0,
+            "missing": 0
+          },
+          "not_translations": []
+        }
+      },
+      "outcome": {
+        "decision": "report-only",
+        "encoder": "labse",
+        "cut": null,
+        "reasons": [
+          "kappa on the candidates -0.0462 below 0.6",
+          "too few translations to set a cut: no cut has 5 agreed translations and no agreed 'no' at or above it (agreed translations drawn for labse 0, bge-m3 0)"
+        ]
+      }
+    },
+    "sa-hi": {
+      "items": 46,
+      "candidates": 35,
+      "controls": 11,
+      "readers_in": [
+        "sa-hi_reader1",
+        "sa-hi_reader2"
+      ],
+      "answers": {
+        "sa-hi_reader1": {
+          "yes": 5,
+          "no": 40,
+          "unsure": 1,
+          "blank": 0,
+          "rows_absent": 0
+        },
+        "sa-hi_reader2": {
+          "yes": 1,
+          "no": 44,
+          "unsure": 1,
+          "blank": 0,
+          "rows_absent": 0
+        }
+      },
+      "agreement": {
+        "readers": [
+          "sa-hi_reader1",
+          "sa-hi_reader2"
+        ],
+        "decides": "candidates",
+        "all_items": {
+          "items_both_answered": 46,
+          "agree": 41,
+          "agreement": 0.8913,
+          "kappa": 0.3429,
+          "table": {
+            "yes": {
+              "yes": 1,
+              "no": 3,
+              "unsure": 1
+            },
+            "no": {
+              "yes": 0,
+              "no": 40,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 1,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 44,
+          "yes_or_no_agree": 41
+        },
+        "all_items_yes_or_no": {
+          "items_both_answered": 44,
+          "agree": 41,
+          "agreement": 0.9318,
+          "kappa": 0.3774,
+          "table": {
+            "yes": {
+              "yes": 1,
+              "no": 3,
+              "unsure": 0
+            },
+            "no": {
+              "yes": 0,
+              "no": 40,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 44,
+          "yes_or_no_agree": 41
+        },
+        "candidates": {
+          "items_both_answered": 35,
+          "agree": 31,
+          "agreement": 0.8857,
+          "kappa": 0.3913,
+          "table": {
+            "yes": {
+              "yes": 1,
+              "no": 2,
+              "unsure": 1
+            },
+            "no": {
+              "yes": 0,
+              "no": 30,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 1,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 33,
+          "yes_or_no_agree": 31
+        }
+      },
+      "consensus_candidates": {
+        "yes": 1,
+        "no": 30,
+        "split": 2,
+        "unsure": 2,
+        "missing": 0
+      },
+      "consensus_controls": {
+        "yes": 0,
+        "no": 10,
+        "split": 1,
+        "unsure": 0,
+        "missing": 0
+      },
+      "controls_by_reader": {
+        "sa-hi_reader1": {
+          "read_translation": {
+            "n": 1,
+            "expected_yes": 1,
+            "expected_no": 0,
+            "right": 1,
+            "wrong": 0,
+            "unsure": 0,
+            "blank": 0
+          },
+          "low_both_encoders": {
+            "n": 9,
+            "expected_yes": 0,
+            "expected_no": 9,
+            "right": 9,
+            "wrong": 0,
+            "unsure": 0,
+            "blank": 0
+          },
+          "read_not_translation": {
+            "n": 1,
+            "expected_yes": 0,
+            "expected_no": 1,
+            "right": 1,
+            "wrong": 0,
+            "unsure": 0,
+            "blank": 0
+          }
+        },
+        "sa-hi_reader2": {
+          "read_translation": {
+            "n": 1,
+            "expected_yes": 1,
+            "expected_no": 0,
+            "right": 0,
+            "wrong": 1,
+            "unsure": 0,
+            "blank": 0
+          },
+          "low_both_encoders": {
+            "n": 9,
+            "expected_yes": 0,
+            "expected_no": 9,
+            "right": 9,
+            "wrong": 0,
+            "unsure": 0,
+            "blank": 0
+          },
+          "read_not_translation": {
+            "n": 1,
+            "expected_yes": 0,
+            "expected_no": 1,
+            "right": 1,
+            "wrong": 0,
+            "unsure": 0,
+            "blank": 0
+          }
+        }
+      },
+      "reader_check": {
+        "verdict": "fail",
+        "known_controls": 2,
+        "known_translations": 1,
+        "max_wrong": 1,
+        "contested": [],
+        "readers": {
+          "sa-hi_reader1": {
+            "wrong": 0,
+            "wrong_without_contested": 0,
+            "to_check": 0,
+            "known_translations_answered_yes": 1,
+            "verdict": "pass"
+          },
+          "sa-hi_reader2": {
+            "wrong": 1,
+            "wrong_without_contested": 1,
+            "to_check": 0,
+            "known_translations_answered_yes": 0,
+            "verdict": "fail"
+          }
+        }
+      },
+      "to_check": {
+        "items": [],
+        "by_reader": {
+          "sa-hi_reader1": [],
+          "sa-hi_reader2": []
+        }
+      },
+      "split_items": [
+        "sa-hi-005",
+        "sa-hi-007",
+        "sa-hi-010"
+      ],
+      "unsure_items": [
+        "sa-hi-027",
+        "sa-hi-044"
+      ],
+      "missing_items": [],
+      "strata": [
+        {
+          "bucket": "above",
+          "band": "0.60-1.00",
+          "items": 4,
+          "drawn": 4,
+          "available": 4,
+          "consensus": {
+            "yes": 1,
+            "no": 2,
+            "split": 0,
+            "unsure": 1,
+            "missing": 0
+          }
+        },
+        {
+          "bucket": "above",
+          "band": "0.45-0.60",
+          "items": 12,
+          "drawn": 12,
+          "available": 12,
+          "consensus": {
+            "yes": 0,
+            "no": 10,
+            "split": 1,
+            "unsure": 1,
+            "missing": 0
+          }
+        },
+        {
+          "bucket": "below",
+          "band": "0.30-0.45",
+          "items": 19,
+          "drawn": 19,
+          "available": 100,
+          "consensus": {
+            "yes": 0,
+            "no": 18,
+            "split": 1,
+            "unsure": 0,
+            "missing": 0
+          }
+        }
+      ],
+      "by_encoder_drawn_for": {
+        "bge-m3": {
+          "yes": 0,
+          "no": 9,
+          "split": 2,
+          "unsure": 1,
+          "missing": 0
+        },
+        "labse": {
+          "yes": 1,
+          "no": 21,
+          "split": 0,
+          "unsure": 1,
+          "missing": 0
+        }
+      },
+      "sweep": {
+        "labse": {
+          "drawn": 23,
+          "consensus": {
+            "yes": 1,
+            "no": 21,
+            "split": 0,
+            "unsure": 1,
+            "missing": 0
+          },
+          "highest_no": {
+            "coverage": 0.6667,
+            "item": "sa-hi-002"
+          },
+          "cut": null,
+          "at_cut": null,
+          "cuts": [
+            {
+              "cut": 0.3,
+              "at_or_above": {
+                "yes": 1,
+                "no": 21,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 0.0455,
+              "estimated_e5c_pairs_at_or_above": 65.6
+            },
+            {
+              "cut": 0.3333,
+              "at_or_above": {
+                "yes": 1,
+                "no": 20,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 1,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 0.0476,
+              "estimated_e5c_pairs_at_or_above": 60.4
+            },
+            {
+              "cut": 0.375,
+              "at_or_above": {
+                "yes": 1,
+                "no": 12,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 9,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 0.0769,
+              "estimated_e5c_pairs_at_or_above": 18.3
+            },
+            {
+              "cut": 0.5,
+              "at_or_above": {
+                "yes": 1,
+                "no": 11,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 10,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 0.0833,
+              "estimated_e5c_pairs_at_or_above": 13.0
+            },
+            {
+              "cut": 0.6667,
+              "at_or_above": {
+                "yes": 1,
+                "no": 2,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 19,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 0.3333,
+              "estimated_e5c_pairs_at_or_above": 3.0
+            },
+            {
+              "cut": 0.8667,
+              "at_or_above": {
+                "yes": 1,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 21,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": 1.0
+            }
+          ]
+        },
+        "bge-m3": {
+          "drawn": 12,
+          "consensus": {
+            "yes": 0,
+            "no": 9,
+            "split": 2,
+            "unsure": 1,
+            "missing": 0
+          },
+          "highest_no": {
+            "coverage": 0.5,
+            "item": "sa-hi-004"
+          },
+          "cut": null,
+          "at_cut": null,
+          "cuts": [
+            {
+              "cut": 0.3125,
+              "at_or_above": {
+                "yes": 0,
+                "no": 9,
+                "split": 2,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 0.0,
+              "estimated_e5c_pairs_at_or_above": 50.4
+            },
+            {
+              "cut": 0.3333,
+              "at_or_above": {
+                "yes": 0,
+                "no": 8,
+                "split": 2,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 1,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 0.0,
+              "estimated_e5c_pairs_at_or_above": 45.1
+            },
+            {
+              "cut": 0.4,
+              "at_or_above": {
+                "yes": 0,
+                "no": 2,
+                "split": 1,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 7,
+                "split": 1,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 0.0,
+              "estimated_e5c_pairs_at_or_above": 8.3
+            },
+            {
+              "cut": 0.5,
+              "at_or_above": {
+                "yes": 0,
+                "no": 1,
+                "split": 1,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 8,
+                "split": 1,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 0.0,
+              "estimated_e5c_pairs_at_or_above": 3.0
+            },
+            {
+              "cut": 0.5625,
+              "at_or_above": {
+                "yes": 0,
+                "no": 0,
+                "split": 1,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 9,
+                "split": 1,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": null,
+              "estimated_e5c_pairs_at_or_above": 2.0
+            },
+            {
+              "cut": 1.0,
+              "at_or_above": {
+                "yes": 0,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 9,
+                "split": 2,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": null,
+              "estimated_e5c_pairs_at_or_above": 1.0
+            }
+          ]
+        }
+      },
+      "qualifying": {
+        "labse": {
+          "consensus": {
+            "yes": 1,
+            "no": 2,
+            "split": 0,
+            "unsure": 0,
+            "missing": 0
+          },
+          "not_translations": [
+            "sa-hi-002",
+            "sa-hi-024"
+          ]
+        },
+        "bge-m3": {
+          "consensus": {
+            "yes": 1,
+            "no": 0,
+            "split": 0,
+            "unsure": 1,
+            "missing": 0
+          },
+          "not_translations": []
+        }
+      },
+      "outcome": {
+        "decision": "report-only",
+        "encoder": "labse",
+        "cut": null,
+        "reasons": [
+          "reader check failed (sa-hi_reader2): the backup reads the sheet, or the pair stays report-only",
+          "kappa on the candidates 0.3913 below 0.6",
+          "too few translations to set a cut: no cut has 5 agreed translations and no agreed 'no' at or above it (agreed translations drawn for labse 1, bge-m3 0)"
+        ]
+      }
+    },
+    "hi-en": {
+      "items": 27,
+      "candidates": 27,
+      "controls": 0,
+      "readers_in": [
+        "hi-en_reader1",
+        "hi-en_reader2"
+      ],
+      "answers": {
+        "hi-en_reader1": {
+          "yes": 1,
+          "no": 22,
+          "unsure": 4,
+          "blank": 0,
+          "rows_absent": 0
+        },
+        "hi-en_reader2": {
+          "yes": 2,
+          "no": 25,
+          "unsure": 0,
+          "blank": 0,
+          "rows_absent": 0
+        }
+      },
+      "agreement": {
+        "readers": [
+          "hi-en_reader1",
+          "hi-en_reader2"
+        ],
+        "decides": "candidates",
+        "all_items": {
+          "items_both_answered": 27,
+          "agree": 22,
+          "agreement": 0.8148,
+          "kappa": 0.2373,
+          "table": {
+            "yes": {
+              "yes": 1,
+              "no": 0,
+              "unsure": 0
+            },
+            "no": {
+              "yes": 1,
+              "no": 21,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 4,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 23,
+          "yes_or_no_agree": 22
+        },
+        "all_items_yes_or_no": {
+          "items_both_answered": 23,
+          "agree": 22,
+          "agreement": 0.9565,
+          "kappa": 0.6462,
+          "table": {
+            "yes": {
+              "yes": 1,
+              "no": 0,
+              "unsure": 0
+            },
+            "no": {
+              "yes": 1,
+              "no": 21,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 23,
+          "yes_or_no_agree": 22
+        },
+        "candidates": {
+          "items_both_answered": 27,
+          "agree": 22,
+          "agreement": 0.8148,
+          "kappa": 0.2373,
+          "table": {
+            "yes": {
+              "yes": 1,
+              "no": 0,
+              "unsure": 0
+            },
+            "no": {
+              "yes": 1,
+              "no": 21,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 4,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 23,
+          "yes_or_no_agree": 22
+        }
+      },
+      "consensus_candidates": {
+        "yes": 1,
+        "no": 21,
+        "split": 1,
+        "unsure": 4,
+        "missing": 0
+      },
+      "consensus_controls": {
+        "yes": 0,
+        "no": 0,
+        "split": 0,
+        "unsure": 0,
+        "missing": 0
+      },
+      "controls_by_reader": {
+        "hi-en_reader1": {},
+        "hi-en_reader2": {}
+      },
+      "reader_check": {
+        "verdict": "not applicable",
+        "known_controls": 0,
+        "known_translations": 0,
+        "max_wrong": 1,
+        "contested": [],
+        "readers": {}
+      },
+      "to_check": {
+        "items": [],
+        "by_reader": {
+          "hi-en_reader1": [],
+          "hi-en_reader2": []
+        }
+      },
+      "split_items": [
+        "hi-en-021"
+      ],
+      "unsure_items": [
+        "hi-en-006",
+        "hi-en-019",
+        "hi-en-022",
+        "hi-en-025"
+      ],
+      "missing_items": [],
+      "strata": [
+        {
+          "bucket": "above",
+          "band": "0.60-1.00",
+          "items": 1,
+          "drawn": 1,
+          "available": 1,
+          "consensus": {
+            "yes": 0,
+            "no": 1,
+            "split": 0,
+            "unsure": 0,
+            "missing": 0
+          }
+        },
+        {
+          "bucket": "above",
+          "band": "0.45-0.60",
+          "items": 1,
+          "drawn": 1,
+          "available": 1,
+          "consensus": {
+            "yes": 0,
+            "no": 0,
+            "split": 0,
+            "unsure": 1,
+            "missing": 0
+          }
+        },
+        {
+          "bucket": "below",
+          "band": "0.30-0.45",
+          "items": 25,
+          "drawn": 25,
+          "available": 25,
+          "consensus": {
+            "yes": 1,
+            "no": 20,
+            "split": 1,
+            "unsure": 3,
+            "missing": 0
+          }
+        }
+      ],
+      "by_encoder_drawn_for": {
+        "labse": {
+          "yes": 1,
+          "no": 21,
+          "split": 1,
+          "unsure": 4,
+          "missing": 0
+        }
+      },
+      "sweep": {
+        "labse": {
+          "drawn": 27,
+          "consensus": {
+            "yes": 1,
+            "no": 21,
+            "split": 1,
+            "unsure": 4,
+            "missing": 0
+          },
+          "highest_no": {
+            "coverage": 0.6667,
+            "item": "hi-en-007"
+          },
+          "cut": null,
+          "at_cut": null,
+          "cuts": [
+            {
+              "cut": 0.3125,
+              "at_or_above": {
+                "yes": 1,
+                "no": 21,
+                "split": 1,
+                "unsure": 4,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 0.0455,
+              "estimated_e5c_pairs_at_or_above": 27.0
+            },
+            {
+              "cut": 0.3333,
+              "at_or_above": {
+                "yes": 1,
+                "no": 20,
+                "split": 1,
+                "unsure": 3,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 1,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 0.0476,
+              "estimated_e5c_pairs_at_or_above": 25.0
+            },
+            {
+              "cut": 0.3636,
+              "at_or_above": {
+                "yes": 1,
+                "no": 4,
+                "split": 1,
+                "unsure": 3,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 17,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 0.2,
+              "estimated_e5c_pairs_at_or_above": 9.0
+            },
+            {
+              "cut": 0.375,
+              "at_or_above": {
+                "yes": 1,
+                "no": 3,
+                "split": 1,
+                "unsure": 3,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 18,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 0.25,
+              "estimated_e5c_pairs_at_or_above": 8.0
+            },
+            {
+              "cut": 0.4,
+              "at_or_above": {
+                "yes": 0,
+                "no": 2,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "below": {
+                "yes": 1,
+                "no": 19,
+                "split": 1,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 0.0,
+              "estimated_e5c_pairs_at_or_above": 5.0
+            },
+            {
+              "cut": 0.5625,
+              "at_or_above": {
+                "yes": 0,
+                "no": 1,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 1,
+                "no": 20,
+                "split": 1,
+                "unsure": 3,
+                "missing": 0
+              },
+              "precision": 0.0,
+              "estimated_e5c_pairs_at_or_above": 2.0
+            },
+            {
+              "cut": 0.6667,
+              "at_or_above": {
+                "yes": 0,
+                "no": 1,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "below": {
+                "yes": 1,
+                "no": 20,
+                "split": 1,
+                "unsure": 4,
+                "missing": 0
+              },
+              "precision": 0.0,
+              "estimated_e5c_pairs_at_or_above": 1.0
+            }
+          ]
+        },
+        "bge-m3": {
+          "drawn": 0,
+          "consensus": {
+            "yes": 0,
+            "no": 0,
+            "split": 0,
+            "unsure": 0,
+            "missing": 0
+          },
+          "highest_no": null,
+          "cut": null,
+          "at_cut": null,
+          "cuts": []
+        }
+      },
+      "qualifying": {
+        "labse": {
+          "consensus": {
+            "yes": 0,
+            "no": 1,
+            "split": 0,
+            "unsure": 0,
+            "missing": 0
+          },
+          "not_translations": [
+            "hi-en-007"
+          ]
+        },
+        "bge-m3": {
+          "consensus": {
+            "yes": 0,
+            "no": 0,
+            "split": 0,
+            "unsure": 0,
+            "missing": 0
+          },
+          "not_translations": []
+        }
+      },
+      "outcome": {
+        "decision": "removal stays on, as TSAI ruled; E5d reports",
+        "encoder": "labse",
+        "cut": null,
+        "reasons": [
+          "kappa on the candidates 0.2373 below 0.6",
+          "too few translations to set a cut: no cut has 5 agreed translations and no agreed 'no' at or above it (agreed translations drawn for labse 1)"
+        ]
+      }
+    }
+  },
+  "inputs": {
+    "sheets_out": "out/e5d_e5c",
+    "key_sha256": {
+      "sa-en": "c46171c3a8a6d403451f380b28548442663b28e01a6737280fca8c2ad143bd5b",
+      "sa-hi": "db8ef05ba4077603e84546c4cfa4429539e67d3cd44a54fb63fcb58213d10a51",
+      "hi-en": "c4e3f1cc7bb8678e6a9553e70343b406f73ab3b65a5a0c08e70182619d94edf8"
+    },
+    "answers_sha256": {
+      "sa-en_reader1": "0291cedb95d3d54449a74e58b820a620303a96671c1ff29b03723e9bc5d7295b",
+      "sa-en_reader2": "8a17ad0ce876287a0fcc6de85681d5d97b08d2fc52a087eb3a8a2ca53065cee1",
+      "sa-hi_reader1": "94c6e07d7bd124e6c15d0740814bd7e408c454db2bab7891a59aac03b1ab1f1c",
+      "sa-hi_reader2": "e27500a397d9fc43e81d2b93a255d041755faffccacdd5c2b549574b69b7e665",
+      "hi-en_reader1": "4f600b897a32b7a939f3d566ab403a4a72026555e2b71e34eedc4fb9be8e5245",
+      "hi-en_reader2": "39959e330999e4c97f947f4b20402bbeb0d021b3ce422adf020ad5fce9be5b1a"
+    }
+  },
+  "stages_seconds": {
+    "load": 0.001,
+    "score": 0.308,
+    "write": 0.001
+  },
+  "wall_seconds": 0.31,
+  "versions": {
+    "python": "3.12.10",
+    "numpy": "2.4.3",
+    "pyarrow": "23.0.1"
+  }
+}

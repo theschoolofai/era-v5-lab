@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="figures/hero-dark.svg">
-    <img alt="quant_error at a glance: six output files with numbers only, 56 tests in six files, and a rehearsal at the dry-run-2 shape that ran in 87.8 s and wrote 213 KB" src="figures/hero-light.svg" width="880">
+    <img alt="quant_error at a glance: six output files with numbers only, 58 tests in six files, and a rehearsal at the dry-run-2 shape that ran in 87.8 s and wrote 213 KB" src="figures/hero-light.svg" width="880">
   </picture>
 </p>
 
@@ -26,6 +26,7 @@ An offline measuring tool for Team 12 &nbsp;·&nbsp; quantized GGUFs against the
 > [!NOTE]
 > Supported: `olmoe` and our model as `export_hf.py --target ernie4_5_moe` writes it (#838). The default Granite MoE
 > Shared export is not supported yet ([section 8](#8--a-new-architecture)). `--device cuda` has not been run on CUDA.
+> The folder name `quant_error/` is kept (it was provisional in #962), so Release and the report can link to it.
 
 **Contents** &nbsp;
 [1 · Run it](#1--run-it) ·
@@ -150,6 +151,11 @@ total wall time; `export_gap`; `steps_completed`, `failed`.
 - **Weights, then inputs, then the model.** `rel_err` (`tensors.csv`) is the error of a tensor on its own;
   `act_rel_err` (`linears.csv`) the same error on real inputs, which can be larger or smaller; `hidden_rel_err` and
   `router_agree` (`layers.csv`) are what reaches each layer’s output, so they include every earlier layer’s error.
+- **The twin forward is deliberately not teacher-forced.** The quantized track runs each layer on its own hidden
+  states, so its error builds up layer after layer, as it does when llama.cpp runs the quantized file (and as
+  `kl.csv` measures it). Feeding it the bf16 track's states instead would show each layer's error in isolation, which
+  is not what a user of the file gets. Only `act_rel_err` is measured on the reference track's inputs (up to 256 sampled rows per
+  linear, `forward.py`).
 - **`router_agree` is an exact set match.** A swap at rank k and k+1 counts as a change.
 - **`tokens.csv` and `kl.csv` score different positions** (figure). The twin forward uses the first
   `--tokens-per-slice` tokens of every slice, cut into sequences of `n = min(--seq-len, --tokens-per-slice)` (a last
@@ -166,8 +172,9 @@ total wall time; `export_gap`; `steps_completed`, `failed`.
 
 ## 6 · Tests
 
-Six test files, 56 tests: `test_slices.py` 4, `test_tensors.py` 12, `test_weights.py` 8, `test_forward.py` 9,
-`test_kl_slices.py` 7 and `test_cli.py` 16 (end to end), each run as `python teams/12-quantization/quant_error/<file>`.
+Six test files, 58 tests: `test_slices.py` 4, `test_tensors.py` 12, `test_weights.py` 8, `test_forward.py` 9,
+`test_kl_slices.py` 7 and `test_cli.py` 18 (7 of them end to end, two of which check that the 5 MB cap exits 1 and that no
+output cell holds text or a list of token ids), each run as `python teams/12-quantization/quant_error/<file>`.
 `test_weights.py`’s five GGUF round trips and `test_cli.py` need `LLAMA_CPP_DIR` (a built llama.cpp b12359 checkout),
 and `test_cli.py` also the p1536 tokenizer; without them those tests skip with a message. The tests run the twin
 forward on CPU.
@@ -256,6 +263,8 @@ anywhere other than `mlp.gate`. An MoE layer (its MLP has `experts`) whose route
 | [`figures/make_figures.py`](figures/make_figures.py) | the figures above, light and dark, drawn from the code and `REHEARSAL.md`; every number in [`figures/values.json`](figures/values.json) |
 
 <sub>Numbers only: the outputs hold no text, no token ids and no weights. The figures embed subsets of Inter and
-JetBrains Mono under the SIL Open Font License 1.1 ([`figures/OFL.txt`](figures/OFL.txt)); `pip install
+JetBrains Mono under the SIL Open Font License 1.1 (the licensed files are `figures/fonts/Inter-subset.woff2` and
+`figures/fonts/JetBrainsMono-subset.woff2`, with their licence [`figures/OFL.txt`](figures/OFL.txt): keep or delete the three
+together); `pip install
 fonttools==4.68.0 brotli==1.2.1`, then `python figures/make_figures.py` from this folder reproduces them byte for
 byte.</sub>

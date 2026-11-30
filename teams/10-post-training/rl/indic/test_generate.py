@@ -241,3 +241,29 @@ def test_cli_check_generate_and_empty_file(tmp_path):
     empty.write_text("[]\n", encoding="utf-8")
     cli_empty = [sys.executable, str(HERE / "generate.py"), "--templates", str(empty), "--check"]
     assert subprocess.run(cli_empty, capture_output=True, check=False).returncode == 1
+
+
+def test_hi_f2_wrong_answers_differ_from_the_answer_for_every_hundreds_digit():
+    """hi_f2_words_to_digits: H = 0 must still give items whose wrong answers differ from the answer (#932 review)."""
+    shipped = {t["id"]: t for t in g.load_templates(HERE / "templates" / "indic_templates.yaml")}
+    for h in range(10):
+        tpl = copy.deepcopy(shipped["hi_f2_words_to_digits"])
+        tpl["params"]["H"] = {"int": [h, h]}
+        items = g.Template(tpl).generate(20, seed=h)
+        assert len(items) == 20
+        for it in items:
+            assert len(it["wrong"]) == 2 and it["accepted"][0] not in it["wrong"]
+            if h == 0:
+                assert " सौ" not in it["prompt"]
+
+
+def test_hi_f4_answer_names_the_larger_devanagari_number():
+    """hi_f4_compare_choice: the accepted letter points at the larger of the two numbers shown in Devanagari digits."""
+    shipped = {t["id"]: t for t in g.load_templates(HERE / "templates" / "indic_templates.yaml")}
+    back = str.maketrans("०१२३४५६७८९", "0123456789")
+    for it in g.Template(shipped["hi_f4_compare_choice"]).generate(100, seed=4):
+        lines = it["prompt"].splitlines()
+        a = int(next(x for x in lines if x.startswith("क)"))[3:].translate(back))
+        b = int(next(x for x in lines if x.startswith("ख)"))[3:].translate(back))
+        assert a != b and a // 100 == b // 100
+        assert it["accepted"] == ["क" if a > b else "ख"] and it["wrong"] == ["ख" if a > b else "क"]
