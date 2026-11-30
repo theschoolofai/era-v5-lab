@@ -14,9 +14,11 @@ an exact anchor (the build stops if eval_wide.ipynb no longer has the anchor):
   4. at the end: the scores go into chain.json, the paired table is recorded, the chain is verified and chain.json is zipped.
 The W8A16 stage runs in rollout_vllm_w8a16.ipynb; `chain.py ingest` adds it to the same chain.json afterwards.
 
-The committed e2e_gguf.ipynb is the notebook of the real run (version e2e-4fb944ce3721). Its version is a hash of eval_wide.ipynb, chain.py and this
-file, so rebuilding after a later change to any of them gives a newer version; the run's notebook embeds the chain.py of that day (before
-`release --kept`, which the notebook does not use).
+The committed e2e_gguf.ipynb is the notebook of the real run: the built notebook (version e2e-4fb944ce3721) with the two settings edited on Kaggle,
+SMOKE = False and RUN_BY. Its version is a hash of eval_wide.ipynb, chain.py and this file, so a rebuild after a later change to any of them gives a
+newer version, and a rebuild now also differs in what it records: the quantize stage is hashed right after llama-quantize (the run hashed it after the
+scoring) and the paired stage records the samples files it reads (the run recorded the five summary.json files; that stage was re-recorded in chain.json
+after the run). The run's notebook also embeds the chain.py of that day (before `release --kept` and `record --input-as`).
 """
 import hashlib, json, re
 from pathlib import Path
@@ -61,13 +63,13 @@ CHAIN_PY = {chain_py}
 open(f"{{CODE}}/chain.py", "w").write(CHAIN_PY)
 CHAIN = f"{{OUT}}/chain" + ("_smoke" if SMOKE else "") + ".json"
 
-def chain_stage(stage, tool, inputs, outputs, fmt=None, release=False, prefix=""):
+def chain_stage(stage, tool, inputs, outputs, fmt=None, release=False, prefix="", named_inputs=()):
     """Append one stage to chain.json; a stage already there (a resumed session) is not recorded twice."""
     c = json.load(open(CHAIN)) if os.path.exists(CHAIN) else {{"stages": []}}
     if any(s["stage"] == stage and s.get("format") == fmt for s in c["stages"]):
         print("chain:", stage, fmt or "", "is already recorded"); return
     cmd = f"python3 {{CODE}}/chain.py record --chain {{CHAIN}} --stage {{stage}} --tool {{shlex.quote(tool)}}"
-    cmd += "".join(f" --input {{i}}" for i in inputs) + "".join(f" --output {{o}}" for o in outputs)
+    cmd += "".join(f" --input {{i}}" for i in inputs) + "".join(f" --input-as {{n}} {{p}}" for n, p in named_inputs) + "".join(f" --output {{o}}" for o in outputs)
     cmd += (f" --format {{fmt}}" if fmt else "") + (" --release" if release else "") + (f" --prefix {{prefix}}" if prefix else "")
     sh(cmd, log=f"{{OUT}}/logs/chain.log")
 '''
@@ -88,11 +90,16 @@ CONVERT_PATCH_NEW = '''    # chain: the checkpoint files are hashed (the large o
     shutil.rmtree(f"{WORK}/hf", ignore_errors=True)
 ENV["bf16_gguf_bytes"]'''
 
-LOOP_OLD = '''    if made_here and fmt != "bf16":
-        os.remove(gguf)'''
-LOOP_NEW = '''    # chain: this format's quantize stage and its score stage, before the GGUF is deleted
+QUANTIZE_OLD = '''    guard_env = " ".join(f"{k}={shlex.quote(str(v))}" for k, v in GUARD.items())'''
+QUANTIZE_NEW = '''    # chain: the quantized file is hashed right after llama-quantize, before the guard test and the scoring read it; the score stage hashes
+    # it again after scoring, and verify checks that the two hashes are the same
     if fmt != "bf16":
         chain_stage("quantize", f"llama-quantize {LLAMA_TAG} (output layer Q8_0 below 8 bits)", [BF16], [gguf], fmt=fmt, release=True)
+    guard_env = " ".join(f"{k}={shlex.quote(str(v))}" for k, v in GUARD.items())'''
+
+LOOP_OLD = '''    if made_here and fmt != "bf16":
+        os.remove(gguf)'''
+LOOP_NEW = '''    # chain: this format's score stage (its input is hashed again here, after scoring), before the GGUF is deleted
     score_files = sorted(p for p in glob.glob(f"{RUNS}/{fmt}/*") if os.path.isfile(p))
     chain_stage("score", "eval_wide: guard test checks 1 to 4, then MMLU and ARC-C (llama-cpp-python in process)", [gguf], score_files,
                 fmt=fmt, prefix=f"{fmt}/")
@@ -105,8 +112,9 @@ FINAL_NEW = '''# chain: the scores go into chain.json, the paired table is recor
 long.to_json(f"{RUNS}/scores_long.json", orient="records")
 sh(f"python3 {CODE}/chain.py attach --chain {CHAIN} --key eval_wide_gguf --json {RUNS}/scores_long.json", log=f"{OUT}/logs/chain.log")
 if os.path.exists(f"{RUNS}/paired.md"):
-    chain_stage("paired", "eval_wide paired.py: McNemar test of each format against bf16, item by item",
-                sorted(glob.glob(f"{RUNS}/*/summary.json")), [f"{RUNS}/paired.md", f"{RUNS}/scores_long.csv"], prefix="")
+    chain_stage("paired", "eval_wide paired.py: McNemar test of each format against bf16, item by item", [],
+                [f"{RUNS}/paired.md", f"{RUNS}/scores_long.csv"], prefix="",
+                named_inputs=[(os.path.relpath(p, RUNS), p) for p in sorted(glob.glob(f"{RUNS}/*/*.samples.jsonl"))])
 expect = " ".join(f"--expect {k}={v}" for k, v in EXPECT.items() if k.split("-")[-1][:-5] in FORMATS)
 sh(f"python3 {CODE}/chain.py verify --chain {CHAIN} --files {RUNS} --only-present {expect}", log=f"{OUT}/logs/chain.log")
 shutil.copy(CHAIN, f"{RUNS}/chain.json")
@@ -124,6 +132,7 @@ def build(out: Path | None = None) -> Path:
     cells[1]["source"] = ("".join(cells[1]["source"]) + "\n" + SETTINGS.strip("\n") + "\n").splitlines(True)
     patch(cells[6], CONVERT_PATCH_OLD, CONVERT_PATCH_NEW)
     patch(cells[6], CONVERT_GUARD_OLD, CONVERT_GUARD_NEW)
+    patch(cells[7], QUANTIZE_OLD, QUANTIZE_NEW)
     patch(cells[7], LOOP_OLD, LOOP_NEW)
     patch(cells[8], FINAL_OLD, FINAL_NEW)
     chain_cell = code(CHAIN_CELL.format(chain_py=json.dumps(chain_py, ensure_ascii=True)))
