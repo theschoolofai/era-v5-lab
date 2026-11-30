@@ -138,7 +138,7 @@ What this shows:
 | 4,096 | **2.238** | 2.237 | 6.163 | 1,402 |
 
 - **4,096 fits** on a 15 GB GPU at this size: dry run 2's model ran out of memory, T4's model (fewer experts, less activation memory) does not.
-- **No sign that 4,096 trains worse.** Scored at the same 2,048 window, the 4,096 model is 0.03 bpb lower; its training loss over the last 50 steps is 0.08 higher. Both gaps are within one run's noise (the held-out score moves by 0.15 to 0.34 between evaluations in our runs, #893), so the reading is "no worse", not "better".
+- **No sign that 4,096 trains worse.** Scored at the same 2,048 window, the 4,096 model is 0.03 bpb lower; its training loss over the last 50 steps is 0.08 higher. Both gaps are within one run's noise (the held-out score moves by 0.15 to 0.34 between evaluations in our runs) and smaller than **the seed spread T4 measured on this model: 0.06** (#893's control, 2.128 at seed 1234 against 2.068 at seed 1235), so the reading is "no worse", not "better".
 - **The window barely matters on this held-out set** (2.238 at 2,048, 2.237 at 4,096): few held-out documents are longer than 2,048. The rule stays: report both windows.
 - **Speed:** 1,402 against 1,477 real tokens per second here, but the two arms ran on different GPUs of one machine, which differed by 1.5% to 10% in the speed check. The third arm (below) measures both lengths **on one GPU**, and is the speed figure to use.
 
@@ -150,7 +150,7 @@ What this shows:
 | **4,096 from the start** (run A) | **2.238** | 2.237 | 2.398 |
 | 2,048, then 4,096 (third arm) | 2.260 | 2.260 | 2.339 |
 
-- **All three end within 0.03 bpb of each other**, inside one run's noise (0.15 to 0.34 between evaluations). Starting at 4,096 is **no worse than #825's plan**; neither is shown better. That is the reading the proposal needs: the single stage costs nothing in quality and avoids a loader and checkpoint switch.
+- **All three end within 0.03 bpb of each other**, half the seed spread T4 measured on this model (0.06, #893), and inside one run's noise (0.15 to 0.34 between evaluations). Starting at 4,096 is **no worse than #825's plan**; neither is shown better. That is the reading the proposal needs: the single stage costs nothing in quality and avoids a loader and checkpoint switch.
 - **The first 400 steps reproduce run A's 2,048 arm** (training loss 6.243 against 6.241 over steps 351 to 400, on another GPU type), so the setup matches.
 - **The switch itself:** training loss rises for about 20 steps after step 400 (6.23 over steps 406 to 425, against 6.19 for the 2,048-only arm), then falls back level. No lasting cost.
 - **Speed on one GPU:** 1,271 real tokens per second at 2,048 (steps 21 to 400), 1,060 at 4,096 (steps 406 to 500): **about 17% slower at 4,096**, inside the estimate for this model's size (+16.0% to +27.5%: a small model spends a larger share on attention). Run A's 5% compared two different GPUs and is withdrawn. The main-run estimate (design A1, +7.3% to +13.6%) is unchanged: it is an estimate, to be checked on the team GPU or in the main run's first steps.
@@ -168,6 +168,10 @@ For TSAI's proxy runs, not a job file. Each arm makes one change from the contro
 | 3. #825's plan | 2,048 for the first 80%, then 4,096 (Team 6's `stages`) | **Recommended:** the only arm that compares the proposal with the plan it would replace. Early screen: [the third arm](#the-check), the same as 4,096 from the start within noise |
 
 **Setup:** a model of 49M to 100M parameters (T4's 82M model), 100M real tokens, seeds 1234 and 1235 (#825 proposes a third, 1236, for the retention guard). About 12 GPU hours per run on the team GPU: 6 runs for 3 arms and 2 seeds.
+
+**Batch at 4,096 comes in steps of 4,096 tokens:** rows are whole, so tokens per step must be a multiple of 4,096. T4's proxy batch (3 rows of 2,048, about 6,130 tokens) has no 4,096 equivalent (1.5 rows); run A therefore compared 4 &times; 2,048 with 2 &times; 4,096 (8,192 positions). The proxy test uses such a pair; the main run, at dozens of rows, is not affected.
+
+**One order for TSAI's proxy runs, so they share arms (with #893):** run this length test first; then run T4's follow-ups (the clip threshold, and the main-run batch with retuned learning rates) at the length that wins. This test's "4,096 from the start" arm (or its 2,048 control, if 2,048 wins) is then also the control for T4's follow-ups, which saves one arm per seed.
 
 **Measures and what each decides:**
 
