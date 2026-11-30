@@ -164,7 +164,7 @@ def inspect(root, config=DEFAULT_CONFIG):
         "environment": {"python": platform.python_version(), "torch": torch.__version__, "device": "cpu"},
         "config": {"path": config.name, "sha256": hashlib.sha256(raw).hexdigest(),
                    "shape": cfg["model"]["shape"], "data": cfg["data"], "seeds": cfg["run"]["seeds"],
-                   "status": "provisional #995 baseline; rerun on Monday pin"},
+                   "status": "confirmed final 1(b) pin 4c65fc06; Sunil confirmation 2026-11-30"},
         "source": source_evidence(tree), "boundary_probe": probe,
         "kernel_sha256": {p: hashlib.sha256((Path(root) / p).read_bytes()).hexdigest() for p in kernels},
         "timing": None, "full_model_correctness": "not tested",
