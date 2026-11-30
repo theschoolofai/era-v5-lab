@@ -29,18 +29,42 @@ def path(p):
 
 
 def load_run(spec):
-    """What a pipeline run recorded: each stage's record, the shard tokens per split, and F2's per-part seconds."""
+    """What a pipeline run recorded: each stage's record, the shard tokens per split, the shard stage's per-part seconds,
+    and F2's per-part seconds. spec may give the machine's vcpus, which caps a stage's cores and gives efficiencies."""
     manifest = json.load(open(path(spec["pipeline_manifest"]), encoding="utf-8"))
     summary = json.load(open(path(spec["shards_summary"]), encoding="utf-8"))
     tokens = {"train": 0, "validation": 0}
+    shard_parts = []  # written parts that record their writer's wall seconds (shards_summary.json since #823)
     for key, part in summary["parts"].items():
         if part.get("status") == "written":
             tokens["train" if key.startswith("train/") else "validation"] += part["tokens"]
-    run = {"spec": spec, "stages": {s["stage"]: s for s in manifest["stages"]}, "tokens": tokens}
+            if part.get("seconds") is not None:
+                shard_parts.append({"part": key, "tokens": part["tokens"], "seconds": float(part["seconds"])})
+    run = {"spec": spec, "stages": {s["stage"]: s for s in manifest["stages"]}, "tokens": tokens,
+           "shard_parts": shard_parts, "vcpus": spec.get("vcpus")}
     if spec.get("f2_part_seconds"):
         with open(path(spec["f2_part_seconds"]), encoding="utf-8") as f:
             run["f2_parts"] = list(csv.DictReader(f))
     return run
+
+
+def workers_of(src, stage, name):
+    """A stage's workers: given as a number, read from a settings file ({"json": path, "key": "workers"}), or recorded
+    in the stage's own manifest record (only F2 records it today)."""
+    w = src.get("workers")
+    if isinstance(w, dict):
+        settings = json.load(open(path(w["json"]), encoding="utf-8"))
+        return settings[w.get("key", "workers")], f"`{os.path.basename(w['json'])}`"
+    if w is not None:
+        return w, "inputs file"
+    if stage.get("workers") is not None:
+        return stage["workers"], "`pipeline_manifest.json`"
+    raise ValueError(f"rate {name!r}: the run does not record the stage's workers; give \"workers\" "
+                     "(a number, or {\"json\": <settings file>, \"key\": \"workers\"})")
+
+
+def plural(n, word):
+    return f"{n} {word}{'s' if n != 1 else ''}"
 
 
 def rate(r, run=None):
@@ -49,12 +73,13 @@ def rate(r, run=None):
     src = r.get("from_run")
     if src is None:  # typed in, with its source
         x["tokens_per_core_s"] = r["tokens"] / (r["seconds"] * r["cores"])
-        x["formula"] = f"{r['tokens']:,} tokens / ({r['seconds']:,} s x {r['cores']} core{'s' if r['cores'] != 1 else ''})"
+        x["formula"] = f"{r['tokens']:,} tokens / ({r['seconds']:,} s x {plural(r['cores'], 'core')})"
         return x
     if run is None:
         raise ValueError(f"rate {r['stage']!r} is from_run, but the inputs name no run")
     stage = run["stages"][src["stage"]]
-    files = run["spec"]
+    files, vcpus = run["spec"], run.get("vcpus")
+    wall = stage.get("wall_seconds", stage.get("seconds"))
     if src.get("busy_seconds") == "f2_part_seconds":  # summed per-part worker time: the CPU the stage really used
         split = src.get("split", "train")
         rows = run["f2_parts"]
@@ -63,20 +88,39 @@ def rate(r, run=None):
         x["tokens_per_core_s"] = tokens / busy
         x["formula"] = (f"{tokens:,} {split} shard tokens / {busy:,.1f} worker-seconds ({split} parts of "
                         f"`{os.path.basename(files['f2_part_seconds'])}`)")
-        workers, wall = stage["workers"], stage["wall_seconds"]
+        workers, _ = workers_of(src, stage, r["stage"])
         all_busy = sum(float(p["seconds"]) for p in rows)
         x["efficiency"] = all_busy / (workers * wall)
         x["efficiency_formula"] = (f"{all_busy:,.1f} worker-seconds (all parts) / ({workers} workers x {wall:,.1f} s wall, "
                                    f"`pipeline_manifest.json` stage {src['stage']})")
-    else:  # the stage's own seconds x the cores it ran on
-        cores = src.get("workers", stage.get("workers"))
-        if cores is None:
-            raise ValueError(f"rate {r['stage']!r}: the run does not record the stage's workers; give \"workers\"")
+    elif src.get("busy_seconds") == "shard_parts":  # each part's writer seconds x the tokenizer threads it ran with
+        parts = run["shard_parts"]
+        if not parts:
+            raise ValueError(f"rate {r['stage']!r}: the run's shards_summary.json has no per-part seconds (before #823)")
+        workers, wsrc = workers_of(src, stage, r["stage"])
+        threads = src.get("threads_per_writer") or (max(1, vcpus // workers) if vcpus else None)
+        if threads is None:
+            raise ValueError(f"rate {r['stage']!r}: give threads_per_writer, or the run's vcpus (run_shards.py sets "
+                             "RAYON_NUM_THREADS to cores / workers)")
+        busy = sum(p["seconds"] for p in parts) * threads
+        tokens = sum(p["tokens"] for p in parts)
+        x["tokens_per_core_s"] = tokens / busy
+        x["formula"] = (f"{tokens:,} shard tokens / ({sum(p['seconds'] for p in parts):,.1f} writer-seconds over "
+                        f"{len(parts)} parts x {plural(threads, 'thread')} each) (`shards_summary.json`; "
+                        f"{workers} writers from {wsrc})")
+        if vcpus:
+            x["efficiency"] = busy / (vcpus * wall)
+            x["efficiency_formula"] = (f"{busy:,.1f} core-seconds / ({vcpus} vCPUs x {wall:,.1f} s wall, "
+                                       f"`pipeline_manifest.json` stage {src['stage']})")
+    else:  # the stage's own seconds x the cores it ran on (workers, at most the machine's vCPUs)
+        workers, wsrc = workers_of(src, stage, r["stage"])
+        cores = min(workers, vcpus) if vcpus else workers
         seconds = stage.get("seconds", stage.get("wall_seconds"))
         tokens = run["tokens"]["train"] + run["tokens"]["validation"]
         x["tokens_per_core_s"] = tokens / (seconds * cores)
-        x["formula"] = (f"{tokens:,} shard tokens / ({seconds:,} s x {cores} core{'s' if cores != 1 else ''}) "
-                        f"(`pipeline_manifest.json` stage {src['stage']})")
+        capped = f", {workers} workers on {vcpus} vCPUs" if vcpus and workers > vcpus else ""
+        x["formula"] = (f"{tokens:,} shard tokens / ({seconds:,} s x {plural(cores, 'core')}) (`pipeline_manifest.json` "
+                        f"stage {src['stage']}; workers from {wsrc}{capped})")
     x["source"] = f"{run['spec']['label']}: " + r.get("source", "")
     x["machine"] = r.get("machine", run["spec"].get("machine", ""))
     return x

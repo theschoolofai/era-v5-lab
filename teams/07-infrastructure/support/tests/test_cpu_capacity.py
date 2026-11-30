@@ -87,6 +87,38 @@ def test_measured_efficiency_row(tmp_path):
         a["hours_on"]["2"] + b["hours_on"]["2"] + f2["hours_on"]["2"] / eff)
 
 
+def test_minhash_and_shard_stage_from_a_run(tmp_path):
+    """Workers from a settings file, capped at the machine's vCPUs; shard writers' per-part seconds x their threads."""
+    spec = run_files(tmp_path)
+    m = json.loads((tmp_path / "m.json").read_text())
+    m["stages"] += [{"stage": "overlap", "seconds": 6.0}, {"stage": "shards", "seconds": 5.0}]
+    (tmp_path / "m.json").write_text(json.dumps(m))
+    s = json.loads((tmp_path / "s.json").read_text())
+    s["parts"]["train/a/p.parquet"]["seconds"] = 3.0         # per-part writer seconds (shards_summary.json since #823)
+    s["parts"]["heldout/a/p.parquet"]["seconds"] = 1.0
+    (tmp_path / "s.json").write_text(json.dumps(s))
+    (tmp_path / "minhash.json").write_text(json.dumps({"workers": 16}))
+    spec["vcpus"] = 8
+    run = cc.load_run(spec)
+    minhash = cc.rate({"stage": "MinHash", "input": "cleaned", "source": "s",
+                       "from_run": {"stage": "overlap", "workers": {"json": str(tmp_path / "minhash.json")}}}, run)
+    assert minhash["tokens_per_core_s"] == pytest.approx(1200 / (6.0 * 8))  # 16 workers on 8 vCPUs: 8 cores
+    assert "16 workers on 8 vCPUs" in minhash["formula"]
+    shards = cc.rate({"stage": "tokenize", "input": "cleaned", "source": "s",
+                      "from_run": {"stage": "shards", "busy_seconds": "shard_parts", "workers": 4}}, run)
+    assert shards["tokens_per_core_s"] == pytest.approx(1200 / ((3.0 + 1.0) * 2))  # 8 vCPUs / 4 writers = 2 threads
+    assert shards["efficiency"] == pytest.approx(8.0 / (8 * 5.0))
+    no_seconds = {**spec, "shards_summary": str(tmp_path / "plain.json")}
+    (tmp_path / "plain.json").write_text(json.dumps({"parts": {"train/a/p.parquet": {"status": "written", "tokens": 5}}}))
+    with pytest.raises(ValueError):                           # a summary from before #823 has no per-part seconds
+        cc.rate({"stage": "t", "from_run": {"stage": "shards", "busy_seconds": "shard_parts", "workers": 1}},
+                cc.load_run(no_seconds))
+    del spec["vcpus"]
+    with pytest.raises(ValueError):                           # threads unknown: no vcpus and none given
+        cc.rate({"stage": "t", "from_run": {"stage": "shards", "busy_seconds": "shard_parts", "workers": 4}},
+                cc.load_run(spec))
+
+
 def test_committed_inputs_run_and_give_back_the_run():
     """The shared inputs file runs, and the sample-v0 scenario gives back the run's own clean and F2 seconds."""
     data = json.load(open(cc.DEFAULT_INPUTS))

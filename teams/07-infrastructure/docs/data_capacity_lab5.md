@@ -41,7 +41,7 @@ files and the script reads the number from them (section 3); it holds by hand on
 | Training rate | measured in dry run 2: **dry run 2 shape, not the production model** (176M parameters, 1 GPU, 8 rows x 2,048 positions a step, rows right-padded) | `teams/05-architecture/results/dryrun2-1234/` `metrics.jsonl`, `summary.json`, `manifest.json`; TSAI's instruction, 29 Nov |
 | Token budget | Stage 1: 20T tokens. The run time is not set, so read rates are given per D days | TSAI (Stage 1 budget, stated in #959) |
 | CPU stage rates | 5 stages, p1536 tokens per core-second (section 3.1) | Team 1: rehearsal (19 Nov), #898, MinHash sample run (23 Nov), #935, #1010 |
-| Team 1's tokens/s number (named in the Lab 5 brief) | **406K tokens/s per core** for tokenizing and writing shards | #1010 (open) |
+| Team 1's tokens/s number (named in the Lab 5 brief) | **406K tokens/s per core** for tokenizing and writing shards | #1010 |
 | Node | 8 GPUs; CPU boxes of 32 vCPU (the rehearsal pod) and 128 vCPU (an example) | Lab 5 brief (1 node, 8 GPUs); the main node's CPU count is not known yet (asked of TSAI) |
 | Download size | 11.37 TB stored (compressed), 35 datasets | #959 `dataset_list.csv` `stored_bytes`; Nemotron-CC synthetic has no size |
 | Bandwidth | 1 and 10 Gbit/s | assumptions; the node's is not known yet |
@@ -165,18 +165,21 @@ Where a Team 1 run measured a stage, the script reads its rate from the run's ow
 (the inputs file names the run). Today the run is the sample v0 rehearsal, which measured clean and F2. Its overlap
 stage was the older all-pairs version and its shard stage ran one writer on the tokenizer's own threads, so MinHash and
 tokenizing come from Team 1's separate runs, typed into the inputs file with their sources; exact hashing too, as #898
-did not commit its run files. Tests: `python -m pytest -q teams/07-infrastructure/support/tests/test_cpu_capacity.py`
-(5 passed).
+did not commit its run files. The script can already read MinHash (overlap seconds x its workers, from the settings
+file the run names) and the shard stage (each part's writer seconds x its tokenizer threads, from `shards_summary.json`)
+from corpus-v1's files; the inputs file holds the entries to switch to. A run's manifest records the worker count only
+for F2, so the other stages' workers come from the run's settings, capped at the machine's vCPUs. Tests:
+`python -m pytest -q teams/07-infrastructure/support/tests/test_cpu_capacity.py` (6 passed).
 
 ### 3.1 Measured rates (p1536 tokens per core-second)
 
 | Stage | Tokens/s per core | Formula | Machine | Source |
 |---|---:|---|---|---|
-| clean | 790,197 | 1,132,509,915 shard tokens / (1,433.2 s x 1 core) (`pipeline_manifest.json` stage clean) | rehearsal pod, 32 vCPU, Linux | sample v0 rehearsal, 19 Nov: clean stage seconds |
+| clean | 790,197 | 1,132,509,915 shard tokens / (1,433.2 s x 1 core) (`pipeline_manifest.json` stage clean; 1 worker from the inputs file) | rehearsal pod, 32 vCPU, Linux | sample v0 rehearsal, 19 Nov: clean stage seconds |
 | exact-hash dedup (B3) | 13,319,641 | 11,987,677 tokens / (0.9 s x 1 core) | Apple M4, 10 cores | #898, 1% slice README (hash-only overlap 0.9 s) |
 | MinHash near-dup overlap | 238,323 | 1,132,509,915 tokens / (2,376 s x 2 cores) | Linux, 2 cores | MinHash sample run README and log (first full run: 39.6 min on 2 cores, 1,395,320 documents) |
 | F2 benchmark-overlap check | 104,846 | 1,132,509,915 train shard tokens / 10,801.7 worker-seconds (train parts of `f2_part_seconds.csv`) | rehearsal pod, 32 vCPU, Linux | sample v0 rehearsal, 19 Nov; #935 reads the same files |
-| tokenize + write shards | 406,146 | 568,766,305 tokens / (116.7 s x 12 cores) | Apple M3 Pro, 12 cores | #1010 (open), B5 README (runs 1 and 2, `--workers 12`, `RAYON_NUM_THREADS=1`) |
+| tokenize + write shards | 406,146 | 568,766,305 tokens / (116.7 s x 12 cores) | Apple M3 Pro, 12 cores | #1010, B5 README (runs 1 and 2, `--workers 12`, `RAYON_NUM_THREADS=1`) |
 
 Caveats per rate:
 
@@ -371,12 +374,16 @@ CPU and download:
 
 Cost:
 
-12. **The B200 looks dearer only because of its price.** Both GPUs get dry run 2's rate (its GPU is not named), so they
-    differ only by price. A B200 does more work per hour; comparing the two needs a rate measured on each.
+12. **The B200 looks dearer only because both GPUs get the same rate.** Dry run 2's GPU is not named, so both get its
+    rate and differ only by price. Per peak FLOP they are close: dense bf16 is 2,250 TFLOP/s per B200 (NVIDIA's HGX page,
+    https://www.nvidia.com/en-us/data-center/hgx/: 36 PFLOPS for 8 GPUs, sparse; "Dense is ½ sparse spec shown") against
+    989.5 per H100 SXM, 2.27x, while its price is 2.25x on demand and 1.87x on spot. At the same efficiency, a token would
+    cost about the same on demand and about 18% less on a B200 on spot. Comparing the two properly needs a rate measured
+    on each.
 13. **The rate, not the price, is the big unknown.** Dry run 2 ran at about 6 x 176M parameters x 4,178 positions/s =
-    4.4 TFLOP/s, about 0.45% of an H100's dense bf16 peak (989 TFLOP/s; NVIDIA's H100 datasheet gives 1,979 with
-    sparsity). A production-shape run should be far more efficient per token, so these costs are an upper bound for a
-    model of this size.
+    4.4 TFLOP/s, about 0.45% of an H100 SXM's dense bf16 peak: 989.5 TFLOP/s, half the 1,979 "with sparsity" on NVIDIA's
+    H100 page (https://www.nvidia.com/en-us/data-center/h100/, read 30 Nov 2026). A production-shape run should be far
+    more efficient per token, so these costs are an upper bound for a model of this size.
 14. **Spot stays cheaper unless reclaimed more than about 5 times an hour** (H100; 7.8 for the B200). Hardware failures
     are far rarer (one per node every 1,240 to 6,335 hours, #900). What spot really costs is calendar time waiting for
     capacity, and a save that must finish within the notice (the `--signal` work in #950).
@@ -397,8 +404,9 @@ Two choices differ enough to change the results:
 When corpus-v1's files are in the repository (TSAI posts the download path and manifests):
 - In `data_capacity_inputs.json`, point `shards.summary` at its `shards_summary.json` and rerun `shard_storage.py`:
   section 2 gets the real shard count, storage and validation column. Replace the reported numbers in 2.1 and 3.3.
-- Point `cpu.run` at its `pipeline_manifest.json` and `shards_summary.json`, and move MinHash and tokenizing to
-  `from_run`: every CPU rate then comes from one Linux run (finding 10). Read the worker counts from its run config.
+- Point `cpu.run` at its `pipeline_manifest.json` and `shards_summary.json`, and set its `vcpus` and F2's per-part
+  seconds file. For MinHash and tokenizing, replace the typed-in rate with the `_from_run_for_corpus_v1` entry beside it,
+  with the worker counts from its run config (asked of TSAI). Every CPU rate then comes from one Linux run (finding 10).
 - Measure the files the summary does not cover (`du` on the shard folder) and add them to the storage table.
 
 Other:
