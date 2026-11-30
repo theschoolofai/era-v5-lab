@@ -42,8 +42,8 @@ def test_restart_cost_and_spot_breakeven():
     assert od["node_hour"] == 32 and od["unplanned"] == pytest.approx(16) and od["planned"] == pytest.approx(8)
     assert spot["unplanned"] == pytest.approx(8)
     b = p["breakeven"][0]
-    # spot at half price: one extra node-hour of restarts per node-hour of work evens it out
-    assert b["ratio"] == 0.5 and b["unplanned_per_h"] == pytest.approx(2.0) and b["planned_per_h"] == pytest.approx(4.0)
+    # spot at half price: it evens out when restarts take half of each clock hour (1 x 0.5 node-h, or 2 x 0.25)
+    assert b["ratio"] == 0.5 and b["unplanned_per_h"] == pytest.approx(1.0) and b["planned_per_h"] == pytest.approx(2.0)
 
 
 def test_committed_inputs_name_a_source_and_date_for_every_price():

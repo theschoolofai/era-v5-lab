@@ -4,7 +4,7 @@
     "name": "Full supply",
     "raw_tokens": 7229700000000,
     "cleaned_tokens": 7080800000000,
-    "source": "#959 draft at 43854e40: 7,229.7B raw unique p1536 tokens (all 38 packs, Indic included) x 0.9794 cleaned"
+    "source": "#959 draft, supply_by_part.md: 7,229.7B raw unique p1536 tokens (all 38 packs, Indic included) x 0.9794 cleaned; the same at 43854e40 and at its head a09850ca (30 Nov)"
   },
   "node": {
     "gpus": 8,
@@ -73,7 +73,7 @@
           "workers_key": "workers"
         },
         "source": "MinHash overlap summary (settings dedup/minhash_overlap_partial.json, run_production.json)",
-        "caveats": "per worker: 16 workers, and the machine's vCPU count is not in the returned files. With fewer than 16 vCPUs the rate per core is higher and the core-hours below are an upper bound. The signature step took 5,254 of the 5,640 s."
+        "caveats": "per worker: 16 workers, and the machine's vCPU count is not in the returned files (the job request asked for 32). With fewer than 16 vCPUs the rate per core is higher. The signature step took 5,254 of the 5,640 s; corpus-v1 ran without #807's row ranges, which #1083 estimates would bring signing to about 2,900 s (not measured)."
       },
       {
         "stage": "F2 benchmark-overlap check",
@@ -102,12 +102,20 @@
       },
       {
         "name": "Full supply, all 38 packs",
-        "from_supply": true
+        "from_supply": true,
+        "not_as_built": [
+          "MinHash near-dup overlap"
+        ],
+        "not_as_built_reason": "MinHash's main process holds every signature in one machine's memory: 11.25 GiB on corpus-v1, about 23 TB at the full supply if it grows linearly (finding 8). A sharded main pass is not built."
       }
     ],
     "download": {
       "stored_bytes": 11370000000000,
-      "source": "#959 draft at 43854e40, dataset_list.csv: stored_bytes of the 35 counted rows with a size; Nemotron-CC synthetic (1,900B tokens, card count) has none",
+      "source": "#959 draft, dataset_list.csv: stored_bytes of the 35 counted rows with a size (same at 43854e40 and a09850ca)",
+      "text_bytes": 24430000000000,
+      "text_source": "#959 dataset_list.csv text_bytes of the same 35 rows",
+      "unsized_tokens": 1900000000000,
+      "unsized_source": "Nemotron-CC synthetic, a card count in #959 with no stored or text size",
       "bandwidths_gbit_s": [
         1,
         10

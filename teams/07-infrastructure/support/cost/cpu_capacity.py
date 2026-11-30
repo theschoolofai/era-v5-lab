@@ -148,7 +148,8 @@ def plan(inputs, run=None):
     cpu, supply, boxes = inputs["cpu"], inputs["supply"], inputs["node"]["boxes_vcpu"]
     rates = [rate(r, run) for r in cpu["rates"]]
     scenarios = []
-    for s in cpu["scenarios"]:
+    for spec in cpu["scenarios"]:
+        s = spec
         if s.get("from_run"):
             t = run["tokens"]["train"] + run["tokens"]["validation"]
             s = {"name": s["name"], "raw": t, "cleaned": t, "source": f"{run['spec']['label']}: shard tokens"}
@@ -165,12 +166,26 @@ def plan(inputs, run=None):
         total = sum(x["core_hours"] for x in stages)
         # best case for every stage, except those with a measured pool efficiency
         measured = {str(b): sum(x.get("hours_on_measured", x["hours_on"])[str(b)] for x in stages) for b in boxes}
-        scenarios.append({"name": s["name"], "source": s.get("source", ""), "stages": stages, "core_hours": total,
-                          "hours_on": {str(b): total / b for b in boxes}, "hours_on_with_measured": measured})
+        sc = {"name": s["name"], "source": s.get("source", ""), "stages": stages, "core_hours": total,
+              "hours_on": {str(b): total / b for b in boxes}, "hours_on_with_measured": measured}
+        left_out = spec.get("not_as_built", [])  # stages that, as built, do not run at this size (with the reason)
+        if left_out:
+            unknown = set(left_out) - {x["stage"] for x in stages}
+            if unknown:
+                raise ValueError(f"scenario {s['name']!r}: not_as_built names no rate: {sorted(unknown)}")
+            rest = sum(x["core_hours"] for x in stages if x["stage"] not in left_out)
+            sc.update(not_as_built=left_out, not_as_built_reason=spec.get("not_as_built_reason", ""),
+                      core_hours_as_built=rest, hours_on_as_built={str(b): rest / b for b in boxes})
+        scenarios.append(sc)
     out = {"rates": rates, "scenarios": scenarios, "boxes_vcpu": boxes}
     d = cpu.get("download")
     if d:
-        out["download"] = {**d, "hours_at": {str(g): d["stored_bytes"] * 8 / (g * 1e9) / 3600 for g in d["bandwidths_gbit_s"]}}
+        hours = lambda b: {str(g): b * 8 / (g * 1e9) / 3600 for g in d["bandwidths_gbit_s"]}
+        out["download"] = {**d, "hours_at": hours(d["stored_bytes"])}
+        if d.get("unsized_tokens"):  # datasets with no stored size: estimate them at the sized ones' bytes per token
+            share = 1 - d["unsized_tokens"] / supply["raw_tokens"]
+            est = d["stored_bytes"] / share
+            out["download"].update(sized_token_share=share, all_bytes_estimate=est, hours_at_all_estimate=hours(est))
     return out
 
 
@@ -199,22 +214,38 @@ def report(p):
                          + " | ".join(fmt_h(x["hours_on"][str(b)]) for b in boxes) + " |")
         lines.append(f"| **Total** | | **{fmt_h(s['core_hours'])}** | "
                      + " | ".join(f"**{fmt_h(s['hours_on'][str(b)])}** ({s['hours_on'][str(b)] / 24:,.1f} days)" for b in boxes) + " |")
+        if s.get("not_as_built"):  # the plan's scenario, which carries it
+            lines.append(f"| Total without {', '.join(s['not_as_built'])} | | {fmt_h(s['core_hours_as_built'])} | "
+                         + " | ".join(f"{fmt_h(s['hours_on_as_built'][str(b)])} "
+                                      f"({s['hours_on_as_built'][str(b)] / 24:,.1f} days)" for b in boxes) + " |")
         if pooled:
             names = ", ".join(r["stage"] for r in pooled)
             lines.append(f"| Total with {names} at its measured efficiency | | | "
                          + " | ".join(f"{fmt_h(s['hours_on_with_measured'][str(b)])} "
                                       f"({s['hours_on_with_measured'][str(b)] / 24:,.1f} days)" for b in boxes) + " |")
         lines.append("")
-    lines += ["Core-hours = tokens / (tokens per core-second x 3,600). Hours on a box = core-hours / its vCPUs, with every "
+        if s.get("not_as_built"):
+            lines += [f"Not as built at this size: {s['not_as_built_reason']}", ""]
+    lines += ["Core-hours = tokens / (tokens per core-second x 3,600): a linear estimate at the measured rates, not a "
+              "bound. Hours on a box = core-hours / its vCPUs, with every "
               "core working at the measured rate. A rate measured over a run's wall clock already includes the idle time "
               "it had (its pool's tail, workers waiting); a rate measured per busy core does not, so for those stages the "
               "hours are a lower bound.", ""]
     d = p.get("download")
     if d:
         lines += ["### Download", "",
-                  f"Stored (compressed) bytes: {d['stored_bytes'] / 1e12:,.2f} TB. Source: {d['source']}.", "",
-                  "| Bandwidth | Hours | Days |", "|---|---:|---:|"]
-        lines += [f"| {g} Gbit/s | {fmt_h(h)} | {h / 24:,.1f} |" for g, h in d["hours_at"].items()]
+                  f"Stored (compressed) bytes: {d['stored_bytes'] / 1e12:,.2f} TB. Source: {d['source']}."]
+        if d.get("text_bytes"):
+            lines.append(f"Uncompressed text of the same datasets: {d['text_bytes'] / 1e12:,.2f} TB ({d['text_source']}).")
+        est = "all_bytes_estimate" in d
+        if est:
+            lines.append(f"These are the sized datasets only, {d['sized_token_share']:.0%} of the supply's raw tokens; "
+                         f"{d['unsized_tokens'] / 1e9:,.0f}B tokens have no size ({d['unsized_source']}). If they "
+                         f"compress like the rest, all datasets are about {d['all_bytes_estimate'] / 1e12:,.1f} TB.")
+        lines += ["", "| Bandwidth | Hours, sized datasets | Days |" + (" Hours, all (estimate) |" if est else ""),
+                  "|---|---:|---:|" + ("---:|" if est else "")]
+        lines += [f"| {g} Gbit/s | {fmt_h(h)} | {h / 24:,.1f} |"
+                  + (f" {fmt_h(d['hours_at_all_estimate'][g])} |" if est else "") for g, h in d["hours_at"].items()]
         lines += ["", "Hours = bytes x 8 / bandwidth. Bandwidths are assumptions; the node's is not known yet. "
                   "Download uses little CPU; its cost is network time and disk.", ""]
     return "\n".join(lines)

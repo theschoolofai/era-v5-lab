@@ -10,6 +10,13 @@ sys.path[:0] = [os.path.join(HERE, ".."), os.path.join(HERE, "..", "..")]
 from cost import cpu_capacity as cc  # noqa: E402
 
 
+# corpus-v1's returned files reach main with Team 1's results PR (#1106); until then these tests are skipped, not failed
+CORPUS_V1 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "01-data-a", "jobs", "results",
+                         "2026-11-19-first-training", "shards_summary.json")
+needs_corpus_v1 = pytest.mark.skipif(not os.path.exists(CORPUS_V1),
+                                     reason="corpus-v1's returned files are not in the repository yet (Team 1, #1106)")
+
+
 def inputs():
     return {"supply": {"name": "S", "raw_tokens": 3600 * 3600, "cleaned_tokens": 3600 * 7200, "source": "s"},
             "node": {"gpus": 8, "boxes_vcpu": [2, 4]},
@@ -48,6 +55,23 @@ def test_rate_and_core_hours():
     sup = p["scenarios"][1]                                                       # from the supply section
     assert [x["tokens"] for x in sup["stages"]] == [3600 * 3600, 3600 * 7200]
     assert p["download"]["hours_at"]["1"] == pytest.approx(1.0)                  # 450 GB x 8 / 1 Gbit/s = 3,600 s
+
+
+def test_total_as_built_and_unsized_download():
+    """A stage that does not run as built at a scenario's size is left out of a second total; datasets with no size
+    are estimated at the sized ones' bytes per token."""
+    data = inputs()
+    data["cpu"]["scenarios"][1].update(not_as_built=["a"], not_as_built_reason="r")
+    data["cpu"]["download"].update(unsized_tokens=3600 * 900, unsized_source="s")  # a quarter of the raw tokens
+    p = cc.plan(data)
+    sup = p["scenarios"][1]
+    assert sup["core_hours_as_built"] == pytest.approx(sup["core_hours"] - sup["stages"][0]["core_hours"])
+    assert p["download"]["sized_token_share"] == pytest.approx(0.75)
+    assert p["download"]["hours_at_all_estimate"]["1"] == pytest.approx(4 / 3)
+    assert "| Total without a |" in cc.report(p)
+    data["cpu"]["scenarios"][1]["not_as_built"] = ["nope"]
+    with pytest.raises(ValueError):
+        cc.plan(data)
 
 
 def test_rates_from_a_run(tmp_path):
@@ -119,6 +143,7 @@ def test_minhash_and_shard_stage_from_a_run(tmp_path):
                 cc.load_run(spec))
 
 
+@needs_corpus_v1
 def test_committed_inputs_run_and_give_back_the_run():
     """The shared inputs file runs on corpus-v1's returned files, and its corpus-v1 scenario gives back the run's own
     worker-seconds: clean and MinHash from their summaries, F2 from the manifest."""

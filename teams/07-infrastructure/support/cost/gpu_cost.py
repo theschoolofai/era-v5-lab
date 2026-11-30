@@ -8,7 +8,7 @@ than on-demand until reclaims come often enough to eat the saving: the break-eve
     python teams/07-infrastructure/support/cost/gpu_cost.py [--inputs <file>] [--json out.json]
 
     cost per million tokens = price per GPU-hour x 1,000,000 / (tokens per second per GPU x 3,600)
-    break-even restarts per hour = (on-demand price / spot price - 1) / node-hours per restart
+    break-even restarts per clock hour = (1 - spot price / on-demand price) / node-hours per restart
 
 Prices and their sources live in the shared inputs file (data_capacity_inputs.json). Only the stdlib is used.
 """
@@ -47,10 +47,13 @@ def plan(inputs, dryrun):
                              "unplanned": r["unplanned_node_hours"] * gpus * price,
                              "planned": r["planned_node_hours"] * gpus * price})
         ratio = p["spot"] / p["on_demand"]
-        saving = p["on_demand"] / p["spot"] - 1
+        # r restarts per clock hour lose r x h of each node-hour, so a useful hour on spot costs spot / (1 - r x h);
+        # it equals on-demand at r = (1 - spot / on-demand) / h. Counted per useful hour instead, it is
+        # (on-demand / spot - 1) / h, which is higher; per clock hour is what a reclaim rate is quoted in.
+        lost = 1 - ratio
         breakeven.append({"gpu": p["gpu"], "ratio": ratio,
-                          "unplanned_per_h": saving / g["restart"]["unplanned_node_hours"],
-                          "planned_per_h": saving / g["restart"]["planned_node_hours"]})
+                          "unplanned_per_h": lost / g["restart"]["unplanned_node_hours"],
+                          "planned_per_h": lost / g["restart"]["planned_node_hours"]})
     return {"gpus_per_node": gpus, "prices": g["prices"], "cross_check": g.get("cross_check", []),
             "restart": g["restart"], "rates": rates, "dryrun_steps": dryrun["steps"],
             "scored_share": dryrun["scored_share"], "cost": rows, "restarts": restarts, "breakeven": breakeven}
@@ -99,13 +102,14 @@ def report(p):
               f"{money(x['planned'])} |" for x in p["restarts"]]
     lines += ["", f"Restart cost = node-hours x {g} GPUs x price per GPU-hour. Node-hours: {rs['source']}.", "",
               "### When spot stops being cheaper", "",
-              "| GPU | Spot / on-demand | Break-even unplanned restarts per hour | Break-even planned stops per hour |",
+              "| GPU | Spot / on-demand | Break-even unplanned restarts per clock hour | Break-even planned stops per clock hour |",
               "|---|---:|---:|---:|"]
     lines += [f"| {x['gpu']} | {x['ratio']:.0%} | {x['unplanned_per_h']:,.1f} | {x['planned_per_h']:,.1f} |"
               for x in p["breakeven"]]
-    lines += ["", "Break-even restarts per hour = (on-demand price / spot price - 1) / node-hours per restart: below "
-              "it, spot plus its restarts costs less than on-demand. Calendar time lost waiting for a spot node is not "
-              "in node-hours.", ""]
+    lines += ["", "Break-even restarts per clock hour = (1 - spot price / on-demand price) / node-hours per restart: "
+              "below it, spot plus its restarts costs less per useful hour than on-demand. (r restarts an hour leave "
+              "1 - r x node-hours of useful work, so a useful hour on spot costs spot / (1 - r x node-hours).) "
+              "Calendar time lost waiting for a spot node is not in node-hours.", ""]
     return "\n".join(lines)
 
 
