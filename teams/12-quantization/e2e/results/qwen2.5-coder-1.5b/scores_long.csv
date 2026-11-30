@@ -1,0 +1,11 @@
+format,task,n,score,seconds,s_per_item,truncated,guard,ship_table
+Q4_K_M,mmlu,14042,51.5,1572.4,0.112,0,default,True
+Q4_K_M,arc_challenge,1172,38.7,258.6,0.221,0,default,True
+Q5_K_M,mmlu,14042,52.2,1574.3,0.112,0,default,True
+Q5_K_M,arc_challenge,1172,39.9,262.0,0.224,0,default,True
+Q6_K,mmlu,14042,52.7,1600.6,0.114,0,default,True
+Q6_K,arc_challenge,1172,39.2,265.7,0.227,0,default,True
+Q8_0,mmlu,14042,53.0,1624.7,0.116,0,default,True
+Q8_0,arc_challenge,1172,40.1,266.9,0.228,0,default,True
+bf16,mmlu,14042,53.0,3270.1,0.233,0,default,True
+bf16,arc_challenge,1172,39.7,418.6,0.357,0,default,True
