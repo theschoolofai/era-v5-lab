@@ -1,18 +1,28 @@
 # Growth strategy (design task 3): approach
 
-**Owner:** Udit Singhania. **Status:** earlier two-seed screening and trained-endpoint engineering recovery are complete within their recorded scope. The corrected four-stage shared-channel study is prepared; new GPU evidence is pending. Compliant full-budget comparisons and production readiness remain unproven.
+**Owner:** Udit Singhania. **Status:** earlier two-seed screening and trained-endpoint engineering recovery are complete within their recorded scope. The corrected four-stage shared-channel study has recorded two-seed GPU qualification; current background training results are pending. Compliant full-budget comparisons and production readiness remain unproven.
 **Due:** Wed 2 Dec 2026, 07:00 IST; 70% checkpoint Mon 30 Nov.
 
-## Current follow-up (29 November)
+## Current follow-up (30 November)
 
 [Four-stage shared-channel study and evidence status](FOUR_STAGE_SHARED_CHANNEL_STUDY.md)
 is the current plan: 52.63M dense -> 52.67M MoE -> 62.91M depth-grown -> 92.46M
 expanded. Fixed versus training-domain-selected dense shared channels branch before
 depth growth, then split into A/C and B/D for ordinary versus family-protected
-#892 sampling. Warm-up is common. Corrected GPU qualification and overnight
+#892 sampling. Warm-up is common. Corrected GPU qualification records20 continuations and12 new-transition kill/resume proofs; current background training
 findings are pending; an 11-hour screening target does not satisfy the per-step
 100M-500M-token requirement. The candidate training code is isolated and is not
 integrated by this documentation-only update. Earlier follow-up shapes are superseded.
+
+## Preparation and evidence boundaries
+
+- [LR reset/re-warm handoff](LR_RESET_HANDOFF.md): verified earlier52.67M matched pair; effects differ across seeds. Reproduce with `audit_lr_reset_evidence.py`.
+- [Reconciled status](STATUS_RECONCILIATION.md) and [state-transfer history](STAGE_STATE.md): historical blockers remain labelled; candidate training code is not integrated by this preparation commit.
+- [Target-path calculations](target_planning/TARGET_GROWTH_PATHS.md) and [hold points](TARGET_PLAN_HOLD_POINTS.md):#906 source approval is withdrawn; all paths and DP8/EP8 memory figures are proposals/estimates.
+- [Results template](RESULTS_TEMPLATE.md): empty pending-output tables, not claimed results.
+- `analyze_growth_evidence.py EVIDENCE.zip --out NEW_DIRECTORY` exports metrics/comparisons/routing and optional plots; use `--no-plots` for stdlib-only audit. `test_preparation_tools.py` tests control/partial-run rejection and target arithmetic.
+
+The current2.75M-target continuations remain below100M-500M per growth step. Direct GPU/core idle time is not measured; batch-fetch time or wall-minus-step must not be called idle time.
 
 ## Results at a glance
 

@@ -1,3 +1,17 @@
+# Current status and historical state-transfer note
+
+The original note below is historical. Its optimizer-grouping blocker and statement that CUDA replay is unverified are superseded by later bounded evidence. They must not be read as the current status.
+
+- Historical initial mechanics: tiny CPU conversion/migration/checkpoint tests described below.
+- Earlier trained screen:24 receipts, two seeds, short budgets; its expanded115.69M model is outside the size band. The re-warm pair itself is52.67M and has mixed results.
+- Corrected shared-channel candidate:52.63M->52.67M->62.91M->92.46M. Two-seed GPU qualification records20 continuations and12 new-transition SIGKILL proofs. These are engineering results, not trained-endpoint or distributed certification.
+- Current background2.75M-per-continuation study: running as reported by the owner; outputs not yet received. Lost interactive output is not counted as completed evidence.
+- Shared all 2D Muon/1D AdamW grouping is in the tested candidate; the old embedding-AdamW mismatch is historical. New changes cannot be assumed covered by prior tests.
+- Same-machine checkpoint replay is different from surviving deletion of a temporary Kaggle session. Background execution/version outputs do not constitute off-machine mid-run checkpoint backup.
+- Target paths remain provisional because #906 approval was withdrawn. Token-budget compliance, distributed fit, idle instrumentation and current trained results remain open.
+
+## Historical note retained for provenance
+
 # Optimizer transfer, stage checkpoints and recovery
 
 State-transfer and local checkpoint machinery are implemented and tested. **Native trainer integration and production training readiness are not yet established.** Checks use tiny synthetic CPU fixtures, with the unchanged lab model, Muon class, AdamW, sampler and atomic payload writer.

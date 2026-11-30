@@ -1,0 +1,246 @@
+{
+  "status": "RECORDED_CHECKS_PASS",
+  "seeds": [
+    {
+      "seed": 1234,
+      "runs": 10,
+      "proofs": [
+        {
+          "path": "qualification/1234/experts-fixed/kill-resume-proof.json",
+          "pass_all": true
+        },
+        {
+          "path": "qualification/1234/upcycle-informed/kill-resume-proof.json",
+          "pass_all": true
+        },
+        {
+          "path": "qualification/1234/depth-terminal-fixed/kill-resume-proof.json",
+          "pass_all": true
+        },
+        {
+          "path": "qualification/1234/depth-terminal-informed/kill-resume-proof.json",
+          "pass_all": true
+        },
+        {
+          "path": "qualification/1234/upcycle-fixed/kill-resume-proof.json",
+          "pass_all": true
+        },
+        {
+          "path": "qualification/1234/experts-informed/kill-resume-proof.json",
+          "pass_all": true
+        }
+      ],
+      "parameters": [
+        52671265,
+        62910241,
+        92462881
+      ],
+      "targets": 365810,
+      "minimum_step_targets_per_second": 1574.3446029319095,
+      "maximum_peak_allocated_gib": 9.785493850708008,
+      "full_evaluation_seconds": 118.73749086899988,
+      "runs_detail": [
+        {
+          "stage": "upcycle-fixed",
+          "arm": "A",
+          "rate": 1962.2,
+          "peak": 7.656191825866699,
+          "rows": 10
+        },
+        {
+          "stage": "depth-terminal-fixed",
+          "arm": "A",
+          "rate": 1780.9,
+          "peak": 8.476041316986084,
+          "rows": 10
+        },
+        {
+          "stage": "depth-interior-fixed",
+          "arm": "A",
+          "rate": 1775.7,
+          "peak": 8.476041316986084,
+          "rows": 10
+        },
+        {
+          "stage": "experts-fixed",
+          "arm": "A",
+          "rate": 1612.8,
+          "peak": 9.785493850708008,
+          "rows": 10
+        },
+        {
+          "stage": "experts-fixed",
+          "arm": "C",
+          "rate": 1576.6,
+          "peak": 9.785493850708008,
+          "rows": 10
+        },
+        {
+          "stage": "upcycle-informed",
+          "arm": "B",
+          "rate": 1953.2,
+          "peak": 7.656191825866699,
+          "rows": 10
+        },
+        {
+          "stage": "depth-terminal-informed",
+          "arm": "B",
+          "rate": 1770.3,
+          "peak": 8.476041316986084,
+          "rows": 10
+        },
+        {
+          "stage": "depth-interior-informed",
+          "arm": "B",
+          "rate": 1764.2,
+          "peak": 8.476041316986084,
+          "rows": 10
+        },
+        {
+          "stage": "experts-informed",
+          "arm": "B",
+          "rate": 1605.1,
+          "peak": 9.785493850708008,
+          "rows": 10
+        },
+        {
+          "stage": "experts-informed",
+          "arm": "D",
+          "rate": 1574.3,
+          "peak": 9.785493850708008,
+          "rows": 10
+        }
+      ],
+      "D_full_heldout_bpb_qualification_endpoint": 1.6740986739851909
+    },
+    {
+      "seed": 1235,
+      "runs": 10,
+      "proofs": [
+        {
+          "path": "qualification/1235/experts-fixed/kill-resume-proof.json",
+          "pass_all": true
+        },
+        {
+          "path": "qualification/1235/upcycle-informed/kill-resume-proof.json",
+          "pass_all": true
+        },
+        {
+          "path": "qualification/1235/depth-terminal-fixed/kill-resume-proof.json",
+          "pass_all": true
+        },
+        {
+          "path": "qualification/1235/depth-terminal-informed/kill-resume-proof.json",
+          "pass_all": true
+        },
+        {
+          "path": "qualification/1235/upcycle-fixed/kill-resume-proof.json",
+          "pass_all": true
+        },
+        {
+          "path": "qualification/1235/experts-informed/kill-resume-proof.json",
+          "pass_all": true
+        }
+      ],
+      "parameters": [
+        52671265,
+        62910241,
+        92462881
+      ],
+      "targets": 365606,
+      "minimum_step_targets_per_second": 1389.1787569146613,
+      "maximum_peak_allocated_gib": 9.780449867248535,
+      "full_evaluation_seconds": 119.09939748499983,
+      "runs_detail": [
+        {
+          "stage": "upcycle-fixed",
+          "arm": "A",
+          "rate": 1966.2,
+          "peak": 7.647342681884766,
+          "rows": 10
+        },
+        {
+          "stage": "depth-terminal-fixed",
+          "arm": "A",
+          "rate": 1734.1,
+          "peak": 8.479991912841797,
+          "rows": 10
+        },
+        {
+          "stage": "depth-interior-fixed",
+          "arm": "A",
+          "rate": 1672.1,
+          "peak": 8.479991912841797,
+          "rows": 10
+        },
+        {
+          "stage": "experts-fixed",
+          "arm": "A",
+          "rate": 1503.3,
+          "peak": 9.780449867248535,
+          "rows": 10
+        },
+        {
+          "stage": "experts-fixed",
+          "arm": "C",
+          "rate": 1414.0,
+          "peak": 9.780449867248535,
+          "rows": 10
+        },
+        {
+          "stage": "upcycle-informed",
+          "arm": "B",
+          "rate": 1931.0,
+          "peak": 7.647342681884766,
+          "rows": 10
+        },
+        {
+          "stage": "depth-terminal-informed",
+          "arm": "B",
+          "rate": 1681.4,
+          "peak": 8.479991912841797,
+          "rows": 10
+        },
+        {
+          "stage": "depth-interior-informed",
+          "arm": "B",
+          "rate": 1640.1,
+          "peak": 8.479991912841797,
+          "rows": 10
+        },
+        {
+          "stage": "experts-informed",
+          "arm": "B",
+          "rate": 1484.6,
+          "peak": 9.780449867248535,
+          "rows": 10
+        },
+        {
+          "stage": "experts-informed",
+          "arm": "D",
+          "rate": 1389.2,
+          "peak": 9.780449867248535,
+          "rows": 10
+        }
+      ],
+      "D_full_heldout_bpb_qualification_endpoint": 1.6939431935202178
+    }
+  ],
+  "planned_targets_per_continuation": 2750000,
+  "aggregate_planned_targets": 55000000,
+  "limit": "Recorded comparisons audited; tensor payloads not included in evidence ZIP",
+  "archived_code_manifest_files_verified": 115,
+  "missing_manifest_files": [],
+  "storage_budget": {
+    "policy": "Eight final full native checkpoints; twelve intermediate model-only checkpoints after all children finish; two retained active G7 snapshots; disk reserve3GiB",
+    "assumptions": "8bytes/parameter full model+Muon state;4bytes model-only;64MiB per snapshot overhead;4 additional full snapshot equivalents per worker for G7/cache/initializer; parent optimizer overlap; logs overhead covered by reserve",
+    "retained_gib": 9.420951470732689,
+    "transient_bound_gib": 6.87236650288105,
+    "reserve_gib": 3,
+    "required_free_gib": 19.29331797361374,
+    "working_output_cap_gib": 20,
+    "status": "CALCULATED_BOUND_NOT_MEASURED_LONG_RUN"
+  },
+  "overnight_execution_patch": "Model-only compaction after last child; exact-weight verification before deletion; fresh19.294GiB space gate; no model/optimizer/arm changes",
+  "source_zip_sha256": "839278524ec1ba775eb419578fc7573502b5d100f17c87bd0a5400f56a4fdbcf"
+}

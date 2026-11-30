@@ -1,12 +1,14 @@
 # Four-stage shared-channel study: current plan and evidence status
 
-Updated 29 November 2026. Owner: Udit Singhania, DT3. This supersedes earlier proposed follow-up shapes, not the completed original-screen evidence.
+Updated 30 November 2026. Owner: Udit Singhania, DT3. This supersedes earlier proposed follow-up shapes, not the completed original-screen evidence.
 
 ## Status
 
-The corrected candidate code, GPU qualification notebook and overnight notebook are prepared in an isolated checkout. Local conversion/mechanics and command-compiler checks pass. GPU qualification has been reported as running by the owner; its returned evidence has not yet been audited. No corrected-study GPU PASS, overnight completion, BPB ranking, or production readiness is claimed. Candidate trainer changes are not integrated into this PR by this documentation-only update.
+The corrected candidate code, GPU qualification notebook and overnight notebook are prepared in an isolated checkout. Local conversion/mechanics and command-compiler checks pass. Returned corrected GPU qualification evidence was audited: both seeds completed 10 continuations each and 6 new-transition kill/resume proofs each; complete held-out timing is 118.7/119.1 seconds. These are engineering checks, not overnight quality results. Current background 2.75M-target training outputs are pending. No overnight completion, BPB ranking or production readiness is claimed. Candidate trainer changes are not integrated into this PR by this documentation-only update.
 
 The earlier 84.57M MoE-parent qualification and held-out timing concern a different architecture and initialization. They do not qualify this corrected study. Full-width-shared and warm-up-based replacement proposals are superseded. The archived original screen remains reproducible and unchanged.
+
+Recorded qualification scope and source ledger:[evidence/shared-qualification-v1](evidence/shared-qualification-v1/README.md). The full frozen candidate trainer and tensor payloads remain outside this preparation commit; reproduction of the GPU comparisons is not claimed from this PR alone.
 
 ## Research questions and branches
 
@@ -47,16 +49,19 @@ Depth maps (zero-based) are terminal [0,1,2,3,4,5,6,7,6,7] and interior diagnost
 
 ## Qualification and overnight limits
 
-Qualification trains approximately 32k targets per continuation with 16 held-out documents for debug checks. It performs GPU SIGKILL/resume comparisons at the new transition kinds, verifies strict state/optimizer/RNG/loader transfer, and then times one complete official held-out evaluation on the corrected D endpoint for each seed. The existing dense-source recovery evidence stays separately scoped. Qualification outputs must be returned and checked before describing the corrected study as qualified.
+The original interactive run lost its outputs and is not counted as completed evidence. Its replacement was launched using Save Version > Save & Run All per the owner. Full final-arm checkpoints are retained; completed intermediate model weights are retained without optimizer state after their dependent children finish. This is not off-machine mid-run backup.
 
-The overnight notebook requires passing qualification evidence from the exact code revision. It freezes one matched continuation budget before training from measured minimum throughput and complete held-out timing, with conservative rate margin, evaluation/setup reserves and an 11-hour target/cap. The candidate bounds are 1M-5M targets per continuation, rounded to full batches; the actual budget is not yet frozen. If measured rates cannot support the minimum, the notebook stops. The wall-time target is an estimate, not a completion guarantee. It retains final overnight checkpoints and active recovery stores; redundant committed copies are removed only after completion checks. Qualification weights are removed after comparisons and hashes have been recorded.
+
+Qualification trains approximately 32k targets per continuation with 16 held-out documents for debug checks. It performs GPU SIGKILL/resume comparisons at the new transition kinds, verifies strict state/optimizer/RNG/loader transfer, and then times one complete official held-out evaluation on the corrected D endpoint for each seed. The existing dense-source recovery evidence stays separately scoped. Those recorded checks have been returned and audited; this does not qualify target-scale execution or full-budget quality.
+
+The overnight notebook requires passing qualification evidence with matching scientific source pins; storage-only controller changes are recorded separately. It freezes one matched continuation budget before training from measured minimum throughput and complete held-out timing, with conservative rate margin, evaluation/setup reserves and an 11-hour target/cap. The candidate bounds are 1M-5M targets per continuation, rounded to full batches; the current frozen budget is 2.75M targets per continuation, rounded to full batches. If measured rates cannot support the minimum, the notebook stops. The wall-time target is an estimate, not a completion guarantee. It retains final overnight checkpoints and active recovery stores; redundant committed copies are removed only after completion checks. Qualification weights are removed after comparisons and hashes have been recorded.
 
 **TSAI requires 100M-500M tokens for each growth step. These overnight continuations remain screening below that requirement.** Aggregating targets across arms or seeds does not satisfy it. Full-budget quality evidence and target-scale eight-GPU validation remain outstanding.
 
 ## Evidence boundaries
 
 - Local: tiny trained four-stage transition tests, selected-channel strict loading/tamper rejection, optimizer-state migration, existing A-D mechanics, packed-parent B-only depth command compilation, model counts, package hashes and Python/notebook syntax checked.
-- Current GPU: pending returned qualification evidence. No overnight findings yet.
+- Current GPU: recorded qualification comparisons audited; overnight training findings pending.
 - Earlier screen: results, negative router observations and trained-endpoint recovery remain in RESULTS.md and TRAINED_RECOVERY_RESULTS.md; do not combine numeric rankings across the changed architectures.
 - Out of this controlled comparison: DroPE, context extension, changing curriculum, reversible backbone, TQP/adapter flush and precision changes. LR reset/re-warm remains DT3/#893 work but is held common here.
 
