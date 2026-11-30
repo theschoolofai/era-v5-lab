@@ -198,7 +198,7 @@ class TrainerTests(unittest.TestCase):
             with (
                 patch.object(train_week2, "load_runtime", return_value=cfg),
                 patch.object(train_week2, "Artifacts", return_value=artifacts),
-                patch.object(mixture_source, "load_loader", side_effect=lambda path: StandInLoader(2, 8)),
+                patch.object(mixture_source, "load_loader", side_effect=lambda path, **kw: StandInLoader(2, 8)),
                 patch.object(sys, "path", [str(team7), *sys.path]),
                 patch.dict(os.environ, {"INTERVAL_S": "600", "V5_RUNS_DIR": str(root / "exit-notes")}),
             ):
@@ -228,14 +228,14 @@ class TrainerTests(unittest.TestCase):
             patch.object(sys, "argv", base + ["--mixture-config", "m"]),
             patch.object(train_week2, "load_runtime", return_value={**cfg, "run": {**cfg["run"], "pack": True}}),
             patch.object(train_week2, "Artifacts", return_value=artifacts),
-            patch.object(mixture_source, "load_loader", side_effect=lambda path: StandInLoader(1, 8)),
+            patch.object(mixture_source, "load_loader", side_effect=lambda path, **kw: StandInLoader(1, 8)),
             patch.dict(os.environ, {"WORLD_SIZE": "2"}),
             patch("sys.stderr", new_callable=io.StringIO) as err,
             self.assertRaises(SystemExit) as failure,
         ):
             train_week2.main()  # one process only: refused before the loader is built
         self.assertEqual(failure.exception.code, 2)
-        self.assertIn("WORLD_SIZE must be 1", err.getvalue())
+        self.assertIn("this trainer's step is one process (WORLD_SIZE 2)", err.getvalue())
         for extra in ([], ["--train-data", "a", "--mixture-config", "m"]):
             with patch.object(sys, "argv", base + extra), self.assertRaises(SystemExit) as failure:
                 train_week2.main()
@@ -244,7 +244,7 @@ class TrainerTests(unittest.TestCase):
             patch.object(sys, "argv", base + ["--mixture-config", "m"]),
             patch.object(train_week2, "load_runtime", return_value=cfg),
             patch.object(train_week2, "Artifacts", return_value=artifacts),
-            patch.object(mixture_source, "load_loader", side_effect=lambda path: StandInLoader(1, 8)),
+            patch.object(mixture_source, "load_loader", side_effect=lambda path, **kw: StandInLoader(1, 8)),
             self.assertRaises(SystemExit) as failure,
         ):
             train_week2.main()
@@ -293,7 +293,7 @@ class LeakCheckTests(unittest.TestCase):
                     patch.object(sys, "argv", base + extra),
                     patch.object(train_week2, "load_runtime", return_value=cfg),
                     patch.object(train_week2, "Artifacts", return_value=artifacts),
-                    patch.object(mixture_source, "load_loader", side_effect=lambda path: StandInLoader(1, 8)),
+                    patch.object(mixture_source, "load_loader", side_effect=lambda path, **kw: StandInLoader(1, 8)),
                     patch("sys.stderr", new_callable=io.StringIO) as err,
                     self.assertRaises(SystemExit) as failure,
                 ):

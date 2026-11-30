@@ -448,14 +448,20 @@ def main():
         # Team 6's loader (#991) gives #890's packed rows; the trainer reads them as it reads its own packed rows.
         if not cfg["run"].get("pack", False):
             p.error("--mixture-config needs run.pack: true (the loader's rows are #890's packed format)")
-        # The G5 trainer is one process: the loader is built for data-parallel rank 0 of 1. On N processes every
-        # rank would read the whole global batch and the data would repeat (#1006 review), so refuse.
-        if int(os.environ.get("WORLD_SIZE", "1")) != 1:
-            p.error("--mixture-config supports one process only (WORLD_SIZE must be 1)")
+        # The data path is per rank (#1119): rank r of W reads rows [r::W] of each global batch, and the loader's
+        # state resumes on any world size (tests/test_mixture_ranks.py, 2 processes and a 2 -> 1 resume). The G5
+        # training step itself has no gradient all-reduce, so this trainer still runs one process; the production
+        # trainer (Teams 6 and 7) builds its ranks' streams with mixture_source.rank_stream.
         try:
-            mixture = mixture_source.MixtureStream(
-                mixture_source.load_loader(args.mixture_config),
-                cfg["run"]["batch_size"], cfg["model"]["block_size"],
+            rank, world = mixture_source.data_parallel()
+        except ValueError as error:
+            p.error(str(error))
+        if world != 1:
+            p.error(f"--mixture-config: this trainer's step is one process (WORLD_SIZE {world}); the per-rank data "
+                    "path is mixture_source.rank_stream, for a trainer that all-reduces gradients")
+        try:
+            mixture = mixture_source.rank_stream(
+                args.mixture_config, cfg["run"]["batch_size"], cfg["model"]["block_size"], rank, world,
             )
         except (RuntimeError, ValueError) as error:
             p.error(f"--mixture-config: {error}")

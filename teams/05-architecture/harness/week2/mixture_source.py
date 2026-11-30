@@ -34,6 +34,34 @@ def load_loader(config_path, dp_rank=0, dp_world=1):
     return MixtureLoader(str(config_path), dp_rank=dp_rank, dp_world=dp_world)
 
 
+def data_parallel(environ=None):
+    """(rank, world) from torchrun's RANK and WORLD_SIZE (1 process when unset). Pure data parallelism: the
+    data-parallel rank is the global rank (Team 6's loader wants the DP rank, loader.py note 6)."""
+    import os
+
+    env = os.environ if environ is None else environ
+    try:
+        rank, world = int(env.get("RANK", "0")), int(env.get("WORLD_SIZE", "1"))
+    except ValueError as error:
+        raise ValueError(f"RANK and WORLD_SIZE must be whole numbers: {error}") from None
+    if world < 1 or not 0 <= rank < world:
+        raise ValueError(f"RANK {rank} is outside WORLD_SIZE {world}")
+    return rank, world
+
+
+def rank_stream(config_path, batch_size, seq_len, rank=0, world=1):
+    """The MixtureStream of one data-parallel rank (TSAI's review of #1006: multi-process support).
+
+    `batch_size` is the GLOBAL row count (run.batch_size, the same on any number of processes) and must divide by
+    `world`; the rank's loader gives rows [rank::world] of each global batch, batch_size / world rows. The loader's
+    state is the same on every rank (#1002), so a checkpoint saved by any rank resumes on any world size: each rank
+    rebuilds its loader for its own rank and world and loads that one state."""
+    if batch_size % world:
+        raise ValueError(f"run.batch_size {batch_size} does not divide by WORLD_SIZE {world}: each rank needs the "
+                         "same number of rows")
+    return MixtureStream(load_loader(config_path, dp_rank=rank, dp_world=world), batch_size // world, seq_len)
+
+
 def split_fields(batch):
     """The five fields of a [rows, 5, L] batch, as Team 6's `fields()` names them (doc_ids, pos_ids as int32)."""
     import torch
