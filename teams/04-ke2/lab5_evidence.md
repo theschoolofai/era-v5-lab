@@ -1,7 +1,7 @@
 # KE2 (Team 4), Lab 5: evidence list
 
 TSAI's Lab 5 brief for Team 4 (G4, Sat 28 Nov 2026). Due Wed 2 Dec, 7:00 AM IST; 70% of the work by day 3 (Mon 30 Nov).
-Evidence owner: Swati (`swatibansal`). This file is updated as each pull request lands; every number in it is in the
+Evidence owner: Swati (`swatibansal`). This file (#1113) is updated as each pull request lands; every number in it is in the
 file or PR named next to it.
 
 **Status:** *done* = merged on main · *in review* = PR open · *working* = no PR yet · *blocked* = waits for an input.
@@ -31,7 +31,7 @@ Status as of 30 Nov 2026, late evening IST.
 
 | Requirement | Where | Status |
 |---|---|---|
-| (a) no hard-coded AdamW; the optimizer is picked by shape | Team 5's trainer, which #1098 runs unchanged (`week2/OPTIMIZER_GROUPING.md`; the arms record `all_2d_muon_0d_1d_adamw`: `tok_u`, `W_out`, `tok_c` on Muon, `unigram`, `beta` on AdamW). The folded head (#1070) is checked after optimizer steps | done for Team 4 code. Gap, Team 6: `teams/06-performance/models/optim.py` on main (last changed 13 Nov) puts head and embedding matrices on AdamW and rejects the alternative; the 1(b) pin inherits it (recorded on #856, 30 Nov). Team 6's shape-rule version is not on main |
+| (a) no hard-coded AdamW; the optimizer is picked by shape | Team 5's trainer, which #1098 runs unchanged (`week2/OPTIMIZER_GROUPING.md`; the arms record `all_2d_muon_0d_1d_adamw`: `tok_u`, `W_out`, `tok_c` on Muon, `unigram`, `beta` on AdamW). The folded head (#1070) is checked after optimizer steps | done for Team 4 code. Gap, Team 6: `teams/06-performance/models/optim.py` on main (last changed 13 Nov) puts head and embedding matrices on AdamW and rejects the alternative; the 1(b) pin inherits it (recorded on #856, 30 Nov; Team 6 asked for the PR in the 30 Nov comment). Team 6's shape-rule version is not on main |
 | (b) Muon momentum buffers saved and restored | Team 5's `test_week2_kas_v2.py` (resume with the real KAS head, `buf` on `W_out`) | done in Team 5's trainer; the SIGKILL restart run with the KAS head is open (T2) |
 | (c) optimizer share of the step time | #1098 step 0 reports it before the full runs | in review |
 
@@ -39,8 +39,8 @@ Status as of 30 Nov 2026, late evening IST.
 
 | # | Item | Owner | PR or file | Status |
 |---|---|---|---|---|
-| L1 | A second vocabulary-dropout mask for the KAS v2 fixture, one that drops rows (the pinned mask drops none, noted by Yasir 29 Nov) | Swati | `fixtures/kas_v2/kas_v2_dropmask.npz`, `make_dropmask.py`; checker, README and test extended; pinned fixture unchanged | in review |
-| L2 | `tests/test_every_id.py`: 2 input-path tests red on main | Swati | fix PR: the Team 5 pair runs under `torch.use_deterministic_algorithms(True)`, as `train_week2.py` does; cause: `KE2.projected`'s gather backward sums in thread order on CPU with more than one thread (bit-equal with one thread or with the switch on); issue filed for the record | in review |
+| L1 | A second vocabulary-dropout mask for the KAS v2 fixture, one that drops rows (the pinned mask drops none, noted by Yasir 29 Nov) | Swati | #1112: `fixtures/kas_v2/kas_v2_dropmask.npz` (sha256 `38952f45…`), `make_dropmask.py`; checker, README and test extended; pinned fixture unchanged | in review |
+| L2 | `tests/test_every_id.py`: 2 input-path tests red on main | Swati | issue #1111; fix #1115: the Team 5 pair runs under `torch.use_deterministic_algorithms(True)`, as `train_week2.py` does; cause: `KE2.projected`'s gather backward sums in thread order on CPU with more than one thread (bit-equal with one thread or with the switch on) | in review |
 | L3 | Team 4 columns of Team 3's shared table (#924, #1103) | Mukund, Swati | from the #1098 runs; interim head cost per list in the #1098 job request (262k vs p1536: 2.16x time, 1.99x memory per position on one consumer GPU, fp32; 1.81x / 1.67x per byte of heldout_v1) | blocked on the runs |
 
 ## What this week's tests cannot tell
