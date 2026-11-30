@@ -958,6 +958,7 @@ def test_restart_job_hang_watchdog(tmp_path):
     assert last.startswith("PASS restart_test") and "watchdog exit 75" in last, last
     detail = json.loads((out / "detail.json").read_text())
     assert (detail["restarted_from_step"], detail["exit_note"]["cause"]) == (20, "hang_watchdog")
+    assert detail["watchdog_idle_s"] >= 3
 
 
 def test_t31_restore_candidates_follow_the_shared_rule(tmp_path):

@@ -37,7 +37,11 @@ result.json with status stopped_at_limit and exits 75 (R1). Exit 0 and one PASS 
 --hang (TSAI, 30 Nov): in place of the SIGKILL, run B's first attempt stops making progress at the drawn step (it
 blocks forever, like a data wait or a frozen rank). Team 05's step watchdog (week2/watchdog.py, the one
 train_week2.py arms with --watchdog-s) sees no step for --watchdog-s seconds, dumps the stacks, writes the exit
-note (cause hang_watchdog) and exits 75; the supervisor restarts the job and the same checks follow.
+note (cause hang_watchdog) and exits 75; the supervisor restarts the job and the same checks follow, plus: the
+exit note names the hang step, and the train.watchdog event's idle_s (time with no step) is at least --watchdog-s.
+Not tested by --hang: a stopped process (SIGSTOP) or native code holding the GIL, which freeze the watchdog thread
+too (that needs an outside heartbeat); a hang during the startup restore, before the first arm(); and the final
+ck.wait(), which runs after disarm().
 """
 import argparse
 import json
@@ -206,8 +210,10 @@ def check(a, run_a: list, run_b: list, sup_rows: list, kill: dict) -> tuple:
         if (note.get("code"), note.get("cause"), note.get("step")) != (EXIT_RETRY, "hang_watchdog", kill["step"]):
             return {"field": "exit note", "want": f"code 75, cause hang_watchdog, step {kill['step']}",
                     "got": note}, equal
-        if restarts[0]["seconds"] < a.watchdog_s:
-            return {"field": "hang time", "want": f">= {a.watchdog_s} s", "got": restarts[0]["seconds"]}, equal
+        ev = kill.get("watchdog_event") or {}
+        if ev.get("step") != kill["step"] or not ev.get("idle_s", 0) >= a.watchdog_s:
+            return {"field": "watchdog event", "want": f"one train.watchdog at step {kill['step']}, idle_s >= "
+                    f"{a.watchdog_s}", "got": ev}, equal
     return None, equal
 
 
@@ -358,6 +364,9 @@ def run_test(a) -> int:
         if a.hang:
             notes = sorted((root / "logs" / "runs").glob("*/exit-*.json"))
             kill["exit_note"] = json.loads(notes[0].read_text()) if notes else None
+            wd = [json.loads(x) for f in sorted((root / "logs" / "events.d").glob("*.jsonl"))
+                  for x in f.read_text().splitlines() if '"train.watchdog"' in x]
+            kill["watchdog_event"] = wd[0] if len(wd) == 1 else {"count": len(wd)}
 
         run_a, run_b = read_rows(root / "rows" / "a.jsonl"), read_rows(rows_b)
         kill["step"] = max(r["step"] for r in run_b if r["attempt"] == 0)   # last step the killed child finished
@@ -369,12 +378,12 @@ def run_test(a) -> int:
                    "restarted_from_step": restored, "pointer_step": restart["pointer_step"],
                    "redone_steps": kill["step"] - restored if restored is not None else None,
                    "restarts": len([r for r in sup_rows if r["action"] == "restart"]),
-                   **({"fault": "hang", "watchdog_s": a.watchdog_s, "hung_attempt_s": restart["seconds"],
+                   **({"fault": "hang", "watchdog_s": a.watchdog_s, "watchdog_idle_s": kill["watchdog_event"].get("idle_s"),
                        "exit_note": kill.get("exit_note")} if a.hang else {"fault": "sigkill"}),
                    "run_a_s": round(t_a, 1), "run_b_s": round(t_b, 1), "torch": torch.__version__}
         status, code = ("pass", 0) if diff is None else ("fail", 1)
         where = (f"{a.device} {a.optim}" + (f" loader={a.loader_factory}" if a.loader_factory else "")
-                 + (f": hang after step {kill['step']}, watchdog exit 75 after {restart['seconds']} s"
+                 + (f": hang after step {kill['step']}, watchdog exit 75 after {kill['watchdog_event'].get('idle_s')} s with no step"
                     if a.hang else f": SIGKILL after step {kill['step']}")
                  + f", restarted from COMPLETE checkpoint step "
                  f"{restored}, steps 1-{a.steps}")
@@ -475,7 +484,7 @@ OSes (the restore test results are from Ubuntu and Windows).
 Result: {'PASS' if r['pass'] else 'FAIL'}
 
   {'hung after step  ' if a.hang else 'killed after step'}          {r['killed_after_step']}
-{f"  watchdog exit note         {json.dumps({k: v for k, v in r['exit_note'].items() if k != 'time'})}, hung attempt {r['hung_attempt_s']} s" + chr(10) if a.hang else ""}  restarted from step        {r['restarted_from_step']} (first step of the restarted trainer, minus 1)
+{f"  watchdog exit note         {json.dumps({k: v for k, v in r['exit_note'].items() if k != 'time'})}, watchdog idle_s {r['watchdog_idle_s']}" + chr(10) if a.hang else ""}  restarted from step        {r['restarted_from_step']} (first step of the restarted trainer, minus 1)
   latest.json at the restart {r['pointer_step']} (the last COMPLETE checkpoint: MANIFEST.json written, latest.json moved)
   steps done twice           {r['redone_steps']} (step {r['restarted_from_step'] + 1} to {r['killed_after_step']})
   bit-equal steps            {r['bit_equal_steps']} of {r['compared_steps']}, fields {', '.join(FIELDS)}
