@@ -109,7 +109,7 @@ mini-benchmark and the peer table, where a contaminated score would be read as a
 `humaneval_plus`, `indicgenbench`, `mbpp`, `mbpp_plus`, `musr`, `osworld`, `ruler`, `tau2_bench`,
 `truthfulqa`, `webarena`, `workarena`.
 
-## 5. What the refresh added (28 Nov plan, now done)
+## 5. What the refresh proposes (28 Nov plan, in review)
 
 Priority is (a) how much it is scored, (b) how public the items are, (c) how easy the reader is.
 
@@ -176,7 +176,7 @@ Everything this document planned is **written and proposed in #909, not adopted.
 | Item | Status | Evidence |
 |---|---|---|
 | The coverage audit (the worked example in §4) | ✅ done | became the 12-item `known_failures.md` list |
-| F2 refresh, all 12 sets | ✅ **done 29 Nov** | v3: **32 sets**, `set_sha256 3f14c40a…`, 159,594 items, 12,364,348 hashes, 205 MB in #909 |
+| F2 refresh, all 12 sets | 🟡 **proposed in #909, in review** | v3: **32 sets**, `set_sha256 3f14c40a…`, 159,594 items, 12,364,348 hashes, 205 MB — in #909, not adopted |
 | The leak mechanism write-up (§1, §6) | ✅ done | this file |
 | Measured proof that the mechanism fires (§2) | ✅ done 29 Nov | 1.25 % → 7.75 % on 400 real math rows |
 | Scoping the consumer rerun | ✅ done 29 Nov | `g10_sft_v3_delta.md` |
