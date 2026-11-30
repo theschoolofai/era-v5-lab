@@ -30,3 +30,29 @@ def test_missing_loader_wiring_has_an_explicit_dependency_error():
     from week2.growth_mixture_budget import mixture_stream
     with patch.dict(sys.modules, {"week2.mixture_source": None}), pytest.raises(RuntimeError, match="PR #1006"):
         mixture_stream("unused.json", 2, 2048)
+
+
+def test_packed_preparation_requires_leak_report(tmp_path):
+    from week2.growth_mixture_budget import checked_mixture_stream
+    with pytest.raises(ValueError, match="leak-check"):
+        checked_mixture_stream("unused", 1, 8, None)
+    with pytest.raises(ValueError, match="leak-check"):
+        checked_mixture_stream("unused", 1, 8, tmp_path / "missing.json")
+
+def test_packed_preparation_uses_public_coverage_checker(tmp_path, monkeypatch):
+    import json
+    import week2.growth_mixture_budget as budget
+    import week2.mixture_source as source
+    class Packed:
+        def shards(self):return {"a": "sha"}
+        def shard_manifest(self):return "manifest"
+    stream=Packed(); report=tmp_path / "leak.json"; report.write_text(json.dumps({"sample": True}))
+    monkeypatch.setattr(budget, "mixture_stream", lambda *a: stream)
+    calls=[]
+    def check(*args):calls.append(args);return []
+    monkeypatch.setattr(source, "check_leak_summary", check)
+    assert budget.checked_mixture_stream("unused", 1, 8, report) is stream
+    assert calls==[({"sample": True}, {"a": "sha"}, "manifest")]
+    monkeypatch.setattr(source, "check_leak_summary", lambda *a: ["missing shard coverage"])
+    with pytest.raises(ValueError, match="missing shard coverage"):
+        budget.checked_mixture_stream("unused", 1, 8, report)

@@ -1,6 +1,6 @@
 # Provisional target growth paths
 
-Calculated from #906 at `a92ca0815b638ab90ab86eebe9bae99a11daf571`. No target training or distributed fit is claimed. Latest retrieved [review6110158676](https://github.com/theschoolofai/era-v5-lab/pull/906#pullrequestreview-6110158676) requests a B3 KV note/table correction before approval. Matching this pinned script is not independent validation of the design or the cross-model study table.
+Calculated from #906 at `8e45f2ab3847bc95911e9a3e8ac9c6cb9ee7f59d`. No target training or distributed fit is claimed. The calculator reads the corrected canonical DT1/2 files now on main, not a private old snapshot. The merged study is not a production scale decision; matching its arithmetic does not establish loss or measured fit.
 
 | Target / variant | Stage | Layers | Experts / top-k / shared | Total B | Active B | Experts/GPU | FP32 DP8-dense / EP8-MoE+20GB | BF16 weights+grads/offload+20GB |
 |---|---|---:|---|---:|---:|---:|---:|---:|

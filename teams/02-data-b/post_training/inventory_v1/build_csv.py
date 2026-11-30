@@ -284,12 +284,12 @@ add("as", "sankhyahrick/AssameseQA", "author-written half (about 50% of rows, pe
     "author-written passages + span answers", "Gap (half per card)", "card", "dataset author", "none", "cc-by-4.0",
     "HF tag", "F5-like (span)", "", "candidate if the two halves can be told apart; ask TSAI / Team 9")
 
-# ---- long context: local sample shards (shard-v1, p1536), ../long_docs_v1.py ----
+# ---- long context: corpus-v1 shards of 30 Nov (shard-v1, p1536), ../long_docs_v1.py ----
 # Native = staged packs that are not sangraha-s; the translated sangraha-s packs are listed apart.
-LONG = {"te": (32, 387271, 0), "ta": (16, 222574, 0), "kn": (12, 132883, 1), "mr": (35, 463604, 1),
-        "gu": (33, 441325, 3)}
-LONG_T = {"te": (75, 988802, 2), "kn": (64, 804357, 4)}
-SHARDS = "ERA sample shards (shard-v1, p1536, train; local copy)"
+LONG = {"te": (219, 2923643, 8), "ta": (222, 2873689, 11), "kn": (110, 1322903, 9), "mr": (236, 3043547, 7),
+        "gu": (250, 3315113, 12), "ml": (331, 4452413, 16), "or": (92, 1177440, 13)}
+LONG_T = {"te": (143, 1749540, 0), "kn": (215, 2770591, 1), "ta": (185, 2443423, 3)}
+SHARDS = "ERA corpus-v1 shards (shard-v1, p1536, train; 30 Nov)"
 for lg in L9:
     if lg in LONG:
         d, t, o = LONG[lg]
@@ -304,7 +304,7 @@ for lg in L9:
                 "machine translation (Sangraha synthetic)", "none", "per pack (licence table Stage 0)", "pack_table",
                 "none", "", "not native: machine-translated", "long-document Q&A to be written by readers")
     else:
-        add(lg, SHARDS, "no shard for this language in the local copy", "long", "", 0, "long_docs_v1.py", "", "", "", "",
+        add(lg, SHARDS, "no pack for this language in corpus v1", "long", "", 0, "long_docs_v1.py", "", "", "", "",
             "", "", "gap", "long documents and Q&A")
 
 # ---- eval-only benchmarks (never train) ----

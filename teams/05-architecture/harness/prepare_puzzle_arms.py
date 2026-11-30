@@ -49,12 +49,13 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for key in ['checkpoint','source-manifest','data-root','out']:p.add_argument('--'+key,type=Path,required=True)
     for key in ['checkpoint-sha256','source-manifest-sha256']:p.add_argument('--'+key,required=True)
-    p.add_argument('--mixture-config',type=Path);p.add_argument('--protection-targets',type=int,default=300000)
+    p.add_argument('--mixture-config',type=Path);p.add_argument('--leak-check',type=Path);p.add_argument('--protection-targets',type=int,default=300000)
     p.add_argument('--seed',type=int,required=True);p.add_argument('--device',choices=['cpu','cuda'],default='cpu')
     p.add_argument('--windows-per-domain',type=int,default=8);p.add_argument('--calibration-length',type=int,default=2048)
     p.add_argument('--continuation-targets',type=int,default=1000000);p.add_argument('--window-steps',type=int,default=200)
     p.add_argument('--allow-cpu-version-change',action='store_true',help='Import-only CPU preflight; never qualifies a GPU run')
     a=p.parse_args();started=time.monotonic()
+    if (a.mixture_config is None)!=(a.leak_check is None):p.error('--mixture-config requires --leak-check; JSONL does not use it')
     if a.out.exists() and any(a.out.iterdir()):p.error('Use a fresh preparation directory')
     if not 1<=a.windows_per_domain<=25 or a.continuation_targets<1:p.error('Invalid calibration/budget bound')
     if sha(a.checkpoint)!=a.checkpoint_sha256 or sha(a.source_manifest)!=a.source_manifest_sha256:p.error('Source file hash differs')
@@ -66,6 +67,10 @@ def main():
     if manifest['identity_sha256']!=source['identity_sha256'] or hashlib.sha256(json.dumps(old,sort_keys=True).encode()).hexdigest()!=source['identity_sha256']:p.error('Source manifest/checkpoint identities differ')
     if str(old['torch'])!=str(torch.__version__) and not (a.device=='cpu' and a.allow_cpu_version_change):p.error('Use the source runtime, or explicitly request import-only CPU preflight')
     cfg=copy.deepcopy(old['config'])
+    packed_stream=None
+    if a.mixture_config is not None:
+        from week2.growth_mixture_budget import checked_mixture_stream
+        packed_stream=checked_mixture_stream(a.mixture_config,cfg['run']['batch_size'],cfg['model']['block_size'],a.leak_check)
     if cfg['run']['seed']!=a.seed or cfg['model']['moe']['num_shared']!=0:p.error('Wrong source seed/shared design')
     if not 1<=a.calibration_length<=cfg['model']['block_size']:p.error('Invalid calibration length')
     # Explicit common new-stage routing policy; learned weights stay unchanged.
@@ -91,11 +96,11 @@ def main():
     target_train_sha=sha(train);target_stream=copy.deepcopy(source['stream']);window_steps=a.window_steps
     mixture_pin=None
     if a.mixture_config is not None:
-        from week2.growth_mixture_budget import plan_mixture_budget,mixture_stream
-        stream=mixture_stream(a.mixture_config,cfg['run']['batch_size'],cfg['model']['block_size'])
+        from week2.growth_mixture_budget import plan_mixture_budget
+        stream=packed_stream
         budget,target_stream=plan_mixture_budget(stream,a.continuation_targets,a.protection_targets,eos_id=pool.eos_id)
         window_steps=budget['protection_updates'];target_train_sha='mixture:'+str(stream.identity())
-        mixture_pin=dict(config_file_sha256=sha(a.mixture_config),config_sha256=stream.identity(),manifest=stream.state_dict()['manifest'],source_training_declaration_sha256=sha(train),new_stage_stream='Fresh position0; legacy window sampler state is not reused')
+        mixture_pin=dict(leak_check_sha256=sha(a.leak_check),config_file_sha256=sha(a.mixture_config),config_sha256=stream.identity(),manifest=stream.state_dict()['manifest'],source_training_declaration_sha256=sha(train),new_stage_stream='Fresh position0; legacy window sampler state is not reused')
         dump(a.out/'packed-budget.json',budget)
     else:
         budget,_=advance_budget(lengths,eos,budget_start,cfg['run']['batch_size'],a.continuation_targets)

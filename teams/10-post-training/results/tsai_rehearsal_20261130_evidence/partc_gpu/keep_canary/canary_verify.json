@@ -1,0 +1,11 @@
+{
+ "deleted": 4590,
+ "deleted_nonzero": 0,
+ "failures": [],
+ "layers": 34,
+ "masked_entries": 557056,
+ "metadata_sha256": "744190659767b96cac1db40a4e612c74d8ef2347cad12658728b6aae1777ad7c",
+ "pass": true,
+ "report_deleted": 4590,
+ "sha256": "7e195ffa03992797b84170e17fe7ab6e71d81b7ea4b12d709c8727609a10e2a2"
+}

@@ -12,14 +12,14 @@ from week2.growth_depth import build_depth_growth,load_depth_growth
 from week2.growth_experts import build_expert_growth,load_expert_growth
 from week2.growth_selection import select_shared_channels
 from week2.shard_windows import ShardWindows
-from week2.growth_mixture_budget import plan_mixture_budget,mixture_stream
+from week2.growth_mixture_budget import plan_mixture_budget,checked_mixture_stream
 from week2.team7_checkpoints import write_native_checkpoint
 from prepare_puzzle_arms import sha,calibration_batches
 
 def dump(p,v):Path(p).write_text(json.dumps(v,indent=2),encoding='utf8')
 def main():
  p=argparse.ArgumentParser()
- for k in ['checkpoint','source-manifest','data-root','out','mixture-config']:p.add_argument('--'+k,type=Path,required=True)
+ for k in ['checkpoint','source-manifest','data-root','out','mixture-config','leak-check']:p.add_argument('--'+k,type=Path,required=True)
  for k in ['checkpoint-sha256','source-manifest-sha256']:p.add_argument('--'+k,required=True)
  p.add_argument('--kind',choices=['upcycle','depth','experts'],required=True);p.add_argument('--branch',choices=['fixed','informed'],required=True);p.add_argument('--seed',type=int,required=True)
  p.add_argument('--layer-map',default='[0,1,2,3,4,5,6,7,6,7]');p.add_argument('--continuation-targets',type=int,required=True);p.add_argument('--protection-targets',type=int,required=True);p.add_argument('--qualification',action='store_true');a=p.parse_args()
@@ -31,6 +31,7 @@ def main():
  cfg=copy.deepcopy(old['config']);cfg['model']['moe']['route_sample_bias']=True
  assert cfg['run']['seed']==a.seed and cfg['run']['dtype']=='fp32'
  artifacts=Artifacts(a.data_root/'artifacts/tokenizer_latest.json',a.data_root/'artifacts/raw_table_P32.npz',expected_tokenizer_sha=P1536_SHA256);assert artifacts.identity()==old['artifacts']
+ stream=checked_mixture_stream(a.mixture_config,cfg['run']['batch_size'],2048,a.leak_check)
  model=LanguageModel(cfg['model'],artifacts.bytes,artifacts.lengths);model.load_state_dict(source['model'],strict=True)
  opt=build_optimizer(model,cfg['optim']);opt.load_state_dict(source['optimizer']);audit_optimizer(model,opt)
  spec=copy.deepcopy(model.spec);cal=None;channel_map=None;prior=source['growth_native'].get('lineage',{})
@@ -54,12 +55,11 @@ def main():
  w,receipt=builder(model,target,**kwargs);loader(model,target,w,receipt,**kwargs)
  target_opt=build_optimizer(target,cfg['optim']);migration=migrate_optimizer_state(model,target,opt,target_opt,receipt)
  params=target.parameter_count();assert 49000000<=params<=100000000
- stream=mixture_stream(a.mixture_config,cfg['run']['batch_size'],2048)
  if a.kind!='upcycle':stream.load_state_dict(source['stream'])
  budget,initial_stream=plan_mixture_budget(stream,a.continuation_targets,a.protection_targets,eos_id=artifacts.eos_id)
  # plan_mixture_budget restores its starting stream; use that exact pinned initial state.
  assert tree_sha256(stream.state_dict())==tree_sha256(initial_stream)
- mixpin=dict(config_file_sha256=sha(a.mixture_config),config_sha256=stream.identity(),manifest=stream.state_dict()['manifest'])
+ mixpin=dict(leak_check_sha256=sha(a.leak_check),config_file_sha256=sha(a.mixture_config),config_sha256=stream.identity(),manifest=stream.state_dict()['manifest'])
  cumulative=prior.get('source_cumulative_tokens',0)+sum(r.get('train/scored_tokens',0) for r in source['rows'])
  payload=dict(schema='g5-puzzle-initializer/1',model=target.state_dict(),optimizer=target_opt.state_dict(),model_spec=target.spec,optimizer_layout=audit_optimizer(target,target_opt)['layout'],optimizer_settings=cfg['optim'],source_step=source['step'],step=0,source_checkpoint_sha256=a.checkpoint_sha256,source_manifest_sha256=a.source_manifest_sha256,train_sha256='mixture:'+str(stream.identity()),source_cumulative_tokens=cumulative,source_runtime=old['torch'],preparation_runtime=str(torch.__version__))
  for key in ['torch_rng','cuda_rng','python_rng','numpy_rng']:payload[key]=copy.deepcopy(source[key])

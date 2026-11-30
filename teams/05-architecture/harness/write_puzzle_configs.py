@@ -14,7 +14,11 @@ def write_once(path,value):
     path.parent.mkdir(parents=True,exist_ok=True)
     if path.exists() and path.read_text(encoding='utf8')!=value:raise ValueError('Refusing to overwrite a different frozen config: '+str(path))
     path.write_text(value,encoding='utf8')
-def compile_commands(prepared,source_manifest,data_root,run_root,*,eval_points=4,mixture_config=None,qualification=False):
+def compile_commands(prepared,source_manifest,data_root,run_root,*,eval_points=4,mixture_config=None,leak_check=None,qualification=False):
+    if mixture_config is not None and (leak_check is None or not Path(leak_check).is_file()):
+        raise ValueError('Packed growth commands require --leak-check: Data A leak_summary.json')
+    if mixture_config is None and leak_check is not None:
+        raise ValueError('--leak-check applies only to packed mixture commands')
     if mixture_config is not None:
         from importlib.util import find_spec
         if find_spec('week2.mixture_source') is None:
@@ -34,7 +38,10 @@ def compile_commands(prepared,source_manifest,data_root,run_root,*,eval_points=4
     packed=budget.get('sampler_kind')=='g6-mixture'
     if packed != (mixture_config is not None):raise ValueError('Packed descriptor requires exactly its mixture config')
     if packed:
-        mixture_config=Path(mixture_config).resolve()
+        mixture_config=Path(mixture_config).resolve();leak_check=Path(leak_check).resolve()
+        for d in descriptors.values():
+            expected=d['lineage']['mixture_pin'].get('leak_check_sha256')
+            if expected is not None and sha(leak_check)!=expected:raise ValueError('Leak-check receipt differs from frozen preparation')
         if any(d['lineage']['mixture_pin']['config_file_sha256']!=sha(mixture_config) for d in descriptors.values()):raise ValueError('Mixture config file differs from frozen preparation')
     namespace=f'puzzle-s{seed}-'+tree_sha256({a:d['seal'] for a,d in descriptors.items()})[:12]+('-qual' if qualification else '')
     runtime=TEAM/'configs'/('runtime-'+namespace+'.yaml')
@@ -59,17 +66,18 @@ def compile_commands(prepared,source_manifest,data_root,run_root,*,eval_points=4
         for flag,path in [('mixture-config' if packed else 'train-data',mixture_config if packed else train),('tokenizer',data_root/'artifacts/tokenizer_latest.json'),('byte-table',data_root/'artifacts/raw_table_P32.npz'),('heldout-data',data_root/'data/heldout/heldout_v1.jsonl'),('heldout-sources',data_root/'data/heldout/heldout_v1_sources.jsonl'),('heldout-sha256',data_root/'data/heldout/heldout_v1.sha256'),('heldout-report',data_root/'data/heldout/provenance.json')]:
             if not path.is_file():raise ValueError('Missing pinned input: '+str(path))
             command+=['--'+flag,str(path)]
+        if packed:command+=['--leak-check',str(leak_check)]
         command+=['--tokenizer-release','frozen-p1536']
         if d['lineage']['family_distinct']:command+=['--family-distinct']
         fresh=command+['--puzzle-initial',str(initializer)]
         resume=[str(directory/'attempts/0002') if item==str(directory/'attempts/0001') else item for item in command]+['--resume-committed']
         jobs.append(dict(arm=arm,seed=seed,model=model,parameter_count=d['parameter_count'],targets=budget['loss_targets'],initial_command=fresh,resume_command=resume,config=str(config),runtime=str(runtime),environment={'PYTHONPATH':str(REPO/'teams/07-infrastructure'),'CUDA_VISIBLE_DEVICES':'one assigned GPU per seed','OMP_NUM_THREADS':'1','MKL_NUM_THREADS':'1','CUBLAS_WORKSPACE_CONFIG':':4096:8'}))
-    result=dict(schema='g5-puzzle-jobs/1',status='COMMANDS_PREPARED_NOT_LAUNCHED',seed=seed,jobs=jobs,GPU_qualification_required=True,overnight_launch_enabled=False,source_manifest_sha256=source_hash,preparation=str(prepared),notes=['Run arms sequentially per GPU; one seed on each T4','Final native snapshots and checkpoint stores coexist; finish storage consolidation before unattended launch','This compiler does not change the fixed budget or run any training'])
+    result=dict(schema='g5-puzzle-jobs/1',status='COMMANDS_PREPARED_NOT_LAUNCHED',seed=seed,jobs=jobs,GPU_qualification_required=True,overnight_launch_enabled=False,leak_check_sha256=sha(leak_check) if packed else None,source_manifest_sha256=source_hash,preparation=str(prepared),notes=['Run arms sequentially per GPU; one seed on each T4','Final native snapshots and checkpoint stores coexist; finish storage consolidation before unattended launch','This compiler does not change the fixed budget or run any training'])
     run_root.mkdir(parents=True,exist_ok=True);write_once(run_root/'commands.json',json.dumps(result,indent=2));return result
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for key in ['prepared','source-manifest','data-root','run-root']:p.add_argument('--'+key,type=Path,required=True)
-    p.add_argument('--qualification',action='store_true');p.add_argument('--mixture-config',type=Path);p.add_argument('--eval-points',type=int,default=4);a=p.parse_args()
-    result=compile_commands(a.prepared,a.source_manifest,a.data_root,a.run_root,eval_points=a.eval_points,mixture_config=a.mixture_config,qualification=a.qualification);print(json.dumps({'seed':result['seed'],'arms':[j['arm'] for j in result['jobs']],'launched':False}))
+    p.add_argument('--qualification',action='store_true');p.add_argument('--mixture-config',type=Path);p.add_argument('--leak-check',type=Path);p.add_argument('--eval-points',type=int,default=4);a=p.parse_args()
+    result=compile_commands(a.prepared,a.source_manifest,a.data_root,a.run_root,eval_points=a.eval_points,mixture_config=a.mixture_config,leak_check=a.leak_check,qualification=a.qualification);print(json.dumps({'seed':result['seed'],'arms':[j['arm'] for j in result['jobs']],'launched':False}))
 if __name__=='__main__':main()

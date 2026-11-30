@@ -43,8 +43,8 @@ class PreparationTests(unittest.TestCase):
   spec=importlib.util.spec_from_file_location('lr_audit',ROOT/'audit_lr_reset_evidence.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);r=m.audit(ROOT/'evidence/lr-reset-v1');self.assertLess(r['rows'][0]['delta'],0);self.assertGreater(r['rows'][1]['delta'],0);self.assertTrue(all(x['model_parameters']==52671265 for x in r['rows']))
  def test_target_counts_are_provisional(self):
   with tempfile.TemporaryDirectory() as t:
-   d=Path(t);shutil.copyfile(ROOT/'target_planning/build_target_paths.py',d/'build_target_paths.py');shutil.copytree(ROOT/'target_planning/pinned_906',d/'pinned_906')
-   subprocess.run([sys.executable,str(d/'build_target_paths.py')],check=True,stdout=subprocess.DEVNULL);q=json.loads((d/'target-paths.json').read_text(encoding='utf8'));self.assertIn('not approved architecture',q['source_review_status']);self.assertEqual(q['source_revision'],'a92ca0815b638ab90ab86eebe9bae99a11daf571')
+   d=Path(t);shutil.copyfile(ROOT/'target_planning/build_target_paths.py',d/'build_target_paths.py');repo=ROOT.parents[3]; (d/'teams/05-architecture/docs').mkdir(parents=True); (d/'teams/05-architecture/scripts').mkdir(parents=True); shutil.copyfile(repo/'teams/05-architecture/docs/model_designs_v1.md',d/'teams/05-architecture/docs/model_designs_v1.md'); shutil.copyfile(repo/'teams/05-architecture/scripts/model_design_search.py',d/'teams/05-architecture/scripts/model_design_search.py')
+   subprocess.run([sys.executable,str(d/'build_target_paths.py'),'--repo',str(d)],check=True,stdout=subprocess.DEVNULL);q=json.loads((d/'target-paths.json').read_text(encoding='utf8'));self.assertIn('not a production scale decision',q['source_review_status']);self.assertEqual(q['source_revision'],'8e45f2ab3847bc95911e9a3e8ac9c6cb9ee7f59d')
    rows=[r for r in q['stage_rows'] if r['stage']=='expert_growth' and r['variant']=='reference_zero_shared'];self.assertEqual([r['parameters']['total'] for r in rows],[29729754145,98382319649])
    for r in q['stage_rows']:
     self.assertEqual(r['parameters']['head_dim'],128)

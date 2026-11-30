@@ -1,0 +1,66 @@
+{
+ "call1": {
+  "cmd": [
+   "<path>/bin/python",
+   "<path>/rl-loop/train.py",
+   "--config",
+   "<path>/C_B8/config_call1.yaml"
+  ],
+  "killed": null,
+  "rc": 0,
+  "seconds": 59.8,
+  "weights_sha256": "c86c5613a1527de18cd4a7c89dfb19eb158cc536954ceb20865c93e53bac7437"
+ },
+ "cases": {
+  "embedding_perturbed_mask_consistent": {
+   "driver": {
+    "message": "CONTENT_BINDING: <path>/A5/model.safetensors sha256 eb8bab2fc0a",
+    "refused": true
+   },
+   "restored": true,
+   "trainer_alone": {
+    "continued_on_swapped_weights": true,
+    "error_tail": null,
+    "original_sha256": "c86c5613a1527de18cd4a7c89dfb19eb158cc536954ceb20865c93e53bac7437",
+    "rc": 0,
+    "resumed": {
+     "elapsed_s": 52.3,
+     "resumed_from": "state.step000004.pt",
+     "step": 4
+    },
+    "swapped_sha256": "eb8bab2fc0a6602f27529583e3024917eb68ebd5c491d3841d13d2079f2d9f28"
+   }
+  },
+  "other_weights": {
+   "driver": {
+    "message": "CONTENT_BINDING: <path>/A5/model.safetensors sha256 80521b40281",
+    "refused": true
+   },
+   "restored": true,
+   "trainer_alone": {
+    "continued_on_swapped_weights": false,
+    "error_tail": "<path>/rl-loop/train.py\", line 1057, in train\n    raise ValueError(f\"{kz_log['deleted_nonzero_at_start']} deleted weights are nonzero before RL starts\")\nValueError: 48970 deleted weights are nonzero before RL starts\n",
+    "original_sha256": "c86c5613a1527de18cd4a7c89dfb19eb158cc536954ceb20865c93e53bac7437",
+    "rc": 1,
+    "resumed": null,
+    "swapped_sha256": "80521b40281d6ce74e35c9282c22539e75aa0ac8578892b2a59955ef78d55da1"
+   }
+  }
+ },
+ "driver": {
+  "refused": true
+ },
+ "restored_sha256_equal": true,
+ "trainer_alone": {
+  "continued_on_swapped_weights": true,
+  "error_tail": null,
+  "original_sha256": "c86c5613a1527de18cd4a7c89dfb19eb158cc536954ceb20865c93e53bac7437",
+  "rc": 0,
+  "resumed": {
+   "elapsed_s": 52.3,
+   "resumed_from": "state.step000004.pt",
+   "step": 4
+  },
+  "swapped_sha256": "eb8bab2fc0a6602f27529583e3024917eb68ebd5c491d3841d13d2079f2d9f28"
+ }
+}

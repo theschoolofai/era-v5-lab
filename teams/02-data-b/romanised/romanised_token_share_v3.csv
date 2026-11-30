@@ -1,0 +1,10 @@
+lang,packs,docs,tokens,romanised_docs,romanised_doc_tokens,cap_share,docs_with_romanised_segments,romanised_segment_tokens,segment_share,cap,dropped_docs,dropped_tokens,cap_share_after
+bn,ind-bn-fw2 ind-bn-sangraha-v,20816,15142730,1,162,0.0011%,20,1334,0.0088%,1.00%,0,0,0.0011%
+gu,ind-gu-fw2,22689,16066252,0,0,0.0000%,64,3825,0.0238%,1.00%,0,0,0.0000%
+hi,ind-hi-fw2 ind-hi-hplt ind-hi-indiccorp ind-hi-sangraha-s ind-hi-sangraha-v,153777,41666277,0,0,0.0000%,405,33589,0.0806%,1.00%,0,0,0.0000%
+kn,ind-kn-fw2 ind-kn-sangraha-s ind-kn-sangraha-v,21274,14716190,1,4584,0.0311%,36,12027,0.0817%,1.00%,0,0,0.0311%
+mr,ind-mr-fw2 ind-mr-sangraha-v,23414,14405459,0,0,0.0000%,49,3208,0.0223%,1.00%,0,0,0.0000%
+sa,ind-sa-fw2,5667,13940676,0,0,0.0000%,12,433,0.0031%,1.00%,0,0,0.0000%
+ta,ind-ta-sangraha-v,6795,4497005,0,0,0.0000%,18,2333,0.0519%,1.00%,0,0,0.0000%
+te,ind-te-fw2 ind-te-sangraha-s ind-te-sangraha-v,18682,14865650,0,0,0.0000%,11,462,0.0031%,1.00%,0,0,0.0000%
+all,ind-bn-fw2 ind-bn-sangraha-v ind-gu-fw2 ind-hi-fw2 ind-hi-hplt ind-hi-indiccorp ind-hi-sangraha-s ind-hi-sangraha-v ind-kn-fw2 ind-kn-sangraha-s ind-kn-sangraha-v ind-mr-fw2 ind-mr-sangraha-v ind-sa-fw2 ind-ta-sangraha-v ind-te-fw2 ind-te-sangraha-s ind-te-sangraha-v,273114,135300239,2,4746,0.0035%,615,57211,0.0423%,1.00%,0,0,0.0035%

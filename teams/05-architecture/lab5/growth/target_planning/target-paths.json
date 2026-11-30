@@ -1,12 +1,12 @@
 {
   "source_pr": 906,
-  "source_revision": "a92ca0815b638ab90ab86eebe9bae99a11daf571",
+  "source_revision": "8e45f2ab3847bc95911e9a3e8ac9c6cb9ee7f59d",
   "source_sha256": {
-    "model_designs_v1.md": "a714b656fb808c806ebb3ae44bde4523f04977041c8bc20b26cd14ccb5218ba6",
-    "model_design_search.py": "12b73c9fad4d8d39ec453bb3749dd4052227932eebfae34476c06d20555d2a1d"
+    "model_designs_v1.md": "6282f4bc700787ebe8793a14ae577bfdc4560f69da1e7b335908e8be9161a39b",
+    "model_design_search.py": "9ad712c3779fbfbf7f2d71bb87ad5745fe261461522417d63730c152117d0509"
   },
   "target_endpoint_counts_match": true,
-  "source_review_status": "TSAI review6110158676: B3 KV note/table correction pending; arithmetic reference, not approved architecture",
+  "source_review_status": "Approved and merged study reference; not a production scale decision or demonstrated fit",
   "scope": "Alternatives prepared before proxy results; neither production selection nor demonstrated fit",
   "attention_assumption": "GQA all-global assumed for mapping; attention period must be confirmed",
   "stage_rows": [

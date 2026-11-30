@@ -31,3 +31,18 @@ def mixture_stream(config_path, batch_size, seq_len):
             raise
         raise RuntimeError("Packed growth preparation requires Team 5 loader wiring PR #1006 (G6 #991 is its loader dependency); no fallback loader is used") from error
     return MixtureStream(load_loader(config_path), batch_size, seq_len)
+
+
+def checked_mixture_stream(config_path, batch_size, seq_len, leak_check):
+    """Use the merged loader and its public leak-coverage check before preparation."""
+    import json
+    from pathlib import Path
+    if leak_check is None or not Path(leak_check).is_file():
+        raise ValueError("Packed growth requires --leak-check: Data A leak_summary.json covering these shards")
+    summary = json.loads(Path(leak_check).read_text(encoding="utf8"))
+    stream = mixture_stream(config_path, batch_size, seq_len)
+    from .mixture_source import check_leak_summary
+    problems = check_leak_summary(summary, stream.shards(), stream.shard_manifest())
+    if problems:
+        raise ValueError("--leak-check: " + "; ".join(problems))
+    return stream
