@@ -1,12 +1,24 @@
-"""Bounded, anonymous reads of immutable Hub assets; source text stays local."""
+"""Bounded reads of immutable Hub assets; credentials and source text stay local."""
 from __future__ import annotations
 
 import gzip
 import io
 import json
 import re
-from urllib.parse import quote
-from urllib.request import Request, urlopen
+from urllib.parse import quote, urlsplit
+from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
+
+
+class HubRedirectHandler(HTTPRedirectHandler):
+    """Never forward a Hub bearer token to a CDN or another origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urlsplit(newurl).scheme != 'https':
+            raise AdapterError('non-HTTPS Hub redirect refused')
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is not None and urlsplit(newurl).netloc != urlsplit(req.full_url).netloc:
+            redirected.remove_header('Authorization')
+        return redirected
 
 
 class AdapterError(ValueError):
@@ -34,7 +46,11 @@ def hub_url(hub, revision, path):
 class RangeFile(io.RawIOBase):
     """Seekable file with a strict cumulative transfer budget, including footer reads."""
 
-    def __init__(self, url, budget=32 * 1024 * 1024, shared_budget=None):
+    def __init__(self, url, budget=32 * 1024 * 1024, shared_budget=None, *, token=None):
+        if token and (urlsplit(url).scheme != 'https' or urlsplit(url).netloc != 'huggingface.co'):
+            raise AdapterError('authenticated reads require the HTTPS Hub origin')
+        self._token = token
+        self._open = build_opener(HubRedirectHandler()).open if token else urlopen
         self.url, self.budget, self.transferred, self.position = url, budget, 0, 0
         self.shared_budget = shared_budget
         self.size = None
@@ -47,9 +63,11 @@ class RangeFile(io.RawIOBase):
             self.shared_budget.reserve(count)
         # A distinct query prevents proxies reusing a previous Range response.
         url = self.url + f'?b2_range={start}-{start + count - 1}'
-        request = Request(url, headers={'Range': f'bytes={start}-{start + count - 1}',
-                                       'Accept-Encoding': 'identity'})
-        with urlopen(request, timeout=30) as response:
+        headers = {'Range': f'bytes={start}-{start + count - 1}', 'Accept-Encoding': 'identity'}
+        if self._token:
+            headers['Authorization'] = f'Bearer {self._token}'
+        request = Request(url, headers=headers)
+        with self._open(request, timeout=30) as response:
             match = re.fullmatch(r'bytes (\d+)-(\d+)/(\d+)', response.headers.get('Content-Range', ''))
             if response.status != 206 or not match:
                 raise AdapterError('server did not honor bounded range request')
@@ -111,19 +129,23 @@ def jsonl_rows(stream, *, max_line_bytes=4 * 1024 * 1024):
         yield row
 
 
-def remote_rows(hub, revision, path, fields, limit, *, budget=32 * 1024 * 1024, shared_budget=None):
+def remote_rows(hub, revision, path, fields, limit, *, budget=32 * 1024 * 1024, shared_budget=None,
+                authenticated=False):
     """Read a prefix, never an implicit full download. Return rows plus transfer evidence."""
     if type(limit) is not int or not 0 < limit <= 1000:
         raise AdapterError('remote sample limit must be 1..1000')
     import itertools
-    with RangeFile(hub_url(hub, revision, path), budget, shared_budget) as raw:
+    token = hub_token() if authenticated else None
+    with RangeFile(hub_url(hub, revision, path), budget, shared_budget, token=token) as raw:
         if path.endswith('.parquet'):
             import pyarrow.parquet as pq
             with pq.ParquetFile(raw) as reader:
                 if not set(fields) <= set(reader.schema_arrow.names):
                     raise AdapterError('mapped fields absent from Parquet schema')
                 provenance = {'metadata', 'url', 'license', 'licenses', 'repo_name', 'id', 'blob_id',
-                              'source', 'path', 'language'}
+                              'source', 'path', 'language', 'lang', 'ext', 'hexsha',
+                              'max_stars_repo_path', 'max_stars_repo_name', 'max_stars_repo_licenses',
+                              'repo', 'issue_id', 'issue_number'}
                 columns = sorted(set(fields) | (provenance & set(reader.schema_arrow.names)))
                 iterator = (r for batch in reader.iter_batches(batch_size=limit, columns=columns)
                             for r in batch.to_pylist())
@@ -148,6 +170,14 @@ def remote_rows(hub, revision, path, fields, limit, *, budget=32 * 1024 * 1024, 
                           'selection': 'prefix; not representative', 'asset_path': path}
         return rows, {'remote_bytes_read': raw.transferred, 'remote_asset_bytes': raw.size,
                       'selection': 'prefix; not representative', 'asset_path': path}
+
+
+def hub_token():
+    from huggingface_hub import get_token
+    token = get_token()
+    if not token:
+        raise AdapterError('authenticated Hub read requires a saved login or HF_TOKEN')
+    return token
 
 
 def render_record(row, mapping):

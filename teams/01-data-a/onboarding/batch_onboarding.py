@@ -18,7 +18,7 @@ from cleaning_trial import PIN, flags, load_cleaner
 from source_catalog import build_catalog
 from source_profiles import PROFILE_NOTES, Profile
 from language_routing import validate_algebraic_records
-from record_routing import POLICY as OPC_POLICY, partition_records, validate_group, validate_template
+from record_routing import RECORD_POLICIES, partition_records, validate_group, validate_template
 
 ROOT = Path(__file__).resolve().parent
 
@@ -37,10 +37,10 @@ def save_csv(path, rows, fields):
         writer.writerows(rows)
 
 
-def prepare(discovery, output):
+def prepare(discovery, output, *, catalog=None):
     if output.exists():
         raise ValueError('prepare output exists; use a fresh directory')
-    catalog = build_catalog(discovery)
+    catalog = build_catalog(discovery) if catalog is None else catalog
     output.mkdir(parents=True)
     save_json(output / 'source_catalog.json', catalog)
     routed_sources = [{'source_key': s['source_key'], 'dataset': s['dataset'],
@@ -122,7 +122,7 @@ def verify_parts(root, manifest):
 
 
 def validate_routing(pack, rows):
-    if pack.get('routing', {}).get('policy') == OPC_POLICY:
+    if pack.get('routing', {}).get('policy') in RECORD_POLICIES:
         return validate_group(pack, rows)
     return validate_algebraic_records(pack, rows)
 
@@ -133,7 +133,7 @@ def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budg
     started = time.perf_counter()
     if pack.get('routing'):
         validate_routing(pack, [])  # Reject unsafe paths before any input read.
-    if pack.get('routing', {}).get('policy') == OPC_POLICY and selection is None:
+    if pack.get('routing', {}).get('policy') in RECORD_POLICIES and selection is None:
         raise AdapterError('OPC generated groups must execute through their source template')
     cached = reuse_data / pack['pack_id'] if reuse_data else None
     if selection is not None:
@@ -152,11 +152,13 @@ def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budg
         if len(rows) != acquisition['rows'] or len(rows) != limit:
             raise AdapterError('cached sample row limit differs; use a matching sample or fresh fetch')
         acquisition = dict(acquisition, cache_reused=True,
-                           original_remote_bytes_read=acquisition['remote_bytes_read'], remote_bytes_read=0)
+                           original_remote_bytes_read=acquisition.get('original_remote_bytes_read', acquisition['remote_bytes_read']),
+                           remote_bytes_read=0)
     else:
+        auth = {'authenticated': True} if source.get('authenticated_read') else {}
         rows, acquisition = remote_rows(source['hub_id'], source['revision'], pack['asset_path'],
                                         pack['text_mapping']['fields'], limit,
-                                        budget=asset_budget, shared_budget=shared_budget)
+                                        budget=asset_budget, shared_budget=shared_budget, **auth)
     if not rows:
         raise AdapterError('upstream sample is empty')
     routing_validation = validate_routing(pack, rows) if pack.get('routing') else None
@@ -277,11 +279,13 @@ def execute_record_template(source, template, output, cleaner, limit, asset_budg
                 or [r['upstream_row_ordinal'] for r in stored] != list(range(len(rows)))):
             raise AdapterError('OPC cached prefix row/ordinal mismatch')
         acquisition = dict(acquisition, cache_reused=True,
-                           original_remote_bytes_read=acquisition['remote_bytes_read'], remote_bytes_read=0)
+                           original_remote_bytes_read=acquisition.get('original_remote_bytes_read', acquisition['remote_bytes_read']),
+                           remote_bytes_read=0)
     else:
+        auth = {'authenticated': True} if source.get('authenticated_read') else {}
         rows, acquisition = remote_rows(source['hub_id'], source['revision'], template['asset_path'],
                                         template['text_mapping']['fields'], limit,
-                                        budget=asset_budget, shared_budget=shared)
+                                        budget=asset_budget, shared_budget=shared, **auth)
         acquisition.update(expected)
     if not rows:
         raise AdapterError('OPC upstream prefix is empty')
@@ -353,7 +357,7 @@ def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256
                 report.update(status='not_run', blockers=['not selected in this run'])
             elif pack['blockers']:
                 report.update(status='blocked', blockers=pack['blockers'])
-            elif pack.get('routing', {}).get('policy') == OPC_POLICY and pack['routing'].get('kind') == 'template':
+            elif pack.get('routing', {}).get('policy') in RECORD_POLICIES and pack['routing'].get('kind') == 'template':
                 try:
                     generated, route = execute_record_template(source, pack, output, cleaner,
                         limit, asset_mib * 1024 * 1024, shared, reuse_data)
@@ -404,10 +408,10 @@ def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256
         save_json(evidence / 'observed_packs.json', {
             'purpose': 'Observed candidate metadata; replay through the original source templates.',
             'production_ready': False, 'packs': observed_packs})
-        complete = {p['pack_id']: p['metadata'] for p in observed_packs
+        complete = {p['pack_id']: p['metadata'] for p in reports
                     if all(b2.nonblank(v) for v in p['metadata'].values())}
         table_path = evidence / 'pack_table.candidates.json'
-        save_json(table_path, {'_note': 'OPC observed candidate rows only; not approved.', 'packs': complete})
+        save_json(table_path, {'_note': 'Candidate rows including observed routed groups; not approved.', 'packs': complete})
         sys.path.insert(0, str(ROOT.parent / 'shards'))
         import pack_table
         table = pack_table.load(table_path)
@@ -415,8 +419,8 @@ def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256
             pack_table.row(ident, table)
         save_csv(evidence / 'pack_metadata.csv', [
             {'pack_id': p['pack_id'], **p['metadata'], 'subset': p['subset'],
-             'natural_language': p['routing'].get('natural_language'),
-             'metadata_status': p['metadata_status']} for p in observed_packs],
+             'natural_language': p.get('routing', {}).get('natural_language'),
+             'metadata_status': p['metadata_status']} for p in reports],
              ['pack_id', *b2.FIELDS, 'subset', 'natural_language', 'metadata_status'])
     statuses = Counter(p['status'] for p in reports)
     summary = {'inventory_revision': catalog['inventory_revision'], 'catalog_sha256': b2.sha256(catalog_path),
@@ -434,6 +438,13 @@ def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256
                        converted_input_rows=sum(p.get('input_rows', 0) for p in reports
                                                 if p['status'] == 'executed_candidate'))
     save_json(evidence / 'summary.json', summary)
+    save_json(evidence / 'source_evidence.json', {
+        'inventory_revision': catalog['inventory_revision'], 'production_ready': False,
+        'sample_only': True,
+        'sources': [{**{key: source[key] for key in
+                      ('source_key', 'dataset', 'hub_id', 'revision', 'upstream_evidence') if key in source},
+                     'packs': [r for r in reports if r['source_key'] == source['source_key']]}
+                    for source in catalog['sources']]})
     return summary
 
 

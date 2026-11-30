@@ -1,0 +1,60 @@
+{
+  "cleaner_sha256": "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10",
+  "production_approved": false,
+  "profiles": {
+    "english-shared-v1": {
+      "notes": "NFC + blank guard + intersection of all three pinned English scopes, including F1. Transfer approval and source-specific disease review pending.",
+      "rule_ids": [
+        "B2-NFC-001",
+        "B2-BLANK-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A5-001",
+        "DA-A3-002",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-D4-001",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-012",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-F1-005"
+      ]
+    },
+    "math-shared-v1": {
+      "notes": "NFC + blank guard + intersection of both pinned math scopes, including F1. Source-specific MegaMath/FineMath rules excluded; transfer approval pending.",
+      "rule_ids": [
+        "B2-NFC-001",
+        "B2-BLANK-001",
+        "DA-A3-001",
+        "DA-B2-001",
+        "DA-B4-001",
+        "DA-B5-001",
+        "DA-D3-005",
+        "DA-C5-006",
+        "DA-A8-001",
+        "DA-C9-003",
+        "DA-C9-001",
+        "DA-C7-001",
+        "DA-C8-001",
+        "DA-C8-002",
+        "f1_rule.py"
+      ]
+    },
+    "preserve-v1": {
+      "notes": "NFC only; drop blank text; preserve code, IR, markup, indentation and joiners. Source-specific disease rules and privacy coverage remain under review.",
+      "rule_ids": [
+        "B2-NFC-001",
+        "B2-BLANK-001"
+      ]
+    }
+  }
+}

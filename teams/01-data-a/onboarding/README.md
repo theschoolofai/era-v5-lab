@@ -9,29 +9,30 @@ TSAI asks for each source outside the 38 sample packs: cleaning rules, a complet
 Start with [current source coverage](results/current/source_coverage.csv),
 [pack coverage](results/current/pack_coverage.csv) and the
 [summary](results/current/summary.json). These combine the initial batch,
-AlgebraicStack and OPC evidence; the older per-run reports below remain historical.
+AlgebraicStack, OPC and authorized BigCode evidence; older reports remain historical.
 
 | Measure | Combined evidence |
 |---|---:|
 | Pinned inventory source rows | 35 |
-| Effective candidate packs | 165 |
-| Complete / incomplete candidate metadata rows | 160 / 5 |
-| Executed / blocked pack pilots | 66 / 99 |
-| Source rows with at least one executed pilot | 23 |
-| Converted input / retained output documents | 3,200 / 3,180 |
+| Effective candidate packs | 167 |
+| Complete / incomplete candidate metadata rows | 163 / 4 |
+| Executed / blocked pack pilots | 154 / 13 |
+| Source rows with at least one executed pilot | 28 |
+| Converted input / retained output documents | 8,704 / 8,684 |
 | Accepted sources | 0 |
 
-Of the 35 source rows, 22 have all currently listed candidate pack pilots executed,
-AlgebraicStack has partial coverage, and 12 remain blocked. These statuses describe
+Of the 35 source rows, 27 have all currently listed candidate pack pilots executed,
+AlgebraicStack has partial coverage, and seven remain blocked. These statuses describe
 bounded samples, not full-source conversion or approval. OPC pack counts reflect
 the language groups observed in its sampled prefixes, not every language in the
-full dataset. Six executed packs have retained-text preservation alerts requiring
-review. Gold-based harm remains `NOT_TESTABLE` for all 66 pilots. The separate
+full dataset. Notebook script groups are likewise observed prefix labels. Six
+executed packs have retained-text preservation alerts requiring review.
+Gold-based harm remains `NOT_TESTABLE` for all 154 pilots. The separate
 1,000-document OpenWebMath diagnostic is not added to these counts; its
 idempotence findings remain open.
 
 `consolidate_coverage.py` reads committed count/hash evidence only; it does not
-download data or rerun cleaning. It replaces the earlier AlgebraicStack and OPC
+download data or rerun cleaning. It replaces the earlier AlgebraicStack, OPC and BigCode
 source snapshots by stable source identity rather than appending their obsolete
 blocked pack rows. [Input hashes and supersession records](results/current/evidence_inputs.json)
 make those replacements reviewable. Baseline inventory coverage, source revisions,
@@ -48,6 +49,64 @@ The generated files are deterministic and retain links to each source report.
 Extend the explicit `RUNS` list only when adding a reviewed source snapshot.
 The dedicated Lab 5 evidence tracker is updated through #1018; this B2 branch
 keeps its implementation and consolidated reports under `onboarding/`.
+
+## Authorized BigCode pilots
+
+[Pinned schema inspection and candidate configurations](results/bigcode-authorized-9fc30b57/)
+cover five inventory source rows and 86 source templates: 81 programming-language
+packs, commits, issues, two notebook representations, and The Stack GitHub Issues.
+The actual pilots execute 88 packs and 5,504 documents, all retained; cleaning
+profiles record no fixes or drops. Explicit notebook script labels produce Python (62), Julia (1) and R (1)
+groups, with original upstream row ordinals preserved. Those observed groups are
+not an exhaustive notebook language inventory. All physical validations pass,
+with no preservation alerts or diagnostic second-pass changes in these new pilots.
+
+After completing each dataset's access agreement in the browser, use `hf auth login`
+or set `HF_TOKEN` in the runner environment. `authorized_sources.py` checks existing
+access to StarCoderData and The Stack GitHub Issues; it never requests access or
+accepts terms. The normal all-source preparation remains an offline catalog with
+gated sources blocked. This separate preparation verifies the pinned first train
+asset for every selected pack before removing its access/schema blocker.
+
+The inspected commits, issues and notebook subsets already provide a string
+`content` column. Reuse the text adapter and preserve upstream boundaries, special
+tokens, Markdown and indentation; do not rebuild issue events or notebook cells.
+The Stack GitHub Issues uses upstream prepared content with masked authors; raw
+`events` and `usernames` are excluded from the projected acquisition. Attribution
+fields such as repository/path, licence and issue identifiers are retained locally
+where present. Notebook scripts route from `lang`, checked against `ext`; mixed,
+missing or conflicting labels remain unresolved. Structured notebook content retains
+a proposed mixed-code classification; no kernel language is inferred from the
+container label. Its per-language routing remains separate work without explicit
+kernel evidence.
+
+The candidate licence row for The Stack GitHub Issues records its pinned card's
+Stack terms and original repository licence obligations; it is not a claim of one
+uniform licence or approval of all underlying material. Classifications, terms,
+preservation alerts, gold/harm approval and full-source scale still require review.
+
+Authenticated range requests send credentials only to the HTTPS Hub origin.
+Redirects strip authorization when leaving that origin and reject HTTP downgrades.
+Tokens and signed URLs are excluded from evidence. Schema inspection is limited
+to 8 MiB per asset and 128 MiB in aggregate; YAML's large footer needs 2.7 MiB.
+Conversion keeps its separate per-asset and aggregate transfer budgets.
+`--schema-cache` can reuse reviewed schema evidence only for matching repository,
+immutable revision and asset path; it still checks live repository access. The
+original observed schema report is retained with its hash alongside cached preparation.
+
+```bash
+# Use fresh paths. B2_DATA should point to the external Windows data directory.
+python teams/01-data-a/onboarding/authorized_sources.py \
+  --discovery out/b2-discovery --out out/b2-authorized-prepared-new
+python teams/01-data-a/onboarding/batch_onboarding.py run \
+  --catalog out/b2-authorized-prepared-new/source_catalog.json \
+  --out "$B2_DATA/authorized-new" --evidence out/b2-authorized-evidence-new \
+  --limit 64 --asset-mib 16 --total-mib 512
+```
+
+Batch execution now writes `source_evidence.json` directly alongside per-pack
+reports and `summary.json`. Only count/hash/schema evidence belongs in Git; raw
+acquisition, converted parts and cleaned parts stay on the external drive.
 
 ## Scope and current state
 

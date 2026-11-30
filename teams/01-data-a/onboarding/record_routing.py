@@ -1,4 +1,4 @@
-"""Route OPC documents from explicit record labels, without classifying source syntax."""
+"""Route OPC and notebook scripts from explicit labels, without classifying syntax."""
 from collections import Counter, defaultdict
 from copy import deepcopy
 from pathlib import PurePosixPath
@@ -7,6 +7,9 @@ from adapters import AdapterError
 from source_profiles import PROFILE_NOTES
 
 POLICY = 'opc-record-language-v1'
+NOTEBOOK_POLICY = 'starcoder-notebook-script-language-v1'
+RECORD_POLICIES = (POLICY, NOTEBOOK_POLICY)
+NOTEBOOK_SUBSET = 'jupyter-scripts-dedup-filtered'
 HUB = 'OpenCoder-LLM/opc-annealing-corpus'
 SUBSETS = ('algorithmic_corpus', 'synthetic_code_snippet', 'synthetic_qa')
 ALIASES = {name: name for name in ('python', 'java', 'cpp', 'c', 'csharp', 'javascript',
@@ -54,6 +57,16 @@ def opc_templates(packs, files):
 
 def validate_template(source, pack):
     route = pack.get('routing', {})
+    if route.get('policy') == NOTEBOOK_POLICY:
+        import re
+        if (source['hub_id'] != 'bigcode/starcoderdata' or route.get('kind') != 'template'
+                or pack['subset'] != NOTEBOOK_SUBSET or pack['upstream_split'] != 'train'
+                or pack['profile'] != 'preserve-v1'
+                or not re.fullmatch(NOTEBOOK_SUBSET + r'/train-\d+-of-\d+\.parquet', pack.get('asset_path', ''))
+                or pack['asset_path'] not in pack.get('asset_paths', [])
+                or pack['text_mapping'] != {'adapter': 'text', 'fields': ['content']}):
+            raise AdapterError('notebook routing requires its exact declared training asset and content mapping')
+        return
     if source['hub_id'] != HUB or route.get('policy') != POLICY or route.get('kind') != 'template':
         raise AdapterError('unsupported OPC routing template')
     path = pack.get('asset_path')
@@ -67,7 +80,8 @@ def validate_template(source, pack):
 
 
 def record_language(row, subset):
-    if not isinstance(row, dict) or not isinstance(row.get('text'), str):
+    notebook = subset == NOTEBOOK_SUBSET
+    if not isinstance(row, dict) or not isinstance(row.get('content' if notebook else 'text'), str):
         return None, 'missing_or_nonstring_text'
     field = 'program_lang' if subset == 'synthetic_qa' else 'lang'
     language = normalize_language(row.get(field))
@@ -89,6 +103,11 @@ def record_language(row, subset):
         extension = extension.strip().lower().lstrip('.') if isinstance(extension, str) else None
         if language not in EXTENSIONS.get(extension, set()):
             return None, 'unknown_or_conflicting_file_extension'
+    if notebook and 'ext' in row:
+        extension = row['ext']
+        extension = extension.strip().lower().lstrip('.') if isinstance(extension, str) else None
+        if language not in EXTENSIONS.get(extension, set()):
+            return None, 'unknown_or_conflicting_file_extension'
     return {'language': language, 'natural_language': natural, 'script': script}, None
 
 
@@ -105,7 +124,7 @@ def partition_records(template, rows):
         pack = deepcopy(template)
         pack['pack_id'] += '-' + language + ('-' + natural if natural else '')
         pack['metadata'].update(language=language, script=script)
-        pack['metadata_status'] = 'proposed; explicit OPC labels, script classification and terms not approved'
+        pack['metadata_status'] = 'proposed; explicit record labels, script classification and terms not approved'
         pack['routing'] = dict(template['routing'], kind='group', language=language,
                                natural_language=natural or None, script=script,
                                template_pack_id=template['pack_id'],
@@ -115,7 +134,7 @@ def partition_records(template, rows):
     ordinals = [i for _, records in packs for i, _ in records] + [r['upstream_row_ordinal'] for r in unresolved]
     if sorted(ordinals) != list(range(len(rows))):
         raise AdapterError('OPC row routing failed conservation check')
-    return packs, {'policy': POLICY, 'template_pack_id': template['pack_id'],
+    return packs, {'policy': template['routing']['policy'], 'template_pack_id': template['pack_id'],
                    'subset': template['subset'], 'input_rows': len(rows),
                    'routed_rows': len(rows) - len(unresolved), 'unresolved_rows': len(unresolved),
                    'unresolved_reasons': dict(Counter(r['reason'] for r in unresolved)),
@@ -126,13 +145,15 @@ def partition_records(template, rows):
 
 def validate_group(pack, rows):
     route = pack['routing']
-    if route.get('policy') != POLICY or route.get('kind') != 'group' or pack['profile'] != 'preserve-v1':
+    if route.get('policy') not in RECORD_POLICIES or route.get('kind') != 'group' or pack['profile'] != 'preserve-v1':
         raise AdapterError('unsupported OPC routed group')
+    if ((route['policy'] == NOTEBOOK_POLICY) != (pack['subset'] == NOTEBOOK_SUBSET)):
+        raise AdapterError('record routing policy/subset mismatch')
     if pack['metadata']['language'] != route['language'] or pack['metadata']['script'] != route['script']:
         raise AdapterError('OPC group metadata does not match its route')
     for row in rows:
         actual, reason = record_language(row, pack['subset'])
         if reason or any(actual[k] != route[k] for k in ('language', 'natural_language', 'script')):
             raise AdapterError('OPC record conflicts with routed group; source text suppressed')
-    return {'policy': POLICY, 'language': route['language'], 'natural_language': route['natural_language'],
+    return {'policy': route['policy'], 'language': route['language'], 'natural_language': route['natural_language'],
             'input_rows': len(rows), 'routed_rows': len(rows), 'conflicting_rows': 0, 'status': 'PASS'}
