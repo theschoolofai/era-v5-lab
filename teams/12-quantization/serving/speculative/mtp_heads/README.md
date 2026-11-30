@@ -8,7 +8,8 @@ which bounds the speed-up before any runtime work), for G12 lead item 8 and Team
 this runs the test on a public model of about our size, Llama-3.2-1B (base), frozen, with draft heads trained after the
 fact on the same data and token budget. It trains no model, only draft heads on a frozen one, so it is not an
 architecture result under TSAI's protocol (49M to 100M parameters, 100M to 500M tokens, 2 seeds) and does not answer
-the prediction-block arms of Team 5's design task 6 or Team 4's design task 4. What it can say is how these heads
+the prediction-block arms of Team 5's design task 6 or Team 4's design task 4. The A / Bh / B comparison is a result on
+this public model, not a recommendation for our model's design. What it can say is how these heads
 compare on this model and machine, and what acceptance a draft needs to pay for itself here; how that carries over to
 our model depends on what a draft costs there (section 2).
 
@@ -47,16 +48,15 @@ our model depends on what a draft costs there (section 2).
   on 17 of 32 prompts, the same 17 at the same positions for all eight evaluations; at every first difference at
   least one of the two paths has its top two logits exactly equal. In fp32 on the CPU, none of the 32 prompts
   differ (section 3).
-- **What it suggests for a test on our model (proxy, not a decision):**
+- **Our model (not measured here):**
   - Heads added after training need no `mtp: true` run, so A, Bh and B could be tried on dry run 2's checkpoint once
     its weights are available here. `mtp_heads.py` would need an adapter first: it loads a Hugging Face Llama and uses
     its KV cache, and Team 5's model is its own class (KAS input and head) with no KV cache.
-  - The draft costs will differ there. Dry run 2 uses the KAS head (`configs/arms/dryrun2.yaml`: `head_mode:
-    kas_v2`; about 9.6M weights: `W_out` 512 × 2,048, `tok_u` 131,072 × 64 and a unigram bias). Team 5's `mtp_head`,
-    though, is a dense `Linear(512, 131,072)` whatever the head mode: 67.1M weights, more than the about 34M active
-    trunk weights a decode step reads (T2 shape: 8 layers, 2 of 16 experts plus 1 shared, expert width 768). So on
-    weights read, design A as it stands would cost more than a plain step there. B and Bh reuse the model's own (KAS)
-    head, whose share of a step is not measured.
+  - The weights involved differ there. Dry run 2 uses the KAS head (`configs/arms/dryrun2.yaml`: `head_mode:
+    kas_v2`; about 9.6M weights: `W_out` 512 × 2,048, `tok_u` 131,072 × 64 and a unigram bias). Team 5's `mtp_head`
+    is a dense `Linear(512, 131,072)` whatever the head mode (67.1M weights), and a decode step reads about 34M active
+    trunk weights (T2 shape: 8 layers, 2 of 16 experts plus 1 shared, expert width 768). What a draft costs there is
+    not measured.
   - For scale: DeepSeek-V3, trained with its module from the start, reports 85 to 90% acceptance of the second token
     and 1.8 times the tokens per second (section 5.4.3). B's 40% comes from a head added to a frozen 1B model with
     2.9M training tokens.
@@ -155,9 +155,7 @@ tokens per forward / checking step to rounding.
   - Bh at 28% is 3 points under its line (its step costs 1.31).
   - A in bf16 (1.26) would break even at 26%. A at 1e-3 is at 23.4%, so in bf16 it would be near even (about 0.98×,
     from 1.232 / 1.258; not run).
-- **On our model** the costs differ: a dense t+2 matrix like Team 5's `mtp_head` (67.1M weights) is larger than the
-  active trunk a decode step reads (about 34M), so A as designed would cost more than a plain step; B and Bh reuse the
-  KAS head, whose share of a step is not measured (see "What it suggests" above).
+- **On our model** the draft cost is not measured (the weight counts are under "Our model" above).
 - A faster checking forward (a GPU, a fused runtime) lowers the line for every head; that is not measured here either.
 
 ## 3 · Why the speculative text differs from plain greedy on some prompts
