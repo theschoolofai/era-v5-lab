@@ -82,5 +82,5 @@ two-seed continuation matrix is 2.2B targets, roughly 537-854 GPU-hours plus
 source work and omitted costs. Freeze fewer targeted comparisons only after an
 allocation decision; do not describe reduced exposure as budget compliance.
 
-See [CROSS_TEAM_STUDY_INPUTS.md](CROSS_TEAM_STUDY_INPUTS.md) for the latest
+See [current dependency register](OPEN_PR_DEPENDENCIES.md) for the latest
 #892 persistence update, G6 midpoint implementation and KAS compatibility boundary.

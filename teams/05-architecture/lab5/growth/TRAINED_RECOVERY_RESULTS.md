@@ -48,3 +48,7 @@ kill proofs, import receipts and runtime/plan/source manifests.
 - Controlled kill after backward at step 3; restore committed step 2. No interrupted conversion-write claim.
 - Final replay tensor payloads were deliberately removed after comparison; audit checks recorded equal hashes rather than independently rehashing final tensors.
 - No full-budget quality result or routing recovery established.
+
+## Auxiliary record storage
+
+Primary comparison and `kill-proof.json` files remain at their original paths. Auxiliary attempt logs, import/done receipts, kill-ready markers and resume logs are consolidated byte-for-byte in `evidence/archived-records.json`; failed attempt logs are retained there too. Verify or restore them with `read_archived_evidence.py`. Consolidation adds no new recovery claim and does not change any primary proof hash.

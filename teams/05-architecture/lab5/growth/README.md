@@ -39,4 +39,10 @@ The frozen study retains its original source identity. The local branch now cont
 
 #890 supplies the packed-row/document-mask/EOS contract. #991/#1006 are the mixture-loader and trainer/checkpoint-wiring dependencies awaiting main merge per the current handoff. Earlier experiments used staged versions. DT3 consumes those interfaces; it does not replace their code or introduce another shard exporter.
 
-Old setup/status/method notes remain discoverable for history. Statements in them that results are pending or an old optimizer issue is live must be read in their recorded revision. The main study, delivery map and results provide the current interpretation. Target approval, failed routing, missing direct idle measurement, distributed qualification and full-token evidence remain open.
+Superseded planning/status pages were removed after consolidation into the main study and delivery map. Their historical versions remain in commit `2193296d`. Operator manuals and measured evidence remain available. The main study, delivery map and results provide the current interpretation. Target approval, failed routing, missing direct idle measurement, distributed qualification and full-token evidence remain open.
+
+## Compact historical evidence
+
+`evidence/archived-records.json` preserves 90 auxiliary recovery logs/receipts and unused per-arm routing extracts, including failed attempts, with original paths, byte counts, SHA256 and exact UTF-8 contents. These records are consolidated, not discarded. The eight actual kill proofs, per-stage comparisons, verification/runtime records, all 24 Run 1 result rows/receipts and the routing files used by the plots remain directly accessible.
+
+Verify: `python teams/05-architecture/lab5/growth/read_archived_evidence.py`. Restore original auxiliary paths beneath a new folder: add `--restore-to NEW_DIRECTORY`. This reconstructs text evidence only, not deleted checkpoint tensors.

@@ -44,7 +44,7 @@ class PreparationTests(unittest.TestCase):
  def test_target_counts_are_provisional(self):
   with tempfile.TemporaryDirectory() as t:
    d=Path(t);shutil.copyfile(ROOT/'target_planning/build_target_paths.py',d/'build_target_paths.py');shutil.copytree(ROOT/'target_planning/pinned_906',d/'pinned_906')
-   subprocess.run([sys.executable,str(d/'build_target_paths.py')],check=True,stdout=subprocess.DEVNULL);q=json.loads((d/'target-paths.json').read_text(encoding='utf8'));self.assertIn('withdrawn',q['source_review_status'])
+   subprocess.run([sys.executable,str(d/'build_target_paths.py')],check=True,stdout=subprocess.DEVNULL);q=json.loads((d/'target-paths.json').read_text(encoding='utf8'));self.assertIn('not approved architecture',q['source_review_status']);self.assertEqual(q['source_revision'],'a92ca0815b638ab90ab86eebe9bae99a11daf571')
    rows=[r for r in q['stage_rows'] if r['stage']=='expert_growth' and r['variant']=='reference_zero_shared'];self.assertEqual([r['parameters']['total'] for r in rows],[29729754145,98382319649])
    for r in q['stage_rows']:
     self.assertEqual(r['parameters']['head_dim'],128)
