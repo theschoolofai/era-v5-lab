@@ -1,0 +1,176 @@
+M,arm,baseline,compiled,d,design,experts_in_step,family,grad_uncovered,h,kernel_ms,kernel_speedup,median_ms,n_timed,nonfinite,p10_ms,p90_ms,peak_mib,reason,rel_err_Y,rel_err_dW_gate,rel_err_dX,source,speedup,status,tflops
+256,fp8_rowwise,,,512,dryrun2,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_dryrun2,,skipped,
+256,fp8_rowwise_gw_hp,,,512,dryrun2,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_dryrun2,,skipped,
+256,fp8_blockwise,,,512,dryrun2,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_dryrun2,,skipped,
+256,bf16,bf16,True,512,dryrun2,1,single,,768,0.07538620000000074,1.0,0.12492799758911133,60,0,0.1228799968957901,0.12697599828243256,1.0,,0.005188900511711836,0.005158626474440098,0.005166445393115282,l4_dryrun2,1.0,ok,14.503869132357949
+256,fp8_tensorwise,bf16,True,512,dryrun2,1,single,,768,0.11690879999999688,0.644829131767692,0.509440004825592,60,258048,0.47206398844718933,0.5601279735565186,1.0,,0.06495871394872665,nan,0.09118577837944031,l4_dryrun2,0.24522612359797052,invalid_nonfinite,3.5567276045003995
+256,grouped_bf16,,,512,dryrun2,2,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_dryrun2,,skipped,
+256,grouped_fp8,,,512,dryrun2,2,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_dryrun2,,skipped,
+1024,fp8_rowwise,,,512,dryrun2,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_dryrun2,,skipped,
+1024,fp8_rowwise_gw_hp,,,512,dryrun2,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_dryrun2,,skipped,
+1024,fp8_blockwise,,,512,dryrun2,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_dryrun2,,skipped,
+1024,bf16,bf16,True,512,dryrun2,1,single,,768,0.1614721999999991,1.0,0.22431999444961548,60,0,0.22179199755191803,0.22752000391483307,4.5,,0.005150741431862116,0.005165592301636934,0.005181288346648216,l4_dryrun2,1.0,ok,32.30990322455593
+1024,fp8_tensorwise,bf16,True,512,dryrun2,1,single,,768,0.19306360000000214,0.8363679119212389,0.7407999932765961,60,0,0.699679970741272,0.7994880080223083,3.755859375,,0.06438621878623962,0.09188637882471085,0.0911140963435173,l4_dryrun2,0.30280777063379377,ok,9.783689764821407
+1024,grouped_bf16,,,512,dryrun2,2,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_dryrun2,,skipped,
+1024,grouped_fp8,,,512,dryrun2,2,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_dryrun2,,skipped,
+4096,fp8_rowwise,,,512,dryrun2,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_dryrun2,,skipped,
+4096,fp8_rowwise_gw_hp,,,512,dryrun2,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_dryrun2,,skipped,
+4096,fp8_blockwise,,,512,dryrun2,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_dryrun2,,skipped,
+4096,bf16,bf16,True,512,dryrun2,1,single,,768,0.6058140000000009,1.0,0.6970880031585693,60,0,0.6598079800605774,0.7040640115737915,21.0,,0.005170815158635378,0.005172258708626032,0.005178526043891907,l4_dryrun2,1.0,ok,41.58876514391153
+4096,fp8_tensorwise,bf16,True,512,dryrun2,1,single,,768,0.6362122000000007,0.9522200297322186,0.758864015340805,60,0,0.7200959920883179,0.9889919757843018,27.505859375,,0.06430575996637344,0.09233970940113068,0.09139814972877502,l4_dryrun2,0.9185940946817828,ok,38.2031940663047
+4096,grouped_bf16,,,512,dryrun2,2,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_dryrun2,,skipped,
+4096,grouped_fp8,,,512,dryrun2,2,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_dryrun2,,skipped,
+16384,fp8_rowwise,,,512,dryrun2,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_dryrun2,,skipped,
+16384,fp8_rowwise_gw_hp,,,512,dryrun2,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_dryrun2,,skipped,
+16384,fp8_blockwise,,,512,dryrun2,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_dryrun2,,skipped,
+16384,bf16,bf16,True,512,dryrun2,1,single,,768,3.255131600000005,1.0,3.31441593170166,60,0,3.2671680450439453,3.416800022125244,94.5,,0.00517734931781888,0.006710690446197987,0.0051837279461324215,l4_dryrun2,1.0,ok,34.98779856892091
+16384,fp8_tensorwise,bf16,True,512,dryrun2,1,single,,768,3.122042199999999,1.0426289561364692,3.2688640356063843,60,0,3.250688076019287,3.2971200942993164,127.505859375,,0.06457824259996414,0.0923282578587532,0.09146888554096222,l4_dryrun2,1.0139350843593058,ok,35.47535649352522
+16384,grouped_bf16,,,512,dryrun2,2,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_dryrun2,,skipped,
+16384,grouped_fp8,,,512,dryrun2,2,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_dryrun2,,skipped,
+256,fp8_rowwise,,,3072,A1,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_A1,,skipped,
+256,fp8_rowwise_gw_hp,,,3072,A1,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_A1,,skipped,
+256,fp8_blockwise,,,3072,A1,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_A1,,skipped,
+256,bf16,bf16,True,3072,A1,1,single,,768,0.4408958000000024,1.0,0.4925439953804016,60,0,0.48230400681495667,0.49663999676704407,6.5,,0.005460632499307394,0.005328193306922913,0.005330342333763838,l4_A1,1.0,ok,22.072416007434253
+256,fp8_tensorwise,bf16,True,3072,A1,1,single,,768,0.5204305999999987,0.8471750123839825,0.6333439946174622,60,0,0.6297600269317627,0.6399999856948853,7.5,,0.06408792734146118,0.0917670801281929,0.09092319011688232,l4_A1,0.7776879540444631,ok,17.165452045639803
+256,grouped_bf16,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_A1,,skipped,
+256,grouped_fp8,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_A1,,skipped,
+1024,fp8_rowwise,,,3072,A1,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_A1,,skipped,
+1024,fp8_rowwise_gw_hp,,,3072,A1,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_A1,,skipped,
+1024,fp8_blockwise,,,3072,A1,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_A1,,skipped,
+1024,bf16,bf16,True,3072,A1,1,single,,768,1.1130044000000008,1.0,1.0915199518203735,60,0,1.0574079751968384,1.101088047027588,10.5,,0.005104227922856808,0.005233176983892918,0.0051338220946490765,l4_A1,1.0,ok,39.84035637596516
+1024,fp8_tensorwise,bf16,True,3072,A1,1,single,,768,1.1176742000000017,0.9958218593575829,1.1790080070495605,60,0,1.1721919775009155,1.1907199621200562,18.0,,0.06397376954555511,0.09147343784570694,0.09107000380754471,l4_A1,0.9257951984158922,ok,36.88401063604652
+1024,grouped_bf16,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_A1,,skipped,
+1024,grouped_fp8,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_A1,,skipped,
+4096,fp8_rowwise,,,3072,A1,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_A1,,skipped,
+4096,fp8_rowwise_gw_hp,,,3072,A1,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_A1,,skipped,
+4096,fp8_blockwise,,,3072,A1,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_A1,,skipped,
+4096,bf16,bf16,True,3072,A1,1,single,,768,4.0017282000000005,1.0,4.032639980316162,60,0,3.8388800621032715,4.084832191467285,67.5,,0.0056821261532604694,0.005811918526887894,0.005712423007935286,l4_A1,1.0,ok,43.13456602549542
+4096,fp8_tensorwise,bf16,True,3072,A1,1,single,,768,3.5188666000000035,1.1372207744391323,3.6660640239715576,60,0,3.6519041061401367,3.758336067199707,59.0,,0.06384038925170898,0.09239070862531662,0.09151403605937958,l4_A1,1.099991695166164,ok,47.44766440264152
+4096,grouped_bf16,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_A1,,skipped,
+4096,grouped_fp8,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_A1,,skipped,
+16384,fp8_rowwise,,,3072,A1,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_A1,,skipped,
+16384,fp8_rowwise_gw_hp,,,3072,A1,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_A1,,skipped,
+16384,fp8_blockwise,,,3072,A1,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_A1,,skipped,
+16384,bf16,bf16,True,3072,A1,1,single,,768,16.489872400000003,1.0,17.148560523986816,60,0,16.091392517089844,18.433759689331055,283.5,,0.005153150763362646,0.005296530667692423,0.005171556957066059,l4_A1,1.0,ok,40.573942108946135
+16384,fp8_tensorwise,bf16,True,3072,A1,1,single,,768,13.3568114,1.2345665373398926,14.844671726226807,60,0,13.952832221984863,15.582688331604004,274.5,,0.06416571885347366,0.09248600155115128,0.0916103944182396,l4_A1,1.1551997134224004,ok,46.87100629667163
+16384,grouped_bf16,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_A1,,skipped,
+16384,grouped_fp8,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_A1,,skipped,
+256,fp8_rowwise,,,4096,B3,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_B3,,skipped,
+256,fp8_rowwise_gw_hp,,,4096,B3,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_B3,,skipped,
+256,fp8_blockwise,,,4096,B3,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_B3,,skipped,
+256,bf16,bf16,True,4096,B3,1,single,,768,0.6538622000000028,1.0,0.7055360078811646,60,0,0.6840320229530334,0.711679995059967,8.0,,0.0052947732619941235,0.005343522410839796,0.005274878349155188,l4_B3,1.0,ok,20.545393094155898
+256,fp8_tensorwise,bf16,True,4096,B3,1,single,,768,0.7666755999999985,0.8528538015296224,0.8806399703025818,60,0,0.8785920143127441,0.8837119936943054,8.0,,0.06417817622423172,0.0918162539601326,0.09122956544160843,l4_B3,0.8011628266642806,ok,16.46020520624273
+256,grouped_bf16,,,4096,B3,32,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_B3,,skipped,
+256,grouped_fp8,,,4096,B3,32,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_B3,,skipped,
+1024,fp8_rowwise,,,4096,B3,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_B3,,skipped,
+1024,fp8_rowwise_gw_hp,,,4096,B3,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_B3,,skipped,
+1024,fp8_blockwise,,,4096,B3,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_B3,,skipped,
+1024,bf16,bf16,True,4096,B3,1,single,,768,1.5362739999999993,1.0,1.5031359791755676,60,0,1.4905600547790527,1.5227839946746826,14.0,,0.004914072807878256,0.004989628214389086,0.004964376799762249,l4_B3,1.0,ok,38.57406069662553
+1024,fp8_tensorwise,bf16,True,4096,B3,1,single,,768,1.4862583999999996,1.033652021748035,1.5584479570388794,60,0,1.5461759567260742,1.5760639905929565,24.0,,0.06398846209049225,0.09122925251722336,0.09107740223407745,l4_B3,0.964508293258373,ok,37.20500144654717
+1024,grouped_bf16,,,4096,B3,32,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_B3,,skipped,
+1024,grouped_fp8,,,4096,B3,32,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_B3,,skipped,
+4096,fp8_rowwise,,,4096,B3,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_B3,,skipped,
+4096,fp8_rowwise_gw_hp,,,4096,B3,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_B3,,skipped,
+4096,fp8_blockwise,,,4096,B3,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_B3,,skipped,
+4096,bf16,bf16,True,4096,B3,1,single,,768,6.037190399999997,1.0,5.803231954574585,60,0,5.3321919441223145,6.239264011383057,90.0,,0.005542107857763767,0.005827566608786583,0.005560139659792185,l4_B3,1.0,ok,39.96535651158577
+4096,fp8_tensorwise,bf16,True,4096,B3,1,single,,768,4.844821400000002,1.2461120651423798,4.850127935409546,60,0,4.809247970581055,5.052576065063477,78.0,,0.06419678777456284,0.09168362617492676,0.09112343192100525,l4_B3,1.1965111089558422,ok,47.81899303949308
+4096,grouped_bf16,,,4096,B3,32,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_B3,,skipped,
+4096,grouped_fp8,,,4096,B3,32,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_B3,,skipped,
+16384,fp8_rowwise,,,4096,B3,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_B3,,skipped,
+16384,fp8_rowwise_gw_hp,,,4096,B3,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_B3,,skipped,
+16384,fp8_blockwise,,,4096,B3,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_B3,,skipped,
+16384,bf16,bf16,True,4096,B3,1,single,,768,22.8387318,1.0,23.332816123962402,60,0,21.497407913208008,25.168832778930664,378.0,,0.00499831372871995,0.005332294385880232,0.005005821119993925,l4_B3,1.0,ok,39.76000715075514
+16384,fp8_tensorwise,bf16,True,4096,B3,1,single,,768,18.815497600000004,1.213825554100679,18.962175369262695,60,0,18.170080184936523,20.662527084350586,366.0,,0.06434155255556107,0.0924248993396759,0.09162185341119766,l4_B3,1.2304925816572938,ok,48.924393845645156
+16384,grouped_bf16,,,4096,B3,32,grouped,,768,,,,,,,,,G x M = 524288 > 262144 rows cap,,,,l4_B3,,skipped,
+16384,grouped_fp8,,,4096,B3,32,grouped,,768,,,,,,,,,G x M = 524288 > 262144 rows cap,,,,l4_B3,,skipped,
+256,fp8_rowwise,,,2048,qwen3_30b,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_qwen3_30b,,skipped,
+256,fp8_rowwise_gw_hp,,,2048,qwen3_30b,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_qwen3_30b,,skipped,
+256,fp8_blockwise,,,2048,qwen3_30b,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_qwen3_30b,,skipped,
+256,bf16,bf16,True,2048,qwen3_30b,1,single,,768,0.25052040000000153,1.0,0.33587199449539185,60,0,0.3338240087032318,0.3399679958820343,4.0,,0.005162782035768032,0.005196326412260532,0.005209722556173801,l4_qwen3_30b,1.0,ok,21.578927182925455
+256,fp8_tensorwise,bf16,True,2048,qwen3_30b,1,single,,768,0.2851457999999985,0.8785694897136933,0.5043199956417084,60,0,0.46489599347114563,0.5550079941749573,4.0,,0.06438347697257996,0.09236826002597809,0.09121442586183548,l4_qwen3_30b,0.6659898425562536,ok,14.371346317089383
+256,grouped_bf16,,,2048,qwen3_30b,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_qwen3_30b,,skipped,
+256,grouped_fp8,,,2048,qwen3_30b,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_qwen3_30b,,skipped,
+1024,fp8_rowwise,,,2048,qwen3_30b,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_qwen3_30b,,skipped,
+1024,fp8_rowwise_gw_hp,,,2048,qwen3_30b,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_qwen3_30b,,skipped,
+1024,fp8_blockwise,,,2048,qwen3_30b,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_qwen3_30b,,skipped,
+1024,bf16,bf16,True,2048,qwen3_30b,1,single,,768,0.7199608000000004,1.0,0.7302239835262299,60,0,0.6939839720726013,0.7385280132293701,8.0,,0.0051749758422374725,0.005129302851855755,0.005157356150448322,l4_qwen3_30b,1.0,ok,39.70155719619504
+1024,fp8_tensorwise,bf16,True,2048,qwen3_30b,1,single,,768,0.6717374000000027,1.0717890651912452,0.7691999971866608,60,0,0.7629759907722473,0.8689600229263306,12.0,,0.06372883915901184,0.09113261848688126,0.09101676940917969,l4_qwen3_30b,0.9493291552223282,ok,37.68984575407478
+1024,grouped_bf16,,,2048,qwen3_30b,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_qwen3_30b,,skipped,
+1024,grouped_fp8,,,2048,qwen3_30b,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_qwen3_30b,,skipped,
+4096,fp8_rowwise,,,2048,qwen3_30b,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_qwen3_30b,,skipped,
+4096,fp8_rowwise_gw_hp,,,2048,qwen3_30b,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_qwen3_30b,,skipped,
+4096,fp8_blockwise,,,2048,qwen3_30b,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_qwen3_30b,,skipped,
+4096,bf16,bf16,True,2048,qwen3_30b,1,single,,768,2.6822673999999997,1.0,2.6976640224456787,60,0,2.542912006378174,2.748863935470581,46.0,,0.0054394518956542015,0.0058076027780771255,0.005586168263107538,l4_qwen3_30b,1.0,ok,42.986864200705
+4096,fp8_tensorwise,bf16,True,2048,qwen3_30b,1,single,,768,2.2958230000000013,1.1683249971796599,2.4768799543380737,60,0,2.440448045730591,2.546207904815674,41.0,,0.06400863826274872,0.09223619103431702,0.09140978753566742,l4_qwen3_30b,1.0891379768813252,ok,46.81862630802811
+4096,grouped_bf16,,,2048,qwen3_30b,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_qwen3_30b,,skipped,
+4096,grouped_fp8,,,2048,qwen3_30b,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_qwen3_30b,,skipped,
+16384,fp8_rowwise,,,2048,qwen3_30b,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_qwen3_30b,,skipped,
+16384,fp8_rowwise_gw_hp,,,2048,qwen3_30b,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_qwen3_30b,,skipped,
+16384,fp8_blockwise,,,2048,qwen3_30b,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_qwen3_30b,,skipped,
+16384,bf16,bf16,True,2048,qwen3_30b,1,single,,768,12.399439000000003,1.0,12.713248252868652,60,0,11.97929573059082,13.50438404083252,189.0,,0.0051779127679765224,0.005804257467389107,0.005189939402043819,l4_qwen3_30b,1.0,ok,36.48607017984834
+16384,fp8_tensorwise,bf16,True,2048,qwen3_30b,1,single,,768,9.259725399999999,1.3390719988305488,9.948352336883545,60,0,9.546688079833984,10.673055648803711,186.0,,0.064104363322258,0.09230291098356247,0.0915655866265297,l4_qwen3_30b,1.2779250093238301,ok,46.62646157477262
+16384,grouped_bf16,,,2048,qwen3_30b,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_qwen3_30b,,skipped,
+16384,grouped_fp8,,,2048,qwen3_30b,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_qwen3_30b,,skipped,
+2048,fp8_rowwise,,,3072,A1,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_fill,,skipped,
+2048,fp8_rowwise_gw_hp,,,3072,A1,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_fill,,skipped,
+2048,fp8_blockwise,,,3072,A1,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_fill,,skipped,
+2048,bf16,bf16,True,3072,A1,1,single,,768,1.9097581999999989,1.0,2.0280319452285767,60,0,1.9691519737243652,2.115583896636963,31.5,,0.0056382338516414165,0.005738376174122095,0.005678233224898577,l4_fill,1.0,ok,42.885462405375165
+2048,fp8_tensorwise,bf16,True,3072,A1,1,single,,768,2.0146616000000006,0.947930014648613,2.1304320096969604,60,0,2.0951039791107178,2.1565439701080322,22.5,,0.06347896158695221,0.09135076403617859,0.09104758501052856,l4_fill,0.9519346010563606,ok,40.824155545978364
+2048,grouped_bf16,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_fill,,skipped,
+2048,grouped_fp8,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_fill,,skipped,
+8192,fp8_rowwise,,,3072,A1,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_fill,,skipped,
+8192,fp8_rowwise_gw_hp,,,3072,A1,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_fill,,skipped,
+8192,fp8_blockwise,,,3072,A1,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_fill,,skipped,
+8192,bf16,bf16,True,3072,A1,1,single,,768,8.987662599999995,1.0,8.86513614654541,60,0,8.338591575622559,9.901951789855957,139.5,,0.005143652204424143,0.005414047744125128,0.0052983323112130165,l4_fill,1.0,ok,39.24275332326031
+8192,fp8_tensorwise,bf16,True,3072,A1,1,single,,768,6.7063898,1.3401640626376943,7.103039979934692,60,0,6.9686079025268555,7.962944030761719,130.5,,0.06412328034639359,0.09232407063245773,0.09150563180446625,l4_fill,1.2480763407764064,ok,48.97795196968589
+8192,grouped_bf16,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_fill,,skipped,
+8192,grouped_fp8,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_fill,,skipped,
+32768,fp8_rowwise,,,3072,A1,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_fill,,skipped,
+32768,fp8_rowwise_gw_hp,,,3072,A1,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_fill,,skipped,
+32768,fp8_blockwise,,,3072,A1,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_fill,,skipped,
+32768,bf16,bf16,True,3072,A1,1,single,,768,37.02015339999999,1.0,37.49064064025879,60,0,35.44771194458008,38.51388931274414,571.5,,0.005159434862434864,0.005295094568282366,0.005174404010176659,l4_fill,1.0,ok,37.11778140194497
+32768,fp8_tensorwise,bf16,True,3072,A1,1,single,,768,30.084783999999985,1.2305274786084557,30.889583587646484,60,0,29.657695770263672,32.75177764892578,562.5,,0.06423827260732651,0.09247537702322006,0.0916089415550232,l4_fill,1.2136984797442278,ok,45.04979485901919
+32768,grouped_bf16,,,3072,A1,16,grouped,,768,,,,,,,,,G x M = 524288 > 262144 rows cap,,,,l4_fill,,skipped,
+32768,grouped_fp8,,,3072,A1,16,grouped,,768,,,,,,,,,G x M = 524288 > 262144 rows cap,,,,l4_fill,,skipped,
+2048,fp8_rowwise,,,4096,B3,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_fill,,skipped,
+2048,fp8_rowwise_gw_hp,,,4096,B3,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_fill,,skipped,
+2048,fp8_blockwise,,,4096,B3,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_fill,,skipped,
+2048,bf16,bf16,True,4096,B3,1,single,,768,2.8027206000000007,1.0,2.756111979484558,60,0,2.64355206489563,2.829472064971924,42.0,,0.005480101332068443,0.005689303390681744,0.00556507334113121,l4_fill,1.0,ok,42.075255960277545
+2048,fp8_tensorwise,bf16,True,4096,B3,1,single,,768,2.7662326000000004,1.0131905032136488,2.81550395488739,60,0,2.77673602104187,2.879199981689453,31.0,,0.06386559456586838,0.09255950897932053,0.09171151369810104,l4_fill,0.9789053837769489,ok,41.187694583308854
+2048,grouped_bf16,,,4096,B3,32,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_fill,,skipped,
+2048,grouped_fp8,,,4096,B3,32,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_fill,,skipped,
+8192,fp8_rowwise,,,4096,B3,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_fill,,skipped,
+8192,fp8_rowwise_gw_hp,,,4096,B3,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_fill,,skipped,
+8192,fp8_blockwise,,,4096,B3,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_fill,,skipped,
+8192,bf16,bf16,True,4096,B3,1,single,,768,11.009152199999994,1.0,11.634527683258057,60,0,11.230912208557129,12.71724796295166,186.0,,0.005571162328124046,0.005873355083167553,0.005586585029959679,l4_fill,1.0,ok,39.868955628983876
+8192,fp8_tensorwise,bf16,True,4096,B3,1,single,,768,8.744847799999995,1.2589301096812686,9.409071922302246,60,0,9.050432205200195,9.761055946350098,175.0,,0.06425896286964417,0.09240125119686127,0.09156573563814163,l4_fill,1.2365223455972136,ok,49.298854530862364
+8192,grouped_bf16,,,4096,B3,32,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_fill,,skipped,
+8192,grouped_fp8,,,4096,B3,32,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_fill,,skipped,
+32768,fp8_rowwise,,,4096,B3,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_fill,,skipped,
+32768,fp8_rowwise_gw_hp,,,4096,B3,1,single,,768,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_fill,,skipped,
+32768,fp8_blockwise,,,4096,B3,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_fill,,skipped,
+32768,bf16,bf16,True,4096,B3,1,single,,768,47.36772540000001,1.0,47.348623275756836,60,0,45.709022521972656,48.871070861816406,762.0,,0.00500559713691473,0.0053424229845404625,0.005011985544115305,l4_fill,1.0,ok,39.18647984897174
+32768,fp8_tensorwise,bf16,True,4096,B3,1,single,,768,39.74620360000002,1.1917547113858187,38.9407844543457,60,0,38.0814094543457,40.48310470581055,750.0,,0.06436045467853546,0.09258610010147095,0.09160995483398438,l4_fill,1.2159134424030031,ok,47.64736760881916
+32768,grouped_bf16,,,4096,B3,32,grouped,,768,,,,,,,,,G x M = 1048576 > 262144 rows cap,,,,l4_fill,,skipped,
+32768,grouped_fp8,,,4096,B3,32,grouped,,768,,,,,,,,,G x M = 1048576 > 262144 rows cap,,,,l4_fill,,skipped,
+1024,fp8_rowwise,,,7168,dsv3,1,single,,2048,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_dsv3,,skipped,
+1024,fp8_rowwise_gw_hp,,,7168,dsv3,1,single,,2048,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_dsv3,,skipped,
+1024,fp8_blockwise,,,7168,dsv3,1,single,,2048,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_dsv3,,skipped,
+1024,bf16,bf16,True,7168,dsv3,1,single,,2048,6.1843128,1.0,6.963199853897095,60,0,6.782976150512695,7.539711952209473,42.0,,0.005737046245485544,0.005715917330235243,0.00572704803198576,l4_dsv3,1.0,ok,38.8589937565217
+1024,fp8_tensorwise,bf16,True,7168,dsv3,1,single,,2048,6.865467199999997,0.900785426518388,7.155711889266968,60,0,7.062528133392334,7.391232013702393,42.0,,0.06457972526550293,0.09253070503473282,0.09138872474431992,l4_dsv3,0.9730967319046723,ok,37.813559829575325
+1024,grouped_bf16,,,7168,dsv3,32,grouped,,2048,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_dsv3,,skipped,
+1024,grouped_fp8,,,7168,dsv3,32,grouped,,2048,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_dsv3,,skipped,
+4096,fp8_rowwise,,,7168,dsv3,1,single,,2048,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_dsv3,,skipped,
+4096,fp8_rowwise_gw_hp,,,7168,dsv3,1,single,,2048,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_dsv3,,skipped,
+4096,fp8_blockwise,,,7168,dsv3,1,single,,2048,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_dsv3,,skipped,
+4096,bf16,bf16,True,7168,dsv3,1,single,,2048,25.517507800000004,1.0,25.85865592956543,60,0,24.624128341674805,27.482431411743164,140.0,,0.0051162163726985455,0.005362737458199263,0.005277298856526613,l4_dsv3,1.0,ok,41.85568505726234
+4096,fp8_tensorwise,bf16,True,7168,dsv3,1,single,,2048,16.747218000000007,1.5236863698794625,17.647232055664062,60,0,17.04902458190918,18.533952713012695,140.0,,0.06706346571445465,0.09458426386117935,0.09281470626592636,l4_dsv3,1.4653094518165994,ok,61.33153092666532
+4096,grouped_bf16,,,7168,dsv3,32,grouped,,2048,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_dsv3,,skipped,
+4096,grouped_fp8,,,7168,dsv3,32,grouped,,2048,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,l4_dsv3,,skipped,
+16384,fp8_rowwise,,,7168,dsv3,1,single,,2048,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_dsv3,,skipped,
+16384,fp8_rowwise_gw_hp,,,7168,dsv3,1,single,,2048,,,,,,,,,TorchRuntimeError: RuntimeError when making fake tensor call,,,,l4_dsv3,,skipped,
+16384,fp8_blockwise,,,7168,dsv3,1,single,,2048,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,l4_dsv3,,skipped,
+16384,bf16,bf16,True,7168,dsv3,1,single,,2048,91.41866460000004,1.0,91.35816192626953,60,0,89.68988800048828,93.35686492919922,644.0,,0.005146707873791456,0.005679159425199032,0.005162532441318035,l4_dsv3,1.0,ok,47.38850851511195
+16384,fp8_tensorwise,bf16,True,7168,dsv3,1,single,,2048,64.03288379999994,1.4276830774252922,64.70649719238281,60,0,63.11699295043945,66.81887817382812,588.0,,0.06530590355396271,0.09317588061094284,0.09194760024547577,l4_dsv3,1.4118854503072085,ok,66.90714568424582
+16384,grouped_bf16,,,7168,dsv3,32,grouped,,2048,,,,,,,,,G x M = 524288 > 262144 rows cap,,,,l4_dsv3,,skipped,
+16384,grouped_fp8,,,7168,dsv3,32,grouped,,2048,,,,,,,,,G x M = 524288 > 262144 rows cap,,,,l4_dsv3,,skipped,

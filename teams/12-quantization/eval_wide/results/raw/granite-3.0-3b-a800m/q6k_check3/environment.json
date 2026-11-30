@@ -1,0 +1,411 @@
+{
+ "started": "2026-11-29T16:38:22",
+ "platform": "kaggle",
+ "output_dir": "/kaggle/working/eval_mini_out",
+ "run_by": "sourav-dhar",
+ "notebook_version": "b8a11b4740b1-q6check3",
+ "settings": {
+  "LIMIT": null,
+  "FORMATS": [
+   "bf16",
+   "Q6_K",
+   "Q5_K_M",
+   "Q4_K_M"
+  ],
+  "BASE": "bf16",
+  "MODEL": "ibm-granite/granite-3.0-3b-a800m-base",
+  "REVISION": "142d2c8e3f7fb8844011cfa5565f0e520f0824b9",
+  "LLAMA_TAG": "b11669",
+  "LLAMA_CPP_PYTHON": "0.3.36",
+  "BF16_FALLBACK_GPU_LAYERS": 12
+ },
+ "python": "3.13.16",
+ "formats": {},
+ "gpu": "Tesla T4, 15360 MiB, 580.178.04\nTesla T4, 15360 MiB, 580.178.04",
+ "cuda_arch": [
+  "75"
+ ],
+ "packages": {
+  "python": "3.13.16",
+  "llama_cpp_python": "0.3.36",
+  "lm_eval": "0.4.13",
+  "datasets": "5.1.0",
+  "gpu_offload": true,
+  "torch_visible": false,
+  "transformers_visible": false
+ },
+ "bf16_gguf_bytes": 6754445120,
+ "guard_overrides": {
+  "EVAL_GUARD_CHECK4": "warn"
+ },
+ "files": {
+  "bf16": {
+   "label": "bf16",
+   "format": "bf16",
+   "gguf": "granite-3.0-3b-a800m-base-bf16.gguf",
+   "size_bytes": 6754445120,
+   "gguf_sha256": "9b0633e5e551a84ea90cad34f595c134c345fad811dfb6e7d45cb24d0c834d0a",
+   "guard_exit_ok": true,
+   "check3_value": 0.0434,
+   "check3_limit": 0.05,
+   "check3_pass": true,
+   "check4_warning": [],
+   "guard_result": "PASS",
+   "guard_line": "granite-3.0-3b-a800m-base-bf16.gguf: log p(' Par') = -0.930, generation -0.938, off-by-one value -13.587; cache max diff 0.0434; check 4 warn only (EVAL_GUARD_CHECK4)",
+   "guard_settings": {
+    "EVAL_GUARD_CHECK4": "warn"
+   },
+   "guard_failures": [],
+   "diag_gpu_ok": true,
+   "wall_clock_s": 39,
+   "diag_cpu_ok": true,
+   "diag_gpu": {
+    "check3_value_reproduced": 0.043395,
+    "worst_prompt_id": 1,
+    "worst_prompt_n_cont_tokens": 2,
+    "worst_position_in_worst_prompt": {
+     "position": 18,
+     "token_id": 546,
+     "cont_index": 0,
+     "abs_diff": 0.047656
+    },
+    "per_prompt_check3_quantity": [
+     0.0,
+     0.043395,
+     0.003691,
+     0.018545
+    ],
+    "max_continuation_position_abs_diff_any_prompt": 0.047656,
+    "max_context_position_abs_diff_any_prompt": 0.129333,
+    "noise_floor": {
+     "max_fresh_vs_fresh_repeat": 0.0,
+     "max_cached_vs_cached_repeat": 0.0
+    }
+   },
+   "diag_cpu": {
+    "check3_value_reproduced": 0.0,
+    "worst_prompt_id": 0,
+    "worst_prompt_n_cont_tokens": 5,
+    "worst_position_in_worst_prompt": {
+     "position": 18,
+     "token_id": 11478,
+     "cont_index": 0,
+     "abs_diff": 0.0
+    },
+    "per_prompt_check3_quantity": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "max_continuation_position_abs_diff_any_prompt": 0.0,
+    "max_context_position_abs_diff_any_prompt": 0.0,
+    "noise_floor": {
+     "max_fresh_vs_fresh_repeat": 0.0,
+     "max_cached_vs_cached_repeat": 0.0
+    }
+   },
+   "earlier_run_check3": 0.0434
+  },
+  "Q6_K": {
+   "label": "Q6_K",
+   "format": "Q6_K",
+   "gguf": "granite-3.0-3b-a800m-base-Q6_K.gguf",
+   "size_bytes": 2794563392,
+   "gguf_sha256": "0b02856a0dd90fe49e6cfb2f0fe99b48b7758c3a52bd6ca7ce1ff5f836af6e63",
+   "guard_exit_ok": false,
+   "check3_value": 0.0784,
+   "check3_limit": 0.05,
+   "check3_pass": false,
+   "check4_warning": [
+    "4. easy item answered wrong: [-1.6, -1.53, -7.04, -11.14]"
+   ],
+   "guard_result": "FAIL",
+   "guard_line": "granite-3.0-3b-a800m-base-Q6_K.gguf: log p(' Par') = -1.029, generation -1.029, off-by-one value -13.537; cache max diff 0.0784; check 4 warn only (EVAL_GUARD_CHECK4)",
+   "guard_settings": {
+    "EVAL_GUARD_CHECK4": "warn"
+   },
+   "guard_failures": [
+    "FAIL 3. prefix cache changes a score by 0.0784"
+   ],
+   "diag_gpu_ok": true,
+   "wall_clock_s": 84,
+   "diag_cpu_ok": true,
+   "diag_gpu": {
+    "check3_value_reproduced": 0.078446,
+    "worst_prompt_id": 3,
+    "worst_prompt_n_cont_tokens": 2,
+    "worst_position_in_worst_prompt": {
+     "position": 19,
+     "token_id": 3876,
+     "cont_index": 1,
+     "abs_diff": 0.078446
+    },
+    "per_prompt_check3_quantity": [
+     0.0,
+     0.003503,
+     0.005788,
+     0.078446
+    ],
+    "max_continuation_position_abs_diff_any_prompt": 0.078446,
+    "max_context_position_abs_diff_any_prompt": 0.0,
+    "noise_floor": {
+     "max_fresh_vs_fresh_repeat": 0.0,
+     "max_cached_vs_cached_repeat": 0.0
+    }
+   },
+   "diag_cpu": {
+    "check3_value_reproduced": 0.266287,
+    "worst_prompt_id": 3,
+    "worst_prompt_n_cont_tokens": 2,
+    "worst_position_in_worst_prompt": {
+     "position": 18,
+     "token_id": 4010,
+     "cont_index": 0,
+     "abs_diff": 0.261781
+    },
+    "per_prompt_check3_quantity": [
+     0.0,
+     0.050954,
+     0.116476,
+     0.266287
+    ],
+    "max_continuation_position_abs_diff_any_prompt": 0.261781,
+    "max_context_position_abs_diff_any_prompt": 0.141653,
+    "noise_floor": {
+     "max_fresh_vs_fresh_repeat": 0.0,
+     "max_cached_vs_cached_repeat": 0.0
+    }
+   },
+   "earlier_run_check3": 0.0784
+  },
+  "Q6_K_rebuild2": {
+   "label": "Q6_K_rebuild2",
+   "format": "Q6_K",
+   "gguf": "granite-3.0-3b-a800m-base-Q6_K-rebuild2.gguf",
+   "size_bytes": 2794563392,
+   "gguf_sha256": "0b02856a0dd90fe49e6cfb2f0fe99b48b7758c3a52bd6ca7ce1ff5f836af6e63",
+   "guard_exit_ok": false,
+   "check3_value": 0.0784,
+   "check3_limit": 0.05,
+   "check3_pass": false,
+   "check4_warning": [
+    "4. easy item answered wrong: [-1.6, -1.53, -7.04, -11.14]"
+   ],
+   "guard_result": "FAIL",
+   "guard_line": "granite-3.0-3b-a800m-base-Q6_K-rebuild2.gguf: log p(' Par') = -1.029, generation -1.029, off-by-one value -13.537; cache max diff 0.0784; check 4 warn only (EVAL_GUARD_CHECK4)",
+   "guard_settings": {
+    "EVAL_GUARD_CHECK4": "warn"
+   },
+   "guard_failures": [
+    "FAIL 3. prefix cache changes a score by 0.0784"
+   ],
+   "diag_gpu_ok": true,
+   "wall_clock_s": 81,
+   "diag_cpu_ok": true,
+   "diag_gpu": {
+    "check3_value_reproduced": 0.078446,
+    "worst_prompt_id": 3,
+    "worst_prompt_n_cont_tokens": 2,
+    "worst_position_in_worst_prompt": {
+     "position": 19,
+     "token_id": 3876,
+     "cont_index": 1,
+     "abs_diff": 0.078446
+    },
+    "per_prompt_check3_quantity": [
+     0.0,
+     0.003503,
+     0.005788,
+     0.078446
+    ],
+    "max_continuation_position_abs_diff_any_prompt": 0.078446,
+    "max_context_position_abs_diff_any_prompt": 0.0,
+    "noise_floor": {
+     "max_fresh_vs_fresh_repeat": 0.0,
+     "max_cached_vs_cached_repeat": 0.0
+    }
+   },
+   "diag_cpu": {
+    "check3_value_reproduced": 0.266287,
+    "worst_prompt_id": 3,
+    "worst_prompt_n_cont_tokens": 2,
+    "worst_position_in_worst_prompt": {
+     "position": 18,
+     "token_id": 4010,
+     "cont_index": 0,
+     "abs_diff": 0.261781
+    },
+    "per_prompt_check3_quantity": [
+     0.0,
+     0.050954,
+     0.116476,
+     0.266287
+    ],
+    "max_continuation_position_abs_diff_any_prompt": 0.261781,
+    "max_context_position_abs_diff_any_prompt": 0.141653,
+    "noise_floor": {
+     "max_fresh_vs_fresh_repeat": 0.0,
+     "max_cached_vs_cached_repeat": 0.0
+    }
+   },
+   "earlier_run_check3": 0.0784
+  },
+  "Q5_K_M": {
+   "label": "Q5_K_M",
+   "format": "Q5_K_M",
+   "gguf": "granite-3.0-3b-a800m-base-Q5_K_M.gguf",
+   "size_bytes": 2425235264,
+   "gguf_sha256": "c98dc33156cec8343fa7cfce3e731e687761a1d0168769608a0afc4d5d603856",
+   "guard_exit_ok": true,
+   "check3_value": 0.0498,
+   "check3_limit": 0.05,
+   "check3_pass": true,
+   "check4_warning": [
+    "4. easy item answered wrong: [-1.84, -1.84, -7.19, -11.3]"
+   ],
+   "guard_result": "PASS",
+   "guard_line": "granite-3.0-3b-a800m-base-Q5_K_M.gguf: log p(' Par') = -0.975, generation -0.975, off-by-one value -13.633; cache max diff 0.0498; check 4 warn only (EVAL_GUARD_CHECK4)",
+   "guard_settings": {
+    "EVAL_GUARD_CHECK4": "warn"
+   },
+   "guard_failures": [],
+   "diag_gpu_ok": true,
+   "wall_clock_s": 144,
+   "diag_cpu_ok": true,
+   "diag_gpu": {
+    "check3_value_reproduced": 0.049763,
+    "worst_prompt_id": 3,
+    "worst_prompt_n_cont_tokens": 2,
+    "worst_position_in_worst_prompt": {
+     "position": 19,
+     "token_id": 3876,
+     "cont_index": 1,
+     "abs_diff": 0.049763
+    },
+    "per_prompt_check3_quantity": [
+     0.0,
+     0.002745,
+     0.004657,
+     0.049763
+    ],
+    "max_continuation_position_abs_diff_any_prompt": 0.049763,
+    "max_context_position_abs_diff_any_prompt": 0.0,
+    "noise_floor": {
+     "max_fresh_vs_fresh_repeat": 0.0,
+     "max_cached_vs_cached_repeat": 0.0
+    }
+   },
+   "diag_cpu": {
+    "check3_value_reproduced": 0.173242,
+    "worst_prompt_id": 3,
+    "worst_prompt_n_cont_tokens": 2,
+    "worst_position_in_worst_prompt": {
+     "position": 18,
+     "token_id": 4010,
+     "cont_index": 0,
+     "abs_diff": 0.177925
+    },
+    "per_prompt_check3_quantity": [
+     0.0,
+     0.06932,
+     0.056015,
+     0.173242
+    ],
+    "max_continuation_position_abs_diff_any_prompt": 0.177925,
+    "max_context_position_abs_diff_any_prompt": 0.204537,
+    "noise_floor": {
+     "max_fresh_vs_fresh_repeat": 0.0,
+     "max_cached_vs_cached_repeat": 0.0
+    }
+   },
+   "earlier_run_check3": 0.0498
+  },
+  "Q4_K_M": {
+   "label": "Q4_K_M",
+   "format": "Q4_K_M",
+   "gguf": "granite-3.0-3b-a800m-base-Q4_K_M.gguf",
+   "size_bytes": 2077632320,
+   "gguf_sha256": "7a401a2e5bbf3a3abd417d90e5ef22ef3be6452a0e42b183d28ed6f41e8288e4",
+   "guard_exit_ok": true,
+   "check3_value": 0.0424,
+   "check3_limit": 0.05,
+   "check3_pass": true,
+   "check4_warning": [],
+   "guard_result": "PASS",
+   "guard_line": "granite-3.0-3b-a800m-base-Q4_K_M.gguf: log p(' Par') = -1.107, generation -1.107, off-by-one value -13.793; cache max diff 0.0424; check 4 warn only (EVAL_GUARD_CHECK4)",
+   "guard_settings": {
+    "EVAL_GUARD_CHECK4": "warn"
+   },
+   "guard_failures": [],
+   "diag_gpu_ok": true,
+   "wall_clock_s": 165,
+   "diag_cpu_ok": true,
+   "diag_gpu": {
+    "check3_value_reproduced": 0.042391,
+    "worst_prompt_id": 1,
+    "worst_prompt_n_cont_tokens": 2,
+    "worst_position_in_worst_prompt": {
+     "position": 19,
+     "token_id": 35284,
+     "cont_index": 1,
+     "abs_diff": 0.042391
+    },
+    "per_prompt_check3_quantity": [
+     0.0,
+     0.042391,
+     0.008198,
+     0.021246
+    ],
+    "max_continuation_position_abs_diff_any_prompt": 0.042391,
+    "max_context_position_abs_diff_any_prompt": 0.0,
+    "noise_floor": {
+     "max_fresh_vs_fresh_repeat": 0.0,
+     "max_cached_vs_cached_repeat": 0.0
+    }
+   },
+   "diag_cpu": {
+    "check3_value_reproduced": 0.410559,
+    "worst_prompt_id": 1,
+    "worst_prompt_n_cont_tokens": 2,
+    "worst_position_in_worst_prompt": {
+     "position": 18,
+     "token_id": 546,
+     "cont_index": 0,
+     "abs_diff": 0.343446
+    },
+    "per_prompt_check3_quantity": [
+     0.0,
+     0.410559,
+     0.042642,
+     0.233899
+    ],
+    "max_continuation_position_abs_diff_any_prompt": 0.343446,
+    "max_context_position_abs_diff_any_prompt": 0.482726,
+    "noise_floor": {
+     "max_fresh_vs_fresh_repeat": 0.0,
+     "max_cached_vs_cached_repeat": 0.0
+    }
+   },
+   "earlier_run_check3": 0.0424
+  }
+ },
+ "llama_cpp_commit": "620d2225cc436ab0b001e3200e590e3b286ef9ab",
+ "llama_cpp_tag": "b11669",
+ "nvidia_smi": "index, name, memory.total [MiB], driver_version, compute_cap\n0, Tesla T4, 15360 MiB, 580.178.04, 7.5\n1, Tesla T4, 15360 MiB, 580.178.04, 7.5",
+ "nvcc": "Cuda compilation tools, release 13.0, V13.0.88\nBuild cuda_13.0.r13.0/compiler.36424714_0",
+ "cpu": "model name\t: Intel(R) Xeon(R) CPU @ 2.00GHz\n4",
+ "no_benchmark_items": {
+  "dataset_dirs_before": [],
+  "dataset_dirs_created_by_this_run": [],
+  "scripts_run": [
+   "convert_hf_to_gguf.py",
+   "llama-quantize",
+   "test_llamacpp_lm.py",
+   "check3_diag.py"
+  ],
+  "run_wide_gguf_run": false,
+  "tasks": []
+ },
+ "finished": "2026-11-29T17:20:30"
+}

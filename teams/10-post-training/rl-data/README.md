@@ -22,6 +22,15 @@ python -m pytest teams/10-post-training/rl-data/test_rl_data.py -q -p no:cachepr
 
 See the [Week 3 Task 2 pilot](deepcoder.md) for the pinned PrimeIntellect build, Docker verifier checks, and decontamination evidence.
 
+## Code top-up (proposed, not for training)
+
+[`build_code_topup.py`](build_code_topup.py) prepares 1,000 verified tasks from the Codeforces rows of code_contests,
+which v1 leaves out (ids dropped after reading: [`code_topup_read_exclusions.txt`](code_topup_read_exclusions.txt)). It
+screens `LOST_MODULUS` (`109 + 7`), `BROKEN_EXPONENT` and `LOST_POWER` (`10^5` -> `105`, also in bounds written in words), and `--exclude-problem-ids`
+for Team 9's Codeforces/`code_contests` benchmark problem-ID list. Strictly **not for training** until all four TSAI `#985`
+conditions pass: see [the report](../results/rl_code_topup_cf_v1.md) and
+[the manifest](manifests/rl_code_topup_cf_v1.json).
+
 ## Files
 
 | File | What |

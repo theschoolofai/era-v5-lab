@@ -1,6 +1,6 @@
 # Model card text: Training data, Data B part
 
-Date: 16 Nov 2026; the code-adjacent problems added on 24 Nov 2026
+Date: 16 Nov 2026; the code-adjacent problems added on 24 Nov 2026; two pieces moved to Data cleaning on 29 Nov 2026
 
 Section "Training data" of `teams/11-release/model_card/model_card_outline.md`: the public data sources, and the
 problems we found in them. Owner teams: Data A, Data B (Data A leads). This file is the Data B part: the
@@ -43,11 +43,9 @@ In the code-adjacent text, the readers found these problems:
 - Every question-and-answer post has format markers left in its text. Some posts also contain HTML tags, carry a
   thread from another question, or repeat in other posts.
 - Only the commit messages have a gold set, so no cleaning rule was tested on the notebooks and the posts.
-  [text: waiting for TSAI, whether the notebooks and the posts are cleaned before training]
 
 Indian scripts break easily. Data B looked for invisible characters, text in the wrong script, words cut before a vowel
-sign, and lost joiner characters (ZWJ and ZWNJ). In the cleaned training shards, no joiner was lost from the text that
-cleaning kept.
+sign, and lost joiner characters (ZWJ and ZWNJ).
 
 Text in Indian languages, in their own scripts, is 8% of every training batch.
 
@@ -61,11 +59,11 @@ Text in Indian languages, in their own scripts, is 8% of every training batch.
 | Clean share by source; Telugu; Malayalam and Odia | `teams/02-data-b/native_indic_share_v1.md`, sections 2 and 3 |
 | Translated text rated, no language reaches the bar | `teams/02-data-b/translation/quality_v1.md`, `agreement_v1.md` (#440) |
 | Romanised text rare; cap of 1% | `romanised/romanised_policy_v1.md`, #481; TSAI approved the number for public text on #460 |
-| Joiners kept in the cleaned shards | #523 (`audit/audit_v1.csv`) |
 | 8% of every batch | TSAI's comment on #460 (16 Nov) |
 | Code-adjacent problems | the week-1 label sheets in `diagnosis/submissions/cadj-commits/`, `cadj-notebooks/` and `cadj-stackexchange/`: 500 documents each, three readers on commits and posts, one on notebooks |
 | E-mail addresses replaced in commit messages | `teams/01-data-a/spec_v1_1/clean.py` on main (#767): the shared F1 masks e-mail addresses only, on `cadj-commits` |
 | Gold set for commits only; no rule tested on notebooks and posts | `teams/02-data-b/gold/cadj-commits_gold.csv`; `clean.py` (#767): notebooks and posts deferred, no gold set |
 
-No other number is in the text, so no `[number: waiting for TSAI]` is needed. The one open point is marked
-`[text: waiting for TSAI]`.
+No other number is in the text, so no `[number: waiting for TSAI]` is needed. Two pieces now stay only in
+`data_cleaning.md`, so the model card does not say them twice (comment on #866): the sentence on joiners in the
+cleaned shards, and the open point on whether the notebooks and the posts are cleaned before training.

@@ -1,0 +1,59 @@
+{
+  "env": {
+    "python": "3.13.16",
+    "torch": "2.14.1+cu130",
+    "device": "cuda",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "torchao": "0.18.0",
+    "gpu": "NVIDIA L4",
+    "capability": "8.9",
+    "cuda": "13.0",
+    "arch_list": [
+      "sm_75",
+      "sm_80",
+      "sm_86",
+      "sm_90",
+      "sm_100",
+      "sm_120"
+    ],
+    "nvidia_smi": "NVIDIA L4, 72.00 W, 2040 MHz, 580.82.07",
+    "git_commit": "070e794f888cd3ce3c8b90676afbed722d665c03"
+  },
+  "arms": [
+    {
+      "arm": "bf16",
+      "status": "runs",
+      "detail": "0/0/0;0/0/0;0/0/0"
+    },
+    {
+      "arm": "fp8_tensorwise",
+      "status": "runs",
+      "detail": "0/0/0;0/0/0;0/0/0"
+    },
+    {
+      "arm": "fp8_rowwise",
+      "status": "runs",
+      "detail": "0/0/0;0/0/0;0/0/0"
+    },
+    {
+      "arm": "fp8_rowwise_gw_hp",
+      "status": "runs",
+      "detail": "0/0/0;0/0/0;0/0/0"
+    },
+    {
+      "arm": "fp8_blockwise",
+      "status": "unavailable",
+      "detail": "RuntimeError: Float8BlockwiseLinear could not be built: AssertionError: Only support SM90 | AssertionError: Only support SM90"
+    },
+    {
+      "arm": "grouped_bf16",
+      "status": "unavailable",
+      "detail": "grouped GEMM needs compute capability 9.0, this GPU is 8.9"
+    },
+    {
+      "arm": "grouped_fp8",
+      "status": "unavailable",
+      "detail": "grouped GEMM needs compute capability 9.0, this GPU is 8.9"
+    }
+  ]
+}

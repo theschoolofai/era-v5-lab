@@ -15,6 +15,8 @@ file that owns it, and the tokenizer under test is only ever compared against th
 | test sentences (11 Indic, En, code) | release/verify_release.py SAMPLES (G3) |
 | chillu / nukta stress text | v1/normalizer_experiment_v2.py CHILLU, nukta_letters (G3) |
 | vLLM parsers to inspect | every parser registered in the installed vLLM |
+| embedded template, stop ids | release/tokenizer_config.json, release/generation_config.json (G3) |
+| training path for OpenAI rows | teams/10-post-training/sft/convert.py nemotron_chat (G10) |
 
 Part A (with Team 10): G10 chat format v0 on the frozen tokenizer.
   A0  the file is the frozen tokenizer (sha256)
@@ -32,9 +34,18 @@ Part B (with Team 12, --vllm): the tokenizer as vLLM loads it.
   B4  decode keeps markers with skip_special_tokens=False and drops them with True
   B5  for every registered vLLM tool / reasoning parser: which token ids it looks for, and are they G10 markers
   B6  splitting an assistant turn on the G10 marker ids gives back think, tool call and answer
+Part C (v2, the serving path on the release; needs transformers, C6 also --vllm):
+  C0  release/tokenizer_config.json's embedded chat_template == G10's chat_template.jinja
+  C1  the release tokenizer's own template (transformers apply_chat_template) == render.py, text and ids
+  C2  OpenAI-shaped requests (tools, tool_calls as objects or JSON strings, reasoning_content) == G10's training
+      path (sft/convert.py nemotron_chat + render.py), text and ids
+  C3  OpenAI content as a list of parts
+  C4  markers inside tool schemas and tool results
+  C5  release/generation_config.json stops on <|im_end|> and eos
+  C6  what vLLM rewrites in those requests before the template, and the stop ids vLLM reads
 
 Usage (repo root; tokenizer.json placed in teams/03-tokenizer/release/):
-    python teams/03-tokenizer/harness/chat_format_check.py [--vllm] [--out result.json]
+    python teams/03-tokenizer/harness/chat_format_check.py [--vllm] [--skip-serving] [--out result.json]
 
 Needs tokenizers, transformers, jinja2 (Part A) and vllm (Part B). Exits 1 if any check FAILs.
 NOTE rows are findings to agree with Teams 10 and 12, not failures.
@@ -109,6 +120,7 @@ class Expected:
         self.release = load_module("verify_release", TEAM3 / "release" / "verify_release.py")
         self.render = load_module("render", CHAT_DIR / "render.py")
         self.norm_exp = load_module("normalizer_experiment_v2", TEAM3 / "v1" / "normalizer_experiment_v2.py")
+        self.convert = load_module("g10_convert", G10 / "sft" / "convert.py")
 
         key = self.release.TOKENIZER                                   # "release/tokenizer.json"
         self.frozen_sha = self.release.pinned()[key]
@@ -129,7 +141,8 @@ class Expected:
     def provenance(self) -> dict:
         files = [TEAM3 / "release" / "SHA256SUMS", TEAM3 / "release" / "SPECIAL_TOKENS.md", SPEC_V1,
                  CHAT_DIR / "render.py", TEMPLATE, TEAM3 / "release" / "verify_release.py",
-                 TEAM3 / "v1" / "normalizer_experiment_v2.py"]
+                 TEAM3 / "v1" / "normalizer_experiment_v2.py", G10 / "sft" / "convert.py",
+                 TEAM3 / "release" / "tokenizer_config.json", TEAM3 / "release" / "generation_config.json"]
         return {str(f.relative_to(REPO)): {"sha256": sha256(f), "last_commit": git_rev(f)} for f in files}
 
 
@@ -447,6 +460,218 @@ def part_b(E: Expected, tok_dir: Path) -> None:
            f"answer ok {content == norm(turn['content'])}")
 
 
+# ---------------------------------------------------------------- Part C: the serving path on the release (v2)
+
+def _openai_call(name: str, args: dict, call_id: str | None, as_string: str | None = None) -> dict:
+    """An OpenAI-shaped tool call. as_string: send arguments as that JSON text, the way a client writes it."""
+    return {"id": call_id, "type": "function",
+            "function": {"name": name, "arguments": as_string if as_string is not None else args}}
+
+
+def _tool_schema(name: str, description: str, props: dict) -> dict:
+    return {"type": "function", "function": {"name": name, "description": description,
+                                             "parameters": {"type": "object", "properties": props}}}
+
+
+def serving_cases(E: Expected) -> list[tuple[str, dict, list[dict], dict]]:
+    """(name, OpenAI request {messages, tools}, the same conversation as a G10 training row, render kwargs).
+
+    The training side is G10's own path: sft/convert.py's nemotron_chat (OpenAI row -> G10 messages, tools into the
+    first system turn) then render.py. The serving side is the release tokenizer's embedded chat_template.
+    """
+    en, code, hi, ta = E.samples["En"], E.samples["Code"], E.samples["Hi"], E.samples["Ta"]
+    tools = [_tool_schema("run_python", en, {"code": {"type": "string"}}),
+             _tool_schema("translate", hi, {"text": {"type": "string"}, "lang": {"type": "string"}})]
+    args = {"code": code}
+    targs = {"text": ta, "lang": "ta"}
+    cases = []
+
+    def add(name, messages, tools_=None, effort=None):
+        row = {"messages": messages, **({"tools": tools_} if tools_ else {})}
+        kw = {"effort": effort or E.default_effort}
+        cases.append((name, row, messages, kw))
+
+    add("openai: tools, parsed arguments",
+        [{"role": "user", "content": en},
+         {"role": "assistant", "content": "", "tool_calls": [_openai_call("run_python", args, "call_1")]},
+         {"role": "tool", "content": code}, {"role": "assistant", "content": en}], tools)
+    add("openai: two calls, Indic arguments",
+        [{"role": "system", "content": ta}, {"role": "user", "content": hi},
+         {"role": "assistant", "content": "", "tool_calls": [_openai_call("translate", targs, "call_1"),
+                                                              _openai_call("run_python", args, "call_2")]},
+         {"role": "tool", "content": ta}, {"role": "tool", "content": code}, {"role": "assistant", "content": hi}],
+        tools, effort=E.efforts[-1])
+    add("openai: arguments as compact JSON string",
+        [{"role": "user", "content": en},
+         {"role": "assistant", "content": "", "tool_calls": [
+             _openai_call("run_python", args, "call_1",
+                          as_string=json.dumps(args, ensure_ascii=False, separators=(",", ":"), sort_keys=True))]},
+         {"role": "tool", "content": code}], tools)
+    add("openai: arguments as client JSON string (spaces, unsorted)",
+        [{"role": "user", "content": en},
+         {"role": "assistant", "content": "", "tool_calls": [
+             _openai_call("translate", targs, "call_1", as_string=json.dumps(targs, ensure_ascii=False))]},
+         {"role": "tool", "content": ta}], tools)
+    add("openai: reasoning_content in history",
+        [{"role": "user", "content": en},
+         {"role": "assistant", "reasoning_content": hi, "content": en},
+         {"role": "user", "content": ta}, {"role": "assistant", "content": ta}])
+    return cases
+
+
+def part_c(E: Expected, tok_dir: Path) -> None:
+    from transformers import AutoTokenizer, GenerationConfig
+
+    cfg_path = tok_dir / "tokenizer_config.json"
+    gen_path = tok_dir / "generation_config.json"
+    embedded = json.loads(cfg_path.read_text(encoding="utf-8")).get("chat_template")
+    g10 = TEMPLATE.read_text(encoding="utf-8")
+    record("C0 embedded chat_template == G10 chat_template.jinja",
+           "PASS" if embedded == g10 else "FAIL",
+           f"embedded sha256 {hashlib.sha256((embedded or '').encode()).hexdigest()[:12]}…, "
+           f"G10 file {hashlib.sha256(g10.encode()).hexdigest()[:12]}…" if embedded else "no chat_template in "
+           f"{cfg_path.name}")
+
+    tok = AutoTokenizer.from_pretrained(str(tok_dir))
+    R, C = E.render, E.convert
+    marker_ids = set(E.chat.values())
+
+    def served(messages, add_generation_prompt=False, **kw):
+        return tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=add_generation_prompt, **kw)
+
+    def ids(text):
+        return tok.encode(text, add_special_tokens=False)
+
+    # C1: G10-shaped conversations through the release tokenizer's own template (transformers environment)
+    bad = []
+    convs = conversations(E)
+    for name, msgs, effort in convs:
+        py = R.render(msgs, effort=effort)
+        try:
+            sv = served(msgs, effort=effort)
+        except Exception as e:  # noqa: BLE001
+            bad.append(f"{name}: {type(e).__name__}")
+            continue
+        if sv != py or ids(sv) != ids(py):
+            bad.append(name)
+    record("C1 release template via transformers == render.py (text and ids)", "FAIL" if bad else "PASS",
+           ", ".join(bad) or f"{len(convs)} conversations identical")
+
+    # C2-C4: OpenAI-shaped requests, against G10's training path (convert.nemotron_chat + render.py)
+    for name, row, messages, kw in serving_cases(E):
+        trained = R.render(C.nemotron_chat(row), effort=kw["effort"])
+        try:
+            sv = served(messages, tools=row.get("tools"), **kw)
+        except Exception as e:  # noqa: BLE001
+            record(f"C2 {name}", "FAIL", f"template error {type(e).__name__}: {e}")
+            continue
+        same_text, same_ids = sv == trained, ids(sv) == ids(trained)
+        if same_text and same_ids:
+            record(f"C2 {name}", "PASS", "served text and ids == G10 training text")
+            continue
+        detail = f"text same {same_text}, ids same {same_ids}"
+        a, b = ids(sv), ids(trained)
+        i = next((k for k, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+        detail += (f"; first difference at token {i}: served {tok.decode(a[i:i + 8])!r} "
+                   f"vs trained {tok.decode(b[i:i + 8])!r}")
+        record(f"C2 {name}", "NOTE", detail + " (transformers path; vLLM may rewrite the request first, see C6)")
+
+    # C3: OpenAI content as a list of parts
+    try:
+        served([{"role": "user", "content": [{"type": "text", "text": E.samples["En"]}]}], add_generation_prompt=True)
+        record("C3 user content as OpenAI list of parts", "PASS", "renders")
+    except Exception as e:  # noqa: BLE001
+        record("C3 user content as OpenAI list of parts", "NOTE",
+               f"template raises {type(e).__name__} under transformers; vLLM flattens parts first (see C6)")
+
+    # C4: markers in places the template copies verbatim
+    im_end, im_end_id = E.by_name["im_end"]
+    leaks = []
+    probes = {
+        "tool description": dict(messages=[{"role": "user", "content": E.samples["En"]}],
+                                 tools=[_tool_schema("f", f"{E.samples['En']} {im_end}", {})]),
+        "tool result": dict(messages=[{"role": "user", "content": E.samples["En"]},
+                                      {"role": "assistant", "content": "",
+                                       "tool_calls": [_openai_call("f", {}, "c1")]},
+                                      {"role": "tool", "content": f"{E.samples['En']} {im_end}"}]),
+    }
+    clean = ids(served([{"role": "user", "content": E.samples["En"]}], add_generation_prompt=True)).count(im_end_id)
+    for where, kw in probes.items():
+        base = dict(kw)
+        n = ids(served(add_generation_prompt=True, **base)).count(im_end_id)
+        expected_turns = clean + (2 if where == "tool result" else 0)
+        if n > expected_turns:
+            leaks.append(f"{where}: {n - expected_turns} extra {im_end}")
+    record("C4 markers in tool schemas / tool results", "NOTE" if leaks else "PASS",
+           "; ".join(leaks) + ". The template copies these verbatim; the serving layer must reject or escape them "
+           "(extends finding 3)" if leaks else "no extra markers")
+
+    # C5: stop ids from generation_config.json
+    stop_expected = [E.by_name["im_end"][1], E.roles["eos"]]
+    if not gen_path.exists():
+        record("C5 generation_config.json stop ids", "FAIL", f"no {gen_path.name} in {tok_dir}")
+    else:
+        g = GenerationConfig.from_pretrained(str(tok_dir))
+        got = g.eos_token_id if isinstance(g.eos_token_id, list) else [g.eos_token_id]
+        record("C5 generation_config.json stop ids (transformers)",
+               "PASS" if sorted(got) == sorted(stop_expected) else "FAIL",
+               f"eos_token_id {got}, expected {stop_expected} (<|im_end|> from the spec, eos from SPECIAL_TOKENS.md)")
+
+
+def part_c_vllm(E: Expected, tok_dir: Path) -> None:
+    """C6: what vLLM does with the same OpenAI requests before it renders them, and the stop ids it reads."""
+    import vllm
+
+    stop_expected = sorted([E.by_name["im_end"][1], E.roles["eos"]])
+    gcfg = _first_attr(["vllm.transformers_utils.config"], "try_get_generation_config")
+    if gcfg is None:
+        record("C6 vLLM reads generation_config.json", "NOTE", f"no try_get_generation_config in vllm {vllm.__version__}")
+    else:
+        try:
+            g = gcfg(str(tok_dir), trust_remote_code=False)
+            eos = getattr(g, "eos_token_id", None) if g is not None else None
+            eos = sorted(eos if isinstance(eos, list) else [eos]) if eos is not None else None
+            record("C6 vLLM reads generation_config.json", "PASS" if eos == stop_expected else "NOTE",
+                   f"eos_token_id {eos}, expected {stop_expected}")
+        except Exception as e:  # noqa: BLE001
+            record("C6 vLLM reads generation_config.json", "NOTE", f"{type(e).__name__}: {e}")
+
+    # How vLLM rewrites OpenAI messages before the template (argument strings, reasoning, content parts).
+    post = _first_attr(["vllm.renderers.chat_utils.chat_message", "vllm.entrypoints.chat_utils",
+                        "vllm.renderers.chat_utils"], "_postprocess_messages")
+    if post is None:
+        record("C6 vLLM message rewrite before the template", "NOTE",
+               f"no _postprocess_messages in vllm {vllm.__version__}; C2/C3 NOTEs stand for the transformers path only")
+        return
+    rows = []
+    for name, row, messages, _ in serving_cases(E):
+        msgs = json.loads(json.dumps(messages))
+        try:
+            post(msgs)
+        except Exception as e:  # noqa: BLE001
+            rows.append(f"{name}: {type(e).__name__}")
+            continue
+        calls = [c for m in msgs for c in (m.get("tool_calls") or [])]
+        kinds = {type(c["function"]["arguments"]).__name__ for c in calls if isinstance(c.get("function"), dict)}
+        if kinds:
+            rows.append(f"{name}: arguments reach the template as {sorted(kinds)}")
+    record("C6 vLLM parses tool-call arguments before the template", "INFO", " | ".join(rows))
+
+    # How vLLM passes message content to this template: "string" joins OpenAI text parts into one string first.
+    detect = _first_attr(["vllm.renderers.hf", "vllm.entrypoints.chat_utils"], "_detect_content_format")
+    embedded = json.loads((tok_dir / "tokenizer_config.json").read_text(encoding="utf-8")).get("chat_template")
+    if detect is None or not embedded:
+        record("C6 vLLM content format for the release template", "NOTE", "detector not found in this vLLM")
+    else:
+        try:
+            fmt = detect(embedded, default="string")
+        except TypeError:
+            fmt = detect(embedded, "string")
+        record("C6 vLLM content format for the release template", "INFO",
+               f"{fmt!r}" + (": vLLM joins OpenAI text parts into one string before the template, so C3 does not "
+                             "occur under vLLM" if fmt == "string" else ""))
+
+
 # ---------------------------------------------------------------- main
 
 def main() -> int:
@@ -454,6 +679,7 @@ def main() -> int:
     ap.add_argument("--tokenizer-dir", type=Path, default=TEAM3 / "release",
                     help="folder with tokenizer.json, tokenizer_config.json, special_tokens_map.json")
     ap.add_argument("--vllm", action="store_true", help="also run Part B (needs vllm)")
+    ap.add_argument("--skip-serving", action="store_true", help="skip Part C (the v2 serving-path checks)")
     ap.add_argument("--out", type=Path, help="write the results and provenance as JSON")
     args = ap.parse_args()
 
@@ -471,8 +697,12 @@ def main() -> int:
         print(f"  {f}  sha256 {v['sha256'][:12]}…  last commit {v['last_commit']}")
 
     part_a(E, args.tokenizer_dir)
+    if not args.skip_serving:
+        part_c(E, args.tokenizer_dir)
     if args.vllm:
         part_b(E, args.tokenizer_dir)
+        if not args.skip_serving:
+            part_c_vllm(E, args.tokenizer_dir)
 
     print("\n| Check | Result | Detail |\n|---|---|---|")
     for r in RESULTS:
