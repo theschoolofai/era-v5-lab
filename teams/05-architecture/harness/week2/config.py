@@ -177,6 +177,7 @@ def load_runtime(arm_path, runtime_path=None):
             "head_mode",
             "kas_prior",
             "qk_norm",
+            "track_attn_scores",
         ],
         "lead model",
     )
@@ -294,6 +295,7 @@ def load_runtime(arm_path, runtime_path=None):
             "head_mode",
             "kas_prior",
             "qk_norm",
+            "track_attn_scores",
     ]:
         if key in src:
             model[key] = (
@@ -621,6 +623,8 @@ def validate(c):
         errors.append("Invalid time cap")
     if "qk_norm" in c["model"] and not isinstance(c["model"]["qk_norm"], bool):
         errors.append("model.qk_norm must be true or false")
+    if "track_attn_scores" in c["model"] and not isinstance(c["model"]["track_attn_scores"], bool):
+        errors.append("model.track_attn_scores must be true or false")
     if "z_loss_weight" in r:
         # T4 test 1 (#893): output z-loss, PaLM's weight 1e-4. Present (even 0.0) means mean z is logged.
         if not number(r["z_loss_weight"]) or r["z_loss_weight"] < 0:

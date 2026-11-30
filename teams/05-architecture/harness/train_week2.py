@@ -380,6 +380,8 @@ def main():
         cfg = resolve_run_config(cfg, args.resolution, args.smoke)
     except ValueError as error:
         p.error(str(error))
+    if cfg["model"].get("track_attn_scores") and not args.smoke:
+        p.error("model.track_attn_scores is a screen-only switch (it syncs the device in every layer); smoke runs only")
     if args.lr is not None:
         cfg["optim"]["lr"] = args.lr
     if args.seed is not None:
