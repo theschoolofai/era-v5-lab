@@ -5,6 +5,7 @@ import csv
 import hashlib
 import io
 import random
+import re
 import tempfile
 import unicodedata
 import unittest
@@ -23,10 +24,14 @@ ISLAMIC = "p076 p091 p244 p246 p247".split()
 NAME_TYPOS = "p008 p063 p072 p165".split()
 NAME_VARIANTS = "p120 p331".split()
 POLIS = "p108 p138".split()
-# Re-marked `drop` after an independent recheck (names, foreign forms, a backwards pair); the md lists the reasons.
+# Re-marked `drop` after a separate recheck (a fresh run of the same model; names, foreign forms, a backwards pair); the md lists the reasons.
 RECHECK_DROPS = "p329 p347 p213 p262 p204 p037 p248 p206 p348 p101 p018".split()
-# Dropped on 30 Nov 2026 after the reader's ruling (p102 was one of the 30 he read: reader ruled drop after the recheck).
+# Dropped on 29 Nov 2026 (23:25 IST) after the reader's ruling (p102 was one of the 30 he read: reader ruled drop after the recheck).
 READER_DROPS = "p328 p290 p344 p102 p200".split()
+# Rulings on Rajiv's check of #1042 (30 Nov 2026): dropped AFTER the caps (no refill), and kept one-akshara rows.
+AFTER_CAPS_DROPS = "p211 p245 p324".split()
+KEPT_ONE_AKSHARA = "p016 p310 p300 p203".split()
+REFILL = "p221"                                          # would take p211's slot if the drop came before the caps
 
 
 def rows(path):
@@ -61,6 +66,13 @@ class Rebuild(unittest.TestCase):
 
 class Caps(unittest.TestCase):
     def test_caps_hold_over_both_kinds_together_and_are_in_use(self):
+        capped = m.apply_caps([r for r in m.read_marks(MARKS) if r["ke2_kind"] in m.KINDS])
+        self.assertEqual(len(capped), 208)
+        by = {}
+        for r in capped:
+            by[r["pattern"]] = by.get(r["pattern"], 0) + 1
+        self.assertEqual(sorted(by.values()), [28, 36, 36, 36, 36, 36])   # the cap cuts five of the six patterns
+        self.assertEqual(by["chandrabindu"], 28)                          # the one pattern under the cap
         out = rows(OUT)
         right, pattern = {}, {}
         for r in out:
@@ -68,10 +80,10 @@ class Caps(unittest.TestCase):
             pattern[r["pattern"]] = pattern.get(r["pattern"], 0) + 1
         self.assertLessEqual(max(right.values()), 2)
         self.assertLessEqual(max(pattern.values()), 36)
-        self.assertEqual(sorted(pattern.values()), [28, 36, 36, 36, 36, 36])   # the cap cuts five of the six patterns
-        self.assertEqual(pattern["chandrabindu"], 28)                          # the one pattern under the cap
+        self.assertEqual(sorted(pattern.values()), [27, 34, 36, 36, 36, 36])   # after the three drops after the caps
+        self.assertEqual((pattern["chandrabindu"], pattern["ja_ya"]), (27, 34))
         kinds = [r["kind"] for r in out]
-        self.assertEqual((len(out), kinds.count("misspelling"), kinds.count("real_word_confusion")), (208, 173, 35))
+        self.assertEqual((len(out), kinds.count("misspelling"), kinds.count("real_word_confusion")), (205, 171, 34))
 
     def test_constants_are_those_of_1013(self):
         self.assertEqual((m.MAX_PER_RIGHT, m.MAX_PER_PATTERN), (2, 36))
@@ -112,6 +124,60 @@ class Caps(unittest.TestCase):
         r = [mk(0, "a", "R", pattern="big"), mk(1, "b", "R", pattern="big"), mk(2, "c", "R", pattern="small"),
              mk(3, "d", "S", pattern="big")]
         self.assertIn("p002", [x["id"] for x in m.apply_caps(r)])    # R keeps its small-pattern row
+
+
+class AfterCaps(unittest.TestCase):
+    """The reader's rulings on Rajiv's check: `drop after caps` in the last column of the marks file, no refill."""
+
+    def test_marks_file_has_the_last_column_and_three_rulings(self):
+        with open(MARKS, encoding="utf-8", newline="") as f:
+            self.assertEqual(next(csv.reader(f))[-1], "reader_ruling")
+        marks = rows(MARKS)
+        ruled = [r["id"] for r in marks if r["reader_ruling"]]
+        self.assertEqual(ruled, AFTER_CAPS_DROPS)
+        for r in marks:
+            if r["reader_ruling"]:
+                self.assertTrue(r["reader_ruling"].startswith(m.AFTER_CAPS_DROP), r["id"])
+                self.assertNotIn(",", r["reader_ruling"])
+                self.assertIn(r["ke2_kind"], m.KINDS, r["id"])          # they are accepted rows: the drop comes after the caps
+
+    def test_the_three_are_capped_in_then_removed_and_nothing_takes_their_slot(self):
+        marks = m.read_marks(MARKS)
+        accepted = [r for r in marks if r["ke2_kind"] in m.KINDS]
+        capped = {r["id"] for r in m.apply_caps(accepted)}
+        self.assertTrue(set(AFTER_CAPS_DROPS) <= capped)               # they survive the caps ...
+        out, st = m.build(marks)
+        self.assertEqual(st["dropped_after_caps"], AFTER_CAPS_DROPS)   # ... and are removed after them
+        self.assertEqual(len(out), len(capped) - 3)                    # no refill: 208 - 3
+        in_file = {(r["wrong"], r["right"]) for r in out}
+        by_id = {r["id"]: r for r in marks}
+        for i in AFTER_CAPS_DROPS + [REFILL]:
+            self.assertNotIn((by_id[i]["wrong"], by_id[i]["right"]), in_file, i)
+        # the refill: had p211 been `drop` before the caps, p221 would take its slot
+        before = [dict(r, ke2_kind="drop") if r["id"] == "p211" else r for r in marks]
+        refilled, _ = m.build(before)
+        self.assertIn((by_id[REFILL]["wrong"], by_id[REFILL]["right"]), {(r["wrong"], r["right"]) for r in refilled})
+
+    def test_the_kept_one_akshara_rows_are_not_counted_as_read(self):
+        marks = {r["id"]: r for r in rows(MARKS)}
+        out = {(r["wrong"], r["right"]): r for r in rows(OUT)}
+        for i in KEPT_ONE_AKSHARA:
+            row = out[(marks[i]["wrong"], marks[i]["right"])]
+            self.assertEqual((row["spot_checked"], row["reader"]), ("", m.READER_NONE), i)
+            self.assertNotIn(i, m.READER_IDS)
+            self.assertEqual(marks[i]["reader_ruling"], "")
+        self.assertEqual({out[(marks[i]["wrong"], marks[i]["right"])]["kind"] for i in ("p310", "p300", "p203")},
+                         {"real_word_confusion"})
+
+    def test_drop_after_caps_on_made_up_rows(self):
+        r = [dict(mk(i, f"w{i}", f"R{i}"), reader_ruling="") for i in range(40)]      # 40 rows, one pattern: the cap keeps 36
+        r[0]["reader_ruling"] = m.AFTER_CAPS_DROP + " (x)"
+        out, st = m.build(r)
+        self.assertEqual((len(out), st["dropped_after_caps"]), (35, ["p000"]))          # 36 - 1, and p036 does not refill
+        self.assertNotIn("w36", [x["wrong"] for x in out])
+        self.assertEqual(len(m.build([mk(i, f"w{i}", f"R{i}") for i in range(40)])[0]), 36)   # a marks list without the column works
+        r2 = [dict(mk(0, "a", "A"), reader_ruling="drop"), dict(mk(1, "b", "B"), reader_ruling="")]   # other text does not drop
+        self.assertEqual(len(m.build(r2)[0]), 2)
 
 
 class Kinds(unittest.TestCase):
@@ -167,11 +233,12 @@ class Layout(unittest.TestCase):
     def test_columns_and_constant_fields(self):
         with open(OUT, encoding="utf-8", newline="") as f:
             self.assertEqual(next(csv.reader(f)), ["wrong", "right", "lang", "kind", "pattern", "wrong_count",
-                                                   "right_count", "source", "licence", "spot_checked"])
+                                                   "right_count", "source", "licence", "spot_checked", "reader"])
         for r in rows(OUT):
             self.assertEqual((r["lang"], r["source"], r["licence"]), ("bn", m.SOURCE, m.LICENCE))
             self.assertIn(r["pattern"], {"vowel_length", "sibilant", "na_nna", "ja_ya", "ra_rra", "chandrabindu"})
             self.assertIn(r["spot_checked"], {"y", ""})
+            self.assertEqual(r["reader"], m.READER_ONE if r["spot_checked"] == "y" else m.READER_NONE)
             self.assertTrue(r["wrong_count"].isdigit() and r["right_count"].isdigit())
             self.assertNotEqual(r["wrong"], r["right"])
             self.assertGreaterEqual(int(r["wrong_count"]), 1)
@@ -229,6 +296,26 @@ class ReaderCheck(unittest.TestCase):
         self.assertEqual(flagged, expect)
         self.assertEqual(len(flagged), 15)
 
+    def test_reader_column_says_who_read_each_row(self):
+        out = rows(OUT)
+        count = lambda v: sum(r["reader"] == v for r in out)
+        self.assertEqual((count(m.READER_ONE), count(m.READER_NONE), len(out)), (15, 190, 205))
+        self.assertEqual(m.READER_ONE, "read by one Bengali reader (sourav-dhar); needs a second Bengali reader")
+        self.assertEqual(m.READER_NONE, "unreviewed: model-proposed; needs a Bengali reader (15 rows spot-checked)")
+        self.assertIn("15 rows", m.READER_NONE)                      # the count of rows read, in the file
+        self.assertEqual(sum(r["spot_checked"] == "y" for r in out), 15)
+        self.assertTrue(all("second" in r["reader"] or "unreviewed" in r["reader"] for r in out))  # no row is cleared
+
+    def test_reader_column_on_made_up_rows(self):
+        old = m.READER_IDS
+        m.READER_IDS = frozenset({"p000"})
+        try:
+            out, _ = m.build([mk(0, "a", "A"), mk(1, "b", "B")])
+        finally:
+            m.READER_IDS = old
+        self.assertEqual([(r["spot_checked"], r["reader"]) for r in out],
+                         [("y", m.READER_ONE), ("", m.READER_NONE)])
+
     def test_the_other_15_reader_rows_are_left_out_by_their_marks(self):
         marks = {r["id"]: r for r in rows(MARKS)}
         left = sorted(i for i in m.READER_IDS if marks[i]["ke2_kind"] not in m.KINDS)
@@ -247,8 +334,285 @@ class Note(unittest.TestCase):
         self.assertIn(hashlib.sha256(MARKS.read_bytes()).hexdigest(), text)
         out = rows(OUT)
         self.assertIn(f"{len(out)} rows", text)
-        self.assertEqual(len(out), 208)
+        self.assertEqual(len(out), 205)
         self.assertIn("python ke2_misspell_bn.py --marks ke2_misspell_bn_marks_v1.csv --out ke2_misspell_bn_v1.csv", text)
+
+
+class Status(unittest.TestCase):
+    """The md carries TSAI's asks (review of 29 Nov, ruling of 30 Nov 2026) in words that a reader cannot miss."""
+    text = NOTE.read_text(encoding="utf-8")
+
+    def test_status_sentence_and_top_status(self):
+        sentence = ("**All 205 marks were proposed by a model; 190 of the 205 rows have not been read by a Bengali reader, and "
+                    "no row has been read by a second Bengali reader. Do not use this file for training or scoring until a "
+                    "second Bengali reader has checked it.**")
+        self.assertIn(sentence, self.text)
+        self.assertLess(self.text.index(sentence), self.text.index("## Files"))
+        top = self.text[:self.text.index("## How these were checked")]
+        self.assertIn("not for training or scoring use yet", top)
+        self.assertIn("All 205 marks were proposed by a model; 190 of the 205 rows have not been read by a Bengali reader", top)
+        self.assertNotIn("TSAI decides", self.text[:self.text.index("## Changes after TSAI's review")])   # the ruling of 30 Nov replaced it
+
+    def test_generator_section_before_licences(self):
+        t = self.text
+        self.assertLess(t.index("## Generator (model-proposed marks)"), t.index("## Licences"))
+        gen = t[t.index("## Generator (model-proposed marks)"):t.index("## Licences")]
+        for need in ("Claude Opus 5.5", "`claude-opus-5-5`", "Anthropic", "29 Nov 2026", "17:02 UTC", "extra-high",
+                     "https://www.anthropic.com/legal/consumer-terms", "effective 8 Oct 2025",
+                     "https://www.anthropic.com/legal/aup", "effective 12 Nov 2026",
+                     "Subject to your compliance with our Terms, we assign to you all of our right, title, and interest\u2014"
+                     "if any\u2014in Outputs.",
+                     "Use outputs to train an AI model (e.g., \u201cmodel scraping\u201d or \u201cmodel distillation\u201d) "
+                     "without prior authorization from Anthropic",
+                     "Section 3, \"Use of our Services\", after its lead-in \"You may not access or use, or help another person "
+                     "to access or use, our Services in the following ways:\", item 2: \"To develop any products or services "
+                     "that compete with our Services, including to develop or train any artificial intelligence or machine "
+                     "learning algorithms or models or resell the Services.\"",
+                     "(account: an individual Claude subscription, under Anthropic's Consumer Terms)",
+                     "on the generator question raised on #1009)",
+                     "TSAI on #1009 (30 Nov 2026, comment of 03:22 UTC): \"text generated by closed models (OpenAI, Anthropic, "
+                     "Google, and models under the Llama licence) is ALLOWED in the lab's data, pre-training included, because "
+                     "the lab models are not for commercial use.\"",
+                     "TSAI ruled on 30 Nov, on #1009 and on this PR (both quoted above), that text generated by closed models, "
+                     "and model-proposed rows, are allowed in the lab's data, because the lab models are not for commercial use. "
+                     "We quote the clauses above because the licence rule asks for the terms of use of generated data; neither "
+                     "the Consumer Terms \u00a73 item nor the Usage Policy clause has separate wording for non-commercial use "
+                     "(our reading, not a legal opinion). The status above stands: not for training or scoring use until a "
+                     "second Bengali reader has checked the file.",
+                     "The separate recheck that proposed the 11 re-marks",
+                     "was a fresh run of the same model, given the files, not the first run's conclusions; the re-marks were "
+                     "then written into the marks file.",
+                     "and Bangla Academy spelling rules (named in the prompt; the rest is the model's own knowledge). "
+                     "No document text from the packs is in the files.",
+                     "document counts of 6 forms in the same packs", "clean/train and clean/heldout",
+                     "`.local/g2-bn/README.md`, which is not in the repo",
+                     "No document text from the packs is in the files.",
+                     "model-proposed rows are allowed, because the lab models are not for commercial use. The other two "
+                     "points stand: record the model name, version and terms in the md, and the Bengali reader check "
+                     "before the rows are used.",
+                     "up to 4 random hits"):
+            self.assertIn(need, gen)
+        order = [gen.index(k) for k in ("The marks of all", "- **Model:**", "- **Terms of use**", "Section 3,", "section 4:",
+                                        "Usage Policy, effective", "- **TSAI's ruling**", "  - TSAI on #1009",
+                                        "- **What the model saw:**", "TSAI ruled on 30 Nov")]
+        self.assertEqual(order, sorted(order))                       # the section's parts are in this order
+        self.assertNotIn("that TSAI raised", t)                      # #1009 is another author's PR, the question was his
+        self.assertNotIn("independent", t)                           # the recheck was a fresh run of the same model
+        bullets = gen[gen.index("- **Model:**"):gen.index("TSAI ruled on 30 Nov")]
+        self.assertNotIn("\n\n", bullets.rstrip("\n"))              # the list is tight: no blank line inside it
+        self.assertTrue(gen.rstrip().endswith("has checked the file."))
+        self.assertIn("\n\nTSAI ruled on 30 Nov", gen)               # one blank line before the paragraph after the list
+        self.assertIn("claude-opus-5-5", t[:t.index("## Files")])    # the Model-prepared bullet names the model
+        self.assertIn("Generator (model-proposed marks)", t[:t.index("## Files")])
+
+    def test_pin_of_bn_word_sheets_and_merge_order(self):
+        t = self.text
+        self.assertIn("**Merge order: after #969**", t)
+        self.assertIn("`f60fdc96`", t)
+        self.assertIn("629763be1b6c987014a06ee4d9356a554ef67eda4bb227eefd760d70f35ef575", t)
+        self.assertIn("If #969 gets a new commit before merge, the file's sha256 above is what to check, and the cited commit "
+                      "will be updated when #969 lands", t)
+
+    def test_note_documents_the_reader_column_and_its_values(self):
+        self.assertIn("| `reader` |", self.text)
+        self.assertIn(m.READER_ONE, self.text)
+        self.assertIn(m.READER_NONE, self.text)
+        self.assertIn(f"{len(OUT.read_bytes()):,} bytes", self.text)
+
+    def test_no_draft_marker_and_no_30_nov_for_the_readers_ruling(self):
+        self.assertNotIn("DRAFT", self.text)
+        for line in self.text.splitlines():
+            if "30 Nov" in line:
+                self.assertTrue("TSAI" in line or "Rajiv" in line, line)   # 30 Nov is TSAI's ruling or Rajiv's check, never the reader's 29 Nov rulings
+        for i in READER_DROPS:
+            self.assertIn(i, self.text)
+        self.assertIn("29 Nov 2026 at 23:25 IST", self.text)
+
+    def test_section_after_rajivs_check(self):
+        t = self.text
+        i = t.index("## Changes after Rajiv's check (30 Nov 2026)")
+        self.assertLess(t.index("## Changes after TSAI's review"), i)
+        self.assertLess(i, t.index("## Source"))
+        sec = t[i:t.index("## Source")]
+        for need in (AFTER_CAPS_DROPS + KEPT_ONE_AKSHARA + [REFILL]) + ["Jane, Gen Z, Zen", "Jacques", "a single hit",
+                     "the old spelling of the classifier", "no refill", "not counted as reader-checked",
+                     "`reader_ruling`", "`apply_caps`", "208 rows became 205"]:
+            self.assertIn(need, sec)
+        self.assertIn("on up to 8 hits of each `wrong` form and 2 of each `right` form, drawn from the packs with "
+                      "`random.Random(20261130)` (p324 has only 1 hit in all)", sec)
+        self.assertIn("proposed by the model and accepted by the Bengali reader", sec)
+        pd = t[t.index("## Personal data"):t.index("## R4 names")]
+        self.assertTrue("জেন" in pd and "জাক" in pd)                      # the two name or foreign forms are not in the file
+        self.assertIn("did not change (then 208 rows)", t)
+        mining = t[t.index("6. **Names and loans**"):t.index("Fixes: minimum")]
+        self.assertIn("জেন", mining)
+        self.assertIn("none is in the\n   file", mining)                 # item 6 agrees with the file
+        out = {r["wrong"] for r in rows(OUT)}
+        self.assertFalse({"জেন", "জাক", "মাঁ"} & out)                    # the three drops are out, the four kept rows are in
+        self.assertTrue({"টী", "বাঁ", "ওঁ", "জা"} <= out)
+
+    def test_csv_has_no_quote_characters_and_eleven_fields_per_line(self):
+        raw = OUT.read_text(encoding="utf-8")
+        self.assertNotIn('"', raw)                                   # as in #1013's file
+        self.assertNotIn(",", m.READER_ONE + m.READER_NONE)
+        self.assertEqual({line.count(",") + 1 for line in raw.splitlines()}, {11})
+
+
+class NoteNumbers(unittest.TestCase):
+    """The numbers the md states about the CSV and the marks file are computed from them and matched to the sentence:
+    row counts (in total, read, unread, by kind), the counts table's total row, the reader-checked rows by kind, the
+    rows with wrong_count 1, the unread rows of the 350, the column count, byte counts and the hash. Not computed
+    here: the 254 rows of the first version and the counts of the packs. The counts table is computed row by row."""
+    text = NOTE.read_text(encoding="utf-8")
+
+    def setUp(self):
+        raw = OUT.read_bytes()
+        out = rows(OUT)
+        self.n = len(out)
+        self.read = sum(r["spot_checked"] == "y" for r in out)
+        self.other = self.n - self.read
+        self.size = len(raw)
+        self.sha = hashlib.sha256(raw).hexdigest()
+        self.out = out
+        self.marks = rows(MARKS)
+        _, st = m.build(m.read_marks(MARKS))
+        self.dropped = [r for r in self.marks if r["id"] in st["dropped_after_caps"]]
+        with open(OUT, encoding="utf-8", newline="") as f:
+            self.columns = len(next(csv.reader(f)))
+        self.kind_in_file = lambda k, only_read=False: sum(r["kind"] == k and (r["spot_checked"] == "y" or not only_read)
+                                                           for r in out)
+
+    def found(self, pattern, count=1):
+        hits = re.findall(pattern, self.text, re.S)
+        self.assertGreaterEqual(len(hits), count, pattern)           # the sentence is there, so a rewording fails loudly
+        return hits
+
+    def test_computed_numbers_are_the_known_ones(self):
+        self.assertEqual((self.n, self.read, self.other, self.size), (205, 15, 190, 47568))
+
+    def test_column_table_row_count_of_reader_rows(self):
+        for k in self.found(r"`y` if the Bengali reader read this row \((\d+) rows\)"):
+            self.assertEqual(int(k), self.read)
+
+    def test_how_checked_sentence(self):
+        for n, k, o in self.found(r"Of the (\d+) rows in the file, (\d+) are reader-checked\s+\(`spot_checked` = `y`\) and (\d+) are not"):
+            self.assertEqual((int(n), int(k), int(o)), (self.n, self.read, self.other))
+
+    def test_generator_intro(self):
+        for n, k, o in self.found(r"The marks of all (\d+) rows were proposed by a model \(all 350 candidates were\); (\d+) of the "
+                                  r"\1 were then read by one Bengali reader, who accepted them, and (\d+) have not been read by a "
+                                  r"Bengali reader"):
+            self.assertEqual((int(n), int(k), int(o)), (self.n, self.read, self.other))
+
+    def test_the_other_n_say_and_the_other_n_colon(self):
+        for o in self.found(r"the other (\d+) say"):
+            self.assertEqual(int(o), self.other)
+        for o in self.found(r"The other (\d+): `unreviewed"):
+            self.assertEqual(int(o), self.other)
+        for k in self.found(r"the (\d+) rows the reader read say"):
+            self.assertEqual(int(k), self.read)
+
+    def test_status_lines(self):
+        for n, o in self.found(r"All (\d+) marks were proposed by a model;\s+(\d+) of the \1 rows have not been read by a "
+                               r"Bengali reader, and no row has been read by a second Bengali reader", 2):   # top status, bold status
+            self.assertEqual((int(n), int(o)), (self.n, self.other))
+        for k in self.found(r"\*\*(\d+) in the file\*\*"):
+            self.assertEqual(int(k), self.read)
+
+    def test_the_first_bullet_counts_the_350_marks_and_the_rows_not_read(self):
+        words = {"three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8}
+        dropped = [i for i in READER_DROPS if i not in m.READER_IDS] + AFTER_CAPS_DROPS   # ruled `drop` outside the 30: 4 on 29 Nov, 3 on 30 Nov
+        for m350, rest, seven, ids, four in self.found(
+                r"All (\d+) marks were model-proposed\.\*\* The reader did not read the other (\d+) rows, except (\w+) he ruled "
+                r"`drop` \(([^)]*)\), none in the file; on 30 Nov he also kept (\w+) flagged rows"):
+            self.assertEqual((int(m350), int(rest)), (len(self.marks), len(self.marks) - len(m.READER_IDS)))   # 350, 350 - 30 = 320
+            self.assertEqual((words[seven], words[four]), (len(dropped), len(KEPT_ONE_AKSHARA)))
+            self.assertEqual(set(re.findall(r"p\d{3}", ids)), set(dropped))
+        marks = {r["id"]: r for r in self.marks}
+        self.assertTrue(all(marks[i]["ke2_kind"] == "drop" for i in dropped if i not in AFTER_CAPS_DROPS))
+        in_file = {(r["wrong"], r["right"]) for r in self.out}
+        for i in dropped:                                                              # none of the seven is in the file
+            self.assertNotIn((marks[i]["wrong"], marks[i]["right"]), in_file, i)
+        for k in self.found(r"Apart from (\w+) rows he ruled `drop`"):
+            self.assertEqual(words[k], len(dropped))
+
+    def test_reader_rows_with_spot_checked_y(self):
+        for k in self.found(r"The (\d+) rows with `spot_checked` = `y`"):
+            self.assertEqual(int(k), self.read)
+
+    def test_counts_table_total_row(self):
+        marked = lambda k: sum(r["ke2_kind"] == k for r in self.marks)
+        for cells in self.found(r"\| \*\*all\*\* \| \*\*(\d+)\*\* \| \*\*(\d+)\*\* \| \*\*(\d+)\*\* \| \*\*(\d+)\*\* \| "
+                                r"\*\*(\d+)\*\* \| \*\*(\d+)\*\* \| \*\*(\d+)\*\* \|"):
+            self.assertEqual(tuple(map(int, cells)),
+                             (marked("misspelling"), marked("real_word_confusion"), self.n + len(self.dropped), len(self.dropped),
+                              self.kind_in_file("misspelling"), self.kind_in_file("real_word_confusion"), self.n))
+
+    def test_counts_table_row_per_pattern(self):
+        marked = lambda k, pat: sum(r["ke2_kind"] == k and r["pattern"] == pat for r in self.marks)
+        infile = lambda k, pat: sum(r["kind"] == k and r["pattern"] == pat for r in self.out)
+        cut = lambda pat: sum(r["pattern"] == pat for r in self.dropped)
+        for pat in ("vowel_length", "na_nna", "sibilant", "ja_ya", "ra_rra", "chandrabindu"):
+            cells = self.found(r"\| " + pat + r" \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|")
+            self.assertEqual(len(cells), 1, pat)
+            a, b, c, d, e, f, g = map(int, cells[0])
+            self.assertEqual((a, b, d, e, f, g), (marked("misspelling", pat), marked("real_word_confusion", pat), cut(pat),
+                                                 infile("misspelling", pat), infile("real_word_confusion", pat),
+                                                 infile("misspelling", pat) + infile("real_word_confusion", pat)), pat)
+            self.assertEqual(c, g + d, pat)                               # after the caps = in the file + removed after them
+
+    def test_rows_became(self):
+        for n in self.found(r"\d+ rows became (\d+) \(3 more are removed after the caps, below: (\d+) in the file\)"):
+            self.assertEqual((int(n[0]), int(n[1])), (self.n + len(self.dropped), self.n))
+        self.assertEqual(len(self.dropped), 3)
+        for a, b in self.found(r"\*\*Result:\*\* (\d+) rows became (\d+) \("):
+            self.assertEqual((int(a), int(b)), (self.n + len(self.dropped), self.n))
+
+    def test_rows_with_wrong_count_one(self):
+        ones = [r for r in self.out if r["wrong_count"] == "1"]
+        self.assertEqual({r["kind"] for r in ones}, {"misspelling"})                      # "(all misspellings)"
+        for k, n in self.found(r"(\d+) of the (\d+) rows have `wrong_count` = 1 \(all misspellings\)"):
+            self.assertEqual((int(k), int(n)), (len(ones), self.n))
+
+    def test_reader_checked_rows_in_the_file_by_kind(self):
+        for read, k, a, b in self.found(r"Reader-checked rows: (\d+) read, \*\*(\d+) in the file\*\* \((\d+) `misspelling`, "
+                                        r"(\d+) `real_word_confusion`\)"):
+            self.assertEqual((int(read), int(k), int(a), int(b)),
+                             (len(m.READER_IDS), self.read, self.kind_in_file("misspelling", True),
+                              self.kind_in_file("real_word_confusion", True)))
+
+    def test_result_bullet_of_the_new_section(self):
+        for n, a, b, ja, cb, read, other in self.found(r"Result:\*\* \d+ rows became (\d+) \((\d+) `misspelling`, (\d+) `real_word_confusion`; "
+                                                       r"`ja_ya` (\d+), `chandrabindu` (\d+), the other patterns as before\)\. (\d+) rows are reader-checked and (\d+) are not"):
+            pat = lambda p: sum(r["pattern"] == p for r in self.out)
+            self.assertEqual(tuple(map(int, (n, a, b, ja, cb, read, other))),
+                             (self.n, self.kind_in_file("misspelling"), self.kind_in_file("real_word_confusion"),
+                              pat("ja_ya"), pat("chandrabindu"), self.read, self.other))
+
+    def test_marks_sha_and_rows_in_the_files_table(self):
+        sha = hashlib.sha256(MARKS.read_bytes()).hexdigest()
+        for n, s in self.found(r"\| `ke2_misspell_bn_marks_v1\.csv` [^|]*\| (\d+) \| `([0-9a-f]{64})` \|"):
+            self.assertEqual((int(n), s), (len(self.marks), sha))
+
+    def test_real_word_rows_in_the_file(self):
+        for k in self.found(r"\((\d+) rows in the file\)"):
+            self.assertEqual(int(k), self.kind_in_file("real_word_confusion"))
+
+    def test_column_count(self):
+        for c in self.found(r"The file has (\d+) columns now"):
+            self.assertEqual(int(c), self.columns)
+
+    def test_every_byte_count(self):
+        hits = self.found(r"([\d,]+) bytes", 2)
+        for h in hits:
+            self.assertEqual(int(h.replace(",", "")), self.size, h)
+
+    def test_hash_and_rows_in_the_file_table_and_the_rebuild_line(self):
+        for n, sha in self.found(r"\| `ke2_misspell_bn_v1\.csv` \| (\d+) \| `([0-9a-f]{64})` \|"):
+            self.assertEqual((int(n), sha), (self.n, self.sha))
+        for n, size, prefix in self.found(r"(\d+) rows, ([\d,]+) bytes, `([0-9a-f]{8})\u2026`"):
+            self.assertEqual((int(n), int(size.replace(",", "")), prefix), (self.n, self.size, self.sha[:8]))
+        self.assertEqual(self.text.count(self.sha), 1)
 
 
 if __name__ == "__main__":
