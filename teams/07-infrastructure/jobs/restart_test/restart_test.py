@@ -30,8 +30,14 @@ result.json with status stopped_at_limit and exits 75 (R1). Exit 0 and one PASS 
     python jobs/restart_test/restart_test.py --run-id g7-restart-test-20261104-01 --device cpu    # the CPU test
     python jobs/restart_test/restart_test.py --run-id g7-restart-test-20261104-01 --device cuda   # the GPU job
     python jobs/restart_test/restart_test.py --report results/restart_cpu.txt   # local: jobs/restart_test/out/
+    python jobs/restart_test/restart_test.py --hang --kill-seed 1 --watchdog-s 20   # hang test (below)
     PYTHONPATH=<team 6> G6_MIXTURE_CONFIG=<yaml> python jobs/restart_test/restart_test.py --kill-seed 1 \
         --loader-factory dataio.mixture:contract_factory     # another team's loader, as in restore_test.py
+
+--hang (TSAI, 30 Nov): in place of the SIGKILL, run B's first attempt stops making progress at the drawn step (it
+blocks forever, like a data wait or a frozen rank). Team 05's step watchdog (week2/watchdog.py, the one
+train_week2.py arms with --watchdog-s) sees no step for --watchdog-s seconds, dumps the stacks, writes the exit
+note (cause hang_watchdog) and exits 75; the supervisor restarts the job and the same checks follow.
 """
 import argparse
 import json
@@ -97,9 +103,21 @@ def trainer(a) -> int:
     info = ck.restore(model, optim, loader, probe)          # newest COMPLETE checkpoint, or None: step 0
     step = info["step"] if info else 0
     attempt = int(os.environ.get("V5_RESTART_COUNT", "0"))
+    watchdog = None
+    if a.watchdog_s:
+        sys.path.insert(0, str(rt.HARNESS))
+        from week2.watchdog import StepWatchdog      # Team 05's production step watchdog (imported, never copied)
+        watchdog = StepWatchdog(a.watchdog_s)
     (a.root / "rows").mkdir(exist_ok=True)
     with open(a.root / "rows" / f"{a.arm}.jsonl", "a") as f:
         while step < a.steps:
+            if watchdog is not None:
+                watchdog.arm(step)
+            # the fault: only the first attempt hangs (the command is the same for every attempt)
+            if a.hang_at and attempt == 0 and step == a.hang_at:
+                ck.wait()                            # a COMPLETE checkpoint exists, as before the SIGKILL
+                print(f"hang: no progress after step {step}; only the watchdog can end this", flush=True)
+                threading.Event().wait()
             batch_id = loader.next_batch_id()
             tokens = loader.next().to(dev)
             for o in optims:
@@ -118,6 +136,8 @@ def trainer(a) -> int:
             if step % a.save_every == 0 or step == a.steps:
                 if not ck.save(step, model, optim, loader, probe, reason="restart_test"):
                     return EXIT_FATAL
+    if watchdog is not None:
+        watchdog.disarm()
     return 0 if ck.wait() else EXIT_FATAL
 
 
@@ -126,7 +146,9 @@ def trainer_cmd(a, arm: str) -> list:
     return [sys.executable, str(Path(__file__).resolve()), "--trainer", "--arm", arm, "--root", str(a.root),
             "--device", a.device, "--steps", str(a.steps), "--save-every", str(a.save_every),
             "--config", str(a.config), "--tiny", str(a.tiny), "--optim", a.optim, "--muon-lr", str(a.muon_lr)] \
-        + (["--loader-factory", a.loader_factory] if a.loader_factory else [])
+        + (["--loader-factory", a.loader_factory] if a.loader_factory else []) \
+        + (["--watchdog-s", str(a.watchdog_s)] if a.hang else []) \
+        + (["--hang-at", str(a.kill_at)] if a.hang and arm == "b" else [])
 
 
 def read_rows(path: Path) -> list:
@@ -169,8 +191,9 @@ def check(a, run_a: list, run_b: list, sup_rows: list, kill: dict) -> tuple:
             if by_a[step][k] != final_b[step][k]:
                 return {"step": step, "field": k, "a": by_a[step][k], "b": final_b[step][k]}, equal
     restarts = [r for r in sup_rows if r["action"] == "restart"]
-    if len(restarts) != 1 or restarts[0]["rc"] != -signal.SIGKILL or sup_rows[-1].get("exit") != 0:
-        return {"field": "supervisor log", "want": "one restart after SIGKILL (-9), then exit 0",
+    want_rc = EXIT_RETRY if a.hang else -signal.SIGKILL
+    if len(restarts) != 1 or restarts[0]["rc"] != want_rc or sup_rows[-1].get("exit") != 0:
+        return {"field": "supervisor log", "want": f"one restart after exit {want_rc}, then exit 0",
                 "got": sup_rows}, equal
     from_step = restarts[0]["pointer_step"]
     second = [r["step"] for r in run_b if r["attempt"] == 1]
@@ -178,6 +201,13 @@ def check(a, run_a: list, run_b: list, sup_rows: list, kill: dict) -> tuple:
     if not (0 < from_step <= kill["step"] and from_step % a.save_every == 0 and second and second[0] == from_step + 1):
         return {"field": "restart step", "pointer_step": from_step, "killed_at": kill["step"],
                 "first_step_after_restart": second[0] if second else None}, equal
+    if a.hang:
+        note = kill.get("exit_note") or {}
+        if (note.get("code"), note.get("cause"), note.get("step")) != (EXIT_RETRY, "hang_watchdog", kill["step"]):
+            return {"field": "exit note", "want": f"code 75, cause hang_watchdog, step {kill['step']}",
+                    "got": note}, equal
+        if restarts[0]["seconds"] < a.watchdog_s:
+            return {"field": "hang time", "want": f">= {a.watchdog_s} s", "got": restarts[0]["seconds"]}, equal
     return None, equal
 
 
@@ -263,7 +293,8 @@ def run_test(a) -> int:
     limit_s = a.max_time_min * 60
     margin_s = min(MARGIN_S, limit_s / 2)                # time left for the stop, the clean-up and result.json
     deadline = started + limit_s - margin_s
-    os.environ.update(V5_EVENTS_DIR=str(root / "logs" / "events.d"), RUN_ID=a.run_id or root.name)
+    os.environ.update(V5_EVENTS_DIR=str(root / "logs" / "events.d"), RUN_ID=a.run_id or root.name,
+                      V5_RUNS_DIR=str(root / "logs" / "runs"))     # the watchdog's exit note lands here
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     if a.device == "cuda":
         os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")      # R7: deterministic cuBLAS
@@ -300,7 +331,7 @@ def run_test(a) -> int:
         rows_b = root / "rows" / "b.jsonl"
 
         def killer(proc, attempt):
-            if attempt != 0:
+            if attempt != 0 or a.hang:             # --hang: the trainer stops itself, the watchdog ends it
                 return
 
             def watch():
@@ -322,8 +353,11 @@ def run_test(a) -> int:
         sup_rows = read_rows(root / "logs" / "supervisor.jsonl")
         if timed_out.is_set():
             raise TimeoutError
-        if rc_b != 0 or not kill:
+        if rc_b != 0 or not (kill or a.hang):
             raise RuntimeError(f"run B exit {rc_b}, killed: {bool(kill)}")
+        if a.hang:
+            notes = sorted((root / "logs" / "runs").glob("*/exit-*.json"))
+            kill["exit_note"] = json.loads(notes[0].read_text()) if notes else None
 
         run_a, run_b = read_rows(root / "rows" / "a.jsonl"), read_rows(rows_b)
         kill["step"] = max(r["step"] for r in run_b if r["attempt"] == 0)   # last step the killed child finished
@@ -335,10 +369,14 @@ def run_test(a) -> int:
                    "restarted_from_step": restored, "pointer_step": restart["pointer_step"],
                    "redone_steps": kill["step"] - restored if restored is not None else None,
                    "restarts": len([r for r in sup_rows if r["action"] == "restart"]),
+                   **({"fault": "hang", "watchdog_s": a.watchdog_s, "hung_attempt_s": restart["seconds"],
+                       "exit_note": kill.get("exit_note")} if a.hang else {"fault": "sigkill"}),
                    "run_a_s": round(t_a, 1), "run_b_s": round(t_b, 1), "torch": torch.__version__}
         status, code = ("pass", 0) if diff is None else ("fail", 1)
         where = (f"{a.device} {a.optim}" + (f" loader={a.loader_factory}" if a.loader_factory else "")
-                 + f": SIGKILL after step {kill['step']}, restarted from COMPLETE checkpoint step "
+                 + (f": hang after step {kill['step']}, watchdog exit 75 after {restart['seconds']} s"
+                    if a.hang else f": SIGKILL after step {kill['step']}")
+                 + f", restarted from COMPLETE checkpoint step "
                  f"{restored}, steps 1-{a.steps}")
         line = (f"PASS restart_test {where}: loss_ntp and loss_mtp bit-equal, data ids equal" if diff is None
                 else f"FAIL restart_test {where}: {json.dumps(diff)[:600]}")
@@ -476,12 +514,24 @@ def main(argv=None) -> int:
     ap.add_argument("--loader-factory", default=None, metavar="MODULE:FUNCTION",
                     help="factory(rank, world) of a loader that passes loader_contract.py, in place of Team 05's "
                          "stream (see restore_test.py)")
+    ap.add_argument("--hang", action="store_true",
+                    help="hang test: run B stops making progress at the --kill-at step (no SIGKILL); the step "
+                         "watchdog must end it with exit 75 and the supervisor restart it")
+    ap.add_argument("--watchdog-s", type=float, default=None,
+                    help="with --hang: the step watchdog's limit (WATCHDOG_S, default 20), armed in both runs")
+    ap.add_argument("--hang-at", type=int, default=0, help=argparse.SUPPRESS)   # trainer: the step to hang at
     ap.add_argument("--trainer", action="store_true", help=argparse.SUPPRESS)   # one attempt of the trainer
     ap.add_argument("--arm", default="a", help=argparse.SUPPRESS)
     ap.add_argument("--root", type=Path, default=None, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     if a.trainer:
         return trainer(a)
+    if a.hang and a.watchdog_s is None:
+        a.watchdog_s = 20.0
+    if a.hang and not a.watchdog_s > 0:
+        ap.error("--hang needs --watchdog-s > 0")
+    if a.hang and a.also_kill_at:
+        ap.error("--also-kill-at is for the SIGKILL test")
     if a.kill_seed is not None:
         import random
         a.kill_at = random.Random(a.kill_seed).randint(a.save_every, a.steps - 1)
