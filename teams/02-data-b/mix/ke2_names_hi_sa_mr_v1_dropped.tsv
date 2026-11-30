@@ -2,14 +2,14 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 6	not_word_aligned	अर्जुनराव भरभरे	Arjun Rao Bharbhare	hi	person	Q4791605
 21	not_word_aligned	डी बी देवधर	Dinkar Balwant Deodhar	hi	person	Q5203495
 23	not_word_aligned	ज्ञानदेव यशवंतराव पाटिल	D. Y. Patil	hi	person	Q301947
-32	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	गुरुदेव सिंह देबू	Gurdev Singh Debu	hi	person	Q5619920
-33	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	गुरुदेव सिंह देबू	Gurudev Singh Debu	hi	person	Q5619920
+32	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q5619920
+33	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q5619920
 58	not_word_aligned	प्रबोध पंडित	P. B. Pandit	hi	person	Q2764967
 73	not_a_place:nonprofit organization	दारुल मुसन्नेफीन शिबली अकादमी	Darul Musannefin Shibli Academy	hi	place	Q7496063
 74	not_a_place:nonprofit organization	दारुल मुसन्नेफीन शिबली अकादमी	Darul Musannifin Shibli Academy	hi	place	Q7496063
 107	not_word_aligned	भक्तिवेदान्त स्वामी प्रभुपाद	A. C. Bhaktivedanta Swami Prabhupada	hi	person	Q234898
 109	not_word_aligned	अ सि श्रीहरि	A. C. Sreehari	hi	person	Q4647632
-116	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	ए. जी. पेरारिवलन	A. G. Perarivalan	hi	person	Q46536
+116	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q46536
 133	not_word_aligned	ए. एन. मूर्तिराव	A. N. Murthy Rao	hi	person	Q4648200
 147	not_word_aligned	अलपत्त श्रीधर मेनन	A. Sreedhara Menon	hi	person	Q4648409
 148	not_word_aligned	अक्किनेनी श्रीकर प्रसाद	A. Sreekar Prasad	hi	person	Q3177812
@@ -17,19 +17,19 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 189	not_word_aligned	भालचंद्र दिगंबर गरवारे	Abasaheb Garware	hi	person	Q4663533
 198	not_word_aligned	अब्दुल हक अल अंसारी	Abdul Haq Ansari	hi	person	Q952021
 199	not_word_aligned	मौलाना अब्दुल करीम पारेख	Abdul Karim Parekh	hi	person	Q4665476
-210	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	अब्दुल सुभान कुरैशी	Abdul Subhan Qureshi	hi	person	Q4665730
+210	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q4665730
 211	not_word_aligned	पी.वी. अब्दुल वहाब	Abdul Wahab Peevee	hi	person	Q4665740
 235	not_word_aligned	कैप्टन अभिमन्यु	Abhimanyu Sindhu	hi	person	Q4667422
 259	not_word_aligned	आबिद हसन	Abid Ali	hi	person	Q4667570
 264	not_word_aligned	अबिनाश भट्टाचार्य	Abinash Chandra Bhattacharya	hi	person	Q4667431
-277	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	अबू सालेम	Abu Salem	hi	person	Q3630352
+277	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q3630352
 279	not_word_aligned	अबुल हसन नदवी	Abul Hasan Ali Hasani Nadwi	hi	person	Q3348646
 280	not_word_aligned	मौलाना अबुल कलाम आज़ाद	Abul Kalam Azad	hi	person	Q196617
 287	not_word_aligned	कुबेर नाथ राय	Acharya Kuber Nath Rai	hi	person	Q4673531
 300	not_word_aligned	ए. एच. विश्वनाथ	Adagur H. Vishwanath	hi	person	Q4678385
 302	not_word_aligned	ए एस आनंद	Adarsh Sein Anand	hi	person	Q3688741
 308	not_word_aligned	आदीश चन्द्र अग्र्वाल	Adish Aggarwala	hi	person	Q1074268
-344	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	अफ़ज़ल गुरु	Afzal Guru	hi	person	Q3530243
+344	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q3530243
 346	not_word_aligned	आगा खां तृतीय	Aga Khan III	hi	person	Q366213
 355	reader_review_2:Ali / Wali differ	अहमद अली	Ahmad Wali	hi	person	Q400849
 358	not_word_aligned	अहमद जान थिरकवा खान	Ahmed Jan Thirakwa	hi	person	Q401336
@@ -43,7 +43,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 419	not_word_aligned	अयोध्यानाथ खोसला	Ajudhia Nath Khosla	hi	person	Q4699972
 433	not_word_aligned	ए आर किदवई	Akhlaqur Rahman Kidwai	hi	person	Q3633158
 438	not_word_aligned	पी.वी. अकिलानंदम	Akilandam	hi	person	Q3523048
-442	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	अक्कू यादव	Akku Yadav	hi	person	Q4701402
+442	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q4701402
 459	not_word_aligned	आर अलगप्पा चेट्टियार	Alagappa Chettiar	hi	person	Q4705571
 467	not_word_aligned	अली अनवर अंसारी	Ali Anwar	hi	person	Q4724655
 485	not_word_aligned	उस्ताद अलाउद्दीन खान	Allauddin Khan	hi	person	Q2837826
@@ -66,17 +66,17 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 711	not_word_aligned	अनिल वसंत देशमुख	Anil Deshmukh	hi	person	Q4764631
 728	not_word_aligned	अनिल यशवंत टिपनीस	Anil Tipnis	hi	person	Q4764676
 765	not_word_aligned	एम. अंजन कुमार यादव	Anjan Kumar Yadav	hi	person	Q4765752
-831	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	अनूप चेतिया	Anup Chetia	hi	person	Q4777802
+831	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q4777802
 884	not_word_aligned	सैयद अनवरा तैमूर	Anwara Taimur	hi	person	Q1528278
 893	not_word_aligned	ए. मुत्तुलिंगम्	Appadurai Muttulingam	hi	person	Q3536600
 903	not_word_aligned	आरती मुखर्जी	Arati Mukhopadhyay	hi	person	Q4662647
 916	not_word_aligned	ऐ.डी.लोगनाथन	Arcot Doraiswamy Loganathan	hi	person	Q4647674
 921	not_word_aligned	ए.बी. बोर्धन	Ardhendu Bhushan Bardhan	hi	person	Q3351497
 936	not_word_aligned	अर्जुनदेव चारण	Arjun Deo Charan	hi	person	Q4791561
-968	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	अरुण गवली	Arun Gawli	hi	person	Q3633026
+968	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q3633026
 974	not_word_aligned	अरुण कांबले	Arun Krushnaji Kamble	hi	person	Q3630679
 975	not_word_aligned	उत्तम कुमार	Arun Kumar Chatterjee	hi	person	Q1476759
-998	crime_or_victim	अरुणा शानबौग मामला	Aruna Shanbaug	hi	person	Q4802174
+998	crime_or_victim			hi	person	Q4802174
 1011	not_word_aligned	अरूपा पतंगीया कलिता	Arupa Kalita Patangia	hi	person	Q4802297
 1014	not_word_aligned	अरविन्द विष्णु गोखले	Arvind Gokhale	hi	person	Q4802478
 1051	not_word_aligned	फ्लोरा सैनी	Asha Saini	hi	person	Q4804518
@@ -84,11 +84,11 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 1097	reader_review_2:फुरमान / Fur differ	आश्रिता फुरमान	Ashrita Fur	hi	person	Q512947
 1107	not_word_aligned	अश्विनी अकुंजी	Ashwini Chidananda Akkunji	hi	person	Q4806202
 1131	not_word_aligned	रामदास आठवले	Athawale Ramdas Bandu	hi	person	Q4813289
-1134	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	अतीक अहमद	Atique Ahmed	hi	person	Q4815838
+1134	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q4815838
 1137	not_word_aligned	ए. आर. देशपांडे अनिल	Atmaram Ravaji Deshpande	hi	person	Q4817062
 1139	not_word_aligned	आट्टूर् कृष्णप्पिषारटि	Attoor Krishna Pisharody	hi	person	Q4818595
 1153	not_word_aligned	श्री अरविन्द	Aurobindo Ghosh	hi	person	Q192207
-1155	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	ऑटो शंकर	Auto Shankar	hi	person	Q2872505
+1155	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q2872505
 1168	not_word_aligned	अवनीत कौर सिधु	Avneet Sidhu	hi	person	Q4829067
 1180	not_word_aligned	अयोध्या प्रसाद शर्मा	Ayodhya Prasad	hi	person	Q3635936
 1184	not_word_aligned	के॰ अय्यप्प पणिक्कर	Ayyappa Paniker	hi	person	Q4831900
@@ -102,7 +102,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 1242	not_word_aligned	बलवंत मोरेश्वर पुरंदरे	Babasaheb Purandare	hi	person	Q55788
 1244	not_word_aligned	बबीता	Babita Kapoor	hi	person	Q2877914
 1245	not_word_aligned	बबीता फोगाट	Babita Kumari	hi	person	Q2657648
-1249	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	बाबू बजरंगी	Babu Bajrangi	hi	person	Q4838039
+1249	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q4838039
 1274	not_word_aligned	बहिर्जी नाईक भील	Bahirji Naik	hi	person	Q4842603
 1276	not_word_aligned	बैजयंत पांडा	Baijayant Jay Panda	hi	person	Q4843231
 1281	not_word_aligned	बालकृष्ण भगवन्त बोरकर	Bakibab Borkar	hi	person	Q4849889
@@ -110,12 +110,12 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 1297	not_word_aligned	बालचंद्र सिद्धान्तशास्त्री	Balachandra Shastri	hi	person	Q4849738
 1302	not_word_aligned	नालापत बालमणि अम्मा	Balamani Amma	hi	person	Q3595448
 1314	not_word_aligned	आचार्य बलदेव उपाध्याय	Baldev Upadhyaya	hi	person	Q4673519
-1332	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	बलवंत सिंह राजोआना	Balwant Singh Rajoana	hi	person	Q4853135
+1332	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q4853135
 1333	reader_review_2:garbled Devanagari	बाल्वन्थराइ भत्त्	Balwantrai Bhatt	hi	person	Q4853136
 1337	not_word_aligned	पंडित बनारसीदास	Banarasidas	hi	person	Q4853935
 1358	not_word_aligned	बरकत विरानी	Barkat Virani 'Befam'	hi	person	Q2765480
 1360	not_word_aligned	बरखा बिश्त सेनगुप्ता	Barkha Bisht	hi	person	Q4860999
-1380	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	बेअंत सिंह	Beant Singh	hi	person	Q4876319
+1380	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q4876319
 1392	not_word_aligned	बी एन राव	Benegal Narsing Rau	hi	person	Q817096
 1394	not_word_aligned	शिव राव बेनेगल	Benegal Shiva Rao	hi	person	Q4834213
 1415	not_word_aligned	भवेश सान्याल	Bhabesh Chandra Sanyal	hi	person	Q4833938
@@ -132,7 +132,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 1556	not_word_aligned	बी के मुखरीजा	Bijan Kumar Mukherjea	hi	person	Q4907163
 1568	not_word_aligned	कुँवर बिली अर्जन सिंह	Billy Arjan Singh	hi	person	Q862993
 1620	not_word_aligned	उस्ताद बिस्मिल्ला ख़ाँन	Bismillah Khan	hi	person	Q379707
-1625	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	बिट्टी मोहन्ती	Bitti Mohanty	hi	person	Q4919084
+1625	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q4919084
 1637	not_word_aligned	बुर्रा नरसय्या	Boora Narsaiah Goud	hi	person	Q5000349
 1638	not_word_aligned	झांसी लक्ष्मी बोचा	Botsa Jhansi Lakshmi	hi	person	Q4948854
 1659	regnal_number	महाराजा ब्रजेन्द्र सिंह	Brijendra Singh I of Bharatpur	hi	person	Q4967989
@@ -142,6 +142,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 1681	not_word_aligned	सि जि देवशर	C. G. Devashar	hi	person	Q5006461
 1705	not_word_aligned	कालंबुर शिवरामामूर्ति	C. Sivaramamurti	hi	person	Q5006864
 1714	not_word_aligned	सी एस वेंकटाचारी	Cadambi Sheshachar Venkatachar	hi	person	Q5006846
+1719	reader_review_3:Latin adds a word the Devanagari lacks	बीरेन्द्र सिंह	Ch. Birender Singh	hi	person	Q5065890
 1727	not_word_aligned	चमललाल गुप्त	Chaman Lal Gupta	hi	person	Q5069439
 1736	not_word_aligned	चंद्रमोहन बिश्नोई	Chander Mohan	hi	person	Q5071011
 1738	not_word_aligned	चन्देश्वर नारायण प्रसाद सिंह	Chandeshwar Prasad Narayan Singh	hi	person	Q5071023
@@ -169,7 +170,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 1974	not_word_aligned	डेविड अब्राहम	David Abraham Cheulkar	hi	person	Q5230578
 1977	not_word_aligned	वामदेव शास्त्री	David Frawley	hi	person	Q2659798
 1978	not_word_aligned	डेविड रीड सिमलीह	David R. Syiemlieh	hi	person	Q5238847
-1979	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	दाउद इब्राहिम	Dawood Ibrahim	hi	person	Q553191
+1979	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q553191
 1990	not_word_aligned	सर डयेन्द्रनथ बुर्रेन्चोबय	Dayendranath Burrenchobay	hi	person	Q5243136
 1991	not_word_aligned	डीसी राजेश	DC Rajesh	hi	person	Q5204614
 2002	not_word_aligned	डी॰ पी॰ चट्टोपाध्याय	Debi Prasad Chattopadhyay	hi	person	Q5203758
@@ -229,7 +230,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 2627	not_word_aligned	हाङा रानी	Hadi Rani	hi	person	Q5637843
 2628	not_word_aligned	उस्ताद हाफिज़ अली खाँ	Hafiz Ali Khan	hi	person	Q5638364
 2629	not_word_aligned	हरि शंकर सिंघानिया	Haidakhan Babaji	hi	person	Q94742
-2631	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	हाजी मस्तान	Haji Mastan	hi	person	Q5639905
+2631	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q5639905
 2639	regnal_number	हमीदुल्लाह ख़ान	Hamidullah Khan I of Bhopal	hi	person	Q5644727
 2644	not_word_aligned	हंसा मेहता	Hansa Jivraj Mehta	hi	person	Q5650929
 2650	not_word_aligned	हनूत सिंह राठौड़	Hanut Singh	hi	person	Q5651400
@@ -284,7 +285,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 3284	not_word_aligned	प्रो. कस्तुरी लक्ष्मी नरसिम्हा	Kasturi Laxmi Nrusiham	hi	person	Q2765012
 3291	not_word_aligned	प्रदीप गीतकार	Kavi Pradeep	hi	person	Q3595111
 3298	not_word_aligned	काम नज़रूल इस्लाम	Kazi Nazrul Islam	hi	person	Q334818
-3342	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	किशनजी	Kishenji	hi	person	Q3501481
+3342	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q3501481
 3348	not_word_aligned	किशोर	Kishore Kumar	hi	person	Q6416627
 3372	not_word_aligned	के॰ नारायण राव	Konakalla Narayana Rao	hi	person	Q6428733
 3374	not_word_aligned	के. वी. रंगा रेड्डि	Konda Venkata Ranga Reddy	hi	person	Q6428923
@@ -328,7 +329,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 3881	not_word_aligned	महमूद	Mehmood Ali	hi	person	Q355748
 3882	not_word_aligned	ज़िया फ़तेहाबादी	Mehr Lal Soni Zia Fatehabadi	hi	person	Q3634006
 3898	not_word_aligned	सर मिर्ज़ा इस्माइल	Mirza Ismail	hi	person	Q6874880
-3915	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	मोहम्मद शहाबुद्दीन	Mohammad Shahabuddin	hi	person	Q5493306
+3915	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q5493306
 3925	not_word_aligned	जनरल मोहन सिंह	Mohan Singh	hi	person	Q155519
 3929	not_word_aligned	डॉ. मोहन सिंह मेहता	Mohan Sinha Mehta	hi	person	Q6893599
 3934	not_word_aligned	मोहिद्दीन बादशा द्वितीय	Mohiddin Badsha II	hi	person	Q6894165
@@ -382,6 +383,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 4493	not_word_aligned	प्रिया राय	Priya Anjali Rai	hi	person	Q1978808
 4506	not_word_aligned	के एम चांडी	Prof. K.M. Chandy	hi	person	Q6419212
 4508	not_word_aligned	लालडेंगा	Pu Laldenga	hi	person	Q457664
+4510	reader_review_3:Latin adds a word the Devanagari lacks	ज़ोरामथंगा	Pu Zoramthanga	hi	person	Q1362153
 4513	not_word_aligned	पूजा बोस	Puja Banerjee	hi	person	Q5054439
 4524	not_word_aligned	विजियांग्राम के महाराजकुमार	Pusapati Vijay Ananda Gajapathi Raju	hi	person	Q3520421
 4525	not_word_aligned	पी॰वी॰ सिंधु	Pusarla Venkata Sindhu	hi	person	Q448360
@@ -410,7 +412,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 4852	not_word_aligned	रवनीत सिंह बिट्टू	Ravneet Singh	hi	person	Q7296806
 4855	not_word_aligned	आचार्य रायप्रोलु सुब्बाराव	Rayaprolu Subbarao	hi	person	Q7298379
 4913	not_word_aligned	सुचित्रा सेन	Roma Dasgupta	hi	person	Q467343
-4923	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	रूप कंवर	Roop Kanwar	hi	person	Q1285597
+4923	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q1285597
 4930	not_word_aligned	रोज़ वेंकटेसन	Rose Venkatesan	hi	person	Q3524612
 4978	not_word_aligned	शंकर	S. Shankar	hi	person	Q1156039
 5025	not_word_aligned	एस पी भरुचा	Sam Piroj Bharucha	hi	person	Q3688100
@@ -419,8 +421,8 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 5082	not_word_aligned	वल्लभ भाई पटेल	Sardar Vallabhbhai Patel	hi	person	Q9455
 5091	not_word_aligned	एस एम सिकरी	Sarv Mittra Sikri	hi	person	Q2724699
 5093	not_word_aligned	एस. गोपाल	Sarvepalli Gopal	hi	person	Q6543882
-5105	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	सतवंत सिंह	Satwant Singh	hi	person	Q2546004
-5112	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	सत्येन्द्र दूबे	Satyendra Dubey	hi	person	Q4288715
+5105	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q2546004
+5112	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q4288715
 5125	not_word_aligned	देवी सीता	Seeta Devi	hi	person	Q510101
 5126	not_word_aligned	कुमारी शैलजा	Selja Kumari	hi	person	Q3595500
 5153	not_word_aligned	दादा धर्माधिकारी	Shankar Tryambak Dharmadhikari	hi	person	Q5207875
@@ -451,7 +453,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 5469	not_word_aligned	त्रिलोकी नाथ चतुर्वेदी	T. N. Chaturvedi	hi	person	Q3633081
 5484	not_word_aligned	तनीशा मुकर्जी	Tanishaa	hi	person	Q146830
 5507	not_word_aligned	द ग्रेट खली	The Great Khali	hi	person	Q44482
-5512	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	टाइगर मैनन	Tiger Memon	hi	person	Q3528301
+5512	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q3528301
 5515	reader_review_2:Munim / Ambani differ	टीना मुनीम	Tina Ambani	hi	person	Q2721694
 5524	not_word_aligned	टी. गोपीचंद	Tripuraneni Gopichand	hi	person	Q3531896
 5527	not_word_aligned	टी.एस. शेजवलकर	Tryambak Shankar Shejwalkar	hi	person	Q55754
@@ -463,7 +465,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 5602	not_word_aligned	वर्षा एम. अडालजा	Varsha Adalja	hi	person	Q2724731
 5612	not_word_aligned	वसुन्धरा राजे सिंधिया	Vasundhara Raje	hi	person	Q2997305
 5615	not_word_aligned	एम. वीरप्पा मोइली	Veerappa Moily	hi	person	Q3519659
-5616	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	वीरप्पन	Veerappan	hi	person	Q555252
+5616	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			hi	person	Q555252
 5619	not_word_aligned	वी के कृष्ण मेनन	Vengalil Krishnan Krishna Menon	hi	person	Q3595860
 5622	not_word_aligned	दग्गुबती वेंकटेश	Venkatesh Daggubati	hi	person	Q5208551
 5681	not_word_aligned	विक्रम अंबालाल साराभाई	Vikram Sarabhai	hi	person	Q325470
@@ -484,18 +486,21 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 5804	not_a_place:academic institution	अदिति महाविद्यालय	Aditi Mahavidyalaya	hi	place	Q17509785
 5805	not_a_place:cultural institution	आदिवासी लोक कला अकादमी	Adivasi Lok Kala Academy	hi	place	Q4683110
 5809	reader_review_2:translated word (Province = प्रांत)	आगरा प्रांत	Agra Province	hi	place	Q4693686
-5810	not_word_aligned	आगरा-इटावा साइकिल मार्ग	Agra-Etawah Cycle Highway	hi	place	Q29026128
+5810	not_a_place:man-made structure (road)	आगरा-इटावा साइकिल मार्ग	Agra-Etawah Cycle Highway	hi	place	Q29026128
 5821	not_word_aligned	अजमेर उत्तर	Ajmer North	hi	place	Q19803658
 5822	not_word_aligned	अजमेर दक्षिण	Ajmer South	hi	place	Q19803659
 5824	not_a_place:gharana	अजरारा घराना	Ajrara gharana	hi	place	Q4699959
+5829	not_a_place:man-made structure (building)	आला हज़रत हज हाउस	Ala Hazrat Haj House	hi	place	Q121886817
 5835	not_a_place:international broadcasting	आकाशवाणी	All India Radio	hi	place	Q1321122
 5840	not_word_aligned	अलवर ग्रामीण	Alwar Rural	hi	place	Q19803778
 5841	not_word_aligned	अलवर शहर	Alwar urban	hi	place	Q19803779
 5846	not_a_place:no P31	ऊंचागांव	Amarthal urf Unchagaon	hi	place	Q24913088
 5859	not_a_place:secondary school	अमृता विद्यालयम्	Amrita Vidyalayam	hi	place	Q108756612
+5870	not_a_place:man-made structure (amusement park)	अप्पू घर	Appu Ghar	hi	place	Q2722311
 5874	not_a_place:organization	अरावली शिक्षा प्रतिष्ठान	Aravali Foundation for Education	hi	place	Q64143460
 5876	not_a_place:architecture of geographic location	राजस्थानी स्थापत्य शैली	architecture of Rajasthan	hi	place	Q4787182
 5878	not_a_place:art of an area	राजस्थान की चित्रकला	art of Rajasthan	hi	place	Q4797248
+5880	not_a_place:man-made structure (barrage)	आसन बैराज	Asan Barrage	hi	place	Q4803494
 5886	not_a_place:organization	भारतीय विश्वविद्यालय संघ	Association of Indian Universities	hi	place	Q2867626
 5892	not_word_aligned	अतरौली हरदोई	Atrauli	hi	place	Q115429674
 5898	not_a_place:school	बाबा गुरुकुल अकादमी	Baba Gurukul Academy	hi	place	Q88922228
@@ -517,6 +522,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 6086	not_a_place:culture of an area	बिहार की संस्कृति	Bihari culture	hi	place	Q4907101
 6092	not_word_aligned	बीकानेर पूर्व	Bikaner East	hi	place	Q16254723
 6093	not_word_aligned	बीकानेर पश्चिम	Bikaner West	hi	place	Q16254729
+6102	not_a_place:man-made structure (airport)	बिरलाग्राम	Birlagram	hi	place	Q12691936
 6111	not_a_place:restaurant	बुखारा	Bukhara	hi	place	Q4986844
 6114	not_a_place:architectural style	बुंदेला स्थापत्य शैली	Bundela architecture style	hi	place	Q137117657
 6115	not_a_place:architectural style	बुंदेला राजपूत स्थापत्य शैली	Bundela Rajput architecture style	hi	place	Q137117768
@@ -527,6 +533,8 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 6127	not_a_place:research institute	महिला विकास अध्ययन केंद्र	Centre for Women's Development Studies	hi	place	Q23013507
 6128	not_a_place:proposed administrative territorial entity	चाचौड़ा	Chachaura	hi	place	Q858309
 6136	not_word_aligned	कोरना चमरुआ	Chamarua	hi	place	Q5069477
+6137	not_a_place:man-made structure (road)	चंबल एक्सप्रेसवे	Chambal Expressway	hi	place	Q29025716
+6154	not_a_place:man-made structure (road)	चार धाम महामार्ग	Chardham Mahamarg	hi	place	Q29026086
 6168	not_a_place:architectural style	छतरी स्थापत्य शैली	Chhatri architecture style	hi	place	Q137121707
 6169	not_a_place:organization	छत्तीसगढ़ माध्यमिक शिक्षा मंडल	Chhattisgarh Board of Secondary Education	hi	place	Q17050582
 6198	not_a_place:nonprofit organization	कम्युनिटी डेवलपमेंट सेंटर	Community Development Centre	hi	place	Q111469503
@@ -547,7 +555,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 6265	not_word_aligned	ढेकल बड़ी	Dhekal	hi	place	Q5269504
 6266	not_a_place:no P31	ढीमरखेड़ा	Dhimarkheda	hi	place	Q24929349
 6276	not_a_place:comics publishing company	डायमण्ड कॉमिक्स	Diamond Comics	hi	place	Q5270753
-6279	not_word_aligned	दीवान-ए-आम	Diwan-i-Am	hi	place	Q16829863
+6279	not_a_place:man-made structure (building)	दीवान-ए-आम	Diwan-i-Am	hi	place	Q16829863
 6281	not_a_place:business	डिज़ाइनॉक्स-डिज़ाइन ड्रीम्स	Dizajnox-Design Dreams	hi	place	Q140454292
 6282	not_a_place:natural language	डोगरी	Dogri	hi	place	Q32730
 6287	not_a_place:organization	ड्रोनाह फ़ाउंडेशन	Dronah Foundation	hi	place	Q59536412
@@ -567,11 +575,13 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 6332	not_word_aligned	श्री गंगानगर	Ganganagar	hi	place	Q17053346
 6336	not_a_place:holiday	गणगौर पूजा	Gangaur	hi	place	Q3566356
 6338	not_word_aligned	गंगोत्री समूह	Gangotri Group	hi	place	Q3777888
-6349	crime_or_victim	गीता और संजय चोपड़ा अपहरण मामला	Geeta and Sanjay Chopra kidnapping case	hi	place	Q4162688
+6349	crime_or_victim			hi	place	Q4162688
 6351	not_a_place:geography of geographic location	बिहार का भूगोल	geography of Bihar	hi	place	Q5535126
+6352	not_a_place:man-made structure (museum)	ग़ालिब की हवेली	Ghalib ki Haveli	hi	place	Q15816551
 6366	not_a_place:statue	करोल बाग में हनुमान की विशाल प्रतिमा	giant statue of Hanuman in Karol Bagh	hi	place	Q108854349
 6376	not_a_place:enterprise	गोल्डहर्ट्ज़	GoldHartz	hi	place	Q134971851
 6378	not_a_place:non-governmental organization	गूँज	Goonj	hi	place	Q18345404
+6381	not_a_place:man-made structure (road)	गोरखपुर लिंक एक्सप्रेसवे	Gorakhpur Link Expressway	hi	place	Q86751029
 6382	not_word_aligned	गोरखपुर ग्रामीण	Gorakhpur Rural	hi	place	Q55740745
 6384	not_a_place:no P31	गोड़वाड़	Gorwar	hi	place	Q5586981
 6398	not_a_place:architectural style	गुप्त काल की चट्टान-कटी स्थापत्य शैली	Gupta Period Rock-Cut architecture style	hi	place	Q137125232
@@ -580,8 +590,10 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 6406	not_word_aligned	ग्वालियर दक्षिण	Gwalior South	hi	place	Q5623264
 6407	not_word_aligned	ग्वालियर पश्चिम	Gwalior West	hi	place	Q30624894
 6408	not_a_place:statue	ग्यारह मूर्ति	Gyarah Murti	hi	place	Q113213879
+6409	not_a_place:man-made structure (astronomical observatory)	ग्यारह सीढ़ी	Gyarah Sidi	hi	place	Q5624014
 6423	not_a_place:cattle breed	हरियाणा गाय	Hariana cattle	hi	place	Q3127441
-6432	crime_or_victim	हाशिमपुरा नरसंहार	Hashimpura massacre	hi	place	Q5679037
+6432	crime_or_victim			hi	place	Q5679037
+6436	not_a_place:man-made structure (barrage)	हथिनीकुंड बैराज	Hathnikund Barrage	hi	place	Q15223285
 6440	not_word_aligned	हाटू शिखर	Hatu peak	hi	place	Q19840172
 6441	not_a_place:architectural style	हवेली स्थापत्य शैली	Haveli architecture style	hi	place	Q137125242
 6443	not_a_place:architectural style	हेमाडपंती स्थापत्य शैली	Hemadpanthi architecture style	hi	place	Q137125253
@@ -603,7 +615,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 6467	not_a_place:architectural style	इंडो-इस्लामी स्थापत्य शैली	Indo-Islamic architecture style	hi	place	Q137124473
 6469	not_a_place:nonprofit organization	इंदौर कैंसर फ़ाउंडेशन चैरिटेबल ट्रस्ट	Indore Cancer Foundation Charitable Trust	hi	place	Q111469699
 6470	not_a_place:organization	इंदौर प्रबंधन एसोसिएशन	Indore Management Association	hi	place	Q6026572
-6471	not_word_aligned	इन्द्रपुरी बाँध	Indrapuri Barrage	hi	place	Q6026995
+6471	not_a_place:man-made structure (dam)	इन्द्रपुरी बाँध	Indrapuri Barrage	hi	place	Q6026995
 6473	not_a_place:organization	भारत का मुस्लिम समुदाय	Islamic Community of India	hi	place	Q78496124
 6477	not_word_aligned	जबलपुर पूर्व	Jabalpur East	hi	place	Q55442610
 6478	not_word_aligned	जबलपुर उत्तर	Jabalpur North	hi	place	Q55442611
@@ -616,6 +628,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 6494	not_word_aligned	जयपुर ग्रामीण	Jaipur Rural	hi	place	Q6124137
 6506	not_a_place:nonprofit organization	जन कल्याण सामाजिक संस्थान	Jan Kalyan Samajik Sansthan	hi	place	Q111469721
 6508	not_word_aligned	जांजगीर-चंपा	Janjgir	hi	place	Q6154769
+6510	not_a_place:man-made structure (street)	जनपथ	Janpath	hi	place	Q3635068
 6523	not_a_place:coal-fired power station	झाबुआ तापीय विद्युत परियोजना	Jhabua Thermal Power Project	hi	place	Q11978558
 6533	not_a_place:architectural style	झरोखा स्थापत्य शैली	Jharokha architecture style	hi	place	Q137127098
 6541	not_word_aligned	जिरावाला	Jirawala Tirth	hi	place	Q6202994
@@ -657,7 +670,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 6821	not_a_place:architectural style	मौर्यकालीन स्थापत्य शैली	Mauryan architecture style	hi	place	Q137129786
 6834	not_a_place:business	एमजी मोटर भारत	MG Motor India	hi	place	Q65071926
 6836	not_a_place:holiday	मिंजर मेला	Minjar Mela	hi	place	Q113383597
-6859	crime_or_victim	अंकिता भंडारी हत्याकांड	Murder of Ankita Bhandari	hi	place	Q116687309
+6859	crime_or_victim			hi	place	Q116687309
 6864	not_a_place:coal-fired power station	एनटीपीसी औरंगाबाद	Nabinagar Super Thermal Power Project	hi	place	Q18128408
 6869	not_a_place:architectural style	नागर स्थापत्य शैली	Nagara architecture style	hi	place	Q137127593
 6870	not_a_place:architectural style	बागान-प्रभावित नागर स्थापत्य शैली	Nagara-Influenced Bagan architecture style	hi	place	Q137132092
@@ -666,6 +679,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 6883	not_a_place:no P31	नक्कश की देवी - गोमती धाम	Nakkash Ki Devi - Gomti Dham	hi	place	Q19894403
 6889	not_a_place:holiday	नन्दा देवी राजजात	Nanda Devi Raj Jat	hi	place	Q6963130
 6892	not_word_aligned	नारायणा	Naraina Area	hi	place	Q6965289
+6896	not_a_place:man-made structure (road)	नर्मदा एक्सप्रेसवे	Narmada Expressway	hi	place	Q29025708
 6910	not_a_place:non-governmental organization	नवधान्य	Navdanya	hi	place	Q2413034
 6916	not_a_place:lesbian organization	नज़रिया	Nazariya	hi	place	Q28130151
 6922	reader_review_2:translated word (New = नई)	नई दिल्ली	New Delhi	hi	place	Q13118215
@@ -682,6 +696,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 6973	not_a_place:no P31	पपलाज माता	Paplaj Mata	hi	place	Q19573577
 6979	not_a_place:school	परदादा परदादी एजुकेशनल सोसाइटी	Pardada Pardadi Educational Society	hi	place	Q968203
 6983	not_word_aligned	पश्चिम बिहार	Paschim Vihar..	hi	place	Q7141806
+6993	not_a_place:man-made structure (barrage)	पथराला बराज	Pathrala barrage	hi	place	Q24950029
 7013	not_word_aligned	पिण्डारी हिमनद	Pindari Glacier	hi	place	Q3776662
 7020	not_word_aligned	पंजाल पर्वतमाला	Pir Panjal	hi	place	Q2352081
 7026	not_a_place:architectural style	उत्तर-गुप्त स्थापत्य शैली	Post-Gupta architecture style	hi	place	Q137127131
@@ -690,6 +705,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 7044	not_word_aligned	ध्रुव स्तम्भ	Qutb Minar	hi	place	Q187635
 7048	not_a_place:no P31	राधेहरि राजकीय स्नात्तकोत्तर महाविद्यालय	Radhe Hari Snatakottar Mahavidyalaya	hi	place	Q7280226
 7049	not_a_place:proposition	रेडियंस रेसिडेंसी	Radiance Residency	hi	place	Q139378489
+7057	not_a_place:man-made structure (road)	रायपुर बिलासपुर एक्सप्रेसवे	Raipur bilaspur expressway	hi	place	Q29025728
 7059	not_a_place:congress	रायसीना संवाद	Raisina Dialogue	hi	place	Q25245522
 7061	not_a_place:book publisher	राज कॉमिक्स	Raj Comics	hi	place	Q7285287
 7063	not_a_place:natural language	राजस्थानी	Rajasthani	hi	place	Q13196
@@ -702,6 +718,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 7078	not_a_place:architectural style	राजपूताना स्थापत्य शैली	Rajputana architecture style	hi	place	Q137134949
 7090	not_word_aligned	रांची महानगरीय क्षेत्र	Ranchi Metropolitan Region	hi	place	Q64484444
 7102	not_word_aligned	रतलाम ग्रामीण	Ratlam Rural	hi	place	Q55442695
+7103	not_a_place:man-made structure (venue)	रविन्द्र नाट्य गृह	Ravindra Natya Grah	hi	place	Q24942433
 7107	not_a_place:religion of an area	राजस्थान के लोकदेवता	religion in Rajasthan	hi	place	Q7311225
 7109	not_a_place:intelligence agency	रिसर्च एंड एनालिसिस विंग	Research and Analysis Wing	hi	place	Q2092054
 7116	not_word_aligned	तिलयार चिड़ियाघर	Rohtak Zoo	hi	place	Q19893153
@@ -712,8 +729,10 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 7122	not_a_place:Diocese of the Catholic Church	इंदौर का रोमन कैथोलिक धर्मप्रांत	Roman Catholic Diocese of Indore	hi	place	Q869735
 7123	not_a_place:Diocese of the Catholic Church	झाबुआ का रोमन कैथोलिक धर्मप्रांत	Roman Catholic Diocese of Jhabua	hi	place	Q870021
 7124	not_a_place:Diocese of the Catholic Church	खंडवा का रोमन कैथोलिक धर्मप्रांत	Roman Catholic Diocese of Khandwa	hi	place	Q870461
+7125	not_a_place:man-made structure (Mughal gardens)	रोशनारा बाग	Roshanara Bagh	hi	place	Q7368825
 7169	not_a_place:protest	संसद चलो मार्च	Sansad Chalo March	hi	place	Q140636941
 7172	not_word_aligned	पान्च बद्रि	Sapta Badri	hi	place	Q4408172
+7173	not_a_place:man-made structure (metro station)	सराय काले खान - निजामुद्दीन	Sarai Kale Khan - Nizamuddin	hi	place	Q28172665
 7181	not_a_place:book series	सरस्वती भवन ग्रंथमाला	Sarasvati Bhavana Granthamala	hi	place	Q3473475
 7192	not_word_aligned	सतोपंथ हिमानी	Satopanth Glacier	hi	place	Q7426366
 7204	not_a_place:shopping center	सिलेक्ट सिटीवॉक	Select Citywalk	hi	place	Q7447639
@@ -735,6 +754,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 7303	not_a_place:architectural style	सल्तनत स्थापत्य शैली	Sultanate architecture style	hi	place	Q137143885
 7312	not_a_place:supreme court	भारत का उच्चतम न्यायालय	Supreme Court of India	hi	place	Q213380
 7313	not_a_place:organization	सुरभि फाउंडेशन	Surabhi foundation	hi	place	Q7645294
+7325	not_a_place:man-made structure (dam)	ताजेवाला बराज	Tajewala Barrage	hi	place	Q7676800
 7328	not_a_place:no P31	जहाँगीर का सिंहासन	Takht-i-Jahangir	hi	place	Q7678233
 7334	not_word_aligned	तेजपुर गांव	Tejpur	hi	place	Q124981478
 7345	not_a_place:scouting association	द भारत स्काउट्स एण्ड गाइड्स	The Bharat Scouts and Guides	hi	place	Q20582190
@@ -745,6 +765,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 7366	not_a_place:no P31	बिहार में यातायात	transport in Bihar	hi	place	Q16056718
 7370	not_word_aligned	उचाना कलां	Uchana	hi	place	Q15645196
 7372	not_word_aligned	उदयपुर ग्रामीण	Udaipur Rural	hi	place	Q15645250
+7384	not_a_place:man-made structure (dam)	उम्मेद सागर बाँध	Ummed Sagar Bandh	hi	place	Q7881715
 7390	not_a_place:structure fire	उपहार सिनेमा आग	Uphaar Cinema fire	hi	place	Q7898287
 7396	not_word_aligned	वाकाटक	Vakataka empire	hi	place	Q1501306
 7400	not_a_place:dialect	वरेन्द्री बोली	Varendri	hi	place	Q48726757
@@ -753,6 +774,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 7417	not_word_aligned	पश्चिम दिल्ली	West Delhi	hi	place	Q7984938
 7418	not_a_place:railway line	पश्चिमी समर्पित माल ढुलाई गलियारा	Western Dedicated Freight Corridor	hi	place	Q17141138
 7422	not_a_place:no P31	येशवंत क्लब	Yeshwant Club	hi	place	Q21008583
+7423	not_a_place:man-made structure (museum)	युगे युगीन भारत	Yuge Yugeen Bharat	hi	place	Q121338601
 7429	not_word_aligned	फ़्राँक्लिन रुज़वेल्ट	Franklin D. Roosevelt	sa	person	Q8007
 7445	not_word_aligned	लल्लेश्वरी	Lal Ded	sa	person	Q2667861
 7447	not_word_aligned	मैरी वोल्स्टोन्क्राफ्ट शेली	Mary Shelley	sa	person	Q101638
@@ -769,8 +791,8 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 7523	not_word_aligned	भिक्षुः आचार्यः	Acharya Bhikshu	sa	person	Q4673518
 7527	not_word_aligned	विश्वबन्धु शास्त्री	Acharya Vishva Bandhu	sa	person	Q23581448
 7529	not_word_aligned	पम्पः	Adikavi Pampa	sa	person	Q1611385
-7533	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	अफजल् गुरुः	Afzal Guru	sa	person	Q3530243
-7537	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	अज्मल् कसब्	Ajmal Kasab	sa	person	Q69573
+7533	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			sa	person	Q3530243
+7537	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			sa	person	Q69573
 7545	not_word_aligned	अल्बर्ट ए मिकेल्सन	Albert Abraham Michelson	sa	person	Q127234
 7546	not_word_aligned	आल्बर्ट् स्याबिन्	Albert B. Sabin	sa	person	Q164790
 7549	not_word_aligned	सर् अलेक्साण्डर् प्लेमिङ्ग्	Alexander Fleming	sa	person	Q37064
@@ -778,6 +800,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 7552	extra_of_text	अलेक्ज़ांडर २	Alexander II of Russia	sa	person	Q83171
 7553	extra_of_text	अलेक्ज़ांडर ३	Alexander III of Russia	sa	person	Q120180
 7555	not_word_aligned	सिकन्दर महान	Alexander the Great	sa	person	Q8409
+7556	reader_review_3:Latin adds a word the Devanagari lacks	अलेक्सी ए एबृकोसोफ	Alexei Abrikosov	sa	person	Q188128
 7561	not_word_aligned	अल्लमप्रभुजयन्ती	Allama Prabhu	sa	person	Q13158193
 7563	not_word_aligned	अमर गोपाल बोस	Amar Bose	sa	person	Q454696
 7572	not_word_aligned	प्रथमः अमोघवर्षः	Amoghavarsha I	sa	person	Q3630862
@@ -810,6 +833,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 7694	not_word_aligned	भद्रवर्मन् १	Bhadravarman I	sa	person	Q5433550
 7696	regnal_number	भद्रवर्मन् २	Bhadravarman III	sa	person	Q12443435
 7724	extra_of_text	नेपालस्य बीर् बिक्रम शाह देव्	Birendra of Nepal	sa	person	Q162306
+7730	reader_review_3:Latin adds a word the Devanagari lacks	ब्रायन जोसेफसन	Brian David Josephson	sa	person	Q181363
 7734	not_word_aligned	सि अश्वत्थः	C. Aswath	sa	person	Q2553609
 7735	not_word_aligned	चक्रवर्ती राजगोपालाचार्यः	C. Rajagopalachari	sa	person	Q378404
 7744	not_word_aligned	फ्रेडरिक क्यास्पर् वुल्फ्	Caspar Friedrich Wolff	sa	person	Q62837
@@ -852,7 +876,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 7880	regnal_number	एलिजाबेथ	Elizabeth I of England	sa	person	Q7207
 7887	not_word_aligned	अर्नेस्ट टी एस वाल्टन	Ernest Walton	sa	person	Q183631
 7888	not_word_aligned	यूजीन विग्नर	Eugene Paul Wigner	sa	person	Q155790
-7892	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	फासिह् मोहम्मदः	Fasih Mohammed	sa	person	Q5436809
+7892	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			sa	person	Q5436809
 7896	extra_of_text	फ़्रान्ज़ फर्डिनान्ड	Francesc Ferran of Austria	sa	person	Q43063
 7898	not_word_aligned	आस्टन् फ्रान्सिस् विलियम्	Francis William Aston	sa	person	Q102291
 7903	not_word_aligned	जि वि अय्यर्	G. V. Iyer	sa	person	Q5512518
@@ -905,8 +929,10 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 8084	regnal_number	जय इन्द्रवर्मन् ८	Jaya Indravarman IV	sa	person	Q9249670
 8085	regnal_number	जय इन्द्रवर्मन् १०	Jaya Indravarman VI	sa	person	Q12428133
 8087	regnal_number	जय परमेश्वरवर्मन् ४	Jaya Paramesvaravarman II	sa	person	Q6167408
+8088	reader_review_3:Latin adds a word the Devanagari lacks	रुद्रवर्मन् ३	Jaya Rudravarman III	sa	person	Q10748725
 8090	not_word_aligned	महाराज जयचामराजेन्द्र वडियर्	Jayachamarajendra Wadiyar	sa	person	Q1391321
 8095	not_word_aligned	सिद्धराज जयसिंह	Jayasimha Siddharaja	sa	person	Q19663251
+8097	reader_review_3:Latin adds a word the Devanagari lacks	जीन् ब्याप्टिस्ट् लामार्क्	Jean-Baptiste de Lamarck	sa	person	Q82122
 8099	not_word_aligned	जेरोम आइ फ्रीदमन	Jerome Isaac Friedman	sa	person	Q187822
 8102	not_word_aligned	जीतेन्द्र वाघाणी	Jitu Vaghani	sa	person	Q26868738
 8104	not_word_aligned	जीवराज महेता	Jivraj Narayan Mehta	sa	person	Q2759529
@@ -950,6 +976,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 8279	regnal_number	महेन्द्रवर्मन्	Mahendravarman I	sa	person	Q3537043
 8288	not_word_aligned	ध्यानचंद	Major Dhyan Chand Singh	sa	person	Q381138
 8292	extra_of_text	माल्कम १	Malcolm I of Scotland	sa	person	Q333730
+8293	reader_review_3:Latin adds a word the Devanagari lacks	मल्लाडिहळ्ळि राघावेन्द्रस्वामी	Malladihalli Sri Raghavendra Swamiji	sa	person	Q6744038
 8298	not_word_aligned	मम्मटः	Mammata Bhatta	sa	person	Q12445409
 8300	not_word_aligned	मानसिंह तोमर	Man Singh Tomar	sa	person	Q6746267
 8318	not_word_aligned	माओ त्से-तुंग	Mao Zedong	sa	person	Q5816
@@ -986,6 +1013,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 8479	not_word_aligned	पीटर महान	Peter the Great	sa	person	Q8479
 8482	not_word_aligned	फिलिप दबल्यु एन्डरसन	Philip W. Anderson	sa	person	Q190770
 8484	not_word_aligned	प्यारासिंह गिल	Piara Singh Gill	sa	person	Q7190235
+8490	reader_review_3:Latin adds a word the Devanagari lacks	शक्तिरैदपुति	Po Saktiray Daputih	sa	person	Q12453744
 8501	not_word_aligned	प्रतापचन्द्रसारङ्गी	Pratap Sarangi	sa	person	Q16938944
 8502	not_word_aligned	महाराणा प्रतापसिंहः	Pratap Singh	sa	person	Q2722956
 8506	extra_of_text	श्री कण्ठीरवः नरसिंहराज ओडेयर् बहद्दूरः	Prince Narasimharaja Wadiyar of Mysore	sa	person	Q15954240
@@ -1026,9 +1054,9 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 8657	reader_review_2:Guru / Swami differ	समर्थ गुरु रामदास	Samarth Ramdas Swami	sa	person	Q55780
 8665	not_word_aligned	संयोगिता चौहान	Samyukta	sa	person	Q7413180
 8673	not_word_aligned	जरनैल सिंह भिण्डरांवाले	Sant Jarnail Singh Bhindranwale	sa	person	Q358874
-8674	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	सरब्जित् सिङ्ग्	Sarabjit Singh	sa	person	Q7421932
+8674	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			sa	person	Q7421932
 8681	not_word_aligned	एस्. बङ्गारप्पः	Sarekoppa Bangarappa	sa	person	Q3536460
-8691	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	सत्येन्द्र-दुबे	Satyendra Dubey	sa	person	Q4288715
+8691	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			sa	person	Q4288715
 8694	not_word_aligned	सती सावित्री	Savitri	sa	person	Q12456719
 8695	not_word_aligned	सावित्री	Savitribai Phule	sa	person	Q2645692
 8697	regnal_number	सयाजीराव गायकवाड	Sayajirao Gaekwad III of Baroda	sa	person	Q2639585
@@ -1081,10 +1109,11 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 8916	not_word_aligned	विक्रान्तवर्मन् १	Vikrantavarman I	sa	person	Q11352012
 8923	not_word_aligned	स्वामी विरजानन्दः	Virajanand Dandeesha	sa	person	Q16065753
 8940	not_word_aligned	यदुकुलम्	Vrishni	sa	person	Q2078982
+8941	reader_review_3:Latin adds a word the Devanagari lacks	व्यासरायः	Vyasatirtha	sa	person	Q3811502
 8943	not_word_aligned	वाल्टर एच ब्राट्टेन	Walter Houser Brattain	sa	person	Q184577
 8950	not_word_aligned	विलियम ए फोलर	William Alfred Fowler	sa	person	Q46120
 8953	not_word_aligned	विलियम ४	William IV	sa	person	Q130822
-8983	not_word_aligned	अडालज वाव	Adalaj Stepwell	sa	place	Q2722087
+8983	not_a_place:man-made structure (stepwell)	अडालज वाव	Adalaj Stepwell	sa	place	Q2722087
 8984	not_word_aligned	सरस्वतीकण्ठाभरणविद्यापीठम्	Adhai Din Ka Jhonpra	sa	place	Q14547483
 8989	not_word_aligned	कर्णावती	Ahmedabad	sa	place	Q1070
 8993	reader_review_2:different place (Jalore / Ajmer)	जालौर	Ajmer	sa	place	Q1025468
@@ -1097,20 +1126,24 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 9064	not_a_place:battle	प्लासीकदनम्	Battle of Plassey	sa	place	Q203233
 9070	reader_review_2:different name (Vanga / Bengal)	वङ्गः	Bengal	sa	place	Q80338
 9085	reader_review_2:translated words (rock shelters = शिलाश्रयाः)	भीमबेट्कायाः शिलाश्रयाः	Bhimbetka rock shelters	sa	place	Q331603
+9090	not_a_place:man-made structure (mausoleum)	बीबी का मकबरा	Bibi Ka Maqbara	sa	place	Q856259
 9095	not_a_place:remarkable tree	अश्वत्थवृक्षः	Bodhi Tree	sa	place	Q321437
 9105	not_a_place:cultivar	ब्याडगि-मरीचिका	Byadagi chilli	sa	place	Q5003904
 9106	not_a_place:high court	कोलकाता उच्चन्यायालयः	Calcutta High Court	sa	place	Q1026391
 9107	not_word_aligned	मध्यभारतम्	Central India	sa	place	Q29024970
 9108	not_a_place:research institute	उन्नयनशीलसमाजस्य शिक्षणकेन्द्रम्	Centre for the Study of Developing Societies	sa	place	Q5062632
-9123	not_word_aligned	छत्रपतिशिवाजीमहाराजटर्मिनस्	Chhatrapati Shivaji Maharaj Terminus	sa	place	Q235884
-9124	not_word_aligned	छत्रपतिशिवाजिमहाराजम्यूसियम्	Chhatrapati Shivaji Maharaj Vastu Sangrahalaya	sa	place	Q1071500
+9117	not_a_place:man-made structure (monument)	चारमीनार्	Charminar	sa	place	Q1771696
+9123	not_a_place:man-made structure (station located on surface)	छत्रपतिशिवाजीमहाराजटर्मिनस्	Chhatrapati Shivaji Maharaj Terminus	sa	place	Q235884
+9124	not_a_place:man-made structure (museum)	छत्रपतिशिवाजिमहाराजम्यूसियम्	Chhatrapati Shivaji Maharaj Vastu Sangrahalaya	sa	place	Q1071500
 9135	not_a_place:research institute	वैज्ञानिकी औद्यौगिकी च अनुसन्धानपरिषद्	Council of Scientific and Industrial Research	sa	place	Q3519967
 9139	not_word_aligned	दादरा नगरहवेली च दीव दमण च	Dadra and Nagar Haveli and Daman and Diu	sa	place	Q77997266
 9142	not_word_aligned	दमन् दीव् च	Daman and Diu	sa	place	Q66710
+9150	not_a_place:man-made structure (built structure)	दीक्षाभूमिः	Deekshabhoomi	sa	place	Q1182325
 9153	not_a_place:appellate court	देहली उच्चन्यायालयः	Delhi High Court	sa	place	Q1184183
 9154	not_a_place:rapid transit	देहली मेट्रो	Delhi Metro	sa	place	Q271195
 9161	not_word_aligned	उस्मानाबाद	Dharashiv	sa	place	Q2462135
 9177	not_word_aligned	पूर्वभारतम्	East India	sa	place	Q1151572
+9209	not_a_place:man-made structure (mausoleum)	गोल् गुम्बज़	Gol Gumbaz	sa	place	Q192295
 9215	not_word_aligned	महाचोळमन्दिराणि	Great Living Chola Temples	sa	place	Q695229
 9216	not_a_place:appellate court	गुजरातराज्योच्चन्यायालयः	Gujarat High Court	sa	place	Q3532946
 9217	not_a_place:organization	गुजरात साहित्य अकादमी	Gujarat Sahitya Akademi	sa	place	Q44963487
@@ -1126,7 +1159,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 9265	not_a_place:ethnic group	इण्डो-सिथियन्स्	Indo-Scythians	sa	place	Q240123
 9266	not_a_place:college	इन्स्पिरिया ज्ञान परिसरम्	Inspiria knowledge campus	sa	place	Q17056605
 9280	"reader_review_2:Latin adds ""and"""	जम्मूकाश्मीरम्	Jammu and Kashmir	sa	place	Q66278313
-9283	not_word_aligned	जगन्नाथदासः	Janpath	sa	place	Q3635068
+9283	not_a_place:man-made structure (street)	जगन्नाथदासः	Janpath	sa	place	Q3635068
 9295	not_a_place:festival	कलायोत्सवः	Kadalekai Parishe	sa	place	Q6345022
 9301	reader_review_2:different spelling (कजल्गाव् / Kalaigaon)	कजल्गाव्	Kalaigaon	sa	place	Q6350176
 9307	reader_review_2:Latin adds -puram	काञ्ची	Kanchipuram	sa	place	Q212332
@@ -1160,6 +1193,8 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 9527	not_a_place:modern language	पञ्जाबी	Punjabi	sa	place	Q58635
 9532	not_word_aligned	विजयस्तम्भः	Qutb Minar	sa	place	Q187635
 9547	not_word_aligned	कच्छमरुभूमिः	Rann of Kutch	sa	place	Q4026866
+9548	not_a_place:man-made structure (official residence)	राष्ट्रपतिभवनम्	Rashtrapati Bhavan	sa	place	Q677555
+9562	not_a_place:man-made structure (museum)	साबरमती आश्रमः	Sabarmati Ashram	sa	place	Q1410702
 9575	not_a_place:language	संस्कृतम्	Sanskrit	sa	place	Q11059
 9576	not_a_place:natural language	सान्ताली	Santali	sa	place	Q33965
 9598	not_word_aligned	सम्मेदशिखरम्	Shikharji	sa	place	Q155776
@@ -1237,7 +1272,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 10241	not_word_aligned	शालिनी	Shalini Kumar	mr	person	Q277671
 10242	not_word_aligned	पार्वती जयराम	Parvathy	mr	person	Q277327
 10274	not_word_aligned	अमाला	Amala Akkineni	mr	person	Q3530159
-10276	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	अफजल गुरू	Afzal Guru	mr	person	Q3530243
+10276	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			mr	person	Q3530243
 10279	not_word_aligned	एम.करुणानिधी	Muthuvel Karunanidhi	mr	person	Q470875
 10299	not_word_aligned	के. राममूर्ती	Vazhappady K. Ramamurthy	mr	person	Q3530600
 10306	not_word_aligned	प्रियांका रॉबर्ट वड्रा	Priyanka Vadra	mr	person	Q607685
@@ -1290,7 +1325,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 10729	not_word_aligned	यू. विमलकुमार	Vimal Kumar	mr	person	Q2526347
 10733	not_word_aligned	हंसराज भारद्वाज	H. R. Bhardwaj	mr	person	Q1897974
 10737	not_word_aligned	व्ही. अरुणाचलम	Aladi Aruna	mr	person	Q3523331
-10742	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	सातवंत सिंह	Satwant Singh	mr	person	Q2546004
+10742	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			mr	person	Q2546004
 10816	not_word_aligned	दंडपाणी जयकांतन	Jayakanthan	mr	person	Q3163288
 10820	not_word_aligned	खाशाबा जाधव	Khashaba Dadasaheb Jadhav	mr	person	Q3177430
 10822	not_word_aligned	अक्किनेनी श्रीकर प्रसाद	A. Sreekar Prasad	mr	person	Q3177812
@@ -1313,13 +1348,13 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 11017	not_word_aligned	भालचंद्र दिगंबर गरवारे	Abasaheb Garware	mr	person	Q4663533
 11026	not_word_aligned	एम.एस. स्वामीनाथन	Mayank jangid	mr	person	Q982109
 11028	not_word_aligned	नितीन जयराम गडकरी	Nitin Gadkari	mr	person	Q3504520
-11049	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	किशनजी	Kishenji	mr	person	Q3501481
+11049	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			mr	person	Q3501481
 11051	reader_review_2:Latin adds Swami	मुक्तानंद	Swami Muktananda	mr	person	Q3506415
 11054	not_word_aligned	श्रुती कुरीएन-कानेटकर	Shruti Kurien	mr	person	Q540310
 11062	not_word_aligned	अमृतानंदमयी	Mata Amritanandamayi	mr	person	Q465072
 11096	not_word_aligned	एम. वीरप्पा मोईली	Veerappa Moily	mr	person	Q3519659
 11099	reader_review_2:initial against full name	एन. चंद्रबाबू नायडू	Nara Chandrababu Naidu	mr	person	Q3518013
-11100	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	दाऊद इब्राहिम	Dawood Ibrahim	mr	person	Q553191
+11100	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			mr	person	Q553191
 11102	not_word_aligned	दिग्विजयसिंहजी रणजितसिंहजी जडेजा	Digvijaysinhji Ranjitsinhji	mr	person	Q3848395
 11139	not_word_aligned	बी.डी. जत्ती	Basappa Danappa Jatti	mr	person	Q555247
 11167	not_word_aligned	बी. साई प्रणीत	Sai Praneeth Bhamidipati	mr	person	Q1369271
@@ -1329,8 +1364,9 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 11191	reader_review_2:सुनीता / Surita differ	सुनीता नारायण	Surita Narain	mr	person	Q2722841
 11197	not_word_aligned	अलका याज्ञिक	Alka Yagnik	mr	person	Q466826
 11199	not_word_aligned	एल. सुब्रमण्यम	Lakshminarayana Subramaniam	mr	person	Q571598
-11200	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	अरुण गवळी	Arun Gawli	mr	person	Q3633026
-11210	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	वीरप्पन	Veerappan	mr	person	Q555252
+11200	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			mr	person	Q3633026
+11208	reader_review_3:Latin adds a word the Devanagari lacks	झोरामथंगा	Pu Zoramthanga	mr	person	Q1362153
+11210	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			mr	person	Q555252
 11267	not_word_aligned	सावित्री विक्रम खानोलकर	Savitri Khanolkar	mr	person	Q3633323
 11286	not_word_aligned	आसाराम बापू	Asaram	mr	person	Q2723551
 11307	not_word_aligned	वासुदेव गायतोंडे	Vasudeo S. Gaitonde	mr	person	Q3633491
@@ -1376,7 +1412,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 11732	not_word_aligned	बाबू राम इशारा	B. R. Ishara	mr	person	Q797775
 11739	not_word_aligned	रामलिंग राजू	Byrraju Ramalinga Raju	mr	person	Q795229
 11746	not_word_aligned	सिबी सत्यराज	Sibiraj	mr	person	Q3533779
-11764	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	अक्कू यादव	Akku Yadav	mr	person	Q4701402
+11764	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			mr	person	Q4701402
 11782	not_word_aligned	रागेश्वरी लूंबा	Raageshwari	mr	person	Q2040478
 11787	not_word_aligned	शेख अब्दुल्ला	Sheikh Muhammad Abdullah	mr	person	Q983328
 11790	not_word_aligned	अमृतलाल नागर	Amritlal	mr	person	Q4748691
@@ -1432,6 +1468,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 12208	not_word_aligned	पटेल जयश्रीबेन कनुभाई	Jayshreeben Patel	mr	person	Q6167970
 12248	not_word_aligned	दिव्येन्दु शर्मा	Divyenndu	mr	person	Q5284717
 12273	not_word_aligned	सिद्धार्थ नारायण	Siddharth	mr	person	Q3124846
+12280	reader_review_3:Latin adds a word the Devanagari lacks	बिरेंदर सिंह	Ch. Birender Singh	mr	person	Q5065890
 12281	not_word_aligned	सी. छुंगा	Ch. Chhunga	mr	person	Q5065891
 12291	not_word_aligned	प्रभास राजू	Prabhas	mr	person	Q3136554
 12294	not_word_aligned	अब्राहम डेव्हिड	David Abraham Cheulkar	mr	person	Q5230578
@@ -1449,7 +1486,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 12386	not_word_aligned	अनंत काकबा प्रियोळकर	Anant Priolkar	mr	person	Q4751433
 12404	not_word_aligned	आशिष बल्लाळ	Ashish Kumar Ballal	mr	person	Q4805154
 12405	not_word_aligned	बाळकृष्ण भगवंत बोरकर	Bakibab Borkar	mr	person	Q4849889
-12432	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	बलवंतसिंग राजोना	Balwant Singh Rajoana	mr	person	Q4853135
+12432	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			mr	person	Q4853135
 12438	not_word_aligned	बनारसीदास खरगसेन जैन	Banarasidas	mr	person	Q4853935
 12448	not_word_aligned	जुएल उरांव	Jual Oram	mr	person	Q6298726
 12473	not_word_aligned	गिरीश भालचंद्र पंचवाडकर	Girish Panchwadkar	mr	person	Q5564300
@@ -1466,7 +1503,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 12567	not_word_aligned	भास्करराव सोमण	Bhaskar Sadashiv Soman	mr	person	Q4901357
 12572	not_word_aligned	गजेंदरसिंह बिष्ट	Gajender Singh	mr	person	Q5683030
 12575	not_word_aligned	रामदास बंडू आठवले	Athawale Ramdas Bandu	mr	person	Q4813289
-12576	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	अतिक अहमद	Atique Ahmed	mr	person	Q4815838
+12576	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			mr	person	Q4815838
 12581	not_word_aligned	विश्वनाथ प्रसाद तिवारी	Vishwanath Tiwari	mr	person	Q4958968
 12611	not_word_aligned	बुर्रा नरसय्या	Boora Narsaiah Goud	mr	person	Q5000349
 12617	not_word_aligned	बी.के. मुखर्जी	Bijan Kumar Mukherjea	mr	person	Q4907163
@@ -1529,9 +1566,9 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 13046	not_word_aligned	ॲनी जॉबी	Annie	mr	person	Q4769216
 13048	not_word_aligned	बैजयंत पांडा	Baijayant Jay Panda	mr	person	Q4843231
 13050	not_word_aligned	जयदेव	Jaidev Verma	mr	person	Q6123537
-13056	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	बेअंत सिंह	Beant Singh	mr	person	Q4876319
+13056	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			mr	person	Q4876319
 13062	not_word_aligned	प्रज्ञा पवार	Pradnya Daya Pawar	mr	person	Q7237480
-13064	crime_or_victim	अरुणा शानबाग प्रकरण	Aruna Shanbaug	mr	person	Q4802174
+13064	crime_or_victim			mr	person	Q4802174
 13065	not_word_aligned	अरुणाधती घोष	Arunadhati Santosh Ghosh	mr	person	Q4802197
 13075	not_word_aligned	गुरकीरतसिंग मान	Gurkeerat Singh	mr	person	Q5620114
 13084	not_word_aligned	जैनेंद्र कुमार	Jainendra chutti	mr	person	Q6124055
@@ -1587,6 +1624,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 13557	not_word_aligned	चौधरी महबूब अली कैसर	Mehboob Ali Kaiser	mr	person	Q6809253
 13560	not_word_aligned	पी. राजगोपाल	Pitchai Rajagopal	mr	person	Q7117483
 13565	not_word_aligned	मेहबूब	Mehboob Kotwal	mr	person	Q6809256
+13573	reader_review_3:Latin adds a word the Devanagari lacks	राजकुमारी	Rajkumari Dubey	mr	person	Q7286301
 13583	not_word_aligned	राजीव शंकरराव सातव	Rajeev Satav	mr	person	Q7286246
 13603	not_word_aligned	एम॰ राजामोहन रेड्डी	Mekapati Rajamohan Reddy	mr	person	Q6810535
 13628	not_word_aligned	रामराव माधवराव देशमुख	Ramrao Deshmukh	mr	person	Q7290085
@@ -1629,7 +1667,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 13966	not_word_aligned	प्रकाश विश्वनाथ परांजपे	Paranjape Prakash Vishvanath	mr	person	Q7135508
 13993	not_word_aligned	मंगेश विठ्ठल राजाध्यक्ष	M.V. Rajadhyaksha	mr	person	Q6712306
 14054	not_word_aligned	वेणू रविचंद्रन	Viswanathan Ravichandran	mr	person	Q7920465
-14060	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime	सज्जन कुमार	Sajjan Kumar	mr	person	Q7402690
+14060	crime_or_victim:Wikidata description: crime victim, or known mainly for a crime			mr	person	Q7402690
 14062	not_word_aligned	श्रीकांत जेना	Srikant Kumar Jena	mr	person	Q7586381
 14067	not_word_aligned	लक्ष्मण पर्वतकर	Khaprumama Parvatkar	mr	person	Q6400465
 14072	not_word_aligned	विजयसिंह शेखावत	Vijai Singh Shekhawat	mr	person	Q7929079
@@ -1780,6 +1818,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 15518	not_word_aligned	देवजी पटेल	Devji M Patel	mr	person	Q16556653
 15541	not_word_aligned	सत्यपाल सिंह	Satyapal Singh Saini	mr	person	Q17037862
 15556	not_word_aligned	सुभाष रामराव भामरे	Subhash Bhamre	mr	person	Q16727503
+15559	not_a_place:man-made structure (residential building)	अॅन्टिलिआ	Antilia	mr	place	Q576952
 15560	not_a_place:no P31	कोकणातील पारंपरिक मासेमारी	Traditional fishing in Konkan	mr	place	Q141646795
 15561	not_a_place:Wikimedia list article	कोकणातील व्यंगचित्रकार	Konkan cartoonists	mr	place	Q141944981
 15562	not_a_place:traditional activity	कोकणातील जात्यावरील दळण	Grinding on traditional hand mills in Konkan	mr	place	Q141959218
@@ -1827,6 +1866,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 15745	not_a_place:prayer	काकड आरती	Kakada Arati	mr	place	Q19805629
 15746	not_a_place:celebration	मंगळागौर	Mangalagaur	mr	place	Q19810062
 15751	not_a_place:award	तमाशासम्राज्ञी विठाबाई नारायणगावकर जीवनगौरव पुरस्कार	Vithabai Narayangaonkar Lifetime Achievement Award	mr	place	Q116055838
+15752	not_a_place:man-made structure (building)	डच वखार	Dutch Vakhar	mr	place	Q97342342
 15757	not_word_aligned	अकोला	Wasud Akola	mr	place	Q39060111
 15760	not_a_place:organization	मुव्हींग अॅकॅडमी अॉफ मेडीसिन अँड बायोमेडीसिन	Moving Academy of Medicine and Biomedicine	mr	place	Q64143536
 15762	not_word_aligned	सहस्रकुंड धबधबा	Sahasrakund Waterfall	mr	place	Q24913607
@@ -1853,30 +1893,38 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 15824	not_a_place:Hindu deity	गाव पांढर	Gav Pandhar	mr	place	Q135472441
 15829	not_a_place:food culture	कोकणातील पारंपरिक खाद्यसंस्कृती	Traditional food culture of Konkan	mr	place	Q141659862
 15830	not_word_aligned	कोकणातील जांभ्या खडकाचे सडे	Lateritic rocky plateaus of Konkan	mr	place	Q141742837
-15831	crime_or_victim	मानवत हत्याकांड	Manwat Hatyakand	mr	place	Q141777178
+15831	crime_or_victim			mr	place	Q141777178
 15838	not_word_aligned	औरंगाबाद शहर	Aurangabad	mr	place	Q200713
+15839	not_a_place:man-made structure (mausoleum)	बीबी का मकबरा	Bibi Ka Maqbara	mr	place	Q856259
 15848	duplicate	मार्लेश्वर	Marleshwar	mr	place	Q6771772
 15854	not_a_place:proposed building or structure	जैतापूर अणुऊर्जा प्रकल्प	Jaitapur Nuclear Power Project	mr	place	Q1642138
-15873	not_word_aligned	औरंगजेबाची कबर	Tomb of Aurangzeb	mr	place	Q19802110
+15873	not_a_place:man-made structure (building)	औरंगजेबाची कबर	Tomb of Aurangzeb	mr	place	Q19802110
 15874	not_word_aligned	कन्नड उपविभाग	Kannad subdivision	mr	place	Q19805449
 15875	not_word_aligned	वैजापूर उपविभाग	Vaijapur subdivision	mr	place	Q19815893
 15876	not_word_aligned	सिल्लोड उपविभाग	Sillod subdivision	mr	place	Q20583733
+15883	not_a_place:man-made structure (tower)	चांद मिनार	Chand Minar	mr	place	Q55606955
+15884	not_a_place:man-made structure (building)	सोनेरी महाल	Soneri Mahal	mr	place	Q61363414
 15897	not_word_aligned	सारडे	Sarde Village	mr	place	Q20682050
 15913	not_word_aligned	आंबिवली तर्फे तुंगारतण	Ambivali Tarf Wankhal	mr	place	Q585640
 15920	not_a_place:folk instrument	कोकणातील लोकवाद्ये	Folk musical instruments of Konkan	mr	place	Q140937056
+15921	not_a_place:man-made structure (station located on surface)	छत्रपती शिवाजी महाराज टर्मिनस	Chhatrapati Shivaji Maharaj Terminus	mr	place	Q235884
 15933	not_word_aligned	मलिक अंबरची कबर	Tomb of Malik Ambar	mr	place	Q97307459
 15936	not_word_aligned	आरे दूध वसाहत	Aarey Milk Colony	mr	place	Q4661699
 15943	not_a_place:appellate court	मुंबई उच्च न्यायालय	Bombay High Court	mr	place	Q695852
-15945	not_word_aligned	एशियाटिक सोसायटी	Asiatic Society of Mumbai	mr	place	Q4058307
+15944	not_a_place:man-made structure (museum)	मणिभवन	Mani Bhavan	mr	place	Q3634413
+15945	not_a_place:man-made structure (museum)	एशियाटिक सोसायटी	Asiatic Society of Mumbai	mr	place	Q4058307
 15946	not_a_place:library	डेव्हिड ससून ग्रंथालय	David Sassoon Library	mr	place	Q4120540
 15947	not_word_aligned	भारताचे प्रवेशद्वार	Gateway of India	mr	place	Q864862
+15949	not_a_place:man-made structure (museum)	छत्रपती शिवाजी महाराज वस्तुसंग्रहालय	Chhatrapati Shivaji Maharaj Vastu Sangrahalaya	mr	place	Q1071500
 15950	not_a_place:architecture of geographic location	मुंबईची वास्तुकला	architecture of Mumbai	mr	place	Q4787166
 15953	not_word_aligned	प्रबळगड - मुरंजन	Prabalgad	mr	place	Q7237204
 15954	not_a_place:aerial lift	रायगड रोपवे	Raigad Ropeway	mr	place	Q7283813
 15958	not_word_aligned	सात बंगला	Seven Bungalows	mr	place	Q5042099
+15966	not_a_place:man-made structure (railway station)	वांद्रे टर्मिनस	Bandra Terminus	mr	place	Q4520709
+15967	not_a_place:man-made structure (railway station)	लोकमान्य टिळक टर्मिनस	Lokmanya Tilak Terminus	mr	place	Q4520739
 15968	not_word_aligned	राजाबाई टॉवर	Rajabai Clock Tower	mr	place	Q7285587
 15971	not_word_aligned	संकरॉक दीपगृह	Sunk Rock Lighthouse	mr	place	Q7640412
-15974	not_word_aligned	कावसजी जहांगीर हॉल	Sir Cowasji Jehangir Public Hall	mr	place	Q5179489
+15974	not_a_place:man-made structure (museum)	कावसजी जहांगीर हॉल	Sir Cowasji Jehangir Public Hall	mr	place	Q5179489
 15975	not_a_place:sports club	क्रिकेट क्लब ऑफ इंडिया	Cricket Club of India	mr	place	Q5184963
 15976	not_a_place:no P31	बारा मोटेची विहीर	Bara Motechi Vihir	mr	place	Q99576588
 15977	not_a_place:no P31	नकट्या रावळ विहीर	Nakatya Rawal Vihir	mr	place	Q99576590
@@ -1891,6 +1939,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 16032	not_word_aligned	शेंदुरजना घाट	Shendurjana	mr	place	Q2719085
 16043	not_a_place:cattle breed	खिल्लार गाय	Khillari cattle	mr	place	Q15717747
 16048	not_a_place:no P31	वारुगड	Varugad	mr	place	Q19814062
+16054	not_a_place:man-made structure (stepwell)	बारामोटेची विहीर	Baramotichi Vihir	mr	place	Q24945996
 16058	reader_review_2:translated word (Plateau = पठार)	कास पठार	Kaas Plateau	mr	place	Q6343582
 16073	not_a_place:coal-fired power station	वर्धा वरोरा औष्णिक विद्युत केंद्र	Wardha Warora Power Plant	mr	place	Q16956907
 16077	not_word_aligned	ताडोबा-अंधारी व्याघ्र प्रकल्प	Tadoba-Andhari Tiger Reserve	mr	place	Q2639563
@@ -1917,6 +1966,7 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 16187	not_word_aligned	हवेली उपविभाग	Haveli subdivision	mr	place	Q20586267
 16191	not_word_aligned	पुणे महानगर क्षेत्र	Pune Metropolitan Region	mr	place	Q7260110
 16194	not_word_aligned	हिरापूर मांडवगोटा	Hirapur dolmen	mr	place	Q97602560
+16197	not_a_place:man-made structure (palace)	रंग महाल	Rang Mahal	mr	place	Q97340842
 16200	not_a_place:organization	विज्ञान आश्रम	Vigyan Ashram	mr	place	Q7929021
 16213	not_word_aligned	गिरिजात्मज	Lenyadri	mr	place	Q6523426
 16216	not_a_place:sub post office	वानवडी उप पोस्ट ऑफिस	AFMC Sub Post Office	mr	place	Q69703090
@@ -1925,3 +1975,4 @@ v1_line	reason	name_deva	name_latin	lang	kind	source_id
 16220	not_a_place:sub post office	बिबवेवाडी उप टपाल कार्यालय	Bibvewadi Sub Post Office	mr	place	Q69703114
 16221	not_a_place:sub post office	सी. एम. ई उप टपाल कार्यालय	C M E Sub Post Office	mr	place	Q69703120
 16222	not_word_aligned	वाघपूर गाव	Waghapur	mr	place	Q28173500
+16263	not_a_place:man-made structure (built structure)	दीक्षाभूमी	Deekshabhoomi	mr	place	Q1182325

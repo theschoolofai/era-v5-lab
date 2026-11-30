@@ -6,12 +6,12 @@ Input : the names CSV as first pushed in #1013, plus ke2_wd_place_p31.tsv
         from Wikidata on 29 Nov 2026).
 Output: the fixed names CSV (same path), with two new columns:
         wd_class (place rows: P31 label used for the place check) and reader.
-Every drop is logged to ke2_names_hi_sa_mr_v1_dropped.tsv with its reason.
+Every drop is logged to ke2_names_hi_sa_mr_v1_dropped.tsv with its reason (crime/victim rows: Q-id and reason only, no name text).
 Usage : python3 ke2_hi_sa_mr_fix.py IN.csv ke2_wd_place_p31.tsv OUT.csv DROPPED.tsv
 """
 import csv, re, sys, collections, unicodedata as ud
 sys.path.insert(0, __import__('os').path.dirname(__file__) or '.')
-from ke2_validate import aligned, regnal_ok, crime, VICTIM_QIDS, clean_deva, clean_latin, READER, PARTICLES
+from ke2_validate import aligned, regnal_ok, crime, VICTIM_QIDS, is_structure, ADDED_WORD, clean_deva, clean_latin, READER, PARTICLES
 
 # Second review pass (29 Nov 2026): a reader-style read of the place rows, the person rows the checks flag as borderline,
 # and all Devanagari with stray spaces. Key = (lang, Q-id, Latin as in the first cleanup); action; value or reason.
@@ -157,6 +157,10 @@ def main(inp, p31, outp, dropp):
             qdrop.setdefault(key, 'crime_or_victim:Wikidata description: crime victim, or known mainly for a crime')
         elif r['kind'] == 'place' and cls.get(r['source_id'], ('drop', ''))[0] != 'keep':
             qdrop.setdefault(key, 'not_a_place:' + cls.get(r['source_id'], ('', 'no P31'))[1])
+        elif r['kind'] == 'place' and is_structure(cls[r['source_id']][1], r['source_id']):
+            qdrop.setdefault(key, 'not_a_place:man-made structure (' + cls[r['source_id']][1] + ')')
+        elif (r['lang'], r['source_id'], l) in ADDED_WORD:
+            drop[r['_line']] = 'reader_review_3:Latin adds a word the Devanagari lacks'
         elif not regnal_ok(d, l):
             drop[r['_line']] = 'regnal_number'
         elif r['kind'] == 'person' and re.search(r'\bof\b', l):
@@ -193,7 +197,10 @@ def main(inp, p31, outp, dropp):
         w = csv.writer(f, delimiter='\t', lineterminator='\n')
         w.writerow(['v1_line','reason','name_deva','name_latin','lang','kind','source_id'])
         for ln in sorted(drop):
-            r = byline[ln]; w.writerow([ln, drop[ln], r['_orig'][0], r['_orig'][1], r['lang'], r['kind'], r['source_id']])
+            r = byline[ln]
+            # crime / victim / private-person rows: Wikidata id and reason only, no name text
+            nm = ('', '') if drop[ln].startswith('crime_or_victim') or r['source_id'] in VICTIM_QIDS else r['_orig']
+            w.writerow([ln, drop[ln], nm[0], nm[1], r['lang'], r['kind'], r['source_id']])
     c = collections.Counter(v.split(':')[0] for v in drop.values())
     print('input rows', len(rows), 'kept', len(out), 'dropped', len(drop), 'promoted_to_main', promoted, 'changed', dict(changed))
     for k, v in c.most_common(): print(' ', k, v)

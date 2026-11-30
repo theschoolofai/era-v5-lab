@@ -10,15 +10,15 @@ Data B, Lab 5. Reply to KE2's (Team 4) design task 00 request: R4 (names with In
 - **Marathi:** model-checked, partial review by Rajiv. **Still needs a Marathi reader** before anyone relies on it.
 - Every row has a `reader` column that says this per row. All mr rows say `unreviewed: needs Marathi reader (19 rows spot-checked)`.
 - Column `checked` (names) and `spot_checked` (misspellings) say which rows were in a checked sample.
-- **Validator:** `ke2_validate.py` runs 32 checks over every row of both files and this md, and exits 1 if any fails (see "Validate" below).
+- **Validator:** `ke2_validate.py` runs 35 checks over every row of both files and this md, and exits 1 if any fails (see "Validate" below).
 
 ## Files
 
 | file | rows | sha256 |
 |---|---:|---|
-| `ke2_names_hi_sa_mr_v1.csv` | 14,375 | `a10a78c72267153293c4ccab0bcfa6c508ba3d02a792dfc73745a7d0f1ffe4e7` |
+| `ke2_names_hi_sa_mr_v1.csv` | 14,324 | `b47754d5ca56497eff23d7a806cfe6b76d9b1cb8b854774ccd3d48d4f49785eb` |
 | `ke2_misspell_hi_sa_mr_v1.csv` | 489 | `3101c27249021fbae32fa2d6ed58ac79629de4c39ae6b410ab510d5b3f40e11b` |
-| `ke2_names_hi_sa_mr_v1_dropped.tsv` | 1,926 | `71c4aa9184b00eefe3bc14f6fea50052590efa79d811f409f2781decbcab852e` |
+| `ke2_names_hi_sa_mr_v1_dropped.tsv` | 1,977 | `13d2a8e988fe7c3b481387754a79ef5a9975142f6ceab8f6d17a32638f5d1bd4` |
 | `ke2_wd_place_p31.tsv` | 3,094 | `78285f19ffc22d5d046d3daedb74188304ea0dea7ccd5212c1777246bb33ba58` |
 
 Scripts: `ke2_validate.py` (checks), `ke2_hi_sa_mr_fix.py` (the review cleanup), `ke2_misspell.py` (R6 candidate generator).
@@ -29,7 +29,7 @@ Scripts: `ke2_validate.py` (checks), `ke2_hi_sa_mr_fix.py` (the review cleanup),
 python3 teams/02-data-b/mix/ke2_validate.py teams/02-data-b/mix
 ```
 
-Standard library only, about 20 s. The last lines must read `checks failed: 0 of 32`.
+Standard library only, about 20 s. The last lines must read `checks failed: 0 of 35`.
 
 ## Rebuild: what can and cannot be rerun
 
@@ -59,9 +59,9 @@ Same layout as the Telugu file, plus four columns.
 
 | lang | main pairs | people | places | latin variants | deva variants |
 |---|---:|---:|---:|---:|---:|
-| hi | 6,628 | 5,252 | 1,376 | 38 | 2 |
-| sa | 1,829 | 1,181 | 648 | 26 | 0 |
-| mr | 5,832 | 5,205 | 627 | 19 | 1 |
+| hi | 6,606 | 5,250 | 1,356 | 38 | 2 |
+| sa | 1,816 | 1,174 | 642 | 26 | 0 |
+| mr | 5,816 | 5,202 | 614 | 19 | 1 |
 
 How it was built (Wikidata Query Service, 29 Nov 2026; Wikidata changes, so a rerun can differ a little):
 
@@ -78,6 +78,9 @@ How it was built (Wikidata Query Service, 29 Nov 2026; Wikidata changes, so a re
    - `extra_of_text`: person rows whose Latin adds "of ..." text the Devanagari lacks (all 33 such rows; 8 of them were already dropped as `regnal_number`).
    - `not_word_aligned`: every Latin word must line up, in order, with a Devanagari word (a consonant-skeleton match; initials must match initials; one word may match two or three joined words only at similarity 0.9 or more, so a dropped title such as Baba, Dr. or Swami is caught). Rows where the Latin adds or drops a name, expands initials, swaps the order, or translates a word are dropped. This covers the ratio-band rows (old 1818, 3627, 6508) and the latin_variant rows that drop words (old 23, 7447, 7466). A random 45-row sample of these drops had about 2 to 3 pairs that were fine; we drop them anyway.
    - `duplicate`: same pair twice after the whitespace fix.
+   - `not_a_place:man-made structure (...)` (30 Nov, TSAI re-review): place rows whose Wikidata class is a road, street, dam, barrage, museum, building, mausoleum, monument, tower, palace, stepwell, station, airport, venue, observatory, garden or official residence. The class list is `STRUCTURE_CLASSES` in `ke2_validate.py` (one exception: Shivgad, a hill fort that Wikidata labels "built structure"), and the validator checks that no kept place row has one of these classes.
+   - `reader_review_3` (30 Nov, TSAI re-review): 12 rows whose Latin adds a word the Devanagari does not have (Brian David Josephson, Jaya Rudravarman III, Malladihalli Sri Raghavendra Swamiji, Po Saktiray Daputih, Jean-Baptiste de Lamarck, Alexei Abrikosov (here the Devanagari adds an initial), Vyasatirtha / व्यासरायः (a different name), Ch. Birender Singh, Pu Zoramthanga, Rajkumari Dubey). Found by checking that every Latin word's consonants appear in the Devanagari; the list is `ADDED_WORD` in `ke2_validate.py`, and the validator checks these rows are gone.
+   - **Drop log and personal data:** for every `crime_or_victim` row, `ke2_names_hi_sa_mr_v1_dropped.tsv` keeps only the line number, reason, language, kind and Wikidata id. The `name_deva` and `name_latin` cells are empty, and the validator checks this.
    - `reader_review_2`: a second, reader-style read of the whole file after the first cleanup (every place row with an uncommon class, the person rows that the checks pass only narrowly, every Devanagari name with a stray space or dot). Rows dropped by hand, each with its reason in the drop log: translated words the word check let through (Agra Province, Bhander/Kaas Plateau, New Delhi, Mahim/Thane/Malad Creek, Bhimbetka rock shelters, Jammu and Kashmir, Gwalior Rural), different names or people (जालौर / Ajmer, टीना मुनीम / Tina Ambani, सुनीता / Surita Narain, ...), an added or missing title or name part (Baba Gurdit Singh, Dr. Rajasekhar, Swami Muktananda, Jiddu / जे., ...) and 4 garbled Hindi labels. 14 Devanagari fixes (stray spaces किन् नर → किन्नर, अमृतानन् दमयी → अमृतानन्दमयी, कर् हाड → कऱ्हाड; typos गरु → गुरु, ज्योतिर्लिग → ज्योतिर्लिंग, कारण → शरण; " ." spacing in initials) and 5 Latin fixes (Kohoj → Kohojgad, Suamargad → Sumargad, initials spacing). The table is `REVIEW2` in `ke2_hi_sa_mr_fix.py`.
    - Latin tidying (all rows): a lowercase word is capitalised (Navya nair → Navya Nair, Sawai madhopur → Sawai Madhopur; particles de, da, van, von, bin, al, ki, ka stay lowercase) and a space is put after the dot of an initial (I.V.Chalapati Rao → I. V. Chalapati Rao).
    - Text fixes kept in place: double and edge spaces collapsed (old 293, 620, 13705, ...); a danda or ० used as the dot of an initial replaced by `.` (17 rows).
@@ -86,17 +89,17 @@ How it was built (Wikidata Query Service, 29 Nov 2026; Wikidata changes, so a re
 | reason | hi | sa | mr | all |
 |---|---:|---:|---:|---:|
 | reader_review_2 | 27 | 18 | 31 | 76 |
-| not_a_place | 200 | 40 | 76 | 316 |
+| not_a_place | 223 | 50 | 92 | 365 |
 | crime_or_victim | 28 | 5 | 13 | 46 |
 | regnal_number | 4 | 32 | 1 | 37 |
 | extra_of_text | 4 | 19 | 2 | 25 |
-| not_word_aligned | 490 | 310 | 624 | 1424 |
+| not_word_aligned | 487 | 306 | 621 | 1414 |
 | duplicate | 1 | 0 | 1 | 2 |
-| **total** | 754 | 424 | 748 | **1926** |
+| **total** | 774 | 430 | 761 | **1977** |
 
 Limits: Sanskrit labels often carry case endings or Sanskritised forms of modern names; Latin spellings follow Wikidata's English labels (often the official spelling, not a transliteration). Outside the checked samples, rows are rule-filtered only.
 
-**Personal data.** Only names and Wikidata Q-ids, no other personal data. For hi and mr, people only needed a Hindi or Marathi label on Wikidata (no Wikipedia article required), so some are less well known; all 9,583 person items were screened on their English Wikidata description (29 Nov 2026) and crime victims (3 items) and people known mainly for a crime (24 items) dropped. Crime-event rows that name a person are dropped (see `crime_or_victim`).
+**Personal data.** Only names and Wikidata Q-ids, no other personal data. For hi, people only needed a Hindi label on Wikidata (no Wikipedia article required), so some are less well known; all 9,583 person items were screened on their English Wikidata description (29 Nov 2026) and crime victims (3 items) and people known mainly for a crime (24 items) dropped. Crime-event rows that name a person are dropped (see `crime_or_victim`). The drop log keeps no name text for any of these rows, only the Wikidata id and the reason.
 
 ## R6 misspellings: `ke2_misspell_hi_sa_mr_v1.csv`
 
@@ -157,21 +160,21 @@ What the lists over- and under-represent, so KE2 can read scores on them correct
 
 | | hi | sa | mr |
 |---|---|---|---|
-| people (Q-ids) | 5,252 | 1,181 | 5,205 |
-| women | 24% | 16% | 28% |
+| people (Q-ids) | 5,250 | 1,174 | 5,202 |
+| women | 24% | 17% | 28% |
 | median Wikimedia sitelinks per person | 9 | 31 | 10 |
 | people with 2 or fewer sitelinks (less known) | 341 | 16 | 213 |
-| places | 1,384 | 656 | 636 |
-| places that are assembly or Lok Sabha constituencies (cut to the town name) | 56% | 0% | 0% |
-| person rows with an initial, kept vs dropped | 7.6% vs 16.7% | 4.4% vs 11.5% | 8.1% vs 12.8% |
-| person rows of 3+ words, kept vs dropped | 23% vs 51% | 19% vs 45% | 22% vs 45% |
+| places | 1,364 | 650 | 623 |
+| places that are assembly or Lok Sabha constituencies (cut to the town name) | 57% | 0% | 0% |
+| person rows with an initial, kept vs dropped | 7.6% vs 17.4% | 4.4% vs 11.4% | 8.1% vs 13.0% |
+| person rows of 3+ words, kept vs dropped | 23% vs 53% | 18% vs 46% | 22% vs 46% |
 
-- **People outnumber places** about 4 to 1 (11,699 person rows, 2,676 place rows). Score people and places separately.
-- **Women are 16 to 28%** of people, as on Wikidata. Do not read a gap between men's and women's names as a tokenizer effect without matching on length and fame.
+- **People outnumber places** about 4 to 1 (11,687 person rows, 2,637 place rows). Score people and places separately.
+- **Women are 17 to 28%** of people, as on Wikidata. Do not read a gap between men's and women's names as a tokenizer effect without matching on length and fame.
 - **The word check drops long names and initials more often** (table above), so the kept rows lean to 2-word names that are spelt word for word. The lists test spelling, not expansion of initials or added titles.
 - **hi people are a capped, unordered sample** (see "How it was built", step 1). sa people all have a Sanskrit Wikipedia article, so they are better known (median 31 sitelinks).
-- **Hindi places are mostly constituency names** (56%); these are usually the town's name, but the mix differs from sa and mr, which are mostly settlements.
-- **Same item in more than one language:** 2,724 Q-ids appear in two or three of hi, sa and mr (often with the same Devanagari). If KE2 holds out part of a list, split by `source_id`, not by row, or the same name lands on both sides.
+- **Hindi places are mostly constituency names** (57%); these are usually the town's name, but the mix differs from sa and mr, which are mostly settlements.
+- **Same item in more than one language:** 2,720 Q-ids appear in two or three of hi, sa and mr (often with the same Devanagari). If KE2 holds out part of a list, split by `source_id`, not by row, or the same name lands on both sides.
 - **One spelling per item by default:** use `form = main` for one pair per item; `latin_variant` and `deva_variant` rows are extra spellings of the same item.
 - **Precision over recall:** about 15 of the 183 extra `not_word_aligned` drops (and 2 to 3 per 45 of the earlier ones) were fine pairs. We kept them out on purpose: a wrong pair in a scoring list costs more than a missing one.
 - **Schema:** the first seven columns are the Telugu file's (#978), with `name_deva` in place of `name_te`; the extra columns can be ignored. The Bengali file (#969) uses a different layout (one row per script).

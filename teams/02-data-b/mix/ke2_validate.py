@@ -14,6 +14,7 @@ from functools import lru_cache
 NAMES = 'ke2_names_hi_sa_mr_v1.csv'
 MISS = 'ke2_misspell_hi_sa_mr_v1.csv'
 MD = 'ke2_names_misspell_hi_sa_mr_v1.md'
+DROPPED = 'ke2_names_hi_sa_mr_v1_dropped.tsv'
 NAME_COLS = ['name_deva','name_latin','lang','kind','source','source_id','licence','form','checked','wd_class','reader']
 MISS_COLS = ['wrong','right','lang','kind','pattern','wrong_count','right_count','source','licence','spot_checked','reader']
 READER = {
@@ -28,6 +29,11 @@ MR_SHORT_WORDS = {'राहु', 'संधि', 'जाति'}
 # accepted variant spellings, and surnames/names that collide (dropped like वरूण)
 REAL_WRONG = {('hi', 'बाले'), ('sa', 'शर्वेण'), ('mr', 'अस्त'), ('mr', 'क्रू'), ('mr', 'ब्रीच'), ('mr', 'शिटी')}
 NOT_A_MISSPELLING = {('hi', 'पर्त'), ('hi', 'दोशी'), ('mr', 'दोशी'), ('mr', 'वरूण')}
+# third pass (30 Nov 2026, TSAI re-review): Latin rows that add a word the Devanagari does not have (lang, Q-id, Latin)
+ADDED_WORD = {('sa', 'Q181363', 'Brian David Josephson'), ('sa', 'Q10748725', 'Jaya Rudravarman III'), ('sa', 'Q6744038', 'Malladihalli Sri Raghavendra Swamiji'),
+              ('sa', 'Q12453744', 'Po Saktiray Daputih'), ('sa', 'Q82122', 'Jean-Baptiste de Lamarck'), ('sa', 'Q3811502', 'Vyasatirtha'),
+              ('sa', 'Q188128', 'Alexei Abrikosov'), ('hi', 'Q5065890', 'Ch. Birender Singh'), ('mr', 'Q5065890', 'Ch. Birender Singh'),
+              ('hi', 'Q1362153', 'Pu Zoramthanga'), ('mr', 'Q1362153', 'Pu Zoramthanga'), ('mr', 'Q7286301', 'Rajkumari Dubey')}
 
 # ---------- text hygiene ----------
 DEVA_OK = re.compile(r'^[ऀ-ॿ .\-]+$')
@@ -83,6 +89,12 @@ def crime(d, l):
 PLACE_RE = re.compile(r'settlement|village|town|city|metropol|constituency|neighbo|suburb|vorort|subdivision|region|territor|\barea\b|mountain|hill|river|stream|watercourse|creek|lake|lagoon|marsh|solonchak|plain|waterfall|glacier|pass\b|valley|cave|cape|desert|wetland|island|gulf|bay|beach|forest|park|refuge|protected|fort|palace|residence|estate|temple|mosque|gurdwara|church|monastery|matha|ashram|stupa|minaret|tower|tomb|mausoleum|dolmen|stepwell|ghat|archaeological|heritage|historic site|religious site|museum|zoo|garden|venue|building|structure|landmark|monument|column|arch\b|road|street|tunnel|station|airport|lighthouse|dam|barrage|reservoir|state of india|sovereign state|union territory|princely state|historical country|municipal|panchayat|cantonment|hamlet|locality|slum|residential|pilgrimage|sacred place|observatory|amusement park|ancient city|geographical|physical location|administrative|census town', re.I)
 NOT_PLACE_RE = re.compile(r'architect|style|culture|history|geography|cuisine|\bart\b|music|dance|literature|university|college|school|institut|academ|diocese|archdiocese|statue|sculpture|battle|war\b|siege|murder|massacre|killing|accident|derailment|post office|court|council|society|organi[sz]ation|association|company|business|enterprise|publish|festival|holiday|award|fire\b|election|language|dialect|cattle|breed|power station|refinery|factory|project|scheme|program|party|newspaper|periodical|magazine|film|book|religion|buddhism|jainism|hinduism|deity|team|club|ethnic|caste|tribe|dynasty|event|disaster|proposed|time zone|calendar|board\b|agency|research|library|hospital|bank|broadcast|radio|rapid transit|monorail|railway line|aerial lift|restaurant|shopping|market|congress|convention|protest|ritual|prayer|celebration|population|singer|instrument|cultivar|tree\b|farming|list article|movement|proposition|ministry|committee|governing body|service', re.I)
 PLACE_EN = re.compile(r'\b(Province|Plateau|Creek|New|and|Rock|Shelters?|Bk|Lake|Falls|Valley|Hills?|Range|Peak|Island|Bridge|Gate|Garden|Market|Square|Rural|District|Temple|River|University)\b')
+# man-made structures (roads, dams, museums, buildings, stations, ...) are not places for R4 (TSAI re-review, 30 Nov 2026)
+STRUCTURE_CLASSES = {'road', 'street', 'museum', 'building', 'residential building', 'built structure', 'barrage', 'dam', 'mausoleum',
+                     'railway station', 'metro station', 'station located on surface', 'airport', 'amusement park', 'astronomical observatory',
+                     'venue', 'official residence', 'tower', 'monument', 'Mughal gardens', 'palace', 'stepwell'}
+STRUCTURE_KEEP = {'Q61361674'}   # Shivgad: a hill fort, labelled "built structure" on Wikidata
+def is_structure(label, qid=''): return label in STRUCTURE_CLASSES and qid not in STRUCTURE_KEEP
 def place_ok(label):
     if not label: return False
     if re.search(r'constituency|municipal', label, re.I): return True
@@ -229,12 +241,18 @@ def main(d):
     r.check('names: regnal numbers agree (Devanagari digit/ordinal vs Latin Roman numeral)', [L(x) for x in N if not regnal_ok(x['name_deva'], x['name_latin'])])
     r.check("names: person Latin adds 'of ...' text", [L(x) for x in N if x['kind'] == 'person' and re.search(r'\bof\b', x['name_latin'])])
     r.check('names: place Latin has an English word the Devanagari translates (Province, Plateau, Creek, New, and, ...)', [L(x) for x in N if x['kind'] == 'place' and PLACE_EN.search(x['name_latin'])])
+    r.check('names: place rows are not man-made structures (road, dam, museum, building, station, ...)', [L(x) + f" [{x.get('wd_class')}]" for x in N if x['kind'] == 'place' and is_structure(x.get('wd_class', ''), x['source_id'])])
+    r.check('names: rows whose Latin adds a word the Devanagari lacks (hand list)', [L(x) for x in N if (x['lang'], x['source_id'], x['name_latin']) in ADDED_WORD])
     r.check('names: extra or translated words (every word must line up)', [L(x) for x in N if not aligned(x['name_deva'], x['name_latin'])])
     def ratio(x):
         a = len(x['name_deva'].replace(' ', '')); b = len(x['name_latin'].replace(' ', ''))
         return b / max(a, 1)
     glued = lambda x: re.search(r'\b[A-Z]{2,4}\b', x['name_latin'])   # glued initials such as 'JRD Tata'
     r.check('names: Latin/Devanagari length ratio in 0.6-2.6 (glued initials exempt)', [L(x) + f' ratio {ratio(x):.2f}' for x in N if not 0.6 <= ratio(x) <= 2.6 and not glued(x)])
+    # ===== drop log: no name text for crime / victim / private-person rows =====
+    X = list(csv.DictReader(open(os.path.join(d, DROPPED), encoding='utf-8', newline=''), delimiter='\t'))
+    r.check('drop log: crime/victim rows keep only Wikidata id and reason (no name text)', [f"line {x['v1_line']}: {x['source_id']}" for x in X
+            if (x['reason'].startswith('crime_or_victim') or x['source_id'] in VICTIM_QIDS) and (x['name_deva'] or x['name_latin'])])
     # ===== misspellings =====
     p2 = os.path.join(d, MISS)
     rows2 = list(csv.reader(open(p2, encoding='utf-8', newline='')))
