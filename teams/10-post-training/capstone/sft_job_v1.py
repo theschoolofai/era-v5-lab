@@ -30,7 +30,7 @@ Steps (each writes out/<step>.json; summary.json last; exit 1 if any step failed
               prompts both screens reached (same ids, same order), and the base on the same ids
 With --deadline-minutes the job ends by itself at that wall-clock time: an arm still running is killed, its weights
 are removed, and summary.json names the step that stopped. Outputs are aggregates only: each arm's weights and generations are deleted after its reload check (day_one_probe
-run_sft_arm), the rows at exit. Network: none. Writes only to --out. Resumable state is not saved (see the request).
+run_sft_arm), the rows at exit. Network: none. Writes only to --out (and, if given, --keep-weights-dir: one arm's weights). Resumable state is not saved (see the request).
 """
 from __future__ import annotations
 
@@ -127,9 +127,17 @@ def decide(a2: dict, a4: dict) -> dict:
                     f"'RL signal' needs >= {MIXED_MIN} mixed groups"}
 
 
-def sft_cmd(a, cfg: Path, rows: Path, dev: Path, arm_out: Path, steps: int, no_before: bool) -> list[str]:
-    method = (["--method", "full", "--lr", str(a.lr)] if a.method == "full" else
-              ["--method", "lora", "--lr", str(a.lr), "--marker-rows", "--wd", "0", "--marker-lr", str(a.marker_lr)])
+def sft_cmd(a, cfg: Path, rows: Path, dev: Path, arm_out: Path, steps: int, no_before: bool,
+            keep_run_id: str | None = None) -> list[str]:
+    if a.method == "full":
+        method = ["--method", "full", "--lr", str(a.lr)]
+    elif a.method == "dt_markers":  # DT plus the nine marker rows; the DT settings are sft_g5.py's own flags
+        method = ["--method", "dt", "--lr", str(a.lr), "--marker-rows", "--wd", "0", "--marker-lr", str(a.marker_lr),
+                  "--dt-targets", a.dt_targets, "--dt-alpha-start", str(a.dt_alpha_start), "--dt-alpha-end", str(a.dt_alpha_end),
+                  "--dt-lambda", str(a.dt_lambda), "--dt-eta", str(a.dt_eta), "--dt-prior-strength", str(a.dt_prior_strength),
+                  "--dt-unseen", a.dt_unseen, "--dt-calib-rows", str(a.dt_calib_rows)]
+    else:
+        method = ["--method", "lora", "--lr", str(a.lr), "--marker-rows", "--wd", "0", "--marker-lr", str(a.marker_lr)]
     return [sys.executable, str(HERE / "sft_g5.py"), "--adapter-config", str(cfg), "--train", str(rows),
             "--eval", str(dev), *method, "--steps", str(steps), "--batch", str(a.batch),
             "--max-train-seconds", str(a.max_train_seconds), "--device", a.device, "--seed", str(a.seed),
@@ -139,14 +147,16 @@ def sft_cmd(a, cfg: Path, rows: Path, dev: Path, arm_out: Path, steps: int, no_b
             *(["--rl-tasks", str(a.rl_tasks), "--rl-ids", str(a.rl_ids), "--rl-max-new", str(a.rl_max_new),
                "--rl-limit", str(a.rl_limit), "--rl-k", str(a.rl_k),
                "--rl-seconds", str(a.rl_seconds)] if a.rl_tasks and a.rl_ids else []),
-            *(["--no-before"] if no_before else []), "--out", str(arm_out)]
+            *(["--no-before"] if no_before else []),
+            *(["--keep-weights-dir", str(a.keep_weights_dir), "--keep-run-id", keep_run_id] if keep_run_id else []),
+            "--out", str(arm_out)]
 
 
-def run_arm(out: Path, arm: str, cmd: list[str], timeout: float | None = None) -> dict:
+def run_arm(out: Path, arm: str, cmd: list[str], timeout: float | None = None, canary_dest: Path | None = None) -> dict:
     """day_one_probe.run_sft_arm (weights and generations removed even on failure) plus the optimizer steps done."""
     if timeout is not None and timeout <= 0:
         raise RuntimeError(f"arm {arm} not started: the job's own deadline has passed")
-    res = probe.run_sft_arm(out, arm, cmd, timeout)
+    res = probe.run_sft_arm(out, arm, cmd, timeout, canary_dest) if canary_dest else probe.run_sft_arm(out, arm, cmd, timeout)
     res["steps_completed"] = len(json.loads((out / f"sft_{arm}" / "sft_report.json").read_text()).get("log", []))
     return res
 
@@ -200,13 +210,19 @@ def run(a, out: Path) -> int:
     def left() -> float | None:
         return None if t_end is None else t_end - time.monotonic()
 
+    def canary_dest(arm: str) -> Path | None:
+        return a.keep_canary_state_dir / arm if a.keep_canary_state_dir and a.keep_arm == arm else None
+
+    def keep_id(arm: str) -> str | None:
+        return f"g10-sft-{arm}" if a.keep_weights_dir and a.keep_arm == arm else None
+
     results = {"pins": probe.step(out, "pins", lambda: {**probe.check_pins(a.run_folder, a.tokenizer, a.byte_table),
                                                         **check_run_and_inputs(a), **check_g5_sources(a)})}
     if not results["pins"]["ok"]:
         return probe.finish(out, results)
-    from make_adapter_config import write_config  # noqa: PLC0415
+    from make_adapter_config import load_probe, write_config  # noqa: PLC0415
     cfg = write_config(out / "adapter.yaml", a.g5_root, a.run_folder, a.tokenizer, a.byte_table, TEAM10, a.origin,
-                       not a.no_git)
+                       not a.no_git, **({"probe": load_probe(a.probe_file)} if a.probe_file else {}))
     inp = out / "_inputs"
 
     def inputs():
@@ -218,12 +234,12 @@ def run(a, out: Path) -> int:
         return probe.finish(out, results)
     dev = inp / "dev.jsonl"
     results["sft_a2"] = probe.step(out, "sft_a2", lambda: run_arm(
-        out, "a2", sft_cmd(a, cfg, inp / "a2_train.jsonl", dev, out / "sft_a2", a.steps, False), left()))
+        out, "a2", sft_cmd(a, cfg, inp / "a2_train.jsonl", dev, out / "sft_a2", a.steps, False, keep_id("a2")), left(), canary_dest("a2")))
     a2 = results["sft_a2"]
     steps_a4 = a2.get("steps_completed") or a.steps
     before = a2.get("before") if a2["ok"] else None
     results["sft_a4"] = probe.step(out, "sft_a4", lambda: run_arm(
-        out, "a4", sft_cmd(a, cfg, inp / "a4_train.jsonl", dev, out / "sft_a4", steps_a4, before is not None), left()))
+        out, "a4", sft_cmd(a, cfg, inp / "a4_train.jsonl", dev, out / "sft_a4", steps_a4, before is not None, keep_id("a4")), left(), canary_dest("a4")))
 
     def compare():
         reps = {arm: json.loads((out / f"sft_{arm}" / "sft_report.json").read_text())
@@ -264,8 +280,17 @@ def parse_args(argv=None):
     ap.add_argument("--rl-limit", type=int, default=48)
     ap.add_argument("--rl-seconds", type=float, default=0.0,
                     help="time budget per RL screen (base, A2, A4); arms are compared on the prompts both reached")
-    ap.add_argument("--method", choices=("full", "lora_markers"), default="full",
-                    help="lora_markers = LoRA plus the nine marker rows of the untied output head")
+    ap.add_argument("--method", choices=("full", "lora_markers", "dt_markers"), default="full",
+                    help="lora_markers = LoRA plus the nine marker rows of the untied output head; dt_markers = Deletion Tuning "
+                         "plus the marker rows (sft_g5.py --method dt --marker-rows), which writes dt_keep_masks.bin(.json)")
+    ap.add_argument("--dt-targets", default="g5_mlp", choices=("g5_gate", "g5_mlp", "g5_attn"), help="dt_markers only (sft_g5.py default)")
+    ap.add_argument("--dt-alpha-start", type=float, default=100.0, help="dt_markers only")
+    ap.add_argument("--dt-alpha-end", type=float, default=1000.0, help="dt_markers only")
+    ap.add_argument("--dt-lambda", type=float, default=1e-5, help="dt_markers only")
+    ap.add_argument("--dt-eta", type=float, default=0.05, help="dt_markers only")
+    ap.add_argument("--dt-prior-strength", type=float, default=3.0, help="dt_markers only")
+    ap.add_argument("--dt-unseen", default="official", choices=("official", "keep"), help="dt_markers only")
+    ap.add_argument("--dt-calib-rows", type=int, default=64, help="dt_markers only")
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--marker-lr", type=float, default=1e-3)
     ap.add_argument("--steps", type=int, default=300)
@@ -280,9 +305,26 @@ def parse_args(argv=None):
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--no-git", action="store_true")
     ap.add_argument("--origin", default="g10_rehearsal", choices=("g10_rehearsal", "g5_delivery"))
+    ap.add_argument("--probe-file", type=Path, help="json {ids, expected_mean_nll[, atol]} for the delivered weights "
+                    "(capstone/make_probe_file.py); required with --origin g5_delivery")
     ap.add_argument("--device", default="cuda")
+    ap.add_argument("--keep-weights-dir", type=Path,
+                    help="default off: also keep ONE arm's final plain weights as a Team 7 run folder <dir>/g10-sft-<arm> "
+                         "(readable by Team 9's run_lab_ckpt.py --run-dir); everything else is deleted as before")
+    ap.add_argument("--keep-arm", choices=("a2", "a4"), help="the arm --keep-weights-dir keeps (required with it)")
+    ap.add_argument("--keep-canary-state-dir", type=Path,
+                    help="default off, needs --keep-arm and --method dt_markers: copy that arm's model.safetensors, dt_keep_masks.bin and "
+                         "dt_keep_masks.bin.json to <dir>/<arm>/ with SHA256SUMS (the inputs of the Task 11 canary); summary.json records the paths and sha256")
     ap.add_argument("--out", type=Path, required=True)
-    return ap.parse_args(argv)
+    a = ap.parse_args(argv)
+    if a.origin == "g5_delivery" and a.probe_file is None:
+        ap.error("--origin g5_delivery needs --probe-file: team5_adapter refuses a delivered run folder without "
+                 "probe.ids and probe.expected_mean_nll (make one with capstone/make_probe_file.py)")
+    if bool(a.keep_weights_dir or a.keep_canary_state_dir) != bool(a.keep_arm):
+        ap.error("--keep-weights-dir or --keep-canary-state-dir and --keep-arm go together: name the one arm whose weights leave the job")
+    if a.keep_canary_state_dir and a.method != "dt_markers":
+        ap.error("--keep-canary-state-dir needs --method dt_markers: only a DT run writes the mask files")
+    return a
 
 
 def main(argv=None) -> int:

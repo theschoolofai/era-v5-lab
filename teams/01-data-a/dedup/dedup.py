@@ -16,8 +16,8 @@ THE RULES (source_priority_v1.md), applied in order to each cluster
 =====================================================================
   0  Held-out first   dedup never removes a held-out document. In a cluster with held-out copies, every held-out copy
                       survives and every train copy is removed. Held-out <-> held-out matches are reported, not removed.
-  1  Licence          a copy whose pack has an unusable licence never survives. If no train copy is usable, every train
-                      copy is removed. The pack -> usable map is in the config (from G10's licence table).
+  1  Licence          a train copy whose pack has an unusable licence is removed, even when it has no duplicate match.
+                      Held-out copies remain. The pack -> usable map is in the config (from G10's licence table).
   2  Provenance       prefer a copy with a non-empty url. Needs the cleaned parts ("inputs" in the config); without them
                       the url is unknown and this rule decides nothing. It changes which copy survives, never how many.
   3  Completeness     prefer the longer copy (more words in its H1 key; overlap_docs.parquet "words").
@@ -42,7 +42,8 @@ CONFIG (JSON; keys starting with "_" are comments)
   default_licence_usable   true or false; the summary records which packs used the default (default true)
   gold_dirs        folders with <pack_id>_gold.csv files, for the harm check               (default [])
   h3               optional, H3 translations (h3_join.py): {"matches": h3_matches.csv from h3.py, "remove": false,
-                   "parallel_packs": [...]}. Absent: no H3, and every output is as without this key
+                   "parallel_packs": [...]}. "remove" is true, false or per language pair, e.g. {"hi-en": true}.
+                   Absent: no H3, and every output is as without this key
 
 WHAT IT WRITES (in out)
 =======================
@@ -150,7 +151,7 @@ def read_matches(results, cross_pack):
     return out, dropped
 
 
-def read_docs(results, rows, gold_dirs):
+def read_docs(results, rows, gold_dirs, licence_usable=None, default_licence_usable=True):
     """Run-local row -> document fields for the matched rows, documents per pack, the gold IDs (read for the packs in
     the run) with how many of them are in it, and every document with no shingles (empty).
 
@@ -174,6 +175,10 @@ def read_docs(results, rows, gold_dirs):
         raise Fatal(f"{len(missing)} matched rows are not in overlap_docs.parquet, e.g. {sorted(missing)[:3]}")
     counts = pc.value_counts(t["pack"])
     per_pack = dict(zip(counts.field("values").to_pylist(), counts.field("counts").to_pylist()))
+    unusable_packs = [p for p in per_pack if not (licence_usable or {}).get(p, default_licence_usable)]
+    unusable_train = (t.filter(pc.and_(pc.equal(t["split"], "train"),
+                                     pc.is_in(t["pack"], value_set=pa.array(unusable_packs, type=pa.string())))).to_pylist()
+                      if unusable_packs else [])
     gold = read_gold(gold_dirs, per_pack)
     present = {p: 0 for p in gold}
     all_gold = sorted({d for ids in gold.values() for d in ids})
@@ -182,34 +187,41 @@ def read_docs(results, rows, gold_dirs):
         for p, d in {(p, d) for p, d in zip(hits["pack"].to_pylist(), hits["doc_id"].to_pylist())}:
             if d in gold.get(p, ()):
                 present[p] += 1
-    return docs, per_pack, gold, present, empty
+    return docs, per_pack, gold, present, empty, unusable_train
 
 
 def read_urls(inputs, docs):
-    """url for each matched document, from the cleaned parts; None when no inputs are given."""
+    """(urls, parts_read, parts_without_url): the url of each matched document, from the cleaned parts. urls is None
+    when no inputs are given. A part with no url column (the clean job keeps its input's schema, and sample v0's
+    parts have doc_id, text, pack_id, lang_label only) gives its documents the url "" (unknown): rank_key ranks them
+    like a copy without a url, so they tie with each other and lose rule 2 to a copy whose url is known. The run counts
+    those parts (#986) instead of failing."""
     if not inputs:
-        return None
+        return None, 0, 0
     import pyarrow.parquet as pq
     want = defaultdict(dict)   # (split, part) -> {row_in_part: run row}
     for row, d in docs.items():
         want[(d["split"], d["part"])][d["row_in_part"]] = row
-    urls = {}
+    urls, without_url = {}, 0
     for (split, part), rows in want.items():
         path = inputs / split / part
         if not path.is_file():
             raise Fatal(f"missing cleaned part {path} (needed for rule 2's url)")
-        t = pq.read_table(path, columns=["doc_id", "url"])
+        has_url = "url" in pq.read_schema(path).names
+        without_url += not has_url
+        t = pq.read_table(path, columns=["doc_id", "url"] if has_url else ["doc_id"])
         wanted = sorted(rows)                                   # only these rows become Python objects
         if wanted[-1] >= t.num_rows:
             raise Fatal(f"{path} row {wanted[-1]} is not doc_id {docs[rows[wanted[-1]]]['doc_id']}: "
                         "inputs do not match the run")
         got = t.take(wanted)
-        for r_in_part, doc_id, url in zip(wanted, got["doc_id"].to_pylist(), got["url"].to_pylist()):
+        got_urls = got["url"].to_pylist() if has_url else [""] * len(wanted)
+        for r_in_part, doc_id, url in zip(wanted, got["doc_id"].to_pylist(), got_urls):
             row = rows[r_in_part]
             if doc_id != docs[row]["doc_id"]:
                 raise Fatal(f"{path} row {r_in_part} is not doc_id {docs[row]['doc_id']}: inputs do not match the run")
             urls[row] = url or ""
-    return urls
+    return urls, len(want), without_url
 
 
 # ---------------------------------------------------------------- clusters and survivors
@@ -304,7 +316,8 @@ def run(cfg):
     summary_in, checked = check_results(results)
     matches, dropped_cross = read_matches(results, cfg["cross_pack"])
     rows = {x for a, b, *_ in matches for x in (a, b)}
-    docs, per_pack, gold, present, empty = read_docs(results, rows, cfg["gold_dirs"])
+    docs, per_pack, gold, present, empty, unusable_train = read_docs(
+        results, rows, cfg["gold_dirs"], cfg["licence_usable"], cfg["default_licence_usable"])
     empty_rows = {d["row"] for d in empty}
     n_matches = len(matches)
     matches = [m for m in matches if m[0] not in empty_rows and m[1] not in empty_rows]   # not duplicates: set aside
@@ -316,7 +329,7 @@ def run(cfg):
     rank = {p: i for i, p in enumerate(cfg["pack_order"])}
     defaulted = sorted(p for p in packs if p not in cfg["licence_usable"])
     usable = lambda p: cfg["licence_usable"].get(p, cfg["default_licence_usable"])
-    urls = read_urls(REPO / cfg["inputs"] if cfg["inputs"] else None, docs)
+    urls, url_parts, url_parts_missing = read_urls(REPO / cfg["inputs"] if cfg["inputs"] else None, docs)
     h3 = cfg.get("h3")
     if h3:   # H3 documents join docs after rule 2's urls are read: they are never in an H1/H2 group's decision
         h3_path = REPO / h3["matches"]
@@ -385,6 +398,25 @@ def run(cfg):
             gone.add(r)
         member = [(g, size, rule, "removed" if role == "survivor" and r in gone else role, r)
                   for g, size, rule, role, r in member]
+
+    already_removed = set(removed)
+    for d in sorted(unusable_train, key=lambda item: item["row"]):
+        if d["row"] in already_removed:
+            continue
+        docs[d["row"]] = d
+        group_id = f"G{sum(decided.values()) + 1:06d}"
+        member.append((group_id, 1, 1, "removed", d["row"]))
+        decided[1] += 1
+        no_survivor += 1
+        log.append({
+            "removed_pack_id": d["pack"], "removed_split": "train", "removed_part": d["part"],
+            "removed_row_in_part": d["row_in_part"], "removed_id": d["doc_id"],
+            "kept_pack_id": None, "kept_split": None, "kept_part": None,
+            "kept_row_in_part": None, "kept_id": None,
+            "rule": "licence", "similarity": None, "priority_rule": 1,
+            "stage": "licence", "direct": False,
+        })
+        removed.append(d["row"])
 
     held_pairs = [(a, b, rule, score) for (a, b), (rule, score) in sorted(best_pair.items())
                   if docs[a]["split"] == "heldout" and docs[b]["split"] == "heldout"]
@@ -462,13 +494,21 @@ def run(cfg):
         "removed_by_stage": dict(Counter(e["stage"] for e in log)),
         "heldout_removed": sum(e["removed_split"] == "heldout" for e in log),
         "heldout_heldout_pairs_reported": len(held_pairs),
-        "url_known": urls is not None,
-        "rule_2_note": None if urls is not None else "no inputs given: url unknown, rule 2 decided nothing",
+        "url_known": urls is not None and (url_parts_missing == 0 or url_parts_missing < url_parts),
+        "rule2_url": {"status": ("no_inputs" if urls is None else "none_needed" if not url_parts
+                                 else "absent" if url_parts_missing == url_parts
+                                 else "partial" if url_parts_missing else "present"),
+                      "parts_read": url_parts, "parts_without_url": url_parts_missing},
+        "rule_2_note": ("no inputs given: url unknown, rule 2 decided nothing" if urls is None else
+                        f"{url_parts_missing} of {url_parts} cleaned parts have no url column: url unknown for their "
+                        "documents (rule 2 ties them with each other and prefers a copy with a known url)"
+                        if url_parts_missing else None),
         "licence_default_used_for": defaulted,
         **({"h3": {"matches": {"path": h3["matches"], "sha256": sha256_file(h3_path), "pairs": len(h3_matches)},
                    "remove": h3["remove"], "parallel_packs": h3["parallel_packs"],
                    "outcomes": {o: sum(p["outcome"] == o for p in h3_pairs) for o in h3_join.OUTCOMES},
                    "removed": len(h3_removals),
+                   "train_docs_targeted": len({p["target"] for p in h3_pairs if p["target"] is not None}),
                    "groups_survivor_removed": len({groups[r][0] for r, _, _ in h3_removals if r in groups})}}
            if h3 else {}),
         "harm_check": harm,

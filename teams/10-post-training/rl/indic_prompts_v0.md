@@ -1,6 +1,19 @@
 # Indic prompts with checkable answers, v0
 
-Week 3, member E (gmrammohan15). Status on 15 Nov: the families and the generator are ready. The training templates and the Team 2 check are open (section 5).
+Week 3 and 4, member E (gmrammohan15). Status on 28 Nov: the families and the generator are ready, and all 6 person-written templates (4 Hindi, 2 Tamil) are signed off by Team 2 readers on `#781` and set to `eligibility: train` (`riteshverma` for Hindi, `truesrini` for Tamil; section 5).
+
+## 0. Lab 5 Inventory Summary (Sources, Size, Checker, and What Is Missing)
+
+Synced with Team 2 [PR #938](https://github.com/theschoolofai/era-v5-lab/pull/938) (`hi`), `#970`/`#1004` (`bn`), and [PR #1039](https://github.com/theschoolofai/era-v5-lab/pull/1039) (`te, ta, kn, mr, gu, ml, or, pa, + as`) as of 29 Nov 2026 (`main` `4464cddb`):
+
+| Category | Sources | Size (Current) | Checker (`rl/reward.py`) | Eligibility & Decontam | What Is Missing (Depends on Team 2 / Native Authors / TSAI) |
+|---|---|---|---|---|---|
+| **Hindi human templates (`hi`, Deva)** | Person-written (`rl/indic/templates/indic_templates.yaml`: `hi_f1_left`, `hi_f1_change`, `hi_f6_minutes`, `hi_f3_weekday`); open PR `#932` adds `hi_f2_words_to_digits` (`train` pending reader OK) + `hi_f4_compare_choice` (`eval`); Team 2 `#938` inventories `github.com/hellomasaya/hawp` (`2,336` human Hindi arithmetic items; Team 9 `#909` cleared `0/2,336` on v2/v3; also `lighteval/HAWP` eval set — never report a HAWP score if trained on) | 4 `train` templates (`800+` checked items @ 200/template; scales via `generate.py`) + 2 open `#932` templates | `indic/<task_id>` (`rl/indic/indic_verifier.py`) | `train` (`team2_reviewer: riteshverma`, `#781`); `0` flagged / `0` canary | Reader OK for `#932` (`F2`), TSAI ruling on `hellomasaya/hawp` (`#938`/`#909`), and family `F5` (short passage span) |
+| **Tamil human templates (`ta`, Taml)** | Person-written (`rl/indic/templates/indic_templates.yaml`: `ta_appalam_sub`, `ta_pen_mult`, F1 only); `#1039` flags `snegha24/Tamil_tnpscExam` (516 exam MCQs, `INCLUDE`-style — out of v0 & likely benchmark) | 2 `train` templates (`400+` checked items @ 200/template) | `indic/<task_id>` (`rl/indic/indic_verifier.py`) | `train` (`team2_reviewer: truesrini`, `#781`); `0` flagged / `0` canary | Families `F3` (calendar), `F4`, `F5`, `F6` (time/units); Team 9 check on `Tamil_tnpscExam` vs `INCLUDE` |
+| **Telugu (`te`, Telu)** | Seed `te_passage_who` (`eval` only); mechanics of `te_f1_change` and `te_f6_minutes` ready; Team 2 (`#1039`) confirms `te` F1 & F6 are in writing (`MGSM`/`global-MGSM`/`INCLUDE` are benchmarks) | **0 `train` templates** (2 in writing) | `indic/<task_id>` | Pending author + second Team 2 reader | Land `te` F1 & F6 human templates + second-reader OK (`readers.md` has 2 Telugu readers); then F3 & F5 |
+| **Kannada, Marathi, Gujarati, Malayalam, Odia, Punjabi (`kn, mr, gu, ml, or, pa`)** | Team 2 `#1039` audited all 6 languages: **0** human non-benchmark verifiable math/code sets exist (`kannada-math-qa`, `marathi_reasoning_benchmark`, `odia_reasoning_benchmark`, `indic-gsm8k`, `sarvamai/gsm8k-indic`, `odia-gsm8k` are benchmarks or model-translated; `Malayalam_KPSC_MCQ_Datasets` 371 MCQs `INCLUDE`-style) | **0 `train` templates** (0 in writing) | Same `rl/indic/indic_verifier.py` (supports all 10 scripts + digits) | Pending authoring + native-reader sign-off | **Gap:** human-written templates (`F1`/`F6` first, then `F2` `mr`, `F4` Indic digits, `F5` `kn`) + native-reader `OK` (`teams/02-data-b/readers.md` lacks a 2nd reader for `or`/`ml` and both readers for `mr`/`gu`/`pa`) |
+| **Bengali (`bn`, Beng) & Assamese (`as`, Beng, outside 10-lang target)** | Bengali inventory in `#970`/`#1004`; `#1039` flags `sankhyahrick/AssameseQA` (train 1,892: ~half author-written F5-like span QA, ~half `IndicQA` benchmark) | `0` `train` templates | `indic/<task_id>` | Pending Bengali templates & Team 9/TSAI rulings | Bengali F1/F4/F6 templates (`readers.md` has 2 `bn` readers); Team 9 check on splitting `AssameseQA` author-written rows from `IndicQA` + TSAI scope ruling for `as` |
+| **Seed tasks (`hi, ta, bn, te`)** | Model-assisted fixtures (`rl/indic/tasks/`, 6 JSON tasks) | 6 tasks | `indic/<task_id>` (`12/12` pass/fail verified) | `eval` only (TSAI 3 Nov human-only training rule); `0` flagged | Cannot enter RL training |
 
 ## 1. What this is
 
@@ -12,7 +25,7 @@ RL needs prompts whose answers a program can check. For Indic languages, this fi
 
 Every prompt is scored by `rl/indic/indic_verifier.py`, registered as `indic/<task_id>` in `rl/reward.py`. The model replies in the language and gives its final answer in one `<answer>...</answer>`. The verifier normalises that answer and checks it exactly.
 
-Normalisation follows the G10 text rule: strip U+200B and U+FEFF, keep ZWJ and ZWNJ, NFC and not NFKC, and strip end marks such as `।`. Digits of any one script count: `४०` equals `40`. A text answer must be in the task's script. Details are in `rl/indic/README.md`.
+Normalisation follows the G10 text rule: strip U+200B and U+FEFF, keep ZWJ and ZWNJ, NFC and not NFKC, and strip end marks such as `।`. An integer answer is written in ASCII digits or the task's own script's digits, with no leading zero: on a Hindi task `४०` equals `40`, while `৪০` (Bengali digits) and `040` score 0. A text answer must be in the task's script. Details are in `rl/indic/README.md`.
 
 ## 2. Who writes the prompts (TSAI data rule, 3 Nov)
 
@@ -34,16 +47,16 @@ The lint blocks the two ways round the rule:
 
 ## 3. Families
 
-Each family has one answer that the verifier can check exactly. "Templates" counts the person-written templates merged so far.
+Each family has one answer that the verifier can check exactly. "Templates" counts the person-written templates in `indic_templates.yaml`; each stays `eval` until its Team 2 sign-off.
 
 | # | Family | `answer_type` | How the answer is checked | Languages to start | Seed task (eval) | Templates |
 |---|---|---|---|---|---|---|
-| F1 | Arithmetic word problems (two or three steps, everyday objects, rupees and paise) | integer | the value; digits of any one script | hi, ta, te, bn, kn | `hi_mango_count`, `ta_class_present` | 0 |
+| F1 | Arithmetic word problems (two or three steps, everyday objects, rupees and paise) | integer | the value; ASCII or the task's own digits | hi, ta, te, bn, kn | `hi_mango_count`, `ta_class_present` | 4 (`hi_f1_left`, `hi_f1_change`, `ta_appalam_sub`, `ta_pen_mult`) |
 | F2 | Number written in words to digits, with lakh and crore (`तीन लाख पाँच हज़ार बयालीस`) | integer | the value; Indian or Western grouping | hi, bn, mr | `hi_number_words` | 0 |
-| F3 | Calendar: weekday or month a number of days or months from a given one | text | the word in a closed list (7 weekdays, 12 months), in the task's script | hi, ta, te | `hi_weekday_after` | 0 |
+| F3 | Calendar: weekday or month a number of days or months from a given one | text | the word in a closed list (7 weekdays, 12 months), in the task's script | hi, ta, te | `hi_weekday_after` | 1 (`hi_f3_weekday`) |
 | F4 | Numbers written in Indic digits: compare, order, add (`৪৮৯` against `৫০২`) | integer or choice | the value, or the option label | bn, hi, ta | `bn_largest_choice` | 0 |
 | F5 | A name, number or place from a short passage written by the template author | text (`answer_in_prompt`) | the span, with listed variants such as case endings (`సీత`, `సీతతో`) | te, hi, kn | `te_passage_who` | 0 |
-| F6 | Time and units: hours and minutes, metres and centimetres, rupees and paise | integer | the value in the asked unit | hi, ta | none yet | 0 |
+| F6 | Time and units: hours and minutes, metres and centimetres, rupees and paise | integer | the value in the asked unit | hi, ta | none yet | 1 (`hi_f6_minutes`) |
 
 Kept out of v0, because one exact answer is not possible or not safe:
 
@@ -67,19 +80,28 @@ Kept out of v0, because one exact answer is not possible or not safe:
 | Item | Status |
 |---|---|
 | Verifier, 6 seed tasks, tests, `indic/<task_id>` in `reward.py` | done: PR #88 (correct = 1 and wrong = 0 for every task; 59 tests) |
-| Generator and template lint | done in this PR (41 tests; about 50,000 checked items per second on one CPU core) |
-| Templates written by people | **open**. gmrammohan15 writes the first Hindi templates (F1, F2, F3). Readers of the other languages are asked to write or check one template each |
-| Team 2 check | **open**. Request to Team 2 (Data B) readers, by language, from `teams/02-data-b/readers.md`: Hindi mittalutkarsh; Tamil truesrini; Telugu shankarpandala; Bengali aneeshads; Kannada keshavamurali. Each reader checks the wording of the seed task in their language and of each template, and five generated items. When they agree, their handle goes in `team2_reviewer` and the link to their reply goes here |
+| Generator and template lint | done: PR #89 (41 tests; about 50,000 checked items per second on one CPU core) |
+| Templates written by people | **in progress**. Hindi, gmrammohan15 (24 Nov): `hi_f1_left`, `hi_f1_change`, `hi_f6_minutes`, `hi_f3_weekday`. Tamil, ranjani-cse (#149): `ta_appalam_sub`, `ta_pen_mult`. Telugu: a Telugu-speaking author is asked for 2 templates (the mechanics of `te_f1_change` and `te_f6_minutes` are ready). All pass `generate.py --check` |
+| Team 2 check | **done for all 6 current templates** (theschoolofai/era-v5-lab#781). Hindi: `hi_f1_left` (26 Nov) and `hi_f1_change`, `hi_f6_minutes`, `hi_f3_weekday` (27 Nov) all OK'd by `riteshverma` and set to `eligibility: train`. Tamil: `ta_appalam_sub` and `ta_pen_mult` OK'd by `truesrini` on #781 (26 Nov) and set to `eligibility: train`. Batch 1 (the 4 Hindi templates, 5 items each) went to Data B through the G10 lead; shankarpandala assigned native readers. Request to Team 2 (Data B) readers, by language, from `teams/02-data-b/readers.md`: Hindi mittalutkarsh; Tamil truesrini; Telugu shankarpandala; Bengali aneeshads; Kannada keshavamurali. Each reader checks the wording of the seed task in their language and of each template, and five generated items. When they agree, their handle goes in `team2_reviewer` and the link to their reply goes here |
 | Decontamination of the training prompts | runs on each template's generated file before it is used (section 6) |
 
-Team 2 replies (handle, language, what was checked, link) will be listed here as they come in.
+Team 2 replies (handle, language, what was checked, link):
+
+- riteshverma, Hindi, 26 Nov ([#781 comment](https://github.com/theschoolofai/era-v5-lab/issues/781#issuecomment-7198426174)) and 27 Nov (#781): read the 4 Hindi templates as of saitej123/era-v5-lab#158 and their 20 items; every answer and planted wrong answer right. `OK hi_f1_left` (26 Nov), then checked saitej123/era-v5-lab#175 and replied `OK hi_f1_change`, `OK hi_f6_minutes`, `OK hi_f3_weekday` (27 Nov). All 4 Hindi templates are now `eligibility: train` with `team2_reviewer: riteshverma`. mittalutkarsh (in `readers.md`) left Data B and rjvim did not reply, so shankarpandala asked riteshverma.
+- truesrini, Tamil, 26 Nov (#781): `OK ta_appalam_sub`, `OK ta_pen_mult`; both set to `eligibility: train` with `team2_reviewer: truesrini`.
 
 ## 6. Decontamination
 
 - **Seed tasks (15 Nov).** The 6 prompts and their answers (12 documents) were checked with `teams/09-evaluation/decontam/decontam_check.py` (fingerprints v2, full set, `set_sha256` `2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a`) and `canary_scan.py`, on lab main `17fa3c69`. The result was 0 flagged and 0 canary hits.
 - **Generated items.** The generator's output file works with the Team 9 tools as written. Run `decontam_check.py <items.jsonl> --id-field id --text-field prompt` with the full set, and `canary_scan.py` with the same fields. A trial on 600 items from the test fixture templates (not training templates) gave 0 flagged and 0 canary hits. Every template's output is checked the same way before training, and the counts and the input sha256 are added here. No prompt text goes into the repository, only ids, counts and hashes.
+- **Hindi templates, batch 1 (24 Nov).** 200 items from each of `hi_f1_left`, `hi_f1_change`, `hi_f6_minutes` and `hi_f3_weekday` (`--per-template 200 --seed 1234`, 800 items, input sha256 `b1540f8bc3e0d2ed98b6621505b8091b412ddccb5d23172e950e2d9592444510`), checked with `decontam_check.py` and `canary_scan.py` as on lab main `5b07c354` (fingerprints v2, full set, the same `set_sha256`): 0 flagged, 0 canary hits (4 canaries).
+- **Hindi wording fixes (24 Nov, after the first read in theschoolofai/era-v5-lab#781).** All six templates, 200 items each (`--per-template 200 --seed 1234`, 1,200 items, input sha256 `2174a8cdafb34f24050fb4ffe63564954dfcc1cf831dc9ffbd68375898d03cfd`), the same tools as on lab main `31c98e35`: 0 flagged, 0 canary hits (4 canaries).
+- **Hindi reader fixes (27 Nov, riteshverma's sentences on #781).** All six templates, 200 items each (`--per-template 200 --seed 1234`, 1,200 items, 200 of them `train`, input sha256 `6e5b5d27ff311c40ff51b5a744a8509764beec5d8dc1a954b9ea3d216ddd9fd1`), the same tools as on lab main `8fd731c2`: 0 flagged, 0 canary hits (4 canaries).
 
 ## 7. Questions for TSAI and the lead
 
-1. Is a person-written template whose values are drawn by a program allowed as training text? The easy rung (`rl-data/easy_rung.py`) asked the same question for code.
-2. Should the Indic share of RL data v1 be fixed per language, or follow the native Indic share in `teams/02-data-b/native_indic_share_v1.md`?
+1. **Is a person-written template whose values are drawn by a program allowed as training text?** The easy rung (`rl-data/easy_rung.py`) asked the same question for code.
+   - *TSAI ruling (21 Nov 2026):* **Proceed** with programmatic value fills on human-written templates (same pattern as the rest of the lab's data rule), **conditional on Team 2's reader sign-off actually completing before admission**. AI-written seed tasks remain `eligibility: eval` only.
+2. **Should the Indic share of RL data v1 be fixed per language, or follow the native Indic share in `teams/02-data-b/native_indic_share_v1.md`?**
+   - *Team 10 lead recommendation (20 Nov 2026, `saitej123`):* **Follow Team 2's `native_indic_share_v1.md` proportions** with a small per-language floor so every covered language has verifiable RL signal. Awaits TSAI confirmation at Gate 3.
+3. **Current template status (27 Nov 2026):** `rl/indic/templates/indic_templates.yaml` holds 6 person-written templates (4 Hindi, 2 Tamil). All 6 are Team 2 signed off on `#781` and set to `eligibility: train` (`riteshverma` for the 4 Hindi templates; `truesrini` for the 2 Tamil templates), with `0 flagged, 0 canary hits` across `1,200` generated items. Per TSAI's 3 Nov data rule, training templates are not model-generated and only signed-off templates enter RL training.

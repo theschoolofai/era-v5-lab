@@ -1,4 +1,28 @@
-# Deletion Tuning, then the small RL test (week-3 task 11), 16-17 Nov 2026
+# Deletion Tuning SFT followed by RL
+
+## Dry run 2 status — 27 November 2026
+
+`dryrun2-1234` pretraining has completed (`1,221/1,221` steps, `final_model_sha256: 8d1600b278a3d8e15c3d7af408a86e7c47acd987a899bf5eeee6b2c72192eb47`). The Gate 4 run starts from `keep_canary/dt/model.safetensors` and the matching baked masks exported by the dry run 2 SFT comparison. Its Team 5 manifest supplies the KE2/KAS V2 model and p1536 inputs. The [job request](../jobs/2026-11-17-dt-then-rl-code.md) is 27 Nov lead-approved and uses the existing RL wrapper with `g5_batch`, one row per update forward, `--keep-weights-dir keep_t7/` (`g10-rl-final`), `rl_state/` preservation on failed save, and the pinned 66 free-reward and 55 effort-suite exclusions.
+
+| Dry run 2 measure | Status |
+| --- | --- |
+| Held-out reward before and after RL, paired change and interval | Awaiting returned run logs |
+| Completed optimizer updates | Awaiting returned run logs |
+| DT deletion count and maximum deleted weights becoming nonzero | Awaiting returned run logs |
+| Router and router-bias invariance, log-probability gate | Awaiting returned run logs |
+| GPU time, memory, and mask-check overhead | Awaiting returned run logs |
+
+Local verification is recorded in [week4_validation.md](dt_then_rl_evidence/week4_validation.md).
+It checks artifact pins, generated configuration, exclusions, mask preservation, and the real KAS V2 model
+classes with batched sampling on CPU. Scripted fixture rewards exercise optimizer updates in that test.
+Code-verifier learning on the delivered checkpoint remains pending its DT SFT export (`keep_canary/dt/`) and TSAI execution on `dryrun2-1234` (27 Nov job updates and [pre-run rehearsal log](../jobs/2026-11-27-g10-dryrun2-prerun-rehearsal.log) lead-approved 27 Nov 2026).
+
+The [26 November staged wrapper log](../jobs/2026-11-26-dt-then-rl-staged.log) adds two end-to-end CPU runs.
+The real Docker verifier found no mixed-reward groups on the tiny KAS fixture. A separately labelled scripted-reward
+run completed three updates with all 283 DT-deleted entries kept zero. Those fixture results validate execution and
+mask preservation; the dry run 2 accuracy table above remains awaiting the delivered-checkpoint run.
+
+## CPU rehearsal — 16–17 November 2026
 
 **Task 11 status.** Anirudh Narla ran the CPU rehearsal below. Mean held-out toy reward rose from
 0.4268 to 0.6383 with all adapter-selected non-router weights trainable, and from 0.4268 to 0.5013 when
@@ -6,9 +30,8 @@ only the pruned expert layers could train. The 348,469 deleted weights stayed ze
 steps in the six DT runs. The [validation log](dt_then_rl_evidence/validation.md) checks the recorded evidence
 and the current branch's trainer tests.
 
-**Code-verifier result pending.** The [Task 6 report](small_rl.md) records 0.151 to 0.251 on a Qwen 7B
-surrogate. The Task 11 code run needs its own pre-RL and post-RL scores from the DT SFT checkpoint. The
-[canary request draft](../jobs/2026-11-17-dt-then-rl-code.md) records the remaining inputs and checks.
+The [Task 6 report](small_rl.md) records 0.151 to 0.251 on a Qwen 7B surrogate. Dry run 2 will be measured
+against its own DT SFT starting checkpoint as described above.
 
 **Scope label.** Stand-in "B" (a capstone-family model trained locally on an M1 Pro with Team 5's own code: d128, 4 layers,
 16+1 experts top-2, 24.7M parameters, 4.1M tokens), a toy reward, CPU, fp32. Three RL seeds, one SFT seed per arm. This is

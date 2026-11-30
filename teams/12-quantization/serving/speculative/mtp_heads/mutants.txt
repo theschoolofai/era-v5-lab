@@ -1,0 +1,19 @@
+caught  no cache crop on reject
+caught  wrong hidden state after accept
+caught  wrong hidden state after reject
+caught  teacher-forced target t+1
+caught  head sees token t, not t+1
+caught  accept compares the wrong row
+caught  bonus token dropped
+caught  accepted not counted
+caught  head B block not identity at start
+caught  head B embedding half of W_p not zero at start
+caught  head B ignores the next token
+caught  eval loads into a throwaway head
+caught  tokens per forward miscounted
+caught  checking-step ratio inverted
+caught  speed-up inverted
+caught  first difference compares plain with plain
+caught  base-greedy agreement misaligned
+caught  head A never trains
+caught  checkpoint saves without the trained block

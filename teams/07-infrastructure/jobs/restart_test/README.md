@@ -14,8 +14,14 @@ Week-2 task (Gate 2): **a killed job restarts from the last COMPLETE checkpoint 
 - The supervisor log must show exactly one restart (exit -9) and then exit 0, and the restarted trainer must
   start at the step after the checkpoint the supervisor named.
 
-**What it does not cover:** the kill always lands after step 140, when the step-125 checkpoint is already
-committed, so it never kills a trainer in the middle of a save. That case is covered by the checkpoint drills
+**Random kill step and Muon (Lab 5):** `--kill-seed N` draws the kill step at random between `--save-every` and
+`--steps - 1` (printed, so the same seed gives the same step), and `--optim muon` trains with Muon on every 2D
+weight and AdamW on the 1D rest (TSAI's rule by shape, 28 Nov). With `--report` the file also holds a table of
+batch data ID and loss bits for each step around the kill, for both attempts. CPU result:
+[`results/restart_cpu_muon.txt`](../../results/restart_cpu_muon.txt).
+
+**What it does not cover:** the kill lands only after a COMPLETE checkpoint exists, so it never kills a trainer
+in the middle of a save. That case is covered by the checkpoint drills
 (`kill_during_save` and `kill_during_restore`, `support/docs/sim_results.md`) and by tests T3/T4/T19 in
 `support/tests/test_ckpt.py`.
 
@@ -35,6 +41,10 @@ python jobs/restart_test/restart_test.py --run-id g7-restart-test-20261104-01 --
 python jobs/restart_test/restart_test.py --run-id g7-restart-test-20261104-01 --device cuda --max-time-min 30
 python queue/queue_rules.py check-out ./out --run-id g7-restart-test-20261104-01
 ```
+
+**Another team's loader:** `--loader-factory module:function`, as in the restore test (README there). From
+`teams/06-performance`: `PYTHONPATH=$PWD G6_MIXTURE_CONFIG=<mixture yaml> python
+../07-infrastructure/jobs/restart_test/restart_test.py --kill-seed 1 --loader-factory dataio.mixture:contract_factory`.
 
 Everything goes to `./out/<run_id>/`:
 

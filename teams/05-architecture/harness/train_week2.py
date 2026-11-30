@@ -5,21 +5,30 @@ import os
 
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 import argparse
+import copy
 from contextlib import nullcontext
 import hashlib
 import importlib
 import json
+import math
 from pathlib import Path
 import random
+import re
+import signal
+import sys
 import time
+from time import monotonic as checkpoint_clock
+from uuid import uuid4
 import numpy as np
 import torch
-from week2.artifacts import Artifacts, sha256
+from week2.artifacts import Artifacts, TOKENIZER_RELEASES, sha256
 from week2.config import load, load_runtime, merge, validate
 from week2.data import DocumentWindows, BatchStream
 from week2.model import LanguageModel
 from week2.evaluation import EVAL_BATCH_TOKENS, evaluate, token_nll
-from week2.optim import build_optimizer, describe
+from week2.optim import Optimizers, build_optimizer, describe, lr_scale, set_lr_scale
+from week2 import tst as tst_mod
+from week2.team7_checkpoints import CheckpointProgress, write_native_checkpoint
 
 
 class JsonWriter:
@@ -39,11 +48,62 @@ class JsonWriter:
         self.file.close()
 
 
-def scored_ntp_loss(model, ids, targets):
+def scored_ntp_loss(model, ids, targets, segments=None):
     """Sum next-token NLL without materializing logits for ignored positions."""
     scored = targets != -100
-    hidden = model.hidden(ids, scored)
+    hidden = model.hidden(ids, scored) if segments is None else model.hidden(ids, scored, segments)
     return token_nll(model.head(hidden[scored]), targets[scored]).sum()
+
+
+# G7 exit-note detail is capped at 500 characters. Keep the complete G5 error
+# below that boundary, with 100 characters of headroom; no G7 contract change.
+NONFINITE_MESSAGE_LIMIT = 400
+NONFINITE_NAME_LIMIT = 64
+
+
+def nonfinite_tensor_detail(model, *, gradients=False, limit=3):
+    """Bounded, best-effort tensor names; called only after a numerical failure."""
+    try:
+        names = []
+        for name, parameter in model.named_parameters():
+            value = parameter.grad if gradients else parameter
+            if value is not None and not bool(torch.isfinite(value.detach()).all()):
+                if len(name) > NONFINITE_NAME_LIMIT:
+                    name = name[:30] + "..." + name[-31:]
+                names.append(name)
+                if len(names) > limit:
+                    break
+        if not names:
+            return "; no nonfinite tensors found in the inspected state"
+        suffix = ", ... further tensors not listed" if len(names) > limit else ""
+        return "; tensors: " + ", ".join(names[:limit]) + suffix
+    except Exception as error:
+        # A diagnostic (including a CUDA failure) must not replace the original cause.
+        return "; tensor inspection unavailable (" + type(error).__name__[:NONFINITE_NAME_LIMIT] + ")"
+
+
+def nonfinite_error_message(prefix, model, *, gradients=False):
+    """Cap the complete diagnostic, including prefix and the post-clip caveat."""
+    caveat = " (gradients inspected after clipping; nonfinites may have propagated)" if gradients else ""
+    message = prefix + caveat + nonfinite_tensor_detail(model, gradients=gradients)
+    if len(message) > NONFINITE_MESSAGE_LIMIT:
+        suffix = "... [truncated]"
+        return message[:NONFINITE_MESSAGE_LIMIT - len(suffix)] + suffix
+    return message
+
+
+def checked_step_losses(micro_losses, grad_norm, model=None):
+    """Read microbatch losses and the pre-clip norm together before updating."""
+    values = torch.cat((torch.stack(micro_losses).flatten(), grad_norm.reshape(1)))
+    *losses, norm = values.tolist()
+    if not all(map(math.isfinite, losses)):
+        raise NonfiniteTrainingError("Nonfinite training objective or MTP component")
+    if not math.isfinite(norm):
+        message = "Nonfinite gradient norm"
+        if model is not None:
+            message = nonfinite_error_message(message, model, gradients=True)
+        raise NonfiniteTrainingError(message)
+    return tuple(sum(losses[i::3]) for i in range(3))
 
 
 def model_hash(model):
@@ -115,6 +175,10 @@ def evaluate(*a, **k):  # execution-only (TSAI): release cached GPU memory befor
     return _evaluate_orig(*a, **k)
 
 
+class NonfiniteTrainingError(ValueError):
+    pass
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in [
@@ -152,8 +216,18 @@ def main():
         type=float,
         help="Explicit LR override, recorded in manifest; no optimizer default",
     )
+    p.add_argument(
+        "--tokenizer-release", choices=sorted(TOKENIZER_RELEASES), default="v0",
+        help="Select the pinned tokenizer hash and byte-reconstruction policy",
+    )
     p.add_argument("--seed", type=int)
     p.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
+    p.add_argument(
+        "--consolidate-step-checks",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Check microbatch losses and pre-clip norm together; disable for baseline A/B",
+    )
     p.add_argument(
         "--smoke",
         action="store_true",
@@ -166,16 +240,82 @@ def main():
         "--logger-factory",
         help="module:function returning writer(out_dir) with write/flush/close",
     )
+    p.add_argument(
+        "--expert-load-every", type=int, default=0, metavar="STEPS",
+        help="Record MoE routing picks every STEPS training steps (0 disables collection)",
+    )
+    p.add_argument(
+        "--run-id", help="Shared job run ID (letters, digits, dots, dashes, underscores)"
+    )
+    p.add_argument(
+        "--watchdog-s", type=float, default=os.environ.get("WATCHDOG_S", "0"),
+        help="Step progress timeout in seconds (defaults to WATCHDOG_S or 0, which disables)",
+    )
     p.add_argument("--stop-after", type=int)
     p.add_argument(
         "--no-checkpoint",
         action="store_true",
         help="Smoke checks only: omit large checkpoint output",
     )
+    p.add_argument("--checkpoint-store", help="Team 7 shared checkpoint root (directory or s3:// URI)")
     p.add_argument(
+        "--checkpoint-interval-s", type=float,
+        help="Wall-clock interval between saves (defaults to INTERVAL_S or 600)",
+    )
+    p.add_argument(
+        "--checkpoint-at-start", action="store_true",
+        help="Commit resumable step-0 state on a fresh run before training",
+    )
+    resume = p.add_mutually_exclusive_group()
+    resume.add_argument(
         "--resume", type=Path, help="Only load your own trusted harness checkpoint"
     )
+    resume.add_argument(
+        "--resume-committed", action="store_true", help="Restore from the trusted Team 7 checkpoint store"
+    )
+    p.add_argument(
+        "--resume-allow-change", action="store_true",
+        help="With --resume-committed: continue a checkpoint written under other settings or code "
+        "(for example a raised time cap, or a fix that leaves the numbers unchanged). Both "
+        "fingerprints are logged. Tensors still load strictly (Team 7's key, shape and dtype check). "
+        "Off by default; smoke runs only.",
+    )
+    p.add_argument(
+        "--route-window", metavar="START:STEPS",
+        help="Open a sampled-routing window for STEPS optimizer updates after step START (start_route_sampling; "
+        "design task 3). A resume inside the window continues the saved one and ignores this flag.",
+    )
     args = p.parse_args()
+    if args.resume_allow_change and (not args.resume_committed or not args.smoke):
+        p.error("--resume-allow-change needs --resume-committed and --smoke")
+    if args.expert_load_every < 0:
+        p.error("--expert-load-every must be nonnegative")
+    if not args.smoke:
+        if not args.checkpoint_store:
+            p.error("Quality runs require --checkpoint-store and --run-id for Team 7 commits")
+        if args.resume is not None:
+            p.error("Quality runs resume through --resume-committed")
+    if args.checkpoint_store is not None:
+        if not args.checkpoint_store or not args.run_id or args.no_checkpoint:
+            p.error("Team 7 checkpoints require a nonempty store and --run-id, and cannot use --no-checkpoint")
+        if args.checkpoint_interval_s is None:
+            try:
+                args.checkpoint_interval_s = float(os.environ.get("INTERVAL_S", "600"))
+            except ValueError:
+                p.error("INTERVAL_S must be a finite positive number")
+        if not math.isfinite(args.checkpoint_interval_s) or args.checkpoint_interval_s <= 0:
+            p.error("Checkpoint interval must be a finite positive number")
+    elif args.resume_committed or args.checkpoint_interval_s is not None or args.checkpoint_at_start:
+        p.error("Committed resume, interval and start checkpoint options require --checkpoint-store")
+    if not math.isfinite(args.watchdog_s) or args.watchdog_s < 0:
+        p.error("--watchdog-s must be a finite nonnegative number")
+    if args.watchdog_s:
+        try:
+            from week2.watchdog import StepWatchdog
+        except ModuleNotFoundError as error:
+            if error.name not in ("common", "common.events", "common.reasons"):
+                raise
+            p.error("Add teams/07-infrastructure to PYTHONPATH to use --watchdog-s")
     started = time.perf_counter()
     if args.out.exists() and any(args.out.iterdir()):
         p.error("Use a fresh output directory")
@@ -238,7 +378,10 @@ def main():
     torch.backends.cudnn.deterministic = True
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
-    artifacts = Artifacts(args.tokenizer, args.byte_table)
+    artifacts = Artifacts(
+        args.tokenizer, args.byte_table,
+        expected_tokenizer_sha=TOKENIZER_RELEASES[args.tokenizer_release],
+    )
     if len(artifacts.lengths) != cfg["model"]["vocab_size"]:
         p.error("Model/tokenizer vocabulary mismatch")
     if artifacts.pos_dim != cfg["model"]["ke_max_pos"]:
@@ -247,7 +390,15 @@ def main():
     heldout_hash = sha256(args.heldout_data)
     if train_hash == heldout_hash:
         p.error("Training and holdout files are identical")
-    train = DocumentWindows(args.train_data, artifacts, cfg["model"]["block_size"])
+    data_load_started = time.perf_counter() if artifacts.normalize_input else None
+    # Packed rows end each training document with EOS as its last target (#890, D3: as Team 6's
+    # loader and the shards do). Unpacked training and held-out data are unchanged.
+    train_eos = None
+    if cfg["run"].get("pack", False):
+        train_eos = getattr(artifacts, "eos_id", None)
+        if train_eos is None:
+            p.error("run.pack needs the tokenizer's end-of-document token <|endoftext|>")
+    train = DocumentWindows(args.train_data, artifacts, cfg["model"]["block_size"], eos_id=train_eos)
     val = DocumentWindows(
         args.heldout_data,
         artifacts,
@@ -255,6 +406,8 @@ def main():
         require_ids=not args.smoke,
         sources_path=args.heldout_sources,
     )
+    if data_load_started is not None:
+        data_load_seconds = time.perf_counter() - data_load_started
     if train.document_hashes & val.document_hashes:
         p.error("Exact document overlap between train and holdout")
     if args.heldout_sha256:
@@ -302,7 +455,10 @@ def main():
     model = LanguageModel(cfg["model"], artifacts.bytes, artifacts.lengths).to(device)
     # Use the optimizer selected by the resolved arm configuration.
     optimizer = build_optimizer(model, cfg["optim"])
-    stream = BatchStream(train, cfg["run"]["batch_size"], seed)
+    stream = BatchStream(
+        train, cfg["run"]["batch_size"], seed,
+        pack=bool(cfg["run"].get("pack", False)), pool=cfg["run"].get("pack_pool", 16),
+    )
 
     def amp():
         return (
@@ -328,14 +484,40 @@ def main():
         "device": str(device),
         "torch": torch.__version__,
         "smoke": args.smoke,
+        "consolidate_step_checks": args.consolidate_step_checks,
     }
+    if artifacts.normalize_input:
+        identity["bpb_policy"] = (
+            f"original UTF-8 bytes, with {args.tokenizer_release} tokenizer normalization"
+        )
+    if hasattr(model, "prior_identity"):
+        from week2.kas_v2 import FIXTURE_SHA
+        identity["kas_v2"] = {"codec_fixture_sha256": FIXTURE_SHA, "prior": model.prior_identity}
     # Resume checks bind the checkpoint to the resolved inputs and source hashes.
     identity_hash = hashlib.sha256(
         json.dumps(identity, sort_keys=True).encode()
     ).hexdigest()
+    checkpoint = None
+    run_id = args.run_id
+    if args.resume:
+        checkpoint = torch.load(args.resume, map_location=device, weights_only=False)
+        if checkpoint["identity_sha256"] != identity_hash:
+            p.error("Resume code/config/artifact/data/device/software identity changed")
+        saved_run_id = checkpoint.get("run_id")
+        if saved_run_id is None:
+            saved_run_id = sha256(args.resume)
+        if run_id is not None and run_id != saved_run_id:
+            p.error("--run-id does not match the checkpoint run ID")
+        run_id = saved_run_id
+    if run_id is None:
+        run_id = uuid4().hex
+    if not isinstance(run_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", run_id):
+        p.error("Run ID must begin with a letter or digit and use only letters, digits, dots, dashes and underscores")
+
     args.out.mkdir(parents=True, exist_ok=True)
     manifest = {
         **identity,
+        "run_id": run_id,
         "identity_sha256": identity_hash,
         "baseline_commit": cfg["provenance"]["lead_snapshot"],
         "parameters": model.parameter_count(),
@@ -344,27 +526,76 @@ def main():
         "status": "SMOKE_NOT_A_QUALITY_RESULT" if args.smoke else "AGREED_BASELINE_RUN",
         "heldout_provenance": report,
         "g8_external_writer": bool(args.logger_factory),
+        "expert_load_every": args.expert_load_every,
         "token_budget_note": "Input positions include right padding; scored tokens/bytes reported separately",
         "train_documents": train.document_count,
         "heldout_documents": val.document_count,
     }
+    if data_load_started is not None:
+        manifest["data_load_seconds"] = data_load_seconds
+    checkpointer = None
+    checkpoint_errors = (NonfiniteTrainingError,)
+    if args.checkpoint_store:
+        try:
+            from ckpt.ckpt import CheckpointError, Checkpointer
+            from common.reasons import EXIT_FATAL, EXIT_RETRY, write_exit_note
+        except ModuleNotFoundError as error:
+            if error.name not in ("ckpt", "ckpt.ckpt"):
+                raise
+            p.error("Add teams/07-infrastructure to PYTHONPATH to use Team 7 checkpoints")
+
+        checkpoint_errors += (CheckpointError,)
+        probe_x, probe_y, _ = val.batch([0], device)
+
+        @torch.no_grad()
+        def probe(probe_model):
+            training = probe_model.training
+            try:
+                probe_model.eval()
+                with amp():
+                    if cfg["model"].get("head_mode") == "kas_v2":
+                        from week2.kas_v2 import checkpoint_probe
+                        return checkpoint_probe(probe_model)
+                    return float(scored_ntp_loss(probe_model, probe_x, probe_y))
+            finally:
+                probe_model.train(training)
+
+        checkpointer = Checkpointer(
+            run_id, str(args.out / "checkpoint-cache"), args.checkpoint_store,
+            config_path=str(args.config), seed=seed,
+            frozen_keys=("embedding.rows", "embedding.lengths") + (("codec.G", "codec.Phi") if hasattr(model, "codec") else ()), code_paths=source_files,
+        )
+        if not args.resume_committed and checkpointer.store.exists("latest.json"):
+            p.error("Team 7 run ID already exists. Use --resume-committed or a fresh run ID")
+        optimizers = tuple(o for _, o in optimizer.named) if isinstance(optimizer, Optimizers) else optimizer
+        progress = CheckpointProgress(stream, identity_hash, run_id, allow_change=args.resume_allow_change)
+        manifest["team7_checkpoint"] = {
+            "store": args.checkpoint_store,
+            "run_id": run_id,
+            "interval_s": args.checkpoint_interval_s,
+        }
+    if args.watchdog_s:
+        manifest["watchdog_s"] = args.watchdog_s
     (args.out / "manifest.json").write_text(
         json.dumps(manifest, indent=2), encoding="utf8"
     )
     external = None
-    if args.logger_factory:
-        module, name = args.logger_factory.split(":", 1)
-        external = getattr(importlib.import_module(module), name)(args.out)
-    writer = JsonWriter(args.out, cfg["run"]["flush_every_steps"])
     rows = []
     trace = []
     ntp_trace = []
     completed = 0
     resumed_seconds = 0.0
-    if args.resume:
-        checkpoint = torch.load(args.resume, map_location=device, weights_only=False)
-        if checkpoint["identity_sha256"] != identity_hash:
-            p.error("Resume code/config/artifact/data/device/software identity changed")
+    committed_path = None
+    restored_step = None
+    last_requested_step = None
+    tokens = 0
+
+    def checkpoint_exit(code, cause, detail):
+        print(detail, file=sys.stderr)
+        write_exit_note(code, cause, completed, detail)
+        raise SystemExit(code)
+
+    if checkpoint is not None:
         model.load_state_dict(checkpoint["model"])
         optimizer.load_state_dict(checkpoint["optimizer"])
         stream.load_state_dict(checkpoint["stream"])
@@ -378,6 +609,89 @@ def main():
         ntp_trace = checkpoint["ntp_trace"]
         rows = checkpoint["rows"]
         resumed_seconds = checkpoint["wall_seconds"]
+    elif args.resume_committed:
+        inactive_mtp = model.mtp_head is not None and cfg["model"]["mtp_weight"] == 0
+        if inactive_mtp:
+            # DCP initializes state for trainable parameters when preparing a restore.
+            # This head did not contribute to the objective and has no optimizer state.
+            model.mtp_head.requires_grad_(False)
+        # --resume-allow-change (smoke runs only) accepts a changed code/config identity and environment. It does
+        # not relax the tensor load: Team 7's restore keeps its strict key, shape and dtype check, and only Muon
+        # buffers its manifest records as never created may be absent (TSAI's review of #892, 30 Nov).
+        try:
+            info = checkpointer.restore(
+                model, optimizers, progress, probe, allow_env_change=args.resume_allow_change
+            )
+            if info is None:
+                checkpoint_exit(EXIT_FATAL, "CheckpointError", "No committed Team 7 checkpoint for this run ID")
+            if progress.changed_from is not None:
+                print(
+                    f"RESUME ACROSS A CHANGE: checkpoint identity {progress.changed_from}, "
+                    f"this run {identity_hash} (--resume-allow-change)",
+                    flush=True,
+                )
+        except CheckpointError as error:
+            checkpoint_exit(EXIT_FATAL, type(error).__name__, str(error))
+        finally:
+            if inactive_mtp:
+                model.mtp_head.requires_grad_(True)
+        completed = info["step"]
+        restored_step = completed
+        tokens = info["tokens"]
+        committed_path = info["from_path"]
+        history = progress.history
+        if completed == 0:
+            optimizer.load_state_dict(history["initial_optimizer"])
+        trace = history["trace"]
+        ntp_trace = history["ntp_trace"]
+        rows = history["rows"]
+        resumed_seconds = history["wall_seconds"]
+        if history.get("route_window"):
+            # Design task 3 (Udit, #892): a growth window opened before the save continues after an
+            # ordinary resume, with the steps it had left; it is not opened again.
+            start, end = history["route_window"]
+            model.start_route_sampling(end - start, start)
+
+    if checkpoint is not None:
+        tokens = sum(row.get("train/scored_tokens", 0) for row in rows)
+    if args.route_window and getattr(model, "_route_window", None) is None:
+        window_start, window_steps = (int(v) for v in args.route_window.split(":"))
+        model.start_route_sampling(window_steps, window_start)
+
+    def save_committed(reason):
+        nonlocal last_requested_step
+        writer.flush()
+        if external is not None:
+            external.flush()
+        progress.history = {
+            "trace": trace, "ntp_trace": ntp_trace, "rows": rows,
+            "wall_seconds": resumed_seconds + time.perf_counter() - started,
+        }
+        window = getattr(model, "_route_window", None)
+        if window and window[1] > window[0]:
+            # The growth window (start_route_sampling) rides in the history, not in the model's
+            # tensors, so checkpoints without one keep the same keys.
+            progress.history["route_window"] = [int(window[0]), int(window[1])]
+        initial_optimizer = copy.deepcopy(optimizer.state_dict()) if reason == "start" else None
+        inactive_mtp = reason == "start" and model.mtp_head is not None and cfg["model"]["mtp_weight"] == 0
+        if initial_optimizer is not None:
+            # DCP materializes lazy optimizer state when taking the initial snapshot.
+            # Retain the original state for the first real update, also after restore.
+            progress.history["initial_optimizer"] = initial_optimizer
+        if inactive_mtp:
+            model.mtp_head.requires_grad_(False)
+        try:
+            saved = checkpointer.save(
+                completed, model, optimizers, progress, probe, tokens=tokens, reason=reason
+            )
+        finally:
+            if inactive_mtp:
+                model.mtp_head.requires_grad_(True)
+            if initial_optimizer is not None:
+                optimizer.load_state_dict(initial_optimizer)
+        if saved:
+            last_requested_step = completed
+        return saved
 
     def log(row):
         for key in [
@@ -391,12 +705,30 @@ def main():
         ]:
             row.setdefault(key, float(cfg["optim"]["lr"]) if key == "lr" else 0.0)
         writer.write(row)
-        if external:
+        if external is not None:
             external.write(row)
 
+    writer = JsonWriter(args.out, cfg["run"]["flush_every_steps"])
+    stop_signal = None
+    signal_handlers = {}
+
+    def request_stop(signum, _frame):
+        nonlocal stop_signal
+        stop_signal = signal.Signals(signum).name
+
+    watchdog = StepWatchdog(args.watchdog_s) if args.watchdog_s else None
     try:
+        if checkpointer is not None:
+            for signum in (signal.SIGTERM, getattr(signal, "SIGUSR1", None)):
+                if signum is not None:
+                    signal_handlers[signum] = signal.signal(signum, request_stop)
+        if args.logger_factory:
+            module, name = args.logger_factory.split(":", 1)
+            external = getattr(importlib.import_module(module), name)(args.out)
         for row in rows:
             log(row)
+        if watchdog is not None:
+            watchdog.arm(completed)
         if not rows:
             row = dict(
                 step=0,
@@ -408,74 +740,139 @@ def main():
             log(row)
             if device.type == "cuda":
                 torch.cuda.empty_cache()  # execution-only (TSAI)
+        if args.checkpoint_at_start and not args.resume and not args.resume_committed:
+            if not save_committed("start"):
+                checkpoint_exit(EXIT_RETRY, "crash", "Step-0 Team 7 checkpoint was skipped")
         steps = cfg["run"]["steps"]
         if args.stop_after is not None:
             steps = min(steps, args.stop_after)
         timed_out = False
+        checkpoint_deadline = (
+            checkpoint_clock() + args.checkpoint_interval_s if checkpointer is not None else None
+        )
         for step in range(completed + 1, steps + 1):
+            if stop_signal is not None:
+                break
+            if checkpointer is not None and checkpointer.fenced:
+                checkpoint_exit(EXIT_FATAL, "FencedError", "A newer attempt owns the checkpoint run")
             if (
                 resumed_seconds + time.perf_counter() - started
                 >= cfg["run"]["max_time_min"] * 60
             ):
                 timed_out = True
                 break
+            if watchdog is not None:
+                watchdog.arm(completed)
             if device.type == "cuda":
                 torch.cuda.synchronize()
             tick = time.perf_counter()
-            x, y, lengths = stream.next(device)
+            batch = stream.next(device)
+            x, y, lengths = batch[:3]
+            # Packed rows add doc_ids and pos_ids; unpacked batches have none (segments stays None).
+            doc_ids, pos_ids = batch[3:] if len(batch) == 5 else (None, None)
             optimizer.zero_grad(set_to_none=True)
-            count = int((y != -100).sum())
-            mtp_count = int((y[:, 1:] != -100).sum())
+            # TSAI recipe (21 Nov), unconfirmed on KE2: bag training (TST) for the first tst_frac of the steps.
+            tst_on = tst_mod.active(step, cfg["run"]["steps"], cfg["run"])
+            count = int((y != -100).sum())  # real scored tokens: logged, and the normal-training normaliser
+            # TST normalises by scored bags instead; the logged token count stays the real one (Team 8's tokens per byte).
+            bag_count = tst_mod.scored_bags(y, cfg["run"]["tst_bag"]) if tst_on else 0
+            mtp_count = int((y[:, 1:] != -100).sum()) if doc_ids is None else int(
+                ((y[:, 1:] != -100) & (doc_ids[:, 1:] == doc_ids[:, :-1])).sum()
+            )
             total = 0.0
             ntp_value = 0.0
             mtp_value = 0.0
+            micro_losses = []
+            sample_expert_load = args.expert_load_every and step % args.expert_load_every == 0
+            if sample_expert_load:
+                model.start_expert_load()
             micro = cfg["run"]["micro_batch_size"]
+            model.clear_router_bias_load()
+            # Router-balance arm A4 (#892): sampled routing while step <= moe.route_sample_steps (off by default).
+            moe_cfg = cfg["model"]["moe"]
+            model.set_route_sampling(model.route_sampling_active(step, moe_cfg.get("route_sample_steps") or 0))
+            aux_weight = float(moe_cfg.get("aux_loss_weight") or 0.0)
             for start in range(0, len(x), micro):
                 tx, ty = x[start : start + micro], y[start : start + micro]
+                segments = (
+                    None if doc_ids is None
+                    else (doc_ids[start : start + micro], pos_ids[start : start + micro])
+                )
                 # Normalize each microbatch by the full batch target count.
                 with amp():
                     mtp = None
-                    if model.mtp_head is None:
-                        ntp = scored_ntp_loss(model, tx, ty) / count
+                    if tst_on:
+                        ntp = tst_mod.tst_loss(model, tx, ty, cfg["run"]["tst_bag"]) / max(bag_count, 1)
+                    elif model.mtp_head is None:
+                        ntp = scored_ntp_loss(model, tx, ty, segments) / count
                     else:
-                        logits, mtp_logits = model(tx, ty != -100, return_mtp=True)
+                        logits, mtp_logits = (
+                            model(tx, ty != -100, return_mtp=True) if segments is None
+                            else model(tx, ty != -100, return_mtp=True, segments=segments)
+                        )
                         ntp = token_nll(logits, ty).sum() / count
                         targets = torch.full_like(ty, -100)
                         targets[:, :-1] = ty[:, 1:]
+                        if segments is not None:
+                            # The second-next token must come from the same window in a packed row.
+                            same = segments[0][:, :-1] == segments[0][:, 1:]
+                            targets[:, :-1] = targets[:, :-1].masked_fill(~same, -100)
                         mtp = token_nll(mtp_logits, targets).sum() / max(mtp_count, 1)
                     loss = (
                         ntp
                         if mtp is None or cfg["model"]["mtp_weight"] == 0
                         else ntp + cfg["model"]["mtp_weight"] * mtp
                     )
-                if not torch.isfinite(loss):
-                    raise ValueError("Nonfinite training objective")
-                if mtp is not None and not torch.isfinite(mtp):
-                    raise ValueError("Nonfinite MTP component")
-                loss.backward()
-                total += float(loss.detach())
-                ntp_value += float(ntp.detach())
-                if mtp is not None:
-                    mtp_value += float(mtp.detach())
-            # Execution-only (TSAI): one fused finite check instead of one host sync per parameter.
-            _grads = [q.grad for q in model.parameters() if q.grad is not None]
-            if _grads and not bool(torch.isfinite(torch.stack(torch._foreach_norm(_grads))).all()):
-                for name, param in model.named_parameters():
-                    if param.grad is not None and not torch.isfinite(param.grad).all():
-                        raise ValueError("Nonfinite gradient: " + name)
-                raise ValueError("Nonfinite gradient")
+                    # Router-balance arm A5 (#892): the load-balancing loss, weighted by this microbatch's share of
+                    # the batch so the step's total is the batch average (off by default: no term, no change).
+                    aux = model.moe_aux_loss() if aux_weight else None
+                    if aux is not None:
+                        loss = loss + aux_weight * aux * (len(tx) / len(x))
+                if args.consolidate_step_checks:
+                    mtp_log = mtp.detach() if mtp is not None else ntp.new_zeros(())
+                    micro_losses.append(
+                        torch.stack((loss.detach(), ntp.detach(), mtp_log))
+                    )
+                    loss.backward()
+                else:
+                    if not torch.isfinite(loss):
+                        raise NonfiniteTrainingError("Nonfinite training objective")
+                    if mtp is not None and not torch.isfinite(mtp):
+                        raise NonfiniteTrainingError("Nonfinite MTP component")
+                    loss.backward()
+                    total += float(loss.detach())
+                    ntp_value += float(ntp.detach())
+                    if mtp is not None:
+                        mtp_value += float(mtp.detach())
+            model.update_router_bias(step)
+            if not args.consolidate_step_checks:
+                grads = [q.grad for q in model.parameters() if q.grad is not None]
+                if grads and not bool(torch.isfinite(torch.stack(torch._foreach_norm(grads))).all()):
+                    for name, param in model.named_parameters():
+                        if param.grad is not None and not torch.isfinite(param.grad).all():
+                            raise NonfiniteTrainingError("Nonfinite gradient: " + name)
+                    raise NonfiniteTrainingError("Nonfinite gradient")
             norm = torch.nn.utils.clip_grad_norm_(
-                model.parameters(), cfg["run"]["grad_clip"], error_if_nonfinite=True
+                model.parameters(), cfg["run"]["grad_clip"],
+                error_if_nonfinite=not args.consolidate_step_checks,
             )
+            if args.consolidate_step_checks:
+                total, ntp_value, mtp_value = checked_step_losses(micro_losses, norm, model)
+            # TSAI recipe (21 Nov): WSD scales both optimizers' peak rates; constant leaves them unchanged.
+            scale = lr_scale(step, cfg["run"]["steps"], cfg["optim"])
+            set_lr_scale(optimizer, scale)
             optimizer.step()
             if not bool(torch.isfinite(torch.stack(torch._foreach_norm([q.detach() for q in model.parameters()]))).all()):
-                raise ValueError("Nonfinite parameter")
+                raise NonfiniteTrainingError(nonfinite_error_message("Nonfinite parameter after optimizer step", model))
             if device.type == "cuda":
                 torch.cuda.synchronize()
             ms = (time.perf_counter() - tick) * 1000
             trace.append(total)
             ntp_trace.append(ntp_value)
             completed = step
+            tokens += count
+            if watchdog is not None:
+                watchdog.arm(completed)
             row = {
                 "step": step,
                 "train/ce_loss": ntp_value,
@@ -484,7 +881,7 @@ def main():
                 "loss_mtp": mtp_value if cfg["model"]["mtp"] else 0.0,
                 "mtp_weight": cfg["model"]["mtp_weight"],
                 "loss": ntp_value,
-                "lr": cfg["optim"]["lr"],
+                "lr": cfg["optim"]["lr"] * scale,
                 "gradient_norm": float(norm),
                 "gradient_clipping_applied": float(norm) > cfg["run"]["grad_clip"],
                 "train/scored_tokens": count,
@@ -497,7 +894,16 @@ def main():
                     if device.type == "cuda"
                     else 0.0
                 ),
+                # Peak since the run started (Lab 5: "measure the rate and peak memory per GPU"); gpu_alloc_gb above
+                # is only the memory in use when this row is written, between steps.
+                "gpu_peak_gb": (
+                    torch.cuda.max_memory_allocated() / 1024**3
+                    if device.type == "cuda"
+                    else 0.0
+                ),
             }
+            if sample_expert_load:
+                row["expert_load"] = model.finish_expert_load()
             if (
                 step % cfg["run"]["eval_every_steps"] == 0
                 or step == cfg["run"]["steps"]
@@ -510,16 +916,42 @@ def main():
                 if device.type == "cuda":
                     torch.cuda.empty_cache()  # execution-only (TSAI): free the eval cache so training does not thrash
             if cfg["optim"]["name"] == "muon":
-                row["muon_lr"] = cfg["optim"]["muon_lr"]
+                row["muon_lr"] = cfg["optim"]["muon_lr"] * scale
             rows.append(row)
             log(row)
+            if stop_signal is not None:
+                break
+            if checkpoint_deadline is not None and step < steps and checkpoint_clock() >= checkpoint_deadline:
+                save_committed("interval")
+                checkpoint_deadline = checkpoint_clock() + args.checkpoint_interval_s
+        if watchdog is not None:
+            watchdog.disarm()
         # Interrupted segments must not introduce extra validation events into resume history.
         writer.flush()
-        if external:
+        if external is not None:
             external.flush()
+        if checkpointer is not None:
+            if completed and completed not in (last_requested_step, restored_step):
+                requested = save_committed("signal" if stop_signal else "final")
+            else:
+                requested = True
+            committed = checkpointer.wait()
+            if checkpointer.any_fenced():
+                checkpoint_exit(EXIT_FATAL, "FencedError", "A newer attempt owns the checkpoint run")
+            if stop_signal is not None:
+                cause = "saved_and_stopped" if requested and committed else "crash"
+                checkpoint_exit(EXIT_RETRY, cause, f"Stopped on {stop_signal} after step {completed}")
+            if not requested or not committed or (
+                completed == 0 and last_requested_step != 0 and restored_step != 0
+            ):
+                checkpoint_exit(EXIT_RETRY, "crash", "Final Team 7 checkpoint did not commit")
+            if last_requested_step == completed:
+                if checkpointer.last_commit_step != completed:
+                    checkpoint_exit(EXIT_RETRY, "crash", "Final Team 7 checkpoint did not commit")
+                committed_path = checkpointer.step_rel(checkpointer.branch, completed)
         wall = resumed_seconds + time.perf_counter() - started
         if not args.no_checkpoint:
-            torch.save(
+            write_native_checkpoint(
                 {
                     "model": model.state_dict(),
                     "optimizer": optimizer.state_dict(),
@@ -534,6 +966,7 @@ def main():
                     "numpy_rng": np.random.get_state(),
                     "step": completed,
                     "identity_sha256": identity_hash,
+                    "run_id": run_id,
                     "trace": trace,
                     "ntp_trace": ntp_trace,
                     "rows": rows,
@@ -556,9 +989,11 @@ def main():
                         if args.smoke
                         else ("COMPLETED" if full else "INCOMPLETE_NOT_A_RESULT")
                     ),
+                    "run_id": run_id,
                     "steps": completed,
                     "wall_seconds": wall,
                     "timed_out": timed_out,
+                    **({"team7_checkpoint_path": committed_path} if committed_path else {}),
                     "first_ce": ntp_trace[0] if ntp_trace else None,
                     "last_ce": ntp_trace[-1] if ntp_trace else None,
                     "final_model_sha256": model_hash(model),
@@ -568,10 +1003,20 @@ def main():
             ),
             encoding="utf8",
         )
+    except checkpoint_errors as error:
+        if checkpointer is None:
+            raise
+        checkpoint_exit(EXIT_FATAL, type(error).__name__, str(error))
     finally:
-        writer.close()
-        if external:
-            external.close()
+        if watchdog is not None:
+            watchdog.close()
+        for signum, handler in signal_handlers.items():
+            signal.signal(signum, handler)
+        try:
+            writer.close()
+        finally:
+            if external is not None:
+                external.close()
 
 
 if __name__ == "__main__":

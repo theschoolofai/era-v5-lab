@@ -10,7 +10,8 @@ In simple words:
   and the MANIFEST (the list of files and checksums) is written last. The `latest.json` pointer is
   moved only after that. So a half-written checkpoint can never be picked by mistake.
 - On restore we check the checkpoint before trusting it: checksums, exact key names and shapes, a
-  digest of every tensor, and the loss of one fixed probe batch, compared bit for bit.
+  digest of every tensor, every non-tensor value (learning rates, betas, optimizer groups), and the loss
+  of one fixed probe batch, compared bit for bit.
 - Only one attempt of a run may commit (fencing). A job that Slurm thinks is dead can still be running
   (a node cut off from the network, then back). Each attempt claims a new "epoch" in `latest.json` before
   it restores, and every later write of `latest.json` is conditional on the version that attempt wrote
@@ -45,9 +46,11 @@ import numpy as np
 import torch
 import torch.distributed as dist
 import torch.distributed.checkpoint as dcp
-from torch.distributed.checkpoint.state_dict import get_state_dict, set_state_dict
+from torch.distributed.checkpoint.state_dict import (StateDictOptions, get_state_dict, set_model_state_dict,
+                                                     set_optimizer_state_dict)
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from ckpt.candidates import pick_candidates  # noqa: E402
 from ckpt.store import Conflict, open_store, wait_for  # noqa: E402
 from common.events import Timer, emit  # noqa: E402
 
@@ -313,6 +316,48 @@ def state_digest(sd) -> str:
     return h.hexdigest()
 
 
+def scalar_state(sd) -> dict:
+    """Every value that is not a tensor, by name: per optimizer group lr, base_lr (the peak), betas, momentum,
+    weight decay, and which parameters are in the group (Muon vs AdamW). state_digest sees only tensors, so
+    without this a restore that loses the LR or moves a weight to the other optimizer passes every check.
+    JSON round trip so the restored value compares equal to the one read back from MANIFEST.json."""
+    return json.loads(json.dumps({k: v for k, v in flatten(sd).items() if not isinstance(v, torch.Tensor)},
+                                 default=repr))
+
+
+def absent_optim_state(sd) -> list:
+    """Parameters the optimizer has never updated: in a group, but with no state at all (an expert that saw no
+    tokens, a head not trained yet). Muon and AdamW both skip a parameter whose grad is None, so its state does not
+    exist yet. Saved in MANIFEST.json, so a restore can tell this apart from state that existed and is missing."""
+    osd = sd.get("optim") or {}
+    have = osd.get("state") or {}
+    return sorted({n for g in osd.get("param_groups") or [] for n in g.get("params") or [] if n not in have})
+
+
+def _add_saved_optim_slots(target, want):
+    """Make room in the restore target for optimizer state the checkpoint has but a fresh optimizer does not create.
+
+    get_state_dict fills a fresh optimizer's state with one zero-grad step, and an optimizer that skips exact-zero
+    gradients (Team 05's Muon idle guard, #919) then creates no buf at all. The saved buf must still be loaded, not
+    dropped and not zero-filled: this adds an empty tensor of the saved shape and dtype for DCP to load the saved
+    values into (the state digest proves them afterwards). Only for a parameter of this model, and only for a slot the
+    shape of the parameter or a scalar (Muon buf, AdamW exp_avg / exp_avg_sq / step); anything else stays missing and
+    fails the strict key check."""
+    osd, msd = target["optim"], target["model"]
+    state = osd.setdefault("state", {})
+    for k, (shape, dtype) in want.items():
+        if not k.startswith("optim.state."):
+            continue
+        name, slot = k[len("optim.state."):].rsplit(".", 1)
+        if slot in state.get(name, {}) or name not in msd:
+            continue
+        p, dt = msd[name], getattr(torch, dtype.replace("torch.", ""))
+        if list(p.shape) == shape:
+            state.setdefault(name, {})[slot] = torch.empty_like(p, dtype=dt)
+        elif shape == []:
+            state.setdefault(name, {})[slot] = torch.zeros((), dtype=dt)
+
+
 def key_spec(sd) -> dict:
     return {k: [list(t.shape), str(t.dtype)] for k, t in tensor_items(sd)}
 
@@ -382,7 +427,9 @@ def env_manifest(config_path: str = None, code_paths=()) -> dict:
         "torch": torch.__version__,
         "numpy": np.__version__,
         "cuda": torch.version.cuda or "none",
-        "nccl": ".".join(map(str, torch.cuda.nccl.version())) if torch.cuda.is_available() else "none",
+        "nccl": ".".join(map(str, torch.cuda.nccl.version()))
+        if torch.cuda.is_available() and torch.distributed.is_available() and torch.distributed.is_nccl_available()
+        else "none",  # CUDA also exists on single-process Windows builds without NCCL.
         "tokenizer_sha": os.environ.get("TOKENIZER_SHA", "unknown"),
         "config_sha256": sha256_file(config_path) if config_path and os.path.exists(config_path) else "none",
         # Found in the Docker test: OMP_NUM_THREADS changes the last bits of the loss on CPU even with
@@ -628,6 +675,8 @@ class Checkpointer:
                 "env": env_manifest(self.config_path, self.code_paths),
                 "keys": key_spec(state),
                 "state_digest": digest,
+                "scalars": scalar_state(state),
+                "optim_state_absent": absent_optim_state(state),
                 "frozen": {k[len("model."):]: v for k, v in frozen.items()},
                 "probe_loss": {device_class(model): probe},
                 "next_batch": loader.next_batch_id(),
@@ -749,15 +798,12 @@ class Checkpointer:
         return [json.loads(line) for line in self.store.get_text("commits.jsonl").splitlines() if line.strip()]
 
     def candidates(self, from_step: int = None) -> list:
+        """The commits restore may try, newest first. The rule is ckpt/candidates.py, shared with start-mode."""
         commits = self.commits()
-        if from_step is not None:
-            return [c for c in reversed(commits) if c["step"] == from_step][:1]
-        if not self.store.exists("latest.json"):
-            return []
-        first = self.store.get_json("latest.json")
-        rest = [c for c in reversed(commits) if c["path"] != first.get("path")]
-        # a claim with no commit yet has path None: only the commit history is left to try
-        return ([first] if first.get("path") else []) + rest
+        latest = None
+        if from_step is None and self.store.exists("latest.json"):
+            latest = self.store.get_json("latest.json")
+        return pick_candidates(commits, latest, from_step)
 
     def restore(self, model, optim, loader, probe_fn, from_step: int = None, skip: int = 0,
                 new_branch: str = None, allow_env_change: bool = False):
@@ -831,18 +877,44 @@ class Checkpointer:
         # 4. Strict key check: every name, shape and dtype must match. Lists every bad key.
         msd, osd = get_state_dict(model, optim)
         target = {"model": msd, "optim": osd}
-        want, have = man["keys"], key_spec(target)
+        # A fresh optimizer has no state, so get_state_dict creates it for every parameter with one zero-grad step
+        # (AdamW: step 1, zero moments). For a parameter the saved optimizer had never updated, that state is not in
+        # the checkpoint and must not be loaded either: AdamW's next update would differ from a first update (bias
+        # correction of step 2, not 1). Only parameters the manifest names as absent are taken out of the target;
+        # any other key the checkpoint lacks still fails below (state that existed and is missing). Muon: an absent
+        # buf and a zero buf give the same update (Team 05, #899).
+        absent = set(man.get("optim_state_absent", []))
+        for n in absent:
+            (target["optim"].get("state") or {}).pop(n, None)
+        want = man["keys"]
+        # Listed as never updated, yet the checkpoint holds its state: the manifest contradicts the tensors and cannot
+        # be trusted. Without this, the slots added back below would load that state and the restore would pass.
+        contradicted = sorted({k[len("optim.state."):].rsplit(".", 1)[0] for k in want if k.startswith("optim.state.")}
+                              & absent)
+        _add_saved_optim_slots(target, want)
+        have = key_spec(target)
         missing = sorted(set(want) - set(have))
         unexpected = sorted(set(have) - set(want))
         changed = sorted(k for k in set(want) & set(have) if want[k] != have[k])
-        if missing or unexpected or changed:
+        # Without state after all of the above, a parameter must be one the save recorded as never updated. This does
+        # not depend on what a fresh optimizer creates (Team 05's Muon idle guard creates nothing, so a lost buf would
+        # be missing on both sides and pass the key comparison).
+        stateless = sorted(set(absent_optim_state(target)) - absent) if "optim_state_absent" in man else []
+        if contradicted:
+            raise StrictLoadError(f"strict load failed: parameters recorded as never updated but the checkpoint holds "
+                                  f"their state={contradicted}")
+        if missing or unexpected or changed or stateless:
             raise StrictLoadError(f"strict load failed: missing in model={missing} "
-                                  f"not in checkpoint={unexpected} shape/dtype differs={changed}")
+                                  f"not in checkpoint={unexpected} shape/dtype differs={changed}"
+                                  + (f" no optimizer state, not recorded as never updated={stateless}" if stateless else ""))
 
         # 5. Load tensors (DCP reshards to the current world size), then RNG and data position.
         tl = Timer()
         dcp.load(target, checkpoint_id=local_dir)
-        set_state_dict(model, optim, model_state_dict=target["model"], optim_state_dict=target["optim"])
+        # The model always loads strictly. The optimizer loads non-strictly only so the absent parameters stay
+        # without state; the key check above has already matched every other name, shape and dtype exactly.
+        set_model_state_dict(model, target["model"], options=StateDictOptions(strict=True))
+        set_optimizer_state_dict(model, optim, target["optim"], options=StateDictOptions(strict=not absent))
         resharded = man["world_size"] != world()
         if resharded and not man.get("loader_global", False):
             raise ReshardError(f"step {c['step']} was saved at world size {man['world_size']} by a data loader "
@@ -865,6 +937,12 @@ class Checkpointer:
         digest = state_digest(restored)
         if digest != man["state_digest"]:
             problems.append(f"state digest saved={man['state_digest']} restored={digest}")
+        if "scalars" in man:      # checkpoints written before this check have no scalars to compare
+            now = scalar_state(restored)
+            for k in sorted(set(man["scalars"]) | set(now)):
+                if man["scalars"].get(k, "<missing>") != now.get(k, "<missing>"):
+                    problems.append(f"scalar {k} saved={man['scalars'].get(k, '<missing>')} "
+                                    f"restored={now.get(k, '<missing>')}")
         dc = device_class(model)
         probe_now = float_bits(probe_fn(model))
         probe_saved = man["probe_loss"].get(dc)

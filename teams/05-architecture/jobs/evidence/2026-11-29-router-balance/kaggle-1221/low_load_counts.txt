@@ -1,0 +1,32 @@
+A4b+A7: 244 logged steps (5 to 1220), 31232 expert-steps
+   load     0:     1 expert-steps (0.003%)
+   load     1:     6 expert-steps (0.019%)
+   load     2:     1 expert-steps (0.003%)
+   load  3-10:    12 expert-steps (0.038%)
+   load 11-50:    55 expert-steps (0.176%)
+      step 210, layer 8, expert 3: 1 tokens
+      step 255, layer 4, expert 10: 0 tokens
+      step 255, layer 7, expert 4: 2 tokens
+      step 265, layer 4, expert 10: 1 tokens
+      step 270, layer 4, expert 10: 1 tokens
+      step 275, layer 4, expert 10: 1 tokens
+      step 280, layer 4, expert 10: 1 tokens
+      step 345, layer 7, expert 0: 1 tokens
+A7: 244 logged steps (5 to 1220), 31232 expert-steps
+   load     0:   979 expert-steps (3.135%)
+   load     1:   224 expert-steps (0.717%)
+   load     2:   123 expert-steps (0.394%)
+   load  3-10:   394 expert-steps (1.262%)
+   load 11-50:   575 expert-steps (1.841%)
+A0: 244 logged steps (5 to 1220), 31232 expert-steps
+   load     0:   926 expert-steps (2.965%)
+   load     1:   181 expert-steps (0.580%)
+   load     2:    97 expert-steps (0.311%)
+   load  3-10:   380 expert-steps (1.217%)
+   load 11-50:   590 expert-steps (1.889%)
+A6: 244 logged steps (5 to 1220), 31232 expert-steps
+   load     0:   990 expert-steps (3.170%)
+   load     1:   158 expert-steps (0.506%)
+   load     2:    93 expert-steps (0.298%)
+   load  3-10:   346 expert-steps (1.108%)
+   load 11-50:   501 expert-steps (1.604%)

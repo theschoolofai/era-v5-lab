@@ -3,7 +3,7 @@ spec_v1/sheets/specv1_1.md: change the sheet, not this file.
 
 doc is {doc_id, text, url, lang_label, pack_id}. Each function returns (action, text), action being keep, fix or drop.
 SCOPE says which packs each rule applies to; on any other pack, or without a pack_id, a rule does nothing.
-Families: code (6 packs, 24 rules), english (4 packs, 23 rules), math (2 packs, 22 rules), sci (1 packs, 24 rules), indic (18 packs, 153 rules).
+Families: code (6 packs, 24 rules), english (4 packs, 23 rules), math (2 packs, 21 rules), sci (1 packs, 24 rules), indic (18 packs, 153 rules).
 """
 import re
 from functools import cache
@@ -60,7 +60,6 @@ SCOPE = {
     "DA-A3-001": frozenset({"math-finemath", "math-megamath"}),  # math A3, medicine 48
     "DA-A1-005": frozenset({"math-finemath"}),  # math A1, medicine 49
     "DA-A6-003": frozenset({"math-finemath"}),  # math A6, medicine 50
-    "DA-A5-002": frozenset({"math-finemath", "math-megamath"}),  # math A5, medicine 51
     "DA-B2-001": frozenset({"math-finemath", "math-megamath"}),  # math B2, medicine 52
     "DA-B4-001": frozenset({"math-finemath", "math-megamath"}),  # math B4, medicine 53
     "DA-B5-001": frozenset({"math-finemath", "math-megamath"}),  # math B5, medicine 54
@@ -256,11 +255,11 @@ SCOPE = {
     "DB-B4-007": frozenset({"ind-ta-sangraha-v"}),  # indic B4, medicine 340
     "DB-B4-006": frozenset({"ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v"}),  # indic B4, medicine 342
     "DB-C6-001": frozenset({"ind-te-sangraha-v"}),  # indic C6, medicine 364
-    "f1_rule.py": frozenset({"code-cpp", "code-go", "code-java", "code-js-ts", "code-python", "code-rust", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-sa-fw2", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "sci-finepdfs"}),  # the shared F1, spec_v1/tools/f1_rule.py: code, math, sci, indic packs, last
+    "f1_rule.py": frozenset({"cadj-commits", "code-cpp", "code-go", "code-java", "code-js-ts", "code-python", "code-rust", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-sa-fw2", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "sci-finepdfs"}),  # the shared F1, spec_v1/tools/f1_rule.py: code, math, sci, indic packs, and e-mail addresses only on cadj-commits, last
 }
 
 
-DEFERRED_RULES = {'DB-A5-002': 'overlap alternative; provisional source-order selection is DB-A5-001', 'DB-A5-004': 'not idempotent on own diagnosis pack', 'DB-A5-005': 'not idempotent on own diagnosis pack', 'DB-A5-008': 'overlap alternative; provisional source-order selection is DB-A5-007', 'DB-A6-002': 'overlap alternative; provisional source-order selection is DB-A6-001', 'DB-A6-004': 'overlap alternative; provisional source-order selection is DB-A6-017', 'DB-A6-005': 'overlap alternative; provisional source-order selection is DB-A6-017', 'DB-A6-016': 'overlap alternative; provisional source-order selection is DB-A6-006', 'DB-A6-009': 'overlap alternative; provisional source-order selection is DB-A6-021', 'DB-G1-017': 'not idempotent on own diagnosis pack', 'DB-G1-002': 'not idempotent on own diagnosis pack', 'DB-G1-004': 'overlap alternative; provisional source-order selection is DB-G1-016', 'DB-G1-005': 'combined own-pack gold: FAIL', 'DB-G1-008': 'overlap alternative; provisional source-order selection is DB-G1-007', 'DB-G1-009': 'not idempotent on own diagnosis pack', 'DB-B2-009': 'overlap alternative; provisional source-order selection is DB-B2-008', 'DB-B2-006': 'overlap alternative; provisional source-order selection is DB-B2-003', 'DB-B2-005': 'overlap alternative; provisional source-order selection is DB-B2-007', 'DB-B3-002': 'overlap alternative; provisional source-order selection is DB-B3-001', 'DB-A3-003': 'overlap alternative; provisional source-order selection is DB-A3-001', 'DB-A6-015': 'overlap alternative; provisional source-order selection is DB-A6-003', 'DB-C2-019': 'joiners: drops ordinary synthetic prose', 'DB-C3-019': 'joiners: drops ordinary synthetic prose', 'DB-C3-003': 'joiners: drops ordinary synthetic prose', 'DB-C4-012': 'overlap alternative; provisional source-order selection is DB-C4-002', 'DB-C4-004': 'overlap alternative; provisional source-order selection is DB-C4-003', 'DB-C5-002': 'overlap alternative; provisional source-order selection is DB-C5-001', 'DB-C5-005': 'overlap alternative; provisional source-order selection is DB-C5-017', 'DB-D4-002': 'overlap alternative; provisional source-order selection is DB-D4-001', 'DB-D4-004': 'overlap alternative; provisional source-order selection is DB-D4-003', 'DB-D4-006': 'overlap alternative; provisional source-order selection is DB-D4-005', 'DB-D4-010': 'overlap alternative; provisional source-order selection is DB-D4-009', 'DB-D4-011': 'acts again on retained documents after the full pipeline', 'DB-F3-002': 'overlap alternative; provisional source-order selection is DB-F3-001', 'DB-G3-001': 'acts again on retained documents after the full pipeline', 'DB-C1-024': 'overlap alternative; provisional source-order selection is DB-C1-001', 'DB-C1-002': 'overlap alternative; provisional source-order selection is DB-C1-001', 'DB-C1-023': 'acts again on retained documents after the full pipeline', 'DB-C1-004': 'not idempotent on own diagnosis pack', 'DB-C1-017': 'overlap alternative; provisional source-order selection is DB-C1-005', 'DB-C1-007': 'overlap alternative; provisional source-order selection is DB-C1-006', 'DB-C1-008': 'combined own-pack gold: FAIL', 'DB-C1-009': 'overlap alternative; provisional source-order selection is DB-C1-008', 'DB-C1-011': 'overlap alternative; provisional source-order selection is DB-C1-019', 'DB-C1-020': 'not idempotent on own diagnosis pack', 'DB-C1-014': 'overlap alternative; provisional source-order selection is DB-C1-013', 'DB-C1-015': 'overlap alternative; provisional source-order selection is DB-C1-021', 'DB-C1-025': 'not idempotent on own diagnosis pack', 'DB-C2-002': 'overlap alternative; provisional source-order selection is DB-C2-001', 'DB-C2-020': 'acts again on retained documents after the full pipeline', 'DB-C2-004': 'overlap alternative; provisional source-order selection is DB-C2-021', 'DB-C2-005': 'overlap alternative; provisional source-order selection is DB-C2-021', 'DB-C2-006': 'combined own-pack gold: FAIL', 'DB-C2-007': 'overlap alternative; provisional source-order selection is DB-C2-006', 'DB-C2-009': 'not idempotent on own diagnosis pack', 'DB-C2-022': 'overlap alternative; provisional source-order selection is DB-C2-015', 'DB-C2-011': 'acts again on retained documents after the full pipeline', 'DB-C2-012': 'overlap alternative; provisional source-order selection is DB-C2-016', 'DB-C3-005': 'joiners: changes script joiner count', 'DB-C3-015': 'overlap alternative; provisional source-order selection is DB-C3-006', 'DB-C3-022': 'overlap alternative; provisional source-order selection is DB-C3-002', 'DB-C3-007': 'not idempotent on own diagnosis pack', 'DB-C3-016': 'overlap alternative; provisional source-order selection is DB-C3-025', 'DB-C3-008': 'not idempotent on own diagnosis pack', 'DB-C3-018': 'joiners: changes script joiner count', 'DB-C3-009': 'joiners: changes script joiner count', 'DB-C3-011': 'overlap alternative; provisional source-order selection is DB-C3-004', 'DB-C3-012': 'joiners: changes script joiner count', 'DB-C3-013': 'not idempotent on own diagnosis pack', 'DB-C3-014': 'not idempotent on own diagnosis pack', 'DB-C4-016': 'overlap alternative; provisional source-order selection is DB-C4-003', 'DB-C4-008': 'acts again on retained documents after the full pipeline', 'DB-C4-011': 'overlap alternative; provisional source-order selection is DB-C4-010', 'DB-C5-008': 'overlap alternative; provisional source-order selection is DB-C5-007', 'DB-C5-010': 'overlap alternative; provisional source-order selection is DB-C5-009', 'DB-C5-019': 'overlap alternative; provisional source-order selection is DB-C5-001', 'DB-C5-011': 'combined own-pack gold: FAIL', 'DB-C5-012': 'overlap alternative; provisional source-order selection is DB-C5-011', 'DB-C5-020': 'overlap alternative; provisional source-order selection is DB-C5-004', 'DB-C5-013': 'acts again on retained documents after the full pipeline', 'DB-C5-015': 'overlap alternative; provisional source-order selection is DB-C5-014', 'DB-D2-001': 'overlap alternative; provisional source-order selection is DB-D2-003', 'DB-D3-002': 'overlap alternative; provisional source-order selection is DB-D3-001', 'DB-D3-004': 'overlap alternative; provisional source-order selection is DB-D3-003', 'DB-D3-015': 'overlap alternative; provisional source-order selection is DB-D3-005', 'DB-D3-006': 'overlap alternative; provisional source-order selection is DB-D3-020', 'DB-D3-007': 'overlap alternative; provisional source-order selection is DB-D3-020', 'DB-D3-009': 'overlap alternative; provisional source-order selection is DB-D3-016', 'DB-D3-010': 'overlap alternative; provisional source-order selection is DB-D3-017', 'DB-D3-011': 'overlap alternative; provisional source-order selection is DB-D3-022', 'DB-D3-013': 'overlap alternative; provisional source-order selection is DB-D3-012', 'DB-D4-019': 'overlap alternative; provisional source-order selection is DB-D4-018', 'DB-D4-015': 'overlap alternative; provisional source-order selection is DB-D4-007', 'DB-G3-002': 'acts again on retained documents after the full pipeline', 'DB-H3-002': 'overlap alternative; provisional source-order selection is DB-H3-001', 'DB-B4-010': 'overlap alternative; provisional source-order selection is DB-B4-008', 'DB-B4-005': 'overlap alternative; provisional source-order selection is DB-B4-007', 'DB-F1-001': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-002': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-012': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-003': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-004': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-011': "not idempotent on own diagnosis pack; replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-006': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-007': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-008': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-009': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-010': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-A6-010': 'TSAI 5 November: visarga/colon conversion in either direction is excluded from spec v1 in every script, including Tamil ஃ', 'DB-A6-011': 'TSAI 5 November: visarga/colon conversion in either direction is excluded from spec v1 in every script, including Tamil ஃ', 'DB-A6-012': 'TSAI 5 November: visarga/colon conversion in either direction is excluded from spec v1 in every script, including Tamil ஃ', 'DB-A6-014': 'TSAI 5 November: visarga/colon conversion in either direction is excluded from spec v1 in every script, including Tamil ஃ', 'DB-G2-001': 'TSAI 4 November: adds ZWJ by design; excluded from spec v1 and all sibling scopes; held for v2', 'DB-G2-002': 'TSAI 4 November: adds ZWJ by design; excluded from spec v1 and all sibling scopes; held for v2', 'DB-G4-001': 'TSAI 5 November: visarga/colon conversion in either direction is excluded from spec v1 in every script, including Tamil ஃ', 'DB-F2-001': 'TSAI 4 November: needs Itihasa test sentences via ITIHASA_TEST_SN; legacy F2 excluded from spec v1; optional G9 F2 does not cover Itihasa', 'DB-F1-005': 'fails current own-pack gold (2 of 114); source F1 is also replaced by shared Indic F1', 'DB-F2-002': 'TSAI 4 November: needs FLORES/IN22/Itihasa benchmark text; legacy F2 excluded from spec v1'}  # documented candidates excluded from execution
+DEFERRED_RULES = {'DA-A5-002': 'TSAI 28 Nov 2026 (lab rule 2, #915): Unicode NFC only, never NFKC; its ligature and fullwidth-to-ASCII folds are NFKC folds', 'DB-A5-002': 'overlap alternative; provisional source-order selection is DB-A5-001', 'DB-A5-004': 'not idempotent on own diagnosis pack', 'DB-A5-005': 'not idempotent on own diagnosis pack', 'DB-A5-008': 'overlap alternative; provisional source-order selection is DB-A5-007', 'DB-A6-002': 'overlap alternative; provisional source-order selection is DB-A6-001', 'DB-A6-004': 'overlap alternative; provisional source-order selection is DB-A6-017', 'DB-A6-005': 'overlap alternative; provisional source-order selection is DB-A6-017', 'DB-A6-016': 'overlap alternative; provisional source-order selection is DB-A6-006', 'DB-A6-009': 'overlap alternative; provisional source-order selection is DB-A6-021', 'DB-G1-017': 'not idempotent on own diagnosis pack', 'DB-G1-002': 'not idempotent on own diagnosis pack', 'DB-G1-004': 'overlap alternative; provisional source-order selection is DB-G1-016', 'DB-G1-005': 'combined own-pack gold: FAIL', 'DB-G1-008': 'overlap alternative; provisional source-order selection is DB-G1-007', 'DB-G1-009': 'not idempotent on own diagnosis pack', 'DB-B2-009': 'overlap alternative; provisional source-order selection is DB-B2-008', 'DB-B2-006': 'overlap alternative; provisional source-order selection is DB-B2-003', 'DB-B2-005': 'overlap alternative; provisional source-order selection is DB-B2-007', 'DB-B3-002': 'overlap alternative; provisional source-order selection is DB-B3-001', 'DB-A3-003': 'overlap alternative; provisional source-order selection is DB-A3-001', 'DB-A6-015': 'overlap alternative; provisional source-order selection is DB-A6-003', 'DB-C2-019': 'joiners: drops ordinary synthetic prose', 'DB-C3-019': 'joiners: drops ordinary synthetic prose', 'DB-C3-003': 'joiners: drops ordinary synthetic prose', 'DB-C4-012': 'overlap alternative; provisional source-order selection is DB-C4-002', 'DB-C4-004': 'overlap alternative; provisional source-order selection is DB-C4-003', 'DB-C5-002': 'overlap alternative; provisional source-order selection is DB-C5-001', 'DB-C5-005': 'overlap alternative; provisional source-order selection is DB-C5-017', 'DB-D4-002': 'overlap alternative; provisional source-order selection is DB-D4-001', 'DB-D4-004': 'overlap alternative; provisional source-order selection is DB-D4-003', 'DB-D4-006': 'overlap alternative; provisional source-order selection is DB-D4-005', 'DB-D4-010': 'overlap alternative; provisional source-order selection is DB-D4-009', 'DB-D4-011': 'acts again on retained documents after the full pipeline', 'DB-F3-002': 'overlap alternative; provisional source-order selection is DB-F3-001', 'DB-G3-001': 'acts again on retained documents after the full pipeline', 'DB-C1-024': 'overlap alternative; provisional source-order selection is DB-C1-001', 'DB-C1-002': 'overlap alternative; provisional source-order selection is DB-C1-001', 'DB-C1-023': 'acts again on retained documents after the full pipeline', 'DB-C1-004': 'not idempotent on own diagnosis pack', 'DB-C1-017': 'overlap alternative; provisional source-order selection is DB-C1-005', 'DB-C1-007': 'overlap alternative; provisional source-order selection is DB-C1-006', 'DB-C1-008': 'combined own-pack gold: FAIL', 'DB-C1-009': 'overlap alternative; provisional source-order selection is DB-C1-008', 'DB-C1-011': 'overlap alternative; provisional source-order selection is DB-C1-019', 'DB-C1-020': 'not idempotent on own diagnosis pack', 'DB-C1-014': 'overlap alternative; provisional source-order selection is DB-C1-013', 'DB-C1-015': 'overlap alternative; provisional source-order selection is DB-C1-021', 'DB-C1-025': 'not idempotent on own diagnosis pack', 'DB-C2-002': 'overlap alternative; provisional source-order selection is DB-C2-001', 'DB-C2-020': 'acts again on retained documents after the full pipeline', 'DB-C2-004': 'overlap alternative; provisional source-order selection is DB-C2-021', 'DB-C2-005': 'overlap alternative; provisional source-order selection is DB-C2-021', 'DB-C2-006': 'combined own-pack gold: FAIL', 'DB-C2-007': 'overlap alternative; provisional source-order selection is DB-C2-006', 'DB-C2-009': 'not idempotent on own diagnosis pack', 'DB-C2-022': 'overlap alternative; provisional source-order selection is DB-C2-015', 'DB-C2-011': 'acts again on retained documents after the full pipeline', 'DB-C2-012': 'overlap alternative; provisional source-order selection is DB-C2-016', 'DB-C3-005': 'joiners: changes script joiner count', 'DB-C3-015': 'overlap alternative; provisional source-order selection is DB-C3-006', 'DB-C3-022': 'overlap alternative; provisional source-order selection is DB-C3-002', 'DB-C3-007': 'not idempotent on own diagnosis pack', 'DB-C3-016': 'overlap alternative; provisional source-order selection is DB-C3-025', 'DB-C3-008': 'not idempotent on own diagnosis pack', 'DB-C3-018': 'joiners: changes script joiner count', 'DB-C3-009': 'joiners: changes script joiner count', 'DB-C3-011': 'overlap alternative; provisional source-order selection is DB-C3-004', 'DB-C3-012': 'joiners: changes script joiner count', 'DB-C3-013': 'not idempotent on own diagnosis pack', 'DB-C3-014': 'not idempotent on own diagnosis pack', 'DB-C4-016': 'overlap alternative; provisional source-order selection is DB-C4-003', 'DB-C4-008': 'acts again on retained documents after the full pipeline', 'DB-C4-011': 'overlap alternative; provisional source-order selection is DB-C4-010', 'DB-C5-008': 'overlap alternative; provisional source-order selection is DB-C5-007', 'DB-C5-010': 'overlap alternative; provisional source-order selection is DB-C5-009', 'DB-C5-019': 'overlap alternative; provisional source-order selection is DB-C5-001', 'DB-C5-011': 'combined own-pack gold: FAIL', 'DB-C5-012': 'overlap alternative; provisional source-order selection is DB-C5-011', 'DB-C5-020': 'overlap alternative; provisional source-order selection is DB-C5-004', 'DB-C5-013': 'acts again on retained documents after the full pipeline', 'DB-C5-015': 'overlap alternative; provisional source-order selection is DB-C5-014', 'DB-D2-001': 'overlap alternative; provisional source-order selection is DB-D2-003', 'DB-D3-002': 'overlap alternative; provisional source-order selection is DB-D3-001', 'DB-D3-004': 'overlap alternative; provisional source-order selection is DB-D3-003', 'DB-D3-015': 'overlap alternative; provisional source-order selection is DB-D3-005', 'DB-D3-006': 'overlap alternative; provisional source-order selection is DB-D3-020', 'DB-D3-007': 'overlap alternative; provisional source-order selection is DB-D3-020', 'DB-D3-009': 'overlap alternative; provisional source-order selection is DB-D3-016', 'DB-D3-010': 'overlap alternative; provisional source-order selection is DB-D3-017', 'DB-D3-011': 'overlap alternative; provisional source-order selection is DB-D3-022', 'DB-D3-013': 'overlap alternative; provisional source-order selection is DB-D3-012', 'DB-D4-019': 'overlap alternative; provisional source-order selection is DB-D4-018', 'DB-D4-015': 'overlap alternative; provisional source-order selection is DB-D4-007', 'DB-G3-002': 'acts again on retained documents after the full pipeline', 'DB-H3-002': 'overlap alternative; provisional source-order selection is DB-H3-001', 'DB-B4-010': 'overlap alternative; provisional source-order selection is DB-B4-008', 'DB-B4-005': 'overlap alternative; provisional source-order selection is DB-B4-007', 'DB-F1-001': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-002': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-012': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-003': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-004': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-011': "not idempotent on own diagnosis pack; replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-006': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-007': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-008': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-009': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-F1-010': "replaced by the shared F1, spec_v1/build/f1_rule.py (Indic path): the TSAI ruling's <PHONE>/<EMAIL> placeholders with organisation and public-office contacts kept; this source rule used other placeholders or deleted values, and replaced organisation contacts", 'DB-A6-010': 'TSAI 5 November: visarga/colon conversion in either direction is excluded from spec v1 in every script, including Tamil ஃ', 'DB-A6-011': 'TSAI 5 November: visarga/colon conversion in either direction is excluded from spec v1 in every script, including Tamil ஃ', 'DB-A6-012': 'TSAI 5 November: visarga/colon conversion in either direction is excluded from spec v1 in every script, including Tamil ஃ', 'DB-A6-014': 'TSAI 5 November: visarga/colon conversion in either direction is excluded from spec v1 in every script, including Tamil ஃ', 'DB-G2-001': 'TSAI 4 November: adds ZWJ by design; excluded from spec v1 and all sibling scopes; held for v2', 'DB-G2-002': 'TSAI 4 November: adds ZWJ by design; excluded from spec v1 and all sibling scopes; held for v2', 'DB-G4-001': 'TSAI 5 November: visarga/colon conversion in either direction is excluded from spec v1 in every script, including Tamil ஃ', 'DB-F2-001': 'TSAI 4 November: needs Itihasa test sentences via ITIHASA_TEST_SN; legacy F2 excluded from spec v1; optional G9 F2 does not cover Itihasa', 'DB-F1-005': 'fails current own-pack gold (2 of 114); source F1 is also replaced by shared Indic F1', 'DB-F2-002': 'TSAI 4 November: needs FLORES/IN22/Itihasa benchmark text; legacy F2 excluded from spec v1'}  # documented candidates excluded from execution
 
 @cache
 def _code_a1_001():
@@ -372,7 +371,9 @@ def _code_a6_001():
 
     HOMO = str.maketrans("аеорсухіјѕАВЕКМНОРСТХІЈЅ", "aeopcyxijsABEKMHOPCTXIJS")
 
-    MIXED = re.compile(r"\b(?=\w*[A-Za-z])(?=\w*[Ѐ-ӿ])\w+\b")
+    TEST_FILE = re.compile(r"(?:^|/)testdata/|_test\.go$")
+
+    MIXED = re.compile(r"\b(?=\w*[A-Za-z])(?=\w*[Ѐ-ӿ])(?!\w*[Ѐ-ӿ]{2})\w+\b")
 
     CYRILLIC = re.compile("[\u0400-\u04ff]")  # the range MIXED asks for: every match holds one of these
 
@@ -396,6 +397,8 @@ def _code_a6_001():
 
     def medicine(doc):
         if doc.get("lang_label") not in LANGS and doc.get("pack_id") not in PACKS:
+            return ("keep", doc["text"])
+        if TEST_FILE.search(doc.get("url") or ""):
             return ("keep", doc["text"])
         return _std(medicine_a6(doc), doc["text"])
 
@@ -2157,6 +2160,9 @@ def _english_c3_003():
             return ("drop", "")
         if tail.endswith((".", "!", "?", '"', "'", ")", ":", "…")):
             return text
+        # #86 DA-C3-009: only closing punctuation; retain the existing rule scope.
+        if tail.endswith(("”", "’", "»")):
+            return text
         # The last token is the final run of [A-Za-z0-9'] characters. It is read backwards from the end: the regex that found it,
         # ([A-Za-z0-9']+)[^A-Za-z0-9']*$, searched the whole text from the start, which cost far more than the answer needs.
         end = len(tail)
@@ -2393,11 +2399,20 @@ def _english_c2_003():
     C2_MIN_REPEAT, C2_MIN_CHARS = 3, 10
 
     def c2_spans(text):
-        """C2: later copies of a line repeated C2_MIN_REPEAT or more times in the document."""
-        seen, lines, pos = {}, [], 0
+        """C2: later copies of a prose line repeated C2_MIN_REPEAT or more times; preserve Markdown fences."""
+        # #86 DA-C2-009/010: protect fenced code only; no code/config heuristics.
+        seen, lines, pos, fence = {}, [], 0, None
         for line in text.split("\n"):
             key = " ".join(line.split())
-            if len(key) >= C2_MIN_CHARS:
+            marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+            protected = fence is not None or marker is not None
+            if marker:
+                run, suffix = marker.groups()
+                if fence is None:
+                    fence = (run[0], len(run))
+                elif run[0] == fence[0] and len(run) >= fence[1] and not suffix.strip():
+                    fence = None
+            if len(key) >= C2_MIN_CHARS and not protected:
                 lines.append((pos, pos + len(line), key))
                 seen[key] = seen.get(key, 0) + 1
             pos += len(line) + 1
@@ -3075,6 +3090,29 @@ def _english_f1_005():
 
     PHONE = re.compile(r"(?<![\w-])(?:\+\d{1,3}[\s.\-‐‑–]?)?(?:\(\d{2,4}\)[\s.\-‐‑–]?|\d{2,4}[\s.\-‐‑–])\d{3,4}[\s.\-‐‑–]\d{3,4}(?![\w-])")
 
+    # Binary digits explicitly introduced as a binary value are technical content, not a phone.
+    # Keep this local to the matched span: a phone elsewhere on the same line still gets masked.
+    BINARY_LABEL = re.compile(r"(?i)\b(?:binary(?:[ \t]+(?:number|value|literal|pattern|representation))?|bit[ \t]+(?:pattern|string))"
+                              r"[ \t]*(?:is[ \t]+|[:=][ \t]*)?[`\"']?[ \t]*$")
+    BINARY_DIGITS = re.compile(r"[01]+(?:[ \t]+[01]+)+")
+    BINARY_PHONE_CONTEXT = re.compile(r"(?i)\b(?:phone|telephone|tel|mobile|cell|fax|whatsapp|contact)\b")
+
+
+    # #86 DA-F1-007/009 (F39): DOI digits are citation content, not phones.
+    DOI_BEFORE = re.compile(r"\b10\.\d{4,9}/\S*$")
+
+
+    def _phone(m):
+        value = m.group()
+        if DOI_BEFORE.search(m.string, max(0, m.start() - 80), m.start()):
+            return value
+        before = m.string[max(0, m.start() - 64):m.start()]
+        if (BINARY_DIGITS.fullmatch(value) and BINARY_LABEL.search(before) and not BINARY_PHONE_CONTEXT.search(before)
+                and not re.match(r"[ \t]+[0-9]", m.string[m.end():])):
+            return value
+        return value if TOLL_FREE.match(value) else "<PHONE>"
+
+
     TOLL_FREE = re.compile(r"^(?:\+?1[\s.-]?)?\(?8(?:00|88|77|66|55|44|33)\)?")
 
     STREET = (r"(?:Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Boulevard|Blvd|Drive|Dr|Court|Ct|Way|Place|Pl|Terrace|Ter|Close|"
@@ -3148,7 +3186,7 @@ def _english_f1_005():
                 "\n".join(lines[max(0, i - 2):i + 1])))), line) if "@" in line else line
             if PHONE.search(new) or ADDRESS.search(new):
                 if not (on_org_page() or org_near(i)):
-                    new = PHONE.sub(lambda m: m.group() if TOLL_FREE.match(m.group()) else "<PHONE>", new)
+                    new = PHONE.sub(_phone, new)
                     if len(line.strip()) <= CONTACT_LINE:
                         new = ADDRESS.sub("<ADDRESS>", new)
             out.append(new)
@@ -3336,61 +3374,6 @@ def _math_a6_003():
     return medicine
 
 @cache
-def _math_a5_002():
-    # DA-A5-002, specv1_1.md, medicine 51 (math)
-    RULE_ID = "DA-A5-002"
-    SOURCE_RULE_ID = "DA-A5-001"
-    CODE = "A5"
-    ACTION = "fix"
-    STAGE = "10"
-    STATUS = "CANDIDATE"
-    LANGS = {'en'}
-    ORIGIN = "math-finemath, math-megamath"  # packs it runs on
-    PACKS = SCOPE["DA-A5-002"]  # the math packs share the "en" tag, so the pack is checked too
-    SOURCE = "math-finemath"  # pack whose medicine this came from
-    import re
-    import unicodedata
-
-    A5_LIG = re.compile("[\ufb00-\ufb06]")
-    A5_FULLWIDTH = re.compile("[\uff01-\uff5e]")
-    A5_CJK = re.compile("[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]")
-
-    def medicine_a5(text):
-        out = A5_LIG.sub(lambda m: unicodedata.normalize("NFKC", m.group()), text)      # ligature to letters
-        # Speed: with no fullwidth character the substitution below changes nothing, whatever the share of CJK letters, so the
-        # letters (a Python loop over every character) are counted only for a text that has one. Most documents have none.
-        if not A5_FULLWIDTH.search(out):
-            return out
-        letters = sum(c.isalpha() for c in out) or 1
-        if len(A5_CJK.findall(out)) / letters < 0.01:                                    # leave real CJK text alone
-            out = A5_FULLWIDTH.sub(lambda m: chr(ord(m.group()) - 0xFEE0), out)          # fullwidth to ASCII
-        return out
-
-
-    def _std(out, text):
-        # the author's result in the shared form: str -> fix/keep, ("drop", ...), None or True -> drop
-        if out is None or out is True: return ("drop", text)
-        if isinstance(out, tuple) and out and out[0] == "drop": return ("drop", text)
-        return ("fix" if out != text else "keep", out)
-
-
-    def medicine(doc):
-        if doc.get("lang_label") not in LANGS or doc.get("pack_id") not in PACKS:
-            return ("keep", doc["text"])
-        return _std(medicine_a5(doc["text"]), doc["text"])
-
-    _spec_source_medicine = medicine
-
-    SPEC_PACKS = SCOPE["DA-A5-002"]
-
-    def medicine(doc):
-        if doc.get("pack_id") not in SPEC_PACKS:
-            return ("keep", doc["text"])
-        out = _spec_source_medicine(doc)
-        return out
-    return medicine
-
-@cache
 def _math_b2_001():
     # DA-B2-001, specv1_1.md, medicine 52 (math)
     RULE_ID = "DA-B2-001"
@@ -3453,7 +3436,7 @@ def _math_b4_001():
     SOURCE = "math-finemath"  # pack whose medicine this came from
     import re
 
-    B4_RX = re.compile(r"\{\[\s*\w+\s*\]\}|\{\{\s+['\w][\w'.| :-]*\s+\}\}|\{%.*?%\}|\[TheoryMissing\]|"
+    B4_RX = re.compile(r"\{\[\s+\w+\s+\]\}|\{\{\s+['\w][\w'.| :-]*\s+\}\}|\{%.*?%\}|\[TheoryMissing\]|"
                        r"document\.write\([^)]*\);?|^\s*\"?\s*%\}\s*$", re.M)
 
     def medicine_b4(text):
@@ -4830,15 +4813,21 @@ def _sci_c2_004():
             return text
         seed = text[:seed_len]
         second = text.find(seed, seed_len, min(len(text), search_limit))
-        if second < 0:
+        if second < 0 or text[second - 1] != "\n":
             return text
         matched = 0
         max_match = min(second, len(text) - second)
         while matched < max_match and text[matched] == text[second + matched]:
             matched += 1
-        if matched < min_repeat:
+        end = second + matched
+        if end < len(text) and text[end - 2:end] != "\n\n":
+            boundary = text.rfind("\n\n", second, end)
+            if boundary < 0:
+                return text
+            end = boundary + 2
+        if end - second < min_repeat:
             return text
-        return text[:second] + text[second + matched:]
+        return text[:second] + text[end:]
 
     import re
 
@@ -13260,8 +13249,8 @@ def _indic_db_b4_004():
         t = re.sub(r"\[\[(?:[^|\]\n]*\|)?([^\]\n]*)\]\]", r"\1", text)
         for p in _JUNK:
             t = re.sub(p, "", t)
-        t = re.sub(r"(?<=॥)\d{3,}(?=\s)", "", t)
-        return re.sub(r"(?<=\s)\d{3,}(?=[क-ह])|(?<=[ा-्क-ह])\d{3,}(?=[क-ह])", "", t)
+        # Shankar, #734: verse numbers and years are content; remove wiki markup only.
+        return t
 
 
     def _std(out, text):  # added by Data B, copied from Data A (medicine_english.md)
@@ -13423,12 +13412,23 @@ from functools import cache
 import re
 
 _F1_TREE = {"cpp", "go", "java", "javascript", "python", "rust", "typescript"}
+_F1_CODE_PACKS = {"code-cpp": "cpp", "code-go": "go", "code-java": "java",
+                  "code-js-ts": "typescript", "code-python": "python", "code-rust": "rust"}
 _F1_LANGS = set(_F1_TREE)  # families with a harm test so far. Prose families go here after theirs; prose has no tree, so regex alone decides
 # Prose packs with their own harm test run the prose path below instead (block context, contact cards, people tables), not the
 # line regex. The pack decides, by pack_id prefix, not the language label: "en" is shared with the English family, which has its
 # own F1 rule, and the label for one pack differs between the week-1 sample packs ("eng_Latn" for science) and the week-2 data
 # ("en"). A doc without a pack_id never takes this path.
 _F1_PROSE = ("math-", "sci-")
+# Code-adjacent packs mix prose, code and data in one text, with no single parser for it. In cadj-commits only e-mail addresses
+# are masked, never a phone or an address and never a drop: on the sample, the phone and address patterns hit IP addresses,
+# part numbers, colour values and pixel arrays. As in the cadj-commits medicine (diagnosis/submissions/cadj-commits/kunal2016/
+# medicine.md, medicine 1), made-up addresses at test domains and mail@ stay. Deferred (24 Nov 2026): cadj-notebooks and
+# cadj-stackexchange (no gold set; on the sample, stackexchange's e-mail-like strings are ssh and git logins, URLs with a user
+# name, systemd units and code), and the medicine's LinkedIn profile URLs.
+_F1_EMAIL_ONLY = ("cadj-commits",)
+_F1_CADJ_SAFE = re.compile(r"(?i)(^|\.)(test\.com|domain\.com|email\.com|noreply\.github\.com)$")
+_F1_CADJ_ROLE = re.compile(r"(?i)^mail$")
 _F1_EMAIL = re.compile(r"(?<![\w.+%-])([A-Za-z0-9._%+-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})(?![\w-])")
 _F1_ROLE = re.compile(r"(?i)^(info|contact|contacts|support|help|helpdesk|admin|administrator|sales|office|press|media|hello|enquiries|inquiries|"
                       r"webmaster|postmaster|noreply|no-reply|donotreply|service|services|customerservice|billing|careers|jobs|hr|legal|security|abuse|team|git|root)$")
@@ -13469,10 +13469,30 @@ def _f1_is_phone(m, line):
     return bool(re.fullmatch(r"\(?\d{3}\)?[ -]\d{3}-\d{4}", m.group()))  # the plain US form; digit groups alone are too common in data
 
 
+def _f1_emails(line):
+    """(start, end, "<EMAIL>") of each private e-mail address on one line: not a role mailbox, an example domain or a file name."""
+    return [(m.start(), m.end(), "<EMAIL>") for m in _F1_EMAIL.finditer(line)
+            if not (_F1_ROLE.match(m.group(1)) or _F1_SAFE_DOMAIN.search(m.group(2)) or _F1_FILE_END.search(m.group(2)))] if "@" in line else []
+
+
+def _f1_emails_only(text):
+    """The text with each private e-mail address replaced by <EMAIL> (cadj-commits)."""
+    if "@" not in text:
+        return text
+    out = []
+    for line in text.split("\n"):
+        for s, e, tag in reversed(_f1_emails(line)):
+            m = _F1_EMAIL.match(line, s)
+            if _F1_CADJ_SAFE.search(m.group(2)) or _F1_CADJ_ROLE.match(m.group(1)):
+                continue
+            line = line[:s] + tag + line[e:]
+        out.append(line)
+    return "\n".join(out)
+
+
 def _f1_hits(line, previous):
     """(start, end, tag) of a private person's details on one line. An organisation on this line or the one above keeps its phone and address."""
-    out = [(m.start(), m.end(), "<EMAIL>") for m in _F1_EMAIL.finditer(line)
-           if not (_F1_ROLE.match(m.group(1)) or _F1_SAFE_DOMAIN.search(m.group(2)) or _F1_FILE_END.search(m.group(2)))] if "@" in line else []
+    out = _f1_emails(line)
     if not _F1_DIGIT.search(line):
         return out  # email finditer already orders the spans; no phone/address can match
     org = None
@@ -13792,6 +13812,13 @@ def f1(doc):
     """F1: <PHONE>, <EMAIL>, <ADDRESS> for a private person. Drop when lines with such details hold most of the text."""
     text, lang = doc["text"], doc.get("lang_label")
     pack = str(doc.get("pack_id") or "")
+    # Code packs use the generic tag "code"; choose their parser without changing row metadata.
+    # Keep an explicit language tag (notably JavaScript versus TypeScript) when supplied.
+    if lang == "code":
+        lang = _F1_CODE_PACKS.get(pack, lang)
+    if pack in _F1_EMAIL_ONLY:                  # cadj-commits: e-mail addresses only, never a drop
+        new = _f1_emails_only(text)
+        return ("fix" if new != text else "keep", new)
     if pack.startswith("ind-"):                 # Indic packs: any language tag
         new = _f1_indic(text)
         return ("fix" if new != text else "keep", new)
@@ -13888,7 +13915,6 @@ _RULE = {  # rule ID -> its factory, in sheet order
     "DA-A3-001": _math_a3_001,
     "DA-A1-005": _math_a1_005,
     "DA-A6-003": _math_a6_003,
-    "DA-A5-002": _math_a5_002,
     "DA-B2-001": _math_b2_001,
     "DA-B4-001": _math_b4_001,
     "DA-B5-001": _math_b5_001,
@@ -14119,7 +14145,7 @@ def a4(doc):
 
 
 def a5(doc):
-    return _run(doc, _english_a5_001, _math_a5_002, _indic_db_a5_001, _indic_db_a5_003, _indic_db_a5_009, _indic_db_a5_006, _indic_db_a5_007)
+    return _run(doc, _english_a5_001, _indic_db_a5_001, _indic_db_a5_003, _indic_db_a5_009, _indic_db_a5_006, _indic_db_a5_007)
 
 
 def a3(doc):
@@ -14271,14 +14297,17 @@ RULES = {"A1": a1, "A2": a2, "A6": a6, "A4": a4, "A5": a5, "A3": a3, "B1": b1, "
 _PIPELINES = {
     "code": (_code_a1_001, _code_a2_007, _code_a6_001, _code_a4_002, _code_a4_003, _code_b3_001, _code_e1_001, _code_e1_004, _code_e1_008, _code_e1_006, _code_e1_005, _code_e1_007, _code_e2_001, _code_c3_002, _code_c4_002, _code_e4_005, _code_e4_010, _code_e4_009, _code_e4_007, _code_c1_004, _code_c1_005, _code_b4_009, _code_e3_003, _code_e3_004,),
     "english": (_english_a1_004, _english_a2_008, _english_a5_001, _english_a3_002, _english_b1_002, _english_b2_002, _english_c3_001, _english_c3_003, _english_c5_002, _english_d4_001, _english_c1_006, _english_c2_003, _english_c5_005, _english_d3_003, _english_b4_007, _english_b4_008, _english_b4_012, _english_b4_010, _english_b4_011, _english_a8_003, _english_d7_001, _english_a8_004, _english_f1_005,),
-    "math": (_math_a3_001, _math_a1_005, _math_a6_003, _math_a5_002, _math_b2_001, _math_b4_001, _math_b5_001, _math_c5_001, _math_d3_005, _math_c3_004, _math_c1_001, _math_c2_001, _math_c5_006, _math_c3_005, _math_a8_001, _math_c9_003, _math_c9_001, _math_d6_001, _math_c7_001, _math_c7_002, _math_c8_001, _math_c8_002,),
+    "math": (_math_a3_001, _math_a1_005, _math_a6_003, _math_b2_001, _math_b4_001, _math_b5_001, _math_c5_001, _math_d3_005, _math_c3_004, _math_c1_001, _math_c2_001, _math_c5_006, _math_c3_005, _math_a8_001, _math_c9_003, _math_c9_001, _math_d6_001, _math_c7_001, _math_c7_002, _math_c8_001, _math_c8_002,),
     "sci": (_sci_b4_013, _sci_b2_003, _sci_b5_002, _sci_a1_006, _sci_a6_002, _sci_c1_007, _sci_c2_004, _sci_c3_006, _sci_c4_003, _sci_d1_001, _sci_f1_006, _sci_d3_004, _sci_a7_001, _sci_c9_002, _sci_b6_001, _sci_c7_003, _sci_c8_004, _sci_c8_003, _sci_a7_002, _sci_a7_003, _sci_a8_002, _sci_c7_005, _sci_c7_004, _sci_c8_005,),
     "indic": (_indic_db_a1_001, _indic_db_a1_002, _indic_db_a2_001, _indic_db_a3_001, _indic_db_a3_007, _indic_db_a3_002, _indic_db_a3_005, _indic_db_a3_006, _indic_db_a5_001, _indic_db_a5_003, _indic_db_a5_009, _indic_db_a5_006, _indic_db_a5_007, _indic_db_a6_001, _indic_db_a6_020, _indic_db_a6_003, _indic_db_a6_017, _indic_db_a6_006, _indic_db_a6_007, _indic_db_a6_008, _indic_db_a6_021, _indic_db_a6_013, _indic_db_g1_001, _indic_db_g1_015, _indic_db_g1_003, _indic_db_g1_016, _indic_db_g1_006, _indic_db_g1_007, _indic_db_g1_013, _indic_db_g1_010, _indic_db_g1_014, _indic_db_g2_003, _indic_db_g4_006, _indic_db_g4_007, _indic_db_g4_002, _indic_db_g4_003, _indic_db_g4_004, _indic_db_b2_001, _indic_db_b2_002, _indic_db_b2_008, _indic_db_b2_003, _indic_db_b2_004, _indic_db_b2_007, _indic_db_b3_001, _indic_db_a3_004, _indic_db_a4_001, _indic_db_a6_019, _indic_db_b4_008, _indic_db_c3_001, _indic_db_c3_002, _indic_db_c3_025, _indic_db_c3_004, _indic_db_c3_020, _indic_db_c4_001, _indic_db_c4_002, _indic_db_c4_003, _indic_db_c4_005, _indic_db_c4_006, _indic_db_c5_021, _indic_db_c5_016, _indic_db_c5_001, _indic_db_c5_003, _indic_db_c5_004, _indic_db_c5_017, _indic_db_c5_006, _indic_db_c5_018, _indic_db_d4_001, _indic_db_d4_003, _indic_db_d4_013, _indic_db_d4_005, _indic_db_d4_018, _indic_db_d4_007, _indic_db_d4_008, _indic_db_d4_009, _indic_db_d4_012, _indic_db_d4_016, _indic_db_d5_001, _indic_db_d5_004, _indic_db_f3_001, _indic_db_f3_004, _indic_db_f3_005, _indic_db_f3_003, _indic_db_g1_012, _indic_db_g1_011, _indic_db_g3_003, _indic_db_c1_001, _indic_db_c1_003, _indic_db_c1_005, _indic_db_c1_006, _indic_db_c1_018, _indic_db_c1_010, _indic_db_c1_019, _indic_db_c1_012, _indic_db_c1_013, _indic_db_c1_021, _indic_db_c1_016, _indic_db_c1_022, _indic_db_c2_001, _indic_db_c2_023, _indic_db_c2_003, _indic_db_c2_014, _indic_db_c2_021, _indic_db_c2_008, _indic_db_c2_015, _indic_db_c2_010, _indic_db_c2_016, _indic_db_c2_013, _indic_db_c2_017, _indic_db_c2_018, _indic_db_c3_006, _indic_db_c3_023, _indic_db_c3_017, _indic_db_c3_024, _indic_db_c3_010, _indic_db_c3_021, _indic_db_c4_015, _indic_db_c4_007, _indic_db_c4_009, _indic_db_c4_010, _indic_db_c4_013, _indic_db_c4_014, _indic_db_c5_007, _indic_db_c5_009, _indic_db_c5_014, _indic_db_d2_003, _indic_db_d2_002, _indic_db_d3_001, _indic_db_d3_021, _indic_db_d3_003, _indic_db_d3_005, _indic_db_d3_020, _indic_db_d3_008, _indic_db_d3_016, _indic_db_d3_017, _indic_db_d3_022, _indic_db_d3_012, _indic_db_d3_018, _indic_db_d3_014, _indic_db_d3_019, _indic_db_d4_014, _indic_db_d4_017, _indic_db_d5_003, _indic_db_d5_002, _indic_db_h3_001, _indic_db_b4_009, _indic_db_b4_001, _indic_db_b4_002, _indic_db_b4_011, _indic_db_b4_003, _indic_db_b4_004, _indic_db_b4_007, _indic_db_b4_006, _indic_db_c6_001,),
+    "code-adjacent": (),  # no rules of their own: clean() runs only the shared F1
 }
 _FAMILY = {pack: family for family, rules in _PIPELINES.items() for make in rules for pack in SCOPE[_ID[make]]}  # pack_id -> family
+_FAMILY.update({'cadj-commits': 'code-adjacent'})  # no rules of their own: only the shared F1 (e-mail addresses)
 
 
 def clean(doc):
-    """The whole pipeline for one document: its pack's family in sheet order, then the shared F1 (code, math, sci and Indic packs).
+    """The whole pipeline for one document: its pack's family in sheet order, then the shared F1 (code, math, sci and Indic packs;
+    e-mail addresses only on cadj-commits).
     A missing or unknown pack_id passes unchanged; such a document is not eligible for release."""
     return _run(doc, *_PIPELINES.get(_FAMILY.get(doc.get("pack_id")), ()), _shared_f1_rule)

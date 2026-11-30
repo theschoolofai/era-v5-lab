@@ -14,7 +14,9 @@ Writes to `out_dir` (default ./out, the TSAI job rule): metrics.jsonl (one line 
 
 Model kinds (config `model.kind`):
     tiny_olmoe   a random tiny OLMoE from a config (no download); for smoke tests on a laptop
-    hf           AutoModelForCausalLM.from_pretrained(model.path), e.g. a local copy of allenai/OLMoE-1B-7B-0125-Instruct
+    hf           AutoModelForCausalLM.from_pretrained(model.path), e.g. a local copy of allenai/OLMoE-1B-7B-0125-Instruct.
+                 Rollouts end on the tokenizer's eos, or on model.stop_token (one token, e.g. "<|im_end|>" for a chat
+                 template whose turn end is not the eos, as with SmolLM2 base + G10 ChatML).
     team5        Team 5's harness LanguageModel (teams/05-architecture/harness/week2/model.py), built with their own
                  config loader from model.arm + model.resolution, plus model.overrides; the KE2 code table is a
                  seeded stand-in until Team 5 ships the real model on 18 Nov (smoke only)
@@ -26,8 +28,23 @@ Model kinds (config `model.kind`):
 Task kinds (config `task.kind`): toy (see tasks.py), code_tasks (rl/tasks via rl/reward.py; needs an hf tokenizer).
 
 GPU-run options (config `train.*`, all optional):
-    sampler        policy | hf_batch | vllm (rollout.py). Default hf_batch for HF models, policy otherwise.
+    sampler        policy | g5_batch | hf_batch | vllm (rollout.py) | quant (quant_rollout.py). Default hf_batch for HF
+                   models, policy otherwise.
+                   g5_batch (G5 only): every prompt of a step in one KV-cached decode; sampler_max_rows (default 128)
+                   caps the rows decoded together. hf_batch: sampler_max_rows (default unset = all rows in one
+                   generate) caps the rows of one generate, e.g. a 512-row screen on a 16 GB GPU.
     vllm           kwargs for the colocated engine, e.g. {gpu_memory_utilization: 0.3, max_model_len: 2048}
+    quant          with sampler: quant: {scheme: copy | bf16 | fp16 | int8_dynamic | w8a8_sim | w4a16_sim, max_k3, guard}.
+                   Training rollouts come from a copy of the current weights under `scheme`, with its own log-probs, so
+                   the mismatch is logged and tis_clip / objective_v1's tr_epsilon apply as for vllm; temperature must be
+                   1.0. Held-out, cohort and extra evaluations stay on the learner. guard (default true) also scores the
+                   held-out set with the copy (heldout_reward_quant). max_k3: stop after a step whose mismatch_k3 is
+                   above it (exit code 4; a resumed run stays stopped). Not with dt or logprob_gate. On CUDA without
+                   time_sync, a row's optim_step_s is host launch time, not the update's run time
+    rollout_check  with sampler: quant on Team 5's model: {dir, every: 10, action: report | stop, control, min_bpb,
+                   max_pending: 3}. Every `every` steps (and at the last step) the learner and the rollout copy are written
+                   to dir for Team 9's mini-benchmark, which a separate evaluation job runs; score files that have arrived
+                   are judged (rollout_check.py). action stop ends the run after a worse verdict (exit code 4, stays stopped)
     fp32_master    default true: trainable weights in fp32 under bf16 autocast (policy.use_fp32_master)
     autocast       bf16 | unset (default): force bf16 autocast for the policy's forward. Needed for a G5 checkpoint,
                    which is stored in fp32 (fp32_master then converts nothing and the run would be all-fp32)
@@ -38,6 +55,21 @@ GPU-run options (config `train.*`, all optional):
     fail_on_lost_update  objective_v1 only, default true: raise when, of the probed trainable entries that had a
                    nonzero gradient, fewer than min_stored_update_ratio (default 0.5) changed in storage after the
                    optimizer step (a small update rounded away in bf16); false = warn and log only
+    update_mode    auto (default) | train | eval | train_quiet. eval: old_lp and the update forward run in eval mode, the
+                   samplers' mode, so a train-only random layer (an output head's vocabulary dropout) cannot put noise into
+                   the ratio; not with dt. train_quiet: model.train() but every train-mode-random module (train_mode_randomness)
+                   in eval, so Deletion Tuning keeps its soft masks and the head is quiet. auto resolves from the MODULES,
+                   not a config name: no train-mode randomness -> train (the historical behaviour, identity unchanged);
+                   randomness -> eval, or train_quiet with dt. The summary records requested, resolved and why.
+    logprob_gate   opt-in (true, or {mean_abs_tol: 0.01, outside_frac_tol: 0.005, eps, prompts: 1, max_new: 256}):
+                   before the screen and the first update, sample k completions of the first train prompt(s) with an own
+                   generator, score them as the update will and compare with the behaviour log-probs at identical
+                   weights; stop with an error above the tolerance; logprob_gate.json and summary["logprob_gate"]. Not with dt
+    save_trainable_dtype  bfloat16 (default) | float32: dtype of the save_trainable file. float32 keeps updates
+                   smaller than bf16 rounding (lr 1e-6 GRPO on fp32 weights)
+    time_sync      default false: on CUDA, synchronize before each phase clock read so times_s splits a step exactly
+                   (sampling = rollout, scoring = reward, update = old_logprobs + train); rows then carry times_synced.
+                   Off, the clocks read host time only and queued GPU work can land in a later phase
 metrics.jsonl adds per-step timings (rollout, reward, old_logprobs, train, sync), sampled tokens and tokens/s,
 GPU memory, and the sampler/trainer mismatch. summary.json adds the paired-bootstrap CI of the held-out change,
 the trainable-weight change, and the library versions.
@@ -66,7 +98,9 @@ sys.path.insert(0, str(HERE))
 
 import grpo  # noqa: E402
 import heldout  # noqa: E402
+import quant_rollout  # noqa: E402
 import rollout  # noqa: E402
+import rollout_check  # noqa: E402
 import router  # noqa: E402
 import routing  # noqa: E402
 import tasks  # noqa: E402
@@ -76,6 +110,24 @@ TEAM5_HARNESS = HERE.parents[1] / "05-architecture" / "harness"
 
 
 # --- building the model and the task --------------------------------------------------------------
+
+def stop_id(tok, mcfg: dict) -> int | None:
+    """The token that ends a rollout: model.stop_token when set (e.g. "<|im_end|>", the end of a G10 ChatML turn, which
+    SmolLM2's tokenizer does not use as its eos), else the tokenizer's eos; None with stop_at_eos: false."""
+    if tok is None or not mcfg.get("stop_at_eos", True):
+        if mcfg.get("stop_token"):
+            raise ValueError("model.stop_token needs a tokenizer and stop_at_eos: true")
+        return None
+    name = mcfg.get("stop_token")
+    if name is None:
+        return tok.eos_token_id
+    if not isinstance(name, str):
+        raise TypeError("model.stop_token must be a token string")
+    ids = tok.encode(name, add_special_tokens=False)
+    if len(ids) != 1 or ids[0] == getattr(tok, "unk_token_id", None):
+        raise ValueError(f"model.stop_token {name!r} is not a single token of this tokenizer (got {ids})")
+    return ids[0]
+
 
 def build_model(mcfg: dict, device: str):
     kind = mcfg["kind"]
@@ -93,8 +145,7 @@ def build_model(mcfg: dict, device: str):
             tok = None  # the toy task needs no tokenizer
         if mcfg.get("gradient_checkpointing"):
             model.gradient_checkpointing_enable()
-        eos = tok.eos_token_id if tok is not None and mcfg.get("stop_at_eos", True) else None
-        return hf_policy(model, eos, device), tok
+        return hf_policy(model, stop_id(tok, mcfg), device), tok
     if kind == "team5":
         import numpy as np  # noqa: PLC0415
         sys.path.insert(0, str(TEAM5_HARNESS))
@@ -108,7 +159,9 @@ def build_model(mcfg: dict, device: str):
         rng = np.random.default_rng(mcfg.get("ke2_seed", 7))  # stand-in KE2 code table until Team 5's model lands
         rows = rng.integers(0, 256, (spec["vocab_size"], 4), dtype=np.uint8)
         lengths = rng.integers(1, 5, spec["vocab_size"], dtype=np.int16)
-        return module_policy(LanguageModel(spec, rows, lengths), None, device), None
+        policy = module_policy(LanguageModel(spec, rows, lengths), None, device, split_head=True)
+        policy.model_spec = spec  # train.rollout_check writes it beside the weights
+        return policy, None
     if kind == "team5_adapter":
         import team5_adapter  # noqa: PLC0415
         return team5_adapter.build_policy_and_codec(mcfg["adapter_config"], device, mcfg.get("effort", "4k"),
@@ -136,9 +189,11 @@ def build_task(tcfg: dict, tokenizer, seed: int, pool=None):
 def math_task(tcfg: dict, tokenizer):
     """MATH-style tasks (rl-data/build_math.py records) scored by rl-data/math_check.py.
 
-    task: {kind: math, tasks: <jsonl>, train_ids: <file>, heldout_ids: <file>, instruction_file: <file or null>}
+    task: {kind: math, tasks: <jsonl>, train_ids: <file>, heldout_ids: <file>, instruction_file: <file or null>,
+           chat_template_kwargs: <mapping, optional>}
     The instruction file is written by a team member (TSAI 3 Nov rule) and holds the user message with {problem};
-    without it the raw problem text is the prompt.
+    without it the raw problem text is the prompt. chat_template_kwargs go to apply_chat_template, e.g. {effort: 1k}
+    so G10 ChatML v0 prompts carry the effort line the SFT rows were rendered with.
     """
     import importlib.util  # noqa: PLC0415
     if tokenizer is None:
@@ -166,7 +221,11 @@ def math_task(tcfg: dict, tokenizer):
         r = mc.score(by_id[env_id], text)
         return float(r["reward"]), r
 
-    return tasks.RewardEnvTask(tokenizer, items(tcfg["train_ids"]), items(tcfg["heldout_ids"]), reward_fn)
+    kwargs = tcfg.get("chat_template_kwargs") or {}
+    if not isinstance(kwargs, dict):
+        raise TypeError("task.chat_template_kwargs must be a mapping")
+    return tasks.RewardEnvTask(tokenizer, items(tcfg["train_ids"]), items(tcfg["heldout_ids"]), reward_fn,
+                               template_kwargs=kwargs)
 
 
 def stdio_task(tcfg: dict, tokenizer, pool=None):
@@ -295,8 +354,18 @@ def state_identity(cfg: dict, trainable_named, *, init_state_sha256: str | None 
             "micro_rows", "weight_decay", "fp32_master", "sampler", "clip_eps", "kl_coef", "grad_clip", "screen")
     if t.get("autocast") is not None:  # preserve identities of runs saved before this option existed
         keys += ("autocast",)
+    if t.get("head_checkpoint"):  # changes rounding only, but say so in the identity; absent = off (older states)
+        keys += ("head_checkpoint",)
+    if t.get("sampler_max_rows") is not None:  # chunking changes which random draws each row gets
+        keys += ("sampler_max_rows",)
+    if t.get("quant") is not None:  # another scheme is another sampler
+        keys += ("quant",)
     if t.get("dt"):  # only present for Deletion Tuning runs, so states saved before train.dt existed stay valid
         keys += ("dt",)
+    if t.get("update_mode", "train") != "train":  # default runs keep the identities they had
+        keys += ("update_mode",)
+    if t.get("optimizer", "adamw") != "adamw":  # absent = AdamW (states saved before train.optimizer existed)
+        keys += ("optimizer", "muon_lr")
     model = {k_: cfg["model"].get(k_) for k_ in ("kind", "path", "dtype", "config")}
     if init_state_sha256 is not None:
         model["init_state_sha256"] = init_state_sha256
@@ -391,7 +460,8 @@ def load_dt():
 def dt_hard_weights(dtmask, model) -> list[tuple[str, torch.Tensor]]:
     """What a Deletion Tuning policy samples with: W * 1[G > 0] for every masked layer, under its Hugging Face
     weight name. The sampler must hold these, never the soft-masked training weights."""
-    return [(f"{name}.weight", m.weight * (m.gate > 0).to(m.weight.dtype)) for name, m in dtmask.masked_layers(model)]
+    return [(f"{name}.weight", m.base_weight * (m.gate > 0).to(m.base_weight.dtype))
+            for name, m in dtmask.masked_layers(model)]
 
 
 def score_completions(task, pairs: list[tuple[list[int], list[int]]], workers: int = 1) -> list[float]:
@@ -445,8 +515,20 @@ def length_stats(rolls, max_new: int, eos_id) -> dict:
     return {"truncated": round(cut / max(n, 1), 4), "mean_tokens": round(toks / max(n, 1), 1)}
 
 
-def gpu_memory() -> dict:
-    if not torch.cuda.is_available():
+def phase_clock(sync_device: str | None):
+    """Clock for the per-step phase times. With a CUDA device, wait for the queued GPU work before reading the time, so
+    each phase owns its kernels (train.time_sync); without one, plain host time (the default, no added synchronization)."""
+    if sync_device is None:
+        return time.time
+
+    def clock() -> float:
+        torch.cuda.synchronize(sync_device)
+        return time.time()
+    return clock
+
+
+def gpu_memory(device: str = "cuda") -> dict:
+    if not (device.startswith("cuda") and torch.cuda.is_available()):
         return {}
     free, total = torch.cuda.mem_get_info()
     return {"peak_torch_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2),
@@ -510,6 +592,16 @@ def kl_to_start(policy, start: StartWeights, rolls, prompts) -> float:
     return num / max(den, 1.0)
 
 
+def set_head_checkpoint(policy, t: dict) -> bool:
+    """train.head_checkpoint (default off): run the head in checkpointed chunks under autograd (policy.py
+    completion_logprobs). Only policies that give hidden/head (Team 5's) can; asking for it elsewhere is an error."""
+    on = bool(t.get("head_checkpoint", False))
+    if on and getattr(policy, "_hidden", None) is None:
+        raise ValueError("train.head_checkpoint needs a policy with hidden/head (Team 5's model); this one has none")
+    policy.head_checkpoint = on
+    return on
+
+
 def chunked_logprobs(policy, seq: torch.Tensor, plen: int, micro_rows: int | None) -> torch.Tensor:
     """completion_logprobs over row chunks: the [rows, T, vocab] fp32 logits are the memory peak (C1/C2 ran out of
     memory on an 80 GB H100 at step 84 with 8 rows x ~1,500 tokens x 50,304 vocab)."""
@@ -517,6 +609,90 @@ def chunked_logprobs(policy, seq: torch.Tensor, plen: int, micro_rows: int | Non
         return completion_logprobs(policy, seq, plen)
     return torch.cat([completion_logprobs(policy, seq[i:i + micro_rows], plen)
                       for i in range(0, seq.shape[0], micro_rows)], 0)
+
+
+UPDATE_MODES = ("train", "eval", "train_quiet")
+
+
+def train_mode_randomness(model) -> list[str]:
+    """Modules whose forward is random in train mode only: torch dropout with p > 0, and any module with a numeric
+    `tok_dropout` > 0 (Team 5's KASHead: vocabulary dropout on head.tok_u rows, teams/05-architecture/harness/week2/
+    kas_v2.py). Detected from the module tree, so a renamed config or arm cannot hide it."""
+    found = []
+    for name, m in model.named_modules():
+        p = getattr(m, "tok_dropout", None)
+        if isinstance(m, torch.nn.modules.dropout._DropoutNd) and float(m.p) > 0:
+            found.append(f"{name or '<model>'}: {type(m).__name__}(p={m.p})")
+        elif isinstance(p, (int, float)) and not isinstance(p, bool) and p > 0:
+            found.append(f"{name or '<model>'}: {type(m).__name__}.tok_dropout={p}")
+    return found
+
+
+def resolve_update_mode(requested, model, dt: bool) -> dict:
+    """The update mode a run uses. auto (or unset) never refuses: a refused one-shot job is a lost job."""
+    rand = train_mode_randomness(model)
+    if requested in (None, "auto"):
+        mode = ("train_quiet" if dt else "eval") if rand else "train"
+        why = ("no train-mode randomness: historical train mode" if not rand else
+               f"train-mode randomness would add noise to the ratio: {mode}" + (" (dt needs train-mode soft masks)" if dt else ""))
+    else:
+        mode, why = requested, "explicit" + (f"; WARNING train-mode randomness present and update_mode train: the ratio "
+                                             f"carries its noise" if rand and requested == "train" else "")
+    return {"requested": requested or "auto", "resolved": mode, "train_mode_randomness": rand, "reason": why}
+GATE_MEAN_ABS_TOL = 0.01      # nats; work/lpgate-2026-11-23/PREREG.md (fixed before any run)
+GATE_OUTSIDE_FRAC_TOL = 0.005  # share of real tokens whose equal-weights ratio leaves [1 - eps, 1 + eps]
+
+
+def update_forward_mode(model, update_mode: str) -> None:
+    """Module mode of the forwards that feed the ratio. "train" (default) is the trainer's historical behaviour: the update
+    runs after model.train(), and old_lp in whatever mode the model is in (eval at step 1, train mode after). "eval" runs
+    old_lp and the update in eval mode, the mode every sampler here uses, so train-only layers (dropout, e.g. an output
+    head's vocabulary dropout) cannot put noise into ratio = exp(new_lp - old_lp). Gradients flow the same in eval mode.
+    "train_quiet": model.train(), then every module train_mode_randomness names goes back to eval (DT soft masks stay)."""
+    model.train(update_mode != "eval")
+    if update_mode == "train_quiet":
+        names = {r.split(":")[0] for r in train_mode_randomness(model)}
+        for name, m in model.named_modules():
+            if (name or "<model>") in names:
+                m.training = False  # this module only: DT masks below it (if any) keep train mode
+
+
+def logprob_gate(policy, model, items, update_mode: str, eps: float, micro_rows: int | None,
+                 mean_abs_tol: float = GATE_MEAN_ABS_TOL, outside_frac_tol: float = GATE_OUTSIDE_FRAC_TOL) -> dict:
+    """Identical-weights check before the first update: score sampled tokens with the training forward exactly as the
+    update will (module mode `update_mode`, same autocast, same row chunks) and compare with the behaviour policy.
+
+    items: (seq [k, P+T], cmask [k, T], plen, behaviour_lp [k, T] or None). The behaviour log-probs are the sampler's
+    own (vLLM rollout_lp) when it reports them; otherwise the eval-mode full forward under the same autocast, i.e. the
+    sampler's mode and dtype without its KV cache (the cache's own gap is measured offline, work/lpgate-2026-11-23).
+    One extra forward when the reference is given; two when it is not. One host sync. Never changes the weights."""
+    was = model.training
+    gaps, refs = [], []
+    with torch.no_grad():
+        for seq, cmask, plen, ref in items:
+            if ref is None:
+                model.eval()
+                ref = chunked_logprobs(policy, seq, plen, micro_rows)
+                refs.append("eval_forward")
+            else:
+                refs.append("rollout_lp")
+            update_forward_mode(model, update_mode)
+            cur = chunked_logprobs(policy, seq, plen, micro_rows)
+            gaps.append((cur.double() - ref.double())[cmask])
+    model.train(was)
+    d = torch.cat(gaps) if gaps else torch.zeros(0, dtype=torch.float64)
+    n = int(d.numel())
+    if n == 0:
+        return {"ok": True, "tokens": 0, "note": "no real tokens"}
+    a = d.abs()
+    r = torch.exp(d)
+    vals = torch.stack([a.max(), a.mean(), ((r < 1 - eps) | (r > 1 + eps)).double().mean(),
+                        torch.isfinite(d).all().double()]).tolist()  # one host sync
+    rec = {"tokens": n, "max_abs": float(f"{vals[0]:.4g}"), "mean_abs": float(f"{vals[1]:.4g}"),
+           "outside_frac": round(vals[2], 6), "finite": bool(vals[3]), "eps": eps, "update_mode": update_mode,
+           "reference": sorted(set(refs)), "mean_abs_tol": mean_abs_tol, "outside_frac_tol": outside_frac_tol}
+    rec["ok"] = rec["finite"] and vals[1] <= mean_abs_tol and vals[2] <= outside_frac_tol
+    return rec
 
 
 def backward_group(policy, group, algo: str, clip_eps: float, kl_coef: float, n_groups: int,
@@ -703,6 +879,8 @@ def train(cfg: dict) -> dict:
     out = Path(cfg.get("out_dir", "out"))
     out.mkdir(parents=True, exist_ok=True)
     t = cfg["train"]
+    if t.get("save_trainable_dtype", "bfloat16") not in ("bfloat16", "float32"):
+        raise ValueError("train.save_trainable_dtype must be bfloat16 or float32")
     algo, k, max_new = t["algo"], int(t["k"]), int(t["max_new"])
     temperature = float(t["temperature"])
     if algo not in grpo.ALL_ALGOS:
@@ -714,12 +892,27 @@ def train(cfg: dict) -> dict:
         if t.get("tis_clip"):
             raise ValueError("objective_v1 uses the sampler ratio only as a mask; tis_clip would add IS weighting")
     tr_eps = float(t.get("tr_epsilon", grpo.TR_EPSILON))
+    update_mode = t.get("update_mode")  # None/auto: resolved from the model's modules once it is built
+    if update_mode not in (None, "auto", *UPDATE_MODES):
+        raise ValueError(f"train.update_mode must be one of {('auto',) + UPDATE_MODES}")
+    if update_mode == "eval" and t.get("dt"):
+        raise ValueError("train.update_mode eval is not for Deletion Tuning: its mask layers are soft only in train mode")
+    gate_cfg = t.get("logprob_gate")  # opt-in identical-weights check before the first update (logprob_gate)
+    if gate_cfg is True:
+        gate_cfg = {}
+    if gate_cfg not in (None, False) and not isinstance(gate_cfg, dict):
+        raise ValueError("train.logprob_gate must be true or a mapping {mean_abs_tol, outside_frac_tol, eps, prompts, max_new}")
+    if isinstance(gate_cfg, dict) and t.get("dt"):
+        raise ValueError("train.logprob_gate is not for Deletion Tuning: its soft (train) and hard (eval) masks differ by design")
+    gate_rec = None
     state_dir = Path(t["state_dir"]) if t.get("state_dir") else None
     state_every = int(t.get("state_every", t.get("eval_every", 10)))
     deadline = float(t["deadline_unix"]) if t.get("deadline_unix") is not None else None
     cohort_k = int(t.get("cohort_eval_k", 0))
     call_steps = int(t["max_steps_this_call"]) if t.get("max_steps_this_call") else None
     max_train_s = float(t["max_train_seconds"]) if t.get("max_train_seconds") is not None else None
+    time_sync = bool(t.get("time_sync", False)) and str(device).startswith("cuda")
+    clock = phase_clock(device if time_sync else None)
     sampler_kind = t.get("sampler") or ("hf_batch" if cfg["model"]["kind"] in ("hf", "tiny_olmoe") else "policy")
     if sampler_kind == "vllm" and cfg["model"].get("init_state"):
         raise ValueError("model.init_state is incompatible with the vLLM sampler; use a sampler backed by the trainer")
@@ -727,8 +920,30 @@ def train(cfg: dict) -> dict:
         # vLLM reports log-probabilities of the raw model distribution; they equal the sampling distribution only at
         # temperature 1 without truncation (rollout.py), and objective_v1 uses them as the ratio denominator.
         raise ValueError("objective_v1 with the vllm sampler needs temperature 1.0 (sampler ratio contract)")
-    if cfg["model"]["kind"] == "team5_adapter" and sampler_kind != "policy":
-        raise ValueError(f"sampler {sampler_kind} is not available for the G5 LanguageModel; use sampler: policy")
+    if cfg["model"]["kind"] == "team5_adapter" and sampler_kind not in ("policy", "g5_batch", "quant"):
+        raise ValueError(f"sampler {sampler_kind} is not available for the G5 LanguageModel; use sampler: policy or g5_batch")
+    quant_cfg = t.get("quant")
+    if (sampler_kind == "quant") != (quant_cfg is not None):
+        raise ValueError("train.sampler: quant and train.quant come together")
+    if quant_cfg is not None:
+        unknown = set(quant_cfg) - {"scheme", "max_k3", "guard"}
+        if unknown or quant_cfg.get("scheme") not in quant_rollout.SCHEMES:
+            raise ValueError(f"train.quant needs scheme (one of {quant_rollout.SCHEMES}) and optionally max_k3, guard; "
+                             f"got {quant_cfg}")
+        if temperature != 1.0:
+            raise ValueError("train.sampler quant needs temperature 1.0 (sampler ratio contract)")
+        if t.get("dt") or gate_cfg not in (None, False):
+            raise ValueError("train.sampler quant is not for Deletion Tuning or logprob_gate: the sampler differs by design")
+    max_k3 = float(quant_cfg["max_k3"]) if quant_cfg and quant_cfg.get("max_k3") is not None else None
+    quant_guard = bool(quant_cfg.get("guard", True)) if quant_cfg else False
+    check = None
+    if t.get("rollout_check") is not None:
+        if sampler_kind != "quant" or cfg["model"]["kind"] not in ("team5", "team5_adapter"):
+            raise ValueError("train.rollout_check needs sampler quant and a Team 5 model (model.kind team5 or "
+                             "team5_adapter): Team 9's scorer builds Team 5's model only")
+        check = rollout_check.RolloutCheck(t["rollout_check"])
+    if sampler_kind == "g5_batch" and cfg["model"]["kind"] != "team5_adapter":
+        raise ValueError("sampler g5_batch is for the G5 LanguageModel (model.kind team5_adapter)")
     pool = None
     if int(t.get("reward_pool", 0)) > 0:  # before any model loads: the workers must be forked from a small process
         if cfg["task"]["kind"] != "stdio":
@@ -754,6 +969,11 @@ def train(cfg: dict) -> dict:
     task = build_task(cfg["task"], tok, seed) if pool is None else build_task(cfg["task"], tok, seed, pool)
 
     model = policy.model
+    mode_rec = resolve_update_mode(update_mode, model, bool(t.get("dt")))
+    update_mode = mode_rec["resolved"]
+    print(json.dumps({"update_mode": mode_rec}), flush=True)
+    t = {**t, "update_mode": update_mode}  # the resolved mode is what state_identity sees (key only when != train)
+    cfg = {**cfg, "train": t}
     adapter = getattr(tok, "adapter_result", None)  # team5_adapter: one router/trainable set for everything below
     if adapter is not None:
         if t.get("trainable") or cfg.get("router_patterns") or t.get("router_trainable"):
@@ -778,6 +998,7 @@ def train(cfg: dict) -> dict:
     if adapter is not None and frozen != adapter.bundle.selection["router_names"]:
         raise RuntimeError(f"frozen routers {frozen} differ from the adapter's {adapter.bundle.selection['router_names']}")
     checksum_before = "dense model: no router" if dense else router.router_checksum(model, patterns)
+    bias_before = router.router_bias_checksum(model)
     dt_cfg, dtmask, dt_info = t.get("dt"), None, None
     if dt_cfg:  # Deletion Tuning as the RL method: the only trainable tensors are the mask logits
         if not v1 or adapter is not None or t.get("trainable"):
@@ -785,7 +1006,7 @@ def train(cfg: dict) -> dict:
         dtmask = load_dt()
         dt_total = int(dt_cfg.get("alpha_steps", int(t["steps"]) * int(t.get("ppo_epochs", 1))))
         dt_names = dtmask.convert(model, dtmask.TARGET_SETS[dt_cfg.get("targets", "gate")],
-                                  float(dt_cfg.get("alpha_start", 1000.0)), float(dt_cfg.get("alpha_end", 10000.0)),
+                                  float(dt_cfg.get("alpha_start", 100.0)), float(dt_cfg.get("alpha_end", 1000.0)),
                                   dt_total, seed=seed)
         n_cal = int(dt_cfg.get("calib_prompts", 64))
         cal = ({"input_ids": torch.tensor([p_], dtype=torch.long), "attention_mask": torch.ones(1, len(p_), dtype=torch.long)}
@@ -793,11 +1014,12 @@ def train(cfg: dict) -> dict:
         with policy.autocast():
             scores = dtmask.wanda_scores(model, cal, device)
         dt_info = {"targets": dt_cfg.get("targets", "gate"), "masked_layers": len(dt_names), "alpha_steps": dt_total,
-                   "alpha": [float(dt_cfg.get("alpha_start", 1000.0)), float(dt_cfg.get("alpha_end", 10000.0))],
+                   "alpha": [float(dt_cfg.get("alpha_start", 100.0)), float(dt_cfg.get("alpha_end", 1000.0))],
                    "lambda": float(dt_cfg.get("lambda", 1e-5)), "calib_prompts": min(n_cal, len(task.train)),
                    "wanda_prior": dtmask.apply_wanda_prior(model, scores, float(dt_cfg.get("eta", 1 / 2048)),
                                                            float(dt_cfg.get("prior_strength", 3.0))),
-                   "deletion_at_init": dtmask.deletion_stats(model), "official": dtmask.OFFICIAL}
+                   "deletion_at_init": dtmask.deletion_stats(model), "band_at_init": dtmask.band_stats(model),
+                   "official": dtmask.OFFICIAL}
         del scores
         model.eval()
     n_trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
@@ -837,17 +1059,46 @@ def train(cfg: dict) -> dict:
     def sync_named():  # what the sampler must hold after an update
         return dt_hard_weights(dtmask, model) if dt_cfg else trainable_named
     pad_id = tok.pad_token_id if tok is not None and tok.pad_token_id is not None else None
-    sampler = rollout.make_sampler(sampler_kind, policy, vllm, pad_id)
+    if sampler_kind == "quant":
+        sampler = quant_rollout.QuantRolloutSampler(policy, quant_cfg["scheme"], pad_id,
+                                                    router_patterns=() if dense else patterns)
+    else:
+        if sampler_kind == "g5_batch":
+            max_rows = {"max_rows": int(t.get("sampler_max_rows", 128))}
+        elif sampler_kind == "hf_batch":  # unset: one generate for every row, as before the option existed
+            max_rows = {"max_rows": int(t["sampler_max_rows"]) if t.get("sampler_max_rows") is not None else None}
+        else:
+            max_rows = {}
+        sampler = rollout.make_sampler(sampler_kind, policy, vllm, pad_id, **max_rows)
+    eval_sampler = getattr(sampler, "exact", sampler)  # a quantized sampler trains; the learner is what gets evaluated
     ref = None
     if float(t.get("kl_coef", 0)) > 0:
         ref = copy.deepcopy(policy)
         ref.model.requires_grad_(False)
         ref.model.eval()
     start_w = StartWeights(model)  # CPU copy of the trainable weights: weight-change check, and KL to start
-    opt = torch.optim.AdamW([p for _, p in trainable_named], lr=float(t["lr"]),
-                            weight_decay=float(t.get("weight_decay", 0.0)))
+    opt_kind = str(t.get("optimizer", "adamw"))
+    capstone_dir = str(HERE.parent / "capstone")
+    if capstone_dir not in sys.path:
+        sys.path.insert(0, capstone_dir)
+    import hybrid_optim as ho  # noqa: PLC0415  capstone/hybrid_optim.py
+    opt = ho.build_optimizer(
+        trainable_named,
+        kind=opt_kind,
+        lr=float(t["lr"]),
+        muon_lr=float(t.get("muon_lr", t["lr"])),
+        wd=float(t.get("weight_decay", 0.0)),
+        # RL's AdamW has always run torch's default betas; hybrid Muon's AdamW group takes 0.95, as Team 5's does
+        betas=(0.9, 0.999) if opt_kind == "adamw" else (0.9, 0.95),
+        dt_gate_optim=str(t.get("dt_gate_optim", "adamw")),
+        skip_zero_grad_muon=True,
+    )
+    if kz is not None:
+        raw_opt = opt.named[0][1] if len(opt.named) == 1 else opt
+        kz.check_optimizer(raw_opt)
     tis_clip = float(t["tis_clip"]) if t.get("tis_clip") else None
     micro_rows = int(t["micro_rows"]) if t.get("micro_rows") else None
+    set_head_checkpoint(policy, t)
     probe_w = UpdateProbe(trainable_named) if v1 else None
     dt_layer0 = dtmask.masked_layers(model)[0][1] if dt_cfg else None
     # DT logits far from zero are saturated (gradient far below Adam's eps), so most of them rightly do not move:
@@ -858,7 +1109,7 @@ def train(cfg: dict) -> dict:
     log_routing = bool(t.get("routing_log", False)) and bool(routing.router_modules(model))
     n_experts = getattr(getattr(model, "config", None), "num_experts", None)
     # Native sampling draws on the model's device, so its generator lives there; HF/vLLM keep host-side generators.
-    gen_device = device if sampler_kind == "policy" and not isinstance(policy, HFPolicy) else "cpu"
+    gen_device = device if sampler_kind in ("policy", "g5_batch", "quant") and not isinstance(policy, HFPolicy) else "cpu"
     gen = torch.Generator(device=gen_device).manual_seed(seed)
     order = list(range(len(task.train)))
     fixture_smoke = adapter is not None and adapter.status != "READY"
@@ -869,6 +1120,8 @@ def train(cfg: dict) -> dict:
     gen_cohort = torch.Generator(device=gen_device).manual_seed(seed + 3)  # train-cohort evaluation stream
     gen_extra = torch.Generator(device=gen_device).manual_seed(seed + 1)  # own stream: training stays as without it
     gens = {"gen": gen, "gen_extra": gen_extra, "gen_cohort": gen_cohort}
+    if quant_guard:  # own stream; only quant runs have it, so older states restore as before
+        gens["gen_quant"] = torch.Generator(device=gen_device).manual_seed(seed + 5)
     evals_path = out / "evals.jsonl"
     resumed, start_step, prior_s, cohort_ids = None, 0, 0.0, None
     if state_dir is not None:
@@ -877,6 +1130,9 @@ def train(cfg: dict) -> dict:
             keep_zero_identity=kz_identity,
         )
         resumed = load_state(state_dir, identity)
+    quant_stop = resumed.get("quant_stop") if resumed is not None else None  # a stop stays after a restart
+    if check is not None:
+        check.start(state_dir, int(resumed["step"]) if resumed is not None else 0)
     if resumed is not None:
         with torch.no_grad():
             for n_, p_ in trainable_named:
@@ -884,6 +1140,7 @@ def train(cfg: dict) -> dict:
         if kz is not None:
             kz.check("restored checkpoint")
         opt.load_state_dict(resumed["opt"])
+        opt.optim_seconds, opt.steps = 0.0, 0  # the summary's share is optimizer time over this invocation's time
         random.setstate(resumed["py_random"])
         torch.set_rng_state(resumed["torch_rng"])
         for name_, g_ in gens.items():
@@ -902,7 +1159,8 @@ def train(cfg: dict) -> dict:
     dt_prev = dtmask.keep_masks(model) if dt_cfg else None  # hard mask before the next update (gross flip counts)
     if resumed is not None:
         read_jsonl(metrics_path, start_step)  # drop rows of steps that will be redone
-    past_evals = read_jsonl(evals_path, start_step) if resumed is not None else []
+    past_evals = (read_jsonl(evals_path, start_step if resumed.get("evaluated") else start_step - 1)
+                  if resumed is not None else [])
     if resumed is None and evals_path.exists():
         evals_path.unlink()
     metrics_f = open(metrics_path, "a" if resumed is not None else "w")
@@ -916,20 +1174,32 @@ def train(cfg: dict) -> dict:
         elif r_["name"] == "train_cohort":
             cohort_scores[r_["step"]] = r_["scores"]
 
-    def write_state(step):
+    def write_state(step, evaluated=False):
+        # evaluated: the step's evaluations (which draw on gen) are done and logged; a state saved before them makes
+        # the resumed run drop and redo them, so the generators stay where an uninterrupted run has them
         payload = {"identity": identity, "step": step, "order": list(order), "cohort_ids": cohort_ids,
+                   "evaluated": evaluated,
                    "elapsed_s": prior_s + time.time() - start,
                    "trainable": {n_: p_.detach().to("cpu", copy=True) for n_, p_ in trainable_named},
                    "dt_steps": dtmask.masked_layers(model)[0][1].current_step if dt_cfg else None,
                    "opt": opt.state_dict(), "py_random": random.getstate(), "torch_rng": torch.get_rng_state(),
-                   "gens": {name_: g_.get_state() for name_, g_ in gens.items()}}
+                   "gens": {name_: g_.get_state() for name_, g_ in gens.items()},
+                   **({"quant_stop": quant_stop} if quant_stop else {})}
         rec_ = save_state(state_dir, step, payload)
         print(json.dumps({"state_saved": rec_}), flush=True)
         return rec_
 
+    def export_check(step):  # the weights as they are now, and the copy a rollout would use
+        t0_ = time.time()
+        copy_ = quant_rollout.quantized_copy(model, sampler.scheme, sampler.router_patterns)[0]
+        rollout_check.export(check.dir, step, None if check.control else model, copy_, sampler.scheme,
+                             adapter.bundle.spec if adapter is not None else policy.model_spec,
+                             adapter.manifest["tokenizer"]["sha256"] if adapter is not None else None)
+        return round(time.time() - t0_, 3)
+
     def cohort_eval(step):
         c0_ = time.time()
-        scores, rolls = evaluate(sampler, task, task.train, cohort_k, max_new, temperature, gen_cohort, reward_workers)
+        scores, rolls = evaluate(eval_sampler, task, task.train, cohort_k, max_new, temperature, gen_cohort, reward_workers)
         cohort_scores[step] = scores
         rec_ = {"name": "train_cohort", "step": step, "k": cohort_k, "problems": len(scores),
                 "prompt_order_sha256": prompt_order_sha256(task, task.train),
@@ -943,7 +1213,7 @@ def train(cfg: dict) -> dict:
     extra_evals: dict = {}
 
     def extra_eval(step):
-        scores, rolls = evaluate(sampler, task, task.heldout, eval_k, extra_max_new, temperature, gen_extra,
+        scores, rolls = evaluate(eval_sampler, task, task.heldout, eval_k, extra_max_new, temperature, gen_extra,
                                  reward_workers)
         extra_evals[step] = {"pass": sum(scores) / len(scores), "scores": scores,
                              **length_stats(rolls, extra_max_new, policy.eos_id)}
@@ -953,7 +1223,7 @@ def train(cfg: dict) -> dict:
     def log_heldout(step):
         c0_ = time.time()
         pop_reasons(task)  # start this evaluation's reason counts from zero
-        scores, rolls = evaluate(sampler, task, task.heldout, eval_k, max_new, temperature, gen, reward_workers)
+        scores, rolls = evaluate(eval_sampler, task, task.heldout, eval_k, max_new, temperature, gen, reward_workers)
         r = sum(scores) / len(scores)
         heldout_curve.append((step, r))
         heldout_scores[step] = scores
@@ -962,6 +1232,14 @@ def train(cfg: dict) -> dict:
                                   "prompt_order_sha256": prompt_order_sha256(task, task.heldout),
                                   "scores": scores, **extra, "reasons": pop_reasons(task),
                                   "seconds": round(time.time() - c0_, 1)})
+        if quant_guard:  # the same held-out prompts sampled by the quantized copy of the same weights
+            q0_ = time.time()
+            q_scores, _ = evaluate(sampler, task, task.heldout, eval_k, max_new, temperature, gens["gen_quant"],
+                                   reward_workers)
+            extra["heldout_reward_quant"] = sum(q_scores) / len(q_scores)
+            append_jsonl(evals_path, {"name": "heldout_quant", "step": step, "k": eval_k, "problems": len(q_scores),
+                                      "pass": extra["heldout_reward_quant"], "scores": q_scores,
+                                      "reasons": pop_reasons(task), "seconds": round(time.time() - q0_, 1)})
         if t.get("kl_to_start"):
             extra["kl_to_start"] = float(f"{kl_to_start(policy, start_w, rolls, task.heldout):.4g}")
         if log_routing:
@@ -992,6 +1270,28 @@ def train(cfg: dict) -> dict:
         (out / "vllm_sync_check.json").write_text(json.dumps(sync_check, indent=1))
         if sync_check.get("ok") is False:
             raise RuntimeError(f"vLLM weight sync does not work: {sync_check}")
+    if isinstance(gate_cfg, dict):
+        # Before the screen, so a failure costs no screen and no evaluation. Its own generator: the run's generators
+        # (gen, gen_cohort, gen_extra) are untouched. Runs again on a resume (any weights are identical to themselves).
+        c0 = time.time()
+        g_prompts = task.train[:int(gate_cfg.get("prompts", 1))]
+        g_new = min(max_new, int(gate_cfg.get("max_new", 256)))
+        g_rolls = sampler.sample(g_prompts, k, g_new, temperature, torch.Generator(device=gen_device).manual_seed(seed + 4))
+        gate_rec = logprob_gate(policy, model, [(r_.seq, r_.cmask, len(p_), r_.rollout_lp) for p_, r_ in zip(g_prompts, g_rolls)],
+                                update_mode, float(gate_cfg.get("eps", tr_eps)), micro_rows,
+                                float(gate_cfg.get("mean_abs_tol", GATE_MEAN_ABS_TOL)),
+                                float(gate_cfg.get("outside_frac_tol", GATE_OUTSIDE_FRAC_TOL)))
+        gate_rec.update(prompts=len(g_prompts), k=k, max_new=g_new, seconds=round(time.time() - c0, 3))
+        (out / "logprob_gate.json").write_text(json.dumps(gate_rec, indent=1))
+        print(json.dumps({"logprob_gate": gate_rec}), flush=True)
+        if not gate_rec["ok"]:
+            metrics_f.close()
+            raise RuntimeError(
+                f"logprob gate: at identical weights the update forward (mode {update_mode}) differs from the behaviour "
+                f"log-probs by mean {gate_rec['mean_abs']} nats (max {gate_rec['max_abs']}); {gate_rec['outside_frac']:.4g} "
+                f"of tokens leave the trust region (tolerances {gate_rec['mean_abs_tol']}, {gate_rec['outside_frac_tol']}). "
+                f"A train-only layer such as dropout is the usual cause: set train.update_mode: eval "
+                f"(rl_job_v1: --update-mode eval).")
     screen = t.get("screen")  # mixed-band selection on TRAIN prompts only; the held-out set is never filtered
     if resumed is not None and cohort_ids is not None:  # the cohort screened before the restart, in its saved order
         by_env = {env: list(key) for key, env in task._items.items()}
@@ -1022,13 +1322,15 @@ def train(cfg: dict) -> dict:
                  "mixed_ids": [i for i, c in zip(ids, passes) if 0 < c < k_s],
                  "sampled_tokens": s_tok, "rollout_s": round(s_time, 2), "score_s": round(time.time() - c0 - s_time, 2),
                  "reasons": pop_reasons(task), "reward_workers": reward_workers,
-                 **length_stats(s_rolls, max_new, policy.eos_id), **gpu_memory()}
+                 **length_stats(s_rolls, max_new, policy.eos_id), **gpu_memory(device)}
         (out / "screen.json").write_text(json.dumps(rec_s, indent=1))
         print(json.dumps({"screen": {k_: v for k_, v in rec_s.items() if k_ not in ("per_task", "mixed_ids")}}),
               flush=True)
-        if len(mixed) < need:
+        max_cut = screen.get("max_truncated")  # most samples at the cap: a stop-token or budget fault, not the model
+        cut_fault = max_cut is not None and rec_s["truncated"] > float(max_cut)
+        if cut_fault or len(mixed) < max(need, 1):  # min_mixed 0 with no mixed prompt would train on an empty list
             metrics_f.close()
-            summary = {"status": "NO_GO_MIXED_BAND", "algo": algo, "screen": {k_: v for k_, v in rec_s.items()
+            summary = {"status": "NO_GO_TRUNCATED" if cut_fault else "NO_GO_MIXED_BAND", "algo": algo, "screen": {k_: v for k_, v in rec_s.items()
                                                                               if k_ != "per_task"},
                        "seconds": round(time.time() - start, 1), "versions": versions()}
             (out / "summary.json").write_text(json.dumps(summary, indent=1))
@@ -1048,13 +1350,21 @@ def train(cfg: dict) -> dict:
         cohort_eval(0)
     if extra_max_new:
         extra_eval(0)
+    if state_dir is not None and start_step == 0 and not (resumed or {}).get("evaluated"):
+        write_state(0, evaluated=True)
     if state_dir is not None and start_step > 0 and start_step % int(t.get("eval_every", 10)) == 0:
+        redo = start_step not in heldout_scores or (cohort_k and start_step not in cohort_scores)
         if start_step not in heldout_scores:  # killed during this step's evaluation: measure it now
             log_heldout(start_step)
         if cohort_k and start_step not in cohort_scores:
             cohort_eval(start_step)
+        if redo and start_step < int(t["steps"]):
+            write_state(start_step, evaluated=True)
     steps_done, paused, last_step_s = start_step, False, 0.0
+    opt_sync = (lambda: torch.cuda.synchronize(device)) if time_sync else None  # so optim_step_s times the step itself
     for step in range(start_step + 1, int(t["steps"]) + 1):
+        if quant_stop:  # restored: no further training, only the final evaluation and summary
+            break
         if max_train_s is not None and step > 1 and time.time() - start > max_train_s:
             print(json.dumps({"stopped_early": f"max_train_seconds {max_train_s} reached before step {step}"}),
                   flush=True)
@@ -1068,11 +1378,16 @@ def train(cfg: dict) -> dict:
         times = {}
         random.shuffle(order)
         batch = [task.train[i] for i in order[: int(t["prompts_per_step"])]]
-        c0 = time.time()
+        c0 = clock()
         rolls = sampler.sample(batch, k, max_new, temperature, gen)
-        times["rollout"] = time.time() - c0
+        times["rollout"] = clock() - c0
+        quant_rec = {}
+        if quant_cfg is not None:  # of this step's training rollout (evaluations sample again later)
+            quant_rec = {"quant_scheme": quant_cfg["scheme"], "quant_refresh_s": round(sampler.last["refresh_s"], 4),
+                         **({"entropy": round(sampler.last["entropy"], 6)} if "entropy" in sampler.last else {})}
+        optim_s0 = opt.optim_seconds
         sampled_tokens = int(sum(int(r.cmask.sum()) for r in rolls))
-        c0 = time.time()
+        c0 = clock()
         groups, rewards_all, dropped, mism = [], [], 0, []
         scored = []
         sub_fn, subgroups = getattr(task, "subgroup_of", None), {}
@@ -1106,11 +1421,15 @@ def train(cfg: dict) -> dict:
                 rl_ = rewards.tolist()
                 kinds["singleton" if len(rl_) < 2 else "mixed" if max(rl_) != min(rl_) else
                       "all_one" if rl_[0] == 1.0 else "all_zero" if rl_[0] == 0.0 else "tied_other"] += 1
-        times["reward"] = time.time() - c0
+        times["reward"] = clock() - c0
         step_reasons = pop_reasons(task)
-        c0 = time.time()
+        c0 = clock()
         if dt_cfg:
             model.eval()  # hard mask: the engine-mismatch metric compares the same policy in both engines
+        if update_mode == "eval":
+            update_forward_mode(model, update_mode)  # old_lp in the same mode as the update and the sampler
+        elif update_mode == "train_quiet" and not dt_cfg:
+            update_forward_mode(model, update_mode)  # (with dt old_lp stays on the hard eval mask set just above)
         for p, r, adv in scored:
             if adv is None:
                 dropped += 1
@@ -1130,7 +1449,7 @@ def train(cfg: dict) -> dict:
                 groups.append((r.seq, r.cmask, adv.to(device), sampler_lp, old_lp if dt_cfg else None, len(p), None))
                 continue
             groups.append((r.seq, r.cmask, adv.to(device), old_lp, ref_lp, len(p), isw))
-        times["old_logprobs"] = time.time() - c0
+        times["old_logprobs"] = clock() - c0
         stats = {"clip_frac": 0.0, "ratio_mean": 1.0, "kl": 0.0}
         loss_val = 0.0
         step_flip = step_top1 = step_mass = None
@@ -1145,11 +1464,11 @@ def train(cfg: dict) -> dict:
             v1_rec = {"tr_epsilon": tr_eps, "group_kinds": dict(kinds), "tokens": n_tok,
                       "passes": int(sum(1 for x in rewards_all if x == 1.0)), "rollouts": len(rewards_all),
                       "ratio_source": ratio_src if groups else None, "optimizer_stepped": False}
-        c0 = time.time()
+        c0 = clock()
         if v1 and groups and n_tok > 0:
             if vllm is not None:
                 vllm.sleep()
-            model.train()
+            update_forward_mode(model, update_mode)  # default "train": model.train(), as before
             epochs = []
             for _ in range(int(t.get("ppo_epochs", 1))):
                 opt.zero_grad()
@@ -1164,12 +1483,12 @@ def train(cfg: dict) -> dict:
                 if dt_cfg and dt_info["lambda"] > 0:  # official regulariser, once per optimizer step
                     lam_t = dtmask.lambda_at(min(dt_layer0.current_step, dt_info["alpha_steps"]), dt_info["alpha_steps"],
                                              dt_info["lambda"])
-                    if lam_t > 0:
-                        (-lam_t * dtmask.regulariser(model)).backward()
+                    if lam_t > 0:  # same gradient as (-lam_t * regulariser).backward(), no graph (12 B/weight, bf16 W)
+                        dtmask.regulariser_backward_(model, lam_t)
                 grad_norm = float(torch.nn.utils.clip_grad_norm_([p for _, p in trainable_named],
                                                                  float(t.get("grad_clip", 1.0))))
                 probe_w.before()
-                opt.step()
+                opt.step(sync_fn=opt_sync)
                 if dt_cfg:
                     dtmask.step_all(model)
                 share, expected = probe_w.shares()
@@ -1213,7 +1532,7 @@ def train(cfg: dict) -> dict:
                 idx_before = routing.routing(policy, g[0], fmask)
             if vllm is not None:
                 vllm.sleep()
-            model.train()
+            update_forward_mode(model, update_mode)  # default "train": model.train(), as before
             for _ in range(int(t.get("ppo_epochs", 1))):
                 opt.zero_grad()
                 for g_ in groups:
@@ -1222,7 +1541,7 @@ def train(cfg: dict) -> dict:
                     loss_val += lv
                 grad_norm = float(torch.nn.utils.clip_grad_norm_([p for _, p in trainable_named],
                                                                  float(t.get("grad_clip", 1.0))))
-                opt.step()
+                opt.step(sync_fn=opt_sync)
             if log_routing:
                 idx_after = routing.routing(policy, g[0], fmask)
                 step_flip = routing.flip_rate(idx_before, idx_after)[0]
@@ -1231,7 +1550,7 @@ def train(cfg: dict) -> dict:
         if kz is not None and device.startswith("cuda"):
             # Attribute pending optimizer work to training before timing the mask scans.
             torch.cuda.synchronize(device)
-        times["train"] = time.time() - c0
+        times["train"] = clock() - c0
         kz_rec = {}
         if kz is not None:
             c0 = time.perf_counter()
@@ -1245,28 +1564,43 @@ def train(cfg: dict) -> dict:
                     kz.check(f"step {step}")
             kz_rec["zero_share"] = round(kz.zero_share(), 6)
             times["keep_zero_checks"] = time.perf_counter() - c0
-        c0 = time.time()
+        c0 = clock()
         sync_bytes = 0
         if vllm is not None:
             vllm.wake_up()
             if groups:
                 sync_bytes = vllm.sync(sync_named())
-        times["sync"] = time.time() - c0
+        times["sync"] = clock() - c0
         rec = {"step": step, "train_reward": sum(rewards_all) / len(rewards_all), "groups_used": len(groups),
                "groups_dropped": dropped, "loss": loss_val, **stats, **v1_rec, **kz_rec,
                "sampled_tokens": sampled_tokens,
                "rollout_tokens_per_s": round(sampled_tokens / max(times["rollout"], 1e-9), 1),
                "times_s": {k_: round(v, 3) for k_, v in times.items()}, "step_s": round(sum(times.values()), 3),
-               "sync_mb": round(sync_bytes / 2**20, 1), **gpu_memory(),
+               "sync_mb": round(sync_bytes / 2**20, 1), **gpu_memory(device), **({"times_synced": True} if time_sync else {}),
                "seconds": round(prior_s + time.time() - start, 1)}
         if step_reasons is not None:
             rec["reasons"] = step_reasons
         if subgroups:
             rec["subgroups"] = dict(sorted(subgroups.items()))
+        rec.update(quant_rec)
+        rec["optim_step_s"] = round(opt.optim_seconds - optim_s0, 4)
         last_step_s = rec["step_s"]
         if mism:
             rec["mismatch_k3"] = round(sum(x["k3"] for x in mism) / len(mism), 6)
             rec["mismatch_abs_logratio"] = round(sum(x["abs_logratio"] for x in mism) / len(mism), 6)
+        if max_k3 is not None and rec.get("mismatch_k3", 0.0) > max_k3:
+            quant_stop = {"after_step": step, "mismatch_k3": rec["mismatch_k3"], "max_k3": max_k3}
+        if check is not None:  # the weights as they are after this step's update
+            if check.due(step, int(t["steps"])) or quant_stop:
+                if quant_stop or step == int(t["steps"]) or check.has_room():
+                    rec["rollout_check_export_s"] = export_check(step)
+                    last_step_s += rec["rollout_check_export_s"]  # the deadline estimate must include it
+                else:
+                    rec["rollout_check_skipped"] = True
+            fields, worse = check.row(step)
+            rec.update(fields)
+            if worse and check.action == "stop" and not quant_stop:
+                quant_stop = {"after_step": step, "check_step": worse["step"], "worse": worse["worse"]}
         if step_flip is not None:
             rec["step_flip"] = round(step_flip, 4)
             rec["step_top1_flip"] = round(step_top1, 4)
@@ -1284,14 +1618,19 @@ def train(cfg: dict) -> dict:
             metrics_f.write(json.dumps(rec) + "\n")
             metrics_f.flush()
             os.fsync(metrics_f.fileno())
-            if due or step % state_every == 0:
+            if due or quant_stop or step % state_every == 0:
                 write_state(step)
             if due:
                 rec["heldout_reward"], _ = log_heldout(step)
                 if cohort_k:
                     cohort_eval(step)
+                if step < int(t["steps"]):
+                    write_state(step, evaluated=True)
         if cfg.get("verbose", True):
             print(json.dumps(rec), flush=True)
+        if quant_stop:
+            print(json.dumps({"stopped_early": quant_stop}), flush=True)
+            break
     metrics_f.close()
     planned_steps = int(t["steps"])
     if paused:  # out of time for this invocation: the state is on disk, the next call continues from it
@@ -1307,6 +1646,8 @@ def train(cfg: dict) -> dict:
         if steps_done not in heldout_scores:
             log_heldout(steps_done)
         t["steps"] = steps_done
+        if check is not None and not check.exported(steps_done):
+            export_check(steps_done)
     if state_dir is not None:  # finalize-only restart: a kill during the last evaluation loses nothing but it
         if steps_done not in heldout_scores:
             log_heldout(steps_done)
@@ -1318,11 +1659,17 @@ def train(cfg: dict) -> dict:
     if t.get("save_trainable"):
         path = Path(t["save_trainable"])
         path.parent.mkdir(parents=True, exist_ok=True)
-        torch.save({n: p_.detach().to(torch.bfloat16).cpu() for n, p_ in trainable_named}, path)
+        save_dtype = getattr(torch, t.get("save_trainable_dtype", "bfloat16"))
+        torch.save({n: p_.detach().to(save_dtype).cpu() for n, p_ in trainable_named}, path)
         saved_weights = {"path": str(path), "bytes": path.stat().st_size,
                          "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
 
     checksum_after = "dense model: no router" if dense else router.router_checksum(model, patterns)
+    router.clear_router_bias_load(model)
+    bias_after = router.router_bias_checksum(model)
+    # pass False also when the arm's config says a bias exists but no router_bias buffer is found (job BNP)
+    bias_rec = router.router_bias_record(model, bias_before, bias_after,
+                                         adapter.bundle.spec if adapter is not None else None)
     recs = [json.loads(line) for line in metrics_path.read_text().splitlines()]
     later = recs[1:] or recs  # step 1 includes warm-up (compilation, caches); report it separately
     last = max(heldout_scores)
@@ -1331,6 +1678,8 @@ def train(cfg: dict) -> dict:
                "fp32_master_params": n_fp32, "tis_clip": tis_clip,
                "router_params_frozen": frozen, "router_checksum_before": checksum_before,
                "router_checksum_after": checksum_after, "router_unchanged": checksum_before == checksum_after,
+               "router_bias_checksum": bias_after, "router_bias_unchanged": bias_rec["pass"],
+               "router_bias_check": bias_rec,
                "heldout_reward_start": h0, "heldout_reward_end": heldout_curve[-1][1], "heldout_curve": heldout_curve,
                "heldout_change": heldout.paired_bootstrap(heldout_scores[0], heldout_scores[last], seed=seed),
                "groups_used_total": sum(r["groups_used"] for r in recs),
@@ -1347,7 +1696,7 @@ def train(cfg: dict) -> dict:
                "seconds_per_step": round((time.time() - start) / max(int(t["steps"]), 1), 2),
                "peak_gpu_memory_gb": (round(torch.cuda.max_memory_allocated() / 2**30, 2)
                                       if device.startswith("cuda") else None),
-               **{f"end_{k_}": v for k_, v in gpu_memory().items()}, "versions": versions()}
+               **{f"end_{k_}": v for k_, v in gpu_memory(device).items()}, "versions": versions()}
     if any("mismatch_k3" in r for r in recs):
         ks = [r["mismatch_k3"] for r in recs if "mismatch_k3" in r]
         summary["mean_mismatch_k3"] = round(sum(ks) / len(ks), 6)
@@ -1361,6 +1710,28 @@ def train(cfg: dict) -> dict:
                                 "group_kinds_total": {k_: sum(r["group_kinds"][k_] for r in recs)
                                                       for k_ in recs[0]["group_kinds"]} if recs else {}}
     summary["saved_trainable_weights"] = saved_weights
+    if quant_cfg is not None:
+        summary["quant"] = {**sampler.summary(), "max_k3": max_k3, "guard": quant_guard, "stopped": quant_stop}
+        if quant_stop:
+            why = (f"mismatch_k3 {quant_stop['mismatch_k3']} above max_k3 {max_k3}" if "mismatch_k3" in quant_stop else
+                   f"rollout check of step {quant_stop['check_step']} is worse ({'; '.join(quant_stop['worse'])})")
+            summary.setdefault("failures", []).append(
+                f"quantized rollouts stopped after step {quant_stop['after_step']}: {why}")
+    if check is not None:
+        summary["rollout_check"] = check.summary(steps_done)
+        late = [v["step"] for v in summary["rollout_check"]["verdicts"] if v["verdict"] == "worse"]
+        if late and check.action == "stop" and not quant_stop:  # arrived after the last step
+            summary.setdefault("failures", []).append(f"rollout check worse at step(s) {late}")
+    summary["optimizer"] = opt.summary(max(time.time() - start, 1e-6))
+    if update_mode != "train":
+        summary["update_mode"] = update_mode
+    summary["update_mode_resolution"] = mode_rec
+    if not summary["router_bias_unchanged"]:  # recorded with every output; the callers fail the run after writing them
+        summary.setdefault("failures", []).append(
+            f"router_bias check failed: {bias_rec['reason']}" if bias_rec["expected"] and not bias_rec["buffers"] else
+            "router_bias changed during RL: something called update_router_bias(); the bias stays as delivered")
+    if gate_cfg not in (None, False):
+        summary["logprob_gate"] = gate_rec
     if init_state_info:
         summary["init_state"] = init_state_info
     if kz is not None:
@@ -1420,6 +1791,7 @@ def train(cfg: dict) -> dict:
         (out / "summary.json").write_text(json.dumps(summary, indent=1))
     if not summary["router_unchanged"] and not router_trainable:
         raise RuntimeError("router checksum changed during RL")
+
     return summary
 
 
@@ -1452,7 +1824,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"status": e.result.status, "reasons": e.result.reasons}))
         return 3
     print(json.dumps({k: v for k, v in s.items() if k != "heldout_curve"}))
-    return 0
+    return 4 if s.get("failures") else 0
 
 
 if __name__ == "__main__":
