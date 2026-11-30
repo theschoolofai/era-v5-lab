@@ -32,8 +32,9 @@ Kaggle run):
 - **Published lists:** none beats our own merges at the same size; released SuperBPE is English-only.
 - **Dictionary proposal, three sizes** (agreed with Rajiv: SuperBPE "names", 1 GB sample v0, ≤32 B; TSAI picks the
   size). Unseen units: share of held-out tokens whose unit never occurs in the list's own training text; #924 gives the
-  same against a smaller model text (1.1–4.1%). Files in the private Kaggle dataset `sohiyiy/g3-units-frozen`
-  (ask Soham for access); full sha256 in `results/design_units_*_frozen.json`.
+  same against a smaller model text (1.1–4.1%). Full sha256 of each file is in `results/design_units_*_frozen.json`
+  and `results/design_units_findings.md` (the record). The files are not hosted (built from the private
+  sample); Soham shares them on request, checked against these sha256 (TSAI, 29 Nov: same rule as fork releases).
 
 | Size | Ids | Fewer tokens than p1536 | Unseen units (held-out) | Logits per byte vs p1536 | Names kept whole | sha256 |
 |---|---:|---:|---:|---:|---:|---|
@@ -50,7 +51,7 @@ Kaggle run):
 |---|---|
 | Task 00 with KE2: Team 4 columns of the shared table (#924) | Rajiv + Swati (Team 4) |
 | Unit dictionary size: three sizes measured (above, #977; #924 on p1536 merges) | TSAI decides |
-| chat_format_check v2 on the release (embedded template, `apply_chat_template`, stop ids 130816/130822) | Sonu, PR by Mon 30 Nov |
+| chat_format_check v2 on the release (embedded template, `apply_chat_template`, stop ids 130816/130822) | **Done**: v2 #1071 (Sonu); v3 after G10's #1072, template re-embedded, 0 failed (Rajiv, 30 Nov) |
 
 ## Caveats
 

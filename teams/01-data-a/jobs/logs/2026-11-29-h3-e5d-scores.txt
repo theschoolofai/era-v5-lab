@@ -1,0 +1,107 @@
+H3 E5d scores (h3_e5d_labels.py, decision rules of 29 Nov) on the readers' answers, Sunday 29 November 2026 12:55 UTC
+on commit aba673dd, with this commit's h3_e5d_labels.py; Python 3.12.10, numpy 2.4.3, pyarrow 23.0.1, Darwin arm64, CPU
+cold start: out/e5d_scores did not exist
+
+Inputs: the E5d sheets from E5c and #666 (out/e5d_e5c, 2026-11-27-h3-e5d-e5c-sheets/) and the six answer files, two
+readers per sheet, as the readers sent them. Readers are named by role. The notes stay in out/.
+  key sha256:
+    sa-en  c46171c3a8a6d403451f380b28548442663b28e01a6737280fca8c2ad143bd5b
+    sa-hi  db8ef05ba4077603e84546c4cfa4429539e67d3cd44a54fb63fcb58213d10a51
+    hi-en  c4e3f1cc7bb8678e6a9553e70343b406f73ab3b65a5a0c08e70182619d94edf8
+  answer files sha256:
+    sa-en_reader1  0291cedb95d3d54449a74e58b820a620303a96671c1ff29b03723e9bc5d7295b
+    sa-en_reader2  8a17ad0ce876287a0fcc6de85681d5d97b08d2fc52a087eb3a8a2ca53065cee1
+    sa-hi_reader1  94c6e07d7bd124e6c15d0740814bd7e408c454db2bab7891a59aac03b1ab1f1c
+    sa-hi_reader2  e27500a397d9fc43e81d2b93a255d041755faffccacdd5c2b549574b69b7e665
+    hi-en_reader1  4f600b897a32b7a939f3d566ab403a4a72026555e2b71e34eedc4fb9be8e5245
+    hi-en_reader2  39959e330999e4c97f947f4b20402bbeb0d021b3ce422adf020ad5fce9be5b1a
+
+Rules: proposed 25 Nov, revised 29 Nov after the answers were read; not yet agreed. TSAI decides E5d's outcome at the
+gate after Gate 4. None of the revisions changes the outcome below.
+
+Tests:
+  python3 -B -m pytest teams/01-data-a/dedup/tests/test_h3_e5d_labels.py -q -rs -p no:cacheprovider  ->  29 passed in 1.52s
+
+Command:
+  { echo "start $(date -u +%Y-%m-%dT%H:%M:%SZ) commit $(git rev-parse --short HEAD) $(uname -m) $(python3 --version)"; \
+    /usr/bin/time -l python3 -I teams/01-data-a/dedup/h3_e5d_labels.py --sheets-out out/e5d_e5c \
+        --labels out/e5d_labels --out out/e5d_scores --removal-on hi-en; \
+    echo "exit $? end $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } 2>&1 | tee out/e5d_scores_run.log
+
+Outcome:
+  sa-en  report-only: too few translations to set a cut (0 agreed among 17 candidates). Both readers pass the reader
+         check; control sa-en-024 (expected not a translation) is contested, answered "yes" by both. Both readers
+         pass with or without it, so it is not read again.
+         Kappa 0.6253 (0.9 on yes or no only; -0.0462 on the candidates only)
+  sa-hi  report-only: reader 2 fails the reader check (sa-hi-010, the sheet's only known translation, answered "no"),
+         kappa 0.3429 is below 0.6, and too few translations to set a cut (1 agreed). Two LaBSE candidates that
+         qualify at E5c's settings are agreed not translations: sa-hi-002 (coverage 0.6667) and sa-hi-024
+  hi-en  removal stays on, as TSAI ruled on 27 Nov; E5d reports. Kappa 0.2373 is below 0.6 (0.6462 on yes or no only),
+         and too few translations to set a cut (1 agreed). hi-en-007, the only candidate that qualifies at E5c's
+         settings (coverage 0.6667), is agreed not a translation
+  No sheet has 5 agreed translations at or above any cut; LaBSE stays for both Sanskrit pairs.
+
+Speed: wall 0.57 s from a cold start (0.313 s inside the script), peak memory footprint 67 MB; 105 items, 6 answer
+files.
+CUDA sync check: not applicable, no torch.
+No Python loops over items: the loops run over the answer files, language pairs, readers, kinds of control, strata
+and encoders.
+e5d_scores.json and e5d_items.csv (IDs, scores and answers by role; no text, no names, no notes) are in
+2026-11-29-h3-e5d-scores/.
+
+Console log (out/e5d_scores_run.log, unedited):
+start 2026-11-29T12:55:18Z commit aba673dd arm64 Python 3.12.10
+sa-en: 32 items (17 candidates, 15 controls); readers in: sa-en_reader1, sa-en_reader2
+  sa-en_reader1: yes 6, no 23, unsure 3, blank 0, rows_absent 0
+  sa-en_reader2: yes 7, no 24, unsure 1, blank 0, rows_absent 0
+  agreement: 27 of 32 (0.8438), kappa 0.6253; on yes or no only 0.9; candidates only -0.0462
+  reader check: pass; sa-en_reader1 pass (wrong 1 of 7, to check 0, known translations answered yes 5 of 5); sa-en_reader2 pass (wrong 1 of 7, to check 0, known translations answered yes 5 of 5); contested: sa-en-024
+  candidates: yes 0, no 13, split 1, unsure 3, missing 0
+  labse: 16 drawn for it; yes 0, no 12; highest no 0.5 (sa-en-006); cut none
+  bge-m3: 1 drawn for it; yes 0, no 1; highest no 0.3333 (sa-en-013); cut none
+  outcome: report-only (encoder labse, cut None)
+    - too few translations to set a cut: no cut has 5 agreed translations and no agreed 'no' at or above it (agreed translations drawn for labse 0, bge-m3 0)
+sa-hi: 46 items (35 candidates, 11 controls); readers in: sa-hi_reader1, sa-hi_reader2
+  sa-hi_reader1: yes 5, no 40, unsure 1, blank 0, rows_absent 0
+  sa-hi_reader2: yes 1, no 44, unsure 1, blank 0, rows_absent 0
+  agreement: 41 of 46 (0.8913), kappa 0.3429; on yes or no only 0.3774; candidates only 0.3913
+  reader check: fail; sa-hi_reader1 pass (wrong 0 of 2, to check 0, known translations answered yes 1 of 1); sa-hi_reader2 fail (wrong 1 of 2, to check 0, known translations answered yes 0 of 1)
+  candidates: yes 1, no 30, split 2, unsure 2, missing 0
+  labse: 23 drawn for it; yes 1, no 21; highest no 0.6667 (sa-hi-002); cut none
+  bge-m3: 12 drawn for it; yes 0, no 9; highest no 0.5 (sa-hi-004); cut none
+  qualify at E5c's settings (labse) but not translations: sa-hi-002, sa-hi-024
+  outcome: report-only (encoder labse, cut None)
+    - reader check failed (sa-hi_reader2): the backup reads the sheet, or the pair stays report-only
+    - kappa 0.3429 below 0.6
+    - too few translations to set a cut: no cut has 5 agreed translations and no agreed 'no' at or above it (agreed translations drawn for labse 1, bge-m3 0)
+hi-en: 27 items (27 candidates, 0 controls); readers in: hi-en_reader1, hi-en_reader2
+  hi-en_reader1: yes 1, no 22, unsure 4, blank 0, rows_absent 0
+  hi-en_reader2: yes 2, no 25, unsure 0, blank 0, rows_absent 0
+  agreement: 22 of 27 (0.8148), kappa 0.2373; on yes or no only 0.6462; candidates only 0.2373
+  reader check: not applicable
+  candidates: yes 1, no 21, split 1, unsure 4, missing 0
+  labse: 27 drawn for it; yes 1, no 21; highest no 0.6667 (hi-en-007); cut none
+  qualify at E5c's settings (labse) but not translations: hi-en-007
+  outcome: removal stays on, as TSAI ruled; E5d reports (encoder labse, cut None)
+    - kappa 0.2373 below 0.6
+    - too few translations to set a cut: no cut has 5 agreed translations and no agreed 'no' at or above it (agreed translations drawn for labse 1)
+e5d scores: complete (0.313 s); out/e5d_scores
+        0.57 real         0.44 user         0.09 sys
+           107986944  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               12685  page reclaims
+                  29  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  15  voluntary context switches
+                3734  involuntary context switches
+          3139533987  instructions retired
+          1170617909  cycles elapsed
+            66880376  peak memory footprint
+exit 0 end 2026-11-29T12:55:19Z

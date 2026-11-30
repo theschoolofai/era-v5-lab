@@ -1,0 +1,607 @@
+{
+  "passed": false,
+  "settings": {
+    "levels": [
+      "doc_id",
+      "tokens",
+      "h1"
+    ],
+    "key": "blake2b, 16 bytes",
+    "h1_normalize_id": "g1-spec-v1",
+    "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+    "code_sha256": "d7168d62ded5f3d07cff4af7d38f8d1b337624241b3836ac4f017e2ac7efa81f"
+  },
+  "sets": {
+    "validation": {
+      "shard_list_sha256": "755d252a57e1118a6d596f1e2d44f46fbbd49ac0dc71444608923b78ba379f61",
+      "shards": 38,
+      "docs": 3266,
+      "tokens": 2974658,
+      "dataset_versions": [
+        "corpus-v1"
+      ]
+    },
+    "train": {
+      "shard_list_sha256": "8e8c742ae9d9bc549b07eb84a3120a79b905e2f112b7255b22a13e55f18c8425",
+      "shards": 39,
+      "docs": 3783,
+      "tokens": 3917586,
+      "dataset_versions": [
+        "corpus-v1"
+      ]
+    }
+  },
+  "leaks": {
+    "pairs": 95,
+    "validation_docs": 95,
+    "train_docs": 95,
+    "by_level": {
+      "doc_id": {
+        "pairs": 95,
+        "validation_docs": 95,
+        "train_docs": 95
+      },
+      "tokens": {
+        "pairs": 95,
+        "validation_docs": 95,
+        "train_docs": 95
+      },
+      "h1": {
+        "pairs": 95,
+        "validation_docs": 95,
+        "train_docs": 95
+      }
+    }
+  },
+  "validation_docs_sharing_a_key": {
+    "doc_id": 0,
+    "tokens": 0,
+    "h1": 0
+  },
+  "empty_h1_keys": {
+    "validation": 0,
+    "train": 0
+  },
+  "hash_collisions": 0,
+  "shards": {
+    "cadj-commits-train-000000": {
+      "set": "train",
+      "payload_sha256": "a8d1b48b1d0c6c626a6e4e8d4f3cd4ce530b213cdf703e76d4ff2be6e5455a4e",
+      "dataset_version": "corpus-v1",
+      "docs": 93,
+      "tokens": 41263
+    },
+    "cadj-commits-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "3b34e0ab7e5512591ca8911cf6ce4a5fc4a5bb1e00e1a62523cad82e5547084c",
+      "dataset_version": "corpus-v1",
+      "docs": 94,
+      "tokens": 42623
+    },
+    "cadj-notebooks-train-000000": {
+      "set": "train",
+      "payload_sha256": "84624d6ffd646981ddce989325d9295a1ecaf5be9cf31070233eab8ab04f0a2e",
+      "dataset_version": "corpus-v1",
+      "docs": 99,
+      "tokens": 193019
+    },
+    "cadj-notebooks-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "5e612c4d902c6504ea84afd5de37481c177baa4e7f90ef8b9402f8c13b19c4c7",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 217541
+    },
+    "cadj-stackexchange-train-000000": {
+      "set": "train",
+      "payload_sha256": "6be7ee8afe760ac3d5abf27ee5436473595c3ad720987b74f3acc23e404c59d0",
+      "dataset_version": "corpus-v1",
+      "docs": 99,
+      "tokens": 93962
+    },
+    "cadj-stackexchange-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "f4bbe8c6344151999410ad3b09d2ce2d6438d58644fb59993a9375db71a38942",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 88100
+    },
+    "code-cpp-train-000000": {
+      "set": "train",
+      "payload_sha256": "1413202104b130469f839e2d9fb31a3aeb6c4e40fa7d9b77c6d0f53d18840ed7",
+      "dataset_version": "corpus-v1",
+      "docs": 99,
+      "tokens": 211794
+    },
+    "code-cpp-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "d36505d5a8e2f84e5ad033d2180432eac2c379e3cc03d604837b283dcb9b25e8",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 164238
+    },
+    "code-go-train-000000": {
+      "set": "train",
+      "payload_sha256": "13cd4e252f1ca07d7fe7fd254016fc7a7745cbdc1853bf35b6a95343bbf05e05",
+      "dataset_version": "corpus-v1",
+      "docs": 87,
+      "tokens": 87823
+    },
+    "code-go-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "e8027de388101047ac1bf4368afd5c51d1f3e857e9587b63b9ba688aea0bb920",
+      "dataset_version": "corpus-v1",
+      "docs": 94,
+      "tokens": 84202
+    },
+    "code-java-train-000000": {
+      "set": "train",
+      "payload_sha256": "066a645ea48f91575272d6876215805529bc9cffdec9f1985e3b6bf7e73d14c1",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 79119
+    },
+    "code-java-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "e66188820234fa0225fb4d622bfe9050d7c3a3a12ea1eaeeb03b79a75822abf7",
+      "dataset_version": "corpus-v1",
+      "docs": 97,
+      "tokens": 76839
+    },
+    "code-js-ts-train-000000": {
+      "set": "train",
+      "payload_sha256": "eca6081b67c77cbb83ff570fc868ba697c4e9ae8cee39524b17dcf151ebb0acd",
+      "dataset_version": "corpus-v1",
+      "docs": 96,
+      "tokens": 56718
+    },
+    "code-js-ts-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "19ceb70530c5678895d1d14d13f271b03d31fbe0374318688a196a0c294ffeae",
+      "dataset_version": "corpus-v1",
+      "docs": 94,
+      "tokens": 48830
+    },
+    "code-python-train-000000": {
+      "set": "train",
+      "payload_sha256": "294db314d40b9cb2dca716a17ca079051a399b291a6f81b936e35bfcd440c364",
+      "dataset_version": "corpus-v1",
+      "docs": 95,
+      "tokens": 116132
+    },
+    "code-python-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "bd7fe77346a5f33a19b7681467921ee8eea8f18cfea6b00badfc13b89fbb6049",
+      "dataset_version": "corpus-v1",
+      "docs": 98,
+      "tokens": 109511
+    },
+    "code-rust-train-000000": {
+      "set": "train",
+      "payload_sha256": "cfcc43716725e63e9fb638fb3f5f8fd4bf491ca6d1210e7881be573bd1236967",
+      "dataset_version": "corpus-v1",
+      "docs": 96,
+      "tokens": 154647
+    },
+    "code-rust-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "d946898b0b53b51d27ca6ddb39249bdf7b00a65828a8800e7f26cd5af10e4872",
+      "dataset_version": "corpus-v1",
+      "docs": 98,
+      "tokens": 177108
+    },
+    "en-dclm-train-000000": {
+      "set": "train",
+      "payload_sha256": "f9f6509edca611a7df51e07368bbacb7be011fe15b17de658e5193cb1bc0749a",
+      "dataset_version": "corpus-v1",
+      "docs": 99,
+      "tokens": 176635
+    },
+    "en-dclm-train-900000": {
+      "set": "train",
+      "payload_sha256": "4243d82d99e496076fe647818ef9d26d61f96d89ade6265e09bd93faf5ff4972",
+      "dataset_version": "corpus-v1",
+      "docs": 95,
+      "tokens": 92925
+    },
+    "en-dclm-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "4243d82d99e496076fe647818ef9d26d61f96d89ade6265e09bd93faf5ff4972",
+      "dataset_version": "corpus-v1",
+      "docs": 95,
+      "tokens": 92925
+    },
+    "en-fineweb-edu-train-000000": {
+      "set": "train",
+      "payload_sha256": "3736a06be19ff9684f5c2effeb328f03b1aa7668eb52e7dcc1b25e8959cf294a",
+      "dataset_version": "corpus-v1",
+      "docs": 99,
+      "tokens": 79997
+    },
+    "en-fineweb-edu-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "1c56edc32de432487b5ee4397f80a681a6fe542484743d199f5c9d6310354043",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 103526
+    },
+    "en-nemotroncc-synth-train-000000": {
+      "set": "train",
+      "payload_sha256": "156f5cc2e460db2867951b0962e2279ff2a6cf492d232a803b3cc74aefcf504f",
+      "dataset_version": "corpus-v1",
+      "docs": 98,
+      "tokens": 30211
+    },
+    "en-nemotroncc-synth-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "eb9eaba08b001a2155b0708eaeb0fa163590f8b6ba177a1c7a6c188c2367959b",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 35432
+    },
+    "en-nemotroncc-train-000000": {
+      "set": "train",
+      "payload_sha256": "b477d2109bdbfb8b19b5b46ae079238bb364a5cb443d5a61665d68c363ab0206",
+      "dataset_version": "corpus-v1",
+      "docs": 95,
+      "tokens": 53706
+    },
+    "en-nemotroncc-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "de679528cf158f6f327266c4ceccd27ff75aa4694cd01f5579712da06c9e17db",
+      "dataset_version": "corpus-v1",
+      "docs": 92,
+      "tokens": 62566
+    },
+    "ind-bn-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "98afa9fe9f819fa177992a7039c4242dc454a50504c993ce0cb52a4ec815bfe1",
+      "dataset_version": "corpus-v1",
+      "docs": 96,
+      "tokens": 54421
+    },
+    "ind-bn-fw2-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "9fc4e7d1bd480ba3aa769e9c03f33ce9c2356b6d3b1cdcd8d1372265325af827",
+      "dataset_version": "corpus-v1",
+      "docs": 94,
+      "tokens": 74051
+    },
+    "ind-bn-sangraha-v-train-000000": {
+      "set": "train",
+      "payload_sha256": "8d2e7a9898daebb7f48797caa7735ba8e68962bee7e7f2ab90c5b49c0a25ad0a",
+      "dataset_version": "corpus-v1",
+      "docs": 96,
+      "tokens": 68221
+    },
+    "ind-bn-sangraha-v-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "1c72e95b03225476e91153727cf062bff7ab4f0c34e4680d355842bcc0c3630b",
+      "dataset_version": "corpus-v1",
+      "docs": 99,
+      "tokens": 94454
+    },
+    "ind-gu-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "c4191845d3dbf8b289c97973f4d8815cdcac5169af7606320e4e54fd108dfeaf",
+      "dataset_version": "corpus-v1",
+      "docs": 98,
+      "tokens": 54672
+    },
+    "ind-gu-fw2-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "eadc737e22d5f8750c2fbac024e907a8a877766c1c071acbee397c69819be6e6",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 67069
+    },
+    "ind-hi-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "25a3c5401165e2de04885dc66fd193e3219b064cf57781edd6377d2cad616e21",
+      "dataset_version": "corpus-v1",
+      "docs": 96,
+      "tokens": 63886
+    },
+    "ind-hi-fw2-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "e05641e4b334c37e9c1b2a86e1d77afd1771ca5a61b6f13a6d14e6e91986c618",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 66659
+    },
+    "ind-hi-hplt-train-000000": {
+      "set": "train",
+      "payload_sha256": "540b2d117703e1270077ca165e6a0f4cfc424538ee489a2623c94c28caf8e3eb",
+      "dataset_version": "corpus-v1",
+      "docs": 98,
+      "tokens": 79364
+    },
+    "ind-hi-hplt-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "08cb8e2b5a14a912244923f7462155d85e164a0508fbe44fa2214e1914626524",
+      "dataset_version": "corpus-v1",
+      "docs": 92,
+      "tokens": 90554
+    },
+    "ind-hi-indiccorp-train-000000": {
+      "set": "train",
+      "payload_sha256": "a007251662df139925440f47e716b39e6214a652be1dff5b53c32ea17ddb66a0",
+      "dataset_version": "corpus-v1",
+      "docs": 99,
+      "tokens": 7965
+    },
+    "ind-hi-indiccorp-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "ddfb98cbf8680ee8ea6a76c51a4f0c4a045876bfe30bf3275843a11fc1e57e6a",
+      "dataset_version": "corpus-v1",
+      "docs": 99,
+      "tokens": 7137
+    },
+    "ind-hi-sangraha-s-train-000000": {
+      "set": "train",
+      "payload_sha256": "8b70734d08c52a5f8c9cf1d38feb459dc2c9a9e759a68ac8673d98c1cc7f1372",
+      "dataset_version": "corpus-v1",
+      "docs": 95,
+      "tokens": 56969
+    },
+    "ind-hi-sangraha-s-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "c48725a7aacd88fe788aefc362105fe167bdf3ef8748db42557e6ce28a85a0f0",
+      "dataset_version": "corpus-v1",
+      "docs": 75,
+      "tokens": 62473
+    },
+    "ind-hi-sangraha-v-train-000000": {
+      "set": "train",
+      "payload_sha256": "2c9b761e353f7c64395a8511f3c8dc271961bd82bc84dc7a5f02196ed1c095fa",
+      "dataset_version": "corpus-v1",
+      "docs": 98,
+      "tokens": 52113
+    },
+    "ind-hi-sangraha-v-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "49395e17c592ae70dea30cc7948a7d04ebc097d3b3e10fcc833cc0c75cfc3bcb",
+      "dataset_version": "corpus-v1",
+      "docs": 99,
+      "tokens": 51395
+    },
+    "ind-kn-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "e87893f2f6d4f2f395335b450ce2131d381efb2fbfe44df5efac64d987856dd8",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 60847
+    },
+    "ind-kn-fw2-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "f483839e816fef1befb65bf8feff2ef97950d25d7c5beeabc16b43dac1aa12e7",
+      "dataset_version": "corpus-v1",
+      "docs": 81,
+      "tokens": 49532
+    },
+    "ind-kn-sangraha-s-train-000000": {
+      "set": "train",
+      "payload_sha256": "03e38ebc7c6f9675e5be1aa461997a1d09129851d1fe4a50402051a2b740b979",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 97867
+    },
+    "ind-kn-sangraha-s-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "645a2314179da758e75e4fe2f2b228d4ae758865799a3b118ee70f1e76dabda0",
+      "dataset_version": "corpus-v1",
+      "docs": 53,
+      "tokens": 49210
+    },
+    "ind-kn-sangraha-v-train-000000": {
+      "set": "train",
+      "payload_sha256": "acdee06f7f450f1e295df612312760493c1d416f7f11805f406735641c39c669",
+      "dataset_version": "corpus-v1",
+      "docs": 98,
+      "tokens": 68040
+    },
+    "ind-kn-sangraha-v-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "748a484eb00f8f21a6f2d33e3672079786198c253015502eccbf9cdc4fdb0ac5",
+      "dataset_version": "corpus-v1",
+      "docs": 87,
+      "tokens": 44146
+    },
+    "ind-ml-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "f0f428a1ef1d903d19dcc89e7ffe2848ffe71e19f1bb45dd3a3cbe2c02b56ede",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 70528
+    },
+    "ind-ml-fw2-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "46e5746385e91da828246f054102ff7bfa32a94a2863c16405a90766d8827226",
+      "dataset_version": "corpus-v1",
+      "docs": 99,
+      "tokens": 63516
+    },
+    "ind-mr-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "2613cdc619df27ed546194665bc68f9254dd448730fd4a94d3d78bb2411b0709",
+      "dataset_version": "corpus-v1",
+      "docs": 99,
+      "tokens": 63740
+    },
+    "ind-mr-fw2-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "f4eb2aa1fb409eec02ea028c37c792ace8b8661714ad6dcd08791587bc714699",
+      "dataset_version": "corpus-v1",
+      "docs": 94,
+      "tokens": 51528
+    },
+    "ind-mr-sangraha-v-train-000000": {
+      "set": "train",
+      "payload_sha256": "031e8ad47153447e90d234a7805e996fccddc656234693e6baa33f8c69a80a82",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 61665
+    },
+    "ind-mr-sangraha-v-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "575a7c7fe67998c7ceeb4ed522801ac4548f143408613b877f9e797f8489e275",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 58874
+    },
+    "ind-or-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "8623ee073f49a45fe8b6b39d370b4a83f1cc41d352143e776ff0a008bc8f40de",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 43606
+    },
+    "ind-or-fw2-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "064f9300ffb32b63da4a9d05f00736d3622f4c0943fd20cd027888b57c445942",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 45903
+    },
+    "ind-sa-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "3a1edb260bcb250cf0d8ae2e559900254f84a9728d9f1c3558fc091b0c9220f7",
+      "dataset_version": "corpus-v1",
+      "docs": 96,
+      "tokens": 261002
+    },
+    "ind-sa-fw2-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "35731bcc091f75dee122f69c9c81755fac61e4f775ee8c36998549d1311b8245",
+      "dataset_version": "corpus-v1",
+      "docs": 54,
+      "tokens": 124041
+    },
+    "ind-ta-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "2748fa80ca0a7d0f14ef32593bfac28fbaee6c8ef9505d697180d1262f1cc20a",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 65274
+    },
+    "ind-ta-fw2-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "ce929de91aa138de03e4a593bbf4788fd570575aa1274eed3c4b1a686488b01a",
+      "dataset_version": "corpus-v1",
+      "docs": 58,
+      "tokens": 35877
+    },
+    "ind-ta-sangraha-s-train-000000": {
+      "set": "train",
+      "payload_sha256": "363019cfa7c9e34dd1809e05ec9c6dcaf7ee72a47e3e0cbf18a8d3fd2b10fa44",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 71105
+    },
+    "ind-ta-sangraha-s-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "317b23932fcb7670e7e57c2129a69177b00f94fef472e0076db7c54bdb8e0082",
+      "dataset_version": "corpus-v1",
+      "docs": 36,
+      "tokens": 59579
+    },
+    "ind-ta-sangraha-v-train-000000": {
+      "set": "train",
+      "payload_sha256": "fe03ef1af044ce6a4cee7a7edc836fc981302dd43a889f501e42582dc966fdba",
+      "dataset_version": "corpus-v1",
+      "docs": 99,
+      "tokens": 60212
+    },
+    "ind-ta-sangraha-v-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "2b0a0afef05803cf0fb8d9a0435cbb6bc50da38817e85d586e84fe7dc5aa7421",
+      "dataset_version": "corpus-v1",
+      "docs": 65,
+      "tokens": 41216
+    },
+    "ind-te-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "f1fb43ce1029188d106c2df407c8f1799a9f2a28e0ff1dc5ef825144f33c6f59",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 96629
+    },
+    "ind-te-fw2-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "8e838b0f401aad40e4ceb5cf68c2c75f9a6e9d55fe34261109eddd42e8028788",
+      "dataset_version": "corpus-v1",
+      "docs": 56,
+      "tokens": 39868
+    },
+    "ind-te-sangraha-s-train-000000": {
+      "set": "train",
+      "payload_sha256": "a51df51db806978eaf04ec5351ca6c4a77e0c4c27dabebc91eab1237a3391877",
+      "dataset_version": "corpus-v1",
+      "docs": 94,
+      "tokens": 99132
+    },
+    "ind-te-sangraha-s-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "b4261552b0e061e41fe751bbc99d55a88531e4f90bee7078157f944a5f0ce2de",
+      "dataset_version": "corpus-v1",
+      "docs": 44,
+      "tokens": 32140
+    },
+    "ind-te-sangraha-v-train-000000": {
+      "set": "train",
+      "payload_sha256": "6f0fd5645273533b31e721af7c5d674058503b79c433697be9cb2aba57682b14",
+      "dataset_version": "corpus-v1",
+      "docs": 100,
+      "tokens": 55688
+    },
+    "ind-te-sangraha-v-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "21dc049e071e9b9387c57f9cbcb349158a4a61465385547ac64784b00c09ac86",
+      "dataset_version": "corpus-v1",
+      "docs": 83,
+      "tokens": 46819
+    },
+    "math-finemath-train-000000": {
+      "set": "train",
+      "payload_sha256": "10bc3358af8cf6e26c521d9ba338eba7b4948d3e8dace8e8814d9e18da1c62fa",
+      "dataset_version": "corpus-v1",
+      "docs": 94,
+      "tokens": 105779
+    },
+    "math-finemath-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "720687d90e988bc7f85a0cb7f97e6deee84adb7aa75f74428f82b20a00c54bae",
+      "dataset_version": "corpus-v1",
+      "docs": 90,
+      "tokens": 104770
+    },
+    "math-megamath-train-000000": {
+      "set": "train",
+      "payload_sha256": "4f4db417ff2f961f71e00aed9fee3e09e40c7f09f977078f75f0489d9e17117a",
+      "dataset_version": "corpus-v1",
+      "docs": 80,
+      "tokens": 106225
+    },
+    "math-megamath-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "48399d1191d4c580a5c1c97a191b2fe02c7a4aa9ad096f377f1f4ae196065df7",
+      "dataset_version": "corpus-v1",
+      "docs": 86,
+      "tokens": 110501
+    },
+    "sci-finepdfs-train-000000": {
+      "set": "train",
+      "payload_sha256": "062498fcd401f8358c669dab8ab2e24d40f1cbec211010aee3363c3e6f4cf595",
+      "dataset_version": "corpus-v1",
+      "docs": 97,
+      "tokens": 624685
+    },
+    "sci-finepdfs-validation-000000": {
+      "set": "validation",
+      "payload_sha256": "8206fba2c7c188047bee5c9e3dfbf7d7d082cda75c1f1d0743e9075f48b2fc60",
+      "dataset_version": "corpus-v1",
+      "docs": 60,
+      "tokens": 199905
+    }
+  }
+}

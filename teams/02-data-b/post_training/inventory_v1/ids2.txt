@@ -1,0 +1,87 @@
+# core, multi-language
+CohereLabs/aya_dataset
+CohereLabs/aya_collection
+CohereLabs/aya_collection_language_split
+ai4bharat/indic-instruct-data-v0.1
+ai4bharat/indic-align
+microsoft/Updesh_beta
+ai4bharat/Indic-Rag-Suite
+CohereLabs/dolly-machine-translated-v2
+CohereLabs/tiny-aya-l2-thinker-multilingual-reasoning
+SandLogicTechnologies/Indic_Chat_Dataset
+LingoIITGN/PI-Indic-Align
+QCRI/MultiNativQA
+oss-codes/Coding-Conversational-Dataset-Indic
+# math / code / eval
+juletxara/mgsm
+ai4bharat/indic-gsm8k
+sarvamai/gsm8k-indic
+ai4bharat/indic-math-500
+ai4bharat/indic-mbpp
+ai4bharat/indic-humaneval
+ai4bharat/indic-jee-bench
+ai4bharat/indic-aime-2026
+ai4bharat/indic-frontier-math
+ai4bharat/MILU
+ai4bharat/IndicQA
+ai4bharat/IndicSentiment
+Divyanshu/indicxnli
+ai4bharat/IndicXNLI-Translated
+CohereLabs/global-mgsm
+Mathoctopus/GSM8KInstruct_Parallel
+Emulated-Inc/multilingual-grade-school-math-training-pool
+ai4bharat/BPCC
+ai4bharat/IndicIFEval
+# te
+Telugu-LLM-Labs/telugu_alpaca_yahma_cleaned_filtered_romanized
+Telugu-LLM-Labs/telugu_teknium_GPTeacher_general_instruct_filtered_romanized
+Telugu-LLM-Labs/marathi_alpaca_yahma_cleaned_filtered
+Telugu-LLM-Labs/assamese_alpaca_yahma_cleaned_filtered
+narendarcodes/Telugu-MultiTask-Instruct-77K
+SuryaKrishna02/aya-telugu-news-articles
+InfoBayAI/Telugu-Non-STEM-Textbook-Dataset
+1024m/chemistry-multimodal-exams-telugu
+saillab/alpaca-telugu-cleaned
+# ta
+abhinand/tamil-alpaca
+Vishal0407/GSM8K_TAMIL
+snegha24/Tamil_tnpscExam
+TokenBender/Tamil_chat_dataset
+# kn
+Cognitive-Lab/Kannada-Instruct-dataset
+Tensoic/airoboros-3.2_kn
+Tensoic/gpt-teacher_kn
+projectbaraat/kannada-instruct-data-v0.1
+anirudhlakhotia/kannada-math-qa
+InfoBayAI/Kannada-STEM-Textbook-Dataset
+# mr
+smallstepai/marathi-instruction-tuning-alpaca
+amitagh/marathi-orca-v05
+l3cube-pune/indic-squad
+sohamnilvaze/marathi_reasoning_benchmark
+# gu
+thejagstudio/global-gujarati-instruct-tune
+Tensoic/Alpaca-Gujarati
+Tensoic/GPTeacher-Gujarati
+# ml
+VishnuPJ/Alpaca_Instruct_Malayalam
+Tensoic/GPTeacher-Malayalam
+roshansk23/Malayalam_KPSC_MCQ_Datasets
+HydraIndicLM/malayalam_alpaca_dolly_67k
+# or
+OdiaGenAI/Odia_Alpaca_instructions_52k
+OdiaGenAI/dolly-odia-15k
+OdiaGenAI/odia_context_qa_98k
+OdiaGenAI/hardcode_odia_qa_105
+OdiaGenAI/odia_domain_knowledge_503
+OdiaGenAI/gpt-teacher-instruct-odia-18k
+tripathysagar/odia-gsm8k
+Piyushdash94/odia_reasoning_benchmark
+# pa
+HydraIndicLM/punjabi_alpaca_52K
+saillab/alpaca-punjabi-cleaned
+DebasishDhal99/punjabi-instruction-dataset
+# as
+axom-ai/axomai-assamese-sft-corpus
+ananddey/assamese-sft-dataset-v1
+sankhyahrick/AssameseQA

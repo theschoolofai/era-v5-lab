@@ -3,6 +3,8 @@
 **Status:** 28 Nov 2026, Kaggle T4 x2 (llama.cpp b11669 samplers, llama-cpp-python 0.3.36; PyTorch reference torch 2.11.0+cu126, bf16 weights, fp32 logits). Follow-up to #894 and #908.
 Every number below is read from the JSON files in `torch_reference_sarvam-1_balanced/` and `torch_reference_qwen2.5-coder-1.5b_balanced/`. One model each, one seed.
 
+**Decision-relevant line:** Q4_K_M is the format that sits at Team 10's k3 limit of 0.05. On Qwen2.5-Coder-1.5B its pooled k3 is 0.0468 (95% interval 0.036 to 0.062), which straddles the limit, yet 35.7% of simulated 16-prompt steps exceed it, so a per-step limit would stop a run. On sarvam-1 it is 0.0734 (0.066 to 0.080), above the limit, with 100% of simulated steps above it. Q8_0 and Q6_K are under the limit on both models, with their intervals; the sections below give the numbers.
+
 ## Setup
 
 | Item | sarvam-1 | Qwen2.5-Coder-1.5B |

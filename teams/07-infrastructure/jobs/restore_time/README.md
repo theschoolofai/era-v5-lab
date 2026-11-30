@@ -9,9 +9,14 @@ the G7 runbook in [`docs/`](../../docs/) (section 7, restore time) can be reprod
 | Part | What | Source of the numbers |
 |---|---|---|
 | `tiny` | Team 05's tiny MoE, via `jobs/restore_test/restore_test.py`, 1 and 2 CPU processes (1 process with `--device cuda`) | rank 0's `restore.done` event: `verify_s`, `download_s`, `load_s`, `checks_s`, `restore_s`, and the whole-script wall time |
-| `sweep` | a **synthetic** model: 8 square linear layers of width 512, 1024, 2048, 4096 plus AdamW state (so the checkpoint is 3 times the weights): 25, 101, 403 and 1,611 MB | the same phases, and `Checkpointer.restore()` timed end to end (claim included), from a cold node-local folder |
+| `sweep` | a **synthetic** model: 8 square linear layers of width 512, 1024, 2048, 4096 plus optimizer state. With `--optim adamw` the checkpoint is 3 times the weights (25, 101, 403 and 1,611 MB); with Muon, the default, about 2 times | the same phases, and `Checkpointer.restore()` timed end to end (claim included), from a cold node-local folder |
 
 Each setting runs `--reps` times (default 9); the JSON has the median, minimum and maximum.
+
+> **Since #981 (29 Nov) the default optimizer is Muon** (`--optim muon`: Muon on the matrices, AdamW on the 1D
+> parameters, as in the main run). A Muon checkpoint is about 2/3 the size of an AdamW one, so restore times are
+> **not comparable with the week-3 numbers** in the runbook, which used AdamW. `--optim adamw` reproduces those.
+> The output JSON names the optimizer (`"optim"`).
 
 ## How to run
 
@@ -28,6 +33,7 @@ python jobs/restore_time/restore_time.py --parts sweep --device cuda --note "1 G
 | `--parts` | `tiny,sweep` | which parts to run |
 | `--device` | `cpu` | `cpu`, or `cuda` (1 GPU) |
 | `--reps` | 9 | repetitions per setting |
+| `--optim` | `muon` | `muon` (main run) or `adamw` (the week-3 numbers), for both parts |
 | `--widths` | `512,1024,2048,4096` | sweep sizes; 4096 needs about 2 GB of RAM and 3 GB of free disk |
 | `--note` | empty | free text naming the machine |
 | `--out` | `out/restore_time.json` next to the script (git-ignored) | **the only file written** |

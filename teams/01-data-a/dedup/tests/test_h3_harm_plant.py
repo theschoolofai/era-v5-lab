@@ -32,13 +32,18 @@ def block(lang, b):
     return "\n".join(WORDS[lang].format(i=k) for k in range((b - 1) * 8, b * 8))
 
 
+def flores_plus(root):
+    """The made-up FLORES+ folder: outside the repository (root) and not next to it, as flores_folder() asks."""
+    return root.parent / f"{root.name}-eval" / "flores_plus"
+
+
 def setup(root, monkeypatch, layouts=plant.HELD, shift_hi=False, real_ids=("d1", "d2")):
     monkeypatch.setattr(plant, "REPO", root)
     for held in layouts:
         for lang, pack in plant.PACK.items():
             split = "heldout" if lang == held else "train"
             (root / "out/h3harm" / f"{held}-held" / "inputs" / split / pack).mkdir(parents=True, exist_ok=True)
-    d = root / "flores_plus" / "devtest"
+    d = flores_plus(root) / "devtest"
     d.mkdir(parents=True)
     for lang in ("en", "hi", "sa"):
         ids = range(1, LINES + 1) if (shift_hi and lang == "hi") else range(LINES)
@@ -56,7 +61,7 @@ def setup(root, monkeypatch, layouts=plant.HELD, shift_hi=False, real_ids=("d1",
 
 
 def run(root):
-    plant.main(["--out", "out/h3harm", "--flores-dir", str(root / "flores_plus"), "--known-pairs",
+    plant.main(["--out", "out/h3harm", "--flores-dir", str(flores_plus(root)), "--known-pairs",
                 str(root / "known_pairs.parquet"), "--real", str(root / "real.csv")])
     return pacsv.read_csv(root / "out/h3harm/plants.csv",
                           convert_options=pacsv.ConvertOptions(strings_can_be_null=True)).to_pylist()
@@ -151,5 +156,14 @@ def test_a_missing_layout_is_refused(tmp_path, monkeypatch):
 def test_out_must_be_inside_out(tmp_path, monkeypatch):
     setup(tmp_path, monkeypatch)
     with pytest.raises(SystemExit, match="--out must be inside out/"):
-        plant.main(["--out", "elsewhere", "--flores-dir", str(tmp_path / "flores_plus"), "--known-pairs",
+        plant.main(["--out", "elsewhere", "--flores-dir", str(flores_plus(tmp_path)), "--known-pairs",
+                    str(tmp_path / "known_pairs.parquet"), "--real", str(tmp_path / "real.csv")])
+
+
+def test_a_flores_folder_next_to_the_repository_is_refused(tmp_path, monkeypatch):
+    setup(tmp_path, monkeypatch)
+    next_to = tmp_path.parent / f"{tmp_path.name}-flores"                # a sibling of the repository
+    next_to.mkdir()
+    with pytest.raises(SystemExit, match="inside the repository or next to it"):
+        plant.main(["--out", "out/h3harm", "--flores-dir", str(next_to), "--known-pairs",
                     str(tmp_path / "known_pairs.parquet"), "--real", str(tmp_path / "real.csv")])

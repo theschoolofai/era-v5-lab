@@ -9,11 +9,13 @@ import torch
 
 
 class CheckpointProgress:
-    def __init__(self, stream, identity, run_id):
+    def __init__(self, stream, identity, run_id, allow_change=False):
         self.stream = stream
         self.identity = identity
         self.run_id = run_id
         self.history = None
+        self.allow_change = allow_change
+        self.changed_from = None  # the checkpoint's identity, when a resume crosses a change
 
     def state_dict(self):
         sampler = self.stream.state_dict()
@@ -26,7 +28,9 @@ class CheckpointProgress:
 
     def load_state_dict(self, state):
         if state["identity_sha256"] != self.identity:
-            raise ValueError("G5 code/config/artifact/data/device/software identity changed")
+            if not self.allow_change:
+                raise ValueError("G5 code/config/artifact/data/device/software identity changed")
+            self.changed_from = state["identity_sha256"]
         if state.get("run_id") != self.run_id:
             raise ValueError("G5 checkpoint run ID does not match --run-id")
         sampler = dict(state["sampler"])

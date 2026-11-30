@@ -86,7 +86,7 @@
    "olmoe"
   ],
   "tests": {
-   "test_cli.py": 16,
+   "test_cli.py": 18,
    "test_forward.py": 9,
    "test_kl_slices.py": 7,
    "test_slices.py": 4,
@@ -126,9 +126,9 @@
   },
   {
    "caption": "TESTS",
-   "value": "56",
+   "value": "58",
    "line1": "in 6 test files, one end to end",
-   "line2": "test_cli.py: 16 on llama.cpp"
+   "line2": "test_cli.py: 18 on llama.cpp"
   },
   {
    "caption": "REHEARSAL · DRY-RUN-2 SHAPE",
