@@ -92,12 +92,17 @@ class MixtureStream:
         return getattr(self.loader, "config_sha256", None)
 
 
-def check_leak_summary(summary, shards, manifest):
-    """Problems that stop a run on these shards, from Data A's leak_summary.json; [] when it covers them.
+def check_leak_summary(summary, shards, manifest, heldout_sha256=None):
+    """Problems that stop a run on these shards, from a leak_summary.json; [] when it covers them.
 
-    Covered means: the check passed with zero leaking pairs; it compared against at least one validation shard; and
-    every shard the loader reads is in its train set with the same payload sha256 (the whole list at once when the
-    train set's shard_list_sha256 equals the loader's manifest, else shard by shard, for a loader reading a subset).
+    Covered means: the check passed with zero leaking pairs; and every shard the loader reads is in its train set with
+    the same payload sha256 (the whole list at once when the train set's shard_list_sha256 equals the loader's
+    manifest, else shard by shard, for a loader reading a subset).
+
+    With `heldout_sha256` (the file the run scores; TSAI's review of #1006, 30 Nov) the check must also list that file
+    among its `heldout_sets` (lab5/heldout_guard/heldout_leak_check.py writes them): Data A's validation shards are a
+    different set from the one a run is scored on. Without it, the summary must have compared against at least one
+    validation shard, as before.
     """
     problems = []
     if not isinstance(summary, dict):
@@ -107,7 +112,13 @@ def check_leak_summary(summary, shards, manifest):
         problems.append(f"the leak check did not pass (passed={summary.get('passed')!r}, pairs={leaks.get('pairs')!r})")
     sets = summary.get("sets") or {}
     train, validation = sets.get("train") or {}, sets.get("validation") or {}
-    if not validation.get("shards"):
+    if heldout_sha256 is not None:
+        listed_files = [h.get("sha256") for h in summary.get("heldout_sets") or [] if isinstance(h, dict)]
+        if heldout_sha256 not in listed_files:
+            problems.append(f"the leak check does not cover the held-out file this run scores (sha256 {heldout_sha256}; "
+                            f"its heldout_sets list {listed_files or 'none'}): run "
+                            "lab5/heldout_guard/heldout_leak_check.py with --heldout set to that file")
+    elif not validation.get("shards"):
         problems.append("the leak check compared against no validation shards")
     if not shards and not manifest:
         problems.append("the loader reports no shards to check")

@@ -231,8 +231,9 @@ def main():
     p.add_argument(
         "--leak-check",
         type=Path,
-        help="With --mixture-config: Data A's leak_summary.json (teams/01-data-a/shards/leak_check.py) covering the "
-        "loader's shards against the validation shards; the run refuses to start without it (TSAI's #1006 review)",
+        help="With --mixture-config: a leak_summary.json covering the loader's shards against the --heldout-data file "
+        "this run scores (lab5/heldout_guard/heldout_leak_check.py, Data A's check on that file); the run refuses to "
+        "start without it (TSAI's #1006 review)",
     )
     p.add_argument(
         "--runtime",
@@ -468,7 +469,12 @@ def main():
             summary = json.loads(args.leak_check.read_text(encoding="utf8"))
         except (OSError, ValueError) as error:
             p.error(f"--leak-check: {error}")
-        problems = mixture_source.check_leak_summary(summary, mixture.shards(), mixture.shard_manifest())
+        try:
+            scored_sha256 = sha256(args.heldout_data)
+        except OSError as error:
+            p.error(f"--heldout-data: {error}")
+        problems = mixture_source.check_leak_summary(summary, mixture.shards(), mixture.shard_manifest(),
+                                                     heldout_sha256=scored_sha256)
         if problems:
             p.error("--leak-check: " + "; ".join(problems))
         sets = summary.get("sets") or {}
@@ -479,6 +485,8 @@ def main():
             "validation_shard_list_sha256": (sets.get("validation") or {}).get("shard_list_sha256"),
             "validation_shards": (sets.get("validation") or {}).get("shards"),
             "pairs": summary["leaks"]["pairs"],
+            "heldout_sha256": scored_sha256,
+            "heldout_docs": next(h.get("docs") for h in summary["heldout_sets"] if h.get("sha256") == scored_sha256),
             "code_sha256": (summary.get("settings") or {}).get("code_sha256"),
         }
         train_hash = "mixture:" + str(mixture.identity()) + ":" + str(mixture.shard_manifest())
@@ -498,7 +506,7 @@ def main():
         if train_eos is None:
             p.error("run.pack needs the tokenizer's end-of-document token <|endoftext|>")
     # With the mixture loader the batches come from shard-v1 shards, which this exact-document check cannot read;
-    # --leak-check (Data A's leak check over those shards, checked above) guards held-out text instead.
+    # --leak-check (the leak check of those shards against this --heldout-data file, checked above) guards it instead.
     train = None if mixture is not None else DocumentWindows(
         args.train_data, artifacts, cfg["model"]["block_size"], eos_id=train_eos
     )
