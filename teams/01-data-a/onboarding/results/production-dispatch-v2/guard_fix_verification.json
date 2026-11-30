@@ -1,0 +1,16 @@
+{
+  "current_bundle_script_sha256": "51cd8e4d6d1639419e06dc138f4e0ddafc3ebc76dddbb93f314d3f6982b19bff",
+  "current_privacy_test_sha256": "5edca556e293573842ea1039604fffb4f514df5ef507c9bdab5ea9b25f0b94c3",
+  "expected_outputs_unchanged": true,
+  "expected_sha256": "7287d7e17e179cd23493332122a812546e460d52421cc27ce66e6787180bf6e9",
+  "fixture_values_unchanged": true,
+  "fixture_verification": "PASS",
+  "identical_part_checks": 211,
+  "input_manifest_unchanged": true,
+  "manifest_sha256": "57ebe6b161bbba10dbc8eaee4f0f2357996f90283b9ad929e79217df5accf484",
+  "note": "Synthetic addresses are assembled at runtime. Historical bundle context is retained; a fresh real clean-job run reproduces all per-part checks after this source-only fixture change.",
+  "previous_bundle_script_sha256": "d025a36f0934920a503310127218e2e83a9c24317a38d5e4d8a365ad1a224d27",
+  "production_dispatch_gate": "FAIL",
+  "result": "PASS",
+  "test_result": "168 passed, zero skipped"
+}

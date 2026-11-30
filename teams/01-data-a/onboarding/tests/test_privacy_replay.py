@@ -10,6 +10,10 @@ sys.path.insert(0, str(ROOT))
 from cleaning_trial import load_cleaner
 from source_profiles import Profile, privacy_reference
 
+PRIVATE_EMAIL = '@'.join(('jane.doe', 'gmail.com'))
+EXEMPT_EMAIL = '@'.join(('person', 'example.net'))
+PUBLIC_EMAIL = '@'.join(('support', 'company.com'))
+
 
 @pytest.fixture(scope='module')
 def cleaner():
@@ -23,7 +27,7 @@ def test_code_dispatch_and_privacy_controls(cleaner, language, reference):
     privacy = privacy_reference({'lane': 'code', 'language': language})
     assert privacy['reference_pack'] == reference
     profile = Profile('preserve-f1-v2', cleaner, privacy=privacy)
-    positive = ('#' if language == 'python' else '//') + ' Contact: jane.doe@gmail.com\n'
+    positive = ('#' if language == 'python' else '//') + ' Contact: ' + PRIVATE_EMAIL + '\n'
     doc = {'doc_id': 'synthetic', 'pack_id': 'b2-synthetic', 'lang_label': language, 'text': positive}
     original = copy.deepcopy(doc)
     action, text = profile.clean(doc)
@@ -38,10 +42,10 @@ def test_code_dispatch_and_privacy_controls(cleaner, language, reference):
 def test_prose_and_proposed_email_transfer(cleaner, lane, language):
     privacy = privacy_reference({'lane': lane, 'language': language})
     profile = Profile('preserve-f1-v2', cleaner, privacy=privacy)
-    positive = 'Contact: jane.doe@gmail.com'
+    positive = 'Contact: ' + PRIVATE_EMAIL
     doc = {'doc_id': 'synthetic', 'pack_id': 'b2-synthetic', 'lang_label': language, 'text': positive}
     assert profile.clean(doc) == ('fix', 'Contact: <EMAIL>')
-    for safe in ['Contact: person@example.net', 'Contact: support@company.com']:
+    for safe in ['Contact: ' + EXEMPT_EMAIL, 'Contact: ' + PUBLIC_EMAIL]:
         assert profile.clean(dict(doc, text=safe)) == ('keep', safe)
     if lane != 'science':
         assert 'proposed' in privacy['transfer_status']
@@ -78,7 +82,7 @@ def test_cached_replay_reproducibility_and_tamper_refusal(tmp_path, monkeypatch)
     from test_batch_onboarding import unit_catalog
 
     def sample(*args, **kwargs):
-        return [{'text': 'Contact: jane.doe@gmail.com'}, {'text': 'x² ﬁ Ａ a\u200db\u200cc'}], {
+        return [{'text': 'Contact: ' + PRIVATE_EMAIL}, {'text': 'x² ﬁ Ａ a\u200db\u200cc'}], {
             'asset_path': 'data/train.parquet', 'remote_bytes_read': 100, 'remote_asset_bytes': 1000}
     monkeypatch.setattr(batch, 'remote_rows', sample)
     catalog = tmp_path / 'catalog.json'

@@ -4,6 +4,42 @@
 
 TSAI asks for each source outside the 38 sample packs: cleaning rules, a complete pack-table row (language, script, domain, lane, licence and licence source), and conversion to Parquet parts containing `doc_id`, `pack_id`, `text`. The downstream pack-table refusal, shard verification and provenance checks remain part of the handoff.
 
+## Workflow: new source to training admission
+
+**Candidate → eligibility review → pinned acquisition/conversion → cleaning pilots
+→ cleaning approval → production dispatch verification → full-scale processing
+→ corpus filtering and verified shards → training admission.**
+
+Use this workflow for new work. The historical pilot sections below retain their
+original revisions, commands and counts; they do not supersede current ownership,
+sampling or acceptance requirements.
+
+| Step | Work and tools | Evidence required to advance |
+|---|---|---|
+| 1. Classify and assign | Add the source to the inventory; decide pretraining versus SFT/RL, owner, overlap, access, licence/attribution and generator/model terms. Use the [ownership queue](results/inventory-v2/ownership_queue.csv). | Explicit stage/owner decision and recorded source terms. Data A owns 47 non-Indic rows; Data B task 4 owns 32 Indic rows. The 12 new non-Indic rows remain a classification/prioritization queue. |
+| 2. Pin and prepare | Inspect immutable revisions, training assets, schema and text mapping. Route languages without guessing; record all six pack metadata fields. Use `discover_sources.py`, `source_catalog.py` and `batch_onboarding.py prepare`; use `authorized_sources.py` only with existing authorized access. | Candidate catalog, metadata/blocker tables, provenance and bounded acquisition plan. Keep unresolved sources visible. Preparation does not accept access terms or approve a source. |
+| 3. Acquire and convert bounded samples | Run `batch_onboarding.py run`; prefer `stratified_sampling.py` for supported multi-asset Parquet packs. Inspect row-group costs first. Preserve original ordinals, upstream identity, attribution and available `url`/`source` metadata. | Verified Parquet parts/manifests, provisional IDs, sample/provenance hashes, seed/selections and actual transfer counts. `train/` identifies the upstream split, not permission to train. |
+| 4. Diagnose and pilot cleaning | Choose explicit reference rules in `source_profiles.py`; use `--privacy-v2` for preservation transfers. Test source-specific defects, privacy controls, NFC/code/joiner preservation, first-pass output and diagnostic idempotence. Reuse verified caches where possible. | Broader cleaning evidence, per-rule actions, preservation alerts, replay results and an explicit account of missing coverage. The 118 email-only transfers do not establish phone/address coverage. |
+| 5. Review and approve cleaning | Review the [per-pack decisions](results/cleaning-decisions-v1/README.md). Obtain independent two-reader clean gold and evaluate rule/profile harm. Coordinate rule changes with the cleaner-generation owner and record review decisions. | Reviewed rule list, coverage limits, gold/harm result, reviewer and candidate cleaner hash; adoption remains conditional on dispatch verification. Synthetic controls and low fix/drop rates do not replace human gold. |
+| 6. Verify production dispatch | Integrate reviewed per-rule scopes and dispatch through the cleaner sheet/build workflow. Run `production_dispatch_bundle.py` against the explicitly pinned integration candidate using actual candidate IDs. | Agreement with the reviewed profiles, required rule coverage, no candidate `unsupported_passthrough`, preserved metadata/text hashes and unchanged existing-pack controls. Resolve metadata gaps before claiming coverage; record adoption approval and the adopted pin only after these checks pass. |
+| 7. Accept and process at agreed scale | After source acceptance, add reviewed entries to `sources.json` and coordinate production pack/licence/dedup metadata. Freeze input manifests, cleaner, identities and split policy. Prepare a sized job request for substantial full-source work. | Accepted-source records plus adopted cleaning evidence and an agreed execution bundle. Source acceptance alone does not authorize training; full-scale cleaned outputs still need verification and downstream gates. |
+| 8. Filter and build the corpus | Run approved overlap/exact/near-copy dedup, H3 exclusions, adopted F2 and survivor/ledger accounting, then tokenize, write shards, verify/reconcile and run train–validation leak checks. | Every removal/output accounted for; pinned configs, manifests and hashes; passing shard/leak checks. F2 changes remain on hold while #909/#1017 are under review. |
+| 9. Admit to training | Obtain downstream acceptance; register the verified shards with approved loader weights/repeat limits and freeze the training configuration. | Explicit training admission tied to the accepted sources, adopted cleaner, verified corpus and loader config. |
+
+**Current gate:** zero sources are accepted in `sources.json`; all 167 candidate
+IDs report unsupported dispatch under the pinned production cleaner. Candidate
+profiles and bounded pilots are implemented, but cleaning approval and production
+integration remain open. The dispatch bundle's baseline fixture check passes
+because it reproduces that gap; its dispatch gate fails and training admission
+stays blocked. No command here automatically promotes a pilot into training.
+
+For a starting point, see the [small local pilot commands](results/broader-local-v1/README.md),
+[decision-table handoff](results/cleaning-decisions-v1/README.md) and
+[production dispatch commands](results/production-dispatch-v2/README.md).
+Catalog preparation, bounded pilots, cached replay and dispatch probes run
+locally. Gold requires independent readers and adoption requires review;
+substantial full-source processing and training need sized execution requests.
+
 ## Review follow-up: privacy, sampling and inventory v2
 
 The [per-pack cleaning decision table](results/cleaning-decisions-v1/README.md)
@@ -259,7 +295,7 @@ acquisition, converted parts and cleaned parts stay on the external drive.
 
 ### Compatibility with the existing branch
 
-The branch's `shards/pack_table.py` accepts a `{"packs": {...}}` table with four metadata fields plus the optional pair `license` / `license_source`. B2 requires all six for each new row. Existing rows are retained exactly as supplied; the branch's original 38 rows still need the licence restoration in #966. No new capability lane is invented: the six existing lane names are used. Synthetic code belongs to the code lane unless the team changes that contract. Keep generator model/licence and attribution metadata in the registry; the existing pack table rejects extra fields. Do not change the production table until reviewed.
+The branch's `shards/pack_table.py` accepts a `{"packs": {...}}` table with four metadata fields plus the optional pair `license` / `license_source`. B2 requires all six for each new row. Existing rows are retained exactly as supplied; the current table includes licence/source fields for all 38 packs. Pin and verify the agreed licence revision when preparing a new job. No new capability lane is invented: the six existing lane names are used. Synthetic code belongs to the code lane unless the team changes that contract. Keep generator model/licence and attribution metadata outside the strict pack-table row; the existing pack table rejects extra fields. Do not change the production table until reviewed.
 
 The pinned cleaner in `pipeline/clean.json` is `spec_v1_1/clean.py` (SHA-256 `b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10`). Its explicit `SCOPE` and `_FAMILY` dispatch mean a new pack may pass through unchanged. The reference-pack mapping is a **proposal**, not a cleaner alias or proof of cleaning. `preflight` can statically list literal `SCOPE` memberships from a hash-checked cleaner; this does not establish runtime dispatch, shared F1 coverage or harm-test safety. No cleaner code is modified in this draft. When integrating, enforce NFC only (no global NFKC), preserve ZWJ/ZWNJ and test new/extended rules before adoption. The converter serializes mapped fields, then applies Unicode NFC only. It preserves compatibility characters (including ligatures, full-width forms and superscripts), ZWJ/ZWNJ, whitespace and indentation; it never applies NFKC. Canonical normalization is not full cleaning, and outputs remain `cleaned: false`. The evidence records the normalization form and Unicode database version.
 
@@ -312,13 +348,40 @@ PY
 
 This command and the PyArrow smoke are supplied for the branch checkout; not yet executed in the packaging environment. If a cleaner pin changes, use the approved current pin only after reviewing the change. Never insert the fixture pack into production.
 
-## Onboard a real source
+## Single-asset conversion mechanics
 
-1. Select a genuinely new source from TK's inventory (#959), or a reviewed G2/SD candidate; confirm overlap with the 38, ownership, licence and exact revision. Post-training structured data remains with G10/#914 in v1.
-2. Copy the fixture registry entry as a schema example into `sources.json`; replace all fixture values with verified metadata. Use `status: accepted` only after source acceptance; `cleaning.status: proposed` is fine for raw sample staging but not production. For generated data add generator model and licence evidence in registry metadata outside the six-field `metadata` object.
-3. Stage an authorized local JSONL/Parquet asset and record its checksum and upstream path/revision independently. Conversion requires the input SHA-256, explicit format and split, positive row limit and new output directory. Source revision is a recorded claim; v1 does not authenticate it against the Hub. IDs are provisional SHA-256 of source ID, source revision, upstream split, pack ID, asset digest and original zero-based row ordinal. Reconcile with the existing canonical ID scheme before production. Repackaging upstream assets changes IDs. No implicit deduplication or train/heldout split is performed.
-4. Run `pack-overlay`, `preflight` and `convert` using `--registry "$B2/sources.json"`; use `--pipeline-schema` only when preparing the downstream sample. Mapping supports one or several flat string fields with an explicit separator. Blank/non-string/missing fields fail the run, rather than silently dropping documents. Batching is by rows, not bytes; bound the part size for long documents.
-5. Review resulting `manifest.json` and `onboarding_evidence.json`. Files are staged in a temporary directory and published only on successful conversion; use a single writer, stable local inputs and a fresh output directory. No resume support in v1; failed runs can be restarted from scratch. Do not commit raw outputs or access tokens.
+These instructions describe the lower-level `onboarding.py` converter. Follow
+the workflow above for the complete onboarding and training-admission process;
+use the catalog/batch path for current broader pilots.
+
+1. Keep candidate entries in a separate candidate registry or generated catalog.
+   `examples/sources.fixture.json` illustrates the schema, but its values and
+   fixture status must not be reused for a real source. `pilot_sources.json` is
+   an example of a separate candidate registry. Keep `sources.json` for accepted
+   sources; record generator/model terms outside the six-field metadata object.
+2. Stage an authorized local asset and record its checksum, exact upstream path
+   and immutable revision independently. The lower-level converter verifies the
+   local checksum; recording a revision alone does not authenticate the asset
+   against the Hub. Its default identity includes the asset digest, so repackaging
+   changes IDs. Routed/stratified candidate paths can instead use upstream path
+   and original ordinals; the production canonical-ID contract still needs review.
+3. Use `--registry <candidate-registry>` for validation/preflight and explicit
+   `--allow-candidate-sample` for conversion of a pinned candidate train Parquet.
+   Candidate mode enforces its own sample limits and `pilot_asset` identity;
+   ordinary conversion requires accepted status. JSONL acquisition/staging is
+   supported by the batch adapters, but the lower-level candidate conversion mode
+   accepts Parquet only. No implicit deduplication or heldout allocation occurs.
+4. Add `--pipeline-schema` when staging input for the clean job; this adds
+   `lang_label`, not cleaning approval. Mapping uses explicit flat string fields
+   and separators. Invalid/missing text fails; blank staging is allowed only by
+   the explicit single-field candidate option, for subsequent counted removal.
+   Bound bytes/RAM as well as row counts for long documents.
+5. Review `manifest.json`, `onboarding_evidence.json`, part hashes and physical
+   schemas/IDs. Use fresh directories and stable inputs; the converter has no
+   resume support. `pack-overlay` includes accepted sources (or explicitly
+   requested synthetic fixtures), so it does not register candidate packs.
+   Never change candidate status merely to bypass these checks. Conversion
+   output alone is not cleaned or training-ready data.
 
 ## Initial real-source pilot
 
@@ -386,14 +449,17 @@ PY2
 
 ## Remaining work before B2 closure
 
-- [ ] Reconcile TK/G2/SD candidate inventories; add verified source-specific configurations for every agreed new source; record blocked/excluded sources and reasons.
-- [ ] Confirm canonical doc ID, stable upstream asset identity and train/heldout assignment; extend to multi-asset and pinned Hub streaming conversion, resumable parts, bounded bytes/RAM and measured throughput.
-- [ ] Approve cleaning profiles, extend real cleaner scope and shared F1 dispatch, test new sources (including idempotence and harm), update cleaner pin only via agreed follow-up.
-- [ ] Complete licence and pack-table integration (#966/B6) and dedup priority/eligibility with KS. Extend generator metadata contract with G10/G11 if needed.
-- [ ] Real source sample/full conversion evidence per accepted source; confirm TSAI's required execution scale and submit job request if needed. Run F2, dedup, shard verification and provenance integration; keep B2 outside current corpus-v1 scope.
-- [ ] Update #937 with actual results, gaps and delivery paths. No assertion of production readiness until the above checks pass.
+- [ ] Resolve stage eligibility/prioritization for the 12 new non-Indic rows and remaining access, schema and language blockers; preserve the 47/32 ownership split.
+- [ ] Agree production canonical IDs and split policy. Broader bounded Parquet pilots exist; additional formats, mixed record routing, full-source execution and resumability remain separate work.
+- [ ] Close per-pack transfer/coverage decisions and two-reader gold/harm; regenerate reviewed production rules, pass actual-ID dispatch checks and adopt a new pin only after approval.
+- [ ] Integrate accepted sources into coordinated pack/licence and dedup-priority tables; retain attribution and generator/model terms in the agreed metadata contract.
+- [ ] Agree execution scale and submit sized full-source jobs; verify downstream dedup, adopted F2, ledger, shard, provenance and leak gates. F2 changes stay on hold; corpus-v1 history remains intact.
+- [ ] Refresh #974 and the dedicated evidence-tracker workflow with reviewed results and delivery paths; obtain downstream training admission after all gates pass.
 
-## TSAI review follow-up
+## Historical TSAI review follow-up
+
+This records the original conversion-review requests. Current validation and
+dispatch evidence are linked near the top of this README.
 
 Run with the repository environment activated (do not count skips as passes):
 
@@ -410,7 +476,7 @@ The import check must succeed and pytest must report zero skips. Two new end-to-
 
 Packaging environment: Python 3.13; `python -m pytest tests -q` returned **20 passed, 3 skipped**. The three skipped tests require PyArrow (not installed and package installation unavailable). `python -m compileall -q onboarding.py tests` and default registry validation succeeded. No real dataset or Parquet conversion was executed here. Run the full test/smoke commands in the existing repo environment before reporting conversion evidence.
 
-## Review-fix and pilot validation
+## Historical review-fix and pilot validation
 
 Review-fix commit `8557d632`: owner reported **26 passed, zero skipped** in the repo Python 3.12 environment, with one non-blocking AnyIO pytest deprecation warning. Next WIP increment: packaging run **24 passed, 6 skipped** (PyArrow absent; five existing Parquet tests and one new candidate pilot roundtrip). Re-run all 30 tests in the repo environment; this does not substitute for real-source pilot evidence.
 
@@ -420,7 +486,7 @@ See [CLEANING_TRIAL.md](CLEANING_TRIAL.md) for the pinned OpenWebMath diagnostic
 
 ## Initial all-source MVP batch (29 November 2026)
 
-The current inventory snapshot is `inventory/new_sources_43854e40.csv`, pinned to #959 head `43854e40a974206bf458c011f8e01bde809f4e00` and original Git blob `a26d36d7cc98a1522255c1357e72076632825ee1`. The snapshot is normalized to LF in this checkout; the reconciliation verifies the original CRLF blob. It covers all **35 non-Indic source rows**; new Indic sources still need a G2 inventory. B1 overlap and licence checks are inherited claims, not B2 acceptance. NC, ND and unstated licences are allowed under TSAI's lab ruling; generator restrictions and actual terms still need review.
+This historical batch uses `inventory/new_sources_43854e40.csv`, pinned to #959 head `43854e40a974206bf458c011f8e01bde809f4e00` and original Git blob `a26d36d7cc98a1522255c1357e72076632825ee1`. The snapshot is normalized to LF in this checkout; the reconciliation verifies the original CRLF blob. It covers the original **35 non-Indic source rows**. Current ownership is tracked in the separate 79-row inventory above, including Data B's Indic queue. B1 overlap and licence checks are inherited claims, not B2 acceptance. NC, ND and unstated licences are allowed under TSAI's lab ruling; generator restrictions and actual terms still need review.
 
 The reusable path is: inspect pinned cards/file lists, generate per-subset candidate configurations and metadata, read bounded upstream prefixes, convert, execute a candidate profile, verify parts and report every source's status. No source is silently omitted.
 

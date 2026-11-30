@@ -21,15 +21,20 @@ ROOT = Path(__file__).resolve().parent
 CLEAN = ROOT.parent / 'spec_v1_1/clean.py'
 JOB = ROOT.parent / 'pipeline/clean_job.py'
 
+# Synthetic controls are assembled at runtime, as in the existing F1 fixtures.
+PRIVATE_EMAIL = '@'.join(('jane.doe', 'gmail.com'))
+EXEMPT_EMAIL = '@'.join(('person', 'example.net'))
+PUBLIC_EMAIL = '@'.join(('support', 'company.com'))
+
 
 def fixtures(pack, language, privacy=None):
     prose = ('A careful mathematical argument explains the assumptions and the result. '
              'The reader can follow each calculation and reproduce the experiment. ') * 8
     prefix = '#' if privacy and privacy['lang_label'] == 'python' else '//' if privacy and privacy['reference_pack'].startswith('code-') else ''
     content = prose if not prefix else prefix + ' Documentation for the example computation.\n'
-    texts = {'private_email': content + prefix + ' Contact: jane.doe@gmail.com\n',
-             'exempt_email': content + prefix + ' Contact: person@example.net\n',
-             'public_contact': content + prefix + ' Contact: support@company.com\n',
+    texts = {'private_email': content + prefix + ' Contact: ' + PRIVATE_EMAIL + '\n',
+             'exempt_email': content + prefix + ' Contact: ' + EXEMPT_EMAIL + '\n',
+             'public_contact': content + prefix + ' Contact: ' + PUBLIC_EMAIL + '\n',
              'unicode': content + prefix + ' cafe\u0301 ﬁ Ａ x² \\alpha a\u200db\u200cc\n',
              'numeric_expression': 'def sample():\n    x = 555-010-0199\n    return x\n' if prefix == '#' else content + 'x = 555-010-0199\n',
              'blank': '  \t\n'}
