@@ -92,21 +92,11 @@ These apply to everyone on the access list.
 the report keeps the `set_sha256`. Teams 1, 2 and 10 run the checks on their data. TSAI runs them on the full-data
 clean (section 7, point 7).
 
-**Gap closed 29 Nov.** This section used to say that `decontam/benchmarks.toml` had no row for ARC-Challenge,
-ARC-Easy, HellaSwag, TruthfulQA, MMLU-Pro, BBH, MuSR, HumanEval, HumanEval+, MBPP, MBPP+ or Belebele, and that the
-planned v2 additions did not close it. **Fingerprints v3 does close it** (PR #909,
-`set_sha256 3f14c40a1505b1337a49bf4b4abe1e68ea4054bc43896f920931b6ce57e8da4b`, 32 sets): eleven of the twelve now have
-sets, and HellaSwag is recorded `status = "skip"` per TSAI's ruling (wikiHow DMCA 2026-09-14; do not fingerprint, do
-not publish item text, internal scoring allowed).
-
-**The important part is unchanged: which set a run used still decides what it could find.** v2 (20 benchmarks) is
-still the checker default, so a check run today with no `--fingerprints` argument cannot see any of the twelve. A
-report must therefore say which set it used, and it should say which benchmarks that set does not contain — see
-`results/f2_leak_mechanisms.md`. Measured: on 400 real math rows v2 flags 1.25 % and v3 flags 7.75 %, with several
-documents at 0.62 coverage that only v3 sees.
-
-Any score on a task whose set the run did not include must still be labelled not decontaminated
-(`results/eval_mini_lab_ckpts.md`).
+**Known gap.** Fingerprints v1 has 17 benchmarks. `decontam/benchmarks.toml` has no row for ARC-Challenge, ARC-Easy,
+HellaSwag, TruthfulQA, MMLU-Pro, BBH, MuSR, HumanEval, HumanEval+, MBPP, MBPP+ or Belebele, and Team 9's harnesses run all
+of these. If one of them enters training data from its public source, neither check finds it, so only the job rule
+stands. The planned v2 additions do not close this. Any score on these tasks for a lab checkpoint must say that the
+task was not decontaminated (`results/eval_mini_lab_ckpts.md`, due Fri 13 Nov).
 
 **If a check hits:**
 

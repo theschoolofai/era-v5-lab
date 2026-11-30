@@ -1,4 +1,6 @@
 # platform	item_count	id_shape	usable_for_code_contests_exclusion
-codeforces	447	'<contest>' or '<contest>_<LETTER>' (no problem letter on 438 of them)	yes, by contest number
-atcoder-abc	0	'abc<contest>_<letter>'	no - not in code_contests
-atcoder-arc	0	'arc<contest>_<letter>'	no - not in code_contests
+atcoder-abc	542	'abc<contest>_<letter>'	no - AtCoder, not in code_contests
+atcoder-arc	60	'arc<contest>_<letter>'	no - AtCoder, not in code_contests
+leetcode	444	'<number>' (no problem letter)	no - LeetCode, not in code_contests
+leetcode	9	'<number>_<LETTER>'	no - LeetCode, not in code_contests
+codeforces	0	-	none: LiveCodeBench release_v6 contains no Codeforces problems

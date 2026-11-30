@@ -14,8 +14,14 @@ the recipe at the bottom.
 
 | File | What | sha256 |
 |---|---|---|
-| `codeforces_exclude_ids.txt` | **The file to pass to `--exclude-problem-ids`.** 1,431 keys covering **477 problems** — 468 from `open-r1/codeforces` plus the 9 LiveCodeBench items that carry a problem letter. All three accepted key forms per problem. Also covers Rahul's 477-ID list exactly, so you can pass either. | `8c915f6e34c65ee7ffbd7e5770547790996d128f2edf2a7c11b1ae52697e7d31` |
+| `codeforces_exclude_ids.txt` | **The file to pass to `--exclude-problem-ids`.** 1,431 keys covering **477 ids**: **468 real Codeforces problems** from `open-r1/codeforces`, plus 9 LeetCode ids that Rahul's derivation included. All three accepted key forms per id. | `8c915f6e34c65ee7ffbd7e5770547790996d128f2edf2a7c11b1ae52697e7d31` |
 | `codeforces_problem_ids.tsv` | The same 477 as bare `<contest><index>`, one per line. **sha256 is identical to Rahul's `cf_benchmark_ids.txt`** (`e2c5720b…3881`), so this file reproduces his list exactly. | `e2c5720b75ebfce85e1ac1dbe2e22265189eda5bc15e55130cc609f5603c3881` |
+
+**The 9 non-Codeforces ids in the 477 are inert, not harmful.** They are `1873A, 1873B, 1873D, 1883B, 1883C, 1899A,
+1899B, 1899C, 1899D` — LeetCode problems whose ids look like Codeforces contest numbers. **None of them matches any
+problem in `open-r1/codeforces`**, and no `code_contests` task carries a LeetCode id, so passing the 477 file removes
+exactly the same `code_contests` rows as passing the 468 file: **zero**. Kept as-is because the sha256 then reproduces
+Rahul's list byte for byte, which is worth more than dropping 9 no-ops.
 | `livecodebench_platforms.tsv` | Why LiveCodeBench is **not** a `code_contests` exclusion source, with counts. | `5771b034464903587cb53b9b2070f6399dcef5ff8e41b6e6a2e3a1f2b00528c0` |
 
 ## The two code benchmarks in our eval plan, and what each means for exclusion
@@ -30,21 +36,40 @@ This is a real exclusion source: `code_contests` carries `cf_contest_id` and `cf
 
 ### `livecodebench/code_generation_lite` — 1,055 items, three platforms mixed
 
-This is the part that would have been a trap. It is **not** a Codeforces set:
+This is the part that would have been a trap. **It contains no Codeforces problems at all.** The dataset has a
+`platform` field, and on `release_v6` it is `atcoder` or `leetcode` — never `codeforces`:
 
 | Platform | Items | ID shape |
 |---|---:|---|
 | AtCoder ABC | 542 | `abc<contest>_<letter>` |
 | AtCoder ARC | 60 | `arc<contest>_<letter>` |
-| Codeforces | 453 | `<contest>` (444 have **no** problem letter) or `<contest>_<LETTER>` (9 do) |
+| **LeetCode** | **444** | a bare number, e.g. `3708` — **no problem letter** |
+| **LeetCode** | **9** | `<number>_<LETTER>`, e.g. `1873_A` |
 
-**602 of the 1,055 items are AtCoder**, which does not appear in `code_contests` at all, so they cannot be excluded
-there and do not need to be. For the 453 Codeforces items, only the contest number is available on 444 of them, so
-the finest exclusion possible is **by contest**, not by problem — which over-excludes.
+**1,055 total: 602 AtCoder, 453 LeetCode, 0 Codeforces.**
 
-The 9 LiveCodeBench items that *do* carry a letter are `1873A, 1873B, 1873D, 1883B, 1883C, 1899A, 1899B, 1899C,
-1899D`. They are in the list. The other 444 carry only a contest number, so they cannot be expressed as a problem id
-— **the fingerprint check is what covers those.**
+> **This table was wrong in two earlier revisions and TSAI caught both.** The first said 447 `codeforces` and 0
+> AtCoder — badly wrong. The second said 453 "Codeforces": the count was right but the platform was not. The 444 bare
+> numbers are **LeetCode** problem ids, and a reader could reasonably have mistaken them for Codeforces contest
+> numbers and tried to exclude them.
+>
+> Checked: the nine lettered ids (`1873A` …) do **not** correspond to any problem in `open-r1/codeforces` — the three
+> distinct numbers 1873, 1883 and 1899 appear in neither set, so there is no actual collision. The error was one of
+> labelling, and the risk was that someone would have acted on it.
+
+Verified by downloading the dataset and reading its `platform` field, not by pattern-matching ids:
+
+```bash
+curl -sL https://huggingface.co/datasets/livecodebench/code_generation_lite/resolve/main/test6.jsonl
+# every row carries "platform": "atcoder" | "leetcode"
+```
+
+**Recommendation for Team 10: pass `codeforces_exclude_ids.txt` only.** LiveCodeBench contributes nothing to a
+`code_contests` exclusion — `code_contests` is a Codeforces/AtCoder corpus, and LiveCodeBench's Codeforces component
+is empty. The nine `<number>_<LETTER>` items are LeetCode with a capitalised suffix, not Codeforces ids; they are in
+the list only because Rahul's derivation included them, and they are harmless because no `code_contests` task carries
+a LeetCode id. The other 444 LeetCode items have no letter, so they cannot be expressed as a problem id — **the
+fingerprint check is what covers those.**
 
 **Reconciled with Rahul's list.** Rahul posted a 477-ID list on G (29 Nov 07:31Z), generated with a one-line `grep`
 over the v2 TSVs. I reproduced it byte for byte (`e2c5720b…3881`) and my set is the same 477 problems. The difference
