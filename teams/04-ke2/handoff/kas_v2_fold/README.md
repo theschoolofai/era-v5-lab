@@ -74,6 +74,7 @@ under the same parameters and mask. It also compares Team 6's fused CE on the fo
 | T2: gradients on all ids vs `KASHead`, float64 / float32 | 1e-10 / 1e-5 | 1.1e-14, 2.9e-6 / 4.7e-15, 1.3e-6 |
 | T3: logits on all ids vs the README equations, float64 | 1e-10 | 5.8e-15 / 8.0e-15 |
 | T4: the fused CE as in C1, on all ids: loss / gradients | 1e-5 / 1e-4 | 0, 2.8e-6 / 7.4e-8, 4.5e-6 |
+| M1 to M6: one fold shared by the main and MTP head calls of a step (`shared_fold()`), vs two separate folds and vs `KASHead` called twice; draws, builds, guards, fused CE | as A, D, C | see `../kas_v2_speed/README.md` (CPU run, `results/fold_exactness_cpu_shared_fold.json`) |
 
 What each row compares with:
 - A1 to A3 compare with the fixture's arrays, at the fixture's tolerances.
@@ -110,6 +111,10 @@ head = FoldedKASHead(rows, lengths, d, codec)
 
 W, b = head.fold()                             # once per forward: one mask
 loss = linear_cross_entropy_fused(x, W, y, bias=b, chunks=ce_chunks, ignore_index=-100)
+
+with head.shared_fold() as (W, b):             # one fold and one mask for the whole step (main head + MTP heads)
+    loss = linear_cross_entropy_fused(x_ntp, W, y_ntp, bias=b, chunks=ce_chunks, ignore_index=-100)
+    loss = loss + 0.3 * linear_cross_entropy_fused(x_mtp, W, y_mtp, bias=b, chunks=ce_chunks, ignore_index=-100)
 ```
 
 `GPT._head_ce` in `models/gpt.py` sends every `kas_v2` head to the chunked loss (line 476). `models/config.py` allows
@@ -163,8 +168,9 @@ Each JSON report records these hashes, plus the sha256 of `kas_fold.py`.
 
 | File | What it is |
 |---|---|
-| `kas_fold.py` | `fold_kas_head()` and `folded_class()` |
+| `kas_fold.py` | `fold_kas_head()`, `folded_class()` and its `shared_fold()` (one fold per step) |
 | `check_fold.py` | the exactness check; writes a JSON report |
 | `results/fold_exactness_cpu.json`, `.log` | the CPU run, with `--table` |
 | `results/fold_exactness_cuda.json`, `.log` | the CUDA run, with `--table` |
+| `results/fold_exactness_cpu_shared_fold.json` | the CPU run with the M checks (`shared_fold()`), without `--table`; see `../kas_v2_speed/README.md` |
 | `../../tests/test_kas_v2_fold.py` | the check in the test suite, plus the mask (both paths), optimizer-step, `state_dict` and fault tests |
