@@ -35,7 +35,7 @@ result.json with status stopped_at_limit and exits 75 (R1). Exit 0 and one PASS 
         --loader-factory dataio.mixture:contract_factory     # another team's loader, as in restore_test.py
 
 --hang (TSAI, 30 Nov): in place of the SIGKILL, run B's first attempt stops making progress at the drawn step (it
-blocks forever, like a data wait or a frozen rank). Team 05's step watchdog (week2/watchdog.py, the one
+blocks forever in Python code, like a data wait). Team 05's step watchdog (week2/watchdog.py, the one
 train_week2.py arms with --watchdog-s) sees no step for --watchdog-s seconds, dumps the stacks, writes the exit
 note (cause hang_watchdog) and exits 75; the supervisor restarts the job and the same checks follow, plus: the
 exit note names the hang step, and the train.watchdog event's idle_s (time with no step) is at least --watchdog-s.
