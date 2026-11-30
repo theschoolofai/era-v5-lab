@@ -175,6 +175,7 @@ def orchestrate(args,plan):
         base=args.out/key/'attempts'/uuid.uuid4().hex[:8]
         paths={k:base/k for k in ('full','interrupted')}
         common=[sys.executable,str(Path(__file__).resolve()),'--plan',str(args.plan.resolve()),'--worker','--seed',str(args.seed),'--stage',row['stage']]
+        if getattr(args,'dense_only',False):common+=['--dense-only']
         def run(folder,extra=(),interrupt=False):
             folder.mkdir(parents=True,exist_ok=True)
             log=(folder/('resume.log' if '--resume' in extra else 'console.log')).open('w')
@@ -218,10 +219,12 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--plan',type=Path,required=True);p.add_argument('--out',type=Path)
     p.add_argument('--seed',type=int,choices=[1234,1235],required=True);p.add_argument('--worker',action='store_true')
     p.add_argument('--stage');p.add_argument('--folder',type=Path);p.add_argument('--resume',action='store_true');p.add_argument('--interrupt',action='store_true')
+    p.add_argument('--dense-only',action='store_true',help='Bounded six-update recovery of the pinned dense source only')
     args=p.parse_args();plan=json.loads(args.plan.read_text(encoding='utf8'))
     if plan['schedule']!={'steps':6,'warmup_steps':2} or plan['kill_after_step']!=2:raise ValueError('Only bounded declared engineering protocol allowed')
     selected=[x['stage'] for x in plan['checkpoints'] if x['seed']==args.seed]
-    if sorted(selected)!=sorted(['dense','moe','depth_terminal','experts']):raise ValueError('Four pinned trained stages required per seed')
+    expected=['dense'] if args.dense_only else ['dense','moe','depth_terminal','experts']
+    if sorted(selected)!=sorted(expected):raise ValueError('Pinned trained stages differ from the declared recovery scope')
     if args.worker:worker(args,plan)
     else:orchestrate(args,plan)
 

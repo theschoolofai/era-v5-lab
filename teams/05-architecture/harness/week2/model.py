@@ -260,7 +260,7 @@ class MoE(nn.Module):
             SwiGLU(w, h, cfg["bias"]) for _ in range(cfg["num_experts"])
         )
         self.shared = nn.ModuleList(
-            SwiGLU(w, h, cfg["bias"]) for _ in range(cfg["num_shared"])
+            SwiGLU(w, cfg.get("shared_ffn_hidden", h), cfg["bias"]) for _ in range(cfg["num_shared"])
         )
 
     def _load_from_state_dict(self, state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs):
@@ -287,7 +287,11 @@ class MoE(nn.Module):
             if self.route_sample_bias:
                 # Probability plus bias, as the choice outside the window; a negative sum gets a tiny weight.
                 weights = (weights + self.router_bias.to(weights.dtype)).clamp_min(1e-9)
-            choice = torch.multinomial(weights, self.topk, replacement=False)
+            if getattr(self, "family_distinct", False):
+                from .growth_family_routing import sample_distinct_families
+                choice = sample_distinct_families(weights, self.topk, self._growth_parent_map)
+            else:
+                choice = torch.multinomial(weights, self.topk, replacement=False)
             gates = scores.gather(-1, choice)
         elif self.balance_gamma != 0.0:
             # Bias changes which experts are chosen. The gate values stay the unbiased softmax.
@@ -312,6 +316,11 @@ class MoE(nn.Module):
             selected = torch.zeros_like(scores, dtype=torch.bool)
             selected.scatter_(-1, choice, True)
             self.expert_load.add_((selected & active[:, None]).sum(dim=0))
+            if getattr(self, "_growth_parent_map", None) is not None:
+                from .growth_diagnostics import family_counts
+                current = family_counts(choice, active, self._growth_parent_map)
+                previous = getattr(self, "_growth_family_stats", None)
+                self._growth_family_stats = current if previous is None else tuple(a+b for a,b in zip(previous,current))
         if self.gate_over_chosen:
             gates = logits.gather(-1, choice).softmax(-1)  # A7x: equal to the line below, exact zeros for unchosen rows
         else:

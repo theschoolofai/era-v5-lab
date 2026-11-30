@@ -35,9 +35,9 @@ The second command verifies the exact Run 2 ZIP, exports compact tables and writ
 
 ## Current implementation boundary
 
-The frozen study retains its original source identity. The local branch now contains merged main plus an uncommitted Run 2 patch; 118 focused tests and 47 subtests passed. This does not qualify the composed source on GPU or turn recorded checkpoint fields into an interruption proof.
+The frozen studies retain their original source identities. The cleaned opt-in implementation passes 577 G5 tests and 125 subtests on main `a485a151` (12 skips), including #1084 and an actual ordinary-trainer/main equivalence check. [Native integration](NATIVE_INTEGRATION.md) records the fixes and CPU-only boundary.
 
-#890 supplies the packed-row/document-mask/EOS contract. #991/#1006 are the mixture-loader and trainer/checkpoint-wiring dependencies awaiting main merge per the current handoff. Earlier experiments used staged versions. DT3 consumes those interfaces; it does not replace their code or introduce another shard exporter.
+#890 supplies packed rows/document masks/EOS; #991 is merged. #1006 still owns the G5 mixture adapter/trainer/checkpoint wiring. Our implementation excludes that borrowed wiring, reports the dependency explicitly and passed a temporary stand-in contract composition with it. No competing adapter or shard exporter is shipped.
 
 Superseded planning/status pages were removed after consolidation into the main study and delivery map. Their historical versions remain in commit `2193296d`. Operator manuals and measured evidence remain available. The main study, delivery map and results provide the current interpretation. Target approval, failed routing, missing direct idle measurement, distributed qualification and full-token evidence remain open.
 

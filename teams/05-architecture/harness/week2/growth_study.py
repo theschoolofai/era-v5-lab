@@ -15,7 +15,7 @@ V2_SHA = '2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a'
 HELDOUT_SHA = '21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb'
 SOURCES_SHA = '95585a25bdccb077130432d49b6427c5ff5f756d5b43b9c7033803326f65e0d6'
 SCHEMA = 'g5-growth-study/1'
-KINDS = {'dense','continue','upcycle','depth','experts'}
+KINDS = {'dense','continue','upcycle','depth','experts','shared'}
 
 class StudyError(ValueError):
     pass

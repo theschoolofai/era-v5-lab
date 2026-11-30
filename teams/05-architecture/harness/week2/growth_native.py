@@ -19,7 +19,7 @@ from .model import LanguageModel
 from .team7_checkpoints import write_native_checkpoint
 
 
-KINDS = {"dense", "continue", "upcycle", "depth", "experts"}
+KINDS = {"dense", "continue", "upcycle", "depth", "experts", "shared"}
 
 
 def file_sha256(path):
@@ -47,7 +47,7 @@ def read_stage(path):
                 not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value) for value in parent.values()):
             raise ValueError("Growth stage must pin parent checkpoint and manifest SHA256")
     allowed = {"dense": set(), "continue": set(), "upcycle": {"seed", "perturbation_rms", "router_std"},
-               "depth": {"layer_map"}, "experts": {"seed", "perturbation_rms"}}[stage["kind"]]
+               "depth": {"layer_map"}, "experts": {"seed", "perturbation_rms"}, "shared": {"channel_map"}}[stage["kind"]]
     conversion = stage.get("conversion", {})
     if not isinstance(conversion, dict) or set(conversion) - allowed:
         raise ValueError("Unknown conversion settings for stage kind")
@@ -137,7 +137,9 @@ def convert_native_stage(parent_directory, template_directory, output_directory,
         conversion = dict(kind="same_model_continuation", entries=entries)
         migration = dict(copied_parameters=len(entries), reset_parameters=0)
     else:
-        if stage["kind"] == "upcycle":
+        if stage["kind"] == "shared":
+            from .growth_shared import build_shared_growth as builder, load_shared_growth as loader
+        elif stage["kind"] == "upcycle":
             from .growth_sparse import build_sparse_upcycle as builder, load_sparse_upcycle as loader
         elif stage["kind"] == "depth":
             from .growth_depth import build_depth_growth as builder, load_depth_growth as loader
@@ -150,6 +152,8 @@ def convert_native_stage(parent_directory, template_directory, output_directory,
     lineage = dict(parent=stage["parent"], parent_stage=source_id["growth_stage"]["stage_id"],
                    source_cumulative_tokens=source["growth_native"].get("lineage", {}).get("source_cumulative_tokens", 0) + stage_tokens,
                    conversion_sha256=tree_sha256(conversion), optimizer_migration=migration)
+    if "parent_map" in conversion:
+        lineage["parent_map"] = conversion["parent_map"]
     target["model"], target["optimizer"] = target_model.state_dict(), target_optimizer.state_dict()
     for key in ("stream", "torch_rng", "cuda_rng", "python_rng", "numpy_rng"):
         target[key] = copy.deepcopy(source[key])

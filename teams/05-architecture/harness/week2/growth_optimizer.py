@@ -118,6 +118,17 @@ def _verified_conversion(source, target, receipt):
         policy = receipt["policy"]
         state, expected = build_expert_growth(source, target, seed=policy["seed"],
                                               perturbation_rms=policy["perturbation_rms"])
+    elif kind == "dense_selected_shared_upcycle":
+        from .growth_dense_channels import build_dense_channel_upcycle
+        policy = receipt["policy"]
+        state, expected = build_dense_channel_upcycle(source, target, seed=policy["seed"], perturbation_rms=policy["perturbation_rms"], router_std=policy["router_std"], channel_map=receipt["channel_map"])
+    elif kind == "dense_full_shared_upcycle":
+        from .growth_dense_shared import build_dense_shared_upcycle
+        policy = receipt["policy"]
+        state, expected = build_dense_shared_upcycle(source, target, seed=policy["seed"], perturbation_rms=policy["perturbation_rms"], router_std=policy["router_std"])
+    elif kind == "inherited_shared_channels":
+        from .growth_shared import build_shared_growth
+        state, expected = build_shared_growth(source, target, channel_map=receipt["channel_map"])
     else:
         raise ValueError(f"Unsupported conversion kind: {kind}")
     if receipt != expected or tree_sha256(state) != tree_sha256(target.state_dict()):

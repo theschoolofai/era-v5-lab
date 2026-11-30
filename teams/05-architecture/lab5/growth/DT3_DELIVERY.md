@@ -158,7 +158,7 @@ Run 2 provides concrete comparisons, not a universal winner: C has the lowest de
 
 Run 1's matched LR comparison is mixed. Run 2's common warm-up does not replace it. A six-run follow-up compares 0%, 1% and 5% warm-up after expert growth, under a declared all-group optimizer reset. Results are pending and no protocol-length validation is claimed. See the LR handoff for the changed state policy.
 
-Packed rows/document masks/EOS are the #890 contract. The mixture loader and trainer/checkpoint wiring are #991/#1006 dependencies awaiting main merge, per the current handoff. Earlier local/Kaggle experiments used their staged code. DT3 must consume those interfaces rather than replace them or claim ownership. The shard exporter is historical preparation and is not needed for the current pipeline.
+Packed rows/document masks/EOS are the #890 contract. The mixture loader and trainer/checkpoint wiring are #991 (merged) and #1006 (pending) dependencies. Earlier local/Kaggle experiments used their staged code. The cleaned implementation excludes #1006-owned wiring and checks its contract only in a temporary composition. DT3 must consume those interfaces rather than replace them or claim ownership. The shard exporter is historical preparation and is not needed for the current pipeline.
 
 Missing direct GPU idle measurement, target EP8 execution, unresolved target assumptions, failed router health and unmet token budgets remain explicit. DroPE, context extension, dynamic curriculum, reversibility, TQP and other owners' studies are not claimed as DT3 results.
 

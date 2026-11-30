@@ -13,8 +13,8 @@
 | Recovery coverage | Two earlier dense records plus twelve transition qualification records. Interior maps, final A/B and newly composed GPU source are not independently certified. |
 | LR handoff | Run 1 mixed result retained; six-run 0%/1%/5% expert-growth screen handed off. Explicit cold optimizer reset in every new arm. Wait for evidence before adding conclusions. |
 | Routing ownership | DT4 owns tuning. DT3 reports concentration/family failures and keeps progression conditional; no A7x quality claim. |
-| Integration/default behavior | Earlier focused tests are recorded, but current composed-source review must check ordinary training with growth unused and strict restore. #1084 merged test updates, not a training change. Do not declare those tests run on this branch yet. |
-| Loader wiring | #991 and #1006 remain open at the snapshot; reconcile staged G5 adapter/trainer hunks after upstream lands. No new G6 exporter/loader. |
+| Integration/default behavior | Main a485a151 composition: 577 passed, 12 skipped, 125 subtests, including #1084 and ordinary-trainer equivalence. Temporary #1006 stand-in contract checks: 18 passed, two skipped, ten subtests. CPU integration only; no fresh GPU qualification. |
+| Loader wiring | #991 merged; #1006 remains open. Borrowed adapter/trainer/progress wiring is excluded from our code commit. Packed preparation explicitly requires #1006; no replacement loader. |
 | Precision and systems | FP32 T4 measurements only; EP8/BF16/offload arithmetic is conditional. Direct idle time remains unmeasured. |
 | Publishing | Revised description and report remain local. Review targeted changes before commit/push; no unrelated team files. |
 

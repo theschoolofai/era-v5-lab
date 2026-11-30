@@ -5,7 +5,7 @@ Snapshot: 30 November 2026, public GitHub API. Status is a snapshot, not merge a
 | PR | Revision | DT3 consequence |
 |---|---|---|
 | [#1084](https://github.com/theschoolofai/era-v5-lab/pull/1084) — merged | `16c5768a68a1` | Router tests after #919/#892; A6 equals current main. Consume test corrections; do not rewrite historical baselines. |
-| [#991](https://github.com/theschoolofai/era-v5-lab/pull/991) — open | `f25bac61f0b2` | Mixture loader and resume contract. Consume G6 implementation; no duplicate shard exporter. |
+| [#991](https://github.com/theschoolofai/era-v5-lab/pull/991) — merged | `f25bac61f0b2` | Mixture loader and resume contract. Consume G6 implementation; no duplicate shard exporter. |
 | [#1006](https://github.com/theschoolofai/era-v5-lab/pull/1006) — open, draft | `7fbc5368714e` | G5 trainer batch source/checkpoint wiring over #991. Reconcile staged local code after upstream merge; do not publish a competing copy. |
 | [#1078](https://github.com/theschoolofai/era-v5-lab/pull/1078) — open | `c20f9dafec27` | Independent BPB scorer proof. Use integer token/byte agreement before tolerance; not a replay of our checkpoints. |
 | [#1080](https://github.com/theschoolofai/era-v5-lab/pull/1080) — open | `e9bd14dc7825` | G7 one-GPU hang/watchdog proof; CPU rehearsal recorded, requested GPU evidence remains separate. Not our per-growth-stage kill proof. |

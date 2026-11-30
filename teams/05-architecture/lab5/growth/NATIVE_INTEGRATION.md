@@ -1,5 +1,25 @@
 # Native trainer growth-stage integration
 
+## Current main integration, 30 November
+
+The cleaned growth patch was checked on main `a485a151`, including merged #1084 and #991. **577 tests passed, 12 skipped, 125 subtests passed** in the full G5 CPU suite (PyTorch 2.14.1, Windows). A focused default-training/#1084 selection passed 56 tests and 17 subtests. The actual trainer with growth unused matches main for model, optimizer, stream, RNG, loss traces, checkpoint keys and identity hash; it does not rely on stored cross-platform numeric goldens.
+
+Fixed during integration: growth-only identity fields had invalidated ordinary-run evidence, and an optional retention addition had changed the default from two local copies to three. Growth identity/history fields are now opt-in; default retention is unchanged. A sealed arm and explicit screening stage are required before puzzle initialization/family protection, so an arm cannot silently start random experts. The duplicate per-step routing toggle was removed.
+
+**No optimizer algorithm or default grouping changed.** #1084's merged tests pass. The current studies use router Muon; TSAI's newly authorized A8 router-on-AdamW ablation is separate work, not silently enabled in growth or the queued LR package.
+
+### Upstream loader boundary
+
+#991 supplies the merged G6 loader. #1006 remains the owner of G5's mixture adapter, trainer CLI and CheckpointProgress hooks. Those borrowed changes are excluded from this growth implementation. Packed preparation reports #1006 as an explicit dependency and never substitutes another loader. Ordinary JSONL and legacy frozen-window growth paths stay available without that adapter.
+
+In a temporary composition with #1006 `7fbc5368`, preserving current main's strict-resume support, **18 tests passed, two real-loader environment tests skipped, ten subtests passed**. This checks the owner's stand-in adapter/trainer/resume contract, not real shards, GPU execution or a distributed loader. The dependency layer was removed afterward; it is not part of our source commit.
+
+The historical two-setting upcycle LR helper is excluded. The currently handed-off six-run expert-growth LR package is separately pinned outside this implementation; its source and running inputs are unchanged. Code changes do not retroactively requalify frozen runs or waive strict source/runtime identity checks.
+
+Machine-readable pins, results, fixes and limitations: [integration-current-main.json](evidence/integration-current-main.json).
+
+## Historical native integration notes
+
 The growth path now uses the existing `train_week2.py` loop and original-byte BPB scorer. No second training loop or alternative optimizer algorithm is introduced.
 
 ## Workflow
