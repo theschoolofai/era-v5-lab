@@ -7,7 +7,8 @@
 - V4KAS (models/v4_kas.py) loss arms chunked | chunked_one_mask | fold_chunked | fold_fused agree in eval mode
   (NTP + 0.3 MTP); chunked_one_mask and the fold arms draw one mask per step shared by NTP and MTP, and in training
   chunked_one_mask gives the fold arms' loss and gradients from the same RNG state (the same mask); the config refuses
-  these arms without the KAS head.
+  these arms without the KAS head; the phase marks the runner uses put every head-backward mark before the first
+  body gradient (the head's share of the step is then head forward + head backward).
 The V4KAS head-loss tests run the head and loss only (no V4 body), so they run on CPU without the V4 checkout.
 """
 from __future__ import annotations
@@ -225,3 +226,45 @@ def test_v4_fold_arm_needs_kas_head(ce_impl):
 def test_v4_unknown_ce_impl_is_refused():
     with pytest.raises(ValueError, match="not in"):
         v4_kas.V4KAS(ce_impl="fused")
+
+
+# ---- phase timing (jobs/run_v4_baseline_1b.py head_phase): the head's backward ends before the body's starts ----
+
+class TinyBody(nn.Module):
+    """Stands in for V4's body: (h_ntp, h_mtp, aux) from ids, with parameters whose gradients come after the head's."""
+
+    def __init__(self):
+        super().__init__()
+        self.emb = nn.Embedding(VOCAB, D)
+        self.mtp = nn.Linear(D, D)
+
+    def forward(self, x, **_):
+        h = self.emb(x)
+        return h, self.mtp(h), None
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="phase marks are CUDA events")
+@pytest.mark.parametrize("ce_impl", v4_kas.CE_IMPLS)
+def test_phase_marks_split_head_and_body_backward(ce_impl):
+    dev = torch.device("cuda")
+    torch.manual_seed(0)
+    codec = KASCodec().to(dev)                   # V4KAS holds the codec as kas_codec; the head only refers to it
+    m = v4_head_only(ce_impl, KASHead(*random_table(), D, codec)).to(dev).train()
+    m.body, m.phase_marks, m.record_phases, m.profile_labels = TinyBody().to(dev), None, False, False
+    m.enable_phase_marks()                       # marks body gradients too (head_first)
+    ids = torch.randint(0, VOCAB, (2, 18), device=dev)
+    opt = torch.optim.SGD(m.parameters(), lr=0.0)
+    _, loss, _ = m(ids)
+    m.mark("bwd_start")
+    loss.backward()
+    m.mark("bwd_end")
+    opt.step()
+    m.mark("step_end")
+    torch.cuda.synchronize()
+    names = [n for n, _ in m.phase_marks]
+    first_body = names.index("body_grad")
+    assert "head_bwd" in names and all(n != "head_bwd" for n in names[first_body:]), names
+    t = m.phase_times()
+    assert t["head_first"]
+    assert t["head_fwd"] > 0 and t["head_bwd"] > 0 and t["body_bwd"] >= 0
+    assert abs(sum(v for k, v in t.items() if k not in ("step", "head_first")) - t["step"]) < 1e-3

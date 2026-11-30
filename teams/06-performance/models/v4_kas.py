@@ -31,6 +31,7 @@ The trainer keeps fp32 master weights (jobs/run_v4_baseline_1b.py). The KAS head
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import subprocess
@@ -155,6 +156,9 @@ class V4KAS(nn.Module):
         self.ce_impl = ce_impl
         self.fold_events = None       # (start, end) CUDA events of the last fold, when record_fold_time is set
         self.record_fold_time = False
+        self.phase_marks = None       # [(name, CUDA event)] of the last step, when record_phases is set
+        self.record_phases = False
+        self.profile_labels = False   # torch.profiler record_function labels in forward (jobs/run_v4_baseline_1b.py)
         Model1B, ModelConfig, self.provenance = import_model1b(v4_root)
         self.head_mode, self.ce_chunks, self.vocab_size = head, ce_chunks, vocab_size
         self.v4_cfg = v4_config(ModelConfig, vocab_size, shape or {})
@@ -254,12 +258,67 @@ class V4KAS(nn.Module):
             parts["loss_mtp"] = loss_mtp.detach()
         return loss, parts
 
+    def mark(self, name: str):
+        """Phase timing (record_phases): a CUDA event on the current stream, in order. Called from the autograd
+        thread too (gradient hooks); the backward runs on the forward's stream, so the events stay in stream order."""
+        if self.record_phases and self.phase_marks is not None:
+            ev = torch.cuda.Event(enable_timing=True)
+            ev.record()
+            self.phase_marks.append((name, ev))
+
+    def enable_phase_marks(self):
+        """Mark the end of the head's backward: when the head's gradient reaches its inputs (aliases of h_ntp, h_mtp;
+        hooked in forward) and each time a head parameter's gradient is accumulated (all its uses, the fold included). Autograd
+        runs ready nodes in reverse creation order, and the head's nodes are created after the body's, so the head's
+        backward finishes before the body's starts; the last such mark is its end."""
+        if getattr(self, "_phase_hooks", None) is None:
+            head = {id(p) for p in self.head.parameters()}
+            self._phase_hooks = [p.register_post_accumulate_grad_hook(lambda _p: self.mark("head_bwd"))
+                                 for p in self.head.parameters() if p.requires_grad]
+            # The check of that order on every phase step: a mark at each body gradient (phase_times head_first).
+            self._phase_hooks += [p.register_post_accumulate_grad_hook(lambda _p: self.mark("body_grad"))
+                                  for p in self.parameters() if p.requires_grad and id(p) not in head]
+        self.record_phases = True
+
+    def phase_times(self) -> dict:
+        """ms per phase of the last step from its marks (needs a synchronize after the step)."""
+        m = self.phase_marks
+        first = {}
+        for name, ev in m:
+            first.setdefault(name, ev)
+        t0 = first["fwd_start"]
+        at = {name: t0.elapsed_time(ev) for name, ev in first.items()}
+        head_bwd_end = max(t0.elapsed_time(ev) for name, ev in m if name == "head_bwd")
+        names = [name for name, _ in m]
+        last_head = max(i for i, name in enumerate(names) if name == "head_bwd")
+        first_body = min((i for i, name in enumerate(names) if name == "body_grad"), default=len(names))
+        out = {"body_fwd": at["head_start"] - at["fwd_start"], "head_fwd": at["head_end"] - at["head_start"],
+               "head_bwd": head_bwd_end - at["bwd_start"], "body_bwd": at["bwd_end"] - head_bwd_end,
+               "opt": at["step_end"] - at["bwd_end"], "step": at["step_end"]}
+        out["other"] = out["step"] - sum(v for k, v in out.items() if k != "step")
+        out["head_first"] = last_head < first_body          # the head's backward ended before any body gradient
+        return out
+
     def forward(self, ids: torch.Tensor):
         """ids: [B, T + 2] token ids. Returns (None, loss, parts) with V4's loss composition."""
         x, y_ntp, y_mtp = ids[:, :-2].contiguous(), ids[:, 1:-1].contiguous(), ids[:, 2:].contiguous()
-        h_ntp, h_mtp, aux = self.body(x, next_token_ids=y_ntp, attention_mask=None, return_loss=True,
-                                      return_memory=False, prev_memory_stream=None, return_hidden=True)
-        loss, parts = self.head_loss(h_ntp, y_ntp, h_mtp, y_mtp)
+        if self.record_phases:
+            self.phase_marks = []
+        label = torch.profiler.record_function if self.profile_labels else (lambda _n: contextlib.nullcontext())
+        self.mark("fwd_start")
+        with label("v4_body_fwd"):
+            h_ntp, h_mtp, aux = self.body(x, next_token_ids=y_ntp, attention_mask=None, return_loss=True,
+                                          return_memory=False, prev_memory_stream=None, return_hidden=True)
+        self.mark("head_start")
+        if self.record_phases:
+            # The head reads an alias of each hidden state, so the hook sees the head's own gradient only (h_ntp also
+            # feeds V4's MTP branch, so a hook on h_ntp itself would wait for part of the body's backward).
+            h_ntp, h_mtp = h_ntp.view_as(h_ntp), h_mtp.view_as(h_mtp)
+            for h in (h_ntp, h_mtp):
+                h.register_hook(lambda g: self.mark("head_bwd"))
+        with label("kas_head_loss_fwd"):
+            loss, parts = self.head_loss(h_ntp, y_ntp, h_mtp, y_mtp)
+        self.mark("head_end")
         if aux is not None and aux.numel() > 0:
             aux_term = (aux if aux.numel() == 1 else aux.mean()).squeeze().float()
             loss = loss + aux_term

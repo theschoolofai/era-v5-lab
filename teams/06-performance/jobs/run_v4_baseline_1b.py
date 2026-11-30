@@ -9,8 +9,13 @@
 Reports the three #888 rates from perfkit.bench.throughput_rates (scored tokens/s is the headline), the tokens per step,
 peak memory, and the loss parts. After the timed steps (so peak memory is the training steps' own): the head + loss
 alone, forward and backward, on hidden states of the step's shape (head_loss_ms, head_share_of_step), and for the
-fold arms the fold's own time (in-step forward, and forward + backward alone). Also the lab rule 6 gradient coverage
-after the first step (trainable parameters whose gradient is None or all zero). Step time is the median of the timed steps; every step is synchronised.
+fold arms the fold's own time (in-step forward, and forward + backward alone). Then the head's share of real training
+steps (head_phase, KAS head only): --phase-steps more steps with CUDA events at body forward / head forward / head
+backward / body backward / optimizer (the head backward ends at the last gradient into the head's inputs or
+parameters; models/v4_kas.py enable_phase_marks); and a torch.profiler cross-check (--profile-steps, after 1 warm-up
+step): GPU kernel time under the head-loss forward label vs all kernel time, with the trace saved next to --out.
+Also the lab rule 6 gradient coverage after the first step (trainable parameters whose gradient is None or all zero).
+Step time is the median of the timed steps; every step is synchronised. Phase and profiler steps are not timed steps.
 
 Training follows V4's DeepSpeed bf16 mode: the V4 body holds bf16 weights, the optimizer steps fp32 master copies
 (AdamW, V4's betas/eps, clip 1.0), and the master values are copied back after every step. The KAS head is fp32.
@@ -19,6 +24,9 @@ Not yet: bpb on Team 5's heldout_v1 (needs the p1536 data path); the p1536 mixtu
 from __future__ import annotations
 
 import argparse
+import gzip
+import shutil
+import tempfile
 import json
 import platform
 import subprocess
@@ -145,12 +153,85 @@ def head_timings(model, B: int, T: int, vocab: int, dev, reps: int) -> dict:
     return out
 
 
+def train_step(model, ids, opt, marks: bool):
+    _, loss, _ = model(ids)
+    if marks:
+        model.mark("bwd_start")
+    loss.backward()
+    if marks:
+        model.mark("bwd_end")
+    opt.step()
+    opt.zero_grad()
+    if marks:
+        model.mark("step_end")
+
+
+def median(xs):
+    return sorted(xs)[len(xs) // 2]
+
+
+def head_phase(model, ids, opt, dev, steps: int) -> dict:
+    """Median ms per phase over `steps` training steps with phase marks, and the head's share of the step."""
+    model.enable_phase_marks()
+    rows = []
+    for _ in range(steps):
+        torch.cuda.synchronize(dev)
+        train_step(model, ids, opt, marks=True)
+        torch.cuda.synchronize(dev)
+        rows.append(model.phase_times())
+    model.record_phases = False
+    out = {f"{k}_ms": round(median([r[k] for r in rows]), 2) for k in rows[0] if k != "head_first"}
+    out["head_first_all_steps"] = all(r["head_first"] for r in rows)   # else the split is not valid
+    out["head_share_of_step"] = round(median([(r["head_fwd"] + r["head_bwd"]) / r["step"] for r in rows]), 3)
+    out["steps"] = steps
+    return out
+
+
+def profile_head(model, ids, opt, dev, steps: int, trace_path: Path | None) -> dict:
+    """torch.profiler over `steps` training steps after 1 warm-up step: GPU kernel time under the labels in
+    V4KAS.forward (kas_head_loss_fwd, v4_body_fwd) vs all GPU kernel time. The backward runs on autograd's thread,
+    outside these labels, so this checks the forward split only; head_phase gives the backward split."""
+    from torch.profiler import ProfilerActivity, profile
+    model.profile_labels = True                    # the record_function labels in V4KAS.forward
+    train_step(model, ids, opt, marks=False)       # warm-up, not profiled
+    torch.cuda.synchronize(dev)
+    with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA]) as prof:
+        for _ in range(steps):
+            train_step(model, ids, opt, marks=False)
+        torch.cuda.synchronize(dev)
+    model.profile_labels = False
+    ev = prof.key_averages()
+
+    def dev_total(e):
+        return getattr(e, "device_time_total", None) or getattr(e, "cuda_time_total", 0)
+
+    by = {e.key: dev_total(e) for e in ev if e.key in ("kas_head_loss_fwd", "v4_body_fwd")}
+    with tempfile.TemporaryDirectory() as tmp:
+        raw = Path(tmp) / "trace.json"
+        prof.export_chrome_trace(str(raw))
+        # All GPU activity: kernels, copies, memsets (not the gpu_user_annotation spans of the labels).
+        kernel_us = sum(e.get("dur", 0) for e in json.loads(raw.read_text())["traceEvents"]
+                        if e.get("ph") == "X" and e.get("cat") in ("kernel", "gpu_memcpy", "gpu_memset"))
+        if trace_path is not None:
+            with open(raw, "rb") as f, gzip.open(trace_path, "wb") as g:
+                shutil.copyfileobj(f, g)
+    out = {"steps": steps, "gpu_busy_ms_per_step": round(kernel_us / steps / 1e3, 2),
+           "head_fwd_kernel_ms_per_step": round(by.get("kas_head_loss_fwd", 0) / steps / 1e3, 2),
+           "body_fwd_kernel_ms_per_step": round(by.get("v4_body_fwd", 0) / steps / 1e3, 2)}
+    out["head_fwd_share_of_gpu_busy"] = round(by.get("kas_head_loss_fwd", 0) / max(kernel_us, 1), 3)
+    if trace_path is not None:
+        out["trace"] = trace_path.name
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--head", choices=("kas_v2", "dense"), default=None)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--phase-steps", type=int, default=10, help="steps with phase marks (KAS head); 0 = skip")
+    ap.add_argument("--profile-steps", type=int, default=2, help="torch.profiler steps (KAS head); 0 = skip")
     ap.add_argument("overrides", nargs="*", help="key=value")
     a = ap.parse_args(argv)
     cfg = yaml.safe_load(Path(a.config).read_text())
@@ -209,6 +290,12 @@ def main(argv=None):
     if fold_times:
         head_t["fold_fwd_ms_in_step"] = round(sorted(fold_times)[len(fold_times) // 2], 2)
     head_t["head_share_of_step"] = round(head_t["head_loss_ms"] / step_ms, 3)
+    phase = prof = None
+    if mc["head"] == "kas_v2" and a.phase_steps > 0:
+        phase = head_phase(model, ids, opt, dev, a.phase_steps)
+    if mc["head"] == "kas_v2" and a.profile_steps > 0:
+        trace = Path(a.out).with_suffix(".trace.json.gz") if a.out else None
+        prof = profile_head(model, ids, opt, dev, a.profile_steps, trace)
     rates = throughput_rates(step_ms, positions_per_step=B * T, scored_tokens_per_step=scored,
                              scored_bytes_per_step=scored_bytes)
     result = {
@@ -218,7 +305,7 @@ def main(argv=None):
         "tokens_per_step": {"positions": B * T, "scored_tokens": scored, "scored_bytes": scored_bytes},
         "step_ms_median": round(step_ms, 2), "step_ms_min": round(srt[0] * 1e3, 2), "timed_steps": steps,
         **{k: round(v, 1) for k, v in rates.items()},
-        "peak_mem_GiB": round(peak_mem, 3), "head_timing": head_t,
+        "peak_mem_GiB": round(peak_mem, 3), "head_timing": head_t, "head_phase": phase, "head_profile": prof,
         "params_total": total, "params_head": head_params,
         "loss_first": losses[0], "loss_last": losses[-1], "loss_parts_first_step": parts_first,
         "grad_coverage": grad_report(uncovered),
