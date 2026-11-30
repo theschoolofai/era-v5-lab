@@ -1,0 +1,133 @@
+{
+ "dolly": {
+  "dev": 200,
+  "kept_before_convert": 15007,
+  "rows": 15011,
+  "supervised_tokens_train": 1088679,
+  "test": 200,
+  "test_gen": 192,
+  "tok_rows": 14797,
+  "train": 14363
+ },
+ "files": {
+  "gsm_heldout_ids.txt": "44739688da644e4a334be12296cd1a3509796fd6060fcbf7061a8a87001e3b61",
+  "gsm_tasks.jsonl": "de1f6e930d98a1260d19bae89b437b6301d057972d482f4a1c570346bd72732b",
+  "gsm_train_ids.txt": "8f8ce60768cadc4df3c0cc6f240bb2aa182a94fb0d899de737a716f38d202db7",
+  "sft_dev.tok.jsonl": "6aa372a1c78d398edf95147bf67d5a7595663be73d029f0972b144966f626101",
+  "sft_test.tok.jsonl": "578fd9f226eac960a6b5663ec625e916d8df793ee2e548ba50b693323dde98ed",
+  "sft_test_gen.tok.jsonl": "3cdf4f9baefb2d5c777e9f06085625caf8f468eca3ab426da4e2b9a55671ba7a",
+  "sft_train.tok.jsonl": "6025a4d91b8ad472fb93da66fbc4075bbb1c242e52c561372109753b0ad66357"
+ },
+ "gates": {
+  "G0-1": {
+   "check_tokenizer": "pass",
+   "equal": true,
+   "profile": "qwen3",
+   "profile_sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+   "tokenizer_sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"
+  },
+  "G0-2": {
+   "files": {
+    "model.safetensors": "88c142557820ccad55bb59756bfcfcf891de9cc6202816bd346445188a0ed342"
+   }
+  },
+  "G0-3": {
+   "ids": [
+    151643,
+    151644,
+    151645,
+    151646,
+    151647,
+    151648,
+    151649
+   ],
+   "norms": [
+    0.5987,
+    0.301,
+    0.301,
+    0.3009,
+    0.3009,
+    0.3009,
+    0.3009
+   ],
+   "note": "norm below the 1st percentile of ordinary rows suggests an untrained row",
+   "p01_all_rows": 0.301,
+   "p50_all_rows": 0.4608
+  },
+  "G0-4": {
+   "decoding_keys": {
+    "do_sample": false
+   },
+   "generation_config": {
+    "bos_token_id": 151643,
+    "do_sample": false,
+    "eos_token_id": 151643,
+    "max_new_tokens": 2048,
+    "transformers_version": "4.37.0"
+   },
+   "neutralise_for_eval": false
+  }
+ },
+ "gsm": {
+  "eval": 128,
+  "heldout_pool": 256,
+  "records": 7469,
+  "skipped": {},
+  "train": 7213
+ },
+ "leak": {
+  "L1": {
+   "dolly_pairwise_disjoint": true,
+   "gsm_disjoint": true
+  },
+  "L2": {
+   "train_rows_dropped": 34
+  },
+  "L3": {
+   "dolly_docs": 15011,
+   "dolly_flagged": 4,
+   "gsm_flagged": 4,
+   "gsm_records": 7473
+  },
+  "L4": {
+   "dropped": 0,
+   "response_contained_in_doc_min50": 0,
+   "response_equals_doc": 0,
+   "sources_mention_dolly": false
+  },
+  "L5": {
+   "checked": 300,
+   "mismatch": 0
+  }
+ },
+ "model_key": "qwen",
+ "pins": {
+  "dolly": [
+   "databricks/databricks-dolly-15k",
+   "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a",
+   "dataset"
+  ],
+  "gsm": [
+   "allenai/RLVR-GSM",
+   "b14884519de816306cf8ce7fc74547284b9ac548",
+   "dataset"
+  ],
+  "qwen": [
+   "Qwen/Qwen2.5-0.5B",
+   "060db6499f32faf8b98477b0a26969ef7d8b9987",
+   "model"
+  ]
+ },
+ "profile": "qwen3",
+ "retok": {
+  "rejected": {
+   "over_max_tokens": 210
+  },
+  "rows_in": 15007,
+  "rows_out": 14797,
+  "sha256": "a9ed65196032a6583f8444aba546f2fa40f24e7fe96d1dd0b91d48b3841abc9a",
+  "tokenizer_sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"
+ },
+ "seconds": 97.6,
+ "stage": "prep"
+}

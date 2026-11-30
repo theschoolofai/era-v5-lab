@@ -7,7 +7,7 @@ Hindi and Bengali are in those two files and are not repeated here.
 
 Facts checked on 29 Nov 2026 (UTC) from the Hugging Face API, the datasets-server (`/size`, `/statistics`,
 `/first-rows`), Parquet footers and column scans read over HTTP, and the dataset cards, at the revisions in
-`indic_inventory_v1.csv` (one row per source and language, 342 rows). Open items are in section 8.
+`indic_inventory_v1.csv` (one row per source and language, 343 rows). Open items are in section 8.
 
 Rules applied (from `teams/10-post-training/docs/data_request_teams1_2_v1.md` and TSAI):
 - NC, ND and unstated licences are allowed for all data, post-training too. Record the licence, where it was found,
@@ -49,9 +49,9 @@ Row-count methods: **statistics** = datasets-server `/statistics` value counts (
   HumanEval and MBPP translations) or model text (Updesh math, GSM8K translations into ta and or).
 - **RL: ta has 2 signed-off templates (F1); te has 0 (two in writing); kn, mr, gu, ml, or and pa have 0.**
   All of them must be written.
-- **Long context:** in the sample shards of the staged packs, native text holds mr 35, gu 33, te 32, ta 16 and kn 12
-  documents of 8k–32k tokens (485 with hi, bn and sa); ml, or and pa have no shard. The translated sangraha-s packs
-  add 194 more, most of them te (75) and kn (64). This is raw text with no Q&A. Section 5 corrects the figure we
+- **Long context:** in the corpus-v1 shards (30 Nov), native text holds ml 331, gu 250, mr 236, ta 222, te 219, kn 110
+  and or 92 documents of 8k–32k tokens (3,054 with hi, bn and sa); pa has no pack. The translated sangraha-s packs
+  add 611 more (kn 215, ta 185, te 143, hi 68). This is raw text with no Q&A. Section 5 also corrects the figure we
   gave Team 10 on 28 Nov.
 
 ## 1. SFT (instruction data), main sources by language
@@ -188,28 +188,29 @@ language: Deva covers hi, mr and sa, and Beng covers bn and as.
 
 ## 5. Long context (8k–32k tokens)
 
-Counted with `long_docs_v1.py` on TSAI's 18 sample-v0 train shards (p1536; tokens per document from each shard's
-`idx.npy`, EOS included), by pack kind. "Native" = the staged packs that are not `sangraha-s`.
+Counted with `long_docs_v1.py` on TSAI's corpus-v1 train shards of 30 Nov (all 21 staged Indic packs, 22 shards;
+p1536; tokens per document from each shard's `idx.npy`, EOS included), by pack kind. "Native" = the staged packs that
+are not `sangraha-s`. The sample-v0 counts of 29 Nov are given before the arrow.
 
-| Lang | Native: docs 8,192–32,768 | Tokens | Over 32,768 | Translated (`sangraha-s`): docs 8,192–32,768 | Tokens | Over 32,768 |
-|---|---:|---:|---:|---:|---:|---:|
-| te | 32 | 387,271 | 0 | 75 | 988,802 | 2 |
-| kn | 12 | 132,883 | 1 | 64 | 804,357 | 4 |
-| mr | 35 | 463,604 | 1 | | | |
-| gu | 33 | 441,325 | 3 | | | |
-| ta | 16 | 222,574 | 0 | (no shard) | | |
-| ml, or, pa, as | no shard | | | | | |
-| hi | 47 | 533,691 | 1 | 55 | 652,032 | 0 |
-| bn | 74 | 989,476 | 3 | | | |
-| sa | 236 | 3,589,454 | 60 | | | |
-| **Total** | **485** | **6,760,278** | **69** | **194** | **2,445,191** | **6** |
+| Lang | Native docs 8,192–32,768: sample v0 → **corpus v1** | Native tokens: sample v0 → **corpus v1** | Native over 32,768 | Translated (`sangraha-s`) docs (tokens), corpus v1 | Translated over 32,768 |
+|---|---:|---:|---:|---:|---:|
+| te | 32 → **219** | 387,271 → **2,923,643** | 0 → 8 | 143 (1,749,540) | 0 |
+| kn | 12 → **110** | 132,883 → **1,322,903** | 1 → 9 | 215 (2,770,591) | 1 |
+| mr | 35 → **236** | 463,604 → **3,043,547** | 1 → 7 | | |
+| gu | 33 → **250** | 441,325 → **3,315,113** | 3 → 12 | | |
+| ta | 16 → **222** | 222,574 → **2,873,689** | 0 → 11 | 185 (2,443,423) | 3 |
+| ml | no shard → **331** | → **4,452,413** | → 16 | | |
+| or | no shard → **92** | → **1,177,440** | → 13 | | |
+| hi | 47 → **171** | 533,691 → **2,006,306** | 1 → 3 | 68 (742,976) | 0 |
+| bn | 74 → **411** | 989,476 → **5,223,409** | 3 → 26 | | |
+| sa | 236 → **1,012** | 3,589,454 → **16,097,607** | 60 → 212 | | |
+| **Total** | 485 → **3,054** | 6,760,278 → **42,436,070** | 69 → **317** | **611 (7,706,530)** | **4** |
 
-`ind-hi-hplt` (not staged for corpus v1) has 58 more documents, 717,585 tokens and 1 over 32k.
+pa and as have no pack. Corpus v1 has no `ind-hi-hplt` shard.
 
-**Correction to what Data B told Team 10 on 28 Nov** ("543 native documents, 7.5M tokens, 236 Sanskrit, plus 70 over
-32k"). That count was native text with `ind-hi-hplt` included: 485 + 58 = 543 documents, 7,477,863 tokens, 69 + 1 =
-70 over 32k. On the packs staged for corpus v1 the native figure is **485 documents, 6.76M tokens, 69 over 32k**.
-The translated packs are machine-translated text, so they are not native long documents.
+**For Team 10:** use the corpus-v1 figure, **3,054 native documents of 8k–32k tokens (42.4M tokens), plus 317 over
+32k**. The earlier figures were on the sample-v0 shards: 543 (28 Nov, `ind-hi-hplt` included), then 485 (29 Nov, staged
+packs only). The translated packs are machine-translated text, so they are not native long documents.
 
 These are raw documents with no questions. Long-context SFT needs readers to write Q&A on them. They come from
 pre-training packs, so a document used for long-context SFT must be checked against the pre-training split.
@@ -220,17 +221,17 @@ Team 10 asks for Indic SFT at 15% of the SFT mix, about 150k–300k dialogues (a
 languages, and 2,000–10,000 RL prompts. Team 10 gives no per-language split. Below, an even split is our
 assumption: 15k–30k dialogues and 200–1,000 prompts per language.
 
-| Lang | Human-written (aya train; apache-2.0) | Human-templated (#399; apache-2.0) | Translated from human data (IndicTrans2; cc-by-4.0, Dolly_T also cc-by-sa-3.0) | Model-made or translated from model data (licences in §1) | SFT | Human-written as share of 15k–30k | RL templates | RL | Native long docs 8k–32k |
+| Lang | Human-written (aya train; apache-2.0) | Human-templated (#399; apache-2.0) | Translated from human data (IndicTrans2; cc-by-4.0, Dolly_T also cc-by-sa-3.0) | Model-made or translated from model data (licences in §1) | SFT | Human-written as share of 15k–30k | RL templates | RL | Native long docs 8k–32k (corpus v1) |
 |---|---:|---:|---:|---|---|---|---:|---|---:|
-| te | 8,439 | 474,419 (467,090 news) | 34,920 | large (Updesh, Rag-Suite, Alpaca/GPTeacher) | **Partial** | 28–56% | 0 (2 in writing) | **None** | 32 |
-| ta | 14,133 | 5,192 | 34,920 | large | **Partial** (best) | 47–94% (64–129% with templated) | 2 (F1) | **Partial** | 16 |
-| kn | 334 | 0 | 34,920 | large (some gated) | **Partial** (tiny) | 1–2% | 0 | **None** | 12 |
-| mr | 3,545 | 0 | 34,920 | large | **Partial** | 12–24% | 0 | **None** | 35 |
-| gu | 3,989 | 0 | 34,920 | large | **Partial** | 13–27% | 0 | **None** | 33 |
-| ml | 1,749 | 0 | 34,920 | large | **Partial** | 6–12% | 0 | **None** | no shard |
-| or | 0 | 0 | 34,920 | OdiaGenAI translations, Updesh, Rag-Suite | **None** | 0% | 0 | **None** | no shard |
-| pa | 6,385 | 0 | 34,920 | large | **Partial** | 21–43% | 0 | **None** | no shard |
-| as | 0 (MultiNativQA 1,131 and AssameseQA half are native) | 0 | 34,920 | large | **None** in aya; a little native QA | not in Team 10's ten | 0 | **None** | no shard |
+| te | 8,439 | 474,419 (467,090 news) | 34,920 | large (Updesh, Rag-Suite, Alpaca/GPTeacher) | **Partial** | 28–56% | 0 (2 in writing) | **None** | 219 |
+| ta | 14,133 | 5,192 | 34,920 | large | **Partial** (best) | 47–94% (64–129% with templated) | 2 (F1) | **Partial** | 222 |
+| kn | 334 | 0 | 34,920 | large (some gated) | **Partial** (tiny) | 1–2% | 0 | **None** | 110 |
+| mr | 3,545 | 0 | 34,920 | large | **Partial** | 12–24% | 0 | **None** | 236 |
+| gu | 3,989 | 0 | 34,920 | large | **Partial** | 13–27% | 0 | **None** | 250 |
+| ml | 1,749 | 0 | 34,920 | large | **Partial** | 6–12% | 0 | **None** | 331 |
+| or | 0 | 0 | 34,920 | OdiaGenAI translations, Updesh, Rag-Suite | **None** | 0% | 0 | **None** | 92 |
+| pa | 6,385 | 0 | 34,920 | large | **Partial** | 21–43% | 0 | **None** | no pack |
+| as | 0 (MultiNativQA 1,131 and AssameseQA half are native) | 0 | 34,920 | large | **None** in aya; a little native QA | not in Team 10's ten | 0 | **None** | no pack |
 
 - The 34,920 translated items are the same in every language, and `convert.py` trains one language per item, so
   they add 34,920 dialogues in total, not 34,920 per language.
@@ -263,8 +264,8 @@ assumption: 15k–30k dialogues and 200–1,000 prompts per language.
 5. Templates: te F1 and F6 first. `teams/02-data-b/readers.md` (2 Nov) has two readers each for te, kn, ta and bn,
    one each for or and ml, and none for mr, gu or pa. So a second reader for or and ml, and both readers for mr,
    gu and pa, must come from other teams. Template authors for kn, mr, gu, ml, or and pa: Gap.
-6. Team 10: use section 5's staged native figure (485 documents, 6.76M tokens), not the 543 of 28 Nov, and rerun
-   `long_docs_v1.py` on the corpus-v1 shards when they exist.
+6. Team 10: use section 5's corpus-v1 figure (3,054 native documents, 42.4M tokens, plus 317 over 32k), not the
+   sample-v0 figures (543 on 28 Nov, 485 on 29 Nov).
 7. Run the task 0 language check on every accepted set when it is on main. Count p1536 tokens for the accepted sets.
 8. Not verified: row counts of the gated Kannada sets, `oss-codes`, IndicQA, IndicSentiment, MILU and INCLUDE;
    per-language rows of `l3cube-pune/indic-squad` (1,185,160 train rows over 10 languages, machine-translated SQuAD);
@@ -272,15 +273,17 @@ assumption: 15k–30k dialogues and 200–1,000 prompts per language.
 
 ## Commands
 
-**Section 5** (in this folder; standard library + numpy; 0.11 s):
+**Section 5** (in this folder; standard library + numpy), on the corpus-v1 shards (30 Nov; 0.06 s):
 
 ```bash
-ARROW_DEFAULT_MEMORY_POOL=system python3 -I long_docs_v1.py --shards-dir <sample-v0 shards> \
-    --staged ../mix/staged_corpus_v1_indic.txt          # the staged list comes with #1038
-total native: 485 docs, 6,760,278 tokens, 69 over 32,768
-total not-staged: 58 docs, 717,585 tokens, 1 over 32,768
-total translated: 194 docs, 2,445,191 tokens, 6 over 32,768
+ARROW_DEFAULT_MEMORY_POOL=system python3 -I long_docs_v1.py --shards-dir <corpus-v1 shards> \
+    --staged ../mix/staged_corpus_v1_indic.txt
+total native: 3054 docs, 42,436,070 tokens, 317 over 32,768
+total translated: 611 docs, 7,706,530 tokens, 4 over 32,768
 ```
+
+The same command on the sample-v0 shards (29 Nov, 0.11 s) gave native 485 documents (6,760,278 tokens, 69 over
+32,768), not-staged 58 and translated 194.
 
 **Sections 1 to 4** (scripts and inputs in `inventory_v1/`; Python stdlib, pyarrow for Parquet; counts only, no row
 text kept; no token sent). Run on 29 Nov 2026, 16:40–17:15 UTC:
@@ -295,7 +298,7 @@ ARROW_DEFAULT_MEMORY_POOL=system python3 -I remote_parquet.py meta <indic-align 
 ARROW_DEFAULT_MEMORY_POOL=system python3 -I col_scripts.py <indic-align parquet URL> <column>      # Dolly_T rows; Anudesh by script
 ARROW_DEFAULT_MEMORY_POOL=system python3 -I aya_purity.py <aya_dataset train parquet URL> aya_dataset_script_snapshot.tsv
 python3 -I probe_rows.py downloads/ probe_spec1.tsv probe1.tsv   # and probe_spec2.tsv to probe2.tsv: first-rows script check
-python3 -I build_csv.py downloads/ ../indic_inventory_v1.csv     # 342 rows
+python3 -I build_csv.py downloads/ ../indic_inventory_v1.csv     # 343 rows
 ```
 
 - `fetch_log.tsv` is the log of the 29 Nov run: 455 requests, each with its UTC time, HTTP status, bytes, sha256 and URL.
@@ -303,7 +306,8 @@ python3 -I build_csv.py downloads/ ../indic_inventory_v1.csv     # 342 rows
   a re-fetch.
 - `aya_ls_table.tsv`, `aya_dataset_script_snapshot.tsv`, `probe1.tsv` and `probe2.tsv` are the count outputs of that run.
 - `build_csv.py` writes one CSV row per `add()` call with the counts read from those outputs, so every number in the
-  CSV can be traced to its line. Rerun on 29 Nov: 342 rows, identical to the committed CSV.
+  CSV can be traced to its line. Rerun on 30 Nov with the corpus-v1 long-document rows: 343 rows, identical to the
+  committed CSV.
 
 ## Checks
 

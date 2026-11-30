@@ -1,0 +1,51 @@
+# Team 10 (Post-training): Lab 5 / Gate 5 summary
+
+Status at Mon 30 Nov 2026, 21:00 IST. Gate 5 100% is due Wed 2 Dec, 7:00 AM IST. Public text names teams only. Upstream PRs are `#N` on `theschoolofai/era-v5-lab`; fork PRs are written `saitej123/era-v5-lab#N`. Each row cites the merge commit on `main` and the check that the deliverable passes. Plans here describe the method at the production scale TSAI sets; they state no model size.
+
+## 1. Brief items
+
+| # | Brief item | Deliverable | On `main` via | Named check | Status | Differences from the reference check |
+|---|---|---|---|---|---|---|
+| I1 | Channel ack and evidence owner | Ack posted; evidence owner Team 10 lead | — | — | Done | — |
+| I2 | Close `#781` with the two reader OKs | `rl/indic/templates/indic_templates.yaml`: 6/6 `eligibility: train` at `#861` (4 `hi`, 2 `ta`); after `#932`, 7 `train` (5 `hi`, 2 `ta`) and `hi_f4_compare_choice` `eval` | `#861`, `#932` | `rl/indic/generate.py --check`; `rl/reward.py --type indic` 12/12 | Done | — |
+| I3 | Staging recipe for the dry-run-2 jobs | `jobs/2026-11-28-g10-dryrun2-staging-recipe.md` | `#882` (`52b9b2c4`), `#960` (`fc90ca04`) | `sha256sum -c` on the 7 staged inputs | Done (Team 10 side) | TSAI has not staged the inputs or fixed the job machine's Docker runner yet (§2, TSAI-1) |
+| D0 | Written SFT and RL data request to Teams 1 and 2; RL code top-up | `docs/data_request_teams1_2_v1.md`, `rl-data/build_code_topup.py`, `rl-data/manifests/rl_code_topup_cf_v1.json`, `results/rl_code_topup_cf_v1.md`, `jobs/2026-11-29-rl-code-topup-cf-v1.md` | `#882`, `#985` (`0cfd8c42`), `#1063` (`390181e7`) | `rl-data/test_code_topup.py`; manifest `ids_file_sha256` required; `decontam_run.py` 0 flagged on the pool | Done; top-up **not for training** | Pool `402956d1…` waits for TSAI storage (TSAI-3) and Team 9's v3 check on the stored file (T9-2). Team 1's replies merged in `#914`, `#1068`, `#1074` (RL code pool 3,199 trained, at least 301 short of 3,500) |
+| T1 | Licence row for every new source before staging | `licences/licence_table.md`, `sft/results/sft_v1_hf_pins.json` | `#960`, `#1022` (`65843d0c`), `#1040` (`50108f85`), `#1063`; this PR | `tests/test_specs.py` | Done | 88 sets `excluded` (62 Stage 1, 26 Stage 2). 30 Nov additions: `sft-indic-malayalam-kpsc-mcq`, `sft-indic-tamil-tnpsc-exam` (`excluded (benchmark)`, Team 9 INCLUDE check on `#1039`), `sft-indic-assameseqa-author` (`TSAI reserves`). Open TSAI rulings listed in `results/indic_inventory_sync_v1.md` §3 |
+| T2 | Confirm Team 3's special-token list | `special-tokens/special_tokens_v1.md` (`e6b93a93…`, Option (a)) | `#873` (`c6251863`), `#882` | `tests/` token-ID tests | Done | — |
+| T3 | Indic prompts inventory | `rl/indic_prompts_v0.md`, `results/indic_inventory_sync_v1.md` | `#882`, `#960`, `#1040`, `#1063` | `rl/reward.py --type indic` 12/12 | Done | Only `hi` and `ta` have `train` templates. `te` F1/F6 and `kn, mr, gu, ml, or, pa` need person-written templates and Team 2 reader sign-off (T2-1..T2-3) |
+| T4 + D1 | Base-to-chat plan; SFT plan and small SFT run | `docs/post_training_plan_v1.md`, `docs/sft_non_indic_freeze_v1.md`, `results/small_sft.md`, `results/small_base_to_chat.md` | `#882`, `#960`, `#1022` | Loss falls; `sft/tests/forgetting.py` verdict | Done | Small public models only; the capstone SFT run waits for dry run 2 (TSAI-2) |
+| D2 + Rule #6 | Hybrid Muon, DT SFT and GRPO, recompute, gradient coverage | `capstone/hybrid_optim.py`, `dt/run_lab5_dt_study.py`, `results/lab5_dt_study.md`, `results/lab5_dt_muon_recompute.md`, `results/lab5_gpu_muon_recompute.md`, `results/lab5_grad_coverage.md` | `#882`, `#960`, `#1022`, `#1072` (`bf8be279`) | Rule #6 gradient-coverage lists, fast path ON vs OFF | Done | DT `.gate` under Muon at matched LR is a negative result (`--dt-gate-optim adamw` stays the default). DT is still a candidate method; TSAI decides after dry run 2 |
+| D2 (30 Nov) | TSAI short rehearsal: SFT comparison and DT-then-RL on a small public model | `results/short_sft_dt_then_rl_qwen2.5-coder-0.5b.md` (Team 12 for Team 10); `results/tsai_rehearsal_20261130.md` + `results/tsai_rehearsal_20261130_evidence/` | `#1072`; `#1092` (`d31ba435`) | The four TSAI items: loss falls, checkpoints save and restore, router freeze holds, score files written | Done; router freeze holds on the stand-in (rerun) | Loss falls in every SFT arm; checkpoint reload and RL resume pass. In the rehearsal, C-C4 failed only on its update count (3/40 CPU, 5/40 GPU: the toy task saturated). The rerun with Part C's recipe on a 9.23M Team 5 `dryrun2` stand-in (`kas_v2`, live `router_bias`, DT keep mask) passes with 40/40 updates on two seeds, and a router-trainable negative control fails (`results/tsai_rehearsal_20261130_addendum.md`). RL reward does not rise in the dense short chain. B2, B3 and B4 are fixed (B3 on CPU only so far); B1 and B6 are wrapped by the rehearsal driver; B5 and B7 are documented, not fixed; B8 was fixed by `#210` |
+| D3 | GRPO setup, small working run, Team 8 metrics feed, Muon resume | `rl-loop/train.py`, `rl-loop/metrics_feed.py`, `rl-loop/test_lab5_team8_and_muon_resume.py`, `results/small_rl.md`, `results/dt_then_rl.md`, `results/lab5_grpo_dt_vs_fft.md` | `#882`, `#960`, `#1072` | Reward rises on the small run; Muon `buf` restored on resume; feed passes Team 8's `load_jsonl.py` | Done | Team 8 has not confirmed the six new feed fields in writing (T8-1) |
+| T5 + D4 | Fast RL rollouts; quantized-rollout GRPO; periodic mini-bench check | `rl/fast_rollouts_v1.md`, `rl-loop/quant_rollout.py`, `rl-loop/quant_objective.py`, `rl-loop/rollout_check.py`, `results/lab5_quant_rollouts.md`, `results/quant_rollout_tis_mbpp_20261130.md` | `#960`, `#965` (`9ef87216`), `#964` (`e581058f`), `#929` (`e00603f5`), `#987` (`a11e6e2f`), `#1008` (`4e9aa524`), `#1072` | `rl-loop/test_rollout_check.py` 23/23; Rule #6 coverage on GPU | Done | `vLLM W8A16` locked for batched GPU, `llama.cpp Q8_0` for single stream, `W4A16` dropped. `objective_v1` on quantized rollouts lost the RL gain (public 0.5B MBPP study under TSAI's ruling on `#1072`: no MBPP test-split item in training); the decoupled loss and the mask-starvation warning are wired in `rl-loop/train.py` |
+| D5 | Forgetting vs learning separation | `sft/tests/forgetting.py` (per-slice, Indic-separated report), `capstone/forget_bpb_kept.py`, `capstone/watcher_rows_to_report.py` | `#882`, `#960`, `#1072` | `0.05` bpb limit (`±0.01` marked at the limit); `max(2 × combined stderr, 0.01)` on benchmarks | Tooling done | Tier B watcher rows on the dry-run-2 arms wait for TSAI-2, then Team 9 (`#1016`, `2f943089`) |
+| D6 | Waste elimination | `capstone/dryrun2_dt_compare.py` (`--no-before`), `rl-loop/rollout_cache.py` (66.67% hit rate over 3 GRPO arms), `dt/test_lab5_grpo_and_cache.py` | `#882`, `#960` | `dt/test_lab5_grpo_and_cache.py` | Done | — |
+
+## 2. Open items
+
+| ID | Item | Owner | Blocks |
+|---|---|---|---|
+| TSAI-1 | Stage the 7 dry-run-2 inputs; fix the Docker runner on the job machine | TSAI | TSAI-2 |
+| TSAI-2 | Run DT vs LoRA vs full FT and DT-then-RL on `dryrun2-1234` | TSAI | T9-3, the method decision, the capstone SFT/RL numbers |
+| TSAI-3 | Store the code top-up pool `402956d1…` (tasks `65f3a345…`, ids `d84acf08…`) | TSAI | T9-2, RL training on the top-up |
+| TSAI-4 | Stage `xLAM-60k` without the 184 rows flagged by fingerprints v3 (`#1068`) | TSAI, Team 1 | Tool-use SFT share |
+| TSAI-5 | Rulings on the open `#1039` rows and on `sft-indic-assameseqa-author` | TSAI | Indic SFT pool |
+| G10-d | SFT decontamination rerun with fingerprints v3: 19 sets in one pass, after `#909` merges (decision on `#1017`, `docs/sft_v3_rerun_plan_v1.md`); OCR-2's 69,690 held rows released through an amendment to TSAI's OCR-2 pack job (`#565`), the only job on the access list for the Codeforces test read | Team 10; TSAI for the OCR-2 part | Final SFT mix shares |
+| T9-1 | `#1043` Step 2: verify the two benchmark-derived Indic sets are out of the SFT outputs | Team 9 | Closing `#1043` |
+| T9-2 | v3 check on the stored top-up pool (0 flagged) | Team 9 | RL training on the top-up |
+| T9-3 | Tier B watcher rows on the dry-run-2 base and kept arms | Team 9 | D5 result |
+| T8-1 | Written confirmation of the six new metrics-feed fields | Team 8 | D3 dashboard panels |
+| T2-1..3 | `te` F1/F6; templates and readers for `kn, mr, gu, ml, or, pa` | Team 2 | Indic RL coverage |
+| G10-a | Model-card text for Team 11 (Intended use, Post-training, Alignment, licence paragraph under the 28 Nov rule) | Team 10 | Team 11 `#1053` |
+| G10-c | **Done** (`saitej123/era-v5-lab#219`): trainer defect B3 (`capstone/sft_g5.py` mid-run resume), TSAI follow-up on `#1092`: `--save-every` added; a run killed mid-run and resumed on the CPU stand-in matches the uninterrupted run in every loss and in the saved model's sha256, and the test fails when the restore is removed (`capstone/test_sft_g5_resume.py`). Not yet run on CUDA | Team 10 | Restartable SFT at the production scale TSAI sets |
+
+## 3. TSAI rulings recorded here
+
+- **MBPP (`#1072`, 30 Nov), in TSAI's words:** "Public-model method studies on MBPP are allowed with four conditions: (a) train only on MBPP's train split and score only on its test split; (b) add a Team 10 row to Team 9's access list for MBPP, with the two notes named; (c) no MBPP item enters any lab data pool, template or SFT/RL set for our model; (d) each note says at the top that it is a public-model method study, with no claim about our model." Approving `#1072`, TSAI restated (a) as "no MBPP test-split item in training".
+- **RLVR-GSM surrogate (`#1092`, 30 Nov), in TSAI's words:** "the RLVR-GSM surrogate study trains only on GSM8K's train split, which is not an eval item, so it needs no access-list row. GSM8K test items never enter training."
+
+## 4. What this summary does not show
+
+- No result on the capstone model: every post-training number above comes from public surrogate models or stand-ins. The dry-run-2 jobs have not run.
+- No choice of SFT/RL method: DT, LoRA and full fine-tuning stay candidates until TSAI decides after dry run 2.
+- No model licence or release scope: those are TSAI's decision (Lab rule 7).

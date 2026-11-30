@@ -101,3 +101,43 @@ def test_stamp_compare_md_is_idempotent(tmp_path):
     rs.stamp_compare_md(tmp_path)
     md = (tmp_path / "compare.md").read_text()
     assert md.startswith(f"> **{rs.BANNER}**") and md.count(rs.BANNER) == 1 and md.endswith("# table\n")
+
+
+def test_allow_mock_refuses_nonempty_out_and_preserves_files(tmp_path):
+    out, canary = tmp_path / "out", tmp_path / "canary"
+    earlier = out / "earlier_run"
+    earlier.mkdir(parents=True)
+    rep = earlier / "sft_report.json"
+    md = out / "compare.md"
+    rep.write_text('{"real": 1}\n', encoding="utf-8")
+    md.write_text("# real compare\n", encoding="utf-8")
+
+    r = _run("--allow-mock", "--out", out, "--keep-canary-state-dir", canary)
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "not an empty folder" in r.stderr
+    assert rep.read_text(encoding="utf-8") == '{"real": 1}\n'
+    assert md.read_text(encoding="utf-8") == "# real compare\n"
+    assert not (out / rs.SENTINEL).exists() and not canary.exists()
+
+
+def test_allow_mock_refuses_nonempty_canary_and_preserves_weights(tmp_path):
+    out, canary = tmp_path / "out", tmp_path / "canary"
+    dt_dir = canary / "dt"
+    dt_dir.mkdir(parents=True)
+    weights = dt_dir / "model.safetensors"
+    weights.write_bytes(b"REAL_WEIGHTS_BYTES")
+
+    r = _run("--allow-mock", "--out", out, "--keep-canary-state-dir", canary)
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "--keep-canary-state-dir" in r.stderr and "not an empty folder" in r.stderr
+    assert weights.read_bytes() == b"REAL_WEIGHTS_BYTES"
+    assert not out.exists() and not (canary / rs.SENTINEL).exists()
+
+
+def test_allow_mock_refuses_file_path_as_out(tmp_path):
+    target = tmp_path / "existing_file.txt"
+    target.write_text("keep me\n", encoding="utf-8")
+    r = _run("--allow-mock", "--out", target)
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "not an empty folder" in r.stderr
+    assert target.read_text(encoding="utf-8") == "keep me\n"

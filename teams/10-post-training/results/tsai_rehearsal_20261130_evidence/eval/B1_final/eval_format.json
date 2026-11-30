@@ -1,0 +1,37 @@
+{
+ "compute_dtype": "float32 (TF32 off)",
+ "cuda_peak_allocated_mb": 3010.7,
+ "device": "cuda",
+ "format": {
+  "batch_size": 32,
+  "closed_im_end": 0.0625,
+  "decoding": "greedy",
+  "format_validity": 0.0625,
+  "gen_tokens_per_s": 654.1,
+  "has_think": 0.0,
+  "hit_budget": 0.7552083333333334,
+  "max_total_tokens": 640,
+  "mean_gen_tokens": 430.953125,
+  "prompts": 192,
+  "reasons": {
+   "eos_before_im_end": 35,
+   "no_im_end": 145,
+   "ok": 12
+  },
+  "rep_loop_of_hit_budget": 0.8828,
+  "rep_loop_of_invalid": 0.7278,
+  "rep_loop_rate": 0.6823,
+  "seconds": 126.5,
+  "valid": 12,
+  "valid_with_code_block": 0.0
+ },
+ "generations_sha256": "9533b77c4f0a271e8af781e20902f77dee26dfa8e1afb23940111e53e3aad3a6",
+ "model": "<path>/B1/final_model",
+ "model_safetensors_sha256": "54522de4b397261c4808a9ccbf584633fadf9830af0b6dd1d404e01506bdc856",
+ "revision": null,
+ "schema": "g10-bench-eval/1",
+ "split": "test",
+ "split_file_sha256": "3cdf4f9baefb2d5c777e9f06085625caf8f468eca3ab426da4e2b9a55671ba7a",
+ "tokenizer_sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+ "torch": "2.14.1+cu130"
+}

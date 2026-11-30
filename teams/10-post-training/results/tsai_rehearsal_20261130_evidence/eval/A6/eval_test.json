@@ -1,0 +1,55 @@
+{
+ "compute_dtype": "float32 (TF32 off)",
+ "cuda_peak_allocated_mb": 11444.9,
+ "device": "cuda",
+ "forgetting": {
+  "bpb_all": 0.9458298032793401,
+  "documents": 1059,
+  "groups": {
+   "val/groups/code_bpb": 0.5801145776757431,
+   "val/groups/english_bpb": 0.9439971854484783,
+   "val/groups/indic_mean_bpb": 1.0144354870791887,
+   "val/three_group_bpb": 0.8461824167344701
+  },
+  "heldout_sha256": "21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb",
+  "seconds": 257.3,
+  "slices": {
+   "as": 1.1337822654312282,
+   "bn": 0.840346578388364,
+   "code": 0.5801145776757431,
+   "en": 0.9439971854484783,
+   "gu": 1.0819208800839577,
+   "hi": 0.820083569400821,
+   "kn": 1.1018193861865646,
+   "math": 0.782923770444767,
+   "ml": 0.9028774937173998,
+   "mr": 1.0029137914066428,
+   "or": 1.2144699390403328,
+   "pa": 1.1515941889084274,
+   "sci": 0.757234971427221,
+   "ta": 0.8455003501110097,
+   "te": 1.0634819151963284
+  },
+  "tokens": 1579001,
+  "window": 2048,
+  "windows": 1548
+ },
+ "model": "<path>/A6/model",
+ "model_safetensors_sha256": "8577978df7e8f11a87ae4b0955cf636a32046ddacc636e51bdc9409b451c4f71",
+ "revision": null,
+ "schema": "g10-bench-eval/1",
+ "split": "test",
+ "split_file_sha256": "578fd9f226eac960a6b5663ec625e916d8df793ee2e548ba50b693323dde98ed",
+ "target_bpb": {
+  "bpb": 0.6789696030799235,
+  "nats_per_target_token": 2.06456393211992,
+  "nll_nats": 32869.92236328125,
+  "rows": 200,
+  "seconds": 6.2,
+  "stored_target_bytes_field": 69843,
+  "target_bytes": 69843,
+  "target_tokens": 15921
+ },
+ "tokenizer_sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+ "torch": "2.14.1+cu130"
+}

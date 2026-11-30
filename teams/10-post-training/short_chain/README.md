@@ -26,7 +26,7 @@ python -m pytest -q          # the tests
 
 ## Relation to other work
 
-- #199 (Sourav) compares full FT, LoRA and DT as the **RL** method from the Qwen2.5-0.5B base on real math; it has no SFT stage. This chain compares them as the **SFT** method and then runs RL from each SFT arm on the toy task, so it checks that the loop, the reload and the RL resume work. For the RL-method comparison, read #199.
+- saitej123/era-v5-lab#199 (Team 10 fork) compares full FT, LoRA and DT as the **RL** method from the Qwen2.5-0.5B base on real math; it has no SFT stage. This chain compares them as the **SFT** method and then runs RL from each SFT arm on the toy task, so it checks that the loop, the reload and the RL resume work. For the RL-method comparison, read saitej123/era-v5-lab#199.
 - The notebook pins Team 10's trainers by commit (`G10_COMMIT`, recorded in the results), so a rerun uses the same code.
 
 ## What it shows and what it does not

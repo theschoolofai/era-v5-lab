@@ -1,0 +1,14 @@
+{
+ "arm_dir": "A4",
+ "device": "cuda",
+ "model_safetensors_sha256": "228a3600a87e3c9bb9f4993993faadf2f5fc17401a732cb46b19d65ed93f4554",
+ "nll_nats": 32837.42578125,
+ "pass": true,
+ "saved_state_sha256": "e34f1634280978d764c92499258e253eadf366172ac5df48a590d19af44229af",
+ "sha256sums_bad": [],
+ "split_file_sha256": "578fd9f226eac960a6b5663ec625e916d8df793ee2e548ba50b693323dde98ed",
+ "state_equal": true,
+ "state_sha256": "e34f1634280978d764c92499258e253eadf366172ac5df48a590d19af44229af",
+ "target_tokens": 15921,
+ "token_budget": 8192
+}
