@@ -45,9 +45,10 @@ Speed (TSAI run gate). No host read during forward: flip counters are device ten
 routes move to each layer's device once in `__enter__`; replay keeps no per-forward records unless
 `record_natural=True`; the Team 5 source hash is computed once per function object.
 
-Not covered: KV-cached decoding (Team 5's model recomputes the prefix), expert-parallel or fused dispatch (Team 5 runs
-a dense einsum over all experts), and `_balance_load` semantics under replay (it counts the experts actually run;
-the trainer keeps router_bias frozen during RL).
+Not covered: #892's route sampling (A4), auxiliary balance loss (A5) and gate over the chosen logits (A7x): a module
+with any of them on is refused at construction and at every scope entry; KV-cached decoding (Team 5's model recomputes
+the prefix), expert-parallel or fused dispatch (Team 5 runs a dense einsum over all experts), and `_balance_load`
+semantics under replay (it counts the experts actually run; the trainer keeps router_bias frozen during RL).
 """
 from __future__ import annotations
 
@@ -63,11 +64,13 @@ from types import MethodType
 import torch
 from torch.nn import functional as F
 
-# SHA-256 of inspect.getsource(MoE.forward) at saitej/g10-week5-gate db1862fc, after Team 5's #892 (router-balance
-# arms A4 route_sample, A5 aux_loss_weight, A7x gate_over_chosen). With those arms off (their defaults) the forward
-# computes exactly what the earlier pinned source (d8e789ba..., 0a5e4dc8) did, which is what _team5_forward re-implements;
-# _check_arms refuses a module with any of them on. Any further change to Team 5's forward makes RouteReplay refuse.
+# SHA-256 of inspect.getsource(MoE.forward) for the two Team 5 versions _team5_forward re-implements. Any other source
+# makes RouteReplay refuse to attach.
+#   current: lab main 0250c4f0 (#892, router-balance arms, all off by default)
+#   pre-892: the version before it, which the dry run 2 run folder's sources match (lab main a685a439)
 TEAM5_MOE_FORWARD_SHA256 = "12a237ec0ae62ee51498d1fd24972d9e21e20572e3be0a8cf1b1af4538d4b6ce"
+TEAM5_MOE_FORWARD_SHA256_PRE_892 = "d8e789ba3f6583911a43b9cd319b4be794f4a64ab19a3a2921b98dc885d08e08"
+TEAM5_MOE_FORWARD_SUPPORTED = (TEAM5_MOE_FORWARD_SHA256, TEAM5_MOE_FORWARD_SHA256_PRE_892)
 # Team 5 #892 arms that change the choice, the gate rounding or add a loss term; _team5_forward implements none of them.
 _UNSUPPORTED_ARMS = (("route_sample", False), ("aux_weight", 0.0), ("gate_over_chosen", False))
 REPO = Path(__file__).resolve().parents[3]
@@ -126,8 +129,9 @@ def moe_modules(model, moe_cls=None) -> list:
     if old:
         raise RouteReplayError(
             f"{old[0][0]}: Team 5 MoE without `router_bias` (an older model.py, before the loss-free balancer). "
-            f"This wrapper re-implements MoE.forward sha256 {TEAM5_MOE_FORWARD_SHA256[:16]} only; use a Team 5 "
-            "checkout at or after saitej/g10-week5-post-training 0a5e4dc8")
+            f"This wrapper re-implements MoE.forward sha256 "
+            f"{' or '.join(h[:16] for h in TEAM5_MOE_FORWARD_SUPPORTED)} only; use a Team 5 checkout at or after "
+            "saitej/g10-week5-post-training 0a5e4dc8")
     if not mods:
         raise RouteReplayError("no Team 5 MoE module found in model")
     return mods
@@ -236,12 +240,12 @@ class RouteReplay:
         self.allow_reuse, self.count_flips, self.record_natural = allow_reuse, count_flips, record_natural
         self.mods = moe_modules(model, moe_cls)
         if check_source:
-            want = TEAM5_MOE_FORWARD_SHA256
             for name, mod in self.mods:
                 got = moe_forward_sha256(type(mod))
-                if got != want:
+                if got not in TEAM5_MOE_FORWARD_SUPPORTED:
+                    pinned = ", ".join(h[:16] for h in TEAM5_MOE_FORWARD_SUPPORTED)
                     raise RouteReplayError(
-                        f"{name}: Team 5 MoE.forward source changed (sha256 {got[:16]} != pinned {want[:16]}); "
+                        f"{name}: Team 5 MoE.forward source changed (sha256 {got[:16]} is not a pinned one: {pinned}); "
                         "re-check _team5_forward against it before replaying")
         _check_arms(self.mods)
         self._chunks, self._valid = [], []

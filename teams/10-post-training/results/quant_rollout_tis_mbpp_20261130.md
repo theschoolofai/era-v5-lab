@@ -1,5 +1,7 @@
 # Quantized rollouts and the mismatch correction: live GRPO (Qwen2.5-Coder-0.5B, MBPP, 30 Nov 2026)
 
+> **Scope:** Public-model method study (`Qwen2.5-Coder-0.5B` on MBPP), with no claim about the capstone model; no MBPP item enters any lab data pool, chat template, or SFT/RL training set for our model. Splits: MBPP `full`; the 439-problem RL pool is from its train **and validation** splits, and the 256 held-out problems are from the test split only (confirmed by the study's author from the run's split file). The RL pool therefore goes outside the train split. The study ran before TSAI's 30 November ruling, whose condition (a) allows training on MBPP's train split only and scoring on its test split only. Recorded in `teams/09-evaluation/firewall/access_list.md` (Section 4).
+
 Lab 5, Design Task 4.
 
 **Question.** If the rollouts come from a 4-bit-class copy of the policy and the learner trains in bf16, do we lose

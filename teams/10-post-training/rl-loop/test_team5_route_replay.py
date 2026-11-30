@@ -181,6 +181,38 @@ def test_passthrough_is_bit_identical_to_team5(gamma, train):
     assert set(rec.last_routes()) == set(range(4)) and rec.last_routes()[0].shape == (2, 8, K)
 
 
+def test_pre_892_team5_forward_is_still_accepted(monkeypatch):
+    """The dry run 2 run folder records the sources from before #892: its MoE has none of the new attributes."""
+    holder = Holder([make_moe(gamma=0.3, seed=s) for s in range(3)]).train()
+    x = torch.randn(2, 6, 16, generator=torch.Generator().manual_seed(1))
+    valid = torch.ones(2, 6, dtype=torch.bool)
+    want = holder(x, valid)                          # the new arms are off, so this equals the pre-892 values
+    for _, moe in R.moe_modules(holder):
+        del moe.route_sample, moe.aux_weight, moe.gate_over_chosen
+    monkeypatch.setattr(R, "moe_forward_sha256", lambda cls: R.TEAM5_MOE_FORWARD_SHA256_PRE_892)
+    with R.RouteReplay(holder, "record"):
+        assert torch.equal(holder(x, valid), want)
+
+
+@parametrize(("arm", "value"), [("route_sample", True), ("aux_weight", 0.01), ("gate_over_chosen", True)])
+@parametrize("mode", ["record", "replay"])
+def test_team5_892_arms_are_refused_at_construction_and_at_scope_entry(mode, arm, value):
+    holder = Holder([make_moe(seed=0)])
+    moe = R.moe_modules(holder)[0][1]
+    routes = rand_routes(2, 4, 3, n_layers=1) if mode == "replay" else None
+    scope = R.RouteReplay(holder, mode, routes)      # default arms: accepted
+    default = getattr(moe, arm)
+    setattr(moe, arm, value)                         # Team 5's trainer switches route_sample on between steps
+    for attempt in (lambda: R.RouteReplay(holder, mode, routes), scope.__enter__):
+        with pytest.raises(R.RouteReplayError, match=arm):
+            attempt()
+        assert "forward" not in moe.__dict__          # refused before anything is patched
+    setattr(moe, arm, default)
+    x, valid = torch.randn(2, 4, 16), torch.ones(2, 4, dtype=torch.bool)
+    with torch.no_grad(), scope:
+        holder(x, valid)
+
+
 def test_recorded_routes_are_team5s_topk():
     moe = make_moe(gamma=0.3)
     x, valid = torch.randn(2, 5, 16), torch.ones(2, 5, dtype=torch.bool)
