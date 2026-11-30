@@ -24,9 +24,15 @@ trust-region job on the learner's drift only.
 An IcePop-style option (zero the token when the sampler ratio leaves a band) is deliberately not offered: it is the
 same starvation mechanism this module exists to remove.
 
-audit_mask_starvation() is the alarm for runs that keep stock objective_v1: it measures, before the first update,
+audit_mask_starvation() is the alarm for runs that keep stock objective_v1: call it on each step's batch to measure
 the share of real tokens whose sampler ratio is outside the band (= the share stock objective_v1 will mask), split
-by sampler probability, and warns above 2%.
+by sampler probability, and warn above WARN_MASKED_ABOVE (0.02).
+
+WARN_MASKED_ABOVE is a warning to inspect, not a calibrated safe or hard-stop line. Measured points on Qwen2.5-Coder-0.5B
+(MBPP, 8 steps, 2 seeds): 0.07% exact copy (gain separates), 1.9 to 3.2% pooled w8a16 (inconclusive, 3-point loss not
+excluded; step 1 alone was 0.5 to 0.7% while steps 2 to 8 reached 1.6 to 5.2%, which is why the audit must run every
+step), 6.2 to 6.5% w8a8_sim (inconclusive), 22 to 26% 4-bit (loss of 4.4 points, separates). No stop line between
+6.5% and 22% is established.
 
 All statistics are reduced on device and cross to the host in one transfer per call.
 """
@@ -45,7 +51,7 @@ TIS_MODES = ("truncate", "symmetric")
 
 
 class QuantMaskStarvationWarning(UserWarning):
-    """The trust-region mask removes more than the allowed share of real tokens on the first update."""
+    """The trust-region mask removes more than the warning threshold of real tokens."""
 
 
 def _buckets(lp: torch.Tensor) -> torch.Tensor:
@@ -178,11 +184,11 @@ def decoupled_objective_v1_loss(new_lp: torch.Tensor, old_lp: torch.Tensor, roll
 def audit_mask_starvation(old_lp: torch.Tensor, rollout_lp: torch.Tensor, mask: torch.Tensor, *,
                           tr_eps: float = grpo.TR_EPSILON, warn_above: float = WARN_MASKED_ABOVE,
                           warn: bool = True) -> dict:
-    """Before the first update of a stock objective_v1 run: the share of real tokens its sampler-ratio mask will
-    remove, rho = exp(old_lp - rollout_lp) outside the closed band [1 - eps, 1 + eps], overall and per sampler
-    probability bucket (p = exp(rollout_lp)), plus k3 = mean(exp(r) - 1 - r), r = old_lp - rollout_lp (as
-    grpo.mismatch). Warns QuantMaskStarvationWarning when outside_band_frac > warn_above and warn is True.
-    One host transfer."""
+    """Per-step audit for a stock objective_v1 run (call on every step's batch, not only step 1): the share of real
+    tokens its sampler-ratio mask will remove, rho = exp(old_lp - rollout_lp) outside the closed band
+    [1 - eps, 1 + eps], overall and per sampler probability bucket (p = exp(rollout_lp)), plus
+    k3 = mean(exp(r) - 1 - r), r = old_lp - rollout_lp (as grpo.mismatch). Warns QuantMaskStarvationWarning when
+    outside_band_frac > warn_above and warn is True (a warning to inspect, not a hard stop). One host transfer."""
     if not (tr_eps >= 0 and tr_eps < float("inf")):
         raise ValueError("tr_eps must be finite and >= 0")
     real = mask.bool()
@@ -206,8 +212,8 @@ def audit_mask_starvation(old_lp: torch.Tensor, rollout_lp: torch.Tensor, mask: 
     res["warned"] = bool(warn and res["outside_band_frac"] > warn_above)
     if res["warned"]:
         lt = res["buckets"]["lt_0.1"]
-        warnings.warn(f"stock objective_v1 would mask {res['outside_band_frac']:.2%} of real tokens on the first "
-                      f"update (> {warn_above:.2%}); p < 0.1 bucket: {lt['outside']}/{lt['tokens']} masked. Use "
+        warnings.warn(f"stock objective_v1 would mask {res['outside_band_frac']:.2%} of real tokens "
+                      f"(> {warn_above:.2%}); p < 0.1 bucket: {lt['outside']}/{lt['tokens']} masked. Use "
                       f"quant_objective.decoupled_objective_v1_loss or dr_grpo for these rollouts",
                       QuantMaskStarvationWarning, stacklevel=2)
     return res
