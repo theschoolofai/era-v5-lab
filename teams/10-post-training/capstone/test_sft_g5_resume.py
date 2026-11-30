@@ -86,10 +86,10 @@ def standin(tmp_path, monkeypatch, deterministic):
     return tmp_path
 
 
-def _run(d: Path, out: str, method: str, *extra: str, steps: int = 7, lr: str = "1e-2") -> dict:
+def _run(d: Path, out: str, method: str, *extra: str, steps: int = 7, lr: str = "1e-2", device: str = "cpu") -> dict:
     args = ["--adapter-config", str(d / "adapter.yaml"), "--train", str(d / "train.jsonl"), "--eval", str(d / "eval.jsonl"),
             "--method", method, "--steps", str(steps), "--batch", "3", "--warmup", "2", "--lr", lr, "--micro-tokens", "64",
-            "--device", "cpu", "--dt-calib-rows", "6", "--log-every", "100", "--out", str(d / out), *extra]
+            "--device", device, "--dt-calib-rows", "6", "--log-every", "100", "--out", str(d / out), *extra]
     return sft_g5.run(sft_g5.parse_args(args))
 
 
@@ -145,6 +145,27 @@ def test_crash_and_resume_equals_uninterrupted(standin, monkeypatch, method, ext
         assert done["method"]["deletion_final"] == whole["method"]["deletion_final"]
         assert (standin / "crashed" / "dt_keep_masks.bin").read_bytes() == (standin / "whole" / "dt_keep_masks.bin").read_bytes()
     assert not (standin / "crashed" / "train_state.pt").exists() and not (standin / "whole" / "train_state.pt").exists()
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a CUDA GPU")
+@_parametrize("method,extra", [("full", []), ("full", MUON), ("lora", []), ("dt", []), ("dt", MUON)],
+              ids=["full", "full-muon", "lora", "dt", "dt-muon"])
+def test_crash_and_resume_equals_uninterrupted_on_cuda(standin, monkeypatch, method, extra):
+    # The same check on a GPU: deterministic algorithms (the fixture), cuBLAS workspace fixed, the CUDA RNG state saved
+    # and restored by the trainer. The resumed run must match the unbroken one in every loss and in the saved model.
+    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    whole = _run(standin, "whole", method, *extra, "--save-every", "2", device="cuda")
+    restore = _die_in_update(monkeypatch, 6)
+    with pytest.raises(KeyboardInterrupt):
+        _run(standin, "crashed", method, *extra, "--save-every", "2", device="cuda")
+    restore()
+    state = torch.load(standin / "crashed" / "train_state.pt", map_location="cpu", weights_only=False)
+    assert state["step"] == 4 and state.get("cuda_rng") is not None
+    done = _run(standin, "crashed", method, *extra, "--save-every", "2", device="cuda")
+    assert done["resumed_from_step"] == 4
+    assert _losses(done) == _losses(whole)
+    assert _same_saved_model(standin, "whole", "crashed") and done["reload_parity"]["pass"]
+    assert done["optimizer"]["optim_steps"] == whole["optimizer"]["optim_steps"] == 7
 
 
 def test_saving_does_not_change_the_run_and_is_off_by_default(standin, monkeypatch):
