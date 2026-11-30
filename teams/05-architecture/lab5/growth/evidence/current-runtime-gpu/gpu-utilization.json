@@ -1,0 +1,785 @@
+{
+  "samples": [
+    {
+      "t": 996.837937099,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 997.898149499,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 998.950872268,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1000.003791245,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1001.055243292,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1002.105706168,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1003.156840442,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1004.208367808,
+      "utilization_percent": {
+        "0": 3.0,
+        "1": 3.0
+      }
+    },
+    {
+      "t": 1005.249071853,
+      "utilization_percent": {
+        "0": 2.0,
+        "1": 1.0
+      }
+    },
+    {
+      "t": 1006.296886436,
+      "utilization_percent": {
+        "0": 5.0,
+        "1": 10.0
+      }
+    },
+    {
+      "t": 1007.342413997,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1008.384285727,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1009.429718635,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1010.485262934,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1011.54162129,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1012.594321932,
+      "utilization_percent": {
+        "0": 5.0,
+        "1": 2.0
+      }
+    },
+    {
+      "t": 1013.644510479,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 1.0
+      }
+    },
+    {
+      "t": 1014.74688394,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1015.79284666,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1016.846071301,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1017.899730406,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1018.954497022,
+      "utilization_percent": {
+        "0": 6.0,
+        "1": 5.0
+      }
+    },
+    {
+      "t": 1020.003367938,
+      "utilization_percent": {
+        "0": 13.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1021.048092674,
+      "utilization_percent": {
+        "0": 5.0,
+        "1": 5.0
+      }
+    },
+    {
+      "t": 1022.093089873,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1023.144559836,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1024.198981984,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1025.253345625,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1026.313382342,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 5.0
+      }
+    },
+    {
+      "t": 1027.3569949,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1028.403078773,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1029.45541222,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1030.511743067,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1031.566603607,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1032.621389816,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1033.676258228,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1034.730096451,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1035.82201781,
+      "utilization_percent": {
+        "0": 3.0,
+        "1": 2.0
+      }
+    },
+    {
+      "t": 1036.869160666,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1037.913148264,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 5.0
+      }
+    },
+    {
+      "t": 1038.960768418,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1040.011395219,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1041.066522436,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1042.119738576,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1043.174470024,
+      "utilization_percent": {
+        "0": 2.0,
+        "1": 2.0
+      }
+    },
+    {
+      "t": 1044.225556872,
+      "utilization_percent": {
+        "0": 5.0,
+        "1": 6.0
+      }
+    },
+    {
+      "t": 1045.267603561,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1046.314457046,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1047.367067413,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1048.420868924,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1049.474311637,
+      "utilization_percent": {
+        "0": 3.0,
+        "1": 6.0
+      }
+    },
+    {
+      "t": 1050.523965971,
+      "utilization_percent": {
+        "0": 14.0,
+        "1": 11.0
+      }
+    },
+    {
+      "t": 1051.570493505,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 5.0
+      }
+    },
+    {
+      "t": 1052.721667406,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1053.767776709,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1054.824496469,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1055.878590366,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1056.931536251,
+      "utilization_percent": {
+        "0": 5.0,
+        "1": 3.0
+      }
+    },
+    {
+      "t": 1057.977941475,
+      "utilization_percent": {
+        "0": 3.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1059.022871787,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1060.073562854,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1061.126833761,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1062.182847751,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1063.237639896,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1064.287285498,
+      "utilization_percent": {
+        "0": 7.0,
+        "1": 6.0
+      }
+    },
+    {
+      "t": 1065.332595863,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1066.38230578,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1067.436282775,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1068.481585251,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1069.534165706,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1070.58920545,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1071.641112411,
+      "utilization_percent": {
+        "0": 2.0,
+        "1": 2.0
+      }
+    },
+    {
+      "t": 1072.689349225,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 1.0
+      }
+    },
+    {
+      "t": 1073.731365552,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1074.782763258,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1075.84018175,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1076.894871593,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1077.948875429,
+      "utilization_percent": {
+        "0": 6.0,
+        "1": 1.0
+      }
+    },
+    {
+      "t": 1079.000403792,
+      "utilization_percent": {
+        "0": 15.0,
+        "1": 17.0
+      }
+    },
+    {
+      "t": 1080.047402569,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1081.091606231,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1082.141966865,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1083.195027069,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1084.249572866,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1085.303863334,
+      "utilization_percent": {
+        "0": 6.0,
+        "1": 3.0
+      }
+    },
+    {
+      "t": 1086.355175308,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1087.402669748,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1088.449572421,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1089.502325856,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1090.555888777,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1091.609522151,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 3.0
+      }
+    },
+    {
+      "t": 1092.693248325,
+      "utilization_percent": {
+        "0": 7.0,
+        "1": 8.0
+      }
+    },
+    {
+      "t": 1093.739360047,
+      "utilization_percent": {
+        "0": 1.0,
+        "1": 1.0
+      }
+    },
+    {
+      "t": 1094.784420434,
+      "utilization_percent": {
+        "0": 5.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1095.836937993,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1096.887764412,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1097.944925075,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1098.999770093,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1100.074402739,
+      "utilization_percent": {
+        "0": 2.0,
+        "1": 1.0
+      }
+    },
+    {
+      "t": 1101.125731364,
+      "utilization_percent": {
+        "0": 14.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1102.176076933,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1103.224903651,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1104.27949953,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1105.334320724,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1106.394317909,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 1.0
+      }
+    },
+    {
+      "t": 1107.444551843,
+      "utilization_percent": {
+        "0": 12.0,
+        "1": 13.0
+      }
+    },
+    {
+      "t": 1108.490608316,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 5.0
+      }
+    },
+    {
+      "t": 1109.536333189,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1110.575685854,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    },
+    {
+      "t": 1111.619358684,
+      "utilization_percent": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    }
+  ],
+  "summary": {
+    "0": {
+      "covered_seconds": 114.78142158499998,
+      "estimated_zero_util_seconds": 88.59599357299999
+    },
+    "1": {
+      "covered_seconds": 114.78142158499998,
+      "estimated_zero_util_seconds": 84.22203036699977
+    }
+  },
+  "scope": "Whole qualification including startup, evaluation and checkpointing. Zero-util seconds are interval estimates from one-second sampling, excluding gaps above three seconds. They are not exact idle time, causal wait attribution or measurements of Runs 1-3."
+}

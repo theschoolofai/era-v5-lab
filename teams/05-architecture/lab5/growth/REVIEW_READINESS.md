@@ -27,7 +27,7 @@ Checked boxes mean the document/evidence is supplied, not that every production 
 
 - [x] Run 3 audit integrated: matching, six completions, LR schedules, endpoint/recovery/routing tables, graphs and checkpoint verification. No consistent winning fraction is inferred.
 - [x] Final #1006/#893/#906 merge composed in isolation: baseline 617 passed, 14 skipped, 125 subtests. Growth preparation now consumes the upstream leak-report checker; final follow-up tests are recorded separately.
-- [ ] Execute fresh GPU interruption/resume checks for the final integrated runtime if requested; existing historical proofs remain explicitly scoped.
+- [x] Complete tiny current-runtime native GPU recovery: both seeds, four stages, 132 reported checks and eight SIGKILL receipts. See CURRENT_RUNTIME_GPU_RESULTS.md; real-shard loader/DCP recovery remains untested.
 - [ ] Validate target placement/memory, routing remedies and protocol-length quality before any production claim. These remain proposed validation, not prerequisites we claim already satisfied.
 
 ## Submission and integration status
@@ -70,4 +70,8 @@ Packed preparation requires `--leak-check` and validates Data A coverage through
 
 ## Current-runtime qualification handoff
 
-[Qualification scope and launch guide](CURRENT_RUNTIME_QUALIFICATION.md): both seeds pass all four synthetic stages on CPU (132 checks). A hash-verified T4 x2 notebook is prepared with sampled GPU-utilization logging. GPU execution is pending; native checkpoints, real-shard loader recovery and DCP remain distinct scopes. Interior-terminal repair remains a documented, untrained proposal.
+[Qualification scope and launch guide](CURRENT_RUNTIME_QUALIFICATION.md): both seeds pass all four synthetic stages on CPU (132 checks). The hash-verified T4 x2 notebook completed on both seeds, with 132 reported passing checks and audited utilization logging; native checkpoints, real-shard loader recovery and DCP remain distinct scopes. Interior-terminal repair remains a documented, untrained proposal.
+
+## Current-runtime GPU qualification, 1 December
+
+[GPU recovery results](CURRENT_RUNTIME_GPU_RESULTS.md) supersedes earlier pending-GPU notes for the tiny native synthetic fixture only: both seeds pass four stages, with 132 reported checks and eight audited SIGKILL receipts. Sampled zero-utilization intervals are reported with their limits. Real-shard loader/DCP, C/D family-distinct replay, interior-terminal repair quality and production-scale execution remain unvalidated. Earlier trained recovery evidence keeps its original scope.

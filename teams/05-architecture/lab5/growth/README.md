@@ -18,7 +18,7 @@ Run 2 completed 20 continuations across two seeds. C has the lowest mean BPB nar
 
 
 
-**Proposed growth solution, to be tested to TSAI's protocol.** Both studies are below the required 100M–500M tokens per growth step. Run 1's final expansion also exceeds 100M parameters. No production quality, target fit or universal warm-up policy is established.
+**Proposed growth solution, to be tested to TSAI's protocol.** Both studies are below the required 100Mâ€“500M tokens per growth step. Run 1's final expansion also exceeds 100M parameters. No production quality, target fit or universal warm-up policy is established.
 
 
 
@@ -104,4 +104,12 @@ Historical optimizer/checkpoint dependency probes are separately consolidated in
 
 ## Current-runtime qualification handoff
 
-[Qualification scope and launch guide](CURRENT_RUNTIME_QUALIFICATION.md): both seeds pass all four synthetic stages on CPU (132 checks). A hash-verified T4 x2 notebook is prepared with sampled GPU-utilization logging. GPU execution is pending; native checkpoints, real-shard loader recovery and DCP remain distinct scopes. Interior-terminal repair remains a documented, untrained proposal.
+[Qualification scope and launch guide](CURRENT_RUNTIME_QUALIFICATION.md): both seeds pass all four synthetic stages on CPU (132 checks). The hash-verified T4 x2 notebook completed on both seeds, with 132 reported passing checks and audited sampled GPU-utilization logging; native checkpoints, real-shard loader recovery and DCP remain distinct scopes. Interior-terminal repair remains a documented, untrained proposal.
+
+## Current-runtime GPU evidence received
+
+[GPU recovery results and utilization](CURRENT_RUNTIME_GPU_RESULTS.md): both T4 seeds pass four synthetic stages. This closes the scoped native GPU recovery check; interior-terminal repair, real-shard/DCP recovery, routing remedies and production-scale validation remain separate.
+
+## Current-runtime GPU qualification, 1 December
+
+[GPU recovery results](CURRENT_RUNTIME_GPU_RESULTS.md) supersedes earlier pending-GPU notes for the tiny native synthetic fixture only: both seeds pass four stages, with 132 reported checks and eight audited SIGKILL receipts. Sampled zero-utilization intervals are reported with their limits. Real-shard loader/DCP, C/D family-distinct replay, interior-terminal repair quality and production-scale execution remain unvalidated. Earlier trained recovery evidence keeps its original scope.

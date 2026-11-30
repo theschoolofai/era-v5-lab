@@ -124,3 +124,7 @@ Remaining: promote/test the agreed dependency revisions, freeze real experiment 
 ## Dependency reconciliation, 30 November
 
 #906, #1006 and #893 are merged in main. Current integration supersedes earlier pending-dependency notes above; historical experiment pins remain historical. Target calculations now read canonical corrected #906 files. Packed growth preparation consumes #1006 and requires a matching `--leak-check` report. No historical run is retroactively certified. Plans do not state a production model scale. This is a proposed solution, to be tested to TSAI's protocol at the production scale TSAI sets.
+
+## Current-runtime GPU qualification, 1 December
+
+[GPU recovery results](CURRENT_RUNTIME_GPU_RESULTS.md) supersedes earlier pending-GPU notes for the tiny native synthetic fixture only: both seeds pass four stages, with 132 reported checks and eight audited SIGKILL receipts. Sampled zero-utilization intervals are reported with their limits. Real-shard loader/DCP, C/D family-distinct replay, interior-terminal repair quality and production-scale execution remain unvalidated. Earlier trained recovery evidence keeps its original scope.

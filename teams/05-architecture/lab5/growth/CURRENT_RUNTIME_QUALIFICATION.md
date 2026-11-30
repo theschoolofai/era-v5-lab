@@ -32,12 +32,16 @@ The proposed follow-up retains the interior-ending result, compares it with the 
 
 ## Evidence status
 
-The notebook is prepared for GPU execution; no GPU pass is inferred from its creation. CPU results are recorded separately after execution. Existing study evidence is not rewritten or upgraded by this qualification.
+GPU execution is complete for both seeds; see [GPU results](CURRENT_RUNTIME_GPU_RESULTS.md). CPU results are recorded separately after execution. Existing study evidence is not rewritten or upgraded by this qualification.
 
 ## Completed CPU rehearsal
 
-Both seeds pass all four stages: 132 comparisons across eight stage/seed cases, using the final driver. Compact records are in [current-runtime-cpu](evidence/current-runtime-cpu/provenance.json). These do not certify GPU execution.
+Both seeds pass all four stages: 132 comparisons across eight stage/seed cases, using the final driver. Compact records are in [current-runtime-cpu](evidence/current-runtime-cpu/provenance.json). These CPU records remain separately scoped; the later GPU result is linked above.
 
 ## Corrected self-contained package
 
 The corrected archive includes the canonical `experiments/plan_v1.md` read by configuration provenance and the shared `teams/04-ke2/fixtures/kas_v2/kas_v2_fixture.npz` read by KASCodec. Both are consumed unchanged. The first archive omitted these dependencies; a plan-only repair is superseded. ZIP and extracted-dataset layouts are both supported with per-file hash checks.
+
+## Returned GPU evidence
+
+Both T4 seeds pass all four stages (132 reported checks, eight SIGKILL receipts). [GPU results](CURRENT_RUNTIME_GPU_RESULTS.md) records the independent receipt audit and sampled utilization. This does not upgrade real-shard/DCP or growth-quality claims.
