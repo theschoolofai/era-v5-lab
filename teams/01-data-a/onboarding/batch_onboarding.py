@@ -141,7 +141,8 @@ def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budg
     elif cached and (cached / 'acquisition.json').is_file():
         acquisition = b2.read_json(cached / 'acquisition.json')
         expected = {'hub_id': source['hub_id'], 'revision': source['revision'],
-                    'asset_path': pack['asset_path'], 'original_text_mapping': pack['text_mapping']}
+                    'asset_path': pack['asset_path'], 'original_text_mapping': pack['text_mapping'],
+                    'row_group': pack.get('row_group')}
         if any(acquisition.get(k) != v for k, v in expected.items()):
             raise AdapterError('cached sample identity/mapping mismatch')
         if b2.sha256(cached / 'sample.parquet') != acquisition['sample_sha256'] or b2.sha256(
@@ -156,13 +157,19 @@ def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budg
                            remote_bytes_read=0)
     else:
         auth = {'authenticated': True} if source.get('authenticated_read') else {}
+        if 'row_group' in pack:
+            auth['row_group'] = pack['row_group']
         rows, acquisition = remote_rows(source['hub_id'], source['revision'], pack['asset_path'],
                                         pack['text_mapping']['fields'], limit,
                                         budget=asset_budget, shared_budget=shared_budget, **auth)
     if not rows:
         raise AdapterError('upstream sample is empty')
     routing_validation = validate_routing(pack, rows) if pack.get('routing') else None
-    ordinals = selection['ordinals'] if selection is not None else list(range(len(rows)))
+    offset = acquisition.get('upstream_row_offset', 0)
+    if type(offset) is not int or offset < 0:
+        raise AdapterError('invalid upstream row offset')
+    explicit_ordinals = selection is not None or 'row_group' in acquisition
+    ordinals = selection['ordinals'] if selection is not None else list(range(offset, offset + len(rows)))
     if (len(ordinals) != len(rows) or any(type(i) is not int or i < 0 for i in ordinals)
             or ordinals != sorted(set(ordinals))):
         raise AdapterError('routed source ordinals must be unique, nonnegative and increasing')
@@ -177,7 +184,7 @@ def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budg
                                     ensure_ascii=False, default=str, sort_keys=True) + '\n')
     staged = output / 'sample.parquet'
     staged_columns = {'text': texts}
-    if selection is not None:
+    if explicit_ordinals:
         staged_columns['b2_upstream_row_ordinal'] = ordinals
     pq.write_table(pa.table(staged_columns), staged, compression='zstd')
     acquisition.update({'hub_id': source['hub_id'], 'revision': source['revision'],
@@ -189,7 +196,7 @@ def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budg
                         'identity_note': 'Sample hash is not a whole-asset checksum; IDs remain provisional.'})
     if routing_validation:
         acquisition['language_routing_validation'] = routing_validation
-    if selection is not None:
+    if explicit_ordinals:
         acquisition.update(upstream_row_ordinals=ordinals,
                            identity_note='Candidate IDs use immutable upstream path and original row ordinal; staged checksum verifies data separately.')
     save_json(output / 'acquisition.json', acquisition)
@@ -207,7 +214,7 @@ def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budg
                                      'evidence_url': f"https://huggingface.co/datasets/{source['hub_id']}/blob/{source['revision']}/{pack['asset_path']}"}}
     if pack['text_mapping'].get('allow_blank'):
         source_config['text_mapping']['allow_blank'] = True
-    if selection is not None:
+    if explicit_ordinals:
         source_config['upstream_asset_path'] = pack['asset_path']
         source_config['text_mapping']['row_ordinal_field'] = 'b2_upstream_row_ordinal'
     converted = output / 'converted'
@@ -338,7 +345,7 @@ def pack_report(source, pack):
 def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256, packs=(), reuse_data=None):
     if output.exists() or evidence.exists():
         raise ValueError('run output/evidence exists; use fresh directories')
-    if not (1 <= limit <= 1000 and 1 <= asset_mib <= 64 and 1 <= total_mib <= 1024):
+    if not (1 <= limit <= 1000 and 1 <= asset_mib <= 256 and 1 <= total_mib <= 1024):
         raise ValueError('sample/transfer limits outside supported bounds')
     catalog = b2.read_json(catalog_path)
     available = {p['pack_id'] for s in catalog['sources'] for p in s['packs']}
@@ -442,7 +449,8 @@ def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256
         'inventory_revision': catalog['inventory_revision'], 'production_ready': False,
         'sample_only': True,
         'sources': [{**{key: source[key] for key in
-                      ('source_key', 'dataset', 'hub_id', 'revision', 'upstream_evidence') if key in source},
+                      ('source_key', 'dataset', 'hub_id', 'revision', 'upstream_evidence',
+                       'generator', 'inventory_generator', 'access_verification') if key in source},
                      'packs': [r for r in reports if r['source_key'] == source['source_key']]}
                     for source in catalog['sources']]})
     return summary

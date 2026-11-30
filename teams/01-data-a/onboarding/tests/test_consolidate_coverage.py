@@ -102,13 +102,13 @@ def test_actual_committed_evidence_consolidates_without_double_counting():
     assert files == coverage.generate()
     summary = json.loads(files['summary.json'])
     assert summary['source_rows'] == 35 and summary['candidate_packs'] == 167
-    assert summary['pack_statuses'] == {'blocked': 13, 'executed_candidate': 154}
-    assert summary['converted_input_rows'] == 8704 and summary['retained_rows'] == 8684
+    assert summary['pack_statuses'] == {'blocked': 11, 'executed_candidate': 156}
+    assert summary['converted_input_rows'] == 8832 and summary['retained_rows'] == 8811
     assert summary['complete_candidate_metadata_rows'] == 163 and summary['incomplete_metadata_rows'] == 4
-    assert summary['source_statuses'] == {'blocked': 7, 'candidate_pilots_executed': 27, 'partial_candidate_pilots': 1}
-    assert summary['gold_harm_statuses'] == {'NOT_TESTABLE': 154} and not summary['production_ready']
+    assert summary['source_statuses'] == {'blocked': 6, 'candidate_pilots_executed': 28, 'partial_candidate_pilots': 1}
+    assert summary['gold_harm_statuses'] == {'NOT_TESTABLE': 156} and not summary['production_ready']
     manifest = json.loads(files['evidence_inputs.json'])
-    assert len(manifest['superseded_sources']) == 8 and len(manifest['inputs']) == 8
+    assert len(manifest['superseded_sources']) == 9 and len(manifest['inputs']) == 10
     assert len(files['source_coverage.csv'].splitlines()) == 36
 
 

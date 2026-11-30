@@ -13,7 +13,8 @@ from reconcile_inventory import CURRENT_FILE, CURRENT_REV, current_inventory
 from source_catalog import source_key
 
 ROOT = Path(__file__).resolve().parent
-RUNS = ('batch-43854e40', 'algebraicstack-901a9273', 'opc-078e4bc1', 'bigcode-authorized-9fc30b57')
+RUNS = ('batch-43854e40', 'algebraicstack-901a9273', 'opc-078e4bc1',
+        'bigcode-authorized-9fc30b57', 'nemotron-math-397a2502')
 FIELDS = ('language', 'script', 'domain', 'lane', 'license', 'license_source')
 STATUSES = {'executed_candidate', 'blocked', 'error', 'not_run'}
 
@@ -180,7 +181,8 @@ def generate(results=ROOT / 'results'):
         'gold_harm_statuses': dict(Counter(p['gold_harm_status'] for p in executed)),
         'superseded_source_snapshots': len(superseded), 'accepted_sources': accepted,
         'complete_source_onboarding': False, 'production_ready': False,
-        'coverage_note': 'Candidate counts combine committed bounded pilots; OPC and notebook-script packs are observed label groups, not exhaustive inventories.',
+        'coverage_note': ('Candidate counts combine committed bounded pilots; OPC and notebook-script packs are observed label groups, '
+                          'not exhaustive inventories. Nemotron math samples are prefixes of selected train row groups.'),
         'historical_diagnostic_note': 'The separate 1,000-row OpenWebMath pilot is not added to these counts; its idempotence findings remain open.'}
     manifest = {'inventory_revision': CURRENT_REV, 'inventory_sha256': digest(CURRENT_FILE),
                 'registry_sha256': digest(ROOT / 'sources.json'), 'implementation_sha256': digest(Path(__file__)),

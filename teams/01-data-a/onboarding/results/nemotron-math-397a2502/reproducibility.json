@@ -1,0 +1,16 @@
+{
+  "absolute_row_identity_validation": "PASS",
+  "absolute_row_ids_verified": 128,
+  "absolute_row_ordinals": {
+    "first": 262144,
+    "last": 262207
+  },
+  "candidate_packs_compared": 2,
+  "cleaned_manifests_identical": 2,
+  "converted_manifests_identical": 2,
+  "input_rows": 128,
+  "note": "Same immutable selected row groups, exact 64-row samples and original ordinals; raw parts stay on the external Windows drive.",
+  "original_remote_byte_reservations": 190340530,
+  "replay_remote_byte_reservations": 0,
+  "retained_rows": 127
+}

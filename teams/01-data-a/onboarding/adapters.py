@@ -130,10 +130,12 @@ def jsonl_rows(stream, *, max_line_bytes=4 * 1024 * 1024):
 
 
 def remote_rows(hub, revision, path, fields, limit, *, budget=32 * 1024 * 1024, shared_budget=None,
-                authenticated=False):
+                authenticated=False, row_group=None):
     """Read a prefix, never an implicit full download. Return rows plus transfer evidence."""
     if type(limit) is not int or not 0 < limit <= 1000:
         raise AdapterError('remote sample limit must be 1..1000')
+    if row_group is not None and (type(row_group) is not int or row_group < 0 or not path.endswith('.parquet')):
+        raise AdapterError('row-group selection requires a nonnegative Parquet row-group index')
     import itertools
     token = hub_token() if authenticated else None
     with RangeFile(hub_url(hub, revision, path), budget, shared_budget, token=token) as raw:
@@ -147,7 +149,11 @@ def remote_rows(hub, revision, path, fields, limit, *, budget=32 * 1024 * 1024, 
                               'max_stars_repo_path', 'max_stars_repo_name', 'max_stars_repo_licenses',
                               'repo', 'issue_id', 'issue_number'}
                 columns = sorted(set(fields) | (provenance & set(reader.schema_arrow.names)))
-                iterator = (r for batch in reader.iter_batches(batch_size=limit, columns=columns)
+                if row_group is not None and row_group >= reader.num_row_groups:
+                    raise AdapterError('selected Parquet row group is absent')
+                groups = [row_group] if row_group is not None else None
+                offset = sum(reader.metadata.row_group(i).num_rows for i in range(row_group or 0))
+                iterator = (r for batch in reader.iter_batches(batch_size=limit, columns=columns, row_groups=groups)
                             for r in batch.to_pylist())
                 rows = list(itertools.islice(iterator, limit))
         else:
@@ -168,8 +174,12 @@ def remote_rows(hub, revision, path, fields, limit, *, budget=32 * 1024 * 1024, 
                 stream.close()
             return rows, {'remote_bytes_read': transferred, 'remote_asset_bytes': size,
                           'selection': 'prefix; not representative', 'asset_path': path}
-        return rows, {'remote_bytes_read': raw.transferred, 'remote_asset_bytes': raw.size,
-                      'selection': 'prefix; not representative', 'asset_path': path}
+        evidence = {'remote_bytes_read': raw.transferred, 'remote_asset_bytes': raw.size,
+                    'selection': 'prefix; not representative', 'asset_path': path}
+        if row_group is not None:
+            evidence.update(row_group=row_group, upstream_row_offset=offset,
+                            selection='prefix of selected row group; not representative')
+        return rows, evidence
 
 
 def hub_token():

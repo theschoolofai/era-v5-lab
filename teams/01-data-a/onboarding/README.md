@@ -9,30 +9,30 @@ TSAI asks for each source outside the 38 sample packs: cleaning rules, a complet
 Start with [current source coverage](results/current/source_coverage.csv),
 [pack coverage](results/current/pack_coverage.csv) and the
 [summary](results/current/summary.json). These combine the initial batch,
-AlgebraicStack, OPC and authorized BigCode evidence; older reports remain historical.
+AlgebraicStack, OPC, authorized BigCode and Nemotron math evidence; older reports remain historical.
 
 | Measure | Combined evidence |
 |---|---:|
 | Pinned inventory source rows | 35 |
 | Effective candidate packs | 167 |
 | Complete / incomplete candidate metadata rows | 163 / 4 |
-| Executed / blocked pack pilots | 154 / 13 |
-| Source rows with at least one executed pilot | 28 |
-| Converted input / retained output documents | 8,704 / 8,684 |
+| Executed / blocked pack pilots | 156 / 11 |
+| Source rows with at least one executed pilot | 29 |
+| Converted input / retained output documents | 8,832 / 8,811 |
 | Accepted sources | 0 |
 
-Of the 35 source rows, 27 have all currently listed candidate pack pilots executed,
-AlgebraicStack has partial coverage, and seven remain blocked. These statuses describe
+Of the 35 source rows, 28 have all currently listed candidate pack pilots executed,
+AlgebraicStack has partial coverage, and six remain blocked. These statuses describe
 bounded samples, not full-source conversion or approval. OPC pack counts reflect
 the language groups observed in its sampled prefixes, not every language in the
 full dataset. Notebook script groups are likewise observed prefix labels. Six
 executed packs have retained-text preservation alerts requiring review.
-Gold-based harm remains `NOT_TESTABLE` for all 154 pilots. The separate
+Gold-based harm remains `NOT_TESTABLE` for all 156 pilots. The separate
 1,000-document OpenWebMath diagnostic is not added to these counts; its
 idempotence findings remain open.
 
 `consolidate_coverage.py` reads committed count/hash evidence only; it does not
-download data or rerun cleaning. It replaces the earlier AlgebraicStack, OPC and BigCode
+download data or rerun cleaning. It replaces earlier AlgebraicStack, OPC, BigCode and Nemotron
 source snapshots by stable source identity rather than appending their obsolete
 blocked pack rows. [Input hashes and supersession records](results/current/evidence_inputs.json)
 make those replacements reviewable. Baseline inventory coverage, source revisions,
@@ -49,6 +49,50 @@ The generated files are deterministic and retain links to each source report.
 Extend the explicit `RUNS` list only when adding a reviewed source snapshot.
 The dedicated Lab 5 evidence tracker is updated through #1018; this B2 branch
 keeps its implementation and consolidated reports under `onboarding/`.
+
+## Authorized Nemotron math pilots
+
+[Nemotron math evidence](results/nemotron-math-397a2502/) covers the pinned
+`397a2502f2028c659ba411a6c4935b464a7f03aa` release and the two inventory subsets,
+`3` and `4plus`. Subset `3` contains score-3 documents; it is not the combined
+3plus set. `4plus_MIND` is outside this inventory and is not read.
+
+Use `authorized_sources.py --source-group nemotron-math` to check access only to
+this repository, verify its `large_string` text schema, record Phi-4 as the
+card-reported cleaning model, and generate proposed metadata with a pinned
+`LICENSE.md` reference. The included agreement matches the card-linked agreement;
+hashes and immutable references are in `licence_evidence.json`. The card's Phi-4
+notice and downstream terms remain review items, not approvals.
+
+The first source row groups are too large for small pilots. This configuration
+selects row group 1 in `3/part_000056.parquet` and `4plus/part_000045.parquet`:
+about 30 MB and 160 MB compressed. The 4plus choice is the smallest eligible group
+in a metadata-only scan of its 46 training assets. These are selected group prefixes,
+not source prefixes or representative samples. Original row ordinals start at
+262,144 in each asset and participate in provisional IDs, so changing the sample
+limit does not change an already sampled document's ID.
+
+The run converted 128 records, retained 127, fixed three and dropped one through
+the existing `math-shared-v1` profile. Both physical validations pass with no
+preservation alerts or diagnostic second-pass changes. Cached replay reproduces
+both converted and cleaned manifests with zero remote reads. Gold harm remains
+`NOT_TESTABLE`; source acceptance and rule-transfer approval remain pending.
+
+```bash
+python teams/01-data-a/onboarding/authorized_sources.py \
+  --source-group nemotron-math --discovery out/b2-discovery \
+  --out out/b2-nemotron-math-prepared-new
+python teams/01-data-a/onboarding/batch_onboarding.py run \
+  --catalog out/b2-nemotron-math-prepared-new/source_catalog.json \
+  --out "$B2_DATA/nemotron-math-new" --evidence out/b2-nemotron-math-evidence-new \
+  --limit 64 --asset-mib 192 --total-mib 256
+```
+
+The default per-asset cap stays 16 MiB; an explicit cap up to 256 MiB is supported
+for large Parquet groups. This run reserved 190,340,530 remote bytes within its
+192 MiB per-asset / 256 MiB aggregate bounds. PyArrow reads compressed column
+chunks, so a 64-record sample can transfer substantially more than 64 records of
+compressed data. Raw samples and output parts stay on the external Windows drive.
 
 ## Authorized BigCode pilots
 

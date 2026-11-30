@@ -1,5 +1,5 @@
 {
-  "implementation_sha256": "6cfa5a5f5ee6a20052e9ac1cf431f9d8cbfdea631fca4784b8ae095387f33de2",
+  "implementation_sha256": "35e9319a3f836e8e0dcdcd5f3949077a2857d18fd5757f8ae2852ae459861216",
   "inputs": [
     {
       "path": "results/batch-43854e40/source_evidence.json",
@@ -32,6 +32,14 @@
     {
       "path": "results/bigcode-authorized-9fc30b57/summary.json",
       "sha256": "e1e4783e534e7c5935f78e5ad7bdb23c578893c99699b2b07942b8bfe4f08ee9"
+    },
+    {
+      "path": "results/nemotron-math-397a2502/source_evidence.json",
+      "sha256": "8c01dddb10e442340fa1ecfafd425547cdf2fbf15a50d1e87fd88520ef678e0a"
+    },
+    {
+      "path": "results/nemotron-math-397a2502/summary.json",
+      "sha256": "21dfa868cbf334d818517c94149f4979310c30db5a1addf2d0e9bbddc42fe604"
     }
   ],
   "inventory_revision": "43854e40a974206bf458c011f8e01bde809f4e00",
@@ -332,6 +340,20 @@
         "b2-the-stack-github-issues"
       ],
       "source_key": "64e72f92b194a1d0"
+    },
+    {
+      "dataset": "Nemotron-CC-Math-v1",
+      "previous_evidence": "results/batch-43854e40/source_evidence.json",
+      "previous_pack_ids": [
+        "b2-nemotron-cc-math-v1-3",
+        "b2-nemotron-cc-math-v1-4plus"
+      ],
+      "replacement_evidence": "results/nemotron-math-397a2502/source_evidence.json",
+      "replacement_pack_ids": [
+        "b2-nemotron-cc-math-v1-3",
+        "b2-nemotron-cc-math-v1-4plus"
+      ],
+      "source_key": "b57f9bbbb8387331"
     }
   ]
 }
