@@ -225,6 +225,8 @@ python teams/05-architecture/harness/train.py --config teams/05-architecture/con
 **Run by Release:** on main `0f4cf34f`, in the environment above, twice. Both gave the same `losses.txt`, the loss
 fell from 4.31 to 0.44, and no value was NaN, in 7 s each.
 
+Architecture confirmed this wording ([comment on #1129](https://github.com/theschoolofai/era-v5-lab/pull/1129#issuecomment-7290890794)).
+
 The trainer of the main run, `train_week2.py`, has a `--smoke` mode too. It builds the full-size model, so it does not
 finish on a laptop CPU. Release stopped it after 25 minutes, before its first training step ended. Architecture has no
 smaller arm of it. [text: waiting for Data A's public small sample, and then Architecture's command that trains on it]
