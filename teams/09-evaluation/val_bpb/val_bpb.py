@@ -354,16 +354,20 @@ def lane_table(a) -> dict:
 
 
 def check_lanes(pack: str, manifests: list[Path], expected: str | None) -> str:
-    """Every shard of a pack must carry the pack table's lane (or, for a pack outside the table, all the same lane)."""
+    """Every shard of a pack must carry a capability_lane, and it must be the pack table's lane (or, for a pack outside
+    the table, the same lane on every shard). A shard without one stops the run, named."""
     lanes = {m.name: json.loads(m.read_text(encoding="utf-8")).get("capability_lane") for m in manifests}
+    missing = sorted(name for name, lane in lanes.items() if not lane)
+    if missing:
+        sys.exit(f"{pack}: no capability_lane in {', '.join(missing)}")
     if expected is not None:
-        bad = sorted(name for name, lane in lanes.items() if lane not in (None, expected))
+        bad = sorted(name for name, lane in lanes.items() if lane != expected)
         if bad:
             sys.exit(f"{pack}: lane differs from the pack table's {expected!r} in {', '.join(bad)}")
         return expected
-    known = {lane for lane in lanes.values() if lane}
+    known = set(lanes.values())
     if len(known) != 1:
-        sys.exit(f"{pack}: not in the pack table, and its shards give lanes {sorted(known) or 'none'}")
+        sys.exit(f"{pack}: not in the pack table, and its shards give lanes {sorted(known)}")
     return known.pop()
 
 

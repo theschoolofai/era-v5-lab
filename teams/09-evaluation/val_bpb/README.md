@@ -23,13 +23,13 @@ path that gave dry run 2's `val/bpb` 2.0561. `val_bpb.py` only feeds it text or 
 
 | File | What it does |
 |---|---|
-| `val_bpb.py` | The scorer. `--packs` scores the held-out parquet parts of the sample packs and counts the documents that are not NFC; `--shards` scores B4 / corpus-v1 shards of one `--split` (default `validation`), their own tokens over `n_raw_bytes`, and checks the lane of every shard against the pack table; `--jsonl` + `--sources` scores `heldout_v1` per slice and, with `--reference-metrics`, compares the total, the three-group mean, the three groups and every slice with a run's `metrics.jsonl`, with PASS/FAIL. Writes `val_bpb.json` and `val_bpb.md` |
+| `val_bpb.py` | The scorer. `--packs` scores the held-out parquet parts of the sample packs and counts the documents that are not NFC; `--shards` scores B4 / corpus-v1 shards of one `--split` (default `validation`), their own tokens over `n_raw_bytes`, and checks that every shard has a lane and that it is the pack table's; `--jsonl` + `--sources` scores `heldout_v1` per slice and, with `--reference-metrics`, compares the total, the three-group mean, the three groups and every slice with a run's `metrics.jsonl`, with PASS/FAIL. Writes `val_bpb.json` and `val_bpb.md` |
 | `compare_runs.py` | Compares two runs pack by pack and lane by lane: docs, bytes, tokens, bits per byte and the differences |
 | `verify_heldout.py` | Checks the 38 held-out parts against the sample-v0 manifest: file size, sha256, rows, UTF-8 bytes of `text` |
 | `check_test_pack.py` | Checks shard files: manifest and file hashes, `.bin` header, index, `docs.parquet` columns, EOS, and (with the tokenizer) that decoded tokens give `n_bytes` |
 | `get_corpus_v1.py` | Downloads one split of corpus-v1 from TSAI's link table (default: the 33 validation shards) and checks every file against the sha256 in its manifest. Resumes; exit code 0 only when all match |
 | `nfc_effect.py` | For the documents that are not NFC: the stored bytes, the bytes after NFC, the difference per pack and lane, and which characters NFC changes |
-| `tests/test_val_bpb.py` | 9 tests, no download or GPU needed: text and shard paths give identical bits, shard mode divides by `n_raw_bytes`, a wrong `n_bytes` is refused, lane arithmetic, input discovery, the NFC count, the lane check on every shard, the split filter, and the reference PASS/FAIL limits |
+| `tests/test_val_bpb.py` | 10 tests, no download or GPU needed: text and shard paths give identical bits, shard mode divides by `n_raw_bytes`, a wrong `n_bytes` is refused, lane arithmetic, input discovery, the NFC count, the lane check on every shard (a wrong or missing lane stops the run), the split filter, and the reference PASS/FAIL limits |
 | `results/`, `logs/` | The runs below |
 
 ## How to run
@@ -79,9 +79,9 @@ Random weights check everything except the bits: the counts depend only on the t
 | corpus-v1 validation download | the sha256 in each shard manifest (TSAI's link table, G1, 30 Nov) | 33 of 33 shards, 165 shard files plus `cleaning_pipeline.json` and `shards_summary.json`, all match (151.5 MB) | `logs/get_corpus_v1_validation.log` |
 | corpus-v1 validation shard files | their manifests and the p1536 tokenizer | All checks pass on all 33 shards: 40,958 docs, 37,438,072 tokens (TSAI's total), decoded tokens = `n_bytes` on every doc | `logs/check_corpus_v1_validation.log` |
 | corpus-v1 validation scored, every doc and byte counted | `check_test_pack.py` on the same shards | Docs, bytes and scored tokens match the checker on every shard: 40,958 docs, 177,345,810 bytes (`n_raw_bytes`), 37,397,114 scored tokens (`n_tokens` − 1) | `results/2026-11-30_corpus_v1_validation_random_gpu/`, `logs/corpus_v1_validation_random_gpu_2026-11-30.log` |
-| Lane of every shard | the pack table | All 33 shards carry their pack's lane; a wrong lane on any shard stops the run and names it | the run above, `tests/test_val_bpb.py` |
+| Lane of every shard | the pack table | All 33 shards carry their pack's lane (also printed per shard in the checker log); a missing or wrong lane on any shard stops the run and names it | the run above, `tests/test_val_bpb.py` |
 | Shard mode uses `n_raw_bytes` | `check_test_pack.py` on B4 test pack 2 | bn 633,270 bytes and 73,957 tokens, hi 61,020 bytes and 7,038 tokens (`n_raw_bytes`, `n_tokens` − 1) | `results/2026-11-29_shards_testpack2_random_gpu/` |
-| Text path and shard path agree; reference PASS/FAIL works both ways | the same tokens both ways; a shifted reference row | Identical bits per pack; a 0.0015 shift fails ALL (±0.001) and passes a group (±0.002) | `tests/test_val_bpb.py`, `logs/pytest.log` (9 passed) |
+| Text path and shard path agree; reference PASS/FAIL works both ways | the same tokens both ways; a shifted reference row | Identical bits per pack; a 0.0015 shift fails ALL (±0.001) and passes a group (±0.002) | `tests/test_val_bpb.py`, `logs/pytest.log` (10 passed) |
 
 ## Documents not in NFC (checked, not assumed)
 

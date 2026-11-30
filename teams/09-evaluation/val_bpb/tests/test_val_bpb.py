@@ -84,9 +84,14 @@ def write_packs(root: Path):
     (junk / "._part-00000.parquet").write_bytes(b"\x00\x05\x16\x07 mac metadata")
 
 
-def write_shards(root: Path, art, raw_extra=0, n_bytes_extra=0, texts_by_pack=None, lane=None, split="validation",
-                 index=0):
-    """Shard-v1 files of TEXTS, tokenized with the stand-in. raw_extra/n_bytes_extra fake a normalizer."""
+PACK_LANES = val_bpb.lane_table(type("A", (), {"pack_table": REPO / val_bpb.PACK_TABLE})())
+FROM_TABLE = object()
+
+
+def write_shards(root: Path, art, raw_extra=0, n_bytes_extra=0, texts_by_pack=None, lane=FROM_TABLE,
+                 split="validation", index=0):
+    """Shard-v1 files of TEXTS, tokenized with the stand-in. raw_extra/n_bytes_extra fake a normalizer. lane: the
+    pack table's lane by default; a string sets it; None writes a manifest without capability_lane."""
     import numpy as np
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -108,8 +113,11 @@ def write_shards(root: Path, art, raw_extra=0, n_bytes_extra=0, texts_by_pack=No
         (root / f"{sid}.bin").write_bytes(head.tobytes() + np.array(toks, dtype="<u4").tobytes())
         np.save(root / f"{sid}.idx.npy", np.array(idx, dtype=np.int64))
         pq.write_table(pa.Table.from_pylist(rows), root / f"{sid}.docs.parquet")
-        m = {"shard_id": sid, "pack_id": pack, "split": split, "capability_lane": lane, "eos_token_id": EOS,
+        m = {"shard_id": sid, "pack_id": pack, "split": split, "eos_token_id": EOS,
              "tokenizer_sha256": art.tokenizer_sha, "token_count": len(toks), "doc_count": len(texts)}
+        shard_lane = PACK_LANES.get(pack) if lane is FROM_TABLE else lane
+        if shard_lane is not None:
+            m["capability_lane"] = shard_lane
         for key, ext in (("payload", ".bin"), ("index", ".idx.npy"), ("sample_metadata", ".docs.parquet")):
             m[f"{key}_uri"] = sid + ext
             m[f"{key}_sha256"] = hashlib.sha256((root / (sid + ext)).read_bytes()).hexdigest()
@@ -196,6 +204,14 @@ def test_shard_mode_checks_the_lane_of_every_shard(tmp_path, art, monkeypatch):
     write_shards(tmp_path / "shards", art, texts_by_pack=one, lane="english", index=0)
     write_shards(tmp_path / "shards", art, texts_by_pack=one, lane="code", index=1)  # the second shard is wrong
     with pytest.raises(SystemExit, match="validation-000001"):
+        run(tmp_path, art, monkeypatch, "--shards", str(tmp_path / "shards"))
+
+
+def test_shard_mode_refuses_a_shard_without_a_lane(tmp_path, art, monkeypatch):
+    one = {"en-dclm": TEXTS["en-dclm"]}
+    write_shards(tmp_path / "shards", art, texts_by_pack=one, lane="english", index=0)
+    write_shards(tmp_path / "shards", art, texts_by_pack=one, lane=None, index=1)  # the second shard has no lane
+    with pytest.raises(SystemExit, match="no capability_lane in en-dclm-validation-000001"):
         run(tmp_path, art, monkeypatch, "--shards", str(tmp_path / "shards"))
 
 
