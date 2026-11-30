@@ -71,7 +71,7 @@ def sample_reader(reader, *, fields, rows_per_group, groups_per_asset, seed, ide
 
 
 def run(catalog, pack_id, output, evidence, *, seed, assets=3, groups=3, rows=4,
-        asset_mib=16, total_mib=64):
+        asset_mib=16, total_mib=64, reuse_data=None):
     if output.exists() or evidence.exists():
         raise ValueError('use fresh sampling output/evidence directories')
     if not (2 <= assets <= 8 and 1 <= asset_mib <= 256 and 1 <= total_mib <= 1024
@@ -97,16 +97,41 @@ def run(catalog, pack_id, output, evidence, *, seed, assets=3, groups=3, rows=4,
     reports = []
     import pyarrow.parquet as pq
     for index, path in enumerate(chosen):
-        token = hub_token() if source.get('authenticated_read') else None
-        with RangeFile(hub_url(source['hub_id'], source['revision'], path),
-                       asset_mib * 1024 * 1024, shared, token=token) as raw:
-            with pq.ParquetFile(raw) as reader:
-                sampled, ordinals, selection = sample_reader(reader, fields=pack['text_mapping']['fields'],
-                    rows_per_group=rows, groups_per_asset=groups, seed=seed,
-                    identity=source['hub_id'] + source['revision'] + path)
-            acquisition = {'asset_path': path, 'remote_bytes_read': raw.transferred,
-                'remote_asset_bytes': raw.size, 'selection': 'seeded strata across train assets and Parquet groups; not uniform source sampling',
-                'seed': seed, 'selected_assets': chosen, 'row_group_selections': selection}
+        design = {'seed': seed, 'assets': assets, 'groups': groups, 'rows_per_group': rows,
+                  'policy': 'stratified-parquet-v1'}
+        if reuse_data is not None:
+            cached = Path(reuse_data) / f'asset-{index:02d}'
+            acquisition = b2.read_json(cached / 'acquisition.json')
+            expected = {'hub_id': source['hub_id'], 'revision': source['revision'],
+                        'asset_path': path, 'original_text_mapping': pack['text_mapping'],
+                        'sampling_design': design, 'selected_assets': chosen}
+            if any(acquisition.get(k) != v for k, v in expected.items()):
+                raise AdapterError('cached stratified sampling identity/design mismatch')
+            if (b2.sha256(cached / 'sample.parquet') != acquisition['sample_sha256']
+                    or b2.sha256(cached / 'upstream_rows.jsonl') != acquisition['upstream_metadata_sha256']):
+                raise AdapterError('cached stratified sample hash mismatch')
+            with (cached / 'upstream_rows.jsonl').open(encoding='utf-8') as stream:
+                records = [json.loads(line) for line in stream]
+            sampled = [r['record'] for r in records]
+            ordinals = [r['upstream_row_ordinal'] for r in records]
+            planned = [i for g in acquisition['row_group_selections'] for i in g['upstream_row_ordinals']]
+            if len(sampled) != acquisition['rows'] or ordinals != acquisition['upstream_row_ordinals'] or ordinals != planned:
+                raise AdapterError('cached stratified sample ordinals/count mismatch')
+            acquisition = dict(acquisition, cache_reused=True,
+                original_remote_bytes_read=acquisition.get('original_remote_bytes_read', acquisition['remote_bytes_read']),
+                remote_bytes_read=0)
+        else:
+            token = hub_token() if source.get('authenticated_read') else None
+            with RangeFile(hub_url(source['hub_id'], source['revision'], path),
+                           asset_mib * 1024 * 1024, shared, token=token) as raw:
+                with pq.ParquetFile(raw) as reader:
+                    sampled, ordinals, selection = sample_reader(reader, fields=pack['text_mapping']['fields'],
+                        rows_per_group=rows, groups_per_asset=groups, seed=seed,
+                        identity=source['hub_id'] + source['revision'] + path)
+                acquisition = {'asset_path': path, 'remote_bytes_read': raw.transferred,
+                    'remote_asset_bytes': raw.size, 'selection': 'seeded strata across train assets and Parquet groups; not uniform source sampling',
+                    'seed': seed, 'selected_assets': chosen, 'row_group_selections': selection,
+                    'sampling_design': design}
         candidate = deepcopy(pack)
         candidate['asset_path'] = path
         candidate.pop('row_group', None)
@@ -121,6 +146,9 @@ def run(catalog, pack_id, output, evidence, *, seed, assets=3, groups=3, rows=4,
     summary = {'pack_id': pack_id, 'seed': seed, 'selected_assets': chosen,
         'catalog_sha256': b2.sha256(catalog), 'asset_limit_bytes': asset_mib * 1024 * 1024,
         'total_limit_bytes': shared.limit, 'remote_byte_reservations': shared.reserved,
+        'remote_bytes_read': sum(r['acquisition']['remote_bytes_read'] for r in reports),
+        'sampling_design': design, 'cache_reused': reuse_data is not None,
+        'sampler_sha256': b2.sha256(Path(__file__)),
         'input_rows': sum(r['input_rows'] for r in reports), 'production_ready': False,
         'note': 'New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.'}
     batch.save_json(evidence / 'summary.json', summary)
@@ -139,7 +167,8 @@ if __name__ == '__main__':
     p.add_argument('--rows', type=int, default=4)
     p.add_argument('--asset-mib', type=int, default=16)
     p.add_argument('--total-mib', type=int, default=64)
+    p.add_argument('--reuse-data', type=Path, help='Replay matching verified per-asset samples without network reads')
     a = p.parse_args()
     print(json.dumps(run(a.catalog, a.pack, a.out, a.evidence, seed=a.seed,
                          assets=a.assets, groups=a.groups, rows=a.rows,
-                         asset_mib=a.asset_mib, total_mib=a.total_mib)))
+                         asset_mib=a.asset_mib, total_mib=a.total_mib, reuse_data=a.reuse_data)))

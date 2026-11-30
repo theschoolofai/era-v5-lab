@@ -1,0 +1,53 @@
+"""Cleaning decisions and production probes cannot silently grant admission."""
+import json
+from pathlib import Path
+import sys
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import cleaning_decisions as decisions
+import production_dispatch_bundle as bundle
+import batch_onboarding as batch
+from cleaning_trial import PIN
+
+
+def test_decision_coverage_and_approval_boundaries(tmp_path):
+    summary = decisions.prepare(tmp_path / 'decisions')
+    assert summary['pack_rows'] == 167 and summary['metadata_complete'] == 163
+    assert summary['production_dispatch'] == {'unsupported_passthrough': 167}
+    assert summary['proposal_coverage']['email only; no phone/address masking or document drops'] == 118
+    assert summary['additional_non_indic_source_rows'] == 12
+    rows = batch.b2.read_json(tmp_path / 'decisions/pack_cleaning_decisions.json')['packs']
+    assert all(r['training_admission'] == 'BLOCKED' and r['approval_status'] == 'PENDING' for r in rows)
+    assert all(not r['proposed_rule_ids'] for r in rows if not r['metadata_complete'])
+    with pytest.raises(ValueError, match='fresh'):
+        decisions.prepare(tmp_path / 'decisions')
+
+
+def test_real_job_baseline_and_candidate_fail_closed(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    rows = decisions.decisions()
+    selected = [next(r for r in rows if r['proposed_profile'] == name and r['metadata_complete'])
+                for name in ('preserve-f1-v2', 'math-shared-v1')]
+    file = tmp_path / 'decisions.json'
+    file.write_text(json.dumps({'cleaner_sha256': PIN, 'packs': selected}))
+    path = tmp_path / 'out/bundle'
+    spec = bundle.prepare(file, path)
+    assert spec['synthetic_candidate_parts'] == 2 and spec['existing_pack_controls'] == 38
+    result = bundle.run(path, tmp_path / 'baseline-evidence')
+    assert result['fixture_verification'] == 'PASS' and result['dispatch_gate'] == 'FAIL'
+    assert result['training_admission'] == 'BLOCKED'
+    checks = batch.b2.read_json(tmp_path / 'baseline-evidence/part_checks.json')['parts']
+    assert sum(p['status'] == 'unsupported_passthrough' for p in checks if p['kind'] == 'candidate_synthetic') == 2
+    # Reusing today's cleaner as a purported integration candidate must fail.
+    result = bundle.run(path, tmp_path / 'candidate-evidence', candidate_cleaner=bundle.CLEAN,
+                        candidate_sha256=PIN)
+    assert result['fixture_verification'] == result['dispatch_gate'] == 'FAIL'
+    assert len(result['admission_failure_parts']) == 2
+    assert result['training_admission'] == 'BLOCKED'
+    with pytest.raises(ValueError, match='SHA-256'):
+        bundle.run(path, tmp_path / 'wrong-pin', candidate_cleaner=bundle.CLEAN,
+                   candidate_sha256='0' * 64)
+    assert not (tmp_path / 'wrong-pin').exists()

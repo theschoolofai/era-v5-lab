@@ -1,0 +1,4556 @@
+{
+  "parts": [
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "f1ba1ca26ee500b58b492025e669f64421851ed5734b79227f67a780d2fd785e",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "2b84aecfcb1d198ac17e199539c813e5186b01a8521b73ea57673bfeed502b9d",
+      "pack_id": "b2-starcoderdata-other-languages-ada",
+      "part": "train/b2-starcoderdata-other-languages-ada/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "f9532f98fce550bdf0b2bd33cabd0147ff6ea53ef7ec26afef236cf59eba44b3",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "aa82233bd41980865569c9987f7a10eb73d2a0aa83fbef61d3e27149987b3aed",
+      "pack_id": "b2-starcoderdata-other-languages-agda",
+      "part": "train/b2-starcoderdata-other-languages-agda/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "f0e627e45c65983b118a8cc1624628c289a2103743b3c1fc74e2ddae5d81f8aa",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "6ecd8d75c07da9a39dd4bb4dc8f8d4f4083e499b14baf62b396b159b593a3b6d",
+      "pack_id": "b2-starcoderdata-other-languages-alloy",
+      "part": "train/b2-starcoderdata-other-languages-alloy/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "2a848205ce01b0a9dca945f602b4b465cbf48ee206abaad1c6134b4cfb1bf206",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "de5d0ac516d4aa3632c60def0c1f8c67f1daaf5bc3dae28369bd835dd79acf1d",
+      "pack_id": "b2-starcoderdata-other-languages-antlr",
+      "part": "train/b2-starcoderdata-other-languages-antlr/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "98c032a21ca3c9a8dcd7415340aa898aca570915926128e42a22f2a27bb8d08c",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "11000c64111266009e47249f4eb45d2c8bddce1a3f983ebbf3a8e8a26c5e32a1",
+      "pack_id": "b2-starcoderdata-other-languages-applescript",
+      "part": "train/b2-starcoderdata-other-languages-applescript/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "3a7ac98ff2878504fa788a172671193bfdf3012039271d482d7e1a3f6178eaa8",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "b36982d23c91c67420d4ccbafb946794c7280cb9092f63fc9f5b90895c6c852c",
+      "pack_id": "b2-starcoderdata-other-languages-assembly",
+      "part": "train/b2-starcoderdata-other-languages-assembly/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "474942a8e5edd3c1753a596c3a0524d5967720dc8837a8f3c8db6111f611502b",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "6bd88c0e6be9d2b0d923139939df43b9559be2bc079c2e498dd3bf2b30eb1be3",
+      "pack_id": "b2-starcoderdata-other-languages-augeas",
+      "part": "train/b2-starcoderdata-other-languages-augeas/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "2de136184e7928ab48a1aff9471e9e1ca9e4aa2d7aff5a9dc8e193db8bb1991d",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "8b24702e8d7df8bf0235c49320a32cb2f78acc5e0ac5f3151267d5638b6733e6",
+      "pack_id": "b2-starcoderdata-other-languages-awk",
+      "part": "train/b2-starcoderdata-other-languages-awk/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "cea1f45e83bc5f0c43e0d8df8ee485276742bbfe09aefc65af32223baf5a5652",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "a07d82b97bb8efbe104ec0b1c2bf97ddaf4764f572b06f015d983a631f190c6b",
+      "pack_id": "b2-starcoderdata-other-languages-batchfile",
+      "part": "train/b2-starcoderdata-other-languages-batchfile/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "6cb0398410b9b8d1b0c86a0dd0d3ed31697d2ac909e6d91e1fc428a0016ada68",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "565d0b623e5595ce5c69ce1f2276381cdea2d0534d3670f97d5859ff4e30cb9c",
+      "pack_id": "b2-starcoderdata-other-languages-bluespec",
+      "part": "train/b2-starcoderdata-other-languages-bluespec/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "93db690ea3eee7f32711720f9e2bee6b7d2c3c57f1110453836803bf474ecddb",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "e207d5b002927032a257f5d03c1aed8f9cef8f83ded1dfe2b68e2c914ef7b4d0",
+      "pack_id": "b2-starcoderdata-other-languages-c-sharp",
+      "part": "train/b2-starcoderdata-other-languages-c-sharp/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "47ae5463d2fde91554a848ee6f861135bfbec0d3f9c3bbbe1c93f6608aadf342",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "1fa0a0ef4fd92b0c89695faca41d5543b9b9eb22591384700c1af5f98aec1f93",
+      "pack_id": "b2-starcoderdata-other-languages-c",
+      "part": "train/b2-starcoderdata-other-languages-c/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "2f8ec8a7992ac68e55be256ee6bcd2bc2082461d020f9aedb16a7d649ea08f6b",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "49ab6b54760399b7c4962cbcd8288e1b6b4420bb0f5996b07a823afe649b9f66",
+      "pack_id": "b2-starcoderdata-other-languages-clojure",
+      "part": "train/b2-starcoderdata-other-languages-clojure/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "fb9896fd7f190de9687d9f23d3209205fd4c96314251df1de6f783676d7ff557",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "b858d33a16a7de6e071ccbd61ffbc47cecede00adafacbf4e0390085e1fadf8d",
+      "pack_id": "b2-starcoderdata-other-languages-cmake",
+      "part": "train/b2-starcoderdata-other-languages-cmake/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "fddad2fcd8413473d569fae94182fee1ef92c57afb5fabc887401b2c14cef7c5",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "1216debf3a789a1940f743e08f1693bceff172068e2e573c56b9619ff911adab",
+      "pack_id": "b2-starcoderdata-other-languages-coffeescript",
+      "part": "train/b2-starcoderdata-other-languages-coffeescript/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "b148976bb7935453ea5a9f82965b5fe5dabcadfe177130b0eb8236920ffb8a2c",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "09fb879ea2fb20969e43f7cade57046a8642721d486863b8a0f1ce294fc0d4f8",
+      "pack_id": "b2-starcoderdata-other-languages-common-lisp",
+      "part": "train/b2-starcoderdata-other-languages-common-lisp/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "3baf6aa8b0eb4d7712c8909aaf21b05fdf77d744e604fe72411139fb40410afb",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "4983594f5566257b1d379b3cea8195c100ceeb1ee89cefda15d1450d9c6055f1",
+      "pack_id": "b2-starcoderdata-other-languages-css",
+      "part": "train/b2-starcoderdata-other-languages-css/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "1742307981f8cb9379ed2713960bc976b3ce60e39e33d3f7a007757e19df4bc2",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "42fe277b5de9580c6b2f52fc649045e54e63bbe4e27e4dbcda8d244e7a6abab1",
+      "pack_id": "b2-starcoderdata-other-languages-cuda",
+      "part": "train/b2-starcoderdata-other-languages-cuda/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "165535ba05d01c4847dc4dfc73849d900028382b2a8a59645a224411aef8e1a1",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "9fdb696824f2fee0ec33e8d94e56991a8af49c11d143d700484ca13790fffdde",
+      "pack_id": "b2-starcoderdata-other-languages-dart",
+      "part": "train/b2-starcoderdata-other-languages-dart/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "7c5f5e3337ae6a8afaef409eb0c6a7666acc7238f1eb6819ee901aa79db1073e",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "2b94075719b4d50273a90d0fc35973f80789d5d01929b77407d20a8e79504d9a",
+      "pack_id": "b2-starcoderdata-other-languages-dockerfile",
+      "part": "train/b2-starcoderdata-other-languages-dockerfile/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "11bc74a2f4dc26971d93de7c74e5e121ec29f56ecdaad13c49e4ea9a1a4d4a24",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "d16ccb38035ffd2e7afc100934f688d33f2e0d0344f7ee6677dbd4fdc892c1bf",
+      "pack_id": "b2-starcoderdata-other-languages-elixir",
+      "part": "train/b2-starcoderdata-other-languages-elixir/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "2eb4b54cd2e5a5c7a0a7adb11046f105675ade0f4bcb02432e20be07559e97b2",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "885185a8514b1de79bedcd6fa53a103cb8897ac9f48d1aa35f4c16a3d853f610",
+      "pack_id": "b2-starcoderdata-other-languages-elm",
+      "part": "train/b2-starcoderdata-other-languages-elm/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "ddfbe10f214319590be2ad51094c334229631260486f95378caea65c60e4e418",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "0214d353c0164cf3be10f5b90f2e4a66696cacd11564bce904db854718a75138",
+      "pack_id": "b2-starcoderdata-other-languages-emacs-lisp",
+      "part": "train/b2-starcoderdata-other-languages-emacs-lisp/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "639b515fd8a9ce3a9f614f4ef1d9ccfc954098dd7f217966c694f09c005fd7a3",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "9fe138a7d8ad4ff42bd3e811f5e6eda661299e43f675a40d60b5a131ca38f838",
+      "pack_id": "b2-starcoderdata-other-languages-erlang",
+      "part": "train/b2-starcoderdata-other-languages-erlang/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "9df88ba751cba60b7ef5284dc495099922b2cfc0c0d85ac5ff6c6f04286549d4",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "d1b5f1b33638ea5310c8e94ca49b9b6774696322be1901cc3d78ef84ea547a31",
+      "pack_id": "b2-starcoderdata-other-languages-f-sharp",
+      "part": "train/b2-starcoderdata-other-languages-f-sharp/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "705b8481ada0b98d2fdfd061930a42b08d342c6a39674203172afd42f3887e15",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "6b0304070d56d9a117946a4d9667e044559855207adec7b93e64a7559b4f380f",
+      "pack_id": "b2-starcoderdata-other-languages-fortran",
+      "part": "train/b2-starcoderdata-other-languages-fortran/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "bd9b486548328b149305a3e0757c8c7029a56886aff1d2efc9cacd54f30f03ae",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "74914350fd33189bc4a72fc8c33aaf0d0271e73cc23c15e054ee410d32f26ee0",
+      "pack_id": "b2-starcoderdata-other-languages-glsl",
+      "part": "train/b2-starcoderdata-other-languages-glsl/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "6ac052231486e3a7bfe2803a3cc26eb90e5df1b9c7e3cc2977bcc2a005db489c",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "f47559f3b8d66c445bd38ec67c1fc814b52dd32e1a1bac584845e9b35f204a2e",
+      "pack_id": "b2-starcoderdata-other-languages-groovy",
+      "part": "train/b2-starcoderdata-other-languages-groovy/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "c274601a77beac1cbd5f061a5c90a6bc168849ed3e9f14862efe89f9b5d12e7b",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "0bc624d93ddc39743250125e596ad69b793977fab902353e95423696925935da",
+      "pack_id": "b2-starcoderdata-other-languages-haskell",
+      "part": "train/b2-starcoderdata-other-languages-haskell/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "aeea89fc3920f38e0582c32b82ec5aabcd4badf4e47c152d23bbf8546213e8f8",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "498b9ef5066b791b582c8029d86c3d38d00cfa17e7ae19aaab33a11cca5035df",
+      "pack_id": "b2-starcoderdata-other-languages-html",
+      "part": "train/b2-starcoderdata-other-languages-html/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "e4da63c864a55088c133a0d18e9bc5a78325905225a11801a839b6768fe5742f",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "bebab8567ce776d9c9c52b5ac1c09b710ecf8803d40470ae6ad39098a9a20a0e",
+      "pack_id": "b2-starcoderdata-other-languages-idris",
+      "part": "train/b2-starcoderdata-other-languages-idris/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "d3006b7f28b6045de7388d04396db52bb598d821da1f45e8d8909964f5130ca5",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "b1f79999c541a27a157468f247ce30c265d500f212d6b8bed05e29cb0daba488",
+      "pack_id": "b2-starcoderdata-other-languages-isabelle",
+      "part": "train/b2-starcoderdata-other-languages-isabelle/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "55fb0ba8b13c16a1302238e360e81cc25b7d8f9a36f17790629c1dba1d8fa649",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "091ca4636fa1880ae064ab141b70e2a2dc1ba3889f3951cc226edba07446fa33",
+      "pack_id": "b2-starcoderdata-other-languages-java-server-pages",
+      "part": "train/b2-starcoderdata-other-languages-java-server-pages/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "9f200deb472315dfc1daa4d6bfdd387bc6dca0d62ea2586e80fbba0125df5e36",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "c96ec7802670e4fba53c6207c1a241c0858188e884fa889d28136febc974f8df",
+      "pack_id": "b2-starcoderdata-other-languages-json",
+      "part": "train/b2-starcoderdata-other-languages-json/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "3e47421e8a7bda07e9bc386f7083b41ef7399855ebd2e5a0c762c88a6640213f",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "7ddeb4ec67db6491072fc415ce04d5eba3eada33f587e813f0fb53e335ce1cb0",
+      "pack_id": "b2-starcoderdata-other-languages-julia",
+      "part": "train/b2-starcoderdata-other-languages-julia/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "318b9be5bfaa4b55f9659649717fd99b3a1f4ce07eaf23f3962020b7d9778a79",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "ffb8065ace7a0b8ec8d9b4b4188efb59ed2c464f5dc9a39743b231f66832ffc5",
+      "pack_id": "b2-starcoderdata-other-languages-kotlin",
+      "part": "train/b2-starcoderdata-other-languages-kotlin/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "1497bd9752b3de5bc3528562fd9ca0b10ad75ff3746dc3204d5c1ea25139758c",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "5c685b24a06269db8889a100038932a0e522c8e3d23aeae58835535e8bfc13c9",
+      "pack_id": "b2-starcoderdata-other-languages-lean",
+      "part": "train/b2-starcoderdata-other-languages-lean/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "5d4e452b9c7c8fd4e1491eac4d9d266941bbfe8b725d6090e83226d8b8fc7913",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "54203e0ac1a5f2d19df634d9d0d8d44f30d1be76b56fbc7df9641d587f1178ba",
+      "pack_id": "b2-starcoderdata-other-languages-literate-agda",
+      "part": "train/b2-starcoderdata-other-languages-literate-agda/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "2b855a9cf1f25d9a8905436eabffa6aa60de14bcdc0212257cde194e5de07096",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "6c9f4f4fdc5447a08f3d5ea175726d9d6e87ad0b5b91098f88e80cc6e6d32212",
+      "pack_id": "b2-starcoderdata-other-languages-literate-coffeescript",
+      "part": "train/b2-starcoderdata-other-languages-literate-coffeescript/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "72375955456c3379e0a53f86c6fa2292b9ebabf0bc53ab2bba514d84d85242f5",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "59b3ff307453c27bd075ae922b8fd7bfbc65340b8c758ca856e9debdcfcc6df3",
+      "pack_id": "b2-starcoderdata-other-languages-literate-haskell",
+      "part": "train/b2-starcoderdata-other-languages-literate-haskell/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "12df1619d89c92a6ba898e38683b9b1c674738c905203773749abc0038e06cdb",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "e6ad9dc53688bdd4a5572ff08311da4d0cf961e63acf68034da92cf9f1ab4453",
+      "pack_id": "b2-starcoderdata-other-languages-lua",
+      "part": "train/b2-starcoderdata-other-languages-lua/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "e26d4a890d442e43fa3ebe7037a927938d41a253b0dd5e096a659a10184e0783",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "f2c34aa64df9b9f33c1639a5b9ec7e54d0a77b9ae727668b82514fe8b910dcdc",
+      "pack_id": "b2-starcoderdata-other-languages-makefile",
+      "part": "train/b2-starcoderdata-other-languages-makefile/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "96daeb64296113d4201bfcd6ae562aa03342b5a0c5a266caef9fcd76c0686271",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "d8bfedd909fca77773906e639b7399def6565c71c98ce82435199a6d9f453df3",
+      "pack_id": "b2-starcoderdata-other-languages-maple",
+      "part": "train/b2-starcoderdata-other-languages-maple/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "756049680d44abf82ab2ad6fdf6f44cf9dcea53a4b107822466b0a976f92b3fa",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "818a4895fd250e7aea85b1d2be474f432b1647615dcfa3b2c0a20de2ef4aeaf3",
+      "pack_id": "b2-starcoderdata-other-languages-markdown",
+      "part": "train/b2-starcoderdata-other-languages-markdown/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "5a7f6985ec658082366fad0d038e209cb215c8ec9472918ec3d3d30c85c76c80",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "d21d4124c8c6bd04dacc4e0e9efb594e30b365744479e38435e7f255a06db4ac",
+      "pack_id": "b2-starcoderdata-other-languages-mathematica",
+      "part": "train/b2-starcoderdata-other-languages-mathematica/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "a2c6e04a7a2bb789e84bc4416c457edc7617de40c68129d3ebb9c032e1fa6d67",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "18a3abf87f991daa6dbf25dde8101291da8b29564938b7ab2f552c0ad7e47cb0",
+      "pack_id": "b2-starcoderdata-other-languages-matlab",
+      "part": "train/b2-starcoderdata-other-languages-matlab/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "0209b6a81aeb67615ff693805ae07da3738851f4ef3314d67ae4932cec79edb1",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "257712e4d7569c06c1f6f69bbad057a8391ec763013b4cd532e623f1e364a3e6",
+      "pack_id": "b2-starcoderdata-other-languages-ocaml",
+      "part": "train/b2-starcoderdata-other-languages-ocaml/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "93442ea19dacaf1f8531e66023e9639c0fffca56b375fe705c31b6c5c5897ad0",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "d6433b78395be8eda5a9825358ee1487847893f170d8af39d33b114022c591b4",
+      "pack_id": "b2-starcoderdata-other-languages-pascal",
+      "part": "train/b2-starcoderdata-other-languages-pascal/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "a8e3d80f3f6239057ae922071f17127a51722abde096f204342486f6ad6eee6d",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "2d934e56fee9b3257b40ee3cbb6a4d16a151331da8cd5c3e276f440691d82dae",
+      "pack_id": "b2-starcoderdata-other-languages-perl",
+      "part": "train/b2-starcoderdata-other-languages-perl/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "bcbb5cb28f563ed167770438c2a8b65ed4ffe86c5a079838c449a8465e09850c",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "049c8987e8d7d22b288df94e598b7374d5a36e40cab8a0319d2d6856e9dd65c1",
+      "pack_id": "b2-starcoderdata-other-languages-php",
+      "part": "train/b2-starcoderdata-other-languages-php/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "771f6581fc66a85fb88e5b4c7ec1897cf138a1681ef49ea1b4db9d01bdca557b",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "0c8610c44f833d43bddfa1b41a55f830780b954702e7e1de8b5887bfd030b57e",
+      "pack_id": "b2-starcoderdata-other-languages-powershell",
+      "part": "train/b2-starcoderdata-other-languages-powershell/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "564c37a0420b82d9d62d9ce1ea74457b33c272843dcf3de3900b9e29181550bc",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "4e69302119f04172bd86e06be4986d24d39cc50bb8460867cba5d2621cc5caf5",
+      "pack_id": "b2-starcoderdata-other-languages-prolog",
+      "part": "train/b2-starcoderdata-other-languages-prolog/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "776c92ff24c58f55ee81215095851f31df68ed82c63ef72bcc362fb85054ee86",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "65c4b616eb9ce3dada5d9bd8fdef8451797a21e718688a7568dd59d40ddcd74b",
+      "pack_id": "b2-starcoderdata-other-languages-protocol-buffer",
+      "part": "train/b2-starcoderdata-other-languages-protocol-buffer/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "e344a40adc3fa1f78f372088257fe77517c6f2ed250723eb3c08b3fafa67a33c",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "42b18e989ecb23766781d2ca85c25a54a92cada2fbfa940e58a05756c1bf6c06",
+      "pack_id": "b2-starcoderdata-other-languages-r",
+      "part": "train/b2-starcoderdata-other-languages-r/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "0ff35c46be0f94edf79dc12b910f351659da74a474f5e5682af5cf3608854105",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "a7a4b137f460185fad9aa14bff0b52f147d49acd7d82da58e24c104493fef9d6",
+      "pack_id": "b2-starcoderdata-other-languages-racket",
+      "part": "train/b2-starcoderdata-other-languages-racket/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "8caee86582305c92976873e609397bf3d53f8dfc52a395c967d617264e325d25",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "fd0d41744259bce5442666f6e332a4c99f9edf7518146bedeb29a4ff6e57d636",
+      "pack_id": "b2-starcoderdata-other-languages-restructuredtext",
+      "part": "train/b2-starcoderdata-other-languages-restructuredtext/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "0480ed7332b84cf1f399f368b49fbad2c55794109f3e2035363ffa3faadc1de6",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "b1fab733cdb8630029a2c2f48fcadbd4366916cd7bdb857b9598904fca328634",
+      "pack_id": "b2-starcoderdata-other-languages-rmarkdown",
+      "part": "train/b2-starcoderdata-other-languages-rmarkdown/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "65b458bfd07f003ff0b2d58c6adb35669c01bc295fd2aa14aaa5a2aca575221f",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "edd4299193d6448f04f47e0e1625bc151f3ce45377936778c67d59be7fb32094",
+      "pack_id": "b2-starcoderdata-other-languages-ruby",
+      "part": "train/b2-starcoderdata-other-languages-ruby/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "70767d6de0d61395c48b468a79317adcebfef7220233a6864c593b6cb83d64a8",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "5112db9d984cd6373cb0562b8527f2580b623fbf872b3bb701b8ba8eb4ab3688",
+      "pack_id": "b2-starcoderdata-other-languages-sas",
+      "part": "train/b2-starcoderdata-other-languages-sas/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "41789eea4342003e88ec86cf3584a25b85a5eefed9e3ae88f471c370b2440dc9",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "b12db0d37119c77411486fc7840fb595590aacf56e6f7310e2b18287ede678bf",
+      "pack_id": "b2-starcoderdata-other-languages-scala",
+      "part": "train/b2-starcoderdata-other-languages-scala/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "77d7fb93b2d2a2d6eea285872733868c86c63282c5136a6505c36c7831a6ce8b",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "65f8bdd2efa100a5baf12f94375242648697ac5dc0297b8d499fc565fb0e3a63",
+      "pack_id": "b2-starcoderdata-other-languages-scheme",
+      "part": "train/b2-starcoderdata-other-languages-scheme/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "6ca5790c5c2c8ef8b8415cd8fdb850d7e3177f9f07eb864ee0931d41b9f3de1d",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "53354d6f673deeac1027e7889e2152a9b7a78e640c4a7b5dc33bce9a96349372",
+      "pack_id": "b2-starcoderdata-other-languages-shell",
+      "part": "train/b2-starcoderdata-other-languages-shell/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "6ea9411ad14ce49466eb22622517fe12b8c063141dfe52429328a9118394f961",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "b43fbfaeabf90776c61c808bf36051e1ad0890fa35f47a7edae50bf65631a64e",
+      "pack_id": "b2-starcoderdata-other-languages-smalltalk",
+      "part": "train/b2-starcoderdata-other-languages-smalltalk/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "059f24b38f3717cf0a908b8ece1753aa74190afda289f4272547dea8a2fee40a",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "6175be1a7718c3ae55ed2ef0c32304b6fd3c509b563bd25e733446b1748766a0",
+      "pack_id": "b2-starcoderdata-other-languages-solidity",
+      "part": "train/b2-starcoderdata-other-languages-solidity/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "0a63b92caf775590b9d7d974a275277246776c13eb80a9cb4f34e8e410347a03",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "0da91bb9b45f56bd53dac95ac4a40ea2b32760d36670af5b2e20524df3ea5cb4",
+      "pack_id": "b2-starcoderdata-other-languages-sparql",
+      "part": "train/b2-starcoderdata-other-languages-sparql/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "936c8b05deb77d9c94101bf6036090b51395c3e6390f88d570c2157e33d65de1",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "fba1d7f10fa2654fe94c63b9d243c44c40430e4468c4f56f7f7e95486b721588",
+      "pack_id": "b2-starcoderdata-other-languages-sql",
+      "part": "train/b2-starcoderdata-other-languages-sql/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "97fb49ca1ceb89d816743c27dfc281106fa26747272794101dc558dd2311f661",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "5aae2d94150a70389fabd12e4c5d398d350a13fbc402abffba9e0e75c52162f1",
+      "pack_id": "b2-starcoderdata-other-languages-stan",
+      "part": "train/b2-starcoderdata-other-languages-stan/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "23b7611df0428ba5b73736c1955b68f7fc96f9722076e8ccc9b06711797b15a1",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "658d5df340117301ee99bac31732dcf8a220d7c987d46682cb3a7a5ba65d4663",
+      "pack_id": "b2-starcoderdata-other-languages-standard-ml",
+      "part": "train/b2-starcoderdata-other-languages-standard-ml/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "28c735c228ef9cd857dbb46c342b605c1cfdbbc546c50d23515353950c46d3d4",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "b8f14ee0069714e61e9a81c24a8535ef0a93e8c43e4d3fac08c38bcab9d54661",
+      "pack_id": "b2-starcoderdata-other-languages-stata",
+      "part": "train/b2-starcoderdata-other-languages-stata/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "da2bc25ea7bd350fb99d43ace4ebc0475dbb8caace4bd0c2936d7c5ad3243915",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "d4ed04137db6c361a14ea8ddae025b889aaeae2dc88bfae132742e65115a0b63",
+      "pack_id": "b2-starcoderdata-other-languages-systemverilog",
+      "part": "train/b2-starcoderdata-other-languages-systemverilog/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "f4ae881b3f25a5f52f9bb5f038f79557adb6f77d3a2315bdaf0ebad655484b23",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "b17982d55dc6dfc52b78369b8238ed030644a93897469b81cec6f00ca934f520",
+      "pack_id": "b2-starcoderdata-other-languages-tcl",
+      "part": "train/b2-starcoderdata-other-languages-tcl/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "0aa88517268f5f3e8bb225d100589561ad4dad3f9e857c4d192dfc8e5412bc31",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "d586111261eac1a795ff4f08c30e836acaa18cc76b79ca0229d102b0938045e4",
+      "pack_id": "b2-starcoderdata-other-languages-tcsh",
+      "part": "train/b2-starcoderdata-other-languages-tcsh/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "69538b3b2d56bf252eeb7826f905e21cc83f76c1db93435777428b9452a1c8e5",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "f6537ae99fd7a654705ecb8f31a608f201b07663caf389d133f7d40e0a73d245",
+      "pack_id": "b2-starcoderdata-other-languages-tex",
+      "part": "train/b2-starcoderdata-other-languages-tex/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "1f54fa7bf989fe88885bcc5f856cbb3305febc218389966d176f1d23ac8bdeaf",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "09403d37ed3ab08f336f34321c98e0dfdad34cfe8424661a0e34d6088aee6045",
+      "pack_id": "b2-starcoderdata-other-languages-thrift",
+      "part": "train/b2-starcoderdata-other-languages-thrift/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "9d138d057102e3c498bacbfb9e3b4f263fe0b3fb71a485ca8f69c1491c07a421",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "4834c7f51d75aba55f9178d3f19698915c7863f3c8a9b34c54aae28731c62dde",
+      "pack_id": "b2-starcoderdata-other-languages-verilog",
+      "part": "train/b2-starcoderdata-other-languages-verilog/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "b066911ce9793428c9e3e622930a49df5e3c19be7cd9767b892d16fa18955920",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "b26eba9779001bd4da06778897487176ca8bb1e4874074db9f4cc2c8b27a202e",
+      "pack_id": "b2-starcoderdata-other-languages-vhdl",
+      "part": "train/b2-starcoderdata-other-languages-vhdl/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "f08965b08db521cbe468c106990ef34a8a45264be6e03e9186429149fa37b749",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "68309c4e011d1a45202a8d7b6f14a7e2a8076897ce24cafa25ed5541d41a1355",
+      "pack_id": "b2-starcoderdata-other-languages-visual-basic",
+      "part": "train/b2-starcoderdata-other-languages-visual-basic/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "35af074874f2644c11c0e00cfa9aea0023ba2e27240a9886492df207081d818c",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "7b5e27fcf88fc01a85d08a03939edefb06a378137b4832ea72554cbee394634f",
+      "pack_id": "b2-starcoderdata-other-languages-xslt",
+      "part": "train/b2-starcoderdata-other-languages-xslt/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "336e3fd9ef3d7add7579ced7a32848a1d9deb829ba73f253fae98c70713cc396",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "531c4af2a1bec2f57269204dec049df4902e6dd6e605b6bb0028db4b44f93c77",
+      "pack_id": "b2-starcoderdata-other-languages-yacc",
+      "part": "train/b2-starcoderdata-other-languages-yacc/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "baa1f2c47b396e337abdc15c7c94216e2e1a051288cd75e027ec94455a25147e",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "1792fc1dc039da6ca1c7681168405d26c5d9db77af63f96d92c4370123076afd",
+      "pack_id": "b2-starcoderdata-other-languages-yaml",
+      "part": "train/b2-starcoderdata-other-languages-yaml/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "dc5be2507e41716aafad427cbd5a56b647145d62ff181cea09a5d3323edafe11",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "f4cd8418d7ffc6bb0beda6c0c20a9c54ab375c359d18c901efaddd692a4f3651",
+      "pack_id": "b2-starcoderdata-other-languages-zig",
+      "part": "train/b2-starcoderdata-other-languages-zig/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "477deac34e0149403e4cb16bc1caee2e279e4d4b741c808b1503bd0394a10969",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "98e00773d3678dfa3af1f55fe42cab3b705f0b62a53244f2736cd3238432859a",
+      "pack_id": "b2-the-stack-v2-dedup",
+      "part": "train/b2-the-stack-v2-dedup/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "6c0b4c5172a9159fe377a343c1f7195042aad71adcd2b95f85d6ee62e50a2c01",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "08675c14584adede4f62997d50ead1dd8b8ee3ca04d6f83837364ed0eaaee861",
+      "pack_id": "b2-stack-edu",
+      "part": "train/b2-stack-edu/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "a8c96d46f8966f8bac050df35813b54c9404bdac8ed98a0948ea1a29bc848b28",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "4301dfd5d9932e2fb4cde54aee28f37de5e3a4b2a086ce6e5a79f7fc0ba04b3b",
+      "pack_id": "b2-starcoder2data-extras-compiler-ir-ir-cpp",
+      "part": "train/b2-starcoder2data-extras-compiler-ir-ir-cpp/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "adcb19f51754c99358fad164692da8ea84f5fd770a8b77d98955c634d29597b0",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "f34143baedfb9cf45fed37f871110cd51d853dab9b7ece79d91fe679625aae38",
+      "pack_id": "b2-starcoder2data-extras-compiler-ir-ir-python",
+      "part": "train/b2-starcoder2data-extras-compiler-ir-ir-python/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "e3d220bdb7ff1377a74b29df3aac1bef60c88e259f0ce102b2cd7a83202117ad",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "175826315278dfb3b0ab75df91deaa20ef853061e59de920c04c43e5e81ba01b",
+      "pack_id": "b2-starcoder2data-extras-compiler-ir-ir-rust",
+      "part": "train/b2-starcoder2data-extras-compiler-ir-ir-rust/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "b68ef70ceda7b32ac638ca0f03661dd29c5efac78b3827c845d294f28d4fb63a",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "6e0b011ba9ed4bf2e93a6426c84a4580158c400e5c09efe53e4e5fe1e4252c0c",
+      "pack_id": "b2-starcoder2data-extras-compiler-ir-ir-low-resource",
+      "part": "train/b2-starcoder2data-extras-compiler-ir-ir-low-resource/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "48a652e87bc1e275548a9daf5a6b5f07a1f2a942f16aa5e2f7270a36b4ba3c50",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "f8d6eb020e53ff27323f1074d0d9bfbe2af06a268912d15bb32ca6d55acd998b",
+      "pack_id": "b2-opc-fineweb-code-corpus",
+      "part": "train/b2-opc-fineweb-code-corpus/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "c84f6f149db78d0844827c084b135bacf166b4a5c2887d4c68a19a8383fd4fa6",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "97043bb165f5604f9ea57907497a4f29777f3561275ef396313bcd3f7b3cc774",
+      "pack_id": "b2-opc-annealing-corpus-algorithmic-python",
+      "part": "train/b2-opc-annealing-corpus-algorithmic-python/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "bba4fffdc0799662e0def52b07fbb1097a500524913d066ddc5bae282483b63f",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "d30cd56678bf758bc05926c6235a17b6052b78f3cd884eae5c3e97021dbea9b4",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-csharp",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-csharp/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "e354a7eb44900af4a6454666a4a570017dc854c195c8c316e906070dcbc7219d",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "3f056b8abadda616dced9bdc2a2486c5f08cf6e11a0586db0ffddf5799993ef2",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-java",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-java/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "df9aad02ebe8f0910cdfbaf96b2ad652ddb63c1f21c25ae15ffb6cf3dbae9709",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "1b9faf097e72a79befd7181f9cf6fe89281ef25b98d8daf84cfff598901fe1bd",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-shell",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-shell/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "183277dae014d7faa2240995b5bf23952469283491164225c9ff7db439b46633",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "f5b4bac0b8379185c6ac9c941aa936b1113e99290dc5691e9fc8194ed18d8732",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-qa-python-zh",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-qa-python-zh/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "72b790bc29b91e819f955126a9f0811fa2831d86294157402ee9277a9347866e",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "17d9b8caadbc920ce8072957123e1a4cc52bd907fc5bd114be80d91581ad0a5b",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-qa-java-zh",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-qa-java-zh/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "d57c368a7b50aade398ae12d1e68e19045156b22025202cb342bbd28e3ef6a33",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "65f71d5fa4a7f8ba0a1ef53858b90ccde9b5c08dc16e4c841fd90e56e48e698c",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-qa-java-ko",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-qa-java-ko/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "261d89cd13a693d8055d8fa18e7507ba2cb09f161032fc722ab4c6161d093435",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "37d1fd8025d43f5dc3bb964f67e48023f9a66f67155a9608db152c3ef7af5536",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-qa-groovy-en",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-qa-groovy-en/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "8d71f5ec05565b9a3e8a931df9f705561c8ddc2b4588fc0c9878eb4966b615d0",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "eb9694352566f96e3a9f5ac77f50fbe6bb50a33cb9962d786eb831f5a0691825",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-qa-kotlin-en",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-qa-kotlin-en/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "6aa53da8a79a972e19e30947526c8fb0e01f1028ef8b1b3d0d078de9ca555bed",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "924a25763a372a460054945930cdf82f89b71c6cb24ff1d8a143cae093c782ea",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-qa-csharp-en",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-qa-csharp-en/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "e090a73650b8523cddb80a6db73fe874f3d867836bb5f5af7e7d405dfbc83713",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "44ba9a2e7dd8687edee583596365a75c375940d5571c4fc87d9ebe7e98337763",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-javascript",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-javascript/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "3fcdb3595f393e31cb2c116237fcd0a6244c603db82a29103d16e1f4f5ecf5d5",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "081d7e4ed35381cbc204978eabfdedf1b6d207403ada822482d0cab74994a2f4",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-qa-cpp-en",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-qa-cpp-en/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "097367f4b5a07e3d8d7a9d1023364d9a54ddf8a9da302349363c74119415cc03",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "c437536f5fca720f83a753c69a3a629b6f58114dd163133874a86d78c01c1aa5",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-typescript",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-typescript/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "856e9322e72ce6f204ab76b21dd2fa3de6235f92525c83a6a3a98ec801e808ee",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "91955f6a03fdb9651918fc03b9eb0fce2352f0812bdfd237a19f0dc02b2c9647",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-php",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-php/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "d6779487f4c4fc007f811f5fde8e7642b9bccba90c53c949117de785db2c51f1",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "8e2b6cc1d5bdc1014495a98902f29fad2b05f67cc00ed28c10544c1e64251613",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-qa-javascript-zh",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-qa-javascript-zh/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "fed65f6476c982275bde33987fec9e058c45c9cd963c0451aadeb2c5b3c94548",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "34cc183d97cf117140dd9db21ec5b2039f4a68daf3e00886669b646b1d22703d",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-qa-java-en",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-qa-java-en/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "dcd2b233fb49fedb49f25d05c578656176646e7cf7dbc4f76fd348d802506b8d",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "27648c91f4a3223a7d5780d5d10cca397555c50f7cc4a91d1e1e51cc129b593f",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-qa-python-en",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-qa-python-en/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "93d53b69e6c80616edec6dc13965cddea9964962e4545b971f053e92a329edf7",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "96876b19b74627814852576cae066f17323ecec334d78e12d571ef0971646eac",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-qa-python-ko",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-qa-python-ko/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "639d8b0ae518e9471f602366a28a2340f050790a3b095ffbd774fb15c1c9e201",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "d470b550781a044b7ab086d591b81472cac4c468f045bcbda3dedbeb841c12c7",
+      "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-cpp",
+      "part": "train/b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-cpp/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "d645ed4b3cb292cbf0999f9f7b03009c69a3a4636e8c4cda6d1dea0ead9a05cd",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "de939dbb0ef36d6e94a3a3b42a21dbf5d0eb03e15d4e424559615db6d7a45124",
+      "pack_id": "b2-nemotron-pretraining-code-v1-synthetic",
+      "part": "train/b2-nemotron-pretraining-code-v1-synthetic/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "c51c8943f18d986c96382f1c8c0db16795ff75cc0d7ec1443e96a40c357c7c9e",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "ee285699084e095b12e6fadeff03ec3cb5b5c4993be966bea25e203d6c216e6d",
+      "pack_id": "b2-commitpack-full",
+      "part": "train/b2-commitpack-full/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "487c746391d7184a3212487068e710987c371a975276dac738b11c9306e33377",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "92a30a884c743f058f6fe01d5c39cddc4b74dfed28a7fb884ae939002a7f540e",
+      "pack_id": "b2-starcoderdata-git-commits",
+      "part": "train/b2-starcoderdata-git-commits/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "211e624f7c644d3ce65d4b4065fca0ba1637c44c09b052dc0bb900532450395a",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "50347d73a9e0c31e69313d0e938770b3de79eebda17301e87a9a2bc222c94fc8",
+      "pack_id": "b2-starcoderdata-github-issues",
+      "part": "train/b2-starcoderdata-github-issues/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "a813668a51de4f714b3170fd61269e36572c77a10a301313ed1bc9ce889f86cc",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "619710d844a8167c610b7def8ed6fdef33cb66d15c0cfb82bd172a95c4ed7241",
+      "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-julia",
+      "part": "train/b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-julia/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "b78ac9df683004a56c816e208e5985722fac89584ef2a87653c58ffeac0e3248",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "47ec9f34b789785aad8fd90507dfac7d562b7ed17bec401d45072ab82f9c1ece",
+      "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-python",
+      "part": "train/b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-python/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "bbcdd9bcfb07456ac7f82e783bad3b609eaff8036334fc1d1e27d48d5dd19d47",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "71a92b11e3e6d19f3b44ae0caaea8c3352abddc6c3224b83d95a770507e0fc9b",
+      "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-r",
+      "part": "train/b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-r/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "802a8a8a46e1071be6ae28d3868f39b745a85c4f7d74147da779039240c9de53",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "172d0ce42860d1cc9f4c5476eb96da92f5cceb1414bc2d9e58a308e1091ce47a",
+      "pack_id": "b2-starcoderdata-jupyter-jupyter-structured-clean-dedup",
+      "part": "train/b2-starcoderdata-jupyter-jupyter-structured-clean-dedup/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "cc234932bb856b3a122ece18d1731f0d86057c502f71bc5b0f21ed87821bdc32",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "af9878ebe0e6f3769b35c85f4229c40248886286c919f5524cdb9c6ddb16014a",
+      "pack_id": "b2-starcoder2data-extras-documentation",
+      "part": "train/b2-starcoder2data-extras-documentation/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "d5dd2a01ed8925e2f78335341a101a50e44ad6aa4eed7fa36e5f1dc3e64cec45",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "def502e8dc33400a87bf94ba1c096121467fdd74f2784c46cb1d2922be584a9b",
+      "pack_id": "b2-starcoder2data-extras-issues-kaggle-issues",
+      "part": "train/b2-starcoder2data-extras-issues-kaggle-issues/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "cdbfbec4de70a1f99ee309b4e257507e0cbe9084f51e8e54a9ef12abec4d796d",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "b7711f31f23f410a84e60aef600f759e0feead32a753c28dded6b60a6a4434c1",
+      "pack_id": "b2-starcoder2data-extras-issues-kaggle-kaggle",
+      "part": "train/b2-starcoder2data-extras-issues-kaggle-kaggle/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "990717f71ae895c97d81c61790006b28590dab2b0b68ae6345c227eddc6948fa",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "1c3404fb127e0451209b0e94eaaa8f81940413da5537f21c61c6fa34c6ce0a7c",
+      "pack_id": "b2-issues-kaggle-notebooks-issues",
+      "part": "train/b2-issues-kaggle-notebooks-issues/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "8a0a52e160ed08914d8489693dee7c2a960f84fb79495ed08473198a2de77b9c",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "3022eb8bf48bb24cdabc48ad28bfa93216dcacc2fe36c745b15b6020e8f3fd36",
+      "pack_id": "b2-the-stack-github-issues",
+      "part": "train/b2-the-stack-github-issues/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "30c5deaaab402caa97586a30153821b7b82b3c017332b24cfb45f064b9b0d7a3",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A3-001",
+        "DA-A8-001",
+        "DA-B2-001",
+        "DA-B4-001",
+        "DA-B5-001",
+        "DA-C5-006",
+        "DA-C7-001",
+        "DA-C8-001",
+        "DA-C8-002",
+        "DA-C9-001",
+        "DA-C9-003",
+        "DA-D3-005",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "66f2d750ab123a758d3f0f859a50f9f31ffda351d20601dc7f7c9e19f4ede217",
+      "pack_id": "b2-finemath-3plus",
+      "part": "train/b2-finemath-3plus/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "6080b2fdc9c8dce5b678ee260efff4bec465f20365012b30c6fc17e46c47650c",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A3-001",
+        "DA-A8-001",
+        "DA-B2-001",
+        "DA-B4-001",
+        "DA-B5-001",
+        "DA-C5-006",
+        "DA-C7-001",
+        "DA-C8-001",
+        "DA-C8-002",
+        "DA-C9-001",
+        "DA-C9-003",
+        "DA-D3-005",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "0a96d32ba1d04b0abf5a60ed6cbd5c3d704874dc9609ba63b23de4f3f9ec7dd8",
+      "pack_id": "b2-infiwebmath-3plus",
+      "part": "train/b2-infiwebmath-3plus/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "ddde8a3379713bdc8697c20a3f46d4e67bc543b603f5cb6a7698d91ab4835b53",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A3-001",
+        "DA-A8-001",
+        "DA-B2-001",
+        "DA-B4-001",
+        "DA-B5-001",
+        "DA-C5-006",
+        "DA-C7-001",
+        "DA-C8-001",
+        "DA-C8-002",
+        "DA-C9-001",
+        "DA-C9-003",
+        "DA-D3-005",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "f624945ba50a7da4b01d7143796e31a8da0a4e910970dc3ff29f71644b4e189e",
+      "pack_id": "b2-megamath-web-pro",
+      "part": "train/b2-megamath-web-pro/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "3bbe0f91e88f065579fa53b4f6a9df0921c1dfafd1264117c8bd661fbba76626",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A3-001",
+        "DA-A8-001",
+        "DA-B2-001",
+        "DA-B4-001",
+        "DA-B5-001",
+        "DA-C5-006",
+        "DA-C7-001",
+        "DA-C8-001",
+        "DA-C8-002",
+        "DA-C9-001",
+        "DA-C9-003",
+        "DA-D3-005",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "eb923d17631e46e3651b6091e737eb3e52915cc5eb42076720c253dab00899d5",
+      "pack_id": "b2-opc-fineweb-math-corpus",
+      "part": "train/b2-opc-fineweb-math-corpus/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "b43a36035c095e823bfb0b4c7ab51f54fcaccbd752e6ab4f0ca53b3bc0150b15",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A3-001",
+        "DA-A8-001",
+        "DA-B2-001",
+        "DA-B4-001",
+        "DA-B5-001",
+        "DA-C5-006",
+        "DA-C7-001",
+        "DA-C8-001",
+        "DA-C8-002",
+        "DA-C9-001",
+        "DA-C9-003",
+        "DA-D3-005",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "bf17000453f2bac5d70f2ef12ecb343cef5776a9fd097d920d40e375f8e296ac",
+      "pack_id": "b2-open-web-math",
+      "part": "train/b2-open-web-math/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "2a9ef4d7b0f5a25f1e168f401ac72a9bfa17da50429238ebf4df0c874a1c3d43",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "6a26bebdab6ef9bf58b190a5a2c69d89209fbcfe102272ddc6ad9b8e89d40193",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-agda",
+      "part": "train/b2-proof-pile-2-algebraic-stack-agda/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "cc2e540ad1e7a671db4525ed72086c2653dbfdc8540fcfa0082e07d85fcb96ff",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "862c2bfb5f4825782386d856658868ae2cfb9883f422d37876ea2786bc109290",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-c",
+      "part": "train/b2-proof-pile-2-algebraic-stack-c/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "0b2af4577d8e789cff37ef710886707f584d44cd6fb0d7c26f90001bec70715e",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "c761c12c40b72f4fc23062b80d22ed9671b13b89c680d1080bdbcec091158033",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-coq",
+      "part": "train/b2-proof-pile-2-algebraic-stack-coq/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "942e80859fb6cccac4bbc7bd670157dd27b1c364f1921c0ce57180a51a574520",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "765b8691a84bdec150bcb43c10576432477387ab88c08f70fcd43110a78c91ad",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-cpp",
+      "part": "train/b2-proof-pile-2-algebraic-stack-cpp/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "aa7cd5cb209ca4603b1bc7c79da52f957556d251d205f9014bf0018c31886222",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "a953f99d7816cf682ee4e3a0c81f5558ac76a852dfa2c0b03f692a13e3184556",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-fortran",
+      "part": "train/b2-proof-pile-2-algebraic-stack-fortran/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "42fcd85864b0f9b17f3d4e82ce00c5473ce504fb56f00ed454192da859841d4b",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "f12cab32a50ca09911a4346bf3408eaa036b57860971ddfeb745d72af7a7b7d7",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-gap",
+      "part": "train/b2-proof-pile-2-algebraic-stack-gap/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "854b9792d72f62368d34204c83a40cea87831a2e427a84285d92d486a8b6eb29",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "535b8d6efd05a984ee6b7109b018105c811fec5c406e648d6c8abf88971b640d",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-haskell",
+      "part": "train/b2-proof-pile-2-algebraic-stack-haskell/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "59dbc4acc7e8f066fc3c97034d511bbbb79f9264c804a80d808aa5b19483d78a",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "54b5b7baee01aaf40782e53deec828f12ee26eee3f0150084a662b7e1481d3ab",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-idris",
+      "part": "train/b2-proof-pile-2-algebraic-stack-idris/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "c3941ff5591ea874be8e6a2b635a705d244aab8db8f033c58d8f802784268fcf",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "47395685ea3bc5d56d91f6ab543df8dff2510dd2f6010a8974e2c6513b689c73",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-isabelle",
+      "part": "train/b2-proof-pile-2-algebraic-stack-isabelle/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "45c2005bc11b5a4ff3075d324c2bc24bfecd720feaf1a6dde0c9e52241c52d6b",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "5a662e2a270d81869c2f949f4608b55a0cfa02dd8cb0fb3f35e3b36b23224d09",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-julia",
+      "part": "train/b2-proof-pile-2-algebraic-stack-julia/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "4f56297b340d5ba8bb3705542b2ab3fd1729f9a35fce136673149100bc61fab3",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "1c60ebcdc52e767cc0fa2a0486b986c2de2b2812d695d85fa9d62b709de22c2b",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-lean",
+      "part": "train/b2-proof-pile-2-algebraic-stack-lean/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "d21e75b18f8f13c6984b122c282d8e73cf33f08b6e09163bbb383042807bc7c2",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "c5c32ab5c78a566d217337da5d186d4bf09c6a225b038682c6c1e8fd1592339a",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-maple",
+      "part": "train/b2-proof-pile-2-algebraic-stack-maple/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "55700d2d6c860d9840e6b3eaa60805d157d44bea46a2bb92f34fb76b474e2d27",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "47783b96a8139321dcc2bcea334cd098711f0102d0fc7c494e3ca9087fde0ebe",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-matlab",
+      "part": "train/b2-proof-pile-2-algebraic-stack-matlab/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "d25da7038fa69e639d39917ec116da3d43579a262c4b657450765f466e206d14",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "92e8bf0ff453f6fb537f723ec338fb397d3d53353db277d3ef3e8e525b6c3023",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-python",
+      "part": "train/b2-proof-pile-2-algebraic-stack-python/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "7435b5b1d0aa0d3340736223c9102bb16ad1cdb31335da8e8404bba06a8181c7",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "a34bb32ef5deb74009cf283437716ece3a37797ef519924020c364df5b14a1af",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-r",
+      "part": "train/b2-proof-pile-2-algebraic-stack-r/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "c0ff49016d83b00ecdccda411e5c2413642fa62b0f4f9412409bfda812697f25",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "4f30fde959e9bff05065c4c20e184038d5ce72bebdd7e7fd5a443612a491a4a4",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-tex",
+      "part": "train/b2-proof-pile-2-algebraic-stack-tex/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "2ec662bfe0838618c8b129f351d48d696f6532693132cf3b48103a65019460ea",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "07df8f50aaf1b3c79c8c3c7eeb561b4df10b399d061b1dfdcee083d5196ef7d8",
+      "pack_id": "b2-proof-pile-2-algebraic-stack-unresolved",
+      "part": "train/b2-proof-pile-2-algebraic-stack-unresolved/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "2ced1df68b624ff0088b5408e45095db3c480467471bdd67495f40f5ceb2e758",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A3-001",
+        "DA-A8-001",
+        "DA-B2-001",
+        "DA-B4-001",
+        "DA-B5-001",
+        "DA-C5-006",
+        "DA-C7-001",
+        "DA-C8-001",
+        "DA-C8-002",
+        "DA-C9-001",
+        "DA-C9-003",
+        "DA-D3-005",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "eb9382381cfe420dff83eb38c046736376a11da3a4ef82d700dc4d0ca4f82990",
+      "pack_id": "b2-nemotron-cc-math-v1-3",
+      "part": "train/b2-nemotron-cc-math-v1-3/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "45b9b8cea2b260af752ee651cd2c3abd78204abe3397939f724ea7a418eafbeb",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A3-001",
+        "DA-A8-001",
+        "DA-B2-001",
+        "DA-B4-001",
+        "DA-B5-001",
+        "DA-C5-006",
+        "DA-C7-001",
+        "DA-C8-001",
+        "DA-C8-002",
+        "DA-C9-001",
+        "DA-C9-003",
+        "DA-D3-005",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "8e6b9bcd96cdb70d10ab432bb67f25d55e47b0fc58e516007fc4d904dfaeb617",
+      "pack_id": "b2-nemotron-cc-math-v1-4plus",
+      "part": "train/b2-nemotron-cc-math-v1-4plus/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "9429f1face5a4744ad3a428e12838312cd1c8646a673b22905faafddd60166bf",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "02283918bd0b7b95e6050666e8539aaa7343e3d688110b18094f3d00f6da1456",
+      "pack_id": "b2-fineweb",
+      "part": "train/b2-fineweb/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "16a5ce18c7a565d622e08bc1d288a3291dd0a5d51f314c27628e467c146e3a7d",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "b0a6d9885fb5e5e9f86014996d72ead89cf7d836b51c17b768d8bff0a32571f8",
+      "pack_id": "b2-dolma",
+      "part": "train/b2-dolma/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "d58f22aff42466157318cba7b1a87af11c0eb34a5ae4c7c4048493f05a88a154",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "5b12321bbcbb08135d01a28dfd7ff8423f0e9d97af627415c7c6ef2eae441b1c",
+      "pack_id": "b2-nemotron-cc-v2-real-high-quality",
+      "part": "train/b2-nemotron-cc-v2-real-high-quality/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "626dacb4275de470ca45c9b24dc95121a4468002417d9580546a3410d2659b9b",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "566640a3a8fa30004ab3de3623c86c4272ad4c784958a6afe73ce5b016bfff45",
+      "pack_id": "b2-nemotron-cc-v2-real-medium-high-quality",
+      "part": "train/b2-nemotron-cc-v2-real-medium-high-quality/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "c633239515463b839c960bc8862d552cb1e6e084e5614e7f6e75dee27cc22351",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "76860676704d0c66373580209a3f6ac2a60452a2141bcd9ccde99f69eaf3427c",
+      "pack_id": "b2-nemotron-cc-v2-real-medium-quality",
+      "part": "train/b2-nemotron-cc-v2-real-medium-quality/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "4042116d5fae7c1ca1155cc25f982de7c67216721af7c468af93e883850a80f4",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "67b447c8e353ac781087863ddf4edb39276e10d9f4dcdf135287535061104333",
+      "pack_id": "b2-starcoder2data-extras-wikipedia",
+      "part": "train/b2-starcoder2data-extras-wikipedia/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "69914e1009fdf6fcbb48627e1376256f4ddc4c6d5509d17234523335aeb33958",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "0f8d5c70fa1ddc7b5fe544dd53d1d0785310c15d6d1d94803b557dda143ad19d",
+      "pack_id": "b2-cosmopedia-data-auto-math-text",
+      "part": "train/b2-cosmopedia-data-auto-math-text/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "8030ec627377bbc5b62b1c117ac4931a218dca396484779fcf37ca885a1f6fe3",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "e92cfdc7c26e093e028e7208f6b8fbdca90aa276751752fa94c631c987730d68",
+      "pack_id": "b2-cosmopedia-data-khanacademy",
+      "part": "train/b2-cosmopedia-data-khanacademy/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "75de052755e950d1e18eddce6c0cf5da911363aefd4b82835510fa64feb0f7a0",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "d00f6ea8ebb603ea22a04dd8c5e9598d42debb62e5c2f3437b56e78567841552",
+      "pack_id": "b2-cosmopedia-data-openstax",
+      "part": "train/b2-cosmopedia-data-openstax/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "831fc71228d620af7672e117af500de414817c8b403010674dc3ff4d226f6b16",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "74f10cd9ce7f03152e99bf20518e67b639c4db4c87702ea2063757c7bd21266b",
+      "pack_id": "b2-cosmopedia-data-stanford",
+      "part": "train/b2-cosmopedia-data-stanford/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "e1a1f05bf8b2600dda1db26b88f04ddff51416e45a1785f18b060a60cfc87cec",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "4004bced77ba3238c8bb78250fad40ba01092f31062cc6d631b27fcae21d8a43",
+      "pack_id": "b2-cosmopedia-data-stories",
+      "part": "train/b2-cosmopedia-data-stories/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "2157b57c978fbb315bcf243032bb0045478d9745a45bfa58f2398c0c3033887a",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "23e30fa196d7a37a128428e323a4fe8bcc5089ac8a058b7aec18c9a49939b52b",
+      "pack_id": "b2-cosmopedia-data-web-samples-v1",
+      "part": "train/b2-cosmopedia-data-web-samples-v1/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "e03a2b96b9ebc3a9147628d3ba7ea801a61eb0e940db9a23b1ca65b9c4e744c0",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "aee8e9cc38f2f260b541d31e952b05cfa6ded2d7afcb0af80d29802dc51f5a54",
+      "pack_id": "b2-cosmopedia-data-web-samples-v2",
+      "part": "train/b2-cosmopedia-data-web-samples-v2/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "95fa6d8b57fac3d869318eddc93b9ba925b9e174a2b5c72f9b7b37e22588b097",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "5b9b754b0f06c6cb729d5fa744da4f46223f65ada6a2de2f8f4e67b9ef9f839e",
+      "pack_id": "b2-cosmopedia-data-wikihow",
+      "part": "train/b2-cosmopedia-data-wikihow/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "1993459d992e3dffd8c6fc6b63d9f4a01850cbc13292ddbdcfe80a5c7b70a6eb",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "8f1147a5c3c843cdfbe40ccd01155ea0bf12cde1875c1cb45b61bc24f7c12234",
+      "pack_id": "b2-smollm-corpus-cosmopedia-v2",
+      "part": "train/b2-smollm-corpus-cosmopedia-v2/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "510044ee4ea741073f447850bdf8f323cb601e09d6de61cee608046bf574e609",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "c391875f5b54e91fc64832d1bafd130d0ed41d8e2a704e2d3e34649171078601",
+      "pack_id": "b2-nemotron-cc-v2-synthetic-diverse-qa",
+      "part": "train/b2-nemotron-cc-v2-synthetic-diverse-qa/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "ddbb3bcdd99c2bed7c8eaaf679f5a6a59039c55af7042b2e2efbbe75fb0f5452",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "80865a8b8f41863ca4242381b28828054cf064a218ed2d349ba6503d7d9973ec",
+      "pack_id": "b2-nemotron-cc-v2-synthetic-high-quality-synthetic",
+      "part": "train/b2-nemotron-cc-v2-synthetic-high-quality-synthetic/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "97670cb99ca21017460b2e0a6676dafe8a2e2cc27b84b3a86c167beb2da1502a",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A1-004",
+        "DA-A2-008",
+        "DA-A3-002",
+        "DA-A5-001",
+        "DA-B1-002",
+        "DA-B2-002",
+        "DA-B4-007",
+        "DA-B4-008",
+        "DA-B4-010",
+        "DA-B4-011",
+        "DA-B4-012",
+        "DA-C1-006",
+        "DA-C2-003",
+        "DA-C3-001",
+        "DA-C3-003",
+        "DA-C5-002",
+        "DA-C5-005",
+        "DA-D3-003",
+        "DA-D4-001",
+        "DA-F1-005"
+      ],
+      "output_rows": 6,
+      "output_sha256": "7f04a210ce146948aa973e8911a33a04f776824715b2809d44bcc251bbfeec9f",
+      "pack_id": "b2-nemotron-cc-v2-synthetic-translated-diverse-qa",
+      "part": "train/b2-nemotron-cc-v2-synthetic-translated-diverse-qa/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "53d7217b53f991bfe60239005a6f0c55bf22cf6f78cd7c51bd9652a7d0a78319",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "fd44d901e243c1d195f2f0c6fc3cfb700f9d6050c38323342c3c750cd0e5084e",
+      "pack_id": "b2-pes2o",
+      "part": "train/b2-pes2o/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "f30dcae51bc695ec2fb8aaf176cb8b284b5823039cb7f8460de0d173d7c9d3a7",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "20a3c43aefcf66a360d5424a489f20675ee3d82b08d626014105fdc1fc55bd8a",
+      "pack_id": "b2-common-pile-arxiv-papers",
+      "part": "train/b2-common-pile-arxiv-papers/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "731c77d4a5bb27ca475d3313e88d6215346857fcfcd0772c6f1d596e02e62339",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "5a4e4b9755fea42cbf987e5cf2b02d6145970dd51d1b4069bf30dcf822f5bf82",
+      "pack_id": "b2-common-pile-pubmed",
+      "part": "train/b2-common-pile-pubmed/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "cd9ce21429945450a669d8d7460868eea2f2015a52b684477ea91e5e2754c914",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "b2837410a8b1650db36f48290dc97745d3fac0b16d98950b09ee91eee1e396ec",
+      "pack_id": "b2-proof-pile-2-arxiv",
+      "part": "train/b2-proof-pile-2-arxiv/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "0f771a32235ddec17127aae77c095df32891a96233e81ee3980ca6940f5ef65e",
+      "kind": "candidate_synthetic",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 6,
+      "output_sha256": "b964547c413a0596b3a40612ef819e11e86f4e3d681ec4c50762698060ba6567",
+      "pack_id": "b2-starcoder2data-extras-arxiv",
+      "part": "train/b2-starcoder2data-extras-arxiv/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "fix": 1,
+        "keep": 5
+      },
+      "input_rows": 6,
+      "input_sha256": "54e420269caf2b828581d563326de7e00865238644317a0a324e0abfc84cfdf7",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "3d1e05bdba1b9391d47dce6fe3e342c37f38c312e4c52911250d068a1465acb5",
+      "pack_id": "cadj-commits",
+      "part": "train/cadj-commits/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "0e9b61189512aae44d31d52718342cbe07876c232e693f77a2ba0fb118ace773",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "f29383013e9effc0f0f563dbb9a741d7c737c11918493284b552918c03a43bd9",
+      "pack_id": "cadj-notebooks",
+      "part": "train/cadj-notebooks/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "4fc346b2bec0c0cf6d1f1d11c643824f88fd30cb4a0137a74e1b62c050f9c65f",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "e2541199c551bea6fe92620a129b06fead6199c0030631a30ea3869e98f297cf",
+      "pack_id": "cadj-stackexchange",
+      "part": "train/cadj-stackexchange/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 5,
+        "keep": 1
+      },
+      "input_rows": 6,
+      "input_sha256": "39de45722ffd84b16bf7f00d0782ffdfbc1b6e0c2dd04ce235579ead1716e5aa",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 1,
+      "output_sha256": "1a87ffa6ec87fee8d8b3e387a7cb4bd77c1e6a34a473d305d7a9563a0224c921",
+      "pack_id": "code-cpp",
+      "part": "train/code-cpp/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "fe65ba9b6d72533b11bbcf4b94fb4f38a3f6ae0fe0f67119173fa58e60134a1c",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "bbc74416304202be443456d42751924f6a2eb0aa71fcdfece08261766fdb441e",
+      "pack_id": "code-go",
+      "part": "train/code-go/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "f8a440026fd42c64c04b380a1da6eec92992aa8eafbc94833ce83d4c8aa04772",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "3e14be8e774b328b3fe6f8331ce78d424f8615783afef1af1154aa10a23cefb4",
+      "pack_id": "code-java",
+      "part": "train/code-java/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 5,
+        "keep": 1
+      },
+      "input_rows": 6,
+      "input_sha256": "34714746bf22acaff6d5842e70e7c2d62f0e1021c44ca0e52d6eeeef03bd9cdf",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 1,
+      "output_sha256": "770fe02076dee467d24c871348c56b027eff4af735bb307b8243a9b3b74b0bdb",
+      "pack_id": "code-js-ts",
+      "part": "train/code-js-ts/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "55f0368de7d1d0e1b6341a8edc00412982db4e7f42d69a74d337d55bfed58bb2",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "733ed43d990dc5ef2fbaf3d0c175880d54cc9afd3ecbc0b59817f3b6bdf2ad9f",
+      "pack_id": "code-python",
+      "part": "train/code-python/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "9917015ec37cd6b5a6140ddda674df116e694cf4a6d7dc3469a340c9d0e8d6d5",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "973df2339fde5a98c281118b13e609133055ec2bb85dab98eeb5740ff5300cf8",
+      "pack_id": "code-rust",
+      "part": "train/code-rust/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 3,
+        "keep": 2
+      },
+      "input_rows": 6,
+      "input_sha256": "9374a8f93d994ed8aa5edd5e2296b2ba2902632fb3636b0f0c6cf5f08316949d",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "867f19cd436075c8646c290a1fc30b78f2a0238fab1caab19e6f763767db1392",
+      "pack_id": "en-dclm",
+      "part": "train/en-dclm/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 3,
+        "keep": 2
+      },
+      "input_rows": 6,
+      "input_sha256": "22ea04f5bb2fb905721d8c382dfd59fd1755f6d14144660d40146a2e49e24aa0",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "bfc0b7deef3bf8e9ddfdb275788c311576240d229e5dbb093f7ee3e98b5d4338",
+      "pack_id": "en-fineweb-edu",
+      "part": "train/en-fineweb-edu/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 3,
+        "keep": 2
+      },
+      "input_rows": 6,
+      "input_sha256": "ed379fa4a8c1119108ae281efc2832b4bd7ca00856abcacdf239e427a9c45b39",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "3b1832f4763c5095d42ae9d817777a5c615a321b0f0f5955247e5cf5e8064874",
+      "pack_id": "en-nemotroncc",
+      "part": "train/en-nemotroncc/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 3,
+        "keep": 2
+      },
+      "input_rows": 6,
+      "input_sha256": "b56c71d9a83a63b736e478e286aa89515d7f793393b27991a3e6327290d8acbf",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "0c59fb247a6014f925e4b33d3d27f2c3ac37932ee30737cd3ad49ef993073bde",
+      "pack_id": "en-nemotroncc-synth",
+      "part": "train/en-nemotroncc-synth/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 1,
+        "keep": 4
+      },
+      "input_rows": 6,
+      "input_sha256": "e2d38b459527ac4fb7de96b69c50eab7a6f3ad540103092fd35e80498ec06227",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "411087c711a5838cd44faf096febb5781ea777f6672830dc7511052463f6565c",
+      "pack_id": "ind-bn-fw2",
+      "part": "train/ind-bn-fw2/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 1,
+        "keep": 4
+      },
+      "input_rows": 6,
+      "input_sha256": "a414f2a19b24ffea3bc5f728d97f752de60a2aaeed913092c608d0f441f5dfc2",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "627a95fda621f7a0bd8a72d9047dacab9d8069fbd3a771edd2ce6e5c435a381b",
+      "pack_id": "ind-bn-sangraha-v",
+      "part": "train/ind-bn-sangraha-v/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 1,
+        "keep": 4
+      },
+      "input_rows": 6,
+      "input_sha256": "03a67123960b0fe8a321f44c30a442f333e9dae3abcba4616c8ce9962bb4c3df",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "06b75fe4f686da1348c1f3244ba47395b264838175924ddb3ea6561d88534f62",
+      "pack_id": "ind-gu-fw2",
+      "part": "train/ind-gu-fw2/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "5acdf2b9577dffd21db9cade8cc5acc8a1f3317cbc28f18510cfdccf0d8145bb",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 0,
+      "output_sha256": "71d6edb508622c015b6633afcbb18122b7b3bfbad95d6bae41b6c3ddab26a37e",
+      "pack_id": "ind-hi-fw2",
+      "part": "train/ind-hi-fw2/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "5facaca854c032be3a3c9761109a5c7d87a7ef813809cc00394e22da11ae859f",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 0,
+      "output_sha256": "71d6edb508622c015b6633afcbb18122b7b3bfbad95d6bae41b6c3ddab26a37e",
+      "pack_id": "ind-hi-hplt",
+      "part": "train/ind-hi-hplt/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "28b8ec77e07e5885383d582383fe8b2fa42174192ed918f885a9430156f9a586",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 0,
+      "output_sha256": "71d6edb508622c015b6633afcbb18122b7b3bfbad95d6bae41b6c3ddab26a37e",
+      "pack_id": "ind-hi-indiccorp",
+      "part": "train/ind-hi-indiccorp/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "c0edfbbefbc0d70311549121a827f8aec36c510263768969fd511d97b8f96899",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 0,
+      "output_sha256": "71d6edb508622c015b6633afcbb18122b7b3bfbad95d6bae41b6c3ddab26a37e",
+      "pack_id": "ind-hi-sangraha-s",
+      "part": "train/ind-hi-sangraha-s/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "69572045fa5e7e63a71e8f6897087e8c21a52a29051b79c81712fd8cdc90c90f",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 0,
+      "output_sha256": "71d6edb508622c015b6633afcbb18122b7b3bfbad95d6bae41b6c3ddab26a37e",
+      "pack_id": "ind-hi-sangraha-v",
+      "part": "train/ind-hi-sangraha-v/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 1,
+        "keep": 4
+      },
+      "input_rows": 6,
+      "input_sha256": "aa7fc3d37f4cb4049e3043a3ac35fd9c7baa733f969a344fa55c27be6683b3f3",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "aeb479eea374f13b42eb28864afb33f25698875cc80fe254c08fc6eef09ea00c",
+      "pack_id": "ind-kn-fw2",
+      "part": "train/ind-kn-fw2/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 1,
+        "keep": 4
+      },
+      "input_rows": 6,
+      "input_sha256": "2fc8d3775ee86ccd4aaade7aaec586fb6e2f0213b28a5a8293d4e378225e74ba",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "6168eeee2a4aadec4434e7b351cc7b7e7531c87b806a5b31c788c7ab7563b4fc",
+      "pack_id": "ind-kn-sangraha-s",
+      "part": "train/ind-kn-sangraha-s/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 1,
+        "keep": 4
+      },
+      "input_rows": 6,
+      "input_sha256": "94ef0f1658c53cab240e71b959ff8db2da9381085f0ac662fba29ccec001b6a2",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "79063f8b0c7836c739acad426dc08abd17a57592229b281904c6ecb6f16044cc",
+      "pack_id": "ind-kn-sangraha-v",
+      "part": "train/ind-kn-sangraha-v/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "9d292bc3008a01112ae52006448c50ee1fa623b349991959bfc81a8cb8b3ac01",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "a0f7bd7999858af5120b74584206e9ab9a8ded56bf75814be8e504d12e2b0c5e",
+      "pack_id": "ind-ml-fw2",
+      "part": "train/ind-ml-fw2/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 2,
+        "keep": 3
+      },
+      "input_rows": 6,
+      "input_sha256": "822865c0b69c992d2964809523a4bb2f7affb31802b8c454d9fbc9c8dc3b7b93",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "9d9018ec6cb2d2c497a5980195ef5b4d4aa4e56d6ebdc75d96049972e1dd744a",
+      "pack_id": "ind-mr-fw2",
+      "part": "train/ind-mr-fw2/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 5
+      },
+      "input_rows": 6,
+      "input_sha256": "12818ff5575a55db513a68dae293cbdd1fdf6f54c724747db9080e7a4c986942",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "06a2e9561d4ff6665b64478091f45d67aeac3abe8329ad883e09a2fba108784e",
+      "pack_id": "ind-mr-sangraha-v",
+      "part": "train/ind-mr-sangraha-v/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "dd37f7f7750eaaa7a7a8d13fc14be0d50723308175b4734543319b9113ae9bad",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "1efd904329e9337598a7c9467d1a3561227f492a7f6a947678623bbe5815139e",
+      "pack_id": "ind-or-fw2",
+      "part": "train/ind-or-fw2/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "d62ca7a310499a38a0216e3e92ab93ef22a202f1920e83fadb1fc436978b34f0",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 0,
+      "output_sha256": "71d6edb508622c015b6633afcbb18122b7b3bfbad95d6bae41b6c3ddab26a37e",
+      "pack_id": "ind-sa-fw2",
+      "part": "train/ind-sa-fw2/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "63bd18a491c9bef0e2025f5ef973192f07b67f7d134e8cd2d57b47396d3ede73",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "271b72834c9623d54f0f0656939f6ef3f3f44b1138eb6fb4a66953c877ec8213",
+      "pack_id": "ind-ta-fw2",
+      "part": "train/ind-ta-fw2/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 6
+      },
+      "input_rows": 6,
+      "input_sha256": "719908c51b591d8e198c7b6b1b923515803861d7dc5ab7b74a2382de3307b2e7",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "d2a846f1c416afd0f483fb2731914df070a404c9712b200b709d3ef91d0a2de9",
+      "pack_id": "ind-ta-sangraha-s",
+      "part": "train/ind-ta-sangraha-s/part-000000.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 1,
+        "keep": 4
+      },
+      "input_rows": 6,
+      "input_sha256": "2a4bb37e9332e39ab5d7a22a5811f9800a861c265918b44901bf12d50a329ee7",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "a3ed51bdf51e11da412d397886c94404859044b57e59dde11d3f677a4efa11c0",
+      "pack_id": "ind-ta-sangraha-v",
+      "part": "train/ind-ta-sangraha-v/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 1,
+        "keep": 4
+      },
+      "input_rows": 6,
+      "input_sha256": "166207da186e47ec12bcf237a0893e20e0a56a02162864bd683f24b72026ed7a",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "b9e5f9eb8b7e7967c5d143e539245e483300e5ffbd12aae58c68357279841422",
+      "pack_id": "ind-te-fw2",
+      "part": "train/ind-te-fw2/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 1,
+        "keep": 4
+      },
+      "input_rows": 6,
+      "input_sha256": "aa6cf3230a0e162d3f5259b753a0dd6ccce3a2a3ebd157cdcd1ec462366a0946",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "bf8d50c54d812dea999cec37efd6f5b8312356cb1444a6aa1226d963f0a6c1ee",
+      "pack_id": "ind-te-sangraha-s",
+      "part": "train/ind-te-sangraha-s/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 1,
+        "keep": 4
+      },
+      "input_rows": 6,
+      "input_sha256": "6974e82809f801b6d3ae6e2dff3e7ed48c71c238de9fc25f37f9fe8114982b37",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "c880e397d40eacd3166926daea2a82a1880d431b6d285ba8fa91a49fdf4492e7",
+      "pack_id": "ind-te-sangraha-v",
+      "part": "train/ind-te-sangraha-v/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "fix": 1,
+        "keep": 5
+      },
+      "input_rows": 6,
+      "input_sha256": "21f0392d13e3d2c40d6bfdcc78a188d501358b89dbef3e77c8a8be37a9fd1fca",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "93d287b7d231e9227203de2c643be5e6cbf05643099ab3c65faa65e92003df28",
+      "pack_id": "math-finemath",
+      "part": "train/math-finemath/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "fix": 1,
+        "keep": 5
+      },
+      "input_rows": 6,
+      "input_sha256": "10f494b33c5756614af53b1db3ec49801757fa08e1a4366b2a8021e0e10a0352",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 6,
+      "output_sha256": "d217780b48eb2f30280ee51172740f32c25f5f9db96f35297c9e337f4cfef521",
+      "pack_id": "math-megamath",
+      "part": "train/math-megamath/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "drop": 1,
+        "fix": 1,
+        "keep": 4
+      },
+      "input_rows": 6,
+      "input_sha256": "40b30babbba62d9d48b903332d37f421475bc228f84598f731d6b5348b2104ed",
+      "kind": "existing_pack_control",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [],
+      "output_rows": 5,
+      "output_sha256": "27c9b081446c52947eed025b1369fbf020a25c2542ad19f3db7767c5dd832705",
+      "pack_id": "sci-finepdfs",
+      "part": "train/sci-finepdfs/part-000000.parquet",
+      "status": "cleaned",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 8
+      },
+      "input_rows": 8,
+      "input_sha256": "27601418ad9b55bb64739c6c0bccc70fb855f6b6dc77d96dcdacdba2aaf1091c",
+      "kind": "candidate_cached_pilot",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 8,
+      "output_sha256": "e2d6055b22c507c34db0c350d30cf2285c7d4299ad4aa8d448db84a3cb1a9949",
+      "pack_id": "b2-starcoder2data-extras-issues-kaggle-kaggle",
+      "part": "train/b2-starcoder2data-extras-issues-kaggle-kaggle/part-000001.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 8
+      },
+      "input_rows": 8,
+      "input_sha256": "3c8f4fdcb0fc4d40bb3018c00bb4b5884799423140aedeb98810e0e781575b75",
+      "kind": "candidate_cached_pilot",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 8,
+      "output_sha256": "15ba4892a4826d8d32d707d7a4a6a8ee0dcb37a8aa71b8b01d85bf6d3a084c90",
+      "pack_id": "b2-starcoder2data-extras-issues-kaggle-kaggle",
+      "part": "train/b2-starcoder2data-extras-issues-kaggle-kaggle/part-000002.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 8
+      },
+      "input_rows": 8,
+      "input_sha256": "f8fbae5f35e6560d6254ed60fd993a6f41003fc0ab1563c7b9e440213027b28c",
+      "kind": "candidate_cached_pilot",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "f1_rule.py"
+      ],
+      "output_rows": 8,
+      "output_sha256": "d1ef50f382080e9e2af83e68d57e96555984fa758b8ddc4939597cf348ba7a76",
+      "pack_id": "b2-starcoder2data-extras-issues-kaggle-kaggle",
+      "part": "train/b2-starcoder2data-extras-issues-kaggle-kaggle/part-000003.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 8
+      },
+      "input_rows": 8,
+      "input_sha256": "ad02f8aaf60c9f4e02cdfc0e6979ca3c6795f1e02f51de50bbdd51319e05d70d",
+      "kind": "candidate_cached_pilot",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A3-001",
+        "DA-A8-001",
+        "DA-B2-001",
+        "DA-B4-001",
+        "DA-B5-001",
+        "DA-C5-006",
+        "DA-C7-001",
+        "DA-C8-001",
+        "DA-C8-002",
+        "DA-C9-001",
+        "DA-C9-003",
+        "DA-D3-005",
+        "f1_rule.py"
+      ],
+      "output_rows": 8,
+      "output_sha256": "f8fad0f319821cf114a6fd21baafbde092d1561c15dcd0f16c7f950f014b74cc",
+      "pack_id": "b2-finemath-3plus",
+      "part": "train/b2-finemath-3plus/part-000001.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 8
+      },
+      "input_rows": 8,
+      "input_sha256": "0a24146620e8308ba8cd203a9ee9986c546e6ee06ea7179fe07026aa8959c140",
+      "kind": "candidate_cached_pilot",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A3-001",
+        "DA-A8-001",
+        "DA-B2-001",
+        "DA-B4-001",
+        "DA-B5-001",
+        "DA-C5-006",
+        "DA-C7-001",
+        "DA-C8-001",
+        "DA-C8-002",
+        "DA-C9-001",
+        "DA-C9-003",
+        "DA-D3-005",
+        "f1_rule.py"
+      ],
+      "output_rows": 8,
+      "output_sha256": "a8e7e3438ca7e876482efb8db2eac40010ab29707717aa461e64407579403c33",
+      "pack_id": "b2-finemath-3plus",
+      "part": "train/b2-finemath-3plus/part-000002.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    },
+    {
+      "actions": {
+        "keep": 8
+      },
+      "input_rows": 8,
+      "input_sha256": "cd7b00dec54c93170825952b576d36a4cbed23fdc06d8d8b6f76c846530f4fbd",
+      "kind": "candidate_cached_pilot",
+      "matches_expected_text_and_metadata": true,
+      "missing_proposed_rule_ids": [
+        "B2-BLANK-001",
+        "B2-NFC-001",
+        "DA-A3-001",
+        "DA-A8-001",
+        "DA-B2-001",
+        "DA-B4-001",
+        "DA-B5-001",
+        "DA-C5-006",
+        "DA-C7-001",
+        "DA-C8-001",
+        "DA-C8-002",
+        "DA-C9-001",
+        "DA-C9-003",
+        "DA-D3-005",
+        "f1_rule.py"
+      ],
+      "output_rows": 8,
+      "output_sha256": "f5383e9b43614ddc3688ba2cc7a32ca2bff13142667358eecbdc87e66bce6bab",
+      "pack_id": "b2-finemath-3plus",
+      "part": "train/b2-finemath-3plus/part-000003.parquet",
+      "status": "unsupported_passthrough",
+      "text_hash_values_verified": true
+    }
+  ]
+}

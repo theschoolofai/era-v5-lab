@@ -1,0 +1,88 @@
+"""Prepare per-pack cleaning proposals; inventory inclusion never grants admission."""
+import argparse
+from collections import Counter
+import csv
+import json
+from pathlib import Path
+
+import batch_onboarding as batch
+import onboarding as b2
+from cleaning_trial import PIN, load_cleaner
+from source_profiles import Profile, privacy_reference
+
+ROOT = Path(__file__).resolve().parent
+COVERAGE = ROOT / 'results/current/pack_coverage.csv'
+OWNERSHIP = ROOT / 'results/inventory-v2/ownership_queue.csv'
+
+
+def decisions(coverage=COVERAGE):
+    cleaner = load_cleaner(ROOT.parent / 'spec_v1_1/clean.py')
+    with coverage.open(encoding='utf-8') as stream:
+        rows = list(csv.DictReader(stream))
+    if not rows or len({r['pack_id'] for r in rows}) != len(rows):
+        raise ValueError('empty coverage or duplicate pack identity')
+    result = []
+    for row in rows:
+        metadata = {k: row[k] for k in b2.FIELDS}
+        complete = all(b2.nonblank(v) for v in metadata.values())
+        profile = 'preserve-f1-v2' if row['profile'] == 'preserve-v1' else row['profile']
+        privacy = privacy_reference(metadata) if complete and profile == 'preserve-f1-v2' else None
+        proposal = Profile(profile, cleaner, privacy=privacy) if complete else None
+        scoped = sorted(rid for rid, scope in cleaner.SCOPE.items() if row['pack_id'] in scope)
+        family = cleaner._FAMILY.get(row['pack_id'])
+        references = ([privacy['reference_pack']] if privacy else
+                      ['math-megamath', 'math-finemath'] if profile == 'math-shared-v1' else
+                      ['en-dclm', 'en-fineweb-edu', 'en-nemotroncc'] if profile == 'english-shared-v1' else [])
+        result.append({
+            'pack_id': row['pack_id'], 'source_key': row['source_key'], 'dataset': row['dataset'],
+            'hub_id': row['hub_id'], 'revision': row['source_revision'], **metadata,
+            'historical_profile': row['profile'], 'proposed_profile': profile,
+            'proposed_rule_ids': proposal.rule_ids if proposal else [],
+            'reference_packs': references, 'privacy_reference': privacy,
+            'coverage_limit': privacy['coverage'] if privacy else
+                'shared reference-scope intersection; source-specific rules excluded' if proposal else
+                'unresolved metadata/language; no executable transfer proposed',
+            'transfer_status': privacy['transfer_status'] if privacy else 'candidate transfer; approval pending' if proposal else 'blocked on metadata',
+            'historical_execution_status': row['status'], 'historical_blockers': row['blockers'],
+            'metadata_complete': complete, 'production_family': family,
+            'production_scoped_rule_ids': scoped,
+            'production_dispatch': 'supported' if family and scoped else 'unsupported_passthrough',
+            'gold_harm_status': 'NOT_TESTABLE', 'reviewer': None, 'adoption_approver': None,
+            'approval_status': 'PENDING', 'approved_cleaner_sha256': None,
+            'integration_action': 'review explicit per-rule scope/dispatch patch with cleaner generator owner; regenerate and pin after adoption',
+            'admission_blockers': ['cleaning transfer approval', 'two-reader gold/harm',
+                'production dispatch verification', 'source/stage/licence/model-term acceptance',
+                'downstream dedup/F2/leak/shard acceptance'] + ([] if complete else ['resolve metadata/language']),
+            'training_admission': 'BLOCKED', 'production_ready': False,
+        })
+    return result
+
+
+def prepare(output):
+    if output.exists():
+        raise ValueError('use a fresh decision output directory')
+    rows = decisions()
+    with OWNERSHIP.open(encoding='utf-8') as stream:
+        additions = [r for r in csv.DictReader(stream) if r['new_non_indic'] == 'True']
+    output.mkdir(parents=True)
+    batch.save_json(output / 'pack_cleaning_decisions.json', {'cleaner_sha256': PIN, 'candidate_only': True, 'packs': rows})
+    csv_rows = [{k: json.dumps(v, sort_keys=True) if isinstance(v, (list, dict)) else v
+                 for k, v in r.items()} for r in rows]
+    batch.save_csv(output / 'pack_cleaning_decisions.csv', csv_rows, list(csv_rows[0]))
+    batch.save_csv(output / 'unclassified_source_queue.csv', additions, list(additions[0]))
+    summary = {'pack_rows': len(rows), 'metadata_complete': sum(r['metadata_complete'] for r in rows),
+        'production_dispatch': dict(Counter(r['production_dispatch'] for r in rows)),
+        'proposal_coverage': dict(Counter(r['coverage_limit'] for r in rows)),
+        'approved_packs': 0, 'training_admission': 'BLOCKED', 'additional_non_indic_source_rows': len(additions),
+        'additional_source_note': 'Source-level queue only; do not fabricate pack IDs or count these as executed packs.',
+        'coverage_sha256': b2.sha256(COVERAGE), 'ownership_sha256': b2.sha256(OWNERSHIP), 'cleaner_sha256': PIN,
+        'production_ready': False}
+    batch.save_json(output / 'summary.json', summary)
+    return summary
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--out', type=Path, required=True)
+    a = p.parse_args()
+    print(json.dumps(prepare(a.out)))

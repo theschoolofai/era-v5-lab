@@ -77,6 +77,24 @@ def test_multi_asset_pilot_identity_and_transfer_bounds(tmp_path, monkeypatch):
     for index in range(3):
         assert (tmp_path / f'one/asset-{index:02d}/converted/manifest.json').read_bytes() == (
             tmp_path / f'two/asset-{index:02d}/converted/manifest.json').read_bytes()
+    def no_remote(*args, **kwargs):
+        raise AssertionError('cached replay must not read the network')
+    monkeypatch.setattr(sampling, 'RangeFile', no_remote)
+    replay = sampling.run(path, 'b2-unit', tmp_path / 'replay', tmp_path / 'replay-evidence',
+        seed=974, assets=3, groups=3, rows=2, asset_mib=1, total_mib=1,
+        reuse_data=tmp_path / 'one')
+    assert replay['remote_bytes_read'] == 0 and replay['remote_byte_reservations'] == 0
+    for index in range(3):
+        assert (tmp_path / f'one/asset-{index:02d}/converted/manifest.json').read_bytes() == (
+            tmp_path / f'replay/asset-{index:02d}/converted/manifest.json').read_bytes()
+    with pytest.raises(AdapterError, match='identity/design mismatch'):
+        sampling.run(path, 'b2-unit', tmp_path / 'wrong-seed', tmp_path / 'wrong-seed-evidence',
+            seed=975, assets=3, groups=3, rows=2, reuse_data=tmp_path / 'one')
+    with (tmp_path / 'one/asset-00/upstream_rows.jsonl').open('a') as stream:
+        stream.write('\n')
+    with pytest.raises(AdapterError, match='sample hash mismatch'):
+        sampling.run(path, 'b2-unit', tmp_path / 'tampered', tmp_path / 'tampered-evidence',
+            seed=974, assets=3, groups=3, rows=2, reuse_data=tmp_path / 'one')
     pack['asset_paths'].append('data/test-000.parquet')
     path.write_text(json.dumps(catalog))
     before = len(reads)

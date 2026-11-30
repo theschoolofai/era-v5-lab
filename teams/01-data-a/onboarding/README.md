@@ -6,6 +6,15 @@ TSAI asks for each source outside the 38 sample packs: cleaning rules, a complet
 
 ## Review follow-up: privacy, sampling and inventory v2
 
+The [per-pack cleaning decision table](results/cleaning-decisions-v1/README.md)
+now records proposals and approval/admission gaps for all 167 candidate IDs,
+with the 12 unclassified source additions tracked separately. The
+[production dispatch bundle](results/production-dispatch-v2/README.md) exercises
+the real clean job with actual candidate IDs, all 38 existing-pack regression
+controls and the cached broader pilots. It reproduces the current unsupported
+dispatch gap and can verify a future explicitly pinned candidate cleaner;
+fixture success does not grant training admission.
+
 The [79-row ownership queue](results/inventory-v2/ownership_queue.csv) pins #959
 at `a09850cadffaba0e7c07b7e8b079da2e4a90d0fb`: **47 non-Indic rows belong to
 Data A B2; 32 Indic rows belong to Data B task 4 (#1037)**. The 12 additional
@@ -76,8 +85,14 @@ python "$B2/stratified_sampling.py" \
 ```
 
 Local multi-file/multi-group fixtures verify deterministic manifests, original
-ordinals, held-out refusal and budget refusal without a prefix fallback. **No new
-remote multi-asset pilot is claimed in this increment.** Current sampling support
+ordinals, held-out refusal and budget refusal without a prefix fallback.
+[Broader local pilot evidence](results/broader-local-v1/README.md) now covers
+Kaggle content and FineMath: 48 inputs across six files and twelve row groups,
+47 retained (three fixed, one dropped), 42.9 MiB of bounded data reads, no retained
+preservation alerts or second-pass changes. Cached replays reproduce all converted
+and cleaned manifests with zero remote reads; use `--reuse-data` with matching
+sampling settings and fresh destinations. The historical consolidated counts
+remain unchanged. Current sampling support
 requires Parquet and complete single-pack metadata; compressed JSONL and mixed
 record-routing templates need separate sampling/routing work. Large Nemotron
 groups can exceed the default caps even for a few selected rows; select explicit
