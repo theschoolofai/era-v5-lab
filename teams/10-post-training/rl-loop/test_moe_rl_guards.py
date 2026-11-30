@@ -4,8 +4,9 @@
    in the stats (hand-worked numbers).
 2. HFPolicy.sample and HFBatchSampler.sample decode with the KV cache even when config.use_cache is False, and leave
    model.config / model.generation_config as they were.
-3. pin_experts_for_decode keeps the loaded experts implementation inside generate() (transformers switches
-   grouped_mm -> batched_mm on GPU; simulated here on CPU, with a control that shows the switch happens without it).
+3. pin_experts_for_decode keeps the loaded experts implementation inside generate() (transformers >= 5.19 switches
+   grouped_mm -> batched_mm on GPU; simulated here on CPU, with a control that shows the switch happens without it;
+   skipped on transformers < 5.x which has no _optimize_model_for_decode).
 4. rollout.completion_length_stats on hand-worked lengths, and its agreement with train.length_stats.
 
 Run:  python -m pytest teams/10-post-training/rl-loop/test_moe_rl_guards.py -q -p no:cacheprovider
@@ -234,6 +235,19 @@ def _sample_both(pol):
     HFBatchSampler(pol).sample([[1, 2, 3], [4, 5]], 2, 4, 1.0, torch.Generator().manual_seed(0))
 
 
+def _has_decode_switch() -> bool:
+    from transformers import OlmoeForCausalLM
+
+    return hasattr(OlmoeForCausalLM, SWITCH)
+
+
+NEEDS_TRANSFORMERS_5_SWITCH = pytest.mark.skipif(
+    not _has_decode_switch(),
+    reason="pin_experts_for_decode targets transformers >= 5.x (GenerationMixin._optimize_model_for_decode)",
+)
+
+
+@NEEDS_TRANSFORMERS_5_SWITCH
 def test_generate_calls_the_switch_this_guard_shadows():
     # if transformers renames or drops the hook, this fails, instead of the pin silently doing nothing
     m = tiny_olmoe()
@@ -258,6 +272,7 @@ def test_generate_calls_the_switch_this_guard_shadows():
         assert calls == []  # shadowed
 
 
+@NEEDS_TRANSFORMERS_5_SWITCH
 def test_pin_keeps_grouped_mm_through_generate_and_the_control_switches():
     m = tiny_olmoe()
     assert m.get_experts_implementation() == {"": "grouped_mm"}
@@ -277,6 +292,7 @@ def test_pin_keeps_grouped_mm_through_generate_and_the_control_switches():
     assert SWITCH not in m.__dict__  # the instance attribute is gone after each call
 
 
+@NEEDS_TRANSFORMERS_5_SWITCH
 def test_pin_restores_on_error_and_keeps_an_existing_instance_attribute():
     m = tiny_olmoe()
     sentinel = object()
@@ -291,6 +307,7 @@ def test_pin_restores_on_error_and_keeps_an_existing_instance_attribute():
         assert SWITCH not in m.__dict__  # explicit opt-out
 
 
+@NEEDS_TRANSFORMERS_5_SWITCH
 def test_pin_reaches_a_wrapped_model_and_ignores_a_model_without_the_switch():
     inner = tiny_olmoe()
     wrapper = nn.Module()

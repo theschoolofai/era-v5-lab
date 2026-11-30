@@ -9,9 +9,9 @@ size below as a reason to measure again, not as a forecast. Paths are relative t
 
 | Check | Why | How |
 |---|---|---|
-| The job tree has the #196, #197 and #198 code | Commit `68905fde` moved #195–#198 off `g10-week5-post-training`; they reached `main` through #1022. At `0a5e4dc8`, even with #199–#203 merged in, the week 5 branch has no router freeze in `capstone/sft_g5.py`, no `neutral_generate_kwargs`, no `tail_repetition_loop` and no `--max-truncated` | `git grep -n "def neutral_generate_kwargs" -- rl-loop/policy.py` must print a line. If it prints nothing, merge `main` first |
-| Open PRs #199–#203 merge together | Trial merge on `0a5e4dc8`: all five merge cleanly in sequence. Requested tests on the merged tree: 150 passed, 2 skipped (both need `EFFORT_V2_DATA`) | PR body of this file has the full matrix |
-| Week 5 merged into `main` later | Only #202 conflicts with `main` (`docs/post_training_plan_v1.md` line 39, next to `main`'s line 40), and the fix is one line | Same matrix |
+| The job tree has `#196`–`#198`, `#1022`, `#1040`, `#1063`, and `#200`–`#205`, `#207`–`#208` | `#195`–`#198` landed on `main` via `#1022`, Indic exclusions via `#1040`/`#1063`, and `#200`–`#205` + `#207`–`#208` on `g10-week5-gate` (`docs/post_training_plan_v1.md` keeps `#202`'s RL framework pin and `#1022`/`#1063`'s math pool counts) | `git grep -n "def neutral_generate_kwargs" -- rl-loop/policy.py` and `git grep -n "def pin_experts_for_decode" -- rl-loop/policy.py` must print lines |
+| `transformers` version check | `pin_experts_for_decode` (`test_moe_rl_guards.py`) and OLMoE 3D-expert DT tests (`test_dr2_template_config.py`) target `transformers >= 5.19` and skip cleanly on `transformers 4.x` (`routing.py` falls back to `config.num_experts_per_tok`) | `python -m pytest teams/10-post-training/rl-loop/test_moe_rl_guards.py teams/10-post-training/rl-loop/test_dr2_template_config.py -q` |
+| Short public-model rehearsal (TSAI 30 Nov) | TSAI cleared running short SFT (`full`/`lora`/`dt`) + DT-then-RL end-to-end rehearsals on public `Qwen2.5-0.5B`/`1.5B` or V4 checkpoints (loss falls, checkpoints save/restore, router freeze holds, score files written) without waiting for `dryrun2` weights | Run on Colab/Kaggle/local GPU; post results by Tue 1 Dec midnight IST |
 
 ## 1. SFT on DR2
 
@@ -49,14 +49,14 @@ Indic Task 2 (#781) and Task 3 are tracked in `results/week5_plan.md` (I2, T3) a
 
 | Lab 5 item | PRs | Committed files | Still open (who) |
 |---|---|---|---|
-| Task 1: licence row per new source | #882, #960 | `licences/licence_table.md` | Remaining `needs TSAI decision` rows (TSAI) |
-| Task 4: plan from base model to chat model (SFT data, RL step, framework and version, rollout engine, evaluation) | #882, #960, #202 (measured versions) | `docs/post_training_plan_v1.md` | `verl v0.4.1` is a target and has never been run by Team 10 (#202 says so). Indic SFT pointers (Team 2) |
+| Task 1: licence row per new source | #882, #960, #1022, #1063 | `licences/licence_table.md`, `sft/results/sft_v1_hf_pins.json` | Remaining `needs TSAI decision` rows (`#1039` open rows, TSAI) |
+| Task 4: plan from base model to chat model (SFT data, RL step, framework and version, rollout engine, evaluation) | #882, #960, #1022, #1040, #1063, #202 | `docs/post_training_plan_v1.md`, `docs/sft_non_indic_freeze_v1.md`, `results/indic_inventory_sync_v1.md` | `verl` @ `d577845e` is a target and has never been run by Team 10 (`#202`); Indic SFT translationese/gap rulings (TSAI) |
 | Task 5: faster rollouts survey | #882, #960 | `rl/fast_rollouts_v1.md` | none |
-| Design 0: data requests to Teams 1 and 2 | #882, #183, #189, #985 | `docs/data_request_teams1_2_v1.md`, `rl-data/manifests/rl_code_topup_cf_v1.json` | The CF top-up stays out of training until Team 9's stored-pool check passes (Team 1, Team 9) |
-| Design 1: SFT plan and small run | #882, #960, #195 / #1022, #203 | `results/small_sft.md`, `results/small_base_to_chat.md`, `results/e9_format_exposure_2x2_20261130.md` | DR2 SFT run (TSAI job) |
-| Design 2: full FT vs DT vs LoRA, Muon, recompute | #882, #960, #889, #199, #200 | `results/lab5_dt_study.md`, `results/lab5_dt_muon_recompute.md`, `results/grpo_full_lora_dt_compare.md`, `results/h7_moe_routing_shift_20261129.md` | Matched-lr GRPO rerun (R5, R6). `optim.py:78` fix (#875, Team 5) |
-| Design 3: GRPO setup and small working run | #882, #960, #196 / #1022, #201 | `docs/post_training_plan_v1.md` §3, `results/small_rl.md`, `rl-loop/metrics_feed.py` | Team 8 confirms the `metrics_feed.py` additions (Team 8) |
-| Design 4: fast GRPO with a quantized copy | #960, #965, #964, #929, #203 | `rl-loop/quant_rollout.py`, `rl-loop/rollout_check.py`, `results/quant_rollout_tis_mbpp_20261130.md` | Real quantized copy and its speed (Team 12). Mini-benchmark rows (Team 9). `objective_v1` at 8-bit, live (R8) |
+| Design 0: data requests to Teams 1 and 2 | #882, #183, #189, #985, #1040, #1063, #206 | `docs/data_request_teams1_2_v1.md`, `rl-data/manifests/rl_code_topup_cf_v1.json`, `results/indic_inventory_sync_v1.md` | CF top-up (`402956d1...`) awaits TSAI Step 2 storage + Team 9 Step 3 (`0` flagged); `#1043` Step 2 (Team 9) |
+| Design 1: SFT plan and small run | #882, #960, #195 / #1022, #203 | `results/small_sft.md`, `results/small_base_to_chat.md`, `results/e9_format_exposure_2x2_20261130.md` | Short public `Qwen2.5-0.5B`/`1.5B` SFT comparison rehearsal (due Tue 1 Dec midnight IST) + DR2 SFT run (TSAI job) |
+| Design 2: full FT vs DT vs LoRA, Muon, recompute | #882, #960, #889, #200, #207 | `results/lab5_dt_study.md`, `results/lab5_dt_muon_recompute.md`, `results/h7_moe_routing_shift_20261129.md`, `rl-loop/team5_route_replay.py` | Matched-lr GRPO rerun (R5, R6; `#199`/`#209` open in fork); `optim.py:78` fix (`#875`, Team 5) |
+| Design 3: GRPO setup and small working run | #882, #960, #196 / #1022, #201 | `docs/post_training_plan_v1.md` §3, `results/small_rl.md`, `rl-loop/metrics_feed.py` | Short DT-then-RL rehearsal (due Tue 1 Dec midnight IST); Team 8 confirms `metrics_feed.py` additions |
+| Design 4: fast GRPO with a quantized copy | #960, #965, #964, #929, #203, #204, #208 | `rl-loop/quant_rollout.py`, `rl-loop/quant_objective.py`, `rl-loop/rollout_check.py`, `results/quant_rollout_tis_mbpp_20261130.md` | Team 12 `handoff/` PR (`Soma_Dataset/` `w8a16/` verified CUDA OK); Team 9 `#1008`/`#1016`; live 8-bit `objective_v1` (R8) |
 | Design 5: forgetting vs learning | #882, #960, #203 | `capstone/forget_bpb_kept.py`, `sft/tests/forgetting.py` | Per-slice gate (S6). Tier B watcher rows on DR2 (Team 9) |
 | Design 6: waste | #882, #960 | `capstone/dryrun2_dt_compare.py` (`--no-before`), `rl-loop/rollout_cache.py` | none |
 | Muon update: (a) no hard-coded AdamW, (b) momentum in the checkpoint, (c) optimizer share of step time | #882, #960 | `capstone/hybrid_optim.py`, `rl-loop/test_lab5_team8_and_muon_resume.py`, `results/lab5_gpu_muon_recompute.md` | (c) on the DR2 model (TSAI job) |

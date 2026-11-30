@@ -68,10 +68,13 @@ Index of the files in this folder. Each entry says what produced it and what it 
 - SFT decontamination, conversion and OCR-2 records are under `../sft/` and `../docs/`, not here.
 - RL data v1 records are in `../rl-data/` (see its README).
 
-## Week 5 studies (29 Nov 2026)
+## Week 5 studies (29–30 Nov 2026)
 
 | File | What it is | Limits |
 |---|---|---|
 | `h7_moe_routing_shift_20261129.md` | Routing shift after 120 SFT steps on the Team 5 `b_small` MoE stand-in: frozen-router arms change 14.6% to 19.8% of top-2 sets; training the router adds 8% to 9% of the shift; DT and LoRA share 88.8% to 91.7% of layer-3 flips, 96.35% to 96.50% to the same new pair. Led to PR #197. | 24.7M, 4 layers, CPU fp32, two seeds; no magnitude transfers to the real model. |
 | `rl_objective_mbpp_20261129.md` | `objective_v1` trust-region form and updates per rollout batch, 5 arms x 2 seeds, 256 unfiltered MBPP held-out problems with a hidden third assert: keep symmetric `[0.8, 1.2]` at `ppo_epochs: 1`; 4x lr cuts entropy 61% for no pass@1 gain; HF sampler `repetition_penalty` gap 1.714 -> 0.0 (PR #196). | Dense 0.5B, attention only, 8 steps, two seeds; N4 and GSPO arms not run. |
 | `h12_8b_rep_loop_and_olmoe_decode_20261129.md` | Repetition loops in budget-hit 8B SFT generations (DT + markers 34/76 vs tuned full FT 4/58), and OLMoE-1B-7B rollout decode on H200 (`batched_mm` OOM, `use_cache: false`, chunked decode memory, GPU sample non-determinism, GSPO clip scale). | 8B dense surrogate generations; the OLMoE study stopped at its step-0 gate, so no RL arm was compared. |
+| `e9_format_exposure_2x2_20261130.md` | 2x2 SFT factorial (answer format x 1x/10x exposure) on SmolLM2-135M / OCR-2: going 1x -> 10x adds +0.0358 bpb forgetting without generation gain; keep one pass (`1x`), FP32 master weights, and per-slice forgetting checks. | 135M surrogate, short draw count (0/864 passed at 135M). |
+| `quant_rollout_tis_mbpp_20261130.md` | Live quantized-rollout GRPO + TIS study (Qwen2.5-Coder-0.5B, MBPP): `objective_v1` breaks at 22–26% out-of-band tokens under 4-bit-class rollouts (Vq − Vb = −4.39 pt), whereas `dr_grpo` learns with or without `tis_clip`; neutralises `repetition_penalty=1.05` noise (`k3` 0.0170 -> 0.079% out of band). | Dense 0.5B surrogate on MBPP; live 8-bit `objective_v1` not run yet. |
+| `indic_inventory_sync_v1.md` | Sync with Team 2 `#1039` (`te, ta, kn, mr, gu, ml, or, pa, + as`) and Issue `#1043`: complete `sft/convert.py` source/split/upstream table, `templated_indic_sentiment`/`paraphrase` benchmark exclusions across all languages, `41,261` human `aya_dataset` summary, and `249` (`10` langs) / `485` (incl. `sa`) native long-doc counts on `sample-v0` shards. | Inventory and converter alignment only; RL templates and TSAI rulings for `kn..as` remain open. |

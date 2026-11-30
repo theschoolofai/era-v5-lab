@@ -8,7 +8,8 @@ Two layers:
   2. Live: each merged arm (and the quantized-rollout variant) runs 2 steps of train.train() on CPU with only the
      environment swapped (tiny random OLMoE, toy task, hf_batch instead of vLLM, short lengths, tmp paths). Every
      method block (lr, lora, dt with its alpha_steps rule, save_trainable, routing_log, fail_on_lost_update, dr_grpo +
-     tis_clip + sampler quant) goes through the real trainer.
+     tis_clip + sampler quant) goes through the real trainer. Measured on transformers >= 5.19 (OLMoE fused 3D experts);
+     test_dt_gate_targets_need_linear_gate_proj_layers skips on transformers 4.x where experts remain nn.Linear.
 
 Run:  python -m pytest teams/10-post-training/rl-loop/test_dr2_template_config.py -q -p no:cacheprovider
 """
