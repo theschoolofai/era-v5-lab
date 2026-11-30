@@ -10,7 +10,33 @@
 | Run (v1) | 16 Nov 2026, hosted notebook (Linux, T4 runtime; no GPU work is done) |
 | Versions | Python 3.13.18, tokenizers 0.23.3, transformers 5.20.2, jinja2 3.1.6, vllm 0.33.0 |
 | Script | `harness/chat_format_check.py` |
-| Result (v1) | **PASS: 0 failed, 5 notes**. v2 (30 Nov): **PASS, 0 failed, 9 notes**, see below |
+| Result (v1) | **PASS: 0 failed, 5 notes**. v2 (30 Nov): **PASS, 0 failed, 9 notes**. v3 (30 Nov, after #1072): **PASS, 0 failed, 8 notes**, see below |
+
+## v3 (30 Nov 2026): re-run after Team 10's #1072
+
+**Why a re-run.** Team 10's #1072 (merged 30 Nov 18:29 IST) changed `chat_template.jinja` so an assistant turn's think span is read from `think`, else `reasoning_content`, else `reasoning` (finding 7). `release/tokenizer_config.json` now embeds that template, byte for byte.
+
+**Answer (v3).** Still 0 failures. Finding 7 is fixed: the C2 `reasoning_content` request now gives exactly G10's training text (it was a NOTE in v2). Every other row gives the v2 result.
+
+| | |
+|---|---|
+| Tokenizer | p1536, sha256 `e6b93a93…a64b` (A0); `verify_release.py`: PASS |
+| Template | `chat_template.jinja` sha256 `b50f38045320…` (bf8be27, #1072) = `release/tokenizer_config.json` `chat_template` (C0 PASS) |
+| `release/tokenizer_config.json` | sha256 `f0f13443fbbe…` (was `cd0ac46513f3…`); only `chat_template` changed; `SHA256SUMS` updated |
+| Run | 30 Nov 2026, Linux; repo `main` at b1e4771 plus this change; script sha256 `94b7dc21…` (unchanged), G10 `render.py` `84770ad2c8b1…`, `sft/convert.py` `6d92d1dce1fb…` |
+| Versions | Python 3.13.18, tokenizers 0.23.3, transformers 5.20.2, jinja2 3.1.6, vllm 0.33.0 (same as v2) |
+| Command | `python teams/03-tokenizer/harness/chat_format_check.py --vllm --out chat_format_check.json` |
+| Result | **PASS: 0 failed, 8 notes** (v2: 9; the C2 `reasoning_content` NOTE is now PASS) |
+
+| Check | v2 | v3 |
+|---|---|---|
+| C0 embedded template == G10 `chat_template.jinja` | PASS (`b00137fe…`) | PASS (`b50f3804…`) |
+| C1 release template via `transformers` == `render.py`, 35 conversations | PASS | PASS |
+| C2 `reasoning_content` on an earlier assistant turn | NOTE (finding 7) | **PASS**: served text and ids == G10 training text |
+| C2 other 4 requests, C3, C4, C5, C6 | 3 PASS, 1 NOTE (finding 6); NOTE; NOTE; PASS; PASS + 2 INFO | same |
+| A0–A7, B0–B6 | 0 failed | same |
+
+Under vLLM 0.33.0, which passes earlier-turn reasoning on as `reasoning` and `reasoning_content` (source check below), the template now reads it too, so finding 7 is also gone for vLLM serving. `teams/12-quantization/tokenizer/chat_template.jinja` is still the v2 template (`b00137fe…`); Team 12 servers that pass `--chat-template` with that file keep finding 7 until it is updated, while servers that use the template in `release/` get the fix.
 
 ## v2 (30 Nov 2026): the serving path on the updated release
 
@@ -159,9 +185,9 @@ A stock parser therefore either refuses to load, binds silently to `<|unk|>`, or
 | 2 | `<\|im_end\|>` 130816 is not eos (B3) | Generation runs past the end of the assistant turn | Serve with `stop_token_ids=[130816, 130822]`, and add `generation_config.json` with `eos_token_id: [130816, 130822]` to `release/` | G12 (serving); G3 (`generation_config.json`) | **Done**: `release/generation_config.json` (20 Nov); v2 C5/C6 show `transformers` and vLLM 0.33.0 both read `[130816, 130822]` from it |
 | 3 | The template passes a marker typed in user content through as a real marker (A6); v2: the same for tool descriptions and tool results (C4) | A user, a tool schema or a tool output can close a turn or fake a role | The API gateway or serving layer rejects or sanitises marker strings in user content, tool schemas and tool results before the template; `render.py` already rejects them at training intake | G12 | Open: G10 and G12 confirm (user content); tool schemas / results new in v2 |
 | 4 | 130827 / 130828 are still `<\|g10_slot_05\|>` / `<\|g10_slot_06\|>`; G10's spec lists `<\|subagent_call\|>` / `<\|subagent_return\|>` (A7) | None: chat format v0 and SFT/RL data v1 use only the 9 assigned markers | No rename for v0 | G10 | **Closed**: G10 confirms the slots stay as they are |
-| 5 | `release/tokenizer_config.json` has no `chat_template` | Every server must pass `--chat-template` by hand | Embed G10's template in `release/tokenizer_config.json` once G10's week-3 template is on `main`, then re-run this check | G3, after G10 | **Done**: embedded 20 Nov (`b00137fe…`); re-run in v2: C0, C1 PASS |
+| 5 | `release/tokenizer_config.json` has no `chat_template` | Every server must pass `--chat-template` by hand | Embed G10's template in `release/tokenizer_config.json` once G10's week-3 template is on `main`, then re-run this check | G3, after G10 | **Done**: embedded 20 Nov (`b00137fe…`); re-run in v2: C0, C1 PASS. Updated 30 Nov to #1072's template (`b50f3804…`); v3: C0, C1 PASS |
 | 6 | Tool-call `arguments` sent as a JSON **string** are spliced in as written by the template (C2). A client string with spaces or another key order gives different text and ids from the training text, which `render.py` writes compact and sorted | **`transformers` path only.** vLLM 0.33.0 parses the strings into objects first (`_postprocess_messages`), and then the served text equals the training text | Callers that render with plain `transformers` pass `arguments` as objects. No change needed for vLLM serving | G10 (note for `transformers` users) | **New in v2**; does not affect vLLM serving |
-| 7 | `reasoning_content` / `reasoning` on an earlier assistant turn is dropped by the template (it reads only `think`), while G10's converter keeps it as `<\|think\|>` in training (C2) | Multi-turn prompts at serving time differ from the SFT text from the first earlier reasoning turn on, **under `transformers` and vLLM 0.33.0** (vLLM passes the field on as `reasoning` / `reasoning_content`) | G10 decides one rule for both sides: the template also reads `reasoning_content` / `reasoning` as the think span, or training drops earlier-turn reasoning | G10 | **New in v2**: open |
+| 7 | `reasoning_content` / `reasoning` on an earlier assistant turn is dropped by the template (it reads only `think`), while G10's converter keeps it as `<\|think\|>` in training (C2) | Multi-turn prompts at serving time differ from the SFT text from the first earlier reasoning turn on, **under `transformers` and vLLM 0.33.0** (vLLM passes the field on as `reasoning` / `reasoning_content`) | G10 decides one rule for both sides: the template also reads `reasoning_content` / `reasoning` as the think span, or training drops earlier-turn reasoning | G10 | **Done** (v3): G10's #1072 template reads them; embedded in `release/` (`b50f3804…`); C2 PASS. Team 12's copy of the template is still `b00137fe…` |
 | 8 | OpenAI `content` as a list of parts makes the template raise `TypeError` (C3) | **`transformers` path only.** vLLM 0.33.0 detects the "string" content format for this template and joins text parts first | Callers that render with plain `transformers` pass content as a string. No change needed for vLLM serving | G10 (note for `transformers` users) | **New in v2**; does not affect vLLM serving |
 
 ## Scope and limits
@@ -182,4 +208,4 @@ A stock parser therefore either refuses to load, binds silently to `<|unk|>`, or
 
 - Team 10 (chat format, all 5 findings): confirmed on 16 Nov 2026. Tested versions are current on `main`; findings 1–3 confirmed; finding 4 closed (no rename for v0); finding 5 agreed once the week-3 template lands.
 - Team 12 (vLLM, findings 1, 2 and 3): confirmed on 18 Nov 2026. Finding 1 is fixed by G12's `g10` parsers (SreekanthZipsy/era-v5-lab#15, merged to `main` in #538).
-- v2 findings 6–8 and the C4 part of finding 3: sent to Team 10 and Team 12 on 30 Nov; confirmation pending. Finding 7 is the one that needs a decision.
+- v2 findings 6–8 and the C4 part of finding 3: sent to Team 10 and Team 12 on 30 Nov; confirmation pending. Finding 7 was settled by G10's #1072 (v3).
