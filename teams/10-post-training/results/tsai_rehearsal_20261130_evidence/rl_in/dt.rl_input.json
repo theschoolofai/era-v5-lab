@@ -1,0 +1,18 @@
+{
+ "L5": {
+  "checked": 300,
+  "mismatch": 0
+ },
+ "arm": "A5",
+ "expected_sha256": "fd61b90e1e0e95b5d40f1f5c623dfd05bb70600d346d2b97c2162386dcc21318",
+ "generation_config_removed": {},
+ "hash_equal": true,
+ "im_end_id": 151645,
+ "model_safetensors_sha256": "fd61b90e1e0e95b5d40f1f5c623dfd05bb70600d346d2b97c2162386dcc21318",
+ "pass": true,
+ "stop_ok": true,
+ "stop_token_ids": [
+  151645
+ ],
+ "template_installed": true
+}

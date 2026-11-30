@@ -1,0 +1,38 @@
+{
+ "capstone/rehearsal_20261130/test_rehearsal.py": {
+  "rc": 0,
+  "summary": "13 passed in 10.37s"
+ },
+ "capstone/test_sft_router_freeze.py": {
+  "rc": 0,
+  "summary": "15 passed, 3 skipped in 5.24s"
+ },
+ "rl-loop/test_dt_rl.py": {
+  "rc": 0,
+  "summary": "12 passed in 17.58s"
+ },
+ "rl-loop/test_keep_zero.py": {
+  "rc": 0,
+  "summary": "15 passed in 12.91s"
+ },
+ "rl-loop/test_objective_v1_trainer.py": {
+  "rc": 0,
+  "summary": "21 passed in 12.86s"
+ },
+ "rl-loop/test_resume_state.py": {
+  "rc": 0,
+  "summary": "7 passed in 20.66s"
+ },
+ "rl-loop/test_sampler_fidelity.py": {
+  "rc": 0,
+  "summary": "25 passed in 11.04s"
+ },
+ "rl-loop/test_stop_token.py": {
+  "rc": 0,
+  "summary": "12 passed, 1 skipped in 10.56s"
+ },
+ "sft/bench/tests": {
+  "rc": 0,
+  "summary": "90 passed, 9 skipped in 22.07s"
+ }
+}
