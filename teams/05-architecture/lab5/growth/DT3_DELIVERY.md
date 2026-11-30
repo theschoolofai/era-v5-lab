@@ -318,7 +318,7 @@ Run 1's matched LR comparison is mixed. Run 2's common warm-up does not replace 
 
 
 
-Packed rows/document masks/EOS are the #890 contract. The mixture loader and trainer/checkpoint wiring are #991 (merged) and #1006 (pending) dependencies. Earlier local/Kaggle experiments used their staged code. The cleaned implementation excludes #1006-owned wiring and checks its contract only in a temporary composition. DT3 must consume those interfaces rather than replace them or claim ownership. The shard exporter is historical preparation and is not needed for the current pipeline.
+Packed rows/document masks/EOS are the #890 contract. The mixture loader and trainer/checkpoint wiring are merged dependencies #991 and #1006. Earlier local/Kaggle experiments used staged revisions; current integration consumes their merged implementation, including mandatory leak-report validation. DT3 must consume those interfaces rather than replace them or claim ownership. The shard exporter is historical preparation and is not needed for the current pipeline.
 
 
 

@@ -48,7 +48,7 @@ Run 2 completed 20 continuations across two seeds. C has the lowest mean BPB nar
 
 | [LR_RESET_HANDOFF.md](LR_RESET_HANDOFF.md) | Completed Run 1/Run 3 comparisons, mixed rankings and explicit optimizer-state boundaries |
 
-| [REVIEW_READINESS.md](REVIEW_READINESS.md) | Submission checks, current evidence boundaries and pending result integration |
+| [REVIEW_READINESS.md](REVIEW_READINESS.md) | Submission checks, current evidence boundaries and integrated Run 3 results |
 
 | [OPEN_PR_DEPENDENCIES.md](OPEN_PR_DEPENDENCIES.md) | Scoped upstream dependencies; not additional DT3 assignments |
 
