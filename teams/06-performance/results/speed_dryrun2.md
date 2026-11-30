@@ -210,9 +210,10 @@ impl it forms its own singleton group that cannot be stacked. Its NS chain alone
 for most of the extra 19.8 ms. The 4 original stacked groups (512×512, 128×512, 768×512,
 512×768) are unchanged; the step speedup ratio is therefore preserved.
 
-**KAS head caveat (Yasir #856):** The perfkit model uses a dense linear head (131072×512).
-KAS V2 uses a folded `tok_u` projection (131072×64), so KAS head NS cost ≈ 2% of the
-dense head measured here. The numbers above are worst-case for the dense head.
+**KAS head caveat (Yasir #856, #1059):** The perfkit model uses a dense linear head (131072×512).
+KAS V2 uses a folded `tok_u` projection (131072×64); for d=512 the KAS head NS cost is ≈ **3.3%**
+of the dense head measured here (3.3% / 2.3% / 1.0% at d = 512 / 1024 / 4096 per flops() formula;
+see #856 comment and #1059 pin_1b rows I2). The numbers above are worst-case for the dense head.
 
 ### Reading
 
