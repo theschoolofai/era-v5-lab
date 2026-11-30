@@ -32,7 +32,16 @@ is an estimate. No memory or loss numbers appear in this table.
 | GLM-4.5 | 351.95 B | ~355 B | 32.78 B | ~32 B |
 | MiniMax-M2 | 228.03 B | ~230 B | 10.37 B | ~10 B |
 
-All within rounding, so the formulas in §4 are sound.
+**These are agreement checks, not a proof that the formula is right.** TSAI's review is correct on this: the
+script in this folder applies **one formula to every model**, and that formula does **not** count the untied output
+head, the routers, or MLA. For DeepSeek-V3 the total lands close to the published 671 B only because those omissions
+happen to cancel against other small terms — so a close total is not evidence that the parts are right.
+
+What the table above does show is that the omissions and approximations are **small relative to the totals** for
+these seven models. It does not show that any individual term is counted correctly. **For a shape whose terms matter
+— a design decision, a memory calculation — use `harness/sizing.py`, which counts the KAS head, the norms, the
+router and the untied head explicitly and carries a test against the real model (`#821`).** The four designs in
+`model_designs_v1.md` were re-derived with it and match to the parameter.
 
 ## 2. Attention and context
 

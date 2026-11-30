@@ -58,8 +58,9 @@ def dcrit(w):
 
 
 # Both designs use head dim 128: A1 is 3072/24, B3 is 4096/32. Head dim is derived as d // n_head
-# (model.py), so n_head is the knob. B3 at n_head=64 would give head dim 64; it is 98.16B/3.79B instead of
-# 98.33B/3.96B -- a 0.2% difference that does not change any conclusion.
+# (model.py), so n_head is the knob. B3 at n_head=64 would give head dim 64; harness/sizing.py gives
+# 98.21B/3.84B for that, against 98.38B/4.01B at n_head=32 -- a 0.2% difference that changes no conclusion.
+# All four designs below are verified to the exact parameter against sizing.py, not just to two decimals.
 DESIGNS = [
     ("A1", dict(d=3072, L=32, E=128, k=8,  d_ex=768, n_head=24, n_kv=4)),
     ("B3", dict(d=4096, L=40, E=256, k=6,  d_ex=768, n_head=32, n_kv=8)),  # head dim 128

@@ -32,8 +32,7 @@ pending Team 1's corpus-v1 token count.
 Companion to `model_study_table.md` (§ numbers there are the reference set this builds on).
 
 **Head dim is derived, not chosen.** `model.py` (`GQA.__init__`) sets `self.d = w // self.nh`, so both designs land on
-**128** as a consequence of their width and head count, not by preference: A1 is `4096/32`, and B3 uses `n_head=32` so
-`4096 // 32 = 128`. An earlier revision of this file said B3 was head dim 64 (98.16–98.85 B depending on the rest of
+**128** as a consequence of their width and head count, not by preference: A1 is `3072/24`, and B3 is `4096/32`, both 128. An earlier revision of this file said B3 was head dim 64 (98.16–98.85 B depending on the rest of
 the shape). **That was wrong and is superseded**: at `n_head=64` B3 would be head dim 64, and switching to 32 costs
 0.2 % of parameters and changes no conclusion, so the two designs share an attention shape.
 
@@ -49,7 +48,7 @@ Muon's single 4 B/param buffer:
 | **B3** | 98.38 B | **167.6 GB** ❌ | **118.4 GB** ❌ | 69.2 GB ✅ |
 
 **A1 fits as-is. B3 fits only if weights and gradients are bf16 *and* the optimizer state is offloaded to host
-memory, which needs 393 GB of CPU RAM** (785 GB with AdamW). Optimizer offload alone is *not* sufficient — the
+memory, which needs 394 GB of CPU RAM** (787 GB with AdamW). Optimizer offload alone is *not* sufficient — the
 dtype is the blocker. That has to be settled before B3 is treated as buildable. **Note:** Team 7 has not decided this — their own Lab 5 split lists *"Memory budget + fit more (design 1, 2)"* as **open, to be assigned** (28 Nov 12:03), and no message in G7 mentions fp32 vs bf16. So this is an unowned question, not a Team 7 decision to check.
 
 Maximum that fits 8×80 GB in FP32 with Muon resident, over the 20 GB activation reserve: **about 40 B**
@@ -99,7 +98,7 @@ not, that is a publishable negative result and the brief explicitly asks for tho
 
 | | shape | total / active | act % | D_crit | L/D_crit | mem/GPU | what it tests |
 |---|---|---|---|---|---|---|---|
-| **A3** | d=2560, L=40, E=128, k=8, d_ex=768 | 30.84 B / 2.55 B | 8.2 | 32 | 1.27 | 66.3 GB | a middle point between A1 and Qwen3's shape |
+| **A3** | d=2560, L=40, E=128, k=8, d_ex=768 | 30.86 B / 2.55 B | 8.3 | 32 | 1.27 | 66.3 GB | a middle point between A1 and Qwen3's shape |
 
 **Experts per GPU (constraint: expert count divides evenly over 8):**
 `E=64 → 8/GPU`, `E=96 → 12`, `E=128 → 16`, `E=192 → 24`, `E=256 → 32`, `E=384 → 48`, `E=512 → 64`. All three
@@ -115,7 +114,7 @@ designs use E ∈ {64, 128}, both divisible.
 |---|---|
 | layers | **40** |
 | width | **4096** |
-| attention | GQA, 64 Q / 8 KV heads, head dim 128 |
+| attention | GQA, **32 Q / 8 KV heads**, head dim 128 (`n_head=32`, `d // n_head = 128`) |
 | routed experts | **256** (32 per GPU) |
 | active experts (top-k) | **6** |
 | expert width | 768 |
@@ -123,8 +122,8 @@ designs use E ∈ {64, 128}, both divisible.
 | vocab | 131,072 |
 | **total / active** | **98.38 B / 4.01 B (4.1 %)** — G5 sizing formula, **head dim 128** (`n_head=32`) |
 | D_crit at W=4096 | 39 → **L/D_crit = 1.03** |
-| memory/GPU | **167.2 GB fp32 resident** ❌; **118.2 GB with the optimizer offloaded** ❌; **69.1 GB only if weights and grads are bf16** ✅ |
-| CPU RAM for optimizer | **393 GB** (Muon) / 785 GB (AdamW) |
+| memory/GPU | **167.6 GB fp32 resident** ❌; **118.4 GB with the optimizer offloaded** ❌; **69.2 GB only if weights and grads are bf16** ✅ |
+| CPU RAM for optimizer | **394 GB** (Muon) / 787 GB (AdamW) |
 
 ### The brief's 2–3 % cannot be met at 100 B without a different trade
 
@@ -141,11 +140,14 @@ sizing, B3's active ratio is 4.01 B of 98.38 B.**
 
 | | shape | total / active | act % | D_crit | L/D_crit | mem w/ offload | CPU RAM |
 |---|---|---|---|---|---|---|---|
-| **B3 (recommended)** | d=4096, L=40, E=256, k=6, d_ex=768, **head dim 128** (`n_head=32`) | 98.38 B / 4.01 B | 4.0 | 39 | 1.03 | bf16 offload only: 69.2 GB ✅ | 393 GB |
-| B2 | d=3072, L=64, E=256, k=6, d_ex=1024 | 157.84 B / 6.85 B | 4.3 | 34 | 1.88 | 98.9 GB ❌ | 631 GB |
-| B1 | d=4096, L=48, E=256, k=6, d_ex=1280 | 197.43 B / 8.69 B | 4.4 | 39 | 1.23 | 118.7 GB ❌ | 790 GB |
+| **B3 (recommended)** | d=4096, L=40, E=256, k=6, d_ex=768, **head dim 128** (`n_head=32`) | 98.38 B / 4.01 B | 4.0 | 39 | 1.03 | bf16 offload only: 69.2 GB ✅ | 394 GB |
+| B2 | d=3072, L=64, E=256, k=6, d_ex=1024 | **156.30 B / 5.31 B** | 3.4 | 34 | 1.88 | 254.5 GB ❌ | 625 GB |
+| B1 | d=4096, L=48, E=256, k=6, d_ex=1280 | **195.36 B / 6.62 B** | 3.4 | 39 | 1.23 | 313.0 GB ❌ | 781 GB |
 
-B1 and B2 **do not fit even with offload** and are recorded as rejected.
+B1 and B2 **do not fit even with offload** and are recorded as rejected. Both are now computed with
+`harness/sizing.py`, not with my own script — the earlier figures in this table (157.84 / 6.85 and 197.43 / 8.69)
+were from that script before its KAS, norms and router terms were corrected, and were wrong by 1–2 B on the total
+and 1.5–2 B on the active count.
 
 ---
 
@@ -154,7 +156,7 @@ B1 and B2 **do not fit even with offload** and are recorded as rejected.
 | Requirement | For (a) | For (b) | Who confirms |
 |---|---|---|---|
 | 8 × 80 GB node, full ZeRO-3 | ✅ 50 GB/GPU | ✅ 70 GB/GPU with offload | Team 7 |
-| Optimizer state offload to host | not needed | **required, 393 GB RAM, and only with bf16 weights+grads** | **unowned** — Team 7's own Lab 5 split lists "Memory budget + fit more (design 1, 2)" as *open, Suresh to assign* (28 Nov 12:03). No dtype decision exists yet. |
+| Optimizer state offload to host | not needed | **required, 394 GB RAM, and only with bf16 weights+grads** | **unowned** — Team 7's own Lab 5 split lists "Memory budget + fit more (design 1, 2)" as *open, Suresh to assign* (28 Nov 12:03). No dtype decision exists yet. |
 | Expert count divisible by 8 | ✅ 16/GPU | ✅ 32/GPU | arithmetic |
 | KV cache at 2,048 context | 24×4×128×2×32 layers ≈ 0.75 MB/token/seq… see note | larger | Team 9 (memory budget) |
 | Packed-row format with document mask | needed by both | needed by both | Team 5 task 1 (Deepjyoti) |
@@ -176,7 +178,7 @@ be checked against it.
   every production MoE is 11–55 layers past it at its own width, so the rule clearly does not extrapolate to MoE
   unchanged. A1 is placed inside it deliberately; that is a bet, and it is falsifiable.
 - The head dim is **derived as `d // n_head`** (`model.py`, `GQA.__init__`), not chosen. Both designs land on
-  **128**: A1 is `4096/32` and B3 uses `n_head=32` so `4096 // 32 = 128`. An earlier revision of this note said B3
+  **128**: A1 is `3072 // 24 = 128` and B3 is `4096 // 32 = 128`. An earlier revision of this note said B3
   was head dim 64 (98.85 B); that was wrong and is corrected here — B3 is **98.38 B / 4.01 B**.
 
 ---
@@ -219,7 +221,7 @@ a GPU. The one measured input is the 20 GB activation reserve, which is an assum
 | Study table (task 1) | ✅ `teams/05-architecture/docs/model_study_table.md` |
 | Two designs (task 2) | ✅ this file |
 | Experts-per-GPU arithmetic | ✅ §2–3 |
-| Memory feasibility | ✅ §1, §4 — **100 B needs bf16 *and* offload (393 GB RAM); in FP32 it does not fit at all** |
+| Memory feasibility | ✅ §1, §4 — **100 B needs bf16 *and* offload (394 GB RAM); in FP32 it does not fit at all** |
 | Reproduction commands | ✅ §6 |
 | Smoke test at 49M–100M to test the shape | ⬜ task 6, not started — Shivanshu owns task 6 |
 | PR to upstream | 🟡 **#906, open (was draft), awaiting Udit's review** |
