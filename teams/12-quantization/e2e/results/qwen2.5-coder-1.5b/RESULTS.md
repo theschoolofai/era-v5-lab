@@ -18,7 +18,7 @@ Each stage's inputs are the outputs of an earlier stage or files of the checkpoi
 | 7 | score | Q5_K_M | eval_wide: guard test checks 1 to 4, then MMLU and ARC-C (llama-cpp-python in process) | 1 file(s), first `Qwen2.5-Coder-1.5B-Q5_K_M.gguf` (521b95dbcd02) | 4 file(s), first `Q5_K_M/arc_challenge.samples.jsonl` (2c514d7bff49) |
 | 8 | quantize | Q4_K_M | llama-quantize b11669 (output layer Q8_0 below 8 bits) | 1 file(s), first `Qwen2.5-Coder-1.5B-bf16.gguf` (6f821506f93c) | 1 file(s), first `Qwen2.5-Coder-1.5B-Q4_K_M.gguf` (eca19a2ba641) |
 | 9 | score | Q4_K_M | eval_wide: guard test checks 1 to 4, then MMLU and ARC-C (llama-cpp-python in process) | 1 file(s), first `Qwen2.5-Coder-1.5B-Q4_K_M.gguf` (eca19a2ba641) | 4 file(s), first `Q4_K_M/arc_challenge.samples.jsonl` (7d5df2a32ecd) |
-| 10 | paired |  | eval_wide paired.py: McNemar test of each format against bf16, item by item | 5 file(s), first `summary.json` (7386f7b2a89b) | 2 file(s), first `paired.md` (8ba307317ae0) |
+| 10 | paired |  | eval_wide paired.py: McNemar test of each format against bf16, item by item | 10 file(s), first `bf16/arc_challenge.samples.jsonl` (1c488033a1c9) | 2 file(s), first `paired.md` (8ba307317ae0) |
 | 11 | w8a16 |  | llm-compressor 0.15.0 GPTQ W8A16 (8-bit symmetric weights, group size 128, lm_head kept in bf16), rollout_vllm_w8a16.ipynb a7d1c529316b | 1 file(s), first `model.safetensors` (535485b26038) | 8 file(s), first `w8a16/chat_template.jinja` (cd8e9439f057) |
 
 Checkpoint: `model.safetensors` 3,087,467,144 bytes, sha256 `535485b26038ac24f4e8a86e1a73ed417d8992e3192f6305b7fcc4fb92efa210`, equal to the sha256 Hugging Face lists for revision `df3ce67c0e24480f20468b6ef2894622d69eb73b`.
@@ -65,6 +65,12 @@ Paired against bf16 on the same items (differences in points, McNemar test), fro
 | Q6_K | arc_challenge | 1172 | 39.7 | 39.2 | -0.4 (-1.3 to +0.4) | 15 / 10 | 0.424 |
 | Q8_0 | mmlu | 14042 | 53.0 | 53.0 | +0.0 (-0.2 to +0.3) | 142 / 145 | 0.906 |
 | Q8_0 | arc_challenge | 1172 | 39.7 | 40.1 | +0.4 (-0.3 to +1.2) | 7 / 12 | 0.359 |
+
+## Reading the tables
+
+- Intervals that exclude zero in the paired table (a measured difference from bf16, whatever the p < 0.01 rule says): Q4_K_M mmlu -1.5 (-2.0 to -1.0), p < 0.001; Q5_K_M mmlu -0.8 (-1.3 to -0.4), p < 0.001; Q6_K mmlu -0.3 (-0.6 to -0.0), p 0.027.
+- Q6_K passes `docs/bitwidth_proposal.md`'s rule (an MMLU p below 0.01 fails; here p 0.027), but its MMLU interval excludes zero: it is a small measured loss, not a zero as for Q8_0. The proposal names Q6_K as the candidate when size matters; on its three earlier Q6_K models the MMLU p was 1.00, 0.47 and 0.50.
+- Q4_K_M: the rollout k3 0.04678 has a 95% interval [0.03641, 0.06211] that straddles Team 10's limit of 0.05: the data do not say whether it is under the limit.
 
 ## Rollout mismatch of the W8A16 copy in vLLM, against the PyTorch bf16 reference (Team 10's limit: k3 0.05)
 

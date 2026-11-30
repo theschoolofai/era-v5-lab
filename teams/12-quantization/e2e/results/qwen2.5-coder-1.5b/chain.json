@@ -363,29 +363,54 @@
    "tool": "eval_wide paired.py: McNemar test of each format against bf16, item by item",
    "inputs": [
     {
-     "name": "summary.json",
-     "bytes": 1072,
-     "sha256": "7386f7b2a89bce0bdaa58dbf92b8645ce0dd0a45cc36aecec6176459227ed1d1"
+     "name": "bf16/arc_challenge.samples.jsonl",
+     "bytes": 107886,
+     "sha256": "1c488033a1c9a05a6ece18763006f95400e073a6271ce053b2a967324c501074"
     },
     {
-     "name": "summary.json",
-     "bytes": 1071,
-     "sha256": "5c2c9dfaec770c220e778fc751a634a66fc90454b7e7a5f56cdd43db47a82216"
+     "name": "bf16/mmlu.samples.jsonl",
+     "bytes": 1221039,
+     "sha256": "97d68bdae56a7b83f4561456e7a80f89f3cfbc733e5c88da48c58c8781a8f94a"
     },
     {
-     "name": "summary.json",
-     "bytes": 1068,
-     "sha256": "a7973c9f567039af42f509fb9ec22b6932dcdeca02f690adaaedca6b64d65237"
+     "name": "Q4_K_M/arc_challenge.samples.jsonl",
+     "bytes": 107886,
+     "sha256": "7d5df2a32ecd12747aeaeb5ffcb0eca697027fbb9d1ad7c922c7b1db5db61804"
     },
     {
-     "name": "summary.json",
-     "bytes": 1068,
-     "sha256": "0b2f333cf16669cb85433cd3a7ea2f344a2512b3c50660e141a4b3769e04136e"
+     "name": "Q4_K_M/mmlu.samples.jsonl",
+     "bytes": 1221039,
+     "sha256": "c9bd960a9d89e48155e4a23cd8f7e5cfbc7cdc3c5981a5004aa319a650e75ac3"
     },
     {
-     "name": "summary.json",
-     "bytes": 1067,
-     "sha256": "3fbedda7974a94a246a593d062a71d92dc4acf7fd59fa5229043a45063f098f3"
+     "name": "Q5_K_M/arc_challenge.samples.jsonl",
+     "bytes": 107886,
+     "sha256": "2c514d7bff496116c2925a1b106e2fe19cfd529d2b9fdaf7d3213a7123a9bfe3"
+    },
+    {
+     "name": "Q5_K_M/mmlu.samples.jsonl",
+     "bytes": 1221039,
+     "sha256": "db9731981d2d5035436fc11d2d975b562dcc7d5c2fefa8249443cf57e509a4fa"
+    },
+    {
+     "name": "Q6_K/arc_challenge.samples.jsonl",
+     "bytes": 107886,
+     "sha256": "ef6a32e0534314a9db9e6fb39569c5811cc3a88e2123d9f335dc4740beb82edf"
+    },
+    {
+     "name": "Q6_K/mmlu.samples.jsonl",
+     "bytes": 1221039,
+     "sha256": "f0e109cd36b3b55216bcbb504733f7d7ce9f649d68f27ee022a667b62398cf23"
+    },
+    {
+     "name": "Q8_0/arc_challenge.samples.jsonl",
+     "bytes": 107886,
+     "sha256": "855945d5a8e93064c341dbfc97add8754c2c4d13649a3919692d0fad01b6b51a"
+    },
+    {
+     "name": "Q8_0/mmlu.samples.jsonl",
+     "bytes": 1221039,
+     "sha256": "43b7782e4b8c7d3d94cf71826e305e6dfe783fea19f74440110486bcde6cc33f"
     }
    ],
    "outputs": [
@@ -400,7 +425,8 @@
      "sha256": "1738a0546084cff5995caed9ea38e1583c06628265da288764dab25d3ffe2d7e"
     }
    ],
-   "release": false
+   "release": false,
+   "notes": "The notebook of the run recorded the five summary.json files as this stage's inputs; paired.py reads the per-format samples files, so the inputs were re-recorded after the run from the downloaded files (the same files that the score stage hashed)."
   },
   {
    "stage": "w8a16",
