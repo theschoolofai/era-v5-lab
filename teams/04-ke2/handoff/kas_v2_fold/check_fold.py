@@ -36,8 +36,9 @@ and so as the #765 contract, under the same vocabulary-dropout mask.
   C2 mask draws     per forward: the fold with the fused CE draws 1 mask; KASHead under 4-chunk chunked CE draws 4
   T  all ids        with --table: Team 4's p1536 table, d = 256, seeded random parameters, the A4 rule (every id
                     divisible by 5 dropped) on all 131,072 ids: T1 logits and T2 gradients vs KASHead (the float32
-                    rows against KASHead's float64 result, with KASHead's own float32 error beside them); T3 logits
-                    vs the README equations [derived]; T4 the fused loss as in C1
+                    rows against KASHead's float64 result, with KASHead's own float32 error beside them; T2 float32
+                    at 1e-4, the sum over all ids being environment dependent); T3 logits vs the README equations
+                    [derived]; T4 the fused loss as in C1
   I  information    values gathered per forward (fold: sum(L) x d; KASHead: sum(L) x N) and W_fold's size
 
 Usage, from the repository root:
@@ -65,6 +66,11 @@ REPO = HERE.parents[3]
 T6 = "teams/06-performance/models/kas_v2.py"
 LINEAR_CE = "teams/06-performance/models/linear_ce.py"
 GRAD_TOL = {"float64": 1e-10, "float32": 1e-5}
+# T2, gradients summed over all 131,072 ids in float32, depends on the environment's summation order: 2.9e-6 on torch
+# 2.14.1 (the committed records), 1.3e-5 on torch 2.6.0, over 1e-5 on torch 2.9.1 as well (TSAI, #1130). The all-ids
+# float32 rows therefore use Team 6's fused-CE gradient tolerance (1e-4, correctness/test_ce.py), the fp32 class of
+# TSAI's head-speed task; the fixture rows keep 1e-5. KASHead's own float32 error is recorded beside T2 for scale.
+GRAD_TOL_ALL_IDS = {"float64": 1e-10, "float32": 1e-4}
 CE_TOL = {
     "loss": 1e-5,
     "gradients": 1e-4,
@@ -813,8 +819,8 @@ def run(
                 }
             C[f"T2_gradients_all_ids_{tag}"] = {
                 "value": worst,
-                "limit": GRAD_TOL[tag],
-                "pass": max(worst.values()) <= GRAD_TOL[tag],
+                "limit": GRAD_TOL_ALL_IDS[tag],
+                "pass": max(worst.values()) <= GRAD_TOL_ALL_IDS[tag],
             }
             del head, folded, out_head, out_fold
         # T3 the README equations, float64, in blocks of 4,096 ids

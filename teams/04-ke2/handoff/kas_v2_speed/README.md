@@ -1,8 +1,9 @@
 # KAS v2 head speed: Team 4's exactness side (TSAI task, 30 Nov and 1 Dec 2026)
 
-TSAI's joint task for Team 4 and Team 6: make the KAS v2 head faster than its own fused Triton kernel, 79 ms at
-d 768 and 100 ms at d 4096 (N 8,192 tokens, V 131,072, forward + backward, bf16, 1.43 GiB), at loss 1e-4 and
-gradients 3e-2 relative to the fp32 head. Team 6 owns the kernel and the timing. Team 4 owns exactness. TSAI's open
+TSAI's joint task for Team 4 and Team 6: a KAS v2 head below TSAI's fused Triton kernel's 79 ms at d 768 and 100 ms
+at d 4096 (N 8,192 tokens, V 131,072, forward + backward, bf16, 1.43 GiB), at loss 1e-4 and gradients 3e-2 relative
+to the fp32 head. Team 6 owns the kernel and the timing. Team 4 owns exactness. **Nothing in this folder is timed and
+no speed claim is made here**: whether one fold per step or any variant saves time is Team 6's measurement. TSAI's open
 targets, and what this folder gives for each:
 
 | TSAI's target | Here |
@@ -33,7 +34,8 @@ Inside the block every `forward()` and `fold()` reuses the one `(W, b)`; autogra
 equal those of separate folds with the same mask. A different `keep` inside, a train/eval change inside, or a nested
 block raises. Nothing stays on the module after the block, so `state_dict`, the strict round trip (B3) and the
 optimizer-step rule (S1) are unchanged. Team 6's model calls the head twice per step (next token and MTP, `v4_kas.py`);
-with the shared fold that is one gather of sum(L) x d values per step instead of two.
+with the shared fold that is one fold build per step instead of two (a count, not a timing; the time it saves, if any,
+is Team 6's measurement).
 
 New checks in `../kas_v2_fold/check_fold.py` (CPU, torch 2.6.0, `results/fold_exactness_cpu_shared_fold.json`):
 
@@ -46,10 +48,10 @@ New checks in `../kas_v2_fold/check_fold.py` (CPU, torch 2.6.0, `results/fold_ex
 | M5: a different keep, a mode change and nesting raise; `state_dict` the same before, inside and after | all | all |
 | M6: Team 6's fused CE for main and MTP on one shared (W, b) vs `KASHead`'s two losses, float32: loss / gradients; draws and builds | 1e-5 / 1e-4; 1 and 1 | 0, 1.8e-6; 1 and 1 |
 
-The committed all-ids record `results/fold_exactness_cpu.json` is Yasir's torch 2.14.1 run and is unchanged: on this
-machine (torch 2.6.0, 6 threads) the original checker's `T2_gradients_all_ids_float32` row is 1.3e-5 against 1e-5
-with or without this change, an fp32 summation-order difference of the environment, not of the fold. A torch 2.14
-rerun with `--table` is pending (Yasir or Team 6).
+The committed all-ids record `results/fold_exactness_cpu.json` is `yasirreshi`'s torch 2.14.1 run and is unchanged.
+The all-ids float32 gradient row (T2) is environment dependent (2.9e-6 on torch 2.14.1, 1.3e-5 on torch 2.6.0, over 1e-5
+on 2.9.1; TSAI, #1130), so it now uses Team 6's fused-CE gradient tolerance, 1e-4; with that the full `--table` run
+passes on torch 2.6.0 too. The fixture rows keep 1e-5.
 
 ## The referee
 

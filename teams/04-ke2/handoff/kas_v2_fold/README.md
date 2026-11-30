@@ -71,7 +71,7 @@ under the same parameters and mask. It also compares Team 6's fused CE on the fo
 | C1: Team 6's fused CE (`linear_cross_entropy_fused`, 4 chunks) on the fold vs CE on `KASHead`, float32: loss / gradients | 1e-5 / 1e-4 | 0, 5.6e-7 / 0, 4.5e-7 |
 | C2: masks drawn per forward, fold with fused CE vs `KASHead` with 4-chunk CE | fold: 1 | 1 vs 4 |
 | T1: logits on all 131,072 ids vs `KASHead`, float64 / float32 | 1e-10 / 1e-5 | 5.8e-15, 5.0e-7 / 9.8e-15, 2.5e-7 |
-| T2: gradients on all ids vs `KASHead`, float64 / float32 | 1e-10 / 1e-5 | 1.1e-14, 2.9e-6 / 4.7e-15, 1.3e-6 |
+| T2: gradients on all ids vs `KASHead`, float64 / float32 | 1e-10 / 1e-4 (float32 was 1e-5; the sum over 131,072 ids depends on the environment: 2.9e-6 on torch 2.14.1, 1.3e-5 on torch 2.6.0 and over 1e-5 on 2.9.1, so the all-ids row uses Team 6's fused-CE gradient tolerance; TSAI review of #1130) | 1.1e-14, 2.9e-6 / 4.7e-15, 1.3e-6 |
 | T3: logits on all ids vs the README equations, float64 | 1e-10 | 5.8e-15 / 8.0e-15 |
 | T4: the fused CE as in C1, on all ids: loss / gradients | 1e-5 / 1e-4 | 0, 2.8e-6 / 7.4e-8, 4.5e-6 |
 | M1 to M6: one fold shared by the main and MTP head calls of a step (`shared_fold()`), vs two separate folds and vs `KASHead` called twice; draws, builds, guards, fused CE | as A, D, C | see `../kas_v2_speed/README.md` (CPU run, `results/fold_exactness_cpu_shared_fold.json`) |
@@ -160,7 +160,7 @@ function, so a change there needs a rerun.
 | `teams/06-performance/models/kas_v2.py` | sha256 `4d1ad1ef…` (LF), the pin of `../kas_v2_team6/` |
 | `teams/06-performance/models/linear_ce.py` | sha256 `f7295771…` (LF) |
 | `kas_v2_fixture.npz` | sha256 `1d77a48e…`, as in dry run 2's manifest |
-| Environment | Python 3.13.5, torch 2.14.1+cu130, numpy 2.5.4; one CUDA GPU |
+| Environment | Python 3.13.5, torch 2.14.1+cu130 (the pin in `teams/04-ke2/src/requirements.txt`), numpy 2.5.4; one CUDA GPU. `results/fold_exactness_cpu_shared_fold.json`: torch 2.6.0, CPU |
 
 Each JSON report records these hashes, plus the sha256 of `kas_fold.py`.
 
