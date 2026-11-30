@@ -1,7 +1,8 @@
 {
- "date": "2026-11-29",
+ "date": "2026-11-30",
+ "status": "rerun on this CSV (the checked file)",
  "csv": "ke2_names_bn_v1.csv",
- "csv_sha256": "1f062843d07b173dfbd6c69f9f68a4f8c4ecdf4cb5550a414bdc7124e10428ff",
+ "csv_sha256": "2742d0905496d4b3a08173496dc541b1117071af6607672c5d04a3e5bd9d3535",
  "runner": "teams/01-data-a/spec_v1/run_f2.py",
  "run_f2_py_sha256": "1651b3725357b2a2b684fda6a047cc5697c1331d1b43bb242712f422403af040",
  "set": "G9 fingerprints v2",
@@ -10,15 +11,15 @@
   {
    "name": "rows",
    "what": "one doc per CSV row: doc_id <row>:<id>:<script>, text = name",
-   "input_sha256": "ceeba167bee9d5e945307d6f01ab67eadced07b5279f377d203721eb53e7262d",
-   "rows": 16000,
-   "kept": 16000,
+   "input_sha256": "bdb7ebbedb1fedc97de3f4feaabca5b46eeaee9458f6678f6e623f2d1535e87e",
+   "rows": 12024,
+   "kept": 12024,
    "dropped_by_f2": 0
   },
   {
    "name": "whole_file",
    "what": "the whole CSV file as one doc",
-   "input_sha256": "47f010ec8808748257fda5684d906a75d926ec7eaf654d09fd18f48aa77ffde1",
+   "input_sha256": "439c12d1160e81ea67ca2e9b4f93eef2879aeb375b0929d911cffd1df53dfe21",
    "rows": 1,
    "kept": 1,
    "dropped_by_f2": 0
@@ -29,5 +30,26 @@
   "what": "a doc holding the lab canary and a plain doc",
   "rows": 2,
   "dropped_by_f2": 1
- }
+ },
+ "seconds": "1.0 for the two inputs, after the fingerprint set loaded; the whole command took about 3 s",
+ "earlier_runs": [
+  {
+   "date": "2026-11-29",
+   "csv": "first push, commit a354d276",
+   "csv_sha256": "1f062843d07b173dfbd6c69f9f68a4f8c4ecdf4cb5550a414bdc7124e10428ff",
+   "rows": 16000,
+   "dropped_by_f2": 0,
+   "errors": 0,
+   "inputs_sha256": {
+    "rows": "ceeba167bee9d5e945307d6f01ab67eadced07b5279f377d203721eb53e7262d",
+    "whole_file": "47f010ec8808748257fda5684d906a75d926ec7eaf654d09fd18f48aa77ffde1"
+   }
+  },
+  {
+   "csv": "commit f60fdc9",
+   "csv_sha256": "cbd0cb76d3e0c08762687de7cb691df8b3d5f1966d8a2ea82041a3b7f04caf18",
+   "rows": 16000,
+   "note": "F2 was not rerun on this file"
+  }
+ ]
 }

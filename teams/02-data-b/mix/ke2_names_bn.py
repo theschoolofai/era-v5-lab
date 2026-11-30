@@ -36,6 +36,15 @@ has no ৰ / ৱ (Assamese letters), no digit and no "(...)" disambiguator; a La
 (the modifier letters ʻ ʼ ʾ ʿ allowed) and it has no "(...)". Aksharantar pairs need at least 2 Bengali letters and
 2 Latin characters (drops misaligned pairs such as ব / b).
 
+Checks and drops (new in the checked file that follows commit f60fdc9; see ke2_names_bn_v1.md, "Versions"): after the sampling, every pair (both rows) that fails one of the checks of
+ke2_names_bn_checks.py is dropped, and no pair is drawn to replace it: translated word (latin_is_spelling false), words
+that do not line up, text hygiene, length ratio, person " of " text, regnal number, duplicate (the later of two pairs with the same forms), a place row whose Wikidata
+class is not a place (educational institution, language, station, museum, building, road, ...), a crime event, a person
+known mainly for a crime, an organisation described as a militant or armed group. The place, crime and person checks read the Wikidata P31 classes and the English description of
+each of the 5,000 entities (QLever, 200 ids per query, cached under --screen-cache). The drops are listed in --dropped
+(qid, type, reason; no name text at all). latin_is_spelling stays as a column (every kept row is "true") so the schema is
+the same as before.
+
 Word rule for count_bn_sample: the split regex of teams/02-data-b/mix/word_cost.py in #923 (whitespace, Unicode
 punctuation P* and symbols S*; ZWJ/ZWNJ stay inside a word), after NFC (never NFKC).
 
@@ -43,9 +52,9 @@ Wikidata is live, so the query results are cached as JSON under --cache (with th
 with the same cache rebuilds the same CSV byte for byte.
 
 Usage
-  python ke2_names_bn.py --cache out/ke2_names_bn --aksharantar-zip ben.zip \
+  python ke2_names_bn.py --cache out/ke2_names_bn --screen-cache out/ke2_names_bn_screen --aksharantar-zip ben.zip \
       --bn-parts ind-bn-fw2/part-00000.parquet ind-bn-sangraha-v/part-00000.parquet \
-      --out ke2_names_bn_v1.csv --summary ke2_names_bn_v1.json
+      --out ke2_names_bn_v1.csv --dropped ke2_names_bn_v1_dropped.csv --summary ke2_names_bn_v1.json
 """
 import argparse
 import collections
@@ -64,6 +73,8 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 import regex
+
+import ke2_names_bn_checks as checks
 
 ENDPOINT = "https://query.wikidata.org/sparql"
 QLEVER = "https://qlever.dev/api/wikidata"             # QLever's copy of Wikidata: the event query runs there
@@ -346,6 +357,41 @@ def wikidata_entities(cache):
     return by_type, region, shas, dict(sorted(drops.items())), events
 
 
+SCREEN_BATCH = 200          # ids per query (a combined query over all classes of the pool times out)
+PREFIXES = """PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX schema: <http://schema.org/>
+"""
+
+
+def p31_query(batch):
+    """The P31 (instance of) classes, with their English labels, and the English description of each item (QLever)."""
+    ids = " ".join("wd:" + q for q in batch)
+    return PREFIXES + f"""SELECT ?item ?c ?cl ?d WHERE {{ VALUES ?item {{ {ids} }}
+ OPTIONAL {{ ?item wdt:P31 ?c. ?c rdfs:label ?cl. FILTER(LANG(?cl) = "en") }}
+ OPTIONAL {{ ?item schema:description ?d. FILTER(LANG(?d) = "en") }} }}"""
+
+
+def wikidata_screen(cache, ids):
+    """qid -> {"classes": [P31 labels, in answer order], "desc": English description or ""}, and the answers' sha256."""
+    ids = sorted(ids, key=lambda q: int(q[1:]))
+    wd, shas = {}, {}
+    for k in range(0, len(ids), SCREEN_BATCH):
+        name = f"p31_{k // SCREEN_BATCH:03d}"
+        rows, shas[name] = cached(cache, name, p31_query(ids[k:k + SCREEN_BATCH]), QLEVER)
+        for b in rows:
+            e = wd.setdefault(b["item"]["value"].rsplit("/", 1)[1], {"classes": [], "desc": ""})
+            if "cl" in b and b["cl"]["value"] not in e["classes"]:
+                e["classes"].append(b["cl"]["value"])
+            if "d" in b:
+                e["desc"] = b["d"]["value"]
+    missing = [q for q in ids if q not in wd]
+    if missing:
+        raise SystemExit(f"{len(missing)} ids missing from the screen answers, e.g. {missing[:3]}")
+    return wd, shas
+
+
 def sample_entities(by_type, region):
     rng = random.Random(SEED)
     picked = {}
@@ -383,13 +429,16 @@ def aksharantar_pairs(zip_path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--cache", required=True, type=Path)
+    ap.add_argument("--cache", required=True, type=Path, help="Wikidata answers of the sampling queries")
+    ap.add_argument("--screen-cache", required=True, type=Path, help="Wikidata P31 and description answers of the checks")
     ap.add_argument("--aksharantar-zip", required=True, type=Path)
     ap.add_argument("--bn-parts", nargs="+", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--dropped", required=True, type=Path, help="log of the dropped pairs: qid,type,reason (no name text)")
     ap.add_argument("--summary", required=True, type=Path)
     a = ap.parse_args()
     a.cache.mkdir(parents=True, exist_ok=True)
+    a.screen_cache.mkdir(parents=True, exist_ok=True)
 
     by_type, region, shas, drops, events = wikidata_entities(a.cache)
     picked = sample_entities(by_type, region)
@@ -397,19 +446,40 @@ def main():
 
     bn_names = sorted({by_type[t][q][0] for t in picked for q in picked[t]} | {p[1] for p in ak})
     counts = count_in_parts(bn_names, a.bn_parts)
+    wd, screen_shas = wikidata_screen(a.screen_cache, [q for t in picked for q in picked[t]])
 
-    rows = []
+    pairs = []          # one dict per pair, the two rows of it under "rows"
     for t in ("person", "place", "org"):
         for qid in picked[t]:
             bn, en, sl = by_type[t][qid]
             reg = "in_bd" if qid in region else "other"
             ty = "event" if t == "place" and qid in events else t       # retag after the sampling: no name changes
             spell = str(latin_is_spelling(bn, en)).lower()
-            rows.append([bn, "bn", "Beng", ty, "wikidata", "CC0-1.0", qid, sl, reg, counts[bn], spell])
-            rows.append([en, "en", "Latn", ty, "wikidata", "CC0-1.0", qid, sl, reg, "", spell])
+            pairs.append({"id": qid, "type": ty, "bn": bn, "latin": en, "spell": spell, "rows": [
+                [bn, "bn", "Beng", ty, "wikidata", "CC0-1.0", qid, sl, reg, counts[bn], spell],
+                [en, "en", "Latn", ty, "wikidata", "CC0-1.0", qid, sl, reg, "", spell]]})
     for uid, bn, lat in ak:
-        rows.append([bn, "bn", "Beng", "name_word", "aksharantar:Wikidata", AK_LICENCE, uid, "", "", counts[bn], "true"])
-        rows.append([lat, "bn", "Latn", "name_word", "aksharantar:Wikidata", AK_LICENCE, uid, "", "", "", "true"])
+        pairs.append({"id": uid, "type": "name_word", "bn": bn, "latin": lat, "spell": "true", "rows": [
+            [bn, "bn", "Beng", "name_word", "aksharantar:Wikidata", AK_LICENCE, uid, "", "", counts[bn], "true"],
+            [lat, "bn", "Latn", "name_word", "aksharantar:Wikidata", AK_LICENCE, uid, "", "", "", "true"]]})
+
+    # the checks: a pair that fails any of them is dropped (both rows); nothing is drawn to replace it
+    dup = {}                                            # the first pair with a spelling keeps it, a later one is a duplicate
+    for p in pairs:
+        dup.setdefault((p["bn"], p["latin"]), p["id"])
+    for p in pairs:
+        p["failed"] = checks.pair_failures(p, wd, dup)
+    check_counts = {c: dict(sorted(collections.Counter(p["type"] for p in pairs if c in p["failed"]).items()))
+                    for c in checks.CHECKS}
+    place_kinds = collections.Counter(checks.place_failure_kind(wd[p["id"]]["classes"]) for p in pairs
+                                      if "not_a_place" in p["failed"])
+    hygiene_kinds = collections.Counter()
+    for p in pairs:
+        if "hygiene" in p["failed"]:
+            hygiene_kinds.update(set(checks.hygiene_errors(p["bn"], True)) | set("latin " + e for e in checks.hygiene_errors(p["latin"], False)))
+    kept = [p for p in pairs if not p["failed"]]
+    dropped = [p for p in pairs if p["failed"]]
+    rows = [r for p in kept for r in p["rows"]]
 
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
@@ -418,6 +488,11 @@ def main():
     w.writerows(rows)
     data = buf.getvalue().encode("utf-8")
     a.out.write_bytes(data)
+    buf = io.StringIO()                                 # the drop log: the id, the type and the failed checks; no name text
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(["qid", "type", "reason"])
+    w.writerows([[p["id"], p["type"], "+".join(p["failed"])] for p in dropped])
+    a.dropped.write_bytes(buf.getvalue().encode("utf-8"))
 
     def file_sha(p):
         return hashlib.sha256(Path(p).read_bytes()).hexdigest()
@@ -433,12 +508,19 @@ def main():
         "aksharantar_pairs": {"pool": ak_pool, "picked": len(ak)},
         "bengali_forms_seen_in_sample": sum(1 for r in beng if r[9] > 0),
         "bengali_forms_unseen_in_sample": sum(1 for r in beng if r[9] == 0),
-        "picked_types_after_event_retag": dict(sorted(collections.Counter(r[3] for r in rows if r[2] == "Beng").items())),
-        "latin_is_spelling_false_entities": dict(sorted(collections.Counter(r[3] for r in beng if r[10] == "false").items())),
+        "pairs_before_checks": dict(sorted(collections.Counter(p["type"] for p in pairs).items())),
+        "pairs_kept": dict(sorted(collections.Counter(p["type"] for p in kept).items())),
+        "pairs_dropped": dict(sorted(collections.Counter(p["type"] for p in dropped).items())),
+        "failed_checks_pairs_by_type": check_counts,
+        "not_a_place_by_kind_pairs": dict(sorted(place_kinds.items())),
+        "hygiene_kinds_pairs": dict(sorted(hygiene_kinds.items())),
+        "latin_is_spelling_false_pairs_before_checks": dict(sorted(collections.Counter(
+            p["type"] for p in pairs if p["spell"] == "false").items())),
+        "dropped_log": {"file": a.dropped.name, "rows": len(dropped), "sha256": hashlib.sha256(a.dropped.read_bytes()).hexdigest()},
         "seed": SEED,
         "inputs": {"aksharantar_zip_sha256": file_sha(a.aksharantar_zip), "aksharantar_rev": AKSHARANTAR_REV,
                    "bn_parts_sha256": {p.parent.name: file_sha(p) for p in a.bn_parts},
-                   "wikidata_query_sha256": shas},
+                   "wikidata_query_sha256": shas, "wikidata_screen_query_sha256": screen_shas},
     }
     a.summary.write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(json.dumps({k: v for k, v in summary.items() if k != "inputs"}, ensure_ascii=False))   # inputs: in the json

@@ -1,7 +1,7 @@
 {
- "rows": 16000,
- "bytes": 1473291,
- "sha256": "cbd0cb76d3e0c08762687de7cb691df8b3d5f1966d8a2ea82041a3b7f04caf18",
+ "rows": 12024,
+ "bytes": 1086788,
+ "sha256": "2742d0905496d4b3a08173496dc541b1117071af6607672c5d04a3e5bd9d3535",
  "pool_entities": {
   "person": 61524,
   "org": 7502,
@@ -30,19 +30,112 @@
   "pool": 18596,
   "picked": 3000
  },
- "bengali_forms_seen_in_sample": 1774,
- "bengali_forms_unseen_in_sample": 6226,
- "picked_types_after_event_retag": {
+ "bengali_forms_seen_in_sample": 1608,
+ "bengali_forms_unseen_in_sample": 4404,
+ "pairs_before_checks": {
   "event": 53,
   "name_word": 3000,
   "org": 1000,
   "person": 2000,
   "place": 1947
  },
- "latin_is_spelling_false_entities": {
+ "pairs_kept": {
+  "event": 3,
+  "name_word": 2991,
+  "org": 542,
+  "person": 1790,
+  "place": 686
+ },
+ "pairs_dropped": {
+  "event": 50,
+  "name_word": 9,
+  "org": 458,
+  "person": 210,
+  "place": 1261
+ },
+ "failed_checks_pairs_by_type": {
+  "translated_word": {
+   "event": 47,
+   "org": 234,
+   "place": 588
+  },
+  "not_word_aligned": {
+   "event": 50,
+   "name_word": 2,
+   "org": 435,
+   "person": 186,
+   "place": 876
+  },
+  "hygiene": {
+   "event": 3,
+   "org": 60,
+   "person": 25,
+   "place": 126
+  },
+  "length_ratio": {
+   "event": 1,
+   "name_word": 7,
+   "org": 30,
+   "person": 23,
+   "place": 72
+  },
+  "person_of_text": {
+   "person": 9
+  },
+  "regnal_number": {
+   "event": 4,
+   "person": 10,
+   "place": 4
+  },
+  "duplicate": {
+   "person": 1
+  },
+  "not_a_place": {
+   "place": 663
+  },
+  "crime_event": {
+   "event": 16
+  },
+  "crime_person": {
+   "person": 15
+  },
+  "crime_org": {
+   "org": 1
+  },
+  "crime_words": {
+   "event": 14,
+   "org": 1
+  }
+ },
+ "not_a_place_by_kind_pairs": {
+  "education": 101,
+  "geography_of": 10,
+  "language": 13,
+  "no_p31": 14,
+  "organisation_or_other": 123,
+  "power_plant": 3,
+  "rapid_transit": 11,
+  "restaurant_shopping_brothel": 22,
+  "structure": 366
+ },
+ "hygiene_kinds_pairs": {
+  "apostrophe": 22,
+  "comma": 141,
+  "latin ampersand": 19,
+  "latin comma": 74,
+  "latin dash": 7,
+  "latin non-Latin character": 108,
+  "non-Bengali character": 168
+ },
+ "latin_is_spelling_false_pairs_before_checks": {
   "event": 47,
   "org": 234,
   "place": 588
+ },
+ "dropped_log": {
+  "file": "ke2_names_bn_v1_dropped.csv",
+  "rows": 1988,
+  "sha256": "15bf2926b0d67cf3608495b9105550ec3624b446a70b72282260895f40a4aea5"
  },
  "seed": 20261129,
  "inputs": {
@@ -79,6 +172,33 @@
    "org_Q2001305": "e25996f9eba6f8b0d42dab4edfc0dfb5cdc69e744f0c973628f2f852e2980c8e",
    "place": "aeaeca84d8d8b7b0cc5f57c107f212fd9937a08c2167174ce15bb73ea28f29a0",
    "event_Q1190554": "9065ef41f4811643249fd3a88d7569bc008e143ceb4cc9406f20d60cd9c1a16d"
+  },
+  "wikidata_screen_query_sha256": {
+   "p31_000": "76607cecb568de75dcd3e952d216dd5a1170b5ccf22a6665fd2259fdcc858593",
+   "p31_001": "52ed9724cf73c703498cf4d154ca6cd1aa6f316470292676d3290cb6cb56ed3b",
+   "p31_002": "6b9536874ed424139af2d95f515902bcaa4e768fb489e8dc9a5de46ba90ab7c5",
+   "p31_003": "707e2d2564e9b3299d1bba056c3c3a099541d8891c81bac209d0fe2119b595e8",
+   "p31_004": "c8207f82de1a4ddc83a113600cf3a98bf8ce24c3cbe65fb4550dc1d00e1b86c0",
+   "p31_005": "6b26cb69b543b5ce50bab4a768562d524538271d16203d489d79d4906417206e",
+   "p31_006": "0c4ae6367cdc3f2746236deb424ecee9aa39ea4493bc254d7c4413b8a9890385",
+   "p31_007": "153c53bdf04fe467000495a62342e418c5e0ba570b2479e513a65ee077396f24",
+   "p31_008": "11888a6375d36145828805432d4773de315ea4f0251b3af57bce60abeb76aa94",
+   "p31_009": "7629b2624a30b342b0e0af7aa0c50c5460e504bbb0d65cec8569e7592e7b02da",
+   "p31_010": "c91bb23c04141a51142df8f50b2871bea3ccdcc6473fb083ed649adc9cfa1e54",
+   "p31_011": "97e3a3578d86e1bd5240a66531d64ffa5f04fc60e5c5e94e876fdbde57577361",
+   "p31_012": "2815944eb060e629caf9724934c3404ca7b6ce784095580d51c04ea59e007d45",
+   "p31_013": "06ed4052f95253c92e0972bb04151ceeb4671dd30d609946df56929e0273f416",
+   "p31_014": "c31db69b5b50d6b3c5b13ee91c7309fde2cb3f7f4060750ba64291814ce79245",
+   "p31_015": "85d301d8d57306f61172c06f72ac79bca8e3ca65d972edb57cb08ae525df1fe2",
+   "p31_016": "44f751995f69ebe1ad4feb6d54c10da757684f79acf3ed9b5a1b23d98736f563",
+   "p31_017": "a37aa0e83bbdae0a88f22e1c71677f682f7a526646d9dee484756e7310e92f38",
+   "p31_018": "a55e87cdfcd32a177d5bf6fa18c542ac25aa9c43eeda9128b03f25e5a0ee725c",
+   "p31_019": "b25a656cd5eafe567f97b454fcee57b70393e9f8d864739a2c521ba2d59d7030",
+   "p31_020": "875d2ad55b282943e154365524b5215b757ca0b10f68353a6c5f5ab1d25775d9",
+   "p31_021": "5b18db3c64df1adbc1500cd162ece5bc87df94dfadccb5e5dc84a45ca2be3505",
+   "p31_022": "ac7d9f06474b1663017db94643a5f702e72413ebc0aba0ef20ac40ca62bf1925",
+   "p31_023": "92b913f604fb3df84baf55dbccb9a47059b6714769e145e934075ecdf4ef37e9",
+   "p31_024": "a8a04f6335a73123251e21a0d9822f2f8ebf234e864fe393386298f3de8c9557"
   }
  }
 }
