@@ -26,8 +26,7 @@ rounded billions. The conclusions are unchanged: **B3 still does not fit 8×80 G
 still outside the brief's 2–3 % active band.**
 
 **Neither is a production size.** The brief asks for a 30 B design and a 100 B design; these are worked examples of
-each. A plan does not name a production scale — TSAI sets that, and Shivanshu holds the model-size recommendation
-pending Team 1's corpus-v1 token count.
+each. **The model size is open and TSAI sets it.** A plan does not name a production scale.
 
 Companion to `model_study_table.md` (§ numbers there are the reference set this builds on).
 
@@ -138,11 +137,11 @@ If 2–3 % is mandatory, the honest alternative is the Qwen3-Next shape (d=2048,
 2.73 B = 3.5 %), which is closer to the target but is again a copy of an existing model. **On the corrected KAS
 sizing, B3's active ratio is 4.01 B of 98.38 B.**
 
-| | shape | total / active | act % | D_crit | L/D_crit | mem w/ offload | CPU RAM |
+| | shape | total / active | act % | D_crit | L/D_crit | FP32 resident per GPU | CPU RAM if offloaded |
 |---|---|---|---|---|---|---|---|
-| **B3 (recommended)** | d=4096, L=40, E=256, k=6, d_ex=768, **head dim 128** (`n_head=32`) | 98.38 B / 4.01 B | 4.0 | 39 | 1.03 | bf16 offload only: 69.2 GB ✅ | 394 GB |
-| B2 | d=3072, L=64, E=256, k=6, d_ex=1024 | **156.30 B / 5.31 B** | 3.4 | 34 | 1.88 | 254.5 GB ❌ | 625 GB |
-| B1 | d=4096, L=48, E=256, k=6, d_ex=1280 | **195.36 B / 6.62 B** | 3.4 | 39 | 1.23 | 313.0 GB ❌ | 781 GB |
+| **B3 (recommended)** | d=4096, L=40, E=256, k=6, d_ex=768, **n_head=32, n_kv=8** | 98.38 B / 4.01 B | **4.1** | 39 | 1.03 | **167.6 GB** ❌ | 394 GB |
+| B2 | d=3072, L=64, E=256, k=6, d_ex=1024, **n_head=24, n_kv=8** | **156.30 B / 5.31 B** | 3.4 | 34 | 1.88 | 254.5 GB ❌ | 625 GB |
+| B1 | d=4096, L=48, E=256, k=6, d_ex=1280, **n_head=32, n_kv=8** | **195.36 B / 6.62 B** | 3.4 | 39 | 1.23 | 313.0 GB ❌ | 781 GB |
 
 B1 and B2 **do not fit even with offload** and are recorded as rejected. Both are now computed with
 `harness/sizing.py`, not with my own script — the earlier figures in this table (157.84 / 6.85 and 197.43 / 8.69)
@@ -158,13 +157,14 @@ and 1.5–2 B on the active count.
 | 8 × 80 GB node, full ZeRO-3 | ✅ 50 GB/GPU | ✅ 70 GB/GPU with offload | Team 7 |
 | Optimizer state offload to host | not needed | **required, 394 GB RAM, and only with bf16 weights+grads** | **unowned** — Team 7's own Lab 5 split lists "Memory budget + fit more (design 1, 2)" as *open, Suresh to assign* (28 Nov 12:03). No dtype decision exists yet. |
 | Expert count divisible by 8 | ✅ 16/GPU | ✅ 32/GPU | arithmetic |
-| KV cache at 2,048 context | 24×4×128×2×32 layers ≈ 0.75 MB/token/seq… see note | larger | Team 9 (memory budget) |
+| KV cache at 2,048 context | **2 × 4 × 128 × 32 layers = 32,768 values/token = 64 KB/token in bf16** | larger (8 KV heads) | Team 9 (memory budget) |
 | Packed-row format with document mask | needed by both | needed by both | Team 5 task 1 (Deepjyoti) |
 | Token count from corpus-v1 | still unknown | still unknown | Team 1 |
 
 **Note on KV:** the figures above are parameter counts, not decode cost. GQA 24/4 at `d=3072` stores
 `2 × 4 × 128 = 1,024` elements per token per layer (same as Qwen3-30B), so (a) has no KV disadvantage versus
-the reference. (b) at 64/8 stores 2,048, twice as much — acceptable at 40 layers, but the long-context claim must
+the reference. (b) at **32 Q / 8 KV** stores 2×4×128 values per token; at 64/8 head dim would be 64 and the cache
+would double — acceptable at 40 layers, but the long-context claim must
 be checked against it.
 
 ---
@@ -205,8 +205,10 @@ python teams/05-architecture/scripts/model_design_search.py
 
 `model_design_search.py` needs no downloads. Measured on `tanmays369`, Apple M1 Pro, 32 GB, macOS 26.6.2,
 Python 3.12.9, 29 Nov 2026: study table reproduces Qwen3-30B-A3B `30.21 B / 3.03 B`, DeepSeek-V3
-`671.12 B / 37.64 B`, GLM-4.5 `351.95 B / 32.78 B` — matching the published figures, which is the check that
-the formula is right. Design table reproduces A1 `29.73 B / 2.55 B` (64.6 GB fp32 resident, fits) and B3
+`671.12 B / 37.64 B`, GLM-4.5 `351.95 B / 32.78 B`. **This is an agreement check, not proof the formula is
+right** — the study-table script applies one formula to every model and does not count the untied head, the
+routers or MLA, and DeepSeek-V3 lands near 671 B partly because those omissions cancel. `model_study_table.md`
+says the same. For anything that matters, use `harness/sizing.py`. Design table reproduces A1 `29.73 B / 2.55 B` (64.6 GB fp32 resident, fits) and B3
 `98.38 B / 4.01 B` (167.6 GB resident, 118.4 GB offloaded — does not fit 8×80 GB without bf16).
 
 **Measured vs estimate:** every parameter count and memory figure here is **computed from config**, not measured on
