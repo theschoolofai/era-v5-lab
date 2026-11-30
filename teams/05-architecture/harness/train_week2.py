@@ -48,11 +48,29 @@ class JsonWriter:
         self.file.close()
 
 
-def scored_ntp_loss(model, ids, targets, segments=None):
-    """Sum next-token NLL without materializing logits for ignored positions."""
+def scored_ntp_loss(model, ids, targets, segments=None, chunk=0):
+    """Sum next-token NLL without materializing logits for ignored positions.
+
+    chunk (run.head_chunk, T2 #891, 30 Nov): score the head over at most `chunk` positions at a time, recomputing each
+    chunk's logits in the backward pass (activation checkpointing), so the vocabulary-wide logits of a whole row are
+    never held at once. The KAS v2 head scores all 131,072 units per position: one 4,096-position row needs 2 GiB in fp32
+    for that alone, which does not fit a 15 GB T4 next to dry run 2's model. The loss is the same sum (equal up to
+    floating-point summation order); 0 (the default) scores the row in one piece, exactly as before."""
     scored = targets != -100
     hidden = model.hidden(ids, scored) if segments is None else model.hidden(ids, scored, segments)
-    return token_nll(model.head(hidden[scored]), targets[scored]).sum()
+    h, y = hidden[scored], targets[scored]
+    if not chunk or h.shape[0] <= chunk:
+        return token_nll(model.head(h), y).sum()
+    from torch.utils.checkpoint import checkpoint
+
+    def piece(a, b):
+        return token_nll(model.head(a), b).sum()
+
+    total = None
+    for i in range(0, h.shape[0], chunk):
+        part = checkpoint(piece, h[i:i + chunk], y[i:i + chunk], use_reentrant=False)
+        total = part if total is None else total + part
+    return total
 
 
 # G7 exit-note detail is capped at 500 characters. Keep the complete G5 error
@@ -762,7 +780,7 @@ def main():
                     if tst_on:
                         ntp = tst_mod.tst_loss(model, tx, ty, cfg["run"]["tst_bag"]) / max(bag_count, 1)
                     elif model.mtp_head is None:
-                        ntp = scored_ntp_loss(model, tx, ty, segments) / count
+                        ntp = scored_ntp_loss(model, tx, ty, segments, cfg["run"].get("head_chunk") or 0) / count
                     else:
                         logits, mtp_logits = (
                             model(tx, ty != -100, return_mtp=True) if segments is None

@@ -228,6 +228,7 @@ def load_runtime(arm_path, runtime_path=None):
             "tst_frac",
             "pack",
             "pack_pool",
+            "head_chunk",
         ],
         "lead run",
     )
@@ -504,6 +505,9 @@ def validate(c):
             errors.append("tst needs block_size of at least two bags")
     elif r.get("tst_bag") is not None or r.get("tst_frac") is not None:
         errors.append("tst_bag or tst_frac set while tst is off would be ignored")
+    hc = r.get("head_chunk")
+    if hc is not None and (type(hc) is not int or hc < 0):
+        errors.append("run.head_chunk must be a whole number of positions >= 0 (0 = off)")
     head_sgd = o.get("head_sgd")
     if head_sgd is not None and type(head_sgd) is not bool:
         errors.append("optim.head_sgd must be true or false")
