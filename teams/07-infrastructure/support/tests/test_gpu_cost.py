@@ -34,6 +34,14 @@ def test_cost_per_million_tokens():
     assert od["per_million"]["wall_scored"] == pytest.approx(4.0 / 3.6)
     assert od["per_million"]["step_scored"] == pytest.approx(2.0 / 3.6)
     assert spot["per_million"]["wall_scored"] == pytest.approx(2.0 / 3.6)
+    assert od["node_price"] == 32.0                                # 8 GPUs x $4.00
+
+
+def test_report_states_prices_per_node_only():
+    """TSAI's rule: GPU prices are stated per node; per-GPU prices stay in the inputs file."""
+    text = gc.report(gc.plan(inputs(), dryrun()))
+    assert "| G | $32.00 | $16.00 | 50% |" in text and "on-demand, $32.00/node-h" in text
+    assert "/GPU-h" not in text and "| G | $4.00 |" not in text      # $4.00 is the per-GPU price
 
 
 def test_restart_cost_and_spot_breakeven():

@@ -1,13 +1,16 @@
 """Cost per million tokens on two GPU types, on-demand and spot, plus what a restart costs (Lab 5, design task 5).
 
-In simple words: a GPU is paid for every hour it is rented, so the cost of a million tokens is the price of a GPU-hour
-divided by the tokens one GPU gets through in an hour. The rate is measured in a real run (dry run 2), over the wall
+In simple words: a node is paid for every hour it is rented, so the cost of a million tokens is the price of a
+node-hour divided by the tokens the node gets through in an hour. Prices are stated per 8-GPU node (TSAI's rule); the
+per-GPU medians they come from stay in the inputs file. The rate is measured in a real run (dry run 2), over the wall
 clock, which includes evaluations and saves. A restart costs node-hours (restart_cost_lab5.md), and spot is cheaper
 than on-demand until reclaims come often enough to eat the saving: the break-even is printed.
 
     python teams/07-infrastructure/support/cost/gpu_cost.py [--inputs <file>] [--json out.json]
 
-    cost per million tokens = price per GPU-hour x 1,000,000 / (tokens per second per GPU x 3,600)
+    price per node-hour = GPUs per node x median price per GPU-hour (the inputs file)
+    cost per million tokens = price per node-hour x 1,000,000 / (tokens per second per node x 3,600)
+    tokens per second per node = GPUs per node x dry run 2's rate on 1 GPU
     break-even restarts per clock hour = (1 - spot price / on-demand price) / node-hours per restart
 
 Prices and their sources live in the shared inputs file (data_capacity_inputs.json). Only the stdlib is used.
@@ -40,8 +43,9 @@ def plan(inputs, dryrun):
     for p in g["prices"]:
         for kind in ("on_demand", "spot"):
             price = p[kind]
-            rows.append({"gpu": p["gpu"], "kind": kind, "price": price,
-                         "per_million": {k: per_million(price, rates[k]["value"]) for k in rates}})
+            # per node: (gpus x price) / (gpus x rate) is the same as per GPU
+            rows.append({"gpu": p["gpu"], "kind": kind, "price": price, "node_price": price * gpus,
+                         "per_million": {k: per_million(price * gpus, rates[k]["value"] * gpus) for k in rates}})
             r = g["restart"]
             restarts.append({"gpu": p["gpu"], "kind": kind, "node_hour": price * gpus,
                              "unplanned": r["unplanned_node_hours"] * gpus * price,
@@ -69,29 +73,32 @@ def kind_name(kind):
 
 def report(p):
     g = p["gpus_per_node"]
-    lines = ["### Prices (per GPU-hour, bf16)", "",
-             f"| GPU | On-demand | Spot | Spot / on-demand | {g}-GPU node-hour, on-demand | {g}-GPU node-hour, spot | "
-             "Statistic | Source | Page updated | Read |",
-             "|---|---:|---:|---:|---:|---:|---|---|---|---|"]
+    lines = [f"### Prices (per {g}-GPU node-hour, bf16)", "",
+             f"| GPU | {g}-GPU node-hour, on-demand | {g}-GPU node-hour, spot | Spot / on-demand | Statistic | Source | "
+             "Page updated | Read |",
+             "|---|---:|---:|---:|---|---|---|---|"]
     for x in p["prices"]:
-        lines.append(f"| {x['gpu']} | {money(x['on_demand'])} | {money(x['spot'])} | {x['spot'] / x['on_demand']:.0%} | "
-                     f"{money(x['on_demand'] * g)} | {money(x['spot'] * g)} | {x['statistic']} | {x['url']} | "
+        lines.append(f"| {x['gpu']} | {money(x['on_demand'] * g)} | {money(x['spot'] * g)} | "
+                     f"{x['spot'] / x['on_demand']:.0%} | {g} x the {x['statistic']} | {x['url']} | "
                      f"{x['page_updated']} | {x['read']} |")
     if p["cross_check"]:
         lines += ["", "Cross-check, a second tracker:", "",
-                  "| GPU | On-demand | Spot | Statistic | Source | Page updated | Read |", "|---|---:|---:|---|---|---|---|"]
-        lines += [f"| {x['gpu']} | {money(x['on_demand'])} | {money(x['spot'])} | {x['statistic']} | {x['url']} | "
-                  f"{x['page_updated']} | {x['read']} |" for x in p["cross_check"]]
+                  f"| GPU | {g}-GPU node-hour, on-demand | {g}-GPU node-hour, spot | Statistic | Source | Page updated | "
+                  "Read |", "|---|---:|---:|---|---|---|---|"]
+        lines += [f"| {x['gpu']} | {money(x['on_demand'] * g)} | {money(x['spot'] * g)} | {g} x the {x['statistic']} | "
+                  f"{x['url']} | {x['page_updated']} | {x['read']} |" for x in p["cross_check"]]
+    lines += ["", f"Node-hour = {g} x the per-GPU-hour price in the inputs file (data_capacity_inputs.json)."]
     r = p["rates"]
     lines += ["", "### Cost per million tokens (dry run 2 shape, not the production model)", "",
               "| GPU | Price | " + " | ".join(f"Per million {name}" for _, name in RATES) + " |",
               "|---|---|" + "---:|" * len(RATES)]
     for x in p["cost"]:
         cells = [(f"**{money(x['per_million'][k])}**" if k == PRIMARY else money(x["per_million"][k])) for k, _ in RATES]
-        lines.append(f"| {x['gpu']} | {kind_name(x['kind'])}, {money(x['price'])}/GPU-h | " + " | ".join(cells) + " |")
-    lines += ["", "Cost per million tokens = price per GPU-hour x 1,000,000 / (tokens per second per GPU x 3,600), with "
-              "dry run 2's measured rates on 1 GPU: " + "; ".join(f"{name} {r[k]['value']:,.0f}/s ({r[k]['formula']})"
-                                                               for k, name in RATES) + ".",
+        lines.append(f"| {x['gpu']} | {kind_name(x['kind'])}, {money(x['node_price'])}/node-h | " + " | ".join(cells) + " |")
+    lines += ["", f"Cost per million tokens = price per node-hour x 1,000,000 / (tokens per second per node x 3,600). "
+              f"Tokens per second per node = {g} x dry run 2's measured rate on 1 GPU (it ran on 1 GPU, so {g} GPUs are "
+              "assumed to scale perfectly): " + "; ".join(f"{name} {r[k]['value']:,.0f}/s per GPU ({r[k]['formula']})"
+                                                          for k, name in RATES) + ".",
               f"The bold column is the one to use: real (scored) tokens over the wall clock. Dry run 2's GPU type is not "
               f"named in its record, so both GPUs get the same measured rate; the GPUs differ here only by price.", ""]
     rs = p["restart"]
@@ -100,7 +107,7 @@ def report(p):
               f"Planned stop ({rs['planned_node_hours']} node-h) |", "|---|---|---:|---:|---:|"]
     lines += [f"| {x['gpu']} | {kind_name(x['kind'])} | {money(x['node_hour'])} | {money(x['unplanned'])} | "
               f"{money(x['planned'])} |" for x in p["restarts"]]
-    lines += ["", f"Restart cost = node-hours x {g} GPUs x price per GPU-hour. Node-hours: {rs['source']}.", "",
+    lines += ["", f"Restart cost = node-hours x price per {g}-GPU node-hour. Node-hours: {rs['source']}.", "",
               "### When spot stops being cheaper", "",
               "| GPU | Spot / on-demand | Break-even unplanned restarts per clock hour | Break-even planned stops per clock hour |",
               "|---|---:|---:|---:|"]

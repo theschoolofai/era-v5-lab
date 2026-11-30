@@ -25,6 +25,7 @@ Team 07, Lab 5. Owner: Smita. Review: Suresh. Due Wed 2 Dec 2026, 7:00 AM IST. B
 | Shard stage, full supply, with one writer at corpus-v1's rate | about **287 days** | 3.3 |
 | CPU, full supply, a linear estimate at corpus-v1's rates | **89,598 core-hours**: 117 days on 32 vCPU, 29 on 128. Not a schedule: 54% of it is MinHash, which as built does not fit one machine's memory at this size (finding 8). Without MinHash: **40,992 core-hours** (53 days on 32 vCPU, 13 on 128) | 3.2 |
 | Download, sized datasets only (74% of tokens) | 11.37 TB stored: 25 h at 1 Gbit/s. All datasets, if Nemotron-CC synthetic compresses like the rest: about 15.4 TB, 34 h | 3.4 |
+| GPU price per 8-GPU node-hour (on-demand / spot) | H100 80GB **$30.32 / $19.04**; B200 **$68.32 / $35.68** | 4.1 |
 | Cost per million real tokens, dry run 2 shape (on-demand / spot) | H100 80GB **$0.60 / $0.38**; B200 **$1.36 / $0.71** | 4.2 |
 | Restart cost, 8-GPU node (unplanned / planned) | H100 on-demand $3.55 / $0.79; B200 on-demand $7.99 / $1.78 | 4.3 |
 
@@ -32,7 +33,9 @@ Team 07, Lab 5. Owner: Smita. Review: Suresh. Due Wed 2 Dec 2026, 7:00 AM IST. B
 
 All three scripts read one inputs file, [`data_capacity_inputs.json`](../support/cost/data_capacity_inputs.json). Values
 that corpus-v1's returned files hold are read from those files; the inputs file holds only what they do not (the full
-supply, the token budget, prices, and the two rates corpus-v1 did not measure per core), each with its source.
+supply, the token budget, prices, and the two rates corpus-v1 did not measure per core), each with its source and a
+date. `python -m pytest -q teams/07-infrastructure/support/tests/test_data_capacity_inputs.py` (2 passed) fails if a
+block that holds a typed value has no source or no date.
 
 | Input | Value | Source |
 |---|---|---|
@@ -47,7 +50,7 @@ supply, the token budget, prices, and the two rates corpus-v1 did not measure pe
 | Node | 8 GPUs; CPU boxes of 32 and 128 vCPU (examples) | Lab 5 brief (1 node, 8 GPUs); the main node's CPU count is not known yet (asked of TSAI) |
 | Download size | 11.37 TB stored (compressed), 35 datasets: the sized datasets only, 74% of the raw tokens | #959 `dataset_list.csv` `stored_bytes`; Nemotron-CC synthetic (1,900B tokens) has no size |
 | Bandwidth | 1 and 10 Gbit/s | assumptions; the node's is not known yet |
-| GPU prices | H100 80GB and B200, on-demand and spot, per GPU-hour | section 4.1 (URL and date for each) |
+| GPU prices | H100 80GB and B200, on-demand and spot, stated per 8-GPU node-hour; the inputs file keeps the per-GPU-hour medians they come from | section 4.1 (URL and date for each) |
 
 Clean, exact hashing and the download read **raw** tokens; MinHash, F2, tokenizing and the shards hold **cleaned**
 tokens.
@@ -164,10 +167,10 @@ corpus-v1 scenario gives back the run's own worker-seconds (skipped while corpus
 
 | Stage | Tokens/s per worker or core | Formula | Machine | Source |
 |---|---:|---|---|---|
-| clean | 813,601 | 3,651,590,159 shard tokens / (1,122.046 s x 4 workers) | TSAI's job machine, Linux (WSL2) | corpus-v1, `clean_job_summary.json` |
+| clean | 813,601 | 3,651,590,159 shard tokens / (1,122.046 s x 4 workers) | TSAI's job machine | corpus-v1, `clean_job_summary.json` |
 | exact-hash dedup (B3) | 13,319,641 | 11,987,677 tokens / (0.9 s x 1 core) | Apple M4, 10 cores | #898, 1% slice README (hash-only overlap 0.9 s) |
-| MinHash near-dup overlap | 40,466 | 3,651,590,159 shard tokens / (5,639.9 s x 16 workers) | TSAI's job machine, Linux (WSL2) | corpus-v1, `overlap_summary.json` |
-| F2 benchmark-overlap check | 58,660 | 3,651,590,159 shard tokens / (3,890.6 s x 16 workers) | TSAI's job machine, Linux (WSL2) | corpus-v1, `pipeline_manifest.json` stage f2 |
+| MinHash near-dup overlap | 40,466 | 3,651,590,159 shard tokens / (5,639.9 s x 16 workers) | TSAI's job machine | corpus-v1, `overlap_summary.json` |
+| F2 benchmark-overlap check | 58,660 | 3,651,590,159 shard tokens / (3,890.6 s x 16 workers) | TSAI's job machine | corpus-v1, `pipeline_manifest.json` stage f2 |
 | tokenize + write shards | 406,146 | 568,766,305 tokens / (116.7 s x 12 cores) | Apple M3 Pro, 12 cores | #1010, B5 README (runs 1 and 2, `--workers 12`, `RAYON_NUM_THREADS=1`) |
 
 Caveats per rate:
@@ -265,44 +268,48 @@ MinHash's main process is the stage that outgrows one machine (finding 8). With 
 ## 4. Cost per million tokens
 
 GPU types and prices as TSAI asked on 29 Nov: the **H100 80GB and the B200**, bf16, on-demand and spot, from a public
-source, with the URL and the date next to each price. The rate is dry run 2's, measured, labelled **dry run 2 shape,
-not the production model**, with the formula shown so it can be replaced.
+source, with the URL and the date next to each price. Prices are stated per 8-GPU node only, as TSAI's rule asks; the
+per-GPU-hour medians they are made from stay as inputs in `data_capacity_inputs.json`. The rate is dry run 2's,
+measured, labelled **dry run 2 shape, not the production model**, with the formula shown so it can be replaced.
 
 ```
 python teams/07-infrastructure/support/cost/gpu_cost.py
 ```
 
-Tests: `python -m pytest -q teams/07-infrastructure/support/tests/test_gpu_cost.py` (5 passed).
+Tests: `python -m pytest -q teams/07-infrastructure/support/tests/test_gpu_cost.py` (6 passed; one checks that no price is
+stated per GPU).
 
-### 4.1 Prices (per GPU-hour, bf16)
+### 4.1 Prices (per 8-GPU node-hour, bf16)
 
-| GPU | On-demand | Spot | Spot / on-demand | 8-GPU node-hour, on-demand | 8-GPU node-hour, spot | Statistic | Source | Page updated | Read |
-|---|---:|---:|---:|---:|---:|---|---|---|---|
-| H100 80GB | $3.79 | $2.38 | 63% | $30.32 | $19.04 | median per GPU-hour: on-demand over 242 configs, spot over 57; mostly SXM, some PCIe | https://getdeploying.com/gpus/nvidia-h100 | 2026-11-29 | 2026-11-30 |
-| B200 | $8.54 | $4.46 | 52% | $68.32 | $35.68 | median per GPU-hour: on-demand over 85 configs (24 providers), spot over 30; mostly SXM | https://getdeploying.com/gpus/nvidia-b200 | 2026-11-29 | 2026-11-30 |
+| GPU | 8-GPU node-hour, on-demand | 8-GPU node-hour, spot | Spot / on-demand | Statistic | Source | Page updated | Read |
+|---|---:|---:|---:|---|---|---|---|
+| H100 80GB | $30.32 | $19.04 | 63% | 8 x the median per GPU-hour: on-demand over 242 configs, spot over 57; mostly SXM, some PCIe | https://getdeploying.com/gpus/nvidia-h100 | 2026-11-29 | 2026-11-30 |
+| B200 | $68.32 | $35.68 | 52% | 8 x the median per GPU-hour: on-demand over 85 configs (24 providers), spot over 30; mostly SXM | https://getdeploying.com/gpus/nvidia-b200 | 2026-11-29 | 2026-11-30 |
 
 Cross-check, a second tracker (each price within 8% of the medians above):
 
-| GPU | On-demand | Spot | Statistic | Source | Page updated | Read |
+| GPU | 8-GPU node-hour, on-demand | 8-GPU node-hour, spot | Statistic | Source | Page updated | Read |
 |---|---:|---:|---|---|---|---|
-| H100 80GB | $4.01 | $2.40 | average per GPU-hour over 63 providers | https://www.bargo.ai/gpu/h100 | 2026-11-15 | 2026-11-30 |
-| B200 | $8.28 | $4.80 | average per GPU-hour over 45 providers | https://www.bargo.ai/gpu/b200 | 2026-11-15 | 2026-11-30 |
+| H100 80GB | $32.08 | $19.20 | 8 x the average per GPU-hour over 63 providers | https://www.bargo.ai/gpu/h100 | 2026-11-15 | 2026-11-30 |
+| B200 | $66.24 | $38.40 | 8 x the average per GPU-hour over 45 providers | https://www.bargo.ai/gpu/b200 | 2026-11-15 | 2026-11-30 |
 
-One tracker gives the main prices, so both GPUs are priced the same way (median, same day). Single providers range
-widely around these medians (for the H100 roughly $2 to $6 on-demand); the medians are a market price, not a quote.
+Node-hour = 8 x the per-GPU-hour price in the inputs file: the trackers publish per-GPU prices. One tracker gives the
+main prices, so both GPUs are priced the same way (median, same day). Single providers range widely around these
+medians (for an 8-GPU H100 node roughly $16 to $48 an hour on-demand); the medians are a market price, not a quote.
 
 ### 4.2 Cost per million tokens (dry run 2 shape, not the production model)
 
 | GPU | Price | Per million real tokens, wall clock | Per million real tokens, inside steps | Per million input positions, wall clock |
 |---|---|---:|---:|---:|
-| H100 80GB | on-demand, $3.79/GPU-h | **$0.603** | $0.461 | $0.252 |
-| H100 80GB | spot, $2.38/GPU-h | **$0.378** | $0.290 | $0.158 |
-| B200 | on-demand, $8.54/GPU-h | **$1.36** | $1.04 | $0.568 |
-| B200 | spot, $4.46/GPU-h | **$0.709** | $0.543 | $0.297 |
+| H100 80GB | on-demand, $30.32/node-h | **$0.603** | $0.461 | $0.252 |
+| H100 80GB | spot, $19.04/node-h | **$0.378** | $0.290 | $0.158 |
+| B200 | on-demand, $68.32/node-h | **$1.36** | $1.04 | $0.568 |
+| B200 | spot, $35.68/node-h | **$0.709** | $0.543 | $0.297 |
 
-Cost per million tokens = price per GPU-hour x 1,000,000 / (tokens per second per GPU x 3,600), with dry run 2's
-measured rates on 1 GPU (section 2.4): real tokens over the wall clock 1,747/s, inside steps 2,282/s; input positions
-over the wall clock 4,178/s. **The bold column is the one to use:** real (scored) tokens over the wall clock, what a
+Cost per million tokens = price per node-hour x 1,000,000 / (tokens per second per node x 3,600). Tokens per second per
+node = 8 x dry run 2's measured rate on 1 GPU (section 2.4): real tokens over the wall clock 1,747/s per GPU, inside
+steps 2,282/s; input positions over the wall clock 4,178/s. Dry run 2 ran on 1 GPU, so this assumes 8 GPUs scale
+perfectly; any scaling loss raises the cost. **The bold column is the one to use:** real (scored) tokens over the wall clock, what a
 paid hour actually produces. Dry run 2's GPU type is not named in its record, so both GPUs get the same measured rate
 and differ here only by price.
 
@@ -315,7 +322,7 @@ and differ here only by price.
 | B200 | on-demand | $68.32 | $7.99 | $1.78 |
 | B200 | spot | $35.68 | $4.17 | $0.928 |
 
-Restart cost = node-hours x 8 GPUs x price per GPU-hour. The node-hours are Pradeep's (#900,
+Restart cost = node-hours x price per 8-GPU node-hour. The node-hours are Pradeep's (#900,
 [restart_cost_lab5.md](restart_cost_lab5.md) section 2): unplanned = half the measured 671 s commit spacing + MTTR +
 restore; planned = finish the step + save + MTTR + restore; 1 node, dry run 2's 2,081 MiB checkpoint. The MTTR is
 80 s from a simulation (tiny model, no download), and getting a new node is not counted. They grow with the checkpoint

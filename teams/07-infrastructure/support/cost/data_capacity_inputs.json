@@ -1,10 +1,11 @@
 {
-  "_comment": "One inputs file for shard_storage.py, cpu_capacity.py and gpu_cost.py (docs/data_capacity_lab5.md). Every value has its source. Paths are relative to the repository root. Tokens are p1536 tokens. Values that corpus-v1's returned files hold are read from them (teams/01-data-a/jobs/results/2026-11-19-first-training/), not typed in here.",
+  "_comment": "One inputs file for shard_storage.py, cpu_capacity.py and gpu_cost.py (docs/data_capacity_lab5.md). Every value has its source. Paths are relative to the repository root. Tokens are p1536 tokens. Values that corpus-v1's returned files hold are read from them (teams/01-data-a/jobs/results/2026-11-19-first-training/), not typed in here. Every block that holds a typed value names its source and a date (\"date\": the date of the source version or measurement the value was taken from; prices use \"read\"); test_data_capacity_inputs.py fails if one is missing.",
   "supply": {
     "name": "Full supply",
     "raw_tokens": 7229700000000,
     "cleaned_tokens": 7080800000000,
-    "source": "#959 draft, supply_by_part.md: 7,229.7B raw unique p1536 tokens (all 38 packs, Indic included) x 0.9794 cleaned; the same at 43854e40 and at its head a09850ca (30 Nov)"
+    "source": "#959 draft, supply_by_part.md: 7,229.7B raw unique p1536 tokens (all 38 packs, Indic included) x 0.9794 cleaned; the same at 43854e40 and at its head a09850ca (30 Nov)",
+    "date": "2026-11-30"
   },
   "node": {
     "gpus": 8,
@@ -12,7 +13,8 @@
       32,
       128
     ],
-    "source": "Lab 5 brief: 1 node, 8 GPUs. CPU boxes: 32 vCPU is the rehearsal pod, 128 an example; the main node's CPU count is not known yet (asked of TSAI)"
+    "source": "Lab 5 brief: 1 node, 8 GPUs. CPU boxes: 32 vCPU is the rehearsal pod, 128 an example; the main node's CPU count is not known yet (asked of TSAI)",
+    "date": "2026-11-28"
   },
   "dry_run": {
     "metrics": "teams/05-architecture/results/dryrun2-1234/metrics.jsonl",
@@ -27,6 +29,7 @@
         "name": "Stage 1",
         "tokens": 20000000000000,
         "source": "TSAI's Stage 1 budget, stated in #959",
+        "date": "2026-11-30",
         "example_days": [
           30
         ]
@@ -36,7 +39,7 @@
   "cpu": {
     "run": {
       "label": "corpus-v1, 30 Nov",
-      "machine": "TSAI's job machine, Linux (WSL2)",
+      "machine": "TSAI's job machine",
       "dir": "teams/01-data-a/jobs/results/2026-11-19-first-training",
       "pipeline_manifest": "pipeline_manifest.json",
       "shards_summary": "shards_summary.json",
@@ -62,6 +65,7 @@
         "cores": 1,
         "machine": "Apple M4, 10 cores",
         "source": "#898, teams/01-data-a/jobs/2026-11-28-d2-b3-sample-1pct/README.md (hash-only overlap 0.9 s on the 1% slice; the run's summary files were not committed)",
+        "date": "2026-11-28",
         "caveats": "the finding pass only, measured on the 1% slice; corpus-v1 found its exact copies inside MinHash (rule H1), not with this pass. The hash itself is computed inside clean; on the 1% slice its added time was within run-to-run noise (#898)."
       },
       {
@@ -92,6 +96,7 @@
         "cores": 12,
         "machine": "Apple M3 Pro, 12 cores (6 performance + 6 efficiency)",
         "source": "#1010, teams/01-data-a/jobs/logs/2026-11-29-b5-shard-writer-twice-mac/README.md (mean wall of runs 1 and 2: 114.4 s, 119.0 s; --workers 12, RAYON_NUM_THREADS=1)",
+        "date": "2026-11-29",
         "caveats": "per core of 12, about 10.5 busy; not measured on Linux. corpus-v1's shard stage ran one writer on the tokenizer's own threads (12,798.5 s for 3.65B tokens), a per-writer time, not a per-core one, so its rate is not used here (finding 11)."
       }
     ],
@@ -112,6 +117,7 @@
     "download": {
       "stored_bytes": 11370000000000,
       "source": "#959 draft, dataset_list.csv: stored_bytes of the 35 counted rows with a size (same at 43854e40 and a09850ca)",
+      "date": "2026-11-30",
       "text_bytes": 24430000000000,
       "text_source": "#959 dataset_list.csv text_bytes of the same 35 rows",
       "unsized_tokens": 1900000000000,
@@ -124,7 +130,7 @@
     }
   },
   "gpu": {
-    "_comment": "GPU types and prices per TSAI, 29 Nov: H100 80GB and B200, bf16, on-demand and spot, any public source, with the URL and the date next to each price. Prices are per GPU-hour.",
+    "_comment": "GPU types and prices per TSAI, 29 Nov: H100 80GB and B200, bf16, on-demand and spot, any public source, with the URL and the date next to each price. Prices here are the per-GPU-hour medians the trackers publish; the report states them only per node (node.gpus x price), as TSAI asked on #1050.",
     "prices": [
       {
         "gpu": "H100 80GB",
@@ -168,7 +174,8 @@
     "restart": {
       "unplanned_node_hours": 0.117,
       "planned_node_hours": 0.026,
-      "source": "docs/restart_cost_lab5.md section 2 (#900): unplanned = half the measured 671 s commit spacing + MTTR + restore; planned = finish step + save + MTTR + restore; 1 node, dry run 2's 2,081 MiB checkpoint"
+      "source": "docs/restart_cost_lab5.md section 2 (#900): unplanned = half the measured 671 s commit spacing + MTTR + restore; planned = finish step + save + MTTR + restore; 1 node, dry run 2's 2,081 MiB checkpoint",
+      "date": "2026-11-28"
     }
   }
 }
