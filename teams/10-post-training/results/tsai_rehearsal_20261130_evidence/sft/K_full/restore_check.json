@@ -1,0 +1,14 @@
+{
+ "arm_dir": "K_full",
+ "device": "cuda",
+ "model_safetensors_sha256": "c6f3b657d701b97fe0b347fb45df5b9129ee999bf81f9a4408167da8ec1c1fce",
+ "nll_nats": 37140.6220703125,
+ "pass": true,
+ "saved_state_sha256": "3993aca31e29efee6c5e1173e6644c6f46d2949f12f06e962ce283bf21a407b8",
+ "sha256sums_bad": [],
+ "split_file_sha256": "578fd9f226eac960a6b5663ec625e916d8df793ee2e548ba50b693323dde98ed",
+ "state_equal": true,
+ "state_sha256": "3993aca31e29efee6c5e1173e6644c6f46d2949f12f06e962ce283bf21a407b8",
+ "target_tokens": 15921,
+ "token_budget": 8192
+}

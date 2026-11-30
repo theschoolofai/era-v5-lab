@@ -1,0 +1,39 @@
+{
+  "docs": [
+    {
+      "file": "code-adjacent/docs.parquet",
+      "sha256": "be2cf58ea757650da23d6680b530b14e047dad0f8940537def059b55acf1736b"
+    },
+    {
+      "file": "english/docs.parquet",
+      "sha256": "934e9cdb15980e26cdfd738f760cb763990d6095a13fd93a74be1025e1f8ecfb"
+    },
+    {
+      "file": "math/docs.parquet",
+      "sha256": "3ebc5478acfbf5643604af63f68685747e9d8eeeb0c490dc2cc7fbb9abfe93f6"
+    },
+    {
+      "file": "science/docs.parquet",
+      "sha256": "dce65a713087fa49c7bf69545bdbfe3ddc86dac9ea8c7b39d62532b21e557446"
+    }
+  ],
+  "held_out_docs": 6067,
+  "train_parts": 48,
+  "train_docs": 1430307,
+  "exact": {
+    "text_hits": [],
+    "doc_id_hits": []
+  },
+  "dedup_files": {
+    "dedup_groups.csv": "76ad65d046dc4c534a2c1f9dd0bddd4f09034116e9a498a734597aa6f9cca270",
+    "remove_list.csv": "4d4ea3893fa9b646f95e9c51cbe227bc304a5dc8f74ae7fd2ab4e2c6f72ed871"
+  },
+  "near_copies": {
+    "docs": 0,
+    "per_pack": {},
+    "train_copies": 0,
+    "all_on_remove_list": true,
+    "list": []
+  },
+  "seconds": 11.1
+}

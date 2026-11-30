@@ -5,6 +5,12 @@ TSAI's task 1 asks, besides the size, memory, speed and quality per bit-width: *
 layer at Q8_0 (`scripts/quantize_eval.py`, `docs/bitwidth_proposal.md`). This folder measures what each part costs and
 buys on a public MoE, OLMoE-1B-7B, and gives the sizes of the same variants on our dry run 2 shape.
 
+**The router result:** inside Team 12's Q4_K_M file a Q8_0 router is not measurable in KL (0.01677 against 0.01674,
+s.e. 0.0002) and a Q4_0 router adds 19% (0.0200), while in PyTorch a Q8_0 router already changes the experts chosen
+for 3.1% of tokens in layer 0 and 6.6% over all layers. Keeping it at F32 costs 5.9 MiB more than Q8_0 on OLMoE (0.15%
+of the 4,042 MiB file) and 0.18 MiB on our dry run 2 shape (0.09% of 205.5 MiB). These KLs are OLMoE's, measured
+against its bf16 weights as a proxy: our model, quantized with these mixed parts, is not measured.
+
 **In one minute** (OLMoE-1B-7B, KL against the bf16 model at 4k context in llama.cpp b11669, six packs; the base mix is
 Q4_K_M, the 4-bit format in Team 12's ladder)
 
@@ -87,7 +93,9 @@ not measured.
 | g12+router-q8_0 | 4042.1 | Q8_0 | Q4_K | Q4_K/Q6_K | Q4_K/Q6_K | 0.01677 (0.00021) | 94.21% | en-fineweb-edu |
 | g12+router-q4_0 | 4042.1 | Q8_0 | Q4_K | Q4_K/Q6_K | Q4_K/Q6_K | 0.01995 (0.00023) | 93.69% | en-fineweb-edu |
 
-The router variants keep F32 storage, so their size is the base file's.
+The router variants keep F32 storage, so their size is the base file's. The table is the output of
+`python parts_llamacpp.py table results/kl_olmoe.json` (78 runs: 13 variants on 6 packs), sha256 `235c1a1239d39c2f`
+(of the 16 lines it prints), from `results/kl_olmoe.json` at sha256 `37bfd15f0238863a`.
 
 Per pack: `attn-q8_0` is the lowest of the Q4_K-based variants on all six packs (27 to 46% below `g12`), `out-q4_K` the
 highest of the one-part changes after `pure-q4_K` on all six (`g12+router-q4_0` is higher on four), `g12` below
@@ -162,7 +170,7 @@ Python with gguf-py and torch (transformers 5.x for `router_emul.py`):
 python parts_llamacpp.py quantize --bin $B --bf16 $M --work <work>
 python parts_llamacpp.py router --work <work> --from bf16=$M g12=<work>/<name>-g12.gguf
 python parts_llamacpp.py kl --bin $B --bf16 $M --work <work> --texts <texts> --ctx 4096 --chunks 4 --out results/kl_olmoe.json
-python parts_llamacpp.py table results/kl_olmoe.json
+python parts_llamacpp.py table results/kl_olmoe.json | shasum -a 256   # 235c1a1239d39c2f... (section 1)
 python parts_llamacpp.py quantize --bin $B --bf16 <stand-in bf16 GGUF> --work <work2>   # -> variants.json, copied to
 #   results/variants_t2_standin.json; the stand-in: make_random_checkpoint.py --d-model 512 --n-layer 8 --n-head 8
 #   --n-kv-head 2 --d-ff 768 --n-expert 16 --n-shared 1 --top-k 2 --seq-len 2048 --pos-dim 32 --std 0.05

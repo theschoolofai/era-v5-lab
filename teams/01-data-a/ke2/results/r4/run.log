@@ -1,0 +1,8 @@
+person well-known: 2000 returned, 1987 kept, 11 items dropped (bracketed label or crime description)
+person less-known: 2000 returned, 1986 kept, 12 items dropped (bracketed label or crime description)
+place well-known: 2000 returned, 1998 kept, 2 items dropped (bracketed label or crime description)
+place less-known: 2000 returned, 1985 kept, 6 items dropped (bracketed label or crime description)
+organisation well-known: 2000 returned, 1988 kept, 1 items dropped (bracketed label or crime description)
+organisation less-known: 2000 returned, 1965 kept, 16 items dropped (bracketed label or crime description)
+11,843 names -> out/ke2_r4_run1
+real 52 s (the committed run, 2026-11-30 07:35 UTC); the runs at 07:35 and 07:36 UTC gave a byte-identical csv and drop log; no run differed

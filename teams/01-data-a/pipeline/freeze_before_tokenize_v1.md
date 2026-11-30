@@ -20,7 +20,7 @@ the pack table from the job's own `run.json`, so it cannot pass on other files t
 | **1. Tokenizer hash** | p1536, `tokenizer.json` sha256 `e6b93a93…a64b` | `shards/shard_writer.py` and `jobs/…/prepare_run.py` (`TOKENIZER_SHA256`); G3 `release/SHA256SUMS` and `special_slots.json`; KE2 `src/ke2/config.py` (`FROZEN_TOKENIZER_SHA256`) and each of KE2's four byte tables | every shard redone (every id), and KE2's tables rebuilt |
 | **2. Dictionary** (the unit list) | 131,072 ids (0..131,071, no gap), 130,460 merges, 356 added tokens, eos `<\|endoftext\|>` 130,822; `unit_list_sha256` `57fa7e9b…` | shard writer (`VOCAB`, `EOS_ID`); G3 `special_slots.json` (ids and strings, `vocab_size`, `special_count`, `roles.eos`), `generation_config.json`; KE2 byte-table manifest (`vocab_size`, `special_ids`, a row per id) | every shard redone; KE2's per-id byte rows rebuilt |
 | **3. Pack table rows** | per pack: language, script, domain, lane (one of the six lanes) | the job's pack table (`prepare_run.py` builds it from `approved_inputs.json`) | that pack's manifests rewritten (a manifest never changes after it is written, so in practice that pack's shards redone) |
-| **4. Licence rows** | per pack: `license`, `license_source`, `licence_usable` true; one licence source, `licence_table.md@ecb9a27d… (Stage 0)` | `approved_inputs.json` and the job's pack table | that pack's manifests rewritten (as row 3) |
+| **4. Licence rows** | per pack: `license`, `license_source`, `licence_usable` true; one licence source, `licence_table.md@ecb9a27d… (Stage 0)` | `approved_inputs.json`, the job's pack table and `shards/pack_table.json` (the same licence-table commit; TSAI, 30 Nov) | that pack's manifests rewritten (as row 3) |
 | **5. Mix** | what a mix *reads*: each pack's lane (row 3), the split map (train → train, heldout → validation), the validation slice (fraction 1.0, seed 20261101), a real tokenizer and a named `dataset_version` in the job's shard stage | `shard_writer.SHARD_SPLIT`; `approved_inputs.json` `split_policy`; the job's `run.json` | only if a lane, the split map or the slice changes. **Lane weights and repeats are not frozen:** they are applied at read time from the manifests (`pack_id`, `capability_lane`, `split`, `token_count`), so a new mix needs no new shards |
 
 "Dictionary" is read here as the tokenizer's unit list. KE2's per-id byte tables are built from that list, so the same
@@ -76,12 +76,14 @@ failure at the first step costs a second; a failure found only after the full ru
 
 ## Findings
 
-- **The repository's default pack table and `approved_inputs.json` cite different commits of the licence table.**
-  `shards/pack_table.json` (#966) gives every pack `licence_table.md@1ee65d5c… (Stage 0)`; `approved_inputs.json` and
-  the job's pack table give `@ecb9a27d…`. The licence values are the same in all 38 packs. The corpus-v1 job uses its
-  own table, so its manifests are not affected; a run given the repository default would write the other commit into
-  every manifest (`runs_summary.json`: item 4 fails for all 38 packs). Both pins are to be aligned in one separate PR
-  (TSAI and the lead, #1029).
+- **The repository's default pack table and `approved_inputs.json` cited different commits of the licence table**
+  (found by this gate): `shards/pack_table.json` (#966) gave every pack `licence_table.md@1ee65d5c… (Stage 0)`,
+  `approved_inputs.json` and the job's pack table `@ecb9a27d…`; the licence values were the same in all 38 packs.
+  **TSAI's ruling (30 Nov):** corpus-v1 keeps `@ecb9a27d`, because that is what its run used and its manifests must not
+  change; from corpus-v2 on, `approved_inputs.json` and `pack_table.json` both pin the same commit, the latest
+  `licence_table.md` on main when the v2 job request is written; `freeze_check.py` fails if the two pins differ. Done
+  in the follow-up PR: item 4 fails when `shards/pack_table.json` cites another licence-table commit than
+  `approved_inputs.json`, and `shards/pack_table.json` is back on `@ecb9a27d`.
 - **The committed example shard is from before the freeze** (C3, no licence), as above. It is an example of the format,
   not training data, but a reader should not take its manifest as current.
 
@@ -96,4 +98,5 @@ failure at the first step costs a second; a failure found only after the full ru
 
 - How the loader applies weights at read time (design task 4, mixing): this note relies on the manifests carrying
   `pack_id`, `capability_lane`, `split` and `token_count`, which they do.
-- Corpus-v1's own shards: `freeze_check --manifests` is the check to run on them when TSAI's job returns them.
+- Corpus-v1's own shards: checked on 30 Nov from TSAI's upload (`jobs/logs/2026-11-30-d3-corpus-v1/`): PASS, 110 of 110
+  manifest checks over the 33 staged packs (66 of 66 parts written, all 103 manifests on the freeze).

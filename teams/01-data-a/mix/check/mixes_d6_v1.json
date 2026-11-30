@@ -1,0 +1,18 @@
+{
+  "source": "sourav-dhar/era-v5-lab @ fe4fc01a3e, teams/01-data-a/mix/weights/*.yaml (PR theschoolofai/era-v5-lab#1046)",
+  "lanes": ["english", "code", "code-adjacent", "math", "science", "indic"],
+  "arms": {
+    "B0":     {"english": 0.500, "code": 0.220, "code-adjacent": 0.050, "math": 0.080, "science": 0.070, "indic": 0.080},
+    "Cup":    {"english": 0.343, "code": 0.440, "code-adjacent": 0.034, "math": 0.055, "science": 0.048, "indic": 0.080},
+    "Mup":    {"english": 0.453, "code": 0.199, "code-adjacent": 0.045, "math": 0.160, "science": 0.063, "indic": 0.080},
+    "Sup":    {"english": 0.459, "code": 0.202, "code-adjacent": 0.046, "math": 0.073, "science": 0.140, "indic": 0.080},
+    "Aup":    {"english": 0.472, "code": 0.207, "code-adjacent": 0.100, "math": 0.075, "science": 0.066, "indic": 0.080},
+    "Eup":    {"english": 0.651, "code": 0.141, "code-adjacent": 0.032, "math": 0.051, "science": 0.045, "indic": 0.080},
+    "Cdn":    {"english": 0.520, "code": 0.100, "code-adjacent": 0.080, "math": 0.120, "science": 0.100, "indic": 0.080},
+    "E30C42": {"english": 0.300, "code": 0.420, "code-adjacent": 0.050, "math": 0.080, "science": 0.070, "indic": 0.080}
+  },
+  "W1": {"english": 0.335, "code": 0.292, "code-adjacent": 0.100, "math": 0.148, "science": 0.045, "indic": 0.080},
+  "seeds": [1234, 1235],
+  "objective": {"english": "h1:en", "code": "h1:code", "math": "h1:math", "science": "h1:sci", "code-adjacent": "h2:code-adjacent"},
+  "search": {"fixed": {"indic": 0.08}, "floor": 0.02, "caps": {"math": 0.20, "english": 0.70}, "bounds": "range of weights tried by the 8 arms"}
+}

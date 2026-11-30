@@ -1,0 +1,4 @@
+M,d,h,recipe,act_scale,weight_scale,outlier_channels,outlier_scale,rel_error_Y,kind,design,seed
+64,128,128,tensorwise,tensor,tensor,1,50.0,0.035933222621679306,simulated,smoke,1234
+64,128,128,rowwise,row,row,1,50.0,0.027675388380885124,simulated,smoke,1234
+64,128,128,blockwise_1x128_128x128,tile,block,1,50.0,0.02596917748451233,simulated,smoke,1234

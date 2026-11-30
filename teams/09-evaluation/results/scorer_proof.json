@@ -1,0 +1,98 @@
+{
+  "what": "held-out bpb on the same checkpoint: trainer evaluate() vs an independent implementation",
+  "run": {
+    "run_id": "out3",
+    "trainer_step": 10
+  },
+  "step": 10,
+  "trainer": {
+    "bpb": 2.327381756176727,
+    "nll_nats": 6090787.219660997,
+    "utf8_bytes": 3775551,
+    "scored_tokens": 549042
+  },
+  "independent": {
+    "nll_nats": 6090787.232093811,
+    "scored_tokens": 549042,
+    "raw_utf8_bytes": 3775551,
+    "bpb": 2.327381760927493,
+    "slice_bpb": {
+      "as": 2.054765669584,
+      "bn": 1.959363146025,
+      "code": 3.64330236774,
+      "en": 3.203267807381,
+      "gu": 2.136804005737,
+      "hi": 1.966352695767,
+      "kn": 1.909568854461,
+      "math": 4.004605820516,
+      "ml": 1.655756544808,
+      "mr": 1.827616884824,
+      "or": 1.888282042738,
+      "pa": 2.169173911697,
+      "sci": 2.959461413498,
+      "ta": 1.614649799437,
+      "te": 1.887349264755
+    },
+    "groups": {
+      "val/groups/code_bpb": 3.64330236774,
+      "val/groups/english_bpb": 3.203267807381,
+      "val/groups/indic_mean_bpb": 1.915425710894,
+      "val/three_group_bpb": 2.920665295338
+    },
+    "documents": 1059,
+    "documents_not_nfc": 0,
+    "checkpoint_sha256": "1c8e8a738a5b7265dfd33d562ff3191babdacf7564a010d2306f9f4beebcc1c6",
+    "checkpoint_step": 10
+  },
+  "relative_difference": 2.0412491376656645e-09,
+  "tolerance": 1e-06,
+  "match": true,
+  "groups": {
+    "val/three_group_bpb": {
+      "trainer": 2.9206652818787924,
+      "independent": 2.920665295338,
+      "abs_difference": 1.3459207526267392e-08,
+      "tolerance": 0.002,
+      "match": true
+    },
+    "val/groups/code_bpb": {
+      "trainer": 3.643302348752801,
+      "independent": 3.64330236774,
+      "abs_difference": 1.898719892423628e-08,
+      "tolerance": 0.002,
+      "match": true
+    },
+    "val/groups/indic_mean_bpb": {
+      "trainer": 1.915425708056071,
+      "independent": 1.915425710894,
+      "abs_difference": 2.837929002907913e-09,
+      "tolerance": 0.002,
+      "match": true
+    }
+  },
+  "groups_match": true,
+  "pooled_abs_difference": 4.750766002814544e-09,
+  "pooled_tolerance": 0.001,
+  "checkpoint": {
+    "sha256": "1c8e8a738a5b7265dfd33d562ff3191babdacf7564a010d2306f9f4beebcc1c6",
+    "step": 10,
+    "trainer_step": 10,
+    "step_match": true,
+    "trainer_final_model_sha256": "8cbaa0991e35c1204663f9021616f7f6bef3666b203ceae49797ac4f2813a75e",
+    "note": "final_model_sha256 is the trainer's own post-run digest; checkpoint.sha256 is this file. They are different objects and are recorded side by side, not compared."
+  },
+  "nfc": {
+    "documents": 1059,
+    "documents_not_nfc": 0,
+    "note": "the raw-byte denominator assumes stored NFC text; this counts violations"
+  },
+  "provenance": {
+    "repo_commit": "c20f9dafec277905b00a54a7657ae06445048c34",
+    "command": "teams/09-evaluation/harness_lab/verify_bpb_scorer.py --run <out3> --config <value> --tokenizer <tokenizer.json> --table <value>",
+    "config_sha256": "46f2f8bfcefa54138e6c0728504ec3e4ae285d978a2f6a8cfe1ccaacc2815dd7",
+    "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+    "table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+    "heldout_sha256": "21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb",
+    "heldout_sources_sha256": "95585a25bdccb077130432d49b6427c5ff5f756d5b43b9c7033803326f65e0d6"
+  }
+}

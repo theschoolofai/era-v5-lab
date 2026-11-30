@@ -1,0 +1,253 @@
+{
+ "contract": {
+  "check": {
+   "1": {
+    "pass": true,
+    "problems": []
+   },
+   "2": {
+    "pass": true,
+    "problems": []
+   },
+   "4": {
+    "pass": true,
+    "problems": []
+   }
+  },
+  "cli": {
+   "exit": 0,
+   "pass": true,
+   "problems": []
+  },
+  "pass": true
+ },
+ "environment": {
+  "always_on": [
+   {
+    "name": "indic",
+    "packs": [
+     "ind-bn-fw2",
+     "ind-bn-sangraha-v",
+     "ind-gu-fw2",
+     "ind-hi-fw2",
+     "ind-hi-hplt",
+     "ind-hi-indiccorp",
+     "ind-hi-sangraha-v",
+     "ind-kn-fw2",
+     "ind-kn-sangraha-v",
+     "ind-mr-fw2",
+     "ind-mr-sangraha-v",
+     "ind-sa-fw2",
+     "ind-ta-sangraha-v",
+     "ind-te-fw2",
+     "ind-te-sangraha-v"
+    ],
+    "select": {
+     "lane": "indic"
+    },
+    "share": 0.08
+   }
+  ],
+  "byte_table": {
+   "name": "raw_table_P32.npz",
+   "sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0"
+  },
+  "config": "/private/var/folders/0g/k0n2dzrj0j7g1lm825hzf82r0000gn/T/g6-w5-review.5uYou4/teams/06-performance/configs/mixture/stage1_placeholder.yaml",
+  "config_file_sha256": "8e8ce2d4f6b3cc499e14095d2d67cad2e35cd76a4c4e92784764f1ef3d6e481f",
+  "config_sha256": "1c1f2387fc1823b8a26abbef34bd6cd6e39cc2d7fcdf2d06fde37349a3475ffa",
+  "date": "2026-11-29 14:20:00 +0530",
+  "git_dirty_files": 4,
+  "git_head": "adb14dc784f8de05f7181963b434072807d22b1d",
+  "manifest": "c57c0a4f329348c1dd00e5061ac59975192eb6e3b85dd59ed2b3bf8f695bf821",
+  "notes": [
+   "always_on indic: pack ind-hi-sangraha-s matches but is not in the split; not read",
+   "always_on indic: pack ind-kn-sangraha-s matches but is not in the split; not read",
+   "always_on indic: pack ind-ml-fw2 matches but is not in the split; not read",
+   "always_on indic: pack ind-or-fw2 matches but is not in the split; not read",
+   "always_on indic: pack ind-ta-fw2 matches but is not in the split; not read",
+   "always_on indic: pack ind-ta-sangraha-s matches but is not in the split; not read",
+   "always_on indic: pack ind-te-sangraha-s matches but is not in the split; not read"
+  ],
+  "numpy": "1.26.4",
+  "packing": {
+   "always_on": {
+    "max_wait_batches": 2,
+    "max_windows": 256,
+    "min_windows": 64,
+    "span_batches": [
+     2.0,
+     8.0
+    ]
+   },
+   "pool": 16
+  },
+  "packs_read": 31,
+  "platform": "macOS-27.0.1-arm64-arm-64bit",
+  "python": "3.11.18",
+  "sources_file": {
+   "name": "approved_inputs.json",
+   "sha256": "1e23375b6b84ac84ffff05bf017e735ea7877b4761d301ad131c75e46385adfb"
+  },
+  "stages": [
+   {
+    "from_batch": 0,
+    "rows": 32,
+    "seq_len": 4096
+   }
+  ],
+  "torch": "2.15.0",
+  "weights_file": {
+   "name": "weights_equal.yaml",
+   "sha256": "f53db50bf9eaea0875bbb88711436685b6759a3d5837c91e589379a52f10beba"
+  }
+ },
+ "pass": true,
+ "resume": {
+  "A": {
+   "batch_sha256": [
+    "c7be78fb55a34da5423313e2fb049ef1482e299be7b6d4eac24f7b540dbfc084",
+    "57c81806eddcb50da586a5da5cb24101acfee7707510c4c57fce07d632c1f542",
+    "09e58ebb829f396cea0a67ad323448de641b0345c13cdc7abe5149ea98d658e2",
+    "63fe156423d4dcaa0dfc26d5a0efe6b046cc5f0cef50df6d117a092c72d15f9b",
+    "de8a9b800db2759795601c2e93197e24abf2170de00d90c420a786e32b2acd66",
+    "371684722887b7513cf03b42ec22b06f1a7b29da53aa9db1853f021a8dd2d036",
+    "0628acfd1b8343e66d78d6b65130397b09521c2e1041a002e5c491007168ddea",
+    "ba39e23d6f054efadc5beae531481741c4799fe0b22b54a7bb6116e51180021d",
+    "8d096a1b2333b8c783a9d075fe40e5e378da367848b4b09be52e70e854cab3fa",
+    "f7bd6a484cd3c5031af736f727c2019d754d196d55b48c405d53c60f2e8794a0",
+    "f3f359c760f055353c220899f2e47ff276661276aa7914e0ed35eddf75666ac1",
+    "f6d9140d1c44d96b8ca5efd4524a2c3540c69378d50068ed25e19bc9f0efe0b2",
+    "80a6a4d9ec6e8436d1bfa26d064a132dbf92b3df11d4fc5d5112a96bd5480fba",
+    "6ad3c5a658bac954a1cbb0a621caf96d5ff3ddbec54079e3b962217dbd5192db",
+    "2224631dfb34fd199ed21233752abbc0438a8b74b8484b3bd52d3c22b874d327",
+    "907e2bddba206f377c6dcd81813503d5e7ad6c73e3988b872fc01cb271b909ef",
+    "67f8631f90bbb562c987db2f089bc91b4ac2d5dd29483362fe80ab099f583cf8",
+    "ebd013fa7ed175c82374eee19035caa2c4809bff89065998f7efd88313585f85",
+    "b3bd9bd4f50b38afb5303a618fa66f22997c5ad52e7c9a7931771c47d270f074",
+    "d8ea620f48809e6128e4474557af0db06aca0b3bfe932b3410f967326becdbe0",
+    "1189832e6bbec96a27d53933e2c0152fd345d3111df13d5dd83cdb217bf62753",
+    "bb7b4bc59bc89055de8c0c9b4a239937d8607e2dc9f4705e58868bdc31618265",
+    "9ce4ae572be55f656714c5ede20c427b64ec9bdb532ac0981dde56fcc4aa8ca5",
+    "4c284f4a56b6688da93dffea752057f3377265299b1fa3dd6e30a15c2fb8c0c7",
+    "b7aa37f16ceb6e254826698dd44e75e6af07f67f0bf43826495353e595ab4c28",
+    "10f0242f53c5a8dcdf87b2b2f83b69ad48f3d0aca9165c42d06ae9f17ea2583d",
+    "4c37229d8f0bf30b8362e9b2ef4d767eddbdba9950d4006c4c56bf783e7f36dd",
+    "5dee7c86c9d781f97d67652a1d0e64aee1487bf1a887e03e70445f46f4430f36",
+    "18f15a2ec08d095cb6b09a36e8479b8c2a300e901b165a47f37e8c179a999115",
+    "c2fd9a2725929e851a4e8ed08d35ba9334dc4e8c69a8cd858216bacf76724d21",
+    "b28f917e9884494bffefa01a27748285379487bcd3a82502dd14e3f5b41cd756",
+    "47bbcd37542ffd969dc6f5ec36cc4b476f164544a96c517d561f37899b28e00c",
+    "bf9aef998539dc13f159412322d03a6b6c9e5132a17c71a6c42a95747df35c4e",
+    "f247de49980c842929d1f4cee2d9c30893772ae4665c400cfc3a5f325fce0001",
+    "255ff2a01c5949acfb4c733f9560f03ad325644882b1ede58ef3349b540826ce",
+    "710d1601e1d4cd27895d0c3a1f3d85d5b51a0d466bcc77a5bee65d139e1b9a73",
+    "48aae9cc32bf9eba93199f5580fef101a80f9319890c9c378df339d46679e7d9",
+    "f5f871ba8ba5f3caa81dccb2b3d1c3586194d3096ac3197ff768054262b6a69c",
+    "629eba47817ba09ca1b3554dfaadc6789dd4c1c5153e956d9aa76cae84b20d92",
+    "ff2cc33b9e990c788b2080e61f23f49e90f6f26005c5e6eed89fe521f0b00ac3"
+   ],
+   "batches": 40,
+   "digests": [
+    "b25d6ef8373a91d6863db9c5ff8e452e28fdb89d6b19174ae35e962ebd11c170",
+    "1f18a4a923bc617f3af52b239805bf27fa1786e212b405ac9b73c8a34d361024",
+    "577b784fcfa021f28c0f0b7cbe9da1ae40b52cd1a5957fee058e63968527cdb5",
+    "63e2d01b61cc391aec7c5e6e8de2686fe92092e2f8b356c7c95c6a8fc2899b5f",
+    "fb4f283b8bcf54eff4f91f32bb5d93204c6b7aaf370229d9abd862fff5799076",
+    "190901d51e20761dfba754409132b2ff493781087230e81aea363ac771aa72ae",
+    "07777e4ca9bd1047838d698efbed473ee954baf2df91c0cc190355cd29e2c626",
+    "527436d133d61e64cf40272b0d26c3e18392e03c32e63ed985567500cd978130",
+    "cdcf1c3698f68ff5fd6eba200e19ed1402e0d1b0fe5060a5c68d0c96993cbc0c",
+    "5fe78ae12c4eb7e8a305a3750932260e66e196e99e6e738ba5190fee515fdb4c",
+    "41834974dc318b47203e827a398cc09899d33df8ff71598b26911fbfc5db13cc",
+    "0cea43ba105f327ef9fdc570ab60d5fe86dc3120a85a539e91c9bbb494d096b8",
+    "6d925d9b2f00dfdd74731861283e24a821071465ec7245d0fef9fdd89820355a",
+    "ed4208b0443de57685cea3735bf25852ec1ba51be0d46494880d4ea7cc79c59e",
+    "e5fb0ecd055bc3a8bd6864c82f9dfb04805149c554d8b040120cf6b1839eb9a1",
+    "fdd2e69d498a7f4782ed01f63a64800edf3f4c4b85c330cfdbae2d2014b6bc16",
+    "d80684564b75ff723ea8944c421fd02804f3c54f63257aea454abb42f377f5d4",
+    "b616b0b3dc46474ba2da40ccfaa3029328081babc12911987cf458aa398b891c",
+    "140d94d6dfc2e85e568b7476044a0b15a886ad6a82a2175fc30affefda82922e",
+    "ed991e9445f28d746ea985cfe4fd462a2080dd417aa8f4b55503bc7d535b1b4d",
+    "af979ebd738b6d3bb37b29a3ef1d8c2976209095c7d08adf90e067754192cb5d",
+    "d3a66c9cdc94e55ac9f1ed65c51617cbe933e24e2b9993f49de9bfb2cc771ca5",
+    "ee38ae9c7fce7079ad9b4ff11990a0f5b60a08bcb8eb1ac14e16e0246f4fde73",
+    "616a06886908b39eb200d44e246030ef39278af1701a8a3dffd0cbd59ae82d42",
+    "7ee59bda20677dc2ee23896ca6276d08311b8ac81c5169a9565ebbf1b80777ea",
+    "6cc9c391b7aae56c2802db82accaa2322f43ed41e663f67fca116e83d2440800",
+    "0a9c1a7796e6355a834a7cbde28cb055db9281633114af6feefbf6b112f5f24b",
+    "667d5f46a8abfb834dd8b92435cf2a20e6989a8081f9c85a5c9517caaffbc797",
+    "e9f0643cd154f87947d3c2322d25f0ad003166ca782dfa3aee089acb5c2ee167",
+    "7dfca6ab14f9599a28eb4cacd3226c917a92b1917080db92e6aeaf378f0901b2",
+    "146dfc04a0204137928bc1352e11de3bc37c7568d6a0811eb5e1201e3227ad2d",
+    "f563ef1787bcf2eecf9a02962773f8068d69e3b5eb7d894cb2dfeab93067591b",
+    "69f005a0cd38f808060643e9a23249c798a2a13c763f92614f1ae46a9ef86ba5",
+    "bf46cbbb7d1edeab30ced34d1aa4d9118e9651dccdea0f545c5a4738a9b93aa8",
+    "4fe87cc84dab6e4cb4773d50971070329ff64103e1235c05fc8701e296d865e3",
+    "223c4a30f21b1dcda78a5adad6060d1632e025b1de630e73244282fea6885628",
+    "87509c9b8a0568418629de035d437b635b23ef388c1caf445679d47f99f411e8",
+    "2adfabf0ac913364c7f7f643138e5e6544dce3a7e379a4579a349d173214a82b",
+    "1a536661a89eb262b50c4f98dcbb72909c42cef84fe421ef912fb21f5db845ad",
+    "3978abbc5f47d47a3d86cfa3d8603752bcd99f54dac31308dc065268f9054805"
+   ],
+   "world": 1
+  },
+  "B": {
+   "first_diff": null,
+   "pass": true,
+   "saved_at": 25
+  },
+  "C_2_to_4": {
+   "first_diff": null,
+   "pass": true,
+   "saved_at": 25,
+   "states_identical_across_ranks": true
+  },
+  "C_4_to_2": {
+   "first_diff": null,
+   "pass": true,
+   "saved_at": 25,
+   "states_identical_across_ranks": true
+  },
+  "pass": true
+ },
+ "seconds": 15.6,
+ "shard_root": "/Users/siva/Downloads/g6-w5-review-results/synthetic-shards",
+ "shares": {
+  "always_on": {
+   "indic": {
+    "mean_error_points": 0.00028,
+    "target": 0.08,
+    "worst_error_per_batch_points": 0.1563
+   }
+  },
+  "batches": 40,
+  "fill": 0.99311,
+  "lane_share_over_run": {
+   "code": 0.183884,
+   "code-adjacent": 0.183793,
+   "english": 0.184199,
+   "indic": 0.080003,
+   "math": 0.184311,
+   "science": 0.18381
+  },
+  "lane_target_share": {
+   "code": 0.184,
+   "code-adjacent": 0.184,
+   "english": 0.184,
+   "indic": 0.08,
+   "math": 0.184,
+   "science": 0.184
+  },
+  "pack_worst_deviation_windows": 0.879,
+  "pass": true,
+  "tolerance": "each always-on entry within 0.25 points of its share in every batch; each pack within (pool + max_windows + 1) x loader tokens of its share of the tokens read"
+ },
+ "synthetic": {
+  "approved_inputs_sha256": "1e23375b6b84ac84ffff05bf017e735ea7877b4761d301ad131c75e46385adfb",
+  "packs": 38,
+  "seed": 0,
+  "shards": 76,
+  "tokens": 22919442,
+  "tokens_per_pack": 600000
+ }
+}

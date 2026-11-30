@@ -1,0 +1,889 @@
+{
+ "all_fail": 105,
+ "all_pass": 0,
+ "gpu_total_gb": 22.03,
+ "gpu_used_gb": 5.97,
+ "histogram": {
+  "0": 105,
+  "1": 48,
+  "2": 21,
+  "3": 11,
+  "4": 3,
+  "5": 1,
+  "6": 3,
+  "7": 0,
+  "8": 0
+ },
+ "k": 8,
+ "mean_tokens": 97.2,
+ "min_mixed": 8,
+ "mixed": 87,
+ "mixed_ids": [
+  "gsm-3",
+  "gsm-4",
+  "gsm-5",
+  "gsm-7",
+  "gsm-11",
+  "gsm-17",
+  "gsm-22",
+  "gsm-24",
+  "gsm-31",
+  "gsm-32",
+  "gsm-33",
+  "gsm-35",
+  "gsm-38",
+  "gsm-39",
+  "gsm-40",
+  "gsm-45",
+  "gsm-46",
+  "gsm-47",
+  "gsm-51",
+  "gsm-52",
+  "gsm-53",
+  "gsm-54",
+  "gsm-56",
+  "gsm-58",
+  "gsm-59",
+  "gsm-60",
+  "gsm-64",
+  "gsm-66",
+  "gsm-67",
+  "gsm-70",
+  "gsm-71",
+  "gsm-74",
+  "gsm-76",
+  "gsm-77",
+  "gsm-78",
+  "gsm-79",
+  "gsm-82",
+  "gsm-83",
+  "gsm-84",
+  "gsm-86",
+  "gsm-89",
+  "gsm-90",
+  "gsm-92",
+  "gsm-93",
+  "gsm-95",
+  "gsm-96",
+  "gsm-98",
+  "gsm-103",
+  "gsm-106",
+  "gsm-107",
+  "gsm-109",
+  "gsm-111",
+  "gsm-112",
+  "gsm-114",
+  "gsm-115",
+  "gsm-116",
+  "gsm-120",
+  "gsm-121",
+  "gsm-124",
+  "gsm-130",
+  "gsm-131",
+  "gsm-132",
+  "gsm-133",
+  "gsm-136",
+  "gsm-140",
+  "gsm-141",
+  "gsm-144",
+  "gsm-145",
+  "gsm-146",
+  "gsm-147",
+  "gsm-151",
+  "gsm-152",
+  "gsm-153",
+  "gsm-155",
+  "gsm-159",
+  "gsm-160",
+  "gsm-162",
+  "gsm-164",
+  "gsm-172",
+  "gsm-174",
+  "gsm-177",
+  "gsm-178",
+  "gsm-181",
+  "gsm-185",
+  "gsm-186",
+  "gsm-190",
+  "gsm-192"
+ ],
+ "n": 192,
+ "pass_rate": 0.1029,
+ "peak_torch_gb": 4.94,
+ "per_task": [
+  {
+   "id": "gsm-0",
+   "passes": 0
+  },
+  {
+   "id": "gsm-1",
+   "passes": 0
+  },
+  {
+   "id": "gsm-2",
+   "passes": 0
+  },
+  {
+   "id": "gsm-3",
+   "passes": 3
+  },
+  {
+   "id": "gsm-4",
+   "passes": 2
+  },
+  {
+   "id": "gsm-5",
+   "passes": 1
+  },
+  {
+   "id": "gsm-6",
+   "passes": 0
+  },
+  {
+   "id": "gsm-7",
+   "passes": 1
+  },
+  {
+   "id": "gsm-8",
+   "passes": 0
+  },
+  {
+   "id": "gsm-9",
+   "passes": 0
+  },
+  {
+   "id": "gsm-10",
+   "passes": 0
+  },
+  {
+   "id": "gsm-11",
+   "passes": 2
+  },
+  {
+   "id": "gsm-12",
+   "passes": 0
+  },
+  {
+   "id": "gsm-13",
+   "passes": 0
+  },
+  {
+   "id": "gsm-15",
+   "passes": 0
+  },
+  {
+   "id": "gsm-16",
+   "passes": 0
+  },
+  {
+   "id": "gsm-17",
+   "passes": 2
+  },
+  {
+   "id": "gsm-18",
+   "passes": 0
+  },
+  {
+   "id": "gsm-19",
+   "passes": 0
+  },
+  {
+   "id": "gsm-20",
+   "passes": 0
+  },
+  {
+   "id": "gsm-21",
+   "passes": 0
+  },
+  {
+   "id": "gsm-22",
+   "passes": 3
+  },
+  {
+   "id": "gsm-23",
+   "passes": 0
+  },
+  {
+   "id": "gsm-24",
+   "passes": 2
+  },
+  {
+   "id": "gsm-25",
+   "passes": 0
+  },
+  {
+   "id": "gsm-26",
+   "passes": 0
+  },
+  {
+   "id": "gsm-27",
+   "passes": 0
+  },
+  {
+   "id": "gsm-28",
+   "passes": 0
+  },
+  {
+   "id": "gsm-29",
+   "passes": 0
+  },
+  {
+   "id": "gsm-30",
+   "passes": 0
+  },
+  {
+   "id": "gsm-31",
+   "passes": 1
+  },
+  {
+   "id": "gsm-32",
+   "passes": 1
+  },
+  {
+   "id": "gsm-33",
+   "passes": 1
+  },
+  {
+   "id": "gsm-34",
+   "passes": 0
+  },
+  {
+   "id": "gsm-35",
+   "passes": 1
+  },
+  {
+   "id": "gsm-36",
+   "passes": 0
+  },
+  {
+   "id": "gsm-37",
+   "passes": 0
+  },
+  {
+   "id": "gsm-38",
+   "passes": 1
+  },
+  {
+   "id": "gsm-39",
+   "passes": 1
+  },
+  {
+   "id": "gsm-40",
+   "passes": 1
+  },
+  {
+   "id": "gsm-41",
+   "passes": 0
+  },
+  {
+   "id": "gsm-42",
+   "passes": 0
+  },
+  {
+   "id": "gsm-43",
+   "passes": 0
+  },
+  {
+   "id": "gsm-44",
+   "passes": 0
+  },
+  {
+   "id": "gsm-45",
+   "passes": 3
+  },
+  {
+   "id": "gsm-46",
+   "passes": 1
+  },
+  {
+   "id": "gsm-47",
+   "passes": 1
+  },
+  {
+   "id": "gsm-48",
+   "passes": 0
+  },
+  {
+   "id": "gsm-49",
+   "passes": 0
+  },
+  {
+   "id": "gsm-50",
+   "passes": 0
+  },
+  {
+   "id": "gsm-51",
+   "passes": 1
+  },
+  {
+   "id": "gsm-52",
+   "passes": 1
+  },
+  {
+   "id": "gsm-53",
+   "passes": 1
+  },
+  {
+   "id": "gsm-54",
+   "passes": 1
+  },
+  {
+   "id": "gsm-55",
+   "passes": 0
+  },
+  {
+   "id": "gsm-56",
+   "passes": 3
+  },
+  {
+   "id": "gsm-58",
+   "passes": 1
+  },
+  {
+   "id": "gsm-59",
+   "passes": 1
+  },
+  {
+   "id": "gsm-60",
+   "passes": 2
+  },
+  {
+   "id": "gsm-61",
+   "passes": 0
+  },
+  {
+   "id": "gsm-62",
+   "passes": 0
+  },
+  {
+   "id": "gsm-63",
+   "passes": 0
+  },
+  {
+   "id": "gsm-64",
+   "passes": 2
+  },
+  {
+   "id": "gsm-65",
+   "passes": 0
+  },
+  {
+   "id": "gsm-66",
+   "passes": 1
+  },
+  {
+   "id": "gsm-67",
+   "passes": 2
+  },
+  {
+   "id": "gsm-68",
+   "passes": 0
+  },
+  {
+   "id": "gsm-69",
+   "passes": 0
+  },
+  {
+   "id": "gsm-70",
+   "passes": 3
+  },
+  {
+   "id": "gsm-71",
+   "passes": 5
+  },
+  {
+   "id": "gsm-72",
+   "passes": 0
+  },
+  {
+   "id": "gsm-73",
+   "passes": 0
+  },
+  {
+   "id": "gsm-74",
+   "passes": 1
+  },
+  {
+   "id": "gsm-75",
+   "passes": 0
+  },
+  {
+   "id": "gsm-76",
+   "passes": 1
+  },
+  {
+   "id": "gsm-77",
+   "passes": 1
+  },
+  {
+   "id": "gsm-78",
+   "passes": 1
+  },
+  {
+   "id": "gsm-79",
+   "passes": 1
+  },
+  {
+   "id": "gsm-81",
+   "passes": 0
+  },
+  {
+   "id": "gsm-82",
+   "passes": 1
+  },
+  {
+   "id": "gsm-83",
+   "passes": 1
+  },
+  {
+   "id": "gsm-84",
+   "passes": 1
+  },
+  {
+   "id": "gsm-85",
+   "passes": 0
+  },
+  {
+   "id": "gsm-86",
+   "passes": 1
+  },
+  {
+   "id": "gsm-87",
+   "passes": 0
+  },
+  {
+   "id": "gsm-88",
+   "passes": 0
+  },
+  {
+   "id": "gsm-89",
+   "passes": 1
+  },
+  {
+   "id": "gsm-90",
+   "passes": 2
+  },
+  {
+   "id": "gsm-91",
+   "passes": 0
+  },
+  {
+   "id": "gsm-92",
+   "passes": 1
+  },
+  {
+   "id": "gsm-93",
+   "passes": 1
+  },
+  {
+   "id": "gsm-94",
+   "passes": 0
+  },
+  {
+   "id": "gsm-95",
+   "passes": 1
+  },
+  {
+   "id": "gsm-96",
+   "passes": 1
+  },
+  {
+   "id": "gsm-97",
+   "passes": 0
+  },
+  {
+   "id": "gsm-98",
+   "passes": 4
+  },
+  {
+   "id": "gsm-99",
+   "passes": 0
+  },
+  {
+   "id": "gsm-100",
+   "passes": 0
+  },
+  {
+   "id": "gsm-101",
+   "passes": 0
+  },
+  {
+   "id": "gsm-102",
+   "passes": 0
+  },
+  {
+   "id": "gsm-103",
+   "passes": 3
+  },
+  {
+   "id": "gsm-104",
+   "passes": 0
+  },
+  {
+   "id": "gsm-105",
+   "passes": 0
+  },
+  {
+   "id": "gsm-106",
+   "passes": 1
+  },
+  {
+   "id": "gsm-107",
+   "passes": 1
+  },
+  {
+   "id": "gsm-108",
+   "passes": 0
+  },
+  {
+   "id": "gsm-109",
+   "passes": 2
+  },
+  {
+   "id": "gsm-110",
+   "passes": 0
+  },
+  {
+   "id": "gsm-111",
+   "passes": 1
+  },
+  {
+   "id": "gsm-112",
+   "passes": 1
+  },
+  {
+   "id": "gsm-113",
+   "passes": 0
+  },
+  {
+   "id": "gsm-114",
+   "passes": 4
+  },
+  {
+   "id": "gsm-115",
+   "passes": 3
+  },
+  {
+   "id": "gsm-116",
+   "passes": 1
+  },
+  {
+   "id": "gsm-117",
+   "passes": 0
+  },
+  {
+   "id": "gsm-118",
+   "passes": 0
+  },
+  {
+   "id": "gsm-119",
+   "passes": 0
+  },
+  {
+   "id": "gsm-120",
+   "passes": 2
+  },
+  {
+   "id": "gsm-121",
+   "passes": 1
+  },
+  {
+   "id": "gsm-122",
+   "passes": 0
+  },
+  {
+   "id": "gsm-123",
+   "passes": 0
+  },
+  {
+   "id": "gsm-124",
+   "passes": 2
+  },
+  {
+   "id": "gsm-125",
+   "passes": 0
+  },
+  {
+   "id": "gsm-126",
+   "passes": 0
+  },
+  {
+   "id": "gsm-127",
+   "passes": 0
+  },
+  {
+   "id": "gsm-128",
+   "passes": 0
+  },
+  {
+   "id": "gsm-129",
+   "passes": 0
+  },
+  {
+   "id": "gsm-130",
+   "passes": 3
+  },
+  {
+   "id": "gsm-131",
+   "passes": 1
+  },
+  {
+   "id": "gsm-132",
+   "passes": 2
+  },
+  {
+   "id": "gsm-133",
+   "passes": 3
+  },
+  {
+   "id": "gsm-134",
+   "passes": 0
+  },
+  {
+   "id": "gsm-135",
+   "passes": 0
+  },
+  {
+   "id": "gsm-136",
+   "passes": 2
+  },
+  {
+   "id": "gsm-137",
+   "passes": 0
+  },
+  {
+   "id": "gsm-138",
+   "passes": 0
+  },
+  {
+   "id": "gsm-139",
+   "passes": 0
+  },
+  {
+   "id": "gsm-140",
+   "passes": 2
+  },
+  {
+   "id": "gsm-141",
+   "passes": 1
+  },
+  {
+   "id": "gsm-142",
+   "passes": 0
+  },
+  {
+   "id": "gsm-143",
+   "passes": 0
+  },
+  {
+   "id": "gsm-144",
+   "passes": 3
+  },
+  {
+   "id": "gsm-145",
+   "passes": 2
+  },
+  {
+   "id": "gsm-146",
+   "passes": 2
+  },
+  {
+   "id": "gsm-147",
+   "passes": 1
+  },
+  {
+   "id": "gsm-148",
+   "passes": 0
+  },
+  {
+   "id": "gsm-149",
+   "passes": 0
+  },
+  {
+   "id": "gsm-150",
+   "passes": 0
+  },
+  {
+   "id": "gsm-151",
+   "passes": 6
+  },
+  {
+   "id": "gsm-152",
+   "passes": 2
+  },
+  {
+   "id": "gsm-153",
+   "passes": 2
+  },
+  {
+   "id": "gsm-154",
+   "passes": 0
+  },
+  {
+   "id": "gsm-155",
+   "passes": 1
+  },
+  {
+   "id": "gsm-156",
+   "passes": 0
+  },
+  {
+   "id": "gsm-157",
+   "passes": 0
+  },
+  {
+   "id": "gsm-158",
+   "passes": 0
+  },
+  {
+   "id": "gsm-159",
+   "passes": 1
+  },
+  {
+   "id": "gsm-160",
+   "passes": 2
+  },
+  {
+   "id": "gsm-161",
+   "passes": 0
+  },
+  {
+   "id": "gsm-162",
+   "passes": 1
+  },
+  {
+   "id": "gsm-163",
+   "passes": 0
+  },
+  {
+   "id": "gsm-164",
+   "passes": 1
+  },
+  {
+   "id": "gsm-165",
+   "passes": 0
+  },
+  {
+   "id": "gsm-166",
+   "passes": 0
+  },
+  {
+   "id": "gsm-167",
+   "passes": 0
+  },
+  {
+   "id": "gsm-168",
+   "passes": 0
+  },
+  {
+   "id": "gsm-169",
+   "passes": 0
+  },
+  {
+   "id": "gsm-170",
+   "passes": 0
+  },
+  {
+   "id": "gsm-171",
+   "passes": 0
+  },
+  {
+   "id": "gsm-172",
+   "passes": 3
+  },
+  {
+   "id": "gsm-173",
+   "passes": 0
+  },
+  {
+   "id": "gsm-174",
+   "passes": 6
+  },
+  {
+   "id": "gsm-175",
+   "passes": 0
+  },
+  {
+   "id": "gsm-176",
+   "passes": 0
+  },
+  {
+   "id": "gsm-177",
+   "passes": 2
+  },
+  {
+   "id": "gsm-178",
+   "passes": 2
+  },
+  {
+   "id": "gsm-179",
+   "passes": 0
+  },
+  {
+   "id": "gsm-180",
+   "passes": 0
+  },
+  {
+   "id": "gsm-181",
+   "passes": 1
+  },
+  {
+   "id": "gsm-182",
+   "passes": 0
+  },
+  {
+   "id": "gsm-183",
+   "passes": 0
+  },
+  {
+   "id": "gsm-184",
+   "passes": 0
+  },
+  {
+   "id": "gsm-185",
+   "passes": 6
+  },
+  {
+   "id": "gsm-186",
+   "passes": 1
+  },
+  {
+   "id": "gsm-188",
+   "passes": 0
+  },
+  {
+   "id": "gsm-189",
+   "passes": 0
+  },
+  {
+   "id": "gsm-190",
+   "passes": 4
+  },
+  {
+   "id": "gsm-191",
+   "passes": 0
+  },
+  {
+   "id": "gsm-192",
+   "passes": 1
+  },
+  {
+   "id": "gsm-193",
+   "passes": 0
+  },
+  {
+   "id": "gsm-194",
+   "passes": 0
+  },
+  {
+   "id": "gsm-195",
+   "passes": 0
+  }
+ ],
+ "reasons": null,
+ "reward_workers": 1,
+ "rollout_s": 303.62,
+ "sampled_tokens": 149345,
+ "score_s": 3.06,
+ "truncated": 0.0833
+}

@@ -26,11 +26,12 @@ runuser -u munge -- /usr/sbin/munged --force
 # shared volume, which plays the part of that shipped copy, so the drills can read every node's events.
 ln -sfn /s3 /var/log/v5
 mkdir -p /etc/v5
-# GPU nodes (2 placeholder GPUs each) get the fake nvidia-smi and expect 2 GPUs, so the real GPU checks run;
+# GPU nodes (2 placeholder GPUs each) get the fake nvidia-smi and dcgmi and expect 2 GPUs, so the real GPU checks run;
 # every node gets the fake dmesg (a container cannot read the kernel log).
 gpus=0
 case "$(hostname)" in c[1-3]) gpus=2
-  install -m 755 /opt/v5/support/simulation/slurm-docker/fake-nvidia-smi /usr/local/bin/nvidia-smi ;; esac
+  install -m 755 /opt/v5/support/simulation/slurm-docker/fake-nvidia-smi /usr/local/bin/nvidia-smi
+  install -m 755 /opt/v5/support/simulation/slurm-docker/fake-dcgmi /usr/local/bin/dcgmi ;; esac
 install -m 755 /opt/v5/support/simulation/slurm-docker/fake-dmesg /usr/local/bin/dmesg
 mkdir -p /run/fake
 # Test users for the limit drills (fixed UIDs, the same in every container): alice is in arch, bob in perf,

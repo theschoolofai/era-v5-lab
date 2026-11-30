@@ -1,0 +1,67 @@
+{
+ "calls": [
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "<path>/rl-loop/train.py",
+    "--config",
+    "<path>/B1/config.yaml"
+   ],
+   "killed": {
+    "at_unix": 1796035731.1588905,
+    "step": 7
+   },
+   "latest_state_after_kill": {
+    "bytes": 4295142179,
+    "file": "state.step000006.pt",
+    "identity_sha256": "110c0ad70e949ee172076aeb9f3d06286a6e6e417f369618535d03940c263b7d",
+    "saved_unix": 1796035700.5496252,
+    "step": 6,
+    "write_s": 12.51
+   },
+   "rc": -9,
+   "role": "killed",
+   "seconds": 795.7,
+   "weights_sha256": "fd61b90e1e0e95b5d40f1f5c623dfd05bb70600d346d2b97c2162386dcc21318"
+  },
+  {
+   "cmd": [
+    "/usr/bin/python3",
+    "<path>/rl-loop/train.py",
+    "--config",
+    "<path>/B1/config.yaml"
+   ],
+   "killed": null,
+   "rc": 0,
+   "role": "final",
+   "seconds": 340.1,
+   "weights_sha256": "fd61b90e1e0e95b5d40f1f5c623dfd05bb70600d346d2b97c2162386dcc21318"
+  }
+ ],
+ "final_model_sha256": "54522de4b397261c4808a9ccbf584633fadf9830af0b6dd1d404e01506bdc856",
+ "name": "B1",
+ "resumed": {
+  "elapsed_s": 736.3,
+  "resumed_from": "state.step000006.pt",
+  "step": 6
+ },
+ "rl_input": {
+  "L5": {
+   "checked": 300,
+   "mismatch": 0
+  },
+  "arm": "A5",
+  "expected_sha256": "fd61b90e1e0e95b5d40f1f5c623dfd05bb70600d346d2b97c2162386dcc21318",
+  "generation_config_removed": {},
+  "hash_equal": true,
+  "im_end_id": 151645,
+  "model_safetensors_sha256": "fd61b90e1e0e95b5d40f1f5c623dfd05bb70600d346d2b97c2162386dcc21318",
+  "pass": true,
+  "stop_ok": true,
+  "stop_token_ids": [
+   151645
+  ],
+  "template_installed": true
+ },
+ "status": "COMPLETE"
+}

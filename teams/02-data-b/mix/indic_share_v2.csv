@@ -1,0 +1,11 @@
+lang,packs,native_tokens,share_of_native_tokens,share_of_batch_pct,source,translated_tokens,staged_without_shard,share_of_batch_pct_unrounded,share_of_batch_pct_v1_sample_v0
+hi,ind-hi-fw2 ind-hi-indiccorp ind-hi-sangraha-s ind-hi-sangraha-v,134542579,18.87%,1.24,dataset_version=corpus-v1 shards of the corpus-v1 staged packs (21 of 21 staged packs have a shard),21674856,,1.243256,1.97
+bn,ind-bn-fw2 ind-bn-sangraha-v,66403173,9.31%,0.77,dataset_version=corpus-v1 shards of the corpus-v1 staged packs (21 of 21 staged packs have a shard),0,,0.765542,1.01
+te,ind-te-fw2 ind-te-sangraha-s ind-te-sangraha-v,61210549,8.58%,0.73,dataset_version=corpus-v1 shards of the corpus-v1 staged packs (21 of 21 staged packs have a shard),16136495,,0.729137,0.77
+kn,ind-kn-fw2 ind-kn-sangraha-s ind-kn-sangraha-v,62471324,8.76%,0.74,dataset_version=corpus-v1 shards of the corpus-v1 staged packs (21 of 21 staged packs have a shard),20372492,,0.737976,0.75
+ta,ind-ta-fw2 ind-ta-sangraha-s ind-ta-sangraha-v,60675345,8.51%,0.73,dataset_version=corpus-v1 shards of the corpus-v1 staged packs (21 of 21 staged packs have a shard),17616014,,0.725385,0.51
+mr,ind-mr-fw2 ind-mr-sangraha-v,65928044,9.24%,0.76,dataset_version=corpus-v1 shards of the corpus-v1 staged packs (21 of 21 staged packs have a shard),0,,0.762211,0.98
+gu,ind-gu-fw2,75820794,10.63%,0.83,dataset_version=corpus-v1 shards of the corpus-v1 staged packs (21 of 21 staged packs have a shard),0,,0.831567,1.05
+sa,ind-sa-fw2,54681523,7.67%,0.68,dataset_version=corpus-v1 shards of the corpus-v1 staged packs (21 of 21 staged packs have a shard),0,,0.683363,0.95
+ml,ind-ml-fw2,66119701,9.27%,0.76,dataset_version=corpus-v1 shards of the corpus-v1 staged packs (21 of 21 staged packs have a shard),0,,0.763555,0.00
+or,ind-or-fw2,65328447,9.16%,0.76,dataset_version=corpus-v1 shards of the corpus-v1 staged packs (21 of 21 staged packs have a shard),0,,0.758007,0.00
