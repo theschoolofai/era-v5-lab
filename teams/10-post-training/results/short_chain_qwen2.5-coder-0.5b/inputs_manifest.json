@@ -1,0 +1,66 @@
+{
+ "files": {
+  "model/config.json": {
+   "bytes": 659,
+   "sha256": "e6bf24d1cf58278dcb4ded7e885b71cb1c56299b34c8046b1b64395d17b1891f",
+   "hf_lfs_checked": false
+  },
+  "model/generation_config.json": {
+   "bytes": 139,
+   "sha256": "215d4506cf90f3590fe821bee47dc92e99caa06f2c1b36076693b5209980009c",
+   "hf_lfs_checked": false
+  },
+  "model/merges.txt": {
+   "bytes": 1671839,
+   "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3",
+   "hf_lfs_checked": false
+  },
+  "model/model.safetensors": {
+   "bytes": 988097824,
+   "sha256": "aff8914ec707fcaf9e2d4dc97197cded50b1c63e1d3a7a82e56f54d83ea47f80",
+   "hf_lfs_checked": true
+  },
+  "model/tokenizer.json": {
+   "bytes": 7031645,
+   "sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+   "hf_lfs_checked": false
+  },
+  "model/tokenizer_config.json": {
+   "bytes": 7228,
+   "sha256": "283ec39d07ebfd1904aa2dee3c7d73524ed96c489fdb3915629900d3ab3ac319",
+   "hf_lfs_checked": false
+  },
+  "model/vocab.json": {
+   "bytes": 2776833,
+   "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+   "hf_lfs_checked": false
+  },
+  "dolly.jsonl": {
+   "bytes": 13085339,
+   "sha256": "2df9083338b4abd6bceb5635764dab5d833b393b55759dffb0959b6fcbf794ec"
+  },
+  "wikitext_test.jsonl": {
+   "bytes": 1284887,
+   "sha256": "928746a2c2ae3bdcb606d27d225952549fa71d050488f47d88f1b50336ce850f",
+   "rows": 1833
+  }
+ },
+ "model": {
+  "repo": "Qwen/Qwen2.5-Coder-0.5B",
+  "revision": "8123ea2e9354afb7ffcc6c8641d1b2f5ecf18301",
+  "licence": "apache-2.0"
+ },
+ "dolly": {
+  "repo": "databricks/databricks-dolly-15k",
+  "revision": "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a",
+  "licence": "cc-by-sa-3.0"
+ },
+ "wikitext": {
+  "repo": "Salesforce/wikitext (wikitext-2-raw-v1, test)",
+  "revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+  "licence": [
+   "cc-by-sa-3.0",
+   "gfdl"
+  ]
+ }
+}
