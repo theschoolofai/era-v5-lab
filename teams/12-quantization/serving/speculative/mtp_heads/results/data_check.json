@@ -1,0 +1,10 @@
+{
+ "train_source_sha256": "96a563ddcc73479254746a70ebee3cd6bad6fb8d38c2360cd4d2f6022c69e8d4",
+ "heldout_source_sha256": "934e9cdb15980e26cdfd738f760cb763990d6095a13fd93a74be1025e1f8ecfb",
+ "train_docs_in_file": 46211,
+ "train_docs_used": 2456,
+ "heldout_docs_used": 313,
+ "heldout_docs_in_training_slice": 0,
+ "heldout_docs_in_training_file": 0,
+ "rule": "sha256 of the whitespace-normalised, lower-cased document text"
+}

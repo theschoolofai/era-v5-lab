@@ -1,0 +1,105 @@
+# B5 pair: run_shards.py --workers 12, RAYON_NUM_THREADS=1, run 1 and run 2 on the same final/, each into a new --out
+
+=== environment (env.txt) ===
+commit: d3fb672bc4c5ffdea4678571683f53397ab6f6f3
+date: 2026-11-29T07:52:36Z
+machine: Darwin <host>.local 27.0.0 Darwin Kernel Version 27.0.0: Tue Aug 11 21:06:24 PDT 2026; root:xnu-13432.1.9~1/RELEASE_ARM64_T6030 arm64
+cpu: Apple M3 Pro
+cores: 12 (6 performance + 6 efficiency)
+ram_bytes: 19327352832
+python 3.12.16 tokenizers 0.23.3 pyarrow 23.0.1 numpy 2.4.3 scipy 1.16.3 torch 2.13.0
+run_dir: out/pipeline/b5-38packs
+final_sha_of_manifest: db12e8ecae8af8166da3a0637d844d3ea50e2e0414d56bf603e9f1d21ab9ceb4
+
+=== run1: settings, time (/usr/bin/time: wall, user, sys), verify_shards.py ===
+workers=12
+rayon=1
+cores=12
+commit=d3fb672b
+started=2026-11-29T07:52:37Z
+time: 114.42 real 1183.97 user 21.14 sys
+verify: verify_shards: 0 problem(s)
+
+=== run2: settings, time (/usr/bin/time: wall, user, sys), verify_shards.py ===
+workers=12
+rayon=1
+cores=12
+commit=d3fb672b
+started=2026-11-29T07:54:40Z
+time: 119.01 real 1186.85 user 24.58 sys
+verify: verify_shards: 0 problem(s)
+
+=== sha256 diff, run1_shards.sha256 against run2_shards.sha256 (compare.txt) ===
+# sha256: run1 vs run2
+230c230
+< ad68df06d8db06ca7f4762d1876b3b6580f2ae08a0a4831bc46d1793cc10495d  ./shards_summary.json
+---
+> 35ebddedcca221c44209f95c6be57835d47721c80a10db718c05ed6f5bb4f02b  ./shards_summary.json
+run1 vs run2: differing files listed in <lab5-b5-b6>/b5_out_38/compare.txt (shards_summary.json is expected: it records per-part seconds and peak_rss_mb)
+
+=== file-by-file and field-by-field comparison (compare_fields.txt) ===
+# run1 vs run2
+files: 230 and 230; only in one: none
+data files (.bin, .idx.npy, .docs.parquet): byte-identical 114 of 114
+manifests: byte-identical 38 of 38
+quality reports: byte-identical 38 of 38
+dumps (.dump.md): byte-identical 38 of 38
+cleaning_pipeline.json: byte-identical
+shards_summary.json: differs in 75 fields: 75 timing fields (per-part seconds / peak_rss_mb, which run_shards.py records and says vary between runs); other fields: none
+
+=== rate (rate.txt) ===
+cores = 12 (tok/s/core = tok/s / 12, whatever the workers and threads)
+run      workers rayon      docs        tokens   wall_s      tok/s  tok/s/core    MB/s  rss_max  rss_tot   swap+
+run1          12     1   738,139   568,766,305    114.4  4,970,864     414,239    18.9    1.89G    6.41G      0M
+run2          12     1   738,139   568,766,305    119.0  4,779,147     398,262    18.2    1.80G    5.75G     12M
+
+rss_max: /usr/bin/time's maximum resident set size (the largest single process, children included as a max, not a sum).
+rss_tot: memwatch's peak of the SUM over run_shards.py and all its writer processes: what has to fit in RAM.
+swap+: swap used after minus before. Anything above 0 means the run swapped, and its rate is not clean.
+MB/s: characters of the sharded docs (n_chars) / wall_s / 1e6, to set next to #516's MB/s (approximate: chars, not bytes).
+wall_s includes start-up: imports (about 4 s per part, each part a fresh process), tokenizer load, provenance, verify.
+
+per pack (shards_summary.json): tokens / that part's own seconds, one writer's rate (with workers > 1 parts overlap in time)
+pack                                    run1                  run2
+cadj-commits           490,007 tok/s 1,049MB   473,953 tok/s 888MB
+cadj-notebooks         554,189 tok/s 1,232MB 528,927 tok/s 1,028MB
+cadj-stackexchange     529,092 tok/s 1,117MB 510,488 tok/s 1,079MB
+code-cpp                 562,831 tok/s 930MB   531,211 tok/s 902MB
+code-go                  555,253 tok/s 925MB   536,157 tok/s 812MB
+code-java                501,979 tok/s 778MB   466,629 tok/s 794MB
+code-js-ts               510,040 tok/s 802MB   479,272 tok/s 755MB
+code-python              514,874 tok/s 840MB   489,130 tok/s 792MB
+code-rust                551,989 tok/s 974MB   521,856 tok/s 855MB
+en-dclm                  446,823 tok/s 876MB   446,823 tok/s 778MB
+en-fineweb-edu           437,524 tok/s 776MB   433,235 tok/s 746MB
+en-nemotroncc            431,379 tok/s 834MB   423,754 tok/s 761MB
+en-nemotroncc-synth      409,689 tok/s 673MB   398,148 tok/s 680MB
+ind-bn-fw2               342,688 tok/s 669MB   323,996 tok/s 637MB
+ind-bn-sangraha-v        354,625 tok/s 710MB   342,501 tok/s 670MB
+ind-gu-fw2               373,634 tok/s 726MB   371,904 tok/s 718MB
+ind-hi-fw2               356,699 tok/s 541MB   331,691 tok/s 499MB
+ind-hi-hplt              356,419 tok/s 681MB   341,380 tok/s 604MB
+ind-hi-indiccorp         282,266 tok/s 560MB   260,978 tok/s 558MB
+ind-hi-sangraha-s        362,745 tok/s 642MB   352,076 tok/s 628MB
+ind-hi-sangraha-v        352,619 tok/s 674MB   346,016 tok/s 680MB
+ind-kn-fw2               301,765 tok/s 610MB   283,695 tok/s 571MB
+ind-kn-sangraha-s        372,668 tok/s 747MB   345,520 tok/s 549MB
+ind-kn-sangraha-v        319,485 tok/s 598MB   301,286 tok/s 507MB
+ind-ml-fw2               320,568 tok/s 681MB   313,889 tok/s 673MB
+ind-mr-fw2               323,367 tok/s 625MB   305,403 tok/s 523MB
+ind-mr-sangraha-v        314,092 tok/s 636MB   301,059 tok/s 519MB
+ind-or-fw2               353,966 tok/s 695MB   346,759 tok/s 666MB
+ind-sa-fw2               485,659 tok/s 866MB   452,546 tok/s 763MB
+ind-ta-fw2               331,035 tok/s 606MB   318,953 tok/s 590MB
+ind-ta-sangraha-s        391,453 tok/s 734MB   378,722 tok/s 685MB
+ind-ta-sangraha-v        365,610 tok/s 604MB   343,283 tok/s 599MB
+ind-te-fw2               349,859 tok/s 609MB   332,733 tok/s 498MB
+ind-te-sangraha-s        442,700 tok/s 707MB   434,651 tok/s 693MB
+ind-te-sangraha-v        323,934 tok/s 651MB   310,673 tok/s 598MB
+math-finemath          542,122 tok/s 1,098MB 526,357 tok/s 1,039MB
+math-megamath          502,122 tok/s 1,035MB   465,052 tok/s 877MB
+sci-finepdfs           484,961 tok/s 1,933MB 466,552 tok/s 1,845MB
+
+reference, 19 Nov rehearsal (jobs/logs/2026-11-19-first-training-rehearsal-38packs/README.md):
+  1,132,509,915 tokens in 1,725 s on 32 vCPU = about 656,527 tok/s, about 20,516 tok/s per vCPU;
+  48 parts of all 38 packs, one writer process for every part in turn (code of 19 Nov), shard stage peak 18.8 GB.

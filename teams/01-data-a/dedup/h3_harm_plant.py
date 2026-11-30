@@ -20,13 +20,15 @@ Blocks are distinct within a layout, so each planted document has one counterpar
 Odia has no gold set, so it stays report-only (theschoolofai/era-v5-lab#626) and is not planted.
 
 FLORES+ is an evaluation benchmark and the web pairs hold page text: the parts stay in out/, and plants.csv and
-plants.json hold IDs, hashes and counts only.
+plants.json hold IDs, hashes and counts only. --flores-dir is FLORES+'s own folder, with its own HF_HOME, outside the
+repository and not next to it (refused otherwise), and run_h3_harm.sh runs from a worktree kept in that eval folder
+(README_h3.md, "FLORES+").
 
 HOW TO RUN IT
 =============
 After run_h3_harm.sh's layout step, from the repository root (paths other than --out are relative to the current folder):
 
-    python3 -I teams/01-data-a/dedup/h3_harm_plant.py --out out/h3harm --flores-dir ../flores_plus \
+    python3 -I teams/01-data-a/dedup/h3_harm_plant.py --out out/h3harm --flores-dir "$FLORES_DIR" \
         --known-pairs ../known_pairs.parquet --real ../real_translations.csv
 
 --flores-dir is read as h3_e5d_flores.py reads it (eng_Latn, hin_Deva, san_Deva: <code>.txt or devtest/<code>.jsonl, with
@@ -203,7 +205,7 @@ def main(argv=None):
     for p in (args.known_pairs, args.real):
         if not here(p).is_file():
             sys.exit(f"ERROR: no file {p}")
-    plant(out, here(args.flores_dir), here(args.known_pairs), here(args.real))
+    plant(out, flores.flores_folder(args.flores_dir, REPO), here(args.known_pairs), here(args.real))
     return 0
 
 

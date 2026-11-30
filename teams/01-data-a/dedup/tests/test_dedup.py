@@ -368,6 +368,27 @@ def test_unusable_train_singletons_are_removed_but_heldout_is_preserved(repo):
     assert groups(repo)["G000001"] == {"survivor": set(), "removed": {"train-only"}, "size": 1, "rule": 1}
 
 
+def test_nc_nd_and_unstated_packs_marked_usable_keep_their_survivor(repo):
+    """Lab rule 1 (TSAI, 28 Nov 2026): an NC, ND or unstated licence is usable, so its pack is listed as true. Rule 1
+    then removes nothing: the group is decided by the later rules, and an unmatched train document stays."""
+    # code-java: CC-BY-NC, en-a: CC-BY-ND, en-b: unstated; all marked usable, default false as in the shipped config
+    make_run(repo, [("nc", "code-java", "train", 100), ("nd", "en-a", "train", 140), ("unstated", "en-b", "train", 120),
+                    ("alone", "en-b", "train", 50)],
+             [(0, 1, "H2", 0.9, ""), (1, 2, "H2", 0.88, "")])
+    s, log = run(repo, licence_usable={"code-java": True, "en-a": True, "en-b": True}, default_licence_usable=False)
+    assert groups(repo)["G000001"] == {"survivor": {"nd"}, "removed": {"nc", "unstated"}, "size": 3, "rule": 3}
+    assert set(log) == {"nc", "unstated"} and all(e["priority_rule"] == 3 for e in log.values())
+    assert s["groups_without_survivor"] == 0 and s["licence_default_used_for"] == []
+
+
+def test_a_pack_with_no_licence_entry_is_still_unusable(repo):
+    """'Unstated' is a row with true; a pack with no row at all still falls to default_licence_usable (false)."""
+    make_run(repo, [("listed", "en-a", "train", 100), ("unlisted", "en-b", "train", 140)], [(0, 1, "H2", 0.9, "")])
+    s, log = run(repo, licence_usable={"en-a": True}, default_licence_usable=False)
+    assert set(log) == {"unlisted"} and log["unlisted"]["priority_rule"] == 1 and log["unlisted"]["kept_id"] == "listed"
+    assert s["licence_default_used_for"] == ["en-b"]
+
+
 def test_heldout_only_group_is_listed_with_no_removal(repo):
     make_run(repo, [("h1", "en-a", "heldout", 100), ("h2", "en-a", "heldout", 100)], [(0, 1, "H1", 1.0, "")])
     s, log = run(repo)

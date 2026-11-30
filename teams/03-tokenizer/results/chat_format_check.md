@@ -2,15 +2,86 @@
 
 **Question.** On the frozen tokenizer, is every G10 chat marker exactly one special token with its agreed id, in Team 10's chat format (training) and as vLLM loads it (serving)? And do vLLM's parsers find those markers?
 
-**Answer.** Yes for the tokenizer: 0 failures. All 9 chat markers are one special token with the id in G10's spec, in `tokenizers` and in vLLM, and G10's `render.py` and `chat_template.jinja` give identical ids. **No for vLLM's stock parsers:** every stock parser that loads binds to other tokens (the baseline's `<think>`, `</think>`, `<tool_call>`, `</tool_call>`, or `<|unk|>`), never to a G10 marker. Serving needs a G10 parser and the `<|im_end|>` stop id (findings 1 and 2).
+**Answer (v1, 16 Nov).** Yes for the tokenizer: 0 failures. All 9 chat markers are one special token with the id in G10's spec, in `tokenizers` and in vLLM, and G10's `render.py` and `chat_template.jinja` give identical ids. **No for vLLM's stock parsers:** every stock parser that loads binds to other tokens (the baseline's `<think>`, `</think>`, `<tool_call>`, `</tool_call>`, or `<|unk|>`), never to a G10 marker. Serving needs a G10 parser and the `<|im_end|>` stop id (findings 1 and 2).
 
 | | |
 |---|---|
 | Tokenizer | p1536, `tokenizer.json` sha256 `e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b` (frozen 16 Nov, `release/README.md`); `release/verify_release.py`: PASS |
-| Run | 16 Nov 2026, hosted notebook (Linux, T4 runtime; no GPU work is done) |
+| Run (v1) | 16 Nov 2026, hosted notebook (Linux, T4 runtime; no GPU work is done) |
 | Versions | Python 3.13.18, tokenizers 0.23.3, transformers 5.20.2, jinja2 3.1.6, vllm 0.33.0 |
 | Script | `harness/chat_format_check.py` |
-| Result | **PASS: 0 failed, 5 notes** |
+| Result (v1) | **PASS: 0 failed, 5 notes**. v2 (30 Nov): **PASS, 0 failed, 9 notes**, see below |
+
+## v2 (30 Nov 2026): the serving path on the updated release
+
+**Why a re-run.** Finding 5 asked for one once G10's week-3 template was in `release/`. Since v1: G10's template changed (#524, 17 Nov: tool schemas in the system turn, OpenAI-shaped tool calls), it is embedded in `release/tokenizer_config.json`, and `release/generation_config.json` was added (#686, 20 Nov).
+
+**Answer (v2, 30 Nov).** Still 0 failures. Parts A and B give the same results on the new template and spec. The new Part C shows the release's own template, as `transformers` and vLLM load it from `release/`, gives the same text and ids as G10's `render.py`, and both `transformers` and vLLM stop on `<|im_end|>` and eos from `generation_config.json`. Through `transformers`, three OpenAI request shapes match G10's training text exactly; two do not (findings 6 and 7), and list-of-parts content fails (finding 8). **Under vLLM 0.33.0 only finding 7 remains:** vLLM parses argument strings into objects and joins text parts before the template (C6 in the run, and vLLM's source, see below). Markers inside tool schemas and tool results pass through like markers in user content (finding 3).
+
+| | |
+|---|---|
+| Tokenizer | p1536, sha256 `e6b93a93…a64b` (A0), from the public link in `release/README.md`; `verify_release.py`: PASS |
+| Template | `chat_template.jinja` sha256 `b00137fe4d86…` (380376c8, 17 Nov) = `release/tokenizer_config.json` `chat_template` |
+| Run | 30 Nov 2026, hosted notebook (Linux); repo `main` of 30 Nov |
+| Versions | Python 3.13.18, tokenizers 0.23.3, transformers 5.20.2, jinja2 3.1.6, vllm 0.33.0 (unchanged from v1) |
+| Result | **PASS: 0 failed, 9 notes** (final run 30 Nov 13:20 IST, script sha256 `94b7dc21…`) |
+
+New inputs read at run time (in addition to v1's): `release/tokenizer_config.json` (sha256 `cd0ac46513f3…`, cd07f93f), `release/generation_config.json` (`5dc28dc77c74…`, cd07f93f), G10 `sft/convert.py` (`565e8b920323…`, 7c4c9b43) for the training text of OpenAI-shaped rows. `convert.py` changed again after the run (390181e7, 30 Nov) in an adapter description string only; `nemotron_chat` is unchanged. `special_tokens_v1.md` is now `4840671992cd…` (4c0a8fe3, 28 Nov); `SHA256SUMS` and `SPECIAL_TOKENS.md` are `138235ae26d3…` / `5b002c0675fe…` (c6251863, 28 Nov).
+
+### Part C: the serving path on the release
+
+| Check | Result | Detail |
+|---|---|---|
+| C0 embedded `chat_template` == G10 `chat_template.jinja` | PASS | both sha256 `b00137fe4d86…` |
+| C1 release template via `transformers` `apply_chat_template` == `render.py`, text and ids | PASS | 35 of 35 conversations (the A2 set, incl. 28 Indic) |
+| C2 OpenAI: tools, arguments as objects | PASS | served text and ids == G10 training text (`convert.nemotron_chat` + `render.py`) |
+| C2 OpenAI: two calls, Indic arguments, highest effort | PASS | identical |
+| C2 OpenAI: arguments as compact, sorted JSON string | PASS | identical |
+| C2 OpenAI: arguments as a client JSON string (spaces, unsorted keys) | NOTE | differ from token 132: served `"text": "வணக்கம் உலகம்", "…` vs trained `"lang":"ta","text":"…` (finding 6) |
+| C2 OpenAI: `reasoning_content` on an earlier assistant turn | NOTE | differ from token 30: the template drops it; training writes it as `<\|think\|>` (finding 7) |
+| C3 user content as an OpenAI list of parts | NOTE | the template raises `TypeError` under `transformers` (finding 8) |
+| C4 markers inside a tool description / a tool result | NOTE | 1 extra `<\|im_end\|>` each; copied verbatim like user content (finding 3) |
+| C5 `generation_config.json` stop ids, `transformers` | PASS | `eos_token_id [130816, 130822]` = `<\|im_end\|>` (spec) + eos (`SPECIAL_TOKENS.md`) |
+| C6 `generation_config.json` stop ids, vLLM | PASS | vLLM's `try_get_generation_config` reads `[130816, 130822]` |
+| C6 vLLM parses tool-call `arguments` before the template | INFO | all 4 tool-call requests, incl. the client JSON string, reach the template as objects (`['dict']`); finding 6 does not occur under vLLM |
+| C6 vLLM content format for the release template | INFO | `'string'`: vLLM joins OpenAI text parts into one string first; finding 8 does not occur under vLLM |
+
+### vLLM 0.33.0 source check (30 Nov)
+
+vLLM tag `v0.33.0` (commit `4ba787e`), read and replayed against the C2 requests:
+
+| What vLLM does before the template | Where | Effect here |
+|---|---|---|
+| Parses tool-call `arguments` strings into objects | `vllm/renderers/chat_utils/chat_message.py` `_postprocess_messages` (line 699) | Replaying this function on the 5 C2 requests, then the release template: the 4 tool-call requests (incl. the client JSON string) give **exactly** G10's training text. Finding 6 does not occur under vLLM |
+| Picks the content format by looking for a loop over `content` in the template | `vllm/renderers/hf.py` `_detect_content_format` (line 579) | Run on the release template: `"string"` (a control template that loops over `content` gives `"openai"`). vLLM then joins text parts into one string, so finding 8 does not occur under vLLM |
+| Passes an assistant turn's `reasoning` on as `reasoning` and `reasoning_content` | `chat_message.py` line 619 onwards | The template reads only `think`, so earlier-turn reasoning is still dropped: **finding 7 holds under vLLM** |
+
+The final run reports the same through vLLM itself (C6): arguments reach the template as objects for all 4 tool-call requests, and the content format is `'string'`.
+
+### Differences from v1
+
+| Check | v1 (16 Nov) | v2 (30 Nov) | Why |
+|---|---|---|---|
+| Template under test | 128405b | 380376c8 (`b00137fe…`), embedded in `release/` | G10 week 3 (#524), G3 #686 |
+| A0–A7, B0–B6 | 0 failed, 5 notes | same results | new template and spec change nothing at the tokenizer level |
+| B3 `<\|im_end\|>` stop | NOTE: tokenizer eos is 130822 only | NOTE unchanged (it checks the tokenizer), but **superseded by C5/C6**: both runtimes read `[130816, 130822]` from `generation_config.json` | `release/generation_config.json` (#686) |
+| Template tested as served | no (plain Jinja, A2) | yes: release template through `transformers` (C1) | new in v2 |
+| OpenAI-shaped requests | not tested (v1 limit) | 3 shapes identical, 2 differ, 1 fails (C2, C3) | new in v2 |
+| Markers in tool schemas / results | not tested | pass through (C4) | new in v2 |
+| Notes | 5 | 9 | the 4 new notes are C2 ×2, C3, C4; under vLLM, C2 (client string) and C3 do not occur (C6) |
+
+**Normalizer (TheAdmin, 28 Nov).** p1536's normalizer (NFC, Malayalam chillu, re-joining Bengali ড় ঢ় য় and Gurmukhi ਲ਼ ਸ਼ ਖ਼ ਗ਼ ਜ਼ ਫ਼) is part of the frozen tokenizer. The round trips here (A4, A5) compare `decode(encode(x))` with that normalized text, as in v1. Stored text stays NFC; this check quotes no bits per byte.
+
+**Command (v2).**
+
+```bash
+curl -L -o teams/03-tokenizer/release/tokenizer.json 'https://drive.usercontent.google.com/download?id=1CoAWJ18ujjnDY3_wdQNO1-2fB_9jUCbI&export=download&confirm=t'
+cd teams/03-tokenizer && sha256sum -c --ignore-missing release/SHA256SUMS && cd ../..
+pip install tokenizers transformers jinja2 vllm==0.33.0
+python teams/03-tokenizer/harness/chat_format_check.py --vllm --out chat_format_check_v2.json
+```
+
+## v1 (16 Nov 2026)
 
 ## How it checks
 
@@ -82,19 +153,22 @@ A stock parser therefore either refuses to load, binds silently to `<|unk|>`, or
 
 ## Findings
 
-| # | Finding | Effect | Action | Owner | Status (16 Nov) |
+| # | Finding | Effect | Action | Owner | Status (30 Nov) |
 |---|---|---|---|---|---|
 | 1 | No stock vLLM parser uses the G10 markers (B5). Several bind to the baseline specials `<think>` 128512, `</think>` 128601, `<tool_call>` 130174, `</tool_call>` 130226 | With `--reasoning-parser deepseek_r1` or a stock tool parser, reasoning and tool calls are not extracted, and no error is raised | Use G10 reasoning and tool-call parsers on ids 130823/130824 and 130773/130825, with `skip_special_tokens=False`; never the stock parsers. B6 shows the id-level split works | G12 | **Done**: G12's `g10` reasoning and tool parsers (`teams/12-quantization/serving/g10_parsers.py`, from G12 PR SreekanthZipsy/era-v5-lab#15, on `main` via #538) read the G10 markers, with `skip_special_tokens: false`. 64 unit tests; serve check 100/100 HTTP 200 on vLLM 0.33.0 (stand-in model) |
-| 2 | `<\|im_end\|>` 130816 is not eos (B3) | Generation runs past the end of the assistant turn | Serve with `stop_token_ids=[130816, 130822]`, and add `generation_config.json` with `eos_token_id: [130816, 130822]` to `release/` | G12 (serving); G3 (`generation_config.json`) | `release/` part **done** 20 Nov: `release/generation_config.json` has `eos_token_id: [130816, 130822]`. Serving `stop_token_ids` stays with G12 |
-| 3 | `chat_template.jinja` passes a marker typed in user content through as a real marker (A6) | A user can close a turn or fake a role | The API gateway or serving layer rejects or sanitises marker strings in user content before the template; `render.py` already rejects them at training intake | G12 | Open: G10 and G12 confirm; not in G12 #15 |
+| 2 | `<\|im_end\|>` 130816 is not eos (B3) | Generation runs past the end of the assistant turn | Serve with `stop_token_ids=[130816, 130822]`, and add `generation_config.json` with `eos_token_id: [130816, 130822]` to `release/` | G12 (serving); G3 (`generation_config.json`) | **Done**: `release/generation_config.json` (20 Nov); v2 C5/C6 show `transformers` and vLLM 0.33.0 both read `[130816, 130822]` from it |
+| 3 | The template passes a marker typed in user content through as a real marker (A6); v2: the same for tool descriptions and tool results (C4) | A user, a tool schema or a tool output can close a turn or fake a role | The API gateway or serving layer rejects or sanitises marker strings in user content, tool schemas and tool results before the template; `render.py` already rejects them at training intake | G12 | Open: G10 and G12 confirm (user content); tool schemas / results new in v2 |
 | 4 | 130827 / 130828 are still `<\|g10_slot_05\|>` / `<\|g10_slot_06\|>`; G10's spec lists `<\|subagent_call\|>` / `<\|subagent_return\|>` (A7) | None: chat format v0 and SFT/RL data v1 use only the 9 assigned markers | No rename for v0 | G10 | **Closed**: G10 confirms the slots stay as they are |
-| 5 | `release/tokenizer_config.json` has no `chat_template` | Every server must pass `--chat-template` by hand | Embed G10's template in `release/tokenizer_config.json` once G10's week-3 template is on `main`, then re-run this check | G3, after G10 | **Done** 20 Nov: G10's week-3 template (sha256 `b00137fe…`) is embedded as `chat_template` in `release/tokenizer_config.json`; the embedded text is byte-identical to the file |
+| 5 | `release/tokenizer_config.json` has no `chat_template` | Every server must pass `--chat-template` by hand | Embed G10's template in `release/tokenizer_config.json` once G10's week-3 template is on `main`, then re-run this check | G3, after G10 | **Done**: embedded 20 Nov (`b00137fe…`); re-run in v2: C0, C1 PASS |
+| 6 | Tool-call `arguments` sent as a JSON **string** are spliced in as written by the template (C2). A client string with spaces or another key order gives different text and ids from the training text, which `render.py` writes compact and sorted | **`transformers` path only.** vLLM 0.33.0 parses the strings into objects first (`_postprocess_messages`), and then the served text equals the training text | Callers that render with plain `transformers` pass `arguments` as objects. No change needed for vLLM serving | G10 (note for `transformers` users) | **New in v2**; does not affect vLLM serving |
+| 7 | `reasoning_content` / `reasoning` on an earlier assistant turn is dropped by the template (it reads only `think`), while G10's converter keeps it as `<\|think\|>` in training (C2) | Multi-turn prompts at serving time differ from the SFT text from the first earlier reasoning turn on, **under `transformers` and vLLM 0.33.0** (vLLM passes the field on as `reasoning` / `reasoning_content`) | G10 decides one rule for both sides: the template also reads `reasoning_content` / `reasoning` as the think span, or training drops earlier-turn reasoning | G10 | **New in v2**: open |
+| 8 | OpenAI `content` as a list of parts makes the template raise `TypeError` (C3) | **`transformers` path only.** vLLM 0.33.0 detects the "string" content format for this template and joins text parts first | Callers that render with plain `transformers` pass content as a string. No change needed for vLLM serving | G10 (note for `transformers` users) | **New in v2**; does not affect vLLM serving |
 
 ## Scope and limits
 
-- **Tokenizer level.** No model was served. Nothing here shows that a running `vllm serve` applies the template, stops on time or returns `reasoning_content` / `tool_calls`; that needs findings 1 and 2 first, and a model.
-- **Template version.** This run tested `chat_template.jinja` at 128405b, confirmed by G10 as the version on `main`. G10's week-3 update (Tools schema in the system turn, OpenAI-shaped tool calls in history; byte-identical to `render.py` per G10's `tests/test_chat_template_parity.py`) lands on `main` with G10's week-3 PR. The script reads the template at run time, so re-run it then.
-- **A2 compares the chat format, not JSON formatting.** Tool calls are passed to the template as `render.py`'s JSON string. A real OpenAI-format request (`tool_calls` as objects, reasoning as `reasoning_content`) and `transformers`' `apply_chat_template` were not tested.
+- **Tokenizer level.** No model was served. Nothing here shows that a running `vllm serve` applies the template, stops on time or returns `reasoning_content` / `tool_calls`; that needs a model. v2 adds the template and stop ids as vLLM loads them (C6), not vLLM's request handling.
+- **Template version.** v1 tested `chat_template.jinja` at 128405b; v2 tests the week-3 template (380376c8, `b00137fe…`) as embedded in `release/`. G10's `tests/test_chat_template_parity.py` checks the same parity as text; v2 adds token ids on p1536 and the release copy as `transformers` loads it.
+- **A2 compares the chat format, not JSON formatting.** Tool calls are passed to the template as `render.py`'s JSON string. v2's C1–C4 cover OpenAI-format requests through `transformers`' `apply_chat_template`; vLLM's own request rewrite was not visible on 0.33.0 (C6).
 - **Streaming** parser behaviour was not tested; B6 splits a complete turn.
 - **Indic text** is G3's one-line samples and forms derived from them, not a corpus.
 - **llama.cpp** is G12's check (#427): all 356 specials exact in GGUF; the dropped normalizer and pre-tokenizer differences are tracked there.
@@ -108,3 +182,4 @@ A stock parser therefore either refuses to load, binds silently to `<|unk|>`, or
 
 - Team 10 (chat format, all 5 findings): confirmed on 16 Nov 2026. Tested versions are current on `main`; findings 1–3 confirmed; finding 4 closed (no rename for v0); finding 5 agreed once the week-3 template lands.
 - Team 12 (vLLM, findings 1, 2 and 3): confirmed on 18 Nov 2026. Finding 1 is fixed by G12's `g10` parsers (SreekanthZipsy/era-v5-lab#15, merged to `main` in #538).
+- v2 findings 6–8 and the C4 part of finding 3: sent to Team 10 and Team 12 on 30 Nov; confirmation pending. Finding 7 is the one that needs a decision.

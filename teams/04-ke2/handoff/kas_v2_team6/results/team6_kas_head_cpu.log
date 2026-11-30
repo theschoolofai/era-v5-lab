@@ -1,0 +1,27 @@
+PASS  P0_team6_kas_v2_py_matches_pinned
+PASS  F1_G_equals_fixture  0
+PASS  F1_Phi_equals_fixture  0
+PASS  F1_G_bit_columns_decode_bytes  0
+PASS  F1_Phi_orthonormal  2.38e-15
+PASS  F1_codec_dtype_float64  0
+PASS  F2_M_pos_abs  0
+PASS  F3_K_abs  0
+PASS  F4_logits_float64_abs  2.22e-16
+PASS  F5_logits_float32_rel_to_row_max  8.68e-08
+INFO  F5_logits_float32_vs_fixture_logits_f32_rel  9.843531165997766e-08
+PASS  F6_logits_dropped_abs  2.22e-16
+INFO  F6_fixture_keep_rows_dropped  0
+PASS  F6_one_draw_per_training_forward_none_in_eval
+PASS  F6b_dropped_rows_float64_abs  2.22e-16  [derived]
+PASS  F6b_dropped_rows_float32_rel_to_row_max  7.18e-08  [derived]
+INFO  F6b_mask_rows_dropped  10  [derived]
+PASS  D1_gradients_eval_float64  3.16e-16  [derived]
+PASS  D1_gradients_eval_float32  2.2e-07  [derived]
+PASS  D1_gradients_train_float64  4.21e-16  [derived]
+PASS  D1_gradients_train_float32  2.09e-07  [derived]
+PASS  T1_load_kas_table_equals_raw_table
+PASS  T2_codes_fp32_sha256_matches
+PASS  T2_codes_bf16_sha256_matches
+PASS  T3_head_byte_path_all_ids_float64_abs  8.47e-16  [derived]
+PASS  T3_head_byte_path_all_ids_float32_rel_to_row_max  3.57e-07  [derived]
+OVERALL PASS (11.1 s, device cpu)

@@ -1,0 +1,2666 @@
+{
+  "status": "complete",
+  "missing": [],
+  "rules": {
+    "frozen": "2026-11-30",
+    "consensus": "yes or no when all readers agree, split when yes and no are both given, unsure when any is unsure, missing when any is blank; only yes and no enter the sweep",
+    "reader_check": "at most 1 wrong on the known-answer controls and a known translation answered yes, in the worst and the best case for contested and to_check controls",
+    "kappa": "the candidates only, over yes, no and unsure, at least 0.6; undefined fails; all items and the items answered yes or no are reported",
+    "cut": "per encoder on the candidates drawn for it: the lowest of their coverages from 0.3 with no 'no' and at least 5 'yes' at or above it",
+    "encoder": "more 'yes' at its cut; labse on a tie or when no encoder sets a cut",
+    "removal_on": []
+  },
+  "answer_files_ignored": 0,
+  "pairs": {
+    "sa-en": {
+      "items": 77,
+      "candidates": 67,
+      "controls": 10,
+      "readers_in": [
+        "sa-en_reader1",
+        "sa-en_reader2"
+      ],
+      "answers": {
+        "sa-en_reader1": {
+          "yes": 67,
+          "no": 10,
+          "unsure": 0,
+          "blank": 0,
+          "rows_absent": 0
+        },
+        "sa-en_reader2": {
+          "yes": 59,
+          "no": 10,
+          "unsure": 8,
+          "blank": 0,
+          "rows_absent": 0
+        }
+      },
+      "agreement": {
+        "readers": [
+          "sa-en_reader1",
+          "sa-en_reader2"
+        ],
+        "decides": "candidates",
+        "all_items": {
+          "items_both_answered": 77,
+          "agree": 69,
+          "agreement": 0.8961,
+          "kappa": 0.6716,
+          "table": {
+            "yes": {
+              "yes": 59,
+              "no": 0,
+              "unsure": 8
+            },
+            "no": {
+              "yes": 0,
+              "no": 10,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 69,
+          "yes_or_no_agree": 69
+        },
+        "all_items_yes_or_no": {
+          "items_both_answered": 69,
+          "agree": 69,
+          "agreement": 1.0,
+          "kappa": 1.0,
+          "table": {
+            "yes": {
+              "yes": 59,
+              "no": 0,
+              "unsure": 0
+            },
+            "no": {
+              "yes": 0,
+              "no": 10,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 69,
+          "yes_or_no_agree": 69
+        },
+        "candidates": {
+          "items_both_answered": 67,
+          "agree": 59,
+          "agreement": 0.8806,
+          "kappa": 0.0,
+          "table": {
+            "yes": {
+              "yes": 59,
+              "no": 0,
+              "unsure": 8
+            },
+            "no": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 59,
+          "yes_or_no_agree": 59
+        }
+      },
+      "consensus_candidates": {
+        "yes": 59,
+        "no": 0,
+        "split": 0,
+        "unsure": 8,
+        "missing": 0
+      },
+      "consensus_controls": {
+        "yes": 0,
+        "no": 10,
+        "split": 0,
+        "unsure": 0,
+        "missing": 0
+      },
+      "controls_by_reader": {
+        "sa-en_reader1": {
+          "flores-other-block": {
+            "n": 10,
+            "expected_yes": 0,
+            "expected_no": 10,
+            "right": 10,
+            "wrong": 0,
+            "unsure": 0,
+            "blank": 0
+          }
+        },
+        "sa-en_reader2": {
+          "flores-other-block": {
+            "n": 10,
+            "expected_yes": 0,
+            "expected_no": 10,
+            "right": 10,
+            "wrong": 0,
+            "unsure": 0,
+            "blank": 0
+          }
+        }
+      },
+      "reader_check": {
+        "verdict": "pass",
+        "known_controls": 10,
+        "known_translations": 0,
+        "max_wrong": 1,
+        "contested": [],
+        "readers": {
+          "sa-en_reader1": {
+            "wrong": 0,
+            "wrong_without_contested": 0,
+            "to_check": 0,
+            "known_translations_answered_yes": 0,
+            "verdict": "pass"
+          },
+          "sa-en_reader2": {
+            "wrong": 0,
+            "wrong_without_contested": 0,
+            "to_check": 0,
+            "known_translations_answered_yes": 0,
+            "verdict": "pass"
+          }
+        }
+      },
+      "to_check": {
+        "items": [],
+        "by_reader": {
+          "sa-en_reader1": [],
+          "sa-en_reader2": []
+        }
+      },
+      "split_items": [],
+      "unsure_items": [
+        "sa-en-005",
+        "sa-en-015",
+        "sa-en-025",
+        "sa-en-035",
+        "sa-en-045",
+        "sa-en-055",
+        "sa-en-065",
+        "sa-en-075"
+      ],
+      "missing_items": [],
+      "strata": [
+        {
+          "bucket": "",
+          "band": "0.75-1.00",
+          "items": 20,
+          "drawn": 10,
+          "available": null,
+          "consensus": {
+            "yes": 15,
+            "no": 0,
+            "split": 0,
+            "unsure": 5,
+            "missing": 0
+          }
+        },
+        {
+          "bucket": "",
+          "band": "0.60-0.75",
+          "items": 20,
+          "drawn": 10,
+          "available": null,
+          "consensus": {
+            "yes": 20,
+            "no": 0,
+            "split": 0,
+            "unsure": 0,
+            "missing": 0
+          }
+        },
+        {
+          "bucket": "",
+          "band": "0.45-0.60",
+          "items": 15,
+          "drawn": 10,
+          "available": null,
+          "consensus": {
+            "yes": 14,
+            "no": 0,
+            "split": 0,
+            "unsure": 1,
+            "missing": 0
+          }
+        },
+        {
+          "bucket": "",
+          "band": "0.30-0.45",
+          "items": 12,
+          "drawn": 10,
+          "available": null,
+          "consensus": {
+            "yes": 10,
+            "no": 0,
+            "split": 0,
+            "unsure": 2,
+            "missing": 0
+          }
+        }
+      ],
+      "by_encoder_drawn_for": {
+        "labse-t07": {
+          "yes": 34,
+          "no": 0,
+          "split": 0,
+          "unsure": 6,
+          "missing": 0
+        },
+        "labse": {
+          "yes": 25,
+          "no": 0,
+          "split": 0,
+          "unsure": 2,
+          "missing": 0
+        }
+      },
+      "sweep": {
+        "labse": {
+          "drawn": 27,
+          "consensus": {
+            "yes": 25,
+            "no": 0,
+            "split": 0,
+            "unsure": 2,
+            "missing": 0
+          },
+          "highest_no": null,
+          "cut": 0.375,
+          "at_cut": {
+            "cut": 0.375,
+            "at_or_above": {
+              "yes": 25,
+              "no": 0,
+              "split": 0,
+              "unsure": 2,
+              "missing": 0
+            },
+            "below": {
+              "yes": 0,
+              "no": 0,
+              "split": 0,
+              "unsure": 0,
+              "missing": 0
+            },
+            "precision": 1.0,
+            "estimated_e5c_pairs_at_or_above": null
+          },
+          "cuts": [
+            {
+              "cut": 0.375,
+              "at_or_above": {
+                "yes": 25,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.4444,
+              "at_or_above": {
+                "yes": 24,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 1,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.5,
+              "at_or_above": {
+                "yes": 23,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 2,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.5556,
+              "at_or_above": {
+                "yes": 20,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 5,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.6,
+              "at_or_above": {
+                "yes": 18,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 7,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.625,
+              "at_or_above": {
+                "yes": 16,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 9,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.6667,
+              "at_or_above": {
+                "yes": 13,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 12,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.7273,
+              "at_or_above": {
+                "yes": 12,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 13,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.75,
+              "at_or_above": {
+                "yes": 8,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 17,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.7692,
+              "at_or_above": {
+                "yes": 7,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 18,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.7778,
+              "at_or_above": {
+                "yes": 6,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 19,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.875,
+              "at_or_above": {
+                "yes": 5,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 20,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.9091,
+              "at_or_above": {
+                "yes": 3,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 22,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 1.0,
+              "at_or_above": {
+                "yes": 2,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 23,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            }
+          ]
+        },
+        "labse-t07": {
+          "drawn": 40,
+          "consensus": {
+            "yes": 34,
+            "no": 0,
+            "split": 0,
+            "unsure": 6,
+            "missing": 0
+          },
+          "highest_no": null,
+          "cut": 0.3,
+          "at_cut": {
+            "cut": 0.3,
+            "at_or_above": {
+              "yes": 34,
+              "no": 0,
+              "split": 0,
+              "unsure": 6,
+              "missing": 0
+            },
+            "below": {
+              "yes": 0,
+              "no": 0,
+              "split": 0,
+              "unsure": 0,
+              "missing": 0
+            },
+            "precision": 1.0,
+            "estimated_e5c_pairs_at_or_above": null
+          },
+          "cuts": [
+            {
+              "cut": 0.3,
+              "at_or_above": {
+                "yes": 34,
+                "no": 0,
+                "split": 0,
+                "unsure": 6,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.3333,
+              "at_or_above": {
+                "yes": 33,
+                "no": 0,
+                "split": 0,
+                "unsure": 6,
+                "missing": 0
+              },
+              "below": {
+                "yes": 1,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.3636,
+              "at_or_above": {
+                "yes": 28,
+                "no": 0,
+                "split": 0,
+                "unsure": 6,
+                "missing": 0
+              },
+              "below": {
+                "yes": 6,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.375,
+              "at_or_above": {
+                "yes": 28,
+                "no": 0,
+                "split": 0,
+                "unsure": 5,
+                "missing": 0
+              },
+              "below": {
+                "yes": 6,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.5,
+              "at_or_above": {
+                "yes": 26,
+                "no": 0,
+                "split": 0,
+                "unsure": 4,
+                "missing": 0
+              },
+              "below": {
+                "yes": 8,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.5556,
+              "at_or_above": {
+                "yes": 18,
+                "no": 0,
+                "split": 0,
+                "unsure": 4,
+                "missing": 0
+              },
+              "below": {
+                "yes": 16,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.5833,
+              "at_or_above": {
+                "yes": 18,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "below": {
+                "yes": 16,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.6,
+              "at_or_above": {
+                "yes": 17,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "below": {
+                "yes": 17,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.625,
+              "at_or_above": {
+                "yes": 16,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "below": {
+                "yes": 18,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.6667,
+              "at_or_above": {
+                "yes": 14,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "below": {
+                "yes": 20,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.7,
+              "at_or_above": {
+                "yes": 11,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "below": {
+                "yes": 23,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.7273,
+              "at_or_above": {
+                "yes": 8,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "below": {
+                "yes": 26,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.75,
+              "at_or_above": {
+                "yes": 7,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "below": {
+                "yes": 27,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.7778,
+              "at_or_above": {
+                "yes": 6,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 28,
+                "no": 0,
+                "split": 0,
+                "unsure": 4,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.875,
+              "at_or_above": {
+                "yes": 4,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 30,
+                "no": 0,
+                "split": 0,
+                "unsure": 5,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 1.0,
+              "at_or_above": {
+                "yes": 0,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 34,
+                "no": 0,
+                "split": 0,
+                "unsure": 5,
+                "missing": 0
+              },
+              "precision": null,
+              "estimated_e5c_pairs_at_or_above": null
+            }
+          ]
+        }
+      },
+      "qualifying": {
+        "labse": {
+          "consensus": {
+            "yes": 49,
+            "no": 0,
+            "split": 0,
+            "unsure": 8,
+            "missing": 0
+          },
+          "not_translations": []
+        },
+        "labse-t07": {
+          "consensus": {
+            "yes": 22,
+            "no": 0,
+            "split": 0,
+            "unsure": 3,
+            "missing": 0
+          },
+          "not_translations": []
+        }
+      },
+      "outcome": {
+        "decision": "report-only",
+        "encoder": "labse-t07",
+        "cut": 0.3,
+        "reasons": [
+          "kappa on the candidates 0.0 below 0.6"
+        ]
+      }
+    },
+    "sa-hi": {
+      "items": 80,
+      "candidates": 70,
+      "controls": 10,
+      "readers_in": [
+        "sa-hi_reader1",
+        "sa-hi_reader2"
+      ],
+      "answers": {
+        "sa-hi_reader1": {
+          "yes": 70,
+          "no": 10,
+          "unsure": 0,
+          "blank": 0,
+          "rows_absent": 0
+        },
+        "sa-hi_reader2": {
+          "yes": 65,
+          "no": 7,
+          "unsure": 8,
+          "blank": 0,
+          "rows_absent": 0
+        }
+      },
+      "agreement": {
+        "readers": [
+          "sa-hi_reader1",
+          "sa-hi_reader2"
+        ],
+        "decides": "candidates",
+        "all_items": {
+          "items_both_answered": 80,
+          "agree": 72,
+          "agreement": 0.9,
+          "kappa": 0.6404,
+          "table": {
+            "yes": {
+              "yes": 65,
+              "no": 0,
+              "unsure": 5
+            },
+            "no": {
+              "yes": 0,
+              "no": 7,
+              "unsure": 3
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 72,
+          "yes_or_no_agree": 72
+        },
+        "all_items_yes_or_no": {
+          "items_both_answered": 72,
+          "agree": 72,
+          "agreement": 1.0,
+          "kappa": 1.0,
+          "table": {
+            "yes": {
+              "yes": 65,
+              "no": 0,
+              "unsure": 0
+            },
+            "no": {
+              "yes": 0,
+              "no": 7,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 72,
+          "yes_or_no_agree": 72
+        },
+        "candidates": {
+          "items_both_answered": 70,
+          "agree": 65,
+          "agreement": 0.9286,
+          "kappa": 0.0,
+          "table": {
+            "yes": {
+              "yes": 65,
+              "no": 0,
+              "unsure": 5
+            },
+            "no": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 65,
+          "yes_or_no_agree": 65
+        }
+      },
+      "consensus_candidates": {
+        "yes": 65,
+        "no": 0,
+        "split": 0,
+        "unsure": 5,
+        "missing": 0
+      },
+      "consensus_controls": {
+        "yes": 0,
+        "no": 7,
+        "split": 0,
+        "unsure": 3,
+        "missing": 0
+      },
+      "controls_by_reader": {
+        "sa-hi_reader1": {
+          "flores-other-block": {
+            "n": 10,
+            "expected_yes": 0,
+            "expected_no": 10,
+            "right": 10,
+            "wrong": 0,
+            "unsure": 0,
+            "blank": 0
+          }
+        },
+        "sa-hi_reader2": {
+          "flores-other-block": {
+            "n": 10,
+            "expected_yes": 0,
+            "expected_no": 10,
+            "right": 7,
+            "wrong": 0,
+            "unsure": 3,
+            "blank": 0
+          }
+        }
+      },
+      "reader_check": {
+        "verdict": "pass",
+        "known_controls": 10,
+        "known_translations": 0,
+        "max_wrong": 1,
+        "contested": [],
+        "readers": {
+          "sa-hi_reader1": {
+            "wrong": 0,
+            "wrong_without_contested": 0,
+            "to_check": 0,
+            "known_translations_answered_yes": 0,
+            "verdict": "pass"
+          },
+          "sa-hi_reader2": {
+            "wrong": 0,
+            "wrong_without_contested": 0,
+            "to_check": 0,
+            "known_translations_answered_yes": 0,
+            "verdict": "pass"
+          }
+        }
+      },
+      "to_check": {
+        "items": [],
+        "by_reader": {
+          "sa-hi_reader1": [],
+          "sa-hi_reader2": []
+        }
+      },
+      "split_items": [],
+      "unsure_items": [
+        "sa-hi-005",
+        "sa-hi-015",
+        "sa-hi-025",
+        "sa-hi-035",
+        "sa-hi-045",
+        "sa-hi-055",
+        "sa-hi-065",
+        "sa-hi-075"
+      ],
+      "missing_items": [],
+      "strata": [
+        {
+          "bucket": "",
+          "band": "0.75-1.00",
+          "items": 12,
+          "drawn": 2,
+          "available": null,
+          "consensus": {
+            "yes": 12,
+            "no": 0,
+            "split": 0,
+            "unsure": 0,
+            "missing": 0
+          }
+        },
+        {
+          "bucket": "",
+          "band": "0.60-0.75",
+          "items": 20,
+          "drawn": 10,
+          "available": null,
+          "consensus": {
+            "yes": 18,
+            "no": 0,
+            "split": 0,
+            "unsure": 2,
+            "missing": 0
+          }
+        },
+        {
+          "bucket": "",
+          "band": "0.45-0.60",
+          "items": 18,
+          "drawn": 8,
+          "available": null,
+          "consensus": {
+            "yes": 17,
+            "no": 0,
+            "split": 0,
+            "unsure": 1,
+            "missing": 0
+          }
+        },
+        {
+          "bucket": "",
+          "band": "0.30-0.45",
+          "items": 20,
+          "drawn": 10,
+          "available": null,
+          "consensus": {
+            "yes": 18,
+            "no": 0,
+            "split": 0,
+            "unsure": 2,
+            "missing": 0
+          }
+        }
+      ],
+      "by_encoder_drawn_for": {
+        "labse-t07": {
+          "yes": 27,
+          "no": 0,
+          "split": 0,
+          "unsure": 3,
+          "missing": 0
+        },
+        "labse": {
+          "yes": 38,
+          "no": 0,
+          "split": 0,
+          "unsure": 2,
+          "missing": 0
+        }
+      },
+      "sweep": {
+        "labse": {
+          "drawn": 40,
+          "consensus": {
+            "yes": 38,
+            "no": 0,
+            "split": 0,
+            "unsure": 2,
+            "missing": 0
+          },
+          "highest_no": null,
+          "cut": 0.3,
+          "at_cut": {
+            "cut": 0.3,
+            "at_or_above": {
+              "yes": 38,
+              "no": 0,
+              "split": 0,
+              "unsure": 2,
+              "missing": 0
+            },
+            "below": {
+              "yes": 0,
+              "no": 0,
+              "split": 0,
+              "unsure": 0,
+              "missing": 0
+            },
+            "precision": 1.0,
+            "estimated_e5c_pairs_at_or_above": null
+          },
+          "cuts": [
+            {
+              "cut": 0.3,
+              "at_or_above": {
+                "yes": 38,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.3333,
+              "at_or_above": {
+                "yes": 36,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 2,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.375,
+              "at_or_above": {
+                "yes": 34,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 4,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.4,
+              "at_or_above": {
+                "yes": 33,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 5,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.4444,
+              "at_or_above": {
+                "yes": 30,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 8,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.4545,
+              "at_or_above": {
+                "yes": 29,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 9,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.5,
+              "at_or_above": {
+                "yes": 28,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 10,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.5556,
+              "at_or_above": {
+                "yes": 22,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 16,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.625,
+              "at_or_above": {
+                "yes": 19,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 19,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.6364,
+              "at_or_above": {
+                "yes": 15,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 23,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.6667,
+              "at_or_above": {
+                "yes": 13,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 25,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.7,
+              "at_or_above": {
+                "yes": 12,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "below": {
+                "yes": 26,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.75,
+              "at_or_above": {
+                "yes": 10,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "below": {
+                "yes": 28,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.7778,
+              "at_or_above": {
+                "yes": 9,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "below": {
+                "yes": 29,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.875,
+              "at_or_above": {
+                "yes": 8,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "below": {
+                "yes": 30,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.8889,
+              "at_or_above": {
+                "yes": 5,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "below": {
+                "yes": 33,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.9,
+              "at_or_above": {
+                "yes": 3,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "below": {
+                "yes": 35,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 1.0,
+              "at_or_above": {
+                "yes": 2,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "below": {
+                "yes": 36,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            }
+          ]
+        },
+        "labse-t07": {
+          "drawn": 30,
+          "consensus": {
+            "yes": 27,
+            "no": 0,
+            "split": 0,
+            "unsure": 3,
+            "missing": 0
+          },
+          "highest_no": null,
+          "cut": 0.3,
+          "at_cut": {
+            "cut": 0.3,
+            "at_or_above": {
+              "yes": 27,
+              "no": 0,
+              "split": 0,
+              "unsure": 3,
+              "missing": 0
+            },
+            "below": {
+              "yes": 0,
+              "no": 0,
+              "split": 0,
+              "unsure": 0,
+              "missing": 0
+            },
+            "precision": 1.0,
+            "estimated_e5c_pairs_at_or_above": null
+          },
+          "cuts": [
+            {
+              "cut": 0.3,
+              "at_or_above": {
+                "yes": 27,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.3333,
+              "at_or_above": {
+                "yes": 26,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "below": {
+                "yes": 1,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.3636,
+              "at_or_above": {
+                "yes": 22,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "below": {
+                "yes": 5,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.375,
+              "at_or_above": {
+                "yes": 21,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 6,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.5,
+              "at_or_above": {
+                "yes": 18,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 9,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.5455,
+              "at_or_above": {
+                "yes": 13,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 14,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.5556,
+              "at_or_above": {
+                "yes": 12,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 15,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.6,
+              "at_or_above": {
+                "yes": 11,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 16,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.625,
+              "at_or_above": {
+                "yes": 8,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 19,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.6667,
+              "at_or_above": {
+                "yes": 6,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 21,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.75,
+              "at_or_above": {
+                "yes": 2,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "below": {
+                "yes": 25,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.875,
+              "at_or_above": {
+                "yes": 1,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "below": {
+                "yes": 26,
+                "no": 0,
+                "split": 0,
+                "unsure": 3,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            }
+          ]
+        }
+      },
+      "qualifying": {
+        "labse": {
+          "consensus": {
+            "yes": 44,
+            "no": 0,
+            "split": 0,
+            "unsure": 4,
+            "missing": 0
+          },
+          "not_translations": []
+        },
+        "labse-t07": {
+          "consensus": {
+            "yes": 18,
+            "no": 0,
+            "split": 0,
+            "unsure": 1,
+            "missing": 0
+          },
+          "not_translations": []
+        }
+      },
+      "outcome": {
+        "decision": "report-only",
+        "encoder": "labse",
+        "cut": 0.3,
+        "reasons": [
+          "kappa on the candidates 0.0 below 0.6"
+        ]
+      }
+    },
+    "hi-en": {
+      "items": 30,
+      "candidates": 20,
+      "controls": 10,
+      "readers_in": [
+        "hi-en_reader1",
+        "hi-en_reader2"
+      ],
+      "answers": {
+        "hi-en_reader1": {
+          "yes": 20,
+          "no": 10,
+          "unsure": 0,
+          "blank": 0,
+          "rows_absent": 0
+        },
+        "hi-en_reader2": {
+          "yes": 18,
+          "no": 9,
+          "unsure": 3,
+          "blank": 0,
+          "rows_absent": 0
+        }
+      },
+      "agreement": {
+        "readers": [
+          "hi-en_reader1",
+          "hi-en_reader2"
+        ],
+        "decides": "candidates",
+        "all_items": {
+          "items_both_answered": 30,
+          "agree": 27,
+          "agreement": 0.9,
+          "kappa": 0.8,
+          "table": {
+            "yes": {
+              "yes": 18,
+              "no": 0,
+              "unsure": 2
+            },
+            "no": {
+              "yes": 0,
+              "no": 9,
+              "unsure": 1
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 27,
+          "yes_or_no_agree": 27
+        },
+        "all_items_yes_or_no": {
+          "items_both_answered": 27,
+          "agree": 27,
+          "agreement": 1.0,
+          "kappa": 1.0,
+          "table": {
+            "yes": {
+              "yes": 18,
+              "no": 0,
+              "unsure": 0
+            },
+            "no": {
+              "yes": 0,
+              "no": 9,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 27,
+          "yes_or_no_agree": 27
+        },
+        "candidates": {
+          "items_both_answered": 20,
+          "agree": 18,
+          "agreement": 0.9,
+          "kappa": 0.0,
+          "table": {
+            "yes": {
+              "yes": 18,
+              "no": 0,
+              "unsure": 2
+            },
+            "no": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 18,
+          "yes_or_no_agree": 18
+        }
+      },
+      "consensus_candidates": {
+        "yes": 18,
+        "no": 0,
+        "split": 0,
+        "unsure": 2,
+        "missing": 0
+      },
+      "consensus_controls": {
+        "yes": 0,
+        "no": 9,
+        "split": 0,
+        "unsure": 1,
+        "missing": 0
+      },
+      "controls_by_reader": {
+        "hi-en_reader1": {
+          "flores-other-block": {
+            "n": 10,
+            "expected_yes": 0,
+            "expected_no": 10,
+            "right": 10,
+            "wrong": 0,
+            "unsure": 0,
+            "blank": 0
+          }
+        },
+        "hi-en_reader2": {
+          "flores-other-block": {
+            "n": 10,
+            "expected_yes": 0,
+            "expected_no": 10,
+            "right": 9,
+            "wrong": 0,
+            "unsure": 1,
+            "blank": 0
+          }
+        }
+      },
+      "reader_check": {
+        "verdict": "pass",
+        "known_controls": 10,
+        "known_translations": 0,
+        "max_wrong": 1,
+        "contested": [],
+        "readers": {
+          "hi-en_reader1": {
+            "wrong": 0,
+            "wrong_without_contested": 0,
+            "to_check": 0,
+            "known_translations_answered_yes": 0,
+            "verdict": "pass"
+          },
+          "hi-en_reader2": {
+            "wrong": 0,
+            "wrong_without_contested": 0,
+            "to_check": 0,
+            "known_translations_answered_yes": 0,
+            "verdict": "pass"
+          }
+        }
+      },
+      "to_check": {
+        "items": [],
+        "by_reader": {
+          "hi-en_reader1": [],
+          "hi-en_reader2": []
+        }
+      },
+      "split_items": [],
+      "unsure_items": [
+        "hi-en-005",
+        "hi-en-015",
+        "hi-en-025"
+      ],
+      "missing_items": [],
+      "strata": [
+        {
+          "bucket": "",
+          "band": "0.75-1.00",
+          "items": 20,
+          "drawn": 20,
+          "available": null,
+          "consensus": {
+            "yes": 18,
+            "no": 0,
+            "split": 0,
+            "unsure": 2,
+            "missing": 0
+          }
+        }
+      ],
+      "by_encoder_drawn_for": {
+        "labse": {
+          "yes": 18,
+          "no": 0,
+          "split": 0,
+          "unsure": 2,
+          "missing": 0
+        }
+      },
+      "sweep": {
+        "labse": {
+          "drawn": 20,
+          "consensus": {
+            "yes": 18,
+            "no": 0,
+            "split": 0,
+            "unsure": 2,
+            "missing": 0
+          },
+          "highest_no": null,
+          "cut": 0.7778,
+          "at_cut": {
+            "cut": 0.7778,
+            "at_or_above": {
+              "yes": 18,
+              "no": 0,
+              "split": 0,
+              "unsure": 2,
+              "missing": 0
+            },
+            "below": {
+              "yes": 0,
+              "no": 0,
+              "split": 0,
+              "unsure": 0,
+              "missing": 0
+            },
+            "precision": 1.0,
+            "estimated_e5c_pairs_at_or_above": null
+          },
+          "cuts": [
+            {
+              "cut": 0.7778,
+              "at_or_above": {
+                "yes": 18,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.875,
+              "at_or_above": {
+                "yes": 18,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.8889,
+              "at_or_above": {
+                "yes": 16,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 2,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.9,
+              "at_or_above": {
+                "yes": 14,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 4,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.9091,
+              "at_or_above": {
+                "yes": 14,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "below": {
+                "yes": 4,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 1.0,
+              "at_or_above": {
+                "yes": 13,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "below": {
+                "yes": 5,
+                "no": 0,
+                "split": 0,
+                "unsure": 2,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            }
+          ]
+        },
+        "labse-t07": {
+          "drawn": 0,
+          "consensus": {
+            "yes": 0,
+            "no": 0,
+            "split": 0,
+            "unsure": 0,
+            "missing": 0
+          },
+          "highest_no": null,
+          "cut": null,
+          "at_cut": null,
+          "cuts": []
+        }
+      },
+      "qualifying": {
+        "labse": {
+          "consensus": {
+            "yes": 18,
+            "no": 0,
+            "split": 0,
+            "unsure": 2,
+            "missing": 0
+          },
+          "not_translations": []
+        },
+        "labse-t07": {
+          "consensus": {
+            "yes": 0,
+            "no": 0,
+            "split": 0,
+            "unsure": 0,
+            "missing": 0
+          },
+          "not_translations": []
+        }
+      },
+      "outcome": {
+        "decision": "report-only",
+        "encoder": "labse",
+        "cut": 0.7778,
+        "reasons": [
+          "kappa on the candidates 0.0 below 0.6"
+        ]
+      }
+    },
+    "or-en": {
+      "items": 30,
+      "candidates": 20,
+      "controls": 10,
+      "readers_in": [
+        "or-en_reader1",
+        "or-en_reader2"
+      ],
+      "answers": {
+        "or-en_reader1": {
+          "yes": 20,
+          "no": 10,
+          "unsure": 0,
+          "blank": 0,
+          "rows_absent": 0
+        },
+        "or-en_reader2": {
+          "yes": 19,
+          "no": 8,
+          "unsure": 3,
+          "blank": 0,
+          "rows_absent": 0
+        }
+      },
+      "agreement": {
+        "readers": [
+          "or-en_reader1",
+          "or-en_reader2"
+        ],
+        "decides": "candidates",
+        "all_items": {
+          "items_both_answered": 30,
+          "agree": 27,
+          "agreement": 0.9,
+          "kappa": 0.7955,
+          "table": {
+            "yes": {
+              "yes": 19,
+              "no": 0,
+              "unsure": 1
+            },
+            "no": {
+              "yes": 0,
+              "no": 8,
+              "unsure": 2
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 27,
+          "yes_or_no_agree": 27
+        },
+        "all_items_yes_or_no": {
+          "items_both_answered": 27,
+          "agree": 27,
+          "agreement": 1.0,
+          "kappa": 1.0,
+          "table": {
+            "yes": {
+              "yes": 19,
+              "no": 0,
+              "unsure": 0
+            },
+            "no": {
+              "yes": 0,
+              "no": 8,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 27,
+          "yes_or_no_agree": 27
+        },
+        "candidates": {
+          "items_both_answered": 20,
+          "agree": 19,
+          "agreement": 0.95,
+          "kappa": 0.0,
+          "table": {
+            "yes": {
+              "yes": 19,
+              "no": 0,
+              "unsure": 1
+            },
+            "no": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            },
+            "unsure": {
+              "yes": 0,
+              "no": 0,
+              "unsure": 0
+            }
+          },
+          "yes_or_no_both": 19,
+          "yes_or_no_agree": 19
+        }
+      },
+      "consensus_candidates": {
+        "yes": 19,
+        "no": 0,
+        "split": 0,
+        "unsure": 1,
+        "missing": 0
+      },
+      "consensus_controls": {
+        "yes": 0,
+        "no": 8,
+        "split": 0,
+        "unsure": 2,
+        "missing": 0
+      },
+      "controls_by_reader": {
+        "or-en_reader1": {
+          "flores-other-block": {
+            "n": 10,
+            "expected_yes": 0,
+            "expected_no": 10,
+            "right": 10,
+            "wrong": 0,
+            "unsure": 0,
+            "blank": 0
+          }
+        },
+        "or-en_reader2": {
+          "flores-other-block": {
+            "n": 10,
+            "expected_yes": 0,
+            "expected_no": 10,
+            "right": 8,
+            "wrong": 0,
+            "unsure": 2,
+            "blank": 0
+          }
+        }
+      },
+      "reader_check": {
+        "verdict": "pass",
+        "known_controls": 10,
+        "known_translations": 0,
+        "max_wrong": 1,
+        "contested": [],
+        "readers": {
+          "or-en_reader1": {
+            "wrong": 0,
+            "wrong_without_contested": 0,
+            "to_check": 0,
+            "known_translations_answered_yes": 0,
+            "verdict": "pass"
+          },
+          "or-en_reader2": {
+            "wrong": 0,
+            "wrong_without_contested": 0,
+            "to_check": 0,
+            "known_translations_answered_yes": 0,
+            "verdict": "pass"
+          }
+        }
+      },
+      "to_check": {
+        "items": [],
+        "by_reader": {
+          "or-en_reader1": [],
+          "or-en_reader2": []
+        }
+      },
+      "split_items": [],
+      "unsure_items": [
+        "or-en-005",
+        "or-en-015",
+        "or-en-025"
+      ],
+      "missing_items": [],
+      "strata": [
+        {
+          "bucket": "",
+          "band": "0.75-1.00",
+          "items": 20,
+          "drawn": 20,
+          "available": null,
+          "consensus": {
+            "yes": 19,
+            "no": 0,
+            "split": 0,
+            "unsure": 1,
+            "missing": 0
+          }
+        }
+      ],
+      "by_encoder_drawn_for": {
+        "labse": {
+          "yes": 19,
+          "no": 0,
+          "split": 0,
+          "unsure": 1,
+          "missing": 0
+        }
+      },
+      "sweep": {
+        "labse": {
+          "drawn": 20,
+          "consensus": {
+            "yes": 19,
+            "no": 0,
+            "split": 0,
+            "unsure": 1,
+            "missing": 0
+          },
+          "highest_no": null,
+          "cut": 0.8,
+          "at_cut": {
+            "cut": 0.8,
+            "at_or_above": {
+              "yes": 19,
+              "no": 0,
+              "split": 0,
+              "unsure": 1,
+              "missing": 0
+            },
+            "below": {
+              "yes": 0,
+              "no": 0,
+              "split": 0,
+              "unsure": 0,
+              "missing": 0
+            },
+            "precision": 1.0,
+            "estimated_e5c_pairs_at_or_above": null
+          },
+          "cuts": [
+            {
+              "cut": 0.8,
+              "at_or_above": {
+                "yes": 19,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 0,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.875,
+              "at_or_above": {
+                "yes": 18,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 1,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 0.8889,
+              "at_or_above": {
+                "yes": 17,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 2,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            },
+            {
+              "cut": 1.0,
+              "at_or_above": {
+                "yes": 16,
+                "no": 0,
+                "split": 0,
+                "unsure": 1,
+                "missing": 0
+              },
+              "below": {
+                "yes": 3,
+                "no": 0,
+                "split": 0,
+                "unsure": 0,
+                "missing": 0
+              },
+              "precision": 1.0,
+              "estimated_e5c_pairs_at_or_above": null
+            }
+          ]
+        },
+        "labse-t07": {
+          "drawn": 0,
+          "consensus": {
+            "yes": 0,
+            "no": 0,
+            "split": 0,
+            "unsure": 0,
+            "missing": 0
+          },
+          "highest_no": null,
+          "cut": null,
+          "at_cut": null,
+          "cuts": []
+        }
+      },
+      "qualifying": {
+        "labse": {
+          "consensus": {
+            "yes": 19,
+            "no": 0,
+            "split": 0,
+            "unsure": 1,
+            "missing": 0
+          },
+          "not_translations": []
+        },
+        "labse-t07": {
+          "consensus": {
+            "yes": 0,
+            "no": 0,
+            "split": 0,
+            "unsure": 0,
+            "missing": 0
+          },
+          "not_translations": []
+        }
+      },
+      "outcome": {
+        "decision": "report-only",
+        "encoder": "labse",
+        "cut": 0.8,
+        "reasons": [
+          "kappa on the candidates 0.0 below 0.6"
+        ]
+      }
+    }
+  },
+  "inputs": {
+    "sheets_out": "out/e5d_flores/sheets",
+    "key_sha256": {
+      "sa-en": "62c4b96aec7d18c309296a1b3cdd92968f878642076cc9e7975a29c354533923",
+      "sa-hi": "f491b5e0d365e443f1d7f320d7ff40bc5b5ceb28a2848b6a5f9e4953368b6747",
+      "hi-en": "8887c26ce40e28b5c0475c17803a3a564d925b7937ebcee32f91a7a72b361b28",
+      "or-en": "68b5edc04c947c634d632631475779c3239cba323a77f080c2e7b3c6955f7142"
+    },
+    "answers_sha256": {
+      "sa-en_reader1": "230514110e45aaa2e742372f4bb684b0d206ebd6805ca2a34eba8b91e96ecbec",
+      "sa-en_reader2": "1b9101178b35f984c9e7292f7873e823f435150fa52d41c73c48e1995dafd2a1",
+      "sa-hi_reader1": "e8a4abcaad80efaaf9b5a460bdc5d6edf8eecfe694496f1f3a0bc01a30b049c7",
+      "sa-hi_reader2": "c7dadeede5142095ff96552ef31c4bc64c53a68626629bdbad1346f92e763de0",
+      "hi-en_reader1": "3949187f5cdb4bfa2e02c99d58047ebc93708b026c9b9b6bacba6735d372e9a9",
+      "hi-en_reader2": "631f86dacac8605b070e3f8f139d27f10841f4188d936c730251ca0d836163bd",
+      "or-en_reader1": "f72e984ede4ee989fe99e8ec8b10c8a6f911a529e91e42f8864783383a666c86",
+      "or-en_reader2": "fb0bfb7c9a847b1b9abdd399c789b7878a6edd781b31afd94577994917852ed9"
+    }
+  },
+  "stages_seconds": {
+    "load": 0.001,
+    "score": 0.317,
+    "write": 0.001
+  },
+  "wall_seconds": 0.319,
+  "versions": {
+    "python": "3.12.10",
+    "numpy": "2.4.3",
+    "pyarrow": "23.0.1"
+  }
+}

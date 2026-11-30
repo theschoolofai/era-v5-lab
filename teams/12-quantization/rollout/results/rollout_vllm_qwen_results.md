@@ -11,7 +11,7 @@ Team 10 asked for the path they would run on a GPU: vLLM sampling a W4A16 (GPTQ)
 |---|---|
 | Model | `Qwen/Qwen2.5-Coder-1.5B@df3ce67c0e24480f20468b6ef2894622d69eb73b` |
 | Sampler | vLLM 0.33.0 on a T4, dtype `half` (a T4 has no bf16 compute, so fp16): the unquantized model (`vllm_fp16`) and the W4A16 copy (`vllm_W4A16`), temperature 1, top-k, top-p and min-p off |
-| Quantization | llm-compressor 0.15.0 GPTQ, scheme W4A16, group size 128, `lm_head` kept in bf16 (the model ties it to the embedding, which stays bf16); calibration 256 documents x 1024 tokens of `HuggingFaceFW/fineweb-edu/sample-10BT` (web text, not code); 1278 s |
+| Quantization | llm-compressor 0.15.0 GPTQ, scheme W4A16, group size 128, `lm_head` kept in bf16 (the model ties it to the embedding, which stays bf16); calibration 256 documents x 1024 tokens of `HuggingFaceFW/fineweb-edu/sample-10BT` (web text, not code; licence ODC-By 1.0 per its Hugging Face dataset card); 1278 s |
 | Quantized folder | 196 of 196 decoder linears packed, 1.14 GB (0.37 of the base), 8 files; sha256 of every file in `W4A16_manifest.json` (the exported zip was checked against it) |
 | W4A16 kernel on the T4 | `MarlinLinearKernel` for CompressedTensorsWNA16 (from the vLLM log of the sampling process) |
 | Prompts | 50 of `prompts/fixed_100.jsonl`, balanced: 10 each of english, indic, code, tool_call, reasoning; 8 rollouts each (400 per format), at most 256 new tokens |

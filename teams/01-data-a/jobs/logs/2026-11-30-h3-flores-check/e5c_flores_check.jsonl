@@ -1,0 +1,3 @@
+{"split": "train", "part": "en-dclm/part-00000.parquet", "doc_id": "5e57e2defd59212e", "flagged": true, "n_items": 1, "hits": [{"item": "flores200:dev+devtest:dev:eng_Latn:794", "grams": 3, "item_grams": 3, "coverage": 1.0, "offset": 27802}]}
+{"split": "train", "part": "en-fineweb-edu/part-00000.parquet", "doc_id": "eeaa4172ab3909a5", "flagged": true, "n_items": 1, "hits": [{"item": "flores200:dev+devtest:devtest:eng_Latn:350", "grams": 9, "item_grams": 9, "coverage": 1.0, "offset": 28826}]}
+{"split": "train", "part": "en-nemotroncc/part-00001.parquet", "doc_id": "f03533d93252235a", "flagged": true, "n_items": 1, "hits": [{"item": "flores200:dev+devtest:devtest:eng_Latn:442", "grams": 1, "item_grams": 1, "coverage": 1.0, "offset": 2487}]}

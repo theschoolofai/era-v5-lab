@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+"""Stands in for dcgmi on the Docker test's GPU nodes (Docker test only). Since Lab 5 (TSAI, lab chat 29 Nov) a GPU node
+without dcgmi fails its health check, so the fake GPU nodes need one, like fake-nvidia-smi.
+
+Healthy unless /run/fake/dcgm exists: then `diag` reports "Fail" and `health -c` reports "Failure".
+"""
+import json
+import os
+import sys
+
+bad = os.path.exists("/run/fake/dcgm")
+args = sys.argv[1:]
+if args[:1] == ["diag"]:
+    print(json.dumps({"DCGM GPU Diagnostic": {"test_categories": [{"tests": [{"name": "fake",
+                      "results": [{"status": "Fail" if bad else "Pass"}]}]}]}}))
+elif args[:2] == ["health", "-c"]:
+    print(json.dumps({"Overall Health": "Failure" if bad else "Healthy"}))
+# `health -s a` (turn the watches on): nothing to print

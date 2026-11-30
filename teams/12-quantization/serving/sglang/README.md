@@ -284,4 +284,6 @@ references are `make_ref.py` runs on checkpoints made with those values).
 
 <sub>Random weights only: no text, no benchmark items and no model weights are committed; the probe outputs (about
 860 KB each) and the two exports stay on the machine that ran them. The Modal runs were on a member’s own account. The
-figures embed subsets of Inter and JetBrains Mono under the SIL Open Font License 1.1 ([`figures/OFL.txt`](figures/OFL.txt)).</sub>
+figures embed subsets of Inter and JetBrains Mono under the SIL Open Font License 1.1: the licensed files are
+`figures/fonts/Inter-subset.woff2` and `figures/fonts/JetBrainsMono-subset.woff2`, and [`figures/OFL.txt`](figures/OFL.txt) is their
+licence, so keep or delete the three together.</sub>

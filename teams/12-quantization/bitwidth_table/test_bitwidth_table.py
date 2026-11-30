@@ -126,14 +126,30 @@ class TableTests(unittest.TestCase):
         self.assertIn('| 16 | bf16 |', text)
         self.assertIn('Apple M6 32 GB', text)
         self.assertLess(text.index('| dr2 | 16 | bf16'), text.index('| dr2 | 8 | Q8_0'))
-        self.assertIn('one sha256 across all rows and the job', text)
+        self.assertIn('one sha256 across all rows.', text)
+        self.assertIn("The job's files, by sha256, measured on: bf16 (bbbbbbbbbbbb): 16 GB; Q8_0 (aaaaaaaaaaaa): 16 GB, 32 GB.", text)
+
+    def test_job_matched_by_sha_not_name(self):
+        # quantize_eval.py names the model without the hash suffix that the GGUF file names carry
+        rows = build_table.read_rows([self.write('a.csv', [row(model='dr2-24273cd9')])])
+        sc = self.scores(); sc['formats'][1]['sha256'] = 'd' * 64
+        bad = build_table.sha_mismatches(rows, sc)
+        self.assertEqual(bad, ['dry run 2 job bf16: bbbbbbbbbbbb was not measured on any Mac',
+                               'dry run 2 job Q8_0: dddddddddddd was not measured on any Mac'])
+
+    def test_fits_on_each_mac(self):
+        rows = build_table.read_rows([self.write('a.csv', [row(total_mb='12000.0', gpu_working_set_mb='12713.1'),
+                                                           row(ram_gb='8', chip='Apple M1', gpu_working_set_mb='5726.6')])])
+        text = build_table.build(rows, None, None)
+        self.assertIn('| 8 GB (5727 MB) | 16 GB (12713 MB) |', text)
+        self.assertIn('| dr2 | Q8_0 | 12000.0 | **no** | yes |', text)
 
     def test_sha_mismatch_listed(self):
         rows = build_table.read_rows([self.write('a.csv', [row(), row(contributor='you', ram_gb='32', gguf_sha256='c' * 64)])])
-        bad = build_table.sha_mismatches(rows, self.scores())
+        bad = build_table.sha_mismatches(rows, None)
         self.assertEqual(len(bad), 1)
         self.assertIn('dr2 Q8_0', bad[0])
-        self.assertIn('dry run 2 job', bad[0])
+        self.assertIn('you 32 GB', bad[0])
 
     def test_rerun_keeps_last_row(self):
         rows = build_table.read_rows([self.write('a.csv', [row(tg128_tok_s='100'), row(tg128_tok_s='150')])])

@@ -1,0 +1,62 @@
+{
+ "format": "Q5_K_M",
+ "mode": "cpu",
+ "gguf": "granite-3.0-3b-a800m-base-Q5_K_M.gguf",
+ "n_gpu_layers": 0,
+ "n_ctx": 512,
+ "check3_value_reproduced": 0.173242,
+ "worst_prompt_id": 3,
+ "worst_prompt_scoring_rank": 3,
+ "worst_prompt_n_cont_tokens": 2,
+ "worst_prompt_per_token": [
+  {
+   "cont_index": 0,
+   "position": 18,
+   "token_id": 4010,
+   "logprob_cached": -10.958745,
+   "logprob_fresh": -10.78082,
+   "abs_diff": 0.177925
+  },
+  {
+   "cont_index": 1,
+   "position": 19,
+   "token_id": 3876,
+   "logprob_cached": -0.209965,
+   "logprob_fresh": -0.214647,
+   "abs_diff": 0.004682
+  }
+ ],
+ "worst_position_in_worst_prompt": {
+  "position": 18,
+  "token_id": 4010,
+  "cont_index": 0,
+  "abs_diff": 0.177925
+ },
+ "per_prompt_check3_quantity": [
+  0.0,
+  0.06932,
+  0.056015,
+  0.173242
+ ],
+ "max_continuation_position_abs_diff_any_prompt": 0.177925,
+ "max_context_position_abs_diff_any_prompt": 0.204537,
+ "max_row_abs_diff_all_vocab_any_position": 1.249623,
+ "noise_floor": {
+  "max_fresh_vs_fresh_repeat": 0.0,
+  "max_cached_vs_cached_repeat": 0.0
+ },
+ "scores": {
+  "cached": [
+   -2.0949,
+   -1.6937,
+   -6.8521,
+   -11.1687
+  ],
+  "fresh": [
+   -2.0949,
+   -1.6244,
+   -6.9082,
+   -10.9955
+  ]
+ }
+}

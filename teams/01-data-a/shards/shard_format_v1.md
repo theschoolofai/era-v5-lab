@@ -4,7 +4,8 @@ How the cleaned packs become token shards for training. Agreed with G3 (tokenize
 (infrastructure). The manifest template is `shard_manifest_v1.template.json`. `shard_writer.py` writes one shard from one
 part of the pipeline's final folder (clean, dedup, then F2: `pipeline/README.md`) and checks it; `provenance.py` checks that
 part's chain back to the raw sample first; `run_shards.py` runs the writer on every part of a final folder, with each pack's
-language, script, domain and lane from `pack_table.json`; `tests/` tests all of them.
+language, script, domain and lane, and its licence and licence source, from `pack_table.json` (or a job's own table);
+`tests/` tests all of them.
 
 **Sample:** `sample/` holds `code-go-train-000000` (271 docs, 262,032 tokens), written with the C3 tokenizer from the CAP-1
 tokenizer sample, with every file below except the `.bin` and `.docs.parquet`, which pr-guard refuses in a PR.
@@ -142,8 +143,11 @@ any `validation` or `val` folder, are reported as `not_sharded`, which is not an
   `--split` is refused: one folder per choice (`all` puts both in one folder from the start). The same holds for the
   validation fraction and seed.
 
-- **Pack metadata:** `pack_table.json` has a `language`, `script`, `domain` and `lane` for each of the 38 week-2 packs. A pack
-  that is not in it, or has a null field, is skipped, not guessed: a manifest never changes. `language` is the programming
+- **Pack metadata:** `pack_table.json` has a `language`, `script`, `domain`, `lane`, `license` and `license_source` for each
+  of the 38 week-2 packs. A pack that is not in it, or has a null field, is skipped, not guessed: a manifest never changes.
+  `license` is the pack's cell in the Stage 0 table of Team 10's `licences/licence_table.md` and `license_source` that
+  file's path and revision. The corpus-v1 job passes its own table instead (`pack_metadata.json`, built from
+  `jobs/2026-11-19-first-training/approved_inputs.json`), with the same fields. `language` is the programming
   language for `code-*` packs and the pack's `lang_label` otherwise; `lane` is one of the six capability lanes (next item), in every pack table (`pack_table.py` refuses any other value).
 - **Capability lanes** (`capability_lane`; names accepted by TSAI, 16 Nov 2026, job request PR #47): `code` (6 packs: the `code-*` packs), `code-adjacent` (3: `cadj-*`), `english` (4: `en-*`), `indic` (22: `ind-*`), `math` (2: `math-*`) and `science` (1: `sci-finepdfs`). A pack has exactly one lane. The values are `LANES` in `pack_table.py`.
 - **Rollover and shard id:** `<pack>-<split>-<number>`. The writer fills a shard up to `--tokens` (default 2^26), then
@@ -233,8 +237,17 @@ corpus-v1/
   <pack_id>/<split>/<shard_id>.quality_report.json
 ```
 
-- **License and admission live in `admission.jsonl`, not in the manifest.** They can change (a license revoked, a leak
-  found); the manifest and the shard do not. The latest row for a shard wins.
+- **The manifest records the licence a shard was written with** (`license`, and in `license_source` the revision of
+  Team 10's table it came from); like the rest of the manifest it never changes. **Admission, and any later change to
+  a licence, live in `admission.jsonl`**: they can change (a licence revoked or re-pinned, a leak found); the manifest
+  and the shard do not. The latest row for a shard wins. So when Team 10's table changes, shards already written keep
+  their manifest and get an `admission.jsonl` row, and shards written afterwards come from a table with the new
+  revision. A change in Team 10's table moves the job's table (`approved_inputs.json`, from which `prepare_run.py`
+  builds `pack_metadata.json`) in the same step as `pack_table.json`, so the two agree on every pack's licence (today they cite
+  Team 10's table at different revisions, `ecb9a27d` in the job's table and `1ee65d5c` here, whose Stage 0 rows
+  are the same). `verify_shards.py` checks a manifest's licence fields against the table it is given, so an older shard is
+  verified against the revision in its own `license_source`. (`admission.jsonl` is not built yet: see the last
+  section.)
 - **A run pins its shard list:** the admitted shards at the start of a run, as `<payload_sha256>  <shard_id>` lines. Its
   sha256 is the `manifest` in the loader state (G7's loader contract), so a resume on another list is refused.
 
@@ -244,7 +257,7 @@ corpus-v1/
 |---|---|
 | Document IDs, source IDs, per-document language and provenance | `<shard_id>.docs.parquet` |
 | Docs left out by the writer, dedup, contamination and held-out overlap results | quality report |
-| License and admission status | `admission.jsonl` |
+| Licence changes after a shard is written, and admission status (the licence at write time is in the manifest) | `admission.jsonl` |
 | Sequence length, mixture weights, curriculum | training config |
 | OPUS accept/reject decisions | OPUS records |
 | Samples consumed per step, resume position | training ledger and checkpoint (G7) |

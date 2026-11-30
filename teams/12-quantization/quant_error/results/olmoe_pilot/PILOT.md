@@ -1,6 +1,6 @@
 # OLMoE pilot: where does the quantization error come from? (28 Nov 2026)
 
-First real run of `quant_error.py all` ([the tool](../../README.md)) on `allenai/OLMoE-1B-7B-0924` @ `6d84c48581ec` (7 B total, 16 layers, 64 experts, top-8, untied head, vocabulary 50,304). Apple M6, 32 GB, llama.cpp `b12359 (b1b770d)` on Metal, PyTorch 2.15.0 on MPS (`summary.json`). The reference is the bf16 GGUF from the same converter and build. No importance matrix was used for any file. One model and one set of files; every number below is read from the committed file named in its table, except Section 7's steps outside `quant_error.py` and its memory figures, which come from `/usr/bin/time -l` logs that are not committed, and the characters per token in the limits, which come from OLMoE's tokenizer on heldout_v1. The two figures are drawn from `kl.csv` and `layers.csv` by [`figures/make_figures.py`](figures/make_figures.py), which writes every number it plots to [`figures/values.json`](figures/values.json).
+First real run of `quant_error.py all` ([the tool](../../README.md)) on `allenai/OLMoE-1B-7B-0924` @ `6d84c48581ec` (7 B total, 16 layers, 64 experts, top-8, untied head, vocabulary 50,304). Apple M6, 32 GB, llama.cpp `b12359 (b1b770d)` on Metal, PyTorch 2.15.0 on MPS (`summary.json`). The reference is the bf16 GGUF from the same converter and build. No importance matrix was used for any file. One model and one set of files; every number below is read from the committed file named in its table, except Section 7's steps outside `quant_error.py` and its memory figures, which come from the `/usr/bin/time -l` records in `time/`, and the characters per token in the limits, which come from OLMoE's tokenizer on heldout_v1. The two figures are drawn from `kl.csv` and `layers.csv` by [`figures/make_figures.py`](figures/make_figures.py), which writes every number it plots to [`figures/values.json`](figures/values.json).
 
 ## How this pilot relates to the task 1 parts study
 
@@ -21,7 +21,8 @@ and other text and context. On the one comparison both make against the same Tea
 What this pilot adds:
 - **Why, at the router.** Under `Q4_K_M` the top-8 expert choice already changes at layer 0 for 37% of tokens,
   against 5% for the three files with 8-bit embedding and attention (Section 3). This is the twin forward’s
-  `router_agree`, which was not checked against llama.cpp.
+  `router_agree`. Neither it nor `hidden_rel_err` or `act_rel_err` was checked against llama.cpp: Section 5 checks
+  the output logits only. So this finding rests on a measure that is not validated.
 - **Where, per tensor and per layer.** Weight error per tensor (Section 1), hidden-state error and router agreement
   per layer (Section 3), and error on real activations per module (Section 4).
 - **A check against llama.cpp.** On the same 40,800 positions the twin forward and llama.cpp agree: for `Q4_K_M`,
@@ -161,9 +162,14 @@ Both are within 1.3% of the team's rows, on a newer llama.cpp build (b12359 agai
 
 ## 7. Cost on this Mac (`summary.json`, `/usr/bin/time -l`)
 
+The memory cells and the wall times of every step except the download and the final `quant_error.py all` run are the
+`/usr/bin/time -l` records in [`time/`](time/) (the counters only, one file per step). The final run's 1,250 s and its
+step times are from `summary.json` (its time record says 1,251 s); the first run's step times are from that run's own
+`summary.json`, which was replaced by the rerun's and is not committed.
+
 | Step | Wall time | Peak memory |
 |---|---|---|
-| Download of the HF model (13 GB) | about 11 min | n/a |
+| Download of the HF model (13 GB) | about 11 min (clock time, not recorded) | n/a |
 | Convert to bf16 GGUF | 41 s | 2.5 GB max resident |
 | `llama-quantize` Q8_0 / Q4_K_M / experts-only / MXFP4_MOE | 4.8 / 24.5 / 24.7 / 4.0 s | 1.6 GB max resident each |
 | `kl_eval.py` (bf16 base pass + 2 formats) | 43 s | 14.5 GB max resident |
