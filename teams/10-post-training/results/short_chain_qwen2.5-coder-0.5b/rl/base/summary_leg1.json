@@ -1,0 +1,151 @@
+{
+ "algo": "objective_v1",
+ "steps": 15,
+ "k": 8,
+ "prompts_per_step": 8,
+ "max_new": 4,
+ "sampler": "hf_batch",
+ "trainable_params": 44067840,
+ "fp32_master_params": 0,
+ "tis_clip": null,
+ "router_params_frozen": [],
+ "router_checksum_before": "dense model: no router",
+ "router_checksum_after": "dense model: no router",
+ "router_unchanged": true,
+ "router_bias_checksum": null,
+ "router_bias_unchanged": true,
+ "router_bias_check": {
+  "before": null,
+  "after": null,
+  "expected": false,
+  "buffers": 0,
+  "pass": true,
+  "rule": "the bias stays as delivered; update_router_bias() is never called"
+ },
+ "heldout_reward_start": 0.529296875,
+ "heldout_reward_end": 0.521484375,
+ "heldout_curve": [
+  [
+   0,
+   0.529296875
+  ],
+  [
+   5,
+   0.494140625
+  ],
+  [
+   10,
+   0.53515625
+  ],
+  [
+   15,
+   0.521484375
+  ]
+ ],
+ "heldout_change": {
+  "problems": 64,
+  "start": 0.5293,
+  "end": 0.5215,
+  "diff": -0.0078,
+  "ci_low": -0.0645,
+  "ci_high": 0.0488,
+  "ci_excludes_zero": false,
+  "resamples": 10000
+ },
+ "groups_used_total": 119,
+ "trainable_weight_change": {
+  "share_changed": 1.0,
+  "relative_l2": 0.0004443
+ },
+ "step1_s": 2.26,
+ "mean_step_s_after_step1": 2.177,
+ "mean_times_s_after_step1": {
+  "rollout": 0.483,
+  "reward": 0.006,
+  "old_logprobs": 0.565,
+  "train": 1.123,
+  "sync": 0.0
+ },
+ "mean_rollout_tokens_per_s": 529.9,
+ "routing_curve": [
+  {
+   "step": 0,
+   "truncated": 1.0,
+   "mean_tokens": 4.0
+  },
+  {
+   "step": 5,
+   "truncated": 1.0,
+   "mean_tokens": 4.0
+  },
+  {
+   "step": 10,
+   "truncated": 1.0,
+   "mean_tokens": 4.0
+  },
+  {
+   "step": 15,
+   "truncated": 1.0,
+   "mean_tokens": 4.0
+  }
+ ],
+ "vllm_sync_path": null,
+ "vllm_sync_check": null,
+ "gpu_name": "Tesla T4",
+ "seconds": 57.5,
+ "seconds_per_step": 3.83,
+ "peak_gpu_memory_gb": 3.73,
+ "end_peak_torch_gb": 3.73,
+ "end_gpu_used_gb": 4.11,
+ "end_gpu_total_gb": 14.56,
+ "versions": {
+  "torch": "2.11.0+cu126",
+  "transformers": "4.57.6",
+  "vllm": null
+ },
+ "router_trainable": false,
+ "objective": {
+  "name": "objective_v1",
+  "contract": "rl/objective_v1.md (lead, commit ff19ce2)",
+  "tr_epsilon": 0.2,
+  "reference_kl": "none (not in the contract)",
+  "steps_with_optimizer_update": 15,
+  "group_kinds_total": {
+   "all_one": 1,
+   "all_zero": 0,
+   "tied_other": 0,
+   "singleton": 0,
+   "mixed": 119
+  }
+ },
+ "saved_trainable_weights": null,
+ "optimizer": {
+  "kind": "adamw",
+  "adamw_lr": 1e-05,
+  "muon_lr": null,
+  "muon_params": 0,
+  "adamw_params": 44067840,
+  "dt_gate_optim": "adamw",
+  "optim_steps": 15,
+  "optim_seconds": 0.0624,
+  "train_seconds": 57.4928,
+  "optim_step_share": 0.0011
+ },
+ "update_mode_resolution": {
+  "requested": "auto",
+  "resolved": "train",
+  "train_mode_randomness": [],
+  "reason": "no train-mode randomness: historical train mode"
+ },
+ "status": "COMPLETE",
+ "state": {
+  "step": 15,
+  "file": "state.step000015.pt",
+  "bytes": 529042735,
+  "identity_sha256": "b4168572b3151acb537cf2407783ce4a23dc60ce8ba2b4095ac10139a9ffce51",
+  "saved_unix": 1796037248.8298252,
+  "write_s": 2.63
+ },
+ "resumed_from_step": null,
+ "seconds_all_invocations": 57.5
+}

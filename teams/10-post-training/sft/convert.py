@@ -459,15 +459,19 @@ def oasst2_build(messages: Iterable[dict], offset: int, n: int) -> Iterator[dict
 
 
 # aya_collection source licence review (school repo PR #399; mix proposal Area 4 and section 9.3 on
-# g10-week1-post-training 72d65ef): of the 12 reviewed templated subsets, 10 have Apache-2.0, CC0 or MIT source
-# licences and stay `TSAI reserves`; `templated_hindi_headline` is excluded (CC BY-NC-SA 4.0) and
-# `templated_hindi_news` waits for a TSAI decision (CC BY-SA 4.0). Only the 10 are read. Rows are then filtered to the
-# ten proposal languages (AYA_INDIC), which drops the Urdu rows of `templated_indic_sentiment`.
-AYA_COLLECTION_EXCLUDED = ("templated_hindi_headline",)
+# g10-week1-post-training 72d65ef): of the 12 reviewed templated subsets, 10 had Apache-2.0, CC0 or MIT source
+# licences; `templated_hindi_headline` is excluded (CC BY-NC-SA 4.0) and `templated_hindi_news` waits for a TSAI
+# decision (CC BY-SA 4.0). Team 2's Bengali & Indic inventories (#970 §4, #1039 §1) established that
+# `templated_indic_paraphrase` (IndicXParaphrase-inst) and `templated_indic_sentiment` (IndicSentiment-inst) hold
+# benchmark items across all target Indic languages (1,156–2,673 rows per language), so both are excluded here too,
+# leaving 8 non-benchmark templated subsets under `TSAI reserves`. Rows are filtered to the ten proposal languages
+# (AYA_INDIC).
+AYA_COLLECTION_BENCHMARK_EXCLUDED = ("templated_indic_paraphrase", "templated_indic_sentiment")
+AYA_COLLECTION_EXCLUDED = ("templated_hindi_headline",) + AYA_COLLECTION_BENCHMARK_EXCLUDED
 AYA_COLLECTION_PENDING_TSAI = ("templated_hindi_news",)
 AYA_COLLECTION_SUBSETS = tuple(
     f"templated_{name}/train-00000-of-00001.parquet"
-    for name in ("bengali_news", "indic_paraphrase", "indic_sentiment", "tamil_stories", "tamil_thirukkural",
+    for name in ("bengali_news", "tamil_stories", "tamil_thirukkural",
                  "telugu_food", "telugu_jokes", "telugu_news", "telugu_poems", "telugu_riddles")
 )
 
@@ -550,9 +554,9 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-oasst2": (oasst2_thread, "id", ("oasst2", "data/train-00000-of-00001-88ba0162028a73fc.parquet"), None,
                    "best-ranked reply at each step; not deleted, not synthetic, ready_for_export trees"),
     "sft-indic-aya-collection": (aya_collection, "source_key", ("aya", ""), lambda row: row.get("language") in AYA_INDIC,
-                                 "10 templated Indic subsets with permissive source licences (PR #399; hindi_headline "
-                                 "excluded, hindi_news pending TSAI), language in " + ",".join(sorted(AYA_INDIC))
-                                 + ", equal share of rows from the start of each"),
+                                 "8 non-benchmark templated Indic subsets with permissive source licences (PR #399; "
+                                 "hindi_headline, indic_paraphrase, indic_sentiment excluded; hindi_news pending TSAI), "
+                                 "language in " + ",".join(sorted(AYA_INDIC)) + ", equal share of rows from the start of each"),
     "sft-dolly-15k": (dolly, "", ("file", "databricks-dolly-15k.jsonl"), None, ""),
 }
 

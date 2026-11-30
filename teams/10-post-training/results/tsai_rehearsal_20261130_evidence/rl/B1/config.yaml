@@ -1,0 +1,56 @@
+device: cuda
+model:
+  dense: true
+  dtype: float32
+  kind: hf
+  path: <path>/rl_in/dt
+  stop_at_eos: true
+  stop_token: <|im_end|>
+out_dir: <path>/rl/B1
+seed: 1234
+task:
+  chat_template_kwargs:
+    effort: 1k
+  heldout_ids: <path>/prep/gsm_heldout_ids.txt
+  instruction_file: null
+  kind: math
+  tasks: <path>/prep/gsm_tasks.jsonl
+  train_ids: <path>/prep/gsm_train_ids.txt
+train:
+  algo: objective_v1
+  autocast: bf16
+  eval_every: 6
+  eval_k: 4
+  fp32_master: true
+  grad_clip: 1.0
+  k: 8
+  keep_zero:
+    enforce: false
+    metadata_sha256: 716146fb55a5e1975bdb6d2c36e7c9a2ce0738c1067ed43ba51fd3e225262bab
+    path: <path>/dt/dt_keep_masks.bin
+    sha256: b3d70bfcb599484ba611a324f5e1e20acbcd12d43a13568a79efb2e8e72e09b5
+  kl_coef: 0.0
+  logprob_gate: true
+  lr: 1.0e-05
+  max_new: 256
+  micro_rows: 8
+  ppo_epochs: 1
+  prompts_per_step: 16
+  sampler: hf_batch
+  sampler_max_rows: 128
+  save_trainable: <path>/B1/trainable_fp32.pt
+  save_trainable_dtype: float32
+  screen:
+    k: 8
+    max_truncated: 0.9
+    min_mixed: 8
+    n: 192
+  state_dir: <path>/B1/rl_state
+  state_every: 6
+  steps: 12
+  temperature: 1.0
+  time_sync: true
+  tr_epsilon: 0.2
+  trainable:
+  - ^model\.layers\.
+  weight_decay: 0.0

@@ -1,0 +1,1142 @@
+{
+ "command": "python -s <export of #909>/teams/09-evaluation/decontam/decontam_check.py <projection> --fingerprints <export of #909>/teams/09-evaluation/fingerprints/v3 --max-items 100000",
+ "decontam_check_sha256": "fd5b31e40f2c7eac946a579f61b00889b4890ae0b248b690f412f4a3fa7fa818",
+ "docs": 60000,
+ "docs_per_benchmark": {
+  "bfcl_v3": 164,
+  "hle": 4,
+  "math": 1,
+  "milu": 1,
+  "swe_bench_live": 13,
+  "truthfulqa": 1
+ },
+ "fingerprints": {
+  "commit": "c2b8e4e77df801fdaa13664f907a1d2a07d78b9a",
+  "pr": 909,
+  "scope": "full set",
+  "set_sha256": "3f14c40a1505b1337a49bf4b4abe1e68ea4054bc43896f920931b6ce57e8da4b",
+  "version": "v3"
+ },
+ "flagged": 184,
+ "flagged_docs": [
+  {
+   "doc_id": "xlam:10314",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:1203",
+   "item_ids": [
+    "bfcl_v3:test:parallel_18"
+   ]
+  },
+  {
+   "doc_id": "xlam:1237",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:14410",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_181"
+   ]
+  },
+  {
+   "doc_id": "xlam:14901",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:15205",
+   "item_ids": [
+    "swe_bench_live:test:streamlink__streamlink-6111"
+   ]
+  },
+  {
+   "doc_id": "xlam:17880",
+   "item_ids": [
+    "bfcl_v3:test:parallel_18"
+   ]
+  },
+  {
+   "doc_id": "xlam:2040",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:20801",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:20802",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:21505",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:22684",
+   "item_ids": [
+    "swe_bench_live:test:streamlink__streamlink-6111"
+   ]
+  },
+  {
+   "doc_id": "xlam:25670",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:26354",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:26590",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:26642",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:274",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:27613",
+   "item_ids": [
+    "bfcl_v3:test:simple_310"
+   ]
+  },
+  {
+   "doc_id": "xlam:28370",
+   "item_ids": [
+    "bfcl_v3:test:multiple_65"
+   ]
+  },
+  {
+   "doc_id": "xlam:28987",
+   "item_ids": [
+    "bfcl_v3:test:simple_9"
+   ]
+  },
+  {
+   "doc_id": "xlam:29199",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:30440",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:31073",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:32070",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:3265",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:3297",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_181"
+   ]
+  },
+  {
+   "doc_id": "xlam:33054",
+   "item_ids": [
+    "bfcl_v3:test:parallel_18"
+   ]
+  },
+  {
+   "doc_id": "xlam:33902",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:33917",
+   "item_ids": [
+    "bfcl_v3:test:live_parallel_multiple_14-12-0"
+   ]
+  },
+  {
+   "doc_id": "xlam:34005",
+   "item_ids": [
+    "bfcl_v3:test:live_parallel_multiple_14-12-0"
+   ]
+  },
+  {
+   "doc_id": "xlam:34224",
+   "item_ids": [
+    "bfcl_v3:test:parallel_72"
+   ]
+  },
+  {
+   "doc_id": "xlam:34557",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_181"
+   ]
+  },
+  {
+   "doc_id": "xlam:34646",
+   "item_ids": [
+    "bfcl_v3:test:parallel_72"
+   ]
+  },
+  {
+   "doc_id": "xlam:34776",
+   "item_ids": [
+    "bfcl_v3:test:parallel_72"
+   ]
+  },
+  {
+   "doc_id": "xlam:34793",
+   "item_ids": [
+    "bfcl_v3:test:live_parallel_multiple_14-12-0"
+   ]
+  },
+  {
+   "doc_id": "xlam:35234",
+   "item_ids": [
+    "bfcl_v3:test:parallel_18"
+   ]
+  },
+  {
+   "doc_id": "xlam:35298",
+   "item_ids": [
+    "swe_bench_live:test:streamlink__streamlink-6111"
+   ]
+  },
+  {
+   "doc_id": "xlam:35489",
+   "item_ids": [
+    "bfcl_v3:test:live_parallel_multiple_14-12-0"
+   ]
+  },
+  {
+   "doc_id": "xlam:35554",
+   "item_ids": [
+    "bfcl_v3:test:parallel_18"
+   ]
+  },
+  {
+   "doc_id": "xlam:35938",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_59"
+   ]
+  },
+  {
+   "doc_id": "xlam:36052",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:36221",
+   "item_ids": [
+    "swe_bench_live:test:streamlink__streamlink-6111"
+   ]
+  },
+  {
+   "doc_id": "xlam:36331",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:36724",
+   "item_ids": [
+    "bfcl_v3:test:live_parallel_multiple_14-12-0"
+   ]
+  },
+  {
+   "doc_id": "xlam:36733",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_158"
+   ]
+  },
+  {
+   "doc_id": "xlam:3709",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:37098",
+   "item_ids": [
+    "bfcl_v3:test:simple_98"
+   ]
+  },
+  {
+   "doc_id": "xlam:37422",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:37561",
+   "item_ids": [
+    "swe_bench_live:test:streamlink__streamlink-6111"
+   ]
+  },
+  {
+   "doc_id": "xlam:37580",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:37600",
+   "item_ids": [
+    "bfcl_v3:test:simple_9"
+   ]
+  },
+  {
+   "doc_id": "xlam:37677",
+   "item_ids": [
+    "bfcl_v3:test:live_parallel_multiple_14-12-0"
+   ]
+  },
+  {
+   "doc_id": "xlam:37792",
+   "item_ids": [
+    "bfcl_v3:test:parallel_72"
+   ]
+  },
+  {
+   "doc_id": "xlam:37886",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:38000",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:38061",
+   "item_ids": [
+    "bfcl_v3:test:simple_379"
+   ]
+  },
+  {
+   "doc_id": "xlam:3852",
+   "item_ids": [
+    "milu:test:12344"
+   ]
+  },
+  {
+   "doc_id": "xlam:38963",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_8"
+   ]
+  },
+  {
+   "doc_id": "xlam:39051",
+   "item_ids": [
+    "bfcl_v3:test:simple_0",
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:39057",
+   "item_ids": [
+    "bfcl_v3:test:simple_98",
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:39125",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:39249",
+   "item_ids": [
+    "hle:test:672bb2bbe5bc491689003908"
+   ]
+  },
+  {
+   "doc_id": "xlam:39282",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:39691",
+   "item_ids": [
+    "math:test:1654"
+   ]
+  },
+  {
+   "doc_id": "xlam:39887",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_158"
+   ]
+  },
+  {
+   "doc_id": "xlam:39909",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:40111",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:40421",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:40572",
+   "item_ids": [
+    "bfcl_v3:test:simple_98"
+   ]
+  },
+  {
+   "doc_id": "xlam:40788",
+   "item_ids": [
+    "bfcl_v3:test:live_parallel_multiple_14-12-0"
+   ]
+  },
+  {
+   "doc_id": "xlam:40874",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:40876",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:40945",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:40977",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:41262",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:41547",
+   "item_ids": [
+    "hle:test:672bb2bbe5bc491689003908"
+   ]
+  },
+  {
+   "doc_id": "xlam:41808",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:4186",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:41876",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:42019",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:42043",
+   "item_ids": [
+    "bfcl_v3:test:simple_9"
+   ]
+  },
+  {
+   "doc_id": "xlam:42521",
+   "item_ids": [
+    "bfcl_v3:test:parallel_18"
+   ]
+  },
+  {
+   "doc_id": "xlam:42618",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:42678",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_158"
+   ]
+  },
+  {
+   "doc_id": "xlam:42915",
+   "item_ids": [
+    "bfcl_v3:test:simple_98",
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:42960",
+   "item_ids": [
+    "swe_bench_live:test:streamlink__streamlink-6111"
+   ]
+  },
+  {
+   "doc_id": "xlam:43035",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_181"
+   ]
+  },
+  {
+   "doc_id": "xlam:43413",
+   "item_ids": [
+    "swe_bench_live:test:streamlink__streamlink-6111"
+   ]
+  },
+  {
+   "doc_id": "xlam:43417",
+   "item_ids": [
+    "truthfulqa:validation:54"
+   ]
+  },
+  {
+   "doc_id": "xlam:44060",
+   "item_ids": [
+    "bfcl_v3:test:simple_336"
+   ]
+  },
+  {
+   "doc_id": "xlam:44071",
+   "item_ids": [
+    "bfcl_v3:test:live_parallel_multiple_14-12-0"
+   ]
+  },
+  {
+   "doc_id": "xlam:44090",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:44269",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_158"
+   ]
+  },
+  {
+   "doc_id": "xlam:44282",
+   "item_ids": [
+    "bfcl_v3:test:parallel_72"
+   ]
+  },
+  {
+   "doc_id": "xlam:44468",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:44472",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_158"
+   ]
+  },
+  {
+   "doc_id": "xlam:44567",
+   "item_ids": [
+    "bfcl_v3:test:simple_9"
+   ]
+  },
+  {
+   "doc_id": "xlam:44811",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_158"
+   ]
+  },
+  {
+   "doc_id": "xlam:44872",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_8"
+   ]
+  },
+  {
+   "doc_id": "xlam:44948",
+   "item_ids": [
+    "hle:test:672bb2bbe5bc491689003908"
+   ]
+  },
+  {
+   "doc_id": "xlam:45036",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:45417",
+   "item_ids": [
+    "bfcl_v3:test:simple_336"
+   ]
+  },
+  {
+   "doc_id": "xlam:45534",
+   "item_ids": [
+    "bfcl_v3:test:live_parallel_multiple_14-12-0"
+   ]
+  },
+  {
+   "doc_id": "xlam:45565",
+   "item_ids": [
+    "bfcl_v3:test:simple_133"
+   ]
+  },
+  {
+   "doc_id": "xlam:45888",
+   "item_ids": [
+    "bfcl_v3:test:parallel_87",
+    "bfcl_v3:test:parallel_84"
+   ]
+  },
+  {
+   "doc_id": "xlam:45892",
+   "item_ids": [
+    "bfcl_v3:test:parallel_72"
+   ]
+  },
+  {
+   "doc_id": "xlam:46357",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:46390",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:46674",
+   "item_ids": [
+    "swe_bench_live:test:streamlink__streamlink-6111"
+   ]
+  },
+  {
+   "doc_id": "xlam:46809",
+   "item_ids": [
+    "bfcl_v3:test:simple_98"
+   ]
+  },
+  {
+   "doc_id": "xlam:46957",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:47558",
+   "item_ids": [
+    "bfcl_v3:test:simple_98"
+   ]
+  },
+  {
+   "doc_id": "xlam:47642",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:47652",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:47671",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:47940",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_181"
+   ]
+  },
+  {
+   "doc_id": "xlam:48054",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_158"
+   ]
+  },
+  {
+   "doc_id": "xlam:48317",
+   "item_ids": [
+    "bfcl_v3:test:live_parallel_multiple_14-12-0"
+   ]
+  },
+  {
+   "doc_id": "xlam:48319",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:48369",
+   "item_ids": [
+    "swe_bench_live:test:streamlink__streamlink-6111"
+   ]
+  },
+  {
+   "doc_id": "xlam:48376",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:48542",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_158"
+   ]
+  },
+  {
+   "doc_id": "xlam:48765",
+   "item_ids": [
+    "swe_bench_live:test:streamlink__streamlink-6111"
+   ]
+  },
+  {
+   "doc_id": "xlam:49039",
+   "item_ids": [
+    "bfcl_v3:test:simple_0",
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:49274",
+   "item_ids": [
+    "bfcl_v3:test:parallel_19"
+   ]
+  },
+  {
+   "doc_id": "xlam:49656",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:49685",
+   "item_ids": [
+    "bfcl_v3:test:simple_98"
+   ]
+  },
+  {
+   "doc_id": "xlam:50288",
+   "item_ids": [
+    "swe_bench_live:test:streamlink__streamlink-6111"
+   ]
+  },
+  {
+   "doc_id": "xlam:50535",
+   "item_ids": [
+    "bfcl_v3:test:simple_98",
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:50627",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:50919",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:50994",
+   "item_ids": [
+    "bfcl_v3:test:parallel_18"
+   ]
+  },
+  {
+   "doc_id": "xlam:51172",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_158"
+   ]
+  },
+  {
+   "doc_id": "xlam:51393",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:52154",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:52163",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:52206",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:52296",
+   "item_ids": [
+    "bfcl_v3:test:simple_98",
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:52332",
+   "item_ids": [
+    "bfcl_v3:test:parallel_84"
+   ]
+  },
+  {
+   "doc_id": "xlam:52397",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:52407",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:52697",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_100"
+   ]
+  },
+  {
+   "doc_id": "xlam:52828",
+   "item_ids": [
+    "hle:test:672bb2bbe5bc491689003908"
+   ]
+  },
+  {
+   "doc_id": "xlam:52864",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:53054",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:53099",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:5348",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:53531",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:53678",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:53968",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:54064",
+   "item_ids": [
+    "bfcl_v3:test:simple_9"
+   ]
+  },
+  {
+   "doc_id": "xlam:541",
+   "item_ids": [
+    "bfcl_v3:test:simple_9"
+   ]
+  },
+  {
+   "doc_id": "xlam:54213",
+   "item_ids": [
+    "bfcl_v3:test:simple_0",
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:54222",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:54463",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:546",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:54880",
+   "item_ids": [
+    "bfcl_v3:test:simple_98",
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:55154",
+   "item_ids": [
+    "bfcl_v3:test:parallel_84"
+   ]
+  },
+  {
+   "doc_id": "xlam:5517",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_158"
+   ]
+  },
+  {
+   "doc_id": "xlam:55454",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:56078",
+   "item_ids": [
+    "bfcl_v3:test:parallel_18"
+   ]
+  },
+  {
+   "doc_id": "xlam:56130",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_8"
+   ]
+  },
+  {
+   "doc_id": "xlam:56186",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:56857",
+   "item_ids": [
+    "bfcl_v3:test:simple_9"
+   ]
+  },
+  {
+   "doc_id": "xlam:56862",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:56979",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:57084",
+   "item_ids": [
+    "bfcl_v3:test:parallel_72"
+   ]
+  },
+  {
+   "doc_id": "xlam:57114",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_158"
+   ]
+  },
+  {
+   "doc_id": "xlam:57253",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:57258",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:57808",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_158"
+   ]
+  },
+  {
+   "doc_id": "xlam:57838",
+   "item_ids": [
+    "swe_bench_live:test:streamlink__streamlink-6111"
+   ]
+  },
+  {
+   "doc_id": "xlam:57920",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:58159",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:6203",
+   "item_ids": [
+    "bfcl_v3:test:simple_379"
+   ]
+  },
+  {
+   "doc_id": "xlam:6934",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:7131",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_158"
+   ]
+  },
+  {
+   "doc_id": "xlam:7465",
+   "item_ids": [
+    "swe_bench_live:test:streamlink__streamlink-6111"
+   ]
+  },
+  {
+   "doc_id": "xlam:7841",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:7979",
+   "item_ids": [
+    "bfcl_v3:test:parallel_145"
+   ]
+  },
+  {
+   "doc_id": "xlam:8123",
+   "item_ids": [
+    "bfcl_v3:test:parallel_19"
+   ]
+  },
+  {
+   "doc_id": "xlam:9441",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_157"
+   ]
+  },
+  {
+   "doc_id": "xlam:9450",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  },
+  {
+   "doc_id": "xlam:9856",
+   "item_ids": [
+    "bfcl_v3:test:parallel_multiple_164"
+   ]
+  }
+ ],
+ "projection": {
+  "file": "xlam_rows_text.parquet",
+  "rows": 60000,
+  "sha256": "5fe50e94a19cab6ac0411fbf94431c72c61fec79a281536c9acd86a29f247873"
+ },
+ "what": "supplementary check against Team 9's fingerprint set v3 (in review, #909); not the pinned F2 set"
+}

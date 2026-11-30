@@ -1,0 +1,88 @@
+{
+ "C-C4": {
+  "group_kinds_total": {
+   "all_one": 49,
+   "all_zero": 2,
+   "mixed": 589,
+   "singleton": 0,
+   "tied_other": 0
+  },
+  "heldout_curve": [
+   [
+    0,
+    0.44921875
+   ],
+   [
+    10,
+    0.5234375
+   ],
+   [
+    20,
+    0.52734375
+   ],
+   [
+    30,
+    0.484375
+   ],
+   [
+    40,
+    0.98828125
+   ]
+  ],
+  "keep_zero": {
+   "deleted_at_start": 1360,
+   "deleted_zero_end": 1360,
+   "max_deleted_nonzero": 0
+  },
+  "parts": {
+   "deleted_at_start_gt_0": true,
+   "max_deleted_nonzero_0": true,
+   "resumed_at_pause": true,
+   "router_bias_unchanged": true,
+   "router_checksum_equal": true,
+   "router_unchanged": true,
+   "updates_ge_75pct": true
+  },
+  "pass": true,
+  "resumed_from_step": 20,
+  "steps": 40,
+  "steps_with_optimizer_update": 40
+ },
+ "built": {
+  "arm": "teams/05-architecture/configs/arms/dryrun2.yaml",
+  "dt": {
+   "deleted": 1360,
+   "deleted_share": 0.009766,
+   "masked_entries": 139264,
+   "tensors": 34
+  },
+  "params": 9230689,
+  "router_bias": {
+   "blocks.0.moe.router_bias": {
+    "max_abs": 0.0284,
+    "nonzero": 16
+   },
+   "blocks.1.moe.router_bias": {
+    "max_abs": 0.03759,
+    "nonzero": 16
+   }
+  }
+ },
+ "calls": [
+  {
+   "config": "config_call1.yaml",
+   "rc": 0
+  },
+  {
+   "config": "config.yaml",
+   "rc": 0
+  }
+ ],
+ "device": "cuda",
+ "gpu": "NVIDIA GeForce RTX 5070 Ti",
+ "label": "FIXTURE_SMOKE_NOT_A_RESULT",
+ "lr": 0.001,
+ "router_trainable_control": false,
+ "rule": "even",
+ "seed": 7
+}

@@ -176,6 +176,8 @@ def load_runtime(arm_path, runtime_path=None):
             "attn_gate_init",
             "head_mode",
             "kas_prior",
+            "qk_norm",
+            "track_attn_scores",
         ],
         "lead model",
     )
@@ -189,6 +191,13 @@ def load_runtime(arm_path, runtime_path=None):
             "bias",
             "dispatch",
             "bias_gamma",
+            # Router-balance test arms (#892): all off by default.
+            "bias_gamma_start",
+            "bias_gamma_start_steps",
+            "route_sample_steps",
+            "aux_loss_weight",
+            "route_sample_bias",
+            "gate_over_chosen",
         ],
         "lead model.moe",
     )
@@ -207,6 +216,9 @@ def load_runtime(arm_path, runtime_path=None):
             "head_sgd",
             "head_sgd_lr",
             "head_sgd_momentum",
+            # Router-balance test arms A6 and A7 (#892): Muon idle-expert guards, off by default.
+            "skip_zero_grad",
+            "mask_idle_rows",
             "warmup_steps",
             "betas",
             "eps",
@@ -226,6 +238,11 @@ def load_runtime(arm_path, runtime_path=None):
             "tst",
             "tst_bag",
             "tst_frac",
+            "z_loss_weight",
+            "pack",
+            "pack_pool",
+            "head_chunk",
+            "head_chunk_budget_mb",
         ],
         "lead run",
     )
@@ -278,6 +295,8 @@ def load_runtime(arm_path, runtime_path=None):
         "attn_gate_init",
             "head_mode",
             "kas_prior",
+            "qk_norm",
+            "track_attn_scores",
     ]:
         if key in src:
             model[key] = (
@@ -394,6 +413,27 @@ def validate(c):
     gamma = e.get("bias_gamma")
     if type(gamma) not in (int, float) or isinstance(gamma, bool) or not math.isfinite(gamma) or gamma < 0:
         errors.append("bias_gamma must be 0 or a positive finite number")
+    # Router-balance test arms (#892, Lab 5 design task 4).
+    start, start_steps = e.get("bias_gamma_start"), e.get("bias_gamma_start_steps")
+    if start is not None or start_steps is not None:
+        if not number(start) or start <= 0 or type(start_steps) is not int or start_steps < 1:
+            errors.append("model.moe.bias_gamma_start needs a positive number and bias_gamma_start_steps a whole number of at least 1")
+        elif not number(gamma) or gamma <= 0:
+            errors.append("model.moe.bias_gamma_start needs balancing on (bias_gamma above 0)")
+    rs = e.get("route_sample_steps")
+    if rs is not None and (type(rs) is not int or rs < 0):
+        errors.append("model.moe.route_sample_steps must be a whole number of at least 0")
+    aux = e.get("aux_loss_weight")
+    if aux is not None and (not number(aux) or aux < 0):
+        errors.append("model.moe.aux_loss_weight must be 0 or a positive number")
+    rsb = e.get("route_sample_bias")
+    if rsb is not None:
+        if type(rsb) is not bool:
+            errors.append("model.moe.route_sample_bias must be true or false")
+        elif rsb and (not number(gamma) or gamma <= 0):
+            errors.append("model.moe.route_sample_bias needs balancing on (bias_gamma above 0)")
+        elif rsb and not rs:
+            errors.append("model.moe.route_sample_bias needs a sampling window (route_sample_steps of at least 1)")
     if m.get("activation") != "swiglu" or m.get("position") != "rope":
         errors.append("Week2 requires SwiGLU/RoPE")
     if not number(m.get("rope_theta")) or m["rope_theta"] <= 0:
@@ -474,11 +514,39 @@ def validate(c):
         errors.append("optim.router_on_muon must be true or false")
     if o.get("name") == "adamw" and o.get("router_on_muon"):
         errors.append("router_on_muon set on an AdamW arm would be ignored")
+    # Packed rows (Lab 5, lab5/packed_rows/README.md): several documents per row with a document mask.
+    pack = r.get("pack")
+    if pack is not None and type(pack) is not bool:
+        errors.append("run.pack must be true or false")
+    elif pack:
+        # Both attention paths take the document mask (eager in eager_attention, SDPA as attn_mask).
+        pool = r.get("pack_pool", 16)
+        if type(pool) is not int or pool < 1:
+            errors.append("run.pack_pool must be a whole number of at least 1")
+        if r.get("tst"):
+            errors.append("run.pack with run.tst is not tested; turn one off")
     if o.get("name") == "muon":
         if o.get("router_on_muon", True) is not True:
             errors.append("Muon requires router_on_muon=true: every 2D matrix uses Muon")
         if o.get("head_sgd", False):
             errors.append("Muon does not support head_sgd: every 2D matrix uses Muon")
+    for k in ("skip_zero_grad", "mask_idle_rows"):
+        if k in o and type(o[k]) is not bool and not (k == "mask_idle_rows" and o[k] == "exact"):
+            errors.append("optim." + k + (" must be true, false or exact" if k == "mask_idle_rows" else " must be true or false"))
+        elif o.get(k) and o.get("name") != "muon":
+            errors.append("optim." + k + " applies to Muon only")
+    goc = e.get("gate_over_chosen")
+    if goc is not None and type(goc) is not bool:
+        errors.append("model.moe.gate_over_chosen must be true or false")
+    if o.get("mask_idle_rows") == "exact" and goc is not True:
+        # Without it the router rows of unchosen experts keep rounding-level gradients and are never masked.
+        errors.append("optim.mask_idle_rows exact needs model.moe.gate_over_chosen true")
+    if o.get("mask_idle_rows") == "exact" and o.get("skip_zero_grad") is not True:
+        # A7x masks rows of the routers only; an idle expert's all-zero matrices need #919's guard.
+        errors.append("optim.mask_idle_rows exact needs optim.skip_zero_grad true")
+    if o.get("mask_idle_rows") == "exact" and o.get("router_on_muon", True) is not True:
+        # The exact mask acts on the routers' Muon rows; a router on AdamW would leave it with nothing to do.
+        errors.append("optim.mask_idle_rows exact needs the router on Muon (optim.router_on_muon true)")
     tst = r.get("tst")
     if tst is not None and type(tst) is not bool:
         errors.append("run.tst must be true or false")
@@ -491,6 +559,14 @@ def validate(c):
             errors.append("tst needs block_size of at least two bags")
     elif r.get("tst_bag") is not None or r.get("tst_frac") is not None:
         errors.append("tst_bag or tst_frac set while tst is off would be ignored")
+    hc, budget = r.get("head_chunk"), r.get("head_chunk_budget_mb")
+    if hc == "auto":
+        if not number(budget) or budget <= 0:
+            errors.append("run.head_chunk auto needs run.head_chunk_budget_mb, a number of megabytes > 0")
+    elif hc is not None and (type(hc) is not int or hc < 0):
+        errors.append("run.head_chunk must be a whole number of positions >= 0 (0 = off) or auto")
+    elif budget is not None:
+        errors.append("run.head_chunk_budget_mb applies to run.head_chunk: auto only")
     head_sgd = o.get("head_sgd")
     if head_sgd is not None and type(head_sgd) is not bool:
         errors.append("optim.head_sgd must be true or false")
@@ -551,4 +627,14 @@ def validate(c):
         errors.append("Invalid gradient clip")
     if not number(r.get("max_time_min")) or r["max_time_min"] <= 0:
         errors.append("Invalid time cap")
+    if "qk_norm" in c["model"] and not isinstance(c["model"]["qk_norm"], bool):
+        errors.append("model.qk_norm must be true or false")
+    if "track_attn_scores" in c["model"] and not isinstance(c["model"]["track_attn_scores"], bool):
+        errors.append("model.track_attn_scores must be true or false")
+    if "z_loss_weight" in r:
+        # T4 test 1 (#893): output z-loss, PaLM's weight 1e-4. Present (even 0.0) means mean z is logged.
+        if not number(r["z_loss_weight"]) or r["z_loss_weight"] < 0:
+            errors.append("Invalid z-loss weight")
+        elif r.get("tst"):
+            errors.append("z-loss is not wired into the TST loss")
     return errors

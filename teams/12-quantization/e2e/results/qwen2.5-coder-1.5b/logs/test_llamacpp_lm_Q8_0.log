@@ -1,0 +1,4 @@
+Error in sitecustomize; set PYTHONVERBOSE for traceback:
+ModuleNotFoundError: No module named 'wrapt'
+Qwen2.5-Coder-1.5B-Q8_0.gguf: log p(' Paris') = -1.763, generation -1.763, off-by-one value -9.076; cache max diff 0.0002
+PASS

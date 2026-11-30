@@ -1,0 +1,7 @@
+role,blind,basis
+sa-en_reader1,yes,not an H3 owner; the key stays with the H3 owners (rule 8)
+sa-en_reader2,yes,not an H3 owner; the key stays with the H3 owners (rule 8)
+sa-hi_reader1,yes,not an H3 owner; the key stays with the H3 owners (rule 8)
+sa-hi_reader2,yes,not an H3 owner; the key stays with the H3 owners (rule 8)
+hi-en_reader1,yes,not an H3 owner; the key stays with the H3 owners (rule 8)
+hi-en_reader2,no,an H3 owner who could get to the key and cannot rule out having seen it before answering (30 Nov; #1090)

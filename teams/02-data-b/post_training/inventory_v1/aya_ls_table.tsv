@@ -1,0 +1,197 @@
+language	dataset_name	kind	train	validation	test	total
+bengali	Adversarial QA (T)	translated	10000	1000	1000	12000
+bengali	Aya-Dataset	human (aya_dataset copy)	1534	0	0	1534
+bengali	CNN-Daily-Mail (T)	translated	100000	13368	11490	124858
+bengali	Dolly-v2 (T)	translated	14808	0	0	14808
+bengali	Flan-CoT-submix (T)	translated	91910	0	0	91910
+bengali	Flan-Coqa (T)	translated	6409	0	0	6409
+bengali	Flan-GEM-wiki-lingua (T)	translated	27147	0	0	27147
+bengali	Flan-lambada (T)	translated	4279	0	0	4279
+bengali	Flan-unified-QA (T)	translated	540	0	0	540
+bengali	HotpotQA (T)	translated	355476	22400	0	377876
+bengali	IndicSentiment-inst	benchmark	1156	0	0	1156
+bengali	IndicXParaphrase-inst	benchmark	1001	0	0	1001
+bengali	Joke-explaination-inst (T)	translated	754	0	0	754
+bengali	MLQA-en (T)	translated	0	2296	23180	25476
+bengali	Mintaka-inst (T)	translated	14000	2000	4000	20000
+bengali	NQ-Open (T)	translated	175850	7220	0	183070
+bengali	News-summary-instruct	templated	19096	0	0	19096
+bengali	PAWS-Wiki (T)	translated	49401	8000	8000	65401
+bengali	PIQA (T)	translated	16113	1838	0	17951
+bengali	SODA-inst (T)	translated	1191582	146346	148968	1486896
+bengali	WIKI QA (T)	translated	1040	140	293	1473
+bengali	Wiki-split-inst (T)	translated	989944	5000	5000	999944
+bengali	Xlel_wd-inst	templated	6135	1674	1599	9408
+bengali	Xlel_wd-inst (T)	translated	523112	63264	72974	659350
+gujarati	Adversarial QA (T)	translated	10000	1000	1000	12000
+gujarati	Aya-Dataset	human (aya_dataset copy)	3989	0	0	3989
+gujarati	CNN-Daily-Mail (T)	translated	100000	13368	11490	124858
+gujarati	Dolly-v2 (T)	translated	14808	0	0	14808
+gujarati	Flan-CoT-submix (T)	translated	91910	0	0	91910
+gujarati	Flan-Coqa (T)	translated	6409	0	0	6409
+gujarati	Flan-GEM-wiki-lingua (T)	translated	27147	0	0	27147
+gujarati	Flan-lambada (T)	translated	4279	0	0	4279
+gujarati	Flan-unified-QA (T)	translated	540	0	0	540
+gujarati	HotpotQA (T)	translated	355476	22400	0	377876
+gujarati	IndicSentiment-inst	benchmark	1156	0	0	1156
+gujarati	IndicXParaphrase-inst	benchmark	1001	0	0	1001
+gujarati	Joke-explaination-inst (T)	translated	754	0	0	754
+gujarati	MLQA-en (T)	translated	0	2296	23180	25476
+gujarati	Mintaka-inst (T)	translated	14000	2000	4000	20000
+gujarati	NQ-Open (T)	translated	175850	7220	0	183070
+gujarati	PAWS-Wiki (T)	translated	49401	8000	8000	65401
+gujarati	PIQA (T)	translated	16113	1838	0	17951
+gujarati	SODA-inst (T)	translated	1191582	146346	148968	1486896
+gujarati	WIKI QA (T)	translated	1040	140	293	1473
+gujarati	Wiki-split-inst (T)	translated	989944	5000	5000	999944
+gujarati	Xlel_wd-inst (T)	translated	523112	63264	72974	659350
+hindi	Adversarial QA (T)	translated	10000	1000	1000	12000
+hindi	Aya-Dataset	human (aya_dataset copy)	1155	0	0	1155
+hindi	CNN-Daily-Mail (T)	translated	100000	13368	11490	124858
+hindi	Dolly-v2 (T)	translated	14808	0	0	14808
+hindi	Flan-CoT-submix (T)	translated	91910	0	0	91910
+hindi	Flan-Coqa (T)	translated	6409	0	0	6409
+hindi	Flan-GEM-wiki-lingua (T)	translated	27147	0	0	27147
+hindi	Flan-lambada (T)	translated	4279	0	0	4279
+hindi	Flan-unified-QA (T)	translated	540	0	0	540
+hindi	Hindi-article-generation	templated	94217	0	23452	117669
+hindi	Hindi-article-summarization	templated	42524	0	10655	53179
+hindi	HotpotQA (T)	translated	355476	22400	0	377876
+hindi	IndicSentiment-inst	benchmark	1156	0	0	1156
+hindi	IndicXParaphrase-inst	benchmark	1001	0	0	1001
+hindi	Joke-explaination-inst (T)	translated	754	0	0	754
+hindi	MLQA-en (T)	translated	0	2296	23180	25476
+hindi	Mintaka-inst	templated	56000	8000	16000	80000
+hindi	Mintaka-inst (T)	translated	14000	2000	4000	20000
+hindi	NQ-Open (T)	translated	175850	7220	0	183070
+hindi	NTX-LLM-inst	templated	506	0	0	506
+hindi	PAWS-Wiki (T)	translated	49401	8000	8000	65401
+hindi	PIQA (T)	translated	16113	1838	0	17951
+hindi	SODA-inst (T)	translated	1191582	146346	148968	1486896
+hindi	WIKI QA (T)	translated	1040	140	293	1473
+hindi	Wiki-split-inst (T)	translated	989944	5000	5000	999944
+hindi	X-CSQA-inst	templated	0	2000	0	2000
+hindi	Xlel_wd-inst	templated	3940	400	536	4876
+hindi	Xlel_wd-inst (T)	translated	523112	63264	72974	659350
+kannada	Adversarial QA (T)	translated	10000	1000	1000	12000
+kannada	Aya-Dataset	human (aya_dataset copy)	334	0	0	334
+kannada	CNN-Daily-Mail (T)	translated	100000	13368	11490	124858
+kannada	Dolly-v2 (T)	translated	14808	0	0	14808
+kannada	Flan-CoT-submix (T)	translated	91910	0	0	91910
+kannada	Flan-Coqa (T)	translated	6409	0	0	6409
+kannada	Flan-GEM-wiki-lingua (T)	translated	27147	0	0	27147
+kannada	Flan-lambada (T)	translated	4279	0	0	4279
+kannada	Flan-unified-QA (T)	translated	540	0	0	540
+kannada	HotpotQA (T)	translated	355476	22400	0	377876
+kannada	IndicSentiment-inst	benchmark	1156	0	0	1156
+kannada	Joke-explaination-inst (T)	translated	754	0	0	754
+kannada	MLQA-en (T)	translated	0	2296	23180	25476
+kannada	Mintaka-inst (T)	translated	14000	2000	4000	20000
+kannada	NQ-Open (T)	translated	175850	7220	0	183070
+kannada	PAWS-Wiki (T)	translated	49401	8000	8000	65401
+kannada	PIQA (T)	translated	16113	1838	0	17951
+kannada	SODA-inst (T)	translated	1191582	146346	148968	1486896
+kannada	WIKI QA (T)	translated	1040	140	293	1473
+kannada	Wiki-split-inst (T)	translated	989944	5000	5000	999944
+kannada	Xlel_wd-inst (T)	translated	523112	63264	72974	659350
+malayalam	Adversarial QA (T)	translated	10000	1000	1000	12000
+malayalam	Aya-Dataset	human (aya_dataset copy)	1749	0	0	1749
+malayalam	CNN-Daily-Mail (T)	translated	100000	13368	11490	124858
+malayalam	Dolly-v2 (T)	translated	14808	0	0	14808
+malayalam	Flan-CoT-submix (T)	translated	91910	0	0	91910
+malayalam	Flan-Coqa (T)	translated	6409	0	0	6409
+malayalam	Flan-GEM-wiki-lingua (T)	translated	27147	0	0	27147
+malayalam	Flan-lambada (T)	translated	4279	0	0	4279
+malayalam	Flan-unified-QA (T)	translated	540	0	0	540
+malayalam	HotpotQA (T)	translated	355476	22400	0	377876
+malayalam	IndicSentiment-inst	benchmark	1156	0	0	1156
+malayalam	IndicXParaphrase-inst	benchmark	1001	0	0	1001
+malayalam	Joke-explaination-inst (T)	translated	754	0	0	754
+malayalam	MLQA-en (T)	translated	0	2296	23180	25476
+malayalam	Mintaka-inst (T)	translated	14000	2000	4000	20000
+malayalam	NQ-Open (T)	translated	175850	7220	0	183070
+malayalam	PAWS-Wiki (T)	translated	49401	8000	8000	65401
+malayalam	PIQA (T)	translated	16113	1838	0	17951
+malayalam	SODA-inst (T)	translated	1191582	146346	148968	1486896
+malayalam	WIKI QA (T)	translated	1040	140	293	1473
+malayalam	Wiki-split-inst (T)	translated	989944	5000	5000	999944
+malayalam	Xlel_wd-inst	templated	1689	174	327	2190
+malayalam	Xlel_wd-inst (T)	translated	523112	63264	72974	659350
+marathi	Adversarial QA (T)	translated	10000	1000	1000	12000
+marathi	Aya-Dataset	human (aya_dataset copy)	3545	0	0	3545
+marathi	CNN-Daily-Mail (T)	translated	100000	13368	11490	124858
+marathi	Dolly-v2 (T)	translated	14808	0	0	14808
+marathi	Flan-CoT-submix (T)	translated	91910	0	0	91910
+marathi	Flan-Coqa (T)	translated	6409	0	0	6409
+marathi	Flan-GEM-wiki-lingua (T)	translated	27147	0	0	27147
+marathi	Flan-lambada (T)	translated	4279	0	0	4279
+marathi	Flan-unified-QA (T)	translated	540	0	0	540
+marathi	HotpotQA (T)	translated	355476	22400	0	377876
+marathi	IndicSentiment-inst	benchmark	1156	0	0	1156
+marathi	IndicXParaphrase-inst	benchmark	1001	0	0	1001
+marathi	Joke-explaination-inst (T)	translated	754	0	0	754
+marathi	MLQA-en (T)	translated	0	2296	23180	25476
+marathi	Mintaka-inst (T)	translated	14000	2000	4000	20000
+marathi	NQ-Open (T)	translated	175850	7220	0	183070
+marathi	PAWS-Wiki (T)	translated	49401	8000	8000	65401
+marathi	PIQA (T)	translated	16113	1838	0	17951
+marathi	SODA-inst (T)	translated	1191582	146346	148968	1486896
+marathi	WIKI QA (T)	translated	1040	140	293	1473
+marathi	Wiki-split-inst (T)	translated	989944	5000	5000	999944
+marathi	Xlel_wd-inst	templated	1161	123	237	1521
+marathi	Xlel_wd-inst (T)	translated	523112	63264	72974	659350
+panjabi	Aya-Dataset	human (aya_dataset copy)	6385	0	0	6385
+panjabi	IndicSentiment-inst	benchmark	1155	0	0	1155
+panjabi	IndicXParaphrase-inst	benchmark	1001	0	0	1001
+tamil	Adversarial QA (T)	translated	10000	1000	1000	12000
+tamil	Aya-Dataset	human (aya_dataset copy)	14133	0	0	14133
+tamil	CNN-Daily-Mail (T)	translated	100000	13368	11490	124858
+tamil	Dolly-v2 (T)	translated	14808	0	0	14808
+tamil	Flan-CoT-submix (T)	translated	91910	0	0	91910
+tamil	Flan-Coqa (T)	translated	6409	0	0	6409
+tamil	Flan-GEM-wiki-lingua (T)	translated	27147	0	0	27147
+tamil	Flan-lambada (T)	translated	4279	0	0	4279
+tamil	Flan-unified-QA (T)	translated	540	0	0	540
+tamil	HotpotQA (T)	translated	355476	22400	0	377876
+tamil	IndicSentiment-inst	benchmark	1156	0	0	1156
+tamil	Joke-explaination-inst (T)	translated	754	0	0	754
+tamil	MLQA-en (T)	translated	0	2296	23180	25476
+tamil	Mintaka-inst (T)	translated	14000	2000	4000	20000
+tamil	NQ-Open (T)	translated	175850	7220	0	183070
+tamil	PAWS-Wiki (T)	translated	49401	8000	8000	65401
+tamil	PIQA (T)	translated	16113	1838	0	17951
+tamil	SODA-inst (T)	translated	1191582	146346	148968	1486896
+tamil	TamilStories	templated	1202	0	0	1202
+tamil	Thirukkural-instruct	templated	3990	0	0	3990
+tamil	WIKI QA (T)	translated	1040	140	293	1473
+tamil	Wiki-split-inst (T)	translated	989944	5000	5000	999944
+tamil	Xlel_wd-inst	templated	3861	600	653	5114
+tamil	Xlel_wd-inst (T)	translated	523112	63264	72974	659350
+telugu	Adversarial QA (T)	translated	10000	1000	1000	12000
+telugu	Aya-Dataset	human (aya_dataset copy)	8439	0	0	8439
+telugu	CNN-Daily-Mail (T)	translated	100000	13368	11490	124858
+telugu	Dolly-v2 (T)	translated	14808	0	0	14808
+telugu	Flan-CoT-submix (T)	translated	91910	0	0	91910
+telugu	Flan-Coqa (T)	translated	6409	0	0	6409
+telugu	Flan-GEM-wiki-lingua (T)	translated	27147	0	0	27147
+telugu	Flan-lambada (T)	translated	4279	0	0	4279
+telugu	Flan-unified-QA (T)	translated	540	0	0	540
+telugu	HotpotQA (T)	translated	355476	22400	0	377876
+telugu	IndicSentiment-inst	benchmark	1156	0	0	1156
+telugu	IndicXParaphrase-inst	benchmark	1517	0	0	1517
+telugu	Joke-explaination-inst (T)	translated	754	0	0	754
+telugu	MLQA-en (T)	translated	0	2296	23180	25476
+telugu	Mintaka-inst (T)	translated	14000	2000	4000	20000
+telugu	NQ-Open (T)	translated	175850	7220	0	183070
+telugu	PAWS-Wiki (T)	translated	49401	8000	8000	65401
+telugu	PIQA (T)	translated	16113	1838	0	17951
+telugu	SODA-inst (T)	translated	1191582	146346	148968	1486896
+telugu	Telugu-food-recipes	templated	441	0	0	441
+telugu	Telugu-jokes	templated	929	0	0	929
+telugu	Telugu-news-articles	templated	467090	0	0	467090
+telugu	Telugu-poems	templated	5115	0	0	5115
+telugu	TeluguRiddles	templated	844	0	0	844
+telugu	WIKI QA (T)	translated	1040	140	293	1473
+telugu	Wiki-split-inst (T)	translated	989944	5000	5000	999944
+telugu	Xlel_wd-inst	templated	639	48	42	729
+telugu	Xlel_wd-inst (T)	translated	523112	63264	72974	659350

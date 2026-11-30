@@ -1,0 +1,65 @@
+{
+ "what": "this run (Kaggle 2 x T4, check 4 warn mode, 28-29 Nov) against the committed per-item files of #737 (2 x T4, 23 Nov)",
+ "rows": [
+  {
+   "format": "bf16",
+   "task": "mmlu",
+   "items_this_run": 14042,
+   "items_committed": 14042,
+   "identical": 14042,
+   "sha256_this_run": "4a9b3b8e24843dd981205d4addd789cb77fdaf832d1dac702c0789e75f970303",
+   "sha256_committed": "4a9b3b8e24843dd981205d4addd789cb77fdaf832d1dac702c0789e75f970303",
+   "same_bytes": true
+  },
+  {
+   "format": "bf16",
+   "task": "arc_challenge",
+   "items_this_run": 1172,
+   "items_committed": 1172,
+   "identical": 1172,
+   "sha256_this_run": "8b9a904db67723465df56462df01102c410bdd22bc894f2e9fe1c0764b9e5c7a",
+   "sha256_committed": "8b9a904db67723465df56462df01102c410bdd22bc894f2e9fe1c0764b9e5c7a",
+   "same_bytes": true
+  },
+  {
+   "format": "Q8_0",
+   "task": "mmlu",
+   "items_this_run": 14042,
+   "items_committed": 14042,
+   "identical": 14042,
+   "sha256_this_run": "536d76d876d48cd351e9f6ca29d5402e5cdff3b3a6a60e95e25f05c78f81cf2b",
+   "sha256_committed": "536d76d876d48cd351e9f6ca29d5402e5cdff3b3a6a60e95e25f05c78f81cf2b",
+   "same_bytes": true
+  },
+  {
+   "format": "Q8_0",
+   "task": "arc_challenge",
+   "items_this_run": 1172,
+   "items_committed": 1172,
+   "identical": 1172,
+   "sha256_this_run": "c0089636ba201bd75dc00fbb6fc721892929d49dc0464776be50c4c4f56980f9",
+   "sha256_committed": "c0089636ba201bd75dc00fbb6fc721892929d49dc0464776be50c4c4f56980f9",
+   "same_bytes": true
+  },
+  {
+   "format": "Q4_K_M",
+   "task": "mmlu",
+   "items_this_run": 14042,
+   "items_committed": 14042,
+   "identical": 14042,
+   "sha256_this_run": "e775783c325932230562c4ce0f2c56adf9677bdbd20b6c432e76afe97827bb54",
+   "sha256_committed": "e775783c325932230562c4ce0f2c56adf9677bdbd20b6c432e76afe97827bb54",
+   "same_bytes": true
+  },
+  {
+   "format": "Q4_K_M",
+   "task": "arc_challenge",
+   "items_this_run": 1172,
+   "items_committed": 1172,
+   "identical": 1172,
+   "sha256_this_run": "b70f3f807a1507dcf7824e931df6e3736e80473d08c6f6d8d07994be939f8e1b",
+   "sha256_committed": "b70f3f807a1507dcf7824e931df6e3736e80473d08c6f6d8d07994be939f8e1b",
+   "same_bytes": true
+  }
+ ]
+}

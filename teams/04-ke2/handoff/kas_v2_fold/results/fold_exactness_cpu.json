@@ -1,0 +1,434 @@
+{
+ "what": "the folded KAS v2 head (kas_fold.py) against Team 6's KASHead and Team 4's KAS V2 fixture (#765)",
+ "provenance": {
+  "lab_commit": "0ada3665",
+  "kas_fold_py_sha256_lf": "04c2f3ab5baffe7245e4f2c5d13721e704a140f2cc49b89836e4f7d9d879fc3d",
+  "team6_kas_v2_py_sha256_lf": "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7",
+  "team6_kas_v2_py_pinned_sha256": "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7",
+  "team6_linear_ce_py_sha256_lf": "f72957719143e1f522ac88ac7e41de8c1a8ee0ebcef1ec7de6a121c17fbcbb48",
+  "fixture_npz_sha256": "1d77a48ed3fc1e2609dcb9eb91a2036f9ca773613f7a4b4be45d4c198b7cd50f",
+  "command": "python -I teams/04-ke2/handoff/kas_v2_fold/check_fold.py --device cpu --table"
+ },
+ "environment": {
+  "python": "3.13.5",
+  "torch": "2.14.1+cu130",
+  "numpy": "2.5.4",
+  "device": "cpu"
+ },
+ "tolerances": {
+  "float64_abs": 1e-10,
+  "float32_rel_to_row_max": 1e-05,
+  "gradients_rel_to_tensor_max": {
+   "float64": 1e-10,
+   "float32": 1e-05
+  },
+  "fused_ce": {
+   "loss": 1e-05,
+   "gradients": 0.0001
+  }
+ },
+ "checks": {
+  "P0_team6_kas_v2_py_matches_pinned": {
+   "reference": "pin: PINNED_TEAM6_SHA256 in ../kas_v2_team6/check_team6_kas_head.py",
+   "value": "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7",
+   "pinned": "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7",
+   "stale": false,
+   "info": "kas_v2.py is the pinned file"
+  },
+  "A1_logits_float64_abs": {
+   "reference": "fixture: the arrays in kas_v2_fixture.npz",
+   "value": 2.220446049250313e-16,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "A2_logits_dropped_float64_abs": {
+   "reference": "fixture: the arrays in kas_v2_fixture.npz",
+   "value": 2.3592239273284576e-16,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "A3_mask_draws": {
+   "reference": "fixture: the arrays in kas_v2_fixture.npz",
+   "value": {
+    "train": [
+     [
+      48,
+      1
+     ]
+    ],
+    "eval": []
+   },
+   "limit": {
+    "train": [
+     [
+      48,
+      1
+     ]
+    ],
+    "eval": []
+   },
+   "pass": true
+  },
+  "A4_derived_mask_float64_abs": {
+   "reference": "derived: the README equations in float64, with a mask that drops 10 of the 48 rows",
+   "value": 2.2898349882893854e-16,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "A1_logits_float32_rel_to_row_max": {
+   "reference": "fixture: the arrays in kas_v2_fixture.npz",
+   "value": 9.056365779229478e-08,
+   "limit": 1e-05,
+   "pass": true
+  },
+  "A2_logits_dropped_float32_rel_to_row_max": {
+   "reference": "fixture: the arrays in kas_v2_fixture.npz",
+   "value": 8.359904698871959e-08,
+   "limit": 1e-05,
+   "pass": true
+  },
+  "A4_derived_mask_float32_rel_to_row_max": {
+   "reference": "derived: the README equations in float64, with a mask that drops 10 of the 48 rows",
+   "value": 6.639896594166102e-08,
+   "limit": 1e-05,
+   "pass": true
+  },
+  "A5_passed_keep_vs_logits_dropped_float64_abs": {
+   "reference": "fixture: the arrays in kas_v2_fixture.npz",
+   "value": 2.3592239273284576e-16,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "A6_passed_mask_vs_drawn_float64_abs": {
+   "reference": "the folded head with the same mask drawn by correction_row_dropout (the no-mask path)",
+   "value": 0.0,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "A6_passed_mask_draws": {
+   "reference": "the folded head with the same mask drawn by correction_row_dropout (the no-mask path)",
+   "value": [],
+   "limit": [],
+   "pass": true
+  },
+  "A6_passed_mask_ignored_in_eval_float64_abs": {
+   "reference": "the folded head with the same mask drawn by correction_row_dropout (the no-mask path)",
+   "value": 0.0,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "A6_passed_mask_gradients_vs_drawn_float64": {
+   "reference": "the folded head with the same mask drawn by correction_row_dropout (the no-mask path)",
+   "value": {
+    "W_out": 0.0,
+    "beta": 0.0,
+    "unigram": 0.0,
+    "tok_u": 0.0,
+    "tok_c": 0.0,
+    "h": 0.0
+   },
+   "limit": 1e-10,
+   "pass": true
+  },
+  "A6_passed_mask_vs_drawn_float32_rel_to_row_max": {
+   "reference": "the folded head with the same mask drawn by correction_row_dropout (the no-mask path)",
+   "value": 0.0,
+   "limit": 1e-05,
+   "pass": true
+  },
+  "A6_passed_mask_gradients_vs_drawn_float32": {
+   "reference": "the folded head with the same mask drawn by correction_row_dropout (the no-mask path)",
+   "value": {
+    "W_out": 0.0,
+    "beta": 0.0,
+    "unigram": 0.0,
+    "tok_u": 0.0,
+    "tok_c": 0.0,
+    "h": 0.0
+   },
+   "limit": 1e-05,
+   "pass": true
+  },
+  "D1_gradients_eval_float64": {
+   "reference": "derived: autograd of the README equations in float64 (the fixture has no reference gradients)",
+   "value": {
+    "W_out": 5.258793060159263e-16,
+    "beta": 4.614975013556243e-16,
+    "unigram": 1.214366156530432e-16,
+    "tok_u": 5.426737749428468e-16,
+    "tok_c": 4.147884129416165e-16,
+    "h": 5.179375232556454e-16
+   },
+   "limit": 1e-10,
+   "pass": true
+  },
+  "D1_gradients_eval_float32": {
+   "reference": "derived: autograd of the README equations in float64 (the fixture has no reference gradients)",
+   "value": {
+    "W_out": 2.1174878641253923e-07,
+    "beta": 7.901825212442439e-08,
+    "unigram": 7.736236434345037e-08,
+    "tok_u": 1.7143731231960472e-07,
+    "tok_c": 2.0194181143462835e-07,
+    "h": 2.7919696998386654e-07
+   },
+   "limit": 1e-05,
+   "pass": true
+  },
+  "D1_gradients_train_float64": {
+   "reference": "derived: autograd of the README equations in float64 (the fixture has no reference gradients)",
+   "value": {
+    "W_out": 4.207249965434e-16,
+    "beta": 3.845656079438183e-16,
+    "unigram": 9.10738084537048e-17,
+    "tok_u": 5.155550465412643e-16,
+    "tok_c": 3.6752393929975306e-16,
+    "h": 8.106206306921599e-16
+   },
+   "limit": 1e-10,
+   "pass": true
+  },
+  "D1_gradients_train_float32": {
+   "reference": "derived: autograd of the README equations in float64 (the fixture has no reference gradients)",
+   "value": {
+    "W_out": 2.3349997316102546e-07,
+    "beta": 6.365497059516669e-08,
+    "unigram": 7.948182312510269e-08,
+    "tok_u": 1.5340638374874465e-07,
+    "tok_c": 2.473288273757675e-07,
+    "h": 3.02614254563049e-07
+   },
+   "limit": 1e-05,
+   "pass": true
+  },
+  "B1_logits_eval_float64_abs": {
+   "reference": "Team 6's KASHead with the same parameters and mask",
+   "value": 2.220446049250313e-16,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "B1_logits_train_float64_abs": {
+   "reference": "Team 6's KASHead with the same parameters and mask",
+   "value": 2.3592239273284576e-16,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "B2_gradients_train_float64": {
+   "reference": "Team 6's KASHead with the same parameters and mask",
+   "value": {
+    "W_out": 4.207249965434e-16,
+    "beta": 3.8456560794381823e-16,
+    "unigram": 1.2143174460493973e-16,
+    "tok_u": 5.155550465412643e-16,
+    "tok_c": 4.2877792918304526e-16,
+    "h": 6.586292624373799e-16
+   },
+   "limit": 1e-10,
+   "pass": true
+  },
+  "B1_logits_eval_float32_rel_to_row_max": {
+   "reference": "Team 6's KASHead with the same parameters and mask",
+   "value": 9.125281831645464e-08,
+   "limit": 1e-05,
+   "pass": true
+  },
+  "B1_logits_train_float32_rel_to_row_max": {
+   "reference": "Team 6's KASHead with the same parameters and mask",
+   "value": 8.319793562626289e-08,
+   "limit": 1e-05,
+   "pass": true
+  },
+  "B2_gradients_train_float32": {
+   "reference": "Team 6's KASHead with the same parameters and mask",
+   "value": {
+    "W_out": 2.258750484078463e-07,
+    "beta": 2.0646206441253036e-07,
+    "unigram": 6.519317487436787e-08,
+    "tok_u": 2.0758987326776632e-07,
+    "tok_c": 3.288548779866189e-07,
+    "h": 2.719991557146207e-07
+   },
+   "limit": 1e-05,
+   "pass": true
+  },
+  "B3_state_dict_round_trip": {
+   "reference": "Team 6's KASHead with the same parameters and mask",
+   "value": {
+    "keys": [
+     "W_out",
+     "beta",
+     "unigram",
+     "tok_u",
+     "tok_c"
+    ],
+    "fold_loads_kashead": true,
+    "kashead_loads_fold": true,
+    "logits_after_load_float64_abs": 2.220446049250313e-16
+   },
+   "limit": "strict=True both ways, every tensor equal, logits within float64 1e-10",
+   "pass": true
+  },
+  "S1_parameters_after_each_step_float64_rel": {
+   "reference": "Team 6's KASHead after the same SGD steps from the same parameters, loss and mask",
+   "value": 5.986224770314e-16,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "S1_logits_after_each_step_eval_float64_abs": {
+   "reference": "Team 6's KASHead after the same SGD steps from the same parameters, loss and mask",
+   "value": 2.6645352591003757e-15,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "S1_logits_after_each_step_train_float64_abs": {
+   "reference": "Team 6's KASHead after the same SGD steps from the same parameters, loss and mask",
+   "value": 3.552713678800501e-15,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "S1_fold_logits_moved_by_each_step_abs": {
+   "reference": "Team 6's KASHead after the same SGD steps from the same parameters, loss and mask",
+   "value": 2.6848441668495022,
+   "limit": "> 1e-07",
+   "pass": true
+  },
+  "C1_fused_ce_loss_rel": {
+   "reference": "cross-entropy of Team 6's KASHead logits, with the same parameters and mask",
+   "value": 0.0,
+   "limit": 1e-05,
+   "pass": true
+  },
+  "C1_fused_ce_gradients_rel_to_tensor_max": {
+   "reference": "cross-entropy of Team 6's KASHead logits, with the same parameters and mask",
+   "value": 5.621122830527644e-07,
+   "limit": 0.0001,
+   "pass": true,
+   "detail": {
+    "W_out": 5.621122830527644e-07,
+    "beta": 3.548717365943858e-07,
+    "unigram": 8.486007930683572e-08,
+    "tok_u": 3.4904769317870057e-07,
+    "tok_c": 3.011395119130791e-07,
+    "h": 4.587037079084877e-07
+   }
+  },
+  "C2_mask_draws_per_forward": {
+   "reference": "cross-entropy of Team 6's KASHead logits, with the same parameters and mask",
+   "value": {
+    "fold_with_fused_ce": 1,
+    "kashead_with_chunked_ce": 4
+   },
+   "limit": {
+    "fold_with_fused_ce": 1
+   },
+   "pass": true
+  },
+  "T1_logits_all_ids_float64_abs": {
+   "reference": "Team 6's KASHead on all 131,072 ids, with the same parameters and mask (float32 rows: its float64 result)",
+   "value": 5.773159728050814e-15,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "T2_gradients_all_ids_float64": {
+   "reference": "Team 6's KASHead on all 131,072 ids, with the same parameters and mask (float32 rows: its float64 result)",
+   "value": {
+    "W_out": 7.253536292485921e-15,
+    "beta": 1.0541140303685078e-14,
+    "unigram": 9.541109439867005e-18,
+    "tok_u": 6.974281086409466e-16,
+    "tok_c": 1.6539889440659754e-15,
+    "h": 1.4848522405428565e-15
+   },
+   "limit": 1e-10,
+   "pass": true
+  },
+  "T1_logits_all_ids_float32_rel_to_row_max": {
+   "reference": "Team 6's KASHead on all 131,072 ids, with the same parameters and mask (float32 rows: its float64 result)",
+   "value": 4.991631637288833e-07,
+   "limit": 1e-05,
+   "pass": true
+  },
+  "T2_kashead_float32_gradients_all_ids": {
+   "reference": "Team 6's KASHead on all 131,072 ids, with the same parameters and mask (float32 rows: its float64 result)",
+   "value": {
+    "W_out": 2.4441802088048554e-06,
+    "beta": 1.0368373935590381e-06,
+    "unigram": 4.5906955559322964e-08,
+    "tok_u": 2.8453818064274495e-07,
+    "tok_c": 4.835253695907698e-07,
+    "h": 5.914568359947187e-07
+   },
+   "info": "Team 6's KASHead in float32 against its float64 result, for scale"
+  },
+  "T2_gradients_all_ids_float32": {
+   "reference": "Team 6's KASHead on all 131,072 ids, with the same parameters and mask (float32 rows: its float64 result)",
+   "value": {
+    "W_out": 2.9045124334362944e-06,
+    "beta": 1.6551478535050747e-07,
+    "unigram": 4.5906955559322964e-08,
+    "tok_u": 4.598667838585176e-07,
+    "tok_c": 3.4691328453867487e-07,
+    "h": 5.613984829366573e-07
+   },
+   "limit": 1e-05,
+   "pass": true
+  },
+  "T3_logits_all_ids_float64_abs": {
+   "reference": "derived: the README equations in float64, on all 131,072 ids",
+   "value": 5.773159728050814e-15,
+   "limit": 1e-10,
+   "pass": true
+  },
+  "T4_fused_ce_all_ids_loss_rel": {
+   "reference": "Team 6's KASHead on all 131,072 ids, with the same parameters and mask (float32 rows: its float64 result)",
+   "value": 0.0,
+   "limit": 1e-05,
+   "pass": true
+  },
+  "T4_fused_ce_all_ids_gradients_rel_to_tensor_max": {
+   "reference": "Team 6's KASHead on all 131,072 ids, with the same parameters and mask (float32 rows: its float64 result)",
+   "value": 3.3175044925527358e-06,
+   "limit": 0.0001,
+   "pass": true,
+   "detail": {
+    "W_out": 2.8231709445406035e-06,
+    "beta": 3.3175044925527358e-06,
+    "unigram": 3.3529237215441554e-07,
+    "tok_u": 1.0634579540628702e-06,
+    "tok_c": 5.279123402180141e-07,
+    "h": 1.1336104325076478e-06
+   }
+  },
+  "T4_mask_draws_per_forward": {
+   "reference": "Team 6's KASHead on all 131,072 ids, with the same parameters and mask (float32 rows: its float64 result)",
+   "value": {
+    "fold_with_fused_ce": 1,
+    "kashead_with_chunked_ce": 4
+   },
+   "limit": {
+    "fold_with_fused_ce": 1
+   },
+   "pass": true
+  },
+  "I1_values_gathered_per_forward": {
+   "reference": "information",
+   "value": {
+    "sum_L_p1536": 1033989,
+    "fold": "sum_L x d, once",
+    "kashead": "sum_L x N",
+    "fold_gathers_fewer_when": "N > d"
+   }
+  },
+  "I2_fold_weight_fp32_MiB": {
+   "reference": "information",
+   "value": {
+    "d512": 256.0,
+    "d1024": 512.0,
+    "d4096": 2048.0
+   }
+  }
+ },
+ "status": "PASS",
+ "pass": true,
+ "seconds": 14.9
+}

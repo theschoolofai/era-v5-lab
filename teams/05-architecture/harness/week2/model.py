@@ -108,6 +108,16 @@ class GQA(nn.Module):
             if self.local and m.get("attn_sink", False)
             else None
         )
+        # T4 proposal (#893): QK-norm, an RMS norm on each head's query and key before RoPE (Wortsman et al. 2023;
+        # OLMo 2).
+        qk = m.get("qk_norm")
+        self.q_norm = RMSNorm(self.d, m.get("norm_eps", 1e-5)) if qk else None
+        self.k_norm = RMSNorm(self.d, m.get("norm_eps", 1e-5)) if qk else None
+        # SCREEN ONLY (TSAI's review of #893): model.track_attn_scores records the largest attention score per
+        # layer on the eager path. It reads the value back to the host in every layer, which syncs the device each
+        # step, so it is off by default and the trainer refuses it outside smoke runs.
+        self.track_scores = bool(m.get("track_attn_scores", False))
+        self.max_score = None
         self.gate = None
         if m.get("attn_gate", False):
             required = ["attn_gate_input", "attn_gate_bias", "attn_gate_init"]
@@ -124,15 +134,19 @@ class GQA(nn.Module):
             elif m["attn_gate_init"] != "linear_default":
                 raise ValueError("Invalid gate initialization")
 
-    def rotary(self, x):
+    def rotary(self, x, pos_ids=None):
         # One window per document; position offset zero for each independent window.
+        # Packed rows pass pos_ids [B, T], which restart at 0 for each window in the row.
         inv = self.theta ** (
             -torch.arange(0, self.rotary_dim, 2, device=x.device).float()
             / self.rotary_dim
         )
-        angle = (
-            torch.arange(x.shape[-2], device=x.device).float()[:, None] * inv[None, :]
-        )
+        if pos_ids is None:
+            angle = (
+                torch.arange(x.shape[-2], device=x.device).float()[:, None] * inv[None, :]
+            )
+        else:
+            angle = pos_ids.float()[:, None, :, None] * inv  # [B, 1, T, rotary_dim / 2]
         a, b = (
             x.float()[..., : self.rotary_dim : 2],
             x.float()[..., 1 : self.rotary_dim : 2],
@@ -151,12 +165,27 @@ class GQA(nn.Module):
             else torch.cat((rotated, x[..., self.rotary_dim :]), dim=-1)
         )
 
-    def forward(self, x, residual=None):
+    def forward(self, x, residual=None, segments=None):
         b, t, w = x.shape
-        q = self.rotary(self.q(x).view(b, t, self.nh, self.d).transpose(1, 2))
-        k = self.rotary(self.k(x).view(b, t, self.nkv, self.d).transpose(1, 2))
+        doc_ids, pos_ids = segments if segments is not None else (None, None)
+        q = self.q(x).view(b, t, self.nh, self.d).transpose(1, 2)
+        k = self.k(x).view(b, t, self.nkv, self.d).transpose(1, 2)
+        if self.q_norm is not None:
+            q, k = self.q_norm(q), self.k_norm(k)
+        q, k = self.rotary(q, pos_ids), self.rotary(k, pos_ids)
         v = self.v(x).view(b, t, self.nkv, self.d).transpose(1, 2)
-        if self.sdpa:
+        if segments is not None and self.sdpa:
+            # Packed rows on SDPA: pass the causal document mask (True = may attend) explicitly.
+            # A custom mask rules out the flash kernel, so PyTorch picks another fused kernel or
+            # the math path; the speed is measured in lab5/packed_rows/measure_attention.py.
+            causal = torch.ones(t, t, dtype=torch.bool, device=q.device).tril()
+            allowed = causal & (doc_ids[:, None, :, None] == doc_ids[:, None, None, :])
+            heads = F.scaled_dot_product_attention(
+                q, k, v, attn_mask=allowed, enable_gqa=self.nh != self.nkv
+            )
+        elif segments is not None:
+            heads = self.eager_attention(q, k, v, doc_ids)
+        elif self.sdpa:
             # Fused causal attention on the shared K/V heads, without a T x T score matrix.
             heads = F.scaled_dot_product_attention(
                 q, k, v, is_causal=True, enable_gqa=self.nh != self.nkv
@@ -172,7 +201,7 @@ class GQA(nn.Module):
             out = out * torch.sigmoid(self.gate(gate_input))
         return self.o(out)
 
-    def eager_attention(self, q, k, v):
+    def eager_attention(self, q, k, v, doc_ids=None):
         b, _, t, _ = q.shape
         k = k.repeat_interleave(self.nh // self.nkv, dim=1)
         v = v.repeat_interleave(self.nh // self.nkv, dim=1)
@@ -182,7 +211,14 @@ class GQA(nn.Module):
         if self.local:
             positions = torch.arange(t, device=q.device)
             mask = mask & ((positions[:, None] - positions[None, :]) < self.window)
+        # Packed rows: a token attends only to earlier tokens of its own window. Padding (id 0)
+        # attends to earlier padding and itself, so no score row is fully masked.
+        if doc_ids is not None:
+            mask = mask & (doc_ids[:, None, :, None] == doc_ids[:, None, None, :])
         logits = logits.masked_fill(~mask, float("-inf"))
+        if self.track_scores and self.training:
+            score = float(logits.detach().max())
+            self.max_score = score if self.max_score is None else max(self.max_score, score)
         # A disabled (-inf) sink takes the exact legacy softmax path. This also
         # avoids changing reduction shape in the equivalence regression test.
         if self.sink is not None and not bool(torch.isneginf(self.sink).all()):
@@ -214,6 +250,24 @@ class MoE(nn.Module):
         self.expert_load = None
         self.balance_gamma = float(cfg.get("bias_gamma") or 0.0)
         self._balance_load = None
+        # Router-balance test arms (#892, Lab 5 design task 4); all off by default, so dry run 2's path is unchanged.
+        # A3 fast start: a larger bias step for the first steps (moe.bias_gamma_start, moe.bias_gamma_start_steps).
+        self.balance_gamma_start = float(cfg.get("bias_gamma_start") or 0.0)
+        self.balance_gamma_start_steps = int(cfg.get("bias_gamma_start_steps") or 0)
+        # A4 sampling window: pick the top-k experts by sampling from the router probabilities (no replacement)
+        # instead of taking the top k, while the trainer says so (moe.route_sample_steps; start_route_sampling).
+        self.route_sample = False
+        # A4b (second screen, 29 Nov): in the sampling window, sample from the router probabilities plus the bias,
+        # so the bias can push back on a layer that drifts during the window (moe.route_sample_bias).
+        self.route_sample_bias = bool(cfg.get("route_sample_bias") or False)
+        # A5 small auxiliary loss (moe.aux_loss_weight): the Switch Transformer load-balancing term, kept per forward.
+        self.aux_weight = float(cfg.get("aux_loss_weight") or 0.0)
+        self.aux_loss = None
+        # A7x (moe.gate_over_chosen): the same gate values, computed as a softmax over the chosen experts' logits only
+        # (exp z_i / sum over the chosen of exp z_k, which is the softmax probability renormalised over the chosen).
+        # An expert that no token chose is then not in the graph, so its router row gets an exactly-zero gradient
+        # instead of rounding-level noise (about 1e-8 of the largest row), and Muon's exact idle-row mask can find it.
+        self.gate_over_chosen = bool(cfg.get("gate_over_chosen") or False)
         # Loss-free balancer (Session 14). A buffer, not a parameter: it is added only when choosing
         # the experts. It is not part of the gate that multiplies the expert output.
         self.register_buffer("router_bias", torch.zeros(cfg["num_experts"]))
@@ -240,13 +294,31 @@ class MoE(nn.Module):
         flat = x.reshape(-1, shape[-1])
         active = valid.reshape(-1)
         with torch.autocast(device_type=x.device.type, enabled=False):
-            scores = F.linear(flat.float(), self.router.weight.float()).softmax(-1)
-        if self.balance_gamma != 0.0:
+            logits = F.linear(flat.float(), self.router.weight.float())
+            scores = logits.softmax(-1)
+        if self.route_sample and self.training:
+            # A4: experts drawn in proportion to the router probabilities, without replacement. The bias is not
+            # used for the choice in the window (it keeps updating from the load); gates stay the probabilities.
+            weights = scores.detach()
+            if self.route_sample_bias:
+                # Probability plus bias, as the choice outside the window; a negative sum gets a tiny weight.
+                weights = (weights + self.router_bias.to(weights.dtype)).clamp_min(1e-9)
+            choice = torch.multinomial(weights, self.topk, replacement=False)
+            gates = scores.gather(-1, choice)
+        elif self.balance_gamma != 0.0:
             # Bias changes which experts are chosen. The gate values stay the unbiased softmax.
             choice = (scores.detach() + self.router_bias.to(scores.dtype)).topk(self.topk, dim=-1).indices
             gates = scores.gather(-1, choice)
         else:
             gates, choice = scores.topk(self.topk, dim=-1)
+        if self.aux_weight != 0.0 and self.training:
+            # A5: Switch Transformer load-balancing loss, E * sum_i f_i * P_i over real tokens, where f_i is expert
+            # i's share of the top-k choices and P_i its mean router probability. Equals 1 when perfectly even.
+            picked = torch.zeros_like(scores).scatter(-1, choice, 1.0) * active[:, None]
+            n = active.sum().clamp(min=1)
+            f = picked.sum(0) / (n * self.topk)
+            p = (scores * active[:, None]).sum(0) / n
+            self.aux_loss = scores.shape[-1] * (f.detach() * p).sum()
         if self.balance_gamma != 0.0 and self.training:
             selected = torch.zeros_like(scores, dtype=torch.bool)
             selected.scatter_(-1, choice, True)
@@ -256,7 +328,10 @@ class MoE(nn.Module):
             selected = torch.zeros_like(scores, dtype=torch.bool)
             selected.scatter_(-1, choice, True)
             self.expert_load.add_((selected & active[:, None]).sum(dim=0))
-        gates = gates / gates.sum(-1, keepdim=True)
+        if self.gate_over_chosen:
+            gates = logits.gather(-1, choice).softmax(-1)  # A7x: equal to the line below, exact zeros for unchosen rows
+        else:
+            gates = gates / gates.sum(-1, keepdim=True)
         output = torch.zeros_like(flat)
         # Execution-only fast path (TSAI): every expert runs on every token in one batched product, then each
         # token keeps only its selected experts with their normalised gates. Same value as the loop below,
@@ -277,13 +352,17 @@ class MoE(nn.Module):
             output = output + expert(flat) * active[:, None]
         return output.reshape(shape)
 
-    def apply_balance_update(self):
+    def apply_balance_update(self, step=None):
         load = self._balance_load
         self._balance_load = None
         if load is None or self.balance_gamma == 0.0:
             return
         load = load.float()
-        self.router_bias.add_(self.balance_gamma * torch.sign(load.mean() - load))
+        gamma = self.balance_gamma
+        # A3: the larger start step applies to steps 1 .. bias_gamma_start_steps (1-based, as the trainer counts).
+        if self.balance_gamma_start and step is not None and step <= self.balance_gamma_start_steps:
+            gamma = self.balance_gamma_start
+        self.router_bias.add_(gamma * torch.sign(load.mean() - load))
 
 
 class Block(nn.Module):
@@ -294,9 +373,9 @@ class Block(nn.Module):
         self.attn = GQA(m, layer_index)
         self.moe = MoE(m)
 
-    def forward(self, x, valid):
+    def forward(self, x, valid, segments=None):
         # Normalize before attention, then add its output to the residual stream.
-        x = x + self.attn(self.n1(x), residual=x)
+        x = x + self.attn(self.n1(x), residual=x, segments=segments)
         # Feed the updated residual through the pre-norm MoE sublayer.
         return x + self.moe(self.n2(x), valid)
 
@@ -325,10 +404,10 @@ class LanguageModel(nn.Module):
         else:
             self.head = nn.Linear(m["n_embd"], m["vocab_size"], bias=False)
 
-    def hidden(self, ids, valid):
-        return self.hidden_from_embeddings(self.embedding(ids), valid)
+    def hidden(self, ids, valid, segments=None):
+        return self.hidden_from_embeddings(self.embedding(ids), valid, segments)
 
-    def hidden_from_embeddings(self, x, valid):
+    def hidden_from_embeddings(self, x, valid, segments=None):
         """Run the normal stack on caller-supplied [B, T, n_embd] inputs.
 
         Recipe code owns any embedding aggregation and its validity mask. This
@@ -336,11 +415,11 @@ class LanguageModel(nn.Module):
         retain the stack's existing RoPE treatment at the supplied sequence length.
         """
         for block in self.blocks:
-            x = block(x, valid)
+            x = block(x, valid) if segments is None else block(x, valid, segments)
         return self.norm(x)
 
-    def forward(self, ids, valid, return_mtp=False):
-        h = self.hidden(ids, valid)
+    def forward(self, ids, valid, return_mtp=False, segments=None):
+        h = self.hidden(ids, valid, segments)
         logits = self.head(h)
         return (
             (logits, self.mtp_head(h) if self.mtp_head is not None else None)
@@ -353,6 +432,16 @@ class LanguageModel(nn.Module):
             moe = block.moe
             moe.expert_load = moe.router.weight.new_zeros(len(moe.experts), dtype=torch.long)
 
+    def attention_max_scores(self):
+        """T4 QK-norm screen (#893): the largest attention score per layer in the last training forward (eager
+        attention; None where not recorded), or None when model.track_attn_scores is off (screen-only switch)."""
+        if not any(b.attn.track_scores for b in self.blocks):
+            return None
+        scores = [b.attn.max_score for b in self.blocks]
+        for b in self.blocks:
+            b.attn.max_score = None  # the next step records afresh
+        return scores
+
     def finish_expert_load(self):
         counts = []
         for block in self.blocks:
@@ -364,10 +453,37 @@ class LanguageModel(nn.Module):
         for block in self.blocks:
             block.moe._balance_load = None
 
-    def update_router_bias(self):
-        """One whole-batch update after the step's forwards. Not once per microbatch."""
+    def update_router_bias(self, step=None):
+        """One whole-batch update after the step's forwards. Not once per microbatch.
+
+        step (1-based) selects the A3 start step size; None keeps the plain bias_gamma (dry run 2's path)."""
         for block in self.blocks:
-            block.moe.apply_balance_update()
+            block.moe.apply_balance_update(step)
+
+    def set_route_sampling(self, on):
+        """A4: turn sampled routing on or off in every MoE layer (training forwards only)."""
+        for block in self.blocks:
+            block.moe.route_sample = bool(on)
+
+    def start_route_sampling(self, steps, from_step):
+        """A4 for growth (Udit, #897): sample routes for `steps` steps after `from_step` (e.g. right after experts are
+        added). The trainer asks route_sampling_active(step) each step. Team 7 checkpoints carry the window in the
+        trainer's history, so an ordinary resume continues it (steps counted as completed optimizer updates)."""
+        self._route_window = (int(from_step), int(from_step) + int(steps))
+
+    def route_sampling_active(self, step, configured_steps=0):
+        """True while step <= moe.route_sample_steps, or inside a window opened by start_route_sampling."""
+        a, b = getattr(self, "_route_window", (0, 0))
+        return step <= configured_steps or a < step <= b
+
+    def moe_aux_loss(self):
+        """A5: the sum of the MoE layers' load-balancing losses from the last forward (0 when off), then cleared."""
+        parts = []
+        for block in self.blocks:
+            if block.moe.aux_loss is not None:
+                parts.append(block.moe.aux_loss)
+                block.moe.aux_loss = None
+        return torch.stack(parts).sum() if parts else None
 
     def parameter_count(self):
         return sum(p.numel() for p in self.parameters())
