@@ -113,7 +113,7 @@ None switches from a short length to 4K partway through pre-training.
 | Attention | SDPA with the document mask (#890: 1.29&times; eager's speed, 29% less memory, T4) | Trainer, Team 5 |
 | Memory | Fits for a model of A1's size with ZeRO-3 and full recompute: 44 GB per GPU at 4k, 50 GB at 8k, for 25B with Muon (#944, estimate). **Measured on a T4:** memory per pass doubles at 4,096 (one row per pass); dry run 2's model does not fit a 15 GB GPU in fp32 at 4,096, T4's 82M model (6 experts) does (run A); the KAS v2 head alone needs 2 GiB of scores per 4,096 row (`run.head_chunk` scores it in pieces, at about 10 to 19% speed) | Team 7 |
 | Loader | One stage, `seq_len: 4096`; its position is saved in the checkpoint (#1006) | Team 6 |
-| Batch | Tokens per step from the recipe; rows = tokens &divide; 4,096, set as `rows` in the loader's stage (#991's `stages`; Team 6's placeholder is `seq_len: 4096, rows: 32`) and `run.batch_size` in the trainer (no single tokens-per-step setting). #893's early screen (30 Nov): at equal tokens and today's learning rates, more rows per step trained worse (3 rows: held-out 2.13; 8 rows: 2.29; 16 rows: 2.36; corrected 30 Nov to #893's own 3-row control), so keep today's batch until a larger one is tested with a higher rate | T4, TSAI |
+| Batch | Tokens per step from the recipe; rows = tokens &divide; 4,096, set as `rows` in the loader's stage (#991's `stages`; Team 6's placeholder is `seq_len: 4096, rows: 32`) and `run.batch_size` in the trainer (no single tokens-per-step setting). the T4 recipe's early screen ([#893](https://github.com/theschoolofai/era-v5-lab/pull/893), 30 Nov): at equal tokens and today's learning rates, more rows per step trained worse (3 rows: held-out 2.13; 8 rows: 2.29; 16 rows: 2.36; corrected 30 Nov to #893's own 3-row control), so keep today's batch until a larger one is tested with a higher rate | T4, TSAI |
 | Evaluation | The evaluator's limit is 4,096 tokens. **The held-out window follows the training length** (windows of `block_size`), so a model trained at 4,096 is scored with more context and a lower number without being better: report held-out bits per byte at **both 2,048 and 4,096**, and compare with dry run 2, a baseline or a gate only at the same window (Team 9's scorer and #951's gates). Only 15 held-out documents reach 4,096, none in English, code or science: long held-out examples, and a long-context test, are for Team 9 and design task 5b | G5, Team 9 |
 
 ### The check
@@ -189,6 +189,20 @@ For TSAI's proxy runs, not a job file. Each arm makes one change from the contro
 | Does it hold at the main-run size? | Partly: still a proxy | A judgment from the proxy, then the main run's own held-out and distant-fact checks |
 | What does 4,096 cost on the main run? | **No**: proxy models on any GPU are far from A1's shape | The bf16 check on the team GPU (`jobs/2026-11-30-seq-length-speed.md`, not requested), or the step time of the main run's first steps, against the estimate (+7% to +14% for A1) |
 | Long-context quality beyond 4,096 | No | Design task 5b (Stage C) |
+
+### If TSAI accepts 4,096 from the start: the handoff
+
+| Who | What changes | Where |
+|---|---|---|
+| TSAI, Shivanshu | Set `data.seq_len: 4096` in the main config (it stays empty until then) | `configs/config_v1.yaml` |
+| Team 6 (Vaibhav) | One loader stage at 4,096: `stages: [{from_batch: 0, seq_len: 4096, rows: tokens per step ÷ 4,096}]`. The placeholder (`4096 × 32`) already has the length | #991's loader config |
+| Team 7 (Suresh) | Memory at 4,096: a row needs twice the memory per pass. The KAS v2 head needs 2 GiB of scores per 4,096 row in fp32; `run.head_chunk` scores it in pieces. The loader's position is in the checkpoint (#1006) | #944's budget |
+| Team 9 (Rahul, Sagar); gates (Stephen) | Score held-out bpb at **both** 2,048 and 4,096, and compare runs, baselines and gates only at the same window. Only 15 held-out documents reach 4,096, none in English, code or science, so long held-out examples are needed. The distant-fact scorer (`distant_fact.py`) is available for "better" | Team 9's scorer, #1051; #951's gates |
+| #825 (Revant) | The recommendation changes from "2,048, then 4,096" to "4,096 from the start". The distant-fact test built here is your step 4 | `docs/long_context_plan.md` |
+| T4 recipe ([#893](https://github.com/theschoolofai/era-v5-lab/pull/893)) | The batch is set in tokens per step; at 4,096, rows = tokens ÷ 4,096 | #893 |
+| Data A (Tejaskumar) | Nothing for 4,096. Only if TST goes ahead (#1089): about 1.9× the data in its phase | #959 |
+
+If TSAI keeps 2,048, the same rows apply with 2,048, and nothing else changes.
 
 ### The distant-fact scorer
 
