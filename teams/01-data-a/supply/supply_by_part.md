@@ -1,15 +1,16 @@
 Cleaned = raw x 0.9794 (sample-v0: cleaning dropped 1.97% of docs, dedup 1,345 of 1,414,996).
+Staged = rows whose pack is in the 33 packs staged for the corpus-v1 job; English there is fineweb-edu only.
 
-| Part | Measured p1536 (B) | Card-only, other tokenizer (B) | Counted rows | Rows with no number | Raw max share of 20T, 4 passes | 3 passes | Cleaned, 4 passes | 3 passes |
-|---|---:|---:|---:|---|---:|---:|---:|---:|
-| code | 84.3 | 0.0 | 6 | - | 1.69% | 1.26% | 1.65% | 1.24% |
-| synthetic code | 0.0 | 0.0 | 0 | - | 0.00% | 0.00% | 0.00% | 0.00% |
-| code-adjacent | 11.0 | 0.0 | 3 | - | 0.22% | 0.16% | 0.21% | 0.16% |
-| math | 219.4 | 0.0 | 2 | - | 4.39% | 3.29% | 4.30% | 3.22% |
-| English real | 3,664.0 | 0.0 | 1 | - | 73.28% | 54.96% | 71.77% | 53.83% |
-| English synthetic | 0.0 | 1,900.0 | 1 | - | 38.00% | 28.50% | 37.22% | 27.91% |
-| science | 1,206.9 | 0.0 | 1 | - | 24.14% | 18.10% | 23.64% | 17.73% |
-| Indic | 144.1 | 0.0 | 22 | - | 2.88% | 2.16% | 2.82% | 2.12% |
+| Part | Measured p1536 (B) | Card-only, other tokenizer (B) | Counted rows | Rows with no number | Raw max share of 20T, 4 passes | 3 passes | Cleaned, 4 passes | 3 passes | Staged packs only (B) |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---:|
+| code | 84.3 | 0.0 | 6 | - | 1.69% | 1.26% | 1.65% | 1.24% | 84.3 |
+| synthetic code | 0.0 | 0.0 | 0 | - | 0.00% | 0.00% | 0.00% | 0.00% | 0.0 |
+| code-adjacent | 11.0 | 0.0 | 3 | - | 0.22% | 0.16% | 0.21% | 0.16% | 11.0 |
+| math | 219.4 | 0.0 | 2 | - | 4.39% | 3.29% | 4.30% | 3.22% | 209.4 |
+| English real | 3,664.0 | 0.0 | 1 | - | 73.28% | 54.96% | 71.77% | 53.83% | 1,543.0 |
+| English synthetic | 0.0 | 1,900.0 | 1 | - | 38.00% | 28.50% | 37.22% | 27.91% | 0.0 |
+| science | 1,206.9 | 0.0 | 1 | - | 24.14% | 18.10% | 23.64% | 17.73% | 1,206.9 |
+| Indic | 144.1 | 0.0 | 22 | - | 2.88% | 2.16% | 2.82% | 2.12% | 108.4 |
 
 ## Indic: unique tokens per language (p1536, B)
 
@@ -31,3 +32,101 @@ Cleaned = raw x 0.9794 (sample-v0: cleaning dropped 1.97% of docs, dedup 1,345 o
 - At 4 passes it fills 2.88% of 20T (cleaned: 2.82%); 3 passes: 2.16%.
 - To fill 8% from this supply, each Indic token is read 11.1 times on average (rule: at most 4).
 - Gap at 4 passes: 8% needs 400B unique tokens (1,600B / 4); supply is 144.1B, so 256B short.
+
+## Indic: each language against its share of the 8% (indic_share_v2, approved by TSAI, interim)
+
+Need = share of every batch x 20T. New = Indic sources outside the 38 in `new_sources_preliminary.csv` ("yes" rows, then "partly" rows that may overlap web text already counted).
+
+| Language | Share of every batch | Tokens needed (B) | Unique needed, 4 reads (B) | 3 reads (B) | Supply in the 38 (B) | of it staged (B) | Reads needed now | Gap at 4 reads now (B) | + new, yes (B) | + new, partly (B) | Gap at 4 reads with all new (B) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Hindi (hi) | 1.62% | 324 | 81.0 | 108.0 | 76.9 | 41.2 | 4.2 | 4.1 | 0.0 | 12.8 | 0.0 |
+| Gujarati (gu) | 0.93% | 186 | 46.6 | 62.1 | 1.6 | 1.6 | 119.2 | 45.0 | 3.0 | 5.1 | 36.9 |
+| Bengali (bn) | 0.90% | 179 | 44.8 | 59.7 | 20.4 | 20.4 | 8.8 | 24.3 | 0.0 | 29.3 | 0.0 |
+| Telugu (te) | 0.88% | 177 | 44.2 | 59.0 | 12.1 | 12.1 | 14.6 | 32.1 | 0.0 | 7.6 | 24.5 |
+| Kannada (kn) | 0.88% | 176 | 43.9 | 58.6 | 9.4 | 9.4 | 18.7 | 34.5 | 0.0 | 5.4 | 29.1 |
+| Marathi (mr) | 0.87% | 173 | 43.3 | 57.7 | 6.1 | 6.1 | 28.4 | 37.2 | 0.0 | 7.1 | 30.1 |
+| Sanskrit (sa) | 0.85% | 170 | 42.4 | 56.5 | 0.1 | 0.1 | 2,863.7 | 42.3 | 1.8 | 0.7 | 39.8 |
+| Tamil (ta) | 0.48% | 95 | 23.8 | 31.8 | 14.6 | 14.6 | 6.5 | 9.3 | 0.0 | 11.9 | 0.0 |
+| Malayalam (ml) | 0.30% | 60 | 15.0 | 20.0 | 2.4 | 2.4 | 25.3 | 12.6 | 3.2 | 8.7 | 0.7 |
+| Odia (or) | 0.30% | 60 | 15.0 | 20.0 | 0.6 | 0.6 | 100.5 | 14.4 | 1.1 | 0.9 | 12.4 |
+| **All** | **8.00%** | **1,600** | **400.0** | **533.3** | **144.1** | **108.4** | **11.1** | **255.9** | **9.1** | **89.5** | **173.6** |
+
+- Languages that meet their share at 4 reads now: none.
+- The gap per language adds up to more than the 8% gap above, because the split gives small languages more than their share of supply (0.3-point floor) and Hindi's surplus cannot fill another language.
+
+## Fix 1: another source (new sources outside the 38, from new_sources_preliminary.csv)
+
+"yes" = adds supply not already counted; "partly" = may overlap web text already counted, so it is an upper bound. Rows that overlap a counted row (adds_new_supply = no) are left out. Supersets lose the in-38 subset they contain.
+
+| Part | Unique now (B) | Max share now, 4 reads | + new, yes (B) | + new, partly (B) | Max share with yes, 4 reads | with yes + partly | New rows with no count yet |
+|---|---:|---:|---:|---:|---:|---:|---|
+| code | 84.3 | 1.69% | 182.1 | 0.0 | 5.33% | 5.33% | the-stack-v2-dedup; stack-edu |
+| synthetic code | 0.0 | 0.00% | 57.4 | 0.0 | 1.15% | 1.15% | Nemotron-Pretraining-Code-v1 synthetic; Nemotron-Pretraining-SFT-v1 code |
+| code-adjacent | 11.0 | 0.22% | 981.1 | 0.0 | 19.84% | 19.84% | xlam-function-calling-60k |
+| math | 219.4 | 4.39% | 63.8 | 144.6 | 5.66% | 8.56% | Nemotron-Pretraining-SFT-v1 math |
+| English real | 3,664.0 | 73.28% | 6.8 | 17,361.4 | 73.42% | 420.64% | dolma; Nemotron-CC-v2 real |
+| English synthetic | 1,900.0 | 38.00% | 54.8 | 0.0 | 39.10% | 39.10% | Nemotron-CC-v2 synthetic; Nemotron-Pretraining-SFT-v1 general |
+| science | 1,206.9 | 24.14% | 120.7 | 0.0 | 26.55% | 26.55% | - |
+| Indic | 144.1 | 2.88% | 9.1 | 89.5 | 3.06% | 4.85% | sangraha unverified sa |
+
+## Fix 2: more repeats (value of a token read k times)
+
+From the data-constrained scaling fit (arXiv 2305.16264, R* = 15.4): k reads of U unique tokens are worth U x (1 + R* (1 - e^(-(k-1)/R*))) fresh tokens. The lab rule stops at 4 reads (3 repeats).
+
+| Reads k | Worth of the k x U tokens read, in fresh tokens | Value per token read |
+|---:|---:|---:|
+| 1 | 1.00 x U | 100% |
+| 2 | 1.97 x U | 98% |
+| 3 | 2.88 x U | 96% |
+| 4 | 3.73 x U | 93% |
+| 6 | 5.27 x U | 88% |
+| 8 | 6.63 x U | 83% |
+| 11 | 8.36 x U | 76% |
+| 16 | 10.59 x U | 66% |
+| 25 | 13.16 x U | 53% |
+| 50 | 15.76 x U | 32% |
+
+## Fix 3: a smaller share
+
+A part gets at most unique tokens x 4 / 20T. Lowering a short part's share to that cap keeps the rule; the freed share goes to English real or science, which have room (see the supply table). The cost is less of that part in the model, which only an experiment can price (D6).
+
+## Example: D6's predicted proxy mix W1 (#1046) against supply
+
+W1 is the mix D6's 16 proxy runs prefer; D6 says it is not a production mix. Lanes: code = code + synthetic code, english = English real + synthetic. Reads = share x 20T / supply.
+
+| Lane | W1 share | Supply now (B) | Reads now | Unique still needed at 4 reads, now (B) | Supply with all new (B) | Reads with all new | Still needed with all new (B) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| english | 33.5% | 5,564.0 | 1.2 | 0 | 22,987.0 | 0.3 | 0 |
+| code | 29.2% | 84.3 | 69.3 | 1,376 | 323.8 | 18.0 | 1,136 |
+| code-adjacent | 10.0% | 11.0 | 182.4 | 489 | 992.0 | 2.0 | 0 |
+| math | 14.8% | 219.4 | 13.5 | 521 | 427.8 | 6.9 | 312 |
+| science | 4.5% | 1,206.9 | 0.7 | 0 | 1,327.6 | 0.7 | 0 |
+| indic | 8.0% | 144.1 | 11.1 | 256 | 242.7 | 6.6 | 157 |
+
+## Fix 1b for Indic: translation (estimate, not measured)
+
+- Indic gap at 4 reads after every new Indic source: 157B tokens.
+- Translating that much English with IndicTrans2 en-indic 1B: about 2 x 1.1B parameters x (source + target tokens) = 6.9e+20 FLOPs, so 648 to 1,944 H100 GPU-hours at 30% to 10% utilisation. English source text is not short (English real can fill 73% of 20T).
+- Translated text counts inside the 8% (TSAI); how much of a language's share may be translated is not decided (Data B's proposal: at most 9% of it). Under such a cap translation cannot close the gap.
+
+## Check against TSAI's pack table (shards/pack_table.json)
+
+- Packs: 38 in TSAI's table, 38 in dataset_list.csv; missing from ours: none; not in TSAI's: none.
+- Lane: 38 of 38 match our part.
+- Licence (name before any note in brackets): 38 of 38 match.
+- TSAI's table has no Hub IDs, sizes or token counts, so supply cannot be compared with it.
+
+## Check against TSAI's corpus-v1 (run first-training-v1, shards_summary.json; corpus_v1_tokens.csv)
+
+corpus-v1 holds 3.65B p1536 tokens from 33 packs (train + validation shards). It is built from the sample-v0 slices of the staged packs, so it is a small part of what the same sources hold.
+
+| Part | Packs in corpus-v1 | corpus-v1 tokens (B) | Full-source tokens of the same packs (B) | corpus-v1 / full source | Packs in the 38 but not in corpus-v1 |
+|---|---:|---:|---:|---:|---|
+| code | 6 | 2.16 | 84.3 | 2.56% | - |
+| synthetic code | 0 | 0.00 | 0.0 | 0.00% | - |
+| code-adjacent | 3 | 0.35 | 11.0 | 3.16% | - |
+| math | 1 | 0.06 | 209.4 | 0.03% | math-finemath |
+| English real | 1 | 0.29 | 1,543.0 | 0.02% | en-dclm, en-nemotroncc |
+| English synthetic | 0 | 0.00 | 0.0 | 0.00% | en-nemotroncc-synth |
+| science | 1 | 0.08 | 1,206.9 | 0.01% | - |
+| Indic | 21 | 0.72 | 108.4 | 0.66% | ind-hi-hplt |

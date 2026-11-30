@@ -4,9 +4,10 @@ HPLT rows (hub_id data.hplt-project.org/...) are read over HTTP: file list from 
 jsonl rows: reads only the first 4 MB of up to 3 files per row (first, middle, last), in memory; nothing is saved.
   ratio = UTF-8 bytes of the text field(s) in the complete lines / file bytes those lines take, then
   text bytes = stored bytes x ratio. Text field = "text" or "content"; if a record has neither
-  (for example commits), all its string values are counted.
+  (for example commits or chat messages), all its string values, nested ones included, are counted.
 Parquet rows: same footer method as text_bytes.py (needs a Hub token that accepted the terms for gated repos).
-Tokens = text bytes / p1536 bytes per token: the row's own pack rate if it has one, else the mean of its part's packs.
+Tokens = text bytes / p1536 bytes per token: the row's own pack rate (pack_id, or rate_pack for new Indic rows:
+  the same language's pack), else the mean of its part's packs.
 
 Usage: python jsonl_sample.py dataset_list.csv|new_sources_preliminary.csv ../../03-tokenizer/results/fertility_domains.json
 Handles both CSV layouts; rows that already have a token count are skipped.
@@ -30,9 +31,18 @@ def decode(name, raw):
     return raw
 
 
+def strings(x):
+    """Every string inside x, including inside nested lists and dicts (chat messages, tool calls)."""
+    if isinstance(x, str):
+        return [x]
+    if isinstance(x, dict):
+        x = x.values()
+    return [s for v in x for s in strings(v)] if isinstance(x, (list, type({}.values()))) else []
+
+
 def text_of(rec):
     vals = [rec[k] for k in TEXT_COLS if isinstance(rec.get(k), str)]
-    return vals or [v for v in rec.values() if isinstance(v, str)]
+    return vals or strings(rec)
 
 
 def list_files(repo, rev, paths):
@@ -80,7 +90,7 @@ def main(csv_path, fert_path):
             continue
         paths = r["subset" if new else "hub_paths"]
         stored = float(r["stored_size_GB"]) * 1e9 if new and r["stored_size_GB"] else float(r.get("stored_bytes") or 0)
-        if not (paths and stored) or r["access"] == "gated-manual":
+        if not (paths and stored):
             continue
         try:
             ratio, how = jsonl_ratio(r["hub_id"], r["revision"], paths)
@@ -88,7 +98,7 @@ def main(csv_path, fert_path):
                 ratio, how = text_ratio(r["hub_id"], r["revision"] or "main", paths)
         except Exception as e:  # gated without access, or unreadable file
             ratio, how = None, f"not read: {type(e).__name__}"
-        bpt = rate.get(r.get("pack_id")) or mean(rate[p] for p in PART_PACKS[r["part"]])
+        bpt = rate.get(r.get("pack_id") or r.get("rate_pack")) or mean(rate[p] for p in PART_PACKS[r["part"]])
         print(f"{r['dataset'][:38]:38} ratio={ratio and round(ratio, 3)}  {how}", flush=True)
         if not ratio:
             continue

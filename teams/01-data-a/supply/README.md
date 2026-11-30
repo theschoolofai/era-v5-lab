@@ -1,141 +1,151 @@
-# Lab 5 D1 + B1: dataset list and unique-token supply (Team 1, Data A, draft)
+# Lab 5 D1 + B1: dataset list and unique-token supply (Team 1, Data A)
 
-## What this folder answers
+**In one line:** for a 20T Stage 1 with each dataset read at most 4 times, English and science have enough unique data. Code, synthetic code, code-adjacent and math are short, and Indic cannot fill its fixed 8% (144B unique against 400B needed). Each gap has a fix and its cost in `unique_tokens.md`, section 5.
 
-The Lab 5 brief gives Team 1 two linked tasks:
+Nothing in this folder was made by downloading a dataset. Every number comes from Hub metadata, dataset cards, Parquet footers, and, for jsonl / .txt / HPLT files, the first 4 MB of 3 files, read in memory and not saved.
 
-- **B1, dataset list.** For each dataset: Hub ID or URL, stored size, token count, licence, access type and a fallback. Mark each one "in the 38" or "new" (task 0: any source that is not one of the 38 sample packs is a new source).
-- **D1, unique tokens.** Stage 1 trains on 20T tokens, and each dataset may be read at most 4 times (1 read + 3 repeats). For each part (code, synthetic code, code-adjacent, math, English web real and synthetic, science): how many unique tokens exist, where the gaps are, and a fix for each gap (more repeats, another source, a smaller share) with its cost.
-- **TSAI on D1 (29 Nov):** there is no fixed mix yet (D6 finds it by experiment), so D1 measures supply without one. The one fixed number is **Indic = 8% of every batch**, translated sangraha-s packs included. D1 includes the 22 Indic packs, with unique tokens per Indic language, so the 8% can be checked against supply.
+## 1. What the brief asks, and where the answer is
 
-**Who does what with the new sources:** B1 (this folder) finds and measures them. B2 (Team 1 lead) onboards the ones we use: clean rules, pack_table row and parquet conversion.
+| Task | What it asks | Where |
+|---|---|---|
+| **B1** | Per dataset: Hub ID or URL, stored size, token count, licence, access type, fallback; each marked "in the 38" or "new"; a supply check per part with every gap marked; compare with TSAI's list after ours | `dataset_list.csv` (the 38), `new_sources_preliminary.csv` (new), `unique_tokens.md` sections 3 and 7 |
+| **D1** | Unique tokens needed for a 20T Stage 1 per part, the gaps, and a fix with its cost for each gap (more repeats, another source, a smaller share) | `unique_tokens.md` sections 1, 4, 5 |
 
-No dataset is downloaded. Every number comes from Hub metadata, dataset cards, Parquet footers, and for jsonl / .txt / HPLT files the first 4 MB of 3 files, read in memory (nothing saved).
+TSAI's answers used here:
+- **29 Nov:** no fixed mix (D6 finds it); D1 measures supply. Indic is fixed at 8% of every batch, translated sangraha-s inside it; give unique tokens per Indic language.
+- **28 Nov, lab rule 1:** NC, ND and unstated licences are allowed; the licence, its source and any generator are recorded.
 
-## Files
+**Who does what:** B1 (this folder) finds and measures sources. B2 onboards the ones chosen. D6 sets the shares.
+
+## 2. The result
+
+| Part | Unique tokens (the 38) | Max share of 20T, 4 reads | Enough? | With new sources, 4 reads |
+|---|---:|---:|---|---:|
+| code | 84.3B | 1.7% | Short | 5.3% |
+| synthetic code | 0 | 0% | Short | 1.1% |
+| code-adjacent | 11.0B | 0.2% | Short | 19.8% |
+| math | 219.4B | 4.4% | Short | 5.7% to 8.6% |
+| English real | 3,664B (dclm) | 73% | Yes | - |
+| English synthetic | 1,900B (paper) | 38% | Yes | - |
+| science | 1,206.9B | 24% | Yes | - |
+| Indic (fixed 8%) | 144.1B | 2.9% | Short: 256B unique short | 3.1% to 4.9%, then translation |
+
+- **How to read it.** Max share = unique tokens x 4 / 20T. Short = under 5%; Yes = 20% or more; Indic is judged against its 8%.
+- **"With new sources"** adds the rows of `new_sources_preliminary.csv` that bring new supply. Where a range is given, the upper end includes rows that may overlap Common Crawl text already counted.
+- **More** is in `unique_tokens.md`: 3 reads, cleaned figures, Indic per language and against the approved split of the 8%, repeat costs, translation cost, and the check against TSAI's lists.
+
+## 3. Files
 
 | File | Rows | What it is |
 |---|---:|---|
-| `dataset_list.csv` | 38 | The datasets behind all 38 packs (16 non-Indic, 22 Indic), at full source size. **The D1 supply totals use this file only.** |
-| `new_sources_preliminary.csv` | 35 | Datasets outside the 38, marked "new". Candidates for the "another source" fix and for B2 onboarding. **Not in the D1 totals.** Preliminary: the final picks depend on the gaps. |
-| `unique_tokens.md` | | D1 write-up: supply per part, findings, method, limits, what is left. |
-| `supply_by_part.md` | | Table made by `supply.py`: raw and cleaned, 4 and 3 passes; Indic per language and the 8% check. |
+| `dataset_list.csv` | 38 | The datasets behind the 38 packs (16 non-Indic, 22 Indic), measured at full source size. **The supply totals use this file.** |
+| `new_sources_preliminary.csv` | 79 | Datasets outside the 38, all marked "new". These are the candidates for the "another source" fix and for B2: 35 non-Indic from the first list, 32 Indic, 11 from the D8 note (#941) and PG-19. |
+| `corpus_v1_tokens.csv` | 33 | Tokens and documents per pack in TSAI's corpus-v1 shards (run `first-training-v1`, from its `shards_summary.json`). Used for the comparison with TSAI's list. |
+| `unique_tokens.md` | | The D1 write-up: answer, supply, Indic, gaps and fixes with costs, TSAI comparison, method, limits. |
+| `supply_by_part.md` | | Full output of `supply.py`, the source of every table in `unique_tokens.md`. |
 | `hub_meta.py` | | Fills `revision` and `stored_bytes` from Hub metadata. |
-| `text_bytes.py` | | Fills `text_bytes` from Parquet footers, then `tokens_p1536`. |
-| `jsonl_sample.py` | | Fills token counts for rows with no Parquet footer (jsonl plain / .gz / .zst, .txt, and HPLT over HTTP) from the first 4 MB of 3 files, read in memory. Works on both CSVs. |
-| `supply.py` | | Marks overlaps (`COUNT`), totals per part, then the Indic per-language table and the 8% check (`INDIC_SHARE`). |
+| `text_bytes.py` | | Fills `text_bytes` and `tokens_p1536` from Parquet footers. |
+| `jsonl_sample.py` | | Fills token counts for rows with no footer (jsonl, .gz, .zst, .txt, HPLT over HTTP) and for gated Parquet rows. Works on both lists. |
+| `extra_meta.py` | | Adds the descriptive columns (files, format, revision date, documents, tokens per document, max share). Works on both lists. |
+| `supply.py` | | Marks overlaps, totals per part, runs the Indic checks and fix tables, and compares with TSAI's pack table and corpus-v1. |
+| `test_supply.py` | | Checks `supply.py`'s fix arithmetic (repeat value, superset subtraction). Run: `python test_supply.py`. |
 
-Indic rows: fineweb-2 (10 languages), sangraha verified (6) and synthetic (4, translated), IndicCorpV2 hi, and HPLT 3.0 hi. HPLT is not on the Hub, so its size comes from HTTP HEAD of the files in `hin_Deva.map`.
+## 4. How to read the two lists
 
-## The result in short (from `unique_tokens.md`)
+Both lists use the same idea per row: **one dataset (or one subset of a repo) = one row**.
 
-Share of 20T each part can fill at 4 passes, using `dataset_list.csv` only:
+**Units:**
+- `dataset_list.csv` gives sizes in bytes and tokens as whole numbers.
+- `new_sources_preliminary.csv` gives sizes in GB and tokens in billions (B).
+- Shares are % of the 20T Stage 1.
 
-| Part | Unique tokens (p1536) | Max share of 20T | Enough? |
-|---|---:|---:|---|
-| code | 84.3B | 1.7% | Short |
-| synthetic code | 0 (no pack in the 38) | 0% | Short |
-| code-adjacent | 11.0B | 0.2% | Short |
-| math | 219.4B | 4.4% | Short |
-| English real | 3,664B (dclm) | 73% | Yes |
-| English synthetic | 1,900B (paper count) | 38% | Yes |
-| science | 1,206.9B | 24% | Yes |
-| Indic | 144.1B | 2.9% (fixed share: 8%) | Short: 256B unique tokens short |
-
-Short = less than 5% of 20T; Yes = 20% or more. Indic is judged against its fixed 8%: at 4 reads, 8% of 20T needs 400B unique tokens. Per-language table in `unique_tokens.md`.
-
-## Licence status of the new sources
-
-From the `licence_rule_check` column (35 rows):
-
-| Status | Rows | Which |
-|---|---:|---|
-| passes | 18 | starcoderdata other languages, git commits, GitHub issues, Jupyter; commitpack; opc-fineweb-code, opc-annealing algorithmic; finemath-3plus, infiwebmath-3plus, opc-fineweb-math, open-web-math; fineweb; starcoder2data-extras wikipedia; cosmopedia, cosmopedia-v2; peS2o; common-pile arxiv_papers, pubmed |
-| check | 14 | the-stack-v2 and stack-edu (drop `no_license` files); compiler IR, documentation, issues+kaggle, issues-kaggle-notebooks issues, starcoder2data-extras arxiv (no licence on card); opc-annealing synthetic, MegaMath web-pro, Nemotron-CC-Math-v1 (generator not named); the-stack-github-issues (card gated); proof-pile-2 algebraic-stack and arxiv (per-source licences); dolma (source terms) |
-| needs Hub approval | 3 | Nemotron-Pretraining-Code-v1, Nemotron-CC-v2 real and synthetic (gated-manual, card not readable) |
-
-## Columns of `new_sources_preliminary.csv`
-
-Ordered as the brief asks for B1, then the extra columns B2 needs.
+### Columns in both lists
 
 | Column | Meaning |
 |---|---|
-| `in_38_or_new` | Always `new` in this file. |
-| `part` | Which D1 part the dataset feeds. |
-| `dataset` | Short name; a dataset split into parts (for example starcoderdata) has one row per part. |
-| `hub_id`, `hub_url` | Hugging Face dataset ID and its page. |
-| `subset` | Folders or configs of the repo that the row covers (`;`-separated). |
-| `stored_size_GB` | Sum of the file sizes on the Hub for that subset (compressed, as stored). Empty when the Hub holds only ids or URL lists. |
-| `tokens_p1536_B` | Measured p1536 tokens, in billions. The bytes-per-token rate is the mean of that part's packs in G3's `fertility_domains.json`, since new sources have no pack of their own. |
-| `tokens_card` | Count from the dataset card, with its tokenizer. Used only when there is no measured count. |
-| `licence` | Licence of the data, as stated by the repo or its sources. "per file" / "per document" means each item keeps its own licence. |
-| `licence_source` | Where the licence was read (29 Nov 2026): Hub licence tag, dataset card text, or the same repo's row in G10's `licence_table.md`. |
-| `commercial_use` | Whether the licence allows commercial use (`yes`, `only permissive files`, `unclear`, `unknown`). |
-| `attribution` | Whether the licence requires attribution (`yes, share-alike` for CC BY-SA). |
-| `generator` | Model that wrote or rewrote the text, for synthetic or LLM-refined sets; `none` for human-written or only filtered data. |
-| `licence_rule_check` | The row checked against G10's exclusion rules (non-commercial licence, closed OpenAI or Anthropic generator, Llama or custom licence, unstated licence or generator): `passes`, `check: <what to verify>`, or `needs Hub approval`. Not legal clearance; the final decision stays with TSAI (`TSAI reserves`). |
-| `access` | `open`, `gated-auto` (click to accept on the Hub), `gated-manual` (the owner approves). |
-| `fallback` | Another source in this list or in the 38 that can stand in if this one is dropped. `none in this list` where there is none. |
-| `adds_new_supply` | `yes` if the row adds tokens not already listed; `no` if it overlaps a listed row (reason in `notes`). |
-| `overlaps_with` | Listed datasets that share documents with this one (for dedup and source priority). |
-| `notes` | Overlap reason, why a count is missing, and other remarks. |
-| `revision` | Hub commit the size was read at. |
+| `part` | The D1 part the dataset feeds: code, synthetic code, code-adjacent, math, English real, English synthetic, science, Indic. |
+| `dataset`, `hub_id`, `hub_url` | Short name, Hugging Face dataset ID (or URL when not on the Hub) and its page. |
+| `subset` / `hub_paths` | Folders or files of the repo the row covers (`;`-separated). |
+| `revision`, `revision_date` | Hub commit the numbers were read at, and its date. |
+| `stored_size_GB` / `stored_bytes` | Sum of the file sizes as stored on the Hub (compressed). |
+| `tokens_p1536_B` / `tokens_p1536` | Measured p1536 tokens: stored size x text share ÷ bytes per token. |
+| `tokens_card` | The dataset card's own count, with its own tokenizer. A cross-check, or the only number when nothing could be measured. |
+| `files`, `format` | Number of data files, and their types (parquet, jsonl, jsonl.zst, txt). |
+| `docs_est` | Estimated documents (rows), from rows per byte in the same 3 sampled files. Blank for plain .txt (no document boundaries). |
+| `tokens_per_doc` | Tokens ÷ documents: average document length. |
+| `max_share_20T_4reads`, `max_share_20T_3reads` | The share of 20T this row alone can fill at 4 or 3 reads. |
+| `licence`, `licence_source` | Licence of the data and where it was read: Hub tag, card text, G10's `licence_table.md`, or the D8 note. |
+| `access` | `open`, `gated-auto` (accept terms on the Hub), `gated-manual` (the owner approves). |
+| `fallback` | What can stand in if this row is dropped. |
+| `notes` | How the tokens were measured, overlaps, and anything else. |
 
-`dataset_list.csv` keeps the scripts' working columns (`text_bytes`, `rate_source`, `counted`, `count_reason`, and others), because the three scripts read and write it.
+### Only in `dataset_list.csv` (the 38)
 
-## How the numbers are made
+| Column | Meaning |
+|---|---|
+| `in_38`, `pack_id` | Always `in_38`; the pack it feeds. |
+| `text_bytes`, `text_source` | Text bytes and how the text share was read (footer columns, or 4 MB sample). |
+| `rate_source`, `p1536_bytes_per_token` | The pack's bytes-per-token rate from G3. |
+| `counted`, `count_reason` | Whether the row counts toward supply; overlapping rows are counted once. |
+| `in_corpus_v1`, `corpus_v1_tokens` | Whether the pack is in TSAI's corpus-v1 shards, and its tokens there. |
+| `blocked`, `overlaps_with`, `generator`, `card_tokenizer` | Staging blocks, overlaps, generator model, and the card's tokenizer. |
 
-1. **Size.** `hub_meta.py` sums the file sizes of each row's subset from Hub metadata and records the revision.
-2. **Text share.** `text_bytes.py` reads the Parquet footers of 3 files per row (footer bytes only). A footer gives the uncompressed size of the text column, so text bytes = stored bytes × (text column size ÷ file size).
-   For jsonl files (no footer), `jsonl_sample.py` reads the first 4 MB of 3 files (first, middle, last) in memory, decompressing .gz or .zst, and takes text bytes ÷ file bytes over the complete lines. The text field is `text` or `content`, or every string field for records that have neither (commits).
-3. **Tokens.** Text bytes ÷ p1536 bytes per token for that pack, from G3's held-out measurement (`teams/03-tokenizer/results/fertility_domains.json`).
-4. **Overlaps and totals.** `supply.py` marks rows that repeat another row's documents (the `COUNT` dict) and totals the rest per part: raw and cleaned, 4 and 3 passes.
+### Only in `new_sources_preliminary.csv` (new sources)
 
-**Overlap choice:** dclm, fineweb-edu and Nemotron-CC v1 real are all Common Crawl, so only dclm is counted.
+| Column | Meaning |
+|---|---|
+| `in_38_or_new` | Always `new`. |
+| `commercial_use`, `attribution`, `generator` | What the licence allows; the model that wrote the text, for synthetic sets. |
+| `lab_rule_1` | TSAI's licence rule (28 Nov): `allowed (licence and source recorded)`, or `allowed once its licence is read` for the 3 cards still gated. |
+| `g10_rule_check` | The older, stricter check against G10's exclusion rules, plus Team 10's decision for the SFT sets. Kept for Team 10; not a block under lab rule 1. |
+| `adds_new_supply` | `yes` = new tokens; `partly` = may overlap web text already counted (upper bound); `no` = overlaps a listed row. |
+| `overlaps_with` | Rows that share documents. "X (in the 38, ...)" means X is inside this row, and its tokens are subtracted. |
+| `rate_pack` | For Indic rows: the pack whose bytes-per-token rate is used (the same language). |
 
-**Cleaned:** raw × 0.9794, the sample-v0 document drop rates (cleaning 1.97%, #244; dedup 1,345 of 1,414,996). This assumes the dropped documents are of average length.
+## 5. Commands
 
-**Check against the cards:** finemath-4plus 10.0B vs 9.6B; dclm 3.66T vs 4T; fineweb-edu 1.54T vs 1.3T (GPT-2).
-
-## Commands (run 28 Nov 2026, huggingface_hub 0.36.2, pyarrow 21.0.0)
-
-From this folder:
+Run from this folder on 28-30 Nov 2026, with huggingface_hub 0.36.2, pyarrow 21.0.0 and zstandard 0.23.0. Each script skips rows it has already filled, so rerun it after rows are added or access is granted.
 
 ```
 python hub_meta.py dataset_list.csv
 python text_bytes.py dataset_list.csv ../../03-tokenizer/results/fertility_domains.json
 python jsonl_sample.py dataset_list.csv ../../03-tokenizer/results/fertility_domains.json
-python supply.py dataset_list.csv supply_by_part.md
 python jsonl_sample.py new_sources_preliminary.csv ../../03-tokenizer/results/fertility_domains.json
+python extra_meta.py dataset_list.csv
+python extra_meta.py new_sources_preliminary.csv
+python supply.py dataset_list.csv supply_by_part.md
 ```
 
-`jsonl_sample.py` was run 29 Nov 2026 (zstandard 0.23.0).
+What `supply.py` reads by default, as repo paths:
+- `new_sources_preliminary.csv` and `corpus_v1_tokens.csv` (this folder)
+- `../shards/pack_table.json`
+- `../jobs/2026-11-19-first-training/staged_packs_33.json`
+- `../../02-data-b/mix/indic_share_v2.csv`
 
-Each script skips rows it already filled, so it can be rerun after rows are added. Gated repos need a Hub token that has accepted their terms.
+`supply_by_part.md` was made with the main versions of `pack_table.json` (`fa3e49d5`) and `indic_share_v2.csv` (`3a1749eb`).
 
-## Known gaps in the numbers
+`corpus_v1_tokens.csv` was made from the `shards_summary.json` in TSAI's corpus-v1 upload (30 Nov), summed per pack over its train and held-out parts.
 
-- jsonl rows (commitpackft, commitpack, opc-annealing-corpus, proof-pile-2, peS2o v2, common-pile) are measured from the first 4 MB of 3 files, a smaller sample than a footer gives.
-- Not measured, gated: the-stack-github-issues and Nemotron-CC-Math-v1 (gated-auto: someone must click "accept" on the Hub), and the 3 gated-manual NVIDIA repos (the owner must approve).
-- Nemotron-CC v1 counts come from its paper; its data is served from data.commoncrawl.org, not the Hub.
-- the-stack-v2 and stack-edu hold file ids only; their content is on Software Heritage, so there is no Hub size.
-- peS2o: `data/` holds v1, v2 and v3 of the same corpus; only v2 is listed (87.1 GB, 62.3B p1536 tokens; the card's 42B is whitespace words).
-- Footer sampling uses 3 files per row; datasets with uneven files can be off by a few %.
-- Indic sources are all counted but can overlap (fineweb-2 and HPLT both crawl the web), so the Indic total is an upper bound.
+Gated repos need a Hub token whose account has accepted their terms.
 
-## Sources for the in-38 rows
+## 6. Where the inputs come from
 
-- Hub IDs and licences: `teams/10-post-training/licences/licence_table.md` (Stage 0) and `teams/01-data-a/jobs/2026-11-19-first-training/approved_inputs.json`.
-- Indic subsets: the language and script of each pack in `approved_inputs.json` (fineweb-2 `data/<lang>_<Script>`, sangraha `verified/<lang>` and `synthetic/<lang>_<Script>`, IndicCorpV2 `data/hi-1..3.txt`, HPLT 3.0 `sorted/hin_Deva`).
-- Subsets:
-  - MegaMath `megamath-web`, starcoder2data-extras `stackoverflow` and issues-kaggle-notebooks `kaggle` come from `teams/01-data-a/dedup/licence_status_before_scale_v1.md`.
-  - finemath `finemath-4plus` comes from the week-1 diagnosis `medicine.md`.
-- Blocked for corpus-v1 staging (TSAI, 24 Nov): en-dclm, en-nemotroncc, en-nemotroncc-synth, math-finemath.
-- p1536 bytes per token: `teams/03-tokenizer/results/fertility_domains.json`.
+- **Hub IDs and licences of the 38:** `teams/10-post-training/licences/licence_table.md` (Stage 0) and `jobs/2026-11-19-first-training/approved_inputs.json`.
+- **Indic subsets** follow each pack's language and script:
+  - fineweb-2 `data/<lang>_<Script>`
+  - sangraha `verified/<lang>` and `synthetic/<lang>_<Script>`
+  - IndicCorpV2 `data/hi-1..3.txt`
+  - HPLT 3.0 `sorted/hin_Deva`
+- **Other subsets:**
+  - MegaMath `megamath-web`, starcoder2data-extras `stackoverflow` and issues-kaggle-notebooks `kaggle`: from `dedup/licence_status_before_scale_v1.md`.
+  - finemath `finemath-4plus`: from the week-1 diagnosis.
+- **Not staged for corpus-v1** (TSAI, 24 Nov): en-dclm, en-nemotroncc, en-nemotroncc-synth, math-finemath, and ind-hi-hplt.
+- **D8 sources:** Sourav's `data_kinds/lead8_missing_kinds_v1.md` (#941), with Team 10's licence decisions.
+- **The commitpack point** comes from D6, #1046 section 12: commitpack is a superset of commitpackft, so it is new supply.
+- **p1536 bytes per token:** `teams/03-tokenizer/results/fertility_domains.json`.
 
-## Still to do
+## 7. Still open
 
-1. Indic gap (256B unique tokens): measure the candidate Indic sources outside the 38 (IndicCorpV2 other languages, sangraha verified gu/ml/or/sa and unverified, HPLT 3.0 other languages) and give the cost of each fix.
-2. Compare with TSAI's list, after ours is finished.
-
-No mix is needed for the other parts (TSAI, 29 Nov): D1 reports the largest share each can carry.
+- **No count yet** for 4 NVIDIA sets waiting for the owner's approval: Nemotron-Pretraining-Code-v1, Nemotron-CC-v2 real and synthetic, Nemotron-Pretraining-SFT-v1. xlam-function-calling-60k needs its terms accepted.
+- **No Hub size:** the-stack-v2-dedup and stack-edu hold file ids only. Their content is on Software Heritage.
+- **Translation cost** is an estimate. The cap on translated text inside the 8% is TSAI's decision.
