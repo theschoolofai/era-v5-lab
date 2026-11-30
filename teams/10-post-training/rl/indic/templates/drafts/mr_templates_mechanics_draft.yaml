@@ -1,0 +1,94 @@
+# Marathi (mr) RL templates: MECHANICS ONLY, wording not written yet. Data B Lab 5 task 8 (Team 10's Indic ask, #882).
+#
+# Status: DRAFT. Needs a Marathi writer and a Team 2 Marathi reviewer. Not for training or evaluation as it stands.
+#
+# TSAI data rule (3 Nov): RL text is written by people, never by a model (Claude included). So this file holds only
+# what the rule leaves to code: the numbers drawn, the answer expression and the planted wrong answers, copied from the
+# signed-off Hindi templates in indic_templates.yaml (hi_f1_left, hi_f1_change, hi_f6_minutes) and one new
+# F6 shape (metres and centimetres). Every prompt below is an English placeholder, not Marathi text.
+# The mechanics were prepared with an AI assistant for rjvim; no Marathi wording was written by a model.
+#
+# How a Marathi writer finishes a template (the steps in indic_templates.yaml):
+#   1. Replace the TODO line with your own Marathi sentence that uses the same {placeholders}, and the last line with
+#      the instruction, in Marathi, to put the final answer in <answer>...</answer>, shown with a word, never a number.
+#      You may add a {person} pick list of names (as in hi_f1_left) or change the ranges.
+#   2. Set author to your GitHub handle (the writer of the wording) and keep eligibility: eval.
+#   3. Move the template into indic_templates.yaml and run:
+#        python teams/10-post-training/rl/indic/generate.py --templates teams/10-post-training/rl/indic/templates/indic_templates.yaml --check
+#   4. A second Marathi reader in Team 2 checks the wording and five generated items. When they agree, put their handle
+#      in team2_reviewer and set eligibility: train. Then delete the template from this draft file.
+#
+# This file is not read by generate.py's tests or by the trainer (only indic_templates.yaml is).
+
+- id: mr_f1_left                     # F1: one subtraction (mechanics of hi_f1_left)
+  author: rjvim                      # placeholder: becomes the Marathi writer's handle
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    TODO (Marathi writer): someone had {a} things and gave away {b}; how many are left?
+    TODO (Marathi writer): put the final answer in digits in <answer>WORD</answer>
+  params:
+    a: {int: [20, 90]}
+    b: {int: [2, 19]}
+  require: [a > b]
+  answer: a - b
+  wrong: [a + b, a - b - 1]          # added instead of subtracting; off by one
+
+- id: mr_f1_change                   # F1/F6: two steps with rupees (mechanics of hi_f1_change)
+  author: rjvim
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: medium
+  prompt: |
+    TODO (Marathi writer): someone bought {x} items at {p} rupees each and paid with a {note} rupee note; how many rupees come back?
+    TODO (Marathi writer): put the final answer in digits in <answer>WORD</answer>
+  params:
+    x: {int: [2, 9]}
+    p: {int: [5, 45]}
+    note: {pick: [100, 200, 500]}
+  derive:
+    cost: x * p
+  require: [note > cost]
+  answer: note - cost
+  wrong: [cost, note - x - p]        # gave the cost, not the change; added the price once instead of multiplying
+
+- id: mr_f6_minutes                  # F6: hours and minutes to minutes (mechanics of hi_f6_minutes)
+  author: rjvim
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    TODO (Marathi writer): a journey took {h} hours {m} minutes; how many minutes in all?
+    TODO (Marathi writer): put the final answer in digits in <answer>WORD</answer>
+  params:
+    h: {int: [1, 6]}
+    m: {int: [5, 55]}
+  answer: h * 60 + m
+  wrong: [h * 100 + m, h + m]        # treated an hour as 100 minutes; just added the two numbers
+
+- id: mr_f6_centimetres              # F6: metres and centimetres to centimetres (new shape, same idea as hi_f6_minutes)
+  author: rjvim
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    TODO (Marathi writer): a piece of cloth is {mt} metres {cm} centimetres long; how many centimetres is that?
+    TODO (Marathi writer): put the final answer in digits in <answer>WORD</answer>
+  params:
+    mt: {int: [1, 9]}
+    cm: {int: [5, 95]}
+  answer: mt * 100 + cm
+  wrong: [mt * 10 + cm, mt + cm]     # treated a metre as 10 cm; just added the two numbers
