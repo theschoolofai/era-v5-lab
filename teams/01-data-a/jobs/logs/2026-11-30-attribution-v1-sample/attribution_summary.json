@@ -1,0 +1,1050 @@
+{
+ "table": "attribution_v1",
+ "complete": true,
+ "builder_sha256": "83554d4b456a68708ad5ef842e4d032af0cf5a7e95e2f26d7e0282d5c8f7b9f6",
+ "run": {
+  "run_id": "d3-freeze-proof",
+  "settings": {
+   "tokens": 67108864,
+   "dataset_version": "sample",
+   "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+   "split": "all",
+   "validation_fraction": 1.0,
+   "validation_seed": 20261101
+  },
+  "cleaning_pipeline_sha256": "2a4bea1de4243137e2ccd6ae9cf1014f231c271183d982169de3ec1aa13aaa48",
+  "shards_summary_sha256": "17a082c9bc2273b5770e2ff0f6ec7171ce2c37da0a0e9b73b5851fb870e0f4c3",
+  "shards": 86
+ },
+ "documents_written": 14057,
+ "rows": 14057,
+ "by_pack": {
+  "cadj-commits": {
+   "documents": 753,
+   "url_null": 753
+  },
+  "cadj-notebooks": {
+   "documents": 157,
+   "url_null": 157
+  },
+  "cadj-stackexchange": {
+   "documents": 416,
+   "url_null": 416
+  },
+  "code-cpp": {
+   "documents": 550
+  },
+  "code-go": {
+   "documents": 769
+  },
+  "code-java": {
+   "documents": 848
+  },
+  "code-js-ts": {
+   "documents": 1179
+  },
+  "code-python": {
+   "documents": 733
+  },
+  "code-rust": {
+   "documents": 587
+  },
+  "en-dclm": {
+   "documents": 606
+  },
+  "en-fineweb-edu": {
+   "documents": 718
+  },
+  "en-nemotroncc": {
+   "documents": 880
+  },
+  "en-nemotroncc-synth": {
+   "documents": 1977
+  },
+  "ind-bn-fw2": {
+   "documents": 108
+  },
+  "ind-bn-sangraha-v": {
+   "documents": 100,
+   "url_null": 100
+  },
+  "ind-gu-fw2": {
+   "documents": 231
+  },
+  "ind-hi-fw2": {
+   "documents": 139
+  },
+  "ind-hi-hplt": {
+   "documents": 86
+  },
+  "ind-hi-indiccorp": {
+   "documents": 1111,
+   "url_null": 1111
+  },
+  "ind-hi-sangraha-s": {
+   "documents": 75,
+   "url_null": 75
+  },
+  "ind-hi-sangraha-v": {
+   "documents": 146,
+   "url_null": 146
+  },
+  "ind-kn-fw2": {
+   "documents": 78
+  },
+  "ind-kn-sangraha-s": {
+   "documents": 53,
+   "url_null": 53
+  },
+  "ind-kn-sangraha-v": {
+   "documents": 87,
+   "url_null": 87
+  },
+  "ind-ml-fw2": {
+   "documents": 191
+  },
+  "ind-mr-fw2": {
+   "documents": 115
+  },
+  "ind-mr-sangraha-v": {
+   "documents": 123,
+   "url_null": 123
+  },
+  "ind-or-fw2": {
+   "documents": 340
+  },
+  "ind-sa-fw2": {
+   "documents": 60
+  },
+  "ind-ta-fw2": {
+   "documents": 69
+  },
+  "ind-ta-sangraha-s": {
+   "documents": 44,
+   "url_null": 44
+  },
+  "ind-ta-sangraha-v": {
+   "documents": 69,
+   "url_null": 69
+  },
+  "ind-te-fw2": {
+   "documents": 56
+  },
+  "ind-te-sangraha-s": {
+   "documents": 45,
+   "url_null": 45
+  },
+  "ind-te-sangraha-v": {
+   "documents": 87,
+   "url_null": 87
+  },
+  "math-finemath": {
+   "documents": 270
+  },
+  "math-megamath": {
+   "documents": 143
+  },
+  "sci-finepdfs": {
+   "documents": 58
+  }
+ },
+ "by_split": {
+  "train": 13913,
+  "validation": 144
+ },
+ "join": {
+  "missing": 0,
+  "conflict": 0,
+  "duplicate_identical": 0,
+  "missing_first": [],
+  "conflict_first": [],
+  "duplicate_first": []
+ },
+ "reconcile": {
+  "file_sha256": "acaf7eea6ed69f276ef80555560a28c80f17b82f55c5fd1cde63c4f7d4287b73",
+  "ok": true,
+  "ledger_rows": 14450,
+  "kept": 14092,
+  "in_shards": 14057,
+  "left_out_by_writer": {
+   "left_out:secret": 35
+  },
+  "written_equals_in_shards": true,
+  "per_pack_split_equal": true,
+  "per_pack_split_differ": []
+ },
+ "inputs": {
+  "raw_files": [
+   {
+    "path": "cadj-commits/Heldout/part-00000.parquet",
+    "rows_read": 826,
+    "sha256": "d348562970bac1d6234e54bbbc4a1c3973865a676cc69ace8718bf1f6c2760dc"
+   },
+   {
+    "path": "cadj-commits/Part_1/part-00000.parquet",
+    "rows_read": 74753,
+    "sha256": "d2d2b3bfa92e8e8c1915118546e7c2fcc8fd0735eadf7ddd516921f07b5e0f9c"
+   },
+   {
+    "path": "cadj-notebooks/Heldout/part-00000.parquet",
+    "rows_read": 169,
+    "sha256": "b837a991cecf754667fd19d002f6fa8bd0b336782ce25f4c6306d079f02b3f5a"
+   },
+   {
+    "path": "cadj-notebooks/Part_1/part-00000.parquet",
+    "rows_read": 15563,
+    "sha256": "736aded769d6ba112639bfc2def11f32c6d339257ae597e0b699526552c1f333"
+   },
+   {
+    "path": "cadj-stackexchange/Heldout/part-00000.parquet",
+    "rows_read": 409,
+    "sha256": "0fddecede001859988619051842b74f1fb72af9638e27a38e06daa6f9b3f9fd5"
+   },
+   {
+    "path": "cadj-stackexchange/Part_1/part-00000.parquet",
+    "rows_read": 41396,
+    "sha256": "f313932bc7a3206edf0e4fdf5a3c0836f106ea97fecccfabdbee961ccc556de4"
+   },
+   {
+    "path": "code-cpp/Heldout/part-00000.parquet",
+    "rows_read": 613,
+    "sha256": "25bf9442a84771d1a54a4bde4981859f30f434d434f1aaaece82807bb0724f01"
+   },
+   {
+    "path": "code-cpp/Part_1/part-00000.parquet",
+    "rows_read": 41116,
+    "sha256": "5d638fd78dc7a661e1f287199984de8d4e1c7fee5e9ce21dfa5b5fb97a00a971"
+   },
+   {
+    "path": "code-cpp/Part_2/part-00001.parquet",
+    "rows_read": 14429,
+    "sha256": "0a4ff1232dcf7f4af2f79476294063714a029054b553690bb8e84da3d88608f2"
+   },
+   {
+    "path": "code-go/Heldout/part-00000.parquet",
+    "rows_read": 872,
+    "sha256": "be4917c1049d1e1a22286d2822c96c47f688bcf2bb9bdafba9511ae350728745"
+   },
+   {
+    "path": "code-go/Part_1/part-00000.parquet",
+    "rows_read": 61393,
+    "sha256": "6b7b52e854df0456e3a9867b32f5217b54995faa30dbd6b8b94e23eab6db8eb1"
+   },
+   {
+    "path": "code-go/Part_2/part-00001.parquet",
+    "rows_read": 21874,
+    "sha256": "40aedd68c4ec949eb825edc68896ae4518cf6c3283027d9ba1430ee66ee247fc"
+   },
+   {
+    "path": "code-java/Heldout/part-00000.parquet",
+    "rows_read": 847,
+    "sha256": "c50e6accad04341e291e188738ec368134142b2c06118a358940491837e218c4"
+   },
+   {
+    "path": "code-java/Part_1/part-00000.parquet",
+    "rows_read": 62834,
+    "sha256": "e4dca53d3b6931a4277ff794881fa437e62db04074ed4efca833775ac97f097b"
+   },
+   {
+    "path": "code-java/Part_2/part-00001.parquet",
+    "rows_read": 22379,
+    "sha256": "278439aa70bd41a18f167de9adc3ca552309f52e635640adf6bf9e999d1266c3"
+   },
+   {
+    "path": "code-js-ts/Heldout/part-00000.parquet",
+    "rows_read": 1234,
+    "sha256": "cad9e205b551282cb8a55999cef0fdc36455f59446e58b1eacd0c45f577de77e"
+   },
+   {
+    "path": "code-js-ts/Part_1/part-00000.parquet",
+    "rows_read": 89960,
+    "sha256": "185694a65f72630cbbd56c98a2b8728e872b2da9dab5ebb26c39b0722ef42653"
+   },
+   {
+    "path": "code-js-ts/Part_2/part-00001.parquet",
+    "rows_read": 31978,
+    "sha256": "36fea017a45e62fef38d0431f316ed5fd6afdde57db111817af6883f8f3f1f35"
+   },
+   {
+    "path": "code-python/Heldout/part-00000.parquet",
+    "rows_read": 718,
+    "sha256": "6ebf57ef84a2963e45b74c10df397206ca47aaf278dd35d6464f9792f548da2e"
+   },
+   {
+    "path": "code-python/Part_1/part-00000.parquet",
+    "rows_read": 55143,
+    "sha256": "8d9575b43cfb9cf3647e63e91d026eb8ed40f3981b698da33b83d09e6326641d"
+   },
+   {
+    "path": "code-python/Part_2/part-00001.parquet",
+    "rows_read": 19800,
+    "sha256": "985831590bc02ebddc0276223e1f022fde0e7c2e809fb7d97e74492bb6f5aa16"
+   },
+   {
+    "path": "code-rust/Heldout/part-00000.parquet",
+    "rows_read": 612,
+    "sha256": "7879813e212722e3540dde0340c2f9d3dbe2e74112a6121c9c36ad81bf9669ec"
+   },
+   {
+    "path": "code-rust/Part_1/part-00000.parquet",
+    "rows_read": 44581,
+    "sha256": "f1632a12383e1efb9eee68bf8b57566291ea64801146cf144dfba9c363f32e21"
+   },
+   {
+    "path": "code-rust/Part_2/part-00001.parquet",
+    "rows_read": 15545,
+    "sha256": "9dab607bd3c9464536bed594b77b5cd8edef6e731c5320f0c50d1017ebf59513"
+   },
+   {
+    "path": "en-dclm/Heldout/part-00000.parquet",
+    "rows_read": 608,
+    "sha256": "60d0741e754b70dffab4398ca617b37a408121b2f60fed95f8cf871996aacc36"
+   },
+   {
+    "path": "en-dclm/Part_1/part-00000.parquet",
+    "rows_read": 46245,
+    "sha256": "67b305d60aa0f4091612f6fefe0c7aee867872943017c5ebb598293c19dfeb88"
+   },
+   {
+    "path": "en-dclm/Part_2/part-00001.parquet",
+    "rows_read": 15122,
+    "sha256": "0dec2d4fc09db2950d6f619810b6d2abf6d854b5d44d402c646cce2b74bd96a6"
+   },
+   {
+    "path": "en-fineweb-edu/Heldout/part-00000.parquet",
+    "rows_read": 732,
+    "sha256": "727ee3f5ee0ef235fdd5839e516130e3b3fbb4a95345bfc827175f69ecd2647a"
+   },
+   {
+    "path": "en-fineweb-edu/Part_1/part-00000.parquet",
+    "rows_read": 54004,
+    "sha256": "53cbbf7a77b84e46108836c889e6cb83e6fcdc048c316fbf699586a7fef1dbe2"
+   },
+   {
+    "path": "en-fineweb-edu/Part_2/part-00001.parquet",
+    "rows_read": 17929,
+    "sha256": "bdd5d5b4f7aa8ec00e17865b5ebe13344728569aa7ffff7f37ba942b6fe42229"
+   },
+   {
+    "path": "en-nemotroncc/Heldout/part-00000.parquet",
+    "rows_read": 954,
+    "sha256": "76653abac4785a2a7b14931142af29f64d3d621e8ea0c26c8d729a82b29f7845"
+   },
+   {
+    "path": "en-nemotroncc/Part_1/part-00000.parquet",
+    "rows_read": 68777,
+    "sha256": "19d641f52f5fc9c884da2fc4b4df1bc0327d73e327c12abb8efe0201c1668fda"
+   },
+   {
+    "path": "en-nemotroncc/Part_2/part-00001.parquet",
+    "rows_read": 23043,
+    "sha256": "afba6a19de409e5208b3eb690ed360ad90aebb5c4cfd7f2bd389b468d2066202"
+   },
+   {
+    "path": "en-nemotroncc-synth/Heldout/part-00000.parquet",
+    "rows_read": 1975,
+    "sha256": "3fcbb50614d90f680168e0c95479e364e995a6ebbbdfc56df90746b58c38aff8"
+   },
+   {
+    "path": "en-nemotroncc-synth/Part_1/part-00000.parquet",
+    "rows_read": 147754,
+    "sha256": "a601748f22e32bfb839bdb76e8e645f3beae510460857eb206fbdf3ce53a2427"
+   },
+   {
+    "path": "en-nemotroncc-synth/Part_2/part-00001.parquet",
+    "rows_read": 49365,
+    "sha256": "03a9efeb92e210dcb5b32d350cdee60fa032d21ea9454cefc913b0785f55ae9f"
+   },
+   {
+    "path": "ind-bn-fw2/Heldout/part-00000.parquet",
+    "rows_read": 112,
+    "sha256": "dcaa8dabd3ea88c672d2acf20ac49779d00c9c938f07a1c8f7d203221493c35c"
+   },
+   {
+    "path": "ind-bn-fw2/Part_1/part-00000.parquet",
+    "rows_read": 11205,
+    "sha256": "fda2605fd302c5bee7ad3c780e11460a7ccdfc60d4a1467854c1dee974d633e9"
+   },
+   {
+    "path": "ind-bn-sangraha-v/Heldout/part-00000.parquet",
+    "rows_read": 102,
+    "sha256": "e6745f0059d965c9426ef9530161c0a1d0d8c53c79336656bc16e4e9f1090ad0"
+   },
+   {
+    "path": "ind-bn-sangraha-v/Part_1/part-00000.parquet",
+    "rows_read": 10328,
+    "sha256": "84a59d8676186cdd4676e65cd8d00ce5dde23a3abb76be66c1d9389a163194ed"
+   },
+   {
+    "path": "ind-gu-fw2/Heldout/part-00000.parquet",
+    "rows_read": 239,
+    "sha256": "928f0d5f4ec290f6196197247b26fc62ee100949d1d409a2b744295d9968c349"
+   },
+   {
+    "path": "ind-gu-fw2/Part_1/part-00000.parquet",
+    "rows_read": 23118,
+    "sha256": "c6acc68da0a785c7704821414230474f05ebb40824f0fd30cc19cdcd29b5000f"
+   },
+   {
+    "path": "ind-hi-fw2/Heldout/part-00000.parquet",
+    "rows_read": 132,
+    "sha256": "149346eb3cda65d2fa47891fb5f277e1755445d9e46bfac8c7840d677347d732"
+   },
+   {
+    "path": "ind-hi-fw2/Part_1/part-00000.parquet",
+    "rows_read": 14261,
+    "sha256": "28f77743e293573f70554bdc8f3d3b29764f5e5154ed53ee4fb61c951604c4e3"
+   },
+   {
+    "path": "ind-hi-hplt/Heldout/part-00000.parquet",
+    "rows_read": 95,
+    "sha256": "251efe0c09e08f7f2a062a314fee86ac3e023cf6ba233c9946a62b1028846c38"
+   },
+   {
+    "path": "ind-hi-hplt/Part_1/part-00000.parquet",
+    "rows_read": 8745,
+    "sha256": "77c3d8297b9d472c0d4138998d61e3f5f167df2cf69810790701e9f078ec6afc"
+   },
+   {
+    "path": "ind-hi-indiccorp/Heldout/part-00000.parquet",
+    "rows_read": 1094,
+    "sha256": "91588fb9b28290aa7183ae83974cabed441e4da8370ba024f181914b377c2c4f"
+   },
+   {
+    "path": "ind-hi-indiccorp/Part_1/part-00000.parquet",
+    "rows_read": 110836,
+    "sha256": "43666b10ed3aef16a065c357630fd2dd8e253712e605580355b007e17e388030"
+   },
+   {
+    "path": "ind-hi-sangraha-s/Heldout/part-00000.parquet",
+    "rows_read": 88,
+    "sha256": "b7609dd83ef724f2a56b97e0cd5cd8b0d686b4f58f63010c9a70848d57b97ea1"
+   },
+   {
+    "path": "ind-hi-sangraha-s/Part_1/part-00000.parquet",
+    "rows_read": 8280,
+    "sha256": "d55c8005f7f030d676bef8e76f22f723e2f63ccbd46f5df2efb0d7ea42bbc256"
+   },
+   {
+    "path": "ind-hi-sangraha-v/Heldout/part-00000.parquet",
+    "rows_read": 122,
+    "sha256": "6c2c8796889990fb042b437d980bb2b30888f8d21d8bec35fb96abcee4df49a6"
+   },
+   {
+    "path": "ind-hi-sangraha-v/Part_1/part-00000.parquet",
+    "rows_read": 14709,
+    "sha256": "26adb8a93f68d316e49f233cf5258852dc5a390ba61bb2297b6e0cc0be047551"
+   },
+   {
+    "path": "ind-kn-fw2/Heldout/part-00000.parquet",
+    "rows_read": 82,
+    "sha256": "806511e48a1fb03ae6a69af53d190806850ae6efd1f88dbc704466424c1b0a27"
+   },
+   {
+    "path": "ind-kn-fw2/Part_1/part-00000.parquet",
+    "rows_read": 7834,
+    "sha256": "0afbb42297d99031143f722aca4a6dd6929eec5b31e4b518494a2913d1a73811"
+   },
+   {
+    "path": "ind-kn-sangraha-s/Heldout/part-00000.parquet",
+    "rows_read": 53,
+    "sha256": "aafbe26613276f8855956e3d15368baf16f85c8e9aecca674bd4f7f62910a28e"
+   },
+   {
+    "path": "ind-kn-sangraha-s/Part_1/part-00000.parquet",
+    "rows_read": 5191,
+    "sha256": "4008c98bbcb089bd1968df1ef8fa8d6d66e5cd592252ff8581cd143d2703d757"
+   },
+   {
+    "path": "ind-kn-sangraha-v/Heldout/part-00000.parquet",
+    "rows_read": 89,
+    "sha256": "b044fe4c156b356eb730a81a659c3a14fdcf143c7bdedb2c732dce72cb29d268"
+   },
+   {
+    "path": "ind-kn-sangraha-v/Part_1/part-00000.parquet",
+    "rows_read": 8551,
+    "sha256": "f142558db1b861c59fca75e6242a7cb890aa6d095967c2b2e90d31b72b7a585b"
+   },
+   {
+    "path": "ind-ml-fw2/Heldout/part-00000.parquet",
+    "rows_read": 185,
+    "sha256": "10bfc53418bcdff95eef834cc657fe12b722d6f5ffc7cae71004d57dc7fec5f1"
+   },
+   {
+    "path": "ind-ml-fw2/Part_1/part-00000.parquet",
+    "rows_read": 18976,
+    "sha256": "ad1c7c7021864d45eeaa9f6524467c35db853c5be0593067d9b52b98914bdfe6"
+   },
+   {
+    "path": "ind-mr-fw2/Heldout/part-00000.parquet",
+    "rows_read": 95,
+    "sha256": "7a031852f76d48bae8ff7d115ab1d27a939605aec0c891fd6c7ef2d2aa764948"
+   },
+   {
+    "path": "ind-mr-fw2/Part_1/part-00000.parquet",
+    "rows_read": 11460,
+    "sha256": "b015d9fa295b12b93b3d14e5c249a67e05ddf7c73d9f37051d84f7a69350105c"
+   },
+   {
+    "path": "ind-mr-sangraha-v/Heldout/part-00000.parquet",
+    "rows_read": 127,
+    "sha256": "9ab16d0b5f775cf907b27729ea7eb00ebec827e7fff41d4ecd1c6616ec9b94e3"
+   },
+   {
+    "path": "ind-mr-sangraha-v/Part_1/part-00000.parquet",
+    "rows_read": 12172,
+    "sha256": "85f3fe3355206939f4b483da0e7e0187aa3738067951a78ffcccfb097237b7cc"
+   },
+   {
+    "path": "ind-or-fw2/Heldout/part-00000.parquet",
+    "rows_read": 328,
+    "sha256": "6e6503a92b93304009ba029c9e4027457848597a214e85160335351f49a8e78a"
+   },
+   {
+    "path": "ind-or-fw2/Part_1/part-00000.parquet",
+    "rows_read": 33684,
+    "sha256": "e5a9d06de192e38871bb3bde349d9544990a6f6abac8c4ea299c40fc627b77eb"
+   },
+   {
+    "path": "ind-sa-fw2/Heldout/part-00000.parquet",
+    "rows_read": 55,
+    "sha256": "eaa16f46dbc391efe6f172545c000c64794b9d505b97069b6c41e11f06f19d8d"
+   },
+   {
+    "path": "ind-sa-fw2/Part_1/part-00000.parquet",
+    "rows_read": 5908,
+    "sha256": "1238fde5e67f36130972e3aa0df015450d6352e979dcbc0a852f9133fb17e0ee"
+   },
+   {
+    "path": "ind-ta-fw2/Heldout/part-00000.parquet",
+    "rows_read": 58,
+    "sha256": "a5b66882de196db04f84cf70768d4756138643ae44f3bffdfd344556c256bc51"
+   },
+   {
+    "path": "ind-ta-fw2/Part_1/part-00000.parquet",
+    "rows_read": 6766,
+    "sha256": "1eb97539bd7f328e3f6c54d9b297216e3934cc473566c10659d9537437f2af74"
+   },
+   {
+    "path": "ind-ta-sangraha-s/Heldout/part-00000.parquet",
+    "rows_read": 36,
+    "sha256": "b8653a36bcbd237e4c7bc78bf713245dc982058166e62aa416b2ebbefd1db34c"
+   },
+   {
+    "path": "ind-ta-sangraha-s/Part_1/part-00000.parquet",
+    "rows_read": 4336,
+    "sha256": "dc0fa0cc9791dcf163aa58272c1075ef2317fbd7e157daabd5bd8de42e6f938b"
+   },
+   {
+    "path": "ind-ta-sangraha-v/Heldout/part-00000.parquet",
+    "rows_read": 65,
+    "sha256": "2679b256560a14239f428cb161c219eec6e7d1f8a82111a3351f125e5a5bc270"
+   },
+   {
+    "path": "ind-ta-sangraha-v/Part_1/part-00000.parquet",
+    "rows_read": 6796,
+    "sha256": "3774dd4f98e7834b3510261dfbd24950e8b052dc25636b642b7830d02d1b724b"
+   },
+   {
+    "path": "ind-te-fw2/Heldout/part-00000.parquet",
+    "rows_read": 59,
+    "sha256": "b739477aa9bd2ccf2148086342ce67e9e0f08803b519e92af19e94e711314be2"
+   },
+   {
+    "path": "ind-te-fw2/Part_1/part-00000.parquet",
+    "rows_read": 5997,
+    "sha256": "194f080c14dec33a3a7312bdc147c86c51450b995086189aa092a92ef4316165"
+   },
+   {
+    "path": "ind-te-sangraha-s/Heldout/part-00000.parquet",
+    "rows_read": 47,
+    "sha256": "c05ed17b031d1fbae24927464ffac8e02d40ffa2c338e54f476a43327aa37a85"
+   },
+   {
+    "path": "ind-te-sangraha-s/Part_1/part-00000.parquet",
+    "rows_read": 4782,
+    "sha256": "878ece52c5dff94686df2ff296e6556bb6234aa5b413c56574360dd5f7a70c7f"
+   },
+   {
+    "path": "ind-te-sangraha-v/Heldout/part-00000.parquet",
+    "rows_read": 83,
+    "sha256": "d2bd9afc4c0ac84f048e013c7115c7a635ef495e372a4c97af488774371bf159"
+   },
+   {
+    "path": "ind-te-sangraha-v/Part_1/part-00000.parquet",
+    "rows_read": 8609,
+    "sha256": "5e10f6717de94d516fb6dbc45372d4b620fbe0bb7970dec13ff8c10b429ab6f9"
+   },
+   {
+    "path": "math-finemath/Heldout/part-00000.parquet",
+    "rows_read": 312,
+    "sha256": "63e6eab00769eeb6805bd4eccdada9f4bc61ebe8d0cd23654cb6da95e0a290e4"
+   },
+   {
+    "path": "math-finemath/Part_1/part-00000.parquet",
+    "rows_read": 29122,
+    "sha256": "a5dbb4da6d0c2e890901aecb10b5c2bd71378d8e66e5975adc0d7d98592f51b2"
+   },
+   {
+    "path": "math-megamath/Heldout/part-00000.parquet",
+    "rows_read": 169,
+    "sha256": "294a31a67392329a1fcf6f01da95fec064c7f1d63ad93449cdd7d2c90c223872"
+   },
+   {
+    "path": "math-megamath/Part_1/part-00000.parquet",
+    "rows_read": 17647,
+    "sha256": "e8c53baf0e1c842d303199b93cc36768199edbc64a142925df890915c4cb7d91"
+   },
+   {
+    "path": "sci-finepdfs/Heldout/part-00000.parquet",
+    "rows_read": 63,
+    "sha256": "88566b9a129599950dc2f6eacf89908abac238e0541988f06c5e2bb808164ad6"
+   },
+   {
+    "path": "sci-finepdfs/Part_1/part-00000.parquet",
+    "rows_read": 6011,
+    "sha256": "87dd59b9268bf5784e8f60e40a829ccfb6c6b62d28e6c88ddb4770782af0eb69"
+   }
+  ],
+  "raw_files_read": 86
+ },
+ "file": {
+  "name": "attribution_v1.parquet",
+  "sha256": "edfa94d96a4386b48a091a5d40c84787ab855e09e0179d7d09033da11742dace",
+  "rows": 14057,
+  "bytes": 561524
+ },
+ "shards": {
+  "cadj-commits-validation-000000": {
+   "pack_id": "cadj-commits",
+   "split": "validation",
+   "documents": 8
+  },
+  "cadj-notebooks-validation-000000": {
+   "pack_id": "cadj-notebooks",
+   "split": "validation",
+   "documents": 2
+  },
+  "cadj-stackexchange-validation-000000": {
+   "pack_id": "cadj-stackexchange",
+   "split": "validation",
+   "documents": 4
+  },
+  "code-cpp-validation-000000": {
+   "pack_id": "code-cpp",
+   "split": "validation",
+   "documents": 6
+  },
+  "code-go-validation-000000": {
+   "pack_id": "code-go",
+   "split": "validation",
+   "documents": 8
+  },
+  "code-java-validation-000000": {
+   "pack_id": "code-java",
+   "split": "validation",
+   "documents": 8
+  },
+  "code-js-ts-validation-000000": {
+   "pack_id": "code-js-ts",
+   "split": "validation",
+   "documents": 11
+  },
+  "code-python-validation-000000": {
+   "pack_id": "code-python",
+   "split": "validation",
+   "documents": 7
+  },
+  "code-rust-validation-000000": {
+   "pack_id": "code-rust",
+   "split": "validation",
+   "documents": 6
+  },
+  "en-dclm-validation-000000": {
+   "pack_id": "en-dclm",
+   "split": "validation",
+   "documents": 6
+  },
+  "en-fineweb-edu-validation-000000": {
+   "pack_id": "en-fineweb-edu",
+   "split": "validation",
+   "documents": 7
+  },
+  "en-nemotroncc-synth-validation-000000": {
+   "pack_id": "en-nemotroncc-synth",
+   "split": "validation",
+   "documents": 20
+  },
+  "en-nemotroncc-validation-000000": {
+   "pack_id": "en-nemotroncc",
+   "split": "validation",
+   "documents": 10
+  },
+  "ind-bn-fw2-validation-000000": {
+   "pack_id": "ind-bn-fw2",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-bn-sangraha-v-validation-000000": {
+   "pack_id": "ind-bn-sangraha-v",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-gu-fw2-validation-000000": {
+   "pack_id": "ind-gu-fw2",
+   "split": "validation",
+   "documents": 2
+  },
+  "ind-hi-fw2-validation-000000": {
+   "pack_id": "ind-hi-fw2",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-hi-hplt-validation-000000": {
+   "pack_id": "ind-hi-hplt",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-hi-indiccorp-validation-000000": {
+   "pack_id": "ind-hi-indiccorp",
+   "split": "validation",
+   "documents": 11
+  },
+  "ind-hi-sangraha-s-validation-000000": {
+   "pack_id": "ind-hi-sangraha-s",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-hi-sangraha-v-validation-000000": {
+   "pack_id": "ind-hi-sangraha-v",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-kn-fw2-validation-000000": {
+   "pack_id": "ind-kn-fw2",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-kn-sangraha-s-validation-000000": {
+   "pack_id": "ind-kn-sangraha-s",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-kn-sangraha-v-validation-000000": {
+   "pack_id": "ind-kn-sangraha-v",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-ml-fw2-validation-000000": {
+   "pack_id": "ind-ml-fw2",
+   "split": "validation",
+   "documents": 2
+  },
+  "ind-mr-fw2-validation-000000": {
+   "pack_id": "ind-mr-fw2",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-mr-sangraha-v-validation-000000": {
+   "pack_id": "ind-mr-sangraha-v",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-or-fw2-validation-000000": {
+   "pack_id": "ind-or-fw2",
+   "split": "validation",
+   "documents": 3
+  },
+  "ind-sa-fw2-validation-000000": {
+   "pack_id": "ind-sa-fw2",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-ta-fw2-validation-000000": {
+   "pack_id": "ind-ta-fw2",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-ta-sangraha-s-validation-000000": {
+   "pack_id": "ind-ta-sangraha-s",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-ta-sangraha-v-validation-000000": {
+   "pack_id": "ind-ta-sangraha-v",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-te-fw2-validation-000000": {
+   "pack_id": "ind-te-fw2",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-te-sangraha-s-validation-000000": {
+   "pack_id": "ind-te-sangraha-s",
+   "split": "validation",
+   "documents": 1
+  },
+  "ind-te-sangraha-v-validation-000000": {
+   "pack_id": "ind-te-sangraha-v",
+   "split": "validation",
+   "documents": 1
+  },
+  "math-finemath-validation-000000": {
+   "pack_id": "math-finemath",
+   "split": "validation",
+   "documents": 2
+  },
+  "math-megamath-validation-000000": {
+   "pack_id": "math-megamath",
+   "split": "validation",
+   "documents": 2
+  },
+  "sci-finepdfs-validation-000000": {
+   "pack_id": "sci-finepdfs",
+   "split": "validation",
+   "documents": 1
+  },
+  "cadj-commits-train-000000": {
+   "pack_id": "cadj-commits",
+   "split": "train",
+   "documents": 745
+  },
+  "cadj-notebooks-train-000000": {
+   "pack_id": "cadj-notebooks",
+   "split": "train",
+   "documents": 155
+  },
+  "cadj-stackexchange-train-000000": {
+   "pack_id": "cadj-stackexchange",
+   "split": "train",
+   "documents": 412
+  },
+  "code-cpp-train-000000": {
+   "pack_id": "code-cpp",
+   "split": "train",
+   "documents": 403
+  },
+  "code-cpp-train-000001": {
+   "pack_id": "code-cpp",
+   "split": "train",
+   "documents": 141
+  },
+  "code-go-train-000000": {
+   "pack_id": "code-go",
+   "split": "train",
+   "documents": 555
+  },
+  "code-go-train-000001": {
+   "pack_id": "code-go",
+   "split": "train",
+   "documents": 206
+  },
+  "code-java-train-000000": {
+   "pack_id": "code-java",
+   "split": "train",
+   "documents": 617
+  },
+  "code-java-train-000001": {
+   "pack_id": "code-java",
+   "split": "train",
+   "documents": 223
+  },
+  "code-js-ts-train-000000": {
+   "pack_id": "code-js-ts",
+   "split": "train",
+   "documents": 859
+  },
+  "code-js-ts-train-000001": {
+   "pack_id": "code-js-ts",
+   "split": "train",
+   "documents": 309
+  },
+  "code-python-train-000000": {
+   "pack_id": "code-python",
+   "split": "train",
+   "documents": 534
+  },
+  "code-python-train-000001": {
+   "pack_id": "code-python",
+   "split": "train",
+   "documents": 192
+  },
+  "code-rust-train-000000": {
+   "pack_id": "code-rust",
+   "split": "train",
+   "documents": 429
+  },
+  "code-rust-train-000001": {
+   "pack_id": "code-rust",
+   "split": "train",
+   "documents": 152
+  },
+  "en-dclm-train-000000": {
+   "pack_id": "en-dclm",
+   "split": "train",
+   "documents": 451
+  },
+  "en-dclm-train-000001": {
+   "pack_id": "en-dclm",
+   "split": "train",
+   "documents": 149
+  },
+  "en-fineweb-edu-train-000000": {
+   "pack_id": "en-fineweb-edu",
+   "split": "train",
+   "documents": 534
+  },
+  "en-fineweb-edu-train-000001": {
+   "pack_id": "en-fineweb-edu",
+   "split": "train",
+   "documents": 177
+  },
+  "en-nemotroncc-synth-train-000000": {
+   "pack_id": "en-nemotroncc-synth",
+   "split": "train",
+   "documents": 1464
+  },
+  "en-nemotroncc-synth-train-000001": {
+   "pack_id": "en-nemotroncc-synth",
+   "split": "train",
+   "documents": 493
+  },
+  "en-nemotroncc-train-000000": {
+   "pack_id": "en-nemotroncc",
+   "split": "train",
+   "documents": 649
+  },
+  "en-nemotroncc-train-000001": {
+   "pack_id": "en-nemotroncc",
+   "split": "train",
+   "documents": 221
+  },
+  "ind-bn-fw2-train-000000": {
+   "pack_id": "ind-bn-fw2",
+   "split": "train",
+   "documents": 107
+  },
+  "ind-bn-sangraha-v-train-000000": {
+   "pack_id": "ind-bn-sangraha-v",
+   "split": "train",
+   "documents": 99
+  },
+  "ind-gu-fw2-train-000000": {
+   "pack_id": "ind-gu-fw2",
+   "split": "train",
+   "documents": 229
+  },
+  "ind-hi-fw2-train-000000": {
+   "pack_id": "ind-hi-fw2",
+   "split": "train",
+   "documents": 138
+  },
+  "ind-hi-hplt-train-000000": {
+   "pack_id": "ind-hi-hplt",
+   "split": "train",
+   "documents": 85
+  },
+  "ind-hi-indiccorp-train-000000": {
+   "pack_id": "ind-hi-indiccorp",
+   "split": "train",
+   "documents": 1100
+  },
+  "ind-hi-sangraha-s-train-000000": {
+   "pack_id": "ind-hi-sangraha-s",
+   "split": "train",
+   "documents": 74
+  },
+  "ind-hi-sangraha-v-train-000000": {
+   "pack_id": "ind-hi-sangraha-v",
+   "split": "train",
+   "documents": 145
+  },
+  "ind-kn-fw2-train-000000": {
+   "pack_id": "ind-kn-fw2",
+   "split": "train",
+   "documents": 77
+  },
+  "ind-kn-sangraha-s-train-000000": {
+   "pack_id": "ind-kn-sangraha-s",
+   "split": "train",
+   "documents": 52
+  },
+  "ind-kn-sangraha-v-train-000000": {
+   "pack_id": "ind-kn-sangraha-v",
+   "split": "train",
+   "documents": 86
+  },
+  "ind-ml-fw2-train-000000": {
+   "pack_id": "ind-ml-fw2",
+   "split": "train",
+   "documents": 189
+  },
+  "ind-mr-fw2-train-000000": {
+   "pack_id": "ind-mr-fw2",
+   "split": "train",
+   "documents": 114
+  },
+  "ind-mr-sangraha-v-train-000000": {
+   "pack_id": "ind-mr-sangraha-v",
+   "split": "train",
+   "documents": 122
+  },
+  "ind-or-fw2-train-000000": {
+   "pack_id": "ind-or-fw2",
+   "split": "train",
+   "documents": 337
+  },
+  "ind-sa-fw2-train-000000": {
+   "pack_id": "ind-sa-fw2",
+   "split": "train",
+   "documents": 59
+  },
+  "ind-ta-fw2-train-000000": {
+   "pack_id": "ind-ta-fw2",
+   "split": "train",
+   "documents": 68
+  },
+  "ind-ta-sangraha-s-train-000000": {
+   "pack_id": "ind-ta-sangraha-s",
+   "split": "train",
+   "documents": 43
+  },
+  "ind-ta-sangraha-v-train-000000": {
+   "pack_id": "ind-ta-sangraha-v",
+   "split": "train",
+   "documents": 68
+  },
+  "ind-te-fw2-train-000000": {
+   "pack_id": "ind-te-fw2",
+   "split": "train",
+   "documents": 55
+  },
+  "ind-te-sangraha-s-train-000000": {
+   "pack_id": "ind-te-sangraha-s",
+   "split": "train",
+   "documents": 44
+  },
+  "ind-te-sangraha-v-train-000000": {
+   "pack_id": "ind-te-sangraha-v",
+   "split": "train",
+   "documents": 86
+  },
+  "math-finemath-train-000000": {
+   "pack_id": "math-finemath",
+   "split": "train",
+   "documents": 268
+  },
+  "math-megamath-train-000000": {
+   "pack_id": "math-megamath",
+   "split": "train",
+   "documents": 141
+  },
+  "sci-finepdfs-train-000000": {
+   "pack_id": "sci-finepdfs",
+   "split": "train",
+   "documents": 57
+  }
+ },
+ "seconds": 82.2
+}
