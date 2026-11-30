@@ -4,6 +4,34 @@
 
 **Proposed solution, to be tested to TSAI's protocol.** As in approved #892, early screens may support a reviewable proposal when their scope, failed gates and untested components are explicit. The token requirement itself is not claimed met. Approval of #897 remains TSAI's decision.
 
+## DT3 review checklist and file map
+
+Checked boxes mean the document/evidence is supplied, not that every production gate passed. Each item states the experimental boundary. Plans do not state a production model scale: this is a proposed solution, to be tested to TSAI's protocol **at the production scale TSAI sets**.
+
+- [x] **Read LightningLM and explain our growth strategy:** [GROWTH_STUDY.md, source motivations](GROWTH_STUDY.md#1-why-these-operations-and-these-papers) and [DT3 source attribution](DT3_DELIVERY.md#8-source-attribution). These distinguish inherited principles from our local adaptations.
+- [x] **Path from dense to each target MoE:** [DT3_DELIVERY.md, section 5](DT3_DELIVERY.md#5-our-proposed-shared-expert-paths-to-both-target-scales). Two independent same-width dense sources and four stages per target; our shared variants are distinct from #906's zero-shared references. B3 misses the requested active band.
+- [x] **Clone/perturb trained FFNs, never random experts:** [DT3_DELIVERY.md, dense conversion](DT3_DELIVERY.md#dense-ffn-to-experts). Selected dense channels, scaling and seeded perturbation are explicit; a fresh router is separately declared. Inheritance is not exact whole-function preservation.
+- [x] **Test candidate depth maps:** [DT3_DELIVERY.md, mappings](DT3_DELIVERY.md#depth-mapping) and [depth comparison figure](figures/run2/depth.png). Run 1 and Run 2 compare maps with two seeds; outcomes depend on the experiment.
+- [x] **Handle a better interior-ending model/head interface:** [DT3_DELIVERY.md, decision and repair](DT3_DELIVERY.md#if-the-interior-ending-candidate-wins). Head revalidation/adaptation is proposed; the terminal-repair follow-up has not run.
+- [x] **Grow experts and expand by role:** [DT3_DELIVERY.md, expert growth](DT3_DELIVERY.md#expert-growth-and-protection). Parent/child maps and preserved head/shared/attention roles are specified; 8→16 is measured, larger target factors are proposed.
+- [x] **Strict target-key loading and optimizer state:** [DT3_DELIVERY.md, state contract](DT3_DELIVERY.md#strict-loading-lr-and-ordinary-resume), [saved checkpoint verification](evidence/run2-study/checkpoint-verification.json), and [native integration](NATIVE_INTEGRATION.md). Tensor compatibility and integrity do not establish quality.
+- [x] **Index kill/resume evidence for every stage:** [DT3_DELIVERY.md, section 4](DT3_DELIVERY.md#4-recovery-evidence-at-every-lineage-stage), [trained recovery results](TRAINED_RECOVERY_RESULTS.md), and [corrected transition qualification](evidence/shared-qualification-v1/README.md). Dense plus principal upcycle/depth/expert mechanisms have recorded proofs; not every arm/map or the newest runtime is individually certified. Run 2 checkpoint hashes are not new kill tests.
+- [x] **Eight-GPU mapping at every stage:** [DT3_DELIVERY.md, section 6](DT3_DELIVERY.md#6-eight-gpu-placement-at-every-target-stage). This is the main human-readable placement table: dense DP8, then EP8, experts/GPU and per-stage memory.
+- [x] **Reproduce the eight-GPU/parameter arithmetic:** [target table](target_planning/TARGET_GROWTH_PATHS.md), [machine-readable stage/maps/memory](target_planning/target-paths.json), and [calculator](target_planning/build_target_paths.py). Use `separate_shared_variant` rows for our proposal; `reference_zero_shared` rows are comparison references. Memory includes an assumed 20 GB activation allowance and excludes unmeasured scratch/communication. Neither target fit nor EP8 execution is demonstrated.
+- [x] **Explain Run 1/Run 2 arms, outcomes and figures:** [GROWTH_STUDY.md](GROWTH_STUDY.md), [RESULTS.md](RESULTS.md), and [Run 2 provenance](evidence/run2-study/provenance.json). No decisive A–D winner; routing-health failure remains visible and DT4 owns remedy tuning.
+- [x] **Separate LR handoff and current run:** [LR_RESET_HANDOFF.md](LR_RESET_HANDOFF.md). Run 1 is mixed; Run 3's six warm-up-length runs explicitly reset all optimizer groups and await returned evidence.
+
+**Eight-GPU estimates are target-stage plans. Our T4×2 experiments run independent seeds and do not implement or prove EP8.** Shared/common tensors are proposed as replicated; routed experts are distributed evenly across the eight GPUs.
+
+### Still open in this review
+
+- [ ] Audit and integrate returned Run 3 evidence; do not infer a winning warm-up fraction.
+- [ ] Reconcile the final #1006 merge and check its current composition; the earlier temporary contract test is revision-specific.
+- [ ] Execute fresh GPU interruption/resume checks for the final integrated runtime if requested; existing historical proofs remain explicitly scoped.
+- [ ] Validate target placement/memory, routing remedies and protocol-length quality before any production claim. These remain proposed validation, not prerequisites we claim already satisfied.
+
+## Submission and integration status
+
 | Review item | Status and next action |
 |---|---|
 | Complete DT3 recipe | Written in DT3_DELIVERY.md: inherited dense channels, clone/perturb, depth maps, interior-head handling, expert growth, role/key checks, state and eight-GPU placement. |
@@ -16,7 +44,7 @@
 | Integration/default behavior | Main a485a151 composition: 580 passed, 12 skipped, 125 subtests, including #1084 and ordinary-trainer equivalence. Temporary #1006 stand-in contract checks: 18 passed, two skipped, ten subtests. Cross-team recheck: G10 route replay 41 passes, G9 model/scorer six, selected G7 eight, G8 36. Shared MoE.forward retains main’s source hash; growth runtime is explicit. CPU integration only; no fresh GPU qualification. |
 | Loader wiring | #991 merged; #1006 remains open. Borrowed adapter/trainer/progress wiring is excluded from our code commit. Packed preparation explicitly requires #1006; no replacement loader. |
 | Precision and systems | FP32 T4 measurements only; EP8/BF16/offload arithmetic is conditional. Direct idle time remains unmeasured. |
-| Publishing | Revised description and report remain local. Review targeted changes before commit/push; no unrelated team files. |
+| Publishing | The PR description is updated; this linked checklist is the review entry point. Keep commits G5-only and retain the proposed/untested labels. |
 
 ## TSAI's earlier review points
 

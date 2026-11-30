@@ -10,6 +10,8 @@ Run 2 completed 20 continuations across two seeds. C has the lowest mean BPB nar
 
 **Proposed growth solution, to be tested to TSAI's protocol.** Both studies are below the required 100M–500M tokens per growth step. Run 1's final expansion also exceeds 100M parameters. No production quality, target fit or universal warm-up policy is established.
 
+**Looking for eight-GPU placement?** Open [DT3_DELIVERY.md, section 6](DT3_DELIVERY.md#6-eight-gpu-placement-at-every-target-stage). For every requirement and its evidence location, use the [DT3 review checklist and file map](REVIEW_READINESS.md#dt3-review-checklist-and-file-map). The table is a placement/memory proposal, not an eight-GPU test result.
+
 ## Reading map
 
 | Document | Purpose |
