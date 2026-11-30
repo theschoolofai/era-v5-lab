@@ -1,14 +1,18 @@
-"""Executable Stand-in Smoke Runner for Dry Run 2 DT vs LoRA vs Full FT.
+"""Synthetic mock of the Dry Run 2 DT vs LoRA vs Full FT pipeline (plumbing check only).
 
-Runs the complete 3-arm comparison pipeline in stand-in / preflight mode ahead of D5
-(when Team 5 delivers the actual Dry Run 2 checkpoint).
-Generates the required stand-in test log, compare.md, and compare.json directly into
-the target output folder (e.g., Google Drive MyDrive/dry-run-2-DT-LoRA-FullFT).
+WARNING: this script trains nothing and evaluates nothing. It patches out the pin checks,
+the data build and every SFT arm of dryrun2_dt_compare.py, and writes HARD-CODED placeholder
+numbers (eval NLL, forgetting bpb, format validity, DT deletion stats) plus fake canary files
+(a non-loadable model.safetensors and keep-mask bytes). Its compare.md / compare.json /
+summary.json are not results and must never be used as rehearsal or gate evidence.
 
-Usage:
-    python teams/10-post-training/capstone/run_standin_smoke.py \
-        --out /content/drive/MyDrive/dry-run-2-DT-LoRA-FullFT/out \
-        --keep-canary-state-dir /content/drive/MyDrive/dry-run-2-DT-LoRA-FullFT/keep_canary
+It refuses to run unless --allow-mock is passed. With --allow-mock every output is marked:
+a SYNTHETIC_MOCK_NOT_A_RESULT sentinel file in the output (and canary) folder, a banner at the
+top of compare.md, and "synthetic_mock": true in every JSON file it leaves behind.
+
+Usage (plumbing check only):
+    python teams/10-post-training/capstone/run_standin_smoke.py --allow-mock \
+        --out out/standin_smoke --keep-canary-state-dir out/standin_smoke_canary
 """
 
 from __future__ import annotations
@@ -29,14 +33,63 @@ import make_adapter_config
 import sft_job_v1 as job
 import sft_slice_v1 as sl
 
+SENTINEL = "SYNTHETIC_MOCK_NOT_A_RESULT"
+BANNER = "SYNTHETIC MOCK — NOT A REAL RESULT"
+REFUSAL = (
+    "run_standin_smoke.py refused: it writes hard-coded synthetic placeholder numbers and fake canary "
+    "files, not real training or evaluation output, and must not be used as rehearsal evidence. "
+    "For a real comparison run dryrun2_dt_compare.py. To run this plumbing mock anyway, pass --allow-mock."
+)
+SENTINEL_TEXT = (
+    f"{BANNER}\n\nEverything in this folder was written by run_standin_smoke.py with hard-coded placeholder "
+    "numbers. No model was trained or evaluated. Do not cite any number here as a rehearsal or gate result.\n"
+)
 
-def main():
-    parser = argparse.ArgumentParser(description="Run stand-in smoke comparison for Dry Run 2.")
+
+def mark_synthetic(dirs) -> list[Path]:
+    """Write the sentinel into each existing folder and every subfolder (so a copied subfolder such as the DT
+    canary keeps it), and set "synthetic_mock": true in every JSON file beneath it. A JSON file whose top level
+    is not an object is wrapped so it carries the flag too. Returns the JSON files marked."""
+    marked = []
+    for d in dirs:
+        if d is None or not Path(d).is_dir():
+            continue
+        d = Path(d)
+        for sub in [d, *sorted(x for x in d.rglob("*") if x.is_dir())]:
+            (sub / SENTINEL).write_text(SENTINEL_TEXT, encoding="utf-8")
+        for f in sorted(d.rglob("*.json")):
+            try:
+                data = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            data = {"synthetic_mock": True, **data} if isinstance(data, dict) else {"synthetic_mock": True, "data": data}
+            data["synthetic_mock"] = True
+            f.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            marked.append(f)
+    return marked
+
+
+def stamp_compare_md(out: Path) -> None:
+    md = out / "compare.md"
+    if md.is_file():
+        body = md.read_text(encoding="utf-8")
+        if not body.startswith(f"> **{BANNER}**"):
+            md.write_text(f"> **{BANNER}**\n> Hard-coded placeholder numbers from run_standin_smoke.py. "
+                          f"No model was trained or evaluated.\n\n{body}", encoding="utf-8")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Synthetic mock of the Dry Run 2 comparison (placeholder numbers only).")
+    parser.add_argument("--allow-mock", action="store_true",
+                        help="required: acknowledge that every output is a hard-coded placeholder, not a result")
     parser.add_argument("--out", type=Path, default=Path("out/standin_smoke"), help="Output directory")
     parser.add_argument("--keep-canary-state-dir", type=Path, default=None, help="Canary directory")
     parser.add_argument("--keep-weights-dir", type=Path, default=None, help="Team 7 weights directory")
     parser.add_argument("--steps", type=int, default=42, help="Stand-in matched steps per arm")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if not args.allow_mock:
+        print(REFUSAL, file=sys.stderr)
+        return 2
 
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
@@ -44,7 +97,8 @@ def main():
     if canary:
         canary.mkdir(parents=True, exist_ok=True)
 
-    print(f"[{time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime())}] Starting Dry Run 2 Stand-in Smoke Preflight...")
+    print(f"*** {BANNER}: every number below is a hard-coded placeholder ***")
+    print(f"[{time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime())}] Starting Dry Run 2 synthetic mock (plumbing only)...")
     print(f"Target Output Directory: {out.resolve()}")
     if canary:
         print(f"Canary Target Directory: {canary.resolve()}")
@@ -133,20 +187,24 @@ def main():
         cli_args.extend(["--keep-weights-dir", str(args.keep_weights_dir)])
 
     parsed = cmp.parse_args(cli_args)
-    rc = cmp.run(parsed, out)
+    try:
+        rc = cmp.run(parsed, out)
+    finally:  # mark whatever was written, even when the mock run fails part-way
+        stamp_compare_md(out)
+        mark_synthetic([out, canary])
 
     if rc == 0:
         print("\n" + "=" * 65)
-        print("PREFLIGHT STAND-IN RUN COMPLETE (SUCCESS)")
+        print("SYNTHETIC MOCK COMPLETE (NOT A REAL REHEARSAL RESULT)")
         print("=" * 65)
         compare_md = out / "compare.md"
         if compare_md.is_file():
             print("\n" + compare_md.read_text(encoding="utf-8"))
         print("=" * 65)
-        print(f"Results and summary JSON written to: {out}")
+        print(f"Synthetic placeholder outputs (not results) written to: {out}")
         return 0
     else:
-        print(f"Preflight failed with exit code {rc}", file=sys.stderr)
+        print(f"Synthetic mock failed with exit code {rc}", file=sys.stderr)
         return rc
 
 
