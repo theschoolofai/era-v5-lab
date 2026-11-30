@@ -77,8 +77,9 @@ def test_parse_canary_and_a_missing_summary_line_stops():
 
 def test_run_refuses_an_unexpected_exit_code():
     import sys
-    with pytest.raises(SystemExit, match="failed"):
+    with pytest.raises(SystemExit) as e:
         FE.run([sys.executable, "-c", "import sys; sys.exit(1)"])
+    assert e.value.code == 2
     assert FE.run([sys.executable, "-c", "import sys; sys.exit(1)"], ok=(0, 1)).returncode == 1
 
 

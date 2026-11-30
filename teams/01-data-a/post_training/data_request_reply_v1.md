@@ -93,7 +93,9 @@ the number-answer rows alone cover it; the symbolic rows need a symbolic checker
 - **Formal F2 on the built file**, on the audit projection: `decontam_check.py` full set, 0 of 108,638 flagged;
   `canary_scan.py`, 0 hits. The count-only evidence, tied to the parquet's sha256, with the exact commands and the
   tools' sha256: [`evidence/rl_math_pool_v1_f2_evidence.json`](evidence/rl_math_pool_v1_f2_evidence.json)
-  (`tools/f2_evidence.py`).
+  (`tools/f2_evidence.py`; it exits 0 when F2 flagged 0 and the canary scan found 0 hits, 1 with the report still
+  written when either found any, and 2 with nothing written when it could not finish: a tool failed, a check did not
+  hold, or an input was missing).
 - **pack_table row**: [`pack_table_post_training_v1.json`](pack_table_post_training_v1.json).
 - The parquet is not in the repo (data files stay out); the command in [§7](#7-how-to-reproduce) rebuilds it and the
   sha256 checks it.
