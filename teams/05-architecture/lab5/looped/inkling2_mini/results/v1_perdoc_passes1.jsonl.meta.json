@@ -1,0 +1,1 @@
+{"cmd": ["<work dir>/bin/nll_hp", "-m", "<model dir>/TML-d24-varloop-research-IQ4_NL.gguf", "--data", "<work dir>/a1_subset.tsv", "--out", "<work dir>/results/v1_perdoc_passes1.jsonl", "-c", "2048", "--override-kv", "inkling2_loop.loop.count=int:1"], "rc": 0, "wall_s": 213.9, "finished": "2026-11-30T20:00:27.684900+05:30"}

@@ -1,0 +1,470 @@
+diff --git a/teams/05-architecture/harness/train_week2.py b/teams/05-architecture/harness/train_week2.py
+index 66a4fe0..c49c4d3 100644
+--- a/teams/05-architecture/harness/train_week2.py
++++ b/teams/05-architecture/harness/train_week2.py
+@@ -25,7 +25,7 @@ from week2.artifacts import Artifacts, TOKENIZER_RELEASES, sha256
+ from week2.config import load, load_runtime, merge, validate
+ from week2.data import DocumentWindows, BatchStream
+ from week2.model import LanguageModel
+-from week2.evaluation import EVAL_BATCH_TOKENS, evaluate, token_nll
++from week2.evaluation import EVAL_BATCH_TOKENS, evaluate, exit_nll_by_pass, token_nll
+ from week2.optim import Optimizers, build_optimizer, describe, lr_scale, set_lr_scale
+ from week2 import tst as tst_mod
+ from week2.team7_checkpoints import CheckpointProgress, write_native_checkpoint
+@@ -786,6 +786,7 @@ def main():
+             sample_expert_load = args.expert_load_every and step % args.expert_load_every == 0
+             if sample_expert_load:
+                 model.start_expert_load()
++                model.start_loop_stats()
+             micro = cfg["run"]["micro_batch_size"]
+             model.clear_router_bias_load()
+             # Router-balance arm A4 (#892): sampled routing while step <= moe.route_sample_steps (off by default).
+@@ -904,6 +905,9 @@ def main():
+             }
+             if sample_expert_load:
+                 row["expert_load"] = model.finish_expert_load()
++                loop_stats = model.finish_loop_stats()
++                if loop_stats is not None:
++                    row["loop"] = loop_stats
+             if (
+                 step % cfg["run"]["eval_every_steps"] == 0
+                 or step == cfg["run"]["steps"]
+@@ -913,6 +917,8 @@ def main():
+                         model, val, 1, device, amp, max_batch_tokens=EVAL_BATCH_TOKENS
+                     )
+                 )
++                if model.layer_loop is not None:
++                    row["loop_exit_nll"] = exit_nll_by_pass(model, val, device, amp)
+                 if device.type == "cuda":
+                     torch.cuda.empty_cache()  # execution-only (TSAI): free the eval cache so training does not thrash
+             if cfg["optim"]["name"] == "muon":
+diff --git a/teams/05-architecture/harness/week2/config.py b/teams/05-architecture/harness/week2/config.py
+index f5a469b..1fad5f0 100644
+--- a/teams/05-architecture/harness/week2/config.py
++++ b/teams/05-architecture/harness/week2/config.py
+@@ -176,6 +176,9 @@ def load_runtime(arm_path, runtime_path=None):
+             "attn_gate_init",
+             "head_mode",
+             "kas_prior",
++            # Looped arms (Inkling 2 attention residuals and loop, SMELT repeat): off by default.
++            "attn_res_block",
++            "layer_loop",
+         ],
+         "lead model",
+     )
+@@ -290,11 +293,14 @@ def load_runtime(arm_path, runtime_path=None):
+         "attn_gate_init",
+             "head_mode",
+             "kas_prior",
++            "attn_res_block",
++            "layer_loop",
+     ]:
+         if key in src:
+             model[key] = (
+                 src[key].lower()
+                 if key in ["activation", "position"] and isinstance(src[key], str)
++                else copy.deepcopy(src[key]) if key == "layer_loop"
+                 else src[key]
+             )
+     model["moe"] = merge(model["moe"], src["moe"])
+@@ -357,6 +363,64 @@ def load_runtime(arm_path, runtime_path=None):
+     }
+ 
+ 
++def _validate_attn_res_and_loop(m, r, e, errors):
++    """model.attn_res_block and model.layer_loop (looped arms AR, IM, IL, SM). Both absent = today's model."""
++    S, loop = m.get("attn_res_block"), m.get("layer_loop")
++    if "attn_res_block" not in m and "layer_loop" not in m:
++        return
++    n = m["n_layer"]
++
++    def whole(v):
++        return type(v) is int
++
++    if "attn_res_block" in m and not (whole(S) and 1 <= S <= n):
++        errors.append("model.attn_res_block must be a whole number of layers in [1, n_layer]")
++    res_ok = whole(S) and 1 <= S <= n
++    if "layer_loop" in m:
++        if not isinstance(loop, dict):
++            errors.append("model.layer_loop must be a mapping")
++        elif loop.get("kind") not in ("inkling", "repeat"):
++            errors.append("model.layer_loop.kind must be inkling or repeat")
++        else:
++            kind = loop["kind"]
++            keys = ["kind", "start", "end", "passes"] + (["gate_rank"] if kind == "inkling" else [])
++            if sorted(loop) != sorted(keys):
++                errors.append("model.layer_loop kind " + kind + " needs exactly " + str(sorted(keys)))
++            else:
++                a, b, p = loop["start"], loop["end"], loop["passes"]
++                if not (whole(a) and whole(b) and 0 < a < b <= n):
++                    errors.append("model.layer_loop needs whole numbers 0 < start < end <= n_layer")
++                    a = b = None
++                if not (whole(p) and p >= 2):
++                    errors.append("model.layer_loop.passes must be a whole number of at least 2")
++                if kind == "inkling":
++                    if "attn_res_block" not in m:
++                        errors.append("model.layer_loop kind inkling needs attn_res_block (Inkling 2 loops on attention residuals)")
++                    elif res_ok and a is not None:
++                        if a % S or b % S:
++                            errors.append("model.layer_loop start and end must be multiples of attn_res_block")
++                        elif b - a < 2 * S:
++                            errors.append(
++                                "model.layer_loop core must span at least two attention-residual blocks "
++                                "(one block gives the message a single source)"
++                            )
++                    rank = loop["gate_rank"]
++                    if not (whole(rank) and 1 <= rank <= m["n_embd"]):
++                        errors.append("model.layer_loop.gate_rank must be a whole number in [1, n_embd]")
++                elif "attn_res_block" in m:
++                    errors.append(
++                        "model.layer_loop kind repeat is SMELT's loop on the plain residual stream; "
++                        "attn_res_block must be off"
++                    )
++    if r.get("tst"):
++        errors.append("attn_res_block or layer_loop with run.tst is not tested; turn one off")
++    if m.get("attn_gate", False):
++        errors.append("attn_res_block or layer_loop with attn_gate is not tested; turn one off")
++    aux = e.get("aux_loss_weight")
++    if "layer_loop" in m and type(aux) in (int, float) and aux > 0:
++        errors.append("model.layer_loop with moe.aux_loss_weight is not supported: the aux loss keeps only the last pass")
++
++
+ def validate(c):
+     errors = []
+     m = c["model"]
+@@ -427,6 +491,7 @@ def validate(c):
+             errors.append("model.moe.route_sample_bias needs balancing on (bias_gamma above 0)")
+         elif rsb and not rs:
+             errors.append("model.moe.route_sample_bias needs a sampling window (route_sample_steps of at least 1)")
++    _validate_attn_res_and_loop(m, r, e, errors)
+     if m.get("activation") != "swiglu" or m.get("position") != "rope":
+         errors.append("Week2 requires SwiGLU/RoPE")
+     if not number(m.get("rope_theta")) or m["rope_theta"] <= 0:
+diff --git a/teams/05-architecture/harness/week2/evaluation.py b/teams/05-architecture/harness/week2/evaluation.py
+index b864d89..82ec760 100644
+--- a/teams/05-architecture/harness/week2/evaluation.py
++++ b/teams/05-architecture/harness/week2/evaluation.py
+@@ -165,3 +165,25 @@ def evaluate(
+         torch.set_rng_state(cpu_rng)
+         if cuda_rng is not None:
+             torch.cuda.set_rng_state_all(cuda_rng)
++
++
++@torch.no_grad()
++def exit_nll_by_pass(model, dataset, device, autocast_context, windows=8):
++    """layer_loop early exit: mean next-token NLL (nats) of the model stopped after k passes, k = 1..passes, on the
++    first `windows` held-out windows. Eval mode, so the router bias and expert load are not counted.
++
++    The probe stops the whole model after k passes: the coda runs on pass k's blocks (Inkling 2's variable-loop
++    semantics). For a loop with no coda that is the same as reading the loop's output after pass k."""
++    training = model.training
++    model.eval()
++    try:
++        x, y, _ = dataset.batch(list(range(min(windows, len(dataset.windows)))), device)
++        valid = y != -100
++        out = []
++        with autocast_context():
++            for k in range(1, model.layer_loop["passes"] + 1):
++                h = model.hidden(x, valid, passes=k)[valid]
++                out.append(float(token_nll(model.head(h), y[valid]).mean()))
++        return out
++    finally:
++        model.train(training)
+diff --git a/teams/05-architecture/harness/week2/model.py b/teams/05-architecture/harness/week2/model.py
+index 84a0366..4e08d79 100644
+--- a/teams/05-architecture/harness/week2/model.py
++++ b/teams/05-architecture/harness/week2/model.py
+@@ -84,6 +84,68 @@ class RMSNorm(nn.Module):
+         ).to(x.dtype)
+ 
+ 
++def unit_rms(x, eps):
++    """Inkling 2's unweighted RMS norm, in fp32 (llama.cpp inkling2.cpp mix_stack() and control(): no weight)."""
++    x = x.float()
++    return x * torch.rsqrt(x.square().mean(-1, keepdim=True) + eps)
++
++
++def depth_mix(query, keys):
++    """Attention over depth: Inkling 2's mix() (llama.cpp inkling2.cpp:191-206), Kimi's attention residuals.
++
++    keys [B, T, n, C] are unit-RMS states and also the values (Inkling 2: attn_res_normalize_values true).
++    query [C] returns [B, T, C]; query [Q, C] returns [B, T, Q, C] (Q mixes of the same states). Also returns
++    alpha [B, T, n, Q], the softmax over the n states with temperature sqrt(C). fp32 with autocast off."""
++    with torch.autocast(device_type=keys.device.type, enabled=False):
++        q = query.float().reshape(-1, keys.shape[-1])
++        alpha = (keys @ q.t() / math.sqrt(keys.shape[-1])).softmax(dim=-2)
++        mixed = alpha.transpose(-1, -2) @ keys
++    return (mixed.squeeze(-2) if query.ndim == 1 else mixed), alpha
++
++
++class MessageGate(nn.Module):
++    """Inkling 2's loop control for one input of one looped layer (llama.cpp inkling2.cpp control();
++    transformers Inkling2LoopMessageGate): (1 - tanh(F z)) * h + tanh(G z) * m, with z = D [N(h); N(m)].
++    gain (G) and forget (F) start at zero, so the gate is closed and the output is h exactly: each pass starts
++    as the non-looping model (Inkling 2 Mini post). query is this input's message query (loop_msg_query)."""
++
++    def __init__(self, width, rank, eps):
++        super().__init__()
++        self.eps = eps
++        self.query = nn.Parameter(torch.zeros(width))
++        self.down = nn.Linear(2 * width, rank, bias=False)
++        self.gain = nn.Linear(rank, width, bias=False)
++        self.forget = nn.Linear(rank, width, bias=False)
++        nn.init.zeros_(self.gain.weight)
++        nn.init.zeros_(self.forget.weight)
++
++    def forward(self, h, m, stats=None, site=None, valid=None):
++        with torch.autocast(device_type=h.device.type, enabled=False):
++            h, m = h.float(), m.float()
++            z = F.linear(torch.cat((unit_rms(h, self.eps), unit_rms(m, self.eps)), dim=-1), self.down.weight.float())
++            gain = torch.tanh(F.linear(z, self.gain.weight.float()))
++            forget = torch.tanh(F.linear(z, self.forget.weight.float()))
++            if stats is not None:
++                stats.add("gain_abs/" + site, gain.abs().mean(-1), valid)
++                stats.add("forget/" + site, forget.mean(-1), valid)
++            return (1 - forget) * h + gain * m
++
++
++class LoopStats:
++    """attn_res_block / layer_loop telemetry for sampled training steps. Sums over real tokens; finish() gives means."""
++
++    def __init__(self):
++        self.sums, self.counts = {}, {}
++
++    def add(self, key, values, valid):
++        s = values.detach().float()[valid].sum(0)          # values [B, T] or [B, T, n]
++        self.sums[key] = s if key not in self.sums else self.sums[key] + s
++        self.counts[key] = self.counts.get(key, 0) + int(valid.sum())
++
++    def finish(self):
++        return {k: (v / max(self.counts[k], 1)).tolist() for k, v in sorted(self.sums.items())}
++
++
+ class GQA(nn.Module):
+     def __init__(self, m, layer_index=0):
+         super().__init__()
+@@ -155,12 +217,14 @@ class GQA(nn.Module):
+             else torch.cat((rotated, x[..., self.rotary_dim :]), dim=-1)
+         )
+ 
+-    def forward(self, x, residual=None, segments=None):
++    def forward(self, x, residual=None, segments=None, kv=None):
+         b, t, w = x.shape
+         doc_ids, pos_ids = segments if segments is not None else (None, None)
++        # kv (layer_loop kind inkling, passes after the first): Inkling 2's separate K and V inputs.
++        xk, xv = (x, x) if kv is None else kv
+         q = self.rotary(self.q(x).view(b, t, self.nh, self.d).transpose(1, 2), pos_ids)
+-        k = self.rotary(self.k(x).view(b, t, self.nkv, self.d).transpose(1, 2), pos_ids)
+-        v = self.v(x).view(b, t, self.nkv, self.d).transpose(1, 2)
++        k = self.rotary(self.k(xk).view(b, t, self.nkv, self.d).transpose(1, 2), pos_ids)
++        v = self.v(xv).view(b, t, self.nkv, self.d).transpose(1, 2)
+         if segments is not None and self.sdpa:
+             # Packed rows on SDPA: pass the causal document mask (True = may attend) explicitly.
+             # A custom mask rules out the flash kernel, so PyTorch picks another fused kernel or
+@@ -232,6 +296,10 @@ class MoE(nn.Module):
+         cfg = m["moe"]
+         self.topk = cfg["top_k"]
+         self.expert_load = None
++        # layer_loop (Inkling 2 loop or SMELT repeat): which pass this layer is in, and the picks split by pass.
++        # Plain attributes, not buffers: they are not in the state_dict.
++        self.pass_index = 0
++        self.expert_load_by_pass = None
+         self.balance_gamma = float(cfg.get("bias_gamma") or 0.0)
+         self._balance_load = None
+         # Router-balance test arms (#892, Lab 5 design task 4); all off by default, so dry run 2's path is unchanged.
+@@ -312,6 +380,10 @@ class MoE(nn.Module):
+             selected = torch.zeros_like(scores, dtype=torch.bool)
+             selected.scatter_(-1, choice, True)
+             self.expert_load.add_((selected & active[:, None]).sum(dim=0))
++        if self.expert_load_by_pass is not None and self.training:
++            # layer_loop: the same picks split by pass; expert_load above keeps the pooled total.
++            picked = torch.zeros_like(scores, dtype=torch.bool).scatter_(-1, choice, True)
++            self.expert_load_by_pass[self.pass_index].add_((picked & active[:, None]).sum(dim=0))
+         if self.gate_over_chosen:
+             gates = logits.gather(-1, choice).softmax(-1)  # A7x: equal to the line below, exact zeros for unchosen rows
+         else:
+@@ -356,6 +428,12 @@ class Block(nn.Module):
+         self.n2 = RMSNorm(m["n_embd"], m["norm_eps"])
+         self.attn = GQA(m, layer_index)
+         self.moe = MoE(m)
++        if m.get("attn_res_block") is not None:
++            # AR: Inkling 2's depth queries; zero = a uniform mix (transformers Inkling2PreTrainedModel._init_weights).
++            # No random numbers are drawn, so every other weight equals R's at the same seed. Layer 0's attention
++            # reads the embedding directly, as in Inkling 2 (llama.cpp inkling2.cpp:146-148).
++            self.attn_res_query = nn.Parameter(torch.zeros(m["n_embd"])) if layer_index > 0 else None
++            self.ffn_res_query = nn.Parameter(torch.zeros(m["n_embd"]))
+ 
+     def forward(self, x, valid, segments=None):
+         # Normalize before attention, then add its output to the residual stream.
+@@ -363,6 +441,41 @@ class Block(nn.Module):
+         # Feed the updated residual through the pre-norm MoE sublayer.
+         return x + self.moe(self.n2(x), valid)
+ 
++    def forward_scaled(self, x, valid, segments, scale):
++        """SM (layer_loop kind repeat): SMELT's looped layer, each residual update times 1/passes (arXiv 2609.01343, eqs. 8-9)."""
++        x = x + scale * self.attn(self.n1(x), residual=x, segments=segments)
++        return x + scale * self.moe(self.n2(x), valid)
++
++    def forward_ar(self, p, keys, valid, segments, index, block, gates=None, messages=None, stats=None):
++        """AR, IM, IL: one Inkling 2 layer (llama.cpp inkling2.cpp build_layer(), lines 298-438) on this block.
++
++        p: the partial block entering the layer (fp32). keys: unit-RMS copies of the finished blocks; a block boundary
++        appends to it in place. gates, messages: this layer's MessageGates and its q, k, v, ffn messages (only in
++        passes after the first). Returns the partial block after the layer."""
++        eps = self.n1.eps
++
++        def mixed(query, site):
++            out, alpha = depth_mix(query, torch.stack(keys + [unit_rms(p, eps)], dim=-2))
++            if stats is not None:
++                stats.add(site, alpha.squeeze(-1), valid)
++            return out
++
++        a = p if self.attn_res_query is None else mixed(self.attn_res_query, f"res_alpha/attn/{index}")
++        if gates is None:
++            u = self.attn(self.n1(a), segments=segments)
++        else:
++            xq, xk, xv = (gates[c](a, messages[c], stats, f"{index}/{c}", valid) for c in ("q", "k", "v"))
++            u = self.attn(self.n1(xq), segments=segments, kv=(self.n1(xk), self.n1(xv)))
++        if index % block == 0:
++            keys.append(unit_rms(p, eps))  # the finished block joins the sources
++            p = u.float()                  # a new block starts with this attention output, in fp32 as Inkling 2
++        else:
++            p = p + u
++        f = mixed(self.ffn_res_query, f"res_alpha/ffn/{index}")
++        if gates is not None:
++            f = gates["ffn"](f, messages["ffn"], stats, f"{index}/ffn", valid)
++        return p + self.moe(self.n2(f), valid)
++
+ 
+ class LanguageModel(nn.Module):
+     def __init__(self, m, rows, lengths):
+@@ -387,20 +500,93 @@ class LanguageModel(nn.Module):
+             self.prior_identity = initialize_prior(self.head, m.get("kas_prior", {}))
+         else:
+             self.head = nn.Linear(m["n_embd"], m["vocab_size"], bias=False)
++        # Looped arms (model.attn_res_block, model.layer_loop), off by default. Every new parameter that draws random
++        # numbers is created after all existing ones, so R, AR, IM, IL and SM share bit-identical base weights at
++        # the same seed. With both keys absent nothing below creates a parameter or buffer.
++        self.res_block = m.get("attn_res_block")
++        self.layer_loop = m.get("layer_loop")
++        self._stats = None
++        if self.res_block is not None:
++            self.out_res_query = nn.Parameter(torch.zeros(m["n_embd"]))  # Inkling 2 output_res_query / final_input
++        if self.layer_loop is not None and self.layer_loop["kind"] == "inkling":
++            rank = self.layer_loop["gate_rank"]
++            self.loop_gates = nn.ModuleList(
++                nn.ModuleDict({c: MessageGate(m["n_embd"], rank, m["norm_eps"]) for c in ("q", "k", "v", "ffn")})
++                for _ in range(self.layer_loop["start"], self.layer_loop["end"])
++            )
+ 
+-    def hidden(self, ids, valid, segments=None):
+-        return self.hidden_from_embeddings(self.embedding(ids), valid, segments)
++    def hidden(self, ids, valid, segments=None, passes=None):
++        return self.hidden_from_embeddings(self.embedding(ids), valid, segments, passes)
+ 
+-    def hidden_from_embeddings(self, x, valid, segments=None):
++    def hidden_from_embeddings(self, x, valid, segments=None, passes=None):
+         """Run the normal stack on caller-supplied [B, T, n_embd] inputs.
+ 
+         Recipe code owns any embedding aggregation and its validity mask. This
+         path applies no additional embedding lookup or aggregation. Positions
+         retain the stack's existing RoPE treatment at the supplied sequence length.
++        passes (layer_loop only): stop after this many passes, for the early-exit probe.
+         """
+-        for block in self.blocks:
+-            x = block(x, valid) if segments is None else block(x, valid, segments)
+-        return self.norm(x)
++        if passes is not None and (self.layer_loop is None or passes < 1):
++            raise ValueError("passes needs model.layer_loop and must be at least 1")
++        if self.res_block is None and self.layer_loop is None:
++            for block in self.blocks:
++                x = block(x, valid) if segments is None else block(x, valid, segments)
++            return self.norm(x)
++        if self.res_block is None:
++            return self.norm(self._repeat(x, valid, segments, passes))
++        return self.norm(self._attn_res(x, valid, segments, passes))
++
++    def _repeat(self, x, valid, segments, passes):
++        """SM: SMELT's loop of layers [start, end) on the residual stream; each pass starts from the last one."""
++        loop = self.layer_loop
++        a, e = loop["start"], loop["end"]
++        scale = 1.0 / loop["passes"]  # SMELT's 1/r for the trained loop count, also when the probe stops early
++        stats = self._stats if self.training else None
++        for block in self.blocks[:a]:
++            x = block(x, valid, segments)
++        for k in range(loop["passes"] if passes is None else passes):
++            for block in self.blocks[a:e]:
++                block.moe.pass_index = k
++                x = block.forward_scaled(x, valid, segments, scale)
++            if stats is not None:
++                stats.add(f"pass_rms/{k}", x.float().square().mean(-1).sqrt(), valid)
++        for block in self.blocks[e:]:
++            x = block(x, valid, segments)
++        return x
++
++    def _attn_res(self, x, valid, segments, passes):
++        """AR, IM, IL: Inkling 2's attention residuals and loop (llama.cpp inkling2-loop.cpp graph(), lines 76-123)."""
++        n = len(self.blocks)
++        loop = self.layer_loop or {"start": n, "end": n, "passes": 1}  # AR: all layers are "prelude"
++        a, e, S, eps = loop["start"], loop["end"], self.res_block, self.norm.eps
++        stats = self._stats if self.training else None
++        keys, p = [], x.float()
++        for i in range(a):
++            p = self.blocks[i].forward_ar(p, keys, valid, segments, i, S, stats=stats)
++        prelude_p, prelude_keys = p, list(keys)
++        for k in range(loop["passes"] if passes is None else passes):
++            if k > 0:
++                # The previous pass's core blocks after the prelude output it pushed again at layer `start`, and its
++                # last partial block (inkling2-loop.cpp:99-104). Every pass restarts from the prelude.
++                bank = torch.stack(keys[len(prelude_keys) + 1:] + [unit_rms(p, eps)], dim=-2)
++                p, keys = prelude_p, list(prelude_keys)
++            for i in range(a, e):
++                block = self.blocks[i]
++                block.moe.pass_index = k
++                gates = messages = None
++                if k > 0:
++                    gates = self.loop_gates[i - a]
++                    queries = torch.stack([gates[c].query for c in ("q", "k", "v", "ffn")])
++                    messages = dict(zip(("q", "k", "v", "ffn"), depth_mix(queries, bank)[0].unbind(-2)))
++                p = block.forward_ar(p, keys, valid, segments, i, S, gates, messages, stats)
++            if stats is not None and self.layer_loop is not None:
++                stats.add(f"pass_rms/{k}", p.float().square().mean(-1).sqrt(), valid)
++        for i in range(e, n):
++            p = self.blocks[i].forward_ar(p, keys, valid, segments, i, S, stats=stats)
++        out, alpha = depth_mix(self.out_res_query, torch.stack(keys + [unit_rms(p, eps)], dim=-2))
++        if stats is not None:
++            stats.add("res_alpha/out", alpha.squeeze(-1), valid)
++        return out
+ 
+     def forward(self, ids, valid, return_mtp=False, segments=None):
+         h = self.hidden(ids, valid, segments)
+@@ -423,6 +609,29 @@ class LanguageModel(nn.Module):
+             block.moe.expert_load = None
+         return torch.stack(counts).tolist()
+ 
++    def start_loop_stats(self):
++        """attn_res_block / layer_loop telemetry for this step's training forwards (the trainer calls it next to
++        start_expert_load). Does nothing for today's model."""
++        if self.res_block is None and self.layer_loop is None:
++            return
++        self._stats = LoopStats()
++        if self.layer_loop is not None:
++            for block in self.blocks[self.layer_loop["start"]:self.layer_loop["end"]]:
++                block.moe.expert_load_by_pass = block.moe.router.weight.new_zeros(
++                    self.layer_loop["passes"], len(block.moe.experts), dtype=torch.long)
++
++    def finish_loop_stats(self):
++        """The telemetry since start_loop_stats() as one flat dict for the metrics row; None for today's model."""
++        if self._stats is None:
++            return None
++        out, self._stats = self._stats.finish(), None
++        if self.layer_loop is not None:
++            for i in range(self.layer_loop["start"], self.layer_loop["end"]):
++                moe = self.blocks[i].moe
++                out[f"expert_load_by_pass/{i}"] = moe.expert_load_by_pass.tolist()
++                moe.expert_load_by_pass = None
++        return out
++
+     def clear_router_bias_load(self):
+         for block in self.blocks:
+             block.moe._balance_load = None

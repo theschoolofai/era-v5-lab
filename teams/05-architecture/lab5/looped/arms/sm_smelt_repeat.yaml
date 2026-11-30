@@ -1,0 +1,16 @@
+# Looped arms, arm SM: SMELT's plain repeat of the middle half twice on R (layers 2-5, 12 layer applications), each
+# residual update inside the loop scaled by 1/2 (arXiv 2609.01343, eqs. 8-9). No new parameters. Research-note arm, not in config v1 and not for the trainer (Team 5 lead, 30 Nov).
+# Compare with R (equal parameters) and a 1.5x-length R (equal compute).
+# max_time_min is dry run 2's step time times 1.5, plus 25%.
+inherit: ../dryrun2.yaml
+intended:
+  arm: looped-SM
+  owner: Sourav Dhar
+  comparison_final: false
+  max_time_min: 120
+model:
+  layer_loop:
+    kind: repeat
+    start: 2
+    end: 6
+    passes: 2

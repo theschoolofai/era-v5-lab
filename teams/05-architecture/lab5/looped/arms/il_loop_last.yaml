@@ -1,0 +1,16 @@
+# Looped arms, arm IL: the same loop as IM over the last half (core layers 4-7, no coda). This is Inkling 2's
+# middle-versus-last ablation. Research-note arm, not in config v1 and not for the trainer (Team 5 lead, 30 Nov). Compare with IM (loop position) and AR.
+inherit: ../dryrun2.yaml
+intended:
+  arm: looped-IL
+  owner: Sourav Dhar
+  comparison_final: false
+  max_time_min: 160
+model:
+  attn_res_block: 2
+  layer_loop:
+    kind: inkling
+    start: 4
+    end: 8
+    passes: 3
+    gate_rank: 16

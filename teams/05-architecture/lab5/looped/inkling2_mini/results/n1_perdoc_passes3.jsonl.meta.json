@@ -1,0 +1,1 @@
+{"cmd": ["<work dir>/bin/nll_hp", "-m", "<model dir>/Inkling-2-Mini-NVFP4.gguf", "--data", "<work dir>/a1_subset.tsv", "--out", "<work dir>/results/n1_perdoc_passes3.jsonl", "-c", "2048", "--override-kv", "inkling2_loop.loop.count=int:3"], "rc": 0, "wall_s": 436.1, "finished": "2026-11-30T20:44:54.570110+05:30"}

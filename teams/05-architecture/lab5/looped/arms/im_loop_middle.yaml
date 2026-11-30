@@ -1,0 +1,18 @@
+# Looped arms, arm IM: AR plus Inkling 2's loop over the middle half. Prelude layers 0-1, core layers 2-5 run 3 passes,
+# coda 6-7, with the message bank and closed-start gates (gate_rank 16 keeps about Inkling's rank/width ratio: 64/2304 is
+# 1:36, 16/512 is 1:32). 16 layer applications from 8 stored layers. Research-note arm, not in config v1 and not for the trainer (Team 5 lead, 30 Nov). Compare with AR (equal
+# parameters and tokens) and with a 2x-length AR (equal compute). max_time_min is dry run 2's step time times 2, plus 25%.
+inherit: ../dryrun2.yaml
+intended:
+  arm: looped-IM
+  owner: Sourav Dhar
+  comparison_final: false
+  max_time_min: 160
+model:
+  attn_res_block: 2
+  layer_loop:
+    kind: inkling
+    start: 2
+    end: 6
+    passes: 3
+    gate_rank: 16

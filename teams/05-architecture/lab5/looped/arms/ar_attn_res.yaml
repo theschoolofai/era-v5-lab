@@ -1,0 +1,10 @@
+# Looped arms, arm AR: Inkling 2's attention residuals (Kimi style, normalised values), blocks of 2 layers, no loop.
+# Research-note arm, not in config v1 and not for the trainer (Team 5 lead, 30 Nov). Compared with R, dryrun2.yaml itself, for one change at a time.
+# AR starts as a different model from R (it changes the residual algebra), so IM is compared with AR, not only with R.
+inherit: ../dryrun2.yaml
+intended:
+  arm: looped-AR
+  owner: Sourav Dhar
+  comparison_final: false
+model:
+  attn_res_block: 2

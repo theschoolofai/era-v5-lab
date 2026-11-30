@@ -1,0 +1,9 @@
+# Early screen (MPS, 300 of 1,221 steps), arm R = dry run 2 (dryrun2.yaml). Two changes only, both for the Mac screen:
+# fp32 (MPS runs fp32) and rows of 1024 tokens instead of 2048 (model.block_size; batch_size stays dry run 2's 8 rows).
+inherit: ../dryrun2.yaml
+intended:
+  arm: screen-R
+run:
+  dtype: fp32
+model:
+  block_size: 1024

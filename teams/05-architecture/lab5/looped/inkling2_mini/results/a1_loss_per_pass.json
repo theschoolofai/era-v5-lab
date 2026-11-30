@@ -1,0 +1,1136 @@
+{
+ "arch": "inkling2_loop",
+ "ctx": 2048,
+ "data": "<work dir>/a1_subset.tsv",
+ "model": "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+ "runs": {
+  "3": {
+   "cmd": [
+    "<work dir>/bin/nll",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--data",
+    "<work dir>/a1_subset.tsv",
+    "--out",
+    "<work dir>/results/a1_perdoc_passes3.jsonl",
+    "-c",
+    "2048",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:3"
+   ],
+   "wall_s": 434.8,
+   "tool_summary": {
+    "summary": true,
+    "docs": 180,
+    "scored_tokens": 107722,
+    "scored_bytes": 532013,
+    "nll_nats": 182051,
+    "text_tokens": 107910,
+    "roundtrip_bad_docs": 0,
+    "wall_s": 433.234,
+    "add_bos": false,
+    "n_vocab": 200058,
+    "ctx": 2048
+   },
+   "per_slice": {
+    "en": {
+     "docs": 23,
+     "scored_tokens": 8503,
+     "scored_bytes": 35848,
+     "nll_nats": 20490.873,
+     "nll_per_token": 2.4098404092673174,
+     "bpb": 0.8246507716074971
+    },
+    "hi": {
+     "docs": 7,
+     "scored_tokens": 4544,
+     "scored_bytes": 35291,
+     "nll_nats": 8715.312,
+     "nll_per_token": 1.917982394366197,
+     "bpb": 0.35628169794565395
+    },
+    "bn": {
+     "docs": 7,
+     "scored_tokens": 4707,
+     "scored_bytes": 34692,
+     "nll_nats": 8735.98,
+     "nll_per_token": 1.8559549606968344,
+     "bpb": 0.36329283475455915
+    },
+    "ta": {
+     "docs": 5,
+     "scored_tokens": 4823,
+     "scored_bytes": 35027,
+     "nll_nats": 9916.274000000001,
+     "nll_per_token": 2.0560385652083766,
+     "bpb": 0.408432332883095
+    },
+    "te": {
+     "docs": 7,
+     "scored_tokens": 6174,
+     "scored_bytes": 35939,
+     "nll_nats": 10924.95,
+     "nll_per_token": 1.7695092322643344,
+     "bpb": 0.4385589801318869
+    },
+    "kn": {
+     "docs": 9,
+     "scored_tokens": 7423,
+     "scored_bytes": 34541,
+     "nll_nats": 12961.296,
+     "nll_per_token": 1.7460994207193856,
+     "bpb": 0.541362365382993
+    },
+    "ml": {
+     "docs": 9,
+     "scored_tokens": 6655,
+     "scored_bytes": 34874,
+     "nll_nats": 9753.334,
+     "nll_per_token": 1.4655648384673179,
+     "bpb": 0.4034835864521913
+    },
+    "mr": {
+     "docs": 6,
+     "scored_tokens": 5256,
+     "scored_bytes": 35604,
+     "nll_nats": 11343.168,
+     "nll_per_token": 2.1581369863013697,
+     "bpb": 0.45963184534238793
+    },
+    "gu": {
+     "docs": 7,
+     "scored_tokens": 7745,
+     "scored_bytes": 35951,
+     "nll_nats": 12429.085,
+     "nll_per_token": 1.6047882504841833,
+     "bpb": 0.4987727543680955
+    },
+    "pa": {
+     "docs": 5,
+     "scored_tokens": 7876,
+     "scored_bytes": 35965,
+     "nll_nats": 11456.551,
+     "nll_per_token": 1.4546154139156933,
+     "bpb": 0.4595665039174613
+    },
+    "or": {
+     "docs": 7,
+     "scored_tokens": 7674,
+     "scored_bytes": 35648,
+     "nll_nats": 12697.638,
+     "nll_per_token": 1.6546309616888195,
+     "bpb": 0.5138807050494629
+    },
+    "as": {
+     "docs": 4,
+     "scored_tokens": 6250,
+     "scored_bytes": 35056,
+     "nll_nats": 11431.490000000002,
+     "nll_per_token": 1.8290384000000002,
+     "bpb": 0.47045167540426114
+    },
+    "math": {
+     "docs": 18,
+     "scored_tokens": 10445,
+     "scored_bytes": 35936,
+     "nll_nats": 15003.423399999998,
+     "nll_per_token": 1.4364215797032072,
+     "bpb": 0.6023309365410014
+    },
+    "sci": {
+     "docs": 26,
+     "scored_tokens": 7363,
+     "scored_bytes": 35825,
+     "nll_nats": 15325.945999999998,
+     "nll_per_token": 2.081481189732446,
+     "bpb": 0.6171853814691428
+    },
+    "code": {
+     "docs": 40,
+     "scored_tokens": 12284,
+     "scored_bytes": 35816,
+     "nll_nats": 10865.7053,
+     "nll_per_token": 0.8845412976229241,
+     "bpb": 0.4376786674131931
+    }
+   },
+   "all": {
+    "docs": 180,
+    "scored_tokens": 107722,
+    "scored_bytes": 532013,
+    "nll_nats": 182051.0257,
+    "nll_per_token": 1.6900078507640037,
+    "bpb_pooled": 0.4936798761799791,
+    "bpb_macro_mean_over_slices": 0.4930374025775255
+   },
+   "bpb_method": "exact: total NLL (nats) / (UTF-8 bytes of scored tokens * ln 2)"
+  },
+  "base": {
+   "cmd": [
+    "<work dir>/bin/nll",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--data",
+    "<work dir>/a1_subset.tsv",
+    "--out",
+    "<work dir>/results/a1_perdoc_passesbase.jsonl",
+    "-c",
+    "2048"
+   ],
+   "wall_s": 430.5,
+   "tool_summary": {
+    "summary": true,
+    "docs": 180,
+    "scored_tokens": 107722,
+    "scored_bytes": 532013,
+    "nll_nats": 182051,
+    "text_tokens": 107910,
+    "roundtrip_bad_docs": 0,
+    "wall_s": 428.912,
+    "add_bos": false,
+    "n_vocab": 200058,
+    "ctx": 2048
+   },
+   "per_slice": {
+    "en": {
+     "docs": 23,
+     "scored_tokens": 8503,
+     "scored_bytes": 35848,
+     "nll_nats": 20490.873,
+     "nll_per_token": 2.4098404092673174,
+     "bpb": 0.8246507716074971
+    },
+    "hi": {
+     "docs": 7,
+     "scored_tokens": 4544,
+     "scored_bytes": 35291,
+     "nll_nats": 8715.312,
+     "nll_per_token": 1.917982394366197,
+     "bpb": 0.35628169794565395
+    },
+    "bn": {
+     "docs": 7,
+     "scored_tokens": 4707,
+     "scored_bytes": 34692,
+     "nll_nats": 8735.98,
+     "nll_per_token": 1.8559549606968344,
+     "bpb": 0.36329283475455915
+    },
+    "ta": {
+     "docs": 5,
+     "scored_tokens": 4823,
+     "scored_bytes": 35027,
+     "nll_nats": 9916.274000000001,
+     "nll_per_token": 2.0560385652083766,
+     "bpb": 0.408432332883095
+    },
+    "te": {
+     "docs": 7,
+     "scored_tokens": 6174,
+     "scored_bytes": 35939,
+     "nll_nats": 10924.95,
+     "nll_per_token": 1.7695092322643344,
+     "bpb": 0.4385589801318869
+    },
+    "kn": {
+     "docs": 9,
+     "scored_tokens": 7423,
+     "scored_bytes": 34541,
+     "nll_nats": 12961.296,
+     "nll_per_token": 1.7460994207193856,
+     "bpb": 0.541362365382993
+    },
+    "ml": {
+     "docs": 9,
+     "scored_tokens": 6655,
+     "scored_bytes": 34874,
+     "nll_nats": 9753.334,
+     "nll_per_token": 1.4655648384673179,
+     "bpb": 0.4034835864521913
+    },
+    "mr": {
+     "docs": 6,
+     "scored_tokens": 5256,
+     "scored_bytes": 35604,
+     "nll_nats": 11343.168,
+     "nll_per_token": 2.1581369863013697,
+     "bpb": 0.45963184534238793
+    },
+    "gu": {
+     "docs": 7,
+     "scored_tokens": 7745,
+     "scored_bytes": 35951,
+     "nll_nats": 12429.085,
+     "nll_per_token": 1.6047882504841833,
+     "bpb": 0.4987727543680955
+    },
+    "pa": {
+     "docs": 5,
+     "scored_tokens": 7876,
+     "scored_bytes": 35965,
+     "nll_nats": 11456.551,
+     "nll_per_token": 1.4546154139156933,
+     "bpb": 0.4595665039174613
+    },
+    "or": {
+     "docs": 7,
+     "scored_tokens": 7674,
+     "scored_bytes": 35648,
+     "nll_nats": 12697.638,
+     "nll_per_token": 1.6546309616888195,
+     "bpb": 0.5138807050494629
+    },
+    "as": {
+     "docs": 4,
+     "scored_tokens": 6250,
+     "scored_bytes": 35056,
+     "nll_nats": 11431.490000000002,
+     "nll_per_token": 1.8290384000000002,
+     "bpb": 0.47045167540426114
+    },
+    "math": {
+     "docs": 18,
+     "scored_tokens": 10445,
+     "scored_bytes": 35936,
+     "nll_nats": 15003.423399999998,
+     "nll_per_token": 1.4364215797032072,
+     "bpb": 0.6023309365410014
+    },
+    "sci": {
+     "docs": 26,
+     "scored_tokens": 7363,
+     "scored_bytes": 35825,
+     "nll_nats": 15325.945999999998,
+     "nll_per_token": 2.081481189732446,
+     "bpb": 0.6171853814691428
+    },
+    "code": {
+     "docs": 40,
+     "scored_tokens": 12284,
+     "scored_bytes": 35816,
+     "nll_nats": 10865.7053,
+     "nll_per_token": 0.8845412976229241,
+     "bpb": 0.4376786674131931
+    }
+   },
+   "all": {
+    "docs": 180,
+    "scored_tokens": 107722,
+    "scored_bytes": 532013,
+    "nll_nats": 182051.0257,
+    "nll_per_token": 1.6900078507640037,
+    "bpb_pooled": 0.4936798761799791,
+    "bpb_macro_mean_over_slices": 0.4930374025775255
+   },
+   "bpb_method": "exact: total NLL (nats) / (UTF-8 bytes of scored tokens * ln 2)"
+  },
+  "1": {
+   "cmd": [
+    "<work dir>/bin/nll",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--data",
+    "<work dir>/a1_subset.tsv",
+    "--out",
+    "<work dir>/results/a1_perdoc_passes1.jsonl",
+    "-c",
+    "2048",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:1",
+    "--override-kv",
+    "inkling2_loop.loop.varying=bool:true"
+   ],
+   "wall_s": 219.3,
+   "tool_summary": {
+    "summary": true,
+    "docs": 180,
+    "scored_tokens": 107722,
+    "scored_bytes": 532013,
+    "nll_nats": 276065,
+    "text_tokens": 107910,
+    "roundtrip_bad_docs": 0,
+    "wall_s": 217.995,
+    "add_bos": false,
+    "n_vocab": 200058,
+    "ctx": 2048
+   },
+   "per_slice": {
+    "en": {
+     "docs": 23,
+     "scored_tokens": 8503,
+     "scored_bytes": 35848,
+     "nll_nats": 25792.095,
+     "nll_per_token": 3.033293543455251,
+     "bpb": 1.0379973094911021
+    },
+    "hi": {
+     "docs": 7,
+     "scored_tokens": 4544,
+     "scored_bytes": 35291,
+     "nll_nats": 13015.546,
+     "nll_per_token": 2.864336707746479,
+     "bpb": 0.532075137249219
+    },
+    "bn": {
+     "docs": 7,
+     "scored_tokens": 4707,
+     "scored_bytes": 34692,
+     "nll_nats": 13271.156,
+     "nll_per_token": 2.819451030380285,
+     "bpb": 0.551891817942575
+    },
+    "ta": {
+     "docs": 5,
+     "scored_tokens": 4823,
+     "scored_bytes": 35027,
+     "nll_nats": 14684.263,
+     "nll_per_token": 3.044632593821273,
+     "bpb": 0.60481666740541
+    },
+    "te": {
+     "docs": 7,
+     "scored_tokens": 6174,
+     "scored_bytes": 35939,
+     "nll_nats": 17045.420000000002,
+     "nll_per_token": 2.760839002267574,
+     "bpb": 0.6842522859253056
+    },
+    "kn": {
+     "docs": 9,
+     "scored_tokens": 7423,
+     "scored_bytes": 34541,
+     "nll_nats": 19432.694,
+     "nll_per_token": 2.617903004176209,
+     "bpb": 0.8116571976755946
+    },
+    "ml": {
+     "docs": 9,
+     "scored_tokens": 6655,
+     "scored_bytes": 34874,
+     "nll_nats": 16407.155000000002,
+     "nll_per_token": 2.4653876784372657,
+     "bpb": 0.6787440830875886
+    },
+    "mr": {
+     "docs": 6,
+     "scored_tokens": 5256,
+     "scored_bytes": 35604,
+     "nll_nats": 18481.925999999996,
+     "nll_per_token": 3.516348173515981,
+     "bpb": 0.7488985222524657
+    },
+    "gu": {
+     "docs": 7,
+     "scored_tokens": 7745,
+     "scored_bytes": 35951,
+     "nll_nats": 20031.05,
+     "nll_per_token": 2.5863202065848934,
+     "bpb": 0.8038356790853903
+    },
+    "pa": {
+     "docs": 5,
+     "scored_tokens": 7876,
+     "scored_bytes": 35965,
+     "nll_nats": 19094.576999999997,
+     "nll_per_token": 2.42440033011681,
+     "bpb": 0.7659572235721523
+    },
+    "or": {
+     "docs": 7,
+     "scored_tokens": 7674,
+     "scored_bytes": 35648,
+     "nll_nats": 20016.456000000002,
+     "nll_per_token": 2.6083471462079753,
+     "bpb": 0.8100774743989042
+    },
+    "as": {
+     "docs": 4,
+     "scored_tokens": 6250,
+     "scored_bytes": 35056,
+     "nll_nats": 19070.31,
+     "nll_per_token": 3.0512496000000002,
+     "bpb": 0.7848197645257647
+    },
+    "math": {
+     "docs": 18,
+     "scored_tokens": 10445,
+     "scored_bytes": 35936,
+     "nll_nats": 21834.267,
+     "nll_per_token": 2.0904037338439445,
+     "bpb": 0.8765635775363297
+    },
+    "sci": {
+     "docs": 26,
+     "scored_tokens": 7363,
+     "scored_bytes": 35825,
+     "nll_nats": 19978.659999999996,
+     "nll_per_token": 2.713385848159717,
+     "bpb": 0.8045530692423362
+    },
+    "code": {
+     "docs": 40,
+     "scored_tokens": 12284,
+     "scored_bytes": 35816,
+     "nll_nats": 17909.093599999997,
+     "nll_per_token": 1.4579203516769779,
+     "bpb": 0.7213915714634874
+    }
+   },
+   "all": {
+    "docs": 180,
+    "scored_tokens": 107722,
+    "scored_bytes": 532013,
+    "nll_nats": 276064.6686,
+    "nll_per_token": 2.562751049924806,
+    "bpb_pooled": 0.7486229252929442,
+    "bpb_macro_mean_over_slices": 0.7478354253902417
+   },
+   "bpb_method": "exact: total NLL (nats) / (UTF-8 bytes of scored tokens * ln 2)"
+  },
+  "2": {
+   "cmd": [
+    "<work dir>/bin/nll",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--data",
+    "<work dir>/a1_subset.tsv",
+    "--out",
+    "<work dir>/results/a1_perdoc_passes2.jsonl",
+    "-c",
+    "2048",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:2"
+   ],
+   "wall_s": 337.9,
+   "tool_summary": {
+    "summary": true,
+    "docs": 180,
+    "scored_tokens": 107722,
+    "scored_bytes": 532013,
+    "nll_nats": 259620,
+    "text_tokens": 107910,
+    "roundtrip_bad_docs": 0,
+    "wall_s": 336.534,
+    "add_bos": false,
+    "n_vocab": 200058,
+    "ctx": 2048
+   },
+   "per_slice": {
+    "en": {
+     "docs": 23,
+     "scored_tokens": 8503,
+     "scored_bytes": 35848,
+     "nll_nats": 23866.098,
+     "nll_per_token": 2.80678560508056,
+     "bpb": 0.9604859749489515
+    },
+    "hi": {
+     "docs": 7,
+     "scored_tokens": 4544,
+     "scored_bytes": 35291,
+     "nll_nats": 12177.31,
+     "nll_per_token": 2.6798657570422533,
+     "bpb": 0.49780807425030693
+    },
+    "bn": {
+     "docs": 7,
+     "scored_tokens": 4707,
+     "scored_bytes": 34692,
+     "nll_nats": 12368.639000000001,
+     "nll_per_token": 2.6277117059698325,
+     "bpb": 0.5143599143273905
+    },
+    "ta": {
+     "docs": 5,
+     "scored_tokens": 4823,
+     "scored_bytes": 35027,
+     "nll_nats": 13743.329000000002,
+     "nll_per_token": 2.8495394982376117,
+     "bpb": 0.5660613981672847
+    },
+    "te": {
+     "docs": 7,
+     "scored_tokens": 6174,
+     "scored_bytes": 35939,
+     "nll_nats": 15806.859999999999,
+     "nll_per_token": 2.560229996760609,
+     "bpb": 0.6345329178337216
+    },
+    "kn": {
+     "docs": 9,
+     "scored_tokens": 7423,
+     "scored_bytes": 34541,
+     "nll_nats": 18712.641,
+     "nll_per_token": 2.5209000404149267,
+     "bpb": 0.781582304294476
+    },
+    "ml": {
+     "docs": 9,
+     "scored_tokens": 6655,
+     "scored_bytes": 34874,
+     "nll_nats": 15478.934000000001,
+     "nll_per_token": 2.3259104432757325,
+     "bpb": 0.6403447072331127
+    },
+    "mr": {
+     "docs": 6,
+     "scored_tokens": 5256,
+     "scored_bytes": 35604,
+     "nll_nats": 17452.457000000002,
+     "nll_per_token": 3.3204826864535772,
+     "bpb": 0.7071838323005246
+    },
+    "gu": {
+     "docs": 7,
+     "scored_tokens": 7745,
+     "scored_bytes": 35951,
+     "nll_nats": 18658.050000000003,
+     "nll_per_token": 2.409044544867657,
+     "bpb": 0.7487378990197304
+    },
+    "pa": {
+     "docs": 5,
+     "scored_tokens": 7876,
+     "scored_bytes": 35965,
+     "nll_nats": 17879.704,
+     "nll_per_token": 2.270150330116811,
+     "bpb": 0.7172239759033106
+    },
+    "or": {
+     "docs": 7,
+     "scored_tokens": 7674,
+     "scored_bytes": 35648,
+     "nll_nats": 20019.126999999997,
+     "nll_per_token": 2.6086952045869163,
+     "bpb": 0.8101855713034769
+    },
+    "as": {
+     "docs": 4,
+     "scored_tokens": 6250,
+     "scored_bytes": 35056,
+     "nll_nats": 18104.92,
+     "nll_per_token": 2.8967872,
+     "bpb": 0.7450900929852639
+    },
+    "math": {
+     "docs": 18,
+     "scored_tokens": 10445,
+     "scored_bytes": 35936,
+     "nll_nats": 20016.983799999998,
+     "nll_per_token": 1.9164177884155096,
+     "bpb": 0.8036065021653694
+    },
+    "sci": {
+     "docs": 26,
+     "scored_tokens": 7363,
+     "scored_bytes": 35825,
+     "nll_nats": 18233.784999999996,
+     "nll_per_token": 2.4764070351758787,
+     "bpb": 0.7342858673031559
+    },
+    "code": {
+     "docs": 40,
+     "scored_tokens": 12284,
+     "scored_bytes": 35816,
+     "nll_nats": 17101.177,
+     "nll_per_token": 1.3921505210029306,
+     "bpb": 0.6888480916703261
+    }
+   },
+   "all": {
+    "docs": 180,
+    "scored_tokens": 107722,
+    "scored_bytes": 532013,
+    "nll_nats": 259620.0148,
+    "nll_per_token": 2.410092783275468,
+    "bpb_pooled": 0.7040288637072389,
+    "bpb_macro_mean_over_slices": 0.7033558082470935
+   },
+   "bpb_method": "exact: total NLL (nats) / (UTF-8 bytes of scored tokens * ln 2)"
+  },
+  "4": {
+   "cmd": [
+    "<work dir>/bin/nll",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--data",
+    "<work dir>/a1_subset.tsv",
+    "--out",
+    "<work dir>/results/a1_perdoc_passes4.jsonl",
+    "-c",
+    "2048",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:4"
+   ],
+   "wall_s": 551.7,
+   "tool_summary": {
+    "summary": true,
+    "docs": 180,
+    "scored_tokens": 107722,
+    "scored_bytes": 532013,
+    "nll_nats": 218243,
+    "text_tokens": 107910,
+    "roundtrip_bad_docs": 0,
+    "wall_s": 550.412,
+    "add_bos": false,
+    "n_vocab": 200058,
+    "ctx": 2048
+   },
+   "per_slice": {
+    "en": {
+     "docs": 23,
+     "scored_tokens": 8503,
+     "scored_bytes": 35848,
+     "nll_nats": 22809.688000000006,
+     "nll_per_token": 2.682545924967659,
+     "bpb": 0.9179709819745734
+    },
+    "hi": {
+     "docs": 7,
+     "scored_tokens": 4544,
+     "scored_bytes": 35291,
+     "nll_nats": 10347.570999999998,
+     "nll_per_token": 2.277194322183098,
+     "bpb": 0.42300839780528887
+    },
+    "bn": {
+     "docs": 7,
+     "scored_tokens": 4707,
+     "scored_bytes": 34692,
+     "nll_nats": 10422.02,
+     "nll_per_token": 2.2141533885702147,
+     "bpb": 0.43340817969692136
+    },
+    "ta": {
+     "docs": 5,
+     "scored_tokens": 4823,
+     "scored_bytes": 35027,
+     "nll_nats": 11709.706999999999,
+     "nll_per_token": 2.4278886585112995,
+     "bpb": 0.4823004030936929
+    },
+    "te": {
+     "docs": 7,
+     "scored_tokens": 6174,
+     "scored_bytes": 35939,
+     "nll_nats": 12811.71,
+     "nll_per_token": 2.075106899902818,
+     "bpb": 0.5142989644204775
+    },
+    "kn": {
+     "docs": 9,
+     "scored_tokens": 7423,
+     "scored_bytes": 34541,
+     "nll_nats": 15025.473999999998,
+     "nll_per_token": 2.024178095109794,
+     "bpb": 0.6275781484845852
+    },
+    "ml": {
+     "docs": 9,
+     "scored_tokens": 6655,
+     "scored_bytes": 34874,
+     "nll_nats": 12045.886,
+     "nll_per_token": 1.8100504883546207,
+     "bpb": 0.4983236793976542
+    },
+    "mr": {
+     "docs": 6,
+     "scored_tokens": 5256,
+     "scored_bytes": 35604,
+     "nll_nats": 13927.927000000001,
+     "nll_per_token": 2.6499100076103503,
+     "bpb": 0.5643678017291175
+    },
+    "gu": {
+     "docs": 7,
+     "scored_tokens": 7745,
+     "scored_bytes": 35951,
+     "nll_nats": 15584.510999999999,
+     "nll_per_token": 2.0122028405422854,
+     "bpb": 0.6253983681783399
+    },
+    "pa": {
+     "docs": 5,
+     "scored_tokens": 7876,
+     "scored_bytes": 35965,
+     "nll_nats": 14936.813,
+     "nll_per_token": 1.8964973336719146,
+     "bpb": 0.5991732529344029
+    },
+    "or": {
+     "docs": 7,
+     "scored_tokens": 7674,
+     "scored_bytes": 35648,
+     "nll_nats": 15448.940999999999,
+     "nll_per_token": 2.0131536356528534,
+     "bpb": 0.6252275181689346
+    },
+    "as": {
+     "docs": 4,
+     "scored_tokens": 6250,
+     "scored_bytes": 35056,
+     "nll_nats": 14262.039999999999,
+     "nll_per_token": 2.2819263999999997,
+     "bpb": 0.5869401637654048
+    },
+    "math": {
+     "docs": 18,
+     "scored_tokens": 10445,
+     "scored_bytes": 35936,
+     "nll_nats": 17886.5112,
+     "nll_per_token": 1.7124472187649593,
+     "bpb": 0.7180760520660314
+    },
+    "sci": {
+     "docs": 26,
+     "scored_tokens": 7363,
+     "scored_bytes": 35825,
+     "nll_nats": 17385.734,
+     "nll_per_token": 2.3612296618226267,
+     "bpb": 0.700134325862237
+    },
+    "code": {
+     "docs": 40,
+     "scored_tokens": 12284,
+     "scored_bytes": 35816,
+     "nll_nats": 13638.358199999999,
+     "nll_per_token": 1.1102538423966133,
+     "bpb": 0.5493631824047165
+    }
+   },
+   "all": {
+    "docs": 180,
+    "scored_tokens": 107722,
+    "scored_bytes": 532013,
+    "nll_nats": 218242.8914,
+    "nll_per_token": 2.025982542099107,
+    "bpb_pooled": 0.5918237658328811,
+    "bpb_macro_mean_over_slices": 0.5910379613321586
+   },
+   "bpb_method": "exact: total NLL (nats) / (UTF-8 bytes of scored tokens * ln 2)"
+  },
+  "5": {
+   "cmd": [
+    "<work dir>/bin/nll",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--data",
+    "<work dir>/a1_subset.tsv",
+    "--out",
+    "<work dir>/results/a1_perdoc_passes5.jsonl",
+    "-c",
+    "2048",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:5"
+   ],
+   "wall_s": 659.6,
+   "tool_summary": {
+    "summary": true,
+    "docs": 180,
+    "scored_tokens": 107722,
+    "scored_bytes": 532013,
+    "nll_nats": 208416,
+    "text_tokens": 107910,
+    "roundtrip_bad_docs": 0,
+    "wall_s": 658.117,
+    "add_bos": false,
+    "n_vocab": 200058,
+    "ctx": 2048
+   },
+   "per_slice": {
+    "en": {
+     "docs": 23,
+     "scored_tokens": 8503,
+     "scored_bytes": 35848,
+     "nll_nats": 22139.294,
+     "nll_per_token": 2.6037038692226275,
+     "bpb": 0.8909911197997876
+    },
+    "hi": {
+     "docs": 7,
+     "scored_tokens": 4544,
+     "scored_bytes": 35291,
+     "nll_nats": 9892.918,
+     "nll_per_token": 2.177138644366197,
+     "bpb": 0.40442219655212835
+    },
+    "bn": {
+     "docs": 7,
+     "scored_tokens": 4707,
+     "scored_bytes": 34692,
+     "nll_nats": 10096.022,
+     "nll_per_token": 2.144895262375186,
+     "bpb": 0.4198512876774437
+    },
+    "ta": {
+     "docs": 5,
+     "scored_tokens": 4823,
+     "scored_bytes": 35027,
+     "nll_nats": 11227.031,
+     "nll_per_token": 2.3278106987352274,
+     "bpb": 0.46241990314918957
+    },
+    "te": {
+     "docs": 7,
+     "scored_tokens": 6174,
+     "scored_bytes": 35939,
+     "nll_nats": 12684.15,
+     "nll_per_token": 2.054446064139942,
+     "bpb": 0.5091783383759076
+    },
+    "kn": {
+     "docs": 9,
+     "scored_tokens": 7423,
+     "scored_bytes": 34541,
+     "nll_nats": 14655.227,
+     "nll_per_token": 1.9742997440387984,
+     "bpb": 0.6121138159289553
+    },
+    "ml": {
+     "docs": 9,
+     "scored_tokens": 6655,
+     "scored_bytes": 34874,
+     "nll_nats": 11002.658,
+     "nll_per_token": 1.6532919609316303,
+     "bpb": 0.45516660357851924
+    },
+    "mr": {
+     "docs": 6,
+     "scored_tokens": 5256,
+     "scored_bytes": 35604,
+     "nll_nats": 13105.279,
+     "nll_per_token": 2.4933940258751903,
+     "bpb": 0.5310336204574282
+    },
+    "gu": {
+     "docs": 7,
+     "scored_tokens": 7745,
+     "scored_bytes": 35951,
+     "nll_nats": 14451.134,
+     "nll_per_token": 1.865866236281472,
+     "bpb": 0.5799165352012987
+    },
+    "pa": {
+     "docs": 5,
+     "scored_tokens": 7876,
+     "scored_bytes": 35965,
+     "nll_nats": 13241.925,
+     "nll_per_token": 1.681300787201625,
+     "bpb": 0.5311847498769244
+    },
+    "or": {
+     "docs": 7,
+     "scored_tokens": 7674,
+     "scored_bytes": 35648,
+     "nll_nats": 14922.301,
+     "nll_per_token": 1.9445271045087307,
+     "bpb": 0.6039140947978124
+    },
+    "as": {
+     "docs": 4,
+     "scored_tokens": 6250,
+     "scored_bytes": 35056,
+     "nll_nats": 14007.18,
+     "nll_per_token": 2.2411488,
+     "bpb": 0.5764516522945878
+    },
+    "math": {
+     "docs": 18,
+     "scored_tokens": 10445,
+     "scored_bytes": 35936,
+     "nll_nats": 16713.559599999997,
+     "nll_per_token": 1.6001493154619433,
+     "bpb": 0.6709864634495248
+    },
+    "sci": {
+     "docs": 26,
+     "scored_tokens": 7363,
+     "scored_bytes": 35825,
+     "nll_nats": 16822.606,
+     "nll_per_token": 2.284748879532799,
+     "bpb": 0.6774568109149733
+    },
+    "code": {
+     "docs": 40,
+     "scored_tokens": 12284,
+     "scored_bytes": 35816,
+     "nll_nats": 13454.519699999999,
+     "nll_per_token": 1.0952881553239986,
+     "bpb": 0.5419580312914022
+    }
+   },
+   "all": {
+    "docs": 180,
+    "scored_tokens": 107722,
+    "scored_bytes": 532013,
+    "nll_nats": 208415.8043,
+    "nll_per_token": 1.9347561714413024,
+    "bpb_pooled": 0.5651750000591991,
+    "bpb_macro_mean_over_slices": 0.5644696815563922
+   },
+   "bpb_method": "exact: total NLL (nats) / (UTF-8 bytes of scored tokens * ln 2)"
+  },
+  "6": {
+   "cmd": [
+    "<work dir>/bin/nll",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--data",
+    "<work dir>/a1_subset.tsv",
+    "--out",
+    "<work dir>/results/a1_perdoc_passes6.jsonl",
+    "-c",
+    "2048",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:6"
+   ],
+   "wall_s": 768.3,
+   "tool_summary": {
+    "summary": true,
+    "docs": 180,
+    "scored_tokens": 107722,
+    "scored_bytes": 532013,
+    "nll_nats": 187505,
+    "text_tokens": 107910,
+    "roundtrip_bad_docs": 0,
+    "wall_s": 766.94,
+    "add_bos": false,
+    "n_vocab": 200058,
+    "ctx": 2048
+   },
+   "per_slice": {
+    "en": {
+     "docs": 23,
+     "scored_tokens": 8503,
+     "scored_bytes": 35848,
+     "nll_nats": 20802.538000000004,
+     "nll_per_token": 2.446493943314125,
+     "bpb": 0.8371936624220102
+    },
+    "hi": {
+     "docs": 7,
+     "scored_tokens": 4544,
+     "scored_bytes": 35291,
+     "nll_nats": 8930.945,
+     "nll_per_token": 1.9654368397887323,
+     "bpb": 0.36509676863653856
+    },
+    "bn": {
+     "docs": 7,
+     "scored_tokens": 4707,
+     "scored_bytes": 34692,
+     "nll_nats": 9051.596,
+     "nll_per_token": 1.923007435734013,
+     "bpb": 0.37641798285859496
+    },
+    "ta": {
+     "docs": 5,
+     "scored_tokens": 4823,
+     "scored_bytes": 35027,
+     "nll_nats": 10193.329000000002,
+     "nll_per_token": 2.113483101803857,
+     "bpb": 0.4198436976746413
+    },
+    "te": {
+     "docs": 7,
+     "scored_tokens": 6174,
+     "scored_bytes": 35939,
+     "nll_nats": 11274.94,
+     "nll_per_token": 1.8261969549724653,
+     "bpb": 0.4526085874487496
+    },
+    "kn": {
+     "docs": 9,
+     "scored_tokens": 7423,
+     "scored_bytes": 34541,
+     "nll_nats": 13281.338999999998,
+     "nll_per_token": 1.7892144685437152,
+     "bpb": 0.5547297968114757
+    },
+    "ml": {
+     "docs": 9,
+     "scored_tokens": 6655,
+     "scored_bytes": 34874,
+     "nll_nats": 10050.095,
+     "nll_per_token": 1.5101570247933884,
+     "bpb": 0.41576022873667967
+    },
+    "mr": {
+     "docs": 6,
+     "scored_tokens": 5256,
+     "scored_bytes": 35604,
+     "nll_nats": 11697.515000000001,
+     "nll_per_token": 2.2255546042617964,
+     "bpb": 0.47399019439456985
+    },
+    "gu": {
+     "docs": 7,
+     "scored_tokens": 7745,
+     "scored_bytes": 35951,
+     "nll_nats": 12921.159,
+     "nll_per_token": 1.6683226597805034,
+     "bpb": 0.5185194295523851
+    },
+    "pa": {
+     "docs": 5,
+     "scored_tokens": 7876,
+     "scored_bytes": 35965,
+     "nll_nats": 11950.587,
+     "nll_per_token": 1.5173421787709496,
+     "bpb": 0.47938419576288377
+    },
+    "or": {
+     "docs": 7,
+     "scored_tokens": 7674,
+     "scored_bytes": 35648,
+     "nll_nats": 13100.558,
+     "nll_per_token": 1.707135522543654,
+     "bpb": 0.5301871089395825
+    },
+    "as": {
+     "docs": 4,
+     "scored_tokens": 6250,
+     "scored_bytes": 35056,
+     "nll_nats": 11758.05,
+     "nll_per_token": 1.8812879999999998,
+     "bpb": 0.4838909295277406
+    },
+    "math": {
+     "docs": 18,
+     "scored_tokens": 10445,
+     "scored_bytes": 35936,
+     "nll_nats": 15874.0805,
+     "nll_per_token": 1.5197779320248923,
+     "bpb": 0.6372845396266195
+    },
+    "sci": {
+     "docs": 26,
+     "scored_tokens": 7363,
+     "scored_bytes": 35825,
+     "nll_nats": 15602.888,
+     "nll_per_token": 2.119093847616461,
+     "bpb": 0.6283380081268923
+    },
+    "code": {
+     "docs": 40,
+     "scored_tokens": 12284,
+     "scored_bytes": 35816,
+     "nll_nats": 11014.9356,
+     "nll_per_token": 0.8966896450667535,
+     "bpb": 0.4436897745653144
+    }
+   },
+   "all": {
+    "docs": 180,
+    "scored_tokens": 107722,
+    "scored_bytes": 532013,
+    "nll_nats": 187504.5551,
+    "nll_per_token": 1.74063380832142,
+    "bpb_pooled": 0.5084685746153973,
+    "bpb_macro_mean_over_slices": 0.5077956603389785
+   },
+   "bpb_method": "exact: total NLL (nats) / (UTF-8 bytes of scored tokens * ln 2)"
+  }
+ },
+ "written": "2026-11-30T16:06:35.777983+05:30"
+}

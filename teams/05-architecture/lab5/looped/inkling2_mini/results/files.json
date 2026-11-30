@@ -1,0 +1,23 @@
+[
+ {
+  "repo": "ggml-org/Inkling-2-Mini-GGUF",
+  "revision": "0bdc580634ceac4c4d921f452777bf44228de9af",
+  "file": "Inkling-2-Mini-IQ4_NL.gguf",
+  "bytes": 17627940768,
+  "sha256": "cbdf3fa9dc50a4124977980f37da4f1fa764b0cfe800d275cd43d26ce2a81af4"
+ },
+ {
+  "repo": "ggml-org/TML-d24-varloop-research-GGUF",
+  "revision": "7af7f5e17b57395455bd8a37d8cfefa98824ca6e",
+  "file": "TML-d24-varloop-research-IQ4_NL.gguf",
+  "bytes": 17627940800,
+  "sha256": "e9f70a167e54794bebce2d456b2118730b74fa7c35e23cb1abd4378f66b17bb2"
+ },
+ {
+  "repo": "ggml-org/Inkling-2-Mini-GGUF",
+  "revision": "0bdc580634ceac4c4d921f452777bf44228de9af",
+  "file": "Inkling-2-Mini-NVFP4.gguf",
+  "bytes": 17627963488,
+  "sha256": "d4fcaf47c7f3efbbe057bcf2e516076b7a517017308284b2032c92851edfbd37"
+ }
+]

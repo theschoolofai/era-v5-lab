@@ -1,0 +1,90 @@
+unmodified copy, tests looped_arms_check.py, looped_switches_off_check.py, looped_resume_check.py: 30 passed, 3 warnings, 50 subtests passed in 7.67s
+CAUGHT M1: Pass k >= 1 starts from the previous pass's output instead of the prelude's (a classic loop)
+        run: 2 test(s); result: 2 failed in 0.52s
+        failing: EquivalenceTests::test_closed_gates_equal_ar, EquivalenceTests::test_open_gates_match_reference_forward
+CAUGHT M2: Message bank includes the prelude output (keys[len(prelude_keys):])
+        run: 1 test(s); result: 1 failed in 0.48s
+        failing: EquivalenceTests::test_open_gates_match_reference_forward
+CAUGHT M3: Message bank built after the reset to the prelude
+        run: 1 test(s); result: 1 failed in 0.48s
+        failing: EquivalenceTests::test_open_gates_match_reference_forward
+CAUGHT M4: Coda and output mix read pass 0's states instead of the last pass's
+        run: 1 test(s); result: 1 failed in 0.48s
+        failing: EquivalenceTests::test_open_gates_match_reference_forward
+CAUGHT M5: Forget projection left at nn.Linear's init (only the gain is zeroed)
+        run: 1 test(s); result: 1 failed in 0.37s
+        failing: EquivalenceTests::test_closed_gates_equal_ar
+CAUGHT M6: Gate's down projection also zero-initialised (a dead gate)
+        run: 1 test(s); result: 1 failed in 0.69s
+        failing: EquivalenceTests::test_gradient_coverage_at_init_and_after_one_step
+CAUGHT M7: Gate applied after n1 instead of before
+        run: 1 test(s); result: 1 failed in 0.48s
+        failing: EquivalenceTests::test_open_gates_match_reference_forward
+CAUGHT M8: Finished blocks stored raw instead of unit-RMS
+        run: 1 test(s); result: 1 failed in 0.47s
+        failing: EquivalenceTests::test_open_gates_match_reference_forward
+CAUGHT M9: Softmax over channels instead of depth
+        run: 1 test(s); result: 1 failed in 0.47s
+        failing: EquivalenceTests::test_open_gates_match_reference_forward
+CAUGHT M10: Block boundary off by one (index % block == 1)
+        run: 1 test(s); result: 1 failed in 0.47s
+        failing: EquivalenceTests::test_open_gates_match_reference_forward
+CAUGHT M11: Partial block not widened to fp32 at the boundary (p = u)
+        run: 1 test(s); result: 1 failed in 0.35s
+        failing: EquivalenceTests::test_gates_run_in_fp32_under_autocast
+CAUGHT M12a: segments not passed in passes after the first
+        run: 1 test(s); result: 1 failed in 0.49s
+        failing: PackedRowTests::test_packed_rows_do_not_leak_across_documents
+CAUGHT M12b: segments not passed to the coda
+        run: 1 test(s); result: 1 failed in 0.49s
+        failing: PackedRowTests::test_packed_rows_do_not_leak_across_documents
+CAUGHT M13: Router bias updated once per pass instead of once per step
+        run: 1 test(s); result: 1 failed in 0.35s
+        failing: TelemetryTests::test_router_bias_counts_every_pass_and_updates_once
+CAUGHT M14: Pooled expert load reset on every call instead of added to
+        run: 1 test(s); result: 1 failed in 0.35s
+        failing: TelemetryTests::test_expert_load_pooled_equals_sum_over_passes
+CAUGHT M15: Loop gates created before the blocks (shifts the random numbers)
+        run: 1 test(s); result: 1 failed in 0.36s
+        failing: EquivalenceTests::test_base_weights_equal_r_at_the_same_seed
+CAUGHT M16: out_res_query created even with the switches off
+        run: 2 test(s); result: 6 failed in 1.92s
+        failing: ConfigTests::test_parameter_counts_per_arm, SwitchesOffTests::test_switches_off_match_main_bit_for_bit
+CAUGHT M17a: SM scale applied only on the second visit
+        run: 1 test(s); result: 1 failed in 0.36s
+        failing: EquivalenceTests::test_repeat_unrolls_to_a_deeper_r
+CAUGHT M17b: SM scale 1/P not applied
+        run: 1 test(s); result: 1 failed in 0.36s
+        failing: EquivalenceTests::test_repeat_unrolls_to_a_deeper_r
+CAUGHT M18: Message queries stored as one [n_core, 4, C] tensor
+        run: 1 test(s); result: 1 failed in 0.64s
+        failing: ConfigTests::test_new_parameters_routed_by_shape
+CAUGHT M19: The early-exit probe runs in train mode (counts router load)
+        run: 1 test(s); result: 1 failed in 0.38s
+        failing: TelemetryTests::test_loop_stats_and_probe_leave_training_state_alone
+CAUGHT M20: The passes override is ignored
+        run: 2 test(s); result: 1 failed, 1 passed in 0.51s
+        failing: ConfigTests::test_layer_applications_per_arm
+CAUGHT M21: layer_loop with aux_loss_weight not refused
+        run: 1 test(s); result: 3 failed, 1 passed, 27 subtests passed in 0.42s
+        failing: ConfigTests::test_validation_messages
+CAUGHT M22: A one-block core accepted
+        run: 1 test(s); result: 1 failed, 1 passed, 29 subtests passed in 0.41s
+        failing: ConfigTests::test_validation_messages
+CAUGHT M23: layer_loop missing from the lead-model allow-list copy (the arm silently loses its loop)
+        run: 1 test(s); result: 1 failed in 0.36s
+        failing: ConfigTests::test_loop_arm_files_resolve_and_validate
+CAUGHT M24: The trainer never starts the loop telemetry
+        run: 1 test(s); result: 4 failed, 1 passed, 1 subtests passed in 0.98s
+        failing: TelemetryTests::test_trainer_smoke_rows_per_arm
+CAUGHT M25: The trainer never logs the early-exit probe
+        run: 1 test(s); result: 3 failed, 1 passed, 2 subtests passed in 0.99s
+        failing: TelemetryTests::test_trainer_smoke_rows_per_arm
+CAUGHT M26: GQA ignores the separate K and V inputs of the looped passes
+        run: 1 test(s); result: 1 failed in 0.35s
+        failing: EquivalenceTests::test_gqa_takes_separate_k_and_v_inputs
+CAUGHT M27: Unknown layer_loop keys accepted (exact-key rule dropped)
+        run: 1 test(s); result: 2 failed, 1 passed, 28 subtests passed in 0.42s
+        failing: ConfigTests::test_validation_messages
+unmodified copy again after the last restore: 30 passed, 3 warnings, 50 subtests passed in 7.72s
+29/29 planted bugs caught

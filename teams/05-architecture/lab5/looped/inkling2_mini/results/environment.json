@@ -1,0 +1,33 @@
+{
+ "machine": {
+  "chip": "Apple M6",
+  "ncpu": 12,
+  "mem_bytes": 34359738368,
+  "os": "27.2.1",
+  "darwin": "27.2.0",
+  "power": "AC"
+ },
+ "llama_cpp": {
+  "path": "<llama.cpp checkout>",
+  "commit": "aa631e031e8043809cc9e79ad0a1488dcd80c4db",
+  "cmake": "cmake -B build -DGGML_METAL=ON -DCMAKE_BUILD_TYPE=Release ; cmake --build build -j 10 --target llama-perplexity llama-bench llama-server llama-cli llama-gguf llama-speculative-simple llama-completion llama-tokenize",
+  "cmake_cache": {
+   "CMAKE_BUILD_TYPE": "Release",
+   "GGML_METAL": "ON",
+   "GGML_BLAS": "ON",
+   "GGML_METAL_EMBED_LIBRARY": "ON",
+   "GGML_NATIVE": "ON",
+   "CMAKE_C_COMPILER": "/usr/bin/cc"
+  },
+  "cmake_version": "cmake version 4.4.5",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "url": "https://github.com/ggml-org/llama.cpp"
+ },
+ "custom_tools": "tools/nll.cpp (also built with precision 17 for the V1 and N1 runs) and tools/bench.cpp, compiled with: clang++ -O2 -std=c++17 X.cpp -I<llama>/include -I<llama>/ggml/include -L<llama>/build/bin -lllama -lggml -lggml-base -Wl,-rpath,<llama>/build/bin",
+ "gpu_wall_minutes": {
+  "a1_main": 56.7,
+  "a2": 3.5,
+  "a3": 9.2
+ },
+ "date": "2026-11-30T16:25:06.281712+05:30"
+}

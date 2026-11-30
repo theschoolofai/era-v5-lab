@@ -1,0 +1,1016 @@
+{
+ "a1": {
+  "en": {
+   "1": {
+    "nll_per_token": 3.0332935434552506,
+    "bpb": 1.0379973094911021
+   },
+   "2": {
+    "nll_per_token": 2.80678560508056,
+    "bpb": 0.9604859749489515
+   },
+   "3": {
+    "nll_per_token": 2.4098404092673174,
+    "bpb": 0.8246507716074971
+   },
+   "4": {
+    "nll_per_token": 2.682545924967658,
+    "bpb": 0.917970981974573
+   },
+   "5": {
+    "nll_per_token": 2.603703869222627,
+    "bpb": 0.8909911197997874
+   },
+   "6": {
+    "nll_per_token": 2.446493943314125,
+    "bpb": 0.8371936624220102
+   }
+  },
+  "hi": {
+   "1": {
+    "nll_per_token": 2.864336707746479,
+    "bpb": 0.532075137249219
+   },
+   "2": {
+    "nll_per_token": 2.6798657570422533,
+    "bpb": 0.49780807425030693
+   },
+   "3": {
+    "nll_per_token": 1.917982394366197,
+    "bpb": 0.35628169794565395
+   },
+   "4": {
+    "nll_per_token": 2.277194322183098,
+    "bpb": 0.42300839780528887
+   },
+   "5": {
+    "nll_per_token": 2.177138644366197,
+    "bpb": 0.40442219655212835
+   },
+   "6": {
+    "nll_per_token": 1.9654368397887323,
+    "bpb": 0.36509676863653856
+   }
+  },
+  "bn": {
+   "1": {
+    "nll_per_token": 2.819451030380285,
+    "bpb": 0.551891817942575
+   },
+   "2": {
+    "nll_per_token": 2.6277117059698325,
+    "bpb": 0.5143599143273905
+   },
+   "3": {
+    "nll_per_token": 1.8559549606968344,
+    "bpb": 0.36329283475455915
+   },
+   "4": {
+    "nll_per_token": 2.2141533885702147,
+    "bpb": 0.43340817969692136
+   },
+   "5": {
+    "nll_per_token": 2.144895262375186,
+    "bpb": 0.4198512876774437
+   },
+   "6": {
+    "nll_per_token": 1.923007435734013,
+    "bpb": 0.37641798285859496
+   }
+  },
+  "ta": {
+   "1": {
+    "nll_per_token": 3.044632593821273,
+    "bpb": 0.60481666740541
+   },
+   "2": {
+    "nll_per_token": 2.8495394982376117,
+    "bpb": 0.5660613981672847
+   },
+   "3": {
+    "nll_per_token": 2.0560385652083766,
+    "bpb": 0.408432332883095
+   },
+   "4": {
+    "nll_per_token": 2.4278886585112995,
+    "bpb": 0.4823004030936929
+   },
+   "5": {
+    "nll_per_token": 2.3278106987352274,
+    "bpb": 0.46241990314918957
+   },
+   "6": {
+    "nll_per_token": 2.113483101803857,
+    "bpb": 0.4198436976746413
+   }
+  },
+  "te": {
+   "1": {
+    "nll_per_token": 2.760839002267574,
+    "bpb": 0.6842522859253056
+   },
+   "2": {
+    "nll_per_token": 2.560229996760609,
+    "bpb": 0.6345329178337216
+   },
+   "3": {
+    "nll_per_token": 1.7695092322643344,
+    "bpb": 0.4385589801318869
+   },
+   "4": {
+    "nll_per_token": 2.075106899902818,
+    "bpb": 0.5142989644204775
+   },
+   "5": {
+    "nll_per_token": 2.054446064139942,
+    "bpb": 0.5091783383759076
+   },
+   "6": {
+    "nll_per_token": 1.8261969549724653,
+    "bpb": 0.4526085874487496
+   }
+  },
+  "kn": {
+   "1": {
+    "nll_per_token": 2.617903004176209,
+    "bpb": 0.8116571976755946
+   },
+   "2": {
+    "nll_per_token": 2.5209000404149267,
+    "bpb": 0.781582304294476
+   },
+   "3": {
+    "nll_per_token": 1.7460994207193856,
+    "bpb": 0.541362365382993
+   },
+   "4": {
+    "nll_per_token": 2.024178095109794,
+    "bpb": 0.6275781484845853
+   },
+   "5": {
+    "nll_per_token": 1.9742997440387984,
+    "bpb": 0.6121138159289553
+   },
+   "6": {
+    "nll_per_token": 1.7892144685437155,
+    "bpb": 0.5547297968114758
+   }
+  },
+  "ml": {
+   "1": {
+    "nll_per_token": 2.4653876784372657,
+    "bpb": 0.6787440830875886
+   },
+   "2": {
+    "nll_per_token": 2.3259104432757325,
+    "bpb": 0.6403447072331127
+   },
+   "3": {
+    "nll_per_token": 1.4655648384673179,
+    "bpb": 0.4034835864521913
+   },
+   "4": {
+    "nll_per_token": 1.8100504883546207,
+    "bpb": 0.4983236793976542
+   },
+   "5": {
+    "nll_per_token": 1.6532919609316303,
+    "bpb": 0.45516660357851924
+   },
+   "6": {
+    "nll_per_token": 1.5101570247933886,
+    "bpb": 0.4157602287366797
+   }
+  },
+  "mr": {
+   "1": {
+    "nll_per_token": 3.516348173515981,
+    "bpb": 0.7488985222524657
+   },
+   "2": {
+    "nll_per_token": 3.3204826864535772,
+    "bpb": 0.7071838323005246
+   },
+   "3": {
+    "nll_per_token": 2.1581369863013697,
+    "bpb": 0.45963184534238793
+   },
+   "4": {
+    "nll_per_token": 2.6499100076103503,
+    "bpb": 0.5643678017291175
+   },
+   "5": {
+    "nll_per_token": 2.4933940258751903,
+    "bpb": 0.5310336204574282
+   },
+   "6": {
+    "nll_per_token": 2.2255546042617964,
+    "bpb": 0.47399019439456985
+   }
+  },
+  "gu": {
+   "1": {
+    "nll_per_token": 2.5863202065848934,
+    "bpb": 0.8038356790853903
+   },
+   "2": {
+    "nll_per_token": 2.409044544867657,
+    "bpb": 0.7487378990197304
+   },
+   "3": {
+    "nll_per_token": 1.6047882504841833,
+    "bpb": 0.4987727543680955
+   },
+   "4": {
+    "nll_per_token": 2.0122028405422854,
+    "bpb": 0.6253983681783399
+   },
+   "5": {
+    "nll_per_token": 1.865866236281472,
+    "bpb": 0.5799165352012987
+   },
+   "6": {
+    "nll_per_token": 1.6683226597805034,
+    "bpb": 0.5185194295523851
+   }
+  },
+  "pa": {
+   "1": {
+    "nll_per_token": 2.42440033011681,
+    "bpb": 0.7659572235721523
+   },
+   "2": {
+    "nll_per_token": 2.270150330116811,
+    "bpb": 0.7172239759033106
+   },
+   "3": {
+    "nll_per_token": 1.4546154139156933,
+    "bpb": 0.4595665039174613
+   },
+   "4": {
+    "nll_per_token": 1.8964973336719146,
+    "bpb": 0.5991732529344029
+   },
+   "5": {
+    "nll_per_token": 1.681300787201625,
+    "bpb": 0.5311847498769244
+   },
+   "6": {
+    "nll_per_token": 1.5173421787709496,
+    "bpb": 0.47938419576288377
+   }
+  },
+  "or": {
+   "1": {
+    "nll_per_token": 2.6083471462079753,
+    "bpb": 0.8100774743989042
+   },
+   "2": {
+    "nll_per_token": 2.6086952045869163,
+    "bpb": 0.8101855713034769
+   },
+   "3": {
+    "nll_per_token": 1.6546309616888195,
+    "bpb": 0.5138807050494629
+   },
+   "4": {
+    "nll_per_token": 2.0131536356528534,
+    "bpb": 0.6252275181689346
+   },
+   "5": {
+    "nll_per_token": 1.9445271045087307,
+    "bpb": 0.6039140947978124
+   },
+   "6": {
+    "nll_per_token": 1.707135522543654,
+    "bpb": 0.5301871089395825
+   }
+  },
+  "as": {
+   "1": {
+    "nll_per_token": 3.0512496000000002,
+    "bpb": 0.7848197645257647
+   },
+   "2": {
+    "nll_per_token": 2.8967872,
+    "bpb": 0.7450900929852639
+   },
+   "3": {
+    "nll_per_token": 1.8290384000000002,
+    "bpb": 0.47045167540426114
+   },
+   "4": {
+    "nll_per_token": 2.2819263999999997,
+    "bpb": 0.5869401637654048
+   },
+   "5": {
+    "nll_per_token": 2.2411488,
+    "bpb": 0.5764516522945878
+   },
+   "6": {
+    "nll_per_token": 1.8812879999999998,
+    "bpb": 0.4838909295277406
+   }
+  },
+  "math": {
+   "1": {
+    "nll_per_token": 2.090403733843944,
+    "bpb": 0.8765635775363295
+   },
+   "2": {
+    "nll_per_token": 1.9164177884155096,
+    "bpb": 0.8036065021653694
+   },
+   "3": {
+    "nll_per_token": 1.4364215797032074,
+    "bpb": 0.6023309365410016
+   },
+   "4": {
+    "nll_per_token": 1.7124472187649593,
+    "bpb": 0.7180760520660314
+   },
+   "5": {
+    "nll_per_token": 1.6001493154619435,
+    "bpb": 0.670986463449525
+   },
+   "6": {
+    "nll_per_token": 1.5197779320248923,
+    "bpb": 0.6372845396266195
+   }
+  },
+  "sci": {
+   "1": {
+    "nll_per_token": 2.713385848159717,
+    "bpb": 0.8045530692423362
+   },
+   "2": {
+    "nll_per_token": 2.4764070351758787,
+    "bpb": 0.7342858673031559
+   },
+   "3": {
+    "nll_per_token": 2.081481189732446,
+    "bpb": 0.6171853814691428
+   },
+   "4": {
+    "nll_per_token": 2.3612296618226267,
+    "bpb": 0.700134325862237
+   },
+   "5": {
+    "nll_per_token": 2.2847488795327986,
+    "bpb": 0.6774568109149732
+   },
+   "6": {
+    "nll_per_token": 2.1190938476164605,
+    "bpb": 0.6283380081268922
+   }
+  },
+  "code": {
+   "1": {
+    "nll_per_token": 1.457920351676978,
+    "bpb": 0.7213915714634876
+   },
+   "2": {
+    "nll_per_token": 1.3921505210029306,
+    "bpb": 0.6888480916703261
+   },
+   "3": {
+    "nll_per_token": 0.8845412976229241,
+    "bpb": 0.4376786674131931
+   },
+   "4": {
+    "nll_per_token": 1.1102538423966133,
+    "bpb": 0.5493631824047165
+   },
+   "5": {
+    "nll_per_token": 1.0952881553239988,
+    "bpb": 0.5419580312914023
+   },
+   "6": {
+    "nll_per_token": 0.8966896450667535,
+    "bpb": 0.4436897745653144
+   }
+  },
+  "ALL(pooled)": {
+   "1": {
+    "nll_per_token": 2.562751049924806,
+    "bpb": 0.7486229252929442
+   },
+   "2": {
+    "nll_per_token": 2.410092783275468,
+    "bpb": 0.7040288637072389
+   },
+   "3": {
+    "nll_per_token": 1.6900078507640037,
+    "bpb": 0.4936798761799791
+   },
+   "4": {
+    "nll_per_token": 2.0259825420991073,
+    "bpb": 0.5918237658328812
+   },
+   "5": {
+    "nll_per_token": 1.9347561714413029,
+    "bpb": 0.5651750000591992
+   },
+   "6": {
+    "nll_per_token": 1.74063380832142,
+    "bpb": 0.5084685746153973
+   }
+  },
+  "ALL(mean of slices)": {
+   "1": {
+    "nll_per_token": 2.6702812633593758,
+    "bpb": 0.7478354253902416
+   },
+   "2": {
+    "nll_per_token": 2.510738557160054,
+    "bpb": 0.7033558082470935
+   },
+   "3": {
+    "nll_per_token": 1.7549762600292274,
+    "bpb": 0.4930374025775255
+   },
+   "4": {
+    "nll_per_token": 2.1032492478707403,
+    "bpb": 0.5910379613321586
+   },
+   "5": {
+    "nll_per_token": 2.0094673031996915,
+    "bpb": 0.5644696815563923
+   },
+   "6": {
+    "nll_per_token": 1.8072796106010205,
+    "bpb": 0.5077956603389785
+   }
+  }
+ },
+ "bootstrap": {
+  "1": {
+   "pooled_point": 0.7486229252929442,
+   "pooled": [
+    0.7246947996771501,
+    0.7708380319525727
+   ],
+   "macro_point": 0.7478354253902416,
+   "macro": [
+    0.7305470747739944,
+    0.7629598790310365
+   ],
+   "diff_vs_3_point": 0.25494304911296506,
+   "diff_vs_3": [
+    0.24649706141211472,
+    0.2629582080230737
+   ]
+  },
+  "2": {
+   "pooled_point": 0.7040288637072389,
+   "pooled": [
+    0.6794223479026077,
+    0.7258259145841749
+   ],
+   "macro_point": 0.7033558082470935,
+   "macro": [
+    0.6843375593897391,
+    0.71875922200377
+   ],
+   "diff_vs_3_point": 0.21034898752725983,
+   "diff_vs_3": [
+    0.20041634522464316,
+    0.21977374286487028
+   ]
+  },
+  "3": {
+   "pooled_point": 0.4936798761799791,
+   "pooled": [
+    0.47442389890054787,
+    0.51246947773865
+   ],
+   "macro_point": 0.4930374025775255,
+   "macro": [
+    0.4764965907518698,
+    0.5072915660378509
+   ],
+   "diff_vs_3_point": 0.0,
+   "diff_vs_3": [
+    0.0,
+    0.0
+   ]
+  },
+  "4": {
+   "pooled_point": 0.5918237658328812,
+   "pooled": [
+    0.5706468538838584,
+    0.6122101678949287
+   ],
+   "macro_point": 0.5910379613321586,
+   "macro": [
+    0.5743281602212937,
+    0.6054363138137555
+   ],
+   "diff_vs_3_point": 0.0981438896529021,
+   "diff_vs_3": [
+    0.09384910595051874,
+    0.10246227994981037
+   ]
+  },
+  "5": {
+   "pooled_point": 0.5651750000591992,
+   "pooled": [
+    0.5436070570992916,
+    0.5855865267545403
+   ],
+   "macro_point": 0.5644696815563923,
+   "macro": [
+    0.5456024175304466,
+    0.5790596957672406
+   ],
+   "diff_vs_3_point": 0.07149512387922008,
+   "diff_vs_3": [
+    0.0667588509141275,
+    0.07605512405672629
+   ]
+  },
+  "6": {
+   "pooled_point": 0.5084685746153973,
+   "pooled": [
+    0.4889658513234028,
+    0.5277489156768964
+   ],
+   "macro_point": 0.5077956603389785,
+   "macro": [
+    0.49090914608462377,
+    0.5230438516971136
+   ],
+   "diff_vs_3_point": 0.01478869843541819,
+   "diff_vs_3": [
+    0.013421934824112147,
+    0.01620658523801512
+   ]
+  }
+ },
+ "a2": {
+  "1": {
+   "cmd": [
+    "/usr/bin/time",
+    "-l",
+    "<work dir>/bin/bench",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--text",
+    "<work dir>/a2_prompt.txt",
+    "-r",
+    "3",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:1",
+    "--override-kv",
+    "inkling2_loop.loop.varying=bool:true"
+   ],
+   "rc": 0,
+   "wall_s": 16.3,
+   "reps": [
+    {
+     "rep": 0,
+     "pp_tokens": 512,
+     "pp_s": 0.7641,
+     "pp_tps": 670.098,
+     "tg_tokens": 128,
+     "tg_s": 2.9476,
+     "tg_tps": 43.426
+    },
+    {
+     "rep": 1,
+     "pp_tokens": 512,
+     "pp_s": 0.7485,
+     "pp_tps": 684.013,
+     "tg_tokens": 128,
+     "tg_s": 3.1043,
+     "tg_tps": 41.233
+    },
+    {
+     "rep": 2,
+     "pp_tokens": 512,
+     "pp_s": 0.8058,
+     "pp_tps": 635.397,
+     "tg_tokens": 128,
+     "tg_s": 3.1125,
+     "tg_tps": 41.124
+    }
+   ],
+   "load_s": 0.85,
+   "pp_tps_mean": 663.1693333333334,
+   "tg_tps_mean": 41.92766666666667,
+   "buffer_lines": [
+    "llama_prepare_model_devices: using device MTL0 (Apple M6) (unknown id) - 25558 MiB free",
+    "load_tensors:   CPU_Mapped model buffer size =   469.31 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size =   469.33 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size = 15861.25 MiB",
+    "llama_context:        CPU  output buffer size =     0.76 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =    12.00 MiB",
+    "llama_kv_cache: size =   12.00 MiB (   768 cells,   4 layers,  1/1 seqs), K (f16):    6.00 MiB, V (f16):    6.00 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =    60.00 MiB",
+    "llama_kv_cache: size =   60.00 MiB (   768 cells,  20 layers,  1/1 seqs), K (f16):   30.00 MiB, V (f16):   30.00 MiB",
+    "llama_memory_recurrent:       MTL0 RS buffer size =     1.83 MiB",
+    "llama_memory_recurrent: size =    1.83 MiB (     1 cells,  24 layers,  1 seqs  0 rs_seq), R (f32):    1.83 MiB, S (f32):    0.00 MiB, P (f32):    0.00 MiB",
+    "sched_reserve:       MTL0 compute buffer size =   787.86 MiB",
+    "sched_reserve:        CPU compute buffer size =    15.02 MiB",
+    "~llama_context:       MTL0 compute buffer size is 787.8633 MiB, matches expectation of 787.8633 MiB",
+    "~llama_context:        CPU compute buffer size is  15.0215 MiB, matches expectation of  15.0215 MiB",
+    "~llama_context:        CPU compute buffer size is   0.0000 MiB, matches expectation of   0.0000 MiB"
+   ],
+   "max_rss_bytes": 17893605376,
+   "peak_footprint_bytes": 314242464,
+   "weights_metal_mib": 16330.58,
+   "weights_cpu_mib": 469.31,
+   "kv_metal_mib": 72.0,
+   "recurrent_state_mib": 1.83,
+   "compute_metal_mib": 787.86,
+   "compute_cpu_mib": 15.02,
+   "kv_cells": null,
+   "layer_visits": 24
+  },
+  "2": {
+   "cmd": [
+    "/usr/bin/time",
+    "-l",
+    "<work dir>/bin/bench",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--text",
+    "<work dir>/a2_prompt.txt",
+    "-r",
+    "3",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:2"
+   ],
+   "rc": 0,
+   "wall_s": 23.4,
+   "reps": [
+    {
+     "rep": 0,
+     "pp_tokens": 512,
+     "pp_s": 1.182,
+     "pp_tps": 433.18,
+     "tg_tokens": 128,
+     "tg_s": 4.3306,
+     "tg_tps": 29.557
+    },
+    {
+     "rep": 1,
+     "pp_tokens": 512,
+     "pp_s": 1.1856,
+     "pp_tps": 431.847,
+     "tg_tokens": 128,
+     "tg_s": 4.31,
+     "tg_tps": 29.699
+    },
+    {
+     "rep": 2,
+     "pp_tokens": 512,
+     "pp_s": 1.1873,
+     "pp_tps": 431.227,
+     "tg_tokens": 128,
+     "tg_s": 4.3113,
+     "tg_tps": 29.689
+    }
+   ],
+   "load_s": 0.93,
+   "pp_tps_mean": 432.08466666666664,
+   "tg_tps_mean": 29.64833333333333,
+   "buffer_lines": [
+    "llama_prepare_model_devices: using device MTL0 (Apple M6) (unknown id) - 25558 MiB free",
+    "load_tensors:   CPU_Mapped model buffer size =   469.31 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size =   469.33 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size = 15861.25 MiB",
+    "llama_context:        CPU  output buffer size =     0.76 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =    18.00 MiB",
+    "llama_kv_cache: size =   18.00 MiB (   768 cells,   6 layers,  1/1 seqs), K (f16):    9.00 MiB, V (f16):    9.00 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =    90.00 MiB",
+    "llama_kv_cache: size =   90.00 MiB (   768 cells,  30 layers,  1/1 seqs), K (f16):   45.00 MiB, V (f16):   45.00 MiB",
+    "llama_memory_recurrent:       MTL0 RS buffer size =     2.74 MiB",
+    "llama_memory_recurrent: size =    2.74 MiB (     1 cells,  36 layers,  1 seqs  0 rs_seq), R (f32):    2.74 MiB, S (f32):    0.00 MiB, P (f32):    0.00 MiB",
+    "sched_reserve:       MTL0 compute buffer size =   787.86 MiB",
+    "sched_reserve:        CPU compute buffer size =    15.02 MiB",
+    "~llama_context:       MTL0 compute buffer size is 787.8633 MiB, matches expectation of 787.8633 MiB",
+    "~llama_context:        CPU compute buffer size is  15.0215 MiB, matches expectation of  15.0215 MiB",
+    "~llama_context:        CPU compute buffer size is   0.0000 MiB, matches expectation of   0.0000 MiB"
+   ],
+   "max_rss_bytes": 17942839296,
+   "peak_footprint_bytes": 365082088,
+   "weights_metal_mib": 16330.58,
+   "weights_cpu_mib": 469.31,
+   "kv_metal_mib": 108.0,
+   "recurrent_state_mib": 2.74,
+   "compute_metal_mib": 787.86,
+   "compute_cpu_mib": 15.02,
+   "kv_cells": null,
+   "layer_visits": 36
+  },
+  "3": {
+   "cmd": [
+    "/usr/bin/time",
+    "-l",
+    "<work dir>/bin/bench",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--text",
+    "<work dir>/a2_prompt.txt",
+    "-r",
+    "3",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:3"
+   ],
+   "rc": 0,
+   "wall_s": 32.2,
+   "reps": [
+    {
+     "rep": 0,
+     "pp_tokens": 512,
+     "pp_s": 1.6499,
+     "pp_tps": 310.315,
+     "tg_tokens": 128,
+     "tg_s": 5.85,
+     "tg_tps": 21.88
+    },
+    {
+     "rep": 1,
+     "pp_tokens": 512,
+     "pp_s": 1.7919,
+     "pp_tps": 285.729,
+     "tg_tokens": 128,
+     "tg_s": 5.9506,
+     "tg_tps": 21.51
+    },
+    {
+     "rep": 2,
+     "pp_tokens": 512,
+     "pp_s": 1.6447,
+     "pp_tps": 311.3,
+     "tg_tokens": 128,
+     "tg_s": 5.7076,
+     "tg_tps": 22.426
+    }
+   ],
+   "load_s": 1.16,
+   "pp_tps_mean": 302.44800000000004,
+   "tg_tps_mean": 21.938666666666666,
+   "buffer_lines": [
+    "llama_prepare_model_devices: using device MTL0 (Apple M6) (unknown id) - 25558 MiB free",
+    "load_tensors:   CPU_Mapped model buffer size =   469.31 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size =   469.33 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size = 15861.25 MiB",
+    "llama_context:        CPU  output buffer size =     0.76 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =    24.00 MiB",
+    "llama_kv_cache: size =   24.00 MiB (   768 cells,   8 layers,  1/1 seqs), K (f16):   12.00 MiB, V (f16):   12.00 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =   120.00 MiB",
+    "llama_kv_cache: size =  120.00 MiB (   768 cells,  40 layers,  1/1 seqs), K (f16):   60.00 MiB, V (f16):   60.00 MiB",
+    "llama_memory_recurrent:       MTL0 RS buffer size =     3.66 MiB",
+    "llama_memory_recurrent: size =    3.66 MiB (     1 cells,  48 layers,  1 seqs  0 rs_seq), R (f32):    3.66 MiB, S (f32):    0.00 MiB, P (f32):    0.00 MiB",
+    "sched_reserve:       MTL0 compute buffer size =   787.86 MiB",
+    "sched_reserve:        CPU compute buffer size =    15.02 MiB",
+    "~llama_context:       MTL0 compute buffer size is 787.8633 MiB, matches expectation of 787.8633 MiB",
+    "~llama_context:        CPU compute buffer size is  15.0215 MiB, matches expectation of  15.0215 MiB",
+    "~llama_context:        CPU compute buffer size is   0.0000 MiB, matches expectation of   0.0000 MiB"
+   ],
+   "max_rss_bytes": 17990467584,
+   "peak_footprint_bytes": 418412080,
+   "weights_metal_mib": 16330.58,
+   "weights_cpu_mib": 469.31,
+   "kv_metal_mib": 144.0,
+   "recurrent_state_mib": 3.66,
+   "compute_metal_mib": 787.86,
+   "compute_cpu_mib": 15.02,
+   "kv_cells": null,
+   "layer_visits": 48
+  },
+  "4": {
+   "cmd": [
+    "/usr/bin/time",
+    "-l",
+    "<work dir>/bin/bench",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--text",
+    "<work dir>/a2_prompt.txt",
+    "-r",
+    "3",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:4"
+   ],
+   "rc": 0,
+   "wall_s": 38.8,
+   "reps": [
+    {
+     "rep": 0,
+     "pp_tokens": 512,
+     "pp_s": 2.0835,
+     "pp_tps": 245.738,
+     "tg_tokens": 128,
+     "tg_s": 7.1015,
+     "tg_tps": 18.024
+    },
+    {
+     "rep": 1,
+     "pp_tokens": 512,
+     "pp_s": 2.4399,
+     "pp_tps": 209.847,
+     "tg_tokens": 128,
+     "tg_s": 7.4471,
+     "tg_tps": 17.188
+    },
+    {
+     "rep": 2,
+     "pp_tokens": 512,
+     "pp_s": 2.1691,
+     "pp_tps": 236.044,
+     "tg_tokens": 128,
+     "tg_s": 7.2444,
+     "tg_tps": 17.669
+    }
+   ],
+   "load_s": 0.87,
+   "pp_tps_mean": 230.543,
+   "tg_tps_mean": 17.627,
+   "buffer_lines": [
+    "llama_prepare_model_devices: using device MTL0 (Apple M6) (unknown id) - 25558 MiB free",
+    "load_tensors:   CPU_Mapped model buffer size =   469.31 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size =   469.33 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size = 15861.25 MiB",
+    "llama_context:        CPU  output buffer size =     0.76 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =    30.00 MiB",
+    "llama_kv_cache: size =   30.00 MiB (   768 cells,  10 layers,  1/1 seqs), K (f16):   15.00 MiB, V (f16):   15.00 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =   150.00 MiB",
+    "llama_kv_cache: size =  150.00 MiB (   768 cells,  50 layers,  1/1 seqs), K (f16):   75.00 MiB, V (f16):   75.00 MiB",
+    "llama_memory_recurrent:       MTL0 RS buffer size =     4.57 MiB",
+    "llama_memory_recurrent: size =    4.57 MiB (     1 cells,  60 layers,  1 seqs  0 rs_seq), R (f32):    4.57 MiB, S (f32):    0.00 MiB, P (f32):    0.00 MiB",
+    "sched_reserve:       MTL0 compute buffer size =   787.86 MiB",
+    "sched_reserve:        CPU compute buffer size =    15.02 MiB",
+    "~llama_context:       MTL0 compute buffer size is 787.8633 MiB, matches expectation of 787.8633 MiB",
+    "~llama_context:        CPU compute buffer size is  15.0215 MiB, matches expectation of  15.0215 MiB",
+    "~llama_context:        CPU compute buffer size is   0.0000 MiB, matches expectation of   0.0000 MiB"
+   ],
+   "max_rss_bytes": 18047123456,
+   "peak_footprint_bytes": 477214304,
+   "weights_metal_mib": 16330.58,
+   "weights_cpu_mib": 469.31,
+   "kv_metal_mib": 180.0,
+   "recurrent_state_mib": 4.57,
+   "compute_metal_mib": 787.86,
+   "compute_cpu_mib": 15.02,
+   "kv_cells": null,
+   "layer_visits": 60
+  },
+  "5": {
+   "cmd": [
+    "/usr/bin/time",
+    "-l",
+    "<work dir>/bin/bench",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--text",
+    "<work dir>/a2_prompt.txt",
+    "-r",
+    "3",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:5"
+   ],
+   "rc": 0,
+   "wall_s": 46.0,
+   "reps": [
+    {
+     "rep": 0,
+     "pp_tokens": 512,
+     "pp_s": 2.5376,
+     "pp_tps": 201.765,
+     "tg_tokens": 128,
+     "tg_s": 8.5948,
+     "tg_tps": 14.893
+    },
+    {
+     "rep": 1,
+     "pp_tokens": 512,
+     "pp_s": 2.5633,
+     "pp_tps": 199.743,
+     "tg_tokens": 128,
+     "tg_s": 8.6086,
+     "tg_tps": 14.869
+    },
+    {
+     "rep": 2,
+     "pp_tokens": 512,
+     "pp_s": 2.5331,
+     "pp_tps": 202.127,
+     "tg_tokens": 128,
+     "tg_s": 8.616,
+     "tg_tps": 14.856
+    }
+   ],
+   "load_s": 1.1,
+   "pp_tps_mean": 201.21166666666667,
+   "tg_tps_mean": 14.872666666666667,
+   "buffer_lines": [
+    "llama_prepare_model_devices: using device MTL0 (Apple M6) (unknown id) - 25558 MiB free",
+    "load_tensors:   CPU_Mapped model buffer size =   469.31 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size =   469.33 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size = 15861.25 MiB",
+    "llama_context:        CPU  output buffer size =     0.76 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =    36.00 MiB",
+    "llama_kv_cache: size =   36.00 MiB (   768 cells,  12 layers,  1/1 seqs), K (f16):   18.00 MiB, V (f16):   18.00 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =   180.00 MiB",
+    "llama_kv_cache: size =  180.00 MiB (   768 cells,  60 layers,  1/1 seqs), K (f16):   90.00 MiB, V (f16):   90.00 MiB",
+    "llama_memory_recurrent:       MTL0 RS buffer size =     5.48 MiB",
+    "llama_memory_recurrent: size =    5.48 MiB (     1 cells,  72 layers,  1 seqs  0 rs_seq), R (f32):    5.48 MiB, S (f32):    0.00 MiB, P (f32):    0.00 MiB",
+    "sched_reserve:       MTL0 compute buffer size =   787.86 MiB",
+    "sched_reserve:        CPU compute buffer size =    15.02 MiB",
+    "~llama_context:       MTL0 compute buffer size is 787.8633 MiB, matches expectation of 787.8633 MiB",
+    "~llama_context:        CPU compute buffer size is  15.0215 MiB, matches expectation of  15.0215 MiB",
+    "~llama_context:        CPU compute buffer size is   0.0000 MiB, matches expectation of   0.0000 MiB"
+   ],
+   "max_rss_bytes": 18110382080,
+   "peak_footprint_bytes": 528283232,
+   "weights_metal_mib": 16330.58,
+   "weights_cpu_mib": 469.31,
+   "kv_metal_mib": 216.0,
+   "recurrent_state_mib": 5.48,
+   "compute_metal_mib": 787.86,
+   "compute_cpu_mib": 15.02,
+   "kv_cells": null,
+   "layer_visits": 72
+  },
+  "6": {
+   "cmd": [
+    "/usr/bin/time",
+    "-l",
+    "<work dir>/bin/bench",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--text",
+    "<work dir>/a2_prompt.txt",
+    "-r",
+    "3",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:6"
+   ],
+   "rc": 0,
+   "wall_s": 53.6,
+   "reps": [
+    {
+     "rep": 0,
+     "pp_tokens": 512,
+     "pp_s": 3.0002,
+     "pp_tps": 170.654,
+     "tg_tokens": 128,
+     "tg_s": 10.0953,
+     "tg_tps": 12.679
+    },
+    {
+     "rep": 1,
+     "pp_tokens": 512,
+     "pp_s": 3.0347,
+     "pp_tps": 168.713,
+     "tg_tokens": 128,
+     "tg_s": 10.0766,
+     "tg_tps": 12.703
+    },
+    {
+     "rep": 2,
+     "pp_tokens": 512,
+     "pp_s": 3.0394,
+     "pp_tps": 168.452,
+     "tg_tokens": 128,
+     "tg_s": 10.1028,
+     "tg_tps": 12.67
+    }
+   ],
+   "load_s": 0.91,
+   "pp_tps_mean": 169.273,
+   "tg_tps_mean": 12.684,
+   "buffer_lines": [
+    "llama_prepare_model_devices: using device MTL0 (Apple M6) (unknown id) - 25558 MiB free",
+    "load_tensors:   CPU_Mapped model buffer size =   469.31 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size =   469.33 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size = 15861.25 MiB",
+    "llama_context:        CPU  output buffer size =     0.76 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =    42.00 MiB",
+    "llama_kv_cache: size =   42.00 MiB (   768 cells,  14 layers,  1/1 seqs), K (f16):   21.00 MiB, V (f16):   21.00 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =   210.00 MiB",
+    "llama_kv_cache: size =  210.00 MiB (   768 cells,  70 layers,  1/1 seqs), K (f16):  105.00 MiB, V (f16):  105.00 MiB",
+    "llama_memory_recurrent:       MTL0 RS buffer size =     6.40 MiB",
+    "llama_memory_recurrent: size =    6.40 MiB (     1 cells,  84 layers,  1 seqs  0 rs_seq), R (f32):    6.40 MiB, S (f32):    0.00 MiB, P (f32):    0.00 MiB",
+    "sched_reserve:       MTL0 compute buffer size =   787.86 MiB",
+    "sched_reserve:        CPU compute buffer size =    15.02 MiB",
+    "~llama_context:       MTL0 compute buffer size is 787.8633 MiB, matches expectation of 787.8633 MiB",
+    "~llama_context:        CPU compute buffer size is  15.0215 MiB, matches expectation of  15.0215 MiB",
+    "~llama_context:        CPU compute buffer size is   0.0000 MiB, matches expectation of   0.0000 MiB"
+   ],
+   "max_rss_bytes": 18151538688,
+   "peak_footprint_bytes": 568882856,
+   "weights_metal_mib": 16330.58,
+   "weights_cpu_mib": 469.31,
+   "kv_metal_mib": 252.0,
+   "recurrent_state_mib": 6.4,
+   "compute_metal_mib": 787.86,
+   "compute_cpu_mib": 15.02,
+   "kv_cells": null,
+   "layer_visits": 84
+  }
+ }
+}

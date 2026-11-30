@@ -1,0 +1,8 @@
+# Early screen (MPS, 300 of 1,221 steps), arm AR = looped/ar_attn_res.yaml. fp32 and rows of 1024 (model.block_size) only.
+inherit: ../looped/ar_attn_res.yaml
+intended:
+  arm: screen-AR
+run:
+  dtype: fp32
+model:
+  block_size: 1024

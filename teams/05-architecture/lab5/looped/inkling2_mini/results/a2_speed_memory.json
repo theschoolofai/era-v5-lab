@@ -1,0 +1,423 @@
+{
+ "arch": "inkling2_loop",
+ "model": "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+ "runs": {
+  "3": {
+   "cmd": [
+    "/usr/bin/time",
+    "-l",
+    "<work dir>/bin/bench",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--text",
+    "<work dir>/a2_prompt.txt",
+    "-r",
+    "3",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:3"
+   ],
+   "rc": 0,
+   "wall_s": 32.2,
+   "reps": [
+    {
+     "rep": 0,
+     "pp_tokens": 512,
+     "pp_s": 1.6499,
+     "pp_tps": 310.315,
+     "tg_tokens": 128,
+     "tg_s": 5.85,
+     "tg_tps": 21.88
+    },
+    {
+     "rep": 1,
+     "pp_tokens": 512,
+     "pp_s": 1.7919,
+     "pp_tps": 285.729,
+     "tg_tokens": 128,
+     "tg_s": 5.9506,
+     "tg_tps": 21.51
+    },
+    {
+     "rep": 2,
+     "pp_tokens": 512,
+     "pp_s": 1.6447,
+     "pp_tps": 311.3,
+     "tg_tokens": 128,
+     "tg_s": 5.7076,
+     "tg_tps": 22.426
+    }
+   ],
+   "load_s": 1.16,
+   "pp_tps_mean": 302.44800000000004,
+   "tg_tps_mean": 21.938666666666666,
+   "buffer_lines": [
+    "llama_prepare_model_devices: using device MTL0 (Apple M6) (unknown id) - 25558 MiB free",
+    "load_tensors:   CPU_Mapped model buffer size =   469.31 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size =   469.33 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size = 15861.25 MiB",
+    "llama_context:        CPU  output buffer size =     0.76 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =    24.00 MiB",
+    "llama_kv_cache: size =   24.00 MiB (   768 cells,   8 layers,  1/1 seqs), K (f16):   12.00 MiB, V (f16):   12.00 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =   120.00 MiB",
+    "llama_kv_cache: size =  120.00 MiB (   768 cells,  40 layers,  1/1 seqs), K (f16):   60.00 MiB, V (f16):   60.00 MiB",
+    "llama_memory_recurrent:       MTL0 RS buffer size =     3.66 MiB",
+    "llama_memory_recurrent: size =    3.66 MiB (     1 cells,  48 layers,  1 seqs  0 rs_seq), R (f32):    3.66 MiB, S (f32):    0.00 MiB, P (f32):    0.00 MiB",
+    "sched_reserve:       MTL0 compute buffer size =   787.86 MiB",
+    "sched_reserve:        CPU compute buffer size =    15.02 MiB",
+    "~llama_context:       MTL0 compute buffer size is 787.8633 MiB, matches expectation of 787.8633 MiB",
+    "~llama_context:        CPU compute buffer size is  15.0215 MiB, matches expectation of  15.0215 MiB",
+    "~llama_context:        CPU compute buffer size is   0.0000 MiB, matches expectation of   0.0000 MiB"
+   ],
+   "max_rss_bytes": 17990467584,
+   "peak_footprint_bytes": 418412080
+  },
+  "1": {
+   "cmd": [
+    "/usr/bin/time",
+    "-l",
+    "<work dir>/bin/bench",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--text",
+    "<work dir>/a2_prompt.txt",
+    "-r",
+    "3",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:1",
+    "--override-kv",
+    "inkling2_loop.loop.varying=bool:true"
+   ],
+   "rc": 0,
+   "wall_s": 16.3,
+   "reps": [
+    {
+     "rep": 0,
+     "pp_tokens": 512,
+     "pp_s": 0.7641,
+     "pp_tps": 670.098,
+     "tg_tokens": 128,
+     "tg_s": 2.9476,
+     "tg_tps": 43.426
+    },
+    {
+     "rep": 1,
+     "pp_tokens": 512,
+     "pp_s": 0.7485,
+     "pp_tps": 684.013,
+     "tg_tokens": 128,
+     "tg_s": 3.1043,
+     "tg_tps": 41.233
+    },
+    {
+     "rep": 2,
+     "pp_tokens": 512,
+     "pp_s": 0.8058,
+     "pp_tps": 635.397,
+     "tg_tokens": 128,
+     "tg_s": 3.1125,
+     "tg_tps": 41.124
+    }
+   ],
+   "load_s": 0.85,
+   "pp_tps_mean": 663.1693333333334,
+   "tg_tps_mean": 41.92766666666667,
+   "buffer_lines": [
+    "llama_prepare_model_devices: using device MTL0 (Apple M6) (unknown id) - 25558 MiB free",
+    "load_tensors:   CPU_Mapped model buffer size =   469.31 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size =   469.33 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size = 15861.25 MiB",
+    "llama_context:        CPU  output buffer size =     0.76 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =    12.00 MiB",
+    "llama_kv_cache: size =   12.00 MiB (   768 cells,   4 layers,  1/1 seqs), K (f16):    6.00 MiB, V (f16):    6.00 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =    60.00 MiB",
+    "llama_kv_cache: size =   60.00 MiB (   768 cells,  20 layers,  1/1 seqs), K (f16):   30.00 MiB, V (f16):   30.00 MiB",
+    "llama_memory_recurrent:       MTL0 RS buffer size =     1.83 MiB",
+    "llama_memory_recurrent: size =    1.83 MiB (     1 cells,  24 layers,  1 seqs  0 rs_seq), R (f32):    1.83 MiB, S (f32):    0.00 MiB, P (f32):    0.00 MiB",
+    "sched_reserve:       MTL0 compute buffer size =   787.86 MiB",
+    "sched_reserve:        CPU compute buffer size =    15.02 MiB",
+    "~llama_context:       MTL0 compute buffer size is 787.8633 MiB, matches expectation of 787.8633 MiB",
+    "~llama_context:        CPU compute buffer size is  15.0215 MiB, matches expectation of  15.0215 MiB",
+    "~llama_context:        CPU compute buffer size is   0.0000 MiB, matches expectation of   0.0000 MiB"
+   ],
+   "max_rss_bytes": 17893605376,
+   "peak_footprint_bytes": 314242464
+  },
+  "2": {
+   "cmd": [
+    "/usr/bin/time",
+    "-l",
+    "<work dir>/bin/bench",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--text",
+    "<work dir>/a2_prompt.txt",
+    "-r",
+    "3",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:2"
+   ],
+   "rc": 0,
+   "wall_s": 23.4,
+   "reps": [
+    {
+     "rep": 0,
+     "pp_tokens": 512,
+     "pp_s": 1.182,
+     "pp_tps": 433.18,
+     "tg_tokens": 128,
+     "tg_s": 4.3306,
+     "tg_tps": 29.557
+    },
+    {
+     "rep": 1,
+     "pp_tokens": 512,
+     "pp_s": 1.1856,
+     "pp_tps": 431.847,
+     "tg_tokens": 128,
+     "tg_s": 4.31,
+     "tg_tps": 29.699
+    },
+    {
+     "rep": 2,
+     "pp_tokens": 512,
+     "pp_s": 1.1873,
+     "pp_tps": 431.227,
+     "tg_tokens": 128,
+     "tg_s": 4.3113,
+     "tg_tps": 29.689
+    }
+   ],
+   "load_s": 0.93,
+   "pp_tps_mean": 432.08466666666664,
+   "tg_tps_mean": 29.64833333333333,
+   "buffer_lines": [
+    "llama_prepare_model_devices: using device MTL0 (Apple M6) (unknown id) - 25558 MiB free",
+    "load_tensors:   CPU_Mapped model buffer size =   469.31 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size =   469.33 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size = 15861.25 MiB",
+    "llama_context:        CPU  output buffer size =     0.76 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =    18.00 MiB",
+    "llama_kv_cache: size =   18.00 MiB (   768 cells,   6 layers,  1/1 seqs), K (f16):    9.00 MiB, V (f16):    9.00 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =    90.00 MiB",
+    "llama_kv_cache: size =   90.00 MiB (   768 cells,  30 layers,  1/1 seqs), K (f16):   45.00 MiB, V (f16):   45.00 MiB",
+    "llama_memory_recurrent:       MTL0 RS buffer size =     2.74 MiB",
+    "llama_memory_recurrent: size =    2.74 MiB (     1 cells,  36 layers,  1 seqs  0 rs_seq), R (f32):    2.74 MiB, S (f32):    0.00 MiB, P (f32):    0.00 MiB",
+    "sched_reserve:       MTL0 compute buffer size =   787.86 MiB",
+    "sched_reserve:        CPU compute buffer size =    15.02 MiB",
+    "~llama_context:       MTL0 compute buffer size is 787.8633 MiB, matches expectation of 787.8633 MiB",
+    "~llama_context:        CPU compute buffer size is  15.0215 MiB, matches expectation of  15.0215 MiB",
+    "~llama_context:        CPU compute buffer size is   0.0000 MiB, matches expectation of   0.0000 MiB"
+   ],
+   "max_rss_bytes": 17942839296,
+   "peak_footprint_bytes": 365082088
+  },
+  "4": {
+   "cmd": [
+    "/usr/bin/time",
+    "-l",
+    "<work dir>/bin/bench",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--text",
+    "<work dir>/a2_prompt.txt",
+    "-r",
+    "3",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:4"
+   ],
+   "rc": 0,
+   "wall_s": 38.8,
+   "reps": [
+    {
+     "rep": 0,
+     "pp_tokens": 512,
+     "pp_s": 2.0835,
+     "pp_tps": 245.738,
+     "tg_tokens": 128,
+     "tg_s": 7.1015,
+     "tg_tps": 18.024
+    },
+    {
+     "rep": 1,
+     "pp_tokens": 512,
+     "pp_s": 2.4399,
+     "pp_tps": 209.847,
+     "tg_tokens": 128,
+     "tg_s": 7.4471,
+     "tg_tps": 17.188
+    },
+    {
+     "rep": 2,
+     "pp_tokens": 512,
+     "pp_s": 2.1691,
+     "pp_tps": 236.044,
+     "tg_tokens": 128,
+     "tg_s": 7.2444,
+     "tg_tps": 17.669
+    }
+   ],
+   "load_s": 0.87,
+   "pp_tps_mean": 230.543,
+   "tg_tps_mean": 17.627,
+   "buffer_lines": [
+    "llama_prepare_model_devices: using device MTL0 (Apple M6) (unknown id) - 25558 MiB free",
+    "load_tensors:   CPU_Mapped model buffer size =   469.31 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size =   469.33 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size = 15861.25 MiB",
+    "llama_context:        CPU  output buffer size =     0.76 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =    30.00 MiB",
+    "llama_kv_cache: size =   30.00 MiB (   768 cells,  10 layers,  1/1 seqs), K (f16):   15.00 MiB, V (f16):   15.00 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =   150.00 MiB",
+    "llama_kv_cache: size =  150.00 MiB (   768 cells,  50 layers,  1/1 seqs), K (f16):   75.00 MiB, V (f16):   75.00 MiB",
+    "llama_memory_recurrent:       MTL0 RS buffer size =     4.57 MiB",
+    "llama_memory_recurrent: size =    4.57 MiB (     1 cells,  60 layers,  1 seqs  0 rs_seq), R (f32):    4.57 MiB, S (f32):    0.00 MiB, P (f32):    0.00 MiB",
+    "sched_reserve:       MTL0 compute buffer size =   787.86 MiB",
+    "sched_reserve:        CPU compute buffer size =    15.02 MiB",
+    "~llama_context:       MTL0 compute buffer size is 787.8633 MiB, matches expectation of 787.8633 MiB",
+    "~llama_context:        CPU compute buffer size is  15.0215 MiB, matches expectation of  15.0215 MiB",
+    "~llama_context:        CPU compute buffer size is   0.0000 MiB, matches expectation of   0.0000 MiB"
+   ],
+   "max_rss_bytes": 18047123456,
+   "peak_footprint_bytes": 477214304
+  },
+  "5": {
+   "cmd": [
+    "/usr/bin/time",
+    "-l",
+    "<work dir>/bin/bench",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--text",
+    "<work dir>/a2_prompt.txt",
+    "-r",
+    "3",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:5"
+   ],
+   "rc": 0,
+   "wall_s": 46.0,
+   "reps": [
+    {
+     "rep": 0,
+     "pp_tokens": 512,
+     "pp_s": 2.5376,
+     "pp_tps": 201.765,
+     "tg_tokens": 128,
+     "tg_s": 8.5948,
+     "tg_tps": 14.893
+    },
+    {
+     "rep": 1,
+     "pp_tokens": 512,
+     "pp_s": 2.5633,
+     "pp_tps": 199.743,
+     "tg_tokens": 128,
+     "tg_s": 8.6086,
+     "tg_tps": 14.869
+    },
+    {
+     "rep": 2,
+     "pp_tokens": 512,
+     "pp_s": 2.5331,
+     "pp_tps": 202.127,
+     "tg_tokens": 128,
+     "tg_s": 8.616,
+     "tg_tps": 14.856
+    }
+   ],
+   "load_s": 1.1,
+   "pp_tps_mean": 201.21166666666667,
+   "tg_tps_mean": 14.872666666666667,
+   "buffer_lines": [
+    "llama_prepare_model_devices: using device MTL0 (Apple M6) (unknown id) - 25558 MiB free",
+    "load_tensors:   CPU_Mapped model buffer size =   469.31 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size =   469.33 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size = 15861.25 MiB",
+    "llama_context:        CPU  output buffer size =     0.76 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =    36.00 MiB",
+    "llama_kv_cache: size =   36.00 MiB (   768 cells,  12 layers,  1/1 seqs), K (f16):   18.00 MiB, V (f16):   18.00 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =   180.00 MiB",
+    "llama_kv_cache: size =  180.00 MiB (   768 cells,  60 layers,  1/1 seqs), K (f16):   90.00 MiB, V (f16):   90.00 MiB",
+    "llama_memory_recurrent:       MTL0 RS buffer size =     5.48 MiB",
+    "llama_memory_recurrent: size =    5.48 MiB (     1 cells,  72 layers,  1 seqs  0 rs_seq), R (f32):    5.48 MiB, S (f32):    0.00 MiB, P (f32):    0.00 MiB",
+    "sched_reserve:       MTL0 compute buffer size =   787.86 MiB",
+    "sched_reserve:        CPU compute buffer size =    15.02 MiB",
+    "~llama_context:       MTL0 compute buffer size is 787.8633 MiB, matches expectation of 787.8633 MiB",
+    "~llama_context:        CPU compute buffer size is  15.0215 MiB, matches expectation of  15.0215 MiB",
+    "~llama_context:        CPU compute buffer size is   0.0000 MiB, matches expectation of   0.0000 MiB"
+   ],
+   "max_rss_bytes": 18110382080,
+   "peak_footprint_bytes": 528283232
+  },
+  "6": {
+   "cmd": [
+    "/usr/bin/time",
+    "-l",
+    "<work dir>/bin/bench",
+    "-m",
+    "<model dir>/Inkling-2-Mini-IQ4_NL.gguf",
+    "--text",
+    "<work dir>/a2_prompt.txt",
+    "-r",
+    "3",
+    "--override-kv",
+    "inkling2_loop.loop.count=int:6"
+   ],
+   "rc": 0,
+   "wall_s": 53.6,
+   "reps": [
+    {
+     "rep": 0,
+     "pp_tokens": 512,
+     "pp_s": 3.0002,
+     "pp_tps": 170.654,
+     "tg_tokens": 128,
+     "tg_s": 10.0953,
+     "tg_tps": 12.679
+    },
+    {
+     "rep": 1,
+     "pp_tokens": 512,
+     "pp_s": 3.0347,
+     "pp_tps": 168.713,
+     "tg_tokens": 128,
+     "tg_s": 10.0766,
+     "tg_tps": 12.703
+    },
+    {
+     "rep": 2,
+     "pp_tokens": 512,
+     "pp_s": 3.0394,
+     "pp_tps": 168.452,
+     "tg_tokens": 128,
+     "tg_s": 10.1028,
+     "tg_tps": 12.67
+    }
+   ],
+   "load_s": 0.91,
+   "pp_tps_mean": 169.273,
+   "tg_tps_mean": 12.684,
+   "buffer_lines": [
+    "llama_prepare_model_devices: using device MTL0 (Apple M6) (unknown id) - 25558 MiB free",
+    "load_tensors:   CPU_Mapped model buffer size =   469.31 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size =   469.33 MiB",
+    "load_tensors:  MTL0_Mapped model buffer size = 15861.25 MiB",
+    "llama_context:        CPU  output buffer size =     0.76 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =    42.00 MiB",
+    "llama_kv_cache: size =   42.00 MiB (   768 cells,  14 layers,  1/1 seqs), K (f16):   21.00 MiB, V (f16):   21.00 MiB",
+    "llama_kv_cache:       MTL0 KV buffer size =   210.00 MiB",
+    "llama_kv_cache: size =  210.00 MiB (   768 cells,  70 layers,  1/1 seqs), K (f16):  105.00 MiB, V (f16):  105.00 MiB",
+    "llama_memory_recurrent:       MTL0 RS buffer size =     6.40 MiB",
+    "llama_memory_recurrent: size =    6.40 MiB (     1 cells,  84 layers,  1 seqs  0 rs_seq), R (f32):    6.40 MiB, S (f32):    0.00 MiB, P (f32):    0.00 MiB",
+    "sched_reserve:       MTL0 compute buffer size =   787.86 MiB",
+    "sched_reserve:        CPU compute buffer size =    15.02 MiB",
+    "~llama_context:       MTL0 compute buffer size is 787.8633 MiB, matches expectation of 787.8633 MiB",
+    "~llama_context:        CPU compute buffer size is  15.0215 MiB, matches expectation of  15.0215 MiB",
+    "~llama_context:        CPU compute buffer size is   0.0000 MiB, matches expectation of   0.0000 MiB"
+   ],
+   "max_rss_bytes": 18151538688,
+   "peak_footprint_bytes": 568882856
+  }
+ },
+ "written": "2026-11-30T16:13:25.975719+05:30"
+}

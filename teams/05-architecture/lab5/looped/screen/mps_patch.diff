@@ -1,0 +1,146 @@
+Local patch used only to run the early screen on a Mac GPU (MPS). Not proposed, not part of harness_loop.patch, not for the trainer.
+It adds an mps device choice, mps cache release and synchronisation, an mps memory counter, a warn-only deterministic-algorithms
+setting on mps, and float32 buffers where mps has no float64. Apply it after harness_loop.patch:
+    git apply harness_loop.patch && git apply screen/mps_patch.diff      (both in a scratch copy, never in the repository)
+The sha256 of the original diff (without this note) is recorded in results/*.json as mps_patch_sha256 (aa4387febc00...); `awk "/^diff --git/{f=1} f" mps_patch.diff | shasum -a 256` reproduces it.
+
+diff --git a/teams/05-architecture/harness/train_week2.py b/teams/05-architecture/harness/train_week2.py
+index c49c4d3..6f7c7ad 100644
+--- a/teams/05-architecture/harness/train_week2.py
++++ b/teams/05-architecture/harness/train_week2.py
+@@ -172,6 +172,8 @@ _evaluate_orig = evaluate
+ 
+ def evaluate(*a, **k):  # execution-only (TSAI): release cached GPU memory before each evaluation
+     torch.cuda.empty_cache()
++    if torch.backends.mps.is_available():
++        torch.mps.empty_cache()
+     return _evaluate_orig(*a, **k)
+ 
+ 
+@@ -221,7 +223,7 @@ def main():
+         help="Select the pinned tokenizer hash and byte-reconstruction policy",
+     )
+     p.add_argument("--seed", type=int)
+-    p.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
++    p.add_argument("--device", choices=["cpu", "cuda", "mps"], default="cpu")
+     p.add_argument(
+         "--consolidate-step-checks",
+         action=argparse.BooleanOptionalAction,
+@@ -330,7 +332,7 @@ def main():
+         cfg["run"]["seed"] = args.seed
+     if args.smoke:
+         cfg["run"]["steps"] = args.smoke_steps
+-        cfg["run"]["dtype"] = "fp32" if args.device == "cpu" else cfg["run"]["dtype"]
++        cfg["run"]["dtype"] = "fp32" if args.device in ("cpu", "mps") else cfg["run"]["dtype"]
+         if args.smoke_seq_len:
+             cfg["model"]["block_size"] = args.smoke_seq_len
+         if args.smoke_batch_size:
+@@ -363,6 +365,8 @@ def main():
+     device = torch.device(args.device)
+     if device.type == "cuda" and (not torch.cuda.is_available()):
+         p.error("CUDA unavailable")
++    if device.type == "mps" and (not torch.backends.mps.is_available() or cfg["run"]["dtype"] != "fp32"):
++        p.error("MPS unavailable, or dtype is not fp32 (MPS runs are fp32 smoke runs only)")
+     if (
+         device.type == "cuda"
+         and cfg["run"]["dtype"] == "bf16"
+@@ -373,7 +377,8 @@ def main():
+     random.seed(seed)
+     np.random.seed(seed)
+     torch.manual_seed(seed)
+-    torch.use_deterministic_algorithms(True)
++    # MPS has no deterministic index_put(accumulate=True) (used by the KAS head's beta[lengths] backward): warn there, error elsewhere.
++    torch.use_deterministic_algorithms(True, warn_only=device.type == "mps")
+     torch.backends.cudnn.benchmark = False
+     torch.backends.cudnn.deterministic = True
+     torch.backends.cuda.matmul.allow_tf32 = False
+@@ -765,6 +770,8 @@ def main():
+                 watchdog.arm(completed)
+             if device.type == "cuda":
+                 torch.cuda.synchronize()
++            elif device.type == "mps":
++                torch.mps.synchronize()
+             tick = time.perf_counter()
+             batch = stream.next(device)
+             x, y, lengths = batch[:3]
+@@ -867,6 +874,8 @@ def main():
+                 raise NonfiniteTrainingError(nonfinite_error_message("Nonfinite parameter after optimizer step", model))
+             if device.type == "cuda":
+                 torch.cuda.synchronize()
++            elif device.type == "mps":
++                torch.mps.synchronize()
+             ms = (time.perf_counter() - tick) * 1000
+             trace.append(total)
+             ntp_trace.append(ntp_value)
+@@ -893,6 +902,8 @@ def main():
+                 "gpu_alloc_gb": (
+                     torch.cuda.memory_allocated() / 1024**3
+                     if device.type == "cuda"
++                    else torch.mps.current_allocated_memory() / 1024**3
++                    if device.type == "mps"
+                     else 0.0
+                 ),
+                 # Peak since the run started (Lab 5: "measure the rate and peak memory per GPU"); gpu_alloc_gb above
+@@ -900,6 +911,8 @@ def main():
+                 "gpu_peak_gb": (
+                     torch.cuda.max_memory_allocated() / 1024**3
+                     if device.type == "cuda"
++                    else torch.mps.driver_allocated_memory() / 1024**3  # MPS has no peak counter: driver total at this row
++                    if device.type == "mps"
+                     else 0.0
+                 ),
+             }
+diff --git a/teams/05-architecture/harness/week2/evaluation.py b/teams/05-architecture/harness/week2/evaluation.py
+index 82ec760..b89cd43 100644
+--- a/teams/05-architecture/harness/week2/evaluation.py
++++ b/teams/05-architecture/harness/week2/evaluation.py
+@@ -68,7 +68,7 @@ def _scored_batches(model, dataset, device, autocast_context, max_batch_tokens):
+         if not torch.isfinite(nll).all():
+             raise ValueError("Nonfinite heldout NLL")
+         # One device transfer per batch. The packed loss vector follows row order.
+-        losses = nll.double().cpu().tolist()
++        losses = nll.cpu().double().tolist()
+         offset = 0
+         for i, (_, targets, lengths) in zip(indices, rows):
+             count = len(targets)
+@@ -86,7 +86,7 @@ def _fixed_batches(model, dataset, batch_size, device, autocast_context):
+             raise ValueError("Nonfinite heldout NLL")
+         for i, row, targets, row_lengths in zip(indices, nll, y, lengths):
+             valid = targets != -100
+-            yield i, math.fsum(row[valid].double().cpu().tolist()), int(
++            yield i, math.fsum(row[valid].cpu().double().tolist()), int(
+                 row_lengths.sum()
+             ), int(valid.sum())
+ 
+diff --git a/teams/05-architecture/harness/week2/kas_v2.py b/teams/05-architecture/harness/week2/kas_v2.py
+index 377d688..18a027d 100644
+--- a/teams/05-architecture/harness/week2/kas_v2.py
++++ b/teams/05-architecture/harness/week2/kas_v2.py
+@@ -45,9 +45,13 @@ class KASCodec(nn.Module):
+     def _apply(self, fn, recurse=True):
+         # Model precision conversion must preserve the exact fixed codebook.
+         original = {name: value for name, value in self._buffers.items()}
++        # MPS has no float64: hold the codebook in float32 there (it is cast to the weight dtype, float32, at use).
++        mps = fn(torch.zeros(1)).device.type == "mps"
++        if mps:
++            self._buffers.update({name: value.float() for name, value in original.items()})
+         super()._apply(fn, recurse=recurse)
+         for name, value in original.items():
+-            self._buffers[name] = value.to(device=self._buffers[name].device, dtype=torch.float64)
++            self._buffers[name] = value.to(device=self._buffers[name].device, dtype=torch.float32 if mps else torch.float64)
+         return self
+ 
+     def positions(self, rows, lengths):
+@@ -123,6 +127,12 @@ class KASHead(nn.Module):
+         # Keep canonical double weights for float64 parity and cast at use.
+         self.register_buffer("scales", lengths.double().rsqrt().repeat_interleave(lengths), persistent=False)
+ 
++    def _apply(self, fn, recurse=True):
++        # MPS has no float64: move the double scales as float32 there (they are cast to the activation dtype at use).
++        if fn(torch.zeros(1)).device.type == "mps":
++            self.scales = self.scales.float()
++        return super()._apply(fn, recurse=recurse)
++
+     def forward(self, hidden):
+         shape = hidden.shape[:-1]
+         with torch.autocast(device_type=hidden.device.type, enabled=False):
