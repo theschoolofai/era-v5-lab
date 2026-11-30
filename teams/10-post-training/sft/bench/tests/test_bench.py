@@ -518,6 +518,7 @@ def test_crash_and_resume_equals_uninterrupted(tiny_setup, monkeypatch):
 
 
 def test_dt_crash_and_resume_equals_uninterrupted(tiny_setup, monkeypatch):
+    pytest.importorskip("transformers", minversion="4.56")  # the trainer passes `dtype=` to from_pretrained
     # B2 (results/tsai_rehearsal_20261130.md): --save-every used to be refused for DT. The sharpness counters of the
     # masked layers now travel with the state, so a killed DT run continues bit for bit on CPU.
     dt = ["--save-every", "2", "--dt-targets", "mlp", "--dt-eta", "0.01", "--dt-calib-rows", "8"]
@@ -547,6 +548,7 @@ def test_dt_crash_and_resume_equals_uninterrupted(tiny_setup, monkeypatch):
 
 
 def test_dt_resume_refuses_a_state_without_step_counters(tiny_setup, monkeypatch):
+    pytest.importorskip("transformers", minversion="4.56")  # the trainer passes `dtype=` to from_pretrained
     # A DT state saved before B2 was fixed has no "dt_steps"; resuming it would restart every sharpness schedule at 0.
     dt = ["--save-every", "2", "--dt-targets", "mlp", "--dt-eta", "0.01", "--dt-calib-rows", "8"]
     real = train.accumulate
