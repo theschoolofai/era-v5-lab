@@ -24,7 +24,8 @@ Setup: the IndicLID environment of ../romanised (README, Part 2), whose Python h
   $PY lang_label_check.py flag [--drop-rates <csv>] [--drop-threshold 0.2] [--drop-ids <csv> --work-dir <folder>]
   $PY lang_label_check.py sample --work-dir <the run step's work dir>
   $PY lang_label_check.py report
-Settings are in lang_label_config.json (--config to use another).
+Settings are in lang_label_config.json (--config to use another). Lab 5 task 0: when the config names lid2_model
+(GlotLID, ../romanised/glotlid/, README there), evaluate and run also give its vote (lid2_* columns); --no-lid2 skips it.
 """
 import argparse
 import csv
@@ -36,7 +37,8 @@ from pathlib import Path
 import lang_id
 
 HERE = Path(__file__).resolve().parent
-RESULT_COLS = ["script_share", "letters", "lid_lang", "lid_label", "vote_share", "marker_lang", "verdict", "found_lang", "sign_letters"]
+RESULT_COLS = ["script_share", "letters", "latin_share", "lid_lang", "lid_label", "vote_share", "marker_lang", "verdict", "found_lang", "sign_letters",
+               "lid2_lang", "lid2_label", "lid2_share"]  # lid2: the second language-ID model (GlotLID), Lab 5 task 0
 
 
 def read_csv(path):
@@ -73,7 +75,7 @@ def pct(n, d):
 
 
 # ---------------------------------------------------------------- evaluate
-def evaluate(cfg, predict, out_dir):
+def evaluate(cfg, predict, out_dir, predict2=None):
     subs, gold_dir, packs_dir = (lang_id.cfg_path(cfg, k) for k in ("submissions_dir", "gold_dir", "diag_packs_dir"))
     rows, summary, d1_table = [], [], []
     for pack, lang in cfg["packs"].items():
@@ -90,7 +92,7 @@ def evaluate(cfg, predict, out_dir):
             continue
         want = {r["doc_id"] for r in reader_rows} | gold
         texts = read_texts([pack_file], want)
-        res = {d: lang_id.judge(texts[d], lang, predict, cfg) for d in want if d in texts}
+        res = {d: lang_id.judge(texts[d], lang, predict, cfg, predict2) for d in want if d in texts}
         d1_docs = {r["doc_id"] for r in reader_rows if "D1" in diseases(r)}
 
         def same_script(d):
@@ -128,24 +130,33 @@ def evaluate(cfg, predict, out_dir):
 
 
 # ---------------------------------------------------------------- run
-def run(cfg, predict, out_dir, cap1_dir, work_dir):
+def run(cfg, predict, out_dir, cap1_dir, work_dir, predict2=None, only_packs=None):
     work_dir.mkdir(parents=True, exist_ok=True)
     by_pack, flagged = [], []
     for pack, lang in cfg["packs"].items():
+        if only_packs and pack not in only_packs:
+            continue
         files = sorted((cap1_dir / pack).glob("*/*.parquet"))
         if not files:
             print(f"{pack}: no parquet under {cap1_dir / pack}, skipped", file=sys.stderr)
             continue
-        texts = read_texts(files)
+        texts, part = {}, {}
+        for f in files:  # Lab 5 task 0: each document's part (Part_1 = train, Heldout) is kept, to report them apart
+            t = read_texts([f])
+            both = set(t) & set(part)
+            if both:
+                raise ValueError(f"{pack}: {len(both)} doc_ids in more than one part file, e.g. {sorted(both)[0]}")
+            texts.update(t)
+            part.update(dict.fromkeys(t, f.parent.name))
         ids = sorted(texts)
         if cfg["max_docs_per_pack"] and len(ids) > cfg["max_docs_per_pack"]:
             ids = sorted(random.Random(cfg["seed"]).sample(ids, cfg["max_docs_per_pack"]))
         results = []
         for i, d in enumerate(ids, 1):
-            results.append({"doc_id": d, **lang_id.judge(texts[d], lang, predict, cfg)})
+            results.append({"doc_id": d, "part": part[d], **lang_id.judge(texts[d], lang, predict, cfg, predict2)})
             if i % 20000 == 0:
                 print(f"  {pack}: {i} of {len(ids)}", flush=True)
-        write_csv(work_dir / f"{pack}_lang.csv", results, ["doc_id"] + RESULT_COLS)
+        write_csv(work_dir / f"{pack}_lang.csv", results, ["doc_id", "part"] + RESULT_COLS)
         v = Counter(r["verdict"] for r in results)
         judged = v["agree"] + v["mislabelled"] + v["uncertain"] + v["short_disagree"]
         as_lang = Counter(r["found_lang"] for r in results if r["verdict"] == "mislabelled")
@@ -310,12 +321,15 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--config", type=Path, default=HERE / "lang_label_config.json")
     ap.add_argument("--out-dir", type=Path, default=HERE)
+    ap.add_argument("--no-lid2", action="store_true", help="skip the second language-ID model (lid2_model)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("evaluate")
     r = sub.add_parser("run")
     r.add_argument("--cap1-dir", type=Path, required=True)
     r.add_argument("--work-dir", type=Path, required=True, help="per-document results (not committed)")
     r.add_argument("--max-docs", type=int, help="override max_docs_per_pack (0: all)")
+    r.add_argument("--packs", help="comma-separated packs to run (default: all in the config); the summary CSVs then "
+                                   "hold only these, so give a different --out-dir to run packs in parallel")
     fl = sub.add_parser("flag")
     fl.add_argument("--drop-rates", type=Path)
     fl.add_argument("--drop-threshold", type=float)
@@ -329,12 +343,15 @@ def main(argv=None):
     cfg = lang_id.load_config(a.config)
     if a.cmd in ("evaluate", "run"):
         predict = lang_id.FastTextLID(lang_id.cfg_path(cfg, "lid_model"))
+        predict2 = None if a.no_lid2 or "lid2_model" not in cfg else lang_id.FastTextLID(lang_id.cfg_path(cfg, "lid2_model"))
         if a.cmd == "evaluate":
-            evaluate(cfg, predict, a.out_dir)
+            evaluate(cfg, predict, a.out_dir, predict2)
         else:
             if a.max_docs is not None:
                 cfg["max_docs_per_pack"] = a.max_docs
-            run(cfg, predict, a.out_dir, a.cap1_dir, a.work_dir)
+            if a.packs and a.out_dir == HERE:
+                ap.error("--packs writes partial summaries: give an --out-dir outside this folder")
+            run(cfg, predict, a.out_dir, a.cap1_dir, a.work_dir, predict2, a.packs.split(",") if a.packs else None)
     elif a.cmd == "flag":
         if a.drop_threshold is not None:
             cfg["drop_threshold"] = a.drop_threshold

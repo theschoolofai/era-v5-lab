@@ -355,3 +355,45 @@ labels and doc IDs are committed, never document text. The per-document results 
 | `lang_label_tables.md` | all tables, generated |
 | `sa_paradigms.py` | v3: the Sanskrit grammar tables (pronouns, verbs, indeclinables) |
 | `sa_marker_build.py`, `sa_marker_words.txt`, `sa_marker_words.csv` | v3: the Hindi/Marathi filter, the kept words (`markers.sa.words_file`), and every form with its counts and decision |
+
+## 8. Lab 5 task 0: language truth (in progress)
+
+The same check, extended for Lab 5 task 0 to every Indic pack and validation shard. Work in progress: the readers'
+labels (#1060, due Tue 1 Dec) and the purity table and keep / relabel / drop rule come next.
+
+**What changed (v5, `_v5_changes` in the config)**
+
+- **Every Indic pack and script.** gu, kn, ml, or, ta and te are added (`SCRIPT_RANGES`, `lang_script`, both
+  models' label maps), so all 22 CAP-1 packs are checked. These six have no other language of their script in the
+  check yet, so their purity questions are English-heavy text, other scripts and mixed text.
+- **A second model, GlotLID v4** (`lid2_model`; source, revision, size, sha256 and licence in the config). It votes on
+  the same paragraphs the same way and is reported in the `lid2_*` columns; it does not change the verdict.
+  Maithili, Bodo, Dogri, Nepali and Konkani show as their own GlotLID rows; the 16 Nov rule (IndicLID's `mai` counts
+  as Hindi) stays for IndicLID's column only (Shankar, 28 Nov).
+- **Per document:** `latin_share` (Latin letters over letters and combining signs, counted as `script_share` is) and
+  `part` (Part_1 or Heldout).
+- **#842 (Tanmay):** `marker_vote` names a language only when that language reaches `marker_min_hits` on its own
+  hits; the xfail markers in `test_marker_vote_group_total.py` are dropped.
+- **Bengali marker words** from Sourav's list (#1012, `bn_marker_words.txt`). A missing words file is now an error,
+  so this change merges after #1012.
+
+**New tools**
+
+| File | What it does |
+|---|---|
+| `reading_sheets.py` | Task 0 (c): one reading sheet per language, 50 random and 50 flagged documents (flagged by rule, and still flagged on the excerpt the reader sees), shuffled; the reader's sheet has no model output. A private key (not committed until the labels come back) holds each row's pack, part, reasons, both models' votes on the whole document and on the excerpt, and the SHA-256 of the excerpt. |
+| `marker_candidates.py` | Task 0 (b): draft stop-word candidates for a language (frequent in every pack, by rule); the reader keeps or drops each word, and `words` writes the kept ones as a `words_file`. |
+| `lid_compare.py` | IndicLID and GlotLID side by side per pack (agreement, cross-table). |
+| `*_marker_candidates.csv` | The ta, te, kn and ml candidates: words and document shares only. |
+
+**How to run**
+
+```bash
+PY=../romanised/.venv-lid/bin/python     # fasttext, pyarrow (and openpyxl for the .xlsx sheets)
+$PY lang_label_check.py --out-dir <dir> run --cap1-dir <Cap1-packs> --work-dir <work dir> [--packs <list>]
+$PY reading_sheets.py --cap1-dir <Cap1-packs> --work-dir <work dir> --out-dir <private folder> --langs hi,bn,...
+$PY marker_candidates.py candidates --lang ta --cap1-dir <Cap1-packs>
+$PY -m unittest test_lang_label_check test_lid2 test_task0 test_marker_vote_group_total
+```
+
+The run on all 22 packs (345,890 documents, both models) takes about 15 minutes on four processes.
