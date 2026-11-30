@@ -986,3 +986,108 @@ def test_polar_checkpoint_before_first_step_and_idle_parameters(tmp_path, muon_i
     resumed.step()
     assert not resumed.named[0][1].state
     _assert_optimizer_checkpoint_equal(model.state_dict(), before)
+
+
+class _MuonRestoreModel(nn.Module):
+    """Two same-shaped matrices exercise a shared batched update after activation."""
+
+    def __init__(self, shape, device):
+        super().__init__()
+        count = shape[0] * shape[1]
+        self.active = nn.Parameter(torch.linspace(-.2, .3, count, device=device).reshape(shape))
+        self.idle = nn.Parameter(torch.linspace(.1, .4, count, device=device).reshape(shape))
+        self.gain = nn.Parameter(torch.ones(shape[1], device=device))
+
+
+def _muon_restore_grads(model, step, activate_idle):
+    for index, param in enumerate(model.parameters()):
+        param.grad = (None if param is model.idle and not activate_idle
+                      else torch.full_like(param, .01 * (step + 1) * (index + 1)))
+
+
+@pytest.mark.parametrize("muon_impl", ["loop", "batched"])
+@pytest.mark.parametrize("shape", [(3, 2), (2, 3)], ids=["tall", "wide"])
+@pytest.mark.parametrize("state_kind", ["absent", "metadata_only", "momentum_only", "second_only"])
+def test_polar_checkpoint_initializes_missing_muon_buffers_after_restore(
+        tmp_path, device, muon_impl, shape, state_kind):
+    """Restore keeps present buffers, lazily fills missing ones, and resumes exactly.
+
+    In particular, a nonempty state dictionary must not suppress initialization
+    of either missing buffer. The oracle explicitly supplies only absent keys;
+    existing nonzero momentum/variance must never be silently reset.
+    """
+    config = dict(name="polar_muon_adamw", muon_impl=muon_impl, adamw_impl="loop",
+                  lr=.001, muon_lr=.02, weight_decay=.1)
+    live_model = _MuonRestoreModel(shape, device)
+    live = build_optimizer(live_model, config)
+    live_inner = live.named[0][1]
+    for step in range(3):
+        _muon_restore_grads(live_model, step, activate_idle=False)
+        live.step()
+    assert not live_inner.state.get(live_model.idle)
+
+    second_shape = (shape[0], 1) if shape[0] >= shape[1] else (1, shape[1])
+    if state_kind == "metadata_only":
+        live_inner.state[live_model.idle] = {"restore_marker": 7}
+    elif state_kind == "momentum_only":
+        live_inner.state[live_model.idle] = {
+            "momentum_buffer": torch.full_like(live_model.idle, .037)}
+    elif state_kind == "second_only":
+        live_inner.state[live_model.idle] = {
+            "second_momentum_buffer": torch.full(
+                second_shape, .05, device=device, dtype=live_model.idle.dtype)}
+
+    snapshot = copy.deepcopy({"model": live_model.state_dict(), "optimizer": live.state_dict()})
+    saved_active = copy.deepcopy(live_inner.state[live_model.active])
+    saved_idle = copy.deepcopy(live_inner.state.get(live_model.idle, {}))
+    checkpoint = tmp_path / "muon_partial_buffers.pt"
+    torch.save(snapshot, checkpoint)
+    loaded = torch.load(checkpoint, map_location=device, weights_only=True)
+
+    resumed_model = _MuonRestoreModel(shape, device)
+    resumed_model.load_state_dict(loaded["model"])
+    resumed = build_optimizer(resumed_model, config)
+    resumed.load_state_dict(copy.deepcopy(loaded["optimizer"]))
+    resumed_inner = resumed.named[0][1]
+    _assert_optimizer_checkpoint_equal(resumed.state_dict(), snapshot["optimizer"])
+    _assert_optimizer_checkpoint_equal(resumed_inner.state[resumed_model.active], saved_active)
+    _assert_optimizer_checkpoint_equal(
+        resumed_inner.state.get(resumed_model.idle, {}), saved_idle)
+
+    # Restoring must not alias live buffers, including pre-existing partial state.
+    for live_param, resumed_param in ((live_model.active, resumed_model.active),
+                                      (live_model.idle, resumed_model.idle)):
+        for key, value in live_inner.state.get(live_param, {}).items():
+            if isinstance(value, torch.Tensor):
+                restored_buffer = resumed_inner.state[resumed_param][key]
+                assert value.data_ptr() != restored_buffer.data_ptr()
+
+    # Uninterrupted reference with explicit missing-key initialization.
+    reference = live_inner.state[live_model.idle]
+    reference.setdefault("momentum_buffer", torch.zeros_like(live_model.idle))
+    reference.setdefault("second_momentum_buffer", torch.zeros(
+        second_shape, device=device, dtype=live_model.idle.dtype))
+    idle_before = resumed_model.idle.detach().clone()
+
+    for step, activate in ((3, False), (4, True), (5, True)):
+        for model, optimizer in ((live_model, live), (resumed_model, resumed)):
+            _muon_restore_grads(model, step, activate_idle=activate)
+            optimizer.step()
+        _assert_optimizer_checkpoint_equal(resumed_model.state_dict(), live_model.state_dict())
+        if not activate:
+            _assert_optimizer_checkpoint_equal(resumed_model.idle.detach(), idle_before)
+            _assert_optimizer_checkpoint_equal(
+                resumed_inner.state.get(resumed_model.idle, {}), saved_idle)
+            _assert_optimizer_checkpoint_equal(
+                resumed_inner.state[resumed_model.active], live_inner.state[live_model.active])
+        else:
+            _assert_optimizer_checkpoint_equal(resumed.state_dict(), live.state_dict())
+            state = resumed_inner.state[resumed_model.idle]
+            assert state["momentum_buffer"].shape == shape
+            assert state["second_momentum_buffer"].shape == second_shape
+            for key in ("momentum_buffer", "second_momentum_buffer"):
+                assert state[key].device == resumed_model.idle.device
+                assert state[key].dtype == resumed_model.idle.dtype
+    assert not torch.equal(resumed_model.idle.detach(), idle_before)
+    # Further updates cannot mutate the checkpoint retained for later retries.
+    _assert_optimizer_checkpoint_equal(loaded, snapshot)
