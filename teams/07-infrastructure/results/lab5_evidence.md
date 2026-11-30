@@ -11,7 +11,7 @@ Merge status as of **29 Nov, 19:45 IST** (lab main `a296076f`). Post new PRs in 
 
 | # | Brief item | Owner | Evidence | Status |
 |---|---|---|---|---|
-| D1 | Memory budget, 25B to 150B, Adam and Muon, 4k and 8k, with and without recompute | Suresh | #944 (`docs/memory_budget_lab5.md`) | open |
+| D1 | Memory budget, 25B to 150B, Adam and Muon, 4k and 8k, with and without recompute | Suresh | #944 (`docs/memory_budget_lab5.md`) | Merged-TSAI |
 | D2 | Fit more: every published way to fit a bigger model on the same node | Suresh | #944 | open |
 | D3 | Dashboard feed: system metrics every 10 s into Team 8's dashboard, real run data | Max (backup Mallikarjun) | #992 (feed, sample `results/dashboard_feed/dryrun4-sys.jsonl`), #997 (panels for Team 8) | #992 and #997 draft; Team 8's answers pending (CAP, 29 Nov) |
 | D4 | Resume: random-step kill, same next batch and loss, same and other world size, scalars and Muon momentum checked | Pradeep + Pratik | #899 (kill at a random step with Muon, 3 seeds; resume 2→1, 1→2, 2→4; scalar checks; peak-LR bug fixed), #945 (parameters never updated, e.g. idle experts), #955 (#899 follow-ups), #976 (#945 conditions), #1002 (any team's loader through the Checkpointer; contract requires the same `next_batch_id()` on every rank; reshard drill request: restore at a **different** world size, 2 GPUs → 1), #1020 (GPU job requests: 1-GPU restart with Muon, and a restore at the **same** world size, 2 GPUs → 2). The two 2-GPU requests do not overlap: #1002 changes the world size, #1020 keeps it | #899, #945, #955 merged; #976 and #1002 TSAI-approved (#1002 twice; the second review's two points are in `1d064fd6`), lead OK pending on both and on the reshard drill's approval line; #1020 open, lead approval pending |
