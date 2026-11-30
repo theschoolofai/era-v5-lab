@@ -26,6 +26,14 @@ The result is a working, auditable growth study with mixed quality outcomes and 
 
 
 
+## Experiment map
+
+![Four-stage measured lineage, A-D comparisons, separate Run 3 warm-up branch and recovery-evidence boundary](figures/study-overview.png)
+
+The two rows trace fixed and informed sharing through Run 2. Terminal and interior depth candidates are both tested; only the predeclared terminal parents feed the final A/C and B/D expansions. The dashed branch starts Run 3 from the trained fixed terminal-depth parent with a fresh conversion and cold optimizer reset, not from the trained final A checkpoint. Recovery qualification is separate engineering evidence.
+
+[Vector version](figures/study-overview.svg). Reproduce with `python teams/05-architecture/lab5/growth/plot_study_overview.py` (Matplotlib required). Exact counts and per-stage comparisons are in [DT3_DELIVERY.md](DT3_DELIVERY.md).
+
 ## 1. Why these operations and these papers?
 
 
