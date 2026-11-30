@@ -241,6 +241,7 @@ def load_runtime(arm_path, runtime_path=None):
             "pack",
             "pack_pool",
             "head_chunk",
+            "head_chunk_budget_mb",
         ],
         "lead run",
     )
@@ -556,9 +557,14 @@ def validate(c):
             errors.append("tst needs block_size of at least two bags")
     elif r.get("tst_bag") is not None or r.get("tst_frac") is not None:
         errors.append("tst_bag or tst_frac set while tst is off would be ignored")
-    hc = r.get("head_chunk")
-    if hc is not None and (type(hc) is not int or hc < 0):
-        errors.append("run.head_chunk must be a whole number of positions >= 0 (0 = off)")
+    hc, budget = r.get("head_chunk"), r.get("head_chunk_budget_mb")
+    if hc == "auto":
+        if not number(budget) or budget <= 0:
+            errors.append("run.head_chunk auto needs run.head_chunk_budget_mb, a number of megabytes > 0")
+    elif hc is not None and (type(hc) is not int or hc < 0):
+        errors.append("run.head_chunk must be a whole number of positions >= 0 (0 = off) or auto")
+    elif budget is not None:
+        errors.append("run.head_chunk_budget_mb applies to run.head_chunk: auto only")
     head_sgd = o.get("head_sgd")
     if head_sgd is not None and type(head_sgd) is not bool:
         errors.append("optim.head_sgd must be true or false")

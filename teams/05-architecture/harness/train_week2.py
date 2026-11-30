@@ -56,7 +56,10 @@ def scored_ntp_loss(model, ids, targets, segments=None, chunk=0):
     chunk's logits in the backward pass (activation checkpointing), so the vocabulary-wide logits of a whole row are
     never held at once. The KAS v2 head scores all 131,072 units per position: one 4,096-position row needs 2 GiB in fp32
     for that alone, which does not fit a 15 GB T4 next to dry run 2's model. The loss is the same sum (equal up to
-    floating-point summation order); 0 (the default) scores the row in one piece, exactly as before."""
+    floating-point summation order); 0 (the default) scores the row in one piece, exactly as before.
+
+    The KAS head's row dropout (tok_u) is drawn once, before the chunks, and the same mask is passed to every chunk: the
+    same draw, from the same RNG state, as the one-piece path makes (TSAI's review of #891, 30 Nov)."""
     scored = targets != -100
     hidden = model.hidden(ids, scored) if segments is None else model.hidden(ids, scored, segments)
     h, y = hidden[scored], targets[scored]
@@ -64,14 +67,41 @@ def scored_ntp_loss(model, ids, targets, segments=None, chunk=0):
         return token_nll(model.head(h), y).sum()
     from torch.utils.checkpoint import checkpoint
 
-    def piece(a, b):
-        return token_nll(model.head(a), b).sum()
+    if hasattr(model.head, "dropped_correction"):
+        correction = model.head.dropped_correction()
+
+        def piece(a, b, c):
+            return token_nll(model.head(a, c), b).sum()
+    else:
+        correction = None
+
+        def piece(a, b, c):
+            return token_nll(model.head(a), b).sum()
 
     total = None
     for i in range(0, h.shape[0], chunk):
-        part = checkpoint(piece, h[i:i + chunk], y[i:i + chunk], use_reentrant=False)
+        part = checkpoint(piece, h[i:i + chunk], y[i:i + chunk], correction, use_reentrant=False)
         total = part if total is None else total + part
     return total
+
+
+HEAD_CHUNK_MULTIPLE = 64
+
+
+def head_chunk_size(run, vocab, element_bytes=4):
+    """Positions per head chunk (run.head_chunk): the number given, or with `auto` the largest multiple of 64 whose
+    vocabulary-wide scores fit run.head_chunk_budget_mb: budget / (vocab x bytes per element), rounded down to a
+    multiple of 64 (TSAI's review of #891, 30 Nov). The KAS head scores in fp32 (4 bytes) whatever the autocast.
+    Raises ValueError when the budget holds fewer than 64 positions."""
+    value = run.get("head_chunk") or 0
+    if value != "auto":
+        return value
+    budget = run["head_chunk_budget_mb"] * 2**20
+    chunk = int(budget // (vocab * element_bytes)) // HEAD_CHUNK_MULTIPLE * HEAD_CHUNK_MULTIPLE
+    if chunk < HEAD_CHUNK_MULTIPLE:
+        raise ValueError(f"run.head_chunk_budget_mb {run['head_chunk_budget_mb']} holds fewer than "
+                         f"{HEAD_CHUNK_MULTIPLE} positions of {vocab:,} scores ({element_bytes} bytes each)")
+    return chunk
 
 
 def scored_ntp_and_z(model, ids, targets, segments=None):
@@ -630,6 +660,13 @@ def main():
     if not isinstance(run_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", run_id):
         p.error("Run ID must begin with a letter or digit and use only letters, digits, dots, dashes and underscores")
 
+    try:
+        head_chunk = head_chunk_size(cfg["run"], model.head.out_features)
+    except ValueError as error:
+        p.error(str(error))
+    if cfg["run"].get("head_chunk") == "auto":
+        print(f"run.head_chunk auto: {head_chunk} positions per head chunk "
+              f"({cfg['run']['head_chunk_budget_mb']} MB budget, {model.head.out_features:,} scores per position)")
     args.out.mkdir(parents=True, exist_ok=True)
     manifest = {
         **identity,
@@ -651,6 +688,7 @@ def main():
             if mixture is not None else "train_data"
         ),
         "heldout_documents": val.document_count,
+        "head_chunk": head_chunk,
     }
     if data_load_started is not None:
         manifest["data_load_seconds"] = data_load_seconds
@@ -938,7 +976,7 @@ def main():
                         if z_weight:
                             z_penalty = z_weight * z2_sum / count
                     elif model.mtp_head is None:
-                        ntp = scored_ntp_loss(model, tx, ty, segments, cfg["run"].get("head_chunk") or 0) / count
+                        ntp = scored_ntp_loss(model, tx, ty, segments, head_chunk) / count
                     else:
                         logits, mtp_logits = (
                             model(tx, ty != -100, return_mtp=True) if segments is None
