@@ -1,0 +1,11 @@
+lang,packs,native_tokens,share_of_native_tokens,share_of_batch_pct,source,translated_tokens,staged_without_shard,share_of_batch_pct_unrounded,share_of_batch_pct_v1_sample_v0
+hi,ind-hi-fw2 ind-hi-indiccorp ind-hi-sangraha-s ind-hi-sangraha-v,33575561,26.39%,1.62,dataset_version=sample shards of the corpus-v1 staged packs (17 of 21 staged packs have a shard); interim: rerun on the corpus-v1 shards,5988971,,1.619695,1.97
+bn,ind-bn-fw2 ind-bn-sangraha-v,15142730,11.90%,0.89,dataset_version=sample shards of the corpus-v1 staged packs (17 of 21 staged packs have a shard); interim: rerun on the corpus-v1 shards,0,,0.895189,1.01
+te,ind-te-fw2 ind-te-sangraha-s ind-te-sangraha-v,14865650,11.69%,0.88,dataset_version=sample shards of the corpus-v1 staged packs (17 of 21 staged packs have a shard); interim: rerun on the corpus-v1 shards,4781160,,0.884298,0.77
+kn,ind-kn-fw2 ind-kn-sangraha-s ind-kn-sangraha-v,14716190,11.57%,0.88,dataset_version=sample shards of the corpus-v1 staged packs (17 of 21 staged packs have a shard); interim: rerun on the corpus-v1 shards,5217346,,0.878423,0.75
+ta,ind-ta-sangraha-v,4497005,3.54%,0.48,dataset_version=sample shards of the corpus-v1 staged packs (17 of 21 staged packs have a shard); interim: rerun on the corpus-v1 shards,0,ind-ta-fw2 ind-ta-sangraha-s,0.476756,0.51
+mr,ind-mr-fw2 ind-mr-sangraha-v,14405459,11.32%,0.87,dataset_version=sample shards of the corpus-v1 staged packs (17 of 21 staged packs have a shard); interim: rerun on the corpus-v1 shards,0,,0.866210,0.98
+gu,ind-gu-fw2,16066252,12.63%,0.93,dataset_version=sample shards of the corpus-v1 staged packs (17 of 21 staged packs have a shard); interim: rerun on the corpus-v1 shards,0,,0.931488,1.05
+sa,ind-sa-fw2,13940676,10.96%,0.85,dataset_version=sample shards of the corpus-v1 staged packs (17 of 21 staged packs have a shard); interim: rerun on the corpus-v1 shards,0,,0.847942,0.95
+ml,no shard,0,0.00%,0.30,dataset_version=sample shards of the corpus-v1 staged packs (17 of 21 staged packs have a shard); interim: rerun on the corpus-v1 shards,0,ind-ml-fw2,0.300000,0.00
+or,no shard,0,0.00%,0.30,dataset_version=sample shards of the corpus-v1 staged packs (17 of 21 staged packs have a shard); interim: rerun on the corpus-v1 shards,0,ind-or-fw2,0.300000,0.00

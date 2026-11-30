@@ -206,7 +206,7 @@ Three stages. Sets marked `excluded` stay in the table with the reason and are n
 | rl-agentic-open-agentrl-30k | [Gen-Verse/Open-AgentRL-30K](https://huggingface.co/datasets/Gen-Verse/Open-AgentRL-30K) | English / RL prompts (17K DAPO-Math, 3K MegaScience science, plus LeetCode and Skywork-OR1 data) | none for the prompts | none stated; includes 3K MegaScience rows (cc-by-nc-sa-4.0) | excluded |
 | rl-agentic-nemotron-tool-use-pivot | [nvidia/Nemotron-RL-Agentic-Conversational-Tool-Use-Pivot-v1](https://huggingface.co/datasets/nvidia/Nemotron-RL-Agentic-Conversational-Tool-Use-Pivot-v1) | English / conversational tool use (838 domains) | DeepSeek-R1-0528 (MIT), DeepSeek-V3.2 (MIT), Qwen3-235B-A22B-Thinking-2507 (Apache-2.0) and Qwen3-32B (Apache-2.0) make the data; gpt-oss-120b and Qwen3-235B-A22B-Instruct-2507 (Apache-2.0) label it | cc-by-4.0 (Hub tag; card says ready for commercial use) | TSAI reserves |
 | rl-tool-hammerbench | [MadeAgents/HammerBench](https://huggingface.co/datasets/MadeAgents/HammerBench) | English and Chinese / Tool use (mobile-app function calling, multi-turn) | Unnamed "open-source models" generate queries and dialogues from app functions and anonymized user logs (arXiv 2412.16516, §4); the paper does not name them | apache-2.0 (Hub tag); eval only, not training data | excluded |
-| rl-math-rlvr-gsm | [allenai/RLVR-GSM](https://huggingface.co/datasets/allenai/RLVR-GSM) | English / Mathematics (GSM8k, train split only) | none (GSM8k problems and answers, reformatted; no model writes new text) | mit | TSAI reserves |
+| rl-math-rlvr-gsm | [allenai/RLVR-GSM](https://huggingface.co/datasets/allenai/RLVR-GSM) | English / Mathematics (GSM8k, train split only) | none (GSM8k problems and answers, reformatted; no model writes new text) | mit | excluded |
 | rl-agentic-afm-webagent | [PersonalAILab/AFM-WebAgent-RL-Dataset](https://huggingface.co/datasets/PersonalAILab/AFM-WebAgent-RL-Dataset) | English / Web agent | not named; the card does not say which model wrote the trajectories | apache-2.0 | excluded |
 | rl-math-hendrycks | [EleutherAI/hendrycks_math](https://huggingface.co/datasets/EleutherAI/hendrycks_math) (train split only) | English / Mathematics | none (human AMC, AIME and other contest problems with human step-by-step solutions) | mit (Hub tag and GitHub MIT licence) | excluded |
 | rl-code-apps | [codeparrot/apps](https://huggingface.co/datasets/codeparrot/apps) (train split only) | English / Code (Python) | none (human contest problems and human solutions) | mit (Hub tag and GitHub MIT licence) | TSAI reserves |
@@ -1984,8 +1984,8 @@ Verifiable-answer and test-based sets for RL (math, code, SWE tasks). Each entry
 - **Source:** [`allenai/RLVR-GSM`](https://huggingface.co/datasets/allenai/RLVR-GSM) (card revision `b14884519de8`)
 - **Licence:** `mit` — Hugging Face tag, read on 13 Nov 2026.
 - **Generator model:** none. The card says this is GSM8k formatted for reinforcement learning with a verifiable answer. No model writes new text.
-- **Decision:** `TSAI reserves` — human problems and answers, MIT, train split only. The test split is the GSM8k test set and is not for training.
-- **Our opinion:** use the train split only, after a decontamination check against GSM8k.
+- **Decision:** `excluded` (for capstone RL training, TSAI 21 Nov 2026 ruling: benchmark data never trains the model, reserved or not; `Surrogate / mechanics only` in `results/small_base_to_chat.md`). Previously `TSAI reserves` (human problems and answers, MIT, train split only; test split is GSM8K test).
+- **Our opinion:** do **not** stage into capstone RL v1 (`rl-math-omr-aops-v1` replaces it per `#914`). Kept in `rl-data/build_gsm.py` strictly for surrogate 360M mechanics checks (`results/small_base_to_chat.md`).
 - **Added by:** Sai Teja (lead), 13 Nov 2026, for Shankar Pandala's batch. Card read on 13 Nov 2026. A tag is not legal clearance.
 
 ### `rl-agentic-afm-webagent` — AFM-WebAgent-RL
@@ -2142,7 +2142,7 @@ needing a row before staging, and a source cannot be staged without one.
 | rl-math-stack-overflow | [nvidia/Nemotron-RL-math-stack_overflow](https://huggingface.co/datasets/nvidia/Nemotron-RL-math-stack_overflow) @ `81ee8592` | English / Mathematics | not named on the card (the card says the method is "similar to" OpenMathReasoning's, which uses Qwen2.5-32B-Instruct, Apache-2.0) | cc-by-sa-4.0 (dataset card; attribution and share-alike) | needs TSAI decision |
 
 **Notes, from Team 1's reply:**
-- `rl-math-omr-aops-v1`: 109,246 rows, 41,180 with an exact-number answer; F2 full set 0 flagged, 0 canary.
+- `rl-math-omr-aops-v1`: 108,638 rows (after leaving out 608 `#909` v3 hits: 584 MATH test, 24 MMLU-Pro test), 40,801 with an exact-number answer; parquet sha256 `43a7fc0e...`; F2 full set 0 flagged, 0 canary.
 - `rl-math-stack-overflow`: 110,976 exact-number rows after the same checks. **606 documents flagged before
   filtering** — the pool must ship filtered, not raw.
 - The **`validation.jsonl` file of `Nemotron-RL-math-OpenMathReasoning` is AIME 2024.** Any loader must read

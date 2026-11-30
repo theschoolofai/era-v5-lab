@@ -1,0 +1,3805 @@
+{
+ "command": "python -s <export of #909>/teams/09-evaluation/decontam/decontam_check.py <projection> --fingerprints <export of #909>/teams/09-evaluation/fingerprints/v3 --max-items 100000",
+ "decontam_check_sha256": "fd5b31e40f2c7eac946a579f61b00889b4890ae0b248b690f412f4a3fa7fa818",
+ "docs": 109246,
+ "docs_per_benchmark": {
+  "math": 584,
+  "mmlu_pro": 24
+ },
+ "fingerprints": {
+  "commit": "c2b8e4e77df801fdaa13664f907a1d2a07d78b9a",
+  "pr": 909,
+  "scope": "full set",
+  "set_sha256": "3f14c40a1505b1337a49bf4b4abe1e68ea4054bc43896f920931b6ce57e8da4b",
+  "version": "v3"
+ },
+ "flagged": 608,
+ "flagged_docs": [
+  {
+   "doc_id": "omr_rl:100465",
+   "item_ids": [
+    "math:test:2275"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:100493",
+   "item_ids": [
+    "mmlu_pro:test:7973"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:10066",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:100669",
+   "item_ids": [
+    "mmlu_pro:test:9025"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:100883",
+   "item_ids": [
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:101056",
+   "item_ids": [
+    "math:test:2475",
+    "math:test:2768",
+    "math:test:2547"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:101155",
+   "item_ids": [
+    "math:test:2820"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:101321",
+   "item_ids": [
+    "math:test:137"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:101423",
+   "item_ids": [
+    "math:test:2968"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:101684",
+   "item_ids": [
+    "math:test:273"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:10188",
+   "item_ids": [
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:102061",
+   "item_ids": [
+    "math:test:3387"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:102168",
+   "item_ids": [
+    "math:test:2075"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:102451",
+   "item_ids": [
+    "math:test:2567"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:102594",
+   "item_ids": [
+    "math:test:2243"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:102598",
+   "item_ids": [
+    "math:test:2242"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:102629",
+   "item_ids": [
+    "math:test:2390"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:102662",
+   "item_ids": [
+    "math:test:2406"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:103",
+   "item_ids": [
+    "math:test:4814"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:10332",
+   "item_ids": [
+    "math:test:2368"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:10358",
+   "item_ids": [
+    "math:test:2933"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:103750",
+   "item_ids": [
+    "math:test:1746",
+    "math:test:1917"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:104159",
+   "item_ids": [
+    "math:test:4819"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:104187",
+   "item_ids": [
+    "math:test:879"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:104206",
+   "item_ids": [
+    "math:test:2456"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:104329",
+   "item_ids": [
+    "math:test:4819"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:104618",
+   "item_ids": [
+    "math:test:2275"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:104646",
+   "item_ids": [
+    "math:test:1645"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:105177",
+   "item_ids": [
+    "math:test:2263"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:105275",
+   "item_ids": [
+    "mmlu_pro:test:8061"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:10559",
+   "item_ids": [
+    "math:test:2587",
+    "math:test:2710"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:105607",
+   "item_ids": [
+    "math:test:2359"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:106334",
+   "item_ids": [
+    "math:test:606"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:106497",
+   "item_ids": [
+    "math:test:2359"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:106610",
+   "item_ids": [
+    "math:test:2243"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:107249",
+   "item_ids": [
+    "math:test:2447"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:107723",
+   "item_ids": [
+    "math:test:2406"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:107824",
+   "item_ids": [
+    "math:test:606"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:107836",
+   "item_ids": [
+    "math:test:3387"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:107981",
+   "item_ids": [
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:108008",
+   "item_ids": [
+    "math:test:2333"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:108134",
+   "item_ids": [
+    "math:test:2275"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:108351",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2778",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:108803",
+   "item_ids": [
+    "math:test:4819"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:108980",
+   "item_ids": [
+    "math:test:3020"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:109467",
+   "item_ids": [
+    "math:test:2677"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:10952",
+   "item_ids": [
+    "math:test:2933"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:109590",
+   "item_ids": [
+    "math:test:1645"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:110489",
+   "item_ids": [
+    "math:test:2552"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:110511",
+   "item_ids": [
+    "math:test:4823"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:110625",
+   "item_ids": [
+    "math:test:1237"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:11091",
+   "item_ids": [
+    "math:test:2579"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:111129",
+   "item_ids": [
+    "math:test:1989"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:112478",
+   "item_ids": [
+    "math:test:2660"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:112591",
+   "item_ids": [
+    "math:test:2456"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:112699",
+   "item_ids": [
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:11793",
+   "item_ids": [
+    "math:test:3387"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:11834",
+   "item_ids": [
+    "math:test:2272"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:12023",
+   "item_ids": [
+    "math:test:3041",
+    "math:test:2519"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:12182",
+   "item_ids": [
+    "math:test:2677"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:12472",
+   "item_ids": [
+    "math:test:2511"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:13317",
+   "item_ids": [
+    "math:test:4549"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:13394",
+   "item_ids": [
+    "math:test:2270"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:13717",
+   "item_ids": [
+    "math:test:1627"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:13733",
+   "item_ids": [
+    "math:test:2482"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:14168",
+   "item_ids": [
+    "math:test:2717"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:14196",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:14330",
+   "item_ids": [
+    "math:test:2820"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:14370",
+   "item_ids": [
+    "math:test:2884"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:14584",
+   "item_ids": [
+    "math:test:2236",
+    "math:test:2349",
+    "math:test:2832",
+    "math:test:2395"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:14711",
+   "item_ids": [
+    "math:test:2511"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:14866",
+   "item_ids": [
+    "math:test:2487",
+    "math:test:2849"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:1495",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:15122",
+   "item_ids": [
+    "math:test:2260"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:15317",
+   "item_ids": [
+    "math:test:2390"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:15327",
+   "item_ids": [
+    "math:test:2900"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:15528",
+   "item_ids": [
+    "math:test:2571"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:15551",
+   "item_ids": [
+    "math:test:2626"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:15823",
+   "item_ids": [
+    "math:test:2275"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:15948",
+   "item_ids": [
+    "math:test:2820"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:1604",
+   "item_ids": [
+    "math:test:2236",
+    "math:test:2832"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:17235",
+   "item_ids": [
+    "math:test:2710"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:17403",
+   "item_ids": [
+    "math:test:2260",
+    "math:test:2911"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:17419",
+   "item_ids": [
+    "math:test:2626"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:17905",
+   "item_ids": [
+    "math:test:4800"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:18087",
+   "item_ids": [
+    "math:test:2390"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:18176",
+   "item_ids": [
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:18284",
+   "item_ids": [
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:1846",
+   "item_ids": [
+    "math:test:2349",
+    "math:test:2395",
+    "math:test:2933"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:18520",
+   "item_ids": [
+    "math:test:2275",
+    "math:test:2540"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:18587",
+   "item_ids": [
+    "math:test:2626"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:18989",
+   "item_ids": [
+    "math:test:2930"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:19015",
+   "item_ids": [
+    "math:test:2236",
+    "math:test:2395",
+    "math:test:2349",
+    "math:test:2832"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:19128",
+   "item_ids": [
+    "math:test:3387"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:19363",
+   "item_ids": [
+    "math:test:2914"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:19477",
+   "item_ids": [
+    "math:test:2456"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:19614",
+   "item_ids": [
+    "math:test:2511"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:20314",
+   "item_ids": [
+    "math:test:2548"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:20376",
+   "item_ids": [
+    "math:test:2763"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:20392",
+   "item_ids": [
+    "math:test:2827"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:20419",
+   "item_ids": [
+    "math:test:2863"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:20437",
+   "item_ids": [
+    "math:test:2260",
+    "math:test:2911"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:20456",
+   "item_ids": [
+    "math:test:1314"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:20480",
+   "item_ids": [
+    "math:test:2548"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:20669",
+   "item_ids": [
+    "math:test:2240"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:20903",
+   "item_ids": [
+    "math:test:2187"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:210",
+   "item_ids": [
+    "math:test:3387"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:21750",
+   "item_ids": [
+    "math:test:2254"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:21856",
+   "item_ids": [
+    "math:test:4684"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:22005",
+   "item_ids": [
+    "math:test:2390"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:22086",
+   "item_ids": [
+    "math:test:2260",
+    "math:test:2911"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:22201",
+   "item_ids": [
+    "math:test:1237"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:22239",
+   "item_ids": [
+    "math:test:2456"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:22263",
+   "item_ids": [
+    "math:test:2933"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:22300",
+   "item_ids": [
+    "math:test:530"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:22706",
+   "item_ids": [
+    "math:test:447"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:22765",
+   "item_ids": [
+    "mmlu_pro:test:8317"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:22845",
+   "item_ids": [
+    "math:test:1695"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:230",
+   "item_ids": [
+    "math:test:2626"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:23006",
+   "item_ids": [
+    "math:test:2243"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:23412",
+   "item_ids": [
+    "mmlu_pro:test:8188"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:23416",
+   "item_ids": [
+    "math:test:4690"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:23505",
+   "item_ids": [
+    "math:test:2768"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:23517",
+   "item_ids": [
+    "math:test:1746",
+    "math:test:1917"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:23706",
+   "item_ids": [
+    "math:test:2456"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:23866",
+   "item_ids": [
+    "math:test:2681"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:23904",
+   "item_ids": [
+    "math:test:853"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:24274",
+   "item_ids": [
+    "math:test:1660"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:24352",
+   "item_ids": [
+    "math:test:2217"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:24353",
+   "item_ids": [
+    "math:test:2650"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:2442",
+   "item_ids": [
+    "math:test:2695"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:24459",
+   "item_ids": [
+    "math:test:2970"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:24664",
+   "item_ids": [
+    "math:test:4959",
+    "math:test:4950"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:24673",
+   "item_ids": [
+    "math:test:2650"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:2481",
+   "item_ids": [
+    "math:test:2643"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:25108",
+   "item_ids": [
+    "math:test:4673"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:2544",
+   "item_ids": [
+    "math:test:2710",
+    "math:test:2933"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:25499",
+   "item_ids": [
+    "mmlu_pro:test:8094",
+    "mmlu_pro:test:8959"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:255",
+   "item_ids": [
+    "math:test:2275"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:25689",
+   "item_ids": [
+    "math:test:4877"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:25891",
+   "item_ids": [
+    "math:test:2547"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:26079",
+   "item_ids": [
+    "math:test:2511"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:2615",
+   "item_ids": [
+    "math:test:2275",
+    "math:test:2540",
+    "math:test:2856"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:26206",
+   "item_ids": [
+    "math:test:657"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:26234",
+   "item_ids": [
+    "math:test:1660"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:264",
+   "item_ids": [
+    "math:test:1204"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:26607",
+   "item_ids": [
+    "math:test:4565"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:2672",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:26723",
+   "item_ids": [
+    "math:test:1587"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:26754",
+   "item_ids": [
+    "mmlu_pro:test:8742"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:26792",
+   "item_ids": [
+    "math:test:2155",
+    "math:test:2877"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:26878",
+   "item_ids": [
+    "math:test:2659"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:26978",
+   "item_ids": [
+    "math:test:4650"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:27025",
+   "item_ids": [
+    "math:test:2360"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:27099",
+   "item_ids": [
+    "math:test:2416"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:27190",
+   "item_ids": [
+    "math:test:4673"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:27517",
+   "item_ids": [
+    "math:test:4641"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:27553",
+   "item_ids": [
+    "math:test:4963"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:27787",
+   "item_ids": [
+    "math:test:4690"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:27923",
+   "item_ids": [
+    "math:test:4936"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:2793",
+   "item_ids": [
+    "math:test:2626"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:28002",
+   "item_ids": [
+    "math:test:2102"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:28015",
+   "item_ids": [
+    "math:test:1746",
+    "math:test:1917"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:28042",
+   "item_ids": [
+    "math:test:4690"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:28123",
+   "item_ids": [
+    "math:test:3005"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:28143",
+   "item_ids": [
+    "math:test:4684",
+    "math:test:4640"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:28372",
+   "item_ids": [
+    "math:test:2881"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:28412",
+   "item_ids": [
+    "math:test:2643"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:28535",
+   "item_ids": [
+    "math:test:4684",
+    "math:test:4640"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:28644",
+   "item_ids": [
+    "math:test:4722"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:28690",
+   "item_ids": [
+    "math:test:2294"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:28906",
+   "item_ids": [
+    "math:test:2747"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:29233",
+   "item_ids": [
+    "math:test:4111",
+    "math:test:2677"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:293",
+   "item_ids": [
+    "math:test:2884"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:2931",
+   "item_ids": [
+    "math:test:2587",
+    "math:test:2710"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:29321",
+   "item_ids": [
+    "math:test:2472"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:29359",
+   "item_ids": [
+    "math:test:2390"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:29390",
+   "item_ids": [
+    "math:test:3387"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:29614",
+   "item_ids": [
+    "math:test:2271"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:29670",
+   "item_ids": [
+    "math:test:2848"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:30094",
+   "item_ids": [
+    "math:test:2333"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:30187",
+   "item_ids": [
+    "math:test:2587"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:30199",
+   "item_ids": [
+    "math:test:1074"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:30203",
+   "item_ids": [
+    "math:test:4694"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:30215",
+   "item_ids": [
+    "math:test:2346"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:30258",
+   "item_ids": [
+    "math:test:2822",
+    "math:test:2586",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:3037",
+   "item_ids": [
+    "math:test:2761",
+    "math:test:4865"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:30451",
+   "item_ids": [
+    "math:test:4684",
+    "math:test:4640"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:30725",
+   "item_ids": [
+    "math:test:2487",
+    "math:test:2849"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:30987",
+   "item_ids": [
+    "math:test:2614"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:30988",
+   "item_ids": [
+    "math:test:2282"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:31106",
+   "item_ids": [
+    "math:test:1660"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:31463",
+   "item_ids": [
+    "math:test:2282"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:31622",
+   "item_ids": [
+    "math:test:2650"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:31865",
+   "item_ids": [
+    "math:test:4656"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:31990",
+   "item_ids": [
+    "math:test:200"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:31996",
+   "item_ids": [
+    "math:test:2796"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:32019",
+   "item_ids": [
+    "math:test:1669"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:32086",
+   "item_ids": [
+    "math:test:2571"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:32214",
+   "item_ids": [
+    "math:test:2144"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:32237",
+   "item_ids": [
+    "math:test:2856"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:32320",
+   "item_ids": [
+    "math:test:2374"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:32563",
+   "item_ids": [
+    "math:test:2740"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:3260",
+   "item_ids": [
+    "math:test:2877"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:32732",
+   "item_ids": [
+    "math:test:1911"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:32809",
+   "item_ids": [
+    "math:test:2248"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:33014",
+   "item_ids": [
+    "math:test:2282"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:33251",
+   "item_ids": [
+    "math:test:2222"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:33254",
+   "item_ids": [
+    "math:test:1911"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:33269",
+   "item_ids": [
+    "math:test:606"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:3332",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:33478",
+   "item_ids": [
+    "math:test:4989"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:33882",
+   "item_ids": [
+    "math:test:2034",
+    "math:test:1864"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:33953",
+   "item_ids": [
+    "math:test:2776"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:34106",
+   "item_ids": [
+    "math:test:2994"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:34252",
+   "item_ids": [
+    "math:test:2820"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:3431",
+   "item_ids": [
+    "math:test:2822"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:34342",
+   "item_ids": [
+    "math:test:4860"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:3443",
+   "item_ids": [
+    "math:test:2963"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:34483",
+   "item_ids": [
+    "math:test:3456"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:34572",
+   "item_ids": [
+    "math:test:3078"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:3469",
+   "item_ids": [
+    "math:test:2275",
+    "math:test:2540",
+    "math:test:2933"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:34724",
+   "item_ids": [
+    "math:test:2297"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:34870",
+   "item_ids": [
+    "math:test:4722"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:34974",
+   "item_ids": [
+    "mmlu_pro:test:8185",
+    "mmlu_pro:test:8221"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:34985",
+   "item_ids": [
+    "math:test:1660"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:35012",
+   "item_ids": [
+    "math:test:1109"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:35025",
+   "item_ids": [
+    "math:test:2243"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:35112",
+   "item_ids": [
+    "math:test:2596"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:35280",
+   "item_ids": [
+    "math:test:2335"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:35304",
+   "item_ids": [
+    "math:test:2832"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:3531",
+   "item_ids": [
+    "math:test:2900"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:35411",
+   "item_ids": [
+    "math:test:4690"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:35681",
+   "item_ids": [
+    "math:test:2351"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:35698",
+   "item_ids": [
+    "math:test:1766"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:35847",
+   "item_ids": [
+    "math:test:447"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:35904",
+   "item_ids": [
+    "math:test:1237"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:36001",
+   "item_ids": [
+    "math:test:2796"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:36149",
+   "item_ids": [
+    "math:test:2587",
+    "math:test:2275"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:36293",
+   "item_ids": [
+    "math:test:2351"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:36502",
+   "item_ids": [
+    "math:test:2240"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:36559",
+   "item_ids": [
+    "math:test:4992"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:36657",
+   "item_ids": [
+    "math:test:1314"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:36922",
+   "item_ids": [
+    "math:test:2271"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:37051",
+   "item_ids": [
+    "math:test:4722"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:37069",
+   "item_ids": [
+    "math:test:2681"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:3757",
+   "item_ids": [
+    "math:test:2513"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:3781",
+   "item_ids": [
+    "math:test:2877",
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:38115",
+   "item_ids": [
+    "math:test:1702"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:38239",
+   "item_ids": [
+    "math:test:4722"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:38437",
+   "item_ids": [
+    "math:test:2523"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:38441",
+   "item_ids": [
+    "math:test:2384"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:38522",
+   "item_ids": [
+    "math:test:2587"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:39117",
+   "item_ids": [
+    "mmlu_pro:test:8959",
+    "mmlu_pro:test:8094"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:3912",
+   "item_ids": [
+    "math:test:2236",
+    "math:test:2832"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:39142",
+   "item_ids": [
+    "math:test:2856"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:39472",
+   "item_ids": [
+    "math:test:2763"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:39505",
+   "item_ids": [
+    "math:test:2260",
+    "math:test:2911"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:39828",
+   "item_ids": [
+    "math:test:4641"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:40083",
+   "item_ids": [
+    "math:test:2763"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:40116",
+   "item_ids": [
+    "mmlu_pro:test:8848"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:4024",
+   "item_ids": [
+    "math:test:2856"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:40282",
+   "item_ids": [
+    "math:test:4819"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:4037",
+   "item_ids": [
+    "math:test:2395"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:40554",
+   "item_ids": [
+    "math:test:4836"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:40704",
+   "item_ids": [
+    "math:test:4634"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:40825",
+   "item_ids": [
+    "math:test:2806"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:41123",
+   "item_ids": [
+    "math:test:2325"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:41126",
+   "item_ids": [
+    "math:test:2626"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:41200",
+   "item_ids": [
+    "math:test:4989"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:41341",
+   "item_ids": [
+    "math:test:4990"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:41515",
+   "item_ids": [
+    "math:test:2521"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:41837",
+   "item_ids": [
+    "math:test:4814"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:42403",
+   "item_ids": [
+    "math:test:1911"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:42613",
+   "item_ids": [
+    "math:test:2576"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:42645",
+   "item_ids": [
+    "math:test:2199",
+    "math:test:2651",
+    "math:test:2608",
+    "math:test:3040",
+    "math:test:2716"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:42652",
+   "item_ids": [
+    "math:test:2374"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:42722",
+   "item_ids": [
+    "math:test:3041",
+    "math:test:2519"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:43171",
+   "item_ids": [
+    "math:test:4999"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:43246",
+   "item_ids": [
+    "math:test:2699"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:43489",
+   "item_ids": [
+    "math:test:2240"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:43770",
+   "item_ids": [
+    "math:test:4819"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:4385",
+   "item_ids": [
+    "math:test:2456"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:44001",
+   "item_ids": [
+    "math:test:2776"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:44030",
+   "item_ids": [
+    "math:test:665"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:44336",
+   "item_ids": [
+    "math:test:2587"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:44337",
+   "item_ids": [
+    "math:test:2641",
+    "math:test:2151"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:44346",
+   "item_ids": [
+    "math:test:2835"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:44384",
+   "item_ids": [
+    "math:test:2856"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:44466",
+   "item_ids": [
+    "math:test:4836"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:44470",
+   "item_ids": [
+    "math:test:770"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:44512",
+   "item_ids": [
+    "math:test:1669"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:44556",
+   "item_ids": [
+    "math:test:2710"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:44646",
+   "item_ids": [
+    "math:test:1669"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:44766",
+   "item_ids": [
+    "math:test:2144"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:4501",
+   "item_ids": [
+    "math:test:2333"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:45211",
+   "item_ids": [
+    "math:test:2243"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:45384",
+   "item_ids": [
+    "math:test:2994"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:45621",
+   "item_ids": [
+    "math:test:1219"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:45802",
+   "item_ids": [
+    "math:test:2279"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:45902",
+   "item_ids": [
+    "math:test:1754"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:45950",
+   "item_ids": [
+    "math:test:2576"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:45956",
+   "item_ids": [
+    "math:test:2365"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:46234",
+   "item_ids": [
+    "math:test:3387"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:46245",
+   "item_ids": [
+    "math:test:4606"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:46442",
+   "item_ids": [
+    "math:test:2820"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:46894",
+   "item_ids": [
+    "math:test:2374"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:47093",
+   "item_ids": [
+    "math:test:2956"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:4711",
+   "item_ids": [
+    "math:test:2406"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:47174",
+   "item_ids": [
+    "math:test:2887"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:47196",
+   "item_ids": [
+    "math:test:4990"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:47484",
+   "item_ids": [
+    "mmlu_pro:test:7763"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:47703",
+   "item_ids": [
+    "mmlu_pro:test:8075"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:48282",
+   "item_ids": [
+    "math:test:2907"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:48417",
+   "item_ids": [
+    "math:test:2596"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:48900",
+   "item_ids": [
+    "math:test:2198"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:48931",
+   "item_ids": [
+    "math:test:2222"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:48992",
+   "item_ids": [
+    "math:test:2806"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:49343",
+   "item_ids": [
+    "math:test:4860"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:49567",
+   "item_ids": [
+    "math:test:2359"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:49627",
+   "item_ids": [
+    "math:test:1118"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:49739",
+   "item_ids": [
+    "math:test:2820"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:49830",
+   "item_ids": [
+    "math:test:2587",
+    "math:test:2275",
+    "math:test:2540"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:50012",
+   "item_ids": [
+    "math:test:396"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:50139",
+   "item_ids": [
+    "math:test:2832"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:50372",
+   "item_ids": [
+    "math:test:3403"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:50582",
+   "item_ids": [
+    "math:test:2587"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:50721",
+   "item_ids": [
+    "math:test:1632"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:5089",
+   "item_ids": [
+    "math:test:2390"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:51424",
+   "item_ids": [
+    "mmlu_pro:test:8067"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:5149",
+   "item_ids": [
+    "math:test:2933"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:51569",
+   "item_ids": [
+    "math:test:2390"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:51981",
+   "item_ids": [
+    "math:test:2740"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:52000",
+   "item_ids": [
+    "math:test:2243"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:52103",
+   "item_ids": [
+    "math:test:4797"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:52703",
+   "item_ids": [
+    "math:test:4846"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:53240",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2778",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:53329",
+   "item_ids": [
+    "math:test:1911"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:53438",
+   "item_ids": [
+    "math:test:4990"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:53439",
+   "item_ids": [
+    "math:test:4990"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:53538",
+   "item_ids": [
+    "math:test:2359"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:53667",
+   "item_ids": [
+    "math:test:4860"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:54002",
+   "item_ids": [
+    "math:test:4819"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:54107",
+   "item_ids": [
+    "mmlu_pro:test:8740"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:54262",
+   "item_ids": [
+    "math:test:2314",
+    "math:test:2270"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:54307",
+   "item_ids": [
+    "mmlu_pro:test:7861",
+    "mmlu_pro:test:8940"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:54552",
+   "item_ids": [
+    "math:test:2611"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:54773",
+   "item_ids": [
+    "math:test:2982"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:54892",
+   "item_ids": [
+    "math:test:2168"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:55198",
+   "item_ids": [
+    "math:test:2911",
+    "math:test:2260"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:5549",
+   "item_ids": [
+    "math:test:4163"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:55608",
+   "item_ids": [
+    "math:test:2275"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:55998",
+   "item_ids": [
+    "math:test:2243"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:56084",
+   "item_ids": [
+    "math:test:2382"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:56610",
+   "item_ids": [
+    "math:test:1911"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:57132",
+   "item_ids": [
+    "math:test:2768"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:57287",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:57933",
+   "item_ids": [
+    "math:test:2475",
+    "math:test:2768",
+    "math:test:2547"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:58049",
+   "item_ids": [
+    "math:test:2579"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:58175",
+   "item_ids": [
+    "math:test:2260",
+    "math:test:2911"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:58375",
+   "item_ids": [
+    "math:test:2243"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:58415",
+   "item_ids": [
+    "math:test:2368"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:5879",
+   "item_ids": [
+    "math:test:2579"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:59198",
+   "item_ids": [
+    "math:test:2294"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:59588",
+   "item_ids": [
+    "math:test:2717"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:59816",
+   "item_ids": [
+    "math:test:1781"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:59898",
+   "item_ids": [
+    "math:test:2970"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:59990",
+   "item_ids": [
+    "math:test:2740"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:6035",
+   "item_ids": [
+    "math:test:2243"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:60559",
+   "item_ids": [
+    "math:test:1871"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:60838",
+   "item_ids": [
+    "math:test:2776"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:61174",
+   "item_ids": [
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:6241",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451",
+    "math:test:2249"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:62549",
+   "item_ids": [
+    "math:test:2252"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:62696",
+   "item_ids": [
+    "math:test:4487"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:6302",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2778"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:6385",
+   "item_ids": [
+    "math:test:4819"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:64026",
+   "item_ids": [
+    "math:test:2643"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:64050",
+   "item_ids": [
+    "math:test:2626"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:64069",
+   "item_ids": [
+    "math:test:2930"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:64417",
+   "item_ids": [
+    "math:test:4860"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:64818",
+   "item_ids": [
+    "mmlu_pro:test:8750",
+    "mmlu_pro:test:8217",
+    "mmlu_pro:test:7977"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:64843",
+   "item_ids": [
+    "math:test:2275"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:64855",
+   "item_ids": [
+    "math:test:2390"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:64880",
+   "item_ids": [
+    "math:test:2874"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:65069",
+   "item_ids": [
+    "math:test:2359"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:65072",
+   "item_ids": [
+    "math:test:2763"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:65339",
+   "item_ids": [
+    "math:test:3387"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:65398",
+   "item_ids": [
+    "math:test:2626"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:65519",
+   "item_ids": [
+    "math:test:2390"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:65582",
+   "item_ids": [
+    "math:test:3008"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:65780",
+   "item_ids": [
+    "math:test:447"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:65968",
+   "item_ids": [
+    "math:test:2587"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:6610",
+   "item_ids": [
+    "math:test:2275"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:66168",
+   "item_ids": [
+    "math:test:2740"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:66271",
+   "item_ids": [
+    "math:test:2475",
+    "math:test:2768",
+    "math:test:2547",
+    "math:test:2214"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:66275",
+   "item_ids": [
+    "math:test:2710"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:66681",
+   "item_ids": [
+    "math:test:1702"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:6686",
+   "item_ids": [
+    "math:test:2856"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:66881",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:67036",
+   "item_ids": [
+    "math:test:2854"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:67100",
+   "item_ids": [
+    "math:test:4163"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:67433",
+   "item_ids": [
+    "math:test:2236",
+    "math:test:2832"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:67524",
+   "item_ids": [
+    "math:test:2747"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:67589",
+   "item_ids": [
+    "math:test:2260"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:67618",
+   "item_ids": [
+    "math:test:2487",
+    "math:test:2849"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:67649",
+   "item_ids": [
+    "math:test:2275"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:67809",
+   "item_ids": [
+    "math:test:956"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:67911",
+   "item_ids": [
+    "math:test:273"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:684",
+   "item_ids": [
+    "math:test:2270"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:68778",
+   "item_ids": [
+    "math:test:2776"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:69001",
+   "item_ids": [
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:6901",
+   "item_ids": [
+    "math:test:2710"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:69446",
+   "item_ids": [
+    "math:test:2930"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:69472",
+   "item_ids": [
+    "math:test:2776"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:69539",
+   "item_ids": [
+    "math:test:2275",
+    "math:test:2540"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:69565",
+   "item_ids": [
+    "math:test:2710"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:69647",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:70475",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:70628",
+   "item_ids": [
+    "math:test:2275",
+    "math:test:2540"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:71484",
+   "item_ids": [
+    "math:test:4816"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:71671",
+   "item_ids": [
+    "math:test:2511"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:7209",
+   "item_ids": [
+    "math:test:3387"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:7236",
+   "item_ids": [
+    "math:test:2710"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:72751",
+   "item_ids": [
+    "math:test:2930"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:7280",
+   "item_ids": [
+    "math:test:2487",
+    "math:test:2849"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:7467",
+   "item_ids": [
+    "math:test:2291"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:750",
+   "item_ids": [
+    "math:test:1204"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:76461",
+   "item_ids": [
+    "mmlu_pro:test:8302"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:77607",
+   "item_ids": [
+    "math:test:4470",
+    "math:test:4568"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:77656",
+   "item_ids": [
+    "math:test:4684",
+    "math:test:4640"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:7776",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2778",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:78144",
+   "item_ids": [
+    "math:test:4565"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:78632",
+   "item_ids": [
+    "math:test:4780"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:78795",
+   "item_ids": [
+    "math:test:4809",
+    "math:test:4692"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:78918",
+   "item_ids": [
+    "math:test:1890"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:7974",
+   "item_ids": [
+    "math:test:2763"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:8023",
+   "item_ids": [
+    "math:test:2970"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:80334",
+   "item_ids": [
+    "mmlu_pro:test:8847"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:80449",
+   "item_ids": [
+    "math:test:2351"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:80458",
+   "item_ids": [
+    "math:test:770"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:80525",
+   "item_ids": [
+    "math:test:2390"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:80561",
+   "item_ids": [
+    "math:test:2772"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:80679",
+   "item_ids": [
+    "math:test:2863"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:80848",
+   "item_ids": [
+    "math:test:2768"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:80854",
+   "item_ids": [
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:8090",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2778",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:80976",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451",
+    "math:test:2249"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:80985",
+   "item_ids": [
+    "math:test:2877",
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:81030",
+   "item_ids": [
+    "math:test:2467"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:81043",
+   "item_ids": [
+    "math:test:2449",
+    "math:test:2482"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:81148",
+   "item_ids": [
+    "math:test:2877",
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:81231",
+   "item_ids": [
+    "math:test:770"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:81372",
+   "item_ids": [
+    "math:test:1118"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:81424",
+   "item_ids": [
+    "math:test:2863"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:81431",
+   "item_ids": [
+    "math:test:3387",
+    "math:test:2333"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:81529",
+   "item_ids": [
+    "math:test:2275"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:81550",
+   "item_ids": [
+    "math:test:4715"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:81560",
+   "item_ids": [
+    "math:test:2270"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:8157",
+   "item_ids": [
+    "math:test:2511"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:81592",
+   "item_ids": [
+    "math:test:3032"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:81609",
+   "item_ids": [
+    "math:test:2249"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:81770",
+   "item_ids": [
+    "math:test:2632"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:81778",
+   "item_ids": [
+    "math:test:1898"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:81925",
+   "item_ids": [
+    "math:test:2236",
+    "math:test:2933",
+    "math:test:2832"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:82014",
+   "item_ids": [
+    "math:test:2877",
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:82143",
+   "item_ids": [
+    "math:test:2877",
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:82307",
+   "item_ids": [
+    "math:test:4673"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:82743",
+   "item_ids": [
+    "math:test:2351"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:82770",
+   "item_ids": [
+    "math:test:2778"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:82803",
+   "item_ids": [
+    "math:test:2933"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:82869",
+   "item_ids": [
+    "math:test:2881"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:82887",
+   "item_ids": [
+    "math:test:2832"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:83105",
+   "item_ids": [
+    "math:test:4782"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:83145",
+   "item_ids": [
+    "math:test:2489"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:83214",
+   "item_ids": [
+    "math:test:3015"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:83324",
+   "item_ids": [
+    "math:test:2832"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:83778",
+   "item_ids": [
+    "math:test:2881"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:83813",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:83877",
+   "item_ids": [
+    "math:test:2976"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:84489",
+   "item_ids": [
+    "math:test:2881"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:84676",
+   "item_ids": [
+    "math:test:1219"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:84733",
+   "item_ids": [
+    "math:test:2249"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:84851",
+   "item_ids": [
+    "math:test:4690"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:84885",
+   "item_ids": [
+    "math:test:3355"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:84954",
+   "item_ids": [
+    "math:test:2270"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:84992",
+   "item_ids": [
+    "math:test:1746",
+    "math:test:1917"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:85035",
+   "item_ids": [
+    "math:test:2822"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:85069",
+   "item_ids": [
+    "math:test:2706"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:85289",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:85300",
+   "item_ids": [
+    "math:test:2881"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:85395",
+   "item_ids": [
+    "math:test:2626"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:8542",
+   "item_ids": [
+    "math:test:2587",
+    "math:test:2275",
+    "math:test:2540"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:85424",
+   "item_ids": [
+    "math:test:2877",
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:85504",
+   "item_ids": [
+    "mmlu_pro:test:8315"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:85814",
+   "item_ids": [
+    "math:test:2749"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:85838",
+   "item_ids": [
+    "math:test:2626"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:85853",
+   "item_ids": [
+    "math:test:1965"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:85886",
+   "item_ids": [
+    "math:test:2972"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:8598",
+   "item_ids": [
+    "math:test:3185"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:86188",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:86196",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:86339",
+   "item_ids": [
+    "math:test:2449",
+    "math:test:2482"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:86360",
+   "item_ids": [
+    "math:test:2349",
+    "math:test:2395"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:86415",
+   "item_ids": [
+    "mmlu_pro:test:8315"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:86491",
+   "item_ids": [
+    "math:test:2740"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:86532",
+   "item_ids": [
+    "math:test:2579"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:86540",
+   "item_ids": [
+    "math:test:2801"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:86718",
+   "item_ids": [
+    "math:test:4819"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:86805",
+   "item_ids": [
+    "math:test:2900"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:86961",
+   "item_ids": [
+    "math:test:2249"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:87051",
+   "item_ids": [
+    "math:test:2930"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:87270",
+   "item_ids": [
+    "math:test:2747"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:87343",
+   "item_ids": [
+    "math:test:2587",
+    "math:test:2275"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:87361",
+   "item_ids": [
+    "mmlu_pro:test:8212"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:87372",
+   "item_ids": [
+    "math:test:2579"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:87410",
+   "item_ids": [
+    "math:test:2351"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:87461",
+   "item_ids": [
+    "math:test:3032"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:87617",
+   "item_ids": [
+    "math:test:2881"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:87642",
+   "item_ids": [
+    "math:test:2271"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:87671",
+   "item_ids": [
+    "math:test:2374"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:88141",
+   "item_ids": [
+    "math:test:2772"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:88248",
+   "item_ids": [
+    "math:test:2877",
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:88314",
+   "item_ids": [
+    "math:test:2933"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:88481",
+   "item_ids": [
+    "math:test:2270"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:88517",
+   "item_ids": [
+    "math:test:2511",
+    "math:test:2930"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:88763",
+   "item_ids": [
+    "math:test:2832"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:88881",
+   "item_ids": [
+    "math:test:2626"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:88921",
+   "item_ids": [
+    "math:test:2349",
+    "math:test:2395",
+    "math:test:2933"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:89015",
+   "item_ids": [
+    "math:test:4642"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:89057",
+   "item_ids": [
+    "math:test:2243"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:89096",
+   "item_ids": [
+    "math:test:2959"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:89100",
+   "item_ids": [
+    "math:test:3015"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:89103",
+   "item_ids": [
+    "math:test:2250"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:89180",
+   "item_ids": [
+    "math:test:2449",
+    "math:test:2482"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:89330",
+   "item_ids": [
+    "math:test:2778",
+    "math:test:2586"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:89434",
+   "item_ids": [
+    "math:test:2579"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:89570",
+   "item_ids": [
+    "math:test:4877"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:89594",
+   "item_ids": [
+    "math:test:4860"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:89719",
+   "item_ids": [
+    "math:test:2548"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:89823",
+   "item_ids": [
+    "math:test:2467"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:90057",
+   "item_ids": [
+    "math:test:2768"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:90134",
+   "item_ids": [
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:90167",
+   "item_ids": [
+    "math:test:2740"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:90179",
+   "item_ids": [
+    "math:test:2778"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:90202",
+   "item_ids": [
+    "math:test:2482"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:90270",
+   "item_ids": [
+    "math:test:2877",
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:90297",
+   "item_ids": [
+    "math:test:2768"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:90445",
+   "item_ids": [
+    "math:test:2360"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:90465",
+   "item_ids": [
+    "math:test:4690"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:90686",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:90820",
+   "item_ids": [
+    "math:test:2579"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:90984",
+   "item_ids": [
+    "math:test:2339"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:91019",
+   "item_ids": [
+    "math:test:2249"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:91087",
+   "item_ids": [
+    "math:test:2877",
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:91154",
+   "item_ids": [
+    "math:test:2270"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:91189",
+   "item_ids": [
+    "math:test:2863"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:91245",
+   "item_ids": [
+    "math:test:2475",
+    "math:test:2768",
+    "math:test:2547"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:91261",
+   "item_ids": [
+    "math:test:1669"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:91286",
+   "item_ids": [
+    "math:test:2738"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:91485",
+   "item_ids": [
+    "math:test:2877",
+    "math:test:2155"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:91715",
+   "item_ids": [
+    "math:test:2710"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:92309",
+   "item_ids": [
+    "math:test:2628"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:92529",
+   "item_ids": [
+    "math:test:2351"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:92842",
+   "item_ids": [
+    "math:test:2453"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:93169",
+   "item_ids": [
+    "math:test:2390"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:93196",
+   "item_ids": [
+    "math:test:4734"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:93257",
+   "item_ids": [
+    "math:test:2314"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:93585",
+   "item_ids": [
+    "math:test:2607"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:93654",
+   "item_ids": [
+    "math:test:2677"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:93801",
+   "item_ids": [
+    "math:test:2475",
+    "math:test:2768",
+    "math:test:2547"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:93862",
+   "item_ids": [
+    "math:test:2548"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:94103",
+   "item_ids": [
+    "math:test:2146"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:94151",
+   "item_ids": [
+    "math:test:2871"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:94253",
+   "item_ids": [
+    "math:test:2548"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:94282",
+   "item_ids": [
+    "math:test:2365"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:94866",
+   "item_ids": [
+    "math:test:4565"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:94917",
+   "item_ids": [
+    "math:test:2970"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:94924",
+   "item_ids": [
+    "math:test:2374"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:94976",
+   "item_ids": [
+    "math:test:4990"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:95439",
+   "item_ids": [
+    "math:test:2260",
+    "math:test:2911"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:95445",
+   "item_ids": [
+    "math:test:447"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:95710",
+   "item_ids": [
+    "math:test:4819"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:95982",
+   "item_ids": [
+    "math:test:4990"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:96063",
+   "item_ids": [
+    "math:test:4684",
+    "math:test:4640"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:96640",
+   "item_ids": [
+    "math:test:2487",
+    "math:test:2849"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:96696",
+   "item_ids": [
+    "math:test:2119"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:96907",
+   "item_ids": [
+    "math:test:2243"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:96946",
+   "item_ids": [
+    "mmlu_pro:test:8221"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:97204",
+   "item_ids": [
+    "math:test:4642"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:97980",
+   "item_ids": [
+    "math:test:2260"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:98099",
+   "item_ids": [
+    "math:test:4782"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:98196",
+   "item_ids": [
+    "math:test:2952"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:98276",
+   "item_ids": [
+    "math:test:2562"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:98347",
+   "item_ids": [
+    "math:test:2352"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:98697",
+   "item_ids": [
+    "mmlu_pro:test:8317"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:9902",
+   "item_ids": [
+    "math:test:2171"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:99084",
+   "item_ids": [
+    "mmlu_pro:test:8615"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:99323",
+   "item_ids": [
+    "math:test:2243"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:99364",
+   "item_ids": [
+    "math:test:606"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:99514",
+   "item_ids": [
+    "math:test:2820",
+    "math:test:2471"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:99543",
+   "item_ids": [
+    "math:test:4549"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:9957",
+   "item_ids": [
+    "math:test:2275"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:99593",
+   "item_ids": [
+    "math:test:2249"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:99675",
+   "item_ids": [
+    "math:test:2243"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:99676",
+   "item_ids": [
+    "math:test:2579"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:9971",
+   "item_ids": [
+    "math:test:2586",
+    "math:test:2451"
+   ]
+  },
+  {
+   "doc_id": "omr_rl:99852",
+   "item_ids": [
+    "math:test:2490"
+   ]
+  }
+ ],
+ "projection": {
+  "file": "rl_math_pool_v1_text.parquet",
+  "rows": 109246,
+  "sha256": "bf562d285c25f0a5588d7f75848a36affab846e31d9a4329e80359b4d5d568ce"
+ },
+ "what": "supplementary check against Team 9's fingerprint set v3 (in review, #909); not the pinned F2 set"
+}

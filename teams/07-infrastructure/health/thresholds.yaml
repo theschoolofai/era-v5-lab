@@ -16,7 +16,7 @@ host:
   clock_offset_fail_ms: 100    # ADR 0002 §8
 nccl:
   busbw_floor_ratio: 0.9       # floor = 0.9 x baseline median per message size
-  baseline_busbw_gbps: {}      # filled from the week-2 baseline: {size_bytes: median busbw}
+  baseline_busbw_gbps: {}      # {world_size: {op: {size_bytes: median busbw}}} from the 8-GPU baseline job; empty = floor off
   timeout_s: 120
   ops: [all_reduce, reduce_scatter, all_gather, all_to_all]   # millermuttu's four collectives (team 07)
   nvlink_inactive_fail: 1      # any inactive NVLink link halves all-reduce speed with no error: drain

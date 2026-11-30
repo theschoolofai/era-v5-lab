@@ -1,0 +1,134 @@
+H3's FLORES+ check (h3_flores_check.py), at TSAI's review of theschoolofai/era-v5-lab#1044, Monday 30 November 2026
+02:03 to 02:28 UTC (07:33 to 07:58 IST)
+on commit bced7c56 (g9-access-list-h3-flores), with this commit's h3_flores_check.py; Python 3.12.10, pyarrow 23.0.1,
+Darwin arm64 (Apple laptop), CPU
+cold start: out/h3_flores_check_e5c and out/h3_flores_check_diag did not exist
+
+What it does: G9's decontam_check.py with the FLORES-200 fingerprints only (--benchmarks flores200: dev and devtest, the
+10 pack languages and English; fingerprints v2, set_sha256 2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a)
+on every Parquet part h3.py reads for the same inputs. Exit 1 if a train document is flagged, 2 if it cannot run. It
+reads no FLORES+ file and writes IDs, FLORES+ items and offsets only.
+
+Tests:
+  python3 -B -m pytest teams/01-data-a/dedup/tests/test_h3_flores_check.py -q -rs -p no:cacheprovider  ->  9 passed in 8.86s
+  python3 -B -m pytest teams/01-data-a/dedup/tests/test_h3_e5d_sheets.py teams/01-data-a/dedup/tests/test_h3_e5d_flores.py \
+      -q -rs -p no:cacheprovider  ->  58 passed in 2.30s
+  python3 -B -m pytest teams/01-data-a/dedup/tests/test_h3_harm_plant.py teams/01-data-a/dedup/tests/test_h3_harm_check.py \
+      -q -rs -p no:cacheprovider  ->  22 passed in 0.80s
+
+Run 1, E5c's input (the #244 cleaning of tokenizer sample v0, as staged for E5c; 23 parts):
+  { echo "start $(date -u +%Y-%m-%dT%H:%M:%SZ) commit $(git rev-parse --short HEAD) $(uname -m) $(python3 --version)"; \
+    /usr/bin/time -l python3 -I teams/01-data-a/dedup/h3_flores_check.py \
+        --inputs out/tokenizer_sample_v0_clean_pr244_e5c --out out/h3_flores_check_e5c; \
+    echo "exit $? end $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } 2>&1 | tee out/h3_flores_check_e5c_run.log
+
+Run 2, the nine diagnosis packs of the harm check (what run_h3_harm.sh's step 0 checks), linked into one folder:
+  mkdir -p out/h3_flores_check_diag_inputs && for p in ind-sa-fw2 ind-hi-fw2 ind-hi-hplt ind-hi-indiccorp \
+      ind-hi-sangraha-s ind-hi-sangraha-v en-fineweb-edu en-dclm en-nemotroncc; do \
+      ln -s "$(cd ../../../All-parquets && pwd)/$p.parquet" out/h3_flores_check_diag_inputs/$p.parquet; done
+  { echo "start $(date -u +%Y-%m-%dT%H:%M:%SZ) commit $(git rev-parse --short HEAD) $(uname -m) $(python3 --version)"; \
+    /usr/bin/time -l python3 -I teams/01-data-a/dedup/h3_flores_check.py \
+        --inputs out/h3_flores_check_diag_inputs --out out/h3_flores_check_diag; \
+    echo "exit $? end $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } 2>&1 | tee out/h3_flores_check_diag_run.log
+
+Result:
+  Run 1, E5c's input: flagged, exit 1. 417,176 documents; 3 train documents flagged, 0 held-out. Each covers a whole
+  FLORES+ English item (coverage 1.0):
+    train/en-dclm/part-00000.parquet          5e57e2defd59212e  flores200:dev+devtest:dev:eng_Latn:794      offset 27802
+    train/en-fineweb-edu/part-00000.parquet   eeaa4172ab3909a5  flores200:dev+devtest:devtest:eng_Latn:350  offset 28826
+    train/en-nemotroncc/part-00001.parquet    f03533d93252235a  flores200:dev+devtest:devtest:eng_Latn:442  offset 2487
+  G9 has reviewed all three in its scan of this sample (teams/09-evaluation/results/tokenizer_sample_scan/
+  verdicts_v0-clean.csv; the first also in results/flagged_check.md): verdict "translation-source", "original Wiki page
+  of a FLORES English sentence". They are web pages in the sample, not a copy of H3's FLORES+ test data, and the check
+  finds the same three as G9's scan. Whether the check should accept hits that G9 has reviewed is TSAI's to decide; until
+  then it fails on them.
+  Run 2, the diagnosis packs: clean, exit 0. 4,500 documents, none flagged.
+
+Speed:
+  Run 1: wall 1,397 s from a cold start (1,395 s inside the script: hashing the parts 0.6 s, decontam_check.py 1,394 s),
+  peak memory footprint 227 MB; 417,176 documents in 23 parts.
+  Run 2: wall 34 s (32 s inside the script), peak memory footprint 188 MB; 4,500 documents in 9 parts. Most of it is
+  decontam_check.py loading the fingerprint set once per part (about 3.5 s each).
+  The time is G9's decontam_check.py, which checks one document at a time; the wrapper's own work is under a second.
+CUDA sync check: not applicable, no torch is used (h3.py is imported for find_parts and sha256_file only).
+No Python loops over documents in h3_flores_check.py: the loops run over the parts and the flagged lines printed.
+Outputs in 2026-11-30-h3-flores-check/: e5c_flores_check.json and e5c_flores_check.jsonl (run 1: every part's sha256 and
+counts, and the three flagged documents by ID, item and offset; no text), diag_flores_check.json (run 2).
+
+Console log of run 1 (out/h3_flores_check_e5c_run.log, unedited):
+start 2026-11-30T02:03:44Z commit bced7c56 arm64 Python 3.12.10
+train/en-dclm/part-00000.parquet: 45369 documents, 1 flagged
+train/en-dclm/part-00001.parquet: 14843 documents, 0 flagged
+train/en-fineweb-edu/part-00000.parquet: 53598 documents, 1 flagged
+train/en-fineweb-edu/part-00001.parquet: 17776 documents, 0 flagged
+train/en-nemotroncc/part-00000.parquet: 66074 documents, 0 flagged
+train/en-nemotroncc/part-00001.parquet: 22194 documents, 1 flagged
+train/ind-hi-fw2/part-00000.parquet: 13801 documents, 0 flagged
+train/ind-hi-hplt/part-00000.parquet: 8423 documents, 0 flagged
+train/ind-hi-indiccorp/part-00000.parquet: 109675 documents, 0 flagged
+train/ind-hi-sangraha-s/part-00000.parquet: 7467 documents, 0 flagged
+train/ind-hi-sangraha-v/part-00000.parquet: 14493 documents, 0 flagged
+train/ind-or-fw2/part-00000.parquet: 33684 documents, 0 flagged
+train/ind-sa-fw2/part-00000.parquet: 5667 documents, 0 flagged
+heldout/en-dclm/part-00000.parquet: 590 documents, 0 flagged
+heldout/en-fineweb-edu/part-00000.parquet: 726 documents, 0 flagged
+heldout/en-nemotroncc/part-00000.parquet: 915 documents, 0 flagged
+heldout/ind-hi-fw2/part-00000.parquet: 131 documents, 0 flagged
+heldout/ind-hi-hplt/part-00000.parquet: 92 documents, 0 flagged
+heldout/ind-hi-indiccorp/part-00000.parquet: 1080 documents, 0 flagged
+heldout/ind-hi-sangraha-s/part-00000.parquet: 75 documents, 0 flagged
+heldout/ind-hi-sangraha-v/part-00000.parquet: 121 documents, 0 flagged
+heldout/ind-or-fw2/part-00000.parquet: 328 documents, 0 flagged
+heldout/ind-sa-fw2/part-00000.parquet: 54 documents, 0 flagged
+flores check: flagged; 417176 documents in 23 parts; flagged train 3, heldout 0; fingerprints v2 set_sha256 2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a (PARTIAL: flores200) (1394.835 s); out/h3_flores_check_e5c
+     1396.72 real      1366.38 user        17.48 sys
+           966819840  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             1445794  page reclaims
+                 987  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+               11600  voluntary context switches
+              912802  involuntary context switches
+         11665550536  instructions retired
+          5262730370  cycles elapsed
+           227099776  peak memory footprint
+exit 1 end 2026-11-30T02:27:01Z
+
+Console log of run 2 (out/h3_flores_check_diag_run.log, unedited):
+start 2026-11-30T02:27:49Z commit bced7c56 arm64 Python 3.12.10
+train/en-dclm.parquet: 500 documents, 0 flagged
+train/en-fineweb-edu.parquet: 500 documents, 0 flagged
+train/en-nemotroncc.parquet: 500 documents, 0 flagged
+train/ind-hi-fw2.parquet: 500 documents, 0 flagged
+train/ind-hi-hplt.parquet: 500 documents, 0 flagged
+train/ind-hi-indiccorp.parquet: 500 documents, 0 flagged
+train/ind-hi-sangraha-s.parquet: 500 documents, 0 flagged
+train/ind-hi-sangraha-v.parquet: 500 documents, 0 flagged
+train/ind-sa-fw2.parquet: 500 documents, 0 flagged
+flores check: clean; 4500 documents in 9 parts; flagged train 0, heldout 0; fingerprints v2 set_sha256 2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a (PARTIAL: flores200) (32.167 s); out/h3_flores_check_diag
+       34.43 real        31.64 user         1.87 sys
+           266403840  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              201633  page reclaims
+                6066  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                2201  voluntary context switches
+                8298  involuntary context switches
+         10125207569  instructions retired
+          3843729350  cycles elapsed
+           187745240  peak memory footprint
+exit 0 end 2026-11-30T02:28:24Z

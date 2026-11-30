@@ -1,0 +1,20 @@
+{
+ "runs": [
+  {
+   "result": "PASS",
+   "cache_diff": 0.0498,
+   "line": "granite-3.0-3b-a800m-base-Q5_K_M.gguf: log p(' Par') = -0.975, generation -0.975, off-by-one value -13.633; cache max diff 0.0498; check 4 warn only (EVAL_GUARD_CHECK4)",
+   "overrides": {
+    "EVAL_GUARD_CHECK4": "warn"
+   },
+   "warnings": [
+    "4. easy item answered wrong: [-1.84, -1.84, -7.19, -11.3]"
+   ],
+   "tasks_scored": [
+    "arc_challenge",
+    "mmlu"
+   ],
+   "logged": "2026-11-29T00:27:28"
+  }
+ ]
+}

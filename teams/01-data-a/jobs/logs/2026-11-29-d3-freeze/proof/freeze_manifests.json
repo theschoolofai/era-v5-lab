@@ -1,0 +1,1319 @@
+{
+  "check": "D3 freeze before tokenizing",
+  "passed": true,
+  "freeze_sha256": "1b8128fff2c9e4a2d60ec80790cd429a7d59c0901925cbb0dd382f93869fefab",
+  "items": {
+    "1_tokenizer_hash": {
+      "passed": true,
+      "checks": [
+        {
+          "check": "the run config's shard stage names its tokenizer",
+          "ok": true
+        },
+        {
+          "check": "shard_writer.py TOKENIZER_SHA256 = the file's sha256",
+          "ok": true
+        },
+        {
+          "check": "prepare_run.py TOKENIZER_SHA256 = the file's sha256",
+          "ok": true
+        },
+        {
+          "check": "G3 release/SHA256SUMS = the file's sha256",
+          "ok": true
+        },
+        {
+          "check": "G3 special_slots.json tokenizer_sha256 = the file's sha256",
+          "ok": true
+        },
+        {
+          "check": "KE2 config FROZEN_TOKENIZER_SHA256 = the file's sha256",
+          "ok": true
+        },
+        {
+          "check": "KE2 byte tables manifest = the file's sha256",
+          "ok": true
+        },
+        {
+          "check": "KE2 decode_table_P32.npz = the file's sha256",
+          "ok": true
+        },
+        {
+          "check": "KE2 decode_table_P64.npz = the file's sha256",
+          "ok": true
+        },
+        {
+          "check": "KE2 raw_table_P32.npz = the file's sha256",
+          "ok": true
+        },
+        {
+          "check": "KE2 raw_table_P64.npz = the file's sha256",
+          "ok": true
+        }
+      ],
+      "frozen": {
+        "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+      }
+    },
+    "2_dictionary": {
+      "passed": true,
+      "checks": [
+        {
+          "check": "ids are 0..N-1 with no gap",
+          "ok": true
+        },
+        {
+          "check": "shard_writer.py VOCAB = 131072 units",
+          "ok": true
+        },
+        {
+          "check": "G3 special_slots.json vocab_size = 131072 units",
+          "ok": true
+        },
+        {
+          "check": "KE2 byte tables vocab_size = 131072 units",
+          "ok": true
+        },
+        {
+          "check": "added tokens = G3 special_slots.json (id and string)",
+          "ok": true
+        },
+        {
+          "check": "G3 special_count = 356 added tokens",
+          "ok": true
+        },
+        {
+          "check": "KE2 special_ids = 356 added tokens",
+          "ok": true
+        },
+        {
+          "check": "shard_writer.py EOS_ID = <|endoftext|> 130822",
+          "ok": true
+        },
+        {
+          "check": "G3 special_slots.json roles.eos = <|endoftext|> 130822",
+          "ok": true
+        },
+        {
+          "check": "G3 generation_config.json eos_token_id = <|endoftext|> 130822",
+          "ok": true
+        }
+      ],
+      "frozen": {
+        "units": 131072,
+        "added_tokens": 356,
+        "merges": 130460,
+        "eos_token_id": 130822,
+        "unit_list_sha256": "57fa7e9bc0f43e44e4e9b969dfd7c1bcf2e9f8457bd44589ee40f289fae2f61e",
+        "ke2_byte_tables": {
+          "decode_table_P32.npz": "2c92cb80b52c48ee37c0c5be07303d450872871bd68971a3e43eb1c52c89fa58",
+          "decode_table_P64.npz": "18e779f860fc6a2d9634bf979160af98ed7a470449988ec7c0c60cacd4bd904f",
+          "raw_table_P32.npz": "21072027b19ef6f05d57ead7a2fc9fb4c52129e491186bf38d0ba079e8d5168a",
+          "raw_table_P64.npz": "fb4194d985622a8664a5e48fb07479151da661d41cea89b8a8b4afd2ae7f2b5a"
+        }
+      }
+    },
+    "3_pack_table_rows": {
+      "passed": true,
+      "checks": [
+        {
+          "check": "the run config's shard stage names its pack table",
+          "ok": true
+        },
+        {
+          "check": "code-go: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "code-js-ts: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "code-java: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "code-cpp: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "code-rust: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "code-python: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "en-fineweb-edu: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "en-dclm: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "en-nemotroncc-synth: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "en-nemotroncc: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "math-megamath: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "math-finemath: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "sci-finepdfs: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "cadj-commits: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "cadj-notebooks: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "cadj-stackexchange: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-bn-fw2: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-bn-sangraha-v: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-gu-fw2: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-fw2: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-hplt: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-indiccorp: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-sangraha-s: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-sangraha-v: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-kn-fw2: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-kn-sangraha-s: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-kn-sangraha-v: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-ml-fw2: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-mr-fw2: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-mr-sangraha-v: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-or-fw2: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-sa-fw2: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-ta-fw2: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-ta-sangraha-s: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-ta-sangraha-v: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-te-fw2: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-te-sangraha-s: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        },
+        {
+          "check": "ind-te-sangraha-v: fields set, lane valid, equal to approved_inputs.json",
+          "ok": true
+        }
+      ],
+      "frozen": {
+        "packs": {
+          "code-go": {
+            "language": "go",
+            "script": "Latn",
+            "domain": "code",
+            "lane": "code"
+          },
+          "code-js-ts": {
+            "language": "js-ts",
+            "script": "Latn",
+            "domain": "code",
+            "lane": "code"
+          },
+          "code-java": {
+            "language": "java",
+            "script": "Latn",
+            "domain": "code",
+            "lane": "code"
+          },
+          "code-cpp": {
+            "language": "cpp",
+            "script": "Latn",
+            "domain": "code",
+            "lane": "code"
+          },
+          "code-rust": {
+            "language": "rust",
+            "script": "Latn",
+            "domain": "code",
+            "lane": "code"
+          },
+          "code-python": {
+            "language": "python",
+            "script": "Latn",
+            "domain": "code",
+            "lane": "code"
+          },
+          "en-fineweb-edu": {
+            "language": "en",
+            "script": "Latn",
+            "domain": "english",
+            "lane": "english"
+          },
+          "en-dclm": {
+            "language": "en",
+            "script": "Latn",
+            "domain": "english",
+            "lane": "english"
+          },
+          "en-nemotroncc-synth": {
+            "language": "en",
+            "script": "Latn",
+            "domain": "english",
+            "lane": "english"
+          },
+          "en-nemotroncc": {
+            "language": "en",
+            "script": "Latn",
+            "domain": "english",
+            "lane": "english"
+          },
+          "math-megamath": {
+            "language": "en",
+            "script": "Latn",
+            "domain": "math",
+            "lane": "math"
+          },
+          "math-finemath": {
+            "language": "en",
+            "script": "Latn",
+            "domain": "math",
+            "lane": "math"
+          },
+          "sci-finepdfs": {
+            "language": "en",
+            "script": "Latn",
+            "domain": "sci",
+            "lane": "science"
+          },
+          "cadj-commits": {
+            "language": "code",
+            "script": "Latn",
+            "domain": "code-adjacent",
+            "lane": "code-adjacent"
+          },
+          "cadj-notebooks": {
+            "language": "code",
+            "script": "Latn",
+            "domain": "code-adjacent",
+            "lane": "code-adjacent"
+          },
+          "cadj-stackexchange": {
+            "language": "en",
+            "script": "Latn",
+            "domain": "code-adjacent",
+            "lane": "code-adjacent"
+          },
+          "ind-bn-fw2": {
+            "language": "bn",
+            "script": "Beng",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-bn-sangraha-v": {
+            "language": "bn",
+            "script": "Beng",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-gu-fw2": {
+            "language": "gu",
+            "script": "Gujr",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-hi-fw2": {
+            "language": "hi",
+            "script": "Deva",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-hi-hplt": {
+            "language": "hi",
+            "script": "Deva",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-hi-indiccorp": {
+            "language": "hi",
+            "script": "Deva",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-hi-sangraha-s": {
+            "language": "hi",
+            "script": "Deva",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-hi-sangraha-v": {
+            "language": "hi",
+            "script": "Deva",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-kn-fw2": {
+            "language": "kn",
+            "script": "Knda",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-kn-sangraha-s": {
+            "language": "kn",
+            "script": "Knda",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-kn-sangraha-v": {
+            "language": "kn",
+            "script": "Knda",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-ml-fw2": {
+            "language": "ml",
+            "script": "Mlym",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-mr-fw2": {
+            "language": "mr",
+            "script": "Deva",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-mr-sangraha-v": {
+            "language": "mr",
+            "script": "Deva",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-or-fw2": {
+            "language": "or",
+            "script": "Orya",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-sa-fw2": {
+            "language": "sa",
+            "script": "Deva",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-ta-fw2": {
+            "language": "ta",
+            "script": "Taml",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-ta-sangraha-s": {
+            "language": "ta",
+            "script": "Taml",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-ta-sangraha-v": {
+            "language": "ta",
+            "script": "Taml",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-te-fw2": {
+            "language": "te",
+            "script": "Telu",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-te-sangraha-s": {
+            "language": "te",
+            "script": "Telu",
+            "domain": "indic",
+            "lane": "indic"
+          },
+          "ind-te-sangraha-v": {
+            "language": "te",
+            "script": "Telu",
+            "domain": "indic",
+            "lane": "indic"
+          }
+        }
+      }
+    },
+    "4_licence_rows": {
+      "passed": true,
+      "checks": [
+        {
+          "check": "code-go: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "code-js-ts: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "code-java: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "code-cpp: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "code-rust: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "code-python: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "en-fineweb-edu: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "en-dclm: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "en-nemotroncc-synth: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "en-nemotroncc: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "math-megamath: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "math-finemath: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "sci-finepdfs: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "cadj-commits: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "cadj-notebooks: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "cadj-stackexchange: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-bn-fw2: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-bn-sangraha-v: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-gu-fw2: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-fw2: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-hplt: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-indiccorp: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-sangraha-s: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-sangraha-v: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-kn-fw2: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-kn-sangraha-s: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-kn-sangraha-v: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-ml-fw2: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-mr-fw2: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-mr-sangraha-v: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-or-fw2: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-sa-fw2: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-ta-fw2: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-ta-sangraha-s: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-ta-sangraha-v: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-te-fw2: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-te-sangraha-s: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        },
+        {
+          "check": "ind-te-sangraha-v: licence set, equal to approved_inputs.json, licence_usable",
+          "ok": true
+        }
+      ],
+      "frozen": {
+        "packs": {
+          "code-go": {
+            "license": "other (per-file permissive Stack licences; attribution required)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "code-js-ts": {
+            "license": "other (per-file upstream licensing; attribution required)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "code-java": {
+            "license": "other (per-file permissive Stack licences; attribution required)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "code-cpp": {
+            "license": "other (per-file permissive Stack licences; attribution required)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "code-rust": {
+            "license": "other (per-file permissive Stack licences; attribution required)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "code-python": {
+            "license": "other (per-file permissive Stack licences; attribution required)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "en-fineweb-edu": {
+            "license": "ODC-By v1.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "en-dclm": {
+            "license": "CC-BY-4.0 (DCLM packaging, rev `817d675276`; Common Crawl terms; card's \"intended/designed for research purposes only\" under Uses/Bias is a statement of intent/fitness disclaimer, not a licence term, same as Dolci; fastText filter only, no generated text)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "en-nemotroncc-synth": {
+            "license": "Common Crawl terms + permissive synthetic contribution (Mistral-NeMo-12B-Instruct, Apache-2.0; Wikipedia rewrites inherit CC-BY-SA)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "en-nemotroncc": {
+            "license": "Common Crawl terms (pipeline Apache-2.0)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "math-megamath": {
+            "license": "ODC-By v1.0 (`megamath-web` subset; commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "math-finemath": {
+            "license": "ODC-By v1.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "sci-finepdfs": {
+            "license": "ODC-By v1.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "cadj-commits": {
+            "license": "mit (per-file upstream repository licences; attribution required)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "cadj-notebooks": {
+            "license": "apache-2.0",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "cadj-stackexchange": {
+            "license": "cc-by-sa-4.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-bn-fw2": {
+            "license": "ODC-By v1.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-bn-sangraha-v": {
+            "license": "CC-BY-4.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-gu-fw2": {
+            "license": "ODC-By v1.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-hi-fw2": {
+            "license": "ODC-By v1.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-hi-hplt": {
+            "license": "CC0-1.0 (packaging) / Web terms",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-hi-indiccorp": {
+            "license": "CC-BY-4.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-hi-sangraha-s": {
+            "license": "CC-BY-4.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-hi-sangraha-v": {
+            "license": "CC-BY-4.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-kn-fw2": {
+            "license": "ODC-By v1.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-kn-sangraha-s": {
+            "license": "CC-BY-4.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-kn-sangraha-v": {
+            "license": "CC-BY-4.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-ml-fw2": {
+            "license": "ODC-By v1.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-mr-fw2": {
+            "license": "ODC-By v1.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-mr-sangraha-v": {
+            "license": "CC-BY-4.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-or-fw2": {
+            "license": "ODC-By v1.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-sa-fw2": {
+            "license": "ODC-By v1.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-ta-fw2": {
+            "license": "ODC-By v1.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-ta-sangraha-s": {
+            "license": "CC-BY-4.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-ta-sangraha-v": {
+            "license": "CC-BY-4.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-te-fw2": {
+            "license": "ODC-By v1.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-te-sangraha-s": {
+            "license": "CC-BY-4.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          },
+          "ind-te-sangraha-v": {
+            "license": "CC-BY-4.0 (commercial use permitted with attribution)",
+            "license_source": "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+          }
+        },
+        "licence_sources": [
+          "teams/10-post-training/licences/licence_table.md@ecb9a27d367189a9bfd58a37dba28e44dfcb500a (Stage 0)"
+        ]
+      }
+    },
+    "5_mix": {
+      "passed": true,
+      "checks": [
+        {
+          "check": "shard_writer.py SHARD_SPLIT = approved split_policy (heldout -> validation)",
+          "ok": true
+        },
+        {
+          "check": "every approved lane is one of pack_table.LANES",
+          "ok": true,
+          "detail": {
+            "lanes": [
+              "code",
+              "code-adjacent",
+              "english",
+              "indic",
+              "math",
+              "science"
+            ]
+          }
+        },
+        {
+          "check": "shard stage uses the real tokenizer (no any_tokenizer)",
+          "ok": true
+        },
+        {
+          "check": "shard stage names a dataset_version",
+          "ok": true,
+          "detail": {
+            "dataset_version": "sample"
+          }
+        },
+        {
+          "check": "shard stage split = 'all' (train and validation from one job)",
+          "ok": true,
+          "detail": {
+            "run": "all"
+          }
+        },
+        {
+          "check": "shard stage validation_fraction = approved split_policy",
+          "ok": true,
+          "detail": {
+            "run": 1.0,
+            "approved": 1.0
+          }
+        },
+        {
+          "check": "shard stage validation_seed = approved split_policy",
+          "ok": true,
+          "detail": {
+            "run": 20261101,
+            "approved": 20261101
+          }
+        }
+      ],
+      "frozen": {
+        "split_map": {
+          "train": "train",
+          "heldout": "validation"
+        },
+        "validation_fraction": 1.0,
+        "validation_seed": 20261101,
+        "lanes": [
+          "code",
+          "code-adjacent",
+          "english",
+          "indic",
+          "math",
+          "science"
+        ],
+        "weights": "not frozen: applied at read time from the manifests (pack_id, capability_lane, split, token_count)",
+        "run": {
+          "dataset_version": "sample",
+          "tokens": null,
+          "split": "all",
+          "validation_fraction": 1.0,
+          "validation_seed": 20261101
+        }
+      }
+    },
+    "proof_manifests": {
+      "passed": true,
+      "checks": [
+        {
+          "check": "every part of the summary is written, empty, all_left_out",
+          "ok": true
+        },
+        {
+          "check": "every pack of the frozen pack table has a written or empty part",
+          "ok": true
+        },
+        {
+          "check": "shards_summary.json settings = the frozen run",
+          "ok": true
+        },
+        {
+          "check": "every manifest file parses, is shard-v1 and names its own shard_id",
+          "ok": true
+        },
+        {
+          "check": "every shard the summary lists as written has its manifest",
+          "ok": true
+        },
+        {
+          "check": "no manifest the summary does not list",
+          "ok": true
+        },
+        {
+          "check": "cadj-commits-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "cadj-commits-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "cadj-notebooks-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "cadj-notebooks-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "cadj-stackexchange-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "cadj-stackexchange-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-cpp-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-cpp-train-000001 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-cpp-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-go-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-go-train-000001 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-go-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-java-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-java-train-000001 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-java-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-js-ts-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-js-ts-train-000001 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-js-ts-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-python-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-python-train-000001 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-python-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-rust-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-rust-train-000001 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "code-rust-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "en-dclm-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "en-dclm-train-000001 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "en-dclm-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "en-fineweb-edu-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "en-fineweb-edu-train-000001 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "en-fineweb-edu-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "en-nemotroncc-synth-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "en-nemotroncc-synth-train-000001 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "en-nemotroncc-synth-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "en-nemotroncc-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "en-nemotroncc-train-000001 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "en-nemotroncc-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-bn-fw2-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-bn-fw2-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-bn-sangraha-v-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-bn-sangraha-v-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-gu-fw2-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-gu-fw2-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-fw2-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-fw2-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-hplt-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-hplt-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-indiccorp-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-indiccorp-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-sangraha-s-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-sangraha-s-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-sangraha-v-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-hi-sangraha-v-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-kn-fw2-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-kn-fw2-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-kn-sangraha-s-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-kn-sangraha-s-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-kn-sangraha-v-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-kn-sangraha-v-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-ml-fw2-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-ml-fw2-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-mr-fw2-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-mr-fw2-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-mr-sangraha-v-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-mr-sangraha-v-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-or-fw2-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-or-fw2-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-sa-fw2-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-sa-fw2-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-ta-fw2-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-ta-fw2-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-ta-sangraha-s-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-ta-sangraha-s-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-ta-sangraha-v-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-ta-sangraha-v-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-te-fw2-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-te-fw2-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-te-sangraha-s-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-te-sangraha-s-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-te-sangraha-v-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "ind-te-sangraha-v-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "math-finemath-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "math-finemath-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "math-megamath-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "math-megamath-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "sci-finepdfs-train-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "sci-finepdfs-validation-000000 carries the frozen values",
+          "ok": true
+        },
+        {
+          "check": "at least one shard manifest found",
+          "ok": true,
+          "detail": {
+            "folder": "shards",
+            "manifests": 86
+          }
+        }
+      ],
+      "frozen": {}
+    }
+  },
+  "notes": {
+    "repository_pack_table": {
+      "repository default": "teams/01-data-a/shards/pack_table.json",
+      "packs_that_differ": 38,
+      "fields": [
+        "license_source"
+      ],
+      "meaning": "not used by this job (its own table is); only a run given the repository default would differ"
+    }
+  },
+  "inputs": {
+    "tokenizer": "tokenizer.json",
+    "pack_table": "pack_metadata.json",
+    "pack_table_sha256": "1ba5d1a593a6d52f84f8c0cdbaae85fd7e13252fc36272fa5e2d6d7676e9e4d3",
+    "approved_inputs_sha256": "1e23375b6b84ac84ffff05bf017e735ea7877b4761d301ad131c75e46385adfb",
+    "scope_packs": 38,
+    "run_config_sha256": "b9ded86d23b4d5f78c46f6124245da76082abe6e07e23b7788af35763592235e",
+    "manifests_checked": 86,
+    "pins": {
+      "approved": "1e23375b6b84ac84ffff05bf017e735ea7877b4761d301ad131c75e46385adfb",
+      "g3_generation": "5dc28dc77c74a02b84a65dbab68741ab4d9b25c256bfab610ed575bf012247c6",
+      "g3_slots": "595c7ea6085d456b00a60306e3033393b96165b7410a12e78f92bd21a5cee236",
+      "g3_sums": "138235ae26d36d1c3c0e72a8282f4ed6b3c97eb08d96a5b8f478f8a93ff1773e",
+      "ke2_config": "3d324a6731790cf91a6c38ec19b22b1a9737afba861a5fbe95a8b6f603c43145",
+      "ke2_tables": "36da9a66fcccc8e50df706be9cdc6ff79816dcd687f999dbdd981f1a7c83d721",
+      "prepare_run": "11108e5272deb97a570cd1aa25fb49f60509091a00efa14794227908973d1d32",
+      "repo_pack_table": "8a667f91f8e2b10f5db7d727f5b3fc94bc9fd4d4b01b00eac967cc220acefdd1",
+      "shard_writer": "5bb72cec14521c42e3a8b305ec475e0decd1f5c1cd8d6bf50fa41ea627427d66"
+    }
+  }
+}

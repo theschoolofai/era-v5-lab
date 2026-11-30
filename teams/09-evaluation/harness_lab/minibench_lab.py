@@ -23,10 +23,9 @@ from minibench_items import item_identity, json_bytes, load_items, sha256
 HELDOUT = TEAM.parent / "05-architecture" / "heldout_v1" / "data"
 SUITE = HERE / "minibench_v1.yaml"
 MILU_SPEC = TEAM / "harness_code_indic" / "eval_mini_v0_spec.json"
+# Label-only diagnostics on lab checkpoints: ARC-Challenge and HellaSwag by benchmarks_v1.md Decision 7 (TSAI on #357,
+# 12 Nov); ARC-Easy, HumanEval and MBPP by TSAI on #929, under the same 12 Nov conditions. They never pick or block a config.
 UNCLEARED = {"arc_easy_cloze", "arc_challenge_cloze", "hellaswag_cloze", "humaneval_gold", "mbpp_gold"}
-# benchmarks_v1.md Decision 7 (TSAI on #357, 12 Nov) lets only ARC-Challenge, MMLU-Pro, Belebele and HellaSwag run as
-# diagnostics on lab checkpoints. These three wait for TSAI's approval for that use.
-AWAITING_APPROVAL = {"arc_easy_cloze", "humaneval_gold", "mbpp_gold"}
 # TSAI on #909 (28 Nov): HellaSwag is "skip" for fingerprints, internal scoring is allowed, TSAI decides public tables.
 INTERNAL_ONLY = {"hellaswag_cloze"}
 ITEM_PINS = {
@@ -122,8 +121,6 @@ def task_notes(name, profile):
     notes = ["Byte-normalized likelihood of choice text, zero shot"]
     if name in UNCLEARED:
         notes.append("diagnostic, not cleared for contamination")
-    if name in AWAITING_APPROVAL:
-        notes.append("awaiting TSAI approval for lab checkpoints")
     if name in INTERNAL_ONLY:
         notes.append("internal only, TSAI decides public tables")
     if profile == "smoke":
@@ -281,7 +278,7 @@ class MiniBenchmark:
             "heldout_sha256": sha256(self.heldout_text), "heldout_sources_sha256": sha256(self.heldout_sources),
             "heldout_documents": self.doc_counts,
             # Labels travel with the evidence, so every copy of a score (dashboard rows, gap reports) can keep them.
-            "diagnostic_tasks": sorted(UNCLEARED), "awaiting_approval_tasks": sorted(AWAITING_APPROVAL),
+            "diagnostic_tasks": sorted(UNCLEARED),
             "internal_only_tasks": sorted(INTERNAL_ONLY),
         }
 
