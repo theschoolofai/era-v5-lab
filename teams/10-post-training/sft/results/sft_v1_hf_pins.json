@@ -806,12 +806,14 @@
     "templated_indic_paraphrase/train-00000-of-00001.parquet": {
      "blob_id": "d3bdd47487904ef2189e88427624d0f3678f5b73",
      "lfs_sha256": "b0a1836ae16424d9427ba6bc2c7a69ac54caa1024f0c493f06b41d12339e9038",
-     "size": 1724626
+     "size": 1724626,
+     "status": "excluded (benchmark)"
     },
     "templated_indic_sentiment/train-00000-of-00001.parquet": {
      "blob_id": "35a78c29e48e49bd31a15562b7d144d8b4f062bc",
      "lfs_sha256": "f7b80de2bca81884d016dc9ccf8466c22902581617d58a09f1fc8c259895f039",
-     "size": 3003109
+     "size": 3003109,
+     "status": "excluded (benchmark)"
     },
     "templated_indo_stories/train-00000-of-00001.parquet": {
      "blob_id": "034697a60a228b1f5a256f226ad692f55d837692",

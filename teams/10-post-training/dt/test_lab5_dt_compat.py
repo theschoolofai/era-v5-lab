@@ -202,7 +202,7 @@ def test_dt_with_activation_recompute_matches_standard_gradients():
 
 
 def test_dt_unseen_keep_vs_official_on_idle_moe_experts():
-    """Verify Sourav's observation: official leaves ~50% of idle experts deleted; keep shifts them positive."""
+    """Verify the saitej123/era-v5-lab#199 observation: official leaves ~50% of idle experts deleted; keep shifts them positive."""
     torch.manual_seed(31)
     m_off = TinyMoELM(n_experts=6)
     # Force router bias so experts 4 and 5 receive zero tokens during calibration.

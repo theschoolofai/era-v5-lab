@@ -1,0 +1,65 @@
+{
+  "run_id": "smoke-corpus-v1-split-all",
+  "git_commit": "4b5f5455f5f4711cfebff95978f90e618dc4c372",
+  "run_pipeline_code_sha256": "9675adf9fbd86adb41e73eba035056eddd06a71604d915cae2aa1f24ef36a5f5",
+  "stages_run": [
+    "clean",
+    "overlap",
+    "dedup",
+    "apply",
+    "f2",
+    "survivor_loss",
+    "ledger",
+    "shards",
+    "reconcile",
+    "leak"
+  ],
+  "checks_passed": "55 of 55",
+  "leak": {
+    "stage": "leak",
+    "mode": "run",
+    "command": [
+      "teams/01-data-a/shards/leak_check.py",
+      "--train",
+      "<shards>",
+      "--validation",
+      "<shards>",
+      "--out",
+      "<run>/leak",
+      "--workers",
+      "4"
+    ],
+    "code_sha256": "d7168d62ded5f3d07cff4af7d38f8d1b337624241b3836ac4f017e2ac7efa81f",
+    "output": "leak",
+    "shard_list_sha256": {
+      "validation": "755d252a57e1118a6d596f1e2d44f46fbbd49ac0dc71444608923b78ba379f61",
+      "train": "e38ac6e3d0566f783e22c83014940f5e72da6d3fa6c6ddfc088ad4a6c3108644"
+    },
+    "counts": {
+      "train_shards": 38,
+      "train_docs": 3688,
+      "train_tokens": 3824661,
+      "validation_shards": 38,
+      "validation_docs": 3266,
+      "validation_tokens": 2974658,
+      "leak_pairs": 0,
+      "doc_id_pairs": 0,
+      "tokens_pairs": 0,
+      "h1_pairs": 0
+    },
+    "digest": "4669abf2587ad5be5f44632d9d8962f4bbf26f8c987e1f48cc2627d9e75aae81",
+    "checks": [
+      {
+        "check": "leak: it checked every shard the shard stage wrote",
+        "ok": true,
+        "detail": "76 shard(s) checked, 76 written"
+      },
+      {
+        "check": "leak: no validation document is in a train shard (doc_id, tokens, H1 key of the decoded text)",
+        "ok": true,
+        "detail": "0 leaking pair(s): doc_id 0, tokens 0, h1 0; 0 validation and 0 train document(s); see out/pipeline/smoke-corpus-v1-split-all/leak/leaks.csv"
+      }
+    ],
+    "seconds": 2.8
+  }
+}

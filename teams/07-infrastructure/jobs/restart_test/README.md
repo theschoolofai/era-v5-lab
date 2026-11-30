@@ -42,6 +42,10 @@ python jobs/restart_test/restart_test.py --run-id g7-restart-test-20261104-01 --
 python queue/queue_rules.py check-out ./out --run-id g7-restart-test-20261104-01
 ```
 
+**Another team's loader:** `--loader-factory module:function`, as in the restore test (README there). From
+`teams/06-performance`: `PYTHONPATH=$PWD G6_MIXTURE_CONFIG=<mixture yaml> python
+../07-infrastructure/jobs/restart_test/restart_test.py --kill-seed 1 --loader-factory dataio.mixture:contract_factory`.
+
 Everything goes to `./out/<run_id>/`:
 
 | Path | What |

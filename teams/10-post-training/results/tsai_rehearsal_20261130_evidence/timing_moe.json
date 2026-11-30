@@ -1,0 +1,49 @@
+{
+ "after": [
+  {
+   "peak_allocated_bytes": 4593966592,
+   "seconds": 0.2586723439999332
+  },
+  {
+   "peak_allocated_bytes": 4593966592,
+   "seconds": 0.260687293999581
+  }
+ ],
+ "before": [
+  {
+   "peak_allocated_bytes": 779061248,
+   "seconds": 0.29808117500033404
+  },
+  {
+   "peak_allocated_bytes": 779061248,
+   "seconds": 0.2978727829995478
+  }
+ ],
+ "controls_after": {
+  "a_gamma0_set_flip_share": 0.28141361474990845,
+  "a_pass": true,
+  "b_bias_check_fails": true,
+  "b_load_error": null,
+  "b_pass": true,
+  "c_hash_changed": true,
+  "c_pass": true,
+  "probe_positions": 1146
+ },
+ "controls_before": {
+  "a_gamma0_set_flip_share": 0.28141361474990845,
+  "a_pass": true,
+  "b_bias_check_fails": true,
+  "b_load_error": null,
+  "b_pass": true,
+  "c_hash_changed": true,
+  "c_pass": true,
+  "probe_positions": 1146
+ },
+ "device": "cuda",
+ "dtype": "float32",
+ "hardware": "NVIDIA L4",
+ "pass": true,
+ "positions": 1146,
+ "rows": 8,
+ "torch": "2.14.1+cu130"
+}

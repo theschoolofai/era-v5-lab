@@ -1,0 +1,129 @@
+{
+ "C-C1": {
+  "balance_gamma_values": [
+   0.001
+  ],
+  "layers": 2,
+  "max_abs": 0.03999998793005943,
+  "nonzero_per_layer": {
+   "blocks.0.moe.router_bias": 16,
+   "blocks.1.moe.router_bias": 16
+  },
+  "pass": true
+ },
+ "C-C3": {
+  "after_rl": {
+   "failures": [],
+   "pass": true,
+   "router_bias_buffers": 2,
+   "router_tensors_in_trainable_file": [],
+   "router_weights": 2,
+   "tensors": {
+    "blocks.0.moe.router.weight": {
+     "bytes_equal": true,
+     "max_abs_diff": 0.0
+    },
+    "blocks.0.moe.router_bias": {
+     "bytes_equal": true,
+     "max_abs_diff": 0.0
+    },
+    "blocks.1.moe.router.weight": {
+     "bytes_equal": true,
+     "max_abs_diff": 0.0
+    },
+    "blocks.1.moe.router_bias": {
+     "bytes_equal": true,
+     "max_abs_diff": 0.0
+    }
+   }
+  },
+  "dt": {
+   "failures": [],
+   "pass": true,
+   "router_bias_buffers": 2,
+   "router_weights": 2,
+   "tensors": {
+    "blocks.0.moe.router.weight": {
+     "bytes_equal": true,
+     "max_abs_diff": 0.0
+    },
+    "blocks.0.moe.router_bias": {
+     "bytes_equal": true,
+     "max_abs_diff": 0.0
+    },
+    "blocks.1.moe.router.weight": {
+     "bytes_equal": true,
+     "max_abs_diff": 0.0
+    },
+    "blocks.1.moe.router_bias": {
+     "bytes_equal": true,
+     "max_abs_diff": 0.0
+    }
+   }
+  },
+  "full": {
+   "failures": [],
+   "pass": true,
+   "router_bias_buffers": 2,
+   "router_weights": 2,
+   "tensors": {
+    "blocks.0.moe.router.weight": {
+     "bytes_equal": true,
+     "max_abs_diff": 0.0
+    },
+    "blocks.0.moe.router_bias": {
+     "bytes_equal": true,
+     "max_abs_diff": 0.0
+    },
+    "blocks.1.moe.router.weight": {
+     "bytes_equal": true,
+     "max_abs_diff": 0.0
+    },
+    "blocks.1.moe.router_bias": {
+     "bytes_equal": true,
+     "max_abs_diff": 0.0
+    }
+   }
+  },
+  "lora": {
+   "failures": [],
+   "pass": true,
+   "router_bias_buffers": 2,
+   "router_weights": 2,
+   "tensors": {
+    "blocks.0.moe.router.weight": {
+     "bytes_equal": true,
+     "max_abs_diff": 0.0
+    },
+    "blocks.0.moe.router_bias": {
+     "bytes_equal": true,
+     "max_abs_diff": 0.0
+    },
+    "blocks.1.moe.router.weight": {
+     "bytes_equal": true,
+     "max_abs_diff": 0.0
+    },
+    "blocks.1.moe.router_bias": {
+     "bytes_equal": true,
+     "max_abs_diff": 0.0
+    }
+   }
+  }
+ },
+ "C-C5": {
+  "a_gamma0_set_flip_share": 0.5506107807159424,
+  "a_pass": true,
+  "b_bias_check_fails": true,
+  "b_load_error": null,
+  "b_pass": true,
+  "c_hash_changed": true,
+  "c_pass": true,
+  "probe_positions": 1146
+ },
+ "adapter_status": "REHEARSAL_READY",
+ "fresh_reader_balance_gamma": [
+  0.001
+ ],
+ "pass": true,
+ "spec_bias_gamma": 0.001
+}

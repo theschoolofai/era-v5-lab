@@ -20,6 +20,12 @@ What differs from the Hugging Face bench, because the model differs
 - LoRA targets are G5's child names (q, k, v, o, gate, up, down: attention and every routed and shared expert).
 - DT targets are `dt/mask.py` `g5_*` sets (anchored names; the Hugging Face `gate_proj` substring finds nothing here).
 - The saved model is a G5 state dict (safetensors), reloaded into a fresh LanguageModel for the parity check.
+- Router weights stay frozen in every method, `full` included (G10's frozen-router recipe, rl-loop/router.py), so full,
+  LoRA and DT compare on the same footing. `--train-router` (full only) is the explicit opt-in to train them; the router
+  checksum is checked after training either way, and the frozen-weight SHA-256 covers `full` whenever routers are frozen.
+- `--log-routing` (default off) records each layer's routing on the first `--routing-rows` eval rows before and after
+  training through rl-loop/routing.py's MoE pre-hook (G5 calls its router weight functionally, so a hook on `.router`
+  never fires) and reports set_flip / soft_tv / load_tv per layer.
 
 Every result from a G10 rehearsal checkpoint is mechanics and relative comparison at small width, never a quality claim.
 """
@@ -31,6 +37,7 @@ import hashlib
 import importlib.util
 import json
 import math
+import os
 import random
 import sys
 import time
@@ -61,6 +68,7 @@ bench = _load("g10_bench_train_for_g5", TEAM10 / "sft" / "bench" / "train.py")
 dtmask = bench.dtmask
 probe = bench.probe
 render = _load("g10_render_for_g5_sft", TEAM10 / "chat-format" / "render.py")
+gen_diag = _load("g10_bench_gen_diagnostics", TEAM10 / "sft" / "bench" / "gen_diagnostics.py")
 launch = _load("g10_capstone_launch", HERE / "g5_launch.py")
 MARKER_NAMES = ("im_start", "tool_call", "tool_result", "im_end", "endoftext", "think", "think_end",
                 "tool_call_end", "tool_result_end")
@@ -113,9 +121,14 @@ class G5ForBench(nn.Module):
 
 def apply_method(lm: nn.Module, method: str, args) -> dict:
     if method == "full":
+        import router as g10_router  # noqa: PLC0415  rl-loop/router.py
+        train_router = bool(getattr(args, "train_router", False))
         for p in lm.parameters():
             p.requires_grad_(True)
-        return {"method": "full", "trainable": sum(p.numel() for p in lm.parameters())}
+        # the adapter froze the routers; full FT keeps them frozen unless --train-router asks (raises on no router)
+        frozen = [] if train_router else g10_router.freeze_router(lm)
+        return {"method": "full", "train_router": train_router, "frozen_router_params": frozen,
+                "trainable": sum(p.numel() for p in lm.parameters() if p.requires_grad)}
     if method == "markers":
         for p in lm.parameters():
             p.requires_grad_(False)
@@ -231,6 +244,7 @@ def judge(bundle, prompt_ids: list[int], gen_ids: list[int]) -> dict:
                 rec.update(valid=True, reason="ok", has_think="think" in last)
             rec["content"] = last.get("content")
     rec["text"] = gen_text
+    rec["rep_loop"] = gen_diag.tail_repetition_loop(rec["content"] if rec["content"] is not None else gen_text)["is_loop"]
     return rec
 
 
@@ -267,7 +281,7 @@ def generate_and_judge(bundle, rows: list[dict], max_new: int, limit: int,
             markers[m] = markers.get(m, 0) + 1
     return {"prompts": len(recs), "format_validity": sum(x["valid"] for x in recs) / n,
             "closed_im_end": sum(x["closed_im_end"] for x in recs) / n, "hit_budget": sum(x["hit_budget"] for x in recs) / n,
-            "rows_emitting_marker": markers, "mean_gen_tokens": gen_tokens / n, "reasons": dict(sorted(reasons.items())),
+            **gen_diag.loop_summary(recs), "rows_emitting_marker": markers, "mean_gen_tokens": gen_tokens / n, "reasons": dict(sorted(reasons.items())),
             "decoding": "greedy, KV cache (g5_decode)", "max_new": max_new, "seconds": round(secs, 1),
             "gen_tokens_per_s": round(gen_tokens / max(secs, 1e-9), 1), "budget_seconds": seconds,
             "stopped_at_budget": stopped, "per_row": [[x["row_id"], int(bool(x["valid"])), int(bool(x["closed_im_end"])),
@@ -419,12 +433,67 @@ def read_rows(path: Path, split: str) -> list[dict]:
     return rows
 
 
+def routing_probe(lm: nn.Module, rows: list[dict], device: str, micro_tokens: int) -> torch.Tensor | None:
+    """Dense routing weights [L, N, E] of Team 5's MoE layers on `rows` (eval mode, no gradient, real tokens only),
+    read by rl-loop/routing.py's MoE pre-hook. None for a model without G5 MoE layers."""
+    import routing  # noqa: PLC0415  rl-loop/routing.py
+    n_layers = len(routing.g5_moe_modules(lm))
+    if not n_layers:
+        return None
+    was = lm.training
+    lm.eval()
+    masks = []
+    try:
+        with torch.no_grad(), routing.record(lm) as store:
+            for g in bench.plan_microbatches(rows, micro_tokens):
+                b = bench.collate(g, 0)
+                valid = b.attention_mask.to(device).bool()
+                lm(b.input_ids.to(device), valid)
+                masks.append(valid.reshape(-1).cpu())
+    finally:
+        lm.train(was)
+    return routing.stack_layers(store, n_layers)[:, torch.cat(masks)]
+
+
+def sort_header_metadata(path: Path) -> None:
+    """safetensors writes the metadata keys in an order that changes from save to save, so equal tensors gave different
+    file hashes. Rewrite the header with those keys sorted; its length and the tensor data stay as they are."""
+    with open(path, "r+b") as f:
+        n = int.from_bytes(f.read(8), "little")
+        raw = f.read(n)
+        head = json.loads(raw)
+        head["__metadata__"] = dict(sorted(head["__metadata__"].items()))
+        new = json.dumps(head, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        if len(new) != len(raw.rstrip(b" ")):
+            raise RuntimeError(f"{path}: rewriting the safetensors header would change its length")
+        f.seek(8)
+        f.write(new.ljust(n))
+
+
 def save_state(lm: nn.Module, path: Path, meta: dict) -> str:
     from safetensors.torch import save_file
 
     sd = {k: v.detach().cpu().contiguous() for k, v in lm.state_dict().items()}
     save_file(sd, str(path), metadata={k: str(v) for k, v in meta.items()})
+    sort_header_metadata(path)  # same tensors and metadata -> same sha256, e.g. a resumed and an unbroken run
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+# arguments that only say where outputs go or how often to log and save: they may differ between a run and its resume
+_RESUME_FREE = ("out", "log_every", "save_every", "max_train_seconds", "optim_state_out", "keep_weights_dir",
+                "keep_run_id", "team7_ckpt_remote", "team7_run_id", "team7_local_root", "team7_export_path")
+
+
+def resume_key(args, spec: dict, base_model: nn.Module) -> str:
+    """What a resumed run must share with the run that saved the state: the arguments, the training rows, the model
+    spec and every tensor of the base checkpoint (`base_model` before a method is applied)."""
+    h = hashlib.sha256()
+    for name, t in sorted(base_model.state_dict().items()):
+        h.update(name.encode())
+        h.update(t.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy().tobytes())
+    return json.dumps({"args": {k: str(v) for k, v in sorted(vars(args).items()) if k not in _RESUME_FREE},
+                       "train_sha256": hashlib.sha256(args.train.read_bytes()).hexdigest(),
+                       "spec": spec, "base_state_sha256": h.hexdigest()}, sort_keys=True, default=str)
 
 
 def run(args) -> dict:
@@ -436,6 +505,8 @@ def run(args) -> dict:
     result = ta.build(args.adapter_config, device=device)
     bundle = result.require_bundle()
     lm = bundle.model
+    save_every = getattr(args, "save_every", 0)
+    run_key = resume_key(args, bundle.spec, lm) if save_every else None  # the untouched base model, before any forward
     wrapper = G5ForBench(lm)
     train_rows = read_rows(args.train, "train")
     eval_rows = read_rows(args.eval, "eval")
@@ -469,7 +540,11 @@ def run(args) -> dict:
                                                               args.rl_max_new, device, args.rl_limit,
                                                               args.rl_seconds)
     report["before"] = pre
+    routing_rows = sorted(eval_rows, key=lambda r: r["id"])[: args.routing_rows] if args.log_routing else []
+    routing_before = routing_probe(lm, routing_rows, device, args.micro_tokens) if routing_rows else None
     marker_ids = [bundle.artifacts.tokenizer.token_to_id(render.T[n]) for n in MARKER_NAMES]
+    if args.train_router and args.method != "full":
+        raise SystemExit("--train-router applies to --method full only (LoRA, DT and markers never train the router)")
     method_info = apply_method(lm, args.method, args)
     marker_param = enable_head_rows(lm, marker_ids) if args.marker_rows else None
     if args.method == "markers" and marker_param is None:
@@ -496,9 +571,13 @@ def run(args) -> dict:
     report["method"] = method_info
     im_end_id = bundle.special["tokens"]["end_of_turn"]["id"]
     report["im_end_at_targets"] = {"before": marker_lift_stats(lm, eval_rows, im_end_id, device)}
-    frozen_before = bench.frozen_sha256(lm, marker_ids if marker_param is not None else None) \
-        if args.method != "full" else None
+    router_frozen = not (args.method == "full" and args.train_router)
+    # full FT with frozen routers still has frozen tensors (the routers, every buffer): hash them like the other methods
+    frozen_before = bench.frozen_sha256(lm, marker_ids if marker_param is not None else None) if router_frozen else None
     import router as g10_router  # noqa: PLC0415  rl-loop/router.py
+    if router_frozen:
+        g10_router.assert_router_frozen(lm)  # mechanically, before the optimizer sees a parameter
+    router_before = g10_router.router_checksum(lm)
     bias_before = g10_router.router_bias_checksum(lm)  # every method, full FT included: the bias is a buffer
     params = [p for p in lm.parameters() if p.requires_grad]
     import hybrid_optim as ho  # noqa: PLC0415  capstone/hybrid_optim.py
@@ -532,10 +611,35 @@ def run(args) -> dict:
     on_cuda = str(device).startswith("cuda")
     if on_cuda:
         torch.cuda.reset_peak_memory_stats(device)
-    t0 = time.perf_counter()
+    # --save-every: resumable state (a crash or a killed session continues from the last save, bit-identical on CPU).
+    # Loaded here, after every "before" measurement and checksum was taken on the untrained model.
+    ckpt = out / "train_state.pt"
+    start_step, prior_s, prior_peak = 0, 0.0, 0
+    if save_every and ckpt.exists():
+        st = torch.load(ckpt, map_location="cpu", weights_only=False)
+        if st["key"] != run_key:
+            raise SystemExit(f"{ckpt} belongs to a different run; delete it or change --out")
+        lm.load_state_dict(st["model"], strict=True)
+        if args.method == "dt":  # each mask's schedule position sets alpha and is not a tensor of the model's state
+            for (_, layer), n in zip(dtmask.masked_layers(lm), st["dt_steps"], strict=True):
+                layer.current_step = n
+        opt.load_state_dict(st["opt"])
+        opt.optim_seconds, opt.steps = st["optim_seconds"], st["optim_steps"]  # plain AdamW states carry neither
+        rng.setstate(st["rng"])
+        random.setstate(st["py_random"])
+        torch.set_rng_state(st["torch_rng"])
+        if on_cuda:
+            torch.cuda.set_rng_state(st["cuda_rng"], device)
+        order[:], log[:] = st["order"], st["log"]
+        if "writeback_step1" in st:
+            report["writeback_step1"] = st["writeback_step1"]
+        start_step, prior_s, prior_peak = st["step"], st["elapsed_s"], st["peak_bytes"]
+        report["resumed_from_step"] = start_step
+        print(json.dumps({"resumed_from_step": start_step}), flush=True)
+    t0 = time.perf_counter() - prior_s  # elapsed time counts the earlier sessions' training
     with block_recompute(lm, getattr(args, "grad_checkpointing", False)) as recompute_blocks:
         report["grad_checkpointing_blocks"] = recompute_blocks
-        for step in range(args.steps):
+        for step in range(start_step, args.steps):
             if len(order) < args.batch:
                 perm = list(range(len(train_rows)))
                 rng.shuffle(perm)
@@ -571,13 +675,32 @@ def run(args) -> dict:
             log.append(rec)
             if not math.isfinite(loss):
                 raise SystemExit(f"non-finite loss at step {step + 1}")
-            if args.max_train_seconds and time.perf_counter() - t0 > args.max_train_seconds and step + 1 < args.steps:
+            capped = bool(args.max_train_seconds) and step + 1 < args.steps \
+                and time.perf_counter() - t0 > args.max_train_seconds
+            if save_every and step + 1 < args.steps and (capped or (step + 1) % save_every == 0):
+                bench.sync(device)
+                extra = {}
+                if args.method == "dt":
+                    extra["dt_steps"] = [layer.current_step for _, layer in dtmask.masked_layers(lm)]
+                if on_cuda:
+                    extra["cuda_rng"] = torch.cuda.get_rng_state(device)
+                if "writeback_step1" in report:
+                    extra["writeback_step1"] = report["writeback_step1"]
+                tmp = ckpt.with_suffix(".pt.tmp")
+                torch.save({"key": run_key, "step": step + 1, "model": lm.state_dict(), "opt": opt.state_dict(),
+                            "optim_seconds": opt.optim_seconds, "optim_steps": opt.steps, "rng": rng.getstate(),
+                            "py_random": random.getstate(), "torch_rng": torch.get_rng_state(), "order": list(order),
+                            "log": list(log), "elapsed_s": time.perf_counter() - t0,
+                            "peak_bytes": max(prior_peak, torch.cuda.max_memory_allocated(device)) if on_cuda else 0,
+                            **extra}, tmp)
+                os.replace(tmp, ckpt)
+            if capped:
                 report["stopped_early"] = {"after_step": step + 1, "cap_seconds": args.max_train_seconds}
                 print(json.dumps({"stopped_early": report["stopped_early"]}), flush=True)
                 break
     bench.sync(device)
     train_elapsed = time.perf_counter() - t0
-    report["train_peak_memory_bytes"] = torch.cuda.max_memory_allocated(device) if on_cuda else None
+    report["train_peak_memory_bytes"] = max(prior_peak, torch.cuda.max_memory_allocated(device)) if on_cuda else None
     report["train_seconds"] = round(train_elapsed, 1)
     report["optimizer"] = opt.summary(train_elapsed)
     if getattr(args, "optim_state_out", None):
@@ -589,9 +712,16 @@ def run(args) -> dict:
     bias_after = g10_router.router_bias_checksum(lm)
     # pass False also when the arm's config says a bias exists but no router_bias buffer is found (job BNP)
     report["router_bias_unchanged"] = g10_router.router_bias_record(lm, bias_before, bias_after, bundle.spec)
+    router_after = g10_router.router_checksum(lm)
+    report["router_weights"] = {"frozen": router_frozen, "train_router": bool(args.train_router),
+                                "before": router_before, "after": router_after, "unchanged": router_after == router_before,
+                                "pass": router_after == router_before if router_frozen else True}
     if frozen_before is not None:
         after = bench.frozen_sha256(lm, marker_ids if marker_param is not None else None)
         report["frozen_weights_unchanged"] = {"before": frozen_before, "after": after, "pass": after == frozen_before}
+    if router_frozen and router_after != router_before:
+        (out / "sft_report.json").write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
+        raise SystemExit("router weights changed although they are frozen (router checksum differs); report written")
     if args.method == "dt":
         method_info["deletion_final"] = dtmask.deletion_stats(lm)
         method_info["unseen_final"] = dtmask.unseen_report(lm, method_info["wanda_prior"]["unseen_layer_names"])
@@ -604,6 +734,11 @@ def run(args) -> dict:
                                      "deleted_final": sum(int((~m).sum()) for m in keep.values())}
     if args.method == "lora":
         bench.merge_lora(lm)
+    if routing_before is not None:  # the model as saved (LoRA merged, DT baked) vs the base, same probe tokens
+        import routing  # noqa: PLC0415  rl-loop/routing.py
+        routing_after = routing_probe(lm, routing_rows, device, args.micro_tokens)
+        report["routing_shift"] = {"probe_rows": len(routing_rows), "router_frozen": router_frozen,
+                                   **routing.routing_shift(routing_before, routing_after)}
     report["im_end_at_targets"]["after"] = marker_lift_stats(lm, eval_rows, im_end_id, device)
     if marker_param is not None:
         report["marker_budget"] = marker_budget(args.marker_lr, [r["lr"] / args.lr for r in log],
@@ -668,6 +803,8 @@ def run(args) -> dict:
         for when, recs in (("before", pre_recs), ("after", post_recs)):
             for x in recs:
                 f.write(json.dumps({"when": when, **x}) + "\n")
+    if save_every and "stopped_early" not in report:  # finished, saved and checked: the resume state is no longer needed
+        ckpt.unlink(missing_ok=True)
     return report
 
 
@@ -773,6 +910,11 @@ def parse_args(argv=None):
     p.add_argument("--eval", type=Path, required=True)
     p.add_argument("--method", choices=("full", "lora", "dt", "markers"), required=True)
     p.add_argument("--marker-rows", action="store_true")
+    p.add_argument("--train-router", action="store_true",
+                   help="full only: also train the MoE router weights (default: frozen, as in LoRA and DT)")
+    p.add_argument("--log-routing", action="store_true",
+                   help="record per-layer routing on the eval probe before and after training (default off)")
+    p.add_argument("--routing-rows", type=int, default=8, help="eval rows (first by id) for --log-routing")
     p.add_argument("--drop-over-block", action="store_true", help="drop (count, never cut) rows longer than the model")
     p.add_argument("--marker-lr", type=float, default=1e-3)
     p.add_argument("--steps", type=int, default=200)
@@ -812,7 +954,11 @@ def parse_args(argv=None):
     p.add_argument("--gen-seconds", type=float, default=0.0, help="time budget per greedy format screen (0 = off)")
     p.add_argument("--no-before", action="store_true",
                    help="skip the base-model evaluation (eval loss, forgetting, generation, RL screen) before training")
-    p.add_argument("--max-train-seconds", type=float, default=0.0, help="stop training after this long (0 = off)")
+    p.add_argument("--max-train-seconds", type=float, default=0.0,
+                   help="stop training after this long (0 = off); a resumed run counts the earlier sessions")
+    p.add_argument("--save-every", type=int, default=0,
+                   help="write resumable state to <out>/train_state.pt every N updates (and at a --max-train-seconds stop) "
+                        "and resume from it (0 = off)")
     p.add_argument("--heldout", type=Path)
     p.add_argument("--heldout-sources", type=Path)
     p.add_argument("--gen-limit", type=int, default=32)

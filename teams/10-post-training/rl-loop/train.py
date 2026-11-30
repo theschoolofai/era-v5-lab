@@ -14,7 +14,9 @@ Writes to `out_dir` (default ./out, the TSAI job rule): metrics.jsonl (one line 
 
 Model kinds (config `model.kind`):
     tiny_olmoe   a random tiny OLMoE from a config (no download); for smoke tests on a laptop
-    hf           AutoModelForCausalLM.from_pretrained(model.path), e.g. a local copy of allenai/OLMoE-1B-7B-0125-Instruct
+    hf           AutoModelForCausalLM.from_pretrained(model.path), e.g. a local copy of allenai/OLMoE-1B-7B-0125-Instruct.
+                 Rollouts end on the tokenizer's eos, or on model.stop_token (one token, e.g. "<|im_end|>" for a chat
+                 template whose turn end is not the eos, as with SmolLM2 base + G10 ChatML).
     team5        Team 5's harness LanguageModel (teams/05-architecture/harness/week2/model.py), built with their own
                  config loader from model.arm + model.resolution, plus model.overrides; the KE2 code table is a
                  seeded stand-in until Team 5 ships the real model on 18 Nov (smoke only)
@@ -29,7 +31,8 @@ GPU-run options (config `train.*`, all optional):
     sampler        policy | g5_batch | hf_batch | vllm (rollout.py) | quant (quant_rollout.py). Default hf_batch for HF
                    models, policy otherwise.
                    g5_batch (G5 only): every prompt of a step in one KV-cached decode; sampler_max_rows (default 128)
-                   caps the rows decoded together.
+                   caps the rows decoded together. hf_batch: sampler_max_rows (default unset = all rows in one
+                   generate) caps the rows of one generate, e.g. a 512-row screen on a 16 GB GPU.
     vllm           kwargs for the colocated engine, e.g. {gpu_memory_utilization: 0.3, max_model_len: 2048}
     quant          with sampler: quant: {scheme: copy | bf16 | fp16 | int8_dynamic | w8a8_sim | w4a16_sim, max_k3, guard}.
                    Training rollouts come from a copy of the current weights under `scheme`, with its own log-probs, so
@@ -67,9 +70,31 @@ GPU-run options (config `train.*`, all optional):
                    before the screen and the first update, sample k completions of the first train prompt(s) with an own
                    generator, score them as the update will and compare with the behaviour log-probs at identical
                    weights; stop with an error above the tolerance; logprob_gate.json and summary["logprob_gate"]. Not with dt
+    save_trainable_dtype  bfloat16 (default) | float32: dtype of the save_trainable file. float32 keeps updates
+                   smaller than bf16 rounding (lr 1e-6 GRPO on fp32 weights)
     time_sync      default false: on CUDA, synchronize before each phase clock read so times_s splits a step exactly
                    (sampling = rollout, scoring = reward, update = old_logprobs + train); rows then carry times_synced.
                    Off, the clocks read host time only and queued GPU work can land in a later phase
+Lab 5 guards (#201, #204, #207), all off or diagnostic-only unless set, so existing configs compute what they did:
+    algo decoupled_objective_v1  quant_objective.py (#204): objective_v1's batch-global T and closed mask, but the mask
+                   is the learner's own trust region exp(new_lp - old_lp) and the sampler gap is a truncated IS weight
+                   min(exp(old_lp - rollout_lp), tis_clip) (tis_clip default 2.0, null = no weight; tis_mode truncate |
+                   symmetric; tr_epsilon; kl_coef adds k3 to a reference, token mean over the batch T). With no rollout_lp
+                   (on-policy samplers) it is objective_v1 bit for bit. Not with dt
+    quant_mask_audit  logged by itself, every step, for algo objective_v1 when the rollouts carry rollout_lp (vllm,
+                   quant): quant_objective.audit_mask_starvation's share of real tokens the sampler-ratio mask removes
+                   (outside_band_frac, lt_0.1_outside_frac) and whether it warned (QuantMaskStarvationWarning above 2%)
+    gspo           algo gspo checks clip_eps once at start (GSPOClipWarning above grpo.GSPO_CLIP_WARN_ABOVE; summary
+                   gspo_clip_check) and logs gspo_ratio (grpo.gspo_ratio_stats of the last epoch's sequence ratios, all
+                   kept groups) on every step with an update
+    completion_length  every row: rollout.completion_length_stats of the step's training rollouts (one host transfer)
+    route_replay   default false (absent from the state identity unless true). Team 5 models only (model.kind team5 or
+                   team5_adapter; sampler policy, g5_batch or quant): the update forward of every PPO epoch runs the routes
+                   the rollout's model chose (team5_route_replay.py, R3), chunk by chunk with each chunk's backward inside
+                   its binding. Routes come from the rollouts (r.routes) when a sampler attaches them; else from the quant
+                   sampler's copy, recorded inside the copy's own rollout_lp forward, or, for samplers that are the learner,
+                   from the old_lp forward itself (no extra forward in either case). Rows log route_flip_rate (share of token-layer top-k
+                   sets the learner would have chosen differently, epoch 1) and route_flip_rate_epochs when ppo_epochs > 1
 metrics.jsonl adds per-step timings (rollout, reward, old_logprobs, train, sync), sampled tokens and tokens/s,
 GPU memory, and the sampler/trainer mismatch. summary.json adds the paired-bootstrap CI of the held-out change,
 the trainable-weight change, and the library versions.
@@ -78,6 +103,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import contextlib
 import copy
 import hashlib
 import json
@@ -87,6 +113,7 @@ import threading
 import re
 import sys
 import time
+import warnings
 from pathlib import Path
 
 import torch
@@ -98,6 +125,7 @@ sys.path.insert(0, str(HERE))
 
 import grpo  # noqa: E402
 import heldout  # noqa: E402
+import quant_objective  # noqa: E402
 import quant_rollout  # noqa: E402
 import rollout  # noqa: E402
 import rollout_check  # noqa: E402
@@ -107,9 +135,29 @@ import tasks  # noqa: E402
 from policy import HFPolicy, completion_logprobs, hf_policy, module_policy, use_fp32_master  # noqa: E402
 
 TEAM5_HARNESS = HERE.parents[1] / "05-architecture" / "harness"
+DECOUPLED_V1 = "decoupled_objective_v1"  # quant_objective.decoupled_objective_v1_terms (#204) in objective_v1's trainer
+TRAIN_ALGOS = grpo.ALL_ALGOS + (DECOUPLED_V1,)
 
 
 # --- building the model and the task --------------------------------------------------------------
+
+def stop_id(tok, mcfg: dict) -> int | None:
+    """The token that ends a rollout: model.stop_token when set (e.g. "<|im_end|>", the end of a G10 ChatML turn, which
+    SmolLM2's tokenizer does not use as its eos), else the tokenizer's eos; None with stop_at_eos: false."""
+    if tok is None or not mcfg.get("stop_at_eos", True):
+        if mcfg.get("stop_token"):
+            raise ValueError("model.stop_token needs a tokenizer and stop_at_eos: true")
+        return None
+    name = mcfg.get("stop_token")
+    if name is None:
+        return tok.eos_token_id
+    if not isinstance(name, str):
+        raise TypeError("model.stop_token must be a token string")
+    ids = tok.encode(name, add_special_tokens=False)
+    if len(ids) != 1 or ids[0] == getattr(tok, "unk_token_id", None):
+        raise ValueError(f"model.stop_token {name!r} is not a single token of this tokenizer (got {ids})")
+    return ids[0]
+
 
 def build_model(mcfg: dict, device: str):
     kind = mcfg["kind"]
@@ -127,8 +175,7 @@ def build_model(mcfg: dict, device: str):
             tok = None  # the toy task needs no tokenizer
         if mcfg.get("gradient_checkpointing"):
             model.gradient_checkpointing_enable()
-        eos = tok.eos_token_id if tok is not None and mcfg.get("stop_at_eos", True) else None
-        return hf_policy(model, eos, device), tok
+        return hf_policy(model, stop_id(tok, mcfg), device), tok
     if kind == "team5":
         import numpy as np  # noqa: PLC0415
         sys.path.insert(0, str(TEAM5_HARNESS))
@@ -172,9 +219,11 @@ def build_task(tcfg: dict, tokenizer, seed: int, pool=None):
 def math_task(tcfg: dict, tokenizer):
     """MATH-style tasks (rl-data/build_math.py records) scored by rl-data/math_check.py.
 
-    task: {kind: math, tasks: <jsonl>, train_ids: <file>, heldout_ids: <file>, instruction_file: <file or null>}
+    task: {kind: math, tasks: <jsonl>, train_ids: <file>, heldout_ids: <file>, instruction_file: <file or null>,
+           chat_template_kwargs: <mapping, optional>}
     The instruction file is written by a team member (TSAI 3 Nov rule) and holds the user message with {problem};
-    without it the raw problem text is the prompt.
+    without it the raw problem text is the prompt. chat_template_kwargs go to apply_chat_template, e.g. {effort: 1k}
+    so G10 ChatML v0 prompts carry the effort line the SFT rows were rendered with.
     """
     import importlib.util  # noqa: PLC0415
     if tokenizer is None:
@@ -202,7 +251,11 @@ def math_task(tcfg: dict, tokenizer):
         r = mc.score(by_id[env_id], text)
         return float(r["reward"]), r
 
-    return tasks.RewardEnvTask(tokenizer, items(tcfg["train_ids"]), items(tcfg["heldout_ids"]), reward_fn)
+    kwargs = tcfg.get("chat_template_kwargs") or {}
+    if not isinstance(kwargs, dict):
+        raise TypeError("task.chat_template_kwargs must be a mapping")
+    return tasks.RewardEnvTask(tokenizer, items(tcfg["train_ids"]), items(tcfg["heldout_ids"]), reward_fn,
+                               template_kwargs=kwargs)
 
 
 def stdio_task(tcfg: dict, tokenizer, pool=None):
@@ -343,6 +396,12 @@ def state_identity(cfg: dict, trainable_named, *, init_state_sha256: str | None 
         keys += ("lora",)
     if t.get("update_mode", "train") != "train":  # default runs keep the identities they had
         keys += ("update_mode",)
+    if t.get("optimizer", "adamw") != "adamw":  # absent = AdamW (states saved before train.optimizer existed)
+        keys += ("optimizer", "muon_lr")
+    if t.get("algo") == DECOUPLED_V1:  # its IS weight is part of the objective (train() resolves the defaults into t)
+        keys += ("tis_clip", "tis_mode")
+    if t.get("route_replay"):  # opt-in; false or absent keeps the identities runs had before the option existed
+        keys += ("route_replay",)
     model = {k_: cfg["model"].get(k_) for k_ in ("kind", "path", "dtype", "config")}
     if init_state_sha256 is not None:
         model["init_state_sha256"] = init_state_sha256
@@ -466,6 +525,27 @@ def score_completions(task, pairs: list[tuple[list[int], list[int]]], workers: i
     from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
     with ThreadPoolExecutor(workers) as ex:
         return list(ex.map(lambda pc: task.reward(*pc), pairs))
+
+
+def load_init_state(model, sd: dict) -> list[str]:
+    """Strict load of a trained state dict, except for tied weights the file holds once.
+
+    safetensors stores a shared tensor once, so a tied-head model (lm_head.weight is embed_tokens.weight) saved by
+    save_pretrained or save_model has no lm_head.weight key, and load_state_dict(strict=True) refused it (defect B4,
+    results/tsai_rehearsal_20261130.md). A missing key is accepted only when its parameter is the same tensor as a
+    parameter whose key is in the file; any other missing or unexpected key still fails. Returns the accepted keys.
+    """
+    names_of: dict[int, list[str]] = {}
+    for n, p in model.named_parameters(remove_duplicate=False):
+        names_of.setdefault(id(p), []).append(n)
+    alias = {n: ns for ns in names_of.values() if len(ns) > 1 for n in ns}
+    missing, unexpected = model.load_state_dict(sd, strict=False)
+    tied = sorted(k for k in missing if any(o in sd for o in alias.get(k, ()) if o != k))
+    bad = sorted(set(missing) - set(tied))
+    if bad or unexpected:
+        raise RuntimeError(f"model.init_state does not match the model: missing {bad[:5]} ({len(bad)}), "
+                           f"unexpected {sorted(unexpected)[:5]} ({len(unexpected)})")
+    return tied
 
 
 def set_trainable(model, patterns: list[str] | None) -> int:
@@ -688,7 +768,7 @@ def logprob_gate(policy, model, items, update_mode: str, eps: float, micro_rows:
 
 
 def backward_group(policy, group, algo: str, clip_eps: float, kl_coef: float, n_groups: int,
-                   micro_rows: int | None) -> tuple[float, dict]:
+                   micro_rows: int | None, bind=None, seq_ratios: list | None = None) -> tuple[float, dict]:
     """Loss and backward for one group, optionally in row chunks. Every loss in grpo.py is a mean over the group's
     rows (grpo, gspo) or a sum divided by rows x T (dr_grpo, rloo), so a chunk's loss times rows_in_chunk / k is
     its exact share, and the summed gradients equal the one-shot gradient.
@@ -696,7 +776,11 @@ def backward_group(policy, group, algo: str, clip_eps: float, kl_coef: float, n_
     The reference KL (kl_coef > 0) is the group-global token mean: the k3 term of grpo.policy_loss summed over each
     chunk's valid tokens and divided by the valid-token count of the whole group, so every chunking gives the same
     value as the unchunked group. (Before 11 Nov it was normalised per chunk and weighted by row share, which is
-    wrong for uneven completion lengths.) With kl_coef == 0 this function computes exactly what it did before."""
+    wrong for uneven completion lengths.) With kl_coef == 0 this function computes exactly what it did before.
+
+    bind(c), when given, is called before row chunk c's forward (route replay binds that chunk's routes). seq_ratios,
+    when given (gspo), receives each chunk's detached sequence ratio exp(mean token log-ratio), grpo.policy_loss's own
+    formula, as a device tensor (the caller reads them once per step with grpo.gspo_ratio_stats)."""
     seq, cmask, adv, old_lp, ref_lp, plen, isw = group
     k = seq.shape[0]
     step = micro_rows if micro_rows and micro_rows < k else k
@@ -706,7 +790,12 @@ def backward_group(policy, group, algo: str, clip_eps: float, kl_coef: float, n_
     for i in range(0, k, step):
         sl = slice(i, min(i + step, k))
         rows = sl.stop - sl.start
+        if bind is not None:
+            bind(i // step)
         new_lp = completion_logprobs(policy, seq[sl], plen)
+        if seq_ratios is not None:
+            m_ = cmask[sl].float()
+            seq_ratios.append(torch.exp(((new_lp.detach() - old_lp[sl]) * m_).sum(-1) / m_.sum(-1).clamp_min(1)))
         loss, st = grpo.policy_loss(new_lp, old_lp[sl], adv[sl], cmask[sl], algo, clip_eps, None, 0.0,
                                     None if isw is None else isw[sl])
         share = rows / k
@@ -726,19 +815,22 @@ def backward_group(policy, group, algo: str, clip_eps: float, kl_coef: float, n_
     return total, agg
 
 
-def backward_objective_v1(policy, group, eps: float, n_tokens: int, micro_rows: int | None):
+def backward_objective_v1(policy, group, eps: float, n_tokens: int, micro_rows: int | None, bind=None):
     """Loss and backward for one kept group under objective_v1, optionally in row chunks.
 
     group = (seq, cmask, adv, sampler_lp, None, plen, None); sampler_lp is the log-probability of each sampled token
     under the policy that sampled it (vLLM's rollout_lp when present, else the trainer's pre-update old_lp).
     n_tokens is the real-token count of ALL kept groups in the step, so each chunk's numerator / n_tokens is its exact
-    share of the batch loss and any chunking (or grouping) sums to the same gradient. Returns device tensors only."""
+    share of the batch loss and any chunking (or grouping) sums to the same gradient. Returns device tensors only.
+    bind(c), when given, is called before row chunk c's forward (route replay)."""
     seq, cmask, adv, sampler_lp, hard_lp, plen, _ = group
     k = seq.shape[0]
     step = micro_rows if micro_rows and micro_rows < k else k
     total, agg = None, {}
     for i in range(0, k, step):
         sl = slice(i, min(i + step, k))
+        if bind is not None:
+            bind(i // step)
         new_lp = completion_logprobs(policy, seq[sl], plen)
         num, st = grpo.objective_v1_terms(new_lp, sampler_lp[sl], adv[sl], cmask[sl], eps)
         if hard_lp is not None:  # Deletion Tuning: the trainer's soft-mask policy vs the same weights hard-masked
@@ -749,6 +841,49 @@ def backward_objective_v1(policy, group, eps: float, n_tokens: int, micro_rows: 
         for key, v in st.items():
             agg[key] = v if key not in agg else agg[key] + v
     return total, agg
+
+
+def backward_decoupled_v1(policy, group, eps: float, n_tokens: int, micro_rows: int | None, tis_clip: float | None,
+                          tis_mode: str, kl_coef: float = 0.0, bind=None):
+    """backward_objective_v1 for algo decoupled_objective_v1 (quant_objective.decoupled_objective_v1_terms, #204).
+
+    group = (seq, cmask, adv, old_lp, ref_lp, plen, rollout_lp or None): the learner trust region is on old_lp (the
+    trainer's own pre-update log-probs), the truncated IS weight on old_lp - rollout_lp. Same contract as
+    backward_objective_v1: each chunk's numerator / n_tokens (the batch-global real-token count) is its exact share, so
+    any chunking or grouping sums to the same gradient; returns device tensors only. kl_coef > 0 with ref_lp adds
+    kl_coef * sum of the k3 term over this chunk's real tokens / n_tokens (decoupled_objective_v1_loss's token-mean KL,
+    taken over the batch T)."""
+    seq, cmask, adv, old_lp, ref_lp, plen, rollout_lp = group
+    k = seq.shape[0]
+    step = micro_rows if micro_rows and micro_rows < k else k
+    use_kl = ref_lp is not None and kl_coef > 0
+    total, agg = None, {}
+    for i in range(0, k, step):
+        sl = slice(i, min(i + step, k))
+        if bind is not None:
+            bind(i // step)
+        new_lp = completion_logprobs(policy, seq[sl], plen)
+        num, st = quant_objective.decoupled_objective_v1_terms(
+            new_lp, old_lp[sl], None if rollout_lp is None else rollout_lp[sl], adv[sl], cmask[sl], eps, tis_clip,
+            tis_mode)
+        if use_kl:
+            real = cmask[sl].bool()
+            d = torch.where(real, ref_lp[sl].detach() - new_lp, 0.0)
+            kl_sum = torch.where(real, torch.exp(d) - d - 1, 0.0).sum()
+            num = num + kl_coef * kl_sum
+            st = {**st, "kl_sum": kl_sum.detach().double()}
+        part = num / n_tokens
+        part.backward()
+        total = part.detach() if total is None else total + part.detach()
+        for key, v in st.items():
+            agg[key] = v if key not in agg else agg[key] + v
+    return total, agg
+
+
+def route_chunks(routes: dict, k: int, micro_rows: int | None) -> list[dict]:
+    """One group's recorded routes {layer: [k, T, K]} split into the row chunks the backward functions use."""
+    step = micro_rows if micro_rows and micro_rows < k else k
+    return [{i: r[s:s + step] for i, r in routes.items()} for s in range(0, k, step)]
 
 
 SOFT_HARD_KEYS = ("sh_k3_sum", "sh_abs_sum", "sh_outside")
@@ -904,12 +1039,39 @@ def train(cfg: dict) -> dict:
     out = Path(cfg.get("out_dir", "out"))
     out.mkdir(parents=True, exist_ok=True)
     t = cfg["train"]
+    if t.get("save_trainable_dtype", "bfloat16") not in ("bfloat16", "float32"):
+        raise ValueError("train.save_trainable_dtype must be bfloat16 or float32")
     algo, k, max_new = t["algo"], int(t["k"]), int(t["max_new"])
     temperature = float(t["temperature"])
-    if algo not in grpo.ALL_ALGOS:
-        raise ValueError(f"unknown algo {algo!r}; choose from {grpo.ALL_ALGOS}")
-    v1 = algo == grpo.OBJECTIVE_V1
-    if v1:  # refuse silent additions to the lead's contract
+    if algo not in TRAIN_ALGOS:
+        raise ValueError(f"unknown algo {algo!r}; choose from {TRAIN_ALGOS}")
+    decoupled = algo == DECOUPLED_V1
+    v1 = algo == grpo.OBJECTIVE_V1 or decoupled  # objective_v1's trainer path: batch-global T, closed mask, no clipping
+    adv_algo = grpo.OBJECTIVE_V1 if decoupled else algo  # decoupled keeps objective_v1's advantages r - mean(r)
+    if t.get("tis_mode") is not None and not decoupled:
+        raise ValueError("train.tis_mode is for algo decoupled_objective_v1")
+    tis_mode = None
+    if decoupled:  # resolve the IS defaults into t, so the state identity records what the run computes
+        tis_mode = t.get("tis_mode") or "truncate"
+        tis_clip_d = (None if t["tis_clip"] is None else float(t["tis_clip"])) if "tis_clip" in t else 2.0
+        if tis_mode not in quant_objective.TIS_MODES:
+            raise ValueError(f"train.tis_mode must be one of {quant_objective.TIS_MODES}")
+        if tis_clip_d is not None and not 1.0 <= tis_clip_d < float("inf"):
+            raise ValueError("train.tis_clip must be finite and >= 1 (or null for no IS weight) with decoupled_objective_v1")
+        t = {**t, "tis_clip": tis_clip_d, "tis_mode": tis_mode}
+    gspo_clip = None
+    if algo == "gspo":  # once at start: a GRPO-sized clip on GSPO's sequence ratio almost never clips (grpo.py)
+        ce_ = float(t.get("clip_eps", 0.2))
+        gspo_clip = {"clip_eps": ce_, "warn_above": grpo.GSPO_CLIP_WARN_ABOVE, "paper_clip": list(grpo.GSPO_PAPER_CLIP),
+                     "warned": ce_ > grpo.GSPO_CLIP_WARN_ABOVE}
+        if gspo_clip["warned"]:
+            warnings.warn(f"gspo clip_eps={ce_:g} on the sequence ratio is a token-level value; the GSPO paper clips at "
+                          f"1 - {grpo.GSPO_PAPER_CLIP[0]:g} / 1 + {grpo.GSPO_PAPER_CLIP[1]:g} (rows log gspo_ratio to "
+                          "calibrate it)", grpo.GSPOClipWarning, stacklevel=2)
+    route_replay = bool(t.get("route_replay", False))
+    if route_replay and cfg["model"]["kind"] not in ("team5", "team5_adapter"):
+        raise ValueError("train.route_replay replays Team 5 MoE routes: model.kind team5 or team5_adapter only")
+    if v1 and not decoupled:  # refuse silent additions to the lead's contract
         if float(t.get("kl_coef", 0)) > 0:
             raise ValueError("objective_v1 has no reference-KL term (rl/objective_v1.md); set kl_coef: 0")
         if t.get("tis_clip"):
@@ -945,6 +1107,8 @@ def train(cfg: dict) -> dict:
         raise ValueError("objective_v1 with the vllm sampler needs temperature 1.0 (sampler ratio contract)")
     if cfg["model"]["kind"] == "team5_adapter" and sampler_kind not in ("policy", "g5_batch", "quant"):
         raise ValueError(f"sampler {sampler_kind} is not available for the G5 LanguageModel; use sampler: policy or g5_batch")
+    if route_replay and sampler_kind not in ("policy", "g5_batch", "quant"):
+        raise ValueError(f"train.route_replay records routes with sampler policy, g5_batch or quant, not {sampler_kind}")
     quant_cfg = t.get("quant")
     if (sampler_kind == "quant") != (quant_cfg is not None):
         raise ValueError("train.sampler: quant and train.quant come together")
@@ -986,9 +1150,11 @@ def train(cfg: dict) -> dict:
         got = hashlib.sha256(raw).hexdigest()
         if want and want != got:
             raise ValueError(f"model.init_state sha256 {got} != expected {want}")
-        policy.model.load_state_dict(load(raw), strict=True)
+        tied_skipped = load_init_state(policy.model, load(raw))
         del raw
         init_state_info = {"path": str(ip), "sha256": got}
+        if tied_skipped:
+            init_state_info["tied_keys_not_in_file"] = tied_skipped
     task = build_task(cfg["task"], tok, seed) if pool is None else build_task(cfg["task"], tok, seed, pool)
 
     model = policy.model
@@ -1024,7 +1190,7 @@ def train(cfg: dict) -> dict:
     bias_before = router.router_bias_checksum(model)
     dt_cfg, dtmask, dt_info = t.get("dt"), None, None
     if dt_cfg:  # Deletion Tuning as the RL method: the only trainable tensors are the mask logits
-        if not v1 or adapter is not None or t.get("trainable"):
+        if not v1 or decoupled or adapter is not None or t.get("trainable"):
             raise ValueError("train.dt needs algo objective_v1, an hf model and no train.trainable patterns")
         dtmask = load_dt()
         dt_total = int(dt_cfg.get("alpha_steps", int(t["steps"]) * int(t.get("ppo_epochs", 1))))
@@ -1102,9 +1268,13 @@ def train(cfg: dict) -> dict:
         sampler = quant_rollout.QuantRolloutSampler(policy, quant_cfg["scheme"], pad_id,
                                                     router_patterns=() if dense else patterns)
     else:
-        sampler = rollout.make_sampler(sampler_kind, policy, vllm, pad_id,
-                                       **({"max_rows": int(t.get("sampler_max_rows", 128))} if sampler_kind == "g5_batch"
-                                          else {}))
+        if sampler_kind == "g5_batch":
+            max_rows = {"max_rows": int(t.get("sampler_max_rows", 128))}
+        elif sampler_kind == "hf_batch":  # unset: one generate for every row, as before the option existed
+            max_rows = {"max_rows": int(t["sampler_max_rows"]) if t.get("sampler_max_rows") is not None else None}
+        else:
+            max_rows = {}
+        sampler = rollout.make_sampler(sampler_kind, policy, vllm, pad_id, **max_rows)
     eval_sampler = getattr(sampler, "exact", sampler)  # a quantized sampler trains; the learner is what gets evaluated
     ref = None
     if float(t.get("kl_coef", 0)) > 0:
@@ -1142,6 +1312,29 @@ def train(cfg: dict) -> dict:
     min_stored = float(t.get("min_stored_update_ratio", 0.5))
     reward_workers = int(t.get("reward_workers", 1))
     log_routing = bool(t.get("routing_log", False)) and bool(routing.router_modules(model))
+    t5rr, rr_copy = None, {}
+    if route_replay:
+        import team5_route_replay as t5rr  # noqa: PLC0415
+        # refuses here, before any sampling: no Team 5 MoE, an older or changed MoE.forward, or a #892 arm switched on
+        t5rr.RouteReplay(model, "record")
+        if sampler_kind == "quant":  # record the copy's routes inside its own rollout_lp forward (no extra forward)
+            refresh_ = sampler.refresh
+
+            def record_copy():
+                q_ = refresh_()
+                if rr_copy.get("want"):  # training rollouts only; the guard's held-out sampling is left alone
+                    hidden_, rr_copy["routes"] = q_._hidden, []
+                    if hidden_ is None:
+                        raise ValueError("train.route_replay with sampler quant needs a split-head Team 5 policy")
+
+                    def hidden(m, ids, mask):  # completion_logprobs' trunk forward; decoding calls _forward instead
+                        with t5rr.RouteReplay(m, "record") as rec_q:
+                            h_ = hidden_(m, ids, mask)
+                        rr_copy["routes"].append(rec_q.last_routes())
+                        return h_
+                    q_._hidden = hidden  # q_ is the copy's own Policy object (Policy.with_model), not the learner's
+                return q_
+            sampler.refresh = record_copy
     n_experts = getattr(getattr(model, "config", None), "num_experts", None)
     # Native sampling draws on the model's device, so its generator lives there; HF/vLLM keep host-side generators.
     gen_device = device if sampler_kind in ("policy", "g5_batch", "quant") and not isinstance(policy, HFPolicy) else "cpu"
@@ -1194,7 +1387,8 @@ def train(cfg: dict) -> dict:
     dt_prev = dtmask.keep_masks(model) if dt_cfg else None  # hard mask before the next update (gross flip counts)
     if resumed is not None:
         read_jsonl(metrics_path, start_step)  # drop rows of steps that will be redone
-    past_evals = read_jsonl(evals_path, start_step) if resumed is not None else []
+    past_evals = (read_jsonl(evals_path, start_step if resumed.get("evaluated") else start_step - 1)
+                  if resumed is not None else [])
     if resumed is None and evals_path.exists():
         evals_path.unlink()
     metrics_f = open(metrics_path, "a" if resumed is not None else "w")
@@ -1208,8 +1402,11 @@ def train(cfg: dict) -> dict:
         elif r_["name"] == "train_cohort":
             cohort_scores[r_["step"]] = r_["scores"]
 
-    def write_state(step):
+    def write_state(step, evaluated=False):
+        # evaluated: the step's evaluations (which draw on gen) are done and logged; a state saved before them makes
+        # the resumed run drop and redo them, so the generators stay where an uninterrupted run has them
         payload = {"identity": identity, "step": step, "order": list(order), "cohort_ids": cohort_ids,
+                   "evaluated": evaluated,
                    "elapsed_s": prior_s + time.time() - start,
                    "trainable": {n_: p_.detach().to("cpu", copy=True) for n_, p_ in trainable_named},
                    "dt_steps": dtmask.masked_layers(model)[0][1].current_step if dt_cfg else None,
@@ -1358,9 +1555,11 @@ def train(cfg: dict) -> dict:
         (out / "screen.json").write_text(json.dumps(rec_s, indent=1))
         print(json.dumps({"screen": {k_: v for k_, v in rec_s.items() if k_ not in ("per_task", "mixed_ids")}}),
               flush=True)
-        if len(mixed) < max(need, 1):  # min_mixed 0 with no mixed prompt would train on an empty list
+        max_cut = screen.get("max_truncated")  # most samples at the cap: a stop-token or budget fault, not the model
+        cut_fault = max_cut is not None and rec_s["truncated"] > float(max_cut)
+        if cut_fault or len(mixed) < max(need, 1):  # min_mixed 0 with no mixed prompt would train on an empty list
             metrics_f.close()
-            summary = {"status": "NO_GO_MIXED_BAND", "algo": algo, "screen": {k_: v for k_, v in rec_s.items()
+            summary = {"status": "NO_GO_TRUNCATED" if cut_fault else "NO_GO_MIXED_BAND", "algo": algo, "screen": {k_: v for k_, v in rec_s.items()
                                                                               if k_ != "per_task"},
                        "seconds": round(time.time() - start, 1), "versions": versions()}
             (out / "summary.json").write_text(json.dumps(summary, indent=1))
@@ -1380,11 +1579,16 @@ def train(cfg: dict) -> dict:
         cohort_eval(0)
     if extra_max_new:
         extra_eval(0)
+    if state_dir is not None and start_step == 0 and not (resumed or {}).get("evaluated"):
+        write_state(0, evaluated=True)
     if state_dir is not None and start_step > 0 and start_step % int(t.get("eval_every", 10)) == 0:
+        redo = start_step not in heldout_scores or (cohort_k and start_step not in cohort_scores)
         if start_step not in heldout_scores:  # killed during this step's evaluation: measure it now
             log_heldout(start_step)
         if cohort_k and start_step not in cohort_scores:
             cohort_eval(start_step)
+        if redo and start_step < int(t["steps"]):
+            write_state(start_step, evaluated=True)
     steps_done, paused, last_step_s = start_step, False, 0.0
     opt_sync = (lambda: torch.cuda.synchronize(device)) if time_sync else None  # so optim_step_s times the step itself
     for step in range(start_step + 1, int(t["steps"]) + 1):
@@ -1404,7 +1608,19 @@ def train(cfg: dict) -> dict:
         random.shuffle(order)
         batch = [task.train[i] for i in order[: int(t["prompts_per_step"])]]
         c0 = clock()
+        if route_replay and sampler_kind == "quant":
+            rr_copy["want"] = True
         rolls = sampler.sample(batch, k, max_new, temperature, gen)
+        if rr_copy.get("want"):  # the copy's routes from its rollout_lp forwards: one per prompt, in prompt order
+            rr_copy["want"] = False
+            got_ = rr_copy.pop("routes", [])
+            if len(got_) != len(rolls) or any(tuple(g_[0].shape[:2]) != tuple(r_.seq.shape)
+                                              for g_, r_ in zip(got_, rolls)):
+                raise RuntimeError(f"train.route_replay: {len(got_)} recorded copy forwards for {len(rolls)} rollouts "
+                                   "(quant_rollout's log-prob pass no longer scores each rollout once)")
+            for r_, g_ in zip(rolls, got_):
+                if getattr(r_, "routes", None) is None:
+                    r_.routes = g_
         times["rollout"] = clock() - c0
         quant_rec = {}
         if quant_cfg is not None:  # of this step's training rollout (evaluations sample again later)
@@ -1412,6 +1628,8 @@ def train(cfg: dict) -> dict:
                          **({"entropy": round(sampler.last["entropy"], 6)} if "entropy" in sampler.last else {})}
         optim_s0 = opt.optim_seconds
         sampled_tokens = int(sum(int(r.cmask.sum()) for r in rolls))
+        lab5_rec = {"completion_length": {k_: round(v, 4) for k_, v in
+                                          rollout.completion_length_stats(rolls, max_new, policy.eos_id).items() if k_ != "n"}}
         c0 = clock()
         groups, rewards_all, dropped, mism = [], [], 0, []
         scored = []
@@ -1428,7 +1646,7 @@ def train(cfg: dict) -> dict:
             else:
                 rewards = torch.tensor([task.reward(p, row[m].tolist()) for row, m in zip(r.seq[:, len(p):], r.cmask)])
             rewards_all += rewards.tolist()
-            scored.append((p, r, grpo.advantages(rewards, algo)))
+            scored.append((p, r, grpo.advantages(rewards, adv_algo)))
             if sub_fn is not None:  # input mixture vs what survives group dropping, per subgroup
                 sg = subgroups.setdefault(sub_fn(p), {"groups": 0, "kept": 0, "tokens": 0, "kept_tokens": 0,
                                                       "rollouts": 0, "passes": 0})
@@ -1455,18 +1673,31 @@ def train(cfg: dict) -> dict:
             update_forward_mode(model, update_mode)  # old_lp in the same mode as the update and the sampler
         elif update_mode == "train_quiet" and not dt_cfg:
             update_forward_mode(model, update_mode)  # (with dt old_lp stays on the hard eval mask set just above)
+        group_routes, audit_parts = [], []
         for p, r, adv in scored:
             if adv is None:
                 dropped += 1
                 continue
-            with torch.no_grad():
+            # route_replay with a sampler that is the learner: its routes are the old_lp forward's own (no extra forward)
+            rec_ = t5rr.RouteReplay(model, "record") if route_replay and getattr(r, "routes", None) is None else None
+            with torch.no_grad(), (rec_ or contextlib.nullcontext()):
                 old_lp = chunked_logprobs(policy, r.seq, len(p), micro_rows)
                 ref_lp = chunked_logprobs(ref, r.seq, len(p), micro_rows) if ref is not None else None
+            if rec_ is not None:  # one record per old_lp row chunk, in row order
+                r.routes = {i: torch.cat([c[i] for c in rec_.records]) for i in range(len(rec_.mods))}
+            if route_replay:
+                group_routes.append(r.routes)
             isw = None
             if r.rollout_lp is not None:
                 mism.append(grpo.mismatch(old_lp, r.rollout_lp, r.cmask))
-                if tis_clip:
+                if tis_clip and not v1:
                     isw = grpo.tis_weights(old_lp, r.rollout_lp, r.cmask, algo, tis_clip)
+                if algo == grpo.OBJECTIVE_V1:  # stock objective_v1 masks on the sampler ratio: audit it every step
+                    audit_parts.append((old_lp, r.rollout_lp, r.cmask))
+            if decoupled:  # learner trust region on old_lp, truncated IS weight on rollout_lp (quant_objective.py)
+                ratio_src = "rollout_lp" if r.rollout_lp is not None else "old_lp"
+                groups.append((r.seq, r.cmask, adv.to(device), old_lp, ref_lp, len(p), r.rollout_lp))
+                continue
             if v1:  # ratio denominator = the policy that sampled the tokens
                 sampler_lp = r.rollout_lp if r.rollout_lp is not None else old_lp
                 ratio_src = "rollout_lp" if r.rollout_lp is not None else "old_lp"
@@ -1474,6 +1705,25 @@ def train(cfg: dict) -> dict:
                 groups.append((r.seq, r.cmask, adv.to(device), sampler_lp, old_lp if dt_cfg else None, len(p), None))
                 continue
             groups.append((r.seq, r.cmask, adv.to(device), old_lp, ref_lp, len(p), isw))
+        if audit_parts:  # one call (one host transfer) for the whole step; every rollout has max_new columns
+            a_ = quant_objective.audit_mask_starvation(*(torch.cat([x[j] for x in audit_parts]) for j in range(3)),
+                                                       tr_eps=tr_eps)
+            lab5_rec["quant_mask_audit"] = {"outside_band_frac": round(a_["outside_band_frac"], 6),
+                                            "lt_0.1_outside_frac": a_["buckets"]["lt_0.1"]["outside_frac"],
+                                            "warned": a_["warned"]}
+        route_rr, route_off, route_flips = None, [], []
+        if route_replay and groups:  # one replay scope per epoch over every kept group's row chunks, in order
+            chunks_ = []
+            for g_, rt_ in zip(groups, group_routes):
+                route_off.append(len(chunks_))
+                chunks_ += route_chunks(rt_, g_[0].shape[0], micro_rows)
+            route_rr = t5rr.RouteReplay(model, "replay", chunks_)
+
+        def bind_kw(gi):  # the backward functions call bind(c) before row chunk c of group gi
+            if route_rr is None:
+                return {}
+            off_ = route_off[gi]
+            return {"bind": lambda c: route_rr.use_chunk(off_ + c)}
         times["old_logprobs"] = clock() - c0
         stats = {"clip_frac": 0.0, "ratio_mean": 1.0, "kl": 0.0}
         loss_val = 0.0
@@ -1498,11 +1748,18 @@ def train(cfg: dict) -> dict:
             for _ in range(int(t.get("ppo_epochs", 1))):
                 opt.zero_grad()
                 ep_loss, ep = None, {}
-                for g_ in groups:
-                    lv, st = backward_objective_v1(policy, g_, tr_eps, n_tok, micro_rows)
-                    ep_loss = lv if ep_loss is None else ep_loss + lv
-                    for key, v in st.items():
-                        ep[key] = v if key not in ep else ep[key] + v
+                with route_rr if route_rr is not None else contextlib.nullcontext():
+                    for gi, g_ in enumerate(groups):
+                        if decoupled:
+                            lv, st = backward_decoupled_v1(policy, g_, tr_eps, n_tok, micro_rows, tis_clip, tis_mode,
+                                                           float(t.get("kl_coef", 0)), **bind_kw(gi))
+                        else:
+                            lv, st = backward_objective_v1(policy, g_, tr_eps, n_tok, micro_rows, **bind_kw(gi))
+                        ep_loss = lv if ep_loss is None else ep_loss + lv
+                        for key, v in st.items():
+                            ep[key] = v if key not in ep else ep[key] + v
+                if route_rr is not None:  # read after the scope, where this epoch already waits on its results
+                    route_flips.append(route_rr.flip_stats())
                 if int(ep["nonfinite"]):  # before the optimizer step; one host sync per epoch
                     raise ValueError("non-finite current log-probability or ratio on a real token (objective_v1 contract)")
                 if dt_cfg and dt_info["lambda"] > 0:  # official regulariser, once per optimizer step
@@ -1518,12 +1775,19 @@ def train(cfg: dict) -> dict:
                     dtmask.step_all(model)
                 share, expected = probe_w.shares()
                 sh = {key: float(ep.pop(key)) for key in SOFT_HARD_KEYS if key in ep}
+                dc = {key: float(ep.pop(key)) for key in ("tis_sum", "kl_sum") if key in ep}  # decoupled float sums
                 ep = {key: int(v) for key, v in ep.items()}
+                if decoupled:  # sampler_outside = the share stock objective_v1 would have masked; IS weight summary
+                    n_ = max(ep["tokens"], 1)
+                    dc = {"sampler_outside_frac": round(ep["sampler_outside"] / n_, 6),
+                          "tis_clipped_frac": round(ep["tis_clipped"] / n_, 6),
+                          "tis_mean": float(f"{dc['tis_sum'] / n_:.6g}"),
+                          **({"kl": float(f"{dc['kl_sum'] / n_:.6g}")} if "kl_sum" in dc else {})}
                 if sh:  # DT: soft-mask policy vs hard-mask policy, same engine, before this epoch's update
                     n_ = max(ep["tokens"], 1)
                     sh = {"sh_k3": float(f"{sh['sh_k3_sum'] / n_:.4g}"), "sh_abs_logratio": float(f"{sh['sh_abs_sum'] / n_:.4g}"),
                           "sh_outside_frac": round(sh["sh_outside"] / n_, 6)}
-                epochs.append({"loss": float(ep_loss), "tokens_inside": ep["inside"], **sh,
+                epochs.append({"loss": float(ep_loss), "tokens_inside": ep["inside"], **sh, **dc,
                                "masked_frac": round(1 - ep["inside"] / max(ep["tokens"], 1), 6),
                                "masked_frac_pos": round(ep["masked_pos"] / max(ep["tokens_pos"], 1), 6),
                                "masked_frac_neg": round(ep["masked_neg"] / max(ep["tokens_neg"], 1), 6),
@@ -1560,13 +1824,20 @@ def train(cfg: dict) -> dict:
             update_forward_mode(model, update_mode)  # default "train": model.train(), as before
             for _ in range(int(t.get("ppo_epochs", 1))):
                 opt.zero_grad()
-                for g_ in groups:
-                    lv, stats = backward_group(policy, g_, algo, float(t.get("clip_eps", 0.2)),
-                                               float(t.get("kl_coef", 0)), len(groups), micro_rows)
-                    loss_val += lv
+                gspo_ratios = [] if algo == "gspo" else None  # this epoch's sequence ratios, every kept group
+                with route_rr if route_rr is not None else contextlib.nullcontext():
+                    for gi, g_ in enumerate(groups):
+                        lv, stats = backward_group(policy, g_, algo, float(t.get("clip_eps", 0.2)),
+                                                   float(t.get("kl_coef", 0)), len(groups), micro_rows, **bind_kw(gi),
+                                                   **({"seq_ratios": gspo_ratios} if gspo_ratios is not None else {}))
+                        loss_val += lv
+                if route_rr is not None:
+                    route_flips.append(route_rr.flip_stats())
                 grad_norm = float(torch.nn.utils.clip_grad_norm_([p for _, p in trainable_named],
                                                                  float(t.get("grad_clip", 1.0))))
                 opt.step(sync_fn=opt_sync)
+            if gspo_ratios:  # the last epoch's: the ratio the clip acts on once the policy has moved (one host transfer)
+                lab5_rec["gspo_ratio"] = grpo.gspo_ratio_stats(torch.cat(gspo_ratios))
             if log_routing:
                 idx_after = routing.routing(policy, g[0], fmask)
                 step_flip = routing.flip_rate(idx_before, idx_after)[0]
@@ -1608,6 +1879,11 @@ def train(cfg: dict) -> dict:
         if subgroups:
             rec["subgroups"] = dict(sorted(subgroups.items()))
         rec.update(quant_rec)
+        if route_flips:  # share of token-layer top-k sets the learner would have chosen differently from the rollout's
+            lab5_rec["route_flip_rate"] = round(route_flips[0]["overall"], 6)
+            if len(route_flips) > 1:
+                lab5_rec["route_flip_rate_epochs"] = [round(f_["overall"], 6) for f_ in route_flips]
+        rec.update(lab5_rec)
         rec["optim_step_s"] = round(opt.optim_seconds - optim_s0, 4)
         last_step_s = rec["step_s"]
         if mism:
@@ -1649,6 +1925,8 @@ def train(cfg: dict) -> dict:
                 rec["heldout_reward"], _ = log_heldout(step)
                 if cohort_k:
                     cohort_eval(step)
+                if step < int(t["steps"]):
+                    write_state(step, evaluated=True)
         if cfg.get("verbose", True):
             print(json.dumps(rec), flush=True)
         if quant_stop:
@@ -1682,7 +1960,8 @@ def train(cfg: dict) -> dict:
     if t.get("save_trainable"):
         path = Path(t["save_trainable"])
         path.parent.mkdir(parents=True, exist_ok=True)
-        torch.save({n: p_.detach().to(torch.bfloat16).cpu() for n, p_ in trainable_named}, path)
+        save_dtype = getattr(torch, t.get("save_trainable_dtype", "bfloat16"))
+        torch.save({n: p_.detach().to(save_dtype).cpu() for n, p_ in trainable_named}, path)
         saved_weights = {"path": str(path), "bytes": path.stat().st_size,
                          "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
 
@@ -1726,11 +2005,25 @@ def train(cfg: dict) -> dict:
     if planned_steps != summary["steps"]:
         summary["steps_planned"] = planned_steps
     if v1:
-        summary["objective"] = {"name": "objective_v1", "contract": "rl/objective_v1.md (lead, commit ff19ce2)",
-                                "tr_epsilon": tr_eps, "reference_kl": "none (not in the contract)",
+        summary["objective"] = {"name": algo, "contract": "rl/objective_v1.md (lead, commit ff19ce2)" if not decoupled
+                                else "quant_objective.decoupled_objective_v1_terms (#204): learner trust region on old_lp, "
+                                     "truncated IS on rollout_lp, objective_v1's batch-global T",
+                                **({"tis_clip": tis_clip, "tis_mode": tis_mode} if decoupled else {}),
+                                "tr_epsilon": tr_eps, "reference_kl": "none (not in the contract)" if not decoupled
+                                else (f"k3, kl_coef {float(t.get('kl_coef', 0)):g}" if ref is not None else "none"),
                                 "steps_with_optimizer_update": sum(1 for r in recs if r.get("optimizer_stepped")),
                                 "group_kinds_total": {k_: sum(r["group_kinds"][k_] for r in recs)
                                                       for k_ in recs[0]["group_kinds"]} if recs else {}}
+    if gspo_clip is not None:
+        summary["gspo_clip_check"] = gspo_clip
+    audits = [r["quant_mask_audit"] for r in recs if "quant_mask_audit" in r]
+    if audits:
+        summary["quant_mask_audit"] = {"steps": len(audits), "steps_warned": sum(a["warned"] for a in audits),
+                                       "max_outside_band_frac": max(a["outside_band_frac"] for a in audits)}
+    if route_replay:
+        flips_ = [r["route_flip_rate"] for r in recs if "route_flip_rate" in r]
+        summary["route_replay"] = {"steps": len(flips_), "mean_route_flip_rate":
+                                   round(sum(flips_) / len(flips_), 6) if flips_ else None}
     summary["saved_trainable_weights"] = saved_weights
     if quant_cfg is not None:
         summary["quant"] = {**sampler.summary(), "max_k3": max_k3, "guard": quant_guard, "stopped": quant_stop}

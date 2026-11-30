@@ -16,14 +16,50 @@ exp(ref - new) - (ref - new) - 1 per token.
 
 Sources: GRPO (DeepSeekMath, arXiv 2402.03300), Dr. GRPO (arXiv 2503.20783), RLOO (arXiv 2402.14740),
 GSPO (arXiv 2507.18071).
+
+GSPO's clip range is not GRPO's. The sequence ratio is a geometric mean over the completion's tokens, so it stays much
+closer to 1 than a token ratio: the GSPO paper clips it at 1 - 3e-4 and 1 + 4e-4 (section 5.1). The default
+clip_eps=0.2 is kept for every algo so existing configs and resumed runs compute what they computed before, but with
+gspo it is about 500 times wider than the paper's and rarely clips anything. policy_loss therefore warns
+(GSPOClipWarning) when algo is gspo and clip_eps > GSPO_CLIP_WARN_ABOVE, and returns quantiles of the sequence ratio
+(seq_ratio_p50, seq_ratio_p95, seq_ratio_p99, seq_ratio_max_dev = max |ratio - 1|) so a run can set its clip from
+the ratios it actually sees. To silence the warning on purpose:
+warnings.filterwarnings("ignore", category=grpo.GSPOClipWarning).
 """
 from __future__ import annotations
+
+import warnings
 
 import torch
 
 ALGOS = ("grpo", "dr_grpo", "rloo", "gspo")
 OBJECTIVE_V1 = "objective_v1"  # the lead's Session 18 contract (rl/objective_v1.md, commit ff19ce2); see below
 ALL_ALGOS = ALGOS + (OBJECTIVE_V1,)
+
+GSPO_PAPER_CLIP = (3e-4, 4e-4)  # (left, right) sequence-ratio clip ranges in arXiv 2507.18071, section 5.1
+GSPO_CLIP_WARN_ABOVE = 0.01     # 25x the paper's right range; a gspo clip_eps above this is almost surely a GRPO value
+_SEQ_Q = (0.5, 0.95, 0.99)
+
+
+class GSPOClipWarning(UserWarning):
+    """algo='gspo' with a token-level clip_eps (e.g. GRPO's 0.2) on its sequence ratio."""
+
+
+def _quantile(xs: list[float], q: float) -> float:
+    """q-quantile of sorted xs, linear interpolation (numpy's default, torch.quantile's default)."""
+    pos = q * (len(xs) - 1)
+    lo = int(pos)
+    hi = min(lo + 1, len(xs) - 1)
+    return xs[lo] + (pos - lo) * (xs[hi] - xs[lo])
+
+
+def gspo_ratio_stats(seq_ratio: torch.Tensor) -> dict:
+    """Quantiles of the GSPO sequence ratio [k] and max |ratio - 1|. One host transfer of k numbers, then plain
+    Python (k is the group's row count; this is cheaper than torch.quantile's kernel launches for any such k)."""
+    xs = sorted(seq_ratio.detach().double().tolist())
+    p50, p95, p99 = (_quantile(xs, q) for q in _SEQ_Q)
+    return {"seq_ratio_p50": p50, "seq_ratio_p95": p95, "seq_ratio_p99": p99,
+            "seq_ratio_max_dev": max(abs(xs[0] - 1.0), abs(xs[-1] - 1.0))}
 
 
 def advantages(rewards: torch.Tensor, algo: str, eps: float = 1e-4) -> torch.Tensor | None:
@@ -72,7 +108,15 @@ def mismatch(old_lp: torch.Tensor, rollout_lp: torch.Tensor, mask: torch.Tensor)
 def policy_loss(new_lp: torch.Tensor, old_lp: torch.Tensor, adv: torch.Tensor, mask: torch.Tensor, algo: str,
                 clip_eps: float = 0.2, ref_lp: torch.Tensor | None = None, kl_coef: float = 0.0,
                 is_weight: torch.Tensor | None = None) -> tuple[torch.Tensor, dict]:
-    """new_lp, old_lp, ref_lp, mask: [k, T]; adv: [k]; is_weight: tis_weights() or None. Returns (loss, stats)."""
+    """new_lp, old_lp, ref_lp, mask: [k, T]; adv: [k]; is_weight: tis_weights() or None. Returns (loss, stats).
+
+    With algo gspo the stats also carry gspo_ratio_stats() of the sequence ratio, and a clip_eps above
+    GSPO_CLIP_WARN_ABOVE emits a GSPOClipWarning (the loss is unchanged; see the module docstring)."""
+    if algo == "gspo" and clip_eps > GSPO_CLIP_WARN_ABOVE:
+        warnings.warn(f"gspo clip_eps={clip_eps:g} on the sequence ratio is a token-level value; the GSPO paper "
+                      f"(arXiv 2507.18071) clips the sequence ratio at 1 - {GSPO_PAPER_CLIP[0]:g} / "
+                      f"1 + {GSPO_PAPER_CLIP[1]:g}. Read seq_ratio_p95/p99 in the stats to calibrate it.",
+                      GSPOClipWarning, stacklevel=2)
     m = mask.float()
     n_tok = m.sum(-1).clamp_min(1)
     log_ratio = (new_lp - old_lp) * m
@@ -84,6 +128,7 @@ def policy_loss(new_lp: torch.Tensor, old_lp: torch.Tensor, adv: torch.Tensor, m
         loss = -surr.mean()
         clipped = ((seq_ratio - 1).abs() > clip_eps).float().mean()
         ratio_mean = seq_ratio.mean()
+        extra = gspo_ratio_stats(seq_ratio)
     else:
         ratio = torch.exp(log_ratio)
         a = adv[:, None]
@@ -96,12 +141,14 @@ def policy_loss(new_lp: torch.Tensor, old_lp: torch.Tensor, adv: torch.Tensor, m
             loss = -surr.sum() / (m.shape[0] * m.shape[1])
         clipped = ((((ratio - 1).abs() > clip_eps).float() * m).sum() / m.sum().clamp_min(1))
         ratio_mean = (ratio * m).sum() / m.sum().clamp_min(1)
+        extra = {}
     kl = torch.zeros((), device=new_lp.device)
     if ref_lp is not None and kl_coef > 0:
         d = (ref_lp - new_lp) * m
         kl = ((torch.exp(d) - d - 1) * m).sum() / m.sum().clamp_min(1)
         loss = loss + kl_coef * kl
-    return loss, {"clip_frac": float(clipped.detach()), "ratio_mean": float(ratio_mean.detach()), "kl": float(kl.detach())}
+    stats = {"clip_frac": float(clipped.detach()), "ratio_mean": float(ratio_mean.detach()), "kl": float(kl.detach())}
+    return loss, {**stats, **extra}
 
 
 # --- objective_v1: the lead's Session 18 objective in the batched trainer ---------------------------------------

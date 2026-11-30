@@ -12,7 +12,7 @@ benchmark file, so a hit of the firewall search on this request comes from that 
 ```
 Team:            10-post-training
 Owner:           RaviNaik / saitej123
-Lead approval:   pending for this rebuild (saitej123 approved the 29 November files for Step 2 storage only; NOT for training until Team 9's Step 3 check passes)
+Lead approval:   saitej123 (30 Nov 2026: reviewed #206 rebuild with LOST_POWER + 56 read exclusions; approved for Step 2 TSAI storage ONLY of 402956d1... / 65f3a345... — do NOT store 29 Nov ee7140b0...; NOT for training until Team 9 Step 3 stored-pool check passes)
 Question:        Does a rebuild from the pinned parquets and the id list give the task and pool sha256 recorded in teams/10-post-training/rl-data/manifests/rl_code_topup_cf_v1.json, so TSAI can store both files for Team 9's check?
 Script:          teams/10-post-training/rl-data/build_code_topup.py (in this PR; subcommand build)
 Command:         python teams/10-post-training/rl-data/build_code_topup.py build --code-contests ROOT/code_contests/data --ids ROOT/rl-code-topup-cf-v1.ids.txt --manifest teams/10-post-training/rl-data/manifests/rl_code_topup_cf_v1.json --out-dir out/run

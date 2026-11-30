@@ -7,8 +7,9 @@
 `#985` conditions, in this order:
 1. **Rebuilt 30 November:** the written broken-exponent rule (`broken_exponent`: **871** rows removed) and Team 9's
    477-ID benchmark list (sha256 `e2c5720b...`, **0** rows matched in contests 1–1550).
-2. **TSAI storage:** `../jobs/2026-11-29-rl-code-topup-cf-v1.md`. The lead's approval was for the 29 November files;
-   this rebuild needs it again. **Do not store the 29 November pool (`ee7140b0...`): it is replaced.**
+2. **TSAI storage:** `../jobs/2026-11-29-rl-code-topup-cf-v1.md` is lead-approved (`saitej123`, 30 Nov) for Step 2 storage of this
+   rebuilt pool (`402956d1...`, tasks `65f3a345...`, ids `d84acf08...`). **Do not store the 29 November pool
+   (`ee7140b0...`): it is replaced.**
 3. **Team 9 check on the stored file:** `0 flagged` on the stored `rl-code-topup-cf-v1.pool.jsonl`
    (`402956d1...`).
 4. **Training:** the rows stay out of training until (1)–(3) are complete. No v1 file or pin changes here.
