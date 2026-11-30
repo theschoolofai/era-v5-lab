@@ -6,10 +6,10 @@ Team 07, Lab 5. Owner: Smita. Review: Suresh. Due Wed 2 Dec 2026, 7:00 AM IST. B
 > **Status: measured on corpus-v1.** corpus-v1 (Team 1's production run, amended in #973; it includes Team 2's Indic
 > packs) finished on 30 Nov. Its returned files (`pipeline_manifest.json`, `shards_summary.json`, the stage summaries and
 > logs) are read from Team 1's results folder, `teams/01-data-a/jobs/results/2026-11-19-first-training/`, where the job
-> request returns them; they reach main with Team 1's results PR (#1106). Until then the two tests that read them are
-> skipped with that reason. `shards_summary.json` is sha256 `4165944793cbea68…`. The full supply is #959's draft; its
-> totals are the same at `43854e40` and at its head `a09850ca` (30 Nov). Every rate is a measurement, named with its
-> machine and source.
+> request returns them; they are on main since Team 1's results PR, #1106 (merged 30 Nov). `shards_summary.json` is
+> sha256 `4165944793cbea68…`; main's `overlap_summary.json` has its platform string redacted, which no number here
+> uses. The full supply is #959's draft; its totals are the same at `43854e40` and at its head `a09850ca` (30 Nov).
+> Every rate is a measurement, named with its machine and source.
 
 ## 0. Summary
 
@@ -63,8 +63,7 @@ From the repository root:
 python teams/07-infrastructure/support/cost/shard_storage.py
 ```
 
-Tests: `python -m pytest -q teams/07-infrastructure/support/tests/test_shard_storage.py` (8 passed; the one that reads
-corpus-v1's files is skipped while they are not in the repository).
+Tests: `python -m pytest -q teams/07-infrastructure/support/tests/test_shard_storage.py` (8 passed).
 
 Shard summary: corpus-v1, run `first-training-v1` (sha256 `4165944793cbea68…`), tokenizer `e6b93a93a605…`. Part statuses:
 train written 33; validation written 33.
@@ -161,7 +160,7 @@ from `shards_summary.json`. Exact hashing and tokenizing stay typed into the inp
 found exact copies inside MinHash, and its shard stage ran one writer on the tokenizer's own threads, which gives a rate
 per writer, not per core. The returned files do not give the machine's vCPU count, so corpus-v1's rates are per worker.
 Tests: `python -m pytest -q teams/07-infrastructure/support/tests/test_cpu_capacity.py` (8 passed); one checks that the
-corpus-v1 scenario gives back the run's own worker-seconds (skipped while corpus-v1's files are not in the repository).
+corpus-v1 scenario gives back the run's own worker-seconds.
 
 ### 3.1 Measured rates (p1536 tokens per worker- or core-second)
 
@@ -415,9 +414,6 @@ Two choices differ enough to change the results:
 
 ## 7. To do
 
-- Team 1's results PR (#1106): corpus-v1's returned files must be on main at
-  `teams/01-data-a/jobs/results/2026-11-19-first-training/` for these commands to run there (they are read from that
-  folder). Until then the two tests that read them are skipped.
 - The job machine's vCPU count (asked of TSAI): add it as `cpu.run.vcpus`. Workers are then capped at the machine's
   cores, per-worker rates become per-core rates, and finding 7 is settled.
 - F2's per-part seconds (the `.f2.json` reports): a busy rate and pool efficiency on corpus-v1, as the rehearsal had.

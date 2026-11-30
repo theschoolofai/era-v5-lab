@@ -10,11 +10,6 @@ sys.path[:0] = [os.path.join(HERE, ".."), os.path.join(HERE, "..", "..")]
 from cost import cpu_capacity as cc  # noqa: E402
 
 
-# corpus-v1's returned files reach main with Team 1's results PR (#1106); until then these tests are skipped, not failed
-CORPUS_V1 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "01-data-a", "jobs", "results",
-                         "2026-11-19-first-training", "shards_summary.json")
-needs_corpus_v1 = pytest.mark.skipif(not os.path.exists(CORPUS_V1),
-                                     reason="corpus-v1's returned files are not in the repository yet (Team 1, #1106)")
 
 
 def inputs():
@@ -143,7 +138,6 @@ def test_minhash_and_shard_stage_from_a_run(tmp_path):
                 cc.load_run(spec))
 
 
-@needs_corpus_v1
 def test_committed_inputs_run_and_give_back_the_run():
     """The shared inputs file runs on corpus-v1's returned files, and its corpus-v1 scenario gives back the run's own
     worker-seconds: clean and MinHash from their summaries, F2 from the manifest."""
