@@ -6,8 +6,54 @@ rewritten." Evidence asked for: the manifest fields.
 
 **In short:** the shard manifests carry the fields a mix selects on and never change; the main run's loader, Team 6's
 `dataio.mixture` (#991), applies the weights at read time from a weights file; D6 (#1046) chooses the weights. Data
-adds no loader and no mix format: this note maps the brief onto those pieces, and `jobs/logs/2026-11-30-d4-mix/` shows
-it on real shards.
+adds no loader and no mix format: this note explains how the loader applies a mix, why that leaves nothing for Data to
+build, and maps the brief onto those pieces; `jobs/logs/2026-11-30-d4-mix/` shows it on real shards.
+
+## Who does what
+
+| Part | Owner | Where |
+|---|---|---|
+| The shards and their manifests: one pack and one split per shard, the lane, language and tokens in the manifest, validation shards from the held-out parts, the leak check | Data A | `shards/` (`shard_writer.py`, `pack_table.json`, B4: #952, #994) |
+| The weights: lane shares by experiment | D6, Data A | #1046 (`mix/weights/<name>.yaml`) |
+| Applying the weights at read time, the repeat caps, the resume state | Team 6 | #991 (`teams/06-performance/dataio/mixture/`) |
+| Training on the batches, saving the loader's state | Team 5, Team 7 | #1006, `ckpt/` |
+
+## How Team 6's loader applies a mix
+
+From `teams/06-performance/docs/MIXTURE_LOADER.md` and `dataio/mixture/loader.py` (#991):
+
+1. **Shards.** It finds every shard manifest under its roots, keeps the `train` split, checks each shard (tokenizer,
+   sizes, index, EOS at each document's end; with `verify: full` the `.bin` sha256) and groups the shards into packs.
+   The shard list (`<payload_sha256>  <shard_id>` lines) gives the state's `manifest`.
+2. **Shares.** The weights file gives each lane a weight over the rest of the batch and each always-on entry (Indic) a
+   fixed share of every batch; inside a lane, packs share by their tokens; an always-on entry can be split by language
+   (Team 2's CSV). The result is a share per pack, recorded in the loader's header.
+3. **Batches.** Each pack's documents are read in a seeded order per epoch, cut into pieces of at most `seq_len`
+   tokens, and packed into rows (Team 5's packed-row format, #890: BOS at a document start, document masks, positions
+   per piece). The packs that are furthest behind their share are taken next; Indic is held at its share of the real
+   tokens of every batch.
+4. **Repeats.** Per source (from `sources_file`, on its most-read pack): at most `max_source_passes` reads in a run and
+   `max_dataset_epochs` over all phases. A run planned past them is refused at start; one that reaches them stops
+   (`CapReached`).
+5. **State.** One global ledger, the same on every rank: position, skips, `manifest` and `config_sha256` (seed,
+   weights, packing). A resume on another shard list or another mix is refused; Team 7 checked resume and a restore at
+   fewer ranks.
+
+## Why Data builds nothing more
+
+- **Everything the loader needs from the data is already in the manifests Data writes.** It selects on `split`,
+  `capability_lane`, `pack_id`, `language` and `token_count`, checks against the hashes, and needs one pack and one split
+  per shard: all of it shard-v1 as written today (table below). The evidence ran it on Data A's shards with no change
+  and no lane fix.
+- **Each part of the brief is covered** by the loader or by Data's existing B4 work (the brief part by part, below).
+- **A second loader or mix format would fork the pipeline.** Data A's first version of this PR had its own mix file and
+  read-time sampler (History, below). The trainer reads Team 6's packed rows (#1006), Team 7 accepted that loader's
+  resume, and D6's proxy runs also train on document pieces with document masks, so a Data-side sampler would be a
+  second one that no run uses and that would have to agree with the first. A Data-side mix file would repeat what the loader
+  already records (its header: shard-list hash, `config_sha256`, per-pack weights and supply, sources, caps) and checks
+  (the caps, at start).
+- **What would need a change on the data side** is in Open: an answer on 3 or 4 reads, the Indic packs in Team 2's
+  split, sources for new packs, and admission. Each is a setting, a table or a check, not a loader.
 
 ## The manifest fields
 
@@ -59,5 +105,17 @@ written (evidence: 458 shard files byte-identical after three mixes).
 ## History
 
 A first version of this PR had its own mix file (`mix-v1`), `make_mix.py` and a read-time sampler (`mix_loader.py`).
-They were removed once Team 6's loader was found to cover the same ground for the main run (with document-aware packed
-rows, which the trainer needs), so the pipeline has one loader and one weights format.
+Compared with Team 6's loader:
+
+| | Data A's first version (removed) | Team 6's loader (#991) |
+|---|---|---|
+| Rows | plain windows of `seq_len + 1` tokens, across document boundaries | document pieces packed into rows, BOS and document masks (#890), as the trainer reads them |
+| Lane weights | per lane, packs by tokens; a lane's share within about 2 rows per batch | per lane, packs by tokens; Indic always on |
+| Indic 8% | floor or ceiling of 8% of every batch's rows | 8% of every batch's real tokens (7.8% to 8.2% measured) |
+| Repeats | refused above `max_epochs` (4) per pack, before the run | refused at start and stopped while running, 3 reads per source |
+| Resume | G7's `loader_contract.check` passed | the same, and Team 7's restart and 2 → 1 restore tests through the real Checkpointer |
+| Used by | nothing | Team 5's trainer (#1006) |
+
+They were removed, so the pipeline has one loader and one weights format. What they showed is kept: the shard-list hash
+format shared by the leak check and the loader, the per-lane caps (the loader computes the same per source), and the
+open items below.
