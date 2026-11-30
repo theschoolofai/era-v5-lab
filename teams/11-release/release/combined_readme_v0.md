@@ -42,6 +42,9 @@ The KE2 requirements file pins torch 2.14.1 and the `kronecker-embeddings` codec
 scorer refuse an older torch. Release tested these two lines in a new, empty environment with Python 3.12 on 28 Nov 2026. Every package loads, also
 with `python -I`. For Data A's stage, add `pip install -r teams/01-data-a/spec_v1/requirements.txt`.
 
+Every command below runs in this environment. Two stages need it in particular. KE2's check in stage 5 ran with torch
+2.14.1, and Architecture's tiny smoke test in stage 6 needs the `kronecker-embeddings` package.
+
 Get the frozen tokenizer p1536 from the link in `teams/03-tokenizer/release/README.md`. Put it at
 `teams/03-tokenizer/release/tokenizer.json`. Its sha256 is
 `e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b`.
@@ -185,9 +188,12 @@ fixture, so it needs no data:
 python -I teams/04-ke2/handoff/kas_v2_fold/check_fold.py --device cpu --table --out fold_cpu.json
 ```
 
+Run it with torch 2.14.1, the version in `teams/04-ke2/src/requirements.txt`. On torch 2.9.1 it prints
+`OVERALL FAIL`, on a T2 row (TSAI's review of #1129).
+
 **Check:** the last line starts with `OVERALL PASS`.
 
-**Run by Release:** on main `0f4cf34f`, `OVERALL PASS`, in 31 s.
+**Run by Release:** on main `0f4cf34f`, `OVERALL PASS` with torch 2.14.1, in 31 s, and also with torch 2.11.0.
 
 **Code on main:** `teams/04-ke2/src/ke2/`. Tests: `teams/04-ke2/tests/`.
 
@@ -207,7 +213,8 @@ python -m unittest discover -s teams/05-architecture/tests -p "test_week2*.py"
 **Run by Release:** on main `493e8da3`, 292 tests OK and 9 skipped, in 145 s.
 
 Architecture's tiny smoke test, from `teams/05-architecture/harness/train.py`, is a check of the code. It trains a
-tiny model for 40 steps on a seeded stream of token ids, not on the small sample:
+tiny model for 40 steps on a seeded stream of token ids, not on the small sample. It needs the `kronecker-embeddings`
+package, from `teams/04-ke2/src/requirements.txt`. Without it, it stops with `ModuleNotFoundError`:
 
 ```
 python teams/05-architecture/harness/train.py --config teams/05-architecture/configs/config_v0.yaml     --tiny teams/05-architecture/configs/small/tiny_moe.yaml --out tiny_run --device cpu
@@ -215,8 +222,8 @@ python teams/05-architecture/harness/train.py --config teams/05-architecture/con
 
 **Check:** run it twice. The two `losses.txt` files are the same, the loss falls, and no value is NaN.
 
-**Run by Release:** on main `0f4cf34f`, twice: the same `losses.txt`, the loss fell from 4.31 to 0.44, and no NaN, in
-7 s each.
+**Run by Release:** on main `0f4cf34f`, in the environment above, twice. Both gave the same `losses.txt`, the loss
+fell from 4.31 to 0.44, and no value was NaN, in 7 s each.
 
 The trainer of the main run, `train_week2.py`, has a `--smoke` mode too. It builds the full-size model, so it does not
 finish on a laptop CPU. Release stopped it after 25 minutes, before its first training step ended. Architecture has no
