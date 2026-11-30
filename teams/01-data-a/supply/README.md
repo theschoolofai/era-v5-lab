@@ -40,6 +40,8 @@ TSAI's answers used here:
 |---|---:|---|
 | `dataset_list.csv` | 38 | The datasets behind the 38 packs (16 non-Indic, 22 Indic), measured at full source size. **The supply totals use this file.** |
 | `new_sources_preliminary.csv` | 79 | Datasets outside the 38, all marked "new". These are the candidates for the "another source" fix and for B2: 35 non-Indic from the first list, 32 Indic, 11 from the D8 note (#941) and PG-19. |
+| `new_sources_ne_india.csv` | 83 | Languages of North-East India, added 30 Nov 2026 as candidates after TSAI's G1 ruling. Same columns as `new_sources_preliminary.csv`; not in the D1 totals. Small sentence-pair sets are SFT candidates for Team 10. Token columns are left blank (see the notes file). |
+| `new_sources_ne_india_notes.md` | | Notes for that file: evaluation-only sets, sources checked and not usable, generator terms. |
 | `corpus_v1_tokens.csv` | 33 | Tokens and documents per pack in TSAI's corpus-v1 shards (run `first-training-v1`, from its `shards_summary.json`). Used for the comparison with TSAI's list. |
 | `unique_tokens.md` | | The D1 write-up: answer, supply, Indic, gaps and fixes with costs, TSAI comparison, method, limits. |
 | `supply_by_part.md` | | Full output of `supply.py`, the source of every table in `unique_tokens.md`. |
