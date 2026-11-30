@@ -1,12 +1,40 @@
 {
- "source": "main at 4464cddb (theschoolofai/era-v5-lab), lab5/router_balance/switches_off_check.py on main's harness and configs, CPU, PyTorch 2.13",
- "note": "TSAI's review of #892 (30 Nov): with every new switch off, the branch must train exactly as main",
+ "note": "TSAI's review of #892 (30 Nov): with every new switch off, the branch must train exactly as main. The test makes main's values itself from git (tests/test_router_switches_off.py); these stored entries are used only without git history, one per environment (lab5/router_balance/switches_off_check.py prints the environment string). The exact values depend on the PyTorch version, the OS and the CPU",
  "steps": 4,
- "losses_hex": [
-  "0x1.cfbea80000000p+1",
-  "0x1.a3ae6e0000000p+1",
-  "0x1.b84b2e0000000p+1",
-  "0x1.a563220000000p+1"
- ],
- "weights_sha256": "61b55269339f78af7d2da712c7eaa6d37917b11ce524a3c07f1c909cf464855d"
+ "references": [
+  {
+   "source": "main at 4464cddb (theschoolofai/era-v5-lab), lab5/router_balance/switches_off_check.py on main's harness and configs, CPU, PyTorch 2.13",
+   "environment": null,
+   "environment_note": "the first entry (Deepjyoti Saha, 30 Nov); its OS and CPU type were not recorded, so it matches no environment and the test does not use it",
+   "losses_hex": [
+    "0x1.cfbea80000000p+1",
+    "0x1.a3ae6e0000000p+1",
+    "0x1.b84b2e0000000p+1",
+    "0x1.a563220000000p+1"
+   ],
+   "weights_sha256": "61b55269339f78af7d2da712c7eaa6d37917b11ce524a3c07f1c909cf464855d"
+  },
+  {
+   "source": "main at 6bb1e523 (theschoolofai/era-v5-lab; after #919's merge 9fc2fb0d, before #892's merge 0250c4f0), lab5/router_balance/switches_off_check.py on that commit's harness and configs, CPU; the same output on main at 4464cddb and at 35b0ce61",
+   "environment": "Darwin arm64, PyTorch 2.15.0",
+   "losses_hex": [
+    "0x1.cfbea80000000p+1",
+    "0x1.a3ae8e0000000p+1",
+    "0x1.b84bde0000000p+1",
+    "0x1.a54ece0000000p+1"
+   ],
+   "weights_sha256": "f1068646bf68ba6175f620222c76025348c3cde2c39b466e96c5a79fcb1276da"
+  },
+  {
+   "source": "main at 6bb1e523 (after #919's merge 9fc2fb0d, before #892's merge 0250c4f0), lab5/router_balance/switches_off_check.py on that commit's harness and configs, CPU, in a temporary PyTorch 2.14.1 environment",
+   "environment": "Darwin arm64, PyTorch 2.14.1",
+   "losses_hex": [
+    "0x1.cfbeaa0000000p+1",
+    "0x1.a3ae600000000p+1",
+    "0x1.b846a20000000p+1",
+    "0x1.a55d600000000p+1"
+   ],
+   "weights_sha256": "7b42b885ec32077aff9d876af73aba3e263cd634ac7734b07e9c6eab2c437641"
+  }
+ ]
 }

@@ -12,7 +12,8 @@ Three inputs, all already written by existing code; none needs to change:
    "epoch"} per commit), for a run that has no event files, such as dry run 2 (#869). Each line is a `checkpoint` row.
    `epoch` is the attempt that wrote the commit; it goes up by one when a new process takes over the run after a
    crash, so a rise in `epoch` is a `restart` row, at the step of the new attempt's first commit. Do not load both
-   event files and commits.jsonl for one run: both carry the same commits.
+   event files and commits.jsonl for one run: both carry the same commits. A commit whose `time` is missing or not a
+   Unix time is still loaded (its step is known) with no time, and the loader prints how many such lines it found.
 
 What each event counts as (`kind`):
 - `restart`            restore.done: a new process restored a committed checkpoint and carried on.
@@ -304,6 +305,10 @@ def main(argv: list[str] | None = None) -> int:
         r, s = parse_commits(p, run_id=args.run_id)
         rows += r + [coverage_row(args.run_id, "commits")]
         skipped += s
+        no_time = sum(1 for x in r if x["kind"] == "checkpoint" and x["event_time"] is None)
+        if no_time:
+            print(f"warning: {no_time} commit line(s) in {p} have a missing or bad time; loaded with no time",
+                  file=sys.stderr)
     for p in args.alarms:
         r, s = parse_alarms(p, run_id=args.run_id)
         rows += r + [coverage_row(args.run_id, "alarms")]  # also when the file has no hits: checked, none found

@@ -29,7 +29,7 @@ Two rules, as TSAI answered them in G1 on 28 Nov (08:02 UTC), after Aneesha aske
 - **SFT:** the figures are availability estimates from 500-row samples per source (plus the full oasst2 profile in
   [§3.1](#31-oasst2-conversation-level-profile)); staging, the SFT pack_table rows and their acceptance checks come
   after Team 10 freezes its subsets and weights (Team 10: by Mon 30 Nov).
-- **RL code:** Team 10's own pool, **partial**: at least 267 tasks below the 3,500 minimum ([§8](#8-the-rl-code-pool-request-3-row-1)).
+- **RL code:** Team 10's own pool, **partial**: at least 301 tasks below the 3,500 minimum ([§8](#8-the-rl-code-pool-request-3-row-1)).
 - **Provenance owners:** `rl-math-omr-aops-v1` is built by Team 1 (Data A) for Team 10; Team 1 owns its provenance
   (this file, `build_rl_math_pool.py`, `pack_table_post_training_v1.json` and the files in `evidence/`), Team 10 its use
   in RL. The RL code pool (`deepmind/code_contests`, #564) is Team 10's own, with its provenance there. KE2's held-out
@@ -42,7 +42,7 @@ Two rules, as TSAI answered them in G1 on 28 Nov (08:02 UTC), after Aneesha aske
 | RL math, more | partial | `nvidia/Nemotron-RL-math-stack_overflow` @81ee8592: 110,976 exact-number rows after the same checks | 436,307 | 39,644,606 (q + a, before filters) | CC BY-SA 4.0 | not named on the card ("similar to" OpenMathReasoning's method) | 606 flagged before filtering |
 | RL math, more | partial | `open-r1/OpenR1-Math-220k` default @e4e141ec, the human-curated sources only (`cn_contest`, `inequalities`, `number_theory`, `olympiads_ref`), not MCQ: 4,809 exact-number rows | 93,733 | 9,320,319 (q + a, before filters) | Apache-2.0 | problems: NuminaMath-1.5 (the card names LLM parsing for `olympiads` and translation by an unnamed model); answers from the source | 316 flagged before filtering |
 | RL math, others checked | not available | see [§2](#2-other-rl-math-candidates-checked) | | | | | |
-| RL code (§3 row 1) | **partial**: below Team 10's 3,500 minimum ([§8](#8-the-rl-code-pool-request-3-row-1)) | nothing new yet; Team 10's own pool from `#564`: `deepmind/code_contests` @802411c3, non-Codeforces, `rl-code-v1-train.pool.jsonl` (sha256 `cd1aa76e…`) | 3,251 train (aizu 1,753, hackerearth 896, codechef 413, atcoder 189) / 255 held-out; at most 3,233 after the free-reward exclusion | not measured (the pool files are in TSAI storage) | CC BY 4.0 (Hub tag); allowed by TSAI 6 Nov, train split only | none (human problems and solutions; extra tests made by programmatic mutation of inputs, no LLM) | Team 9 tools `b470b4c0`, fingerprints v2 `2826a3b8…`: 1,369 of 5,092 code_contests rows flagged and removed before the pool; 0 canary |
+| RL code (§3 row 1) | **partial**: below Team 10's 3,500 minimum ([§8](#8-the-rl-code-pool-request-3-row-1)) | nothing new yet; Team 10's own pool from `#564`: `deepmind/code_contests` @802411c3, non-Codeforces, `rl-code-v1-train.pool.jsonl` (sha256 `cd1aa76e…`) | 3,251 train (aizu 1,753, hackerearth 896, codechef 413, atcoder 189) / 255 held-out; 3,199 after the free-reward exclusion (66 ids) | not measured (the pool files are in TSAI storage) | CC BY 4.0 (Hub tag); allowed by TSAI 6 Nov, train split only | none (human problems and solutions; extra tests made by programmatic mutation of inputs, no LLM) | Team 9 tools `b470b4c0`, fingerprints v2 `2826a3b8…`: 1,369 of 5,092 code_contests rows flagged and removed before the pool; 0 canary |
 | SFT code (§2 row 1) | **available**; OpenCodeReasoning-2 partial until its question text is rebuilt (Team 10's #565 recipe) | OpenCodeReasoning-2 (allowed), Nemotron-SFT-OpenCode-v1, OpenCodeInstruct, codeforces-cots, commitpackft | 2,572,641 + 383,000 + 5,000,000 + 40,665 + ≈158,024 | ≈27.5B after F2 (est.; OCR-2 without its questions) | cc-by-4.0 / mit | open models only (table in [§3](#3-sft-rows)) | sample F2: 0% to 47% (codeforces-cots) |
 | SFT agentic (§2 row 2) | **available** | SWE-Zero, Nemotron-Cascade-SFT-SWE, Nemotron-Terminal-Corpus, SWE-rebench-openhands | 318,115 + 162,262 + 366,154 + 67,074 | ≈16.5B after F2 (est.) | cc-by-4.0 | Qwen3-Coder-480B, DeepSeek-R1-0528, DeepSeek-V3.2 | sample F2: 0.4% to 20% (SWE-bench Live) |
 | SFT tool calling (§2 row 3) | **available** | Nemotron-Agentic-v1 `tool_calling`, Nemotron-SFT-Agentic-v2 `tool_calling`; xlam-60k: allowed by TSAI on 29 Nov and in Team 10's required v1 list, profiled in full ([§3.2](#32-xlam-function-calling-60k-full-profile)): its 182 F2 hits (164 BFCL v3) match Team 10's own decontamination report, which already removes them; v3 (#909) adds 2 | 316,094 + 707,052 + 60,000 (xlam) | ≈5.4B after F2 (est.) + 22.4M (xlam, before dropping) | cc-by-4.0 (+ apache-2.0, mit) | Qwen3 family, gpt-oss-120b, DeepSeek-V3.2, GLM-4.6; xlam: mixed generators, Mixtral-8x22B-Instruct (Apache-2.0) and DeepSeek-V2-Chat (DeepSeek Model License), no per-row column | sample F2: 0.4% to 1.0%; xlam (all): 182 of 60,000 (184 with v3) |
@@ -328,9 +328,9 @@ instruction, chat or RL data, so none answers a Team 10 row as it stands.
    whole would pull benchmark items onto the machine.
 5. Fingerprints v2 has no MATH, MATH-500 or Omni-MATH; pools built from AoPS need the extra check in §1.2 (Team 10's
    `math500_guard.py` does the MATH-500 part for MATH train).
-6. The RL code row asks for 3,500 to 20,000 tasks, and Team 10's own pinned training pool is 3,251, at most 3,233 after
-   the free-reward exclusion. The 15 tasks over the 65,536-character output cap are not listed on main
-   ([§8](#8-the-rl-code-pool-request-3-row-1)).
+6. The RL code row asks for 3,500 to 20,000 tasks, and Team 10's own pinned training pool is 3,251, 3,199 after the
+   free-reward exclusion (66 ids; Team 10's 23 Nov amendment). The 15 tasks over the 65,536-character output cap are
+   not listed on main ([§8](#8-the-rl-code-pool-request-3-row-1)).
 7. `sft-oasst2`: Team 10's row expects "sparse Hindi/Bengali" and possible synthetic nodes. In the 2023-11-05 release
    (`data/` parquet @179dd21f) there are no Hindi messages, one Bengali message and no conversation in either, and no
    synthetic node (`synthetic` false, `model_name` empty in all 135,174 messages); 8 conversations share runs with
@@ -411,13 +411,14 @@ main so that the row in §0 has its status, counts and gap.
   free-reward ids (`capstone/rl_exclusions_v1/free_reward_ids.txt`, sha256 `c9756895…`: 23 from the 18 Nov verifier
   audit and 43 found by `rl-data/free_reward_ids.py`) and the 55 effort-suite ids, which are already out of the close
   pool.
-  - The 18 Nov dry-run log removed 18 free-reward ids from the 3,251, a trained pool of 3,233. The log does not say which
-    version of the list it used; the list has grown from 23 ids to 66, keeping the first 23, so with today's list the
-    trained pool is at most 3,233.
+  - With the 66-id list the job removes 52 free-reward ids from the 3,251, a trained pool of **3,199**: the counts the
+    job prints, as given in Team 10's 23 Nov amendment to `teams/10-post-training/jobs/2026-11-19-g10-rl-dryrun1.md`
+    (the list at sha256 `c9756895…`, which `rl_job_v1.py` pins). The 18 Nov dry-run log was made with the 23-id list:
+    18 removed, a trained pool of 3,233.
   - The 15 tasks whose expected output is longer than `stdio_check.py`'s 65,536-character cap per test can never score.
     Team 10's request names the count, but only 2 of the ids are on main (`jobs/2026-11-17-dt-then-rl-code.md`), so how
     many of them are in the training pool is not public.
-- **Gap:** Team 10 asks for 3,500 to 20,000 tasks. The trained pool is at most 3,233, so it is at least 267 tasks short
+- **Gap:** Team 10 asks for 3,500 to 20,000 tasks. The trained pool is 3,199, so it is at least 301 tasks short
   of the minimum. The request names what could fill it (verified Python, JS/TS and Go execution tasks, and SWE-rebench
   tasks); this reply does not survey them.
 - **Python-2-only references:** the 1,519 codechef and hackerearth tasks in the close pool stay, as TSAI ruled at Gate 3

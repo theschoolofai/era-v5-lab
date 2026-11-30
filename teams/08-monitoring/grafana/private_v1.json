@@ -3353,7 +3353,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "${ds}"
       },
-      "description": "Each routed expert's share of its layer's picks at each logged step (raw expert_load, layer picked with the layer variable), with the even share (1 / number of experts) as a dashed line. A line far above the dashed line is an overloaded expert; a line at zero is a dead expert. Dry run 2 logs expert_load every 50 steps (8 layers x 16 experts).",
+      "description": "Each routed expert's share of its layer's picks at each logged step (raw expert_load, layer picked with the layer variable), with the even share (1 / number of experts) as a dashed line. A line far above the dashed line is an overloaded expert; a line at zero is a dead expert. Dry run 2 logs expert_load every 50 steps.",
       "fieldConfig": {
         "defaults": {
           "custom": {

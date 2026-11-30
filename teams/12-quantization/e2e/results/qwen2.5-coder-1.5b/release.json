@@ -1,0 +1,427 @@
+{
+ "model": "Qwen/Qwen2.5-Coder-1.5B",
+ "revision": "df3ce67c0e24480f20468b6ef2894622d69eb73b",
+ "checkpoint": [
+  {
+   "file": "model.safetensors",
+   "bytes": 3087467144,
+   "sha256": "535485b26038ac24f4e8a86e1a73ed417d8992e3192f6305b7fcc4fb92efa210"
+  }
+ ],
+ "files": [
+  {
+   "file": "Qwen2.5-Coder-1.5B-bf16.gguf",
+   "stage": "convert",
+   "format": "bf16",
+   "bytes": 3093668832,
+   "sha256": "6f821506f93c9a9c818c75061f1ba4bd72423da36fcf0a457014f95b188eca4f",
+   "built_from": [
+    "984abd4b3f21edb957012c7dc4352c462b08e15ffe8384b6d55990885e9dcc9a",
+    "444ea57ebf361c659d1f5c23508319b691e181d122588ea3cdd5f68d3e618b1f",
+    "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3",
+    "535485b26038ac24f4e8a86e1a73ed417d8992e3192f6305b7fcc4fb92efa210",
+    "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+    "4a917e4772d9b246ef600e1c5d7d81e3a81ae9f3f2d10d78ccb02c86e5fb184a",
+    "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+   ],
+   "tool": "llama.cpp b11669 convert_hf_to_gguf.py --outtype bf16",
+   "kept": false
+  },
+  {
+   "file": "Qwen2.5-Coder-1.5B-Q8_0.gguf",
+   "stage": "quantize",
+   "format": "Q8_0",
+   "bytes": 1646572512,
+   "sha256": "408b008bce23ad9279c66194a6872d055400f3ad2138ccfac117edff8779f37f",
+   "built_from": [
+    "6f821506f93c9a9c818c75061f1ba4bd72423da36fcf0a457014f95b188eca4f"
+   ],
+   "tool": "llama-quantize b11669 (output layer Q8_0 below 8 bits)",
+   "kept": true
+  },
+  {
+   "file": "Qwen2.5-Coder-1.5B-Q6_K.gguf",
+   "stage": "quantize",
+   "format": "Q6_K",
+   "bytes": 1329259488,
+   "sha256": "8f256a5736c0fab500ac4f52a69fc4cc403ef6f8918fe3eb81246411afe7d4e6",
+   "built_from": [
+    "6f821506f93c9a9c818c75061f1ba4bd72423da36fcf0a457014f95b188eca4f"
+   ],
+   "tool": "llama-quantize b11669 (output layer Q8_0 below 8 bits)",
+   "kept": false
+  },
+  {
+   "file": "Qwen2.5-Coder-1.5B-Q5_K_M.gguf",
+   "stage": "quantize",
+   "format": "Q5_K_M",
+   "bytes": 1181570016,
+   "sha256": "521b95dbcd024745e2e36d9ca267885dfdf7243ee236217d9e89e5199ec4be31",
+   "built_from": [
+    "6f821506f93c9a9c818c75061f1ba4bd72423da36fcf0a457014f95b188eca4f"
+   ],
+   "tool": "llama-quantize b11669 (output layer Q8_0 below 8 bits)",
+   "kept": false
+  },
+  {
+   "file": "Qwen2.5-Coder-1.5B-Q4_K_M.gguf",
+   "stage": "quantize",
+   "format": "Q4_K_M",
+   "bytes": 1042568160,
+   "sha256": "eca19a2ba6411e6e261e1f4a96d194b6b264dc64ca4e8522300daceb17675a34",
+   "built_from": [
+    "6f821506f93c9a9c818c75061f1ba4bd72423da36fcf0a457014f95b188eca4f"
+   ],
+   "tool": "llama-quantize b11669 (output layer Q8_0 below 8 bits)",
+   "kept": false
+  },
+  {
+   "file": "w8a16/chat_template.jinja",
+   "stage": "w8a16",
+   "format": null,
+   "bytes": 2507,
+   "sha256": "cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f",
+   "built_from": [
+    "535485b26038ac24f4e8a86e1a73ed417d8992e3192f6305b7fcc4fb92efa210"
+   ],
+   "tool": "llm-compressor 0.15.0 GPTQ W8A16 (8-bit symmetric weights, group size 128, lm_head kept in bf16), rollout_vllm_w8a16.ipynb a7d1c529316b",
+   "kept": true
+  },
+  {
+   "file": "w8a16/config.json",
+   "stage": "w8a16",
+   "format": null,
+   "bytes": 1511,
+   "sha256": "c8c34baea653fdcfec8a054c364dc715af909f258ee641d11a9b34489b6ae214",
+   "built_from": [
+    "535485b26038ac24f4e8a86e1a73ed417d8992e3192f6305b7fcc4fb92efa210"
+   ],
+   "tool": "llm-compressor 0.15.0 GPTQ W8A16 (8-bit symmetric weights, group size 128, lm_head kept in bf16), rollout_vllm_w8a16.ipynb a7d1c529316b",
+   "kept": true
+  },
+  {
+   "file": "w8a16/generation_config.json",
+   "stage": "w8a16",
+   "format": null,
+   "bytes": 117,
+   "sha256": "9000f1a5fbff76d39189a2abd3d7c93880d7a8a27f5027b0776fafac86f5aac5",
+   "built_from": [
+    "535485b26038ac24f4e8a86e1a73ed417d8992e3192f6305b7fcc4fb92efa210"
+   ],
+   "tool": "llm-compressor 0.15.0 GPTQ W8A16 (8-bit symmetric weights, group size 128, lm_head kept in bf16), rollout_vllm_w8a16.ipynb a7d1c529316b",
+   "kept": true
+  },
+  {
+   "file": "w8a16/model.safetensors",
+   "stage": "w8a16",
+   "format": null,
+   "bytes": 1797790344,
+   "sha256": "b3e496844d0c97320e142dc6d4e3d3a338807bc6ea908ca02419f9de7e8e6547",
+   "built_from": [
+    "535485b26038ac24f4e8a86e1a73ed417d8992e3192f6305b7fcc4fb92efa210"
+   ],
+   "tool": "llm-compressor 0.15.0 GPTQ W8A16 (8-bit symmetric weights, group size 128, lm_head kept in bf16), rollout_vllm_w8a16.ipynb a7d1c529316b",
+   "kept": true
+  },
+  {
+   "file": "w8a16/quantize_meta.json",
+   "stage": "w8a16",
+   "format": null,
+   "bytes": 615,
+   "sha256": "c8c168f98f61916faa5b5b0d2da8a24cb7b8ec0624e64270a84e9081661fc679",
+   "built_from": [
+    "535485b26038ac24f4e8a86e1a73ed417d8992e3192f6305b7fcc4fb92efa210"
+   ],
+   "tool": "llm-compressor 0.15.0 GPTQ W8A16 (8-bit symmetric weights, group size 128, lm_head kept in bf16), rollout_vllm_w8a16.ipynb a7d1c529316b",
+   "kept": true
+  },
+  {
+   "file": "w8a16/recipe.yaml",
+   "stage": "w8a16",
+   "format": null,
+   "bytes": 323,
+   "sha256": "2bdbef911db2e849872903cb7f7b9f0d421387aaf60a15d5fd34c1aeac3620dc",
+   "built_from": [
+    "535485b26038ac24f4e8a86e1a73ed417d8992e3192f6305b7fcc4fb92efa210"
+   ],
+   "tool": "llm-compressor 0.15.0 GPTQ W8A16 (8-bit symmetric weights, group size 128, lm_head kept in bf16), rollout_vllm_w8a16.ipynb a7d1c529316b",
+   "kept": true
+  },
+  {
+   "file": "w8a16/tokenizer.json",
+   "stage": "w8a16",
+   "format": null,
+   "bytes": 11421892,
+   "sha256": "3fd169731d2cbde95e10bf356d66d5997fd885dd8dbb6fb4684da3f23b2585d8",
+   "built_from": [
+    "535485b26038ac24f4e8a86e1a73ed417d8992e3192f6305b7fcc4fb92efa210"
+   ],
+   "tool": "llm-compressor 0.15.0 GPTQ W8A16 (8-bit symmetric weights, group size 128, lm_head kept in bf16), rollout_vllm_w8a16.ipynb a7d1c529316b",
+   "kept": true
+  },
+  {
+   "file": "w8a16/tokenizer_config.json",
+   "stage": "w8a16",
+   "format": null,
+   "bytes": 695,
+   "sha256": "35c37fe281bb6e5ed2a6699349c8dc7191a79c4c829abbffab33133908f11daa",
+   "built_from": [
+    "535485b26038ac24f4e8a86e1a73ed417d8992e3192f6305b7fcc4fb92efa210"
+   ],
+   "tool": "llm-compressor 0.15.0 GPTQ W8A16 (8-bit symmetric weights, group size 128, lm_head kept in bf16), rollout_vllm_w8a16.ipynb a7d1c529316b",
+   "kept": true
+  }
+ ],
+ "scores": {
+  "eval_wide_gguf": [
+   {
+    "format": "Q4_K_M",
+    "task": "mmlu",
+    "n": 14042,
+    "score": 51.5,
+    "seconds": 1572.4,
+    "s_per_item": 0.112,
+    "truncated": 0,
+    "guard": "default",
+    "ship_table": true
+   },
+   {
+    "format": "Q4_K_M",
+    "task": "arc_challenge",
+    "n": 1172,
+    "score": 38.7,
+    "seconds": 258.6,
+    "s_per_item": 0.221,
+    "truncated": 0,
+    "guard": "default",
+    "ship_table": true
+   },
+   {
+    "format": "Q5_K_M",
+    "task": "mmlu",
+    "n": 14042,
+    "score": 52.2,
+    "seconds": 1574.3,
+    "s_per_item": 0.112,
+    "truncated": 0,
+    "guard": "default",
+    "ship_table": true
+   },
+   {
+    "format": "Q5_K_M",
+    "task": "arc_challenge",
+    "n": 1172,
+    "score": 39.9,
+    "seconds": 262.0,
+    "s_per_item": 0.224,
+    "truncated": 0,
+    "guard": "default",
+    "ship_table": true
+   },
+   {
+    "format": "Q6_K",
+    "task": "mmlu",
+    "n": 14042,
+    "score": 52.7,
+    "seconds": 1600.6,
+    "s_per_item": 0.114,
+    "truncated": 0,
+    "guard": "default",
+    "ship_table": true
+   },
+   {
+    "format": "Q6_K",
+    "task": "arc_challenge",
+    "n": 1172,
+    "score": 39.2,
+    "seconds": 265.7,
+    "s_per_item": 0.227,
+    "truncated": 0,
+    "guard": "default",
+    "ship_table": true
+   },
+   {
+    "format": "Q8_0",
+    "task": "mmlu",
+    "n": 14042,
+    "score": 53.0,
+    "seconds": 1624.7,
+    "s_per_item": 0.116,
+    "truncated": 0,
+    "guard": "default",
+    "ship_table": true
+   },
+   {
+    "format": "Q8_0",
+    "task": "arc_challenge",
+    "n": 1172,
+    "score": 40.1,
+    "seconds": 266.9,
+    "s_per_item": 0.228,
+    "truncated": 0,
+    "guard": "default",
+    "ship_table": true
+   },
+   {
+    "format": "bf16",
+    "task": "mmlu",
+    "n": 14042,
+    "score": 53.0,
+    "seconds": 3270.1,
+    "s_per_item": 0.233,
+    "truncated": 0,
+    "guard": "default",
+    "ship_table": true
+   },
+   {
+    "format": "bf16",
+    "task": "arc_challenge",
+    "n": 1172,
+    "score": 39.7,
+    "seconds": 418.6,
+    "s_per_item": 0.357,
+    "truncated": 0,
+    "guard": "default",
+    "ship_table": true
+   }
+  ],
+  "rollout_mismatch_w8a16": {
+   "reference": "Qwen/Qwen2.5-Coder-1.5B@df3ce67c0e24480f20468b6ef2894622d69eb73b",
+   "reference_dtype": "bfloat16",
+   "eps": 0.2,
+   "limit_k3": 0.05,
+   "formats": {
+    "vllm_fp16": {
+     "outside": 0.0031889737179920277,
+     "outside_ci95": [
+      0.001781,
+      0.004807
+     ],
+     "k3": 0.000795098013898863,
+     "k3_ci95": [
+      0.0006053,
+      0.001014
+     ],
+     "top1_agreement": 0.9816228633200459,
+     "top1_ci95": [
+      0.9783,
+      0.9849
+     ]
+    },
+    "vllm_W8A16": {
+     "outside": 0.00798656017919761,
+     "outside_ci95": [
+      0.005208,
+      0.01099
+     ],
+     "k3": 0.0012268021240100326,
+     "k3_ci95": [
+      0.0009587,
+      0.001512
+     ],
+     "top1_agreement": 0.977680297596032,
+     "top1_ci95": [
+      0.973,
+      0.9817
+     ]
+    }
+   },
+   "note": "vLLM 0.33.0 on a T4 (fp16), 50 prompts x 8 rollouts, at most 256 new tokens, temperature 1, scored by the PyTorch bf16 model; rollout_vllm_w8a16.ipynb a7d1c529316b"
+  },
+  "rollout_mismatch_gguf": {
+   "reference": "Qwen/Qwen2.5-Coder-1.5B@df3ce67c0e24480f20468b6ef2894622d69eb73b",
+   "reference_dtype": "bfloat16",
+   "eps": 0.2,
+   "limit_k3": 0.05,
+   "formats": {
+    "bf16": {
+     "outside": 0.0031392076206971206,
+     "outside_ci95": [
+      0.001671,
+      0.004893
+     ],
+     "k3": 0.0006600982588017058,
+     "k3_ci95": [
+      0.0005069,
+      0.0008424
+     ],
+     "top1_agreement": 0.9830049794327776,
+     "top1_ci95": [
+      0.9793,
+      0.9867
+     ]
+    },
+    "Q8_0": {
+     "outside": 0.015798648943124865,
+     "outside_ci95": [
+      0.01103,
+      0.02106
+     ],
+     "k3": 0.0018441689921755095,
+     "k3_ci95": [
+      0.001453,
+      0.002282
+     ],
+     "top1_agreement": 0.9769012856831554,
+     "top1_ci95": [
+      0.9721,
+      0.9818
+     ]
+    },
+    "Q6_K": {
+     "outside": 0.06198347107438017,
+     "outside_ci95": [
+      0.0506,
+      0.07337
+     ],
+     "k3": 0.005330128167596077,
+     "k3_ci95": [
+      0.004343,
+      0.006429
+     ],
+     "top1_agreement": 0.9625924314919531,
+     "top1_ci95": [
+      0.9545,
+      0.9701
+     ]
+    },
+    "Q5_K_M": {
+     "outside": 0.1375,
+     "outside_ci95": [
+      0.1195,
+      0.1555
+     ],
+     "k3": 0.012393243672651436,
+     "k3_ci95": [
+      0.01042,
+      0.01447
+     ],
+     "top1_agreement": 0.940748031496063,
+     "top1_ci95": [
+      0.9309,
+      0.9511
+     ]
+    },
+    "Q4_K_M": {
+     "outside": 0.2544602810724609,
+     "outside_ci95": [
+      0.2247,
+      0.2816
+     ],
+     "k3": 0.04678328828196253,
+     "k3_ci95": [
+      0.03641,
+      0.06211
+     ],
+     "top1_agreement": 0.9028206917173328,
+     "top1_ci95": [
+      0.887,
+      0.918
+     ]
+    }
+   },
+   "note": "llama.cpp b11669 samplers, 50 balanced prompts x 8 rollouts, scored by the PyTorch bf16 model (rollout_mismatch.ipynb 1edb192ad957). The GGUF files of that run were deleted after use and not hashed; their sizes equal those of the files in this chain (1646572512, 1329259488, 1181570016, 1042568160 bytes), and the Q8_0 file was rebuilt four times with the same sha256."
+  }
+ },
+ "kept_in": "private Kaggle dataset somakorada/era-v5-g12-qwen25coder15b-w8a16-q8-0 (manifest.sha256 in teams/12-quantization/rollout/handoff/); the bf16, Q6_K, Q5_K_M and Q4_K_M GGUFs were deleted after scoring and exist as hashes only"
+}

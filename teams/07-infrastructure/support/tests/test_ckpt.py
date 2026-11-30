@@ -943,6 +943,24 @@ def test_restart_job_with_loader_factory(tmp_path):
     assert last.startswith("PASS restart_test") and "loader=packed_loader:factory" in last, last
 
 
+def test_restart_job_hang_watchdog(tmp_path):
+    """--hang (TSAI, 30 Nov): run B stops making progress; Team 05's step watchdog exits 75 with cause
+    hang_watchdog, the supervisor restarts it, and steps 1-40 are bit-equal with no lost or repeated step."""
+    pytest.importorskip("kronecker_embeddings")
+    if DEVICE != "cpu":
+        pytest.skip("restart_test's CPU path is the one this checks")
+    out = tmp_path / "out"
+    cmd = [sys.executable, os.path.join(SUB, "jobs", "restart_test", "restart_test.py"), "--steps", "40",
+           "--save-every", "10", "--kill-at", "25", "--hang", "--watchdog-s", "3", "--out", str(out)]
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=600, cwd=SUB)
+    assert p.returncode == 0, p.stdout + p.stderr
+    last = [x for x in p.stdout.splitlines() if x.startswith(("PASS", "FAIL"))][-1]
+    assert last.startswith("PASS restart_test") and "watchdog exit 75" in last, last
+    detail = json.loads((out / "detail.json").read_text())
+    assert (detail["restarted_from_step"], detail["exit_note"]["cause"]) == (20, "hang_watchdog")
+    assert detail["watchdog_idle_s"] >= 3
+
+
 def test_t31_restore_candidates_follow_the_shared_rule(tmp_path):
     """Checkpointer.candidates() and queue/job_queue.py start-mode share ckpt/candidates.py, so they cannot drift."""
     from ckpt.candidates import pick_candidates
