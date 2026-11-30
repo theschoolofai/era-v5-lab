@@ -1,3 +1,65 @@
+> Read [GROWTH_STUDY.md](GROWTH_STUDY.md) first for the complete experimental narrative and figure interpretation. This document retains detailed numerical and engineering records; Run 1 and Run 2 have different settings and must not be pooled as a controlled comparison.
+
+# Growth study results
+
+## Run 2: completed four-stage shared-channel screen
+
+Twenty continuations completed across two seeds, with 2.75M requested scored targets per continuation and whole-batch rounding: **55,030,260 aggregate targets in 6h44m** on T4x2, FP32. The source dense checkpoints are reused and their approximately 1M-target training histories are additional lineage cost, not erased or multiplied per arm.
+
+The four stages contain 52,628,257 → 52,671,265 → 62,910,241 → 92,462,881 parameters. This satisfies the experiment size band. The continuation token budget remains below TSAI's protocol. See [the complete recipe](DT3_DELIVERY.md) for each operation and the twenty-job inventory.
+
+### Final expert-growth endpoints
+
+Lower full-held-out BPB is better; all final models have 92,462,881 parameters.
+
+| Policy | Shared initialization / protection | Seed 1234 | Seed 1235 | Mean |
+|---|---|---:|---:|---:|
+| A | Fixed / probability-plus-bias sampling | 1.444757 | 1.488989 | 1.466873 |
+| B | Informed / same sampling | 1.457626 | 1.493469 | 1.475548 |
+| C | Fixed / distinct-family sampling | 1.442925 | 1.489593 | 1.466259 |
+| D | Informed / distinct-family sampling | 1.449878 | 1.488220 | 1.469049 |
+
+C has the lowest mean narrowly, not a decisive win. Its mean advantage over A is 0.000615 BPB and its direction changes across seeds. D improves over B in both seeds by 0.007748 / 0.005249 BPB, but does not consistently beat the fixed-shared alternatives. Informed selection alone is worse than A at both final endpoints. Two seeds do not establish statistical significance or a production policy.
+
+### Depth mappings
+
+| Branch / seed | Terminal-ending BPB | Interior-ending BPB | Interior minus terminal |
+|---|---:|---:|---:|
+| Fixed / 1234 | 1.539673 | 1.540194 | +0.000520 |
+| Fixed / 1235 | 1.531657 | 1.528192 | -0.003465 |
+| Informed / 1234 | 1.549900 | 1.538571 | -0.011329 |
+| Informed / 1235 | 1.533445 | 1.533458 | +0.000013 |
+
+The result is mixed. The final branches retain the predeclared terminal parent; we do not retrospectively choose the lowest short-run candidate. The copied head is unfamiliar with the new terminal representation at conversion, but trains during continuation. The delivery map specifies further validation/repair if an interior candidate is adopted.
+
+### Routing failure and cost
+
+Every final policy reaches 8x even-share load somewhere in recorded layer/batch observations. The family constraint prevents sibling co-selection in all 80 recorded protected layer/batch observations, but concentration returns after the window. Zero-load experts are batch observations, not proof of permanent death. Engineering PASS is not router acceptance.
+
+Step throughput is approximately 1,876–1,936 targets/s for upcycling, 1,693–1,755 for depth, and 1,512–1,578 for expert growth. Peak allocation is approximately 7.66 / 8.48 / 9.79 GiB. Final-stage per-continuation wall rates are approximately 1,060–1,115 targets/s; these are not whole-pipeline rates including all preparation/calibration. Arithmetic mean optimizer fractions span about 7.84%–10.64% across runs. Direct GPU idle time is unmeasured.
+
+The prototype evaluates all experts before masking. Logical fixed top-k is not evidence of constant actual training compute. No target-scale throughput or memory fit is extrapolated from these numbers.
+
+### Integrity and evaluation replay
+
+Evidence ZIP SHA-256: `9756c5adeddef1e1ddadfa6788622bf06b85f163ad2bf0b593222094529164c9`.
+
+The local analysis passed 345 checks of code hashes, raw summaries/metrics, matched exposure and BPB arithmetic. Every full-held-out evaluation scores 549,042 tokens against 3,775,551 original UTF-8 bytes. All 20 downloaded checkpoint files passed 244 CPU integrity/state checks; eight retain full resume fields and twelve are intentionally model-only after compaction.
+
+Repeated evaluation of seed-1234 fixed-upcycle endpoint gives BPB 1.927246787585543 twice; informed gives 1.6787853996660747 twice. Each pair has exactly equal summed NLL and unchanged model state. RTX 3070 / PyTorch 2.5.1 replay differs from Kaggle's endpoint by about 1.54e-8 / 6.16e-10. This supports endpoint repeatability across the tested environments, not an exact-runtime resume proof. The late upcycle swings remain training-time observations with an unresolved cause; discarded penultimate checkpoints were not replayed.
+
+The full local analysis, graphs, raw archive and checkpoint-verification records exist in the workspace. A scoped evidence import is still required before claiming they are all committed in #897. Existing Run 1 evidence below remains in the branch; the archive hash and result tables do not substitute for publishing the associated commands/data references.
+
+### Claims and limits
+
+We have concrete inherited growth comparisons, role/strict-transfer machinery and recorded recovery coverage. We do not establish superiority to staying at the parent or training the final model from scratch: the current screen lacks the corresponding matched ungrown/scratch controls. All target paths and interface repairs remain proposed; full-token, distributed-fit and router-health requirements are unfulfilled.
+
+---
+
+## Run 1: historical initial growth and LR screen
+
+Run 1 uses different architecture and exposure, including an old expanded model above the size band. Preserve its quantitative findings and failures without relabeling them as Run 2. The separate 52.67M LR pair is in-band but remains short.
+
 # DT3 results: figures and evidence tables
 
 These are preliminary two-seed FP32 screening results and bounded recovery tests.

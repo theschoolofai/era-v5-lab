@@ -1,12 +1,12 @@
 {
   "source_pr": 906,
-  "source_revision": "13184013701bf4cff771604db26b29a7d36350c3",
+  "source_revision": "a92ca0815b638ab90ab86eebe9bae99a11daf571",
   "source_sha256": {
-    "model_designs_v1.md": "c748cd2adb536558bff7041a60a4b6a82b220ff7ebb0d0c1b671ccc176e98ab7",
-    "model_design_search.py": "6683cb0d28f25fa7ab995b1365864900e37b21daeae6175a00898fe5d3b719c7"
+    "model_designs_v1.md": "a714b656fb808c806ebb3ae44bde4523f04977041c8bc20b26cd14ccb5218ba6",
+    "model_design_search.py": "12b73c9fad4d8d39ec453bb3749dd4052227932eebfae34476c06d20555d2a1d"
   },
   "target_endpoint_counts_match": true,
-  "source_review_status": "TSAI approval withdrawn in review6104111301;pin is an arithmetic reference,not an approved architecture",
+  "source_review_status": "TSAI review6110158676: B3 KV note/table correction pending; arithmetic reference, not approved architecture",
   "scope": "Alternatives prepared before proxy results; neither production selection nor demonstrated fit",
   "attention_assumption": "GQA all-global assumed for mapping; attention period must be confirmed",
   "stage_rows": [
@@ -1121,6 +1121,6 @@
     "Actual model/gradient dtypes and offload support",
     "Stage-specific activation/temporary-memory measurements",
     "B3 active ratio outside2%-3%",
-    "Any policy recommendation awaits two-seed proxy audit"
+    "Two-seed short-screen audit complete; no universal winner and routing gate fails"
   ]
 }

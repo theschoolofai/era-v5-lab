@@ -1,3 +1,5 @@
+> Current interpretation, 30 November: Run 2 and local checkpoint/evaluation verification are complete. The previous cleanup was reverted. Latest main is merged locally and the focused Run 2 patch is applied but uncommitted/unpushed. #991/#1006 remain dependencies; staged experimental wiring is not a replacement for their upstream merge. See [DT3_DELIVERY.md](DT3_DELIVERY.md) and [RESULTS.md](RESULTS.md). The preparation table below is historical and does not describe today's completion state.
+
 # Status reconciliation for the next #897 update
 
 Do not overwrite historical measurements. Add dated current-state context and link each claim to its actual run.

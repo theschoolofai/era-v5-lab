@@ -1,3 +1,5 @@
+> Reading context, 30 November: this is the archived Run 1 launcher. Read [the main study](../GROWTH_STUDY.md) for why Run 2 followed and what it found. Do not treat these historical inputs/overlays as the current upstream loader integration or new-main qualification.
+
 # Archived T4 screening launcher
 
 These are the notebook and editable plan used to prepare the original screening

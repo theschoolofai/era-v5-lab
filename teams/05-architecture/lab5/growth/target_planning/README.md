@@ -1,34 +1,15 @@
-# DT3 preparation while the background study runs
+# Target growth proposals and memory arithmetic
 
-This directory contains provisional planning arithmetic and pinned source inputs. It does not change the training model, production config or running experiment.
+DT3 proposes an always-on inherited shared expert at each MoE stage. The zero-shared A1/B3 endpoints from #906 remain separately counted references. See [DT3 delivery](../DT3_DELIVERY.md) for every stage and [the growth study](../GROWTH_STUDY.md) for measured proxy results.
 
-- TARGET_GROWTH_PATHS.md and target-paths.json: two four-stage zero-shared reference paths and separately counted shared variants, pinned to #906 revision13184013. No target-scale runs or distributed fit are claimed.
-- build_target_paths.py: stdlib-only reproduction; run `python build_target_paths.py` from this directory.
-- ../analyze_growth_evidence.py: audit an overnight evidence ZIP and export run metrics, paired comparisons, BPB observations, routing/family samples and PNG/SVG overview. Requires matplotlib for plots, or use --no-plots. Run `python ../analyze_growth_evidence.py EVIDENCE.zip --out NEW_OUTPUT_DIRECTORY`.
-- Analysis tooling was checked against the existing engineering qualification ZIP; the test output is not presented here as overnight quality evidence.
+## Reproduce
 
-## Review corrections
+Run `python teams/05-architecture/lab5/growth/target_planning/build_target_paths.py`. It uses standard-library arithmetic and the pinned source files in `pinned_906/`; it does not train or instantiate target models. Outputs are `TARGET_GROWTH_PATHS.md` and `target-paths.json`, including source hashes and all stage maps.
 
-TSAI withdrew approval of #906 in review6104111301. Our pin reproduces only its endpoint arithmetic; head counts, source documentation and study-table correctness still need the owner's reviewed update. A1 uses3072/24=128 with4KVheads; B3 uses4096/32=128 with8KVheads. All memory columns are assumptions, not approved fits. Extra master-copy and temporary-memory assumptions are now explicit in the calculator/report.
+Current source pin: #906 `a92ca0815b638ab90ab86eebe9bae99a11daf571`. TSAI's latest retrieved review6110158676 requests one B3 KV note/table correction before approval. Source arithmetic is not architecture approval.
 
-Latest #892 follow-up: Deepjyoti reports fixes at1ddaca25 for strict tensor restore, resumed-run attribution, loss caveat, switches-off equality, and every-step confirmation logging. This is an author response, not a new TSAI approval. Our run uses the older pinned sampling implementation, not these later switches or A7/A7x; do not change it mid-run.
+Our proposed shared endpoints are A1 29.956B total / 2.777B active and B3 98.760B / 4.388B. They differ from DT2's zero-shared counts. A1 is in the requested active band; B3 is outside 2–3%. No compliant 100B endpoint is claimed.
 
-## Acceptance register
+The proposed EP8 layout replicates common and shared weights, partitions complete routed experts across eight GPUs, and assumes 20 decimal GB for activations. Final FP32 estimates are 75.1 GB/GPU for shared A1 and 190.4 GB/GPU for shared B3. A1 has no demonstrated fit margin after scratch/communication; B3 does not fit 80 GB. BF16/offload columns are conditional scenarios, not implemented support or autocast savings.
 
-| Requirement | Current evidence | Still needed |
-|---|---|---|
-| Dense inheritance, role-aware transfer, strict keys | Existing converter tests and GPU qualification | Candidate code integration/review; trained outcomes |
-| Layer mappings and output-head issue | Both maps in current run; target map lists prepared | Audit both-seed BPB; keep target adaptation proposal separate |
-| Expert expansion and parent-family protection | Qualification and exact family maps | Overnight family coverage/co-selection and post-window loads |
-| Kill/resume at stages |12 recorded new-transition GPU proofs; original dense proof separately scoped | Corrected trained endpoints and target distributed recovery unproven |
-| Muon/AdamW shape rule and momentum | Existing native checks; state migration | Report optimizer share from actual run rows |
-| Rate and memory | Qualification rates and peak measurements | Overnight end-to-end totals and phase accounting |
-| GPU/core idle time | Not directly instrumented | Report this gap; wall-minus-step is not GPU idle |
-| Target paths and8-GPU placement | Provisional arithmetic and EP8 communication proposal | Confirm attention period, supported EP8 engine, precision/offload and activation/scratch budgets |
-| Reproducible evidence | Pinned sources and scripts; analysis tests | Returned overnight archive, hashes, commands and branch publication |
-|49M-100M/two seeds | Current architecture counts and paired design | Verify all returned receipt counts and data-prefix pins |
-|100M-500M per growth step | Not met by cheap runs | Compliant continuation evidence or explicit unmet requirement; no waiver inferred |
-
-## Recommendations deliberately deferred
-
-No shared-channel, layer-map or router-policy winner is selected. Keep all thresholds and target-stage training budgets provisional. Do not infer target-scale BPB, throughput or memory fit from the proxy. The current run has no matched ungrown-parent control, so it compares growth choices rather than proving growth beats training a smaller model longer.
+Unmeasured: target loss/recovery, distributed traffic, optimizer scratch, stage-specific activations, throughput and distributed resume. Direct GPU idle time is also unmeasured. Attention period and target-stage exposure need agreement. Run 2 does not establish a universal map, sharing selector or healthy router. Longer validation remains proposed, to be tested to TSAI's protocol.

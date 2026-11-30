@@ -1,3 +1,5 @@
+> Status update, 30 November: Run 2 completed and its endpoints/checkpoints were audited. The plan below is retained as its historical specification. See [RESULTS.md](RESULTS.md) for findings and [DT3_DELIVERY.md](DT3_DELIVERY.md) for the current requirement map. References below to waiting for results are superseded; measured routing fails and the token protocol remains unmet.
+
 # Four-stage shared-channel study: current plan and evidence status
 
 Updated 30 November 2026. Owner: Udit Singhania, DT3. This supersedes earlier proposed follow-up shapes, not the completed original-screen evidence.
