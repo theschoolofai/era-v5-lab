@@ -1,6 +1,6 @@
 {
   "version": "v3",
-  "set_sha256": "c8d9d4cb5de80dda87cd05233b8392cb05792b3f3935b7ad7f2b306760d07cdb",
+  "set_sha256": "db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150",
   "normalize_id": "g9-v2",
   "normalize": "spec v1 normalize of Team 1 (g1-spec-v1), then ZWJ and ZWNJ removed from each word (match key only; the training text keeps them)",
   "hash": "blake2b, digest_size=8, hex, of the n words joined by one space (UTF-8)",
@@ -309,6 +309,38 @@
       "items_without_ngram": 78,
       "item_grams": 33348,
       "short_texts": 1434,
+      "canaries": 0
+    },
+    "indic_sentiment": {
+      "name": "IndicSentiment (IndicXTREME subset)",
+      "tags": [
+        "indic",
+        "knowledge"
+      ],
+      "n": {
+        "prose": 13,
+        "code": 20
+      },
+      "items": 13000,
+      "items_without_ngram": 1027,
+      "item_grams": 294625,
+      "short_texts": 2065,
+      "canaries": 0
+    },
+    "indic_xparaphrase": {
+      "name": "IndicXParaphrase (IndicXTREME subset)",
+      "tags": [
+        "indic",
+        "knowledge"
+      ],
+      "n": {
+        "prose": 13,
+        "code": 20
+      },
+      "items": 20020,
+      "items_without_ngram": 700,
+      "item_grams": 115298,
+      "short_texts": 6771,
       "canaries": 0
     },
     "livecodebench": {
