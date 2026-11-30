@@ -109,7 +109,7 @@ Three stages. Sets marked `excluded` stay in the table with the reason and are n
 | sft-numinamath-tir | [AI-MO/NuminaMath-TIR](https://huggingface.co/datasets/AI-MO/NuminaMath-TIR) | English / Python Math Tools | GPT-4 (OpenAI, proprietary closed) generated Python tool-integrated reasoning traces | apache-2.0 (Hub tag; commercial use permitted per tag) | excluded |
 | sft-ultradata-cot-agent | [openbmb/UltraInteract_sft](https://huggingface.co/datasets/openbmb/UltraInteract_sft) | English / Code & Reasoning | GPT-3.5 / GPT-4 (OpenAI, proprietary closed) in OpenBMB UltraInteract tree construction | mit (Hub tag; commercial use permitted per tag) | excluded |
 | sft-glaive-fc-v2 | [glaiveai/glaive-function-calling-v2](https://huggingface.co/datasets/glaiveai/glaive-function-calling-v2) | JSON / Tool Calls | Unknown (synthetic schema generator by Glaive AI; generator model and its licence are not named on the card) | apache-2.0 (Hub tag; commercial use permitted per tag) | excluded |
-| sft-salesforce-xlam-60k | [Salesforce/xlam-function-calling-60k](https://huggingface.co/datasets/Salesforce/xlam-function-calling-60k) | Multi-tool / API | Mixtral-8x22B-Instruct (Apache-2.0, open weights) and DeepSeek-V2-Chat (DeepSeek Licence; keep only Mixtral-8x22B-Instruct Apache-2.0 rows if split by generator) via Salesforce APIGen (arXiv 2406.18518) | cc-by-4.0 (Hub tag; commercial use permitted per tag) | TSAI reserves |
+| sft-salesforce-xlam-60k | [Salesforce/xlam-function-calling-60k](https://huggingface.co/datasets/Salesforce/xlam-function-calling-60k) | Multi-tool / API | mixed generators: Mixtral (`Mixtral-8x22B-Instruct`, Apache-2.0) and `DeepSeek-V2-Chat` (DeepSeek Model License), no per-row column (Salesforce APIGen, arXiv 2406.18518) | cc-by-4.0 (Hub tag; commercial use permitted per tag) | allowed (TSAI ruling 29 Nov 2026; keep in required v1 SFT list; model licence and release scope stay with TSAI) |
 | sft-code-swe-gym-trajectories | [SWE-Gym/OpenHands-SFT-Trajectories](https://huggingface.co/datasets/SWE-Gym/OpenHands-SFT-Trajectories) | Code / Python SWE | Claude 3.5 Sonnet (Anthropic, proprietary closed) and GPT-4o (OpenAI, closed) via OpenHands | mit (Hub tag; commercial use permitted per tag) | excluded |
 | sft-chat-nemotron-if-v1 | [nvidia/Nemotron-Instruction-Following-Chat-v1](https://huggingface.co/datasets/nvidia/Nemotron-Instruction-Following-Chat-v1) | English / Chat, instruction following, JSON | GPT-OSS-120B (Apache-2.0), Qwen3-235B-A22B-Thinking-2507 (Apache-2.0), Qwen3-235B-A22B-Instruct-2507 (Apache-2.0) for chat split; structured-outputs split has unknown generator (exclude structured-outputs split) | ODC-By-1.0 (chat); CC-BY-4.0 (structured outputs) | TSAI reserves |
 | sft-chat-nemotron-if-v2 | [nvidia/Nemotron-SFT-Instruction-Following-Chat-v2](https://huggingface.co/datasets/nvidia/Nemotron-SFT-Instruction-Following-Chat-v2) | English / Chat, instruction following | Kimi-K2-Thinking (Modified MIT), GLM-4.6 (MIT), Qwen3-235B-A22B-Thinking-2507 (Apache-2.0), GPT-OSS-120b (Apache-2.0), Kimi-K2-Instruct-0905 (Modified MIT), Qwen3-235B-A22B-Instruct-2507 (Apache-2.0) | ODC-By (card does not specify version) | TSAI reserves |
@@ -149,7 +149,7 @@ Three stages. Sets marked `excluded` stay in the table with the reason and are n
 | sft-indic-tamil-open-instruct | [Hemanth-thunder/tamil-open-instruct-v1](https://huggingface.co/datasets/Hemanth-thunder/tamil-open-instruct-v1) | Tamil | Unknown (card says only "an amalgamation of different datasets"; no source sets, translation system or model named) | apache-2.0 (Hub tag) | excluded |
 | sft-indic-tamil-alpaca-orca | [abhinand/tamil-alpaca-orca](https://huggingface.co/datasets/abhinand/tamil-alpaca-orca) | Tamil (translated) | text-davinci-003 (OpenAI, closed) writes Alpaca; GPT-4 / GPT-3.5 (OpenAI, closed) write OpenOrca; translation system not named | gpl-3.0 (Hub tag; copyleft) | excluded |
 | sft-indic-aya-tamil | [Cognitive-Lab/Aya_Tamil](https://huggingface.co/datasets/Cognitive-Lab/Aya_Tamil) | Tamil | Same rows as the Tamil part of `CohereLabs/aya_collection`: templated subsets (none) and translated subsets (NLLB-3.3B, CC-BY-NC-4.0); card does not split them | apache-2.0 (Hub tag; gated) | excluded |
-| sft-indic-nemotron-personas-india | [nvidia/Nemotron-Personas-India](https://huggingface.co/datasets/nvidia/Nemotron-Personas-India) | English, Hindi (Devanagari and Latin); personas from all states, incl. Tamil first-language speakers, but no Tamil-script text | GPT-OSS-120B (Apache-2.0) via NeMo Data Designer; an unnamed LLM helps map broad to detailed occupations | cc-by-4.0 (Hub tag; attribution needed) | needs TSAI decision |
+| sft-indic-nemotron-personas-india | [nvidia/Nemotron-Personas-India](https://huggingface.co/datasets/nvidia/Nemotron-Personas-India) | English, Hindi (Devanagari and Latin); personas from all states, incl. Tamil first-language speakers, but no Tamil-script text | GPT-OSS-120B (Apache-2.0) via NeMo Data Designer; an unnamed LLM helps map broad to detailed occupations | cc-by-4.0 (Hub tag; attribution needed) | excluded |
 | sft-reasoning-mixture-of-thoughts | [open-r1/Mixture-of-Thoughts](https://huggingface.co/datasets/open-r1/Mixture-of-Thoughts) | English / Math, Code, Science | DeepSeek-R1 (MIT, open weights); science prompts from `nvidia/Llama-Nemotron-Post-Training-Dataset` | none stated (no Hub tag, no licence text on the card) | excluded |
 | sft-science-openscience-reasoning-2 | [nvidia/OpenScienceReasoning-2](https://huggingface.co/datasets/nvidia/OpenScienceReasoning-2) | English / STEM, law, economics, humanities | DeepSeek-R1-0528 (MIT, open weights) writes new questions and all solutions; earlier questions come from `nvidia/OpenScience` (generator not stated on this card) | cc-by-4.0 (Hub tag; commercial use stated on the card) | TSAI reserves |
 
@@ -181,7 +181,7 @@ Three stages. Sets marked `excluded` stay in the table with the reason and are n
 | rl-code-codeforces | [open-r1/codeforces](https://huggingface.co/datasets/open-r1/codeforces) | Code (competitive) | none for problems (human Codeforces problems); DeepSeek-R1 (MIT) for generated test inputs | cc-by-4.0 (Hub tag; commercial use permitted per tag) | allowed (TSAI, 6 Nov: train split only; G9 checks the RL pool against its Codeforces benchmark) |
 | rl-math-dapo-17k | [BytedTsinghua-SIA/DAPO-Math-17k](https://huggingface.co/datasets/BytedTsinghua-SIA/DAPO-Math-17k) | English / Mathematics | Unknown (an unnamed LLM rewrote competition questions so the answer is an integer, arXiv 2503.14476) | apache-2.0 (Hub tag; commercial use permitted per tag) | excluded |
 | rl-math-big-math | [SynthLabsAI/Big-Math-RL-Verified](https://huggingface.co/datasets/SynthLabsAI/Big-Math-RL-Verified) | English / Mathematics | Llama-3.1-405B / Llama-3.1-70B / Llama-3.1-8B (Llama 3.1 Community Licence) and gpt-4o-mini (OpenAI, closed) (arXiv 2502.17387) | apache-2.0 (Hub tag; commercial use permitted per tag) | excluded |
-| rl-math-deepmath-103k | [zwhe99/DeepMath-103K](https://huggingface.co/datasets/zwhe99/DeepMath-103K) | English / Mathematics | DeepSeek-R1 (MIT, open weights) | mit (Hub tag; commercial use permitted per tag) | TSAI reserves |
+| rl-math-deepmath-103k | [zwhe99/DeepMath-103K](https://huggingface.co/datasets/zwhe99/DeepMath-103K) @ `5cf055d1` | English / Mathematics | DeepSeek-R1 (MIT, open weights) | mit (Hub tag; commercial use permitted per tag) | needs TSAI decision |
 | rl-nvidia-helpsteer2 | [nvidia/HelpSteer2](https://huggingface.co/datasets/nvidia/HelpSteer2) | English / Multi-domain | Human-annotated ratings, but candidate responses include Nemotron-4-340B (NVIDIA Open Model Licence) and Mixtral-8x7B-Instruct (Apache-2.0); response generator per row is not mapped to MIT/Apache-2.0 only | cc-by-4.0 (Hub tag; commercial use permitted per tag) | excluded |
 | rl-skywork-reward-80k | [Skywork/Skywork-Reward-Preference-80K-v0.2](https://huggingface.co/datasets/Skywork/Skywork-Reward-Preference-80K-v0.2) | English / Multi-domain | Upstream Magpie/OffsetBias/WildGuardMix sets generated by Llama-3-70B-Instruct (Llama 3 licence) and GPT-4 (OpenAI, closed) | apache-2.0 (Hub tag; commercial use permitted per tag) | excluded |
 | rl-ultrafeedback-clean | [argilla/ultrafeedback-binarized-preferences-cleaned](https://huggingface.co/datasets/argilla/ultrafeedback-binarized-preferences-cleaned) | English / Multi-domain | GPT-4 (OpenAI, proprietary closed) preference annotations and Llama-2 (Llama 2 licence) responses | mit (Hub tag; commercial use permitted per tag) | excluded |
@@ -206,12 +206,21 @@ Three stages. Sets marked `excluded` stay in the table with the reason and are n
 | rl-agentic-open-agentrl-30k | [Gen-Verse/Open-AgentRL-30K](https://huggingface.co/datasets/Gen-Verse/Open-AgentRL-30K) | English / RL prompts (17K DAPO-Math, 3K MegaScience science, plus LeetCode and Skywork-OR1 data) | none for the prompts | none stated; includes 3K MegaScience rows (cc-by-nc-sa-4.0) | excluded |
 | rl-agentic-nemotron-tool-use-pivot | [nvidia/Nemotron-RL-Agentic-Conversational-Tool-Use-Pivot-v1](https://huggingface.co/datasets/nvidia/Nemotron-RL-Agentic-Conversational-Tool-Use-Pivot-v1) | English / conversational tool use (838 domains) | DeepSeek-R1-0528 (MIT), DeepSeek-V3.2 (MIT), Qwen3-235B-A22B-Thinking-2507 (Apache-2.0) and Qwen3-32B (Apache-2.0) make the data; gpt-oss-120b and Qwen3-235B-A22B-Instruct-2507 (Apache-2.0) label it | cc-by-4.0 (Hub tag; card says ready for commercial use) | TSAI reserves |
 | rl-tool-hammerbench | [MadeAgents/HammerBench](https://huggingface.co/datasets/MadeAgents/HammerBench) | English and Chinese / Tool use (mobile-app function calling, multi-turn) | Unnamed "open-source models" generate queries and dialogues from app functions and anonymized user logs (arXiv 2412.16516, §4); the paper does not name them | apache-2.0 (Hub tag); eval only, not training data | excluded |
-| rl-math-rlvr-gsm | [allenai/RLVR-GSM](https://huggingface.co/datasets/allenai/RLVR-GSM) | English / Mathematics (GSM8k, train split only) | none (GSM8k problems and answers, reformatted; no model writes new text) | mit | TSAI reserves |
+| rl-math-rlvr-gsm | [allenai/RLVR-GSM](https://huggingface.co/datasets/allenai/RLVR-GSM) | English / Mathematics (GSM8k, train split only) | none (GSM8k problems and answers, reformatted; no model writes new text) | mit | excluded |
 | rl-agentic-afm-webagent | [PersonalAILab/AFM-WebAgent-RL-Dataset](https://huggingface.co/datasets/PersonalAILab/AFM-WebAgent-RL-Dataset) | English / Web agent | not named; the card does not say which model wrote the trajectories | apache-2.0 | excluded |
-| rl-math-hendrycks | [EleutherAI/hendrycks_math](https://huggingface.co/datasets/EleutherAI/hendrycks_math) (train split only) | English / Mathematics | none (human AMC, AIME and other contest problems with human step-by-step solutions) | mit (Hub tag and GitHub MIT licence) | TSAI reserves |
+| rl-math-hendrycks | [EleutherAI/hendrycks_math](https://huggingface.co/datasets/EleutherAI/hendrycks_math) (train split only) | English / Mathematics | none (human AMC, AIME and other contest problems with human step-by-step solutions) | mit (Hub tag and GitHub MIT licence) | excluded |
 | rl-code-apps | [codeparrot/apps](https://huggingface.co/datasets/codeparrot/apps) (train split only) | English / Code (Python) | none (human contest problems and human solutions) | mit (Hub tag and GitHub MIT licence) | TSAI reserves |
 | rl-code-taco | [BAAI/TACO](https://huggingface.co/datasets/BAAI/TACO) (train split; HackerRank and LeetCode rows left out) | English / Code (Python) | none (contest problems and verified Python solutions; no model generator named) | apache-2.0 (Hub tag; card also names MIT and CC-BY-4.0 on parts; HackerRank licence unknown on the card) | TSAI reserves |
 | rl-math-omni-math | [KbsdJames/Omni-MATH](https://huggingface.co/datasets/KbsdJames/Omni-MATH) | English / Mathematics (Olympiad) | none for problems and solutions (human contest and AoPS text); GPT-4o (OpenAI, closed) only writes some difficulty scores and the domain labels | apache-2.0 (Hub tag) | needs TSAI decision |
+
+### Models used by the data pipeline (not training data)
+
+These models run inside a data job and are never trained on, fine-tuned or used to write text. Data A's H3 step (`teams/01-data-a/dedup/h3_design_v1.md`) uses them to find the same content in two languages. Their output is vectors and scores, never text, so nothing they produce enters a training mix. The weights are staged outside the repository and never committed; the repository records only their SHA-256. TSAI ([#625](https://github.com/theschoolofai/era-v5-lab/pull/625), 19 Nov 2026): G10 gives the formal licence sign-off.
+
+| Set | Source | Used for | Licence | Decision |
+| --- | --- | --- | --- | --- |
+| model-labse | [sentence-transformers/LaBSE](https://huggingface.co/sentence-transformers/LaBSE) | Data A H3 (`h3.py`): finds translations, Indic ↔ English and Sanskrit ↔ Hindi | apache-2.0 (Hub tag, rev `836121a053`; Google's original LaBSE on Kaggle: Apache 2.0) | allowed (G10 sign-off) |
+| model-bge-m3 | [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3) | Data A H3: second encoder for Sanskrit (sa ↔ en, sa ↔ hi), report-only, in job [#666](https://github.com/theschoolofai/era-v5-lab/pull/666) | mit (Hub tag, rev `5617a9f61b`; FlagEmbedding code: MIT) | allowed (G10 sign-off) |
 
 ---
 
@@ -397,8 +406,8 @@ Fifty-six sets in the two stage tables are `excluded` (37 in Stage 1, 19 in Stag
 - **Source:** [`m-a-p/CodeFeedback-Filtered-Instruction`](https://huggingface.co/datasets/m-a-p/CodeFeedback-Filtered-Instruction)
 - **Licence:** `apache-2.0` — Hugging Face tag read on 29 Oct 2026. A tag is not legal clearance.
 - **Generator model:** Mixed upstream sets (Magicoder, Evol-Instruct code); Qwen-72B-Chat used only as a filter
-- **Decision:** `TSAI reserves`
-- **Our opinion:** use, check. Built from several instruction sets, one of them Evol-Instruct code. Check HumanEval/MBPP overlap.
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): the upstream sets include ShareGPT text from GPT-3.5 / GPT-4 (OpenAI, proprietary closed), and Qwen-72B-Chat (Tongyi Qianwen licence, not MIT/Apache-2.0) was the filter.
+- **Our opinion:** excluded (see Decision). Before the exclusion: use, check. Built from several instruction sets, one of them Evol-Instruct code. Check HumanEval/MBPP overlap.
 - **Details and 20-row sample:** [m-a-p__CodeFeedback-Filtered-Instruction](https://github.com/RaviNaik/ERA/tree/main/v5/capstone/team10-datasets/m-a-p__CodeFeedback-Filtered-Instruction)
 
 ### `sft-rl-code-rstar-coder` — rStar-Coder
@@ -433,8 +442,8 @@ Fifty-six sets in the two stage tables are `excluded` (37 in Stage 1, 19 in Stag
 - **Source:** [`nvidia/Nemotron-SFT-Competitive-Programming-v2`](https://huggingface.co/datasets/nvidia/Nemotron-SFT-Competitive-Programming-v2)
 - **Licence:** `cc-by-4.0, odc-by, mit` — Hugging Face tag read on 29 Oct 2026. A tag is not legal clearance.
 - **Generator model:** Competitive subset: model not named on the card (NeMo-Skills pipeline; DeepSeek-R1-0528 is cited). Exercism subset: synthetic, model not named. Text-to-SQL: NVIDIA Data Designer, LLM not named
-- **Decision:** `TSAI reserves`
-- **Our opinion:** use, check. Per-subset licences (CC-BY-4.0, ODC-By, MIT). The Exercism subset is decontaminated against Aider.
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): the card does not name the generator model of the Competitive, Exercism or Text-to-SQL subsets.
+- **Our opinion:** excluded (see Decision). Before the exclusion: use, check. Per-subset licences (CC-BY-4.0, ODC-By, MIT). The Exercism subset is decontaminated against Aider.
 - **Details and 20-row sample:** [nvidia__Nemotron-SFT-Competitive-Programming-v2](https://github.com/RaviNaik/ERA/tree/main/v5/capstone/team10-datasets/nvidia__Nemotron-SFT-Competitive-Programming-v2)
 
 ### `sft-code-nemotron-cascade-swe` — Nemotron-Cascade-SFT-SWE
@@ -489,8 +498,8 @@ Fifty-six sets in the two stage tables are `excluded` (37 in Stage 1, 19 in Stag
 - **Source:** [`nvidia/Nemotron-SFT-SWE-v3`](https://huggingface.co/datasets/nvidia/Nemotron-SFT-SWE-v3)
 - **Licence:** `cc-by-4.0, apache-2.0, mit, bsd-3-clause, bsd-2-clause` — Hugging Face tag read on 29 Oct 2026. A tag is not legal clearance.
 - **Generator model:** Not on the card (it names only the OpenHands, SWE-agent and mini-SWE-agent harnesses). NVIDIA's Nemotron 3 Ultra paper names MiniMax-M2.5 and Qwen3-Coder-480B-A35B-Instruct (open weights) for its SWE trajectories; not tied to this set by the card, verify
-- **Decision:** `TSAI reserves`
-- **Our opinion:** use. Mixed permissive licences. Check overlap with the SWE-bench variants we report.
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): the card does not name the generator model; it names only the OpenHands, SWE-agent and mini-SWE-agent harnesses.
+- **Our opinion:** excluded (see Decision). Before the exclusion: use. Mixed permissive licences. Check overlap with the SWE-bench variants we report.
 - **Details and 20-row sample:** [nvidia__Nemotron-SFT-SWE-v3](https://github.com/RaviNaik/ERA/tree/main/v5/capstone/team10-datasets/nvidia__Nemotron-SFT-SWE-v3)
 
 ### `sft-code-nemotron-terminal` — Nemotron-Terminal-Corpus
@@ -620,8 +629,8 @@ Fifty-six sets in the two stage tables are `excluded` (37 in Stage 1, 19 in Stag
 - **Source:** [`sarvamai/samvaad-hi-v1`](https://huggingface.co/datasets/sarvamai/samvaad-hi-v1)
 - **Licence:** `apache-2.0` — Hugging Face tag read on 29 Oct 2026. A tag is not legal clearance.
 - **Generator model:** Not stated on the card or in Sarvam's announcement; unknown
-- **Decision:** `TSAI reserves`
-- **Our opinion:** use, check. The card does not say which model wrote the replies.
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): the generator model is not stated on the card or in Sarvam's announcement.
+- **Our opinion:** excluded (see Decision). Before the exclusion: use, check. The card does not say which model wrote the replies.
 - **Details and 20-row sample:** [sarvamai__samvaad-hi-v1](https://github.com/RaviNaik/ERA/tree/main/v5/capstone/team10-datasets/sarvamai__samvaad-hi-v1)
 
 ### `sft-indic-code-oss-codes-coding` — Coding-Conversational-Dataset-Indic
@@ -632,8 +641,8 @@ Fifty-six sets in the two stage tables are `excluded` (37 in Stage 1, 19 in Stag
 - **Source:** [`oss-codes/Coding-Conversational-Dataset-Indic`](https://huggingface.co/datasets/oss-codes/Coding-Conversational-Dataset-Indic)
 - **Licence:** `mit` — Hugging Face tag read on 29 Oct 2026. A tag is not legal clearance.
 - **Generator model:** Not stated; the card is empty
-- **Decision:** `TSAI reserves`
-- **Our opinion:** check. Small; origin and generator not verified.
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): the generator is not stated; the card is empty.
+- **Our opinion:** excluded (see Decision). Before the exclusion: check. Small; origin and generator not verified.
 - **Details and 20-row sample:** [oss-codes__Coding-Conversational-Dataset-Indic](https://github.com/RaviNaik/ERA/tree/main/v5/capstone/team10-datasets/oss-codes__Coding-Conversational-Dataset-Indic)
 
 ### `sft-indic-code-oss-codes-cs` — Computer-Science-Conversational-Dataset-Indic
@@ -644,8 +653,8 @@ Fifty-six sets in the two stage tables are `excluded` (37 in Stage 1, 19 in Stag
 - **Source:** [`oss-codes/Computer-Science-Conversational-Dataset-Indic`](https://huggingface.co/datasets/oss-codes/Computer-Science-Conversational-Dataset-Indic)
 - **Licence:** `mit` — Hugging Face tag read on 29 Oct 2026. A tag is not legal clearance.
 - **Generator model:** Not stated; the card is empty
-- **Decision:** `TSAI reserves`
-- **Our opinion:** check. Small; origin and generator not verified.
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): the generator is not stated; the card is empty.
+- **Our opinion:** excluded (see Decision). Before the exclusion: check. Small; origin and generator not verified.
 - **Details and 20-row sample:** [oss-codes__Computer-Science-Conversational-Dataset-Indic](https://github.com/RaviNaik/ERA/tree/main/v5/capstone/team10-datasets/oss-codes__Computer-Science-Conversational-Dataset-Indic)
 
 ### `sft-indic-math-orca-math-hi` — orca-math-word-problems-200k-hindi-filtered
@@ -835,7 +844,7 @@ Fifty-six sets in the two stage tables are `excluded` (37 in Stage 1, 19 in Stag
 - **Source:** [nvidia/Nemotron-SFT-Science-v2](https://huggingface.co/datasets/nvidia/Nemotron-SFT-Science-v2)
 - **Licence:** CC-BY-SA-4.0 (attribution and share-alike obligations)
 - **Generator model:** GPT-OSS (size not specified), Kimi-K2-Instruct, DeepSeek-V3.2, DeepSeek-V4-Pro for solutions; no complete per-subset prompt-generator mapping
-- **Decision:** `TSAI reserves`
+- **Decision:** `allowed (CC-BY-SA, attribution needed)` — matches the summary row (aligned 23 Nov 2026): CC-BY-SA data is allowed with attribution when a permissive model made it (TSAI ruling, G10 chat, 30 Oct); the summary row lists GPT-OSS (Apache-2.0), Kimi-K2-Instruct (Modified MIT), DeepSeek-V3.2 (MIT) and DeepSeek-V4-Pro (MIT).
 - **Our opinion:** Training purpose: supplementary science reasoning with CoT, Python tools and search tools. Generator: GPT-OSS, Kimi-K2-Instruct, DeepSeek-V3.2 and DeepSeek-V4-Pro for solutions, without a complete subset-to-prompt-generator mapping. Subset/source relationship: replacement for Nemotron-Science-v1; `syn_mcq` has 96,610 examples, `vendor` 221,598, `rqa` 413,519 and Stack Exchange-derived `so` 2,105,985; publisher total 2,837,712 rows, about 49 GB. Kolibri specifically regenerates synthetic-MCQ completions with Qwen3.8-27B ([Kolibri report, section 3.1.1](https://aleph-alpha.com/downloads/tech-report.pdf)); that model is not the generator of the complete original release. Retain source attribution/share-alike notices. TSAI decides use. Source check: 2026-11-01; [publisher card at revision 6536a5021222a94126968e8c92f29ee47fc8a7df](https://huggingface.co/datasets/nvidia/Nemotron-SFT-Science-v2/blob/6536a5021222a94126968e8c92f29ee47fc8a7df/README.md).
 
 ### `sft-science-glm51-phd` — GLM-5.1-Reasoning-1M-Cleaned — PHD-Science only
@@ -857,7 +866,7 @@ Fifty-six sets in the two stage tables are `excluded` (37 in Stage 1, 19 in Stag
 - **Source:** [l3cube-pune/IndicGuard](https://huggingface.co/datasets/l3cube-pune/IndicGuard)
 - **Licence:** CC-BY-4.0
 - **Generator model:** Google Translate API translates; responses are inherited from Nemotron or generated by unnamed LLMs; labels combine retained human and LLM-jury annotations.
-- **Decision:** `TSAI reserves`
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): Google Translate API (Google, closed) translated the text, and some responses come from unnamed LLMs.
 - **Our opinion:** Training purpose: culturally relevant Indic safety classification and refusal supervision, with about 334,160 examples reported. Generator: Google Translate for translation; responses are inherited from Nemotron or produced by an unnamed LLM pipeline, with human/LLM label sources. Subset/source relationship: a translated and augmented derivative of the existing `sft-safety-nemotron-guard-v3` entry, covering ten Indic languages plus English reference data, with train/validation/test/refusal splits. Preserve shared source IDs when selecting both datasets to avoid double counting. TSAI decides the suitable task format, provenance requirements and use. Kolibri use is not confirmed by the report. Source check: 2026-11-01; [publisher card at revision f60250767f0ab6ae8f1d99831516fe8a6b453f8d](https://huggingface.co/datasets/l3cube-pune/IndicGuard/blob/f60250767f0ab6ae8f1d99831516fe8a6b453f8d/README.md).
 
 ### `sft-safety-nemotron-guard-v3` — Nemotron-Safety-Guard-Dataset-v3
@@ -868,7 +877,7 @@ Fifty-six sets in the two stage tables are `excluded` (37 in Stage 1, 19 in Stag
 - **Source:** [nvidia/Nemotron-Safety-Guard-Dataset-v3](https://huggingface.co/datasets/nvidia/Nemotron-Safety-Guard-Dataset-v3)
 - **Licence:** CC-BY-4.0
 - **Generator model:** CultureGuard paper: Mixtral-8x22B adapts content; Google Translate translates; Mixtral-8x7B creates jailbreak prompts and Mixtral-8x22B responses; jury includes Llama/Nemotron and Qwen models.
-- **Decision:** `TSAI reserves`
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): Google Translate (Google, closed) translated the text, and a Llama/Nemotron jury (Llama licence) labelled it.
 - **Our opinion:** Training purpose: multilingual prompt/response safety classification, including English and Hindi; the card reports 514,617 examples. Generator: CultureGuard documents Mixtral generation/adaptation, Google Translate and an LLM jury; the current expanded release needs its own subset mapping. Subset/source relationship: culturally adapted/translated data derived from NVIDIA AEGIS 2.0, with added jailbreak pairs; previously named Nemotron-Content-Safety-Dataset-Multilingual-v1. It is also the parent source of the IndicGuard entry above. Keep classification labels distinct from desired assistant completions. Kolibri use is not confirmed by the report. Source check: 2026-11-01; [publisher card at revision a3f7ecb3433d1933701a83f18de16c36934a7f51](https://huggingface.co/datasets/nvidia/Nemotron-Safety-Guard-Dataset-v3/blob/a3f7ecb3433d1933701a83f18de16c36934a7f51/README.md). Additional primary evidence: [CultureGuard methodology, sections 3.1–3.2](https://arxiv.org/html/2508.01710).
 
 ### `sft-safety-aegis-v1` — Aegis-AI-Content-Safety-Dataset-1.0
@@ -901,7 +910,7 @@ Fifty-six sets in the two stage tables are `excluded` (37 in Stage 1, 19 in Stag
 - **Source:** [allenai/wildjailbreak](https://huggingface.co/datasets/allenai/wildjailbreak)
 - **Licence:** ODC-By; gated AI2 conditions
 - **Generator model:** GPT-4 generates prompts; GPT-3.5 generates refusals/benign responses; Mixtral-8x7B and GPT-4 create adversarial variants.
-- **Decision:** `TSAI reserves`
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): GPT-4 and GPT-3.5 (OpenAI, proprietary closed) wrote the prompts and responses.
 - **Our opinion:** Training purpose: safety SFT with refusals for harmful requests and helpful answers for benign lookalikes, addressing jailbreaks and over-refusal. Generator: GPT-4 creates vanilla prompts, GPT-3.5 writes completions, and Mixtral-8x7B/GPT-4 form adversarial variants. Subset/source relationship: the train portion contains vanilla/adversarial harmful/benign categories; this is a separate dataset from WildGuardMix, not an already-listed subset. The earlier exclusion applied the week 2 closed-model rule; the publisher explicitly presents it as safety-training data, so this is not a universal claim that it cannot train a model. ODC-By and the access terms remain recorded for TSAI.  Kolibri use is not confirmed by the report. Source check: 2026-11-01; [HF metadata](https://huggingface.co/api/datasets/allenai/wildjailbreak/revision/5ddc12a7894f842b0619b8e1c7ee496b198af009) and [public card](https://huggingface.co/datasets/allenai/wildjailbreak); raw README at `5ddc12a7894f842b0619b8e1c7ee496b198af009` was access-gated; no gate was accepted.
 
 ### `sft-safety-nemotron-sft-v2` — Nemotron-SFT-Safety-v2
@@ -912,7 +921,7 @@ Fifty-six sets in the two stage tables are `excluded` (37 in Stage 1, 19 in Stag
 - **Source:** [nvidia/Nemotron-SFT-Safety-v2](https://huggingface.co/datasets/nvidia/Nemotron-SFT-Safety-v2)
 - **Licence:** CC-BY-4.0; additional Apache-2.0 / MIT terms
 - **Generator model:** English response/reasoning model not named on the card; Riva-Translate-4B-Instruct-v1.1 translates.
-- **Decision:** `TSAI reserves`
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): the English response and reasoning generator is not named on the card.
 - **Our opinion:** Training purpose: safe-response SFT, jailbreak resistance, reduced over-refusal, bias and leakage mitigation. Generator: English teacher undisclosed; Riva translates. Subset/source relationship: English matches Safety-v1, with six new translation languages and no Indic language. Prompts reuse AEGIS 2.0, Gretel Safety Alignment v1 and HarmfulTasks; original answers are replaced. The card reports 130,350 examples (43,521 English). Avoid duplicate v1/translated content across splits. Kolibri use is not confirmed by the report. TSAI decides use. Source check: 2026-11-03; [publisher card at revision 8a40a63c9a1a340874b874f980953be53bff0a07](https://huggingface.co/datasets/nvidia/Nemotron-SFT-Safety-v2/blob/8a40a63c9a1a340874b874f980953be53bff0a07/README.md).
 
 ### `sft-code-nemotron-opencode` — Nemotron-SFT-OpenCode-v1
@@ -1261,8 +1270,8 @@ Fifty-six sets in the two stage tables are `excluded` (37 in Stage 1, 19 in Stag
 - **Source:** [`nvidia/Nemotron-Personas-India`](https://huggingface.co/datasets/nvidia/Nemotron-Personas-India) (card revision `adefeef`, 16 Dec 2025)
 - **Licence:** `cc-by-4.0` — Hugging Face tag and card text read on 15 Nov 2026: "This dataset is licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0)." and "This dataset is ready for commercial use." Attribution needed. A tag is not legal clearance.
 - **Generator model:** GPT-OSS-120B (Apache-2.0): produced with NeMo Data Designer "along with an Apache-2.0-licensed GPT-OSS-120B model". Seeds: 2011 Census of India, parsed Indian electoral rolls (names), National Classification of Occupations-2004. One unnamed model: "The statistics for transitioning from the broad categories to detailed occupations is done with the aid of an LLM."
-- **Decision:** `needs TSAI decision` — the persona text is gpt-oss output (in), but the occupation mapping used an unnamed LLM. As with the gemini filter in `rl-math-deepscaler`, that model shaped statistics, not the released text, as far as the card says. TSAI should rule whether that is acceptable.
-- **Our opinion:** use as seeds if TSAI accepts it. It gives India-grounded variety (region, caste-neutral names, occupations) for writing Indic SFT prompts with gpt-oss; for Tamil, the seed would be the persona and the generator would write the Tamil.
+- **Decision:** `excluded` — TSAI Gate 3 ruling (21 Nov 2026): untraceable generator model used (the occupation mapping used an unnamed LLM).
+- **Our opinion:** excluded (see Decision). Before the 21 Nov ruling: use as seeds if TSAI accepts it. It gives India-grounded variety (region, caste-neutral names, occupations) for writing Indic SFT prompts with gpt-oss; for Tamil, the seed would be the persona and the generator would write the Tamil.
 - **Added by:** truesrini (Week 2 rotation, 15 Nov 2026). Hugging Face cards read on 15 Nov 2026. A tag is not legal clearance.
 
 ### `sft-reasoning-mixture-of-thoughts` — Mixture-of-Thoughts
@@ -1720,8 +1729,8 @@ Verifiable-answer and test-based sets for RL (math, code, SWE tasks). Each entry
 - **Source:** [`glaiveai/glaive-function-calling-v2`](https://huggingface.co/datasets/glaiveai/glaive-function-calling-v2)
 - **Licence:** `apache-2.0` — commercial use permitted.
 - **Generator model:** Synthetic schema generator (Glaive AI; generator model not named on card, verify).
-- **Decision:** `TSAI reserves`
-- **Our opinion:** verify generator provenance before training; 113k dialogues teaching exact JSON schema compliance, `<|tool_call|>`, and `<|tool_result|>`.
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): the generator model and its licence are not named on the card.
+- **Our opinion:** excluded (see Decision). Before the exclusion: verify generator provenance before training; 113k dialogues teaching exact JSON schema compliance, `<|tool_call|>`, and `<|tool_result|>`.
 
 ### `sft-salesforce-xlam-60k` — Salesforce xLAM 60k
 
@@ -1730,9 +1739,9 @@ Verifiable-answer and test-based sets for RL (math, code, SWE tasks). Each entry
 - **Language:** Multi-tool / API
 - **Source:** [`Salesforce/xlam-function-calling-60k`](https://huggingface.co/datasets/Salesforce/xlam-function-calling-60k)
 - **Licence:** `cc-by-4.0` — commercial use permitted with attribution.
-- **Generator model:** DeepSeek-V2-Chat and Mixtral-8x22B-Instruct (open weights) via Salesforce APIGen pipeline (arXiv 2406.18518).
-- **Decision:** `TSAI reserves`
-- **Our opinion:** use. Multi-tool agent orchestration dialogues generated by open-weight models and verified by execution.
+- **Generator model:** mixed generators: Mixtral (`Mixtral-8x22B-Instruct`, Apache-2.0) and `DeepSeek-V2-Chat` (DeepSeek Model License), no per-row column (via Salesforce APIGen pipeline, arXiv 2406.18518).
+- **Decision:** `allowed (TSAI ruling 29 Nov 2026; keep in required v1 SFT list; model licence and release scope stay with TSAI)` — TSAI ruled on 29 Nov 2026 that `xLAM-function-calling-60k` is allowed for training under the 28 Nov post-training data rule (record `"mixed generators: Mixtral and DeepSeek-V2-Chat, no per-row column"` and the licence of each).
+- **Our opinion:** use and keep in the required v1 SFT tool-calling list. Multi-tool agent orchestration dialogues generated by open-weight models and verified by execution.
 
 ### `sft-code-swe-gym-trajectories` — SWE-Gym OpenHands Trajectories
 
@@ -1753,8 +1762,8 @@ Verifiable-answer and test-based sets for RL (math, code, SWE tasks). Each entry
 - **Source:** [`nvidia/HelpSteer2`](https://huggingface.co/datasets/nvidia/HelpSteer2)
 - **Licence:** `cc-by-4.0` — commercial use permitted with attribution.
 - **Generator model:** none for ratings/justifications (human-annotated), verify response generator models before DPO use.
-- **Decision:** `TSAI reserves`
-- **Our opinion:** use human-annotated ratings; filter out any response turns generated by closed or Llama models.
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): the candidate responses include Nemotron-4-340B (NVIDIA Open Model Licence), and the response generator of each row is not mapped to an MIT/Apache-2.0 model.
+- **Our opinion:** excluded (see Decision). Before the exclusion: use human-annotated ratings; filter out any response turns generated by closed or Llama models.
 
 ### `rl-skywork-reward-80k` — Skywork Reward Preference 80K
 
@@ -1764,8 +1773,8 @@ Verifiable-answer and test-based sets for RL (math, code, SWE tasks). Each entry
 - **Source:** [`Skywork/Skywork-Reward-Preference-80K-v0.2`](https://huggingface.co/datasets/Skywork/Skywork-Reward-Preference-80K-v0.2)
 - **Licence:** `apache-2.0` — commercial use permitted.
 - **Generator model:** Skywork reward filtering pipeline over upstream preference sets (verify upstream response generators).
-- **Decision:** `TSAI reserves`
-- **Our opinion:** verify upstream response generators before training.
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): the upstream Magpie, OffsetBias and WildGuardMix sets were made by Llama-3-70B-Instruct (Llama 3 licence) and GPT-4 (OpenAI, closed).
+- **Our opinion:** excluded (see Decision). Before the exclusion: verify upstream response generators before training.
 
 ### `rl-ultrafeedback-clean` — UltraFeedback Binarized Cleaned
 
@@ -1808,8 +1817,8 @@ Verifiable-answer and test-based sets for RL (math, code, SWE tasks). Each entry
 - **Source:** [`argilla/distilabel-math-dpo`](https://huggingface.co/datasets/argilla/distilabel-math-dpo)
 - **Licence:** `apache-2.0` — commercial use permitted.
 - **Generator model:** NuminaMath / Argilla mathematical verifier.
-- **Decision:** `TSAI reserves`
-- **Our opinion:** use. Penalizes intermediate calculation bugs and step hallucinations.
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): the generator models and their licences are not stated on the card (the summary row names Llama-3 and Qwen2).
+- **Our opinion:** excluded (see Decision). Before the exclusion: use. Penalizes intermediate calculation bugs and step hallucinations.
 
 ### `rl-code-feedback-dpo` — Code-Feedback DPO
 
@@ -1819,8 +1828,8 @@ Verifiable-answer and test-based sets for RL (math, code, SWE tasks). Each entry
 - **Source:** [`HuggingFaceH4/Code-Feedback`](https://huggingface.co/datasets/HuggingFaceH4/Code-Feedback)
 - **Licence:** `apache-2.0` — commercial use permitted.
 - **Generator model:** HF H4 / TRL execution verification pairs.
-- **Decision:** `TSAI reserves`
-- **Our opinion:** use. Software engineering preferences rewarding tested implementations.
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): derived from `m-a-p/CodeFeedback-Filtered-Instruction` (`sft-code-codefeedback`, excluded), whose upstream sets contain GPT-3.5 / GPT-4 text.
+- **Our opinion:** excluded (see Decision). Before the exclusion: use. Software engineering preferences rewarding tested implementations.
 
 ### `rl-wildguardmix` — AllenAI WildGuardMix
 
@@ -1830,8 +1839,8 @@ Verifiable-answer and test-based sets for RL (math, code, SWE tasks). Each entry
 - **Source:** [`allenai/wildguardmix`](https://huggingface.co/datasets/allenai/wildguardmix)
 - **Licence:** `odc-by` — commercial use permitted with attribution.
 - **Generator model:** WildGuard adversarial filter (Ai2).
-- **Decision:** `TSAI reserves`
-- **Our opinion:** use. 86k safety and jailbreak interaction pairs calibrating refusal behavior without false refusals.
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): GPT-4 (OpenAI, proprietary closed) generated the synthetic prompts and responses (arXiv 2406.18495).
+- **Our opinion:** excluded (see Decision). Before the exclusion: use. 86k safety and jailbreak interaction pairs calibrating refusal behavior without false refusals.
 
 
 ### `rl-community-alignment` — community-alignment-dataset
@@ -1842,7 +1851,7 @@ Verifiable-answer and test-based sets for RL (math, code, SWE tasks). Each entry
 - **Source:** [facebook/community-alignment-dataset](https://huggingface.co/datasets/facebook/community-alignment-dataset)
 - **Licence:** CC-BY-4.0
 - **Generator model:** LLM candidate responses with human preferences/explanations; the checked card does not name all response generators. Paper describes Llama-based candidate generation; no compliant current-release mapping is established.
-- **Decision:** `TSAI reserves`
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): candidate responses were generated with Llama-based models (Llama licence), and the card does not name all response generators.
 - **Our opinion:** Training purpose: Hindi/English and multilingual human preference learning for RM/DPO/RLHF; general cultural preferences rather than safety-only labels. Generator: LLM candidate responses with human rankings and explanations; the card does not name all response generators, and the paper describes Llama-based candidate generation. Subset/source relationship: the current v1.1 release expands v1.0; conversations can yield multiple comparisons, so the reported 200K-plus comparisons are not the same unit as HF rows. Kolibri use is not confirmed by the report. TSAI decides generator/source requirements, safety relevance and use. Source check: 2026-11-01; [publisher card at revision 97343c7f6399fcbea430ed0f37c1768281a78d56](https://huggingface.co/datasets/facebook/community-alignment-dataset/blob/97343c7f6399fcbea430ed0f37c1768281a78d56/README.md). Additional primary evidence: [Community Alignment technical paper](https://arxiv.org/html/2507.09650).
 
 ### `rl-safety-hh-rlhf` — hh-rlhf
@@ -1853,7 +1862,7 @@ Verifiable-answer and test-based sets for RL (math, code, SWE tasks). Each entry
 - **Source:** [Anthropic/hh-rlhf](https://huggingface.co/datasets/Anthropic/hh-rlhf)
 - **Licence:** MIT
 - **Generator model:** Anthropic context-distilled 52B base models and later sampled/online models generate responses; crowdworkers supply preference labels.
-- **Decision:** `TSAI reserves`
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): the responses come from Anthropic's 52B context-distilled and RLHF models (Anthropic, proprietary closed).
 - **Our opinion:** Training purpose: human chosen/rejected preferences for reward modelling and RLHF, including the harmlessness component. Generator: Anthropic models generate responses and humans rank them. Subset/source relationship: helpfulness and harmlessness preference portions plus a separate red-team artifact; AEGIS v1 above reuses prompts with replacement Mistral responses. The publisher advises against treating raw preference/red-team transcripts as ordinary desired dialogue demonstrations. MIT licensing and Anthropic output provenance are facts for TSAI to assess; this entry makes no exclusion decision. Kolibri use is not confirmed by the report. TSAI decides use. Source check: 2026-11-01; [publisher card at revision 09be8c5bbc57cb3887f3a9732ad6aa7ec602a1fa](https://huggingface.co/datasets/Anthropic/hh-rlhf/blob/09be8c5bbc57cb3887f3a9732ad6aa7ec602a1fa/README.md).
 
 ### `rl-safety-alignment-faking` — alignment-faking-rl
@@ -1864,7 +1873,7 @@ Verifiable-answer and test-based sets for RL (math, code, SWE tasks). Each entry
 - **Source:** [Anthropic/alignment-faking-rl](https://huggingface.co/datasets/Anthropic/alignment-faking-rl)
 - **Licence:** CC-BY-4.0 (body link; Hub tag is cc)
 - **Generator model:** Anthropic Claude model organisms, including Sonnet 3.5 / Opus 3 variants; Sonnet 4 generates synthetic scratchpads for organism construction.
-- **Decision:** `TSAI reserves`
+- **Decision:** `excluded` — matches the summary row (aligned 23 Nov 2026): the transcripts come from Anthropic Claude models (Claude 3.5 Sonnet, Opus 3, Sonnet 4; Anthropic, proprietary closed).
 - **Our opinion:** Training purpose: assess alignment-faking mitigations and monitoring in RL. Generator: Claude-based experimental models; closed-Anthropic provenance conflicts with the week 2 generator rule and is recorded for TSAI. Subset/source relationship: evaluation transcripts collected throughout experimental RL runs, not ready-made chosen/rejected pairs or desired safe-response demonstrations. Canary-marked, scrambled transcripts include misaligned reasoning; preserve the publisher's precautions when handling them. The card asks against public reproduction without similar measures. Kolibri use is not confirmed by the report. TSAI decides any training use. [Primary methodology](https://alignment.anthropic.com/2025/alignment-faking-mitigations/). Source check: 2026-11-03; [publisher card at revision 8f43dc993db186ea10f530b72b7ce9bcd8f78262](https://huggingface.co/datasets/Anthropic/alignment-faking-rl/blob/8f43dc993db186ea10f530b72b7ce9bcd8f78262/README.md).
 
 ### `rl-code-leetcodedataset` — LeetCodeDataset
@@ -1925,7 +1934,7 @@ Verifiable-answer and test-based sets for RL (math, code, SWE tasks). Each entry
 - **Licence:** `cc-by-4.0` — Hugging Face tag and card text read on 15 Nov 2026: "This dataset is licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0)". A tag is not legal clearance.
 - **Generator model:** none named on the card. Problems and answers: "49K math problems and answer sourced from NuminaMath (AI-MO/NuminaMath-1.5) and DeepScaler-Preview (agentica-org/DeepScaleR-Preview-Dataset)", filtered to drop multi-part, multiple-choice, true/false, proof and figure problems.
 - **Decision:** `excluded` — both sources are `excluded` above: `sft-math-numinamath-1.5` (GPT-4 Turbo in `orca_math`, unstated generators in `synthetic_math`) and `rl-math-deepscaler` (Still rows with no licence). The release has no `source` column, so the bad rows cannot be dropped. The CC-BY-4.0 tag on the release does not cure the upstream terms.
-- **Our opinion:** excluded as released, for the same reason as `rl-math-deepscaler`. The clean pools are already listed: `rl-math-deepmath-103k` here, and `rl-math-omni-math` and `rl-math-hendrycks` on lab main.
+- **Our opinion:** excluded as released, for the same reason as `rl-math-deepscaler`. The clean pools are already listed: `rl-math-deepmath-103k` here, and `rl-math-omni-math` on lab main (`rl-math-hendrycks`, listed here before, was excluded by TSAI on 21 Nov 2026).
 - **For Team 9:** AceReason models report AIME 2024 and 2025; DeepScaleR includes AIME 1984-2023 problems.
 - **Added by:** truesrini (Week 2 rotation, 15 Nov 2026). Hugging Face cards read on 15 Nov 2026. A tag is not legal clearance.
 
@@ -1975,8 +1984,8 @@ Verifiable-answer and test-based sets for RL (math, code, SWE tasks). Each entry
 - **Source:** [`allenai/RLVR-GSM`](https://huggingface.co/datasets/allenai/RLVR-GSM) (card revision `b14884519de8`)
 - **Licence:** `mit` — Hugging Face tag, read on 13 Nov 2026.
 - **Generator model:** none. The card says this is GSM8k formatted for reinforcement learning with a verifiable answer. No model writes new text.
-- **Decision:** `TSAI reserves` — human problems and answers, MIT, train split only. The test split is the GSM8k test set and is not for training.
-- **Our opinion:** use the train split only, after a decontamination check against GSM8k.
+- **Decision:** `excluded` (for capstone RL training, TSAI 21 Nov 2026 ruling: benchmark data never trains the model, reserved or not; `Surrogate / mechanics only` in `results/small_base_to_chat.md`). Previously `TSAI reserves` (human problems and answers, MIT, train split only; test split is GSM8K test).
+- **Our opinion:** do **not** stage into capstone RL v1 (`rl-math-omr-aops-v1` replaces it per `#914`). Kept in `rl-data/build_gsm.py` strictly for surrogate 360M mechanics checks (`results/small_base_to_chat.md`).
 - **Added by:** Sai Teja (lead), 13 Nov 2026, for Shankar Pandala's batch. Card read on 13 Nov 2026. A tag is not legal clearance.
 
 ### `rl-agentic-afm-webagent` — AFM-WebAgent-RL
@@ -1999,8 +2008,8 @@ Verifiable-answer and test-based sets for RL (math, code, SWE tasks). Each entry
 - **Source:** [`EleutherAI/hendrycks_math`](https://huggingface.co/datasets/EleutherAI/hendrycks_math) (card revision `21a5633873b6a120296cce3e2df9d5550074f4a3`, the snapshot named in `results/effort_probe.md`); GitHub [`hendrycks/math`](https://github.com/hendrycks/math); paper [arXiv 2103.03874](https://arxiv.org/abs/2103.03874)
 - **Licence:** `mit` — Hugging Face tag read on 14 Nov 2026, and the GitHub LICENSE (MIT, copyright 2021 Dan Hendrycks) read the same day. Permissive: in under the data licence rule. A tag is not legal clearance.
 - **Generator model:** None. The paper (§3.1) collects 12,500 competition problems (AMC 10, AMC 12, AIME and others) from AoPS, each with a human step-by-step solution. This release is that set: 7,500 train and 5,000 test, across algebra, counting and probability, geometry, intermediate algebra, number theory, prealgebra and precalculus. It does not include the AMPS pretraining corpus (Khan Academy and Mathematica).
-- **Decision:** `TSAI reserves` — permissive licence, human-written problems and solutions, no generator model. Train split only.
-- **Our opinion:** use the train split (7,500 problems) for RL, or for short SFT on the human solutions. The 5,000-problem test split is the MATH benchmark: do not train on it.
+- **Decision:** `excluded` — TSAI Gate 3 ruling (21 Nov 2026): MATH is benchmark data, and the lab rule is that benchmark data never trains the model, reserved or not. Stays out of RL v1 training.
+- **Our opinion:** excluded (see Decision). Before the 21 Nov ruling: use the train split (7,500 problems) for RL, or for short SFT on the human solutions. The 5,000-problem test split is the MATH benchmark: do not train on it.
 - **For Team 9:** decontaminate the train split against MATH, MATH-500, AIME and any other contest eval that shares these problems. The test split stays an eval hold-out.
 - **Added by:** SreekanthZipsy (Week 10 rotation 13 Nov 2026). Card, GitHub licence and paper read on 14 Nov 2026. A tag is not legal clearance.
 
@@ -2043,6 +2052,34 @@ Verifiable-answer and test-based sets for RL (math, code, SWE tasks). Each entry
 - **For Team 9:** if this set is approved for training, Omni-MATH cannot also be a reported benchmark. The difficulty and domain columns stay out either way.
 - **Added by:** SreekanthZipsy (Week 10 rotation 13 Nov 2026). Card and paper read on 14 Nov 2026. A tag is not legal clearance.
 
+## Models used by the data pipeline
+
+### `model-labse` — LaBSE
+
+- **Model:** `model-labse`
+- **Stage:** data pipeline (Data A dedup, H3). Not training data.
+- **Source:** [sentence-transformers/LaBSE](https://huggingface.co/sentence-transformers/LaBSE), revision `836121a0533e5664b21c7aacc5d22951f2b8b25b`. It is a PyTorch port of Google's LaBSE ([kaggle.com/models/google/labse](https://www.kaggle.com/models/google/labse), formerly `tfhub.dev/google/LaBSE`).
+- **Licence:** `apache-2.0` (Hub tag). Google's Kaggle page for the original model: Apache 2.0. Both read on 20 Nov 2026.
+- **Weights used:** the files of revision `836121a`, which TSAI stages directly ([#625](https://github.com/theschoolofai/era-v5-lab/pull/625), 20 Nov 2026): `model.safetensors` (1,883,734,344 bytes) SHA-256 `77d8e1f2dbab6eb5d3c261ce9d3dbf1e3c69e02938c95f934f94f42c22dfa31f`; `2_Dense/model.safetensors` `f866c945fa2147ce4940c8ead0b4b20af4217e0f4664bd35f41c2a0967c4fe77`; `config.json` `b6bd83d561db8d2ccb7f44dafcd945e39bea16dc2819072ffb10adb45608b029`. Each run of `h3.py` records the weights' SHA-256 in its `h3_summary.json`.
+- **What it does:** `teams/01-data-a/dedup/h3.py` encodes each document's first sentences and then its sentences, to find the same content in two languages. Its outputs are cosines and coverage scores (`h3_*.csv`), never text. With `h3.remove: true` (only after E5c and the harm check pass, TSAI [#625](https://github.com/theschoolofai/era-v5-lab/pull/625)), it decides which train documents are removed as translations of held-out documents. It adds nothing to the data.
+- **Generator model:** none. It writes no text.
+- **Redistribution:** none. TSAI stages the weights at `../models/LaBSE`, outside the repository.
+- **Decision:** `allowed (G10 sign-off)`
+- **Added by:** Aneesha Das (aneeshads), Data A, 20 Nov 2026. A tag is not legal clearance.
+
+### `model-bge-m3` — BGE-M3
+
+- **Model:** `model-bge-m3`
+- **Stage:** data pipeline (Data A dedup, H3). Not training data.
+- **Source:** [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3), revision `5617a9f61b028005a4858fdac845db406aefb181`. Code: [FlagOpen/FlagEmbedding](https://github.com/FlagOpen/FlagEmbedding).
+- **Licence:** `mit` (Hub tag). FlagEmbedding's `LICENSE`: MIT. Both read on 20 Nov 2026.
+- **Weights used:** the files of revision `5617a9f`, as pinned in job [#666](https://github.com/theschoolofai/era-v5-lab/pull/666): `pytorch_model.bin` (2,271,145,830 bytes) SHA-256 `b5e0ce3470abf5ef3831aa1bd5553b486803e83251590ab7ff35a117cf6aad38`; `config.json` `26159e7ad065073448460117eb24b7a4572f6f4e78eadff65dc0a11c052449fa`. Each run of `h3.py` records the weights' SHA-256 in its `h3_summary.json`.
+- **What it does:** the second encoder in E5a′ (`teams/01-data-a/dedup/h3_bge_m3_check_results_v1.md`): on FLORES-200 it finds Sanskrit translations that LaBSE misses at the same threshold. TSAI ([#625](https://github.com/theschoolofai/era-v5-lab/pull/625)) asked for this comparison before a Sanskrit encoder is chosen. Job [#666](https://github.com/theschoolofai/era-v5-lab/pull/666) (merged 20 Nov 2026) runs it on E5c's Sanskrit pairs (sa ↔ en, sa ↔ hi), report-only. If chosen, it would run in `h3.py` in LaBSE's place, with the same outputs (scores, never text).
+- **Generator model:** none. It writes no text.
+- **Redistribution:** none. TSAI stages the weights at `../models/bge-m3`, outside the repository.
+- **Decision:** `allowed (G10 sign-off)`
+- **Added by:** Aneesha Das (aneeshads), Data A, 20 Nov 2026. A tag is not legal clearance.
+
 ## Strategy v0
 
 - **Commercial-use data only:** Any dataset or file whose licence is missing or restricts commercial use is excluded.
@@ -2083,3 +2120,88 @@ For Team 11's public model card, datasheet, and release compliance ledger:
 |---|---|---|---|---|---|
 | rl-synthetic2 | PrimeIntellect/SYNTHETIC-2-RL | English / Math, Code, Reasoning | DeepSeek-R1-0528 (MIT, open weights) for reasoning traces; Qwen3-32B, Qwen3-4B and DeepSeek-R1-0528-Qwen3-8B (Apache-2.0/MIT) for difficulty annotations | apache-2.0 | TSAI reserves |
 | rl-skywork-or1 | PrimeIntellect/Skywork-OR1-RL-Data | English / Mathematics | DeepSeek-R1-Distill-Qwen 1.5B, 7B, 32B (open weights, derived from MIT-licensed DeepSeek-R1) for difficulty annotations | apache-2.0 | TSAI reserves |
+
+
+### f20201351h-maker: evaluation sets for effort suite v2 (signed off 20 Nov 2026)
+
+Evaluation prompts only, not training data. Proposed 20 Nov 2026 by `f20201351h-maker`; signed off 20 Nov 2026 by Team 10 lead (`saitej123`) as evaluation-only dev sets (v1 manifest remains frozen and unchanged).
+
+| Set | Source | Language | Generator model | Licence | Decision |
+|---|---|---|---|---|---|
+| eval-general-qasc | [allenai/qasc](https://huggingface.co/datasets/allenai/qasc), revision a34ba204eb9a33b919c10cc08f4f1c8dae5ec070, validation split (the split that carries `answerKey`) | English / 8-way multiple choice science questions | none (questions human-authored by crowd workers, per the dataset card and paper) | cc-by-4.0 (Hub card) | allowed (G10 lead sign-off, 20 Nov 2026; eval-only, not training data) |
+| eval-tool-api-bank | [AlibabaResearch/DAMO-ConvAI](https://github.com/AlibabaResearch/DAMO-ConvAI) `api-bank/`, commit f30ccf22b4e2617fab32958d4c03f5c1f2e7dfcf, level-1 dialogues in `api-bank/lv1-lv2-samples/level-1-given-desc` and the API definitions in `api-bank/apis` | English / tool-use dialogues with one gold API call per slot | none (evaluation dialogues written by annotators, per the paper; the API definitions are the set's own code) | Apache-2.0 (`api-bank/LICENSE`, first line "Apache License"; the repository root carries a different licence file, not used here) | allowed (G10 lead sign-off, 20 Nov 2026; eval-only, not training data) |
+
+### tanmays369: Lab 5 RL math rows, from Team 1's reply (#914, 28 Nov)
+
+Two sources Team 1 built the RL math pool from were not in this table. Added because Team 1's reply §6 names them as
+needing a row before staging, and a source cannot be staged without one.
+
+| Set | Source | Language | Generator model | Licence (and where it was read) | Decision |
+|---|---|---|---|---|---|
+| rl-math-omr-aops-v1 | [nvidia/Nemotron-RL-math-OpenMathReasoning](https://huggingface.co/datasets/nvidia/Nemotron-RL-math-OpenMathReasoning), `train.jsonl` @ `219bf0170cd87cd5db2bbf33715ce9ea43a2c59c` | English / Mathematics | none for the problem text (AoPS forum posts, human-written); problems refined and answers extracted with Qwen2.5-32B-Instruct (Apache-2.0) | cc-by-4.0 (dataset card; "ready for commercial use") | TSAI reserves |
+| rl-math-stack-overflow | [nvidia/Nemotron-RL-math-stack_overflow](https://huggingface.co/datasets/nvidia/Nemotron-RL-math-stack_overflow) @ `81ee8592` | English / Mathematics | not named on the card (the card says the method is "similar to" OpenMathReasoning's, which uses Qwen2.5-32B-Instruct, Apache-2.0) | cc-by-sa-4.0 (dataset card; attribution and share-alike) | needs TSAI decision |
+
+**Notes, from Team 1's reply:**
+- `rl-math-omr-aops-v1`: 108,638 rows (after leaving out 608 `#909` v3 hits: 584 MATH test, 24 MMLU-Pro test), 40,801 with an exact-number answer; parquet sha256 `43a7fc0e...`; F2 full set 0 flagged, 0 canary.
+- `rl-math-stack-overflow`: 110,976 exact-number rows after the same checks. **606 documents flagged before
+  filtering** — the pool must ship filtered, not raw.
+- The **`validation.jsonl` file of `Nemotron-RL-math-OpenMathReasoning` is AIME 2024.** Any loader must read
+  `train.jsonl` only; loading the repository whole would put benchmark items on the machine.
+- Fingerprints v2 has no MATH, MATH-500 or Omni-MATH, so AoPS-derived pools need the separate overlap check described
+  in Team 1's reply §1.2.
+- **DeepMath-103K changed to `needs TSAI decision`, measured 28 Nov.** It holds **2,118 exact copies of MATH test
+  problems, all in `train-0000-9-of-00010.parquet`** (0 in the other nine shards). Checked against the public MATH
+  test set (`EleutherAI/hendrycks_math` @21a56338, 5,000 problems, 10,345 unique after normalising): normalised
+  exact match per shard is 0,0,0,0,0,0,0,0,0,**2118** out of 103,022 rows. Team 1's reply #914 §6 estimated 2,909;
+  the method differs (they also counted GPT-4o-rewritten variants) but the conclusion is the same: **the set cannot
+  be `TSAI reserves` as a whole.** Dropping shard 9 would remove the MATH-test copies but also 10% of the data and
+  would not touch the rewritten variants, so this needs a TSAI ruling, not a silent filter.
+
+### tanmays369: Lab 5 evaluation-only benchmark licences (28 Nov 2026)
+
+**Evaluation-only, never training data.** These are the benchmark sets the Lab 5 peer table and mini-benchmark
+score. Added because `results/known_failures.md` and the G9 firewall §5 record that these benchmarks are scored
+with no licence and no fingerprint row. Revisions and file `sha256` read 28 Nov 2026; the matching fingerprint
+rows are in `teams/09-evaluation/decontam/benchmarks.toml` (fingerprints v3).
+
+| Set | Source | Holder | Licence | Decision |
+|---|---|---|---|---|
+| ARC-Challenge / ARC-Easy | [`allenai/ai2_arc`](https://huggingface.co/datasets/allenai/ai2_arc) @ `210d026f` | Allen Institute for AI | **CC-BY-SA-4.0** | allowed (evaluation only; attribution + share-alike) |
+| MMLU-Pro | [`TIGER-Lab/MMLU-Pro`](https://huggingface.co/datasets/TIGER-Lab/MMLU-Pro) @ `b189ec76` | TIGER-Lab | **MIT** | allowed (evaluation only) |
+| Belebele (hin/tel/tam) | [`facebook/belebele`](https://huggingface.co/datasets/facebook/belebele) @ `7899cdfa` | Meta | **CC-BY-SA-4.0** | allowed (evaluation only; attribution + share-alike) |
+| MuSR | [`TAUR-Lab/MuSR`](https://huggingface.co/datasets/TAUR-Lab/MuSR) @ `7c365b43` | TAUR Lab | **CC-BY-4.0** | allowed (evaluation only) |
+| TruthfulQA | [`truthfulqa/truthful_qa`](https://huggingface.co/datasets/truthfulqa/truthful_qa) @ `741b8276` | Owain Evans et al. | **Apache-2.0** | allowed (evaluation only) |
+| HumanEval | [`openai/openai_humaneval`](https://huggingface.co/datasets/openai/openai_humaneval) @ `7dce6050` | OpenAI | **MIT** | allowed (evaluation only) |
+| HumanEval+ | [`evalplus/humanevalplus`](https://huggingface.co/datasets/evalplus/humanevalplus) @ `d32357cf` | EvalPlus | **Apache-2.0** | allowed (evaluation only) |
+| MBPP | [`google-research-datasets/mbpp`](https://huggingface.co/datasets/google-research-datasets/mbpp) @ `4bb6404f` | Google Research | **CC-BY-4.0** | allowed (evaluation only) |
+| MBPP+ | [`evalplus/mbppplus`](https://huggingface.co/datasets/evalplus/mbppplus) @ `b2d74c91` | EvalPlus | **Apache-2.0** | allowed (evaluation only) |
+| BBH | [`lukaemon/bbh`](https://huggingface.co/datasets/lukaemon/bbh) @ `982bb89f` | Suzgun et al. (mirror has no licence tag) | **MIT** per the original release; the Hub mirror declares none | needs TSAI decision |
+| MATH-500 | derived from [`hendrycks/competition_math`](https://huggingface.co/datasets/hendrycks/competition_math) @ `71b758ec` | Hendrycks et al. | **MIT** (the derived `HuggingFaceH4/MATH-500` carries no Hub tag) | allowed (evaluation only; cite the original) |
+| HellaSwag | `github.com/rowanz/hellaswag` (blocked, HTTP 451) / `Rowan/hellaswag` | Zellers et al. (wikiHow contexts) | Card says MIT; wikiHow DMCA takedown `2026-09-14` (`HTTP 451`); **TSAI ruling: 28 Nov 2026** | excluded |
+
+**Excluded — HellaSwag, `status = excluded` (TSAI ruling: 28 Nov 2026).** *Table scope:* this licence table marks HellaSwag `excluded` for training/data admission, whereas Team 9's `#909` (`teams/09-evaluation/decontam/benchmarks.toml`, fingerprints v3) is a separate fingerprints table that marks it `skip` (do not fingerprint). Do not fingerprint it, score it as a diagnostic only, and ask TSAI
+before quoting it in a release. **wikiHow, Inc. filed a DMCA takedown on 2026-09-14** naming
+`github.com/rowanz/hellaswag`; the repository is blocked and returns **HTTP 451**. The dataset card says MIT, but
+that grant covers the authors' release, not the wikiHow article text that about 45k of the 70k contexts are taken
+from. Downloadable is not the same as licensed. It is the one benchmark of the 12 in
+`teams/09-evaluation/results/known_failures.md` that the Lab 5 fingerprint refresh cannot close.
+
+**Unclear licence — keep internal-only** (already marked ⚠️ in `teams/09-evaluation/benchmarks_v1.md`): τ²-bench,
+WebArena, WorkArena, BrowseComp, OSWorld, Aider Polyglot.
+
+**Update on the Lab 5 Task 1 rule (TSAI 28 Nov Lab Rules #1):** TSAI confirmed on 28 Nov that **NC, ND and unstated licences are allowed for all data, post-training data too** — fill in the licence and where it was found, and if a model made the data, also write the model and the licence terms of that model. Every evaluation row above is already permissive (`MIT`, `Apache-2.0`, `CC-BY-4.0`, `CC-BY-SA-4.0`); `BBH` (`MIT` on original release, unstated on Hub mirror) is eligible under this rule, while **HellaSwag remains `excluded` due to the 2026-09-14 wikiHow DMCA takedown (HTTP 451)**, not because of an NC/ND tag. Earlier NC/ND/unstated rows marked `excluded` in historical Gate 2/3 tables stay documented as historical entries until re-reviewed for staging.
+
+### Lab 5 Task 1: New Hindi Sources from Team 2 (`#938`) (28 Nov 2026)
+
+| Set | Source | Language / Domain | Generator | Licence | Decision |
+|---|---|---|---|---|---|
+| `rl-indic-hawp-hi` | [`github.com/hellomasaya/hawp`](https://github.com/hellomasaya/hawp) (LTRC, IIIT-Hyderabad, LREC 2022; not on Hugging Face; also `lighteval/HAWP` eval set) | Hindi / RL arithmetic (2,336 human problems with `Equation`; Team 9 `#909`: `0/2,336` flagged on v2 & v3) | none (human-written, LREC 2022) | unstated (no `LICENSE` file in repo, checked 28 Nov) | needs TSAI decision |
+| `sft-indic-hindichat` | [`rishiraj/hindichat`](https://huggingface.co/datasets/rishiraj/hindichat) | Hindi / SFT chat (10,000 rows per card) | not stated on card | `cc-by-nc-4.0` (HF tag) | needs TSAI decision |
+| `sft-indic-hindi-187k` | [`guneetsk99/hindi_instruction_set_187K`](https://huggingface.co/datasets/guneetsk99/hindi_instruction_set_187K) | Hindi / SFT instructions (~187k rows) | not stated (empty card) | `cc-by-nc-nd-4.0` (HF tag) | needs TSAI decision |
+| `sft-indic-indic-instruct-hi-anudesh` | [`ai4bharat/indic-instruct-data-v0.1`](https://huggingface.co/datasets/ai4bharat/indic-instruct-data-v0.1) (`anudesh`, hi) | Hindi / SFT chat (7,577 crowd prompts) | Llama-2-70B (Llama 2 Community Licence) responses | `cc-by-4.0` (Airavata report, `arXiv 2401.15006`) | needs TSAI decision |
+| `sft-indic-indic-instruct-hi-hh-rlhf` | [`ai4bharat/indic-instruct-data-v0.1`](https://huggingface.co/datasets/ai4bharat/indic-instruct-data-v0.1) (`hh-rlhf`, hi) | Hindi / SFT chat (5,000 rows) | closed Anthropic model responses, translated | `mit` (Airavata report, `arXiv 2401.15006`) | needs TSAI decision |
+| `sft-indic-indic-instruct-hi-lm-sys` | [`ai4bharat/indic-instruct-data-v0.1`](https://huggingface.co/datasets/ai4bharat/indic-instruct-data-v0.1) (`lm_sys`, hi) | Hindi / SFT chat (50,000 rows) | mixed chat models (some closed) | LMSYS-Chat-1M Dataset License Agreement (Airavata report) | needs TSAI decision |
+
+**Flag on existing `sft-indic-indic-instruct-hi` (`wikihow` subset, 6,055 Hindi rows):** `ai4bharat/indic-instruct-data-v0.1` `wikihow` carries `CC-0` in the Airavata report (`arXiv 2401.15006`), but wikiHow content was the basis of the 2026-09-14 DMCA takedown on HellaSwag (`HTTP 451`); ask TSAI before staging the `wikihow` subset.
+
+**Note on `rl-indic-hawp-hi` (Team 9 check `#909`, 29 Nov 2026):** Team 9 checked `github.com/hellomasaya/hawp` (not on Hugging Face) against fingerprints v2 and v3 (`#909`): `0/2,336` flagged. Because HAWP is also an evaluation set (`lighteval/HAWP`), if TSAI admits it for RL training, Team 10 will never report a HAWP benchmark score.

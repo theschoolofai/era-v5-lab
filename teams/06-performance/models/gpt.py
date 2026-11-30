@@ -2,23 +2,28 @@
 
   * GQAttention: c_attn = Linear(d, (n_head + 2 * n_kv_head) * hd) gives q, k, v; c_proj = Linear(d, d); both with
     bias. attn_impl "sdpa" uses F.scaled_dot_product_attention(is_causal=True, enable_gqa=True); "eager" repeats
-    k, v to n_head heads and computes softmax(q k^T / sqrt(hd) + causal mask) v explicitly. The attention test
-    reads n_head and n_kv_head.
+    k, v to n_head heads and computes softmax(q k^T / sqrt(hd) + causal mask) v explicitly; "triton"
+    (kernels/attention.py) is the same causal GQA softmax as a flash kernel with a deterministic backward and no
+    k, v copies, eager where it is not supported. The attention test reads n_head and n_kv_head.
   * position "rope": q and k rotated over the full head dim, half-split layout (GPT-NeoX / LLaMA), pair
     i = (x[i], x[i + hd/2]), angle t * rope_theta^(-2i / hd); fp32 non-persistent cos / sin buffers.
-    "learned": a position table.
+    "learned": a position table. rope_impl "triton" (kernels/rope.py) rotates in one kernel each way.
   * MLP, h = mlp_ratio * d. "gelu": c_proj(GELU(c_fc(x))), with biases. "swiglu": c_proj(SiLU(c_gate(x)) * c_fc(x)),
-    no biases. models.moe experts use the same two forms.
+    no biases. models.moe experts use the same two forms. swiglu_impl "triton" (kernels/swiglu.py): SiLU(g) * u
+    in one kernel each way.
   * Block (pre-LN): f(p) = a + FFN(LN2(p + a)), a = Attn(LN1(p)); FFN = MLP or models.moe.SparseMoE.
+    norm "layernorm" (nn.LayerNorm, bias) | "rmsnorm" (models/norm.py, G5 form, weight only), eps norm_eps;
+    ln_impl "triton_ln" picks kernels/layer_norm.py or kernels/rms_norm.py (that one also does the p + a of LN2).
     Plain stack: x + f(x). Reversible (models/reversible.py): update(prev, curr) = prev + 2h * f(curr),
     invert(prev_out, curr_out) = curr_out - 2h * f(prev_out). Post-LN would not be invertible.
   * GPT: embedding (table tied with the head, or KE1 / KE2 with an untied head), blocks, ln_f, head, fp32 CE.
     Init (NanoGPT): normal(0, 0.02), biases zero, residual projections normal(0, 0.02 / sqrt(2 * n_layer)).
   * mtp: a second untied head on the same ln_f output predicts token t+2; loss = ntp + mtp, model.loss_parts
     holds both, detached.
-  * ce_impl: "torch" materialises the logits; the others bound memory (docs/LINEAR_CE.md; "triton_ce" is the
-    in-repo Triton kernel, kernels/linear_ce_fused.py) and return logits=None
-    when targets are given. Every path averages over non-ignored targets.
+  * ce_impl: "torch" materialises the logits; "chunked" and "fused" bound memory, "triton_liger" /
+    "triton_cce" use the vendored official Triton kernels (docs/LINEAR_CE.md), and "fused_triton" is ce_impl "fused"
+    with one Triton softmax-gradient pass per row (kernels/linear_ce_cublas.py). Memory-bounded modes return
+    logits=None when targets are given. Every path averages over non-ignored targets.
 
 Timing markers (roofline and report read these names; keep them):
   region("embed", 2), region("stack", 1), region(f"block{i}", 2), region(f"block{i}.ln1" / ".ln2", 3),
@@ -29,6 +34,7 @@ Timing markers (roofline and report read these names; keep them):
 """
 from __future__ import annotations
 
+import contextlib
 import math
 
 import torch
@@ -37,10 +43,15 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from models.config import ModelConfig
+from kernels.attention import attention as triton_attention, supported as triton_attention_supported
 from kernels.layer_norm import TritonLayerNorm
-from models.linear_ce import (linear_cross_entropy_fused, linear_cross_entropy_cached,
-                              linear_cross_entropy_cce, linear_cross_entropy_liger)
-from kernels.linear_ce_fused import linear_cross_entropy_fused_triton
+from kernels.rms_norm import TritonRMSNorm
+from kernels.rope import rope as triton_rope
+from kernels.swiglu import swiglu as triton_swiglu
+from models.norm import RMSNorm
+from models.linear_ce import (linear_cross_entropy_fused, linear_cross_entropy_cce,
+                              linear_cross_entropy_liger)
+from kernels.linear_ce_cublas import linear_cross_entropy_cublas
 from perfkit.regions import mark, region
 
 
@@ -48,9 +59,51 @@ from perfkit.regions import mark, region
 _SDPA_GQA = tuple(int(v) for v in torch.__version__.split(".")[:2]) >= (2, 5)
 
 IGNORE_INDEX = -100              # a target with this value is left out of the loss and of its divisor (loss masks)
+# Packed rows (Lab 5 design 3): [B, T] document id per position, set only inside document_mask(); None = plain causal.
+_DOC_IDS: torch.Tensor | None = None
+_DOC_POS: torch.Tensor | None = None             # [B, T] position inside the document, or None: document_positions()
+_DOC_ALLOW: torch.Tensor | None = None           # cached [B, 1, T, T] bool, True = may attend (causal, same document)
+
+
+@contextlib.contextmanager
+def document_mask(doc_ids: torch.Tensor, pos_ids: torch.Tensor | None = None):
+    """Inside this block a position attends only to earlier positions of its own document (eager or sdpa attention),
+    and the learned position table restarts at each document. doc_ids: [B, T] integer, one value per document, each
+    document contiguous in its row; the #890 packed-row format (1, 2, ... per window, 0 on padding) works as is:
+    padding attends only to padding, so no softmax row is empty. pos_ids: [B, T] position inside the document (#890's
+    pos_ids); None derives it from doc_ids. RoPE keeps absolute positions: with the mask only offsets inside a document
+    meet, so the scores equal those of restarted positions. Wrap forward AND backward: the reversible stack
+    recomputes attention in backward."""
+    global _DOC_IDS, _DOC_POS, _DOC_ALLOW
+    prev = (_DOC_IDS, _DOC_POS, _DOC_ALLOW)
+    _DOC_IDS, _DOC_POS, _DOC_ALLOW = doc_ids, pos_ids, None
+    try:
+        yield
+    finally:
+        _DOC_IDS, _DOC_POS, _DOC_ALLOW = prev
+
+
+def _document_allow(T: int, device) -> torch.Tensor:
+    """[B, 1, T, T] True where a query may attend a key: causal and same document. Built once per document_mask
+    block (every layer, forward and the reversible backward share it)."""
+    global _DOC_ALLOW
+    if _DOC_ALLOW is None or _DOC_ALLOW.device != torch.device(device) or _DOC_ALLOW.shape[-1] != T:
+        d = _DOC_IDS.to(device)
+        causal = torch.ones(T, T, dtype=torch.bool, device=device).tril()
+        _DOC_ALLOW = causal & (d[:, None, :, None] == d[:, None, None, :])
+    return _DOC_ALLOW
+
+
+def document_positions(doc_ids: torch.Tensor) -> torch.Tensor:
+    """[B, T] position of each token inside its document: 0 at every document start."""
+    idx = torch.arange(doc_ids.shape[1], device=doc_ids.device).expand_as(doc_ids)
+    start = torch.ones_like(doc_ids, dtype=torch.bool)
+    start[:, 1:] = doc_ids[:, 1:] != doc_ids[:, :-1]
+    return idx - torch.where(start, idx, torch.zeros_like(idx)).cummax(dim=1).values
+
+
 # never build the full [B*T, V] logits, so forward returns logits=None with targets
-MEMORY_BOUNDED_CE_IMPLS = ("chunked", "fused", "fused_cached", "fused_liger", "fused_cce",
-                           "triton_ce")
+MEMORY_BOUNDED_CE_IMPLS = ("chunked", "fused", "triton_liger", "triton_cce", "fused_triton")
 
 
 def _init_linear(lin: nn.Linear, std: float = 0.02):
@@ -64,7 +117,15 @@ def _residual_std(cfg: ModelConfig) -> float:
 
 
 def _layer_norm(cfg: ModelConfig) -> nn.Module:
-    return TritonLayerNorm(cfg.n_embd) if cfg.ln_impl == "triton_ln" else nn.LayerNorm(cfg.n_embd)
+    triton = cfg.ln_impl == "triton_ln"
+    if cfg.norm == "rmsnorm":
+        return (TritonRMSNorm if triton else RMSNorm)(cfg.n_embd, cfg.norm_eps)
+    return (TritonLayerNorm if triton else nn.LayerNorm)(cfg.n_embd, eps=cfg.norm_eps)
+
+
+def _silu_mul(impl: str):
+    """SiLU(g) * u for swiglu_impl: torch, or the Triton kernel (torch where it is not supported)."""
+    return triton_swiglu if impl == "triton" else (lambda g, u: F.silu(g) * u)
 
 
 def _matmul_weights(module: nn.Module) -> int:
@@ -119,7 +180,9 @@ class GQAttention(nn.Module):
         d = cfg.n_embd
         self.n_head, self.n_kv_head, self.name = cfg.n_head, cfg.n_kv_head, name
         self.eager = cfg.attn_impl == "eager"
+        self.triton = cfg.attn_impl == "triton"
         self.rope = cfg.position == "rope"
+        self.rotate = triton_rope if cfg.rope_impl == "triton" else apply_rope
         if self.rope:
             # fp32 on purpose: train under autocast, not model.to(bf16), which would cast these to bf16 as well and
             # lose the angle precision at large t (test_attention's pairs fail with bf16 tables).
@@ -142,18 +205,33 @@ class GQAttention(nn.Module):
                 cos, sin = self.rope_cos, self.rope_sin
                 if T != cos.size(0):
                     cos, sin = cos[:T], sin[:T]
-                q, k = apply_rope(qk, cos, sin).split([self.n_head, kv], dim=2)
+                q, k = self.rotate(qk, cos, sin).split([self.n_head, kv], dim=2)
                 v = v.view(B, T, kv, hd)
             else:
                 q, k, v = qkv.split([C, kv * hd, kv * hd], dim=2)
                 q, k, v = q.view(B, T, self.n_head, hd), k.view(B, T, kv, hd), v.view(B, T, kv, hd)
             q, k, v = q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)
             gqa = kv != self.n_head
-            if gqa and (self.eager or not _SDPA_GQA):    # copy each k / v head to its query heads
+            fused = self.triton and triton_attention_supported(q, k, v)
+            if gqa and not fused and (self.eager or self.triton or not _SDPA_GQA):   # copy k / v to query heads
                 k = k.repeat_interleave(self.n_head // kv, dim=1)
                 v = v.repeat_interleave(self.n_head // kv, dim=1)
         with region(f"{self.name}.sdpa", 3):
-            if self.eager:
+            docs = _DOC_IDS
+            if docs is not None and self.triton:
+                raise ValueError("document_mask needs model.attn_impl=eager or sdpa")
+            if fused:                                    # [B, H, T, hd] view of [B, T, H, hd]: the copy below is free
+                y = triton_attention(q, k, v)
+            elif docs is not None and self.eager:        # causal and same document: [B, 1, T, T]
+                att = (q @ k.transpose(-2, -1)) / math.sqrt(hd)
+                y = F.softmax(att.masked_fill(~_document_allow(T, x.device), float("-inf")), dim=-1) @ v
+            elif docs is not None:                       # sdpa with an explicit boolean mask (no flash kernel)
+                allow = _document_allow(T, x.device)
+                if gqa and _SDPA_GQA:
+                    y = F.scaled_dot_product_attention(q, k, v, attn_mask=allow, enable_gqa=True)
+                else:
+                    y = F.scaled_dot_product_attention(q, k, v, attn_mask=allow)
+            elif self.eager or self.triton:
                 # True above the diagonal: the future positions a query must not see
                 future = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
                 att = (q @ k.transpose(-2, -1)) / math.sqrt(hd)
@@ -171,6 +249,7 @@ class MLP(nn.Module):
         super().__init__()
         d, h = cfg.n_embd, cfg.mlp_ratio * cfg.n_embd
         self.name, self.swiglu = name, cfg.activation == "swiglu"
+        self.silu_mul = _silu_mul(cfg.swiglu_impl)
         bias = not self.swiglu                       # SwiGLU: no biases (until G5 says otherwise)
         self.c_fc = nn.Linear(d, h, bias=bias)       # gelu: the input projection; swiglu: the "up" (linear) branch
         self.c_proj = nn.Linear(h, d, bias=bias)
@@ -183,7 +262,7 @@ class MLP(nn.Module):
     def forward(self, x):
         with region(self.name, 3):
             if self.swiglu:
-                return self.c_proj(F.silu(self.c_gate(x)) * self.c_fc(x))
+                return self.c_proj(self.silu_mul(self.c_gate(x), self.c_fc(x)))
             return self.c_proj(F.gelu(self.c_fc(x)))
 
 
@@ -207,19 +286,24 @@ class Block(nn.Module):
             }
             self.ffn = SparseMoE(
                 d, expert_hidden=hidden, name=f"{self.name}.moe",
-                proj_std=_residual_std(cfg), activation=cfg.activation, **moe_kwargs
+                proj_std=_residual_std(cfg), activation=cfg.activation, swiglu_impl=cfg.swiglu_impl,
+                **moe_kwargs
             )
         else:
             self.ffn = MLP(cfg, f"{self.name}.mlp")
 
-    def _ln(self, ln, x, tag):
+    def _ln(self, ln, x, tag, residual=None):
+        """ln(x + residual). RMSNorm takes the residual itself (the Triton one adds in its kernel); for LayerNorm
+        the add stays outside the region, as before."""
+        if residual is not None and not getattr(ln, "fuses_add", False):
+            x, residual = x + residual, None
         with region(f"{self.name}.{tag}", 3):
-            return ln(x)
+            return ln(x) if residual is None else ln(x, residual)
 
     def f(self, p):
         """Residual function: both stacks add (a multiple of) it to the stream."""
         a = self.attn(self._ln(self.ln1, p, "ln1"))
-        return a + self.ffn(self._ln(self.ln2, p + a, "ln2"))
+        return a + self.ffn(self._ln(self.ln2, p, "ln2", a))
 
     def update(self, prev, curr):
         return prev + 2 * self.h * self.f(curr)
@@ -233,8 +317,9 @@ class Block(nn.Module):
 
 
 class GPT(nn.Module):
-    def __init__(self, cfg: ModelConfig, token_bytes=None):
-        """token_bytes: (bytes [V, P] uint8, lens [V]) from models.ke1, only when cfg.embedding == 'ke1'."""
+    def __init__(self, cfg: ModelConfig, token_bytes=None, head_bytes=None):
+        """token_bytes: (bytes [V, P] uint8, lens [V]) from models.ke1, only when cfg.embedding == 'ke1'.
+        head_bytes: (rows [V, <=32] uint8, lengths [V]) for head_mode='kas_v2'; default is G4's frozen p1536 table."""
         super().__init__()
         self.cfg = cfg
         d = cfg.n_embd
@@ -257,12 +342,23 @@ class GPT(nn.Module):
             nn.init.normal_(self.pos.weight, mean=0.0, std=0.02)
         self.blocks = nn.ModuleList(Block(cfg, i) for i in range(cfg.n_layer))
         self.ln_f = _layer_norm(cfg)
-        self.head = nn.Linear(d, cfg.padded_vocab_size, bias=False)
-        # Tie when embedding=table and tie_embeddings is not False (None keeps the legacy table-tied default).
-        if cfg.embedding == "table" and cfg.tie_embeddings is not False:
-            self.head.weight = self.tok.weight
+        self.prior_identity = None
+        if cfg.head_mode == "kas_v2":
+            from models.kas_v2 import KASCodec, KASHead, initialize_prior, load_kas_table
+            rows, lengths = head_bytes if head_bytes is not None else load_kas_table(cfg.vocab_size)
+            if len(rows) != cfg.vocab_size:
+                raise ValueError(f"KAS byte table has {len(rows)} rows, model.vocab_size is {cfg.vocab_size}")
+            self.kas_codec = KASCodec()      # a submodule here, so .to() moves its float64 G / Phi with the model
+            self.head = KASHead(rows, lengths, d, self.kas_codec)
+            if cfg.kas_prior:
+                self.prior_identity = initialize_prior(self.head, {})
         else:
-            nn.init.normal_(self.head.weight, mean=0.0, std=0.02)
+            self.head = nn.Linear(d, cfg.padded_vocab_size, bias=False)
+            # Tie when embedding=table and tie_embeddings is not False (None keeps the legacy table-tied default).
+            if cfg.embedding == "table" and cfg.tie_embeddings is not False:
+                self.head.weight = self.tok.weight
+            else:
+                nn.init.normal_(self.head.weight, mean=0.0, std=0.02)
         if cfg.mtp:
             self.mtp_head = nn.Linear(d, cfg.padded_vocab_size, bias=False)
             nn.init.normal_(self.mtp_head.weight, mean=0.0, std=0.02)
@@ -275,6 +371,10 @@ class GPT(nn.Module):
     def forward(self, idx: torch.Tensor, targets: torch.Tensor | None = None):
         """idx, targets: [B, T] int64. Returns (logits, loss); loss is None without targets."""
         B, T = idx.shape
+        if _DOC_IDS is not None and tuple(_DOC_IDS.shape) != (B, T):
+            raise ValueError(f"document_mask doc_ids {tuple(_DOC_IDS.shape)} != (B, T) {(B, T)}")
+        if _DOC_POS is not None and tuple(_DOC_POS.shape) != (B, T):
+            raise ValueError(f"document_mask pos_ids {tuple(_DOC_POS.shape)} != (B, T) {(B, T)}")
         if T > self.cfg.block_size:
             raise ValueError(f"sequence length {T} > block_size {self.cfg.block_size}")
         if self.cfg.mtp and targets is not None and T < 2:
@@ -310,7 +410,10 @@ class GPT(nn.Module):
 
     def _head_out(self, head, x):
         """head(x) at the padded width. vocab_pad_mode='mask': the padded columns get a -inf bias that the matmul adds
-        itself (no extra pass over the logits), so they drop out of the softmax and get zero gradient."""
+        itself (no extra pass over the logits), so they drop out of the softmax and get zero gradient.
+        head_mode='kas_v2': the KAS head returns a transposed view; one contiguous [..., V] copy for the loss."""
+        if head is self.head and self.cfg.head_mode == "kas_v2":
+            return head(x).contiguous()
         if self.cfg.vocab_pad_mode == "mask" and head.weight.shape[0] != self.cfg.vocab_size:
             return F.linear(x, head.weight, self.pad_bias)
         return head(x)
@@ -332,7 +435,11 @@ class GPT(nn.Module):
         """Stack input: token embedding, plus the position table when cfg.position == 'learned'."""
         x = self.tok(idx)
         if self.pos is not None:
-            x = x + self.pos(torch.arange(idx.shape[1], device=idx.device))
+            if _DOC_IDS is not None:                       # packed rows: positions restart at each document
+                pos = _DOC_POS if _DOC_POS is not None else document_positions(_DOC_IDS)
+                x = x + self.pos(pos.to(device=idx.device, dtype=torch.long))
+            else:
+                x = x + self.pos(torch.arange(idx.shape[1], device=idx.device))
         return x
 
     def _add_mtp(self, ntp, x, targets):
@@ -341,7 +448,11 @@ class GPT(nn.Module):
             return ntp
         with region("head+loss.mtp", 3):
             # targets[t] is token t+1, so token t+2 is targets[t+1]: drop the last position, shift the targets
-            xm, ym = x[:, :-1].reshape(-1, x.shape[-1]), targets[:, 1:].reshape(-1)
+            ym = targets[:, 1:]
+            if _DOC_IDS is not None:                     # packed rows: no t+2 target from the next document (#890)
+                d = _DOC_IDS.to(ym.device)
+                ym = ym.masked_fill(d[:, 1:] != d[:, :-1], IGNORE_INDEX)
+            xm, ym = x[:, :-1].reshape(-1, x.shape[-1]), ym.reshape(-1)
             if self.cfg.ce_impl in MEMORY_BOUNDED_CE_IMPLS:
                 mtp = self._head_ce(self.mtp_head, xm, ym)
             else:
@@ -362,38 +473,28 @@ class GPT(nn.Module):
     def _head_ce(self, head, x, y):
         """Mean CE of head(x) by the memory-bounded cfg.ce_impl; chunked when it is none of the fused ones.
         The fused kernels take the first vocab_size rows of the weight, so padding rows stay out of the softmax."""
+        if head is self.head and self.cfg.head_mode == "kas_v2":   # config allows only chunked: no [V, d] weight
+            return self._chunked_ce(head, x, y)
         V = self.cfg.vocab_size
         weight = head.weight if head.weight.shape[0] == V else head.weight[:V]
         bias = head.bias if head.bias is None or head.bias.shape[0] == V else head.bias[:V]   # heads are bias=False today
-        if self.cfg.ce_impl == "triton_ce":
-            return linear_cross_entropy_fused_triton(x.reshape(-1, x.shape[-1]), weight,
-                                                      y.reshape(-1), bias=bias,
-                                                      ignore_index=IGNORE_INDEX,
-                                                      backward_impl=self.cfg.ce_triton_backward,
-                                                      token_chunk=self.cfg.ce_triton_chunk,
-                                                      vocab_chunk=self.cfg.ce_triton_vocab_chunk,
-                                                      scratch_mb=self.cfg.ce_triton_scratch_mb,
-                                                      grad_precision=self.cfg.ce_triton_grad_precision,
-                                                      validate_targets=self.cfg.ce_triton_validate_targets)
+        if self.cfg.ce_impl == "fused_triton":           # ce_impl=fused without CUDA or Triton
+            return linear_cross_entropy_cublas(x, weight, y, bias=bias, chunks=self.cfg.ce_chunks,
+                                               ignore_index=IGNORE_INDEX)
         if self.cfg.ce_impl == "fused":
             return linear_cross_entropy_fused(
                 x, weight, y, bias=bias,
                 chunks=self.cfg.ce_chunks, ignore_index=IGNORE_INDEX,
             )
-        if self.cfg.ce_impl == "fused_cached":
-            return linear_cross_entropy_cached(
-                x, weight, y, bias=bias,
-                token_chunk=self.cfg.ce_token_chunk, ignore_index=IGNORE_INDEX,
-            )
-        if self.cfg.ce_impl == "fused_liger":
+        if self.cfg.ce_impl == "triton_liger":
             return linear_cross_entropy_liger(
                 x, weight, y, bias=bias,
-                token_chunk=self.cfg.ce_token_chunk, ignore_index=IGNORE_INDEX,
+                ignore_index=IGNORE_INDEX,
             )
-        if self.cfg.ce_impl == "fused_cce":
+        if self.cfg.ce_impl == "triton_cce":
             return linear_cross_entropy_cce(
                 x, weight, y, bias=bias,
-                vocab_chunk=self.cfg.ce_vocab_chunk, ignore_index=IGNORE_INDEX,
+                ignore_index=IGNORE_INDEX,
             )
         return self._chunked_ce(head, x, y)
 
@@ -404,6 +505,9 @@ class GPT(nn.Module):
         # head rows counted at vocab_size: padding (vocab_pad_multiple) is not model work, so active params and
         # model FLOPs are the same padded or not. total (parameters()) is the real storage, padded rows included.
         active = self.cfg.vocab_size * self.cfg.n_embd * (2 if self.cfg.mtp else 1)
+        if self.cfg.head_mode == "kas_v2":   # KAS: W_out [d, 2048], tok_c [64, d], tok_u [V, 64] instead of V x d
+            h = self.head
+            active += h.W_out.numel() + h.tok_c.numel() + h.tok_u.numel() - self.cfg.vocab_size * self.cfg.n_embd
         if self.cfg.embedding in ("ke1", "ke2"):
             active += self.tok.proj.weight.numel()
         for blk in self.blocks:

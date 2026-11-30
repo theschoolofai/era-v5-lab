@@ -26,11 +26,13 @@ Rule 0 overrides rule 1: a held-out document is kept even if its pack's licence 
 
 ## Rule 1: licence
 
-- **Usable:** permissive licences (e.g. MIT, Apache-2.0, BSD, CC-BY, CC0, public domain) and CC-BY-SA.
-- **Not usable:** any NC (non-commercial), any ND (no derivatives), and unstated licences. A copy with an unusable licence never survives.
-- If no copy in a group has a usable licence, every train copy is removed.
+- **Usable:** permissive licences (e.g. MIT, Apache-2.0, BSD, CC-BY, CC0, public domain), CC-BY-SA, **any NC (non-commercial), any ND (no derivatives), and unstated licences** (TSAI, Lab 5 lab rule 1, 28 Nov 2026: "NC, ND and unstated licences are allowed").
+- **Not usable:** a pack marked `false` in `dedup.json`, and a pack with no entry there (`default_licence_usable: false`). After 28 Nov a pack is marked `false` only for Team 10's generator exclusions (`licence_status_before_scale_v1.md`, "The rule applied": text made by closed OpenAI, Anthropic or Google models, by Llama models, or by models whose licence carries use restrictions, such as OpenRAIL-M), which lab rule 1 does not mention; whether they still stand for pre-training is open (Open items). A copy with an unusable licence never survives.
+- **The licence column is kept.** Every pack still records its licence and where that licence is recorded (`license` and `license_source` in `shards/pack_table.json`, #966, written into every shard manifest). "Unstated" is a recorded value, not a gap: Team 10's row says where it was looked for (e.g. HAWP: "unstated (no `LICENSE` file in repo, checked 28 Nov)"), and the pack's `license_source` still points at that row (`licence_table.md@<rev> (Stage 0)`). `pack_table.row()` refuses a null licence, and #966's test keeps every pack in `pack_table.json` licensed.
+- If no copy in a group has a usable licence, every train copy is removed. A train document in an unusable pack is also removed when it has no duplicate match; it receives a size-one rule-1 group for ledger accounting. Held-out documents remain.
 - **Applied per pack.** The sample has no per-document licence column, so a pack's licence applies to all its documents. `dedup.json` holds the map (`licence_usable`, with `default_licence_usable` for packs not listed).
 - **All 38 sample-v0 packs are usable, from G10's licence table** (18 Nov). G10's table on `main` (`teams/10-post-training/licences/licence_table.md`, "Stage 0: Foundation data", #524, 17 Nov) lists all 38 packs, each with the decision "TSAI reserves" (In). `dedup.json` now lists every pack in `licence_usable` as `true`, with `default_licence_usable: false`, so a pack missing from the map is unusable, never silently usable; a pack that joins later needs its G10 row first. On the rerun's files this changes no output: the remove list, log, groups and both reports are byte-identical, and only `licence_default_used_for` in the summary goes from 38 packs to none. **G10 owns the licence decision.**
+- **28 Nov 2026 (TSAI, Lab 5 lab rule 1):** NC, ND and unstated licences are allowed, for all data, post-training data too (as Team 10 records it in `licence_table.md`, 1ee65d5c). Was: not usable. No sample pack changes: all 38 were already usable, so the remove list and groups on the sample are unchanged. The change matters for packs that join later (B2): an NC, ND or unstated source gets its row and `true`, where before it would have been removed.
 - **Earlier (11–12 Nov):** G10's table then listed 8 of the 38 packs, so `licence_usable` stayed empty and every pack used `default_licence_usable: true`, for that experiment only (TSAI, 12 Nov). `code-js-ts` (per-file upstream licences) and `ind-hi-hplt` (CC0 packaging, web terms for the text) were left open; G10's Stage 0 rows now cover both, with `ind-hi-hplt`'s web terms noted for TSAI. Neither changed the remove list on the 5 Nov run or the rerun.
 
 ## Rule 2: provenance
@@ -55,15 +57,18 @@ Within one pack, the lowest `(split, part, doc_id)` wins.
 
 ## Example
 
-Three copies of the same article:
+Four copies of the same article:
 
-| Copy | Pack, split | Pack licence | `url` | Result |
-|---|---|---|---|---|
-| A | science, train | CC-BY-NC | yes | Removed at rule 1 (NC) |
-| B | science, train | CC-BY | empty | Removed at rule 2 |
-| C | math, train | CC-BY-SA | yes | **Survives** (decided by rule 2) |
+| Copy | Pack, split | Pack licence | `licence_usable` | `url` | Words | Result |
+|---|---|---|---|---|---:|---|
+| A | science, train | CC-BY-NC | true (NC allowed from 28 Nov) | yes | 1,200 | **Survives** (decided by rule 3) |
+| B | science, train | CC-BY | true | empty | 1,300 | Removed at rule 2 |
+| C | math, train | CC-BY-SA | true | yes | 1,000 | Removed at rule 3 |
+| D | english, train | CC-BY, text written by a closed model | false (generator exclusion) | yes | 1,400 | Removed at rule 1 |
 
-If B were in `heldout/`, B would survive at rule 0, and A and C would be removed.
+Rule 1 removes D. Rule 2 removes B, the only one left without a URL, even though it is longer. Rule 3 keeps A over C, because it is longer. Before 28 Nov, A would also have been removed at rule 1 (NC), and C would have survived at rule 2.
+
+If B were in `heldout/`, B would survive at rule 0, and A, C and D would be removed.
 
 ## After dedup: F2
 
@@ -79,5 +84,6 @@ Preferring the copy that cleaning changed least was considered and dropped, beca
 
 ## Open items
 
-- G10: licence rows for any pack that joins after the 38 sample packs (they are unusable until listed).
+- G10: licence rows for any pack that joins after the 38 sample packs (they are unusable until listed). An NC, ND or unstated licence is now a usable row, not a reason to leave the pack out.
+- TSAI: do the generator exclusions (closed OpenAI, Anthropic or Google models, Llama models, OpenRAIL-M output) still stand for pre-training? Lab rule 1 names only NC, ND and unstated. One sign that they may be relaxed: TSAI ruled on 29 Nov 2026 that `Salesforce/xlam-function-calling-60k`, partly written by DeepSeek-V2-Chat (DeepSeek Model License, which carries use restrictions), is allowed under the 28 Nov rule (`licence_table.md`, fc90ca04). That ruling is for post-training data and names one dataset, so it does not settle pre-training. If they are dropped too, rule 1 has nothing left to remove except packs with no row.
 - Data B lead: any objection to the alphabetical order of their 25 packs, with a reason, by Fri 13 Nov 2026.

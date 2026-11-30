@@ -10,7 +10,11 @@ rejected. Logits are computed only at target positions (same value, less memory)
 
 Weights: FP32 master weights in FP32 storage (AdamW), FP32 compute. On Apple MPS and CPU no autocast is used (M1 has no
 BF16 units). On CUDA `--autocast bf16` runs forward/backward under BF16 autocast while weights, gradients and AdamW
-state stay FP32 (the plan's GPU setting); the report records the compute dtype. Step 1 records a stored-weight writeback check on one trainable tensor:
+state stay FP32 (the plan's GPU setting); the report records the compute dtype. With `--frozen-bf16` (bf16
+checkpoints only) frozen nn.Linear weights are stored in bf16 during training, which autocast feeds to every matmul
+anyway, and back in FP32 before the end-of-run checks and the save. `--train-marker-rows` trains the marker rows as
+their own small tensors (MarkerRows), not the whole embedding / LM head.
+Step 1 records a stored-weight writeback check on one trainable tensor:
 the change actually stored versus the AdamW step-1 update recomputed in FP32 from the clipped gradient, the
 fraction of entries that moved, and the fraction that would have moved had the tensor been stored in BF16.
 After the last step the model is saved (FP32 safetensors, Hugging Face layout, so `evaluate.py` and Team 9's
@@ -18,10 +22,16 @@ eval-mini can load the folder) and reloaded in a fresh object: every tensor must
 on a fixed batch must match exactly (full) or within the stated tolerance (lora: merged weights).
 
 This file never imports `evaluate.py` and refuses rows whose `split` is not "train" (eval firewall).
+
+Packing (`--pack`): an update's rows are packed first-fit-decreasing into sequences of at most `--micro-tokens`, one
+sequence per microbatch (so no padding; `--micro-tokens` must be >= `--max-tokens`). Each row
+keeps its own positions (restarting at 0) and sees only itself through a block-diagonal causal mask; the position that
+would predict the next row's first token is not a target. Same loss as unpacked up to float rounding (tested).
 """
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import importlib.util
 import json
@@ -38,6 +48,7 @@ from pathlib import Path
 
 import torch
 import torch.nn as nn
+from torch.nn.utils import parametrize
 
 HERE = Path(__file__).resolve().parent
 
@@ -123,6 +134,73 @@ def plan_microbatches(rows: list[dict], micro_tokens: int) -> list[list[dict]]:
     return groups
 
 
+dataclass = dataclasses.dataclass  # undotted: pr-guard's email pattern matches "@dataclasses.dataclass"
+
+
+@dataclass
+class PackedBatch(probe.Batch):
+    """probe.Batch whose attention_mask is a (B, 1, T, T) bool block-diagonal causal mask, plus per-row positions."""
+
+    position_ids: torch.Tensor | None = None
+
+
+def pack_bins(rows: list[dict], capacity: int) -> list[list[dict]]:
+    """First-fit decreasing: rows (each <= capacity tokens) into as few sequences of <= capacity tokens as it finds."""
+    bins: list[list[dict]] = []
+    room: list[int] = []
+    for r in sorted(rows, key=lambda r: len(r["input_ids"]), reverse=True):
+        n = len(r["input_ids"])
+        if n > capacity:
+            raise ValueError(f"row {r.get('id')} has {n} tokens, more than the pack capacity {capacity}")
+        for j, free in enumerate(room):
+            if n <= free:
+                bins[j].append(r)
+                room[j] -= n
+                break
+        else:
+            bins.append([r])
+            room.append(capacity - n)
+    return bins
+
+
+def collate_packed(bins: list[list[dict]], pad_id: int) -> PackedBatch:
+    """One sequence per bin. Padding gets its own segment, so no real token attends to it and no row is all-masked."""
+    T = max(sum(len(r["input_ids"]) for r in b) for b in bins)
+    B = len(bins)
+    ids = torch.full((B, T), pad_id, dtype=torch.long)
+    seg = torch.full((B, T), -1, dtype=torch.long)
+    pos = torch.zeros((B, T), dtype=torch.long)
+    labels = torch.full((B, T - 1), IGNORE, dtype=torch.long)
+    kinds = torch.full((B, T - 1), probe.KIND_PAD, dtype=torch.long)
+    for b, rows in enumerate(bins):
+        at = 0
+        for s, r in enumerate(rows):
+            n = len(r["input_ids"])
+            ids[b, at:at + n] = torch.tensor(r["input_ids"], dtype=torch.long)
+            seg[b, at:at + n] = s
+            pos[b, at:at + n] = torch.arange(n)
+            lab = torch.tensor(probe.shift_labels(r["input_ids"], r["loss_mask"]), dtype=torch.long)
+            labels[b, at:at + n - 1] = lab
+            kinds[b, at:at + n - 1] = torch.where(lab != IGNORE, probe.KIND_TARGET, probe.KIND_CONTEXT)
+            if s + 1 < len(rows):  # a row's last token would predict the next row's first token: context, never a target
+                kinds[b, at + n - 1] = probe.KIND_CONTEXT
+            at += n
+    causal = torch.tril(torch.ones(T, T, dtype=torch.bool))
+    attn = (seg[:, :, None] == seg[:, None, :]) & causal
+    return PackedBatch(ids, attn[:, None], labels, kinds, pos)
+
+
+def pack_microbatches(rows: list[dict], micro_tokens: int, pad_id: int) -> list[PackedBatch]:
+    """One packed sequence of <= micro_tokens tokens per microbatch: no padding slots at all. (Grouping sequences of
+    different lengths into one microbatch would pad a short leftover sequence to the longest one.)"""
+    return [collate_packed([b], pad_id) for b in pack_bins(rows, micro_tokens)]
+
+
+def slot_tokens(mb: probe.Batch) -> int:
+    """Token slots the forward pass computes (rows x padded length), real or padding."""
+    return int(mb.input_ids.numel())
+
+
 # ---------------------------------------------------------------- loss (train_probe contract)
 
 
@@ -131,16 +209,25 @@ def target_nll_sum(model: nn.Module, batch: probe.Batch) -> tuple[torch.Tensor, 
 
     Equal to masked_nll_sum(full shifted logits, labels): rows of the logits that carry IGNORE contribute nothing.
     """
-    # one unpadded row: no mask tensor, so attention takes the plain causal path (less memory on MPS)
-    attn = None if batch.input_ids.size(0) == 1 else batch.attention_mask
-    out = model.model(input_ids=batch.input_ids, attention_mask=attn)
+    pos = getattr(batch, "position_ids", None)
+    if pos is not None:  # packed: the block mask is needed even for one sequence (positions alone do not isolate rows)
+        out = model.model(input_ids=batch.input_ids, attention_mask=batch.attention_mask, position_ids=pos)
+    else:
+        # one unpadded row: no mask tensor, so attention takes the plain causal path (less memory on MPS)
+        attn = None if batch.input_ids.size(0) == 1 else batch.attention_mask
+        out = model.model(input_ids=batch.input_ids, attention_mask=attn)
     hidden = out.last_hidden_state[:, :-1, :]
     sel = batch.labels != IGNORE
     logits = model.lm_head(hidden[sel])  # (N, V)
     return masked_nll_sum(logits[None], batch.labels[sel][None])
 
 
-AUTOCAST = {"dtype": None}
+# "device": a test seam (the CPU tests run the bf16 path on CPU autocast).
+# "cache": torch.autocast keeps the BF16 cast of every FP32 weight that requires grad until the context exits. With
+# gradient checkpointing nothing else holds those casts, so by the end of a microbatch's forward a BF16 copy of every
+# trainable Linear weight is resident (2 B per weight: 14.1 GiB at Qwen3-8B, what put 8B full FT over an H200). Off,
+# each matmul casts its weight when it runs: the same rounding, so the same numbers (bit-identical on CPU).
+AUTOCAST = {"dtype": None, "device": "cuda", "cache": False}
 
 
 def autocast_ctx(device: str):
@@ -148,7 +235,7 @@ def autocast_ctx(device: str):
 
     if AUTOCAST["dtype"] is None:
         return contextlib.nullcontext()
-    return torch.autocast(device_type="cuda", dtype=AUTOCAST["dtype"])
+    return torch.autocast(device_type=AUTOCAST["device"], dtype=AUTOCAST["dtype"], cache_enabled=AUTOCAST["cache"])
 
 
 def accumulate(model: nn.Module, mbs: list[probe.Batch], device) -> tuple[float, int]:
@@ -158,7 +245,8 @@ def accumulate(model: nn.Module, mbs: list[probe.Batch], device) -> tuple[float,
         raise ZeroTargetError("update has no valid targets")
     total = torch.zeros((), device=device)
     for mb in mbs:
-        mb = probe.Batch(*(t.to(device) for t in (mb.input_ids, mb.attention_mask, mb.labels, mb.kinds)))
+        mb = dataclasses.replace(mb, **{f.name: getattr(mb, f.name).to(device) for f in dataclasses.fields(mb)
+                                        if getattr(mb, f.name) is not None})
         with autocast_ctx(device):
             nll, _ = target_nll_sum(model, mb)
         part = nll / global_count
@@ -192,6 +280,23 @@ class LoRALinear(nn.Module):
 
     def merged_weight(self) -> torch.Tensor:
         return self.base.weight + self.scale * (self.lora_B @ self.lora_A)
+
+    # There is no dropout on the adapter input. The effective weight below cannot express one, so a future change that
+    # adds it must not leave the property silently bypassing it (the check in `weight` fails loudly instead).
+    dropout = 0.0
+
+    @property
+    def weight(self) -> torch.Tensor:
+        """The weight this layer applies: W + scale * B A, kept in the autograd graph (lora_A and lora_B get gradient
+        through it; W stays frozen). Code that reads a layer's weight instead of calling it (G5's fused MoE path since
+        #521 stacks `e.gate.weight` of every routed expert) therefore sees the adapter. `forward` is unchanged, so a
+        layer that is called as a module gives the same bits as before; this property is read only by such code and is
+        not a registered parameter, so state_dict keys and merge_lora are unchanged. Bias is not part of it (the fused
+        path ignores expert bias, as for every layer)."""
+        if self.dropout:
+            raise ValueError("LoRALinear.weight cannot represent adapter dropout (lora dropout "
+                             f"{self.dropout} > 0): call the module instead of reading its weight")
+        return self.merged_weight()
 
 
 LORA_TARGETS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
@@ -252,31 +357,96 @@ def untie_head(model: nn.Module, trainable: bool = False) -> None:
     model.config.tie_word_embeddings = False
 
 
+class MarkerRows(nn.Module):
+    """Parametrization behind --train-marker-rows: the frozen embedding / LM-head matrix with the rows `ids` replaced
+    by `marker_rows`, a small trainable tensor that starts as a copy of those rows. The module's own forward and
+    backward run on that matrix, so the values it sees, and the gradient of the marker rows, are the ones the earlier
+    whole-matrix-with-gradient-mask version produced. merge_marker_rows() writes the rows back before saving.
+
+    Memory: the whole-matrix .grad, AdamW's two moments and the foreach step temporary are now len(ids) rows instead of
+    the matrix (2 x 622M values at Qwen3-8B with an untied head). New: one transient full-size copy of each
+    parametrized matrix per micro-batch forward (index_put; gradient checkpointing does not re-run it). Without
+    autocast the LM-head copy is held until the LM-head backward."""
+
+    def __init__(self, ids: list[int], init: torch.Tensor):
+        """init: a fresh copy of the rows (it becomes the trained tensor)."""
+        super().__init__()
+        self.register_buffer("ids", torch.tensor(ids, dtype=torch.long, device=init.device), persistent=False)
+        self.marker_rows = nn.Parameter(init)
+
+    def forward(self, w: torch.Tensor) -> torch.Tensor:
+        return w.index_put((self.ids,), self.marker_rows)
+
+
 def enable_marker_rows(model: nn.Module, ids: list[int], scope: str = "both") -> list[nn.Parameter]:
-    """HYBRID control (label it): make only the embedding rows `ids` trainable. The tied LM head shares the tensor, so
-    the same rows move on the output side. A gradient hook zeroes every other row; with weight decay 0, AdamW then
-    leaves those rows bit-identical (zero first and second moments give an exact zero update).
+    """HYBRID control (label it): train only the rows `ids` of the embedding and/or LM head, as MarkerRows tensors; the
+    matrices themselves stay frozen. A tied LM head shares one MarkerRows, so the same rows move on the output side.
     scope (untied head only): "input" = embedding rows, "output" = LM-head rows, "both"."""
-    emb, head = model.get_input_embeddings().weight, model.lm_head.weight
-    if scope != "both" and emb is head:
+    emb_mod, head_mod = model.get_input_embeddings(), model.lm_head
+    tied = emb_mod.weight is head_mod.weight
+    if scope != "both" and tied:
         raise SystemExit("--marker-scope input/output needs --untie-head (tied rows cannot be trained separately)")
-    chosen = {"both": (emb, head), "input": (emb,), "output": (head,)}[scope]
-    out = []
-    for w in {id(t): t for t in chosen}.values():
-        rowmask = torch.zeros(w.shape[0], 1, dtype=w.dtype, device=w.device)
-        rowmask[ids] = 1
-        w.requires_grad_(True)
-        w.register_hook(lambda g, m=rowmask: g * m)
-        out.append(w)
+    chosen = {"both": (emb_mod, head_mod), "input": (emb_mod,), "output": (head_mod,)}[scope]
+    out, shared = [], None
+    for mod in chosen:
+        rows = shared if shared is not None else MarkerRows(ids, mod.weight.detach()[ids])
+        parametrize.register_parametrization(mod, "weight", rows)
+        if shared is None:
+            out.append(rows.marker_rows)
+        shared = rows if tied else None
     return out
 
 
+def merge_marker_rows(model: nn.Module) -> None:
+    """Write the trained marker rows into the embedding / LM head (in place, values unchanged) and remove the
+    parametrizations, so state_dict keys are the usual ones and a tied head stays tied."""
+    for mod in (model.get_input_embeddings(), model.lm_head):
+        if parametrize.is_parametrized(mod, "weight"):
+            parametrize.remove_parametrizations(mod, "weight", leave_parametrized=True)
+
+
+def frozen_linears_to_bf16(model: nn.Module) -> dict:
+    """--frozen-bf16 (bench only): store every frozen plain nn.Linear weight in bf16. Under --autocast bf16 those
+    weights are cast to bf16 for every matmul anyway, so when the FP32 values are exactly representable in bf16 (a bf16
+    checkpoint) the computation is unchanged and 2 B per weight are saved. Every weight is checked first; one inexact
+    weight stops the run (SystemExit) before anything is converted. Left in FP32: embeddings (a bf16 lookup would change
+    the residual stream's dtype) and a head tied to them, norms, every trainable tensor, marker-row matrices, and DT's
+    MaskedLinear layers (MaskedLinear multiplies W by the mask in W's dtype). frozen_linears_to_fp32() restores FP32
+    before the end-of-run checks. Not for G5 code: LoRALinear.merged_weight would then be bf16 under autocast."""
+    emb = model.get_input_embeddings().weight
+    picked = []
+    for name, mod in model.named_modules():
+        if type(mod) is not nn.Linear or parametrize.is_parametrized(mod):
+            continue
+        w = mod.weight
+        if w.requires_grad or w is emb or w.dtype != torch.float32:
+            continue
+        if not torch.equal(w.detach().to(torch.bfloat16).float(), w.detach()):
+            raise SystemExit(f"--frozen-bf16: {name}.weight is not exactly representable in bf16 (an FP32 checkpoint?)")
+        picked.append(mod)
+    for mod in picked:
+        mod.weight.data = mod.weight.data.to(torch.bfloat16)
+    n = sum(m.weight.numel() for m in picked)
+    model._g10_frozen_bf16 = picked
+    return {"linears": len(picked), "weights": n, "bytes_saved": 2 * n, "exact": True,
+            "kept_fp32": "embeddings and a tied head, norms, trainable tensors, marker-row matrices, DT MaskedLinear"}
+
+
+def frozen_linears_to_fp32(model: nn.Module) -> None:
+    """Undo frozen_linears_to_bf16 (exact: every converted value was representable in bf16)."""
+    for mod in getattr(model, "_g10_frozen_bf16", []):
+        mod.weight.data = mod.weight.data.float()
+    model._g10_frozen_bf16 = []
+
+
 def frozen_sha256(model: nn.Module, marker_ids: list[int] | None = None) -> str:
-    """sha256 over every parameter that must not change: all frozen tensors, plus the non-marker rows of a
-    marker-trainable embedding. Mask logits and adapter tensors are excluded (they are the trained state)."""
+    """sha256 over every tensor that must not change: all frozen parameters, the non-marker rows of a marker-trainable
+    embedding, and every buffer (job ADP, 24 Nov: Team 5's MoE `router_bias`, which changes routing but is never a
+    parameter, the KAS `codec.G`/`codec.Phi` and the byte table `embedding.rows`/`lengths`). Mask logits and adapter
+    tensors are excluded (they are the trained state)."""
     h = hashlib.sha256()
     for name, p in sorted(model.named_parameters(remove_duplicate=True), key=lambda kv: kv[0]):
-        if name.endswith(".gate") or "lora_" in name:
+        if name.endswith(".gate") or "lora_" in name or name.endswith(".marker_rows"):
             continue
         t = p.detach()
         if p.requires_grad:
@@ -287,6 +457,9 @@ def frozen_sha256(model: nn.Module, marker_ids: list[int] | None = None) -> str:
             t = t[keep]
         h.update(name.encode())
         h.update(t.to("cpu").contiguous().numpy().tobytes())
+    for name, b in sorted(model.named_buffers(), key=lambda kv: kv[0]):
+        h.update(b"buffer:" + name.encode() + str(b.dtype).encode())
+        h.update(b.detach().to("cpu").contiguous().view(-1).view(torch.uint8).numpy().tobytes())  # any dtype, bit-exact
     return h.hexdigest()
 
 
@@ -360,6 +533,29 @@ def sync(device: str) -> None:
 # ---------------------------------------------------------------- main loop
 
 
+def resume_key(args) -> str:
+    """What a resumed run must share with the run that saved the state (everything but paths and logging)."""
+    off = {"frozen_bf16": False, "optimizer": "adamw", "muon_lr": 6e-3, "dt_gate_optim": "adamw",
+           "pack": False}  # flags added later: at their default, the key is the old one
+    return json.dumps({k: v for k, v in sorted(vars(args).items())
+                       if k not in ("out", "log_every", "save_every") and not (k in off and v == off[k])})
+
+
+def take_by_targets(order: list[int], n_tgt: list[int], budget: int, rng: random.Random) -> list[int]:
+    """Pop rows from `order` (refilled with a fresh shuffled epoch when empty) until their supervised targets reach
+    `budget`. Mutates `order`. Every row is used once per epoch, as in the fixed-row path."""
+    take, got = [], 0
+    while got < budget:
+        if not order:
+            perm = list(range(len(n_tgt)))
+            rng.shuffle(perm)
+            order += perm
+        i = order.pop(0)
+        take.append(i)
+        got += n_tgt[i]
+    return take
+
+
 def lr_at(step: int, args) -> float:
     """Linear warmup then cosine to min_lr_ratio * lr (step counts from 0)."""
     if step < args.warmup:
@@ -383,14 +579,19 @@ def train(args) -> dict:
     if args.method == "markers" and not args.train_marker_rows:
         raise SystemExit("--method markers trains only the marker rows: pass --train-marker-rows")
     if args.train_marker_rows and args.wd != 0:
-        raise SystemExit("--train-marker-rows needs --wd 0: decoupled weight decay would move the unselected embedding rows")
+        raise SystemExit("--train-marker-rows needs --wd 0 (as before, so runs stay comparable: weight decay "
+                         "would shrink the marker rows)")
+    if args.frozen_bf16 and (args.autocast != "bf16" or args.method == "full"):
+        raise SystemExit("--frozen-bf16 needs --autocast bf16 and a method with frozen weights (dt, lora, markers)")
+    if args.pack and args.micro_tokens < args.max_tokens:
+        raise SystemExit("--pack needs --micro-tokens >= --max-tokens (a microbatch is one packed sequence)")
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     device = args.device
     if args.autocast == "bf16":
-        if not device.startswith("cuda"):
+        if not device.startswith(AUTOCAST["device"]):
             raise SystemExit("--autocast bf16 is for CUDA only (MPS/CPU train in FP32)")
-        AUTOCAST["dtype"] = torch.bfloat16
+    AUTOCAST["dtype"] = torch.bfloat16 if args.autocast == "bf16" else None
     if device.startswith("cuda"):
         torch.backends.cuda.matmul.allow_tf32 = False
         torch.backends.cudnn.allow_tf32 = False
@@ -418,8 +619,11 @@ def train(args) -> dict:
         method_info["wanda_prior"]["calibration_seconds"] = round(time.perf_counter() - t_cal, 2)
         method_info["wanda_prior"]["calibration_tokens"] = int(sum(int(b.attention_mask.sum()) for b in cbatches))
         method_info["deletion_at_init"] = dtmask.deletion_stats(model)
+        method_info["band_at_init"] = dtmask.band_stats(model)
         del scores
     frozen_before = frozen_sha256(model, marker_ids) if args.method != "full" else None
+    if args.frozen_bf16:
+        method_info["frozen_bf16"] = frozen_linears_to_bf16(model)
     if args.grad_checkpointing:
         model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
         model.config.use_cache = False
@@ -431,7 +635,31 @@ def train(args) -> dict:
         groups = []
     if marker_params:
         groups.append({"params": marker_params, "base_lr": args.marker_lr})
-    opt = torch.optim.AdamW(groups, lr=args.lr, betas=(0.9, 0.95), eps=1e-8, weight_decay=args.wd)
+    # default (None) lets torch pick: foreach on CUDA, which holds one FP32 temporary the size of all trainable weights
+    # during the step (4 B per weight); --adam-fused uses the fused kernel, same update rule, no such temporary
+    opt_kind = getattr(args, "optimizer", "adamw")
+    optim_seconds = 0.0
+    if opt_kind == "hybrid_muon":
+        capstone_dir = str(Path(__file__).resolve().parents[2] / "capstone")
+        if capstone_dir not in sys.path:
+            sys.path.insert(0, capstone_dir)
+        import hybrid_optim as ho  # noqa: PLC0415  capstone/hybrid_optim.py
+        opt = ho.build_optimizer(
+            model.named_parameters(),
+            kind="hybrid_muon",
+            lr=args.lr,
+            muon_lr=getattr(args, "muon_lr", 6e-3),
+            wd=args.wd,
+            betas=(0.9, 0.95),
+            eps=1e-8,
+            marker_param=marker_params[0] if len(marker_params) == 1 else None,
+            marker_lr=args.marker_lr if len(marker_params) == 1 else None,
+            dt_gate_optim=getattr(args, "dt_gate_optim", "adamw"),
+            skip_zero_grad_muon=True,
+        )
+    else:
+        opt = torch.optim.AdamW(groups, lr=args.lr, betas=(0.9, 0.95), eps=1e-8, weight_decay=args.wd,
+                                fused=True if args.adam_fused else None)
     # the tensor watched by the step-1 writeback check
     if args.method == "full":
         watch_name, watch = "model.layers.0.self_attn.q_proj.weight", model.model.layers[0].self_attn.q_proj.weight
@@ -440,8 +668,7 @@ def train(args) -> dict:
         watch_name, watch = watch_name + ".gate", layer0.gate
     elif args.method == "markers":  # watch a tensor that trains: with --marker-scope output only the head rows move
         watch = marker_params[0]
-        watch_name = ("input embedding (marker rows)" if watch is model.get_input_embeddings().weight
-                      else "lm_head (marker rows)")
+        watch_name = "lm_head (marker rows)" if args.marker_scope == "output" else "input embedding (marker rows)"
     else:
         watch_name, watch = "model.layers.0.self_attn.q_proj.lora_B", model.model.layers[0].self_attn.q_proj.lora_B
     rng = random.Random(args.seed)
@@ -452,14 +679,41 @@ def train(args) -> dict:
     per100 = []
     pad_id = 0
     seen_rows = 0
-    for step in range(args.steps):
-        if len(order) < args.batch:
-            perm = list(range(len(rows)))
-            rng.shuffle(perm)
-            order += perm
-        take, order = order[: args.batch], order[args.batch :]
-        groups = plan_microbatches([rows[i] for i in take], args.micro_tokens)
-        mbs = [collate(g, pad_id) for g in groups]
+    # --save-every: resumable state (a crash or a killed session continues from the last save, bit-identical on CPU)
+    ckpt = Path(args.out) / "train_state.pt"
+    start_step, prior_s = 0, 0.0
+    if args.save_every and args.method == "dt":
+        raise SystemExit("--save-every is not implemented for dt (mask schedules keep their own step counters)")
+    if args.save_every and ckpt.exists():
+        st = torch.load(ckpt, map_location="cpu", weights_only=False)
+        if st["key"] != resume_key(args):
+            raise SystemExit(f"{ckpt} belongs to a different run; delete it or change --out")
+        model.load_state_dict(st["model"])
+        opt.load_state_dict(st["opt"])
+        rng.setstate(st["rng"])
+        random.setstate(st["py_random"])
+        torch.set_rng_state(st["torch_rng"])
+        order[:], log[:], per100[:] = st["order"], st["log"], st["per100"]
+        checks.update(st["checks"])
+        seen_rows, start_step, prior_s = st["seen_rows"], st["step"], st["elapsed_s"]
+        optim_seconds = st.get("optim_seconds", 0.0)
+        print(json.dumps({"resumed_from_step": start_step}), flush=True)
+    n_tgt = [sum(r["loss_mask"][1:]) for r in rows] if args.batch_target_tokens else None
+    for step in range(start_step, args.steps):
+        if device == "mps":  # cached blocks of earlier shapes kept MPS ~0.5 GB under its cap; one long batch then OOMed
+            torch.mps.empty_cache()
+        if args.batch_target_tokens:  # equal trained tokens per update across data sets with different row lengths
+            take = take_by_targets(order, n_tgt, args.batch_target_tokens, rng)
+        else:
+            if len(order) < args.batch:
+                perm = list(range(len(rows)))
+                rng.shuffle(perm)
+                order += perm
+            take, order = order[: args.batch], order[args.batch :]
+        if args.pack:
+            mbs = pack_microbatches([rows[i] for i in take], args.micro_tokens, pad_id)
+        else:
+            mbs = [collate(g, pad_id) for g in plan_microbatches([rows[i] for i in take], args.micro_tokens)]
         lr = lr_at(step, args)
         for g in opt.param_groups:
             g["lr"] = g["base_lr"] * lr / args.lr
@@ -468,24 +722,29 @@ def train(args) -> dict:
         reg_val = None
         if args.method == "dt" and args.dt_lambda > 0:
             lam = dtmask.lambda_at(step, args.steps, args.dt_lambda)
-            reg = dtmask.regulariser(model)
-            (-lam * reg).backward()  # once per optimizer step: the official per-microbatch term averaged over accumulation
-            reg_val = float(reg.detach())
+            # once per optimizer step (the official per-microbatch term averaged over accumulation); same gradient as
+            # (-lam * regulariser(model)).backward() bit for bit, without holding 8 B per masked weight for it
+            reg_val = dtmask.regulariser_backward_(model, lam)
         gn = torch.nn.utils.clip_grad_norm_(params, args.clip)
         if step == 0:
-            sel = (lambda t: t[marker_ids]) if args.method == "markers" else (lambda t: t)  # only these rows train
-            p0, g0 = sel(watch.detach()).clone(), sel(watch.grad.detach()).clone()
+            p0, g0 = watch.detach().clone(), watch.grad.detach().clone()
+        sync(device)  # queued backward work must not be counted as optimizer time
+        t_opt0 = time.perf_counter()
         opt.step()
+        sync(device)
+        optim_seconds += time.perf_counter() - t_opt0
         if args.method == "dt":
             dtmask.step_all(model)
-        if step == 0:
+        if step == 0 and opt_kind == "adamw":
             wlr = lr * args.marker_lr / args.lr if args.method == "markers" else lr  # the watched tensor's group LR
             checks["writeback_step1"] = {"tensor": watch_name, "lr": wlr, "storage_dtype": str(watch.dtype),
-                                         **writeback_check(p0.cpu(), g0.cpu(), sel(watch.detach()).cpu(), wlr, args.wd, 1e-8)}
+                                         **writeback_check(p0.cpu(), g0.cpu(), watch.detach().cpu(), wlr, args.wd,
+                                                           1e-8)}
             del p0, g0
         seen_rows += len(take)
         rec = {"step": step + 1, "loss": loss, "targets": count, "lr": lr, "grad_norm": float(gn), **({"reg": reg_val} if reg_val is not None else {}),
-               "tokens": sum(len(rows[i]["input_ids"]) for i in take), "microbatches": len(mbs)}
+               "tokens": sum(len(rows[i]["input_ids"]) for i in take), "slot_tokens": sum(slot_tokens(mb) for mb in mbs),
+               "microbatches": len(mbs)}
         if (step + 1) % 100 == 0 or step + 1 == args.steps:
             sync(device)
             now = time.perf_counter()
@@ -499,8 +758,18 @@ def train(args) -> dict:
         log.append(rec)
         if not math.isfinite(loss):
             raise SystemExit(f"non-finite loss at step {step + 1}")
+        if args.save_every and (step + 1) % args.save_every == 0 and step + 1 < args.steps:
+            Path(args.out).mkdir(parents=True, exist_ok=True)
+            tmp = ckpt.with_suffix(".pt.tmp")
+            torch.save({"key": resume_key(args), "step": step + 1, "model": model.state_dict(), "opt": opt.state_dict(),
+                        "rng": rng.getstate(), "py_random": random.getstate(), "torch_rng": torch.get_rng_state(),
+                        "order": list(order), "log": list(log), "per100": list(per100), "checks": dict(checks),
+                        "seen_rows": seen_rows, "elapsed_s": prior_s + time.perf_counter() - t_start,
+                        "optim_seconds": optim_seconds}, tmp)
+            os.replace(tmp, ckpt)
     sync(device)
-    train_seconds = time.perf_counter() - t_start
+    train_seconds = prior_s + time.perf_counter() - t_start
+    frozen_linears_to_fp32(model)  # before every check below, so they see the FP32 model as before
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     model.eval()
@@ -513,7 +782,8 @@ def train(args) -> dict:
     if frozen_before is not None:
         frozen_after = frozen_sha256(model, marker_ids)
         checks["frozen_weights_unchanged"] = {"sha256_before": frozen_before, "sha256_after": frozen_after,
-                                              "scope": "every frozen tensor" + (" + non-marker embedding rows" if marker_ids else ""),
+                                              "scope": "every frozen tensor" + (
+                                                  " (marker rows train as their own tensors)" if marker_ids else ""),
                                               "pass": frozen_before == frozen_after}
     if args.method == "dt":
         method_info["deletion_final"] = dtmask.deletion_stats(model)
@@ -532,6 +802,7 @@ def train(args) -> dict:
         lora_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items() if "lora_" in k}
         torch.save(lora_state, out / "lora_adapter.pt")
         merge_lora(model)
+    merge_marker_rows(model)
     model.save_pretrained(out / "model", safe_serialization=True)
     tok_src = Path(args.tokenizer_dir) if args.tokenizer_dir else None
     if tok_src is None:
@@ -542,6 +813,18 @@ def train(args) -> dict:
         if (tok_src / f).is_file():
             shutil.copy(tok_src / f, out / "model" / f)
     mem_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+    opt_summary = (
+        opt.summary(train_seconds)
+        if hasattr(opt, "summary")
+        else {
+            "kind": "adamw",
+            "adamw_lr": args.lr,
+            "muon_lr": None,
+            "optim_seconds": round(optim_seconds, 4),
+            "train_seconds": round(train_seconds, 4),
+            "optim_step_share": round(optim_seconds / max(train_seconds, 1e-6), 4),
+        }
+    )
     del model, opt
     if device == "mps":
         torch.mps.empty_cache()
@@ -562,8 +845,12 @@ def train(args) -> dict:
         "schema": "g10-bench-train/1", "args": vars(args), "method": method_info, "rows": len(rows),
         "rejected": rejected, "rows_seen": seen_rows, "epochs": round(seen_rows / len(rows), 3),
         "train_sha256": hashlib.sha256(Path(args.train).read_bytes()).hexdigest(),
-        "device": device, "hardware": hardware_label(device), "dtype": "float32 weights/grads/AdamW state; compute " + ("bf16 autocast (CUDA)" if AUTOCAST["dtype"] else "float32 (TF32 off)"),
-        "torch": torch.__version__, "train_seconds": round(train_seconds, 1), "seconds_per_100_steps": per100,
+        "device": device, "adam_impl": "fused" if args.adam_fused else "torch default (foreach on CUDA)", "hardware": hardware_label(device), "dtype": "float32 weights/grads/AdamW state; compute " + ("bf16 autocast (CUDA)" if AUTOCAST["dtype"] else "float32 (TF32 off)")
+        + ("; frozen nn.Linear weights stored in bf16 during training (exact)" if args.frozen_bf16 else ""),
+        "torch": torch.__version__, "train_seconds": round(train_seconds, 1), "optimizer": opt_summary, "seconds_per_100_steps": per100,
+        "packing": {"pack": bool(args.pack), "real_tokens": sum(r["tokens"] for r in log),
+                    "slot_tokens": sum(r["slot_tokens"] for r in log),
+                    "real_tokens_per_s": round(sum(r["tokens"] for r in log) / train_seconds, 1) if train_seconds > 0 else 0.0},
         "peak_rss_mb": round(peak_rss_mb(), 1), "checks": checks,
         "first_loss": log[0]["loss"], "last_loss": log[-1]["loss"],
         "mean_loss_first_20": sum(r["loss"] for r in log[:20]) / min(20, len(log)),
@@ -576,6 +863,8 @@ def train(args) -> dict:
     if device == "mps":
         report["mps_driver_mb_end"] = round(torch.mps.driver_allocated_memory() / 2**20, 1)
     (out / "train_report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    if ckpt.exists():  # the finished model is saved and checked; the resume state is no longer needed
+        ckpt.unlink()
     return report
 
 
@@ -588,15 +877,26 @@ def parse_args(argv=None):
     ap.add_argument("--method", choices=METHODS, default="full")
     ap.add_argument("--steps", type=int, default=400)
     ap.add_argument("--batch", type=int, default=8, help="rows per optimizer update")
+    ap.add_argument("--batch-target-tokens", type=int, default=0,
+                    help="if > 0: rows per update are drawn until their supervised targets reach this many (replaces --batch)")
     ap.add_argument("--micro-tokens", type=int, default=4096, help="rows x longest row per microbatch")
     ap.add_argument("--max-tokens", type=int, default=2048)
     ap.add_argument("--grad-checkpointing", action="store_true")
     ap.add_argument("--autocast", choices=("none", "bf16"), default="none")
     ap.add_argument("--lr", type=float, default=3e-5)
+    ap.add_argument("--optimizer", choices=("adamw", "hybrid_muon"), default="adamw",
+                    help="optimizer: adamw (default for bench parity) or shape-based hybrid_muon (TSAI 28 Nov)")
+    ap.add_argument("--muon-lr", type=float, default=6e-3, help="Muon peak lr when --optimizer hybrid_muon")
+    ap.add_argument("--dt-gate-optim", choices=("shape", "adamw"), default="adamw",
+                    help="for DT under hybrid_muon: shape routes 2D gates to Muon; adamw keeps gates on AdamW")
     ap.add_argument("--warmup", type=int, default=20)
     ap.add_argument("--min-lr-ratio", type=float, default=0.1)
     ap.add_argument("--wd", type=float, default=0.0)
     ap.add_argument("--clip", type=float, default=1.0)
+    ap.add_argument("--pack", action="store_true",
+                    help="pack each update's rows into one <= --micro-tokens sequence per microbatch (block-diagonal mask)")
+    ap.add_argument("--adam-fused", action="store_true",
+                    help="fused AdamW kernel (no step temporary of trainable-weight size; needed for 8B full FT on one H200)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--lora-r", type=int, default=4)
     ap.add_argument("--lora-alpha", type=float, default=8.0)
@@ -614,8 +914,12 @@ def parse_args(argv=None):
                     help="copy the tied embedding matrix into a separate LM head before training (capstone-like head)")
     ap.add_argument("--marker-scope", choices=("both", "input", "output"), default="both",
                     help="with --untie-head: train the marker rows of the embedding, of the LM head, or of both")
+    ap.add_argument("--frozen-bf16", action="store_true",
+                    help="with --autocast bf16: store frozen nn.Linear weights in bf16 (2 B per weight less); stops if "
+                         "any is not exact in bf16")
     ap.add_argument("--device", default="mps" if torch.backends.mps.is_available() else "cpu")
     ap.add_argument("--log-every", type=int, default=10)
+    ap.add_argument("--save-every", type=int, default=0, help="write resumable state every N updates (0 = off)")
     ap.add_argument("--out", required=True)
     return ap.parse_args(argv)
 

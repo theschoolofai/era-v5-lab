@@ -4,9 +4,11 @@ In simple words: the restore test proves a restore is exact; this script times i
 
   tiny   runs jobs/restore_test/restore_test.py several times (Team 05's tiny MoE, 1 and 2 CPU processes, or
          1 GPU) and reads rank 0's `restore.done` event: the time of each phase of the real restore.
-  sweep  saves a SYNTHETIC model (8 square linear layers + AdamW state, so the state is 3 times the weights) at
-         several sizes, then times `Checkpointer.restore()` from a cold node-local folder. The sizes say how
+  sweep  saves a SYNTHETIC model (8 square linear layers + optimizer state) at several sizes, then times `Checkpointer.restore()` from a cold node-local folder. The sizes say how
          restore time grows with checkpoint size. They are not the size of any real model.
+
+--optim picks the optimizer for both parts: muon (the default, as in the main run: Muon on matrices + AdamW on 1D
+parameters, so the state is about 2 times the weights) or adamw (state 3 times the weights, the week-3 numbers).
 
 Both write only the JSON file named by --out. The checkpoints live in a temporary folder that is deleted
 before the script exits, so the returned folder stays far below the 50 MB limit.
@@ -50,7 +52,7 @@ def folder_bytes(path) -> int:
     return sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(path) for f in fs)
 
 
-def tiny(reps: int, device: str) -> dict:
+def tiny(reps: int, device: str, optim: str) -> dict:
     """Run the real restore test `reps` times per process count; read rank 0's restore.done."""
     out = {}
     env = dict(os.environ)
@@ -63,7 +65,7 @@ def tiny(reps: int, device: str) -> dict:
             with tempfile.TemporaryDirectory() as tmp:
                 t = time.perf_counter()
                 r = subprocess.run([sys.executable, str(ROOT / "jobs" / "restore_test" / "restore_test.py"),
-                                    "--nproc", str(nproc), "--device", device, "--out", tmp],
+                                    "--nproc", str(nproc), "--device", device, "--optim", optim, "--out", tmp],
                                    capture_output=True, text=True, env=env)
                 walls.append(time.perf_counter() - t)
                 if r.returncode != 0 or "PASS" not in r.stdout:
@@ -78,8 +80,9 @@ def tiny(reps: int, device: str) -> dict:
     return out
 
 
-def sweep(widths, reps: int, device: str) -> dict:
+def sweep(widths, reps: int, device: str, optim: str) -> dict:
     from ckpt.ckpt import Checkpointer
+    from trainer.train import build_optim
     from trainer.tiny import SyntheticLoader
     dev = torch.device(device)
     torch.set_num_threads(1)
@@ -96,10 +99,11 @@ def sweep(widths, reps: int, device: str) -> dict:
         def build():
             torch.manual_seed(0)
             m = nn.Sequential(*[nn.Linear(width, width) for _ in range(LAYERS)]).to(dev)
-            o = torch.optim.AdamW(m.parameters(), lr=1e-3)
+            opts = build_optim(m, optim, lr=1e-3, muon_lr=6e-3)
             m(x).sum().backward()
-            o.step()                                     # AdamW creates its moments on the first step
-            return m, o
+            for o in opts:
+                o.step()                                 # the optimizers create their state on the first step
+            return m, opts[0] if len(opts) == 1 else tuple(opts)
 
         with tempfile.TemporaryDirectory() as tmp:       # deleted on exit: only the JSON is returned
             m, o = build()
@@ -134,21 +138,22 @@ def main() -> int:
     ap.add_argument("--device", default="cpu", choices=("cpu", "cuda"))
     ap.add_argument("--reps", type=int, default=9, help="repetitions per setting (default 9)")
     ap.add_argument("--widths", default="512,1024,2048,4096",
-                    help="sweep: layer widths; checkpoint = 8*w*w params * 3 (weights + 2 AdamW moments) * 4 bytes")
+                    help="sweep: layer widths; checkpoint = 8*w*w params * (2 muon, 3 adamw) * 4 bytes")
+    ap.add_argument("--optim", default="muon", choices=("muon", "adamw"), help="optimizer for both parts")
     ap.add_argument("--note", default="", help="free text for the machine, e.g. 'Apple M5, 10 cores, 16 GB'")
     ap.add_argument("--out", default=str(HERE / "out" / "restore_time.json"), help="the only file written")
     a = ap.parse_args()
     parts = set(a.parts.split(","))
     if a.device == "cuda" and not torch.cuda.is_available():
         raise SystemExit("--device cuda, but no GPU is visible")
-    r = {"schema": "restore-time/1", "device": a.device, "reps": a.reps, "note": a.note,
+    r = {"schema": "restore-time/1", "device": a.device, "optim": a.optim, "reps": a.reps, "note": a.note,
          "python": platform.python_version(), "torch": torch.__version__, "platform": platform.platform(),
          "gpu": torch.cuda.get_device_name(0) if a.device == "cuda" else None,
          "store": "local folder, warm page cache"}
     if "tiny" in parts:
-        r["tiny_moe"] = tiny(a.reps, a.device)
+        r["tiny_moe"] = tiny(a.reps, a.device, a.optim)
     if "sweep" in parts:
-        r["sweep"] = sweep([int(w) for w in a.widths.split(",")], a.reps, a.device)
+        r["sweep"] = sweep([int(w) for w in a.widths.split(",")], a.reps, a.device, a.optim)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     with open(a.out, "w") as f:
         json.dump(r, f, indent=1)

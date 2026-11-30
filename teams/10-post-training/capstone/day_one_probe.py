@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -84,7 +85,32 @@ def check_pins(run_folder: Path, tokenizer: Path, table: Path) -> dict:
     return {"checks": checks, "not_recorded": [k for k, c in checks.items() if c["match"] is None]}
 
 
-def run_sft_arm(out: Path, arm: str, cmd: list[str], timeout: float | None = None) -> dict:
+CANARY_FILES = ("model.safetensors", "dt_keep_masks.bin", "dt_keep_masks.bin.json")
+
+
+def copy_canary_state(arm_out: Path, dest: Path) -> dict:
+    """Copy the three files a DT canary reads (the arm's weights and its two mask files) into `dest`, write SHA256SUMS
+    there ("<sha256>  <file>" lines) and return {"dir", "sha256": {file: sha256}}. Raises when a file is missing."""
+    import hashlib  # noqa: PLC0415
+    import shutil  # noqa: PLC0415
+    missing = [n for n in CANARY_FILES if not (arm_out / n).is_file()]
+    if missing:
+        raise RuntimeError(f"keep-canary-state: the arm wrote no {missing} (the method must write DT mask files)")
+    dest.mkdir(parents=True, exist_ok=True)
+    sums = {}
+    for n in CANARY_FILES:
+        shutil.copyfile(arm_out / n, dest / n)
+        h = hashlib.sha256()
+        with (dest / n).open("rb") as f:  # hashed in 1 MiB chunks: the weights file is about 1 GB on the real model
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        sums[n] = h.hexdigest()
+    (dest / "SHA256SUMS").write_text("".join(f"{v}  {k}\n" for k, v in sums.items()))
+    return {"dir": str(dest), "sha256": sums}
+
+
+def run_sft_arm(out: Path, arm: str, cmd: list[str], timeout: float | None = None,
+                canary_dest: Path | None = None) -> dict:
     """Keep reports but remove model text/weights even when an arm fails. `timeout` (seconds): the arm's process is
     killed at that point and the arm fails with a deadline message (weights and generations are still removed)."""
     arm_out = out / f"sft_{arm}"
@@ -98,7 +124,10 @@ def run_sft_arm(out: Path, arm: str, cmd: list[str], timeout: float | None = Non
         rep = json.loads((arm_out / "sft_report.json").read_text())
         keep = ("method", "train_seconds", "stopped_early", "mask_checks", "writeback_step1",
                 "frozen_weights_unchanged", "reload_parity", "first_loss", "last_loss")
-        return {**{k: rep.get(k) for k in keep}, "before": rep["before"], "after": rep["after"]}
+        kept = {"kept_weights": rep["kept_weights"]} if rep.get("kept_weights") else {}  # only when --keep-weights-dir was given
+        if canary_dest is not None:  # default off: the kept arm's weights and DT masks are copied before the finally clause deletes them
+            kept["kept_canary_state"] = copy_canary_state(arm_out, canary_dest)
+        return {**{k: rep.get(k) for k in keep}, "before": rep["before"], "after": rep["after"], **kept}
     finally:
         # A process-level kill still requires the job runner's cleanup; finally covers ordinary failures.
         (arm_out / "generations.jsonl").unlink(missing_ok=True)
@@ -108,6 +137,12 @@ def run_sft_arm(out: Path, arm: str, cmd: list[str], timeout: float | None = Non
 def finish(out: Path, results: dict) -> int:
     failed = [name for name, result in results.items() if not result["ok"]]
     summary = {"ok": not failed, "steps": len(results), "failed_steps": failed}
+    kept = {n: r["kept_weights"] for n, r in results.items() if r.get("kept_weights")}
+    if kept:  # only when --keep-weights-dir was given: where the run folder is, its manifest sha256 and the saved step
+        summary["kept_weights"] = kept
+    canary = {n: r["kept_canary_state"] for n, r in results.items() if r.get("kept_canary_state")}
+    if canary:  # only when --keep-canary-state-dir was given
+        summary["kept_canary_state"] = canary
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
     print(json.dumps(summary), flush=True)
     return int(bool(failed))
@@ -129,6 +164,11 @@ def rl_screen_bundle(bundle, tasks: Path, ids: Path, k: int, max_new: int, devic
     spec = importlib.util.spec_from_file_location("g10_stdio_check", TEAM10 / "rl-data" / "stdio_check.py")
     sc = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(sc)
+    # two sft_g5 processes (one per GPU) share a machine: each needs its own sandbox uid slice, because a uid's
+    # cleanup kills every process of that uid (GPU 0 -> 61000+1000, GPU 1 -> 62000+1000)
+    gpu = os.environ.get("CUDA_VISIBLE_DEVICES", "")
+    if gpu.isdigit() and int(gpu) < 4:
+        sc.set_uid_range(61000 + 1000 * int(gpu), 1000)
     kv = bundle.kv_cache
     bundle.kv_cache = True
     codec = bundle.codec()
@@ -199,11 +239,16 @@ def main() -> int:
     ap.add_argument("--probe-max-new", type=int, default=128)
     ap.add_argument("--no-git", action="store_true")
     ap.add_argument("--origin", default="g10_rehearsal", choices=("g10_rehearsal", "g5_delivery"))
+    ap.add_argument("--probe-file", type=Path, help="json {ids, expected_mean_nll[, atol]} for the delivered weights "
+                    "(capstone/make_probe_file.py); required with --origin g5_delivery")
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
     if not (a.sft_eval or a.sft_dolly):
         ap.error("give --sft-eval or --sft-dolly")
+    if a.origin == "g5_delivery" and a.probe_file is None:
+        ap.error("--origin g5_delivery needs --probe-file: team5_adapter refuses a delivered run folder without "
+                 "probe.ids and probe.expected_mean_nll (make one with capstone/make_probe_file.py)")
     out = a.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     try:
@@ -216,9 +261,9 @@ def run(a, out: Path) -> int:
     results = {"pins": step(out, "pins", lambda: check_pins(a.run_folder, a.tokenizer, a.byte_table))}
     if not results["pins"]["ok"]:
         return finish(out, results)  # wrong tokenizer or table: no model work, no rows built
-    from make_adapter_config import write_config  # noqa: PLC0415
+    from make_adapter_config import load_probe, write_config  # noqa: PLC0415
     cfg = write_config(out / "adapter.yaml", a.g5_root, a.run_folder, a.tokenizer, a.byte_table, TEAM10, a.origin,
-                       not a.no_git)
+                       not a.no_git, **({"probe": load_probe(a.probe_file)} if a.probe_file else {}))
     py = sys.executable
 
     def record(name, fn):

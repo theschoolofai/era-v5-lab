@@ -33,4 +33,170 @@
 #   wrong: [a + b]
 #
 # Empty on purpose until people on the team write the templates.
-[]
+
+- id: ta_appalam_sub
+  author: ranjani-cse
+  team2_reviewer: "truesrini"
+  eligibility: train
+  language: ta
+  script: Taml
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    ஒரு கடையில் {a} அப்பளங்கள் இருந்தன. ஒரு வாடிக்கையாளர் {b} அப்பளங்களை வாங்கினார்.
+    கடையில் இப்பொழுது மீதம் எத்தனை அப்பளங்கள் உள்ளன? உங்கள் இறுதி விடையை இலக்கங்களில் மட்டும் <answer>எண்</answer> வடிவில் எழுதுங்கள்.
+  params:
+    a: {int: [20, 90]}
+    b: {int: [1, 19]}
+  require: [a > b]
+  answer: a - b
+  wrong: [a + b]
+
+- id: ta_pen_mult
+  author: ranjani-cse
+  team2_reviewer: "truesrini"
+  eligibility: train
+  language: ta
+  script: Taml
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    ஒரு பேனாவின் விலை {a} ரூபாய். ஒருவர் {b} பேனாக்களை வாங்கினால், அவர் மொத்தம் எத்தனை ரூபாய் கொடுக்க வேண்டும்?
+    உங்கள் இறுதி விடையை இலக்கங்களில் மட்டும் <answer>எண்</answer> வடிவில் எழுதுங்கள்.
+  params:
+    a: {int: [10, 40]}
+    b: {int: [3, 9]}
+  answer: a * b
+  wrong: [a + b]
+
+- id: hi_f1_left                     # F1: one subtraction
+  author: gmrammohan15
+  team2_reviewer: riteshverma
+  eligibility: train
+  language: hi
+  script: Deva
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    {person} के पास {a} टिकट थे। उसने {b} टिकट दिए। अब उसके पास कितने टिकट बचे हैं?
+    अंतिम उत्तर लिखिए, <answer>संख्या</answer> में
+  params:
+    a: {int: [20, 90]}
+    b: {int: [2, 19]}
+    person: {pick: [राम , श्याम, गोपाल, हरि]}
+  require: [a > b]
+  answer: a - b
+  wrong: [a + b, a - b - 1]          # added instead of subtracting; off by one
+
+- id: hi_f1_change                   # F1/F6: two steps with rupees (buy, then change from a note)
+  author: gmrammohan15
+  team2_reviewer: "riteshverma"
+  eligibility: train
+  language: hi
+  script: Deva
+  answer_type: integer
+  difficulty: medium
+  prompt: |
+    {person} ने {p} रुपये प्रति वस्तु के भाव से {x} वस्तुएँ खरीदीं। उसने {note} रुपये का नोट दिया। उसे कितने रुपये वापस मिलेंगे?
+    अंतिम उत्तर लिखिए, <answer>संख्या</answer> में
+  params:
+    x: {int: [2, 9]}
+    p: {int: [5, 45]}
+    note: {pick: [100, 200, 500]}
+    person: {pick: [राम , श्याम, गोपाल, हरि]}
+  derive:
+    cost: x * p
+  require: [note > cost]
+  answer: note - cost
+  wrong: [cost, note - x - p]        # gave the cost, not the change; added the price once instead of multiplying
+
+- id: hi_f6_minutes                  # F6: hours and minutes to minutes
+  author: gmrammohan15
+  team2_reviewer: "riteshverma"
+  eligibility: train
+  language: hi
+  script: Deva
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    राम ने {h} घंटे {m} मिनट की ट्रेन यात्रा की। उसकी यात्रा कितने मिनट की थी?
+    अंतिम उत्तर लिखिए, <answer>संख्या</answer> में
+  params:
+    h: {int: [1, 6]}
+    m: {int: [5, 55]}
+  answer: h * 60 + m
+  wrong: [h * 100 + m, h + m]        # treated an hour as 100 minutes; just added the two numbers
+
+- id: hi_f3_weekday                  # F3: weekday n days from today (text answer)
+  author: gmrammohan15
+  team2_reviewer: "riteshverma"
+  eligibility: train
+  language: hi
+  script: Deva
+  answer_type: text
+  difficulty: easy
+  prompt: |
+    आज {today} है। आज से {n} दिन बाद कौन-सा दिन होगा?
+    केवल दिन का नाम लिखिए, <answer>दिन का नाम</answer> में
+  params:
+    start: {int: [0, 6]}
+    n: {int: [2, 45]}
+  lists:
+    days: [सोमवार , मंगलवार , बुधवार , गुरुवार , शुक्रवार , शनिवार , रविवार ]
+  derive:
+    today: days[start]
+    target: days[(start + n) % 7]
+  require: [n % 7 != 0]
+  answer: target
+  wrong: ["days[(start + n + 1) % 7]", "days[(start + n - 1) % 7]"]   # off by one day either way
+
+- id: hi_f2_words_to_digits
+  author: riyaagrahari
+  team2_reviewer: riteshverma
+  eligibility: train
+  language: hi
+  script: Deva
+  answer_type: integer
+  difficulty: medium
+  # Number words 1-99: standard Hindi number names (list as at nith.ac.in/library/hindi/hindi_count.php), checked by riyaagrahari.
+  prompt: |
+    {words} को अंकों में लिखिए।
+    अपना उत्तर केवल अंकों में दें और उसे इस प्रारूप में लिखें: <answer>संख्या</answer>
+  params:
+    L: {int: [1, 99]}
+    T: {int: [0, 99]}
+    H: {int: [0, 9]}
+    U: {int: [0, 99]}
+  lists:
+    # Spelling: सत्ता- for 27/57/87/97, chandrabindu kept in पाँच (riyaagrahari, review of #932).
+    # w[0] (शून्य) is never shown: L is at least 1, and a zero thousand, hundred or last part is left out of the words.
+    w: [शून्य, एक, दो, तीन, चार, पाँच, छह, सात, आठ, नौ, दस, ग्यारह, बारह, तेरह, चौदह, पंद्रह, सोलह, सत्रह, अठारह, उन्नीस, बीस, इक्कीस, बाईस, तेईस, चौबीस, पच्चीस, छब्बीस, सत्ताईस, अट्ठाईस, उनतीस, तीस, इकतीस, बत्तीस, तैंतीस, चौंतीस, पैंतीस, छत्तीस, सैंतीस, अड़तीस, उनतालीस, चालीस, इकतालीस, बयालीस, तैंतालीस, चौवालीस, पैंतालीस, छियालीस, सैंतालीस, अड़तालीस, उनचास, पचास, इक्यावन, बावन, तिरेपन, चौवन, पचपन, छप्पन, सत्तावन, अट्ठावन, उनसठ, साठ, इकसठ, बासठ, तिरसठ, चौंसठ, पैंसठ, छियासठ, सड़सठ, अड़सठ, उनहत्तर, सत्तर, इकहत्तर, बहत्तर, तिहत्तर, चौहत्तर, पचहत्तर, छिहत्तर, सतहत्तर, अठहत्तर, उनासी, अस्सी, इक्यासी, बयासी, तिरासी, चौरासी, पचासी, छियासी, सत्तासी, अट्ठासी, नवासी, नब्बे, इक्यानवे, बानवे, तिरानवे, चौरानवे, पचानवे, छियानवे, सत्तानवे, अट्ठानवे, निन्यानवे]
+  derive:
+    n: L * 100000 + T * 1000 + H * 100 + U
+    words: w[L] + ' लाख' + ((' ' + w[T] + ' हज़ार') if T > 0 else '') + ((' ' + w[H] + ' सौ') if H > 0 else '') + ((' ' + w[U]) if U > 0 else '')
+  answer: n
+  wrong: [L * 10000 + T * 1000 + H * 100 + U, n - 100 if H > 0 else n - 1]   # lakh place shifted; hundreds dropped (last digit off by one when H = 0)
+
+- id: hi_f4_compare_choice           # F4: compare two numbers written in Devanagari digits
+  author: riyaagrahari
+  team2_reviewer: ""
+  eligibility: eval
+  language: hi
+  script: Deva
+  answer_type: choice
+  difficulty: easy
+  prompt: |
+    इनमें से कौन-सी संख्या बड़ी है?
+    क) {da}
+    ख) {db}
+    अपना उत्तर केवल सही विकल्प के अक्षर में दें और उसे इस प्रारूप में लिखें: <answer>अक्षर</answer>
+  params:
+    a: {int: [100, 999]}
+    b: {int: [100, 999]}
+  derive:
+    da: digits(a, 'Deva')
+    db: digits(b, 'Deva')
+  require: [a != b, a // 100 == b // 100]   # same hundreds digit, so the reader must compare the last two digits
+  choices: [क, ख]
+  answer: "'क' if a > b else 'ख'"
+  wrong: ["'ख' if a > b else 'क'"]

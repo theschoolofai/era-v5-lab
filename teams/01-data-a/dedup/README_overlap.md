@@ -38,7 +38,7 @@ folders must exist. An empty split folder is allowed; the summary reports actual
 one science, 22 Indic, and three code-adjacent packs. Missing or unexpected packs fail before pair scoring.
 This checks pack presence, not that every expected part is present: the returned part inventory must also be reviewed.
 For a different approved population, update this list explicitly; `[]` disables the inventory check without filtering inputs.
-Input checksum verification remains deferred. Raw sample-v0 hashes do not describe cleaned Parquet bytes.
+The summary records the SHA-256 of every cleaned input part. Raw sample-v0 hashes do not describe cleaned Parquet bytes.
 
 A document occurrence is identified by its run-local matrix row and `(pack, split, part, row_in_part)`.
 `doc_id` is carried through unchanged. Display IDs `<pack_id>-<doc_id>` may repeat and are never used to collapse
@@ -96,7 +96,9 @@ not the share removed after retaining one survivor. A singleton source with no m
 
 ## Outputs
 
-All files are written to `out/overlap/`; the total, including the summary, must fit the job's 50 MiB cap.
+All files are written to `out/overlap/`. `overlap_pairs.csv`, `overlap_matrix.npz` and `overlap_docs.parquet` stay
+in TSAI's job storage: the summary records their size and SHA-256 with `"returned": false`. They grow with the
+corpus. The other files and the summary are returned to the repository and must fit the job's 50 MiB cap.
 
 | File | Contents |
 |---|---|
@@ -129,7 +131,7 @@ Paths in the JSON config are relative to the repository root. Unknown keys fail.
 | `k` | Words per raw shingle; fixed at 5 for this design | 5 |
 | `block` | Positive document rows per sparse multiplication block | 256 |
 | `top` | Number of diagnostic pairs printed | 20 |
-| `max_output_mb` | Total output cap, above 0 and at most 50 MiB | 50 |
+| `max_output_mb` | Cap on the returned outputs and the summary (not the three job-storage files), above 0 and at most 50 MiB | 50 |
 
 The TSAI job uses `overlap.json` for all 38 cleaned packs. `overlap_local.json` retains the five-pack local run's
 input path and inventory, independently of the TSAI job config.

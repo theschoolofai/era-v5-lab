@@ -20,6 +20,12 @@ What differs from the Hugging Face bench, because the model differs
 - LoRA targets are G5's child names (q, k, v, o, gate, up, down: attention and every routed and shared expert).
 - DT targets are `dt/mask.py` `g5_*` sets (anchored names; the Hugging Face `gate_proj` substring finds nothing here).
 - The saved model is a G5 state dict (safetensors), reloaded into a fresh LanguageModel for the parity check.
+- Router weights stay frozen in every method, `full` included (G10's frozen-router recipe, rl-loop/router.py), so full,
+  LoRA and DT compare on the same footing. `--train-router` (full only) is the explicit opt-in to train them; the router
+  checksum is checked after training either way, and the frozen-weight SHA-256 covers `full` whenever routers are frozen.
+- `--log-routing` (default off) records each layer's routing on the first `--routing-rows` eval rows before and after
+  training through rl-loop/routing.py's MoE pre-hook (G5 calls its router weight functionally, so a hook on `.router`
+  never fires) and reports set_flip / soft_tv / load_tv per layer.
 
 Every result from a G10 rehearsal checkpoint is mechanics and relative comparison at small width, never a quality claim.
 """
@@ -34,10 +40,12 @@ import math
 import random
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import torch
 import torch.nn as nn
+from torch import no_grad
 
 HERE = Path(__file__).resolve().parent
 TEAM10 = HERE.parent
@@ -59,6 +67,7 @@ bench = _load("g10_bench_train_for_g5", TEAM10 / "sft" / "bench" / "train.py")
 dtmask = bench.dtmask
 probe = bench.probe
 render = _load("g10_render_for_g5_sft", TEAM10 / "chat-format" / "render.py")
+gen_diag = _load("g10_bench_gen_diagnostics", TEAM10 / "sft" / "bench" / "gen_diagnostics.py")
 launch = _load("g10_capstone_launch", HERE / "g5_launch.py")
 MARKER_NAMES = ("im_start", "tool_call", "tool_result", "im_end", "endoftext", "think", "think_end",
                 "tool_call_end", "tool_result_end")
@@ -111,9 +120,14 @@ class G5ForBench(nn.Module):
 
 def apply_method(lm: nn.Module, method: str, args) -> dict:
     if method == "full":
+        import router as g10_router  # noqa: PLC0415  rl-loop/router.py
+        train_router = bool(getattr(args, "train_router", False))
         for p in lm.parameters():
             p.requires_grad_(True)
-        return {"method": "full", "trainable": sum(p.numel() for p in lm.parameters())}
+        # the adapter froze the routers; full FT keeps them frozen unless --train-router asks (raises on no router)
+        frozen = [] if train_router else g10_router.freeze_router(lm)
+        return {"method": "full", "train_router": train_router, "frozen_router_params": frozen,
+                "trainable": sum(p.numel() for p in lm.parameters() if p.requires_grad)}
     if method == "markers":
         for p in lm.parameters():
             p.requires_grad_(False)
@@ -124,8 +138,8 @@ def apply_method(lm: nn.Module, method: str, args) -> dict:
         gen = torch.Generator().manual_seed(args.seed)
         wrapped = []
         for name, module in list(lm.named_modules()):
-            if name.endswith(".router") or name == "head":
-                continue
+            if name.endswith(".router") or name == "head" or name.startswith("head."):
+                continue  # the output head (dense or KE2/KAS, with any inner Linears) is never LoRA-wrapped
             for child_name, child in list(module.named_children()):
                 if child_name in G5_LORA_TARGETS and isinstance(child, nn.Linear):
                     setattr(module, child_name, bench.LoRALinear(child, args.lora_r, args.lora_alpha, gen))
@@ -141,9 +155,49 @@ def apply_method(lm: nn.Module, method: str, args) -> dict:
     raise ValueError(method)
 
 
+@contextmanager  # decorator without a dot: pr-guard reads '+@a.b' as an email
+def block_recompute(lm: nn.Module, enabled: bool = True):
+    """Activation recompute on Team 5's blocks: while open, a block in training mode with gradients on keeps no
+    activations and runs its forward again in backward (torch.utils.checkpoint, non-reentrant). Team 5's code is not
+    changed; each block's own `forward` is wrapped and restored on exit. Yields the number of blocks wrapped.
+
+    The re-run forward adds again to MoE's train-mode load counts (`_balance_load`, and `expert_load` if a caller
+    started it). G10's trainers call neither start_expert_load() nor update_router_bias(), and clear the counts after
+    training; router_bias itself is not touched."""
+    if not enabled:
+        yield 0
+        return
+    from torch.utils.checkpoint import checkpoint  # noqa: PLC0415
+
+    def wrap(block, forward):
+        def run(*a, **kw):
+            if block.training and torch.is_grad_enabled():
+                return checkpoint(forward, *a, use_reentrant=False, **kw)
+            return forward(*a, **kw)
+        return run
+
+    blocks = list(lm.blocks)
+    try:
+        for block in blocks:
+            block.forward = wrap(block, block.forward)  # instance attribute over the class method
+        yield len(blocks)
+    finally:
+        for block in blocks:
+            block.__dict__.pop("forward", None)
+
+
 def enable_head_rows(lm: nn.Module, ids: list[int]) -> nn.Parameter:
-    """Train only head.weight rows `ids`: a gradient hook zeroes every other row (with wd 0 AdamW leaves them exact)."""
-    w = lm.head.weight
+    """Train only rows `ids` of the output head's per-token matrix (dense `head.weight` or KE2/KAS `head.tok_u`,
+    resolved by team5_adapter.head_access, which raises on a head of unknown kind)."""
+    import team5_adapter as ta  # noqa: PLC0415  rl-loop/team5_adapter.py
+
+    try:
+        info = ta.head_access(lm)
+    except ta.ArtifactError as e:
+        raise ValueError(f"--marker-rows: {e}") from None
+    w = info["per_token"]
+    if max(ids) >= w.shape[0]:
+        raise ValueError(f"--marker-rows: marker id {max(ids)} outside {info['per_token_name']} rows {w.shape[0]}")
     rowmask = torch.zeros(w.shape[0], 1, dtype=w.dtype, device=w.device)
     rowmask[ids] = 1
     w.requires_grad_(True)
@@ -189,6 +243,7 @@ def judge(bundle, prompt_ids: list[int], gen_ids: list[int]) -> dict:
                 rec.update(valid=True, reason="ok", has_think="think" in last)
             rec["content"] = last.get("content")
     rec["text"] = gen_text
+    rec["rep_loop"] = gen_diag.tail_repetition_loop(rec["content"] if rec["content"] is not None else gen_text)["is_loop"]
     return rec
 
 
@@ -225,7 +280,7 @@ def generate_and_judge(bundle, rows: list[dict], max_new: int, limit: int,
             markers[m] = markers.get(m, 0) + 1
     return {"prompts": len(recs), "format_validity": sum(x["valid"] for x in recs) / n,
             "closed_im_end": sum(x["closed_im_end"] for x in recs) / n, "hit_budget": sum(x["hit_budget"] for x in recs) / n,
-            "rows_emitting_marker": markers, "mean_gen_tokens": gen_tokens / n, "reasons": dict(sorted(reasons.items())),
+            **gen_diag.loop_summary(recs), "rows_emitting_marker": markers, "mean_gen_tokens": gen_tokens / n, "reasons": dict(sorted(reasons.items())),
             "decoding": "greedy, KV cache (g5_decode)", "max_new": max_new, "seconds": round(secs, 1),
             "gen_tokens_per_s": round(gen_tokens / max(secs, 1e-9), 1), "budget_seconds": seconds,
             "stopped_at_budget": stopped, "per_row": [[x["row_id"], int(bool(x["valid"])), int(bool(x["closed_im_end"])),
@@ -300,12 +355,103 @@ def mask_checks(wrapper: G5ForBench, rows: list[dict], device: str, bundle) -> d
 # ---------------------------------------------------------------- main
 
 
+@no_grad()  # undotted: pr-guard reads '+@a.b' as an email
+def marker_lift_stats(lm: nn.Module, rows: list[dict], marker_id: int, device: str, max_rows: int = 32,
+                      mid_per_row: int = 32) -> dict:
+    """log p(marker) at its supervised target positions (loss_mask 1; scored from the final hidden state one position
+    earlier), eval mode, the first `max_rows` rows that have such a target. Also RMS(h) there and, on a KAS V2 head
+    (`head.tok_c`), the marker rows' lift budget: z = h @ tok_c.T is what `head.tok_u[marker]` is multiplied by, so AdamW at
+    lr moves that logit by at most lr * sum|z_i| per step (`sum_abs_z`, mean over positions), and by at most
+    lr * sum_i |mean_p z_i| when one step must serve every position (`sum_abs_mean_z`). work/adp-2026-11-24/PREREG_marker_lr.md.
+    `mid_logprob`: log p(marker) at MID-reply supervised positions of the same rows (loss_mask 1, token not the marker; up
+    to `mid_per_row` evenly spaced per row), and `end_minus_mid`: the selectivity reached. The marker rows alone cannot
+    tell a turn end from mid-reply (they see only z); the method has to supply that through h."""
+    was = lm.training
+    lm.eval()
+    tok_c = getattr(getattr(lm, "head", None), "tok_c", None)
+    lps, hs, mids, used = [], [], [], 0
+    for r in rows:
+        if used >= max_rows:
+            break
+        ids, mask = r["input_ids"], r["loss_mask"]
+        pos = [t for t in range(1, len(ids)) if ids[t] == marker_id and mask[t]]
+        if not pos:
+            continue
+        x = torch.tensor([ids], device=device)
+        h = lm.hidden(x, torch.ones_like(x, dtype=torch.bool))[0]
+        hp = h[torch.tensor([t - 1 for t in pos], device=device)]
+        lps.append(torch.log_softmax(lm.head(hp).float(), -1)[:, marker_id].double().cpu())
+        mid = [t for t in range(1, len(ids)) if mask[t] and ids[t] != marker_id]
+        if mid:
+            mid = [mid[int(j * len(mid) / min(mid_per_row, len(mid)))] for j in range(min(mid_per_row, len(mid)))]
+            hm = h[torch.tensor([t - 1 for t in mid], device=device)]
+            mids.append(torch.log_softmax(lm.head(hm).float(), -1)[:, marker_id].double().cpu())
+        hs.append(hp.float().cpu())
+        used += 1
+    lm.train(was)
+    if not hs:
+        return {"marker_id": marker_id, "rows": 0, "positions": 0}
+    lp, h = torch.cat(lps), torch.cat(hs)
+    out = {"marker_id": marker_id, "rows": used, "positions": int(lp.numel()), "mean_logprob": float(lp.mean()),
+           "rms_h": float(h.pow(2).mean().sqrt())}
+    if mids:
+        mlp = torch.cat(mids)
+        out.update(mid_positions=int(mlp.numel()), mid_logprob=float(mlp.mean()),
+                   end_minus_mid=float(lp.mean() - mlp.mean()))
+    if isinstance(tok_c, torch.Tensor):
+        z = h @ tok_c.detach().float().cpu().t()
+        out.update(sum_abs_z=float(z.abs().sum(-1).mean()), sum_abs_mean_z=float(z.mean(0).abs().sum()), rank=int(z.shape[1]))
+    return out
+
+
+# work/adp-2026-11-24/PREREG_marker_lr.md, Amendment A1: the marker rows must cover 1.3 x (prior floor 18.79 + 3.0) nats.
+MARKER_DEFICIT_NATS = 18.79 + 3.0
+MARKER_MARGIN = 1.3
+
+
+def marker_budget(marker_lr: float, multipliers: list[float], stats: dict) -> dict | None:
+    """The lift the marker rows could reach on the logged run: marker_lr x S x sum|z| x c, with S the sum of the completed
+    steps' schedule multipliers and c = sum|mean z| / sum|z| at im_end's targets (before training). `under_margin` says
+    the frozen arms' chat column is budget-limited, not method-limited. None without a KAS head (no z)."""
+    if not stats or not stats.get("sum_abs_z"):
+        return None
+    S = float(sum(multipliers))
+    c = stats["sum_abs_mean_z"] / stats["sum_abs_z"]
+    budget = marker_lr * S * stats["sum_abs_z"] * c
+    need = MARKER_MARGIN * MARKER_DEFICIT_NATS
+    return {"marker_lr": marker_lr, "steps": len(multipliers), "S": S, "sum_abs_z": stats["sum_abs_z"], "coherence": c,
+            "budget_nats": budget, "required_nats": need, "under_margin": budget < need,
+            "flag": "marker budget under the preregistered margin" if budget < need else None}
+
+
 def read_rows(path: Path, split: str) -> list[dict]:
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     bad = [r["id"] for r in rows if r.get("split") != split]
     if bad:
         raise SystemExit(f"{path}: {len(bad)} rows are not split={split!r}, e.g. {bad[:2]}")
     return rows
+
+
+def routing_probe(lm: nn.Module, rows: list[dict], device: str, micro_tokens: int) -> torch.Tensor | None:
+    """Dense routing weights [L, N, E] of Team 5's MoE layers on `rows` (eval mode, no gradient, real tokens only),
+    read by rl-loop/routing.py's MoE pre-hook. None for a model without G5 MoE layers."""
+    import routing  # noqa: PLC0415  rl-loop/routing.py
+    n_layers = len(routing.g5_moe_modules(lm))
+    if not n_layers:
+        return None
+    was = lm.training
+    lm.eval()
+    masks = []
+    try:
+        with torch.no_grad(), routing.record(lm) as store:
+            for g in bench.plan_microbatches(rows, micro_tokens):
+                b = bench.collate(g, 0)
+                valid = b.attention_mask.to(device).bool()
+                lm(b.input_ids.to(device), valid)
+                masks.append(valid.reshape(-1).cpu())
+    finally:
+        lm.train(was)
+    return routing.stack_layers(store, n_layers)[:, torch.cat(masks)]
 
 
 def save_state(lm: nn.Module, path: Path, meta: dict) -> str:
@@ -358,7 +504,11 @@ def run(args) -> dict:
                                                               args.rl_max_new, device, args.rl_limit,
                                                               args.rl_seconds)
     report["before"] = pre
+    routing_rows = sorted(eval_rows, key=lambda r: r["id"])[: args.routing_rows] if args.log_routing else []
+    routing_before = routing_probe(lm, routing_rows, device, args.micro_tokens) if routing_rows else None
     marker_ids = [bundle.artifacts.tokenizer.token_to_id(render.T[n]) for n in MARKER_NAMES]
+    if args.train_router and args.method != "full":
+        raise SystemExit("--train-router applies to --method full only (LoRA, DT and markers never train the router)")
     method_info = apply_method(lm, args.method, args)
     marker_param = enable_head_rows(lm, marker_ids) if args.marker_rows else None
     if args.method == "markers" and marker_param is None:
@@ -380,80 +530,121 @@ def run(args) -> dict:
                                                               unseen=args.dt_unseen)
         method_info["wanda_layers_without_tokens"] = len(dtmask.masked_layers(wrapper)) - len(scores)
         method_info["deletion_at_init"] = dtmask.deletion_stats(lm)
+        method_info["unseen_at_init"] = dtmask.unseen_report(lm, method_info["wanda_prior"]["unseen_layer_names"])
+        method_info["band_at_init"] = dtmask.band_stats(lm)
     report["method"] = method_info
-    frozen_before = bench.frozen_sha256(lm, marker_ids if marker_param is not None else None) \
-        if args.method != "full" else None
+    im_end_id = bundle.special["tokens"]["end_of_turn"]["id"]
+    report["im_end_at_targets"] = {"before": marker_lift_stats(lm, eval_rows, im_end_id, device)}
+    router_frozen = not (args.method == "full" and args.train_router)
+    # full FT with frozen routers still has frozen tensors (the routers, every buffer): hash them like the other methods
+    frozen_before = bench.frozen_sha256(lm, marker_ids if marker_param is not None else None) if router_frozen else None
+    import router as g10_router  # noqa: PLC0415  rl-loop/router.py
+    if router_frozen:
+        g10_router.assert_router_frozen(lm)  # mechanically, before the optimizer sees a parameter
+    router_before = g10_router.router_checksum(lm)
+    bias_before = g10_router.router_bias_checksum(lm)  # every method, full FT included: the bias is a buffer
     params = [p for p in lm.parameters() if p.requires_grad]
-    groups = [{"params": [p for p in params if p is not marker_param], "base_lr": args.lr}]
-    groups = [g for g in groups if g["params"]]
-    if marker_param is not None:
-        groups.append({"params": [marker_param], "base_lr": args.marker_lr})
-    opt = torch.optim.AdamW(groups, lr=args.lr, betas=(0.9, 0.95), eps=1e-8, weight_decay=args.wd)
+    import hybrid_optim as ho  # noqa: PLC0415  capstone/hybrid_optim.py
+    opt_kind = getattr(args, "optimizer", "adamw")
+    opt = ho.build_optimizer(
+        lm.named_parameters(),
+        kind=opt_kind,
+        lr=args.lr,
+        muon_lr=getattr(args, "muon_lr", 6e-3),
+        wd=args.wd,
+        betas=(0.9, 0.95),
+        eps=1e-8,
+        marker_param=marker_param,
+        marker_lr=args.marker_lr if marker_param is not None else None,
+        dt_gate_optim=getattr(args, "dt_gate_optim", "adamw"),
+        skip_zero_grad_muon=True,
+    )
     if args.method == "dt":
         watch_name, layer0 = dtmask.masked_layers(lm)[0]
         watch_name, watch = watch_name + ".gate", layer0.gate
     elif args.method == "lora":
         watch_name, watch = "blocks.0.attn.q.lora_B", lm.blocks[0].attn.q.lora_B
     elif args.method == "markers":
-        watch_name, watch = "head.weight (marker rows)", marker_param
+        watch_name, watch = f"{ta.head_access(lm)['per_token_name']} (marker rows)", marker_param
     else:
         watch_name, watch = "blocks.0.attn.q.weight", lm.blocks[0].attn.q.weight
     lm.train()
     rng = random.Random(args.seed)
     order: list[int] = []
     log = []
+    on_cuda = str(device).startswith("cuda")
+    if on_cuda:
+        torch.cuda.reset_peak_memory_stats(device)
     t0 = time.perf_counter()
-    for step in range(args.steps):
-        if len(order) < args.batch:
-            perm = list(range(len(train_rows)))
-            rng.shuffle(perm)
-            order += perm
-        take, order = order[: args.batch], order[args.batch:]
-        mbs = [bench.collate(g, 0) for g in bench.plan_microbatches([train_rows[i] for i in take], args.micro_tokens)]
-        lr = bench.lr_at(step, args)
-        for g in opt.param_groups:
-            g["lr"] = g["base_lr"] * lr / args.lr
-        opt.zero_grad(set_to_none=True)
-        loss, count = bench.accumulate(wrapper, mbs, device)
-        reg_val = None
-        if args.method == "dt" and args.dt_lambda > 0:
-            reg = dtmask.regulariser(lm)
-            (-dtmask.lambda_at(step, args.steps, args.dt_lambda) * reg).backward()
-            reg_val = float(reg.detach())
-        gn = torch.nn.utils.clip_grad_norm_(params, args.clip)
-        sel = (lambda t: t[marker_ids]) if args.method == "markers" else (lambda t: t)
-        if step == 0:
-            p0, g0 = sel(watch.detach()).clone(), sel(watch.grad.detach()).clone()
-        opt.step()
-        if args.method == "dt":
-            dtmask.step_all(lm)
-        if step == 0:
-            wlr = lr * args.marker_lr / args.lr if args.method == "markers" else lr
-            report["writeback_step1"] = {"tensor": watch_name, "storage_dtype": str(watch.dtype), "lr": wlr,
-                                         **bench.writeback_check(p0.cpu(), g0.cpu(), sel(watch.detach()).cpu(), wlr,
-                                                                 args.wd, 1e-8)}
-        rec = {"step": step + 1, "loss": loss, "targets": count, "lr": lr, "grad_norm": float(gn)}
-        if reg_val is not None:
-            rec["reg"] = reg_val
-        if (step + 1) % args.log_every == 0 or step == 0 or step + 1 == args.steps:
-            bench.sync(device)
-            rec["elapsed_s"] = round(time.perf_counter() - t0, 1)
-            print(json.dumps(rec), flush=True)
-        log.append(rec)
-        if not math.isfinite(loss):
-            raise SystemExit(f"non-finite loss at step {step + 1}")
-        if args.max_train_seconds and time.perf_counter() - t0 > args.max_train_seconds and step + 1 < args.steps:
-            report["stopped_early"] = {"after_step": step + 1, "cap_seconds": args.max_train_seconds}
-            print(json.dumps({"stopped_early": report["stopped_early"]}), flush=True)
-            break
+    with block_recompute(lm, getattr(args, "grad_checkpointing", False)) as recompute_blocks:
+        report["grad_checkpointing_blocks"] = recompute_blocks
+        for step in range(args.steps):
+            if len(order) < args.batch:
+                perm = list(range(len(train_rows)))
+                rng.shuffle(perm)
+                order += perm
+            take, order = order[: args.batch], order[args.batch:]
+            mbs = [bench.collate(g, 0) for g in bench.plan_microbatches([train_rows[i] for i in take], args.micro_tokens)]
+            lr = bench.lr_at(step, args)
+            opt.scale_lr(lr / args.lr if args.lr > 0 else 1.0)
+            opt.zero_grad(set_to_none=True)
+            loss, count = bench.accumulate(wrapper, mbs, device)
+            reg_val = None
+            if args.method == "dt" and args.dt_lambda > 0:
+                reg_val = dtmask.regulariser_backward_(lm, dtmask.lambda_at(step, args.steps, args.dt_lambda))
+            gn = torch.nn.utils.clip_grad_norm_(params, args.clip)
+            sel = (lambda t: t[marker_ids]) if args.method == "markers" else (lambda t: t)
+            if step == 0:
+                p0, g0 = sel(watch.detach()).clone(), sel(watch.grad.detach()).clone()
+            opt.step(sync_fn=lambda: bench.sync(device))
+            if args.method == "dt":
+                dtmask.step_all(lm)
+            if step == 0 and opt_kind == "adamw":
+                wlr = lr * args.marker_lr / args.lr if args.method == "markers" else lr
+                report["writeback_step1"] = {"tensor": watch_name, "storage_dtype": str(watch.dtype), "lr": wlr,
+                                             **bench.writeback_check(p0.cpu(), g0.cpu(), sel(watch.detach()).cpu(), wlr,
+                                                                     args.wd, 1e-8)}
+            rec = {"step": step + 1, "loss": loss, "targets": count, "lr": lr, "grad_norm": float(gn)}
+            if reg_val is not None:
+                rec["reg"] = reg_val
+            if (step + 1) % args.log_every == 0 or step == 0 or step + 1 == args.steps:
+                bench.sync(device)
+                rec["elapsed_s"] = round(time.perf_counter() - t0, 1)
+                print(json.dumps(rec), flush=True)
+            log.append(rec)
+            if not math.isfinite(loss):
+                raise SystemExit(f"non-finite loss at step {step + 1}")
+            if args.max_train_seconds and time.perf_counter() - t0 > args.max_train_seconds and step + 1 < args.steps:
+                report["stopped_early"] = {"after_step": step + 1, "cap_seconds": args.max_train_seconds}
+                print(json.dumps({"stopped_early": report["stopped_early"]}), flush=True)
+                break
     bench.sync(device)
-    report["train_seconds"] = round(time.perf_counter() - t0, 1)
+    train_elapsed = time.perf_counter() - t0
+    report["train_peak_memory_bytes"] = torch.cuda.max_memory_allocated(device) if on_cuda else None
+    report["train_seconds"] = round(train_elapsed, 1)
+    report["optimizer"] = opt.summary(train_elapsed)
+    if getattr(args, "optim_state_out", None):
+        args.optim_state_out.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(opt.state_dict(), args.optim_state_out)
+        report["optimizer"]["state_file"] = str(args.optim_state_out)
     lm.eval()
+    g10_router.clear_router_bias_load(lm)  # train-mode load counts: only update_router_bias() reads them; G10 never calls it
+    bias_after = g10_router.router_bias_checksum(lm)
+    # pass False also when the arm's config says a bias exists but no router_bias buffer is found (job BNP)
+    report["router_bias_unchanged"] = g10_router.router_bias_record(lm, bias_before, bias_after, bundle.spec)
+    router_after = g10_router.router_checksum(lm)
+    report["router_weights"] = {"frozen": router_frozen, "train_router": bool(args.train_router),
+                                "before": router_before, "after": router_after, "unchanged": router_after == router_before,
+                                "pass": router_after == router_before if router_frozen else True}
     if frozen_before is not None:
         after = bench.frozen_sha256(lm, marker_ids if marker_param is not None else None)
         report["frozen_weights_unchanged"] = {"before": frozen_before, "after": after, "pass": after == frozen_before}
+    if router_frozen and router_after != router_before:
+        (out / "sft_report.json").write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
+        raise SystemExit("router weights changed although they are frozen (router checksum differs); report written")
     if args.method == "dt":
         method_info["deletion_final"] = dtmask.deletion_stats(lm)
+        method_info["unseen_final"] = dtmask.unseen_report(lm, method_info["wanda_prior"]["unseen_layer_names"])
         keep = dtmask.bake(lm)  # {param name: bool keep mask}; RL after this SFT holds these entries at zero
         blob, meta = dtmask.pack_masks(keep)
         (out / "dt_keep_masks.bin").write_bytes(blob)
@@ -463,6 +654,15 @@ def run(args) -> dict:
                                      "deleted_final": sum(int((~m).sum()) for m in keep.values())}
     if args.method == "lora":
         bench.merge_lora(lm)
+    if routing_before is not None:  # the model as saved (LoRA merged, DT baked) vs the base, same probe tokens
+        import routing  # noqa: PLC0415  rl-loop/routing.py
+        routing_after = routing_probe(lm, routing_rows, device, args.micro_tokens)
+        report["routing_shift"] = {"probe_rows": len(routing_rows), "router_frozen": router_frozen,
+                                   **routing.routing_shift(routing_before, routing_after)}
+    report["im_end_at_targets"]["after"] = marker_lift_stats(lm, eval_rows, im_end_id, device)
+    if marker_param is not None:
+        report["marker_budget"] = marker_budget(args.marker_lr, [r["lr"] / args.lr for r in log],
+                                                report["im_end_at_targets"]["before"])
     post = {"eval_loss": eval_loss(wrapper, eval_rows, device, args.micro_tokens)}
     if args.heldout:
         post["forgetting"] = forgetting_bpb(bundle, args.heldout, args.heldout_sources, device)
@@ -487,6 +687,34 @@ def run(args) -> dict:
     with torch.no_grad():
         diff = float((fresh(probe_ids, v) - lm(probe_ids, v)).abs().max())
     report["reload_parity"] = {"state_sha256": sha, "logits_max_abs_diff": diff, "pass": diff == 0.0}
+    if args.team7_ckpt_remote:
+        def _t7_probe(m):
+            with torch.no_grad():
+                logits = m(probe_ids, v).float()
+                return torch.nn.functional.cross_entropy(logits[:, :-1].reshape(-1, logits.size(-1)),
+                                                         probe_ids[:, 1:].reshape(-1))
+
+        t7_local = args.team7_local_root or (out / "_team7_local")
+        t7_export = args.team7_export_path or (out / "team7_exported_model.safetensors")
+        t7_run_id = args.team7_run_id or out.name
+        report["team7_checkpoint"] = save_and_export_team7(
+            lm,
+            opt,
+            model_factory=lambda: type(lm)(bundle.spec, bundle.artifacts.bytes, bundle.artifacts.lengths).to(device).eval(),
+            probe_fn=_t7_probe,
+            step=len(log),
+            tokens=sum(r["targets"] for r in log),
+            run_id=t7_run_id,
+            local_root=t7_local,
+            remote_root=args.team7_ckpt_remote,
+            export_path=t7_export,
+            seed=args.seed,
+            reason=f"sft_{args.method}",
+        )
+    if args.keep_weights_dir:  # default off: save this arm's plain weights as a Team 7 run folder for Team 9's reader
+        import keep_weights  # noqa: PLC0415
+        report["kept_weights"] = keep_weights.save_run_folder(lm, args.keep_weights_dir, args.keep_run_id, step=len(log),
+                                                              probe_fn=keep_weights.team5_probe)
     report["log"] = log
     report["first_loss"], report["last_loss"] = log[0]["loss"], log[-1]["loss"]
     (out / "sft_report.json").write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
@@ -498,6 +726,101 @@ def run(args) -> dict:
     return report
 
 
+class _SftLoaderState:
+    """Minimal loader state for Team 7 Checkpointer.save on single-process G10 SFT runs."""
+
+    def __init__(self, step: int, rows_seen: int):
+        self._step = int(step)
+        self._rows_seen = int(rows_seen)
+
+    def state_dict(self) -> dict:
+        return {"step": self._step, "rows_seen": self._rows_seen}
+
+    def next_batch_id(self) -> int:
+        return self._step
+
+
+def _load_team7_ckpt():
+    """Load teams/07-infrastructure/ckpt/ckpt.py from the repo root without touching Team 7 files."""
+    ckpt_file = TEAM10.parent / "07-infrastructure" / "ckpt" / "ckpt.py"
+    if not ckpt_file.is_file():
+        raise FileNotFoundError(f"Team 7 checkpointer not found at {ckpt_file}")
+    return _load("g10_team7_ckpt", ckpt_file)
+
+
+def _unwrap_torch_optim(optim):
+    """Unwrap single-optimizer HybridOptimizer to its inner torch.optim.Optimizer for Team 7 DCP."""
+    if hasattr(optim, "named") and not isinstance(optim, torch.optim.Optimizer):
+        return optim.named[0][1] if len(optim.named) == 1 else None
+    return optim
+
+
+def _optim_matches_model(lm: nn.Module, optim) -> bool:
+    optim = _unwrap_torch_optim(optim)
+    if optim is None or not isinstance(optim, torch.optim.Optimizer):
+        return False
+    model_ids = {id(p) for p in lm.parameters()}
+    opt_ids = {id(p) for g in optim.param_groups for p in g["params"]}
+    return bool(opt_ids) and opt_ids.issubset(model_ids)
+
+
+def save_and_export_team7(
+    lm: nn.Module,
+    optim,
+    *,
+    model_factory,
+    probe_fn,
+    step: int,
+    tokens: int,
+    run_id: str,
+    local_root: Path,
+    remote_root: str | Path,
+    export_path: Path,
+    seed: int = 1,
+    reason: str = "sft_final",
+    code_paths: tuple[str, ...] = (),
+) -> dict:
+    """Commit a single-process G10 SFT checkpoint through Team 7 Checkpointer and export verified safetensors."""
+    ckpt = _load_team7_ckpt()
+    raw_opt = _unwrap_torch_optim(optim)
+    save_opt = raw_opt if _optim_matches_model(lm, raw_opt) else torch.optim.SGD(lm.parameters(), lr=0.0)
+    local_root = Path(local_root)
+    local_root.mkdir(parents=True, exist_ok=True)
+    export_path = Path(export_path)
+    export_path.parent.mkdir(parents=True, exist_ok=True)
+    ck = ckpt.Checkpointer(
+        run_id=run_id,
+        local_root=str(local_root),
+        remote_root=str(remote_root),
+        seed=seed,
+        verify_mode="full",
+        code_paths=code_paths or (str(Path(__file__).resolve()),),
+    )
+    loader = _SftLoaderState(step=step, rows_seen=tokens)
+    saved = ck.save(step=step, model=lm, optim=save_opt, loader=loader, probe_fn=probe_fn,
+                    tokens=tokens, reason=reason)
+    if not saved:
+        raise RuntimeError("Team 7 Checkpointer.save skipped saving (insufficient disk headroom)")
+    if not ck.wait():
+        raise RuntimeError(f"Team 7 Checkpointer upload/commit failed for run_id={run_id} step={step}")
+    exp = ckpt.export_safetensors(
+        remote_run=ck.remote_url,
+        model_factory=model_factory,
+        probe_fn=probe_fn,
+        out_path=str(export_path),
+        step=step,
+    )
+    return {
+        "run_id": run_id,
+        "step": exp["step"],
+        "remote_url": ck.remote_url,
+        "export_path": str(export_path),
+        "export_sha256": hashlib.sha256(export_path.read_bytes()).hexdigest(),
+        "probe_bits": exp["probe_bits"],
+        "used_live_optim": save_opt is optim,
+    }
+
+
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--adapter-config", type=Path, required=True)
@@ -505,12 +828,26 @@ def parse_args(argv=None):
     p.add_argument("--eval", type=Path, required=True)
     p.add_argument("--method", choices=("full", "lora", "dt", "markers"), required=True)
     p.add_argument("--marker-rows", action="store_true")
+    p.add_argument("--train-router", action="store_true",
+                   help="full only: also train the MoE router weights (default: frozen, as in LoRA and DT)")
+    p.add_argument("--log-routing", action="store_true",
+                   help="record per-layer routing on the eval probe before and after training (default off)")
+    p.add_argument("--routing-rows", type=int, default=8, help="eval rows (first by id) for --log-routing")
     p.add_argument("--drop-over-block", action="store_true", help="drop (count, never cut) rows longer than the model")
     p.add_argument("--marker-lr", type=float, default=1e-3)
     p.add_argument("--steps", type=int, default=200)
     p.add_argument("--batch", type=int, default=16, help="rows per optimizer step")
     p.add_argument("--micro-tokens", type=int, default=2048)
     p.add_argument("--lr", type=float, default=3e-4)
+    p.add_argument("--optimizer", default="adamw", choices=("adamw", "hybrid_muon"),
+                   help="optimizer: adamw (default for dry run 2 parity) or shape-based hybrid_muon (TSAI 28 Nov)")
+    p.add_argument("--muon-lr", type=float, default=6e-3, help="Muon peak lr when --optimizer hybrid_muon")
+    p.add_argument("--dt-gate-optim", default="adamw", choices=("shape", "adamw"),
+                   help="for DT under hybrid_muon: shape routes 2D gates to Muon; adamw keeps gates on AdamW")
+    p.add_argument("--optim-state-out", type=Path, default=None,
+                   help="optional path to save full optimizer state_dict (including Muon momentum buffers)")
+    p.add_argument("--grad-checkpointing", action="store_true",
+                   help="recompute each block's activations in backward (less memory, more time); default off")
     p.add_argument("--warmup", type=int, default=10)
     p.add_argument("--min-lr-ratio", type=float, default=0.1)
     p.add_argument("--wd", type=float, default=0.0)
@@ -543,6 +880,15 @@ def parse_args(argv=None):
     p.add_argument("--device", default="cpu")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--log-every", type=int, default=20)
+    p.add_argument("--team7-ckpt-remote", type=str, default=None,
+                   help="optional Team 7 Checkpointer remote root (dir or s3://...); saves DCP checkpoint and exports verified safetensors")
+    p.add_argument("--team7-run-id", type=str, default=None, help="run_id for Team 7 Checkpointer (default: --out folder name)")
+    p.add_argument("--team7-local-root", type=Path, default=None, help="local staging dir for Team 7 Checkpointer")
+    p.add_argument("--team7-export-path", type=Path, default=None, help="output path for Team 7 export_safetensors")
+    p.add_argument("--keep-weights-dir", type=Path,
+                   help="default off: also save the final plain weights as a Team 7 run folder <dir>/<keep-run-id>")
+    p.add_argument("--keep-run-id", "--keep-weights-id", dest="keep_run_id", default="g10-sft",
+                   help="run id (folder name) of the kept weights; --keep-weights-id is the spelling dryrun2_dt_compare.py passes")
     p.add_argument("--out", type=Path, required=True)
     return p.parse_args(argv)
 
