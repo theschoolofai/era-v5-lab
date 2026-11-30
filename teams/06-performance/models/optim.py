@@ -4,8 +4,8 @@
   state_dict(), load_state_dict(), and .named = [(region name, torch optimizer)]. ocfg = cfg["optim"].
 
 The hybrid builders assign every trainable 2D parameter to Muon (including embeddings, projections, routers and
-the head), with zero Muon weight decay. AdamW takes the remaining trainable parameters; biases and norm gains
-have zero decay. The pure AdamW option retains its matrix-only decay policy. A parameter with grad=None is skipped.
+the head), with zero Muon weight decay. AdamW takes the remaining trainable parameters (0D/1D: biases, norm gains)
+with configured weight_decay. The pure AdamW option retains its matrix-only decay policy. A parameter with grad=None is skipped.
 muon: momentum 0.95 nesterov, NS5 (3.4445, -4.7750, 2.0315) in bf16 (fp32 without bf16), scaled by
 max(1, rows / cols) ** 0.5. muon_impl loop | batched (same-shaped matrices stacked); adamw_impl loop | foreach.
 flops(): Newton-Schulz FLOPs per step, sum of 5 * (4 m^2 n + 2 m^3), m <= n.

@@ -1091,3 +1091,18 @@ def test_polar_checkpoint_initializes_missing_muon_buffers_after_restore(
     assert not torch.equal(resumed_model.idle.detach(), idle_before)
     # Further updates cannot mutate the checkpoint retained for later retries.
     _assert_optimizer_checkpoint_equal(loaded, snapshot)
+
+
+@pytest.mark.parametrize("optim_name", ["muon", "polar_muon_adamw"])
+def test_dim_gt2_raises_ValueError(optim_name):
+    """build_optimizer raises ValueError when any trainable parameter has dim > 2."""
+    class ThreeDModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.mat = nn.Parameter(torch.randn(4, 4))       # 2D — fine
+            self.cube = nn.Parameter(torch.randn(2, 3, 4))   # 3D — rejected
+
+    ocfg = dict(name=optim_name, lr=0.01, weight_decay=0.01,
+                muon_impl="loop", adamw_impl="loop")
+    with pytest.raises(ValueError, match="Muon supports only 2D matrices"):
+        build_optimizer(ThreeDModel(), ocfg)
