@@ -1,0 +1,14 @@
+{
+ "arm_dir": "K_lora",
+ "device": "cuda",
+ "model_safetensors_sha256": "220fc0f452a28570b85d7de4372ca9b68799ac6f91f970347a1950dbd68496fb",
+ "nll_nats": 32832.068603515625,
+ "pass": true,
+ "saved_state_sha256": "279d916524c5e7884b9ff338ee403679bc8ce086253ab9acba95131ce9ec01b8",
+ "sha256sums_bad": [],
+ "split_file_sha256": "578fd9f226eac960a6b5663ec625e916d8df793ee2e548ba50b693323dde98ed",
+ "state_equal": true,
+ "state_sha256": "279d916524c5e7884b9ff338ee403679bc8ce086253ab9acba95131ce9ec01b8",
+ "target_tokens": 15921,
+ "token_budget": 8192
+}
