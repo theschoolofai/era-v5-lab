@@ -9,7 +9,8 @@ toy does not say what happens at the real scale; it says whether the arms and th
 
     python teams/05-architecture/lab5/long_context/train_toy.py --seed 1234 --out /tmp/needle_rope_1234.json
 
-Arms are plain overrides on the model config: --rotary-fraction 0 (position-free), --qk-norm.
+Arms are plain overrides on the model config: --rotary-fraction 0 (position-free, trained from scratch), --qk-norm.
+--save keeps the trained weights so longer lengths can be scored later without retraining.
 """
 import argparse
 import importlib.util
@@ -101,14 +102,17 @@ def main(argv=None):
     ap.add_argument("--rotary-fraction", type=float, default=1.0)
     ap.add_argument("--qk-norm", action="store_true")
     ap.add_argument("--episodes", type=int, default=40)
-    ap.add_argument("--multiples", type=int, nargs="+", default=[1, 2, 4, 8])
+    ap.add_argument("--multiples", type=int, nargs="+", default=[1, 2, 4, 8, 16, 32])
     ap.add_argument("--out")
+    ap.add_argument("--save", help="write the trained state_dict and arguments here (kept out of the repo)")
     a = ap.parse_args(argv)
 
     model, m = build(a)
     params = sum(p.numel() for p in model.parameters())
     print(f"params {params}, rotary_fraction {a.rotary_fraction}, qk_norm {a.qk_norm}", flush=True)
     log = train(model, a)
+    if a.save:
+        torch.save({"state": model.state_dict(), "args": vars(a)}, a.save)
     model.eval()
     res = needle.evaluate(needle.model_predictor(model), a.train_len, a.vocab, a.multiples, episodes=a.episodes,
                           seed=a.seed + 1000)

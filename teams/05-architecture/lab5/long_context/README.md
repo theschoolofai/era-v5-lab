@@ -9,6 +9,8 @@
 - **#891 (Deepjyoti)** owns the length schedule: which stage is at 2,048 and 4,096, what changes at each switch, the packing link, and the speed-up review. This note takes #891's stages as given and does not restate them.
 - **Design task 5b (Shivanshu)** owns *when* DroPE is introduced: the fraction of the token budget, the recalibration tokens, the learning rate. He said on 28 Nov that the timing is neither chosen nor measured. **This note does not choose them.** It lists what the sources say and what a test would need.
 - **This note** owns the path from the training length to a longer usable context: the options, what each costs the trainer and loader, the evaluation that would tell them apart, and what is missing from the code today.
+- **Instruction from the lead, 29 Nov (Shivanshu, in G5):** the DroPE fraction, recalibration tokens, sequence length and learning rate are not chosen and not measured; do not propose values; do not run the DroPE arms; 5b stays unmeasured until the 49M to 100M test exists. This note follows that. Everything below that needs a DroPE value or a DroPE run is **on hold**; the position-free switch and QK-norm are code only, and the only model run so far is the RoPE-only toy baseline at the end of this note.
+- #891's 29 Nov proposal is to train at 4,096 from the start (fallback: 2,048, then 4,096); Shivanshu says it is a proposal, not a config change, and `data.seq_len` stays empty. This note does not choose between the two schedules. The needle test is written for either: its multiples are of whatever the training length is.
 - #825 (`docs/long_context_plan.md`) is the base: start at 2,048, extend to 4,096 first, defer 8,192. Its Week 3 SmolLM-135M test is the only context-extension measurement in the repo.
 
 ## What it delivers (in this PR, by Wed 2 Dec 07:00 IST)
@@ -59,7 +61,7 @@ Provenance: the numbers below were read from the papers' HTML by a fetch tool. "
 
 ## Small-model test plan (49M to 100M, not run)
 
-Arms, one change at a time, same data order, at least 2 seeds, same held-out bytes: RoPE baseline; RoPE plus YaRN at evaluation; RoPE with a 4K stage; RoPE then DroPE recalibration (QK-norm on and off); and the DroPE fraction at two values, supplied by 5b. Each arm reports bits per byte at the training length, the needle score at 2x/4x/8x, tokens per second, peak memory and the recalibration cost in tokens. Each fast-path arm also reports the gradient-coverage lists (#953). A rejected arm with numbers is a result.
+Arms, one change at a time, same data order, at least 2 seeds, same held-out bytes: RoPE baseline; RoPE plus YaRN at evaluation; RoPE with a 4K stage; RoPE then DroPE recalibration (QK-norm on and off); and the DroPE fraction at two values, supplied by 5b. **The two DroPE arms are on hold** (lead's instruction of 29 Nov); the RoPE baseline and YaRN-at-evaluation arms are not DroPE arms. Each arm reports bits per byte at the training length, the needle score at 2x/4x/8x, tokens per second, peak memory and the recalibration cost in tokens. Each fast-path arm also reports the gradient-coverage lists (#953). A rejected arm with numbers is a result.
 
 ## What it needs from others
 
@@ -74,8 +76,8 @@ Scale, depth and the data mix. A 49M to 100M dense or small-MoE test says nothin
 | Step | What | By |
 |---|---|---|
 | 1 | This approach note, then the position-free switch and default-off QK-norm with tests. **Done Sun 29 Nov:** `rotary_fraction: 0` validates and is the identity; `qk_norm: true` adds a q and k RMSNorm per layer, default off (state dict and output unchanged when off). 4 new tests; Team 5 suite 309 passed, 12 skipped. Gradient coverage (#953 `scan`) on baseline, `rotary_fraction=0`, `qk_norm`, both: 0 uncovered of 47, 47, 51, 51 parameters on the tiny fixture. | Sun 29 Nov |
-| 2 | Needle test and the two cheap arms (RoPE baseline, YaRN at evaluation) at 49M | Mon 30 Nov (70%) |
-| 3 | DroPE arms with 5b's values, options table filled, recommendation | Tue 1 Dec |
+| 2 | Needle test and the cheap arms that are not DroPE (RoPE baseline, YaRN at evaluation). Done so far: needle test, toy RoPE baseline. Not done: 49M model, YaRN arm | Mon 30 Nov (70%) |
+| 3 | Options table filled with what exists; DroPE arms **only if the lead lifts the hold and gives the values** | Tue 1 Dec |
 | 4 | Final note with evidence | Wed 2 Dec, 07:00 IST |
 
 ## Needle test script (Sun 29 Nov)
