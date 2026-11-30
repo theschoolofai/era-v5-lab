@@ -1,3 +1,3 @@
-{"attempt": 0, "pid": 27155, "rc": -9, "meaning": "crash: killed by SIGKILL", "action": "restart", "reason": "crash: retry", "seconds": 91.259, "pointer_step": 0, "pointer": null}
-{"attempt": 1, "pid": 27381, "rc": -9, "meaning": "crash: killed by SIGKILL", "action": "restart", "reason": "crash: retry", "seconds": 92.242, "pointer_step": 0, "pointer": null}
-{"attempt": 2, "pid": 27797, "rc": 0, "meaning": "done", "action": "stop", "reason": "finished", "seconds": 239.851, "exit": 0}
+{"attempt": 0, "pid": 10693, "rc": -9, "meaning": "crash: killed by SIGKILL", "action": "restart", "reason": "crash: retry", "seconds": 111.293, "pointer_step": 1810, "pointer": {"step": 1810, "path": "main/step_00001810-e1", "epoch": 1}}
+{"attempt": 1, "pid": 11007, "rc": -9, "meaning": "crash: killed by SIGKILL", "action": "restart", "reason": "crash: retry", "seconds": 92.278, "pointer_step": 3631, "pointer": {"step": 3631, "path": "main/step_00003631-e2", "epoch": 2}}
+{"attempt": 2, "pid": 11454, "rc": 0, "meaning": "done", "action": "stop", "reason": "finished", "seconds": 240.303, "exit": 0}
