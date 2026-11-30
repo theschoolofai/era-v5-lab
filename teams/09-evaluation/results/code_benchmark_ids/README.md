@@ -57,12 +57,21 @@ This is the part that would have been a trap. **It contains no Codeforces proble
 > distinct numbers 1873, 1883 and 1899 appear in neither set, so there is no actual collision. The error was one of
 > labelling, and the risk was that someone would have acted on it.
 
-Verified by downloading the dataset and reading its `platform` field, not by pattern-matching ids:
+Verified by downloading the dataset and reading its `platform` field, not by pattern-matching ids. **Every release
+file, not just the newest:**
 
-```bash
-curl -sL https://huggingface.co/datasets/livecodebench/code_generation_lite/resolve/main/test6.jsonl
-# every row carries "platform": "atcoder" | "leetcode"
-```
+| File | Rows | Platforms present |
+|---|---:|---|
+| `test2.jsonl` | 30 | atcoder 30 |
+| `test3.jsonl` | 33 | atcoder 33 |
+| `test4.jsonl` | 8 | atcoder 8 |
+| `test5.jsonl` | 20 | atcoder 20 |
+| `test6.jsonl` | 175 | atcoder 112, **leetcode 63** |
+| **all five** | **266** | **codeforces 0** |
+
+The 1,055 items in our fingerprint set are the accumulated `release_v6` list, not any single file, which is why the
+per-release totals are smaller. **Across every published release, LiveCodeBench contains zero Codeforces problems** —
+so no part of it belongs in a `code_contests` exclusion.
 
 **Recommendation for Team 10: pass `codeforces_exclude_ids.txt` only.** LiveCodeBench contributes nothing to a
 `code_contests` exclusion — `code_contests` is a Codeforces/AtCoder corpus, and LiveCodeBench's Codeforces component
