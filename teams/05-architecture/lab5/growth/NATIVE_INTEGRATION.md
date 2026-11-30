@@ -14,7 +14,7 @@ The broader recheck found that G10 RouteReplay deliberately hashes the source of
 
 Activation preserves parameter objects, state-dict keys and tensors. Exported state-dicts load strictly into the ordinary lab model; the runtime class is not serialized into native checkpoint weights. Activation refuses an existing instance-level forward override, and refuses an unreviewed base-forward revision. Live growth runtime and route replay are not silently composed. No G10 pin or other team's code was changed.
 
-Post-fix checks: 580 G5 tests / 125 subtests (12 skips), 41 G10 route-replay tests and six G9 model/scorer tests pass. Selected G7 checkpoint tests pass eight; G8 monitoring passes 36. G10 artifact-adapter tests have one pass and 35 skips without their external fixtures; HF rollout tests need missing Transformers and are not certified. No new GPU/distributed qualification is claimed. The queued LR package remains unchanged.
+Post-fix checks: 580 G5 tests / 125 subtests (12 skips), 41 G10 route-replay tests and six G9 model/scorer tests pass. Selected G7 checkpoint tests pass eight; G8 monitoring passes 36. G10 artifact-adapter tests have one pass and 35 skips without their external fixtures; HF rollout tests need missing Transformers and are not certified. No new GPU/distributed qualification is claimed. The completed LR study retains its original code identity.
 
 ### Upstream loader boundary
 
@@ -22,7 +22,7 @@ Post-fix checks: 580 G5 tests / 125 subtests (12 skips), 41 G10 route-replay tes
 
 In a temporary composition with #1006 `7fbc5368`, preserving current main's strict-resume support, **18 tests passed, two real-loader environment tests skipped, ten subtests passed**. This checks the owner's stand-in adapter/trainer/resume contract, not real shards, GPU execution or a distributed loader. The dependency layer was removed afterward; it is not part of our source commit.
 
-The historical two-setting upcycle LR helper is excluded. The currently handed-off six-run expert-growth LR package is separately pinned outside this implementation; its source and running inputs are unchanged. Code changes do not retroactively requalify frozen runs or waive strict source/runtime identity checks.
+The historical two-setting upcycle LR helper is excluded. The completed six-run expert-growth LR package retains its frozen source identity; audited results are in [RUN3_LR_RESULTS.md](RUN3_LR_RESULTS.md). It does not qualify the later integrated runtime. Code changes do not retroactively requalify frozen runs or waive strict source/runtime identity checks.
 
 Machine-readable pins, results, fixes and limitations: [integration-current-main.json](evidence/integration-current-main.json).
 

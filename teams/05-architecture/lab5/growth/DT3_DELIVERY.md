@@ -156,7 +156,7 @@ The current prototype is single-process and evaluates all expert branches before
 
 Run 2 provides concrete comparisons, not a universal winner: C has the lowest descriptive mean BPB; D improves over B in both seeds; informed sharing alone is worse than A at both final endpoints. All final policies reach 8× even-share concentration somewhere in recorded loads and fail routing acceptance. Preserve that failure beside the BPB results. Require agreed recovery/evaluation, resume, router, memory and throughput gates before advancing a production lineage; do not fabricate thresholds from these short results.
 
-Run 1's matched LR comparison is mixed. Run 2's common warm-up does not replace it. A six-run follow-up compares 0%, 1% and 5% warm-up after expert growth, under a declared all-group optimizer reset. Results are pending and no protocol-length validation is claimed. See the LR handoff for the changed state policy.
+Run 1's matched LR comparison is mixed. Run 2's common warm-up does not replace it. The completed six-run follow-up compared 0%, 1% and 5% warm-up after expert growth under an explicit all-group reset. Zero warm-up has the lowest mean, but rankings conflict across seeds; 5% remains a provisional reference, not an optimum. No protocol-length validation is claimed. See the LR handoff for the changed state policy.
 
 Packed rows/document masks/EOS are the #890 contract. The mixture loader and trainer/checkpoint wiring are #991 (merged) and #1006 (pending) dependencies. Earlier local/Kaggle experiments used their staged code. The cleaned implementation excludes #1006-owned wiring and checks its contract only in a temporary composition. DT3 must consume those interfaces rather than replace them or claim ownership. The shard exporter is historical preparation and is not needed for the current pipeline.
 
@@ -188,7 +188,7 @@ The contribution is the controlled local combination and its measured outcomes, 
 | New Run 2 interruption proof | `audit.json`: `new_run_kill_resume_proofs=0` | NOT RUN. Saved endpoints must not be counted as new kill tests. |
 | Routing health | Run 2 routing table/figure | FAIL: final policies reach 8× even share in logged loads. DT4 owns remedy testing; DT3 retains the failed gate. |
 | Target shared paths and EP8 placement | Sections 5–6 | PROPOSED / CALCULATED. No distributed execution, target loss or demonstrated memory fit. B3 misses the requested active band. |
-| LR reset / re-warm | `LR_RESET_HANDOFF.md`, Run 1 matched pair | Measured mixed two-seed result. Six-run expert-growth follow-up handed off for launch; results pending. All groups reset explicitly; not replaced by Run 2’s common warm-up. |
+| LR reset / re-warm | `LR_RESET_HANDOFF.md`, Run 1 matched pair | Measured mixed two-seed result. Run 3 complete: six matched expert-growth continuations, cold reset in every arm. Mixed rankings, no universal winner. See RUN3_LR_RESULTS.md; no new interruption qualification is inferred. |
 | Protocol exposure | Frozen budgets and actual ledger | UNMET: 2.75M requested per continuation is below 100M–500M per growth step. |
 | Idle time | No direct idle instrumentation | UNMEASURED. Wall minus optimizer/training time is not an idle measurement. |
 

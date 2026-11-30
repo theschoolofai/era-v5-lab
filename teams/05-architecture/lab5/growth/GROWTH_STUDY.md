@@ -6,7 +6,7 @@ G5 Design Task 3, 30 November 2026. Udit Singhania. Includes the agreed LR reset
 
 Can we grow a trained dense model into a deeper, larger MoE while retaining useful computation, restoring its training state correctly, and keeping the new experts useful?
 
-We investigated this through two experiments. **Run 1** screened upcycling, depth mappings, expert duplication and LR re-warm. **Run 2** reused the same trained dense checkpoints but introduced an always-on shared expert, tested how to choose its inherited channels, and added a temporary constraint on selecting sibling experts.
+We investigated this through two growth experiments and one focused LR follow-up. **Run 1** screened upcycling, depth mappings, expert duplication and LR re-warm. **Run 2** reused the same trained dense checkpoints but introduced an always-on shared expert, tested how to choose its inherited channels, and added a temporary constraint on selecting sibling experts.
 
 The result is a working, auditable growth study with mixed quality outcomes and a clear routing failure. Run 1 favored its terminal-ending depth map in both seeds; Run 2 did not reproduce a universal mapping preference. In Run 2, informed shared-channel selection alone lost to fixed selection at both final endpoints. Adding family protection improved that informed lineage in both seeds, but did not consistently beat the simpler alternatives. Every final Run 2 policy still developed severe expert-load concentration after its protection window.
 
@@ -238,15 +238,41 @@ The proposed recipe retains inherited weights, explicit key/role maps, checkpoin
 
 Both target-model paths, exact transfer/optimizer rules, interior-head repair options, stage-by-stage recovery coverage and eight-GPU placement are in [DT3_DELIVERY.md](DT3_DELIVERY.md). Target-scale counts and placement are planning estimates; no target model or EP8 runtime was trained here.
 
-## 7. Limits and next experiments
+## 7. Run 3: choose a warm-up length after expert growth
+
+The first LR pair was short and mixed. We therefore held the final Arm A architecture/conversion fixed and compared 0%, 1% and 5% warm-up for two seeds, 676 updates and approximately 2.75M targets each. Actual aggregate exposure is 16,507,212 targets, not exposure per arm. **All groups explicitly reset optimizer state**, because the reused depth parents are model-only. This tests schedule length under a reset, not inheritance versus reset or a peak-LR sweep. Converted weights, RNG, data prefix/exposure, batch, routing window and peaks are matched within each seed.
+
+| Warm-up | Seed 1234 BPB | Seed 1235 BPB | Descriptive mean | Warm-up updates |
+|---|---:|---:|---:|---:|
+| 0% | 1.454209 | **1.489816** | **1.472013** | 0 |
+| 1% | **1.451904** | 1.499611 | 1.475758 | 7 |
+| 5% | 1.452887 | 1.494577 | 1.473732 | 34 |
+
+There is no consistent winner. Zero warm-up has the lowest descriptive mean; 1% wins seed 1234 while 0% wins seed 1235. Following the declared rule, retain 5% as a provisional reference rather than call it best. Every run improves from initial BPB, but quality during warm-up is unmeasured: evaluations occur only at updates 0, 169, 338, 507 and 676.
+
+![Run 3 measured recovery](figures/run3/recovery.png)
+
+*Run 3 recovery: five held-out measurements per run, with lines only as visual guides. Warm-up boundaries are seven and 34 updates, before the first post-growth held-out evaluation.*
+
+![Run 3 early gradients and LR](figures/run3/stability.png)
+
+*Early pre-clipping gradients and actual LR schedules. Clip 1.0 is active on all 676 updates in all runs. Peaks are Muon 0.006 / AdamW 0.001; warm-up changes the path to the peak.*
+
+![Run 3 routing and families](figures/run3/routing.png)
+
+*All runs first exceed 5× in the update-70 load sample, after the common window ends at 68, and reach 8×. Sampling every ten updates does not locate the exact onset. Sibling co-selection remains a diagnostic, not evidence of healthy capacity or a selection criterion chosen after seeing the results.*
+
+Step throughput is approximately 1,494–1,555 useful targets/s; peak allocation about 9.79 GiB; time-weighted optimizer share 9.5–10.8%. No idle measurement is inferred. Initializers and six final checkpoints passed CPU state/hash verification; saved states are not new interruption proofs. Full tables, provenance and reproduction commands are in [RUN3_LR_RESULTS.md](RUN3_LR_RESULTS.md).
+
+## 8. Limits and remaining validation
 
 The source dense models are short-trained, there are only two seeds, and both runs fall below the token protocol. Run 1's final expansion also violates the size band. Run 2 lacks matched ungrown-parent/scratch controls and changes several settings relative to Run 1. No production scaling, target optimum, statistical significance or target-fit conclusion follows.
 
-The next LR screen compares 0%, 1% and 5% warm-up after 8→16 expert growth in Arm A, with two seeds and 2.75M requested targets each. It reuses trained terminal-depth weights and explicitly resets all optimizer groups in all six runs, because parent momentum was not retained. Each seed shares a converted initializer and packed prefix. Results remain pending; this tests warm-up conditional on the reset, not Run 2’s optimizer-migration policy. See [the LR handoff](LR_RESET_HANDOFF.md). Further routing studies should inspect transition dynamics and persistence beyond protection rather than merely reporting zero sibling selections while that constraint is forced.
+Run 3 is complete and remains below protocol exposure. It tests warm-up conditional on a full optimizer reset, not Run 2’s migration policy; mixed rankings do not establish an optimum. See [the LR handoff](LR_RESET_HANDOFF.md). Further routing studies should inspect transition dynamics and persistence beyond protection rather than merely reporting zero sibling selections while that constraint is forced.
 
 The frozen experiments used staged #991/#1006 dependencies with #890's format. DT3 consumes these upstream interfaces and must not replace the mixture loader or trainer/checkpoint wiring while their merges are pending. Newly composed main requires its own qualification; old results retain their original source identities. DroPE, context extension, curriculum, reversibility, TQP and utility-guided duplication are not claimed as tested components of this study.
 
-## 8. Reproduce and inspect
+## 9. Reproduce and inspect
 
 - Run 1 source and all records: `evidence/kaggle-screen-v1/frozen-study.json` and `evidence/kaggle-screen-v1/results/audit.json`; existing figures are rebuilt with `plot_growth_results.py`.
 - Run 2 source ZIP SHA-256: `9756c5adeddef1e1ddadfa6788622bf06b85f163ad2bf0b593222094529164c9`.

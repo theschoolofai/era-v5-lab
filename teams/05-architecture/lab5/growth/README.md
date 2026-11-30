@@ -1,4 +1,4 @@
-# G5 growth study: Run 1, Run 2 and the resulting proposal
+# G5 growth study: Runs 1, 2 and 3 and the resulting proposal
 
 Owner: Udit Singhania. Design Task 3 and the agreed LR reset/re-warm slice of #893.
 
@@ -12,14 +12,17 @@ Run 2 completed 20 continuations across two seeds. C has the lowest mean BPB nar
 
 **Looking for eight-GPU placement?** Open [DT3_DELIVERY.md, section 6](DT3_DELIVERY.md#6-eight-gpu-placement-at-every-target-stage). For every requirement and its evidence location, use the [DT3 review checklist and file map](REVIEW_READINESS.md#dt3-review-checklist-and-file-map). The table is a placement/memory proposal, not an eight-GPU test result.
 
+**Run 3 is complete:** Run 3 completed: six cold-reset Arm A expert-growth continuations, 676 updates each and 16,507,212 aggregate targets. 1% wins seed 1234, 0% wins seed 1235 and the descriptive mean. Rankings conflict; retain 5% as the predeclared provisional reference, not a proven optimum. All updates clip; every run fails logged routing concentration. See [Run 3 results and graphs](RUN3_LR_RESULTS.md).
+
 ## Reading map
 
 | Document | Purpose |
 |---|---|
 | [GROWTH_STUDY.md](GROWTH_STUDY.md) | Main report: questions, experimental design, all arms, findings and interpretation |
+| [RUN3_LR_RESULTS.md](RUN3_LR_RESULTS.md) | Six-run LR tables, recovery/stability/routing figures, metrics, hashes and reproduction commands |
 | [RESULTS.md](RESULTS.md) | Detailed numeric results and engineering evidence, with Run 1/Run 2 identities separated |
 | [DT3_DELIVERY.md](DT3_DELIVERY.md) | Complete requirement map, operators, head-interface handling, recovery coverage and both target paths / eight-GPU placement |
-| [LR_RESET_HANDOFF.md](LR_RESET_HANDOFF.md) | Mixed Run 1 evidence; new 0%/1%/5% expert-growth screen and its explicit optimizer reset |
+| [LR_RESET_HANDOFF.md](LR_RESET_HANDOFF.md) | Completed Run 1/Run 3 comparisons, mixed rankings and explicit optimizer-state boundaries |
 | [REVIEW_READINESS.md](REVIEW_READINESS.md) | Submission checks, current evidence boundaries and pending result integration |
 | [OPEN_PR_DEPENDENCIES.md](OPEN_PR_DEPENDENCIES.md) | Scoped upstream dependencies; not additional DT3 assignments |
 | [target_planning/README.md](target_planning/README.md) | Provisional target arithmetic and source-pin boundary |

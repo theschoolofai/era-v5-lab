@@ -1,6 +1,6 @@
 # LR reset/re-warm handoff for #893
 
-Prepared from the earlier frozen #897 screen; no new training or messages sent. Native metrics and manifest hashes were checked against completion receipts.
+This handoff covers the historical Run 1 matched pair and the completed Run 3 warm-up-length screen. Native metrics, manifests, initializer matching and returned payloads were audited. These are distinct experiments, not a pooled comparison.
 
 ## Tested comparison
 
@@ -32,16 +32,20 @@ Reproduce from repository root: `python teams/05-architecture/lab5/growth/audit_
 
 Both old warm-up runs finish above their own initial BPB; no-warm recovers in seed 1235 only. The earlier approximately 200k-target pair has only start/end evaluations, so it does not characterize recovery curves. Mixed outcomes are retained as a valid result, not replaced by a favorable seed.
 
-## Follow-up screen: 0%, 1% and 5% after expert growth
+## Run 3 completed: 0%, 1% and 5% after expert growth
 
-The user is launching a six-run Kaggle package: Arm A, seeds 1234/1235, 2.75M requested targets per continuation. It uses the trained Run 2 terminal-depth parents (62.91M), expands 8→16 experts (92.46M), and varies only the warm-up fraction within each seed. Muon peak 0.006, AdamW peak 0.001, common 10% decay and the same probability-plus-bias window remain fixed. This is a warm-up-length comparison, not peak-rate tuning or a new router study.
+Run 3 completed: six cold-reset Arm A expert-growth continuations, 676 updates each and 16,507,212 aggregate targets. 1% wins seed 1234, 0% wins seed 1235 and the descriptive mean. Rankings conflict; retain 5% as the predeclared provisional reference, not a proven optimum. All updates clip; every run fails logged routing concentration.
 
-**All optimizer groups explicitly start with empty state in all six runs.** The depth parents were compacted to model-only; their original momentum is unavailable. This differs from Run 2’s role-wise migration and must not be described as its exact continuation. Prepared code reconstructs the original packed prefix and checks the converted weight receipts; each seed’s settings share one initializer, optimizer state, RNG and exposure. This comparison estimates the warm-up effect conditional on a full optimizer reset.
+| Warm-up | Seed 1234 BPB | Seed 1235 BPB | Descriptive mean | Warm-up updates |
+|---|---:|---:|---:|---:|
+| 0% | 1.454209 | **1.489816** | **1.472013** | 0 |
+| 1% | **1.451904** | 1.499611 | 1.475758 | 7 |
+| 5% | 1.452887 | 1.494577 | 1.473732 | 34 |
 
-No additional GPU qualification was requested. Package syntax, ledger hashes and input file pins were checked locally; these are not executed GPU evidence. The package has been handed off for launch; completion, runtime, matching-prefix assertions and all result claims await returned files. The current package’s exact pins are in its `PACKAGE.json` and `OVERLAY_HASHES.json`.
+**State policy:** trained 62.91M Run 2 terminal-depth weights expand 8→16 experts to 92.46M. All optimizer groups reset in every new arm; original parent momentum was unavailable. This is not Run 2’s role-wise migration. Within each seed, converted weights, initializer/RNG, packed prefix, batch, routing window and target exposure match. Peaks remain Muon 0.006 and AdamW 0.001, common decay 10%. No A7x/A8 or peak-rate sweep is mixed in.
 
-Selection rule: compare recovery over tokens, final held-out BPB, gradient spikes/clipping, routing and measured cost for both seeds. Do not select from the best single seed. A consistent benefit can support a provisional tested value; conflicting rankings mean no clear winner, with 5% retained as the declared reference. Do not transfer a result at expert growth to dense upcycling, depth growth or target sizes without further evidence. Routing tuning remains DT4-owned.
+Actual warm-up exposure: 1% = seven updates, 28,312 / 28,542 targets; 5% = 34 updates, 138,249 / 138,745 targets. Final BPB improves from each run’s initial value, but 1% and 5% each improve one seed and hurt the other versus 0%. Only five held-out evaluations were logged, so quality during the brief warm-up itself is unresolved. The first observed concentration breach is update 70, after protection ends at 68.
 
-Proposed solution, to be tested to TSAI's protocol. No follow-up outcomes are claimed yet.
+See [complete Run 3 results](RUN3_LR_RESULTS.md), [recovery](figures/run3/recovery.png), [early gradients/LR](figures/run3/stability.png), [routing/family observations](figures/run3/routing.png) and [compact evidence](evidence/lr-length-v1/audit.json). Initializers and all six final native checkpoints passed separate CPU integrity/state checks; this adds no kill/resume proof.
 
-Current proposal: a structural transition starts a declared new schedule; ordinary resume restores its saved position. There is no empirically established universal re-warm fraction. Keep “proposed solution, to be tested under TSAI's protocol” beside unvalidated LR choices.
+The stage contract remains: structural growth starts a declared schedule, ordinary resume restores its position. No empirically established universal warm-up fraction or optimizer-state policy follows. The existing mixed Run 1 result remains valid. Plans do not state a production model scale. Any transfer remains a **proposed solution, to be tested to TSAI's protocol**, **at the production scale TSAI sets**.

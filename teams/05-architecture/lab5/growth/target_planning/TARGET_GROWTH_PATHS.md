@@ -39,4 +39,4 @@ Calculated from #906 at `a92ca0815b638ab90ab86eebe9bae99a11daf571`. No target tr
 
 ## Conditional proposals after Run 2
 
-Our DT3 proposal retains one always-on shared expert. The zero-shared endpoints are comparison references only. Run 2 has mixed mapping/selection outcomes and failed routing health; no universal policy winner is established. LR reset findings from the earlier matched comparison are separate from common warmup in current A-D. Target stage token allocations remain proposed; the proxy does not satisfy100M-500M per growth step.
+Our DT3 proposal retains one always-on shared expert. The zero-shared endpoints are comparison references only. Run 2 has mixed mapping/selection outcomes and failed routing health; no universal policy winner is established. Run 1 and completed Run 3 LR comparisons remain mixed and use distinct state policies; common warmup in Run 2 A-D is not an LR comparison. Target stage token allocations remain proposed; the proxy does not satisfy100M-500M per growth step.

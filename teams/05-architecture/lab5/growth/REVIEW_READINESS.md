@@ -19,13 +19,13 @@ Checked boxes mean the document/evidence is supplied, not that every production 
 - [x] **Eight-GPU mapping at every stage:** [DT3_DELIVERY.md, section 6](DT3_DELIVERY.md#6-eight-gpu-placement-at-every-target-stage). This is the main human-readable placement table: dense DP8, then EP8, experts/GPU and per-stage memory.
 - [x] **Reproduce the eight-GPU/parameter arithmetic:** [target table](target_planning/TARGET_GROWTH_PATHS.md), [machine-readable stage/maps/memory](target_planning/target-paths.json), and [calculator](target_planning/build_target_paths.py). Use `separate_shared_variant` rows for our proposal; `reference_zero_shared` rows are comparison references. Memory includes an assumed 20 GB activation allowance and excludes unmeasured scratch/communication. Neither target fit nor EP8 execution is demonstrated.
 - [x] **Explain Run 1/Run 2 arms, outcomes and figures:** [GROWTH_STUDY.md](GROWTH_STUDY.md), [RESULTS.md](RESULTS.md), and [Run 2 provenance](evidence/run2-study/provenance.json). No decisive A–D winner; routing-health failure remains visible and DT4 owns remedy tuning.
-- [x] **Separate LR handoff and current run:** [LR_RESET_HANDOFF.md](LR_RESET_HANDOFF.md). Run 1 is mixed; Run 3's six warm-up-length runs explicitly reset all optimizer groups and await returned evidence.
+- [x] **Separate LR handoff and current run:** [LR_RESET_HANDOFF.md](LR_RESET_HANDOFF.md). Run 1 is mixed; Run 3 is complete and audited: six cold-reset warm-up-length runs, with mixed rankings and no proven winner. [Tables and three graphs](RUN3_LR_RESULTS.md) are supplied.
 
 **Eight-GPU estimates are target-stage plans. Our T4×2 experiments run independent seeds and do not implement or prove EP8.** Shared/common tensors are proposed as replicated; routed experts are distributed evenly across the eight GPUs.
 
 ### Still open in this review
 
-- [ ] Audit and integrate returned Run 3 evidence; do not infer a winning warm-up fraction.
+- [x] Run 3 audit integrated: matching, six completions, LR schedules, endpoint/recovery/routing tables, graphs and checkpoint verification. No consistent winning fraction is inferred.
 - [ ] Reconcile the final #1006 merge and check its current composition; the earlier temporary contract test is revision-specific.
 - [ ] Execute fresh GPU interruption/resume checks for the final integrated runtime if requested; existing historical proofs remain explicitly scoped.
 - [ ] Validate target placement/memory, routing remedies and protocol-length quality before any production claim. These remain proposed validation, not prerequisites we claim already satisfied.
@@ -39,7 +39,7 @@ Checked boxes mean the document/evidence is supplied, not that every production 
 | Run 1 and Run 2 findings | Main report, tables and figures exist. Preserve different budgets/packing/geometry; no pooled causal comparison or decisive A–D winner. |
 | Input/result verification | Run 2 ledger 345 checks, twenty checkpoint payloads verified, selected repeated endpoint evaluations. Never call these twenty kill tests. |
 | Recovery coverage | Two earlier dense records plus twelve transition qualification records. Interior maps, final A/B and newly composed GPU source are not independently certified. |
-| LR handoff | Run 1 mixed result retained; six-run 0%/1%/5% expert-growth screen handed off. Explicit cold optimizer reset in every new arm. Wait for evidence before adding conclusions. |
+| LR handoff | Run 1 retained; Run 3 complete (0%/1%/5%, two seeds). Explicit cold reset; 0% lowest mean but paired rankings conflict. Five percent remains a provisional reference only. |
 | Routing ownership | DT4 owns tuning. DT3 reports concentration/family failures and keeps progression conditional; no A7x quality claim. |
 | Integration/default behavior | Main a485a151 composition: 580 passed, 12 skipped, 125 subtests, including #1084 and ordinary-trainer equivalence. Temporary #1006 stand-in contract checks: 18 passed, two skipped, ten subtests. Cross-team recheck: G10 route replay 41 passes, G9 model/scorer six, selected G7 eight, G8 36. Shared MoE.forward retains main’s source hash; growth runtime is explicit. CPU integration only; no fresh GPU qualification. |
 | Loader wiring | #991 merged; #1006 remains open. Borrowed adapter/trainer/progress wiring is excluded from our code commit. Packed preparation explicitly requires #1006; no replacement loader. |
@@ -53,11 +53,13 @@ Checked boxes mean the document/evidence is supplied, not that every production 
 - Keep report prose free of em dashes and distinguish recorded histories from current implementation status.
 - Each growth step has its own 100M–500M-token requirement. Our 2.75M continuations and the new LR screen remain below it; all recommendations retain the proposed-solution label.
 
-## After the LR evidence returns
+## Run 3 evidence accepted and interpreted
 
-1. Verify six completions, one initializer per seed, identical data-prefix hashes/exposure and the three resolved schedule fractions. Verify fresh optimizer state is declared rather than falsely inherited.
-2. Extract actual rounded warm-up updates/targets, complete held-out denominators, initial/final/recovery BPB, gradient/clipping, routing, throughput, memory and optimizer share.
-3. Report both seed differences and all failures. Keep 5% as reference if the ranking is inconsistent; never choose solely from the lowest single BPB.
-4. Add a compact figure/table and hash-pinned evidence. Leave target-scale claims, other growth stages and routing remedies outside the measured conclusion.
+- [x] Six completed runs, one initializer per seed, identical prefix/exposure plans and the three actual schedules verified. All initial optimizer groups are empty by declared policy.
+- [x] Actual warm-up updates/targets, official held-out denominators, initial/final/recovery BPB, clipping, sampled routing, throughput, peak memory and time-weighted optimizer share recorded.
+- [x] Both seeds and all failures reported. Rankings conflict; no optimal fraction claimed. Five percent is retained as the predeclared reference.
+- [x] Compact hash-pinned records, reproducible tools, paired tables and three PNG/SVG figures included in [RUN3_LR_RESULTS.md](RUN3_LR_RESULTS.md).
+
+Remaining gaps are final dependency composition, fresh integrated-runtime GPU recovery if commissioned, target estimates/fit, routing health and protocol exposure. Run 3 does not close those gaps.
 
 No new broad growth experiment is needed merely to write a complete proposal. Fresh qualification, longer exposure and target execution remain separate future checks.

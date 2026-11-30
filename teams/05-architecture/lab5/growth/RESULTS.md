@@ -1,5 +1,16 @@
 > Read [GROWTH_STUDY.md](GROWTH_STUDY.md) first for the complete experimental narrative and figure interpretation. This document retains detailed numerical and engineering records; Run 1 and Run 2 have different settings and must not be pooled as a controlled comparison.
 
+## Run 3 completed: LR warm-up after expert growth
+
+| Warm-up | Seed 1234 BPB | Seed 1235 BPB | Descriptive mean | Warm-up updates |
+|---|---:|---:|---:|---:|
+| 0% | 1.454209 | **1.489816** | **1.472013** | 0 |
+| 1% | **1.451904** | 1.499611 | 1.475758 | 7 |
+| 5% | 1.452887 | 1.494577 | 1.473732 | 34 |
+
+No consistent two-seed winner; zero warm-up has the lowest descriptive mean. Retain 5% only as the declared provisional reference. Six runs, all groups cold-reset, 16,507,212 aggregate targets. Every step clips and all runs fail routing concentration. [Full Run 3 report and graphs](RUN3_LR_RESULTS.md) explains matching, metric scope and the remaining limits.
+
+
 # Growth study results
 
 ## Run 2: completed four-stage shared-channel screen

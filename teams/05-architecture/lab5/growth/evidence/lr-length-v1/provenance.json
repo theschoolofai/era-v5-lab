@@ -1,0 +1,29 @@
+{
+  "schema": "g5-lr-length-evidence/1",
+  "source_evidence_zip_sha256": "08701ea892f31011a758683d0a4a346c3715d5ce85430386abb293d468bd4131",
+  "frozen_code_revision": "a32ecaa7adcbee689aeda46e0c3010c7e7da0b3259d6d9e1428665d420584710",
+  "parameters": 92462881,
+  "run_count": 6,
+  "seeds": [
+    1234,
+    1235
+  ],
+  "actual_aggregate_targets": 16507212,
+  "optimizer_state_policy": "All groups explicitly empty at start, verified from both initializer payloads; no claim of inherited parent momentum",
+  "integrity_checks": "Two initializer and six final native payloads verified on CPU; not resume execution",
+  "raw_source": "Saved Kaggle output including source code and weight files is required by the reproduction tools; data and model payloads remain external",
+  "files": {
+    "audit.json": "6d27b18a118ab6f0c7543e62db8f549d1b516939da39216b68ea9c8edc4fa90c",
+    "checkpoint-verification.json": "066c2895f204dde12d168f9358a3fda543e95657bcd93b3ec72af3a36c78ea78",
+    "endpoints.csv": "352bfc708c8130e22f038e4694ea113fea5e6bc66e331697d315ca090b2618b9",
+    "evaluations.csv": "2b249d133d7531fd137af5da8f8f4dc81f1671bdacc1e9337a0e5de16eda3fc1",
+    "package.json": "498ab4caf8be8e112bd9467d985fe5dc26fab844cf27c72fe3fb4ce8c7e258a8",
+    "routing.csv": "525182fabf0270e6d507c1d69eceda12bfddf9dfe93f143bf7ea89e67f19bff1",
+    "training.csv": "99e70a2ec0072a66e3fdb70df5b48b636f094b80fc82199e72447277d519e8c4"
+  },
+  "source_tools": {
+    "audit_lr_run3.py": "7b1dc1e42751a46164373c789415a55a0975a682e024b4450c60ea50881779de",
+    "verify_lr_run3_checkpoints.py": "99130abfb84507297ae403156db942c1ce91667ed61ab188facbd4e445ba5236",
+    "plot_lr_run3.py": "3fea7ec2d6c2ebbee0cf8c5dad2da3d55fac6eb11f561597d6cf0ab26875a074"
+  }
+}

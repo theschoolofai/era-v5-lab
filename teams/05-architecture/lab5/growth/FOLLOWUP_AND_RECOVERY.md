@@ -4,7 +4,7 @@ The former nine-layer full-budget candidate was never frozen, trained or accepte
 
 ## What remains
 
-- Return and audit the six Arm A expert-growth LR runs: 0%, 1%, 5%, two seeds, 2.75M requested targets each. Every arm explicitly resets all optimizer groups. This is not Run 2's momentum migration.
+- Run 3 LR evidence is complete and integrated: [results](RUN3_LR_RESULTS.md). Mixed rankings establish no optimum; 5% remains the declared reference. The all-group reset is explicit and is not Run 2 momentum migration.
 - Reconcile the local growth source with #991/#1006 without replacing the loader/wiring owners' implementations. Keep historical scientific source identities intact.
 - Review default training behavior and strict state handling on the composed source. Old compatibility logs and stage qualification are not a fresh GPU certificate.
 - Retain failed routing health as a DT3 acceptance result; DT4 owns remedy tuning. No A7x growth-quality claim is established.

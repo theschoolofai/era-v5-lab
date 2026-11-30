@@ -65,7 +65,7 @@
   "limits": [
     "CPU integration evidence only",
     "No new GPU/distributed/SIGKILL qualification",
-    "Queued LR package remains frozen on its original source",
+    "Completed LR study retains its original frozen source; it does not qualify the later integrated runtime",
     "A8/router optimizer ablation remains separate and unimplemented here"
   ],
   "cross_team_recheck": {
