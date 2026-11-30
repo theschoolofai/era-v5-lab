@@ -628,6 +628,12 @@ before `h3.py` on new inputs; `run_h3_harm.sh` runs it on the diagnosis packs as
 real copy of a Wikinews, Wikivoyage or Wikibooks page, the sources of FLORES+'s English: stop, and report its ID and
 offset to G9 and TSAI, never its text.
 
+The allow-list, `h3_flores_allow.csv`, holds the documents TSAI has ruled on, with the FLORES+ item each matches, G9's
+verdict and the decision. A flagged document passes only when every item it matches is listed with its doc_id; its line
+in `flores_check.jsonl` says `"allowed": true`, and the status is `allowed`. Any other hit, including another item in a
+listed document, still fails. The list applies only inside this check and does not make a document safe to train on.
+`--no-allow` checks without it.
+
 What it cannot see: G9's fingerprints keep a 13-word run of each item, or the whole item when it has 8 to 12 words, so
 461 of FLORES-200's 22,099 items, those under 8 words, have no fingerprint, and a lone sentence that short is not
 found. H3's FLORES+ test data is always found: each test document is a block of 8 devtest sentences, and every one of
@@ -640,17 +646,19 @@ python3 -I teams/01-data-a/dedup/h3_flores_check.py --config teams/01-data-a/job
 python3 -I teams/01-data-a/dedup/h3_flores_check.py --inputs out/tokenizer_sample_v0_clean --out out/h3_flores_check
 ```
 
-Speed and end-to-end check (`teams/01-data-a/jobs/logs/2026-11-30-h3-flores-check.txt`):
+Speed and end-to-end check, with the allow-list (`teams/01-data-a/jobs/logs/2026-11-30-h3-flores-check-allow.txt`):
 
 - Hardware: Apple laptop, CPU (Darwin arm64); Python 3.12.10, pyarrow 23.0.1
-- E5c's input (the #244 cleaning of sample v0, 23 parts, 417,176 documents): 1,397 s wall from a cold start, peak
-  memory 227 MB. Almost all of it is G9's `decontam_check.py`, which checks one document at a time; hashing the parts
+- E5c's input (the #244 cleaning of sample v0, 23 parts, 417,176 documents): 1,375 s wall from a cold start, peak
+  memory 221 MB. Almost all of it is G9's `decontam_check.py`, which checks one document at a time; hashing the parts
   takes 0.6 s
-- The nine diagnosis packs (4,500 documents): 34 s, clean
+- The nine diagnosis packs (4,500 documents): 34.5 s, clean
 - Sync check: not applicable, no torch is used
-- No Python loops over documents in `h3_flores_check.py`: the loops run over the parts and the flagged lines printed
+- No Python loops over documents in `h3_flores_check.py`: the loops run over the parts, the flagged documents and the
+  allow-list's rows
 
-On E5c's input the check fails, exit 1, on three English train documents that hold a whole FLORES+ English sentence:
+On E5c's input the check finds three English train documents that hold a whole FLORES+ English sentence. Without the
+allow-list it fails on them, exit 1 (`teams/01-data-a/jobs/logs/2026-11-30-h3-flores-check.txt`):
 
 | Part | doc_id | FLORES+ item |
 |---|---|---|
@@ -660,8 +668,10 @@ On E5c's input the check fails, exit 1, on three English train documents that ho
 
 G9 has reviewed all three (`teams/09-evaluation/results/tokenizer_sample_scan/verdicts_v0-clean.csv`) as
 "translation-source": the original wiki page of a FLORES English sentence, not a copy of H3's FLORES+ test data. The
-check finds the same three as G9's scan. Whether it should accept hits G9 has reviewed is for TSAI to decide; until
-then it fails on them.
+check finds the same three as G9's scan. TSAI ruled on theschoolofai/era-v5-lab#1044 (30 Nov): remove them from the
+training inputs through the corpus-v2 skip list (proposed in theschoolofai/era-v5-lab#1058) and allow them only in
+this check. They are in `h3_flores_allow.csv`, and with it the check on E5c's input passes: exit 0, status `allowed`,
+all 3 allowed and no entry unused. On the diagnosis packs it is clean, and the three entries are reported unused.
 
 ## Tests
 
@@ -817,14 +827,17 @@ python3 -B -m pytest teams/01-data-a/dedup/tests/test_h3_flores_check.py -q -rs 
 ```
 
 ```text
-.........                                                                [100%]
-9 passed in 8.86s
+....................                                                     [100%]
+20 passed in 2.77s
 ```
 
 They check, with a stand-in for `decontam_check.py`, that clean inputs pass with every part's sha256 and counts; that a
 flagged train document fails with exit 1 and is listed by split, part and ID with no text; that a flagged held-out
 document is reported without failing; that `--config` names the inputs; and that a part without a text column, a
-missing inputs folder and a failing `decontam_check.py` exit 2, with no local path in the outputs. The last test runs
+missing inputs folder and a failing `decontam_check.py` exit 2, with no local path in the outputs. For the allow-list,
+they check that a listed document passes only when every item it matches is listed, that unused entries are reported,
+that `--no-allow` ignores the list, that a bad allow-list exits 2, and that the committed list holds the three pages
+TSAI ruled on. The last test runs
 G9's `decontam_check.py` with the FLORES-200 fingerprints on made-up text and expects nothing flagged. Every text in
 them is made up.
 
