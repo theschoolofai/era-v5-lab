@@ -48,10 +48,10 @@ class JsonWriter:
         self.file.close()
 
 
-def scored_ntp_loss(model, ids, targets):
+def scored_ntp_loss(model, ids, targets, segments=None):
     """Sum next-token NLL without materializing logits for ignored positions."""
     scored = targets != -100
-    hidden = model.hidden(ids, scored)
+    hidden = model.hidden(ids, scored) if segments is None else model.hidden(ids, scored, segments)
     return token_nll(model.head(hidden[scored]), targets[scored]).sum()
 
 
@@ -277,6 +277,18 @@ def main():
     resume.add_argument(
         "--resume-committed", action="store_true", help="Restore from the trusted Team 7 checkpoint store"
     )
+    p.add_argument(
+        "--resume-allow-change", action="store_true",
+        help="With --resume-committed: continue a checkpoint written under other settings or code "
+        "(for example a raised time cap, or a fix that leaves the numbers unchanged). Both "
+        "fingerprints are logged. Tensors still load strictly (Team 7's key, shape and dtype check). "
+        "Off by default; smoke runs only.",
+    )
+    p.add_argument(
+        "--route-window", metavar="START:STEPS",
+        help="Open a sampled-routing window for STEPS optimizer updates after step START (start_route_sampling; "
+        "design task 3). A resume inside the window continues the saved one and ignores this flag.",
+    )
     resume.add_argument("--growth-initial", type=Path, help="Verified converted step-zero initializer for a new scientific stage")
     args = p.parse_args()
     study = study_stage = None
@@ -290,6 +302,8 @@ def main():
             p.error("A study stage requires --growth-stage")
     if args.growth_initial and (study is None or args.smoke or args.prepare_only):
         p.error("--growth-initial requires a scientific study and a new training stage")
+    if args.resume_allow_change and (not args.resume_committed or not args.smoke):
+        p.error("--resume-allow-change needs --resume-committed and --smoke")
     if args.expert_load_every < 0:
         p.error("--expert-load-every must be nonnegative")
     if not args.smoke:
@@ -417,8 +431,20 @@ def main():
     if train_hash == heldout_hash:
         p.error("Training and holdout files are identical")
     data_load_started = time.perf_counter() if artifacts.normalize_input else None
-    from week2.shard_windows import training_windows
-    train = training_windows(args.train_data, artifacts, cfg["model"]["block_size"], engineering=args.smoke, study=study)
+    # Packed rows end each training document with EOS as its last target (#890, D3: as Team 6's
+    # loader and the shards do). Unpacked training and held-out data are unchanged.
+    train_eos = None
+    if cfg["run"].get("pack", False):
+        train_eos = getattr(artifacts, "eos_id", None)
+        if train_eos is None:
+            p.error("run.pack needs the tokenizer's end-of-document token <|endoftext|>")
+    if str(args.train_data).endswith('.shard-windows.json'):
+        if cfg['run'].get('pack', False):
+            p.error('Legacy shard-window caches cannot be repacked as document rows')
+        from week2.shard_windows import training_windows
+        train = training_windows(args.train_data, artifacts, cfg['model']['block_size'], engineering=args.smoke, study=study)
+    else:
+        train = DocumentWindows(args.train_data, artifacts, cfg['model']['block_size'], eos_id=train_eos)
     val = DocumentWindows(
         args.heldout_data,
         artifacts,
@@ -486,7 +512,10 @@ def main():
             cfg["model"]["moe"]["num_shared"]
         ) != (1, 1, 0):
             p.error("Fresh dense growth source requires one expert, top-1 and no shared experts")
-    stream = BatchStream(train, cfg["run"]["batch_size"], seed)
+    stream = BatchStream(
+        train, cfg["run"]["batch_size"], seed,
+        pack=bool(cfg["run"].get("pack", False)), pool=cfg["run"].get("pack_pool", 16),
+    )
 
     def amp():
         return (
@@ -616,7 +645,7 @@ def main():
         if not args.resume_committed and checkpointer.store.exists("latest.json"):
             p.error("Team 7 run ID already exists. Use --resume-committed or a fresh run ID")
         optimizers = tuple(o for _, o in optimizer.named) if isinstance(optimizer, Optimizers) else optimizer
-        progress = CheckpointProgress(stream, identity_hash, run_id)
+        progress = CheckpointProgress(stream, identity_hash, run_id, allow_change=args.resume_allow_change)
         manifest["team7_checkpoint"] = {
             "store": args.checkpoint_store,
             "run_id": run_id,
@@ -663,10 +692,21 @@ def main():
             # DCP initializes state for trainable parameters when preparing a restore.
             # This head did not contribute to the objective and has no optimizer state.
             model.mtp_head.requires_grad_(False)
+        # --resume-allow-change (smoke runs only) accepts a changed code/config identity and environment. It does
+        # not relax the tensor load: Team 7's restore keeps its strict key, shape and dtype check, and only Muon
+        # buffers its manifest records as never created may be absent (TSAI's review of #892, 30 Nov).
         try:
-            info = checkpointer.restore(model, optimizers, progress, probe)
+            info = checkpointer.restore(
+                model, optimizers, progress, probe, allow_env_change=args.resume_allow_change
+            )
             if info is None:
                 checkpoint_exit(EXIT_FATAL, "CheckpointError", "No committed Team 7 checkpoint for this run ID")
+            if progress.changed_from is not None:
+                print(
+                    f"RESUME ACROSS A CHANGE: checkpoint identity {progress.changed_from}, "
+                    f"this run {identity_hash} (--resume-allow-change)",
+                    flush=True,
+                )
         except CheckpointError as error:
             checkpoint_exit(EXIT_FATAL, type(error).__name__, str(error))
         finally:
@@ -692,12 +732,21 @@ def main():
             manifest['growth_lineage'] = growth_lineage
             (args.out/'manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf8')
 
+        if history.get("route_window"):
+            # Design task 3 (Udit, #892): a growth window opened before the save continues after an
+            # ordinary resume, with the steps it had left; it is not opened again.
+            start, end = history["route_window"]
+            model.start_route_sampling(end - start, start)
+
     if checkpoint is not None:
         tokens = sum(row.get("train/scored_tokens", 0) for row in rows)
     if study is not None and not args.prepare_only:
         from week2.growth_study import expected_sampler, sampler_hash
         if sampler_hash(stream.state_dict()) != sampler_hash(expected_sampler(study,args.growth_key,completed)):
             p.error("Sampler cursor differs from the frozen study exposure")
+    if args.route_window and getattr(model, "_route_window", None) is None:
+        window_start, window_steps = (int(v) for v in args.route_window.split(":"))
+        model.start_route_sampling(window_steps, window_start)
 
     def save_committed(reason):
         nonlocal last_requested_step
@@ -710,6 +759,11 @@ def main():
         }
         if growth_stage is not None and study is not None:
             progress.history['growth_native'] = dict(study_sha256=study['sha256'],study_key=args.growth_key,lineage=growth_lineage)
+        window = getattr(model, "_route_window", None)
+        if window and window[1] > window[0]:
+            # The growth window (start_route_sampling) rides in the history, not in the model's
+            # tensors, so checkpoints without one keep the same keys.
+            progress.history["route_window"] = [int(window[0]), int(window[1])]
         initial_optimizer = copy.deepcopy(optimizer.state_dict()) if reason == "start" else None
         inactive_mtp = reason == "start" and model.mtp_head is not None and cfg["model"]["mtp_weight"] == 0
         if initial_optimizer is not None:
@@ -807,7 +861,10 @@ def main():
                 torch.cuda.synchronize()
             tick = time.perf_counter()
             batch_tick = time.perf_counter()
-            x, y, lengths = stream.next(device)
+            batch = stream.next(device)
+            x, y, lengths = batch[:3]
+            # Packed rows add doc_ids and pos_ids; unpacked batches have none (segments stays None).
+            doc_ids, pos_ids = batch[3:] if len(batch) == 5 else (None, None)
             batch_fetch_ms = (time.perf_counter() - batch_tick) * 1000
             optimizer.zero_grad(set_to_none=True)
             # TSAI recipe (21 Nov), unconfirmed on KE2: bag training (TST) for the first tst_frac of the steps.
@@ -815,7 +872,9 @@ def main():
             count = int((y != -100).sum())  # real scored tokens: logged, and the normal-training normaliser
             # TST normalises by scored bags instead; the logged token count stays the real one (Team 8's tokens per byte).
             bag_count = tst_mod.scored_bags(y, cfg["run"]["tst_bag"]) if tst_on else 0
-            mtp_count = int((y[:, 1:] != -100).sum())
+            mtp_count = int((y[:, 1:] != -100).sum()) if doc_ids is None else int(
+                ((y[:, 1:] != -100) & (doc_ids[:, 1:] == doc_ids[:, :-1])).sum()
+            )
             total = 0.0
             ntp_value = 0.0
             mtp_value = 0.0
@@ -825,26 +884,46 @@ def main():
                 model.start_expert_load()
             micro = cfg["run"]["micro_batch_size"]
             model.clear_router_bias_load()
+            # Router-balance arm A4 (#892): sampled routing while step <= moe.route_sample_steps (off by default).
+            moe_cfg = cfg["model"]["moe"]
+            model.set_route_sampling(model.route_sampling_active(step, moe_cfg.get("route_sample_steps") or 0))
+            aux_weight = float(moe_cfg.get("aux_loss_weight") or 0.0)
             for start in range(0, len(x), micro):
                 tx, ty = x[start : start + micro], y[start : start + micro]
+                segments = (
+                    None if doc_ids is None
+                    else (doc_ids[start : start + micro], pos_ids[start : start + micro])
+                )
                 # Normalize each microbatch by the full batch target count.
                 with amp():
                     mtp = None
                     if tst_on:
                         ntp = tst_mod.tst_loss(model, tx, ty, cfg["run"]["tst_bag"]) / max(bag_count, 1)
                     elif model.mtp_head is None:
-                        ntp = scored_ntp_loss(model, tx, ty) / count
+                        ntp = scored_ntp_loss(model, tx, ty, segments) / count
                     else:
-                        logits, mtp_logits = model(tx, ty != -100, return_mtp=True)
+                        logits, mtp_logits = (
+                            model(tx, ty != -100, return_mtp=True) if segments is None
+                            else model(tx, ty != -100, return_mtp=True, segments=segments)
+                        )
                         ntp = token_nll(logits, ty).sum() / count
                         targets = torch.full_like(ty, -100)
                         targets[:, :-1] = ty[:, 1:]
+                        if segments is not None:
+                            # The second-next token must come from the same window in a packed row.
+                            same = segments[0][:, :-1] == segments[0][:, 1:]
+                            targets[:, :-1] = targets[:, :-1].masked_fill(~same, -100)
                         mtp = token_nll(mtp_logits, targets).sum() / max(mtp_count, 1)
                     loss = (
                         ntp
                         if mtp is None or cfg["model"]["mtp_weight"] == 0
                         else ntp + cfg["model"]["mtp_weight"] * mtp
                     )
+                    # Router-balance arm A5 (#892): the load-balancing loss, weighted by this microbatch's share of
+                    # the batch so the step's total is the batch average (off by default: no term, no change).
+                    aux = model.moe_aux_loss() if aux_weight else None
+                    if aux is not None:
+                        loss = loss + aux_weight * aux * (len(tx) / len(x))
                 if args.consolidate_step_checks:
                     mtp_log = mtp.detach() if mtp is not None else ntp.new_zeros(())
                     micro_losses.append(
@@ -861,7 +940,7 @@ def main():
                     ntp_value += float(ntp.detach())
                     if mtp is not None:
                         mtp_value += float(mtp.detach())
-            model.update_router_bias()
+            model.update_router_bias(step)
             if not args.consolidate_step_checks:
                 grads = [q.grad for q in model.parameters() if q.grad is not None]
                 if grads and not bool(torch.isfinite(torch.stack(torch._foreach_norm(grads))).all()):
@@ -914,6 +993,13 @@ def main():
                 "tokens_per_second": x.numel() / (ms / 1000),
                 "gpu_alloc_gb": (
                     torch.cuda.memory_allocated() / 1024**3
+                    if device.type == "cuda"
+                    else 0.0
+                ),
+                # Peak since the run started (Lab 5: "measure the rate and peak memory per GPU"); gpu_alloc_gb above
+                # is only the memory in use when this row is written, between steps.
+                "gpu_peak_gb": (
+                    torch.cuda.max_memory_allocated() / 1024**3
                     if device.type == "cuda"
                     else 0.0
                 ),

@@ -1,0 +1,13 @@
+# CPU rehearsal of jobs/2026-11-29-restart-gpu.md: the same command with --device cpu.
+# 2026-11-29T13:09:42Z, Linux x86_64, Python 3.13.18, torch 2.15.0+cpu, numpy 2.5.3, lab main a296076f
+$ CUDA_VISIBLE_DEVICES="" python jobs/restart_test/restart_test.py --run-id g7-restart-gpu-20261129-01 --device cpu --optim muon --kill-seed 20261128 --max-time-min 30
+kill step drawn with --kill-seed 20261128: 142
+restart_test: run g7-restart-gpu-20261129-01, device cpu, steps 200, save every 25, kill after step 142, optim muon, torch 2.15.0+cpu
+[supervisor] attempt 0: exit -9 (crash: killed by SIGKILL) -> restart (crash: retry), latest.json at step 125
+[supervisor] attempt 1: exit 0 (done) -> stop (finished)
+PASS restart_test cpu muon: SIGKILL after step 142, restarted from COMPLETE checkpoint step 125, steps 1-200: loss_ntp and loss_mtp bit-equal, data ids equal
+exit 0
+$ python queue/queue_rules.py check-out ./out --run-id g7-restart-gpu-20261129-01
+PASS: ./out follows queue rules v1.
+$ result.json
+{"status": "pass", "exit_code": 0, "elapsed_s": 17.2} {"bit_equal_steps": 200, "compared_steps": 200, "killed_after_step": 142, "restarted_from_step": 125, "pointer_step": 125, "redone_steps": 17, "restarts": 1}

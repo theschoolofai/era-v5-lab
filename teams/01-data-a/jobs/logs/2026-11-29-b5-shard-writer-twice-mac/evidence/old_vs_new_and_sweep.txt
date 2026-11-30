@@ -1,0 +1,222 @@
+# Old config (1 writer, RAYON_NUM_THREADS unset, as on 19 Nov) against new (--workers 12), interleaved a1, b1, a2, b2; the writer sweep; every write compared
+
+=== A/B environment (env.txt) ===
+commit: d3fb672bc4c5ffdea4678571683f53397ab6f6f3
+date: 2026-11-29T09:25:09Z
+machine: Darwin <host>.local 27.0.0 Darwin Kernel Version 27.0.0: Tue Aug 11 21:06:24 PDT 2026; root:xnu-13432.1.9~1/RELEASE_ARM64_T6030 arm64
+cpu: Apple M3 Pro
+cores: 12 (6 performance + 6 efficiency)
+ram_bytes: 19327352832
+python 3.12.16 tokenizers 0.23.3 pyarrow 23.0.1 numpy 2.4.3 scipy 1.16.3 torch 2.13.0
+run_dir: out/pipeline/b5-38packs
+final_sha_of_manifest: db12e8ecae8af8166da3a0637d844d3ea50e2e0414d56bf603e9f1d21ab9ceb4
+
+=== A/B each run: settings with rayon_effective, time, memory, verify (runs.txt) ===
+# Each run: settings.txt, /usr/bin/time's line (wall, user and sys seconds), and verify_shards.py's result
+
+## a1
+workers=1 (no flag)
+rayon=unset (library default)
+cores=12
+verify=after the timed run
+commit=d3fb672b
+started=2026-11-29T09:25:11Z
+rayon_effective=12 (RAYON_NUM_THREADS unset, 1 writer: the tokenizers library uses every core; added 29 Nov for the PR review)
+time: 602.67 real 1469.81 user 31.58 sys
+peak memory (all processes): peak_total_rss_gib 2.41
+verify: verify_shards: 0 problem(s)
+
+## b1
+workers=12
+rayon=unset (run_shards.py sets cores/12)
+cores=12
+verify=after the timed run
+commit=d3fb672b
+started=2026-11-29T09:35:41Z
+rayon_effective=1 (RAYON_NUM_THREADS unset: run_shards.py line 429 sets cores // workers = 12 // 12 = 1; added 29 Nov for the PR review)
+time: 132.10 real 1380.65 user 27.52 sys
+peak memory (all processes): peak_total_rss_gib 4.88
+verify: verify_shards: 0 problem(s)
+
+## a2
+workers=1 (no flag)
+rayon=unset (library default)
+cores=12
+verify=after the timed run
+commit=d3fb672b
+started=2026-11-29T09:38:20Z
+rayon_effective=12 (RAYON_NUM_THREADS unset, 1 writer: the tokenizers library uses every core; added 29 Nov for the PR review)
+time: 602.76 real 1462.56 user 30.98 sys
+peak memory (all processes): peak_total_rss_gib 2.53
+verify: verify_shards: 0 problem(s)
+
+## b2
+workers=12
+rayon=unset (run_shards.py sets cores/12)
+cores=12
+verify=after the timed run
+commit=d3fb672b
+started=2026-11-29T09:48:50Z
+rayon_effective=1 (RAYON_NUM_THREADS unset: run_shards.py line 429 sets cores // workers = 12 // 12 = 1; added 29 Nov for the PR review)
+time: 130.47 real 1377.69 user 26.77 sys
+peak memory (all processes): peak_total_rss_gib 5.50
+verify: verify_shards: 0 problem(s)
+
+=== A/B rate (rate.txt) ===
+cores = 12 (tok/s/core = tok/s / 12, whatever the workers and threads)
+run      workers rayon      docs        tokens   wall_s      tok/s  tok/s/core    MB/s  rss_max  rss_tot   swap+
+a1             1 unset   738,139   568,766,305    602.7    943,744      78,645     3.6    2.31G    2.41G      0M
+a2             1 unset   738,139   568,766,305    602.8    943,603      78,634     3.6    2.53G    2.53G    -16M
+b1            12 unset   738,139   568,766,305    132.1  4,305,574     358,798    16.4    1.42G    4.88G      0M
+b2            12 unset   738,139   568,766,305    130.5  4,359,365     363,280    16.6    1.48G    5.50G      0M
+
+rss_max: /usr/bin/time's maximum resident set size (the largest single process, children included as a max, not a sum).
+rss_tot: memwatch's peak of the SUM over run_shards.py and all its writer processes: what has to fit in RAM.
+swap+: swap used after minus before. Anything above 0 means the run swapped, and its rate is not clean.
+MB/s: characters of the sharded docs (n_chars) / wall_s / 1e6, to set next to #516's MB/s (approximate: chars, not bytes).
+wall_s includes start-up: imports (about 4 s per part, each part a fresh process), tokenizer load, provenance, verify.
+
+per pack (shards_summary.json): tokens / that part's own seconds, one writer's rate (with workers > 1 parts overlap in time)
+pack                                      a1                    a2                    b1                    b2
+cadj-commits          1,083,762 tok/s 1,240MB1,094,457 tok/s 1,289MB 418,509 tok/s 1,041MB   422,764 tok/s 996MB
+cadj-notebooks        1,267,258 tok/s 1,603MB1,284,798 tok/s 1,602MB 476,034 tok/s 1,216MB 470,008 tok/s 1,130MB
+cadj-stackexchange    1,178,431 tok/s 1,385MB1,190,022 tok/s 1,389MB 450,319 tok/s 1,098MB 451,439 tok/s 1,091MB
+code-cpp              1,284,723 tok/s 1,170MB1,306,016 tok/s 1,178MB   479,491 tok/s 896MB   482,426 tok/s 901MB
+code-go               1,243,358 tok/s 1,026MB1,243,358 tok/s 1,020MB   465,902 tok/s 808MB   488,355 tok/s 828MB
+code-java             1,110,524 tok/s 1,024MB1,110,524 tok/s 1,006MB   431,201 tok/s 779MB   428,414 tok/s 789MB
+code-js-ts            1,087,191 tok/s 1,027MB1,116,575 tok/s 1,018MB   429,452 tok/s 776MB   436,715 tok/s 796MB
+code-python           1,157,082 tok/s 1,060MB1,144,773 tok/s 1,071MB   441,925 tok/s 797MB   441,019 tok/s 820MB
+code-rust             1,222,720 tok/s 1,064MB1,188,180 tok/s 1,057MB   456,199 tok/s 848MB   474,736 tok/s 856MB
+en-dclm                950,992 tok/s 1,220MB 940,929 tok/s 1,199MB   381,621 tok/s 756MB   380,804 tok/s 805MB
+en-fineweb-edu         930,314 tok/s 1,060MB 935,237 tok/s 1,057MB   382,597 tok/s 687MB   383,427 tok/s 727MB
+en-nemotroncc          907,062 tok/s 1,118MB 897,360 tok/s 1,121MB   371,253 tok/s 711MB   372,903 tok/s 699MB
+en-nemotroncc-synth      869,801 tok/s 907MB   856,622 tok/s 916MB   347,564 tok/s 634MB   346,853 tok/s 637MB
+ind-bn-fw2               727,339 tok/s 850MB   719,992 tok/s 842MB   287,416 tok/s 573MB   296,997 tok/s 623MB
+ind-bn-sangraha-v        770,628 tok/s 904MB   735,278 tok/s 902MB   301,298 tok/s 661MB   314,295 tok/s 664MB
+ind-gu-fw2             828,157 tok/s 1,107MB 799,316 tok/s 1,100MB   324,571 tok/s 731MB   326,550 tok/s 680MB
+ind-hi-fw2               742,878 tok/s 879MB   742,878 tok/s 885MB   309,959 tok/s 502MB   308,894 tok/s 486MB
+ind-hi-hplt              756,142 tok/s 916MB   749,140 tok/s 917MB   300,770 tok/s 563MB   308,806 tok/s 568MB
+ind-hi-indiccorp         543,198 tok/s 907MB   521,955 tok/s 905MB   242,675 tok/s 550MB   245,223 tok/s 547MB
+ind-hi-sangraha-s        729,915 tok/s 815MB   721,120 tok/s 826MB   310,119 tok/s 534MB   318,367 tok/s 636MB
+ind-hi-sangraha-v      745,050 tok/s 1,035MB 733,224 tok/s 1,033MB   297,062 tok/s 592MB   304,905 tok/s 574MB
+ind-kn-fw2               640,232 tok/s 832MB   615,288 tok/s 841MB   254,716 tok/s 492MB   260,314 tok/s 527MB
+ind-kn-sangraha-s        695,646 tok/s 919MB 695,646 tok/s 1,012MB   299,847 tok/s 567MB   324,059 tok/s 610MB
+ind-kn-sangraha-v        652,099 tok/s 826MB   652,099 tok/s 823MB   265,940 tok/s 458MB   278,381 tok/s 447MB
+ind-ml-fw2             725,134 tok/s 1,193MB 717,461 tok/s 1,188MB   272,289 tok/s 649MB   273,940 tok/s 664MB
+ind-mr-fw2               687,156 tok/s 857MB   693,827 tok/s 852MB   271,727 tok/s 516MB   281,355 tok/s 555MB
+ind-mr-sangraha-v        691,002 tok/s 860MB   691,002 tok/s 848MB   268,723 tok/s 531MB   277,989 tok/s 523MB
+ind-or-fw2             762,524 tok/s 1,094MB 766,336 tok/s 1,092MB   298,767 tok/s 664MB   305,923 tok/s 675MB
+ind-sa-fw2            1,024,884 tok/s 1,717MB1,024,884 tok/s 1,718MB   419,832 tok/s 788MB   419,832 tok/s 765MB
+ind-ta-fw2               582,621 tok/s 850MB   582,621 tok/s 857MB   263,232 tok/s 511MB   278,322 tok/s 560MB
+ind-ta-sangraha-s        582,286 tok/s 890MB 638,121 tok/s 1,007MB   310,552 tok/s 728MB   332,735 tok/s 639MB
+ind-ta-sangraha-v        599,601 tok/s 873MB   616,028 tok/s 879MB   284,621 tok/s 572MB   303,852 tok/s 596MB
+ind-te-fw2               651,793 tok/s 826MB   660,845 tok/s 832MB   284,915 tok/s 478MB   306,973 tok/s 564MB
+ind-te-sangraha-s        683,023 tok/s 940MB   692,922 tok/s 934MB   348,990 tok/s 732MB   376,469 tok/s 688MB
+ind-te-sangraha-v        672,470 tok/s 862MB   689,937 tok/s 869MB   282,580 tok/s 493MB   287,163 tok/s 585MB
+math-finemath         1,167,796 tok/s 1,345MB1,180,489 tok/s 1,348MB 459,542 tok/s 1,025MB 464,124 tok/s 1,085MB
+math-megamath         1,039,392 tok/s 1,276MB1,044,615 tok/s 1,274MB   427,733 tok/s 784MB   432,180 tok/s 869MB
+sci-finepdfs          1,016,288 tok/s 2,364MB1,018,920 tok/s 2,590MB 416,635 tok/s 1,451MB 422,453 tok/s 1,513MB
+
+reference, 19 Nov rehearsal (jobs/logs/2026-11-19-first-training-rehearsal-38packs/README.md):
+  1,132,509,915 tokens in 1,725 s on 32 vCPU = about 656,527 tok/s, about 20,516 tok/s per vCPU;
+  48 parts of all 38 packs, one writer process for every part in turn (code of 19 Nov), shard stage peak 18.8 GB.
+a1: busy cores 2.49 of 12 (user+sys / wall), involuntary switches 712025
+a2: busy cores 2.48 of 12 (user+sys / wall), involuntary switches 737203
+b1: busy cores 10.66 of 12 (user+sys / wall), involuntary switches 712769
+b2: busy cores 10.76 of 12 (user+sys / wall), involuntary switches 625953
+
+=== sweep environment (env.txt) ===
+commit: d3fb672bc4c5ffdea4678571683f53397ab6f6f3
+date: 2026-11-29T07:35:43Z
+machine: Darwin <host>.local 27.0.0 Darwin Kernel Version 27.0.0: Tue Aug 11 21:06:24 PDT 2026; root:xnu-13432.1.9~1/RELEASE_ARM64_T6030 arm64
+cpu: Apple M3 Pro
+cores: 12 (6 performance + 6 efficiency)
+ram_bytes: 19327352832
+python 3.12.16 tokenizers 0.23.3 pyarrow 23.0.1 numpy 2.4.3 scipy 1.16.3 torch 2.13.0
+run_dir: out/pipeline/b5-38packs
+final_sha_of_manifest: db12e8ecae8af8166da3a0637d844d3ea50e2e0414d56bf603e9f1d21ab9ceb4
+
+=== sweep: 1, 6, 8, 12 writers (rate.txt) ===
+cores = 12 (tok/s/core = tok/s / 12, whatever the workers and threads)
+run      workers rayon      docs        tokens   wall_s      tok/s  tok/s/core    MB/s  rss_max  rss_tot   swap+
+w1             1    12   738,139   568,766,305    462.0  1,231,202     102,600     4.7    2.44G    2.51G     -8M
+w6             6     2   738,139   568,766,305    139.0  4,093,022     341,085    15.6    1.85G    4.12G      0M
+w8             8     1   738,139   568,766,305    136.3  4,172,900     347,742    15.9    1.63G    4.32G      0M
+w12           12     1   738,139   568,766,305    119.2  4,771,129     397,594    18.1    1.54G    5.74G   1043M
+
+rss_max: /usr/bin/time's maximum resident set size (the largest single process, children included as a max, not a sum).
+rss_tot: memwatch's peak of the SUM over run_shards.py and all its writer processes: what has to fit in RAM.
+swap+: swap used after minus before. Anything above 0 means the run swapped, and its rate is not clean.
+MB/s: characters of the sharded docs (n_chars) / wall_s / 1e6, to set next to #516's MB/s (approximate: chars, not bytes).
+wall_s includes start-up: imports (about 4 s per part, each part a fresh process), tokenizer load, provenance, verify.
+
+per pack (shards_summary.json): tokens / that part's own seconds, one writer's rate (with workers > 1 parts overlap in time)
+pack                                      w1                    w6                    w8                   w12
+cadj-commits          1,397,962 tok/s 1,289MB 797,878 tok/s 1,244MB 607,144 tok/s 1,087MB 460,824 tok/s 1,056MB
+cadj-notebooks        1,687,757 tok/s 1,595MB 914,548 tok/s 1,307MB 677,567 tok/s 1,237MB 520,037 tok/s 1,232MB
+cadj-stackexchange    1,571,242 tok/s 1,391MB 848,030 tok/s 1,148MB 636,766 tok/s 1,109MB 489,820 tok/s 1,115MB
+code-cpp              1,700,640 tok/s 1,199MB 930,665 tok/s 1,059MB 705,639 tok/s 1,054MB   561,494 tok/s 896MB
+code-go               1,647,702 tok/s 1,003MB   908,822 tok/s 951MB   691,698 tok/s 938MB   561,406 tok/s 829MB
+code-java             1,472,473 tok/s 1,017MB   821,421 tok/s 939MB   623,147 tok/s 810MB   507,102 tok/s 824MB
+code-js-ts            1,465,009 tok/s 1,019MB   829,584 tok/s 936MB   631,701 tok/s 943MB   490,656 tok/s 785MB
+code-python           1,537,266 tok/s 1,059MB   850,661 tok/s 997MB   634,859 tok/s 846MB   491,364 tok/s 825MB
+code-rust             1,581,262 tok/s 1,062MB   858,400 tok/s 994MB   671,910 tok/s 858MB   551,989 tok/s 851MB
+en-dclm               1,234,969 tok/s 1,205MB   717,079 tok/s 968MB   545,508 tok/s 857MB   420,415 tok/s 754MB
+en-fineweb-edu        1,227,498 tok/s 1,061MB   707,039 tok/s 906MB   542,208 tok/s 767MB   419,857 tok/s 704MB
+en-nemotroncc         1,190,116 tok/s 1,110MB   690,561 tok/s 913MB   522,761 tok/s 786MB   399,539 tok/s 665MB
+en-nemotroncc-synth    1,146,021 tok/s 922MB   628,189 tok/s 778MB   484,603 tok/s 674MB   367,124 tok/s 585MB
+ind-bn-fw2               976,427 tok/s 871MB   531,934 tok/s 664MB   429,393 tok/s 641MB   342,688 tok/s 678MB
+ind-bn-sangraha-v      1,027,503 tok/s 897MB   556,564 tok/s 714MB   452,798 tok/s 692MB   365,960 tok/s 698MB
+ind-gu-fw2            1,100,428 tok/s 1,098MB   610,884 tok/s 783MB   451,299 tok/s 718MB   351,559 tok/s 619MB
+ind-hi-fw2               998,758 tok/s 863MB   568,913 tok/s 717MB   442,799 tok/s 658MB   332,919 tok/s 539MB
+ind-hi-hplt            1,011,340 tok/s 912MB   550,389 tok/s 723MB   447,001 tok/s 720MB   361,193 tok/s 568MB
+ind-hi-indiccorp         686,985 tok/s 907MB   411,586 tok/s 745MB   333,678 tok/s 628MB   265,426 tok/s 565MB
+ind-hi-sangraha-s        981,197 tok/s 842MB   539,216 tok/s 659MB   450,023 tok/s 634MB   362,745 tok/s 630MB
+ind-hi-sangraha-v        972,486 tok/s 810MB   573,827 tok/s 799MB   442,039 tok/s 687MB   353,970 tok/s 603MB
+ind-kn-fw2               816,847 tok/s 818MB   493,512 tok/s 628MB   376,009 tok/s 596MB   297,969 tok/s 600MB
+ind-kn-sangraha-s        899,542 tok/s 943MB   543,474 tok/s 688MB   442,148 tok/s 661MB   362,316 tok/s 740MB
+ind-kn-sangraha-v        835,144 tok/s 820MB   490,755 tok/s 616MB   383,897 tok/s 578MB   323,831 tok/s 603MB
+ind-ml-fw2             904,000 tok/s 1,223MB   523,552 tok/s 738MB   378,771 tok/s 663MB   292,242 tok/s 612MB
+ind-mr-fw2               871,515 tok/s 855MB   525,472 tok/s 675MB   406,047 tok/s 655MB   316,213 tok/s 522MB
+ind-mr-sangraha-v        874,160 tok/s 865MB   507,379 tok/s 678MB   405,337 tok/s 649MB   318,225 tok/s 522MB
+ind-or-fw2             976,225 tok/s 1,092MB   565,562 tok/s 786MB   422,224 tok/s 679MB   328,900 tok/s 607MB
+ind-sa-fw2            1,340,232 tok/s 1,691MB 829,668 tok/s 1,074MB   614,027 tok/s 973MB   461,537 tok/s 829MB
+ind-ta-fw2               766,606 tok/s 852MB   474,963 tok/s 615MB   379,970 tok/s 589MB   326,094 tok/s 602MB
+ind-ta-sangraha-s      846,961 tok/s 1,022MB   548,034 tok/s 688MB   431,323 tok/s 638MB   401,576 tok/s 759MB
+ind-ta-sangraha-v        803,037 tok/s 872MB   494,176 tok/s 635MB   397,965 tok/s 601MB   359,760 tok/s 614MB
+ind-te-fw2               881,127 tok/s 832MB   517,183 tok/s 628MB   421,070 tok/s 599MB   349,859 tok/s 603MB
+ind-te-sangraha-s        937,482 tok/s 949MB   629,100 tok/s 693MB   473,382 tok/s 647MB   438,639 tok/s 715MB
+ind-te-sangraha-v        900,426 tok/s 862MB   520,835 tok/s 657MB   405,535 tok/s 648MB   327,933 tok/s 643MB
+math-finemath         1,536,864 tok/s 1,348MB 871,163 tok/s 1,126MB 649,034 tok/s 1,089MB 497,428 tok/s 1,100MB
+math-megamath         1,299,240 tok/s 1,136MB 821,654 tok/s 1,234MB 615,025 tok/s 1,050MB   470,313 tok/s 928MB
+sci-finepdfs          1,333,231 tok/s 2,502MB 817,678 tok/s 1,896MB 625,283 tok/s 1,669MB 457,862 tok/s 1,574MB
+
+reference, 19 Nov rehearsal (jobs/logs/2026-11-19-first-training-rehearsal-38packs/README.md):
+  1,132,509,915 tokens in 1,725 s on 32 vCPU = about 656,527 tok/s, about 20,516 tok/s per vCPU;
+  48 parts of all 38 packs, one writer process for every part in turn (code of 19 Nov), shard stage peak 18.8 GB.
+
+=== every write of the 38-pack input compared (cross_check_38packs.txt) ===
+# 38-pack input: every shard write compared without shards_summary.json (same rule as cross_check.txt)
+
+pipeline shard stage         229 files  48f0f34ea85ab619ad6ac2323617e49d74017f216f017f10eaf1f92f4ba479e9
+sweep w1                     229 files  48f0f34ea85ab619ad6ac2323617e49d74017f216f017f10eaf1f92f4ba479e9
+sweep w6                     229 files  48f0f34ea85ab619ad6ac2323617e49d74017f216f017f10eaf1f92f4ba479e9
+sweep w8                     229 files  48f0f34ea85ab619ad6ac2323617e49d74017f216f017f10eaf1f92f4ba479e9
+sweep w12                    229 files  48f0f34ea85ab619ad6ac2323617e49d74017f216f017f10eaf1f92f4ba479e9
+pair run1                    229 files  48f0f34ea85ab619ad6ac2323617e49d74017f216f017f10eaf1f92f4ba479e9
+pair run2                    229 files  48f0f34ea85ab619ad6ac2323617e49d74017f216f017f10eaf1f92f4ba479e9
+A/B a1                       229 files  48f0f34ea85ab619ad6ac2323617e49d74017f216f017f10eaf1f92f4ba479e9
+A/B b1                       229 files  48f0f34ea85ab619ad6ac2323617e49d74017f216f017f10eaf1f92f4ba479e9
+A/B a2                       229 files  48f0f34ea85ab619ad6ac2323617e49d74017f216f017f10eaf1f92f4ba479e9
+A/B b2                       229 files  48f0f34ea85ab619ad6ac2323617e49d74017f216f017f10eaf1f92f4ba479e9
+
+distinct digests: 1 (all identical)
+
+# --split all pair: its files other than validation shards (cleaning_pipeline.json and the 38 train shards)
+split-all run1 (train files) 229 files  ee3ec0333d5dae6b570c84794cd0e84ca2329cf163fc2f1cfcefd910611a0c4a
+  without the 38 manifests   191 files  7fc0aeeddc6d7793caf8bb63e077651bf204069e5f3c80508e736a393a09f29e  = pair run1 without its manifests
+split-all run2 (train files) 229 files  ee3ec0333d5dae6b570c84794cd0e84ca2329cf163fc2f1cfcefd910611a0c4a
+  without the 38 manifests   191 files  7fc0aeeddc6d7793caf8bb63e077651bf204069e5f3c80508e736a393a09f29e  = pair run1 without its manifests
+train manifests, split-all run1 against pair run1: fields that differ: ['created_by'] (created_by is the commit that ran: d3fb672b for the pair, bcb1f39c = d3fb672b + this README for the split-all pair)
+split-all run1 (validation)  228 files  2e9085509f7d2929d7d8e470952b114dec14472750096870c9e6639fc9fe7562
+split-all run2 (validation)  228 files  2e9085509f7d2929d7d8e470952b114dec14472750096870c9e6639fc9fe7562

@@ -136,6 +136,31 @@ def completion_logprobs(policy: Policy, seq: torch.Tensor, prompt_len: int) -> t
     return torch.cat(parts).reshape(targets.shape)
 
 
+# model.generate() starts from the checkpoint's generation_config.json and applies every logits processor it names.
+# Qwen2.5-Coder-0.5B/1.5B-Instruct ship repetition_penalty 1.05-1.1 (plus top_p 0.8, top_k 20), so without these
+# overrides the sampled token comes from a distribution that is not softmax(logits / T), while the trainer scores it
+# with token_logprobs(logits) and objective_v1's ratio mask compares against that. The gap is silent (no error, finite
+# log-probs). Each key below turns one such processor off; kwargs given to generate() override the model's config.
+# (min_length is left out: both callers pass min_new_tokens, which replaces it.)
+_NEUTRAL_PROCESSORS = {
+    "repetition_penalty": 1.0, "no_repeat_ngram_size": 0, "bad_words_ids": None,
+    "sequence_bias": None, "suppress_tokens": None, "begin_suppress_tokens": None, "forced_bos_token_id": None,
+    "forced_eos_token_id": None, "exponential_decay_length_penalty": None, "guidance_scale": None,
+    "num_beams": 1, "penalty_alpha": None,
+}
+# Sampling-only warpers. None means "not applied" in both modes (transformers 5.x builds each warper only for a non-None
+# value), and unlike top_k=0 it raises no "flag only used in sample-based generation" warning in greedy mode.
+_SAMPLING_WARPERS = ("top_k", "top_p", "min_p", "top_h", "typical_p", "epsilon_cutoff", "eta_cutoff")
+
+
+def neutral_generate_kwargs(temperature: float) -> dict:
+    """generate() kwargs that sample from exactly softmax(logits / temperature), or take the plain argmax when
+    temperature <= 0, whatever the model's generation_config asks for. Used by HFPolicy.sample and HFBatchSampler."""
+    kw = dict(_NEUTRAL_PROCESSORS, do_sample=temperature > 0, temperature=temperature if temperature > 0 else None)
+    kw.update(dict.fromkeys(_SAMPLING_WARPERS))
+    return kw
+
+
 class HFPolicy(Policy):
     """Hugging Face causal LM. Samples with model.generate (KV cache), which matters for long completions."""
 
@@ -150,9 +175,8 @@ class HFPolicy(Policy):
         with self.autocast():
             out = self.model.generate(input_ids=ids, attention_mask=torch.ones_like(ids), max_new_tokens=max_new,
                                       min_new_tokens=max_new if self.eos_id is None else 0,
-                                      do_sample=temperature > 0,
-                                      temperature=temperature if temperature > 0 else None,
-                                      top_k=0, top_p=1.0, eos_token_id=self.eos_id, pad_token_id=pad)
+                                      eos_token_id=self.eos_id, pad_token_id=pad,
+                                      **neutral_generate_kwargs(temperature))
         self.model.train(was_training)
         comp = out[:, len(prompt):]
         if comp.shape[1] < max_new:

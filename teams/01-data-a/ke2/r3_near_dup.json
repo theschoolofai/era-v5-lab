@@ -1,0 +1,23 @@
+{
+  "_comment": "KE2 R3's near-duplicate check (TSAI review of #961): dedup/minhash_overlap.py with the production settings of dedup/minhash_overlap.json (128 hashes, 32 bands of 4, seed 20261122, v1's H1/H2 rules), on the raw train and held-out parts of code-python, code-js-ts and code-cpp in sample v0 (laid out under inputs as <split>/<pack>/part-*.parquet, each checked against the manifest's sha256). A held-out doc in a qualifying pair with a train doc is left out of R3 by heldout_code.py --near-dups.",
+  "inputs": "out/ke2_r3_nd/inputs",
+  "splits": [
+    "train",
+    "heldout"
+  ],
+  "out": "out/ke2_r3_nd/overlap",
+  "floor": 0.5,
+  "k": 5,
+  "top": 20,
+  "max_output_mb": 50,
+  "hashes": 128,
+  "bands": 32,
+  "seed": 20261122,
+  "workers": 4,
+  "max_bucket": 2000,
+  "expected_packs": [
+    "code-cpp",
+    "code-js-ts",
+    "code-python"
+  ]
+}

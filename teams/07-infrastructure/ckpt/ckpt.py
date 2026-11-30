@@ -887,6 +887,10 @@ class Checkpointer:
         for n in absent:
             (target["optim"].get("state") or {}).pop(n, None)
         want = man["keys"]
+        # Listed as never updated, yet the checkpoint holds its state: the manifest contradicts the tensors and cannot
+        # be trusted. Without this, the slots added back below would load that state and the restore would pass.
+        contradicted = sorted({k[len("optim.state."):].rsplit(".", 1)[0] for k in want if k.startswith("optim.state.")}
+                              & absent)
         _add_saved_optim_slots(target, want)
         have = key_spec(target)
         missing = sorted(set(want) - set(have))
@@ -896,6 +900,9 @@ class Checkpointer:
         # not depend on what a fresh optimizer creates (Team 05's Muon idle guard creates nothing, so a lost buf would
         # be missing on both sides and pass the key comparison).
         stateless = sorted(set(absent_optim_state(target)) - absent) if "optim_state_absent" in man else []
+        if contradicted:
+            raise StrictLoadError(f"strict load failed: parameters recorded as never updated but the checkpoint holds "
+                                  f"their state={contradicted}")
         if missing or unexpected or changed or stateless:
             raise StrictLoadError(f"strict load failed: missing in model={missing} "
                                   f"not in checkpoint={unexpected} shape/dtype differs={changed}"

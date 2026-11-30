@@ -17,7 +17,7 @@ noted where it bites; it is Team 10's and TSAI's call.
 
 ## Summary
 
-| Kind | In the 38 packs | Outside them (examples, all pinned below) | Classifier needed? |
+| Kind | In the 38 packs | Outside them (examples, all pinned below) | Classifier needed? (an inference; none was run) |
 |---|---|---|---|
 | Long documents | 14,329 of 1,444,766 documents (1.0%) have 8,192 p1536 tokens or more, holding 232.5 M of 1,262.8 M tokens; 628 have 32k or more, 71 have 128k or more | FinePDFs (ODC-By; English 206.9 M documents, 1.19 T tokens by its card), peS2o (ODC-BY; 8.29 M full-text papers), PG-19 (books; Apache-2.0); for SFT, about 1.1 M OpenThoughts3 rows in 8k-32k (#914 §4) | No: length is a token count |
 | Reasoning traces | no marker found: 0 documents with `<think>` or `<\|im_start\|>` (the packs are web, code, math, PDF, model-rephrased English and Indic text) | OpenCodeReasoning-2 (2,572,641 rows), OpenThoughts3 (1.2 M), Nemotron-SFT-Math-v4 (545,431), Nemotron-Pretraining-SFT-v1 (gated; about 160 B tokens written by DeepSeek-R1 and R1-0528, among other generators) | No: these come as their own datasets |
@@ -76,14 +76,17 @@ Nemotron-Terminal about 304 k, SWE-Zero about 225 k.
 
 Rows, licence and generator: OpenCodeReasoning-2 and OpenThoughts3 from #914 §3; Nemotron-SFT-Math-v4's rows from
 #914 §1.3 and the rest of its row, and OpenMathReasoning's, from Team 10's licence table; OpenMathReasoning's row count
-from the dataset viewer (its `cot` split).
+from the dataset viewer (its `cot` split). "Team 10 row" is the set's row in
+`teams/10-post-training/licences/licence_table.md`@fc90ca04 (main, 29 Nov), whose Licence and Decision cells the
+tables here summarise. Seven of the eight rows are the same as at `1ee65d5c` (the revision `shards/pack_table.json`
+pins); `sft-salesforce-xlam-60k` changed with TSAI's ruling of 29 Nov.
 
-| Source @revision | Rows | Licence | Generator | Team 10 decision |
-|---|---:|---|---|---|
-| `nvidia/OpenCodeReasoning-2` @eadf5359 | 2,572,641 | cc-by-4.0 | DeepSeek-R1 (MIT), QwQ-32B (Apache-2.0) | allowed (TSAI 11 Nov); question text must be rebuilt (#565) |
-| `open-thoughts/OpenThoughts3-1.2M` @61bcf9d4 | 1,200,000 | apache-2.0 | QwQ-32B (Apache-2.0) | TSAI reserves |
-| `nvidia/Nemotron-SFT-Math-v4` @84d42ad0 | 545,431 | cc-by-4.0 (AoPS) / cc-by-sa-4.0 (Math StackExchange) | DeepSeek-V4-Pro (MIT) | allowed |
-| `nvidia/OpenMathReasoning` @d3d08664 | 3,201,061 (CoT split) | cc-by-4.0 | DeepSeek-R1 (MIT), QwQ-32B (Apache-2.0) | TSAI reserves |
+| Source @revision | Rows | Licence | Generator | Team 10 row | Team 10 decision |
+|---|---:|---|---|---|---|
+| `nvidia/OpenCodeReasoning-2` @eadf5359 | 2,572,641 | cc-by-4.0 | DeepSeek-R1 (MIT), QwQ-32B (Apache-2.0) | `sft-code-opencodereasoning-2` | allowed (TSAI 11 Nov); question text must be rebuilt (#565) |
+| `open-thoughts/OpenThoughts3-1.2M` @61bcf9d4 | 1,200,000 | apache-2.0 | QwQ-32B (Apache-2.0) | `sft-stem-code-openthoughts3` | TSAI reserves |
+| `nvidia/Nemotron-SFT-Math-v4` @84d42ad0 | 545,431 | cc-by-4.0 (AoPS) / cc-by-sa-4.0 (Math StackExchange) | DeepSeek-V4-Pro (MIT) | `sft-math-nemotron-sft-math-v4` | allowed |
+| `nvidia/OpenMathReasoning` @d3d08664 | 3,201,061 (CoT split) | cc-by-4.0 | DeepSeek-R1 (MIT), QwQ-32B (Apache-2.0) | `sft-rl-math-openmathreasoning` | TSAI reserves |
 
 At pre-training scale: `nvidia/Nemotron-Pretraining-SFT-v1` @3f1a5b88 (gated, manual approval; licence "other":
 NVIDIA's data agreement, "for model training purposes ONLY"). Its card lists this set's generators by tokens, led by
@@ -95,11 +98,13 @@ Team 10's generator check; the set is not in Team 10's licence table yet.
 
 ## 3. Tool and function calls
 
-| Source @revision | Rows | Licence | Generator (Team 10 table) | Team 10 decision |
-|---|---:|---|---|---|
-| `nvidia/Nemotron-Agentic-v1` `tool_calling` @650d5909 | 316,094 (card) | cc-by-4.0 | Qwen3-235B-A22B, Qwen3-32B (Apache-2.0), gpt-oss-120b | TSAI reserves |
-| `nvidia/Nemotron-SFT-Agentic-v2` `tool_calling` @7c804833 | 707,052 (card) | cc-by-4.0, apache-2.0, mit | DeepSeek-V3.2 (MIT), GLM-4.6 (MIT) | TSAI reserves |
-| `Salesforce/xlam-function-calling-60k` @26d14ebf | 60,000 (name; not sampled) | cc-by-4.0 | Mixtral-8x22B-Instruct (Apache-2.0) and DeepSeek-V2-Chat (DeepSeek licence; Team 10's table: keep only the Mixtral rows if they can be split), via APIGen | TSAI reserves; gated: our Hub account must accept its terms first |
+Team 10 rows as in §2.
+
+| Source @revision | Rows | Licence | Generator (Team 10 table) | Team 10 row | Team 10 decision |
+|---|---:|---|---|---|---|
+| `nvidia/Nemotron-Agentic-v1` `tool_calling` @650d5909 | 316,094 (card) | cc-by-4.0 | Qwen3-235B-A22B, Qwen3-32B (Apache-2.0), gpt-oss-120b | `sft-agentic-nemotron-agentic-v1` | TSAI reserves |
+| `nvidia/Nemotron-SFT-Agentic-v2` `tool_calling` @7c804833 | 707,052 (card) | cc-by-4.0, apache-2.0, mit | DeepSeek-V3.2 (MIT), GLM-4.6 (MIT) | `sft-agentic-nemotron-sft-agentic-v2-tool-calling` | TSAI reserves |
+| `Salesforce/xlam-function-calling-60k` @26d14ebf | 60,000 (name; not sampled) | cc-by-4.0 | mixed generators: Mixtral-8x22B-Instruct (Apache-2.0) and DeepSeek-V2-Chat (DeepSeek Model License), no per-row column, via APIGen | `sft-salesforce-xlam-60k` | allowed (TSAI ruling 29 Nov; in Team 10's required v1 SFT list); gated: our Hub account must accept its terms first |
 
 In the samples of #914, 87% (Agentic-v1) and 95% (Agentic-v2) of the rows carry tool calls.
 
@@ -112,7 +117,7 @@ In the samples of #914, 87% (Agentic-v1) and 95% (Agentic-v2) of the rows carry 
   documents with either), `code-python` (63), `math-megamath` (36) and `math-finemath` (29). A marker can also sit
   inside code (for example a traceback string in a test), so these are upper bounds.
 - **`nvidia/OpenCodeInstruct` @8f3ba5ba** (5,000,000 rows, parquet footers; cc-by-4.0; Qwen2.5-32B-Instruct and
-  Qwen2.5-Coder-32B-Instruct, Apache-2.0; TSAI reserves): every row has `unit_tests`, `tests_execution_status` (pass or
+  Qwen2.5-Coder-32B-Instruct, Apache-2.0; Team 10 row `sft-code-opencodeinstruct`: TSAI reserves): every row has `unit_tests`, `tests_execution_status` (pass or
   fail per test) and `average_test_score`. In the first 2,000 rows, 954 (47.7%) score 1.0 and 253 (12.7%) score 0.
 - **`nvidia/OpenCodeReasoning-2`** has a pass rate per row; **SWE and terminal trajectories** (SWE-Zero, SWE-rebench-
   openhands, Nemotron-Terminal-Corpus, in #914) hold the tool outputs of commands and test runs inside each trajectory.
@@ -128,7 +133,11 @@ python -I teams/01-data-a/tools/doc_lengths.py <38 packs root> <p1536 tokenizer.
 python -I teams/01-data-a/tools/kind_markers.py <38 packs root>
 ```
 
-Both outputs are in `jobs/logs/2026-11-28-d8-doc-lengths/`. The OpenCodeInstruct figures read the first row group of
+Both outputs are in `jobs/logs/2026-11-28-d8-doc-lengths/`. Run on Sourav's Mac (Apple M6, 12 cores, 32 GB), one
+Python process each: `doc_lengths.py` read and tokenized the 1,444,766 documents in 286.4 s (the `seconds` in its JSON, after
+the tokenizer loads; `encode_batch` uses the tokenizers library's threads, all cores by default),
+and `kind_markers.py` took 38.4 s (a rerun on 29 Nov with `/usr/bin/time`, same output:
+`kind_markers_time.txt`). The OpenCodeInstruct figures read the first row group of
 `data/train-00000-of-00050.parquet` at the pinned revision. Everything in §2 and
 §3 and the SFT rows of §1 come from #914 and its commands.
 

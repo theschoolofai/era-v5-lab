@@ -1,0 +1,188 @@
+{
+  "status": "flagged",
+  "benchmark": "flores200",
+  "inputs": "out/tokenizer_sample_v0_clean_pr244_e5c",
+  "fingerprints": {
+    "version": "v2",
+    "set_sha256": "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a",
+    "scope": "PARTIAL: flores200"
+  },
+  "parts": [
+    {
+      "split": "train",
+      "part": "en-dclm/part-00000.parquet",
+      "sha256": "34fdfc2879ef81c50b5912867a9e4fbdb29005b203852610303827f1c334c34b",
+      "docs": 45369,
+      "flagged": 1
+    },
+    {
+      "split": "train",
+      "part": "en-dclm/part-00001.parquet",
+      "sha256": "0674a7af8be15bdc957b84c1f9ab792b17aeb3812e4b450b26c24adf2234d3f4",
+      "docs": 14843,
+      "flagged": 0
+    },
+    {
+      "split": "train",
+      "part": "en-fineweb-edu/part-00000.parquet",
+      "sha256": "2d0ac7331258ba29acd652875b2eb012417741bda82b776fa8f5069084ac434b",
+      "docs": 53598,
+      "flagged": 1
+    },
+    {
+      "split": "train",
+      "part": "en-fineweb-edu/part-00001.parquet",
+      "sha256": "f2f89744215cf72cfe34b5c9e597d594ffd38ca27ebcdb82c0ec75a20120c2d7",
+      "docs": 17776,
+      "flagged": 0
+    },
+    {
+      "split": "train",
+      "part": "en-nemotroncc/part-00000.parquet",
+      "sha256": "56ded7e8d4277d84f665a86e7aa12860177e75dc14dcdccfcf6b238af1c2a877",
+      "docs": 66074,
+      "flagged": 0
+    },
+    {
+      "split": "train",
+      "part": "en-nemotroncc/part-00001.parquet",
+      "sha256": "277ece79c797c6191ef374109f6b15f9449303128d5f40507b0a6ac19ae51b41",
+      "docs": 22194,
+      "flagged": 1
+    },
+    {
+      "split": "train",
+      "part": "ind-hi-fw2/part-00000.parquet",
+      "sha256": "d86616a68a7f31de14edc3aba3d40f116fce7d17be3d5b3be16140ec2eac60e7",
+      "docs": 13801,
+      "flagged": 0
+    },
+    {
+      "split": "train",
+      "part": "ind-hi-hplt/part-00000.parquet",
+      "sha256": "5cf788aa0024d5dce494fea68fa8a9ff036cea48ba3b345411d672b95de395a9",
+      "docs": 8423,
+      "flagged": 0
+    },
+    {
+      "split": "train",
+      "part": "ind-hi-indiccorp/part-00000.parquet",
+      "sha256": "537785b2654155f741520bac38f50241bdc40079cf70b17d43971d8dbba432b4",
+      "docs": 109675,
+      "flagged": 0
+    },
+    {
+      "split": "train",
+      "part": "ind-hi-sangraha-s/part-00000.parquet",
+      "sha256": "9bf89c3e0102bbc62ca06df39246d950d336b2dff05982b8c45c0a835ea99cf9",
+      "docs": 7467,
+      "flagged": 0
+    },
+    {
+      "split": "train",
+      "part": "ind-hi-sangraha-v/part-00000.parquet",
+      "sha256": "ba9cce03ae973b6446ca712ce5733625c195b881489aa27a5b959bce3fcdcc05",
+      "docs": 14493,
+      "flagged": 0
+    },
+    {
+      "split": "train",
+      "part": "ind-or-fw2/part-00000.parquet",
+      "sha256": "b4e607a0d37486803713e310924cff5a8aa637baabe442008b6c79ecae56c93f",
+      "docs": 33684,
+      "flagged": 0
+    },
+    {
+      "split": "train",
+      "part": "ind-sa-fw2/part-00000.parquet",
+      "sha256": "5157bf8e81aae8cfba6516fe9869a273d9ca928408e3fcd3349702d33cc25021",
+      "docs": 5667,
+      "flagged": 0
+    },
+    {
+      "split": "heldout",
+      "part": "en-dclm/part-00000.parquet",
+      "sha256": "b3b0572fd803b3348ceb0fa350633972c4a0569cb6df8a7aa25ab86f5d0d40ce",
+      "docs": 590,
+      "flagged": 0
+    },
+    {
+      "split": "heldout",
+      "part": "en-fineweb-edu/part-00000.parquet",
+      "sha256": "93d43eb495df52258a2430e90ee202cb8fd2d5188694abd687fbd45c2c0c57d7",
+      "docs": 726,
+      "flagged": 0
+    },
+    {
+      "split": "heldout",
+      "part": "en-nemotroncc/part-00000.parquet",
+      "sha256": "2a194c5e15fae4b94de3fd80a5d0dab3b1c9948061c343fcbf762afcb7fdff52",
+      "docs": 915,
+      "flagged": 0
+    },
+    {
+      "split": "heldout",
+      "part": "ind-hi-fw2/part-00000.parquet",
+      "sha256": "69665625fdd048c8374c72818936f6436a5ebb889cc5485f2f71183dc9d58337",
+      "docs": 131,
+      "flagged": 0
+    },
+    {
+      "split": "heldout",
+      "part": "ind-hi-hplt/part-00000.parquet",
+      "sha256": "79bb2063f3ece211292636675cc5beb2fa241360408d2f4be6caf1f2a3edd663",
+      "docs": 92,
+      "flagged": 0
+    },
+    {
+      "split": "heldout",
+      "part": "ind-hi-indiccorp/part-00000.parquet",
+      "sha256": "88e024f698011b99b34724c7a3558fcf85e3c41f3a336672b652964d2df1043d",
+      "docs": 1080,
+      "flagged": 0
+    },
+    {
+      "split": "heldout",
+      "part": "ind-hi-sangraha-s/part-00000.parquet",
+      "sha256": "d66f33379e01b17f44703a8333916565e28fc2b07aaa03e70cca0eaceaa8abb8",
+      "docs": 75,
+      "flagged": 0
+    },
+    {
+      "split": "heldout",
+      "part": "ind-hi-sangraha-v/part-00000.parquet",
+      "sha256": "aefa6ebacc4301945326a68a6096a7d355dce557cf2719bc00f72f6f3deaba8a",
+      "docs": 121,
+      "flagged": 0
+    },
+    {
+      "split": "heldout",
+      "part": "ind-or-fw2/part-00000.parquet",
+      "sha256": "b7dfdc3fdf716236113da27366ed11fb8ba977d965bb52934aec4ec33231d4f4",
+      "docs": 328,
+      "flagged": 0
+    },
+    {
+      "split": "heldout",
+      "part": "ind-sa-fw2/part-00000.parquet",
+      "sha256": "4ce7d16d088bb42f3738005719f575d2b0b9806bc1a6ba080287ca03efff399d",
+      "docs": 54,
+      "flagged": 0
+    }
+  ],
+  "errors": [],
+  "docs": 417176,
+  "flagged": {
+    "train": 3,
+    "heldout": 0
+  },
+  "stages_seconds": {
+    "hash": 0.57,
+    "check": 1394.226
+  },
+  "wall_seconds": 1394.835,
+  "versions": {
+    "python": "3.12.10",
+    "pyarrow": "23.0.1"
+  }
+}
