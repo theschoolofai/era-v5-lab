@@ -1,6 +1,6 @@
 {
   "version": "v3",
-  "set_sha256": "3f14c40a1505b1337a49bf4b4abe1e68ea4054bc43896f920931b6ce57e8da4b",
+  "set_sha256": "c8d9d4cb5de80dda87cd05233b8392cb05792b3f3935b7ad7f2b306760d07cdb",
   "normalize_id": "g9-v2",
   "normalize": "spec v1 normalize of Team 1 (g1-spec-v1), then ZWJ and ZWNJ removed from each word (match key only; the training text keeps them)",
   "hash": "blake2b, digest_size=8, hex, of the n words joined by one space (UTF-8)",
@@ -295,6 +295,22 @@
       "short_texts": 3148,
       "canaries": 0
     },
+    "include": {
+      "name": "INCLUDE (44-language knowledge benchmark)",
+      "tags": [
+        "indic",
+        "knowledge"
+      ],
+      "n": {
+        "prose": 13,
+        "code": 20
+      },
+      "items": 2792,
+      "items_without_ngram": 78,
+      "item_grams": 33348,
+      "short_texts": 1434,
+      "canaries": 0
+    },
     "livecodebench": {
       "name": "LiveCodeBench",
       "tags": [
@@ -566,6 +582,10 @@
     "hellaswag": {
       "status": "skip",
       "reason": "Do not fingerprint or redistribute. wikiHow DMCA takedown 2026-09-14; the MIT grant covers the authors' release, not the wikiHow article text the contexts are taken from. Score as a diagnostic only, and ask TSAI before quoting it in a release."
+    },
+    "indicqa": {
+      "status": "planned",
+      "reason": "The files are SQuAD-style: a version key plus a data list of title and paragraphs, each paragraph holding a context and its qas. The generic JSON reader expects one object per line, so this needs its own reader before it can be built. The licence, revision and per-file sha256 are pinned here so only the reader is missing."
     }
   }
 }

@@ -305,7 +305,7 @@ The 19 benchmarks of v2 built with `g9-v2` are byte for byte the set that these 
 
 ## The fingerprint set (v3) — Lab 5
 
-**set_sha256 (v3): `3f14c40a1505b1337a49bf4b4abe1e68ea4054bc43896f920931b6ce57e8da4b`**, normalizer `g9-v2`
+**set_sha256 (v3): `c8d9d4cb5de80dda87cd05233b8392cb05792b3f3935b7ad7f2b306760d07cdb`**, normalizer `g9-v2`
 (the same as v2, so v2 and v3 scores are directly comparable). Changed from `876f3b86…` when the MATH licence
 text was corrected in `benchmarks.toml` and MATH was rebuilt: the licence string is copied into
 `math/MANIFEST.json`, so the set hash moves even though no hash, item or id changed. **A result that quotes
@@ -317,9 +317,9 @@ fingerprint at all**, including four of the six tasks the watcher scores on ever
 
 | | v2 | v3 |
 |---|---|---|
-| Benchmarks | 20 | **32** |
-| Items | 133,285 | **159,594** |
-| Hashes (13-word / 20-token runs) | 8,940,301 | **12,364,348** |
+| Benchmarks | 20 | **33** |
+| Items | 133,285 | **162,386** |
+| Hashes (13-word / 20-token runs) | 8,940,301 | **12,397,696** |
 | Size on disk | 149 MB | 205 MB |
 | Largest file | 4.00 MB | 4.00 MB (guard is 5 MB) |
 
@@ -339,6 +339,7 @@ Added (revision and file sha256 pinned in `benchmarks.toml`, read 28 Nov 2026):
 | MBPP | 500 | 7,504 | 2 |
 | MBPP+ | 378 | 4,424 | 2 |
 | **MATH** (added for lead 8, #931) | 5,000 | 638,110 | 0 |
+| **INCLUDE** (added 30 Nov, #1039) | 2,792 | 33,348 | 78 |
 
 **HellaSwag is NOT in v3, deliberately.** wikiHow, Inc. filed a DMCA takedown on 2026-09-14 naming
 `github.com/rowanz/hellaswag`, which now returns HTTP 451. The dataset card says MIT, but that grant covers the

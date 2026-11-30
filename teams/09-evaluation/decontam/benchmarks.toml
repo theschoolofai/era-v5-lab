@@ -676,3 +676,35 @@ files = [
 # opaque id: the row number (default). The problem text must never enter a committed TSV (#909 review point 1).
 split = "test"
 texts = ["{problem}", "{problem}\n{solution}"]
+
+# ---------------------------------------------------------------- Benchmarks Team 10's data was built from
+# Added 30 Nov after #1039: Tamil_tnpscExam is 325/516 INCLUDE Tamil items, Malayalam_KPSC_MCQ is 371/371
+# INCLUDE Malayalam items, and AssameseQA's non-author half is IndicQA. Neither benchmark had a set, which
+# is the same gap v3 closed for the other twelve.
+
+[include]
+name = "INCLUDE (44-language knowledge benchmark)"
+status = "active"
+tags = ["indic", "knowledge"]
+licence = "Apache-2.0 (dataset card, license tag license:apache-2.0). Paper arXiv 2411.19799."
+note = "Only 5 of our 10 pack languages are in INCLUDE: bn, hi, ml, ta, te. It has NO as, gu, kn, mr, or, pa. The other 39 of its 44 languages are outside our pack list and are not built here, so a leak check on those languages has no set."
+source = "hf"
+repo = "CohereLabs/include-base-44"
+revision = "d2e1f6015f67a43c02a9a68db98e2298e2d6a660"
+files = [{ path = "Bengali/test-00000-of-00001.parquet", sha256 = "e226c52f265617f02d8e36ce469c181cc7a6bf7f641481d5436698818eafdfe0" }, { path = "Bengali/validation-00000-of-00001.parquet", sha256 = "85eb589a213067a395a3ecd114c6971cdc8e832ff4fa4b1222717acc3a8428af" }, { path = "Hindi/test-00000-of-00001.parquet", sha256 = "b694570d8ce03a2f223e0422eac199b90e10fd0b0b980c23c1a35ce8fc7476ec" }, { path = "Hindi/validation-00000-of-00001.parquet", sha256 = "53a9ed6a2a0e28423a52db386b90a4a7efadc13e9097bf8aa9ae18feaedacdcc" }, { path = "Malayalam/test-00000-of-00001.parquet", sha256 = "f9e6fad01decf3a241f36624d7cacd1ebd2f0716b6fb7600ee73c876eafa61a9" }, { path = "Malayalam/validation-00000-of-00001.parquet", sha256 = "cfb31a6b599e44984ec284b42f1b1fefa9c17f4f2775a8cf13eb440845391648" }, { path = "Tamil/test-00000-of-00001.parquet", sha256 = "e417ba60a6b734f07d906e53af3da2113a5e4eeecf9396a7eee794d7157eb8d6" }, { path = "Tamil/validation-00000-of-00001.parquet", sha256 = "c4c9e28cf82bae771fcdab9e5a0733868c6c5882916aa04d60905e646e69a663" }, { path = "Telugu/test-00000-of-00001.parquet", sha256 = "51bde5e46ade71c1b761785f4e2bdc44e7a290188a12e7fc492c38cd58704aa0" }, { path = "Telugu/validation-00000-of-00001.parquet", sha256 = "d6e954e1e1eabc7c53c010686d22ff304c8b7c5eb929220fb8751d3099930198" }]
+split = "test"
+texts = ["{question}", "{question}\n{option_a}\n{option_b}\n{option_c}\n{option_d}"]
+
+[indicqa]
+name = "IndicQA (extractive QA over Indic Wikipedia)"
+status = "planned"
+tags = ["indic", "knowledge"]
+licence = "CC-BY-4.0 (dataset card)."
+note = "11 languages, covering all 10 pack languages plus Assamese. This is the benchmark AssameseQA's non-author half is taken from."
+reason = "The files are SQuAD-style: a version key plus a data list of title and paragraphs, each paragraph holding a context and its qas. The generic JSON reader expects one object per line, so this needs its own reader before it can be built. The licence, revision and per-file sha256 are pinned here so only the reader is missing."
+source = "hf"
+repo = "ai4bharat/IndicQA"
+revision = "d7e91454f5c8a85b82e2549453521a2b7a185c44"
+files = [{ path = "data/indicqa.as.json", sha256 = "2bb91906d9a9a0390f02a79e08f67a1e72fcda95335a9e98ec8884e8063286f2" }, { path = "data/indicqa.bn.json", sha256 = "a0e65c5b28e90d1912c0ec114eba5fa81aa39cbcf76ec968412c7d77900d666b" }, { path = "data/indicqa.gu.json", sha256 = "0964fbdb056c1d21942a4332da31a2c70eba7387c327ee604bcae8785b32569f" }, { path = "data/indicqa.hi.json", sha256 = "9c91d20e7c095956a097e8d2962c0e4bd7029006f2031e86fc4af16f7fef8cb5" }, { path = "data/indicqa.kn.json", sha256 = "7041d848ac33981008454ba49d1ddc023112ad02955e0ab34135012f61cee33c" }, { path = "data/indicqa.ml.json", sha256 = "aebd0ebf2d40ad4625a17194127cefa0e834ba60f85bc01e694a006c51a6f44f" }, { path = "data/indicqa.mr.json", sha256 = "03c14357ce3e54bb02f9d0b4a0e531ad687c70f68416cc46400216a3376d9d52" }, { path = "data/indicqa.or.json", sha256 = "c55506f5d8d5e4dfac2c2939308f0405a0312d6d077b087688d0d471e01c63cf" }, { path = "data/indicqa.pa.json", sha256 = "99a3407f0d59401a24193a94d7fa793ea647adaa4476b3ed9261879810c6a695" }, { path = "data/indicqa.ta.json", sha256 = "247c9e74623f8e73e723f0dabd725c4504b3ca6690c4019c0c6e78f4a7aae77c" }, { path = "data/indicqa.te.json", sha256 = "6e32cd280bc4792c9b0852abe6450984a7ba807cb7d1d004df8c9e6eaf33dc6d" }]
+split = "train"
+texts = ["{question}"]
