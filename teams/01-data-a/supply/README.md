@@ -15,7 +15,7 @@ TSAI's answers used here:
 - **29 Nov:** no fixed mix (D6 finds it); D1 measures supply. Indic is fixed at 8% of every batch, translated sangraha-s inside it; give unique tokens per Indic language.
 - **28 Nov, lab rule 1:** NC, ND and unstated licences are allowed; the licence, its source and any generator are recorded.
 
-**Who does what:** B1 (this folder) finds and measures sources. B2 onboards the ones chosen. D6 sets the shares.
+**Who does what:** B1 (this folder) finds and measures sources. B2 (#974) onboards the non-Indic sources chosen; Data B's task 4 (#1037) does the new Indic ones. D6 (#1046) sets the shares.
 
 ## 2. The result
 
@@ -28,11 +28,11 @@ TSAI's answers used here:
 | English real | 3,664B (dclm) | 73% | Yes | - |
 | English synthetic | 1,900B (paper) | 38% | Yes | - |
 | science | 1,206.9B | 24% | Yes | - |
-| Indic (fixed 8%) | 144.1B | 2.9% | Short: 256B unique short | 3.1% to 4.9%, then translation |
+| Indic (fixed 8%) | 144.1B | 2.9% | Short: 255.9B at 4 reads, 389.3B at 3 reads (same as Data B, #1037) | 3.1% to 4.9%, then translation |
 
 - **How to read it.** Max share = unique tokens x 4 / 20T. Short = under 5%; Yes = 20% or more; Indic is judged against its 8%.
 - **"With new sources"** adds the rows of `new_sources_preliminary.csv` that bring new supply. Where a range is given, the upper end includes rows that may overlap Common Crawl text already counted.
-- **More** is in `unique_tokens.md`: 3 reads, cleaned figures, Indic per language and against the approved split of the 8%, repeat costs, translation cost, and the check against TSAI's lists.
+- **More** is in `unique_tokens.md`: 3 reads, cleaned figures, Indic per language and against Data B's final split of the 8% (#1094), repeat costs, translation cost, and the check against TSAI's lists.
 
 ## 3. Files
 
@@ -122,7 +122,7 @@ What `supply.py` reads by default, as repo paths:
 - `../jobs/2026-11-19-first-training/staged_packs_33.json`
 - `../../02-data-b/mix/indic_share_v2.csv`
 
-`supply_by_part.md` was made with the main versions of `pack_table.json` (`fa3e49d5`) and `indic_share_v2.csv` (`3a1749eb`).
+`supply_by_part.md` was made with `pack_table.json` from main (`fa3e49d5`) and Data B's final `indic_share_v2.csv` from #1094 (`a0481171`, built on the corpus-v1 shards).
 
 `corpus_v1_tokens.csv` was made from the `shards_summary.json` in TSAI's corpus-v1 upload (30 Nov), summed per pack over its train and held-out parts.
 

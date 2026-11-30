@@ -31,27 +31,29 @@ Staged = rows whose pack is in the 33 packs staged for the corpus-v1 job; Englis
 8% check: the share needs 1,600B tokens of the 20T. Supply is 144.1B unique (16% translated).
 - At 4 passes it fills 2.88% of 20T (cleaned: 2.82%); 3 passes: 2.16%.
 - To fill 8% from this supply, each Indic token is read 11.1 times on average (rule: at most 4).
-- Gap at 4 passes: 8% needs 400B unique tokens (1,600B / 4); supply is 144.1B, so 256B short.
+- Gap at 4 passes: 8% needs 400B unique tokens (1,600B / 4); supply is 144.1B, so 255.9B short.
+- Gap at 3 reads (TSAI to G6, 28 Nov): 8% needs 533.3B unique; supply is 144.1B, so 389.3B short.
+- Staged packs only (no ind-hi-hplt, 108.4B): 291.6B short at 4 reads, 425.0B short at 3 reads.
 
-## Indic: each language against its share of the 8% (indic_share_v2, approved by TSAI, interim)
+## Indic: each language against its share of the 8% (Data B's indic_share_v2.csv)
 
 Need = share of every batch x 20T. New = Indic sources outside the 38 in `new_sources_preliminary.csv` ("yes" rows, then "partly" rows that may overlap web text already counted).
 
 | Language | Share of every batch | Tokens needed (B) | Unique needed, 4 reads (B) | 3 reads (B) | Supply in the 38 (B) | of it staged (B) | Reads needed now | Gap at 4 reads now (B) | + new, yes (B) | + new, partly (B) | Gap at 4 reads with all new (B) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Hindi (hi) | 1.62% | 324 | 81.0 | 108.0 | 76.9 | 41.2 | 4.2 | 4.1 | 0.0 | 12.8 | 0.0 |
-| Gujarati (gu) | 0.93% | 186 | 46.6 | 62.1 | 1.6 | 1.6 | 119.2 | 45.0 | 3.0 | 5.1 | 36.9 |
-| Bengali (bn) | 0.90% | 179 | 44.8 | 59.7 | 20.4 | 20.4 | 8.8 | 24.3 | 0.0 | 29.3 | 0.0 |
-| Telugu (te) | 0.88% | 177 | 44.2 | 59.0 | 12.1 | 12.1 | 14.6 | 32.1 | 0.0 | 7.6 | 24.5 |
-| Kannada (kn) | 0.88% | 176 | 43.9 | 58.6 | 9.4 | 9.4 | 18.7 | 34.5 | 0.0 | 5.4 | 29.1 |
-| Marathi (mr) | 0.87% | 173 | 43.3 | 57.7 | 6.1 | 6.1 | 28.4 | 37.2 | 0.0 | 7.1 | 30.1 |
-| Sanskrit (sa) | 0.85% | 170 | 42.4 | 56.5 | 0.1 | 0.1 | 2,863.7 | 42.3 | 1.8 | 0.7 | 39.8 |
-| Tamil (ta) | 0.48% | 95 | 23.8 | 31.8 | 14.6 | 14.6 | 6.5 | 9.3 | 0.0 | 11.9 | 0.0 |
-| Malayalam (ml) | 0.30% | 60 | 15.0 | 20.0 | 2.4 | 2.4 | 25.3 | 12.6 | 3.2 | 8.7 | 0.7 |
-| Odia (or) | 0.30% | 60 | 15.0 | 20.0 | 0.6 | 0.6 | 100.5 | 14.4 | 1.1 | 0.9 | 12.4 |
-| **All** | **8.00%** | **1,600** | **400.0** | **533.3** | **144.1** | **108.4** | **11.1** | **255.9** | **9.1** | **89.5** | **173.6** |
+| Hindi (hi) | 1.24% | 249 | 62.2 | 82.9 | 76.9 | 41.2 | 3.2 | 0.0 | 0.0 | 12.8 | 0.0 |
+| Gujarati (gu) | 0.83% | 166 | 41.6 | 55.4 | 1.6 | 1.6 | 106.4 | 40.0 | 3.0 | 5.1 | 31.9 |
+| Bengali (bn) | 0.77% | 153 | 38.3 | 51.0 | 20.4 | 20.4 | 7.5 | 17.9 | 0.0 | 29.3 | 0.0 |
+| Malayalam (ml) | 0.76% | 153 | 38.2 | 50.9 | 2.4 | 2.4 | 64.3 | 35.8 | 3.2 | 8.7 | 23.9 |
+| Marathi (mr) | 0.76% | 152 | 38.1 | 50.8 | 6.1 | 6.1 | 25.0 | 32.0 | 0.0 | 7.1 | 24.9 |
+| Odia (or) | 0.76% | 152 | 37.9 | 50.5 | 0.6 | 0.6 | 254.0 | 37.3 | 1.1 | 0.9 | 35.3 |
+| Kannada (kn) | 0.74% | 148 | 36.9 | 49.2 | 9.4 | 9.4 | 15.7 | 27.5 | 0.0 | 5.4 | 22.1 |
+| Telugu (te) | 0.73% | 146 | 36.5 | 48.6 | 12.1 | 12.1 | 12.1 | 24.4 | 0.0 | 7.6 | 16.8 |
+| Tamil (ta) | 0.73% | 145 | 36.3 | 48.4 | 14.6 | 14.6 | 10.0 | 21.7 | 0.0 | 11.9 | 9.8 |
+| Sanskrit (sa) | 0.68% | 137 | 34.2 | 45.6 | 0.1 | 0.1 | 2,307.9 | 34.1 | 1.8 | 0.7 | 31.6 |
+| **All** | **8.00%** | **1,600** | **400.0** | **533.3** | **144.1** | **108.4** | **11.1** | **270.7** | **9.1** | **89.5** | **196.3** |
 
-- Languages that meet their share at 4 reads now: none.
+- Languages that meet their share at 4 reads now: Hindi.
 - The gap per language adds up to more than the 8% gap above, because the split gives small languages more than their share of supply (0.3-point floor) and Hindi's surplus cannot fill another language.
 
 ## Fix 1: another source (new sources outside the 38, from new_sources_preliminary.csv)

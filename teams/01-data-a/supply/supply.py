@@ -118,14 +118,17 @@ def indic_tables(rows, split, new, staged):
     n = sum(t["native"] for t in tot.values())
     tr = sum(t["translated"] for t in tot.values())
     s = n + tr
+    st = sum(t["staged"] for t in tot.values())
     out += [f"| **All Indic** | **{n:,.1f}** | **{tr:,.1f}** | **{s:,.1f}** | 22 packs | 100% | **{s * 4:,.1f}** |", "",
             f"8% check: the share needs {need:,.0f}B tokens of the 20T. Supply is {s:,.1f}B unique ({tr / s:.0%} translated).",
             f"- At 4 passes it fills {s * 4 / STAGE1 * 1e9:.2%} of 20T (cleaned: {s * 4 * CLEAN_KEEP / STAGE1 * 1e9:.2%}); 3 passes: {s * 3 / STAGE1 * 1e9:.2%}.",
             f"- To fill 8% from this supply, each Indic token is read {need / s:.1f} times on average (rule: at most 4).",
-            f"- Gap at 4 passes: 8% needs {need / 4:,.0f}B unique tokens ({need:,.0f}B / 4); supply is {s:,.1f}B, so {need / 4 - s:,.0f}B short."]
+            f"- Gap at 4 passes: 8% needs {need / 4:,.0f}B unique tokens ({need:,.0f}B / 4); supply is {s:,.1f}B, so {need / 4 - s:,.1f}B short.",
+            f"- Gap at 3 reads (TSAI to G6, 28 Nov): 8% needs {need / 3:,.1f}B unique; supply is {s:,.1f}B, so {need / 3 - s:,.1f}B short.",
+            f"- Staged packs only (no ind-hi-hplt, {st:,.1f}B): {need / 4 - st:,.1f}B short at 4 reads, {need / 3 - st:,.1f}B short at 3 reads."]
     if not split:
         return out
-    out += ["", "## Indic: each language against its share of the 8% (indic_share_v2, approved by TSAI, interim)", "",
+    out += ["", "## Indic: each language against its share of the 8% (Data B's indic_share_v2.csv)", "",
             "Need = share of every batch x 20T. New = Indic sources outside the 38 in `new_sources_preliminary.csv` "
             "(\"yes\" rows, then \"partly\" rows that may overlap web text already counted).", "",
             "| Language | Share of every batch | Tokens needed (B) | Unique needed, 4 reads (B) | 3 reads (B) | Supply in the 38 (B) | of it staged (B) | Reads needed now | Gap at 4 reads now (B) | + new, yes (B) | + new, partly (B) | Gap at 4 reads with all new (B) |",

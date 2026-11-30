@@ -13,7 +13,7 @@ Team 1 (Data A), Lab 5 design task D1 and build task B1. All token counts are p1
 | English real | 3,664 (dclm) | 73% | 55% | Yes | - | - |
 | English synthetic | 1,900 (paper count) | 38% | 29% | Yes | - | - |
 | science | 1,206.9 | 24% | 18% | Yes | - | - |
-| **Indic (fixed 8%)** | **144.1** | **2.9%** | **2.2%** | **Short: 256B unique short of 400B** | another source: +9B sure, +90B that may overlap; then translation | 3.1% to 4.9%; translation for the rest |
+| **Indic (fixed 8%)** | **144.1** | **2.9%** | **2.2%** | **Short: 255.9B short at 4 reads, 389.3B at 3 reads** | another source: +9B sure, +90B that may overlap; then translation | 3.1% to 4.9%; translation for the rest |
 
 - **How to read it.** "Most of 20T" = unique tokens x reads / 20T. A part given more than this breaks the repeat rule.
 - **Verdict rule.** Short = under 5% of 20T; Yes = 20% or more. Indic is judged against its fixed 8%.
@@ -23,7 +23,7 @@ Team 1 (Data A), Lab 5 design task D1 and build task B1. All token counts are p1
 
 - **B1:** per dataset, Hub ID or URL, stored size, token count, licence, access type, fallback; each marked "in the 38" or "new". Supply check per part, every gap marked. Compare with TSAI's list after ours is done.
 - **D1:** unique tokens needed per part for a 20T Stage 1, where the gaps are, and a fix with its cost for each gap (more repeats, another source, a smaller share).
-- **Repeats.** The brief: "up to 3 repeats per source in pre-training, up to 4 epochs per dataset". Tables give 4 reads (1 read + 3 repeats) and 3 reads (the reading TSAI gave G6, quoted in #1038).
+- **Repeats.** The brief: "up to 3 repeats per source in pre-training, up to 4 epochs per dataset". Tables give 4 reads (1 read + 3 repeats) and 3 reads (the reading TSAI gave G6 on 28 Nov, quoted in #1038 and used by Data B in #1037).
 - **TSAI on D1 (29 Nov):** no fixed mix (D6 finds it); D1 measures supply. Indic is fixed at **8% of every batch**, translated sangraha-s packs inside the 8%; give unique tokens per Indic language.
 - **Licence (lab rule 1, TSAI 28 Nov):** NC, ND and unstated licences are allowed; the licence and its source are recorded for every row, and the generator for model-made text.
 
@@ -62,29 +62,38 @@ Team 1 (Data A), Lab 5 design task D1 and build task B1. All token counts are p1
 | Sanskrit | 0.1 | 0 | 0.1 | fw2 |
 | **All** | **121.0** | **23.1** | **144.1** | 22 packs |
 
-**8% check.** 8% of 20T = 1,600B tokens. At 4 reads that needs **400B unique**. Supply is **144.1B**, so it fills **2.9%** of 20T and is **256B short**. Filling 8% from it would read each Indic token about **11 times**. ind-hi-hplt (35.7B) is not staged for corpus-v1; without it the staged Indic supply is 108.4B.
+**8% check.** 8% of 20T = 1,600B tokens.
+
+| Supply counted | Unique tokens | Short at 4 reads (needs 400B) | Short at 3 reads (needs 533.3B) |
+|---|---:|---:|---:|
+| All 22 Indic packs | 144.1B | **255.9B** | **389.3B** |
+| Staged packs only (no ind-hi-hplt, which corpus-v1 does not stage) | 108.4B | 291.6B | 425.0B |
+
+- Today's supply fills **2.9%** of 20T at 4 reads (2.2% at 3). Filling 8% from it would read each Indic token about **11 times**.
+- **Same numbers as Data B (#1037).** Data B's `supply_v1.py` reads this folder's `dataset_list.csv` and gets 389.3B (all 38) and 425.0B (staged) at 3 reads, and 255.9B at 4 reads.
 
 ### 4b. Each language against its share of the 8%
 
-The split is Data B's `indic_share_v2.csv` (TSAI-approved, #1038, interim: made on sample shards). Need = share x 20T. "New" = Indic sources outside the 38 (section 5).
+The split is Data B's final `indic_share_v2.csv` (#1094, made on the corpus-v1 shards). It replaces the interim split of #1038. Need = share x 20T. "New" = Indic sources outside the 38 (section 5).
 
 | Language | Share of every batch | Unique needed, 4 reads | 3 reads | Supply (38) | Reads needed now | Gap now, 4 reads | + new, sure | + new, may overlap | Gap with all new |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Hindi | 1.62% | 81.0 | 108.0 | 76.9 | 4.2 | 4.1 | 0 | 12.8 | 0 |
-| Gujarati | 0.93% | 46.6 | 62.1 | 1.6 | 119 | 45.0 | 3.0 | 5.1 | 36.9 |
-| Bengali | 0.90% | 44.8 | 59.7 | 20.4 | 8.8 | 24.3 | 0 | 29.3 | 0 |
-| Telugu | 0.88% | 44.2 | 59.0 | 12.1 | 14.6 | 32.1 | 0 | 7.6 | 24.5 |
-| Kannada | 0.88% | 43.9 | 58.6 | 9.4 | 18.7 | 34.5 | 0 | 5.4 | 29.1 |
-| Marathi | 0.87% | 43.3 | 57.7 | 6.1 | 28.4 | 37.2 | 0 | 7.1 | 30.1 |
-| Sanskrit | 0.85% | 42.4 | 56.5 | 0.1 | 2,864 | 42.3 | 1.8 | 0.7 | 39.8 |
-| Tamil | 0.48% | 23.8 | 31.8 | 14.6 | 6.5 | 9.3 | 0 | 11.9 | 0 |
-| Malayalam | 0.30% | 15.0 | 20.0 | 2.4 | 25.3 | 12.6 | 3.2 | 8.7 | 0.7 |
-| Odia | 0.30% | 15.0 | 20.0 | 0.6 | 101 | 14.4 | 1.1 | 0.9 | 12.4 |
-| **All** | **8.00%** | **400.0** | **533.3** | **144.1** | **11.1** | **255.9** | **9.1** | **89.5** | **173.6** |
+| Hindi | 1.24% | 62.2 | 82.9 | 76.9 | 3.2 | 0 | 0 | 12.8 | 0 |
+| Gujarati | 0.83% | 41.6 | 55.4 | 1.6 | 106 | 40.0 | 3.0 | 5.1 | 31.9 |
+| Bengali | 0.77% | 38.3 | 51.0 | 20.4 | 7.5 | 17.9 | 0 | 29.3 | 0 |
+| Malayalam | 0.76% | 38.2 | 50.9 | 2.4 | 64 | 35.8 | 3.2 | 8.7 | 23.9 |
+| Marathi | 0.76% | 38.1 | 50.8 | 6.1 | 25.0 | 32.0 | 0 | 7.1 | 24.9 |
+| Odia | 0.76% | 37.9 | 50.5 | 0.6 | 254 | 37.3 | 1.1 | 0.9 | 35.3 |
+| Kannada | 0.74% | 36.9 | 49.2 | 9.4 | 15.7 | 27.5 | 0 | 5.4 | 22.1 |
+| Telugu | 0.73% | 36.5 | 48.6 | 12.1 | 12.1 | 24.4 | 0 | 7.6 | 16.8 |
+| Tamil | 0.73% | 36.3 | 48.4 | 14.6 | 10.0 | 21.7 | 0 | 11.9 | 9.8 |
+| Sanskrit | 0.68% | 34.2 | 45.6 | 0.1 | 2,308 | 34.1 | 1.8 | 0.7 | 31.6 |
+| **All** | **8.00%** | **400.0** | **533.3** | **144.1** | **11.1** | **270.7** | **9.1** | **89.5** | **196.3** |
 
-- **No language meets its share at 4 reads today.** Hindi is closest (4.2 reads).
-- **Gujarati, Sanskrit, Odia, Marathi, Kannada and Telugu stay short even with every new source** (24B to 40B each). Sanskrit has 0.1B for a 0.85% share.
-- The per-language gaps add up to more than the 256B total gap, because the split gives small languages more than their share of supply and Hindi's surplus cannot fill another language.
+- **Only Hindi meets its share at 4 reads** (3.2 reads, counting ind-hi-hplt).
+- **Even with every new source, 8 languages stay short:** Odia 35B, Gujarati 32B, Sanskrit 32B, Marathi 25B, Malayalam 24B, Kannada 22B, Telugu 17B, Tamil 10B. Bengali closes only if its "may overlap" sources count in full.
+- The per-language gaps add up to more than the 255.9B total gap. The split gives each small language far more than its share of supply, and Hindi's surplus cannot fill another language.
+- **Onboarding the new Indic sources is Data B's task, not B2's.** Data B's task 4 (#1037, `supply/new_sources_v1.md`) covers new Indic and code-adjacent sources, and finds none yet in corpus v1. The 32 Indic rows in `new_sources_preliminary.csv` are the candidates for that task.
 
 ## 5. Gaps and fixes, with their cost
 
@@ -104,7 +113,7 @@ New sources are in `new_sources_preliminary.csv` (79 rows, all marked "new"). "S
 | Indic | 144.1 | 9.1 | 89.5 | 3.1% | 4.9% | sure: sangraha verified gu/ml/or/sa; may overlap: sangraha unverified, IndicCorpV2 9 languages, HPLT 3.0 9 languages | sangraha unverified sa (empty) |
 
 **Cost of this fix:**
-- **Onboarding (B2):** each source needs clean rules, a pack_table row and parquet conversion. commitpack alone is 3.8 TB stored.
+- **Onboarding:** each source needs clean rules, a pack_table row and parquet conversion. commitpack alone is 3.8 TB stored. Non-Indic sources go to B2 (#974); Indic sources go to Data B's task 4 (#1037).
 - **Overlap:** "may overlap" rows need dedup against the counted rows before their tokens count.
 - **Licence:** every row is allowed under lab rule 1 once its licence is recorded. The 3 NVIDIA rows still need their card read.
 - **Post-training overlap:** OpenCodeReasoning-2, OpenCodeInstruct, OpenThoughts3, OpenMathReasoning, Nemotron-SFT-Math-v4 and the tool-call sets are Team 10's SFT or RL candidates. Using them in pre-training too puts the same text in both stages. This is TSAI's call.
@@ -204,7 +213,7 @@ No separate dataset list from TSAI has been posted (G1 chat and repo checked on 
 - **Nemotron-CC v1** comes from its paper, not the Hub.
 - **PG-19** is an estimate from its card's size.
 - **Translation cost** is a FLOP estimate, not a measured run.
-- **The split of the 8%** (indic_share_v2) is interim, made on sample shards.
+- **The split of the 8%** is Data B's final file from #1094, which is still an open PR; `supply.py --indic-split` reruns the check on any newer version.
 
 ## 10. Still open
 
