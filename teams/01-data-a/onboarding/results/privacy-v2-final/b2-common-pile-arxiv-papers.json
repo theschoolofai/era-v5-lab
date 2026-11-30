@@ -1,0 +1,68 @@
+{
+  "candidate_only": true,
+  "cleaned_manifest_sha256": "57a130814184f75b86ce98c14431050bb73acdc88c44b24ea2e8c4ba73b1a516",
+  "cleaner_sha256": "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10",
+  "cleaning": {
+    "actions": {
+      "drop": 0,
+      "fix": 23,
+      "keep": 41
+    },
+    "alert_trace": [],
+    "approved": false,
+    "execution_mode": "candidate profile with explicit reference-rule adapters",
+    "gold_harm_status": "NOT_TESTABLE",
+    "notes": "NFC + blank guard + shared F1 with explicit reference scope. Unsupported code and mixed content use a proposed email-only commits transfer; phone/address coverage and gold/harm approval remain pending.",
+    "privacy_reference": {
+      "coverage": "reference prose privacy",
+      "lang_label": "en",
+      "reference_pack": "sci-finepdfs",
+      "transfer_status": "candidate transfer; approval pending"
+    },
+    "profile": "preserve-f1-v2",
+    "retained_alerts": {},
+    "rule_actions": {
+      "B2-BLANK-001": {
+        "drop": 0,
+        "fix": 0,
+        "keep": 64
+      },
+      "B2-NFC-001": {
+        "drop": 0,
+        "fix": 0,
+        "keep": 64
+      },
+      "f1_rule.py": {
+        "drop": 0,
+        "fix": 23,
+        "keep": 41
+      }
+    },
+    "rule_ids": [
+      "B2-NFC-001",
+      "B2-BLANK-001",
+      "f1_rule.py"
+    ],
+    "second_pass_changes": 0,
+    "timing_note": "Second pass is diagnostic only; output is written from first pass."
+  },
+  "converted_manifest_sha256": "5f8ecf4cc8c46130c2b4ecb8893e78c96eb1083586a75657ae0c7e476292c7aa",
+  "input_rows": 64,
+  "metadata": {
+    "domain": "sci",
+    "lane": "science",
+    "language": "en",
+    "license": "per document: CC BY, CC BY-SA or CC0",
+    "license_source": "https://huggingface.co/datasets/common-pile/arxiv_papers/blob/963fe980c55b353980653f1a27c1dc0c8a2d7058/README.md",
+    "script": "Latn"
+  },
+  "pack_id": "b2-common-pile-arxiv-papers",
+  "physical_validation": "PASS",
+  "production_ready": false,
+  "remote_bytes_read": 0,
+  "retained_rows": 64,
+  "revision": "963fe980c55b353980653f1a27c1dc0c8a2d7058",
+  "source_evidence": "results/batch-43854e40/source_evidence.json",
+  "source_evidence_sha256": "65c0ec42b2e09a654991a62cee2d8e27c897149a53d2d995e1730d4e16a7eecd",
+  "source_key": "10b3e986e491886f"
+}

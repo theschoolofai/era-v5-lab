@@ -1,0 +1,68 @@
+{
+  "candidate_only": true,
+  "cleaned_manifest_sha256": "51ff78a0576929cabfea2fafa056c620266e9075159dc806dac407583a7f3c3b",
+  "cleaner_sha256": "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10",
+  "cleaning": {
+    "actions": {
+      "drop": 0,
+      "fix": 0,
+      "keep": 13
+    },
+    "alert_trace": [],
+    "approved": false,
+    "execution_mode": "candidate profile with explicit reference-rule adapters",
+    "gold_harm_status": "NOT_TESTABLE",
+    "notes": "NFC + blank guard + shared F1 with explicit reference scope. Unsupported code and mixed content use a proposed email-only commits transfer; phone/address coverage and gold/harm approval remain pending.",
+    "privacy_reference": {
+      "coverage": "reference code parser; comments and strings",
+      "lang_label": "cpp",
+      "reference_pack": "code-cpp",
+      "transfer_status": "candidate transfer; approval pending"
+    },
+    "profile": "preserve-f1-v2",
+    "retained_alerts": {},
+    "rule_actions": {
+      "B2-BLANK-001": {
+        "drop": 0,
+        "fix": 0,
+        "keep": 13
+      },
+      "B2-NFC-001": {
+        "drop": 0,
+        "fix": 0,
+        "keep": 13
+      },
+      "f1_rule.py": {
+        "drop": 0,
+        "fix": 0,
+        "keep": 13
+      }
+    },
+    "rule_ids": [
+      "B2-NFC-001",
+      "B2-BLANK-001",
+      "f1_rule.py"
+    ],
+    "second_pass_changes": 0,
+    "timing_note": "Second pass is diagnostic only; output is written from first pass."
+  },
+  "converted_manifest_sha256": "51ff78a0576929cabfea2fafa056c620266e9075159dc806dac407583a7f3c3b",
+  "input_rows": 13,
+  "metadata": {
+    "domain": "code",
+    "lane": "code",
+    "language": "cpp",
+    "license": "odc-by",
+    "license_source": "https://huggingface.co/datasets/OpenCoder-LLM/opc-annealing-corpus/blob/078e4bc1d39725cccc18514d2e3278a3fe191110/README.md",
+    "script": "Latn"
+  },
+  "pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-qa-cpp-en",
+  "physical_validation": "PASS",
+  "production_ready": false,
+  "remote_bytes_read": 0,
+  "retained_rows": 13,
+  "revision": "078e4bc1d39725cccc18514d2e3278a3fe191110",
+  "source_evidence": "results/opc-078e4bc1/source_evidence.json",
+  "source_evidence_sha256": "20e4aee048da2782b52be168dad11d877e42b9d7713529209b35af7486b3d36c",
+  "source_key": "f6fdee0bfe72ddff"
+}

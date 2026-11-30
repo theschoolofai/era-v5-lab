@@ -125,6 +125,7 @@ def build_catalog(discovery):
                 'text_mapping': dict(mapping), 'profile': profile,
                 'cleaning_notes': PROFILE_NOTES[profile],
                 'asset_path': candidates[0] if candidates else None,
+                'asset_paths': candidates,
                 'blockers': blockers,
             })
         if hub == 'EleutherAI/proof-pile-2' and row['subset'] == 'algebraic-stack':

@@ -1,0 +1,68 @@
+{
+  "candidate_only": true,
+  "cleaned_manifest_sha256": "565f70f92549c2b63ca89dac294388743ca26a2e30db9d0f1fc853bcc32ba444",
+  "cleaner_sha256": "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10",
+  "cleaning": {
+    "actions": {
+      "drop": 0,
+      "fix": 1,
+      "keep": 63
+    },
+    "alert_trace": [],
+    "approved": false,
+    "execution_mode": "candidate profile with explicit reference-rule adapters",
+    "gold_harm_status": "NOT_TESTABLE",
+    "notes": "NFC + blank guard + shared F1 with explicit reference scope. Unsupported code and mixed content use a proposed email-only commits transfer; phone/address coverage and gold/harm approval remain pending.",
+    "privacy_reference": {
+      "coverage": "reference prose privacy",
+      "lang_label": "en",
+      "reference_pack": "sci-finepdfs",
+      "transfer_status": "candidate transfer; approval pending"
+    },
+    "profile": "preserve-f1-v2",
+    "retained_alerts": {},
+    "rule_actions": {
+      "B2-BLANK-001": {
+        "drop": 0,
+        "fix": 0,
+        "keep": 64
+      },
+      "B2-NFC-001": {
+        "drop": 0,
+        "fix": 0,
+        "keep": 64
+      },
+      "f1_rule.py": {
+        "drop": 0,
+        "fix": 1,
+        "keep": 63
+      }
+    },
+    "rule_ids": [
+      "B2-NFC-001",
+      "B2-BLANK-001",
+      "f1_rule.py"
+    ],
+    "second_pass_changes": 0,
+    "timing_note": "Second pass is diagnostic only; output is written from first pass."
+  },
+  "converted_manifest_sha256": "2bc1605cd0e66a89c81332d8f406cfe1831d6a5adabeebfd9cad7359fd10579d",
+  "input_rows": 64,
+  "metadata": {
+    "domain": "sci",
+    "lane": "science",
+    "language": "en",
+    "license": "odc-by",
+    "license_source": "https://huggingface.co/datasets/allenai/peS2o/blob/636a503e44a3ca1b58e01fb61eab0825cd574de0/README.md",
+    "script": "Latn"
+  },
+  "pack_id": "b2-pes2o",
+  "physical_validation": "PASS",
+  "production_ready": false,
+  "remote_bytes_read": 0,
+  "retained_rows": 64,
+  "revision": "636a503e44a3ca1b58e01fb61eab0825cd574de0",
+  "source_evidence": "results/batch-43854e40/source_evidence.json",
+  "source_evidence_sha256": "65c0ec42b2e09a654991a62cee2d8e27c897149a53d2d995e1730d4e16a7eecd",
+  "source_key": "19ff63ad6bf3d2ca"
+}

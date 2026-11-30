@@ -4,6 +4,89 @@
 
 TSAI asks for each source outside the 38 sample packs: cleaning rules, a complete pack-table row (language, script, domain, lane, licence and licence source), and conversion to Parquet parts containing `doc_id`, `pack_id`, `text`. The downstream pack-table refusal, shard verification and provenance checks remain part of the handoff.
 
+## Review follow-up: privacy, sampling and inventory v2
+
+The [79-row ownership queue](results/inventory-v2/ownership_queue.csv) pins #959
+at `a09850cadffaba0e7c07b7e8b079da2e4a90d0fb`: **47 non-Indic rows belong to
+Data A B2; 32 Indic rows belong to Data B task 4 (#1037)**. The 12 additional
+non-Indic rows are queued for Tejaskumar's classification/prioritization. Eleven
+are SFT/RL-style candidates requiring an explicit pretraining stage decision with
+Team 10. PG-19 requires external-book acquisition review. The
+[v2 candidate handoff](results/inventory-v2/eligible_source_v2_candidates.csv)
+records licence/source claims, model terms, provenance, cleaning status and
+downstream acceptance gates for all 47 rows; it is not an accepted-source list.
+#1094 supersedes the interim Indic allocation: the per-language gap is 196.3B,
+superseding 173.6B. F2 remains on hold; retain the production v2 pin while
+#909/#1017 remain under review.
+
+`preserve-f1-v2` adds the pinned shared `f1_rule.py` through explicit reference
+adapters. It leaves historical `preserve-v1` unchanged:
+
+| Candidate content | Reference | Candidate coverage |
+|---|---|---|
+| C++, Go, Java, JavaScript/TypeScript, Python, Rust | Matching `code-*` pack and parser label | Reference privacy inside comments/strings |
+| Science prose | `sci-finepdfs`, prose dispatch | Reference prose privacy |
+| Other code/formal/IR/markup languages and mixed/code-adjacent content | `cadj-commits`, email-only dispatch | Proposed transfer; no phone/address masking or document drops |
+
+The last row is explicit missing reference coverage, including issues and
+notebooks; it does not assert a parser or full privacy coverage for those sources.
+Every transfer still needs review and gold/harm approval. Candidate pack IDs and
+language labels remain unchanged in the output. No production scope or pin changes.
+
+[Cached replay evidence](results/privacy-v2-final/summary.json) covers all **138
+executed preservation pilots / 7,680 inputs**: **7,568 kept, 109 fixed, three blank
+records dropped**, zero retained preservation alerts and zero diagnostic
+second-pass changes. Fifteen packs use reference code parsers, five use science
+prose, and 118 use the proposed email-only transfer. The replay checks committed
+converted-manifest hashes and physical part schemas/hashes/IDs, emits first-pass
+cleaned Parquet locally and records count/hash evidence only. It performs **zero
+remote reads** and leaves the original evidence intact. Gold harm remains
+`NOT_TESTABLE`. These are replayed baseline inputs, not additional source coverage.
+
+```bash
+B2=teams/01-data-a/onboarding
+# Map evidence paths to your existing local caches; no network path exists here.
+python "$B2/privacy_replay.py" \
+  --cache results/batch-43854e40/source_evidence.json=out/b2-batch-v3 \
+  --cache results/algebraicstack-901a9273/source_evidence.json=out/b2-algebraicstack-v2 \
+  --cache results/opc-078e4bc1/source_evidence.json=out/b2-opc-v1 \
+  --cache "results/bigcode-authorized-9fc30b57/source_evidence.json=$BIGCODE_CACHE" \
+  --out out/b2-privacy-next --evidence out/b2-privacy-next-evidence
+# Ordinary batch execution can opt into the new profile with --privacy-v2.
+python "$B2/inventory_handoff.py" --out out/b2-inventory-next \
+  --privacy-evidence "$B2/results/privacy-v2-final"
+```
+
+`stratified_sampling.py` implements seeded selection across multiple reviewed
+training assets, row groups and original row ordinals. Fresh catalog preparation
+retains the full candidate `asset_paths` list. Selection picks a random member
+from each contiguous file/group stratum and random rows within each chosen group;
+this is broader coverage, not uniform source sampling. Each asset is converted
+separately with its immutable upstream path and original ordinals in provisional
+IDs. Reports record the seed, selected paths/groups/ordinals, compressed group
+sizes and actual transfer counts. They remain separate from historical totals.
+
+```bash
+# PACK must name an unblocked pack with multiple reviewed Parquet train assets.
+python "$B2/stratified_sampling.py" \
+  --catalog out/b2-multiasset-prepared/source_catalog.json --pack "$PACK" \
+  --seed 974 --assets 3 --groups 3 --rows 4 \
+  --asset-mib 16 --total-mib 64 \
+  --out out/b2-stratified-next --evidence out/b2-stratified-next-evidence
+```
+
+Local multi-file/multi-group fixtures verify deterministic manifests, original
+ordinals, held-out refusal and budget refusal without a prefix fallback. **No new
+remote multi-asset pilot is claimed in this increment.** Current sampling support
+requires Parquet and complete single-pack metadata; compressed JSONL and mixed
+record-routing templates need separate sampling/routing work. Large Nemotron
+groups can exceed the default caps even for a few selected rows; select explicit
+budgets only after checking group costs. Gold and transfer acceptance remain open.
+
+The prior six stale tracker hashes have already been corrected through the
+dedicated tracker follow-up #1105; its latest checked revision `4a2b5bcc` records
+the corrected #1100 checker at zero errors. Keep tracker edits in that workflow.
+
 ## Consolidated coverage
 
 Start with [current source coverage](results/current/source_coverage.csv),

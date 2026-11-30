@@ -16,7 +16,7 @@ import onboarding as b2
 from adapters import AdapterError, TransferBudget, remote_rows, render_record
 from cleaning_trial import PIN, flags, load_cleaner
 from source_catalog import build_catalog
-from source_profiles import PROFILE_NOTES, Profile
+from source_profiles import PROFILE_NOTES, Profile, privacy_reference
 from language_routing import validate_algebraic_records
 from record_routing import RECORD_POLICIES, partition_records, validate_group, validate_template
 
@@ -72,7 +72,9 @@ def prepare(discovery, output, *, catalog=None):
     cleaner = load_cleaner(ROOT.parent / 'spec_v1_1/clean.py')
     save_json(output / 'cleaning_profiles.json', {
         'cleaner_sha256': PIN, 'production_approved': False,
-        'profiles': {name: {'rule_ids': Profile(name, cleaner).rule_ids, 'notes': notes}
+        'profiles': {name: {'rule_ids': (['B2-NFC-001', 'B2-BLANK-001', 'f1_rule.py']
+                                       if name == 'preserve-f1-v2' else Profile(name, cleaner).rule_ids),
+                            'notes': notes, 'requires_explicit_reference': name == 'preserve-f1-v2'}
                      for name, notes in PROFILE_NOTES.items()}})
     save_csv(output / 'pack_metadata.csv', metadata,
              ['source_key', 'dataset', 'pack_id', *b2.FIELDS, 'profile', 'metadata_status', 'blockers'])
@@ -222,7 +224,8 @@ def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budg
                             fmt='parquet', split='train', limit=len(rows), part_rows=min(250, len(rows)),
                             pipeline_schema=True, allow_candidate_sample=True)
     docs = verify_parts(converted, b2.read_json(converted / 'manifest.json'))
-    profile = Profile(pack['profile'], cleaner)
+    profile = Profile(pack['profile'], cleaner,
+                      privacy=privacy_reference(pack['metadata']) if pack['profile'] == 'preserve-f1-v2' else None)
     retained, diagnostic = profile.run(docs)
     cleaned = output / 'cleaned'
     cleaned.mkdir()
@@ -342,12 +345,19 @@ def pack_report(source, pack):
     return report
 
 
-def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256, packs=(), reuse_data=None):
+def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256, packs=(), reuse_data=None,
+        privacy_v2=False):
     if output.exists() or evidence.exists():
         raise ValueError('run output/evidence exists; use fresh directories')
     if not (1 <= limit <= 1000 and 1 <= asset_mib <= 256 and 1 <= total_mib <= 1024):
         raise ValueError('sample/transfer limits outside supported bounds')
     catalog = b2.read_json(catalog_path)
+    if privacy_v2:
+        for source in catalog['sources']:
+            for pack in source['packs']:
+                if pack['profile'] == 'preserve-v1':
+                    pack['profile'] = 'preserve-f1-v2'
+                    pack['cleaning_notes'] = PROFILE_NOTES['preserve-f1-v2']
     available = {p['pack_id'] for s in catalog['sources'] for p in s['packs']}
     if set(packs) - available:
         raise ValueError('requested pack absent from catalog')
@@ -471,12 +481,13 @@ def main():
     p.add_argument('--total-mib', type=int, default=256)
     p.add_argument('--pack', action='append', default=[])
     p.add_argument('--reuse-data', type=Path, help='Reuse matching hash-verified local acquisition samples')
+    p.add_argument('--privacy-v2', action='store_true', help='Use explicit candidate F1 transfers for preservation packs')
     args = parser.parse_args()
     try:
         result = (prepare(args.discovery, args.out) if args.command == 'prepare' else
                   run(args.catalog, args.out, args.evidence, limit=args.limit,
                       asset_mib=args.asset_mib, total_mib=args.total_mib, packs=args.pack,
-                      reuse_data=args.reuse_data))
+                      reuse_data=args.reuse_data, privacy_v2=args.privacy_v2))
     except Exception as exc:
         parser.exit(2, f'B2 batch failed: {type(exc).__name__}; details suppressed\n')
     print(json.dumps(result, indent=2))

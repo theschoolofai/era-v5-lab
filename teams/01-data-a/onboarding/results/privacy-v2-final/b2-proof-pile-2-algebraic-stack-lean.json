@@ -1,0 +1,68 @@
+{
+  "candidate_only": true,
+  "cleaned_manifest_sha256": "c9c7a1840f6c214338b4da0fe31b245ffb7140e38e2b952da6a49274a7fd31fd",
+  "cleaner_sha256": "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10",
+  "cleaning": {
+    "actions": {
+      "drop": 3,
+      "fix": 0,
+      "keep": 61
+    },
+    "alert_trace": [],
+    "approved": false,
+    "execution_mode": "candidate profile with explicit reference-rule adapters",
+    "gold_harm_status": "NOT_TESTABLE",
+    "notes": "NFC + blank guard + shared F1 with explicit reference scope. Unsupported code and mixed content use a proposed email-only commits transfer; phone/address coverage and gold/harm approval remain pending.",
+    "privacy_reference": {
+      "coverage": "email only; no phone/address masking or document drops",
+      "lang_label": "en",
+      "reference_pack": "cadj-commits",
+      "transfer_status": "proposed commits transfer; reference lacks this language/content coverage"
+    },
+    "profile": "preserve-f1-v2",
+    "retained_alerts": {},
+    "rule_actions": {
+      "B2-BLANK-001": {
+        "drop": 3,
+        "fix": 0,
+        "keep": 61
+      },
+      "B2-NFC-001": {
+        "drop": 0,
+        "fix": 0,
+        "keep": 64
+      },
+      "f1_rule.py": {
+        "drop": 0,
+        "fix": 0,
+        "keep": 61
+      }
+    },
+    "rule_ids": [
+      "B2-NFC-001",
+      "B2-BLANK-001",
+      "f1_rule.py"
+    ],
+    "second_pass_changes": 0,
+    "timing_note": "Second pass is diagnostic only; output is written from first pass."
+  },
+  "converted_manifest_sha256": "bdfab7b71d79381226f10d77c29289359385167e15ec1f77854984f257a50765",
+  "input_rows": 64,
+  "metadata": {
+    "domain": "math",
+    "lane": "math",
+    "language": "lean",
+    "license": "not set by the repo: each source keeps its licence (code from The Stack and others)",
+    "license_source": "https://huggingface.co/datasets/EleutherAI/proof-pile-2/blob/901a9273a770e9d4138c5ddd91802f9c5c6cdc4b/README.md",
+    "script": "Latn"
+  },
+  "pack_id": "b2-proof-pile-2-algebraic-stack-lean",
+  "physical_validation": "PASS",
+  "production_ready": false,
+  "remote_bytes_read": 0,
+  "retained_rows": 61,
+  "revision": "901a9273a770e9d4138c5ddd91802f9c5c6cdc4b",
+  "source_evidence": "results/algebraicstack-901a9273/source_evidence.json",
+  "source_evidence_sha256": "893bb29593cc278c0cee71b206a86e55c4ce72d820aeea52c3fc0ad5547cdaff",
+  "source_key": "3204b2a1ea37c0e6"
+}

@@ -1,0 +1,22 @@
+{
+  "accepted_sources": 0,
+  "data_a_non_indic_rows": 47,
+  "data_b_indic_rows": 32,
+  "f2_status": "HOLD",
+  "gap_note": "#1094 replaces interim allocation; supersedes earlier 173.6B finding",
+  "gap_reference": "https://github.com/theschoolofai/era-v5-lab/pull/959#issuecomment-7283052472",
+  "historical_rows": 35,
+  "indic_per_language_gap_B": 196.3,
+  "inventory_blob": "7bd6e9a6504cc3a723f3c7e9990328d1a17672bd",
+  "inventory_revision": "a09850cadffaba0e7c07b7e8b079da2e4a90d0fb",
+  "inventory_sha256": "f56039b30d6a1206009032c416d9393bc44df459cc081e709015a431fa82bf8b",
+  "new_non_indic_rows": 12,
+  "privacy_evidence": "teams/01-data-a/onboarding/results/privacy-v2-final",
+  "production_ready": false,
+  "stage_eligibility": {
+    "Data B task 4 classification": 32,
+    "Team 10 SFT/RL candidate; pretraining requires explicit stage decision": 11,
+    "pretraining candidate; acceptance pending": 36
+  },
+  "tracked_rows": 79
+}
