@@ -8,6 +8,9 @@ medians, and speed_change_range the slowest and fastest repeat of each arm again
 (no `runs`) are read as one repeat. All arms must record the same `bench_settings` (prompts, prompt tokens, output
 tokens, max_model_len, gpu_memory_utilization); the summary stops if they differ.
 
+--drift-note TEXT adds a top-level `drift_note` to the summary. Use it when the drift input is older than the capacity/speed
+input (the 30 Nov speed repeats use the 26 Nov drift run): the note says which run the drift columns come from.
+
 Drift, per document: ΔNLL = mean over positions of (-log p_quant(actual next token)) - (-log p_bf16(actual next token)),
 and same top-1 = the share of positions where the rank-1 token is the same. Positions are aligned by index; position 0
 has no log-prob and is skipped for every dtype. The summary holds these per-document numbers and counts only (no token
@@ -66,7 +69,7 @@ def check_same(rows: list[dict], key: str) -> str:
     return got.pop()
 
 
-def summarize(capacity_speed: list[dict], drift: list[dict]) -> dict:
+def summarize(capacity_speed: list[dict], drift: list[dict], drift_note: str | None = None) -> dict:
     cs = {r['kv_dtype']: r for r in capacity_speed}
     dr = {r['kv_dtype']: r for r in drift}
     for name, d in (('capacity/speed', cs), ('drift', dr)):
@@ -77,6 +80,7 @@ def summarize(capacity_speed: list[dict], drift: list[dict]) -> dict:
     every_arm = list(cs.values()) + list(dr.values())
     out = dict(vllm=check_same(every_arm, 'vllm'), gpu=check_same(every_arm, 'gpu'), chunk=dr[BASE].get('chunk'), base=BASE,
                bench_settings=check_settings(cs),
+               **(dict(drift_note=drift_note) if drift_note else {}),   # no note: the summary keeps its earlier shape
                dtypes={})
     bm, bmin, bmax, _ = speed(b)
     for k, r in cs.items():
@@ -116,8 +120,9 @@ def main() -> None:
     ap.add_argument('capacity_speed', type=Path, help="modal_vllm_kv.py run()'s output")
     ap.add_argument('drift', type=Path, help="modal_vllm_kv.py drift()'s output")
     ap.add_argument('--out', type=Path)
+    ap.add_argument('--drift-note', help='text for the summary\'s top-level `drift_note`: which run the drift columns are from')
     a = ap.parse_args()
-    s = summarize(json.loads(a.capacity_speed.read_text()), json.loads(a.drift.read_text()))
+    s = summarize(json.loads(a.capacity_speed.read_text()), json.loads(a.drift.read_text()), a.drift_note)
     print(table(s))
     if a.out:
         a.out.write_text(json.dumps(s, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
