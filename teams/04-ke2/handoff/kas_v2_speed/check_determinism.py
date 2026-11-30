@@ -22,7 +22,10 @@ parameter values and the Team 6 modules (see make_spec). The candidate's module 
 their KASHead names so the gradients can be compared.
 
 Shapes: the 48-token fixture (d 32, N 8) by default; --table uses all 131,072 p1536 ids with --d and --n (CPU default
-d 256, N 64; a GPU run can use TSAI's N 8192, d 768 and 4096). --threads sets the CPU thread count, because thread-order
+d 256, N 64; a GPU run can use TSAI's N 8192, d 768 and 4096). With --table the parameters are check_fold.py's stress
+values (unit-scale unigram, beta 1 +- 0.25, tok_u about 50 times its init), chosen there so a wrong term shows;
+--init-scale uses KASHead's init scales instead (W_out randn * 2048^-0.5, beta 1, unigram 0, tok_u randn * 0.02 * 64^-0.5,
+tok_c randn * d^-0.5), the scale a fresh head trains from. bf16 rows depend on this choice: report both. --threads sets the CPU thread count, because thread-order
 sums are the usual reason a CPU backward is not bit-repeatable.
 
 Usage, from the repository root:
@@ -140,19 +143,28 @@ def load_candidate(arg: str):
 
 # ------------------------------------------------------------------ the check
 
-def make_spec(ctx, table: bool, d: int, n: int, seed: int = 2):
+def make_spec(ctx, table: bool, d: int, n: int, seed: int = 2, init_scale: bool = False):
     """rows, lengths, width, codec, device, parameter values, h, y and the Team 6 modules for one run."""
     if table:
         rows, lengths = ctx.t6.load_kas_table(TABLE_V)
         g = torch.Generator().manual_seed(seed)
         V = TABLE_V
-        values = {
-            "W_out": torch.randn(d, 2048, generator=g, dtype=torch.float64) * 2048**-0.5,
-            "beta": 1 + 0.25 * torch.randn(33, generator=g, dtype=torch.float64),
-            "unigram": torch.randn(V, generator=g, dtype=torch.float64),
-            "tok_u": torch.randn(V, 64, generator=g, dtype=torch.float64) * 64**-0.5,
-            "tok_c": torch.randn(64, d, generator=g, dtype=torch.float64) * d**-0.5,
-        }
+        if init_scale:  # KASHead.__init__ scales (teams/06-performance/models/kas_v2.py)
+            values = {
+                "W_out": torch.randn(d, 2048, generator=g, dtype=torch.float64) * 2048**-0.5,
+                "beta": torch.ones(33, dtype=torch.float64),
+                "unigram": torch.zeros(V, dtype=torch.float64),
+                "tok_u": torch.randn(V, 64, generator=g, dtype=torch.float64) * (0.02 * 64**-0.5),
+                "tok_c": torch.randn(64, d, generator=g, dtype=torch.float64) * d**-0.5,
+            }
+        else:  # check_fold.py's T values: a stress scale, so a wrong term shows
+            values = {
+                "W_out": torch.randn(d, 2048, generator=g, dtype=torch.float64) * 2048**-0.5,
+                "beta": 1 + 0.25 * torch.randn(33, generator=g, dtype=torch.float64),
+                "unigram": torch.randn(V, generator=g, dtype=torch.float64),
+                "tok_u": torch.randn(V, 64, generator=g, dtype=torch.float64) * 64**-0.5,
+                "tok_c": torch.randn(64, d, generator=g, dtype=torch.float64) * d**-0.5,
+            }
         h = torch.randn(n, d, generator=g, dtype=torch.float64)
         y = torch.randint(0, V, (n,), generator=g)
     else:
@@ -167,6 +179,7 @@ def make_spec(ctx, table: bool, d: int, n: int, seed: int = 2):
         "rows": rows, "lengths": lengths, "width": d, "codec": ctx.codec, "device": ctx.dev, "values": values,
         "h": h, "y": y, "keep": keep, "t6": ctx.t6, "lce": load_module(ctx.lab / LINEAR_CE, "team6_linear_ce"),
         "fold": FOLD, "variants": VARIANTS, "shape": {"V": len(lengths), "d": d, "N": n},
+        "parameters": ("init scale" if init_scale else "stress scale (check_fold.py T values)") if table else "fixture",
     }
 
 
@@ -210,13 +223,13 @@ def run_twice(module, loss_fn, spec, deterministic: bool):
     }, float(l1), {k: v.cpu().double().numpy() for k, v in g1.items()}
 
 
-def run(lab: Path, device="cpu", table=False, d=256, n=64, threads=None, extra=(), seed=2) -> dict:
+def run(lab: Path, device="cpu", table=False, d=256, n=64, threads=None, extra=(), seed=2, init_scale=False) -> dict:
     t0 = time.time()
     if threads:
         torch.set_num_threads(threads)
     torch.manual_seed(0)
     ctx = CHECK.load_context(lab, device)
-    spec = make_spec(ctx, table, d, n, seed)
+    spec = make_spec(ctx, table, d, n, seed, init_scale)
     ref_loss, ref_g = reference(spec)
     candidates = dict(BUILTIN)
     for arg in extra:
@@ -259,7 +272,8 @@ def run(lab: Path, device="cpu", table=False, d=256, n=64, threads=None, extra=(
             "fold_variants_py_sha256_lf": CHECK.sha256_text(HERE / "fold_variants.py"),
             "fixture_npz_sha256": ctx.meta["npz_sha256"],
             "command": "python -I teams/04-ke2/handoff/kas_v2_speed/check_determinism.py --device "
-            + device + (f" --table --d {d} --n {n}" if table else "") + (f" --threads {threads}" if threads else ""),
+            + device + (f" --table --d {d} --n {n}" if table else "") + (" --init-scale" if init_scale else "")
+            + (f" --threads {threads}" if threads else ""),
         },
         "environment": {
             "python": platform.python_version(), "torch": torch.__version__, "numpy": np.__version__,
@@ -267,6 +281,7 @@ def run(lab: Path, device="cpu", table=False, d=256, n=64, threads=None, extra=(
             "gpu": torch.cuda.get_device_name(0) if device == "cuda" and torch.cuda.is_available() else None,
         },
         "shape": spec["shape"],
+        "parameters": spec["parameters"],
         "mask": "derived_keep: every id divisible by 5 dropped (training mode)",
         "reference": "Team 6's KASHead (teams/06-performance/models/kas_v2.py) in float64, same parameters and mask",
         "reference_loss": ref_loss,
@@ -281,8 +296,8 @@ def run(lab: Path, device="cpu", table=False, d=256, n=64, threads=None, extra=(
 def summary_lines(rep: dict) -> list[str]:
     s = rep["shape"]
     lines = [
-        f"KAS v2 head referee: V {s['V']}, d {s['d']}, N {s['N']}, device {rep['environment']['device']}, "
-        f"threads {rep['environment']['cpu_threads']}, torch {rep['environment']['torch']}",
+        f"KAS v2 head referee: V {s['V']}, d {s['d']}, N {s['N']}, parameters: {rep['parameters']}, "
+        f"device {rep['environment']['device']}, threads {rep['environment']['cpu_threads']}, torch {rep['environment']['torch']}",
         f"{'impl':<30}{'class':<6}{'ms fwd+bwd':<14}{'bit-equal default':<19}{'bit-equal determ.':<19}"
         f"{'loss abs':<11}{'loss rel':<11}{'grad rel':<11}result",
     ]
@@ -304,11 +319,12 @@ def main(argv=None) -> int:
     ap.add_argument("--table", action="store_true", help="all 131,072 p1536 ids instead of the 48-token fixture")
     ap.add_argument("--d", type=int, default=256, help="model width with --table")
     ap.add_argument("--n", type=int, default=64, help="tokens with --table")
+    ap.add_argument("--init-scale", action="store_true", help="with --table: KASHead init scales instead of the stress values")
     ap.add_argument("--threads", type=int, default=None, help="torch CPU threads")
     ap.add_argument("--candidate", action="append", default=[], help="name=path/to/module.py:factory")
     ap.add_argument("--out", type=Path, default=None)
     a = ap.parse_args(argv)
-    rep = run(a.lab, a.device, a.table, a.d, a.n, a.threads, a.candidate)
+    rep = run(a.lab, a.device, a.table, a.d, a.n, a.threads, a.candidate, init_scale=a.init_scale)
     if a.out:
         a.out.parent.mkdir(parents=True, exist_ok=True)
         a.out.write_text(json.dumps(rep, indent=1) + "\n", encoding="utf-8", newline="\n")

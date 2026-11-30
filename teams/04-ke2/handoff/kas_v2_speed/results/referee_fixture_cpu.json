@@ -1,7 +1,7 @@
 {
  "what": "KAS v2 head candidates: bit-equal twice (default and deterministic algorithms) and loss/gradients vs KASHead float64",
  "provenance": {
-  "lab_commit": "0bed051b",
+  "lab_commit": "39c01e53",
   "team6_kas_v2_py_sha256_lf": "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7",
   "team6_kas_v2_py_pinned_sha256": "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7",
   "team6_linear_ce_py_sha256_lf": "f72957719143e1f522ac88ac7e41de8c1a8ee0ebcef1ec7de6a121c17fbcbb48",
@@ -23,6 +23,7 @@
   "d": 32,
   "N": 8
  },
+ "parameters": "fixture",
  "mask": "derived_keep: every id divisible by 5 dropped (training mode)",
  "reference": "Team 6's KASHead (teams/06-performance/models/kas_v2.py) in float64, same parameters and mask",
  "reference_loss": 3.9773274332087944,
