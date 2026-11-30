@@ -1,6 +1,4 @@
-# platform	item_count	id_shape	usable_for_code_contests_exclusion
-atcoder-abc	542	'abc<contest>_<letter>'	no - AtCoder, not in code_contests
-atcoder-arc	60	'arc<contest>_<letter>'	no - AtCoder, not in code_contests
-leetcode	444	'<number>' (no problem letter)	no - LeetCode, not in code_contests
-leetcode	9	'<number>_<LETTER>'	no - LeetCode, not in code_contests
-codeforces	0	-	none: LiveCodeBench release_v6 contains no Codeforces problems
+# platform	item_count	id_shape	what it means for a code_contests exclusion
+atcoder	602	'abc<contest>_<letter>' or 'arc<contest>_<letter>'	YES - code_contests holds AtCoder problems (source=5), so these need excluding by contest id
+leetcode	444	'<number>' (no problem letter)	no - code_contests holds no LeetCode problems
+codeforces	9	'<contest>_<LETTER>'	YES - real Codeforces ids; exclude by problem id
