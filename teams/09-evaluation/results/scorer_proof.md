@@ -10,14 +10,31 @@ Team 09. `tanmays369`, 30 Nov 2026. For TSAI's request of 30 Nov 03:27Z and Team
 > same held-out text. The two numbers must match to the tolerance in #951. Do the same for the rollout
 > scorer (#1008) on that checkpoint. Long runs are not needed to prove the harness."
 
-## Result: they match
+## Result: they match, pooled and by group
+
+**Pooled** (Gate A tolerance ±0.001):
 
 | | trainer `evaluation.evaluate()` | independent scorer | difference |
 |---|---:|---:|---:|
-| **held-out bpb** | **2.327381756177** | **2.327381760927** | **2.04e-09 relative** |
+| **held-out bpb** | **2.327381756177** | **2.327381760927** | **4.75e-09** |
 | nll (nats) | 6,090,787.219661 | 6,090,787.232094 | 0.0124 |
 | **scored tokens** | **549,042** | **549,042** | **0** |
 | **UTF-8 bytes** | **3,775,551** | **3,775,551** | **0** |
+
+**By group** (Gate A tolerance ±0.002), computed from the `--sources` sidecar:
+
+| Group | trainer | independent | difference |
+|---|---:|---:|---:|
+| three-group mean | 2.920665282 | 2.920665295 | **1.35e-08** |
+| code | 3.643302349 | 3.643302368 | **1.90e-08** |
+| Indic mean | 1.915425708 | 1.915425711 | **2.84e-09** |
+
+**Checkpoint identity:** `checkpoint.pt` sha256 `1c8e8a73…`, step **10**, and the trainer row's step is **10** —
+the script fails if they differ. The trainer's own `final_model_sha256 8cbaa099…` is recorded beside it; they are
+different objects (a post-run digest versus this file) and are shown side by side, not compared.
+
+**NFC audit:** **1,059 documents, 0 not NFC.** The raw-byte denominator assumes stored NFC text, so that is now
+counted rather than assumed.
 
 **The two inputs agree exactly**, which is the part that matters: 549,042 scored tokens and 3,775,551 raw
 UTF-8 bytes on all 1,059 held-out documents. The bpb agrees to nine significant figures. The residual 2e-09
