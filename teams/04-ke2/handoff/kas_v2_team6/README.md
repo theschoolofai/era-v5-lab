@@ -50,6 +50,9 @@ rows with a fixed mask that drops every fixture index divisible by 5.
 This check covers numerical agreement only. It does not time anything. The wiring around the head in Team 6's models (the
 chunked loss, the head shared with MTP in #995, the optimizer groups) is listed on #856.
 
+Team 6's 1(b) pin (`4c65fc06`) is cross-checked in [`pin_1b/`](pin_1b/README.md): the head check passes on the pin's
+files, and the posted hashes, parameter counts, scored bytes, gradient coverage and first losses check out.
+
 ## Run
 
 From the repository root:
@@ -114,3 +117,4 @@ The script hashes text files with LF line endings, as Git stores them, so a CRLF
 | `results/team6_kas_head_cpu.json`, `.log` | the CPU run, with `--table` |
 | `results/team6_kas_head_cuda.json`, `.log` | the CUDA run, with `--table` |
 | `../../tests/test_kas_v2_team6_head.py` | the same check in the test suite, plus the fault tests and the pin test |
+| `pin_1b/` | the cross-check of Team 6's 1(b) pin, with its reports |

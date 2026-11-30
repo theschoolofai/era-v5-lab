@@ -234,8 +234,15 @@ def run(
             "fixture_json_sha256_lf": sha256_text(
                 ctx.lab / FIX / "kas_v2_fixture.json"
             ),
-            "command": "python -I teams/04-ke2/handoff/kas_v2_team6/check_team6_kas_head.py --device %s%s"
-            % (device, " --table" if table else ""),
+            "command": "python -I teams/04-ke2/handoff/kas_v2_team6/check_team6_kas_head.py --device %s%s%s"
+            % (
+                device,
+                " --table" if table else "",
+                # another checkout under test: name its commit, not its local path
+                ""
+                if Path(lab).resolve() == REPO
+                else " --lab <checkout of %s>" % (lab_commit or git_head(ctx.lab)),
+            ),
         },
         "environment": {
             "python": platform.python_version(),
