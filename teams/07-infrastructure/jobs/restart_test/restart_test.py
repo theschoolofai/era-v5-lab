@@ -317,7 +317,7 @@ def run_test(a) -> int:
     sup_rows, run_a, run_b, kill = [], [], [], {}
     try:
         print(f"restart_test: run {os.environ['RUN_ID']}, device {a.device}, steps {a.steps}, "
-              f"save every {a.save_every}, kill after step {a.kill_at}, optim {a.optim}, torch {torch.__version__}", flush=True)
+              f"save every {a.save_every}, {'hang' if a.hang else 'kill'} after step {a.kill_at}, optim {a.optim}, torch {torch.__version__}", flush=True)
         t0 = time.time()
         running["a"] = subprocess.Popen(trainer_cmd(a, "a"))
         rc_a = running["a"].wait()
@@ -439,6 +439,10 @@ def write_report(a, r: dict, line: str) -> None:
                     + (f" (latest.json at step {s['pointer_step']})" if s["action"] == "restart" else f", supervisor exit {s['exit']}")
                     for s in r["supervisor"])
     drawn = f" --kill-seed {a.kill_seed}" if a.kill_seed is not None else ""
+    when = f"step {a.kill_at}" + (f" (drawn with --kill-seed {a.kill_seed})" if a.kill_seed is not None else "")
+    run_b = (f"Stops making progress after {when}, once a COMPLETE checkpoint exists;\n         the step watchdog "
+             f"({a.watchdog_s} s) ends it with exit 75 (cause hang_watchdog)." if a.hang else
+             f"Killed with SIGKILL once past {when} and a COMPLETE\n         checkpoint exists.")
     text = f"""Restart test on CPU, Team 05 tiny MoE, ckpt/supervisor.py, optimizer {a.optim}
 Date: {time.strftime('%d %b %Y')}
 
@@ -460,8 +464,8 @@ Environment:
 
 What it does:
   Run A: steps 1-{a.steps}, no stop, checkpoint every {a.save_every} steps.
-  Run B: the same command under ckpt/supervisor.py. Killed with SIGKILL once past step {a.kill_at}{" (drawn with --kill-seed " + str(a.kill_seed) + ")" if a.kill_seed is not None else ""} and a COMPLETE
-         checkpoint exists. The supervisor restarts the same command; the trainer restores latest.json.
+  Run B: the same command under ckpt/supervisor.py. {run_b}
+         The supervisor restarts the same command; the trainer restores latest.json.
   Compared: loss_ntp and loss_mtp bits and the batch data ID for every step 1-{a.steps} (for steps run B did
             twice, the value after the restart).
 
@@ -470,8 +474,8 @@ OSes (the restore test results are from Ubuntu and Windows).
 
 Result: {'PASS' if r['pass'] else 'FAIL'}
 
-  killed after step          {r['killed_after_step']}
-  restarted from step        {r['restarted_from_step']} (first step of the restarted trainer, minus 1)
+  {'hung after step  ' if a.hang else 'killed after step'}          {r['killed_after_step']}
+{f"  watchdog exit note         {json.dumps({k: v for k, v in r['exit_note'].items() if k != 'time'})}, hung attempt {r['hung_attempt_s']} s" + chr(10) if a.hang else ""}  restarted from step        {r['restarted_from_step']} (first step of the restarted trainer, minus 1)
   latest.json at the restart {r['pointer_step']} (the last COMPLETE checkpoint: MANIFEST.json written, latest.json moved)
   steps done twice           {r['redone_steps']} (step {r['restarted_from_step'] + 1} to {r['killed_after_step']})
   bit-equal steps            {r['bit_equal_steps']} of {r['compared_steps']}, fields {', '.join(FIELDS)}
