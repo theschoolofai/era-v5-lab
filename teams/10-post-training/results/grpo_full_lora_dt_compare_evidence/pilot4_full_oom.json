@@ -1,0 +1,69 @@
+{
+ "run_id": "pilot4",
+ "arm": "full",
+ "returncode": 1,
+ "gpu": "NVIDIA L4",
+ "train_source": "runs/pilot4/full.yaml on the run's Modal volume",
+ "train": {
+  "micro_rows": 2,
+  "vllm": {
+   "gpu_memory_utilization": 0.3,
+   "max_model_len": 2048
+  },
+  "prompts_per_step": 64,
+  "k": 8,
+  "max_new": 1024,
+  "lr": 1e-06
+ },
+ "metrics": [
+  {
+   "step": 1,
+   "train_reward": 0.041015625,
+   "groups_used": 14,
+   "groups_dropped": 50,
+   "loss": -0.048622675240039825,
+   "tr_epsilon": 0.2,
+   "group_kinds": {
+    "all_one": 0,
+    "all_zero": 50,
+    "tied_other": 0,
+    "singleton": 0,
+    "mixed": 14
+   },
+   "tokens": 70880,
+   "passes": 21,
+   "rollouts": 512,
+   "ratio_source": "rollout_lp",
+   "optimizer_stepped": true,
+   "tokens_inside": 70735,
+   "masked_frac": 0.002046,
+   "masked_frac_pos": 0.001884,
+   "masked_frac_neg": 0.002079,
+   "grad_norm": 0.3796,
+   "stored_update_share": 0.9994,
+   "grad_nonzero_share": 1.0,
+   "sampled_tokens": 334056,
+   "rollout_tokens_per_s": 10193.5,
+   "times_s": {
+    "rollout": 32.772,
+    "reward": 12.06,
+    "old_logprobs": 5.743,
+    "train": 17.995,
+    "sync": 0.037
+   },
+   "step_s": 68.606,
+   "sync_mb": 942.3,
+   "peak_torch_gb": 18.21,
+   "gpu_used_gb": 19.75,
+   "gpu_total_gb": 22.08,
+   "times_synced": true,
+   "seconds": 83.7,
+   "optim_step_s": 0.197,
+   "mismatch_k3": 0.000684,
+   "mismatch_abs_logratio": 0.018417
+  }
+ ],
+ "error": [
+  "torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 1.16 GiB. GPU 0 has a total capacity of 22.08 GiB of which 1007.44 MiB is free. Process 1 has 21.09 GiB memory in use. Of the allocated memory 20.36 GiB is allocated by PyTorch, with 26.00 MiB allocated in private pools (e.g., CUDA Graphs"
+ ]
+}
