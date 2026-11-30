@@ -54,3 +54,24 @@ Notebook `t2_quality_runA_kaggle.ipynb` at 85d9b5bd: T4's 82M model (dry run 2's
 | 4,096 | 3,312 s | 2.177 / 2.398 / 2.237 | 2.2375 | 2.2372 | 6.163 | 1,402 | 500 of 500 |
 
 Both arms trained to step 500 with no memory error. Every step was clipped at 1.0 in both arms (a short run: the model is early in training throughout, see #893's session 2).
+
+## 4. Colab T4, 30 Nov: the third arm, 2,048 then 4,096 (#825's plan)
+
+Notebook `t2_switch_colab.ipynb` at 65411178, one Colab T4: run A's settings (T4's 82M model, packed rows, seed 1234, 500 steps, fp32, `run.head_chunk: 1024`, held-out every 250 steps). Phase 1: `quality_2048_t4.yaml`, `--stop-after 400`, a Team 7 checkpoint at step 400 (2,864 s). Phase 2: `quality_4096_t4.yaml`, `--resume-committed --resume-allow-change` through `t2_switch_launch.py` (copied here). Its log:
+
+```
+LENGTH SWITCH: the saved data order is for 11596 windows, this length has 10450: a new pass at seq_len 4096
+LENGTH SWITCH: probe-loss check skipped once (its probe batch is cut at the old length); probe now 402e564ce0000000, saved 402e564ce0000000
+LENGTH SWITCH: next-batch check skipped once (the data order is new at this length)
+RESUME ACROSS A CHANGE: checkpoint identity 7f148da3..., this run 69a2bb1b... (--resume-allow-change)
+```
+
+The launcher was checked first on CPU (a small version: 128 then 256 positions; both phases ran, the final checkpoint re-scored at both windows).
+
+| | Steps 1 to 400 (2,048) | Steps 401 to 500 (4,096) |
+|---|---|---|
+| Training loss, steps 351 to 400 / 451 to 500 | 6.243 (run A's 2,048 arm: 6.241) | 6.050 (2,048 arm 6.081, 4,096 arm 6.163) |
+| Median real tokens per second | 1,271 (steps 21 to 400) | 1,060 (steps 406 to 500) |
+| Held-out bpb | 2.177 at step 0, 2.339 at 250 | 2.260 at 500 |
+
+Re-scored at the end (`t2_rescore.py`): 2.2603 at a 2,048 window, 2.2604 at 4,096. Every step clipped at 1.0 (500 of 500), as in run A.
