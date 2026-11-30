@@ -194,42 +194,23 @@ def test_pre_892_team5_forward_is_still_accepted(monkeypatch):
         assert torch.equal(holder(x, valid), want)
 
 
-@parametrize("gamma", [0.0, 0.3])
-def test_passthrough_follows_gate_over_chosen(gamma):
-    """#892's A7x computes the same gates another way, so its bits differ from the default path."""
-    holder = Holder([make_moe(gamma, seed=s) for s in range(3)]).train()
-    for _, moe in R.moe_modules(holder):
-        moe.gate_over_chosen = True
-    x = torch.randn(2, 6, 16, generator=torch.Generator().manual_seed(1)).requires_grad_(True)
-    valid = torch.ones(2, 6, dtype=torch.bool)
-    params = [x] + list(holder.parameters())
-    ref = holder(x, valid)
-    g_ref = grads(loss_of(ref), params)
-    with R.RouteReplay(holder, "record"):
-        got = holder(x, valid)
-        g_got = grads(loss_of(got), params)
-    assert torch.equal(ref, got)
-    assert all(torch.equal(a, b) for a, b in zip(g_ref, g_got))
-
-
-@parametrize(("name", "value"), [("route_sample", True), ("aux_weight", 0.01)])
+@parametrize(("arm", "value"), [("route_sample", True), ("aux_weight", 0.01), ("gate_over_chosen", True)])
 @parametrize("mode", ["record", "replay"])
-def test_unsupported_team5_arms_are_refused_in_training_only(mode, name, value):
+def test_team5_892_arms_are_refused_at_construction_and_at_scope_entry(mode, arm, value):
     holder = Holder([make_moe(seed=0)])
     moe = R.moe_modules(holder)[0][1]
-    setattr(moe, name, value)
-    x, valid = torch.randn(2, 4, 16), torch.ones(2, 4, dtype=torch.bool)
     routes = rand_routes(2, 4, 3, n_layers=1) if mode == "replay" else None
-    with torch.no_grad():
-        want = holder.eval()(x, valid)               # Team 5 ignores both arms outside training
-        with R.RouteReplay(holder, mode, routes):
-            got = holder(x, valid)
-        assert mode == "replay" or torch.equal(want, got)
-        holder.train()
-        with pytest.raises(R.RouteReplayError, match="re-implements neither"):
-            with R.RouteReplay(holder, mode, routes):
-                holder(x, valid)
-    assert "forward" not in moe.__dict__
+    scope = R.RouteReplay(holder, mode, routes)      # default arms: accepted
+    default = getattr(moe, arm)
+    setattr(moe, arm, value)                         # Team 5's trainer switches route_sample on between steps
+    for attempt in (lambda: R.RouteReplay(holder, mode, routes), scope.__enter__):
+        with pytest.raises(R.RouteReplayError, match=arm):
+            attempt()
+        assert "forward" not in moe.__dict__          # refused before anything is patched
+    setattr(moe, arm, default)
+    x, valid = torch.randn(2, 4, 16), torch.ones(2, 4, dtype=torch.bool)
+    with torch.no_grad(), scope:
+        holder(x, valid)
 
 
 def test_recorded_routes_are_team5s_topk():
