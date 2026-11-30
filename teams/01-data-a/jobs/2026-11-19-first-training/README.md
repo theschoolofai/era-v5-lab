@@ -8,8 +8,11 @@ are a reference, not the production part count.
 TSAI's 28 Nov ruling on #952 requires **train and validation shards in the same
 job**, from the same final data state: `stages.shards.split: all` and
 `validation_fraction: 1.0`. Raw `heldout/` parts become `validation` shards;
-G9 chooses its evaluation slice later. The sharder from #952 is merged. Merge #994 before this leak-stage job-owner
-update and revalidate the final integration before production execution. The current scope hash includes this split policy.
+G9 chooses its evaluation slice later. The validation sharder (#952), production
+split/inventory policy (#973), independent leakage checker (#994) and dedup fix
+(#1005) are merged into main. This job-owner follow-up (#1019) adds the leakage
+stage to newly generated full and production configs. Revalidate the combined
+revision before execution. The current scope hash includes the approved split policy.
 
 Use the recorded subsets: MegaMath is `megamath-web`; code retains per-file
 licensing and attribution; notebook, Stack Exchange and Nemotron configs must
@@ -65,7 +68,7 @@ subset identity or discover files omitted from the fetch; check those against th
 source catalog. The clean preflight validates row values and per-part doc_id
 uniqueness.
 
-**Regenerate old bundles.** The updated scope invalidates manifests generated
+**Regenerate old bundles for new runs.** The updated scope invalidates manifests generated
 under the previous train-only shard policy. Use a new bundle folder, rerun
 `build_inventory.py` and `prepare_run.py` (with a new `--run-id` if the example's
 output folders already exist), and use the newly generated manifest,
@@ -73,7 +76,9 @@ inventory and all three run configs together. Preparation rejects a mismatched
 scope/split policy or inventory expecting heldout `not_sharded`. Keep old logs
 and manifests as historical evidence; do not edit their hashes or provenance.
 Regenerate clean outputs and sizing under the current manifest and cleaner pin
-before adoption, as specified in the job request.
+before adoption, as specified in the job request. Do not restart the existing
+corpus-v1 run solely to acquire the new leakage setting; use the separately
+confirmed procedure below instead.
 
 After TSAI stages the pinned offline LaBSE model, use the shard metadata in `approved_inputs.json` (accepted lanes plus licence
 provenance) to generate the pinned run config without hand-copying hashes or part counts:
@@ -107,7 +112,7 @@ and H3 requirements agree on NumPy 2.4.3 and PyArrow 23.0.1.
 | `stages.shards.validation_fraction` | `1.0`: every eligible held-out document |
 | `stages.shards.validation_seed` | `20261101` (recorded; fraction 1.0 does not sample) |
 | `stages.reconcile` | Enabled |
-| `stages.leak` | `{"workers": 16}`; requires #994, runs after reconciliation |
+| `stages.leak` | `{"workers": 16}`; uses merged #994, runs after reconciliation in full/production configs |
 | `stages.f2.workers` | Selected with `--f2-workers` |
 | `stages.shards.pack_table` | Generated `out/first-training-inputs/pack_metadata.json` |
 
@@ -139,12 +144,32 @@ recorded writer reasons). Reconciliation must account for each final document;
 no `not_in_slice` exclusions. Use a pack table with lane and licence metadata
 for all selected packs. G9's bits-per-byte denominator is `n_raw_bytes` in
 `docs.parquet` (stored, cleaned text before tokenizer normalization); `n_bytes`
-counts normalized text. Newly generated production configs end with the independent B4 leak check
-from #994 (`doc_id`, token sequence, decoded-text H1). D4 mixing and mix-level cross-run
-checks remain separate. See [the leak handoff](leak_check_handoff.md) for runtime,
-acceptance and the proposed procedure for the already active run. Adding this
-setting does not enable it in that run; TSAI confirmation and dependency landing
-are still required.
+counts normalized text.
+
+## Independent B4 leakage check
+
+Newly generated full (`run.json`) and production (`run_production.json`) configs
+end with the independent B4 leakage check from merged #994, after reconciliation.
+The clean-only config still stops at clean. The checker compares document IDs,
+exact token sequences and decoded-text H1 keys between train and validation.
+It refuses inconsistent shard artifacts and the pipeline verifies coverage of
+all written shards. Near-duplicate H2/H3 filtering remains with dedup.
+
+The existing corpus-v1 run is not retroactively amended by this generator change.
+After successful shard verification, inventory accounting and reconciliation,
+use the proposed standalone read-only procedure in [the leak handoff](leak_check_handoff.md),
+subject to TSAI confirmation of the actual run artifacts, revision, tokenizer,
+output path and resource allocation. Compare the standalone result with the
+written-shard inventory, including payload hashes, splits and document/token
+counts. Require `passed: true`, zero leaking pairs and complete coverage; retain
+`leak_summary.json`, `leaks.csv`, shard-list hashes and the execution log.
+Do not rewrite the existing run's pipeline manifest to imply it executed the stage.
+
+Reserve runtime for both splits using the handoff's conservative estimate with
+16 workers; measure actual elapsed time and aggregate peak memory. Neither the
+sample benchmark nor the synthetic regression tests establish a production B4 pass.
+D3 freeze-gate integration (#1029), D4 mixing and mix-level cross-run checks remain
+separate. Evidence-tracker changes are handled in the dedicated tracker PR (#1018).
 
 The clean settings retain Parquets and enable five audit samples per pack/rule.
 `clean/rule_examples.csv` contains IDs, actions and character counts; per-part
@@ -152,13 +177,28 @@ sidecars live in `clean/audit/`. See the job request for the return contract.
 
 ## Tests
 
+From the repository root, record the tested revision and run the regression suite:
+
 ```bash
-python -m pytest -q teams/01-data-a/jobs/2026-11-19-first-training/tests
+git rev-parse HEAD
+python -m pytest -q -ra \
+  teams/01-data-a/jobs/2026-11-19-first-training/tests \
+  teams/01-data-a/pipeline/tests \
+  teams/01-data-a/shards/tests \
+  teams/01-data-a/dedup/tests
 ```
 
-The synthetic train/validation integration test requires merged #952 and #994.
+For focused job and leakage-stage checks:
+
+```bash
+python -m pytest -q -ra teams/01-data-a/jobs/2026-11-19-first-training/tests teams/01-data-a/shards/tests/test_leak_check.py
+python -m pytest -q -ra teams/01-data-a/pipeline/tests/test_run_pipeline.py -k leak
+```
+
+The synthetic train/validation integration test uses merged #952 and #994.
 It uses adopted synthetic upstream stages, the existing fake F2, and the real raw
 ledger, shard writer/verifier, reconciliation and leak checker with the generated
 job settings. It verifies a clean pass and a planted cross-split token/H1 leak
-that stops the run after reconciliation. Rebase and revalidate the final merged
-revision before production; synthetic evidence is not a production B4 result.
+that stops the run after reconciliation. Record the regression results for the
+actual final revision before execution; synthetic evidence is not a production
+B4 result.
