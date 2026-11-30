@@ -9,7 +9,7 @@ paired table that eval_wide's `paired.py` wrote (copied line for line, not retyp
 """
 from __future__ import annotations
 
-import argparse, json, sys
+import argparse, json, re, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -66,6 +66,42 @@ def gpu_label(env: dict) -> str:
     return f"{len(lines)} x {lines[0].split(',')[0]}" if lines else "GPU"
 
 
+_CI = re.compile(r"([+-]\d+\.\d) \(([+-]\d+\.\d) to ([+-]\d+\.\d)\)")
+
+
+def paired_rows(paired: str) -> list[dict]:
+    """The rows of paired.py's table: format, task, n, difference, interval, p. The printed numbers carry their sign, also a rounded zero
+    ("-0.0" is a negative number below 0.05 in size), so an interval is read as excluding zero when both ends have the same sign."""
+    rows = []
+    for line in paired.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 8 or cells[0] in ("Format", "---") or not (m := _CI.fullmatch(cells[5])):
+            continue
+        lo, hi = m.group(2), m.group(3)
+        rows.append({"format": cells[0], "task": cells[1], "diff": m.group(1), "lo": lo, "hi": hi, "ci": cells[5], "p": cells[7],
+                     "excludes_zero": (hi.startswith("-")) or (lo.startswith("+"))})
+    return rows
+
+
+def reading_notes(paired: str, chain: dict) -> list[str]:
+    notes = []
+    ex = [r for r in paired_rows(paired) if r["excludes_zero"]]
+    if ex:
+        notes.append("Intervals that exclude zero in the paired table (a measured difference from bf16, whatever the p < 0.01 rule says): "
+                     + "; ".join(f"{r['format']} {r['task']} {r['ci']}, p {'< 0.001' if r['p'] == '0.000' else r['p']}" for r in ex) + ".")
+    q6 = [r for r in ex if r["format"] == "Q6_K" and r["task"] == "mmlu"]
+    if q6:
+        notes.append(f"Q6_K passes `docs/bitwidth_proposal.md`'s rule (an MMLU p below 0.01 fails; here p {q6[0]['p']}), but its MMLU interval excludes zero: it is a small measured loss, "
+                     "not a zero as for Q8_0. The proposal names Q6_K as the candidate when size matters; on its three earlier Q6_K models the MMLU p was 1.00, 0.47 and 0.50.")
+    for key in ("rollout_mismatch_w8a16", "rollout_mismatch_gguf"):
+        b = chain.get("scores", {}).get(key)
+        for name, r in (b or {}).get("formats", {}).items():
+            lo, hi = r["k3_ci95"]
+            if lo <= b["limit_k3"] <= hi:
+                notes.append(f"{name}: the rollout k3 {r['k3']:.5f} has a 95% interval [{lo:.5f}, {hi:.5f}] that straddles Team 10's limit of {b['limit_k3']}: the data do not say whether it is under the limit.")
+    return notes
+
+
 def render(chain: dict, rel: dict, paired: str, scores: list[dict], env: dict) -> str:
     L = [f"# One checkpoint to packaged files: {chain['model']} @ `{chain['revision'][:12]}`", "",
          f"**Run:** Kaggle ({gpu_label(env)}), notebook `{env.get('notebook_version')}`, "
@@ -80,6 +116,9 @@ def render(chain: dict, rel: dict, paired: str, scores: list[dict], env: dict) -
     L += ["", "## GGUF scores against bf16 (llama.cpp b11669, llama-cpp-python, guard checks 1 to 4 at their defaults)", ""]
     L += score_rows(scores)
     L += ["", "Paired against bf16 on the same items (differences in points, McNemar test), from `paired.md`:", ""] + paired_lines(paired)
+    notes = reading_notes(paired, chain)
+    if notes:
+        L += ["", "## Reading the tables", ""] + [f"- {n}" for n in notes]
     sc = chain.get("scores", {})
     if "rollout_mismatch_w8a16" in sc:
         b = sc["rollout_mismatch_w8a16"]

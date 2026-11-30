@@ -4,7 +4,7 @@
     python chain.py init     --chain chain.json --model Qwen/Qwen2.5-Coder-1.5B --revision <40 hex>
     python chain.py fetch    --chain chain.json --dir <snapshot dir>        # hash the checkpoint files, check LFS files against Hugging Face
     python chain.py record   --chain chain.json --stage convert --tool "llama.cpp b11669 convert_hf_to_gguf.py --outtype bf16" \\
-                             --input <file> [--input ...] --output <file> [--output ...] [--prefix Q8_0/] [--format bf16] [--release]
+                             --input <file> [--input ...] [--input-as <name> <file> ...] --output <file> [--output ...] [--prefix Q8_0/] [--format bf16] [--release]
     python chain.py ingest   --chain chain.json --stage w8a16 --tool "llm-compressor 0.15.0 GPTQ W8A16" --input-sha <hex> \\
                              --manifest W8A16_manifest.json --prefix w8a16/ [--release]
     python chain.py attach   --chain chain.json --key <name> --json <scores.json>          # put a small scores file into chain.json
@@ -87,9 +87,10 @@ def fetch(chain: dict, snapshot: Path, listing: dict[str, dict]) -> dict:
 
 
 def record(chain: dict, stage: str, tool: str, inputs: list[Path], outputs: list[Path], fmt: str | None, release: bool,
-           notes: str | None = None, prefix: str = "") -> dict:
-    """`prefix` goes before the file name of every output (`Q8_0/` for the score files of one format, which all have the same names)."""
-    ins = [ref(p) for p in inputs]
+           notes: str | None = None, prefix: str = "", named_inputs: list[tuple[str, Path]] | None = None) -> dict:
+    """`prefix` goes before the file name of every output (`Q8_0/` for the score files of one format, which all have the same names);
+    `named_inputs` are (name, file) pairs for inputs whose file names repeat (the per-format `mmlu.samples.jsonl`), recorded under that name."""
+    ins = [ref(p) for p in inputs] + [ref(p, name) for name, p in (named_inputs or [])]
     outs = [ref(p, prefix + p.name) for p in outputs]
     if not ins or not outs:
         sys.exit("a stage has at least one input and one output")
@@ -200,7 +201,8 @@ def main() -> int:
             p.add_argument("--dir", required=True, type=Path)
         if name == "record":
             p.add_argument("--stage", required=True); p.add_argument("--tool", required=True)
-            p.add_argument("--input", action="append", type=Path, required=True); p.add_argument("--output", action="append", type=Path, required=True)
+            p.add_argument("--input", action="append", type=Path, default=[]); p.add_argument("--input-as", action="append", nargs=2, metavar=("NAME", "FILE"), default=[])
+            p.add_argument("--output", action="append", type=Path, required=True)
             p.add_argument("--format"); p.add_argument("--release", action="store_true"); p.add_argument("--notes"); p.add_argument("--prefix", default="")
         if name == "ingest":
             p.add_argument("--stage", required=True); p.add_argument("--tool", required=True); p.add_argument("--input-sha", required=True)
@@ -219,7 +221,7 @@ def main() -> int:
     if a.cmd == "fetch":
         fetch(chain, a.dir, hf_listing(chain["model"], chain["revision"]))
     elif a.cmd == "record":
-        record(chain, a.stage, a.tool, a.input, a.output, a.format, a.release, a.notes, a.prefix)
+        record(chain, a.stage, a.tool, a.input, a.output, a.format, a.release, a.notes, a.prefix, [(n, Path(f)) for n, f in a.input_as])
     elif a.cmd == "ingest":
         ingest_manifest(chain, a.stage, a.tool, a.input_sha, json.loads(a.manifest.read_text()), a.prefix, a.release, a.notes)
     elif a.cmd == "attach":

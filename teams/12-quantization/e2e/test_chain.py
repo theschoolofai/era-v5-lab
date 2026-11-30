@@ -225,3 +225,55 @@ def test_summary_is_written_from_the_files_and_refuses_a_broken_chain(tmp_path):
     assert "x-bf16.gguf" in md and sm.pct(0.0158) == "1.58%"
     cj = tmp_path / "c.json"; c2 = json.loads(json.dumps(c)); c2["stages"][1]["inputs"][0]["sha256"] = "0" * 64; cj.write_text(json.dumps(c2))
     assert ch.problems(c2)
+
+
+def test_named_inputs_keep_same_named_files_of_two_formats_apart(tmp_path):
+    c, bf16, q8 = chain_with_stages(tmp_path)
+    ins = []
+    for fmt in ("bf16", "Q8_0"):
+        d = tmp_path / fmt; d.mkdir(exist_ok=True)
+        f = d / "mmlu.samples.jsonl"; f.write_text(f"rows of {fmt}\n"); ins.append((f"{fmt}/mmlu.samples.jsonl", f))
+        ch.record(c, "score", "eval_wide", [bf16 if fmt == "bf16" else q8], [f], fmt, False, prefix=f"{fmt}/")
+    out = tmp_path / "paired.md"; out.write_text("table\n")
+    ch.record(c, "paired", "paired.py", [], [out], None, False, named_inputs=ins)
+    paired = c["stages"][-1]
+    assert [i["name"] for i in paired["inputs"]] == ["bf16/mmlu.samples.jsonl", "Q8_0/mmlu.samples.jsonl"] and ch.problems(c) == []
+    with pytest.raises(SystemExit):
+        ch.record(c, "paired", "t", [], [out], None, False)                                  # no input at all is still refused
+
+
+def test_verify_flags_a_checkpoint_file_that_differs_from_the_huggingface_hash(tmp_path):
+    """Mutation guard: verify must not rely on `fetch` alone; a chain.json edited after fetch must still fail."""
+    c = base_chain(tmp_path)
+    assert ch.problems(c) == []
+    lfs = next(f for f in c["checkpoint"] if f["name"] == "model.safetensors")
+    lfs["hf_lfs_sha256"] = "1" * 64
+    assert any("differs from the one Hugging Face lists" in p for p in ch.problems(c))
+
+
+def test_verify_notices_a_checkpoint_without_any_huggingface_hash_only_through_fetch(tmp_path):
+    c = {"model": "m/x", "revision": REV, "checkpoint": [], "stages": [], "scores": {}, "expect": {}}
+    assert any("no checkpoint files recorded" in p for p in ch.problems(c))
+
+
+PAIRED = """Paired against **bf16**.
+
+| Format | Task | n | Base | Format | Difference (95% CI) | b / c | McNemar p |
+|---|---|---|---|---|---|---|---|
+| Q6_K | mmlu | 14042 | 53.0 | 52.7 | -0.3 (-0.6 to -0.0) | 249 / 201 | 0.027 |
+| Q8_0 | mmlu | 14042 | 53.0 | 53.0 | +0.0 (-0.2 to +0.3) | 142 / 145 | 0.906 |
+| Q4_K_M | mmlu | 14042 | 53.0 | 51.5 | -1.5 (-2.0 to -1.0) | 728 / 514 | 0.000 |
+| Q5_K_M | arc_challenge | 1172 | 39.7 | 39.9 | +0.3 (-0.8 to +1.3) | 17 / 20 | 0.743 |
+"""
+
+
+def test_reading_notes_flag_intervals_that_exclude_zero_and_k3_intervals_that_straddle_the_limit():
+    import summarize_chain as sm
+    rows = {(r["format"], r["task"]): r["excludes_zero"] for r in sm.paired_rows(PAIRED)}
+    assert rows == {("Q6_K", "mmlu"): True, ("Q8_0", "mmlu"): False, ("Q4_K_M", "mmlu"): True, ("Q5_K_M", "arc_challenge"): False}
+    chain = {"scores": {"rollout_mismatch_gguf": {"limit_k3": 0.05, "formats": {
+        "Q8_0": {"k3": 0.0018, "k3_ci95": [0.0015, 0.0023]}, "Q4_K_M": {"k3": 0.04678, "k3_ci95": [0.03641, 0.06211]}}}}}
+    notes = "\n".join(sm.reading_notes(PAIRED, chain))
+    assert "Q6_K mmlu -0.3 (-0.6 to -0.0), p 0.027" in notes and "Q4_K_M mmlu -1.5 (-2.0 to -1.0), p < 0.001" in notes and "Q8_0 mmlu" not in notes
+    assert "Q6_K passes" in notes and "excludes zero" in notes
+    assert "Q4_K_M: the rollout k3 0.04678 has a 95% interval [0.03641, 0.06211] that straddles Team 10's limit of 0.05" in notes and "Q8_0: the rollout" not in notes
