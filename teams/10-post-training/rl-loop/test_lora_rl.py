@@ -234,3 +234,97 @@ def test_the_loop_runs_the_lora_sync_check(monkeypatch, tmp_path):
     s, _ = run_engine(monkeypatch, tmp_path / "run", 2, {"verify_sync": True})
     c = s["vllm_sync_check"]
     assert c["ok"] and c["perturbed_layer"].endswith("layers)")  # the LoRA variant, not the generic zeroing check
+
+
+def _bf16_block(n=256, seed=0):
+    class Block(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.q_proj = torch.nn.Linear(n, n, bias=False)
+    torch.manual_seed(seed)
+    net = torch.nn.Module()
+    net.blk = Block()
+    with torch.no_grad():
+        net.blk.q_proj.weight.copy_(0.02 * torch.randn(n, n))  # the scale of a real projection
+    net.to(torch.bfloat16)
+    bench = train.load_bench()
+    bench.apply_method(net, "lora", argparse.Namespace(lora_r=4, lora_alpha=8.0, seed=0))
+    return bench, net
+
+
+def test_retained_share_falls_when_the_update_is_below_bf16_rounding():
+    bench, net = _bf16_block()
+    m = net.blk.q_proj
+    assert train.lora_sync_retained(net, bench.LoRALinear)["retained"] is None  # B = 0: nothing to keep
+    out = {}
+    for size in (1e-6, 1e-2):
+        with torch.no_grad():
+            m.lora_B.copy_(size * torch.randn(m.lora_B.shape, generator=torch.Generator().manual_seed(1)))
+        out[size] = train.lora_sync_retained(net, bench.LoRALinear)
+        w = m.base.weight.detach().double()  # an independent float64 reading of the same definition
+        delta = m.scale * (m.lora_B.detach().double() @ m.lora_A.detach().double())
+        got = (w + delta).float().to(torch.bfloat16).double() - w
+        want = float((got * delta).sum() / (delta * delta).sum())
+        assert abs(out[size]["retained"] - want) < 1e-3, (size, out[size]["retained"], want)
+    assert out[1e-6]["retained"] < 0.2 and out[1e-6]["changed"] < 0.2    # rounds back to W: the sampler keeps little
+    assert out[1e-2]["retained"] > 0.95 and out[1e-2]["changed"] > 0.9   # well above the step: the sampler keeps it
+
+
+def test_the_loop_logs_the_retained_share_and_warns_below_the_floor(monkeypatch, tmp_path, capsys):
+    from test_sampler_branches import FakeEngine  # noqa: PLC0415
+    res = {}
+    real_build = train.build_model  # once: the patched build below must call the original, not itself
+    for name, lr, floor in (("low", 1e-7, None), ("high", 1e-2, None), ("low_no_floor", 1e-7, 0.0)):
+        fake = FakeEngine()
+
+        def build(mcfg, device, fake=fake):
+            policy, tok = real_build(mcfg, device)
+            with torch.no_grad():  # base weights on the bf16 grid, as when they come from a bf16 checkpoint
+                for p in policy.model.parameters():
+                    p.copy_(p.to(torch.bfloat16).to(p.dtype))
+            fake.engine = copy.deepcopy(policy.model).to(torch.bfloat16)  # a bf16 engine, as vLLM holds the weights
+            fake.base = {n: p.detach().clone() for n, p in fake.engine.named_parameters()}
+            return policy, tok
+
+        monkeypatch.setattr(train, "build_model", build)
+        monkeypatch.setattr(train.rollout, "VLLMSampler", lambda path, **kw: fake)
+        monkeypatch.setattr(train.rollout, "make_sampler", lambda kind, policy, vllm, pad: vllm)
+        cfg = cfg_lora(tmp_path / name, 4, **({} if floor is None else {"min_retained": floor}))
+        cfg["model"]["path"] = "fake"
+        cfg["train"].update({"eval_every": 4, "state_every": 4, "sampler": "vllm", "verify_sync": False, "lr": lr})
+        capsys.readouterr()
+        s = train.train(cfg)
+        # the share the bf16 engine really holds after the last sync, from its weights and the final adapters
+        st = final_state(tmp_path / name)["trainable"]
+        eng = {n: p.detach() for n, p in fake.engine.named_parameters()}
+        num = den = 0.0
+        for k in st:
+            if k.endswith(".lora_A"):
+                mod = k[:-len(".lora_A")]
+                d = 2.0 * (st[mod + ".lora_B"].double() @ st[k].double())  # alpha 8 / r 4
+                got = eng[mod + ".weight"].double() - fake.base[mod + ".weight"].double()
+                num, den = num + float((got * d).sum()), den + float((d * d).sum())
+        res[name] = (s, rows(tmp_path / name, "metrics.jsonl"), capsys.readouterr().out, num / den)
+    for name, (s, recs, out, engine_share) in res.items():
+        steps = [r for r in recs if "groups_used" in r]
+        shares = [r["lora_sync_retained"] for r in steps if r.get("lora_sync_retained") is not None]
+        assert len(shares) == sum(1 for r in steps if r["groups_used"]) > 0, name  # one share per synced step
+        assert s["lora"]["sync_retained"] == {"first": shares[0], "last": shares[-1], "min": min(shares),
+                                              "floor": 0.0 if name == "low_no_floor" else 0.5}, name
+        assert abs(shares[-1] - engine_share) < 2e-4, (name, shares[-1], engine_share)  # logged = what the engine holds
+    s, recs, out, _ = res["low"]
+    assert max(r["lora_sync_retained"] for r in recs if r.get("lora_sync_retained") is not None) < 0.5
+    assert "the bf16 sampler's weights hold only" in out and out.count("the bf16 sampler's weights hold only") == 1  # warned once
+    s, recs, out, _ = res["high"]
+    assert s["lora"]["sync_retained"]["min"] > 0.9 and "the bf16 sampler's weights hold only" not in out
+    s, recs, out, _ = res["low_no_floor"]  # the low-lr run with lora.min_retained 0: the floor comes from the config
+    assert s["lora"]["sync_retained"]["min"] < 0.5 and "the bf16 sampler's weights hold only" not in out
+
+
+def test_min_retained_does_not_change_the_resume_identity(tmp_path):
+    cfg = cfg_lora(tmp_path / "run", 2)
+    before = train.state_identity(cfg, [])
+    cfg["train"]["lora"] = {**cfg["train"]["lora"], "min_retained": 0.9}  # only sets when to warn
+    assert train.state_identity(cfg, []) == before
+    cfg["train"]["lora"]["r"] = 8  # another adapter is another run
+    assert train.state_identity(cfg, []) != before

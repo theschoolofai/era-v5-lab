@@ -19,7 +19,7 @@
   lora: lr 1e-05, optimizer adamw, trainable 2,199,552 {'r': 4, 'alpha': 8.0}
   dt: lr 0.0003, optimizer adamw, trainable 104,595,456 {'targets': 'gate', 'eta': 0.00048828125, 'prior_strength': 3.0, 'alpha_start': 1000.0, 'alpha_end': 10000.0, 'alpha_steps': 40, 'lambda': 1e-05}
 
-== held-out reward (256 problems x eval_k samples), by step; change step 0 -> 40 with the loop's own paired bootstrap over problems (heldout.paired_bootstrap, seed 1234), recomputed from the per-problem scores
+== held-out sampled mean reward (256 problems x eval_k samples at temperature 1), by step; change step 0 -> 40 with the loop's own paired bootstrap over problems (heldout.paired_bootstrap, seed 1234), recomputed from the per-problem scores
   full: 0: 2.9%, 10: 3.1%, 20: 2.7%, 30: 3.7%, 40: 3.9% | change +1.0 pt (-1.2 to +3.1), excludes 0: False
   lora: 0: 2.9%, 10: 2.0%, 20: 2.5%, 30: 2.9%, 40: 3.1% | change +0.2 pt (-2.0 to +2.3), excludes 0: False
   dt: 0: 2.9%, 10: 3.3%, 20: 3.7%, 30: 1.6%, 40: 3.9% | change +1.0 pt (-1.2 to +2.9), excludes 0: False
@@ -40,10 +40,26 @@
   lora: steps 1-10 / 11-20 / 21-30 / 31-40: 12.0% / 13.1% / 12.7% / 14.5% | climb (31-40 minus 1-10) +2.4 pt, 31-40 minus step 1 +0.6 pt | groups with mixed rewards per step (of 64): median 36.5
   dt: steps 1-10 / 11-20 / 21-30 / 31-40: 14.0% / 15.9% / 16.7% / 18.8% | climb (31-40 minus 1-10) +4.8 pt, 31-40 minus step 1 +4.7 pt | groups with mixed rewards per step (of 64): median 39.5
   step-1 rollouts identical in full and lora (same base, prompts, seed): True; step-1 train reward full 13.9%, lora 13.9%, dt 14.1% (step 1 samples before any update; DT's mask starts with deletions)
+  full - lora by 10-step block: +0.5 / +1.6 / +3.0 / +5.7 pt
+  dt - lora by 10-step block: +2.0 / +2.8 / +4.0 / +4.3 pt
+  the kept problems' own screen pass rate: 545 / 1,756 = 31.0% (selected on these draws); a fresh draw at step 1 gives 13.9%
   full - lora: steps 1-10 +0.5 pt (-0.3 to +1.6), steps 31-40 +5.7 pt (+4.2 to +7.3), gap grew +5.2 pt (+3.4 to +7.0); bootstrap over steps within this one run
   dt - lora: steps 1-10 +2.0 pt (+1.4 to +2.5), steps 31-40 +4.3 pt (+3.3 to +5.4), gap grew +2.4 pt (+1.2 to +3.6); bootstrap over steps within this one run
   full - dt: steps 1-10 -1.5 pt (-2.5 to -0.4), steps 31-40 +1.3 pt (-0.2 to +3.0), gap grew +2.8 pt (+0.9 to +4.8); bootstrap over steps within this one run
   prompt draws 2,560 over 439 training problems = 5.8 visits each
+
+== forgetting: bits per byte on G5 held-out v1 (1,059 documents, 1,579,001 tokens, 1,548 windows of 2048), float32 (TF32 off) on cpu, step-40 weights; forgetting.py's rule: forgetting if it rises by more than 0.05
+  base: 0.9154
+  full: 0.9154, change +0.0000 (+0.00%) | groups english +0.0006, code +0.0003, indic_mean -0.0002, three_group +0.0002 | 9 of 15 slices up, from kn -0.0018 to math +0.0012 | no forgetting by the 0.05 rule
+  lora: 0.9154, change +0.0000 (+0.00%) | groups english +0.0001, code -0.0000, indic_mean +0.0000, three_group +0.0000 | 13 of 15 slices up, from or -0.0001 to ml +0.0001 | no forgetting by the 0.05 rule
+  dt: 0.9173, change +0.0019 (+0.21%) | groups english +0.0008, code +0.0004, indic_mean +0.0024, three_group +0.0012 | 15 of 15 slices up, from code +0.0004 to or +0.0071 | no forgetting by the 0.05 rule
+
+== gradient coverage (grad_nonzero_share: the share of probed entries, up to 512 fixed positions per trained tensor, with a nonzero gradient)
+  full: step 1 100.00%, step 40 100.00%, min 100.00%, max 100.00%
+  lora: step 1 50.00%, step 40 100.00%, min 50.00%, max 100.00%
+  dt: step 1 8.81%, step 40 0.21%, min 0.21%, max 8.81%
+  fp32 master copies of the trained values: full 494,032,768, lora 2,199,552, dt 0
+  vLLM rollout rate at step 1, one container per arm (same weights for full and lora): full 10,750 tok/s, lora 10,678 tok/s, dt 9,416 tok/s; highest / lowest 1.142
 
 == time per step on one L4 (median over 40 steps, seconds)
   full: step 115.2 = rollout 32.5, reward 7.2, old_logprobs 17.4, train 56.4, sync 0.0 | rollout 10,803 tok/s, 353,746 tokens/step, slowest sync 0.026
@@ -61,12 +77,13 @@
 == memory (peak torch memory of the arm's process; the colocated vLLM engine runs in it) and what the method stores
   the screen (same process layout, vLLM at 22% as in the arms, no training) peaked at 7.17 GB
   full: peak 16.2 GB | stores all 494,032,768 weights, 988 MB in bf16
-  lora: peak 8.5 GB | stores adapter 2,199,552 values, 4.4 MB in bf16 (8.8 MB in fp32)
+  lora: peak 8.5 GB | stores adapter 2,199,552 values, 4.4 MB in bf16 (8.8 MB in fp32), computed from the count (no adapter file was saved)
   dt: peak 10.3 GB | stores mask over 104,595,456 gate weights: 13.1 MB as a packed bitmap, 0.78 MB as int32 indices of the 195,237 deleted weights (the paper's released 0.5B mask file: 0.457 MB)
 
 == Deletion Tuning mask
   start: 192,130 of 104,595,456 gate weights deleted = 0.1837% (0.0389% of all 494,032,768 weights)
   end: 195,237 of 104,595,456 gate weights deleted = 0.1867% (0.0395% of all 494,032,768 weights)
+  per-step flips by 10-step block: 59,829 / 20,125 / 6,586 / 1,651 (68% in steps 1-10)
   per-step flips summed over 40 steps (a weight can flip more than once): 45,649 to deleted, 42,542 back; net +3,107; alpha 1,225 at step 1 -> 10,000 at step 40; mask logits changed: 9.0%
 
 == weight sync check (sampler vs trainer k3: before the change / unsynced / synced / restored)

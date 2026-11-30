@@ -101,6 +101,44 @@ def paired_climb(a, b, seed: int = 0, n: int = 10000):
             *_boot(lambda: st.mean(rng.choices(d1, k=len(d1))) - st.mean(rng.choices(d0, k=len(d0))), rng, n))
 
 
+def forgetting(ev: Path) -> None:
+    """Bits per byte on G5 held-out v1 for the base and each arm's step-40 weights (forget_<arm>.json, written by
+    sft/bench/evaluate.py --metrics forget on the folders forgetting_models.py builds). sft/tests/forgetting.py also
+    needs eval-mini benchmark rows, which are not run here (eval firewall), so its bits-per-byte rule is applied here,
+    with its default limit."""
+    import inspect  # noqa: PLC0415
+    spec = importlib.util.spec_from_file_location("g10_forgetting", HERE.parents[2] / "sft" / "tests" / "forgetting.py")
+    fmod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fmod)
+    limit = inspect.signature(fmod.compare).parameters["max_bpb_rise"].default
+    rep = {arm: json.loads((ev / f"forget_{arm}.json").read_text()) for arm in ("base",) + ARMS}
+    built = dict(ln.split(": ", 1) for ln in (ev / "forgetting_models.txt").read_text().splitlines() if ln.strip())
+    for arm, r in rep.items():  # the scored model is the one forgetting_models.py built
+        if built[arm].split()[-1] != r["model_safetensors_sha256"]:
+            raise ValueError(f"forget_{arm}.json scored another model than forgetting_models.txt lists")
+    b = rep["base"]
+    fb = b["forgetting"]
+    print(f"\n== forgetting: bits per byte on G5 held-out v1 ({fb['documents']:,} documents, {fb['tokens']:,} tokens,"
+          f" {fb['windows']:,} windows of {fb['window']}), {b['compute_dtype']} on {b['device']}, step-40 weights;"
+          f" forgetting.py's rule: forgetting if it rises by more than {limit}")
+    print(f"  base: {fb['bpb_all']:.4f}")
+    for arm in ARMS:
+        r = rep[arm]
+        fa = r["forgetting"]
+        differ = [k for k in ("heldout_sha256", "window", "tokens", "windows") if fa[k] != fb[k]]
+        differ += [k for k in ("tokenizer_sha256", "device", "compute_dtype", "torch") if r[k] != b[k]]
+        if differ:
+            raise ValueError(f"forget_{arm}.json differs from the base report in {differ}")
+        d = fa["bpb_all"] - fb["bpb_all"]
+        groups = ", ".join(f"{g.split('/')[-1].removesuffix('_bpb')} {fa['groups'][g] - fb['groups'][g]:+.4f}"
+                           for g in fb["groups"])
+        sl = {k: fa["slices"][k] - fb["slices"][k] for k in fb["slices"]}
+        lo, hi = min(sl, key=sl.get), max(sl, key=sl.get)
+        print(f"  {arm}: {fa['bpb_all']:.4f}, change {d:+.4f} ({100 * d / fb['bpb_all']:+.2f}%) | groups {groups} |"
+              f" {sum(v > 0 for v in sl.values())} of {len(sl)} slices up, from {lo} {sl[lo]:+.4f} to {hi} {sl[hi]:+.4f}"
+              f" | {'FORGETTING' if d > limit else 'no forgetting'} by the {limit} rule")
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--evidence", type=Path, default=EVIDENCE)
@@ -127,7 +165,8 @@ def main(argv=None) -> None:
         print(f"  {arm}: lr {t['lr']}, optimizer {s['optimizer']['kind']}, trainable {s['trainable_params']:,} {extra}")
 
     seed = R["full"]["cfg"]["seed"]
-    print(f"\n== held-out reward (256 problems x eval_k samples), by step; change step 0 -> 40 with the loop's own paired"
+    print(f"\n== held-out sampled mean reward (256 problems x eval_k samples at temperature 1), by step; change step 0 -> 40"
+          f" with the loop's own paired"
           f" bootstrap over problems (heldout.paired_bootstrap, seed {seed}), recomputed from the per-problem scores")
     for arm in ARMS:
         evs = R[arm]["evals"]
@@ -174,6 +213,15 @@ def main(argv=None) -> None:
           f"{s1['full']['passes'] == s1['lora']['passes'] and s1['full']['tokens'] == s1['lora']['tokens']};"
           f" step-1 train reward full {pct(s1['full']['train_reward'])}, lora {pct(s1['lora']['train_reward'])},"
           f" dt {pct(s1['dt']['train_reward'])} (step 1 samples before any update; DT's mask starts with deletions)")
+    for x in ("full", "dt"):
+        blocks = [st.mean(_diffs(R[x]["steps"], R["lora"]["steps"], i, i + 9)) for i in (1, 11, 21, 31)]
+        print(f"  {x} - lora by 10-step block: " + " / ".join(pt(b_) for b_ in blocks) + " pt")
+    scr0 = json.loads((ev / "screen1_screen.json").read_text())
+    hist = {int(k_): v for k_, v in scr0["histogram"].items()}
+    kept = {k_: v for k_, v in hist.items() if 0 < k_ < scr0["k"]}
+    passes, tries = sum(k_ * v for k_, v in kept.items()), sum(kept.values()) * scr0["k"]
+    print(f"  the kept problems' own screen pass rate: {passes:,} / {tries:,} = {pct(passes / tries)} (selected on these"
+          f" draws); a fresh draw at step 1 gives {pct(R['full']['steps'][0]['train_reward'])}")
     for x, y in (("full", "lora"), ("dt", "lora"), ("full", "dt")):
         m0, lo0, hi0 = paired_diff(R[x]["steps"], R[y]["steps"], 1, 10)
         m, lo, hi = paired_diff(R[x]["steps"], R[y]["steps"], 31, 40)
@@ -183,6 +231,20 @@ def main(argv=None) -> None:
     n_prompts = len((ev / "train_ids_screened.txt").read_text().split())
     draws = t0["prompts_per_step"] * t0["steps"]
     print(f"  prompt draws {draws:,} over {n_prompts} training problems = {draws / n_prompts:.1f} visits each")
+
+    forgetting(ev)
+
+    print("\n== gradient coverage (grad_nonzero_share: the share of probed entries, up to 512 fixed positions per"
+          " trained tensor, with a nonzero gradient)")
+    for arm in ARMS:
+        g = [r["grad_nonzero_share"] for r in R[arm]["steps"]]
+        print(f"  {arm}: step 1 {pct(g[0], 2)}, step 40 {pct(g[-1], 2)}, min {pct(min(g), 2)}, max {pct(max(g), 2)}")
+    print("  fp32 master copies of the trained values: " + ", ".join(
+        f"{arm} {R[arm]['summary'].get('fp32_master_params', 0):,}" for arm in ARMS))
+    r1 = {arm: R[arm]["steps"][0]["rollout_tokens_per_s"] for arm in ARMS}
+    print("  vLLM rollout rate at step 1, one container per arm (same weights for full and lora): "
+          + ", ".join(f"{arm} {v:,.0f} tok/s" for arm, v in r1.items())
+          + f"; highest / lowest {max(r1.values()) / min(r1.values()):.3f}")
 
     print("\n== time per step on one L4 (median over 40 steps, seconds)")
     med = {}
@@ -229,7 +291,8 @@ def main(argv=None) -> None:
             store = f"all {s['trainable_params']:,} weights, {2 * s['trainable_params'] / 1e6:,.0f} MB in bf16"
         elif arm == "lora":
             store = (f"adapter {s['trainable_params']:,} values, {2 * s['trainable_params'] / 1e6:.1f} MB in bf16"
-                     f" ({s['lora']['adapter_bytes_fp32'] / 1e6:.1f} MB in fp32)")
+                     f" ({s['lora']['adapter_bytes_fp32'] / 1e6:.1f} MB in fp32), computed from the count (no adapter"
+                     f" file was saved)")
         else:
             fin = s["deletion_tuning"]["deletion_final"]
             store = (f"mask over {fin['targeted']:,} gate weights: {fin['targeted'] / 8 / 1e6:.1f} MB as a packed"
@@ -244,6 +307,9 @@ def main(argv=None) -> None:
         x = d[k]
         print(f"  {tag}: {x['deleted']:,} of {x['targeted']:,} gate weights deleted = {100 * x['deleted_frac_of_targeted']:.4f}%"
               f" ({100 * x['deleted_frac_of_all_weights']:.4f}% of all {x['model_weights']:,} weights)")
+    fl = [r["dt_newly_deleted"] + r["dt_restored"] for r in rows]
+    print("  per-step flips by 10-step block: " + " / ".join(f"{sum(fl[i:i + 10]):,}" for i in range(0, 40, 10))
+          + f" ({pct(sum(fl[:10]) / sum(fl), 0)} in steps 1-10)")
     print(f"  per-step flips summed over 40 steps (a weight can flip more than once): "
           f"{sum(r['dt_newly_deleted'] for r in rows):,} to deleted, {sum(r['dt_restored'] for r in rows):,} back;"
           f" net {d['deletion_final']['deleted'] - d['deletion_at_init']['deleted']:+,}; alpha"

@@ -87,6 +87,46 @@ def test_report_prints_the_notes_numbers(tmp_path, capsys):
                  "main3 per arm: full 1.62 (1.45 h), lora 1.45 (1.30 h), dt 1.55 (1.39 h)",
                  "all runs: 6.19, of which 0.47 estimated",
                  "train_ids_screened.txt (439): 1 flagged, benchmarks ['math']",
-                 "heldout_ids.txt (256): 0 flagged"):
+                 "heldout_ids.txt (256): 0 flagged",
+                 "full - lora by 10-step block: +0.5 / +1.6 / +3.0 / +5.7 pt",
+                 "dt - lora by 10-step block: +2.0 / +2.8 / +4.0 / +4.3 pt",
+                 "545 / 1,756 = 31.0% (selected on these draws); a fresh draw at step 1 gives 13.9%",
+                 "full: step 1 100.00%, step 40 100.00%", "lora: step 1 50.00%, step 40 100.00%",
+                 "dt: step 1 8.81%, step 40 0.21%",
+                 "fp32 master copies of the trained values: full 494,032,768, lora 2,199,552, dt 0",
+                 "full 10,750 tok/s, lora 10,678 tok/s, dt 9,416 tok/s; highest / lowest 1.142",
+                 "per-step flips by 10-step block: 59,829 / 20,125 / 6,586 / 1,651 (68% in steps 1-10)",
+                 "full: kl 0: 0.0000, 10: 0.0008, 20: 0.0018, 30: 0.0040, 40: 0.0070 | cut off at max_new 25.4%, 25.6%,"
+                 " 23.2%, 19.9%, 19.7%",
+                 "cut off at max_new 28.7%, 25.6%, 23.1%, 22.9%, 25.0%",
+                 "cut off at max_new 25.4%, 27.7%, 27.9%, 25.6%, 26.2%"):
         assert line in out, line
     assert out.count("ok True") == 3
+
+
+def test_forgetting_refuses_reports_that_measured_different_things(tmp_path, capsys):
+    for f in list(report.EVIDENCE.glob("forget_*.json")) + [report.EVIDENCE / "forgetting_models.txt"]:
+        (tmp_path / f.name).write_text(f.read_text())
+    report.forgetting(tmp_path)  # the committed reports agree with each other and with the built models
+    out = capsys.readouterr().out
+    for line in ("base: 0.9154",
+                 "full: 0.9154, change +0.0000 (+0.00%)",
+                 "lora: 0.9154, change +0.0000 (+0.00%)",
+                 "dt: 0.9173, change +0.0019 (+0.21%) | groups english +0.0008, code +0.0004, indic_mean +0.0024",
+                 "15 of 15 slices up, from code +0.0004 to or +0.0071 | no forgetting by the 0.05 rule",
+                 "9 of 15 slices up, from kn -0.0018 to math +0.0012"):
+        assert line in out, line
+    for key, value in (("heldout_sha256", "0" * 64), ("tokenizer_sha256", "2" * 64), ("device", "mps"),
+                       ("model_safetensors_sha256", "1" * 64)):
+        r = json.loads((report.EVIDENCE / "forget_dt.json").read_text())
+        (r["forgetting"] if key == "heldout_sha256" else r)[key] = value
+        (tmp_path / "forget_dt.json").write_text(json.dumps(r))
+        with pytest.raises(ValueError, match="forget_dt.json"):
+            report.forgetting(tmp_path)
+    r = json.loads((report.EVIDENCE / "forget_dt.json").read_text())  # a rise past the limit is called forgetting
+    r["forgetting"]["bpb_all"] += 0.06
+    (tmp_path / "forget_dt.json").write_text(json.dumps(r))
+    capsys.readouterr()
+    report.forgetting(tmp_path)
+    dt_line = capsys.readouterr().out.split("\n  dt: ")[1].splitlines()[0]
+    assert dt_line.startswith("0.9773, change +0.0619") and dt_line.endswith("| FORGETTING by the 0.05 rule"), dt_line
