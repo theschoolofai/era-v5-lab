@@ -1,8 +1,8 @@
 """Router-balance test arms (#892, Lab 5 design task 4): each switch does what it says, and is off by default.
 
 A3 fast start (moe.bias_gamma_start), A4 sampling window (moe.route_sample_steps), A5 small auxiliary loss
-(moe.aux_loss_weight), A6 zero-gradient guard (optim.skip_zero_grad, from #919), A7 idle-row mask
-(optim.mask_idle_rows, from Sourav Dhar's bb78dd5e).
+(moe.aux_loss_weight), A6 zero-gradient guard (optim.skip_zero_grad, from #919; always on in main since #919 merged,
+so A6 now equals main), A7 idle-row mask (optim.mask_idle_rows, from Sourav Dhar's bb78dd5e).
 """
 from pathlib import Path
 import sys
@@ -165,7 +165,8 @@ class AuxLossTests(unittest.TestCase):
 
 
 class ZeroGuardTests(unittest.TestCase):
-    """A6, Udit Singhania's #919 guard."""
+    """A6, Udit Singhania's #919 guard. Since #919 merged (9fc2fb0d) main's Muon skips every all-zero gradient, so the
+    A6 switch changes nothing: A6 is main."""
 
     def test_all_zero_gradient_keeps_weights_and_momentum(self):
         p = torch.nn.Parameter(torch.randn(16, 24))
@@ -179,27 +180,65 @@ class ZeroGuardTests(unittest.TestCase):
         self.assertTrue(torch.equal(p, w))
         self.assertTrue(torch.equal(opt.state[p]["buf"], buf))
 
-    def test_zero_gradient_first_step_still_creates_the_buffer(self):
-        # A checkpoint restore builds its target with an all-zero-gradient step; with the guard
-        # on, every matrix must still get its momentum buffer, and the weight must not move.
+    def test_zero_gradient_first_step_creates_no_buffer(self):
+        # #919 skips an all-zero gradient before any state is made, so a first step with one leaves no buffer (as
+        # test_week2_muon_idle.py checks without the switch). A checkpoint restore builds its target with such a step;
+        # Team 7's restore adds the saved buffers itself since 97591e69 (#945), and test_week2_team7_checkpoints.py
+        # resumes Muon through it. The weight must not move, and the first real gradient gives a fresh first step.
         p = torch.nn.Parameter(torch.randn(16, 24))
-        opt = Muon([p], lr=0.02, **MUON, skip_zero_grad=True)
+        q = torch.nn.Parameter(p.detach().clone())
+        opt, fresh = Muon([p], lr=0.02, **MUON, skip_zero_grad=True), Muon([q], lr=0.02, **MUON)
         w = p.detach().clone()
         p.grad = torch.zeros(16, 24)
         opt.step()
-        self.assertIn("buf", opt.state[p])
-        self.assertTrue(torch.equal(opt.state[p]["buf"], torch.zeros(16, 24)))
+        self.assertNotIn(p, opt.state)
         self.assertTrue(torch.equal(p, w))
+        p.grad = torch.randn(16, 24)
+        q.grad = p.grad.clone()
+        opt.step()
+        fresh.step()
+        self.assertTrue(torch.equal(p, q))
+        self.assertTrue(torch.equal(opt.state[p]["buf"], fresh.state[q]["buf"]))
 
-    def test_without_the_guard_the_idle_weight_drifts(self):
+    def test_without_the_switch_main_keeps_the_idle_weight_too(self):
+        # Before #919 merged this was the control: without the guard, stale momentum moved the idle weight. Main now
+        # has the guard always on, so with the switch off the weight and its momentum stay exactly as they were.
         p = torch.nn.Parameter(torch.randn(16, 24))
         opt = Muon([p], lr=0.02, **MUON)
         p.grad = torch.randn(16, 24)
         opt.step()
-        w = p.detach().clone()
+        w, buf = p.detach().clone(), opt.state[p]["buf"].clone()
         p.grad = torch.zeros(16, 24)
         opt.step()
-        self.assertFalse(torch.equal(p, w))
+        self.assertTrue(torch.equal(p, w))
+        self.assertTrue(torch.equal(opt.state[p]["buf"], buf))
+
+    def test_switch_off_and_on_agree_after_every_step(self):
+        # Since #919 the skip is always on, so the A6 switch must change nothing. Both runs go in lockstep and are
+        # compared after EVERY step, in weights, in momentum buffers and in which buffers exist: one matrix whose
+        # gradient is zero, real, zero, real; one always real; one with no gradient (a gradient of None).
+        torch.manual_seed(5)
+        init = [torch.randn(16, 24), torch.randn(16, 24), torch.randn(16, 24)]
+        grads = [[torch.zeros(16, 24), torch.randn(16, 24), torch.zeros(16, 24), torch.randn(16, 24)],
+                 [torch.randn(16, 24) for _ in range(4)],
+                 [None] * 4]
+        runs = []
+        for skip in (False, True):
+            ps = [torch.nn.Parameter(w.clone()) for w in init]
+            runs.append((ps, Muon(ps, lr=0.02, **MUON, skip_zero_grad=skip)))
+        for step in range(4):
+            for ps, opt in runs:
+                for p, g in zip(ps, grads):
+                    p.grad = None if g[step] is None else g[step].clone()
+                opt.step()
+            (off, opt_off), (on, opt_on) = runs
+            for i in range(3):
+                self.assertTrue(torch.equal(off[i], on[i]), f"step {step}, matrix {i}: weights differ")
+                self.assertEqual("buf" in opt_off.state.get(off[i], {}), "buf" in opt_on.state.get(on[i], {}),
+                                 f"step {step}, matrix {i}: only one run has a momentum buffer")
+                if off[i] in opt_off.state:
+                    self.assertTrue(torch.equal(opt_off.state[off[i]]["buf"], opt_on.state[on[i]]["buf"]),
+                                    f"step {step}, matrix {i}: momentum buffers differ")
 
     def test_tiny_gradient_still_updates(self):
         p = torch.nn.Parameter(torch.randn(16, 24))
