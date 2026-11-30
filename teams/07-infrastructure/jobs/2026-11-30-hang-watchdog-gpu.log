@@ -1,0 +1,16 @@
+# 1-GPU hang test (#1080), GPU run: the same command as jobs/2026-11-30-hang-watchdog-cpu.log, with --device cuda.
+# 2026-11-30T13:45:52Z, Linux x86_64, 1 GPU, Python 3.13.16, torch 2.14.1+cu130, CUDA 13.0, numpy 2.2.6, commit e9bd14dc
+$ python jobs/restart_test/restart_test.py --run-id g7-hang-watchdog-gpu-20261130-01 --device cuda --optim muon --hang --kill-seed 20261130 --watchdog-s 20 --max-time-min 30
+kill step drawn with --kill-seed 20261130: 60
+restart_test: run g7-hang-watchdog-gpu-20261130-01, device cuda, steps 200, save every 25, hang after step 60, optim muon, torch 2.14.1+cu130
+hang: no progress after step 60; only the watchdog can end this
+G5 step watchdog: No optimizer step completed for 20.00s after step 60
+[supervisor] attempt 0: exit 75 (saved_and_stopped) -> restart (saved and stopped), latest.json at step 50
+[supervisor] attempt 1: exit 0 (done) -> stop (finished)
+PASS restart_test cuda muon: hang after step 60, watchdog exit 75 after 20.0 s with no step, restarted from COMPLETE checkpoint step 50, steps 1-200: loss_ntp and loss_mtp bit-equal, data ids equal
+exit 0
+$ python queue/queue_rules.py check-out ./out --run-id g7-hang-watchdog-gpu-20261130-01
+PASS: ./out follows queue rules v1.
+$ result.json
+{"status": "pass", "exit_code": 0, "elapsed_s": 44.3} {"bit_equal_steps": 200, "compared_steps": 200, "killed_after_step": 60, "restarted_from_step": 50, "pointer_step": 50, "redone_steps": 10, "restarts": 1, "fault": "hang", "watchdog_s": 20.0, "watchdog_idle_s": 20.0}
+{"exit_note": {"code": 75, "cause": "hang_watchdog", "step": 60, "detail": "No optimizer step completed for 20.00s after step 60"}}

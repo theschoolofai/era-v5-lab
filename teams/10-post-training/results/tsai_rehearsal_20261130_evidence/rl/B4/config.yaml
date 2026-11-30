@@ -1,0 +1,46 @@
+device: cuda
+model:
+  dense: true
+  dtype: float32
+  kind: hf
+  path: <path>/rl_in/dt
+  stop_at_eos: true
+  stop_token: <|im_end|>
+out_dir: <path>/rl/B4
+seed: 1234
+task:
+  chat_template_kwargs:
+    effort: 1k
+  heldout_ids: <path>/rl/b4_heldout_ids.txt
+  instruction_file: null
+  kind: math
+  tasks: <path>/prep/gsm_tasks.jsonl
+  train_ids: <path>/rl/b4_train_ids.txt
+train:
+  algo: objective_v1
+  autocast: bf16
+  eval_every: 2
+  eval_k: 4
+  fp32_master: true
+  grad_clip: 1.0
+  k: 8
+  kl_coef: 0.0
+  log_zero_share: true
+  logprob_gate: true
+  lr: 1.0e-05
+  max_new: 256
+  micro_rows: 8
+  ppo_epochs: 1
+  prompts_per_step: 16
+  sampler: hf_batch
+  sampler_max_rows: 128
+  save_trainable: <path>/B4/trainable_fp32.pt
+  save_trainable_dtype: float32
+  state_every: 6
+  steps: 2
+  temperature: 1.0
+  time_sync: true
+  tr_epsilon: 0.2
+  trainable:
+  - ^model\.layers\.
+  weight_decay: 0.0

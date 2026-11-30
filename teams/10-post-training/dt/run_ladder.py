@@ -8,8 +8,8 @@ of each arm are in the config; nothing is tuned here.
 
 Order and recovery: sizes and arms run in config order. After every arm `<out>/ladder_summary.json` is rewritten
 (`complete: false` until the last arm), so a time limit still returns the finished arms. An arm with
-`<out>/<size>/<arm>/DONE` is skipped on a rerun; train.py's own `--save-every` state resumes full/LoRA arms mid-run
-(train.py does not implement it for DT, which restarts). A failed arm (non-zero exit, out of memory, failed check) is
+`<out>/<size>/<arm>/DONE` is skipped on a rerun; train.py's own `--save-every` state (set it in the arm's train
+arguments) resumes an arm mid-run, DT included. A failed arm (non-zero exit, out of memory, failed check) is
 recorded with the tail of its log and the ladder goes on. With `oom_retry: true` a training arm that fails with CUDA
 out of memory is retried once at half `micro_tokens` (recorded as `train.oom_retry` in the summary): the same rows per
 step and the same gradient, split into more micro-batches; DT's Wanda calibration batches are re-planned the same way. With `keep_models: false` the saved model folder of an arm

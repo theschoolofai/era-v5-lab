@@ -1,7 +1,7 @@
 # Team 10 Sync: Team 2 Indic Post-Training Inventory ([PR #1039](https://github.com/theschoolofai/era-v5-lab/pull/1039))
 
 29 November 2026 (updated 30 November 2026). Team 10. **Refs [#1043](https://github.com/theschoolofai/era-v5-lab/issues/1043).**
-Reconciles Team 2's 8+1-language Indic inventory (`te, ta, kn, mr, gu, ml, or, pa, + as`, `teams/02-data-b/post_training/indic_inventory_v1.md`, `long_docs_v1.py`, `main` `f8e71dd5`) with Team 10's SFT converter, RL prompt inventory, `sample-v0` long-context figures, and open TSAI / Team 9 rulings.
+Reconciles Team 2's 8+1-language Indic inventory (`te, ta, kn, mr, gu, ml, or, pa, + as`, `teams/02-data-b/post_training/indic_inventory_v1.md`, `long_docs_v1.py`, `main` `f8e71dd5`) with Team 10's SFT converter, RL prompt inventory, long-context figures (corpus-v1 shards, `#1094` `3d506002`; they replace the `sample-v0` figures), and open TSAI / Team 9 rulings.
 
 ## 1. Converter Fix (`sft/convert.py`, landed in `#1040`)
 
@@ -77,24 +77,24 @@ Every entry in `sft/convert.py::ADAPTERS`, plus every subset of `CohereLabs/aya_
 
 Combining Team 2 `#938` (`hi`), `#970`/`#1004` (`bn`), and `#1039` (`te, ta, kn, mr, gu, ml, or, pa, + as`):
 
-| Lang | `aya_dataset` train (human) | `aya_collection` 8 non-bench subsets | `indic-align` `OpenAssistant_T + Dolly_T` (IndicTrans2) | Native long docs `8k–32k` (`long_docs_v1.py`, `p1536`, **`sample-v0 shards`**) | Over `32k` | `sangraha-s` translated `8k–32k` | RL `train` templates (`f8e71dd5`) |
+| Lang | `aya_dataset` train (human) | `aya_collection` 8 non-bench subsets | `indic-align` `OpenAssistant_T + Dolly_T` (IndicTrans2) | Native long docs `8k–32k` (`long_docs_v1.py`, `p1536`, **corpus-v1 shards**, `#1094`) | Over `32k` | `sangraha-s` translated `8k–32k` (machine-translated, not native) | RL `train` templates (`f8e71dd5`) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `hi` | 1,153 | 0 (`templated_hindi_news` pending TSAI) | 34,920 (shared items) | 47 | 1 | 55 | 4 (`+2` in `#932`) |
-| `bn` | 1,534 | 19,096 (`bengali_news`) | 34,920 (shared items) | 74 | 3 | — | 0 |
-| `ta` | 14,133 (`7,945` orig) | 5,192 (`Thirukkural` 3,990, `stories` 1,202) | 34,920 (shared items) | 16 | 0 | — | 2 (`F1` only) |
-| `te` | 8,439 (`6,634` orig; `65` Latin) | 474,419 (`467,090` news — **cap**) | 34,920 (shared items) | 32 | 0 | 75 | 0 (`te` F1/F6 in writing) |
-| `pa` | 6,385 (`5,018` orig) | 0 | 34,920 (shared items) | no shard | — | — | 0 |
-| `gu` | 3,989 (`3,100` orig) | 0 | 34,920 (shared items) | 33 | 3 | — | 0 |
-| `mr` | 3,545 (`2,513` orig) | 0 | 34,920 (shared items) | 35 | 1 | — | 0 |
-| `ml` | 1,749 (`772` orig) | 0 | 34,920 (shared items) | no shard | — | — | 0 |
-| `kn` | 334 (`126` orig) | 0 | 34,920 (shared items) | 12 | 1 | 64 | 0 |
-| `or` | **0** | 0 | 34,920 (shared items) | no shard | — | — | 0 |
-| `as` (beyond Team 10's 10) | **0** (`MultiNativQA` 1,131; `AssameseQA` ~half) | 0 | 34,920 (shared items) | no shard | — | — | 0 |
-| **Total (10 target langs, excl. `sa`)** | **41,261** (`0` multi-turn; `14–28%` of `150k–300k`) | **498,707** (`467,090` is Telugu news) | **34,920 total dialogues** (1 lang trained/item) | **249** (`3,170,824` tok) | **9** | **194** (`2,445,191` tok) | **6** (`4 hi`, `2 ta`) |
-| `sa` (long-doc shard only) | — | — | — | 236 | 60 | — | — |
-| **Total (18 `sample-v0 shards`, incl. `sa`)** | — | — | — | **485** (`6,760,278` tok) | **69** | **194** (`2,445,191` tok) | — |
+| `hi` | 1,153 | 0 (`templated_hindi_news` pending TSAI) | 34,920 (shared items) | 171 (`2,006,306` tok) | 3 | 68 (`742,976` tok) | 4 (`+2` in `#932`) |
+| `bn` | 1,534 | 19,096 (`bengali_news`) | 34,920 (shared items) | 411 (`5,223,409` tok) | 26 | — | 0 |
+| `ta` | 14,133 (`7,945` orig) | 5,192 (`Thirukkural` 3,990, `stories` 1,202) | 34,920 (shared items) | 222 (`2,873,689` tok) | 11 | 185 (`2,443,423` tok) | 2 (`F1` only) |
+| `te` | 8,439 (`6,634` orig; `65` Latin) | 474,419 (`467,090` news — **cap**) | 34,920 (shared items) | 219 (`2,923,643` tok) | 8 | 143 (`1,749,540` tok) | 0 (`te` F1/F6 in writing) |
+| `pa` | 6,385 (`5,018` orig) | 0 | 34,920 (shared items) | no pack | — | — | 0 |
+| `gu` | 3,989 (`3,100` orig) | 0 | 34,920 (shared items) | 250 (`3,315,113` tok) | 12 | — | 0 |
+| `mr` | 3,545 (`2,513` orig) | 0 | 34,920 (shared items) | 236 (`3,043,547` tok) | 7 | — | 0 |
+| `ml` | 1,749 (`772` orig) | 0 | 34,920 (shared items) | 331 (`4,452,413` tok) | 16 | — | 0 |
+| `kn` | 334 (`126` orig) | 0 | 34,920 (shared items) | 110 (`1,322,903` tok) | 9 | 215 (`2,770,591` tok) | 0 |
+| `or` | **0** | 0 | 34,920 (shared items) | 92 (`1,177,440` tok) | 13 | — | 0 |
+| `as` (beyond Team 10's 10) | **0** (`MultiNativQA` 1,131; `AssameseQA` ~half) | 0 | 34,920 (shared items) | no pack | — | — | 0 |
+| **Total (10 target langs, excl. `sa`)** | **41,261** (`0` multi-turn; `14–28%` of `150k–300k`) | **498,707** (`467,090` is Telugu news) | **34,920 total dialogues** (1 lang trained/item) | **2,042** (`26,338,463` tok) | **105** | **611** (`7,706,530` tok) | **6** (`4 hi`, `2 ta`) |
+| `sa` (long-doc shard only) | — | — | — | 1,012 (`16,097,607` tok) | 212 | — | — |
+| **Total (corpus-v1 shards, incl. `sa`)** | — | — | — | **3,054** (`42,436,070` tok) | **317** | **611** (`7,706,530` tok) | — |
 
-- **Long-context figure corrected (`sample-v0 shards`):** Team 10 uses **`485` native staged documents (`6,760,278` tokens, `69` over 32,768) across the 18 `sample-v0 shards`** (`249` native documents, `3,170,824` tokens, `9` over 32,768 across Team 10's 10 target languages excluding `sa`) from `long_docs_v1.py`, replacing Team 2's 28 Nov `543` native / `7.5M` tokens / `70` over 32k estimate (which included `58` docs / `717,585` tokens / `1` > 32k from `ind-hi-hplt`, not staged for corpus v1). These are raw pre-training documents with no Q&A; any long-context SFT Q&A written on them must be split-checked against pre-training. `sangraha-s` (`194` docs) is machine-translated, not native. Rerun `long_docs_v1.py` once `ml`, `or`, `pa` corpus-v1 shards are staged.
+- **Long-context figure, corpus v1 (`#1094`, merged `3d506002`, replaces `sample-v0`):** Team 10 uses **3,054 native documents of 8k–32k tokens (`42,436,070` tokens) plus 317 over 32,768** on TSAI's corpus-v1 train shards (21 staged Indic packs, 22 shards; `long_docs_v1.py`, `p1536`). Across Team 10's 10 target languages (excluding `sa`): **2,042 documents, `26,338,463` tokens, 105 over 32,768**. `pa` and `as` have no pack; corpus v1 has no `ind-hi-hplt` shard. The `sangraha-s` packs (611 documents, `7,706,530` tokens) are machine-translated, so they are not native long documents. Earlier `sample-v0` figures: 543 (28 Nov, `ind-hi-hplt` included), 485 / `6,760,278` tokens / 69 over 32k (29 Nov). These are raw documents with no questions: long-context SFT needs person-written Q&A on them, and each document used must be checked against the pre-training split (Team 2, `#1094` §5).
 - **Indic math & code reasoning gap:** Team 2 found **0** human-written, non-benchmark math or code reasoning sets across all 8 languages (`te..pa`); `oss-codes/Coding-Conversational-Dataset-Indic` remains `excluded`, and every math/code dataset checked (`MGSM`, `global-MGSM`, `ai4bharat/indic-{gsm8k,math-500,jee-bench,aime-2026,frontier-math,humaneval,mbpp}`, `sarvamai/gsm8k-indic`, `Vishal0407/GSM8K_TAMIL`, `kannada-math-qa`, `marathi_reasoning_benchmark`, `odia_reasoning_benchmark`) is benchmark or model-translated (`Updesh`, `tiny-aya-l2-thinker`, `odia-gsm8k`).
 - **Indic RL template & reader gap:** Outside `hi` (4 + `#932`) and `ta` (2 F1), every language is at `0` `train` templates (`te` F1/F6 in writing). `teams/02-data-b/readers.md` lacks a second reader for `or` and `ml` and both readers for `mr`, `gu`, and `pa` (cross-team or external speakers needed for sign-off).
 
@@ -115,6 +115,6 @@ Combining Team 2 `#938` (`hi`), `#970`/`#1004` (`bn`), and `#1039` (`te, ta, kn,
   6. Indic SFT volume decision: human `aya_dataset` (`41,261`, `0` multi-turn, `0` Odia) + capped `aya_collection` (`8` subsets across `bn/ta/te` only) is below the `150k–300k` 15% Indic SFT share; TSAI decides whether to admit `indic-align` `OpenAssistant_T` + `Dolly_T` (`34,920` total) despite translationese and/or approved model-translated sets (`Indic-Rag-Suite`, translated Alpaca/GPTeacher, `l3cube-pune/indic-squad`).
 - **Open Team 9 checks needed (`#1039` §8 & `#1043` Step 2):**
   1. Confirm which upstream/benchmark sources of `sft/convert.py` (including `templated_indic_sentiment` / `templated_indic_paraphrase` and `aya_collection` news subsets) are in the eval plan, and run v2/v3 fingerprints on those rows (`#1043` Step 2).
-  2. Confirm whether `snegha24/Tamil_tnpscExam` (516) and `roshansk23/Malayalam_KPSC_MCQ_Datasets` (371) match `CohereLabs/include-base-44` (`INCLUDE` benchmark).
-  3. Confirm whether `sankhyahrick/AssameseQA`'s author-written half can be cleanly separated from its `IndicQA` benchmark half.
+  2. ~~Confirm whether `snegha24/Tamil_tnpscExam` (516) and `roshansk23/Malayalam_KPSC_MCQ_Datasets` (371) match `CohereLabs/include-base-44` (`INCLUDE` benchmark).~~ **Answered by Team 9 on `#1039` (30 Nov):** KPSC 371 of 371 and TNPSC 325 of 516 questions are byte-identical to INCLUDE items (same options and answer). Both sets are `excluded (benchmark)` in full in `licences/licence_table.md` (`sft-indic-malayalam-kpsc-mcq`, `sft-indic-tamil-tnpsc-exam`). Neither is read by `sft/convert.py`, so no SFT output changes.
+  3. ~~Confirm whether `sankhyahrick/AssameseQA`'s author-written half can be cleanly separated from its `IndicQA` benchmark half.~~ **Answered by Team 9 on `#1039` (30 Nov):** yes, by matching against IndicQA, not by a column. `datasetQA.csv` is the 1,001 author-written rows; the other 1,225 rows of `train.csv`/`test.csv` are byte-identical to IndicQA Assamese and `combined_dataset.csv` adds 110 more (25 on IndicQA passages). Team 10 proposes `datasetQA.csv` only (CC-BY-4.0, attribution) and records it as `TSAI reserves` (`sft-indic-assameseqa-author`); the IndicQA half is `excluded (benchmark)`. Assamese stays outside the 10-language scope until TSAI rules (§3, open ruling 5). INCLUDE and IndicQA are not in fingerprints v2/v3, so `decontam_check.py` cannot catch these sets; Team 9 suggests adding INCLUDE (ta, ml, te) and IndicQA to the next set.
   4. Run Task 0 per-document language-ID purity check on accepted Indic sets once merged on `main`.

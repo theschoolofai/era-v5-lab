@@ -37,7 +37,9 @@ import lang_id
 
 HERE = Path(__file__).resolve().parent
 BN_PACKS = ["ind-bn-fw2", "ind-bn-sangraha-v"]
-CURRENT = list(lang_id.load_config()["markers"]["bn"]["words"])  # the inline bn list of lang_label_config.json today
+# the inline bn list of lang_label_config.json (13 words), read from the JSON itself: load_config also adds the
+# words_file (#1061 wires bn_marker_words.txt in), so it would return inline plus file
+CURRENT = list(json.loads((HERE / "lang_label_config.json").read_text(encoding="utf-8"))["markers"]["bn"]["words"])
 SHARED_WITH_ASSAMESE = ["তিনি", "কিন্তু"]  # in CURRENT; dropped by rule 3 (Assamese writes them the same way)
 TOP_N = 80
 MAX_CP = 6
