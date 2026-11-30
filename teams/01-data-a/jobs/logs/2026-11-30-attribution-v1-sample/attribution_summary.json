@@ -1,7 +1,7 @@
 {
  "table": "attribution_v1",
  "complete": true,
- "builder_sha256": "83554d4b456a68708ad5ef842e4d032af0cf5a7e95e2f26d7e0282d5c8f7b9f6",
+ "builder_sha256": "a75c9d09663c8cd3e8ebdabda59ee32e209dd6ccdab4abb5c4b74ba4fb6749a2",
  "run": {
   "run_id": "d3-freeze-proof",
   "settings": {
@@ -21,15 +21,15 @@
  "by_pack": {
   "cadj-commits": {
    "documents": 753,
-   "url_null": 753
+   "url_not_in_source": 753
   },
   "cadj-notebooks": {
    "documents": 157,
-   "url_null": 157
+   "url_not_in_source": 157
   },
   "cadj-stackexchange": {
    "documents": 416,
-   "url_null": 416
+   "url_not_in_source": 416
   },
   "code-cpp": {
    "documents": 550
@@ -66,7 +66,7 @@
   },
   "ind-bn-sangraha-v": {
    "documents": 100,
-   "url_null": 100
+   "url_not_in_source": 100
   },
   "ind-gu-fw2": {
    "documents": 231
@@ -79,26 +79,26 @@
   },
   "ind-hi-indiccorp": {
    "documents": 1111,
-   "url_null": 1111
+   "url_not_in_source": 1111
   },
   "ind-hi-sangraha-s": {
    "documents": 75,
-   "url_null": 75
+   "url_not_in_source": 75
   },
   "ind-hi-sangraha-v": {
    "documents": 146,
-   "url_null": 146
+   "url_not_in_source": 146
   },
   "ind-kn-fw2": {
    "documents": 78
   },
   "ind-kn-sangraha-s": {
    "documents": 53,
-   "url_null": 53
+   "url_not_in_source": 53
   },
   "ind-kn-sangraha-v": {
    "documents": 87,
-   "url_null": 87
+   "url_not_in_source": 87
   },
   "ind-ml-fw2": {
    "documents": 191
@@ -108,7 +108,7 @@
   },
   "ind-mr-sangraha-v": {
    "documents": 123,
-   "url_null": 123
+   "url_not_in_source": 123
   },
   "ind-or-fw2": {
    "documents": 340
@@ -121,22 +121,22 @@
   },
   "ind-ta-sangraha-s": {
    "documents": 44,
-   "url_null": 44
+   "url_not_in_source": 44
   },
   "ind-ta-sangraha-v": {
    "documents": 69,
-   "url_null": 69
+   "url_not_in_source": 69
   },
   "ind-te-fw2": {
    "documents": 56
   },
   "ind-te-sangraha-s": {
    "documents": 45,
-   "url_null": 45
+   "url_not_in_source": 45
   },
   "ind-te-sangraha-v": {
    "documents": 87,
-   "url_null": 87
+   "url_not_in_source": 87
   },
   "math-finemath": {
    "documents": 270
@@ -152,6 +152,8 @@
   "train": 13913,
   "validation": 144
  },
+ "url_not_in_source": 3266,
+ "no_source": 0,
  "join": {
   "missing": 0,
   "conflict": 0,
@@ -172,6 +174,57 @@
   "written_equals_in_shards": true,
   "per_pack_split_equal": true,
   "per_pack_split_differ": []
+ },
+ "approved_inputs": {
+  "file_sha256_lf": "1e23375b6b84ac84ffff05bf017e735ea7877b4761d301ad131c75e46385adfb",
+  "name": "first-training-input-scope",
+  "licence_table": {
+   "repository": "theschoolofai/era-v5-lab",
+   "commit": "ecb9a27d367189a9bfd58a37dba28e44dfcb500a",
+   "file": "teams/10-post-training/licences/licence_table.md",
+   "git_blob_sha": "0a3b501e48a7c145b0d290d09fecdf9d503ec649"
+  },
+  "packs": 38,
+  "dataset_revision_null": [
+   "cadj-commits",
+   "cadj-notebooks",
+   "cadj-stackexchange",
+   "code-cpp",
+   "code-go",
+   "code-java",
+   "code-js-ts",
+   "code-python",
+   "code-rust",
+   "en-dclm",
+   "en-fineweb-edu",
+   "en-nemotroncc",
+   "en-nemotroncc-synth",
+   "ind-bn-fw2",
+   "ind-bn-sangraha-v",
+   "ind-gu-fw2",
+   "ind-hi-fw2",
+   "ind-hi-hplt",
+   "ind-hi-indiccorp",
+   "ind-hi-sangraha-s",
+   "ind-hi-sangraha-v",
+   "ind-kn-fw2",
+   "ind-kn-sangraha-s",
+   "ind-kn-sangraha-v",
+   "ind-ml-fw2",
+   "ind-mr-fw2",
+   "ind-mr-sangraha-v",
+   "ind-or-fw2",
+   "ind-sa-fw2",
+   "ind-ta-fw2",
+   "ind-ta-sangraha-s",
+   "ind-ta-sangraha-v",
+   "ind-te-fw2",
+   "ind-te-sangraha-s",
+   "ind-te-sangraha-v",
+   "math-finemath",
+   "math-megamath",
+   "sci-finepdfs"
+  ]
  },
  "inputs": {
   "raw_files": [
@@ -610,9 +663,9 @@
  },
  "file": {
   "name": "attribution_v1.parquet",
-  "sha256": "edfa94d96a4386b48a091a5d40c84787ab855e09e0179d7d09033da11742dace",
+  "sha256": "ec5ac3bc5fa1373b43ff263caa5bd5a31c78f922d8df815e5519b2d9f3516133",
   "rows": 14057,
-  "bytes": 561524
+  "bytes": 565528
  },
  "shards": {
   "cadj-commits-validation-000000": {
@@ -1046,5 +1099,6 @@
    "documents": 57
   }
  },
- "seconds": 82.2
+ "seconds": 80.4,
+ "peak_rss_mb": 441.3
 }
