@@ -1,8 +1,0 @@
-# D4 evidence, mix W1: D6's predicted best mix (#1046, mix/weights/W1.yaml at 4e1f5188, sha256 75758bec...; its
-# check runs are pending), written in Team 6's weights format (dataio.mixture, #991): the same six numbers, Indic as
-# the always-on entry.
-lanes: {code: 0.292, code-adjacent: 0.100, english: 0.335, math: 0.148, science: 0.045}
-always_on:
-  - name: indic
-    select: {lane: indic}
-    share: 0.08

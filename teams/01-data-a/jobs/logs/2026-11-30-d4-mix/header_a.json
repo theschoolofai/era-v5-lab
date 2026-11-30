@@ -571,7 +571,7 @@
   {
    "from_batch": 0,
    "rows": 32,
-   "seq_len": 2048
+   "seq_len": 4096
   }
  ],
  "supply": {
