@@ -15,7 +15,7 @@ build, and maps the brief onto those pieces; `jobs/logs/2026-11-30-d4-mix/` show
 |---|---|---|
 | The shards and their manifests: one pack and one split per shard, the lane, language and tokens in the manifest, validation shards from the held-out parts, the leak check | Data A | `shards/` (`shard_writer.py`, `pack_table.json`, B4: #952, #994) |
 | The weights: lane shares by experiment | D6, Data A | #1046 (`mix/weights/<name>.yaml`) |
-| The split of the Indic 8% by language | Team 2 | #1038 (`teams/02-data-b/mix/indic_share_v2.csv`) |
+| The split of the Indic 8% by language | Team 2 | #1038, rerun on the corpus-v1 shards in #1094 (`teams/02-data-b/mix/indic_share_v2.csv`) |
 | Applying the weights at read time, the repeat caps, the resume state | Team 6 | #991 (`teams/06-performance/dataio/mixture/`) |
 | Training on the batches, saving the loader's state | Team 5, Team 7 | #1006, `ckpt/` |
 
@@ -96,11 +96,11 @@ written (evidence: 458 shard files byte-identical after two mixes and every chec
 3. **Not the v1 split CSV.** With `indic_share_v1.csv` the loader leaves seven packs out of the 8%, the four
    `sangraha-s` packs among them, which TSAI's 28 Nov ruling puts inside it (measured on the smoke shards: refused
    without `missing: renormalise`; with it, "pack ind-hi-sangraha-s matches but is not in the split; not read", and so on
-   for the seven). The corpus-v1 config uses `indic_share_v2.csv` (#1038, merged 30 Nov), rerun on the corpus-v1 shards
-   as #1038 plans, once the loader reads it. Today #991's loader refuses v2: its `ml` and `or` rows (a 0.3-point floor,
-   no shard yet) say `no shard` in the `packs` column, which the reader takes as two pack ids ("pack no is listed under
-   ml and or"). Until that is fixed (in the CSV or the reader), the corpus-v1 Indic entry has no `split_csv`: every
-   staged Indic pack is read in proportion to its tokens, inside the 8%.
+   for the seven). The corpus-v1 config uses `indic_share_v2.csv` as #1094 rewrote it on the corpus-v1 shards: all 21
+   staged packs, in 10 languages. The interim v2 of #1038 (sample v0) was refused by #991's reader, because its `ml`
+   and `or` rows had `no shard` in the `packs` column; the #1094 file has a pack in every row, and the merged loader
+   reads it (checked on the smoke shards: the only pack left out is `ind-hi-hplt`, which is not staged and so not in
+   the split; on the corpus-v1 shards nothing is left out).
 4. **`config_sha256` does not depend on local paths.** It is the sha256 of the seed, the packing values, the BOS and PAD
    ids, the byte table's sha256 and the per-pack shares (`loader.py`); paths, the weights file's bytes, `runtime`,
    `stages`, `total_batches`, the caps and `sources_file` are not in it (stages are checked on resume by position).
@@ -118,7 +118,6 @@ written (evidence: 458 shard files byte-identical after two mixes and every chec
   8.04% at 32 × 4,096 tokens (the loader's stage-1 shape), 7.77% to 8.24% at 32 × 2,048. Team 6's `proofs` bound is
   0.25 points and #991 reports 0.07 points on its runs. Which bound applies (and what Team 8's alarm uses) is for
   Team 6 and TSAI.
-- **The v2 split CSV and the loader** (rule 3): Team 2 (#1038) and Team 6 (#991).
 - **Tie the run to a passed leak check.** The loader does not read `leak_summary.json`. Its `manifest` and the summary's
   train hash are the same hash, so an optional config key could refuse shards without a passing summary.
 - **Sources.** Manifests have no `source_id`, so the per-source caps take sources from

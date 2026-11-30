@@ -291,4 +291,4 @@ weights file; D6 (#1046) chooses them. Field by field: `mix/mix_design.md`; evid
 ## Not done yet
 
 - The release's `SHA256SUMS` and `admission.jsonl`, and the release folder layout (`<pack>/<split>/`; shards are written flat for now).
-- The loader and its run of `ckpt/loader_contract.py`: Team 6's `dataio.mixture` (#991, open).
+- The loader and its run of `ckpt/loader_contract.py`: Team 6's `dataio.mixture` (#991, merged 30 Nov).
