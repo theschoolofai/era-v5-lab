@@ -132,10 +132,7 @@ def test_optimizer_ownership_and_norm_gains(embedding, muon_impl):
     norms = [m for m in model.modules() if isinstance(m, torch.nn.LayerNorm)]
     assert norms and all(m.weight.requires_grad and id(m.weight) in adamw for m in norms)
     adamw_optimizer = optimizers["opt.adamw"]
-    assert all(group["weight_decay"] == 0.0 for group in adamw_optimizer.param_groups
-               if any(p.ndim < 2 for p in group["params"]))
-    assert all(all(p.ndim < 2 for p in group["params"])
-               for group in adamw_optimizer.param_groups if group["weight_decay"] == 0.0)
+    assert all(group["weight_decay"] == 0.01 for group in adamw_optimizer.param_groups)
     model(torch.tensor([[1, 2, 3, 4]]), torch.tensor([[2, 3, 4, 5]]))[1].backward()
     assert all(m.weight.grad is not None for m in norms)
     opt.step()
@@ -931,8 +928,8 @@ def test_hybrid_shape_ownership_zero_muon_decay_and_frozen_parameters(name, muon
             self.scalar = nn.Parameter(torch.tensor(1.0))
             self.frozen_matrix = nn.Parameter(torch.randn(2, 2), requires_grad=False)
             self.frozen_gain = nn.Parameter(torch.ones(2), requires_grad=False)
-            # Retain a nonmatrix decay group to prove AdamW decay is independent.
-            self.tensor = nn.Parameter(torch.randn(2, 2, 2))
+            # 1D param: proves configured AdamW wd applies to non-matrix params.
+            self.tensor = nn.Parameter(torch.randn(4))
 
     torch.manual_seed(917)
     model = ShapeModel()
@@ -947,7 +944,7 @@ def test_hybrid_shape_ownership_zero_muon_decay_and_frozen_parameters(name, muon
     for kind, group in groups:
         for p in group["params"]:
             assert kind == ("muon" if p.ndim == 2 else "adamw")
-            assert group["weight_decay"] == (0.0 if kind == "muon" or p.ndim < 2 else .17)
+            assert group["weight_decay"] == (0.0 if kind == "muon" else .17)
     assert assigned.count(id(model.embedding.weight)) == 1
 
     # A nonzero AdamW decay setting must not alter any Muon update or buffer.
