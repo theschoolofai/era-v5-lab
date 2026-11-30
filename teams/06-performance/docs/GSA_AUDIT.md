@@ -5,7 +5,7 @@ source. It does not modify 1(b), its config, the loader, or training.
 
 ## Pins and scope
 
-- Integration: provisional #995 candidate `4c65fc06fd6f5206b7e6ce243c61f3d1cac4df67`.
+- Integration: final 1(b) pin confirmed by Sunil on 30 November 2026, `4c65fc06fd6f5206b7e6ce243c61f3d1cac4df67`.
 - V4: [The-School-of-AI/LLM](https://github.com/The-School-of-AI/LLM) at
   `2c18402e6394de37b7d6b1a1655c7ca878ad377f`.
 - Model: `lightninglm/models/recurrence_model_1b_non_rev.py`.
@@ -16,9 +16,9 @@ source. It does not modify 1(b), its config, the loader, or training.
   padding and themselves, avoiding empty rows.
 
 The boundary fixture uses metadata conventions only. It is not a complete
-packed piece and does not replace #890's format validation. Recheck when Sunil
-publishes Monday's final SHA/config/command/output hash. This audit branch is
-stacked on provisional #995, not an independent copy of its integration.
+packed piece and does not replace #890's format validation. Sunil confirmed
+that the existing integration revision is the final 1(b) pin. This audit branch
+reuses #995 rather than maintaining a separate V4 integration.
 
 The actual Model1B baseline is **non-reversible**. Full V4 isolation also needs
 DeltaNet state handling, short-convolution resets and positions. Coordinate
@@ -94,42 +94,38 @@ From `teams/06-performance`:
 python -B jobs/gsa_audit.py --v4-root /path/to/LLM --out results/gsa_cpu_inspect.json
 ```
 
-All test tensors are explicitly CPU tensors. Shared pytest teardown may query
-CUDA availability on a CUDA build; it does not launch GSA.
+CPU-only cases use explicit CPU tensors; the guarded runtime cases execute GSA
+on CUDA. Use the CPU-only selection below to exclude runtime cases.
 
-Local CPU check on the provisional base plus these uncommitted changes:
-**19 passed in 5.29s**, no skips, using conda `pytorch`, four Torch CPU threads,
-bytecode/cache writing disabled and CUDA availability forced false. This is
-not a GPU PASS or evidence for a later committed revision.
 
 Reports include V4/model/kernel hashes, G6 revision and dirty flag, config hash,
 shape/seeds, CPU environment, source call sites and the witness. Timing is
 `null`; full-model correctness is `not tested`.
 
-## Remaining runtime audit
+## Completion and remaining work
 
-1. Confirm Sunil's final pin. Reuse `models.v4_kas.import_model1b()` and instantiate
-   GSA only; keep the external checkout unmodified.
-2. On an approved CUDA environment, capture actual indices/masks, sink slots,
-   causal limits and adaptive budgets from the unmodified baseline. Match
-   Sunil's explicit BF16 body weights rather than changing autocast policy.
-3. Compare sparse attention to an independent reference with identical indices
-   and masks: outputs, Q/K/V gradients and gate/projection gradients. Distinguish
-   nondifferentiable index selection from supported attention gradients.
-4. Perturb one document and check other documents' outputs and gradients.
-   Separate fixed-selection from end-to-end indexer checks. Include one/many
-   documents, padding, short windows and boundary positions.
-5. If authorized, add a separate experimental document-aware arm, checking
-   selection budgets as well as masking. Preserve Monday's baseline.
-6. Measure mask construction, indexer, sparse attention and clean GSA separately;
-   compare eager/compiled execution on identical inputs/seeds. Exclude compile
-   and warmup, keep correctness probes out of timing, and record device,
-   precision, shape, repeat count and candidate/source hashes.
-7. Hand Raj/Sunil the finding, CPU evidence, actual GPU results or pending status,
-   and owner questions for DeltaNet, convolutions, positions and reversibility.
+Completed: source inspection, unchanged helper execution, independent CPU
+references, actual GSA CUDA output/gradient checks and baseline leakage
+characterization at the pin above. The confirmed final pin matches the tested
+integration revision; it does not require changing the baseline.
 
-No speedup, GPU correctness or full-model document isolation is claimed.
-## CUDA checks available (execution pending)
+Remaining:
+
+1. Measure mask construction, indexer, sparse attention and clean GSA separately,
+   including eager/compiled comparisons. Correctness instrumentation must stay
+   outside timed regions; exclude compilation/warmup and record shape, precision,
+   device, repeat count and candidate/source hashes.
+2. Coordinate an experimental document-aware selection arm with Raj/Sunil,
+   checking key budgets as well as masking. No production mask patch is included.
+3. Assign DeltaNet state resets, short-convolution resets and positions for
+   full-model isolation. The pinned Model1B is non-reversible; other reversible
+   models need a separate audit.
+4. Share the audit commit, evidence and remaining scope with Raj/Sunil.
+
+No training speedup or full-model document-isolation claim is made.
+
+## CUDA checks and reproduction
+
 
 The same test file now exercises the real pinned GSA when CUDA is available.
 Both arms use V4's indexer, projections, RoPE and gates; the reference arm
@@ -179,7 +175,7 @@ GSA QK-normalization and zero-init experiment overrides are rejected.
 
 Timing/compile comparisons, experimental document-aware selection and full-model
 isolation remain pending. The baseline stays unchanged.
-Final expanded CPU validation: **29 passed, 12 explicitly skipped in 4.74s**,
+Expanded CPU validation: **29 passed, 12 explicitly skipped in 4.74s**,
 including wrapper restoration and strict-mode policy checks, using the same
 conda pytorch environment with CUDA execution disabled. The 12 skips are CUDA
 runtime cases. A CUDA skip is not a GPU PASS.
@@ -216,3 +212,30 @@ G6_REQUIRE_GSA_CUDA=1 set:
     python -B -m pytest teams/06-performance/correctness/test_gsa_audit.py --all-configs -k cuda -q -rs --tb=short -p no:cacheprovider --junitxml=results/gsa_cuda.xml -o junit_family=legacy
 
 No training benchmark, mask-overhead timing or compile comparison was run.
+## Final-pin handoff (30 November 2026)
+
+Sunil's team-channel confirmation names 4c65fc06 as the final 1(b) pin and
+explicitly clears the GSA audit handoff. This is the integration revision already
+used by this audit; no baseline model/config update is required.
+
+Verified config:
+
+- Path: teams/06-performance/configs/v4_baseline_1b.yaml.
+- Original Windows working-tree SHA256 (CRLF):
+  ffa2d3f81a5f863493a8a832c2cf6aa7a7b7e307472626174c864d66fe619734.
+- Final-pin Git-blob SHA256 (LF):
+  d3e97dc2cb8da93a618a0239d9b98072594999c6d0597941f34983fa7530984a.
+- Content is identical after normalizing CRLF to LF. The working-tree hash
+  still matches the original CPU report; raw hashes differ only because of
+  Windows checkout line endings, not configuration changes.
+- Final-pin report smoke check: 1 passed, 40 deselected in 3.57s on CPU.
+- Original audit implementation commit: 0e043fa0 (this handoff only updates
+  documentation and the report's pin-status label).
+- Existing component evidence: 29 CPU cases passed; 12 CUDA cases passed with
+  no skips on RTX 3060 Laptop GPU, as detailed above.
+- Mask-overhead timing and eager/compiled comparisons remain pending.
+- Baseline cross-document influence is reproduced, not fixed. Full V4 isolation
+  and production training correctness are outside this result.
+
+The original CUDA run tested the audit working tree before its implementation
+commit. This handoff does not represent a new CUDA or training run.
