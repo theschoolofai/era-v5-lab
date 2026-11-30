@@ -1,15 +1,15 @@
 # How a fingerprint set hides a leak, and what it looks like when it does
 
 Team 09, **design task 5 (leaks)** — `tanmays369`, written 28 Nov 2026, updated **29 Nov 2026** against v3.
-Repo state: `main` when v3 landed in #909.
+Repo state: written against `main`; v3 is **proposed in #909, not adopted**.
 
 > **This document changed shape between 28 and 29 Nov.** The 28 Nov version was a coverage audit that found
-> **19 of 20 reported benchmarks had no fingerprint**. That gap is now **closed**: v3 ships **32 sets** and every
+> **19 of 20 reported benchmarks had no fingerprint**. That gap is **proposed closed by v3 in #909, not adopted** — every
 > benchmark in `known_failures.md` is either fingerprinted (`active`) or recorded as `skip` with a reason. So this
 > document is no longer a list of what is missing — it is the **mechanism** write-up, which is what design task 5
 > actually asks for: *"say how a new unit list could hide a leak."*
 >
-> The 28 Nov audit is kept in §3 as the worked example, because it is the cleanest case anyone in the lab has of
+> The 28 Nov audit is kept in §4 as the worked example, because it is the cleanest case anyone in the lab has of
 > the failure mode: a real, 61 %-of-items blind spot that no report would have shown.
 
 ## 1. The mechanism, stated once
@@ -44,6 +44,9 @@ Not argued. Same checker, same settings, same 400 real rows (200 `openai/gsm8k` 
 | Flagged | **5 (1.25 %)** | **31 (7.75 %)** |
 | By benchmark | `gsm8k` 1, `mmlu` 4 | `math` **26**, `mmlu_pro` 3, `gsm8k` 1, `mmlu` 4 |
 
+*Sample: the 400 rows of §2 — 200 `openai/gsm8k` (main/train) and 200 `EleutherAI/hendrycks_math` (algebra/train).
+The 3 `mmlu_pro` hits here are in **that sample**, on those 400 rows.*
+
 **26 documents only v3 flags. 0 only v2** — v3 is a strict superset. Several are not borderline:
 
 | Document | MATH item | Coverage | Shared runs |
@@ -72,7 +75,7 @@ swe_bench_live (1,272) swe_bench_pro (731) swe_bench_verified (500) terminal_ben
 
 ## 4. The worked example: the 28 Nov coverage audit
 
-### 3.1 Tier A and Tier B (`eval_schedule.md` lines 42–44)
+### 4.1 Tier A and Tier B (`eval_schedule.md` lines 42–44)
 
 | Tier | Task | Items | In F2? |
 |---|---|---:|---|
@@ -87,7 +90,7 @@ swe_bench_live (1,272) swe_bench_pro (731) swe_bench_verified (500) terminal_ben
 "diagnostic, not cleared for contamination" — that label is honest, but Lab 5 promotes Tier B items into the
 mini-benchmark and the peer table, where a contaminated score would be read as a real result.
 
-### 3.2 The Lab 5 mini-benchmark (design task 1) and peer table (design task 7)
+### 4.2 The Lab 5 mini-benchmark (design task 1) and peer table (design task 7)
 
 | Requested component | Benchmarks it implies | Fingerprinted? |
 |---|---|---|
@@ -100,7 +103,7 @@ mini-benchmark and the peer table, where a contaminated score would be read as a
 | peer: Indic | MILU, IndicGenBench, IN22, Belebele | ⚠️ **`indicgenbench`, `belebele` missing** |
 | peer: safety/refusal | a safety set | ❌ **missing** (WildGuardMix is excluded, not fingerprinted) |
 
-### 3.3 The 19 missing
+### 4.3 The 19 missing
 
 `aider_polyglot`, `arc_challenge`, `arc_easy`, `bbh`, `belebele`, `browsecomp`, `hellaswag`, `humaneval`,
 `humaneval_plus`, `indicgenbench`, `mbpp`, `mbpp_plus`, `musr`, `osworld`, `ruler`, `tau2_bench`,
@@ -133,7 +136,7 @@ This is the part of the task that is an argument, not a table.
 The fingerprint works by cutting text into runs of *words* and hashing them. Two properties follow, and both are
 exploitable by a new unit list:
 
-**5.1 A different segmentation breaks the match.** `decontam/README.md` documents three run lengths: 13 words
+**6.1 A different segmentation breaks the match.** `decontam/README.md` documents three run lengths: 13 words
 for prose, 20 tokens for code, and the whole text for anything 8–12 words. If a new benchmark tokenises
 differently — a new Indic language, a code set in a language the registry has no `code` template for, or a
 multiple-choice set whose options are stored separately — the item is cut differently from the training text and
@@ -144,18 +147,18 @@ rather than "not checked".
 `decontam/README.md`), and BFCL v3 has **728 of 4,441 items (16%) with no fingerprint at all** because they are
 under 8 words. A new set built the same way would inherit the same blind spot.
 
-**5.2 A new normaliser silently changes every hash.** `set_sha256` pins the *files*, not the *behaviour*. The
+**6.2 A new normaliser silently changes every hash.** `set_sha256` pins the *files*, not the *behaviour*. The
 `g9-v2` change (dropping ZWJ/ZWNJ from the match key) altered recall materially: on the same items, removing a
 ZWJ went from 1,110 misses under `spec-v1` to 73 under `g9-v2`, but replacing a ZWNJ with a space went from 963
 misses to 842 — i.e. **the fix moved the blind spot rather than removing it**. A further "improvement" to the
 unit list would move it somewhere new, and nothing in the report would show which class of copy is now missed.
 
-**5.3 The structural risk: coverage is asserted, not measured.** Right now the check prints
+**6.3 The structural risk: coverage is asserted, not measured.** Right now the check prints
 `flagged 0 (0.00%) by benchmark {}` — an empty dict when nothing matches. On a shard from a language with no
 fingerprinted benchmark, that line is identical to a genuinely clean shard. **A leak cannot be distinguished from
 a gap.**
 
-### Recommendation (one line each)
+### 6.4 Recommendation (one line each)
 
 1. **Report coverage, not just hits.** Every scan should print which benchmarks were *in scope* for that text's
    language/script, so `by benchmark {}` cannot be mistaken for "checked everything".
@@ -168,7 +171,7 @@ a gap.**
 
 ## 7. Status
 
-Everything this document planned is **done and shipped in #909**.
+Everything this document planned is **written and proposed in #909, not adopted.**
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -179,6 +182,6 @@ Everything this document planned is **done and shipped in #909**.
 | Scoping the consumer rerun | ✅ done 29 Nov | `g10_sft_v3_delta.md` |
 | Defence 3 (record the blind list in every report) | ⬜ **recommended, not adopted** | a one-line addition to a report template; needs the report owners' agreement |
 
-**Nothing here is waiting on the lead any more.** The 28 Nov version asked whether the peer table includes RULER and
+**Still waiting on the lead:** this review is open, and #909 is open. The 28 Nov version asked whether the peer table includes RULER and
 IndicGenBench; both are resolved — `ruler` and `oneruler` are `skip` (synthetic) and `indicgenbench` is `planned`,
 with Flores-IN covered by `flores200`. See `decontam/README.md`.

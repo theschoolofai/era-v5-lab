@@ -181,5 +181,9 @@ That is a one-line addition to a report template and it costs nothing.
   it could see.
 - **A rerun removes more rows, and that has a cost.** The removed rows are unavailable for SFT, so the mix shares in
   `sft_mix_proposal.md` would shift. That trade is Team 10's to make, and this note only says what triggers it.
-- The `mmlu_pro` hits in the sample (3 documents) are new in v3 too and are **not** explained by MATH. They are a
-  separate small delta; I have not characterised them.
+- **Two different `mmlu_pro` numbers appear in this work and they are about different samples.** Be explicit about
+  which is meant:
+  - **3 documents** in the **400-row public sample** of §1 (200 GSM8K + 200 hendrycks_math). New in v3, and **not**
+    explained by MATH — a separate small delta I have not characterised.
+  - **24 rows** in **Team 1's `rl-math-omr-aops-v1` pool**, part of the 608 v3 hits they removed (584 MATH + 24
+    MMLU-Pro). That is their pool, measured by their `v3_check.py`, not this sample.
