@@ -1,5 +1,16 @@
 # First-training input preparation
 
+## Completed corpus-v1 run and future jobs
+
+TSAI has confirmed in G1 chat that corpus-v1 execution is complete. The original
+[job request](../2026-11-19-first-training.md) remains the historical request;
+this follow-up does not amend that completed run or require it to restart.
+The preparation commands and generated settings below apply to future runs.
+For the completed run, use its actual immutable artifacts and the separate
+[post-run leakage verification procedure](leak_check_handoff.md), after TSAI
+confirms the artifact paths, checked revision and resource allocation.
+Execution completion alone does not establish that this independent B4 check passed.
+
 `approved_inputs.json` allows the 38 unique sample-v0 pack IDs, with their pinned
 dedup policy, source restrictions and licence provenance. Scope confirmed by TSAI on 22 Nov 2026 (corpus-v1): additional production Parquets use these same sources and
 `<raw>/<train|heldout>/<pack_id>/part-<number>.parquet` layout. Sample-v0's 86 parts
@@ -12,7 +23,8 @@ G9 chooses its evaluation slice later. The validation sharder (#952), production
 split/inventory policy (#973), independent leakage checker (#994) and dedup fix
 (#1005) are merged into main. This job-owner follow-up (#1019) adds the leakage
 stage to newly generated full and production configs. Revalidate the combined
-revision before execution. The current scope hash includes the approved split policy.
+revision before executing a future run or standalone check. The current scope
+hash includes the approved split policy.
 
 Use the recorded subsets: MegaMath is `megamath-web`; code retains per-file
 licensing and attribution; notebook, Stack Exchange and Nemotron configs must
@@ -76,7 +88,7 @@ inventory and all three run configs together. Preparation rejects a mismatched
 scope/split policy or inventory expecting heldout `not_sharded`. Keep old logs
 and manifests as historical evidence; do not edit their hashes or provenance.
 Regenerate clean outputs and sizing under the current manifest and cleaner pin
-before adoption, as specified in the job request. Do not restart the existing
+before adoption, as specified in the job request. Do not restart the completed
 corpus-v1 run solely to acquire the new leakage setting; use the separately
 confirmed procedure below instead.
 
@@ -148,6 +160,8 @@ counts normalized text.
 
 ## Independent B4 leakage check
 
+### Future runs
+
 Newly generated full (`run.json`) and production (`run_production.json`) configs
 end with the independent B4 leakage check from merged #994, after reconciliation.
 The clean-only config still stops at clean. The checker compares document IDs,
@@ -155,7 +169,9 @@ exact token sequences and decoded-text H1 keys between train and validation.
 It refuses inconsistent shard artifacts and the pipeline verifies coverage of
 all written shards. Near-duplicate H2/H3 filtering remains with dedup.
 
-The existing corpus-v1 run is not retroactively amended by this generator change.
+### Completed corpus-v1 run
+
+The completed corpus-v1 run is not retroactively amended by this generator change.
 After successful shard verification, inventory accounting and reconciliation,
 use the proposed standalone read-only procedure in [the leak handoff](leak_check_handoff.md),
 subject to TSAI confirmation of the actual run artifacts, revision, tokenizer,
@@ -163,7 +179,7 @@ output path and resource allocation. Compare the standalone result with the
 written-shard inventory, including payload hashes, splits and document/token
 counts. Require `passed: true`, zero leaking pairs and complete coverage; retain
 `leak_summary.json`, `leaks.csv`, shard-list hashes and the execution log.
-Do not rewrite the existing run's pipeline manifest to imply it executed the stage.
+Do not rewrite the completed run's pipeline manifest to imply it executed the stage.
 
 Reserve runtime for both splits using the handoff's conservative estimate with
 16 workers; measure actual elapsed time and aggregate peak memory. Neither the

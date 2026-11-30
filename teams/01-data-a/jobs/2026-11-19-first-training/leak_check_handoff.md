@@ -1,11 +1,11 @@
-# Corpus-v1 B4 leak integration and active-run handoff
+# Corpus-v1 B4 leak integration and completed-run verification
 
 Owner: Vijay Patil (job integration); Smita Sasindran (#994 checker).
 
 ## Review and dependency
 
 Reviewed #994 at `973474f5b5560413c659b9211421086928906283`, based on main
-`d3fb672bc4c5ffdea4678571683f53397ab6f6f3`. It remains open at this review.
+`d3fb672bc4c5ffdea4678571683f53397ab6f6f3` (historical review). #994 is now merged.
 [TSAI approved](https://github.com/theschoolofai/era-v5-lab/pull/994#pullrequestreview-6102045595)
 subject to a corpus-v1 runtime/worker estimate and a tracked generator follow-up.
 The checker independently reads the shard artifacts, checks doc IDs, exact token
@@ -18,15 +18,19 @@ H2/H3 removal stays with dedup. No dependency on #898.
    the job integration test exercises both success and a planted leak using the
    generated policy and real ledger/shard/reconcile/leak stages. Upstream clean,
    overlap and dedup are synthetic adopted fixtures; F2 is a test stand-in.
-2. **Dependency and revalidation (VP):** this follow-up is tested on #994's head.
-   Merge #994 first, then rebase/revalidate this follow-up against the final main
-   revision, including the active run's dedup fix, before execution. A local
+2. **Dependency and revalidation (VP):** the original integration evidence used
+   #994's head. #994, the dedup fix (#1005) and D3 freeze gate (#1029) are now
+   merged. Revalidate this follow-up against the final combined revision before
+   executing a future job or standalone verification. A local
    passing synthetic test does not establish production readiness or a B4 pass.
-3. **Active-run decision (VP + TSAI, pending):** propose the standalone post-run
-   procedure below after successful sharding/reconciliation. TSAI must confirm
+3. **Completed-run verification (VP + TSAI, pending):** TSAI has confirmed in G1
+   chat that corpus-v1 execution is complete. Propose the standalone procedure
+   below against its completed artifacts after successful sharding/reconciliation.
+   TSAI must confirm
    the actual run ID, immutable shard set, tokenizer, checked code revision,
    output location, worker/memory allocation and runtime window before execution.
-   No confirmation or active-run amendment is recorded by this change.
+   Execution completion does not establish a B4 pass; this change records no
+   standalone-check authorization, result or retroactive run amendment.
 4. **Production evidence (TSAI executes; VP records):** return the coverage,
    hashes, exit code, per-level leak counts, elapsed time and peak memory. Update
    the #937 B4 row only after the actual run's artifacts pass these checks.
@@ -62,7 +66,7 @@ sum `token_count` for every written shard manifest, including validation, and
 record the actual numeric estimate. Include the reserve in the whole-job
 720-minute limit; if elapsed work + remaining stages + reserve exceeds that
 limit, agree a revised allocation with TSAI before starting. For a standalone
-check following the active job, obtain a separate confirmed runtime window.
+check following the completed job, obtain a separate confirmed runtime window.
 Remote storage throughput, shard size and validation document counts may dominate;
 a small corpus still incurs the largest-shard and startup floor.
 
@@ -73,13 +77,13 @@ a representative pilot, and confirm the full validation map fits with margin.
 If it does not, reduce workers/reassess memory with TSAI; lowering workers does
 not shrink the parent map. Record any changed worker count and recompute time.
 
-## Proposed procedure for the already active run — pending TSAI confirmation
+## Proposed procedure for the completed run — pending TSAI confirmation
 
 Prefer an independent read-only check after that run has completed shard
 verification, inventory accounting and reconciliation, using **its produced
-train and validation shards**. Do not restart cleaning or regenerate the active
-run merely to acquire this setting. Repository config changes do not alter a
-running process. Do not run against a folder still being written.
+train and validation shards**. Do not restart cleaning or regenerate the completed
+run merely to acquire this setting. Repository config changes do not alter its
+recorded execution. Use only an immutable folder that is no longer being written.
 
 After #994 and the job follow-up land and their final revision is revalidated,
 TSAI supplies the actual absolute paths. From that checked-out repository:
@@ -128,7 +132,7 @@ PY
 ```
 
 Freeze the source folder throughout checking and evidence capture. Return the
-actual running revision and checked revision, command/environment, tokenizer,
+actual execution revision and checked revision, command/environment, tokenizer,
 input manifest/inventory/config hashes, shard summary and reconciliation hashes,
 `leak_summary.json`, `leaks.csv`, their hashes, both shard-list hashes, coverage
 result, elapsed time and aggregate peak memory. The checker verifies payload,
@@ -139,7 +143,7 @@ manifest to imply the optional stage ran inside it.
 
 An in-pipeline resume from `leak` is an alternative only if TSAI confirms the
 exact config/manifest and retained outputs are compatible with the final runner;
-do not assume that for an already active run. New runs generated after dependency
+do not assume that for the completed run. New runs generated after dependency
 landing execute the stage normally and record it in `pipeline_manifest.json`.
 
 B4 completion here covers this run's two splits. D4 mix manifests and mix-level
