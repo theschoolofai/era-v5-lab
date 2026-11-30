@@ -612,28 +612,55 @@ def run(args) -> dict:
     if on_cuda:
         torch.cuda.reset_peak_memory_stats(device)
     # --save-every: resumable state (a crash or a killed session continues from the last save, bit-identical on CPU).
-    # Loaded here, after every "before" measurement and checksum was taken on the untrained model.
+    # Loaded here, after every "before" measurement and checksum was taken on the untrained model. With
+    # --team7-ckpt-remote the state goes through Team 7's Checkpointer, otherwise into <out>/train_state.pt.
     ckpt = out / "train_state.pt"
     start_step, prior_s, prior_peak = 0, 0.0, 0
-    if save_every and ckpt.exists():
+    t0 = 0.0  # set below, once a resume has told us how long the earlier sessions trained
+
+    def trainer_state(done: int) -> dict:
+        """What a resume needs beyond the model, the optimizer and the global random generators."""
+        st = {"step": done, "optim_seconds": opt.optim_seconds, "optim_steps": opt.steps, "rng": rng.getstate(),
+              "order": list(order), "log": list(log), "elapsed_s": time.perf_counter() - t0,
+              "peak_bytes": max(prior_peak, torch.cuda.max_memory_allocated(device)) if on_cuda else 0}
+        if args.method == "dt":
+            st["dt_steps"] = [layer.current_step for _, layer in dtmask.masked_layers(lm)]
+        if "writeback_step1" in report:
+            st["writeback_step1"] = report["writeback_step1"]
+        return st
+
+    def apply_trainer_state(st: dict) -> None:
+        if args.method == "dt":  # each mask's schedule position sets alpha and is not a tensor of the model's state
+            for (_, layer), n in zip(dtmask.masked_layers(lm), st["dt_steps"], strict=True):
+                layer.current_step = n
+        opt.optim_seconds, opt.steps = st["optim_seconds"], st["optim_steps"]  # plain AdamW states carry neither
+        rng.setstate(st["rng"])
+        order[:], log[:] = st["order"], st["log"]
+        if "writeback_step1" in st:
+            report["writeback_step1"] = st["writeback_step1"]
+
+    team7 = None
+    resumed = None
+    if save_every and args.team7_ckpt_remote:
+        if ckpt.exists():
+            raise SystemExit(f"{ckpt} holds a resume state saved without --team7-ckpt-remote; resume it without that "
+                             "flag, or delete it")
+        team7 = _Team7Resume(args, out, lm, opt, run_key, train_rows, device, trainer_state, apply_trainer_state)
+        resumed = team7.restore()
+    elif save_every and ckpt.exists():
         st = torch.load(ckpt, map_location="cpu", weights_only=False)
         if st["key"] != run_key:
             raise SystemExit(f"{ckpt} belongs to a different run; delete it or change --out")
         lm.load_state_dict(st["model"], strict=True)
-        if args.method == "dt":  # each mask's schedule position sets alpha and is not a tensor of the model's state
-            for (_, layer), n in zip(dtmask.masked_layers(lm), st["dt_steps"], strict=True):
-                layer.current_step = n
         opt.load_state_dict(st["opt"])
-        opt.optim_seconds, opt.steps = st["optim_seconds"], st["optim_steps"]  # plain AdamW states carry neither
-        rng.setstate(st["rng"])
+        apply_trainer_state(st)
         random.setstate(st["py_random"])
         torch.set_rng_state(st["torch_rng"])
         if on_cuda:
             torch.cuda.set_rng_state(st["cuda_rng"], device)
-        order[:], log[:] = st["order"], st["log"]
-        if "writeback_step1" in st:
-            report["writeback_step1"] = st["writeback_step1"]
-        start_step, prior_s, prior_peak = st["step"], st["elapsed_s"], st["peak_bytes"]
+        resumed = st
+    if resumed is not None:
+        start_step, prior_s, prior_peak = resumed["step"], resumed["elapsed_s"], resumed["peak_bytes"]
         report["resumed_from_step"] = start_step
         print(json.dumps({"resumed_from_step": start_step}), flush=True)
     t0 = time.perf_counter() - prior_s  # elapsed time counts the earlier sessions' training
@@ -679,27 +706,23 @@ def run(args) -> dict:
                 and time.perf_counter() - t0 > args.max_train_seconds
             if save_every and step + 1 < args.steps and (capped or (step + 1) % save_every == 0):
                 bench.sync(device)
-                extra = {}
-                if args.method == "dt":
-                    extra["dt_steps"] = [layer.current_step for _, layer in dtmask.masked_layers(lm)]
-                if on_cuda:
-                    extra["cuda_rng"] = torch.cuda.get_rng_state(device)
-                if "writeback_step1" in report:
-                    extra["writeback_step1"] = report["writeback_step1"]
-                tmp = ckpt.with_suffix(".pt.tmp")
-                torch.save({"key": run_key, "step": step + 1, "model": lm.state_dict(), "opt": opt.state_dict(),
-                            "optim_seconds": opt.optim_seconds, "optim_steps": opt.steps, "rng": rng.getstate(),
-                            "py_random": random.getstate(), "torch_rng": torch.get_rng_state(), "order": list(order),
-                            "log": list(log), "elapsed_s": time.perf_counter() - t0,
-                            "peak_bytes": max(prior_peak, torch.cuda.max_memory_allocated(device)) if on_cuda else 0,
-                            **extra}, tmp)
-                os.replace(tmp, ckpt)
+                if team7 is not None:
+                    team7.save(step + 1, "time_cap" if capped else "interval", sum(r["targets"] for r in log))
+                else:
+                    extra = {"cuda_rng": torch.cuda.get_rng_state(device)} if on_cuda else {}
+                    tmp = ckpt.with_suffix(".pt.tmp")
+                    torch.save({"key": run_key, "model": lm.state_dict(), "opt": opt.state_dict(),
+                                "py_random": random.getstate(), "torch_rng": torch.get_rng_state(),
+                                **trainer_state(step + 1), **extra}, tmp)
+                    os.replace(tmp, ckpt)
             if capped:
                 report["stopped_early"] = {"after_step": step + 1, "cap_seconds": args.max_train_seconds}
                 print(json.dumps({"stopped_early": report["stopped_early"]}), flush=True)
                 break
     bench.sync(device)
     train_elapsed = time.perf_counter() - t0
+    if team7 is not None:
+        report["team7_resume"] = team7.finish()
     report["train_peak_memory_bytes"] = max(prior_peak, torch.cuda.max_memory_allocated(device)) if on_cuda else None
     report["train_seconds"] = round(train_elapsed, 1)
     report["optimizer"] = opt.summary(train_elapsed)
@@ -818,8 +841,153 @@ class _SftLoaderState:
     def state_dict(self) -> dict:
         return {"step": self._step, "rows_seen": self._rows_seen}
 
+    def load_state_dict(self, state: dict) -> None:
+        if set(state) != {"step", "rows_seen"}:
+            raise ValueError("not the loader state of a finished SFT run's final commit")
+        self._step, self._rows_seen = int(state["step"]), int(state["rows_seen"])
+
     def next_batch_id(self) -> int:
         return self._step
+
+
+def _torch_reads_absent_optim_state() -> bool:
+    """Whether this torch can load an optimizer state in which one parameter has none (2.14.1 does, 2.7.1 raises)."""
+    from torch.distributed.checkpoint.state_dict import StateDictOptions, get_state_dict, set_optimizer_state_dict
+
+    def build():
+        m = nn.ParameterList([nn.Parameter(torch.ones(1)), nn.Parameter(torch.ones(1))])
+        return m, torch.optim.AdamW(m.parameters())
+
+    m, o = build()
+    m[0].sum().backward()
+    o.step()  # the second parameter gets no gradient, so no state
+    state = get_state_dict(m, o)[1]
+    try:
+        set_optimizer_state_dict(*build(), state, options=StateDictOptions(strict=False))
+    except KeyError:
+        return False
+    return True
+
+
+def _never_updated(optim) -> int:
+    """Parameters without state in an optimizer that holds state for others (an expert idle under Muon)."""
+    if not optim.state:
+        return 0
+    return sum(1 for g in optim.param_groups for p in g["params"] if p.requires_grad and not optim.state.get(p))
+
+
+class _Team7Resume:
+    """The --save-every state through Team 7's Checkpointer (teams/07-infrastructure/ckpt), run id <run id>.resume.
+
+    Team 7 saves and proves the model, the optimizer(s) and the Python, NumPy, torch and CUDA random states. The rest
+    of what a resume needs goes into its data-loader slot (ckpt/loader_contract.py), which this class fills: it is
+    checksummed and committed with the tensors, and a state from another run is refused there. Refusals and failed
+    checks end with Team 7's exit code 78, a commit that may succeed on a retry with 75."""
+
+    def __init__(self, args, out: Path, lm: nn.Module, opt, run_key: str, rows: list, device: str, capture, apply):
+        self.ckpt = _load_team7_ckpt()
+        self.run_id = (args.team7_run_id or out.name) + ".resume"
+        self.lm, self.rows, self.batch = lm, rows, args.batch
+        self.capture, self.apply = capture, apply
+        self.manifest = hashlib.sha256(run_key.encode()).hexdigest()
+        # Team 5 hands its optimizer pair to the Checkpointer the same way (train_week2.py)
+        self.optims = tuple(o for _, o in opt.named) if len(opt.named) > 1 else opt.named[0][1]
+        local_root = Path(args.team7_local_root or (out / "_team7_local"))
+        local_root.mkdir(parents=True, exist_ok=True)
+        probe_ids = torch.tensor([rows[0]["input_ids"][:64]], device=device)
+        valid = torch.ones_like(probe_ids, dtype=torch.bool)
+
+        def probe(m):
+            training = m.training
+            m.eval()  # no dropout and no routing load counts, so the probe neither draws nor writes anything
+            try:
+                with torch.no_grad():
+                    logits = m(probe_ids, valid).float()
+                    return float(nn.functional.cross_entropy(logits[:, :-1].reshape(-1, logits.size(-1)),
+                                                             probe_ids[:, 1:].reshape(-1)))
+            finally:
+                m.train(training)
+
+        self.probe = probe
+        code = [Path(__file__), HERE / "hybrid_optim.py", Path(bench.__file__), Path(dtmask.__file__),
+                Path(sys.modules[type(lm).__module__].__file__)]
+        self.ck = self.ckpt.Checkpointer(
+            run_id=self.run_id, local_root=str(local_root), remote_root=str(args.team7_ckpt_remote), seed=args.seed,
+            config_path=str(args.adapter_config), verify_mode="full",
+            code_paths=tuple(str(c.resolve()) for c in code))
+        self.saved_steps: list[int] = []
+        self._step, self._loaded = 0, None  # the update the loader state belongs to; the state a restore applied
+
+    # ---- Team 7's loader contract
+    def state_dict(self) -> dict:
+        st = self.capture(self._step)
+        version, words, gauss = st["rng"]
+        return {"manifest": self.manifest, **st, "rng": [version, list(words), gauss]}
+
+    def load_state_dict(self, state: dict) -> None:
+        if state.get("manifest") != self.manifest:
+            raise ValueError(f"the checkpoint of run id {self.run_id} belongs to a different run; use another "
+                             "--team7-run-id or --out")
+        version, words, gauss = state["rng"]
+        st = {**state, "rng": (version, tuple(words), gauss)}
+        self.apply(st)
+        self._step, self._loaded = st["step"], st
+
+    def next_batch_id(self) -> dict:
+        """The next update's rows, found on copies of the order and its generator."""
+        st = self.capture(self._step)
+        rng = random.Random()
+        rng.setstate(st["rng"])
+        order = st["order"]
+        if len(order) < self.batch:
+            perm = list(range(len(self.rows)))
+            rng.shuffle(perm)
+            order += perm
+        text = json.dumps([self.rows[i] for i in order[: self.batch]], sort_keys=True)
+        return {"position": self._step, "sha256": hashlib.sha256(text.encode()).hexdigest()}
+
+    # ---- the trainer's three calls
+    def _stop(self, code: int, why: str):
+        print(why, file=sys.stderr, flush=True)
+        raise SystemExit(code)
+
+    def restore(self) -> dict | None:
+        """The trainer state of the newest good commit, or None when nothing was committed."""
+        try:
+            info = self.ck.restore(self.lm, self.optims, self, self.probe)
+        except self.ckpt.CheckpointError as e:
+            hint = "" if os.environ.get("V5_EVENTS_DIR") else \
+                ". Team 7 records which check failed in its restore.failed events: set V5_EVENTS_DIR to keep them"
+            self._stop(self.ckpt.EXIT_FATAL, f"Team 7 resume refused ({type(e).__name__}): {e}{hint}")
+        return None if info is None else self._loaded
+
+    def _check_commit(self) -> None:
+        if not self.ck.wait():
+            self._stop(self.ckpt.EXIT_FATAL if self.ck.fenced else self.ckpt.EXIT_RETRY,
+                       f"Team 7 commit failed for run id {self.run_id} at step {self.saved_steps[-1]}")
+
+    def save(self, step: int, reason: str, tokens: int) -> None:
+        self._check_commit()  # the previous upload runs in the background: stop if it did not commit
+        idle = sum(_never_updated(o) for o in (self.optims if isinstance(self.optims, tuple) else (self.optims,)))
+        if idle and not _torch_reads_absent_optim_state():
+            self._stop(self.ckpt.EXIT_FATAL,
+                       f"Team 7 save refused at step {step}: {idle} parameter(s) were never updated, and torch "
+                       f"{torch.__version__} cannot load such an optimizer state, so the commit could not be restored. "
+                       "Use a newer torch (2.14.1 loads it), or --save-every without --team7-ckpt-remote")
+        self._step = step
+        try:
+            saved = self.ck.save(step=step, model=self.lm, optim=self.optims, loader=self, probe_fn=self.probe,
+                                 tokens=tokens, reason=reason)
+        except self.ckpt.CheckpointError as e:
+            self._stop(self.ckpt.EXIT_FATAL, f"Team 7 save refused at step {step} ({type(e).__name__}): {e}")
+        if saved:
+            self.saved_steps.append(step)
+        else:  # Team 7 skips a save when the local disk is short; training goes on
+            print(json.dumps({"team7_save_skipped": step}), flush=True)
+
+    def finish(self) -> dict:
+        self._check_commit()
+        return {"run_id": self.run_id, "remote_url": self.ck.remote_url, "saved_steps": self.saved_steps}
 
 
 def _load_team7_ckpt():
@@ -967,7 +1135,9 @@ def parse_args(argv=None):
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--log-every", type=int, default=20)
     p.add_argument("--team7-ckpt-remote", type=str, default=None,
-                   help="optional Team 7 Checkpointer remote root (dir or s3://...); saves DCP checkpoint and exports verified safetensors")
+                   help="optional Team 7 Checkpointer remote root (dir or s3://...); saves DCP checkpoint and exports verified "
+                        "safetensors. With --save-every the resume states are committed there too, as run id "
+                        "<run id>.resume, instead of <out>/train_state.pt")
     p.add_argument("--team7-run-id", type=str, default=None, help="run_id for Team 7 Checkpointer (default: --out folder name)")
     p.add_argument("--team7-local-root", type=Path, default=None, help="local staging dir for Team 7 Checkpointer")
     p.add_argument("--team7-export-path", type=Path, default=None, help="output path for Team 7 export_safetensors")
