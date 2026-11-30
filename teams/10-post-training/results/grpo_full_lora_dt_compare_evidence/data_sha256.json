@@ -1,0 +1,7 @@
+{
+ "math_tasks.jsonl": "39492ce81720b4e8d108793c0ec66b7ea9ff9a2d2b7f715d26a3bef68bbe6e90",
+ "train_ids.txt": "03069d8eb6005da7fa07157b26b7ca4186add5c1c9ffadfe9bdeb9fea69efb01",
+ "heldout_ids.txt": "029ca7f7502423039550aa77fe3fd26b40102702526f6afb397392f615b494ef",
+ "train_ids_screened.txt": "0c9cccb2d0e6b68089f84586a43ac759437b3bd456f35e4cc3947a7b21df20cb",
+ "instruction.txt": "599d4ec3b79e68b21557029a4ca01cf8e4c77fd470d302fd2524a708a4cc7d98"
+}
