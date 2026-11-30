@@ -130,8 +130,8 @@ python3 support/simulation/run_sim.py --only mainrun_time_cap_signal mainrun_tim
 | `--signal=B:USR1@120` (on the `sbatch` command line) | yes, step 4044 | **0** | requeued (Restarts 1), restored step 4044 | PASS |
 | no `--signal` (`mainrun.sbatch` as it was before #950) | **no**: SIGKILL 30 s after SIGTERM | **2,891** (stopped at 6,585, latest.json at 3,694) | **TIMEOUT**, Restarts 0, not requeued | PASS (the failure as predicted) |
 
-Evidence: `support/simulation/results/evidence/mainrun_time_cap_signal.log`, `mainrun_time_cap_nosignal.log`
-(every command, exit code and output). 2 of 2 selected drills passed in 943 s.
+Evidence: the 28 Nov versions of `support/simulation/results/evidence/mainrun_time_cap_signal.log` and
+`mainrun_time_cap_nosignal.log` (git history; replaced by the 30 Nov rerun below). 2 of 2 selected drills passed in 943 s.
 
 **Found by the first run of this drill:** with the slow upload and a 30 s interval, every save waited on the previous
 upload (`checkpoint.backpressure`), no step finished for `WATCHDOG_S` (20 s), and the step watchdog restarted a
@@ -153,17 +153,18 @@ Lead = step 6.1 s + evaluation 45.4 s + save 1.43 s + commit (not measured, see 
 most 300 s of node time per cap, which is less than one unplanned restart. Raising `KillWait` instead would not
 help with a save that is still running when the step does not end. Keep `KillWait=30`.
 
-**Rerun after #950 (Max, Docker Slurm, `run_sim.py --only mainrun_time_cap_signal mainrun_time_cap_nosignal`,
-2 of 2 passed in 1,037 s; reported on #950).** #950 changed both arms, because a `--signal` on the `sbatch` command
-line replaces the script's own line: the signal arm now runs `mainrun.sbatch` unchanged, so the script's line is
-what is tested (cap `00:11:00`, since a 300 s lead on a 7-minute cap would warn before the first commit); the
-no-signal arm runs a copy with the line removed (cap `00:07:00`). Each arm first counts the script's `--signal`
-lines (1 and 0) and stops if that count is wrong.
+**Rerun after #950, 30 Nov (Docker Slurm, `mainrun.sbatch` from main, `run_sim.py --only mainrun_time_cap_signal
+mainrun_time_cap_nosignal`, 2 of 2 passed in 1,035 s).** #950 changed both arms, because a `--signal` on the
+`sbatch` command line replaces the script's own line: the signal arm now runs `mainrun.sbatch` unchanged, so the
+script's line is what is tested (cap `00:11:00`, since a 300 s lead on a 7-minute cap would warn before the first
+commit); the no-signal arm runs a copy with the line removed (cap `00:07:00`). Each arm first counts the script's
+`--signal` lines (1 and 0) and stops if that count is wrong.
 
 | Arm | Signal save committed | Lost steps | Job after the cap | Result |
 |---|---|---|---|---|
-| `mainrun.sbatch` as on main (`--signal=B:USR1@300` in the script) | yes, step 5903 | **0** | requeued (Restarts 1), restored step 5903 | PASS |
-| copy without the `--signal` line | **no**: SIGKILL 30 s after SIGTERM | **3,350** (stopped at 7,750, latest.json at 4,400) | **TIMEOUT**, Restarts 0, not requeued | PASS (the failure as predicted) |
+| `mainrun.sbatch` as on main (`--signal=B:USR1@300` in the script) | yes, step 4945 | **0** | requeued (Restarts 1), restored step 4945 | PASS |
+| copy without the `--signal` line | **no**: SIGKILL 30 s after SIGTERM | **2,888** (stopped at 6,588, latest.json at 3,700) | **TIMEOUT**, Restarts 0, not requeued | PASS (the failure as predicted) |
 
-The evidence logs in `support/simulation/results/evidence/` are still the 28 Nov run above: #950's file list does
-not include them. The numbers in this table are from #950's description.
+Evidence: `support/simulation/results/evidence/mainrun_time_cap_signal.log`, `mainrun_time_cap_nosignal.log`,
+replaced with this run (the 28 Nov logs are in git history). Max's own rerun on #950 gave the same outcome
+(0 lost with the line; TIMEOUT and 3,350 lost without it).
