@@ -2,7 +2,8 @@
 
 Evidence for D4 (`mix/mix_design.md`): Team 6's loader (`dataio.mixture`, #991, the loader of the main run) reads the
 same shards with three weights files, takes each mix from the shard manifests' fields at read time, reads no validation
-shard, enforces the repeat cap, and writes nothing to the shards. IDs, counts and hashes only, never text. **Mixes A
+shard, enforces the repeat cap, gives the same batches on every run and after a resume, and writes nothing to the
+shards. IDs, counts and hashes only, never text. **Mixes A
 and B are illustrative, not a proposal; W1 is D6's predicted best mix (#1046), whose check runs are pending.**
 
 ## Input
@@ -23,6 +24,10 @@ git fetch https://github.com/theschoolofai/era-v5-lab pull/991/head && git archi
 cd <scratch>/pr991/teams/06-performance
 PYTHONPATH=$PWD python -I $E/g6_check.py --shards $R --leak-summary $L --batches 20 \
     --weights $E/weights_a.yaml $E/weights_b.yaml $E/weights_w1.yaml --work <scratch>/work --out $E > $E/g6_check.json
+# determinism: Team 6's own check (two processes with other hash seeds, random access, 2 and 4 ranks, resume)
+for m in a b w1; do echo "== weights_$m.yaml"; PYTHONPATH=$PWD python -m dataio.mixture same --data $R \
+    --weights $E/weights_$m.yaml --seq-len 2048 --rows 32 --batches 20 --work <scratch>/same_$m | grep -E '^(PASS|FAIL)'
+done > $E/same.txt
 (cd $R && sha256sum *) > <scratch>/after.sha256 && cmp <scratch>/before.sha256 <scratch>/after.sha256
 ```
 
@@ -41,6 +46,7 @@ NumPy 2.5.2, PyTorch 2.14.1, 9 s in all.
 | Repeats per source | a config asking for 100,000 batches is refused at start, naming the cap that binds: "source mlfoundations/dclm-baseline-1.0-parquet at 3 passes (pack en-dclm)", at batch 39 (A), 62 (B), 46 (W1). The loader caps 3 passes per source in a run and 4 epochs over all phases (D1 reads the rule as 4 reads: open in `mix_design.md`) |
 | Pinned to the shards and the leak check | the loader state's `manifest` is `e38ac6e3…` for all three mixes: the leak check's train shard-list hash (B4, passed) for the same shards |
 | Pinned to the mix | mix A's saved state loaded by mix B's loader is refused: "the per-pack shares (weights file, split CSV or packs read) changed" (`config_sha256` differs) |
+| Deterministic, and a resume continues exactly | Team 6's `same` check, 20 batches per mix, PASS on all five for each of the three: two separate processes (other Python hash seeds) give the same batches; a batch read by random access is the one read in order; 2 and 4 ranks together give the same global batches; a loader resumed from the state saved at batch 10 gives batches 10 to 19 unchanged (`same.txt`). Through Team 7's Checkpointer (kill and restart, restore at 2 → 1), Team 7's own runs in #991 |
 | No rewrite | the 458 files of the shard folder are byte-identical before and after (one `sha256sum` listing, `3cd571b1…` both times) |
 
 ## Files
@@ -51,6 +57,7 @@ NumPy 2.5.2, PyTorch 2.14.1, 9 s in all.
   `config_sha256`, seed, stages, packing, per-pack weights and supply, sources, caps), as its composition log starts
   with it; `runtime` (cache paths) left out
 - `g6_check.json`: the checks above; `g6_check.py`: the script
+- `same.txt`: Team 6's determinism check for each weights file
 
 ## Not in this run
 
