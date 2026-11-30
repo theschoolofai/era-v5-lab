@@ -8,9 +8,10 @@ the stored bytes over the network bandwidth.
 
     python teams/07-infrastructure/support/cost/cpu_capacity.py [--inputs <file>] [--json out.json]
 
-Rates come from the run named in the inputs file ("from_run") where the run measured the stage, and from the inputs
-file itself (tokens, seconds, cores, each with its source) where it did not. When corpus-v1 returns, point "run" at
-its files and move each stage to "from_run". Only the stdlib is used.
+Rates come from the run named in the inputs file ("from_run") where the run measured the stage: a stage's seconds and
+workers from pipeline_manifest.json, or from the stage's own summary (clean_job_summary.json, overlap_summary.json) when
+the manifest does not hold them. Stages the run did not measure per core are typed into the inputs file (tokens,
+seconds, cores, each with its source). Only the stdlib is used.
 """
 import argparse
 import csv
@@ -28,11 +29,16 @@ def path(p):
     return os.path.join(REPO, p)
 
 
+def run_file(spec, name):
+    """A file of the run: in the run's folder ("dir"), unless the name is a path of its own."""
+    return path(os.path.join(spec["dir"], name)) if spec.get("dir") and os.sep not in name else path(name)
+
+
 def load_run(spec):
     """What a pipeline run recorded: each stage's record, the shard tokens per split, the shard stage's per-part seconds,
     and F2's per-part seconds. spec may give the machine's vcpus, which caps a stage's cores and gives efficiencies."""
-    manifest = json.load(open(path(spec["pipeline_manifest"]), encoding="utf-8"))
-    summary = json.load(open(path(spec["shards_summary"]), encoding="utf-8"))
+    manifest = json.load(open(run_file(spec, spec["pipeline_manifest"]), encoding="utf-8"))
+    summary = json.load(open(run_file(spec, spec["shards_summary"]), encoding="utf-8"))
     tokens = {"train": 0, "validation": 0}
     shard_parts = []  # written parts that record their writer's wall seconds (shards_summary.json since #823)
     for key, part in summary["parts"].items():
@@ -43,7 +49,7 @@ def load_run(spec):
     run = {"spec": spec, "stages": {s["stage"]: s for s in manifest["stages"]}, "tokens": tokens,
            "shard_parts": shard_parts, "vcpus": spec.get("vcpus")}
     if spec.get("f2_part_seconds"):
-        with open(path(spec["f2_part_seconds"]), encoding="utf-8") as f:
+        with open(run_file(spec, spec["f2_part_seconds"]), encoding="utf-8") as f:
             run["f2_parts"] = list(csv.DictReader(f))
     return run
 
@@ -77,7 +83,9 @@ def rate(r, run=None):
         return x
     if run is None:
         raise ValueError(f"rate {r['stage']!r} is from_run, but the inputs name no run")
-    stage = run["stages"][src["stage"]]
+    if "stage" in src and src["stage"] not in run["stages"]:
+        raise ValueError(f"rate {r['stage']!r}: the run's manifest has no stage {src['stage']!r}")
+    stage = run["stages"].get(src.get("stage"), {})  # a rate read from a stage summary ("file") needs no manifest record
     files, vcpus = run["spec"], run.get("vcpus")
     wall = stage.get("wall_seconds", stage.get("seconds"))
     if src.get("busy_seconds") == "f2_part_seconds":  # summed per-part worker time: the CPU the stage really used
@@ -113,14 +121,23 @@ def rate(r, run=None):
             x["efficiency_formula"] = (f"{busy:,.1f} core-seconds / ({vcpus} vCPUs x {wall:,.1f} s wall, "
                                        f"`pipeline_manifest.json` stage {src['stage']})")
     else:  # the stage's own seconds x the cores it ran on (workers, at most the machine's vCPUs)
+        where = f"`pipeline_manifest.json` stage {src.get('stage')}"
+        if src.get("file"):  # the stage's own summary holds its wall time and workers (clean, MinHash)
+            rec = json.load(open(run_file(files, src["file"]), encoding="utf-8"))
+            stage = {"seconds": rec[src.get("seconds_key", "wall_seconds")],
+                     "workers": rec.get(src.get("workers_key", "workers"))}
+            where = f"`{os.path.basename(src['file'])}`"
         workers, wsrc = workers_of(src, stage, r["stage"])
+        if wsrc == "`pipeline_manifest.json`" and src.get("file"):
+            wsrc = where
         cores = min(workers, vcpus) if vcpus else workers
         seconds = stage.get("seconds", stage.get("wall_seconds"))
         tokens = run["tokens"]["train"] + run["tokens"]["validation"]
         x["tokens_per_core_s"] = tokens / (seconds * cores)
         capped = f", {workers} workers on {vcpus} vCPUs" if vcpus and workers > vcpus else ""
-        x["formula"] = (f"{tokens:,} shard tokens / ({seconds:,} s x {plural(cores, 'core')}) (`pipeline_manifest.json` "
-                        f"stage {src['stage']}; workers from {wsrc}{capped})")
+        unit = "core" if vcpus else "worker"
+        x["formula"] = (f"{tokens:,} shard tokens / ({seconds:,} s x {plural(cores, unit)}) ({where}; "
+                        f"workers from {wsrc}{capped})")
     x["source"] = f"{run['spec']['label']}: " + r.get("source", "")
     x["machine"] = r.get("machine", run["spec"].get("machine", ""))
     return x
@@ -175,7 +192,7 @@ def report(p):
         lines += [f"Measured pool efficiency, {r['stage']}: **{r['efficiency']:.0%}** = {r['efficiency_formula']}.", ""]
     for s in p["scenarios"]:
         lines += [f"### {s['name']}", "", f"Tokens: {s['source']}.", "",
-                  "| Stage | Tokens in | Core-hours | " + " | ".join(f"Hours on {b} vCPU (best case)" for b in boxes) + " |",
+                  "| Stage | Tokens in | Core-hours | " + " | ".join(f"Hours on {b} vCPU" for b in boxes) + " |",
                   "|---|---:|---:|" + "---:|" * len(boxes)]
         for x in s["stages"]:
             lines.append(f"| {x['stage']} | {x['tokens']:,.0f} | {fmt_h(x['core_hours'])} | "
@@ -188,8 +205,10 @@ def report(p):
                          + " | ".join(f"{fmt_h(s['hours_on_with_measured'][str(b)])} "
                                       f"({s['hours_on_with_measured'][str(b)] / 24:,.1f} days)" for b in boxes) + " |")
         lines.append("")
-    lines += ["Core-hours = tokens / (tokens per core-second x 3,600). Hours on a box = core-hours / its vCPUs: every core "
-              "busy to the end, so a lower bound on the time.", ""]
+    lines += ["Core-hours = tokens / (tokens per core-second x 3,600). Hours on a box = core-hours / its vCPUs, with every "
+              "core working at the measured rate. A rate measured over a run's wall clock already includes the idle time "
+              "it had (its pool's tail, workers waiting); a rate measured per busy core does not, so for those stages the "
+              "hours are a lower bound.", ""]
     d = p.get("download")
     if d:
         lines += ["### Download", "",

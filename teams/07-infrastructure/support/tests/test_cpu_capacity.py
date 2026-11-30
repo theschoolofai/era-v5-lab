@@ -120,18 +120,32 @@ def test_minhash_and_shard_stage_from_a_run(tmp_path):
 
 
 def test_committed_inputs_run_and_give_back_the_run():
-    """The shared inputs file runs, and the sample-v0 scenario gives back the run's own clean and F2 seconds."""
+    """The shared inputs file runs on corpus-v1's returned files, and its corpus-v1 scenario gives back the run's own
+    worker-seconds: clean and MinHash from their summaries, F2 from the manifest."""
     data = json.load(open(cc.DEFAULT_INPUTS))
-    run = cc.load_run(data["cpu"]["run"])
+    spec = data["cpu"]["run"]
+    run = cc.load_run(spec)
     p = cc.plan(data, run)
-    sample = p["scenarios"][0]
-    by = {x["stage"]: x for x in sample["stages"]}
-    assert by["clean"]["core_hours"] * 3600 == pytest.approx(run["stages"]["clean"]["seconds"])
-    f2 = next(r for r in p["rates"] if r["stage"].startswith("F2"))
-    assert 0.4 < f2["efficiency"] < 0.6
-    full = next(s for s in p["scenarios"] if s["name"].startswith("Full supply"))
-    assert 30_000 < full["core_hours"] < 40_000
+    by = {x["stage"]: x for x in p["scenarios"][0]["stages"]}
+    clean = json.load(open(cc.run_file(spec, "clean_job_summary.json")))
+    overlap = json.load(open(cc.run_file(spec, "overlap_summary.json")))
+    f2 = run["stages"]["f2"]
+    assert by["clean"]["core_hours"] * 3600 == pytest.approx(clean["wall_seconds"] * clean["workers"])
+    assert by["MinHash near-dup overlap"]["core_hours"] * 3600 == pytest.approx(overlap["wall_seconds"] * overlap["workers"])
+    assert by["F2 benchmark-overlap check"]["core_hours"] * 3600 == pytest.approx(f2["seconds"] * f2["workers"])
     assert cc.main([]) == 0
+
+
+def test_rate_from_a_stage_summary(tmp_path):
+    """A stage whose wall time and workers are in its own summary file, not in the manifest."""
+    spec = run_files(tmp_path)
+    (tmp_path / "clean_summary.json").write_text(json.dumps({"wall_seconds": 4.0, "workers": 3}))
+    run = cc.load_run(spec)
+    r = cc.rate({"stage": "clean", "input": "raw", "source": "s",
+                 "from_run": {"file": str(tmp_path / "clean_summary.json")}}, run)
+    assert r["tokens_per_core_s"] == pytest.approx(1200 / (4.0 * 3)) and "x 3 workers" in r["formula"]
+    with pytest.raises(ValueError):                           # a stage the manifest does not have
+        cc.rate({"stage": "x", "from_run": {"stage": "nope", "workers": 1}}, run)
 
 
 def test_cli(tmp_path, capsys):

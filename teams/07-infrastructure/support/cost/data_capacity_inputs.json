@@ -1,55 +1,58 @@
 {
-  "_comment": "One inputs file for shard_storage.py, cpu_capacity.py and gpu_cost.py (docs/data_capacity_lab5.md). Every value has its source. Paths are relative to the repository root. Tokens are p1536 tokens. When corpus-v1's files are in the repository, point shards.summary and cpu.run at them and move the remaining typed-in rates to from_run.",
-
+  "_comment": "One inputs file for shard_storage.py, cpu_capacity.py and gpu_cost.py (docs/data_capacity_lab5.md). Every value has its source. Paths are relative to the repository root. Tokens are p1536 tokens. Values that corpus-v1's returned files hold are read from them (teams/01-data-a/jobs/results/2026-11-19-first-training/), not typed in here.",
   "supply": {
     "name": "Full supply",
     "raw_tokens": 7229700000000,
     "cleaned_tokens": 7080800000000,
     "source": "#959 draft at 43854e40: 7,229.7B raw unique p1536 tokens (all 38 packs, Indic included) x 0.9794 cleaned"
   },
-
   "node": {
     "gpus": 8,
-    "boxes_vcpu": [32, 128],
+    "boxes_vcpu": [
+      32,
+      128
+    ],
     "source": "Lab 5 brief: 1 node, 8 GPUs. CPU boxes: 32 vCPU is the rehearsal pod, 128 an example; the main node's CPU count is not known yet (asked of TSAI)"
   },
-
   "dry_run": {
     "metrics": "teams/05-architecture/results/dryrun2-1234/metrics.jsonl",
     "summary": "teams/05-architecture/results/dryrun2-1234/summary.json",
     "source": "dry run 2 (dryrun2-1234), TSAI, #869; its rate is labelled \"dry run 2 shape, not the production model\" (TSAI, 29 Nov)"
   },
-
   "shards": {
-    "summary": "teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/summaries/38pack/shards_summary.json",
-    "label": "Sample v0",
+    "summary": "teams/01-data-a/jobs/results/2026-11-19-first-training/shards_summary.json",
+    "label": "corpus-v1",
     "budgets": [
       {
         "name": "Stage 1",
         "tokens": 20000000000000,
         "source": "TSAI's Stage 1 budget, stated in #959",
-        "example_days": [30]
+        "example_days": [
+          30
+        ]
       }
     ]
   },
-
   "cpu": {
     "run": {
-      "label": "sample v0 rehearsal, 19 Nov",
-      "machine": "rehearsal pod, 32 vCPU, Linux",
-      "vcpus": 32,
-      "_vcpus": "teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/environment.txt (32 vCPU). Caps a stage's cores at the machine's and gives efficiencies; for corpus-v1, the job machine's vCPU count (asked of TSAI)",
-      "pipeline_manifest": "teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/summaries/38pack/pipeline_manifest.json",
-      "shards_summary": "teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/summaries/38pack/shards_summary.json",
-      "f2_part_seconds": "teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/f2_part_seconds.csv"
+      "label": "corpus-v1, 30 Nov",
+      "machine": "TSAI's job machine, Linux (WSL2)",
+      "dir": "teams/01-data-a/jobs/results/2026-11-19-first-training",
+      "pipeline_manifest": "pipeline_manifest.json",
+      "shards_summary": "shards_summary.json",
+      "_vcpus": "the returned files do not give the machine's vCPU count (asked of TSAI). Add \"vcpus\" here when known: it caps each stage's workers at the machine's cores, so rates become per core rather than per worker."
     },
     "rates": [
       {
         "stage": "clean",
         "input": "raw",
-        "from_run": {"stage": "clean", "workers": 1},
-        "source": "clean stage seconds",
-        "caveats": "one process (clean workers came later, #767, 24 Nov; the manifest does not record it, so workers is given here), and the old cleaner 6a57276c, not b9e78f73. The tokens are the run's shard tokens, a proxy for the text cleaned."
+        "from_run": {
+          "file": "clean_job_summary.json",
+          "seconds_key": "wall_seconds",
+          "workers_key": "workers"
+        },
+        "source": "clean job summary (clean ran as its own job, run_clean.json; the pipeline adopted its output)",
+        "caveats": "4 workers, one process per part, cleaner b9e78f73. The run's shard tokens stand in for the text cleaned."
       },
       {
         "stage": "exact-hash dedup (B3)",
@@ -59,26 +62,27 @@
         "cores": 1,
         "machine": "Apple M4, 10 cores",
         "source": "#898, teams/01-data-a/jobs/2026-11-28-d2-b3-sample-1pct/README.md (hash-only overlap 0.9 s on the 1% slice; the run's summary files were not committed)",
-        "caveats": "the finding pass only. The hash itself is computed inside clean; on the 1% slice its added time was within run-to-run noise (#898)."
+        "caveats": "the finding pass only, measured on the 1% slice; corpus-v1 found its exact copies inside MinHash (rule H1), not with this pass. The hash itself is computed inside clean; on the 1% slice its added time was within run-to-run noise (#898)."
       },
       {
         "stage": "MinHash near-dup overlap",
         "input": "cleaned",
-        "tokens": 1132509915,
-        "seconds": 2376,
-        "cores": 2,
-        "machine": "Linux, 2 cores",
-        "source": "teams/01-data-a/jobs/logs/2026-11-23-minhash-overlap-sample/README.md and minhash_overlap.log (first full run: 39.6 min on 2 cores, 47 train parts, 1,395,320 documents; overlap_summary.json holds only the rerun)",
-        "caveats": "the rehearsal ran the older all-pairs overlap, so MinHash's rate comes from its own sample run. The token proxy is the rehearsal's 48 train parts (the run had 47). The signature step is about 16 ms per code document (Pygments), so the rate depends on the share of code.",
-        "_from_run_for_corpus_v1": {"stage": "overlap", "workers": {"json": "teams/01-data-a/dedup/minhash_overlap.json", "key": "workers"}},
-        "_corpus_v1": "corpus-v1 runs MinHash: replace tokens/seconds/cores/machine with from_run set to _from_run_for_corpus_v1 (check the settings file its run config names)"
+        "from_run": {
+          "file": "overlap_summary.json",
+          "seconds_key": "wall_seconds",
+          "workers_key": "workers"
+        },
+        "source": "MinHash overlap summary (settings dedup/minhash_overlap_partial.json, run_production.json)",
+        "caveats": "per worker: 16 workers, and the machine's vCPU count is not in the returned files. With fewer than 16 vCPUs the rate per core is higher and the core-hours below are an upper bound. The signature step took 5,254 of the 5,640 s."
       },
       {
         "stage": "F2 benchmark-overlap check",
         "input": "cleaned",
-        "from_run": {"stage": "f2", "busy_seconds": "f2_part_seconds", "split": "train"},
-        "source": "F2 per-part seconds and the f2 stage record (#935 reads the same files)",
-        "caveats": "30 workers on 32 vCPU share the machine; one worker alone on an Apple M6 measured 0.37M to 0.65M tokens/s (#935)."
+        "from_run": {
+          "stage": "f2"
+        },
+        "source": "f2 stage record (train and held-out pools, 16 workers)",
+        "caveats": "per worker over the wall clock, so workers left idle at the end of the pool are included: an effective rate, not a busy one. corpus-v1 returned no per-part F2 seconds; on the 19 Nov rehearsal the busy rate was 104,846 per worker and the pool 52% efficient."
       },
       {
         "stage": "tokenize + write shards",
@@ -88,29 +92,29 @@
         "cores": 12,
         "machine": "Apple M3 Pro, 12 cores (6 performance + 6 efficiency)",
         "source": "#1010, teams/01-data-a/jobs/logs/2026-11-29-b5-shard-writer-twice-mac/README.md (mean wall of runs 1 and 2: 114.4 s, 119.0 s; --workers 12, RAYON_NUM_THREADS=1)",
-        "caveats": "the rehearsal's shard stage ran one writer with the tokenizer's own threads, so its 1,725 s is not a per-core time. Per core of 12, about 10.5 busy; not measured on Linux.",
-        "_from_run_for_corpus_v1": {"stage": "shards", "busy_seconds": "shard_parts", "workers": "<stages.shards.workers from its run config>"},
-        "_corpus_v1": "corpus-v1's shards_summary.json records each part's seconds (#823): replace tokens/seconds/cores/machine with from_run set to _from_run_for_corpus_v1, with the run's writer count; the run's vcpus gives the tokenizer threads per writer"
+        "caveats": "per core of 12, about 10.5 busy; not measured on Linux. corpus-v1's shard stage ran one writer on the tokenizer's own threads (12,798.5 s for 3.65B tokens), a per-writer time, not a per-core one, so its rate is not used here (finding 11)."
       }
     ],
     "scenarios": [
-      {"name": "Sample v0 (check: clean and F2 give back the run's own seconds)", "from_run": true},
       {
-        "name": "corpus-v1 (reported)",
-        "raw": 3650000000,
-        "cleaned": 3650000000,
-        "source": "3.65B shard tokens (3.61B train, 37.4M validation), TSAI's message in the Team 1 channel, 30 Nov; shard tokens stand in for raw as for sample v0. Replace with its shards_summary.json"
+        "name": "corpus-v1 (check: clean, MinHash and F2 give back the run's own seconds)",
+        "from_run": true
       },
-      {"name": "Full supply, all 38 packs", "from_supply": true}
+      {
+        "name": "Full supply, all 38 packs",
+        "from_supply": true
+      }
     ],
     "download": {
       "stored_bytes": 11370000000000,
       "source": "#959 draft at 43854e40, dataset_list.csv: stored_bytes of the 35 counted rows with a size; Nemotron-CC synthetic (1,900B tokens, card count) has none",
-      "bandwidths_gbit_s": [1, 10],
+      "bandwidths_gbit_s": [
+        1,
+        10
+      ],
       "_bandwidths": "assumptions, not measured: the node's network bandwidth is not known yet"
     }
   },
-
   "gpu": {
     "_comment": "GPU types and prices per TSAI, 29 Nov: H100 80GB and B200, bf16, on-demand and spot, any public source, with the URL and the date next to each price. Prices are per GPU-hour.",
     "prices": [
@@ -137,7 +141,7 @@
       {
         "gpu": "H100 80GB",
         "on_demand": 4.01,
-        "spot": 2.40,
+        "spot": 2.4,
         "statistic": "average per GPU-hour over 63 providers",
         "url": "https://www.bargo.ai/gpu/h100",
         "page_updated": "2026-11-15",
@@ -146,7 +150,7 @@
       {
         "gpu": "B200",
         "on_demand": 8.28,
-        "spot": 4.80,
+        "spot": 4.8,
         "statistic": "average per GPU-hour over 45 providers",
         "url": "https://www.bargo.ai/gpu/b200",
         "page_updated": "2026-11-15",
