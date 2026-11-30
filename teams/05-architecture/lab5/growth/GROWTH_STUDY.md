@@ -2,7 +2,7 @@
 
 
 
-G5 Design Task 3, 30 November 2026. @UditSinghania. Includes the agreed LR reset/re-warm contribution to #893.
+G5 Design Task 3, 30 November 2026. @udisinghania. Includes the agreed LR reset/re-warm contribution to #893.
 
 
 

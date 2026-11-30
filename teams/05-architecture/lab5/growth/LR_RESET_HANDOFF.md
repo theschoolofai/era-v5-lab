@@ -22,7 +22,7 @@ Re-warm helps one seed and hurts the other. No universal winner or production LR
 - Resume restores LR/stage progress, model/optimizer, loader and RNG. It must not repeat growth conversion or re-warm.
 - Completed Run 2 fixes warmup at 5% for every arm. It supplies no new matched warm/no-warm comparison.
 - Separate evidence still needed for LR policy at later depth/expert stages and target sizes. No hyperparameter transfer or critical-batch conclusion is established.
-- Deepjyoti's different-model control cannot replace this converted-parent control. A smaller router step is a distinct follow-up and retains Muon under TSAI's rule.
+- @deepjyotisaha's different-model control cannot replace this converted-parent control. A smaller router step is a distinct follow-up and retains Muon under TSAI's rule.
 
 Raw source paths and SHA256 are in evidence/lr-reset-v1/audit.json. Existing report reference: #897 RESULTS.md and evidence/kaggle-screen-v1/results/REPORT.md.
 

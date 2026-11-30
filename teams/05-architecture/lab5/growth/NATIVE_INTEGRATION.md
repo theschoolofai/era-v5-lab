@@ -118,7 +118,7 @@ The growth branch does not silently include unmerged optimizer changes. Testing 
 
 
 
-Remaining: promote/test the agreed dependency revisions, freeze real experiment inputs/budgets, add full quality-mode protocol checks and orchestration, coordinate router recovery, and complete target-stage tables from Tanmay's provisional #906 specifications. B3's 5.8% active ratio remains a documented deviation from the brief's 2–3%; its memory/offload numbers are estimates.
+Remaining: promote/test the agreed dependency revisions, freeze real experiment inputs/budgets, add full quality-mode protocol checks and orchestration, coordinate router recovery, and complete target-stage tables from @tanmays369's provisional #906 specifications. B3's 5.8% active ratio remains a documented deviation from the brief's 2–3%; its memory/offload numbers are estimates.
 
 
 ## Dependency reconciliation, 30 November

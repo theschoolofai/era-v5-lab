@@ -101,7 +101,7 @@ need a Git checkout, access to the original D: directory, or GitHub credentials.
    Record source, incremental and cumulative exposure in every result.
 3. Complete quality-mode growth orchestration and the Team 7 lazy-state/DCP path.
    The smoke gate remains intact; these scripts do not bypass it.
-4. Integrate Deepjyoti's routing window once its implementation exists. Persist the
+4. Integrate @deepjyotisaha's routing window once its implementation exists. Persist the
    remaining completed-update count and sampling RNG; leave shared experts active.
 5. Compare candidate depth maps and recovery/LR policies on real matched runs before
    selecting a recipe. The four-step probes do not select one.

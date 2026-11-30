@@ -2,7 +2,7 @@
 
 
 
-Owner: @UditSinghania. Design Task 3 and the agreed LR reset/re-warm slice of #893.
+Owner: @udisinghania. Design Task 3 and the agreed LR reset/re-warm slice of #893.
 
 
 

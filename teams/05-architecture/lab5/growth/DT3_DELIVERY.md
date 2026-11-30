@@ -2,7 +2,7 @@
 
 
 
-Status: 30 November 2026. Owner: @UditSinghania. Scope: Design Task 3 and the agreed LR reset/re-warm slice of #893.
+Status: 30 November 2026. Owner: @udisinghania. Scope: Design Task 3 and the agreed LR reset/re-warm slice of #893.
 
 
 
@@ -226,7 +226,7 @@ Run 2 itself adds twenty verified saved artifacts, not twenty new kill tests. Ei
 
 
 
-Reference source: the brief and the Design 1/2 owner's #906, with locally available revised source at `a92ca081`. Last retrieved review still requested its B3 KV note/table correction. This is a study reference, not production approval.
+Reference source: the Lab 5 brief sets the target bands. The Design 1/2 owner's merged #906 supplies reference geometries in `teams/05-architecture/docs/model_designs_v1.md` and `teams/05-architecture/scripts/model_design_search.py` (merge `8e45f2ab`). Its corrected B3 KV accounting is included. This is a study reference, not production approval.
 
 
 
@@ -258,7 +258,7 @@ For depth, proposed explicit maps are blocked repeats `floor(8*j/L)` or interlea
 
 
 
-**Our DT3 proposal is the one-shared-expert variant**, retained at every MoE stage. The zero-shared endpoint is a DT2 comparison reference, not our intended endpoint. We own these proposed growth paths; they do not require Tanmay to add a shared expert or change #906. The shared variant uses width 768 and needs fresh training-only channel calibration. It is separately counted, not silently substituted for DT2's zero-shared reference. No operation for removing a trained shared expert has been tested. The shared variants have active ratios of approximately **9.27% for A1 and 4.44% for B3**. A1 remains within the brief’s 8–10% band; B3 fails the 2–3% band, as does its zero-shared reference. The B3 path is therefore a worked conditional growth proposal, not a compliant 100B design or production recommendation. Reaching the requested band would require a separately counted architecture revision; it is not established by extrapolating our proxy.
+**Our DT3 proposal is the one-shared-expert variant**, retained at every MoE stage. The zero-shared endpoint is a DT2 comparison reference, not our intended endpoint. We own these proposed growth paths; they do not require @tanmays369 to add a shared expert or change #906. The shared variant uses width 768 and needs fresh training-only channel calibration. It is separately counted, not silently substituted for DT2's zero-shared reference. No operation for removing a trained shared expert has been tested. The shared variants have active ratios of approximately **9.27% for A1 and 4.44% for B3**. A1 remains within the brief’s 8–10% band; B3 fails the 2–3% band, as does its zero-shared reference. The B3 path is therefore a worked conditional growth proposal, not a compliant 100B design or production recommendation. Reaching the requested band would require a separately counted architecture revision; it is not established by extrapolating our proxy.
 
 
 
