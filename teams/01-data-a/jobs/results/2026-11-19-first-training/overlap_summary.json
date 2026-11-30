@@ -662,7 +662,7 @@
     "pandas": "2.3.3",
     "pyarrow": "23.0.1",
     "pygments": "2.21.0",
-    "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39"
+    "platform": "Linux x86_64"
   },
   "outputs": {
     "overlap_matches.csv": {

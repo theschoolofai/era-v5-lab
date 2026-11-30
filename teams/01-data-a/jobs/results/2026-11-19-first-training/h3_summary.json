@@ -210,7 +210,7 @@
     "numpy": "2.4.3",
     "pyarrow": "23.0.1",
     "torch": "2.13.0+cu130",
-    "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39"
+    "platform": "Linux x86_64"
   },
   "outputs": {
     "h3_docs.parquet": {
