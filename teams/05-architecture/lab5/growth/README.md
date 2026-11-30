@@ -46,3 +46,5 @@ Superseded planning/status pages were removed after consolidation into the main 
 `evidence/archived-records.json` preserves 90 auxiliary recovery logs/receipts and unused per-arm routing extracts, including failed attempts, with original paths, byte counts, SHA256 and exact UTF-8 contents. These records are consolidated, not discarded. The eight actual kill proofs, per-stage comparisons, verification/runtime records, all 24 Run 1 result rows/receipts and the routing files used by the plots remain directly accessible.
 
 Verify: `python teams/05-architecture/lab5/growth/read_archived_evidence.py`. Restore original auxiliary paths beneath a new folder: add `--restore-to NEW_DIRECTORY`. This reconstructs text evidence only, not deleted checkpoint tensors.
+
+Historical optimizer/checkpoint dependency probes are separately consolidated in `evidence/dependency-qualification.json` (25 files). Their summary is [GPU_RUNTIME_QUALIFICATION.md](GPU_RUNTIME_QUALIFICATION.md). Verify or restore using the same archive reader with `--bundle dependencies`. The actual trained-stage recovery proofs remain directly accessible.

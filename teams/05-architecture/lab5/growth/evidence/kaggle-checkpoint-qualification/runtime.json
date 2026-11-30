@@ -1,9 +1,0 @@
-{
-  "torch": "2.11.0+cu130",
-  "cuda": "13.0",
-  "devices": [
-    "Tesla T4",
-    "Tesla T4"
-  ],
-  "scope": "Existing Kaggle runtime; tiny public checkpoint tests, not training or multi-rank qualification"
-}

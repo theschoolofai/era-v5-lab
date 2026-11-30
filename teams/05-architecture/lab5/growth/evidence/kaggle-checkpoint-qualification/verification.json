@@ -1,8 +1,0 @@
-{
-  "status": "PASS",
-  "archive_sha256": "e559cfa4cf1d58ba6fed15bdf554530061f3720415c59bd8e2e12f8eacf54a44",
-  "verified_source_files": 221,
-  "source_hash_manifest_matches_original_package": true,
-  "log_hash_verified": true,
-  "scope": "Same-runtime single-process public checkpoint tests; main optimizer, not #919 guard"
-}

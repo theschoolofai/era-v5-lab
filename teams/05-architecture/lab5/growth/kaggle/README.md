@@ -43,5 +43,4 @@ proof remain a dependency. The #893 control is not interchangeable with our
 converted parent: LR comparisons require identical converted weights, optimizer
 policy, data order, batch and exposure.
 
-Completed metrics, conversion receipts and recovery results are pending artifact
-import. Configuration files do not establish a completed experiment.
+Completed Run 1 metrics, conversion receipts and trained recovery results are imported and reported in the main study. The original screening and trained-recovery launchers remain here for reproduction. The obsolete checkpoint/#919 probe launchers were removed; their returned evidence is preserved in `../evidence/dependency-qualification.json`, with scope in `../GPU_RUNTIME_QUALIFICATION.md`.
