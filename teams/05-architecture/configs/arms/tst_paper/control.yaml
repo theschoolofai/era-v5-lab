@@ -1,0 +1,10 @@
+# TST in the paper's form (#1089), the control: dry run 2's arm on T4's test model (6 routed experts, 82.0M total,
+# 44.2M per token; D7, 29 Nov), with dry run 2's 8 unpacked rows of 2,048 (TST with packed rows is not built yet).
+inherit: ../dryrun2.yaml
+intended:
+  arm: tst-paper-control
+  owner: Deepjyoti Saha
+  comparison_final: false
+model:
+  moe:
+    num_experts: 6

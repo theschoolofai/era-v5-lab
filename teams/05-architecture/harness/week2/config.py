@@ -233,6 +233,8 @@ def load_runtime(arm_path, runtime_path=None):
             "compile",
             "steps",
             "max_time_min",
+            "tst_weights",
+            "tst_more_rows",
             "tst",
             "tst_bag",
             "tst_frac",
@@ -540,6 +542,16 @@ def validate(c):
     if o.get("mask_idle_rows") == "exact" and o.get("router_on_muon", True) is not True:
         # The exact mask acts on the routers' Muon rows; a router on AdamW would leave it with nothing to do.
         errors.append("optim.mask_idle_rows exact needs the router on Muon (optim.router_on_muon true)")
+    # TST in the paper's form (#1089): plain bag weights and tst_bag x the rows per TST step; both need run.tst.
+    for key, allowed in (("tst_weights", ("power", "plain")), ("tst_more_rows", (True, False))):
+        value = r.get(key)
+        if value is None:
+            continue
+        if not any(value == a and type(value) is type(a) for a in allowed):
+            errors.append(f"run.{key} must be one of {allowed}")
+        elif not r.get("tst"):
+            errors.append(f"run.{key} set while tst is off would be ignored")
+
     tst = r.get("tst")
     if tst is not None and type(tst) is not bool:
         errors.append("run.tst must be true or false")

@@ -1,0 +1,13 @@
+# TST in the paper's form (#1089; Peng, Gigant, Quesnelle, arXiv 2605.06546): for the first 30% of steps, bags of 4
+# tokens (plain average of the bag's embeddings), each position predicting the next bag with a plain average of the 4
+# targets' losses, and 4 x the rows per step (32 rows: the same bag positions per step as the control's 8 rows of
+# tokens, so about the same compute per step, on 4 x the text). Normal training from step 367 to 1,221.
+inherit: control.yaml
+intended:
+  arm: tst-paper
+run:
+  tst: true
+  tst_bag: 4
+  tst_frac: 0.3
+  tst_weights: plain
+  tst_more_rows: true
