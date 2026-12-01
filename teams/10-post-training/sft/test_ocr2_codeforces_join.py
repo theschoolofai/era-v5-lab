@@ -7,8 +7,10 @@ All test inputs are synthetic placeholders built in tmp_path (zero real problem 
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -36,6 +38,15 @@ module_fixture = pytest.fixture(scope="module")
 
 CF_REV = "fbe3f6e903ee854eec2e69e9d96d0306cde59baf"
 V3_SHA = "db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150"
+# Team 9's decontam tools at #909: the commit the cf-v3 job checks out, and their sha256 there.
+G9_COMMIT = "b9419514d9dbf093cdd324cffa753ba97b99c652"
+G9_TOOL_SHA256 = {
+    "canary_scan.py": "938558979ea5ac284c39ab7b53bb55ebdf386c6b1a9f34957bf9337e2f703fd1",
+    "decontam_check.py": "fd5b31e40f2c7eac946a579f61b00889b4890ae0b248b690f412f4a3fa7fa818",
+    "fpset.py": "7ec570007152b3bba636987467e63316787a9cd70f484125451d00757e771766",
+    "lab_canary.py": "373536a777c9f16367cf6affcc2cc6243755ac23e75850a2624eadf65918ea09",
+    "normalize.py": "570dcb820ac2ae6c667b1abc5ea1d781a6795aa42a7735aa94377e756d7d70e9",
+}
 CF_SCHEMA = pa.schema([
     ("id", pa.string()),
     ("description", pa.string()),
@@ -342,10 +353,28 @@ def test_committed_cf_v3_amendment_manifest_and_policy_are_consistent():
     assert policy["sources"]["open-r1/codeforces"]["training_approved"] is True
     assert policy["sources"]["open-r1/codeforces"]["require_protected_splits_indexed"] is True
 
-    # If Team 9's fingerprints/v3 (#909) is present in this checkout, verify exact set_sha256 and tool hashes match
+    # The tool files are pinned at G9_COMMIT (run_ocr2.py refuses any other), so this checkout's newer files do
+    # not count: Team 9 keeps changing them.
+    assert manifest["screening"]["g9_commit"] == G9_COMMIT
+    assert manifest["screening"]["tool_sha256"] == G9_TOOL_SHA256
+
+    # If Team 9's fingerprints/v3 (#909) is present in this checkout, verify exact set_sha256 (v3 is frozen)
     v3_manifest = TEAMS / "09-evaluation" / "fingerprints" / "v3" / "MANIFEST.json"
     if v3_manifest.is_file():
         v3_meta = json.loads(v3_manifest.read_text(encoding="utf-8"))
         assert v3_meta["set_sha256"] == V3_SHA
-        tool_hashes = decontam_run.tool_info(TEAMS / "09-evaluation" / "decontam")["files"]
-        assert manifest["screening"]["tool_sha256"] == tool_hashes
+
+
+def test_the_pinned_tool_hashes_are_those_of_team_9_at_the_pinned_commit():
+    def at_commit(name):
+        return subprocess.run(["git", "-C", str(HERE), "show", f"{G9_COMMIT}:teams/09-evaluation/decontam/{name}"],
+                              capture_output=True, timeout=60)
+
+    try:
+        shown = {name: at_commit(name) for name in decontam_run.TOOL_FILES}
+    except (OSError, subprocess.TimeoutExpired) as e:
+        pytest.skip(f"git cannot be run here: {e}")
+    if all(p.returncode != 0 for p in shown.values()):
+        pytest.skip(f"commit {G9_COMMIT[:8]} cannot be read here (no git history)")
+    assert all(p.returncode == 0 for p in shown.values()), {n: p.stderr for n, p in shown.items() if p.returncode}
+    assert {n: hashlib.sha256(p.stdout).hexdigest() for n, p in shown.items()} == G9_TOOL_SHA256
