@@ -64,7 +64,10 @@ Max time:        About 15 GPU h: 20,004,864 tokens / 2,914 tokens/s = about 1.9 
                  session with --arms <remaining> (the script always re-runs the base first, so that session costs
                  one base run more; both sessions' files are kept).
 Measures:        heldout_v1 bits per byte on the stored NFC bytes at steps 814, 1,628, 2,442 for every arm;
-                 median tokens/s over the last 90% of steps; peak GPU memory (the trainer's gpu_peak_gb);
+                 median tokens/s over the last 90% of steps; peak GPU memory (the trainer's gpu_peak_gb); for
+                 mtp_shared, tokens/s and peak GB include the trainer's second full-width head pass (its MTP
+                 branch scores the 131,072-wide head over every position again and ignores run.head_chunk), so
+                 most of that arm's cost is the second head pass, not the 1.28M-parameter block;
                  parameters from params.md; idle time per GPU: screen.json's wall_seconds against the started and
                  finished lines of the console log (an arm's run time is its finish minus its start), idle =
                  wall minus the sum of that GPU's arm times; reported per GPU.
@@ -82,8 +85,8 @@ Outputs:         screen.md (table, provenance, exact commands), screen.json, per
                  metrics.jsonl and manifest.json, table.log, the pre-flight smoke's base.log and table.log; under
                  teams/04-ke2/jobs/evidence/2026-12-02-arch-arms-screen/ (screen/ and preflight/); under 5 MB.
 Test log:        On this branch (1 Dec):
-                 python -m pytest teams/05-architecture/tests/test_week2_arch_arms.py -q  30 passed, 8 subtests
-                 python -m pytest teams/04-ke2/tests/test_arch_screen.py -q               4 passed
+                 python -m pytest teams/05-architecture/tests/test_week2_arch_arms.py -q  32 passed, 11 subtests
+                 python -m pytest teams/04-ke2/tests/test_arch_screen.py -q               5 passed
                  python -m pytest teams/04-ke2/tests/test_units.py -q                     17 passed, 1 skipped
                  python teams/05-architecture/harness/sizing.py --check                   t1, t2, t3, dryrun2 OK
                  screen_arch.py --dry-run: 8 commands, 8 runtime files, no training. Not a speed or quality result.
