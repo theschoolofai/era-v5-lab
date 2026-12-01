@@ -48,7 +48,9 @@ Measured on `tanmays369`, Apple M1 Pro, 30 Nov 2026:
 - **`--self-test`: 16 arithmetic answers recomputed independently of the row data, all match.** The
   expected answer in each row is cross-checked against an expression evaluated in the test, so a typo in a
   row fails the test rather than shipping.
-- **`--check-f2`: 29 rows checked, 0 flagged, `set_sha256 3f14c40a…` (v3).** No prompt in either set
+- **`--check-f2`: 29 rows checked, 0 flagged, `set_sha256 db85c9a0…` (the shipped v3, 35 sets).** The
+  figure was `3f14c40a…` when measured on 30 Nov against the then 32-set v3; the command was re-run on
+  1 Dec after #909 merged and prints `db85c9a0`, which is what a reader will now see. No prompt in either set
   shares a 13-word run with any fingerprinted benchmark, so nothing here leaks a benchmark item into an
   evaluation set.
 - **`--write`** is deterministic: the rows are literal data, not model output at run time.
