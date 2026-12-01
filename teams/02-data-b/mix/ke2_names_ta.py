@@ -5,6 +5,7 @@ Standard library only (Python 3.10+). Run from the folder that holds this script
   python ke2_names_ta.py                       # query Wikidata (QLever copy), save the raw answers, build the list
   python ke2_names_ta.py --endpoint wdqs       # use query.wikidata.org instead (about 30 min at 1 query a minute)
   python ke2_names_ta.py --raw ke2_names_ta_raw.tsv   # rebuild exactly from the saved raw answers
+                                                      # (and ke2_names_ta_meta.tsv; fetched once if it is missing)
 
 Inputs next to the script:
   ke2_names_ta_review.csv   the reader's decisions (keep / replace / variant) for 120 flagged pairs
@@ -12,9 +13,23 @@ Inputs next to the script:
 
 Outputs (in --out, default this folder):
   ke2_names_ta_raw.tsv      every Wikidata answer used (pool, qid, Tamil label, English label, sitelinks)
+  ke2_names_ta_meta.tsv     for the sampled names only: English description, P31 classes, and membership of the
+                            place and built-structure classes (qid, kind, value), used by the screens below
   ke2_names_ta_v1.csv       the list: two rows per name (Taml + Latn), linked by id
   ke2_names_ta_v1.json      counts, filters, sha256 of the csv and of the raw file, the queries
   ke2_names_ta_read100.csv  100 random pairs of the final list for a reader check (seed 2)
+  ke2_names_ta_dropped.csv  every name taken out after sampling: id, type, reason (no name, no description)
+
+Screens after sampling (review of #1086 by TSAI and Team 4; the gaps are not refilled, so the 100-pair check
+stays a sample of the list):
+  person   dropped if the English Wikidata description has a crime or victim word (CRIME_WORDS, Team 1's list from
+           #972/#1013 plus a few more), if it is in CRIME_QIDS (named by the reviewers), or if the item has
+           0 sitelinks (no Wikipedia article in any language: little public record, so left out as personal data).
+  place    kept only if Wikidata files it (P31/P279*) under a human settlement, an administrative territorial
+           entity, a country or a geographical feature (or has P31 region / human-geographic territorial entity),
+           and not under built structure (Q811979: temples, mosques, churches, hotels, statues, dams, roads,
+           towers ...), the other NOT_PLACE classes, or P31 park / archaeological site. An item with no P31 at all
+           is dropped: Wikidata does not say what it is (most are villages, some are schools or temples).
 """
 import argparse, csv, difflib, hashlib, json, os, random, re, sys, time, unicodedata, urllib.parse, urllib.request
 
@@ -49,9 +64,26 @@ DROP = {  # checked by hand in v1: not a name, or a wrong English label on Wikid
     "Q913399": "English label wrong ('Kudanthaiyan' for Kumbakonam)", "Q2837501": "English label wrong (AIMIM)",
     "Q7445882": "English label is not a clean name",
 }
-TA_OK = re.compile(r"^[஀-௿ .\-'’]+$")
+TA_OK = re.compile(r"^[஀-௿ .\-'’\u200c\u200d]+$")  # ZWNJ/ZWJ allowed (none occur in the 29 Nov answers)
 LATN_OK = re.compile(r"^[A-Za-zÀ-ɏḀ-ỿ .,\-'’&–]+$")
-ZW = re.compile("[​-‍⁠﻿]")
+ZW = re.compile("[\u200b\u2060\ufeff]")  # zero-width space, word joiner, BOM: dropped (ZWNJ/ZWJ are kept)
+
+# --- screens after sampling (see the module doc) ---
+CRIME_WORDS = ("terrorist", "gangster", "mobster", "mafia", "murderer", "killer", "assassin", "rapist", "convicted",
+               "criminal", "victim", "drug lord", "drug trafficker", "drug kingpin", "thief", "sex offender",
+               "murdered", "raped", "kidnapped", "smuggler", "poacher", "bandit", "dacoit", "sati")
+CRIME_RE = re.compile(r"\b(?:thie(?:f|ves)|" + "|".join(r"\s+".join(map(re.escape, w.split()))
+                                                       for w in CRIME_WORDS if w != "thief") + r")s?\b", re.IGNORECASE)
+CRIME_QIDS = {  # named in the #1086 review; their English description does not say it
+    "Q3418354", "Q7237265", "Q6437352", "Q1285597", "Q7246473"}
+PLACE_CLASSES = {"Q486972": "human settlement", "Q56061": "administrative territorial entity", "Q6256": "country",
+                 "Q618123": "geographical feature"}
+NOT_PLACE = {"Q811979": "built structure", "Q1492823": "ecclesiastical district", "Q132241": "festival",
+             "Q38829": "breed", "Q5": "human"}
+META_CLASSES = {**PLACE_CLASSES, **NOT_PLACE}
+# direct P31 values (no subclass walk, from the saved meta file) that also count as a place, or not
+PLACE_P31 = {"Q82794": "region", "Q15642541": "human-geographic territorial entity"}
+NOT_PLACE_P31 = {"Q22698": "park", "Q839954": "archaeological site"}
 
 
 class Follow308(urllib.request.HTTPRedirectHandler):
@@ -110,6 +142,86 @@ def fetch(raw_path, endpoint):
             for qid, ta, en, sl in rows:
                 f.write("\t".join([pool, typ, qid, ta.replace("\t", " ").replace("\n", " "),
                                    en.replace("\t", " ").replace("\n", " "), sl]) + "\n")
+
+
+def sparql_post(q, endpoint):
+    data = urllib.parse.urlencode({"query": PREFIX + "PREFIX schema: <http://schema.org/> " + q}).encode()
+    req = urllib.request.Request(ENDPOINTS[endpoint], data=data, headers={
+        "User-Agent": UA, "Accept": "text/tab-separated-values", "Content-Type": "application/x-www-form-urlencoded"})
+    for attempt in range(4):
+        try:
+            with OPENER.open(req, timeout=180) as r:
+                return [line.split("\t") for line in r.read().decode("utf-8").splitlines()[1:]]
+        except Exception as e:  # noqa: BLE001
+            print(f"  retry {attempt + 1}: {e}", file=sys.stderr)
+            time.sleep(65 if "429" in str(e) else 10 * (attempt + 1))
+    raise SystemExit("Wikidata query failed: " + q[:200])
+
+
+def qid_of(cell):
+    return cell.rsplit("/", 1)[-1].rstrip(">")
+
+
+def fetch_meta(qids, meta_path, endpoint, batch=400):
+    """English description, P31 classes (with English labels) and class membership for the given items."""
+    rows, qids = [], sorted(qids, key=lambda q: int(q[1:]))
+    for i in range(0, len(qids), batch):
+        vals = "VALUES ?x { " + " ".join("wd:" + q for q in qids[i:i + batch]) + " }"
+        for f in sparql_post(f'SELECT ?x ?d WHERE {{ {vals} ?x schema:description ?d. FILTER(lang(?d)="en") }}', endpoint):
+            if len(f) == 2:
+                rows.append((qid_of(f[0]), "desc", tsv_literal(f[1])))
+        for f in sparql_post(f'SELECT ?x ?c ?l WHERE {{ {vals} ?x wdt:P31 ?c. OPTIONAL {{ ?c rdfs:label ?l. '
+                             f'FILTER(lang(?l)="en") }} }}', endpoint):
+            if len(f) == 3:
+                rows.append((qid_of(f[0]), "p31", qid_of(f[1]) + " " + (tsv_literal(f[2]) if f[2] else "")))
+        for c in META_CLASSES:
+            for f in sparql_post(f"SELECT DISTINCT ?x WHERE {{ {vals} ?x wdt:P31/wdt:P279* wd:{c}. }}", endpoint):
+                rows.append((qid_of(f[0]), "in", c))
+        print(f"meta {min(i + batch, len(qids))}/{len(qids)}", file=sys.stderr)
+    rows.sort()
+    with open(meta_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("qid\tkind\tvalue\n")
+        for q, k, v in rows:
+            f.write(f"{q}\t{k}\t{' '.join(v.split())}\n")
+
+
+def load_meta(meta_path):
+    meta = {}
+    with open(meta_path, encoding="utf-8") as f:
+        next(f)
+        for line in f:
+            q, k, v = line.rstrip("\n").split("\t")
+            m = meta.setdefault(q, {"desc": "", "p31": [], "in": set()})
+            if k == "desc":
+                m["desc"] = v
+            elif k == "p31":
+                m["p31"].append(v)
+            else:
+                m["in"].add(v)
+    return meta
+
+
+def screen(it, m):
+    """The reason to take a sampled name out, or None (see the module doc)."""
+    if it["type"] == "person":
+        if it["qid"] in CRIME_QIDS or CRIME_RE.search(m.get("desc", "")):
+            return "person: crime or victim"
+        if it["sl"] == 0:
+            return "person: 0 sitelinks"
+    if it["type"] == "place":
+        cls = m.get("in", set())
+        p31 = {v.split(" ", 1)[0] for v in m.get("p31", [])}
+        bad = sorted(c for c in cls if c in NOT_PLACE)
+        if bad:
+            return "not a place: " + NOT_PLACE[bad[0]]
+        bad = sorted(c for c in p31 if c in NOT_PLACE_P31)
+        if bad:
+            return "not a place: " + NOT_PLACE_P31[bad[0]]
+        if not p31:
+            return "not a place: no class on Wikidata (P31 missing)"
+        if not (cls & set(PLACE_CLASSES) or p31 & set(PLACE_P31)):
+            return "not a place: not a settlement, territory or geographical feature"
+    return None
 
 
 # --- rough Tamil -> Latin, used only to test that each Latin word spells the matching Tamil word ---
@@ -178,7 +290,7 @@ def md5key(qid):
     return hashlib.md5(qid.encode()).hexdigest()
 
 
-def build(raw_path, review_path, out, read_path=None):
+def build(raw_path, review_path, out, read_path=None, meta_path=None, endpoint="qlever"):
     items = {}  # qid -> dict
     pools_seen = {}
     with open(raw_path, encoding="utf-8") as f:
@@ -242,11 +354,31 @@ def build(raw_path, review_path, out, read_path=None):
     if read_path and os.path.exists(read_path):
         with open(read_path, encoding="utf-8-sig") as f:
             read_diff = {r["id"] for r in csv.DictReader(f) if r["verdict"].strip().lower() == "diff"}
-    if read_diff:
-        drops["reader marked different (100-pair check)"] = len(read_diff)
-        final = [it for it in final if it["qid"] not in read_diff]
-        for it in [s for s in sample if s["qid"] in read_diff]:
+    # screens after sampling; nothing is refilled
+    meta_path = meta_path or os.path.join(out, "ke2_names_ta_meta.tsv")
+    if not os.path.exists(meta_path):
+        fetch_meta([it["qid"] for it in final], meta_path, endpoint)
+    meta = load_meta(meta_path)
+    out_log, kept_final = [], []
+    for it in final:
+        why = "reader marked different (100-pair check)" if it["qid"] in read_diff else screen(it, meta.get(it["qid"], {}))
+        if why:
+            out_log.append((it["qid"], it["type"], why))
+            drops[why] = drops.get(why, 0) + 1
             per[it["type"]] -= 1
+        else:
+            kept_final.append(it)
+    final = kept_final
+    with open(os.path.join(out, "ke2_names_ta_dropped.csv"), "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["id", "type", "reason"])
+        w.writerows(sorted(out_log, key=lambda r: (r[2], int(r[0][1:]))))
+    place_class = {}  # for the summary: which place classes the kept places fall under
+    for it in final:
+        if it["type"] == "place":
+            for c in sorted(meta.get(it["qid"], {}).get("in", set()) & set(PLACE_CLASSES)):
+                place_class[PLACE_CLASSES[c]] = place_class.get(PLACE_CLASSES[c], 0) + 1
+                break
 
     csv_path = os.path.join(out, "ke2_names_ta_v1.csv")
     with open(csv_path, "w", encoding="utf-8", newline="") as f:
@@ -270,7 +402,9 @@ def build(raw_path, review_path, out, read_path=None):
         rows=nrows, names=len(final), per_type=per, variants=sum(len(i["variants"]) for i in final),
         reader_replaced=sum(1 for i in final if i["src"] == "wikidata+reader"),
         pool_rows=pools_seen, distinct_items=len(items), dropped=drops, quota=QUOTA,
-        csv_sha256=sha(csv_path), raw_sha256=sha(raw_path),
+        kept_place_first_class=place_class, crime_words=CRIME_WORDS, crime_qids=sorted(CRIME_QIDS),
+        place_classes=PLACE_CLASSES, not_place_classes=NOT_PLACE,
+        csv_sha256=sha(csv_path), raw_sha256=sha(raw_path), meta_sha256=sha(meta_path),
         endpoint_note="raw answers from QLever's Wikidata copy unless --endpoint wdqs was used",
         queries={p: f"SELECT ?x ?ta ?en ?sl WHERE {{ {w} {LBL} }}" for p, t, w in POOLS},
     )
@@ -287,14 +421,17 @@ def main():
     ap.add_argument("--review", default=os.path.join(here, "ke2_names_ta_review.csv"))
     ap.add_argument("--read", default=os.path.join(here, "ke2_names_ta_read100_verdicts.csv"),
                     help="the reader's same/diff verdicts on the 100-pair sample")
+    ap.add_argument("--meta", help="saved ke2_names_ta_meta.tsv (default: in --out; fetched if missing)")
     ap.add_argument("--out", default=here)
     ap.add_argument("--endpoint", choices=sorted(ENDPOINTS), default="qlever")
     a = ap.parse_args()
+    t0 = time.time()
     raw = a.raw
     if not raw:
         raw = os.path.join(a.out, "ke2_names_ta_raw.tsv")
         fetch(raw, a.endpoint)
-    build(raw, a.review, a.out, a.read)
+    build(raw, a.review, a.out, a.read, a.meta, a.endpoint)
+    print(f"done in {time.time() - t0:.1f} s", file=sys.stderr)
 
 
 if __name__ == "__main__":

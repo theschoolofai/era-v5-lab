@@ -1,10 +1,10 @@
 {
- "rows": 9793,
- "names": 4894,
+ "rows": 9023,
+ "names": 4509,
  "per_type": {
-  "person": 2199,
+  "person": 2160,
   "org": 498,
-  "place": 2197
+  "place": 1851
  },
  "variants": 5,
  "reader_replaced": 32,
@@ -44,15 +44,76 @@
   "translated or different words (word count)": 11834,
   "Tamil label not clean Tamil script": 1359,
   "dropped by hand": 15,
-  "reader marked different (100-pair check)": 4
+  "person: crime or victim": 5,
+  "reader marked different (100-pair check)": 4,
+  "person: 0 sitelinks": 34,
+  "not a place: built structure": 121,
+  "not a place: archaeological site": 3,
+  "not a place: festival": 1,
+  "not a place: park": 9,
+  "not a place: not a settlement, territory or geographical feature": 7,
+  "not a place: breed": 1,
+  "not a place: no class on Wikidata (P31 missing)": 204
  },
  "quota": {
   "person": 2200,
   "place": 2200,
   "org": 600
  },
- "csv_sha256": "e7c0d1a4f5a4773019a24071c1253b836509ccf4ea47b53d74a53f5265cd10a4",
+ "kept_place_first_class": {
+  "human settlement": 1720,
+  "geographical feature": 72,
+  "administrative territorial entity": 52
+ },
+ "crime_words": [
+  "terrorist",
+  "gangster",
+  "mobster",
+  "mafia",
+  "murderer",
+  "killer",
+  "assassin",
+  "rapist",
+  "convicted",
+  "criminal",
+  "victim",
+  "drug lord",
+  "drug trafficker",
+  "drug kingpin",
+  "thief",
+  "sex offender",
+  "murdered",
+  "raped",
+  "kidnapped",
+  "smuggler",
+  "poacher",
+  "bandit",
+  "dacoit",
+  "sati"
+ ],
+ "crime_qids": [
+  "Q1285597",
+  "Q3418354",
+  "Q6437352",
+  "Q7237265",
+  "Q7246473"
+ ],
+ "place_classes": {
+  "Q486972": "human settlement",
+  "Q56061": "administrative territorial entity",
+  "Q6256": "country",
+  "Q618123": "geographical feature"
+ },
+ "not_place_classes": {
+  "Q811979": "built structure",
+  "Q1492823": "ecclesiastical district",
+  "Q132241": "festival",
+  "Q38829": "breed",
+  "Q5": "human"
+ },
+ "csv_sha256": "81e4a2f91de8508430d3159c4e6b5521678945b5572e3606b140ac78e2cdba97",
  "raw_sha256": "94391c4780e33e46840cb88ce3955b6efd7264b857f9e7ff57f3a9fab75c9422",
+ "meta_sha256": "f0cee9ee9cfe6bee46bd462a8a3585b60f53eca815ab1ecf7407120097d6a959",
  "endpoint_note": "raw answers from QLever's Wikidata copy unless --endpoint wdqs was used",
  "queries": {
   "per_ta": "SELECT ?x ?ta ?en ?sl WHERE { ?x wdt:P31 wd:Q5. { ?x wdt:P1412 wd:Q5885 } UNION { ?x wdt:P103 wd:Q5885 } ?x rdfs:label ?ta. FILTER(lang(?ta)=\"ta\") ?x rdfs:label ?en. FILTER(lang(?en)=\"en\") ?x wikibase:sitelinks ?sl. }",
