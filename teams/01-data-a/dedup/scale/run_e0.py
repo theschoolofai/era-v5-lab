@@ -3,7 +3,8 @@
   python3 -I run_e0.py <tree> <config json, relative to tree> <log dir>
 
 Writes <log dir>/stdout.txt (each line with seconds since start), <log dir>/memory.csv (t, rss_mb, uss_mb,
-children_rss_mb: uss_mb is the main process physical footprint (its own memory), rss also counts file-backed pages; children_rss_mb is the workers total footprint) and
+children_rss_mb: uss_mb is the main process's owned memory (footprint.read: the physical footprint on macOS, RssAnon on
+Linux), rss also counts file-backed pages; children_rss_mb is the workers' owned memory, summed) and
 <log dir>/e0_summary.json: peaks overall and per stage, the stage boundaries taken from overlap_summary.json's
 stage_seconds.
 """
@@ -27,11 +28,11 @@ rows, done = [], threading.Event()
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import footprint  # macOS proc_pid_rusage: resident size and physical footprint (private memory)
+import footprint  # resident size and owned memory: macOS proc_pid_rusage, Linux /proc/<pid>/status
 
 
 def sample():
-    # "uss_mb" is the main process's physical footprint: its own memory, without clean file-backed pages.
+    # "uss_mb" is the main process's owned memory (footprint.read), without clean file-backed pages.
     # psutil's USS is denied on macOS, so it is not used (1 Dec, first runs).
     p = psutil.Process(proc.pid)
     while not done.is_set():

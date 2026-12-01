@@ -19,8 +19,9 @@ it. The design at the end is a proposal for Team 1 and TSAI.
   `max_bucket` 2000), 8 workers (`dedup/scale/e0_f*.json`).
 - **Memory, two measures:**
   - **RSS** counts clean file-backed pages, such as signature or code-token files read through memory maps.
-  - **Owned memory** is the physical footprint (macOS `proc_pid_rusage`, `dedup/scale/footprint.py`), which leaves
-    those pages out. A test checks the difference: reading a memory-mapped file raises RSS but not the footprint.
+  - **Owned memory** leaves those pages out. `dedup/scale/footprint.py` reads it as the physical footprint on macOS
+    (`proc_pid_rusage`), which is what these runs used, and as `RssAnon` on Linux (`/proc/<pid>/status`). A test
+    checks the difference: reading a memory-mapped file raises RSS but not owned memory.
 - **Hardware:** a MacBook Air (10 cores, 16 GiB), CPU only.
 
 ## Results
@@ -126,7 +127,9 @@ sample, so pairs scale as 1/s² ≈ 1.6M–3.8M.
   (`RssAnon`/`RssFile`) or a stage-aligned sampler.
 - Band shapes on corpus-v1's own signatures (4.1M documents).
 - Recall against exact all-pairs Jaccard (the reference here is 32×4's verified pairs).
-- The footprint sampler is macOS-only. On Linux, `/proc/<pid>/status` gives the same split.
+- The memory figures on Linux. [`dedup/scale/README_linux.md`](../dedup/scale/README_linux.md) gives the rerun of E0
+  and E1/E3 on this input. The rules-stage question needs corpus-v1's 242K code candidates (this input has 28K), so it
+  needs a run on corpus-v1's cleaned documents.
 
 ## Reproduce
 
@@ -145,4 +148,4 @@ python3 -B -m pytest teams/01-data-a/dedup/tests/test_scale_experiments.py -q
 ```
 
 `<out json>` goes in a folder outside the repository: E1/E3 mode `main` saves its candidate pairs next to it, as
-`e1_main.keys.npy`.
+`e1_main.keys.npy`. On Linux, follow [`dedup/scale/README_linux.md`](../dedup/scale/README_linux.md).

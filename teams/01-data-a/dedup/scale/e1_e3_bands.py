@@ -14,9 +14,9 @@ spill   option 3: for each band, one stream of the signature files writes (key, 
         range; each file is then sorted in memory and its buckets found. Memory is about 16 B x eligible / P; disk is
         16 B x eligible per band.
 All three keep main's bucket rules (pairs inside a bucket, star edges above max_bucket) and return int64 a*N+b keys.
-The result records the time, the peak physical footprint of this process above its level before the stage (macOS
-proc_pid_rusage, sampled every 0.05 s), the candidate pairs, and whether they equal main's (mode main saves them
-next to the output as e1_main.keys.npy).
+The result records the time, the peak owned memory of this process above its level before the stage (footprint.read:
+the physical footprint on macOS, RssAnon on Linux; sampled every 0.05 s), the candidate pairs, and whether they equal
+main's (mode main saves them next to the output as e1_main.keys.npy).
 """
 import json
 import os

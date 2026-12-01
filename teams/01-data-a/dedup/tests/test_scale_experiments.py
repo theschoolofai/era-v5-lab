@@ -2,7 +2,8 @@
 
 - E1 (key ranges) and E3 (spill to disk) must give exactly minhash_overlap.band_pairs' candidate pairs, on made-up
   signatures with planted exact and near copies and one bucket above max_bucket (star edges), for two band shapes.
-- footprint.read (macOS) must count private memory and not the pages of a memory-mapped file that was read.
+- footprint.read (macOS and Linux) must count private memory and not the pages of a memory-mapped file that was read;
+  its Linux parser must read VmRSS and RssAnon, and raise OSError for an exited process.
 
   python3 -B -m pytest dedup/tests/test_scale_experiments.py
 """
@@ -60,7 +61,16 @@ def test_ranges_and_spill_give_band_pairs_exactly(tmp_path, bands, rows):
         assert st["disk_bytes_written"] == 16 * int(eligible.sum()) * bands
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="footprint.read uses macOS proc_pid_rusage")
+def test_footprint_parses_linux_status():
+    import footprint
+    status = "Name:\tpython3\nVmPeak:\t  900000 kB\nVmRSS:\t  300000 kB\nRssAnon:\t  250000 kB\nRssFile:\t   49000 kB\n"
+    assert footprint.parse_status(status) == (300000 * 1024, 250000 * 1024)
+    with pytest.raises(OSError):  # an exited (zombie) process has no VmRSS or RssAnon line
+        footprint.parse_status("Name:\tpython3\nState:\tZ (zombie)\n")
+
+
+@pytest.mark.skipif(sys.platform != "darwin" and not sys.platform.startswith("linux"),
+                    reason="footprint.read supports macOS (proc_pid_rusage) and Linux (/proc/<pid>/status)")
 def test_footprint_counts_private_memory_not_mapped_file_pages(tmp_path):
     import os
     import footprint
