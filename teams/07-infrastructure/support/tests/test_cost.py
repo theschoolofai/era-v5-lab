@@ -48,8 +48,10 @@ def test_signal_lead_check(tmp_path, capsys):
         emit("checkpoint.committed", step=30, bytes=1 * 2**30, stall_s=0.1, commit_latency_s=250.0)
     finally:
         del os.environ["V5_EVENTS_DIR"]
-    assert sl.main(["--events", str(ev), "--lead-s", "300"]) == 1          # 232 s > 210 s
+    with pytest.raises(SystemExit):                                         # --before-save-s is required
+        sl.main(["--events", str(ev), "--lead-s", "300"])
+    assert sl.main(["--events", str(ev), "--lead-s", "300", "--before-save-s", "0"]) == 1   # 232 s > 210 s
     out = capsys.readouterr().out
     assert out.startswith("FAIL signal lead: need 232.0 s of 300 s") and "step 20" in out
-    assert sl.main(["--events", str(ev), "--lead-s", "400"]) == 0          # 232 s <= 280 s
-    assert sl.main(["--events", str(tmp_path / "none"), "--lead-s", "300"]) == 2
+    assert sl.main(["--events", str(ev), "--lead-s", "400", "--before-save-s", "0"]) == 0   # 232 s <= 280 s
+    assert sl.main(["--events", str(tmp_path / "none"), "--lead-s", "300", "--before-save-s", "0"]) == 2

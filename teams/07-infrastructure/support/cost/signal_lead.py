@@ -8,14 +8,17 @@ save time of the LARGEST committed checkpoint, adds the upload delay and the tim
 fails above `--max-share` (default 0.7) of the lead, leaving 30% for a slow day.
 
     # from a run's events (V5_EVENTS_DIR): commit_latency_s of the largest checkpoint.committed
-    python support/cost/signal_lead.py --events <events dir> --sbatch slurm/mainrun.sbatch
+    python support/cost/signal_lead.py --events <events dir> --before-save-s 51.5 --sbatch slurm/mainrun.sbatch
     # or numbers measured elsewhere (support/tools/bench_save.py, a dry run)
     python support/cost/signal_lead.py --save-s 95 --upload-delay-s 30 --before-save-s 52 --lead-s 300
 
 commit_latency_s runs from the start of the background upload to the commit (write, upload, verify, manifest,
 latest.json). The save stall before it (stall_s) is added too. --before-save-s is what runs after the warning but
 before the save starts: the rest of the step and, if one is due, the evaluation (6.1 s + 45.4 s in dry run 2).
-Exit 0 pass, 1 fail, 2 no input.
+Exit 0 pass, 1 fail, 2 no input. --before-save-s is required (Suresh, review of #1162).
+
+A PASS is evidence only for the checkpoint size it measured: rerun on the main run's first full-size save
+(runbook section 14, main-run checklist).
 """
 import argparse
 import json
@@ -60,7 +63,8 @@ def main(argv=None) -> int:
     lead.add_argument("--sbatch", help="read the lead from the script's '#SBATCH --signal=...@N' line")
     lead.add_argument("--lead-s", type=float)
     ap.add_argument("--upload-delay-s", type=float, default=0.0, help="extra upload time not in the measurement")
-    ap.add_argument("--before-save-s", type=float, default=0.0, help="rest of the step + a due evaluation")
+    ap.add_argument("--before-save-s", type=float, required=True,
+                    help="rest of the step + a due evaluation (required: leaving it out made the check easier to pass)")
     ap.add_argument("--max-share", type=float, default=0.7)
     a = ap.parse_args(argv)
     try:

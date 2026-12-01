@@ -191,7 +191,8 @@ python support/cost/signal_lead.py --events <run events dir> --before-save-s 51.
 ```
 
 Dry run 2's numbers today: `--save-s 1.43 --before-save-s 51.5` (step 6.1 s + evaluation 45.4 s) gives
-**PASS, 52.9 s of 300 s (18%)**. The 1.43 s does not include the commit (not measured, section 1). Run it again
+**PASS, 52.9 s of 300 s (18%)**. This is not evidence for the main run (2 GiB, no commit time): the rerun on the
+first full-size save is a main-run checklist line (`runbook.md` section 14). `--before-save-s` is required. The 1.43 s does not include the commit (not measured, section 1). Run it again
 on the first full-size save of the main run, and before each change of model size. A save still uploading when the
 warning comes adds one more commit time, so the interval rule (interval at least 1.2 x the save pipeline,
 `checkpoint_interval.md`) is still needed.
