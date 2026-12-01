@@ -17,12 +17,19 @@ from ckpt.store import open_store  # noqa: E402
 from ckpt.supervisor import EXIT_FATAL, Supervisor, last_complete, main, meaning  # noqa: E402
 
 # The child reads its attempt number and exits with line <attempt> of the plan file.
-# "kill" = wait to be killed (the test sends SIGKILL), "sleep" = sleep until a signal arrives.
+# "kill" = wait to be killed (the test sends SIGKILL), "sleep" = sleep until a signal arrives,
+# "hang" = write the step watchdog's exit note (cause hang_watchdog, as common/reasons.py names it) and exit 75.
 CHILD = r"""
-import os, signal, sys, time
+import json, os, signal, sys, time
 plan = open(sys.argv[1]).read().split()
 step = plan[int(os.environ["V5_RESTART_COUNT"])]
 open(sys.argv[2], "a").write(os.environ["V5_RESTART_COUNT"] + "\n")
+if step == "hang":
+    d = os.path.join(os.environ["V5_RUNS_DIR"], os.environ["RUN_ID"])
+    os.makedirs(d, exist_ok=True)
+    json.dump({"time": time.time(), "code": 75, "cause": "hang_watchdog", "step": 60, "detail": "test"},
+              open(os.path.join(d, "exit-local-0-r0.json"), "w"))
+    sys.exit(75)
 if step in ("kill", "sleep"):
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(75))
     time.sleep(60)
@@ -141,6 +148,54 @@ def test_restart_reports_last_complete_checkpoint(child, tmp_path):
     assert sup(child(75, 0), tmp_path, run_url=run_url).run() == 0
     row = log_rows(tmp_path)[0]
     assert row["pointer_step"] == 125 and row["pointer"]["path"] == "main/step_125-e1"
+
+
+@pytest.fixture
+def notes(tmp_path, monkeypatch):
+    """Exit notes go to tmp_path/runs/<RUN_ID>/, as under a job (common/reasons.py)."""
+    monkeypatch.setenv("V5_RUNS_DIR", str(tmp_path / "runs"))
+    monkeypatch.setenv("RUN_ID", "r1")
+    monkeypatch.delenv("SLURM_JOB_ID", raising=False)
+    monkeypatch.delenv("SLURM_RESTART_COUNT", raising=False)
+
+
+def test_hang_loop_holds(child, tmp_path, notes):
+    # three hangs in a row and latest.json never moves: the third is not retried
+    run_url = commit(tmp_path / "store", "r1", 50)
+    assert sup(child("hang", "hang", "hang", 0), tmp_path, run_url=run_url, hang_n=3).run() == EXIT_FATAL
+    assert attempts(tmp_path) == [0, 1, 2]
+    rows = log_rows(tmp_path)
+    assert [r.get("cause") for r in rows] == ["hang_watchdog"] * 3
+    assert [r["action"] for r in rows] == ["restart", "restart", "stop"]
+    assert rows[-1]["reason"].startswith("hang loop: 3 hang_watchdog exits in a row with no new commit")
+    assert "step 50" in rows[-1]["reason"]
+
+
+def test_hangs_with_progress_do_not_hold(child, tmp_path, notes):
+    # a new commit between hangs: the trainer gets somewhere, so the count starts again
+    root = tmp_path / "store"
+    run_url = commit(root, "r1", 50)
+
+    def advance(proc, attempt):
+        commit(root, "r1", 100 * (attempt + 1))
+    assert sup(child("hang", "hang", "hang", "hang", 0), tmp_path, run_url=run_url, hang_n=3,
+               on_start=advance).run() == 0
+    assert attempts(tmp_path) == [0, 1, 2, 3, 4]
+
+
+def test_other_exits_reset_the_hang_count(child, tmp_path, notes):
+    # a crash or a plain 75 between hangs breaks the row; the stale hang note of an earlier attempt is not
+    # read again for the plain 75 (same file name across attempts, older than that attempt)
+    assert sup(child("hang", "hang", 1, "hang", 75, 75, "hang", 0), tmp_path, hang_n=3).run() == 0
+    rows = log_rows(tmp_path)
+    assert [r.get("cause") for r in rows] == ["hang_watchdog", "hang_watchdog", None, "hang_watchdog", None, None,
+                                              "hang_watchdog", None]
+
+
+def test_hang_loop_without_run_url(child, tmp_path, notes):
+    # no checkpoint folder: progress cannot be seen, so any hang_n hangs in a row hold the run
+    assert sup(child("hang", "hang", 0), tmp_path, hang_n=2).run() == EXIT_FATAL
+    assert "step None" in log_rows(tmp_path)[-1]["reason"]
 
 
 def test_last_complete_needs_the_manifest(tmp_path):

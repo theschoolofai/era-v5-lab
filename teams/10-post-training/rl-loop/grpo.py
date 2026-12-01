@@ -16,14 +16,67 @@ exp(ref - new) - (ref - new) - 1 per token.
 
 Sources: GRPO (DeepSeekMath, arXiv 2402.03300), Dr. GRPO (arXiv 2503.20783), RLOO (arXiv 2402.14740),
 GSPO (arXiv 2507.18071).
+
+GSPO's clip range is not GRPO's. The sequence ratio is a geometric mean over the completion's tokens, so it stays much
+closer to 1 than a token ratio: the GSPO paper clips it at 1 - 3e-4 and 1 + 4e-4 (section 5.1). The default
+clip_eps=0.2 is kept for every algo so existing configs and resumed runs compute what they computed before, but with
+gspo it is about 500 times wider than the paper's and rarely clips anything. policy_loss therefore warns
+(GSPOClipWarning) when algo is gspo and clip_eps > GSPO_CLIP_WARN_ABOVE, and returns quantiles of the sequence ratio
+(seq_ratio_p50, seq_ratio_p95, seq_ratio_p99, seq_ratio_max_dev = max |ratio - 1|) so a run can set its clip from
+the ratios it actually sees. To silence the warning on purpose:
+warnings.filterwarnings("ignore", category=grpo.GSPOClipWarning).
 """
 from __future__ import annotations
+
+import warnings
 
 import torch
 
 ALGOS = ("grpo", "dr_grpo", "rloo", "gspo")
 OBJECTIVE_V1 = "objective_v1"  # the lead's Session 18 contract (rl/objective_v1.md, commit ff19ce2); see below
 ALL_ALGOS = ALGOS + (OBJECTIVE_V1,)
+
+GSPO_PAPER_CLIP = (3e-4, 4e-4)  # (left, right) sequence-ratio clip ranges in arXiv 2507.18071, section 5.1
+GSPO_CLIP_WARN_ABOVE = 0.01     # 25x the paper's right range; a gspo clip_eps above this is almost surely a GRPO value
+_SEQ_Q = (0.5, 0.95, 0.99)
+
+
+class GSPOClipWarning(UserWarning):
+    """algo='gspo' with a token-level clip_eps (e.g. GRPO's 0.2) on its sequence ratio."""
+
+
+def _quantile(xs: list[float], q: float) -> float:
+    """q-quantile of sorted xs, linear interpolation (numpy's default, torch.quantile's default)."""
+    pos = q * (len(xs) - 1)
+    lo = int(pos)
+    hi = min(lo + 1, len(xs) - 1)
+    return xs[lo] + (pos - lo) * (xs[hi] - xs[lo])
+
+
+def f64(t: torch.Tensor) -> torch.Tensor:
+    """A detached float64 copy of t. Apple's GPU (mps) has no float64, so an mps tensor is computed on the CPU
+    (exact, like CPU and CUDA); use `home` to put a mask or index tensor where the float64 values live."""
+    t = t.detach()
+    return t.cpu().double() if t.device.type == "mps" else t.double()
+
+
+def home(t: torch.Tensor) -> torch.Tensor:
+    """t on the device where f64 results live: the CPU for an mps tensor, otherwise t itself."""
+    return t.cpu() if t.device.type == "mps" else t
+
+
+def sum_dtype(t: torch.Tensor) -> torch.dtype:
+    """dtype for logging-only sums over t: float64, but float32 on mps (no float64 there)."""
+    return torch.float32 if t.device.type == "mps" else torch.float64
+
+
+def gspo_ratio_stats(seq_ratio: torch.Tensor) -> dict:
+    """Quantiles of the GSPO sequence ratio [k] and max |ratio - 1|. One host transfer of k numbers, then plain
+    Python (k is the group's row count; this is cheaper than torch.quantile's kernel launches for any such k)."""
+    xs = sorted(f64(seq_ratio).tolist())
+    p50, p95, p99 = (_quantile(xs, q) for q in _SEQ_Q)
+    return {"seq_ratio_p50": p50, "seq_ratio_p95": p95, "seq_ratio_p99": p99,
+            "seq_ratio_max_dev": max(abs(xs[0] - 1.0), abs(xs[-1] - 1.0))}
 
 
 def advantages(rewards: torch.Tensor, algo: str, eps: float = 1e-4) -> torch.Tensor | None:
@@ -33,8 +86,8 @@ def advantages(rewards: torch.Tensor, algo: str, eps: float = 1e-4) -> torch.Ten
     if r.numel() < 2 or torch.all(r == r[0]):
         return None
     if algo == OBJECTIVE_V1:  # r_i - mean(r), no std division; mean in float64 like the reference
-        r64 = rewards.double()
-        return (r64 - r64.mean()).float()
+        r64 = f64(rewards)
+        return (r64 - r64.mean()).float().to(rewards.device)
     mean = r.mean()
     if algo in ("grpo", "gspo"):
         return (r - mean) / (r.std(correction=0) + eps)
@@ -72,7 +125,15 @@ def mismatch(old_lp: torch.Tensor, rollout_lp: torch.Tensor, mask: torch.Tensor)
 def policy_loss(new_lp: torch.Tensor, old_lp: torch.Tensor, adv: torch.Tensor, mask: torch.Tensor, algo: str,
                 clip_eps: float = 0.2, ref_lp: torch.Tensor | None = None, kl_coef: float = 0.0,
                 is_weight: torch.Tensor | None = None) -> tuple[torch.Tensor, dict]:
-    """new_lp, old_lp, ref_lp, mask: [k, T]; adv: [k]; is_weight: tis_weights() or None. Returns (loss, stats)."""
+    """new_lp, old_lp, ref_lp, mask: [k, T]; adv: [k]; is_weight: tis_weights() or None. Returns (loss, stats).
+
+    With algo gspo the stats also carry gspo_ratio_stats() of the sequence ratio, and a clip_eps above
+    GSPO_CLIP_WARN_ABOVE emits a GSPOClipWarning (the loss is unchanged; see the module docstring)."""
+    if algo == "gspo" and clip_eps > GSPO_CLIP_WARN_ABOVE:
+        warnings.warn(f"gspo clip_eps={clip_eps:g} on the sequence ratio is a token-level value; the GSPO paper "
+                      f"(arXiv 2507.18071) clips the sequence ratio at 1 - {GSPO_PAPER_CLIP[0]:g} / "
+                      f"1 + {GSPO_PAPER_CLIP[1]:g}. Read seq_ratio_p95/p99 in the stats to calibrate it.",
+                      GSPOClipWarning, stacklevel=2)
     m = mask.float()
     n_tok = m.sum(-1).clamp_min(1)
     log_ratio = (new_lp - old_lp) * m
@@ -84,6 +145,7 @@ def policy_loss(new_lp: torch.Tensor, old_lp: torch.Tensor, adv: torch.Tensor, m
         loss = -surr.mean()
         clipped = ((seq_ratio - 1).abs() > clip_eps).float().mean()
         ratio_mean = seq_ratio.mean()
+        extra = gspo_ratio_stats(seq_ratio)
     else:
         ratio = torch.exp(log_ratio)
         a = adv[:, None]
@@ -96,12 +158,14 @@ def policy_loss(new_lp: torch.Tensor, old_lp: torch.Tensor, adv: torch.Tensor, m
             loss = -surr.sum() / (m.shape[0] * m.shape[1])
         clipped = ((((ratio - 1).abs() > clip_eps).float() * m).sum() / m.sum().clamp_min(1))
         ratio_mean = (ratio * m).sum() / m.sum().clamp_min(1)
+        extra = {}
     kl = torch.zeros((), device=new_lp.device)
     if ref_lp is not None and kl_coef > 0:
         d = (ref_lp - new_lp) * m
         kl = ((torch.exp(d) - d - 1) * m).sum() / m.sum().clamp_min(1)
         loss = loss + kl_coef * kl
-    return loss, {"clip_frac": float(clipped.detach()), "ratio_mean": float(ratio_mean.detach()), "kl": float(kl.detach())}
+    stats = {"clip_frac": float(clipped.detach()), "ratio_mean": float(ratio_mean.detach()), "kl": float(kl.detach())}
+    return loss, {**stats, **extra}
 
 
 # --- objective_v1: the lead's Session 18 objective in the batched trainer ---------------------------------------
@@ -133,7 +197,8 @@ def objective_v1_terms(new_lp: torch.Tensor, sampler_lp: torch.Tensor, adv: torc
     """new_lp (differentiable), sampler_lp, cmask: [k, T]; adv: [k] (one kept group or a row chunk of it).
 
     Returns (numerator, stats): numerator = -sum(m * A * new_lp) over real tokens (divide by the batch T), and
-    device tensors (no host sync) tokens, inside, masked_pos, masked_neg, tokens_pos, tokens_neg, nonfinite.
+    device tensors (no host sync on CPU and CUDA; on mps the float64 ratio makes two CPU transfers) tokens,
+    inside, masked_pos, masked_neg, tokens_pos, tokens_neg, nonfinite.
     `nonfinite` counts REAL tokens whose current/sampler log-probability or computed ratio is NaN/inf; the reference rejects those
     inputs, so callers must raise when it is nonzero (train.py checks it once per epoch, before the optimizer step).
     Padding values are never inspected.
@@ -141,14 +206,16 @@ def objective_v1_terms(new_lp: torch.Tensor, sampler_lp: torch.Tensor, adv: torc
     the way the reference compares Python floats. Padding never enters the ratio (it is set to 0 before exp).
     """
     real = cmask.bool()
-    diff = torch.where(real, new_lp.detach().double() - sampler_lp.detach().double(), 0.0)
+    real64 = home(real)  # the float64 ratio lives on the CPU for an mps tensor (no float64 on mps)
+    diff = torch.where(real64, f64(new_lp) - f64(sampler_lp), 0.0)
     ratio = torch.exp(diff)
-    inside = trust_region_mask(ratio, eps) & real
+    inside = (trust_region_mask(ratio, eps) & real64).to(real.device)
+    ratio_finite = torch.isfinite(ratio).to(real.device)
     a = adv.to(new_lp.dtype)[:, None]
     num = -(torch.where(inside, new_lp, 0.0) * a).sum()
     pos, neg = (adv > 0)[:, None] & real, (adv < 0)[:, None] & real
     out = ~inside & real
-    bad = (~torch.isfinite(new_lp.detach()) | ~torch.isfinite(sampler_lp.detach()) | ~torch.isfinite(ratio)) & real
+    bad = (~torch.isfinite(new_lp.detach()) | ~torch.isfinite(sampler_lp.detach()) | ~ratio_finite) & real
     stats = {"tokens": real.sum(), "inside": inside.sum(), "masked_pos": (out & pos).sum(),
              "masked_neg": (out & neg).sum(), "tokens_pos": pos.sum(), "tokens_neg": neg.sum(), "nonfinite": bad.sum()}
     return num, stats

@@ -1,0 +1,8 @@
+# T4 recipe test 2 (#893): batch size. One change from the control: 8 packed rows per step instead of 3 (about
+# 16,300 real tokens, 2.4 times dry run 2's), with the same learning rates. Answers: when rows are packed, keep
+# dry run 2's 8 rows, or drop to 3 to keep its real tokens per step?
+inherit: control.yaml
+intended:
+  arm: recipe-batch-8rows
+run:
+  batch_size: 8

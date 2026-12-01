@@ -108,6 +108,16 @@ class GQA(nn.Module):
             if self.local and m.get("attn_sink", False)
             else None
         )
+        # T4 proposal (#893): QK-norm, an RMS norm on each head's query and key before RoPE (Wortsman et al. 2023;
+        # OLMo 2).
+        qk = m.get("qk_norm")
+        self.q_norm = RMSNorm(self.d, m.get("norm_eps", 1e-5)) if qk else None
+        self.k_norm = RMSNorm(self.d, m.get("norm_eps", 1e-5)) if qk else None
+        # SCREEN ONLY (TSAI's review of #893): model.track_attn_scores records the largest attention score per
+        # layer on the eager path. It reads the value back to the host in every layer, which syncs the device each
+        # step, so it is off by default and the trainer refuses it outside smoke runs.
+        self.track_scores = bool(m.get("track_attn_scores", False))
+        self.max_score = None
         self.gate = None
         if m.get("attn_gate", False):
             required = ["attn_gate_input", "attn_gate_bias", "attn_gate_init"]
@@ -158,8 +168,11 @@ class GQA(nn.Module):
     def forward(self, x, residual=None, segments=None):
         b, t, w = x.shape
         doc_ids, pos_ids = segments if segments is not None else (None, None)
-        q = self.rotary(self.q(x).view(b, t, self.nh, self.d).transpose(1, 2), pos_ids)
-        k = self.rotary(self.k(x).view(b, t, self.nkv, self.d).transpose(1, 2), pos_ids)
+        q = self.q(x).view(b, t, self.nh, self.d).transpose(1, 2)
+        k = self.k(x).view(b, t, self.nkv, self.d).transpose(1, 2)
+        if self.q_norm is not None:
+            q, k = self.q_norm(q), self.k_norm(k)
+        q, k = self.rotary(q, pos_ids), self.rotary(k, pos_ids)
         v = self.v(x).view(b, t, self.nkv, self.d).transpose(1, 2)
         if segments is not None and self.sdpa:
             # Packed rows on SDPA: pass the causal document mask (True = may attend) explicitly.
@@ -203,6 +216,9 @@ class GQA(nn.Module):
         if doc_ids is not None:
             mask = mask & (doc_ids[:, None, :, None] == doc_ids[:, None, None, :])
         logits = logits.masked_fill(~mask, float("-inf"))
+        if self.track_scores and self.training:
+            score = float(logits.detach().max())
+            self.max_score = score if self.max_score is None else max(self.max_score, score)
         # A disabled (-inf) sink takes the exact legacy softmax path. This also
         # avoids changing reduction shape in the equivalence regression test.
         if self.sink is not None and not bool(torch.isneginf(self.sink).all()):
@@ -415,6 +431,16 @@ class LanguageModel(nn.Module):
         for block in self.blocks:
             moe = block.moe
             moe.expert_load = moe.router.weight.new_zeros(len(moe.experts), dtype=torch.long)
+
+    def attention_max_scores(self):
+        """T4 QK-norm screen (#893): the largest attention score per layer in the last training forward (eager
+        attention; None where not recorded), or None when model.track_attn_scores is off (screen-only switch)."""
+        if not any(b.attn.track_scores for b in self.blocks):
+            return None
+        scores = [b.attn.max_score for b in self.blocks]
+        for b in self.blocks:
+            b.attn.max_score = None  # the next step records afresh
+        return scores
 
     def finish_expert_load(self):
         counts = []

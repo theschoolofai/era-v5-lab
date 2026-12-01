@@ -176,6 +176,8 @@ def load_runtime(arm_path, runtime_path=None):
             "attn_gate_init",
             "head_mode",
             "kas_prior",
+            "qk_norm",
+            "track_attn_scores",
         ],
         "lead model",
     )
@@ -236,8 +238,11 @@ def load_runtime(arm_path, runtime_path=None):
             "tst",
             "tst_bag",
             "tst_frac",
+            "z_loss_weight",
             "pack",
             "pack_pool",
+            "head_chunk",
+            "head_chunk_budget_mb",
         ],
         "lead run",
     )
@@ -290,6 +295,8 @@ def load_runtime(arm_path, runtime_path=None):
         "attn_gate_init",
             "head_mode",
             "kas_prior",
+            "qk_norm",
+            "track_attn_scores",
     ]:
         if key in src:
             model[key] = (
@@ -552,6 +559,14 @@ def validate(c):
             errors.append("tst needs block_size of at least two bags")
     elif r.get("tst_bag") is not None or r.get("tst_frac") is not None:
         errors.append("tst_bag or tst_frac set while tst is off would be ignored")
+    hc, budget = r.get("head_chunk"), r.get("head_chunk_budget_mb")
+    if hc == "auto":
+        if not number(budget) or budget <= 0:
+            errors.append("run.head_chunk auto needs run.head_chunk_budget_mb, a number of megabytes > 0")
+    elif hc is not None and (type(hc) is not int or hc < 0):
+        errors.append("run.head_chunk must be a whole number of positions >= 0 (0 = off) or auto")
+    elif budget is not None:
+        errors.append("run.head_chunk_budget_mb applies to run.head_chunk: auto only")
     head_sgd = o.get("head_sgd")
     if head_sgd is not None and type(head_sgd) is not bool:
         errors.append("optim.head_sgd must be true or false")
@@ -612,4 +627,14 @@ def validate(c):
         errors.append("Invalid gradient clip")
     if not number(r.get("max_time_min")) or r["max_time_min"] <= 0:
         errors.append("Invalid time cap")
+    if "qk_norm" in c["model"] and not isinstance(c["model"]["qk_norm"], bool):
+        errors.append("model.qk_norm must be true or false")
+    if "track_attn_scores" in c["model"] and not isinstance(c["model"]["track_attn_scores"], bool):
+        errors.append("model.track_attn_scores must be true or false")
+    if "z_loss_weight" in r:
+        # T4 test 1 (#893): output z-loss, PaLM's weight 1e-4. Present (even 0.0) means mean z is logged.
+        if not number(r["z_loss_weight"]) or r["z_loss_weight"] < 0:
+            errors.append("Invalid z-loss weight")
+        elif r.get("tst"):
+            errors.append("z-loss is not wired into the TST loss")
     return errors

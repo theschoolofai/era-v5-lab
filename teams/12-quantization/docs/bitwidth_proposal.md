@@ -2,15 +2,17 @@
 
 **Proposal v2, 27 Nov 2026. Serve Q8_0 and keep bf16 as the reference. Q6_K is the candidate when the file must be smaller. Do not ship Q5_K_M or Q4_K_M. Do not keep Q3_K_M or Q2_K.** TSAI decides the serving bit width at Gate 4.
 
-This replaces version 1 (13 Nov), which was written from eval_mini's 200 to 570 items per task. The wide pass ([`eval_wide/results/RESULTS.md`](../eval_wide/results/RESULTS.md)) scores full MMLU (14,042 items), ARC-C (1,172) and Belebele (900 per language) on four public models, and shows what eval_mini could not: **Q4_K_M fails MMLU by the p < 0.01 rule on all four models**, although its point drops (−0.9 to −2.9) look small. Version 1's "ship Q4_K_M when it passes" no longer selects any model. Every quantized file keeps `output.weight` at Q8_0 and the router (`ffn_gate_inp`) at F32.
+This replaces version 1 (13 Nov), which was written from eval_mini's 200 to 570 items per task. The wide pass ([`eval_wide/results/RESULTS.md`](../eval_wide/results/RESULTS.md)) scores full MMLU (14,042 items), ARC-C (1,172) and Belebele (900 per language) on four public models, and shows what eval_mini could not: **Q4_K_M fails MMLU by the p < 0.01 rule on all four models**, although its point drops (−0.9 to −2.9) look small. A fifth model, Qwen2.5-Coder-1.5B (MMLU and ARC-C only), was added on 30 Nov and gives the same result for Q4_K_M (−1.52, p < 0.001). Version 1's "ship Q4_K_M when it passes" no longer selects any model. Every quantized file keeps `output.weight` at Q8_0 and the router (`ffn_gate_inp`) at F32.
+
+**Update, 30 Nov 2026 (still version 2):** Qwen2.5-Coder-1.5B, scored by Soma Korada (SomaKorada07) in #1081, is added as the fifth model in the evidence table and in the counts that follow from it. No limit and no format decision changed; the ship decision stays with TSAI.
 
 ## What changed from version 1
 
-| | Version 1 (13 Nov) | Version 2 (27 Nov) |
+| | Version 1 (13 Nov) | Version 2 (27 Nov, updated 30 Nov) |
 |---|---|---|
-| Evidence | eval_mini, 1,870 items in five tasks; a full format ladder only on OLMoE | wide pass, full splits, four models, three to five formats each |
+| Evidence | eval_mini, 1,870 items in five tasks; a full format ladder only on OLMoE | wide pass, full splits, five models, three to five formats each |
 | Default format | bf16, and Q4_K_M when it passes | **Q8_0** (bf16 as the reference) |
-| Q4_K_M | passed on 6 of 10 models | fails MMLU at p ≤ 0.001 on 4 of 4 wide-pass models |
+| Q4_K_M | passed on 6 of 10 models | fails MMLU at p ≤ 0.001 on 5 of 5 wide-pass models |
 | Indic tasks | no limit (OLMoE sat at chance) | Belebele has a proposed limit (below); MILU stays a control |
 | Open question | next format to measure | how to treat formats the guard test stops (below); TSAI answered on 29 Nov (#998): the check-3 limit stays |
 
@@ -18,17 +20,17 @@ This replaces version 1 (13 Nov), which was written from eval_mini's 200 to 570 
 
 | Decision | Formats | Why |
 |---|---|---|
-| Ship | bf16 (reference), **Q8_0** (default) | Q8_0 passes on 4 of 4 models: no p below 0.07 on any task, MMLU interval about ±0.35 points on sarvam-1. It is 53% of bf16's size. |
-| Candidate, when size matters | Q6_K | Passes on the 3 models where it was scored (sarvam-1, gemma-2-2b, Llama-3.2-1B); on Granite it fails check 3 (0.0784) and is not shipped (`RESULTS.md` section 12). 41% to 44% of bf16, about 80% of Q8_0. On sarvam-1 its Indic reading leans slightly negative (pooled −0.69, p 0.028), so confirm on the lab's own model before shipping it. |
-| Do not ship | Q5_K_M | Fails MMLU on sarvam-1 (−0.70, p 0.002) and on Llama-3.2-1B-Instruct (−0.76, p 0.001; scored with check 4 in warn mode, so outside the ship table, #927); passes gemma-2-2b and Granite 3.0 3B-A800M (−0.24, p 0.41; check 4 warn mode, outside the ship table). It saves only 4 to 5 percentage points of bf16's size over Q6_K, which does not buy the risk. |
-| Do not ship | Q4_K_M | Fails MMLU on all four models (−0.9 to −2.9, every p ≤ 0.001), and loses 4.0 to 7.6 points on every Belebele language of the Indic model. |
+| Ship | bf16 (reference), **Q8_0** (default) | Q8_0 passes on 5 of 5 models: no p below 0.07 on any task, MMLU interval about ±0.35 points on sarvam-1. It is 53% of bf16's size. |
+| Candidate, when size matters | Q6_K | Passes on the 4 models where it was scored (sarvam-1, gemma-2-2b, Llama-3.2-1B, Qwen2.5-Coder-1.5B); on Qwen its MMLU is −0.34 (95% interval −0.64 to −0.05, p 0.027), which passes the rule (p is not under 0.01), but the interval excludes zero: a small measured loss. On Granite it fails check 3 (0.0784) and is not shipped (`RESULTS.md` section 12). 41% to 44% of bf16, about 80% of Q8_0. On sarvam-1 its Indic reading leans slightly negative (pooled −0.69, p 0.028), so confirm on the lab's own model before shipping it. |
+| Do not ship | Q5_K_M | Fails MMLU on sarvam-1 (−0.70, p 0.002), on Llama-3.2-1B-Instruct (−0.76, p 0.001; scored with check 4 in warn mode, so outside the ship table, #927) and on Qwen2.5-Coder-1.5B (−0.85, p < 0.001; guard at defaults, #1081); passes gemma-2-2b and Granite 3.0 3B-A800M (−0.24, p 0.41; check 4 warn mode, outside the ship table). It saves only 4 to 5 percentage points of bf16's size over Q6_K, which does not buy the risk. |
+| Do not ship | Q4_K_M | Fails MMLU on all five models (−0.9 to −2.9, every p ≤ 0.001), and loses 4.0 to 7.6 points on every Belebele language of the Indic model. |
 | Do not keep | Q3_K_M, Q2_K | Q3_K_M misses OLMoE's MMLU (−4.2, p 0.004) and HumanEval+ (−3.7, p 0.031), and sarvam-1's Q3_K_M did not pass the guard test. Q2_K misses ARC-C, HellaSwag, MMLU and GSM8K on OLMoE. |
 
 A model is not given a quantized format until it has been scored against its own bf16. The limits are not raised to make a format pass.
 
-## Evidence: four models, paired against each model's bf16
+## Evidence: five models, paired against each model's bf16
 
-Difference in points, format minus bf16, McNemar p in brackets, on the same items. Sizes are the GGUF files, with the share of the model's bf16 file. **Bold**: p < 0.01. Source: [`RESULTS.md`](../eval_wide/results/RESULTS.md) (sarvam-1, Granite 3.0 3B-A800M, gemma-2-2b) and [`RESULTS_llama-3.2-1b-instruct.md`](../eval_wide/results/RESULTS_llama-3.2-1b-instruct.md). The two Q5_K_M rows marked "check 4 warn mode" (Granite and Llama, added 29 Nov) were scored with the guard's check 4 as a warning (#857, `RESULTS.md` section 11 and the Llama file's section 7); they stay outside the ship table.
+Difference in points, format minus bf16, McNemar p in brackets, on the same items. Sizes are the GGUF files, with the share of the model's bf16 file. **Bold**: p < 0.01. Source: [`RESULTS.md`](../eval_wide/results/RESULTS.md) (sarvam-1, Granite 3.0 3B-A800M, gemma-2-2b), [`RESULTS_llama-3.2-1b-instruct.md`](../eval_wide/results/RESULTS_llama-3.2-1b-instruct.md), and, for Qwen2.5-Coder-1.5B (a coder base model, not an instruct model; scored by SomaKorada07 in #1081 on Kaggle 2×T4, revision `df3ce67c`, llama.cpp b11669, guard checks 1 to 4 at their defaults, MMLU and ARC-C only, one seed), [`e2e/results/qwen2.5-coder-1.5b/paired.md`](../e2e/results/qwen2.5-coder-1.5b/paired.md) with two-decimal differences recomputed from its per-item samples with [`eval_wide/paired.py`](../eval_wide/paired.py)'s statistics. The two Q5_K_M rows marked "check 4 warn mode" (Granite and Llama, added 29 Nov) were scored with the guard's check 4 as a warning (#857, `RESULTS.md` section 11 and the Llama file's section 7); they stay outside the ship table.
 
 | Model | Format | Size (share of bf16) | MMLU | Largest drop in the other tasks | Under the proposal |
 |---|---|---|---|---|---|
@@ -48,18 +50,22 @@ Difference in points, format minus bf16, McNemar p in brackets, on the same item
 | | Q6_K | 1.09 GB (44%) | +0.12 (0.50) | Belebele Hindi −1.33 (0.065) | pass |
 | | Q5_K_M (check 4 warn mode) | 0.98 GB (39%) | **−0.76 (0.001)** | Belebele Hindi −0.33 (0.81) | fail (MMLU), outside the ship table |
 | | Q4_K_M | 0.87 GB (35%) | **−0.89 (0.001)** | Belebele Hindi −1.33 (0.24) | fail (MMLU) |
+| Qwen2.5-Coder-1.5B (dense, coder base model; English tasks only) | Q8_0 | 1.65 GB (53%) | +0.02 (0.91) | none (ARC-C +0.43, 0.36) | pass |
+| | Q6_K | 1.33 GB (43%) | −0.34 (0.027) | ARC-C −0.43 (0.42) | pass; MMLU interval −0.64 to −0.05 excludes zero (small measured loss) |
+| | Q5_K_M | 1.18 GB (38%) | **−0.85 (< 0.001)** | none (ARC-C +0.26, 0.74) | fail (MMLU) |
+| | Q4_K_M | 1.04 GB (34%) | **−1.52 (< 0.001)** | ARC-C −0.94 (0.29) | fail (MMLU) |
 
 What it shows:
 
 - **Q8_0 is the one format that is clean on every model.** The lowest p on any task of any model is 0.071 (sarvam-1 Belebele Bengali, −1.22), then 0.11 (sarvam-1 ARC-C, −0.85).
-- **Q6_K is clean on three models and fails check 3 on the fourth (Granite, 0.0784, not shipped).** Llama's Q6_K ran on two GPUs where its other formats ran on one; the split's share of its per-item differences is not measured ([`RESULTS_llama-3.2-1b-instruct.md`](../eval_wide/results/RESULTS_llama-3.2-1b-instruct.md), section 6).
-- **Q5_K_M splits the models:** MMLU −0.70 on sarvam-1 and −0.76 on Llama (fail) against +0.09 on gemma-2-2b and −0.24 on Granite (pass); the Llama and Granite numbers are in check 4 warn mode. A format that passes on some models and not on others cannot be a default.
-- **Q4_K_M's loss is small per item but real:** 10% to 18% of MMLU items change answer (sarvam-1 15%, Granite 18%, gemma-2-2b 11%, Llama 10%). On MMLU the point limit alone would pass Q4_K_M on every model (−0.9 to −2.9 against −3); the p < 0.01 rule is what fails it, because the full split is large enough to see a 1 to 3 point loss. Whether that loss is acceptable for the size it saves is the trade-off for TSAI:
+- **Q6_K passes on four models and fails check 3 on Granite (0.0784, not shipped).** On Qwen2.5-Coder-1.5B its MMLU is −0.34 (95% interval −0.64 to −0.05, p 0.027): it passes the rule (p is not under 0.01), but the interval excludes zero, so it is a small measured loss, not a zero as for Q8_0 (+0.02, p 0.91). On the other three models its MMLU p is 1.00, 0.47 and 0.50. Llama's Q6_K ran on two GPUs where its other formats ran on one; the split's share of its per-item differences is not measured ([`RESULTS_llama-3.2-1b-instruct.md`](../eval_wide/results/RESULTS_llama-3.2-1b-instruct.md), section 6).
+- **Q5_K_M splits the models:** MMLU −0.70 on sarvam-1, −0.76 on Llama and −0.85 on Qwen2.5-Coder-1.5B (fail) against +0.09 on gemma-2-2b and −0.24 on Granite (pass); the Llama and Granite numbers are in check 4 warn mode, Qwen's is not. A format that passes on some models and not on others cannot be a default.
+- **Q4_K_M's loss is small per item but real:** 9% to 18% of MMLU items change answer (sarvam-1 15%, Granite 18%, gemma-2-2b 11%, Llama 10%, Qwen 9%). On MMLU the point limit alone would pass Q4_K_M on every model (−0.9 to −2.9 against −3); the p < 0.01 rule is what fails it, because the full split is large enough to see a 1 to 3 point loss. Whether that loss is acceptable for the size it saves is the trade-off for TSAI:
 
 | | Q6_K | Q4_K_M |
 |---|---|---|
 | File size, share of Q8_0's | 78% to 83% | 58% to 67% |
-| MMLU against bf16 | 0.0 to 0.1 points (not significant; 3 models) | 0.9 to 2.9 points (p ≤ 0.001; 4 models) |
+| MMLU against bf16 | 0.0 to 0.3 points (4 models; p 0.47 to 1.00 on three; Qwen −0.34, p 0.027, interval excludes zero) | 0.9 to 2.9 points (p ≤ 0.001; 5 models) |
 | Indic reading against bf16 (sarvam-1, pooled) | −0.69 (p 0.028) | −5.09 (p < 0.0001) |
 
 ## Indic reading (sarvam-1, Belebele, five languages)
@@ -73,7 +79,7 @@ sarvam-1 is the only model with five Indic languages well above chance (51% to 5
 | Q5_K_M | −1.00, −1.89, +0.89, −0.67, −1.56 | −0.84 (−1.70 to +0.01) | 0.059 |
 | Q4_K_M | −7.56, −4.67, −5.00, −4.22, −4.00 | **−5.09 (−6.20 to −3.98)** | < 0.0001 |
 
-Q8_0, Q6_K and Q5_K_M all lean slightly negative (−0.4 to −0.8), which no single 900-item language can show; the pooled test puts Q6_K just under p 0.05 (0.028) and the other two above it. Q4_K_M's loss is an order of magnitude larger and hits Kannada hardest (23% of its margin above chance, against 12% for MMLU). The other models do not test this: gemma-2-2b's Indic reading is weaker (14 to 24 points above chance) and no Belebele language drops under p 0.01 at any format; Llama's Kannada, Telugu, Tamil and Bengali sit at chance, and Granite 3.0 is not trained on Indic languages.
+Q8_0, Q6_K and Q5_K_M all lean slightly negative (−0.4 to −0.8), which no single 900-item language can show; the pooled test puts Q6_K just under p 0.05 (0.028) and the other two above it. Q4_K_M's loss is an order of magnitude larger and hits Kannada hardest (23% of its margin above chance, against 12% for MMLU). The other models do not test this: gemma-2-2b's Indic reading is weaker (14 to 24 points above chance) and no Belebele language drops under p 0.01 at any format; Llama's Kannada, Telugu, Tamil and Bengali sit at chance, and Granite 3.0 is not trained on Indic languages, and Qwen2.5-Coder-1.5B was not scored on Belebele.
 
 ## Drop limit per task
 
@@ -99,13 +105,15 @@ The Belebele limit is a proposal for TSAI: on sarvam-1, the model that tests it 
 | Granite 3.0 3B-A800M | Q5_K_M | 4 | right −1.84, wrong −1.84 |
 | Llama-3.2-1B-Instruct | Q5_K_M | 4 | right −0.96, wrong −0.92 |
 
-Granite's check 3 does not follow bit width: 0.0434 (bf16), 0.0097 (Q8_0), 0.0424 (Q4_K_M), 0.0498 (Q5_K_M), 0.0784 (Q6_K). The 29 Nov rebuild (`RESULTS.md` section 12) quantized Q6_K twice from one bf16 conversion and got two byte-identical files, both 0.0784, as on 26 Nov; the gap is a cached-against-fresh difference on the continuation tokens (on the GPU, none on the context positions), the same position carries Q5_K_M's 0.0498, and on the CPU every quantized file differs more while bf16 gives 0. That fits a dependence of the quantized kernels on batch shape better than a bad Q6_K build; whether MoE routing near-ties or the matrix kernel causes it, and in which layer, was not measured. Check 4 asks whether the model is strong enough for the prompt, not whether scoring is correct, and bf16 passed it in every case; three of the eight Q6_K and Q5_K_M runs stopped on it by 0.07 nats or less. **Since 28 Nov (#857):** a check-4 miss can be a warning for quantized files (`EVAL_GUARD_CHECK4=warn`); every result scored that way says so and stays outside the ship table. The two Q5_K_M runs it stopped were scored under it: Llama fails MMLU (#927) and Granite passes (`RESULTS.md` section 11). Granite Q6_K also misses check 3, which warn mode does not cover. **TSAI's answer (29 Nov, #998):** the check-3 limit does not change (`EVAL_GUARD_CACHE_TOL` keeps its value for every format; 0.10 is not used). Granite Q6_K and sarvam-1 Q3_K_M are shown as "fails check 3, not shipped" (0.0784 and 0.0862), neither is scored, and Q6_K is still not shown on a mixture-of-experts model. The Granite Q6_K rebuild TSAI asked for is in `RESULTS.md` section 12, with TSAI's reading of it (#998: the worst position is the same for Q6_K and Q5_K_M and close to bf16's, so the gap looks like a run or cache effect at one position); TSAI decides what follows.
+Qwen2.5-Coder-1.5B (#1081): none of its five files was stopped. Guard checks 1 to 4 ran at their defaults (strict) on bf16, Q8_0, Q6_K, Q5_K_M and Q4_K_M, and check 3's largest value is 0.0028 (Q4_K_M).
+
+Granite's check 3 does not follow bit width: 0.0434 (bf16), 0.0097 (Q8_0), 0.0424 (Q4_K_M), 0.0498 (Q5_K_M), 0.0784 (Q6_K). The 29 Nov rebuild (`RESULTS.md` section 12) quantized Q6_K twice from one bf16 conversion and got two byte-identical files, both 0.0784, as on 26 Nov; the gap is a cached-against-fresh difference on the continuation tokens (on the GPU, none on the context positions), the same position carries Q5_K_M's 0.0498, and on the CPU every quantized file differs more while bf16 gives 0. That fits a dependence of the quantized kernels on batch shape better than a bad Q6_K build; whether MoE routing near-ties or the matrix kernel causes it, and in which layer, was not measured. Check 4 asks whether the model is strong enough for the prompt, not whether scoring is correct, and bf16 passed it in every case; three of the ten Q6_K and Q5_K_M runs stopped on it by 0.07 nats or less. **Since 28 Nov (#857):** a check-4 miss can be a warning for quantized files (`EVAL_GUARD_CHECK4=warn`); every result scored that way says so and stays outside the ship table. The two Q5_K_M runs it stopped were scored under it: Llama fails MMLU (#927) and Granite passes (`RESULTS.md` section 11). Granite Q6_K also misses check 3, which warn mode does not cover. **TSAI's answer (29 Nov, #998):** the check-3 limit does not change (`EVAL_GUARD_CACHE_TOL` keeps its value for every format; 0.10 is not used). Granite Q6_K and sarvam-1 Q3_K_M are shown as "fails check 3, not shipped" (0.0784 and 0.0862), neither is scored, and Q6_K is still not shown on a mixture-of-experts model. The Granite Q6_K rebuild TSAI asked for is in `RESULTS.md` section 12, with TSAI's reading of it (#998: the worst position is the same for Q6_K and Q5_K_M and close to bf16's, so the gap looks like a run or cache effect at one position); TSAI decides what follows.
 
 ## What this does not show
 
-- **All four models are public stand-ins.** None is the lab's model (KE2/KAS head, 16 routed and 1 shared expert). The first format to ship needs the same pass on the lab's own checkpoint, against its own bf16.
+- **All five models are public stand-ins.** None is the lab's model (KE2/KAS head, 16 routed and 1 shared expert). The first format to ship needs the same pass on the lab's own checkpoint, against its own bf16.
 - **One seed, one runtime** (llama.cpp b11669, llama-cpp-python 0.3.36, scored one request at a time), and Kaggle T4 GPUs. Serving speed and throughput are not measured here.
-- **Indic evidence is one model.** Llama's four of five Indic languages are at chance, Granite is English-only, gemma-2-2b is weaker in Indic.
+- **Indic evidence is one model.** Llama's four of five Indic languages are at chance, Granite is English-only, gemma-2-2b is weaker in Indic. Qwen2.5-Coder-1.5B has English tasks only: Belebele was left out because, in #1081's smoke run, every request was truncated at 4,096 tokens with its tokenizer (80 of 80).
 - MILU is capped at the first 2,500 items per language; Llama has only Belebele Hindi.
 
 ## Serving defaults that follow
@@ -115,7 +123,7 @@ Granite's check 3 does not follow bit width: 0.0434 (bf16), 0.0097 (Q8_0), 0.042
 
 ## Before the main run ships
 
-1. Run the wide pass (full MMLU and ARC-C, Belebele in the Indic languages) on the lab's checkpoint for bf16, Q8_0 and Q6_K, with `eval_wide/` as it is. Check the truncated-request count: Llama's Indic scripts needed `n_ctx` 12,288 where sarvam-1 fits in 4,096.
+1. Run the wide pass (full MMLU and ARC-C, Belebele in the Indic languages) on the lab's checkpoint for bf16, Q8_0 and Q6_K, with `eval_wide/` as it is. Check the truncated-request count: Llama's Indic scripts needed `n_ctx` 12,288 where sarvam-1 fits in 4,096; Qwen2.5-Coder-1.5B's tokenizer truncated every Belebele request of #1081's smoke run at 4,096.
 2. Ship Q8_0 if it passes; ship Q6_K only if it also passes and TSAI accepts the size gain; otherwise bf16.
 3. Re-measure the Ollama export's cost (head bias, router bias, tokenizer) on the real checkpoint ([`ollama/`](../ollama/README.md)).
 

@@ -355,3 +355,147 @@ labels and doc IDs are committed, never document text. The per-document results 
 | `lang_label_tables.md` | all tables, generated |
 | `sa_paradigms.py` | v3: the Sanskrit grammar tables (pronouns, verbs, indeclinables) |
 | `sa_marker_build.py`, `sa_marker_words.txt`, `sa_marker_words.csv` | v3: the Hindi/Marathi filter, the kept words (`markers.sa.words_file`), and every form with its counts and decision |
+
+## 8. Lab 5 task 0: language truth (in progress)
+
+The same check, extended for Lab 5 task 0 to every Indic pack and validation shard. Work in progress: the purity table
+(tools only) is in 8.1, the validation sets (d2) in 8.2; the readers' labels (#1060, due Tue 1 Dec) and the keep / relabel / drop rule come next.
+
+**What changed (v5, `_v5_changes` in the config)**
+
+- **Every Indic pack and script.** gu, kn, ml, or, ta and te are added (`SCRIPT_RANGES`, `lang_script`, both
+  models' label maps), so all 22 CAP-1 packs are checked. These six have no other language of their script in the
+  check yet, so their purity questions are English-heavy text, other scripts and mixed text.
+- **A second model, GlotLID v4** (`lid2_model`; source, revision, size, sha256 and licence in the config). It votes on
+  the same paragraphs the same way and is reported in the `lid2_*` columns; it does not change the verdict.
+  Maithili, Bodo, Dogri, Nepali and Konkani show as their own GlotLID rows; the 16 Nov rule (IndicLID's `mai` counts
+  as Hindi) stays for IndicLID's column only (Shankar, 28 Nov).
+- **Per document:** `latin_share` (Latin letters over letters and combining signs, counted as `script_share` is) and
+  `part` (Part_1 or Heldout).
+- **#842 (Tanmay):** `marker_vote` names a language only when that language reaches `marker_min_hits` on its own
+  hits; the xfail markers in `test_marker_vote_group_total.py` are dropped.
+- **Bengali marker words** from Sourav's list (#1012, `bn_marker_words.txt`). A missing words file is now an error,
+  so this change merges after #1012.
+
+**New tools**
+
+| File | What it does |
+|---|---|
+| `reading_sheets.py` | Task 0 (c): one reading sheet per language, 50 random and 50 flagged documents (flagged by rule, and still flagged on the excerpt the reader sees), shuffled; the reader's sheet has no model output. A private key (not committed until the labels come back) holds each row's pack, part, reasons, both models' votes on the whole document and on the excerpt, and the SHA-256 of the excerpt. |
+| `marker_candidates.py` | Task 0 (b): draft stop-word candidates for a language (frequent in every pack, by rule); the reader keeps or drops each word, and `words` writes the kept ones as a `words_file`. |
+| `lid_compare.py` | IndicLID and GlotLID side by side per pack (agreement, cross-table). |
+| `heldout_check.py` | Task 0 (d2): the check on a JSONL validation set, by default Team 5's heldout_v1 (Indic FineWeb-2 slices). |
+| `*_marker_candidates.csv` | The ta, te, kn and ml candidates: words and document shares only. |
+
+**How to run**
+
+```bash
+PY=../romanised/.venv-lid/bin/python     # fasttext, pyarrow (and openpyxl for the .xlsx sheets)
+$PY lang_label_check.py --out-dir <dir> run --cap1-dir <Cap1-packs> --work-dir <work dir> [--packs <list>]
+$PY reading_sheets.py --cap1-dir <Cap1-packs> --work-dir <work dir> --out-dir <private folder> --langs hi,bn,...
+$PY lang_label_check.py --out-dir <dir> purity --work-dir <work dir>
+$PY heldout_check.py                      # Team 5's heldout_v1 (d2)
+$PY marker_candidates.py candidates --lang ta --cap1-dir <Cap1-packs>
+$PY -m unittest test_lang_label_check test_lid2 test_task0 test_marker_vote_group_total
+```
+
+The run on all 22 packs (345,890 documents, both models) takes about 15 minutes on four processes.
+
+### 8.1 Purity (tools only, 30 Nov)
+
+`$PY lang_label_check.py purity --work-dir <work dir>` -> `lang_label_purity.csv` (per pack and part, then per
+language). Each document gets one class, so the five add up to `docs`:
+
+- `short`: under `min_letters` letters of the pack's script; `other_script`: under half its letters are;
+- `both_say_pack`: IndicLID and GlotLID both say the pack's language;
+- `both_say_other`: both name the same other language (candidates only: the full mislabelled rule also needs the
+  marker words, `mislabelled_full_rule`, or a reader);
+- `models_split`: anything else.
+
+Not a class: `latin_heavy`, at least `sheets.latin_heavy_share` (0.25) of the letters are Latin (English-heavy or
+romanised candidates; the readers set this line). `clean` = `both_say_pack` and not `latin_heavy`; `clean_pct` is
+over all documents. These are the tools' numbers; the reading sheets (#1060) check them.
+
+By language, Part_1 and Heldout together (345,890 documents; 336,886 clean,
+97.40%):
+
+| lang | docs | short | other_script | both_say_other | models_split | both_say_pack | latin_heavy | clean | clean_pct |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| hi | 158,362 | 3,133 | 136 | 47 | 1,718 | 153,328 | 1,136 | 152,346 | 96.20 |
+| mr | 23,854 | 3 | 18 | 1 | 18 | 23,814 | 258 | 23,578 | 98.84 |
+| sa | 5,963 | 0 | 18 | 0 | 0 | 5,945 | 375 | 5,588 | 93.71 |
+| bn | 21,747 | 2 | 45 | 1 | 7 | 21,692 | 243 | 21,494 | 98.84 |
+| gu | 23,357 | 0 | 126 | 0 | 0 | 23,231 | 343 | 23,003 | 98.48 |
+| kn | 21,800 | 112 | 37 | 0 | 30 | 21,621 | 315 | 21,387 | 98.11 |
+| ml | 19,161 | 0 | 66 | 0 | 0 | 19,095 | 327 | 18,834 | 98.29 |
+| or | 34,012 | 0 | 91 | 0 | 0 | 33,921 | 468 | 33,537 | 98.60 |
+| ta | 18,057 | 45 | 45 | 0 | 2 | 17,965 | 191 | 17,824 | 98.71 |
+| te | 19,577 | 23 | 35 | 0 | 0 | 19,519 | 259 | 19,295 | 98.56 |
+
+By pack:
+
+| pack | docs | short | other_script | both_say_other | models_split | both_say_pack | latin_heavy | clean | clean_pct |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `ind-hi-fw2` | 14,393 | 0 | 80 | 1 | 9 | 14,303 | 464 | 13,919 | 96.71 |
+| `ind-hi-hplt` | 8,840 | 0 | 19 | 0 | 1 | 8,820 | 285 | 8,554 | 96.76 |
+| `ind-hi-indiccorp` | 111,930 | 2,881 | 11 | 8 | 1,492 | 107,538 | 110 | 107,446 | 95.99 |
+| `ind-hi-sangraha-s` | 8,368 | 251 | 4 | 21 | 167 | 7,925 | 22 | 7,917 | 94.61 |
+| `ind-hi-sangraha-v` | 14,831 | 1 | 22 | 17 | 49 | 14,742 | 255 | 14,510 | 97.84 |
+| `ind-mr-fw2` | 11,555 | 0 | 13 | 0 | 3 | 11,539 | 147 | 11,405 | 98.70 |
+| `ind-mr-sangraha-v` | 12,299 | 3 | 5 | 1 | 15 | 12,275 | 111 | 12,173 | 98.98 |
+| `ind-sa-fw2` | 5,963 | 0 | 18 | 0 | 0 | 5,945 | 375 | 5,588 | 93.71 |
+| `ind-bn-fw2` | 11,317 | 0 | 38 | 0 | 0 | 11,279 | 99 | 11,217 | 99.12 |
+| `ind-bn-sangraha-v` | 10,430 | 2 | 7 | 1 | 7 | 10,413 | 144 | 10,277 | 98.53 |
+| `ind-gu-fw2` | 23,357 | 0 | 126 | 0 | 0 | 23,231 | 343 | 23,003 | 98.48 |
+| `ind-kn-fw2` | 7,916 | 0 | 32 | 0 | 1 | 7,883 | 134 | 7,780 | 98.28 |
+| `ind-kn-sangraha-s` | 5,244 | 72 | 0 | 0 | 28 | 5,144 | 6 | 5,143 | 98.07 |
+| `ind-kn-sangraha-v` | 8,640 | 40 | 5 | 0 | 1 | 8,594 | 175 | 8,464 | 97.96 |
+| `ind-ml-fw2` | 19,161 | 0 | 66 | 0 | 0 | 19,095 | 327 | 18,834 | 98.29 |
+| `ind-or-fw2` | 34,012 | 0 | 91 | 0 | 0 | 33,921 | 468 | 33,537 | 98.60 |
+| `ind-ta-fw2` | 6,824 | 0 | 27 | 0 | 0 | 6,797 | 95 | 6,726 | 98.56 |
+| `ind-ta-sangraha-s` | 4,372 | 43 | 0 | 0 | 2 | 4,327 | 8 | 4,325 | 98.92 |
+| `ind-ta-sangraha-v` | 6,861 | 2 | 18 | 0 | 0 | 6,841 | 88 | 6,773 | 98.72 |
+| `ind-te-fw2` | 6,056 | 0 | 29 | 0 | 0 | 6,027 | 156 | 5,898 | 97.39 |
+| `ind-te-sangraha-s` | 4,829 | 21 | 0 | 0 | 0 | 4,808 | 2 | 4,806 | 99.52 |
+| `ind-te-sangraha-v` | 8,692 | 2 | 6 | 0 | 0 | 8,684 | 101 | 8,591 | 98.84 |
+
+`both_say_other` is 49: the 47 named in the 30 Nov post (40 Sanskrit, 6 Marathi, 1 Assamese) plus 2 where both
+models give a label outside the check's languages (one Dogri, one Kashmiri, both in hi packs). Their IDs and both
+models' labels are in `lang_label_both_say_other_ids.csv` (no text). Their verdicts: 29 `short_disagree` (too few
+letters to trust a disagreement), 19 `uncertain` (the marker words do not back the models) and 1 `mislabelled`. The
+other 2 `mislabelled` documents (bn-sangraha-v) are Sanskrit in Bengali script by the as / sa_Beng marker group:
+IndicLID says Assamese, the marker words Sanskrit, GlotLID Bengali. Readers decide them. Heldout alone:
+`level` = lang, `part` = Heldout in the CSV (3,346 documents).
+
+### 8.2 Validation sets (d2)
+
+**Team 5's `heldout_v1`** (`teams/05-architecture/heldout_v1/data/heldout_v1.jsonl`, sha256 `21c6e4b2…12bb`, as in
+its manifest). `heldout_check.py` judges the 356 documents of its 11 FineWeb-2 test slices (`fw2-<lang>-test-NNN`)
+against the slice's language, with both models; the 703 English, maths, science and code documents are skipped.
+Punjabi (Gurmukhi) was added to the check for its `pa` slice (no CAP-1 pack is Punjabi).
+-> `heldout_v1_lang.csv` (one row per document: IDs, codes and shares only) and `heldout_v1_purity.csv`.
+
+| slice | docs | other_script | both_say_other | models_split | both_say_pack | latin_heavy | clean_pct |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| as | 20 | 0 | 0 | 0 | 20 | 0 | 100.00 |
+| bn | 27 | 0 | 0 | 0 | 27 | 1 | 96.30 |
+| gu | 31 | 0 | 0 | 0 | 31 | 0 | 100.00 |
+| hi | 34 | 1 | 0 | 0 | 33 | 1 | 97.06 |
+| kn | 38 | 0 | 0 | 0 | 38 | 2 | 94.74 |
+| ml | 30 | 1 | 0 | 0 | 29 | 1 | 96.67 |
+| mr | 38 | 0 | 0 | 0 | 38 | 0 | 100.00 |
+| or | 53 | 0 | 0 | 0 | 53 | 0 | 100.00 |
+| pa | 27 | 1 | 0 | 0 | 26 | 1 | 96.30 |
+| ta | 37 | 0 | 0 | 0 | 37 | 0 | 100.00 |
+| te | 21 | 0 | 0 | 0 | 21 | 0 | 100.00 |
+| all | 356 | 3 | 0 | 0 | 353 | 6 | 98.31 |
+
+Every judged document (353 of 356) is in its slice's language by both models; no slice has a document that both
+models call another language, and none is split. The 3 `other_script` documents (hi, ml, pa) are more than half
+Latin letters, and with 3 more Latin-heavy ones (1 bn, 2 kn) they are the 6 under `clean`: 350 of 356 (98.31%).
+
+**Our packs' Heldout parts** (the input of Data A's validation shards) are the `part` = Heldout rows of
+`lang_label_purity.csv`: 3,249 of 3,346 clean (97.10%), against 97.40% for Part_1; 0 documents that both models
+call another language (Part_1: 49); Latin-heavy 1.29% (Part_1: 1.13%); short 37 (Part_1: 3,281). Train and
+validation show the same picture, with no fault only in one of them. Data A's shards themselves are checked when
+their paths are out; Team 9's sets (#929) after that.

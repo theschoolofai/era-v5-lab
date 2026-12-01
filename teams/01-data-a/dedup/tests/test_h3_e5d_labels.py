@@ -56,7 +56,18 @@ def sheets_out(tmp_path, monkeypatch, columns=KEY_COLUMNS, rows=KEY, status="com
                "outputs": {"key/sa-en_key.csv": digest}}
     (out / "e5d_summary.json").write_text(json.dumps(summary), encoding="utf-8")
     (tmp_path / "out" / "lab").mkdir()
+    readers_file(tmp_path)
     return out
+
+
+def readers_file(tmp_path, rows=(("sa-en_reader1", "yes", "made up: no access to the key"),
+                                 ("sa-en_reader2", "yes", "made up: no access to the key")),
+                 header=("role", "blind", "basis")):
+    """--readers: rule 8 per reader role; both readers blind unless the test says otherwise."""
+    with open(tmp_path / "out" / "readers.csv", "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(header)
+        w.writerows(rows)
 
 
 def answer_file(tmp_path, reader, answers, name="Jane_Doe", notes=None, bom=False):
@@ -69,7 +80,8 @@ def answer_file(tmp_path, reader, answers, name="Jane_Doe", notes=None, bom=Fals
 
 
 def run(tmp_path, *extra):
-    labels.main(["--sheets-out", "out/sh", "--labels", "out/lab", "--out", "out/sc", *extra])
+    labels.main(["--sheets-out", "out/sh", "--labels", "out/lab", "--readers", "out/readers.csv", "--out", "out/sc",
+                 *extra])
     return json.loads((tmp_path / "out/sc/e5d_scores.json").read_text(encoding="utf-8"))
 
 
@@ -379,4 +391,79 @@ def test_an_unfinished_sheets_run_is_refused(tmp_path, monkeypatch):
 def test_out_must_be_inside_out(tmp_path, monkeypatch):
     sheets_out(tmp_path, monkeypatch)
     with pytest.raises(SystemExit, match="inside out/"):
-        labels.main(["--sheets-out", "out/sh", "--labels", "out/lab", "--out", "elsewhere"])
+        labels.main(["--sheets-out", "out/sh", "--labels", "out/lab", "--readers", "out/readers.csv",
+                     "--out", "elsewhere"])
+
+
+NOT_BLIND = (("sa-en_reader1", "yes", "made up: no access to the key"),
+             ("sa-en_reader2", "no", "made up: could get to the key"))
+
+
+def test_a_reader_who_was_not_blind_is_left_out_of_the_kappa(tmp_path, monkeypatch, capsys):
+    both(tmp_path, monkeypatch)
+    all_blind = run(tmp_path)["pairs"]["sa-en"]
+    assert all_blind["agreement"]["candidates"]["kappa"] is not None and all_blind["not_blind"]["readers"] == []
+    log = capsys.readouterr().out
+    assert "readers in: sa-en_reader1 (blind), sa-en_reader2 (blind)" in log and "not blind (rule 8)" not in log
+    readers_file(tmp_path, NOT_BLIND)
+    capsys.readouterr()
+    rep = run(tmp_path)
+    p = rep["pairs"]["sa-en"]
+    assert p["blind"]["sa-en_reader2"] == {"blind": False, "basis": "made up: could get to the key"}
+    assert p["not_blind"] == {"readers": ["sa-en_reader2"], "in_kappa": False, "left_out_of_kappa": ["sa-en_reader2"]}
+    assert p["agreement"] is None                                 # one blind reader: no kappa
+    assert "kappa on the candidates undefined: fewer than two blind readers (sa-en_reader2 not blind, left out " \
+           "under rule 8)" in p["outcome"]["reasons"]
+    assert p["consensus_candidates"] == all_blind["consensus_candidates"]   # rule 8 changes only the kappa
+    assert p["reader_check"] == all_blind["reader_check"]
+    assert rep["rules"]["count_non_blind"] is False and len(rep["inputs"]["readers_sha256"]) == 64
+    log = capsys.readouterr().out
+    assert "readers in: sa-en_reader1 (blind), sa-en_reader2 (not blind)" in log
+    assert "not blind (rule 8): sa-en_reader2: left out of the kappa" in log
+
+
+def test_count_non_blind_counts_them_and_says_so(tmp_path, monkeypatch, capsys):
+    both(tmp_path, monkeypatch)
+    all_blind = run(tmp_path)["pairs"]["sa-en"]
+    readers_file(tmp_path, NOT_BLIND)
+    capsys.readouterr()
+    rep = run(tmp_path, "--count-non-blind")
+    p = rep["pairs"]["sa-en"]
+    assert p["agreement"] == all_blind["agreement"] and p["outcome"] == all_blind["outcome"]
+    assert p["not_blind"] == {"readers": ["sa-en_reader2"], "in_kappa": True, "left_out_of_kappa": []}
+    assert rep["rules"]["count_non_blind"] is True
+    log = capsys.readouterr().out
+    assert "readers in: sa-en_reader1 (blind), sa-en_reader2 (not blind)" in log
+    assert "not blind (rule 8): sa-en_reader2: counted in the kappa (--count-non-blind)" in log
+
+
+@pytest.mark.parametrize("rows, header, message", [
+    ((("sa-en_reader1", "yes", "x"),), None, "missing: sa-en_reader2"),
+    ((("sa-en_reader1", "yes", "x"), ("sa-en_reader2", "yes", "x"), ("sa-en_reader1", "no", "x")), None,
+     "twice: sa-en_reader1"),
+    ((("sa-en_reader1", "yes", "x"), ("sa-en_reader2", "yes", "x"), ("hi-en_reader1", "yes", "x")), None,
+     "not a reader role of these sheets: hi-en_reader1"),
+    ((("sa-en_reader1", "yes", "x"), ("sa-en_reader2", "maybe", "x")), None, "blind must be yes or no"),
+    ((("sa-en_reader1", "yes", "x"), ("sa-en_reader2", "no", " ")), None, "needs a basis"),
+    ((("sa-en_reader1", "yes"), ("sa-en_reader2", "yes")), ("role", "blind"), "columns"),
+])
+def test_a_bad_readers_file_is_refused(tmp_path, monkeypatch, rows, header, message):
+    both(tmp_path, monkeypatch)
+    readers_file(tmp_path, rows, header or ("role", "blind", "basis"))
+    with pytest.raises(SystemExit, match=message):
+        run(tmp_path)
+
+
+def test_the_committed_readers_file_has_every_role_and_only_hi_en_reader_2_not_blind():
+    blind, sha = labels.load_readers(Path(labels.__file__).resolve().parent / "h3_e5d_readers.csv",
+                                     ["sa-en", "sa-hi", "hi-en"], 2)
+    assert sorted(blind) == ["hi-en_reader1", "hi-en_reader2", "sa-en_reader1", "sa-en_reader2", "sa-hi_reader1",
+                             "sa-hi_reader2"]
+    assert [r for r, x in blind.items() if not x["blind"]] == ["hi-en_reader2"] and len(sha) == 64
+
+
+def test_no_readers_file_is_refused(tmp_path, monkeypatch):
+    both(tmp_path, monkeypatch)
+    (tmp_path / "out" / "readers.csv").unlink()
+    with pytest.raises(SystemExit, match="no such file"):
+        run(tmp_path)

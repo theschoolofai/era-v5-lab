@@ -16,9 +16,17 @@ In simple words:
       CRASHLOOP_N in CRASHLOOP_WINDOW_S   3 crashes in 30 minutes = crash loop -> exit 78 (same numbers and
                                     environment variables as queue/job_queue.py)
       --max-stops N                 at most N restarts after a 75 (default 100)
+      HANGLOOP_N                    3 hangs in a row with no new commit = hang loop -> exit 78
   Crashes and 75s are counted apart on purpose: on a long run 75 is the normal path (saved at the time limit,
   or preempted), so a healthy run must not be held after a few of them. The separate, larger 75 limit only
   catches a trainer that keeps exiting 75 without getting anywhere.
+  A hang is a 75 whose exit note (common/reasons.py, written in this attempt) has cause hang_watchdog: the step
+  watchdog ended a trainer that stopped making progress, and nothing was saved. A step that always hangs would
+  otherwise be retried up to --max-stops times (about 17 hours at a 600 s watchdog), and the crash-loop window
+  does not catch it (three 600 s hangs do not fit in 30 minutes). So hangs are counted by progress, not time:
+  HANGLOOP_N hang exits in a row while latest.json stays at the same step -> exit 78. A new commit, or any exit
+  that is not a hang, starts the count again. Without --run-url the step is unknown, so any HANGLOOP_N hangs in
+  a row hold the run.
   The crash count lives in this process's memory: unlike the Slurm wrapper, the supervisor itself is not
   restarted between attempts, so it sees every crash.
 - Every attempt is logged: one JSON line per child exit in --log (attempt, exit code, what it means, what the
@@ -59,11 +67,13 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from ckpt.store import open_store  # noqa: E402
 from common.events import emit  # noqa: E402
+from common.reasons import read_exit_notes  # noqa: E402
 
 EXIT_DONE, EXIT_RETRY, EXIT_FATAL = 0, 75, 78       # common/reasons.py, ADR 0001 §6
 MANIFEST = "MANIFEST.json"                          # ckpt/ckpt.py: written last, marks a commit COMPLETE
 CRASHLOOP_N = int(os.environ.get("CRASHLOOP_N", "3"))
 CRASHLOOP_WINDOW_S = float(os.environ.get("CRASHLOOP_WINDOW_S", "1800"))
+HANGLOOP_N = int(os.environ.get("HANGLOOP_N", "3"))
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
 # SIGUSR1 ("save soon") does not exist on Windows
 HANDLED = tuple(s for s in (signal.SIGTERM, signal.SIGINT, getattr(signal, "SIGUSR1", None)) if s is not None)
@@ -102,7 +112,7 @@ def last_complete(run_url: str) -> dict:
 class Supervisor:
     def __init__(self, cmd: list, run_url: str = None, log_path: str = None, max_restarts: int = 10,
                  max_stops: int = 100, crash_n: int = CRASHLOOP_N, crash_window_s: float = CRASHLOOP_WINDOW_S,
-                 backoff_s: float = 5.0, on_start=None):
+                 backoff_s: float = 5.0, on_start=None, hang_n: int = HANGLOOP_N):
         self.cmd = list(cmd)
         self.run_url = run_url
         self.log_path = log_path
@@ -115,6 +125,9 @@ class Supervisor:
         self.child = None
         self.stopping = False
         self.crashes = []               # times of crashes, for the crash-loop limit
+        self.hang_n = hang_n
+        self.hangs = 0                  # hang exits in a row with latest.json at hang_step
+        self.hang_step = None
         self.rows = []
 
     def _log(self, row: dict) -> None:
@@ -142,7 +155,13 @@ class Supervisor:
         while not self.stopping and time.time() < end:
             time.sleep(min(0.1, max(0.0, end - time.time())))
 
-    def _decide(self, rc: int, crash_restarts: int, stop_restarts: int, now: float) -> tuple:
+    def _exit_cause(self, started: float):
+        """The cause in the exit note this attempt wrote, or None. Notes keep one file name across attempts
+        (no SLURM_RESTART_COUNT here), so a note older than this attempt is an earlier attempt's and is ignored."""
+        notes = [n for n in read_exit_notes() if n.get("time", 0) >= started]
+        return notes[0].get("cause") if notes else None
+
+    def _decide(self, rc: int, crash_restarts: int, stop_restarts: int, now: float, cause: str = None) -> tuple:
         """(action, exit code if stopping, reason)."""
         if rc == EXIT_DONE:
             return "stop", EXIT_DONE, "finished"
@@ -156,7 +175,18 @@ class Supervisor:
         if rc == EXIT_RETRY:
             if stop_restarts >= self.max_stops:
                 return "stop", EXIT_FATAL, f"limit on restarts after 75 reached ({self.max_stops})"
+            if cause == "hang_watchdog":
+                ck = last_complete(self.run_url) if self.run_url else None
+                step = ck.get("step") if ck else None
+                self.hangs = self.hangs + 1 if self.hangs and step == self.hang_step else 1
+                self.hang_step = step
+                if self.hangs >= self.hang_n:
+                    return "stop", EXIT_FATAL, (f"hang loop: {self.hangs} hang_watchdog exits in a row with no new "
+                                                f"commit (latest.json at step {step})")
+                return "restart", None, f"hang_watchdog, not saved ({self.hangs} in a row at step {step})"
+            self.hangs = 0
             return "restart", None, "saved and stopped"
+        self.hangs = 0
         self.crashes = [t for t in self.crashes if now - t <= self.crash_window_s] + [now]
         if len(self.crashes) >= self.crash_n:
             return "stop", EXIT_FATAL, f"crash loop: {len(self.crashes)} crashes in {int(self.crash_window_s)} s"
@@ -187,9 +217,12 @@ class Supervisor:
                     self.on_start(self.child, restarts)
                 rc = self.child.wait()
                 end = time.time()
-                action, code, reason = self._decide(rc, crash_restarts, stop_restarts, end)
+                cause = self._exit_cause(start) if rc == EXIT_RETRY else None
+                action, code, reason = self._decide(rc, crash_restarts, stop_restarts, end, cause)
                 row = {"attempt": restarts, "pid": self.child.pid, "rc": rc, "meaning": meaning(rc),
                        "action": action, "reason": reason, "seconds": round(end - start, 3)}
+                if cause:
+                    row["cause"] = cause
                 if action == "restart":
                     ck = last_complete(self.run_url) if self.run_url else None
                     row["pointer_step"] = ck.get("step", 0) if ck else 0

@@ -6,7 +6,9 @@ They need Team 9's decontam folder (teams/09-evaluation/decontam, or G10_DECONTA
 A toy fingerprint set is built from made-up items, so no real benchmark text is used anywhere.
 """
 
+import hashlib
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -368,3 +370,136 @@ def test_pipeline_starts_only_files_the_downloader_marked_complete(tmp_path, mon
     assert dp.local_ready(unit)
     dp.delete_local_source(unit)
     assert not f.exists() and not Path(str(f) + ".ok").exists()
+
+
+# --- fingerprint versions -------------------------------------------------------------------------
+
+@pytest.mark.parametrize("version", ["v2", "v3"])
+def test_pinned_hash_is_the_set_next_to_the_tools(version):
+    folder = TOOLS.parent / "fingerprints" / version
+    if not (folder / "MANIFEST.json").is_file():
+        pytest.skip(f"no fingerprints {version} next to the tools (v3 needs a lab main checkout at or after b9419514)")
+    manifest = json.loads((folder / "MANIFEST.json").read_text(encoding="utf-8"))
+    sums = hashlib.sha256((folder / "SHA256SUMS").read_bytes()).hexdigest()
+    assert manifest["version"] == version
+    assert run.PINNED_SETS[version] == manifest["set_sha256"] == sums
+
+
+def test_v2_pin_is_unchanged():
+    assert run.PINNED_SETS["v2"] == run.PINNED_SET_SHA256
+    assert run.PINNED_SET_SHA256.startswith("2826a3b8") and run.PINNED_SETS["v3"].startswith("db85c9a0")
+
+
+def lab_with_toy_v3(tmp_path, toy_set):
+    """A copy of the tools with the toy set as `fingerprints/v3` next to them, and one input file."""
+    tools = tmp_path / "lab" / "decontam"
+    shutil.copytree(TOOLS, tools, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+    shutil.copytree(toy_set, tmp_path / "lab" / "fingerprints" / "v3")
+    src = write_rows(tmp_path / "s.jsonl", [("s/0", CLEAN[0]), ("s/1", "Solve this. " + COPY)])
+    return ["--set", "s", "--input", str(src), "--out-dir", str(tmp_path / "out"), "--tools", str(tools),
+            "--fingerprint-version", "v3"]
+
+
+def toy_sha(toy_set):
+    return json.loads((toy_set / "MANIFEST.json").read_text(encoding="utf-8"))["set_sha256"]
+
+
+@pytest.mark.parametrize("extra", [[], ["--reuse-clean", "--workers", "2"]], ids=["run", "reuse-clean"])
+def test_v3_option_checks_the_set_next_to_the_tools(tmp_path, toy_set, monkeypatch, extra):
+    argv = lab_with_toy_v3(tmp_path, toy_set)
+    monkeypatch.setitem(run.PINNED_SETS, "v3", toy_sha(toy_set))
+    assert run.main(argv) == 0
+    if extra:  # finish the same run again from its clean file
+        (tmp_path / "out" / "s.record.json").unlink()
+        assert run.main(argv + extra) == 0
+    rec = json.loads((tmp_path / "out" / "s.record.json").read_text(encoding="utf-8"))
+    assert rec["set_sha256"] == toy_sha(toy_set) and list(rec["flagged"]) == ["s/1"] and rec["rows_kept"] == 1
+
+
+def test_v3_option_refuses_any_other_set(tmp_path, toy_set, capsys):
+    argv = lab_with_toy_v3(tmp_path, toy_set)  # the pin is the real v3, the folder holds the toy set
+    assert run.main(argv) == 2
+    assert "not the expected db85c9a0" in capsys.readouterr().err
+    assert not (tmp_path / "out" / "s.record.json").exists()
+
+
+@pytest.mark.parametrize("sha", ["", "0" * 64, run.PINNED_SET_SHA256], ids=["empty", "other", "v2"])
+def test_v3_option_refuses_another_expected_hash(tmp_path, toy_set, capsys, sha):
+    argv = lab_with_toy_v3(tmp_path, toy_set)
+    assert run.main(argv + ["--expect-sha", sha]) == 2
+    assert "not the pinned set_sha256 of fingerprints v3" in capsys.readouterr().err
+
+
+def test_v3_option_accepts_its_own_hash(tmp_path, toy_set, monkeypatch):
+    argv = lab_with_toy_v3(tmp_path, toy_set)
+    monkeypatch.setitem(run.PINNED_SETS, "v3", toy_sha(toy_set))
+    assert run.main(argv + ["--expect-sha", toy_sha(toy_set)]) == 0
+
+
+def test_v3_option_does_not_take_a_test_folder(tmp_path, toy_set, capsys):
+    argv = lab_with_toy_v3(tmp_path, toy_set)
+    with pytest.raises(SystemExit) as stop:
+        run.main(argv + ["--fingerprints", str(toy_set)])
+    assert stop.value.code == 2 and "for tests only" in capsys.readouterr().err
+
+
+def test_v3_option_needs_the_set_next_to_the_tools(tmp_path, toy_set, capsys):
+    argv = lab_with_toy_v3(tmp_path, toy_set)
+    shutil.rmtree(tmp_path / "lab" / "fingerprints")
+    assert run.main(argv) == 2
+    assert "holds no fingerprint set" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("extra, folder, sha", [([], None, run.PINNED_SET_SHA256),
+                                                (["--expect-sha", ""], None, ""),
+                                                (["--fingerprint-version", "v2"], "v2", run.PINNED_SET_SHA256)],
+                         ids=["default", "empty-hash", "v2-by-name"])
+def test_what_the_options_ask_for(tmp_path, monkeypatch, extra, folder, sha):
+    (tmp_path / "decontam").mkdir()
+    (tmp_path / "fingerprints" / "v2").mkdir(parents=True)
+    (tmp_path / "fingerprints" / "v2" / "MANIFEST.json").write_text("{}", encoding="utf-8")
+    seen = {}
+
+    def fake(*args):
+        seen.update(fingerprints=args[6], expect_sha=args[7])
+        raise run.RunError("stop here")
+
+    monkeypatch.setattr(run, "run_set", fake)
+    assert run.main(["--set", "s", "--input", "s.jsonl", "--out-dir", str(tmp_path / "out"),
+                     "--tools", str(tmp_path / "decontam"), *extra]) == 2
+    want = (tmp_path / "fingerprints" / folder).resolve() if folder else None
+    assert seen == {"fingerprints": want, "expect_sha": sha}
+
+
+def report_main(tmp_path, *extra):
+    out = tmp_path / "report.md"
+    out.unlink(missing_ok=True)
+    return rep.main(["--records", str(tmp_path / "out"), "--out", str(out), *extra]), out
+
+
+def test_report_v3_option_takes_only_the_v3_set(tmp_path, toy_set, monkeypatch, capsys):
+    rec = go(tmp_path, toy_set, [("s/0", CLEAN[0])])
+    for extra in ([], ["--fingerprint-version", "v3"]):  # neither the default nor v3 is the toy set
+        rc, out = report_main(tmp_path, *extra)
+        assert rc == 1 and not out.exists() and "is not the expected" in capsys.readouterr().err
+    monkeypatch.setitem(run.PINNED_SETS, "v3", rec["set_sha256"])
+    rc, out = report_main(tmp_path, "--fingerprint-version", "v3")
+    assert rc == 0 and rec["set_sha256"] in out.read_text(encoding="utf-8")
+    rc, out = report_main(tmp_path, "--fingerprint-version", "v3", "--expect-sha", rec["set_sha256"])
+    assert rc == 0
+    rc, out = report_main(tmp_path, "--fingerprint-version", "v3", "--expect-sha", "")
+    assert rc == 1 and not out.exists() and "not the pinned set_sha256" in capsys.readouterr().err
+
+
+def test_report_of_a_v3_run_names_the_option_and_its_benchmarks(tmp_path, toy_set):
+    rec = go(tmp_path, toy_set, [("s/0", CLEAN[0])])
+    rec["fingerprints"], rec["set_sha256"] = "v3", run.PINNED_SETS["v3"]
+    # benchmark ids of the v3 MANIFEST that Team 9's harnesses run (HellaSwag is left out of v3 on purpose)
+    rec["benchmarks"] = ["arc_challenge", "arc_easy", "bbh", "belebele", "humaneval", "humanevalplus", "mbpp",
+                         "mbppplus", "mmlu_pro", "musr", "truthfulqa"]
+    md = rep.build_report([rec], {}, expect_sha=None)
+    assert md.count("--fingerprint-version v3") == 2
+    assert "It has no entry for HellaSwag, which" in md and "does not contain them" not in md
+    rec["fingerprints"], rec["set_sha256"], rec["benchmarks"] = "v2", run.PINNED_SET_SHA256, ["gsm8k"]
+    md = rep.build_report([rec], {}, expect_sha=None)
+    assert "--fingerprint-version" not in md and "HumanEval+" in md and "does not contain them" in md

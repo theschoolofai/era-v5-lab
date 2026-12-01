@@ -41,30 +41,31 @@ Loaded: `commits.jsonl` (9 lines) and the alarm hits of the composition replay
 hits at 50, 226 and 1,184. Training loss at the checkpoints falls from 6.80 (step 195) to 5.24 (step 1,221).
 Checkpoint duration and size are not in `commits.jsonl`, so they are not shown for this run.
 
-**Panels 42 and 43 (expert load, 8 layers x 16 experts, every 50 steps):**
+**Panels 42 and 43 (expert load, logged every 50 steps).** The busiest expert's share of its layer's picks, per layer
+(panel 42 shows every expert; panel 43 shows the same balance as even %):
 
-| Step | even % per layer (0 to 7) |
+| Step | Busiest expert's share of the layer's picks, layers 0 to 7 |
 |---:|---|
-| 50 | 12.6, 12.6, 12.5, 12.7, 13.3, 12.5, 12.7, 12.7 |
-| 150 | 22.2, 28.7, 21.5, 22.6, 13.8, 17.0, 18.8, 19.1 |
-| 600 | 76.4, 38.6, 60.8, 49.7, 79.3, 62.2, 66.6, 58.6 |
-| 1,200 | 56.0, 41.1, 44.0, 68.2, 60.6, 59.2, 71.8, 40.3 |
+| 50 | 49.8%, 49.7%, 49.8%, 49.4%, 47.0%, 50.0%, 49.4%, 49.3% |
+| 150 | 28.2%, 21.8%, 29.1%, 27.6%, 45.4%, 36.8%, 33.3%, 32.6% |
+| 600 | 8.2%, 16.2%, 10.3%, 12.6%, 7.9%, 10.1%, 9.4%, 10.7% |
+| 1,200 | 11.2%, 15.2%, 14.2%, 9.2%, 10.3%, 10.6%, 8.7%, 15.5% |
 
-## 3. Finding: routing starts collapsed and recovers
+## 3. Finding: early routing is concentrated, then spreads
 
-At step 50 every layer's even % is about 12.5%: one expert takes about half of its layer's picks (8 × the average; in
-layer 0, expert 02 has 49.8% of the picks). The balance improves by step 600 and ends between 40% and 72% per layer.
-The run's own alarms did not show this (section 4).
+At step 50 the busiest expert in every layer takes 47% to 50% of its layer's picks. By step 150 it is 22% to 45%, and from
+step 600 on 8% to 16% (table above). The run's own alarms did not show this (section 4). Model design detail (layer and
+expert counts) is left to TSAI's architecture notes; this file gives shares only.
 
 ## 4. Finding: `moe_routing` is blind on dry run 2's `expert_load`
 
-`alarms.py` rule 5 (`moe_routing`) did not fire on dry run 2, although every layer had MaxVio near 7 at step 50, far
-over its limit of 1.0. Two reasons, both reproduced on the record:
+`alarms.py` rule 5 (`moe_routing`) did not fire on dry run 2, although at step 50 every layer's MaxVio was far over its
+limit of 1.0 (the busiest expert had about half of the picks). Two reasons, both reproduced on the record:
 
 | `expert_load` passed as | `moe_patience` | `moe_routing` hits |
 |---|---:|---:|
 | as logged: a list of 8 per-layer lists | 1 | **0** |
-| the same data as `{layer: list}` | 1 | **113** (from step 50, MaxVio about 7.0 in each layer) |
+| the same data as `{layer: list}` | 1 | **113** (from step 50, every layer over the limit) |
 | the same data as `{layer: list}` | 2 | **0** |
 
 1. **Format.** The rule treats only a dict as per-layer data. A list of lists becomes one "layer" whose values are
@@ -75,6 +76,11 @@ over its limit of 1.0. Two reasons, both reproduced on the record:
 So panel 39's "ok" for `moe_routing` on this run means "could not see the data", not "routing was fine". The fix belongs
 in `alarms.py` (accept a list of per-layer lists; count consecutive *logged* rows, not consecutive steps). It is reported
 to the alarm owners rather than changed here, because it changes the rule's behaviour for every replay.
+
+**Alarm owners' answer so far:** the unified dry run 2 replay, [#990](https://github.com/theschoolofai/era-v5-lab/pull/990)
+(`alarms/replay_dryrun2_all_alarms.py`), records **0** `moe_routing` firings on the unmodified log and shows the rule fire
+only on injected `{layer: list}` rows on 3 consecutive steps (1,219 to 1,221), which matches both reasons above.
+`alarms.py` itself is unchanged as of main `b1e4771a` (30 Nov 2026); this line links the fix when it lands.
 
 ## 5. Reproduce
 

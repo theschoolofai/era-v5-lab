@@ -180,8 +180,10 @@ class EndToEndTests(unittest.TestCase):
         return (not torch.equal(m.router.weight[3], row), not torch.equal(m.experts[3].gate.weight, gate))
 
     def test_idle_expert_and_its_router_row_stay_put_only_with_a7x(self):
-        self.assertEqual(self.step_pair(False, False, False), (True, True))        # main: both move
-        self.assertEqual(self.step_pair(False, False, True), (True, False))        # A6 (#919): the router row moves
+        # Since #919 merged (9fc2fb0d), main's Muon skips every all-zero gradient, so main keeps the idle expert's
+        # matrices and the A6 switch changes nothing. The idle expert's router row still moves without A7x.
+        self.assertEqual(self.step_pair(False, False, False), (True, False))       # main: the router row moves
+        self.assertEqual(self.step_pair(False, False, True), (True, False))        # A6: the same as main
         self.assertEqual(self.step_pair(True, "exact", True), (False, False))      # A7x: neither moves
 
 

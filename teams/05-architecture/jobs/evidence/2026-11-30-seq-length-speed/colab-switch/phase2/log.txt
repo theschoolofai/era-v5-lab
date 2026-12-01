@@ -1,0 +1,4 @@
+LENGTH SWITCH: the saved data order is for 11596 windows, this length has 10450: a new pass at seq_len 4096
+LENGTH SWITCH: probe-loss check skipped once (its probe batch is cut at the old length); probe now 402e564ce0000000, saved 402e564ce0000000
+LENGTH SWITCH: next-batch check skipped once (the data order is new at this length); now {'position': 0, 'sha256': '99c82bd9afd7c4bbf541076685819f0905b95b1e4fdeac25c5e9584159be75c3'}, saved {'position': 3719, 'sha256': '0cf494abe66b1e551260a5ed048b51d830a895f9325bb5d8c9a122349ff3c81b'}
+RESUME ACROSS A CHANGE: checkpoint identity 7f148da39324c4ebe4ec1c2d5cbbc143b5aa767442a143f7b4a8a59f7251c083, this run 69a2bb1bb28a32d2a8ed0c1006fd96872792a6544af25e7aca690aab8baf276d (--resume-allow-change)
