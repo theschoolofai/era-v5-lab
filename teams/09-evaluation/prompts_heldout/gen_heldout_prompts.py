@@ -79,8 +79,10 @@ INSTR = [
         "In at most eight words, say what a compiler does.",
         {"kind": "constraint", "max_words": 8, "max_chars": 200}),
     row("in-con-2", "constraint",
-        "Name one Indian state. Answer with one word only.",
-        {"kind": "constraint", "max_words": 1, "max_chars": 40}),
+        # Three words, not one: several real state names are two words ("Tamil Nadu", "Uttar Pradesh",
+        # "Andhra Pradesh", "Arunachal Pradesh", "Himachal Pradesh", "West Bengal"). TSAI caught this.
+        "Name one Indian state. Answer with at most three words.",
+        {"kind": "constraint", "max_words": 3, "max_chars": 60}),
     row("in-con-3", "constraint",
         "Explain what a for-loop is, but do not use the word \"loop\" anywhere in your answer.",
         {"kind": "constraint", "forbid_words": ["loop"], "max_chars": 400}),
@@ -104,14 +106,17 @@ INSTR = [
     row("in-mul-2", "multistep",
         "Name the largest planet in the solar system, then its position counting from the Sun. "
         "Separate the two with a semicolon.",
-        {"kind": "format", "must_contain_all": ["Jupiter", ";"], "max_chars": 120}),
+        # The prompt asks for two facts, so the check needs both: the planet AND its position.
+        # Jupiter is the fifth planet from the Sun. "5" and "fifth" both count as the position.
+        {"kind": "format", "must_contain_all": [["Jupiter"], [";"], ["5", "fifth", "V"]],
+         "max_chars": 120}),
 
     # instruction with a factual answer, to catch a model that ignores the question
     row("in-fac-1", "answer",
         "What language is primarily spoken in Hanoi? One word.",
         {"kind": "answer", "accept": ["Vietnamese"], "max_chars": 40}),
     row("in-fac-2", "answer",
-        "Which gas do plants take in for photosynthesis? One word.",
+        "Which gas do plants take in for photosynthesis? Name it.",
         {"kind": "answer", "accept": ["carbon dioxide", "CO2"], "max_chars": 60}),
 ]
 

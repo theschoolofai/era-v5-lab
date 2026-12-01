@@ -23,7 +23,10 @@ with three details that decide whether the numbers match:
    then weighting by tokens is not.
 2. **The denominator is the raw UTF-8 bytes** of the stored NFC text, not the encoded byte count and
    not the token count.
-3. **The windows are non-overlapping and every token is scored**, with the previous token carried in as
+3. **The slice-to-group mapping is the trainer's own.** The per-group numbers come from
+   `week2.scoring.group_metrics()` imported from Team 5's trainer, not from a map written here, so
+   "English", "code" and the equal-weighted Indic mean mean exactly what they mean in their report.
+4. **The windows are non-overlapping and every token is scored**, with the previous token carried in as
    context at each window edge (`data.py:285-320`):
        for start in range(0, len(ids), seq_len):
            target   = ids[start : start+seq_len]
@@ -156,6 +159,7 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
         "documents_not_nfc": non_nfc,
         "checkpoint_sha256": _sha256(ckpt_path),
         "checkpoint_step": ckpt.get("step"),
+        "final_model_sha256": _trainer_model_hash(model),
     }
 
 
@@ -239,9 +243,14 @@ def main():
         "trainer_step": trainer.get("step"),
         "step_match": mine["checkpoint_step"] == trainer.get("step"),
         "trainer_final_model_sha256": _trainer_summary(args.run).get("final_model_sha256"),
+        "recomputed_final_model_sha256": mine["final_model_sha256"],
+        "weights_match": mine["final_model_sha256"] == _trainer_summary(args.run).get("final_model_sha256"),
         "note": ("final_model_sha256 is the trainer's own post-run digest; checkpoint.sha256 is this file. "
                  "They are different objects and are recorded side by side, not compared."),
     }
+    if not result["checkpoint"].get("weights_match"):
+        result["match"] = False
+        print("FAIL: recomputed final_model_sha256 != the trainer's")
     if not result["checkpoint"]["step_match"]:
         result["match"] = False
         print(f"FAIL: checkpoint step {mine['checkpoint_step']} != trainer step {trainer.get('step')}")
@@ -262,6 +271,8 @@ def main():
                      "trainer_step": trainer.get("step")}
     result["provenance"] = {
         "repo_commit": commit,
+        "repo_commit_is": "the scorer's repository commit, not the trainer's. The trainer's commit is not "
+                          "recorded in its checkpoint; the weights hash is what ties the two together.",
         "command": _sanitise_command(),
         "config_sha256": _sha256(args.config),
         "tokenizer_sha256": _sha256(args.tokenizer),
@@ -287,6 +298,8 @@ def main():
     print()
     print(f"checkpoint step {mine['checkpoint_step']} vs trainer {trainer.get('step')} -> "
           f"{'same' if result['checkpoint']['step_match'] else 'DIFFERENT'}")
+    print(f"weights {mine['final_model_sha256'][:16]}... -> "
+          f"{'MATCH' if result['checkpoint'].get('weights_match') else 'DIFFERENT'}")
     print(f"NFC: {mine['documents']} documents, {mine['documents_not_nfc']} not NFC")
     print(f"wrote {out}")
     return 0 if (ok and groups_ok and result["checkpoint"]["step_match"]) else 1
@@ -297,6 +310,23 @@ def _block_size(config_path):
     from week2.config import load_runtime
 
     return int(load_runtime(config_path)["model"]["block_size"])
+
+
+def _trainer_model_hash(model):
+    """Reproduce train_week2.model_hash() exactly: sha256 over sorted state_dict entries.
+
+    name, dtype, shape, raw bytes, in that order. Iteration order, dtype string and contiguity all
+    affect the digest, so this is an equality check on the weights themselves.
+    """
+    import hashlib
+
+    h = hashlib.sha256()
+    for name, value in sorted(model.state_dict().items()):
+        h.update(name.encode())
+        h.update(str(value.dtype).encode())
+        h.update(str(tuple(value.shape)).encode())
+        h.update(value.detach().cpu().contiguous().numpy().tobytes())
+    return h.hexdigest()
 
 
 def _trainer_summary(run_dir):
