@@ -66,6 +66,7 @@ def generate(out):
         "inputs": {"shard_files": {p.name: av.sha256(p) for p in sorted(shards.iterdir())}},
         "totals": {}, "ledger_rows": None, "kept": None})
     print(f"{sys.executable} -I teams/01-data-a/pipeline/attribution_v1.py --shards {shards} --raw {raw} "
+          f"--expected-run-id synthetic-attribution-scale "
           f"--raw-inventory {out / 'raw_inventory.json'} --reconcile {out / 'reconcile_summary.json'} "
           f"--out {out / 'result'}")
 

@@ -4,7 +4,9 @@
 pre-hardening builder `a75c9d09…` at commit `c9f0d281`. The hardened builder requires
 `--raw-inventory`, mandatory hash-bound reconciliation, and a new output folder.
 The original D3 shard/raw inputs are absent from this checkout, so this evidence has
-not been regenerated. See [fresh hardening validation](../2026-11-30-attribution-v1-hardening/README.md)
+not been regenerated. Refresh is explicitly deferred from implementation review; Kunal
+owns the rerun when original inputs become available. Use `--expected-run-id d3-freeze-proof`,
+a reviewed raw inventory and a fresh output path with the current builder. See [fresh hardening validation](../2026-11-30-attribution-v1-hardening/README.md)
 for current tests and scale evidence.
 
 Evidence for `pipeline/attribution_v1.py`, the builder for the attribution task in

@@ -79,7 +79,7 @@ def run(tmp_path, approved=None, **kw):
     if approved is not None:
         (tmp_path / "approved_inputs.json").write_text(json.dumps(approved))
     out = av.REPO / "out" / f"attr_test_{tmp_path.name}"
-    code = av.main(["--raw-inventory", str(tmp_path / "raw_inventory.json"),"--shards", str(s), "--raw", str(r), "--reconcile", str(rec), "--out", str(out),
+    code = av.main(["--expected-run-id", "test-run", "--raw-inventory", str(tmp_path / "raw_inventory.json"),"--shards", str(s), "--raw", str(r), "--reconcile", str(rec), "--out", str(out),
                     "--approved-inputs", str(tmp_path / "approved_inputs.json")])
     return code, json.loads((out / "attribution_summary.json").read_text()), out
 
@@ -196,9 +196,71 @@ def test_reconcile_identity_is_required(tmp_path, change):
 
 
 def direct_build(tmp_path, **kwargs):
+    kwargs.setdefault("expected_run_id", "test-run")
     return av.build(tmp_path / "shards", tmp_path / "raw", tmp_path / "result",
                     tmp_path / "reconcile_summary.json", tmp_path / "approved_inputs.json",
                     tmp_path / "raw_inventory.json", **kwargs)
+
+
+@pytest.mark.parametrize("run_id", ["test-run", "other-run", None])
+def test_production_default_rejects_wrong_or_missing_run(tmp_path, run_id, monkeypatch):
+    shards, raw, rec = world(tmp_path)
+    summary_path = shards / "shards_summary.json"
+    summary = json.loads(summary_path.read_text())
+    summary["run_id"] = run_id
+    summary_path.write_text(json.dumps(summary))
+    # Keep reconciliation self-consistent: matching hashes alone must not accept a sample.
+    reconciliation = json.loads(rec.read_text())
+    reconciliation["run_id"] = run_id
+    reconciliation["inputs"]["shard_files"]["shards_summary.json"] = sha(summary_path)
+    rec.write_text(json.dumps(reconciliation))
+    def unexpected_raw_read(*args):
+        pytest.fail("wrong run must fail before raw reads")
+    monkeypatch.setattr(av, "raw_rows", unexpected_raw_read)
+    out = av.REPO / "out" / f"attr_test_{tmp_path.name}"
+    with pytest.raises(SystemExit, match="expected run_id 'first-training-v1'"):
+        av.main(["--shards", str(shards), "--raw", str(raw), "--reconcile", str(rec),
+                 "--raw-inventory", str(tmp_path / "raw_inventory.json"),
+                 "--approved-inputs", str(tmp_path / "approved_inputs.json"), "--out", str(out)])
+    assert not (out / "attribution_v1.parquet").exists()
+    assert not json.loads((out / "attribution_summary.json").read_text())["complete"]
+
+
+def test_python_api_defaults_to_production_run(tmp_path):
+    shards, raw, rec = world(tmp_path)
+    with pytest.raises(av.BuildError, match="expected run_id 'first-training-v1'"):
+        av.build(shards, raw, tmp_path / "result", rec, tmp_path / "approved_inputs.json",
+                 tmp_path / "raw_inventory.json")
+
+
+def test_production_default_accepts_matching_run(tmp_path):
+    shards, raw, rec = world(tmp_path)
+    summary_path = shards / "shards_summary.json"
+    summary = json.loads(summary_path.read_text())
+    summary["run_id"] = "first-training-v1"
+    summary_path.write_text(json.dumps(summary))
+    reconciliation = json.loads(rec.read_text())
+    reconciliation["run_id"] = "first-training-v1"
+    reconciliation["inputs"]["shard_files"]["shards_summary.json"] = sha(summary_path)
+    rec.write_text(json.dumps(reconciliation))
+    result = av.build(shards, raw, tmp_path / "result", rec, tmp_path / "approved_inputs.json",
+                      tmp_path / "raw_inventory.json")
+    assert result["complete"]
+    assert result["run"]["run_id"] == result["run"]["expected_run_id"] == "first-training-v1"
+
+
+@pytest.mark.parametrize("expected", [None, "", "   "])
+def test_expected_run_cannot_be_disabled(tmp_path, expected):
+    world(tmp_path)
+    with pytest.raises(av.BuildError, match="nonblank run ID"):
+        direct_build(tmp_path, expected_run_id=expected)
+
+
+def test_expected_sample_run_is_recorded(tmp_path):
+    world(tmp_path)
+    summary = direct_build(tmp_path)
+    assert summary["complete"]
+    assert summary["run"]["expected_run_id"] == "test-run"
 
 
 @pytest.mark.parametrize("target", ["shards_summary.json", "code-go-train-000000.json"])

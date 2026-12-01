@@ -1,7 +1,7 @@
 {
  "table": "attribution_v1",
  "complete": true,
- "builder_sha256": "38909693c76c19d6c73c4baa76289028fd7ce262f659f52c9886d67cd0a0f7d5",
+ "builder_sha256": "9e840873fa91f0674d81ce2c200b9bf172ee1bb7b1a55bad78a798ed2e4151de",
  "run": {
   "run_id": "synthetic-attribution-scale",
   "settings": {
@@ -9,7 +9,8 @@
   },
   "cleaning_pipeline_sha256": null,
   "shards_summary_sha256": "12e10c23b39b6f4c99ccd1b20162e0d6cbcc5984863cbd10f5cb536a59702d58",
-  "shards": 112
+  "shards": 112,
+  "expected_run_id": "synthetic-attribution-scale"
  },
  "documents_written": 4062134,
  "rows": 4062134,
@@ -1175,6 +1176,6 @@
    "documents": 23229
   }
  },
- "seconds": 40.2,
- "peak_rss_mb": 3081.6
+ "seconds": 29.2,
+ "peak_rss_mb": 3094.8
 }

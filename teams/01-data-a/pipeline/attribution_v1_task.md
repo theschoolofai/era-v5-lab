@@ -61,7 +61,9 @@ For corpus-v2, staging will retain `url` and `source` in the parts.
 The [builder](attribution_v1.py) writes a sorted, Zstandard-compressed Parquet side table
 only after validation passes. A new output directory is mandatory; failed builds retain
 JSON diagnostics without a deliverable Parquet. Reconciliation is mandatory and its
-shard-summary, manifest and document-map hashes must match the current run. Raw reads
+shard-summary, manifest and document-map hashes must match the current run.
+The expected run defaults to `first-training-v1`; samples require an explicit
+`--expected-run-id` override, and missing or different run IDs fail before raw reads. Raw reads
 use an explicit frozen inventory (file paths, pack IDs, row counts and SHA-256), with
 required metadata checks and bounded Arrow batches. Identical duplicates fail the
 exactly-one-match contract. Required credit metadata and unique approved pack definitions
@@ -79,8 +81,12 @@ Corpus-v2 metadata retention belongs in a separate follow-up PR.
 
 - [x] Batch 1: require reconciliation and matching input hashes; validate raw inventory
   and credit fields; reject all duplicate joins; publish only passing builds; add regressions.
-- [ ] Batch 2: complete local regression/scale evidence, rerun D3 with original inputs,
-  refresh script hash and job paths, and submit implementation for TSAI review.
+- [x] Batch 2: complete attribution and shard-reconciliation regression evidence, synthetic
+  scale validation, script hash and job paths, and implementation review preparation.
+- [ ] Deferred D3 refresh (Kunal): rerun with original shard/raw inputs and a reviewed frozen
+  inventory when available. Inputs are absent locally; historical evidence remains labelled.
+  Explicitly deferred from implementation review, with fresh synthetic evidence covering
+  scale and regressions covering the current builder. This does not establish real-data acceptance.
 - [ ] Batch 3 (TSAI/Kunal): confirm original untrimmed raw availability and frozen inventory;
   execute the job; return summary, console log and artifact location.
 - [ ] Batch 4 (Vijay/G10/G11): verify counts and artifact SHA-256; resolve revision disposition;

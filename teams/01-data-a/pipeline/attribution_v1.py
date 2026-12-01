@@ -3,10 +3,12 @@ r"""Build corpus-v1 attribution from written shard documents and frozen raw inpu
     python -I teams/01-data-a/pipeline/attribution_v1.py --shards <run>/shards \
         --raw <original-untrimmed-raw-root> --raw-inventory <raw-input_manifest.json> \
         --reconcile <run>/reconcile/reconcile_summary.json --approved-inputs <approved_inputs.json> \
-        --out out/attribution_v1/<new-run>
+        --expected-run-id first-training-v1 --out out/attribution_v1/<new-run>
 
 Reconciliation is mandatory: its input hashes must match the shard summary, manifests and
 maps. Total and per-pack/split written counts must agree with a passing ledger reconciliation.
+The expected run defaults to first-training-v1; samples must explicitly override
+--expected-run-id. A missing or different shard run ID fails before raw inputs are read.
 Raw inventory uses build_inventory.py's input_manifest.json shape: shards entries with
 path (relative to --raw), pack_id, rows and sha256. It must describe the original untrimmed
 raw files, with doc_id, url and source. Files outside the inventory are reported, never read.
@@ -36,6 +38,7 @@ REPO = HERE.parents[2]
 FIELDS = ("url", "source")
 URL_NOT_IN_SOURCE = "not in source data"
 APPROVED = "teams/01-data-a/jobs/2026-11-19-first-training/approved_inputs.json"
+EXPECTED_RUN_ID = "first-training-v1"
 
 
 def sha256(path):
@@ -174,7 +177,8 @@ def peak_rss_mb():
         return None
 
 
-def build(shards, raw, out, reconcile=None, approved=APPROVED, raw_inventory=None):
+def build(shards, raw, out, reconcile=None, approved=APPROVED, raw_inventory=None,
+          expected_run_id=EXPECTED_RUN_ID):
     """Use a new output folder so a failed retry cannot leave a previous deliverable."""
     out = Path(out)
     if out.exists():
@@ -187,7 +191,9 @@ def build(shards, raw, out, reconcile=None, approved=APPROVED, raw_inventory=Non
     try:
         if reconcile is None or raw_inventory is None:
             raise BuildError("reconcile and raw_inventory are mandatory")
-        return _build(shards, raw, out, reconcile, approved, raw_inventory)
+        if not isinstance(expected_run_id, str) or not expected_run_id.strip():
+            raise BuildError("expected_run_id must be a nonblank run ID")
+        return _build(shards, raw, out, reconcile, approved, raw_inventory, expected_run_id)
     except (BuildError, OSError, ValueError, KeyError) as exc:
         (out / "attribution_v1.parquet").unlink(missing_ok=True)
         (out / "attribution_summary.json").write_text(
@@ -195,11 +201,14 @@ def build(shards, raw, out, reconcile=None, approved=APPROVED, raw_inventory=Non
         raise BuildError(str(exc)) from exc
 
 
-def _build(shards, raw, out, reconcile, approved, raw_inventory):
+def _build(shards, raw, out, reconcile, approved, raw_inventory, expected_run_id):
     import pyarrow as pa
     import pyarrow.parquet as pq
     t0 = time.time()
     docs, run, per_shard = written_set(shards)
+    if run["run_id"] != expected_run_id:
+        raise BuildError(f"expected run_id {expected_run_id!r}, got {run['run_id']!r}")
+    run["expected_run_id"] = expected_run_id
     packs = {p for p, _ in docs}
     meta, approved_id = approved_packs(approved)
     unknown = sorted(packs - set(meta))
@@ -296,6 +305,8 @@ def main(argv=None):
     ap.add_argument("--raw", required=True, type=Path, help="folder with the raw packs' Parquet files (doc_id, url, source)")
     ap.add_argument("--raw-inventory", required=True, type=Path, help="frozen raw input_manifest.json (shards: path, pack_id, rows, sha256)")
     ap.add_argument("--reconcile", required=True, type=Path, help="reconcile_shards.py's reconcile_summary.json for this run")
+    ap.add_argument("--expected-run-id", default=EXPECTED_RUN_ID,
+                    help="required shard run ID; default: first-training-v1 (override explicitly for samples)")
     ap.add_argument("--approved-inputs", default=str(REPO / APPROVED),
                     help="the run's approved_inputs.json (dataset, revision and licence per pack); default: corpus-v1's")
     ap.add_argument("--out", default="out/attribution_v1", help="output folder inside the repository's out/")
@@ -304,7 +315,7 @@ def main(argv=None):
     if (REPO / "out").resolve() not in out.parents:
         raise SystemExit("ERROR: --out must be inside the repository's out/ folder (not committed)")
     try:
-        s = build(a.shards, a.raw, out, a.reconcile, a.approved_inputs, a.raw_inventory)
+        s = build(a.shards, a.raw, out, a.reconcile, a.approved_inputs, a.raw_inventory, a.expected_run_id)
     except BuildError as e:
         raise SystemExit(f"ERROR: {e}")
     j = s["join"]

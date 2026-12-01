@@ -5,8 +5,8 @@ Team:            01-data-a
 Owner:           kunal2016
 Lead approval:   patilvijay23
 Question:        Does every document written into corpus-v1's shards join exactly one raw row, so that attribution_v1 credits all 4,062,134 of them (url or "not in source data", source, dataset, licence)?
-Script:          teams/01-data-a/pipeline/attribution_v1.py (this PR; sha256 38909693c76c19d6c73c4baa76289028fd7ce262f659f52c9886d67cd0a0f7d5)
-Command:         python -I teams/01-data-a/pipeline/attribution_v1.py --shards out/pipeline/first-training-v1/shards --raw <original_untrimmed_raw_root> --raw-inventory <frozen_raw_input_manifest.json> --reconcile out/pipeline/first-training-v1/reconcile/reconcile_summary.json --approved-inputs teams/01-data-a/jobs/2026-11-19-first-training/approved_inputs.json --out out/attribution_v1/corpus-v1
+Script:          teams/01-data-a/pipeline/attribution_v1.py (this PR; sha256 9e840873fa91f0674d81ce2c200b9bf172ee1bb7b1a55bad78a798ed2e4151de)
+Command:         python -I teams/01-data-a/pipeline/attribution_v1.py --expected-run-id first-training-v1 --shards out/pipeline/first-training-v1/shards --raw <original_untrimmed_raw_root> --raw-inventory <frozen_raw_input_manifest.json> --reconcile out/pipeline/first-training-v1/reconcile/reconcile_summary.json --approved-inputs teams/01-data-a/jobs/2026-11-19-first-training/approved_inputs.json --out out/attribution_v1/corpus-v1
 Config:          none (all inputs are on the command line)
 Inputs:          corpus-v1 run first-training-v1 (shards folder with manifests and .docs.parquet, reconcile_summary.json); original untrimmed raw packs (columns doc_id, url, source; pack_id checked if present), frozen raw inventory with path/pack_id/rows/sha256; approved_inputs.json (LF sha256 1e23375b6b84ac84…)
 Hardware:        CPU (4 vCPU, 16 GiB RAM)
@@ -15,7 +15,7 @@ Precision:       not used
 Measures:        rows, missing / conflicting / duplicate raw joins, per-pack and per-split counts against reconcile, url "not in source data" and no-source counts per pack, table sha256, run time, peak RAM
 Expected result: COMPLETE, exit 0: 4,062,134 rows (train 4,021,176, validation 40,958); missing 0, conflict 0, identical duplicates 0; written = reconcile in_shards for all 33 packs; writer left-outs recorded (empty 16, secret 6,005, special 30); about 1,274,678 rows "not in source data" (the 14 null-url packs, if the full raw matches the sample); no source 0
 Outputs:         out/attribution_v1/corpus-v1/attribution_summary.json and the console log, to the results PR (both well under 1 MB); attribution_v1.parquet (about 150–200 MB) through the run's artifact channel, like the shards
-Test log:        teams/01-data-a/jobs/logs/2026-11-30-attribution-v1-hardening/ (current tests and synthetic scale); 2026-11-30-attribution-v1-sample/ is historical pre-hardening D3 evidence, refresh pending
+Test log:        teams/01-data-a/jobs/logs/2026-11-30-attribution-v1-hardening/ (current tests and synthetic scale); 2026-11-30-attribution-v1-sample/ is historical pre-hardening D3 evidence, refresh explicitly deferred to Kunal when original inputs are available; not a prerequisite for implementation review
 ```
 
 ## What it does
@@ -36,6 +36,8 @@ The build exits 1 and the table is NOT COMPLETE if a written document has no raw
 has no source, or the counts differ from `reconcile_summary.json` in total or per pack and split. A written pack missing from
 `approved_inputs.json`, duplicate pack definitions, blank dataset/licence/licence-source fields, missing raw metadata columns, or an inventory hash/row/pack mismatch stop the build.
 Reconciliation is mandatory and its input hashes must match the current shard summary, manifests and document maps.
+The expected run defaults to `first-training-v1` and is explicit in the production command;
+missing or different run IDs fail before raw reads. Sample runs require `--expected-run-id <sample-run-id>`.
 A new output directory is required. Failed builds retain JSON diagnostics and publish no attribution Parquet.
 
 ## Before running
