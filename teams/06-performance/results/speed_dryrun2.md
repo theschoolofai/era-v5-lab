@@ -152,6 +152,28 @@ Class main changed `dryrun2.yaml` after the runs above: KAS V2 output head (#717
 - The dry run 2 step on the same GPU type doubled with the new config (687 -> 1378 ms base). The KAS V2 head is the likely cause; worth a profile for Team 5.
 - CUDA: SDPA tests pass; full suite passes apart from one Team 9 loader test whose script was not uploaded (passes on CPU; the driver now uploads it).
 
+## Dry run 2 wall: outside-step share — eval + checkpoint (class #869)
+
+The eager dry run 2 job (`dryrun2-1234`) wall from TSAI's run record, class [#869](https://github.com/theschoolofai/era-v5-lab/pull/869) (PR head `0d3df057`, merged `83e98a6e`; record files in `teams/05-architecture/results/dryrun2-1234/`), split into in-step and outside-step time by Design 6's `perfkit/waste.py between`: class [#920](https://github.com/theschoolofai/era-v5-lab/pull/920), run at `7b0bc95`, merged as `228bf52`; `between_dryrun2-1234.json` sha256 `35fd83c371d4ba5c33fab8ba15e5697f1c36c946aed584ec7b7d18fd7cb7ffee`; #869 `summary.json` sha256 `be354857…`. Every number below is from that analysis ([`results/design6_waste.md`](design6_waste.md) §2, incl. the per-checkpoint-interval table).
+
+In `train_week2.py`, `perf/step_ms` is synchronized at both ends and includes `stream.next` (data loading); evaluation (every 50 steps, `configs/runtime.yaml`), checkpoint saves (`--checkpoint-interval-s 600`) and logging are outside it.
+
+| | Value |
+|---|---:|
+| Wall (`summary.json`) | 4,788.2 s |
+| Sum of `perf/step_ms` (1,221 steps) | 3,638.2 s |
+| **Outside the steps (eval + checkpoint + logging)** | **1,150.0 s (24.0%)** |
+| Evaluations | 26 (step 0, every 50, final) |
+
+Least-squares fit over the first seven checkpoint intervals: outside = 35.0 s + 45.5 s per evaluation — about 15 steps' worth at ~3 s per step. **Estimate from interval totals, not a direct timing of evaluation or save.**
+
+- The gap follows the evaluation count, not the loader: loader time is inside `perf/step_ms` and is not part of it.
+- Record anomaly: the first-to-last commit span (5,038.8 s) is longer than `wall_seconds` (4,788.2 s); the record does not say why. The shares above use `wall_seconds`.
+- Between-job idle (queue gaps) cannot be computed from what is published — #869 and the #805 post give no job start or end times. Needs TSAI timestamps.
+- This is the eager arm the #805 SDPA A/B compares against (the same 4,788 s wall is in TSAI's #805 post). Bring-up analysis (Design 6 status): this row makes no 2× claim.
+
+Command: `python -B perfkit/waste.py between --run-dir <#869 dryrun2-1234 files> --out between_dryrun2-1234.json`
+
 ## Muon Newton-Schulz cost (W5 Design Task 5)
 
 **Owner:** Adinath Auti (adinathauti)  
