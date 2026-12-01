@@ -1,5 +1,5 @@
 # 1-GPU kill test (#1020), GPU run: the same command as the CPU rehearsal in jobs/2026-11-29-restart-gpu.log, with --device cuda.
-# 2026-11-30T15:32:02Z, Linux x86_64, 1 GPU, Python 3.13.16, torch 2.14.1+cu130, CUDA 13.0, numpy 2.2.6, lab main 1e998c5b
+# 2026-11-30T15:32:02Z, Linux x86_64, 1 GPU (Kaggle Tesla T4, CUDA_VISIBLE_DEVICES=0), Python 3.13.16, torch 2.14.1+cu130, CUDA 13.0, numpy 2.2.6, lab main 1e998c5b
 $ python jobs/restart_test/restart_test.py --run-id g7-restart-gpu-20261130-01 --device cuda --optim muon --kill-seed 20261128 --max-time-min 30
 kill step drawn with --kill-seed 20261128: 142
 restart_test: run g7-restart-gpu-20261130-01, device cuda, steps 200, save every 25, kill after step 142, optim muon, torch 2.14.1+cu130

@@ -1,31 +1,40 @@
-# G5 growth implementation: separate from study evidence
+# G5 opt-in growth implementation
 
-This branch contains the shared trainer/model/config/data edits, explicit growth operators, native state/optimizer migration and corresponding tests separated from #897 at TSAI's request. The evidence PR supplies the scientific reports and recorded outcomes; this branch is not production approval.
+Implementation separated from #897's study and evidence. It supplies inherited dense/shared MoE upcycling, explicit depth/expert growth, strict role/key transfers, optimizer-state migration and native checkpoint recovery. Original command/import paths are retained. Frozen notebooks/results are not rewritten by this PR.
 
-Complete pre-split source: `1bf32c34456c6a5c7a9256f8c42026a579d31e16` ([snapshot](https://github.com/udisinghania/era-v5-lab/tree/1bf32c34456c6a5c7a9256f8c42026a579d31e16)). Frozen experiment/package pins remain authoritative for replay. This implementation branch does not duplicate the study's evidence/figure tree.
+## Final integrated baseline
 
-## Rebase gate
+Main `71604c484921255b1083014e9e2ecb6cfd0563c3` includes all five follow-ups: #1114, #1116, #1117, #1118 and #1119. It was incorporated with a normal merge at the user's request; no force-push/history rewrite was used.
 
-Wait for #1118 before rebasing onto updated main. #1114, #1116, #1117 and #1119 are already merged. Reconcile their held-out guard, chunking/dropout/BF16, gate and distributed-loader changes rather than overwrite them. Preserve default training behavior and repeat the main-equivalence, loader/checkpoint and growth tests after that rebase. No current-main compatibility claim is made by the split itself.
+- Screen-only attention-score tracking remains off by default.
+- Leak reports must cover the actual scored held-out file. Growth preparation supplies its hash to the upstream checker.
+- Head chunking retains one shared dropout mask, BF16 support and automatic budget-based sizing.
+- Rank-stream integration retains the native trainer's single-process restriction; growth preparation refuses unsupported multi-process use.
+- Every run report generates gate records by default. Next-stage job requests use the upstream checker, which reruns the gates and refuses missing, stale, edited, FAIL or PENDING records. A requested override must name both lead and TSAI. This PR does not copy or replace that gate implementation.
+
+## File map
+
+| Location | Responsibility |
+|---|---|
+| harness/train_week2.py | Explicit growth entry points and state/lineage validation |
+| harness/week2/growth_*.py | Distinct transfer, optimizer/checkpoint, runtime and study operators |
+| harness/prepare_*.py and launch_growth_study.py | Frozen preparation and execution commands |
+| harness/check_*.py and qualification drivers | Scoped engineering checks |
+| tests/*growth* and recovery fixtures | Operator, state, default-equivalence and preparation tests |
+
+All PR changes are confined to Team 5 harness/tests. The complete pre-split source is preserved at `1bf32c34456c6a5c7a9256f8c42026a579d31e16`; individual experiment/package pins take precedence for exact historical replay.
+
+## Final integration validation
+
+CPU Torch 2.14.1, OMP_NUM_THREADS=1, harness on PYTHONPATH:
+
+- Complete G5 suite: **640 passed, 16 skipped, 125 passing subtests**. `python -m pytest teams/05-architecture -q -p no:cacheprovider --tb=short`
+- G10 route replay: **41 passed**. `python -m pytest teams/10-post-training/rl-loop/test_team5_route_replay.py -q`
+
+The G5 suite includes gate automation and report checks, default-trainer equivalence, held-out/chunking/loader contracts and growth tests. No new GPU qualification or quality result is inferred from this main merge. Prior recovery and scientific evidence retains its original scope.
 
 ## Boundaries
 
-Growth is explicit/opt-in. Do not change the shape-based Muon/AdamW policy or silently enable router-on-AdamW ablations. Reuse upstream loader/checkpoint interfaces. Native synthetic recovery is distinct from real-shard DCP/distributed recovery. Plans do not state a production model scale. Recommendations remain a proposed solution, to be tested to TSAI's protocol at the production scale TSAI sets.
+Growth is opt-in; shape-based Muon/AdamW grouping and upstream defaults remain. No router-on-AdamW ablation or production LR default is proposed. Eight-GPU placement remains a proposal, not demonstrated execution. Protocol exposure is unmet in recorded screens. Earlier approach comments are not implementation approval.
 
-## Pre-rebase regression check
-
-The separated original-baseline implementation passes 73 focused growth reference/sparse/depth/expert/native/state/puzzle tests with 37 subtests. This confirms preservation during the split; main-equivalence and distributed/loader integration must be retested after the requested rebase.
-
-## Current-main merge, 1 December
-
-Merged main at `e5f2997b9bd2a4a791569ff7982d28f092af860b` at the user's request. The trainer resolution preserves #1114's screen-only tracking, #1116's guard for the actual scored held-out file, #1117's shared dropout mask and automatic head-chunk sizing, and #1119's rank-aware loader plus the native trainer's single-process restriction.
-
-Growth preparation now binds leak reports to the actual held-out file and uses the upstream rank-stream factory. It refuses multi-process preparation rather than imply a distributed gradient/checkpoint path. Earlier frozen packages/results are unchanged.
-
-#1118 remains open. It changes run_report.py and adds gate record/request checks; those unmerged changes are not copied here. The requested final rebase/reconciliation after all five dependencies land remains pending. This intermediate merge does not claim TSAI acceptance or new GPU qualification.
-
-## Validation of the current-main merge
-
-On CPU Torch 2.14.1, the complete G5 suite passes: **631 passed, 16 skipped, 125 passing subtests**. Command: `python -m pytest teams/05-architecture -q -p no:cacheprovider --tb=short` with OMP_NUM_THREADS=1 and the harness on PYTHONPATH.
-
-The conflict-focused growth/held-out/head-chunk/default-equivalence selection passes **21 tests, 2 skipped**. G10 route replay passes **41 tests** (`python -m pytest teams/10-post-training/rl-loop/test_team5_route_replay.py -q`). Shared MoE.forward remains identical to main. The two added growth-preparation tests cover binding the guard to the scored held-out bytes and refusing a distributed preparation environment. These are CPU compatibility checks, not a new GPU/quality qualification.
+Plans do not state a production model scale. Recommendations remain a proposed solution, to be tested to TSAI's protocol at the production scale TSAI sets.

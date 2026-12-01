@@ -383,7 +383,7 @@ def shared_fused_vs_kashead(lce, head, folded, h_main, h_mtp, y_main, y_mtp, kee
     g_ref["h_mtp"] = as_np(h2.grad)
     g = grads(folded, h3)
     g["h_mtp"] = as_np(h4.grad)
-    rel_loss = abs(float(loss) - float(loss_ref)) / abs(float(loss_ref))
+    rel_loss = abs(float(loss.detach()) - float(loss_ref.detach())) / abs(float(loss_ref.detach()))
     return rel_loss, compare_grads(g, g_ref), len(drawn.calls), builds.calls
 
 
