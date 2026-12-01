@@ -1,6 +1,6 @@
 # Task 7 — Training-step profiling and projection fusion
 
-Combining the expert gate and up projections reduced median step time by 2.73–4.76 ms across two seeds. Combining attention's query, key, and value (QKV) projections in a separate run reduced it by 1.54–3.37 ms. Each comparison used its own eager baseline. The two optimizations were tested individually.
+The effect of projection fusion on training-step time is inconclusive for this single-T4 FP32 workload. Across two seeds, the observed median differences from each experiment’s eager baseline were 2.73–4.76 ms lower for combined gate/up and 1.54–3.37 ms lower for combined QKV. Each arm had ten timed steps per seed. The eager baseline itself shifted by 1.08 ms and 3.55 ms between experiments, and the observed differences were comparable to the timing variation. Both candidates passed the numerical and gradient-coverage checks.
 
 ## Workload
 
