@@ -6,7 +6,7 @@ from .growth_reference import state_sha256
 from .growth_optimizer import audit_optimizer,checked_native_optimizer,migrate_optimizer_state,tree_sha256
 from .growth_shared import build_shared_growth,load_shared_growth
 from .growth_experts import build_expert_growth,load_expert_growth
-from .growth_family_routing import validate_family_map
+from .growth_routing import validate_family_map
 
 ARMS={
     'A':dict(informed_shared=False,family_distinct=False),
@@ -69,7 +69,7 @@ def apply_arm_runtime(model,lineage):
 
 def prepare_dense_arm(source,source_optimizer,optimizer_settings,*,arm,expansion_seed,calibration=None,window_steps=200):
     """Full dense shared FFN; narrower inherited routed branches; 2x2 routing/LR study."""
-    from .growth_dense_shared import build_dense_shared_upcycle,load_dense_shared_upcycle
+    from .growth_shared import build_dense_shared_upcycle,load_dense_shared_upcycle
     if arm not in ARMS or source.spec['moe']['num_experts']!=1:raise ValueError('Dense source and A-D arm required')
     before=state_sha256(source.state_dict());opt_before=tree_sha256(source_optimizer.state_dict())
     spec=copy.deepcopy(source.spec);spec['moe'].update(num_experts=8,top_k=2,num_shared=1,ffn_hidden=128 if spec['n_embd']==768 else source.spec['moe']['ffn_hidden']//16,shared_ffn_hidden=source.spec['moe']['ffn_hidden'])

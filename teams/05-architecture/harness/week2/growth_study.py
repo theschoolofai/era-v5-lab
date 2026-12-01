@@ -84,7 +84,7 @@ def _pin(path,base):
 def _code_pins(repo):
     team=repo/'teams/05-architecture'
     paths=[team/'harness/train_week2.py',team/'harness/launch_growth_study.py',
-           team/'harness/prepare_growth_stage.py',team/'harness/sizing.py',*sorted((team/'harness/week2').glob('*.py')),
+           team/'harness/growth_tools.py',team/'harness/sizing.py',*sorted((team/'harness/week2').glob('*.py')),
            repo/'teams/07-infrastructure/ckpt/ckpt.py']
     return {p.relative_to(repo).as_posix():sha_file(p) for p in paths}
 

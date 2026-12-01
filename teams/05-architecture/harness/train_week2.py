@@ -1046,7 +1046,7 @@ def main():
             block.moe._growth_parent_map = growth_lineage.get("parent_map")
             block.moe.family_distinct = args.family_distinct
             if args.family_distinct and not args.prepare_only:
-                from week2.growth_family_routing import validate_family_map
+                from week2.growth_routing import validate_family_map
                 validate_family_map(block.moe._growth_parent_map, len(block.moe.experts), block.moe.topk)
     writer = JsonWriter(args.out, cfg["run"]["flush_every_steps"])
     stop_signal = None

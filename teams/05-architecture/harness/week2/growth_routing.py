@@ -1,4 +1,4 @@
-"""Temporary stochastic selection with distinct ancestral expert families."""
+"""Family routing: distinct-parent sampling, validation and observed load counts."""
 import torch
 
 def validate_family_map(parent_map, experts, top_k):
@@ -25,3 +25,12 @@ def sample_distinct_families(weights,top_k,parent_map,*,generator=None):
         chosen.append(pick)
         remaining.masked_fill_(mapping[None,:]==mapping[pick],0)
     return torch.cat(chosen,dim=-1)
+
+
+def family_counts(choice, valid, parent_map):
+    mapping=torch.as_tensor(parent_map,device=choice.device,dtype=torch.long)
+    families=mapping[choice[valid]]
+    counts=torch.bincount(families.flatten(),minlength=int(max(parent_map))+1)
+    sorted_ids=families.sort(dim=-1).values
+    siblings=(sorted_ids[:,1:]==sorted_ids[:,:-1]).any(-1).sum()
+    return counts,siblings,valid.sum()

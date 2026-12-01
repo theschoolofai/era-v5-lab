@@ -53,7 +53,7 @@ def convert(root,stage):
     if stage=='upcycle':
         sm.spec['moe']['route_sample_bias']=True
         for block in sm.blocks:block.moe.route_sample_bias=True
-        from week2.growth_dense_channels import build_dense_channel_upcycle as build,load_dense_channel_upcycle as load
+        from week2.growth_shared import build_dense_channel_upcycle as build,load_dense_channel_upcycle as load
         kw={'seed':9001}
     elif stage=='depth':
         from week2.growth_depth import build_depth_growth as build,load_depth_growth as load

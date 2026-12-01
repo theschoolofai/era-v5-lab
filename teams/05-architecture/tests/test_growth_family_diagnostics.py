@@ -2,7 +2,7 @@
 import copy
 import torch
 from growth_recovery_fixture import model_for
-from week2.growth_diagnostics import family_counts
+from week2.growth_routing import family_counts
 from week2.growth_runtime import enable_growth_runtime
 
 def test_family_counts_ignore_padding_and_count_sibling_choices():
