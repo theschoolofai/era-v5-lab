@@ -2,7 +2,7 @@
 """Statistics for the A3 result file (CPU, seconds): speed-up with a paired prompt-bootstrap interval, per category,
 the end-to-end wall-clock ratio, the speed-up on the prompts whose text equals the model alone's, and (with --logs) the
 mean number of tokens produced per verify step. Added as a follow-up to the A3 run.
-    python a3_stats.py --a3 results/a3_dspark.json [--logs <folder of a3_server_*.log>] --out results/a3_stats.json
+    python a3_stats.py --a3 results/a3_dspark_fixed_order.json [--logs <folder of a3_server_*.log>] --out results/a3_stats.json
 Prints a markdown table too. Bootstrap: resample the 20 prompts with replacement, the same prompts in every mode (paired),
 10,000 resamples, seed 1, 2.5/97.5 percentiles; it does not include run-to-run noise (one server run per mode).
 Mean accepted length per verify step = 1 + accepted drafts per verify step; llama-server prints 'mean len' per request, and

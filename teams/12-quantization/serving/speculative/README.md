@@ -7,8 +7,8 @@ run without changing the model: a **small draft model** of the same family, and 
 already in the context. The memory part of lead item 8 (8k, 32k and 128k context) is in
 [`../kv_cache/llamacpp/`](../kv_cache/llamacpp/README.md).
 
-A draft that ships with a public model, Inkling 2 Mini's DSpark block drafter (1.27× at 3 drafted tokens, no clear speed-up at
-7; proxy results), is measured in [`inkling_dspark/`](inkling_dspark/README.md).
+A draft that ships with a public model, Inkling 2 Mini's DSpark block drafter (1.25× at 3 drafted tokens, no speed-up at 7: 1.01×,
+counterbalanced rerun; proxy results), is measured in [`inkling_dspark/`](inkling_dspark/README.md).
 
 **In one minute** (Apple M6 32 GB, llama.cpp b11669 llama-server, Metal, greedy, 30 prompts)
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """D1 analysis: reads the LOCAL files <data>/d1_{alone_1,alone_2,dspark_3}.json written by run_d1_chat.py (token ids, text,
 top-2 log-probabilities; never commit them) and the A3 result file, and writes NUMBERS ONLY (no text, no token ids) to --out.
-    python analyze_d1.py --data <local dir> --a3 results/a3_dspark.json --out results/d1_dspark_divergence.json"""
+    python analyze_d1.py --data <local dir> --a3 results/a3_dspark_fixed_order.json --out results/d1_dspark_divergence.json"""
 import argparse, hashlib, json, math, os, sys
 import numpy as np
 ap = argparse.ArgumentParser()

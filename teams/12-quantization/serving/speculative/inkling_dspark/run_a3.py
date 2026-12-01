@@ -2,7 +2,7 @@
 """A3: greedy speculative decoding with Inkling 2 Mini's DSpark draft vs the model alone, via llama-server (one request at a
 time, three server launches in the order of --modes). Stores only the sha256 of the generated text (reasoning + NUL +
 content), counts, speeds and drafted/accepted tokens; no text.
-    python run_a3.py --llama <llama.cpp build/bin> --model <IQ4_NL gguf> --draft <dspark gguf> --out a3_dspark.json --logdir <dir>
+    python run_a3.py --llama <llama.cpp build/bin> --model <IQ4_NL gguf> --draft <dspark gguf> --out a3_dspark_fixed_order.json --logdir <dir>
 A mode 'dspark:default' leaves --spec-draft-n-max unset (3 in llama.cpp aa631e0); 'dspark:7' sets it to 7."""
 import argparse, hashlib, json, os, signal, subprocess, sys, time, urllib.request, datetime
 from pathlib import Path
