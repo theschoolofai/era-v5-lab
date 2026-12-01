@@ -177,6 +177,7 @@ def load_runtime(arm_path, runtime_path=None):
             "head_mode",
             "kas_prior",
             "kas_tok_dropout",
+            "ngram_memory",
             "qk_norm",
             "track_attn_scores",
         ],
@@ -297,6 +298,7 @@ def load_runtime(arm_path, runtime_path=None):
             "head_mode",
             "kas_prior",
             "kas_tok_dropout",
+            "ngram_memory",
             "qk_norm",
             "track_attn_scores",
     ]:
@@ -504,6 +506,12 @@ def validate(c):
             errors.append("kas_tok_dropout requires head_mode kas_v2")
         elif not number(m["kas_tok_dropout"]) or not 0 <= m["kas_tok_dropout"] < 1:
             errors.append("kas_tok_dropout must be a finite number in [0, 1)")
+    g = m.get("ngram_memory")
+    if g is not None:
+        if not isinstance(g, dict) or set(g) != {"n", "buckets", "dim"}:
+            errors.append("ngram_memory needs exactly the keys n, buckets and dim")
+        elif not (positive(g["n"]) and 2 <= g["n"] <= 4 and positive(g["buckets"]) and positive(g["dim"])):
+            errors.append("ngram_memory: n must be 2, 3 or 4; buckets and dim positive integers")
     if m.get("embedding") not in KE2_EMBEDDING_NAMES:
         errors.append(
             "Arm embedding must be ke2, or the older name ke1: "

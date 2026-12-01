@@ -45,7 +45,7 @@ T_SIZES = {
 
 
 def spec(d_model, n_layer, n_head, n_kv_head, ffn_hidden, num_experts=16, num_shared=1, top_k=2,
-         vocab=V, head="kas_v2", embedding=None, mtp=False):
+         vocab=V, head="kas_v2", embedding=None, mtp=False, ngram=None):
     """One model shape. head: kas_v2 | dense | tied. embedding defaults to the head's pair
     (kas_v2 -> kas_v2 input, dense -> ke2, tied -> table)."""
     if d_model % n_head:
@@ -57,7 +57,7 @@ def spec(d_model, n_layer, n_head, n_kv_head, ffn_hidden, num_experts=16, num_sh
     embedding = embedding or {"kas_v2": "kas_v2", "dense": "ke2", "tied": "table"}[head]
     return dict(d_model=d_model, n_layer=n_layer, n_head=n_head, n_kv_head=n_kv_head, ffn_hidden=ffn_hidden,
                 num_experts=num_experts, num_shared=num_shared, top_k=top_k, vocab=vocab, head=head,
-                embedding=embedding, mtp=mtp)
+                embedding=embedding, mtp=mtp, ngram=ngram)
 
 
 def count(s):
@@ -76,6 +76,8 @@ def count(s):
         "head": {"kas_v2": KAS_CODE * w + KAS_BETA + Vv + KAS_RANK * Vv + KAS_RANK * w,
                  "dense": Vv * w, "tied": Vv * w}[s["head"]],
         "mtp": Vv * w if s["mtp"] else 0,
+        # Design task 4 arms (Team 4): a hashed n-gram table [buckets, dim] and its projection to the width.
+        "ngram": (s["ngram"]["buckets"] * s["ngram"]["dim"] + s["ngram"]["dim"] * w) if s.get("ngram") else 0,
     }
     total = sum(g.values())
     active = total - g["experts_routed"] + L * k * expert
@@ -123,7 +125,7 @@ def check():
         kas = m.get("head_mode") == "kas_v2"
         s = spec(m["n_embd"], m["n_layer"], m["n_head"], m["n_kv_head"], m["moe"]["ffn_hidden"],
                  m["moe"]["num_experts"], m["moe"]["num_shared"], m["moe"]["top_k"], m["vocab_size"],
-                 head="kas_v2" if kas else "dense", mtp=bool(m["mtp"]))
+                 head="kas_v2" if kas else "dense", mtp=bool(m["mtp"]), ngram=m.get("ngram_memory"))
         if kas:     # KAS initialisation reads tensor values, so build it on CPU
             real = LanguageModel(m, rows, lengths).parameter_count()
         else:

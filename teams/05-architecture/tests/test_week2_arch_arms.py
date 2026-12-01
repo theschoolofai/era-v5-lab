@@ -17,6 +17,7 @@ sys.path.insert(0, str(TEAM / "tests"))
 from week2.config import validate  # noqa: E402
 from week2.model import LanguageModel  # noqa: E402
 from week2.optim import uses_muon  # noqa: E402
+from week2.arch_arms import NGramMemory, ngram_buckets  # noqa: E402
 from test_week2_model import fixture  # noqa: E402
 
 
@@ -96,6 +97,98 @@ class KasDropoutKeyTests(unittest.TestCase):
         dense, _, _, _ = dense_model()
         dense["model"]["kas_tok_dropout"] = 0.05
         self.assertTrue(any("kas_tok_dropout" in e for e in validate(dense)))
+
+
+class NGramBucketTests(unittest.TestCase):
+    def test_incomplete_windows_are_invalid_and_equal_ngrams_share_a_bucket(self):
+        ids = torch.tensor([[1, 2, 1, 2, 9]])
+        bucket, valid = ngram_buckets(ids, n=2, buckets=1000)
+        self.assertEqual(valid.tolist(), [[False, True, True, True, True]])
+        self.assertEqual(bucket[0, 0].item(), 0)
+        self.assertEqual(bucket[0, 1].item(), bucket[0, 3].item())  # (1, 2) twice
+        self.assertNotEqual(bucket[0, 1].item(), bucket[0, 2].item())  # (1, 2) vs (2, 1): order matters
+        self.assertTrue((bucket < 1000).all())
+
+    def test_trigram_needs_three_tokens(self):
+        ids = torch.tensor([[3, 4, 5, 6]])
+        _, valid = ngram_buckets(ids, n=3, buckets=64)
+        self.assertEqual(valid.tolist(), [[False, False, True, True]])
+
+    def test_sequence_shorter_than_n_is_all_invalid(self):
+        bucket, valid = ngram_buckets(torch.tensor([[7]]), n=2, buckets=64)
+        self.assertEqual(valid.tolist(), [[False]])
+        self.assertEqual(bucket.tolist(), [[0]])
+
+    def test_document_boundary_breaks_the_window(self):
+        ids = torch.tensor([[1, 2, 3, 4]])
+        doc = torch.tensor([[0, 0, 1, 1]])
+        _, valid = ngram_buckets(ids, n=2, buckets=64, doc_ids=doc)
+        self.assertEqual(valid.tolist(), [[False, True, False, True]])
+
+    def test_same_result_on_a_batch_as_row_by_row(self):
+        ids = torch.randint(0, 131072, (3, 16), generator=torch.Generator().manual_seed(1))
+        whole, _ = ngram_buckets(ids, n=4, buckets=16384)
+        for r in range(3):
+            one, _ = ngram_buckets(ids[r : r + 1], n=4, buckets=16384)
+            self.assertTrue(torch.equal(whole[r : r + 1], one))
+
+
+class NGramMemoryArmTests(unittest.TestCase):
+    KEY = {"n": 2, "buckets": 128, "dim": 8}
+
+    def test_absent_key_builds_no_module(self):
+        _, _, _, model = dense_model()
+        self.assertIsNone(model.ngram)
+
+    def test_equals_baseline_at_init_and_adds_the_formula_parameters(self):
+        _, _, _, base = dense_model()
+        _, _, _, arm = dense_model(ngram_memory=self.KEY)
+        missing = copy_shared_state(base, arm)
+        self.assertEqual(sorted(missing), ["ngram.proj.weight", "ngram.table.weight"])
+        ids, valid = ids_and_valid()
+        base.eval(), arm.eval()
+        torch.testing.assert_close(arm(ids, valid), base(ids, valid), rtol=0, atol=0)
+        self.assertEqual(arm.parameter_count() - base.parameter_count(), 128 * 8 + 8 * 16)
+
+    def test_projection_learns_first_then_the_table(self):
+        _, _, _, arm = dense_model(ngram_memory=self.KEY)
+        ids, valid = ids_and_valid()
+        arm.train()
+        arm(ids, valid).float().logsumexp(-1).sum().backward()
+        self.assertGreater(arm.ngram.proj.weight.grad.abs().sum().item(), 0)
+        self.assertEqual(arm.ngram.table.weight.grad.abs().sum().item(), 0)  # proj is zero at init
+        with torch.no_grad():
+            arm.ngram.proj.weight.fill_(0.1)
+        arm.zero_grad()
+        arm(ids, valid).float().logsumexp(-1).sum().backward()
+        self.assertGreater(arm.ngram.table.weight.grad.abs().sum().item(), 0)
+
+    def test_both_tensors_go_on_muon_by_the_shape_rule(self):
+        _, _, _, arm = dense_model(ngram_memory=self.KEY)
+        self.assertTrue(uses_muon("ngram.table.weight", arm.ngram.table.weight))
+        self.assertTrue(uses_muon("ngram.proj.weight", arm.ngram.proj.weight))
+
+    def test_packed_segments_reach_the_memory(self):
+        _, _, _, arm = dense_model(ngram_memory=self.KEY)
+        with torch.no_grad():
+            arm.ngram.proj.weight.fill_(0.1)
+        ids, valid = ids_and_valid(batch=1)
+        doc = torch.tensor([[0, 0, 0, 0, 1, 1, 1, 1]])
+        pos = torch.tensor([[0, 1, 2, 3, 0, 1, 2, 3]])
+        arm.eval()
+        with_doc = arm(ids, valid, segments=(doc, pos))
+        without = arm(ids, valid, segments=(torch.zeros_like(doc), torch.arange(8).reshape(1, 8)))
+        self.assertFalse(torch.equal(with_doc[0, 4], without[0, 4]))  # the boundary position differs
+        torch.testing.assert_close(with_doc[0, 1:4], without[0, 1:4], rtol=0, atol=0)
+
+    def test_validate_rules(self):
+        cfg, _, _, _ = dense_model()
+        cfg["model"]["ngram_memory"] = {"n": 3, "buckets": 16384, "dim": 64}
+        self.assertFalse(any("ngram" in e for e in validate(cfg)))
+        for bad in ({"n": 1, "buckets": 16, "dim": 8}, {"n": 5, "buckets": 16, "dim": 8},
+                    {"n": 2, "buckets": 16}, {"n": 2, "buckets": 0, "dim": 8}, "bigram"):
+            cfg["model"]["ngram_memory"] = bad
+            self.assertTrue(any("ngram" in e for e in validate(cfg)), bad)
 
 
 if __name__ == "__main__":

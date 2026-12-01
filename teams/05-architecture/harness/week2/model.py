@@ -9,6 +9,8 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from .arch_arms import NGramMemory
+
 
 def codec(rows, lengths):
     """Independent dense FP32 reference; same unbiased-std convention as G4."""
@@ -393,6 +395,9 @@ class LanguageModel(nn.Module):
             self.embedding = KASInput(rows, lengths, m["n_embd"], self.codec)
         else:
             self.embedding = KE2(rows, lengths, m["n_embd"])
+        # Design task 4 (Lab 5): n-gram memory on the input side, off unless model.ngram_memory is set.
+        g = m.get("ngram_memory")
+        self.ngram = NGramMemory(g["n"], g["buckets"], g["dim"], m["n_embd"]) if g else None
         self.blocks = nn.ModuleList(Block(m, i) for i in range(m["n_layer"]))
         self.norm = RMSNorm(m["n_embd"], m["norm_eps"])
         self.mtp_head = (
@@ -405,7 +410,10 @@ class LanguageModel(nn.Module):
             self.head = nn.Linear(m["n_embd"], m["vocab_size"], bias=False)
 
     def hidden(self, ids, valid, segments=None):
-        return self.hidden_from_embeddings(self.embedding(ids), valid, segments)
+        x = self.embedding(ids)
+        if self.ngram is not None:
+            x = x + self.ngram(ids, None if segments is None else segments[0])
+        return self.hidden_from_embeddings(x, valid, segments)
 
     def hidden_from_embeddings(self, x, valid, segments=None):
         """Run the normal stack on caller-supplied [B, T, n_embd] inputs.
