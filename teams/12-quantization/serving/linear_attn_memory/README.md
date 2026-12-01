@@ -39,6 +39,8 @@ One NVIDIA A100 80GB PCIe on Modal (an earlier run of the same code on an A100-S
 | 32k | 1,052 MiB | 4,096 MiB | 3.89× |
 | 128k | 4,172 MiB | 16,384 MiB | 3.93× |
 
+The V4 column mixes the two kinds: 6 measured DeltaNet states plus 2 computed GSA caches. The all-full-attention column is computed.
+
 The V4 totals include the DeltaNet short-convolution tails (q, k, v: 3 × 4096 × 3 bf16, 72 KiB per layer). These come from the closed form only: V4 has no decode path that holds them, so they were not measured.
 
 **Per 1k tokens, next to [`#910`](../kv_cache/llamacpp/README.md).** At f16/bf16, V4 adds 32.5 MiB per 1k tokens (two GSA layers) on top of a fixed 12.4 MiB of DeltaNet state. The same V4 shape with all 8 layers full attention would add 128 MiB per 1k. The dry run 2 shape, which #910 measured in llama.cpp, adds 4 MiB per 1k (8 layers, 2 KV heads × 64). V4's GSA layers cost more per layer than dry run 2's layers, because V4 has 16 KV heads against dry run 2's 2.
