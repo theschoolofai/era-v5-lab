@@ -17,10 +17,17 @@ using the rules from Session 15:
                          8% +/- 1 point; Team 02's fixed 8% of every batch). Fires once per excursion and re-arms when
                          the mean is back in the band. Only rows that carry indic_share count; none -> never fires.
 
+Coverage (three states): besides the alarms it fires, the monitor records for each rule whether it could evaluate
+the data it was given: `coverage()` reports each rule as `evaluated` (it reached the point where it could fire),
+`not_evaluated` (its input was missing or never in a form it reads, or never enough consecutive steps for its patience;
+with the reason) or `off` (disabled by default). A rule that did not fire is "ok" only when it was evaluated.
+`--coverage FILE` writes one JSON line per rule.
+
 Usage:
   python -I alarms.py --synthetic 3000
   python -I alarms.py --jsonl path/to/metrics.jsonl
   python -I alarms.py --jsonl path/to/metrics.jsonl --moe-patience 10 --bound gpu_alloc_gib::40
+  python -I alarms.py --jsonl path/to/metrics.jsonl --coverage coverage.jsonl
   python -I alarms.py --jsonl path/to/metrics.jsonl --indic-target 0.08 --indic-tolerance 0.01 --indic-window 50
 
 --moe-patience and --bound apply only with --jsonl. Omitting them leaves
@@ -31,6 +38,8 @@ from collections import deque
 import argparse, json, math, random, sys
 
 SPIKE_METRICS = ("loss_ntp", "loss_mtp", "gradient_norm", "loss")
+RULES = ("non_finite", "spike_score", "ema_z", "throughput_drop", "moe_routing", "static_bound", "val_regression",
+         "indic_share")
 VAL_METRICS = ("validation_bpb", "validation_loss")   # lower is better; only validation rows carry them
 SCALAR_METRICS = (
     "loss_ntp", "loss_mtp", "loss", "gradient_norm", "lr",
@@ -167,6 +176,71 @@ class AlarmMonitor:
         self._val_streak = {}
         self._indic_buf = deque(maxlen=self.indic_window)
         self._indic_latched = False
+        self._cov = {rule: self._new_cov() for rule in RULES}
+
+    @staticmethod
+    def _new_cov():
+        return {"seen": 0, "evaluated": 0, "best_run": 0, "runs": {}, "last_seen_step": None}
+
+    def _saw(self, rule, step):
+        """The rule's input is on this row (counted once per row)."""
+        c = self._cov[rule]
+        if c["last_seen_step"] != step:
+            c["seen"] += 1
+            c["last_seen_step"] = step
+
+    def _evaluated(self, rule, step, key="all"):
+        """The rule reached the point where it could fire on this row. Runs of consecutive steps are kept per key
+        (per MoE layer for moe_routing), because a rule with a patience needs that many in a row."""
+        c = self._cov[rule]
+        last, run = c["runs"].get(str(key), (None, 0))
+        if last == step:
+            return
+        run = run + 1 if last is not None and step == last + 1 else 1
+        c["runs"][str(key)] = (step, run)
+        c["best_run"] = max(c["best_run"], run)
+        if c.get("last_eval_step") != step:
+            c["evaluated"] += 1
+            c["last_eval_step"] = step
+
+    def _rule_off(self, rule):
+        return ((rule == "ema_z" and self.ema_z_threshold is None) or (rule == "static_bound" and not self.bounds)
+                or (rule == "val_regression" and self.val_regression_frac is None))
+
+    def coverage(self):
+        """Per rule: status `evaluated` / `not_evaluated` / `off`, the counts behind it, and the reason if not."""
+        needed = {"throughput_drop": self.tps_patience, "moe_routing": self.moe_patience}
+        inputs = {"non_finite": "any metric", "spike_score": "loss_ntp / loss_mtp / gradient_norm",
+                  "ema_z": "gradient_norm", "throughput_drop": "tokens_per_second", "moe_routing": "expert_load",
+                  "static_bound": "the bounded metrics", "val_regression": "validation_bpb / validation_loss",
+                  "indic_share": "indic_share"}
+        out = {}
+        for rule in RULES:
+            c = self._cov[rule]
+            need = int(needed.get(rule, 1))
+            info = {"rows_with_input": c["seen"], "rows_evaluated": c["evaluated"],
+                    "longest_consecutive": c["best_run"], "needed_consecutive": need}
+            if self._rule_off(rule):
+                status, reason = "off", "off by default (needs a setting this run did not pass)"
+            elif c["seen"] == 0:
+                status, reason = "not_evaluated", f"no row has {inputs[rule]}"
+            elif c["evaluated"] == 0:
+                status = "not_evaluated"
+                reason = {
+                    "moe_routing": "expert_load is present but never readable per layer (expected {layer: [loads]})",
+                    "spike_score": f"fewer than {self.min_window} clean values, so the trailing window never filled",
+                    "ema_z": f"fewer than {self.ema_warmup} warm-up values",
+                    "throughput_drop": "fewer than 20 clean values for the baseline",
+                    "indic_share": f"fewer than {self.indic_window} valid shares, so the window never filled",
+                }.get(rule, f"{inputs[rule]} present but never a valid number")
+            elif c["best_run"] < need:
+                status = "not_evaluated"
+                reason = (f"evaluated on {c['evaluated']} rows but at most {c['best_run']} consecutive steps; "
+                          f"it needs {need} in a row (sparse logging resets its streak)")
+            else:
+                status, reason = "evaluated", ""
+            out[rule] = {"status": status, **info, "reason": reason}
+        return out
 
     def check(self, step, metric, value):
         """Check a single metric at `step` and return a list of alarm dicts."""
@@ -190,6 +264,8 @@ class AlarmMonitor:
             "bound_latched": [list(x) for x in sorted(self._bound_latched)],
             "val": {"best": dict(self._val_best), "streak": dict(self._val_streak)},
             "indic": {"buf": list(self._indic_buf), "latched": self._indic_latched},
+            "coverage": {r: {"seen": c["seen"], "evaluated": c["evaluated"], "best_run": c["best_run"],
+                             "runs": {k: list(v) for k, v in c["runs"].items()}} for r, c in self._cov.items()},
         }
 
     def load_state_dict(self, state):
@@ -242,6 +318,14 @@ class AlarmMonitor:
             if f is not None and math.isfinite(f):
                 self._indic_buf.append(f)
         self._indic_latched = bool(indic.get("latched", False))
+        cov = state.get("coverage") or {}  # absent in checkpoints written before coverage
+        for rule in RULES:
+            c, saved = self._new_cov(), cov.get(rule) or {}
+            c["seen"], c["evaluated"] = int(saved.get("seen", 0)), int(saved.get("evaluated", 0))
+            c["best_run"] = int(saved.get("best_run", 0))
+            c["runs"] = {str(k): (int(v[0]), int(v[1])) for k, v in (saved.get("runs") or {}).items()
+                         if isinstance(v, (list, tuple)) and len(v) == 2}
+            self._cov[rule] = c
 
     def step(self, step, **metrics):
         """Inspect one step's metrics and return a list of fired alarm dicts."""
@@ -252,6 +336,8 @@ class AlarmMonitor:
             if name == "step" or name == "time":
                 continue
             for val in _iter_floats(raw):
+                self._saw("non_finite", step)
+                self._evaluated("non_finite", step)
                 if not math.isfinite(val):
                     nonfinite_names.add(name)
                     alarms.append({
@@ -273,12 +359,14 @@ class AlarmMonitor:
         for name in SPIKE_METRICS:
             if name not in metrics or name in nonfinite_names:
                 continue
+            self._saw("spike_score", step)
             x = _to_float(metrics[name])
             if x is None:
                 continue
             stats = self._trailing[name]
             spiked = False
             if len(stats) >= self.min_window:
+                self._evaluated("spike_score", step)
                 mean, std = stats.mean_std()
                 z = (x - mean) / std
                 if z >= self.sigma_threshold:
@@ -301,6 +389,7 @@ class AlarmMonitor:
 
         # 3. Optional ZClip EMA z-score on gradient_norm (off by default: z=2.5 gives ~202 false alarms/10k steps).
         if self.ema_z_threshold is not None and "gradient_norm" in metrics and "gradient_norm" not in nonfinite_names:
+            self._saw("ema_z", step)
             x = _to_float(metrics["gradient_norm"])
             if x is not None:
                 if self._ema_mu is None:
@@ -309,6 +398,8 @@ class AlarmMonitor:
                 else:
                     sd = math.sqrt(max(self._ema_var, 1e-12))
                     z_ema = (x - self._ema_mu) / sd if sd > 0 else 0.0
+                    if self._ema_seen >= self.ema_warmup:
+                        self._evaluated("ema_z", step)
                     if self._ema_seen >= self.ema_warmup and z_ema > self.ema_z_threshold:
                         if not paged_grad:
                             alarms.append({
@@ -329,12 +420,14 @@ class AlarmMonitor:
         # 4. Throughput drop on tokens_per_second (> 10% drop for 100 consecutive steps; skip step 0 setup).
         # Patience streaks are tracked per metric: an invalid value or a step gap in that metric restarts them.
         if "tokens_per_second" in metrics:
+            self._saw("throughput_drop", step)
             if self._tps_last_step is not None and step != self._tps_last_step + 1:
                 self._tps_slow_streak = 0
             self._tps_last_step = step
             tps = _to_float(metrics["tokens_per_second"])
             if step > 0 and tps is not None and math.isfinite(tps) and tps >= 0:
                 if len(self._tps_stats) >= 20:
+                    self._evaluated("throughput_drop", step)
                     mean_tps, _ = self._tps_stats.mean_std()
                     if tps < (1.0 - self.tps_drop_fraction) * mean_tps:
                         self._tps_slow_streak += 1
@@ -360,6 +453,7 @@ class AlarmMonitor:
 
         # 5. MoE routing health on expert_load (MaxVio > 1.0 or dead_experts > 0 for moe_patience steps).
         if "expert_load" in metrics:
+            self._saw("moe_routing", step)
             raw_load = metrics["expert_load"]
             layers = raw_load if isinstance(raw_load, dict) else {"all": raw_load}
             if "expert_load" in nonfinite_names:
@@ -383,6 +477,7 @@ class AlarmMonitor:
                     self._moe_bad_streak[key] = 0
                     continue
                 mv, dead = max_vio_and_dead(loads)
+                self._evaluated("moe_routing", step, key=key)
                 if mv > self.moe_max_vio_limit or dead > 0:
                     self._moe_bad_streak[key] = self._moe_bad_streak.get(key, 0) + 1
                     if self._moe_bad_streak[key] == self.moe_patience:
@@ -405,9 +500,11 @@ class AlarmMonitor:
         for name, (lo, hi) in self.bounds.items():
             if name not in metrics or name in nonfinite_names:
                 continue
+            self._saw("static_bound", step)
             x = _to_float(metrics[name])
             if x is None or not math.isfinite(x):
                 continue
+            self._evaluated("static_bound", step)
             if lo is not None and x < lo:
                 key = (name, "lo")
                 if key not in self._bound_latched:
@@ -445,10 +542,13 @@ class AlarmMonitor:
             for name in VAL_METRICS:
                 if name not in metrics or name in nonfinite_names:
                     continue
+                self._saw("val_regression", step)
                 x = _to_float(metrics[name])
                 if x is None or not math.isfinite(x):
                     continue
                 best = self._val_best.get(name)
+                if best is not None:
+                    self._evaluated("val_regression", step, key="validation")
                 if best is None or x < best:
                     self._val_best[name] = x
                     self._val_streak[name] = 0
@@ -471,10 +571,13 @@ class AlarmMonitor:
                     self._val_streak[name] = 0
 
         # 8. Native Indic share: the mean of the last indic_window batches leaves target +/- tolerance.
+        if "indic_share" in metrics:
+            self._saw("indic_share", step)
         share = _to_float(metrics.get("indic_share")) if "indic_share" in metrics else None
         if share is not None and math.isfinite(share) and 0.0 <= share <= 1.0:
             self._indic_buf.append(share)
             if len(self._indic_buf) == self.indic_window:
+                self._evaluated("indic_share", step)
                 mean = sum(self._indic_buf) / self.indic_window
                 lo, hi = self.indic_target - self.indic_tolerance, self.indic_target + self.indic_tolerance
                 outside = mean < lo or mean > hi
@@ -624,6 +727,8 @@ def main():
                     help="consecutive bad expert_load steps before moe_routing on --jsonl (default 1,000)")
     ap.add_argument("--bound", action="append", type=parse_bound, default=None, metavar="NAME:LO:HI",
                     help="static bound for one metric on --jsonl; an empty side is open; repeat once per metric")
+    ap.add_argument("--coverage", metavar="FILE",
+                    help="with --jsonl: write one JSON line per rule (evaluated / not_evaluated / off, and why)")
     ap.add_argument("--indic-target", type=float, default=None,
                     help="native Indic share target for indic_share on --jsonl (default 0.08)")
     ap.add_argument("--indic-tolerance", type=float, default=None,
@@ -633,8 +738,9 @@ def main():
     a = ap.parse_args()
 
     indic_args = {"indic_target": a.indic_target, "indic_tolerance": a.indic_tolerance, "indic_window": a.indic_window}
-    if not a.jsonl and (a.moe_patience is not None or a.bound or any(v is not None for v in indic_args.values())):
-        ap.error("--bound, --moe-patience and --indic-* apply only with --jsonl")
+    if not a.jsonl and (a.moe_patience is not None or a.bound or a.coverage
+                        or any(v is not None for v in indic_args.values())):
+        ap.error("--bound, --moe-patience, --coverage and --indic-* apply only with --jsonl")
 
     if a.jsonl:
         bounds = {}
@@ -663,6 +769,14 @@ def main():
                 count += 1
                 print(json.dumps(al))
         print(f"read {total} steps from {a.jsonl}: {count} alarm(s)", file=sys.stderr)
+        if a.coverage:
+            cov = mon.coverage()
+            with open(a.coverage, "w", encoding="utf-8") as f:
+                for rule, info in cov.items():
+                    f.write(json.dumps({"rule": rule, **info}) + "\n")
+            blind = [r for r, i in cov.items() if i["status"] == "not_evaluated"]
+            print(f"coverage: {len(cov) - len(blind)} rule(s) evaluated or off; could not evaluate: "
+                  f"{', '.join(blind) or 'none'} ({a.coverage})", file=sys.stderr)
         return 0
 
     steps = a.synthetic or 3000
