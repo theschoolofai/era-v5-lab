@@ -49,7 +49,7 @@ Supporting PRs, all merged:
 - [#933](https://github.com/theschoolofai/era-v5-lab/pull/933): records after #867 and #869.
 - [#1016](https://github.com/theschoolofai/era-v5-lab/pull/1016): the job that scores Team 10's dry run 2 checkpoints (merged as `2f943089`).
 
-Open: #1017, #1051, #1144, #1136.
+Open: #1051, #1144. Merged on 1 Dec: #1017, #1136.
 
 ## Findings
 
@@ -80,6 +80,6 @@ Open: #1017, #1051, #1144, #1136.
 ## Waiting on others
 
 - The step 1,221 weights of dry run 2 (TSAI). Rows O, T2, D2, D6, L7 and the #1016 job need them.
-- TSAI's merge of #1017 (rows D5 and D10).
+- TSAI's merge of #1017 (rows D5 and D10). Done 1 Dec 09:26.
 - TSAI stores Team 10's RL code pool `402956d1…`. Then Team 9 runs the fingerprint check on it (issue #1043, step 3).
 - Team 10's SFT and RL runs, for #1016 and row D10.
