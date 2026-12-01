@@ -188,12 +188,12 @@ Team 6 sent three commits for Team 4's referee before their upstream PR. Each on
 `teams/06-performance` at that commit (`--bench`, `--lab`), our float64 reference, and the per-head MTP gate.
 
 The commits:
-- `vaibh27/era-v5-lab@2939fa28` (`g6/dev`, #119 merged): the fused Triton kernel `kas_v10` and its MTP arms, plus the
-  fold MTP arms of #113.
-- `jssunil/era-v5-lab@5fc55c6b` (tip #120): `fold_chunked`, which is this folder's `chunked_fold_ce`, and
+- `vaibh27/era-v5-lab@2939fa28` (`g6/dev`, vaibh27/era-v5-lab#119 merged): the fused Triton kernel `kas_v10` and its MTP arms, plus the
+  fold MTP arms of vaibh27/era-v5-lab#113.
+- `jssunil/era-v5-lab@5fc55c6b` (tip PR vaibh27/era-v5-lab#120): `fold_chunked`, which is this folder's `chunked_fold_ce`, and
   `fold_mtp3_shared` through `shared_fold()`. Their copy of `kas_fold.py` matches ours apart from its attribution
   header.
-- `jssunil/era-v5-lab@80d038ce` (tip #115): `kas_stream`. Its `kas_v2.py` is `4d1ad1ef…`, from before the `keep`
+- `jssunil/era-v5-lab@80d038ce` (tip PR vaibh27/era-v5-lab#115): `kas_stream`. Its `kas_v2.py` is `4d1ad1ef…`, from before the `keep`
   argument; the maths is the same.
 
 Reports: `results/team6_{2939fa28_kas_v10,5fc55c6b_fold_resync,80d038ce_kas_stream}_n8192_init.{json,md,log}`. Same
@@ -220,7 +220,7 @@ What the rows say:
      Team 6's run.
    - The shared arms build the table or fold once per forward (1 against 4 per head), which confirms Team 6's
      `mtp_table_share=Y`.
-3. **`fold_mtp3_shared` gives the same values** through Team 4's `shared_fold()` (`5fc55c6b`) as through #113's own
+3. **`fold_mtp3_shared` gives the same values** through Team 4's `shared_fold()` (`5fc55c6b`) as through vaibh27/era-v5-lab#113's own
    fold-once (`2939fa28`). So the resync changes nothing.
 4. **`fold_chunked` is exact to fp32**, as `chunked_fold_ce` is on the referee's CPU rows above.
 5. **`kas_stream` passes.** Its closest margin is `beta` at d 768, 2.3e-2 against 3e-2. `beta`'s gradient sums over
