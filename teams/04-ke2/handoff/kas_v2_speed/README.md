@@ -282,10 +282,13 @@ unchanged). Report: `results/team6_7a524a36_pr1167_n8192_init.{json,md,log}`.
 - **No value differs from `e2e6b6be`**, and so none differs from the signed-off rows. Every field was compared at full
   float precision. At this shape, the checklist changes leave the bf16 and fp32 results of these arms unchanged, as
   Team 6 states.
-- **The rows hold at `1dbf4933`**, the head after TSAI's follow-up. That commit changes only
-  `correctness/test_kas_stream.py`, `correctness/test_kas_v10_checklist.py`, `jobs/kas_head_checklist.py` and
-  `PROOF.md`. Neither the referee nor the bench imports any of them, so every file under test is byte-identical to
-  `7a524a36`.
+- **Rerun at `f4394697`**, #1167's head after TSAI's follow-up (`1dbf4933`) and Team 6's CUDA checklist log: all 18
+  rows pass and count, and no value differs from `7a524a36`. Report:
+  `results/team6_f4394697_pr1167_n8192_init.{json,md,log}`.
+  - From `7a524a36` to `f4394697`, only these change: `correctness/test_kas_stream.py`,
+    `correctness/test_kas_v10_checklist.py`, `jobs/kas_head_checklist.py`, `PROOF.md`, and Team 6's
+    `results/kas_head/cuda_checklist_a100_v10.{log,json}`.
+  - Every file under test has the sha256 in the table below at both heads.
 
 What changed from `e2e6b6be` in the files under test (from the diff; the descriptions are #1167's):
 - `kernels/kas_head/v10.py` (+120 / −64): an fp64 path for gradcheck, int64 row offsets, masked token columns zeroed
@@ -296,7 +299,7 @@ What changed from `e2e6b6be` in the files under test (from the diff; the descrip
 - `jobs/bench_kas_head.py` (+6 / −17): the report's TSAI ratio column is removed; no arm changes.
 - Unchanged: `kas_v2.py` (pinned `6a3b1f6c…`), `kas_fold.py`, `__init__.py`.
 
-sha256 (LF) of the files under test at `7a524a36`:
+sha256 (LF) of the files under test at `7a524a36` and `f4394697`:
 
 | file (`teams/06-performance/`) | sha256 |
 |---|---|
@@ -359,6 +362,7 @@ is not bit-repeatable (`det` N), so as it stands it fails the bit-exact-resume a
 | `results/team6_2939fa28_kas_v10_n8192_init.*`, `results/team6_5fc55c6b_fold_resync_n8192_init.*`, `results/team6_80d038ce_kas_stream_n8192_init.*` | the referee on Team 6's 1 Dec commits: `kas_v10` and the MTP arms, the fold resync, `kas_stream` |
 | `results/team6_e2e6b6be_pr1167_n8192_init.*` | the same nine arms at #1167's squashed head `e2e6b6be`: all pass and count |
 | `results/team6_7a524a36_pr1167_n8192_init.*` | the same nine arms at #1167's head after TSAI's kernel checklist, `7a524a36`: all pass and count, no value differs |
+| `results/team6_f4394697_pr1167_n8192_init.*` | the same nine arms at #1167's head `f4394697`: all pass and count, no value differs from `7a524a36` |
 | `results/team6_arms_n8192_init.json`, `.md`, `.log` | N 8,192, d 768 and 4096, `--init-scale`, one CUDA GPU |
 | `make_table.py`, `results/signoff_k1_a100.md` | the sign-off sheet: Team 6's A100 timing beside the referee's rows |
 | `check_liger_beta_cause.py`, `results/liger_beta_cause_d768.json` | the test of why `fold_liger` misses the gate |
