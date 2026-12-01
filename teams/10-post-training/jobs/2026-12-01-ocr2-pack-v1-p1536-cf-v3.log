@@ -1,0 +1,22 @@
+# Local synthetic verification of G10-4 (#565 amendment: open-r1/codeforces/train join + protected test guard + Team 9 #909 v3 screening + eval_firewall Step 2)
+# Date: 2026-12-01 IST | Hardware: Apple M1 Pro (arm64, macOS 15.8.1, Python 3.12.16) | Single worker, synthetic 200-row shard (100 TACO + 100 CF train, 2 protected collisions)
+# Real assets exercised: frozen Team 3 p1536 tokenizer (e6b93a93...) and real Team 9 #909 (b9419514) decontam tools + fingerprints/v3 (db85c9a070ce..., 35 benchmarks). Zero real Codeforces test items read.
+
+# 1. Exact Team 9 #909 tool_sha256 and fingerprints/v3 set_sha256 parity check against origin/main
+CHECK origin/main #909 tool_sha256 & v3 set_sha256: EXACT MATCH!
+
+# 2. Matched before/after run on the same 200-row synthetic shard (100 TACO + 100 open-r1/codeforces/train, 2 colliding with protected open-r1/codeforces/test)
+BEFORE (v1/v2, CF held): wall=7.062s state=pack_validated raw=200 eligible=100 unresolved=100 kept=100 admitted=99 fp=v2
+CHECK-STAGING (cf/v3):   wall=0.024s ok=True files=5 sources=['open-r1/codeforces/test', 'open-r1/codeforces/train', 'taco/train'] fp_ver=v3
+AFTER  (cf/v3, joined):  wall=11.56s state=pack_validated raw=200 eligible=198 excluded=2 unresolved=0 kept=198 admitted=196 train=196 heldout=2 fp=v3 sha=db85c9a070ce
+EVAL-FIREWALL (Step 2):  wall=0.003s rows_in=196 removed=2 kept=194
+AFTER by_source: {"open-r1/codeforces/train": {"eligible_joined": 98, "policy_protected_family": 2}, "taco/train": {"eligible_joined": 100}}
+AFTER run_id: admission-toke6b93a93-4a2a6fae0a61
+exit=0
+
+# 3. Full OCR-2 and sft/ unit test suites (including 10 new G10-4 tests in test_ocr2_codeforces_join.py)
+$ python -m pytest -q -p no:cacheprovider teams/10-post-training/sft/test_ocr2_codeforces_join.py teams/10-post-training/sft/test_prepare_ocr2.py teams/10-post-training/sft/test_ocr2_resume.py teams/10-post-training/sft/test_pack_admission.py teams/10-post-training/sft/test_eval_firewall.py
+154 passed in 36.19s
+$ python -m pytest -q -p no:cacheprovider teams/10-post-training/sft/test_*.py
+424 passed in 62.57s (0:01:02)
+exit=0
