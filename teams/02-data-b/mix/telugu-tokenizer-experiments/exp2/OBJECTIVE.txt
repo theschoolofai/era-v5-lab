@@ -1,4 +1,4 @@
-Experiment 2 — Hybrid128 vs Vemana tokenizer
+Experiment 2: Hybrid128 vs Vemana tokenizer
 Test whether the Vemana tokenizer's more compact representation of Telugu
 improves text prediction or training efficiency. Train both models from scratch
 with the same transformer body and on the same raw documents in the same order.
