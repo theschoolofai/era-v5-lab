@@ -306,6 +306,12 @@ Run 3 is complete and remains below protocol exposure. It tests warm-up conditio
 
 The frozen experiments used staged #991/#1006 dependencies with #890's format. Those interfaces are now merged and consumed by #1137; there is no remaining merge wait. Old results retain their original source identities, and current-main CPU checks are separately scoped. DroPE, context extension, curriculum, reversibility, TQP and utility-guided duplication are not claimed as tested components of this study.
 
+### Deferred memory option: reversible midpoint computation
+
+@udisinghania also ran a separate bounded local feasibility check on 29 November, outside Runs 1–3, combining G6 midpoint reversibility with the actual KAS V2 head and the G5 hybrid optimizer. Correctness checks compared reversible execution with ordinary autograd of the **same midpoint recurrence**, not with the ordinary residual backbone. On an RTX 3070 Laptop GPU, a 53.19M-parameter model at batch 1/context 1,024 used 1,113.8 MiB peak allocated memory with one-pass reversibility versus 1,303.7 MiB for plain midpoint autograd (14.6% less), while measured step time increased from 0.4098 to 0.4811 seconds (17.4%). Timing averages cover only two post-initialization steps per mode on synthetic inputs, with FP32 parameters and BF16 autocast. Context 128 showed no allocated-memory saving.
+
+This suggests a **future memory-saving option**, potentially for batch/context at a fixed parameter count; increased capacity and training-quality benefits were not tested. Integration was deferred: recomputation inflated expert-count telemetry, and a trained ordinary-residual checkpoint cannot simply enable the different midpoint recurrence. A future study must correct replay accounting and qualify packed masks, state recovery and stability before comparing a separately initialized midpoint lineage. No reversible training is claimed for Runs 1–3 or for current-main integration. The separate local feasibility report and raw records are not included in this PR's evidence audit.
+
 ## 9. Reproduce and inspect
 
 - Run 1 source and all records: `evidence/kaggle-screen-v1/frozen-study.json` and `evidence/kaggle-screen-v1/results/audit.json`; existing figures are rebuilt with `plot_growth_results.py`.
