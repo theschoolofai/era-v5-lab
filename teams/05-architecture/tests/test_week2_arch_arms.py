@@ -317,5 +317,23 @@ class BaselineUnchangedTests(unittest.TestCase):
                           or "cross_layer" in e or "mtp_mode" in e], [])
 
 
+class ArmConfigTests(unittest.TestCase):
+    ARMS = ("base", "drop0", "drop10", "ngram2", "ngram3", "ngram4", "dwa", "mtp_shared")
+
+    def test_every_arm_loads_validates_and_changes_one_thing(self):
+        from week2.config import load_runtime
+        base = load_runtime(TEAM / "configs/arms/ke2_arch/base.yaml")["model"]
+        for arm in self.ARMS:
+            with self.subTest(arm=arm):
+                cfg = load_runtime(TEAM / f"configs/arms/ke2_arch/{arm}.yaml")
+                self.assertEqual(validate(cfg), [])
+                changed = {k for k in set(cfg["model"]) | set(base) if cfg["model"].get(k) != base.get(k)}
+                allowed = {"base": set(), "drop0": {"kas_tok_dropout"}, "drop10": {"kas_tok_dropout"},
+                           "ngram2": {"ngram_memory"}, "ngram3": {"ngram_memory"}, "ngram4": {"ngram_memory"},
+                           "dwa": {"cross_layer"}, "mtp_shared": {"mtp", "mtp_weight", "mtp_mode"}}[arm]
+                self.assertEqual(changed, allowed)
+                self.assertEqual(cfg["run"]["dtype"], "fp32")
+
+
 if __name__ == "__main__":
     unittest.main()
