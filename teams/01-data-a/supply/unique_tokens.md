@@ -4,16 +4,16 @@ Team 1 (Data A), Lab 5 design task D1 and build task B1. All token counts are p1
 
 ## 1. The answer
 
-| Part | Unique tokens now (the 38) | Most of 20T it can fill, 4 reads | 3 reads | Enough? | Best fix inside the rule | With that fix, 4 reads |
+| Part | Unique tokens now (the 38) | Most of 20T it can fill, 4 reads | 3 reads | Enough? | Best fix inside the rule | With that fix, 4 reads / 3 reads |
 |---|---:|---:|---:|---|---|---:|
-| code | 84.3 | 1.7% | 1.3% | **Short** | another source: +182B (4 open sets) | 5.3% |
-| synthetic code | 0 | 0% | 0% | **Short** (no pack in the 38) | another source: +57B (4 sets; 3 are Team 10's SFT sets) | 1.1% |
-| code-adjacent | 11.0 | 0.2% | 0.2% | **Short** | another source: +981B, almost all commitpack (full) | 19.8% |
-| math | 219.4 | 4.4% | 3.3% | **Short** | another source: +64B sure, +145B that may overlap | 5.7% to 8.6% |
+| code | 84.3 | 1.7% | 1.3% | **Short** | another source: +121B sure (starcoderdata other languages, compiler IR) | 4.1% / 3.1% |
+| synthetic code | 0 | 0% | 0% | **Short** (no pack in the 38) | another source: +37B sure (OpenCodeReasoning-2, opc-annealing); 9B more held for post-training | 0.7% / 0.6% |
+| code-adjacent | 11.0 | 0.2% | 0.2% | **Short** | another source: +20B sure; +1,018B that may overlap (commitpack, opc-fineweb-code) | 0.6% to 21.0% / 0.5% to 15.7% |
+| math | 219.4 | 4.4% | 3.3% | **Short** | another source: +35B sure; +145B that may overlap (Nemotron-CC-Math, infiwebmath) | 5.1% to 8.0% / 3.8% to 6.0% |
 | English real | 3,664 (dclm) | 73% | 55% | Yes | - | - |
 | English synthetic | 1,900 (paper count) | 38% | 29% | Yes | - | - |
 | science | 1,206.9 | 24% | 18% | Yes | - | - |
-| **Indic (fixed 8%)** | **144.1** | **2.9%** | **2.2%** | **Short: 255.9B short at 4 reads, 389.3B at 3 reads** | another source: +9B sure, +90B that may overlap; then translation | 3.1% to 4.9%; translation for the rest |
+| **Indic (fixed 8%)** | **144.1** | **2.9%** | **2.2%** | **Short: 255.9B short at 4 reads, 389.3B at 3** | another source: +99B that may overlap; then translation (809 to 2,426 H100 GPU-hours at 4 reads) | up to 4.9% / 3.6%; translation for the rest |
 
 - **How to read it.** "Most of 20T" = unique tokens x reads / 20T. A part given more than this breaks the repeat rule.
 - **Verdict rule.** Short = under 5% of 20T; Yes = 20% or more. Indic is judged against its fixed 8%.
@@ -74,24 +74,26 @@ Team 1 (Data A), Lab 5 design task D1 and build task B1. All token counts are p1
 
 ### 4b. Each language against its share of the 8%
 
-The split is Data B's final `indic_share_v2.csv` (#1094, made on the corpus-v1 shards). It replaces the interim split of #1038. Need = share x 20T. "New" = Indic sources outside the 38 (section 5).
+The split is Data B's final `indic_share_v2.csv` (#1094, made on the corpus-v1 shards). It replaces the interim split of #1038. Need = share x 20T / reads.
 
-| Language | Share of every batch | Unique needed, 4 reads | 3 reads | Supply (38) | Reads needed now | Gap now, 4 reads | + new, sure | + new, may overlap | Gap with all new |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Hindi | 1.24% | 62.2 | 82.9 | 76.9 | 3.2 | 0 | 0 | 12.8 | 0 |
-| Gujarati | 0.83% | 41.6 | 55.4 | 1.6 | 106 | 40.0 | 3.0 | 5.1 | 31.9 |
-| Bengali | 0.77% | 38.3 | 51.0 | 20.4 | 7.5 | 17.9 | 0 | 29.3 | 0 |
-| Malayalam | 0.76% | 38.2 | 50.9 | 2.4 | 64 | 35.8 | 3.2 | 8.7 | 23.9 |
-| Marathi | 0.76% | 38.1 | 50.8 | 6.1 | 25.0 | 32.0 | 0 | 7.1 | 24.9 |
-| Odia | 0.76% | 37.9 | 50.5 | 0.6 | 254 | 37.3 | 1.1 | 0.9 | 35.3 |
-| Kannada | 0.74% | 36.9 | 49.2 | 9.4 | 15.7 | 27.5 | 0 | 5.4 | 22.1 |
-| Telugu | 0.73% | 36.5 | 48.6 | 12.1 | 12.1 | 24.4 | 0 | 7.6 | 16.8 |
-| Tamil | 0.73% | 36.3 | 48.4 | 14.6 | 10.0 | 21.7 | 0 | 11.9 | 9.8 |
-| Sanskrit | 0.68% | 34.2 | 45.6 | 0.1 | 2,308 | 34.1 | 1.8 | 0.7 | 31.6 |
-| **All** | **8.00%** | **400.0** | **533.3** | **144.1** | **11.1** | **270.7** | **9.1** | **89.5** | **196.3** |
+"New" = Indic sources outside the 38 (section 5). All of them may overlap web text already counted, so they are potential supply, and the "with all new" gaps are lower bounds.
 
-- **Only Hindi meets its share at 4 reads** (3.2 reads, counting ind-hi-hplt).
-- **Even with every new source, 8 languages stay short:** Odia 35B, Gujarati 32B, Sanskrit 32B, Marathi 25B, Malayalam 24B, Kannada 22B, Telugu 17B, Tamil 10B. Bengali closes only if its "may overlap" sources count in full.
+| Language | Share of every batch | Unique needed, 4 reads | 3 reads | Supply (38) | Reads needed now | + new (may overlap) | Gap now, 4 reads | with all new, 4 reads | Gap now, 3 reads | with all new, 3 reads |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Hindi | 1.24% | 62.2 | 82.9 | 76.9 | 3.2 | 12.8 | 0 | 0 | 6.0 | 0 |
+| Gujarati | 0.83% | 41.6 | 55.4 | 1.6 | 106 | 8.1 | 40.0 | 31.9 | 53.9 | 45.8 |
+| Bengali | 0.77% | 38.3 | 51.0 | 20.4 | 7.5 | 29.3 | 17.9 | 0 | 30.6 | 1.3 |
+| Malayalam | 0.76% | 38.2 | 50.9 | 2.4 | 64 | 11.9 | 35.8 | 23.9 | 48.5 | 36.6 |
+| Marathi | 0.76% | 38.1 | 50.8 | 6.1 | 25.0 | 7.1 | 32.0 | 24.9 | 44.7 | 37.6 |
+| Odia | 0.76% | 37.9 | 50.5 | 0.6 | 254 | 2.0 | 37.3 | 35.3 | 49.9 | 47.9 |
+| Kannada | 0.74% | 36.9 | 49.2 | 9.4 | 15.7 | 5.4 | 27.5 | 22.1 | 39.8 | 34.4 |
+| Telugu | 0.73% | 36.5 | 48.6 | 12.1 | 12.1 | 7.6 | 24.4 | 16.8 | 36.5 | 28.9 |
+| Tamil | 0.73% | 36.3 | 48.4 | 14.6 | 10.0 | 11.9 | 21.7 | 9.8 | 33.8 | 21.9 |
+| Sanskrit | 0.68% | 34.2 | 45.6 | 0.1 | 2,308 | 2.5 | 34.1 | 31.6 | 45.5 | 43.0 |
+| **All** | **8.00%** | **400.0** | **533.3** | **144.1** | **11.1** | **98.6** | **270.7** | **196.3** | **389.3** | **297.5** |
+
+- **Only Hindi meets its share at 4 reads** (3.2 reads, counting ind-hi-hplt). **No language meets it at 3 reads.**
+- **Even with every new source, 8 languages stay short at 4 reads:** Odia 35B, Gujarati 32B, Sanskrit 32B, Marathi 25B, Malayalam 24B, Kannada 22B, Telugu 17B, Tamil 10B. At 3 reads Bengali joins them.
 - The per-language gaps add up to more than the 255.9B total gap. The split gives each small language far more than its share of supply, and Hindi's surplus cannot fill another language.
 - **Onboarding the new Indic sources is Data B's task, not B2's.** Data B's task 4 (#1037, `supply/new_sources_v1.md`) covers new Indic and code-adjacent sources, and finds none yet in corpus v1. The 32 Indic rows in `new_sources_preliminary.csv` are the candidates for that task.
 
@@ -99,24 +101,35 @@ The split is Data B's final `indic_share_v2.csv` (#1094, made on the corpus-v1 s
 
 ### Fix 1: another source
 
-New sources are in `new_sources_preliminary.csv` (79 rows, all marked "new"). "Sure" = adds supply not already counted; "may overlap" = Common Crawl or web text that may repeat a counted row, so it is an upper bound.
+New sources are in `new_sources_preliminary.csv` (81 rows, all marked "new"). Each row is in one of three groups:
+- **Sure:** adds supply not already counted.
+- **May overlap:** shares text with a row already counted, in the 38 or in another candidate, so it is potential supply and an upper bound. This covers commitpack and starcoderdata commits (the same GitHub commits), PubMed and peS2o (the same papers), sangraha and fineweb-2 (web text), and the Common Crawl web sets.
+- **Held:** a post-training set that TSAI reserves (Team 10's licence table). It is kept out of pre-training supply.
 
-| Part | Now | + sure | + may overlap | Max share, 4 reads, with sure | with both | Main sources | Rows with no count yet |
-|---|---:|---:|---:|---:|---:|---|---|
-| code | 84.3 | 182.1 | 0 | 5.3% | 5.3% | starcoderdata other languages 86.0, opc-fineweb-code 61.1, compiler IR 34.1 | the-stack-v2-dedup, stack-edu (content on Software Heritage, no Hub size) |
-| synthetic code | 0 | 57.4 | 0 | 1.1% | 1.1% | OpenCodeReasoning-2 31.3, OpenThoughts3 15.7, opc-annealing synthetic 5.5, OpenCodeInstruct 4.9 | Nemotron-Pretraining-Code-v1, Nemotron-Pretraining-SFT-v1 code (waiting for NVIDIA approval) |
-| code-adjacent | 11.0 | 981.1 | 0 | 19.8% | 19.8% | commitpack (full) 941.8 net of commitpackft, starcoderdata commits 14.8 and issues 15.6 | - (xlam-function-calling-60k is measured: 0.022B) |
-| math | 219.4 | 63.8 | 144.6 | 5.7% | 8.6% | sure: OpenMathReasoning 29.3, finemath-3plus 22.4 net of 4plus, algebraic-stack 7.1, SFT-Math-v4 5.0; may overlap: Nemotron-CC-Math-v1 124.2, infiwebmath-3plus 20.4 | Nemotron-Pretraining-SFT-v1 math (waiting for NVIDIA) |
-| English real | 3,664.0 | 6.8 | 17,361.4 | 73.4% | (fineweb, Common Crawl) | PG-19 2.4, wikipedia 4.4; fineweb may overlap dclm | dolma, Nemotron-CC-v2 real |
-| English synthetic | 1,900.0 | 54.8 | 0 | 39.1% | 39.1% | cosmopedia-v2 29.4, cosmopedia 25.4 | Nemotron-CC-v2 synthetic (waiting for NVIDIA) |
-| science | 1,206.9 | 120.7 | 0 | 26.6% | 26.6% | peS2o v2 62.3, PubMed 37.3, arXiv 21.1 | - |
-| Indic | 144.1 | 9.1 | 89.5 | 3.1% | 4.9% | sure: sangraha verified gu/ml/or/sa; may overlap: sangraha unverified, IndicCorpV2 9 languages, HPLT 3.0 9 languages | sangraha unverified sa (empty) |
+Shares are given as 4 reads / 3 reads.
+
+| Part | Now | + sure | + may overlap | Held | Max share with sure | with sure + may overlap | Main sources | Rows with no count yet |
+|---|---:|---:|---:|---:|---:|---:|---|---|
+| code | 84.3 | 121.0 | 0 | 0 | 4.1% / 3.1% | 4.1% / 3.1% | starcoderdata other languages 86.0, compiler IR 34.1 | the-stack-v2-dedup, stack-edu (content on Software Heritage) |
+| synthetic code | 0 | 36.8 | 0 | 8.9 | 0.7% / 0.6% | 0.7% / 0.6% | OpenCodeReasoning-2 31.3, opc-annealing synthetic 5.5; held: OpenCodeInstruct 4.9, OpenThoughts3 code part 4.0 | Nemotron-Pretraining-Code-v1, Nemotron-Pretraining-SFT-v1 code (waiting for NVIDIA) |
+| code-adjacent | 11.0 | 20.4 | 1,017.8 | 4.0 | 0.6% / 0.5% | 21.0% / 15.7% | sure: starcoderdata issues 15.6, Jupyter 3.4; may overlap: commitpack 941.9 net of commitpackft, opc-fineweb-code 61.1, starcoderdata commits 14.8; held: the two Nemotron tool-call sets | - |
+| math | 219.4 | 34.5 | 144.6 | 40.2 | 5.1% / 3.8% | 8.0% / 6.0% | sure: finemath-3plus 22.4 net of 4plus, algebraic-stack 7.1, SFT-Math-v4 5.0; may overlap: Nemotron-CC-Math-v1 124.2, infiwebmath 20.4; held: OpenMathReasoning 29.3, OpenThoughts3 math part 10.9 | Nemotron-Pretraining-SFT-v1 math (waiting for NVIDIA) |
+| English real | 3,664.0 | 6.8 | 17,361.4 | 0 | 73.4% / 55.1% | (fineweb, Common Crawl) | PG-19 2.4, wikipedia 4.4; fineweb may overlap dclm | dolma, Nemotron-CC-v2 real |
+| English synthetic | 1,900.0 | 54.8 | 0 | 0 | 39.1% / 29.3% | 39.1% / 29.3% | cosmopedia-v2 29.4, cosmopedia 25.4 | Nemotron-CC-v2 synthetic (waiting for NVIDIA) |
+| science | 1,206.9 | 83.4 | 37.3 | 0.8 | 25.8% / 19.4% | 26.6% / 19.9% | sure: peS2o v2 62.3, arXiv 21.1; may overlap: PubMed 37.3 | - |
+| Indic | 144.1 | 0 | 98.6 | 0 | 2.9% / 2.2% | 4.9% / 3.6% | all may overlap: sangraha verified gu/ml/or/sa and unverified, IndicCorpV2 9 languages, HPLT 3.0 9 languages | sangraha unverified sa (empty) |
+
+**Lane changes in this list:**
+- **opc-fineweb-code-corpus moves to code-adjacent.** It holds web pages about code, not source files, which is also how B2's catalog (#974) classes it.
+- **OpenThoughts3-1.2M is split by its `domain` column:** math 69.3%, code 25.4%, science 5.3% of its stored bytes (all 120 files read, column only). Each part goes to its own part of the list. All three are held, because TSAI reserves the set.
 
 **Cost of this fix:**
 - **Onboarding:** each source needs clean rules, a pack_table row and parquet conversion. commitpack alone is 3.8 TB stored. Non-Indic sources go to B2 (#974); Indic sources go to Data B's task 4 (#1037).
-- **Overlap:** "may overlap" rows need dedup against the counted rows before their tokens count.
+- **Overlap:** "may overlap" rows count only after dedup against the counted rows. Code-adjacent reaches 21% only if most of commitpack survives that dedup.
 - **Licence:** every row is allowed under lab rule 1 once its licence is recorded. The 3 NVIDIA rows still need their card read.
-- **Post-training overlap:** OpenCodeReasoning-2, OpenCodeInstruct, OpenThoughts3, OpenMathReasoning, Nemotron-SFT-Math-v4 and the tool-call sets are Team 10's SFT or RL candidates. Using them in pre-training too puts the same text in both stages. This is TSAI's call.
+- **Post-training sets** (`pretraining_use` column):
+  - **Held, because TSAI reserves them:** OpenCodeInstruct, OpenThoughts3, OpenMathReasoning and the two Nemotron tool-call sets. They are not counted above.
+  - **Counted, but Team 10 also uses them:** OpenCodeReasoning-2, Nemotron-SFT-Math-v4 and xlam, which Team 10 allows. The same text would be in both stages, which is TSAI's call.
 
 ### Fix 2: more repeats
 
@@ -126,37 +139,74 @@ Value of a token read k times, from the data-constrained scaling fit (arXiv 2305
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Value per token read | 100% | 98% | 96% | 93% | 88% | 83% | 76% | 66% | 53% | 32% |
 
-- **Cost:** past 4 reads the rule breaks, and each extra read is worth less.
+- **Cost:** the rule stops at 3 reads (TSAI to G6) or 4 (the brief's 4 epochs). Past that the rule breaks, and each extra read is worth less.
   - Indic at its 8% needs about 11 reads, at 76% value per token.
   - Code at W1's share would need about 69 reads, where a token is worth little.
 
 ### Fix 3: a smaller share
 
-- A short part can take at most its "max share" above. The freed share goes to English real or science, which have room.
+- A short part can take at most its max share: the table above, at 4 reads / 3 reads. The freed share goes to English real or science, which have room.
 - **Cost:** less of that part in the model. Only an experiment can price it (D6).
-- For Indic the 8% is fixed by TSAI, so this is TSAI's call. Today's supply carries 2.9%.
+- For Indic the 8% is fixed by TSAI, so this is TSAI's call. Today's supply carries 2.9% at 4 reads, 2.2% at 3.
 
 ### Fix 1b for Indic: translation (estimate, not measured)
 
-- **Size:** after every new Indic source, 157B unique tokens are still short.
-- **Compute:** translating that much English with IndicTrans2 en-indic 1B is about 6.9e20 FLOPs. That is **about 650 to 1,950 H100 GPU-hours** at 30% to 10% utilisation. English source text is plentiful.
+| Reads | Per-language gap left after every new Indic source | FLOPs | H100 GPU-hours (30% to 10% utilisation) |
+|---:|---:|---:|---:|
+| 4 | 196.3B | 8.6e20 | 809 to 2,426 |
+| 3 | 297.5B | 1.3e21 | 1,225 to 3,676 |
+
+- **Why the per-language sum:** it is used instead of the 8% total because each language has to be filled in its own language. Hindi's surplus does not help Odia.
+- **Method:** IndicTrans2 en-indic 1B, about 2 x 1.1B parameters x (source + target tokens, taken as equal). English source text is plentiful.
 - **Limit:** translated text counts inside the 8% (TSAI). How much of a language's share may be translated is not decided (Data B's proposal: at most 9%). Under such a cap, translation cannot close the gap.
 
 ## 6. Example: D6's proxy mix W1 against supply
 
-W1 is the mix D6's 16 proxy runs prefer (#1046). D6 says it is not a production mix; it is used here only as a test case.
+W1 is the mix D6's 16 proxy runs prefer (#1046). D6 says it is not a production mix; it is used here only as a test case. "All new" = sure + may overlap; held sets are left out.
 
-| Lane | W1 share | Supply now | Reads now | Still needed at 4 reads, now | Supply with all new | Reads with all new | Still needed with all new |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| english | 33.5% | 5,564 | 1.2 | 0 | 22,987 | 0.3 | 0 |
-| code | 29.2% | 84.3 | 69.3 | 1,376 | 323.8 | 18.0 | 1,136 |
-| code-adjacent | 10.0% | 11.0 | 182.4 | 489 | 992.0 | 2.0 | 0 |
-| math | 14.8% | 219.4 | 13.5 | 521 | 427.8 | 6.9 | 312 |
-| science | 4.5% | 1,206.9 | 0.7 | 0 | 1,327.6 | 0.7 | 0 |
-| indic | 8.0% | 144.1 | 11.1 | 256 | 242.7 | 6.6 | 157 |
+| Lane | W1 share | Supply now | with all new | Reads now | Reads with all new | Still needed now, 4 reads | 3 reads | Still needed with all new, 4 reads | 3 reads |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| english | 33.5% | 5,564 | 22,987 | 1.2 | 0.3 | 0 | 0 | 0 | 0 |
+| code | 29.2% | 84.3 | 242.1 | 69.3 | 24.1 | 1,376 | 1,862 | 1,218 | 1,705 |
+| code-adjacent | 10.0% | 11.0 | 1,049.1 | 182.4 | 1.9 | 489 | 656 | 0 | 0 |
+| math | 14.8% | 219.4 | 398.5 | 13.5 | 7.4 | 521 | 767 | 341 | 588 |
+| science | 4.5% | 1,206.9 | 1,327.6 | 0.7 | 0.7 | 0 | 0 | 0 | 0 |
+| indic | 8.0% | 144.1 | 242.7 | 11.1 | 6.6 | 256 | 389 | 157 | 291 |
 
-- **With every new source**, code-adjacent fits W1. Code (1.1T short), math (0.3T) and Indic (0.16T) still do not.
+- **With every new source**, code-adjacent fits W1 at 4 and at 3 reads, if commitpack survives dedup.
+- **Still short with every new source:** code (1.2T at 4 reads, 1.7T at 3), math (0.34T / 0.59T) and Indic (0.16T / 0.29T).
 - **Code is the hard gap:** no open source found here closes it. The Stack v2 is the largest candidate, and its size is not on the Hub.
+
+## 6b. Ranked candidates for B2
+
+`b2_candidates.csv` ranks the non-Indic new sources that add supply to a short part (code, synthetic code, code-adjacent, math):
+- **Order:** sure rows first, then rows that may overlap, largest net new tokens first.
+- **Left out:** held post-training sets.
+- **`in_b2_pin`:** marks rows already in the 35-row list B2 is pinned to (#959 at `43854e40`).
+
+| Rank | Part | Dataset | Net new (B) | Adds | Access | In B2's pin |
+|---:|---|---|---:|---|---|---|
+| 1 | code | starcoderdata other languages | 86.0 | sure | gated-auto | yes |
+| 2 | code | starcoder2data-extras compiler IR | 34.1 | sure | open | yes |
+| 3 | synthetic code | OpenCodeReasoning-2 | 31.3 | sure | open | **no** |
+| 4 | math | finemath-3plus (net of 4plus) | 22.4 | sure | open | yes |
+| 5 | code-adjacent | starcoderdata GitHub issues | 15.6 | sure | gated-auto | yes |
+| 6 | math | proof-pile-2 algebraic-stack | 7.1 | sure | open | yes |
+| 7 | synthetic code | opc-annealing-corpus synthetic | 5.5 | sure | open | yes |
+| 8 | math | Nemotron-SFT-Math-v4 | 5.0 | sure | open | **no** |
+| 9 | code-adjacent | starcoderdata Jupyter | 3.4 | sure | gated-auto | yes |
+| 10 | code-adjacent | starcoder2data-extras documentation | 1.4 | sure | open | yes |
+| 11 | code | opc-annealing-corpus algorithmic | 0.9 | sure | open | yes |
+| 12 | code-adjacent | xlam-function-calling-60k | 0.02 | sure | gated-auto | **no** |
+| 13 | code-adjacent | commitpack (full) (net of commitpackft) | 941.9 | may overlap | open | yes |
+| 14 | math | Nemotron-CC-Math-v1 | 124.2 | may overlap | gated-auto | yes |
+| 15 | code-adjacent | opc-fineweb-code-corpus | 61.1 | may overlap | open | yes |
+| 16 | math | infiwebmath-3plus | 20.4 | may overlap | open | yes |
+| 17 | code-adjacent | starcoderdata git commits | 14.8 | may overlap | gated-auto | yes |
+| after access | code | the-stack-v2-dedup | - | may overlap | gated-auto | yes |
+| after access | synthetic code / math | Nemotron-Pretraining-Code-v1; Nemotron-Pretraining-SFT-v1 code and math | - | sure | gated-manual | Code-v1 yes; SFT-v1 no |
+
+**Not in B2's pin yet:** OpenCodeReasoning-2, Nemotron-SFT-Math-v4, xlam-60k and Nemotron-Pretraining-SFT-v1 (code and math).
 
 ## 7. Check against TSAI's lists
 
@@ -213,6 +263,8 @@ No separate dataset list from TSAI has been posted (G1 chat and repo checked on 
 - **Nemotron-CC v1** comes from its paper, not the Hub.
 - **PG-19** is an estimate from its card's size.
 - **Translation cost** is a FLOP estimate, not a measured run.
+- **Overlap between candidates is flagged, not measured.** "May overlap" rows are an upper bound until full-source dedup is run. That dedup is a follow-up, as agreed in the lead review (1 Dec).
+- **OpenThoughts3's split** across math, code and science uses stored bytes per domain as the token share.
 - **The split of the 8%** is Data B's final file from #1094, which is still an open PR; `supply.py --indic-split` reruns the check on any newer version.
 
 ## 10. Still open

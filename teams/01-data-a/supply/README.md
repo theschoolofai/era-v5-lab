@@ -1,6 +1,6 @@
 # Lab 5 D1 + B1: dataset list and unique-token supply (Team 1, Data A)
 
-**In one line:** for a 20T Stage 1 with each dataset read at most 4 times, English and science have enough unique data. Code, synthetic code, code-adjacent and math are short, and Indic cannot fill its fixed 8% (144B unique against 400B needed). Each gap has a fix and its cost in `unique_tokens.md`, section 5.
+**In one line:** for a 20T Stage 1 with each dataset read at most 4 times, English and science have enough unique data. Code, synthetic code, code-adjacent and math are short, and Indic cannot fill its fixed 8% (144B unique against 400B needed). Each gap has a fix and its cost in `unique_tokens.md`, section 5, at 4 reads and at 3 reads. `b2_candidates.csv` ranks the non-Indic sources for B2.
 
 Nothing in this folder was made by downloading a dataset. Every number comes from Hub metadata, dataset cards, Parquet footers, and, for jsonl / .txt / HPLT files, the first 4 MB of 3 files, read in memory and not saved.
 
@@ -19,19 +19,22 @@ TSAI's answers used here:
 
 ## 2. The result
 
-| Part | Unique tokens (the 38) | Max share of 20T, 4 reads | Enough? | With new sources, 4 reads |
+| Part | Unique tokens (the 38) | Max share of 20T, 4 reads / 3 reads | Enough? | With new sources, 4 reads / 3 reads |
 |---|---:|---:|---|---:|
-| code | 84.3B | 1.7% | Short | 5.3% |
-| synthetic code | 0 | 0% | Short | 1.1% |
-| code-adjacent | 11.0B | 0.2% | Short | 19.8% |
-| math | 219.4B | 4.4% | Short | 5.7% to 8.6% |
-| English real | 3,664B (dclm) | 73% | Yes | - |
-| English synthetic | 1,900B (paper) | 38% | Yes | - |
-| science | 1,206.9B | 24% | Yes | - |
-| Indic (fixed 8%) | 144.1B | 2.9% | Short: 255.9B at 4 reads, 389.3B at 3 reads (same as Data B, #1037) | 3.1% to 4.9%, then translation |
+| code | 84.3B | 1.7% / 1.3% | Short | 4.1% / 3.1% |
+| synthetic code | 0 | 0% | Short | 0.7% / 0.6% |
+| code-adjacent | 11.0B | 0.2% / 0.2% | Short | 0.6% / 0.5%, up to 21.0% / 15.7% if commitpack survives dedup |
+| math | 219.4B | 4.4% / 3.3% | Short | 5.1% / 3.8%, up to 8.0% / 6.0% |
+| English real | 3,664B (dclm) | 73% / 55% | Yes | - |
+| English synthetic | 1,900B (paper) | 38% / 29% | Yes | - |
+| science | 1,206.9B | 24% / 18% | Yes | - |
+| Indic (fixed 8%) | 144.1B | 2.9% / 2.2% | Short: 255.9B at 4 reads, 389.3B at 3 reads (same as Data B, #1037) | up to 4.9% / 3.6%, then translation |
 
-- **How to read it.** Max share = unique tokens x 4 / 20T. Short = under 5%; Yes = 20% or more; Indic is judged against its 8%.
-- **"With new sources"** adds the rows of `new_sources_preliminary.csv` that bring new supply. Where a range is given, the upper end includes rows that may overlap Common Crawl text already counted.
+- **How to read it.** Max share = unique tokens x reads / 20T. Short = under 5%; Yes = 20% or more; Indic is judged against its 8%.
+- **"With new sources"** adds the rows of `new_sources_preliminary.csv` that bring new supply.
+  - The first number counts only sources that are sure to be new.
+  - The upper end also counts sources that may overlap text already counted (potential supply).
+  - Post-training sets that TSAI reserves are left out.
 - **More** is in `unique_tokens.md`: 3 reads, cleaned figures, Indic per language and against Data B's final split of the 8% (#1094), repeat costs, translation cost, and the check against TSAI's lists.
 
 ## 3. Files
@@ -39,7 +42,7 @@ TSAI's answers used here:
 | File | Rows | What it is |
 |---|---:|---|
 | `dataset_list.csv` | 38 | The datasets behind the 38 packs (16 non-Indic, 22 Indic), measured at full source size. **The supply totals use this file.** |
-| `new_sources_preliminary.csv` | 79 | Datasets outside the 38, all marked "new". These are the candidates for the "another source" fix and for B2: 35 non-Indic from the first list, 32 Indic, 11 from the D8 note (#941) and PG-19. |
+| `new_sources_preliminary.csv` | 81 | Datasets outside the 38, all marked "new". These are the candidates for the "another source" fix: 35 non-Indic from the first list, 32 Indic, 11 from the D8 note (#941; OpenThoughts3 split into its math, code and science parts) and PG-19. Non-Indic rows go to B2 (#974), Indic rows to Data B's task 4 (#1037). |
 | `corpus_v1_tokens.csv` | 33 | Tokens and documents per pack in TSAI's corpus-v1 shards (run `first-training-v1`, from its `shards_summary.json`). Used for the comparison with TSAI's list. |
 | `unique_tokens.md` | | The D1 write-up: answer, supply, Indic, gaps and fixes with costs, TSAI comparison, method, limits. |
 | `supply_by_part.md` | | Full output of `supply.py`, the source of every table in `unique_tokens.md`. |
@@ -48,7 +51,8 @@ TSAI's answers used here:
 | `jsonl_sample.py` | | Fills token counts for rows with no footer (jsonl, .gz, .zst, .txt, HPLT over HTTP) and for gated Parquet rows. Works on both lists. |
 | `extra_meta.py` | | Adds the descriptive columns (files, format, revision date, documents, tokens per document, max share). Works on both lists. |
 | `supply.py` | | Marks overlaps, totals per part, runs the Indic checks and fix tables, and compares with TSAI's pack table and corpus-v1. |
-| `test_supply.py` | | Checks `supply.py`'s fix arithmetic (repeat value, superset subtraction). Run: `python test_supply.py`. |
+| `b2_candidates.csv` | | Made by `supply.py`: the non-Indic new sources that add supply to a short part, ranked for B2 (#974). Sure rows first, then rows that may overlap; held post-training sets left out. |
+| `test_supply.py` | | Checks `supply.py`'s arithmetic and overlap handling: repeat value, superset subtraction, held sets, per-language gaps at 4 and 3 reads, translation hours, B2 ranking, input hashes. Run: `python test_supply.py`. |
 
 ## 4. How to read the two lists
 
@@ -98,7 +102,9 @@ Both lists use the same idea per row: **one dataset (or one subset of a repo) = 
 | `commercial_use`, `attribution`, `generator` | What the licence allows; the model that wrote the text, for synthetic sets. |
 | `lab_rule_1` | TSAI's licence rule (28 Nov): `allowed (licence and source recorded)`, or `allowed once its licence is read` for the 3 cards still gated. |
 | `g10_rule_check` | The older, stricter check against G10's exclusion rules, plus Team 10's decision for the SFT sets. Kept for Team 10; not a block under lab rule 1. |
-| `adds_new_supply` | `yes` = new tokens; `partly` = may overlap web text already counted (upper bound); `no` = overlaps a listed row. |
+| `adds_new_supply` | `yes` = new tokens; `partly` = may overlap text already counted, in the 38 or in another candidate (potential supply, an upper bound); `no` = overlaps a listed row. |
+| `pretraining_use` | `eligible`; `eligible; also a Team 10 post-training set` (Team 10 allows it, so the same text would be in both stages); or `held: post-training set, TSAI reserves` (kept out of pre-training supply). |
+| `in_b2_pin` | `yes` if the row is in the 35-row list B2 (#974) is pinned to (#959 at `43854e40`). |
 | `overlaps_with` | Rows that share documents. "X (in the 38, ...)" means X is inside this row, and its tokens are subtracted. |
 | `rate_pack` | For Indic rows: the pack whose bytes-per-token rate is used (the same language). |
 
@@ -114,6 +120,7 @@ python jsonl_sample.py new_sources_preliminary.csv ../../03-tokenizer/results/fe
 python extra_meta.py dataset_list.csv
 python extra_meta.py new_sources_preliminary.csv
 python supply.py dataset_list.csv supply_by_part.md
+python test_supply.py
 ```
 
 What `supply.py` reads by default, as repo paths:
@@ -122,7 +129,7 @@ What `supply.py` reads by default, as repo paths:
 - `../jobs/2026-11-19-first-training/staged_packs_33.json`
 - `../../02-data-b/mix/indic_share_v2.csv`
 
-`supply_by_part.md` was made with `pack_table.json` from main (`fa3e49d5`) and Data B's final `indic_share_v2.csv` from #1094 (`a0481171`, built on the corpus-v1 shards).
+`supply_by_part.md` starts with the sha256 of every input it was made from. It was made with `pack_table.json` from main (`fa3e49d5`) and Data B's final `indic_share_v2.csv` from #1094 (`a0481171`, built on the corpus-v1 shards).
 
 `corpus_v1_tokens.csv` was made from the `shards_summary.json` in TSAI's corpus-v1 upload (30 Nov), summed per pack over its train and held-out parts.
 

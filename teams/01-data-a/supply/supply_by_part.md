@@ -1,3 +1,15 @@
+## Inputs (sha256 of the files this output was made from)
+
+| Input | File | sha256 |
+|---|---|---|
+| dataset list | `dataset_list.csv` | `8c0fd76a9b7d927f64505ee1d95c079526bfcb1dbbb93197f10ad802e70e67f0` |
+| new sources | `new_sources_preliminary.csv` | `90bd893cb022189e1c83c67fc9a5a646ab44ba1514cc3e91865c99e94ddafc27` |
+| Indic split | `indic_share_v2.csv` | `1e1ecc1637a75a8191dc8a1817af0b8f717c0a5db8b59d3b188e0bf3477fa504` |
+| TSAI pack table | `pack_table.json` | `586828dd4d8b88ae8fcc8affa086ce10f2d8423a1a9e5188889170b265f00e3d` |
+| staged packs | `staged_packs_33.json` | `dac5478676b45ad736c9230415ccdd62e02428eb22e45ab71b3e211e4f7f159f` |
+| corpus-v1 tokens | `corpus_v1_tokens.csv` | `be84b5abff6d9d1573262349d5f23a0ea3db879f9e072ef7f9c5a9f598b8af02` |
+| p1536 rates (used by the token scripts) | `fertility_domains.json` | `e4e8dce09121fa7c6511e3f6ce313bef7879dc0df40efcd3883846d10d92adcb` |
+
 Cleaned = raw x 0.9794 (sample-v0: cleaning dropped 1.97% of docs, dedup 1,345 of 1,414,996).
 Staged = rows whose pack is in the 33 packs staged for the corpus-v1 job; English there is fineweb-edu only.
 
@@ -37,43 +49,43 @@ Staged = rows whose pack is in the 33 packs staged for the corpus-v1 job; Englis
 
 ## Indic: each language against its share of the 8% (Data B's indic_share_v2.csv)
 
-Need = share of every batch x 20T. New = Indic sources outside the 38 in `new_sources_preliminary.csv` ("yes" rows, then "partly" rows that may overlap web text already counted).
+Need = share of every batch x 20T / reads. New = Indic sources outside the 38 in `new_sources_preliminary.csv` ("yes" rows, then "partly" rows that may overlap web text already counted, so the "with all new" gaps are lower bounds).
 
-| Language | Share of every batch | Tokens needed (B) | Unique needed, 4 reads (B) | 3 reads (B) | Supply in the 38 (B) | of it staged (B) | Reads needed now | Gap at 4 reads now (B) | + new, yes (B) | + new, partly (B) | Gap at 4 reads with all new (B) |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Hindi (hi) | 1.24% | 249 | 62.2 | 82.9 | 76.9 | 41.2 | 3.2 | 0.0 | 0.0 | 12.8 | 0.0 |
-| Gujarati (gu) | 0.83% | 166 | 41.6 | 55.4 | 1.6 | 1.6 | 106.4 | 40.0 | 3.0 | 5.1 | 31.9 |
-| Bengali (bn) | 0.77% | 153 | 38.3 | 51.0 | 20.4 | 20.4 | 7.5 | 17.9 | 0.0 | 29.3 | 0.0 |
-| Malayalam (ml) | 0.76% | 153 | 38.2 | 50.9 | 2.4 | 2.4 | 64.3 | 35.8 | 3.2 | 8.7 | 23.9 |
-| Marathi (mr) | 0.76% | 152 | 38.1 | 50.8 | 6.1 | 6.1 | 25.0 | 32.0 | 0.0 | 7.1 | 24.9 |
-| Odia (or) | 0.76% | 152 | 37.9 | 50.5 | 0.6 | 0.6 | 254.0 | 37.3 | 1.1 | 0.9 | 35.3 |
-| Kannada (kn) | 0.74% | 148 | 36.9 | 49.2 | 9.4 | 9.4 | 15.7 | 27.5 | 0.0 | 5.4 | 22.1 |
-| Telugu (te) | 0.73% | 146 | 36.5 | 48.6 | 12.1 | 12.1 | 12.1 | 24.4 | 0.0 | 7.6 | 16.8 |
-| Tamil (ta) | 0.73% | 145 | 36.3 | 48.4 | 14.6 | 14.6 | 10.0 | 21.7 | 0.0 | 11.9 | 9.8 |
-| Sanskrit (sa) | 0.68% | 137 | 34.2 | 45.6 | 0.1 | 0.1 | 2,307.9 | 34.1 | 1.8 | 0.7 | 31.6 |
-| **All** | **8.00%** | **1,600** | **400.0** | **533.3** | **144.1** | **108.4** | **11.1** | **270.7** | **9.1** | **89.5** | **196.3** |
+| Language | Share of every batch | Unique needed, 4 reads (B) | 3 reads (B) | Supply in the 38 (B) | of it staged (B) | Reads needed now | + new, yes (B) | + new, partly (B) | Gap now, 4 reads (B) | with all new, 4 reads (B) | Gap now, 3 reads (B) | with all new, 3 reads (B) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Hindi (hi) | 1.24% | 62.2 | 82.9 | 76.9 | 41.2 | 3.2 | 0.0 | 12.8 | 0.0 | 0.0 | 6.0 | 0.0 |
+| Gujarati (gu) | 0.83% | 41.6 | 55.4 | 1.6 | 1.6 | 106.4 | 0.0 | 8.1 | 40.0 | 31.9 | 53.9 | 45.8 |
+| Bengali (bn) | 0.77% | 38.3 | 51.0 | 20.4 | 20.4 | 7.5 | 0.0 | 29.3 | 17.9 | 0.0 | 30.6 | 1.3 |
+| Malayalam (ml) | 0.76% | 38.2 | 50.9 | 2.4 | 2.4 | 64.3 | 0.0 | 11.9 | 35.8 | 23.9 | 48.5 | 36.6 |
+| Marathi (mr) | 0.76% | 38.1 | 50.8 | 6.1 | 6.1 | 25.0 | 0.0 | 7.1 | 32.0 | 24.9 | 44.7 | 37.6 |
+| Odia (or) | 0.76% | 37.9 | 50.5 | 0.6 | 0.6 | 254.0 | 0.0 | 2.0 | 37.3 | 35.3 | 49.9 | 47.9 |
+| Kannada (kn) | 0.74% | 36.9 | 49.2 | 9.4 | 9.4 | 15.7 | 0.0 | 5.4 | 27.5 | 22.1 | 39.8 | 34.4 |
+| Telugu (te) | 0.73% | 36.5 | 48.6 | 12.1 | 12.1 | 12.1 | 0.0 | 7.6 | 24.4 | 16.8 | 36.5 | 28.9 |
+| Tamil (ta) | 0.73% | 36.3 | 48.4 | 14.6 | 14.6 | 10.0 | 0.0 | 11.9 | 21.7 | 9.8 | 33.8 | 21.9 |
+| Sanskrit (sa) | 0.68% | 34.2 | 45.6 | 0.1 | 0.1 | 2,307.9 | 0.0 | 2.5 | 34.1 | 31.6 | 45.5 | 43.0 |
+| **All** | **8.00%** | **400.0** | **533.3** | **144.1** | **108.4** | **11.1** | **0.0** | **98.6** | **270.7** | **196.3** | **389.3** | **297.5** |
 
-- Languages that meet their share at 4 reads now: Hindi.
+- Languages that meet their share at 4 reads now: Hindi; at 3 reads: none.
 - The gap per language adds up to more than the 8% gap above, because the split gives small languages more than their share of supply (0.3-point floor) and Hindi's surplus cannot fill another language.
 
 ## Fix 1: another source (new sources outside the 38, from new_sources_preliminary.csv)
 
-"yes" = adds supply not already counted; "partly" = may overlap web text already counted, so it is an upper bound. Rows that overlap a counted row (adds_new_supply = no) are left out. Supersets lose the in-38 subset they contain.
+"yes" = adds supply not already counted; "partly" = may overlap text already counted, so it is an upper bound; "held" = a post-training set TSAI reserves (Team 10's licence table), kept out of pre-training supply. Rows that overlap a counted row (adds_new_supply = no) are left out. Supersets lose the in-38 subset they contain. Shares are given as 4 reads / 3 reads.
 
-| Part | Unique now (B) | Max share now, 4 reads | + new, yes (B) | + new, partly (B) | Max share with yes, 4 reads | with yes + partly | New rows with no count yet |
-|---|---:|---:|---:|---:|---:|---:|---|
-| code | 84.3 | 1.69% | 182.1 | 0.0 | 5.33% | 5.33% | the-stack-v2-dedup; stack-edu |
-| synthetic code | 0.0 | 0.00% | 57.4 | 0.0 | 1.15% | 1.15% | Nemotron-Pretraining-Code-v1 synthetic; Nemotron-Pretraining-SFT-v1 code |
-| code-adjacent | 11.0 | 0.22% | 981.1 | 0.0 | 19.84% | 19.84% | - |
-| math | 219.4 | 4.39% | 63.8 | 144.6 | 5.66% | 8.56% | Nemotron-Pretraining-SFT-v1 math |
-| English real | 3,664.0 | 73.28% | 6.8 | 17,361.4 | 73.42% | 420.64% | dolma; Nemotron-CC-v2 real |
-| English synthetic | 1,900.0 | 38.00% | 54.8 | 0.0 | 39.10% | 39.10% | Nemotron-CC-v2 synthetic; Nemotron-Pretraining-SFT-v1 general |
-| science | 1,206.9 | 24.14% | 120.7 | 0.0 | 26.55% | 26.55% | - |
-| Indic | 144.1 | 2.88% | 9.1 | 89.5 | 3.06% | 4.85% | sangraha unverified sa |
+| Part | Unique now (B) | Max share now | + new, yes (B) | + new, partly (B) | Held: TSAI reserves (B) | Max share with yes | with yes + partly | New rows with no count yet |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| code | 84.3 | 1.69% / 1.26% | 121.0 | 0.0 | 0.0 | 4.11% / 3.08% | 4.11% / 3.08% | the-stack-v2-dedup; stack-edu |
+| synthetic code | 0.0 | 0.00% / 0.00% | 36.8 | 0.0 | 8.9 | 0.74% / 0.55% | 0.74% / 0.55% | Nemotron-Pretraining-Code-v1 synthetic; Nemotron-Pretraining-SFT-v1 code |
+| code-adjacent | 11.0 | 0.22% / 0.16% | 20.4 | 1,017.8 | 4.0 | 0.63% / 0.47% | 20.98% / 15.74% | - |
+| math | 219.4 | 4.39% / 3.29% | 34.5 | 144.6 | 40.2 | 5.08% / 3.81% | 7.97% / 5.98% | Nemotron-Pretraining-SFT-v1 math |
+| English real | 3,664.0 | 73.28% / 54.96% | 6.8 | 17,361.4 | 0.0 | 73.42% / 55.06% | 420.64% / 315.48% | dolma; Nemotron-CC-v2 real |
+| English synthetic | 1,900.0 | 38.00% / 28.50% | 54.8 | 0.0 | 0.0 | 39.10% / 29.32% | 39.10% / 29.32% | Nemotron-CC-v2 synthetic; Nemotron-Pretraining-SFT-v1 general |
+| science | 1,206.9 | 24.14% / 18.10% | 83.4 | 37.3 | 0.8 | 25.81% / 19.35% | 26.55% / 19.91% | - |
+| Indic | 144.1 | 2.88% / 2.16% | 0.0 | 98.6 | 0.0 | 2.88% / 2.16% | 4.85% / 3.64% | sangraha unverified sa |
 
 ## Fix 2: more repeats (value of a token read k times)
 
-From the data-constrained scaling fit (arXiv 2305.16264, R* = 15.4): k reads of U unique tokens are worth U x (1 + R* (1 - e^(-(k-1)/R*))) fresh tokens. The lab rule stops at 4 reads (3 repeats).
+From the data-constrained scaling fit (arXiv 2305.16264, R* = 15.4): k reads of U unique tokens are worth U x (1 + R* (1 - e^(-(k-1)/R*))) fresh tokens. The lab rule stops at 3 reads (TSAI to G6) or 4 (the brief's 4 epochs).
 
 | Reads k | Worth of the k x U tokens read, in fresh tokens | Value per token read |
 |---:|---:|---:|
@@ -90,26 +102,56 @@ From the data-constrained scaling fit (arXiv 2305.16264, R* = 15.4): k reads of 
 
 ## Fix 3: a smaller share
 
-A part gets at most unique tokens x 4 / 20T. Lowering a short part's share to that cap keeps the rule; the freed share goes to English real or science, which have room (see the supply table). The cost is less of that part in the model, which only an experiment can price (D6).
+A part gets at most unique tokens x reads / 20T (the max shares above, 4 reads / 3 reads). Lowering a short part's share to that cap keeps the rule; the freed share goes to English real or science, which have room. The cost is less of that part in the model, which only an experiment can price (D6).
 
 ## Example: D6's predicted proxy mix W1 (#1046) against supply
 
-W1 is the mix D6's 16 proxy runs prefer; D6 says it is not a production mix. Lanes: code = code + synthetic code, english = English real + synthetic. Reads = share x 20T / supply.
+W1 is the mix D6's 16 proxy runs prefer; D6 says it is not a production mix. Lanes: code = code + synthetic code, english = English real + synthetic. Reads = share x 20T / supply. All new = yes + partly (held sets left out).
 
-| Lane | W1 share | Supply now (B) | Reads now | Unique still needed at 4 reads, now (B) | Supply with all new (B) | Reads with all new | Still needed with all new (B) |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| english | 33.5% | 5,564.0 | 1.2 | 0 | 22,987.0 | 0.3 | 0 |
-| code | 29.2% | 84.3 | 69.3 | 1,376 | 323.8 | 18.0 | 1,136 |
-| code-adjacent | 10.0% | 11.0 | 182.4 | 489 | 992.0 | 2.0 | 0 |
-| math | 14.8% | 219.4 | 13.5 | 521 | 427.8 | 6.9 | 312 |
-| science | 4.5% | 1,206.9 | 0.7 | 0 | 1,327.6 | 0.7 | 0 |
-| indic | 8.0% | 144.1 | 11.1 | 256 | 242.7 | 6.6 | 157 |
+| Lane | W1 share | Supply now (B) | with all new (B) | Reads now | Reads with all new | Still needed now, 4 reads (B) | 3 reads (B) | Still needed with all new, 4 reads (B) | 3 reads (B) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| english | 33.5% | 5,564.0 | 22,987.0 | 1.2 | 0.3 | 0 | 0 | 0 | 0 |
+| code | 29.2% | 84.3 | 242.1 | 69.3 | 24.1 | 1,376 | 1,862 | 1,218 | 1,705 |
+| code-adjacent | 10.0% | 11.0 | 1,049.1 | 182.4 | 1.9 | 489 | 656 | 0 | 0 |
+| math | 14.8% | 219.4 | 398.5 | 13.5 | 7.4 | 521 | 767 | 341 | 588 |
+| science | 4.5% | 1,206.9 | 1,327.6 | 0.7 | 0.7 | 0 | 0 | 0 | 0 |
+| indic | 8.0% | 144.1 | 242.7 | 11.1 | 6.6 | 256 | 389 | 157 | 291 |
 
 ## Fix 1b for Indic: translation (estimate, not measured)
 
-- Indic gap at 4 reads after every new Indic source: 157B tokens.
-- Translating that much English with IndicTrans2 en-indic 1B: about 2 x 1.1B parameters x (source + target tokens) = 6.9e+20 FLOPs, so 648 to 1,944 H100 GPU-hours at 30% to 10% utilisation. English source text is not short (English real can fill 73% of 20T).
+- At 4 reads: the per-language gaps left after every new Indic source add up to 196.3B tokens. Translating that much English with IndicTrans2 en-indic 1B is about 8.6e+20 FLOPs: 809 to 2,426 H100 GPU-hours at 30% to 10% utilisation.
+- At 3 reads: the per-language gaps left after every new Indic source add up to 297.5B tokens. Translating that much English with IndicTrans2 en-indic 1B is about 1.3e+21 FLOPs: 1,225 to 3,676 H100 GPU-hours at 30% to 10% utilisation.
+- Method: 2 x 1.1B parameters x (source + target tokens, taken as equal). English source text is not short (English real can fill 73% of 20T at 4 reads).
+- The per-language sum is used, not the 8% total, because each language must be filled in its own language.
 - Translated text counts inside the 8% (TSAI); how much of a language's share may be translated is not decided (Data B's proposal: at most 9% of it). Under such a cap translation cannot close the gap.
+
+## Ranked candidates for B2 (#974): non-Indic sources that add supply to a short part (b2_candidates.csv)
+
+Sure ("yes") rows first, then "partly"; largest net new tokens first. Held post-training sets are left out. `in_b2_pin` = already in B2's pinned 35-row list (#959 at 43854e40).
+
+| Rank | Part | Dataset | Net new (B) | Adds | Access | In B2's pin |
+|---:|---|---|---:|---|---|---|
+| 1 | code | starcoderdata other languages | 86.000 | yes | gated-auto | yes |
+| 2 | code | starcoder2data-extras compiler IR | 34.100 | yes | open | yes |
+| 3 | synthetic code | OpenCodeReasoning-2 | 31.300 | yes | open | no |
+| 4 | math | finemath-3plus | 22.400 | yes | open | yes |
+| 5 | code-adjacent | starcoderdata GitHub issues | 15.600 | yes | gated-auto | yes |
+| 6 | math | proof-pile-2 algebraic-stack | 7.100 | yes | open | yes |
+| 7 | synthetic code | opc-annealing-corpus synthetic | 5.500 | yes | open | yes |
+| 8 | math | Nemotron-SFT-Math-v4 | 5.000 | yes | open | no |
+| 9 | code-adjacent | starcoderdata Jupyter | 3.400 | yes | gated-auto | yes |
+| 10 | code-adjacent | starcoder2data-extras documentation | 1.400 | yes | open | yes |
+| 11 | code | opc-annealing-corpus algorithmic | 0.900 | yes | open | yes |
+| 12 | code-adjacent | xlam-function-calling-60k | 0.022 | yes | gated-auto | no |
+| 13 | code-adjacent | commitpack (full) | 941.854 | partly | open | yes |
+| 14 | math | Nemotron-CC-Math-v1 | 124.200 | partly | gated-auto | yes |
+| 15 | code-adjacent | opc-fineweb-code-corpus | 61.100 | partly | open | yes |
+| 16 | math | infiwebmath-3plus | 20.400 | partly | open | yes |
+| 17 | code-adjacent | starcoderdata git commits | 14.800 | partly | gated-auto | yes |
+| after access | code | the-stack-v2-dedup | - | partly | gated-auto | yes |
+| after access | synthetic code | Nemotron-Pretraining-Code-v1 synthetic | - | yes | gated-manual | yes |
+| after access | synthetic code | Nemotron-Pretraining-SFT-v1 code | - | yes | gated-manual | no |
+| after access | math | Nemotron-Pretraining-SFT-v1 math | - | yes | gated-manual | no |
 
 ## Check against TSAI's pack table (shards/pack_table.json)
 
