@@ -34,6 +34,8 @@ result.json with status stopped_at_limit and exits 75 (R1). Exit 0 and one PASS 
     python jobs/restart_test/restart_test.py --hang-stop --kill-seed 1 --heartbeat-s 10   # SIGSTOP, outside heartbeat
     PYTHONPATH=<team 6> G6_MIXTURE_CONFIG=<yaml> python jobs/restart_test/restart_test.py --kill-seed 1 \
         --loader-factory dataio.mixture:contract_factory     # another team's loader, as in restore_test.py
+    PYTHONPATH=<teams/04-ke2/handoff/kas_v2_restart> python jobs/restart_test/restart_test.py --optim muon \
+        --steps 60 --save-every 10 --kill-at 35 --model-factory kas_v2_model:factory   # another team's model (make_model)
 
 --hang (TSAI, 30 Nov): in place of the SIGKILL, run B's first attempt stops making progress at the drawn step (it
 blocks forever in Python code, like a data wait). Team 05's step watchdog (week2/watchdog.py, the one
@@ -45,6 +47,7 @@ too (that needs the outside heartbeat: --hang-stop tests it); a hang during the 
 ck.wait(), which runs after disarm().
 """
 import argparse
+import importlib
 import json
 import os
 import platform
@@ -57,6 +60,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 TEAM = HERE.parents[1]                                   # teams/07-infrastructure
@@ -89,23 +93,16 @@ def trainer(a) -> int:
     cfg = rt.load_cfg(a.config, a.tiny, a.steps)
     seed = int(cfg["run.seed"])
     torch.manual_seed(seed)
-    model = rt.TinyMoE(cfg).to(dev)
-    optims = rt.make_optim(model, cfg, a.optim, a.muon_lr)     # adamw, or Muon (2D) + AdamW (1D) by shape
+    spec = make_model(a, cfg, dev, seed)                    # Team 05's tiny MoE, or --model-factory
+    model, optims, losses, probe = spec.model, spec.optims, spec.losses, spec.probe
     optim = optims[0] if len(optims) == 1 else optims
     loader = rt.make_loader(cfg, seed, 0, 1, a.loader_factory)
     clip = float(cfg["run.grad_clip"])
-    probe_batch = rt.stream_for(cfg, seed + 1)[:int(cfg["tiny.batch"])].to(dev)
-
-    def probe(m) -> float:
-        m.eval()
-        with torch.no_grad():
-            ntp, _ = rt.losses(m, probe_batch)
-        m.train()
-        return ntp.item()
 
     # R4: Checkpointer(run_id=<arm>, remote_root=./out/<run_id>/ckpt) writes ckpt/<arm>/...
     ck = rt.Checkpointer(a.arm, str(a.root / "scratch"), str(a.root / "ckpt"), config_path=str(a.tiny), seed=seed,
-                         code_paths=rt.CODE_PATHS + (str(HERE / "restart_test.py"),))
+                         code_paths=rt.CODE_PATHS + (str(HERE / "restart_test.py"),) + tuple(spec.code_paths),
+                         frozen_keys=tuple(spec.frozen_keys))
     info = ck.restore(model, optim, loader, probe)          # newest COMPLETE checkpoint, or None: step 0
     step = info["step"] if info else 0
     attempt = int(os.environ.get("V5_RESTART_COUNT", "0"))
@@ -131,7 +128,7 @@ def trainer(a) -> int:
             tokens = loader.next().to(dev)
             for o in optims:
                 o.zero_grad(set_to_none=True)
-            ntp, mtp = rt.losses(model, tokens)
+            ntp, mtp = losses(model, tokens)
             (ntp + mtp).backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), clip)
             for o in optims:
@@ -151,12 +148,37 @@ def trainer(a) -> int:
     return 0 if ck.wait() else EXIT_FATAL
 
 
+def make_model(a, cfg: dict, dev, seed: int):
+    """What the trainer trains: Team 05's tiny MoE with its loss and probe (the default), or --model-factory
+    module:function, another team's model behind the same stream, kill and checks. The factory gets
+    (cfg, device, optim, muon_lr) and returns an object with model, optims (a tuple of torch optimizers),
+    losses(model, tokens) -> (ntp, mtp), probe(model) -> float, code_paths and frozen_keys for the Checkpointer
+    (Team 04's KAS v2 head: teams/04-ke2/handoff/kas_v2_restart/kas_v2_model.py)."""
+    import torch
+    if a.model_factory:
+        mod, fn = a.model_factory.split(":")
+        return getattr(importlib.import_module(mod), fn)(cfg, dev, a.optim, a.muon_lr)
+    model = rt.TinyMoE(cfg).to(dev)
+    optims = rt.make_optim(model, cfg, a.optim, a.muon_lr)     # adamw, or Muon (2D) + AdamW (1D) by shape
+    probe_batch = rt.stream_for(cfg, seed + 1)[:int(cfg["tiny.batch"])].to(dev)
+
+    def probe(m) -> float:
+        m.eval()
+        with torch.no_grad():
+            ntp, _ = rt.losses(m, probe_batch)
+        m.train()
+        return ntp.item()
+
+    return SimpleNamespace(model=model, optims=optims, losses=rt.losses, probe=probe, code_paths=(), frozen_keys=())
+
+
 # ------------------------------------------------------------------ helpers
 def trainer_cmd(a, arm: str) -> list:
     return [sys.executable, str(Path(__file__).resolve()), "--trainer", "--arm", arm, "--root", str(a.root),
             "--device", a.device, "--steps", str(a.steps), "--save-every", str(a.save_every),
             "--config", str(a.config), "--tiny", str(a.tiny), "--optim", a.optim, "--muon-lr", str(a.muon_lr)] \
         + (["--loader-factory", a.loader_factory] if a.loader_factory else []) \
+        + (["--model-factory", a.model_factory] if a.model_factory else []) \
         + (["--watchdog-s", str(a.watchdog_s)] if a.hang else []) \
         + (["--hang-stop"] if a.hang_stop else []) \
         + (["--hang-at", str(a.kill_at)] if (a.hang or a.hang_stop) and arm == "b" else [])
@@ -332,7 +354,8 @@ def run_test(a) -> int:
     sup_rows, run_a, run_b, kill = [], [], [], {}
     try:
         print(f"restart_test: run {os.environ['RUN_ID']}, device {a.device}, steps {a.steps}, "
-              f"save every {a.save_every}, {'hang' if a.hang else 'kill'} after step {a.kill_at}, optim {a.optim}, torch {torch.__version__}", flush=True)
+              f"save every {a.save_every}, {'hang' if a.hang else 'kill'} after step {a.kill_at}, optim {a.optim}, torch {torch.__version__}"
+              + (f", model {a.model_factory}" if a.model_factory else ""), flush=True)
         t0 = time.time()
         running["a"] = subprocess.Popen(trainer_cmd(a, "a"))
         rc_a = running["a"].wait()
@@ -395,6 +418,7 @@ def run_test(a) -> int:
                    "run_a_s": round(t_a, 1), "run_b_s": round(t_b, 1), "torch": torch.__version__}
         status, code = ("pass", 0) if diff is None else ("fail", 1)
         where = (f"{a.device} {a.optim}" + (f" loader={a.loader_factory}" if a.loader_factory else "")
+                 + (f" model={a.model_factory}" if a.model_factory else "")
                  + (f": hang after step {kill['step']}, watchdog exit 75 after {kill['watchdog_event'].get('idle_s')} s with no step"
                     if a.hang else f": SIGSTOP after step {kill['step']}, heartbeat SIGKILL after {a.heartbeat_s} s"
                     if a.hang_stop else f": SIGKILL after step {kill['step']}")
@@ -415,7 +439,8 @@ def run_test(a) -> int:
     print(line, flush=True)
     numbers.setdefault("first_diff", diff)
     detail = {"pass": status == "pass", "first_diff": diff, "device": a.device, "nproc": 1, "steps": a.steps,
-              "save_every": a.save_every, "kill_at": a.kill_at, "kill_seed": a.kill_seed, "optim": a.optim, "loader": a.loader_factory or "stream", **numbers, "fields": FIELDS,
+              "save_every": a.save_every, "kill_at": a.kill_at, "kill_seed": a.kill_seed, "optim": a.optim, "loader": a.loader_factory or "stream",
+              "model": a.model_factory or "tiny_moe", **numbers, "fields": FIELDS,
               "supervisor": sup_rows, "run_a": run_a, "run_b": run_b}
     (root / "detail.json").write_text(json.dumps(detail, indent=1) + "\n")
     if a.report and status == "pass":
@@ -424,7 +449,7 @@ def run_test(a) -> int:
         tee.close()
     merge_events(root)
     shutil.rmtree(root / "scratch", ignore_errors=True)    # node-local copies; the store copies stay (R4)
-    numbers["pruned_step_folders"] = prune_to_limit(root)
+    numbers["pruned_step_folders"] = [] if a.keep_shards else prune_to_limit(root)
     ended = time.time()
     result = {"schema": RESULT_SCHEMA, "run_id": a.run_id or root.name, "status": status, "exit_code": code,
               "device_kind": "gpu" if a.device == "cuda" else "cpu", "device_count": 1 if a.device == "cuda" else 0,
@@ -461,6 +486,7 @@ def write_report(a, r: dict, line: str) -> None:
                     + (f" (latest.json at step {s['pointer_step']})" if s["action"] == "restart" else f", supervisor exit {s['exit']}")
                     for s in r["supervisor"])
     drawn = (f" --kill-seed {a.kill_seed}" if a.kill_seed is not None else "") \
+        + (f" --model-factory {a.model_factory}" if a.model_factory else "") \
         + (f" --hang --watchdog-s {a.watchdog_s:g}" if a.hang else "") \
         + (f" --hang-stop --heartbeat-s {a.heartbeat_s:g}" if a.hang_stop else "")
     when = f"step {a.kill_at}" + (f" (drawn with --kill-seed {a.kill_seed})" if a.kill_seed is not None else "")
@@ -469,7 +495,8 @@ def write_report(a, r: dict, line: str) -> None:
              f"Stops itself with SIGSTOP after {when}, once a COMPLETE checkpoint\n         exists; the supervisor's "
              f"outside heartbeat ({a.heartbeat_s} s) ends it with SIGKILL." if a.hang_stop else
              f"Killed with SIGKILL once past {when} and a COMPLETE\n         checkpoint exists.")
-    text = f"""Restart test on CPU, Team 05 tiny MoE, ckpt/supervisor.py, optimizer {a.optim}
+    what = f"model {a.model_factory}" if a.model_factory else "Team 05 tiny MoE"
+    text = f"""Restart test on CPU, {what}, ckpt/supervisor.py, optimizer {a.optim}
 Date: {time.strftime('%d %b %Y')}
 
 Commands (from teams/07-infrastructure/; CUDA_VISIBLE_DEVICES="" hides any GPU so it runs on CPU only):
@@ -544,6 +571,15 @@ def main(argv=None) -> int:
     ap.add_argument("--loader-factory", default=None, metavar="MODULE:FUNCTION",
                     help="factory(rank, world) of a loader that passes loader_contract.py, in place of Team 05's "
                          "stream (see restore_test.py)")
+    ap.add_argument("--model-factory", default=None, metavar="MODULE:FUNCTION",
+                    help="factory(cfg, device, optim, muon_lr) of the model to train in place of Team 05's tiny MoE: "
+                         "returns model, optims, losses(model, tokens) -> (ntp, mtp), probe(model), code_paths, "
+                         "frozen_keys (see make_model); the stream, the kill and every check stay the same "
+                         "(module on PYTHONPATH; Team 04's KAS v2 head: teams/04-ke2/handoff/kas_v2_restart/)")
+    ap.add_argument("--keep-shards", action="store_true",
+                    help="local runs only: keep every checkpoint's shard files (skip the 45 MB prune, which with a "
+                         "model whose checkpoint is larger than that deletes even the newest step), so the final "
+                         "checkpoints of run A and run B can be loaded after the test; not with --run-id")
     ap.add_argument("--hang", action="store_true",
                     help="hang test: run B stops making progress at the --kill-at step (no SIGKILL); the step "
                          "watchdog must end it with exit 75 and the supervisor restart it")
@@ -568,6 +604,8 @@ def main(argv=None) -> int:
         ap.error("choose one of --hang and --hang-stop")
     if a.hang_stop and (os.name != "posix" or not a.heartbeat_s > 0):
         ap.error("--hang-stop needs POSIX signals and --heartbeat-s > 0")
+    if a.model_factory and a.model_factory.count(":") != 1:
+        ap.error("--model-factory must be module:function")
     if (a.hang or a.hang_stop) and a.also_kill_at:
         ap.error("--also-kill-at is for the SIGKILL test")
     if a.kill_seed is not None:
@@ -580,6 +618,8 @@ def main(argv=None) -> int:
         ap.error(f"--run-id {a.run_id!r} must look like g7-<short-name>-<YYYYMMDD>-<NN> (queue rules R5)")
     if a.run_id and a.also_kill_at:
         ap.error("--also-kill-at is for local runs: one job request runs one kill point")
+    if a.run_id and a.keep_shards:
+        ap.error("--keep-shards is for local runs: a job's output folder stays within its size limit (R4)")
     if a.max_time_min < 1:
         ap.error("--max-time-min must be at least 1")
     import torch
