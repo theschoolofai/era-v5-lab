@@ -105,3 +105,20 @@ def test_dry_run_lists_commands(tmp_path):
     assert r.stdout.count("run_arch.py --arm") == 18
     assert "--smoke-steps 3663" in r.stdout and "--seed 1235" in r.stdout
     assert r.stdout.count("--no-checkpoint") == 18 - 8          # base and dropout keep checkpoints, both seeds
+
+
+def test_runs_claimed_elsewhere_are_skipped_by_the_default_queue(tmp_path):
+    from arch49m.screen_arch import claimed_elsewhere, drop_claimed
+    f = tmp_path / "elsewhere.txt"
+    f.write_text("# seed 1235 runs on a second Kaggle account\nbase:1235\ndrop10:1235\n")
+    claimed = claimed_elsewhere(f)
+    assert claimed == {("base", 1235), ("drop10", 1235)}
+    todo = [("ngram3", 1234), ("base", 1235), ("drop10", 1235), ("drop20", 1235)]
+    assert drop_claimed(todo, claimed, explicit_queue=False) == [("ngram3", 1234), ("drop20", 1235)]
+    assert drop_claimed(todo, claimed, explicit_queue=True) == todo      # an explicit --queue runs what it lists
+    assert claimed_elsewhere(tmp_path / "missing.txt") == set()
+
+
+def test_seed_1235_is_claimed_by_the_second_account():
+    from arch49m.screen_arch import ELSEWHERE, claimed_elsewhere
+    assert claimed_elsewhere(ELSEWHERE) == {(arm, 1235) for arm in ORDER}

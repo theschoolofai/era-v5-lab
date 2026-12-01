@@ -101,6 +101,27 @@ def git_pull():
     subprocess.run(["git", "-C", str(TEAMS.parent), "pull", "--ff-only", "-q"], check=False)
 
 
+ELSEWHERE = SRC / "arch49m" / "elsewhere.txt"
+
+
+def claimed_elsewhere(path: Path = ELSEWHERE) -> set:
+    """arm:seed runs another session has taken (one per line, # comments). Read after every git pull."""
+    if not Path(path).is_file():
+        return set()
+    runs = set()
+    for line in Path(path).read_text().splitlines():
+        line = line.split("#")[0].strip()
+        if line:
+            arm, seed = line.split(":")
+            runs.add((arm, int(seed)))
+    return runs
+
+
+def drop_claimed(todo: list, claimed: set, explicit_queue: bool) -> list:
+    """The default queue skips runs claimed elsewhere; an explicit --queue runs exactly what it lists."""
+    return list(todo) if explicit_queue else [t for t in todo if t not in claimed]
+
+
 def key(run) -> str:
     return f"{run[0]}:{run[1]}"
 
@@ -244,6 +265,7 @@ class Screen:
         while todo or running:
             if todo and free and a.git_pull:
                 git_pull()
+            todo = drop_claimed(todo, claimed_elsewhere(), explicit_queue=bool(a.queue))
             while todo and free:
                 run = pick_next(todo, arm_ready)
                 if run is None:

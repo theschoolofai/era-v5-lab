@@ -280,7 +280,7 @@ def test_layerattn_differs_from_base():  # replaces the residual input from laye
 # ---- Task 7: shared MTP block ----------------------------------------------------------------------------------
 
 def lm_batch():
-    ids, valid = ids_and_valid()
+    ids, _ = ids_and_valid()
     targets = torch.full_like(ids, -100)
     targets[:, :-1] = ids[:, 1:]
     return ids, targets
@@ -288,7 +288,7 @@ def lm_batch():
 
 def test_mtp_targets_masked_across_segments():  # Review Focus 1
     from arch49m.shared_mtp import mtp_targets
-    ids, targets = lm_batch()
+    _, targets = lm_batch()
     t = mtp_targets(targets, 2, segments_with_boundary_at(5))
     assert (t[:, 3:5] == -100).all() and (t[:, -2:] == -100).all()
     assert torch.equal(t[:, :3], targets[:, 2:5]) and torch.equal(t[:, 5], targets[:, 7])
