@@ -102,9 +102,9 @@ def test_tensor_sha256_is_over_bits_dtype_and_shape(mod):
 
 
 def test_scrub_replaces_local_roots_and_ascii_only(mod):
-    text = "store /Users/someone/era/out/ckpt/a and /Users/someone/era/teams/x.py; dash - ok"
-    out = mod.scrub(text, ["/Users/someone/era"])
-    assert "/Users/" not in out and out.count("<local>/") == 2
+    text = "store /srv/someone/era/out/ckpt/a and /srv/someone/era/teams/x.py; dash - ok"
+    out = mod.scrub(text, ["/srv/someone/era"])
+    assert "/srv/" not in out and out.count("<local>/") == 2
     assert out.isascii()
     with pytest.raises(ValueError):
         mod.check_ascii("bad \u2014 dash")
