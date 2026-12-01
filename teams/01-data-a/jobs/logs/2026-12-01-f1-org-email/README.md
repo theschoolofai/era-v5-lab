@@ -45,7 +45,7 @@ python -I $S/scripts/run_current_harm.py --packs $PACKS --out <scratch>/harm
 cmp <scratch>/harm/summary.csv $S/results/cleaner/harm_2026_11_23/summary.csv
 python -I -c "import json,sys;n,o=(json.load(open(d+'/reports.json')) for d in sys.argv[1:3]);rules=lambda v:{r['rule']:r for r in v.get('rules_alone',[])};f=[r for v in n.values() for r in rules(v).values() if r['rule']=='f1_rule.py'];print(len(f),'packs run the shared F1; results',{r['result'] for r in f},'; gold changed',sum(r.get('changed') or 0 for r in f),'dropped',sum(r.get('dropped') or 0 for r in f));print('rules only in the old run:',{p:sorted(set(rules(o[p]))-set(rules(n[p]))) for p in n if set(rules(o[p]))-set(rules(n[p]))},'; only in the new run:',{p:sorted(set(rules(n[p]))-set(rules(o[p]))) for p in n if set(rules(n[p]))-set(rules(o[p]))});print('rules in both with another result:',sum(json.dumps(rules(n[p])[k],sort_keys=True)!=json.dumps(rules(o[p])[k],sort_keys=True) for p in n for k in set(rules(n[p]))&set(rules(o[p]))),'; packs whose clean() result differs:',[p for p in n if json.dumps(n[p].get('pipeline'),sort_keys=True)!=json.dumps(o[p].get('pipeline'),sort_keys=True)])" <scratch>/harm $S/results/cleaner/harm_2026_11_23
 # validation.json: every document of the 38 packs and of sample v0, both cleaners
-python -I teams/01-data-a/tools/validate_f1_org_email.py --baseline $B --candidate $S/clean.py \
+python -I $E/validate_f1_org_email.py --baseline $B --candidate $S/clean.py \
     --packs $PACKS --gold teams/01-data-a/gold teams/02-data-b/gold --sample-root $SAMPLE --workers 8 --out $E/validation.json
 # the writer's left-outs per part (the table below): the parts where the before and after lists differ
 python -I -c "import json,sys;r=json.load(open(sys.argv[1]));[print(p['part'],len(p['writer_left_out_before']),len(p['writer_left_out_after']),len(set(p['writer_left_out_before'])-set(p['writer_left_out_after'])),len(set(p['writer_left_out_after'])-set(p['writer_left_out_before']))) for p in r['sample_parts'] if p['writer_left_out_before']!=p['writer_left_out_after']]" $E/validation.json
@@ -53,7 +53,7 @@ python -I -c "import json,sys;r=json.load(open(sys.argv[1]));[print(p['part'],le
 for c in $B $S/clean.py; do CLEANER=$c python -I $E/classify_remaining_drops.py - $SAMPLE/train/math-finemath/part-00000.parquet \
     $SAMPLE/train/math-megamath/part-00000.parquet $SAMPLE/train/sci-finepdfs/part-00000.parquet; done
 # speed.json: both cleaners over the 19,000 documents, 12 rounds
-python -I teams/01-data-a/tools/time_clean_compare.py --baseline $B --candidate $S/clean.py --packs $PACKS --rounds 12 --out $E/speed.json
+python -I $E/time_clean_compare.py --baseline $B --candidate $S/clean.py --packs $PACKS --rounds 12 --out $E/speed.json
 # static grep for the speed rule (output under Speed)
 git diff main -- $S/build/f1_rule.py $S/clean.py | grep '^+' | grep -v '^+++' | grep -n -E '\bfor\b|\bwhile\b|\.tolist\(|\.item\(|\.cpu\(|\.numpy\(|torch|cuda|\.apply\(|iterrows|itertuples'
 ```
@@ -68,8 +68,8 @@ with 8 workers; the speed run is one process, with no other job of ours running.
 |---|---|
 | `spec_v1_1/build/f1_rule.py` | `3a62c749cd67bbf89659dfd9303b78480f205f266a7d7ef4e0cca6160f97426d` |
 | `spec_v1_1/tests/test_f1_org_email.py` | `9a7e01308cb1e2794b0164e4d42bd36874011575f10381d5ff9648ed1e0a4d31` |
-| `tools/validate_f1_org_email.py` | `237da88f2664ac20d389094ddc9ad042fb25c658b4138e70829ef93fffcb8c73` |
-| `tools/time_clean_compare.py` | `34c69d5e5de801863202816b19aae72b5a949436ab95592527c7e3adf2b5ac3a` |
+| `validate_f1_org_email.py` (this folder) | `f89ee3f61480be2cdb2ee56a19c3ef2feffaceba772af2f9164cab09ac306949` |
+| `time_clean_compare.py` (this folder) | `34c69d5e5de801863202816b19aae72b5a949436ab95592527c7e3adf2b5ac3a` |
 | `sample_manifest.json` (sample v0) | `7fd647c8d4662d17e2310efbcc20981d70656fdad2fabb7663c266a2153a1b7e` |
 
 ## Results
@@ -159,9 +159,14 @@ address"). The only code line added is `return not (_F1P_SAFE_DOMAIN.search(doma
 
 - `tests.txt`: the rebuild check and every test run, each with its command
 - `harm.txt`: the harm run and its comparison with 23 Nov
-- `validation.json`: every document of the 38 packs and sample v0, both cleaners (`teams/01-data-a/tools/validate_f1_org_email.py`)
+- `validate_f1_org_email.py`: compares two cleaners on every document and counts the shard writer's left-outs. The logged run used the
+  copy in `teams/01-data-a/tools/`, byte-identical to this one except the default path of `--writer` (one level
+  deeper in this folder: `parents[1]` became `parents[3]`); a smoke run of this copy reads the same writer (sha256 `5bb72cec…`)
+  as the logged run
+- `time_clean_compare.py`: times two cleaners on the same documents, alternating order
+- `validation.json`: every document of the 38 packs and sample v0, both cleaners (`validate_f1_org_email.py`)
 - `remaining_drops.txt`, `classify_remaining_drops.py`: why the shard writer leaves documents out, before and after
-- `speed.json`: the speed comparison (`teams/01-data-a/tools/time_clean_compare.py`)
+- `speed.json`: the speed comparison (`time_clean_compare.py`)
 
 ## Limits
 

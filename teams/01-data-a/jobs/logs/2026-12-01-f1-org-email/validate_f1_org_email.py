@@ -130,7 +130,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--baseline", type=Path, required=True)
     ap.add_argument("--candidate", type=Path, required=True)
-    ap.add_argument("--writer", type=Path, default=Path(__file__).resolve().parents[1] / "shards" / "shard_writer.py")
+    ap.add_argument("--writer", type=Path, default=Path(__file__).resolve().parents[3] / "shards" / "shard_writer.py")
     ap.add_argument("--packs", type=Path, required=True, help="the directory of the 38 500-document pack files")
     ap.add_argument("--gold", type=Path, nargs="+", required=True)
     ap.add_argument("--sample-root", type=Path, required=True, help="tokenizer sample v0, with sample_manifest.json")

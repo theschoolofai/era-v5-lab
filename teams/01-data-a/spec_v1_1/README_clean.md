@@ -154,8 +154,8 @@ Candidate `clean.py` SHA-256: `4da3c91d95c46289c600722535871700003c75fa3516ed518
 production and job pins stay at `b9e78f73…`; this candidate needs review and an adoption decision. On tokenizer sample v0
 (all 86 parts, checked against the manifest) 257 documents change, all only by addresses becoming `<EMAIL>` (2 of them also
 gain `<ADDRESS>`), and the writer would leave out 228 fewer documents (math-finemath 125 → 59, math-megamath 209 → 49). Gold,
-harm and speed are unchanged. Tests: `tests/test_f1_org_email.py`; tools: `../tools/validate_f1_org_email.py`,
-`../tools/time_clean_compare.py`; evidence, commands, counts and hashes: `../jobs/logs/2026-12-01-f1-org-email/README.md`.
+harm and speed are unchanged. Tests: `tests/test_f1_org_email.py`; evidence, commands, scripts, counts and hashes:
+`../jobs/logs/2026-12-01-f1-org-email/README.md`.
 
 ## Harm validation of the previous cleaner (after merged #88)
 
