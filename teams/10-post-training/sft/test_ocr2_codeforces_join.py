@@ -287,6 +287,36 @@ def test_check_staging_catches_missing_and_corrupted_files(tmp_path, kit, monkey
         run_ocr2.check_staging(world.manifest_path, world.policy_path, "0", out, "admission")
 
 
+def _nothing_written(out: Path) -> bool:
+    return not out.exists() or not any(out.iterdir())
+
+
+def test_the_admission_run_stops_and_writes_nothing_when_the_protected_test_split_cannot_be_checked(tmp_path, kit,
+                                                                                                    monkeypatch):
+    """TSAI on #1151 (1 Dec): the #565 exception covers the Codeforces join only with fail closed. If the protected
+    test split cannot be checked (absent, not protected, another revision, file missing or damaged on disk) the real
+    admission run, not only --check-staging, stops with an error and writes nothing to --out-dir."""
+    monkeypatch.setattr(join.g10, "licence_row", lambda set_id: {"decision": "allowed"})
+    cases = {
+        "absent": _make_cf_world(tmp_path / "w_absent", kit, include_test=False),
+        "not_protected": _make_cf_world(tmp_path / "w_unprot", kit, test_protected=False),
+        "other_revision": _make_cf_world(tmp_path / "w_rev", kit, test_rev="a" * 40),
+    }
+    missing = _make_cf_world(tmp_path / "w_missing_file", kit)
+    (missing.root / "cf-test-00000-of-00001.parquet").unlink()
+    cases["file_missing"] = missing
+    damaged = _make_cf_world(tmp_path / "w_damaged_file", kit)
+    test_file = damaged.root / "cf-test-00000-of-00001.parquet"
+    test_file.write_bytes(test_file.read_bytes() + b"damaged")
+    cases["file_damaged"] = damaged
+    for name, world in cases.items():
+        out = tmp_path / f"run_{name}"
+        rc = run_ocr2.main(["--manifest", str(world.manifest_path), "--policy", str(world.policy_path),
+                            "--shards", "0", "--out-dir", str(out), "--mode", "admission"])
+        assert rc in (2, 3), (name, rc)  # 3 = refused by the join policy, 2 = a pinned input could not be checked
+        assert _nothing_written(out), (name, sorted(p.name for p in out.iterdir()))
+
+
 def test_committed_cf_v3_amendment_manifest_and_policy_are_consistent():
     """The committed G10-4 amendment manifest and policy pass all schema, pin, and policy invariants."""
     manifest_path = HERE / "manifests" / "ocr2_source_manifest_v1_p1536_cf_v3.json"

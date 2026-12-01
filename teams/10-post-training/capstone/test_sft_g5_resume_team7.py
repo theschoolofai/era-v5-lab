@@ -41,8 +41,10 @@ METHODS = [("full", []), ("full", MUON), ("lora", []), ("dt", []), ("dt", MUON),
 IDS = ["full", "full-muon", "lora", "dt", "dt-muon", "dt-recompute", "markers"]
 
 
-def _t7(d: Path, out: str, every: int = 2) -> list:
-    return ["--save-every", str(every), "--team7-ckpt-remote", str(d / f"store-{out}")]
+def _t7(d: Path, out: str, every: int = 2, check_env: bool = False) -> list:
+    # these tests run without an image digest, so they opt out of the refusal (TSAI on #1151) unless check_env is set
+    return ["--save-every", str(every), "--team7-ckpt-remote", str(d / f"store-{out}"),
+            *([] if check_env else ["--team7-allow-unchecked-env"])]
 
 
 def _store(d: Path, out: str) -> Path:
@@ -522,6 +524,23 @@ def test_the_tokenizer_of_the_adapter_is_checked_on_restore(standin, monkeypatch
     sha[0] = "a" * 64
     done = _run(standin, "a", "full", *_t7(standin, "a"))
     assert done["resumed_from_step"] == 2 and done["team7_resume"]["unchecked_env"] == ["IMAGE_DIGEST"]
+
+
+def test_an_unset_image_digest_or_tokenizer_sha_is_refused_before_anything_is_committed(standin, monkeypatch):
+    # TSAI on #1151: unset, Team 7's restore compares "unknown" with "unknown", so a resume could cross images or
+    # tokenizers unseen. Without the test flag the run must stop with 78 and commit nothing.
+    for unset in ("IMAGE_DIGEST", "TOKENIZER_SHA"):
+        monkeypatch.setenv("TOKENIZER_SHA", "c" * 64)
+        monkeypatch.setenv("IMAGE_DIGEST", "sha256:" + "d" * 64)
+        monkeypatch.delenv(unset)
+        with pytest.raises(SystemExit) as stop:
+            _run(standin, f"no-{unset}", "full", *_t7(standin, f"no-{unset}", check_env=True))
+        assert stop.value.code == 78, unset
+        assert not list(_store(standin, f"no-{unset}").glob("**/MANIFEST.json")), unset
+    monkeypatch.setenv("TOKENIZER_SHA", "c" * 64)
+    monkeypatch.setenv("IMAGE_DIGEST", "sha256:" + "d" * 64)
+    done = _run(standin, "both-set", "full", *_t7(standin, "both-set", check_env=True))
+    assert done["team7_resume"]["unchecked_env"] == []
 
 
 def test_a_tokenizer_sha_set_by_the_caller_is_kept(standin, monkeypatch):

@@ -39,6 +39,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import multiprocessing
 import os
 import resource
 import subprocess
@@ -530,6 +531,27 @@ def parse_shards(spec: str, total: int) -> list[int]:
     return ids
 
 
+def verify_protected_sources(manifest: dict, base: Path) -> None:
+    """Every file of every protected source (e.g. open-r1/codeforces/test) is present and has its pinned sha256.
+
+    TSAI's ruling on #1151 (1 Dec): the #565 access-list exception covers the Codeforces join only with fail closed:
+    if the protected test split cannot be checked, the job stops with an error and writes nothing. load_config
+    already refuses a split that is absent, not protected or at another revision; this covers the files on disk.
+    """
+    for key, spec in sorted(manifest["sources"].items()):
+        if not spec.get("protected") or spec.get("kind") == "statement_extraction":
+            continue
+        for f in spec["files"]:
+            path = Path(f["path"])
+            path = path if path.is_absolute() else base / path
+            if not path.is_file():
+                raise RunError(f"protected source {key}: {path.name} is missing, so it cannot be checked; nothing written")
+            actual = si.sha256_file(path)
+            if actual != f["sha256"]:
+                raise RunError(f"protected source {key}: {path.name} has sha256 {actual}, manifest pins {f['sha256']}; "
+                               "nothing written")
+
+
 def check_staging(manifest_path, policy_path, shards: str, out_dir, mode: str = "diagnostic") -> dict:
     """Verify every pinned source file and requested shard input before starting a run. Writes nothing to out_dir."""
     started = time.monotonic()
@@ -612,8 +634,9 @@ def run(manifest_path, policy_path, shards: str, workers: int, out_dir, resume: 
         if not cfg["test_fixture"] or list(fault)[1] not in FAULT_POINTS:
             raise RunError("fault injection is for test fixtures only")
         cfg["fault"] = list(fault)
-    manifest, _, _ = si.load_manifest(manifest_path)
+    manifest, _, base = si.load_manifest(manifest_path)
     ids = parse_shards(shards, len(manifest["ocr2"]["shards"]))
+    verify_protected_sources(manifest, base)  # before anything is written to out_dir (fail closed, TSAI on #1151)
     out.mkdir(parents=True, exist_ok=True)
     run_file = out / "run.json"
     history = []
@@ -635,7 +658,9 @@ def run(manifest_path, policy_path, shards: str, workers: int, out_dir, resume: 
     if workers <= 1:
         results = [run_shard(cfg, shard_id) for shard_id in ids]
     else:
-        with ProcessPoolExecutor(max_workers=workers) as pool:
+        # spawn, not fork (TSAI on #1151: a full test run failed once): forking a process that already runs threads
+        # (torch, earlier tests) can deadlock the child; spawn starts each worker clean
+        with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn")) as pool:
             results = list(pool.map(partial(run_shard, cfg), ids))  # map keeps the shard order
     execs = {str(r["shard_id"]): r.pop("exec", None) for r in results}
     states = [r["state"] for r in results]

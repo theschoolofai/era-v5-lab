@@ -1,5 +1,5 @@
 # Local synthetic verification of G10-4 (#565 amendment: open-r1/codeforces/train join + protected test guard + Team 9 #909 v3 screening + eval_firewall Step 2)
-# Date: 2026-12-01 IST | Hardware: Apple M1 Pro (arm64, macOS 15.8.1, Python 3.12.16) | Single worker, synthetic 200-row shard (100 TACO + 100 CF train, 2 protected collisions)
+# Date: 2026-12-01 IST | Hardware: an Apple-silicon laptop (arm64, macOS, Python 3.12) | Single worker, synthetic 200-row shard (100 TACO + 100 CF train, 2 protected collisions)
 # Real assets exercised: frozen Team 3 p1536 tokenizer (e6b93a93...) and real Team 9 #909 (b9419514) decontam tools + fingerprints/v3 (db85c9a070ce..., 35 benchmarks). Zero real Codeforces test items read.
 
 # 1. Exact Team 9 #909 tool_sha256 and fingerprints/v3 set_sha256 parity check against origin/main

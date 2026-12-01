@@ -485,7 +485,8 @@ def save_state(lm: nn.Module, path: Path, meta: dict) -> str:
 
 # arguments that only say where outputs go or how often to log and save: they may differ between a run and its resume
 _RESUME_FREE = ("out", "log_every", "save_every", "max_train_seconds", "optim_state_out", "keep_weights_dir",
-                "keep_run_id", "team7_ckpt_remote", "team7_run_id", "team7_local_root", "team7_export_path")
+                "keep_run_id", "team7_ckpt_remote", "team7_run_id", "team7_local_root", "team7_export_path",
+                "team7_allow_unchecked_env")
 
 
 def resume_key(args, spec: dict, base_model: nn.Module) -> str:
@@ -982,9 +983,14 @@ class _Team7Resume:
         code = [Path(__file__), HERE / "hybrid_optim.py", Path(bench.__file__), Path(dtmask.__file__),
                 Path(g10_router.__file__), TEAM10 / "rl-loop" / "team5_adapter.py", *_model_code_files(lm)]
         self.unchecked = [name for name in ("IMAGE_DIGEST", "TOKENIZER_SHA") if not os.environ.get(name)]
+        if self.unchecked and not getattr(args, "team7_allow_unchecked_env", False):
+            # TSAI on #1151: unset, Team 7's restore compares "unknown" with "unknown", so a resume on another image
+            # or tokenizer would pass. Refused before anything is committed; tests opt out explicitly.
+            _refuse(f"{' and '.join(self.unchecked)} unset: Team 7's restore would compare \"unknown\" with "
+                    "\"unknown\". Set it, or pass --team7-allow-unchecked-env (tests only)")
         if self.unchecked:
-            print(f"{' and '.join(self.unchecked)} unset: Team 7's restore compares \"unknown\" with \"unknown\" "
-                  "there. Set it for a real run", file=sys.stderr, flush=True)
+            print(f"{' and '.join(self.unchecked)} unset (--team7-allow-unchecked-env): Team 7's restore compares "
+                  "\"unknown\" with \"unknown\" there. Tests only", file=sys.stderr, flush=True)
         self.ck = self.ckpt.Checkpointer(
             run_id=self.run_id, local_root=str(local_root), remote_root=str(args.team7_ckpt_remote), seed=args.seed,
             config_path=str(args.adapter_config), verify_mode="full", frozen_keys=tuple(frozen_keys),
@@ -1226,6 +1232,9 @@ def parse_args(argv=None):
                    help="optional Team 7 Checkpointer remote root (dir or s3://...); saves DCP checkpoint and exports verified "
                         "safetensors. With --save-every the resume states are committed there too, as run id "
                         "<run id>.resume, instead of <out>/train_state.pt. One process only; no skip")
+    p.add_argument("--team7-allow-unchecked-env", action="store_true",
+                   help="tests only: let a --team7-ckpt-remote resume run with IMAGE_DIGEST or TOKENIZER_SHA unset "
+                        "(by default the run is refused, since Team 7 would compare unknown with unknown)")
     p.add_argument("--team7-run-id", type=str, default=None, help="run_id for Team 7 Checkpointer (default: --out folder name)")
     p.add_argument("--team7-local-root", type=Path, default=None, help="local staging dir for Team 7 Checkpointer")
     p.add_argument("--team7-export-path", type=Path, default=None, help="output path for Team 7 export_safetensors")
