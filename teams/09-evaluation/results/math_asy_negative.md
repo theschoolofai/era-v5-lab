@@ -1,14 +1,14 @@
 # Negative result: dropping MATH's `[asy]` blocks does not remove the false positives
 
-Team 09, `tanmays369`, 1 Dec 2026. Not built, not shipped — recorded so nobody spends the same day on it again.
+Team 09, `tanmays369`, 1 Dec 2026. Not built, not shipped, recorded so nobody spends the same day on it again.
 
 ## The hypothesis
 
 Two independent measurements pointed at MATH false positives:
 
 - **Nisarg (#755, corpus-v1 validation shards):** 5 documents flagged, all matching MATH test items, each sharing
-  only 2 n-grams, and he traced every one to plain C nested loops — `for (int i = 0; i < N; i++) { for (int j = 0;
-  j < N; j++)` — which also appear in the **Asymptote drawing code** of those MATH items.
+  only 2 n-grams, and he traced every one to plain C nested loops, `for (int i = 0; i < N; i++) { for (int j = 0;
+  j < N; j++)`, which also appear in the **Asymptote drawing code** of those MATH items.
 - **Me (#1148, 600 OpenMathReasoning and OpenR1-Math rows):** 6 of 9 new MATH hits share exactly one 13-word run at
   under 1.4 % coverage.
 
@@ -33,7 +33,7 @@ Added a `no_asy` filter to `registry.py`, applied it to MATH's solution template
 
 ## Why
 
-The filter works — 43 k n-grams went. **But the false positives were not coming from the `[asy]` blocks.** Reading
+The filter works, 43 k n-grams went. **But the false positives were not coming from the `[asy]` blocks.** Reading
 the matched text at the reported offset on `omr_cot:293`:
 
 ```
@@ -50,8 +50,8 @@ So the mechanism is **shared mathematical notation**, not shared Asymptote. Drop
 **Reverted.** No `no_asy` filter, no v3.2, nothing pushed. `212 passed, 2 skipped` after the revert.
 
 **The real fix is the threshold, not the text.** A collision of 5 to 10 runs out of a 100-plus-run item, in pure
-maths notation, is not evidence of a copied problem — it is evidence that two documents are about the same
-identity. **A flag should require more than a fixed minimum count; it should require a share of the item** — the
+maths notation, is not evidence of a copied problem, it is evidence that two documents are about the same
+identity. **A flag should require more than a fixed minimum count; it should require a share of the item**, the
 coverage number the checker already computes and the gate currently ignores.
 
 **Recommendation to Team 10 (unchanged from #1148): do not rerun at `--min-hits 1`.** Whether the threshold
@@ -61,6 +61,6 @@ MATH. That is why it is not mine to pick.
 ## What is still true from Nisarg's finding
 
 His 5 documents were traced to `[asy]` C loops by reading the spans, and **53 MATH items genuinely contain such
-loops**. That is a real, if small, source of collision — it is simply not the one that produced the numbers I
+loops**. That is a real, if small, source of collision, it is simply not the one that produced the numbers I
 measured. If a future set drops `[asy]` for tidiness that is defensible; as a *fix for false positives* it does
 nothing, and the measurement above is the reason to say so.
