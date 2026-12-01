@@ -15,6 +15,9 @@ exist. A go here does not pass Gate B.
 | `watcher` (integrity and lag) | **go** | Each commit is scored once, also after kills and a rollback. Tier A scores land within **1,800 s** of their commit (`eval_schedule.md` section 3) | Restart test PASS. Largest Tier A lag **940 s** |
 | Gate B | **not measured** | Larger of 2 × the fit's held-out error and 2 × the eval spread near 1B tokens, per group | No fit and no matched baseline yet |
 
+**What Gate A go means (TSAI, #1171 approval):** Team 9's scorer and the trainer give the same number on a CPU smoke
+checkpoint (bpb 4.25). It is not about the dry run 2 weights.
+
 ## Gate A: evidence
 
 **1. The scorer on main matches the trainer.** Team 5's trainer (`train_week2.py`, `kas_v2_smoke.yaml`, seed 1234,
