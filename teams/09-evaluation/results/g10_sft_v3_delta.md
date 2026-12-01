@@ -6,6 +6,11 @@ Team 09, **design task 5 (leaks) and task 1 (F2 refresh)** — `tanmays369`, 29 
 Design task 5 asks one question: *"say how a new unit list could hide a leak."* This answers it with a measurement
 rather than an argument, on a real consumer of the set.
 
+> **Superseded in part, 1 Dec.** This note proposes a rerun scope. **#1148** carries the later, narrower measurement
+> on 600 real rows, and `results/math_asy_negative.md` there records that dropping MATH's `[asy]` blocks does not
+> change the flags. **TSAI's #1151 ruling also says the v3 pin is not the pin for the final 19-set rerun**, so the
+> scope below is history rather than the current plan. Kept for the mechanism, which has not changed.
+
 **The case.** Team 10's SFT decontamination is complete and enforced, but it ran against **fingerprints v2**. v2 has
 20 benchmarks; **v3 has 32**. Twelve benchmarks exist in one and not the other, so a set cleaned with v2 was never
 checked against them — and the tool prints `by benchmark {}` for both "clean" and "never looked". This document
