@@ -5,7 +5,7 @@
     "knowledge"
   ],
   "licence": "CC-BY-4.0 (dataset card).",
-  "note": "11 languages, covering all 10 pack languages plus Assamese. This is the benchmark AssameseQA's non-author half is taken from.",
+  "note": "11 languages, covering all 10 pack languages plus Assamese. This is the benchmark AssameseQA's non-author half is taken from. The files carry no split in their names; IndicQA.py declares them as Split.TEST, so this is eval data and split = test is its real split, not a label.",
   "source": "hf",
   "repo": "ai4bharat/IndicQA",
   "revision": "d7e91454f5c8a85b82e2549453521a2b7a185c44",
@@ -66,7 +66,7 @@
       "sha256": "6e32cd280bc4792c9b0852abe6450984a7ba807cb7d1d004df8c9e6eaf33dc6d"
     }
   ],
-  "split": "train",
+  "split": "test",
   "texts": [
     "{question}",
     "{context}"
