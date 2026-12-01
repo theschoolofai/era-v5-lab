@@ -4,10 +4,10 @@
                   token tiles, several token chunks, cells split into items; ignored targets; row lengths 1-32, so
                   every beta and position is used; one head and two in one pass). h is scaled so the pre-cap logits
                   reach |a| >= 10 at softcap 15 (phi' = 1 - tanh^2(a / 15) down to ~0.66) and |a| >= 35 at softcap 50
-                  (the online path; phi' down to ~0.64); also no softcap. Fast mode (a random projection v^T J u) over every input; the full
-                  Jacobian over h, beta and unigram at softcap 15; train mode with a keep mask; and a check that a
-                  1e-4 error in one gradient makes gradcheck fail. Plus the float64 loss and gradients against
-                  float64 autograd of the gather head.
+                  (the online path; phi' down to ~0.64); also no softcap. Fast mode (a random projection v^T J u)
+                  over every input; the full Jacobian over h, beta and unigram at softcap 15; train mode with a keep
+                  mask; and a check that a 1e-4 error in one gradient makes gradcheck fail. Plus the float64 loss and
+                  gradients against float64 autograd of the gather head.
   3  edge cases   every target ignored (loss 0, every gradient exactly 0); N below one tile (1, 5, 37); a whole dropped
                   vocab tile (keep mask); a whole token tile of ignored targets; against the fp32 reference.
   4  determinism  two separate Python processes give the same sha256 for the loss and every gradient.
@@ -426,8 +426,10 @@ def test_bit_equal_across_two_processes(heads):
         p = _python(code)
         assert p.returncode == 0, p.stderr[-2000:]
         outs.append(json.loads(next(ln[7:] for ln in p.stdout.splitlines() if ln.startswith("RESULT "))))
-    print(f"\nkas_v10, {heads} head(s): {len(outs[0])} sha256 (loss + every gradient), sha256(loss) "
-          f"{outs[0]['loss'][:16]}, equal across 2 processes: {outs[0] == outs[1]}")
+    print(f"\nkas_v10, {heads} head(s): {len(outs[0])} sha256 (loss + every gradient), equal across 2 processes: "
+          f"{outs[0] == outs[1]}")
+    for key, a in outs[0].items():
+        print(f"  {key:8s} {a}  {'=' if a == outs[1][key] else '!='}  {outs[1][key]}")
     assert outs[0] == outs[1]
 
 
@@ -436,6 +438,7 @@ def test_bit_equal_across_two_processes(heads):
 def test_print_code_hashes():
     """The sha256 of the files this run tested, with the GPU and versions, for the CUDA run log."""
     for f in ("kernels/kas_head/v10.py", "kernels/kas_head/_common.py", "kernels/kas_head/stream.py",
-              "jobs/bench_kas_head.py"):
+              "jobs/bench_kas_head.py", "jobs/kas_head_checklist.py", "correctness/test_kas_v10.py",
+              "correctness/test_kas_v10_checklist.py", "correctness/test_kas_stream.py"):
         print(f"\nsha256 {hashlib.sha256((PERF / f).read_bytes()).hexdigest()}  {f}", end="")
     print(f"\ntorch {torch.__version__}, triton {__import__('triton').__version__}, {torch.cuda.get_device_name()}")

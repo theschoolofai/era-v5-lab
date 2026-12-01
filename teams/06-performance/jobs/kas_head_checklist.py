@@ -5,7 +5,8 @@ One head, V 131,072 (Team 4's p1536 table), the bench's seeded head and inputs (
   hashes        sha256 of v10.py, _common.py, stream.py and bench_kas_head.py, with the GPU, torch and triton versions,
                 so a log names exactly the code it ran.
   determinism   every case runs in two separate Python processes; the sha256 of the loss and of every gradient (h,
-                each MTP head's h, W_out, beta, unigram, tok_u, tok_c) must be equal between them. Cases: d 4096 at
+                each MTP head's h, W_out, beta, unigram, tok_u, tok_c) must be equal between them. Every hash is printed
+                in full for both processes, and written to --out (JSON). Cases: d 4096 at
                 N 8191, 8192 and 8193 (partial token tiles), d 768 at N 8192; single head and main + 3 MTP heads.
   bad targets   kas_v10: a target of -1 or V that is not ignore_index must fail: ValueError with
                 Config(check_targets=True), and a device-side assert by default (the process exits non-zero, nothing is
@@ -33,7 +34,8 @@ if str(PERF) not in sys.path:
     sys.path.insert(0, str(PERF))
 
 FILES = ("kernels/kas_head/v10.py", "kernels/kas_head/_common.py", "kernels/kas_head/stream.py",
-         "jobs/bench_kas_head.py")
+         "jobs/bench_kas_head.py", "jobs/kas_head_checklist.py", "correctness/test_kas_v10.py",
+         "correctness/test_kas_v10_checklist.py", "correctness/test_kas_stream.py")
 CASES = [(v, d, n, mtp) for v in ("v10", "stream") for mtp in (0, 1)
          for d, n in ((4096, 8191), (4096, 8192), (4096, 8193), (768, 8192))]
 PARAMS = ("W_out", "beta", "unigram", "tok_u", "tok_c")
@@ -146,8 +148,11 @@ def main():
                "errors": [r[2] for r in runs if r[0] != 0]}
         report["determinism"].append(row)
         print(f"determinism {v:6s} d {d:4d} N {n:4d} heads {row['heads']}: "
-              f"{'EQUAL' if same else 'DIFFERENT'} over 2 processes, loss {row['loss']}, "
-              f"sha256(loss) {res[0]['sha_loss'][:16] if res[0] else '-'}", flush=True)
+              f"{'EQUAL' if same else 'DIFFERENT'} over 2 processes, loss {row['loss']}", flush=True)
+        for key in (res[0] or {}):                # every hash in full, both processes (loss and each gradient)
+            if key.startswith("sha_"):
+                a, b = res[0][key], (res[1] or {}).get(key)
+                print(f"  {key[4:]:8s} {a}  {'=' if a == b else '!='}  {b}", flush=True)
     for v in ("v10",):
         if args.cases and args.cases not in v:
             continue

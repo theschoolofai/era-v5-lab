@@ -25,26 +25,26 @@ This document gives the forward mathematics and hand derivation of every gradien
 
 ## 2. Forward Pass (`stream.py`)
 
-### 2.1 Cell Table & Per-Byte Weight Build — `stream.py:44-53`
+### 2.1 Cell Table & Per-Byte Weight Build (`stream.py:44-53`)
 Built **once** per `kas_head_ce_multi` call and shared across the main head and all MTP heads (`stream.py:186`):
 
 $$Q_{p, b, d} = \sum_{c=0}^{C-1} (W_{\text{out}})_{d, c, p}\, G_{b, c} \quad (\text{\texttt{stream.py:50}})$$
 
 $$\gamma_j = s_{\text{scale}, j} \cdot \beta_{L_{v(j)}} \quad (\text{\texttt{stream.py:51-52}})$$
 
-### 2.2 Vocabulary Dropout on $U_{\text{tok}}$ — `stream.py:56-62`
+### 2.2 Vocabulary Dropout on $U_{\text{tok}}$ (`stream.py:56-62`)
 In training mode with $p_{\text{drop}} > 0$ and mask $k \in \{0, 1\}^V$:
 
 $$\tilde{U}_{\text{tok}, v} = U_{\text{tok}, v} \cdot \frac{k_v}{1 - p_{\text{drop}}} \quad (\text{\texttt{stream.py:62}})$$
 
-### 2.3 Chunked Effective Weight $W^{(c)}$ — `stream.py:65-69`
+### 2.3 Chunked Effective Weight $W^{(c)}$ (`stream.py:65-69`)
 The full vocabulary $V$ is partitioned into contiguous chunks $[v_0, v_1)$ of size $V_c \le \texttt{chunk}$ (`stream.py:127-129`). For each token $v \in [v_0, v_1)$ with byte-cell indices $\{i_j : j \in [\text{off}_v, \text{off}_{v+1})\}$:
 
 $$W^{(c)}_{v - v_0, :} = \sum_{j = \text{off}_v}^{\text{off}_{v+1} - 1} \gamma_j\, Q_{i_j, :} + \tilde{U}_{\text{tok}, v, :}\, C_{\text{tok}} \in \mathbb{R}^{d} \quad (\text{\texttt{stream.py:66-69}})$$
 
 The first term is computed by `F.embedding_bag(..., mode="sum", per_sample_weights=per_byte[b0:b1])` and added to $\tilde{U}_{\text{tok}}[v_0:v_1]\, C_{\text{tok}}$ via `torch.addmm`. Neither the full $[V, d]$ folded matrix nor the full $[N, V]$ logits matrix is ever materialized.
 
-### 2.4 Pre-Cap Logits, Softcap, and Online Log-Sum-Exp — `stream.py:72-80, 123-136`
+### 2.4 Pre-Cap Logits, Softcap, and Online Log-Sum-Exp (`stream.py:72-80, 123-136`)
 For chunk $c = [v_0, v_1)$:
 
 $$a^{(c)}_{n, j} = \langle h_n, W^{(c)}_{j, :} \rangle + u_{v_0 + j} \quad (\text{\texttt{stream.py:74, 131}})$$
@@ -67,7 +67,7 @@ $$L = \sum_{n=0}^{N-1} w_n \left(\text{lse}_n - z_{n, y_n}\right)$$
 
 When all targets are ignored ($y_n = -100\;\forall n$), `valid` is all `False`, so $w_n = 0$ (`stream.py:176, 180`), `lse` is finite, `target` is $0$, and $L = 0$ with zero NaNs.
 
-### 2.5 Target validation (TSAI F1) — `stream.py:177, 181-184`
+### 2.5 Target validation, TSAI F1 (`stream.py:177, 181-184`)
 A target is either `ignore_index` (`-100`) or in $[0, V)$. Anything else raises `ValueError` before the pass. Without the check, a stray $-1$ (the internal "no target" marker, `stream.py:179`) or a $y_n \ge V$ would never fall inside a chunk, so the token would keep its weight $w_n > 0$ with target logit $0$: $L$ would silently gain $w_n\,\text{lse}_n$. Test: `correctness/test_kas_stream.py::test_bad_targets_are_rejected` ($-1$, $-2$, $V$, $500000$).
 
 ---
@@ -90,17 +90,17 @@ $$\frac{\partial \mathcal{L}}{\partial a^{(c)}_{n, j}} = \frac{\partial \mathcal
 
 Denote this matrix by $P^{(c)} \in \mathbb{R}^{N \times V_c}$ (`p` returned at `stream.py:95`).
 
-### 3.3 Gradient w.r.t. Unigram Bias $u$ — `stream.py:95, 159`
+### 3.3 Gradient w.r.t. Unigram Bias $u$ (`stream.py:95, 159`)
 Since $a^{(c)}_{n, j} = \langle h_n, W^{(c)}_{j, :} \rangle + u_{v_0 + j}$:
 
 $$\frac{\partial \mathcal{L}}{\partial u_{v_0 + j}} = \sum_{n=0}^{N-1} P^{(c)}_{n, j} = \texttt{p.sum(0)} \quad (\text{\texttt{stream.py:95, 159}})$$
 
-### 3.4 Gradient w.r.t. Hidden States $h$ — `stream.py:161`
+### 3.4 Gradient w.r.t. Hidden States $h$ (`stream.py:161`)
 Summing over all vocabulary chunks $c$:
 
 $$\frac{\partial \mathcal{L}}{\partial h} = \sum_{c=1}^{K} P^{(c)}\, W^{(c)} \in \mathbb{R}^{N \times d} \quad (\text{\texttt{stream.py:149, 161}})$$
 
-### 3.5 Gradient w.r.t. Chunk Weight $W^{(c)}$ and Head Parameters — `stream.py:154-164`
+### 3.5 Gradient w.r.t. Chunk Weight $W^{(c)}$ and Head Parameters (`stream.py:154-164`)
 For chunk $c$:
 
 $$\frac{\partial \mathcal{L}}{\partial W^{(c)}} = (P^{(c)})^\top h \in \mathbb{R}^{V_c \times d} \quad (\text{\texttt{stream.py:163}})$$

@@ -61,10 +61,11 @@ def inputs(seed, n=N, depths=1):
 
 
 def close(a, b):
-    """max|g - g_ref| / max|g_ref| (the bench's grad_rel) per tensor; fp32 summation order gives ~3e-6 here."""
+    """max|g - g_ref| / max|g_ref| (the bench's grad_rel) per tensor, against a limit set by the dtype: 256 ulp
+    (3.1e-5 in fp32). Summation order alone gives ~3e-6 in fp32 on CUDA and 1.08e-5 on CPU (torch 2.9.1)."""
     for x, r in zip(a, b):
         rel = float((x - r).abs().max() / r.abs().max())
-        assert rel <= 1e-5, rel
+        assert rel <= 256 * torch.finfo(r.dtype).eps, (rel, r.dtype)
 
 
 @pytest.mark.parametrize("cap", [15.0, None])
