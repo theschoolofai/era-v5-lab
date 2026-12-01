@@ -21,7 +21,7 @@ Re-warm helps one seed and hurts the other. No universal winner or production LR
 - Copy unchanged tensor momentum; reset transformed/new roles according to conversion receipts. Do not conflate LR reset with resetting all optimizer state.
 - Resume restores LR/stage progress, model/optimizer, loader and RNG. It must not repeat growth conversion or re-warm.
 - Completed Run 2 fixes warmup at 5% for every arm. It supplies no new matched warm/no-warm comparison.
-- Separate evidence still needed for LR policy at later depth/expert stages and target sizes. No hyperparameter transfer or critical-batch conclusion is established.
+- Run 3 adds expert-stage warm-up evidence under cold reset; LR policies at other stages, state policies and target sizes remain unvalidated. No hyperparameter transfer or critical-batch conclusion is established.
 - @deepjyotisaha's different-model control cannot replace this converted-parent control. A smaller router step is a distinct follow-up and retains Muon under TSAI's rule.
 
 Raw source paths and SHA256 are in evidence/lr-reset-v1/audit.json. Existing report reference: #897 RESULTS.md and evidence/kaggle-screen-v1/results/REPORT.md.
@@ -30,7 +30,7 @@ Reproduce from repository root: `python teams/05-architecture/lab5/growth/audit_
 
 ## Returned Run 2 and remaining LR inference
 
-Both old warm-up runs finish above their own initial BPB; no-warm recovers in seed 1235 only. The earlier approximately 200k-target pair has only start/end evaluations, so it does not characterize recovery curves. Mixed outcomes are retained as a valid result, not replaced by a favorable seed.
+The 5% re-warm arms finish above their initial BPB in both seeds. The 0% arm finishes below its initial BPB only in seed 1235. The earlier approximately 200k-target pair has only start/end evaluations, so it does not characterize recovery curves. Mixed outcomes are retained as a valid result, not replaced by a favorable seed.
 
 ## Run 3 completed: 0%, 1% and 5% after expert growth
 

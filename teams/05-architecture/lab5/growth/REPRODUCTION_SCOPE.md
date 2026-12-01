@@ -6,7 +6,7 @@ TSAI requested separation of the study/evidence from trainer edits in [review 61
 
 #897 retains reports, measured records, figures, independent analysis/plotting tools, target arithmetic and archived launch notebooks. It adds no shared trainer/model/config/data changes and no training/checkpoint growth operators to main. Code behavior described in the reports is the behavior of the recorded source revisions, not an implementation approval or new main capability.
 
-The separate implementation branch is `g5-lab5-growth-implementation`; its local checkout is isolated from this evidence branch. Its rebase and current-main compatibility checks wait for #1118, as requested. #1114, #1116, #1117 and #1119 were merged at this split. No earlier approach comment is treated as implementation or LR approval.
+The separate implementation branch is `g5-lab5-growth-implementation`; its local checkout is isolated from this evidence branch. It now includes all five merged follow-ups. The final main merge is `3fc18adf`; CPU validation records 640 passes, 16 skips and 125 subtests, plus 41 G10 passes. The earlier split-only checks below are historical. No earlier approach comment is treated as implementation or LR approval.
 
 ## Reproduce against recorded code
 
@@ -24,7 +24,7 @@ Historical integration and recovery results remain scoped to their original revi
 
 ## Split verification
 
-The evidence-only checkout passes seven preparation/audit-tool tests and verifies all 25 archived dependency records. All relative document file links resolve. The separate original-baseline implementation passes 73 focused tests and 37 subtests; this is not a compatibility claim against the newer main before rebase. No training was rerun for the split.
+At the initial split, the evidence checkout passed seven tool tests and verified 25 archived dependency records. All relative document file links resolve. The separate original-baseline implementation passes 73 focused tests and 37 subtests; this is not a compatibility claim against the newer main before rebase. No training was rerun for the split.
 
 ## Reviewer cleanup
 

@@ -6,10 +6,10 @@ the report's complete system or to reproduce its measured gains.
 
 | Principle / technique | Our implementation and evidence | Status / ownership boundary |
 |---|---|---|
-| Trained FFN inheritance | Copy-reference mechanics; trained partitioned width1536 to 8x192, top-2 | Used as a lab-specific variant; shared experts are zero, so not the report's full dense/shared construction |
-| Depth mapping and terminal/head interface | Three explicit mappings; terminal wins versus interior on both seeds | Implemented and screened; no universal winner claim |
+| Trained FFN inheritance | Run 1 partitions width1536 into 8x192 routed experts; Run 2 adds inherited width-256 shared channels | Run 1 has no shared expert; Run 2 has one always-on shared expert. Neither reproduces the complete report recipe |
+| Depth mapping and terminal/head interface | Run 1: three maps, terminal wins this comparison; Run 2: terminal/interior outcomes are mixed | Implemented and screened; no universal winner claim |
 | Target-keyspace transfer | Destination schema, roles, shapes, buffers and strict load checks | Implemented; full-scale sharded loading not demonstrated |
-| Clone, perturb, protect | Uniform expert cloning and seeded perturbation screened | Clone/perturb implemented; protection is not integrated and routing fails; #892 now reports persisted-window CPU resume evidence at 3f741ca6 |
+| Clone, perturb, protect | Uniform expert cloning and seeded perturbation screened | Clone/perturb and temporary protection are integrated in Run 2; all final policies fail routing concentration. Native GPU window replay is separately scoped |
 | Role-aware expansion | Experts/router mapped explicitly; head and other roles not expanded by matching shape | Implemented; auxiliary architectures outside declared roles are rejected |
 | Optimizer and resume discipline | TSAI shape-based hybrid, recorded transfer policy and bounded recovery | Used; optimizer policy follows TSAI rather than the report's optimizer choices |
 | Reversible activation stack (section 4) | Baseline `reversible: false`; model has no reversible layer implementation | Not used in G5. G6 has midpoint code, but rejects reversible + KAS V2 (#856). Adding it here changes the backbone, not a growth-script toggle |
@@ -33,8 +33,7 @@ rate once agreed; DT3 does not invent those values as if they were measured.
 Reversibility means reconstructing activations in backward; it is different from
 being able to resume a checkpoint. It trades stored activations for recomputation
 and must be compatible with routing randomness and sharding. Our successful
-SIGKILL comparisons do not demonstrate reversible computation. The lab explicitly
-rejects reversible mode, so do not assume an enable flag establishes support.
+SIGKILL comparisons do not demonstrate reversible computation. These runs do not enable reversible training; separate feasibility prototypes do not establish support for the recorded experiment.
 
 Treat a curriculum change, context change, new precision or quantized-state
 transition as a new experimental boundary requiring validation and manifest pins.
@@ -74,7 +73,7 @@ No DroPE rate or context-length multiplier has been measured here. Dense attenti
 compute may grow faster than linearly with length; projection/FFN work and kernel
 memory behavior differ. Do not multiply the current 2048-token rate blindly.
 
-Our observed screening rates (roughly 716-1139 useful targets/s) imply around
+The historical Run 1 rough planning interval (716-1139 useful targets/s) imply around
 24-39 GPU-hours per 100M targets, training-step time only. A 1M pair/two seeds is
 4M targets, roughly 1.0-1.6 GPU-hours before evaluation, but this is a planning
 range from different stage shapes, not a measured follow-up. The full eleven-arm,
@@ -82,5 +81,4 @@ two-seed continuation matrix is 2.2B targets, roughly 537-854 GPU-hours plus
 source work and omitted costs. Freeze fewer targeted comparisons only after an
 allocation decision; do not describe reduced exposure as budget compliance.
 
-See [current dependency register](OPEN_PR_DEPENDENCIES.md) for the latest
-#892 persistence update, G6 midpoint implementation and KAS compatibility boundary.
+See [current dependency register](OPEN_PR_DEPENDENCIES.md) for current integration; these historical resource estimates are not new measurements.

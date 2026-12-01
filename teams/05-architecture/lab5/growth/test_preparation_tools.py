@@ -52,11 +52,13 @@ class PreparationTests(unittest.TestCase):
 if __name__=='__main__':unittest.main()
 
 
-def test_review_audit_rejects_changed_completion_exposure(tmp_path):
- import importlib.util,shutil
+def test_review_audit_rejects_changed_completion_exposure():
+ import importlib.util
  import pytest
  spec=importlib.util.spec_from_file_location('review_audit',ROOT/'audit_review_evidence.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
- copied=tmp_path/'evidence-root';shutil.copytree(ROOT,copied)
- assert module.audit(copied)['completion_records']==24
- path=copied/'evidence/kaggle-screen-v1/results/completion-receipts.json';q=json.loads(path.read_text());q['receipts'][0]['record']['loss_targets']+=1;path.write_text(json.dumps(q))
- with pytest.raises(AssertionError):module.audit(copied)
+ assert module.audit(ROOT)['completion_records']==24
+ collection=json.loads((ROOT/'evidence/kaggle-screen-v1/results/completion-receipts.json').read_text())
+ index=json.loads((ROOT/'ARCHIVE_INDEX.json').read_text())
+ rows=json.loads((ROOT/'evidence/kaggle-screen-v1/results/audit.json').read_text())['rows']
+ collection['receipts'][0]['record']['loss_targets']+=1
+ with pytest.raises(AssertionError):module.validate_completion_records(collection,index,rows)

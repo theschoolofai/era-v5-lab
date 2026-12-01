@@ -1,5 +1,7 @@
 # Bounded recovery from trained checkpoints
 
+**Historical frozen-run guide.** This describes its recorded experiment/package, not pending work or permission to run it on arbitrary current main. Use [REPRODUCTION_SCOPE.md](../REPRODUCTION_SCOPE.md) and [current results](../RESULTS.md). The notebook bytes and original experiment pins are unchanged.
+
 Prepared runner: `harness/trained_recovery_runner.py`; notebook:
 `g5-trained-recovery.ipynb`; external package: `g5-trained-recovery.zip` (~3.6MB).
 Use a fresh Kaggle T4 x2 session, same Torch 2.11.0+cu130 runtime. Attach the code
@@ -34,8 +36,7 @@ untouched. Any failed comparison stops that seed. The notebook terminates the
 other process group on failure and exports text evidence, not more weights.
 
 Tests: two tiny CPU checks pass for exact partial-backward discard/resume and
-empty-batch rejection. They are not trained GPU SIGKILL evidence. The full
-prepared GPU test has not yet run. This custom engineering loop reuses the lab
+empty-batch rejection. They are not trained GPU SIGKILL evidence. The full prepared GPU test subsequently completed; see [trained recovery results](../TRAINED_RECOVERY_RESULTS.md) for its eight audited stage/seed comparisons and original scope. This custom engineering loop reuses the lab
 model, loss, optimizer, reader, sampler and atomic payload writer; it does not
 certify the complete train_week2 trainer, G7 DCP, distributed execution,
 conversion interrupted mid-write or scientific quality/full-budget results.

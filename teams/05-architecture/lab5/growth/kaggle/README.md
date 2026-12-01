@@ -1,5 +1,7 @@
 > Reading context, 30 November: this is the archived Run 1 launcher. Read [the main study](../GROWTH_STUDY.md) for why Run 2 followed and what it found. Do not treat these historical inputs/overlays as the current upstream loader integration or new-main qualification.
 
+**Historical frozen-run guide.** This describes its recorded experiment/package, not pending work or permission to run it on arbitrary current main. Use [REPRODUCTION_SCOPE.md](../REPRODUCTION_SCOPE.md) and [current results](../RESULTS.md). The notebook bytes and original experiment pins are unchanged.
+
 # Archived T4 screening launcher
 
 These are the notebook and editable plan used to prepare the original screening
@@ -26,7 +28,7 @@ compare the advanced dense checkpoint with an eight-update replay; the notebook
 uses a separate qualification namespace. Ordinary resume must not restart growth
 or re-warm. Source and runtime changes require a new qualification and study pin.
 
-## Interpretation and pending integration
+## Historical interpretation and replay boundaries
 
 The original study uses FP32, 1M dense-source targets and 200k targets per
 continuation, seeds 1234/1235. It screens four stages and includes matched

@@ -3,22 +3,28 @@ import argparse,csv,hashlib,io,json,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 
-def audit(root=ROOT,verify_archive_source=False):
-    root=Path(root)
-    read=lambda name:json.loads((root/name).read_text(encoding='utf8'))
-    index=read('ARCHIVE_INDEX.json'); archived={e['path']:e for e in index['files']}
-    assert len(archived)==len(index['files'])
-    collection=read('evidence/kaggle-screen-v1/results/completion-receipts.json')
+def validate_completion_records(collection,index,rows):
+    archived={e['path']:e for e in index['files']}
     assert collection['source_commit']==index['source_commit']
     receipts=collection['receipts'];assert len(receipts)==24
     by_key={e['record']['stage_key']:e for e in receipts};assert len(by_key)==24
-    rows=read('evidence/kaggle-screen-v1/results/audit.json')['rows'];assert len(rows)==24
+    assert len(rows)==24
     parent_hashes={e['sha256'] for e in receipts}
     for row in rows:
         key=f"{row['stage']}-s{row['seed']}";entry=by_key[key];record=entry['record']
         assert record['steps']==row['steps'] and record['loss_targets']==row['targets'],key
         assert archived[entry['path']]['sha256']==entry['sha256'],key
         assert record['parent_receipt_sha256'] is None or record['parent_receipt_sha256'] in parent_hashes,key
+    return receipts
+
+def audit(root=ROOT,verify_archive_source=False):
+    root=Path(root)
+    read=lambda name:json.loads((root/name).read_text(encoding='utf8'))
+    index=read('ARCHIVE_INDEX.json'); archived={e['path']:e for e in index['files']}
+    assert len(archived)==len(index['files'])
+    collection=read('evidence/kaggle-screen-v1/results/completion-receipts.json')
+    rows=read('evidence/kaggle-screen-v1/results/audit.json')['rows']
+    receipts=validate_completion_records(collection,index,rows)
     trained=read('evidence/trained-state-recovery/verification.json');assert trained['status']=='PASS' and not trained['issues']
     assert len(trained['comparisons'])==8
     for row in trained['comparisons']:

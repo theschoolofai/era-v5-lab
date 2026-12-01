@@ -2,7 +2,7 @@
 
 **Evidence-only PR after TSAI’s split request.** Trainer edits, growth operators and their tests are separated into `g5-lab5-growth-implementation`. Implementation descriptions and test results below refer to recorded revisions, not code landing in this PR. See [reproduction scope and frozen source](REPRODUCTION_SCOPE.md).
 
-Status: 30 November 2026. Owner: @udisinghania. Scope: Design Task 3 and the agreed LR reset/re-warm slice of #893.
+Status: 1 December 2026. Owner: @udisinghania. Scope: Design Task 3 and the agreed LR reset/re-warm slice of #893.
 
 **Proposed growth solution, to be tested to TSAI's protocol.** Concrete components were evaluated in two-seed short screens. Run 2 has 2.75M requested targets per continuation, below the prescribed 100M–500M tokens for each growth step. All final policies fail the observed routing-concentration check. Target placement and fit are estimates, not executed distributed training.
 
@@ -111,7 +111,7 @@ Ordinary resume restores model/optimizer, LR/stage progress, stream/manifest/ski
 
 The corrected transition tests stop at update 2, interrupt update 3 after the first microbatch backward, resume, and compare against uninterrupted execution. Recorded checks include model, optimizer, loader, RNG, traces, routing and window state. Twelve transition receipts plus two earlier dense records cover the principal stage mechanisms. Their source/execution context must remain attached; all-pass booleans are not independently replayable tensor payloads.
 
-Run 2 itself adds twenty verified saved artifacts, not twenty new kill tests. Eight final native checkpoints preserve resume fields; twelve intermediates were compacted to model-only files after their children completed. New-main GPU qualification remains pending and cannot inherit old qualification by changing its label.
+Run 2 itself adds twenty verified saved artifacts, not twenty new kill tests. Eight final native checkpoints preserve resume fields; twelve intermediates were compacted to model-only files after their children completed. The later tiny native GPU qualification is separately recorded in CURRENT_RUNTIME_GPU_RESULTS.md. It does not certify the final main-integration revision, real-shard/DCP recovery or every arm/map.
 
 ## 5. Our proposed shared-expert paths to both target scales
 
@@ -150,8 +150,6 @@ DP8 does not split the dense model into eight parameter fragments: it replicates
 
 Run 2 used a global batch of two rows per independent seed. A conventional DP8 run with one row per rank would require at least eight rows per optimizer update, changing the batch/optimization comparison. This table therefore does not claim the frozen Run 2 schedule can be replayed unchanged on DP8. DP-to-EP transition would also need an explicit data/rank topology and checkpoint redistribution plan before execution. Neither topology transition nor distributed recovery was tested. Existing target-scale estimates below remain separate deliverables.
 
-
-
 | Target / stage | Placement | Routed experts per GPU | Proposed common placement | FP32 reference / shared-variant GB per GPU |
 |---|---|---:|---|---:|
 | A1 dense | DP8 | Not applicable | Entire dense model replicated | 33.2 / 33.2 |
@@ -167,9 +165,9 @@ All routed expert counts divide by eight. Owned expert matrices remain complete 
 
 These estimates include an assumed 20 decimal GB activation allowance and count FP32 weights, gradients and optimizer state; they exclude unmeasured communication, optimizer scratch and fragmentation. A1's margin is not a demonstrated fit. B3 does not fit 80GB under this FP32 placement. Conditional BF16/offload alternatives in the calculator require actual resident dtype/offload support and explicit master-copy accounting; autocast alone does not establish them.
 
-The current prototype is single-process and evaluates all expert branches before masking. It neither implements EP8 nor demonstrates constant compute at fixed top-k. Target throughput, memory and distributed recovery are unmeasured. The existing target calculator reproduces the arithmetic at its explicitly retained older pin; it is not a fresh review or approval of #906. The stage tables above are our proposed placement, with shared/common weights replicated. Keep the source pin attached rather than silently replacing provenance.
+The current prototype is single-process and evaluates all expert branches before masking. It neither implements EP8 nor demonstrates constant compute at fixed top-k. Target throughput, memory and distributed recovery are unmeasured. The existing target calculator reproduces the arithmetic from the corrected canonical merged #906 files, retaining their source hashes; it does not establish target fit or a production decision. The stage tables above are our proposed placement, with shared/common weights replicated. Keep the source pin attached rather than silently replacing provenance.
 
-## 7. Ownership boundary, decisions and pending dependencies
+## 7. Ownership boundary, decisions and validation limits
 
 **DT4 owns router-balance tuning and its confirmation study.** DT3 owns documenting the traffic/family behavior caused by its growth operators and refusing to call a failed transition healthy. We retain the A–D growth comparisons already performed; no additional router-tuning arm is added here. #892 merged with A4b+A7x labelled proposed and its trained loss untested. Its historical baseline predates #919; current main already skips exact-zero expert gradients. Do not relabel those old results as a comparison against current main. Sourav’s router-Muon amplification hypothesis is a possible mechanism, not a demonstrated explanation of Run 2. Router remedies remain a DT4 dependency.
 
@@ -220,10 +218,8 @@ The contribution is the controlled local combination and its measured outcomes, 
 
 No new broad training is required to reconcile these artifacts. Closing the uncovered execution cases would require targeted qualification; closing protocol exposure requires additional training. These remain distinct from completing the written growth recipe.
 
-## Dependency reconciliation, 30 November
+## Current implementation and evidence scope
 
-#906, #1006 and #893 are merged in main. Current integration supersedes earlier pending-dependency notes above; historical experiment pins remain historical. Target calculations now read canonical corrected #906 files. Packed growth preparation consumes #1006 and requires a matching `--leak-check` report. No historical run is retroactively certified. Plans do not state a production model scale. This is a proposed solution, to be tested to TSAI's protocol at the production scale TSAI sets.
+[#1137](https://github.com/theschoolofai/era-v5-lab/pull/1137) is ready for review with all five follow-ups (#1114/#1116/#1117/#1118/#1119) integrated in `3fc18adf`. CPU validation records 640 passes, 16 skips and 125 subtests, plus 41 G10 passes. Gate automation is merged; there is no remaining dependency wait for those PRs. These later checks do not change the source/runtime of the measured experiments.
 
-## Current-runtime GPU qualification, 1 December
-
-[GPU recovery results](CURRENT_RUNTIME_GPU_RESULTS.md) supersedes earlier pending-GPU notes for the tiny native synthetic fixture only: both seeds pass four stages, with 132 reported checks and eight audited SIGKILL receipts. Sampled zero-utilization intervals are reported with their limits. Real-shard loader/DCP, C/D family-distinct replay, interior-terminal repair quality and production-scale execution remain unvalidated. Earlier trained recovery evidence keeps its original scope.
+[Tiny synthetic GPU recovery](CURRENT_RUNTIME_GPU_RESULTS.md) is complete on its recorded revision. [The review checklist](REVIEW_READINESS.md) separates supplied deliverables from genuine validation limits. [The archive index](ARCHIVE_INDEX.md) preserves historical diagnostics and optional vector exports. No earlier approach comment is treated as implementation acceptance.

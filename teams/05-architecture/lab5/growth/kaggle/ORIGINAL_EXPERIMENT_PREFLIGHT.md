@@ -1,5 +1,7 @@
 # Growth experiment preflight
 
+**Historical frozen-run guide.** This describes its recorded experiment/package, not pending work or permission to run it on arbitrary current main. Use [REPRODUCTION_SCOPE.md](../REPRODUCTION_SCOPE.md) and [current results](../RESULTS.md). The notebook bytes and original experiment pins are unchanged.
+
 This package runs bounded engineering checks through the existing G5 trainer and
 Muon/AdamW implementations. It is not a scientific training launch or a selected
 growth recipe. The original working growth checkout is unchanged.
