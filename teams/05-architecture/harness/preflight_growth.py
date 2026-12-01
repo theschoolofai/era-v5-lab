@@ -82,7 +82,7 @@ def main():
         template_command=list(command)
         template_command[template_command.index('--out')+1]=str(args.out/'template')
         template_command+=['--prepare-only']
-        convert_command=[sys.executable,str(team/'harness/growth_tools.py'),'prepare-stage','--parent',str(args.parent),
+        convert_command=[sys.executable,str(team/'harness/prepare_growth_stage.py'),'--parent',str(args.parent),
             '--template',str(args.out/'template'),'--out',str(args.out/'converted'),
             '--tokenizer',str(args.tokenizer.resolve()),'--byte-table',str(args.byte_table.resolve())]
         for index,prepare in enumerate([template_command,convert_command]):

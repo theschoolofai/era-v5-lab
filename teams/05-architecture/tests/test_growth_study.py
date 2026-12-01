@@ -102,30 +102,3 @@ class StudyTests(unittest.TestCase):
         with self.assertRaisesRegex(StudyError,'two seeds'):self.frozen(plan)
 
 if __name__=='__main__':unittest.main()
-
-
-def test_growth_tools_preparation_retains_native_conversion_contract(tmp_path, monkeypatch, capsys):
-    import growth_tools
-    import week2.artifacts as artifacts
-    import week2.growth_native as native
-    sentinel=object();calls=[]
-    def checked(*args, **kwargs):
-        assert kwargs['expected_tokenizer_sha']==artifacts.P1536_SHA256
-        return sentinel
-    monkeypatch.setattr(artifacts,'Artifacts',checked)
-    def convert(*args):calls.append(args);return {'status':'PREPARED_NOT_TRAINED'}
-    monkeypatch.setattr(native,'convert_native_stage',convert)
-    growth_tools.main(['prepare-stage','--parent',str(tmp_path/'parent'),'--template',str(tmp_path/'template'),'--out',str(tmp_path/'out'),'--tokenizer','tokenizer.json','--byte-table','bytes.npz'])
-    assert calls==[(tmp_path/'parent',tmp_path/'template',tmp_path/'out',sentinel)]
-    assert 'PREPARED_NOT_TRAINED' in capsys.readouterr().out
-    assert not (tmp_path/'out').exists()  # Only the native converter owns publication.
-
-
-def test_growth_tools_help_and_unknown_command(capsys):
-    import growth_tools
-    import pytest
-    for command in growth_tools.COMMANDS:
-        with pytest.raises(SystemExit) as stopped:growth_tools.main([command,'--help'])
-        assert stopped.value.code==0
-    with pytest.raises(SystemExit) as stopped:growth_tools.main(['unknown-command'])
-    assert stopped.value.code==2

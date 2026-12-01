@@ -30,7 +30,7 @@ class GrowthMoE(MoE):
                 # Probability plus bias, as the choice outside the window; a negative sum gets a tiny weight.
                 weights = (weights + self.router_bias.to(weights.dtype)).clamp_min(1e-9)
             if getattr(self, "family_distinct", False):
-                from .growth_routing import sample_distinct_families
+                from .growth_family_routing import sample_distinct_families
                 choice = sample_distinct_families(weights, self.topk, self._growth_parent_map)
             else:
                 choice = torch.multinomial(weights, self.topk, replacement=False)
@@ -59,7 +59,7 @@ class GrowthMoE(MoE):
             selected.scatter_(-1, choice, True)
             self.expert_load.add_((selected & active[:, None]).sum(dim=0))
             if getattr(self, "_growth_parent_map", None) is not None:
-                from .growth_routing import family_counts
+                from .growth_diagnostics import family_counts
                 current = family_counts(choice, active, self._growth_parent_map)
                 previous = getattr(self, "_growth_family_stats", None)
                 self._growth_family_stats = current if previous is None else tuple(a+b for a,b in zip(previous,current))

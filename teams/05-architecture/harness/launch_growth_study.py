@@ -137,7 +137,7 @@ def execute(manifest_path,root,*,device='cpu',limit=None,stop_after=None,only=No
                         cmd=command_for(manifest_path,manifest,stage,stage_json,template,device)+['--prepare-only']
                         invoke(cmd,'template')
                     parent_dir=Path(parent_receipt['files']['checkpoint']['path']).parent
-                    invoke([sys.executable,str(TEAM/'harness/growth_tools.py'),'prepare-stage',
+                    invoke([sys.executable,str(TEAM/'harness/prepare_growth_stage.py'),
                         '--parent',str(parent_dir),'--template',str(template),'--out',str(prepared),
                         '--tokenizer',p['inputs']['tokenizer']['path'],'--byte-table',p['inputs']['byte_table']['path']],'conversion')
                 initial=prepared/'checkpoint.pt'

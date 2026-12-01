@@ -100,7 +100,7 @@ def main():
 
     repo = TEAM.parents[1]
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
-    code_files = [Path(__file__), TEAM / "harness/growth_tools.py",
+    code_files = [Path(__file__), TEAM / "harness/check_growth_artifacts.py",
                   TEAM / "tests/test_week2_growth_reference.py", TEAM / "harness/week2/growth_reference.py",
                   TEAM / "harness/week2/model.py", TEAM / "harness/week2/kas_v2.py",
                   TEAM / "harness/week2/config.py"]

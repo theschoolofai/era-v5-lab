@@ -4,7 +4,7 @@ from unittest.mock import patch
 import pytest,torch
 from growth_recovery_fixture import model_for,optimizer_for,stream_for,progress,update
 from week2.model import LanguageModel
-from week2.growth_shared import build_dense_channel_upcycle,load_dense_channel_upcycle
+from week2.growth_dense_channels import build_dense_channel_upcycle,load_dense_channel_upcycle
 from week2.growth_optimizer import migrate_optimizer_state,tree_sha256
 from week2.growth_experts import build_expert_growth,load_expert_growth
 

@@ -29,21 +29,3 @@ Growth preparation now binds leak reports to the actual held-out file and uses t
 On CPU Torch 2.14.1, the complete G5 suite passes: **631 passed, 16 skipped, 125 passing subtests**. Command: `python -m pytest teams/05-architecture -q -p no:cacheprovider --tb=short` with OMP_NUM_THREADS=1 and the harness on PYTHONPATH.
 
 The conflict-focused growth/held-out/head-chunk/default-equivalence selection passes **21 tests, 2 skipped**. G10 route replay passes **41 tests** (`python -m pytest teams/10-post-training/rl-loop/test_team5_route_replay.py -q`). Shared MoE.forward remains identical to main. The two added growth-preparation tests cover binding the guard to the scored held-out bytes and refusing a distributed preparation environment. These are CPU compatibility checks, not a new GPU/quality qualification.
-
-## Consolidated command and operator layout
-
-Related one-off commands are grouped in `growth_tools.py`:
-
-| Previous script | Current command |
-|---|---|
-| check_growth_artifacts.py | `growth_tools.py artifacts` |
-| check_growth_checkpoint_readiness.py | `growth_tools.py checkpoint-readiness` |
-| preflight_trained_recovery_import.py | `growth_tools.py import-checkpoints` |
-| qualify_packed_data.py | `growth_tools.py packed` |
-| prepare_growth_stage.py | `growth_tools.py prepare-stage` |
-
-Each subcommand retains its existing flags. Shared-expert insertion, full-width inherited sharing and selected-channel inherited sharing now live together in `week2/growth_shared.py`. Family sampling, parent-map validation and observed family counts live together in `week2/growth_routing.py`. Callers and code-pin collection use the new paths.
-
-This refactor changes current module paths and therefore future source/package hashes. Frozen run bundles are not regenerated: historical replay must use their original revisions. Reusable depth/expert/state operators and substantive tests remain separate. The PR is reduced from 60 to 53 files without dropping an operation or test.
-
-Consolidation validation: complete G5 suite **633 passed, 16 skipped, 125 passing subtests**. The ten shared/routing function ASTs match their pre-consolidation definitions exactly. Two new CLI tests cover command help and preservation of the native conversion/artifact-validation handoff. Earlier validation counts above remain revision-specific. No frozen experiment records or bundles changed.

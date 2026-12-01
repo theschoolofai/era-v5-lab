@@ -7,7 +7,7 @@ from week2.artifacts import Artifacts,P1536_SHA256
 from week2.optim import build_optimizer
 from week2.growth_optimizer import audit_optimizer,migrate_optimizer_state,tree_sha256
 from week2.growth_reference import state_sha256
-from week2.growth_shared import build_dense_channel_upcycle,load_dense_channel_upcycle
+from week2.growth_dense_channels import build_dense_channel_upcycle,load_dense_channel_upcycle
 from week2.growth_depth import build_depth_growth,load_depth_growth
 from week2.growth_experts import build_expert_growth,load_expert_growth
 from week2.growth_selection import select_shared_channels

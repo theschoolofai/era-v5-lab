@@ -119,11 +119,11 @@ def _verified_conversion(source, target, receipt):
         state, expected = build_expert_growth(source, target, seed=policy["seed"],
                                               perturbation_rms=policy["perturbation_rms"])
     elif kind == "dense_selected_shared_upcycle":
-        from .growth_shared import build_dense_channel_upcycle
+        from .growth_dense_channels import build_dense_channel_upcycle
         policy = receipt["policy"]
         state, expected = build_dense_channel_upcycle(source, target, seed=policy["seed"], perturbation_rms=policy["perturbation_rms"], router_std=policy["router_std"], channel_map=receipt["channel_map"])
     elif kind == "dense_full_shared_upcycle":
-        from .growth_shared import build_dense_shared_upcycle
+        from .growth_dense_shared import build_dense_shared_upcycle
         policy = receipt["policy"]
         state, expected = build_dense_shared_upcycle(source, target, seed=policy["seed"], perturbation_rms=policy["perturbation_rms"], router_std=policy["router_std"])
     elif kind == "inherited_shared_channels":

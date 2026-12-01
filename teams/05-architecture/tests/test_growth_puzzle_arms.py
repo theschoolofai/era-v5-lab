@@ -6,7 +6,7 @@ import torch
 from growth_recovery_fixture import prepare,settings
 from week2.growth_runtime import GrowthMoE as MoE
 from week2.growth_selection import select_shared_channels,rank_common_channels
-from week2.growth_routing import sample_distinct_families
+from week2.growth_family_routing import sample_distinct_families
 from week2.growth_arms import prepare_puzzle_arm,apply_arm_runtime
 from week2.growth_optimizer import tree_sha256
 from week2.growth_checkpoint import _capture_rng
@@ -164,6 +164,6 @@ def test_family_sampling_keeps_original_router_gate_values():
     scores=F.linear(x.reshape(-1,8),m.router.weight).softmax(-1)
     gates=scores[:,[0,9]];gates=gates/gates.sum(-1,keepdim=True)
     expected=m.experts[0](x)*gates[:,0,None]+m.experts[9](x)*gates[:,1,None]+m.shared[0](x)
-    with patch('week2.growth_routing.sample_distinct_families',return_value=torch.tensor([[0,9]])):
+    with patch('week2.growth_family_routing.sample_distinct_families',return_value=torch.tensor([[0,9]])):
         actual=m(x,valid)
     torch.testing.assert_close(actual,expected,rtol=1e-5,atol=1e-6)
