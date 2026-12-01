@@ -40,9 +40,8 @@ def _cache_identity(path, artifacts, seq_len, require_ids, sources_path):
 
 
 class _MappedWindows(Sequence):
-    def __init__(self, tokens, rows, artifacts, zero_byte_ids=()):
+    def __init__(self, tokens, rows, artifacts):
         self.tokens, self.rows, self.artifacts = tokens, rows, artifacts
-        self.zero_byte_ids = frozenset(zero_byte_ids)
 
     def __len__(self):
         return len(self.rows)
@@ -54,7 +53,7 @@ class _MappedWindows(Sequence):
         start, length = int(row["start"]), int(row["length"])
         target = self.tokens[start:start + length].tolist()
         return ([int(row["previous"])] + target[:-1], target,
-                [0 if i in self.zero_byte_ids else int(self.artifacts.lengths[i]) for i in target])
+                [int(self.artifacts.lengths[i]) for i in target])
 
 
 class _MappedSlices(Sequence):
@@ -70,7 +69,7 @@ class _MappedSlices(Sequence):
         return self.names[int(self.rows[index]["slice"])]
 
 
-def _load_window_cache(directory, identity, artifacts, *, zero_byte_ids=()):
+def _load_window_cache(directory, identity, artifacts):
     """Verify once at open; batches only read numeric, read-only memory maps."""
     directory = Path(directory)
     metadata = json.loads((directory / "metadata.json").read_text(encoding="utf8"))
@@ -116,13 +115,11 @@ def _load_window_cache(directory, identity, artifacts, *, zero_byte_ids=()):
         if int(chunk.max()) >= len(artifacts.lengths):
             raise ValueError("Window cache token outside vocabulary")
         byte_count += int(np.asarray(artifacts.lengths)[chunk].sum(dtype=np.int64))
-        for token_id in zero_byte_ids:
-            byte_count -= int(np.count_nonzero(chunk == token_id)) * int(artifacts.lengths[token_id])
     if byte_count != summary["raw_bytes"]:
         raise ValueError("Window cache byte conservation failed")
     hashes = np.memmap(directory / "document_hashes.bin", mode="r", dtype="u1")
     return {
-        "windows": _MappedWindows(tokens, rows, artifacts, zero_byte_ids),
+        "windows": _MappedWindows(tokens, rows, artifacts),
         "window_slices": _MappedSlices(rows, names),
         "raw_bytes": summary["raw_bytes"], "tokens": summary["tokens"],
         "document_count": summary["document_count"],

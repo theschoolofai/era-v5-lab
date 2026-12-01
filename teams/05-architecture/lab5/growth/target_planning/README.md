@@ -4,7 +4,7 @@ DT3 proposes an always-on inherited shared expert at each MoE stage. The zero-sh
 
 ## Reproduce
 
-Run `python teams/05-architecture/lab5/growth/target_planning/build_target_paths.py`. It uses standard-library arithmetic and the pinned source files in `pinned_906/`; it does not train or instantiate target models. Outputs are `TARGET_GROWTH_PATHS.md` and `target-paths.json`, including source hashes and all stage maps.
+Run `python teams/05-architecture/lab5/growth/target_planning/build_target_paths.py`. It uses standard-library arithmetic and the corrected canonical #906 files under `teams/05-architecture/docs/` and `scripts/`; it does not train or instantiate target models. Outputs are `TARGET_GROWTH_PATHS.md` and `target-paths.json`, including source hashes and all stage maps.
 
 Current source pin: #906 `a92ca0815b638ab90ab86eebe9bae99a11daf571`. TSAI's latest retrieved review6110158676 requests one B3 KV note/table correction before approval. Source arithmetic is not architecture approval.
 

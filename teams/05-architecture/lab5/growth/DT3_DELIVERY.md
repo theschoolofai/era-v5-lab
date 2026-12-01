@@ -1,5 +1,7 @@
 # DT3: growth strategy, measured evidence and proposed target paths
 
+**Evidence-only PR after TSAI’s split request.** Trainer edits, growth operators and their tests are separated into `g5-lab5-growth-implementation`. Implementation descriptions and test results below refer to recorded revisions, not code landing in this PR. See [reproduction scope and frozen source](REPRODUCTION_SCOPE.md).
+
 Status: 30 November 2026. Owner: @udisinghania. Scope: Design Task 3 and the agreed LR reset/re-warm slice of #893.
 
 **Proposed growth solution, to be tested to TSAI's protocol.** Concrete components were evaluated in two-seed short screens. Run 2 has 2.75M requested targets per continuation, below the prescribed 100M–500M tokens for each growth step. All final policies fail the observed routing-concentration check. Target placement and fit are estimates, not executed distributed training.

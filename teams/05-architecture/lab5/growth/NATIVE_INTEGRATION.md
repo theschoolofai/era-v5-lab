@@ -1,5 +1,7 @@
 # Native trainer growth-stage integration
 
+**Evidence-only PR after TSAI’s split request.** Trainer edits, growth operators and their tests are separated into `g5-lab5-growth-implementation`. Implementation descriptions and test results below refer to recorded revisions, not code landing in this PR. See [reproduction scope and frozen source](REPRODUCTION_SCOPE.md).
+
 
 
 ## Current main integration, 30 November

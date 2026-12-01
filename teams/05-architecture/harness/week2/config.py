@@ -185,7 +185,6 @@ def load_runtime(arm_path, runtime_path=None):
         [
             "num_experts",
             "num_shared",
-            "shared_ffn_hidden",
             "top_k",
             "ffn_hidden",
             "bias",
@@ -362,7 +361,7 @@ def load_runtime(arm_path, runtime_path=None):
     }
 
 
-def validate(c, *, external_route_window=False):
+def validate(c):
     errors = []
     m = c["model"]
     r = c["run"]
@@ -378,8 +377,6 @@ def validate(c, *, external_route_window=False):
     for k in ["vocab_size", "block_size", "n_layer", "n_head", "n_kv_head", "n_embd"]:
         if not positive(m.get(k)):
             errors.append("model." + k + " must be positive integer")
-    if "shared_ffn_hidden" in e and not positive(e["shared_ffn_hidden"]):
-        errors.append("model.moe.shared_ffn_hidden must be positive integer")
     for k in ["num_experts", "top_k", "ffn_hidden"]:
         if not positive(e.get(k)):
             errors.append("model.moe." + k + " must be positive integer")
@@ -432,7 +429,7 @@ def validate(c, *, external_route_window=False):
             errors.append("model.moe.route_sample_bias must be true or false")
         elif rsb and (not number(gamma) or gamma <= 0):
             errors.append("model.moe.route_sample_bias needs balancing on (bias_gamma above 0)")
-        elif rsb and not rs and not external_route_window:
+        elif rsb and not rs:
             errors.append("model.moe.route_sample_bias needs a sampling window (route_sample_steps of at least 1)")
     if m.get("activation") != "swiglu" or m.get("position") != "rope":
         errors.append("Week2 requires SwiGLU/RoPE")

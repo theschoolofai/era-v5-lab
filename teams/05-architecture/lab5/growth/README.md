@@ -1,5 +1,7 @@
 # G5 growth study: Runs 1, 2 and 3 and the resulting proposal
 
+**Evidence-only PR after TSAI’s split request.** Trainer edits, growth operators and their tests are separated into `g5-lab5-growth-implementation`. Implementation descriptions and test results below refer to recorded revisions, not code landing in this PR. See [reproduction scope and frozen source](REPRODUCTION_SCOPE.md).
+
 
 
 Owner: @udisinghania. Design Task 3 and the agreed LR reset/re-warm slice of #893.

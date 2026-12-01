@@ -1,5 +1,7 @@
 # Review readiness: DT3 growth study
 
+**Evidence-only PR after TSAI’s split request.** Trainer edits, growth operators and their tests are separated into `g5-lab5-growth-implementation`. Implementation descriptions and test results below refer to recorded revisions, not code landing in this PR. See [reproduction scope and frozen source](REPRODUCTION_SCOPE.md).
+
 30 November 2026. This is a submission checklist, not production approval.
 
 **Proposed solution, to be tested to TSAI's protocol.** As in approved #892, early screens may support a reviewable proposal when their scope, failed gates and untested components are explicit. The token requirement itself is not claimed met. Approval of #897 remains TSAI's decision.
