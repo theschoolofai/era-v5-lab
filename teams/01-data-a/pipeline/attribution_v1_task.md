@@ -1,7 +1,8 @@
 # Corpus attribution: attribution_v1
 
 **Owner:** Vijay Patil (`patilvijay23`), Data A.
-**Status:** task opened; builder and production evidence pending.
+**Status:** builder implemented and hardened; local validation refreshed. TSAI production execution and dataset revision disposition pending.
+**Production job owner:** Kunal (`kunal2016`); lead acceptance: Vijay Patil.
 **Decision:** TSAI's 29 November 2026 ruling, recorded here by the Data A lead.
 **Due:** no specific deadline stated in the ruling.
 
@@ -21,7 +22,8 @@ For corpus-v2, staging will retain `url` and `source` in the parts.
 
 ## Deliverables
 
-- `attribution_v1`: `doc_id`, `pack_id`, `url`, `source`, taken from the raw
+- `attribution_v1`: `doc_id`, `pack_id`, `url`, `source`, `dataset`, `dataset_revision`,
+  `licence`, `licence_source`, taken from the raw
   packs for the documents selected by the actual run's ledger and written
   shard inventory.
 - A SHA-256 for each delivered table file, with a manifest if the table is
@@ -56,9 +58,38 @@ For corpus-v2, staging will retain `url` and `source` in the parts.
 6. Implement and validate the corpus-v2 staging change separately from the active
    corpus-v1 run. Retain all existing required fields and their values.
 
-The output encoding, partition layout and artifact paths will be recorded with
-the builder once the actual inputs are available. No production table, counts
-or hashes are claimed by this task document.
+The [builder](attribution_v1.py) writes a sorted, Zstandard-compressed Parquet side table
+only after validation passes. A new output directory is mandatory; failed builds retain
+JSON diagnostics without a deliverable Parquet. Reconciliation is mandatory and its
+shard-summary, manifest and document-map hashes must match the current run. Raw reads
+use an explicit frozen inventory (file paths, pack IDs, row counts and SHA-256), with
+required metadata checks and bounded Arrow batches. Identical duplicates fail the
+exactly-one-match contract. Required credit metadata and unique approved pack definitions
+are checked. Missing URLs use TSAI's approved `not in source data` placeholder.
+
+The [production request](../jobs/2026-12-01-attribution-v1.md) records the invocation,
+resource sizing and acceptance targets. [Historical D3 evidence](../jobs/logs/2026-11-30-attribution-v1-sample/README.md)
+and [fresh hardening validation](../jobs/logs/2026-11-30-attribution-v1-hardening/README.md)
+are separate from actual production acceptance. No production attribution table or hash
+is claimed. All 38 approved source revisions remain null: G10/source-catalog owner must
+supply actual revisions, or TSAI must explicitly accept null revisions before final handoff.
+Corpus-v2 metadata retention belongs in a separate follow-up PR.
+
+## Completion tracking
+
+- [x] Batch 1: require reconciliation and matching input hashes; validate raw inventory
+  and credit fields; reject all duplicate joins; publish only passing builds; add regressions.
+- [ ] Batch 2: complete local regression/scale evidence, rerun D3 with original inputs,
+  refresh script hash and job paths, and submit implementation for TSAI review.
+- [ ] Batch 3 (TSAI/Kunal): confirm original untrimmed raw availability and frozen inventory;
+  execute the job; return summary, console log and artifact location.
+- [ ] Batch 4 (Vijay/G10/G11): verify counts and artifact SHA-256; resolve revision disposition;
+  hand off reviewed licence/release evidence and close corpus-v1 acceptance.
+- [ ] Batch 5 (separate PR): retain staging URL/source for corpus-v2, add preservation/schema
+  tests, verify downstream compatibility, and merge the follow-up.
+
+PR #1047 covers implementation approval and the executable job request. Actual corpus-v1
+results belong in a results PR; production execution alone need not hold implementation approval.
 
 ## Acceptance checklist
 
