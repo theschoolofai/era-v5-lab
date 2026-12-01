@@ -293,7 +293,7 @@ def provenance(a) -> tuple:
     return prov, files
 
 
-def prove(a, label: str) -> dict:
+def prove(a, label: str, prov: dict, files: dict) -> dict:
     out = (a.out / label).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     a.results.mkdir(parents=True, exist_ok=True)
@@ -320,7 +320,6 @@ def prove(a, label: str) -> dict:
     digests = {arm: states[arm]["digest"] for arm in states}
     restored = {arm: states[arm]["info"] for arm in states}
     scalars_equal = states["a"]["scalars"] == states["b"]["scalars"]
-    prov, files = provenance(a)
     text = render_report(label, line, detail, rows, digests, restored, scalars_equal, prov, files, command,
                          [REPO, out, a.out])
     passed = bool(detail.get("pass")) and rc == 0 and ok_state and scalars_equal and len(set(digests.values())) == 1
@@ -390,7 +389,8 @@ def main(argv=None) -> int:
     if not (0 < a.save_every <= a.kill_at < a.steps):
         ap.error("need 0 < --save-every <= --kill-at < --steps")
     a.out, a.results = a.out.resolve(), a.results.resolve()
-    summaries = [prove(a, label) for label in a.labels]
+    prov, files = provenance(a)      # once, before any report is written: the tree must read as committed
+    summaries = [prove(a, label, prov, files) for label in a.labels]
     ok = all(s["pass"] for s in summaries)
     if len(summaries) > 1:
         ok = repeats_report(a, summaries) and ok
