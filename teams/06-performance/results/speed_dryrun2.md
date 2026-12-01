@@ -2,7 +2,7 @@
 
 **In PR #97:** only the SDPA switch. The other rows (step caches, grouped_mm, compile, micro-batch, fused, and the combined runs) come from separate branches that are not merged; their PRs follow.
 
-**Status:** GPU smoke, full per-branch run and merged run done. All switches on (except grouped_mm) plus compile: 1.66x at micro-batch 1, 2.02x at micro-batch 2, 0 graph breaks. Open: grouped_mm on pre-SM90 GPUs.
+**Status:** GPU smoke, full per-branch run and merged run done. All switches on (except grouped_mm) plus compile: 1.66x at micro-batch 1, 2.02x at micro-batch 2, 0 graph breaks. Open: grouped_mm on pre-SM90 GPUs. TSAI A/B (28 Nov, class [#805](https://github.com/theschoolofai/era-v5-lab/pull/805)): `dryrun2-sdpa-1234` beside eager `dryrun2-1234` — 1.33x wall, 1.48x median tok/s, quality no claim (section below).
 **Raw results:** https://gist.github.com/vaibh27/87b8ba41c1abb3a092edd29e26e07bdf
 **Target:** `teams/05-architecture/harness/train_week2.py` with `configs/arms/dryrun2.yaml` (dry run 2 and the main run).
 **Not ours:** the KE2 input embedding and the KAS output head (Team 4 owns their kernels).
@@ -151,6 +151,148 @@ Class main changed `dryrun2.yaml` after the runs above: KAS V2 output head (#717
 - Backend: Flash. Profiled with no backend forced under the trainer's deterministic settings, the attention kernels are Flash (not the math fallback); Flash alone also serves the call, and its backward repeats bitwise.
 - The dry run 2 step on the same GPU type doubled with the new config (687 -> 1378 ms base). The KAS V2 head is the likely cause; worth a profile for Team 5.
 - CUDA: SDPA tests pass; full suite passes apart from one Team 9 loader test whose script was not uploaded (passes on CPU; the driver now uploads it).
+
+## Dry run 2 wall: outside-step share — eval + checkpoint (class #869)
+
+The eager dry run 2 job (`dryrun2-1234`) wall from TSAI's run record, class [#869](https://github.com/theschoolofai/era-v5-lab/pull/869) (PR head `0d3df057`, merged `83e98a6e`; record files in `teams/05-architecture/results/dryrun2-1234/`), split into in-step and outside-step time by Design 6's `perfkit/waste.py between`: class [#920](https://github.com/theschoolofai/era-v5-lab/pull/920), run at `7b0bc95`, merged as `228bf52`; `between_dryrun2-1234.json` sha256 `35fd83c371d4ba5c33fab8ba15e5697f1c36c946aed584ec7b7d18fd7cb7ffee`; #869 `summary.json` sha256 `be354857…`. Every number below is from that analysis ([`results/design6_waste.md`](design6_waste.md) §2, incl. the per-checkpoint-interval table).
+
+In `train_week2.py`, `perf/step_ms` is synchronized at both ends and includes `stream.next` (data loading); evaluation (every 50 steps, `configs/runtime.yaml`), checkpoint saves (`--checkpoint-interval-s 600`) and logging are outside it.
+
+| | Value |
+|---|---:|
+| Wall (`summary.json`) | 4,788.2 s |
+| Sum of `perf/step_ms` (1,221 steps) | 3,638.2 s |
+| **Outside the steps (eval + checkpoint + logging)** | **1,150.0 s (24.0%)** |
+| Evaluations | 26 (step 0, every 50, final) |
+
+Least-squares fit over the first seven checkpoint intervals: outside = 35.0 s + 45.5 s per evaluation — about 15 steps' worth at ~3 s per step. **Estimate from interval totals, not a direct timing of evaluation or save.**
+
+- The gap follows the evaluation count, not the loader: loader time is inside `perf/step_ms` and is not part of it.
+- Record anomaly: the first-to-last commit span (5,038.8 s) is longer than `wall_seconds` (4,788.2 s); the record does not say why. The shares above use `wall_seconds`.
+- Between-job idle (queue gaps) cannot be computed from what is published — #869 and the #805 post give no job start or end times. Needs TSAI timestamps.
+- This is the eager arm the #805 SDPA A/B compares against (the same 4,788 s wall is in TSAI's #805 post). Bring-up analysis (Design 6 status): this row makes no 2× claim.
+
+Command: `python -B perfkit/waste.py between --run-dir <#869 dryrun2-1234 files> --out between_dryrun2-1234.json`
+
+## Muon Newton-Schulz cost (W5 Design Task 5)
+
+**Owner:** Adinath Auti (adinathauti)  
+**GPU:** NVIDIA A100-SXM4-40GB · torch 2.5.1+cu124  
+**Branch:** `g6/w5-muon-ns-cost` @ `ff8f32a9` (shape-based Muon rule, post-G5-#913)  
+**Method:** `perfkit.bench --modes clean,layer --level 3`, 20 timed steps + 5 warmup,
+synthetic tokens, 2 seeds (1234, 4321). Numbers below are seed-averaged.
+NS region: `opt:opt.muon.ns` at profiler level 3.
+Step time and tokens/s from clean mode. Chunked CE (`model.ce_impl=chunked`) avoids
+materialising the 8 GB fp32 logit tensor at V=131,072 on 40 GB; does not affect NS cost.
+
+**Muon grouping rule:** shape-based (G5 #913) — every trainable 2D parameter → Muon,
+0D/1D → AdamW. Adds `tok.proj.weight` (512×8192), `pos.weight` (2048×512), and
+`head.weight` (131072×512) vs the previous name-based rule (`blocks.*.weight` only).
+
+### Post-#913 results (shape-based rule, 299 chains, 2 seeds avg)
+
+| impl | step ms | tok/s | opt.muon ms | muon %step | NS ms | NS %step | NS %Muon | NS calls/step |
+|------|--------:|------:|------------:|-----------:|------:|---------:|---------:|--------------:|
+| loop | 599.6 | 27,329 | 196.4 | 32.0% | 185.1 | **30.2%** | **94.3%** | 299 |
+| batched | 451.7 | 36,276 | 47.8 | 10.3% | 39.1 | **8.4%** | **81.8%** | 7 |
+
+Spread: loop p10 592 ms · p90 607 ms, batched p10 450 ms · p90 455 ms.
+
+**Step speedup loop → batched: 1.328x**  
+**NS time speedup loop → batched: 4.736x**
+
+Modal run: https://modal.com/apps/adinathauti/main/ap-7KGv7QOKbHb4smYbXydkXI
+
+### Pre-#913 baseline (name-based rule, 296 chains, seed 1234)
+
+For comparison, the original measurement under the old `blocks.*.weight` name filter
+(commit `0369ff3a`, before shape-based rule added 3 non-block matrices):
+
+| impl | step ms | tok/s | NS ms | NS %step | NS %Muon | NS calls/step |
+|------|--------:|------:|------:|---------:|---------:|--------------:|
+| loop | 584.1 | 28,050 | 162.8 | **27.5%** | **93.3%** | 296 |
+| batched | 439.2 | 37,307 | 19.3 | **4.3%** | **75.0%** | 4 |
+
+Step speedup 1.330x, NS speedup 8.444x.
+
+Modal run: https://modal.com/apps/adinathauti/main/ap-PwErQEVFMz4cZ9nPsUlw7W
+
+### Pre/post comparison
+
+| | loop step | loop NS | batched step | batched NS | step ×  | NS × |
+|---|----------:|--------:|-------------:|-----------:|--------:|-----:|
+| pre-#913 | 584.1 ms | 162.8 ms | 439.2 ms | 19.3 ms | 1.330× | 8.44× |
+| post-#913 | 599.6 ms | 185.1 ms | 451.7 ms | 39.1 ms | 1.328× | 4.74× |
+| delta | +2.6% | +13.7% | +2.8% | +103% | ≈same | ↓ |
+
+**NS calls:** loop 296→299 (+3 non-block chains), batched 4→7 (+3 new singleton shape groups).
+
+**Why NS speedup halved:** `head.weight` (131072×512) has a unique shape; in the batched
+impl it forms its own singleton group that cannot be stacked. Its NS chain alone accounts
+for most of the extra 19.8 ms. The 4 original stacked groups (512×512, 128×512, 768×512,
+512×768) are unchanged; the step speedup ratio is therefore preserved.
+
+**KAS head caveat (Yasir #856, #1059):** The perfkit model uses a dense linear head (131072×512).
+KAS V2 uses a folded `tok_u` projection (131072×64); for d=512 the KAS head NS cost is ≈ **3.3%**
+of the dense head measured here (3.3% / 2.3% / 1.0% at d = 512 / 1024 / 4096 per flops() formula;
+see #856 comment and #1059 pin_1b rows I2). The numbers above are worst-case for the dense head.
+
+### Reading
+
+- With the loop impl, NS orthogonalization is **30.2% of total step time** and **94.3% of
+  all Muon time** — the dominant optimizer cost by a large margin.
+- The loop runs **299 NS chains/step**: 296 from `blocks.*` (attn + all experts), plus
+  `tok.proj.weight`, `pos.weight`, and `head.weight`. SDPA at 73 ms is the next-largest
+  single region (12% of step).
+- The batched impl groups those 299 matrices into **7 shape classes** (4 original stacked
+  groups + 3 new singletons) and runs one bmm NS chain per class — **7 chains vs 299**,
+  a 4.7x NS speedup.
+- The batched impl cuts the full step from ~600 ms to ~452 ms (**1.33x speedup**) with no
+  model or numeric change. `opt:opt.muon` drops from 196 ms to 48 ms; fwd and bwd unchanged.
+- GPU utilisation rises from 78–88% (loop, clean) to 100% (batched, clean).
+- **This is a free switch:** `optim.muon_impl=batched` with no model or checkpoint change.
+
+### Reproduce
+
+```bash
+# Smoke (3 steps, ~$0.07):
+modal run teams/06-performance/jobs/modal_muon_ns.py --smoke
+
+# Full run (20 steps, 2 seeds, B8T2048 only):
+modal run teams/06-performance/jobs/modal_muon_ns.py --batch B8T2048
+```
+
+
+## TSAI A/B: `dryrun2-sdpa-1234` beside eager `dryrun2-1234` (class #805, 28 Nov)
+
+The full-trainer A/B behind a possible main-run SDPA default. Run `dryrun2-sdpa-1234` (`dryrun2_sdpa.yaml`, `model.attn_impl: sdpa`, seed 1234; config landed in class [#804](https://github.com/theschoolofai/era-v5-lab/pull/804), merge `a685a439`) beside the eager run `dryrun2-1234` (class [#720](https://github.com/theschoolofai/era-v5-lab/pull/720)): same staged inputs, same seed, same machine. Job requested in class [#805](https://github.com/theschoolofai/era-v5-lab/pull/805); every number below is TSAI's result post on that PR ([comment](https://github.com/theschoolofai/era-v5-lab/pull/805#issuecomment-7235066675)).
+
+Run status: COMPLETED, exit 0. 1,221 of 1,221 steps. No NaN or inf. Finished inside the 90-minute limit.
+
+| Metric | sdpa | eager | Source |
+|---|---|---|---|
+| GPU | not reported by TSAI | same machine (both arms) | TSAI #805 |
+| Run SHA | not reported by TSAI | not reported by TSAI | TSAI #805 |
+| Wall time | 3,610 s (60.2 min) | 4,788 s | TSAI #805 |
+| Median tokens per second | 8,043 | 5,438 | TSAI #805 |
+| Train cross-entropy, first step | 10.2706 | 10.2705 | TSAI #805 |
+| Train cross-entropy, last step | 5.2248 | 5.2447 | TSAI #805 |
+| Held-out bits per byte, step 0 | 2.1607 | 2.1607 | TSAI #805 |
+| Held-out bits per byte, step 1,221 | 2.1013 | 2.0561 | TSAI #805 |
+| Held-out bpb swing, after step 600 | 2.02–2.66 | 2.05–2.44 | TSAI #805 |
+| Max grad norm | 26.87 | 26.87 | TSAI #805 |
+
+- **Speed, as posted by TSAI:** sdpa is 1.33x faster in wall time and 1.48x faster in median tokens per second.
+- **Quality: no claim.** Held-out bpb changes a lot from one evaluation to the next in both runs (sdpa 2.02–2.66, eager 2.05–2.44, after step 600); the 0.045 difference at the last step is inside that change, for one seed. The G5 "within noise" band for the main-run default decision is still open (job note in #805).
+- **Other, as posted:** the final model hashes differ, as the job note said they would. Job outputs (`summary.json`, `metrics.jsonl`, `losses.txt`, `manifest.json`) are on the job machine.
+
+Label: `dryrun2_sdpa.yaml` / seed 1234 / TSAI A/B #805 — end-to-end trainer wall and tokens/s (train steps + held-out evals + checkpointing in one job). Distinct from the Modal `g5_speed_bench` step medians above (1.049x is the isolated-step number on synthetic data); do not put the two ratios side by side. The outside-step share of this wall (eval + checkpoint) is #869's fill, not this row's.
+
+Command (the queued job command from #805; the eager arm #720 is the same command with `--config .../arms/dryrun2.yaml`, `--run-id dryrun2-1234`, `--out ./out/dryrun2-1234` — `teams/05-architecture/jobs/2026-11-22-dryrun2.md`):
+
+```text
+PYTHONPATH=teams/07-infrastructure python teams/05-architecture/harness/train_week2.py --config teams/05-architecture/configs/arms/dryrun2_sdpa.yaml --runtime teams/05-architecture/configs/runtime.yaml --resolution ./inputs/resolution.yaml --tokenizer-release frozen-p1536 --tokenizer ./inputs/tokenizer_p1536.json --byte-table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --train-data ./inputs/train.jsonl --heldout-data ./inputs/heldout_v1.jsonl --heldout-sources ./inputs/heldout_v1_sources.jsonl --heldout-sha256 ./inputs/heldout_v1.sha256 --heldout-report ./inputs/heldout_report.json --device cuda --seed 1234 --run-id dryrun2-sdpa-1234 --checkpoint-store /shared/ckpt --checkpoint-interval-s 600 --checkpoint-at-start --expert-load-every 50 --out ./out/dryrun2-sdpa-1234
+```
 
 ## Recommendation for the main run
 
