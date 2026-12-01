@@ -2,8 +2,8 @@
   "base_commit": "b79284865c6b574527654ac41166c373ce5b15bf",
   "commands": [
     "python teams/01-data-a/onboarding/batch_onboarding.py prepare --discovery out/b2-discovery --out out/b2-opc-catalog-v1",
-    "python teams/01-data-a/onboarding/batch_onboarding.py run --catalog out/b2-opc-catalog-v1/opc_catalog.json --out /mnt/c/Users/heman/Documents/vijay/erav5-lab-other-files/b2-onboarding/out/opc-v1 --evidence out/b2-opc-evidence-v1 --limit 64 --asset-mib 8 --total-mib 24",
-    "python teams/01-data-a/onboarding/batch_onboarding.py run --catalog out/b2-opc-catalog-v1/opc_catalog.json --out /mnt/c/Users/heman/Documents/vijay/erav5-lab-other-files/b2-onboarding/out/opc-v2-replay --evidence out/b2-opc-evidence-v2-replay --limit 64 --asset-mib 8 --total-mib 24 --reuse-data /mnt/c/Users/heman/Documents/vijay/erav5-lab-other-files/b2-onboarding/out/opc-v1"
+    "python teams/01-data-a/onboarding/batch_onboarding.py run --catalog out/b2-opc-catalog-v1/opc_catalog.json --out LOCAL_RAW_ROOT/opc-v1 --evidence out/b2-opc-evidence-v1 --limit 64 --asset-mib 8 --total-mib 24",
+    "python teams/01-data-a/onboarding/batch_onboarding.py run --catalog out/b2-opc-catalog-v1/opc_catalog.json --out LOCAL_RAW_ROOT/opc-v2-replay --evidence out/b2-opc-evidence-v2-replay --limit 64 --asset-mib 8 --total-mib 24 --reuse-data LOCAL_RAW_ROOT/opc-v1"
   ],
   "implementation_sha256": {
     "adapters.py": "a37c434d19372d2e5b4f343204ca632b7bca929c59b023f0bf11321436ddb96c",
@@ -19,7 +19,7 @@
   },
   "pyarrow_version": "23.0.1",
   "python_version": "3.12.12",
-  "raw_outputs": "/mnt/c/Users/heman/Documents/vijay/erav5-lab-other-files/b2-onboarding/out/opc-v1",
-  "replay_raw_outputs": "/mnt/c/Users/heman/Documents/vijay/erav5-lab-other-files/b2-onboarding/out/opc-v2-replay",
+  "raw_outputs": "LOCAL_RAW_ROOT/opc-v1",
+  "replay_raw_outputs": "LOCAL_RAW_ROOT/opc-v2-replay",
   "validation": "All 38 manifest sets, prefix and group provenance hashes, row conservation, original ordinals and input ID uniqueness verified; 19 real pilots reproduced."
 }

@@ -114,7 +114,7 @@ def test_end_to_end_acquires_once_routes_every_row_and_replays_from_cache(tmp_pa
     assert first['input_rows'] == first['record_routing_input_rows'] == 12
     assert first['record_routing_routed_rows'] == first['converted_input_rows'] == 9
     assert first['record_routing_unresolved_rows'] == 3
-    assert len(b2.read_json(tmp_path / 'first-evidence/pack_table.candidates.json')['packs']) == 7
+    assert len(b2.read_json(tmp_path / 'first-evidence/pack_table.candidates.json')['candidate_packs']) == 7
     python = b2.read_json(tmp_path / 'first/b2-algorithmic-python/acquisition.json')
     assert python['upstream_row_ordinals'] == [0, 2]
     for manifest in (tmp_path / 'first').glob('*/converted/manifest.json'):

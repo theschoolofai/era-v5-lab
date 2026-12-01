@@ -12,6 +12,7 @@ import time
 import unicodedata
 from itertools import islice
 from pathlib import Path
+from output_safety import check_output, protect_raw_directory
 
 ROOT = Path(__file__).resolve().parent
 FIELDS = ("language", "script", "domain", "lane", "license", "license_source")
@@ -47,6 +48,7 @@ def read_json(path):
 
 
 def write_json(path, value):
+    check_output(path)
     Path(path).write_text(json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
 
 
@@ -99,6 +101,15 @@ def validate_registry(registry):
         require(nonblank(profile.get("reference_pack")) and nonblank(profile.get("notes")), f"{pack}: missing cleaning reference/notes")
         if profile["status"] == "approved":
             require(nonblank(profile.get("approval_reference")), f"{pack}: missing cleaning approval reference")
+        if source['status'] == 'accepted':
+            from inventory_intake import pretraining_blocker
+            require(pretraining_blocker(source) is None, f'{pack}: accepted source is not eligible')
+            terms = source.get('generator_review')
+            require(isinstance(terms, dict) and terms.get('status') == 'approved'
+                    and nonblank(terms.get('approval_reference'))
+                    and nonblank(terms.get('generator')) and nonblank(terms.get('license'))
+                    and nonblank(terms.get('license_source')),
+                    f'{pack}: accepted source requires recorded generator/licence review (use none/not applicable for human text)')
     return {s["pack_id"]: s for s in sources}
 
 
@@ -208,9 +219,9 @@ def check_candidate_pilot(source, expected_sha, fmt, split, limit, part_rows):
             "candidate pilot row limit exceeds bounds")
 
 
-def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part_rows, pipeline_schema=False, allow_fixture=False, allow_candidate_sample=False):
+def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part_rows, pipeline_schema=False, allow_fixture=False, allow_candidate_sample=False, provenance_records=None):
     from inventory_intake import pretraining_blocker
-    reason = pretraining_blocker(source)
+    reason = pretraining_blocker(source, allow_fixture=allow_fixture)
     require(reason is None, reason or 'source stage check failed')
     validate_registry({"schema_version": 1, "sources": [source]})
     started = time.perf_counter()
@@ -224,6 +235,8 @@ def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part
     require(isinstance(expected_sha, str) and SHA.fullmatch(expected_sha), "input SHA-256 required")
     require(type(limit) is int and limit > 0 and type(part_rows) is int and part_rows > 0, "positive limit and part-rows required")
     input_path, output = Path(input_path).resolve(), Path(output).absolute()
+    require(not output.resolve().is_relative_to((ROOT / 'results').resolve()),
+            'raw document outputs must not be written into published results')
     require(not output.exists() and not output.is_symlink(), "output exists; use a new directory")
     require(input_path.is_file() and sha256(input_path) == expected_sha, "input missing or SHA-256 mismatch")
     import pyarrow as pa
@@ -232,6 +245,7 @@ def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part
                        ([("lang_label", pa.string())] if pipeline_schema else []))
     output.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f".{output.name}-", dir=output.parent))
+    protect_raw_directory(staging)
     pack = source["pack_id"]
     parts = []
     count = 0
@@ -242,6 +256,10 @@ def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part
         directory.mkdir(parents=True)
         ordinal_field = source["text_mapping"].get("row_ordinal_field")
         fields = source["text_mapping"]["fields"] + ([ordinal_field] if ordinal_field else [])
+        provenance_path = staging / 'document_provenance.local.jsonl'
+        require(provenance_records is None or (isinstance(provenance_records, list)
+                and all(isinstance(r, dict) for r in provenance_records)), 'invalid attribution records')
+        provenance_stream = provenance_path.open('x', encoding='utf-8') if provenance_records is not None else None
         rows = input_rows(input_path, fmt, fields, min(part_rows, 4096))
         with_rows = islice(rows, limit)
         try:
@@ -254,6 +272,12 @@ def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part
                             "upstream ordinals must be nonnegative, unique and increasing")
                     previous_ordinal = ordinal
                     record = {"doc_id": doc_id(source, expected_sha, ordinal), "pack_id": pack, "text": text}
+                    if provenance_stream:
+                        require(count < len(provenance_records), 'missing attribution record')
+                        attribution = provenance_records[count]
+                        provenance_stream.write(json.dumps({'doc_id': record['doc_id'], 'pack_id': pack,
+                            'upstream_row_ordinal': ordinal, 'metadata': attribution},
+                            ensure_ascii=False, sort_keys=True) + '\n')
                     if pipeline_schema:
                         record["lang_label"] = source["metadata"]["language"]
                     batch.append(record)
@@ -268,9 +292,16 @@ def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part
                               "bytes": path.stat().st_size, "sha256": sha256(path)})
         finally:
             rows.close()
+            if provenance_stream:
+                provenance_stream.close()
         require(count > 0, "no rows converted")
+        require(provenance_records is None or len(provenance_records) == count, 'attribution row count mismatch')
         require(sha256(input_path) == expected_sha, "input changed during conversion")
-        write_json(staging / "manifest.json", {"shards": parts, "total_docs": count})
+        manifest = {"shards": parts, "total_docs": count}
+        if provenance_records is not None:
+            manifest['document_provenance'] = {'path': provenance_path.name, 'rows': count,
+                                                'sha256': sha256(provenance_path)}
+        write_json(staging / "manifest.json", manifest)
         elapsed = max(time.perf_counter() - started, 1e-9)
         write_json(staging / "onboarding_evidence.json", {
             "source": source, "input_sha256": expected_sha, "input_format": fmt, "target_split": split,
@@ -281,6 +312,8 @@ def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part
                               "sha256-source-revision-split-pack-asset-row-v1-provisional"),
             "sample_only": True, "candidate_pilot": allow_candidate_sample,
             "cleaned": False, "production_ready": False,
+            "document_provenance_sha256": sha256(provenance_path) if provenance_records is not None else None,
+            "document_provenance_rows": count if provenance_records is not None else 0,
             "performance": {"elapsed_seconds": elapsed, "rows_per_second": count / elapsed,
                             "output_text_utf8_bytes": text_bytes,
                             "output_text_mib_per_second": text_bytes / elapsed / (1024 ** 2),
@@ -333,6 +366,7 @@ def main(argv=None):
         if args.command == "validate":
             result = {"registry_valid": True, "sources": len(sources)}
         elif args.command == "pack-overlay":
+            check_output(args.out)
             require(args.out.resolve() != args.base.resolve() and not args.out.exists(), "refusing to overwrite table/output")
             result = pack_overlay(registry, read_json(args.base), args.include_fixtures)
             args.out.parent.mkdir(parents=True, exist_ok=True)

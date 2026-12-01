@@ -16,6 +16,7 @@ import batch_onboarding as batch
 import onboarding as b2
 from cleaning_trial import PIN, load_cleaner
 from source_profiles import Profile
+from output_safety import protect_raw_directory
 
 ROOT = Path(__file__).resolve().parent
 CLEAN = ROOT.parent / 'spec_v1_1/clean.py'
@@ -44,6 +45,37 @@ def fixtures(pack, language, privacy=None):
             for name, text in texts.items()]
 
 
+def actual_id_f1_probe(decision, cleaner):
+    """Compare the internal shared F1 path using actual and diagnostic reference IDs.
+
+    Count/hash evidence only. A matching probe is not gold or adoption approval.
+    """
+    if not decision['metadata_complete']:
+        return {'status': 'BLOCKED_METADATA', 'cases': 0, 'differences': 0}
+    profile = Profile(decision['proposed_profile'], cleaner, privacy=decision['privacy_reference'])
+    rules = [(rid, fn, ref) for rid, fn, ref in profile.rules if rid == 'f1_rule.py']
+    if not rules:
+        return {'status': 'NOT_APPLICABLE', 'cases': 0, 'differences': 0}
+    probes, differences = 0, 0
+    for doc in fixtures(decision['pack_id'], decision['language'], decision['privacy_reference']):
+        # NFC belongs to the conversion boundary, before the clean job.
+        doc['text'] = b2.extract_text(doc, {'fields': ['text'], 'allow_blank': True})
+        for _, fn, reference in rules:
+            actual = dict(doc)
+            if decision['privacy_reference']:
+                actual['lang_label'] = decision['privacy_reference']['lang_label']
+            try:
+                observed = fn(actual)
+                expected = fn(dict(actual, pack_id=reference))
+            except Exception as exc:
+                raise ValueError(f'actual-ID F1 probe failed: {type(exc).__name__}; text suppressed') from None
+            probes += 1
+            differences += observed != expected
+    return {'status': 'MISMATCH' if differences else 'MATCH', 'cases': probes,
+            'differences': differences, 'actual_pack_id': decision['pack_id'],
+            'reference_pack': rules[0][2]}
+
+
 def prepare(decision_file, output, *, cached_pilots=None):
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -61,9 +93,14 @@ def prepare(decision_file, output, *, cached_pilots=None):
     production_table = b2.read_json(ROOT.parent / 'shards/pack_table.json')['packs']
     if set(production_table) & {d['pack_id'] for d in decisions}:
         raise ValueError('candidate collides with existing production pack')
-    output.mkdir(parents=True)
+    protect_raw_directory(output)
     shards, expectations = [], []
     def add(pack, docs, kind, decision=None, number=0):
+        if kind == 'candidate_synthetic':
+            # Exercise converter NFC on fixtures. Blank-allowed routing is tested
+            # deliberately: its drop still needs an agreed cleaner implementation.
+            docs = [dict(doc, text=b2.extract_text(doc, {'fields': ['text'], 'allow_blank': True}))
+                    for doc in docs]
         relative = f'train/{pack}/part-{number:06d}.parquet'
         path = output / 'input' / relative
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -85,7 +122,9 @@ def prepare(decision_file, output, *, cached_pilots=None):
             'baseline': baseline, 'proposed': proposed if profile else None,
             'baseline_status': 'cleaned' if pack in cleaner._FAMILY else 'unsupported_passthrough',
             'baseline_rule_ids': sorted(rid for rid, scope in cleaner.SCOPE.items() if pack in scope),
-            'expected_rule_ids': decision['proposed_rule_ids'] if decision else [],
+            'expected_rule_ids': [rid for rid in decision['proposed_rule_ids']
+                                  if rid not in ('B2-NFC-001', 'B2-BLANK-001')] if decision else [],
+            'blank_policy': 'candidate blank-drop behavior required; cleaner-owner adoption pending' if decision else None,
             'metadata_complete': decision['metadata_complete'] if decision else True})
     for decision in decisions:
         add(decision['pack_id'], fixtures(decision['pack_id'], decision['language'], decision['privacy_reference']),
@@ -107,6 +146,8 @@ def prepare(decision_file, output, *, cached_pilots=None):
     batch.save_json(output / 'manifest.json', {'total_docs': sum(s['rows'] for s in shards), 'shards': shards})
     # Expected text remains local; published evidence contains counts/hashes only.
     batch.save_json(output / 'expected.local.json', {'parts': expectations})
+    batch.save_json(output / 'actual_id_f1_probes.json', {
+        'cleaner_sha256': PIN, 'packs': [actual_id_f1_probe(d, cleaner) for d in decisions]})
     config = {'clean': str(CLEAN.resolve()), 'clean_sha256': PIN,
         'manifest': str((output / 'manifest.json').resolve()),
         'manifest_sha256': b2.sha256(output / 'manifest.json'), 'expected_parts': {'train': len(shards)},
@@ -117,6 +158,8 @@ def prepare(decision_file, output, *, cached_pilots=None):
     spec = {'candidate_pack_ids': [d['pack_id'] for d in decisions], 'decision_sha256': b2.sha256(decision_file),
         'production_cleaner_sha256': PIN, 'runner_sha256': b2.sha256(JOB),
         'expected_sha256': b2.sha256(output / 'expected.local.json'),
+        'actual_id_f1_probes_sha256': b2.sha256(output / 'actual_id_f1_probes.json'),
+        'normalization_boundary': 'converter NFC; no B2-NFC/B2-BLANK production rule IDs required',
         'manifest_sha256': config['manifest_sha256'], 'parts': len(shards),
         'bundle_script_sha256': b2.sha256(Path(__file__)),
         'synthetic_candidate_parts': len(decisions), 'existing_pack_controls': len(production_table),
@@ -133,6 +176,7 @@ def run(bundle, evidence, *, candidate_cleaner=None, candidate_sha256=None):
     spec = b2.read_json(bundle / 'bundle.json')
     if (b2.sha256(JOB) != spec['runner_sha256']
             or b2.sha256(Path(__file__)) != spec['bundle_script_sha256']
+            or b2.sha256(bundle / 'actual_id_f1_probes.json') != spec['actual_id_f1_probes_sha256']
             or b2.sha256(bundle / 'expected.local.json') != spec['expected_sha256']):
         raise ValueError('bundle runner/expectation hash mismatch')
     config = b2.read_json(bundle / 'baseline.config.json')

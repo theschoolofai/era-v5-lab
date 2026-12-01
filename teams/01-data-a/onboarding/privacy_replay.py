@@ -4,6 +4,7 @@ from collections import Counter
 import csv
 import json
 from pathlib import Path
+from output_safety import protect_raw_directory
 
 import batch_onboarding as batch
 import onboarding as b2
@@ -49,7 +50,7 @@ def replay(coverage, caches, output, evidence):
         selected.append((old, docs, relative, b2.sha256(source_file)))
     if not selected:
         raise ValueError('no executed preservation candidates')
-    output.mkdir(parents=True)
+    protect_raw_directory(output)
     evidence.mkdir(parents=True)
     for old, docs, relative, source_hash in selected:
         privacy = privacy_reference(old['metadata'])

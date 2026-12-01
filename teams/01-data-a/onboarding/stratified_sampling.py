@@ -16,6 +16,8 @@ import onboarding as b2
 from cleaning_trial import load_cleaner
 from source_profiles import PROFILE_NOTES
 from inventory_intake import pretraining_blocker
+from source_catalog import heldout_asset
+from output_safety import protect_raw_directory
 
 
 def rng_for(seed, identity):
@@ -89,13 +91,12 @@ def run(catalog, pack_id, output, evidence, *, seed, assets=3, groups=3, rows=4,
     if (pack['blockers'] or pack['upstream_split'] != 'train' or len(paths) < 2
             or not all(b2.nonblank(pack['metadata'].get(k)) for k in b2.FIELDS)
             or pack.get('routing', {}).get('policy') in batch.RECORD_POLICIES
-            or any(not p.endswith('.parquet') or any(
-                part.lower().startswith(('test', 'validation', 'heldout', 'dev')) for part in p.split('/')) for p in paths)):
+            or any(not p.endswith('.parquet') or heldout_asset(p) for p in paths)):
         raise AdapterError('requires unblocked Parquet pack with multiple reviewed train assets; record templates require separate routing')
     chosen = spread(paths, assets, rng_for(seed, source['hub_id'] + source['revision'] + pack_id))
     cleaner = load_cleaner(batch.ROOT.parent / 'spec_v1_1/clean.py')
     shared = TransferBudget(total_mib * 1024 * 1024)
-    output.mkdir(parents=True)
+    protect_raw_directory(output)
     evidence.mkdir(parents=True)
     reports = []
     import pyarrow.parquet as pq

@@ -20,11 +20,13 @@ from source_profiles import PROFILE_NOTES, Profile, privacy_reference
 from language_routing import validate_algebraic_records
 from record_routing import RECORD_POLICIES, partition_records, validate_group, validate_template
 from inventory_intake import pretraining_blocker
+from output_safety import check_output, protect_raw_directory
 
 ROOT = Path(__file__).resolve().parent
 
 
 def save_json(path, value):
+    check_output(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open('x', encoding='utf-8') as stream:
         json.dump(value, stream, indent=2, sort_keys=True, ensure_ascii=False)
@@ -64,12 +66,12 @@ def prepare(discovery, output, *, catalog=None):
                              'blockers': '; '.join(pack['blockers'])})
     # Candidate-only overlay; unresolved rows never enter a consumable table.
     table = output / 'pack_table.candidates.json'
-    save_json(table, {'_note': 'Complete candidate rows only; not accepted or production approved.', 'packs': complete})
+    save_json(table, {'_note': 'Candidate review metadata; deliberately not a production pack table.',
+                     'candidate_only': True, 'candidate_packs': complete})
     sys.path.insert(0, str(ROOT.parent / 'shards'))
     import pack_table
-    loaded = pack_table.load(table)
-    for pack in loaded:
-        pack_table.row(pack, loaded)
+    for pack in complete:
+        pack_table.row(pack, complete)
     cleaner = load_cleaner(ROOT.parent / 'spec_v1_1/clean.py')
     save_json(output / 'cleaning_profiles.json', {
         'cleaner_sha256': PIN, 'production_approved': False,
@@ -121,6 +123,18 @@ def verify_parts(root, manifest):
         docs.extend(rows)
     if len(docs) != manifest['total_docs']:
         raise ValueError('manifest total row mismatch')
+    if provenance := manifest.get('document_provenance'):
+        if provenance['path'] != 'document_provenance.local.jsonl':
+            raise ValueError('unexpected document provenance path')
+        path = root / provenance['path']
+        if b2.sha256(path) != provenance['sha256']:
+            raise ValueError('document provenance hash mismatch')
+        with path.open(encoding='utf-8') as stream:
+            records = [json.loads(line) for line in stream]
+        if (len(records) != len(docs) or provenance['rows'] != len(docs)
+                or any(r['doc_id'] != d['doc_id'] or r['pack_id'] != d['pack_id']
+                       or not isinstance(r['metadata'], dict) for r, d in zip(records, docs))):
+            raise ValueError('document provenance identity/count mismatch')
     return docs
 
 
@@ -179,7 +193,7 @@ def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budg
             or ordinals != sorted(set(ordinals))):
         raise AdapterError('routed source ordinals must be unique, nonnegative and increasing')
     texts = [render_record(row, pack['text_mapping']) for row in rows]
-    output.mkdir(parents=True)
+    protect_raw_directory(output)
     # Retain original metadata/attribution locally, outside Git. Conversion is
     # projected from this sample; do not call its hash the whole upstream hash.
     provenance = output / 'upstream_rows.jsonl'
@@ -189,6 +203,14 @@ def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budg
                                     ensure_ascii=False, default=str, sort_keys=True) + '\n')
     staged = output / 'sample.parquet'
     staged_columns = {'text': texts}
+    # The raw cache retains full records; conversion carries attribution through
+    # an ID-keyed local sidecar without changing the production document schema.
+    attribution_fields = {'metadata', 'url', 'source', 'license', 'licenses', 'repo_name',
+        'path', 'repo', 'id', 'blob_id', 'hexsha', 'max_stars_repo_path',
+        'max_stars_repo_name', 'max_stars_repo_licenses'}
+    provenance_records = [json.loads(json.dumps(
+        {k: v for k, v in row.items() if k in attribution_fields},
+        ensure_ascii=False, sort_keys=True, default=str)) for row in rows]
     if explicit_ordinals:
         staged_columns['b2_upstream_row_ordinal'] = ordinals
     pq.write_table(pa.table(staged_columns), staged, compression='zstd')
@@ -225,7 +247,7 @@ def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budg
     converted = output / 'converted'
     conversion = b2.convert(source_config, staged, b2.sha256(staged), converted,
                             fmt='parquet', split='train', limit=len(rows), part_rows=min(250, len(rows)),
-                            pipeline_schema=True, allow_candidate_sample=True)
+                            pipeline_schema=True, allow_candidate_sample=True, provenance_records=provenance_records)
     docs = verify_parts(converted, b2.read_json(converted / 'manifest.json'))
     profile = Profile(pack['profile'], cleaner,
                       privacy=privacy_reference(pack['metadata']) if pack['profile'] == 'preserve-f1-v2' else None)
@@ -305,7 +327,7 @@ def execute_record_template(source, template, output, cleaner, limit, asset_budg
     if not rows:
         raise AdapterError('OPC upstream prefix is empty')
     folder = output / 'source_samples' / template['pack_id']
-    folder.mkdir(parents=True)
+    protect_raw_directory(folder)
     with (folder / 'upstream_rows.jsonl').open('x', encoding='utf-8') as stream:
         for ordinal, row in enumerate(rows):
             stream.write(json.dumps({'upstream_row_ordinal': ordinal, 'record': row},
@@ -435,12 +457,12 @@ def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256
         complete = {p['pack_id']: p['metadata'] for p in reports
                     if all(b2.nonblank(v) for v in p['metadata'].values())}
         table_path = evidence / 'pack_table.candidates.json'
-        save_json(table_path, {'_note': 'Candidate rows including observed routed groups; not approved.', 'packs': complete})
+        save_json(table_path, {'_note': 'Candidate review metadata; deliberately not a production pack table.',
+                               'candidate_only': True, 'candidate_packs': complete})
         sys.path.insert(0, str(ROOT.parent / 'shards'))
         import pack_table
-        table = pack_table.load(table_path)
-        for ident in table:
-            pack_table.row(ident, table)
+        for ident in complete:
+            pack_table.row(ident, complete)
         save_csv(evidence / 'pack_metadata.csv', [
             {'pack_id': p['pack_id'], **p['metadata'], 'subset': p['subset'],
              'natural_language': p.get('routing', {}).get('natural_language'),

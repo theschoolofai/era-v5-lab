@@ -150,7 +150,7 @@ def test_prepare_routes_incomplete_rows_out_of_consumable_table(tmp_path):
     output = tmp_path / 'prepared'
     summary = batch.prepare(tmp_path / 'empty-discovery', output)
     assert summary['source_rows'] == 35
-    table = b2.read_json(output / 'pack_table.candidates.json')['packs']
+    table = b2.read_json(output / 'pack_table.candidates.json')['candidate_packs']
     assert table and all(all(isinstance(v, str) and v.strip() for v in r.values()) for r in table.values())
     assert (output / 'metadata_blockers.csv').read_text().count('\n') > 1
     with pytest.raises(ValueError, match='exists'):
@@ -159,7 +159,7 @@ def test_prepare_routes_incomplete_rows_out_of_consumable_table(tmp_path):
 
 def unit_catalog():
     return {'inventory_revision': 'b' * 40, 'sources': [{
-        'source_key': 'unit', 'dataset': 'unit', 'hub_id': 'owner/unit', 'revision': 'a' * 40,
+        'source_key': 'unit', 'dataset': 'unit', 'hub_id': 'HuggingFaceTB/finemath', 'revision': 'a' * 40,
         'access': 'open', 'inventory_record_url': 'https://unit.invalid/inventory',
         'packs': [{'pack_id': 'b2-unit', 'subset': 'data', 'upstream_split': 'train',
                    'metadata': {'language': 'en', 'script': 'Latn', 'domain': 'math', 'lane': 'math',

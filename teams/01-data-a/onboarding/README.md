@@ -4,6 +4,21 @@
 
 TSAI asks for each source outside the 38 sample packs: cleaning rules, a complete pack-table row (language, script, domain, lane, licence and licence source), and conversion to Parquet parts containing `doc_id`, `pack_id`, `text`. The downstream pack-table refusal, shard verification and provenance checks remain part of the handoff.
 
+The [Sourav review fixes](results/sourav-review-fixes-v1/README.md) record the
+current implementation and remaining cleaner-owner decisions. New candidate
+table exports contain `candidate_packs`, not the production loader's `packs`
+key. New raw outputs create their own ignore boundary; per-document attribution
+is retained in a local, manifest-hashed sidecar keyed by document ID. Accepted
+registry entries now require a recorded generator/licence review.
+
+The reviewed decisions-v2 CSV/JSON remain at their original review baseline.
+Fresh decision generation additionally flags translated QA as unresolved
+(162 complete / five incomplete metadata rows), distinguishes missing intake
+revisions from conflicting pins, and records current licence reconciliation
+requirements. The 15 code-parser proposals transfer **F1 only**, not the full
+code cleaning family or its secret rules. Reviewer votes, gold/harm, secret-rule
+choices, actual-ID F1 routing and blank-policy adoption remain separate gates.
+
 ## Workflow: new source to training admission
 
 **Candidate → eligibility review → pinned acquisition/conversion → cleaning pilots
@@ -547,7 +562,7 @@ python "$B2/batch_onboarding.py" run \
 
 Use the existing Python 3.12 `llm` environment. Discovery caches public cards and file lists, resolves the three formerly missing revisions separately and records hashes. It never accepts gated terms. Preserve the generated catalog to replay those exact resolved revisions. Use fresh preparation/run/evidence directories. Discovery can reuse matching cache files, but requires a fresh `inspection.json` log destination.
 
-`prepare` produces `source_catalog.json`, `cleaning_profiles.json`, a complete-only `pack_table.candidates.json`, `pack_metadata.csv` covering every proposed pack, and `metadata_blockers.csv` for null fields. All six complete metadata fields are checked by the existing shard pack-table loader and row validator. The catalog expands multi-subset sources: the recorded initial output has **133 candidate packs, 125 complete candidate metadata rows and eight incomplete rows**. Metadata classification and terms remain proposed; no production pack table is overwritten. Mixed programming-language sources remain blocked until routing is implemented rather than receiving a fabricated language. The AlgebraicStack increment below expands its original blocked row into separate language packs.
+`prepare` produces `source_catalog.json`, `cleaning_profiles.json`, a complete-only `pack_table.candidates.json`, `pack_metadata.csv` covering every proposed pack, and `metadata_blockers.csv` for null fields. New candidate exports use `candidate_packs` and deliberately cannot be supplied as a production `--pack-table`. All six complete metadata fields are checked by the existing row validator. Historical exports used the production-compatible `packs` shape; they remain historical inspection artifacts and must not be supplied to a training job. The catalog expands multi-subset sources: the recorded initial output has **133 candidate packs, 125 complete candidate metadata rows and eight incomplete rows**. Metadata classification and terms remain proposed; no production pack table is overwritten. Mixed programming-language sources remain blocked until routing is implemented rather than receiving a fabricated language. The AlgebraicStack increment below expands its original blocked row into separate language packs.
 
 Adapters support Parquet, JSONL, gzip and zstd (through existing PyArrow), plus an explicit commit message/before/after renderer. HTTP range responses, offsets, sizes, per-asset and aggregate byte budgets are checked. The sample's checksum is **not** presented as the full upstream asset checksum. Original projected metadata and row ordinals are retained locally in `upstream_rows.jsonl`; staged sample hashes and immutable upstream identity are recorded separately. IDs are still provisional, and prefixes are not representative full-source samples.
 

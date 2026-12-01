@@ -47,7 +47,7 @@ Prepare and reproduce using fresh destinations:
 ```bash
 B2=teams/01-data-a/onboarding
 python "$B2/production_dispatch_bundle.py" prepare \
-  --decisions "$B2/results/cleaning-decisions-v1/pack_cleaning_decisions.json" \
+  --decisions "$B2/results/cleaning-decisions-v2/pack_cleaning_decisions.json" \
   --out out/b2-production-dispatch-next --cached-pilots out
 python "$B2/production_dispatch_bundle.py" run \
   --bundle out/b2-production-dispatch-next --evidence out/b2-production-dispatch-next-evidence

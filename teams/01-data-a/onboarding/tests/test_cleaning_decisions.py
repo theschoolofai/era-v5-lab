@@ -15,7 +15,7 @@ from cleaning_trial import PIN
 
 def test_decision_coverage_and_approval_boundaries(tmp_path):
     summary = decisions.prepare(tmp_path / 'decisions')
-    assert summary['pack_rows'] == 167 and summary['metadata_complete'] == 163
+    assert summary['pack_rows'] == 167 and summary['metadata_complete'] == 162
     assert summary['production_dispatch'] == {'unsupported_passthrough': 167}
     assert summary['proposal_coverage']['email only; no phone/address masking or document drops'] == 118
     assert summary['additional_non_indic_source_rows'] == 14
@@ -37,6 +37,15 @@ def test_real_job_baseline_and_candidate_fail_closed(tmp_path, monkeypatch):
     path = tmp_path / 'out/bundle'
     spec = bundle.prepare(file, path)
     assert spec['synthetic_candidate_parts'] == 2 and spec['existing_pack_controls'] == 38
+    expected = batch.b2.read_json(path / 'expected.local.json')['parts']
+    assert all(not {'B2-NFC-001', 'B2-BLANK-001'} & set(p['expected_rule_ids']) for p in expected)
+    import unicodedata
+    import pyarrow.parquet as pq
+    for part in expected:
+        if part['kind'] == 'candidate_synthetic':
+            docs = pq.ParquetFile(path / 'input' / part['part']).read().to_pylist()
+            assert all(unicodedata.is_normalized('NFC', d['text']) for d in docs)
+            assert any(not d['text'].strip() for d in docs)  # The real blank-policy gap stays exercised.
     result = bundle.run(path, tmp_path / 'baseline-evidence')
     assert result['fixture_verification'] == 'PASS' and result['dispatch_gate'] == 'FAIL'
     assert result['training_admission'] == 'BLOCKED'

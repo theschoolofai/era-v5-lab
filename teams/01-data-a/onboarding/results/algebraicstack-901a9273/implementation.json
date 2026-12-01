@@ -2,7 +2,7 @@
   "base_commit": "b79284865c6b574527654ac41166c373ce5b15bf",
   "commands": [
     "python teams/01-data-a/onboarding/batch_onboarding.py prepare --discovery out/b2-discovery --out out/b2-algebraicstack-catalog-v2",
-    "python teams/01-data-a/onboarding/batch_onboarding.py run --catalog out/b2-algebraicstack-catalog-v2/algebraicstack_catalog.json --out /mnt/c/Users/heman/Documents/vijay/erav5-lab-other-files/b2-onboarding/out/algebraicstack-v2 --evidence out/b2-algebraicstack-evidence-v2 --limit 64 --asset-mib 8 --total-mib 64"
+    "python teams/01-data-a/onboarding/batch_onboarding.py run --catalog out/b2-algebraicstack-catalog-v2/algebraicstack_catalog.json --out LOCAL_RAW_ROOT/algebraicstack-v2 --evidence out/b2-algebraicstack-evidence-v2 --limit 64 --asset-mib 8 --total-mib 64"
   ],
   "implementation_sha256": {
     "adapters.py": "a37c434d19372d2e5b4f343204ca632b7bca929c59b023f0bf11321436ddb96c",
@@ -17,6 +17,6 @@
   },
   "pyarrow_version": "23.0.1",
   "python_version": "3.12.12",
-  "raw_outputs": "/mnt/c/Users/heman/Documents/vijay/erav5-lab-other-files/b2-onboarding/out/algebraicstack-v2",
+  "raw_outputs": "LOCAL_RAW_ROOT/algebraicstack-v2",
   "validation": "All 32 converted/cleaned manifest sets, input ID uniqueness, source ordinals, metadata hashes and blank-only drops verified."
 }

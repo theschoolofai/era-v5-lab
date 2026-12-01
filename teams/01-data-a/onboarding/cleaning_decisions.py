@@ -31,6 +31,16 @@ def decisions(coverage=COVERAGE):
         metadata = {k: row[k] for k in b2.FIELDS}
         source_identity = row['hub_id'], row['inventory_subset'], row['dataset']
         stage = intake.get(source_identity)
+        historical_metadata = dict(metadata)
+        metadata_corrections = []
+        if stage and metadata['license'] != stage['licence']:
+            metadata_corrections.append('reconcile historical licence against current intake claim before acceptance')
+        if row['pack_id'] == 'b2-nemotron-cc-v2-synthetic-translated-diverse-qa':
+            metadata.update(language=None, script=None)
+            metadata_corrections.append('15-language translated QA; per-language routing and ownership unresolved')
+        revision_status = ('missing_intake_revision' if stage and not stage['revision'] else
+                           'missing_intake_identity' if not stage else
+                           'match' if stage['revision'] == row['source_revision'] else 'mismatch')
         complete = all(b2.nonblank(v) for v in metadata.values())
         profile = 'preserve-f1-v2' if row['profile'] == 'preserve-v1' else row['profile']
         privacy = privacy_reference(metadata) if complete and profile == 'preserve-f1-v2' else None
@@ -43,11 +53,13 @@ def decisions(coverage=COVERAGE):
         result.append({
             'pack_id': row['pack_id'], 'source_key': row['source_key'], 'dataset': row['dataset'],
             'hub_id': row['hub_id'], 'revision': row['source_revision'], **metadata,
+            'historical_metadata': historical_metadata, 'metadata_corrections_required': metadata_corrections,
             'historical_profile': row['profile'], 'proposed_profile': profile,
             'intake_revision': INTAKE_REVISION,
             'pretraining_use': stage['pretraining_use'] if stage else 'unresolved; not in pinned intake',
             'b2_rank': ranks.get(source_identity),
             'source_revision_matches_intake': bool(stage and stage['revision'] == row['source_revision']),
+            'source_revision_status': revision_status,
             'intake_licence_claim': stage['licence'] if stage else None,
             'intake_licence_source_claim': stage['licence_source'] if stage else None,
             'intake_generator_claim': stage['generator'] if stage else None,
@@ -69,11 +81,13 @@ def decisions(coverage=COVERAGE):
             'full_pr_reviewer': FULL_PR_REVIEWER, 'review_disposition': 'PENDING',
             'review_notes': '', 'adoption_approver': None,
             'approval_status': 'PENDING', 'approved_cleaner_sha256': None,
-            'integration_action': 'review explicit per-rule scope/dispatch patch with cleaner generator owner; regenerate and pin after adoption',
+            'integration_action': 'agree actual-ID internal F1 routing and per-rule scope with cleaner owner; '
+                'use explicit candidate email-only IDs (never a blanket cadj prefix); converter owns NFC; '
+                'agree blank-drop implementation; verify actual-ID text/actions/rules before adoption',
             'admission_blockers': ['cleaning transfer approval', 'two-reader gold/harm',
                 'production dispatch verification', 'source/stage/licence/model-term acceptance',
                 'downstream dedup/F2/leak/shard acceptance'] + ([] if complete else ['resolve metadata/language'])
-                + ([] if stage and stage['revision'] == row['source_revision'] else ['reconcile inventory source identity/revision']),
+                + ([] if revision_status == 'match' else [revision_status]) + metadata_corrections,
             'training_admission': 'BLOCKED', 'production_ready': False,
         })
     return result

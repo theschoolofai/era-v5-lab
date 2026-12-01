@@ -2,7 +2,9 @@
 from functools import cache
 import csv
 import io
+import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from reconcile_inventory import blob_sha
 
@@ -66,7 +68,22 @@ def current_rows():
     return inventory()
 
 
-def pretraining_blocker(source, pack=None):
+def normalize_hub(value):
+    """Canonicalise supported Hub repository spellings without accepting other hosts."""
+    if not isinstance(value, str):
+        return None
+    value = value.strip().rstrip('/')
+    if '://' in value:
+        url = urlsplit(value)
+        if url.scheme != 'https' or url.netloc.casefold() != 'huggingface.co' or url.query or url.fragment:
+            return None
+        value = url.path.lstrip('/')
+    if value.startswith('datasets/'):
+        value = value[len('datasets/'):]
+    return value.casefold() if re.fullmatch(r'[\w.-]+/[\w.-]+', value, flags=re.ASCII) else None
+
+
+def pretraining_blocker(source, pack=None, *, allow_fixture=False):
     """Reject explicit non-pretraining labels and known held repositories before reads.
 
     Legacy catalogs for the original 35 remain replayable. New intake eligibility
@@ -78,11 +95,27 @@ def pretraining_blocker(source, pack=None):
         label = obj.get('pretraining_use')
         if label is not None and (not isinstance(label, str) or label not in eligible_labels):
             return 'source held from pretraining by explicit stage eligibility'
-    hub = source.get('hub_id', source.get('source_id'))
-    candidates = [r for r in rows if isinstance(hub, str) and r['hub_id'].casefold() == hub.casefold()]
+    # A null hub must not hide source_id; conflicting identities must not bypass a hold.
+    values = [source[k] for k in ('hub_id', 'source_id') if source.get(k) is not None]
+    if (allow_fixture and source.get('status') == 'fixture'
+            and values == ['local:b2-synthetic-fixture']):
+        return None
+    if source.get('status') == 'fixture' and values == ['local:b2-synthetic-fixture']:
+        return 'source is not accepted; local fixture requires --allow-fixture'
+    hubs = [normalize_hub(v) for v in values]
+    if not hubs or any(h is None for h in hubs):
+        return 'source identity is missing or not a supported Hub repository'
+    candidates = [r for r in rows if normalize_hub(r['hub_id']) in hubs]
     if candidates and all(not r['pretraining_use'].startswith('eligible') for r in candidates):
         return 'source held from pretraining by pinned #959 eligibility'
     matching = [r for r in candidates if r['dataset'] == source.get('dataset')]
     if any(not r['pretraining_use'].startswith('eligible') for r in matching):
         return 'source held from pretraining by pinned #959 eligibility'
+    if len(set(hubs)) != 1:
+        return 'conflicting hub_id/source_id identities'
+    if not candidates:
+        from reconcile_inventory import CURRENT_FILE, current_inventory
+        historical = {normalize_hub(r['hub_id']) for r in current_inventory(CURRENT_FILE.read_bytes())}
+        if hubs[0] not in historical:
+            return 'source is not eligible in the pinned intake or historical inventory'
     return None

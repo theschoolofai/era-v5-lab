@@ -10,6 +10,12 @@ from reconcile_inventory import CURRENT_FILE, CURRENT_REV, current_inventory
 from source_profiles import PROFILE_NOTES
 from language_routing import algebraic_packs
 from record_routing import HUB as OPC_HUB, POLICY as OPC_POLICY, opc_templates
+from inventory_intake import BASE_URL, identity, inventory
+
+
+def heldout_asset(path):
+    return any(re.match(r'^(?:test|validation|heldout|dev|val|valid|eval)(?:$|[^a-z])',
+                        part.casefold()) for part in path.split('/'))
 
 
 def slug(value):
@@ -38,14 +44,15 @@ def load_discovery(directory, hub, revision):
 def assets_for(files, subset):
     prefix = '' if subset in ('', '.') else subset.rstrip('/') + '/'
     return sorted(f for f in files if f.startswith(prefix)
-                  and '/test/' not in f and '/validation/' not in f
-                  and not Path(f).name.startswith(('test', 'validation'))
+                  and not heldout_asset(f)
                   and f.endswith(('.parquet', '.jsonl', '.json.gz', '.jsonl.gz', '.jsonl.zst', '.jsonl.zstd')))
 
 
 def build_catalog(discovery):
     sources = []
+    latest = {identity(row): row for row in inventory()}
     for row in current_inventory(CURRENT_FILE.read_bytes()):
+        terms = latest.get(identity(row), row)
         hub, revision = row['hub_id'], row['revision']
         meta, provenance = load_discovery(discovery, hub, revision)
         if not revision and meta:
@@ -77,7 +84,8 @@ def build_catalog(discovery):
                   'access': row['access'], 'hub_gated': meta.get('gated'),
                   'inventory_licence': row['licence'], 'inventory_licence_source': row['licence_source'],
                   'inherited_licence_rule_check': row['licence_rule_check'], 'policy_note': row['policy_note'],
-                  'generator': row['generator'], 'adds_new_supply': row['adds_new_supply'],
+                  'generator': terms['generator'], 'historical_generator': row['generator'],
+                  'current_licence_claim': terms['licence'], 'adds_new_supply': row['adds_new_supply'],
                   'overlaps_with': row['overlaps_with'], 'upstream_evidence': provenance,
                   'coordination': 'G2 + G1' if lane == 'code-adjacent' else 'G1',
                   'accepted': False, 'packs': []}
@@ -90,6 +98,10 @@ def build_catalog(discovery):
             if meta.get('gated') or 'gated' in row['access']:
                 blockers.append('gated data access; no terms accepted by this tool')
             language = 'en' if lane in ('english', 'math', 'science') else 'code'
+            translated_qa = hub == 'nvidia/Nemotron-CC-v2' and 'translated' in subset.casefold()
+            if translated_qa:
+                language = None
+                blockers.append('translated QA spans 15 languages; per-language routing unresolved')
             if lane == 'code' and hub == 'bigcode/starcoderdata':
                 language = subset
             elif lane == 'code' and hub == 'bigcode/starcoder2data-extras':
@@ -108,19 +120,22 @@ def build_catalog(discovery):
             if not candidates:
                 blockers.append('no supported train asset found for exact subset')
             # Use actual inherited terms, not a blanket commercial-use filter.
-            license_value = row['licence']
+            license_value = terms['licence']
             if any(t in license_value.lower() for t in ('not readable', 'unknown until', 'card gated')):
                 license_value = None
                 blockers.append('actual licence terms require verification')
+            license_source = f'https://huggingface.co/datasets/{hub}/blob/{revision}/README.md' if revision else None
+            if terms['licence'] != row['licence']:
+                license_source = BASE_URL + 'new_sources_preliminary.csv; ' + terms['licence_source']
             pack_id = ('b2-' + slug(row['dataset']) + ('-' + slug(subset) if len(subsets) > 1 else ''))
             if len(pack_id) > 80:
                 pack_id = pack_id[:63].rstrip('-') + '-' + hashlib.sha256(pack_id.encode()).hexdigest()[:12]
             source['packs'].append({
                 'pack_id': pack_id, 'subset': subset, 'upstream_split': 'train',
-                'metadata': {'language': language, 'script': 'Latn',
+                'metadata': {'language': language, 'script': None if translated_qa else 'Latn',
                              'domain': 'sci' if lane == 'science' else lane, 'lane': lane,
                              'license': license_value,
-                             'license_source': f'https://huggingface.co/datasets/{hub}/blob/{revision}/README.md' if revision else None},
+                             'license_source': license_source},
                 'metadata_status': 'proposed; classification and terms not approved',
                 'text_mapping': dict(mapping), 'profile': profile,
                 'cleaning_notes': PROFILE_NOTES[profile],
