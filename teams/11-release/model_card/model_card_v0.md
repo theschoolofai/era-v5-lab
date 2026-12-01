@@ -223,13 +223,14 @@ What the cleaner could not check:
 The run saves a checkpoint at fixed intervals. If the job fails, the whole job restarts from the last complete
 checkpoint. Only the whole job restarts, never a part of it.
 
-The Infrastructure team tests this restart path:
+The Infrastructure team tests this restart path on a small test model:
 
 - **A kill at a random step.** The test stops the run at a random step and restarts it from the last complete
   checkpoint. The steps after that checkpoint run again. The restarted run reads the same batches, and each loss equals
   the loss of a run that never stopped, bit for bit. It passes on a CPU and on one GPU, with the optimizer of the main
   run, whose state is saved and restored.
-- **Another number of processes.** A checkpoint restores on fewer or more processes than the run that saved it.
+- **Another number of processes.** A checkpoint of the small test model restores on fewer or more processes than the
+  run that saved it. The main run uses one process today.
 - **A hang.** A watchdog ends a job that stops making progress, and the job restarts from the last complete checkpoint.
 
 ## Compute
@@ -499,7 +500,7 @@ How to fill it:
 | Limitations and risks, and What this card does not claim | Evaluation, Release | the Release part: yes, drafted by Release from the sections of this card. The Evaluation part: the last two items of What this card does not claim are the Evaluation lead's text, word for word ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7254919464)). TSAI asked for one fix in them: "19 benchmarks and Team 5's held-out set" in place of "20 benchmarks" ([TSAI review on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#pullrequestreview-6104375986)). What the model gets wrong stays a placeholder. It needs the main run's evaluation | the sections named in brackets; `updates/gate4.md` for the dry run. The set: `teams/09-evaluation/fingerprints/v2/`, 19 benchmarks and `heldout_g5_v1` | Evaluation: yes ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7254919464)). Release: yes (the Release lead wrote this draft) |
 | Safety evaluation | Evaluation | a placeholder only. Its dates are from the Evaluation lead, and the sentence on the results is in the lead's words ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7236006708)) | the Evaluation lead's comment | Evaluation: yes for the scope ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7236006708)). It stays a placeholder for now ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7254919464)) |
 | Sources | Release | yes, drafted by Release: the main source file of each section, and the two papers that the card cites | the review record rows above | Release: yes (the Release lead wrote this draft) |
-| Training infrastructure | Infrastructure | yes, drafted by Release from Infrastructure's files on main, at the request of the Infrastructure lead. It names no hardware and no number. The restart rule is TSAI's ruling of 30 Nov, as `teams/07-infrastructure/results/lab5_evidence.md` records it | `teams/07-infrastructure/results/lab5_evidence.md`; [#899](https://github.com/theschoolofai/era-v5-lab/pull/899), [#1020](https://github.com/theschoolofai/era-v5-lab/pull/1020), [#1080](https://github.com/theschoolofai/era-v5-lab/pull/1080) | Infrastructure: pending |
+| Training infrastructure | Infrastructure | yes, drafted by Release from Infrastructure's files on main, at the request of the Infrastructure lead. It names no hardware and no number. The tests ran on a small test model, and the main run uses one process today ([TSAI review on #1135](https://github.com/theschoolofai/era-v5-lab/pull/1135)). The restart rule is TSAI's ruling of 30 Nov, as `teams/07-infrastructure/results/lab5_evidence.md` records it | `teams/07-infrastructure/results/lab5_evidence.md`; [#899](https://github.com/theschoolofai/era-v5-lab/pull/899), [#1020](https://github.com/theschoolofai/era-v5-lab/pull/1020), [#1080](https://github.com/theschoolofai/era-v5-lab/pull/1080) | Infrastructure: pending |
 | Every other section | the owner team in `model_card_outline.md` | no | waiting for the owner team | no |
 
 - [x] `check_style.py` gives 0 errors
