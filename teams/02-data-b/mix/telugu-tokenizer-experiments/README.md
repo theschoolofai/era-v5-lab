@@ -2,7 +2,7 @@
 
 Both comparisons train from random initialization on public FineWeb-2 Telugu text. The transformer body has 12 layers, width 384, six attention heads and a 256-token context. Seeds are 1010 and 2026. Each model makes one pass over its prepared stream. Held-out bits per byte (BPB) uses the same 600 documents and 4,211,771 UTF-8 bytes within each comparison.
 
-See [OBJECTIVE.txt](OBJECTIVE.txt) for the question and controls for each experiment.
+See the objectives for [experiment 1](exp1/OBJECTIVE.txt) and [experiment 2](exp2/OBJECTIVE.txt).
 
 ## 1. Frozen p1536 vs Hybrid128
 
