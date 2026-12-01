@@ -143,6 +143,20 @@ The DA-A8-001 line moves into the "Side effects" line of the DA-B4-001 card (med
     (counts, document IDs and rule IDs only). `sample_math_docs.txt` names all 409 documents, one per line: pack,
     part, doc_id, old → new action, group (A5 only, B4 only, A5+B4), and the rules that changed it in each cleaner.
 
+## Candidate follow-up: F1 masks every prose e-mail but role mailboxes and example domains
+
+On the math and science packs the shared F1 kept an address with an organisation word ("university", "department",
+"council", ...) near it, so a named author's own address stayed in the text and `shards/shard_writer.py` then left out the
+whole document as secret-like (first reported in #482). Now only role mailboxes and example domains are kept. Phones, street
+addresses, the Indic path, code, cadj-commits and English's `DA-F1-005` are unchanged.
+
+Candidate `clean.py` SHA-256: `4da3c91d95c46289c600722535871700003c75fa3516ed518dd5ca934e3b5a29`. The frozen sheet and the
+production and job pins stay at `b9e78f73…`; this candidate needs review and an adoption decision. On tokenizer sample v0
+(all 86 parts, checked against the manifest) 257 documents change, all only by addresses becoming `<EMAIL>` (2 of them also
+gain `<ADDRESS>`), and the writer would leave out 228 fewer documents (math-finemath 125 → 59, math-megamath 209 → 49). Gold,
+harm and speed are unchanged. Tests: `tests/test_f1_org_email.py`; tools: `../tools/validate_f1_org_email.py`,
+`../tools/time_clean_compare.py`; evidence, commands, counts and hashes: `../jobs/logs/2026-12-01-f1-org-email/README.md`.
+
 ## Harm validation of the previous cleaner (after merged #88)
 
 The cleaner rebuild is byte-identical to merged #88:
