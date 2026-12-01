@@ -102,7 +102,7 @@ Both lists use the same idea per row: **one dataset (or one subset of a repo) = 
 |---|---|
 | `in_38_or_new` | Always `new`. |
 | `commercial_use`, `attribution`, `generator` | What the licence allows; the model that wrote the text, for synthetic sets. |
-| `lab_rule_1` | TSAI's licence rule (28 Nov): `allowed (licence and source recorded)`, or `allowed once its licence is read` for the 3 cards still gated. |
+| `lab_rule_1` | TSAI's licence rule (28 Nov): `allowed (licence and source recorded)` on every row (the 3 NVIDIA cards once thought gated are readable and now recorded). |
 | `g10_rule_check` | The older, stricter check against G10's exclusion rules, plus Team 10's decision for the SFT sets. Kept for Team 10; not a block under lab rule 1. |
 | `adds_new_supply` | `yes` = new tokens; `partly` = may overlap text already counted, in the 38 or in another candidate (potential supply, an upper bound); `no` = overlaps a listed row. |
 | `pretraining_use` | `eligible`; `eligible; also a Team 10 post-training set` (Team 10 allows it, so the same text would be in both stages); or `held: post-training set, TSAI reserves` (kept out of pre-training supply). In `new_sources_ne_india.csv` also `SFT candidate (Team 10), not pre-training` and `reference only`. |
@@ -155,6 +155,6 @@ Gated repos need a Hub token whose account has accepted their terms.
 
 ## 7. Still open
 
-- **No count yet** for 4 NVIDIA sets waiting for the owner's approval: Nemotron-Pretraining-Code-v1, Nemotron-CC-v2 real and synthetic, Nemotron-Pretraining-SFT-v1. xlam-function-calling-60k is now measured (0.022B; one JSON array, read from its first 4 MB).
+- **No p1536 count yet** for 4 NVIDIA sets waiting for the owner's approval: Nemotron-Pretraining-Code-v1, Nemotron-CC-v2 real and synthetic, Nemotron-Pretraining-SFT-v1. Their `tokens_card` holds the card's count as a placeholder, quoted in `notes` (NVIDIA's tokenizer, not in the totals). xlam-function-calling-60k is now measured (0.022B; one JSON array, read from its first 4 MB).
 - **No Hub size:** the-stack-v2-dedup and stack-edu hold file ids only. Their content is on Software Heritage.
 - **Translation cost** is an estimate. The cap on translated text inside the 8% is TSAI's decision.

@@ -111,9 +111,9 @@ Shares are given as 4 reads / 3 reads.
 | Part | Now | + sure | + may overlap | Held | Max share with sure | with sure + may overlap | Main sources | Rows with no count yet |
 |---|---:|---:|---:|---:|---:|---:|---|---|
 | code | 84.3 | 121.0 | 0 | 0 | 4.1% / 3.1% | 4.1% / 3.1% | starcoderdata other languages 86.0, compiler IR 34.1 | the-stack-v2-dedup, stack-edu (content on Software Heritage) |
-| synthetic code | 0 | 36.8 | 0 | 8.9 | 0.7% / 0.6% | 0.7% / 0.6% | OpenCodeReasoning-2 31.3, opc-annealing synthetic 5.5; held: OpenCodeInstruct 4.9, OpenThoughts3 code part 4.0 | Nemotron-Pretraining-Code-v1, Nemotron-Pretraining-SFT-v1 code (waiting for NVIDIA) |
+| synthetic code | 0 | 36.8 | 0 | 8.9 | 0.7% / 0.6% | 0.7% / 0.6% | OpenCodeReasoning-2 31.3, opc-annealing synthetic 5.5; held: OpenCodeInstruct 4.9, OpenThoughts3 code part 4.0 | Nemotron-Pretraining-Code-v1 (card: 174.9B), Nemotron-Pretraining-SFT-v1 code (card: 58.5B) (waiting for NVIDIA) |
 | code-adjacent | 11.0 | 20.4 | 1,017.8 | 4.0 | 0.6% / 0.5% | 21.0% / 15.7% | sure: starcoderdata issues 15.6, Jupyter 3.4; may overlap: commitpack 941.9 net of commitpackft, opc-fineweb-code 61.1, starcoderdata commits 14.8; held: the two Nemotron tool-call sets | - |
-| math | 219.4 | 34.5 | 144.6 | 40.2 | 5.1% / 3.8% | 8.0% / 6.0% | sure: finemath-3plus 22.4 net of 4plus, algebraic-stack 7.1, SFT-Math-v4 5.0; may overlap: Nemotron-CC-Math-v1 124.2, infiwebmath 20.4; held: OpenMathReasoning 29.3, OpenThoughts3 math part 10.9 | Nemotron-Pretraining-SFT-v1 math (waiting for NVIDIA) |
+| math | 219.4 | 34.5 | 144.6 | 40.2 | 5.1% / 3.8% | 8.0% / 6.0% | sure: finemath-3plus 22.4 net of 4plus, algebraic-stack 7.1, SFT-Math-v4 5.0; may overlap: Nemotron-CC-Math-v1 124.2, infiwebmath 20.4; held: OpenMathReasoning 29.3, OpenThoughts3 math part 10.9 | Nemotron-Pretraining-SFT-v1 math (card: 190.6B) (waiting for NVIDIA) |
 | English real | 3,664.0 | 6.8 | 17,361.4 | 0 | 73.4% / 55.1% | (fineweb, Common Crawl) | PG-19 2.4, wikipedia 4.4; fineweb may overlap dclm | dolma, Nemotron-CC-v2 real |
 | English synthetic | 1,900.0 | 54.8 | 0 | 0 | 39.1% / 29.3% | 39.1% / 29.3% | cosmopedia-v2 29.4, cosmopedia 25.4 | Nemotron-CC-v2 synthetic (waiting for NVIDIA) |
 | science | 1,206.9 | 83.4 | 37.3 | 0.8 | 25.8% / 19.4% | 26.6% / 19.9% | sure: peS2o v2 62.3, arXiv 21.1; may overlap: PubMed 37.3 | - |
@@ -204,7 +204,7 @@ W1 is the mix D6's 16 proxy runs prefer (#1046). D6 says it is not a production 
 | 16 | math | infiwebmath-3plus | 20.4 | may overlap | open | yes |
 | 17 | code-adjacent | starcoderdata git commits | 14.8 | may overlap | gated-auto | yes |
 | after access | code | the-stack-v2-dedup | - | may overlap | gated-auto | yes |
-| after access | synthetic code / math | Nemotron-Pretraining-Code-v1; Nemotron-Pretraining-SFT-v1 code and math | - | sure | gated-manual | Code-v1 yes; SFT-v1 no |
+| after access | synthetic code / math | Nemotron-Pretraining-Code-v1; Nemotron-Pretraining-SFT-v1 code and math | card: 174.9; 58.5 and 190.6 | sure | gated-manual | Code-v1 yes; SFT-v1 no |
 
 **Not in B2's pin yet:** OpenCodeReasoning-2, Nemotron-SFT-Math-v4, xlam-60k and Nemotron-Pretraining-SFT-v1 (code and math).
 
@@ -270,6 +270,11 @@ No separate dataset list from TSAI has been posted (G1 chat and repo checked on 
 
 ## 10. Still open
 
-- **Gated rows** have no count yet: Nemotron-Pretraining-Code-v1, Nemotron-CC-v2 real and synthetic, and Nemotron-Pretraining-SFT-v1. The NVIDIA owner must approve access. `jsonl_sample.py` and `extra_meta.py` fill them on the next run once access is granted.
+- **Gated rows** have no p1536 count yet: Nemotron-Pretraining-Code-v1, Nemotron-CC-v2 real and synthetic, and Nemotron-Pretraining-SFT-v1. The NVIDIA owner must approve access to the data files. Their cards are readable, so `tokens_card` holds the card's count as a placeholder, quoted from the card (NVIDIA's own tokenizer, not in the totals):
+  - Code-v1 synthetic: 174.9B ("Synthetic Code | 174.9"). The card also offers metadata to rebuild a 747.4B-token GitHub code set; the code itself is not in the repo.
+  - CC-v2: real 3,359.8B ("English Common Crawl | 3359.8"); synthetic 2,508.4B (English Synthetic CC 1,257.3 + Diverse QA 692.9 + Translated Diverse QA 558.2, the last in 15 languages).
+  - SFT-v1: code 58.5B, math 190.6B, general 87.5B.
+  - Licence (card): NVIDIA's agreement for model training; the card adds that a distributed model trained on it may be subject to the Qwen and DeepSeek licence terms.
+  - `jsonl_sample.py` and `extra_meta.py` replace these with p1536 counts on the next run once access is granted.
 - **xlam-function-calling-60k** is measured (30 Nov, after its terms were accepted): 0.022B tokens, 60,000 rows.
 - **Picking the fix is not D1's job.** D1 gives the options and their cost. B2 onboards the sources chosen, D6 sets the shares, and TSAI decides the Indic cap and translation.
