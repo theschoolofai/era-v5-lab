@@ -1,13 +1,13 @@
 # Task 2: bits per byte on the validation shards, per pack and lane
 
-Team 9, Lab 5. Owner: Sagar A Doshi, with Raghav Tayal (design 4, metric_v1, [#971](https://github.com/theschoolofai/era-v5-lab/pull/971)).
+Team 9, Lab 5. Owner: `Sagar063`, with `raghavTayal` (design 4, metric_v1, [#971](https://github.com/theschoolofai/era-v5-lab/pull/971)).
 Status: ready for review. Review round 1 (30 Nov: group rows with PASS/FAIL, NFC count, lane check on every shard,
 corpus-v1 validation shards checked and scored) and the short-run proof (1 Dec) are done: on a trained checkpoint the
 scorer gives the trainer's numbers exactly (Verdict PASS).
 
 ## What it measures
 
-metric_v1 (#971), as Rahul set it for task 2 in G9 on 28 Nov:
+metric_v1 (#971), as the Team 9 lead set it for task 2 in G9 on 28 Nov:
 
 - **Bits** = the sum of −log2 p over every text token. BOS starts each document, the EOS is not scored, no context
   crosses documents, and long documents use Team 5's token windows of `block_size` tokens (`bpb@tokwin`).
