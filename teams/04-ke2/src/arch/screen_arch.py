@@ -15,7 +15,7 @@
 5. writes screen.json and screen.md: bits per byte per point, median tokens/s over the last 90% of steps, peak GPU
    memory (the trainer's gpu_peak_gb), steps completed, the sha256 of every input and config, and the git head.
 
---steps must be a multiple of 3. 2,442 steps of 8 x 1,024 positions = 20.0M tokens; Mukund's A0 reached 20M in about
+--steps must be a multiple of 3. 2,442 steps of 8 x 1,024 positions = 20.0M tokens; the #1098 screen's A0 (mukund-23) reached 20M in about
 1.9 h on one T4 (2,914 tokens/s), so the eight arms take about 15 GPU hours, about 8 h on two T4s, less when arms are
 killed. --dry-run prints every command and writes the runtime files without training (for checking on a laptop).
 """
