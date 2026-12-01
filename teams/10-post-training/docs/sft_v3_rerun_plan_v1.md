@@ -35,8 +35,8 @@ So the rows are released through an amended run of that TSAI job: Team 10 adds t
 - **One code change first:** `sft/decontam_run.py` and `sft/decontam_report.py` both pin v2 (`PINNED_SET_SHA256` = `2826a3b8…`) and refuse any other set, and `--fingerprints` is a test-only option. Team 10 adds a supported v3 option that reads `teams/09-evaluation/fingerprints/v3` and pins the v3 `set_sha256` at #909's merge commit. v2 stays valid for the earlier records, and a test checks that any other sha is still refused.
 - **Command, per set** (inputs kept outside Git):
   ```bash
-  python sft/decontam_run.py --set <set-id> --input <files...> --out-dir <outside-git>/v3/<set-id> <v3 option from the change above>
-  python sft/decontam_report.py --records <outside-git>/v3 --out <report.md> --expect-sha <v3 set_sha256> --full-sets <the 19 sets>
+  python sft/decontam_run.py --set <set-id> --input <files...> --out-dir <outside-git>/v3 --fingerprint-version v3
+  python sft/decontam_report.py --records <outside-git>/v3 --out <report.md> --fingerprint-version v3 --full-sets <the 19 sets>
   ```
   `--tools` stays at Team 9's `teams/09-evaluation/decontam` on `main`. Without the v3 pin, the run is refused, which is the guard working.
 - **Output:** a v3 section in `sft/decontam_report.md` with the set sha, the rows removed per set and per benchmark, and the not-rerun list. Removed rows leave the SFT mix, and `sft/sft_mix_proposal.md` shares are recomputed from what is left.
