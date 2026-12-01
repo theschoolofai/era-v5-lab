@@ -3,6 +3,9 @@
 **Status: 24 Nov.** The Sanskrit reader check is done (9 rows, two readers; both flags confirmed, section 3.3), and the
 Bengali rows are read (3 rows, one reader; one document is Assamese, section 3.3).
 **Pending:** the Marathi (4) and Hindi (4) rows of `lang_label_review_sample.csv`, with their readers.
+**v3 (26 Nov, #675):** the Sanskrit marker words are extended from grammar tables (section 3.4). The counts below are
+from the v3 run: 1 more document flagged (Jain Prakrit in a Hindi pack), 1 fewer uncertain; the rest is unchanged.
+**v4 (27 Nov):** sandhi spellings and a few more forms from the review of #842 (section 3.5); no count changes.
 
 Task (Week-3 work order, task 5): "Check the language labels of script-sharing pairs (Hindi and Marathi, for example).
 Flag each filter that drops over 20%." Owner: @keshavamurali. Scope as agreed with the lead (16 Nov): labels that are
@@ -19,11 +22,12 @@ re-runs unchanged on the full corpus.
   language: 99.36% of the 206,571 judged documents, 97.77% of all 209,926. Not judged: 3,138 `short` and 217
   `other_script`. The marker words are consulted only when IndicLID disagrees with the pack, so a language that IndicLID
   absorbs into Hindi or Bengali cannot be flagged. The check catches 0 of the 6 same-script documents readers marked D1,
-  and in `ind-sa-fw2` the 6 rows where IndicLID says Sanskrit but the marker words say Hindi (4) or Marathi (2) all
-  come out `agree`. Of the judged documents that do not agree: 1,211 are `short_disagree` (too short to trust
-  IndicLID, so unresolved), 114 uncertain, 2 flagged.
-  The 2 flagged are marked as another language, both in `ind-bn-sangraha-v`, where the marker words name Sanskrit in Bengali
-  script; a Sanskrit reader confirms both (section 3.3). 114 are uncertain; no pack has more than 0.3% uncertain. Of 7
+  and in `ind-sa-fw2` the 6 rows where IndicLID says Sanskrit but the v2 marker words said Hindi (4) or Marathi (2) all
+  come out `agree` (with the v3 words, the markers have no vote on them). Of the judged documents that do not agree: 1,211 are `short_disagree` (too short to trust
+  IndicLID, so unresolved), 113 uncertain, 3 flagged.
+  2 of the flagged are in `ind-bn-sangraha-v`, where the marker words name Sanskrit in Bengali script; a Sanskrit
+  reader confirms both (section 3.3). The third (v3) is in `ind-hi-sangraha-v`: not Hindi, but Jain Prakrit, which
+  both signals call Sanskrit, as neither has a Prakrit class (section 3.4). 113 are uncertain; no pack has more than 0.3% uncertain. Of 7
   uncertain ones where IndicLID said Sanskrit, both Sanskrit readers find none Sanskrit alone (mixed pages or Hindi).
   Of 3 uncertain ones in `ind-bn-sangraha-v` where IndicLID said Assamese, the Bengali reader finds 1 Assamese.
 - **No filter drops over 20%.** clean.py does not record which filter dropped a document, so the lead's shard audit
@@ -120,19 +124,19 @@ check about 20 flags from the large run instead (section 3.3).
 | ind-hi-hplt | 8,840 | 8,821 | 100.00% | 0 | 0 | 0 | |
 | ind-hi-indiccorp | 111,930 | 109,038 | 98.99% | 0 | 30 | 1,066 | ne 11, brx 11, mr 3, kas 3, sa 2 |
 | ind-hi-sangraha-s | 8,368 | 8,113 | 97.93% | 0 | 23 | 145 | sa 16, ne 3, kas 3, brx 1 |
-| ind-hi-sangraha-v | 14,831 | 14,808 | 99.72% | 0 | 41 | 0 | sa 39, doi 1, ne 1 |
+| ind-hi-sangraha-v | 14,831 | 14,808 | 99.72% | 1 (Sanskrit; reader: Jain Prakrit) | 40 | 0 | sa 38, doi 1, ne 1 |
 | ind-mr-fw2 | 11,555 | 11,542 | 99.98% | 0 | 2 | 0 | hi 1, kok 1 |
 | ind-mr-sangraha-v | 12,299 | 12,291 | 99.89% | 0 | 13 | 0 | hi 10, kok 2, sa 1 |
 | ind-sa-fw2 | 5,963 | 5,945 | 100.00% | 0 | 0 | 0 | |
 | ind-bn-fw2 | 11,317 | 11,279 | 100.00% | 0 | 0 | 0 | |
 | ind-bn-sangraha-v | 10,430 | 10,421 | 99.94% | 2 (Sanskrit, Bengali script) | 4 | 0 | as 4 |
-| **All** | **209,926** | **206,571** | **99.36%** | **2** | **114** | **1,211** | |
+| **All** | **209,926** | **206,571** | **99.36%** | **3** | **113** | **1,211** | |
 
 Not judged: 3,138 `short` (2,881 of them in `ind-hi-indiccorp`) and 217 `other_script`. Full tables:
 `lang_label_tables.md`. Flagged IDs: `lang_label_mislabelled_ids.csv`.
 
-The largest uncertain groups are "IndicLID: Sanskrit" in the Hindi packs (58) and "IndicLID: Hindi" in the Marathi packs
-(11). In 43 of the 58, the marker words say Hindi; in the rest they are too few to decide. In the Marathi packs the marker
+The largest uncertain groups are "IndicLID: Sanskrit" in the Hindi packs (57) and "IndicLID: Hindi" in the Marathi packs
+(11). In 36 of the 57, the marker words say Hindi (43 of 58 with the v2 words); in the rest they are too few to decide. In the Marathi packs the marker
 words mostly say Marathi. So the two signals disagree, and which one is right is for the readers (section 3.3).
 
 ### 3.3 Reader check
@@ -189,6 +193,91 @@ check's input). Answers are copied word for word into `lang_label_review_sample.
   (section 5). As the Sanskrit readers did for those, the reader marks it `mixed`.
 - **Pending:** the Marathi (4) and Hindi (4) rows of `lang_label_review_sample.csv`, with their readers.
 
+### 3.4 Sanskrit markers from grammar (v3, #675)
+
+The v2 Sanskrit marker list has 21 prose words. In `ind-sa-fw2`, 62 reader rows (31 documents), mostly verse and stotras,
+got no marker vote. v3 adds Sanskrit forms built from grammar tables, not picked from the corpus:
+
+1. **Sanskrit side, from grammar** (`sa_paradigms.py`):
+   - full declensions of tad, yad, etad, kim, sarva, anya, idam, asmad, yushmad;
+   - 20 common thematic roots in present, imperfect, optative, imperative and future;
+   - 7 atmanepada stems and 10 passive stems;
+   - hand tables for अस्, कृ, दा, ज्ञा, श्रु;
+   - a few perfect forms, absolutives, infinitives and indeclinables;
+   - the anusvara spelling of every final म्.
+
+   1,983 forms.
+2. **Safety filter, from data** (`sa_marker_build.py`):
+   - a form found in 2 or more of the 3,500 Hindi and Marathi diagnosis documents is dropped (74, for example ते, सा,
+     ये, यदि, तथा);
+   - plus a hand exclusion list with a reason each (`लिखत`, a Hindi noun).
+
+   1,908 forms are kept, in `sa_marker_words.txt`.
+3. The 21 v2 words stay unchanged. Thresholds and the rest of the method are as in v2.
+
+The tables were drafted with AI (Claude) and reviewed by @keshavamurali. A second Sanskrit reader is asked to check them
+(#675).
+
+| | v2 | v3 |
+|---|---|---|
+| `ind-sa-fw2` reader rows with no marker vote | 62 (31 documents) | 20 |
+| of those 62, now a Sanskrit vote | | 48 (24 documents) |
+| `ind-sa-fw2` rows where the markers said Hindi or Marathi | 6 | 0 (no vote now) |
+| Reader and gold scores (`lang_label_eval_summary.csv`) | | unchanged: no gold document flagged, D1 found 0 of 6 |
+| CAP-1 packs: mislabelled / uncertain | 2 / 114 | 3 / 113 |
+| Hindi-pack uncertain where IndicLID says Sanskrit: markers say Hindi | 43 of 58 | 36 of 57 |
+
+The 20 rows still without a vote:
+- 14 are left from the 62. Their documents are very short, mixed with Hindi (readers marked D3), or have a reader's
+  D1. One is Vedic text whose `ळ` counts as a Marathi marker letter.
+- 6 are the rows above, where the v2 markers said Hindi or Marathi.
+
+The one new flag, `037a63321c3b687c` in `ind-hi-sangraha-v`:
+- IndicLID says Sanskrit (0.91), and the markers now do too: 3 hits, all v3 forms that Prakrit spells the same way.
+- Reader (@keshavamurali): **Jain Prakrit** (Ardhamagadhi prayers) with a line of Hindi. So the flag is right that
+  the document is not Hindi, but the language it names is wrong.
+- IndicLID has no Prakrit class, the same limit as the Kumaoni and Prakrit pages in section 3.1.
+
+One more case: `b7d0ec485aed0bd6` (`ind-sa-fw2`; one reader D1, the other D3, mixed) now has a Sanskrit marker vote
+(sa 70, hi 32; v2 a tie). Its verdict stays `agree`.
+
+### 3.5 Sandhi spellings and review additions (v4)
+
+From @riteshverma's review of #842:
+
+1. **Sandhi spellings, by rule** in `sa_paradigms.py`:
+   - a final -aḥ also as -o: ततो, नमो, सो, 247 forms. The r-stems पुनः and अन्तः (punar, antar) take -र् instead:
+     पुनर्, अन्तर् (review on #855);
+   - a final त् also as द्: तद्, आसीद्, 72 forms;
+   - सः and एषः also as स and एष.
+2. **More forms:**
+   - the enclitics वाम् and एनम्, एनाम्, एनौ, एनान् …;
+   - common words: एवम्, नमः, स्वयम्, कश्चित्, किञ्चित्, भवान्, भो, इत्यादि, उक्तम्.
+3. **A hand KEEP list with reasons** in `sa_marker_build.py`. It holds करोति, खलु and कथं: every Hindi or Marathi
+   document that contains them also has other Sanskrit marker hits, so they are quotes.
+   - Not kept: किल, कदा, उत, चैव and वै. They also occur in Hindi or Marathi documents with no other Sanskrit hits
+     (कदा in 4 such Hindi documents).
+
+2,334 forms, 2,246 kept.
+
+| | v3 | v4 |
+|---|---|---|
+| `ind-sa-fw2` reader rows with no marker vote | 20 | 18 |
+| CAP-1 packs: flags, uncertain, every other count | | unchanged |
+| Reader and gold scores | | unchanged |
+
+The 18 rows (9 documents) left without a vote:
+- they are short, mostly Hindi (sa against hi below 2:1), or have a reader's D1;
+- or they are the Vedic text whose `ळ` counts as Marathi;
+- or the markers gave Hindi or Marathi in v2.
+
+Sandhi spellings do not change these. The marker-word list has likely reached its limit for this check.
+
+**ASCII `:` as a visarga (#576), not added.**
+- In the diagnosis packs, a `:` right after a Devanagari letter occurs in 88 of the 500 Sanskrit documents.
+- It also occurs in 97 to 169 of 500 per Hindi or Marathi pack, where it is ordinary punctuation.
+- Mapping it to ः changed no marker vote in any of the 4,000 Devanagari documents, so the check stays without it.
+
 ## 4. Filters that drop over 20%
 
 From the lead's shard audit (#523, `audit_v1.csv`; `docs_raw` is the Part_1 part only):
@@ -239,7 +328,8 @@ From `teams/02-data-b/audit`, with the IndicLID environment of `../romanised` (s
 
 ```bash
 PY=../romanised/.venv-lid/bin/python
-$PY -m unittest test_lang_label_check                       # 23 tests, made-up text, no model needed
+$PY -m unittest test_lang_label_check                       # 29 tests, made-up text, no model needed
+$PY sa_marker_build.py                                      # v3: Sanskrit words from sa_paradigms.py (diagnosis packs)
 $PY lang_label_check.py evaluate                            # reader labels and gold
 $PY lang_label_check.py run --cap1-dir <Cap1-packs folder> --work-dir <scratch folder>   # about 11 minutes
 $PY lang_label_check.py flag                                # audit_v1.csv, drop_threshold 0.20
@@ -263,3 +353,149 @@ labels and doc IDs are committed, never document text. The per-document results 
 | `lang_label_review_sample.csv` | section 3.3, for the readers |
 | `lang_label_filter_flags.csv` | section 4 |
 | `lang_label_tables.md` | all tables, generated |
+| `sa_paradigms.py` | v3: the Sanskrit grammar tables (pronouns, verbs, indeclinables) |
+| `sa_marker_build.py`, `sa_marker_words.txt`, `sa_marker_words.csv` | v3: the Hindi/Marathi filter, the kept words (`markers.sa.words_file`), and every form with its counts and decision |
+
+## 8. Lab 5 task 0: language truth (in progress)
+
+The same check, extended for Lab 5 task 0 to every Indic pack and validation shard. Work in progress: the purity table
+(tools only) is in 8.1, the validation sets (d2) in 8.2; the readers' labels (#1060, due Tue 1 Dec) and the keep / relabel / drop rule come next.
+
+**What changed (v5, `_v5_changes` in the config)**
+
+- **Every Indic pack and script.** gu, kn, ml, or, ta and te are added (`SCRIPT_RANGES`, `lang_script`, both
+  models' label maps), so all 22 CAP-1 packs are checked. These six have no other language of their script in the
+  check yet, so their purity questions are English-heavy text, other scripts and mixed text.
+- **A second model, GlotLID v4** (`lid2_model`; source, revision, size, sha256 and licence in the config). It votes on
+  the same paragraphs the same way and is reported in the `lid2_*` columns; it does not change the verdict.
+  Maithili, Bodo, Dogri, Nepali and Konkani show as their own GlotLID rows; the 16 Nov rule (IndicLID's `mai` counts
+  as Hindi) stays for IndicLID's column only (Shankar, 28 Nov).
+- **Per document:** `latin_share` (Latin letters over letters and combining signs, counted as `script_share` is) and
+  `part` (Part_1 or Heldout).
+- **#842 (Tanmay):** `marker_vote` names a language only when that language reaches `marker_min_hits` on its own
+  hits; the xfail markers in `test_marker_vote_group_total.py` are dropped.
+- **Bengali marker words** from Sourav's list (#1012, `bn_marker_words.txt`). A missing words file is now an error,
+  so this change merges after #1012.
+
+**New tools**
+
+| File | What it does |
+|---|---|
+| `reading_sheets.py` | Task 0 (c): one reading sheet per language, 50 random and 50 flagged documents (flagged by rule, and still flagged on the excerpt the reader sees), shuffled; the reader's sheet has no model output. A private key (not committed until the labels come back) holds each row's pack, part, reasons, both models' votes on the whole document and on the excerpt, and the SHA-256 of the excerpt. |
+| `marker_candidates.py` | Task 0 (b): draft stop-word candidates for a language (frequent in every pack, by rule); the reader keeps or drops each word, and `words` writes the kept ones as a `words_file`. |
+| `lid_compare.py` | IndicLID and GlotLID side by side per pack (agreement, cross-table). |
+| `heldout_check.py` | Task 0 (d2): the check on a JSONL validation set, by default Team 5's heldout_v1 (Indic FineWeb-2 slices). |
+| `*_marker_candidates.csv` | The ta, te, kn and ml candidates: words and document shares only. |
+
+**How to run**
+
+```bash
+PY=../romanised/.venv-lid/bin/python     # fasttext, pyarrow (and openpyxl for the .xlsx sheets)
+$PY lang_label_check.py --out-dir <dir> run --cap1-dir <Cap1-packs> --work-dir <work dir> [--packs <list>]
+$PY reading_sheets.py --cap1-dir <Cap1-packs> --work-dir <work dir> --out-dir <private folder> --langs hi,bn,...
+$PY lang_label_check.py --out-dir <dir> purity --work-dir <work dir>
+$PY heldout_check.py                      # Team 5's heldout_v1 (d2)
+$PY marker_candidates.py candidates --lang ta --cap1-dir <Cap1-packs>
+$PY -m unittest test_lang_label_check test_lid2 test_task0 test_marker_vote_group_total
+```
+
+The run on all 22 packs (345,890 documents, both models) takes about 15 minutes on four processes.
+
+### 8.1 Purity (tools only, 30 Nov)
+
+`$PY lang_label_check.py purity --work-dir <work dir>` -> `lang_label_purity.csv` (per pack and part, then per
+language). Each document gets one class, so the five add up to `docs`:
+
+- `short`: under `min_letters` letters of the pack's script; `other_script`: under half its letters are;
+- `both_say_pack`: IndicLID and GlotLID both say the pack's language;
+- `both_say_other`: both name the same other language (candidates only: the full mislabelled rule also needs the
+  marker words, `mislabelled_full_rule`, or a reader);
+- `models_split`: anything else.
+
+Not a class: `latin_heavy`, at least `sheets.latin_heavy_share` (0.25) of the letters are Latin (English-heavy or
+romanised candidates; the readers set this line). `clean` = `both_say_pack` and not `latin_heavy`; `clean_pct` is
+over all documents. These are the tools' numbers; the reading sheets (#1060) check them.
+
+By language, Part_1 and Heldout together (345,890 documents; 336,886 clean,
+97.40%):
+
+| lang | docs | short | other_script | both_say_other | models_split | both_say_pack | latin_heavy | clean | clean_pct |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| hi | 158,362 | 3,133 | 136 | 47 | 1,718 | 153,328 | 1,136 | 152,346 | 96.20 |
+| mr | 23,854 | 3 | 18 | 1 | 18 | 23,814 | 258 | 23,578 | 98.84 |
+| sa | 5,963 | 0 | 18 | 0 | 0 | 5,945 | 375 | 5,588 | 93.71 |
+| bn | 21,747 | 2 | 45 | 1 | 7 | 21,692 | 243 | 21,494 | 98.84 |
+| gu | 23,357 | 0 | 126 | 0 | 0 | 23,231 | 343 | 23,003 | 98.48 |
+| kn | 21,800 | 112 | 37 | 0 | 30 | 21,621 | 315 | 21,387 | 98.11 |
+| ml | 19,161 | 0 | 66 | 0 | 0 | 19,095 | 327 | 18,834 | 98.29 |
+| or | 34,012 | 0 | 91 | 0 | 0 | 33,921 | 468 | 33,537 | 98.60 |
+| ta | 18,057 | 45 | 45 | 0 | 2 | 17,965 | 191 | 17,824 | 98.71 |
+| te | 19,577 | 23 | 35 | 0 | 0 | 19,519 | 259 | 19,295 | 98.56 |
+
+By pack:
+
+| pack | docs | short | other_script | both_say_other | models_split | both_say_pack | latin_heavy | clean | clean_pct |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `ind-hi-fw2` | 14,393 | 0 | 80 | 1 | 9 | 14,303 | 464 | 13,919 | 96.71 |
+| `ind-hi-hplt` | 8,840 | 0 | 19 | 0 | 1 | 8,820 | 285 | 8,554 | 96.76 |
+| `ind-hi-indiccorp` | 111,930 | 2,881 | 11 | 8 | 1,492 | 107,538 | 110 | 107,446 | 95.99 |
+| `ind-hi-sangraha-s` | 8,368 | 251 | 4 | 21 | 167 | 7,925 | 22 | 7,917 | 94.61 |
+| `ind-hi-sangraha-v` | 14,831 | 1 | 22 | 17 | 49 | 14,742 | 255 | 14,510 | 97.84 |
+| `ind-mr-fw2` | 11,555 | 0 | 13 | 0 | 3 | 11,539 | 147 | 11,405 | 98.70 |
+| `ind-mr-sangraha-v` | 12,299 | 3 | 5 | 1 | 15 | 12,275 | 111 | 12,173 | 98.98 |
+| `ind-sa-fw2` | 5,963 | 0 | 18 | 0 | 0 | 5,945 | 375 | 5,588 | 93.71 |
+| `ind-bn-fw2` | 11,317 | 0 | 38 | 0 | 0 | 11,279 | 99 | 11,217 | 99.12 |
+| `ind-bn-sangraha-v` | 10,430 | 2 | 7 | 1 | 7 | 10,413 | 144 | 10,277 | 98.53 |
+| `ind-gu-fw2` | 23,357 | 0 | 126 | 0 | 0 | 23,231 | 343 | 23,003 | 98.48 |
+| `ind-kn-fw2` | 7,916 | 0 | 32 | 0 | 1 | 7,883 | 134 | 7,780 | 98.28 |
+| `ind-kn-sangraha-s` | 5,244 | 72 | 0 | 0 | 28 | 5,144 | 6 | 5,143 | 98.07 |
+| `ind-kn-sangraha-v` | 8,640 | 40 | 5 | 0 | 1 | 8,594 | 175 | 8,464 | 97.96 |
+| `ind-ml-fw2` | 19,161 | 0 | 66 | 0 | 0 | 19,095 | 327 | 18,834 | 98.29 |
+| `ind-or-fw2` | 34,012 | 0 | 91 | 0 | 0 | 33,921 | 468 | 33,537 | 98.60 |
+| `ind-ta-fw2` | 6,824 | 0 | 27 | 0 | 0 | 6,797 | 95 | 6,726 | 98.56 |
+| `ind-ta-sangraha-s` | 4,372 | 43 | 0 | 0 | 2 | 4,327 | 8 | 4,325 | 98.92 |
+| `ind-ta-sangraha-v` | 6,861 | 2 | 18 | 0 | 0 | 6,841 | 88 | 6,773 | 98.72 |
+| `ind-te-fw2` | 6,056 | 0 | 29 | 0 | 0 | 6,027 | 156 | 5,898 | 97.39 |
+| `ind-te-sangraha-s` | 4,829 | 21 | 0 | 0 | 0 | 4,808 | 2 | 4,806 | 99.52 |
+| `ind-te-sangraha-v` | 8,692 | 2 | 6 | 0 | 0 | 8,684 | 101 | 8,591 | 98.84 |
+
+`both_say_other` is 49: the 47 named in the 30 Nov post (40 Sanskrit, 6 Marathi, 1 Assamese) plus 2 where both
+models give a label outside the check's languages (one Dogri, one Kashmiri, both in hi packs). Their IDs and both
+models' labels are in `lang_label_both_say_other_ids.csv` (no text). Their verdicts: 29 `short_disagree` (too few
+letters to trust a disagreement), 19 `uncertain` (the marker words do not back the models) and 1 `mislabelled`. The
+other 2 `mislabelled` documents (bn-sangraha-v) are Sanskrit in Bengali script by the as / sa_Beng marker group:
+IndicLID says Assamese, the marker words Sanskrit, GlotLID Bengali. Readers decide them. Heldout alone:
+`level` = lang, `part` = Heldout in the CSV (3,346 documents).
+
+### 8.2 Validation sets (d2)
+
+**Team 5's `heldout_v1`** (`teams/05-architecture/heldout_v1/data/heldout_v1.jsonl`, sha256 `21c6e4b2…12bb`, as in
+its manifest). `heldout_check.py` judges the 356 documents of its 11 FineWeb-2 test slices (`fw2-<lang>-test-NNN`)
+against the slice's language, with both models; the 703 English, maths, science and code documents are skipped.
+Punjabi (Gurmukhi) was added to the check for its `pa` slice (no CAP-1 pack is Punjabi).
+-> `heldout_v1_lang.csv` (one row per document: IDs, codes and shares only) and `heldout_v1_purity.csv`.
+
+| slice | docs | other_script | both_say_other | models_split | both_say_pack | latin_heavy | clean_pct |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| as | 20 | 0 | 0 | 0 | 20 | 0 | 100.00 |
+| bn | 27 | 0 | 0 | 0 | 27 | 1 | 96.30 |
+| gu | 31 | 0 | 0 | 0 | 31 | 0 | 100.00 |
+| hi | 34 | 1 | 0 | 0 | 33 | 1 | 97.06 |
+| kn | 38 | 0 | 0 | 0 | 38 | 2 | 94.74 |
+| ml | 30 | 1 | 0 | 0 | 29 | 1 | 96.67 |
+| mr | 38 | 0 | 0 | 0 | 38 | 0 | 100.00 |
+| or | 53 | 0 | 0 | 0 | 53 | 0 | 100.00 |
+| pa | 27 | 1 | 0 | 0 | 26 | 1 | 96.30 |
+| ta | 37 | 0 | 0 | 0 | 37 | 0 | 100.00 |
+| te | 21 | 0 | 0 | 0 | 21 | 0 | 100.00 |
+| all | 356 | 3 | 0 | 0 | 353 | 6 | 98.31 |
+
+Every judged document (353 of 356) is in its slice's language by both models; no slice has a document that both
+models call another language, and none is split. The 3 `other_script` documents (hi, ml, pa) are more than half
+Latin letters, and with 3 more Latin-heavy ones (1 bn, 2 kn) they are the 6 under `clean`: 350 of 356 (98.31%).
+
+**Our packs' Heldout parts** (the input of Data A's validation shards) are the `part` = Heldout rows of
+`lang_label_purity.csv`: 3,249 of 3,346 clean (97.10%), against 97.40% for Part_1; 0 documents that both models
+call another language (Part_1: 49); Latin-heavy 1.29% (Part_1: 1.13%); short 37 (Part_1: 3,281). Train and
+validation show the same picture, with no fault only in one of them. Data A's shards themselves are checked when
+their paths are out; Team 9's sets (#929) after that.

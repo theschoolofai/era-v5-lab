@@ -5,6 +5,12 @@ dedup policy, source restrictions and licence provenance. Scope confirmed by TSA
 `<raw>/<train|heldout>/<pack_id>/part-<number>.parquet` layout. Sample-v0's 86 parts
 are a reference, not the production part count.
 
+TSAI's 28 Nov ruling on #952 requires **train and validation shards in the same
+job**, from the same final data state: `stages.shards.split: all` and
+`validation_fraction: 1.0`. Raw `heldout/` parts become `validation` shards;
+G9 chooses its evaluation slice later. Merge #952 before this job-owner update
+and production execution. The current scope hash includes this split policy.
+
 Use the recorded subsets: MegaMath is `megamath-web`; code retains per-file
 licensing and attribution; notebook, Stack Exchange and Nemotron configs must
 match `subset_requirements`. Other pack IDs are rejected.
@@ -44,13 +50,13 @@ It writes metadata for exactly the selected packs and selects
 `minhash_overlap.py` with `minhash_overlap_partial.json`. Full-scope preparation
 also selects MinHash, with `minhash_overlap.json`. The existing inventory gates
 continue to require exactly the selected parts through ledger and sharding.
-H3 stays report-only with its existing measurement scope.
+H3 keeps its existing measurement scope; it removes only hi–en matches (below).
 
 The output folder must be new. The builder reads all staged Parquets, checks the
 allowlist, schema columns and file identities, and publishes:
 
 - `input_manifest.json`: actual paths, raw rows/bytes/SHA256, source metadata and
-  the approved-scope hash.
+  the approved-scope hash and split policy.
 - `expected_inventory.json`: all parts with raw SHA256/rows and expected status,
   bound to the exact input manifest's SHA256.
 
@@ -58,6 +64,16 @@ These files are generated before cleaning. The builder cannot verify upstream
 subset identity or discover files omitted from the fetch; check those against the
 source catalog. The clean preflight validates row values and per-part doc_id
 uniqueness.
+
+**Regenerate old bundles.** The updated scope invalidates manifests generated
+under the previous train-only shard policy. Use a new bundle folder, rerun
+`build_inventory.py` and `prepare_run.py` (with a new `--run-id` if the example's
+output folders already exist), and use the newly generated manifest,
+inventory and all three run configs together. Preparation rejects a mismatched
+scope/split policy or inventory expecting heldout `not_sharded`. Keep old logs
+and manifests as historical evidence; do not edit their hashes or provenance.
+Regenerate clean outputs and sizing under the current manifest and cleaner pin
+before adoption, as specified in the job request.
 
 After TSAI stages the pinned offline LaBSE model, use the shard metadata in `approved_inputs.json` (accepted lanes plus licence
 provenance) to generate the pinned run config without hand-copying hashes or part counts:
@@ -87,29 +103,42 @@ and H3 requirements agree on NumPy 2.4.3 and PyArrow 23.0.1.
 | `stages.clean.expected_parts` | Actual generated train/heldout counts |
 | `stages.shards.packs` | All allowed IDs, or omit to select all |
 | `stages.shards.dataset_version` | `corpus-v1` (fixed by `prepare_run.py`; independent of `--run-id`) |
+| `stages.shards.split` | `all`: train and validation in one job |
+| `stages.shards.validation_fraction` | `1.0`: every eligible held-out document |
+| `stages.shards.validation_seed` | `20261101` (recorded; fraction 1.0 does not sample) |
 | `stages.reconcile` | Enabled |
 | `stages.f2.workers` | Selected with `--f2-workers` |
 | `stages.shards.pack_table` | Generated `out/first-training-inputs/pack_metadata.json` |
 
 Process both splits through clean, overlap, dedup/apply, F2 and the raw ledger.
 For H3, add `"h3": {"mode": "run", "settings":
-"teams/01-data-a/jobs/2026-11-19-first-training/h3.json"}` to `stages`.
+"teams/01-data-a/jobs/2026-11-19-first-training/h3.json", "remove": {"hi-en": true}}`
+to `stages`, as `prepare_run.py` writes it.
 The runner runs H3 after overlap on the same cleaned parts, verifies its completed
-summary and match-file hash, then supplies that match file to dedup. Dedup uses
-`remove: false`: H3 reports translation matches but does not remove documents.
+summary and match-file hash, then supplies that match file to dedup with
+`stages.h3.remove`. `prepare_run.py` sets it to `{"hi-en": true}` (TSAI, 27 Nov):
+a hi–en train document matched directly to a held-out document is removed (rule
+H3, priority rule 0); sa–en and sa–hi stay report-only until E5d sets the
+Sanskrit thresholds, and Odia stays report-only. The runner fails the run if
+dedup recorded another setting.
 The job requests a CUDA host; H3 retains the rehearsed `device: auto`, fp16 on
 CUDA, and default sentence threshold 0.7 for every pair. E5c's provisional
-Sanskrit 0.55 threshold is deferred to a separate measurement. Removal stays
-disabled until the separate validation gates pass.
+Sanskrit 0.55 threshold is deferred to a separate measurement.
 Stage the offline LaBSE model at the `model_path` in `h3.json` and install
 `dedup/requirements_h3.txt` in the job environment. This setting currently
 measures the Sanskrit, Hindi and English packs named in `h3.json`; expand the
 pack/language-pair scope only after reviewing thresholds and compute cost.
 Dedup protects heldout rows; F2 may remove fingerprint matches from either split.
-The existing shard runner receives the complete `final/` root, writes train only,
-and records heldout as `not_sharded`. The inventory permits `written`, `empty` or `all_left_out` for train
-and `not_sharded` for heldout. Use a pack table with lane and licence metadata for
-all allowed packs.
+The shard runner receives the complete `final/` root and writes train and
+validation shards together. Inventory part names retain `train/` or `heldout/`;
+heldout shard IDs/manifests use `validation`. Both input splits must end as
+`written`, `empty` (no final rows) or `all_left_out` (all final rows excluded for
+recorded writer reasons). Reconciliation must account for each final document;
+`not_sharded`, failed or skipped parts are not accepted. Fraction 1.0 permits
+no `not_in_slice` exclusions. Use a pack table with lane and licence metadata
+for all selected packs. G9's bits-per-byte denominator is `n_raw_bytes` in
+`docs.parquet` (stored, cleaned text before tokenizer normalization); `n_bytes`
+counts normalized text. The separate B4 leak check and D4 mixing remain follow-ups.
 
 The clean settings retain Parquets and enable five audit samples per pack/rule.
 `clean/rule_examples.csv` contains IDs, actions and character counts; per-part
@@ -120,3 +149,9 @@ sidecars live in `clean/audit/`. See the job request for the return contract.
 ```bash
 python -m pytest -q teams/01-data-a/jobs/2026-11-19-first-training/tests
 ```
+
+The synthetic train/validation integration test requires #952; it skips with an
+explicit dependency reason on a checkout without validation-shard support.
+Run it after rebasing onto merged #952 before production. It uses adopted
+synthetic upstream stages, the existing fake F2, and the real raw ledger,
+shard writer/verifier and reconciliation with the generated job shard settings.

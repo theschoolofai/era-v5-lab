@@ -1,0 +1,170 @@
+{
+ "b4": {
+  "leak_summary_sha256": "89fcab01b75e000b9c6abdcf3ebba26f83782df92444ca1d4b76a0e129e412b6",
+  "train_shard_list_sha256": "e38ac6e3d0566f783e22c83014940f5e72da6d3fa6c6ddfc088ad4a6c3108644",
+  "validation_shard_list_sha256": "755d252a57e1118a6d596f1e2d44f46fbbd49ac0dc71444608923b78ba379f61",
+  "checks": {
+   "leak_check_passed": true,
+   "zero_leaking_pairs": true,
+   "train_hash_is_the_folder's": true,
+   "validation_hash_is_the_folder's": true
+  }
+ },
+ "a": {
+  "weights_file": {
+   "name": "weights_a.yaml",
+   "sha256": "65276204f14d610da999bee3ae3ff0facdffcd84e80ff62c5c32f176f91a115d"
+  },
+  "manifest": "e38ac6e3d0566f783e22c83014940f5e72da6d3fa6c6ddfc088ad4a6c3108644",
+  "config_sha256": "66ccf2b2039d2f325a2711990b7a936b9ebff587953363b50c19f3827361dd30",
+  "shape": [
+   {
+    "from_batch": 0,
+    "seq_len": 4096,
+    "rows": 32
+   }
+  ],
+  "batches": 15,
+  "real_tokens": 1959082,
+  "lanes": {
+   "code": {
+    "weight": 0.2,
+    "realized": 0.20095
+   },
+   "code-adjacent": {
+    "weight": 0.05,
+    "realized": 0.05057
+   },
+   "english": {
+    "weight": 0.4,
+    "realized": 0.39824
+   },
+   "indic": {
+    "weight": 0.08,
+    "realized": 0.08
+   },
+   "math": {
+    "weight": 0.12,
+    "realized": 0.12051
+   },
+   "science": {
+    "weight": 0.15,
+    "realized": 0.14974
+   }
+  },
+  "indic_share_per_batch": {
+   "min": 0.07969,
+   "max": 0.08032
+  },
+  "total_batches_100000": "refused: total_batches=100000 exceeds the caps (batch 19: source mlfoundations/dclm-baseline-1.0-parquet at 3 passes (pack en-dclm))",
+  "same": [
+   "PASS two separate runs give the same 15 batches",
+   "PASS random access gives the same batches as reading in order",
+   "PASS 2 ranks together give the same batches",
+   "PASS 4 ranks together give the same batches",
+   "PASS resume at batch 7 continues with the same batches"
+  ],
+  "copy_of_weights_file": {
+   "sha256": "7a7e02761bcfa6402db0e3e816959ab1bea436aa22e8f2aa18988b7986c9bc1e",
+   "config_sha256": "66ccf2b2039d2f325a2711990b7a936b9ebff587953363b50c19f3827361dd30"
+  },
+  "checks": {
+   "manifest_is_the_train_hash": true,
+   "every_train_shard_read": true,
+   "no_validation_shard_read": true,
+   "nothing_left_out": true,
+   "lanes_within_0.005": true,
+   "indic_within_0.0025_in_every_batch": true,
+   "past_the_caps_refused": true,
+   "deterministic_same": true,
+   "config_sha256_without_paths_or_file_bytes": true
+  }
+ },
+ "b": {
+  "weights_file": {
+   "name": "weights_b.yaml",
+   "sha256": "8ca55ddd2214efc3c129e4fddf06c81e5ed250fe7475dabc2865605e95a6d6eb"
+  },
+  "manifest": "e38ac6e3d0566f783e22c83014940f5e72da6d3fa6c6ddfc088ad4a6c3108644",
+  "config_sha256": "12b91886e87739bd3305fe8b7e5bf192b3f61c396adf85d8d2acd055d2424b78",
+  "shape": [
+   {
+    "from_batch": 0,
+    "seq_len": 4096,
+    "rows": 32
+   }
+  ],
+  "batches": 15,
+  "real_tokens": 1958459,
+  "lanes": {
+   "code": {
+    "weight": 0.3,
+    "realized": 0.29894
+   },
+   "code-adjacent": {
+    "weight": 0.05,
+    "realized": 0.05059
+   },
+   "english": {
+    "weight": 0.25,
+    "realized": 0.24907
+   },
+   "indic": {
+    "weight": 0.08,
+    "realized": 0.08
+   },
+   "math": {
+    "weight": 0.12,
+    "realized": 0.12043
+   },
+   "science": {
+    "weight": 0.2,
+    "realized": 0.20098
+   }
+  },
+  "indic_share_per_batch": {
+   "min": 0.07962,
+   "max": 0.08039
+  },
+  "total_batches_100000": "refused: total_batches=100000 exceeds the caps (batch 31: source mlfoundations/dclm-baseline-1.0-parquet at 3 passes (pack en-dclm))",
+  "same": [
+   "PASS two separate runs give the same 15 batches",
+   "PASS random access gives the same batches as reading in order",
+   "PASS 2 ranks together give the same batches",
+   "PASS 4 ranks together give the same batches",
+   "PASS resume at batch 7 continues with the same batches"
+  ],
+  "copy_of_weights_file": {
+   "sha256": "0b84e29b9a6f5cc4e85ed09925811ae770119819f622267c2414c1c9a8c8b69b",
+   "config_sha256": "12b91886e87739bd3305fe8b7e5bf192b3f61c396adf85d8d2acd055d2424b78"
+  },
+  "checks": {
+   "manifest_is_the_train_hash": true,
+   "every_train_shard_read": true,
+   "no_validation_shard_read": true,
+   "nothing_left_out": true,
+   "lanes_within_0.005": true,
+   "indic_within_0.0025_in_every_batch": true,
+   "past_the_caps_refused": true,
+   "deterministic_same": true,
+   "config_sha256_without_paths_or_file_bytes": true
+  }
+ },
+ "resume": {
+  "state_of": "a",
+  "loaded_by": "b",
+  "result": "refused: the saved run's config differs from this loader's: the per-pack shares (weights file, split CSV or packs read) changed",
+  "checks": {
+   "resume_on_another_mix_refused": true
+  }
+ },
+ "shards": {
+  "files_sha256_before": "3cd571b1e908a379afc8667485f8ffd1bf0358b01bcd4e302e5df16773142c00",
+  "files_sha256_after": "3cd571b1e908a379afc8667485f8ffd1bf0358b01bcd4e302e5df16773142c00",
+  "checks": {
+   "shards_byte_identical": true
+  }
+ },
+ "passed": true,
+ "failed": []
+}

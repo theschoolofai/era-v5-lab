@@ -17,6 +17,18 @@ Verdict (the limits are arguments, the defaults are the ones in eval_v1.md):
 The limits only set the verdict line. Every number is printed, and a result within `--at-limit-margin` (0.01) of
 its limit, on either side, is marked "at the limit": the verdict there is a coin flip, read the numbers.
 
+Per slice (checklist rule S6). The pooled bits per byte weighs each slice by its bytes, and Indic holds most of the bytes of
+held-out v1, so an Indic gain can cancel an English or code loss in `bpb_all` (E9 2x2: en, sci and math moved one way,
+code and 10 of 11 Indic slices the other). When both reports carry `forgetting.slices` (G5 slice name -> bits per byte,
+as `capstone/forget_bpb_kept.py` and `bench/evaluate.py` write it), the result gains a `per_slice` block: every shared
+slice's before, after and delta, `non_indic_mean_bpb` (en, code, math, sci) and `indic_mean_bpb` (the 11 Indic slices),
+each the unweighted mean of its slice values as G5 `scoring.group_metrics` takes the Indic mean, and the worst slice and
+group. Without the two limits below this is report only and the verdict and exit code are unchanged.
+  a slice         up by more than `--max-slice-bpb-rise` (off by default)                 -> forgetting
+  a group mean    (non-Indic, Indic) up by more than `--max-group-bpb-rise` (off by default) -> forgetting
+With either limit set, both reports must hold the same usable slices: a slice missing or non-numeric on one side is
+refused (exit 2), since dropping a slice could hide its rise.
+
 If a report's `eval_mini` block names the dtype it ran in (`"dtype": "float32"` or `"bfloat16"`, as `evaluate.py --eval-mini` writes it
 and as Team 9's rows record it), it must equal that report's `compute_dtype`: benchmark rows and bits per byte have to be scored the same way.
 """
@@ -34,6 +46,13 @@ TASKS = ("arc_challenge", "hellaswag")
 
 
 MARK = " (at the limit)"
+
+# G5 held-out v1 slice names: teams/05-architecture/harness/week2/scoring.py (INDIC, and the names source_slices
+# accepts). test_forgetting.py checks these against that file, so a rename there fails here.
+NON_INDIC = ("en", "code", "math", "sci")
+INDIC = ("hi", "bn", "ta", "te", "kn", "ml", "mr", "gu", "pa", "or", "as")
+GROUPS = (("non_indic_mean_bpb", NON_INDIC), ("indic_mean_bpb", INDIC))
+_ORDER = {n: i for i, n in enumerate(NON_INDIC + INDIC)}
 
 
 class ReportError(ValueError):
@@ -83,6 +102,96 @@ def _groups(f: dict) -> dict[str, float]:
         if _num(v):
             out[str(name)] = float(v)
     return out
+
+
+def _slices(f: dict, label: str, strict: bool) -> tuple[dict[str, float], list[str]]:
+    """Slice name -> bits per byte from `forgetting.slices` (numbers, or dicts holding one under 'bpb').
+
+    Returns the usable slices and the names that were skipped (not a finite number >= 0). When `strict` (a per-slice
+    limit is set) a skipped slice is refused instead, so a gate never passes by dropping it.
+    """
+    raw = f.get("slices")
+    if raw is None:
+        return {}, []
+    if not isinstance(raw, dict):
+        if strict:
+            raise ReportError(f"{label}: forgetting.slices is not an object")
+        return {}, ["(slices is not an object)"]
+    out: dict[str, float] = {}
+    bad: list[str] = []
+    for name, v in raw.items():
+        if isinstance(v, dict):
+            v = v.get("bpb")
+        if _num(v) and v >= 0:
+            out[str(name)] = float(v)
+        else:
+            bad.append(str(name))
+    if bad and strict:
+        raise ReportError(f"{label}: forgetting.slices has no usable bits per byte for {', '.join(sorted(bad))}")
+    return out, sorted(bad)
+
+
+def _per_slice(fb: dict, fa: dict, max_slice_bpb_rise: float | None, max_group_bpb_rise: float | None,
+               at_limit_margin: float) -> dict | None:
+    """Per-slice deltas, the non-Indic and Indic means, the worst of each, and the opt-in gate (rule S6).
+
+    None when neither report has slices and no per-slice limit is set (the result is then exactly what it was before).
+    """
+    for name, lim in (("max_slice_bpb_rise", max_slice_bpb_rise), ("max_group_bpb_rise", max_group_bpb_rise)):
+        if lim is not None and not _num(lim):
+            # NaN would compare False against every delta and pass everything.
+            raise ReportError(f"{name} must be a finite number, got {lim!r}")
+    gate = max_slice_bpb_rise is not None or max_group_bpb_rise is not None
+    sb, bad_b = _slices(fb, "before", gate)
+    sa, bad_a = _slices(fa, "after", gate)
+    if not gate and not sb and not sa and not bad_b and not bad_a:
+        return None
+    if gate and not (sb and sa):
+        side = " and ".join(s for s, d in (("before", sb), ("after", sa)) if not d)
+        raise ReportError(f"a per-slice limit is set but {side} has no forgetting.slices "
+                          "(write the reports with capstone/forget_bpb_kept.py or bench/evaluate.py --metrics forget)")
+    unshared = sorted(set(sb) ^ set(sa), key=lambda n: (_ORDER.get(n, len(_ORDER)), n))
+    if gate and unshared:
+        raise ReportError(f"before and after scored different slices ({', '.join(unshared)}); "
+                          "a slice missing on one side could hide its rise")
+    names = sorted(set(sb) & set(sa), key=lambda n: (_ORDER.get(n, len(_ORDER)), n))
+    delta = {n: sa[n] - sb[n] for n in names}
+    slices = {n: {"before": sb[n], "after": sa[n], "delta": delta[n],
+                  "group": "indic" if n in INDIC else "non_indic" if n in NON_INDIC else None,
+                  "at_limit": bool(max_slice_bpb_rise is not None and _near(delta[n], max_slice_bpb_rise, at_limit_margin))}
+              for n in names}
+    groups: dict[str, dict | None] = {}
+    for key, members in GROUPS:
+        have = [n for n in names if n in members]
+        if not have:
+            groups[key] = None
+            continue
+        b = math.fsum(sb[n] for n in have) / len(have)
+        a = math.fsum(sa[n] for n in have) / len(have)
+        groups[key] = {"before": b, "after": a, "delta": a - b, "slices": have,
+                       "missing": [n for n in members if n not in have],
+                       "at_limit": bool(max_group_bpb_rise is not None and _near(a - b, max_group_bpb_rise, at_limit_margin))}
+    failures = []
+    if max_slice_bpb_rise is not None:
+        failures += [{"kind": "slice", "name": n, "delta": d, "limit": max_slice_bpb_rise}
+                     for n, d in delta.items() if d > max_slice_bpb_rise]
+    if max_group_bpb_rise is not None:
+        failures += [{"kind": "group", "name": k, "delta": g["delta"], "limit": max_group_bpb_rise}
+                     for k, g in groups.items() if g is not None and g["delta"] > max_group_bpb_rise]
+    worst_s = max(names, key=lambda n: delta[n], default=None)
+    present = [k for k, g in groups.items() if g is not None]
+    worst_g = max(present, key=lambda k: groups[k]["delta"], default=None)
+    return {
+        "slices": slices,
+        "per_slice_delta_bpb": delta,
+        **groups,
+        "worst_slice": None if worst_s is None else {"name": worst_s, "delta": delta[worst_s]},
+        "worst_group": None if worst_g is None else {"name": worst_g, "delta": groups[worst_g]["delta"]},
+        "skipped": {"before": bad_b, "after": bad_a},
+        "unshared": unshared,
+        "limits": {"max_slice_bpb_rise": max_slice_bpb_rise, "max_group_bpb_rise": max_group_bpb_rise},
+        "gate": {"set": gate, "pass": (not failures) if gate else None, "failures": failures},
+    }
 
 
 def _records(report: dict, label: str) -> dict[str, dict]:
@@ -148,7 +257,8 @@ def _near(value: float, limit: float, margin: float) -> bool:
 
 
 def compare(before: dict, after: dict, *, max_bpb_rise: float = 0.05, sigmas: float = 2.0, min_drop: float = 0.01,
-            at_limit_margin: float = 0.01) -> dict:
+            at_limit_margin: float = 0.01, max_slice_bpb_rise: float | None = None,
+            max_group_bpb_rise: float | None = None) -> dict:
     fb, fa = _forgetting(before, "before"), _forgetting(after, "after")
     if fb["heldout_sha256"] != fa["heldout_sha256"]:
         raise ReportError("before and after used different held-out files (heldout_sha256 differs)")
@@ -193,7 +303,8 @@ def compare(before: dict, after: dict, *, max_bpb_rise: float = 0.05, sigmas: fl
     forgot_bpb = delta > max_bpb_rise
     bpb_at_limit = _near(delta, max_bpb_rise, at_limit_margin)
     forgot = [t for t, r in bench.items() if r["significant_drop"]]
-    return {
+    per = _per_slice(fb, fa, max_slice_bpb_rise, max_group_bpb_rise, at_limit_margin)
+    result = {
         "bpb": {"before": fb["bpb_all"], "after": fa["bpb_all"], "delta": delta, "limit": max_bpb_rise,
                 "rose_too_much": forgot_bpb, "at_limit": bpb_at_limit, "heldout_sha256": fb["heldout_sha256"], "groups": groups},
         "benchmarks": bench,
@@ -203,6 +314,14 @@ def compare(before: dict, after: dict, *, max_bpb_rise: float = 0.05, sigmas: fl
         "reasons": ([f"held-out bits per byte rose by {delta:+.4f} (limit {max_bpb_rise})"] if forgot_bpb else [])
         + [f"{t} fell by {-bench[t]['delta']:.4f} (more than {sigmas} x stderr {bench[t]['stderr_combined']:.4f})" for t in forgot],
     }
+    if per is not None:
+        result["per_slice"] = per
+        fails = per["gate"]["failures"]
+        if fails:
+            result["forgetting"] = True
+            result["reasons"] += [f"{x['kind']} {x['name']} bits per byte rose by {x['delta']:+.4f} "
+                                  f"(per-{x['kind']} limit {x['limit']})" for x in fails]
+    return result
 
 
 def render_markdown(result: dict) -> str:
@@ -213,16 +332,52 @@ def render_markdown(result: dict) -> str:
     ]
     for g, r in b["groups"].items():
         lines.append(f"| bits per byte, group {g} | {r['before']:.4f} | {r['after']:.4f} | {r['delta']:+.4f} |")
+    per = result.get("per_slice")
+    if per is not None:
+        for key, label in (("non_indic_mean_bpb", "non-Indic mean"), ("indic_mean_bpb", "Indic mean")):
+            r = per[key]
+            if r is not None:
+                lines.append(f"| bits per byte, {label} ({len(r['slices'])} slices) | {r['before']:.4f} | {r['after']:.4f} "
+                             f"| {r['delta']:+.4f}{MARK if r['at_limit'] else ''} |")
+        for n, r in per["slices"].items():
+            lines.append(f"| bits per byte, slice {n} | {r['before']:.4f} | {r['after']:.4f} | {r['delta']:+.4f}"
+                         f"{MARK if r['at_limit'] else ''} |")
     for t, r in result["benchmarks"].items():
         se = "no stderr" if r["no_stderr"] else f"stderr {r['stderr_combined']:.4f}"
         lines.append(f"| {t} {r['metric']} (n={r['n_items']}) | {r['before']:.4f} | {r['after']:.4f} | {r['delta']:+.4f} ({se}){MARK if r['at_limit'] else ''} |")
     verdict = "FORGETTING: " + "; ".join(result["reasons"]) if result["forgetting"] else "No forgetting beyond the limits."
     lim = result["limits"]
     near = [n for n, v in [("bits per byte", b["at_limit"])] + [(t, r["at_limit"]) for t, r in result["benchmarks"].items()] if v]
+    if per is not None:
+        near += [f"slice {n}" for n, r in per["slices"].items() if r["at_limit"]]
+        near += [k for k in ("non_indic_mean_bpb", "indic_mean_bpb") if per[k] is not None and per[k]["at_limit"]]
     lines += ["", f"Verdict: {verdict}",
               f"Limits: bits per byte may rise by at most {lim['max_bpb_rise']}; a benchmark may fall by at most "
               f"{lim['sigmas']} x its combined stderr (and {lim['min_drop']} absolute).",
               f"Held-out file sha256: {b['heldout_sha256']}"]
+    if per is not None:
+        pl = per["limits"]
+        if per["gate"]["set"]:
+            on = [f"{w} may rise by at most {pl[k]}" for w, k in (("a slice", "max_slice_bpb_rise"),
+                                                                    ("a group mean", "max_group_bpb_rise")) if pl[k] is not None]
+            lines.append(f"Per-slice gate: {'pass' if per['gate']['pass'] else 'FAIL'} ({'; '.join(on)}).")
+        else:
+            lines.append("Per-slice gate: off, report only (set --max-slice-bpb-rise and/or --max-group-bpb-rise to gate).")
+        ws, wg = per["worst_slice"], per["worst_group"]
+        if ws is not None:
+            lines.append(f"Worst slice: {ws['name']} {ws['delta']:+.4f}. Worst group: {wg['name']} {wg['delta']:+.4f}."
+                         if wg is not None else f"Worst slice: {ws['name']} {ws['delta']:+.4f}.")
+        for key in ("non_indic_mean_bpb", "indic_mean_bpb"):
+            r = per[key]
+            if r is None:
+                lines.append(f"Note: no {key} (no slice of that group in both reports).")
+            elif r["missing"]:
+                lines.append(f"Note: {key} is the mean of {len(r['slices'])} slices; missing: {', '.join(r['missing'])}.")
+        for side in ("before", "after"):
+            if per["skipped"][side]:
+                lines.append(f"Note: {side} slices skipped (no usable bits per byte): {', '.join(per['skipped'][side])}.")
+        if per["unshared"]:
+            lines.append(f"Note: slices in only one report, not compared: {', '.join(per['unshared'])}.")
     if near:
         lines.append(f"At the limit (within {lim['at_limit_margin']} of it, either side; the verdict is a close call, read the numbers): "
                      + ", ".join(near) + ".")
@@ -242,12 +397,17 @@ def main(argv=None) -> int:
     ap.add_argument("--min-drop", type=float, default=0.01)
     ap.add_argument("--at-limit-margin", type=float, default=0.01,
                     help="mark a result within this distance of its limit as 'at the limit' (verdict unchanged)")
+    ap.add_argument("--max-slice-bpb-rise", type=float, default=None,
+                    help="forgetting if any held-out slice's bits per byte rises by more than this (default: off, report only)")
+    ap.add_argument("--max-group-bpb-rise", type=float, default=None,
+                    help="forgetting if the non-Indic or the Indic mean bits per byte rises by more than this (default: off)")
     args = ap.parse_args(argv)
     try:
         before = merge_reports(*[load_report(p) for p in args.before])
         after = merge_reports(*[load_report(p) for p in args.after])
         result = compare(before, after, max_bpb_rise=args.max_bpb_rise, sigmas=args.sigmas, min_drop=args.min_drop,
-                         at_limit_margin=args.at_limit_margin)
+                         at_limit_margin=args.at_limit_margin, max_slice_bpb_rise=args.max_slice_bpb_rise,
+                         max_group_bpb_rise=args.max_group_bpb_rise)
     except ReportError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

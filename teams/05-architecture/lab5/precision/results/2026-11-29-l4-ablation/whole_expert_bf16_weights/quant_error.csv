@@ -1,0 +1,7 @@
+M,d,h,recipe,act_scale,weight_scale,outlier_channels,outlier_scale,rel_error_Y,kind,design,seed
+512,3072,768,tensorwise,tensor,tensor,6,50.0,0.0372091680765152,simulated,A1,1234
+512,3072,768,rowwise,row,row,6,50.0,0.03333694860339165,simulated,A1,1234
+512,3072,768,blockwise_1x128_128x128,tile,block,6,50.0,0.028495924547314644,simulated,A1,1234
+512,7168,2048,tensorwise,tensor,tensor,14,50.0,0.03751736879348755,simulated,dsv3,1234
+512,7168,2048,rowwise,row,row,14,50.0,0.0350073017179966,simulated,dsv3,1234
+512,7168,2048,blockwise_1x128_128x128,tile,block,14,50.0,0.029070135205984116,simulated,dsv3,1234

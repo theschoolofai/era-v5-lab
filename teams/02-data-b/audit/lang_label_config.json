@@ -7,6 +7,13 @@
     "repeated paragraphs count once (in lang_id.py)",
     "sa_Beng (Sanskrit in Bengali script) added; IndicLID has no class for it and calls it Assamese, so Assamese and sa_Beng form one marker group (both write the letter ra U+09F0)"
   ],
+  "_v3_changes": [
+    "Sanskrit markers extended from grammar tables (#675): markers.sa.words_file is built by sa_marker_build.py from the paradigms in sa_paradigms.py, dropping forms found in Hindi or Marathi text; the 21 words above are unchanged"
+  ],
+  "_v4_changes": [
+    "sandhi spellings (-aḥ as -o, final t as d, sa/esha as sa/esha before a consonant), enclitics, a few common forms, and a hand KEEP list in sa_marker_build.py (review on #842); no count changes in the CAP-1 run",
+    "the r-stem indeclinables punah and antah take -r, not -o, before a voiced sound (punar, antar; review on #855)"
+  ],
   "packs": {
     "ind-hi-fw2": "hi",
     "ind-hi-hplt": "hi",
@@ -17,8 +24,21 @@
     "ind-mr-sangraha-v": "mr",
     "ind-sa-fw2": "sa",
     "ind-bn-fw2": "bn",
-    "ind-bn-sangraha-v": "bn"
+    "ind-bn-sangraha-v": "bn",
+    "ind-gu-fw2": "gu",
+    "ind-kn-fw2": "kn",
+    "ind-kn-sangraha-s": "kn",
+    "ind-kn-sangraha-v": "kn",
+    "ind-ml-fw2": "ml",
+    "ind-or-fw2": "or",
+    "ind-ta-fw2": "ta",
+    "ind-ta-sangraha-s": "ta",
+    "ind-ta-sangraha-v": "ta",
+    "ind-te-fw2": "te",
+    "ind-te-sangraha-s": "te",
+    "ind-te-sangraha-v": "te"
   },
+  "_packs_note": "Lab 5 task 0 (28 Nov): every Indic pack of CAP-1, not only the script-sharing ones. gu, kn, ml, or, ta and te have no other language of their script in the check, so their verdict is agree unless a model names another label; their purity questions are English-heavy (latin_share), other script and mixed text.",
   "lang_script": {
     "hi": "Devanagari",
     "mr": "Devanagari",
@@ -27,7 +47,14 @@
     "kok": "Devanagari",
     "bn": "Bengali",
     "as": "Bengali",
-    "sa_Beng": "Bengali"
+    "sa_Beng": "Bengali",
+    "gu": "Gujarati",
+    "or": "Oriya",
+    "ta": "Tamil",
+    "te": "Telugu",
+    "kn": "Kannada",
+    "ml": "Malayalam",
+    "pa": "Gurmukhi"
   },
   "lid_model": "../romanised/indiclid/models/indiclid-ftn/model_baseline_roman.bin",
   "_lid_model_note": "IndicLID-FTN, the native-script fastText model: its labels are hin_Deva, ben_Beng and so on. The 'roman' is AI4Bharat's own file name: their release names both fastText models model_baseline_roman.bin, and their IndicLID.py loads the one under indiclid-ftn as the native-script model and the one under indiclid-ftr as the romanised one. The folder, not the file name, says which model it is.",
@@ -39,9 +66,35 @@
     "nep_Deva": "ne",
     "kok_Deva": "kok",
     "ben_Beng": "bn",
-    "asm_Beng": "as"
+    "asm_Beng": "as",
+    "guj_Gujr": "gu",
+    "ori_Orya": "or",
+    "tam_Tamil": "ta",
+    "tel_Telu": "te",
+    "kan_Knda": "kn",
+    "mal_Mlym": "ml",
+    "pan_Guru": "pa"
   },
-  "_lid_note": "mai_Deva counts as Hindi: IndicLID-FTN labels plain Hindi as Maithili, and Hindi vs its close dialects is out of scope (lead, 16 Nov). Labels not listed (doi, brx, mni, eng, other ...) show as other:<label> and are no evidence on their own: the document is 'agree' when the marker words say the pack's language, else 'uncertain'; never 'mislabelled'.",
+  "_lid_note": "mai_Deva counts as Hindi: IndicLID-FTN labels plain Hindi as Maithili, and Hindi vs its close dialects is out of scope (lead, 16 Nov). Labels not listed (doi, brx, mni, eng, other ...) show as other:<label> and are no evidence on their own: the document is 'agree' when the marker words say the pack's language, else 'uncertain'; never 'mislabelled'. Lab 5: IndicLID-FTN's Tamil label is tam_Tamil (its own spelling), the others are <code>_<script>.",
+  "lid2_model": "../romanised/glotlid/model_v4.bin",
+  "_lid2_model_note": "Lab 5 task 0 asks for two independent language-ID tools. The second is GlotLID v4 (cis-lmu/glotlid on Hugging Face, file model_v4.bin = model.bin at revision e9592e0a, 782,808,607 bytes, sha256 3b26297652e105cb63acde0fbf5aa228161528b519331e58a7c94ea9fe58474c, Apache 2.0 plus notices). It is voted on the same paragraphs as IndicLID, the same way, and reported in the lid2_* columns. It does not change the verdict yet: the rule for combining the two models is decided after comparing them.",
+  "lid2_label_to_lang": {
+    "hin_Deva": "hi",
+    "mar_Deva": "mr",
+    "san_Deva": "sa",
+    "npi_Deva": "ne",
+    "gom_Deva": "kok",
+    "ben_Beng": "bn",
+    "asm_Beng": "as",
+    "guj_Gujr": "gu",
+    "ory_Orya": "or",
+    "tam_Taml": "ta",
+    "tel_Telu": "te",
+    "kan_Knda": "kn",
+    "mal_Mlym": "ml",
+    "pan_Guru": "pa"
+  },
+  "_lid2_note": "GlotLID's own codes: npi is Nepali, gom is Goan Konkani. Unlike the IndicLID map, mai_Deva (Maithili) is not counted as Hindi here: GlotLID separates Hindi from its neighbours (bho, mag, mai, hne, awa ...), and whether it calls plain Hindi Maithili, as IndicLID does, is one thing the comparison checks. Unlisted labels show as other:<label>. Lab 5 (Shankar, 28 Nov): Maithili, Bodo, Dogri (and ne, kok) are reported as their own rows from GlotLID; the 16 Nov rule (mai counts as Hindi) stays for IndicLID's column only. GlotLID's tcy_Knda (Tulu, Kannada script) is left unmapped, so it shows as its own row.",
   "min_letters": 20,
   "min_paragraph_letters": 20,
   "min_vote_share": 0.6,
@@ -114,6 +167,7 @@
       ]
     },
     "sa": {
+      "words_file": "sa_marker_words.txt",
       "words": [
         "अस्ति",
         "सन्ति",
@@ -187,7 +241,8 @@
         "করতে",
         "এর",
         "সঙ্গে"
-      ]
+      ],
+      "words_file": "bn_marker_words.txt"
     },
     "as": {
       "words": [
@@ -267,5 +322,84 @@
       "ঽ": "sa"
     }
   },
-  "_distinguishing_note": "Letters counted in every document and written to the sign_letters column (lang:count). They are evidence for readers, not a verdict; Bengali র and Assamese ৰ are the two forms of ra."
+  "_distinguishing_note": "Letters counted in every document and written to the sign_letters column (lang:count). They are evidence for readers, not a verdict; Bengali র and Assamese ৰ are the two forms of ra.",
+  "_v5_changes": [
+    "every Indic pack and script (gu, kn, ml, or, ta, te added)",
+    "latin_share and part (Part_1 / Heldout) per document",
+    "marker_vote: the named language must reach marker_min_hits on its own hits (#842)",
+    "bn marker words from Sourav's list (#1012, bn_marker_words.txt), on top of the 13 inline words",
+    "Gurmukhi (pa) added, for the pa slice of Team 5's heldout_v1 (d2); no CAP-1 pack is Punjabi"
+  ],
+  "sheets": {
+    "n_random": 50,
+    "n_flagged": 50,
+    "max_chars": 1500,
+    "split_vote_share": 0.6,
+    "latin_heavy_share": 0.25,
+    "language_options": {
+      "hi": [
+        "hi",
+        "mr",
+        "sa",
+        "ne",
+        "mai",
+        "bho",
+        "awa",
+        "raj",
+        "other_hindi_dialect"
+      ],
+      "mr": [
+        "mr",
+        "hi",
+        "sa",
+        "kok"
+      ],
+      "sa": [
+        "sa",
+        "hi",
+        "mr",
+        "ne",
+        "pi"
+      ],
+      "bn": [
+        "bn",
+        "as",
+        "sa",
+        "syl"
+      ],
+      "gu": [
+        "gu",
+        "hi",
+        "kutchi"
+      ],
+      "or": [
+        "or",
+        "sat",
+        "bn"
+      ],
+      "ta": [
+        "ta",
+        "sa",
+        "sou"
+      ],
+      "te": [
+        "te",
+        "sa",
+        "ur"
+      ],
+      "kn": [
+        "kn",
+        "tcy",
+        "kok",
+        "sa",
+        "kodava"
+      ],
+      "ml": [
+        "ml",
+        "sa",
+        "ta"
+      ]
+    }
+  },
+  "_sheets_note": "reading_sheets.py (task 0 c): n_random documents at random plus n_flagged flagged by rule per language; a vote share under split_vote_share is a split vote; latin_share at or over latin_heavy_share is Latin-heavy. language_options are the drop-down choices besides en, other and cant_tell (pi Pali, syl Sylheti, sou Saurashtra, tcy Tulu, sat Santali); a reader can always write another language in notes."
 }

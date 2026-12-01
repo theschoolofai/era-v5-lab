@@ -160,9 +160,9 @@ def main():
         "runtime_seconds": [rep.get("runtime_seconds") for _, rep in reports],
         "xid_visible": xid_visible, "errors": errors, "warnings": warnings, "notes": notes,
         "busbw_gbps": bw,
-        "thresholds_hint": ("ADR 0003: busbw floor = 0.9 x the median per message size. health/thresholds.yaml "
-                            "baseline_busbw_gbps holds one number per size, but the four collectives differ, so "
-                            "decide the mapping when filling it in. No code reads that key yet."),
+        "thresholds_hint": ("ADR 0003: busbw floor = 0.9 x the median per message size. Copy the medians into "
+                            "health/thresholds.yaml as baseline_busbw_gbps: {world_size: {op: {bytes: median}}}; "
+                            "health_check.py fails a collective below the floor at the same size and world size."),
     }
     with open(os.path.join(a.out, "baseline_summary.json"), "w") as f:
         json.dump(summary, f, indent=1)

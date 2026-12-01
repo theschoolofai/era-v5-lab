@@ -1,0 +1,14 @@
+{
+ "started": "2026-11-28T20:40:14",
+ "run_by": "SomaKorada07",
+ "notebook_version": "38dd373945f2",
+ "model": "Qwen/Qwen3-0.6B-Base",
+ "revision": "da87bfb608c14b7cf20ba1ce41287e8de496c0cd",
+ "packages": {
+  "torch": "2.11.0+cu126",
+  "cuda": true,
+  "transformers": "4.57.6",
+  "pyarrow": "26.0.1"
+ },
+ "finished": "2026-11-28T22:26:30"
+}

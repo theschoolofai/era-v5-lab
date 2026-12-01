@@ -27,13 +27,16 @@ NEEDS
 =====
   pip install sentence-transformers datasets pyarrow numpy
 FLORES-200 comes from the Hugging Face dataset openlanguagedata/flores_plus, which is gated: log in (`hf auth login`)
-and accept its terms on the dataset page once. Or pass --flores-dir with one file per language, <lang>.txt (one
-sentence per line, devtest order). The model (about 1.9 GB) downloads on first use. CPU is fine: about 20k sentences.
+and accept its terms on the dataset page once. It is an evaluation set, so it is downloaded into its own Hugging Face
+cache: HF_HOME must name a folder of its own, not the default cache that holds corpus downloads (eval_firewall.md,
+section 4, rule 4), or the download is refused. Or pass --flores-dir with one file per language, <lang>.txt (one
+sentence per line, devtest order), kept in that folder. The model (about 1.9 GB) downloads on first use. CPU is fine:
+about 20k sentences.
 """
 import sys
 sys.dont_write_bytecode = True
 
-import argparse, json, random, re, time
+import argparse, json, os, random, re, time
 from pathlib import Path
 
 import numpy as np
@@ -69,9 +72,21 @@ def q(xs):
             (("p05", .05), ("p25", .25), ("median", .5), ("p75", .75), ("p95", .95))} | {"mean": round(float(xs.mean()), 4)}
 
 
+def flores_cache():
+    """HF_HOME for the FLORES+ download: a folder of its own, never the default Hugging Face cache, which holds corpus
+    downloads (eval_firewall.md, section 4, rule 4; TSAI on theschoolofai/era-v5-lab#1044)."""
+    home = os.environ.get("HF_HOME", "")
+    default = (Path.home() / ".cache" / "huggingface").resolve()
+    if not home or Path(home).expanduser().resolve().is_relative_to(default):
+        sys.exit("ERROR: FLORES+ is an evaluation set: set HF_HOME to a folder of its own (not the default Hugging Face "
+                 "cache) before it is downloaded, or pass --flores-dir (README_h3_checks.md)")
+    return home
+
+
 def load_flores(lang, flores_dir):
     if flores_dir:
         return [l.rstrip("\n") for l in open(Path(flores_dir) / f"{lang}.txt", encoding="utf-8")]
+    flores_cache()
     from datasets import load_dataset
     ds = load_dataset("openlanguagedata/flores_plus", lang, split="devtest")
     col = "text" if "text" in ds.column_names else "sentence"

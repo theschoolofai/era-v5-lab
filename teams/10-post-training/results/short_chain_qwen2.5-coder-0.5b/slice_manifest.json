@@ -1,0 +1,26 @@
+{
+ "source": "databricks/databricks-dolly-15k",
+ "source_revision": "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a",
+ "licence": "CC BY-SA 3.0 (Hugging Face dataset card of databricks/databricks-dolly-15k)",
+ "template": "Qwen2.5 chat (system 'You are a helpful assistant.'), loss on the assistant reply and its <|im_end|>",
+ "seed": 1,
+ "max_tokens": 512,
+ "rows_in_source": 15011,
+ "drops": {
+  "empty_response": 0,
+  "chat_special_in_text": 0,
+  "too_long": 144,
+  "no_target": 0
+ },
+ "train_rows": 2000,
+ "eval_rows": 200,
+ "train_target_tokens": 133772,
+ "eval_target_tokens": 12664,
+ "sha256": {
+  "dolly_input": "2df9083338b4abd6bceb5635764dab5d833b393b55759dffb0959b6fcbf794ec",
+  "tokenizer": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+  "train.tok.jsonl": "b511518af90fd934dbb6b6717e4af7d29319b08b3bb6101df97800744167da28",
+  "eval.tok.jsonl": "05b04053bc9f9f3e7785d201f84c033955d74647aeebf3665528605f9986085b"
+ },
+ "note": "public stand-in for the OCR-2 slice: general instructions, no code and no Indic share"
+}

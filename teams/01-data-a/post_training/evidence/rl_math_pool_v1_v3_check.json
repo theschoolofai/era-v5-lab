@@ -1,0 +1,21 @@
+{
+ "command": "python -s <export of #909>/teams/09-evaluation/decontam/decontam_check.py <projection> --fingerprints <export of #909>/teams/09-evaluation/fingerprints/v3 --max-items 100000",
+ "decontam_check_sha256": "fd5b31e40f2c7eac946a579f61b00889b4890ae0b248b690f412f4a3fa7fa818",
+ "docs": 108638,
+ "docs_per_benchmark": {},
+ "fingerprints": {
+  "commit": "c2b8e4e77df801fdaa13664f907a1d2a07d78b9a",
+  "pr": 909,
+  "scope": "full set",
+  "set_sha256": "3f14c40a1505b1337a49bf4b4abe1e68ea4054bc43896f920931b6ce57e8da4b",
+  "version": "v3"
+ },
+ "flagged": 0,
+ "flagged_docs": [],
+ "projection": {
+  "file": "rl_math_pool_v1_text.parquet",
+  "rows": 108638,
+  "sha256": "53bc84016b7ac83efd95a75abcf3f7c620606e944c29d9ba4963ba38597d8da5"
+ },
+ "what": "supplementary check against Team 9's fingerprint set v3 (in review, #909); not the pinned F2 set"
+}

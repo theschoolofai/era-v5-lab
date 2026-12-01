@@ -1,0 +1,952 @@
+{
+ "checks": {
+  "C-A1": {
+   "status": "pass",
+   "source": "sft/<arm>/train_report.json",
+   "detail": {
+    "arms": [
+     "A2",
+     "A4",
+     "A5",
+     "A6",
+     "A7"
+    ]
+   }
+  },
+  "C-A2": {
+   "status": "pass",
+   "source": "sft/<arm>/train_report.json",
+   "detail": {
+    "A2": {
+     "first": 2.3952868282794952,
+     "last": 2.24769549369812,
+     "finite": true
+    },
+    "A4": {
+     "first": 2.349302661418915,
+     "last": 1.986432135105133,
+     "finite": true
+    },
+    "A5": {
+     "first": 2.3274723410606386,
+     "last": 1.9774946570396423,
+     "finite": true
+    },
+    "A6": {
+     "first": 2.283749657869339,
+     "last": 1.9862433433532716,
+     "finite": true
+    }
+   }
+  },
+  "C-A3": {
+   "status": "pass",
+   "source": "sft/<arm>/train_report.json",
+   "detail": {
+    "A2": true,
+    "A4": true,
+    "A5": true,
+    "A6": true,
+    "A7": true
+   }
+  },
+  "C-A4": {
+   "status": "pass",
+   "source": "sft/<arm>/train_report.json",
+   "detail": {
+    "A4": true,
+    "A5": true,
+    "A6": true,
+    "A7": true
+   }
+  },
+  "C-A5": {
+   "status": "pass",
+   "source": [
+    "sft/<arm>/restore_check.json",
+    "eval/<arm>/eval_test.json"
+   ],
+   "detail": {
+    "A2": {
+     "state_equal": true,
+     "sha256sums_ok": true,
+     "nll_bit_identical": true,
+     "file_sha_matches_eval": true
+    },
+    "A4": {
+     "state_equal": true,
+     "sha256sums_ok": true,
+     "nll_bit_identical": true,
+     "file_sha_matches_eval": true
+    },
+    "A5": {
+     "state_equal": true,
+     "sha256sums_ok": true,
+     "nll_bit_identical": true,
+     "file_sha_matches_eval": true
+    },
+    "A6": {
+     "state_equal": true,
+     "sha256sums_ok": true,
+     "nll_bit_identical": true,
+     "file_sha_matches_eval": true
+    },
+    "A7": {
+     "state_equal": true,
+     "sha256sums_ok": true,
+     "nll_bit_identical": true,
+     "file_sha_matches_eval": true
+    }
+   }
+  },
+  "C-A6": {
+   "status": "pass",
+   "source": [
+    "sft/K_<method>/train_report.json",
+    "sft/K_<method>/arm_run.json"
+   ],
+   "detail": {
+    "full": {
+     "resumed_from_step": 80,
+     "kill_step": 80,
+     "steps_once": true,
+     "verdict": {
+      "max_diff_before_kill": 0.01658344268798828,
+      "max_diff_after_kill": 0.01152944564819336,
+      "state_equal": false,
+      "kill_step": 80,
+      "verdict": "WITHIN_RUN_NOISE"
+     },
+     "twin": "A2"
+    },
+    "lora": {
+     "resumed_from_step": 80,
+     "kill_step": 80,
+     "steps_once": true,
+     "verdict": {
+      "max_diff_before_kill": 2.286212682723999,
+      "max_diff_after_kill": 0.00809025764465332,
+      "state_equal": false,
+      "kill_step": 80,
+      "verdict": "WITHIN_RUN_NOISE"
+     },
+     "twin": "A4"
+    }
+   }
+  },
+  "C-A7": {
+   "status": "pass",
+   "source": "sft/<arm>/train_report.json",
+   "detail": {
+    "A5": {
+     "bake": 0.0,
+     "deleted": 340365
+    },
+    "A6": {
+     "bake": 0.0,
+     "deleted": 2026160
+    }
+   }
+  },
+  "C-A8": {
+   "status": "pass",
+   "source": [
+    "eval/<arm>/*.json",
+    "prep/manifest.json"
+   ],
+   "detail": {
+    "eval": {
+     "A0": {
+      "test_split": "test",
+      "dev_split": "dev",
+      "test_file_is_manifest": true,
+      "dev_file_is_manifest": true
+     },
+     "A2": {
+      "test_split": "test",
+      "dev_split": "dev",
+      "test_file_is_manifest": true,
+      "dev_file_is_manifest": true
+     },
+     "A4": {
+      "test_split": "test",
+      "dev_split": "dev",
+      "test_file_is_manifest": true,
+      "dev_file_is_manifest": true
+     },
+     "A5": {
+      "test_split": "test",
+      "dev_split": "dev",
+      "test_file_is_manifest": true,
+      "dev_file_is_manifest": true
+     },
+     "A6": {
+      "test_split": "test",
+      "dev_split": "dev",
+      "test_file_is_manifest": true,
+      "dev_file_is_manifest": true
+     },
+     "A7": {
+      "test_split": "test",
+      "dev_split": "dev",
+      "test_file_is_manifest": true,
+      "dev_file_is_manifest": true
+     }
+    },
+    "train_file_is_manifest": {
+     "A2": true,
+     "A4": true,
+     "A5": true,
+     "A6": true,
+     "A7": true
+    }
+   }
+  },
+  "C-A9": {
+   "status": "pass",
+   "source": [
+    "selection.json",
+    "eval/<arm>/eval_dev.json"
+   ],
+   "detail": {
+    "recomputed": {
+     "full": "A2",
+     "lora": "A4",
+     "dt": "A5"
+    },
+    "selection": {
+     "full": "A2",
+     "lora": "A4",
+     "dt": "A5"
+    }
+   }
+  },
+  "C-B1": {
+   "status": "pass",
+   "source": [
+    "keep_canary/verify.json",
+    "keep_canary/dt.export.json"
+   ],
+   "detail": {
+    "verify": {
+     "layers": 24,
+     "deleted": 340365,
+     "deleted_nonzero": 0,
+     "report_deleted": 340365,
+     "failures": []
+    },
+    "byte_identical": {
+     "model.safetensors": true,
+     "dt_keep_masks.bin": true,
+     "dt_keep_masks.bin.json": true
+    }
+   }
+  },
+  "C-B10": {
+   "status": "pass",
+   "source": "eval/B1_final/*.json"
+  },
+  "C-B2": {
+   "status": "pass",
+   "source": "rl/B1/summary.json",
+   "detail": {
+    "deleted_at_start": 340365,
+    "deleted_nonzero_at_start": 0,
+    "masked_entries": 104595456
+   }
+  },
+  "C-B3": {
+   "status": "pass",
+   "source": [
+    "rl_in/dt.rl_input.json",
+    "rl/B1/logprob_gate.json"
+   ],
+   "detail": {
+    "stop_token_ids": [
+     151645
+    ],
+    "L5": {
+     "checked": 300,
+     "mismatch": 0
+    },
+    "gate_ok": true,
+    "gate_mean_abs": 0.0
+   }
+  },
+  "C-B4": {
+   "status": "pass",
+   "source": "rl/B1/metrics.jsonl",
+   "detail": {
+    "stepped": 12,
+    "steps": 12
+   }
+  },
+  "C-B5": {
+   "status": "pass",
+   "source": [
+    "rl/B1/metrics.jsonl",
+    "rl/B2/metrics.jsonl",
+    "rl/B1/regrown_*.json"
+   ],
+   "detail": {
+    "rows_deleted_nonzero": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "independent": {
+     "state_mid": 0,
+     "trainable": 0,
+     "final_model": 0
+    },
+    "kept_changed_share": 0.9999877895651158
+   }
+  },
+  "C-B6": {
+   "status": "pass",
+   "source": "rl/B4/regrown_trainable.json",
+   "detail": {
+    "regrown": 340365,
+    "of_deleted": 340365
+   }
+  },
+  "C-B7": {
+   "status": "pass",
+   "source": [
+    "rl/B1/rl_run.json",
+    "rl/B1/prekill/killed_row.json",
+    "rl/B1/metrics.jsonl",
+    "rl/B2/metrics.jsonl"
+   ],
+   "detail": {
+    "resumed": {
+     "resumed_from": "state.step000006.pt",
+     "step": 6,
+     "elapsed_s": 736.3
+    },
+    "killed_step": 7,
+    "redo_equal": {
+     "train_reward": true,
+     "sampled_tokens": true,
+     "groups_used": true,
+     "group_kinds": true
+    },
+    "verdict": {
+     "max_diff_before_kill": 0.25008534640073776,
+     "max_diff_after_kill": 0.19198225811123848,
+     "state_equal": false,
+     "kill_step": 6,
+     "verdict": "WITHIN_RUN_NOISE"
+    },
+    "trainable_sha_equal": false
+   }
+  },
+  "C-B8": {
+   "status": "pass",
+   "source": "raw_d1/rl/C_B8/swap_test.json",
+   "detail": {
+    "driver_refused": true,
+    "trainer_alone_continued_on_swapped_weights": true
+   }
+  },
+  "C-B9": {
+   "status": "pass",
+   "source": "tests.json",
+   "detail": {
+    "covering_tests": [
+     "test_v1_advantages_match_the_reference_for_constant_singleton_and_mixed_groups",
+     "test_v1_adding_a_dropped_group_leaves_the_update_unchanged",
+     "test_v1_all_dropped_skips_the_optimizer_and_creates_no_state"
+    ],
+    "file_result": "21 passed in 12.86s"
+   }
+  },
+  "C-C1/cpu": {
+   "status": "pass",
+   "source": "partc/proof.json",
+   "detail": {
+    "layers": 2,
+    "nonzero_per_layer": {
+     "blocks.0.moe.router_bias": 16,
+     "blocks.1.moe.router_bias": 16
+    },
+    "max_abs": 0.03999998793005943,
+    "balance_gamma_values": [
+     0.001
+    ]
+   }
+  },
+  "C-C1/gpu": {
+   "status": "pass",
+   "source": "partc/proof.json",
+   "detail": {
+    "layers": 2,
+    "nonzero_per_layer": {
+     "blocks.0.moe.router_bias": 16,
+     "blocks.1.moe.router_bias": 16
+    },
+    "max_abs": 0.03999998793005943,
+    "balance_gamma_values": [
+     0.001
+    ]
+   }
+  },
+  "C-C2/cpu": {
+   "status": "pass",
+   "source": "partc/sft/<arm>/sft_report.json",
+   "detail": {
+    "full": {
+     "router_weights": true,
+     "router_hash_equal": true,
+     "bias_pass": true,
+     "bias_expected": true,
+     "bias_buffers": 2,
+     "frozen": true,
+     "reload": true
+    },
+    "lora": {
+     "router_weights": true,
+     "router_hash_equal": true,
+     "bias_pass": true,
+     "bias_expected": true,
+     "bias_buffers": 2,
+     "frozen": true,
+     "reload": true
+    },
+    "dt": {
+     "router_weights": true,
+     "router_hash_equal": true,
+     "bias_pass": true,
+     "bias_expected": true,
+     "bias_buffers": 2,
+     "frozen": true,
+     "reload": true
+    }
+   }
+  },
+  "C-C2/gpu": {
+   "status": "pass",
+   "source": "partc/sft/<arm>/sft_report.json",
+   "detail": {
+    "full": {
+     "router_weights": true,
+     "router_hash_equal": true,
+     "bias_pass": true,
+     "bias_expected": true,
+     "bias_buffers": 2,
+     "frozen": true,
+     "reload": true
+    },
+    "lora": {
+     "router_weights": true,
+     "router_hash_equal": true,
+     "bias_pass": true,
+     "bias_expected": true,
+     "bias_buffers": 2,
+     "frozen": true,
+     "reload": true
+    },
+    "dt": {
+     "router_weights": true,
+     "router_hash_equal": true,
+     "bias_pass": true,
+     "bias_expected": true,
+     "bias_buffers": 2,
+     "frozen": true,
+     "reload": true
+    }
+   }
+  },
+  "C-C3/cpu": {
+   "status": "pass",
+   "source": "partc/proof.json",
+   "detail": {
+    "full": {
+     "pass": true,
+     "router_weights": 2,
+     "router_bias_buffers": 2
+    },
+    "lora": {
+     "pass": true,
+     "router_weights": 2,
+     "router_bias_buffers": 2
+    },
+    "dt": {
+     "pass": true,
+     "router_weights": 2,
+     "router_bias_buffers": 2
+    },
+    "after_rl": {
+     "pass": true,
+     "router_weights": 2,
+     "router_bias_buffers": 2
+    }
+   }
+  },
+  "C-C3/gpu": {
+   "status": "pass",
+   "source": "partc/proof.json",
+   "detail": {
+    "full": {
+     "pass": true,
+     "router_weights": 2,
+     "router_bias_buffers": 2
+    },
+    "lora": {
+     "pass": true,
+     "router_weights": 2,
+     "router_bias_buffers": 2
+    },
+    "dt": {
+     "pass": true,
+     "router_weights": 2,
+     "router_bias_buffers": 2
+    },
+    "after_rl": {
+     "pass": true,
+     "router_weights": 2,
+     "router_bias_buffers": 2
+    }
+   }
+  },
+  "C-C4/cpu": {
+   "status": "fail",
+   "source": "partc/rl/smoke_summary.json",
+   "detail": {
+    "router_unchanged": true,
+    "router_bias_unchanged": true,
+    "steps_with_optimizer_update": 3,
+    "steps": 40,
+    "resumed_from_step": 20,
+    "max_deleted_nonzero": 0,
+    "deleted_at_start": 5608,
+    "status": "FIXTURE_SMOKE_NOT_A_RESULT",
+    "init_state_sha256": "89b2c92e97bde9072455f3710abe5a772d72d9359abd0025c81a94e131483173"
+   }
+  },
+  "C-C4/gpu": {
+   "status": "fail",
+   "source": "partc/rl/smoke_summary.json",
+   "detail": {
+    "router_unchanged": true,
+    "router_bias_unchanged": true,
+    "steps_with_optimizer_update": 5,
+    "steps": 40,
+    "resumed_from_step": 20,
+    "max_deleted_nonzero": 0,
+    "deleted_at_start": 4590,
+    "status": "FIXTURE_SMOKE_NOT_A_RESULT",
+    "init_state_sha256": "26456d2b046bb91df71f0c2349853c54fc953f490018339094932cad4f08566e"
+   }
+  },
+  "C-C5/cpu": {
+   "status": "pass",
+   "source": "partc/proof.json",
+   "detail": {
+    "a_gamma0_set_flip_share": 0.5506107807159424,
+    "a_pass": true,
+    "b_load_error": null,
+    "b_bias_check_fails": true,
+    "b_pass": true,
+    "c_hash_changed": true,
+    "c_pass": true,
+    "probe_positions": 1146
+   }
+  },
+  "C-C5/gpu": {
+   "status": "pass",
+   "source": "partc/proof.json",
+   "detail": {
+    "a_gamma0_set_flip_share": 0.28141361474990845,
+    "a_pass": true,
+    "b_load_error": null,
+    "b_bias_check_fails": true,
+    "b_pass": true,
+    "c_hash_changed": true,
+    "c_pass": true,
+    "probe_positions": 1146
+   }
+  },
+  "C-C6/cpu": {
+   "status": "pass",
+   "source": "follows from C-C3"
+  },
+  "C-C6/gpu": {
+   "status": "pass",
+   "source": "follows from C-C3"
+  },
+  "C-C7/cpu": {
+   "status": "pass",
+   "source": "partc/sft/<arm>/sft_report.json",
+   "detail": "reported, not a pass rule"
+  },
+  "C-C7/gpu": {
+   "status": "pass",
+   "source": "partc/sft/<arm>/sft_report.json",
+   "detail": "reported, not a pass rule"
+  },
+  "C-C8/cpu": {
+   "status": "pass",
+   "source": "partc/sft/<arm>/sft_report.json",
+   "detail": {
+    "full": {
+     "first10": 9.290030765533448,
+     "last10": 8.387219524383545,
+     "falls": true,
+     "finite": true
+    },
+    "lora": {
+     "first10": 9.321294498443603,
+     "last10": 8.69178228378296,
+     "falls": true,
+     "finite": true
+    },
+    "dt": {
+     "first10": 9.494703578948975,
+     "last10": 8.892960929870606,
+     "falls": true,
+     "finite": true
+    }
+   }
+  },
+  "C-C8/gpu": {
+   "status": "pass",
+   "source": "partc/sft/<arm>/sft_report.json",
+   "detail": {
+    "full": {
+     "first10": 9.331708431243896,
+     "last10": 8.39918155670166,
+     "falls": true,
+     "finite": true
+    },
+    "lora": {
+     "first10": 9.35568151473999,
+     "last10": 8.692433547973632,
+     "falls": true,
+     "finite": true
+    },
+    "dt": {
+     "first10": 9.502735710144043,
+     "last10": 8.967309093475341,
+     "falls": true,
+     "finite": true
+    }
+   }
+  },
+  "C-X1": {
+   "status": "pass",
+   "source": "evidence/SHA256SUMS",
+   "detail": {
+    "files": 112,
+    "invalid": []
+   }
+  },
+  "C-X2": {
+   "status": "pass",
+   "source": "leak scan",
+   "detail": {
+    "files": 126,
+    "hits": {},
+    "private_shingles": 1801145,
+    "private_sources": 5,
+    "missing_private_sources": [],
+    "empty_private_sources": []
+   }
+  },
+  "C-X3": {
+   "status": "pass",
+   "source": "collect.py",
+   "detail": {
+    "verified_values": 11,
+    "missing": [],
+    "deterministic": true
+   }
+  },
+  "C-X4": {
+   "status": "pass",
+   "source": [
+    "SPEND.jsonl",
+    "logs/final_*.txt"
+   ],
+   "detail": {
+    "units_used": 7.44,
+    "summed_session_units": 7.33,
+    "inter_session_gaps": [
+     {
+      "after_session": 3,
+      "before_session": 4,
+      "balance_after": 198.33,
+      "balance_before": 198.22,
+      "units": 0.11
+     }
+    ],
+    "last_session_units": 6.1,
+    "sessions": 6,
+    "balance_before": 199.4,
+    "balance_after": 191.96,
+    "sessions_after": "[colab] No active sessions found on server.",
+    "usage_after": "Current balance: 191.96 compute units\nUsage rate: 0.00/hr\nActive assignments: 0"
+   }
+  }
+ },
+ "params": {
+  "ARMS": {
+   "A0": {
+    "method": null,
+    "role": "base model, evaluation only"
+   },
+   "A1": {
+    "method": "full",
+    "lr": 3e-05,
+    "role": "core"
+   },
+   "A2": {
+    "method": "full",
+    "lr": 0.0001,
+    "role": "core"
+   },
+   "A3": {
+    "method": "lora",
+    "lr": 0.0003,
+    "markers": true,
+    "role": "core"
+   },
+   "A4": {
+    "method": "lora",
+    "lr": 0.001,
+    "markers": true,
+    "role": "core"
+   },
+   "A5": {
+    "method": "dt",
+    "lr": 0.0005,
+    "markers": true,
+    "role": "core; selected DT arm is the RL input"
+   },
+   "A6": {
+    "method": "dt",
+    "lr": 0.002,
+    "markers": true,
+    "role": "core; selected DT arm is the RL input"
+   },
+   "A7": {
+    "method": "markers",
+    "markers": true,
+    "role": "floor arm (marker rows only)"
+   },
+   "A8": {
+    "method": "dt",
+    "lr": null,
+    "markers": false,
+    "role": "control: DT without marker rows, selected DT rate"
+   },
+   "A9": {
+    "method": "lora",
+    "lr": null,
+    "markers": false,
+    "role": "control: LoRA without marker rows, selected rate"
+   }
+  },
+  "SFT_COMMON": {
+   "steps": 120,
+   "batch_target_tokens": 2000,
+   "max_tokens": 1024,
+   "micro_tokens": 4096,
+   "warmup": 10,
+   "min_lr_ratio": 0.1,
+   "clip": 1.0,
+   "wd": 0.0,
+   "seed": 1,
+   "log_every": 1
+  },
+  "LORA": {
+   "lora_r": 16,
+   "lora_alpha": 32
+  },
+  "DT": {
+   "dt_targets": "gate",
+   "dt_eta": 0.00048828125,
+   "dt_alpha_start": 100,
+   "dt_alpha_end": 1000,
+   "dt_lambda": 1e-05,
+   "dt_prior_strength": 3.0,
+   "dt_calib_rows": 64
+  },
+  "MARKER_LR": 0.0001,
+  "RL_TRAIN": {
+   "algo": "objective_v1",
+   "steps": 12,
+   "prompts_per_step": 16,
+   "k": 8,
+   "max_new": 256,
+   "temperature": 1.0,
+   "lr": 1e-05,
+   "ppo_epochs": 1,
+   "kl_coef": 0.0,
+   "grad_clip": 1.0,
+   "weight_decay": 0.0,
+   "tr_epsilon": 0.2,
+   "fp32_master": true,
+   "autocast": "bf16",
+   "trainable": [
+    "^model\\.layers\\."
+   ],
+   "sampler": "hf_batch",
+   "sampler_max_rows": 128,
+   "micro_rows": 8,
+   "eval_every": 6,
+   "eval_k": 4,
+   "logprob_gate": true,
+   "time_sync": true,
+   "screen": {
+    "n": 192,
+    "k": 8,
+    "min_mixed": 8,
+    "max_truncated": 0.9
+   },
+   "state_every": 6,
+   "save_trainable_dtype": "float32"
+  },
+  "RL_SEED": 1234,
+  "PARTC": {
+   "standin_steps": 40,
+   "sft_common": [
+    "--drop-over-block",
+    "--steps",
+    "60",
+    "--batch",
+    "16",
+    "--micro-tokens",
+    "2048",
+    "--warmup",
+    "10",
+    "--log-every",
+    "1",
+    "--log-routing",
+    "--gen-limit",
+    "16",
+    "--gen-max-new",
+    "48",
+    "--seed",
+    "1"
+   ],
+   "arms": {
+    "full": [
+     "--method",
+     "full",
+     "--lr",
+     "1e-4"
+    ],
+    "lora": [
+     "--method",
+     "lora",
+     "--lr",
+     "1e-3",
+     "--lora-r",
+     "16",
+     "--lora-alpha",
+     "32",
+     "--marker-rows",
+     "--marker-lr",
+     "1e-2"
+    ],
+    "dt": [
+     "--method",
+     "dt",
+     "--lr",
+     "5e-4",
+     "--dt-targets",
+     "g5_gate",
+     "--dt-eta",
+     "0.00048828125",
+     "--dt-alpha-start",
+     "100",
+     "--dt-alpha-end",
+     "1000",
+     "--dt-lambda",
+     "1e-5",
+     "--dt-prior-strength",
+     "3.0",
+     "--dt-unseen",
+     "keep",
+     "--marker-rows",
+     "--marker-lr",
+     "1e-2"
+    ]
+   },
+   "rl_task": {
+    "kind": "toy",
+    "rule": "even",
+    "vocab": 131072,
+    "prompt_len": 8,
+    "n_train": 256,
+    "n_heldout": 64,
+    "seed": 7
+   },
+   "rl_train": {
+    "steps": 40,
+    "lr": 0.001,
+    "max_new": 2,
+    "prompts_per_step": 16,
+    "k": 8,
+    "eval_every": 10,
+    "eval_k": 4,
+    "sampler": "g5_batch",
+    "micro_rows": 8,
+    "state_every": 10
+   },
+   "rl_pause_at": 20
+  },
+  "PINS": {
+   "qwen": [
+    "Qwen/Qwen2.5-0.5B",
+    "060db6499f32faf8b98477b0a26969ef7d8b9987",
+    "model"
+   ],
+   "smollm2": [
+    "HuggingFaceTB/SmolLM2-135M",
+    "93efa2f097d58c2a74874c7e644dbc9b0cee75a2",
+    "model"
+   ],
+   "dolly": [
+    "databricks/databricks-dolly-15k",
+    "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a",
+    "dataset"
+   ],
+   "gsm": [
+    "allenai/RLVR-GSM",
+    "b14884519de816306cf8ce7fc74547284b9ac548",
+    "dataset"
+   ]
+  }
+ },
+ "tree": {
+  "origin_main": "f8e71dd540c6f480a5a4dbfed773f8e992b0793c",
+  "team_base": "0a5e4dc899691548d1ff8ef6931adc12cb053931",
+  "exec_merge_commit": "1542d6d1f58b497f6736abb4c6e9abb9f981ab7d",
+  "exec_tree": "2078aa4cd5603d2edc707679251fa08f3e03f5ab",
+  "wt_branch": "g10-week5-tsai-rehearsal-f20201351h-maker",
+  "wt_head": "f3693eca6a4ec07a612aac267f60af0942e9562b"
+ }
+}

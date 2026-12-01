@@ -66,7 +66,7 @@ the Docker test cluster unless the text says otherwise.
 ### 1.2 The life of the main run
 
 1. **Submit.** `sbatch slurm/mainrun.sbatch` (account `mainrun`, QOS `mainrun`: top priority, may preempt team
-   jobs, no time limit, `--requeue`).
+   jobs, no time limit of its own, `--requeue`; `--signal=B:USR1@300` warns the trainers 300 s before an outside cap).
 2. **Prolog.** Before the job starts on a node, a quick health check runs. A failing node is drained and the job
    goes back to the queue (not held), to start on a healthy node.
 3. **Claim.** The trainer's first act is to *claim* the run: it writes `latest.json` with a new **epoch** number,
@@ -110,6 +110,7 @@ folders, `step_<N>-e<epoch>`, so two attempts never mix files.
 | Process killed, crash, OOM, NCCL error | wrapper turns it into 75; Slurm requeues; restore from last commit | since last commit | no (3 crashes in 30 min → held, yes) |
 | Preemption by the main run, spot warning, health drain, operator `scancel --signal=USR1` | trainers save now, exit 75, requeued (on another node if needed) | ≈ 0 | no |
 | Team job reaches its time limit | 300 s before: warning → save → exit 75 → requeued with the same job id | 0 | no |
+| Main run reaches an outside time cap (a site or provider `--time`; ours has none) | the same 300 s warning from `mainrun.sbatch` | 0 | no |
 | Kill during a save | half-written save is never committed; restore from the previous commit | since previous commit | no |
 | A bad GPU (Xid, ECC, temperature, row remap, NVLink down, wrong collective) | periodic check drains the node; jobs save and move to a healthy node | ≈ 0 | replace hardware later |
 | Node disappears | Slurm marks it DOWN after 30 s; job requeued elsewhere | since last commit | repair the node |
@@ -576,6 +577,7 @@ CUDA (incl. FSDP2 and DeepSpeed fp16), the stall benchmark and the NCCL checks, 
 | `V5_REMOTE_ROOT`, `V5_S3_ENDPOINT`, `V5_S3_CONCURRENCY` | checkpoint store | `/shared/ckpt`, the library default, 16 |
 | `V5_TRAIN_SCRIPT` | wrapper | test trainer |
 | `CRASHLOOP_N`, `CRASHLOOP_WINDOW_S` | wrapper | 3, 1800 |
+| `HANGLOOP_N` | `ckpt/supervisor.py` | 3 (hang_watchdog exits in a row with no new commit, then 78) |
 | `V5_EVENTS_DIR` | everything | `/var/log/v5/events` |
 | `V5_EXPECT_GPUS`, `V5_NVME`, `V5_NVME_MIN_FREE_GB`, `V5_MEM_MIN_GB`, `V5_HEALTH_STATE`, `V5_COLL_MAX_MB` | health check | thresholds.yaml |
 | `V5_SPOT_NOTICE_FILE`, `V5_IMDS_URL`, `V5_SPOT_POLL_S` | spot watcher | file, none, 5 |

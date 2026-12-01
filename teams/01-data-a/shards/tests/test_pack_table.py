@@ -3,6 +3,7 @@
   python -m pytest teams/01-data-a/shards/tests/test_pack_table.py
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -44,14 +45,29 @@ def test_indic_rows_follow_the_pack_name(table):
 def test_code_rows_follow_the_pack_name(table):
     for pack, r in table.items():
         if pack.startswith("code-"):
-            assert r == {"language": pack[5:], "script": "Latn", "domain": "code", "lane": "code"}, pack
+            assert {k: r[k] for k in pack_table.FIELDS} == {"language": pack[5:], "script": "Latn", "domain": "code",
+                                                             "lane": "code"}, pack
 
 
 def test_row_matches_the_committed_sample():
+    """The sample manifest was written before the table had licences, so only the four fields are compared."""
     sample = json.loads((SHARDS / "sample" / "code-go-train-000000.json").read_text(encoding="utf-8"))
     r = pack_table.row("code-go")
-    assert r == {k: sample[v] for k, v in (("language", "language"), ("script", "script"), ("domain", "domain"),
-                                           ("lane", "capability_lane"))}
+    assert {k: r[k] for k in pack_table.FIELDS} == {k: sample[v] for k, v in (
+        ("language", "language"), ("script", "script"), ("domain", "domain"), ("lane", "capability_lane"))}
+
+
+LICENCE_SOURCE = re.compile(r"teams/10-post-training/licences/licence_table\.md@[0-9a-f]{40} \(Stage 0\)")
+
+
+def test_every_pack_has_a_licence_and_where_it_is_recorded(table):
+    """Lab rule 1 (TSAI, 28 Nov 2026): the licence and its source are kept for every pack; the source is the Stage 0 row of
+    Team 10's licence table at a pinned revision. row() gives both, so every shard manifest records them."""
+    for pack, r in table.items():
+        assert set(pack_table.LICENCE) <= set(r), pack
+        assert isinstance(r["license"], str) and r["license"].strip(), pack
+        assert LICENCE_SOURCE.fullmatch(r["license_source"]), (pack, r["license_source"])
+        assert pack_table.row(pack, table)["license"] == r["license"], pack
 
 
 def test_every_pack_has_a_lane_from_the_agreed_six(table):
@@ -124,6 +140,18 @@ def test_a_null_licence_is_refused_like_a_null_lane(tmp_path, field):
     table = table_of(tmp_path, {"code-go": {**LICENSED, field: None}})
     with pytest.raises(pack_table.PackTableError, match=f"code-go has no {field} in pack_table.json"):
         pack_table.row("code-go", table)
+
+
+@pytest.mark.parametrize("licence", ["CC-BY-NC-4.0", "CC-BY-ND-4.0", "CC-BY-NC-ND-4.0",
+                                     "unstated (no LICENSE file in repo, checked 28 Nov)"])
+def test_nc_nd_and_unstated_licences_are_accepted_and_kept(tmp_path, licence):
+    """Lab rule 1 (TSAI, 28 Nov 2026): NC, ND and unstated are allowed, and the licence column is kept. Each is a
+    recorded value that reaches the manifest unchanged; only a null (not looked up) is refused, as above. Where an
+    unstated licence was looked for goes in the licence text, as Team 10 writes it; the source stays the Stage 0 row."""
+    source = "teams/10-post-training/licences/licence_table.md@fc90ca045d54b1d37b92bd2d38ca3be64a697bdf (Stage 0)"
+    r = {**LICENSED, "license": licence, "license_source": source}
+    assert LICENCE_SOURCE.fullmatch(source)
+    assert pack_table.row("code-go", table_of(tmp_path, {"code-go": r})) == r
 
 
 @pytest.mark.parametrize("drop", ["license", "license_source"])

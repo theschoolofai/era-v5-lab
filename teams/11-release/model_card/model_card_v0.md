@@ -1,3 +1,10 @@
+---
+license: "[text: waiting for TSAI]"
+language: "[text: waiting for Data A, Data B and Tokenizer]"
+pipeline_tag: text-generation
+tags: "[text: waiting for Release]"
+---
+
 # ERA V5 Lab: model card
 
 **Date:** [date: waiting for TSAI]
@@ -7,16 +14,24 @@
 The ERA V5 lab of The School of AI (TSAI) builds and trains its own language model. Students of the lab work in
 teams, and each team owns one part of the work. The work is in a public repository, so anyone can follow it.
 
-The model is a mixture-of-experts language model. A token is a piece of text that the model reads or predicts, such
-as part of a word or a punctuation mark. The model has many small parts, called experts, and uses only a few of them
-for each token. Each token goes to two of its 16 routed experts, and to one shared expert. The last part of the model
-is the KE2 output head, which scores each token as the next token. KE2 is the lab team that tests its embedding
-method on the lab's tokenizer. Architecture proposes the exact size of the model once the lab knows the real token
-count of its first full corpus. TSAI decides it.
+A token is a piece of text that the model reads or predicts, such as part of a word or a punctuation mark.
+[text: waiting for TSAI. The design and the size of the model go here once TSAI publishes them]
 
 ## Intended use
 
-[text: waiting for Post-training and Release]
+The lab trains this model to learn how a language model is built, and to share each step in public. It is a research
+model.
+
+- The base model, from the main run, continues the text that it is given. It does not follow chat prompts.
+- Post-training turns the base model into a chat model. The chat model follows instructions in a chat format, writes
+  and fixes code, and calls tools in an agent loop. It answers in English and in the Indian languages of its
+  post-training data. It can show its reasoning in a think span, and a plain-text effort line (1k, 4k, 16k or 64k)
+  sets how long it reasons.
+- TSAI decides which of the two models the lab releases, and under which licence.
+
+The model is not meant for decisions about people, or for medical, legal or financial advice. It is also not meant to
+run code, shell commands or tool calls without a person checking them first. Nor is it meant for answers in languages
+outside its training data.
 
 ## Languages
 
@@ -56,9 +71,10 @@ The readers found these problems:
 The audits also found cleaning mistakes, including removal of useful text and technical numbers mistaken for phone
 numbers. Data A added scoped fixes and recorded the remaining findings.
 
-The current corpus-v1 job selects FineWeb-Edu, StarCoderData, the web part of MegaMath and FinePDFs from these
-sources. The DCLM, Nemotron-CC and FineMath packs were audited but are excluded from this job's current input
-selection.
+Corpus-v1 is the first version of the lab's production training dataset, prepared through cleaning, duplicate removal,
+benchmark decontamination and tokenisation. The current corpus-v1 job selects FineWeb-Edu, StarCoderData, the web part
+of MegaMath and FinePDFs from these sources. The DCLM, Nemotron-CC and FineMath packs were audited but are excluded
+from this job's current input selection.
 
 ### The Indian-language and code-adjacent text
 
@@ -97,11 +113,9 @@ In the code-adjacent text, the readers found these problems:
 - Every question-and-answer post has format markers left in its text. Some posts also contain HTML tags, carry a
   thread from another question, or repeat in other posts.
 - Only the commit messages have a gold set, so no cleaning rule was tested on the notebooks and the posts.
-  [text: waiting for TSAI, whether the notebooks and the posts are cleaned before training]
 
 Indian scripts break easily. Data B looked for invisible characters, text in the wrong script, words cut before a vowel
-sign, and lost joiner characters (ZWJ and ZWNJ). In the cleaned training shards, no joiner was lost from the text that
-cleaning kept.
+sign, and lost joiner characters (ZWJ and ZWNJ).
 
 Text in Indian languages, in their own scripts, is 8% of every training batch.
 
@@ -123,8 +137,8 @@ every document is correct or that cleaning found every problem. Cleaning cannot 
 missing from the input.
 
 The duplicate check compares exact and near copies, with different rules for prose, maths and code. It protects the
-held-out evaluation split by removing matching training copies. Cross-language duplicate detection remains report-only
-and does not remove documents.
+held-out evaluation split by removing matching training copies. The corpus-v1 job enables removal of Hindi-English
+training matches linked directly to held-out text. Held-out documents stay. Other language pairs remain report-only.
 
 The benchmark check, called F2, uses Evaluation's fixed set of text fingerprints. It drops documents that match the
 check and records the matches. This does not establish that every possible benchmark copy has been found.
@@ -137,7 +151,56 @@ pipeline's document records.
 The completed end-to-end rehearsal used sample data. Verified corpus-v1 production shards and their final
 training-token count remain pending.
 
-[text: waiting for Data B]
+Data B wrote cleaning rules for the Indian-language text, and the shared pipeline of Data A runs them. Each rule fixes
+one problem that native readers found. Examples are hidden characters, letters from another script inside a word, and
+a word cut before its vowel sign. A rule acts only on the sources where readers found its problem.
+
+Before a rule joined the pipeline, Data B ran it on the gold set of its language. A rule that changed or dropped more
+than 1% of the gold documents failed.
+
+The Malayalam and Odia text and part of the Tamil text have no gold set. So no Data B rule was tested on them.
+[text: waiting for TSAI, how these sources are cleaned before training]
+
+Indian scripts break easily, so Data B compared the cleaned training files with the raw text. Cleaning lost no joiner
+character (ZWJ or ZWNJ) from the text that it kept. It also kept every visarga in that text. An earlier cleaning step
+had turned this sign into a colon.
+
+Native readers then read samples of the cleaned files in their own languages. Almost all the damage that they found
+was already in the raw text. Cleaning caused two problems. One rule removed verse numbers from Sanskrit texts, and it
+is now fixed in the cleaning code. Another rule removed a list from the middle of one Bengali page, and it is not
+fixed.
+
+Data B also checked the language labels of the Hindi, Marathi, Sanskrit and Bengali sources. A document was flagged
+only when a language identification model and a list of marker words both named another language. The flagged
+documents were Sanskrit in Bengali script, and Jain Prakrit in a Hindi source. The check cannot find a language that
+the model has no class for.
+
+In the code-adjacent text, cleaning replaces the e-mail addresses in commit messages with a placeholder.
+[text: waiting for TSAI, whether the notebooks and the posts are cleaned before training]
+
+## Personal data
+
+Some public text holds the contact details of private people, and some code holds secrets. The cleaner looks for both
+before the text is tokenised.
+
+- For a private person, the cleaner replaces an e-mail address, a phone number or a street address with a tag:
+  `<EMAIL>`, `<PHONE>` or `<ADDRESS>`. It keeps the details of organisations, such as a support mailbox.
+- It drops a document when most of its text is such details, such as a personal listing.
+- In code, it replaces a value only inside a comment or a string, so the values that a program uses stay.
+- The Indian-language text has its own rule, for Indian phone formats and for digits in each script. It masks phone
+  numbers and e-mail addresses only, and drops no personal listing.
+- In commit messages, it masks only e-mail addresses. There, the phone and address patterns matched other numbers,
+  such as IP addresses and part numbers.
+- In code, other rules replace secrets, such as API keys and passwords, with a placeholder.
+
+What the cleaner could not check:
+
+- Two kinds of code-adjacent text, notebooks and Stack Exchange posts, have no rule for personal details yet. They have
+  no gold set to test a rule on.
+- Street addresses in the Indian-language text, because they have no fixed form.
+- The Indian-language rule does not run on the Malayalam and Odia text and on part of the Tamil text.
+- Coverage varies by source. Unsupported sources and unrecognised patterns can retain personal details or secrets.
+  The approved cleaner can miss e-mail addresses next to Unicode ligatures.
 
 ## Tokenizer
 
@@ -145,9 +208,7 @@ training-token count remain pending.
 
 ## KE2
 
-The model uses the KE2 output head, the last part of the model, which scores each token as the next token. TSAI
-chose this head on 21 Nov 2026, in place of the dense untied head, the standard output head. Architecture added the
-head to the training code on 24 Nov 2026.
+[text: waiting for TSAI. This section describes part of the model design, so it waits until TSAI publishes it]
 
 ## Architecture
 
@@ -159,7 +220,18 @@ head to the training code on 24 Nov 2026.
 
 ## Training infrastructure
 
-[text: waiting for Infrastructure]
+The run saves a checkpoint at fixed intervals. If the job fails, the whole job restarts from the last complete
+checkpoint. Only the whole job restarts, never a part of it.
+
+The Infrastructure team tests this restart path on a small test model:
+
+- **A kill at a random step.** The test stops the run at a random step and restarts it from the last complete
+  checkpoint. The steps after that checkpoint run again. The restarted run reads the same batches, and each loss equals
+  the loss of a run that never stopped, bit for bit. It passes on a CPU and on one GPU, with the optimizer of the main
+  run, whose state is saved and restored.
+- **Another number of processes.** A checkpoint of the small test model restores on fewer or more processes than the
+  run that saved it. The main run uses one process today.
+- **A hang.** A watchdog ends a job that stops making progress, and the job restarts from the last complete checkpoint.
 
 ## Compute
 
@@ -171,19 +243,72 @@ head to the training code on 24 Nov 2026.
 
 ## Post-training
 
-[text: waiting for Post-training]
+Post-training has two stages. Supervised fine-tuning (SFT) trains on chat-format conversations, with the loss on the
+assistant's tokens only. The planned mix is code 35%, agentic tasks 25%, tool use 15% and Indian languages 15%.
+General and math take 7 to 10%, and safety up to 3%. Reinforcement learning with verifiable rewards (RL) then trains
+on code, math, tool-call and Indian-language tasks. A program checks each answer exactly, and the expected answers
+never appear in prompts. Every SFT and RL set is checked against the lab's benchmark fingerprints, and benchmark data
+never trains the model. A forgetting check on held-out text (0.05 bits per byte) runs on every SFT job. Full
+fine-tuning, low-rank adaptation (LoRA) and Deletion Tuning are candidate methods. TSAI chooses after the dry run 2
+comparison. Details: `teams/10-post-training/docs/post_training_plan_v1.md`.
+
+[text: waiting for TSAI. One line on how post-training treats a part of the model goes here once TSAI publishes the
+design]
 
 ## Alignment
 
-[text: waiting for Post-training]
+The chat model's behaviour comes from SFT and RL with verifiable rewards. The v1 plan has no separate
+preference-tuning stage, such as reinforcement learning from human feedback or direct preference optimisation. Safety
+comes from a small safety share in the SFT mix and is measured on a held-out set of 41 prompts in 7 languages
+(`teams/10-post-training/sft/eval_v1.md`). The set reports two numbers: how often the model refuses harmful and
+jailbreak requests, and how often it helps with sensitive but legitimate ones.
 
 ## Quantized versions
 
-[text: waiting for Quantization]
+A quantized version stores each weight in fewer bits. The file is smaller and runs faster on a laptop, and it loses
+some quality. The Quantization team makes these versions in GGUF, the file format that llama.cpp and Ollama run.
+
+The full-precision reference is bf16, which stores 16 bits per weight. The Quantization team proposes Q8_0, about 8
+bits per weight, as the default version. Q6_K, about 6 bits per weight, is the candidate for a smaller file. TSAI
+decides which versions the lab releases. [text: waiting for TSAI, the formats chosen at Gate 4]
+
+Each quantized file keeps two parts of the model at higher precision. [text: waiting for TSAI, which parts, once TSAI
+publishes the model design]
+
+The team scores each quantized version against the bf16 version of the same file. It compares the scores on a fixed
+set of test items, and the greedy outputs on a fixed set of prompts. A version that has not been scored against its
+own bf16 is not released.
+
+| Version | Bits per weight | File size | Memory at 8,192 tokens | Speed on a laptop | Change in score against bf16 |
+|---|---|---|---|---|---|
+| bf16 | [number: waiting for TSAI] | [number: waiting for TSAI] | [number: waiting for TSAI] | [number: waiting for TSAI] | reference |
+| Q8_0 | [number: waiting for TSAI] | [number: waiting for TSAI] | [number: waiting for TSAI] | [number: waiting for TSAI] | [number: waiting for TSAI] |
+| Q6_K | [number: waiting for TSAI] | [number: waiting for TSAI] | [number: waiting for TSAI] | [number: waiting for TSAI] | [number: waiting for TSAI] |
+
+What every GGUF version loses, at every bit width:
+
+- The standard format has no place for two parts of the model, so the export drops them. [text: waiting for TSAI,
+  which parts, once TSAI publishes the model design] [number: waiting for TSAI]
+- The lab's tokenizer changes some letters before it splits a text. A GGUF file carries only part of that step. For
+  Gurmukhi, the Punjabi script, the export changes how the token strings are written. The token ids stay the same.
+  Bengali and Malayalam text typed in some forms gives other token ids. [number: waiting for TSAI]
 
 ## Serving
 
-[text: waiting for Quantization]
+You can run the quantized versions with llama.cpp or with Ollama on a laptop. [text: waiting for Quantization, the
+steps from download to chat after the export of the lab's model]
+
+The Quantization team checks each file in three steps before release:
+
+1. The exported model must give the same next-token scores as the lab's model, with the two dropped parts above set
+   to zero.
+   This check finds a wiring error in the export.
+2. The bf16 GGUF file, run in llama.cpp, must give next-token scores close to the lab's model, with the two dropped
+   parts set to zero.
+3. Each Ollama file must give the same greedy text in Ollama as in llama.cpp, on a fixed set of prompts.
+
+The team ran these steps on a random model with the shape of the second dry run. They have not yet run on a trained
+checkpoint. [text: waiting for Quantization, the results on the lab's model]
 
 ## Evaluation
 
@@ -209,19 +334,43 @@ text is checked against their questions before training reads it.
 
 Each language has a small set of questions, so a small gap between the scores of two languages can come from chance.
 
+## Safety evaluation
+
+[text: waiting for Evaluation. The dates are the Evaluation lead's ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7236006708)). The list of tests and how
+they are scored: in Lab 5. The results: on the chat model, 7 days after post-training ends.]
+
 ## Limitations and risks
 
-[text: waiting for Evaluation and Release]
+What the model gets wrong: [text: waiting for Evaluation, from the evaluation of the main run]
+
+Known risks, from the work so far:
+
+- The model learns from public web text and code. Such text holds errors, bias and unsafe content. Cleaning removes
+  some of it, not all of it (Data cleaning).
+- The cleaner cannot find every personal detail or secret (Personal data).
+- The quantized versions lose some quality, and leave out some parts of the model (Quantized versions).
+- The base model has no safety test. The safety tests run on the chat model, after post-training (Safety evaluation).
 
 ## What this card does not claim
 
-[text: waiting for Evaluation and Release]
+- It claims no score that TSAI has not approved.
+- It does not claim that the model is safe. The safety tests come after post-training.
+- It does not claim that the training data is free of personal data or errors.
+- It claims no result for the full model from the dry runs. Each dry run was one short run with one seed.
+- It does not claim the training text was checked against every benchmark. The check used Evaluation's fingerprint
+  set v2, which covers 19 benchmarks and Team 5's held-out set.
+- It does not claim that the scores during training are full benchmark scores. They come from a small set of
+  questions, and early scores can be above a random guess with no learning.
 
 ## Licence and attribution
 
-Post-training uses only datasets with permissive commercial licences (MIT, Apache 2.0, CC BY 4.0, CC BY-SA, ODC-By,
-or per-file permissive licences). Datasets from closed models, Llama models, use-restricted licences such as
-OpenRAIL-M, or unknown generators are excluded.
+Under the lab's data rule of 28 Nov, non-commercial (NC), no-derivatives (ND) and unstated licences are allowed for
+all data, post-training data included. Datasets whose terms raise other questions (for example, a ban on
+redistribution) wait for TSAI's ruling and are not used until then. For every dataset the licence table records the
+licence and where it was read. When a model generated the data, it also records that model and its licence terms.
+Benchmark data never trains the model. The full ledger, with generator models and attribution, is
+`teams/10-post-training/licences/licence_table.md`. The licence of the released model, and what is released, are
+TSAI's decisions.
 
 Post-training datasets admitted so far and their credits:
 
@@ -233,9 +382,27 @@ Post-training datasets admitted so far and their credits:
 The full dataset ledger, generator licences, and attribution list stay in
 `teams/10-post-training/licences/licence_table.md` (alongside the Data A, Data B, and MILU CC BY 4.0 credits).
 
-[text: waiting for Data A and Data B]
+The Indian-language and code-adjacent text comes from these public datasets, under these licences:
 
-Evaluation uses the MILU benchmark of AI4Bharat, which is under the CC BY 4.0 licence.
+- FineWeb-2 (`HuggingFaceFW/fineweb-2`), ODC-By 1.0: web text in Indian languages.
+- Sangraha (`ai4bharat/sangraha`) of AI4Bharat, CC BY 4.0: Indian-language text.
+- IndicCorp V2 (`ai4bharat/IndicCorpV2`) of AI4Bharat, CC BY 4.0: Hindi text.
+- HPLT 3.0, Hindi: CC0 1.0 for the packaging. The web text in it keeps the terms of its own websites.
+- CommitPackFT (`bigcode/commitpackft`), MIT: commit messages. Each commit keeps the licence of its repository.
+- Kaggle notebooks (`HuggingFaceTB/issues-kaggle-notebooks`), Apache 2.0.
+- Stack Exchange posts from the StarCoder2 extra data (`bigcode/starcoder2data-extras`), CC BY-SA 4.0.
+
+The lab's licence table lists each source with its link.
+
+The general text and code selected for the current corpus-v1 job come from Hugging Face's FineWeb-Edu and FinePDFs,
+LLM360's MegaMath (`megamath-web` subset only), and BigCode's StarCoderData. FineWeb-Edu, FinePDFs and MegaMath are
+listed under ODC-By 1.0. StarCoderData files retain their upstream licences and attribution requirements. The lab's
+licence table records the source links and licence details. Final dataset release and retention decisions remain with
+TSAI.
+
+Evaluation uses the MILU benchmark of AI4Bharat, which is under the CC BY 4.0 licence. The MILU paper:
+https://arxiv.org/abs/2411.02538. Evaluation also uses the MMLU benchmark, which is under the MIT licence. The MMLU
+paper: https://arxiv.org/abs/2009.03300.
 
 ## Contributors
 
@@ -245,7 +412,7 @@ These teams of the ERA V5 lab do the work. TSAI approves each decision before th
 - **Data B** reads Indian-language and code-adjacent text with native readers, and proposes how much of each kind
   goes into training.
 - **Tokenizer** builds the tokenizer, which splits text into the pieces that the model reads.
-- **KE2** tests its embedding method on the lab's tokenizer.
+- **KE2** [text: waiting for KE2 and TSAI. The line can describe the model only after TSAI publishes its design]
 - **Architecture** sets the shape of the model and its training settings.
 - **Performance** makes each training step faster, and tests that each fast part matches a high-precision
   reference.
@@ -268,7 +435,28 @@ The public lab repository holds the work of every team: https://github.com/thesc
 
 ## Sources
 
-[text: waiting for Release]
+Each fact in this card comes from a file in the public lab repository, https://github.com/theschoolofai/era-v5-lab.
+The main sources of each section:
+
+- **Overview:** `teams/11-release/updates/gate2.md`, `gate3.md` and `gate4.md`, and
+  `teams/11-release/launch/launch_announcement_v0.md`.
+- **Training data:** Data A's text ([#811](https://github.com/theschoolofai/era-v5-lab/pull/811)) and `teams/02-data-b/model_card/training_data.md`.
+- **Data cleaning:** `teams/01-data-a/spec_v1_1/results/cleaner/harm_tests.md` and
+  `teams/02-data-b/model_card/data_cleaning.md`.
+- **Personal data:** `teams/01-data-a/spec_v1_1/clean.py` and `teams/01-data-a/spec_v1_1/build/f1_rule.py`.
+- **KE2:** `teams/04-ke2/gate3.md`.
+- **Training infrastructure:** `teams/07-infrastructure/results/lab5_evidence.md` and
+  `teams/07-infrastructure/jobs/restart_test/restart_test.py`.
+- **Intended use, Post-training and Alignment:** `teams/10-post-training/docs/post_training_plan_v1.md`,
+  `teams/10-post-training/chat-format/chat_format_v0.md` and `teams/10-post-training/sft/eval_v1.md`.
+- **Quantized versions, and Serving:** `teams/12-quantization/model_card/quantized_versions_and_serving.md`.
+- **Licence and attribution:** `teams/10-post-training/licences/licence_table.md` and
+  `teams/02-data-b/model_card/licence_attribution.md`.
+- **How the lab reached the model:** `teams/11-release/records/decision_log.md`.
+
+Papers: the MILU benchmark, https://arxiv.org/abs/2411.02538, and the MMLU benchmark, https://arxiv.org/abs/2009.03300.
+
+[text: waiting for TSAI, whether the card also links the pages of the datasets]
 
 ## How to cite
 
@@ -296,18 +484,27 @@ How to fill it:
 
 | Section | Owner team | Text in this draft | Source | Lead OK |
 |---|---|---|---|---|
-| Overview | Release | who made the model: yes. What the model is: yes, from the Gate 2 and Gate 3 updates and the launch announcement. The short forms KE2 and token: yes, from the Gate 3 update and the dashboard glossary. The size sentence describes work that is not done (style rule 6), so TSAI approves its wording in this pull request. Before publishing, it changes to the size that TSAI approves | `launch/launch_announcement_v0.md` ([#600](https://github.com/theschoolofai/era-v5-lab/pull/600), [#603](https://github.com/theschoolofai/era-v5-lab/pull/603), [#753](https://github.com/theschoolofai/era-v5-lab/pull/753)). What the model is: `updates/gate2.md` (first model configuration), `updates/gate3.md` (attention and experts, model layout and size, the output head, short forms), `dashboard/glossary.md` (token) | Release: yes (the Release lead wrote this draft); Architecture: yes, and Architecture sent the sentence on the size ([comment on #791](https://github.com/theschoolofai/era-v5-lab/pull/791#issuecomment-7135447264)) |
-| Training data: the Indian-language and code-adjacent text | Data B | yes, with no edit, and the problems in the code-adjacent text, with no edit. One open point waits for TSAI: whether the notebooks and the posts are cleaned before training | `teams/02-data-b/model_card/training_data.md` ([#525](https://github.com/theschoolofai/era-v5-lab/pull/525); the code-adjacent problems: [#782](https://github.com/theschoolofai/era-v5-lab/pull/782), from the Data B lead). Its source table gives the TSAI approval of each number and the source of each problem | Data B: yes for the first part ([comment on #759](https://github.com/theschoolofai/era-v5-lab/pull/759#issuecomment-7108567909)); the code-adjacent problems: no, waiting for the OK |
-| Training data: the general text and code | Data A | yes, from the Data A lead, with no edit | Reading findings: [`teams/01-data-a/spec_v1_1/results/reading/summary.md`](https://github.com/theschoolofai/era-v5-lab/blob/main/teams/01-data-a/spec_v1_1/results/reading/summary.md). Current input selection: [`staged_packs_33.json`](https://github.com/theschoolofai/era-v5-lab/blob/main/teams/01-data-a/jobs/2026-11-19-first-training/staged_packs_33.json). Pipeline and cleaner updates: [#767](https://github.com/theschoolofai/era-v5-lab/pull/767) | Data A: yes ([comment on #811](https://github.com/theschoolofai/era-v5-lab/pull/811#issuecomment-7169583801)) |
-| Data cleaning | Data A, Data B | the Data A part: yes, from the Data A lead, with no edit. The Data B part: no | Cleaner tests and their limits: [`harm_tests.md`](https://github.com/theschoolofai/era-v5-lab/blob/main/teams/01-data-a/spec_v1_1/results/cleaner/harm_tests.md). Pipeline and cleaner updates: [#767](https://github.com/theschoolofai/era-v5-lab/pull/767). Sample rehearsal: [`README.md`](https://github.com/theschoolofai/era-v5-lab/blob/main/teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/README.md). Duplicate check: [`dedup_design_v1.md`](https://github.com/theschoolofai/era-v5-lab/blob/main/teams/01-data-a/dedup/dedup_design_v1.md). Benchmark check: [`f2/README.md`](https://github.com/theschoolofai/era-v5-lab/blob/main/teams/01-data-a/results/spec_v1/f2/README.md). Shard format: [`shard_format_v1.md`](https://github.com/theschoolofai/era-v5-lab/blob/main/teams/01-data-a/shards/shard_format_v1.md) | Data A: yes ([comment on #811](https://github.com/theschoolofai/era-v5-lab/pull/811#issuecomment-7169583801)); Data B: no |
-| Licence and attribution | Post-training, Data A, Data B | the Post-training text: yes, from the Post-training lead, with two style edits (style rule 10): "RL" is spelled out, and "G10" is "Post-training's". The Data A and Data B text: no. The MILU credit: yes, from the Evaluation lead's note. It names AI4Bharat, the group that made MILU, and no person (style rule 7). TSAI decides whether the credit also cites the MILU paper and links its public page | the Post-training text: [comment on #811](https://github.com/theschoolofai/era-v5-lab/pull/811#issuecomment-7160236414). Facts so far: `teams/10-post-training/licences/licence_table.md`. MILU is under CC BY 4.0, so this section credits its authors ([comment on #770](https://github.com/theschoolofai/era-v5-lab/pull/770#issuecomment-7123142597)) | Post-training: yes for the text ([comment on #811](https://github.com/theschoolofai/era-v5-lab/pull/811#issuecomment-7160236414)) and for the style edits ([comment on #811](https://github.com/theschoolofai/era-v5-lab/pull/811#issuecomment-7162658478)). Data A: no; Data B: no; Evaluation, for the MILU credit: yes ([comment on #811](https://github.com/theschoolofai/era-v5-lab/pull/811#issuecomment-7182428058)) |
-| Evaluation | Evaluation | what Evaluation does: yes, from text that TSAI approved. The benchmarks, the table rows and the check of the training text: yes, from the Evaluation lead, with no edit. The scores: no, TSAI approves each score. Before a score from an early step goes in, check with Evaluation, because early scores can be above a random guess without any learning | the Evaluation line of `launch/launch_announcement_v0.md` ([#753](https://github.com/theschoolofai/era-v5-lab/pull/753)); the Eval-Mini panel text in `dashboard/dashboard_text_new_panels.md` and the format in `dashboard/score_text_format.md` ([#760](https://github.com/theschoolofai/era-v5-lab/pull/760)). Benchmarks and table rows: [comment on #770](https://github.com/theschoolofai/era-v5-lab/pull/770#issuecomment-7123142597). Plan: `teams/09-evaluation/eval_schedule.md` | Evaluation: yes ([comment on #770](https://github.com/theschoolofai/era-v5-lab/pull/770#issuecomment-7121407240)); the Evaluation lead sent the benchmark text and confirmed the paste ([comment on #784](https://github.com/theschoolofai/era-v5-lab/pull/784#issuecomment-7129730898)). The sentence on the size of the question sets: from the Evaluation lead, with no edit ([comment on #811](https://github.com/theschoolofai/era-v5-lab/pull/811#issuecomment-7182428058)) |
+| Metadata header | Release, TSAI | the header that Hugging Face reads, at the top of the card. The packager in [#1014](https://github.com/theschoolofai/era-v5-lab/pull/1014) refuses a card without it. Its values wait: the licence for TSAI, the languages for Data A, Data B and Tokenizer, and the tags for Release | `release/publish_plan.md` (One model card for Hugging Face and Ollama); [#1014](https://github.com/theschoolofai/era-v5-lab/pull/1014) | Release: yes. TSAI decides the licence |
+| Overview | Release | who made the model: yes. The short form token: yes, from the dashboard glossary. The design and the size of the model: a placeholder for TSAI. No public draft states model design detail before TSAI publishes it ([TSAI review on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7257191448)) | `launch/launch_announcement_v0.md` ([#600](https://github.com/theschoolofai/era-v5-lab/pull/600), [#603](https://github.com/theschoolofai/era-v5-lab/pull/603), [#753](https://github.com/theschoolofai/era-v5-lab/pull/753)); `dashboard/glossary.md` (token) | Release: yes (the Release lead wrote this draft). TSAI: the design and the size |
+| Training data: the Indian-language and code-adjacent text | Data B | yes, with no edit, and the problems in the code-adjacent text, with no edit. One open point waits for TSAI: whether the notebooks and the posts are cleaned before training. Two pieces said twice now stay only in Data cleaning: the sentence on joiners, and the open point on the notebooks and the posts. The Data B lead asked for this ([comment on #866](https://github.com/theschoolofai/era-v5-lab/pull/866#issuecomment-7241405764)). Data B drops the same two pieces from `training_data.md` in its next pull request. Open for TSAI: HPLT is not in `staged_packs_33.json`, so if corpus v1 leaves it out, its credit goes (the same comment) | `teams/02-data-b/model_card/training_data.md` ([#525](https://github.com/theschoolofai/era-v5-lab/pull/525); the code-adjacent problems: [#782](https://github.com/theschoolofai/era-v5-lab/pull/782), from the Data B lead). Its source table gives the TSAI approval of each number and the source of each problem | Data B: yes for the first part ([comment on #759](https://github.com/theschoolofai/era-v5-lab/pull/759#issuecomment-7108567909)); the code-adjacent problems: yes ([comment on #705](https://github.com/theschoolofai/era-v5-lab/pull/705#issuecomment-7223729241)); the paste: yes ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7259075850)) |
+| Training data: the general text and code | Data A | yes, from the Data A lead, with no edit. The explanation of corpus-v1 at its first use: from the Data A lead, with one spelling edit, "tokenisation" (style rule 12) ([comment on #859](https://github.com/theschoolofai/era-v5-lab/pull/859#issuecomment-7218298050)). Data A OK on the edit ([comment on #859](https://github.com/theschoolofai/era-v5-lab/pull/859#issuecomment-7219352760)) | Reading findings: [`teams/01-data-a/spec_v1_1/results/reading/summary.md`](https://github.com/theschoolofai/era-v5-lab/blob/main/teams/01-data-a/spec_v1_1/results/reading/summary.md). Current input selection: [`staged_packs_33.json`](https://github.com/theschoolofai/era-v5-lab/blob/main/teams/01-data-a/jobs/2026-11-19-first-training/staged_packs_33.json). Pipeline and cleaner updates: [#767](https://github.com/theschoolofai/era-v5-lab/pull/767) | Data A: yes ([comment on #811](https://github.com/theschoolofai/era-v5-lab/pull/811#issuecomment-7169583801)) |
+| Data cleaning | Data A, Data B | the Data A part: yes, from the Data A lead, with no edit. The sentence on cross-language duplicates: the Data A lead's new words, with no edit ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7246341769)). The Data B part: yes, from the Data B lead's `teams/02-data-b/model_card/data_cleaning.md` ([#866](https://github.com/theschoolofai/era-v5-lab/pull/866)), with no edit | Cleaner tests and their limits: [`harm_tests.md`](https://github.com/theschoolofai/era-v5-lab/blob/main/teams/01-data-a/spec_v1_1/results/cleaner/harm_tests.md). Pipeline and cleaner updates: [#767](https://github.com/theschoolofai/era-v5-lab/pull/767). Sample rehearsal: [`README.md`](https://github.com/theschoolofai/era-v5-lab/blob/main/teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/README.md). Duplicate check: [`dedup_design_v1.md`](https://github.com/theschoolofai/era-v5-lab/blob/main/teams/01-data-a/dedup/dedup_design_v1.md). Benchmark check: [`f2/README.md`](https://github.com/theschoolofai/era-v5-lab/blob/main/teams/01-data-a/results/spec_v1/f2/README.md). Shard format: [`shard_format_v1.md`](https://github.com/theschoolofai/era-v5-lab/blob/main/teams/01-data-a/shards/shard_format_v1.md) | Data A: yes ([comment on #811](https://github.com/theschoolofai/era-v5-lab/pull/811#issuecomment-7169583801)). The new cross-language sentence: yes ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7247129176)). Data B: yes ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7259075850)) |
+| Licence and attribution | Post-training, Data A, Data B | the Post-training paragraph: yes, from the Post-training lead under TSAI's 28 Nov rule ([comment on #1053](https://github.com/theschoolofai/era-v5-lab/pull/1053#issuecomment-7282068659)). The lead narrowed it on 30 Nov to the wording of the rule, in the same comment. Release split one long sentence (style rule 1). It replaces the paragraph on the rule before 28 Nov. The Post-training credits: from the Post-training lead, with two style edits (style rule 10): "RL" is spelled out, and "G10" is "Post-training's". The Data A text: yes, from the Data A lead ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7258188540)), word for word. Only the apostrophes are straight, as in the rest of the card. Post-training confirmed it against the licence table ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7258276210)). The Data A lead asked for TSAI's 28 Nov rule ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7246341769)). Post-training's plan records that TSAI confirmed the rule ([#960](https://github.com/theschoolofai/era-v5-lab/pull/960)). The Data B text: yes, from the Data B lead's `teams/02-data-b/model_card/licence_attribution.md` ([#866](https://github.com/theschoolofai/era-v5-lab/pull/866)), with no edit. The MILU credit: yes, from the Evaluation lead's note. It names AI4Bharat, the group that made MILU, and no person (style rule 7). Open: the Post-training text says that `licence_table.md` holds the MILU credit, but the table has no MILU row yet. Post-training adds the row, or changes the sentence. TSAI agreed that the card may cite outside papers, such as the MILU paper and the SWE-rebench arXiv number ([TSAI review on #852](https://github.com/theschoolofai/era-v5-lab/pull/852#pullrequestreview-6086452938)). The MILU paper link: Evaluation yes ([comment on #859](https://github.com/theschoolofai/era-v5-lab/pull/859#issuecomment-7224498640)) | the Post-training paragraph: [comment on #1053](https://github.com/theschoolofai/era-v5-lab/pull/1053#issuecomment-7282068659). The Post-training credits: [comment on #811](https://github.com/theschoolofai/era-v5-lab/pull/811#issuecomment-7160236414). Facts so far: `teams/10-post-training/licences/licence_table.md`. MILU is under CC BY 4.0, so this section credits its authors ([comment on #770](https://github.com/theschoolofai/era-v5-lab/pull/770#issuecomment-7123142597)) | Post-training: yes for the new paragraph ([comment on #1053](https://github.com/theschoolofai/era-v5-lab/pull/1053#issuecomment-7282068659)) and its edit ([comment on #1097](https://github.com/theschoolofai/era-v5-lab/pull/1097#issuecomment-7282775778)). Post-training: yes for the narrowed text ([comment on #1102](https://github.com/theschoolofai/era-v5-lab/pull/1102#issuecomment-7284243400)). Post-training: yes for the credits ([comment on #811](https://github.com/theschoolofai/era-v5-lab/pull/811#issuecomment-7160236414)) and for their style edits ([comment on #811](https://github.com/theschoolofai/era-v5-lab/pull/811#issuecomment-7162658478)). Data A: yes, the final OK on the paste ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7261238199)). Data B: yes ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7259075850)); Evaluation, for the MILU credit: yes ([comment on #811](https://github.com/theschoolofai/era-v5-lab/pull/811#issuecomment-7182428058)) |
+| Evaluation | Evaluation | what Evaluation does: yes, from text that TSAI approved. The benchmarks, the table rows and the check of the training text: yes, from the Evaluation lead, with no edit. The scores: no, TSAI approves each score. Before a score from an early step goes in, check with Evaluation, because early scores can be above a random guess without any learning. The MMLU line in Licence and attribution: from the Evaluation lead, with no edit ([comment on #852](https://github.com/theschoolofai/era-v5-lab/pull/852#issuecomment-7210510570)). The link to the MMLU paper: the Evaluation lead asked for it ([comment on #921](https://github.com/theschoolofai/era-v5-lab/pull/921#issuecomment-7243631618)) | the Evaluation line of `launch/launch_announcement_v0.md` ([#753](https://github.com/theschoolofai/era-v5-lab/pull/753)); the Eval-Mini panel text in `dashboard/dashboard_text_new_panels.md` and the format in `dashboard/score_text_format.md` ([#760](https://github.com/theschoolofai/era-v5-lab/pull/760)). Benchmarks and table rows: [comment on #770](https://github.com/theschoolofai/era-v5-lab/pull/770#issuecomment-7123142597). Plan: `teams/09-evaluation/eval_schedule.md` | Evaluation: yes ([comment on #770](https://github.com/theschoolofai/era-v5-lab/pull/770#issuecomment-7121407240)); the Evaluation lead sent the benchmark text and confirmed the paste ([comment on #784](https://github.com/theschoolofai/era-v5-lab/pull/784#issuecomment-7129730898)). The sentence on the size of the question sets: from the Evaluation lead, with no edit ([comment on #811](https://github.com/theschoolofai/era-v5-lab/pull/811#issuecomment-7182428058)) |
 | Contributors | Release | yes | `launch/launch_announcement_v0.md` ([#600](https://github.com/theschoolofai/era-v5-lab/pull/600), [#603](https://github.com/theschoolofai/era-v5-lab/pull/603)) | yes (the Release lead wrote this draft) |
 | How to find more | Release | yes | the public lab repository | yes (the Release lead wrote this draft) |
-| KE2 | KE2 | the output head: yes, from text that TSAI approved. The dates now have the year, and the text no longer says Gate 3 (style rules 10 and 11). The placeholder on how the lab tested its embedding method is gone: it was wider than the scope in `model_card_outline.md` | `updates/gate3.md` (the output head, short forms; [#701](https://github.com/theschoolofai/era-v5-lab/pull/701)), the KE2 line of `launch/launch_announcement_v0.md` ([#753](https://github.com/theschoolofai/era-v5-lab/pull/753)), the training code: [#717](https://github.com/theschoolofai/era-v5-lab/pull/717), merged 24 Nov | KE2: yes for the text before the date edit ([comment on #791](https://github.com/theschoolofai/era-v5-lab/pull/791#issuecomment-7142627011)); the date edit: no, waiting for the OK |
+| KE2 | KE2 | a placeholder for TSAI. The section and the KE2 line in Contributors describe the model design ([TSAI review on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7257191448)) | `teams/04-ke2/gate3.md` | KE2: no. TSAI: no |
+| Personal data | Data A, Data B | yes, drafted by Release from the cleaner on main, and sent to both leads in [#878](https://github.com/theschoolofai/era-v5-lab/pull/878). The last line of What the cleaner could not check: from the Data A lead, with no edit. It records the limitation accepted with [#948](https://github.com/theschoolofai/era-v5-lab/pull/948) ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7246341769)). The line on the Malayalam, Odia and Tamil text: from the Data B lead, with no edit, as corrected ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7259299253)). The four packs are not in the scope of `f1_rule.py` in `clean.py` on main | `teams/01-data-a/spec_v1_1/clean.py`, `teams/01-data-a/spec_v1_1/build/f1_rule.py`, [#948](https://github.com/theschoolofai/era-v5-lab/pull/948) | Data A: yes for the scope ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7246346566)) and for the wording ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7247129176)). Data B: yes, with the added line ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7259075850)) |
+| Quantized versions, and Serving | Quantization | yes, from the Quantization file `teams/12-quantization/model_card/quantized_versions_and_serving.md` ([#905](https://github.com/theschoolofai/era-v5-lab/pull/905)), with no edit. Every number waits for TSAI. Lines that name parts of the model are now placeholders for TSAI ([TSAI review on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7257191448)). They cover the two parts kept at higher precision, and the two parts that the export drops. The two checks in Serving now say "the two dropped parts" | the source table in the Quantization file | Quantization: yes ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7243018988)). The numbers wait for TSAI |
+| Intended use | Post-training, Release | the Release part: yes, drafted by Release. That the base model does not follow chat prompts is from the Evaluation lead ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7236006708)). The Post-training part: yes, from the Post-training lead ([comment on #1053](https://github.com/theschoolofai/era-v5-lab/pull/1053#issuecomment-7282068659)). Release split two long sentences (style rule 1). The lead gave the OK on the edits ([comment on #1097](https://github.com/theschoolofai/era-v5-lab/pull/1097#issuecomment-7282775778)) | `publish_plan.md`, the Evaluation lead's comment, `teams/10-post-training/docs/post_training_plan_v1.md`, `teams/10-post-training/chat-format/chat_format_v0.md` | Post-training: yes for the text ([comment on #1053](https://github.com/theschoolofai/era-v5-lab/pull/1053#issuecomment-7282068659)) and for the edits ([comment on #1097](https://github.com/theschoolofai/era-v5-lab/pull/1097#issuecomment-7282775778)). Release: yes (the Release lead wrote this draft) |
+| Post-training, and Alignment | Post-training | yes, from the Post-training lead ([comment on #1053](https://github.com/theschoolofai/era-v5-lab/pull/1053#issuecomment-7282068659)). Release made four kinds of style edit. One long sentence is split (style rule 1), and a range says "to" (style rule 2). A semicolon is a full stop, and three short forms are written in full (style rule 10). One sentence names a part of the model. It is now a placeholder for TSAI at the end of Post-training. No public draft states model design detail before TSAI publishes it ([TSAI review on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7257191448)). The lead gave the OK on the edits ([comment on #1097](https://github.com/theschoolofai/era-v5-lab/pull/1097#issuecomment-7282775778)) | `teams/10-post-training/docs/post_training_plan_v1.md`, `teams/10-post-training/sft/eval_v1.md` | Post-training: yes for the text ([comment on #1053](https://github.com/theschoolofai/era-v5-lab/pull/1053#issuecomment-7282068659)) and for the edits ([comment on #1097](https://github.com/theschoolofai/era-v5-lab/pull/1097#issuecomment-7282775778)) |
+| Limitations and risks, and What this card does not claim | Evaluation, Release | the Release part: yes, drafted by Release from the sections of this card. The Evaluation part: the last two items of What this card does not claim are the Evaluation lead's text, word for word ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7254919464)). TSAI asked for one fix in them: "19 benchmarks and Team 5's held-out set" in place of "20 benchmarks" ([TSAI review on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#pullrequestreview-6104375986)). What the model gets wrong stays a placeholder. It needs the main run's evaluation | the sections named in brackets; `updates/gate4.md` for the dry run. The set: `teams/09-evaluation/fingerprints/v2/`, 19 benchmarks and `heldout_g5_v1` | Evaluation: yes ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7254919464)). Release: yes (the Release lead wrote this draft) |
+| Safety evaluation | Evaluation | a placeholder only. Its dates are from the Evaluation lead, and the sentence on the results is in the lead's words ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7236006708)) | the Evaluation lead's comment | Evaluation: yes for the scope ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7236006708)). It stays a placeholder for now ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7254919464)) |
+| Sources | Release | yes, drafted by Release: the main source file of each section, and the two papers that the card cites | the review record rows above | Release: yes (the Release lead wrote this draft) |
+| Training infrastructure | Infrastructure | yes, drafted by Release from Infrastructure's files on main, at the request of the Infrastructure lead. It names no hardware and no number. The tests ran on a small test model, and the main run uses one process today ([TSAI review on #1135](https://github.com/theschoolofai/era-v5-lab/pull/1135)). The restart rule is TSAI's ruling of 30 Nov, as `teams/07-infrastructure/results/lab5_evidence.md` records it | `teams/07-infrastructure/results/lab5_evidence.md`; [#899](https://github.com/theschoolofai/era-v5-lab/pull/899), [#1020](https://github.com/theschoolofai/era-v5-lab/pull/1020), [#1080](https://github.com/theschoolofai/era-v5-lab/pull/1080) | Infrastructure: pending |
 | Every other section | the owner team in `model_card_outline.md` | no | waiting for the owner team | no |
 
-- [ ] `check_style.py` gives 0 errors
+- [x] `check_style.py` gives 0 errors
 - [ ] Every number in the text has TSAI approval
 - [ ] The text names teams only, and no person
 - [ ] Nothing from the internal list in `public_internal.md`

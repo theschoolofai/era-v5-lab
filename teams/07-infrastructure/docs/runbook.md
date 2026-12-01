@@ -122,6 +122,13 @@ grep -h '"restore.done"' $V5_EVENTS_DIR/*.jsonl | grep "\"run_id\": \"$RUN_ID\""
 
 **With Slurm** (the main run, later): nothing to type. `queue/job_queue.py run` (called by `slurm/mainrun.sbatch`)
 turns the trainer's exit into 0, 75 or 78; Slurm requeues on 75, and the next attempt restores as in section 3.
+For Team 05's trainer, `mainrun.sbatch` first reads the store (`job_queue.py start-mode`) and starts fresh
+(`--checkpoint-at-start`) or with `--resume-committed`. If a startup check fails (a setting, an unreadable store, a
+claim with no commit) it holds the job with exit 78 and sends a `job.held` event with the reason (section 7).
+
+**Metrics across attempts.** Each attempt writes its own `<run>/<job>.<restart>/train/metrics.jsonl` (the `--out`
+folder, new for every attempt). Team 8's ingestion must read all of them. Team 9's watcher reads committed
+checkpoints, so it is not affected.
 
 **Without Slurm** (one machine, the TSAI runner, the CPU tests): `ckpt/supervisor.py` runs the trainer as a child
 and starts the **same command** again after a 75 or a crash. The supervisor knows nothing about the model.
@@ -135,6 +142,7 @@ RUN_ID=<run_id> V5_REMOTE_ROOT=<remote_root> \
 |---|---|
 | `0` done | stops, exit 0 |
 | `75` saved and stopped | restarts, at most `--max-stops` times (default 100); then stops with 78 |
+| `75` with an exit note of this attempt saying `hang_watchdog` (the step watchdog ended a hang; nothing saved) | restarts; stops with 78 after **3 hangs in a row while `latest.json` stays at the same step** (`HANGLOOP_N`). A new commit, or any other exit, starts the count again |
 | `78` a person must look | stops, exit 78, no restart |
 | anything else (exception, SIGKILL, segfault) | restarts after `--backoff` (default 5 s); stops with 78 after **3 crashes in 30 min** (`CRASHLOOP_N`, `CRASHLOOP_WINDOW_S`) or after `--max-restarts` crashes (default 10) |
 | SIGTERM, SIGUSR1 or Ctrl-C to the supervisor | passes SIGTERM and SIGUSR1 on to the trainer (Ctrl-C as SIGTERM, because the trainer saves on SIGTERM), starts no new trainer, exits 75 |
@@ -153,9 +161,9 @@ RUN_ID=<run_id> V5_REMOTE_ROOT=<remote_root> \
 | Case | Command |
 |---|---|
 | Held job, cause fixed | `scontrol release <id>` |
-| Job cancelled or gone (Slurm) | `sbatch slurm/mainrun.sbatch` (it restores from `latest.json`) |
+| Job cancelled or gone (Slurm) | `sbatch --export=ALL,RUN_ID=<run>,V5_TRAINER=week2,V5_TRAIN_SCRIPT=<path>/train_week2.py,V5_TRAIN_ARGS_FILE=<path>/mainrun.args slurm/mainrun.sbatch` (it reads the store and restores from the last commit; the simulation trainer needs `V5_TRAINER=sim` and `V5_SIMULATION=1` instead) |
 | Job gone (no Slurm) | run the same supervisor command again (section 4) |
-| Approved environment change | add `--allow-env-change` to the trainer command (`TRAIN_EXTRA=--allow-env-change` under Slurm); it is logged |
+| Approved environment change | add `--allow-env-change` to the trainer command (`TRAIN_EXTRA=--allow-env-change` under Slurm); it is logged. **Simulation trainer only:** `train_week2.py` has no such flag and `mainrun.sbatch` holds (78) on `TRAIN_EXTRA` for it (main-run checklist D4, open) |
 | Older step needed | section 6 |
 
 Then check it worked (section 3, "How to tell it worked").
@@ -163,6 +171,12 @@ Then check it worked (section 3, "How to tell it worked").
 ---
 
 ## 6. Roll back to a chosen step (after a NaN or a loss spike)
+
+> **Team 05's trainer (`train_week2.py`): not available yet.** It does not accept `--from-step`, `--skip`, `--branch`
+> or `--allow-env-change`. `mainrun.sbatch` rejects `TRAIN_EXTRA` and these flags for it and holds the job (78) instead
+> of crash-looping. There is no approved manual alternative until Team 05 decides D4 in the main-run checklist (PR #819, draft). Until
+> then, `verify` and `pin` step K (below) so retention keeps it, and tell the lead and Team 05. The command below runs
+> with the simulation trainer (`V5_TRAINER=sim`, `V5_SIMULATION=1`) and shows the restore API the trainer must call.
 
 ```bash
 python ckpt/ckpt.py list   --run <run>                # pick the last good step K
@@ -195,7 +209,9 @@ Full list with alert ids: [`codes_and_actions.md`](../support/docs/codes_and_act
 | `ReshardError` | 78 | refused before any step | restart on the saved device count (the log names it) | CK-06 |
 | `FencedError` | 78 | this attempt's commit was refused; the newer attempt is untouched | nothing for the run; find why the old attempt was still alive | - |
 | `nonfinite`, `loss_spike` | 78 | nothing saved after the bad step | roll back (section 6); tell Team 05 | CK-07, H-24 |
+| `TIMEOUT` (job state, no exit code) | none | an outside time cap (`sbatch --time`, a site or provider limit) sent SIGTERM and then SIGKILL 30 s later (`KillWait`); the job ends TIMEOUT and Slurm does not requeue it | find out why the warning did not do its work: `mainrun.sbatch` must still have `#SBATCH --signal=B:USR1@300` and the `sbatch` command line must not replace it with another `--signal`. `sbatch` the job again with the same `RUN_ID`; it restores from the last commit. The steps since that commit are lost | - |
 | `crash_loop` | 78 | 3 crashes in 30 min; held so it stops burning device hours | read the last trainer error (`logs/job.log` in a job, else the supervisor's terminal), fix it, then restart | Q-04 |
+| `startup_check_failed` | 78 | `mainrun.sbatch` held the job before any training: a setting is missing or not allowed, the store cannot be read, a run has a claim but no commit (`claimed_only`), or a commit history has no `latest.json`. The reason is in the Slurm comment and the `job.held` event | read it (`squeue -o "%.10i %k"`), fix it, then `scontrol release <id>`. For a claim with no commit (`claimed_only`) do not release; a release would hold again. The reason names the job that made the claim and what `sacct` says about it. If it says the job **ended**, cancel the held job and resubmit with a new `RUN_ID`. If it says **not confirmed ended** (running, pending, requeued, no record, `sacct` down), find out why with `sacct -j <job>` before you resubmit. Nothing was committed, so only setup time is lost | Q-02 |
 
 **Code check:** `code_sha256` (the trainer, model and loader files, plus `ckpt.py`) must match; a docs-only commit
 does not change it. `git_sha` is recorded but not compared: from `GIT_SHA`, else the checkout's HEAD, else `none`
@@ -319,6 +335,7 @@ export OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=""
 python jobs/restore_test/restore_test.py                       # 1 CPU process
 python jobs/restore_test/restore_test.py --nproc 2             # 2 CPU processes (gloo)
 python jobs/restart_test/restart_test.py --also-kill-at 31,99,164   # SIGKILL + supervisor, 4 kill points
+python jobs/restart_test/restart_test.py --hang --kill-seed 1       # hang: step watchdog exits 75, supervisor restarts
 python jobs/restore_time/restore_time.py --parts tiny          # restore_s, 9 runs per process count
 ```
 
@@ -537,6 +554,12 @@ Then section 6 (`--from-step K --skip N --branch <new>`), after `verify` and `pi
 a protected or pinned step. So **pin the last known-good step** as soon as a CK-04, CK-05 or loss alarm fires,
 before retention runs again. Pinned steps are never deleted (`pins.json`).
 
+**Main run: pin step 0.** As soon as the first commit exists (`--checkpoint-at-start` writes step 0), run
+`python ckpt/ckpt.py pin --run <remote_root>/<run id> --step 0`. `--run` needs the full store path; the run id alone
+fails. `--protect-every` counts commits and step 0 is commit 1, so without the pin retention deletes step 0 once it is
+older than the newest 9 commits. Check that `pins.json` contains 0 and that a retention `--dry-run` lists step 0 under
+`protected` (C15 in the main-run checklist, PR #819, draft).
+
 ---
 
 ## 13. Sources
@@ -568,6 +591,9 @@ Other evidence: [`results/restore_test_cpu.txt`](../results/restore_test_cpu.txt
 | Confirm Team 5's trainer has the step watchdog (`--watchdog-s`); today only the test trainer in `support/simulation/` has it | Team 5 | Tue 17 Nov |
 | Fill the 10.4 checks from the dry run 1 logs (restarts, restored steps, steps run again) | Member C, with the lead's restore drill | Fri 20 Nov |
 | NCCL timeout test on 2 real GPUs (`support/kaggle/nccl_timeout_test.py`), trace read with `torchfrtrace` | TSAI job | after dry run 1 |
+| Claim with no commit (D3). Done: `mainrun.sbatch` checks with `sacct` (`job_queue.py claim-owner`) that the job named in `latest.json` ended, or is this job's own earlier restart, and holds `claimed_only` (78) either way, with the answer in the reason. Open, proposed in Team 05's draft #826 and not yet agreed: the trainer calls `claim()`, then `candidates()` (none: fresh start; some: exit 78, use `--resume-committed`). When that lands, an ended job routes to `--checkpoint-at-start` (one line in `mainrun.sbatch`) | Team 05 (trainer), Team 07 (launcher) | after Team 05's lead agrees #826 and the main-run store is confirmed |
+| S3 restore reads (D6): `S3Store.exists()` maps every `ClientError`, AccessDenied included, to False, so on S3 `Checkpointer.candidates()` and `commits()` can read a transient error as "no checkpoints". `start_mode` already fails closed on S3; the restore path (`--resume-committed`) does not. Not changed in this PR. Needed only if the main-run store is S3: make those two calls raise on any error other than a missing key | Team 07 (separate PR, after D6 names the store) | open |
+| `--from-step`, `--skip`, `--branch`, `--allow-env-change` in `train_week2.py` (D4); update sections 5 and 6 when decided | Team 05, then Team 7 | open |
 
 ## 15. Change log
 
@@ -575,3 +601,6 @@ Other evidence: [`results/restore_test_cpu.txt`](../results/restore_test_cpu.txt
 |---|---|---|
 | v1 | 2026-11-11 | one runbook from the five rotation runbooks (R1–R5); replaces `docs/runbook_restore_restart_cpu.md` |
 | v2 | 2026-11-15 | week-3 core task 4: node failures (10), NCCL hangs (11), bad checkpoints (12); Gate 3 restart checks from the returned logs (10.4); sources, open items and change log move to 13–15 |
+| v3 | 2026-11-26 | main run on Team 05's trainer: `TRAIN_EXTRA` rollback and `--allow-env-change` marked simulation-only (5, 6), startup holds and `job.held` (4, 7), pin step 0 (12.3), open items D3 and D4 (14); `claimed_only` hold wording and runbook row (4, 7, 14), metrics file per attempt (4) |
+| v4 | 2026-11-28 | main run: `#SBATCH --signal=B:USR1@300` in `mainrun.sbatch`, so an outside time cap becomes a save and a requeue; the TIMEOUT case when it is missing (7) |
+| v5 | 2026-11-28 | `claimed_only` hold now asks `sacct` whether the job that made the claim ended (`job_queue.py claim-owner`) and says so in the reason (4, 7, 14); open item for the S3 restore gap (14) |
