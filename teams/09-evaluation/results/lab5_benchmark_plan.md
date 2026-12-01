@@ -22,18 +22,19 @@ Applies to every executed HumanEval or MBPP score in a Team 9 table. The values 
 
 | Setting | Pinned value |
 |---|---|
-| Package | evalplus 0.3.1, HF backend, with the three fixes in `run_codegen.py` (one stop criterion per problem, own stop list per dataset, tokenizer round-trip check) |
+| Package | evalplus 0.3.1, HF backend, with the four fixes in `run_codegen.py` (one stop criterion per problem, own stop list per dataset, tokenizer round-trip check, Apple GPU when there is no CUDA device) |
 | Datasets | HumanEval+ v0.1.10, 164 tasks, hash `fe585eb4df8c88d844eeb463ea4d0302`. MBPP+ v0.2.0, 378 tasks, hash `ee43ecabebf20deef4bb776a405ac5b1`. The hash is the one `evalplus.evaluate` writes in its results file |
 | Prompt | Base completion (`force_base_prompt`), `task["prompt"].strip()` plus one newline. No chat template |
 | Decoding | Greedy, one sample per task, 768 new tokens at most, bfloat16 |
+| Attention | Eager (`attn_implementation="eager"`) |
 | Stop strings, both sets | `<\|endoftext\|>`, `<\|endofmask\|>`, `</s>`, `\nif __name__`, `\ndef main(`, `\nprint(` |
 | Stop strings, HumanEval only | `\ndef `, `\nclass `, `\nimport `, `\nfrom `, `\nassert ` |
 | Stop strings, MBPP only | `\n"""`, `\nassert` |
 | Clean-up | The built-in sanitizer of evalplus 0.3.1 |
-| Execution | `evalplus.evaluate` 0.3.1 on Linux (`code_eval_colab.ipynb`, or `code_eval_docker.py` in #851), on an idle machine |
+| Execution | `evalplus.evaluate` 0.3.1 on Linux ([`code_eval_colab.ipynb`](../harness_code_indic/code_eval_colab.ipynb), or [`code_eval_docker.py`](../harness_code_indic/code_eval_docker.py), which came from #851), on an idle machine |
 | Metric | pass@1 as passed tasks over all tasks, for the base tests and the plus tests |
 
-**Record with every score:** model revision, device and dtype, package versions, dataset hash, passed and total counts, and the number of timeouts. A run with timeouts is rerun before it is reported: HumanEval/15 has one input (n = 999991) that a correct solution failed once on a loaded machine ([protocol check](protocol_check_334_335.md), Limits).
+**Record with every score:** model revision, device and dtype, package versions, dataset hash, passed and total counts, and the number of timeouts. A run with timeouts is rerun before it is reported: a correct solution failed HumanEval/15 once on a loaded machine ([protocol check](protocol_check_334_335.md), Limits).
 
 **Comparing with a published score.** The protocol alone moves a score by more than the 2.0-point gate, so a published code number is comparable only when its protocol is known.
 
