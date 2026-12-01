@@ -787,11 +787,11 @@
     "gradient_coverage.py": "21c320a901fda52e430da2d696d2e125e1844e5a81898ec5e17fabbc6d4be828"
   },
   "args": [
-    "/kaggle/working/task7-code/profile_step.py",
+    "profile_step.py",
     "--repo",
-    "/kaggle/working/era-task7-faf27300",
+    "<trainer-checkout>",
     "--out",
-    "/kaggle/working/task7-comparison-20261129-134333-660087",
+    "<output-dir>",
     "--device",
     "cuda",
     "--size",
