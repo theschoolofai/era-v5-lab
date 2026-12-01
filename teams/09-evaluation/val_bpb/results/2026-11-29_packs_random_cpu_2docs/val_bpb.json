@@ -6,7 +6,7 @@
   "segmentation": "bpb@tokwin (2048-token windows)",
   "tokenizer": "..\\lab5_check\\teams\\03-tokenizer\\release\\tokenizer.json",
   "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
-  "byte_table": "D:\\ERA_V5\\Capstone\\lab5_check\\teams\\04-ke2\\results\\tables\\p1536-s0\\raw_table_P32.npz",
+  "byte_table": "teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz",
   "byte_table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
   "model_config": "dryrun2\\manifest.json",
   "model_config_sha256": "7802ed8cb2a2bab855b0ff5263dd2cfa7bca04f4f59102348b019e5d3c1719e3",

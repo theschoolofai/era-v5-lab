@@ -166,6 +166,17 @@ def test_text_and_shard_paths_give_identical_bits(tmp_path, art, monkeypatch):
     assert a["result"]["lanes"]["indic"]["packs"] == 1 and a["result"]["all"]["packs"] == 3
 
 
+def test_outputs_record_no_local_folder_names(tmp_path, art, monkeypatch):
+    write_packs(tmp_path / "text")
+    doc = run(tmp_path, art, monkeypatch, "--packs", str((tmp_path / "text").resolve()))
+    text = json.dumps(doc) + (tmp_path / "out0" / "val_bpb.md").read_text(encoding="utf-8")
+    assert str(tmp_path.resolve()) not in text and str(tmp_path) not in text
+    h = doc["header"]
+    assert h["byte_table"] == val_bpb.BYTE_TABLE  # inside the repo: repo-relative
+    assert (h["input"], h["model_config"]) == ("text", "config.json")  # outside: the name only
+    assert h["command"].startswith("val_bpb.py --packs text --repo ")
+
+
 def test_shard_mode_divides_by_n_raw_bytes(tmp_path, art, monkeypatch):
     write_shards(tmp_path / "shards", art, raw_extra=7)  # stored text 7 bytes longer than the decoded tokens
     doc = run(tmp_path, art, monkeypatch, "--shards", str(tmp_path / "shards"))

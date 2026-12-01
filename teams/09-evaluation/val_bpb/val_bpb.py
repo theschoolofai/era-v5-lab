@@ -52,6 +52,7 @@ import hashlib
 import importlib
 import json
 import math
+import os
 import platform
 import sys
 import tempfile
@@ -76,6 +77,27 @@ def sha256_file(path: Path) -> str:
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
+
+
+def shown(path, repo: Path) -> str | None:
+    """A path as the outputs record it: repo-relative inside the lab checkout, otherwise the file or folder name only
+    (its sha256 is recorded beside it where it matters), so committed results hold no local folder names."""
+    if path is None:
+        return None
+    p = Path(path)
+    try:
+        return p.resolve().relative_to(repo.resolve()).as_posix()
+    except ValueError:
+        return p.name
+
+
+def shown_command(args: list[str], repo: Path) -> str:
+    """The command line with every path in it shown as above."""
+    out = []
+    for tok in args:
+        is_path = ("/" in tok or os.sep in tok) and not tok.startswith("-")
+        out.append(shown(tok, repo) if is_path and (Path(tok).exists() or Path(tok).is_absolute()) else tok)
+    return " ".join(out)
 
 
 def find_repo(given: Path | None) -> Path:
@@ -135,7 +157,7 @@ def build_model(t5: Team5, m: dict, art, a):
         model.load_state_dict(state["model"], strict=True)
         del state
         got = t5.model_hash(model)
-        weights.update(checkpoint=str(a.checkpoint), weights_sha256=got)
+        weights.update(checkpoint=shown(a.checkpoint, a.repo), weights_sha256=got)
         if a.weights_sha256 and got != a.weights_sha256:
             sys.exit(f"{a.checkpoint}: weights hash {got[:16]} differs from --weights-sha256 {a.weights_sha256[:16]}; "
                      "not scored")
@@ -448,7 +470,8 @@ def run_reference(t5, model, art, a, seq_len, amp) -> dict:
             verdict = "PASS" if counts_ok and bpb_ok else "FAIL"
         else:
             verdict = ("COUNTS PASS" if counts_ok else "COUNTS FAIL") + " (random weights: bits per byte not judged)"
-        out["reference"] = {"metrics": str(a.reference_metrics), "metrics_sha256": sha256_file(a.reference_metrics),
+        out["reference"] = {"metrics": shown(a.reference_metrics, a.repo),
+                            "metrics_sha256": sha256_file(a.reference_metrics),
                             "step": a.reference_step, "limits": {"all": a.limit_all, "group": a.limit_group},
                             "compare": cmp, "max_slice_bpb_diff": max(slice_diffs) if slice_diffs else None,
                             "verdict": verdict}
@@ -574,14 +597,14 @@ def main(argv=None) -> int:
     doc = {
         "mode": "packs" if a.packs else "shards" if a.shards else "reference",
         "header": {
-            "command": " ".join(sys.argv),
+            "command": shown_command(sys.argv if argv is None else ["val_bpb.py", *argv], a.repo),
             "metric": "metric_v1 (#971): summed -log2 p / UTF-8 bytes as stored; BOS start, no EOS, no cross-doc context",
             "segmentation": f"bpb@tokwin ({seq_len}-token windows)",
-            "tokenizer": str(a.tokenizer), "tokenizer_sha256": art.tokenizer_sha,
-            "byte_table": str(a.byte_table), "byte_table_sha256": sha256_file(a.byte_table),
-            "model_config": str(a.model_config), "model_config_sha256": sha256_file(a.model_config),
+            "tokenizer": shown(a.tokenizer, a.repo), "tokenizer_sha256": art.tokenizer_sha,
+            "byte_table": shown(a.byte_table, a.repo), "byte_table_sha256": sha256_file(a.byte_table),
+            "model_config": shown(a.model_config, a.repo), "model_config_sha256": sha256_file(a.model_config),
             "pack_table_sha256": sha256_file(a.pack_table) if (a.packs or a.shards) else None,
-            "input": str(a.packs or a.shards or a.jsonl), "sources": str(a.sources) if a.sources else None,
+            "input": shown(a.packs or a.shards or a.jsonl, a.repo), "sources": shown(a.sources, a.repo),
             "weights": weights, "device": a.device, "precision": precision,
             "max_docs_per_pack": a.max_docs_per_pack,
             "torch": torch.__version__, "python": platform.python_version(), "platform": platform.platform(),

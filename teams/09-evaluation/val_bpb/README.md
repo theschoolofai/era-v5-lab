@@ -1,8 +1,9 @@
 # Task 2: bits per byte on the validation shards, per pack and lane
 
 Team 9, Lab 5. Owner: Sagar A Doshi, with Raghav Tayal (design 4, metric_v1, [#971](https://github.com/theschoolofai/era-v5-lab/pull/971)).
-Status: review round 1 done (30 Nov): group rows with PASS/FAIL, NFC count, lane check on every shard, corpus-v1
-validation shards checked and scored. Still open: the short-run proof (see the last section).
+Status: ready for review. Review round 1 (30 Nov: group rows with PASS/FAIL, NFC count, lane check on every shard,
+corpus-v1 validation shards checked and scored) and the short-run proof (1 Dec) are done: on a trained checkpoint the
+scorer gives the trainer's numbers exactly (Verdict PASS).
 
 ## What it measures
 
@@ -29,7 +30,7 @@ path that gave dry run 2's `val/bpb` 2.0561. `val_bpb.py` only feeds it text or 
 | `check_test_pack.py` | Checks shard files: manifest and file hashes, `.bin` header, index, `docs.parquet` columns, EOS, and (with the tokenizer) that decoded tokens give `n_bytes` |
 | `get_corpus_v1.py` | Downloads one split of corpus-v1 from TSAI's link table (default: the 33 validation shards) and checks every file against the sha256 in its manifest. Resumes; exit code 0 only when all match |
 | `nfc_effect.py` | For the documents that are not NFC: the stored bytes, the bytes after NFC, the difference per pack and lane, and which characters NFC changes |
-| `tests/test_val_bpb.py` | 10 tests, no download or GPU needed: text and shard paths give identical bits, shard mode divides by `n_raw_bytes`, a wrong `n_bytes` is refused, lane arithmetic, input discovery, the NFC count, the lane check on every shard (a wrong or missing lane stops the run), the split filter, and the reference PASS/FAIL limits |
+| `tests/test_val_bpb.py` | 11 tests, no download or GPU needed: text and shard paths give identical bits, shard mode divides by `n_raw_bytes`, a wrong `n_bytes` is refused, lane arithmetic, input discovery, the NFC count, the lane check on every shard (a wrong or missing lane stops the run), the split filter, the reference PASS/FAIL limits, and outputs that hold no local folder names |
 | `results/`, `logs/` | The runs below |
 
 ## How to run
@@ -64,11 +65,14 @@ python $S/val_bpb.py --jsonl teams/05-architecture/heldout_v1/data/heldout_v1.js
 Add `--repo <lab checkout>` when the scripts run from outside the repo. `--random-init` (instead of `--checkpoint`)
 and `--max-docs-per-pack N` are for plumbing tests only; their bits per byte mean nothing and the outputs say so.
 On CUDA the scorer runs under bf16 autocast, as `train_week2.py` does; on CPU in float32. The link table holds signed
-download links, so it stays outside the repo.
+download links, so it stays outside the repo. The outputs record a path inside the lab checkout repo-relative and any
+other path by its file or folder name only, next to its sha256, so committed results hold no local folder names (the
+result files from before this rule were cleaned the same way on 1 Dec; their numbers are unchanged).
 
-## Checks done (29–30 Nov, random weights)
+## Checks done (29 Nov to 1 Dec)
 
 Random weights check everything except the bits: the counts depend only on the text, the tokenizer and the windows.
+The short-run row (last) uses trained weights, so it checks the bits too.
 
 | Check | Compared with | Result | Evidence |
 |---|---|---|---|
@@ -81,7 +85,8 @@ Random weights check everything except the bits: the counts depend only on the t
 | corpus-v1 validation scored, every doc and byte counted | `check_test_pack.py` on the same shards | Docs, bytes and scored tokens match the checker on every shard: 40,958 docs, 177,345,810 bytes (`n_raw_bytes`), 37,397,114 scored tokens (`n_tokens` − 1) | `results/2026-11-30_corpus_v1_validation_random_gpu/`, `logs/corpus_v1_validation_random_gpu_2026-11-30.log` |
 | Lane of every shard | the pack table | All 33 shards carry their pack's lane (also printed per shard in the checker log); a missing or wrong lane on any shard stops the run and names it | the run above, `tests/test_val_bpb.py` |
 | Shard mode uses `n_raw_bytes` | `check_test_pack.py` on B4 test pack 2 | bn 633,270 bytes and 73,957 tokens, hi 61,020 bytes and 7,038 tokens (`n_raw_bytes`, `n_tokens` − 1) | `results/2026-11-29_shards_testpack2_random_gpu/` |
-| Text path and shard path agree; reference PASS/FAIL works both ways | the same tokens both ways; a shifted reference row | Identical bits per pack; a 0.0015 shift fails ALL (±0.001) and passes a group (±0.002) | `tests/test_val_bpb.py`, `logs/pytest.log` (10 passed) |
+| Text path and shard path agree; reference PASS/FAIL works both ways | the same tokens both ways; a shifted reference row | Identical bits per pack; a 0.0015 shift fails ALL (±0.001) and passes a group (±0.002) | `tests/test_val_bpb.py`, `logs/pytest.log` (11 passed) |
+| The scorer gives the trainer's numbers on a trained checkpoint (short run, CPU, float32) | Team 5's trainer, its own step-40 held-out eval | Equal to 6 decimals on the total, the three-group mean, the three groups and all 15 slices; tokens and bytes equal. Verdict PASS | `results/2026-11-30_shortrun_reference/`, `logs/shortrun_reference.log` |
 
 ## Documents not in NFC (checked, not assumed)
 
@@ -110,6 +115,41 @@ in corpus-v1 validation, `n_bytes` (after the tokenizer's normalizer) is +0.12% 
 `ind-hi-indiccorp` (598 of 4,341 docs), close to the NFC effect above. Open observation: corpus-v1's
 `ind-mr-sangraha-v` shard shows no difference in any of its 508 docs, while 53 of 127 sample-v0 docs of that pack are
 not NFC.
+
+## Short-run proof: the scorer against the trainer (1 Dec)
+
+Point 2 of the Team 9 lead's review: one checkpoint scored two ways on `heldout_v1`, by Team 5's trainer in its own
+held-out eval and by `val_bpb.py` from the saved checkpoint, on the trainer's device and precision.
+
+- **Training:** `train_week2.py` on main `7e24a34e` with the short-run config (`g9_shortrun.yaml`, `ee47b7e7…`:
+  `kas_v2_smoke` with a 120-minute limit) and its training text (`synthetic_train.jsonl`, 64 lines, `f216bad1…`), both
+  shared by the lead (`rahulni`) and not committed. `--device cpu --seed 1234 --smoke --smoke-steps 40
+  --smoke-seq-len 2048`, run id `g9-shortrun-scorer-proof-03`, 19.1 min on a Windows 11 PC (torch 2.13.0, Python
+  3.14.4). The trainer's `manifest.json`, `metrics.jsonl` and `summary.json` are in
+  `results/2026-11-30_shortrun_reference/trainer/`; the 75.6 MB `checkpoint.pt` is not committed.
+- **Scoring:** `val_bpb.py --jsonl heldout_v1.jsonl --sources … --reference-metrics trainer/metrics.jsonl
+  --reference-step 40 --checkpoint checkpoint.pt --weights-sha256 56a600f6… --device cpu` (float32), 8.2 min. After
+  loading, the scorer recomputed the weights hash (`56a600f67f1fb2f9…`, the trainer's `final_model_sha256`) before
+  scoring.
+
+| Row | Trainer, step 40 | `val_bpb.py` | Difference | Limit | Result |
+|---|---:|---:|---:|---:|---|
+| ALL (pooled) | 4.241562 | 4.241562 | 0.000000 | ±0.001 | PASS |
+| three-group mean | 5.179626 | 5.179626 | 0.000000 | ±0.002 | PASS |
+| english | 4.828014 | 4.828014 | 0.000000 | ±0.002 | PASS |
+| code | 7.039942 | 7.039942 | 0.000000 | ±0.002 | PASS |
+| indic mean | 3.670922 | 3.670922 | 0.000000 | ±0.002 | PASS |
+
+Scored tokens and bytes are equal in total (549,042 and 3,775,551) and on all 15 slices, and the largest slice
+difference is 0.000000. **Verdict: PASS.** All 1,059 `heldout_v1` documents are NFC.
+
+**Not the same weights as the lead's run of 30 Nov.** That run (torch 2.14.1, Python 3.12, main `f8e71dd5`) gave
+weights `0fc9f949…` and a trainer step-40 bits per byte of 4.254999. This rerun, with the same config, training text,
+seed and steps, gives `56a600f6…` and 4.241562. With the same inputs, the difference comes from the software and the
+machine: the torch version and its CPU kernels, and possibly trainer changes on main between `f8e71dd5` and `7e24a34e`; 40 optimizer steps
+carry small floating-point differences into different weights. The proof does not depend on it: each run's scorer
+result is compared with the same run's trainer, and both runs pass with a difference of 0 (the lead's run: his comment
+on this PR).
 
 ## Cost per checkpoint
 
@@ -142,10 +182,5 @@ The CPU rate is from the 2-docs-per-pack run (`results/2026-11-29_packs_random_c
 
 ## Still needed
 
-- **Short-run proof (Rahul's review, point 2; due Tue 1 Dec, midnight IST).** Score the short-run checkpoint on
-  `heldout_v1` with `--checkpoint`, `--weights-sha256` and `--reference-step`, on the trainer's device and precision
-  (CPU, float32), into `results/2026-11-30_shortrun_reference/`. Rahul's own run of this PR's scorer matched the
-  trainer exactly (pooled 4.254999, three-group mean 5.177321, largest slice difference 0); this adds the reproduction
-  and the PASS/FAIL table. Waiting for the short-run's local config and training text.
-- **Real checkpoints.** The step 1,221 weights are no longer awaited. The scorer is ready for the lab's next
-  checkpoints: one command per checkpoint, about 51 min on the corpus-v1 validation set on one 16 GB GPU.
+Nothing for this PR. Next, outside it: the lab's real checkpoints (the step 1,221 weights are no longer awaited). The
+scorer is ready for them: one command per checkpoint, about 51 min on the corpus-v1 validation set on one 16 GB GPU.
