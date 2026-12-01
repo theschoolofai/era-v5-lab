@@ -266,6 +266,7 @@ No separate dataset list from TSAI has been posted (G1 chat and repo checked on 
 - **Overlap between candidates is flagged, not measured.** "May overlap" rows are an upper bound until full-source dedup is run. That dedup is a follow-up, as agreed in the lead review (1 Dec).
 - **OpenThoughts3's split** across math, code and science uses stored bytes per domain as the token share.
 - **The split of the 8%** is Data B's final file from #1094, which is still an open PR; `supply.py --indic-split` reruns the check on any newer version.
+- **North-East Indian languages** (Assamese, Meitei, Bodo, Kokborok, Mizo, Khasi, Garo and others) are listed in `new_sources_ne_india.csv` (83 rows, from fork PR #1) but are not in these numbers: none is in #1094's split of the 8%, and G3 has no bytes-per-token rate for them. Its notes file lists the evaluation sets to exclude from training.
 
 ## 10. Still open
 

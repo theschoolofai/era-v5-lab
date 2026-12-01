@@ -1,6 +1,6 @@
 # new_sources_ne_india.csv: languages of North-East India (notes, 30 Nov 2026)
 
-`new_sources_ne_india.csv` (83 rows, the same 30 columns and conventions as `new_sources_preliminary.csv`, part `Indic`) lists candidate sources for languages of North-East India. It is a separate file and is not part of the D1 totals. These notes cover what is not a row: evaluation sets to exclude, sources checked and not usable, generator terms, and speech sets.
+`new_sources_ne_india.csv` (83 rows, the same columns and conventions as `new_sources_preliminary.csv`, part `Indic`; `pretraining_use` and `in_b2_pin` were added on merge to match that file) lists candidate sources for languages of North-East India. It is a separate file and is not part of the D1 totals. These notes cover what is not a row: evaluation sets to exclude, sources checked and not usable, generator terms, and speech sets.
 
 Facts were read on 30 Nov 2026 from dataset cards, Hub metadata (file lists, sizes, revisions and commit dates), the dataset-viewer API (row counts, first rows), Parquet footers (byte ranges, no data files), HTTP HEAD on HPLT 3.0 and NLLB files, and web pages for the generator terms. A few files were read to check facts stated in rows: AdiVaani's files (language and script, after accepting its gate), SMOL's Lepcha file (script), FineWeb-2 Kokborok (religious-content share) and, for BPCC Bodo, the ILCI, Daily and seed-latest files (sentence overlap); the own-sample token estimates tokenise 100 to 200 viewer rows each. Sizes are HF tree bytes unless a line says otherwise.
 
