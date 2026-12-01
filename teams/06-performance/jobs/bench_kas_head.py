@@ -14,12 +14,16 @@ Arms (lab code, unchanged):
   dense_liger   so its loss and dh compare with the KAS reference too
   dense_cce
   gather_cap    today's head + the softcapped CE (torch), the gather baseline with the fused kernel's maths
-  kas_v1, ...   a fused KAS head + softcapped CE (kernels/kas_head/<version>.py), registered only when that package
+  kas_v10, ...  a fused KAS head + softcapped CE (kernels/kas_head/<version>.py), registered only when that package
                 exists
   fold_mtp3_shared   main head + 3 MTP heads (V4: one output head for NTP and every MTP depth): the fold built ONCE
                      per forward and reused by the 4 cached-gradient CE calls (mtp_table_share=Y, K3)
   fold_mtp3_perhead  the same 4 CE calls, the fold built once per call (4 builds; mtp_table_share=N)
   dense_mtp3         the dense head with the same 4 CE calls: the floor for the two MTP arms
+  kas_v10_mtp3_shared   the fused kernel (kernels/kas_head/v10.py kas_head_ce_multi) on the same 4 (h, y): ONE
+                        cell-table build and one kernel pass for all four heads (softcapped; "fold builds" counts
+                        table builds)
+  kas_v10_mtp3_perhead  the same 4 heads, one fused call each (4 table builds)
   The MTP arms run only when asked (--mtp, or by name in --arms). Their loss is the plain sum of the 4 mean CEs (V4 weights MTP by 0.3; the weights do not change the cost).
   Each depth has its own seeded hidden states and targets; dh_rel is the main head's. Their "x dense" is against
   dense_mtp3, and their exactness against the fp32 gather head summed over the same 4 (h, y) pairs.
@@ -74,7 +78,7 @@ from models.linear_ce import linear_cross_entropy_fused       # noqa: E402
 from perfkit.timer import stats                               # noqa: E402
 from kas_fold import fold_kas_head                            # noqa: E402
 
-try:                       # fused-kernel arms (kas_v1, ...) only when kernels/kas_head is present
+try:                       # fused-kernel arms (kas_v10, ...) only when kernels/kas_head is present
     from kernels import kas_head                              # noqa: E402
     KAS_VERSIONS = kas_head.VERSIONS
 except ImportError:
@@ -227,11 +231,28 @@ def arm_gather_cap(ctx, args):
     return fn, {k: getattr(head, k) for k in HEAD_PARAMS}, True
 
 
-def _arm_kas(version):
-    """Fused KAS head + softcapped CE, kernels/kas_head/<version>.py."""
+_KAS_OPTS = {"bn": "block_n", "bv": "block_v", "bu": "block_u", "wf": "warps_fwd", "wb": "warps_bwd",
+             "cn": "chunk_n", "sg": "seg", "bk": "block_k", "bc": "block_c", "wc": "warps_cell"}
+
+
+def _kas_overrides(tags):
+    """'+'-separated variant tags of a kas arm set an int Config field (_KAS_OPTS: bn64 -> block_n=64, wb4 ->
+    warps_bwd=4, ...); any other tag sets that boolean Config field True. e.g. kas_v10+bn64, kas_v10+cn512."""
+    out = {}
+    for t in tags:
+        key = next((k for k in _KAS_OPTS if t.startswith(k) and t[len(k):].isdigit()), None)
+        if key:
+            out[_KAS_OPTS[key]] = int(t[len(key):])
+        else:
+            out[t] = True
+    return out
+
+
+def _arm_kas(version, tags=()):
+    """Fused KAS head + softcapped CE, kernels/kas_head/<version>.py, with optional Config overrides."""
     def build(ctx, args):
         mod = kas_head.get(version)
-        cfg = mod.Config(softcap=args.softcap)
+        cfg = mod.Config(softcap=args.softcap, **_kas_overrides(tags))
         fn = lambda h, y: mod.kas_head_ce(ctx.head, h, y, cfg=cfg)  # noqa: E731
         return fn, {k: getattr(ctx.head, k) for k in HEAD_PARAMS}, False
     return build
@@ -271,6 +292,32 @@ def _arm_fold_mtp(shared):
     return build
 
 
+class TableCount:
+    """Counts the fused kernel's cell-table builds (Q from W_out + the S^T GEMM) per forward."""
+    def __init__(self):
+        self.n = 0
+
+    def __call__(self):
+        self.n += 1
+
+
+def _arm_kas_mtp(shared, version="v10"):
+    """Fused KAS kernel on main + 3 MTP heads: one table build and one kernel pass for all four (shared), or one
+    per head (perhead, 4 builds). Loss = plain sum of the 4 mean CEs, as the fold MTP arms."""
+    def build(ctx, args):
+        mod, head, mtp, count = kas_head.get(version), ctx.head, ctx.mtp(MTP_DEPTHS), TableCount()
+        cfg = mod.Config(softcap=args.softcap)
+
+        def fn(h, y):
+            pairs = [(h, y, 1.0)] + [(hk, yk, 1.0) for hk, yk in mtp]
+            if shared:
+                return mod.kas_head_ce_multi(head, pairs, cfg=cfg, on_table_build=count)
+            return sum(mod.kas_head_ce_multi(head, [p], cfg=cfg, on_table_build=count) for p in pairs)
+        fn.fold_count = count
+        return fn, {k: getattr(head, k) for k in HEAD_PARAMS}, False
+    return build
+
+
 def arm_dense_mtp3(ctx, args):
     (W, b), mtp = ctx.dense(), ctx.mtp(MTP_DEPTHS)
     fn = lambda h, y: sum(linear_cross_entropy_fused(hk, W, yk, bias=b, chunks=args.ce_chunks,  # noqa: E731
@@ -306,14 +353,19 @@ ARMS = {
     "fold_mtp3_shared": _arm_fold_mtp(shared=True),
     "fold_mtp3_perhead": _arm_fold_mtp(shared=False),
     "dense_mtp3": arm_dense_mtp3,
+    **({"kas_v10_mtp3_shared": _arm_kas_mtp(True), "kas_v10_mtp3_perhead": _arm_kas_mtp(False)}
+       if "v10" in KAS_VERSIONS else {}),
 }
 # arms whose parameters are the KAS head's (grad_rel per parameter) and arms with the softcapped CE (their reference
 # is the softcapped fp32 gather head; the others compare with the uncapped one)
 KAS_ARMS = {"gather", "fold_cached", "fold_liger", "fold_cce", "gather_cap", "fold_mtp3_shared",
             "fold_mtp3_perhead"} | {f"kas_{v}" for v in KAS_VERSIONS}
-MTP_ARMS = {"fold_mtp3_shared", "fold_mtp3_perhead", "dense_mtp3"}   # loss over main + MTP_DEPTHS heads
-MTP_SHARE = {"fold_mtp3_shared": "Y", "fold_mtp3_perhead": "N"}
-CAP_ARMS = {"gather_cap"} | {f"kas_{v}" for v in KAS_VERSIONS}
+KAS_MTP_ARMS = {a for a in ARMS if a.startswith("kas_") and "_mtp3_" in a}   # fused kernel, main + 3 MTP heads
+KAS_ARMS |= KAS_MTP_ARMS
+MTP_ARMS = {"fold_mtp3_shared", "fold_mtp3_perhead", "dense_mtp3"} | KAS_MTP_ARMS   # loss over main + MTP heads
+MTP_SHARE = {"fold_mtp3_shared": "Y", "fold_mtp3_perhead": "N",
+             "kas_v10_mtp3_shared": "Y", "kas_v10_mtp3_perhead": "N"}   # "fold builds" = table builds for kas
+CAP_ARMS = {"gather_cap"} | {f"kas_{v}" for v in KAS_VERSIONS} | KAS_MTP_ARMS
 
 
 # ------------------------------------------------------------------------------ measurement
@@ -437,7 +489,8 @@ def markdown(rows, e, args):
             continue
         fk = (r["d"], r["arm"] in MTP_ARMS)
         ratio = r["ms"] / floor[fk] if fk in floor else None
-        t = TSAI.get("tsai_fused_bf16" if r["arm"].startswith("kas_") else r["arm"])
+        # TSAI's ratios are single-head: no TSAI x dense on the 4-head MTP rows
+        t = None if r["arm"] in MTP_ARMS else TSAI.get("tsai_fused_bf16" if r["arm"].startswith("kas_") else r["arm"])
         td = TSAI["dense_cached"][0 if r["d"] == 768 else 1] if r["d"] in (768, 4096) else None
         tr = (t[0 if r["d"] == 768 else 1] / td) if (t and td) else None
         out.append(f"| {r['arm']} | {r.get('softcap') or '-'} | {r['d']} | {r['run']} | {r['fwd_ms']:.1f} | {r['bwd_ms']:.1f} | {r['ms']:.1f} "
@@ -478,6 +531,12 @@ def main():
     arms = [a for a in args.arms.split(",") if a]
     if args.mtp:
         arms += [a for a in ARMS if a in MTP_ARMS and a not in arms]
+    for a in arms:                          # kas variants: kas_v10+bn64 (see _kas_overrides)
+        base, *tags = a.split("+")
+        if tags and base in ARMS and base.startswith("kas_"):
+            ARMS[a] = _arm_kas(base[len("kas_"):], tags)
+            KAS_ARMS.add(a)
+            CAP_ARMS.add(a)
     unknown = set(arms) - set(ARMS)
     if unknown:
         sys.exit(f"unknown arms {sorted(unknown)}; known {list(ARMS)}")
