@@ -14,7 +14,7 @@ Scored held-out tokens per arm come from `python3 count_eval_tokens.py /path/to/
 
 ## 0. Small pilot: why Hybrid128 went forward
 
-The Hybrid128 entries were chosen on 4,614 FineWeb-2 Telugu training-split documents (revision `af9c13333eb981300149d5ca60a8e9d659b276b9`, `tel_Telu/train/000_00000.parquet`): 14 row groups (4, 13, 31, 67, 120, 235, 400, 610, 805, 1030, 1250, 1500, 1750, 1900) plus a 700-document fit slice. The 600 held-out documents below come from the test split, and none of them matches a fit document by sha256.
+The Hybrid128 entries were chosen on 4,614 FineWeb-2 Telugu training-split documents (revision `af9c13333eb981300149d5ca60a8e9d659b276b9`, `tel_Telu/train/000_00000.parquet`): 14 row groups (4, 13, 31, 67, 120, 235, 400, 610, 805, 1030, 1250, 1500, 1750, 1900) plus a 700-document fit slice. The choice of 128 entries, rather than 16, 32 or 64, then used compression on a separate 1,193-document corpus from the FineWeb-2 test split, which contains the 300 pilot documents below. The 600 Kaggle held-out documents match none of the fit documents, the 1,193-document corpus or the pilot documents by sha256.
 
 Before the Kaggle runs, a small MLX model (8,494,016 parameters, context 96, 128 training documents per seed) scored three candidates against frozen p1536 on 300 held-out documents. Lower is better.
 
@@ -25,7 +25,7 @@ Before the Kaggle runs, a small MLX model (8,494,016 parameters, context 96, 128
 | Hybrid128 | 1.27694 | 1.26948 | **1.27321** | **-0.01302** |
 | Telugu32 | 1.28099 | **1.26794** | 1.27447 | -0.01177 |
 
-Hybrid128 had the lowest mean BPB, so it went to Kaggle. Telugu32 was lower on seed 2026 alone and was not taken forward. The selection of the 128 entries used the tokenization of these 300 documents, so this pilot score is exploratory. Files: [pilot/](pilot/) holds the per-seed results (`neural-<arm>-<seed>.json`), the paired summaries with 95% intervals (`neural-summary-<arm>.json`), and the two scripts. Each run was `benchmark.py <tokenizer.json> <seed> --test neural-test.json --train-docs 128 --test-docs 300 --output neural-<arm>-<seed>.json`, then `neural_summary.py <arm>`. The inputs are pinned FineWeb-2 rows and are not committed; the result files record their hashes (`input_sha256` `6f28f5ea…`, `test_sha256` `23a37cea…`).
+Hybrid128 had the lowest mean BPB, so it went to Kaggle. Telugu32 was lower on seed 2026 alone and was not taken forward. The choice of 128 entries used the tokenization of these 300 documents, so this pilot score is exploratory. Files: [pilot/](pilot/) holds the per-seed results (`neural-<arm>-<seed>.json`), the paired summaries with 95% intervals (`neural-summary-<arm>.json`), and the two scripts. Each run was `benchmark.py <tokenizer.json> <seed> --test neural-test.json --train-docs 128 --test-docs 300 --output neural-<arm>-<seed>.json`, then `neural_summary.py <arm>`. The inputs are pinned FineWeb-2 rows and are not committed; the result files record their hashes (`input_sha256` `6f28f5ea…`, `test_sha256` `23a37cea…`). To rerun, `benchmark.py` expects `inputs.json` (1,000 training rows) and the frozen p1536 `tokenizer.json` in this experiment folder, and `neural_summary.py` expects `neural-test.json` (the 300 test documents) beside it in `pilot/`.
 
 ## 1. Frozen p1536 vs Hybrid128
 
