@@ -14,8 +14,8 @@
    "redone_steps": 5,
    "bit_equal_steps": 60,
    "compared_steps": 60,
-   "run_a_s": 55.0,
-   "run_b_s": 60.8,
+   "run_a_s": 55.5,
+   "run_b_s": 64.6,
    "torch": "2.14.1"
   }
  },
@@ -200,7 +200,7 @@
   ]
  },
  "provenance": {
-  "trainer commit": "5522e2a0d7cb79c807f98d59b734092f35913a91 (uncommitted changes present)",
+  "trainer commit": "b0e84f3cb9aa5be654ee5d6354a7b42573987648",
   "python": "3.11.4",
   "torch": "2.14.1 (CPU only)",
   "numpy": "2.2.6",
@@ -213,7 +213,7 @@
   "sha256 teams/05-architecture/jobs/evidence/2026-11-15-rotation-attn4-seed1239/inputs/tokenizer_v0.json": "2de039f20d17afd17615095c406c43087359673b767ed0fe2c480b995f2af8e5",
   "sha256 teams/05-architecture/jobs/evidence/2026-11-15-rotation-attn4-seed1239/inputs/raw_table_P32.npz": "5e99508660799f43508a0df0060590e96fa253dd1bb69e2575d8e0f302fdd77f",
   "sha256 teams/04-ke2/handoff/kas_v2_restart/kas_v2_model.py": "f157a2f97b9d5a5f3ac1c95af7d9dbf28129412008dfe18ebcbff67c605a0117",
-  "sha256 teams/04-ke2/handoff/kas_v2_restart/restart_kas_v2.py": "97c02df8133ffac9a1e8d913f922150f4edcf12cde2e622dc1b0db7314d38855",
+  "sha256 teams/04-ke2/handoff/kas_v2_restart/restart_kas_v2.py": "3b1ffcdeb7a169e4faa3d7a40e72d826bbd3b28959ae846861c31cf9a358a1b1",
   "sha256 teams/07-infrastructure/jobs/restart_test/restart_test.py": "727c19cef62945ec5040e89b29738000ba07319f58bef7cdc5dea0a657c121f9",
   "sha256 teams/05-architecture/harness/train_week2.py": "6dba1197217ae95e77e0d86357d2f1e98b7866a915b33388961eaee89d32b4e3",
   "sha256 teams/05-architecture/harness/week2/kas_v2.py": "8b953c1e0f7222de5350bbc7086a68482c05769f6826b1bd3a2a505897f24e29",
