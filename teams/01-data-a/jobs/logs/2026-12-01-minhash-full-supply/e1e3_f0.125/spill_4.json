@@ -1,0 +1,15 @@
+{
+ "mode": "spill",
+ "arg": 4,
+ "documents": 176323,
+ "eligible": 176320,
+ "seconds": 9.67,
+ "peak_footprint_above_start_mib": 8.7,
+ "candidate_pairs": 12385,
+ "candidate_pairs_mib": 0.1,
+ "stats": {
+  "buckets_2_or_more": 1687,
+  "disk_bytes_written": 90275840
+ },
+ "identical_to_main": true
+}
