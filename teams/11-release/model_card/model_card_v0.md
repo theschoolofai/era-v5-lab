@@ -239,7 +239,27 @@ The Infrastructure team tests this restart path on a small test model:
 
 ## Monitoring
 
-[text: waiting for Monitoring]
+The Monitoring team watches the training run and keeps a record of it. The measures of each training step, such as
+the training loss and the learning rate, go into a database. The database keeps every step, and the record of a run
+includes its restarts and its alarms.
+
+An alarm is a warning that Monitoring raises when a measure of the training run looks wrong. The alarms test each
+step:
+
+- A value that is not a number, such as an infinite loss, raises the most serious alarm: stop the run.
+- A sudden jump in the loss, or in the gradient norm, calls the team at once.
+- Training that stays slower than its recent pace raises a warning.
+- The share of Indian-language text in recent batches is checked against its fixed 8%. The team is called when the
+  share moves away from it.
+- The team is also called when the scores of saved checkpoints fall too far behind the training.
+
+Monitoring tested every alarm on the log of dry run 2. Some fired on the log as it was. The others fired on copies of
+the log with one added fault.
+
+Two dashboards read the database. The private one, for the lab, adds the health of the machines. The public one shows
+the training loss, the loss on held-out text, the learning rate, the training pace and the make-up of the training
+data. It is read-only and gives times in Indian Standard Time. It shows no cost, and names no machine.
+[link: waiting for Monitoring]
 
 ## Post-training
 
@@ -449,6 +469,8 @@ The main sources of each section:
   `teams/07-infrastructure/jobs/restart_test/restart_test.py`.
 - **Intended use, Post-training and Alignment:** `teams/10-post-training/docs/post_training_plan_v1.md`,
   `teams/10-post-training/chat-format/chat_format_v0.md` and `teams/10-post-training/sft/eval_v1.md`.
+- **Monitoring:** `teams/08-monitoring/alarms/README.md`, `teams/08-monitoring/alarms/replay_dryrun2_all_alarms.log`
+  and `teams/08-monitoring/grafana/README.md`.
 - **Quantized versions, and Serving:** `teams/12-quantization/model_card/quantized_versions_and_serving.md`.
 - **Licence and attribution:** `teams/10-post-training/licences/licence_table.md` and
   `teams/02-data-b/model_card/licence_attribution.md`.
@@ -498,10 +520,11 @@ How to fill it:
 | Quantized versions, and Serving | Quantization | yes, from the Quantization file `teams/12-quantization/model_card/quantized_versions_and_serving.md` ([#905](https://github.com/theschoolofai/era-v5-lab/pull/905)), with no edit. Every number waits for TSAI. Lines that name parts of the model are now placeholders for TSAI ([TSAI review on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7257191448)). They cover the two parts kept at higher precision, and the two parts that the export drops. The two checks in Serving now say "the two dropped parts" | the source table in the Quantization file | Quantization: yes ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7243018988)). The numbers wait for TSAI |
 | Intended use | Post-training, Release | the Release part: yes, drafted by Release. That the base model does not follow chat prompts is from the Evaluation lead ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7236006708)). The Post-training part: yes, from the Post-training lead ([comment on #1053](https://github.com/theschoolofai/era-v5-lab/pull/1053#issuecomment-7282068659)). Release split two long sentences (style rule 1). The lead gave the OK on the edits ([comment on #1097](https://github.com/theschoolofai/era-v5-lab/pull/1097#issuecomment-7282775778)) | `publish_plan.md`, the Evaluation lead's comment, `teams/10-post-training/docs/post_training_plan_v1.md`, `teams/10-post-training/chat-format/chat_format_v0.md` | Post-training: yes for the text ([comment on #1053](https://github.com/theschoolofai/era-v5-lab/pull/1053#issuecomment-7282068659)) and for the edits ([comment on #1097](https://github.com/theschoolofai/era-v5-lab/pull/1097#issuecomment-7282775778)). Release: yes (the Release lead wrote this draft) |
 | Post-training, and Alignment | Post-training | yes, from the Post-training lead ([comment on #1053](https://github.com/theschoolofai/era-v5-lab/pull/1053#issuecomment-7282068659)). Release made four kinds of style edit. One long sentence is split (style rule 1), and a range says "to" (style rule 2). A semicolon is a full stop, and three short forms are written in full (style rule 10). One sentence names a part of the model. It is now a placeholder for TSAI at the end of Post-training. No public draft states model design detail before TSAI publishes it ([TSAI review on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7257191448)). The lead gave the OK on the edits ([comment on #1097](https://github.com/theschoolofai/era-v5-lab/pull/1097#issuecomment-7282775778)) | `teams/10-post-training/docs/post_training_plan_v1.md`, `teams/10-post-training/sft/eval_v1.md` | Post-training: yes for the text ([comment on #1053](https://github.com/theschoolofai/era-v5-lab/pull/1053#issuecomment-7282068659)) and for the edits ([comment on #1097](https://github.com/theschoolofai/era-v5-lab/pull/1097#issuecomment-7282775778)) |
+| Monitoring | Monitoring | drafted by Release from Monitoring's files on main, for the Monitoring lead's OK. It names no machine and no person. Its only number is the 8% of Training data. Parts that describe the model design are left out ([TSAI review on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7257191448)). The dashboard link waits for Monitoring | the alarm rules in `teams/08-monitoring/alarms/README.md`; the alarm test on the log of dry run 2, `teams/08-monitoring/alarms/replay_dryrun2_all_alarms.log` ([#990](https://github.com/theschoolofai/era-v5-lab/pull/990)); the two dashboards in `teams/08-monitoring/grafana/README.md` and `teams/08-monitoring/docs/dashboard_content_decisions_w4.md` | Monitoring: pending |
 | Limitations and risks, and What this card does not claim | Evaluation, Release | the Release part: yes, drafted by Release from the sections of this card. The Evaluation part: the last two items of What this card does not claim are the Evaluation lead's text, word for word ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7254919464)). TSAI asked for one fix in them: "19 benchmarks and Team 5's held-out set" in place of "20 benchmarks" ([TSAI review on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#pullrequestreview-6104375986)). What the model gets wrong stays a placeholder. It needs the main run's evaluation | the sections named in brackets; `updates/gate4.md` for the dry run. The set: `teams/09-evaluation/fingerprints/v2/`, 19 benchmarks and `heldout_g5_v1` | Evaluation: yes ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7254919464)). Release: yes (the Release lead wrote this draft) |
 | Safety evaluation | Evaluation | a placeholder only. Its dates are from the Evaluation lead, and the sentence on the results is in the lead's words ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7236006708)) | the Evaluation lead's comment | Evaluation: yes for the scope ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7236006708)). It stays a placeholder for now ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7254919464)) |
 | Sources | Release | yes, drafted by Release: the main source file of each section, and the two papers that the card cites | the review record rows above | Release: yes (the Release lead wrote this draft) |
-| Training infrastructure | Infrastructure | yes, drafted by Release from Infrastructure's files on main, at the request of the Infrastructure lead. It names no hardware and no number. The tests ran on a small test model, and the main run uses one process today ([TSAI review on #1135](https://github.com/theschoolofai/era-v5-lab/pull/1135)). The restart rule is TSAI's ruling of 30 Nov, as `teams/07-infrastructure/results/lab5_evidence.md` records it | `teams/07-infrastructure/results/lab5_evidence.md`; [#899](https://github.com/theschoolofai/era-v5-lab/pull/899), [#1020](https://github.com/theschoolofai/era-v5-lab/pull/1020), [#1080](https://github.com/theschoolofai/era-v5-lab/pull/1080) | Infrastructure: pending |
+| Training infrastructure | Infrastructure | yes, drafted by Release from Infrastructure's files on main, at the request of the Infrastructure lead. It names no hardware and no number. The tests ran on a small test model, and the main run uses one process today ([TSAI review on #1135](https://github.com/theschoolofai/era-v5-lab/pull/1135)). The restart rule is TSAI's ruling of 30 Nov, as `teams/07-infrastructure/results/lab5_evidence.md` records it | `teams/07-infrastructure/results/lab5_evidence.md`; [#899](https://github.com/theschoolofai/era-v5-lab/pull/899), [#1020](https://github.com/theschoolofai/era-v5-lab/pull/1020), [#1080](https://github.com/theschoolofai/era-v5-lab/pull/1080) | Infrastructure: yes ([comment on #1135](https://github.com/theschoolofai/era-v5-lab/pull/1135#issuecomment-7302269260)) |
 | Every other section | the owner team in `model_card_outline.md` | no | waiting for the owner team | no |
 
 - [x] `check_style.py` gives 0 errors
