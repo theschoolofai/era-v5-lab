@@ -13,13 +13,14 @@ fingerprint set v2.**
   [`decontam_check.py`](../decontam/decontam_check.py) (full set: no `--benchmarks`, `--tags` or `--exclude`) and
   [`canary_scan.py`](../decontam/canary_scan.py).
 - **Repo commit:** `b9419514` (main). The decontam folder is unchanged on main up to `7c142847`.
-  `code_sha256` in every shard result: `3caedb55c6944f94b1a9791f72df223e844279c05486e3dc0a7106ada06eea55`.
+  `code_sha256` in every shard result: `3caedb55c6944f94b1a9791f72df223e844279c05486e3dc0a7106ada06eea55` (the check code
+  at that commit plus tokenizers 0.23.3, Python 3.12.4). A second run of `check_shards.py` at `7c142847` gives the same
+  table, row for row.
 - **Tokenizer:** frozen p1536, sha256 `e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b`. Every shard's
   manifest names it.
 - **Fingerprint set:** v2, `set_sha256 2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a`, scope `full set`.
   This is the `check_shards.py` default and the set that every manifest names as `decontam_set_sha256`.
-- **Canaries:** 4 checked on every shard: the lab canary and the benchmark canaries of set v2, the same 4 as in
-  `decontam_shards.md`.
+- **Canaries:** 4 checked on every shard (`era-v5-lab`, `gpqa_diamond`, `hle`, `terminal_bench_2`).
 - **Run:** 1 Dec 2026, laptop CPU (Apple Silicon, 14 cores, 24 GB), `--jobs 10`.
 
 ## Per shard
@@ -74,30 +75,47 @@ Every shard decoded as `split: validation`, `dataset_version: corpus-v1`. Every 
    manifest: 33 of 33 shards, 154 MB. `decode_shard.py` then checked each shard against its manifest and the writer's
    rules (payload, index and docs sha256, document and token counts, EOS id `130822`, tokenizer sha256). Separately,
    the sha256 of every `.bin`, `.idx.npy` and `.docs.parquet` was computed again: all 99 match. The `payload_sha256`,
-   docs and tokens in the table above match the manifest of every shard (33 of 33).
-2. **Same total as TSAI.** 37,438,072 tokens is the validation total in TSAI's link table and in the G1 corpus-v1
-   token count. The 70 train shards (3,614,152,087 tokens) plus this total give the 3,651,590,159 tokens of the table
-   header.
-3. **The chain finds matches on this text.** The same run with fingerprint set v3
+   docs and tokens in the table above match the manifest of every shard (33 of 33). The 33 shard IDs are exactly the
+   33 validation shards in the link table.
+2. **Same total as TSAI.** TSAI's corpus-v1 notice (G1, 30 Nov, with the link table) gives 33 validation shards and
+   37,438,072 tokens, the same as this table. The 70 train shards (3,614,152,087 tokens) plus this total give the
+   3,651,590,159 tokens in the link table header.
+3. **The decode is exact.** All 40,958 decoded documents were encoded again with p1536: every one gives exactly the
+   token IDs in its `.bin` (final EOS excluded). Every document ends with EOS `130822`, no document is empty, and the
+   `doc_id` order matches each `.docs.parquet`. This covers every document, not a sample.
+4. **Planted leaks are caught.** In a copy of a decoded shard (`ind-gu-fw2-validation-000000`, 953 documents), text
+   from 4 benchmark items (GSM8K, MMLU, MILU, FLORES-200) was put into 4 documents and the lab canary into a fifth.
+   `decontam_check.py` (v2) flagged the GSM8K, MILU and FLORES-200 documents and the canary document, each with the
+   planted item, and nothing else. `canary_scan.py` found the canary in the planted document only. The MMLU plant was
+   the question alone (10 words). The same question is in two MMLU items (500 and 1324), so the set drops it as a shared
+   short text, by design (`fpset.py`, `SHORT_MIN`). The same item with its answer choices is flagged (13 n-grams, 59%
+   coverage). The copy was then deleted.
+5. **The chain finds matches on the real text.** The same run with fingerprint set v3
    (`set_sha256 db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150`, merged in #909) flags 5 documents
-   (next section). So the chain reads the decoded text and reports hits. A zero on v2 is not a broken run.
-4. **Second check.** `Sagar063` ran the same chain on the same 33 shards. The row-by-row compare is in the section below.
+   (next section).
+6. **Second check.** `Sagar063` ran the same chain on the same 33 shards. The row-by-row compare is in the section below.
 
 ## Fingerprint set v3 (for information)
 
 Same shards, same code, `--fingerprints teams/09-evaluation/fingerprints/v3`: 33 shards, 40,958 docs, 37,438,072 tokens,
 **5 flagged**, 0 canary hits, 33 s with `--jobs 10`.
 
-| shard_id | flagged doc_ids |
+| doc_id | MATH items (grams / item grams, coverage) |
 |---|---|
-| `code-cpp-validation-000000` | `code-cpp_00222903`, `code-cpp_00223002`, `code-cpp_00223191`, `code-cpp_00223669` |
-| `math-megamath-validation-000000` | `math-megamath_00071072` |
+| `code-cpp_00222903` | `math:test:1631` (2 / 157, 1.3%), `math:test:1313` (2 / 183, 1.1%) |
+| `code-cpp_00223002` | `math:test:1490` (2 / 100, 2.0%), `math:test:1308` (2 / 105, 1.9%) |
+| `code-cpp_00223191` | `math:test:1490` (2 / 100, 2.0%), `math:test:1308` (2 / 105, 1.9%) |
+| `code-cpp_00223669` | `math:test:1940` (2 / 156, 1.3%) |
+| `math-megamath_00071072` | `math:test:1490` (2 / 100, 2.0%), `math:test:1308` (2 / 105, 1.9%) |
 
-All 5 match MATH test items that are new in v3 (1308, 1313, 1490, 1631 and 1940). Each document shares only 2
-n-grams with its item (1 to 2% of the item). The matched span is a plain C nested loop,
-`for (int i = 0; i < N; i++) { for (int j = 0; j < N; j++)`, which is also in the Asymptote (`[asy]`) drawing code of
-those MATH items. So the 5 are false positives, not leaks. v3 is frozen and is not changed here. A possible fix for
-v3.1: leave the `[asy]` code out of the MATH n-grams.
+MATH is new in v3. In each of the 5 documents, the matched span is a plain C nested loop
+(`for (int i = 0; i < N; i++) { for (int j = 0; j < N; j++)`). In each of the 5 MATH items, the only `for (int i` and
+`for (int j` loops are inside the Asymptote (`[asy]`) drawing code. So the 5 are false positives, not leaks. v3 is
+frozen and is not changed here.
+
+Leaving `[asy]` out of the MATH n-grams would remove these 5, but it is not a general fix. On #1148 a Team 9 member
+tested it on 600 math SFT rows: no flag changed there, because those collisions are shared LaTeX, not drawing code. The
+coverage here (1.1% to 2.0%) supports that PR's point: a gate on `coverage`, not on any single hit, is TSAI's call.
 
 ## Second check (`Sagar063`)
 
@@ -111,12 +129,15 @@ above (`payload_sha256`, docs, tokens, flagged, canary hits).
 | `fetch_shards.py` (33 shards, 132 files, 154 MB) | 27 s | network bound |
 | `check_shards.py`, fingerprint set v2 | 28 s | `--jobs 10`, 254 s CPU |
 | `check_shards.py`, fingerprint set v3 | 33 s | `--jobs 10`, 297 s CPU |
+| encode again, all 40,958 documents (check 3) | 4.6 s | one process, `encode_batch_fast` |
 
 No code changes in this PR, so no new cost.
 
 ## Notes
 
-- Decoded text was deleted by `check_shards.py` after each shard. Nothing from `<work>` is committed. The shard links
+- Not in this check: the 70 train shards, and overlap between validation and train documents (that is a dedup
+  question for Data A, not a benchmark leak).
+- Decoded text was deleted after the checks (`--keep-text` was used only for checks 3 and 4). Nothing from `<work>` is committed. The shard links
   are not repeated here.
 - A zero on v2 is the expected result: TSAI ran the F2 (benchmark leak) step with v2 before sharding (each manifest
   names `decontam_set_sha256` = the v2 `set_sha256` above). This check is the independent test of that step.
