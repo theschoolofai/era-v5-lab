@@ -1,7 +1,7 @@
 # Corpus attribution: attribution_v1
 
 **Owner:** Vijay Patil (`patilvijay23`), Data A.
-**Status:** builder implemented and hardened; local validation refreshed. TSAI production execution and dataset revision disposition pending.
+**Status:** builder implemented and hardened; local validation refreshed. TSAI production execution pending. Dataset revision disposition implemented per TSAI's 1 December ruling.
 **Production job owner:** Kunal (`kunal2016`); lead acceptance: Vijay Patil.
 **Decision:** TSAI's 29 November 2026 ruling, recorded here by the Data A lead.
 **Due:** no specific deadline stated in the ruling.
@@ -73,23 +73,25 @@ The [production request](../jobs/2026-12-01-attribution-v1.md) records the invoc
 resource sizing and acceptance targets. [Historical D3 evidence](../jobs/logs/2026-11-30-attribution-v1-sample/README.md)
 and [fresh hardening validation](../jobs/logs/2026-11-30-attribution-v1-hardening/README.md)
 are separate from actual production acceptance. No production attribution table or hash
-is claimed. All 38 approved source revisions remain null: G10/source-catalog owner must
-supply actual revisions, or TSAI must explicitly accept null revisions before final handoff.
+is claimed. TSAI ruled on 1 December that all 38 unavailable source revisions are recorded
+as `not in source data`. The builder writes that literal into each affected row's
+`dataset_revision`; available revisions are preserved. The pinned input manifest retains
+its original nulls, and the summary records the disposition and affected packs.
 Corpus-v2 metadata retention belongs in a separate follow-up PR.
 
 ## Completion tracking
 
 - [x] Batch 1: require reconciliation and matching input hashes; validate raw inventory
   and credit fields; reject all duplicate joins; publish only passing builds; add regressions.
-- [x] Batch 2: complete attribution and shard-reconciliation regression evidence, synthetic
-  scale validation, script hash and job paths, and implementation review preparation.
+- [x] Batch 2: complete attribution and shard-reconciliation regression evidence,
+  script hash and job paths, and implementation review preparation.
 - [ ] Deferred D3 refresh (Kunal): rerun with original shard/raw inputs and a reviewed frozen
   inventory when available. Inputs are absent locally; historical evidence remains labelled.
-  Explicitly deferred from implementation review, with fresh synthetic evidence covering
-  scale and regressions covering the current builder. This does not establish real-data acceptance.
+  Explicitly deferred from implementation review, with regressions covering the current builder. Synthetic fake metadata provides no
+  throughput evidence. This does not establish real-data acceptance.
 - [ ] Batch 3 (TSAI/Kunal): confirm original untrimmed raw availability and frozen inventory;
   execute the job; return summary, console log and artifact location.
-- [ ] Batch 4 (Vijay/G10/G11): verify counts and artifact SHA-256; resolve revision disposition;
+- [ ] Batch 4 (Vijay/G10/G11): verify counts, artifact SHA-256 and per-row revision disposition;
   hand off reviewed licence/release evidence and close corpus-v1 acceptance.
 - [ ] Batch 5 (separate PR): retain staging URL/source for corpus-v2, add preservation/schema
   tests, verify downstream compatibility, and merge the follow-up.

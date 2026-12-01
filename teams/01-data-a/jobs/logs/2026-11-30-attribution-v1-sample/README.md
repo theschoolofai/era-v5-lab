@@ -7,7 +7,7 @@ The original D3 shard/raw inputs are absent from this checkout, so this evidence
 not been regenerated. Refresh is explicitly deferred from implementation review; Kunal
 owns the rerun when original inputs become available. Use `--expected-run-id d3-freeze-proof`,
 a reviewed raw inventory and a fresh output path with the current builder. See [fresh hardening validation](../2026-11-30-attribution-v1-hardening/README.md)
-for current tests and scale evidence.
+for current tests.
 
 Evidence for `pipeline/attribution_v1.py`, the builder for the attribution task in
 `pipeline/attribution_v1_task.md`. This is **sample evidence only**: no corpus-v1 table, counts or hashes are
@@ -67,12 +67,14 @@ for these, with the pack's dataset name, version and licence from the licence ta
 | the ten Sangraha packs (`ind-*-sangraha-s`, `ind-*-sangraha-v`) | 829 together; per pack in the summary |
 
 StarCoderData's code packs and the web packs have urls for every document. `source_revision` is null for all 38 packs in
-`approved_inputs.json`, so `dataset_revision` is null in every row; the summary lists them.
+`approved_inputs.json`. This historical artifact used null `dataset_revision` values.
+TSAI's 1 December ruling supersedes that encoding: the current builder writes
+`not in source data` per affected output row. The original sample has not been regenerated.
 
-## Size check
+## Synthetic fixture limitation
 
-A synthetic run with corpus-v1's counts (4,062,102 written documents, 4,208,391 raw rows, 99 shards, short texts) took
-26 s at a 4.9 GB peak on 2 vCPU. The job request sizes the corpus-v1 run from this.
+The synthetic fixture uses fake metadata and is not throughput evidence. Its timing,
+memory and resource-sizing quotations have been removed per TSAI's 1 December review.
 
 ## Tests
 

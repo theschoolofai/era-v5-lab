@@ -18,7 +18,7 @@ Arrow batches; only written matches are retained. Exactly one raw row must match
 
 Every row credits dataset, dataset_revision, licence and licence_source from approved inputs.
 Dataset, licence and licence_source must be nonblank; duplicate approved packs are rejected.
-Null dataset revisions are reported for source-catalog resolution or explicit TSAI disposition.
+Missing dataset revisions are written as "not in source data" per row (TSAI, 1 Dec 2026).
 Missing/blank source fails; missing/blank url becomes TSAI's "not in source data" placeholder.
 
 Use a NEW output folder inside the repository's out/. Only a passing build publishes
@@ -37,6 +37,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 FIELDS = ("url", "source")
 URL_NOT_IN_SOURCE = "not in source data"
+REVISION_NOT_IN_SOURCE = "not in source data"
 APPROVED = "teams/01-data-a/jobs/2026-11-19-first-training/approved_inputs.json"
 EXPECTED_RUN_ID = "first-training-v1"
 
@@ -162,11 +163,17 @@ def approved_packs(path):
         for field in ("source", "license", "license_source"):
             if not isinstance(p.get(field), str) or not p[field].strip():
                 raise BuildError(f"{pid}: missing required credit field {field}")
-        packs[pid] = {"dataset": p["source"], "dataset_revision": p.get("source_revision"),
+        revision = p.get("source_revision")
+        if revision is None or not str(revision).strip():
+            revision = REVISION_NOT_IN_SOURCE
+        packs[pid] = {"dataset": p["source"], "dataset_revision": revision,
                       "licence": p["license"], "licence_source": p["license_source"]}
     lf = Path(path).read_bytes().replace(b"\r\n", b"\n")  # LF form, as committed (a Windows checkout may have CRLF)
     return packs, {"file_sha256_lf": hashlib.sha256(lf).hexdigest(), "name": d.get("name"), "licence_table": d.get("source_policy"),
-                   "packs": len(packs), "dataset_revision_null": sorted(k for k, v in packs.items() if v["dataset_revision"] is None)}
+                   "packs": len(packs), "dataset_revision_null": sorted(p["pack_id"] for p in d["packs"] if p.get("source_revision") is None),
+                   "dataset_revision_not_in_source": sorted(k for k, v in packs.items()
+                                                          if v["dataset_revision"] == REVISION_NOT_IN_SOURCE),
+                   "dataset_revision_missing_value": REVISION_NOT_IN_SOURCE}
 
 
 def peak_rss_mb():

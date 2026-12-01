@@ -99,7 +99,7 @@ def test_complete_table(tmp_path):
     assert t["url"][:3] == ["org/repo/a.go", "org/repo/b.go", "org/repo/c.go"]
     assert set(t) == {"doc_id", "pack_id", "url", "source", "dataset", "dataset_revision", "licence", "licence_source"}
     assert t["url"][4:] == ["not in source data"] * 2                    # TSAI 30 Nov: never built or guessed
-    assert t["dataset"][0] == "bigcode/starcoderdata" and t["dataset_revision"][0] is None   # a null revision stays null
+    assert t["dataset"][0] == "bigcode/starcoderdata" and t["dataset_revision"][:4] == ["not in source data"] * 4  # TSAI 1 Dec ruling
     assert t["dataset_revision"][4] == "r1" and t["licence"][4] == "CC-BY-4.0"
     assert s["by_split"] == {"train": 5, "validation": 1}
     assert s["by_pack"]["ind-hi-indiccorp"] == {"documents": 2, "url_not_in_source": 2} and s["url_not_in_source"] == 2
@@ -365,3 +365,23 @@ def test_failed_parquet_write_never_publishes(tmp_path, monkeypatch):
     result = tmp_path / "result"
     assert not list(result.glob("*.parquet*"))
     assert not json.loads((result / "attribution_summary.json").read_text())["complete"]
+
+
+@pytest.mark.parametrize("revision", [None, "", "   "])
+def test_missing_revision_disposition_is_written_per_row(tmp_path, revision):
+    import copy
+    approved = copy.deepcopy(APPROVED)
+    approved["packs"][0]["source_revision"] = revision
+    code, summary, out = run(tmp_path, approved=approved)
+    assert code == 0
+    values = pq.read_table(out / "attribution_v1.parquet").to_pydict()
+    assert values["dataset_revision"] == ["not in source data"] * 4 + ["r1"] * 2
+    assert summary["approved_inputs"]["dataset_revision_not_in_source"] == ["code-go"]
+    assert summary["approved_inputs"]["dataset_revision_missing_value"] == "not in source data"
+
+
+def test_all_38_approved_revisions_have_tsai_disposition():
+    packs, summary = av.approved_packs(av.REPO / av.APPROVED)
+    assert len(packs) == 38
+    assert all(p["dataset_revision"] == "not in source data" for p in packs.values())
+    assert summary["dataset_revision_not_in_source"] == sorted(packs)
