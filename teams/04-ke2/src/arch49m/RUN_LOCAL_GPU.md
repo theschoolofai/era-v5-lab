@@ -116,6 +116,9 @@ parameters.
 * **12-hour cap:** on Kaggle, `run_arch.py` declines a run that cannot finish inside 11.75 h of the session (exit 4,
   `not_run_no_time` in `screen.json`; `mtp` is budgeted at 3.6 h, every other arm at 2.75 h), so the queue drains and the
   notebook ends on its own with `/kaggle/working` saved. Off Kaggle (no `kaggle_screen.log`) there is no cap.
+* **Slow runs:** a run that did start also gets the trainer's own time limit (`run.max_time_min`) lowered to the
+  session time left minus 20 minutes; the trainer then stops itself cleanly (`timed_out` in its summary, the evaluations
+  done so far kept), so even a slower-than-expected run cannot push the notebook into Kaggle's cap.
 * **Progress:** the driver prints `progress <arm:seed> step N/3663 s/step X Y h left bpb@10M …` every 10 minutes for each
   running run (sessions started after this change; Kaggle session 1 only prints started/complete).
 

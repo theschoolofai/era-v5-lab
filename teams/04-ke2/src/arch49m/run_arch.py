@@ -32,6 +32,7 @@ NO_TIME = 4   # exit code: the Kaggle session ends before this run could finish
 # Kaggle stops a session at 12 h, and a stopped version may not keep /kaggle/working. A run that cannot finish inside
 # SESSION_HOURS of the session is declined, so the queue drains and the notebook ends on its own with its outputs saved.
 SESSION_HOURS = float(os.environ.get("ARCH_SESSION_HOURS", "11.75"))
+END_MARGIN_MIN = 20   # minutes kept free at the session end for the run's last evaluation and the notebook's own end
 EXPECTED_HOURS = {"mtp": 3.6}   # T4: about 2.4 h of training plus held-out evaluations; mtp scores three heads per step
 
 
@@ -104,12 +105,29 @@ def main(argv=None):
     import train_week2
 
     restore = install(arm, train_week2, head=a.head, out_dir=out, on_build=on_build)
+    if left is not None:
+        # The trainer stops itself cleanly at run.max_time_min (summary "timed_out", metrics kept). Lower it to the session
+        # time left, so a run slower than expected still ends before Kaggle's cap and the notebook keeps its outputs.
+        cap_min = max(1.0, left * 60 - END_MARGIN_MIN)
+        original_resolve = train_week2.resolve_run_config
+
+        def resolve_run_config(cfg, *args, **kwargs):
+            cfg = original_resolve(cfg, *args, **kwargs)
+            cfg["run"]["max_time_min"] = min(cfg["run"]["max_time_min"], cap_min)
+            record["max_time_min"] = cfg["run"]["max_time_min"]
+            return cfg
+
+        train_week2.resolve_run_config = resolve_run_config
+        undo_resolve = lambda: setattr(train_week2, "resolve_run_config", original_resolve)  # noqa: E731
+    else:
+        undo_resolve = lambda: None  # noqa: E731
     argv_before = sys.argv
     sys.argv = [str(HARNESS / "train_week2.py"), *rest]
     try:
         return train_week2.main()
     finally:
         sys.argv = argv_before
+        undo_resolve()
         restore()
 
 

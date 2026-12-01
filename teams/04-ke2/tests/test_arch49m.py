@@ -382,3 +382,33 @@ def test_run_arch_time_guard_only_on_kaggle(tmp_path):
     (local / "local_screen.log").write_text("== 2020-01-01T00:00:00Z commit abc\n")
     assert run_arch.session_hours_left(local / "arch49m" / "x-1") is None
     assert run_arch.expected_hours("mtp") > run_arch.expected_hours("base")
+
+
+def test_run_arch_caps_the_trainer_time_at_the_session_end(tmp_path, monkeypatch):
+    """A run that starts in time but runs slower than expected still stops (cleanly, timed_out) before Kaggle's cap."""
+    import time as _time
+
+    import train_week2
+    from arch49m import run_arch
+
+    out = tmp_path / "working"
+    (out / "arch49m").mkdir(parents=True)
+    started = _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime(_time.time() - 8 * 3600))    # 8 h ago
+    (out / "kaggle_screen.log").write_text(f"== {started} commit abc\n")
+    monkeypatch.setenv("ARCH_SCREEN_EXPLICIT", "1")
+    monkeypatch.setattr(train_week2, "resolve_run_config", lambda cfg, resolution, smoke: cfg)
+    seen = {}
+
+    def fake_main():
+        seen["cap"] = train_week2.resolve_run_config({"run": {"max_time_min": 690}}, None, True)["run"]["max_time_min"]
+        return 0
+
+    monkeypatch.setattr(train_week2, "main", fake_main)
+    saved = (train_week2.LanguageModel, train_week2.build_optimizer)
+    try:
+        assert run_arch.main(["--arm", "base", "--", "--seed", "1234", "--out", str(out / "arch49m" / "base-1234")]) == 0
+    finally:
+        train_week2.LanguageModel, train_week2.build_optimizer = saved
+    expected = (run_arch.SESSION_HOURS - 8) * 60 - run_arch.END_MARGIN_MIN
+    assert seen["cap"] == pytest.approx(expected, abs=2)
+    assert train_week2.resolve_run_config({"run": {"max_time_min": 690}}, None, True)["run"]["max_time_min"] == 690
