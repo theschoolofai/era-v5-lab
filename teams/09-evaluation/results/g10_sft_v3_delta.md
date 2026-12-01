@@ -33,8 +33,8 @@ through the same checker at the same settings, once per set.
 |---|---:|---:|
 | Documents flagged | **5 (1.25 %)** | **31 (7.75 %)** |
 | By benchmark | `gsm8k` 1, `mmlu` 4 | `math` **26**, `mmlu_pro` 3, `gsm8k` 1, `mmlu` 4 |
-| Documents only v3 flags |, | **26** |
-| Documents only v2 flags |, | **0** (v3 is a strict superset) |
+| Documents only v3 flags | n/a | **26** |
+| Documents only v2 flags | n/a | **0** (v3 is a strict superset) |
 
 **v2 cannot find a MATH copy, because `math` is not in v2 at all.** 26 of the 31 v3 flags are MATH, and several are
 not borderline:
