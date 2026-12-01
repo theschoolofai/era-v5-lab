@@ -366,6 +366,19 @@ class HeadParityTests(unittest.TestCase):
         self.assertGreater(ref.tok_dropout, 0)
         self.assert_identical(*self.run_both(ref, copy, training=True))
 
+    def test_tok_dropout_passes_through_the_unit_head(self):
+        # model.py passes model.kas_tok_dropout (design task 4) to the head class; the unit-arm subclass must accept
+        # it and keep Team 5's default when it is absent.
+        from week2.kas_v2 import KASCodec
+
+        g = torch.Generator().manual_seed(0)
+        lengths = torch.randint(1, 33, (40,), generator=g)
+        rows = torch.randint(0, 256, (40, 32), generator=g, dtype=torch.int64).to(torch.uint8)
+        rows[torch.arange(32)[None, :] >= lengths[:, None]] = 0
+        head_class = make_head_class(np.ones(40, dtype=np.float32))
+        self.assertEqual(head_class(rows, lengths, 16, KASCodec(), tok_dropout=0.1).tok_dropout, 0.1)
+        self.assertEqual(head_class(rows, lengths, 16, KASCodec()).tok_dropout, 0.05)
+
 
 @unittest.skipUnless(importlib.util.find_spec("pyarrow"), "public_text.py reads parquet; needs pyarrow")
 class PublicTextTests(unittest.TestCase):
