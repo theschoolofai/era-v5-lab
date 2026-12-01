@@ -2,7 +2,7 @@
 
 Data B, Lab 5. Owner: ANkumar-ai. Request: KE2 (Team 4) R4, names with Indic and Latin spellings, Telugu line.
 
-**10,188 pairs (5,815 people, 4,372 places, 1 organisation).** Reader checks: 95 of 100 correct on a fresh random sample (people 47/50, places 48/50); places 92% after the translated-word rule (first sample); Rajiv's spot check 16 of 20, with all 4 errors fixed in this version.
+**9,348 pairs (5,367 people, 3,929 places, 52 organisations).** Reader checks: 95 of 100 correct on a fresh random sample of the 29 Nov file (people 47/50, places 48/50); places 92% after the translated-word rule (first sample); Rajiv's spot check 16 of 20, with all 4 errors fixed. In this version, all 89 pairs of that second sample still in the file are ones the reader marked correct (89 of 89), and 77 of 78 for the first sample.
 
 Personal data: the file holds only public names (of people and places) and their Wikidata Q-ids. No contact details, no dates, no other personal fields.
 
@@ -19,19 +19,22 @@ Personal data: the file holds only public names (of people and places) and their
 | source | `wikidata` |
 | source_id | Wikidata item (Q-id), so every row can be traced |
 | licence | `CC0-1.0` (Wikidata) |
+| wd_class | for place and org rows: the Wikidata class (P31 labels, `|`-joined) from `ke2_te_wd_place_p31.tsv`; empty for people |
 
-sha256 `130728eaf283623a6e51ccd3b73bf9c7d34e9f607460f2344ab05ba8d07c325b`
+sha256 `483fad52c57150f1f1ac60ccf104ccf61f39660e660c3e22177f89bf111abc18`
+
+Every dropped row is in `ke2_names_te_v1_dropped.tsv` (raw line, Wikidata id, kind, reason; no names).
 
 ## How it was built
 
 1. **Pull.** `ke2_names_te.py` (`ke2_names_te.ipynb` is the same code as a notebook) asks Wikidata for items with both a Telugu and an English label: people with Indian citizenship (P27 = Q668), and places inside Andhra Pradesh (Q1159) or Telangana (Q677037), 6,000 rows per query. It keeps a pair only if the Telugu label is Telugu script and the English label is Latin letters, strips a trailing "(...)" note, and removes duplicates.
-   The pull of 28 Nov 2026 is kept as `ke2_names_te_raw_20261128.csv`: 11,144 pairs, sha256 `048ca2f8caf765553a64f78cb301dac1e76502659bdca0a3e7e1bcf5c2d6e547`. Wikidata changes, so a new pull gets today's Wikidata; step 2 on the kept file reproduces this release exactly. The wall time of the 28 Nov pull was not recorded (the script prints it on each run).
-2. **Finalize.** `ke2_names_te_finalize.py ke2_names_te_raw_20261128.csv ke2_names_te_review.csv ke2_names_te_v1.csv`:
+   The pull of 28 Nov 2026 is kept as `ke2_names_te_raw_20261128.csv`, without the 11 rows of people known mainly for a crime (so no file in the repo names them): 11,133 pairs, sha256 `2f908d4614b29a1bf1f5628511d86287a2e0663beecb9ca590dad597acfa6544` (the full pull had 11,144, sha256 `048ca2f8…`). The finalize script drops those 11 Wikidata ids again, so a new pull gives the same result. Wikidata changes, so a new pull gets today's Wikidata; step 2 on the kept file reproduces this release exactly. The wall time of the 28 Nov pull was not recorded (the script prints it on each run).
+2. **Finalize.** `ke2_names_te_finalize.py ke2_names_te_raw_20261128.csv ke2_names_te_review.csv ke2_te_wd_place_p31.tsv ke2_names_te_v1.csv`:
    - collapses inner runs of spaces (19 fields);
    - applies the Latin fixes from the #978 review (2 rows) and retags organisations as `org` (13 rows, most then dropped by the rule below);
    - drops 12 rows from the #978 review (wrong pairs, Wikipedia lists, apps, schemes), listed with a reason in the script;
    - drops the 163 rows the reader marked different in `ke2_names_te_review.csv`;
-   - drops 781 rows where the Latin has an English word (Assembly, constituency, Temple, district, municipality, Urban, Rural, Old, Reservoir, Dam, Project, branch, market, agriculture, Wildlife Sanctuary, of, ...) that the Telugu does not spell out, which means it was translated. English words that the Telugu itself spells (రైల్వే స్టేషను = railway station, మోండా మార్కెటు = Monda Market) are kept. Widening the word list after the #978 review dropped 138 more rows than the first list (643).
+   - drops 788 rows where the Latin has an English word (Assembly, constituency, Temple, district, municipality, Urban, Rural, Old, Reservoir, Dam, Project, branch, market, agriculture, Wildlife Sanctuary, of, ...) that the Telugu does not spell out, which means it was translated. English words that the Telugu itself spells (రైల్వే స్టేషను = railway station, మోండా మార్కెటు = Monda Market) are kept. Widening the word list after the #978 review dropped 138 more rows than the first list (643).
    Count per new word, for the 138 extra drops (each row counted once, under the first new word it matched):
 
    | Group | Words (rows) | Rows |
@@ -42,12 +45,17 @@ sha256 `130728eaf283623a6e51ccd3b73bf9c7d34e9f607460f2344ab05ba8d07c325b`
    | Other | of 8, power 6, central 3, scheme 3, branch 2, school 2, and 1, agriculture 1, agro 1, academy 1 | 28 |
 
    Ten new words drop nothing: market, agricultural, commission, thermal, masjid, tower, technology, police, office, post (each pair with them also spells them in Telugu, or a word earlier in the list catches it).
-   **Rule check:** the reader read a random 20 of the 138 extra drops (`random.Random(978).sample`, marks in `ke2_names_te_rulecheck.csv`): all 20 are translations, so the wider rule removed no correct pair in the sample.
+   **Rule check:** the reader read a random 20 of the 138 extra drops (`random.Random(978).sample` over the 138 in the order of `ke2_names_te_raw_20261128.csv`, which reproduces the 20 exactly; marks in `ke2_names_te_rulecheck.csv`): all 20 are translations, so the wider rule removed no correct pair in the sample.
+   - **compass words (1 Dec):** north, south, east, west, upper, lower join the word list (7 more rows; Shankar's 5 compass rows are among them).
+   - **word alignment (1 Dec, 575 rows):** `ke2_te_align.py` ports #1013's check to Telugu: each Latin word must line up, in order, with a Telugu word by consonant skeleton; initials must match Telugu letter names (ఎం = M, ఎమ్మెస్ = M S); a word may match 2–3 joined words only at similarity 0.9, and never by gluing an initial onto a word. Telugu fixes: కృ = kri, ం written m at a word end (Puram, Palem), final -వు = -o/-u (రావు = Rao), zh = ళ (Azhagam), z = స (Hafeez). Word order counts: the reader read all 27 pairs whose words match only with the surname moved to the other end (Telugu writes it first: దగ్గుబాటి వెంకటేష్ = Venkatesh Daggubati) and ruled them out of sync, so they are dropped with the rest. Three of the 27 were also wrong names (Acharya Kuber Nath Rai, Rajashekhara Varman, Saraswathi Gora). The check also applies to reader "same" rows; 6 of them fail (an extra initial, initials against a full name, or a translated word such as Village or Temples) and are dropped.
+     Tested on every reader mark (371 marks plus the 7 wrong pairs found on #978, 378 in all): it catches 180 of 190 pairs marked different, and 6 of 181 random-sample pairs marked "same" fail it (the 6 above). The 10 it misses differ only in vowels (Naganpalli, Choller, Kundakunda for కుందకుందాచార్యుడు), which a consonant skeleton cannot see. On a random 40 of the rows it drops (seed 2026), none was a correct pair. Results are identical over three separate runs.
+   - **people known mainly for a crime (1 Dec, 11 rows):** Rajiv's list on #978 (9 of the 11 are also in #1013's list); ids only, in `CRIME` in the script.
+   - **place class (1 Dec):** the Wikidata class (P31) of every place and org item was fetched on 1 Dec 2026 into `ke2_te_wd_place_p31.tsv` (5,218 items, sha256 `3ee8e2767c25b0b0dde6bb7d186c679cc1d0ac69311299349dfef960145f1e57`; the fetch code is `ke2_te_wd_p31.ipynb`). Rows whose class is a structure are dropped as in #1013 (railway and metro stations, dams, barrages, museums, buildings, lighthouses, roads, bridges, statues, palaces, power stations; 211 rows), and so are non-places such as events, schemes, lines, cuisine and post offices (28 rows) and items with no class (8 rows). Universities, colleges, schools, hospitals, libraries, research institutes, agencies and companies are retagged `org` (51 rows). Mandals, revenue divisions, districts, villages, towns, constituencies, temples, mosques, forts, lakes, rivers, parks and protected areas stay `place`.
    Two reader verdicts were corrected in the script, not in the review CSV: Q65317105 (Narsingi Mandal) is "same", Q57148059 (Chunchupalli Mandal) is "different".
 
 ## Reader review
 
-371 pairs read by a native Telugu reader (ANkumar-ai) in a one-pair-per-screen viewer: the 351 below, with marks in `ke2_names_te_review.csv` (Q-ids and verdicts only), and the 20 rule drops above, in `ke2_names_te_rulecheck.csv`:
+398 pairs read by a native Telugu reader (ANkumar-ai) in a one-pair-per-screen viewer: the 351 below, the 27 moved-surname pairs above, with marks in `ke2_names_te_review.csv` (Q-ids and verdicts only), and the 20 rule drops above, in `ke2_names_te_rulecheck.csv`:
 - all 151 pairs whose Latin and Telugu lengths differ a lot (ratio outside 0.6 to 2.6): 144 different, 7 same;
 - a random 100 from the rest (50 people, 50 places, seed 1);
 - a second random 100 from the finished file (50 people, 50 places, seed 2, none seen before).
@@ -89,9 +97,10 @@ Every wrong pair found by these checks is fixed or dropped in this version. A se
 # 1. pull from Wikidata (needs internet; gets today's Wikidata)
 python3 ke2_names_te.py --out ke2_names_te_raw.csv
 # 2. finalize from the kept 28 Nov pull (reproduces this release)
-python3 ke2_names_te_finalize.py ke2_names_te_raw_20261128.csv ke2_names_te_review.csv ke2_names_te_v1.csv
-# input 11144 kept 10188 {'person': 5815, 'place': 4372, 'org': 1}
-# dropped {'reader_diff': 163, 'review_drop': 12, 'length_suspicious': 0, 'translated_word': 781}
-# changed {'spaces': 19, 'latin_fix': 2, 'org': 13}
-# sha256 130728eaf283623a6e51ccd3b73bf9c7d34e9f607460f2344ab05ba8d07c325b
+python3 ke2_names_te_finalize.py ke2_names_te_raw_20261128.csv ke2_names_te_review.csv ke2_te_wd_place_p31.tsv ke2_names_te_v1.csv
+# input 11133 kept 9348 {'person': 5367, 'place': 3929, 'org': 52}
+# dropped {'reader_diff': 163, 'review_drop': 12, 'crime': 0, 'length_suspicious': 0, 'translated_word': 788, 'not_aligned': 575, 'place_class': 247}
+# changed {'spaces': 19, 'latin_fix': 2, 'org': 13, 'org_by_class': 51}
+# sha256 483fad52c57150f1f1ac60ccf104ccf61f39660e660c3e22177f89bf111abc18 ke2_names_te_v1.csv
+# ('crime': 0 because the kept raw pull already leaves those 11 rows out; on a new pull it drops them.)
 ```
