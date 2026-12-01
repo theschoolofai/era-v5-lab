@@ -16,14 +16,14 @@ sampling or acceptance requirements.
 
 | Step | Work and tools | Evidence required to advance |
 |---|---|---|
-| 1. Classify and assign | Add the source to the inventory; decide pretraining versus SFT/RL, owner, overlap, access, licence/attribution and generator/model terms. Use the [ownership queue](results/inventory-v2/ownership_queue.csv). | Explicit stage/owner decision and recorded source terms. Data A owns 47 non-Indic rows; Data B task 4 owns 32 Indic rows. The 12 new non-Indic rows remain a classification/prioritization queue. |
+| 1. Classify and assign | Add the source to the inventory; decide pretraining versus SFT/RL, owner, overlap, access, licence/attribution and generator/model terms. Use the [ownership queue](results/inventory-v3/ownership_queue.csv). | Explicit stage/owner decision and recorded source terms. Data A tracks 49 non-Indic rows: 42 eligible candidates and seven held for post-training. Data B task 4 owns 32 Indic rows. The ranked B2 queue contains 21 sources, including five new to the original B2 pin. |
 | 2. Pin and prepare | Inspect immutable revisions, training assets, schema and text mapping. Route languages without guessing; record all six pack metadata fields. Use `discover_sources.py`, `source_catalog.py` and `batch_onboarding.py prepare`; use `authorized_sources.py` only with existing authorized access. | Candidate catalog, metadata/blocker tables, provenance and bounded acquisition plan. Keep unresolved sources visible. Preparation does not accept access terms or approve a source. |
 | 3. Acquire and convert bounded samples | Run `batch_onboarding.py run`; prefer `stratified_sampling.py` for supported multi-asset Parquet packs. Inspect row-group costs first. Preserve original ordinals, upstream identity, attribution and available `url`/`source` metadata. | Verified Parquet parts/manifests, provisional IDs, sample/provenance hashes, seed/selections and actual transfer counts. `train/` identifies the upstream split, not permission to train. |
 | 4. Diagnose and pilot cleaning | Choose explicit reference rules in `source_profiles.py`; use `--privacy-v2` for preservation transfers. Test source-specific defects, privacy controls, NFC/code/joiner preservation, first-pass output and diagnostic idempotence. Reuse verified caches where possible. | Broader cleaning evidence, per-rule actions, preservation alerts, replay results and an explicit account of missing coverage. The 118 email-only transfers do not establish phone/address coverage. |
-| 5. Review and approve cleaning | Review the [per-pack decisions](results/cleaning-decisions-v1/README.md). Obtain independent two-reader clean gold and evaluate rule/profile harm. Coordinate rule changes with the cleaner-generation owner and record review decisions. | Reviewed rule list, coverage limits, gold/harm result, reviewer and candidate cleaner hash; adoption remains conditional on dispatch verification. Synthetic controls and low fix/drop rates do not replace human gold. |
+| 5. Review and approve cleaning | Review the [per-pack decisions](results/cleaning-decisions-v2/README.md). Obtain independent two-reader clean gold and evaluate rule/profile harm. Coordinate rule changes with the cleaner-generation owner and record review decisions. | Reviewed rule list, coverage limits, gold/harm result, reviewer and candidate cleaner hash; adoption remains conditional on dispatch verification. Synthetic controls and low fix/drop rates do not replace human gold. |
 | 6. Verify production dispatch | Integrate reviewed per-rule scopes and dispatch through the cleaner sheet/build workflow. Run `production_dispatch_bundle.py` against the explicitly pinned integration candidate using actual candidate IDs. | Agreement with the reviewed profiles, required rule coverage, no candidate `unsupported_passthrough`, preserved metadata/text hashes and unchanged existing-pack controls. Resolve metadata gaps before claiming coverage; record adoption approval and the adopted pin only after these checks pass. |
 | 7. Accept and process at agreed scale | After source acceptance, add reviewed entries to `sources.json` and coordinate production pack/licence/dedup metadata. Freeze input manifests, cleaner, identities and split policy. Prepare a sized job request for substantial full-source work. | Accepted-source records plus adopted cleaning evidence and an agreed execution bundle. Source acceptance alone does not authorize training; full-scale cleaned outputs still need verification and downstream gates. |
-| 8. Filter and build the corpus | Run approved overlap/exact/near-copy dedup, H3 exclusions, adopted F2 and survivor/ledger accounting, then tokenize, write shards, verify/reconcile and run train–validation leak checks. | Every removal/output accounted for; pinned configs, manifests and hashes; passing shard/leak checks. F2 changes remain on hold while #909/#1017 are under review. |
+| 8. Filter and build the corpus | Run approved overlap/exact/near-copy dedup, H3 exclusions, adopted F2 and survivor/ledger accounting, then tokenize, write shards, verify/reconcile and run train–validation leak checks. | Every removal/output accounted for; pinned configs, manifests and hashes; passing shard/leak checks. F2 adoption remains pending: #909/#1017 and formal validation #1136 are merged, but Data A still pins v2. Merging the set/validation does not adopt it. |
 | 9. Admit to training | Obtain downstream acceptance; register the verified shards with approved loader weights/repeat limits and freeze the training configuration. | Explicit training admission tied to the accepted sources, adopted cleaner, verified corpus and loader config. |
 
 **Current gate:** zero sources are accepted in `sources.json`; all 167 candidate
@@ -34,35 +34,78 @@ because it reproduces that gap; its dispatch gate fails and training admission
 stays blocked. No command here automatically promotes a pilot into training.
 
 For a starting point, see the [small local pilot commands](results/broader-local-v1/README.md),
-[decision-table handoff](results/cleaning-decisions-v1/README.md) and
+[decision-table handoff](results/cleaning-decisions-v2/README.md) and
 [production dispatch commands](results/production-dispatch-v2/README.md).
 Catalog preparation, bounded pilots, cached replay and dispatch probes run
 locally. Gold requires independent readers and adoption requires review;
 substantial full-source processing and training need sized execution requests.
 
-## Review follow-up: privacy, sampling and inventory v2
+## Review follow-up: ranked intake, privacy and sampling
 
-The [per-pack cleaning decision table](results/cleaning-decisions-v1/README.md)
-now records proposals and approval/admission gaps for all 167 candidate IDs,
-with the 12 unclassified source additions tracked separately. The
+The [per-pack cleaning decision table](results/cleaning-decisions-v2/README.md)
+records proposals and approval/admission gaps for all 167 historical candidate
+IDs, now joined to the latest source eligibility and B2 ranks. The 14 source/domain
+rows outside the original 35 remain separate; seven are held for post-training.
+No new pack IDs, accepted sources or executed pilots are inferred from this intake. The
 [production dispatch bundle](results/production-dispatch-v2/README.md) exercises
 the real clean job with actual candidate IDs, all 38 existing-pack regression
 controls and the cached broader pilots. It reproduces the current unsupported
 dispatch gap and can verify a future explicitly pinned candidate cleaner;
 fixture success does not grant training admission.
 
-The [79-row ownership queue](results/inventory-v2/ownership_queue.csv) pins #959
-at `a09850cadffaba0e7c07b7e8b079da2e4a90d0fb`: **47 non-Indic rows belong to
-Data A B2; 32 Indic rows belong to Data B task 4 (#1037)**. The 12 additional
-non-Indic rows are queued for Tejaskumar's classification/prioritization. Eleven
-are SFT/RL-style candidates requiring an explicit pretraining stage decision with
-Team 10. PG-19 requires external-book acquisition review. The
-[v2 candidate handoff](results/inventory-v2/eligible_source_v2_candidates.csv)
-records licence/source claims, model terms, provenance, cleaning status and
-downstream acceptance gates for all 47 rows; it is not an accepted-source list.
-#1094 supersedes the interim Indic allocation: the per-language gap is 196.3B,
-superseding 173.6B. F2 remains on hold; retain the production v2 pin while
-#909/#1017 remain under review.
+**Review assignments:** Tejaskumar (`TEJASKUMAR-REDDY-J`) and Aneesha
+(`aneeshads`) review the per-pack decision CSV: proposed rules, reference
+coverage, missing coverage and per-pack dispositions. Sourav (`sourav-dhar`)
+reviews the full PR, including implementation, preservation/privacy tests,
+sampling/replay and dispatch evidence. The CSV records these assignments with
+`REQUESTED`/`PENDING` status and blank review notes. No review completion or
+adoption approval is inferred from assigning reviewers.
+
+The [81-row ownership queue](results/inventory-v3/ownership_queue.csv) pins #959
+at `7c1428475a29831ab3e275f8a624579d316e00ea`: **49 non-Indic rows belong to
+Data A tracking; 32 Indic rows belong to Data B task 4 (#1037)**. The increase
+from 79 rows splits one held OpenThoughts3 source into three held domains.
+
+Use the [ranked execution queue](results/inventory-v3/ranked_execution_queue.csv)
+for priority and the [eligible v2-source handoff](results/inventory-v3/eligible_source_v2_candidates.csv)
+for the **42 eligible non-Indic candidates**. The [seven held rows](results/inventory-v3/held_post_training.csv)
+are excluded from pretraining execution: OpenCodeInstruct, OpenThoughts3's three
+domains, OpenMathReasoning and the two Nemotron tool-call sets. Explicit stage
+labels and known held repositories are checked before batch acquisition,
+stratified sampling and lower-level conversion, including stale catalog paths.
+Eligibility does not grant source/cleaner acceptance or access authorization.
+
+The ranked list has 21 sources: 17 numbered priorities and four after-access
+rows. **Five rows from four datasets** are new to the original B2 pin:
+OpenCodeReasoning-2, Nemotron-SFT-Math-v4, xLAM-60k and Nemotron-Pretraining-SFT-v1
+code/math. See the [new-source preparation queue](results/inventory-v3/new_source_preparation.csv).
+OpenCodeReasoning-2 is the first new ranked preparation target; no source
+acquisition or schema/mapping completion is claimed by this intake update.
+The conversion catalog still covers the original 35 rows; the new queues do not
+silently add executable adapters. Existing historical pilots should be reused.
+
+The separate 83-row North-East inventory is routed to Data B/Team 10, not added
+to Data A execution or the current Indic supply totals. It carries 57 eligible
+labels, 25 SFT-only labels and one reference-only row; those languages remain
+outside the current #1094 allocation and G3 rates. Previous inventory/decision
+snapshots remain under `results/inventory-v2/` and `results/cleaning-decisions-v1/`.
+
+The latest NVIDIA update supplies card metadata for **six rows from three gated
+datasets**. [Gated-card metadata](results/inventory-v3/gated_card_metadata.csv)
+retains provider-tokenizer figures, updated licence/generator/format claims and
+the downstream Qwen/DeepSeek terms clause. Data files remain gated (403); p1536
+counts and ranked token estimates remain blank for these rows. Card figures do
+not enter measured supply or ranking amounts. The formats are card/Hub-tag
+claims, not schemas inspected by B2. Team 10 says these datasets are not yet in
+its licence table; applicability of downstream model terms remains a TSAI
+decision. Inventory eligibility and recorded licence claims do not close that
+decision or authorize acquisition/training.
+
+F2 status is **adoption pending**, not waiting for #909/#1017 to merge: both and
+Aneesha's formal harm validation #1136 are merged. Data A's active F2 rules still
+pin v2. The frozen v3 is `db85c9a0…`; adopting any new set/gate needs a separate
+explicit decision and matching consumer pins. No F2 execution/pin changes are
+made here. #1094's per-language gaps are **196.3B at four reads / 297.5B at three**.
 
 `preserve-f1-v2` adds the pinned shared `f1_rule.py` through explicit reference
 adapters. It leaves historical `preserve-v1` unchanged:
@@ -449,11 +492,11 @@ PY2
 
 ## Remaining work before B2 closure
 
-- [ ] Resolve stage eligibility/prioritization for the 12 new non-Indic rows and remaining access, schema and language blockers; preserve the 47/32 ownership split.
+- [ ] Prepare the five new ranked sources and remaining acquisition/schema/language adapters; track all 49 non-Indic rows, exclude the seven held rows from pretraining and preserve Data B ownership of the 32 Indic rows.
 - [ ] Agree production canonical IDs and split policy. Broader bounded Parquet pilots exist; additional formats, mixed record routing, full-source execution and resumability remain separate work.
 - [ ] Close per-pack transfer/coverage decisions and two-reader gold/harm; regenerate reviewed production rules, pass actual-ID dispatch checks and adopt a new pin only after approval.
 - [ ] Integrate accepted sources into coordinated pack/licence and dedup-priority tables; retain attribution and generator/model terms in the agreed metadata contract.
-- [ ] Agree execution scale and submit sized full-source jobs; verify downstream dedup, adopted F2, ledger, shard, provenance and leak gates. F2 changes stay on hold; corpus-v1 history remains intact.
+- [ ] Agree execution scale and submit sized full-source jobs; verify downstream dedup, adopted F2, ledger, shard, provenance and leak gates. F2 adoption stays pending despite merged #909/#1017/#1136; corpus-v1 history remains intact.
 - [ ] Refresh #974 and the dedicated evidence-tracker workflow with reviewed results and delivery paths; obtain downstream training admission after all gates pass.
 
 ## Historical TSAI review follow-up
@@ -486,7 +529,7 @@ See [CLEANING_TRIAL.md](CLEANING_TRIAL.md) for the pinned OpenWebMath diagnostic
 
 ## Initial all-source MVP batch (29 November 2026)
 
-This historical batch uses `inventory/new_sources_43854e40.csv`, pinned to #959 head `43854e40a974206bf458c011f8e01bde809f4e00` and original Git blob `a26d36d7cc98a1522255c1357e72076632825ee1`. The snapshot is normalized to LF in this checkout; the reconciliation verifies the original CRLF blob. It covers the original **35 non-Indic source rows**. Current ownership is tracked in the separate 79-row inventory above, including Data B's Indic queue. B1 overlap and licence checks are inherited claims, not B2 acceptance. NC, ND and unstated licences are allowed under TSAI's lab ruling; generator restrictions and actual terms still need review.
+This historical batch uses `inventory/new_sources_43854e40.csv`, pinned to #959 head `43854e40a974206bf458c011f8e01bde809f4e00` and original Git blob `a26d36d7cc98a1522255c1357e72076632825ee1`. The snapshot is normalized to LF in this checkout; the reconciliation verifies the original CRLF blob. It covers the original **35 non-Indic source rows**. Current ownership is tracked in the separate 81-row inventory above, including Data B's Indic queue. B1 overlap and licence checks are inherited claims, not B2 acceptance. NC, ND and unstated licences are allowed under TSAI's lab ruling; generator restrictions and actual terms still need review.
 
 The reusable path is: inspect pinned cards/file lists, generate per-subset candidate configurations and metadata, read bounded upstream prefixes, convert, execute a candidate profile, verify parts and report every source's status. No source is silently omitted.
 

@@ -19,6 +19,7 @@ from source_catalog import build_catalog
 from source_profiles import PROFILE_NOTES, Profile, privacy_reference
 from language_routing import validate_algebraic_records
 from record_routing import RECORD_POLICIES, partition_records, validate_group, validate_template
+from inventory_intake import pretraining_blocker
 
 ROOT = Path(__file__).resolve().parent
 
@@ -130,6 +131,8 @@ def validate_routing(pack, rows):
 
 
 def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budget, reuse_data=None, selection=None):
+    if reason := pretraining_blocker(source, pack):
+        raise AdapterError(reason)
     import pyarrow as pa
     import pyarrow.parquet as pq
     started = time.perf_counter()
@@ -271,6 +274,8 @@ def failure_result(exc):
 
 def execute_record_template(source, template, output, cleaner, limit, asset_budget, shared, reuse_data):
     """Acquire once, account for every row, then convert each explicit label group."""
+    if reason := pretraining_blocker(source, template):
+        raise AdapterError(reason)
     validate_template(source, template)
     expected = {'hub_id': source['hub_id'], 'revision': source['revision'],
                 'asset_path': template['asset_path'], 'requested_prefix_limit': limit,
@@ -372,6 +377,8 @@ def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256
             report = pack_report(source, pack)
             if packs and pack['pack_id'] not in packs:
                 report.update(status='not_run', blockers=['not selected in this run'])
+            elif reason := pretraining_blocker(source, pack):
+                report.update(status='blocked', blockers=[reason])
             elif pack['blockers']:
                 report.update(status='blocked', blockers=pack['blockers'])
             elif pack.get('routing', {}).get('policy') in RECORD_POLICIES and pack['routing'].get('kind') == 'template':

@@ -18,7 +18,8 @@ def test_decision_coverage_and_approval_boundaries(tmp_path):
     assert summary['pack_rows'] == 167 and summary['metadata_complete'] == 163
     assert summary['production_dispatch'] == {'unsupported_passthrough': 167}
     assert summary['proposal_coverage']['email only; no phone/address masking or document drops'] == 118
-    assert summary['additional_non_indic_source_rows'] == 12
+    assert summary['additional_non_indic_source_rows'] == 14
+    assert summary['held_additional_source_rows'] == 7
     rows = batch.b2.read_json(tmp_path / 'decisions/pack_cleaning_decisions.json')['packs']
     assert all(r['training_admission'] == 'BLOCKED' and r['approval_status'] == 'PENDING' for r in rows)
     assert all(not r['proposed_rule_ids'] for r in rows if not r['metadata_complete'])
@@ -51,3 +52,14 @@ def test_real_job_baseline_and_candidate_fail_closed(tmp_path, monkeypatch):
         bundle.run(path, tmp_path / 'wrong-pin', candidate_cleaner=bundle.CLEAN,
                    candidate_sha256='0' * 64)
     assert not (tmp_path / 'wrong-pin').exists()
+
+
+def test_review_assignments_preserve_pending_adoption():
+    rows = decisions.decisions()
+    assert all(r['per_pack_reviewers'] == ['TEJASKUMAR-REDDY-J', 'aneeshads'] for r in rows)
+    assert all(r['full_pr_reviewer'] == 'sourav-dhar' and r['review_status'] == 'REQUESTED' for r in rows)
+    assert all(r['review_disposition'] == 'PENDING' and r['adoption_approver'] is None for r in rows)
+    assert all(r['approved_cleaner_sha256'] is None and r['training_admission'] == 'BLOCKED' for r in rows)
+    code = next(r for r in rows if r['hub_id'] == 'nvidia/Nemotron-Pretraining-Code-v1')
+    assert 'NVIDIA Open Data' in code['intake_licence_claim']
+    assert 'Mixtral' in code['intake_generator_claim'] and not code['intake_p1536_tokens_B_claim']

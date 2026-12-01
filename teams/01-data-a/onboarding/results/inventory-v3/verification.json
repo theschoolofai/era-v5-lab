@@ -1,0 +1,38 @@
+{
+  "full_pr_reviewer": "sourav-dhar",
+  "historical_evidence_directories_unchanged": [
+    "current",
+    "inventory-v2",
+    "cleaning-decisions-v1",
+    "privacy-v2-final",
+    "production-dispatch-v2"
+  ],
+  "identical_regenerated_decision_files": 4,
+  "identical_regenerated_intake_csvs": 7,
+  "implementation_sha256": {
+    "batch_onboarding.py": "269fb1582137f9616bbdeed22acc2be5bc1aa293721abd712a63e2f27a0ab213",
+    "cleaning_decisions.py": "314326e0556ed533407c64411a7d3043a3b539f7264b4bf2d26f00afbdf86b8c",
+    "inventory_handoff.py": "7bf6ad533821a5adb1c07d0a86e0ac230afdc378d8494044ab1899ee779044b8",
+    "inventory_intake.py": "89653dc55fa713a5d76151dac849c6e93299833f4e70edfffff968671f03d740",
+    "onboarding.py": "92ab57fbb79f25c75deca3f3448a78f9359ec8fdced0d9525e269413e2789348",
+    "stratified_sampling.py": "8715ee7629ad02de45c33ed0862c07e2c4e9e4a97fadb669c50f0e6cf23b2a9c",
+    "tests/test_cleaning_decisions.py": "3b069bd7ff9d5423c98465fd86341d2940fd8d371a3aa835e985464e616860e6",
+    "tests/test_inventory_handoff.py": "20990e1d508b8e784c832a541b6e91f3305e0dc2b36e0dcef0c588907a1ea671"
+  },
+  "merged_pr_959": {
+    "change_from_previous_intake": "Code-v1 ranking lab_rule_1 now matches recorded licence; counts/order/token amounts unchanged",
+    "included_in_local_head": true,
+    "inventory_matches_merged_supply": true,
+    "merge_commit": "7c1428475a29831ab3e275f8a624579d316e00ea",
+    "ranking_matches_merged_supply": true
+  },
+  "per_pack_reviewers": [
+    "TEJASKUMAR-REDDY-J",
+    "aneeshads"
+  ],
+  "result": "PASS",
+  "review_status": "REQUESTED; no review completion or approval inferred",
+  "scope": "Offline pinned inventory/ranking and card-claim intake, review assignments and pretraining eligibility guards. No source data downloads, accepted sources, F2 execution or production pin changes.",
+  "supply_test_result": "python3 teams/01-data-a/supply/test_supply.py: ok",
+  "test_result": "180 passed, zero skipped"
+}

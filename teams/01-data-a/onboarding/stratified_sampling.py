@@ -15,6 +15,7 @@ import batch_onboarding as batch
 import onboarding as b2
 from cleaning_trial import load_cleaner
 from source_profiles import PROFILE_NOTES
+from inventory_intake import pretraining_blocker
 
 
 def rng_for(seed, identity):
@@ -82,6 +83,8 @@ def run(catalog, pack_id, output, evidence, *, seed, assets=3, groups=3, rows=4,
     if len(matches) != 1:
         raise AdapterError('expected exactly one catalog pack')
     source, pack = matches[0]
+    if reason := pretraining_blocker(source, pack):
+        raise AdapterError(reason)
     paths = sorted(set(pack.get('asset_paths', [])))
     if (pack['blockers'] or pack['upstream_split'] != 'train' or len(paths) < 2
             or not all(b2.nonblank(pack['metadata'].get(k)) for k in b2.FIELDS)

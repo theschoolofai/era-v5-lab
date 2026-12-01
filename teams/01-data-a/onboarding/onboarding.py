@@ -209,6 +209,9 @@ def check_candidate_pilot(source, expected_sha, fmt, split, limit, part_rows):
 
 
 def convert(source, input_path, expected_sha, output, *, fmt, split, limit, part_rows, pipeline_schema=False, allow_fixture=False, allow_candidate_sample=False):
+    from inventory_intake import pretraining_blocker
+    reason = pretraining_blocker(source)
+    require(reason is None, reason or 'source stage check failed')
     validate_registry({"schema_version": 1, "sources": [source]})
     started = time.perf_counter()
     if allow_candidate_sample:
