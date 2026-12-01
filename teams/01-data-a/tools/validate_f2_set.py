@@ -13,9 +13,12 @@ repository unless the set is not on its branch yet (then a copy with the set's t
 
 The report is validate_f2.py's. It records the set it loaded (version, set_sha256, normalizer, benchmarks) and the
 sha256 of the code it ran. Its f2_sha256 is f2_rule.py's as committed, so the pin used is added as "pin_override".
+A report already at --out is deleted first, so a run that stops before writing leaves no report. F2_FINGERPRINTS
+(f2_rule's way to load a copy of the set from elsewhere) is cleared, so the set is always --tree's --set folder.
 """
 import argparse
 import json
+import os
 import runpy
 import sys
 from pathlib import Path
@@ -31,6 +34,8 @@ def main(argv=None):
     ap.add_argument("--packs", type=Path, required=True, help="the diagnosis packs, <pack>.parquet")
     ap.add_argument("--out", type=Path, required=True, help="the report (JSON)")
     args = ap.parse_args(argv)
+    args.out.unlink(missing_ok=True)  # never relabel an earlier run's report
+    os.environ.pop("F2_FINGERPRINTS", None)  # the set is --tree's --set folder, nothing else
 
     spec = (args.tree / "teams/01-data-a/spec_v1").resolve()
     validator = spec / "validate" / "validate_f2.py"

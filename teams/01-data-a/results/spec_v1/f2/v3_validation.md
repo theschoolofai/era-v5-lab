@@ -15,8 +15,8 @@ changes neither.
 | Supported packs that PASS | 31 / 31 | 31 / 31 |
 | Gold documents | 4,137 | 4,137 |
 | Gold documents dropped by F2 alone | 1 | 2 |
-| Wall time, cold start, set load included | 37.1 s | 41.8 s |
-| Maximum resident set size | 1,037.8 MiB | 1,173.1 MiB |
+| Wall time, cold start, set load included | 39.5 s | 40.9 s |
+| Maximum resident set size | 1,055.9 MiB | 1,247.9 MiB |
 
 Every pack's allowance is `max(1, floor(gold / 100))`. PASS does not mean zero harm.
 

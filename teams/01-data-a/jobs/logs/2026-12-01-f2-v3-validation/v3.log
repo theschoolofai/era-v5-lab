@@ -30,21 +30,21 @@ math-finemath F2 PASS 0 combined PASS 0 0
 math-megamath F2 PASS 0 combined PASS 0 0
 sci-finepdfs F2 PASS 0 combined PASS 0 0
 {'set_version': 'v3', 'set_sha256': 'db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150', 'result': 'PASS', 'gold_n': 4137}
-       41.84 real        39.63 user         1.24 sys
-          1230045184  maximum resident set size
+       40.88 real        39.71 user         0.89 sys
+          1308540928  maximum resident set size
                    0  average shared memory size
                    0  average unshared data size
                    0  average unshared stack size
-              191391  page reclaims
-                3054  page faults
+              114379  page reclaims
+                  61  page faults
                    0  swaps
                    0  block input operations
                    0  block output operations
                    0  messages sent
                    0  messages received
                    0  signals received
-                1202  voluntary context switches
-               18843  involuntary context switches
-        370870974951  instructions retired
-         85644681128  cycles elapsed
-          1317799712  peak memory footprint
+                1163  voluntary context switches
+                4479  involuntary context switches
+        370397408823  instructions retired
+         84808611336  cycles elapsed
+          1306330792  peak memory footprint
