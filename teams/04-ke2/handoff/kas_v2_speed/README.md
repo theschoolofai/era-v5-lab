@@ -111,7 +111,7 @@ the referee run at this shape:
   reference against the one-piece one: at most 3.1e-15.
 - Arms with the softcap are compared with the softcapped reference, 15 * tanh(z / 15). These are `gather_cap` now, and
   Team 6's fused `kas_*` kernels once their bench registers them.
-- Team 6's MTP arms (#113, open), whose loss is the sum over the main head and 3 MTP heads, are compared with the
+- Team 6's MTP arms (tip PR vaibh27/era-v5-lab#113, open), whose loss is the sum over the main head and 3 MTP heads, are compared with the
   same sum in float64, with each head's dL/dh, and the report records the fold builds per forward. They are not in
   the tree checked here (`626d078e`); they get rows once they are on Team 6's branch.
 

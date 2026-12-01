@@ -15,7 +15,7 @@ setting as the timed loop, through Team 4's referee (`check_determinism.py`, #11
 
 The float64 reference is computed in token chunks (--ref-chunk): at N 8,192 the one-piece float64 logits alone take
 8 GiB, and a mean cross-entropy is the sum of the chunks' sums divided by N, so chunking changes no value (row R1 checks
-it). Team 6's MTP arms (#113: main head + 3 MTP heads, loss = the sum of their mean CEs) compare with the same sum in
+it). Team 6's MTP arms (vaibh27/era-v5-lab#113: main head + 3 MTP heads, loss = the sum of their mean CEs) compare with the same sum in
 float64, every head's dL/dh included, and report their fold builds per forward. Arms with the softcap (Team 6's
 CAP_ARMS: gather_cap and the kas_* kernels) compare with the softcapped reference,
 cap * tanh(z / cap), the others with the plain one. Parameters: the referee's --init-scale values (KASHead's init scales)
@@ -129,7 +129,7 @@ def arm_context(bench, spec, d, n):
 
 
 def mtp_reference(bench, spec, d, n, cap, chunk):
-    """For Team 6's MTP arms (#113): the float64 reference summed over the main head's (h, y) and the MTP heads'
+    """For Team 6's MTP arms (vaibh27/era-v5-lab#113): the float64 reference summed over the main head's (h, y) and the MTP heads'
     (h, y) pairs, which Team 6's Ctx.mtp() builds from its own seed; one dL/dh per head."""
     ctx = arm_context(bench, spec, d, n)
     pairs = [(spec["h"], spec["y"])]
@@ -150,7 +150,9 @@ def one_run(bench, ctx, fn, params, autocast):
     loss, dh, grads = bench.fwd_bwd(ctx, fn, params, autocast)
     out = {"loss": loss.cpu(), "h": dh.cpu()}
     out.update({k: (g.cpu() if g is not None else None) for k, g in grads.items()})
-    for i, (hk, _) in enumerate(getattr(ctx, "_mtp", None) or (), 1):  # the MTP heads' hidden states (#113)
+    for i, (hk, _) in enumerate(
+        getattr(ctx, "_mtp", None) or (), 1
+    ):  # the MTP heads' hidden states (vaibh27/era-v5-lab#113)
         out[f"h_mtp{i}"] = hk.grad.detach().cpu() if hk.grad is not None else None
     del loss, dh, grads
     return out
@@ -185,7 +187,7 @@ def check_arm(bench, name, spec, d, n, cap_value, ref, ce_chunks):
     ctx = arm_context(bench, spec, d, n)
     args = SimpleNamespace(ce_chunks=ce_chunks, softcap=cap_value)
     fn, params, autocast = bench.ARMS[name](ctx, args)
-    counter = getattr(fn, "fold_count", None)  # Team 6's MTP arms count their fold builds (#113)
+    counter = getattr(fn, "fold_count", None)  # Team 6's MTP arms count their fold builds (vaibh27/era-v5-lab#113)
     if counter is not None:
         counter.n = 0
     r_default, det_default = twice(bench, ctx, fn, params, autocast, False)
