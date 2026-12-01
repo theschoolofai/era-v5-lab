@@ -54,7 +54,7 @@ TSAI's answers used here:
 | `extra_meta.py` | | Adds the descriptive columns (files, format, revision date, documents, tokens per document, max share). Works on both lists. |
 | `supply.py` | | Marks overlaps, totals per part, runs the Indic checks and fix tables, and compares with TSAI's pack table and corpus-v1. |
 | `b2_candidates.csv` | | Made by `supply.py`: the non-Indic new sources that add supply to a short part, ranked for B2 (#974). Sure rows first, then rows that may overlap; held post-training sets left out. |
-| `test_supply.py` | | Checks `supply.py`'s arithmetic and overlap handling: repeat value, superset subtraction, held sets, per-language gaps at 4 and 3 reads, translation hours, B2 ranking, input hashes. Run: `python test_supply.py`. |
+| `test_supply.py` | | Checks `supply.py`'s arithmetic and overlap handling: repeat value, superset subtraction, held sets, per-language gaps at 4 and 3 reads, translation hours, B2 ranking, input hashes (and that the hashes in `supply_by_part.md` match the files here); and that a gated row we have not measured is never counted in any total, even when its card gives a count (TSAI, 1 Dec). Run: `python test_supply.py`. |
 
 ## 4. How to read the two lists
 

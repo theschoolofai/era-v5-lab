@@ -1,6 +1,7 @@
 """Checks for supply.py's arithmetic and overlap handling. Run: python test_supply.py"""
-import csv, hashlib, os, tempfile
-from supply import STAGE1, b2_candidates, kind_of, lang_gaps, mt_hours, net_new, new_tokens, repeat_value, sha256_of
+import csv, hashlib, os, re, tempfile
+from supply import (STAGE1, b2_candidates, gated_unmeasured, kind_of, lang_gaps, mark_counted, mt_hours,
+                    net_new, new_tokens, repeat_value, sha256_of, supply_table, tok)
 
 # Repeats: a token read once is worth one fresh token; 3 and 4 reads are worth 96% and 93% (arXiv 2305.16264, R* = 15.4).
 assert repeat_value(1) == 1
@@ -60,4 +61,36 @@ assert order == [("1", "big-sure"), ("2", "small-sure"), ("3", "big-partly"), ("
 
 # Input pinning hashes the file bytes.
 assert sha256_of(path) == hashlib.sha256(open(path, "rb").read()).hexdigest()
+# Gated rows (TSAI, 1 Dec): a gated row with no p1536 figure of ours must never reach a total, even with a card count.
+# A gated row we did measure (terms accepted, sampled) is ours and counts.
+gated38 = {"dataset": "gated-card-only", "part": "code", "pack_id": "x-gated", "access": "gated-manual",
+           "tokens_p1536": "", "tokens_card": "174.9B"}
+measured38 = {"dataset": "measured", "part": "code", "pack_id": "x-meas", "access": "gated-auto",
+              "tokens_p1536": "10000000000", "tokens_card": ""}
+open38 = {"dataset": "open-card-only", "part": "English synthetic", "pack_id": "x-open", "access": "open",
+          "tokens_p1536": "", "tokens_card": "1.9T"}
+rows38 = [gated38, measured38, open38]
+mark_counted(rows38)
+assert [r["counted"] for r in rows38] == ["no", "yes", "yes"], rows38
+assert tok(gated38) == 0.0 and tok(measured38) == 10e9 and tok(open38) == 1.9e12
+code_line = next(l for l in supply_table(rows38, set()) if l.startswith("| code |"))
+assert code_line.startswith("| code | 10.0 | 0.0 | 1 |"), code_line  # measured 10B, card-only 0, one counted row
+gated_new = {"part": "synthetic code", "dataset": "gated-new", "access": "gated-manual", "tokens_p1536_B": "",
+             "tokens_card": "336.6B (card)", "adds_new_supply": "yes", "overlaps_with": ""}
+assert new_tokens([gated_new], rows38) == {}  # fix_tables and the Indic tables total through tok() and new_tokens()
+b2_candidates([gated_new], rows38, path)
+assert [r["rank"] for r in csv.DictReader(open(path, encoding="utf-8"))] == ["after access"]
+
+# The same rule on the real inputs: no unmeasured gated row is counted or adds tokens.
+here = os.path.dirname(os.path.abspath(__file__))
+real38 = list(csv.DictReader(open(os.path.join(here, "dataset_list.csv"), encoding="utf-8")))
+mark_counted(real38)
+assert not [r["dataset"] for r in real38 if gated_unmeasured(r) and (r["counted"] == "yes" or tok(r))]
+real_new = list(csv.DictReader(open(os.path.join(here, "new_sources_preliminary.csv"), encoding="utf-8")))
+gated_real = [r for r in real_new if gated_unmeasured(r)]
+assert gated_real and new_tokens(gated_real, real38) == {}
+# The report's pinned hashes match the input files kept in this folder.
+pins = re.findall(r"\| `([^`]+)` \| `([0-9a-f]{64})` \|", open(os.path.join(here, "supply_by_part.md"), encoding="utf-8").read())
+local = [(f, h) for f, h in pins if os.path.exists(os.path.join(here, f))]
+assert len(local) >= 3 and all(sha256_of(os.path.join(here, f)) == h for f, h in local), local
 print("ok")

@@ -8,7 +8,8 @@ Usage:
       [--fertility ../../03-tokenizer/results/fertility_domains.json] [--b2-out b2_candidates.csv]
 The output starts with the sha256 of every input, so a reviewer can check the same files were used.
 Rows not counted keep their reason in count_reason, so the team can change the choice in one place (COUNT below).
-Supply uses tokens_p1536 where measured, else the card count (other tokenizer, flagged).
+Supply uses tokens_p1536 where measured, else the card count (other tokenizer, flagged). A gated row we have not
+measured (no p1536 figure) is never in any total: its card count is the owner's number, not ours (TSAI, 1 Dec).
 """
 import argparse, csv, hashlib, json, math, os, re
 
@@ -48,9 +49,25 @@ def tokens(s):
     return float(s.rstrip("TBM")) * (mult if s[-1] in "TBM" else 1)
 
 
+def gated_unmeasured(r):
+    """A gated row with no p1536 figure of ours (works for both lists): its card count must not reach a total."""
+    return r.get("access", "").startswith("gated") and not (r.get("tokens_p1536") or r.get("tokens_p1536_B"))
+
+
 def tok(r):
-    """Tokens of a dataset_list row: p1536 where measured, else the card count."""
-    return float(r["tokens_p1536"]) if r["tokens_p1536"] else tokens(r["tokens_card"])
+    """Tokens of a dataset_list row: p1536 where measured, else the card count; 0 for a gated row we have not measured."""
+    if r["tokens_p1536"]:
+        return float(r["tokens_p1536"])
+    return 0.0 if gated_unmeasured(r) else tokens(r["tokens_card"])
+
+
+def mark_counted(rows):
+    """Set counted / count_reason: COUNT choices, and gated rows we have not measured are never counted."""
+    for r in rows:
+        ok, why = COUNT.get(r["dataset"], (True, ""))
+        if ok and gated_unmeasured(r):
+            ok, why = False, "gated and not measured by us: the card count is the owner's number, kept out of every total"
+        r["counted"], r["count_reason"] = ("yes" if ok else "no"), why
 
 
 def lang_of(pack):
@@ -115,7 +132,7 @@ def supply_table(rows, staged):
     for part in PARTS:
         rs = [r for r in rows if r["part"] == part and r["counted"] == "yes"]
         meas = sum(float(r["tokens_p1536"]) for r in rs if r["tokens_p1536"]) / 1e9
-        card = sum(tokens(r["tokens_card"]) for r in rs if not r["tokens_p1536"]) / 1e9
+        card = sum(tok(r) for r in rs if not r["tokens_p1536"]) / 1e9
         none = [r["dataset"] for r in rs if not r["tokens_p1536"] and not r["tokens_card"]]
         st = sum(tok(r) for r in rows if r["part"] == part and r["pack_id"] in staged) / 1e9
         tot = (meas + card) * 1e9
@@ -333,14 +350,14 @@ def main():
     for c in ["counted", "count_reason"] + (["in_corpus_v1", "corpus_v1_tokens"] if cv is not None else []):
         if c not in cols:
             cols.insert(cols.index("notes"), c)
+    mark_counted(rows)
     for r in rows:
-        ok, why = COUNT.get(r["dataset"], (True, ""))
-        r["counted"], r["count_reason"] = ("yes" if ok else "no"), why
         if cv is not None:
             r["in_corpus_v1"], r["corpus_v1_tokens"] = ("yes", str(cv[r["pack_id"]])) if r["pack_id"] in cv else ("no", "0")
-    w = csv.DictWriter(open(a.csv_path, "w", newline="", encoding="utf-8"), fieldnames=cols)
-    w.writeheader()
-    w.writerows(rows)
+    with open(a.csv_path, "w", newline="", encoding="utf-8") as f:  # closed before it is hashed below
+        w = csv.DictWriter(f, fieldnames=cols)
+        w.writeheader()
+        w.writerows(rows)
 
     staged = set(json.load(open(a.staged, encoding="utf-8"))) if os.path.exists(a.staged) else set()
     new_rows = list(csv.DictReader(open(a.new, encoding="utf-8"))) if os.path.exists(a.new) else []
