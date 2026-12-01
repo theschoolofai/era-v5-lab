@@ -295,5 +295,53 @@ class ReaderTablesTest(unittest.TestCase):
         self.assertEqual((rows[0]["true_pos"], rows[0]["false_pos"], rows[0]["false_neg"]), (1, 1, 0))
 
 
+class Task0ReportTest(unittest.TestCase):
+    CFG = {"rule": {"latin_heavy_share": 0.5, "mixed_latin_share": 0.02, "train_validation_p": 0.01},
+           "packs": {"ind-hi-a": "hi"}}
+
+    def cls(self, **kw):
+        r = {"verdict": "agree", "lid_lang": "hi", "lid2_lang": "hi", "latin_share": "0.0"}
+        r.update(kw)
+        return llc.report_class(r, "hi", self.CFG)
+
+    def test_classes_follow_the_rule(self):
+        self.assertEqual(self.cls(), "claimed")
+        self.assertEqual(self.cls(latin_share="0.02"), "mixed_en")
+        self.assertEqual(self.cls(latin_share="0.6"), "english_heavy")
+        self.assertEqual(self.cls(lid_lang="sa", lid2_lang="sa"), "another_language")
+        self.assertEqual(self.cls(lid2_lang="mr"), "models_split")
+        self.assertEqual(self.cls(verdict="short", lid_lang="", lid2_lang=""), "short")
+        self.assertEqual(self.cls(verdict="other_script", lid_lang="", lid2_lang="", latin_share="0.3"),
+                         "other_script")
+
+    def test_two_proportion_p(self):
+        self.assertEqual(llc.two_prop_p(0, 100, 0, 10), 1.0)
+        self.assertGreater(llc.two_prop_p(10, 100, 1, 10), 0.5)
+        self.assertLess(llc.two_prop_p(1, 1000, 30, 100), 0.001)
+
+    def test_report_train_validation_and_heldout_labels(self):
+        rows = [{"doc_id": f"d{i}", "part": "Part_1" if i < 8 else "Heldout", "verdict": "agree", "lid_lang": "hi",
+                 "lid2_lang": "hi", "latin_share": "0.0", "marker_lang": "hi"} for i in range(10)]
+        rows[9].update(lid_lang="sa", lid2_lang="sa", verdict="uncertain")
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            llc.write_csv(d / "ind-hi-a_lang.csv", rows, ["doc_id", "part"] + llc.RESULT_COLS)
+            rep, tv, held = llc.task0_report(self.CFG, d, d)
+        self.assertEqual((rep[0]["docs"], rep[0]["claimed"], rep[0]["relabel"], rep[0]["reader_sheets"]),
+                         (10, 9, 1, "not reader-checked"))
+        self.assertEqual(len(tv), len(llc.REPORT_CLASSES))
+        self.assertEqual([(h["doc_id"], h["action"], h["label"]) for h in held],
+                         [("d8", "keep", "hi"), ("d9", "relabel", "sa")])
+
+    def test_threshold_file_matches_the_config(self):
+        import json
+        cfg = lang_id.load_config()
+        with open(Path(llc.HERE) / "task0_thresholds.json", encoding="utf-8") as f:
+            saved = json.load(f)
+        for t in saved["thresholds"]:
+            self.assertEqual(t["value"], llc.cfg_get(cfg, t["key"]), t["key"])
+        self.assertEqual({t["key"] for t in saved["thresholds"]}, {k for k, _, _ in llc.THRESHOLDS})
+
+
 if __name__ == "__main__":
     unittest.main()

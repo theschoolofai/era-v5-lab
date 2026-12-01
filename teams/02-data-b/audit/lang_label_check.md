@@ -563,3 +563,61 @@ were run again with them (39,857 documents): no verdict changes, and the marker 
 language on 20,623 of 21,800 kn documents (94.6%) and 17,210 of 18,057 ta documents (95.3%; before, they had no
 words and voted `unknown`). On the readers' rows the kn and ta marker words name the reader's language on every
 row where they vote (61 kn, 66 ta). te and ml reviews are not back yet.
+
+### 8.4 Task 0 (d), (d2), (e): per pack, train vs validation, code-mixed and romanised text
+
+Made by `lang_label_check.py task0 --work-dir <run docs>` and `lang_label_check.py thresholds`.
+
+**(d) Per pack** (`task0_pack_report.csv`). Each document gets one class, in this order, and the class decides the
+action (the rule of 8.3, `lang_label_check.rule_action`):
+
+| Class | When | Action |
+|---|---|---|
+| another_language | both models name the same other language X of the check | relabel to X |
+| english_heavy | at least `rule.latin_heavy_share` (0.5) of the letters are Latin | keep, tagged `keep_latin_heavy` |
+| short | too few letters of the pack's script to judge | keep |
+| other_script | under half the letters are in the pack's script (and under 0.5 Latin) | keep |
+| models_split | the two models do not both say the pack's language | keep |
+| mixed_en | both say the pack's language, at least `rule.mixed_latin_share` (0.02) Latin letters | keep |
+| claimed | both say the pack's language, less Latin | keep |
+
+Over all 345,890 documents: 82.45% claimed, 15.88% mixed_en (so 98.33% in the claimed language), 0.94% short,
+0.51% split, 0.18% English-heavy, 0.02% other script, 0.01% another language (the 47). Per pack the claimed
+language (claimed + mixed_en) runs from 94.71% (`ind-hi-sangraha-s`) to 99.91% (`ind-te-sangraha-v`). The CSV has
+every class's count and share per pack, the action counts, and, where a sheet came back, the readers' share of
+random rows in the pack's language and mixed with English (the other languages are "not reader-checked").
+
+**mixed_en is an upper bound.** The 0.02 line is the readers' best F1 for "a sentence or more of English"
+(`task0_mixed_line.csv`: precision 78%, recall 97%), but it also counts English menus, dates and site names. The
+readers' own share is lower: hi 0% of random rows, kn 16%, ta 14%, ml 29%, or 0%, sa 10%, against 20–40% from the
+tools in most fw2 and sangraha-v packs.
+
+**(d2) Validation.** Every validation document has a label: Team 5's `heldout_v1` in `heldout_v1_lang.csv` (8.2),
+and our packs' Heldout parts, the input of Data A's validation shards, in `task0_heldout_labels.csv` (3,346
+documents: pack, doc_id, claimed language, class, action and the resulting label, with both models' and the marker
+words' votes). `task0_train_vs_validation.csv` puts Part_1 next to Heldout for every pack and class, with a
+two-proportion z-test: 3 of 154 differ at p < `rule.train_validation_p` (0.01), about what chance gives at that
+line. All three are small counts in the small sangraha-s Heldout parts: `ind-hi-sangraha-s` short 7 of 88 (train
+238 of 8,280) and English-heavy 1 of 88 (train 8 of 8,280), and `ind-ta-sangraha-s` short 2 of 36 (train 36 of
+4,336). No fault shows up in validation that is not in train; the 47 relabels are all in Part_1. Data A's shards
+themselves are checked when their paths are out (Team 9's sets after that).
+
+**(e) Code-mixed and romanised text.**
+
+- **Code-mixed with English** (an Indic document with English sentences): kept in its pack and counted as
+  `mixed_en`; it is the pack's language by both models, and the readers put it there too. The share is reported per
+  pack, with the readers' estimate beside it.
+- **Mostly English** (at least 0.5 Latin letters): kept and tagged `keep_latin_heavy`, not moved. Human readers call
+  27 of 45 such rows mostly English and 16 the pack's language; romanised Indic and English menus around Indic text
+  look the same to a Latin count.
+- **Romanised Indic** (an Indian language in Latin letters): readers marked 12 rows (sa 6, kn 3, ta 2, hi 1), at
+  Latin shares of 0.10 to 0.67, 8 of them at 0.5 or more. The two models vote on the pack's script only, so they
+  cannot see romanised text; it lands in `english_heavy` or `mixed_en` and is tagged, not relabelled. Romanised text
+  is capped by task 3 (#1041), which labels it on the shards.
+- **Another Indic language inside a document** (readers' `mixed_with`: ml 17, hi 16, kn 12, sa 6, te 5, ta 5): the
+  document keeps its main language; only a document both models put in another language is relabelled.
+
+**Thresholds** (`task0_thresholds.json`): every threshold task 0 uses, its value, what it decides and where it comes
+from (15 entries), plus the two models' files and the SHA-256 of every marker-word file. It is written from
+`lang_label_config.json`, which the code reads, and `test_task0` checks the two agree, so a rerun with the same
+config and models repeats every table here.

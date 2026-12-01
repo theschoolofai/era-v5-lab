@@ -20,6 +20,7 @@ no document text and no reader notes are written.
                                  against the reader
   -> task0_english_line.csv      for each Latin-share line, how well "latin_share >= line" matches the readers'
                                  mostly_english (human sheets only), and the line with the best F1
+  -> task0_mixed_line.csv        the same for "a real part of the text is English" (language en, or en in mixed_with)
 
   $PY reader_tables.py --returns-dir <folder> --keys-dir <keys_do_not_share> [--cap1-dir <Cap1-packs>] [--out-dir ..]
 With --cap1-dir the tools are run again on each excerpt with the current config (checked against the key's SHA-256),
@@ -192,13 +193,15 @@ def agreement(labels):
     return out
 
 
-def english_line(labels, lines=(0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.6)):
+def line_fit(labels, target, lines):
+    """For each Latin-share line, how well "ex_latin_share >= line" finds the rows where target(row) is true, on the
+    human sheets; the line with the best F1 (ties: the lower line) is marked best_f1."""
     rows = [r for r in labels if r["method"] == "human" and r["mostly_english"] and r["ex_latin_share"] != ""]
     out = []
     for t in lines:
-        tp = sum(float(r["ex_latin_share"]) >= t and r["mostly_english"] == "yes" for r in rows)
-        fp = sum(float(r["ex_latin_share"]) >= t and r["mostly_english"] == "no" for r in rows)
-        fn = sum(float(r["ex_latin_share"]) < t and r["mostly_english"] == "yes" for r in rows)
+        tp = sum(float(r["ex_latin_share"]) >= t and target(r) for r in rows)
+        fp = sum(float(r["ex_latin_share"]) >= t and not target(r) for r in rows)
+        fn = sum(float(r["ex_latin_share"]) < t and target(r) for r in rows)
         p, rc = (tp / (tp + fp) if tp + fp else 0.0), (tp / (tp + fn) if tp + fn else 0.0)
         out.append({"latin_share_line": t, "docs": len(rows), "reader_yes": tp + fn, "flagged": tp + fp,
                     "true_pos": tp, "false_pos": fp, "false_neg": fn, "precision_pct": f"{100 * p:.1f}",
@@ -207,6 +210,16 @@ def english_line(labels, lines=(0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.6)
     for r in out:
         r["best_f1"] = "yes" if r is best else ""
     return out, best
+
+
+def english_line(labels, lines=(0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.6)):
+    """The reader says mostly English."""
+    return line_fit(labels, lambda r: r["mostly_english"] == "yes", lines)
+
+
+def mixed_line(labels, lines=(0.02, 0.05, 0.08, 0.1, 0.15, 0.2, 0.25, 0.3)):
+    """The reader marks a real part of English (a sentence or more): language en, or en in mixed_with."""
+    return line_fit(labels, lambda r: r["language"] == "en" or "en" in r["mixed_with"].split(","), lines)
 
 
 def rule_check(cfg, labels):
@@ -266,6 +279,11 @@ def main():
     if best:
         print(f"English line with the best F1 on the human sheets: latin_share >= {best['latin_share_line']} "
               f"(F1 {best['f1']}, {best['docs']} documents)")
+    mix, mbest = mixed_line(labels)
+    llc.write_csv(a.out_dir / "task0_mixed_line.csv", mix, list(mix[0]) if mix else ["latin_share_line"])
+    if mbest:
+        print(f"Mixed-with-English line with the best F1: latin_share >= {mbest['latin_share_line']} "
+              f"(F1 {mbest['f1']})")
 
 
 if __name__ == "__main__":

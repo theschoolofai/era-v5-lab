@@ -299,7 +299,9 @@
     }
   },
   "rule": {
-    "latin_heavy_share": 0.5
+    "latin_heavy_share": 0.5,
+    "mixed_latin_share": 0.02,
+    "train_validation_p": 0.01
   },
   "_rule_note": "lang_label_check.py rule (Lab 5 task 0): relabel to X when both models name the same other language X of the check (readers agreed on 4 of 4 such rows in #1060); keep_latin_heavy (kept, tagged) when at least latin_heavy_share of the letters are Latin: 0.5 is the line with the best F1 against the human readers' mostly_english (task0_english_line.csv), but only 60% of such rows are mostly English to a human reader (the rest is romanised Indic text or English menus), so they are not relabelled en by the tools alone; keep the rest. Nothing is dropped on language alone: readers put about half of the other_script rows in the pack's language.",
   "readers": {
