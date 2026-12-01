@@ -155,6 +155,6 @@ Gated repos need a Hub token whose account has accepted their terms.
 
 ## 7. Still open
 
-- **No p1536 count yet** for 4 NVIDIA sets waiting for the owner's approval: Nemotron-Pretraining-Code-v1, Nemotron-CC-v2 real and synthetic, Nemotron-Pretraining-SFT-v1. Their `tokens_card` holds the card's count as a placeholder, quoted in `notes` (NVIDIA's tokenizer, not in the totals). xlam-function-calling-60k is now measured (0.022B; one JSON array, read from its first 4 MB).
+- **Not checked: 3 NVIDIA gated datasets** (Nemotron-Pretraining-Code-v1, Nemotron-CC-v2, Nemotron-Pretraining-SFT-v1). We have no access to their data files yet, so their `tokens_card` values are **NVIDIA's numbers from the card, in NVIDIA's tokenizer, not ours**, and are in no total. `unique_tokens.md` section 11 has them with the warning, one line per dataset and the breakdown. xlam-function-calling-60k is now measured (0.022B; one JSON array, read from its first 4 MB).
 - **No Hub size:** the-stack-v2-dedup and stack-edu hold file ids only. Their content is on Software Heritage.
 - **Translation cost** is an estimate. The cap on translated text inside the 8% is TSAI's decision.
