@@ -108,6 +108,14 @@ parameters.
 * Per run on a T4: about 2.4 h of training plus about 10 to 15 minutes of held-out evaluation; `mtp` not yet timed on a
   GPU (it scores three heads per step; estimate 3.5 h).
 
+### Safeguards in the code (added 1 Dec, about 19:00 IST)
+
+* **12-hour cap:** on Kaggle, `run_arch.py` declines a run that cannot finish inside 11.75 h of the session (exit 4,
+  `not_run_no_time` in `screen.json`; `mtp` is budgeted at 3.6 h, every other arm at 2.75 h), so the queue drains and the
+  notebook ends on its own with `/kaggle/working` saved. Off Kaggle (no `kaggle_screen.log`) there is no cap.
+* **Progress:** the driver prints `progress <arm:seed> step N/3663 s/step X Y h left bpb@10M …` every 10 minutes for each
+  running run (sessions started after this change; Kaggle session 1 only prints started/complete).
+
 ### Rules for anyone continuing this work
 
 * Do not edit Team 5's or Team 7's code; patches go in `teams/04-ke2/src/arch49m/` and apply per process.

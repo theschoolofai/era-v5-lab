@@ -52,7 +52,7 @@ KILL = 0.004
 SEEDS = (1234, 1235)
 ORDER = ["base", "drop00", "drop10", "drop20", "ngram3", "layerattn", "mtp", "ngram2", "ngram4"]
 KEEP = ("base", "drop00", "drop10", "drop20")
-DONE = ("complete", "killed_20M", "claimed_elsewhere")
+DONE = ("complete", "killed_20M", "claimed_elsewhere", "not_run_no_time")
 
 
 def eval_steps(steps: int) -> list:
@@ -168,6 +168,16 @@ def run_summary(run_dir: Path) -> dict:
     }
 
 
+def progress_line(name: str, run_dir: Path, steps: int) -> str:
+    """One line for the log: step, s/step, time left, latest held-out bpb."""
+    s = run_summary(run_dir)
+    step, sps = s["steps_done"], s["s_per_step_median"]
+    eta = f"{(steps - step) * sps / 3600:.1f} h left" if sps else "rate not yet measured"
+    bpb = " ".join(f"bpb@{k} {v:.4f}" for k, v in s["bpb"].items())
+    sps_text = f"{sps:.2f}" if sps else "-"
+    return f"progress {name} step {step}/{steps} s/step {sps_text} {eta} {bpb}".rstrip()
+
+
 def merge_screens(dirs) -> dict:
     merged = {"runs": {}, "sessions": []}
     for d in dirs:
@@ -259,6 +269,7 @@ class Screen:
         self.inputs["src"] = {p.name: sha256(p) for p in sorted((SRC / "arch49m").glob("*.py"))}
         gpus = [g.strip() for g in a.gpus.split(",") if g.strip()] or [""]
         self.idle_since = time.time()
+        self.last_progress = time.time()
         free, running = list(gpus), {}
         todo = next_runs(self.queue, self.status())
         self.save()
@@ -294,6 +305,10 @@ class Screen:
                 self.save()
                 print(f"started {key(run)} on GPU {gpu or 'default'}", flush=True)
             time.sleep(a.poll_s)
+            if running and time.time() - self.last_progress >= a.progress_min * 60:
+                self.last_progress = time.time()
+                for run in running:
+                    print(progress_line(key(run), self.out / f"{run[0]}-{run[1]}", self.steps), flush=True)
             for run, (proc, gpu, log, started) in list(running.items()):
                 r = self.runs[key(run)]
                 run_dir = self.out / f"{run[0]}-{run[1]}"
@@ -308,7 +323,8 @@ class Screen:
                     log.close()
                     if r["status"] != "killed_20M":
                         r["status"] = ("complete" if proc.returncode == 0 else
-                                       "claimed_elsewhere" if proc.returncode == 3 else "failed")
+                                       "claimed_elsewhere" if proc.returncode == 3 else
+                                       "not_run_no_time" if proc.returncode == 4 else "failed")
                     r["exit_code"] = proc.returncode
                     r["wall_s"] = round(time.time() - started)
                     free.append(gpu)
@@ -347,6 +363,7 @@ def main(argv=None):
     p.add_argument("--base-metrics", help="base's metrics.jsonl from another session, for the kill rule")
     p.add_argument("--timing-steps", type=int, help="run only this many steps per run and print s/step")
     p.add_argument("--poll-s", type=float, default=30.0)
+    p.add_argument("--progress-min", type=float, default=10.0, help="print a progress line per run this often")
     p.add_argument("--git-pull", action="store_true", help="git pull --ff-only before launching runs (new arms land)")
     p.add_argument("--wait-for-arms-min", type=float, default=240.0,
                    help="with no run going, give up on arms not built after this many minutes")

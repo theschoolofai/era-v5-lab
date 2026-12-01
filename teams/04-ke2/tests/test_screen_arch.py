@@ -128,3 +128,10 @@ def test_explicit_queue_marks_children(tmp_path):
     r = subprocess.run([sys.executable, str(SRC / "arch49m" / "screen_arch.py"), "--dry-run", "--out", str(tmp_path),
                         "--train-data", "t.jsonl", "--queue", "base:1235"], capture_output=True, text=True)
     assert "ARCH_SCREEN_EXPLICIT=1" in r.stdout
+
+
+def test_progress_line(tmp_path):
+    from arch49m.screen_arch import progress_line
+    write_run(tmp_path / "r", steps=(21, 22, 1221, 1500))
+    line = progress_line("base:1234", tmp_path / "r", steps=3663)
+    assert line.startswith("progress base:1234 step 1500/3663") and "s/step 1.00" in line and "bpb@10M 2.5000" in line

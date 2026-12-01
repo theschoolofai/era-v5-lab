@@ -355,3 +355,30 @@ def test_run_arch_skips_a_run_claimed_elsewhere(tmp_path, monkeypatch):
         assert run_arch.main(["--arm", "base", "--", "--seed", "1235", "--out", str(tmp_path / "s")]) == 0
     finally:
         train_week2.LanguageModel, train_week2.build_optimizer = saved
+
+
+def test_run_arch_declines_a_run_that_cannot_finish_before_the_kaggle_cap(tmp_path, monkeypatch):
+    """Kaggle ends a session at 12 h; a run that cannot finish by then is declined (exit 4) so the notebook ends cleanly."""
+    import time as _time
+
+    import train_week2
+    from arch49m import run_arch
+
+    out = tmp_path / "working"
+    (out / "arch49m").mkdir(parents=True)
+    started = _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime(_time.time() - 10 * 3600))   # 10 h ago
+    (out / "kaggle_screen.log").write_text(f"== {started} commit abc\n")
+    monkeypatch.setenv("ARCH_SCREEN_EXPLICIT", "1")
+    monkeypatch.setattr(train_week2, "main", lambda: pytest.fail("must not train"))
+    run = out / "arch49m" / "ngram4-1234"
+    assert run_arch.main(["--arm", "ngram4", "--", "--seed", "1234", "--out", str(run)]) == run_arch.NO_TIME
+    assert run_arch.session_hours_left(run) == pytest.approx(run_arch.SESSION_HOURS - 10, abs=0.05)
+
+
+def test_run_arch_time_guard_only_on_kaggle(tmp_path):
+    from arch49m import run_arch
+    local = tmp_path / "out"
+    (local / "arch49m").mkdir(parents=True)
+    (local / "local_screen.log").write_text("== 2020-01-01T00:00:00Z commit abc\n")
+    assert run_arch.session_hours_left(local / "arch49m" / "x-1") is None
+    assert run_arch.expected_hours("mtp") > run_arch.expected_hours("base")

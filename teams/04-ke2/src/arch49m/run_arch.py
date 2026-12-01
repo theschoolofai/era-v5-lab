@@ -16,6 +16,8 @@ import hashlib
 import json
 import os
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1]
@@ -26,6 +28,26 @@ from arch49m.arms import ARMS  # noqa: E402
 from arch49m.install import FOLD_DIR, HARNESS, HEADS, install  # noqa: E402
 
 CLAIMED = 3   # exit code: another session has this arm:seed (arch49m/elsewhere.txt)
+NO_TIME = 4   # exit code: the Kaggle session ends before this run could finish
+# Kaggle stops a session at 12 h, and a stopped version may not keep /kaggle/working. A run that cannot finish inside
+# SESSION_HOURS of the session is declined, so the queue drains and the notebook ends on its own with its outputs saved.
+SESSION_HOURS = float(os.environ.get("ARCH_SESSION_HOURS", "11.75"))
+EXPECTED_HOURS = {"mtp": 3.6}   # T4: about 2.4 h of training plus held-out evaluations; mtp scores three heads per step
+
+
+def expected_hours(arm: str) -> float:
+    return EXPECTED_HOURS.get(arm, 2.75)
+
+
+def session_hours_left(run_out: Path):
+    """Hours left in a Kaggle session, from the first line of <OUT>/kaggle_screen.log ("== <UTC time> commit ...");
+    None off Kaggle (no kaggle_screen.log: local_screen.sh writes local_screen.log), where there is no cap."""
+    log = Path(run_out).parent.parent / "kaggle_screen.log"
+    if not log.is_file():
+        return None
+    first = log.read_text(encoding="utf8").splitlines()[0].split()
+    started = datetime.strptime(first[1], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
+    return SESSION_HOURS - (time.time() - started) / 3600
 
 
 def sha256(path: Path) -> str:
@@ -61,6 +83,11 @@ def main(argv=None):
         if (a.arm, seed) in claimed_elsewhere():
             print(f"{a.arm}:{seed} is claimed by another session (arch49m/elsewhere.txt); not training it", flush=True)
             return CLAIMED
+    left = session_hours_left(out)
+    if left is not None and left < expected_hours(a.arm):
+        print(f"{a.arm}:{seed} needs about {expected_hours(a.arm):.1f} h, the Kaggle session has {max(left, 0):.1f} h left; "
+              "not starting it", flush=True)
+        return NO_TIME
     # train_week2 refuses an existing --out, so the record is written once the model is built (the trainer has made
     # the directory by then), never before.
     record = {"arm": dataclasses.asdict(arm), "head": a.head, "src_sha256": source_hashes()}
