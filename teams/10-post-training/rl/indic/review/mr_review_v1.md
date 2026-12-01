@@ -1,4 +1,4 @@
-# Marathi RL Templates — Team 2 Reader Review (5 Sample Items per Template)
+# Marathi RL Templates: Team 2 Reader Review (5 Sample Items per Template)
 
 Total templates: **37** | Total review items: **185** (generated with `--seed 1234`)
 
