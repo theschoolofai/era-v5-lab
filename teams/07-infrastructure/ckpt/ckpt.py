@@ -546,6 +546,8 @@ class Checkpointer:
         self._ok = True
         self.last_rank_bytes = 0
         self.last_commit_step = None
+        self._saved_step = None         # step of the newest save handed to the upload thread
+        self.earlier_failed = False     # set by wait(): an upload before the newest one failed (a warning)
         self.last_commit_time = None
         self.epoch = None        # this attempt's claim on latest.json (fencing); set by claim()
         self._ptr_ver = None     # version of latest.json this attempt last wrote (S3 ETag)
@@ -706,6 +708,7 @@ class Checkpointer:
         return sorted(names)
 
     def _upload_and_commit(self, step, local_dir, meta, stall, waited, fut=None):
+        self._saved_step = step
         t_start = time.time()
         rel = self.step_rel(self.branch, step)
         st = self.store
@@ -775,12 +778,23 @@ class Checkpointer:
                 self._local_retention()
 
     def wait(self) -> bool:
-        """Block until the background upload is done. Call before exiting, so the save is committed."""
+        """Block until the background upload is done. Call before exiting, so the save is committed.
+
+        True when the NEWEST save committed: rank 0's last_commit_step equals the step of the newest save (sent from
+        rank 0, so every rank decides the same). That is what a trainer about to exit needs to know (Suresh, review of
+        #1160: a finished run whose early upload failed must not exit 75). An upload before the newest one that
+        failed is a warning, not a failure: `earlier_failed` is True and `checkpoint.earlier_failed` is emitted, so
+        it is not hidden (#1160's point). Both are reported once, then cleared."""
         if self._thread is not None:
             self._thread.join()
-        # False if any upload since the last wait() failed, not only the newest one: a later good commit must not
-        # hide an earlier failed one (Suresh, review of saitej123/era-v5-lab#221). Reported once, then cleared.
-        ok, self._ok = all_true(self._ok), True
+        any_failed = not all_true(self._ok)
+        newest = broadcast_obj(None if self._saved_step is None else self.last_commit_step == self._saved_step)
+        ok = True if newest is None else bool(newest)
+        self.earlier_failed = any_failed and ok
+        if self.earlier_failed and rank() == 0:
+            emit("checkpoint.earlier_failed", newest_step=self._saved_step, last_commit_step=self.last_commit_step,
+                 detail="an upload before the newest save failed; the newest save is committed")
+        self._ok = True
         return ok
 
     def _local_retention(self):
