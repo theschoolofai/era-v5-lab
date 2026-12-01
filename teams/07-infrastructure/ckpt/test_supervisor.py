@@ -19,11 +19,30 @@ from ckpt.supervisor import EXIT_FATAL, Supervisor, last_complete, main, meaning
 # The child reads its attempt number and exits with line <attempt> of the plan file.
 # "kill" = wait to be killed (the test sends SIGKILL), "sleep" = sleep until a signal arrives,
 # "hang" = write the step watchdog's exit note (cause hang_watchdog, as common/reasons.py names it) and exit 75.
+# Heartbeat (V5_HEARTBEAT_FILE): "stop" = 3 beats, then SIGSTOP itself (no thread in it can run, so only the
+# supervisor's outside check can end it); "beat" = beats every 0.1 s for 1.5 s, exit 0; "slowstart" = no beat for
+# 1.5 s (a slow restore), then beats and exits 0.
 CHILD = r"""
 import json, os, signal, sys, time
 plan = open(sys.argv[1]).read().split()
 step = plan[int(os.environ["V5_RESTART_COUNT"])]
 open(sys.argv[2], "a").write(os.environ["V5_RESTART_COUNT"] + "\n")
+def beat():
+    p = os.environ["V5_HEARTBEAT_FILE"]
+    open(p, "a").close(); os.utime(p)
+if step == "stop":
+    for _ in range(3):
+        beat(); time.sleep(0.05)
+    os.kill(os.getpid(), signal.SIGSTOP)
+    sys.exit(1)
+if step == "beat":
+    for _ in range(15):
+        beat(); time.sleep(0.1)
+    sys.exit(0)
+if step == "slowstart":
+    time.sleep(1.5)
+    beat()
+    sys.exit(0)
 if step == "hang":
     d = os.path.join(os.environ["V5_RUNS_DIR"], os.environ["RUN_ID"])
     os.makedirs(d, exist_ok=True)
@@ -167,7 +186,7 @@ def test_hang_loop_holds(child, tmp_path, notes):
     rows = log_rows(tmp_path)
     assert [r.get("cause") for r in rows] == ["hang_watchdog"] * 3
     assert [r["action"] for r in rows] == ["restart", "restart", "stop"]
-    assert rows[-1]["reason"].startswith("hang loop: 3 hang_watchdog exits in a row with no new commit")
+    assert rows[-1]["reason"].startswith("hang loop: 3 hang exits in a row with no new commit, last hang_watchdog")
     assert "step 50" in rows[-1]["reason"]
 
 
@@ -266,3 +285,57 @@ def test_cli(child, tmp_path, monkeypatch):
     assert main(["--backoff", "0", "--log", log, "--", *child(75, 0)]) == 0
     assert len(log_rows(tmp_path)) == 2
     assert main(["--max-restarts", "1"]) == 2                              # no "--"
+
+
+# ----------------------------------------------------------------------------- outside heartbeat (TSAI, review of #1080)
+
+@posix_only
+def test_heartbeat_kills_a_stopped_trainer_and_restarts(child, tmp_path, notes):
+    # SIGSTOP: the trainer's own watchdog thread is stopped too; only the outside heartbeat can end it
+    hb = str(tmp_path / "hb")
+    run_url = commit(tmp_path / "store", "r1", 50)
+    t = time.time()
+    assert sup(child("stop", 0), tmp_path, run_url=run_url, heartbeat_s=0.5, heartbeat_file=hb).run() == 0
+    assert time.time() - t < 10
+    rows = log_rows(tmp_path)
+    assert rows[0]["rc"] == -signal.SIGKILL and rows[0]["cause"] == "heartbeat_stale"
+    assert rows[0]["action"] == "restart" and rows[0]["reason"].startswith("heartbeat_stale, not saved (1 in a row")
+    assert rows[0]["pointer_step"] == 50 and rows[1]["action"] == "stop"
+
+
+@posix_only
+def test_heartbeat_kills_count_towards_the_hang_loop(child, tmp_path, notes):
+    # stale heartbeats and watchdog hangs are one row of hangs: 3 with no new commit hold the run
+    run_url = commit(tmp_path / "store", "r1", 50)
+    assert sup(child("stop", "hang", "stop", 0), tmp_path, run_url=run_url, hang_n=3, heartbeat_s=0.5,
+               heartbeat_file=str(tmp_path / "hb")).run() == EXIT_FATAL
+    rows = log_rows(tmp_path)
+    assert [r.get("cause") for r in rows] == ["heartbeat_stale", "hang_watchdog", "heartbeat_stale"]
+    assert rows[-1]["reason"].startswith("hang loop: 3 hang exits in a row with no new commit, last heartbeat_stale")
+
+
+def test_heartbeat_regular_beats_and_slow_start_are_not_killed(child, tmp_path):
+    # beats more often than the limit: never killed. No beat yet (a slow startup restore): not armed. A beat left
+    # by the last attempt is removed before the next one starts, so it cannot kill the next attempt at once.
+    hb = tmp_path / "hb"
+    hb.write_text("")
+    os.utime(hb, (0, 0))                                         # an old file from an earlier attempt
+    assert sup(child("slowstart", ), tmp_path, heartbeat_s=0.5, heartbeat_file=str(hb)).run() == 0
+    assert sup(child("beat"), tmp_path, heartbeat_s=0.5, heartbeat_file=str(hb)).run() == 0
+    assert all(r.get("cause") is None for r in log_rows(tmp_path))
+
+
+def test_heartbeat_off_by_default_sets_no_file(child, tmp_path, monkeypatch):
+    monkeypatch.delenv("V5_HEARTBEAT_FILE", raising=False)
+    s = sup(child(0), tmp_path)
+    assert s.heartbeat_s == 0 and s.run() == 0
+
+
+def test_heartbeat_helper(tmp_path, monkeypatch):
+    from common.heartbeat import beat
+    monkeypatch.delenv("V5_HEARTBEAT_FILE", raising=False)
+    beat()                                                       # no-op without the supervisor
+    p = tmp_path / "hb"
+    monkeypatch.setenv("V5_HEARTBEAT_FILE", str(p))
+    beat()
+    assert p.exists() and time.time() - p.stat().st_mtime < 5

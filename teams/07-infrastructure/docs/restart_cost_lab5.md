@@ -177,3 +177,21 @@ length does not change what each arm shows: 0 lost with the line, a TIMEOUT and 
 Evidence: `support/simulation/results/evidence/mainrun_time_cap_signal.log`, `mainrun_time_cap_nosignal.log`,
 replaced with this run (the 28 Nov logs are in git history). Max's own rerun on #950 gave the same outcome
 (0 lost with the line; TIMEOUT and 3,350 lost without it).
+
+**Check: the save must fit inside the lead (TSAI, review of #1091).** 300 s was chosen on a 2 GiB checkpoint. The
+full model's checkpoint is far larger, and if its save, upload and commit take longer than the lead, SIGKILL
+comes first and the work since the last commit is lost, as in the no-signal arm above.
+`support/cost/signal_lead.py` adds the time before the save (the rest of the step, plus an evaluation if one is due),
+the stall + commit time of the **largest** committed checkpoint (from a run's `checkpoint.committed` events, or a
+number measured elsewhere) and any extra upload delay. It fails above 70% of the lead it reads from
+`mainrun.sbatch`. Tests: `support/tests/test_cost.py::test_signal_lead_check`.
+
+```
+python support/cost/signal_lead.py --events <run events dir> --before-save-s 51.5 --sbatch slurm/mainrun.sbatch
+```
+
+Dry run 2's numbers today: `--save-s 1.43 --before-save-s 51.5` (step 6.1 s + evaluation 45.4 s) gives
+**PASS, 52.9 s of 300 s (18%)**. The 1.43 s does not include the commit (not measured, section 1). Run it again
+on the first full-size save of the main run, and before each change of model size. A save still uploading when the
+warning comes adds one more commit time, so the interval rule (interval at least 1.2 x the save pipeline,
+`checkpoint_interval.md`) is still needed.

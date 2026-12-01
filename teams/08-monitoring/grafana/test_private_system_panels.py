@@ -89,3 +89,15 @@ def test_names_match_the_sampler_when_it_is_in_the_checkout():
 def test_the_system_feed_text_has_no_em_or_en_dash():
     text = json.dumps([(p["title"], p.get("description", "")) for p in _feed_panels()], ensure_ascii=False)
     assert "\u2014" not in text and "\u2013" not in text
+
+
+def test_the_checkpoint_table_shows_the_training_step_not_the_row_key():
+    """The `step` of a checkpoint or restore row is the event time in milliseconds (sysmon.py), not the training
+    step. The table must read ckpt_step; the raw step column may only appear in GROUP BY."""
+    table = next(p for p in _dash()["panels"] if p["title"] == "Checkpoints (newest first)")
+    sql = table["targets"][0]["rawSql"]
+    select = sql[len("SELECT"):sql.index(" FROM ")]
+    assert re.search(r"maxIf\(value, name = 'ckpt_step'\) AS ckpt_step", select)
+    assert not re.search(r"(^|[\s,])step\s*(,|$)", select), select                  # no bare `step` column in the SELECT list
+    assert "'ckpt_step'" in sql.split("WHERE", 1)[1]                                 # and its rows are fetched
+    assert "GROUP BY run_id, time, step" in sql                                       # two checkpoints in one millisecond stay apart

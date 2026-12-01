@@ -686,7 +686,6 @@ class Checkpointer:
                 "async_save": fut is not None,
             }
         stall = t.s()
-        self._ok = True
         self._thread = threading.Thread(target=self._upload_and_commit,
                                         args=(step, local_dir, meta, stall, waited, fut), daemon=True)
         self._thread.start()
@@ -779,7 +778,10 @@ class Checkpointer:
         """Block until the background upload is done. Call before exiting, so the save is committed."""
         if self._thread is not None:
             self._thread.join()
-        return all_true(self._ok)
+        # False if any upload since the last wait() failed, not only the newest one: a later good commit must not
+        # hide an earlier failed one (Suresh, review of saitej123/era-v5-lab#221). Reported once, then cleared.
+        ok, self._ok = all_true(self._ok), True
+        return ok
 
     def _local_retention(self):
         dirs = []
@@ -814,6 +816,7 @@ class Checkpointer:
             if from_step is not None:
                 raise CheckpointError(f"no committed checkpoint at step {from_step}")
             return None
+        last = None
         for c in cands:
             try:
                 info = self._restore_one(c, model, optim, loader, probe_fn, skip, allow_env_change)
@@ -828,12 +831,14 @@ class Checkpointer:
                     emit("restore.done", **info)
                 return info
             except (IntegrityError, RestoreCheckError) as e:
+                last = f"step {c['step']}: {type(e).__name__}: {str(e)[:500]}"
                 if rank() == 0:
                     emit("restore.failed", step=c["step"], cause=type(e).__name__, detail=str(e)[:800],
                          fallback=from_step is None)
                 if from_step is not None:
                     raise
-        raise CheckpointError("no usable checkpoint: every committed checkpoint failed its checks")
+        raise CheckpointError(f"no usable checkpoint: every committed checkpoint failed its checks ({len(cands)} "
+                              f"tried); last: {last}")
 
     def _restore_one(self, c, model, optim, loader, probe_fn, skip, allow_env_change) -> dict:
         t = Timer()
@@ -914,7 +919,15 @@ class Checkpointer:
         # The model always loads strictly. The optimizer loads non-strictly only so the absent parameters stay
         # without state; the key check above has already matched every other name, shape and dtype exactly.
         set_model_state_dict(model, target["model"], options=StateDictOptions(strict=True))
-        set_optimizer_state_dict(model, optim, target["optim"], options=StateDictOptions(strict=not absent))
+        try:
+            set_optimizer_state_dict(model, optim, target["optim"], options=StateDictOptions(strict=not absent))
+        except KeyError as e:
+            # torch before 2.14 cannot load a checkpoint with a parameter that has no optimizer state (G10 on
+            # saitej123/era-v5-lab#221; 2.7.1 and 2.8.0). Without this a trainer that catches only our errors
+            # exits 1, and the supervisor retries it as a crash.
+            raise StrictLoadError(f"strict load failed: torch {torch.__version__} cannot load optimizer state "
+                                  f"with parameters never updated={sorted(absent)} (KeyError {e}); "
+                                  f"restore on the lab's torch (2.14.1)") from e
         resharded = man["world_size"] != world()
         if resharded and not man.get("loader_global", False):
             raise ReshardError(f"step {c['step']} was saved at world size {man['world_size']} by a data loader "

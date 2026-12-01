@@ -27,7 +27,14 @@ In simple words:
   HANGLOOP_N hang exits in a row while latest.json stays at the same step -> exit 78. A new commit, or any exit
   that is not a hang, starts the count again. Without --run-url the step is unknown, so any HANGLOOP_N hangs in
   a row hold the run.
-  The crash count lives in this process's memory: unlike the Slurm wrapper, the supervisor itself is not
+  - Outside heartbeat (--heartbeat-s S, off by default; TSAI, review of #1080). The supervisor gives the child
+  V5_HEARTBEAT_FILE; the trainer touches it after each step (common/heartbeat.py beat()). If the file is older than
+  S seconds, the supervisor sends SIGKILL to the child's whole process group and counts it as a hang (cause
+  heartbeat_stale): restart, and the same HANGLOOP_N hold as hang_watchdog. This catches what the in-process
+  watchdog cannot: a stopped process (SIGSTOP) and native code holding the GIL. Armed at the first beat, so a slow
+  startup restore is not killed, and not while the supervisor is stopping (the trainer is saving). S must be longer
+  than evaluation + save + backpressure, the same rule as WATCHDOG_S.
+- The crash count lives in this process's memory: unlike the Slurm wrapper, the supervisor itself is not
   restarted between attempts, so it sees every crash.
 - Every attempt is logged: one JSON line per child exit in --log (attempt, exit code, what it means, what the
   supervisor does), and the same as supervisor.* events (common/events.py, so Team 08 can read them).
@@ -62,6 +69,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -112,7 +120,8 @@ def last_complete(run_url: str) -> dict:
 class Supervisor:
     def __init__(self, cmd: list, run_url: str = None, log_path: str = None, max_restarts: int = 10,
                  max_stops: int = 100, crash_n: int = CRASHLOOP_N, crash_window_s: float = CRASHLOOP_WINDOW_S,
-                 backoff_s: float = 5.0, on_start=None, hang_n: int = HANGLOOP_N):
+                 backoff_s: float = 5.0, on_start=None, hang_n: int = HANGLOOP_N, heartbeat_s: float = 0.0,
+                 heartbeat_file: str = None):
         self.cmd = list(cmd)
         self.run_url = run_url
         self.log_path = log_path
@@ -128,6 +137,8 @@ class Supervisor:
         self.hang_n = hang_n
         self.hangs = 0                  # hang exits in a row with latest.json at hang_step
         self.hang_step = None
+        self.heartbeat_s = heartbeat_s  # 0: off
+        self.heartbeat_file = heartbeat_file or os.path.join(tempfile.gettempdir(), f"v5-heartbeat-{os.getpid()}")
         self.rows = []
 
     def _log(self, row: dict) -> None:
@@ -176,16 +187,11 @@ class Supervisor:
             if stop_restarts >= self.max_stops:
                 return "stop", EXIT_FATAL, f"limit on restarts after 75 reached ({self.max_stops})"
             if cause == "hang_watchdog":
-                ck = last_complete(self.run_url) if self.run_url else None
-                step = ck.get("step") if ck else None
-                self.hangs = self.hangs + 1 if self.hangs and step == self.hang_step else 1
-                self.hang_step = step
-                if self.hangs >= self.hang_n:
-                    return "stop", EXIT_FATAL, (f"hang loop: {self.hangs} hang_watchdog exits in a row with no new "
-                                                f"commit (latest.json at step {step})")
-                return "restart", None, f"hang_watchdog, not saved ({self.hangs} in a row at step {step})"
+                return self._hang(cause)
             self.hangs = 0
             return "restart", None, "saved and stopped"
+        if cause == "heartbeat_stale":
+            return self._hang(cause)
         self.hangs = 0
         self.crashes = [t for t in self.crashes if now - t <= self.crash_window_s] + [now]
         if len(self.crashes) >= self.crash_n:
@@ -193,6 +199,38 @@ class Supervisor:
         if crash_restarts >= self.max_restarts:
             return "stop", EXIT_FATAL, f"limit on restarts after a crash reached ({self.max_restarts})"
         return "restart", None, "crash: retry"
+
+    def _hang(self, cause: str) -> tuple:
+        """A hang (watchdog exit 75 or heartbeat SIGKILL): restart, unless HANGLOOP_N in a row with no new commit."""
+        ck = last_complete(self.run_url) if self.run_url else None
+        step = ck.get("step") if ck else None
+        self.hangs = self.hangs + 1 if self.hangs and step == self.hang_step else 1
+        self.hang_step = step
+        if self.hangs >= self.hang_n:
+            return "stop", EXIT_FATAL, (f"hang loop: {self.hangs} hang exits in a row with no new commit, last "
+                                        f"{cause} (latest.json at step {step})")
+        return "restart", None, f"{cause}, not saved ({self.hangs} in a row at step {step})"
+
+    def _wait(self) -> tuple:
+        """(exit code, "heartbeat_stale" if we killed the child for a stale heartbeat, else None)."""
+        if not self.heartbeat_s:
+            return self.child.wait(), None
+        while True:
+            try:
+                return self.child.wait(timeout=min(1.0, self.heartbeat_s / 4)), None
+            except subprocess.TimeoutExpired:
+                pass
+            try:
+                age = time.time() - os.stat(self.heartbeat_file).st_mtime
+            except FileNotFoundError:
+                continue                    # armed at the first beat: a slow startup restore is not a hang
+            if age > self.heartbeat_s and not self.stopping:
+                emit("supervisor.heartbeat_stale", pid=self.child.pid, age_s=round(age, 1), limit_s=self.heartbeat_s)
+                try:                        # the whole group: torchrun's workers too. SIGKILL also ends a stopped one
+                    os.killpg(self.child.pid, signal.SIGKILL) if POSIX else self.child.kill()
+                except ProcessLookupError:
+                    pass
+                return self.child.wait(), "heartbeat_stale"
 
     def run(self) -> int:
         old = {s: signal.signal(s, self._forward) for s in HANDLED}
@@ -210,14 +248,21 @@ class Supervisor:
                     return EXIT_RETRY
                 start = time.time()
                 env = dict(os.environ, V5_RESTART_COUNT=str(restarts))
+                if self.heartbeat_s:
+                    try:
+                        os.remove(self.heartbeat_file)      # the last attempt's beats must not count for this one
+                    except FileNotFoundError:
+                        pass
+                    env["V5_HEARTBEAT_FILE"] = self.heartbeat_file
                 # own session: only the signals we pass on reach the trainer (not a terminal's Ctrl-C twice)
                 self.child = subprocess.Popen(self.cmd, env=env, start_new_session=POSIX)
                 emit("supervisor.child_started", attempt=restarts, pid=self.child.pid)
                 if self.on_start:
                     self.on_start(self.child, restarts)
-                rc = self.child.wait()
+                rc, cause = self._wait()
                 end = time.time()
-                cause = self._exit_cause(start) if rc == EXIT_RETRY else None
+                if cause is None and rc == EXIT_RETRY:
+                    cause = self._exit_cause(start)
                 action, code, reason = self._decide(rc, crash_restarts, stop_restarts, end, cause)
                 row = {"attempt": restarts, "pid": self.child.pid, "rc": rc, "meaning": meaning(rc),
                        "action": action, "reason": reason, "seconds": round(end - start, 3)}
@@ -259,6 +304,10 @@ def main(argv=None) -> int:
     ap.add_argument("--run-url", default=None,
                     help="checkpoint folder of the run, only to log the restart step "
                          "(default: $V5_REMOTE_ROOT/$RUN_ID when both are set)")
+    ap.add_argument("--heartbeat-s", type=float, default=float(os.environ.get("V5_HEARTBEAT_S", "0")),
+                    help="SIGKILL the trainer when its heartbeat file is older than this (default $V5_HEARTBEAT_S "
+                         "or 0 = off); longer than evaluation + save, like WATCHDOG_S")
+    ap.add_argument("--heartbeat-file", default=None, help="default: a file in the temp folder named by our pid")
     a = ap.parse_args(argv[:i])
     cmd = argv[i + 1:]
     if not cmd:
@@ -267,7 +316,8 @@ def main(argv=None) -> int:
     if run_url is None and os.environ.get("V5_REMOTE_ROOT") and os.environ.get("RUN_ID"):
         run_url = os.environ["V5_REMOTE_ROOT"].rstrip("/") + "/" + os.environ["RUN_ID"]
     return Supervisor(cmd, run_url=run_url, log_path=a.log, max_restarts=a.max_restarts,
-                      max_stops=a.max_stops, backoff_s=a.backoff).run()
+                      max_stops=a.max_stops, backoff_s=a.backoff, heartbeat_s=a.heartbeat_s,
+                      heartbeat_file=a.heartbeat_file).run()
 
 
 if __name__ == "__main__":

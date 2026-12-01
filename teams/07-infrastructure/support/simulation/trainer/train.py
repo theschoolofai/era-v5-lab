@@ -32,6 +32,7 @@ sys.path[:0] = [os.path.join(HERE, ".."), os.path.join(HERE, "..", "..", "..")]
 from ckpt.ckpt import (EXIT_DONE, EXIT_FATAL, EXIT_RETRY, Checkpointer, CheckpointError,  # noqa: E402
                        EnvMismatchError, FrozenChangedError, NonFiniteError, StrictLoadError, float_bits)
 from common.events import emit  # noqa: E402
+from common.heartbeat import beat  # noqa: E402
 from common.reasons import write_exit_note  # noqa: E402
 from ckpt.ds_ckpt import DSCheckpointer  # noqa: E402
 from trainer.tiny import FROZEN_KEYS, SyntheticLoader, TinyLM, lm_loss, make_probe_fn  # noqa: E402
@@ -314,6 +315,7 @@ def main(argv=None) -> int:
             sync()
             opt_s = time.monotonic() - t_opt
             step += 1
+            beat()                           # outside heartbeat for ckpt/supervisor.py (no-op unless it asks)
             tokens += a.global_batch * 32
             if a.step_sleep:
                 time.sleep(a.step_sleep)
