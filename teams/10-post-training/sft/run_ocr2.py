@@ -658,8 +658,9 @@ def run(manifest_path, policy_path, shards: str, workers: int, out_dir, resume: 
     if workers <= 1:
         results = [run_shard(cfg, shard_id) for shard_id in ids]
     else:
-        # spawn, not fork (TSAI on #1151: a full test run failed once): forking a process that already runs threads
-        # (torch, earlier tests) can deadlock the child; spawn starts each worker clean
+        # spawn, not fork: forking a process that already runs threads (torch, earlier tests) can deadlock the
+        # child, and pytest warns about it; spawn starts each worker clean. (A reviewer saw one failed full run on
+        # #1151; it was not reproduced in 8 clean runs, so this is hygiene, not a fix for it.)
         with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn")) as pool:
             results = list(pool.map(partial(run_shard, cfg), ids))  # map keeps the shard order
     execs = {str(r["shard_id"]): r.pop("exec", None) for r in results}
