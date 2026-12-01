@@ -43,7 +43,7 @@ Test log:        teams/04-ke2/jobs/evidence/2026-12-01-arch49m/smoke.log (every 
 Order in each session: `base, drop00, drop10, drop20, ngram3, layerattn, mtp, ngram2, ngram4` (dropout first: design
 task 3, `subramanyanaik`, waits on those checkpoints).
 
-* Session 1, seed 1234: Kaggle notebook version 2, started 1 Dec about 17:50 IST (version 1, started 17:12 with the
+* Session 1, seed 1234: Kaggle notebook version 2, started 1 Dec about 16:55 IST (version 1, started 16:42 with the
   timing, was cancelled to switch to the fold head).
 * Session 2, seed 1235: a second Kaggle account, the same launcher with `QUEUE` set to the nine seed-1235 runs.
 

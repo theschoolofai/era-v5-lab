@@ -99,16 +99,19 @@ parameters.
   1 restart (rc -9), loss bits equal 12/12 and all 122 model and optimizer tensors bit-equal; a zeroed-momentum
   negative control fails as it should. Branch `ke2-task4-restart`.
 
-### State on 1 Dec, about 18:20 IST
+### State on 1 Dec, 18:05 IST
 
-* Kaggle session 1 (owner's account, seed 1234, fold head): running since about 17:50 IST; ends at the 12-hour limit,
-  about 05:50 IST. Expected to finish 8 of its 9 runs; `ngram4:1234` is at risk.
-* Kaggle session 2 (second account, seed 1235): submitted about 18:10 IST, waiting in Kaggle's GPU queue; the later it
-  starts, the more of its last runs (`ngram4`, `ngram2`, `mtp`) are at risk.
+* Kaggle session 1 (owner's account, seed 1234, fold head): version 2 running since about 16:55 IST; `base:1234` and
+  `drop00:1234` started at 16:56. Expected run ends: base and drop00 about 19:30, drop10 and drop20 about 22:10, ngram3
+  and layerattn about 00:50, ngram2 about 03:30, mtp about 04:30 IST. `ngram4:1234` would start about 03:30 with
+  about 1 h of the session left, so the time guard declines it. The session should end about 04:30 IST.
+* Kaggle session 2 (second account, seed 1235): submitted about 17:15 IST, then waiting in Kaggle's GPU queue. If it
+  started by about 17:30, its runs end about 35 minutes after session 1's; `ngram4:1235` is declined the same way.
+* So `ngram4` (both seeds) is the first job for a local GPU machine.
 * Per run on a T4: about 2.4 h of training plus about 10 to 15 minutes of held-out evaluation; `mtp` not yet timed on a
   GPU (it scores three heads per step; estimate 3.5 h).
 
-### Safeguards in the code (added 1 Dec, about 19:00 IST)
+### Safeguards in the code (added 1 Dec, about 18:00 IST)
 
 * **12-hour cap:** on Kaggle, `run_arch.py` declines a run that cannot finish inside 11.75 h of the session (exit 4,
   `not_run_no_time` in `screen.json`; `mtp` is budgeted at 3.6 h, every other arm at 2.75 h), so the queue drains and the
