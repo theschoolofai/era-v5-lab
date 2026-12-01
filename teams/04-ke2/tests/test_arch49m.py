@@ -167,7 +167,7 @@ def test_run_arch_leaves_out_fresh_for_the_trainer(tmp_path, monkeypatch):
     assert seen == {"exists": False}
 
 
-NOT_YET = {"ngram2", "ngram3", "ngram4", "layerattn", "mtp"}   # Tasks 5 to 7 remove these marks
+NOT_YET = set()
 
 
 @pytest.mark.parametrize("name", [
@@ -178,3 +178,163 @@ def test_arm_state_dict_roundtrip(name):  # Review Focus 4
     b.load_state_dict(a.state_dict(), strict=True)
     sa, sb = a.state_dict(), b.state_dict()
     assert list(sa) == list(sb) and all(torch.equal(sa[k], sb[k]) for k in sa)
+
+
+# ---- Task 5: n-gram input memory -------------------------------------------------------------------------------
+
+def segments_with_boundary_at(pos, b=2, t=8):
+    """Packed-row segments (doc_ids, pos_ids) with a new document starting at position `pos`."""
+    doc = (torch.arange(t) >= pos).long().expand(b, t).clone()
+    start = torch.where(torch.arange(t) >= pos, torch.full((t,), pos), torch.zeros(t, dtype=torch.long))
+    return doc, (torch.arange(t) - start).expand(b, t).clone()
+
+
+def test_ngram_hash_in_range_at_full_vocab():  # Review Focus 2
+    from arch49m.ngram import ngram_bucket
+    b = ngram_bucket(torch.full((1, 8), 131_071), 4, 65_536)
+    assert b.dtype == torch.long and int(b.min()) >= 0 and int(b.max()) < 65_536
+
+
+def test_ngram_hash_depends_on_the_whole_window():
+    from arch49m.ngram import ngram_bucket
+    a = torch.tensor([[5, 6, 7, 8]])
+    c = torch.tensor([[9, 6, 7, 8]])          # differs only in the oldest id of the last 4-gram
+    assert ngram_bucket(a, 4, 65_536)[0, 3] != ngram_bucket(c, 4, 65_536)[0, 3]
+    assert ngram_bucket(a, 2, 65_536)[0, 3] == ngram_bucket(c, 2, 65_536)[0, 3]
+
+
+def test_ngram_zero_init_equals_base():
+    base, ng = tiny_arch_model(ARMS["base"], seed=0), tiny_arch_model(ARMS["ngram3"], seed=0)
+    base.eval(), ng.eval()
+    ids, valid = ids_and_valid()
+    assert torch.equal(base(ids, valid), ng(ids, valid))
+
+
+def test_ngram_respects_segments():  # Review Focus 1
+    from arch49m.ngram import NgramMemory
+    mem = NgramMemory(3, 16, buckets=64, dim=4)
+    torch.nn.init.normal_(mem.proj.weight)
+    ids, _ = ids_and_valid()
+    out = mem(ids, segments_with_boundary_at(5))
+    zero = torch.zeros_like(out[:, :1])
+    assert torch.equal(out[:, 5:7], zero.expand_as(out[:, 5:7]))    # windows that reach back across position 5
+    assert torch.equal(out[:, :2], zero.expand_as(out[:, :2]))      # t < n - 1
+    assert out[:, 2:5].abs().sum() > 0 and out[:, 7:].abs().sum() > 0
+
+
+def test_ngram_same_size_for_every_order():
+    counts = {n: sum(p.numel() for p in tiny_arch_model(ARMS[f"ngram{n}"]).ngram.parameters()) for n in (2, 3, 4)}
+    assert len(set(counts.values())) == 1
+
+
+def test_ngram_params_on_muon(tmp_path):
+    m = tiny_arch_model(ARMS["ngram2"])
+    cfg, _, _ = tiny_cfg(tmp_path)
+    owner = {id(p): name for name, o in build_optimizer(m, cfg["optim"]).named for g in o.param_groups
+             for p in g["params"]}
+    assert owner[id(m.ngram.table)] == "muon" and owner[id(m.ngram.proj.weight)] == "muon"
+
+
+# ---- Task 6: attention across earlier layers' outputs ------------------------------------------------------------
+
+def test_depth_attention_weights_sum_to_one():
+    from arch49m.layer_attn import DepthAttention
+    da = DepthAttention(4, 16, 1e-5)
+    torch.nn.init.normal_(da.queries)
+    s = [torch.randn(2, 5, 16) for _ in range(3)]
+    w = da.weights(2, s)
+    assert w.shape == (2, 5, 3) and torch.allclose(w.sum(-1), torch.ones(2, 5))
+
+
+def test_depth_attention_zero_init_is_mean():
+    from arch49m.layer_attn import DepthAttention
+    da = DepthAttention(4, 16, 1e-5)
+    s = [torch.randn(2, 5, 16) for _ in range(3)]
+    assert torch.allclose(da.mix(2, s), torch.stack(s).mean(0), atol=1e-6)
+
+
+def test_layerattn_causal_in_depth():  # layer l reads states 0..l only
+    from arch49m.layer_attn import DepthAttention
+    da = DepthAttention(4, 16, 1e-5)
+    torch.nn.init.normal_(da.queries)
+    s = [torch.randn(2, 5, 16) for _ in range(4)]
+    before = da.mix(1, s)
+    s[2], s[3] = s[2] * 7, s[3] - 3
+    assert torch.equal(before, da.mix(1, s))
+
+
+def test_layerattn_trains_one_step():
+    m = tiny_arch_model(ARMS["layerattn"]).train()
+    loss = lm_loss(m)
+    loss.backward()
+    assert torch.isfinite(loss) and m.depth_attn.queries.grad is not None
+    assert m.depth_attn.queries.grad[1:].abs().sum() > 0
+
+
+def test_layerattn_differs_from_base():  # replaces the residual input from layer 1 on, so it is not base at step 0
+    base, la = tiny_arch_model(ARMS["base"], seed=0).eval(), tiny_arch_model(ARMS["layerattn"], seed=0).eval()
+    ids, valid = ids_and_valid()
+    assert not torch.equal(base(ids, valid), la(ids, valid))
+
+
+# ---- Task 7: shared MTP block ----------------------------------------------------------------------------------
+
+def lm_batch():
+    ids, valid = ids_and_valid()
+    targets = torch.full_like(ids, -100)
+    targets[:, :-1] = ids[:, 1:]
+    return ids, targets
+
+
+def test_mtp_targets_masked_across_segments():  # Review Focus 1
+    from arch49m.shared_mtp import mtp_targets
+    ids, targets = lm_batch()
+    t = mtp_targets(targets, 2, segments_with_boundary_at(5))
+    assert (t[:, 3:5] == -100).all() and (t[:, -2:] == -100).all()
+    assert torch.equal(t[:, :3], targets[:, 2:5]) and torch.equal(t[:, 5], targets[:, 7])
+    assert torch.equal(mtp_targets(targets, 1, None)[:, :-1], targets[:, 1:])
+
+
+def test_patched_loss_equals_plain_in_eval():  # Review Focus 3
+    import train_week2
+    from arch49m.shared_mtp import make_patched_loss
+    m = tiny_arch_model(ARMS["mtp"]).eval()
+    ids, targets = lm_batch()
+    patched = make_patched_loss(train_week2.scored_ntp_loss)
+    assert torch.equal(patched(m, ids, targets), train_week2.scored_ntp_loss(m, ids, targets))
+
+
+def test_mtp_loss_adds_weighted_mtp_in_training():
+    import train_week2
+    from arch49m.arms import MTP_WEIGHT
+    from arch49m.shared_mtp import make_patched_loss, mtp_and_main_loss
+    m = tiny_arch_model(ARMS["mtp"]).train()
+    ids, targets = lm_batch()
+    torch.manual_seed(0)
+    total = make_patched_loss(train_week2.scored_ntp_loss)(m, ids, targets)
+    torch.manual_seed(0)
+    main, mtp = mtp_and_main_loss(m, ids, targets)
+    assert torch.allclose(total, main + MTP_WEIGHT / 2 * mtp, rtol=1e-6)
+    assert torch.isfinite(total) and m.last_mtp_loss is not None
+
+
+def test_mtp_chunked_equals_unchunked():
+    from arch49m.shared_mtp import mtp_and_main_loss
+    m = tiny_arch_model(ARMS["mtp"]).train()
+    ids, targets = lm_batch()
+    torch.manual_seed(0)
+    a = mtp_and_main_loss(m, ids, targets, piece=0)
+    torch.manual_seed(0)
+    b = mtp_and_main_loss(m, ids, targets, piece=3)
+    assert torch.allclose(a[0], b[0], rtol=1e-6) and torch.allclose(a[1], b[1], rtol=1e-6)
+
+
+def test_mtp_shares_main_head_and_trains():
+    import train_week2
+    from arch49m.shared_mtp import make_patched_loss
+    m = tiny_arch_model(ARMS["mtp"]).train()
+    assert m.mtp_head is None                              # the trainer keeps its scored (chunk-free) path
+    assert not any("head" in n for n, _ in m.mtp.named_parameters())
+    ids, targets = lm_batch()
+    make_patched_loss(train_week2.scored_ntp_loss)(m, ids, targets).backward()
+    assert m.mtp.merge.weight.grad.abs().sum() > 0 and m.head.W_out.grad.abs().sum() > 0

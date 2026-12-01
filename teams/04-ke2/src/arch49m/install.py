@@ -77,9 +77,6 @@ def arch_model_class(arm) -> type:
     """Team 5's LanguageModel with the arm's change. Build it while the wanted head is installed."""
     from week2.model import LanguageModel
 
-    if arm.ngram_n is not None or arm.layer_attn or arm.shared_mtp:
-        raise NotImplementedError(f"arm {arm.name}: not built yet")
-
     class ArchModel(LanguageModel):
         def __init__(self, m, rows, lengths):
             super().__init__(m, rows, lengths)
@@ -87,6 +84,36 @@ def arch_model_class(arm) -> type:
             if not hasattr(self.head, "tok_dropout"):
                 raise ValueError("design task 4 arms need the KAS v2 head (model.head_mode: kas_v2)")
             self.head.tok_dropout = arm.tok_dropout
+            if arm.ngram_n is not None:
+                from arch49m.ngram import NgramMemory
+
+                self.ngram = NgramMemory(arm.ngram_n, m["n_embd"])
+            if arm.layer_attn:
+                from arch49m.layer_attn import DepthAttention
+
+                self.depth_attn = DepthAttention(m["n_layer"], m["n_embd"], m["norm_eps"])
+            if arm.shared_mtp:
+                from arch49m.shared_mtp import SharedMTP
+
+                if self.mtp_head is not None:
+                    raise ValueError("the shared MTP arm replaces Team 5's mtp_head: set model.mtp false")
+                self.mtp = SharedMTP(m)
+                self.last_mtp_loss = None
+
+        def hidden(self, ids, valid, segments=None):
+            x = self.embedding(ids)
+            if arm.ngram_n is not None:
+                x = x + self.ngram(ids, segments).to(x.dtype)
+            return self.hidden_from_embeddings(x, valid, segments)
+
+        def hidden_from_embeddings(self, x, valid, segments=None):
+            if not arm.layer_attn:
+                return super().hidden_from_embeddings(x, valid, segments)
+            states = [x]
+            for i, block in enumerate(self.blocks):
+                inp = x if i == 0 else self.depth_attn.mix(i, states)
+                states.append(block(inp, valid) if segments is None else block(inp, valid, segments))
+            return self.norm(states[-1])
 
     ArchModel.__name__ = ArchModel.__qualname__ = f"ArchModel_{arm.name}"
     return ArchModel
@@ -137,6 +164,12 @@ def install(arm, train_module, head: str = "fold", out_dir=None, on_build=None):
     original_model = train_module.LanguageModel
     train_module.LanguageModel = arch_model_class(arm)
     undo.append(lambda: setattr(train_module, "LanguageModel", original_model))
+    if arm.shared_mtp:
+        from arch49m.shared_mtp import make_patched_loss
+
+        original_loss = train_module.scored_ntp_loss
+        train_module.scored_ntp_loss = make_patched_loss(original_loss)
+        undo.append(lambda: setattr(train_module, "scored_ntp_loss", original_loss))
     if out_dir is not None:
         undo.append(time_optimizer(train_module, out_dir, on_build))
 
