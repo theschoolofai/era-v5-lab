@@ -15,7 +15,7 @@ TEAM = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TEAM / "harness"))
 sys.path.insert(0, str(TEAM / "tests"))
 from week2.config import validate  # noqa: E402
-from week2.model import LanguageModel  # noqa: E402
+from week2.model import LanguageModel, SharedMTPBlock  # noqa: E402
 from week2.optim import uses_muon  # noqa: E402
 from week2.arch_arms import DepthMix, NGramMemory, ngram_buckets  # noqa: E402
 from test_week2_model import fixture  # noqa: E402
@@ -234,6 +234,70 @@ class DepthMixArmTests(unittest.TestCase):
         self.assertFalse(any("cross_layer" in e for e in validate(cfg)))
         cfg["model"]["cross_layer"] = "dense"
         self.assertTrue(any("cross_layer" in e for e in validate(cfg)))
+
+
+class SharedMTPBlockTests(unittest.TestCase):
+    ARM = dict(mtp=True, mtp_weight=0.3, mtp_mode="shared_block")
+
+    def test_linear_mode_is_today_s_head(self):
+        _, _, _, model = dense_model(mtp=True, mtp_weight=0.3)
+        self.assertIsInstance(model.mtp_head, torch.nn.Linear)
+
+    def test_shared_block_reuses_the_head_without_a_second_copy(self):
+        cfg, _, _, model = dense_model(**self.ARM)
+        self.assertIsInstance(model.mtp_head, SharedMTPBlock)
+        keys = list(model.state_dict())
+        self.assertFalse(any(k.startswith("mtp_head.head") for k in keys), keys)
+        self.assertIs(model.mtp_head.head_ref, model.head)
+        w = 16
+        attn = 2 * w * w + 2 * w * 2 * (w // 4)          # q, o: w x w; k, v: w x (n_kv_head * head_dim)
+        # The runtime config has no mlp_ratio key (the loader resolves it into moe.ffn_hidden), so the block's
+        # dense SwiGLU uses the expert width: 24 in this fixture.
+        ffn = 3 * w * cfg["model"]["moe"]["ffn_hidden"]
+        _, _, _, plain = dense_model()
+        self.assertEqual(model.parameter_count() - plain.parameter_count(), attn + ffn + 3 * w)
+
+    def test_mtp_logits_shape_and_gradient_into_the_shared_head(self):
+        _, _, _, model = dense_model(**self.ARM)
+        ids, valid = ids_and_valid()
+        model.train()
+        logits, mtp = model(ids, valid, return_mtp=True)
+        self.assertEqual(tuple(mtp.shape), (2, 8, 31))
+        mtp.float().logsumexp(-1).sum().backward()
+        self.assertGreater(model.head.weight.grad.abs().sum().item(), 0)
+        self.assertGreater(model.mtp_head.attn.q.weight.grad.abs().sum().item(), 0)
+
+    def test_kas_head_is_shared_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, _, _, model = kas_model(tmp, **self.ARM)
+            ids, valid = ids_and_valid()
+            model.eval()
+            logits, mtp = model(ids, valid, return_mtp=True)
+            self.assertEqual(tuple(mtp.shape), (2, 8, 31))
+            self.assertFalse(any(k.startswith("mtp_head.head") for k in model.state_dict()))
+
+    def test_segments_reach_the_block(self):
+        _, _, _, model = dense_model(**self.ARM)
+        ids, valid = ids_and_valid(batch=1)
+        doc = torch.tensor([[0, 0, 0, 0, 1, 1, 1, 1]])
+        pos = torch.tensor([[0, 1, 2, 3, 0, 1, 2, 3]])
+        model.eval()
+        _, a = model(ids, valid, return_mtp=True, segments=(doc, pos))
+        _, b = model(ids, valid, return_mtp=True, segments=(torch.zeros_like(doc), torch.arange(8).reshape(1, 8)))
+        self.assertFalse(torch.equal(a[0, 4:], b[0, 4:]))
+
+    def test_validate_rules(self):
+        cfg, _, _, _ = dense_model(mtp=True, mtp_weight=0.3)
+        cfg["model"]["mtp_mode"] = "shared_block"
+        self.assertFalse(any("mtp_mode" in e for e in validate(cfg)))
+        cfg["model"]["mtp_mode"] = "tower"
+        self.assertTrue(any("mtp_mode" in e for e in validate(cfg)))
+        cfg["model"]["mtp_mode"] = "shared_block"
+        cfg["model"]["mtp_weight"] = 0.0
+        self.assertTrue(any("mtp_mode" in e for e in validate(cfg)))
+        off, _, _, _ = dense_model()
+        off["model"]["mtp_mode"] = "shared_block"
+        self.assertTrue(any("mtp_mode" in e for e in validate(off)))
 
 if __name__ == "__main__":
     unittest.main()

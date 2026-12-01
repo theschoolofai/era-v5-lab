@@ -179,6 +179,7 @@ def load_runtime(arm_path, runtime_path=None):
             "kas_tok_dropout",
             "ngram_memory",
             "cross_layer",
+            "mtp_mode",
             "qk_norm",
             "track_attn_scores",
         ],
@@ -301,6 +302,7 @@ def load_runtime(arm_path, runtime_path=None):
             "kas_tok_dropout",
             "ngram_memory",
             "cross_layer",
+            "mtp_mode",
             "qk_norm",
             "track_attn_scores",
     ]:
@@ -516,6 +518,15 @@ def validate(c):
             errors.append("ngram_memory: n must be 2, 3 or 4; buckets and dim positive integers")
     if m.get("cross_layer") not in (None, "dwa"):
         errors.append("cross_layer must be absent or dwa (depth-weighted mix of earlier layers' outputs)")
+    # Design task 4: mtp_mode picks the MTP scorer; shared_block reuses the output head (model.py SharedMTPBlock).
+    mode = m.get("mtp_mode")
+    if mode is not None:
+        if mode not in ("linear", "shared_block"):
+            errors.append("mtp_mode must be linear or shared_block")
+        elif m.get("mtp") is not True:
+            errors.append("mtp_mode set while mtp is off")
+        elif mode == "shared_block" and not (number(m.get("mtp_weight")) and m["mtp_weight"] > 0):
+            errors.append("mtp_mode shared_block needs mtp_weight > 0: the block shares the head, so it cannot be frozen")
     if m.get("embedding") not in KE2_EMBEDDING_NAMES:
         errors.append(
             "Arm embedding must be ke2, or the older name ke1: "
