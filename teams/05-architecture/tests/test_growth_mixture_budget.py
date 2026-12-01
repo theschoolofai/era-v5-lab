@@ -46,13 +46,37 @@ def test_packed_preparation_uses_public_coverage_checker(tmp_path, monkeypatch):
     class Packed:
         def shards(self):return {"a": "sha"}
         def shard_manifest(self):return "manifest"
-    stream=Packed(); report=tmp_path / "leak.json"; report.write_text(json.dumps({"sample": True}))
+    stream=Packed(); report=tmp_path / "leak.json"; report.write_text(json.dumps({"sample": True})); heldout=tmp_path/'heldout.jsonl';heldout.write_text('heldout')
     monkeypatch.setattr(budget, "mixture_stream", lambda *a: stream)
     calls=[]
-    def check(*args):calls.append(args);return []
+    def check(*args, **kwargs):calls.append((args,kwargs));return []
     monkeypatch.setattr(source, "check_leak_summary", check)
-    assert budget.checked_mixture_stream("unused", 1, 8, report) is stream
-    assert calls==[({"sample": True}, {"a": "sha"}, "manifest")]
-    monkeypatch.setattr(source, "check_leak_summary", lambda *a: ["missing shard coverage"])
+    assert budget.checked_mixture_stream("unused", 1, 8, report, heldout) is stream
+    import hashlib
+    assert calls==[(({"sample": True}, {"a": "sha"}, "manifest"), {"heldout_sha256": hashlib.sha256(heldout.read_bytes()).hexdigest()})]
+    monkeypatch.setattr(source, "check_leak_summary", lambda *a, **kw: ["missing shard coverage"])
     with pytest.raises(ValueError, match="missing shard coverage"):
-        budget.checked_mixture_stream("unused", 1, 8, report)
+        budget.checked_mixture_stream("unused", 1, 8, report, heldout)
+
+
+def test_growth_preparation_binds_report_to_scored_heldout(tmp_path, monkeypatch):
+    import hashlib,json
+    import week2.growth_mixture_budget as budget
+    class Packed:
+        def shards(self):return {'a':'sha'}
+        def shard_manifest(self):return 'manifest'
+    monkeypatch.setattr(budget,'mixture_stream',lambda *a:Packed())
+    report=tmp_path/'leak.json';heldout=tmp_path/'heldout.jsonl';heldout.write_text('heldout')
+    summary={'passed':True,'leaks':{'pairs':0},'sets':{'train':{'shard_list_sha256':'manifest'},'validation':{'shards':1}}}
+    report.write_text(json.dumps(summary))
+    with pytest.raises(ValueError,match='held-out file'):budget.checked_mixture_stream('unused',1,8,report,heldout)
+    summary['heldout_sets']=[{'sha256':hashlib.sha256(heldout.read_bytes()).hexdigest()}];report.write_text(json.dumps(summary))
+    assert isinstance(budget.checked_mixture_stream('unused',1,8,report,heldout),Packed)
+    heldout.write_text('changed')
+    with pytest.raises(ValueError,match='held-out file'):budget.checked_mixture_stream('unused',1,8,report,heldout)
+
+
+def test_growth_preparation_refuses_distributed_environment(monkeypatch):
+    from week2.growth_mixture_budget import mixture_stream
+    monkeypatch.setenv('RANK','0');monkeypatch.setenv('WORLD_SIZE','2')
+    with pytest.raises(ValueError,match='single process'):mixture_stream('unused',2,8)

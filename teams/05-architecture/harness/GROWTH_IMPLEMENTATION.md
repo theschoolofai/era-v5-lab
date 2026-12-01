@@ -15,3 +15,17 @@ Growth is explicit/opt-in. Do not change the shape-based Muon/AdamW policy or si
 ## Pre-rebase regression check
 
 The separated original-baseline implementation passes 73 focused growth reference/sparse/depth/expert/native/state/puzzle tests with 37 subtests. This confirms preservation during the split; main-equivalence and distributed/loader integration must be retested after the requested rebase.
+
+## Current-main merge, 1 December
+
+Merged main at `e5f2997b9bd2a4a791569ff7982d28f092af860b` at the user's request. The trainer resolution preserves #1114's screen-only tracking, #1116's guard for the actual scored held-out file, #1117's shared dropout mask and automatic head-chunk sizing, and #1119's rank-aware loader plus the native trainer's single-process restriction.
+
+Growth preparation now binds leak reports to the actual held-out file and uses the upstream rank-stream factory. It refuses multi-process preparation rather than imply a distributed gradient/checkpoint path. Earlier frozen packages/results are unchanged.
+
+#1118 remains open. It changes run_report.py and adds gate record/request checks; those unmerged changes are not copied here. The requested final rebase/reconciliation after all five dependencies land remains pending. This intermediate merge does not claim TSAI acceptance or new GPU qualification.
+
+## Validation of the current-main merge
+
+On CPU Torch 2.14.1, the complete G5 suite passes: **631 passed, 16 skipped, 125 passing subtests**. Command: `python -m pytest teams/05-architecture -q -p no:cacheprovider --tb=short` with OMP_NUM_THREADS=1 and the harness on PYTHONPATH.
+
+The conflict-focused growth/held-out/head-chunk/default-equivalence selection passes **21 tests, 2 skipped**. G10 route replay passes **41 tests** (`python -m pytest teams/10-post-training/rl-loop/test_team5_route_replay.py -q`). Shared MoE.forward remains identical to main. The two added growth-preparation tests cover binding the guard to the scored held-out bytes and refusing a distributed preparation environment. These are CPU compatibility checks, not a new GPU/quality qualification.

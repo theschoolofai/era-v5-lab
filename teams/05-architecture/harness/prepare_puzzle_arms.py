@@ -70,7 +70,7 @@ def main():
     packed_stream=None
     if a.mixture_config is not None:
         from week2.growth_mixture_budget import checked_mixture_stream
-        packed_stream=checked_mixture_stream(a.mixture_config,cfg['run']['batch_size'],cfg['model']['block_size'],a.leak_check)
+        packed_stream=checked_mixture_stream(a.mixture_config,cfg['run']['batch_size'],cfg['model']['block_size'],a.leak_check,a.data_root/'data/heldout/heldout_v1.jsonl')
     if cfg['run']['seed']!=a.seed or cfg['model']['moe']['num_shared']!=0:p.error('Wrong source seed/shared design')
     if not 1<=a.calibration_length<=cfg['model']['block_size']:p.error('Invalid calibration length')
     # Explicit common new-stage routing policy; learned weights stay unchanged.

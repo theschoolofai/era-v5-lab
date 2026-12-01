@@ -31,7 +31,7 @@ def main():
  cfg=copy.deepcopy(old['config']);cfg['model']['moe']['route_sample_bias']=True
  assert cfg['run']['seed']==a.seed and cfg['run']['dtype']=='fp32'
  artifacts=Artifacts(a.data_root/'artifacts/tokenizer_latest.json',a.data_root/'artifacts/raw_table_P32.npz',expected_tokenizer_sha=P1536_SHA256);assert artifacts.identity()==old['artifacts']
- stream=checked_mixture_stream(a.mixture_config,cfg['run']['batch_size'],2048,a.leak_check)
+ stream=checked_mixture_stream(a.mixture_config,cfg['run']['batch_size'],2048,a.leak_check,a.data_root/'data/heldout/heldout_v1.jsonl')
  model=LanguageModel(cfg['model'],artifacts.bytes,artifacts.lengths);model.load_state_dict(source['model'],strict=True)
  opt=build_optimizer(model,cfg['optim']);opt.load_state_dict(source['optimizer']);audit_optimizer(model,opt)
  spec=copy.deepcopy(model.spec);cal=None;channel_map=None;prior=source['growth_native'].get('lineage',{})
