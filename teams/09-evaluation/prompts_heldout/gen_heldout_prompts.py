@@ -107,9 +107,10 @@ INSTR = [
         "Name the largest planet in the solar system, then its position counting from the Sun. "
         "Separate the two with a semicolon.",
         # The prompt asks for two facts, so the check needs both: the planet AND its position.
-        # Jupiter is the fifth planet from the Sun. "5" and "fifth" both count as the position.
-        {"kind": "format", "must_contain_all": [["Jupiter"], [";"], ["5", "fifth", "V"]],
-         "max_chars": 120}),
+        # must_match, not must_contain_all: Team 10's scorers.py:560 does w.casefold() on each entry,
+        # so a nested list raises AttributeError. It is also a single regex rather than substrings,
+        # because "5" would match "15" and "V" would match any reply containing a v.
+        {"kind": "format", "must_match": r"(?i)jupiter\s*;\s*(5(th)?|fifth)\b", "max_chars": 120}),
 
     # instruction with a factual answer, to catch a model that ignores the question
     row("in-fac-1", "answer",

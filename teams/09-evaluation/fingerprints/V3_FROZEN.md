@@ -42,16 +42,20 @@ Known pins in the repo:
 | Nisarg's corpus-v1 shard check (#755) | ran both v2 and v3 `db85c9a0…` |
 | `fpset.DEFAULT_VERSION` | **v2** — the checkers still default to v2 |
 
-## v3.1 is where new sets go
+## v3.1 (`v31/`) is where new sets go
 
 A new benchmark needs its own set. That means **v3.1**, built as `v3 + the new sets`, with **its own
-`set_sha256`**, and consumers opting in explicitly with `--fingerprints .../v3.1`.
+`set_sha256`**, and consumers opting in explicitly with `--fingerprints .../v31`.
 
-**v3.1 does not exist yet.** What is queued for it:
+**The folder is `v31/`, not `v3.1/`** — folder names cannot carry the dot. `fpset.VERSION` is `v31` and
+`SET_NORMALIZE` maps it to `g9-v2`; `DEFAULT_VERSION` stays `v2`.
+
+**v31 shipped on 1 Dec** with IndicQA in it: `set_sha256 454e129c…`, 36 sets, a strict superset of v3.
+What is still queued for a later version:
 
 | Candidate | Why | Status |
 |---|---|---|
-| **IndicQA** | 11 languages, covers all 10 pack languages **plus Assamese**, and it is the benchmark AssameseQA's non-author half is taken from | Registry row is `planned`; needs a SQuAD-style reader |
+| **IndicQA** | 11 languages, covers all 10 pack languages **plus Assamese**, and it is the benchmark AssameseQA's non-author half is taken from | ✅ **in v31** (`454e129c…`), 18,586 items; flags 1,250 of the 1,335 non-author AssameseQA rows |
 | **`[asy]` handling for MATH** | Nisarg's #755 run found 5 false positives from shared Asymptote drawing code — plain C nested loops that also appear in MATH's `[asy]` blocks | Proposed, not measured |
 
 ## The one thing that is *not* frozen

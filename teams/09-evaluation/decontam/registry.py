@@ -225,13 +225,6 @@ def _read_squad(path, columns):
                 yield _keep(row, columns)
 
 
-def _read_tsv(path, columns):
-    """Tab-separated, same shape as CSV. IndicXParaphrase ships .tsv and nothing else."""
-    with open(path, newline="", encoding="utf-8") as f:
-        for row in csv.DictReader(f, delimiter="\t"):
-            yield _keep(row, columns)
-
-
 def _read_csv(path, columns):
     with open(path, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):

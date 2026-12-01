@@ -15,6 +15,18 @@ enough to replace their rerun.
 **600 real rows:** 300 from `nvidia/OpenMathReasoning` (`cot` split) and 300 from `open-r1/OpenR1-Math-220k`
 (`train` split). Same checker, same settings, once per set version.
 
+**Which rows, exactly.** The **first 300 rows of each split, in the order the Hugging Face datasets-server returns
+them** — no sampling, no shuffle, so the sample is reproducible without a seed. The two files as checked:
+
+| Sample | Rows | sha256 |
+|---|---:|---|
+| `nvidia/OpenMathReasoning`, config `default`, split `cot`, offsets 0–299 | 300 | `cd9bd33a91beb8b36dde1eaa8c4b7c764b996e8b4b2cdd90b24a2aa20881b129` |
+| `open-r1/OpenR1-Math-220k`, config `default`, split `train`, offsets 0–299 | 300 | `94bb1f5e77db38fc35e521bbb7d0e0b69a588d9134e02400e8773292f66f0200` |
+
+Each row is `{"doc_id": "<source>:<index>", "text": "<every string field joined by one space>"}`. The text join is
+crude on purpose: it is what a naive loader would feed a checker, so the number is an upper bound rather than a
+best case.
+
 ## The delta
 
 | Set (300 rows) | v2 `2826a3b8` | v3 `db85c9a0` | added by v3 |

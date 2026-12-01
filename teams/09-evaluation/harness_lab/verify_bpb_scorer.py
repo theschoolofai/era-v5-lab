@@ -246,7 +246,8 @@ def main():
         "recomputed_final_model_sha256": mine["final_model_sha256"],
         "weights_match": mine["final_model_sha256"] == _trainer_summary(args.run).get("final_model_sha256"),
         "note": ("final_model_sha256 is the trainer's own post-run digest; checkpoint.sha256 is this file. "
-                 "They are different objects and are recorded side by side, not compared."),
+                 "recomputed_final_model_sha256 is compared with the trainer's and weights_match records "
+                 "the result; checkpoint_sha256 is the .pt file, which is a different object."),
     }
     if not result["checkpoint"].get("weights_match"):
         result["match"] = False
@@ -302,7 +303,8 @@ def main():
           f"{'MATCH' if result['checkpoint'].get('weights_match') else 'DIFFERENT'}")
     print(f"NFC: {mine['documents']} documents, {mine['documents_not_nfc']} not NFC")
     print(f"wrote {out}")
-    return 0 if (ok and groups_ok and result["checkpoint"]["step_match"]) else 1
+    return 0 if (ok and groups_ok and result["checkpoint"]["step_match"]
+                  and result["checkpoint"].get("weights_match")) else 1
 
 
 def _block_size(config_path):
