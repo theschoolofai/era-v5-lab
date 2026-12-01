@@ -20,7 +20,7 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import common as C  # noqa: E402
+import reh_common as C  # noqa: E402  (not "common": that name is Team 7's package)
 
 MISSING = C.feature_problems()
 pytestmark = pytest.mark.skipif(bool(MISSING), reason="needs main at or after #1022: " + "; ".join(MISSING))

@@ -603,3 +603,20 @@ def test_real_standin_killed_and_resumed_through_team7_equals_unbroken(tmp_path,
     assert done.get("frozen_weights_unchanged") == whole.get("frozen_weights_unchanged")
     if "dt" in method:
         assert done["method"]["deletion_final"] == whole["method"]["deletion_final"]
+
+
+def test_a_failed_load_is_not_cached(tmp_path, monkeypatch):
+    # The whole-suite run of 1 Dec: one failed import of Team 7's module left a half-loaded `g10_team7_ckpt` in
+    # sys.modules, and every later test got it without `Checkpointer`. A failure must not be cached.
+    import sys  # noqa: PLC0415
+
+    bad = tmp_path / "bad.py"
+    bad.write_text("import a_module_that_does_not_exist_g10\n", encoding="utf-8")
+    monkeypatch.delitem(sys.modules, "g10_bad_load_probe", raising=False)
+    with pytest.raises(ModuleNotFoundError):
+        sft_g5._load("g10_bad_load_probe", bad)
+    assert "g10_bad_load_probe" not in sys.modules
+    good = tmp_path / "good.py"
+    good.write_text("X = 1\n", encoding="utf-8")
+    assert sft_g5._load("g10_bad_load_probe", good).X == 1
+    monkeypatch.delitem(sys.modules, "g10_bad_load_probe", raising=False)
