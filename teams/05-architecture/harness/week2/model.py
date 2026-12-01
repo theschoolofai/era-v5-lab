@@ -9,7 +9,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from .arch_arms import NGramMemory
+from .arch_arms import DepthMix, NGramMemory
 
 
 def codec(rows, lengths):
@@ -399,6 +399,8 @@ class LanguageModel(nn.Module):
         g = m.get("ngram_memory")
         self.ngram = NGramMemory(g["n"], g["buckets"], g["dim"], m["n_embd"]) if g else None
         self.blocks = nn.ModuleList(Block(m, i) for i in range(m["n_layer"]))
+        # Design task 4 (Lab 5): attention across earlier layers' outputs, off unless model.cross_layer is "dwa".
+        self.depth_mix = DepthMix(m["n_layer"]) if m.get("cross_layer") == "dwa" else None
         self.norm = RMSNorm(m["n_embd"], m["norm_eps"])
         self.mtp_head = (
             nn.Linear(m["n_embd"], m["vocab_size"], bias=False) if m["mtp"] else None
@@ -421,10 +423,17 @@ class LanguageModel(nn.Module):
         Recipe code owns any embedding aggregation and its validity mask. This
         path applies no additional embedding lookup or aggregation. Positions
         retain the stack's existing RoPE treatment at the supplied sequence length.
+        With model.cross_layer "dwa" every block reads a learned mix of all earlier outputs (design task 4).
         """
-        for block in self.blocks:
-            x = block(x, valid) if segments is None else block(x, valid, segments)
-        return self.norm(x)
+        if self.depth_mix is None:
+            for block in self.blocks:
+                x = block(x, valid) if segments is None else block(x, valid, segments)
+            return self.norm(x)
+        outputs = [x]
+        for i, block in enumerate(self.blocks, start=1):
+            x_in = self.depth_mix(outputs, i)
+            outputs.append(block(x_in, valid) if segments is None else block(x_in, valid, segments))
+        return self.norm(self.depth_mix(outputs, len(self.blocks) + 1))
 
     def forward(self, ids, valid, return_mtp=False, segments=None):
         h = self.hidden(ids, valid, segments)

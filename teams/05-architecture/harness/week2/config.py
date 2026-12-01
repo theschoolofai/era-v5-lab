@@ -178,6 +178,7 @@ def load_runtime(arm_path, runtime_path=None):
             "kas_prior",
             "kas_tok_dropout",
             "ngram_memory",
+            "cross_layer",
             "qk_norm",
             "track_attn_scores",
         ],
@@ -299,6 +300,7 @@ def load_runtime(arm_path, runtime_path=None):
             "kas_prior",
             "kas_tok_dropout",
             "ngram_memory",
+            "cross_layer",
             "qk_norm",
             "track_attn_scores",
     ]:
@@ -512,6 +514,8 @@ def validate(c):
             errors.append("ngram_memory needs exactly the keys n, buckets and dim")
         elif not (positive(g["n"]) and 2 <= g["n"] <= 4 and positive(g["buckets"]) and positive(g["dim"])):
             errors.append("ngram_memory: n must be 2, 3 or 4; buckets and dim positive integers")
+    if m.get("cross_layer") not in (None, "dwa"):
+        errors.append("cross_layer must be absent or dwa (depth-weighted mix of earlier layers' outputs)")
     if m.get("embedding") not in KE2_EMBEDDING_NAMES:
         errors.append(
             "Arm embedding must be ke2, or the older name ke1: "

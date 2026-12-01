@@ -1,8 +1,8 @@
 """Design task 4 arms (Team 4, Lab 5 brief, 28 Nov): modules that are off unless an arm config names them.
 
 * NGramMemory: a hashed table of the last n token ids, added to the input embedding (n = 2, 3, 4).
-* DepthMix (Task 3, next): the input of every block is a learned mix of the embedding output and all earlier blocks'
-  outputs ("attention across earlier layers' outputs" in the brief's words).
+* DepthMix: the input of every block (and of the final norm) is a learned mix of the embedding output and all earlier
+  blocks' outputs ("attention across earlier layers' outputs" in the brief's words), DenseFormer-style.
 
 Both start as the identity, so a model with the key equals the baseline at initialisation; the only difference at
 step 0 is the extra parameters. Nothing here changes the data order: no module draws random numbers in forward.
@@ -62,3 +62,22 @@ class NGramMemory(nn.Module):
         bucket, valid = ngram_buckets(ids, self.n, self.buckets, doc_ids)
         out = self.proj(self.table(bucket))
         return out * valid.unsqueeze(-1).to(out.dtype)
+
+
+class DepthMix(nn.Module):
+    """model.cross_layer: dwa. Consumer i (block i for i = 1..L, the final norm for i = L + 1) reads a learned mix of
+    outputs[0..i-1], where outputs[0] is the embedding output and outputs[j] is block j's output. Each consumer has
+    its own 1D weight vector (AdamW by the shape rule), initialised to take only the latest output."""
+
+    def __init__(self, n_layer):
+        super().__init__()
+        self.mix = nn.ParameterList()
+        for i in range(1, int(n_layer) + 2):
+            w = torch.zeros(i)
+            w[-1] = 1.0
+            self.mix.append(nn.Parameter(w))
+
+    def forward(self, outputs, i):
+        w = self.mix[i - 1].to(outputs[0].dtype)
+        stacked = torch.stack(list(outputs[:i]), 0)  # [i, B, T, width]
+        return torch.einsum("l,lbtw->btw", w, stacked)

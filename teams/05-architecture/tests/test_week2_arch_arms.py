@@ -17,7 +17,7 @@ sys.path.insert(0, str(TEAM / "tests"))
 from week2.config import validate  # noqa: E402
 from week2.model import LanguageModel  # noqa: E402
 from week2.optim import uses_muon  # noqa: E402
-from week2.arch_arms import NGramMemory, ngram_buckets  # noqa: E402
+from week2.arch_arms import DepthMix, NGramMemory, ngram_buckets  # noqa: E402
 from test_week2_model import fixture  # noqa: E402
 
 
@@ -190,6 +190,50 @@ class NGramMemoryArmTests(unittest.TestCase):
             cfg["model"]["ngram_memory"] = bad
             self.assertTrue(any("ngram" in e for e in validate(cfg)), bad)
 
+
+class DepthMixArmTests(unittest.TestCase):
+    def test_absent_key_builds_no_module(self):
+        _, _, _, model = dense_model()
+        self.assertIsNone(model.depth_mix)
+
+    def test_identity_at_init_and_parameter_count(self):
+        _, _, _, base = dense_model()
+        _, _, _, arm = dense_model(cross_layer="dwa")
+        missing = copy_shared_state(base, arm)
+        self.assertEqual(sorted(missing), ["depth_mix.mix.0", "depth_mix.mix.1", "depth_mix.mix.2"])  # 2 layers + norm
+        ids, valid = ids_and_valid()
+        base.eval(), arm.eval()
+        torch.testing.assert_close(arm(ids, valid), base(ids, valid), rtol=0, atol=0)
+        self.assertEqual(arm.parameter_count() - base.parameter_count(), 1 + 2 + 3)
+
+    def test_weights_are_1d_so_adamw_owns_them(self):
+        _, _, _, arm = dense_model(cross_layer="dwa")
+        for name, p in arm.depth_mix.named_parameters():
+            self.assertEqual(p.ndim, 1)
+            self.assertFalse(uses_muon("depth_mix." + name, p))
+
+    def test_mix_of_three_outputs(self):
+        mix = DepthMix(n_layer=2)
+        outs = [torch.full((1, 2, 4), float(v)) for v in (1.0, 10.0, 100.0)]
+        torch.testing.assert_close(mix(outs, 1), outs[0])          # block 1 sees the embedding only
+        torch.testing.assert_close(mix(outs, 2), outs[1])          # init: latest only
+        with torch.no_grad():
+            mix.mix[2].copy_(torch.tensor([0.5, 0.25, 0.25]))
+        torch.testing.assert_close(mix(outs, 3), torch.full((1, 2, 4), 0.5 + 2.5 + 25.0))
+
+    def test_changing_a_weight_changes_the_logits_and_gets_a_gradient(self):
+        _, _, _, arm = dense_model(cross_layer="dwa")
+        ids, valid = ids_and_valid()
+        arm.train()
+        arm(ids, valid).float().logsumexp(-1).sum().backward()
+        self.assertGreater(arm.depth_mix.mix[2].grad.abs().sum().item(), 0)
+
+    def test_validate_rules(self):
+        cfg, _, _, _ = dense_model()
+        cfg["model"]["cross_layer"] = "dwa"
+        self.assertFalse(any("cross_layer" in e for e in validate(cfg)))
+        cfg["model"]["cross_layer"] = "dense"
+        self.assertTrue(any("cross_layer" in e for e in validate(cfg)))
 
 if __name__ == "__main__":
     unittest.main()
