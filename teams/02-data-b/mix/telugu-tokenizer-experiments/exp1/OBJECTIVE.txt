@@ -2,10 +2,16 @@ Experiment 1: Frozen p1536 vs Hybrid128
 Test whether swapping 128 Telugu entries into the frozen p1536 vocabulary improves
 Telugu text prediction. Keep vocabulary size, model architecture and training
 budget fixed at 100 million next-token targets per run. The equal target budget
-can cover slightly different amounts of source text.
+covers 110,041 complete training documents for frozen p1536 and 110,381 for
+Hybrid128, so the two arms do not see exactly the same text. Training uses
+float16 autocast on Kaggle T4 GPUs.
 
 Both comparisons use seeds 1010 and 2026 and evaluate the same 600 held-out Telugu
 documents. Use bits per UTF-8 byte for text-prediction quality. Also measure
 training throughput, time and peak allocated GPU memory. Compare scores within
 each experiment, since the shared evaluation segment boundaries differ between
 experiments.
+
+Outcome: inconclusive. Hybrid128 lowered BPB by 0.02% on seed 1010 and 0.31% on
+seed 2026, a 0.17% mean. Two seeds with that spread cannot separate the
+tokenizer effect from seed variation.
