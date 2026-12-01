@@ -312,6 +312,42 @@ def test_reuse_clean_when_the_run_removed_a_canary_row(tmp_path, toy_set):
     assert CANARY not in json.dumps(rec)
 
 
+def test_reuse_clean_with_live_thread_does_not_fork(tmp_path, toy_set):
+    import threading
+    import warnings
+
+    rows = [(f"s/{i}", t) for i, t in enumerate(CLEAN * 2)] + [("s/90", "Solve. " + COPY)]
+    src, _ = _stopped_run(tmp_path, toy_set, rows)
+    stop = threading.Event()
+    t = threading.Thread(target=stop.wait, daemon=True)
+    t.start()
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", DeprecationWarning)
+            rec = run.run_set_reuse("rs", src, tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None, workers=2)
+    finally:
+        stop.set()
+        t.join(timeout=5)
+    fork_warnings = [w for w in caught if "fork()" in str(w.message)]
+    assert not fork_warnings
+    assert rec["ok"] and rec["reused_clean"] and rec["rows_kept"] == 6
+
+
+def test_reuse_clean_when_all_rows_were_removed(tmp_path, toy_set):
+    src, full = _stopped_run(tmp_path, toy_set, [("s/0", "Solve. " + COPY), ("s/1", "x " + COPY)])
+    rec = run.run_set_reuse("rs", src, tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None, workers=2)
+    assert rec["ok"] and rec["rows_kept"] == 0 and rec["rows_removed"] == 2
+    assert rec["recheck_on_clean"]["shards"] == 0 and rec["recheck_on_clean"]["docs"] == 0
+    assert rec["clean"] == full["clean"]
+
+
+def test_reuse_clean_when_no_rows_were_removed(tmp_path, toy_set):
+    src, full = _stopped_run(tmp_path, toy_set, [(f"s/{i}", t) for i, t in enumerate(CLEAN)])
+    rec = run.run_set_reuse("rs", src, tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None, workers=0)
+    assert rec["ok"] and rec["rows_removed"] == 0 and rec["rows_kept"] == len(CLEAN)
+    assert rec["recheck_on_clean"]["shards"] == 1 and rec["clean"] == full["clean"]
+
+
 def test_report_marks_full_and_sampled_sets(tmp_path, toy_set):
     go(tmp_path, toy_set, [("s/0", CLEAN[0])], name="aaa")
     go(tmp_path, toy_set, [("s/0", CLEAN[1])], name="bbb")
