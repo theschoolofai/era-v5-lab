@@ -40,7 +40,7 @@ from arch49m.arms import ARMS  # noqa: E402
 TEAMS = SRC.parents[1]
 TEAM5 = TEAMS / "05-architecture"
 RUN_ARCH = SRC / "arch49m" / "run_arch.py"
-CONFIG = TEAM5 / "configs" / "arms" / "ke2_arch" / "base.yaml"
+CONFIG = TEAM5 / "configs" / "arms" / "ke2_arch49m" / "base.yaml"
 BYTE_TABLE = TEAMS / "04-ke2" / "results" / "tables" / "p1536-s0" / "raw_table_P32.npz"
 HELDOUT = TEAM5 / "heldout_v1" / "data" / "heldout_v1.jsonl"
 HELDOUT_SOURCES = TEAM5 / "heldout_v1" / "data" / "heldout_v1_sources.jsonl"

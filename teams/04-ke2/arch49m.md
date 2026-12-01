@@ -13,12 +13,13 @@ TSAI's protocol run (100M tokens, 2 seeds), as TSAI's #1098 ruling asks for a cl
 
 | | |
 |---|---|
-| Model | #1098's u49m (`teams/05-architecture/configs/arms/ke2_arch/base.yaml` -> `ke2_units/u49m_screen.yaml`): 6 layers, width 384, 8 routed + 1 shared experts top-2, KAS v2 input and head, p1536 (131,072 ids), Muon 0.006 on 2D / AdamW 0.001 on 1D, WSD, fp32, batch 8 x 1,024; base 60,275,617 parameters |
+| Model | #1098's u49m (`teams/05-architecture/configs/arms/ke2_arch49m/base.yaml` -> `ke2_units/u49m_screen.yaml`): 6 layers, width 384, 8 routed + 1 shared experts top-2, KAS v2 input and head, p1536 (131,072 ids), Muon 0.006 on 2D / AdamW 0.001 on 1D, WSD, fp32, batch 8 x 1,024; base 60,275,617 parameters |
 | Head | Team 4's fold head (#1069/#1070: exact, same `state_dict` as `KASHead`) for every run; on a Kaggle T4 it measured 2.35 s/step against 3.00 for the gather head |
 | Budget | TSAI's screen for this model (#1098 ruling, 30 Nov): 30M tokens (3,663 steps), held-out bits per byte at 10M / 20M / 30M, a run stops at 20M if it is more than 0.004 bpb behind base at the same seed (`killed_20M`, a negative result). Base and the dropout arms are exempt and keep their checkpoints (design task 3 uses them) |
 | Text | Team 3's public stand-in (TSAI confirmed it on #1098), 200 MB, 29,382 documents, sha256 `557d6a1f988c038fa7bd572dec1048402b8b7c369e1f8dec1321cd5287813c81`, the same file in every session; held-out: heldout_v1 (1,059 documents) |
 | Seeds | 1234 and 1235, the same data order per seed in every arm |
 | Where | seed 1234: Kaggle 2 x T4 (`results/arch49m/kaggle_seed1234`); seed 1235: a second Kaggle account, 2 x T4 (`kaggle_seed1235`); `ngram4` both seeds: a local RTX 4060 (`local_rtx4060`), because each Kaggle session's 12-hour limit left no room for it (both sessions logged "not starting it") |
+| Config path | the runs used `configs/arms/ke2_arch/base.yaml`; it moved, unchanged, to `ke2_arch49m/base.yaml` because #1196 (merged 2 Dec) uses `ke2_arch/` for its own arms. The recorded paths in `results/` and the smoke log are the original ones |
 | Code | `teams/04-ke2/src/arch49m/` (arms, runner, n-gram / depth-attention / shared-MTP modules, screen driver); Team 5's `train_week2.py` runs unchanged, patched per process |
 
 Arms, each one change from base: `drop00`, `drop10`, `drop20` (vocabulary dropout on `tok_u` 0 / 10 / 20%; base is

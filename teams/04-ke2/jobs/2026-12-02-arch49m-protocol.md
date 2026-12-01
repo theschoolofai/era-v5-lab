@@ -12,7 +12,7 @@ Question:        Does the shared MTP block (one dense block reused at 2 depths, 
                  lower heldout_v1 bits per byte against base at the brief's protocol length, and what does it cost in
                  tokens/s and memory on the lab GPU in bf16?
 Script:          teams/04-ke2/src/arch49m/screen_arch.py / run_arch.py (Team 5's train_week2.py, unchanged)
-Config:          teams/05-architecture/configs/arms/ke2_arch/base.yaml (#1098's u49m), arms base and mtp, fold head
+Config:          teams/05-architecture/configs/arms/ke2_arch49m/base.yaml (#1098's u49m), arms base and mtp, fold head
 Runs:            base and mtp, seeds 1234 and 1235: 4 runs, 100M tokens each (12,207 steps of 8 x 1,024)
 Inputs:          the same public stand-in text (sha256 557d6a1f...) or TSAI's staged bundle, TSAI's choice; heldout_v1
 Precision:       bf16 on the lab GPU (the screen was fp32 on T4s)

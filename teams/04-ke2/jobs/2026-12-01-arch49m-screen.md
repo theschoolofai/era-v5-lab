@@ -14,7 +14,7 @@ Script:          teams/04-ke2/src/arch49m/screen_arch.py (one process per run: r
                  train_week2.py unchanged with the arm's patch installed); launcher kaggle_screen.sh
 Command:         !git clone -q -b ke2-task4-arch49m https://github.com/dattatreyamanjunath/era-v5-lab.git /tmp/repo
                  && bash /tmp/repo/teams/04-ke2/src/arch49m/kaggle_screen.sh
-Config:          teams/05-architecture/configs/arms/ke2_arch/base.yaml = #1098's u49m_screen.yaml (6 layers, width 384,
+Config:          teams/05-architecture/configs/arms/ke2_arch49m/base.yaml = #1098's u49m_screen.yaml (6 layers, width 384,
                  8 routed + 1 shared experts top-2, KAS v2 head and input, p1536, Muon 0.006 / AdamW 0.001, WSD, fp32).
                  Arms: teams/04-ke2/src/arch49m/arms.py.
 Inputs:          p1536 tokenizer (sha256 e6b93a93...); byte table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz;
