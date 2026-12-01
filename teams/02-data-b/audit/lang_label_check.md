@@ -558,5 +558,8 @@ relabelled (40 sa, 6 mr in hi packs and 1 sa in mr; 1 as in bn), 616 kept as Lat
 keeps at least 99.75% of its documents.
 
 **Stop words** (task 0 b). The ta (@truesrini, 64 words) and kn (@keshavamurali, 59 words) reviews are in
-`ta_marker_words.txt` and `kn_marker_words.txt`, wired in as `markers.ta` and `markers.kn`. On the readers' rows the kn and ta marker words name the reader's language on every
+`ta_marker_words.txt` and `kn_marker_words.txt`, wired in as `markers.ta` and `markers.kn`. The six kn and ta packs
+were run again with them (39,857 documents): no verdict changes, and the marker words now vote for the pack's
+language on 20,623 of 21,800 kn documents (94.6%) and 17,210 of 18,057 ta documents (95.3%; before, they had no
+words and voted `unknown`). On the readers' rows the kn and ta marker words name the reader's language on every
 row where they vote (61 kn, 66 ta). te and ml reviews are not back yet.
