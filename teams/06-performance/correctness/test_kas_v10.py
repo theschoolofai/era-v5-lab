@@ -196,7 +196,7 @@ def test_metadata_cached_on_the_head_not_by_id():
     from kernels.kas_head._common import vocab_meta
     a = _head(seed=0)
     m = vocab_meta(a)
-    assert vocab_meta(a) is m and m in a._kas_meta_cache.values()
+    assert vocab_meta(a) is m and any(e[2] is m for e in a._kas_meta_cache.values())
     v10.tile_cells(m, 32)
     assert ("tile_cells", 32) in m.cache
     b = _head(seed=3)                            # another byte table

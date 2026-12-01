@@ -1,0 +1,219 @@
+# TSAI kernel checklist (#1167), kas_v10 side: items 2-5, F1/F4/F7 and the review fixes, on one CUDA GPU, with the sha256 of the files as run.
+# Tree: g6/kas-fused-head 0122549a (Sunil's kas_stream checklist) + the kas_v10 checklist changes (uncommitted at run time;
+# the sha256 lines below name the exact files). Modal, Team 4's environment (torch 2.14.1, triton 3.8.0):
+#   modal run modal_kas_head.py --stage test,checklist,referee --pinned --widths 4096 --tokens 8191,8193 \
+#     --arms kas_v10,kas_v10_mtp3_shared,kas_stream --tests "correctness/test_kas_v10.py correctness/test_kas_v10_checklist.py
+#     correctness/test_kas_stream.py correctness/test_bench_kas_mtp.py correctness/test_bench_kas_fold_resync.py correctness/test_kas_fold.py"
+# Sections: (1) pytest, every #1167 test, 118 passed, 0 skipped; (2) jobs/kas_head_checklist.py: two-process sha256 determinism
+# at V 131,072, d 4096, N 8191 / 8192 / 8193 (and d 768), bad targets; (3) Team 4's referee (check_team6_arms.py) at N 8191 and 8193.
+gpu=NVIDIA A100-SXM4-40GB, 620.70.06 torch=2.14.1+cu130 triton=3.8.0 python=3.12.16
+sha256 40ef9c709ed6f63450c9155947fcdf19ae15f53c1ef58e9261608e9b33325db9  kernels/kas_head/v10.py
+sha256 bf0a325aae7a9f028571ecad1fc98329d9adc1fc0317ad1a479031c7c65e2860  kernels/kas_head/_common.py
+sha256 b7958b7a644fb8664a96bbdfe6847c086f36477265e392ea23b3a4a327f0c899  kernels/kas_head/stream.py
+sha256 0f75a36ad20326b1f6a301af7a65094d24cd4c851587fae265aa1cb90ff47b9a  jobs/bench_kas_head.py
+sha256 1f908d9c44c59553a7761cdaa0d044dbaa8afba2b11caede09f80f9bdc7e0d85  jobs/kas_head_checklist.py
+
+## (1) pytest
+$ python -m pytest correctness/test_kas_v10.py correctness/test_kas_v10_checklist.py correctness/test_kas_stream.py correctness/test_bench_kas_mtp.py correctness/test_bench_kas_fold_resync.py correctness/test_kas_fold.py -v -s -rs -p no:cacheprovider --junitxml=/vol/20261201_213644_test-checklist-referee_A100-40GB_pinned/tests.xml
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python
+rootdir: /root/repo/teams/06-performance
+plugins: anyio-4.16.0
+collecting ... collected 118 items
+
+correctness/test_kas_v10.py::test_matches_reference[fp32-15.0] PASSED
+correctness/test_kas_v10.py::test_matches_reference[fp32-None] PASSED
+correctness/test_kas_v10.py::test_matches_reference[bf16-15.0] PASSED
+correctness/test_kas_v10.py::test_matches_reference[bf16-None] PASSED
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[fp32-opts0] PASSED
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[fp32-opts1] PASSED
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[fp32-opts2] PASSED
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[bf16-opts0] PASSED
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[bf16-opts1] PASSED
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[bf16-opts2] PASSED
+correctness/test_kas_v10.py::test_dropout_mask_passed_in PASSED
+correctness/test_kas_v10.py::test_backward_is_bit_exact_run_to_run[opts0] PASSED
+correctness/test_kas_v10.py::test_backward_is_bit_exact_run_to_run[opts1] PASSED
+correctness/test_kas_v10.py::test_backward_is_bit_exact_run_to_run[opts2] PASSED
+correctness/test_kas_v10.py::test_backward_is_bit_exact_run_to_run[opts3] PASSED
+correctness/test_kas_v10.py::test_multi_head_one_table_build[fp32] PASSED
+correctness/test_kas_v10.py::test_multi_head_one_table_build[bf16] PASSED
+correctness/test_kas_v10.py::test_multi_head_is_bit_exact_run_to_run PASSED
+correctness/test_kas_v10.py::test_metadata_cached_on_the_head_not_by_id PASSED
+correctness/test_kas_v10.py::test_large_softcap_uses_online_max[fp32] PASSED
+correctness/test_kas_v10.py::test_large_softcap_uses_online_max[bf16] PASSED
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[bf16 fixed shift (fast path)-False] 
+Rule 6 [bf16 fixed shift (fast path), single head]: W_out, beta, unigram, tok_u, tok_c + 1 h; missing v10 [], reference_ce []
+PASSED
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[bf16 fixed shift (fast path)-True] 
+Rule 6 [bf16 fixed shift (fast path), main + 3 MTP]: W_out, beta, unigram, tok_u, tok_c + 4 h; missing v10 [], reference_ce []
+PASSED
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[bf16 online max (cap 50)-False] 
+Rule 6 [bf16 online max (cap 50), single head]: W_out, beta, unigram, tok_u, tok_c + 1 h; missing v10 [], reference_ce []
+PASSED
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[bf16 online max (cap 50)-True] 
+Rule 6 [bf16 online max (cap 50), main + 3 MTP]: W_out, beta, unigram, tok_u, tok_c + 4 h; missing v10 [], reference_ce []
+PASSED
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[fp32 exact path-False] 
+Rule 6 [fp32 exact path, single head]: W_out, beta, unigram, tok_u, tok_c + 1 h; missing v10 [], reference_ce []
+PASSED
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[fp32 exact path-True] 
+Rule 6 [fp32 exact path, main + 3 MTP]: W_out, beta, unigram, tok_u, tok_c + 4 h; missing v10 [], reference_ce []
+PASSED
+correctness/test_kas_v10.py::test_unigram_grad_in_the_heads_dtype PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64[15.0-1] PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64[15.0-2] PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64[50.0-1] PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64[50.0-2] PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64[None-1] PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64[None-2] PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64_full_jacobian PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64_train_mode_keep_mask[15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64_train_mode_keep_mask[None] PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_detects_a_small_gradient_error PASSED
+correctness/test_kas_v10_checklist.py::test_fp64_matches_fp64_autograd_of_the_gather_head[15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_fp64_matches_fp64_autograd_of_the_gather_head[50.0] PASSED
+correctness/test_kas_v10_checklist.py::test_fp64_matches_fp64_autograd_of_the_gather_head[None] PASSED
+correctness/test_kas_v10_checklist.py::test_all_targets_ignored[fp32-15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_all_targets_ignored[fp32-None] PASSED
+correctness/test_kas_v10_checklist.py::test_all_targets_ignored[bf16-15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_all_targets_ignored[bf16-None] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[fp32-1-15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[fp32-1-None] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[fp32-5-15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[fp32-5-None] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[fp32-37-15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[fp32-37-None] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[bf16-1-15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[bf16-1-None] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[bf16-5-15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[bf16-5-None] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[bf16-37-15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[bf16-37-None] PASSED
+correctness/test_kas_v10_checklist.py::test_whole_vocab_tile_dropped[fp32] PASSED
+correctness/test_kas_v10_checklist.py::test_whole_vocab_tile_dropped[bf16] PASSED
+correctness/test_kas_v10_checklist.py::test_whole_token_tile_ignored[fp32] PASSED
+correctness/test_kas_v10_checklist.py::test_whole_token_tile_ignored[bf16] PASSED
+correctness/test_kas_v10_checklist.py::test_bad_target_raises_in_debug_mode[-1] PASSED
+correctness/test_kas_v10_checklist.py::test_bad_target_raises_in_debug_mode[-2] PASSED
+correctness/test_kas_v10_checklist.py::test_bad_target_raises_in_debug_mode[V] PASSED
+correctness/test_kas_v10_checklist.py::test_bad_target_raises_in_debug_mode[500000] PASSED
+correctness/test_kas_v10_checklist.py::test_bad_target_fails_a_device_assert_by_default[-1] PASSED
+correctness/test_kas_v10_checklist.py::test_bad_target_fails_a_device_assert_by_default[1000] PASSED
+correctness/test_kas_v10_checklist.py::test_metadata_rebuilt_after_the_byte_table_changes PASSED
+correctness/test_kas_v10_checklist.py::test_masked_token_columns_cannot_make_nan[fp32] PASSED
+correctness/test_kas_v10_checklist.py::test_masked_token_columns_cannot_make_nan[bf16] PASSED
+correctness/test_kas_v10_checklist.py::test_no_tokens[fp32] PASSED
+correctness/test_kas_v10_checklist.py::test_no_tokens[bf16] PASSED
+correctness/test_kas_v10_checklist.py::test_negative_softcap_is_rejected PASSED
+correctness/test_kas_v10_checklist.py::test_bit_equal_across_two_processes[1] 
+kas_v10, 1 head(s): 7 sha256 (loss + every gradient), sha256(loss) cf8ff1aed1421f30, equal across 2 processes: True
+PASSED
+correctness/test_kas_v10_checklist.py::test_bit_equal_across_two_processes[4] 
+kas_v10, 4 head(s): 10 sha256 (loss + every gradient), sha256(loss) 037870bb4110c56c, equal across 2 processes: True
+PASSED
+correctness/test_kas_v10_checklist.py::test_print_code_hashes 
+sha256 40ef9c709ed6f63450c9155947fcdf19ae15f53c1ef58e9261608e9b33325db9  kernels/kas_head/v10.py
+sha256 bf0a325aae7a9f028571ecad1fc98329d9adc1fc0317ad1a479031c7c65e2860  kernels/kas_head/_common.py
+sha256 b7958b7a644fb8664a96bbdfe6847c086f36477265e392ea23b3a4a327f0c899  kernels/kas_head/stream.py
+sha256 0f75a36ad20326b1f6a301af7a65094d24cd4c851587fae265aa1cb90ff47b9a  jobs/bench_kas_head.py
+torch 2.14.1+cu130, triton 3.8.0, NVIDIA A100-SXM4-40GB
+PASSED
+correctness/test_kas_stream.py::test_single_head_matches_reference[15.0] PASSED
+correctness/test_kas_stream.py::test_single_head_matches_reference[None] PASSED
+correctness/test_kas_stream.py::test_main_plus_three_mtp_heads_share_one_table_build PASSED
+correctness/test_kas_stream.py::test_dropout_mask_passed_in_matches_the_head PASSED
+correctness/test_kas_stream.py::test_rerun_is_bit_equal PASSED
+correctness/test_kas_stream.py::test_gradient_coverage_every_head_parameter PASSED
+correctness/test_kas_stream.py::test_compiled_bf16_on_cuda_meets_tsai_gates PASSED
+correctness/test_kas_stream.py::test_gradcheck_fp64_small_odd_shapes[15.0-False] PASSED
+correctness/test_kas_stream.py::test_gradcheck_fp64_small_odd_shapes[None-True] PASSED
+correctness/test_kas_stream.py::test_gradcheck_catches_a_missing_softcap_derivative PASSED
+correctness/test_kas_stream.py::test_bad_targets_are_rejected[-1] PASSED
+correctness/test_kas_stream.py::test_bad_targets_are_rejected[-2] PASSED
+correctness/test_kas_stream.py::test_bad_targets_are_rejected[131072] PASSED
+correctness/test_kas_stream.py::test_bad_targets_are_rejected[500000] PASSED
+correctness/test_kas_stream.py::test_edge_all_targets_ignored PASSED
+correctness/test_kas_stream.py::test_edge_n_below_one_tile PASSED
+correctness/test_kas_stream.py::test_edge_whole_dropped_tile PASSED
+correctness/test_kas_stream.py::test_determinism_across_two_processes PASSED
+correctness/test_bench_kas_mtp.py::test_shared_fold_is_built_once_and_matches PASSED
+correctness/test_bench_kas_mtp.py::test_mtp_inputs_are_freed_and_rebuilt_from_the_seed PASSED
+correctness/test_bench_kas_mtp.py::test_mtp_arms_are_opt_in_and_use_their_own_floor PASSED
+correctness/test_bench_kas_fold_resync.py::test_bench_uses_the_post_1130_fold PASSED
+correctness/test_bench_kas_fold_resync.py::test_fold_chunked_matches_fold_cached[4096] PASSED
+correctness/test_bench_kas_fold_resync.py::test_fold_chunked_matches_fold_cached[5000] PASSED
+correctness/test_bench_kas_fold_resync.py::test_fold_chunked_passes_the_gates PASSED
+correctness/test_bench_kas_fold_resync.py::test_mtp_shared_goes_through_shared_fold PASSED
+correctness/test_bench_kas_fold_resync.py::test_mtp_shared_equals_perhead PASSED
+correctness/test_kas_fold.py::test_copy_is_byte_identical_to_team4 PASSED
+correctness/test_kas_fold.py::test_gpt_fused_matches_chunked_in_eval PASSED
+correctness/test_kas_fold.py::test_gpt_fused_draws_one_mask_per_forward_and_covers_kas_params PASSED
+correctness/test_kas_fold.py::test_gpt_config_allows_fused_and_refuses_other_fused_for_kas PASSED
+correctness/test_kas_fold.py::test_v4_arms_agree_in_eval PASSED
+correctness/test_kas_fold.py::test_v4_fold_arms_draw_one_mask_per_step PASSED
+correctness/test_kas_fold.py::test_v4_one_mask_arm_matches_fold_arms_in_training PASSED
+correctness/test_kas_fold.py::test_v4_fold_arm_needs_kas_head[chunked_one_mask] PASSED
+correctness/test_kas_fold.py::test_v4_fold_arm_needs_kas_head[fold_chunked] PASSED
+correctness/test_kas_fold.py::test_v4_fold_arm_needs_kas_head[fold_fused] PASSED
+correctness/test_kas_fold.py::test_v4_unknown_ce_impl_is_refused PASSED
+correctness/test_kas_fold.py::test_phase_marks_split_head_and_body_backward[chunked] PASSED
+correctness/test_kas_fold.py::test_phase_marks_split_head_and_body_backward[chunked_one_mask] PASSED
+correctness/test_kas_fold.py::test_phase_marks_split_head_and_body_backward[fold_chunked] PASSED
+correctness/test_kas_fold.py::test_phase_marks_split_head_and_body_backward[fold_fused] PASSED
+
+=============================== warnings summary ===============================
+correctness/test_kas_v10.py::test_matches_reference[fp32-15.0]
+  /root/repo/teams/06-performance/correctness/test_kas_v10.py:56: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+  Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+    return float(loss), {"h": h.grad.clone(), **{k: getattr(head, k).grad.clone() for k in PARAMS}}
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /vol/20261201_213644_test-checklist-referee_A100-40GB_pinned/tests.xml -
+================== 118 passed, 1 warning in 348.53s (0:05:48) ==================
+
+## (2) jobs/kas_head_checklist.py
+$ python jobs/kas_head_checklist.py --out /vol/20261201_213644_test-checklist-referee_A100-40GB_pinned/checklist_cuda.json
+environment: {"gpu": "NVIDIA A100-SXM4-40GB", "torch": "2.14.1+cu130", "cuda": "13.0", "triton": "3.8.0", "python": "3.12.16", "git_sha": "0122549a14151049817ed81e13d1981896435caa", "time": "2026-12-01 16:14:34 +0000"}
+sha256 40ef9c709ed6f63450c9155947fcdf19ae15f53c1ef58e9261608e9b33325db9  kernels/kas_head/v10.py
+sha256 bf0a325aae7a9f028571ecad1fc98329d9adc1fc0317ad1a479031c7c65e2860  kernels/kas_head/_common.py
+sha256 b7958b7a644fb8664a96bbdfe6847c086f36477265e392ea23b3a4a327f0c899  kernels/kas_head/stream.py
+sha256 0f75a36ad20326b1f6a301af7a65094d24cd4c851587fae265aa1cb90ff47b9a  jobs/bench_kas_head.py
+determinism v10    d 4096 N 8191 heads 1: EQUAL over 2 processes, loss 12.662166595458984, sha256(loss) b4dc8f5ec823e9e3
+determinism v10    d 4096 N 8192 heads 1: EQUAL over 2 processes, loss 12.662137031555176, sha256(loss) 00911b7581601d31
+determinism v10    d 4096 N 8193 heads 1: EQUAL over 2 processes, loss 12.668830871582031, sha256(loss) 099af61b17235ead
+determinism v10    d  768 N 8192 heads 1: EQUAL over 2 processes, loss 11.980645179748535, sha256(loss) 0b49db143000e7a7
+determinism v10    d 4096 N 8191 heads 4: EQUAL over 2 processes, loss 50.62779235839844, sha256(loss) 712c4d318d3383f9
+determinism v10    d 4096 N 8192 heads 4: EQUAL over 2 processes, loss 50.65209197998047, sha256(loss) ab776fac1ac68c06
+determinism v10    d 4096 N 8193 heads 4: EQUAL over 2 processes, loss 50.62602233886719, sha256(loss) 2e3b62498155f655
+determinism v10    d  768 N 8192 heads 4: EQUAL over 2 processes, loss 47.9169921875, sha256(loss) 8f15e68c16094d96
+determinism stream d 4096 N 8191 heads 1: EQUAL over 2 processes, loss 12.662152290344238, sha256(loss) 772ac7e76083b005
+determinism stream d 4096 N 8192 heads 1: EQUAL over 2 processes, loss 12.66220474243164, sha256(loss) b5443619ee5a41c6
+determinism stream d 4096 N 8193 heads 1: EQUAL over 2 processes, loss 12.668830871582031, sha256(loss) 099af61b17235ead
+determinism stream d  768 N 8192 heads 1: EQUAL over 2 processes, loss 11.980646133422852, sha256(loss) 9ed3d412b87d4559
+determinism stream d 4096 N 8191 heads 4: EQUAL over 2 processes, loss 50.627872467041016, sha256(loss) 26ebe948bd233b12
+determinism stream d 4096 N 8192 heads 4: EQUAL over 2 processes, loss 50.65211486816406, sha256(loss) 96dbacdfe30efb37
+determinism stream d 4096 N 8193 heads 4: EQUAL over 2 processes, loss 50.626007080078125, sha256(loss) 59e471af44a69302
+determinism stream d  768 N 8192 heads 4: EQUAL over 2 processes, loss 47.9169921875, sha256(loss) 8f15e68c16094d96
+bad target v10    debug  y = -1: PASS (exit 0, ValueError: targets outside [0, 131072) that are not ignore_index: [-1])
+bad target v10    debug  y = V : PASS (exit 0, ValueError: targets outside [0, 131072) that are not ignore_index: [131072])
+bad target v10    device y = -1: PASS (exit 1, For debugging consider passing CUDA_LAUNCH_BLOCKING=1)
+bad target v10    device y = V : PASS (exit 1, For debugging consider passing CUDA_LAUNCH_BLOCKING=1)
+OVERALL PASS
+
+## (3) Team 4's referee at N 8191 and 8193 (d 4096)
+Team 4's referee on Team 6's arms. V 131,072, N 8191, parameters: KASHead init scales (the referee's --init-scale); mask: none: tok_dropout 0, as Team 6's timed loop runs. Reference: KASHead in float64. Gate: TSAI's (loss 1e-4, gradients 3e-2 relative; MTP arms: each head's loss within 1e-4, the sum as information only). torch 2.14.1+cu130, triton 3.8.0; nothing timed here. A row counts only if it passes the gate and is bit-equal twice under both settings.
+
+| arm | cap | d | dtype (maths) | loss abs vs fp64 | grad rel max (params and dh) | dh rel | bit-equal twice, default | bit-equal twice, deterministic | TSAI gate | counts |
+|---|---|---|---|---|---|---|---|---|---|---|
+| kas_v10 | 15.0 | 4096 | bf16 inputs cast by the arm, fp32 accumulation | 5.5e-05 | 7.9e-03 | 7.9e-03 | Y | Y | PASS | yes |
+| kas_v10_mtp3_shared | 15.0 | 4096 | bf16 inputs cast by the arm, fp32 accumulation | per head <= 4.5e-05; sum 7.1e-06 (info) | 7.5e-03 | 7.0e-03 | Y | Y | PASS | yes |
+| kas_stream | 15.0 | 4096 | bf16 inputs cast by the arm, fp32 accumulation | 1.0e-05 | 5.1e-03 | 5.1e-03 | Y | Y | PASS | yes |
+
+Team 4's referee on Team 6's arms. V 131,072, N 8193, parameters: KASHead init scales (the referee's --init-scale); mask: none: tok_dropout 0, as Team 6's timed loop runs. Reference: KASHead in float64. Gate: TSAI's (loss 1e-4, gradients 3e-2 relative; MTP arms: each head's loss within 1e-4, the sum as information only). torch 2.14.1+cu130, triton 3.8.0; nothing timed here. A row counts only if it passes the gate and is bit-equal twice under both settings.
+
+| arm | cap | d | dtype (maths) | loss abs vs fp64 | grad rel max (params and dh) | dh rel | bit-equal twice, default | bit-equal twice, deterministic | TSAI gate | counts |
+|---|---|---|---|---|---|---|---|---|---|---|
+| kas_v10 | 15.0 | 4096 | bf16 inputs cast by the arm, fp32 accumulation | 1.3e-05 | 6.7e-03 | 6.2e-03 | Y | Y | PASS | yes |
+| kas_v10_mtp3_shared | 15.0 | 4096 | bf16 inputs cast by the arm, fp32 accumulation | per head <= 6.1e-05; sum 1.8e-04 (info) | 7.1e-03 | 6.2e-03 | Y | Y | PASS | yes |
+| kas_stream | 15.0 | 4096 | bf16 inputs cast by the arm, fp32 accumulation | 3.3e-05 | 4.9e-03 | 4.9e-03 | Y | Y | PASS | yes |

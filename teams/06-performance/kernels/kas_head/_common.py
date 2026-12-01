@@ -55,14 +55,20 @@ _CACHE_ATTR = "_kas_meta_cache"   # per-head cache, stored on the head itself: i
 def vocab_meta(head, *, block_v: int = 128, order: str = "length_bytes") -> VocabMeta:
     """Kernel-order metadata of a KASHead's byte table, built once on the CPU and cached on the head (per device,
     tile and order). The cache is an attribute of the head, not a global keyed by id(head): a freed head's id can be
-    reused by a new head, which would then get stale metadata."""
+    reused by a new head, which would then get stale metadata. An entry is rebuilt when the head's byte table
+    (lengths, indices, offsets) is replaced or written in place after it was built."""
     if order not in ORDERS:
         raise ValueError(f"order {order!r} not in {ORDERS}")
     dev = head.lengths.device
     cache = head.__dict__.setdefault(_CACHE_ATTR, {})
     key = (str(dev), block_v, order)
-    if key in cache:
-        return cache[key]
+    # F7: the entry is valid only for the byte-table tensors it was built from. Holding them keeps their storage
+    # alive (no address reuse), and _version moves on every in-place write, so a replaced or edited table rebuilds.
+    src = (head.lengths, head.indices, head.offsets)
+    stamp = tuple(t._version for t in src)
+    hit = cache.get(key)
+    if hit is not None and all(a is b for a, b in zip(hit[0], src)) and hit[1] == stamp:
+        return hit[2]
     L = head.lengths.detach().cpu().numpy().astype(np.int64)
     idx = head.indices.detach().cpu().numpy().astype(np.int64)
     off = head.offsets.detach().cpu().numpy().astype(np.int64)
@@ -92,13 +98,15 @@ def vocab_meta(head, *, block_v: int = 128, order: str = "length_bytes") -> Voca
         tile_maxlen=t(tile_maxlen, torch.int32), len_values=t(vals, torch.int64),
         len_starts=t(starts, torch.int64), len_ends=t(starts + counts, torch.int64),
         len_order=t(len_order, torch.int64), block_v=block_v, order=order)
-    cache[key] = meta
+    cache[key] = (src, stamp, meta)
     return meta
 
 
 def segment_dbeta(meta: VocabMeta, dw: torch.Tensor, n_beta: int) -> torch.Tensor:
     """dbeta[L] = sum_{rows of length L} dL/dw_v / sqrt(L), in float64 by prefix sums (fixed order, no atomics)."""
-    contrib = (dw.double() * meta.rsqrt.double())[meta.len_order]
+    # 1/sqrt(L) as the forward used it: fp32 on the bf16 / fp32 paths, exact on the fp64 path (v10._forward)
+    rs = meta.lengths.double().rsqrt() if dw.dtype == torch.float64 else meta.rsqrt.double()
+    contrib = (dw.double() * rs)[meta.len_order]
     cs = torch.cat([contrib.new_zeros(1), contrib.cumsum(0)])
     out = torch.zeros(n_beta, dtype=torch.float64, device=dw.device)
     out[meta.len_values] = cs[meta.len_ends] - cs[meta.len_starts]

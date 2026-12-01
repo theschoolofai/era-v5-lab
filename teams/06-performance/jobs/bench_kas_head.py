@@ -95,13 +95,6 @@ except ImportError:
 
 HEAD_PARAMS = ("W_out", "beta", "unigram", "tok_u", "tok_c")
 IGNORE_INDEX = -100
-# TSAI's posted numbers (their GPU), for the ratio column only. (d768 ms, d4096 ms, d4096 peak GiB)
-TSAI = {
-    "gather": (628, 683, 1.84),
-    "fold_cached": (144, 552, 10.1),
-    "dense_cached": (126, 458, 5.9),
-    "tsai_fused_bf16": (79, 100, 1.43),
-}
 
 
 # ------------------------------------------------------------------------------ setup
@@ -586,31 +579,27 @@ def markdown(rows, e, args):
     out = [f"GPU {e['gpu']}, torch {e['torch']}, triton {e['triton']}, CUDA {e['cuda']}, commit {e['git_sha'][:8]}"
            f"{' (dirty)' if e['git_dirty'] else ''}. N {args.tokens}, V 131,072, median of {args.iters}, "
            f"{args.runs} runs. Gates: CE diff <= 1e-4, grad rel <= 3e-2.", "",
-           "| impl | dtype | cap | d | run | fwd ms | bwd ms | fwd+bwd ms | x dense | TSAI x dense | peak GiB "
+           "| impl | dtype | cap | d | run | fwd ms | bwd ms | fwd+bwd ms | x dense | peak GiB "
            "| extra GiB | max CE diff | per-head CE diff | grad rel | dh rel | grad cov | det | mtp_table_share "
            "| fold builds |",
-           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         if "error" in r:
             out.append(f"| {r['arm']} | {arm_dtype(r['arm'])} | {r.get('softcap') or '-'} | {r['d']} | {r['run']} "
-                       f"| error: {r['error'][:80]} |||||||||||||||")
+                       f"| error: {r['error'][:80]} ||||||||||||||")
             continue
         fk = (r["d"], r["arm"] in MTP_ARMS)
         ratio = r["ms"] / floor[fk] if fk in floor else None
-        # TSAI's ratios are single-head: no TSAI x dense on the 4-head MTP rows
-        t = None if r["arm"] in MTP_ARMS else TSAI.get("tsai_fused_bf16" if r["arm"].startswith("kas_") else r["arm"])
-        td = TSAI["dense_cached"][0 if r["d"] == 768 else 1] if r["d"] in (768, 4096) else None
-        tr = (t[0 if r["d"] == 768 else 1] / td) if (t and td) else None
         heads = " / ".join(f"{x:.1e}" for x in r["head_ce_diff"]) if r.get("head_ce_diff") else "-"
         cov = ("Y" if r["grad_cov"] else "N: " + ",".join(r["grad_cov_missing"])) if "grad_cov" in r else "-"
         out.append(f"| {r['arm']} | {arm_dtype(r['arm'])} | {r.get('softcap') or '-'} | {r['d']} | {r['run']} "
                    f"| {r['fwd_ms']:.1f} | {r['bwd_ms']:.1f} | {r['ms']:.1f} "
-                   f"| {fmt(ratio, '.3f')} | {fmt(tr, '.3f')} | {r['peak_GiB']:.2f} | {r['extra_GiB']:.2f} "
+                   f"| {fmt(ratio, '.3f')} | {r['peak_GiB']:.2f} | {r['extra_GiB']:.2f} "
                    f"| {fmt(r.get('ce_diff'), '.1e')} | {heads} | {fmt(r.get('grad_rel'), '.1e')} "
                    f"| {fmt(r.get('dh_rel'), '.1e')} | {cov} | {'Y' if r.get('det') else 'N' if 'det' in r else '-'} "
                    f"| {MTP_SHARE.get(r['arm'], '-')} | {r.get('fold_builds', '-')} |")
-    out += ["", "TSAI target (their GPU): fused bf16 = 0.627x dense at d 768 (79/126), 0.218x at d 4096 (100/458), "
-            "peak 1.43 GiB at d 4096. Beat these ratios."]
+    out += ["", "x dense is against dense_cached in this run on this GPU. No ratio from another GPU is shown: TSAI "
+            "times its own fused kernel beside these arms on one GPU."]
     if any(r["arm"] in MTP_ARMS for r in rows):
         out += ["", f"MTP arms: main + {MTP_DEPTHS} MTP heads, loss = sum of the 4 mean CEs; their x dense is against "
                 "dense_mtp3 and their CE diff / grad rel against the fp32 gather head over the same 4 (h, y) pairs. "
