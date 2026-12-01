@@ -1,7 +1,7 @@
 # Monitoring guide (`metrics/`): how to read what the cluster reports, and what to do about it
 
 For **Team 08 (Monitoring)** and **whoever is on call**. Decision record: [ADR 0004](../adr/0004-cost-model-and-alerting.md).
-All 74 metrics: [metrics_catalog.md](../support/docs/metrics_catalog.md). Every code and cause on one page:
+All 75 metrics: [metrics_catalog.md](../support/docs/metrics_catalog.md). Every code and cause on one page:
 [codes_and_actions.md](../support/docs/codes_and_actions.md).
 
 > **In one paragraph.** Everything the cluster says (an exit code, a held job, a drained node, an alert)
@@ -21,7 +21,7 @@ Plain-words overview and the reasons behind each choice: [team briefing §3.5](.
 1. every part writes events      common/events.py emit(): one JSON line per event (UTC time, host, run, job)
                                  into /var/log/v5/events on its node; Team 08's agent ships them to the shared store
                                  (checkpoint.*, restore.*, job.*, health.*, node.*, train.*, cost.*)
-2. live: metrics/watch.py        every 30 s: read the events → compute the 74 metrics in metrics/catalog.yaml →
+2. live: metrics/watch.py        every 30 s: read the events → compute the 75 metrics in metrics/catalog.yaml →
    (v5-watch.service)            compare with LOW / MEDIUM / HIGH thresholds → a new or worse level writes
                                  alert.fired and posts to V5_ALERT_WEBHOOK (the pager / chat)
 3. people: metrics/explain.py    any code, cause, alert id or Slurm reason → what happened · already done · what
@@ -76,6 +76,7 @@ python metrics/explain.py 78          # or 137, loss_spike, CK-05, v5:xid, JobHe
 | **Slurm job Comment** | plain-words status of each job (`V5 HELD (78): loss spike at step 5880 …`) | `squeue -o "%.10i %.12T %.20r %k"` or `scontrol show job <id>` |
 | **Job log banner** | the same, longer: what happened / already done / what you do / detail | end of `/var/log/v5/logs/<job>-<id>.out` |
 | **Health report** | one JSON per check run, `verdict` + `drain_reason` | the `health.report` event; `/var/log/slurm/health-last.json` on the node |
+| **Sampler heartbeat** (`<events dir>/sysmon-<run>-<node>.alive`) | the time of the system sampler's last sample on a node (`metrics/sysmon.py`, every 10 s) | read by `watch.py` and `evaluate.py` for H-25; ships with the events folder; not an event line, so Team 08's `run_events` gets no row per sample |
 
 ### Event format
 
@@ -209,6 +210,28 @@ main run is not waiting for you unless Q-01 also fires.
 `0` pass, `3` warn, `4` fail. In prolog mode a warn also exits 0 (otherwise Slurm would drain healthy
 nodes). The JSON report says which check; `explain.py <check name>` says what to do.
 
+### 4.5 "[MEDIUM] H-25 Sampler silent"
+
+The system sampler (`metrics/sysmon.py`) on a node has written no sample for 3 × its interval (30 s at the usual 10 s)
+while a job is running. Training is not affected; the dashboard is blind on that node (a hot GPU or a filling disk would
+not show). The alert names the node, as `node-<index>`, and how many intervals it has been silent.
+
+| You see | It means | You do |
+|---|---|---|
+| H-25 names `node-1` at 7 × interval | its sampler died or hangs | on that node, check `pgrep -af sysmon.py`; restart it. It only appends to its own files and never touches the trainer |
+| H-25 on every node at once | the events folder `watch.py` reads stopped updating (the log agent / `s3 sync`), not the samplers | check the shipping; if it lags by design, start `watch.py` with `--beat-grace-s <that delay>` |
+| the alert comes again after you fixed it | it is a new episode (an alert fires again after the metric was back to normal, or when another node joins) | repeat the first row |
+
+Rules that keep it from crying wolf:
+- It is judged only while a job is running (the latest `job.started` or `train.started` has no later `job.ended`,
+  `train.exit`, `supervisor.done` or `supervisor.stopped`), so a finished run, and the gap between two attempts, are never
+  "silent".
+- A node is judged only if its sampler wrote a heartbeat in the current attempt. A sampler that was never started is a launch
+  problem and does not raise H-25 (nor does a run without a sampler).
+- The age is taken on the copy of the folder `watch.py` reads. An `s3 sync` copy that lags by more than the 30 s would look
+  silent: keep the sync short, or pass `--beat-grace-s`.
+- MEDIUM only (same working day): a dead sampler costs visibility, not GPU money, so it does not page at night.
+
 ---
 
 ## 5. Every HIGH alert and its first action
@@ -338,6 +361,7 @@ them to `s3://<bucket>/events/`; `watch.py` reads a folder, so on cloud nodes po
 ```bash
 python metrics/watch.py --events /s3/events --run v5main --nodes 2 --interval-s 1800 --every 30
 python metrics/evaluate.py --events /s3/events --out /s3/report --run v5main --nodes 2 --interval-s 1800
+# H-25 needs the heartbeat files in the same folder; both commands also take --beat-grace-s <seconds> for a lagging copy
 python metrics/evaluate.py --render-md ../support/docs/metrics_catalog.md   # after editing catalog.yaml
 python metrics/explain.py --all ../support/docs/codes_and_actions.md        # after editing common/reasons.py
 ```

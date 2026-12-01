@@ -5,6 +5,9 @@ cluster. Every N seconds it recomputes the metrics from the events; when a metri
 writes an `alert.fired` event, and, if V5_ALERT_WEBHOOK is set (Team 08's pager or a Slack/Discord webhook),
 posts the alert there. HIGH alerts page someone; MEDIUM and LOW only go to the channel.
 
+It also reads the sampler heartbeat files in the events folder (`common/sampler_beat.py`) and raises H-25 when a node's
+system sampler has been silent for 3 x its interval while a job runs.
+
     python metrics/watch.py --events /s3/events --run v5main --nodes 2 --interval-s 1800 --every 30
 """
 import argparse
@@ -19,13 +22,20 @@ import yaml
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 from common.events import emit, read_all  # noqa: E402
+from common.sampler_beat import read_beats  # noqa: E402
 from metrics.evaluate import CATALOG, ORDER, Run, compute, severity  # noqa: E402
+
+# Metrics that recover by themselves (a sampler is restarted). An alert fires once per new severity, as for every metric, and
+# for these also again after the metric was back to normal, or when another node joins the silent ones.
+REARM = {"H-25"}
 
 
 def message(alert) -> str:
     """The page a person reads: what, why it matters, what to do, how fast, and where to read more."""
+    nodes = alert.get("nodes")
     return (f"[{alert['severity'].upper()}] {alert['id']} {alert['name']}: {alert['value']} {alert['unit']}\n"
-            f"Why it matters: {alert['why']}\n"
+            + (("Nodes: " + ", ".join(f"{n} ({r} x interval)" for n, r in nodes.items()) + "\n") if nodes else "")
+            + f"Why it matters: {alert['why']}\n"
             f"What to do: {alert['action']}\n"
             f"Respond: {alert['respond']} ({alert['who']}). More: {alert['explain']}")
 
@@ -42,6 +52,35 @@ def post(url, alert):
         return False
 
 
+def round_alerts(cat, m, detail, interval_cost, state, known) -> list:
+    """The alerts to raise this round. `state`: metric id -> highest severity already raised. `known`: metric id -> nodes
+    already named (only REARM metrics). Both are updated here."""
+    out = []
+    for x in cat["metrics"]:
+        mid, v = x["id"], m.get(x["id"])
+        scale = interval_cost if x.get("scale") == "interval_cost" else 1.0
+        sev = severity(x, v, scale)
+        nodes = {}
+        if mid == "H-25" and sev:                      # name the silent nodes, not only the worst ratio
+            nodes = {n: round(r, 1) for n, r in sorted(detail.get("sampler_staleness", {}).items()) if severity(x, r)}
+        if mid in REARM and sev is None:               # back to normal: the next episode is a new alert
+            state.pop(mid, None)
+            known.pop(mid, None)
+        joined = bool(set(nodes) - known.get(mid, set())) if mid in REARM else False
+        if sev and (ORDER[sev] > ORDER[state.get(mid)] or joined):
+            state[mid] = sev
+            if mid in REARM:
+                known[mid] = known.get(mid, set()) | set(nodes)
+            alert = {"id": mid, "severity": sev, "name": x["name"], "value": round(v, 4),
+                     "unit": x["unit"], "area": x["area"], "why": x["why"], "action": x["action"],
+                     "respond": cat["severity"][sev]["response"], "who": cat["severity"][sev]["who"],
+                     "explain": f"python metrics/explain.py {mid}"}
+            if nodes:
+                alert["nodes"] = nodes
+            out.append(alert)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--events", required=True)
@@ -49,30 +88,24 @@ def main():
     ap.add_argument("--nodes", type=int, default=2)
     ap.add_argument("--interval-s", type=float, default=1800)
     ap.add_argument("--every", type=float, default=30)
+    ap.add_argument("--beat-grace-s", type=float, default=0.0,
+                    help="known delay of the events folder (an s3 sync copy), taken off the sampler heartbeat age for H-25")
     ap.add_argument("--sim", action="store_true")
     ap.add_argument("--once", action="store_true")
     a = ap.parse_args()
     cat = yaml.safe_load(open(CATALOG))
     interval_cost = a.nodes * a.interval_s / 3600     # node-hours in one checkpoint interval
     hook = os.environ.get("V5_ALERT_WEBHOOK")
-    state = {}          # metric id -> highest severity already raised
+    state, known = {}, {}   # metric id -> highest severity already raised; metric id -> nodes already named
     while True:
         ev = read_all(a.events)
         if ev:
-            m, _ = compute(Run(ev, a.run, a.interval_s), a.nodes, a.sim)
-            for x in cat["metrics"]:
-                v = m.get(x["id"])
-                scale = interval_cost if x.get("scale") == "interval_cost" else 1.0
-                sev = severity(x, v, scale)
-                if sev and ORDER[sev] > ORDER[state.get(x["id"])]:
-                    state[x["id"]] = sev
-                    alert = {"id": x["id"], "severity": sev, "name": x["name"], "value": round(v, 4),
-                             "unit": x["unit"], "area": x["area"], "why": x["why"], "action": x["action"],
-                             "respond": cat["severity"][sev]["response"], "who": cat["severity"][sev]["who"],
-                             "explain": f"python metrics/explain.py {x['id']}"}
-                    delivered = post(hook, alert) if hook else None
-                    emit("alert.fired", **alert, page=sev == "high", delivered=delivered)
-                    print(json.dumps(alert), flush=True)
+            m, detail = compute(Run(ev, a.run, a.interval_s), a.nodes, a.sim, beats=read_beats(a.events),
+                                now=time.time(), beat_grace_s=a.beat_grace_s)
+            for alert in round_alerts(cat, m, detail, interval_cost, state, known):
+                delivered = post(hook, alert) if hook else None
+                emit("alert.fired", **alert, page=alert["severity"] == "high", delivered=delivered)
+                print(json.dumps(alert), flush=True)
         if a.once:
             return 0
         time.sleep(a.every)

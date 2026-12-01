@@ -59,7 +59,7 @@ Generated from `metrics/catalog.yaml` by `python metrics/evaluate.py --render-md
 | Q-20 | MTTR (fault to first productive step) | s | above | 900 | 1800 | 3600 | Mean time the whole cluster is down per incident. | Break it down: detection, reschedule, restore (report shows each). | yes |
 | Q-21 | Human interventions | count/week | above | 1 | 3 | — | Every manual step is a delay at 4 a.m. and a chance of mistakes. Llama 3: 3 of 466. | Automate the step that needed a person. | yes |
 
-## Health (24 metrics)
+## Health (25 metrics)
 
 | ID | Metric | Unit | Alert when | LOW | MEDIUM | HIGH | Why it matters (simple words) | Action | Sim |
 |---|---|---|---|---|---|---|---|---|---|
@@ -87,6 +87,7 @@ Generated from `metrics/catalog.yaml` by `python metrics/evaluate.py --render-md
 | H-22 | DCGM diag failure | count | above | — | — | 1 | NVIDIA's own test says the GPU is faulty. | Drain; replace the instance. | no |
 | H-24 | Loss-spike guard trips | count | above | — | — | 1 | The loss jumped far above its recent median for several steps without a NaN: the model is diverging. The run is held, nothing bad was saved. | Look at the batches before the spike; rollback: --from-step <last good> --skip N --branch <new>. | yes |
 | H-23 | Host memory available for staging | ratio of need | below | 2.0 | 1.2 | 1.0 | Async staging needs pinned host RAM; without it saves fail or the node swaps. | Find the memory leak (data loader workers); restart at next checkpoint. | no |
+| H-25 | Sampler silent (no system sample for 3 x its interval) | x interval | above | — | 3 | — | The system feed (GPU, CPU, disk, network, every 10 s) has stopped on a node, so the dashboard is blind there: a hot GPU or a filling disk would not show. Training itself is not affected. | On the named node, check that metrics/sysmon.py is running and restart it (it only appends to its own files and never touches the trainer). If it runs but the dashboard is empty, check the file watcher. | no |
 
 ## Cost (9 metrics)
 

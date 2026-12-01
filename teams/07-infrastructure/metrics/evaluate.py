@@ -19,6 +19,7 @@ import yaml
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 from common.events import parse_time, read_all  # noqa: E402
+from common.sampler_beat import read_beats  # noqa: E402
 
 CATALOG = os.path.join(HERE, "catalog.yaml")
 ORDER = {"high": 3, "medium": 2, "low": 1, None: 0}
@@ -112,7 +113,36 @@ class Run:
         return out
 
 
-def compute(run: Run, nodes: int, sim: bool, price_node_h: float = None):
+START_EVENTS = ("job.started", "train.started")
+END_EVENTS = ("job.ended", "train.exit", "supervisor.done", "supervisor.stopped")
+
+
+def sampler_staleness(run: Run, beats: list, now: float, grace_s: float = 0.0) -> dict:
+    """{node_id: seconds since its last system sample / its own interval}, for the nodes H-25 can judge.
+
+    A node is judged only when (a) a job of this run is running now (the latest start has no later end, so a finished run
+    or the gap between two attempts is never "silent"), and (b) its sampler wrote a heartbeat in the current attempt (a
+    heartbeat from before the latest start belongs to the old process). A node that never showed a heartbeat is not
+    judged: a sampler that was never started is a launch problem, not a dead sampler. `grace_s` is the known shipping
+    delay of the folder being read (an `s3 sync` copy lags the node), subtracted from the age.
+    """
+    starts = [e["t"] for e in run.ev if e["event"] in START_EVENTS]
+    if not starts:
+        return {}
+    since = max(starts)
+    if any(e["t"] > since for e in run.ev if e["event"] in END_EVENTS):
+        return {}
+    out = {}
+    for b in beats:
+        if b.get("run_id") != run.run or b["t"] < since:
+            continue
+        age = max(0.0, now - b["t"] - grace_s)               # a clock a little ahead of ours is not a negative age
+        out[b.get("node_id", "?")] = age / b["interval_s"]   # one file per run and node, so one value per node
+    return out
+
+
+def compute(run: Run, nodes: int, sim: bool, price_node_h: float = None, beats: list = None, now: float = None,
+            beat_grace_s: float = 0.0):
     """Waste and risk are counted in node-hours (time on the GPU nodes); a cost column is added only when a price
     is given at run time (the repo holds no price)."""
     m, detail = {}, {}
@@ -258,6 +288,12 @@ def compute(run: Run, nodes: int, sim: bool, price_node_h: float = None):
     m["H-17"] = max(pro) if pro else None
     m["H-18"] = sum(1 for e in hr if e.get("skipped_required"))
     m["H-21"] = len([e for e in run.all if e["event"] == "node.spot_notice"])
+    # H-25 needs the sampler's heartbeat files (common/sampler_beat.py). Without them (a run that has no sampler, or a caller that
+    # passes no beats) it is simply not computed, never a false alert.
+    stale = sampler_staleness(run, beats or [], now if now is not None else (run.all[-1]["t"] if run.all else 0.0),
+                              beat_grace_s)
+    m["H-25"] = max(stale.values()) if stale else None
+    detail["sampler_staleness"] = stale
     detail["incidents"] = incs
     by_kind = {}
     for i in incs:
@@ -300,6 +336,8 @@ def main():
     ap.add_argument("--prices", default=os.path.join(HERE, "prices.yaml"), help="cost inputs (no price values)")
     ap.add_argument("--price-per-node-h", type=float, default=os.environ.get("V5_PRICE_PER_NODE_H"),
                     help="optional: price of one node-hour, adds a cost column; never stored in the repo")
+    ap.add_argument("--beat-grace-s", type=float, default=0.0,
+                    help="known delay of the events folder being read (an s3 sync copy), taken off the heartbeat age for H-25")
     ap.add_argument("--sim", action="store_true", help="mark alerts caused by injected drills as expected")
     ap.add_argument("--render-md", help="write the catalog as a Markdown table and exit")
     a = ap.parse_args()
@@ -311,7 +349,8 @@ def main():
     p = yaml.safe_load(open(a.prices))
     price = float(a.price_per_node_h) if a.price_per_node_h else p.get("price_per_node_h")
     run = Run(read_all(a.events), a.run, a.interval_s)
-    m, detail = compute(run, a.nodes, a.sim, price)
+    last = max((e["t"] for e in run.all), default=0.0)       # a finished run is judged at its last event, so it is never "silent"
+    m, detail = compute(run, a.nodes, a.sim, price, beats=read_beats(a.events), now=last, beat_grace_s=a.beat_grace_s)
     interval_cost = a.nodes * a.interval_s / 3600          # node-hours in one checkpoint interval
 
     alerts, metrics_out = [], {}
