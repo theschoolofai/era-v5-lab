@@ -1,10 +1,10 @@
 # How a fingerprint set hides a leak, and what it looks like when it does
 
 Team 09, **design task 5 (leaks)** — `tanmays369`, written 28 Nov 2026, updated **29 Nov 2026** against v3.
-Repo state: written against `main`; v3 is **proposed in #909, not adopted**.
+Repo state: written against `main`; **v3 merged on 1 Dec** in #909 (`b9419514`) and is the current set, `set_sha256 db85c9a0`. The "proposed, not adopted" wording below is kept where it records what was true on 29 Nov.
 
 > **This document changed shape between 28 and 29 Nov.** The 28 Nov version was a coverage audit that found
-> **19 of 20 reported benchmarks had no fingerprint**. That gap is **proposed closed by v3 in #909, not adopted** — every
+> **19 of 20 reported benchmarks had no fingerprint**. That gap is **closed by v3**, which merged on 1 Dec in #909: every
 > benchmark in `known_failures.md` is either fingerprinted (`active`) or recorded as `skip` with a reason. So this
 > document is no longer a list of what is missing — it is the **mechanism** write-up, which is what design task 5
 > actually asks for: *"say how a new unit list could hide a leak."*
@@ -39,10 +39,14 @@ set does **not** contain, so the blind spot is in the report rather than inferre
 Not argued. Same checker, same settings, same 400 real rows (200 `openai/gsm8k` main/train, 200
 `EleutherAI/hendrycks_math` algebra/train), run once per set:
 
-| | v2 (`2826a3b8…`) | v3 (`3f14c40a…`) |
+| | v2 (`2826a3b8…`) | v3 (`3f14c40a…`, 32 sets) |
 |---|---:|---:|
 | Flagged | **5 (1.25 %)** | **31 (7.75 %)** |
 | By benchmark | `gsm8k` 1, `mmlu` 4 | `math` **26**, `mmlu_pro` 3, `gsm8k` 1, `mmlu` 4 |
+
+*This section was measured on 29 Nov against the 32-set `3f14c40a`. v3 shipped as **35 sets, `db85c9a0`**, so the
+counts here are a lower bound: the three sets added later can only find more, not fewer. The 29 Nov figures are kept
+as measured rather than recomputed.*
 
 *Sample: the 400 rows of §2 — 200 `openai/gsm8k` (main/train) and 200 `EleutherAI/hendrycks_math` (algebra/train).
 The 3 `mmlu_pro` hits here are in **that sample**, on those 400 rows.*
@@ -109,7 +113,7 @@ mini-benchmark and the peer table, where a contaminated score would be read as a
 `humaneval_plus`, `indicgenbench`, `mbpp`, `mbpp_plus`, `musr`, `osworld`, `ruler`, `tau2_bench`,
 `truthfulqa`, `webarena`, `workarena`.
 
-## 5. What the refresh proposes (28 Nov plan, in review)
+## 5. What the refresh proposed (28 Nov plan, merged 1 Dec)
 
 Priority is (a) how much it is scored, (b) how public the items are, (c) how easy the reader is.
 
@@ -171,12 +175,12 @@ a gap.**
 
 ## 7. Status
 
-Everything this document planned is **written and proposed in #909, not adopted.**
+Everything this document planned is **written and merged in #909**.
 
 | Item | Status | Evidence |
 |---|---|---|
 | The coverage audit (the worked example in §4) | ✅ done | became the 12-item `known_failures.md` list |
-| F2 refresh, all 12 sets | 🟡 **proposed in #909, in review** | v3: **32 sets**, `set_sha256 3f14c40a…`, 159,594 items, 12,364,348 hashes, 205 MB — in #909, not adopted |
+| F2 refresh, all 12 sets | ✅ **merged in #909, 1 Dec** | v3: **35 sets**, `set_sha256 db85c9a0`, 195,406 items, 12,807,619 item n-grams, 223 MB. The 32-set and `3f14c40a` figures elsewhere in this file are the 29 Nov values, before the last three sets were added |
 | The leak mechanism write-up (§1, §6) | ✅ done | this file |
 | Measured proof that the mechanism fires (§2) | ✅ done 29 Nov | 1.25 % → 7.75 % on 400 real math rows |
 | Scoping the consumer rerun | ✅ done 29 Nov | `g10_sft_v3_delta.md` |
