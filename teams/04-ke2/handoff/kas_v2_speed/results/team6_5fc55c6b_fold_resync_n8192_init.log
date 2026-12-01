@@ -1,0 +1,16 @@
+d=768 reference float64 (softcap None): loss 11.955304613397 (4.0 s)
+d=768 MTP reference float64 (softcap None): loss 47.843672288671
+d=4096 reference float64 (softcap None): loss 12.712566398938 (5.0 s)
+d=4096 MTP reference float64 (softcap None): loss 50.779032079720
+Team 6's arms through Team 4's referee: V 131072, N 8192, d [768, 4096], parameters: KASHead init scales (the referee's --init-scale), torch 2.14.1+cu130, triton 3.8.0
+arm                   cap   d     class loss abs vs fp64 (MTP: per head)        grad rel   dh rel     bit-eq   bit-eq   TSAI gate
+                                                                                (max)                 default  determ.  
+fold_chunked          -     768   fp32  4.9e-07                                 2.57e-06   2.57e-06   Y        Y        PASS fp32-class PASS; counts: yes
+fold_mtp3_shared      -     768   bf16  per head <= 8.5e-06; sum 1.4e-06 (info) 1.19e-02   1.19e-02   Y        Y        PASS; counts: yes
+fold_cached           -     768   bf16  3.3e-06                                 1.19e-02   1.19e-02   Y        Y        PASS; counts: yes
+fold_chunked          -     4096  fp32  2.3e-08                                 6.41e-06   6.41e-06   Y        Y        PASS fp32-class PASS; counts: yes
+fold_mtp3_shared      -     4096  bf16  per head <= 4.0e-05; sum 5.9e-05 (info) 1.52e-02   1.45e-02   Y        Y        PASS; counts: yes
+fold_cached           -     4096  bf16  2.7e-05                                 1.45e-02   1.45e-02   Y        Y        PASS; counts: yes
+R1 d768_capNone: chunked vs one-piece float64 reference at N 256: loss 1.8e-15, gradients 2.9e-15 PASS
+R1 d4096_capNone: chunked vs one-piece float64 reference at N 256: loss 1.8e-15, gradients 2.7e-15 PASS
+OVERALL PASS for the arms that ran (104.8 s)

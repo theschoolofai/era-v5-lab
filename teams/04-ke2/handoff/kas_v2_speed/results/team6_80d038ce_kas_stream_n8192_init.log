@@ -1,0 +1,11 @@
+d=768 reference float64 (softcap 15.0): loss 11.954665901509 (4.3 s)
+d=4096 reference float64 (softcap 15.0): loss 12.688608069684 (5.1 s)
+Team 6's arms through Team 4's referee: V 131072, N 8192, d [768, 4096], parameters: KASHead init scales (the referee's --init-scale), torch 2.14.1+cu130, triton 3.8.0
+arm                   cap   d     class loss abs vs fp64 (MTP: per head)        grad rel   dh rel     bit-eq   bit-eq   TSAI gate
+                                                                                (max)                 default  determ.  
+kas_stream            15.0  768   bf16  3.6e-06                                 2.28e-02   5.44e-03   Y        Y        PASS; counts: yes
+kas_stream            15.0  4096  bf16  2.7e-05                                 5.20e-03   5.20e-03   Y        Y        PASS; counts: yes
+R1 d768_cap15.0: chunked vs one-piece float64 reference at N 256: loss 1.8e-15, gradients 3.1e-15 PASS
+R1 d4096_cap15.0: chunked vs one-piece float64 reference at N 256: loss 0.0e+00, gradients 2.7e-15 PASS
+note: Team 6's kas_v2.py is not the file Team 4's checks pin (the keep argument, #1123)
+OVERALL PASS for the arms that ran (23.3 s)

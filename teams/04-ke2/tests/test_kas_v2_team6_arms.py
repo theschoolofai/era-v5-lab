@@ -112,6 +112,7 @@ def test_vendored_bench_is_team6_file_and_loads_from_main(arms):
     assert {"gather", "fold_cached", "fold_liger", "fold_cce", "dense_cached", "gather_cap"} <= set(bench.ARMS)
     assert arms.arm_math("gather", True) == "fp32 throughout"
     assert arms.arm_math("fold_cached", True).startswith("bf16 matmuls (autocast)")
+    assert arms.arm_math("fold_chunked", False) == "fp32 throughout"  # Team 6 runs it with h.float(), autocast off
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="no CUDA device")
@@ -136,3 +137,18 @@ def test_liger_fp32_grad_patch_finds_its_two_lines():
     patched = src.replace(mod.OLD_ALLOC, mod.NEW_ALLOC).replace(mod.OLD_ADD, mod.NEW_ADD)
     compile(patched, "triton_liger_fp32_grad.py", "exec")
     assert "zeros_like(weight, dtype=torch.float32)" in patched and "out_dtype=torch.float32" in patched
+
+
+def test_mtp_loss_gate_is_per_head_and_the_sum_is_information(arms):
+    """TSAI's ruling (1 Dec): each of the 4 heads within 1e-4 decides; the sum is reported and never fails an arm."""
+    ref = [3.0, 3.1, 3.2, 3.3]
+    heads = [ref[0] + 4e-5, ref[1] + 3e-5, ref[2] + 3e-5, ref[3] + 2.8e-5]  # each head within 1e-4 ...
+    g = arms.loss_gate(sum(heads), sum(ref), heads, ref, mtp=True)
+    assert g["loss_sum_abs_vs_fp64_info"] > 1e-4  # ... while the sum is 1.28e-4, as in Team 6's kas_v10_mtp3_shared
+    assert g["loss_gate"] == "per head" and g["loss_gate_pass"] and len(g["head_loss_abs_vs_fp64"]) == 4
+    worse = [*heads[:2], ref[2] + 1.2e-4, ref[3] - 1.1e-4]  # one head over 1e-4; the sum hides it (opposite signs)
+    g = arms.loss_gate(sum(worse), sum(ref), worse, ref, mtp=True)
+    assert g["loss_sum_abs_vs_fp64_info"] < 1e-4 and not g["loss_gate_pass"]
+    g = arms.loss_gate(sum(heads), sum(ref), None, ref, mtp=True)  # a bench that does not record each head's loss
+    assert not g["loss_gate_pass"] and g["loss_gate"].startswith("per head: not available")
+    assert arms.loss_gate(3.0 + 5e-5, 3.0)["loss_gate_pass"] and not arms.loss_gate(3.0 + 2e-4, 3.0)["loss_gate_pass"]
