@@ -5,7 +5,8 @@ and 2. Team 6's stack (#967) refuses a fused loss for `kas_v2`, because the fuse
 Team 6's profile in #967 (marked not final) shows the KAS head is memory-bound. This folder folds the KAS head into a
 `[V, d]` weight and a `[V]` bias once per forward, so a fused loss can run on it.
 
-**Step 1, the fold is exact: PASS on CPU and CUDA.** Step 2, timing in Team 6's runner, is next (see "Next").
+**Step 1, the fold is exact: PASS on CPU and CUDA.** Step 2, the timing, was measured by Team 6 in #1123 (bring-up
+numbers, see "Step 2"): fold + fused CE gives 1.21x the scored tokens/s at batch 2 and 1.12x at batch 1.
 
 ## The fold
 
@@ -117,20 +118,41 @@ with head.shared_fold() as (W, b):             # one fold and one mask for the w
     loss = loss + 0.3 * linear_cross_entropy_fused(x_mtp, W, y_mtp, bias=b, chunks=ce_chunks, ignore_index=-100)
 ```
 
-`GPT._head_ce` in `models/gpt.py` sends every `kas_v2` head to the chunked loss (line 476). `models/config.py` allows
-only the torch and chunked losses for `kas_v2`, because "the fused losses read head.weight". A folded head needs those
-two places changed. Where the same head
-serves NTP and MTP (#995), reusing one `W, b` for both gives NTP and MTP one mask as well.
+Team 6 wired it in #1123:
+- `models/config.py` now allows `ce_impl: fused` for `kas_v2`, and `models/gpt.py` and `models/v4_kas.py` then fold the
+  head once per forward and share the fold, and so one mask, between NTP and MTP.
+- The fold comes from `models/kas_fold.py`, a byte-identical copy of this folder's `kas_fold.py` at `9a3cfbab` (#1069).
+  Team 6's `correctness/test_kas_fold.py` checks the copy.
+- The copy predates `shared_fold()` (#1130); a resync picks it up.
 
-## Next: step 2, timing
+## Step 2: timing (Team 6, #1123)
 
-Per design task 5 and the brief's run rules:
-- fused vs chunked loss at batch 1 and 2, with 2 seeds, changing one thing at a time;
-- scored tokens/s (#888's headline) and peak memory;
-- the fold step's own time and memory, as Sunil asked;
-- the head's share of the step.
+Team 6 measured step 2 in its own runner, on the 1(b) pin: `teams/06-performance/results/v4_1c/README.md` (#1123,
+merged 1 Dec 2026). That README labels them bring-up numbers:
+- reduced shape (hidden 1024, 8 layers), a synthetic batch repeated every step, one 16 GB card, 2 seeds;
+- the official numbers need TSAI's production shape and a lab GPU.
 
-Team 6 runs these in its runner. Team 4 does not quote its own GPU timings.
+Each arm changes one thing from the one before, and every arm runs the head and the loss in fp32:
+- A: the pin, 16 masks per step.
+- A1: one mask per step.
+- B: the fold plus the chunked CE.
+- C: the fold plus the fused CE.
+
+| Mean of the 2 seeds | Batch 2 | Batch 1 |
+|---|---|---|
+| Scored tokens/s vs the pin: A1 / B / C | 0.99x / 1.06x / **1.21x** | 1.00x / 1.01x / **1.12x** |
+| Head's share of the step: A, then C | 0.79, then 0.74 | 0.78, then 0.75 |
+| Peak memory: A, then C | 6.75, then 8.02 GiB | 4.84, then 6.48 GiB |
+
+- **Only the fused CE gives a real speed-up.** The fold alone (B) gives 1.06x and 1.01x, and one mask instead of 16
+  (A1) gives none.
+- **The fold itself** takes 7.6 ms of the step's forward, and 28.8 ms forward + backward when timed alone.
+- **The extra memory**, +1.27 GiB at batch 2 and +1.64 GiB at batch 1, is `W_fold`, its gradient and the CE's
+  cached-gradient buffer. This is TSAI's open memory item.
+- **The head is still 74-79% of the step** in every arm.
+
+These are Team 6's numbers, quoted from their README. Team 4 times nothing. The head-alone speed task that followed
+(TSAI, 30 Nov and 1 Dec) is in `../kas_v2_speed/`.
 
 ## Scope
 
