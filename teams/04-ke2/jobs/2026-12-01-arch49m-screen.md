@@ -21,13 +21,15 @@ Inputs:          p1536 tokenizer (sha256 e6b93a93...); byte table teams/04-ke2/r
                  training text: Team 3's public stand-in (build_public_sample.py via #1098's public_text.py, 200 MB,
                  29,382 docs, sha256 557d6a1f988c038fa7bd572dec1048402b8b7c369e1f8dec1321cd5287813c81, 0 heldout_v1
                  matches), the text TSAI confirmed for #1098's screen; held-out: heldout_v1 (1,059 docs).
-Hardware:        Kaggle, 2 x T4 (16 GB), one run per GPU, fp32 (no bf16 on a T4)
+Hardware:        two Kaggle sessions, 2 x T4 (16 GB) each, one run per GPU, fp32 (no bf16 on a T4)
 Steps:           3,663 per run (8 x 1,024 x 3,663 = 30.0M tokens), held-out eval at 1,221 / 2,442 / 3,663 (10M/20M/30M)
 Kill rule:       a run more than 0.004 bpb behind base (same seed) at 20M stops there: a negative result. Base and the
                  dropout arms are exempt and keep their final checkpoints (design task 3 reuses them).
-Seeds:           1234 for every arm, then 1235 in the same order while the session lasts (the brief asks for 2).
-Head:            Team 4's fold head (#1069/#1070: exact, same state_dict as KASHead) if a 30-step timing shows it at
-                 least 1.5x faster per step than Team 5's gather head; otherwise the gather head. Same head for every arm.
+Seeds:           1234 (every arm, first session) and 1235 (every arm, second session); the brief asks for 2.
+Head:            Team 4's fold head (#1069/#1070: exact, same state_dict as KASHead) for every arm. Measured on the
+                 Kaggle T4s, 30 steps of base: fold 2.35 s/step, gather 3.00 s/step (1.28x). The planned rule was
+                 "fold only if 1.5x faster"; at 3.1 h per run the gather head fits about 7 of the 9 runs per session
+                 before 7:00 AM, the fold head all 9, so the fold head is used.
 Measures:        val/bpb and the three groups at 10M/20M/30M, tokens/s, bytes/s, peak GPU memory, optimizer share of
                  the step (optim_time.jsonl), final_model_sha256
 Expected result: none assumed. A run that stops early is INCOMPLETE_NOT_A_RESULT unless the kill rule stopped it.
@@ -36,18 +38,22 @@ Outputs:         /kaggle/working/arch49m: screen.json, screen.md, per run metric
 Test log:        teams/04-ke2/jobs/evidence/2026-12-01-arch49m/smoke.log (every arm through the runner on CPU)
 ```
 
-## Queue (Kaggle session started 1 Dec, about 17:15 IST)
+## Queue
 
-`base, drop00, drop10, drop20, ngram3, layerattn, mtp, ngram2, ngram4` at seed 1234, then the same at 1235. Dropout
-first because design task 3 (`subramanyanaik`) waits on those checkpoints.
+Order in each session: `base, drop00, drop10, drop20, ngram3, layerattn, mtp, ngram2, ngram4` (dropout first: design
+task 3, `subramanyanaik`, waits on those checkpoints).
+
+* Session 1, seed 1234: Kaggle notebook version 2, started 1 Dec about 17:50 IST (version 1, started 17:12 with the
+  timing, was cancelled to switch to the fold head).
+* Session 2, seed 1235: a second Kaggle account, the same launcher with `QUEUE` set to the nine seed-1235 runs.
 
 ## Cost
 
-Measured rate: see the timing lines in the session log (filled in below once measured). Estimate before measuring: about
-1.7 T4-hours per 30M-token run with the fold head, about 4.3 with the gather head (scaled from Team 5's logged Kaggle T4
-run, `teams/05-architecture/jobs/evidence/2026-11-29-router-balance/kaggle-1221/A0/metrics.jsonl`, 9.95 s/step at 16,384
-positions). Kaggle stops a session at 12 hours, so not every seed-1235 run fits before Wed 2 Dec, 7:00 AM IST; runs not
-finished are reported as NOT RUN with their place in the queue.
+Measured (Kaggle T4, fp32, 30 steps of base, median from step 21): fold head 2.35 s/step, so 2.4 h per 30M-token run;
+gather head 3.00 s/step, 3.1 h. Nine runs on two T4s: about 11 h per session, plus three held-out evaluations per run.
+The estimate before measuring (1.7 h fold, 4.3 h gather, scaled from Team 5's logged Kaggle T4 run) was low for the fold
+head and high for the gather head. Kaggle stops a session at 12 hours; runs not finished by Wed 2 Dec, 7:00 AM IST are
+reported as NOT RUN with their place in the queue.
 
 ## What this screen cannot tell
 
