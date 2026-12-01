@@ -182,3 +182,56 @@ def test_multi_head_is_bit_exact_run_to_run():
         assert loss == runs[0][0]
         for k in g:
             assert torch.equal(g[k], runs[0][1][k]), k
+
+
+def test_metadata_cached_on_the_head_not_by_id():
+    """vocab_meta and the tables built from it are cached on the head itself, so a new head (even one that reuses a
+    freed head's id) never sees another head's metadata."""
+    from kernels.kas_head._common import vocab_meta
+    a = _head(seed=0)
+    m = vocab_meta(a)
+    assert vocab_meta(a) is m and m in a._kas_meta_cache.values()
+    v10.tile_cells(m, 32)
+    assert ("tile_cells", 32) in m.cache
+    b = _head(seed=3)                            # another byte table
+    mb = vocab_meta(b)
+    assert mb is not m and not torch.equal(mb.lengths, m.lengths)
+    del a, m
+    c = _head(seed=4)
+    assert not hasattr(c, "_kas_meta_cache") or not c._kas_meta_cache
+
+
+@pytest.mark.parametrize("precision", ["fp32", "bf16"])
+def test_large_softcap_uses_online_max(precision):
+    """cap > MAX_SHIFT_CAP (40): the forward switches to online (max, sum of exp), still exact."""
+    assert v10.MAX_SHIFT_CAP == 40.0
+    head = _head().eval()
+    h, y = _inputs()
+    h.requires_grad_(True)
+    ref_loss, ref = _grads(head, h, reference_ce(head, h, y, softcap=50.0))
+    cfg = v10.Config(softcap=50.0, cell_dtype=_dtype(precision))
+    loss, got = _grads(head, h, v10.kas_head_ce(head, h, y, cfg=cfg))
+    tol_loss, tol_grad = _tol(precision)
+    assert abs(loss - ref_loss) <= tol_loss, (loss, ref_loss)
+    for k in ref:
+        assert _rel(got[k], ref[k]) <= tol_grad, (k, _rel(got[k], ref[k]))
+
+
+@pytest.mark.parametrize("multi", [False, True])
+def test_rule6_gradient_coverage(multi):
+    """Rule 6: after one forward + backward, every trainable head parameter and every head's h has a non-zero
+    gradient (single head, and main + 3 MTP heads in one pass)."""
+    head = _head().train()                      # train mode: the row dropout path is live too
+    if multi:
+        hs, ys, wts = _mtp_inputs()
+        loss = v10.kas_head_ce_multi(head, list(zip(hs, ys, wts)), cfg=v10.Config(softcap=15.0))
+    else:
+        h, y = _inputs()
+        hs = [h.requires_grad_(True)]
+        loss = v10.kas_head_ce(head, h, y, cfg=v10.Config(softcap=15.0))
+    loss.backward()
+    missing = [name for name, p in head.named_parameters() if p.requires_grad
+               and (p.grad is None or not bool((p.grad != 0).any()))]
+    missing += [f"h{k}" for k, h in enumerate(hs) if h.grad is None or not bool((h.grad != 0).any())]
+    assert sorted(n for n, p in head.named_parameters() if p.requires_grad) == sorted(PARAMS)
+    assert not missing, missing
