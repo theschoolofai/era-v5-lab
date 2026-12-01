@@ -76,7 +76,7 @@ Scale, depth and the data mix. A 49M to 100M dense or small-MoE test says nothin
 | Step | What | By |
 |---|---|---|
 | 1 | This approach note, then the position-free switch and default-off QK-norm with tests. **Done Sun 29 Nov:** `rotary_fraction: 0` validates and is the identity; `qk_norm: true` adds a q and k RMSNorm per layer, default off (state dict and output unchanged when off). 4 new tests; Team 5 suite 309 passed, 12 skipped. Gradient coverage (#953 `scan`) on baseline, `rotary_fraction=0`, `qk_norm`, both: 0 uncovered of 47, 47, 51, 51 parameters on the tiny fixture. | Sun 29 Nov |
-| 2 | Needle test and the cheap arms that are not DroPE (RoPE baseline, YaRN at evaluation). Done so far: needle test, toy RoPE baseline. Not done: 49M model, YaRN arm | Mon 30 Nov (70%) |
+| 2 | Needle test and the cheap arms that are not DroPE (RoPE baseline, YaRN at evaluation). Done so far: needle test, toy RoPE baseline, toy position-free baseline. Not done: 49M model, YaRN arm | Mon 30 Nov (70%) |
 | 3 | Options table filled with what exists; DroPE arms **only if the lead lifts the hold and gives the values** | Tue 1 Dec |
 | 4 | Final note with evidence | Wed 2 Dec, 07:00 IST |
 
@@ -107,4 +107,26 @@ What this does not show:
 - It is a toy mechanism check, not language-model pretraining: no natural text, no tokenizer, 0.6M parameters, and the model was trained on the recall task directly. It says nothing about the 49M to 100M scale.
 - RoPE did not collapse at 2x to 4x here, so any position-free arm could only show a gain from 8x upward. The 16x and 32x rows were added by a rerun with `--save`; the weights are kept out of the repo.
 - Two seeds, one configuration. The 8x gap between seeds (0.735 and 0.703) is a measure of seed noise at that point.
-- No position-free arm, no QK-norm arm and no recalibration have been run, and none will be until the lead lifts the hold on DroPE arms (29 Nov instruction).
+- No QK-norm arm and no recalibration have been run, and no DroPE arm (fraction, recalibration, sequence length or learning rate) will be until the lead lifts the hold (29 Nov instruction). The lead allowed the from-scratch position-free toy below (G5, 30 Nov), as a mechanism check, not design task 5b.
+
+## Toy position-free baseline, CPU (Mon 30 Nov): mechanism check, not design task 5b
+
+The lead allowed this arm in G5 on 30 Nov: a toy trained from scratch with positions off, no recalibration and no chosen fraction is a mechanism check at the same 0.6M needle size. It is not design task 5b, and it is not a DroPE arm (no fraction, no recalibration, no sequence-length or learning-rate choice). `data.seq_len` stays empty.
+
+Command (per seed; about 12 minutes of training, then scoring to 32x, two seeds in parallel): `python teams/05-architecture/lab5/long_context/train_toy.py --seed 1234 --rotary-fraction 0 --out results/needle_toy_posfree_seed1234.json` (seeds 1234 and 1235; raw results in `results/`). Everything else is identical to the RoPE baseline above: 611,904 parameters, 1,500 steps, length 64, AdamW at 3e-3, 40 episodes per cell, chance 0.062. Final training loss 0.0003 in both seeds.
+
+| length | mult | RoPE seed 1234 | RoPE seed 1235 | position-free seed 1234 | position-free seed 1235 | position-free no-needle (both seeds) |
+|---|---|---|---|---|---|---|
+| 64 | 1x | 1.000 | 1.000 | 1.000 | 1.000 | 0.042, 0.060 |
+| 128 | 2x | 0.980 | 0.997 | 1.000 | 1.000 | 0.068, 0.045 |
+| 256 | 4x | 0.955 | 0.948 | 1.000 | 1.000 | 0.057, 0.065 |
+| 512 | 8x | 0.735 | 0.703 | 1.000 | 1.000 | 0.057, 0.055 |
+| 1,024 | 16x | 0.253 | 0.100 | 1.000 | 1.000 | 0.057, 0.075 |
+| 2,048 | 32x | 0.275 | 0.152 | 1.000 | 1.000 | 0.048, 0.062 |
+
+Reading it: the controls pass (the no-needle runs are at chance at every length), and the position-free toy scores 1.000 in both seeds at every length to 32x, where the RoPE toy collapses. The task is content-based (find the matching key, copy the value), so a model with no positions has nothing to extrapolate, and the RoPE failure is a position-extrapolation failure. That is the mechanism the test was built to show.
+
+What this does not show:
+- It is a toy: 0.6M parameters, trained on the recall task itself, two seeds, one configuration. It is not language-model pretraining and says nothing about 49M to 100M, about natural text, or about what a position-free model loses on ordinary language modelling (not measured here).
+- A perfect score also means this test cannot rank position-free variants against each other; it only separates them from RoPE at long length.
+- No recalibration was involved, so it does not test the DroPE procedure, only the position-free end state at toy scale.
