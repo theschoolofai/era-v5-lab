@@ -43,7 +43,7 @@ The draft of the model card is `model_card_v0.md`. Each section there has the te
 | Training | How the lab trained the model | Performance, Architecture | empty | Performance OK @raj-harit-v2; Architecture OK @shivman |
 | Training infrastructure | How the run saves, restores and restarts after a crash | Infrastructure | in progress | OK @sureshmantha ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7241313628)) |
 | Compute | The hardware and the training time, once TSAI approves the numbers | Infrastructure | empty | OK @sureshmantha ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7241313628)) |
-| Monitoring | How the lab watched the training run and kept a record of it | Monitoring | empty | OK @sandeepkunkunuru |
+| Monitoring | How the lab watched the training run and kept a record of it | Monitoring | in progress | OK @sandeepkunkunuru |
 | Post-training | How the lab tuned the model after pre-training | Post-training | in progress | OK @saitej123 |
 | Alignment | How the lab trained the model on checked scores of its own answers, and how it scores tasks with no test | Post-training | in progress | OK @saitej123 |
 | Quantized versions | The smaller versions of the model, and what they lose | Quantization | in progress | OK @SreekanthZipsy |
@@ -80,6 +80,8 @@ The draft of the model card is `model_card_v0.md`. Each section there has the te
   and Alignment are now in progress. The Data B lead confirmed Personal data on #922.
 - 1 Dec 2026: Release drafted Training infrastructure from Infrastructure's files on main, at the lead's request. It
   stays in progress until the lead gives the OK.
+- 1 Dec 2026: Release drafted Monitoring from Monitoring's files on main. It stays in progress until the lead gives
+  the OK.
 
 ## Rules for every section
 
