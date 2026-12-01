@@ -43,6 +43,8 @@ TSAI's answers used here:
 |---|---:|---|
 | `dataset_list.csv` | 38 | The datasets behind the 38 packs (16 non-Indic, 22 Indic), measured at full source size. **The supply totals use this file.** |
 | `new_sources_preliminary.csv` | 81 | Datasets outside the 38, all marked "new". These are the candidates for the "another source" fix: 35 non-Indic from the first list, 32 Indic, 11 from the D8 note (#941; OpenThoughts3 split into its math, code and science parts) and PG-19. Non-Indic rows go to B2 (#974), Indic rows to Data B's task 4 (#1037). |
+| `new_sources_ne_india.csv` | 83 | Languages of North-East India (Assamese, Meitei, Bodo, Kokborok, Mizo, Khasi, Garo and others), added 30 Nov 2026 by `sourav-dhar` (fork PR #1) after TSAI's G1 ruling. Same columns as `new_sources_preliminary.csv`. **Not in the D1 totals**: none of these languages is in Data B's split of the 8% (#1094), and there is no G3 rate for them, so token columns are blank (own-sample estimates are in `notes`). Small sentence-pair sets are SFT candidates for Team 10. |
+| `new_sources_ne_india_notes.md` | | Notes for that file: evaluation sets to exclude, sources checked and not usable, generator terms, per-language summary. |
 | `corpus_v1_tokens.csv` | 33 | Tokens and documents per pack in TSAI's corpus-v1 shards (run `first-training-v1`, from its `shards_summary.json`). Used for the comparison with TSAI's list. |
 | `unique_tokens.md` | | The D1 write-up: answer, supply, Indic, gaps and fixes with costs, TSAI comparison, method, limits. |
 | `supply_by_part.md` | | Full output of `supply.py`, the source of every table in `unique_tokens.md`. |
@@ -103,7 +105,7 @@ Both lists use the same idea per row: **one dataset (or one subset of a repo) = 
 | `lab_rule_1` | TSAI's licence rule (28 Nov): `allowed (licence and source recorded)`, or `allowed once its licence is read` for the 3 cards still gated. |
 | `g10_rule_check` | The older, stricter check against G10's exclusion rules, plus Team 10's decision for the SFT sets. Kept for Team 10; not a block under lab rule 1. |
 | `adds_new_supply` | `yes` = new tokens; `partly` = may overlap text already counted, in the 38 or in another candidate (potential supply, an upper bound); `no` = overlaps a listed row. |
-| `pretraining_use` | `eligible`; `eligible; also a Team 10 post-training set` (Team 10 allows it, so the same text would be in both stages); or `held: post-training set, TSAI reserves` (kept out of pre-training supply). |
+| `pretraining_use` | `eligible`; `eligible; also a Team 10 post-training set` (Team 10 allows it, so the same text would be in both stages); or `held: post-training set, TSAI reserves` (kept out of pre-training supply). In `new_sources_ne_india.csv` also `SFT candidate (Team 10), not pre-training` and `reference only`. |
 | `in_b2_pin` | `yes` if the row is in the 35-row list B2 (#974) is pinned to (#959 at `43854e40`). |
 | `overlaps_with` | Rows that share documents. "X (in the 38, ...)" means X is inside this row, and its tokens are subtracted. |
 | `rate_pack` | For Indic rows: the pack whose bytes-per-token rate is used (the same language). |
