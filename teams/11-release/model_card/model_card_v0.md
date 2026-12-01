@@ -476,9 +476,31 @@ The main sources of each section:
   `teams/02-data-b/model_card/licence_attribution.md`.
 - **How the lab reached the model:** `teams/11-release/records/decision_log.md`.
 
-Papers: the MILU benchmark, https://arxiv.org/abs/2411.02538, and the MMLU benchmark, https://arxiv.org/abs/2009.03300.
+The papers that the card cites:
 
-[text: waiting for TSAI, whether the card also links the pages of the datasets]
+- The MILU benchmark: https://arxiv.org/abs/2411.02538
+- The MMLU benchmark: https://arxiv.org/abs/2009.03300
+- SWE-rebench: https://arxiv.org/abs/2505.20411
+
+The datasets that the card names, with the links in the licence table:
+
+- **The general text and code:** FineWeb-Edu, https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu. FinePDFs,
+  https://huggingface.co/datasets/HuggingFaceFW/finepdfs. MegaMath, https://huggingface.co/datasets/LLM360/MegaMath.
+  StarCoderData, https://huggingface.co/datasets/bigcode/starcoderdata.
+- **Audited, but not in the current corpus-v1 job:** DCLM,
+  https://huggingface.co/datasets/mlfoundations/dclm-baseline-1.0-parquet. Nemotron-CC,
+  https://huggingface.co/datasets/nvidia/Nemotron-CC. FineMath, https://huggingface.co/datasets/HuggingFaceTB/finemath.
+- **The Indian-language text:** FineWeb-2, https://huggingface.co/datasets/HuggingFaceFW/fineweb-2. Sangraha,
+  https://huggingface.co/datasets/ai4bharat/sangraha. IndicCorp V2, https://huggingface.co/datasets/ai4bharat/IndicCorpV2.
+  HPLT 3.0, Hindi, https://data.hplt-project.org/three/sorted/hin_Deva.
+- **The code-adjacent text:** CommitPackFT, https://huggingface.co/datasets/bigcode/commitpackft. Kaggle notebooks,
+  https://huggingface.co/datasets/HuggingFaceTB/issues-kaggle-notebooks. StarCoder2 extra data,
+  https://huggingface.co/datasets/bigcode/starcoder2data-extras.
+- **Post-training:** OpenCodeReasoning-2, https://huggingface.co/datasets/nvidia/OpenCodeReasoning-2. code_contests,
+  https://huggingface.co/datasets/deepmind/code_contests. SWE-rebench, https://huggingface.co/datasets/nebius/SWE-rebench.
+  Post-training's `swe-envs/` repositories, https://github.com/theschoolofai/era-v5-lab/tree/main/teams/10-post-training/swe-envs.
+
+[text: waiting for TSAI, whether the card keeps the links to the pages of the datasets]
 
 ## How to cite
 
@@ -523,7 +545,7 @@ How to fill it:
 | Monitoring | Monitoring | drafted by Release from Monitoring's files on main, for the Monitoring lead's OK. It names no machine and no person. Its only number is the 8% of Training data. Parts that describe the model design are left out ([TSAI review on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7257191448)). The dashboard link waits for Monitoring | the alarm rules in `teams/08-monitoring/alarms/README.md`; the alarm test on the log of dry run 2, `teams/08-monitoring/alarms/replay_dryrun2_all_alarms.log` ([#990](https://github.com/theschoolofai/era-v5-lab/pull/990)); the two dashboards in `teams/08-monitoring/grafana/README.md` and `teams/08-monitoring/docs/dashboard_content_decisions_w4.md` | Monitoring: pending |
 | Limitations and risks, and What this card does not claim | Evaluation, Release | the Release part: yes, drafted by Release from the sections of this card. The Evaluation part: the last two items of What this card does not claim are the Evaluation lead's text, word for word ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7254919464)). TSAI asked for one fix in them: "19 benchmarks and Team 5's held-out set" in place of "20 benchmarks" ([TSAI review on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#pullrequestreview-6104375986)). What the model gets wrong stays a placeholder. It needs the main run's evaluation | the sections named in brackets; `updates/gate4.md` for the dry run. The set: `teams/09-evaluation/fingerprints/v2/`, 19 benchmarks and `heldout_g5_v1` | Evaluation: yes ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7254919464)). Release: yes (the Release lead wrote this draft) |
 | Safety evaluation | Evaluation | a placeholder only. Its dates are from the Evaluation lead, and the sentence on the results is in the lead's words ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7236006708)) | the Evaluation lead's comment | Evaluation: yes for the scope ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7236006708)). It stays a placeholder for now ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7254919464)) |
-| Sources | Release | yes, drafted by Release: the main source file of each section, and the two papers that the card cites | the review record rows above | Release: yes (the Release lead wrote this draft) |
+| Sources | Release | yes, drafted by Release: the main source file of each section, and the two papers that the card cites. A Team 11 member added the SWE-rebench paper, and a link for each dataset that the card names, on 1 Dec 2026. Each link is the one in `licence_table.md`. Each paper link opens the paper of its name. Open for Post-training: the Nemotron-CC link gives "401" to a reader who is not signed in to Hugging Face. The MegaMath link now forwards to `IFM/MegaMath` | the review record rows above; `teams/10-post-training/licences/licence_table.md` | Release: yes for the first draft (the Release lead wrote it). The added links: pending |
 | Training infrastructure | Infrastructure | yes, drafted by Release from Infrastructure's files on main, at the request of the Infrastructure lead. It names no hardware and no number. The tests ran on a small test model, and the main run uses one process today ([TSAI review on #1135](https://github.com/theschoolofai/era-v5-lab/pull/1135)). The restart rule is TSAI's ruling of 30 Nov, as `teams/07-infrastructure/results/lab5_evidence.md` records it | `teams/07-infrastructure/results/lab5_evidence.md`; [#899](https://github.com/theschoolofai/era-v5-lab/pull/899), [#1020](https://github.com/theschoolofai/era-v5-lab/pull/1020), [#1080](https://github.com/theschoolofai/era-v5-lab/pull/1080) | Infrastructure: yes ([comment on #1135](https://github.com/theschoolofai/era-v5-lab/pull/1135#issuecomment-7302269260)) |
 | Every other section | the owner team in `model_card_outline.md` | no | waiting for the owner team | no |
 
