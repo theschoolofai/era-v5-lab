@@ -39,7 +39,12 @@ placeholder must be a plain name, so a template cannot run code. * works on inte
 10**30, and no computed value is longer than 10,000 characters, so a template cannot use up memory either.
 
     python generate.py --templates templates/indic_templates.yaml --check                 # lint the templates
-    python generate.py --templates templates/indic_templates.yaml --per-template 200 --seed 1234 --out out/indic_items.jsonl
+    python generate.py --templates templates/indic_templates.yaml --per-template 200 --seed 1234 --allow-fewer --out out/indic_items.jsonl
+
+A template with fewer distinct prompts than --per-template (a closed list of words) stops at the prompts it has when --allow-fewer
+is given, and the summary line names it under "short_templates"; without the flag that template is an error. The prompts of the
+review files in ../review/ (the items the Team 2 readers read, public in the repository) are never generated, whatever the
+seed: --include-review-items turns that off, to rebuild a review file; --exclude FILE (.md review file or .jsonl) adds more.
 
 The output goes to out/, which is never committed. One JSON line per item: id, prompt, accepted, wrong, answer_type,
 script, language, template, author, team2_reviewer, eligibility, source, licence, generator. The trainer scores an
@@ -70,6 +75,23 @@ REQUIRED = ("id", "author", "eligibility", "language", "script", "answer_type", 
             "answer", "wrong")
 MAX_DRAWS_PER_ITEM = 50
 MAX_MISSES_IN_A_ROW = 5_000
+PROMPT_LINE = re.compile(r"^\d+\. \*\*Prompt:\*\* (.*)$", re.M)
+
+
+def prompt_key(prompt: str) -> str:
+    """A prompt as a review file prints it: stripped, with a line break shown as ' / '."""
+    return prompt.strip().replace("\n", " / ")
+
+
+def read_excluded(path: Path) -> set[str]:
+    """Prompt keys from a review file (.md, the '**Prompt:**' lines) or a JSONL file with a 'prompt' field."""
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".jsonl":
+        return {prompt_key(json.loads(line)["prompt"]) for line in text.splitlines() if line.strip()}
+    keys = set(PROMPT_LINE.findall(text))
+    if not keys:
+        raise ValueError(f"{path}: no '**Prompt:**' lines (a review file) and not a .jsonl file")
+    return keys
 MAX_CONSTANT = 10**12
 MAX_PRODUCT = 10**30
 MAX_VALUE_CHARS = 10_000
@@ -248,17 +270,22 @@ class Template:
             return None
         return {"prompt": prompt, "accepted": accepted, "wrong": wrong}
 
-    def generate(self, n: int, seed: int) -> list[dict]:
-        """n items with distinct prompts. Same seed, same items, whatever the other templates are."""
+    def generate(self, n: int, seed: int, exclude: frozenset[str] | set[str] = frozenset(), allow_fewer: bool = False) -> list[dict]:
+        """n items with distinct prompts. Same seed, same items, whatever the other templates are.
+
+        `exclude` holds prompt keys (see prompt_key) that are never generated. With `allow_fewer`, a template that runs out of
+        distinct prompts returns the ones it has instead of raising."""
         tpl, rng = self.tpl, random.Random(f"{seed}:{self.tpl['id']}")
         items, seen, draws, misses = [], set(), 0, 0
         while len(items) < n:
             if draws >= n * MAX_DRAWS_PER_ITEM or misses >= MAX_MISSES_IN_A_ROW:
+                if allow_fewer and items:
+                    break
                 raise ValueError(f"template {tpl['id']}: {len(items)} of {n} items after {draws} draws (conditions too "
-                                 "strict, or too few distinct prompts)")
+                                 "strict, or too few distinct prompts; --allow-fewer keeps the prompts there are)")
             draws += 1
             item = self.draw(rng)
-            if item is None or item["prompt"] in seen:
+            if item is None or item["prompt"] in seen or prompt_key(item["prompt"]) in exclude:
                 misses += 1
                 continue
             misses = 0
@@ -304,6 +331,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--per-template", type=int, default=200)
     ap.add_argument("--seed", type=int, default=1234)
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--allow-fewer", action="store_true",
+                    help="a template with fewer distinct prompts than --per-template keeps the ones it has (named in the summary)")
+    ap.add_argument("--exclude", type=Path, action="append", default=[],
+                    help="never generate the prompts of this review file (.md) or JSONL file; repeatable")
+    ap.add_argument("--include-review-items", action="store_true",
+                    help="do not skip the prompts of ../review/*.md next to the templates (to rebuild a review file)")
     ap.add_argument("--check", action="store_true", help="lint the templates and try a few items; write nothing")
     args = ap.parse_args(argv)
     templates = load_templates(args.templates)
@@ -319,11 +352,21 @@ def main(argv: list[str] | None = None) -> int:
     if not args.out:
         ap.error("give --out (or --check)")
     t0 = time.perf_counter()
-    items = [it for tpl in templates for it in Template(tpl).generate(args.per_template, args.seed)]
+    excluded: set[str] = set()
+    review_files = [] if args.include_review_items else sorted((args.templates.resolve().parent.parent / "review").glob("*.md"))
+    for path in [*review_files, *args.exclude]:
+        excluded |= read_excluded(path)
+    items, short = [], {}
+    for tpl in templates:
+        got = Template(tpl).generate(args.per_template, args.seed, excluded, args.allow_fewer)
+        if len(got) < args.per_template:
+            short[tpl["id"]] = len(got)
+        items += got
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text("".join(json.dumps(it, ensure_ascii=False) + "\n" for it in items), encoding="utf-8")
     print(json.dumps({"templates": len(templates), "items": len(items),
                       "train_items": sum(it["eligibility"] == "train" for it in items),
+                      "excluded_prompts": len(excluded), "short_templates": short,
                       "seconds": round(time.perf_counter() - t0, 3), "out": str(args.out)}))
     return 0
 
