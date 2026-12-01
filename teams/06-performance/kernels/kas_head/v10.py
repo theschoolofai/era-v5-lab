@@ -415,7 +415,7 @@ def _backward(ctx, grad_out):
             num_warps=cfg.warps_cell)
         torch.mm(G[:, :m].t(), u_s, out=dhc[c0:c1])
     dbeta = segment_dbeta(meta, dw, ctx.beta_shape).to(ctx.beta_dtype)
-    return dS, dhc, du.to(u_s.dtype), duni, dbeta
+    return dS, dhc, du.to(u_s.dtype), duni.to(ctx.uni_dtype), dbeta
 
 
 class _KASCE(torch.autograd.Function):
@@ -432,6 +432,7 @@ class _KASCE(torch.autograd.Function):
             out.extend(float(per_token[a:b].sum()) for a, b in bounds)
         ctx.save_for_backward(ST, hc, u_s, uni_s, w_s, y_s, lse, tok_scale)
         ctx.meta, ctx.cfg, ctx.beta_shape, ctx.beta_dtype = meta, cfg, beta.shape[0], beta.dtype
+        ctx.uni_dtype = uni_s.dtype                   # the head's unigram dtype (the kernel works in fp32)
         return loss
 
     @staticmethod

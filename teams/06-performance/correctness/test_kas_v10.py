@@ -107,10 +107,16 @@ def test_dropout_mask_passed_in():
     ref = _head().eval()                         # eval-mode head whose tok_u is the masked one
     with torch.no_grad():
         ref.tok_u.copy_(head.tok_u * keep.cuda().reshape(-1, 1).float() / 0.95)
-    ref_loss = float(reference_ce(ref, h, y, softcap=15.0))
-    loss = float(v10.kas_head_ce(head, h, y, keep=keep.cuda(), cfg=v10.Config(softcap=15.0,
-                                                                               cell_dtype=torch.float32)))
-    assert abs(loss - ref_loss) <= 1e-5, (loss, ref_loss)
+    ref_loss = reference_ce(ref, h, y, softcap=15.0)
+    ref_loss.backward()
+    loss = v10.kas_head_ce(head, h, y, keep=keep.cuda(), cfg=v10.Config(softcap=15.0, cell_dtype=torch.float32))
+    loss.backward()
+    assert abs(float(loss) - float(ref_loss)) <= 1e-5, (float(loss), float(ref_loss))
+    # the backward through the mask: d/dtok_u = keep / 0.95 * d/du (dropped rows exactly 0, kept rows as the reference)
+    k = keep.cuda()
+    assert torch.equal(head.tok_u.grad[~k], torch.zeros_like(head.tok_u.grad[~k]))
+    expect = ref.tok_u.grad * k.reshape(-1, 1).float() / 0.95
+    assert _rel(head.tok_u.grad, expect) <= 1e-4, _rel(head.tok_u.grad, expect)
 
 
 @pytest.mark.parametrize("opts", SHAPES)
@@ -217,21 +223,40 @@ def test_large_softcap_uses_online_max(precision):
         assert _rel(got[k], ref[k]) <= tol_grad, (k, _rel(got[k], ref[k]))
 
 
+def _missing_grads(head, hs):
+    """Rule 6: the trainable head parameters and hidden states whose gradient is None or all zero."""
+    out = [name for name, p in head.named_parameters() if p.requires_grad
+           and (p.grad is None or not bool((p.grad != 0).any()))]
+    return out + [f"h{k}" for k, h in enumerate(hs) if h.grad is None or not bool((h.grad != 0).any())]
+
+
 @pytest.mark.parametrize("multi", [False, True])
-def test_rule6_gradient_coverage(multi):
+@pytest.mark.parametrize("path", ["bf16 fixed shift (fast path)", "bf16 online max (cap 50)", "fp32 exact path"])
+def test_rule6_gradient_coverage(path, multi):
     """Rule 6: after one forward + backward, every trainable head parameter and every head's h has a non-zero
-    gradient (single head, and main + 3 MTP heads in one pass)."""
-    head = _head().train()                      # train mode: the row dropout path is live too
+    gradient, for v10 and for the reference (reference_ce), on the fast path (bf16, fixed-shift softmax) and off it
+    (online max at cap 50; the fp32 exact path); single head, and main + 3 MTP heads in one pass. Train mode, so the
+    row dropout path is live. The missing lists (expected empty) are printed (pytest -s)."""
+    cap = 50.0 if "cap 50" in path else 15.0
+    cfg = v10.Config(softcap=cap, cell_dtype=torch.float32 if "fp32" in path else torch.bfloat16)
     if multi:
         hs, ys, wts = _mtp_inputs()
-        loss = v10.kas_head_ce_multi(head, list(zip(hs, ys, wts)), cfg=v10.Config(softcap=15.0))
     else:
         h, y = _inputs()
-        hs = [h.requires_grad_(True)]
-        loss = v10.kas_head_ce(head, h, y, cfg=v10.Config(softcap=15.0))
-    loss.backward()
-    missing = [name for name, p in head.named_parameters() if p.requires_grad
-               and (p.grad is None or not bool((p.grad != 0).any()))]
-    missing += [f"h{k}" for k, h in enumerate(hs) if h.grad is None or not bool((h.grad != 0).any())]
-    assert sorted(n for n, p in head.named_parameters() if p.requires_grad) == sorted(PARAMS)
-    assert not missing, missing
+        hs, ys, wts = [h.requires_grad_(True)], [y], [1.0]
+    missing = {}
+    for impl in ("v10", "reference_ce"):
+        head = _head().train()
+        torch.manual_seed(7)                    # the same row dropout draw for both
+        for h in hs:
+            h.grad = None
+        if impl == "v10":
+            loss = v10.kas_head_ce_multi(head, list(zip(hs, ys, wts)), cfg=cfg)
+        else:
+            loss = sum(w * reference_ce(head, h, y, softcap=cap) for h, y, w in zip(hs, ys, wts))
+        loss.backward()
+        assert sorted(n for n, p in head.named_parameters() if p.requires_grad) == sorted(PARAMS)
+        missing[impl] = _missing_grads(head, hs)
+    print(f"\nRule 6 [{path}, {'main + 3 MTP' if multi else 'single head'}]: {', '.join(PARAMS)} + {len(hs)} h; "
+          f"missing v10 {missing['v10']}, reference_ce {missing['reference_ce']}")
+    assert missing == {"v10": [], "reference_ce": []}, missing
