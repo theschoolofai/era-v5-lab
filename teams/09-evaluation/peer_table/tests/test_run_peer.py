@@ -21,6 +21,7 @@ import pytest
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[1] / "harness_lab"))   # lm_eval_lab, as run_peer.py imports it
+pytest.importorskip("lm_eval")   # run_peer imports lm-eval through lm_eval_lab: skip this file where it is not installed
 import run_peer  # noqa: E402
 from lm_eval.api.model import LM  # noqa: E402
 
