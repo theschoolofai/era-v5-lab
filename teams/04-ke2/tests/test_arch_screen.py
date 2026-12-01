@@ -10,7 +10,7 @@ import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC))
-from arch.screen_arch import arm_summary, kill_decision, report_table  # noqa: E402
+from arch.screen_arch import arm_summary, exit_code, kill_decision, report_table  # noqa: E402
 
 pytestmark = pytest.mark.no_kronecker
 
@@ -70,6 +70,15 @@ class ScreenFunctionTests(unittest.TestCase):
         self.assertIn("complete", text)
         self.assertEqual(len([ln for ln in text.splitlines() if ln.startswith("| ")]), 4)  # header + 3 arms
         self.assertTrue(text.isascii(), text)
+
+    def test_exit_code_ignores_killed_arms_and_fails_on_a_crashed_one(self):
+        ok = {"base": {"killed": False, "exit_code": 0}, "dwa": {"killed": True, "exit_code": -15},
+              "ngram2": {"killed": True, "exit_code": -9}, "drop0": {"killed": False, "exit_code": None}}
+        self.assertEqual(exit_code(ok), 0)
+        crashed = dict(ok, mtp_shared={"killed": False, "exit_code": 1})
+        self.assertEqual(exit_code(crashed), 1)
+        self.assertEqual(exit_code({"base": {"killed": False, "exit_code": 0}}), 0)
+        self.assertEqual(exit_code({"base": {"killed": False, "exit_code": -9}}), 1)  # OOM-killed base, not by the screen
 
 
 if __name__ == "__main__":

@@ -207,6 +207,19 @@ class DepthMixArmTests(unittest.TestCase):
         torch.testing.assert_close(arm(ids, valid), base(ids, valid), rtol=0, atol=0)
         self.assertEqual(arm.parameter_count() - base.parameter_count(), 1 + 2 + 3)
 
+    def test_identity_under_bf16_autocast(self):
+        """Stage 2 trains in bf16: the mix must not turn the fp32 residual stream into bf16 (review F3)."""
+        _, _, _, base = dense_model()
+        _, _, _, arm = dense_model(cross_layer="dwa")
+        copy_shared_state(base, arm)
+        ids, valid = ids_and_valid()
+        base.eval(), arm.eval()
+        with torch.autocast(device_type="cpu", dtype=torch.bfloat16):
+            expected = base.hidden(ids, valid)
+            actual = arm.hidden(ids, valid)
+        self.assertEqual(actual.dtype, expected.dtype)
+        self.assertTrue(torch.equal(actual, expected), (actual - expected).abs().max().item())
+
     def test_weights_are_1d_so_adamw_owns_them(self):
         _, _, _, arm = dense_model(cross_layer="dwa")
         for name, p in arm.depth_mix.named_parameters():
@@ -299,6 +312,29 @@ class SharedMTPBlockTests(unittest.TestCase):
         off, _, _, _ = dense_model()
         off["model"]["mtp_mode"] = "shared_block"
         self.assertTrue(any("mtp_mode" in e for e in validate(off)))
+
+
+class SameSeedSharedWeightsTests(unittest.TestCase):
+    """The protocol's 'same seed' only means something if every arm's shared tensors start where the base's do: a new
+    module must not draw from the RNG stream before the blocks, norm and head are built (review F2)."""
+
+    ARMS: ClassVar[dict] = {
+        "ngram": {"ngram_memory": {"n": 2, "buckets": 128, "dim": 8}},
+        "dwa": {"cross_layer": "dwa"},
+        "mtp_shared": dict(mtp=True, mtp_weight=0.3, mtp_mode="shared_block"),
+    }
+
+    def test_shared_tensors_equal_the_base_s_at_the_same_seed(self):
+        _, _, _, base = dense_model()
+        base_state = base.state_dict()
+        for arm_name, key in self.ARMS.items():
+            with self.subTest(arm=arm_name):
+                _, _, _, arm = dense_model(**key)
+                arm_state = arm.state_dict()
+                shared = sorted(set(base_state) & set(arm_state))
+                self.assertTrue(shared)
+                differ = [n for n in shared if not torch.equal(base_state[n], arm_state[n])]
+                self.assertEqual(differ, [], f"{arm_name}: {len(differ)} shared tensors differ from the base: {differ}")
 
 
 class BaselineUnchangedTests(unittest.TestCase):

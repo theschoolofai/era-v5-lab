@@ -78,6 +78,12 @@ class DepthMix(nn.Module):
             self.mix.append(nn.Parameter(w))
 
     def forward(self, outputs, i):
-        w = self.mix[i - 1].to(outputs[0].dtype)
-        stacked = torch.stack(list(outputs[:i]), 0)  # [i, B, T, width]
-        return torch.einsum("l,lbtw->btw", w, stacked)
+        # The mix runs in fp32 outside autocast and returns in the inputs' dtype: under bf16 autocast an einsum would
+        # turn the base's fp32 residual stream into bf16 (a precision confound, and no longer the identity at init).
+        # 1.0 * x + 0.0 * y is exactly x, so the one-hot init stays the exact identity.
+        x0 = outputs[0]
+        with torch.autocast(device_type=x0.device.type, enabled=False):
+            w = self.mix[i - 1].float()
+            stacked = torch.stack([o.float() for o in outputs[:i]], 0)  # [i, B, T, width]
+            mixed = (w.view(-1, 1, 1, 1) * stacked).sum(0)
+        return mixed.to(x0.dtype)

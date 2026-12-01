@@ -421,9 +421,6 @@ class LanguageModel(nn.Module):
             self.embedding = KASInput(rows, lengths, m["n_embd"], self.codec)
         else:
             self.embedding = KE2(rows, lengths, m["n_embd"])
-        # Design task 4 (Lab 5): n-gram memory on the input side, off unless model.ngram_memory is set.
-        g = m.get("ngram_memory")
-        self.ngram = NGramMemory(g["n"], g["buckets"], g["dim"], m["n_embd"]) if g else None
         self.blocks = nn.ModuleList(Block(m, i) for i in range(m["n_layer"]))
         # Design task 4 (Lab 5): attention across earlier layers' outputs, off unless model.cross_layer is "dwa".
         self.depth_mix = DepthMix(m["n_layer"]) if m.get("cross_layer") == "dwa" else None
@@ -441,6 +438,11 @@ class LanguageModel(nn.Module):
         # Design task 4 (Lab 5): the shared MTP block reuses self.head, so it is built after the head.
         if m["mtp"] and mtp_mode == "shared_block":
             self.mtp_head = SharedMTPBlock(m, self.head)
+        # Design task 4 (Lab 5): n-gram memory on the input side, off unless model.ngram_memory is set. Built last,
+        # although it acts first in hidden(): its table and projection draw from the RNG, so building it earlier
+        # would give every later module (blocks, norm, head) different initial values than the base at the same seed.
+        g = m.get("ngram_memory")
+        self.ngram = NGramMemory(g["n"], g["buckets"], g["dim"], m["n_embd"]) if g else None
 
     def hidden(self, ids, valid, segments=None):
         x = self.embedding(ids)

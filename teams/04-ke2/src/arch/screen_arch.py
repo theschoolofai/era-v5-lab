@@ -18,6 +18,9 @@
 --steps must be a multiple of 3. 2,442 steps of 8 x 1,024 positions = 20.0M tokens; the #1098 screen's A0 (mukund-23) reached 20M in about
 1.9 h on one T4 (2,914 tokens/s), so the eight arms take about 15 GPU hours, about 8 h on two T4s, less when arms are
 killed. --dry-run prints every command and writes the runtime files without training (for checking on a laptop).
+With the default --no-checkpoint the trainer installs no SIGTERM handler, so a killed arm stops at once and its last
+few metric rows (up to the trainer's run.flush_every_steps) may be missing; the kill point itself was already read.
+The exit code is 1 when any arm that was not killed exited non-zero (a killed arm exits -15 or -9 by design).
 """
 
 from __future__ import annotations
@@ -69,6 +72,13 @@ def kill_decision(base, arm, point, margin):
     if point not in base["bpb"] or point not in arm["bpb"]:
         return "wait"
     return "kill" if arm["bpb"][point] - base["bpb"][point] > margin else "continue"
+
+
+def exit_code(summaries):
+    """0 when every arm that was not killed exited 0 (or has no exit code yet), else 1. Killed arms are ignored."""
+    failed = [arm for arm, s in summaries.items()
+              if not s.get("killed") and s.get("exit_code") not in (0, None)]
+    return 1 if failed else 0
 
 
 def result_label(s, points):
@@ -334,10 +344,10 @@ def main(argv=None):
         text = text.encode("ascii", "replace").decode("ascii")
     (out / "screen.md").write_text(text, encoding="utf8")
     print(text)
-    failed = [arm for arm, code in exit_codes.items() if code not in (0, None) and arm not in killed]
+    failed = [arm for arm, s in summaries.items() if not s["killed"] and s["exit_code"] not in (0, None)]
     if failed:
-        print(f"WARNING: {', '.join(failed)} did not exit cleanly; see the arm logs in {out}", flush=True)
-    return 0
+        print(f"ERROR: {', '.join(failed)} did not exit cleanly; see the arm logs in {out}", flush=True)
+    return exit_code(summaries)
 
 
 if __name__ == "__main__":
