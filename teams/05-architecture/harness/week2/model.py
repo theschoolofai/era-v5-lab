@@ -273,7 +273,7 @@ class MoE(nn.Module):
             SwiGLU(w, h, cfg["bias"]) for _ in range(cfg["num_experts"])
         )
         self.shared = nn.ModuleList(
-            SwiGLU(w, h, cfg["bias"]) for _ in range(cfg["num_shared"])
+            SwiGLU(w, cfg.get("shared_ffn_hidden", h), cfg["bias"]) for _ in range(cfg["num_shared"])
         )
 
     def _load_from_state_dict(self, state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs):
