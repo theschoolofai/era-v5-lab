@@ -43,4 +43,4 @@ proof remain a dependency. The #893 control is not interchangeable with our
 converted parent: LR comparisons require identical converted weights, optimizer
 policy, data order, batch and exposure.
 
-Completed Run 1 metrics, conversion receipts and trained recovery results are imported and reported in the main study. The original screening and trained-recovery launchers remain here for reproduction. The obsolete checkpoint/#919 probe launchers were removed; their returned evidence is preserved in `../evidence/dependency-qualification.json`, with scope in `../GPU_RUNTIME_QUALIFICATION.md`.
+Completed Run 1 metrics, conversion receipts and trained recovery results are imported and reported in the main study. The original screening and trained-recovery launchers remain here for reproduction. The obsolete checkpoint/#919 probe launchers were removed; their returned evidence is preserved in [the pinned dependency archive](../ARCHIVE_INDEX.md), with scope in [the archived qualification note](https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/GPU_RUNTIME_QUALIFICATION.md).

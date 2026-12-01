@@ -1,0 +1,408 @@
+{
+  "schema": "g5-review-archive-index/1",
+  "source_commit": "c8b210715620fc143a6cd83f4ad6354bc991788d",
+  "source_root": "teams/05-architecture/lab5/growth",
+  "files": [
+    {
+      "path": "COPY_REFERENCE.md",
+      "sha256": "8f0a96110594366aa33f188932fbde4f8247db1cfe65cf012572765735ad98f7",
+      "bytes": 3794,
+      "reason": "Superseded mechanism/status note; current recipe and boundaries are in DT3_DELIVERY.md and GROWTH_STUDY.md",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/COPY_REFERENCE.md"
+    },
+    {
+      "path": "DEPTH_GROWTH.md",
+      "sha256": "ab95c08e080dc27bd7b1acb29ccfe69b790abef1dda3450c6447e5c835ea88a4",
+      "bytes": 5240,
+      "reason": "Superseded mechanism/status note; current recipe and boundaries are in DT3_DELIVERY.md and GROWTH_STUDY.md",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/DEPTH_GROWTH.md"
+    },
+    {
+      "path": "EXPERT_GROWTH.md",
+      "sha256": "f6e868beb9667a7a0e9a1348d13036754104b5bf1e42def624e5292c88f2b184",
+      "bytes": 4476,
+      "reason": "Superseded mechanism/status note; current recipe and boundaries are in DT3_DELIVERY.md and GROWTH_STUDY.md",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/EXPERT_GROWTH.md"
+    },
+    {
+      "path": "FOLLOWUP_AND_RECOVERY.md",
+      "sha256": "beb78cb2332cc24f734c274b218580aec2402092096d26c13a801833adfc3745",
+      "bytes": 1843,
+      "reason": "Superseded mechanism/status note; current recipe and boundaries are in DT3_DELIVERY.md and GROWTH_STUDY.md",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/FOLLOWUP_AND_RECOVERY.md"
+    },
+    {
+      "path": "GPU_RUNTIME_QUALIFICATION.md",
+      "sha256": "373086dd7395d554bf8db4c7e7e27eb1f1fdad2fec35c5a6a05afa5fff67f0f6",
+      "bytes": 2556,
+      "reason": "Superseded mechanism/status note; current recipe and boundaries are in DT3_DELIVERY.md and GROWTH_STUDY.md",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/GPU_RUNTIME_QUALIFICATION.md"
+    },
+    {
+      "path": "SPARSE_UPCYCLE.md",
+      "sha256": "6d6dc70bd85f6e20ec5ddd47b29c1f55020ba48c8662a3818e10d12d8a00d313",
+      "bytes": 4453,
+      "reason": "Superseded mechanism/status note; current recipe and boundaries are in DT3_DELIVERY.md and GROWTH_STUDY.md",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/SPARSE_UPCYCLE.md"
+    },
+    {
+      "path": "STAGE_STATE.md",
+      "sha256": "9b722263b4556902b89e8a4a0a198c7cf9bc8dd5397d9b2788119104719bda36",
+      "bytes": 7131,
+      "reason": "Superseded mechanism/status note; current recipe and boundaries are in DT3_DELIVERY.md and GROWTH_STUDY.md",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/STAGE_STATE.md"
+    },
+    {
+      "path": "evidence/archived-records.json",
+      "sha256": "458a192d041cec2aef0f481eefa35515fb8afd8639b31ebb366052ee13275167",
+      "bytes": 311808,
+      "reason": "Historical diagnostic payload or its archive reader; full bytes preserved at the pinned source",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/archived-records.json",
+      "working_copy_sha256": "db30e150385ce8dc0876248a9759a9e436b9cfc0fa21c414bb162c320b404d42",
+      "working_copy_bytes": 312263
+    },
+    {
+      "path": "evidence/current-runtime-cpu/provenance.json",
+      "sha256": "c7a78c22c1aecfea3f9a9cf4aabfd95bc67533bece5a48d5b0f391c1b12607ee",
+      "bytes": 2254,
+      "reason": "Duplicate tiny-fixture CPU rehearsal; audited GPU evidence and its explicit scope retained",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/current-runtime-cpu/provenance.json",
+      "working_copy_sha256": "7b081c72739d45c6aa6511c705d0096e02b9f56be1936ff64a4fa5ab9faf0e07",
+      "working_copy_bytes": 2316
+    },
+    {
+      "path": "evidence/current-runtime-cpu/summary-1234.json",
+      "sha256": "d2f37c9ee8e2cbfedd0456bd45f687a863acea7e5d561e5339b6201c1f8db876",
+      "bytes": 6629,
+      "reason": "Duplicate tiny-fixture CPU rehearsal; audited GPU evidence and its explicit scope retained",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/current-runtime-cpu/summary-1234.json",
+      "working_copy_sha256": "897b55842a6477e8b57b64a696fea22a886dbab2848458382e592caeceea3735",
+      "working_copy_bytes": 6804
+    },
+    {
+      "path": "evidence/current-runtime-cpu/summary-1235.json",
+      "sha256": "76fb785ef75eee548a9f3e8cf1200492eaf815dbf4c9ba5467fd91cc98cff9e3",
+      "bytes": 6606,
+      "reason": "Duplicate tiny-fixture CPU rehearsal; audited GPU evidence and its explicit scope retained",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/current-runtime-cpu/summary-1235.json",
+      "working_copy_sha256": "e6156be3e21cdf35f15f7a170fc079ab3c6b110b93ea60ac8502f8959da2f346",
+      "working_copy_bytes": 6781
+    },
+    {
+      "path": "evidence/dependency-qualification.json",
+      "sha256": "4a6a7749b67088a1503ef28fb779d1821b348cfe9e5d1a63166ba94228cac8d5",
+      "bytes": 327831,
+      "reason": "Historical diagnostic payload or its archive reader; full bytes preserved at the pinned source",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/dependency-qualification.json",
+      "working_copy_sha256": "9cf0af0ed9687f7c3d0de6220bfb63ef6077e1ae8b603268a2639c8c25792053",
+      "working_copy_bytes": 327961
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/inventory.json",
+      "sha256": "3592eb08a28747be35fc62bf0cdfe6f663acc0cc19d98a21a4cebf772229fe64",
+      "bytes": 267432,
+      "reason": "Large diagnostic path inventory; primary audit, frozen study and source records retained",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/inventory.json",
+      "working_copy_sha256": "a1987118a69438aab9990f8514d5ae1cd81b52aca26e766ea1b957aac9ca70ff",
+      "working_copy_bytes": 274938
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/dense-s1234/completed.json",
+      "sha256": "01aaa4151f6fb3abf7415ba6d28b8d7c23d74172d0ab45d7cbf6a64b431eaf79",
+      "bytes": 1278,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/dense-s1234/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/dense-s1235/completed.json",
+      "sha256": "b42fdd688950c1ed446afdbc96495041acc55cc11cd4739ba0aa282099f225f0",
+      "bytes": 1278,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/dense-s1235/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/dense_control-s1234/completed.json",
+      "sha256": "e08f56ad35107768f813d7e9265a1c7e92eb3f97d6cf85a52d5a252c0b06b922",
+      "bytes": 1378,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/dense_control-s1234/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/dense_control-s1235/completed.json",
+      "sha256": "6f5d8c81e978bc4c26fd6960dc2681ba4228769c432a09cbaec403ba95493525",
+      "bytes": 1378,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/dense_control-s1235/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/depth_control-s1234/completed.json",
+      "sha256": "366f4f8a770ddb0ce1bded2565641bf1ab25baf300faf917e7fc514f5f67fe17",
+      "bytes": 1378,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/depth_control-s1234/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/depth_control-s1235/completed.json",
+      "sha256": "31cd0e3dce196dfa9de0bfba67bb03d045bea25644a485a8227319f00f5c75da",
+      "bytes": 1378,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/depth_control-s1235/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/depth_interior-s1234/completed.json",
+      "sha256": "e7b8c63c92e8b5c74f08f06025d5db9829063f08b24c1a2226ed8910a069d5cf",
+      "bytes": 1383,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/depth_interior-s1234/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/depth_interior-s1235/completed.json",
+      "sha256": "c022d9f33dd4d3f80ecce76455e8bed3be454f0d1c19b38a46cb6f8c1af5bf5c",
+      "bytes": 1383,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/depth_interior-s1235/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/depth_stack-s1234/completed.json",
+      "sha256": "a3937523b3afeca22d6ff7f39f4697cf8e891d50abbd0ee6e0cddf87c4d55683",
+      "bytes": 1368,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/depth_stack-s1234/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/depth_stack-s1235/completed.json",
+      "sha256": "77fdb110d5be98d020ad1c56e8fab59338166238d40b9173e204ac015d08c179",
+      "bytes": 1368,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/depth_stack-s1235/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/depth_terminal-s1234/completed.json",
+      "sha256": "ed0908aaba3e12aaa475938c43c48f29053c1f28c8a4db09ba49705ff7172f52",
+      "bytes": 1383,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/depth_terminal-s1234/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/depth_terminal-s1235/completed.json",
+      "sha256": "95a43f2823e93ec9bce569a87e447b51196b7688dcedc71047aa7da6a9fbd09f",
+      "bytes": 1383,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/depth_terminal-s1235/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/experts-s1234/completed.json",
+      "sha256": "3b063251797073cb5ed1581ba7520bff5070490e26e9e3604f6477c25035a6ac",
+      "bytes": 1348,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/experts-s1234/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/experts-s1235/completed.json",
+      "sha256": "38c4800a7993a22c868c526d4447320aa7be0fd93ab500b956dc11cc36d8f10e",
+      "bytes": 1348,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/experts-s1235/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/experts_clone-s1234/completed.json",
+      "sha256": "81c2d1999c42309af8f8a08e06896f565bfe057e42a2dc4725d469bad5a5441f",
+      "bytes": 1378,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/experts_clone-s1234/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/experts_clone-s1235/completed.json",
+      "sha256": "53053c62b1ed51aa1b38d81e8ce07ebfcab1806c7405593e9a008c3e53a343fe",
+      "bytes": 1378,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/experts_clone-s1235/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/moe-s1234/completed.json",
+      "sha256": "c76e2e034440cc59e7328f61252572b7fcf237b8d79bc4415d686bdeb17963cb",
+      "bytes": 1328,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/moe-s1234/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/moe-s1235/completed.json",
+      "sha256": "0ff1b65a7ed123a0847db9c826f79edacaca6ed3ec47159956d8b5221ebcecf3",
+      "bytes": 1328,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/moe-s1235/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/moe_control-s1234/completed.json",
+      "sha256": "892646e1607d7b5c22718eab51c4873533cc9ff8c26affadb4d9eb0e0731a8ea",
+      "bytes": 1368,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/moe_control-s1234/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/moe_control-s1235/completed.json",
+      "sha256": "3a8f03630358b7399e502d8450e0cc56805b973ebc23df304825a847ffbaf458",
+      "bytes": 1368,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/moe_control-s1235/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/moe_copy-s1234/completed.json",
+      "sha256": "e66cc4462e4ebe680feaed9d4b4467b9608bed132214575b4effc616089087e3",
+      "bytes": 1353,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/moe_copy-s1234/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/moe_copy-s1235/completed.json",
+      "sha256": "d62e470d84dee01f7e49b8110f989b185ba2f758f18bfac4db2f883c28476f5e",
+      "bytes": 1353,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/moe_copy-s1235/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/moe_no_rewarm-s1234/completed.json",
+      "sha256": "eb8135dd14f486b43504c643726d53f05bd2a5b7e283b2cb439d562502d2f85a",
+      "bytes": 1378,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/moe_no_rewarm-s1234/completed.json"
+    },
+    {
+      "path": "evidence/kaggle-screen-v1/results/receipts/moe_no_rewarm-s1235/completed.json",
+      "sha256": "3bcc4cd5ca0c1251e92599000d23b7747dad8ab4eff1c40cffde6faa1f380f87",
+      "bytes": 1378,
+      "reason": "Same-schema completion receipt retained in completion-receipts.json; original bytes also pinned",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/kaggle-screen-v1/results/receipts/moe_no_rewarm-s1235/completed.json"
+    },
+    {
+      "path": "evidence/post-main-growth-tests.txt",
+      "sha256": "cd6c42aca5dc8b5e4aa699e3f9fd9e603eb0c348e849f8498fbdf40247f14ed4",
+      "bytes": 155,
+      "reason": "Historical verbose regression log; revision-specific integration summary retained",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/post-main-growth-tests.txt",
+      "working_copy_sha256": "3d17de41b1fdf23c2d34ce965228e8d1627633b9e79c54f1fdd37039ac9354d9",
+      "working_copy_bytes": 157
+    },
+    {
+      "path": "evidence/trained-state-recovery/import-preflight.log",
+      "sha256": "dc5ded536d5642474a56aba652205aafb0e9c5ae15fef836cf4d29d890c9b97b",
+      "bytes": 483,
+      "reason": "Verbose recovery log; actual kill proofs, comparisons, plan, source hashes and runtime retained",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/trained-state-recovery/import-preflight.log"
+    },
+    {
+      "path": "evidence/trained-state-recovery/results/1234/summary.json",
+      "sha256": "5797d8bee11329513878ae1073bb0f2b9bbe63c31468d83b9b78f69784b28855",
+      "bytes": 12452,
+      "reason": "Aggregate duplicates; per-stage comparisons and original kill proofs retained",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/trained-state-recovery/results/1234/summary.json"
+    },
+    {
+      "path": "evidence/trained-state-recovery/results/1235/summary.json",
+      "sha256": "b166b8786d0ab45e62d89c99fefc4c54f48b63356e4eee099d9475b03353c92f",
+      "bytes": 12452,
+      "reason": "Aggregate duplicates; per-stage comparisons and original kill proofs retained",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/trained-state-recovery/results/1235/summary.json"
+    },
+    {
+      "path": "evidence/trained-state-recovery/seed-1234.log",
+      "sha256": "add4976beba92c0cab60c5f869c638b7622ca9547a9f051b36266e75df2a591f",
+      "bytes": 181,
+      "reason": "Verbose recovery log; actual kill proofs, comparisons, plan, source hashes and runtime retained",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/trained-state-recovery/seed-1234.log"
+    },
+    {
+      "path": "evidence/trained-state-recovery/seed-1235.log",
+      "sha256": "15f58ce5d1ead6499d4c986eefe2fef53da1c5cddf371c8abe401ce2c275b612",
+      "bytes": 181,
+      "reason": "Verbose recovery log; actual kill proofs, comparisons, plan, source hashes and runtime retained",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/trained-state-recovery/seed-1235.log"
+    },
+    {
+      "path": "figures/bpb-comparisons.svg",
+      "sha256": "04bdf1dda223cf6f7fd23bd77a459f56b5e9bcb1d4416525fa14a08ce4bb6ab5",
+      "bytes": 76523,
+      "reason": "Vector export; embedded PNG and data/plotting source retained; exact vector available at pinned source",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/figures/bpb-comparisons.svg"
+    },
+    {
+      "path": "figures/expanded-router-load.svg",
+      "sha256": "1c94f0ce12b654fdf8e1a3751fa978262203e55f9ce5cabaf964b5008bbaf32c",
+      "bytes": 92820,
+      "reason": "Vector export; embedded PNG and data/plotting source retained; exact vector available at pinned source",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/figures/expanded-router-load.svg"
+    },
+    {
+      "path": "figures/growth-cost.svg",
+      "sha256": "bc6e0aa978ac223b8c6ba976fe056c29c784ec07c593c9a4519b8bc21db79a3b",
+      "bytes": 80295,
+      "reason": "Vector export; embedded PNG and data/plotting source retained; exact vector available at pinned source",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/figures/growth-cost.svg"
+    },
+    {
+      "path": "figures/run2/depth.svg",
+      "sha256": "b57ff6ca26238373b6c3f7b522a650a67ee0b3bd9ab5004a653f2d4056669813",
+      "bytes": 105597,
+      "reason": "Vector export; embedded PNG and data/plotting source retained; exact vector available at pinned source",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/figures/run2/depth.svg"
+    },
+    {
+      "path": "figures/run2/families.svg",
+      "sha256": "69f89363d1afd0bf43e7b34ad04cd1728aad68452733218b810d076a987135c0",
+      "bytes": 86730,
+      "reason": "Vector export; embedded PNG and data/plotting source retained; exact vector available at pinned source",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/figures/run2/families.svg"
+    },
+    {
+      "path": "figures/run2/recovery.svg",
+      "sha256": "523a9f3c251b47dea0f94dce5c0fcce2dae245b84fc0ccf2d57cb06b253502c0",
+      "bytes": 62782,
+      "reason": "Vector export; embedded PNG and data/plotting source retained; exact vector available at pinned source",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/figures/run2/recovery.svg"
+    },
+    {
+      "path": "figures/run2/routing.svg",
+      "sha256": "6b3fda779b76c49be50bde329d60fe04b712115f09453aae8d43eeb65d448231",
+      "bytes": 95267,
+      "reason": "Vector export; embedded PNG and data/plotting source retained; exact vector available at pinned source",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/figures/run2/routing.svg"
+    },
+    {
+      "path": "figures/run3/recovery.svg",
+      "sha256": "253e9cfb51b6e54130403ea19dbd0b2c5374136add55398439d937a5e1ddb6a6",
+      "bytes": 59473,
+      "reason": "Vector export; embedded PNG and data/plotting source retained; exact vector available at pinned source",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/figures/run3/recovery.svg"
+    },
+    {
+      "path": "figures/run3/routing.svg",
+      "sha256": "3176fa7c73b54596296d3240c592e370adfe34bb022af3edf219029050e2a679",
+      "bytes": 102471,
+      "reason": "Vector export; embedded PNG and data/plotting source retained; exact vector available at pinned source",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/figures/run3/routing.svg"
+    },
+    {
+      "path": "figures/run3/stability.svg",
+      "sha256": "8af010605cdb3169c71f03865d89a647b96091a20253974300c7b55dd6479eef",
+      "bytes": 101765,
+      "reason": "Vector export; embedded PNG and data/plotting source retained; exact vector available at pinned source",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/figures/run3/stability.svg"
+    },
+    {
+      "path": "figures/study-overview.svg",
+      "sha256": "028c8659ab6a5d28b5363fdcff9f2f5c8acecb30786f1c37877634fcfb0a0f12",
+      "bytes": 191973,
+      "reason": "Vector export; embedded PNG and data/plotting source retained; exact vector available at pinned source",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/figures/study-overview.svg"
+    },
+    {
+      "path": "read_archived_evidence.py",
+      "sha256": "0c32973fc82483a5eadabeab2c56c8cf76fb84e8fe109f9e890b2d113c2230fd",
+      "bytes": 1335,
+      "reason": "Historical diagnostic payload or its archive reader; full bytes preserved at the pinned source",
+      "url": "https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/read_archived_evidence.py",
+      "working_copy_sha256": "e816c7fa65847c8d4e89b34e57d7b99a644bb92d17fb9dbd98983ce1d479bb04",
+      "working_copy_bytes": 1355
+    }
+  ]
+}

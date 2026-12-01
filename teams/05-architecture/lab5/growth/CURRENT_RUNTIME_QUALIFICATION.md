@@ -36,7 +36,7 @@ GPU execution is complete for both seeds; see [GPU results](CURRENT_RUNTIME_GPU_
 
 ## Completed CPU rehearsal
 
-Both seeds pass all four stages: 132 comparisons across eight stage/seed cases, using the final driver. Compact records are in [current-runtime-cpu](evidence/current-runtime-cpu/provenance.json). These CPU records remain separately scoped; the later GPU result is linked above.
+Both seeds pass all four stages: 132 comparisons across eight stage/seed cases, using the final driver. Compact records are in [current-runtime-cpu](https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/evidence/current-runtime-cpu/provenance.json). These CPU records remain separately scoped; the later GPU result is linked above.
 
 ## Corrected self-contained package
 

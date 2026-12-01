@@ -50,3 +50,13 @@ class PreparationTests(unittest.TestCase):
     self.assertEqual(r['parameters']['head_dim'],128)
     if r['experts']!=1:self.assertEqual(r['experts']%8,0)
 if __name__=='__main__':unittest.main()
+
+
+def test_review_audit_rejects_changed_completion_exposure(tmp_path):
+ import importlib.util,shutil
+ import pytest
+ spec=importlib.util.spec_from_file_location('review_audit',ROOT/'audit_review_evidence.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+ copied=tmp_path/'evidence-root';shutil.copytree(ROOT,copied)
+ assert module.audit(copied)['completion_records']==24
+ path=copied/'evidence/kaggle-screen-v1/results/completion-receipts.json';q=json.loads(path.read_text());q['receipts'][0]['record']['loss_targets']+=1;path.write_text(json.dumps(q))
+ with pytest.raises(AssertionError):module.audit(copied)

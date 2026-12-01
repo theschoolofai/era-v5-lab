@@ -25,3 +25,7 @@ Historical integration and recovery results remain scoped to their original revi
 ## Split verification
 
 The evidence-only checkout passes seven preparation/audit-tool tests and verifies all 25 archived dependency records. All relative document file links resolve. The separate original-baseline implementation passes 73 focused tests and 37 subtests; this is not a compatibility claim against the newer main before rebase. No training was rerun for the split.
+
+## Reviewer cleanup
+
+The review tree retains the core source tables, audits, actual recovery proofs and PNG figures. [ARCHIVE_INDEX.md](ARCHIVE_INDEX.md) identifies optional historical material at its immutable source. All 24 completion records remain in one indexed collection, with every field checked against its exact original JSON. No numerical result or notebook contents changed.

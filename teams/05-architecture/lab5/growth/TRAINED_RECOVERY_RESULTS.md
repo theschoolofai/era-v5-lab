@@ -51,4 +51,4 @@ kill proofs, import receipts and runtime/plan/source manifests.
 
 ## Auxiliary record storage
 
-Primary comparison and `kill-proof.json` files remain at their original paths. Auxiliary attempt logs, import/done receipts, kill-ready markers and resume logs are consolidated byte-for-byte in `evidence/archived-records.json`; failed attempt logs are retained there too. Verify or restore them with `read_archived_evidence.py`. Consolidation adds no new recovery claim and does not change any primary proof hash.
+Primary comparisons and `kill-proof.json` files remain at their original paths. Auxiliary logs and historical diagnostic bundles are available through [the immutable archive index](ARCHIVE_INDEX.md). The review cleanup adds no recovery claim and changes no retained proof hash.

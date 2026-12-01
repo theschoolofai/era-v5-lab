@@ -51,5 +51,5 @@ The package also includes the original p1536 unigram counts and supporting
 fixture/count assets from the uploaded run package. A new CPU-only preflight
 constructs and strictly restores all eight real trained checkpoints, checking
 exact weight and optimizer-state hashes before any recovery updates. All eight
-local import checks pass; see the `evidence/trained-checkpoint-inputs/import-preflight.txt` entry in `evidence/dependency-qualification.json`.
+local import checks pass; see the `evidence/trained-checkpoint-inputs/import-preflight.txt` entry in [the pinned dependency archive](../ARCHIVE_INDEX.md).
 No forward, backward or optimizer update occurs during this preflight.

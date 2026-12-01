@@ -161,5 +161,5 @@ No training is performed.
 
 - [Full screening audit and all 24 stage/seed results](evidence/kaggle-screen-v1/results/REPORT.md)
 - [Trained-state recovery results and limitations](TRAINED_RECOVERY_RESULTS.md)
-- [Checkpoint/GPU qualification](GPU_RUNTIME_QUALIFICATION.md)
-- [Remaining follow-up, budget and recovery obligations](FOLLOWUP_AND_RECOVERY.md)
+- [Checkpoint/GPU qualification](https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/GPU_RUNTIME_QUALIFICATION.md)
+- [Remaining follow-up, budget and recovery obligations](https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/FOLLOWUP_AND_RECOVERY.md)
