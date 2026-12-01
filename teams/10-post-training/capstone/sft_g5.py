@@ -643,8 +643,8 @@ def run(args) -> dict:
     resumed = None
     if save_every and args.team7_ckpt_remote:
         if ckpt.exists():
-            raise SystemExit(f"{ckpt} holds a resume state saved without --team7-ckpt-remote; resume it without that "
-                             "flag, or delete it")
+            raise SystemExit(f"{ckpt} holds a local resume state, not one of Team 7's Checkpointer; resume it without "
+                             "--team7-ckpt-remote, or delete it")
         team7 = _Team7Resume(args, out, lm, opt, run_key, train_rows, device, trainer_state, apply_trainer_state)
         resumed = team7.restore()
     elif save_every and ckpt.exists():
@@ -1125,8 +1125,8 @@ def parse_args(argv=None):
     p.add_argument("--max-train-seconds", type=float, default=0.0,
                    help="stop training after this long (0 = off); a resumed run counts the earlier sessions")
     p.add_argument("--save-every", type=int, default=0,
-                   help="write resumable state to <out>/train_state.pt every N updates (and at a --max-train-seconds stop) "
-                        "and resume from it (0 = off)")
+                   help="write resumable state every N updates (and at a --max-train-seconds stop) and resume from it "
+                        "(0 = off): in <out>/train_state.pt, or with --team7-ckpt-remote through Team 7's Checkpointer")
     p.add_argument("--heldout", type=Path)
     p.add_argument("--heldout-sources", type=Path)
     p.add_argument("--gen-limit", type=int, default=32)

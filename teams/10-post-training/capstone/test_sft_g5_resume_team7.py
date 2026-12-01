@@ -87,6 +87,17 @@ def test_crash_and_resume_through_team7_equals_uninterrupted(standin, monkeypatc
         assert (standin / "crashed" / "dt_keep_masks.bin").read_bytes() == (standin / "whole" / "dt_keep_masks.bin").read_bytes()
 
 
+@_parametrize("method,extra", METHODS, ids=IDS)
+def test_saving_through_team7_leaves_the_training_unchanged(standin, monkeypatch, method, extra):
+    """A save only reads the model, the optimizer and the generators: a run that saves after every update has the losses
+    and the saved model of a run that never saves."""
+    _with_dropout(monkeypatch)
+    never = _run(standin, "never", method, *extra)
+    saving = _run(standin, "saving", method, *extra, *_t7(standin, "saving", 1))
+    assert saving["team7_resume"]["saved_steps"] == [1, 2, 3, 4, 5, 6]
+    assert _losses(saving) == _losses(never) and _same_saved_model(standin, "never", "saving")
+
+
 @_parametrize("method", ["full", "lora", "dt"])
 def test_crash_and_resume_through_team7_with_dropout(standin, monkeypatch, method):
     """Every update draws from torch's generator, which Team 7 restores; its probe runs in eval mode and draws nothing."""
@@ -184,24 +195,35 @@ def test_a_commit_that_fails_stops_the_run(standin, monkeypatch, capsys, failing
     assert not (standin / "a" / "sft_report.json").exists()
 
 
-def test_a_never_updated_parameter_resumes_or_is_refused_before_the_first_commit(standin, monkeypatch, capsys):
-    """An expert that sees no tokens has no Muon state. A torch that cannot load such a state must say so at the first
-    save, not after a crash."""
-    real = ta.build
+@_parametrize("idle,extra", [("expert", MUON), ("spare", [])], ids=["muon-idle-expert", "adamw-no-gradient"])
+def test_a_never_updated_parameter_resumes_or_is_refused_before_the_first_commit(standin, monkeypatch, capsys, idle,
+                                                                                 extra):
+    """An expert that sees no tokens has no Muon state, and a parameter that never gets a gradient has no AdamW state.
+    A torch that cannot load such a state must say so at the first save, not after a crash."""
+    if idle == "expert":
+        real = ta.build
 
-    def build(config, device="cpu"):
-        result = real(config, device)
-        result.require_bundle().model.blocks[0].moe.experts[1].gate.weight.register_hook(torch.zeros_like)
-        return result
+        def build(config, device="cpu"):
+            result = real(config, device)
+            result.require_bundle().model.blocks[0].moe.experts[1].gate.weight.register_hook(torch.zeros_like)
+            return result
 
-    monkeypatch.setattr(ta, "build", build)
+        monkeypatch.setattr(ta, "build", build)
+    else:
+        init = local.LanguageModel.__init__
+
+        def with_spare(self, *args, **kwargs):  # in every model, the reloaded one too
+            init(self, *args, **kwargs)
+            self.blocks[0].register_parameter("spare", torch.nn.Parameter(torch.ones(3, 3)))
+
+        monkeypatch.setattr(local.LanguageModel, "__init__", with_spare)
     if sft_g5._torch_reads_absent_optim_state():
-        _resume_equals_whole(standin, monkeypatch, "full", MUON)
+        _resume_equals_whole(standin, monkeypatch, "full", extra)
         assert any(json.loads(p.read_text())["optim_state_absent"] for p in
                    _store(standin, "whole").glob("main/*/MANIFEST.json"))
     else:
         with pytest.raises(SystemExit) as stop:
-            _run(standin, "a", "full", *MUON, *_t7(standin, "a"))
+            _run(standin, "a", "full", *extra, *_t7(standin, "a"))
         assert stop.value.code == 78
         assert "never updated" in capsys.readouterr().err
         assert not (_store(standin, "a") / "commits.jsonl").exists()
