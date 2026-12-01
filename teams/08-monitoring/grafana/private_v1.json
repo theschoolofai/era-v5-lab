@@ -4619,7 +4619,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "${ds}"
       },
-      "description": "One row per checkpoint.committed event: step, how long it took, how long training stalled, size, loss and the step of that loss.",
+      "description": "One row per checkpoint.committed event: the training step (ckpt_step), how long it took, how long training stalled, size, loss and the step of that loss. The metrics_raw step of these rows is the event time in milliseconds, so it is not shown.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -4693,7 +4693,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT run_id, time, step, maxIf(value, name = 'ckpt_duration_s') AS duration_s, maxIf(value, name = 'ckpt_stall_s') AS stall_s, maxIf(value, name = 'ckpt_bytes') AS bytes, maxIf(value, name = 'ckpt_loss') AS loss, maxIf(value, name = 'ckpt_loss_step') AS loss_step FROM metrics_raw WHERE name IN ('ckpt_duration_s', 'ckpt_stall_s', 'ckpt_bytes', 'ckpt_loss', 'ckpt_loss_step') AND run_id IN ($run) AND $__timeFilter(time) GROUP BY run_id, time, step ORDER BY time DESC LIMIT 200",
+          "rawSql": "SELECT run_id, time, maxIf(value, name = 'ckpt_step') AS ckpt_step, maxIf(value, name = 'ckpt_duration_s') AS duration_s, maxIf(value, name = 'ckpt_stall_s') AS stall_s, maxIf(value, name = 'ckpt_bytes') AS bytes, maxIf(value, name = 'ckpt_loss') AS loss, maxIf(value, name = 'ckpt_loss_step') AS loss_step FROM metrics_raw WHERE name IN ('ckpt_step', 'ckpt_duration_s', 'ckpt_stall_s', 'ckpt_bytes', 'ckpt_loss', 'ckpt_loss_step') AND run_id IN ($run) AND $__timeFilter(time) GROUP BY run_id, time, step ORDER BY time DESC LIMIT 200",
           "refId": "A"
         }
       ],
