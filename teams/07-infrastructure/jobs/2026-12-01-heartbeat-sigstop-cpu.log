@@ -35,7 +35,7 @@ Result: PASS
   latest.json at the restart 50 (the last COMPLETE checkpoint: MANIFEST.json written, latest.json moved)
   steps done twice           10 (step 51 to 60)
   bit-equal steps            200 of 200, fields loss_ntp_bits, loss_mtp_bits, batch_id
-  wall time                  run A 3.7 s, run B 15.3 s
+  wall time                  run A 5.5 s, run B 15.5 s
 
 Supervisor log (logs/supervisor.jsonl):
   attempt 0: exit -9 (crash: killed by SIGKILL) -> restart (latest.json at step 50)

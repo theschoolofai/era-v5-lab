@@ -148,6 +148,7 @@ def trainer(a) -> int:
                     return EXIT_FATAL
     if watchdog is not None:
         watchdog.disarm()
+    beat(final=True)                                 # the final wait() is not a hang
     return 0 if ck.wait() else EXIT_FATAL
 
 
