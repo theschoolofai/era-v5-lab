@@ -62,7 +62,7 @@
         "x": 0,
         "y": 1
       },
-      "id": 34,
+      "id": 44,
       "options": {
         "legend": {
           "displayMode": "list",
@@ -1641,7 +1641,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 51
+        "y": 227
       },
       "id": 23,
       "options": {
@@ -2231,7 +2231,7 @@
         "x": 0,
         "y": 116
       },
-      "id": 35,
+      "id": 45,
       "options": {
         "legend": {
           "displayMode": "table",
@@ -2333,7 +2333,7 @@
         "x": 0,
         "y": 128
       },
-      "id": 36,
+      "id": 46,
       "options": {
         "legend": {
           "displayMode": "table",
@@ -2876,7 +2876,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 149
+        "y": 177
       },
       "id": 34,
       "panels": [],
@@ -2950,7 +2950,7 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 150
+        "y": 178
       },
       "id": 35,
       "options": {
@@ -3053,7 +3053,7 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 150
+        "y": 178
       },
       "id": 36,
       "options": {
@@ -3182,7 +3182,7 @@
         "h": 9,
         "w": 24,
         "x": 0,
-        "y": 159
+        "y": 187
       },
       "id": 37,
       "options": {
@@ -3244,7 +3244,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 168
+        "y": 196
       },
       "id": 38,
       "panels": [],
@@ -3261,7 +3261,7 @@
         "h": 9,
         "w": 12,
         "x": 0,
-        "y": 169
+        "y": 197
       },
       "id": 39,
       "title": "Alarm state per rule (run_events)",
@@ -3303,7 +3303,7 @@
         "h": 9,
         "w": 12,
         "x": 12,
-        "y": 169
+        "y": 197
       },
       "id": 40,
       "title": "Events: checkpoints, restarts, alarm hits (run_events)",
@@ -3341,7 +3341,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 178
+        "y": 206
       },
       "id": 41,
       "panels": [],
@@ -3427,7 +3427,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 179
+        "y": 207
       },
       "id": 42,
       "options": {
@@ -3546,7 +3546,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 189
+        "y": 217
       },
       "id": 43,
       "options": {
@@ -3601,6 +3601,1145 @@
         }
       ],
       "type": "trend"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 235
+      },
+      "id": 50,
+      "panels": [],
+      "title": "System feed: GPU, node, checkpoints and restarts (metrics/sysmon.py, run ids ending -sys)",
+      "type": "row"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 236
+      },
+      "id": 51,
+      "panels": [],
+      "title": "At a glance (selected runs and time range)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Number of GPUs with a power_w sample in the time range (run id and rank). rank = node_index * 8 + local GPU index.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 237
+      },
+      "id": 52,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT if(count() = 0, NULL, uniqExact(run_id, rank)) AS value FROM metrics_raw WHERE name = 'power_w' AND run_id IN ($run) AND $__timeFilter(time)",
+          "refId": "A"
+        }
+      ],
+      "title": "GPUs reporting",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "cpu_percent of the node, latest sample.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 237
+      },
+      "id": 53,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT argMax(value, time) AS value FROM metrics_raw WHERE name = 'cpu_percent' AND run_id IN ($run) AND $__timeFilter(time)",
+          "refId": "A"
+        }
+      ],
+      "title": "CPU used (latest)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "disk_used_bytes / disk_total_bytes of the disk the sampler watches (the checkpoint NVMe), latest sample.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 237
+      },
+      "id": 54,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT 100 * argMaxIf(value, time, name = 'disk_used_bytes') / argMaxIf(value, time, name = 'disk_total_bytes') AS value FROM metrics_raw WHERE name IN ('disk_used_bytes', 'disk_total_bytes') AND run_id IN ($run) AND $__timeFilter(time)",
+          "refId": "A"
+        }
+      ],
+      "title": "Disk used (latest)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Number of checkpoint.committed events in the time range (ckpt_step rows).",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 237
+      },
+      "id": 55,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT if(count() = 0, NULL, count()) AS value FROM metrics_raw WHERE name = 'ckpt_step' AND run_id IN ($run) AND $__timeFilter(time)",
+          "refId": "A"
+        }
+      ],
+      "title": "Checkpoints committed",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "Highest restart_count per run (one per restore.done), summed over the selected runs. Blank means no restart was recorded, not zero.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 237
+      },
+      "id": 56,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT if(count() = 0, NULL, sum(m)) AS value FROM (SELECT max(value) AS m FROM metrics_raw WHERE name = 'restart_count' AND run_id IN ($run) AND $__timeFilter(time) GROUP BY run_id)",
+          "refId": "A"
+        }
+      ],
+      "title": "Restarts",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "ckpt_duration_s of the latest checkpoint: background write, upload and verify until it was committed.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 237
+      },
+      "id": 57,
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": false
+        },
+        "textMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT argMax(value, time) AS value FROM metrics_raw WHERE name = 'ckpt_duration_s' AND run_id IN ($run) AND $__timeFilter(time)",
+          "refId": "A"
+        }
+      ],
+      "title": "Last checkpoint took",
+      "type": "stat"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 241
+      },
+      "id": 58,
+      "panels": [],
+      "title": "GPU (one line per run and GPU)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "gpu_util_pct from NVML: the share of time at least one kernel was running. It is not how fully the GPU is used (a small kernel at a time can still read 100%). Power and temperature per GPU are panels 11 and 12.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 242
+      },
+      "id": 59,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' gpu', toString(rank)) AS series, value AS value FROM metrics_raw WHERE name = 'gpu_util_pct' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "GPU utilization (%)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "mem_used_mib (as gpu_memory_used, bytes) and mem_total_mib x 1,048,576, per GPU. Memory in use by all processes, not only PyTorch. Close to the total line means close to out-of-memory. Panel 26 shows the used part only.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2,
+            "axisLabel": "GPU memory"
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 6,
+        "y": 242
+      },
+      "id": 60,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' gpu', toString(rank), ' used') AS series, value AS value FROM metrics_raw WHERE name = 'gpu_memory_used' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' gpu', toString(rank), ' total') AS series, value * 1048576 AS value FROM metrics_raw WHERE name = 'mem_total_mib' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "B"
+        }
+      ],
+      "title": "GPU memory used vs total",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "100 x mem_used_mib / mem_total_mib per GPU.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 242
+      },
+      "id": 61,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' gpu', toString(rank)) AS series, 100 * maxIf(value, name = 'mem_used_mib') / maxIf(value, name = 'mem_total_mib') AS value FROM metrics_raw WHERE name IN ('mem_used_mib', 'mem_total_mib') AND run_id IN ($run) AND $__timeFilter(time) GROUP BY run_id, rank, time ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "GPU memory used (%)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "sm_clock_mhz and mem_clock_mhz. A falling SM clock with a high temperature (panel 12) or power (panel 11) is a thermal or power slowdown.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "suffix: MHz",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 242
+      },
+      "id": 62,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' gpu', toString(rank), ' sm') AS series, value AS value FROM metrics_raw WHERE name = 'sm_clock_mhz' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' gpu', toString(rank), ' mem') AS series, value AS value FROM metrics_raw WHERE name = 'mem_clock_mhz' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "B"
+        }
+      ],
+      "title": "GPU clocks (MHz)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 250
+      },
+      "id": 63,
+      "panels": [],
+      "title": "Node (one line per run and node)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "cpu_percent over all logical CPUs since the previous sample (psutil). cpu_count is the number of logical CPUs.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 251
+      },
+      "id": 64,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' node', toString(intDiv(rank, 8))) AS series, value AS value FROM metrics_raw WHERE name = 'cpu_percent' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "CPU used (%)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "cpu_freq_mhz (psutil). A VM that does not report a frequency has no line here; a missing value is not written as 0.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "suffix: MHz",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 6,
+        "y": 251
+      },
+      "id": 65,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' node', toString(intDiv(rank, 8))) AS series, value AS value FROM metrics_raw WHERE name = 'cpu_freq_mhz' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "CPU frequency (MHz)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "disk_used_bytes and disk_free_bytes of the watched disk (the sampler's --disk-path, the checkpoint NVMe). A rising used line while checkpoints are kept is expected; free near 0 stops saves (nvme_full).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 251
+      },
+      "id": 66,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' node', toString(intDiv(rank, 8)), ' used') AS series, value AS value FROM metrics_raw WHERE name = 'disk_used_bytes' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' node', toString(intDiv(rank, 8)), ' free') AS series, value AS value FROM metrics_raw WHERE name = 'disk_free_bytes' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "B"
+        }
+      ],
+      "title": "Disk used and free",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "net_rx_bytes_per_s and net_tx_bytes_per_s: all network interfaces except loopback, rate between two samples.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "Bps",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 251
+      },
+      "id": 67,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' node', toString(intDiv(rank, 8)), ' rx') AS series, value AS value FROM metrics_raw WHERE name = 'net_rx_bytes_per_s' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' node', toString(intDiv(rank, 8)), ' tx') AS series, value AS value FROM metrics_raw WHERE name = 'net_tx_bytes_per_s' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "B"
+        }
+      ],
+      "title": "Network (bytes/s)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 259
+      },
+      "id": 68,
+      "panels": [],
+      "title": "Checkpoints and restarts (one point per committed checkpoint, at its commit time)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "ckpt_duration_s: commit latency (write, upload, verify, commit). ckpt_stall_s: how long training was paused for the copy. Stall is the cost to the run; duration is the time the save was exposed.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 260
+      },
+      "id": 69,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' duration') AS series, value AS value FROM metrics_raw WHERE name = 'ckpt_duration_s' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' stall') AS series, value AS value FROM metrics_raw WHERE name = 'ckpt_stall_s' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "B"
+        }
+      ],
+      "title": "Checkpoint duration and training stall (s)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "ckpt_bytes: all files of the checkpoint.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}",
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 260
+      },
+      "id": 70,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' size') AS series, value AS value FROM metrics_raw WHERE name = 'ckpt_bytes' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Checkpoint size",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "ckpt_loss: the loss at the nearest logged step at or before the checkpoint step (train.step is logged every 10 steps); that step is ckpt_loss_step in the table.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2
+          },
+          "displayName": "${__field.labels.series}"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 260
+      },
+      "id": 71,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max",
+            "mean"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT time, concat(run_id, ' loss') AS series, value AS value FROM metrics_raw WHERE name = 'ckpt_loss' AND run_id IN ($run) AND $__timeFilter(time) ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Loss at checkpoint",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "One row per checkpoint.committed event: step, how long it took, how long training stalled, size, loss and the step of that loss.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "bytes"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "duration_s"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "stall_s"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 268
+      },
+      "id": 72,
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT run_id, time, step, maxIf(value, name = 'ckpt_duration_s') AS duration_s, maxIf(value, name = 'ckpt_stall_s') AS stall_s, maxIf(value, name = 'ckpt_bytes') AS bytes, maxIf(value, name = 'ckpt_loss') AS loss, maxIf(value, name = 'ckpt_loss_step') AS loss_step FROM metrics_raw WHERE name IN ('ckpt_duration_s', 'ckpt_stall_s', 'ckpt_bytes', 'ckpt_loss', 'ckpt_loss_step') AND run_id IN ($run) AND $__timeFilter(time) GROUP BY run_id, time, step ORDER BY time DESC LIMIT 200",
+          "refId": "A"
+        }
+      ],
+      "title": "Checkpoints (newest first)",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "description": "One row per restore.done event: the running restart count and the step the run restored from.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 277
+      },
+      "id": 73,
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT run_id, time, maxIf(value, name = 'restart_count') AS restart_count, maxIf(value, name = 'restore_step') AS restored_from_step FROM metrics_raw WHERE name IN ('restart_count', 'restore_step') AND run_id IN ($run) AND $__timeFilter(time) GROUP BY run_id, time ORDER BY time DESC LIMIT 200",
+          "refId": "A"
+        }
+      ],
+      "title": "Restarts (newest first)",
+      "type": "table"
     }
   ],
   "refresh": "10s",

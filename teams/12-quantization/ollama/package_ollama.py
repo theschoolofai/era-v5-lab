@@ -5,7 +5,7 @@
         --tokenizer tokenizer.json --tokenizer-sha256 <64 hex> --llama-cpp <b11669 checkout> \
         --convert-python <converter venv python> --quantize llama-quantize --out <release dir> \
         --name era-v5 --repo <hf org>/<repo> [--formats BF16 Q8_0] [--smoke] \
-        [--card teams/11-release/model_card/model_card_v0.md [--draft-card]]
+        [--card teams/11-release/model_card/model_card_v0.md [--draft-card]] (--ship-rows ship_rows.json | --skip-ship-check "<reason>")
 
 The model needs no custom code in Ollama: export_hf.py has already folded the Kronecker (KE2/KAS) embedding and head
 into a standard Granite MoE Shared model, which llama.cpp and Ollama run as arch `granitemoe`. This script:
@@ -34,11 +34,33 @@ Headings are ATX (`## Title`) outside code fences and `<!-- -->` comments. Setex
 Without --card the packager's own draft card is written and a note says so: printed first, and again as the last line
 of the run (stdout) and on stderr, so that a long --smoke output does not bury it.
 
+The release check runs on every run (TSAI, #1140): the script needs --ship-rows or an explicit --skip-ship-check, and
+refuses (exit 1, nothing created) when it has neither.
+
+--ship-rows <ship_rows.json> (release check, TSAI's follow-up on #1104): the file eval_wide/ship_check.py writes from the
+per-item files. The script refuses (exit 1, before it creates --out or runs anything) a requested format that has no row
+in the file, whose row is not "pass" (fail, or not-eligible: check 4 in warn mode or another check-3 limit in the guard, no guard record, or a task not on its full split),
+or whose per-item files (and the base's) no longer have the sha256 the file records, or when the file's verdicts differ from
+a recomputation from those files, or were made with another rule version or other limits. BF16 is checked as the base. The
+per-item files are looked up from the folder ship_check wrote the file for (recorded relative to the file, or to the
+repository root; never an absolute path); --ship-results-dir names it when the files moved or were outside the repository.
+release.json records "ship_check": {"checked": true, "ship_rows" (file name), "ship_rows_sha256", "results" (the results
+folder, from the repository root, else its name; never an absolute path), "rule_version", "formats"}.
+
+--skip-ship-check <reason> (excludes --ship-rows) skips the check, for a run that has no per-item scores to check (a stand-in with
+random weights, a dry run). The reason must be one printable line of 1 to 200 characters (else exit 2, nothing created); it is
+printed at the start (stdout and stderr) and again at the end (stderr) and recorded in release.json as "ship_check":
+{"checked": false, "skipped": true, "reason"}. A real release must not skip.
+
+A --out folder that already holds a .gguf or Modelfile of another format than the requested ones and BF16 (left by an earlier
+run) makes the script refuse (exit 1, nothing changed): such a file would sit next to a release.json that neither checks
+nor lists it. Without BF16 in --formats, Modelfile.BF16 is removed with <name>-BF16.gguf.
+
 Nothing is uploaded: TSAI uploads the release folder to its Hugging Face org.
 """
 from __future__ import annotations
 
-import argparse, datetime, hashlib, json, re, shutil, subprocess, sys, urllib.request
+import argparse, datetime, hashlib, importlib.util, json, re, shutil, subprocess, sys, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -62,6 +84,12 @@ PLACEHOLDER = re.compile(r"\[[^\[\]]*?\bwaiting\s+for\b[^\]]*\]", re.IGNORECASE)
 # a second kind of placeholder (TSAI, #1014): the words TBD and TODO, whole word, upper case only ("TODOS", "todo" and
 # "to do" are not). \b: letters, digits and "_" around it make it part of a longer word; brackets, colons, "-" do not.
 OTHER_PLACEHOLDER = re.compile(r"\b(TBD|TODO)\b")
+SKIP_NOTE = "WARNING: the release check (ship rows) was SKIPPED, reason:"
+NO_SHIP_ROWS = ("refusing: the release check needs ship rows. Score the formats with eval_wide/ and run\n"
+                "  python teams/12-quantization/eval_wide/ship_check.py <results folder> --out ship_rows.json\n"
+                "then pass --ship-rows ship_rows.json. A run with no per-item scores (a stand-in with random weights, a dry run) "
+                "may pass --skip-ship-check \"<reason>\" instead; the reason is logged and recorded in release.json. "
+                "A real release must not skip.")
 NO_CARD_NOTE = "note: README.md is the packager's own draft card, not for upload; pass --card (publish_plan.md)"
 RELEASED_TITLE = "What is released"
 RELEASED_HEADING = "## " + RELEASED_TITLE
@@ -84,6 +112,89 @@ def run(cmd: list[str]) -> str:
     if p.returncode:
         sys.exit(f"failed (exit {p.returncode}): {' '.join(cmd)}\n{p.stdout[-2000:]}\n{p.stderr[-2000:]}")
     return p.stdout
+
+
+SHIP_CHECK = HERE.parent / "eval_wide" / "ship_check.py"
+
+
+def _ship_check():
+    name = "_package_ollama_ship_check"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, SHIP_CHECK)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[name] = mod
+        spec.loader.exec_module(mod)
+    return sys.modules[name]
+
+
+def check_ship_rows(ship_rows: Path, formats: list[str], results_dir: Path | None = None) -> dict:
+    """Refuse (sys.exit("refusing: ...")) unless every requested format has a "pass" row in ship_rows.json whose per-item
+    files still hash as recorded and whose verdict a recomputation from those files reproduces."""
+    sc = _ship_check()
+    where = f"--ship-rows {ship_rows.name}"
+    try:
+        doc = json.loads(ship_rows.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        sys.exit(f"refusing: {where} cannot be read as JSON ({e})")
+    if not isinstance(doc, dict) or doc.get("schema") != sc.SCHEMA or not isinstance(doc.get("rows"), list):
+        sys.exit(f"refusing: {where} is not a {sc.SCHEMA} file written by eval_wide/ship_check.py")
+    problems = []
+    if doc.get("rule") != sc.rule_block():
+        problems.append(f"it was made with another rule version or other limits ({(doc.get('rule') or {}).get('version')!r}; "
+                        f"this checkout has {sc.RULE_VERSION!r}); run ship_check.py again")
+    if results_dir is not None:
+        results = results_dir.resolve()
+    elif doc.get("results_dir_from_this_file") is not None:
+        results = (ship_rows.resolve().parent / doc["results_dir_from_this_file"]).resolve()
+    elif doc.get("results_dir_from_repo_root") is not None and REPO_ROOT is not None:
+        results = (REPO_ROOT / doc["results_dir_from_repo_root"]).resolve()
+    else:
+        sys.exit(f"refusing: {where} does not say where its results folder is (it was outside the repository); "
+                 "pass --ship-results-dir")
+    by_name = {str(r.get("format", "")).lower(): r for r in doc["rows"] if isinstance(r, dict)}
+    wanted = []
+    for fmt in formats:
+        row = by_name.get(fmt.lower())
+        if row is None:
+            problems.append(f"{fmt}: no row in the file")
+            continue
+        wanted.append(row)
+        if row.get("verdict") != "pass":
+            why = "; ".join(str(x) for x in row.get("reasons", [])[:2])
+            problems.append(f"{fmt}: verdict {row.get('verdict')!r}, not 'pass'" + (f" ({why})" if why else ""))
+    recorded = dict(doc.get("base_files") or {})
+    for row in wanted:
+        recorded.update(row.get("files") or {})
+    changed = False
+    for rel, want in sorted(recorded.items()):
+        path = (results / rel).resolve()
+        if results not in path.parents:
+            problems.append(f"{rel}: outside the results folder")
+            changed = True
+        elif not path.is_file():
+            problems.append(f"{rel}: missing in {results.name}/")
+            changed = True
+        elif sha256(path) != want:
+            problems.append(f"{rel}: sha256 differs from the one recorded (the per-item file changed after ship_check ran)")
+            changed = True
+    if not changed and not problems:
+        try:
+            fresh = sc.build(results, doc.get("base", "bf16"))
+        except sc.InputError as e:
+            problems.append(f"the per-item files cannot be recomputed: {e}")
+        else:
+            fresh_rows = {r["format"].lower(): r for r in fresh["rows"]}
+            for row in wanted:
+                if fresh_rows.get(str(row["format"]).lower()) != row or fresh["base_files"] != doc.get("base_files"):
+                    problems.append(f"{row['format']}: the row differs from a recomputation from the per-item files "
+                                    "(the file was edited)")
+    if problems:
+        sys.exit(f"refusing: {where}, formats {' '.join(formats)}:\n  " + "\n  ".join(problems))
+    print(f"ship rows: {' '.join(formats)} pass in {ship_rows.name} ({sc.RULE_VERSION}); per-item files hashed and recomputed")
+    return {"checked": True, "ship_rows": ship_rows.name, "ship_rows_sha256": sha256(ship_rows),
+            "results": (results.relative_to(REPO_ROOT).as_posix() if REPO_ROOT is not None and REPO_ROOT in results.parents
+                        else results.name),        # repo-relative, else the folder's name: never an absolute path
+            "rule_version": doc["rule"]["version"], "formats": list(formats)}
 
 
 def modelfile(gguf_name: str, ctx: int) -> str:
@@ -386,6 +497,11 @@ def main() -> None:
                     "written as README.md without its review record, plus the file table in 'What is released'")
     ap.add_argument("--draft-card", action="store_true", help="with --card: only warn about a missing metadata header, "
                     "placeholders `[... waiting for ...]` or TBD/TODO, to try a draft of the card (its README.md is not for upload)")
+    ap.add_argument("--ship-rows", type=Path, help="ship_rows.json from eval_wide/ship_check.py: refuse any requested format "
+                    "whose row is not 'pass' or whose per-item files changed (this or --skip-ship-check is required)")
+    ap.add_argument("--skip-ship-check", metavar="REASON", help="skip the release check; the reason (not empty) is logged and "
+                    "recorded in release.json. Not for a real release")
+    ap.add_argument("--ship-results-dir", type=Path, help="with --ship-rows: the results folder, if it moved since ship_check ran")
     ap.add_argument("--smoke", action="store_true", help="ollama create + generate, compared with llama.cpp")
     ap.add_argument("--smoke-tokens", type=int, default=8)
     ap.add_argument("--llama-completion", default="llama-completion")
@@ -393,7 +509,30 @@ def main() -> None:
     a = ap.parse_args()
     if a.draft_card and not a.card:
         ap.error("--draft-card needs --card")
+    if a.ship_results_dir and not a.ship_rows:
+        ap.error("--ship-results-dir needs --ship-rows")
+    if a.ship_rows and a.skip_ship_check is not None:
+        ap.error("--ship-rows and --skip-ship-check exclude each other")
+    if a.skip_ship_check is not None and not a.skip_ship_check.strip():
+        ap.error("--skip-ship-check needs a reason (not empty)")
+    if a.skip_ship_check is not None and (not a.skip_ship_check.strip().isprintable() or len(a.skip_ship_check.strip()) > 200):
+        ap.error("--skip-ship-check: the reason must be one line of at most 200 characters (no newline or control character)")
     card_info = load_card(a.card, a.draft_card) if a.card else None   # before anything is created
+    if a.ship_rows:
+        ship_check = check_ship_rows(a.ship_rows, a.formats, a.ship_results_dir)       # also before anything is created
+    elif a.skip_ship_check is not None:
+        ship_check = {"checked": False, "skipped": True, "reason": a.skip_ship_check.strip()}
+        print(f"{SKIP_NOTE} {ship_check['reason']}", flush=True)
+        print(f"{SKIP_NOTE} {ship_check['reason']}", file=sys.stderr, flush=True)
+    else:
+        sys.exit(NO_SHIP_ROWS)
+    if a.out.is_dir():      # a file of an earlier run that this run does not check must not sit next to its release.json
+        keep = {f"{a.name}-{f}.gguf" for f in (*a.formats, "BF16")} | {f"Modelfile.{f}" for f in (*a.formats, "BF16")}
+        stale = sorted(p.name for p in a.out.iterdir()
+                       if (p.suffix == ".gguf" or p.name.startswith("Modelfile.")) and p.name not in keep)
+        if stale:
+            sys.exit(f"refusing: {a.out.name}/ holds {', '.join(stale)} from an earlier run, which this run does not check "
+                     "or list in release.json; remove them, or pass their formats")
 
     from convert_frozen import convert_frozen
     sys.path.insert(0, str(HERE))
@@ -437,8 +576,10 @@ def main() -> None:
         files.append({"format": fmt, "file": gguf.name, "bytes": gguf.stat().st_size, "sha256": sha256(gguf)})
     if "BF16" not in a.formats:
         bf16.unlink()
+        (a.out / "Modelfile.BF16").unlink(missing_ok=True)     # it would name a file that is no longer there
     report = a.hf_dir / "export_report.json"
     release = {"name": a.name, "repo": a.repo, "built": datetime.date.today().isoformat(), "files": files,
+               "ship_check": ship_check,
                "hf_export": str(a.hf_dir), "context_length": ctx,
                "card": ({k: card_info[k] for k in ("source", "sha256", "draft", "placeholders", "other_placeholders",
                                           "review_record_removed")}
@@ -499,6 +640,8 @@ def main() -> None:
         if not ok:
             sys.exit(1)
     print("release folder:", a.out)
+    if ship_check.get("skipped"):      # the skip again at the end, on stderr, so that a long --smoke output does not bury it
+        print(f"{SKIP_NOTE} {ship_check['reason']}", file=sys.stderr)
     if not card_info:       # the note again as the last line, and on stderr like the warnings: a long smoke run buries the first
         print(NO_CARD_NOTE)
         print(NO_CARD_NOTE, file=sys.stderr)
