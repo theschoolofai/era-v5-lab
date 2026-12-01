@@ -107,44 +107,48 @@ def _tails(compiled: bool):
 
 
 def _mm(a, b, dtype):
-    return torch.mm(a.to(dtype), b.to(dtype)).float() if dtype != torch.float32 else torch.mm(a, b)
+    if dtype in (torch.float32, torch.float64):
+        return torch.mm(a.to(dtype), b.to(dtype))
+    return torch.mm(a.to(dtype), b.to(dtype)).float()
 
 
 class _StreamedKASCE(torch.autograd.Function):
     @staticmethod
     def forward(ctx, h, y, w, Q, per_byte, tok_u, tok_c, unigram, indices, offsets, cap, chunk, dtype, compiled):
         n, V = h.shape[0], unigram.numel()
+        acc = torch.float64 if dtype == torch.float64 else torch.float32
         fwd_tail = _tails(compiled)[0]
         bounds = offsets.tolist()                      # one sync per call, then plain ints per chunk
         hc = h.to(dtype)
-        m = torch.full((n,), float("-inf"), device=h.device)
-        s = torch.zeros(n, device=h.device)
-        target = torch.zeros(n, device=h.device)
+        m = torch.full((n,), float("-inf"), dtype=acc, device=h.device)
+        s = torch.zeros(n, dtype=acc, device=h.device)
+        target = torch.zeros(n, dtype=acc, device=h.device)
         with torch.no_grad():
             for v0 in range(0, V, chunk):
                 v1 = min(V, v0 + chunk)
                 W = _chunk_weight(Q, per_byte, tok_u, tok_c, indices, offsets, v0, v1, bounds[v0], bounds[v1])
                 inside = (y >= v0) & (y < v1)
-                m, s, target = fwd_tail(_mm(hc, W.t(), dtype), unigram[v0:v1], m, s, target,
+                m, s, target = fwd_tail(_mm(hc, W.t(), dtype), unigram[v0:v1].to(acc), m, s, target,
                                         (y - v0).clamp(0, v1 - v0 - 1), inside, cap or 0.0)
         lse = m + torch.log(s)
         ctx.save_for_backward(h, y, w, Q, per_byte, tok_u, tok_c, unigram, indices, offsets, lse)
         ctx.cfg = (cap, chunk, dtype, bounds, compiled)
-        return (w * (lse - target)).sum()
+        return (w.to(acc) * (lse - target)).sum()
 
     @staticmethod
     def backward(ctx, g):
         h, y, w, Q, per_byte, tok_u, tok_c, unigram, indices, offsets, lse = ctx.saved_tensors
         cap, chunk, dtype, bounds, compiled = ctx.cfg
+        acc = torch.float64 if dtype == torch.float64 else torch.float32
         bwd_tail = _tails(compiled)[1]
         n, V = h.shape[0], unigram.numel()
         need = ctx.needs_input_grad
         leaves = [t.detach().requires_grad_(r) for t, r in
                   ((Q, need[3]), (per_byte, need[4]), (tok_u, need[5]), (tok_c, need[6]))]
         hc = h.to(dtype)
-        dh = torch.zeros(h.shape, dtype=torch.float32, device=h.device)
-        dunigram = torch.zeros(V, dtype=torch.float32, device=h.device)
-        gw = (g * w).float()
+        dh = torch.zeros(h.shape, dtype=acc, device=h.device)
+        dunigram = torch.zeros(V, dtype=acc, device=h.device)
+        gw = (g * w).to(acc)
         for v0 in range(0, V, chunk):
             v1 = min(V, v0 + chunk)
             with torch.enable_grad():
@@ -152,26 +156,32 @@ class _StreamedKASCE(torch.autograd.Function):
             Wd = W.detach()
             inside = (y >= v0) & (y < v1)
             Wc = Wd.to(dtype)
-            p, dunigram[v0:v1] = bwd_tail(_mm(hc, Wc.t(), dtype), unigram[v0:v1], lse, (y - v0).clamp(0, v1 - v0 - 1),
-                                          inside, gw, cap or 0.0, dtype)
+            p, dunigram[v0:v1] = bwd_tail(_mm(hc, Wc.t(), dtype), unigram[v0:v1].to(acc), lse,
+                                          (y - v0).clamp(0, v1 - v0 - 1), inside, gw, cap or 0.0, dtype)
             dh.add_(_mm(p, Wc, dtype))
             if any(need[3:7]):
-                W.backward(_mm(p.t(), hc, dtype))      # dW_c [Vc, d] into dQ, dper_byte, dtok_u, dtok_c
+                W.backward(_mm(p.t(), hc, dtype).to(W.dtype))  # dW_c [Vc, d] into dQ, dper_byte, dtok_u, dtok_c
         grads = [leaf.grad if r else None for leaf, r in zip(leaves, need[3:7])]
         return (dh.to(h.dtype) if need[0] else None, None, None, *grads,
-                dunigram if need[7] else None, None, None, None, None, None, None)
+                dunigram.to(unigram.dtype) if need[7] else None, None, None, None, None, None, None)
 
 
 def kas_head_ce_multi(head, items, cfg: Config = Config(), keep=None):
     """sum_k weight_k * mean CE of head on (h_k, y_k): the main head and the MTP heads in ONE streamed pass, with one
     table build (Q, per_byte) and one W_c per vocabulary chunk for all of them. items: [(h [..., d], y [...], weight)]."""
-    hs, ys, ws = [], [], []
+    acc = torch.float64 if cfg.compute_dtype == torch.float64 else torch.float32
+    hs, ys, ws, bad = [], [], [], []
     for h, y, weight in items:
         h2, y2 = h.reshape(-1, head.in_features), y.reshape(-1)
         valid = y2 != cfg.ignore_index
+        bad.append((valid & ((y2 < 0) | (y2 >= head.out_features))).any())
         hs.append(h2)
         ys.append(torch.where(valid, y2, -1))         # -1 never falls in a chunk: no target, weight 0
-        ws.append(valid.float() * (float(weight) / valid.sum().clamp_min(1)))
+        ws.append(valid.to(acc) * (float(weight) / valid.sum().clamp_min(1)))
+    # TSAI F1: a target that is neither ignore_index nor in [0, V) would otherwise count as a token with no target
+    # (-1 is the internal "no target" marker). One host sync per call, as offsets.tolist() already costs.
+    if bool(torch.stack(bad).any()):
+        raise ValueError(f"targets must be {cfg.ignore_index} or in [0, {head.out_features})")
     h, y, w = (hs[0], ys[0], ws[0]) if len(items) == 1 else (torch.cat(hs), torch.cat(ys), torch.cat(ws))
     Q, per_byte = build_table(head)
     chunk = cfg.vocab_chunk or max(512, min(head.out_features, (2 ** 25 // max(1, h.shape[0])) // 512 * 512))

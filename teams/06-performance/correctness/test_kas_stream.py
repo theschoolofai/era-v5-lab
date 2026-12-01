@@ -1,6 +1,10 @@
 """kernels/kas_head/stream.py (K2 + K3): the streamed KAS head + softcapped CE against the head's own forward and a plain
 CE, in fp32 on CPU: loss and every head and input gradient; one table build for the main head + 3 MTP heads; equal to
-the sum of the four single-head losses; ignored labels; the vocabulary-dropout mask passed in; bit-equal on a rerun."""
+the sum of the four single-head losses; ignored labels; the vocabulary-dropout mask passed in; bit-equal on a rerun.
+TSAI's kernel checklist on #1167: fp64 gradcheck on small odd shapes with the softcap active (and a broken backward it
+must catch), edge cases, bad targets rejected (F1), and bit-equal loss and gradients across two separate processes."""
+import hashlib
+import subprocess
 import sys
 from pathlib import Path
 
@@ -146,3 +150,159 @@ def test_compiled_bf16_on_cuda_meets_tsai_gates():
     assert abs(float(out["bf16"][0] - out["fp32"][0])) <= 1e-4
     for a, r in zip(out["bf16"][1:], out["fp32"][1:]):
         assert float((a - r).abs().max() / r.abs().max()) <= 3e-2
+
+
+def _small_odd_fp64_head(V=37, d=19, seed=11):
+    """Tiny odd-shaped KASHead in fp64 for finite-difference torch.autograd.gradcheck."""
+    g = torch.Generator().manual_seed(seed)
+    rows = torch.randint(0, 256, (V, 32), generator=g, dtype=torch.uint8)
+    lengths = torch.randint(1, 33, (V,), generator=g, dtype=torch.int64)
+    torch.manual_seed(seed)
+    hd = KASHead(rows, lengths, d, KASCodec()).double().eval()
+    with torch.no_grad():
+        hd.W_out.mul_(30.0)                    # logits up to |z| ~ 10, so the softcap (15) is far from linear
+        hd.beta.uniform_(0.5, 1.5)
+        hd.unigram.normal_(0, 0.5)
+    return hd
+
+
+def _gradcheck_stream(cap, **tol):
+    """fp64 gradcheck of stream.kas_head_ce on V=23, N=11, d=5, chunk=7 (partial last chunk, one ignored target),
+    over h and all five head parameters."""
+    V, n, d = 23, 11, 5
+    hd = _small_odd_fp64_head(V=V, d=d)
+    g = torch.Generator().manual_seed(13)
+    h = torch.randn(n, d, generator=g, dtype=torch.float64, requires_grad=True)
+    y = torch.randint(0, V, (n,), generator=g)
+    y[0] = -100                                # include an ignored token inside the odd batch
+    cfg = stream.Config(softcap=cap, compute_dtype=torch.float64, vocab_chunk=7, compiled=False)
+
+    def fn(h_in, W_out, beta, unigram, tok_u, tok_c):
+        # Rebind parameters functionally for gradcheck without mutating leaf history
+        old = {k: getattr(hd, k) for k in PARAMS}
+        try:
+            for k, val in zip(PARAMS, (W_out, beta, unigram, tok_u, tok_c)):
+                object.__setattr__(hd, k, val)
+            return stream.kas_head_ce(hd, h_in, y, cfg)
+        finally:
+            for k, val in old.items():
+                object.__setattr__(hd, k, val)
+
+    inputs_fp64 = (h, hd.W_out.detach().requires_grad_(True), hd.beta.detach().requires_grad_(True),
+                   hd.unigram.detach().requires_grad_(True), hd.tok_u.detach().requires_grad_(True),
+                   hd.tok_c.detach().requires_grad_(True))
+    with torch.no_grad():
+        assert float(hd(h).abs().max()) > 5.0   # the softcap's derivative 1 - tanh^2 is well below 1 here
+    return torch.autograd.gradcheck(fn, inputs_fp64, raise_exception=False, **tol)
+
+
+@pytest.mark.parametrize("cap,fast", [(15.0, False), (None, True)])
+def test_gradcheck_fp64_small_odd_shapes(cap, fast):
+    """TSAI checklist #2: finite-difference torch.autograd.gradcheck in fp64, tolerances tighter than gradcheck's
+    defaults; the full Jacobian with the softcap on, the fast (random projection) check without it."""
+    assert _gradcheck_stream(cap, atol=1e-8, rtol=1e-6, fast_mode=fast)
+
+
+def test_gradcheck_catches_a_missing_softcap_derivative(monkeypatch):
+    """The gradcheck above must fail on a backward that drops softcap' = 1 - tanh^2 (it passed at |z| ~ 1)."""
+    def broken(z, unigram, lse, y_local, inside, gw, cap, out_dtype):
+        z = z + unigram
+        p = torch.exp(torch.tanh(z / cap) * cap - lse[:, None])
+        onehot = (torch.arange(z.shape[1], device=z.device)[None, :] == y_local[:, None]) & inside[:, None]
+        p = (p - onehot.to(p.dtype)) * gw[:, None]
+        return p.to(out_dtype), p.sum(0)
+    monkeypatch.setattr(stream, "_bwd_tail", broken)
+    monkeypatch.setattr(stream, "_TAILS", {})
+    assert not _gradcheck_stream(15.0, atol=1e-8, rtol=1e-6, fast_mode=True)
+
+
+@pytest.mark.parametrize("bad", [-1, -2, 131072, 500000])
+def test_bad_targets_are_rejected(head, bad):
+    """TSAI F1: a target that is neither ignore_index nor in [0, V) raises, not counted as a target-less token."""
+    y = torch.randint(0, 131072, (9,), generator=torch.Generator().manual_seed(25))
+    y[4] = bad
+    with pytest.raises(ValueError, match="targets must be"):
+        stream.kas_head_ce(head, torch.randn(9, D), y, stream.Config(compute_dtype=torch.float32, compiled=False))
+    y[4] = -100                                # ignore_index stays allowed
+    stream.kas_head_ce(head, torch.randn(9, D), y, stream.Config(compute_dtype=torch.float32, compiled=False))
+
+
+def test_edge_all_targets_ignored(head):
+    """TSAI checklist #3a: all targets = -100 -> exact zero loss, exact zero finite grads (no NaN/Inf)."""
+    head.eval()
+    h = torch.randn(17, D, generator=torch.Generator().manual_seed(21)).requires_grad_(True)
+    y = torch.full((17,), -100, dtype=torch.long)
+    cfg = stream.Config(softcap=15.0, compute_dtype=torch.float32, vocab_chunk=10000)
+    loss = stream.kas_head_ce(head, h, y, cfg)
+    assert float(loss.detach()) == 0.0
+    gs = grads(loss, head, [h])
+    for t in gs:
+        assert torch.isfinite(t).all() and float(t.abs().max()) == 0.0
+
+
+def test_edge_n_below_one_tile(head):
+    """TSAI checklist #3b: N below one tile (N=7 < 64) matches reference loss and all grads."""
+    head.eval()
+    items = inputs(22, n=7)
+    cfg = stream.Config(softcap=15.0, compute_dtype=torch.float32, vocab_chunk=10000)
+    loss = stream.kas_head_ce(head, items[0][0], items[0][1], cfg)
+    ref = reference(head, items, 15.0)
+    assert float(loss.detach()) == pytest.approx(float(ref), rel=1e-6)
+    close(grads(loss, head, [items[0][0]]), grads(ref, head, [items[0][0]]))
+
+
+def test_edge_whole_dropped_tile(head):
+    """TSAI checklist #3c: (a) a whole 64-token tile ignored (-100), and (b) a whole vocab chunk dropped by keep."""
+    # (a) Whole token tile [0:64] ignored, [64:128] valid
+    head.eval()
+    items = inputs(23, n=128)
+    items[0][1][:64] = -100
+    cfg = stream.Config(softcap=15.0, compute_dtype=torch.float32, vocab_chunk=10000)
+    loss = stream.kas_head_ce(head, items[0][0], items[0][1], cfg)
+    ref = reference(head, items, 15.0)
+    assert float(loss.detach()) == pytest.approx(float(ref), rel=1e-6)
+    close(grads(loss, head, [items[0][0]]), grads(ref, head, [items[0][0]]))
+
+    # (b) Whole vocab chunk [10000:20000] dropped by keep mask under train()
+    head.train()
+    items2 = inputs(24, n=32)
+    keep = torch.ones(131072, 1, dtype=torch.bool)
+    keep[10000:20000] = False
+    loss2 = stream.kas_head_ce(head, items2[0][0], items2[0][1], cfg, keep=keep)
+    ref2 = reference(head, items2, 15.0, keep=keep)
+    head.eval()
+    assert float(loss2.detach()) == pytest.approx(float(ref2), rel=1e-6)
+    close(grads(loss2, head, [items2[0][0]]), grads(ref2, head, [items2[0][0]]))
+
+
+def test_determinism_across_two_processes():
+    """TSAI checklist #4: two separate Python processes produce bit-identical loss and all 6 gradients."""
+    snippet = f"""
+import hashlib, sys, torch
+sys.path.insert(0, {str(PERF)!r})
+from kernels.kas_head import stream
+from models.kas_v2 import KASCodec, KASHead, load_kas_table
+
+dev = "cuda" if torch.cuda.is_available() else "cpu"
+torch.manual_seed(0)
+rows, lengths = load_kas_table(131072)
+hd = KASHead(rows, lengths, 32, KASCodec()).to(dev).eval()
+if dev == "cuda":
+    object.__setattr__(hd, "codec", hd.codec.cuda())
+with torch.no_grad():
+    hd.beta.uniform_(0.5, 1.5)
+    hd.unigram.normal_(0, 0.5)
+g = torch.Generator().manual_seed(31)
+h = torch.randn(64, 32, generator=g).to(dev).requires_grad_(True)
+y = torch.randint(0, 131072, (64,), generator=g).to(dev)
+cfg = stream.Config(softcap=15.0, compute_dtype=torch.bfloat16 if dev == "cuda" else torch.float32,
+                    vocab_chunk=16384, compiled=(dev == "cuda"))
+loss = stream.kas_head_ce(hd, h, y, cfg)
+names = ("W_out", "beta", "unigram", "tok_u", "tok_c")
+gs = torch.autograd.grad(loss, [getattr(hd, k) for k in names] + [h])
+digests = [hashlib.sha256(t.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy().tobytes()).hexdigest()
+           for t in (loss, *gs)]
+print(dev, " ".join(digests))
+"""
+    outs = [subprocess.check_output([sys.executable, "-c", snippet], text=True).strip() for _ in range(2)]
+    assert outs[0] == outs[1], f"Cross-process mismatch:\n  proc1: {outs[0]}\n  proc2: {outs[1]}"
