@@ -14,7 +14,7 @@ G8 = HERE.parents[1]
 REPO = HERE.parents[3]
 sys.path.insert(0, str(HERE.parent))
 from load_run_events import (  # noqa: E402
-    SCHEMA_SQL, _ch_post, alarm_row, coverage_row, ensure_table, event_row, insert_rows, main, parse_alarms, parse_commits,
+    SCHEMA_SQL, _ch_post, alarm_row, coverage_row, ensure_table, event_row, insert_rows, main, parse_alarm_coverage, parse_alarms, parse_commits,
     parse_events,
 )
 
@@ -310,3 +310,23 @@ def test_no_warning_when_every_commit_has_a_time(tmp_path, capsys):
     f.write_text(_commit(0) + "\n" + _commit(195) + "\n", encoding="utf-8")
     assert main(["--commits", str(f), "--run-id", "r1", "--dry-run"]) == 0
     assert "warning" not in capsys.readouterr().err
+
+
+def test_alarm_coverage_rows(tmp_path, capsys):
+    f = tmp_path / "cov.jsonl"
+    f.write_text("\n".join([
+        json.dumps({"rule": "moe_routing", "status": "not_evaluated", "rows_with_input": 24, "rows_evaluated": 0,
+                    "longest_consecutive": 0, "needed_consecutive": 1000, "reason": "never readable per layer"}),
+        json.dumps({"rule": "non_finite", "status": "evaluated", "rows_evaluated": 1222, "reason": ""}),
+        json.dumps({"rule": "x", "status": "maybe"}), "torn {"]) + "\n", encoding="utf-8")
+    rows, skipped = parse_alarm_coverage(f, "r1")
+    assert skipped == 2
+    assert [(r["kind"], r["event"]) for r in rows] == [("coverage", "rule.moe_routing"), ("coverage", "rule.non_finite")]
+    assert json.loads(rows[0]["detail"])["status"] == "not_evaluated"
+    assert rows[0]["event_key"] == parse_alarm_coverage(f, "r1")[0][0]["event_key"]  # stable: reloads replace it
+    with pytest.raises(ValueError, match="run-id"):
+        parse_alarm_coverage(f, "")
+    with pytest.raises(SystemExit):
+        main(["--alarm-coverage", str(f), "--dry-run"])
+    assert main(["--alarm-coverage", str(f), "--run-id", "r1", "--dry-run"]) == 0
+    assert "2 run_events rows" in capsys.readouterr().err

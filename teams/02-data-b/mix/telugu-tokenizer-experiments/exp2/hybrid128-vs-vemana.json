@@ -1,0 +1,182 @@
+[
+  {
+    "benchmark_targets_per_second": 8837.54991254695,
+    "bpb": 0.5635838757564782,
+    "complete": true,
+    "complete_training_document_bytes": 887825453,
+    "complete_training_documents": 110381,
+    "config": {
+      "context": 256,
+      "heads": 6,
+      "layers": 12,
+      "vocab": 131072,
+      "width": 384
+    },
+    "device": "Tesla T4",
+    "eval_bytes": 4211771,
+    "fingerprint": {
+      "accumulate": 16,
+      "batch": 1,
+      "budget": 99999235,
+      "config": {
+        "context": 256,
+        "heads": 6,
+        "layers": 12,
+        "vocab": 131072,
+        "width": 384
+      },
+      "dataset": "3f9930d9968997b8f531dd1686dc187b1aa52aa1bc7fec9746be6c8e1edb9281",
+      "seed": 1010,
+      "tokenizer": "hybrid128"
+    },
+    "mode": "train",
+    "params": 71682816,
+    "peak_training_bytes": 1758051840,
+    "raw_sha256": "911c4365cba5a6f727cd8859d9c5e44379f49bf65e20a0b628d4ef0ae96f757a",
+    "seed": 1010,
+    "skipped_updates": 7,
+    "target_budget": 99999235,
+    "targets_per_second": 8836.370188579465,
+    "tokenizer": "hybrid128",
+    "tokenizer_sha256": "98a8fee5ea3f1faf0d84807fd8ea2a77a09886988222757d214bba406f65e98d",
+    "train_bytes_per_second": 78452.14381441278,
+    "training_seconds": 11316.777462452133,
+    "training_targets": 99999235,
+    "updates": 24414
+  },
+  {
+    "benchmark_targets_per_second": 12614.140353704715,
+    "bpb": 0.5712887651833479,
+    "complete": true,
+    "complete_training_document_bytes": 887825453,
+    "complete_training_documents": 110381,
+    "config": {
+      "context": 256,
+      "heads": 6,
+      "layers": 12,
+      "vocab": 32000,
+      "width": 384
+    },
+    "device": "Tesla T4",
+    "eval_bytes": 4211771,
+    "fingerprint": {
+      "accumulate": 16,
+      "batch": 1,
+      "budget": 75784380,
+      "config": {
+        "context": 256,
+        "heads": 6,
+        "layers": 12,
+        "vocab": 32000,
+        "width": 384
+      },
+      "dataset": "7a6bea21593d2a56f36aa3beca2d226eab1551118d08b3bd2b890c0004f33405",
+      "seed": 1010,
+      "tokenizer": "vemana"
+    },
+    "mode": "train",
+    "params": 33639168,
+    "peak_training_bytes": 774684160,
+    "raw_sha256": "911c4365cba5a6f727cd8859d9c5e44379f49bf65e20a0b628d4ef0ae96f757a",
+    "seed": 1010,
+    "skipped_updates": 5,
+    "target_budget": 75784380,
+    "targets_per_second": 12610.710297648828,
+    "tokenizer": "vemana",
+    "tokenizer_sha256": "cebf9d7de6b4734ecbc02584090fc20589f0ccbd1f99bfa7a2e5417edd39c880",
+    "train_bytes_per_second": 147736.37499788,
+    "training_seconds": 6009.525095040001,
+    "training_targets": 75784380,
+    "updates": 18503
+  },
+  {
+    "benchmark_targets_per_second": 8684.093270451564,
+    "bpb": 0.5608016621249611,
+    "complete": true,
+    "complete_training_document_bytes": 887825453,
+    "complete_training_documents": 110381,
+    "config": {
+      "context": 256,
+      "heads": 6,
+      "layers": 12,
+      "vocab": 131072,
+      "width": 384
+    },
+    "device": "Tesla T4",
+    "eval_bytes": 4211771,
+    "fingerprint": {
+      "accumulate": 16,
+      "batch": 1,
+      "budget": 99999235,
+      "config": {
+        "context": 256,
+        "heads": 6,
+        "layers": 12,
+        "vocab": 131072,
+        "width": 384
+      },
+      "dataset": "3f9930d9968997b8f531dd1686dc187b1aa52aa1bc7fec9746be6c8e1edb9281",
+      "seed": 2026,
+      "tokenizer": "hybrid128"
+    },
+    "mode": "train",
+    "params": 71682816,
+    "peak_training_bytes": 1758051840,
+    "raw_sha256": "911c4365cba5a6f727cd8859d9c5e44379f49bf65e20a0b628d4ef0ae96f757a",
+    "seed": 2026,
+    "skipped_updates": 7,
+    "target_budget": 99999235,
+    "targets_per_second": 8683.807596195722,
+    "tokenizer": "hybrid128",
+    "tokenizer_sha256": "98a8fee5ea3f1faf0d84807fd8ea2a77a09886988222757d214bba406f65e98d",
+    "train_bytes_per_second": 77097.64392554911,
+    "training_seconds": 11515.597725104888,
+    "training_targets": 99999235,
+    "updates": 24414
+  },
+  {
+    "benchmark_targets_per_second": 12504.711972735631,
+    "bpb": 0.5676096181350346,
+    "complete": true,
+    "complete_training_document_bytes": 887825453,
+    "complete_training_documents": 110381,
+    "config": {
+      "context": 256,
+      "heads": 6,
+      "layers": 12,
+      "vocab": 32000,
+      "width": 384
+    },
+    "device": "Tesla T4",
+    "eval_bytes": 4211771,
+    "fingerprint": {
+      "accumulate": 16,
+      "batch": 1,
+      "budget": 75784380,
+      "config": {
+        "context": 256,
+        "heads": 6,
+        "layers": 12,
+        "vocab": 32000,
+        "width": 384
+      },
+      "dataset": "7a6bea21593d2a56f36aa3beca2d226eab1551118d08b3bd2b890c0004f33405",
+      "seed": 2026,
+      "tokenizer": "vemana"
+    },
+    "mode": "train",
+    "params": 33639168,
+    "peak_training_bytes": 774684160,
+    "raw_sha256": "911c4365cba5a6f727cd8859d9c5e44379f49bf65e20a0b628d4ef0ae96f757a",
+    "seed": 2026,
+    "skipped_updates": 6,
+    "target_budget": 75784380,
+    "targets_per_second": 12503.872401339851,
+    "tokenizer": "vemana",
+    "tokenizer_sha256": "cebf9d7de6b4734ecbc02584090fc20589f0ccbd1f99bfa7a2e5417edd39c880",
+    "train_bytes_per_second": 146484.75291311683,
+    "training_seconds": 6060.872789447158,
+    "training_targets": 75784380,
+    "updates": 18503
+  }
+]

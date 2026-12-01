@@ -1,0 +1,63 @@
+Restart test on CPU, Team 05 tiny MoE, ckpt/supervisor.py, optimizer muon
+Date: 01 Dec 2026
+
+Commands (from teams/07-infrastructure/; CUDA_VISIBLE_DEVICES="" hides any GPU so it runs on CPU only):
+
+  CUDA_VISIBLE_DEVICES="" python jobs/restart_test/restart_test.py --optim muon --kill-seed 20261130 --hang-stop --heartbeat-s 10 --report jobs/2026-12-01-heartbeat-sigstop-cpu.log
+      (output in jobs/restart_test/out/, git-ignored)
+  CUDA_VISIBLE_DEVICES="" python jobs/restart_test/restart_test.py --run-id g7-restart-test-20261104-01 --device cpu
+      (the job form, queue rules v1: output in ./out/g7-restart-test-20261104-01/, checked with
+       python queue/queue_rules.py check-out ./out --run-id g7-restart-test-20261104-01)
+
+Environment:
+  Python   3.13.14
+  torch    2.14.1 (CPU only)
+  numpy    2.2.6
+  OS       macOS-27.2.1-arm64-arm-64bit-Mach-O
+  Team 05 config: teams/05-architecture/configs/config_v0.yaml + teams/05-architecture/configs/small/tiny_moe.yaml
+  seed 1234 (run.seed in config_v0.yaml)
+
+What it does:
+  Run A: steps 1-200, no stop, checkpoint every 25 steps.
+  Run B: the same command under ckpt/supervisor.py. Stops itself with SIGSTOP after step 60 (drawn with --kill-seed 20261130), once a COMPLETE checkpoint
+         exists; the supervisor's outside heartbeat (10.0 s) ends it with SIGKILL.
+         The supervisor restarts the same command; the trainer restores latest.json.
+  Compared: loss_ntp and loss_mtp bits and the batch data ID for every step 1-200 (for steps run B did
+            twice, the value after the restart).
+
+Bit equality is between run A and run B on the same machine; the numbers are not expected to match other
+OSes (the restore test results are from Ubuntu and Windows).
+
+Result: PASS
+
+  hung after step            60
+  restarted from step        50 (first step of the restarted trainer, minus 1)
+  latest.json at the restart 50 (the last COMPLETE checkpoint: MANIFEST.json written, latest.json moved)
+  steps done twice           10 (step 51 to 60)
+  bit-equal steps            200 of 200, fields loss_ntp_bits, loss_mtp_bits, batch_id
+  wall time                  run A 3.7 s, run B 15.3 s
+
+Supervisor log (logs/supervisor.jsonl):
+  attempt 0: exit -9 (crash: killed by SIGKILL) -> restart (latest.json at step 50)
+  attempt 1: exit 0 (done) -> stop, supervisor exit 0
+
+Resume proof around the kill (rows/a.jsonl, rows/b.jsonl; all steps are in detail.json):
+  step  batch pos  batch sha256 (first 16)  run A loss_ntp bits  run B attempt: loss_ntp bits  equal
+    49         48  0e3d2de44f58374a         3ff4704280000000           0: 3ff4704280000000            yes
+    50         49  e3894eabce7df225         3ff35ede20000000           0: 3ff35ede20000000            yes
+    51         50  fb2c6b639e437578         3ff2b41ca0000000           0: 3ff2b41ca0000000, 1: 3ff2b41ca0000000 yes
+    52         51  c0a7e16464291515         3ff3484060000000           0: 3ff3484060000000, 1: 3ff3484060000000 yes
+    53         52  172fb6b95dc03762         3ff2038b40000000           0: 3ff2038b40000000, 1: 3ff2038b40000000 yes
+    54         53  62679b423db3440f         3ff1e220a0000000           0: 3ff1e220a0000000, 1: 3ff1e220a0000000 yes
+    55         54  3a2cbc2940762435         3ff1803680000000           0: 3ff1803680000000, 1: 3ff1803680000000 yes
+    56         55  669090b531185473         3ff1673c40000000           0: 3ff1673c40000000, 1: 3ff1673c40000000 yes
+    57         56  5f997df9fd992e5f         3ff0ef17a0000000           0: 3ff0ef17a0000000, 1: 3ff0ef17a0000000 yes
+    58         57  7463ff6ff776037e         3ff09d0560000000           0: 3ff09d0560000000, 1: 3ff09d0560000000 yes
+    59         58  f54823650955cff7         3fef677180000000           0: 3fef677180000000, 1: 3fef677180000000 yes
+    60         59  05891748ae5fefa7         3feed3fe40000000           0: 3feed3fe40000000, 1: 3feed3fe40000000 yes
+    61         60  ca7d786a41e0f35d         3fee96b540000000           1: 3fee96b540000000            yes
+    62         61  7e14ea2e01702957         3fed4e0a20000000           1: 3fed4e0a20000000            yes
+    63         62  b8d35183ac8be36d         3fedf38220000000           1: 3fedf38220000000            yes
+
+Last line:
+  PASS restart_test cpu muon: SIGSTOP after step 60, heartbeat SIGKILL after 10.0 s, restarted from COMPLETE checkpoint step 50, steps 1-200: loss_ntp and loss_mtp bit-equal, data ids equal

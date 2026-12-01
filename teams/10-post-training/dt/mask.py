@@ -415,11 +415,13 @@ def band_stats(model: nn.Module, edge: float = 1e-3) -> dict:
         s = m.soft_mask()
         live.append((s * (1 - s) > 0).sum())
         band.append(((s > edge) & (s < 1 - edge)).sum())
-        gap.append((s - (m.gate > 0).to(s.dtype)).abs().sum(dtype=torch.float64))
+        acc = torch.float32 if s.device.type == "mps" else torch.float64  # no float64 on mps
+        gap.append((s - (m.gate > 0).to(s.dtype)).abs().sum(dtype=acc))
         n += m.gate.numel()
     lv, bd = torch.stack(live).sum(), torch.stack(band).sum()
     g = torch.stack(gap).sum()
-    lv, bd, g = torch.stack([lv.double(), bd.double(), g]).tolist()
+    to64 = (lambda t: t.cpu().double()) if lv.device.type == "mps" else (lambda t: t.double())  # no float64 on mps
+    lv, bd, g = torch.stack([to64(lv), to64(bd), to64(g)]).tolist()
     return {"live_share": lv / n, "band_share": bd / n, "soft_hard_gap": g / n}
 
 

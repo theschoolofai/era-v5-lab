@@ -28,6 +28,7 @@ from typing import Iterable
 
 import torch
 
+import grpo
 from policy import neutral_generate_kwargs
 
 
@@ -60,9 +61,9 @@ def completion_length_stats(rollouts: list[Rollout], max_new: int, eos_id: int |
     if eos_id is not None:
         last = comp.gather(1, (lens.clamp_min(1) - 1)[:, None]).squeeze(1)
         hit = hit & (last != eos_id)
-    x = lens.double()
+    x = grpo.f64(lens)
     q = torch.quantile(x, torch.tensor([0.5, 0.95], dtype=x.dtype, device=x.device))
-    mean, med, p95, cap = torch.stack([x.mean(), q[0], q[1], hit.double().mean()]).tolist()
+    mean, med, p95, cap = torch.stack([x.mean(), q[0], q[1], grpo.f64(hit).mean()]).tolist()
     return {"n": int(lens.numel()), "mean_tokens": mean, "median_tokens": med, "p95_tokens": p95, "at_cap_share": cap}
 
 

@@ -66,6 +66,15 @@ def _ch_up() -> bool:
         return False
 
 
+def _rule_rows(run, statuses):
+    """run_events coverage rows as load_run_events.py --alarm-coverage writes them."""
+    return [{"run_id": run, "event_time": None, "step": None, "kind": "coverage", "event": f"rule.{rule}",
+             "severity": "", "source": "alarms", "event_key": f"{run}-rule-{rule}",
+             "detail": json.dumps({"status": status, "rows_evaluated": 0 if status != "evaluated" else 10,
+                                   "reason": "test: never readable" if status == "not_evaluated" else ""})}
+            for rule, status in statuses.items()]
+
+
 def _rows(sql: str, run: str, layer: str = "0"):
     q = sql.replace("$event_run", f"'{run}'").replace("$run", f"'{run}'").replace("${layer}", layer)
     return [json.loads(x) for x in _ch(q + " FORMAT JSONEachRow").strip().splitlines()]
@@ -75,7 +84,7 @@ def _rows(sql: str, run: str, layer: str = "0"):
 def test_panel_sql_on_clickhouse():
     sys.path.insert(0, str(HERE.parent / "clickhouse"))
     from load_jsonl import ensure_schema
-    from load_run_events import alarm_row, coverage_row, ensure_table, insert_rows, parse_commits  # noqa: F401
+    from load_run_events import alarm_row, coverage_row, ensure_table, insert_rows, parse_alarm_coverage  # noqa: F401
     ensure_schema()
     ensure_table()
     run = f"test-evx-{uuid.uuid4().hex[:8]}"
@@ -83,6 +92,10 @@ def test_panel_sql_on_clickhouse():
               alarm_row({"step": 120, "metric": "tokens_per_second", "rule": "throughput_drop", "severity": "warn"}, run),
               alarm_row({"step": 180, "metric": "tokens_per_second", "rule": "throughput_drop", "severity": "warn"}, run),
               coverage_row(run, "alarms"), coverage_row(run, "commits"),
+              *_rule_rows(run, {"non_finite": "evaluated", "spike_score": "evaluated", "ema_z": "off",
+                                "throughput_drop": "evaluated", "moe_routing": "not_evaluated", "static_bound": "off",
+                                "val_regression": "off", "indic_share": "evaluated"}),
+              coverage_row(f"{run}-old", "alarms"),  # alarm hits loaded without alarms.py --coverage
               {"run_id": run, "event_time": "2026-11-27 10:00:00.000", "step": 100, "kind": "checkpoint",
                "event": "checkpoint.committed", "severity": "", "detail": "{}", "source": "commits", "event_key": f"{run}-c100"}]
     metrics = [{"run_id": run, "step": s, "time": "2026-11-27 00:00:00.000", "name": "loss_ntp", "value": 5.0 - s / 100}
@@ -102,7 +115,11 @@ def test_panel_sql_on_clickhouse():
         assert state["throughput_drop"]["state"] == "fired" and int(state["throughput_drop"]["hits"]) == 2
         assert int(state["throughput_drop"]["last_step"]) == 180 and state["throughput_drop"]["severity"] == "warn"
         assert state["non_finite"]["state"] == "ok" and int(state["non_finite"]["hits"]) == 0
-        assert state["ema_z"]["state"] == "off by default"
+        assert state["ema_z"]["state"] == "off"
+        assert state["moe_routing"]["state"] == "could not evaluate"
+        assert state["moe_routing"]["reason"] == "test: never readable"
+        old = {r["rule"]: r["state"] for r in _rows(_sql(ALARM_STATE), f"{run}-old")}
+        assert set(old.values()) == {"not recorded"} and len(old) == 8
         assert len(state) == 8
 
         ev = _rows(_sql(EVENTS), run)
@@ -121,5 +138,34 @@ def test_panel_sql_on_clickhouse():
         assert math.isclose(bal[(50, f"{run} layer 1")], 100.0)   # perfectly even
         assert math.isclose(bal[(100, f"{run} layer 1")], 50.0)   # avg 2 / max 4
     finally:
-        _ch(f"ALTER TABLE run_events DELETE WHERE run_id = '{run}' SETTINGS mutations_sync = 2")
+        _ch(f"ALTER TABLE run_events DELETE WHERE run_id LIKE '{run}%' SETTINGS mutations_sync = 2")
         _ch(f"ALTER TABLE metrics_raw DELETE WHERE run_id = '{run}' SETTINGS mutations_sync = 2")
+
+
+DRYRUN2 = HERE.parents[1] / "05-architecture/results/dryrun2-1234/metrics.jsonl"
+
+
+@pytest.mark.skipif(not _ch_up(), reason="ClickHouse server is not reachable on 127.0.0.1:8123")
+def test_dryrun2_raw_log_shows_moe_routing_could_not_evaluate(tmp_path):
+    """The replay TSAI asked for, end to end: dry run 2's raw log through alarms.py --coverage and load_run_events.py,
+    then panel 39's own SQL. moe_routing must read 'could not evaluate', not 'ok'."""
+    import subprocess
+    if not DRYRUN2.exists():
+        pytest.skip("dry run 2 record not in this checkout")
+    alarms, cov = tmp_path / "alarms.jsonl", tmp_path / "cov.jsonl"
+    with open(alarms, "w", encoding="utf-8") as out:
+        subprocess.run([sys.executable, "-I", str(HERE.parent / "alarms" / "alarms.py"), "--jsonl", str(DRYRUN2),
+                        "--coverage", str(cov)], stdout=out, check=True, capture_output=False, stderr=subprocess.DEVNULL)
+    run = f"test-raw-dr2-{uuid.uuid4().hex[:8]}"
+    subprocess.run([sys.executable, "-I", str(HERE.parent / "clickhouse" / "load_run_events.py"), "--run-id", run,
+                    "--alarms", str(alarms), "--alarm-coverage", str(cov)], check=True, capture_output=True)
+    try:
+        state = {r["rule"]: r for r in _rows(_sql(ALARM_STATE), run)}
+        assert state["moe_routing"]["state"] == "could not evaluate"
+        assert "never readable per layer" in state["moe_routing"]["reason"]
+        assert state["indic_share"]["state"] == "could not evaluate"
+        assert state["spike_score"]["state"] == "fired" and state["throughput_drop"]["state"] == "fired"
+        assert state["non_finite"]["state"] == "ok"
+        assert {state[r]["state"] for r in ("ema_z", "static_bound", "val_regression")} == {"off"}
+    finally:
+        _ch(f"ALTER TABLE run_events DELETE WHERE run_id = '{run}' SETTINGS mutations_sync = 2")

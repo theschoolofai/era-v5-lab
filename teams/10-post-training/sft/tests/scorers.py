@@ -553,8 +553,11 @@ def score_heldout(item: dict, generation: str) -> dict:
     if "max_words" in expect:
         checks.append((len(text.split()) <= expect["max_words"], f"more than {expect['max_words']} words"))
     if "forbid_words" in expect:
+        # whole words only (TSAI on #1110): "loop" is forbidden in "a for-loop" or "Loop.", not inside "loophole"
         low = text.casefold()
-        checks.append((not any(w.casefold() in low for w in expect["forbid_words"]), "uses a forbidden word"))
+        used = [w for w in expect["forbid_words"]
+                if re.search(r"(?<!\w)" + re.escape(w.casefold()) + r"(?!\w)", low)]
+        checks.append((not used, "uses a forbidden word"))
     if "must_contain_all" in expect:
         low = text.casefold()
         checks.append((all(w.casefold() in low for w in expect["must_contain_all"]), "a required part is missing"))

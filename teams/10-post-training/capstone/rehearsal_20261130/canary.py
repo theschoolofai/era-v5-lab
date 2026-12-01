@@ -19,7 +19,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import common as C  # noqa: E402
+import reh_common as C  # noqa: E402  (not "common": that name is Team 7's package)
 
 FILES = ("model.safetensors", "dt_keep_masks.bin", "dt_keep_masks.bin.json")
 

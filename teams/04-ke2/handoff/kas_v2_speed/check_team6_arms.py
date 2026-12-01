@@ -15,7 +15,8 @@ setting as the timed loop, through Team 4's referee (`check_determinism.py`, #11
                       inputs cast by the arm; all accumulate in fp32. Ratios to dense_cached (bf16 under autocast)
                       compare different maths for the fp32 rows
   counts              an arm counts for the table only if it is within the gate AND gives the same bits twice under
-                      both settings (production resumes bit-exact; TSAI's review of #1139)
+                      both settings (production resumes bit-exact; TSAI's review of #1139) AND ran on the pinned
+                      kas_v2.py (TSAI's review of #1163); the report lists what the rows do not cover
   ms, peak memory     not measured here: Team 6's runner
 
 The arm builders come from Team 6's bench_kas_head.py. It is not on main yet, so a byte-identical copy of it at
@@ -24,8 +25,10 @@ once it lands on main.
 
 The float64 reference is computed in token chunks (--ref-chunk): at N 8,192 the one-piece float64 logits alone take
 8 GiB, and a mean cross-entropy is the sum of the chunks' sums divided by N, so chunking changes no value (row R1 checks
-it). Team 6's MTP arms (vaibh27/era-v5-lab#113: main head + 3 MTP heads, loss = the sum of their mean CEs) compare with the same sum in
-float64, every head's dL/dh included, and report their fold builds per forward. Arms with the softcap (Team 6's
+it). Team 6's MTP arms (vaibh27/era-v5-lab#113: main head + 3 MTP heads, loss = the sum of their mean CEs) compare with
+the same heads in float64, every head's dL/dh included, and report their fold builds per forward. Their loss gate is per
+head (TSAI, 1 Dec): each head's loss within 1e-4, read from the arm's head_losses; the sum is reported as information
+only and never fails an arm. Arms with the softcap (Team 6's
 CAP_ARMS: gather_cap and the kas_* kernels) compare with the softcapped reference,
 cap * tanh(z / cap), the others with the plain one. Parameters: the referee's --init-scale values (KASHead's init scales)
 by default, as Swati asked for the table; --param-scale stress uses check_fold.py's stress values. Vocabulary dropout is
@@ -71,7 +74,9 @@ VENDORED_BENCH = {
     "sha256_lf": "01827205789d1863d40860b885fc01a1d299064daff51bdd78e7c6874d6b34d2",
 }
 TSAI_GATE = {"loss_abs": 1e-4, "grad_rel": 3e-2}
-FP32_ARMS = {"gather", "gather_cap"}
+# fp32 maths throughout: the gather head, and Team 4's chunked fold (fold_variants.chunked_fold_ce) as Team 6 runs it
+# (fold_chunked: h.float(), autocast off). The other arms' maths is read from the autocast flag their builder returns.
+FP32_ARMS = {"gather", "gather_cap", "fold_chunked"}
 
 
 def load_module(path: Path, name: str):
@@ -167,20 +172,46 @@ def arm_context(bench, spec, d, n):
 
 def mtp_reference(bench, spec, d, n, cap, chunk):
     """For Team 6's MTP arms (vaibh27/era-v5-lab#113): the float64 reference summed over the main head's (h, y) and the MTP heads'
-    (h, y) pairs, which Team 6's Ctx.mtp() builds from its own seed; one dL/dh per head."""
+    (h, y) pairs, which Team 6's Ctx.mtp() builds from its own seed; one dL/dh per head, and each head's loss."""
     ctx = arm_context(bench, spec, d, n)
     pairs = [(spec["h"], spec["y"])]
     pairs += [(hk.detach().cpu().double(), yk.cpu()) for hk, yk in ctx.mtp(bench.MTP_DEPTHS)]
     del ctx
     torch.cuda.empty_cache()
-    total, grads = 0.0, {}
+    total, grads, heads = 0.0, {}, []
     for i, (hk, yk) in enumerate(pairs):
         loss, g = reference_fp64(dict(spec, h=hk, y=yk), cap, chunk)
         total += loss
+        heads.append(loss)
         for name in PARAMS:
             grads[name] = grads.get(name, 0) + g[name]
         grads["h" if i == 0 else f"h_mtp{i}"] = g["h"]
-    return total, grads
+    return total, grads, heads
+
+
+def loss_gate(loss, ref_loss, head_losses=None, ref_heads=None, mtp=False) -> dict:
+    """TSAI's loss gate, 1e-4. One head: |loss - reference|. MTP arms (main head + MTP heads): EACH head within 1e-4 is the
+    pass/fail gate, and the sum over the heads is reported beside it as information only; it never fails an arm (TSAI's
+    ruling on Vaibhav's question, Team 6 channel, 1 Dec 2026: a sum can hide errors of opposite sign)."""
+    total = abs(loss - ref_loss)
+    if not mtp:
+        return {"loss_gate": "single head", "loss_gate_value": total, "loss_gate_pass": total <= TSAI_GATE["loss_abs"]}
+    out = {"loss_sum_abs_vs_fp64_info": total}
+    if head_losses is None or ref_heads is None or len(head_losses) != len(ref_heads):
+        out.update(
+            loss_gate="per head: not available (this bench does not record each head's loss)",
+            loss_gate_value=None,
+            loss_gate_pass=False,
+        )
+        return out
+    per = [abs(a - b) for a, b in zip(head_losses, ref_heads, strict=True)]
+    out.update(
+        loss_gate="per head",
+        head_loss_abs_vs_fp64=per,
+        loss_gate_value=max(per),
+        loss_gate_pass=max(per) <= TSAI_GATE["loss_abs"],
+    )
+    return out
 
 
 def one_run(bench, ctx, fn, params, autocast):
@@ -220,22 +251,32 @@ def twice(bench, ctx, fn, params, autocast, deterministic):
     return r1, {"bit_equal": not differ, "tensors_that_differ": differ, "nondeterministic_ops_torch_flagged": flagged}
 
 
-def check_arm(bench, name, spec, d, n, cap_value, ref, ce_chunks):
+def check_arm(bench, name, spec, d, n, cap_value, ref, ce_chunks, fold_chunk=4096):
     ctx = arm_context(bench, spec, d, n)
-    args = SimpleNamespace(ce_chunks=ce_chunks, softcap=cap_value)
+    args = SimpleNamespace(ce_chunks=ce_chunks, softcap=cap_value, fold_chunk=fold_chunk)  # the bench's arm options
     fn, params, autocast = bench.ARMS[name](ctx, args)
     counter = getattr(fn, "fold_count", None)  # Team 6's MTP arms count their fold builds (vaibh27/era-v5-lab#113)
     if counter is not None:
         counter.n = 0
+    parts = getattr(fn, "head_losses", None)  # Team 6's MTP arms record each head's loss while .on (bench at 2939fa28)
+    if parts is not None:
+        parts.on, parts.vals[:] = True, []
     r_default, det_default = twice(bench, ctx, fn, params, autocast, False)
+    is_mtp = name in getattr(bench, "MTP_ARMS", ())
+    head_losses = None
+    if parts is not None:
+        parts.on = False
+        heads = 1 + bench.MTP_DEPTHS
+        head_losses = list(parts.vals[:heads]) if len(parts.vals) >= heads else None  # the first of the two runs
     _, det_determ = twice(bench, ctx, fn, params, autocast, True)
-    ref_loss, ref_g = ref
+    ref_loss, ref_g, *ref_rest = ref
     loss = float(r_default["loss"])
     is_kas = name in bench.KAS_ARMS
     tensors = (list(PARAMS) if is_kas else []) + ["h"] + sorted(k for k in r_default if k.startswith("h_mtp"))
     grad_rel = {k: CHECK.rel_tensor_max(r_default[k].double().numpy(), ref_g[k]) for k in tensors}
     loss_abs = abs(loss - ref_loss)
     worst = max(grad_rel.values())
+    gate = loss_gate(loss, ref_loss, head_losses, ref_rest[0] if ref_rest else None, mtp=is_mtp)
     row = {
         "arm": name,
         "d": d,
@@ -251,7 +292,8 @@ def check_arm(bench, name, spec, d, n, cap_value, ref, ce_chunks):
         "grads_compared": "five head parameters and dL/dh"
         if is_kas
         else "dL/dh only (the dense weight is a copy of the fold)",
-        "tsai_gate_pass": loss_abs <= TSAI_GATE["loss_abs"] and worst <= TSAI_GATE["grad_rel"],
+        **gate,
+        "tsai_gate_pass": gate["loss_gate_pass"] and worst <= TSAI_GATE["grad_rel"],
         "bit_equal_default": det_default["bit_equal"],
         "bit_equal_deterministic": det_determ["bit_equal"],
         "determinism_detail": {"default_algorithms": det_default, "deterministic_algorithms": det_determ},
@@ -259,9 +301,12 @@ def check_arm(bench, name, spec, d, n, cap_value, ref, ce_chunks):
     row["counts_in_table"] = bool(row["tsai_gate_pass"] and row["bit_equal_default"] and row["bit_equal_deterministic"])
     if name in FP32_ARMS:
         row["fp32_class_pass"] = loss_abs <= FP32_GATE["loss_abs"] and worst <= FP32_GATE["grad_rel"]
-    if name in getattr(bench, "MTP_ARMS", ()):
+    if is_mtp:
         row["heads"] = 1 + bench.MTP_DEPTHS
-        row["loss_is"] = "the sum of the main head's and the MTP heads' mean CEs, as Team 6's MTP arms"
+        row["loss_is"] = (
+            "the sum of the main head's and the MTP heads' mean CEs, as Team 6's MTP arms; gated per head "
+            "(loss_gate), the sum is information only"
+        )
     if counter is not None:
         row["fold_builds_per_forward"] = counter.n / 4  # four forward + backward runs above
     del ctx, fn, params
@@ -309,7 +354,7 @@ def run(a) -> dict:
                         log.append(f"d={d} MTP reference float64 (softcap {cap}): loss {refs[(d, cap, 'mtp')][0]:.12f}")
                         print(log[-1], flush=True)
                     ref = refs[(d, cap, "mtp")]
-                row = check_arm(bench, name, spec, d, a.tokens, cap, ref, a.ce_chunks)
+                row = check_arm(bench, name, spec, d, a.tokens, cap, ref, a.ce_chunks, a.fold_chunk)
             except Exception as exc:  # an arm that cannot run here is a row, not a crash
                 row = {"arm": name, "d": d, "softcap": cap, "error": f"{type(exc).__name__}: {exc}"[:400]}
                 log.append(f"==== error {name} d={d}\n{traceback.format_exc()}")
@@ -320,6 +365,7 @@ def run(a) -> dict:
     ran = [r for r in rows if "error" not in r]
     pin = CHECK.PINNED_TEAM6_SHA256
     t6_sha = sha256_lf(lab / "teams/06-performance/models/kas_v2.py")
+    apply_pin(ran, t6_sha == pin)
     rep = {
         "what": "Team 4's referee on Team 6's timed KAS v2 head arms: bit-equal twice (default and deterministic "
         "algorithms) and loss/gradients vs KASHead float64, at TSAI's shape",
@@ -340,7 +386,11 @@ def run(a) -> dict:
             "check_determinism_py_sha256_lf": sha256_lf(HERE / "check_determinism.py"),
             "command": "python teams/04-ke2/handoff/kas_v2_speed/check_team6_arms.py "
             f"--widths {a.widths} --tokens {a.tokens} --param-scale {a.param_scale} --softcap {a.softcap}"
-            + (f" --arms {a.arms}" if a.arms else ""),
+            + (f" --arms {a.arms}" if a.arms else "")
+            + ("" if vendored else f" --bench {str(a.bench).replace(chr(92), '/')}")
+            + (
+                "" if lab == REPO.resolve() else f" --lab <a tree with Team 6's teams/06-performance at {a.lab_commit}>"
+            ),
         },
         "environment": {
             "python": platform.python_version(),
@@ -357,18 +407,44 @@ def run(a) -> dict:
         "mask": "none: tok_dropout 0, as Team 6's timed loop runs",
         "reference": "Team 6's KASHead (teams/06-performance/models/kas_v2.py) in float64, mean CE over token chunks "
         f"of {a.ref_chunk}; softcap {a.softcap} for Team 6's CAP_ARMS",
-        "gates": {"tsai": TSAI_GATE, "fp32_class": FP32_GATE},
+        "gates": {
+            "tsai": TSAI_GATE,
+            "fp32_class": FP32_GATE,
+            "mtp_loss": "per head: each head within 1e-4; the sum of the heads is information only (TSAI, 1 Dec)",
+        },
         "R1_chunked_reference_equals_one_piece": r1,
         "rows": rows,
         "not_run_here": sorted({f"{r['arm']}: {r['error'].splitlines()[0][:120]}" for r in rows if "error" in r}),
-        "counting_rule": "a row counts for the table only if it is within TSAI's gate and bit-equal twice under both "
-        "default and deterministic algorithms",
+        "counting_rule": "a row counts for the table only if it is within TSAI's gate, bit-equal twice under both "
+        "default and deterministic algorithms, and run on the pinned kas_v2.py (TSAI's review of #1163)",
+        "not_covered": NOT_COVERED,
         "count": sorted({f"{r['arm']} d{r['d']}" for r in ran if r["counts_in_table"]}),
         "pass": all(r["tsai_gate_pass"] for r in ran) and all(v["pass"] for v in r1.values()),
         "seconds": round(time.time() - t0, 1),
     }
     rep["log"] = log
     return rep
+
+
+NOT_COVERED = [  # what these rows do not show (TSAI's review of #1163)
+    "parameters at KASHead's init scales only (--init-scale), not trained values",
+    "no token mask: vocabulary dropout off, as Team 6's timed loop; check_fold.py covers the mask paths",
+    "one shape: N 8,192 tokens, V 131,072 (p1536), d 768 and 4096",
+    "one GPU class per report: the CUDA device it ran on",
+    "nothing timed: ms and peak memory are Team 6's measurements",
+]
+
+
+def apply_pin(rows: list[dict], pin_matches: bool) -> list[dict]:
+    """A row counts only on the pinned kas_v2.py: the float64 reference and the arm both use Team 6's KASHead from the
+    tree under test, so a different kas_v2.py is a different head. Such rows keep their values but do not count until
+    rerun at the pin (TSAI's review of #1163)."""
+    if not pin_matches:
+        for r in rows:
+            if r.get("counts_in_table"):
+                r["counts_in_table"] = False
+                r["not_counted_because"] = "Team 6's kas_v2.py is not the pinned file: rerun at the pin"
+    return rows
 
 
 def _triton_version():
@@ -380,15 +456,30 @@ def _triton_version():
         return None
 
 
+def loss_text(r) -> str:
+    """The gated loss value: the head's |diff|, or for an MTP arm the largest per-head |diff| (the sum is information)."""
+    if r.get("loss_gate", "single head") == "single head":
+        return f"{r['loss_abs_vs_fp64']:.1e}"
+    if r.get("loss_gate_value") is None:
+        return f"per head: n/a; sum {r['loss_sum_abs_vs_fp64_info']:.1e} (info)"
+    return f"per head <= {r['loss_gate_value']:.1e}; sum {r['loss_sum_abs_vs_fp64_info']:.1e} (info)"
+
+
+def counts_text(r) -> str:
+    if r.get("counts_in_table"):
+        return "yes"
+    return "no (not at the pinned kas_v2.py)" if r.get("not_counted_because") else "no"
+
+
 def row_line(r) -> str:
     if "error" in r:
-        return f"{r['arm']:<14}{r['softcap'] or '-'!s:<6}{r['d']:<6}not run here: {r['error'].splitlines()[0][:90]}"
+        return f"{r['arm']:<22}{r['softcap'] or '-'!s:<6}{r['d']:<6}not run here: {r['error'].splitlines()[0][:90]}"
     fp32 = {True: " fp32-class PASS", False: " fp32-class FAIL"}.get(r.get("fp32_class_pass"), "")
     return (
-        f"{r['arm']:<14}{r['softcap'] or '-'!s:<6}{r['d']:<6}{r['class']:<6}{r['loss_abs_vs_fp64']:<11.2e}"
+        f"{r['arm']:<22}{r['softcap'] or '-'!s:<6}{r['d']:<6}{r['class']:<6}{loss_text(r):<40}"
         f"{r['grad_rel_max']:<11.2e}{r['grad_rel_vs_fp64']['h']:<11.2e}"
         f"{'Y' if r['bit_equal_default'] else 'N':<9}{'Y' if r['bit_equal_deterministic'] else 'N':<9}"
-        f"{'PASS' if r['tsai_gate_pass'] else 'FAIL'}{fp32}; counts: {'yes' if r['counts_in_table'] else 'no'}"
+        f"{'PASS' if r['tsai_gate_pass'] else 'FAIL'}{fp32}; counts: {counts_text(r)}"
     )
 
 
@@ -397,9 +488,9 @@ def summary_lines(rep) -> list[str]:
     lines = [
         f"Team 6's arms through Team 4's referee: V {s['V']}, N {s['N']}, d {s['d']}, parameters: {rep['parameters']}, "
         f"torch {rep['environment']['torch']}, triton {rep['environment']['triton']}",
-        f"{'arm':<14}{'cap':<6}{'d':<6}{'class':<6}{'loss abs':<11}{'grad rel':<11}{'dh rel':<11}"
+        f"{'arm':<22}{'cap':<6}{'d':<6}{'class':<6}{'loss abs vs fp64 (MTP: per head)':<40}{'grad rel':<11}{'dh rel':<11}"
         f"{'bit-eq':<9}{'bit-eq':<9}TSAI gate",
-        f"{'':<43}{'(max)':<22}{'default':<9}{'determ.':<9}",
+        f"{'':<80}{'(max)':<22}{'default':<9}{'determ.':<9}",
     ]
     lines += [row_line(r) for r in rep["rows"]]
     for k, v in rep["R1_chunked_reference_equals_one_piece"].items():
@@ -408,7 +499,10 @@ def summary_lines(rep) -> list[str]:
             f"gradients {v['grad_rel_max']:.1e} {'PASS' if v['pass'] else 'FAIL'}"
         )
     if not rep["provenance"]["pin_matches"]:
-        lines.append("note: Team 6's kas_v2.py is not the file Team 4's checks pin (the keep argument, #1123)")
+        lines.append(
+            "note: Team 6's kas_v2.py is not the file Team 4's checks pin, so no row counts until it is rerun at the pin"
+        )
+    lines.append("not covered: " + "; ".join(rep.get("not_covered", NOT_COVERED)))
     lines.append(
         f"OVERALL {'PASS' if rep['pass'] else 'FAIL'} for the arms that ran ({rep['seconds']} s)"
         + (f"; not run here: {len(rep['not_run_here'])}" if rep["not_run_here"] else "")
@@ -419,9 +513,11 @@ def summary_lines(rep) -> list[str]:
 def markdown(rep) -> str:
     out = [
         f"Team 4's referee on Team 6's arms. V 131,072, N {rep['shape']['N']}, parameters: {rep['parameters']}; "
-        f"mask: {rep['mask']}. Reference: KASHead in float64. Gate: TSAI's (loss 1e-4, gradients 3e-2 relative). "
+        f"mask: {rep['mask']}. Reference: KASHead in float64. Gate: TSAI's (loss 1e-4, gradients 3e-2 relative; "
+        "MTP arms: each head's loss within 1e-4, the sum as information only). "
         f"torch {rep['environment']['torch']}, triton {rep['environment']['triton']}; nothing timed here. "
-        "A row counts only if it passes the gate and is bit-equal twice under both settings.",
+        "A row counts only if it passes the gate, is bit-equal twice under both settings and ran on the pinned "
+        "kas_v2.py. Not covered: " + "; ".join(rep.get("not_covered", NOT_COVERED)) + ".",
         "",
         "| arm | cap | d | dtype (maths) | loss abs vs fp64 | grad rel max (params and dh) | dh rel "
         "| bit-equal twice, default | bit-equal twice, deterministic | TSAI gate | counts |",
@@ -438,9 +534,9 @@ def markdown(rep) -> str:
         if "fp32_class_pass" in r:
             gate += " (fp32 class " + ("PASS" if r["fp32_class_pass"] else "FAIL") + ")"
         out.append(
-            f"| {r['arm']} | {r['softcap'] or '-'} | {r['d']} | {r['math']} | {r['loss_abs_vs_fp64']:.1e} "
+            f"| {r['arm']} | {r['softcap'] or '-'} | {r['d']} | {r['math']} | {loss_text(r)} "
             f"| {r['grad_rel_max']:.1e} | {r['grad_rel_vs_fp64']['h']:.1e} | {'Y' if r['bit_equal_default'] else '**N**'} "
-            f"| {'Y' if r['bit_equal_deterministic'] else '**N**'} | {gate} | {'yes' if r['counts_in_table'] else 'no'} |"
+            f"| {'Y' if r['bit_equal_deterministic'] else '**N**'} | {gate} | {counts_text(r)} |"
         )
     return "\n".join(out) + "\n"
 
@@ -462,6 +558,9 @@ def main(argv=None) -> int:
     )
     ap.add_argument("--ce-chunks", type=int, default=8, help="as Team 6's bench")
     ap.add_argument("--ref-chunk", type=int, default=512, help="tokens per chunk of the float64 reference")
+    ap.add_argument(
+        "--fold-chunk", type=int, default=4096, help="fold_chunked: vocabulary rows per chunk, as Team 6's bench"
+    )
     ap.add_argument("--seed", type=int, default=2)
     ap.add_argument("--out", type=Path, default=None)
     a = ap.parse_args(argv)

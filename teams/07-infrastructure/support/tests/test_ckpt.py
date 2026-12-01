@@ -1126,3 +1126,59 @@ def test_t35_parameter_wrongly_recorded_as_never_updated_is_refused(env, monkeyp
         Checkpointer("wa", env.local + "_2", env.remote, seed=SEED).restore(m2, o2, l2, p2)
     assert "recorded as never updated but the checkpoint holds their state" in str(e.value), str(e.value)
     assert all(k in str(e.value) for k in ("e1.bias", "e1.weight")), str(e.value)
+
+
+# ----------------------------------------------------------------------------- Suresh's review of G10's SFT restore (T40-T42)
+
+def test_t40_wait_reports_an_earlier_failed_upload(env, monkeypatch):
+    """Step 2's upload fails, step 4's commits: wait() must still say False, or a trainer that checks wait() only
+    before exiting thinks every save since its last check was committed. Reported once, then cleared."""
+    from ckpt import store as store_mod
+    monkeypatch.setenv("V5_ASYNC_SAVE", "0")
+    real = store_mod.LocalStore.put_json
+
+    def fail_step_2(self, key, obj):
+        if key.endswith("/MANIFEST.json") and obj.get("step") == 2:
+            raise OSError("upload failed (test)")
+        return real(self, key, obj)
+    monkeypatch.setattr(store_mod.LocalStore, "put_json", fail_step_2)
+    ck = Checkpointer("wf", env.local, env.remote, seed=SEED)
+    model, optim, loader, probe = tiny_state()
+    train_steps(model, optim, loader, 2)
+    assert ck.save(2, model, optim, loader, probe)
+    ck._thread.join()                                        # step 2 failed; no wait() in between
+    train_steps(model, optim, loader, 2)
+    assert ck.save(4, model, optim, loader, probe)
+    assert ck.wait() is False                                # step 4 committed, step 2's failure is still reported
+    assert ck.last_commit_step == 4
+    assert ck.save(6, model, optim, loader, probe) and ck.wait() is True    # cleared after it was reported
+
+
+def test_t41_torch_keyerror_on_load_is_a_strict_load_error(env, monkeypatch):
+    """torch before 2.14 raises KeyError inside set_optimizer_state_dict for a parameter with no optimizer state
+    (G10, saitej123/era-v5-lab#221). It must be StrictLoadError (exit 78), not a plain crash the supervisor retries."""
+    import ckpt.ckpt as ckm
+    monkeypatch.setenv("V5_ASYNC_SAVE", "0")
+    ck = Checkpointer("ke", env.local, env.remote, seed=SEED)
+    model, optim, loader, probe = tiny_state()
+    train_steps(model, optim, loader, 2)
+    assert ck.save(2, model, optim, loader, probe) and ck.wait()
+
+    def old_torch(*a, **k):
+        raise KeyError("blocks.0.moe.experts.1.gate.weight")
+    monkeypatch.setattr(ckm, "set_optimizer_state_dict", old_torch)
+    with pytest.raises(StrictLoadError, match="cannot load optimizer state.*KeyError"):
+        Checkpointer("ke", env.local + "_2", env.remote, seed=SEED).restore(*tiny_state())
+
+
+def test_t42_no_usable_checkpoint_names_the_last_cause(env, monkeypatch):
+    """Every commit damaged: the error text names the cause, so it is visible without V5_EVENTS_DIR."""
+    from ckpt.ckpt import CheckpointError
+    monkeypatch.setenv("V5_ASYNC_SAVE", "0")
+    ck = Checkpointer("nu", env.local, env.remote, seed=SEED)
+    model, optim, loader, probe = tiny_state()
+    train_steps(model, optim, loader, 2)
+    assert ck.save(2, model, optim, loader, probe) and ck.wait()
+    env.store("nu").corrupt_for_test(f"{ck.commits()[-1]['path']}/__0_0.distcp")
+    with pytest.raises(CheckpointError, match=r"every committed checkpoint failed its checks \(1 tried\); last: step 2: IntegrityError"):
+        Checkpointer("nu", env.local + "_2", env.remote, seed=SEED).restore(*tiny_state())
