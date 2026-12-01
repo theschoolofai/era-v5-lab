@@ -518,7 +518,7 @@ def validate(c):
             errors.append("ngram_memory: n must be 2, 3 or 4; buckets and dim positive integers")
     if m.get("cross_layer") not in (None, "dwa"):
         errors.append("cross_layer must be absent or dwa (depth-weighted mix of earlier layers' outputs)")
-    # Design task 4: mtp_mode picks the MTP scorer; shared_block reuses the output head (model.py SharedMTPBlock).
+    # Team 4 design task 4: mtp_mode picks the MTP scorer; shared_block reuses the output head (model.py SharedMTPBlock).
     mode = m.get("mtp_mode")
     if mode is not None:
         if mode not in ("linear", "shared_block"):

@@ -383,7 +383,7 @@ class Block(nn.Module):
 
 
 class SharedMTPBlock(nn.Module):
-    """Design task 4 (Lab 5): a multi-token-prediction block that shares the model's output head.
+    """Team 4 design task 4 (Lab 5): a multi-token-prediction block that shares the model's output head.
 
     model.mtp_mode "shared_block": instead of a second V x width matrix (about 50M parameters at width 384), one
     extra pre-norm block (attention plus a dense SwiGLU of the expert width (moe.ffn_hidden)) reads the final
@@ -422,7 +422,7 @@ class LanguageModel(nn.Module):
         else:
             self.embedding = KE2(rows, lengths, m["n_embd"])
         self.blocks = nn.ModuleList(Block(m, i) for i in range(m["n_layer"]))
-        # Design task 4 (Lab 5): attention across earlier layers' outputs, off unless model.cross_layer is "dwa".
+        # Team 4 design task 4 (Lab 5): attention across earlier layers' outputs, off unless model.cross_layer is "dwa".
         self.depth_mix = DepthMix(m["n_layer"]) if m.get("cross_layer") == "dwa" else None
         self.norm = RMSNorm(m["n_embd"], m["norm_eps"])
         mtp_mode = m.get("mtp_mode", "linear")
@@ -435,10 +435,10 @@ class LanguageModel(nn.Module):
             self.prior_identity = initialize_prior(self.head, m.get("kas_prior", {}))
         else:
             self.head = nn.Linear(m["n_embd"], m["vocab_size"], bias=False)
-        # Design task 4 (Lab 5): the shared MTP block reuses self.head, so it is built after the head.
+        # Team 4 design task 4 (Lab 5): the shared MTP block reuses self.head, so it is built after the head.
         if m["mtp"] and mtp_mode == "shared_block":
             self.mtp_head = SharedMTPBlock(m, self.head)
-        # Design task 4 (Lab 5): n-gram memory on the input side, off unless model.ngram_memory is set. Built last,
+        # Team 4 design task 4 (Lab 5): n-gram memory on the input side, off unless model.ngram_memory is set. Built last,
         # although it acts first in hidden(): its table and projection draw from the RNG, so building it earlier
         # would give every later module (blocks, norm, head) different initial values than the base at the same seed.
         g = m.get("ngram_memory")
@@ -456,7 +456,7 @@ class LanguageModel(nn.Module):
         Recipe code owns any embedding aggregation and its validity mask. This
         path applies no additional embedding lookup or aggregation. Positions
         retain the stack's existing RoPE treatment at the supplied sequence length.
-        With model.cross_layer "dwa" every block reads a learned mix of all earlier outputs (design task 4).
+        With model.cross_layer "dwa" every block reads a learned mix of all earlier outputs (Team 4 design task 4).
         """
         if self.depth_mix is None:
             for block in self.blocks:

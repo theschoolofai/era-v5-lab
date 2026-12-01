@@ -110,7 +110,7 @@ class KASHead(nn.Module):
         self.out_features = len(rows)
         self.in_features = width
         # Vocabulary (tok_u row) dropout rate. 0.05 is dry run 2's value; model.kas_tok_dropout overrides it
-        # (design task 4, Lab 5). Zero draws no RNG, so a p = 0 head gives the same logits in train and eval.
+        # (Team 4 design task 4, Lab 5). Zero draws no RNG, so a p = 0 head gives the same logits in train and eval.
         self.tok_dropout = float(tok_dropout)
         self.W_out = nn.Parameter(torch.randn(width, 2048) * 2048 ** -0.5)
         self.beta = nn.Parameter(torch.ones(33))

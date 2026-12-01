@@ -76,7 +76,7 @@ def count(s):
         "input": {"kas_v2": KAS_CODE * w, "ke2": 256 * KE_P * w, "table": 0 if s["head"] == "tied" else Vv * w}[s["embedding"]],
         "head": {"kas_v2": KAS_CODE * w + KAS_BETA + Vv + KAS_RANK * Vv + KAS_RANK * w,
                  "dense": Vv * w, "tied": Vv * w}[s["head"]],
-        # Design task 4: shared_block adds one attention block plus a dense SwiGLU of the expert width and three
+        # Team 4 design task 4: shared_block adds one attention block plus a dense SwiGLU of the expert width and three
         # norms, and no V x w head.
         "mtp": (
             0 if not s["mtp"]
@@ -85,7 +85,7 @@ def count(s):
         ),
         # Design task 4 arms (Team 4): a hashed n-gram table [buckets, dim] and its projection to the width.
         "ngram": (s["ngram"]["buckets"] * s["ngram"]["dim"] + s["ngram"]["dim"] * w) if s.get("ngram") else 0,
-        # Design task 4: one 1D mixing vector per block input and one for the final norm: 1 + 2 + ... + (L + 1).
+        # Team 4 design task 4: one 1D mixing vector per block input and one for the final norm: 1 + 2 + ... + (L + 1).
         "depth_mix": (L + 1) * (L + 2) // 2 if s.get("cross_layer") else 0,
     }
     total = sum(g.values())
