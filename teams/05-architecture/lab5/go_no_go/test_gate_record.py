@@ -73,15 +73,34 @@ class Request(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def passing(self):
-        """A gates.json in which every gate passes (the checker itself is tested in test_check_gates.py)."""
-        record = gate_record.write_gates(self.run)
-        for g in record["gates"]:
-            g["status"] = G.PASS
-        (self.run / "gates.json").write_text(json.dumps(record), encoding="utf-8")
+    def all_pass(self):
+        """The checker with every gate PASS (as a run that clears the sheet would; the checker itself is tested in
+        test_check_gates.py). Patched for both the record and the check's fresh run."""
+        real = G.run_gates
+        return patch.object(G, "run_gates", lambda args, cfg: [(g, G.PASS, d) for g, _, d in real(args, cfg)])
 
-    def test_no_run_named_is_not_checked(self):
-        self.assertEqual(R.check(request(), self.tmp)[0], 2)
+    def test_a_request_without_a_follows_line_is_refused(self):
+        """TSAI's review of #1118: leaving the line out must not skip the gate."""
+        code, msg = R.check(request(), self.tmp)
+        self.assertEqual(code, 1)
+        self.assertIn("names no run", msg)
+        self.assertEqual(R.check(request(override="lead shivman; TSAI 05 Architecture"), self.tmp)[0], 1)
+
+    def test_a_hand_written_or_edited_record_is_refused(self):
+        """TSAI's review of #1118: a gates.json with the right metrics hash but made-up results must not pass."""
+        record = gate_record.write_gates(self.run)                        # dry run 2: NO-GO
+        forged = dict(record, verdict="GO", worst=G.PASS, gates=[dict(g, status=G.PASS) for g in record["gates"]])
+        self.assertEqual(forged["metrics_sha256"], R.sha256(self.run / "metrics.jsonl"))
+        (self.run / "gates.json").write_text(json.dumps(forged), encoding="utf-8")
+        code, msg = R.check(request("results/run1"), self.tmp)
+        self.assertEqual(code, 1)
+        self.assertIn("does not match the checker run again", msg)
+        # the override does not rescue a forged record either
+        self.assertEqual(R.check(request("results/run1", "lead shivman; TSAI 05 Architecture"), self.tmp)[0], 1)
+        # nor does a record that only changes the verdict, or that points at another gate sheet
+        for change in ({"verdict": "GO"}, {"checker_sha256": "0" * 64}, {"gates_sheet_sha256": "0" * 64}):
+            (self.run / "gates.json").write_text(json.dumps(dict(record, **change)), encoding="utf-8")
+            self.assertEqual(R.check(request("results/run1"), self.tmp)[0], 1, change)
 
     def test_no_gates_record_is_refused(self):
         code, msg = R.check(request("results/run1"), self.tmp)
@@ -94,14 +113,18 @@ class Request(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("Router evenness: FAIL", msg)
         self.assertIn("PENDING", msg)
-        self.passing()
-        self.assertEqual(R.check(request("results/run1"), self.tmp)[0], 0)
+        with self.all_pass():
+            gate_record.write_gates(self.run)
+            self.assertEqual(R.check(request("results/run1"), self.tmp)[0], 0)
+        # a record written while every gate passed, checked against the real checker: the fresh run differs
+        self.assertEqual(R.check(request("results/run1"), self.tmp)[0], 1)
 
     def test_changed_metrics_make_the_record_stale(self):
-        self.passing()
-        with open(self.run / "metrics.jsonl", "a", encoding="utf-8") as f:
-            f.write('{"step": 9999, "loss": 1.0}\n')
-        code, msg = R.check(request("results/run1"), self.tmp)
+        with self.all_pass():
+            gate_record.write_gates(self.run)
+            with open(self.run / "metrics.jsonl", "a", encoding="utf-8") as f:
+                f.write('{"step": 9999, "loss": 1.0}\n')
+            code, msg = R.check(request("results/run1"), self.tmp)
         self.assertEqual(code, 1)
         self.assertIn("does not match", msg)
 
@@ -112,13 +135,16 @@ class Request(unittest.TestCase):
             self.assertEqual(R.check(request("results/run1", line), self.tmp)[0], code, line)
 
     def test_command_line(self):
-        self.passing()
+        gate_record.write_gates(self.run)                                 # dry run 2: NO-GO
         req = self.tmp / "request.md"
-        req.write_text(request("results/run1"), encoding="utf-8")
-        out = subprocess.run([sys.executable, str(HERE / "check_request.py"), str(req), "--root", str(self.tmp)],
-                             capture_output=True, text=True)
-        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
-        self.assertIn("every gate passes", out.stdout)
+        for text, code, words in ((request("results/run1"), 1, "Router evenness: FAIL"),
+                                  (request("results/run1", "lead shivman; TSAI 05 Architecture, 2 Dec"), 0, "override"),
+                                  (request(), 1, "names no run")):
+            req.write_text(text, encoding="utf-8")
+            out = subprocess.run([sys.executable, str(HERE / "check_request.py"), str(req), "--root", str(self.tmp)],
+                                 capture_output=True, text=True)
+            self.assertEqual(out.returncode, code, out.stdout + out.stderr)
+            self.assertIn(words, out.stdout)
 
 
 if __name__ == "__main__":
