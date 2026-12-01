@@ -116,7 +116,13 @@ trained twice: the dropout arms and the base come from task 4, A0 from the task 
 twin. Every test records its wall time and peak GPU memory, and the scripts were proven on random weights before any
 checkpoint exists.
 
-## 9. Open
+## 9. Open (1 Dec)
 
-- Task 4 checkpoints (private Kaggle dataset; needs our Kaggle user name) and the A0 screen checkpoint (#1098).
-- Where the dense twin runs (Colab or Kaggle).
+- Ready and waiting for checkpoints: T1 and T2 run on any Team 5 checkpoint, from `train_week2.py` or from
+  `run_units.py` (its fixed `tok_keep` row mask is folded into `tok_u`: same logits, tested).
+- Task 4 checkpoints: base and vocabulary dropout 0/5/10/20%, seeds 1234 and 1235, shared as a private Kaggle
+  dataset (Kaggle user name sent). The A0 screen checkpoint (#1098), kept for the cross-check.
+- The dense twin A0d: one Kaggle T4 run on the screen settings (about 3 h), then T2 on base vs A0d. The notebook
+  clones #1098's head, rebuilds the training text and stops if its sha256 differs from the screen's; a 3-step local
+  dry run of it passed.
+- Results go into sections 3 and 6 of this file before Wed 2 Dec, 07:00 IST.

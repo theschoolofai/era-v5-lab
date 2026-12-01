@@ -87,6 +87,23 @@ def test_batched_probe_equals_one_at_a_time():
     assert batched == single
 
 
+def test_loads_units_checkpoint_with_tok_keep(tmp_path):
+    model, rows, lengths = small_model()
+    state = model.state_dict()
+    keep = (torch.arange(len(rows)) % 3 != 0).float()[:, None]
+    plain = dict(state, **{"head.tok_u": state["head.tok_u"] * keep})
+    torch.save({"model": plain}, tmp_path / "plain.pt")
+    torch.save({"model": dict(state, **{"head.tok_keep": keep})}, tmp_path / "units.pt")
+    cfg = K.load_config(ARM)
+    a, _ = K.build(cfg, rows, lengths, tmp_path / "plain.pt", "cpu")
+    b, report = K.build(cfg, rows, lengths, tmp_path / "units.pt", "cpu")
+    ids = torch.tensor([[5, 300, 7000, 42]])
+    valid = torch.ones_like(ids, dtype=torch.bool)
+    with torch.no_grad():
+        assert torch.equal(a(ids, valid), b(ids, valid))
+    assert report["tok_keep_folded"]["rows"] == len(rows)
+
+
 def test_rejects_long_units():
     model, _, _ = small_model()
     try:

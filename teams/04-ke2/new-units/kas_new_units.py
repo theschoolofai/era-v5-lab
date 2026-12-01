@@ -112,10 +112,17 @@ def extend_vocab(model, units):
 def build(cfg, table_rows, table_lengths, checkpoint, device):
     model = LanguageModel(cfg["model"], table_rows, table_lengths)
     state = torch.load(checkpoint, map_location="cpu", weights_only=False)
-    state = state.get("model", state) if isinstance(state, dict) else state
+    state = dict(state.get("model", state) if isinstance(state, dict) else state)
+    folded = None
+    if "head.tok_keep" in state:
+        # Checkpoints from teams/04-ke2/src/units/run_units.py: its head is Team 5's KASHead with a fixed 0/1
+        # multiplier tok_keep on tok_u (all ones for the "plain" method). Folding it into tok_u gives the same logits.
+        keep = state.pop("head.tok_keep")
+        state["head.tok_u"] = state["head.tok_u"] * keep.to(state["head.tok_u"].dtype)
+        folded = {"tok_keep_rows_kept": int(keep.sum()), "rows": int(keep.numel())}
     report = model.load_state_dict(state, strict=True)
     return model.to(device).eval(), {"missing": list(report.missing_keys),
-                                     "unexpected": list(report.unexpected_keys)}
+                                     "unexpected": list(report.unexpected_keys), "tok_keep_folded": folded}
 
 
 def probe(model, ids, first_ids, prefix, suffix, device, batch):
