@@ -1,0 +1,50 @@
+{
+ "A4b+A7x": {
+  "drift_mean_to200": 0.022920064426216413,
+  "drift_mean_after200": 0.019395281078918653,
+  "busiest_by_layer_after200": [
+   14.7,
+   20.6,
+   29.2,
+   26.1,
+   36.5,
+   50.0,
+   42.9,
+   46.5
+  ],
+  "max_over_mean_after200": 8.0,
+  "dead_experts_from300": 9,
+  "early_collapse_steps": 0,
+  "first_collapse": null,
+  "bpb": {
+   "0": 2.1607,
+   "600": 2.3767,
+   "1200": 2.0864,
+   "1221": 2.0799
+  }
+ },
+ "A4b+A8": {
+  "drift_mean_to200": 0.056258037401130424,
+  "drift_mean_after200": 0.028377228516163477,
+  "busiest_by_layer_after200": [
+   15.9,
+   28.2,
+   43.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0,
+   50.0
+  ],
+  "max_over_mean_after200": 8.0,
+  "dead_experts_from300": 15,
+  "early_collapse_steps": 0,
+  "first_collapse": null,
+  "bpb": {
+   "0": 2.1607,
+   "600": 2.3663,
+   "1200": 2.0194,
+   "1221": 2.0169
+  }
+ }
+}

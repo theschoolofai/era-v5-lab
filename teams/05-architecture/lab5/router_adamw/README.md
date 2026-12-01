@@ -1,6 +1,8 @@
 # A8: the router on AdamW, beside A7x (Team 5, follow-up to #892)
 
-**Status, 30 Nov: the code is in and checked; the two arms run on Kaggle next** (`a8_router_adamw_kaggle.ipynb`). An early screen when it lands. TSAI's ask (05 Architecture, 30 Nov), relaxing ruling 3 (28 Nov) for one ablation:
+**Status, 1 Dec: ran on Kaggle; results [below](#results-1-dec-early-screen).** A8 is **not proposed**: it balances worse than A4b+A7x (its last two layers collapse onto one expert), although its held-out bpb is 0.063 lower. The same run trained [#892](https://github.com/theschoolofai/era-v5-lab/pull/892)'s proposal, A4b+A7x, for the first time, and it did worse than #892's A4b+A7 on the router gate, dead experts and bpb. So **the proposal moves to A4b+A7**, #892's named fallback ([what changes](#what-changes-for-892s-proposal)). One seed: an early screen.
+
+TSAI's ask (05 Architecture, 30 Nov), relaxing ruling 3 (28 Nov) for one ablation:
 
 > add arm A8, the router on AdamW (an explicit flag, default unchanged), beside A7x, with the same seed, data and steps. Report for both arms: router drift (std of logit change per step), the busiest expert share per layer, max/mean load, dead experts, early collapse (first 200 steps), and val bpb. If A8 balances better at equal bpb, propose it as the default in a PR, with the numbers.
 
@@ -49,6 +51,38 @@ Udit Singhania agreed that Team 5 takes it (same thread) and will review the opt
 
 **Decision rule:** A8 balances better if it has no early collapse and no dead experts, a lower busiest-expert share and lower router drift, at held-out bpb within one seed's wobble of A4b+A7x. Then a PR proposing A8 as the default, with the numbers, still labelled an early screen, proposed, to be tested to TSAI's protocol. If not, the result is reported and the default stays.
 
+## Results (1 Dec, early screen)
+
+Kaggle, GPU T4 &times;2, one arm per GPU, seed 1234, 1,221 steps, commit `0c23d914`. [#892](https://github.com/theschoolofai/era-v5-lab/pull/892)'s A4b+A7 run (Kaggle, 29 Nov, same setup and seed) is added for reference. All measured with the same rules by [`measures.py`](../../jobs/evidence/2026-12-01-router-adamw/measures.py) (evidence: [`jobs/evidence/2026-12-01-router-adamw/`](../../jobs/evidence/2026-12-01-router-adamw/)). Layers 1 to 8; 16 experts, top-2, so 50% is the most one expert can take.
+
+| Measure | A4b+A7 ([#892](https://github.com/theschoolofai/era-v5-lab/pull/892)) | A4b+A7x | A4b+A8 |
+|---|---|---|---|
+| Router drift, to step 200 / after | not logged | 0.0229 / 0.0194 | 0.0563 / 0.0284 |
+| Busiest share per layer after step 200, average (%) | 8.7, 9.7, 9.6, 9.9, 12.1, 11.2, 10.5, 12.2 | 8.4, 10.9, 11.7, 14.0, 15.1, 23.1, 21.3, 24.4 | 9.2, 13.2, 15.8, 19.1, 24.3, 32.0, 43.6, 49.6 |
+| Busiest share per layer after step 200, highest (%) | 18.0, 17.6, 20.3, 19.3, 30.9, 24.4, 24.4, 29.6 | 14.7, 20.6, 29.2, 26.1, 36.5, 50.0, 42.9, 46.5 | 15.9, 28.2, 43.0, 50.0, 50.0, 50.0, 50.0, 50.0 |
+| Max/mean load after step 200, average | 1.68 | 2.58 | 4.13 |
+| Load checks after step 200 with a layer at 50% | 0 of 204 | 7 of 204 | 194 of 204 |
+| Dead experts from step 300 (zero load 50+ steps in a row) | 0 | 9 | 15 |
+| Experts at zero at the last check (step 1,220) | 0 | 0 | 11 |
+| Early collapse: load checks to step 200 over 31.25% | 0 | 0 | 0 |
+| Router gate ([#892](https://github.com/theschoolofai/era-v5-lab/pull/892)): highest share from step 25; last check over 31.25% | 30.9%; none | 50.0%; step 510 | 50.0%; step 1,220 |
+| Held-out bpb at 600 / 1,200 / 1,221 | 2.194 / 2.040 / **2.031** | 2.377 / 2.086 / 2.080 | 2.366 / 2.019 / **2.017** |
+| Held-out bpb at 1,221: English / code / Indic mean | 1.780 / 3.517 / 1.906 | 1.791 / 3.518 / 1.970 | 1.782 / 3.406 / 1.901 |
+
+**A8 against A4b+A7x (TSAI's question).** A8 is worse on every balance measure except early collapse (0 for both): its router drifts about twice as much, layers 7 and 8 collapse after step 400 (layer 8 at 50% in almost every check, 8 of its 16 experts at zero at the end), max/mean 4.1 against 2.6, 15 dead experts against 9. Its held-out bpb is 0.063 lower, in all three groups, just past the 0.03 to 0.06 one-seed spread of our screens. **By the [decision rule](#what-is-reported-for-both-arms) fixed before the results**, A8 is not proposed: it has dead experts, a higher busiest-expert share and higher drift than A4b+A7x. (It would also fail a looser rule: no worse on every balance measure and better on one.) The bpb gap is reported as a lead for a second seed: a layer collapsed onto one expert behaves like a dense block, which may explain part of it at this size and would not carry to a large MoE.
+
+### What changes for #892's proposal
+
+[#892](https://github.com/theschoolofai/era-v5-lab/pull/892) proposed A4b+A7x, with A4b+A7 as the fallback, from A4b+A7's run and two checks that the routers behave the same under A7 and A7x; A4b+A7x's loss was listed as untested. This is its first training run. Against A4b+A7 (same setup and seed, 29 Nov):
+
+- **It fails the router gate** that A4b+A7 passes: over the 31.25% line until step 510 (up to 50% in layer 6), against never (highest 30.9%).
+- **9 dead experts from step 300**, against 0.
+- **Held-out bpb 2.080 against 2.031.**
+
+The two runs are identical at step 1 (same loss and gradient norm) and split from step 2. The known difference is the one #892 flagged: A7 also freezes the head rows of units that are rare in a step, A7x does not. (A7x's `gate_over_chosen` gives the same gates as A7's normalised probabilities, so it is not expected to cause this.) Which part causes the gap is not shown by one seed each.
+
+**So the proposal moves to A4b+A7** (`sample_window_bias_guard_mask.yaml`), #892's named fallback: the only arm that passed the gate with no dead experts, at the best bpb of the balanced arms. Still an early screen, proposed, to be tested to TSAI's protocol; #892's test to the protocol stays as written (A0, A4b+A7x and A4b+A7), and a side-by-side A4b+A7 / A4b+A7x run at seed 1235 would confirm it at this size. A7's costs at the main-run size, which made A7x attractive ([#892](https://github.com/theschoolofai/era-v5-lab/pull/892): about 19% more per Muon step and memory at A1's size, and a threshold that can come close to a live low-load expert at a larger batch), still apply and are reported with it.
+
 ## What it answers, and what it does not
 
 - **Answers (early screen, one seed):** whether the router on AdamW balances better than Muon with A7x on #892's setup, and at what loss.
@@ -60,5 +94,5 @@ Udit Singhania agreed that Team 5 takes it (same thread) and will review the opt
 |---|---|---|
 | 1 | This plan (draft PR) | Mon 30 Nov |
 | 2 | The flag, the drift log, the resume checks, tests | Tue 1 Dec |
-| 3 | The two arms on Kaggle | Tue 1 to Wed 2 Dec |
-| 4 | Results here; the PR ready; a default PR only if A8 wins | Wed 2 to Thu 3 Dec |
+| 3 | The two arms on Kaggle | Done, Tue 1 Dec (Kaggle, GPU T4 &times;2) |
+| 4 | Results here; the PR ready; a default PR only if A8 wins | Done, Tue 1 Dec: results above; A8 not proposed, so no default PR |
