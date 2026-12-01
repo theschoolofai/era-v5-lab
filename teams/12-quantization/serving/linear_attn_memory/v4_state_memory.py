@@ -3,11 +3,14 @@ cache (G12 lead item 8 with G6 lead item 7). Runs V4's own kernels at V4's pins 
 flash-linear-attention d792da6, requirements/stable-cu128.txt of The-School-of-AI/LLM @ 2c18402e) on a Modal GPU.
 
 V4 (Model1B) has no decode cache: DeltaNet calls chunk_gated_delta_rule with output_final_state=False and GSA keeps
-no K/V. So this measures what a decoder would have to keep, per layer, B = 1, at V4's 2B shape:
-  * DeltaNet: the fla kernel's final state after a T-token prefill (output_final_state=True), and the state after one
-    decode step from it (fused_recurrent_gated_delta_rule);
-  * GSA and full attention: K and V for T tokens (16 heads x 256, no GQA) plus GSA's indexer keys (d_idx 128, one
-    shared head), allocated on the GPU, and a one-token SDPA decode step against them.
+no K/V. So this gives what a decoder would have to keep, per layer, B = 1, at V4's 2B shape:
+  * DeltaNet, MEASURED on V4's kernels: the fla kernel's final state after a T-token prefill (output_final_state=True),
+    and the state after one decode step from it (fused_recurrent_gated_delta_rule);
+  * GSA and full attention, COMPUTED: K and V for T tokens plus GSA's indexer keys, allocated as plain tensors at the
+    closed-form size (so memory_allocated returns the closed form by construction; no GSA kernel runs), and a
+    one-token torch SDPA decode step against them. The GSA layout is ASSUMED from the config: 16 heads x 256, no
+    GQA, from Model1B's ModelConfig defaults (V4_2B_SHAPE in teams/06-performance/models/v4_kas.py); the indexer key
+    (one shared head, d_idx 128, bf16) is not in V4_2B_SHAPE and is an assumption.
 Every number is torch.cuda.memory_allocated / max_memory_allocated, next to closed_form()'s bytes.
 
     modal run v4_state_memory.py --out results/v4_state_memory_a100.json \
@@ -24,6 +27,7 @@ except ImportError:          # the CPU tests need only closed_form()
     modal = None
 
 # V4 2B shape (Model1B ModelConfig defaults at 2c18402e; teams/06-performance/models/v4_kas.py V4_2B_SHAPE).
+# d_idx (GSA indexer key width, one shared head) is assumed: V4_2B_SHAPE does not name it.
 SHAPE = dict(hidden=4096, n_delta=6, n_gsa=2, n_layers=8, delta_heads=32, delta_dk=128, delta_dv=128, conv_size=4,
              gsa_heads=16, gsa_head_dim=256, d_idx=128)
 
