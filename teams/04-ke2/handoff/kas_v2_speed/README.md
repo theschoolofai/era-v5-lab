@@ -270,6 +270,43 @@ sha256 (LF) of the files under test at `e2e6b6be`:
 
 The report's provenance records the commit, the bench's and `kas_v2.py`'s sha256, and the referee's own sha256.
 
+### #1167 at `7a524a36`: the rerun after TSAI's kernel checklist
+
+Team 6 changed the kernels for TSAI's kernel checklist, and #1167's head moved to `vaibh27/era-v5-lab@7a524a36`. TSAI's
+comment of 1 Dec, 17:24 UTC lists Team 4's referee at this head first among the items left before approval. The same
+nine arms were run with the same settings, Team 6's bench at this commit, and this referee from main (sha256 `4b0af3b5…`,
+unchanged). Report: `results/team6_7a524a36_pr1167_n8192_init.{json,md,log}`.
+
+- **All 18 rows pass and count**: within TSAI's gate, the same bits twice under both settings, on the pinned
+  `kas_v2.py`.
+- **No value differs from `e2e6b6be`**, and so none differs from the signed-off rows. Every field was compared at full
+  float precision. At this shape, the checklist changes leave the bf16 and fp32 results of these arms unchanged, as
+  Team 6 states.
+- **The rows hold at `1dbf4933`**, the head after TSAI's follow-up. That commit changes only
+  `correctness/test_kas_stream.py`, `correctness/test_kas_v10_checklist.py`, `jobs/kas_head_checklist.py` and
+  `PROOF.md`. Neither the referee nor the bench imports any of them, so every file under test is byte-identical to
+  `7a524a36`.
+
+What changed from `e2e6b6be` in the files under test (from the diff; the descriptions are #1167's):
+- `kernels/kas_head/v10.py` (+120 / −64): an fp64 path for gradcheck, int64 row offsets, masked token columns zeroed
+  in the backward, N = 0, and a target guard (a device assert, or a ValueError with `check_targets=True`).
+- `kernels/kas_head/stream.py` (+25 / −15): bad targets raise, and an fp64 path.
+- `kernels/kas_head/_common.py` (+13 / −5): cached metadata is rebuilt when the byte table is replaced or written in
+  place (TSAI's F7). `segment_dbeta` uses an exact 1/sqrt(L) on the fp64 path only.
+- `jobs/bench_kas_head.py` (+6 / −17): the report's TSAI ratio column is removed; no arm changes.
+- Unchanged: `kas_v2.py` (pinned `6a3b1f6c…`), `kas_fold.py`, `__init__.py`.
+
+sha256 (LF) of the files under test at `7a524a36`:
+
+| file (`teams/06-performance/`) | sha256 |
+|---|---|
+| `kernels/kas_head/v10.py` | `40ef9c709ed6f63450c9155947fcdf19ae15f53c1ef58e9261608e9b33325db9` |
+| `kernels/kas_head/stream.py` | `b7958b7a644fb8664a96bbdfe6847c086f36477265e392ea23b3a4a327f0c899` |
+| `kernels/kas_head/_common.py` | `bf0a325aae7a9f028571ecad1fc98329d9adc1fc0317ad1a479031c7c65e2860` |
+| `jobs/bench_kas_head.py` | `0f75a36ad20326b1f6a301af7a65094d24cd4c851587fae265aa1cb90ff47b9a` |
+| `models/kas_v2.py` | `6a3b1f6cffbc64eb8fb5fb9926ca747102c9244c4cda814c38f2a7f56e128115` |
+| `models/kas_fold.py` | `8dc27a0c6338a3a8073521aff3240be54374c14059ec15194e7c42182ae67888` |
+
 ### What these rows do not cover
 
 Every report lists these under `not_covered` (TSAI's review of #1163):
@@ -321,6 +358,7 @@ is not bit-repeatable (`det` N), so as it stands it fails the bit-exact-resume a
 | `vendor/bench_kas_head.py`, `vendor/README.md` | Team 6's bench at `626d078e`, byte-identical (sha256 pinned), until Team 6 lands it on main |
 | `results/team6_2939fa28_kas_v10_n8192_init.*`, `results/team6_5fc55c6b_fold_resync_n8192_init.*`, `results/team6_80d038ce_kas_stream_n8192_init.*` | the referee on Team 6's 1 Dec commits: `kas_v10` and the MTP arms, the fold resync, `kas_stream` |
 | `results/team6_e2e6b6be_pr1167_n8192_init.*` | the same nine arms at #1167's squashed head `e2e6b6be`: all pass and count |
+| `results/team6_7a524a36_pr1167_n8192_init.*` | the same nine arms at #1167's head after TSAI's kernel checklist, `7a524a36`: all pass and count, no value differs |
 | `results/team6_arms_n8192_init.json`, `.md`, `.log` | N 8,192, d 768 and 4096, `--init-scale`, one CUDA GPU |
 | `make_table.py`, `results/signoff_k1_a100.md` | the sign-off sheet: Team 6's A100 timing beside the referee's rows |
 | `check_liger_beta_cause.py`, `results/liger_beta_cause_d768.json` | the test of why `fold_liger` misses the gate |
