@@ -1,0 +1,23 @@
+commit daa0cb305422f3cde8c876e786f144a7620dd616
+python Python 3.11.15
+torch 2.13.0+cu130 tokenizers 0.22.2
+e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b  teams/03-tokenizer/release/tokenizer.json
+db9592eedaeff24a32c8fbc6490a141f002faeab79cde0728b9236c35d04a0fb  <local>/superbpe262k_cap32_stage2.tokenizer.json
+== tests
+12 passed in 19.18s
+== tables
+  "table_content_sha256": "21072027b19ef6f05d57ead7a2fc9fb4c52129e491186bf38d0ba079e8d5168a"
+  "table_content_sha256": "7166fa3b20823d82bc8bfa69b0199cd6f6028c344b21bbb35b4c177c3de444a6"
+== smoke text: heldout_v1 docs 41-400 as training text, 1-40 as held-out (smoke only)
+  "tokens": 266178,
+  "tokens": 224276,
+== A0
+SMOKE 2 loss 9.755 -> 9.59 params 60275617 all_2d_muon_0d_1d_adamw
+eval bpb 2.873 unseen positions 1438 held out by design None
+== A2
+SMOKE 2 loss 10.085 -> 10.701 params 68795297 all_2d_muon_0d_1d_adamw
+eval bpb 2.983 unseen positions 1438 held out by design 316
+== A0d
+SMOKE 2 loss 11.916 -> 12.009 params 103635840 all_2d_muon_0d_1d_adamw
+eval bpb 3.722 unseen positions 1438 held out by design None
+== done
