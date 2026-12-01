@@ -3,10 +3,11 @@ Every arm is off unless configured; with the key absent the model equals today's
 
 import hashlib
 import json
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+from typing import ClassVar
 
 import numpy as np
 import torch
@@ -14,11 +15,11 @@ import torch
 TEAM = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TEAM / "harness"))
 sys.path.insert(0, str(TEAM / "tests"))
+from test_week2_model import fixture  # noqa: E402
+from week2.arch_arms import DepthMix, ngram_buckets  # noqa: E402
 from week2.config import validate  # noqa: E402
 from week2.model import LanguageModel, SharedMTPBlock  # noqa: E402
 from week2.optim import uses_muon  # noqa: E402
-from week2.arch_arms import DepthMix, NGramMemory, ngram_buckets  # noqa: E402
-from test_week2_model import fixture  # noqa: E402
 
 
 def dense_model(seed=1234, **model_updates):
@@ -134,7 +135,7 @@ class NGramBucketTests(unittest.TestCase):
 
 
 class NGramMemoryArmTests(unittest.TestCase):
-    KEY = {"n": 2, "buckets": 128, "dim": 8}
+    KEY: ClassVar[dict] = {"n": 2, "buckets": 128, "dim": 8}
 
     def test_absent_key_builds_no_module(self):
         _, _, _, model = dense_model()
@@ -237,7 +238,7 @@ class DepthMixArmTests(unittest.TestCase):
 
 
 class SharedMTPBlockTests(unittest.TestCase):
-    ARM = dict(mtp=True, mtp_weight=0.3, mtp_mode="shared_block")
+    ARM: ClassVar[dict] = dict(mtp=True, mtp_weight=0.3, mtp_mode="shared_block")
 
     def test_linear_mode_is_today_s_head(self):
         _, _, _, model = dense_model(mtp=True, mtp_weight=0.3)
@@ -261,7 +262,7 @@ class SharedMTPBlockTests(unittest.TestCase):
         _, _, _, model = dense_model(**self.ARM)
         ids, valid = ids_and_valid()
         model.train()
-        logits, mtp = model(ids, valid, return_mtp=True)
+        _, mtp = model(ids, valid, return_mtp=True)
         self.assertEqual(tuple(mtp.shape), (2, 8, 31))
         mtp.float().logsumexp(-1).sum().backward()
         self.assertGreater(model.head.weight.grad.abs().sum().item(), 0)
@@ -272,7 +273,7 @@ class SharedMTPBlockTests(unittest.TestCase):
             _, _, _, model = kas_model(tmp, **self.ARM)
             ids, valid = ids_and_valid()
             model.eval()
-            logits, mtp = model(ids, valid, return_mtp=True)
+            _, mtp = model(ids, valid, return_mtp=True)
             self.assertEqual(tuple(mtp.shape), (2, 8, 31))
             self.assertFalse(any(k.startswith("mtp_head.head") for k in model.state_dict()))
 
@@ -298,6 +299,23 @@ class SharedMTPBlockTests(unittest.TestCase):
         off, _, _, _ = dense_model()
         off["model"]["mtp_mode"] = "shared_block"
         self.assertTrue(any("mtp_mode" in e for e in validate(off)))
+
+
+class BaselineUnchangedTests(unittest.TestCase):
+    def test_no_key_means_no_new_module_and_no_new_parameter(self):
+        _, _, _, model = dense_model()
+        self.assertIsNone(model.ngram)
+        self.assertIsNone(model.depth_mix)
+        self.assertIsNone(model.mtp_head)
+        names = {n.split(".")[0] for n, _ in model.named_parameters()}
+        self.assertEqual(names, {"embedding", "blocks", "norm", "head"})
+
+    def test_u49m_arm_still_validates(self):
+        from week2.config import load_runtime
+        cfg = load_runtime(TEAM / "configs/arms/ke2_units/u49m_screen.yaml")
+        self.assertEqual([e for e in validate(cfg) if "kas_tok_dropout" in e or "ngram" in e
+                          or "cross_layer" in e or "mtp_mode" in e], [])
+
 
 if __name__ == "__main__":
     unittest.main()

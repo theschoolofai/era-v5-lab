@@ -179,6 +179,22 @@ class MethodTests(UnitFixture):
         self.assertEqual(cfg["model"]["vocab_size"], self.base_size + len(NEW))
         self.assertIn("units", train_week2.TOKENIZER_RELEASES)
 
+    def test_installed_head_takes_the_model_dropout_key(self):
+        # model.py passes model.kas_tok_dropout to whatever kas_v2.KASHead is at construction; after install() that is
+        # KASHeadUnits, which must accept the argument and forward it (design task 4 key; the units runner crashed
+        # at head construction when it did not).
+        import train_week2
+        from week2.model import LanguageModel
+
+        s = self.settings()
+        install(s, train_module=train_week2)
+        cfg = train_week2.load_runtime(SMOKE_ARM)
+        cfg["model"]["kas_tok_dropout"] = 0.1
+        rows, lengths = s.vocab.table()
+        model = LanguageModel(cfg["model"], torch.from_numpy(rows), torch.from_numpy(lengths.astype(np.int64)))
+        self.assertEqual(type(model.head).__name__, "KASHeadUnits")
+        self.assertEqual(model.head.tok_dropout, 0.1)
+
 
 class EndToEnd(UnitFixture):
     def test_smoke_run_and_evaluation(self):

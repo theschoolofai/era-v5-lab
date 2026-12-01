@@ -98,8 +98,8 @@ def make_head_class(keep):
     """Team 5's KASHead with a fixed per-row multiplier on tok_u (1 = learned row, 0 = bytes only)."""
 
     class KASHeadUnits(_KAS_HEAD):
-        def __init__(self, rows, lengths, width, codec):
-            super().__init__(rows, lengths, width, codec)
+        def __init__(self, rows, lengths, width, codec, tok_dropout=0.05):
+            super().__init__(rows, lengths, width, codec, tok_dropout=tok_dropout)
             if keep.shape != (self.out_features,):
                 raise ValueError("Row mask size differs from the head's vocabulary")
             self.register_buffer("tok_keep", torch.as_tensor(keep, dtype=torch.float32)[:, None].clone())

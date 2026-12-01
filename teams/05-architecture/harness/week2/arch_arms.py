@@ -26,7 +26,7 @@ def ngram_buckets(ids, n, buckets, doc_ids=None):
     """
     if n < 1:
         raise ValueError("n must be positive")
-    b, t = ids.shape
+    _, t = ids.shape
     ids = ids.long()
     h = torch.zeros_like(ids)
     valid = torch.ones_like(ids, dtype=torch.bool)
