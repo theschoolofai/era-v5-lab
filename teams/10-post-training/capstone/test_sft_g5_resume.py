@@ -86,11 +86,14 @@ def standin(tmp_path, monkeypatch, deterministic):
     return tmp_path
 
 
-def _run(d: Path, out: str, method: str, *extra: str, steps: int = 7, lr: str = "1e-2", device: str = "cpu") -> dict:
-    args = ["--adapter-config", str(d / "adapter.yaml"), "--train", str(d / "train.jsonl"), "--eval", str(d / "eval.jsonl"),
+def _argv(d: Path, out: str, method: str, *extra: str, steps: int = 7, lr: str = "1e-2", device: str = "cpu") -> list:
+    return ["--adapter-config", str(d / "adapter.yaml"), "--train", str(d / "train.jsonl"), "--eval", str(d / "eval.jsonl"),
             "--method", method, "--steps", str(steps), "--batch", "3", "--warmup", "2", "--lr", lr, "--micro-tokens", "64",
             "--device", device, "--dt-calib-rows", "6", "--log-every", "100", "--out", str(d / out), *extra]
-    return sft_g5.run(sft_g5.parse_args(args))
+
+
+def _run(d: Path, out: str, method: str, *extra: str, **kwargs) -> dict:
+    return sft_g5.run(sft_g5.parse_args(_argv(d, out, method, *extra, **kwargs)))
 
 
 def _same_saved_model(d: Path, a: str, b: str) -> bool:

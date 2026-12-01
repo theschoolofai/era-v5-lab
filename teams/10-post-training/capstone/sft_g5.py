@@ -497,8 +497,21 @@ def resume_key(args, spec: dict, base_model: nn.Module) -> str:
 
 
 def run(args) -> dict:
+    tokenizer_sha = os.environ.get("TOKENIZER_SHA")
+    try:
+        return _train(args)
+    finally:  # a Team 7 run may name its tokenizer in the environment: leave the caller's as it was
+        if tokenizer_sha is None:
+            os.environ.pop("TOKENIZER_SHA", None)
+        else:
+            os.environ["TOKENIZER_SHA"] = tokenizer_sha
+
+
+def _train(args) -> dict:
     import team5_adapter as ta
 
+    if args.team7_ckpt_remote:
+        _refuse_more_than_one_process()
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     device = args.device
@@ -519,6 +532,14 @@ def run(args) -> dict:
         eval_rows = [r for r in eval_rows if len(r["input_ids"]) <= cap]
         if not train_rows or not eval_rows:
             raise SystemExit(f"no rows fit block_size {cap}")
+    if args.team7_ckpt_remote:
+        for split, rows in (("train", train_rows), ("eval", eval_rows)):  # Team 7's probe reads the first row of each
+            if len(rows[0]["input_ids"]) < 2:
+                _refuse(f"the first {split} row ({rows[0]['id']}) has fewer than 2 tokens: Team 7's probe loss on it "
+                        "would test nothing")
+        tokenizer = (getattr(bundle, "manifest", None) or {}).get("tokenizer", {}).get("sha256")
+        if tokenizer:  # Team 7 compares it on restore; unset, both sides would say "unknown"
+            os.environ["TOKENIZER_SHA"] = os.environ.get("TOKENIZER_SHA") or tokenizer
     report = {"schema": "g10-capstone-sft/1", "args": {k: str(v) for k, v in vars(args).items()},
               "adapter_status": result.status, "model_spec": bundle.spec, "train_rows": len(train_rows),
               "rows_dropped_over_block": len(over),
@@ -645,7 +666,8 @@ def run(args) -> dict:
         if ckpt.exists():
             raise SystemExit(f"{ckpt} holds a local resume state, not one of Team 7's Checkpointer; resume it without "
                              "--team7-ckpt-remote, or delete it")
-        team7 = _Team7Resume(args, out, lm, opt, run_key, train_rows, device, trainer_state, apply_trainer_state)
+        team7 = _Team7Resume(args, out, lm, opt, run_key, train_rows, device, trainer_state, apply_trainer_state,
+                             frozen_keys=[n for n, _ in g10_router.router_params(lm)] if router_frozen else [])
         resumed = team7.restore()
     elif save_every and ckpt.exists():
         st = torch.load(ckpt, map_location="cpu", weights_only=False)
@@ -664,6 +686,9 @@ def run(args) -> dict:
         report["resumed_from_step"] = start_step
         print(json.dumps({"resumed_from_step": start_step}), flush=True)
     t0 = time.perf_counter() - prior_s  # elapsed time counts the earlier sessions' training
+    # --max-train-seconds counts the earlier sessions too. Under Team 7's supervisor it is the limit of one session:
+    # exit 75 starts the same command again, which would otherwise stop after one update every time.
+    cap_t0 = time.perf_counter() if team7 is not None else t0
     with block_recompute(lm, getattr(args, "grad_checkpointing", False)) as recompute_blocks:
         report["grad_checkpointing_blocks"] = recompute_blocks
         for step in range(start_step, args.steps):
@@ -703,7 +728,7 @@ def run(args) -> dict:
             if not math.isfinite(loss):
                 raise SystemExit(f"non-finite loss at step {step + 1}")
             capped = bool(args.max_train_seconds) and step + 1 < args.steps \
-                and time.perf_counter() - t0 > args.max_train_seconds
+                and time.perf_counter() - cap_t0 > args.max_train_seconds
             if save_every and step + 1 < args.steps and (capped or (step + 1) % save_every == 0):
                 bench.sync(device)
                 if team7 is not None:
@@ -717,6 +742,8 @@ def run(args) -> dict:
                     os.replace(tmp, ckpt)
             if capped:
                 report["stopped_early"] = {"after_step": step + 1, "cap_seconds": args.max_train_seconds}
+                if team7 is not None:  # committed, not finished: Team 7's "run me again"
+                    report["stopped_early"]["exit_code"] = team7.ckpt.EXIT_RETRY
                 print(json.dumps({"stopped_early": report["stopped_early"]}), flush=True)
                 break
     bench.sync(device)
@@ -849,6 +876,40 @@ class _SftLoaderState:
     def next_batch_id(self) -> int:
         return self._step
 
+    def add_skip(self, n: int) -> None:
+        raise _load_team7_ckpt().CheckpointError(
+            f"skip is not supported for a G10 SFT final commit (asked to skip {n} batch(es)): it is an export record")
+
+
+def _refuse(why: str):
+    """Stop with Team 7's "a person must look" exit code."""
+    print(why, file=sys.stderr, flush=True)
+    raise SystemExit(_load_team7_ckpt().EXIT_FATAL)
+
+
+def _refuse_more_than_one_process() -> None:
+    """The loader slot holds one process's position, and Team 7's manifest then marks it as the same on every rank, so
+    a restore at another world size would not be blocked."""
+    sizes = {name: int(os.environ.get(name) or 1) for name in ("WORLD_SIZE", "SLURM_STEP_NUM_TASKS")}
+    if torch.distributed.is_available() and torch.distributed.is_initialized():
+        sizes["torch.distributed"] = torch.distributed.get_world_size()
+    many = {k: v for k, v in sizes.items() if v > 1}
+    if many:
+        _refuse(f"sft_g5.py with --team7-ckpt-remote runs as one process only, not {many}")
+
+
+def _model_code_files(lm: nn.Module) -> list[Path]:
+    """The files whose change can change the model's numbers: every .py file beside the model's own file (Team 5's head
+    and layer modules), and the files that define the classes of its modules. Read from disk and from the model, not
+    from what this process happens to have imported, so a later session finds the same list."""
+    model_file = Path(sys.modules[type(lm).__module__].__file__).resolve()
+    files = {model_file, *model_file.parent.glob("*.py")}
+    for module in lm.modules():
+        f = getattr(sys.modules.get(type(module).__module__), "__file__", None)
+        if f and not {"site-packages", "dist-packages"} & set(Path(f).parts):
+            files.add(Path(f).resolve())
+    return sorted(files)
+
 
 def _torch_reads_absent_optim_state() -> bool:
     """Whether this torch can load an optimizer state in which one parameter has none (2.14.1 does, 2.7.1 raises)."""
@@ -881,10 +942,13 @@ class _Team7Resume:
 
     Team 7 saves and proves the model, the optimizer(s) and the Python, NumPy, torch and CUDA random states. The rest
     of what a resume needs goes into its data-loader slot (ckpt/loader_contract.py), which this class fills: it is
-    checksummed and committed with the tensors, and a state from another run is refused there. Refusals and failed
-    checks end with Team 7's exit code 78, a commit that may succeed on a retry with 75."""
+    checksummed and committed with the tensors, a state from another run is refused there, and next_batch_id() lets
+    Team 7's restore check that it was applied. One process, no skip, no next(). Refusals and failed checks end with
+    Team 7's exit code 78; a commit that may succeed on a retry, and a time-capped session, with 75. Training resumes
+    from these commits only: the final commit under <run id> is an export record."""
 
-    def __init__(self, args, out: Path, lm: nn.Module, opt, run_key: str, rows: list, device: str, capture, apply):
+    def __init__(self, args, out: Path, lm: nn.Module, opt, run_key: str, rows: list, device: str, capture, apply,
+                 frozen_keys: list):
         self.ckpt = _load_team7_ckpt()
         self.run_id = (args.team7_run_id or out.name) + ".resume"
         self.lm, self.rows, self.batch = lm, rows, args.batch
@@ -909,12 +973,18 @@ class _Team7Resume:
                 m.train(training)
 
         self.probe = probe
+        import router as g10_router  # noqa: PLC0415  rl-loop/router.py
+
         code = [Path(__file__), HERE / "hybrid_optim.py", Path(bench.__file__), Path(dtmask.__file__),
-                Path(sys.modules[type(lm).__module__].__file__)]
+                Path(g10_router.__file__), TEAM10 / "rl-loop" / "team5_adapter.py", *_model_code_files(lm)]
+        self.unchecked = [name for name in ("IMAGE_DIGEST", "TOKENIZER_SHA") if not os.environ.get(name)]
+        if self.unchecked:
+            print(f"{' and '.join(self.unchecked)} unset: Team 7's restore compares \"unknown\" with \"unknown\" "
+                  "there. Set it for a real run", file=sys.stderr, flush=True)
         self.ck = self.ckpt.Checkpointer(
             run_id=self.run_id, local_root=str(local_root), remote_root=str(args.team7_ckpt_remote), seed=args.seed,
-            config_path=str(args.adapter_config), verify_mode="full",
-            code_paths=tuple(str(c.resolve()) for c in code))
+            config_path=str(args.adapter_config), verify_mode="full", frozen_keys=tuple(frozen_keys),
+            code_paths=tuple(sorted({str(c.resolve()) for c in code})))
         self.saved_steps: list[int] = []
         self._step, self._loaded = 0, None  # the update the loader state belongs to; the state a restore applied
 
@@ -934,8 +1004,12 @@ class _Team7Resume:
         self._step, self._loaded = st["step"], st
 
     def next_batch_id(self) -> dict:
-        """The next update's rows, found on copies of the order and its generator."""
+        """The next update's rows, found on copies of the order and its generator, and a hash of the live trainer
+        state (all of it but elapsed time and peak memory). Team 7 compares both after a restore, so a state that was
+        loaded but not applied is refused."""
         st = self.capture(self._step)
+        live = {k: v for k, v in st.items() if k not in ("elapsed_s", "peak_bytes")}
+        trainer = hashlib.sha256(json.dumps(live, sort_keys=True).encode()).hexdigest()  # before the order grows
         rng = random.Random()
         rng.setstate(st["rng"])
         order = st["order"]
@@ -944,7 +1018,12 @@ class _Team7Resume:
             rng.shuffle(perm)
             order += perm
         text = json.dumps([self.rows[i] for i in order[: self.batch]], sort_keys=True)
-        return {"position": self._step, "sha256": hashlib.sha256(text.encode()).hexdigest()}
+        return {"position": self._step, "sha256": hashlib.sha256(text.encode()).hexdigest(),
+                "trainer_sha256": trainer}
+
+    def add_skip(self, n: int) -> None:
+        raise self.ckpt.CheckpointError(f"skip is not supported for a G10 SFT resume (asked to skip {n} batch(es)): "
+                                        "restore without a skip")
 
     # ---- the trainer's three calls
     def _stop(self, code: int, why: str):
@@ -982,12 +1061,16 @@ class _Team7Resume:
             self._stop(self.ckpt.EXIT_FATAL, f"Team 7 save refused at step {step} ({type(e).__name__}): {e}")
         if saved:
             self.saved_steps.append(step)
+        elif reason == "time_cap":  # stopping here would lose the work since the last commit
+            self._stop(self.ckpt.EXIT_FATAL, f"Team 7 skipped the save at the time cap (step {step}, local disk short): "
+                                             "the work since the last commit is not saved")
         else:  # Team 7 skips a save when the local disk is short; training goes on
             print(json.dumps({"team7_save_skipped": step}), flush=True)
 
     def finish(self) -> dict:
         self._check_commit()
-        return {"run_id": self.run_id, "remote_url": self.ck.remote_url, "saved_steps": self.saved_steps}
+        return {"run_id": self.run_id, "remote_url": self.ck.remote_url, "saved_steps": self.saved_steps,
+                "unchecked_env": self.unchecked}
 
 
 def _load_team7_ckpt():
@@ -1123,7 +1206,8 @@ def parse_args(argv=None):
     p.add_argument("--no-before", action="store_true",
                    help="skip the base-model evaluation (eval loss, forgetting, generation, RL screen) before training")
     p.add_argument("--max-train-seconds", type=float, default=0.0,
-                   help="stop training after this long (0 = off); a resumed run counts the earlier sessions")
+                   help="stop training after this long (0 = off); a resumed run counts the earlier sessions. With "
+                        "--save-every and --team7-ckpt-remote it is the limit of one session, which then exits 75")
     p.add_argument("--save-every", type=int, default=0,
                    help="write resumable state every N updates (and at a --max-train-seconds stop) and resume from it "
                         "(0 = off): in <out>/train_state.pt, or with --team7-ckpt-remote through Team 7's Checkpointer")
@@ -1137,7 +1221,7 @@ def parse_args(argv=None):
     p.add_argument("--team7-ckpt-remote", type=str, default=None,
                    help="optional Team 7 Checkpointer remote root (dir or s3://...); saves DCP checkpoint and exports verified "
                         "safetensors. With --save-every the resume states are committed there too, as run id "
-                        "<run id>.resume, instead of <out>/train_state.pt")
+                        "<run id>.resume, instead of <out>/train_state.pt. One process only; no skip")
     p.add_argument("--team7-run-id", type=str, default=None, help="run_id for Team 7 Checkpointer (default: --out folder name)")
     p.add_argument("--team7-local-root", type=Path, default=None, help="local staging dir for Team 7 Checkpointer")
     p.add_argument("--team7-export-path", type=Path, default=None, help="output path for Team 7 export_safetensors")
@@ -1150,8 +1234,8 @@ def parse_args(argv=None):
 
 
 def main(argv=None) -> int:
-    run(parse_args(argv))
-    return 0
+    report = run(parse_args(argv))
+    return report.get("stopped_early", {}).get("exit_code", 0)
 
 
 if __name__ == "__main__":
