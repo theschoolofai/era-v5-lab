@@ -140,5 +140,5 @@ The KAS head rows of the table in the reports (sha256 of dtype, shape and bits; 
 | Checkpoint size | about 1 MB per step | about 70 MB per step (`--keep-shards`; the driver prunes all but the final step afterwards) |
 | Wall time | run A 3.7 s, run B 5.0 s | see the reports (about a minute per run on a laptop CPU) |
 
-Handles: Team 7 `dattatreyamanjunath` (restart test), Team 5 (`train_week2.py`, KAS v2 head), Team 4 `swatibansal`
+Handles: Team 7 (`jobs/restart_test`, the supervisor and the Checkpointer), Team 5 (`train_week2.py`, the KAS v2 head), Team 4 `swatibansal` (this folder; the task moved from `dattatreyamanjunath` on 1 Dec).
 (this folder).
