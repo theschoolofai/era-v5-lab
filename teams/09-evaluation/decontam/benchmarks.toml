@@ -697,17 +697,16 @@ texts = ["{question}", "{question}\n{option_a}\n{option_b}\n{option_c}\n{option_
 
 [indicqa]
 name = "IndicQA (extractive QA over Indic Wikipedia)"
-status = "planned"
+status = "active"
 tags = ["indic", "knowledge"]
 licence = "CC-BY-4.0 (dataset card)."
 note = "11 languages, covering all 10 pack languages plus Assamese. This is the benchmark AssameseQA's non-author half is taken from."
-reason = "The files are SQuAD-style: a version key plus a data list of title and paragraphs, each paragraph holding a context and its qas. The generic JSON reader expects one object per line, so this needs its own reader before it can be built. The licence, revision and per-file sha256 are pinned here so only the reader is missing."
 source = "hf"
 repo = "ai4bharat/IndicQA"
 revision = "d7e91454f5c8a85b82e2549453521a2b7a185c44"
-files = [{ path = "data/indicqa.as.json", sha256 = "2bb91906d9a9a0390f02a79e08f67a1e72fcda95335a9e98ec8884e8063286f2" }, { path = "data/indicqa.bn.json", sha256 = "a0e65c5b28e90d1912c0ec114eba5fa81aa39cbcf76ec968412c7d77900d666b" }, { path = "data/indicqa.gu.json", sha256 = "0964fbdb056c1d21942a4332da31a2c70eba7387c327ee604bcae8785b32569f" }, { path = "data/indicqa.hi.json", sha256 = "9c91d20e7c095956a097e8d2962c0e4bd7029006f2031e86fc4af16f7fef8cb5" }, { path = "data/indicqa.kn.json", sha256 = "7041d848ac33981008454ba49d1ddc023112ad02955e0ab34135012f61cee33c" }, { path = "data/indicqa.ml.json", sha256 = "aebd0ebf2d40ad4625a17194127cefa0e834ba60f85bc01e694a006c51a6f44f" }, { path = "data/indicqa.mr.json", sha256 = "03c14357ce3e54bb02f9d0b4a0e531ad687c70f68416cc46400216a3376d9d52" }, { path = "data/indicqa.or.json", sha256 = "c55506f5d8d5e4dfac2c2939308f0405a0312d6d077b087688d0d471e01c63cf" }, { path = "data/indicqa.pa.json", sha256 = "99a3407f0d59401a24193a94d7fa793ea647adaa4476b3ed9261879810c6a695" }, { path = "data/indicqa.ta.json", sha256 = "247c9e74623f8e73e723f0dabd725c4504b3ca6690c4019c0c6e78f4a7aae77c" }, { path = "data/indicqa.te.json", sha256 = "6e32cd280bc4792c9b0852abe6450984a7ba807cb7d1d004df8c9e6eaf33dc6d" }]
+files = [{ format = "squad", path = "data/indicqa.as.json", sha256 = "2bb91906d9a9a0390f02a79e08f67a1e72fcda95335a9e98ec8884e8063286f2" }, { format = "squad", path = "data/indicqa.bn.json", sha256 = "a0e65c5b28e90d1912c0ec114eba5fa81aa39cbcf76ec968412c7d77900d666b" }, { format = "squad", path = "data/indicqa.gu.json", sha256 = "0964fbdb056c1d21942a4332da31a2c70eba7387c327ee604bcae8785b32569f" }, { format = "squad", path = "data/indicqa.hi.json", sha256 = "9c91d20e7c095956a097e8d2962c0e4bd7029006f2031e86fc4af16f7fef8cb5" }, { format = "squad", path = "data/indicqa.kn.json", sha256 = "7041d848ac33981008454ba49d1ddc023112ad02955e0ab34135012f61cee33c" }, { format = "squad", path = "data/indicqa.ml.json", sha256 = "aebd0ebf2d40ad4625a17194127cefa0e834ba60f85bc01e694a006c51a6f44f" }, { format = "squad", path = "data/indicqa.mr.json", sha256 = "03c14357ce3e54bb02f9d0b4a0e531ad687c70f68416cc46400216a3376d9d52" }, { format = "squad", path = "data/indicqa.or.json", sha256 = "c55506f5d8d5e4dfac2c2939308f0405a0312d6d077b087688d0d471e01c63cf" }, { format = "squad", path = "data/indicqa.pa.json", sha256 = "99a3407f0d59401a24193a94d7fa793ea647adaa4476b3ed9261879810c6a695" }, { format = "squad", path = "data/indicqa.ta.json", sha256 = "247c9e74623f8e73e723f0dabd725c4504b3ca6690c4019c0c6e78f4a7aae77c" }, { format = "squad", path = "data/indicqa.te.json", sha256 = "6e32cd280bc4792c9b0852abe6450984a7ba807cb7d1d004df8c9e6eaf33dc6d" }]
 split = "train"
-texts = ["{question}"]
+texts = ["{question}", "{context}"]
 
 [indic_sentiment]
 name = "IndicSentiment (IndicXTREME subset)"
