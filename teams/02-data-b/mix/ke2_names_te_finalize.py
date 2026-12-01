@@ -55,7 +55,10 @@ DROP = {  # reader verdict "different", or not a name
 }
 # people known mainly for a crime (#978 review, Rajiv's list; 9 of 11 are also in #1013's list). Ids only.
 CRIME = {"Q3630352", "Q3530243", "Q3633026", "Q4815838", "Q4876319", "Q553191", "Q5268920",
-         "Q6379187", "Q3501481", "Q2546004", "Q555252"}
+         "Q6379187", "Q3501481", "Q2546004", "Q555252",
+         # TSAI's Wikidata check on #978 (1 Dec): of 26 person ids with a homicide or conviction signal,
+         # these 5 are known mainly for a crime or as a crime victim; the other 21 are known for their work.
+         "Q3595177", "Q465026", "Q115994", "Q4764666", "Q795229"}
 ORG = {  # organisations that Wikidata places under the states: kind=org
     "Q117223169", "Q115633933", "Q112172998", "Q112195263", "Q116027337", "Q31498482",
     "Q113328454", "Q112667141", "Q112670459", "Q3595157", "Q61900058", "Q113083076",
