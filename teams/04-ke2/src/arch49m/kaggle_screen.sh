@@ -8,10 +8,14 @@
 # Steps: inputs (tokenizer, training text) -> 30-step timing of the fold and gather heads, one per GPU -> the head that
 # is at least 1.5x faster per step (fold, else gather) -> the screen queue on both GPUs, pulling new commits before each
 # launch so arms pushed later (n-gram, depth attention, MTP) join the queue. Everything lands in /kaggle/working.
-# Env: QUEUE (arm:seed,... ; default: every arm at 1234 then 1235), HEAD (skip the timing and use this head).
+# Env: QUEUE (arm:seed,... ; default: every arm at 1234 then 1235), HEAD (skip the timing and use this head),
+# OUT (default /kaggle/working; on Colab e.g. /content/out), GPUS (default 0,1; on a one-GPU Colab: 0).
+# On one GPU the two timing runs go one after the other.
 set -euo pipefail
 REPO=/tmp/repo
-OUT=/kaggle/working
+OUT=${OUT:-/kaggle/working}
+GPUS=${GPUS:-0,1}
+mkdir -p "$OUT"
 cd "$REPO"
 exec > >(tee -a "$OUT/kaggle_screen.log") 2>&1
 echo "== $(date -u +%FT%TZ) commit $(git rev-parse HEAD)"
@@ -35,10 +39,15 @@ sha256sum "$TRAIN" | tee "$OUT/train_public.sha256"
 
 SCREEN="python teams/04-ke2/src/arch49m/screen_arch.py --train-data $TRAIN --tokenizer $TOK"
 if [ -z "${HEAD:-}" ]; then
-  echo "== timing: 30 steps of base, fold head on GPU 0 and gather head on GPU 1"
-  $SCREEN --out "$OUT/timing-fold" --gpus 0 --head fold --queue base:1234 --timing-steps 30 --poll-s 10 &
-  $SCREEN --out "$OUT/timing-gather" --gpus 1 --head gather --queue base:1234 --timing-steps 30 --poll-s 10 &
-  wait
+  echo "== timing: 30 steps of base with the fold head and with the gather head"
+  if [ "$GPUS" = "0" ]; then
+    $SCREEN --out "$OUT/timing-fold" --gpus 0 --head fold --queue base:1234 --timing-steps 30 --poll-s 10
+    $SCREEN --out "$OUT/timing-gather" --gpus 0 --head gather --queue base:1234 --timing-steps 30 --poll-s 10
+  else
+    $SCREEN --out "$OUT/timing-fold" --gpus 0 --head fold --queue base:1234 --timing-steps 30 --poll-s 10 &
+    $SCREEN --out "$OUT/timing-gather" --gpus 1 --head gather --queue base:1234 --timing-steps 30 --poll-s 10 &
+    wait
+  fi
   HEAD=$(python - "$OUT" <<'EOF'
 import json, sys
 from pathlib import Path
@@ -52,6 +61,6 @@ EOF
 )
 fi
 echo "== screen, head $HEAD"
-$SCREEN --out "$OUT/arch49m" --gpus 0,1 --head "$HEAD" --git-pull ${QUEUE:+--queue "$QUEUE"}
+$SCREEN --out "$OUT/arch49m" --gpus "$GPUS" --head "$HEAD" --git-pull ${QUEUE:+--queue "$QUEUE"}
 echo "== done $(date -u +%FT%TZ)"
 cat "$OUT/arch49m/screen.md"
