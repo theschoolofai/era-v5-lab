@@ -176,6 +176,7 @@ def load_runtime(arm_path, runtime_path=None):
             "attn_gate_init",
             "head_mode",
             "kas_prior",
+            "kas_tok_dropout",
             "qk_norm",
             "track_attn_scores",
         ],
@@ -295,6 +296,7 @@ def load_runtime(arm_path, runtime_path=None):
         "attn_gate_init",
             "head_mode",
             "kas_prior",
+            "kas_tok_dropout",
             "qk_norm",
             "track_attn_scores",
     ]:
@@ -497,6 +499,11 @@ def validate(c):
         errors.append("kas_prior requires kas_v2 and a mapping")
     if m.get("head_mode") == "kas_v2" and m.get("ke_max_pos") != 32:
         errors.append("kas_v2 requires ke_max_pos 32")
+    if "kas_tok_dropout" in m:
+        if m.get("head_mode") != "kas_v2":
+            errors.append("kas_tok_dropout requires head_mode kas_v2")
+        elif not number(m["kas_tok_dropout"]) or not 0 <= m["kas_tok_dropout"] < 1:
+            errors.append("kas_tok_dropout must be a finite number in [0, 1)")
     if m.get("embedding") not in KE2_EMBEDDING_NAMES:
         errors.append(
             "Arm embedding must be ke2, or the older name ke1: "

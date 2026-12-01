@@ -103,13 +103,15 @@ class KASInput(nn.Module):
 
 
 class KASHead(nn.Module):
-    def __init__(self, rows, lengths, width, codec):
+    def __init__(self, rows, lengths, width, codec, tok_dropout=0.05):
         super().__init__()
         rows, lengths = checked_rows(rows, lengths)
         object.__setattr__(self, "codec", codec)
         self.out_features = len(rows)
         self.in_features = width
-        self.tok_dropout = 0.05
+        # Vocabulary (tok_u row) dropout rate. 0.05 is dry run 2's value; model.kas_tok_dropout overrides it
+        # (design task 4, Lab 5). Zero draws no RNG, so a p = 0 arm keeps the baseline's data order.
+        self.tok_dropout = float(tok_dropout)
         self.W_out = nn.Parameter(torch.randn(width, 2048) * 2048 ** -0.5)
         self.beta = nn.Parameter(torch.ones(33))
         self.unigram = nn.Parameter(torch.zeros(len(rows)))

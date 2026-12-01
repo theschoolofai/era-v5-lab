@@ -399,7 +399,7 @@ class LanguageModel(nn.Module):
             nn.Linear(m["n_embd"], m["vocab_size"], bias=False) if m["mtp"] else None
         )
         if kas:
-            self.head = KASHead(rows, lengths, m["n_embd"], self.codec)
+            self.head = KASHead(rows, lengths, m["n_embd"], self.codec, tok_dropout=m.get("kas_tok_dropout", 0.05))
             self.prior_identity = initialize_prior(self.head, m.get("kas_prior", {}))
         else:
             self.head = nn.Linear(m["n_embd"], m["vocab_size"], bias=False)
