@@ -113,17 +113,25 @@ the referee run at this shape:
   reference against the one-piece one: at most 3.1e-15.
 - Arms with the softcap are compared with the softcapped reference, 15 * tanh(z / 15). These are `gather_cap` now, and
   Team 6's fused `kas_*` kernels once their bench registers them.
-- Team 6's MTP arms (tip PR vaibh27/era-v5-lab#113, open), whose loss is the sum over the main head and 3 MTP heads, are compared with the
-  same sum in float64, with each head's dL/dh, and the report records the fold builds per forward. They are not in
-  the tree checked here (`626d078e`); they get rows once they are on Team 6's branch.
+- Team 6's MTP arms (vaibh27/era-v5-lab#113, merged into their `g6/dev`) take the sum of the main head's and 3 MTP
+  heads' losses. They are compared head by head in float64, with each head's dL/dh, and the report records the fold
+  (or table) builds per forward. **The loss gate is per head** (TSAI's ruling, 1 Dec):
+  - Each head's loss must be within 1e-4. The referee reads each head's loss from the arm's `head_losses`.
+  - The sum is reported as information only and never fails an arm, because a sum can hide errors of opposite sign.
+  - A bench that does not record each head's loss cannot pass an MTP arm.
+  - These arms are not in the vendored tree (`626d078e`). Their rows are below ("Team 6's new arms").
 
 Results are in `results/team6_arms_n8192_init.{json,md,log}`: torch 2.14.1, triton 3.8.0, one CUDA GPU. Nothing is
 timed here. A dense arm's weight is a copy of the fold, so only its loss and dL/dh are compared.
 
 Each row names its dtype: fp32 throughout; bf16 matmuls under autocast; or bf16 inputs cast by the arm. All three
-accumulate in fp32. **An arm counts only if it is within TSAI's gate and gives the same bits twice under both
-settings**, because production resumes bit-exact (TSAI's review of #1139). The fp32 rows are also held to the
-referee's fp32 class.
+accumulate in fp32. **An arm counts only if it is within TSAI's gate, gives the same bits twice under both
+settings, and ran on the pinned `kas_v2.py`**:
+- Same bits twice, because production resumes bit-exact (TSAI's review of #1139).
+- The pinned `kas_v2.py`, because the arm and the float64 reference both use Team 6's `KASHead` from the tree under
+  test (TSAI's review of #1163).
+
+The fp32 rows are also held to the referee's fp32 class.
 
 | arm | dtype (maths) | loss diff vs fp64, d 768 / 4096 | grad rel vs fp64 (worst tensor), d 768 / 4096 | bit-equal twice: default / deterministic | TSAI's gate | counts |
 |---|---|---|---|---|---|---|
@@ -175,8 +183,141 @@ side:
   values.
 - Each row names its dtype. × dense divides by `dense_cached`, which runs bf16 matmuls under autocast, so for the fp32
   rows (`gather`, `gather_cap`) the ratio compares different maths.
-- A row counts ("in table": yes) only if it passes the gate and gives the same bits twice under both settings; a
-  FAIL or a non-repeatable row is "no".
+- A row counts ("in table": yes) only if it passes the gate, gives the same bits twice under both settings, and
+  ran on the pinned `kas_v2.py`. A FAIL, a non-repeatable row or a row off the pin is "no".
+
+### Team 6's new arms, 1 Dec evening: `kas_v10`, MTP, the fold resync, `kas_stream`
+
+Team 6 sent three commits for Team 4's referee before their upstream PR. Each one was run with Team 6's own bench and
+`teams/06-performance` at that commit (`--bench`, `--lab`), our float64 reference, and the per-head MTP gate.
+
+The commits:
+- `vaibh27/era-v5-lab@2939fa28` (`g6/dev`, vaibh27/era-v5-lab#119 merged): the fused Triton kernel `kas_v10` and its MTP arms, plus the
+  fold MTP arms of vaibh27/era-v5-lab#113.
+- `jssunil/era-v5-lab@5fc55c6b` (tip PR vaibh27/era-v5-lab#120): `fold_chunked`, which is this folder's `chunked_fold_ce`, and
+  `fold_mtp3_shared` through `shared_fold()`. Their copy of `kas_fold.py` matches ours apart from its attribution
+  header.
+- `jssunil/era-v5-lab@80d038ce` (tip PR vaibh27/era-v5-lab#115): `kas_stream`. Its `kas_v2.py` is `4d1ad1ef…`, from before the `keep`
+  argument, not the pinned `6a3b1f6c…`. So its rows do not count there. They count at #1167's head `e2e6b6be`,
+  which has the pinned file (below).
+
+Reports: `results/team6_{2939fa28_kas_v10,5fc55c6b_fold_resync,80d038ce_kas_stream}_n8192_init.{json,md,log}`. Same
+shape and parameters as above (N 8,192, `--init-scale`), one CUDA GPU; nothing is timed here.
+
+| arm (commit) | dtype (maths) | loss vs fp64, d 768 / 4096 (MTP: worst head; sum as info) | grad rel vs fp64 (worst tensor), d 768 / 4096 | builds per forward | bit-equal twice | gate | counts |
+|---|---|---|---|---|---|---|---|
+| `kas_v10` (`2939fa28`), softcap 15 | bf16 inputs cast by the arm (fused Triton kernel) | 2.1e-5 / 4.9e-5 | 9.0e-3 / 7.0e-3 | – | Y / Y | PASS | **yes** |
+| `kas_v10_mtp3_shared` (`2939fa28`) | bf16 inputs cast by the arm (fused Triton kernel) | per head ≤ 2.2e-5 / 5.9e-5; sum 3.0e-6 / 1.3e-4 | 7.1e-3 / 9.2e-3 | **1** table build | Y / Y | PASS | **yes** |
+| `kas_v10_mtp3_perhead` (`2939fa28`) | bf16 inputs cast by the arm (fused Triton kernel) | per head ≤ 2.1e-5 / 5.9e-5; sum 3.0e-6 / 1.3e-4 | 9.0e-3 / 7.1e-3 | 4 | Y / Y | PASS | yes |
+| `fold_mtp3_shared` (`2939fa28`, and `5fc55c6b` through `shared_fold()`) | bf16 matmuls (autocast) | per head ≤ 8.5e-6 / 4.0e-5; sum 1.4e-6 / 5.9e-5 | 1.2e-2 / 1.5e-2 | 1 fold | Y / Y | PASS | yes |
+| `fold_mtp3_perhead` (`2939fa28`) | bf16 matmuls (autocast) | per head ≤ 8.5e-6 / 4.0e-5; sum 1.4e-6 / 5.9e-5 | 1.2e-2 / 1.5e-2 | 4 | Y / Y | PASS | yes |
+| `dense_mtp3` (`2939fa28`) | bf16 matmuls (autocast) | per head ≤ 8.5e-6 / 4.0e-5; sum 1.4e-6 / 5.9e-5 | dL/dh only: 1.2e-2 / 1.5e-2 | – | Y / Y | PASS | yes |
+| `fold_chunked` (`5fc55c6b`) | fp32 throughout | 4.9e-7 / 2.3e-8 | 2.6e-6 / 6.4e-6 | – | Y / Y | PASS, and the fp32 class | yes |
+| `kas_stream` (`80d038ce`), softcap 15 | bf16 inputs cast by the arm (bf16 GEMMs) | 3.6e-6 / 2.7e-5 | 2.3e-2 (`beta`) / 5.2e-3 | – | Y / Y | PASS | **no** at `80d038ce` (not the pinned `kas_v2.py`); **yes** at `e2e6b6be` (below) |
+
+What the rows say:
+1. **`kas_v10` passes and counts** at both widths: within TSAI's gate, the same bits twice under both settings, and
+   no atomics. It is the fastest row Team 6 has timed (their A100: 0.415× / 0.199× dense, peak 0.95 GiB at d 4096; Team
+   6's numbers, not measured here).
+2. **The MTP arms pass under TSAI's per-head gate.**
+   - At d 4096, `kas_v10_mtp3_shared` has every head within 5.9e-5 (4.9e-5, 3.8e-5, 5.9e-5, 5.7e-5).
+   - Its sum is 1.3e-4: over 1e-4, but information only by the ruling. Gated on the sum, it would have failed, as in
+     Team 6's run.
+   - The shared arms build the table or fold once per forward (1 against 4 per head), which confirms Team 6's
+     `mtp_table_share=Y`.
+3. **`fold_mtp3_shared` gives the same values** through Team 4's `shared_fold()` (`5fc55c6b`) as through vaibh27/era-v5-lab#113's own
+   fold-once (`2939fa28`). So the resync changes nothing.
+4. **`fold_chunked` is exact to fp32**, as `chunked_fold_ce` is on the referee's CPU rows above.
+5. **`kas_stream` passes the gate, and counts at #1167's head.** At `80d038ce` its tree's `kas_v2.py` is `4d1ad1ef…`,
+   not the pinned `6a3b1f6c…` (TSAI's review of #1163), so those rows do not count. At `e2e6b6be` the file is the
+   pinned one, and the rerun gives the same values (next section).
+   - Its closest margin is `beta` at d 768: 2.3e-2 against 3e-2.
+   - `beta`'s gradient sums over all 1,033,989 bytes, so it is the most sensitive tensor, as with Liger. This is an
+     observation; no cause is claimed.
+
+### Team 6's upstream PR #1167 at `e2e6b6be`: the rerun at the squashed head
+
+TSAI's review of #1167 (item 6) asks Team 4 to rerun the referee at the squashed head. The nine arms above were run on
+`teams/06-performance` at `vaibh27/era-v5-lab@e2e6b6be` (#1167's head), with Team 6's bench at that commit and this
+referee from main. Same shape, parameters and GPU as the rows above. Report:
+`results/team6_e2e6b6be_pr1167_n8192_init.{json,md,log}`.
+
+- **All 18 rows pass and count** (9 arms, d 768 and 4096). Each one is within TSAI's gate, gives the same bits twice
+  under both settings, and ran on the pinned `kas_v2.py` (`6a3b1f6c…`).
+- **Every value is the same as in the signed-off rows above.** Loss, gradient and per-head errors, the bit-equal
+  columns and the builds per forward were compared field by field at full float precision.
+- **The only change is `kas_stream`'s count**, now yes, because this tree has the pinned `kas_v2.py`.
+
+What changed since the signed-off commits, as #1167 lists it, checked file by file:
+- `kernels/kas_head/v10.py`: one line moves. `ctx.uni_dtype` is now recorded before the forward casts the unigram to
+  fp32, which changes only the dtype of a bf16 unigram's gradient.
+- `jobs/bench_kas_head.py`: `5fc55c6b`'s version plus 3 lines. MTP arms are built only for versions whose
+  `kas_head_ce_multi` takes `on_table_build`, so `kas_stream` has no MTP arm.
+- `correctness/test_kas_v10.py`: one new test.
+- Byte-identical to the signed-off commits: `stream.py` (`80d038ce`), `kas_fold.py` (`5fc55c6b`), `_common.py`,
+  `__init__.py` and `kas_v2.py` (`2939fa28`).
+
+sha256 (LF) of the files under test at `e2e6b6be`:
+
+| file (`teams/06-performance/`) | sha256 |
+|---|---|
+| `kernels/kas_head/v10.py` | `126031bc725d6bd4f12ce1b6751ddf886054dc9a638436bc2bf174851924a994` |
+| `kernels/kas_head/stream.py` | `e6c123f12303782e800d22b2beb88e0b5dd1de9fbc8987c8056f74083351d754` |
+| `kernels/kas_head/_common.py` | `4bccc2daaa1449d1f6a16ec59cd354adc84a34fe4a968183a977613cde6b08c0` |
+| `jobs/bench_kas_head.py` | `7bcfdb1cfd8b183e6d7c3b2cfe1effad7a46ff7bdf721c627b9f7b2659b17d88` |
+| `models/kas_v2.py` | `6a3b1f6cffbc64eb8fb5fb9926ca747102c9244c4cda814c38f2a7f56e128115` |
+| `models/kas_fold.py` | `8dc27a0c6338a3a8073521aff3240be54374c14059ec15194e7c42182ae67888` |
+
+The report's provenance records the commit, the bench's and `kas_v2.py`'s sha256, and the referee's own sha256.
+
+### #1167 at `7a524a36`: the rerun after TSAI's kernel checklist
+
+Team 6 changed the kernels for TSAI's kernel checklist, and #1167's head moved to `vaibh27/era-v5-lab@7a524a36`. TSAI's
+comment of 1 Dec, 17:24 UTC lists Team 4's referee at this head first among the items left before approval. The same
+nine arms were run with the same settings, Team 6's bench at this commit, and this referee from main (sha256 `4b0af3b5…`,
+unchanged). Report: `results/team6_7a524a36_pr1167_n8192_init.{json,md,log}`.
+
+- **All 18 rows pass and count**: within TSAI's gate, the same bits twice under both settings, on the pinned
+  `kas_v2.py`.
+- **No value differs from `e2e6b6be`**, and so none differs from the signed-off rows. Every field was compared at full
+  float precision. At this shape, the checklist changes leave the bf16 and fp32 results of these arms unchanged, as
+  Team 6 states.
+- **Rerun at `f4394697`**, #1167's head after TSAI's follow-up (`1dbf4933`) and Team 6's CUDA checklist log: all 18
+  rows pass and count, and no value differs from `7a524a36`. Report:
+  `results/team6_f4394697_pr1167_n8192_init.{json,md,log}`.
+  - From `7a524a36` to `f4394697`, only these change: `correctness/test_kas_stream.py`,
+    `correctness/test_kas_v10_checklist.py`, `jobs/kas_head_checklist.py`, `PROOF.md`, and Team 6's
+    `results/kas_head/cuda_checklist_a100_v10.{log,json}`.
+  - Every file under test has the sha256 in the table below at both heads.
+
+What changed from `e2e6b6be` in the files under test (from the diff; the descriptions are #1167's):
+- `kernels/kas_head/v10.py` (+120 / −64): an fp64 path for gradcheck, int64 row offsets, masked token columns zeroed
+  in the backward, N = 0, and a target guard (a device assert, or a ValueError with `check_targets=True`).
+- `kernels/kas_head/stream.py` (+25 / −15): bad targets raise, and an fp64 path.
+- `kernels/kas_head/_common.py` (+13 / −5): cached metadata is rebuilt when the byte table is replaced or written in
+  place (TSAI's F7). `segment_dbeta` uses an exact 1/sqrt(L) on the fp64 path only.
+- `jobs/bench_kas_head.py` (+6 / −17): the report's TSAI ratio column is removed; no arm changes.
+- Unchanged: `kas_v2.py` (pinned `6a3b1f6c…`), `kas_fold.py`, `__init__.py`.
+
+sha256 (LF) of the files under test at `7a524a36` and `f4394697`:
+
+| file (`teams/06-performance/`) | sha256 |
+|---|---|
+| `kernels/kas_head/v10.py` | `40ef9c709ed6f63450c9155947fcdf19ae15f53c1ef58e9261608e9b33325db9` |
+| `kernels/kas_head/stream.py` | `b7958b7a644fb8664a96bbdfe6847c086f36477265e392ea23b3a4a327f0c899` |
+| `kernels/kas_head/_common.py` | `bf0a325aae7a9f028571ecad1fc98329d9adc1fc0317ad1a479031c7c65e2860` |
+| `jobs/bench_kas_head.py` | `0f75a36ad20326b1f6a301af7a65094d24cd4c851587fae265aa1cb90ff47b9a` |
+| `models/kas_v2.py` | `6a3b1f6cffbc64eb8fb5fb9926ca747102c9244c4cda814c38f2a7f56e128115` |
+| `models/kas_fold.py` | `8dc27a0c6338a3a8073521aff3240be54374c14059ec15194e7c42182ae67888` |
+
+### What these rows do not cover
+
+Every report lists these under `not_covered` (TSAI's review of #1163):
+- **Parameters:** KASHead's init scales only (`--init-scale`), not trained values.
+- **No token mask:** vocabulary dropout is off, as in Team 6's timed loop. `check_fold.py` covers the mask paths.
+- **One shape:** N 8,192 tokens, V 131,072 (p1536), d 768 and 4096.
+- **One GPU class per report:** the CUDA device it ran on.
+- **Nothing timed:** ms and peak memory are Team 6's measurements.
 
 ### For the fused kernel's deterministic backward (computed, not measured)
 
@@ -218,6 +359,10 @@ is not bit-repeatable (`det` N), so as it stands it fails the bit-exact-resume a
 | `../../tests/test_kas_v2_speed.py` | shared fold, chunked fold, kernel numerics, the referee and its negative control |
 | `check_team6_arms.py` | the referee on every arm Team 6's `bench_kas_head.py` registers, at TSAI's shape; chunked float64 reference, softcap |
 | `vendor/bench_kas_head.py`, `vendor/README.md` | Team 6's bench at `626d078e`, byte-identical (sha256 pinned), until Team 6 lands it on main |
+| `results/team6_2939fa28_kas_v10_n8192_init.*`, `results/team6_5fc55c6b_fold_resync_n8192_init.*`, `results/team6_80d038ce_kas_stream_n8192_init.*` | the referee on Team 6's 1 Dec commits: `kas_v10` and the MTP arms, the fold resync, `kas_stream` |
+| `results/team6_e2e6b6be_pr1167_n8192_init.*` | the same nine arms at #1167's squashed head `e2e6b6be`: all pass and count |
+| `results/team6_7a524a36_pr1167_n8192_init.*` | the same nine arms at #1167's head after TSAI's kernel checklist, `7a524a36`: all pass and count, no value differs |
+| `results/team6_f4394697_pr1167_n8192_init.*` | the same nine arms at #1167's head `f4394697`: all pass and count, no value differs from `7a524a36` |
 | `results/team6_arms_n8192_init.json`, `.md`, `.log` | N 8,192, d 768 and 4096, `--init-scale`, one CUDA GPU |
 | `make_table.py`, `results/signoff_k1_a100.md` | the sign-off sheet: Team 6's A100 timing beside the referee's rows |
 | `check_liger_beta_cause.py`, `results/liger_beta_cause_d768.json` | the test of why `fold_liger` misses the gate |

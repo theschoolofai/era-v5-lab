@@ -1,0 +1,182 @@
+{
+  "baseline": {
+    "pass": true,
+    "failed": [],
+    "max_abs_by_group": {
+      "loss": {
+        "abs": 0.0,
+        "name": "loss"
+      },
+      "gradient_norm_before_clip": {
+        "abs": 0.0,
+        "name": "gradient_norm_before_clip"
+      },
+      "weight": {
+        "abs": 0.0,
+        "name": "weight/embedding.projection.weight"
+      },
+      "clipped_grad": {
+        "abs": 0.0,
+        "name": "clipped_grad/embedding.projection.weight"
+      },
+      "muon": {
+        "abs": 0.0,
+        "name": "muon/embedding.projection.weight/buf"
+      },
+      "adamw": {
+        "abs": 0.0,
+        "name": "adamw/blocks.0.n1.weight/step"
+      },
+      "router": {
+        "abs": 0.0,
+        "name": "router/blocks.0.moe.router_bias"
+      }
+    },
+    "rtol": 0.0001,
+    "atol": 1e-05
+  },
+  "baseline_resume": {
+    "pass": true,
+    "failed": [],
+    "max_abs_by_group": {
+      "loss": {
+        "abs": 0.0,
+        "name": "loss"
+      },
+      "gradient_norm_before_clip": {
+        "abs": 0.0,
+        "name": "gradient_norm_before_clip"
+      },
+      "weight": {
+        "abs": 0.0,
+        "name": "weight/embedding.projection.weight"
+      },
+      "clipped_grad": {
+        "abs": 0.0,
+        "name": "clipped_grad/embedding.projection.weight"
+      },
+      "muon": {
+        "abs": 0.0,
+        "name": "muon/embedding.projection.weight/buf"
+      },
+      "adamw": {
+        "abs": 0.0,
+        "name": "adamw/blocks.0.n1.weight/step"
+      },
+      "router": {
+        "abs": 0.0,
+        "name": "router/blocks.0.moe.router_bias"
+      }
+    },
+    "rtol": 0.0001,
+    "atol": 1e-05
+  },
+  "gate_up": {
+    "pass": true,
+    "failed": [],
+    "max_abs_by_group": {
+      "loss": {
+        "abs": 0.0,
+        "name": "loss"
+      },
+      "gradient_norm_before_clip": {
+        "abs": 0.0,
+        "name": "gradient_norm_before_clip"
+      },
+      "weight": {
+        "abs": 7.450580596923828e-09,
+        "name": "weight/embedding.projection.weight"
+      },
+      "clipped_grad": {
+        "abs": 3.725290298461914e-09,
+        "name": "clipped_grad/blocks.0.attn.v.weight"
+      },
+      "muon": {
+        "abs": 2.3283064365386963e-10,
+        "name": "muon/blocks.0.moe.shared.0.down.weight/buf"
+      },
+      "adamw": {
+        "abs": 1.1641532182693481e-10,
+        "name": "adamw/blocks.0.n1.weight/exp_avg"
+      },
+      "router": {
+        "abs": 0.0,
+        "name": "router/blocks.0.moe.router_bias"
+      }
+    },
+    "rtol": 0.0001,
+    "atol": 1e-05
+  },
+  "qkv": {
+    "pass": true,
+    "failed": [],
+    "max_abs_by_group": {
+      "loss": {
+        "abs": 0.0,
+        "name": "loss"
+      },
+      "gradient_norm_before_clip": {
+        "abs": 9.5367431640625e-07,
+        "name": "gradient_norm_before_clip"
+      },
+      "weight": {
+        "abs": 1.4901161193847656e-08,
+        "name": "weight/head.tok_c"
+      },
+      "clipped_grad": {
+        "abs": 7.450580596923828e-09,
+        "name": "clipped_grad/blocks.0.moe.shared.0.down.weight"
+      },
+      "muon": {
+        "abs": 3.7834979593753815e-10,
+        "name": "muon/blocks.0.moe.shared.0.down.weight/buf"
+      },
+      "adamw": {
+        "abs": 1.4551915228366852e-10,
+        "name": "adamw/head.beta/exp_avg"
+      },
+      "router": {
+        "abs": 0.0,
+        "name": "router/blocks.0.moe.router_bias"
+      }
+    },
+    "rtol": 0.0001,
+    "atol": 1e-05
+  },
+  "sdpa": {
+    "pass": true,
+    "failed": [],
+    "max_abs_by_group": {
+      "loss": {
+        "abs": 0.0,
+        "name": "loss"
+      },
+      "gradient_norm_before_clip": {
+        "abs": 0.0,
+        "name": "gradient_norm_before_clip"
+      },
+      "weight": {
+        "abs": 1.4901161193847656e-08,
+        "name": "weight/head.unigram"
+      },
+      "clipped_grad": {
+        "abs": 7.450580596923828e-09,
+        "name": "clipped_grad/blocks.0.moe.shared.0.down.weight"
+      },
+      "muon": {
+        "abs": 3.4924596548080444e-10,
+        "name": "muon/blocks.0.moe.shared.0.down.weight/buf"
+      },
+      "adamw": {
+        "abs": 1.3096723705530167e-10,
+        "name": "adamw/head.beta/exp_avg"
+      },
+      "router": {
+        "abs": 0.0,
+        "name": "router/blocks.0.moe.router_bias"
+      }
+    },
+    "rtol": 0.0001,
+    "atol": 1e-05
+  }
+}

@@ -1126,3 +1126,67 @@ def test_t35_parameter_wrongly_recorded_as_never_updated_is_refused(env, monkeyp
         Checkpointer("wa", env.local + "_2", env.remote, seed=SEED).restore(m2, o2, l2, p2)
     assert "recorded as never updated but the checkpoint holds their state" in str(e.value), str(e.value)
     assert all(k in str(e.value) for k in ("e1.bias", "e1.weight")), str(e.value)
+
+
+# ----------------------------------------------------------------------------- Suresh's review of G10's SFT restore (T40-T42)
+
+def test_t40_wait_decides_on_the_newest_commit_and_warns_on_earlier_failures(env, monkeypatch):
+    """wait() is True when the NEWEST save committed (Suresh, review of #1160: a finished run whose early upload
+    failed must not exit 75). An earlier failed upload is not hidden: earlier_failed + a checkpoint.earlier_failed
+    event (#1160). A failed newest save is False. Each reported once, then cleared."""
+    from ckpt import store as store_mod
+    monkeypatch.setenv("V5_ASYNC_SAVE", "0")
+    monkeypatch.setenv("V5_EVENTS_DIR", env.events)
+    real = store_mod.LocalStore.put_json
+    fail = {2, 8}
+
+    def fail_some(self, key, obj):
+        if key.endswith("/MANIFEST.json") and obj.get("step") in fail:
+            raise OSError("upload failed (test)")
+        return real(self, key, obj)
+    monkeypatch.setattr(store_mod.LocalStore, "put_json", fail_some)
+    ck = Checkpointer("wf", env.local, env.remote, seed=SEED)
+    model, optim, loader, probe = tiny_state()
+    assert ck.wait() is True and not ck.earlier_failed                       # no save yet
+    train_steps(model, optim, loader, 2)
+    assert ck.save(2, model, optim, loader, probe)
+    ck._thread.join()                                        # step 2 failed; no wait() in between
+    train_steps(model, optim, loader, 2)
+    assert ck.save(4, model, optim, loader, probe)
+    assert ck.wait() is True and ck.last_commit_step == 4                    # the newest save committed
+    assert ck.earlier_failed
+    warn = env.events_named("checkpoint.earlier_failed")
+    assert len(warn) == 1 and warn[0]["newest_step"] == 4
+    assert ck.save(6, model, optim, loader, probe) and ck.wait() is True and not ck.earlier_failed   # cleared
+    assert ck.save(8, model, optim, loader, probe) and ck.wait() is False    # the newest save failed
+    assert ck.last_commit_step == 6 and not ck.earlier_failed
+
+
+def test_t41_torch_keyerror_on_load_is_a_strict_load_error(env, monkeypatch):
+    """torch before 2.14 raises KeyError inside set_optimizer_state_dict for a parameter with no optimizer state
+    (G10, saitej123/era-v5-lab#221). It must be StrictLoadError (exit 78), not a plain crash the supervisor retries."""
+    import ckpt.ckpt as ckm
+    monkeypatch.setenv("V5_ASYNC_SAVE", "0")
+    ck = Checkpointer("ke", env.local, env.remote, seed=SEED)
+    model, optim, loader, probe = tiny_state()
+    train_steps(model, optim, loader, 2)
+    assert ck.save(2, model, optim, loader, probe) and ck.wait()
+
+    def old_torch(*a, **k):
+        raise KeyError("blocks.0.moe.experts.1.gate.weight")
+    monkeypatch.setattr(ckm, "set_optimizer_state_dict", old_torch)
+    with pytest.raises(StrictLoadError, match="cannot load optimizer state.*KeyError"):
+        Checkpointer("ke", env.local + "_2", env.remote, seed=SEED).restore(*tiny_state())
+
+
+def test_t42_no_usable_checkpoint_names_the_last_cause(env, monkeypatch):
+    """Every commit damaged: the error text names the cause, so it is visible without V5_EVENTS_DIR."""
+    from ckpt.ckpt import CheckpointError
+    monkeypatch.setenv("V5_ASYNC_SAVE", "0")
+    ck = Checkpointer("nu", env.local, env.remote, seed=SEED)
+    model, optim, loader, probe = tiny_state()
+    train_steps(model, optim, loader, 2)
+    assert ck.save(2, model, optim, loader, probe) and ck.wait()
+    env.store("nu").corrupt_for_test(f"{ck.commits()[-1]['path']}/__0_0.distcp")
+    with pytest.raises(CheckpointError, match=r"every committed checkpoint failed its checks \(1 tried\); last: step 2: IntegrityError"):
+        Checkpointer("nu", env.local + "_2", env.remote, seed=SEED).restore(*tiny_state())

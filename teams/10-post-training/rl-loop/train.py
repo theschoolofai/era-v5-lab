@@ -728,7 +728,7 @@ def logprob_gate(policy, model, items, update_mode: str, eps: float, micro_rows:
                 refs.append("rollout_lp")
             update_forward_mode(model, update_mode)
             cur = chunked_logprobs(policy, seq, plen, micro_rows)
-            gaps.append((cur.double() - ref.double())[cmask])
+            gaps.append((grpo.f64(cur) - grpo.f64(ref))[grpo.home(cmask)])
     model.train(was)
     d = torch.cat(gaps) if gaps else torch.zeros(0, dtype=torch.float64)
     n = int(d.numel())
@@ -875,8 +875,8 @@ def soft_hard_terms(soft_lp: torch.Tensor, hard_lp: torch.Tensor, cmask: torch.T
     m = cmask.bool()
     r = torch.where(m, soft_lp - hard_lp, torch.zeros_like(soft_lp))
     ratio = torch.exp(r)
-    return {"sh_k3_sum": torch.where(m, ratio - 1 - r, torch.zeros_like(r)).sum(dtype=torch.float64),
-            "sh_abs_sum": r.abs().sum(dtype=torch.float64),
+    return {"sh_k3_sum": torch.where(m, ratio - 1 - r, torch.zeros_like(r)).sum(dtype=grpo.sum_dtype(r)),
+            "sh_abs_sum": r.abs().sum(dtype=grpo.sum_dtype(r)),
             "sh_outside": (m & ((ratio < 1 - eps) | (ratio > 1 + eps))).sum()}
 
 

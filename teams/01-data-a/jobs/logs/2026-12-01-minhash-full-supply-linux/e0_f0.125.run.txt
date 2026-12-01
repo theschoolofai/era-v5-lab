@@ -1,0 +1,98 @@
+{
+ "exit": 0,
+ "documents": 176323,
+ "wall_seconds": 60.5,
+ "stage_seconds": {
+  "signatures": 57.2,
+  "h1": 0.0,
+  "lsh": 1.3,
+  "verify_words": 0.6,
+  "rules": 0.1,
+  "outputs": 0.2
+ },
+ "per_stage_sampled": {
+  "signatures": {
+   "peak_rss_mb": 186.5,
+   "peak_uss_mb": 128.2
+  },
+  "h1": {
+   "peak_rss_mb": 186.5,
+   "peak_uss_mb": 128.2
+  },
+  "lsh": {
+   "peak_rss_mb": 259.1,
+   "peak_uss_mb": 199.8
+  },
+  "verify_words": {
+   "peak_rss_mb": 260.4,
+   "peak_uss_mb": 201.0
+  },
+  "rules": {
+   "peak_rss_mb": 260.4,
+   "peak_uss_mb": 201.0
+  },
+  "outputs": {
+   "peak_rss_mb": 260.4,
+   "peak_uss_mb": 201.0
+  }
+ },
+ "peak_rss_mb_sampled": 260.4,
+ "peak_uss_mb_sampled": 201.0,
+ "script_peak_rss_mb": {
+  "main": 490.7,
+  "largest_worker": 368.5
+ },
+ "script_peak_rss_mb_after_stage": {
+  "signatures": {
+   "main": 113.5,
+   "largest_worker": 368.5
+  },
+  "table": {
+   "main": 215.5,
+   "largest_worker": 368.5
+  },
+  "lsh": {
+   "main": 312.1,
+   "largest_worker": 368.5
+  },
+  "verify_words": {
+   "main": 312.1,
+   "largest_worker": 368.5
+  },
+  "rules": {
+   "main": 412.9,
+   "largest_worker": 368.5
+  }
+ },
+ "candidate_pairs": 12385,
+ "candidate_pairs_representatives": 12385,
+ "code_candidate_pairs": 581,
+ "pairs_verified": 12385,
+ "qualifying_pairs_by_rule": {
+  "H1": 2,
+  "H2": 46
+ }
+}
+	Command being timed: "python -I teams/01-data-a/dedup/scale/run_e0.py . teams/01-data-a/dedup/scale/e0_f0.125.json teams/01-data-a/jobs/logs/2026-12-01-minhash-full-supply-linux/e0_f0.125"
+	User time (seconds): 406.49
+	System time (seconds): 4.89
+	Percent of CPU this job got: 679%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:00.55
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 502524
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 49
+	Minor (reclaiming a frame) page faults: 870016
+	Voluntary context switches: 4345
+	Involuntary context switches: 2394
+	Swaps: 0
+	File system inputs: 115272
+	File system outputs: 944064
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

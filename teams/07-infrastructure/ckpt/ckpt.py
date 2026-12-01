@@ -546,6 +546,8 @@ class Checkpointer:
         self._ok = True
         self.last_rank_bytes = 0
         self.last_commit_step = None
+        self._saved_step = None         # step of the newest save handed to the upload thread
+        self.earlier_failed = False     # set by wait(): an upload before the newest one failed (a warning)
         self.last_commit_time = None
         self.epoch = None        # this attempt's claim on latest.json (fencing); set by claim()
         self._ptr_ver = None     # version of latest.json this attempt last wrote (S3 ETag)
@@ -686,7 +688,6 @@ class Checkpointer:
                 "async_save": fut is not None,
             }
         stall = t.s()
-        self._ok = True
         self._thread = threading.Thread(target=self._upload_and_commit,
                                         args=(step, local_dir, meta, stall, waited, fut), daemon=True)
         self._thread.start()
@@ -707,6 +708,7 @@ class Checkpointer:
         return sorted(names)
 
     def _upload_and_commit(self, step, local_dir, meta, stall, waited, fut=None):
+        self._saved_step = step
         t_start = time.time()
         rel = self.step_rel(self.branch, step)
         st = self.store
@@ -776,10 +778,24 @@ class Checkpointer:
                 self._local_retention()
 
     def wait(self) -> bool:
-        """Block until the background upload is done. Call before exiting, so the save is committed."""
+        """Block until the background upload is done. Call before exiting, so the save is committed.
+
+        True when the NEWEST save committed: rank 0's last_commit_step equals the step of the newest save (sent from
+        rank 0, so every rank decides the same). That is what a trainer about to exit needs to know (Suresh, review of
+        #1160: a finished run whose early upload failed must not exit 75). An upload before the newest one that
+        failed is a warning, not a failure: `earlier_failed` is True and `checkpoint.earlier_failed` is emitted, so
+        it is not hidden (#1160's point). Both are reported once, then cleared."""
         if self._thread is not None:
             self._thread.join()
-        return all_true(self._ok)
+        any_failed = not all_true(self._ok)
+        newest = broadcast_obj(None if self._saved_step is None else self.last_commit_step == self._saved_step)
+        ok = True if newest is None else bool(newest)
+        self.earlier_failed = any_failed and ok
+        if self.earlier_failed and rank() == 0:
+            emit("checkpoint.earlier_failed", newest_step=self._saved_step, last_commit_step=self.last_commit_step,
+                 detail="an upload before the newest save failed; the newest save is committed")
+        self._ok = True
+        return ok
 
     def _local_retention(self):
         dirs = []
@@ -814,6 +830,7 @@ class Checkpointer:
             if from_step is not None:
                 raise CheckpointError(f"no committed checkpoint at step {from_step}")
             return None
+        last = None
         for c in cands:
             try:
                 info = self._restore_one(c, model, optim, loader, probe_fn, skip, allow_env_change)
@@ -828,12 +845,14 @@ class Checkpointer:
                     emit("restore.done", **info)
                 return info
             except (IntegrityError, RestoreCheckError) as e:
+                last = f"step {c['step']}: {type(e).__name__}: {str(e)[:500]}"
                 if rank() == 0:
                     emit("restore.failed", step=c["step"], cause=type(e).__name__, detail=str(e)[:800],
                          fallback=from_step is None)
                 if from_step is not None:
                     raise
-        raise CheckpointError("no usable checkpoint: every committed checkpoint failed its checks")
+        raise CheckpointError(f"no usable checkpoint: every committed checkpoint failed its checks ({len(cands)} "
+                              f"tried); last: {last}")
 
     def _restore_one(self, c, model, optim, loader, probe_fn, skip, allow_env_change) -> dict:
         t = Timer()
@@ -914,7 +933,15 @@ class Checkpointer:
         # The model always loads strictly. The optimizer loads non-strictly only so the absent parameters stay
         # without state; the key check above has already matched every other name, shape and dtype exactly.
         set_model_state_dict(model, target["model"], options=StateDictOptions(strict=True))
-        set_optimizer_state_dict(model, optim, target["optim"], options=StateDictOptions(strict=not absent))
+        try:
+            set_optimizer_state_dict(model, optim, target["optim"], options=StateDictOptions(strict=not absent))
+        except KeyError as e:
+            # torch before 2.14 cannot load a checkpoint with a parameter that has no optimizer state (G10 on
+            # saitej123/era-v5-lab#221; 2.7.1 and 2.8.0). Without this a trainer that catches only our errors
+            # exits 1, and the supervisor retries it as a crash.
+            raise StrictLoadError(f"strict load failed: torch {torch.__version__} cannot load optimizer state "
+                                  f"with parameters never updated={sorted(absent)} (KeyError {e}); "
+                                  f"restore on the lab's torch (2.14.1)") from e
         resharded = man["world_size"] != world()
         if resharded and not man.get("loader_global", False):
             raise ReshardError(f"step {c['step']} was saved at world size {man['world_size']} by a data loader "

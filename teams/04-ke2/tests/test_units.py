@@ -5,6 +5,7 @@ on CPU, in well under a minute. No test needs the real p1536 or the 262k list, a
 the tests are marked no_kronecker and run without it (see conftest.py).
 """
 
+import importlib.util
 import json
 import random
 import subprocess
@@ -178,6 +179,22 @@ class MethodTests(UnitFixture):
         self.assertEqual(cfg["model"]["vocab_size"], self.base_size + len(NEW))
         self.assertIn("units", train_week2.TOKENIZER_RELEASES)
 
+    def test_installed_head_takes_the_model_dropout_key(self):
+        # model.py passes model.kas_tok_dropout to whatever kas_v2.KASHead is at construction; after install() that is
+        # KASHeadUnits, which must accept the argument and forward it (design task 4 key; the units runner crashed
+        # at head construction when it did not).
+        import train_week2
+        from week2.model import LanguageModel
+
+        s = self.settings()
+        install(s, train_module=train_week2)
+        cfg = train_week2.load_runtime(SMOKE_ARM)
+        cfg["model"]["kas_tok_dropout"] = 0.1
+        rows, lengths = s.vocab.table()
+        model = LanguageModel(cfg["model"], torch.from_numpy(rows), torch.from_numpy(lengths.astype(np.int64)))
+        self.assertEqual(type(model.head).__name__, "KASHeadUnits")
+        self.assertEqual(model.head.tok_dropout, 0.1)
+
 
 class EndToEnd(UnitFixture):
     def test_smoke_run_and_evaluation(self):
@@ -348,6 +365,93 @@ class HeadParityTests(unittest.TestCase):
         ref, copy = self.heads()
         self.assertGreater(ref.tok_dropout, 0)
         self.assert_identical(*self.run_both(ref, copy, training=True))
+
+    def test_tok_dropout_passes_through_the_unit_head(self):
+        # model.py passes model.kas_tok_dropout (design task 4) to the head class; the unit-arm subclass must accept
+        # it and keep Team 5's default when it is absent.
+        from week2.kas_v2 import KASCodec
+
+        g = torch.Generator().manual_seed(0)
+        lengths = torch.randint(1, 33, (40,), generator=g)
+        rows = torch.randint(0, 256, (40, 32), generator=g, dtype=torch.int64).to(torch.uint8)
+        rows[torch.arange(32)[None, :] >= lengths[:, None]] = 0
+        head_class = make_head_class(np.ones(40, dtype=np.float32))
+        self.assertEqual(head_class(rows, lengths, 16, KASCodec(), tok_dropout=0.1).tok_dropout, 0.1)
+        self.assertEqual(head_class(rows, lengths, 16, KASCodec()).tok_dropout, 0.05)
+
+
+@unittest.skipUnless(importlib.util.find_spec("pyarrow"), "public_text.py reads parquet; needs pyarrow")
+class PublicTextTests(unittest.TestCase):
+    """public_text.convert: the builder's train/ parquet becomes the trainer's JSONL, held-out documents removed."""
+
+    def test_convert_drops_heldout_documents_and_keeps_order(self):
+        import hashlib
+        import unicodedata
+
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        from units import public_text
+
+        cafe = unicodedata.normalize("NFC", "caf\u00e9 au lait")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            heldout = root / "heldout.jsonl"
+            heldout.write_text(
+                "".join(json.dumps({"id": f"h{i}", "text": t}) + "\n" for i, t in enumerate([cafe, "held twice"])),
+                encoding="utf8",
+            )
+            packs = {
+                "en-x": [("a" * 64, "first doc"), ("b" * 64, "held twice"), ("c" * 64, "second doc")],
+                "ind-hi-fw2": [("d" * 64, unicodedata.normalize("NFD", cafe)), ("e" * 64, "\u0928\u092e\u0938\u094d\u0924\u0947")],
+            }
+            for pack, rows in packs.items():
+                path = root / "work" / "train" / pack / "part-00000.parquet"
+                path.parent.mkdir(parents=True)
+                pq.write_table(pa.table({"doc_id": [d for d, _ in rows], "text": [t for _, t in rows]}), path)
+            out = root / "train.jsonl"
+            record = public_text.convert(root / "work", out, heldout)
+            docs = [json.loads(line) for line in out.read_text(encoding="utf8").splitlines()]
+
+        self.assertEqual([d["text"] for d in docs], ["first doc", "second doc", "\u0928\u092e\u0938\u094d\u0924\u0947"])
+        self.assertEqual([d["id"] for d in docs], ["en-x-" + "a" * 16, "en-x-" + "c" * 16, "ind-hi-fw2-" + "e" * 16])
+        self.assertEqual(record["dropped_heldout_v1_matches"], 2)  # the exact copy and the NFD spelling of the NFC doc
+        self.assertEqual(record["docs"], 3)
+        self.assertEqual(record["text_bytes"], sum(len(d["text"].encode("utf8")) for d in docs))
+        self.assertEqual(record["packs"]["en-x"], {"docs": 2, "bytes": len("first doc") + len("second doc")})
+        expected = hashlib.sha256(
+            "".join(json.dumps(d, ensure_ascii=False) + "\n" for d in docs).encode("utf8")
+        ).hexdigest()
+        self.assertEqual(record["sha256"], expected)
+
+
+class ScreenSlicesTests(unittest.TestCase):
+    """screen_slices.table: per-slice A1 - A0 at each evaluation point, from two metrics.jsonl files."""
+
+    @staticmethod
+    def write(path, points, size=1000):
+        rows = [{"step": 0, "val/bpb": 9.0, "val/encoded_utf8_bytes": size}]
+        for step, (total, hi, toks) in points:
+            rows.append({"step": step, "perf/step_ms": 1.0})
+            rows.append({
+                "step": step, "val/bpb": total, "val/encoded_utf8_bytes": size, "val/scored_tokens": toks,
+                "val/slices/hi/bpb": hi, "val/slices/hi/utf8_bytes": size, "val/slices/hi/scored_tokens": toks,
+            })
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf8")
+
+    def test_table(self):
+        from units import screen_slices
+
+        with tempfile.TemporaryDirectory() as tmp:
+            a0, a1 = Path(tmp) / "a0.jsonl", Path(tmp) / "a1.jsonl"
+            self.write(a0, [(10, (1.50, 1.00, 300)), (20, (1.40, 0.90, 300))])
+            self.write(a1, [(8, (1.51, 0.98, 200)), (16, (1.45, 0.92, 200))])
+            lines = screen_slices.table(a0, a1).splitlines()
+            self.write(a1, [(8, (1.51, 0.98, 200))], size=999)
+            with self.assertRaises(SystemExit):
+                screen_slices.table(a0, a1)
+        self.assertIn("A1-A0 20M", lines[0])
+        self.assertEqual(lines[2], "| all | 1,000 | 1.5000 | 1.5100 | +0.0100 | 1.4000 | 1.4500 | +0.0500 | 1.50 |")
+        self.assertEqual(lines[3], "| hi | 1,000 | 1.0000 | 0.9800 | -0.0200 | 0.9000 | 0.9200 | +0.0200 | 1.50 |")
 
 
 if __name__ == "__main__":

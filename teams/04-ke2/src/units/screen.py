@@ -343,14 +343,14 @@ def main(argv=None):
 
 def fmt(x, digits=4):
     if x is None:
-        return "–"
+        return "-"
     if isinstance(x, float):
         return f"{x:,.{digits}f}" if abs(x) < 1000 else f"{x:,.0f}"
     return f"{x:,}" if isinstance(x, int) else str(x)
 
 
 def provenance_lines(pr):
-    lines = [f"- repository commit: {pr['git_head'] or '–'}"]
+    lines = [f"- repository commit: {pr['git_head'] or 'unknown'}"]
     for name, v in pr["shared"].items():
         lines.append(f"- {name}: {v['file']} {v['sha256'][:16]}")
     for arm in ("A0", "A1"):
@@ -384,7 +384,7 @@ def report(r):
     d = r["a1_minus_a0_bpb_at_20M"]
     lines += [
         "",
-        f"A1 − A0 at 20M: {fmt(d)} bpb. Kill rule: {r['kill_rule']}. "
+        f"A1 - A0 at 20M: {fmt(d)} bpb. Kill rule: {r['kill_rule']}. "
         + ("**Stopped: negative result.**" if r["killed"] else "Not triggered."),
     ]
     if r["bench_head"]:

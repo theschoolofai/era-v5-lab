@@ -1,0 +1,147 @@
+{
+  "question": "Does Team 3's 262k list (#924) beat p1536 at 49M on the same text bytes? (TSAI screen, #1098)",
+  "kill_rule": "stop if A1 bpb - A0 bpb > 0.004 at the 20M point",
+  "killed": true,
+  "a1_minus_a0_bpb_at_20M": 0.042440514799028106,
+  "parallel": true,
+  "train_text": {
+    "file": "train_public.jsonl",
+    "sha256": "de461e3f1166f1750da4803fd3e782ec61ca0b29aa252bfe33adf2d78a0d0674",
+    "bytes": 250233178,
+    "docs": 36591,
+    "p1536_tokens": 36611121,
+    "u262k_tokens": 28785994,
+    "p1536_tokens_per_262k_token": 1.2718379987156254,
+    "passes": 0.8196224311186756
+  },
+  "arms": {
+    "A0": {
+      "steps_planned": 3663,
+      "steps_done": 3044,
+      "bpb": {
+        "10M": 1.4983567013142682,
+        "20M": 1.403316520684061
+      },
+      "eval_steps": [
+        1221,
+        2442
+      ],
+      "tokens_per_second_median": 2914.267485091713,
+      "bytes_per_second": 12647.682705893918,
+      "gpu_peak_gb": 4.0204291343688965,
+      "train_bytes_per_token": 6.834895276765767
+    },
+    "A1": {
+      "steps_planned": 2880,
+      "steps_done": 1921,
+      "bpb": {
+        "10M": 1.5124992907147274,
+        "20M": 1.445757035483089
+      },
+      "eval_steps": [
+        960,
+        1920
+      ],
+      "tokens_per_second_median": 1883.0199187735934,
+      "bytes_per_second": 9029.372534096945,
+      "gpu_peak_gb": 6.240654945373535,
+      "train_bytes_per_token": 8.692879530232654
+    }
+  },
+  "commands": {
+    "A0": "/usr/bin/python3 /kaggle/working/era-v5-lab/teams/04-ke2/src/units/run_units.py --units-tokenizer /kaggle/input/datasets/mukund23/ke2-units-screen/tokenizer.json --base-tokenizer /kaggle/input/datasets/mukund23/ke2-units-screen/tokenizer.json --counts /kaggle/working/screen/counts_p1536.json --method plain --memory-out /kaggle/working/screen/A0/peak_memory.json -- --config /kaggle/working/era-v5-lab/teams/05-architecture/configs/arms/ke2_units/u49m_screen.yaml --runtime /kaggle/working/era-v5-lab/teams/05-architecture/configs/ke2_screen_runtime_A0.yaml --tokenizer /kaggle/input/datasets/mukund23/ke2-units-screen/tokenizer.json --byte-table /kaggle/working/screen/p1536_P32.npz --train-data /kaggle/working/train_public.jsonl --heldout-data teams/05-architecture/heldout_v1/data/heldout_v1.jsonl --heldout-sources teams/05-architecture/heldout_v1/data/heldout_v1_sources.jsonl --device cuda --seed 1234 --smoke --smoke-steps 3663 --out /kaggle/working/screen/A0",
+    "A1": "/usr/bin/python3 /kaggle/working/era-v5-lab/teams/04-ke2/src/units/run_units.py --units-tokenizer /kaggle/input/datasets/mukund23/ke2-units-screen/superbpe262k_cap32_stage2.tokenizer.json --base-tokenizer /kaggle/input/datasets/mukund23/ke2-units-screen/tokenizer.json --counts /kaggle/working/screen/counts_262k.json --method plain --memory-out /kaggle/working/screen/A1/peak_memory.json -- --config /kaggle/working/era-v5-lab/teams/05-architecture/configs/arms/ke2_units/u49m_screen.yaml --runtime /kaggle/working/era-v5-lab/teams/05-architecture/configs/ke2_screen_runtime_A1.yaml --tokenizer /kaggle/input/datasets/mukund23/ke2-units-screen/superbpe262k_cap32_stage2.tokenizer.json --byte-table /kaggle/working/screen/u262k_P32.npz --train-data /kaggle/working/train_public.jsonl --heldout-data teams/05-architecture/heldout_v1/data/heldout_v1.jsonl --heldout-sources teams/05-architecture/heldout_v1/data/heldout_v1_sources.jsonl --device cuda --seed 1234 --smoke --smoke-steps 2880 --out /kaggle/working/screen/A1"
+  },
+  "bench_head": [
+    {
+      "table": "/kaggle/working/screen/p1536_P32.npz",
+      "vocab": 131072,
+      "width": 384,
+      "tokens": 1024,
+      "chunk": null,
+      "device": "cuda",
+      "gpu": "Tesla T4",
+      "head_parameters": 9330721,
+      "ms_median": 273.04612999978417,
+      "ms_min": 270.74262000132876,
+      "peak_extra_mb": 2134.14697265625,
+      "logits_mb_fp32": 512.0
+    },
+    {
+      "table": "/kaggle/working/screen/u262k_P32.npz",
+      "vocab": 262144,
+      "width": 384,
+      "tokens": 1024,
+      "chunk": null,
+      "device": "cuda",
+      "gpu": "Tesla T4",
+      "head_parameters": 17850401,
+      "ms_median": 603.4798139990016,
+      "ms_min": 587.7511689996027,
+      "peak_extra_mb": 4238.146484375,
+      "logits_mb_fp32": 1024.0
+    }
+  ],
+  "wall_seconds": 9486.580097198486,
+  "provenance": {
+    "git_head": "38199b6e98e32fed6b5e52c4ab107ea87f8ec4f9",
+    "shared": {
+      "config": {
+        "file": "u49m_screen.yaml",
+        "sha256": "36c91728afb136206558759c669856deec3898aefbbe6f7ec24dd484f31449f3"
+      },
+      "config_base": {
+        "file": "u49m.yaml",
+        "sha256": "069fdafe55808a9893f6009c8271ab317714d38ac8dcd94f2076173d95875aa4"
+      },
+      "train_data": {
+        "file": "train_public.jsonl",
+        "sha256": "de461e3f1166f1750da4803fd3e782ec61ca0b29aa252bfe33adf2d78a0d0674"
+      },
+      "heldout_data": {
+        "file": "heldout_v1.jsonl",
+        "sha256": "21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb"
+      },
+      "heldout_sources": {
+        "file": "heldout_v1_sources.jsonl",
+        "sha256": "95585a25bdccb077130432d49b6427c5ff5f756d5b43b9c7033803326f65e0d6"
+      }
+    },
+    "A0": {
+      "tokenizer": {
+        "file": "tokenizer.json",
+        "sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+      },
+      "byte_table": {
+        "file": "p1536_P32.npz",
+        "sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0"
+      },
+      "counts": {
+        "file": "counts_p1536.json",
+        "sha256": "b970b6b24b669e0cdf45e1d0bb42a913dd70789b20bc8785ec2873c5ebb7eba0"
+      },
+      "runtime": {
+        "file": "ke2_screen_runtime_A0.yaml",
+        "sha256": "69fc7e30fb9f1b5c395275224225baa4002ddf697fd5340fcd6a218995bdcd3d"
+      }
+    },
+    "A1": {
+      "tokenizer": {
+        "file": "superbpe262k_cap32_stage2.tokenizer.json",
+        "sha256": "db9592eedaeff24a32c8fbc6490a141f002faeab79cde0728b9236c35d04a0fb"
+      },
+      "byte_table": {
+        "file": "u262k_P32.npz",
+        "sha256": "b92fb1954a6877e4e702a4b6cc8d959861705e16ae32459b36b00c620809704b"
+      },
+      "counts": {
+        "file": "counts_262k.json",
+        "sha256": "b0904a8ab9c395d0c41f4b2ca7cdb46b3c76cccf1b495c96f8d7d8e22e3967c4"
+      },
+      "runtime": {
+        "file": "ke2_screen_runtime_A1.yaml",
+        "sha256": "81e5fb17e2ab8a7e41300913f62a53c54cc4df9fd81585f6760827e9e4482c19"
+      }
+    }
+  }
+}

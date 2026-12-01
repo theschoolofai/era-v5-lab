@@ -137,6 +137,9 @@ def load_policy(path) -> tuple[dict, str]:
             need(isinstance(src.get(field), str), f"sources.{name}.{field} is missing (use \"\" for unknown)")
         need(src.get("revision") is None or (isinstance(src["revision"], str) and len(src["revision"]) == 40),
              f"sources.{name}.revision must be a 40-character commit id when present")
+        req_prot = src.get("require_protected_splits_indexed")
+        need(req_prot is None or isinstance(req_prot, bool),
+             f"sources.{name}.require_protected_splits_indexed must be true or false when present")
     need(isinstance(policy.get("protected_family_keys", []), list), "protected_family_keys must be a list")
     unclear = policy.get("unclear_source_rows", {"rows": []})
     need(isinstance(unclear, dict) and isinstance(unclear.get("rows"), list), "unclear_source_rows.rows must be a list")
@@ -178,6 +181,38 @@ def gate(policy: dict, mode: str, table_decision: str | None = None) -> None:
         reasons.append("OCR-2 distribution licence is unknown")
     if reasons:
         raise Refusal("admission mode refused: " + "; ".join(reasons))
+
+
+def check_manifest_policy(manifest: dict, policy: dict, mode: str) -> None:
+    """Verify manifest/policy consistency before any indexing or shard work (revisions and protected splits)."""
+    manifest_sources = manifest["sources"]
+    for key, spec in manifest_sources.items():  # a revision the policy names must be the one the manifest pins
+        named = (policy["sources"].get(spec["dataset"]) or {}).get("revision")
+        if named is not None and named != spec["revision"]:
+            raise Refusal(f"{key}: the policy names revision {named[:12]}..., the source manifest pins {spec['revision'][:12]}...")
+        declared = policy["sources"].get(spec["dataset"])
+        if declared and spec["split"] in declared["train_splits"] and spec["protected"]:
+            raise Refusal(f"{spec['dataset']}/{spec['split']} is a train split in the policy but protected in the source manifest")
+        if declared and spec["split"] in declared["protected_splits"] and not spec["protected"]:
+            raise Refusal(f"{spec['dataset']}/{spec['split']} is protected in the policy but its text is indexed as train: rebuild the index")
+    for name, src_policy in policy["sources"].items():
+        if not src_policy.get("require_protected_splits_indexed"):
+            continue
+        train_specs = [manifest_sources[f"{name}/{sp}"] for sp in src_policy["train_splits"] if f"{name}/{sp}" in manifest_sources]
+        if not (train_specs or (mode == "admission" and src_policy["training_approved"])):
+            continue
+        if not src_policy["protected_splits"]:
+            raise Refusal(f"{name}: require_protected_splits_indexed is true but protected_splits is empty")
+        expected_rev = src_policy.get("revision") or (train_specs[0]["revision"] if train_specs else None)
+        for psplit in src_policy["protected_splits"]:
+            pkey = f"{name}/{psplit}"
+            pspec = manifest_sources.get(pkey)
+            if pspec is None:
+                raise Refusal(f"{name}: protected split {pkey} must be indexed before joining train rows")
+            if not pspec["protected"]:
+                raise Refusal(f"{pkey}: protected split is not marked protected in the source manifest")
+            if expected_rev is not None and pspec["revision"] != expected_rev:
+                raise Refusal(f"{pkey}: protected split revision {pspec['revision'][:12]}... differs from {expected_rev[:12]}...")
 
 
 # --- small helpers -----------------------------------------------------------------------------
@@ -329,17 +364,23 @@ def prepare(source_manifest, policy_path, input_path, shard_id: int, out_dir, mo
     input_sha = si.sha256_file(input_path)
     if input_sha != entry["sha256"]:
         raise si.SourceIndexError(f"{input_path.name} has sha256 {input_sha}, the manifest pins {entry['sha256']} for shard {shard_id}")
+    check_manifest_policy(manifest, policy, mode)
     index = si.open_or_build(source_manifest, index_path or Path(f"{source_manifest}.index.sqlite"))
-    for key, spec in manifest["sources"].items():  # a revision the policy names must be the one the manifest pins
-        named = (policy["sources"].get(spec["dataset"]) or {}).get("revision")
-        if named is not None and named != spec["revision"]:
-            raise Refusal(f"{key}: the policy names revision {named[:12]}..., the source manifest pins {spec['revision'][:12]}...")
     for (dataset, split), src in index._sources.items():
         declared = policy["sources"].get(dataset)
         if declared and split in declared["train_splits"] and src["protected"]:
             raise Refusal(f"{dataset}/{split} is a train split in the policy but protected in the source manifest")
         if declared and split in declared["protected_splits"] and not src["protected"]:
             raise Refusal(f"{dataset}/{split} is protected in the policy but its text is indexed as train: rebuild the index")
+    for name, src_policy in policy["sources"].items():
+        if not src_policy.get("require_protected_splits_indexed"):
+            continue
+        has_train = any(index.source(name, sp) is not None for sp in src_policy["train_splits"])
+        if has_train or (mode == "admission" and src_policy["training_approved"]):
+            for psplit in src_policy["protected_splits"]:
+                psrc = index.source(name, psplit)
+                if psrc is None or not psrc["protected"]:
+                    raise Refusal(f"{name}: protected split {name}/{psplit} is missing or not protected in the built index")
     row_offset = entry.get("row_offset", 0)
     index_base = si.shard_index_base(manifest, shard_id)
     revision = manifest["ocr2"]["revision"]

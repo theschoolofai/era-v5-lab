@@ -180,7 +180,6 @@ class DSCheckpointer(Checkpointer):
                 "async_save": False, "ds_write_s": write_s,
             }
         stall = t.s()
-        self._ok = True
         self._thread = threading.Thread(target=self._upload_and_commit,
                                         args=(step, local_dir, meta, stall, waited, None), daemon=True)
         self._thread.start()

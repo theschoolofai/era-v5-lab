@@ -10,7 +10,7 @@ with that reason.
 
 | File | What it does |
 |---|---|
-| `common.py` | pins, the arm table and RL settings (the values that ran), hashing, the resume verdict, dev-only rate selection, the leak scan |
+| `reh_common.py` (named `common.py` until 1 Dec; renamed, contents unchanged, because `common` is Team 7's package name and the two clashed in one test session) | pins, the arm table and RL settings (the values that ran), hashing, the resume verdict, dev-only rate selection, the leak scan |
 | `prep_public.py` | pinned downloads, Team 9 decontamination, hash splits, convert + retok at 1,024 tokens, leak checks L1 to L5, gates G0-1 to G0-4 |
 | `run_sft_arm.py` | one arm through `sft/bench/train.py`; optional kill after a saved state (`os._exit(86)`) and resume; fresh-process restore check |
 | `eval_arm.py` | `sft/bench/evaluate.py` for test, format and dev in their own processes; per-row NLL and the `<\|im_end\|>` closure probe |
@@ -44,7 +44,7 @@ Part C on CPU (private inputs named in an `inputs.json`: tokenizer, byte table, 
 ## The GPU half
 
 Run on a Colab L4 with `G10_SURROGATE_PROFILE=qwen3`, the same scripts without `--steps`/`--batch-target-tokens`
-(the arm table in `common.py` is the full size) and `--device cuda`. The stage order was: prep and Team 10's tests;
+(the arm table in `reh_common.py` is the full size) and `--device cuda`. The stage order was: prep and Team 10's tests;
 a smoke of every method; A0 and A1 to A6; dev selection, A7 to A9, the killed-and-resumed full FT and LoRA arms; the
 canary and RL input folders; B1 (killed after the step-7 row, resumed), B4, B2, B3; the final model's regrowth count and
 evaluation; Part C on the GPU. The exact commands of every run are in each output folder (`arm_run.json`,
