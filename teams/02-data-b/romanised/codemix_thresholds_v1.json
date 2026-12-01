@@ -1,0 +1,12 @@
+{
+  "_about": "Thresholds read by cap_shards.py (Data B, Lab 5: task 3, lead item 6, design task 0(e)). The romanised rule and the cap are decided (romanised_policy_v1.md; TSAI, 16 Nov, #481) and are only recorded here: cap_shards.py stops if 'romanised' differs from the constants in doc_detector.py. The code-mix and English-heavy numbers are Data B's proposal of 29 Nov, not a TSAI decision. Shares are of all words of a document (doc_detector.words); Latin words are doc_detector.latin_words.",
+  "romanised": {"majority": 0.5, "seg_distinct": 2, "seg_iast": 2},
+  "cap": 0.01,
+  "seed": 0,
+  "codemix_min_share": 0.10,
+  "codemix_min_latin_words": 5,
+  "english_heavy_min_share": 0.5,
+  "english_min_function_share": 0.05,
+  "english_function_words": "and of for with that this which from have were was will would their they there been about your you are by at it its not be but can also what when who all our these than into",
+  "_english_function_words_note": "Common English words that are not common romanised Indic words. Left out on purpose because romanised Hindi uses them: the (थे), to (तो), is (इस), in (इन), me (में), or (और), has (हँस), had (हद), more (मोरे)."
+}

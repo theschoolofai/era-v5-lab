@@ -1,4 +1,5 @@
-"""Tests for the #914 tools' pure parts: sft_overlap_ids.overlap, oasst2_profile's paths, f2_evidence's parsers."""
+"""Tests for the #914 tools' pure parts: sft_overlap_ids.overlap, oasst2_profile's paths, f2_evidence's parsers,
+xlam_profile's row parsing, projection text and stats."""
 import importlib.util
 from pathlib import Path
 
@@ -15,6 +16,7 @@ def load(name):
 
 
 OV, OA, FE, V3 = load("sft_overlap_ids"), load("oasst2_profile"), load("f2_evidence"), load("v3_check")
+XL = load("xlam_profile")
 
 
 def test_overlap_matches_pool_rows_through_their_source_key_sorted():
@@ -77,8 +79,9 @@ def test_parse_canary_and_a_missing_summary_line_stops():
 
 def test_run_refuses_an_unexpected_exit_code():
     import sys
-    with pytest.raises(SystemExit, match="failed"):
+    with pytest.raises(SystemExit) as e:
         FE.run([sys.executable, "-c", "import sys; sys.exit(1)"])
+    assert e.value.code == 2
     assert FE.run([sys.executable, "-c", "import sys; sys.exit(1)"], ok=(0, 1)).returncode == 1
 
 
@@ -99,3 +102,58 @@ def test_v3_parse_refuses_a_count_mismatch_or_a_missing_summary():
         V3.parse(V3_ERR, "")
     with pytest.raises(SystemExit, match="summary"):
         V3.parse("nothing", "")
+
+
+def xrow(**kw):
+    return {"id": 7, "query": "q", "answers": '[{"name": "a", "arguments": {}}, {"name": "b", "arguments": {}}]',
+            "tools": '[{"name": "a", "parameters": {}}]', **kw}
+
+
+def test_xlam_parse_row_counts_tools_and_calls_and_reports_extra_fields():
+    assert XL.parse_row(xrow()) == (1, 2, [])
+    assert XL.parse_row(xrow(model="m", tools="[]")) == (0, 2, ["model"])
+
+
+def test_xlam_parse_row_marks_bad_json_and_non_list_of_objects_as_none():
+    assert XL.parse_row(xrow(tools="{not json", answers='{"name": "a"}'))[:2] == (None, None)
+    assert XL.parse_row(xrow(answers='["a", "b"]'))[1] is None
+    assert XL.parse_row(xrow(tools=None))[0] is None
+
+
+def test_xlam_projection_text_is_tools_query_answers():
+    r = xrow(tools="T", query="Q", answers="A")
+    assert XL.projection_text(r) == "T\n\nQ\n\nA"
+
+
+def test_xlam_stats_and_empty_stats():
+    s = XL.stats([1, 2, 3, 4])
+    assert (s["n"], s["total"], s["mean"], s["min"], s["max"], s["p50"]) == (4, 10, 2.5, 1, 4, 3)
+    assert XL.stats([])["n"] == 0 and XL.stats([])["max"] == 0
+
+
+XL_SET = "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a"
+XL_F2_ERR = f"fingerprints v2 set_sha256 {XL_SET} (full set)\ndocs 3 flagged 1 (33.33%) by benchmark {{'bfcl_v3': 1}}\n"
+XL_F2_OUT = '{"doc_id": "xlam:1", "flagged": true, "n_items": 1, "hits": [{"item": "bfcl_v3:test:simple_1"}]}\n'
+XL_CAN_ERR = "canaries 4 from a, b\ndocs 3 with_canary 0 hits 0\n"
+
+
+def test_xlam_read_summaries_keeps_ids_only():
+    f2, can = XL.read_summaries(XL_F2_ERR, XL_F2_OUT, XL_CAN_ERR, "", 3)
+    assert f2["flagged_docs"] == [{"doc_id": "xlam:1", "item_ids": ["bfcl_v3:test:simple_1"]}]
+    assert (f2["flagged"], f2["by_benchmark"], can["hits"], can["hit_doc_ids"]) == (1, {"bfcl_v3": 1}, 0, [])
+    can_err = "canaries 4 from a\ndocs 3 with_canary 1 hits 1\n"
+    _, can = XL.read_summaries(XL_F2_ERR, XL_F2_OUT, can_err, '{"canary": "SECRET", "doc_id": "xlam:2", "offset": 5}\n', 3)
+    assert can["hit_doc_ids"] == ["xlam:2"] and "SECRET" not in str(can)
+
+
+@pytest.mark.parametrize("f2_err, f2_out, can_err, can_out, n, match", [
+    (XL_F2_ERR.replace("(full set)", "(PARTIAL: bfcl_v3)"), XL_F2_OUT, XL_CAN_ERR, "", 3, "not the agreed full set"),
+    (XL_F2_ERR.replace(XL_SET, "0" * 64), XL_F2_OUT, XL_CAN_ERR, "", 3, "not the agreed full set"),
+    (XL_F2_ERR, XL_F2_OUT, XL_CAN_ERR, "", 4, "another number of docs"),
+    (XL_F2_ERR, "", XL_CAN_ERR, "", 3, "flagged lines"),
+    (XL_F2_ERR, XL_F2_OUT, XL_CAN_ERR.replace("hits 0", "hits 1"), "", 3, "canary lines"),
+    ("nothing", XL_F2_OUT, XL_CAN_ERR, "", 3, "summary lines"),
+])
+def test_xlam_read_summaries_refuses(f2_err, f2_out, can_err, can_out, n, match):
+    with pytest.raises(SystemExit, match=match):
+        XL.read_summaries(f2_err, f2_out, can_err, can_out, n)

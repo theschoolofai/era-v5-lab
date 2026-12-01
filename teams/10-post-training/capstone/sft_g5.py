@@ -37,6 +37,7 @@ import hashlib
 import importlib.util
 import json
 import math
+import os
 import random
 import sys
 import time
@@ -454,12 +455,45 @@ def routing_probe(lm: nn.Module, rows: list[dict], device: str, micro_tokens: in
     return routing.stack_layers(store, n_layers)[:, torch.cat(masks)]
 
 
+def sort_header_metadata(path: Path) -> None:
+    """safetensors writes the metadata keys in an order that changes from save to save, so equal tensors gave different
+    file hashes. Rewrite the header with those keys sorted; its length and the tensor data stay as they are."""
+    with open(path, "r+b") as f:
+        n = int.from_bytes(f.read(8), "little")
+        raw = f.read(n)
+        head = json.loads(raw)
+        head["__metadata__"] = dict(sorted(head["__metadata__"].items()))
+        new = json.dumps(head, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        if len(new) != len(raw.rstrip(b" ")):
+            raise RuntimeError(f"{path}: rewriting the safetensors header would change its length")
+        f.seek(8)
+        f.write(new.ljust(n))
+
+
 def save_state(lm: nn.Module, path: Path, meta: dict) -> str:
     from safetensors.torch import save_file
 
     sd = {k: v.detach().cpu().contiguous() for k, v in lm.state_dict().items()}
     save_file(sd, str(path), metadata={k: str(v) for k, v in meta.items()})
+    sort_header_metadata(path)  # same tensors and metadata -> same sha256, e.g. a resumed and an unbroken run
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+# arguments that only say where outputs go or how often to log and save: they may differ between a run and its resume
+_RESUME_FREE = ("out", "log_every", "save_every", "max_train_seconds", "optim_state_out", "keep_weights_dir",
+                "keep_run_id", "team7_ckpt_remote", "team7_run_id", "team7_local_root", "team7_export_path")
+
+
+def resume_key(args, spec: dict, base_model: nn.Module) -> str:
+    """What a resumed run must share with the run that saved the state: the arguments, the training rows, the model
+    spec and every tensor of the base checkpoint (`base_model` before a method is applied)."""
+    h = hashlib.sha256()
+    for name, t in sorted(base_model.state_dict().items()):
+        h.update(name.encode())
+        h.update(t.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy().tobytes())
+    return json.dumps({"args": {k: str(v) for k, v in sorted(vars(args).items()) if k not in _RESUME_FREE},
+                       "train_sha256": hashlib.sha256(args.train.read_bytes()).hexdigest(),
+                       "spec": spec, "base_state_sha256": h.hexdigest()}, sort_keys=True, default=str)
 
 
 def run(args) -> dict:
@@ -471,6 +505,8 @@ def run(args) -> dict:
     result = ta.build(args.adapter_config, device=device)
     bundle = result.require_bundle()
     lm = bundle.model
+    save_every = getattr(args, "save_every", 0)
+    run_key = resume_key(args, bundle.spec, lm) if save_every else None  # the untouched base model, before any forward
     wrapper = G5ForBench(lm)
     train_rows = read_rows(args.train, "train")
     eval_rows = read_rows(args.eval, "eval")
@@ -575,10 +611,35 @@ def run(args) -> dict:
     on_cuda = str(device).startswith("cuda")
     if on_cuda:
         torch.cuda.reset_peak_memory_stats(device)
-    t0 = time.perf_counter()
+    # --save-every: resumable state (a crash or a killed session continues from the last save, bit-identical on CPU).
+    # Loaded here, after every "before" measurement and checksum was taken on the untrained model.
+    ckpt = out / "train_state.pt"
+    start_step, prior_s, prior_peak = 0, 0.0, 0
+    if save_every and ckpt.exists():
+        st = torch.load(ckpt, map_location="cpu", weights_only=False)
+        if st["key"] != run_key:
+            raise SystemExit(f"{ckpt} belongs to a different run; delete it or change --out")
+        lm.load_state_dict(st["model"], strict=True)
+        if args.method == "dt":  # each mask's schedule position sets alpha and is not a tensor of the model's state
+            for (_, layer), n in zip(dtmask.masked_layers(lm), st["dt_steps"], strict=True):
+                layer.current_step = n
+        opt.load_state_dict(st["opt"])
+        opt.optim_seconds, opt.steps = st["optim_seconds"], st["optim_steps"]  # plain AdamW states carry neither
+        rng.setstate(st["rng"])
+        random.setstate(st["py_random"])
+        torch.set_rng_state(st["torch_rng"])
+        if on_cuda:
+            torch.cuda.set_rng_state(st["cuda_rng"], device)
+        order[:], log[:] = st["order"], st["log"]
+        if "writeback_step1" in st:
+            report["writeback_step1"] = st["writeback_step1"]
+        start_step, prior_s, prior_peak = st["step"], st["elapsed_s"], st["peak_bytes"]
+        report["resumed_from_step"] = start_step
+        print(json.dumps({"resumed_from_step": start_step}), flush=True)
+    t0 = time.perf_counter() - prior_s  # elapsed time counts the earlier sessions' training
     with block_recompute(lm, getattr(args, "grad_checkpointing", False)) as recompute_blocks:
         report["grad_checkpointing_blocks"] = recompute_blocks
-        for step in range(args.steps):
+        for step in range(start_step, args.steps):
             if len(order) < args.batch:
                 perm = list(range(len(train_rows)))
                 rng.shuffle(perm)
@@ -614,13 +675,32 @@ def run(args) -> dict:
             log.append(rec)
             if not math.isfinite(loss):
                 raise SystemExit(f"non-finite loss at step {step + 1}")
-            if args.max_train_seconds and time.perf_counter() - t0 > args.max_train_seconds and step + 1 < args.steps:
+            capped = bool(args.max_train_seconds) and step + 1 < args.steps \
+                and time.perf_counter() - t0 > args.max_train_seconds
+            if save_every and step + 1 < args.steps and (capped or (step + 1) % save_every == 0):
+                bench.sync(device)
+                extra = {}
+                if args.method == "dt":
+                    extra["dt_steps"] = [layer.current_step for _, layer in dtmask.masked_layers(lm)]
+                if on_cuda:
+                    extra["cuda_rng"] = torch.cuda.get_rng_state(device)
+                if "writeback_step1" in report:
+                    extra["writeback_step1"] = report["writeback_step1"]
+                tmp = ckpt.with_suffix(".pt.tmp")
+                torch.save({"key": run_key, "step": step + 1, "model": lm.state_dict(), "opt": opt.state_dict(),
+                            "optim_seconds": opt.optim_seconds, "optim_steps": opt.steps, "rng": rng.getstate(),
+                            "py_random": random.getstate(), "torch_rng": torch.get_rng_state(), "order": list(order),
+                            "log": list(log), "elapsed_s": time.perf_counter() - t0,
+                            "peak_bytes": max(prior_peak, torch.cuda.max_memory_allocated(device)) if on_cuda else 0,
+                            **extra}, tmp)
+                os.replace(tmp, ckpt)
+            if capped:
                 report["stopped_early"] = {"after_step": step + 1, "cap_seconds": args.max_train_seconds}
                 print(json.dumps({"stopped_early": report["stopped_early"]}), flush=True)
                 break
     bench.sync(device)
     train_elapsed = time.perf_counter() - t0
-    report["train_peak_memory_bytes"] = torch.cuda.max_memory_allocated(device) if on_cuda else None
+    report["train_peak_memory_bytes"] = max(prior_peak, torch.cuda.max_memory_allocated(device)) if on_cuda else None
     report["train_seconds"] = round(train_elapsed, 1)
     report["optimizer"] = opt.summary(train_elapsed)
     if getattr(args, "optim_state_out", None):
@@ -723,6 +803,8 @@ def run(args) -> dict:
         for when, recs in (("before", pre_recs), ("after", post_recs)):
             for x in recs:
                 f.write(json.dumps({"when": when, **x}) + "\n")
+    if save_every and "stopped_early" not in report:  # finished, saved and checked: the resume state is no longer needed
+        ckpt.unlink(missing_ok=True)
     return report
 
 
@@ -872,7 +954,11 @@ def parse_args(argv=None):
     p.add_argument("--gen-seconds", type=float, default=0.0, help="time budget per greedy format screen (0 = off)")
     p.add_argument("--no-before", action="store_true",
                    help="skip the base-model evaluation (eval loss, forgetting, generation, RL screen) before training")
-    p.add_argument("--max-train-seconds", type=float, default=0.0, help="stop training after this long (0 = off)")
+    p.add_argument("--max-train-seconds", type=float, default=0.0,
+                   help="stop training after this long (0 = off); a resumed run counts the earlier sessions")
+    p.add_argument("--save-every", type=int, default=0,
+                   help="write resumable state to <out>/train_state.pt every N updates (and at a --max-train-seconds stop) "
+                        "and resume from it (0 = off)")
     p.add_argument("--heldout", type=Path)
     p.add_argument("--heldout-sources", type=Path)
     p.add_argument("--gen-limit", type=int, default=32)

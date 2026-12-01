@@ -6,7 +6,7 @@
 
 **In one paragraph.** Today about two thirds of every training row is padding. This PR fills rows with several whole documents, keeps each document blind to the others with a document mask, and restarts positions per document. On all 41 sample-v0 shards, rows go from 35.2% to 99.5% real tokens at 2,048. On a T4, packed rows with SDPA train on 2.24 times the real tokens per second of today's rows, and SDPA keeps its speed-up over eager with the mask. Each document starts with BOS and ends with EOS as its last target, as agreed with Team 6, and the contract with Team 6's loader is per piece: `piece_check.py` builds the pieces from a shard alone and checks any loader against them (Team 5's reader matches on 300 random documents of a real shard). It is behind `run.pack` (off by default), with 24 tests. Team 6 ran `piece_check.py` on their loader on 29 Nov: every piece matches. Left: using Team 6's loader as the trainer's batch source, in a separate PR.
 
-Contents: 1. The problem · 2. The solution · 3. Approach and experiments · 4. TSAI's review and what changed · 5. Results · 6. Tests · 7. What is left · 8. Limits
+Contents: 1. The problem · 2. The solution · 3. Approach and experiments · 4. TSAI's review and what changed · 5. Results · 6. Tests · 7. What is left · 8. Limits · 9. Team 6's loader in the trainer
 
 ## 1. The problem
 
@@ -207,10 +207,29 @@ All in `tests/test_packed_rows.py`: 24 passed. Full Team 5 suite after merging m
 | Start and end of a document: BOS first, EOS as the last target with 0 bytes | Agreed with Team 6 (Vaibhav, 28 Nov); in the code and tested (m, n) | Done |
 | The sampler offset in windows for the restart test | Team 7 | With their restart test |
 | Mark #890 ready for review | Deepjyoti | Done 29 Nov |
-| Team 6's loader (#991) as the trainer's batch source, its state saved through the Checkpointer | To be agreed (Udit's question on #991) | Separate PR |
+| Team 6's loader (#991) as the trainer's batch source, its state saved through the Checkpointer | Deepjyoti (Udit reviews) | Separate PR, section 9 |
 
 ## 8. Limits
 
 - **Speed on the training GPU.** The T4 numbers are for a T4 with this model in fp16; the ratios are the result, not the absolute speeds. Team 6's profile measures the training GPU.
 - **A mask-aware flash kernel.** With a custom mask PyTorch cannot use the flash kernel; on the T4 SDPA is still 1.29x eager. A variable-length kernel might add more on the training GPU.
 - **Training quality.** Not measured with a training run. Test c shows each token's output is unchanged by packing; what changes is that a step holds about twice the real tokens, which is a batch-size question for the main-run recipe, not for the format. A training-scale check belongs in Team 6's or the main run's A/B.
+
+## 9. Team 6's loader in the trainer
+
+The G5 trainer can take its batches from Team 6's mixture loader (`dataio.mixture`, #991) instead of reading a JSONL file: `--mixture-config <the loader's config.yaml>` in place of `--train-data`, with `run.pack: true` and `--leak-check <leak_summary.json>` from `lab5/heldout_guard/heldout_leak_check.py` (the loader's shards against the `--heldout-data` file; #1116).
+
+| Part | What it does |
+|---|---|
+| Batch source (`week2/mixture_source.py`) | `MixtureStream` gives the trainer the loader's rows as the same five tensors as #890's packed rows (`input_ids`, `targets`, `byte_lengths` int64; `doc_ids`, `pos_ids` int32), so the training step is unchanged. A batch that is not `run.batch_size` rows of `model.block_size` positions stops the run with a message naming both |
+| Checkpoint | The loader's `state_dict()` (plain JSON) is saved in the G5 checkpoint through `CheckpointProgress`, and `next_batch_id()` is the loader's own, as Team 7's loader contract asks (#1002). A resume continues the same data stream |
+| Identity | The run's identity uses the loader's `config_sha256` (seed, stages, weights, packing, ids) **and its shard-manifest hash** (the sha256 of its shard list) in place of the training file's hash, plus the leak check's sha256; the manifest records the config path and both hashes (TSAI's review, 30 Nov) |
+| Held-out guard | The exact-document check reads a training file and cannot see shards, so with the loader the trainer **refuses to start without `--leak-check`**: Data A's `leak_summary.json` (`teams/01-data-a/shards/leak_check.py`) that passed with zero leaking pairs, compared against at least one validation shard, and has every shard the loader reads in its train set with the same payload sha256 (the whole list when its `shard_list_sha256` equals the loader's manifest, else shard by shard). Its path, sha256, both shard-list hashes and the pair count go in the manifest's `batch_source.leak_check` (TSAI's review, 30 Nov). **Since #1116:** the summary must also list the sha256 of the `--heldout-data` file the run scores in its `heldout_sets` (written by `lab5/heldout_guard/heldout_leak_check.py`); validation shards alone no longer pass |
+| Batch skips | `add_skip(k)` passes through to the loader: Team 7's Checkpointer calls it on restore when a loss-spike rollback skips batches (Team 7's review) |
+| One process only | The loader is built for data-parallel rank 0 of 1; the trainer stops unless `WORLD_SIZE` is 1, since N processes would each read the whole global batch (Team 7's review) |
+
+Tests (`tests/test_mixture_source.py`, 12): the trainer gets exactly the loader's rows; a wrong batch shape is refused; `add_skip` reaches the loader through the checkpoint adapter (and a batch source without it is refused clearly); more than one process is refused; the state survives a JSON round trip through the checkpoint adapter; a run stopped at step 3 and resumed gives the same losses as a straight run (it fails when the restore is removed); with `G6_MIXTURE_CONFIG` set, the same checks and the skip on Team 6's real loader (passed on its synthetic shards, #991 at d2f9b4e9 and as merged); the leak check: one covering the loader's shards passes (also a superset, shard by shard), and leaks, no validation shards, a missing shard, a shard with other bytes or a non-object are refused; the trainer refuses to start without it or with a failed one, and records it in the manifest.
+
+**Who checks held-out overlap with the mixture loader.** Data A's leak check compares the train shards with the validation shards at three levels (document id, tokens, normalized text), and the trainer now requires its result for the shards it reads (above). G5's own held-out file can be bound separately by Team 9's fingerprint report (`--heldout-report`, #909), which the trainer checks when given. The trainer's exact-document check only applies to a training file.
+
+**Loader code and resume.** The checkpoint's code hash covers the trainer's files, not `dataio/mixture/`. The loader guards itself: its `config_sha256` is in the run's identity, and on resume it checks that it lays out the next batches exactly as the saved run did, and refuses otherwise. So a loader change that changes the batches stops a resume; one that does not is allowed.

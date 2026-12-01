@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+from contextlib import contextmanager
 from typing import Callable
 
 import torch
@@ -41,6 +42,10 @@ class Policy:
         if self.amp_dtype is None:
             return contextlib.nullcontext()
         return torch.autocast(device_type=torch.device(self.device).type, dtype=self.amp_dtype)
+
+    def decode_context(self):
+        """Context for one model.generate() call on this policy's model: pin_experts_for_decode (below)."""
+        return pin_experts_for_decode(self.model)
 
     def with_model(self, model: nn.Module) -> "Policy":
         """This policy over another model of the same architecture (e.g. a quantized copy). Right for a policy whose
@@ -90,6 +95,41 @@ class Policy:
                     break
         self.model.train(was_training)
         return seq, cmask
+
+
+# Decoding a Hugging Face MoE with generate() had two silent traps on OLMoE-1B-7B-0125-Instruct (H200, transformers
+# 5.22.1), both handled in the two generate() calls here (HFPolicy.sample, rollout.HFBatchSampler.sample):
+#  1. config.json ships use_cache: false, and generate() takes its default from it, so every new token re-fed the whole
+#     prefix (no KV cache). Both calls pass use_cache=True. model.config.use_cache is NOT changed, so the trainer's
+#     scoring and update forwards build no cache object, exactly as before.
+#  2. GenerationMixin._optimize_model_for_decode switches every "grouped_mm" experts implementation to "batched_mm"
+#     for the decode loop on any non-CPU device. batched_mm gathers one copy of the expert weights per (token, expert)
+#     pair: at 256 rows x top-8 that is about 24 GiB per layer, out of memory even on a 141 GiB H200.
+#     pin_experts_for_decode() shadows that method for the length of one generate() call, so decoding keeps the
+#     implementation the model was loaded with (the kernel the trainer scores with). Set PIN_EXPERTS_FOR_DECODE =
+#     False to get transformers' switch back (it can decode small batches faster when the gather fits in memory).
+PIN_EXPERTS_FOR_DECODE = True
+_DECODE_SWITCH = "_optimize_model_for_decode"
+
+
+@contextmanager
+def pin_experts_for_decode(model: nn.Module, pin_experts: bool | None = None):
+    """Context for one model.generate() call: keeps the loaded experts implementation (see trap 2 above) on every
+    submodule that has transformers' decode switch, and puts each one back as it was on exit, even on an error.
+    A no-op for a model without the switch (Team 5's model, older transformers) and when pin_experts is False."""
+    pin = PIN_EXPERTS_FOR_DECODE if pin_experts is None else pin_experts
+    mods = [m for m in model.modules() if hasattr(type(m), _DECODE_SWITCH)] if pin else []
+    saved = [(m, m.__dict__.get(_DECODE_SWITCH, None), _DECODE_SWITCH in m.__dict__) for m in mods]
+    for m in mods:
+        m.__dict__[_DECODE_SWITCH] = contextlib.nullcontext  # instance attribute shadows the class method
+    try:
+        yield
+    finally:
+        for m, prev, had in saved:
+            if had:
+                m.__dict__[_DECODE_SWITCH] = prev
+            else:
+                m.__dict__.pop(_DECODE_SWITCH, None)
 
 
 def token_logprobs(logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
@@ -172,8 +212,9 @@ class HFPolicy(Policy):
         self.model.eval()
         ids = torch.tensor([prompt] * k, dtype=torch.long, device=self.device)
         pad = self.eos_id if self.eos_id is not None else 0
-        with self.autocast():
+        with self.autocast(), self.decode_context():
             out = self.model.generate(input_ids=ids, attention_mask=torch.ones_like(ids), max_new_tokens=max_new,
+                                      use_cache=True,  # config.json may say false (see pin_experts_for_decode)
                                       min_new_tokens=max_new if self.eos_id is None else 0,
                                       eos_token_id=self.eos_id, pad_token_id=pad,
                                       **neutral_generate_kwargs(temperature))

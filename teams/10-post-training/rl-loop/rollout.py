@@ -46,6 +46,26 @@ def completion_mask(comp: torch.Tensor, eos_id: int | None) -> torch.Tensor:
     return ~((torch.cumsum(is_eos, 1) - is_eos) > 0)
 
 
+def completion_length_stats(rollouts: list[Rollout], max_new: int, eos_id: int | None = None) -> dict:
+    """Completion lengths (real tokens per row, EOS included) over every row of every rollout: n, mean, median, p95
+    (linear interpolation, numpy's default), and at_cap_share, the share of rows that used all max_new tokens without
+    ending. A row whose EOS lands exactly on the last slot ended, so it is not at the cap; with eos_id None nothing
+    can end and every full row counts (same rule as train.length_stats). Vectorised over rows; one host transfer."""
+    if not rollouts:
+        return {"n": 0, "mean_tokens": 0.0, "median_tokens": 0.0, "p95_tokens": 0.0, "at_cap_share": 0.0}
+    cm = torch.cat([r.cmask for r in rollouts]).bool()
+    comp = torch.cat([r.seq[:, r.seq.shape[1] - r.cmask.shape[1]:] for r in rollouts])
+    lens = cm.sum(1)
+    hit = lens == max_new
+    if eos_id is not None:
+        last = comp.gather(1, (lens.clamp_min(1) - 1)[:, None]).squeeze(1)
+        hit = hit & (last != eos_id)
+    x = lens.double()
+    q = torch.quantile(x, torch.tensor([0.5, 0.95], dtype=x.dtype, device=x.device))
+    mean, med, p95, cap = torch.stack([x.mean(), q[0], q[1], hit.double().mean()]).tolist()
+    return {"n": int(lens.numel()), "mean_tokens": mean, "median_tokens": med, "p95_tokens": p95, "at_cap_share": cap}
+
+
 class PolicySampler:
     """One generate call per prompt (works for every model kind)."""
 
@@ -110,8 +130,9 @@ class HFBatchSampler:
         attn = torch.tensor(masks, dtype=torch.long, device=dev)
         was_training = pol.model.training
         pol.model.eval()
-        with pol.autocast():
+        with pol.autocast(), pol.decode_context():
             out = pol.model.generate(input_ids=ids, attention_mask=attn, max_new_tokens=max_new,
+                                     use_cache=True,  # config.json may say false (policy.pin_experts_for_decode)
                                      min_new_tokens=max_new if pol.eos_id is None else 0,
                                      eos_token_id=pol.eos_id, pad_token_id=pad,
                                      **neutral_generate_kwargs(temperature))

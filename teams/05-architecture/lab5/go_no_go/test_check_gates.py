@@ -35,7 +35,8 @@ class Health(unittest.TestCase):
 
 
 class LossVsFit(unittest.TestCase):
-    fit = {"E": 1.0, "A": 0.0, "alpha": 0.3, "B": 0.0, "beta": 0.3, "n_active": 1e9, "holdout_error": 0.02}
+    fit = {"E": 1.0, "A": 0.0, "alpha": 0.3, "B": 0.0, "beta": 0.3, "n_active": 1e9, "holdout_error": 0.02,
+           "window": 2048}
 
     def rows_with_evals(self, bpbs):
         rows = train_rows(100, 10_000_000)                     # 1e7 tokens per step: 1e9 at step 100
@@ -48,15 +49,33 @@ class LossVsFit(unittest.TestCase):
 
     def test_too_few_tokens_is_pending(self):
         rows = train_rows(10, 1000) + [{"step": 10, "val/bpb": 1.0}]
-        self.assertEqual(G.gate_loss_vs_fit(rows, CFG["loss_vs_fit"], self.fit)[0], G.PENDING)
+        self.assertEqual(G.gate_loss_vs_fit(rows, CFG["loss_vs_fit"], self.fit, 2048)[0], G.PENDING)
 
     def test_on_prediction_passes(self):
-        state, _ = G.gate_loss_vs_fit(self.rows_with_evals([1.01, 0.99, 1.0]), CFG["loss_vs_fit"], self.fit)
+        state, _ = G.gate_loss_vs_fit(self.rows_with_evals([1.01, 0.99, 1.0]), CFG["loss_vs_fit"], self.fit, 2048)
         self.assertEqual(state, G.PASS)
 
     def test_far_above_prediction_fails(self):
-        state, msg = G.gate_loss_vs_fit(self.rows_with_evals([1.30, 1.31, 1.29]), CFG["loss_vs_fit"], self.fit)
+        state, msg = G.gate_loss_vs_fit(self.rows_with_evals([1.30, 1.31, 1.29]), CFG["loss_vs_fit"], self.fit, 2048)
         self.assertEqual(state, G.FAIL, msg)
+
+    def test_other_window_is_not_compared(self):           # #891: compare only at the same window
+        state, msg = G.gate_loss_vs_fit(self.rows_with_evals([1.30, 1.31, 1.29]), CFG["loss_vs_fit"], self.fit, 4096)
+        self.assertEqual(state, G.PENDING)
+        self.assertIn("not comparable", msg)
+
+    def test_fit_without_window_is_pending(self):
+        fit = {k: v for k, v in self.fit.items() if k != "window"}
+        state, msg = G.gate_loss_vs_fit(self.rows_with_evals([1.0] * 3), CFG["loss_vs_fit"], fit, 2048)
+        self.assertEqual(state, G.PENDING)
+        self.assertIn("does not state the eval window", msg)
+
+    def test_run_window_from_manifest(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "manifest.json").write_text(json.dumps({"config": {"model": {"block_size": 4096}}}))
+        self.assertEqual(G.run_window(d), 4096)
+        self.assertEqual(G.run_window(d, 2048), 2048)
+        self.assertIsNone(G.run_window(Path(tempfile.mkdtemp())))
 
     def test_prediction_formula(self):
         f = {"E": 1.5, "A": 400.0, "alpha": 0.34, "B": 410.0, "beta": 0.28}
@@ -198,10 +217,23 @@ class Team9Holds(unittest.TestCase):
         self.assertEqual(state, G.FAIL)
         self.assertIn("watcher", msg)
 
+    def test_a_pass_does_not_pass_gate_b(self):
+        self.assertEqual(CFG["team9_holds"]["gate_b"], "not measured")
+        self.assertNotIn("gate_b", CFG["team9_holds"]["checks"])
+        p = self.write({"early_quality": "go", "watcher": "go"})
+        state, msg = G.gate_team9(p, CFG["team9_holds"])
+        self.assertEqual(state, G.PASS)
+        self.assertIn("Gate B is not measured", msg)
+        self.assertIn("Gate A only", msg)
+
 
 class Sheet(unittest.TestCase):
     def test_every_gate_is_a_proposal(self):
         for name, g in CFG.items():
+            if name == "team9_holds":
+                self.assertIn("TSAI accepted", g["status"])
+                self.assertIn('B is "not measured"', g["rule"])
+                continue
             self.assertTrue(g["status"].startswith("proposal"), name)
 
     def test_budgets_stay_empty(self):
@@ -218,6 +250,9 @@ class DryRun2(unittest.TestCase):
 
     def test_health_passes(self):
         self.assertEqual(G.gate_health(self.rows, CFG["run_health"])[0], G.PASS)
+
+    def test_window_is_2048(self):
+        self.assertEqual(G.run_window(DRYRUN2), 2048)
 
     def test_router_fails_as_reported(self):
         state, msg = G.gate_router(self.rows, CFG["router_evenness"])

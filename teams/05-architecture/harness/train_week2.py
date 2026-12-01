@@ -29,6 +29,7 @@ from week2.evaluation import EVAL_BATCH_TOKENS, evaluate, token_nll
 from week2.optim import Optimizers, build_optimizer, describe, lr_scale, set_lr_scale
 from week2 import tst as tst_mod
 from week2.team7_checkpoints import CheckpointProgress, write_native_checkpoint
+from week2 import mixture_source
 
 
 class JsonWriter:
@@ -48,11 +49,72 @@ class JsonWriter:
         self.file.close()
 
 
-def scored_ntp_loss(model, ids, targets, segments=None):
-    """Sum next-token NLL without materializing logits for ignored positions."""
+def scored_ntp_loss(model, ids, targets, segments=None, chunk=0):
+    """Sum next-token NLL without materializing logits for ignored positions.
+
+    chunk (run.head_chunk, T2 #891, 30 Nov): score the head over at most `chunk` positions at a time, recomputing each
+    chunk's logits in the backward pass (activation checkpointing), so the vocabulary-wide logits of a whole row are
+    never held at once. The KAS v2 head scores all 131,072 units per position: one 4,096-position row needs 2 GiB in fp32
+    for that alone, which does not fit a 15 GB T4 next to dry run 2's model. The loss is the same sum (equal up to
+    floating-point summation order); 0 (the default) scores the row in one piece, exactly as before.
+
+    The KAS head's row dropout (tok_u) is drawn once, before the chunks, and the same mask is passed to every chunk: the
+    same draw, from the same RNG state, as the one-piece path makes (TSAI's review of #891, 30 Nov)."""
     scored = targets != -100
     hidden = model.hidden(ids, scored) if segments is None else model.hidden(ids, scored, segments)
-    return token_nll(model.head(hidden[scored]), targets[scored]).sum()
+    h, y = hidden[scored], targets[scored]
+    if not chunk or h.shape[0] <= chunk:
+        return token_nll(model.head(h), y).sum()
+    from torch.utils.checkpoint import checkpoint
+
+    if hasattr(model.head, "dropped_correction"):
+        correction = model.head.dropped_correction()
+
+        def piece(a, b, c):
+            return token_nll(model.head(a, c), b).sum()
+    else:
+        correction = None
+
+        def piece(a, b, c):
+            return token_nll(model.head(a), b).sum()
+
+    total = None
+    for i in range(0, h.shape[0], chunk):
+        part = checkpoint(piece, h[i:i + chunk], y[i:i + chunk], correction, use_reentrant=False)
+        total = part if total is None else total + part
+    return total
+
+
+HEAD_CHUNK_MULTIPLE = 64
+
+
+def head_chunk_size(run, vocab, element_bytes=4):
+    """Positions per head chunk (run.head_chunk): the number given, or with `auto` the largest multiple of 64 whose
+    vocabulary-wide scores fit run.head_chunk_budget_mb: budget / (vocab x bytes per element), rounded down to a
+    multiple of 64 (TSAI's review of #891, 30 Nov). The KAS head scores in fp32 (4 bytes) whatever the autocast.
+    Raises ValueError when the budget holds fewer than 64 positions."""
+    value = run.get("head_chunk") or 0
+    if value != "auto":
+        return value
+    budget = run["head_chunk_budget_mb"] * 2**20
+    chunk = int(budget // (vocab * element_bytes)) // HEAD_CHUNK_MULTIPLE * HEAD_CHUNK_MULTIPLE
+    if chunk < HEAD_CHUNK_MULTIPLE:
+        raise ValueError(f"run.head_chunk_budget_mb {run['head_chunk_budget_mb']} holds fewer than "
+                         f"{HEAD_CHUNK_MULTIPLE} positions of {vocab:,} scores ({element_bytes} bytes each)")
+    return chunk
+
+
+def scored_ntp_and_z(model, ids, targets, segments=None):
+    """Like scored_ntp_loss, plus z = log(sum(exp(logits))) per scored token (T4 test 1, #893).
+
+    Returns the summed NLL, the summed z (for the mean-z log) and the summed z squared (the z-loss,
+    PaLM, Chowdhery et al. 2022), all over scored tokens only."""
+    scored = targets != -100
+    # Packed rows (#890) pass segments, as scored_ntp_loss does.
+    hidden = model.hidden(ids, scored) if segments is None else model.hidden(ids, scored, segments)
+    logits = model.head(hidden[scored])
+    z = torch.logsumexp(logits.float(), dim=-1)
+    return token_nll(logits, targets[scored]).sum(), z.sum(), z.square().sum()
 
 
 # G7 exit-note detail is capped at 500 characters. Keep the complete G5 error
@@ -185,11 +247,24 @@ def main():
         "config",
         "tokenizer",
         "byte-table",
-        "train-data",
         "heldout-data",
         "out",
     ]:
         p.add_argument("--" + name, type=Path, required=True)
+    p.add_argument("--train-data", type=Path, help="Training JSONL (not with --mixture-config)")
+    p.add_argument(
+        "--mixture-config",
+        type=Path,
+        help="Team 6's mixture loader config (#991, dataio.mixture) as the batch source instead of --train-data; "
+        "needs run.pack (its rows are #890's packed format) and --leak-check",
+    )
+    p.add_argument(
+        "--leak-check",
+        type=Path,
+        help="With --mixture-config: a leak_summary.json covering the loader's shards against the --heldout-data file "
+        "this run scores (lab5/heldout_guard/heldout_leak_check.py, Data A's check on that file); the run refuses to "
+        "start without it (TSAI's #1006 review)",
+    )
     p.add_argument(
         "--runtime",
         type=Path,
@@ -253,6 +328,16 @@ def main():
     )
     p.add_argument("--stop-after", type=int)
     p.add_argument(
+        "--weight-snapshots", metavar="START:END:EVERY",
+        help="T4 averaging (#893): save the model weights only (no optimizer) to OUT/snapshots/step-NNNNN.pt "
+        "at every EVERY-th completed step from START to END. Does not change training.",
+    )
+    p.add_argument(
+        "--init-weights", type=Path,
+        help="Smoke runs only: load a weights-only file (for example an average of snapshots) before step 0, "
+        "so the step-0 held-out evaluation scores it.",
+    )
+    p.add_argument(
         "--no-checkpoint",
         action="store_true",
         help="Smoke checks only: omit large checkpoint output",
@@ -273,7 +358,23 @@ def main():
     resume.add_argument(
         "--resume-committed", action="store_true", help="Restore from the trusted Team 7 checkpoint store"
     )
+    p.add_argument(
+        "--resume-allow-change", action="store_true",
+        help="With --resume-committed: continue a checkpoint written under other settings or code "
+        "(for example a raised time cap, or a fix that leaves the numbers unchanged). Both "
+        "fingerprints are logged. Tensors still load strictly (Team 7's key, shape and dtype check). "
+        "Off by default; smoke runs only.",
+    )
+    p.add_argument(
+        "--route-window", metavar="START:STEPS",
+        help="Open a sampled-routing window for STEPS optimizer updates after step START (start_route_sampling; "
+        "design task 3). A resume inside the window continues the saved one and ignores this flag.",
+    )
     args = p.parse_args()
+    if (args.train_data is None) == (args.mixture_config is None):
+        p.error("Give exactly one of --train-data and --mixture-config")
+    if args.resume_allow_change and (not args.resume_committed or not args.smoke):
+        p.error("--resume-allow-change needs --resume-committed and --smoke")
     if args.expert_load_every < 0:
         p.error("--expert-load-every must be nonnegative")
     if not args.smoke:
@@ -310,6 +411,8 @@ def main():
         cfg = resolve_run_config(cfg, args.resolution, args.smoke)
     except ValueError as error:
         p.error(str(error))
+    if cfg["model"].get("track_attn_scores") and not args.smoke:
+        p.error("model.track_attn_scores is a screen-only switch (it syncs the device in every layer); smoke runs only")
     if args.lr is not None:
         cfg["optim"]["lr"] = args.lr
     if args.seed is not None:
@@ -372,7 +475,63 @@ def main():
         p.error("Model/tokenizer vocabulary mismatch")
     if artifacts.pos_dim != cfg["model"]["ke_max_pos"]:
         p.error("Byte-table P differs from model config")
-    train_hash = sha256(args.train_data)
+    mixture = None
+    leak_record = None
+    if args.mixture_config is not None:
+        # Team 6's loader (#991) gives #890's packed rows; the trainer reads them as it reads its own packed rows.
+        if not cfg["run"].get("pack", False):
+            p.error("--mixture-config needs run.pack: true (the loader's rows are #890's packed format)")
+        # The data path is per rank (#1119): rank r of W reads rows [r::W] of each global batch, and the loader's
+        # state resumes on any world size (tests/test_mixture_ranks.py, 2 processes and a 2 -> 1 resume). The G5
+        # training step itself has no gradient all-reduce, so this trainer still runs one process; the production
+        # trainer (Teams 6 and 7) builds its ranks' streams with mixture_source.rank_stream.
+        try:
+            rank, world = mixture_source.data_parallel()
+        except ValueError as error:
+            p.error(str(error))
+        if world != 1:
+            p.error(f"--mixture-config: this trainer's step is one process (WORLD_SIZE {world}); the per-rank data "
+                    "path is mixture_source.rank_stream, for a trainer that all-reduces gradients")
+        try:
+            mixture = mixture_source.rank_stream(
+                args.mixture_config, cfg["run"]["batch_size"], cfg["model"]["block_size"], rank, world,
+            )
+        except (RuntimeError, ValueError) as error:
+            p.error(f"--mixture-config: {error}")
+        # Held-out guard (TSAI's review of #1006): the exact-document overlap check below reads a JSONL file and
+        # cannot see shards, so a leak check that covers the loader's shards is required instead.
+        if args.leak_check is None:
+            p.error("--mixture-config needs --leak-check: Data A's leak_summary.json covering these shards "
+                    "(teams/01-data-a/shards/leak_check.py)")
+        try:
+            summary = json.loads(args.leak_check.read_text(encoding="utf8"))
+        except (OSError, ValueError) as error:
+            p.error(f"--leak-check: {error}")
+        try:
+            scored_sha256 = sha256(args.heldout_data)
+        except OSError as error:
+            p.error(f"--heldout-data: {error}")
+        problems = mixture_source.check_leak_summary(summary, mixture.shards(), mixture.shard_manifest(),
+                                                     heldout_sha256=scored_sha256)
+        if problems:
+            p.error("--leak-check: " + "; ".join(problems))
+        sets = summary.get("sets") or {}
+        leak_record = {
+            "path": str(args.leak_check),
+            "sha256": sha256(args.leak_check),
+            "train_shard_list_sha256": (sets.get("train") or {}).get("shard_list_sha256"),
+            "validation_shard_list_sha256": (sets.get("validation") or {}).get("shard_list_sha256"),
+            "validation_shards": (sets.get("validation") or {}).get("shards"),
+            "pairs": summary["leaks"]["pairs"],
+            "heldout_sha256": scored_sha256,
+            "heldout_docs": next(h.get("docs") for h in summary["heldout_sets"] if h.get("sha256") == scored_sha256),
+            "code_sha256": (summary.get("settings") or {}).get("code_sha256"),
+        }
+        train_hash = "mixture:" + str(mixture.identity()) + ":" + str(mixture.shard_manifest())
+    else:
+        if args.leak_check is not None:
+            p.error("--leak-check applies to --mixture-config only (a JSONL training file gets the exact overlap check)")
+        train_hash = sha256(args.train_data)
     heldout_hash = sha256(args.heldout_data)
     if train_hash == heldout_hash:
         p.error("Training and holdout files are identical")
@@ -380,11 +539,15 @@ def main():
     # Packed rows end each training document with EOS as its last target (#890, D3: as Team 6's
     # loader and the shards do). Unpacked training and held-out data are unchanged.
     train_eos = None
-    if cfg["run"].get("pack", False):
+    if cfg["run"].get("pack", False) and mixture is None:  # the mixture loader writes EOS itself
         train_eos = getattr(artifacts, "eos_id", None)
         if train_eos is None:
             p.error("run.pack needs the tokenizer's end-of-document token <|endoftext|>")
-    train = DocumentWindows(args.train_data, artifacts, cfg["model"]["block_size"], eos_id=train_eos)
+    # With the mixture loader the batches come from shard-v1 shards, which this exact-document check cannot read;
+    # --leak-check (the leak check of those shards against this --heldout-data file, checked above) guards it instead.
+    train = None if mixture is not None else DocumentWindows(
+        args.train_data, artifacts, cfg["model"]["block_size"], eos_id=train_eos
+    )
     val = DocumentWindows(
         args.heldout_data,
         artifacts,
@@ -394,7 +557,7 @@ def main():
     )
     if data_load_started is not None:
         data_load_seconds = time.perf_counter() - data_load_started
-    if train.document_hashes & val.document_hashes:
+    if train is not None and train.document_hashes & val.document_hashes:
         p.error("Exact document overlap between train and holdout")
     if args.heldout_sha256:
         lines = [
@@ -439,9 +602,19 @@ def main():
                 "Heldout report must bind this file/document count to full-set zero matches"
             )
     model = LanguageModel(cfg["model"], artifacts.bytes, artifacts.lengths).to(device)
+    if args.init_weights is not None:
+        if not args.smoke or args.resume or args.resume_committed:
+            p.error("--init-weights is for smoke runs that start fresh")
+        model.load_state_dict(torch.load(args.init_weights, map_location=device, weights_only=True), strict=True)
+    snapshot_steps = set()
+    if args.weight_snapshots:
+        s_start, s_end, s_every = (int(v) for v in args.weight_snapshots.split(":"))
+        if s_every <= 0 or s_end < s_start:
+            p.error("--weight-snapshots needs START <= END and EVERY > 0")
+        snapshot_steps = set(range(s_start, s_end + 1, s_every))
     # Use the optimizer selected by the resolved arm configuration.
     optimizer = build_optimizer(model, cfg["optim"])
-    stream = BatchStream(
+    stream = mixture if mixture is not None else BatchStream(
         train, cfg["run"]["batch_size"], seed,
         pack=bool(cfg["run"].get("pack", False)), pool=cfg["run"].get("pack_pool", 16),
     )
@@ -472,6 +645,9 @@ def main():
         "smoke": args.smoke,
         "consolidate_step_checks": args.consolidate_step_checks,
     }
+    if leak_record is not None:
+        # Only loader runs carry it, so a JSONL run's identity (and its checkpoints) stay as before.
+        identity["leak_check_sha256"] = leak_record["sha256"]
     if artifacts.normalize_input:
         identity["bpb_policy"] = (
             f"original UTF-8 bytes, with {args.tokenizer_release} tokenizer normalization"
@@ -500,6 +676,13 @@ def main():
     if not isinstance(run_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", run_id):
         p.error("Run ID must begin with a letter or digit and use only letters, digits, dots, dashes and underscores")
 
+    try:
+        head_chunk = head_chunk_size(cfg["run"], model.head.out_features)
+    except ValueError as error:
+        p.error(str(error))
+    if cfg["run"].get("head_chunk") == "auto":
+        print(f"run.head_chunk auto: {head_chunk} positions per head chunk "
+              f"({cfg['run']['head_chunk_budget_mb']} MB budget, {model.head.out_features:,} scores per position)")
     args.out.mkdir(parents=True, exist_ok=True)
     manifest = {
         **identity,
@@ -514,8 +697,14 @@ def main():
         "g8_external_writer": bool(args.logger_factory),
         "expert_load_every": args.expert_load_every,
         "token_budget_note": "Input positions include right padding; scored tokens/bytes reported separately",
-        "train_documents": train.document_count,
+        "train_documents": None if train is None else train.document_count,
+        "batch_source": (
+            {"mixture_config": str(args.mixture_config), "config_sha256": mixture.identity(),
+             "shard_manifest_sha256": mixture.shard_manifest(), "leak_check": leak_record}
+            if mixture is not None else "train_data"
+        ),
         "heldout_documents": val.document_count,
+        "head_chunk": head_chunk,
     }
     if data_load_started is not None:
         manifest["data_load_seconds"] = data_load_seconds
@@ -554,7 +743,7 @@ def main():
         if not args.resume_committed and checkpointer.store.exists("latest.json"):
             p.error("Team 7 run ID already exists. Use --resume-committed or a fresh run ID")
         optimizers = tuple(o for _, o in optimizer.named) if isinstance(optimizer, Optimizers) else optimizer
-        progress = CheckpointProgress(stream, identity_hash, run_id)
+        progress = CheckpointProgress(stream, identity_hash, run_id, allow_change=args.resume_allow_change)
         manifest["team7_checkpoint"] = {
             "store": args.checkpoint_store,
             "run_id": run_id,
@@ -601,10 +790,21 @@ def main():
             # DCP initializes state for trainable parameters when preparing a restore.
             # This head did not contribute to the objective and has no optimizer state.
             model.mtp_head.requires_grad_(False)
+        # --resume-allow-change (smoke runs only) accepts a changed code/config identity and environment. It does
+        # not relax the tensor load: Team 7's restore keeps its strict key, shape and dtype check, and only Muon
+        # buffers its manifest records as never created may be absent (TSAI's review of #892, 30 Nov).
         try:
-            info = checkpointer.restore(model, optimizers, progress, probe)
+            info = checkpointer.restore(
+                model, optimizers, progress, probe, allow_env_change=args.resume_allow_change
+            )
             if info is None:
                 checkpoint_exit(EXIT_FATAL, "CheckpointError", "No committed Team 7 checkpoint for this run ID")
+            if progress.changed_from is not None:
+                print(
+                    f"RESUME ACROSS A CHANGE: checkpoint identity {progress.changed_from}, "
+                    f"this run {identity_hash} (--resume-allow-change)",
+                    flush=True,
+                )
         except CheckpointError as error:
             checkpoint_exit(EXIT_FATAL, type(error).__name__, str(error))
         finally:
@@ -621,9 +821,17 @@ def main():
         ntp_trace = history["ntp_trace"]
         rows = history["rows"]
         resumed_seconds = history["wall_seconds"]
+        if history.get("route_window"):
+            # Design task 3 (Udit, #892): a growth window opened before the save continues after an
+            # ordinary resume, with the steps it had left; it is not opened again.
+            start, end = history["route_window"]
+            model.start_route_sampling(end - start, start)
 
     if checkpoint is not None:
         tokens = sum(row.get("train/scored_tokens", 0) for row in rows)
+    if args.route_window and getattr(model, "_route_window", None) is None:
+        window_start, window_steps = (int(v) for v in args.route_window.split(":"))
+        model.start_route_sampling(window_steps, window_start)
 
     def save_committed(reason):
         nonlocal last_requested_step
@@ -634,6 +842,11 @@ def main():
             "trace": trace, "ntp_trace": ntp_trace, "rows": rows,
             "wall_seconds": resumed_seconds + time.perf_counter() - started,
         }
+        window = getattr(model, "_route_window", None)
+        if window and window[1] > window[0]:
+            # The growth window (start_route_sampling) rides in the history, not in the model's
+            # tensors, so checkpoints without one keep the same keys.
+            progress.history["route_window"] = [int(window[0]), int(window[1])]
         initial_optimizer = copy.deepcopy(optimizer.state_dict()) if reason == "start" else None
         inactive_mtp = reason == "start" and model.mtp_head is not None and cfg["model"]["mtp_weight"] == 0
         if initial_optimizer is not None:
@@ -712,6 +925,10 @@ def main():
         checkpoint_deadline = (
             checkpoint_clock() + args.checkpoint_interval_s if checkpointer is not None else None
         )
+        # T4 test 1 (#893): None = off (no z computed); 0.0 = log mean z only (the control); > 0 = add the z-loss.
+        z_weight = cfg["run"].get("z_loss_weight")
+        if z_weight is not None and model.mtp_head is not None:
+            raise ValueError("run.z_loss_weight is wired for the next-token head only; the MTP path is not covered")
         for step in range(completed + 1, steps + 1):
             if stop_signal is not None:
                 break
@@ -744,12 +961,18 @@ def main():
             total = 0.0
             ntp_value = 0.0
             mtp_value = 0.0
+            z_value = 0.0
+            z_loss_value = 0.0
             micro_losses = []
             sample_expert_load = args.expert_load_every and step % args.expert_load_every == 0
             if sample_expert_load:
                 model.start_expert_load()
             micro = cfg["run"]["micro_batch_size"]
             model.clear_router_bias_load()
+            # Router-balance arm A4 (#892): sampled routing while step <= moe.route_sample_steps (off by default).
+            moe_cfg = cfg["model"]["moe"]
+            model.set_route_sampling(model.route_sampling_active(step, moe_cfg.get("route_sample_steps") or 0))
+            aux_weight = float(moe_cfg.get("aux_loss_weight") or 0.0)
             for start in range(0, len(x), micro):
                 tx, ty = x[start : start + micro], y[start : start + micro]
                 segments = (
@@ -759,10 +982,17 @@ def main():
                 # Normalize each microbatch by the full batch target count.
                 with amp():
                     mtp = None
+                    z_penalty = None
                     if tst_on:
                         ntp = tst_mod.tst_loss(model, tx, ty, cfg["run"]["tst_bag"]) / max(bag_count, 1)
+                    elif model.mtp_head is None and z_weight is not None:
+                        nll_sum, z_sum, z2_sum = scored_ntp_and_z(model, tx, ty, segments)
+                        ntp = nll_sum / count
+                        z_value += float(z_sum.detach()) / count
+                        if z_weight:
+                            z_penalty = z_weight * z2_sum / count
                     elif model.mtp_head is None:
-                        ntp = scored_ntp_loss(model, tx, ty, segments) / count
+                        ntp = scored_ntp_loss(model, tx, ty, segments, head_chunk) / count
                     else:
                         logits, mtp_logits = (
                             model(tx, ty != -100, return_mtp=True) if segments is None
@@ -781,6 +1011,14 @@ def main():
                         if mtp is None or cfg["model"]["mtp_weight"] == 0
                         else ntp + cfg["model"]["mtp_weight"] * mtp
                     )
+                    if z_penalty is not None:
+                        loss = loss + z_penalty
+                        z_loss_value += float(z_penalty.detach())
+                    # Router-balance arm A5 (#892): the load-balancing loss, weighted by this microbatch's share of
+                    # the batch so the step's total is the batch average (off by default: no term, no change).
+                    aux = model.moe_aux_loss() if aux_weight else None
+                    if aux is not None:
+                        loss = loss + aux_weight * aux * (len(tx) / len(x))
                 if args.consolidate_step_checks:
                     mtp_log = mtp.detach() if mtp is not None else ntp.new_zeros(())
                     micro_losses.append(
@@ -797,7 +1035,7 @@ def main():
                     ntp_value += float(ntp.detach())
                     if mtp is not None:
                         mtp_value += float(mtp.detach())
-            model.update_router_bias()
+            model.update_router_bias(step)
             if not args.consolidate_step_checks:
                 grads = [q.grad for q in model.parameters() if q.grad is not None]
                 if grads and not bool(torch.isfinite(torch.stack(torch._foreach_norm(grads))).all()):
@@ -823,6 +1061,11 @@ def main():
             trace.append(total)
             ntp_trace.append(ntp_value)
             completed = step
+            if step in snapshot_steps:
+                snap_dir = args.out / "snapshots"
+                snap_dir.mkdir(parents=True, exist_ok=True)
+                torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()},
+                           snap_dir / f"step-{step:05d}.pt")
             tokens += count
             if watchdog is not None:
                 watchdog.arm(completed)
@@ -847,7 +1090,22 @@ def main():
                     if device.type == "cuda"
                     else 0.0
                 ),
+                # Peak since the run started (Lab 5: "measure the rate and peak memory per GPU"); gpu_alloc_gb above
+                # is only the memory in use when this row is written, between steps.
+                "gpu_peak_gb": (
+                    torch.cuda.max_memory_allocated() / 1024**3
+                    if device.type == "cuda"
+                    else 0.0
+                ),
             }
+            attn_scores = model.attention_max_scores()
+            if attn_scores is not None:
+                # T4 QK-norm screen (#893): largest attention score per layer this step, in both arms.
+                row["train/attn_max_score"] = attn_scores
+            if z_weight is not None:
+                # T4 test 1 (#893): mean z over scored tokens, logged in both arms; the z-loss term itself.
+                row["train/z_mean"] = z_value
+                row["train/z_loss"] = z_loss_value
             if sample_expert_load:
                 row["expert_load"] = model.finish_expert_load()
             if (

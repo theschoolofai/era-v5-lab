@@ -1,0 +1,31 @@
+{
+ "after": [
+  {
+   "peak_allocated_bytes": 462753792,
+   "seconds": 0.02835142299954896
+  },
+  {
+   "peak_allocated_bytes": 462753792,
+   "seconds": 0.02825498099991819
+  }
+ ],
+ "before": [
+  {
+   "peak_allocated_bytes": 422748672,
+   "seconds": 9.929679169999872
+  },
+  {
+   "peak_allocated_bytes": 422748672,
+   "seconds": 9.922740598998644
+  }
+ ],
+ "count_after": 340365,
+ "count_before": 340365,
+ "device": "cuda",
+ "dtype": "float32",
+ "hardware": "NVIDIA L4",
+ "mask_sha256": "b3d70bfcb599484ba611a324f5e1e20acbcd12d43a13568a79efb2e8e72e09b5",
+ "pass": true,
+ "tensors": 24,
+ "torch": "2.14.1+cu130"
+}

@@ -97,9 +97,10 @@ def record(model):
     def hook(mod, _inp, out):
         if isinstance(out, tuple) and len(out) >= 3:  # OLMoE: (logits, top-k weights, top-k ids)
             logits, w, idx = out[0], out[1], out[2]
-        else:  # a plain linear router: softmax, then top-k
+        else:  # a plain linear router (including OLMoE under transformers 4.x): softmax, then top-k
             logits = out[0] if isinstance(out, tuple) else out
-            w, idx = torch.softmax(logits.float(), -1).topk(mod.top_k, -1)
+            k = getattr(mod, "top_k", getattr(getattr(model, "config", None), "num_experts_per_tok", 2))
+            w, idx = torch.softmax(logits.float(), -1).topk(k, -1)
         n_exp = logits.shape[-1]
         w = w.detach().float().reshape(-1, idx.shape[-1])
         dense = torch.zeros(w.shape[0], n_exp, device=w.device).scatter_(1, idx.reshape(w.shape[0], -1), w)

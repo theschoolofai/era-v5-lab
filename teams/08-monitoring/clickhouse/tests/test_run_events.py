@@ -287,3 +287,26 @@ def test_cli_commits_needs_a_run_id_and_not_events(tmp_path, capsys):
     assert main(["--commits", str(f), "--run-id", "r1", "--dry-run"]) == 0
     rows = [json.loads(x) for x in capsys.readouterr().out.strip().splitlines()]
     assert [r["event"] for r in rows] == ["checkpoint.committed", "commits.loaded"]
+
+
+def test_commit_lines_with_a_missing_or_bad_time_are_counted(tmp_path, capsys):
+    f = tmp_path / "commits.jsonl"
+    lines = [_commit(0, reason="start"),
+             json.dumps({"step": 195, "branch": "main", "reason": "interval", "epoch": 1}),                  # no time
+             json.dumps({"step": 350, "branch": "main", "time": "yesterday", "reason": "interval", "epoch": 1}),  # bad
+             json.dumps({"step": 513, "branch": "main", "time": -5, "reason": "interval", "epoch": 1})]          # bad
+    f.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert main(["--commits", str(f), "--run-id", "r1", "--dry-run"]) == 0
+    out = capsys.readouterr()
+    rows = [json.loads(x) for x in out.out.strip().splitlines()]
+    checkpoints = [r for r in rows if r["kind"] == "checkpoint"]
+    assert [r["step"] for r in checkpoints] == [0, 195, 350, 513]       # still loaded: the step is known
+    assert [r["event_time"] is None for r in checkpoints] == [False, True, True, True]
+    assert "warning: 3 commit line(s)" in out.err and "missing or bad time" in out.err
+
+
+def test_no_warning_when_every_commit_has_a_time(tmp_path, capsys):
+    f = tmp_path / "commits.jsonl"
+    f.write_text(_commit(0) + "\n" + _commit(195) + "\n", encoding="utf-8")
+    assert main(["--commits", str(f), "--run-id", "r1", "--dry-run"]) == 0
+    assert "warning" not in capsys.readouterr().err

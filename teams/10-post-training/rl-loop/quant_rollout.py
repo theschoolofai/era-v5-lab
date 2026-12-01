@@ -17,7 +17,7 @@ Schemes
     int8_dynamic  torch dynamic quantization of nn.Linear (int8 weights per channel, activations quantized per call).
                   Real int8 kernels, CPU only, Hugging Face models only.
     w8a8_sim      SIMULATED: weights rounded to int8 per output row; the input of every nn.Linear that is called as a
-                  module rounded to int8 per row. Runs in the stored dtype, so it measures mismatch, never speed.
+                  module rounded to int8 per row. Uses floating-point kernels to measure mismatch.
     w4a16_sim     SIMULATED: weights rounded to int4 in groups of 128 inputs, activations as they are. Mismatch only.
 Router weights are never quantized (as in Team 12's exports); bf16 and fp16 cast the whole copy, router included.
 `copy` and the simulated schemes keep the learner's autocast dtype, so their gap is the rounding alone.
@@ -47,18 +47,33 @@ SIMULATED = ("w8a8_sim", "w4a16_sim")
 W4_GROUP = 128
 
 
-def fake_quantize(w: torch.Tensor, bits: int, group: int | None = None) -> torch.Tensor:
-    """Symmetric round-to-nearest of a 2D weight [out, in]: one scale per output row, or per `group` inputs of a row."""
+def _round_weight_group(x: torch.Tensor, qmax: int, inplace: bool) -> torch.Tensor:
+    scale = (x.abs().amax(-1, keepdim=True) / qmax).clamp_min_(1e-12)
+    codes = x.div_(scale) if inplace else x / scale
+    return codes.round_().clamp_(-qmax, qmax).mul_(scale)
+
+
+def fake_quantize(w: torch.Tensor, bits: int, group: int | None = None, *,
+                  out: torch.Tensor | None = None) -> torch.Tensor:
+    """Round a 2D weight symmetrically with one scale per row or per `group` inputs of a row.
+
+    When a destination is supplied for inference, reuse fp32 storage for the quantization maths.
+    """
     qmax = 2 ** (bits - 1) - 1
-    x = w.float()
+    x = out.copy_(w) if out is not None and out.dtype == torch.float32 else w.float()
+    inplace = out is not None and (x is out or x is not w)
     cols = x.shape[1]
-    size = cols if group is None else group
-    out = torch.empty_like(x)
-    for start in range(0, cols, size):
-        part = x[:, start:start + size]
-        scale = (part.abs().amax(1, keepdim=True) / qmax).clamp_min(1e-12)
-        out[:, start:start + size] = (part / scale).round().clamp(-qmax, qmax) * scale
-    return out.to(w.dtype)
+    if group is None or group >= cols:
+        quantized = x if cols == 0 else _round_weight_group(x, qmax, inplace)
+    else:
+        full_cols = cols // group * group
+        groups = x[:, :full_cols].unflatten(-1, (-1, group))
+        quantized = _round_weight_group(groups, qmax, inplace).flatten(1)
+        if full_cols != cols:
+            tail = _round_weight_group(x[:, full_cols:], qmax, inplace)
+            quantized = x if inplace else torch.cat((quantized, tail), dim=1)
+    quantized = quantized.to(w.dtype)
+    return out.copy_(quantized) if out is not None else quantized
 
 
 def _fake_quantize_input(_module, args):
@@ -85,8 +100,13 @@ def _is_router(name: str, patterns) -> bool:
     return any(re.search(p, f"{name}.weight") for p in patterns)
 
 
-def quantized_copy(model: nn.Module, scheme: str, router_patterns=router.ROUTER_PATTERNS) -> tuple[nn.Module, dict]:
-    """(a frozen, eval-mode copy of `model` under `scheme`, what was changed)."""
+def quantized_copy(model: nn.Module, scheme: str, router_patterns=router.ROUTER_PATTERNS, *,
+                   source_dtype: torch.dtype | None = None) -> tuple[nn.Module, dict]:
+    """Return a frozen, eval-mode copy and its quantization info.
+
+    For simulated schemes, a supplied autocast dtype rounds wider weights to the values the learner reads
+    before quantization. The copy keeps the original storage dtype.
+    """
     if scheme not in SCHEMES:
         raise ValueError(f"unknown quantization scheme {scheme!r}; choose from {SCHEMES}")
     with torch.no_grad():
@@ -114,12 +134,18 @@ def quantized_copy(model: nn.Module, scheme: str, router_patterns=router.ROUTER_
             quantize_dynamic(q, {n: per_channel_dynamic_qconfig for n, _ in linears}, inplace=True)
     elif scheme in SIMULATED:
         bits, group = (8, None) if scheme == "w8a8_sim" else (4, W4_GROUP)
+        source_bytes = torch.finfo(source_dtype).bits // 8 if source_dtype is not None else None
         done = set()
         with torch.no_grad():
             for _, m in linears:
-                if m.weight.data_ptr() not in done:
-                    m.weight.copy_(fake_quantize(m.weight, bits, group))
-                    done.add(m.weight.data_ptr())
+                weight = m.weight
+                key = weight.data_ptr()
+                if key not in done:
+                    src = weight
+                    if source_bytes is not None and weight.is_floating_point() and weight.element_size() > source_bytes:
+                        src = weight.to(source_dtype)
+                    fake_quantize(src, bits, group, out=weight)
+                    done.add(key)
                 if scheme == "w8a8_sim":
                     m.register_forward_pre_hook(_fake_quantize_input)
     return q, info
@@ -166,7 +192,8 @@ class QuantRolloutSampler:
     def refresh(self):
         """A policy object whose model is a fresh quantized copy of the learner's current weights."""
         t0 = time.perf_counter()
-        model, self.info = quantized_copy(self.policy.model, self.scheme, self.router_patterns)
+        model, self.info = quantized_copy(self.policy.model, self.scheme, self.router_patterns,
+                                          source_dtype=getattr(self.policy, "amp_dtype", None))
         q = self.policy.with_model(model)
         if self.scheme in ("bf16", "fp16"):  # the copy's weights are in that dtype; a native model also computes in it
             q.amp_dtype = None if self.hf else (torch.bfloat16 if self.scheme == "bf16" else torch.float16)

@@ -36,16 +36,16 @@ The draft of the model card is `model_card_v0.md`. Each section there has the te
 | Languages | The languages the model reads and writes | Data A, Data B, Tokenizer | empty | Data A OK @patilvijay23; Data B OK @shankarpandala; Tokenizer OK @rjvim |
 | Training data | The public data sources, and the problems we found in them | Data A, Data B | in progress | Data A OK @patilvijay23; Data B OK @shankarpandala |
 | Data cleaning | How we cleaned the data and removed duplicates | Data A, Data B | in progress | Data A OK @patilvijay23; Data B OK @shankarpandala |
-| Personal data | How the lab found and masked personal details and secrets in the data, and what it could not check | Data A, Data B | in progress | Data A OK @patilvijay23; Data B pending |
+| Personal data | How the lab found and masked personal details and secrets in the data, and what it could not check | Data A, Data B | in progress | Data A OK @patilvijay23; Data B OK @shankarpandala |
 | Tokenizer | How the model splits text into pieces | Tokenizer | empty | OK @rjvim |
 | KE2 | Whether the model uses KE2, in general terms, with no design details. This includes the KE2 output head, which replaced the dense untied head on 21 Nov 2026 | KE2 | in progress | OK @swatibansal |
 | Architecture | The shape of the model, in general terms | Architecture | empty | OK @shivman |
 | Training | How the lab trained the model | Performance, Architecture | empty | Performance OK @raj-harit-v2; Architecture OK @shivman |
-| Training infrastructure | How the run saves, restores and restarts after a crash | Infrastructure | empty | OK @sureshmantha ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7241313628)) |
+| Training infrastructure | How the run saves, restores and restarts after a crash | Infrastructure | in progress | OK @sureshmantha ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7241313628)) |
 | Compute | The hardware and the training time, once TSAI approves the numbers | Infrastructure | empty | OK @sureshmantha ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7241313628)) |
 | Monitoring | How the lab watched the training run and kept a record of it | Monitoring | empty | OK @sandeepkunkunuru |
-| Post-training | How the lab tuned the model after pre-training | Post-training | empty | OK @saitej123 |
-| Alignment | How the lab trained the model on checked scores of its own answers, and how it scores tasks with no test | Post-training | empty | OK @saitej123 |
+| Post-training | How the lab tuned the model after pre-training | Post-training | in progress | OK @saitej123 |
+| Alignment | How the lab trained the model on checked scores of its own answers, and how it scores tasks with no test | Post-training | in progress | OK @saitej123 |
 | Quantized versions | The smaller versions of the model, and what they lose | Quantization | in progress | OK @SreekanthZipsy |
 | Serving | How to run the model and chat with it in the lab's chat format, and how the smaller formats were checked against the full model | Quantization | in progress | OK @SreekanthZipsy |
 | Evaluation | The benchmarks, the scores that TSAI approves, and what the scores do not show, such as the size of the question sets | Evaluation | in progress | OK @rahulni |
@@ -75,6 +75,11 @@ The draft of the model card is `model_card_v0.md`. Each section there has the te
 - 28 Nov 2026: Release drafted its part of seven sections in #922. They are Intended use, Personal data, Quantized
   versions, Serving, Limitations and risks, What this card does not claim, and Sources. Their status is in progress
   until the owner teams give their OK.
+- 30 Nov 2026: Post-training sent its text for Intended use, Post-training, Alignment, and Licence and attribution
+  ([comment on #1053](https://github.com/theschoolofai/era-v5-lab/pull/1053#issuecomment-7282068659)). Post-training
+  and Alignment are now in progress. The Data B lead confirmed Personal data on #922.
+- 1 Dec 2026: Release drafted Training infrastructure from Infrastructure's files on main, at the lead's request. It
+  stays in progress until the lead gives the OK.
 
 ## Rules for every section
 

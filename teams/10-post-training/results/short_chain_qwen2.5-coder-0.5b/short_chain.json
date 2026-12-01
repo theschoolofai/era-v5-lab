@@ -1,0 +1,262 @@
+{
+ "model": "/kaggle/tmp/g10_short/inputs/model",
+ "slice": {
+  "source": "databricks/databricks-dolly-15k",
+  "source_revision": "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a",
+  "licence": "CC BY-SA 3.0 (Hugging Face dataset card of databricks/databricks-dolly-15k)",
+  "template": "Qwen2.5 chat (system 'You are a helpful assistant.'), loss on the assistant reply and its <|im_end|>",
+  "seed": 1,
+  "max_tokens": 512,
+  "rows_in_source": 15011,
+  "drops": {
+   "empty_response": 0,
+   "chat_special_in_text": 0,
+   "too_long": 144,
+   "no_target": 0
+  },
+  "train_rows": 2000,
+  "eval_rows": 200,
+  "train_target_tokens": 133772,
+  "eval_target_tokens": 12664,
+  "sha256": {
+   "dolly_input": "2df9083338b4abd6bceb5635764dab5d833b393b55759dffb0959b6fcbf794ec",
+   "tokenizer": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+   "train.tok.jsonl": "b511518af90fd934dbb6b6717e4af7d29319b08b3bb6101df97800744167da28",
+   "eval.tok.jsonl": "05b04053bc9f9f3e7785d201f84c033955d74647aeebf3665528605f9986085b"
+  },
+  "note": "public stand-in for the OCR-2 slice: general instructions, no code and no Indic share"
+ },
+ "settings": {
+  "sft_steps": 150,
+  "batch": 8,
+  "lrs": {
+   "full": 2e-05,
+   "lora": 0.0002,
+   "dt": 0.0005
+  },
+  "seed": 1,
+  "device": "cuda",
+  "max_tokens": 512,
+  "rl_steps": 30,
+  "rl_lr": 1e-05,
+  "rl_k": 8,
+  "rl_prompts_per_step": 8
+ },
+ "arms": {
+  "base": {
+   "eval": {
+    "target_nll": 2.6133027646034033,
+    "target_tokens": 12664,
+    "rows": 200,
+    "text_bpb": 1.0079846003236363,
+    "text_windows": 100,
+    "text_window_tokens": 512,
+    "text_bytes": 216764
+   },
+   "rl": {
+    "steps": 30,
+    "heldout_reward_start": 0.529296875,
+    "heldout_reward_end": 0.51953125,
+    "heldout_change": {
+     "problems": 64,
+     "start": 0.5293,
+     "end": 0.5195,
+     "diff": -0.0098,
+     "ci_low": -0.0801,
+     "ci_high": 0.0605,
+     "ci_excludes_zero": false,
+     "resamples": 10000
+    },
+    "leg1_steps": 15,
+    "leg2_resumed_from_step": 15,
+    "resume_ok": true,
+    "router": "dense model: no router",
+    "trainable_params": 44067840,
+    "seconds": 53.0,
+    "peak_gpu_memory_gb": 3.73
+   }
+  },
+  "full": {
+   "eval": {
+    "target_nll": 2.2475709318738155,
+    "target_tokens": 12664,
+    "rows": 200,
+    "text_bpb": 1.046692687256896,
+    "text_windows": 100,
+    "text_window_tokens": 512,
+    "text_bytes": 216764,
+    "target_nll_change_vs_base": -0.36573183272958776,
+    "text_bpb_change_vs_base": 0.03870808693325967
+   },
+   "sft": {
+    "first_loss": 2.58773136138916,
+    "last_loss": 3.150784969329834,
+    "mean_loss_first_20": 2.3929326474666595,
+    "mean_loss_last_20": 2.2910459876060485,
+    "steps": 150,
+    "epochs": 0.6,
+    "train_seconds": 269.7,
+    "optim_step_share": 0.0953,
+    "cuda_peak_allocated_mb": 12772.3,
+    "saved_state_sha256": "03280169b377e8a7442c20d358636ea7de18487710309ab9f43f7d549fa91c27",
+    "checks": {
+     "writeback_step1": true,
+     "reload_parity": true
+    }
+   },
+   "rl": {
+    "steps": 30,
+    "heldout_reward_start": 0.56640625,
+    "heldout_reward_end": 0.556640625,
+    "heldout_change": {
+     "problems": 64,
+     "start": 0.5664,
+     "end": 0.5566,
+     "diff": -0.0098,
+     "ci_low": -0.0645,
+     "ci_high": 0.0449,
+     "ci_excludes_zero": false,
+     "resamples": 10000
+    },
+    "leg1_steps": 15,
+    "leg2_resumed_from_step": 15,
+    "resume_ok": true,
+    "router": "dense model: no router",
+    "trainable_params": 44067840,
+    "seconds": 57.6,
+    "peak_gpu_memory_gb": 3.73
+   }
+  },
+  "lora": {
+   "eval": {
+    "target_nll": 2.315123374297961,
+    "target_tokens": 12664,
+    "rows": 200,
+    "text_bpb": 1.0107373029601623,
+    "text_windows": 100,
+    "text_window_tokens": 512,
+    "text_bytes": 216764,
+    "target_nll_change_vs_base": -0.2981793903054424,
+    "text_bpb_change_vs_base": 0.002752702636525939
+   },
+   "sft": {
+    "first_loss": 2.58773136138916,
+    "last_loss": 3.1901304721832275,
+    "mean_loss_first_20": 2.4622642755508424,
+    "mean_loss_last_20": 2.358685737848282,
+    "steps": 150,
+    "epochs": 0.6,
+    "train_seconds": 200.8,
+    "optim_step_share": 0.0037,
+    "cuda_peak_allocated_mb": 8680.8,
+    "saved_state_sha256": "992c96140ccdb75dbb5e725baa47e366fde108ebbbbe1f61a1211548031244a7",
+    "checks": {
+     "writeback_step1": true,
+     "frozen_weights_unchanged": true,
+     "reload_parity": true
+    }
+   },
+   "rl": {
+    "steps": 30,
+    "heldout_reward_start": 0.53515625,
+    "heldout_reward_end": 0.529296875,
+    "heldout_change": {
+     "problems": 64,
+     "start": 0.5352,
+     "end": 0.5293,
+     "diff": -0.0059,
+     "ci_low": -0.0625,
+     "ci_high": 0.0527,
+     "ci_excludes_zero": false,
+     "resamples": 10000
+    },
+    "leg1_steps": 15,
+    "leg2_resumed_from_step": 15,
+    "resume_ok": true,
+    "router": "dense model: no router",
+    "trainable_params": 44067840,
+    "seconds": 54.5,
+    "peak_gpu_memory_gb": 3.73
+   }
+  },
+  "dt": {
+   "eval": {
+    "target_nll": 2.352794558054574,
+    "target_tokens": 12664,
+    "rows": 200,
+    "text_bpb": 1.0097450445827658,
+    "text_windows": 100,
+    "text_window_tokens": 512,
+    "text_bytes": 216764,
+    "target_nll_change_vs_base": -0.26050820654882934,
+    "text_bpb_change_vs_base": 0.0017604442591294678
+   },
+   "sft": {
+    "first_loss": 2.6283812522888184,
+    "last_loss": 3.224778890609741,
+    "mean_loss_first_20": 2.435593122243881,
+    "mean_loss_last_20": 2.3902791678905486,
+    "steps": 150,
+    "epochs": 0.6,
+    "train_seconds": 208.2,
+    "optim_step_share": 0.0262,
+    "cuda_peak_allocated_mb": 9475.6,
+    "saved_state_sha256": "7e075e352e9a6a1aa3529e7e525aa23b00c3ca748370d8703249923d548ded66",
+    "checks": {
+     "writeback_step1": true,
+     "frozen_weights_unchanged": true,
+     "bake_parity": true,
+     "reload_parity": true
+    },
+    "deletion_final": {
+     "deleted": 370076,
+     "targeted": 104595456,
+     "model_weights": 494032768,
+     "deleted_frac_of_targeted": 0.0035381651761239035,
+     "deleted_frac_of_all_weights": 0.0007490920116456728,
+     "per_layer_min": 0.003363817257988722,
+     "per_layer_max": 0.004049659671640038
+    },
+    "deletion_at_init": {
+     "deleted": 191685,
+     "targeted": 104595456,
+     "model_weights": 494032768,
+     "deleted_frac_of_targeted": 0.0018326321938880404,
+     "deleted_frac_of_all_weights": 0.00038800057894135476,
+     "per_layer_min": 0.0017899821575422933,
+     "per_layer_max": 0.0018663908305921052
+    }
+   },
+   "rl": {
+    "steps": 30,
+    "heldout_reward_start": 0.54296875,
+    "heldout_reward_end": 0.52734375,
+    "heldout_change": {
+     "problems": 64,
+     "start": 0.543,
+     "end": 0.5273,
+     "diff": -0.0156,
+     "ci_low": -0.0742,
+     "ci_high": 0.043,
+     "ci_excludes_zero": false,
+     "resamples": 10000
+    },
+    "leg1_steps": 15,
+    "leg2_resumed_from_step": 15,
+    "resume_ok": true,
+    "router": "dense model: no router",
+    "trainable_params": 44067840,
+    "seconds": 52.4,
+    "peak_gpu_memory_gb": 3.73,
+    "gate_proj_zeros_before_rl": {
+     "zeros": 370076,
+     "weights": 104595456,
+     "share": 0.0035381651761239035
+    }
+   }
+  }
+ },
+ "wall_clock_s": 1450,
+ "g10_commit": "08092b4f7608e002b4e1bd08f2dfb49496f8781c",
+ "command": "/kaggle/tmp/g10_short/code/run_short_chain.py --g10 /kaggle/tmp/g10_short/era-v5-lab/teams/10-post-training --model /kaggle/tmp/g10_short/inputs/model --tokenizer /kaggle/tmp/g10_short/inputs/model/tokenizer.json --slice-dir /kaggle/tmp/g10_short/slice --out /kaggle/tmp/g10_short/chain --text /kaggle/tmp/g10_short/inputs/wikitext_test.jsonl --device cuda --steps 150 --batch 8 --max-tokens 512 --micro-tokens 2048 --seed 1 --rl-steps 30 --g10-commit 08092b4f7608e002b4e1bd08f2dfb49496f8781c"
+}

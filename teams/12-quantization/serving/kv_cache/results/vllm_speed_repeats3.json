@@ -10,6 +10,7 @@
   "max_model_len": 2048,
   "gpu_memory_utilization": 0.85
  },
+ "drift_note": "The drift columns (docs, dnll_mean, dnll_se, docs_worse, same_top1, per_doc) are the 26 Nov values from vllm_drift.json, the same as in vllm_summary.json; they are not a rerun. Only capacity (kv_tokens) and speed were run again on 30 Nov (three timed repeats per dtype).",
  "dtypes": {
   "auto": {
    "kv_tokens": 120912,
