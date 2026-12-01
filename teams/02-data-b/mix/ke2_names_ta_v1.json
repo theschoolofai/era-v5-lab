@@ -1,10 +1,10 @@
 {
- "rows": 9023,
- "names": 4509,
+ "rows": 8905,
+ "names": 4450,
  "per_type": {
-  "person": 2160,
-  "org": 498,
-  "place": 1851
+  "person": 2110,
+  "org": 495,
+  "place": 1845
  },
  "variants": 5,
  "reader_replaced": 32,
@@ -44,16 +44,26 @@
   "translated or different words (word count)": 11834,
   "Tamil label not clean Tamil script": 1359,
   "dropped by hand": 15,
-  "person: crime or victim": 5,
+  "person: minor (born 2011)": 1,
+  "name pair: an initial or a name word differs": 33,
+  "person: militant or banned group (reader's call)": 7,
+  "person: crime or victim": 16,
   "reader marked different (100-pair check)": 4,
+  "person: minor (born 2012)": 1,
+  "person: known for a self-immolation (reader's call)": 1,
   "person: 0 sitelinks": 34,
+  "org: former armed group (reader's call)": 1,
+  "org: not an organisation (a campaign tour)": 1,
   "not a place: built structure": 121,
   "not a place: archaeological site": 3,
   "not a place: festival": 1,
   "not a place: park": 9,
+  "not a place: railway station": 1,
   "not a place: not a settlement, territory or geographical feature": 7,
   "not a place: breed": 1,
-  "not a place: no class on Wikidata (P31 missing)": 204
+  "not a place: zoo": 1,
+  "not a place: no class on Wikidata (P31 missing)": 204,
+  "not a place: open-air museum": 1
  },
  "quota": {
   "person": 2200,
@@ -61,8 +71,8 @@
   "org": 600
  },
  "kept_place_first_class": {
-  "human settlement": 1720,
-  "geographical feature": 72,
+  "human settlement": 1717,
+  "geographical feature": 69,
   "administrative territorial entity": 52
  },
  "crime_words": [
@@ -89,14 +99,80 @@
   "poacher",
   "bandit",
   "dacoit",
-  "sati"
+  "sati",
+  "bomber",
+  "hijacker"
  ],
  "crime_qids": [
+  "Q106286501",
   "Q1285597",
+  "Q14826828",
+  "Q15999575",
+  "Q2617534",
+  "Q3358510",
   "Q3418354",
+  "Q3630093",
+  "Q5557586",
+  "Q64003124",
   "Q6437352",
+  "Q6437405",
   "Q7237265",
-  "Q7246473"
+  "Q7246473",
+  "Q7631913",
+  "Q8051449"
+ ],
+ "reader_drop": [
+  "Q19547883",
+  "Q2264079",
+  "Q31441223",
+  "Q358874",
+  "Q62075277",
+  "Q6442403",
+  "Q7227933"
+ ],
+ "person_drop": [
+  "Q113674214",
+  "Q19806082",
+  "Q71123008"
+ ],
+ "org_drop": [
+  "Q121626817",
+  "Q3537310"
+ ],
+ "name_differ": [
+  "Q102167037",
+  "Q111193063",
+  "Q1166149",
+  "Q1187120",
+  "Q125555531",
+  "Q125555533",
+  "Q12975542",
+  "Q12975788",
+  "Q12979857",
+  "Q15243267",
+  "Q15618658",
+  "Q15691162",
+  "Q16000163",
+  "Q16012155",
+  "Q16015734",
+  "Q27598296",
+  "Q330889",
+  "Q3595542",
+  "Q4648290",
+  "Q4833910",
+  "Q4834196",
+  "Q5102517",
+  "Q522048",
+  "Q5321914",
+  "Q5437755",
+  "Q59180064",
+  "Q61065139",
+  "Q6121940",
+  "Q6345575",
+  "Q7238856",
+  "Q731454",
+  "Q7668491",
+  "Q7668813"
  ],
  "place_classes": {
   "Q486972": "human settlement",
@@ -111,7 +187,7 @@
   "Q38829": "breed",
   "Q5": "human"
  },
- "csv_sha256": "81e4a2f91de8508430d3159c4e6b5521678945b5572e3606b140ac78e2cdba97",
+ "csv_sha256": "c6ab43568b57f3794694b6186327100e4a5e79a2b3341bd732995c86d95a2284",
  "raw_sha256": "94391c4780e33e46840cb88ce3955b6efd7264b857f9e7ff57f3a9fab75c9422",
  "meta_sha256": "f0cee9ee9cfe6bee46bd462a8a3585b60f53eca815ab1ecf7407120097d6a959",
  "endpoint_note": "raw answers from QLever's Wikidata copy unless --endpoint wdqs was used",

@@ -1,4 +1,37 @@
 id,type,reason
+Q330889,person,name pair: an initial or a name word differs
+Q522048,person,name pair: an initial or a name word differs
+Q731454,place,name pair: an initial or a name word differs
+Q1166149,org,name pair: an initial or a name word differs
+Q1187120,person,name pair: an initial or a name word differs
+Q3595542,person,name pair: an initial or a name word differs
+Q4648290,person,name pair: an initial or a name word differs
+Q4833910,person,name pair: an initial or a name word differs
+Q4834196,person,name pair: an initial or a name word differs
+Q5102517,person,name pair: an initial or a name word differs
+Q5321914,person,name pair: an initial or a name word differs
+Q5437755,person,name pair: an initial or a name word differs
+Q6121940,person,name pair: an initial or a name word differs
+Q6345575,person,name pair: an initial or a name word differs
+Q7238856,person,name pair: an initial or a name word differs
+Q7668491,person,name pair: an initial or a name word differs
+Q7668813,person,name pair: an initial or a name word differs
+Q12975542,person,name pair: an initial or a name word differs
+Q12975788,person,name pair: an initial or a name word differs
+Q12979857,person,name pair: an initial or a name word differs
+Q15243267,place,name pair: an initial or a name word differs
+Q15618658,person,name pair: an initial or a name word differs
+Q15691162,person,name pair: an initial or a name word differs
+Q16000163,person,name pair: an initial or a name word differs
+Q16012155,person,name pair: an initial or a name word differs
+Q16015734,person,name pair: an initial or a name word differs
+Q27598296,person,name pair: an initial or a name word differs
+Q59180064,person,name pair: an initial or a name word differs
+Q61065139,place,name pair: an initial or a name word differs
+Q102167037,person,name pair: an initial or a name word differs
+Q111193063,person,name pair: an initial or a name word differs
+Q125555531,person,name pair: an initial or a name word differs
+Q125555533,person,name pair: an initial or a name word differs
 Q2443878,place,not a place: archaeological site
 Q4882839,place,not a place: archaeological site
 Q16893656,place,not a place: archaeological site
@@ -336,6 +369,7 @@ Q7824624,place,"not a place: not a settlement, territory or geographical feature
 Q7923866,place,"not a place: not a settlement, territory or geographical feature"
 Q101252218,place,"not a place: not a settlement, territory or geographical feature"
 Q108871334,place,"not a place: not a settlement, territory or geographical feature"
+Q5210095,place,not a place: open-air museum
 Q4251312,place,not a place: park
 Q4767371,place,not a place: park
 Q6958785,place,not a place: park
@@ -345,6 +379,10 @@ Q7786692,place,not a place: park
 Q12068695,place,not a place: park
 Q19862342,place,not a place: park
 Q97274790,place,not a place: park
+Q3532594,place,not a place: railway station
+Q647587,place,not a place: zoo
+Q3537310,org,org: former armed group (reader's call)
+Q121626817,org,org: not an organisation (a campaign tour)
 Q5277045,person,person: 0 sitelinks
 Q6323092,person,person: 0 sitelinks
 Q6456602,person,person: 0 sitelinks
@@ -380,10 +418,31 @@ Q140045176,person,person: 0 sitelinks
 Q140229056,person,person: 0 sitelinks
 Q142320999,person,person: 0 sitelinks
 Q1285597,person,person: crime or victim
+Q2617534,person,person: crime or victim
+Q3358510,person,person: crime or victim
 Q3418354,person,person: crime or victim
+Q3630093,person,person: crime or victim
+Q5557586,person,person: crime or victim
 Q6437352,person,person: crime or victim
+Q6437405,person,person: crime or victim
 Q7237265,person,person: crime or victim
 Q7246473,person,person: crime or victim
+Q7631913,person,person: crime or victim
+Q8051449,person,person: crime or victim
+Q14826828,person,person: crime or victim
+Q15999575,person,person: crime or victim
+Q64003124,person,person: crime or victim
+Q106286501,person,person: crime or victim
+Q19806082,person,person: known for a self-immolation (reader's call)
+Q358874,person,person: militant or banned group (reader's call)
+Q2264079,person,person: militant or banned group (reader's call)
+Q6442403,person,person: militant or banned group (reader's call)
+Q7227933,person,person: militant or banned group (reader's call)
+Q19547883,person,person: militant or banned group (reader's call)
+Q31441223,person,person: militant or banned group (reader's call)
+Q62075277,person,person: militant or banned group (reader's call)
+Q71123008,person,person: minor (born 2011)
+Q113674214,person,person: minor (born 2012)
 Q4936751,place,reader marked different (100-pair check)
 Q7683141,place,reader marked different (100-pair check)
 Q20972823,person,reader marked different (100-pair check)

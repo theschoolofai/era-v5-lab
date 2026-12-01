@@ -23,13 +23,20 @@ Outputs (in --out, default this folder):
 Screens after sampling (review of #1086 by TSAI and Team 4; the gaps are not refilled, so the 100-pair check
 stays a sample of the list):
   person   dropped if the English Wikidata description has a crime or victim word (CRIME_WORDS, Team 1's list from
-           #972/#1013 plus a few more), if it is in CRIME_QIDS (named by the reviewers), or if the item has
+           #972/#1013 plus a few more), if it is in CRIME_QIDS (named by the reviewers), if it is in READER_DROP
+           (militants and banned-group leaders, the reader's call), or if the item has
            0 sitelinks (no Wikipedia article in any language: little public record, so left out as personal data).
   place    kept only if Wikidata files it (P31/P279*) under a human settlement, an administrative territorial
            entity, a country or a geographical feature (or has P31 region / human-geographic territorial entity),
            and not under built structure (Q811979: temples, mosques, churches, hotels, statues, dams, roads,
-           towers ...), the other NOT_PLACE classes, or P31 park / archaeological site. An item with no P31 at all
+           towers ...), the other NOT_PLACE classes, P31 park / archaeological site / railway station / zoo /
+           open-air museum, or NOT_PLACE_QIDS. An item with no P31 at all
            is dropped: Wikidata does not say what it is (most are villages, some are schools or temples).
+  sweep    before the third push, every kept id was checked on Wikidata (P1399 convicted of, P157 killed by, P1196
+           manner of death, P2632 detained at, P569 born, P106 occupation, P463 member of) and every pair's initials
+           were checked by hand: NAME_DIFFER (an initial or a name word differs), PERSON_DROP (minors, a
+           self-immolation), ORG_DROP (a former armed group, a campaign tour), and more ids in CRIME_QIDS and
+           READER_DROP.
 """
 import argparse, csv, difflib, hashlib, json, os, random, re, sys, time, unicodedata, urllib.parse, urllib.request
 
@@ -71,11 +78,31 @@ ZW = re.compile("[\u200b\u2060\ufeff]")  # zero-width space, word joiner, BOM: d
 # --- screens after sampling (see the module doc) ---
 CRIME_WORDS = ("terrorist", "gangster", "mobster", "mafia", "murderer", "killer", "assassin", "rapist", "convicted",
                "criminal", "victim", "drug lord", "drug trafficker", "drug kingpin", "thief", "sex offender",
-               "murdered", "raped", "kidnapped", "smuggler", "poacher", "bandit", "dacoit", "sati")
+               "murdered", "raped", "kidnapped", "smuggler", "poacher", "bandit", "dacoit", "sati", "bomber", "hijacker")
 CRIME_RE = re.compile(r"\b(?:thie(?:f|ves)|" + "|".join(r"\s+".join(map(re.escape, w.split()))
                                                        for w in CRIME_WORDS if w != "thief") + r")s?\b", re.IGNORECASE)
-CRIME_QIDS = {  # named in the #1086 review; their English description does not say it
-    "Q3418354", "Q7237265", "Q6437352", "Q1285597", "Q7246473"}
+CRIME_QIDS = {  # named in the #1086 reviews; their English description does not say it
+    "Q3418354", "Q7237265", "Q6437352", "Q1285597", "Q7246473",  # first review (30 Nov)
+    # second review (1 Dec): homicide victims (manner of death P1196 = homicide)
+    "Q106286501", "Q3630093", "Q14826828", "Q8051449", "Q15999575", "Q5557586", "Q6437405",
+    "Q2617534", "Q64003124"}  # second review: known for a crime (suicide bomber, plane hijacker)
+# Checked and kept: Q16851604 has a colonial-era conviction (P1399) but is known as an independence revolutionary.
+READER_DROP = {  # the reader's call asked for in the second review: militants and banned-party leaders, as #978 did
+    "Q62075277": "leader of a banned Maoist party", "Q6442403": "former militant", "Q7227933": "rebel",
+    "Q2264079": "LTTE member",
+    # sweep before the third push (1 Dec): Wikidata occupation militant / member of LTTE / militant leader
+    "Q19547883": "Naxalite militant", "Q358874": "militant leader", "Q31441223": "LTTE member"}
+# sweep before the third push (1 Dec), from Wikidata P569/P1196/P2632 and the descriptions
+CRIME_QIDS |= {"Q3358510",  # assassinated (homicide victim; Wikidata has no P1196)
+               "Q7631913"}  # detained in Tihar Jail in a fraud case
+PERSON_DROP = {"Q113674214": "minor (born 2012)", "Q71123008": "minor (born 2011)",
+               "Q19806082": "known for a self-immolation (reader's call)"}
+ORG_DROP = {"Q3537310": "former armed group (reader's call)", "Q121626817": "not an organisation (a campaign tour)"}
+NAME_DIFFER = {  # sweep: the Tamil and Latin names differ by an initial or a name word (initials checked one by one)
+    "Q522048", "Q5437755", "Q330889", "Q5102517", "Q3595542", "Q6121940", "Q4648290", "Q59180064", "Q6345575",
+    "Q1187120", "Q12975788", "Q27598296", "Q4833910", "Q102167037", "Q125555531", "Q125555533", "Q4834196",
+    "Q7238856", "Q7668813", "Q12975542", "Q16000163", "Q16012155", "Q5321914", "Q111193063", "Q15618658",
+    "Q16015734", "Q7668491", "Q12979857", "Q15691162", "Q731454", "Q15243267", "Q61065139", "Q1166149"}
 PLACE_CLASSES = {"Q486972": "human settlement", "Q56061": "administrative territorial entity", "Q6256": "country",
                  "Q618123": "geographical feature"}
 NOT_PLACE = {"Q811979": "built structure", "Q1492823": "ecclesiastical district", "Q132241": "festival",
@@ -83,7 +110,9 @@ NOT_PLACE = {"Q811979": "built structure", "Q1492823": "ecclesiastical district"
 META_CLASSES = {**PLACE_CLASSES, **NOT_PLACE}
 # direct P31 values (no subclass walk, from the saved meta file) that also count as a place, or not
 PLACE_P31 = {"Q82794": "region", "Q15642541": "human-geographic territorial entity"}
-NOT_PLACE_P31 = {"Q22698": "park", "Q839954": "archaeological site"}
+NOT_PLACE_P31 = {"Q22698": "park", "Q839954": "archaeological site", "Q55488": "railway station", "Q43501": "zoo",
+                 "Q756102": "open-air museum"}
+NOT_PLACE_QIDS = {"Q3532594": "railway station", "Q647587": "zoo", "Q5210095": "open-air museum"}  # second review
 
 
 class Follow308(urllib.request.HTTPRedirectHandler):
@@ -203,12 +232,22 @@ def load_meta(meta_path):
 
 def screen(it, m):
     """The reason to take a sampled name out, or None (see the module doc)."""
+    if it["qid"] in NAME_DIFFER:
+        return "name pair: an initial or a name word differs"
+    if it["type"] == "org" and it["qid"] in ORG_DROP:
+        return "org: " + ORG_DROP[it["qid"]]
     if it["type"] == "person":
+        if it["qid"] in PERSON_DROP:
+            return "person: " + PERSON_DROP[it["qid"]]
         if it["qid"] in CRIME_QIDS or CRIME_RE.search(m.get("desc", "")):
             return "person: crime or victim"
+        if it["qid"] in READER_DROP:
+            return "person: militant or banned group (reader's call)"
         if it["sl"] == 0:
             return "person: 0 sitelinks"
     if it["type"] == "place":
+        if it["qid"] in NOT_PLACE_QIDS:
+            return "not a place: " + NOT_PLACE_QIDS[it["qid"]]
         cls = m.get("in", set())
         p31 = {v.split(" ", 1)[0] for v in m.get("p31", [])}
         bad = sorted(c for c in cls if c in NOT_PLACE)
@@ -402,7 +441,7 @@ def build(raw_path, review_path, out, read_path=None, meta_path=None, endpoint="
         rows=nrows, names=len(final), per_type=per, variants=sum(len(i["variants"]) for i in final),
         reader_replaced=sum(1 for i in final if i["src"] == "wikidata+reader"),
         pool_rows=pools_seen, distinct_items=len(items), dropped=drops, quota=QUOTA,
-        kept_place_first_class=place_class, crime_words=CRIME_WORDS, crime_qids=sorted(CRIME_QIDS),
+        kept_place_first_class=place_class, crime_words=CRIME_WORDS, crime_qids=sorted(CRIME_QIDS), reader_drop=sorted(READER_DROP), person_drop=sorted(PERSON_DROP), org_drop=sorted(ORG_DROP), name_differ=sorted(NAME_DIFFER),
         place_classes=PLACE_CLASSES, not_place_classes=NOT_PLACE,
         csv_sha256=sha(csv_path), raw_sha256=sha(raw_path), meta_sha256=sha(meta_path),
         endpoint_note="raw answers from QLever's Wikidata copy unless --endpoint wdqs was used",
