@@ -14,7 +14,7 @@ over chunks moves to fp32. Team 6's file is not changed. Whether to change it, a
 (the V x d buffer in fp32 instead of bf16: 1 GiB more at d 4096, 192 MiB at d 768), is Team 6's call and measurement.
 
   python teams/04-ke2/handoff/kas_v2_speed/check_liger_fp32_grad.py --widths 768,4096 --tokens 8192 \
-         --bench teams/06-performance/jobs/bench_kas_head.py --out results/liger_fp32_grad_n8192_init.json
+         --out results/liger_fp32_grad_n8192_init.json       # Team 6's arms from the vendored bench (vendor/)
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ def patched_liger(lab: Path):
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--lab", type=Path, default=REPO)
-    ap.add_argument("--bench", type=Path, default=Path("teams/06-performance/jobs/bench_kas_head.py"))
+    ap.add_argument("--bench", type=Path, default=None, help="default: the vendored copy (check_team6_arms.BENCH)")
     ap.add_argument("--widths", default="768,4096")
     ap.add_argument("--tokens", type=int, default=8192)
     ap.add_argument("--lab-commit", default=None)
@@ -85,7 +85,8 @@ def main(argv=None) -> int:
     t0 = time.time()
     arms = load_module(HERE / "check_team6_arms.py", "check_team6_arms")
     lab = a.lab.resolve()
-    bench = load_module((a.bench if a.bench.is_absolute() else lab / a.bench).resolve(), "team6_bench_kas_head")
+    bench_arg = a.bench or Path(arms.BENCH)
+    bench = arms.load_bench(lab, (bench_arg if bench_arg.is_absolute() else lab / bench_arg).resolve())
     liger = patched_liger(lab)
 
     def build(ctx, args):

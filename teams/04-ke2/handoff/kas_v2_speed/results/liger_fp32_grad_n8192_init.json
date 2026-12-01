@@ -11,7 +11,7 @@
    "            torch.addmm(\n                input=grad_weight,\n                mat1=logits_chunk.t().to(_input_chunk.dtype),\n                mat2=_input_chunk,\n                out_dtype=torch.float32,\n                out=grad_weight,\n                alpha=1.0,\n                beta=1.0,\n            )"
   ]
  },
- "lab_commit": "e5f2997b",
+ "lab_commit": "b9419514",
  "liger_py_sha256_lf": "7bff319450dc8b59627ea74834c76f96764a6d9d1553d70662b56fded43740a3",
  "shape": {
   "V": 131072,
@@ -34,6 +34,7 @@
    "softcap": null,
    "autocast_bf16": false,
    "class": "bf16",
+   "math": "bf16 inputs cast by the arm, fp32 accumulation",
    "loss": 11.955301284790039,
    "loss_abs_vs_fp64": 3.328607229846625e-06,
    "loss_rel_vs_fp64": 2.7842094680854426e-07,
@@ -61,7 +62,8 @@
      "tensors_that_differ": [],
      "nondeterministic_ops_torch_flagged": []
     }
-   }
+   },
+   "counts_in_table": false
   },
   {
    "arm": "fold_liger_fp32_grad",
@@ -69,6 +71,7 @@
    "softcap": null,
    "autocast_bf16": false,
    "class": "bf16",
+   "math": "bf16 inputs cast by the arm, fp32 accumulation",
    "loss": 11.955301284790039,
    "loss_abs_vs_fp64": 3.328607229846625e-06,
    "loss_rel_vs_fp64": 2.7842094680854426e-07,
@@ -96,7 +99,8 @@
      "tensors_that_differ": [],
      "nondeterministic_ops_torch_flagged": []
     }
-   }
+   },
+   "counts_in_table": true
   },
   {
    "arm": "fold_liger",
@@ -104,6 +108,7 @@
    "softcap": null,
    "autocast_bf16": false,
    "class": "bf16",
+   "math": "bf16 inputs cast by the arm, fp32 accumulation",
    "loss": 12.712539672851562,
    "loss_abs_vs_fp64": 2.672608646214769e-05,
    "loss_rel_vs_fp64": 2.1023360369138618e-06,
@@ -131,7 +136,8 @@
      "tensors_that_differ": [],
      "nondeterministic_ops_torch_flagged": []
     }
-   }
+   },
+   "counts_in_table": false
   },
   {
    "arm": "fold_liger_fp32_grad",
@@ -139,6 +145,7 @@
    "softcap": null,
    "autocast_bf16": false,
    "class": "bf16",
+   "math": "bf16 inputs cast by the arm, fp32 accumulation",
    "loss": 12.712539672851562,
    "loss_abs_vs_fp64": 2.672608646214769e-05,
    "loss_rel_vs_fp64": 2.1023360369138618e-06,
@@ -166,8 +173,9 @@
      "tensors_that_differ": [],
      "nondeterministic_ops_torch_flagged": []
     }
-   }
+   },
+   "counts_in_table": true
   }
  ],
- "seconds": 21.8
+ "seconds": 22.2
 }

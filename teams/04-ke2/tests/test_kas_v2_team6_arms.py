@@ -2,7 +2,8 @@
 
 TSAI's head-speed task (1 Dec): Team 6 times the arms, Team 4 checks them. The float64 reference is computed in token
 chunks so it fits at N 8,192; these tests show the chunking and the softcap change nothing, that the table keeps a
-failing row out, and (on CUDA, when Team 6's bench file is present) that the adapter runs Team 6's arm builders.
+failing or non-repeatable row out and names each row's dtype, that the vendored copy of Team 6's bench is the pinned
+file and loads from main, and (on CUDA) that the adapter runs Team 6's arm builders.
 """
 
 import importlib.util
@@ -99,14 +100,22 @@ def test_table_keeps_a_failing_row_out_and_marks_a_non_repeatable_one(tmp_path):
     lines = {ln.split("|")[1].strip(): ln for ln in md.splitlines() if ln.startswith("| ") and "768" in ln}
     assert lines["fold_cached"].rstrip().endswith("| yes |") and "1.20" in lines["fold_cached"]
     assert "**FAIL**" in lines["fold_liger"] and lines["fold_liger"].rstrip().endswith("| no |")
-    assert "not bit-repeatable" in lines["fold_cce"]
+    assert lines["fold_cce"].rstrip().endswith("| no (not bit-repeatable) |")  # within the gate, but it does not count
+    assert all("| bf16, fp32 accumulation |" in lines[a] for a in ("fold_cached", "fold_cce"))  # the dtype column
+
+
+def test_vendored_bench_is_team6_file_and_loads_from_main(arms):
+    """The vendored bench_kas_head.py is Team 6's file at 626d078e, byte for byte, and its arms load from main's code."""
+    path = arms.REPO / arms.BENCH
+    assert arms.sha256_lf(path) == arms.VENDORED_BENCH["sha256_lf"]
+    bench = arms.load_bench(arms.REPO, path)
+    assert {"gather", "fold_cached", "fold_liger", "fold_cce", "dense_cached", "gather_cap"} <= set(bench.ARMS)
+    assert arms.arm_math("gather", True) == "fp32 throughout"
+    assert arms.arm_math("fold_cached", True).startswith("bf16 matmuls (autocast)")
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="no CUDA device")
 def test_team6_arms_run_through_the_referee_on_cuda(arms, tmp_path):
-    bench = arms.REPO / arms.BENCH
-    if not bench.exists():
-        pytest.skip(f"Team 6's {arms.BENCH} is not in this checkout")
     out = tmp_path / "arms.json"
     rc = arms.main(
         ["--widths", "64", "--tokens", "64", "--arms", "gather,fold_cached,dense_cached,gather_cap", "--out", str(out)]
@@ -115,7 +124,8 @@ def test_team6_arms_run_through_the_referee_on_cuda(arms, tmp_path):
     assert rc == 0 and rep["pass"]
     rows = {r["arm"]: r for r in rep["rows"]}
     assert rows["gather"]["fp32_class_pass"] and rows["gather_cap"]["fp32_class_pass"]
-    assert rows["fold_cached"]["bit_equal_deterministic"]
+    assert rows["fold_cached"]["bit_equal_deterministic"] and rows["fold_cached"]["counts_in_table"]
+    assert rep["provenance"]["team6_bench_kas_head_py"]["sha256_lf"] == arms.VENDORED_BENCH["sha256_lf"]
 
 
 def test_liger_fp32_grad_patch_finds_its_two_lines():

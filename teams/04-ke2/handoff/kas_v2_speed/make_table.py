@@ -6,8 +6,11 @@ The table itself is Team 6's (K5); this sheet is its exactness side.
   exactness   check_team6_arms.py JSON: loss and gradients vs KASHead float64, bit-equal twice (default and
               deterministic algorithms), TSAI's gate
 
-Nothing is measured here; every number is read from the two JSON files, whose sha256 the table prints. A row counts
-(Swati, 1 Dec) only when the referee passes it: "in table" says so per row.
+Nothing is measured here; every number is read from the two JSON files, whose sha256 the table prints.
+- A row counts ("in table": yes) only if the referee passes it AND it gives the same bits twice under both default and
+  deterministic algorithms (Swati, 1 Dec; TSAI's review of #1139: production resumes bit-exact).
+- Each row names its dtype: x dense divides by dense_cached, which runs bf16 matmuls under autocast, so for the fp32 rows
+  (gather, gather_cap) the ratio compares different maths.
 
   python -I teams/04-ke2/handoff/kas_v2_speed/make_table.py --timing <team6.json> --exactness <team4.json> --out table.md
 """
@@ -51,9 +54,9 @@ def build(timing_path: Path, exact_path: Path) -> str:
         f"{x['parameters']}; reference KASHead float64 (JSON sha256 `{sha(exact_path)[:12]}`). Gate: TSAI's, loss 1e-4, "
         "gradients 3e-2 relative (the five head parameters and dL/dh).",
         "",
-        "| impl | d | ms fwd+bwd, run 1 / 2 | x dense | peak GiB | loss diff vs fp64 | grad rel vs fp64 "
+        "| impl | d | dtype (maths) | ms fwd+bwd, run 1 / 2 | x dense | peak GiB | loss diff vs fp64 | grad rel vs fp64 "
         "| bit-equal twice: default / deterministic | gate | in table |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     keys = sorted(
         set(times) | set(exact),
@@ -67,24 +70,32 @@ def build(timing_path: Path, exact_path: Path) -> str:
         e = exact.get((arm, d))
         if e is None or "error" in e:
             note = "not checked" if e is None else "not run: " + e["error"].splitlines()[0][:60]
-            out.append(f"| {arm} | {d} | {ms} | {ratio} | {peak} | {note} | | | | no |")
+            out.append(f"| {arm} | {d} | | {ms} | {ratio} | {peak} | {note} | | | | no |")
             continue
         be = f"{'Y' if e['bit_equal_default'] else '**N**'} / {'Y' if e['bit_equal_deterministic'] else '**N**'}"
         gate = "PASS" if e["tsai_gate_pass"] else "**FAIL**"
-        counted = "yes" if e["tsai_gate_pass"] else "no"
-        if e["tsai_gate_pass"] and not e["bit_equal_deterministic"]:
-            counted = "yes, not bit-repeatable"
+        repeatable = e["bit_equal_default"] and e["bit_equal_deterministic"]
+        counts = e.get("counts_in_table", e["tsai_gate_pass"] and repeatable)
+        counted = "yes" if counts else ("no (not bit-repeatable)" if e["tsai_gate_pass"] else "no")
+        math = e.get("math") or ("fp32 throughout" if e.get("class") == "fp32" else "bf16, fp32 accumulation")
         out.append(
-            f"| {arm} | {d} | {ms} | {ratio} | {peak} | {e['loss_abs_vs_fp64']:.1e} | {e['grad_rel_max']:.1e} "
+            f"| {arm} | {d} | {math} | {ms} | {ratio} | {peak} | {e['loss_abs_vs_fp64']:.1e} | {e['grad_rel_max']:.1e} "
             f"| {be} | {gate} | {counted} |"
         )
     for d, i in ((768, 0), (4096, 1)):
         tf, td = TSAI_POSTED["tsai_fused_bf16"][i], TSAI_POSTED["dense_cached"][i]
         out.append(
-            f"| TSAI fused kernel, bf16 (TSAI's GPU, posted) | {d} | {tf} | {tf / td:.2f} | "
+            f"| TSAI fused kernel (TSAI's GPU, posted) | {d} | bf16 | {tf} | {tf / td:.2f} | "
             f"{TSAI_POSTED['tsai_fused_bf16'][2] if d == 4096 else '-'} | within 4.2e-5 (vs the fp32 head) "
-            "| within 6.4e-3 (vs the fp32 head) | fp32 atomics in the backward (not bit-repeatable by design) | posted | target |"
+            "| within 6.4e-3 (vs the fp32 head) | fp32 atomics in the backward, so the sum order can change between runs "
+            "| posted | target |"
         )
+    out += [
+        "",
+        "x dense: each arm's run-1 ms over dense_cached's median on the same GPU. dense_cached runs bf16 matmuls under "
+        "autocast, so for the fp32 rows the ratio compares different maths. A row counts only if it passes the gate "
+        "and gives the same bits twice under both settings.",
+    ]
     return "\n".join(out) + "\n"
 
 

@@ -11,7 +11,16 @@ setting as the timed loop, through Team 4's referee (`check_determinism.py`, #11
                       max |diff| / max |reference| for the five head parameters and dL/dh
   gate                TSAI's (1 Dec): loss 1e-4, gradients 3e-2 relative. Arms that do fp32 maths throughout (gather,
                       gather_cap) are also held to the fp32 class of the referee (loss 1e-5, gradients 1e-4)
+  dtype               each row says which maths the arm does: fp32 throughout, bf16 matmuls under autocast, or bf16
+                      inputs cast by the arm; all accumulate in fp32. Ratios to dense_cached (bf16 under autocast)
+                      compare different maths for the fp32 rows
+  counts              an arm counts for the table only if it is within the gate AND gives the same bits twice under
+                      both settings (production resumes bit-exact; TSAI's review of #1139)
   ms, peak memory     not measured here: Team 6's runner
+
+The arm builders come from Team 6's bench_kas_head.py. It is not on main yet, so a byte-identical copy of it at
+vaibh27/era-v5-lab 626d078e sits in vendor/ (sha256 pinned below and in the tests); --bench takes Team 6's own file
+once it lands on main.
 
 The float64 reference is computed in token chunks (--ref-chunk): at N 8,192 the one-piece float64 logits alone take
 8 GiB, and a mean cross-entropy is the sum of the chunks' sums divided by N, so chunking changes no value (row R1 checks
@@ -22,7 +31,7 @@ cap * tanh(z / cap), the others with the plain one. Parameters: the referee's --
 by default, as Swati asked for the table; --param-scale stress uses check_fold.py's stress values. Vocabulary dropout is
 off, as in Team 6's timed loop (their Ctx sets tok_dropout = 0); check_fold.py covers the mask paths.
 
-Usage, from the repository root (Team 6's bench file is read from where it is; pass --bench while it is on a branch):
+Usage, from the repository root (default: the vendored bench; --bench points at another copy, e.g. Team 6's):
   python teams/04-ke2/handoff/kas_v2_speed/check_team6_arms.py --widths 768,4096 --tokens 8192 \
          [--arms gather,fold_cached,...] [--bench teams/06-performance/jobs/bench_kas_head.py] --out report.json
 
@@ -53,7 +62,14 @@ import torch.nn.functional as F
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
-BENCH = "teams/06-performance/jobs/bench_kas_head.py"
+TEAM6_BENCH = "teams/06-performance/jobs/bench_kas_head.py"  # where Team 6 keeps it (on its branch, not on main yet)
+BENCH = "teams/04-ke2/handoff/kas_v2_speed/vendor/bench_kas_head.py"  # the vendored copy (TSAI's review of #1139)
+VENDORED_BENCH = {
+    "repo": "vaibh27/era-v5-lab",
+    "commit": "626d078ee8771b99840bde59b9ca95dc7346d2d7",
+    "path": TEAM6_BENCH,
+    "sha256_lf": "01827205789d1863d40860b885fc01a1d299064daff51bdd78e7c6874d6b34d2",
+}
 TSAI_GATE = {"loss_abs": 1e-4, "grad_rel": 3e-2}
 FP32_ARMS = {"gather", "gather_cap"}
 
@@ -78,6 +94,27 @@ def sha256_lf(path: Path) -> str:
 
 def softcap(z, cap):
     return z if not cap else cap * torch.tanh(z / cap)
+
+
+def load_bench(lab: Path, path: Path):
+    """Team 6's bench module. The vendored copy sits outside teams/06-performance, so the folders its imports need
+    (models/, perfkit/, kernels/ and Team 4's fold) go on sys.path first; the vendored file must be Team 6's, byte for
+    byte (LF), at the pinned commit."""
+    for p in (lab / "teams/06-performance", REPO / "teams/04-ke2/handoff/kas_v2_fold"):
+        if str(p) not in sys.path:
+            sys.path.insert(0, str(p))
+    if path.resolve() == (REPO / BENCH).resolve() and sha256_lf(path) != VENDORED_BENCH["sha256_lf"]:
+        raise SystemExit(f"{BENCH} is no longer Team 6's file at {VENDORED_BENCH['commit'][:8]}: its sha256 changed")
+    return load_module(path, "team6_bench_kas_head")
+
+
+def arm_math(name: str, autocast: bool) -> str:
+    """The dtype of an arm's maths, from the autocast flag its own builder returns."""
+    if name in FP32_ARMS:
+        return "fp32 throughout"
+    if autocast:
+        return "bf16 matmuls (autocast), fp32 accumulation"
+    return "bf16 inputs cast by the arm, fp32 accumulation"
 
 
 # ------------------------------------------------------------------ the float64 reference
@@ -205,6 +242,7 @@ def check_arm(bench, name, spec, d, n, cap_value, ref, ce_chunks):
         "softcap": cap_value,
         "autocast_bf16": autocast,
         "class": "fp32" if name in FP32_ARMS else "bf16",
+        "math": arm_math(name, autocast),
         "loss": loss,
         "loss_abs_vs_fp64": loss_abs,
         "loss_rel_vs_fp64": loss_abs / abs(ref_loss),
@@ -218,6 +256,7 @@ def check_arm(bench, name, spec, d, n, cap_value, ref, ce_chunks):
         "bit_equal_deterministic": det_determ["bit_equal"],
         "determinism_detail": {"default_algorithms": det_default, "deterministic_algorithms": det_determ},
     }
+    row["counts_in_table"] = bool(row["tsai_gate_pass"] and row["bit_equal_default"] and row["bit_equal_deterministic"])
     if name in FP32_ARMS:
         row["fp32_class_pass"] = loss_abs <= FP32_GATE["loss_abs"] and worst <= FP32_GATE["grad_rel"]
     if name in getattr(bench, "MTP_ARMS", ()):
@@ -238,7 +277,8 @@ def run(a) -> dict:
     torch.manual_seed(0)
     lab = a.lab.resolve()
     bench_path = (a.bench if a.bench.is_absolute() else lab / a.bench).resolve()
-    bench = load_module(bench_path, "team6_bench_kas_head")
+    bench = load_bench(lab, bench_path)
+    vendored = bench_path == (REPO / BENCH).resolve()
     arms = [x for x in a.arms.split(",") if x] if a.arms else list(bench.ARMS)
     unknown = sorted(set(arms) - set(bench.ARMS))
     if unknown:
@@ -285,7 +325,13 @@ def run(a) -> dict:
         "algorithms) and loss/gradients vs KASHead float64, at TSAI's shape",
         "provenance": {
             "lab_commit": a.lab_commit or CHECK.git_head(lab),
-            "team6_bench_kas_head_py": {"path": BENCH, "commit": a.bench_commit, "sha256_lf": sha256_lf(bench_path)},
+            "team6_bench_kas_head_py": {
+                "used": BENCH if vendored else str(a.bench).replace("\\", "/"),
+                "vendored_copy_of": VENDORED_BENCH if vendored else None,
+                "commit": VENDORED_BENCH["commit"][:8] if vendored else a.bench_commit,
+                "sha256_lf": sha256_lf(bench_path),
+            },
+            "check_team6_arms_py_sha256_lf": sha256_lf(Path(__file__)),
             "team6_kas_v2_py_sha256_lf": t6_sha,
             "team4_pinned_kas_v2_sha256": pin,
             "pin_matches": t6_sha == pin,
@@ -315,6 +361,9 @@ def run(a) -> dict:
         "R1_chunked_reference_equals_one_piece": r1,
         "rows": rows,
         "not_run_here": sorted({f"{r['arm']}: {r['error'].splitlines()[0][:120]}" for r in rows if "error" in r}),
+        "counting_rule": "a row counts for the table only if it is within TSAI's gate and bit-equal twice under both "
+        "default and deterministic algorithms",
+        "count": sorted({f"{r['arm']} d{r['d']}" for r in ran if r["counts_in_table"]}),
         "pass": all(r["tsai_gate_pass"] for r in ran) and all(v["pass"] for v in r1.values()),
         "seconds": round(time.time() - t0, 1),
     }
@@ -339,7 +388,7 @@ def row_line(r) -> str:
         f"{r['arm']:<14}{r['softcap'] or '-'!s:<6}{r['d']:<6}{r['class']:<6}{r['loss_abs_vs_fp64']:<11.2e}"
         f"{r['grad_rel_max']:<11.2e}{r['grad_rel_vs_fp64']['h']:<11.2e}"
         f"{'Y' if r['bit_equal_default'] else 'N':<9}{'Y' if r['bit_equal_deterministic'] else 'N':<9}"
-        f"{'PASS' if r['tsai_gate_pass'] else 'FAIL'}{fp32}"
+        f"{'PASS' if r['tsai_gate_pass'] else 'FAIL'}{fp32}; counts: {'yes' if r['counts_in_table'] else 'no'}"
     )
 
 
@@ -371,26 +420,27 @@ def markdown(rep) -> str:
     out = [
         f"Team 4's referee on Team 6's arms. V 131,072, N {rep['shape']['N']}, parameters: {rep['parameters']}; "
         f"mask: {rep['mask']}. Reference: KASHead in float64. Gate: TSAI's (loss 1e-4, gradients 3e-2 relative). "
-        f"torch {rep['environment']['torch']}, triton {rep['environment']['triton']}; nothing timed here.",
+        f"torch {rep['environment']['torch']}, triton {rep['environment']['triton']}; nothing timed here. "
+        "A row counts only if it passes the gate and is bit-equal twice under both settings.",
         "",
-        "| arm | cap | d | class | loss abs vs fp64 | grad rel max (params and dh) | dh rel | bit-equal twice, default "
-        "| bit-equal twice, deterministic | TSAI gate |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| arm | cap | d | dtype (maths) | loss abs vs fp64 | grad rel max (params and dh) | dh rel "
+        "| bit-equal twice, default | bit-equal twice, deterministic | TSAI gate | counts |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in rep["rows"]:
         if "error" in r:
             out.append(
                 f"| {r['arm']} | {r['softcap'] or '-'} | {r['d']} | | not run here: "
-                f"{r['error'].splitlines()[0][:80]} | | | | | |"
+                f"{r['error'].splitlines()[0][:80]} | | | | | | no |"
             )
             continue
         gate = "PASS" if r["tsai_gate_pass"] else "**FAIL**"
         if "fp32_class_pass" in r:
             gate += " (fp32 class " + ("PASS" if r["fp32_class_pass"] else "FAIL") + ")"
         out.append(
-            f"| {r['arm']} | {r['softcap'] or '-'} | {r['d']} | {r['class']} | {r['loss_abs_vs_fp64']:.1e} "
+            f"| {r['arm']} | {r['softcap'] or '-'} | {r['d']} | {r['math']} | {r['loss_abs_vs_fp64']:.1e} "
             f"| {r['grad_rel_max']:.1e} | {r['grad_rel_vs_fp64']['h']:.1e} | {'Y' if r['bit_equal_default'] else '**N**'} "
-            f"| {'Y' if r['bit_equal_deterministic'] else '**N**'} | {gate} |"
+            f"| {'Y' if r['bit_equal_deterministic'] else '**N**'} | {gate} | {'yes' if r['counts_in_table'] else 'no'} |"
         )
     return "\n".join(out) + "\n"
 
@@ -398,8 +448,10 @@ def markdown(rep) -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--lab", type=Path, default=REPO)
-    ap.add_argument("--bench", type=Path, default=Path(BENCH), help="Team 6's bench_kas_head.py")
-    ap.add_argument("--bench-commit", default=None, help="the commit the bench file comes from, for the record")
+    ap.add_argument(
+        "--bench", type=Path, default=Path(BENCH), help="Team 6's bench_kas_head.py (default: the vendored copy)"
+    )
+    ap.add_argument("--bench-commit", default=None, help="for another --bench: its commit, for the record")
     ap.add_argument("--lab-commit", default=None, help="for a copy without .git")
     ap.add_argument("--arms", default="", help="comma-separated; default every arm Team 6's bench registers")
     ap.add_argument("--widths", default="768,4096")

@@ -62,7 +62,7 @@ python -I teams/04-ke2/handoff/kas_v2_speed/check_determinism.py --table --d 768
 python -I teams/04-ke2/handoff/kas_v2_speed/check_determinism.py --device cuda --table --d 768 --n 8192 --init-scale \
        --candidate triton=teams/06-performance/<path>.py:factory --out report.json                  # Team 6's kernel
 python teams/04-ke2/handoff/kas_v2_speed/check_team6_arms.py --widths 768,4096 --tokens 8192 \
-       --bench teams/06-performance/jobs/bench_kas_head.py --out report.json                  # every arm Team 6 times
+       --out report.json                  # every arm Team 6 times (vendored bench; --bench for Team 6's own file)
 ```
 
 A candidate is `factory(spec) -> (module, loss_fn, "fp32" | "bf16")`; `loss_fn(h, y, keep)` returns the mean
@@ -102,7 +102,9 @@ GPU run; `--n 64` here).
 ## Team 6's timed arms at TSAI's shape (1 Dec)
 
 `check_team6_arms.py` runs every arm that Team 6's `bench_kas_head.py` registers through the referee. It uses Team 6's
-own arm builders, with the same autocast setting as their timed loop. The shape is TSAI's (N 8,192, V 131,072, d 768
+own arm builders, with the same autocast setting as their timed loop. Team 6's file is not on main, so a byte-identical
+copy at `626d078e` sits in `vendor/`, with its sha256 pinned in the script and the tests (TSAI's review of #1139). The
+rows below can therefore be rerun from main; see `vendor/README.md`. The shape is TSAI's (N 8,192, V 131,072, d 768
 and 4096), with the `--init-scale` parameters and no vocabulary dropout, as Team 6's timed loop runs. Two additions make
 the referee run at this shape:
 
@@ -118,21 +120,27 @@ the referee run at this shape:
 Results are in `results/team6_arms_n8192_init.{json,md,log}`: torch 2.14.1, triton 3.8.0, one CUDA GPU. Nothing is
 timed here. A dense arm's weight is a copy of the fold, so only its loss and dL/dh are compared.
 
-| arm | class | loss diff vs fp64, d 768 / 4096 | grad rel vs fp64 (worst tensor), d 768 / 4096 | bit-equal twice: default / deterministic | TSAI's gate |
-|---|---|---|---|---|---|
-| `gather` | fp32 | 4.9e-7 / 2.3e-8 | 1.8e-6 / 2.3e-6 | Y / Y | PASS, and the fp32 class |
-| `gather_cap` (softcap 15) | fp32 | 2.4e-7 / 1.0e-7 | 2.3e-6 / 2.4e-6 | Y / Y | PASS, and the fp32 class |
-| `fold_cached` | bf16 | 3.3e-6 / 2.7e-5 | 1.2e-2 / 1.5e-2 (dL/dh) | Y / Y | PASS |
-| `fold_liger` | bf16 | 3.3e-6 / 2.7e-5 | **4.0e-2 / 3.2e-2 (`beta`)** | Y / Y | **FAIL** |
-| `fold_cce` | bf16 | 3.3e-6 / 2.7e-5 | 1.7e-2 / 1.0e-2 (`beta`) | **N / N** | PASS, not bit-repeatable |
-| `dense_cached` | bf16 | 3.3e-6 / 2.7e-5 | 1.2e-2 / 1.5e-2 (dL/dh only) | Y / Y | PASS |
-| `dense_liger` | bf16 | 3.3e-6 / 2.7e-5 | 6.5e-3 / 8.6e-3 (dL/dh only) | Y / Y | PASS |
-| `dense_cce` | bf16 | 3.3e-6 / 2.7e-5 | 5.0e-3 / 4.6e-3 (dL/dh only) | **N / N** | PASS, not bit-repeatable |
+Each row names its dtype: fp32 throughout; bf16 matmuls under autocast; or bf16 inputs cast by the arm. All three
+accumulate in fp32. **An arm counts only if it is within TSAI's gate and gives the same bits twice under both
+settings**, because production resumes bit-exact (TSAI's review of #1139). The fp32 rows are also held to the
+referee's fp32 class.
+
+| arm | dtype (maths) | loss diff vs fp64, d 768 / 4096 | grad rel vs fp64 (worst tensor), d 768 / 4096 | bit-equal twice: default / deterministic | TSAI's gate | counts |
+|---|---|---|---|---|---|---|
+| `gather` | fp32 throughout | 4.9e-7 / 2.3e-8 | 1.8e-6 / 2.3e-6 | Y / Y | PASS, and the fp32 class | yes |
+| `gather_cap` (softcap 15) | fp32 throughout | 2.4e-7 / 1.0e-7 | 2.3e-6 / 2.4e-6 | Y / Y | PASS, and the fp32 class | yes |
+| `fold_cached` | bf16 matmuls (autocast) | 3.3e-6 / 2.7e-5 | 1.2e-2 / 1.5e-2 (dL/dh) | Y / Y | PASS | **yes** |
+| `fold_liger` | bf16 inputs (cast by the arm) | 3.3e-6 / 2.7e-5 | **4.0e-2 / 3.2e-2 (`beta`)** | Y / Y | **FAIL** | no |
+| `fold_cce` | bf16 inputs (cast by the arm) | 3.3e-6 / 2.7e-5 | 1.7e-2 / 1.0e-2 (`beta`) | **N / N** | PASS | **no**: not bit-repeatable |
+| `dense_cached` | bf16 matmuls (autocast) | 3.3e-6 / 2.7e-5 | 1.2e-2 / 1.5e-2 (dL/dh only) | Y / Y | PASS | yes |
+| `dense_liger` | bf16 inputs (cast by the arm) | 3.3e-6 / 2.7e-5 | 6.5e-3 / 8.6e-3 (dL/dh only) | Y / Y | PASS | yes |
+| `dense_cce` | bf16 inputs (cast by the arm) | 3.3e-6 / 2.7e-5 | 5.0e-3 / 4.6e-3 (dL/dh only) | **N / N** | PASS | **no**: not bit-repeatable |
 
 What the rows say:
 
-1. **`fold_cached` passes, and gives the same bits twice under both settings.** It is the deterministic row to beat on
-   time: 1.33× and 1.37× the dense floor on Team 6's A100.
+1. **`fold_cached` is the only fold arm that counts**: it passes the gate and gives the same bits twice under both
+   settings. It is the deterministic row to beat on time: 1.33× and 1.37× the dense floor on Team 6's A100, where the
+   floor `dense_cached` does the same maths (bf16 matmuls under autocast).
 2. **`fold_liger` misses the gradient gate at both widths, on `beta`**, with `W_out` at 2.0e-2. The cause was tested with
    `check_liger_beta_cause.py`:
    - Team 6's vendored Liger allocates `grad_weight = torch.zeros_like(weight)`, which is bf16 here. Each of its 16 token
@@ -150,7 +158,8 @@ What the rows say:
      - Whether to change Team 6's file, and its timing, are Team 6's.
    - `dense_liger` passes only because a dense arm is checked on dL/dh alone. Its weight gradient is accumulated the
      same way.
-3. **The CCE arms are within the gate, but no two identical runs give the same gradients, under either setting.**
+3. **The CCE arms are within the gate but do not count: no two identical runs give the same gradients, under either
+   setting.**
    torch's deterministic mode flags no op, because the order-dependent sums are inside the Triton kernel. The same holds
    for any kernel with float atomics, TSAI's included. Only the bit-equal test catches it, not the deterministic flag.
 4. The loss difference is the same, to 9 digits, for every bf16 arm at a given width. It comes from rounding h and
@@ -164,7 +173,10 @@ side:
   `3119c8ff…`. It was made by bench `626d078e`.
 - Team 6 timed its own parameter values, and the exactness above uses the init scale. Time does not depend on the
   values.
-- A row with a referee FAIL is marked "no" in the table's last column.
+- Each row names its dtype. × dense divides by `dense_cached`, which runs bf16 matmuls under autocast, so for the fp32
+  rows (`gather`, `gather_cap`) the ratio compares different maths.
+- A row counts ("in table": yes) only if it passes the gate and gives the same bits twice under both settings; a
+  FAIL or a non-repeatable row is "no".
 
 ### For the fused kernel's deterministic backward (computed, not measured)
 
@@ -205,6 +217,7 @@ is not bit-repeatable (`det` N), so as it stands it fails the bit-exact-resume a
 | `../kas_v2_fold/results/fold_exactness_cpu_shared_fold.json` | `check_fold.py` with the M checks, CPU, no `--table` |
 | `../../tests/test_kas_v2_speed.py` | shared fold, chunked fold, kernel numerics, the referee and its negative control |
 | `check_team6_arms.py` | the referee on every arm Team 6's `bench_kas_head.py` registers, at TSAI's shape; chunked float64 reference, softcap |
+| `vendor/bench_kas_head.py`, `vendor/README.md` | Team 6's bench at `626d078e`, byte-identical (sha256 pinned), until Team 6 lands it on main |
 | `results/team6_arms_n8192_init.json`, `.md`, `.log` | N 8,192, d 768 and 4096, `--init-scale`, one CUDA GPU |
 | `make_table.py`, `results/signoff_k1_a100.md` | the sign-off sheet: Team 6's A100 timing beside the referee's rows |
 | `check_liger_beta_cause.py`, `results/liger_beta_cause_d768.json` | the test of why `fold_liger` misses the gate |

@@ -1,12 +1,19 @@
 {
  "what": "Team 4's referee on Team 6's timed KAS v2 head arms: bit-equal twice (default and deterministic algorithms) and loss/gradients vs KASHead float64, at TSAI's shape",
  "provenance": {
-  "lab_commit": "e5f2997b",
+  "lab_commit": "b9419514",
   "team6_bench_kas_head_py": {
-   "path": "teams/06-performance/jobs/bench_kas_head.py",
+   "used": "teams/04-ke2/handoff/kas_v2_speed/vendor/bench_kas_head.py",
+   "vendored_copy_of": {
+    "repo": "vaibh27/era-v5-lab",
+    "commit": "626d078ee8771b99840bde59b9ca95dc7346d2d7",
+    "path": "teams/06-performance/jobs/bench_kas_head.py",
+    "sha256_lf": "01827205789d1863d40860b885fc01a1d299064daff51bdd78e7c6874d6b34d2"
+   },
    "commit": "626d078e",
    "sha256_lf": "01827205789d1863d40860b885fc01a1d299064daff51bdd78e7c6874d6b34d2"
   },
+  "check_team6_arms_py_sha256_lf": "b6b97bec17a29ed386e9dae63cea827290cf93ea5fa870fa9bdc13fa39da1e6c",
   "team6_kas_v2_py_sha256_lf": "6a3b1f6cffbc64eb8fb5fb9926ca747102c9244c4cda814c38f2a7f56e128115",
   "team4_pinned_kas_v2_sha256": "6a3b1f6cffbc64eb8fb5fb9926ca747102c9244c4cda814c38f2a7f56e128115",
   "pin_matches": true,
@@ -77,6 +84,7 @@
    "softcap": null,
    "autocast_bf16": true,
    "class": "fp32",
+   "math": "fp32 throughout",
    "loss": 11.955305099487305,
    "loss_abs_vs_fp64": 4.860900357783748e-07,
    "loss_rel_vs_fp64": 4.065894190882063e-08,
@@ -105,8 +113,9 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
+   "counts_in_table": true,
    "fp32_class_pass": true,
-   "seconds": 8.2
+   "seconds": 6.3
   },
   {
    "arm": "fold_cached",
@@ -114,6 +123,7 @@
    "softcap": null,
    "autocast_bf16": true,
    "class": "bf16",
+   "math": "bf16 matmuls (autocast), fp32 accumulation",
    "loss": 11.955301284790039,
    "loss_abs_vs_fp64": 3.328607229846625e-06,
    "loss_rel_vs_fp64": 2.7842094680854426e-07,
@@ -142,7 +152,8 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
-   "seconds": 2.3
+   "counts_in_table": true,
+   "seconds": 2.2
   },
   {
    "arm": "fold_liger",
@@ -150,6 +161,7 @@
    "softcap": null,
    "autocast_bf16": false,
    "class": "bf16",
+   "math": "bf16 inputs cast by the arm, fp32 accumulation",
    "loss": 11.955301284790039,
    "loss_abs_vs_fp64": 3.328607229846625e-06,
    "loss_rel_vs_fp64": 2.7842094680854426e-07,
@@ -178,7 +190,8 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
-   "seconds": 1.7
+   "counts_in_table": false,
+   "seconds": 1.6
   },
   {
    "arm": "fold_cce",
@@ -186,18 +199,19 @@
    "softcap": null,
    "autocast_bf16": false,
    "class": "bf16",
+   "math": "bf16 inputs cast by the arm, fp32 accumulation",
    "loss": 11.955301284790039,
    "loss_abs_vs_fp64": 3.328607229846625e-06,
    "loss_rel_vs_fp64": 2.7842094680854426e-07,
    "grad_rel_vs_fp64": {
-    "W_out": 0.007217730312418574,
-    "beta": 0.01727338056138099,
+    "W_out": 0.007228415353667656,
+    "beta": 0.01727575742805748,
     "unigram": 4.550515295541598e-06,
     "tok_u": 0.0028550288854277592,
-    "tok_c": 0.001960366751157478,
+    "tok_c": 0.001968753007001841,
     "h": 0.004983794517447842
    },
-   "grad_rel_max": 0.01727338056138099,
+   "grad_rel_max": 0.01727575742805748,
    "grads_compared": "five head parameters and dL/dh",
    "tsai_gate_pass": true,
    "bit_equal_default": false,
@@ -228,7 +242,8 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
-   "seconds": 2.1
+   "counts_in_table": false,
+   "seconds": 2.0
   },
   {
    "arm": "dense_cached",
@@ -236,6 +251,7 @@
    "softcap": null,
    "autocast_bf16": true,
    "class": "bf16",
+   "math": "bf16 matmuls (autocast), fp32 accumulation",
    "loss": 11.955301284790039,
    "loss_abs_vs_fp64": 3.328607229846625e-06,
    "loss_rel_vs_fp64": 2.7842094680854426e-07,
@@ -259,7 +275,8 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
-   "seconds": 2.5
+   "counts_in_table": true,
+   "seconds": 2.2
   },
   {
    "arm": "dense_liger",
@@ -267,6 +284,7 @@
    "softcap": null,
    "autocast_bf16": false,
    "class": "bf16",
+   "math": "bf16 inputs cast by the arm, fp32 accumulation",
    "loss": 11.955301284790039,
    "loss_abs_vs_fp64": 3.328607229846625e-06,
    "loss_rel_vs_fp64": 2.7842094680854426e-07,
@@ -290,7 +308,8 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
-   "seconds": 1.5
+   "counts_in_table": true,
+   "seconds": 1.4
   },
   {
    "arm": "dense_cce",
@@ -298,6 +317,7 @@
    "softcap": null,
    "autocast_bf16": false,
    "class": "bf16",
+   "math": "bf16 inputs cast by the arm, fp32 accumulation",
    "loss": 11.955301284790039,
    "loss_abs_vs_fp64": 3.328607229846625e-06,
    "loss_rel_vs_fp64": 2.7842094680854426e-07,
@@ -329,7 +349,8 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
-   "seconds": 2.2
+   "counts_in_table": false,
+   "seconds": 2.0
   },
   {
    "arm": "gather_cap",
@@ -337,6 +358,7 @@
    "softcap": 15.0,
    "autocast_bf16": true,
    "class": "fp32",
+   "math": "fp32 throughout",
    "loss": 11.954666137695312,
    "loss_abs_vs_fp64": 2.3618644107159525e-07,
    "loss_rel_vs_fp64": 1.975684163969691e-08,
@@ -365,8 +387,9 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
+   "counts_in_table": true,
    "fp32_class_pass": true,
-   "seconds": 5.8
+   "seconds": 5.9
   },
   {
    "arm": "gather",
@@ -374,6 +397,7 @@
    "softcap": null,
    "autocast_bf16": true,
    "class": "fp32",
+   "math": "fp32 throughout",
    "loss": 12.712566375732422,
    "loss_abs_vs_fp64": 2.3205602772691236e-08,
    "loss_rel_vs_fp64": 1.8254066129896299e-09,
@@ -402,8 +426,9 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
+   "counts_in_table": true,
    "fp32_class_pass": true,
-   "seconds": 6.4
+   "seconds": 5.8
   },
   {
    "arm": "fold_cached",
@@ -411,6 +436,7 @@
    "softcap": null,
    "autocast_bf16": true,
    "class": "bf16",
+   "math": "bf16 matmuls (autocast), fp32 accumulation",
    "loss": 12.712539672851562,
    "loss_abs_vs_fp64": 2.672608646214769e-05,
    "loss_rel_vs_fp64": 2.1023360369138618e-06,
@@ -439,7 +465,8 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
-   "seconds": 6.0
+   "counts_in_table": true,
+   "seconds": 5.5
   },
   {
    "arm": "fold_liger",
@@ -447,6 +474,7 @@
    "softcap": null,
    "autocast_bf16": false,
    "class": "bf16",
+   "math": "bf16 inputs cast by the arm, fp32 accumulation",
    "loss": 12.712539672851562,
    "loss_abs_vs_fp64": 2.672608646214769e-05,
    "loss_rel_vs_fp64": 2.1023360369138618e-06,
@@ -475,7 +503,8 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
-   "seconds": 4.6
+   "counts_in_table": false,
+   "seconds": 4.4
   },
   {
    "arm": "fold_cce",
@@ -483,18 +512,19 @@
    "softcap": null,
    "autocast_bf16": false,
    "class": "bf16",
+   "math": "bf16 inputs cast by the arm, fp32 accumulation",
    "loss": 12.712539672851562,
    "loss_abs_vs_fp64": 2.672608646214769e-05,
    "loss_rel_vs_fp64": 2.1023360369138618e-06,
    "grad_rel_vs_fp64": {
-    "W_out": 0.005198612532564457,
-    "beta": 0.010380861198350268,
-    "unigram": 4.193762441260401e-05,
+    "W_out": 0.0052003893594692535,
+    "beta": 0.010381885158488199,
+    "unigram": 4.194140457231436e-05,
     "tok_u": 0.0020311834470626727,
-    "tok_c": 0.0019487150031851233,
+    "tok_c": 0.0019491030694429767,
     "h": 0.00455810388313723
    },
-   "grad_rel_max": 0.010380861198350268,
+   "grad_rel_max": 0.010381885158488199,
    "grads_compared": "five head parameters and dL/dh",
    "tsai_gate_pass": true,
    "bit_equal_default": false,
@@ -525,7 +555,8 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
-   "seconds": 6.4
+   "counts_in_table": false,
+   "seconds": 6.1
   },
   {
    "arm": "dense_cached",
@@ -533,6 +564,7 @@
    "softcap": null,
    "autocast_bf16": true,
    "class": "bf16",
+   "math": "bf16 matmuls (autocast), fp32 accumulation",
    "loss": 12.712539672851562,
    "loss_abs_vs_fp64": 2.672608646214769e-05,
    "loss_rel_vs_fp64": 2.1023360369138618e-06,
@@ -556,7 +588,8 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
-   "seconds": 7.3
+   "counts_in_table": true,
+   "seconds": 7.4
   },
   {
    "arm": "dense_liger",
@@ -564,6 +597,7 @@
    "softcap": null,
    "autocast_bf16": false,
    "class": "bf16",
+   "math": "bf16 inputs cast by the arm, fp32 accumulation",
    "loss": 12.712539672851562,
    "loss_abs_vs_fp64": 2.672608646214769e-05,
    "loss_rel_vs_fp64": 2.1023360369138618e-06,
@@ -587,7 +621,8 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
-   "seconds": 5.8
+   "counts_in_table": true,
+   "seconds": 5.9
   },
   {
    "arm": "dense_cce",
@@ -595,6 +630,7 @@
    "softcap": null,
    "autocast_bf16": false,
    "class": "bf16",
+   "math": "bf16 inputs cast by the arm, fp32 accumulation",
    "loss": 12.712539672851562,
    "loss_abs_vs_fp64": 2.672608646214769e-05,
    "loss_rel_vs_fp64": 2.1023360369138618e-06,
@@ -626,7 +662,8 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
-   "seconds": 8.5
+   "counts_in_table": false,
+   "seconds": 8.6
   },
   {
    "arm": "gather_cap",
@@ -634,6 +671,7 @@
    "softcap": 15.0,
    "autocast_bf16": true,
    "class": "fp32",
+   "math": "fp32 throughout",
    "loss": 12.688608169555664,
    "loss_abs_vs_fp64": 9.987130056288152e-08,
    "loss_rel_vs_fp64": 7.870942188016204e-09,
@@ -662,17 +700,31 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
+   "counts_in_table": true,
    "fp32_class_pass": true,
-   "seconds": 6.4
+   "seconds": 6.6
   }
  ],
  "not_run_here": [],
+ "counting_rule": "a row counts for the table only if it is within TSAI's gate and bit-equal twice under both default and deterministic algorithms",
+ "count": [
+  "dense_cached d4096",
+  "dense_cached d768",
+  "dense_liger d4096",
+  "dense_liger d768",
+  "fold_cached d4096",
+  "fold_cached d768",
+  "gather d4096",
+  "gather d768",
+  "gather_cap d4096",
+  "gather_cap d768"
+ ],
  "pass": false,
- "seconds": 99.8,
+ "seconds": 94.3,
  "log": [
   "d=768 reference float64 (softcap None): loss 11.955304613397 (4.1 s)",
-  "d=768 reference float64 (softcap 15.0): loss 11.954665901509 (4.4 s)",
-  "d=4096 reference float64 (softcap None): loss 12.712566398938 (5.5 s)",
-  "d=4096 reference float64 (softcap 15.0): loss 12.688608069684 (5.8 s)"
+  "d=768 reference float64 (softcap 15.0): loss 11.954665901509 (4.1 s)",
+  "d=4096 reference float64 (softcap None): loss 12.712566398938 (5.1 s)",
+  "d=4096 reference float64 (softcap 15.0): loss 12.688608069684 (5.3 s)"
  ]
 }
