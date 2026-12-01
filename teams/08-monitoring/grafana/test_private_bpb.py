@@ -34,6 +34,22 @@ def test_bpb_panel_layout_and_ids():
     assert by_id[46]["gridPos"]["y"] == by_id[45]["gridPos"]["y"] + by_id[45]["gridPos"]["h"]
 
 
+def test_private_dashboard_no_gridpos_overlaps():
+    """Every pair of panels in private_v1.json must have non-overlapping gridPos within 24 columns."""
+    items = panels()
+    for i, a in enumerate(items):
+        ga = a["gridPos"]
+        assert ga["x"] >= 0 and ga["w"] > 0 and ga["h"] > 0
+        assert ga["x"] + ga["w"] <= 24, f"panel {a['id']} exceeds 24 columns: {ga}"
+        ax0, ay0, ax1, ay1 = ga["x"], ga["y"], ga["x"] + ga["w"], ga["y"] + ga["h"]
+        for b in items[i + 1:]:
+            gb = b["gridPos"]
+            bx0, by0, bx1, by1 = gb["x"], gb["y"], gb["x"] + gb["w"], gb["y"] + gb["h"]
+            assert ax1 <= bx0 or bx1 <= ax0 or ay1 <= by0 or by1 <= ay0, (
+                f"panels {a['id']} and {b['id']} overlap: {ga} vs {gb}"
+            )
+
+
 def _ch_available():
     """Return whether the configured ClickHouse server responds."""
     try:
