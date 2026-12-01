@@ -60,6 +60,8 @@ import source_index as si  # noqa: E402
 
 SET_ID = join.SET_ID
 STAGE_SCHEMA = "g10-ocr2-stage/1"
+STAGING_SCHEMA = "g10-ocr2-staging-check/1"
+FINGERPRINT_VERSIONS = ("v2", "v3")
 STAGES = ("joined", "rendered", "screened", "rechecked", "pack")
 STAGE_DIR = {"joined": "join", "rendered": "rendered", "screened": "screen", "rechecked": "recheck", "pack": "pack"}
 VOLATILE = {"screened": (f"{SET_ID}.record.json",)}  # the record carries run_at
@@ -154,6 +156,7 @@ def load_config(manifest_path, policy_path, out_dir, mode: str) -> dict:
     policy, policy_sha = join.load_policy(policy_path)
     licence = g10.licence_row(SET_ID)
     join.gate(policy, mode, licence["decision"])
+    join.check_manifest_policy(manifest, policy, mode)
     fixture = manifest.get("test_fixture") is True
 
     def at(value):
@@ -182,8 +185,29 @@ def load_config(manifest_path, policy_path, out_dir, mode: str) -> dict:
     if not isinstance(expect, str) or len(expect) != 64:
         raise RunError("screening.set_sha256 is unset in the source manifest: an empty expected hash is never used")
     fingerprints = screening.get("fingerprints_test_only")
+    fp_version = screening.get("fingerprints_version")
     if fingerprints is not None and not fixture:
         raise RunError("screening.fingerprints_test_only is for test fixtures; a real run uses the set next to the tools")
+    if fp_version is not None:
+        if not isinstance(fp_version, str) or fp_version not in FINGERPRINT_VERSIONS:
+            raise RunError(f"screening.fingerprints_version must be one of {FINGERPRINT_VERSIONS}, got {fp_version!r}")
+        if fingerprints is not None:
+            raise RunError("screening cannot set both fingerprints_version and fingerprints_test_only")
+        fp_dir = (tools.parent / "fingerprints" / fp_version).resolve()
+        fp_manifest = fp_dir / "MANIFEST.json"
+        if not fp_manifest.is_file():
+            raise RunError(f"fingerprint set {fp_version!r} is missing at {fp_dir}")
+        try:
+            fp_meta = json.loads(fp_manifest.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise RunError(f"cannot read {fp_manifest}: {exc}") from exc
+        if fp_meta.get("set_sha256") != expect:
+            raise RunError(
+                f"fingerprint set {fp_version!r} has set_sha256 {fp_meta.get('set_sha256')!r}, "
+                f"not screening.set_sha256 {expect!r}")
+        fingerprints_path = str(fp_dir)
+    else:
+        fingerprints_path = str(at(fingerprints)) if fingerprints else None
     if not fixture and expect not in (policy.get("pack") or {}).get("approved_fingerprint_set_sha256", []):
         raise RunError(f"screening.set_sha256 {expect[:12]}... is not an approved fingerprint set in the policy")
     tool_hashes = decontam_run.tool_info(tools)["files"]
@@ -197,13 +221,15 @@ def load_config(manifest_path, policy_path, out_dir, mode: str) -> dict:
         "tools_sha256": tool_hashes, "licence_row_sha256": si.sha256_json(licence),
         "code_sha256": {name: si.sha256_file(g10.TEAM / name) for name in CODE_FILES},
     }
+    if fp_version is not None:
+        tuple_["fingerprints_version"] = fp_version
     config_sha = si.sha256_json(tuple_)
     return {
         "mode": mode, "test_fixture": fixture, "tuple": tuple_, "config_sha256": config_sha,
         "run_id": run_id(mode, tokenizer["sha256"], config_sha), "manifest_path": str(manifest_path), "policy_path": str(policy_path),
         "out_dir": str(out_dir), "index_path": str(out_dir / "index" / "source_index.sqlite"),
         "tokenizer_path": str(tokenizer_path), "tools": str(tools), "expect_sha": expect,
-        "fingerprints": str(at(fingerprints)) if fingerprints else None, "max_sequence_tokens": limit,
+        "fingerprints": fingerprints_path, "fingerprints_version": fp_version, "max_sequence_tokens": limit,
         "manifest_sha256": manifest_sha, "fault": None,
     }
 
@@ -504,6 +530,80 @@ def parse_shards(spec: str, total: int) -> list[int]:
     return ids
 
 
+def check_staging(manifest_path, policy_path, shards: str, out_dir, mode: str = "diagnostic") -> dict:
+    """Verify every pinned source file and requested shard input before starting a run. Writes nothing to out_dir."""
+    started = time.monotonic()
+    cfg = load_config(manifest_path, policy_path, out_dir, mode)
+    manifest, _, base = si.load_manifest(manifest_path)
+    ids = parse_shards(shards, len(manifest["ocr2"]["shards"]))
+
+    def at(value: str) -> Path:
+        p = Path(value)
+        return p if p.is_absolute() else base / p
+
+    checked: dict[Path, tuple[int, str]] = {}
+
+    def verify_file(label: str, path: Path, expect_sha: str, expect_bytes: int | None = None) -> int:
+        resolved = path.resolve()
+        if not resolved.is_file():
+            raise RunError(f"{label}: staged file missing at {path}")
+        if resolved in checked:
+            size, actual = checked[resolved]
+        else:
+            size = resolved.stat().st_size
+            actual = si.sha256_file(resolved)
+            checked[resolved] = (size, actual)
+        if expect_bytes is not None and size != expect_bytes:
+            raise RunError(f"{label}: {path.name} is {size} bytes, manifest pins {expect_bytes}")
+        if actual != expect_sha:
+            raise RunError(f"{label}: {path.name} has sha256 {actual}, manifest pins {expect_sha}")
+        return size
+
+    sources_checked: dict[str, dict] = {}
+    for key, spec in sorted(manifest["sources"].items()):
+        n_files = 0
+        src_bytes = 0
+        if spec["kind"] == "statement_extraction":
+            ext = spec["extraction"]
+            src_bytes += verify_file(f"{key} extraction", at(ext["path"]), ext["sha256"], ext.get("bytes"))
+            n_files += 1
+        else:
+            for f in spec["files"]:
+                src_bytes += verify_file(f"{key}/{f['name']}", at(f["path"]), f["sha256"], f.get("bytes"))
+                n_files += 1
+        for check in spec.get("cross_checks", []):
+            if check.get("kind") == "parquet_column":
+                src_bytes += verify_file(f"{key} cross-check", at(check["path"]), check["sha256"])
+                n_files += 1
+        sources_checked[key] = {"files": n_files, "rows": spec["total_rows"], "bytes": src_bytes,
+                                "protected": spec["protected"], "revision": spec["revision"]}
+
+    inputs_by_id = {entry["shard_id"]: entry for entry in manifest["ocr2"].get("inputs", [])}
+    shards_available: list[int] = []
+    shards_missing: list[int] = []
+    for sid in ids:
+        entry = inputs_by_id.get(sid)
+        if entry is None:
+            shards_missing.append(sid)
+            continue
+        p = at(entry["path"])
+        if not p.is_file():
+            shards_missing.append(sid)
+            continue
+        verify_file(f"shard {sid}", p, entry["sha256"], entry.get("bytes"))
+        shards_available.append(sid)
+
+    return {
+        "schema": STAGING_SCHEMA, "ok": len(shards_missing) == 0, "mode": mode, "run_id": cfg["run_id"],
+        "config_sha256": cfg["config_sha256"], "fingerprints_version": cfg["fingerprints_version"],
+        "fingerprint_set_sha256": cfg["expect_sha"], "sources_checked": sources_checked,
+        "files_checked": len(checked), "total_bytes": sum(sz for sz, _ in checked.values()),
+        "shards_requested": len(ids), "shards_available": len(shards_available), "shards_missing": shards_missing,
+        "all_requested_shards_staged": len(shards_missing) == 0,
+        "elapsed_s": round(time.monotonic() - started, 3),
+    }
+
+
 def run(manifest_path, policy_path, shards: str, workers: int, out_dir, resume: bool = False, mode: str = "diagnostic",
         fault=None) -> dict:
     out = Path(out_dir).resolve()
@@ -579,8 +679,14 @@ def main(argv=None) -> int:
     ap.add_argument("--out-dir", type=Path, required=True, help="private run folder; keep it out of Git")
     ap.add_argument("--resume", action="store_true", help="continue a run folder: verified stages are kept, the rest rerun")
     ap.add_argument("--mode", choices=join.MODES, default="diagnostic")
+    ap.add_argument("--check-staging", action="store_true",
+                    help="verify pinned source files, tokenizer, Team 9 tools and requested shard inputs, then exit")
     args = ap.parse_args(argv)
     try:
+        if args.check_staging:
+            receipt = check_staging(args.manifest, args.policy, args.shards, args.out_dir, args.mode)
+            print(json.dumps(receipt, sort_keys=True))
+            return 0 if receipt["ok"] else 2
         coverage = run(args.manifest, args.policy, args.shards, args.workers, args.out_dir, args.resume, args.mode)
     except join.Refusal as exc:
         print(f"run_ocr2: REFUSED: {exc}", file=sys.stderr)
