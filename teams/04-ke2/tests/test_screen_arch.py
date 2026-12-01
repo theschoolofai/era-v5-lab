@@ -122,3 +122,9 @@ def test_runs_claimed_elsewhere_are_skipped_by_the_default_queue(tmp_path):
 def test_seed_1235_is_claimed_by_the_second_account():
     from arch49m.screen_arch import ELSEWHERE, claimed_elsewhere
     assert claimed_elsewhere(ELSEWHERE) == {(arm, 1235) for arm in ORDER}
+
+
+def test_explicit_queue_marks_children(tmp_path):
+    r = subprocess.run([sys.executable, str(SRC / "arch49m" / "screen_arch.py"), "--dry-run", "--out", str(tmp_path),
+                        "--train-data", "t.jsonl", "--queue", "base:1235"], capture_output=True, text=True)
+    assert "ARCH_SCREEN_EXPLICIT=1" in r.stdout

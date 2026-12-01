@@ -14,6 +14,7 @@ import argparse
 import dataclasses
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -23,6 +24,8 @@ if str(SRC) not in sys.path:
 
 from arch49m.arms import ARMS  # noqa: E402
 from arch49m.install import FOLD_DIR, HARNESS, HEADS, install  # noqa: E402
+
+CLAIMED = 3   # exit code: another session has this arm:seed (arch49m/elsewhere.txt)
 
 
 def sha256(path: Path) -> str:
@@ -51,6 +54,13 @@ def parse(argv):
 def main(argv=None):
     a, rest, out = parse(sys.argv[1:] if argv is None else argv)
     arm = ARMS[a.arm]
+    seed = int(rest[rest.index("--seed") + 1]) if "--seed" in rest else None
+    if os.environ.get("ARCH_SCREEN_EXPLICIT") != "1":
+        from arch49m.screen_arch import claimed_elsewhere
+
+        if (a.arm, seed) in claimed_elsewhere():
+            print(f"{a.arm}:{seed} is claimed by another session (arch49m/elsewhere.txt); not training it", flush=True)
+            return CLAIMED
     # train_week2 refuses an existing --out, so the record is written once the model is built (the trainer has made
     # the directory by then), never before.
     record = {"arm": dataclasses.asdict(arm), "head": a.head, "src_sha256": source_hashes()}

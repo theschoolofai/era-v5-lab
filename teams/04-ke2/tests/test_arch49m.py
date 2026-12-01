@@ -338,3 +338,20 @@ def test_mtp_shares_main_head_and_trains():
     ids, targets = lm_batch()
     make_patched_loss(train_week2.scored_ntp_loss)(m, ids, targets).backward()
     assert m.mtp.merge.weight.grad.abs().sum() > 0 and m.head.W_out.grad.abs().sum() > 0
+
+
+def test_run_arch_skips_a_run_claimed_elsewhere(tmp_path, monkeypatch):
+    """A driver started before elsewhere.txt existed still launches run_arch.py per run, from the pulled code."""
+    import train_week2
+    from arch49m import run_arch
+
+    monkeypatch.delenv("ARCH_SCREEN_EXPLICIT", raising=False)
+    monkeypatch.setattr(train_week2, "main", lambda: pytest.fail("a claimed run must not train"))
+    assert run_arch.main(["--arm", "base", "--", "--seed", "1235", "--out", str(tmp_path / "r")]) == run_arch.CLAIMED
+    monkeypatch.setenv("ARCH_SCREEN_EXPLICIT", "1")
+    monkeypatch.setattr(train_week2, "main", lambda: 0)
+    saved = (train_week2.LanguageModel, train_week2.build_optimizer)
+    try:
+        assert run_arch.main(["--arm", "base", "--", "--seed", "1235", "--out", str(tmp_path / "s")]) == 0
+    finally:
+        train_week2.LanguageModel, train_week2.build_optimizer = saved

@@ -52,7 +52,7 @@ KILL = 0.004
 SEEDS = (1234, 1235)
 ORDER = ["base", "drop00", "drop10", "drop20", "ngram3", "layerattn", "mtp", "ngram2", "ngram4"]
 KEEP = ("base", "drop00", "drop10", "drop20")
-DONE = ("complete", "killed_20M")
+DONE = ("complete", "killed_20M", "claimed_elsewhere")
 
 
 def eval_steps(steps: int) -> list:
@@ -281,6 +281,8 @@ class Screen:
                 if run_dir.exists():          # the trainer wants a fresh --out
                     run_dir.rename(self.out / f"{run_dir.name}.interrupted-{int(time.time())}")
                 env = dict(os.environ)
+                if a.queue:
+                    env["ARCH_SCREEN_EXPLICIT"] = "1"   # run_arch.py: run it even if elsewhere.txt lists it
                 if a.device == "cuda" and gpu:
                     env["CUDA_VISIBLE_DEVICES"] = gpu
                 log = open(self.out / f"{run[0]}-{run[1]}.log", "w", encoding="utf8")  # noqa: SIM115
@@ -305,7 +307,8 @@ class Screen:
                 if proc.poll() is not None:
                     log.close()
                     if r["status"] != "killed_20M":
-                        r["status"] = "complete" if proc.returncode == 0 else "failed"
+                        r["status"] = ("complete" if proc.returncode == 0 else
+                                       "claimed_elsewhere" if proc.returncode == 3 else "failed")
                     r["exit_code"] = proc.returncode
                     r["wall_s"] = round(time.time() - started)
                     free.append(gpu)
@@ -362,7 +365,9 @@ def main(argv=None):
     if a.dry_run:
         runtime = TEAM5 / "configs" / "ke2_arch_runtime_eval_N.yaml"
         for run in next_runs(queue, {}):
-            print(" ".join(str(c) for c in command(run, a, a.out, runtime, steps)).replace(str(RUN_ARCH), "run_arch.py"))
+            prefix = "ARCH_SCREEN_EXPLICIT=1 " if a.queue else ""
+            print(prefix + " ".join(str(c) for c in command(run, a, a.out, runtime, steps))
+                  .replace(str(RUN_ARCH), "run_arch.py"))
         return 0
     return Screen(a, a.out, queue, steps).run()
 
