@@ -358,8 +358,8 @@ labels and doc IDs are committed, never document text. The per-document results 
 
 ## 8. Lab 5 task 0: language truth (in progress)
 
-The same check, extended for Lab 5 task 0 to every Indic pack and validation shard. Work in progress: the purity table
-(tools only) is in 8.1, the validation sets (d2) in 8.2; the readers' labels (#1060, due Tue 1 Dec) and the keep / relabel / drop rule come next.
+The same check, extended for Lab 5 task 0 to every Indic pack and validation shard. The purity table (tools only) is in
+8.1, the validation sets (d2) in 8.2, the readers' labels and the rule in 8.3. bn, te, the rest of ml and or's `both` rows come in a follow-up.
 
 **What changed (v5, `_v5_changes` in the config)**
 
@@ -369,12 +369,12 @@ The same check, extended for Lab 5 task 0 to every Indic pack and validation sha
 - **A second model, GlotLID v4** (`lid2_model`; source, revision, size, sha256 and licence in the config). It votes on
   the same paragraphs the same way and is reported in the `lid2_*` columns; it does not change the verdict.
   Maithili, Bodo, Dogri, Nepali and Konkani show as their own GlotLID rows; the 16 Nov rule (IndicLID's `mai` counts
-  as Hindi) stays for IndicLID's column only (Shankar, 28 Nov).
+  as Hindi) stays for IndicLID's column only (@shankarpandala, 28 Nov).
 - **Per document:** `latin_share` (Latin letters over letters and combining signs, counted as `script_share` is) and
   `part` (Part_1 or Heldout).
-- **#842 (Tanmay):** `marker_vote` names a language only when that language reaches `marker_min_hits` on its own
+- **#842 (@tanmays369):** `marker_vote` names a language only when that language reaches `marker_min_hits` on its own
   hits; the xfail markers in `test_marker_vote_group_total.py` are dropped.
-- **Bengali marker words** from Sourav's list (#1012, `bn_marker_words.txt`). A missing words file is now an error,
+- **Bengali marker words** from @sourav-dhar's list (#1012, `bn_marker_words.txt`). A missing words file is now an error,
   so this change merges after #1012.
 
 **New tools**
@@ -499,3 +499,64 @@ Latin letters, and with 3 more Latin-heavy ones (1 bn, 2 kn) they are the 6 unde
 call another language (Part_1: 49); Latin-heavy 1.29% (Part_1: 1.13%); short 37 (Part_1: 3,281). Train and
 validation show the same picture, with no fault only in one of them. Data A's shards themselves are checked when
 their paths are out; Team 9's sets (#929) after that.
+
+### 8.3 Readers' labels (task 0 c), the rule, and the stop words
+
+**Returns on #1060 by Tue 1 Dec, 9 PM IST** (`reader_tables.py`; the returned files and the sheet keys stay private,
+only IDs, codes and counts are committed). A row is used when its row and doc_id match the key and its language is
+one code; the tools are run again on the excerpt the reader saw, with today's config, and the excerpt's SHA-256 is
+checked against the key.
+
+| Sheet | Reader | Method | Rows used | Random rows in the pack's language (95% CI) |
+|---|---|---|---:|---|
+| hi | @riteshverma | machine-assisted, reader-checked | 100 | 50/50 (92.9–100) |
+| hi | @mittalutkarsh (second reader) | human | 50 (rows 1–50) | 22/22 (85.1–100) |
+| sa | @rjvim | machine-assisted, reader-checked | 100 | 49/50 (89.5–99.6) |
+| kn | @keshavamurali | human | 100 | 50/50 (92.9–100) |
+| ta | @truesrini | human | 100 | 50/50 (92.9–100) |
+| ml | @umeshnmenon | human | 51 (rows 1–51) | 23/24 (79.8–99.3) |
+| or | @nitinranjansharma | human | 50 | 47/47 (92.4–100) |
+
+- **Not reader-checked:** bn and te (sheets not back by the cut-off), mr and gu (no reader). Per the lead
+  (#1060, 1 Dec), these are reported with the tools only (8.1); a sheet that comes later goes in a follow-up PR.
+- **or:** 49 rows use `both` as the language (not one code) and are left out until the reader confirms how to read
+  them (asked on #1060). **ml:** rows 52–100 are still being read.
+- **Two readers, same rows** (`task0_reader_agreement.csv`): on hi rows 1–50, @mittalutkarsh and @riteshverma agree
+  on the language in 50 of 50, on mixed_with in 49, on mostly_english and romanised in 50.
+
+**What the readers show** (`task0_reader_summary.csv`, `task0_confusion.csv`):
+
+- **Purity.** Every human reader puts all, or all but one, of the random rows in the pack's language, at or above the
+  tools' own share (both models say the pack's language on 95–100% of the same rows). The packs are as pure as the
+  tools said, or purer: the tools' misses are mostly labels outside the check: IndicLID's `other:brx_Deva` on 8 of
+  @riteshverma's 90 Hindi rows and `other:sat_Olch` on 6 of the 90 Kannada rows, and GlotLID's Tulu
+  (`other:tcy_Knda`) on 9 Kannada rows.
+- **Flagged rows.** Readers put about 80–90% of the flagged rows in the pack's language anyway (hi, kn, ta, sa); the rest
+  are mostly English or another language. The flags find the odd documents, but most flagged documents are fine.
+- **Tools vs reader** (rows the reader puts in an Indic language): IndicLID names the reader's language on 79–100%
+  of rows, GlotLID on 78–100%, the marker words on 93–100% of the rows where they vote.
+- **Hindi dialects.** @riteshverma names Bhojpuri (3), Rajasthani (2) and Braj (1) where the models say Hindi: out
+  of scope by the 16 Nov rule (dialects count as Hindi).
+
+**The English line** (`task0_english_line.csv`, human sheets only, 350 rows). The flag line of 0.25 Latin letters
+catches nearly every mostly-English document (recall 97%) but only 28% of what it flags is mostly English to a
+reader. The best F1 is at 0.5 (precision 57%, recall 82%). Even there, much of the Latin text is romanised Indic or
+English menus around Indic text, so the tools alone should not relabel these documents as English.
+
+**The rule** (`lang_label_check.py rule`, thresholds in `rule` of the config; `task0_rule_check.csv` checks it on the
+readers' rows):
+
+| Action | When | Readers agree |
+|---|---|---|
+| relabel to X | both models name the same other language X of the check | 4 of 4 |
+| keep_latin_heavy (kept, tagged) | at least 0.5 of the letters are Latin | human readers: 27 of 45 mostly English, 16 in the pack's language |
+| keep | everything else | 284 of 299 (95.0%) in the pack's language |
+
+Nothing is dropped on language alone: on rows the check calls `other_script`, readers put about half in the pack's
+language (36 of 65). On all 345,890 documents (`lang_label_rule_by_pack.csv`; IDs in `lang_label_rule_ids.csv`): 47
+relabelled (40 sa, 6 mr in hi packs and 1 sa in mr; 1 as in bn), 616 kept as Latin-heavy, the rest kept. Every pack
+keeps at least 99.75% of its documents.
+
+**Stop words** (task 0 b). The ta (@truesrini, 64 words) and kn (@keshavamurali, 59 words) reviews are in
+`ta_marker_words.txt` and `kn_marker_words.txt`, wired in as `markers.ta` and `markers.kn`. On the readers' rows the kn and ta marker words name the reader's language on every
+row where they vote (61 kn, 66 ta). te and ml reviews are not back yet.

@@ -20,6 +20,9 @@ Four steps, each writes counts and doc IDs only (never document text):
             say the pack's language, under latin_heavy_share Latin letters). From the run step's work dir.
             -> lang_label_purity.csv, lang_label_both_say_other_ids.csv (the documents both models call another
                language: IDs and both models' labels)
+  rule      Lab 5 task 0: keep, keep_latin_heavy (tagged) or relabel each document, from the tools, with the
+            thresholds of cfg["rule"] (checked against the readers' labels of #1060) -> lang_label_rule_by_pack.csv,
+            lang_label_rule_ids.csv (the relabelled and tagged documents: IDs, action and language)
   report    The tables of all of them as Markdown -> lang_label_tables.md
 
 Setup: the IndicLID environment of ../romanised (README, Part 2), whose Python has fasttext and pyarrow:
@@ -244,6 +247,49 @@ def purity(cfg, out_dir, work_dir):
     return out
 
 
+# ---------------------------------------------------------------- rule (Lab 5 task 0)
+def rule_action(r, lang, cfg):
+    """(action, language) from the tools only; thresholds in cfg["rule"], the readers' evidence in the md.
+    relabel to X: both models name the same other language X of the check (not a label outside it).
+    keep_latin_heavy: kept in the pack but tagged, when at least latin_heavy_share of the letters are Latin; readers
+      (#1060) call only some of these mostly English (the rest is romanised Indic text or English menus), so the
+      tools alone do not move them.
+    keep: the rest. Nothing is dropped on language alone: readers put about half of the other_script rows in the
+      pack's language."""
+    if r["verdict"] not in ("short", "other_script") and r["lid_lang"] == r.get("lid2_lang") \
+            and r["lid_lang"] not in ("", lang) and not r["lid_lang"].startswith("other:"):
+        return "relabel", r["lid_lang"]
+    if float(r["latin_share"] or 0) >= cfg["rule"]["latin_heavy_share"]:
+        return "keep_latin_heavy", lang
+    return "keep", lang
+
+
+def rule(cfg, out_dir, work_dir):
+    by_pack, ids = [], []
+    for pack, lang in cfg["packs"].items():
+        f = work_dir / f"{pack}_lang.csv"
+        if not f.exists():
+            print(f"{pack}: no {f.name} in {work_dir}, skipped", file=sys.stderr)
+            continue
+        c = Counter()
+        for r in read_csv(f):
+            act, new = rule_action(r, lang, cfg)
+            c[(act, new)] += 1
+            if act != "keep":  # relabel and keep_latin_heavy: IDs only
+                ids.append({"pack": pack, "part": r["part"], "doc_id": r["doc_id"], "action": act, "new_lang": new})
+        n = sum(c.values())
+        rel = {k[1]: v for k, v in c.items() if k[0] == "relabel"}
+        by_pack.append({"pack": pack, "lang": lang, "docs": n, "keep": c[("keep", lang)],
+                        "keep_latin_heavy": c[("keep_latin_heavy", lang)], "relabel": sum(rel.values()),
+                        "relabel_to": "; ".join(f"{k}:{v}" for k, v in sorted(rel.items())),
+                        "keep_pct": pct(c[("keep", lang)] + c[("keep_latin_heavy", lang)], n)})
+    if not by_pack:
+        raise SystemExit(f"no <pack>_lang.csv in {work_dir}")
+    write_csv(out_dir / "lang_label_rule_by_pack.csv", by_pack, list(by_pack[0]))
+    write_csv(out_dir / "lang_label_rule_ids.csv", ids, ["pack", "part", "doc_id", "action", "new_lang"])
+    return by_pack
+
+
 # ---------------------------------------------------------------- flag
 WHOLE_PIPELINE = "clean.py all rules (no per-filter counts)"
 
@@ -417,6 +463,8 @@ def main(argv=None):
     sm = sub.add_parser("sample")
     sm.add_argument("--work-dir", type=Path, required=True, help="the run step's work dir")
     sm.add_argument("--size", type=int, default=20)
+    ru = sub.add_parser("rule")
+    ru.add_argument("--work-dir", type=Path, required=True, help="the run step's work dir")
     pu = sub.add_parser("purity")
     pu.add_argument("--work-dir", type=Path, required=True, help="the run step's work dir")
     sub.add_parser("report")
@@ -442,6 +490,8 @@ def main(argv=None):
         sample(cfg, a.out_dir, a.work_dir, a.size)
     elif a.cmd == "purity":
         purity(cfg, a.out_dir, a.work_dir)
+    elif a.cmd == "rule":
+        rule(cfg, a.out_dir, a.work_dir)
     else:
         report(cfg, a.out_dir)
 

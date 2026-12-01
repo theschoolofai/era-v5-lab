@@ -241,5 +241,59 @@ class HeldoutTest(unittest.TestCase):
         self.assertEqual((s[-1]["docs"], s[-1]["both_say_pack"], s[-1]["clean_pct"]), (2, 1, "50.00"))
 
 
+class RuleTest(unittest.TestCase):
+    CFG = {"rule": {"latin_heavy_share": 0.5}}
+
+    def act(self, **kw):
+        r = {"verdict": "agree", "lid_lang": "hi", "lid2_lang": "hi", "latin_share": "0.1"}
+        r.update(kw)
+        return llc.rule_action(r, "hi", self.CFG)
+
+    def test_actions(self):
+        self.assertEqual(self.act(), ("keep", "hi"))
+        self.assertEqual(self.act(lid_lang="sa", lid2_lang="sa", verdict="uncertain"), ("relabel", "sa"))
+        self.assertEqual(self.act(lid_lang="sa", lid2_lang="hi"), ("keep", "hi"))  # the models split
+        self.assertEqual(self.act(lid_lang="other:doi_Deva", lid2_lang="other:doi_Deva"), ("keep", "hi"))
+        self.assertEqual(self.act(verdict="short", lid_lang="", lid2_lang=""), ("keep", "hi"))
+        self.assertEqual(self.act(latin_share="0.5"), ("keep_latin_heavy", "hi"))
+        self.assertEqual(self.act(verdict="other_script", lid_lang="", lid2_lang="", latin_share="0.2"),
+                         ("keep", "hi"))  # never dropped on language alone
+
+
+class ReaderTablesTest(unittest.TestCase):
+    def setUp(self):
+        import reader_tables as rt
+        self.rt = rt
+        self.key = {"1": {"doc_id": "a1"}, "2": {"doc_id": "b2"}}
+
+    def test_clean_rows(self):
+        c = lambda r: self.rt.clean(r, self.key, {"hi", "sa", "en", "other", "cant_tell"})  # noqa: E731
+        row, why = c({"row": "1.0", "doc_id": "a1", "language": "HI", "mixed_with": "no, en ,hi",
+                      "mostly_english": "No", "romanised": "-"})
+        self.assertIsNone(why)
+        self.assertEqual((row["row"], row["language"], row["mixed_with"], row["mostly_english"], row["romanised"]),
+                         (1, "hi", "en", "no", ""))
+        self.assertEqual(c({"row": "1", "doc_id": "b2", "language": "hi"})[1], "row and doc_id do not match the key")
+        self.assertEqual(c({"row": "2", "doc_id": "b2", "language": "both"})[1], "language not one code")
+        self.assertEqual(c({"row": "2", "doc_id": "b2", "language": ""})[1], "language empty")
+
+    def test_wilson(self):
+        lo, hi = self.rt.wilson(50, 50)
+        self.assertEqual(hi, "100.0")
+        self.assertTrue(90 < float(lo) < 95)
+        self.assertEqual(self.rt.wilson(0, 0), ("", ""))
+
+    def test_agreement_and_english_line(self):
+        base = {"lang": "hi", "method": "human", "sample": "random", "mixed_with": "", "romanised": "no"}
+        labels = [dict(base, reader="a", row=1, language="hi", mostly_english="no", ex_latin_share="0.1"),
+                  dict(base, reader="a", row=2, language="en", mostly_english="yes", ex_latin_share="0.7"),
+                  dict(base, reader="b", row=1, language="hi", mostly_english="no", ex_latin_share="0.1"),
+                  dict(base, reader="b", row=2, language="hi", mostly_english="no", ex_latin_share="0.7")]
+        agr = self.rt.agreement(labels)
+        self.assertEqual((agr[0]["rows_in_common"], agr[0]["language_agree"]), (2, 1))
+        rows, best = self.rt.english_line(labels, lines=(0.5,))
+        self.assertEqual((rows[0]["true_pos"], rows[0]["false_pos"], rows[0]["false_neg"]), (1, 1, 0))
+
+
 if __name__ == "__main__":
     unittest.main()
