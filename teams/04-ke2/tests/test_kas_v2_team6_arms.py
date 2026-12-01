@@ -152,3 +152,15 @@ def test_mtp_loss_gate_is_per_head_and_the_sum_is_information(arms):
     g = arms.loss_gate(sum(heads), sum(ref), None, ref, mtp=True)  # a bench that does not record each head's loss
     assert not g["loss_gate_pass"] and g["loss_gate"].startswith("per head: not available")
     assert arms.loss_gate(3.0 + 5e-5, 3.0)["loss_gate_pass"] and not arms.loss_gate(3.0 + 2e-4, 3.0)["loss_gate_pass"]
+
+
+def test_rows_off_the_pinned_kas_v2_do_not_count(arms):
+    """TSAI's review of #1163: a row run on another kas_v2.py keeps its values but does not count until rerun."""
+    rows = [{"arm": "kas_stream", "counts_in_table": True}, {"arm": "x", "counts_in_table": False}]
+    arms.apply_pin(rows, True)
+    assert rows[0]["counts_in_table"] and "not_counted_because" not in rows[0]
+    arms.apply_pin(rows, False)
+    assert not rows[0]["counts_in_table"] and rows[0]["not_counted_because"].endswith("rerun at the pin")
+    assert "not_counted_because" not in rows[1]  # a row that did not count keeps its own reason
+    assert arms.counts_text(rows[0]) == "no (not at the pinned kas_v2.py)"
+    assert any("init scales" in x for x in arms.NOT_COVERED) and any("nothing timed" in x for x in arms.NOT_COVERED)

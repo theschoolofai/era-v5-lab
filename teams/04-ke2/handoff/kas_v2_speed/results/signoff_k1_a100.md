@@ -1,5 +1,5 @@
 Timing: Team 6, `results/kas_head/a100.json`, bench commit `626d078e`, NVIDIA A100-SXM4-80GB, torch 2.14.1+cu130, triton 3.8.0; N 8192, median of 20, 2 runs (JSON sha256 `3119c8ffd96e`).
-Exactness: Team 4, `check_team6_arms.py`, lab `b9419514`, torch 2.14.1+cu130, triton 3.8.0; N 8192, parameters: KASHead init scales (the referee's --init-scale); reference KASHead float64 (JSON sha256 `03be5403897a`). Gate: TSAI's, loss 1e-4, gradients 3e-2 relative (the five head parameters and dL/dh).
+Exactness: Team 4, `check_team6_arms.py`, lab `dc1b3829`, torch 2.14.1+cu130, triton 3.8.0; N 8192, parameters: KASHead init scales (the referee's --init-scale); reference KASHead float64 (JSON sha256 `db51a5cfdbd1`). Gate: TSAI's, loss 1e-4, gradients 3e-2 relative (the five head parameters and dL/dh).
 
 | impl | d | dtype (maths) | ms fwd+bwd, run 1 / 2 | x dense | peak GiB | loss diff vs fp64 | grad rel vs fp64 | bit-equal twice: default / deterministic | gate | in table |
 |---|---|---|---|---|---|---|---|---|---|---|

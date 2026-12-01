@@ -8,7 +8,7 @@
    "commit": "80d038ce",
    "sha256_lf": "01827205789d1863d40860b885fc01a1d299064daff51bdd78e7c6874d6b34d2"
   },
-  "check_team6_arms_py_sha256_lf": "4034fabde5efff5197a3cae85d18f648ade81c7768085524f401fa379ab23538",
+  "check_team6_arms_py_sha256_lf": "4b0af3b5aaa5d43450201629687cee7d0bb3220cfe22c68459cf7b7ffb3689c7",
   "team6_kas_v2_py_sha256_lf": "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7",
   "team4_pinned_kas_v2_sha256": "6a3b1f6cffbc64eb8fb5fb9926ca747102c9244c4cda814c38f2a7f56e128115",
   "pin_matches": false,
@@ -100,8 +100,9 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
-   "counts_in_table": true,
-   "seconds": 7.2
+   "counts_in_table": false,
+   "seconds": 7.0,
+   "not_counted_because": "Team 6's kas_v2.py is not the pinned file: rerun at the pin"
   },
   {
    "arm": "kas_stream",
@@ -141,20 +142,25 @@
      "nondeterministic_ops_torch_flagged": []
     }
    },
-   "counts_in_table": true,
-   "seconds": 4.9
+   "counts_in_table": false,
+   "seconds": 4.8,
+   "not_counted_because": "Team 6's kas_v2.py is not the pinned file: rerun at the pin"
   }
  ],
  "not_run_here": [],
- "counting_rule": "a row counts for the table only if it is within TSAI's gate and bit-equal twice under both default and deterministic algorithms",
- "count": [
-  "kas_stream d4096",
-  "kas_stream d768"
+ "counting_rule": "a row counts for the table only if it is within TSAI's gate, bit-equal twice under both default and deterministic algorithms, and run on the pinned kas_v2.py (TSAI's review of #1163)",
+ "not_covered": [
+  "parameters at KASHead's init scales only (--init-scale), not trained values",
+  "no token mask: vocabulary dropout off, as Team 6's timed loop; check_fold.py covers the mask paths",
+  "one shape: N 8,192 tokens, V 131,072 (p1536), d 768 and 4096",
+  "one GPU class per report: the CUDA device it ran on",
+  "nothing timed: ms and peak memory are Team 6's measurements"
  ],
+ "count": [],
  "pass": true,
- "seconds": 23.3,
+ "seconds": 23.2,
  "log": [
-  "d=768 reference float64 (softcap 15.0): loss 11.954665901509 (4.3 s)",
-  "d=4096 reference float64 (softcap 15.0): loss 12.688608069684 (5.1 s)"
+  "d=768 reference float64 (softcap 15.0): loss 11.954665901509 (4.4 s)",
+  "d=4096 reference float64 (softcap 15.0): loss 12.688608069684 (5.3 s)"
  ]
 }

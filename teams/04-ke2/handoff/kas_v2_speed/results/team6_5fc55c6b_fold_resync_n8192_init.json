@@ -8,7 +8,7 @@
    "commit": "5fc55c6b",
    "sha256_lf": "9ccc0e0eaa08534d703570aaecf4c8eab64674f43c931a9cc9e46c5434840034"
   },
-  "check_team6_arms_py_sha256_lf": "4034fabde5efff5197a3cae85d18f648ade81c7768085524f401fa379ab23538",
+  "check_team6_arms_py_sha256_lf": "4b0af3b5aaa5d43450201629687cee7d0bb3220cfe22c68459cf7b7ffb3689c7",
   "team6_kas_v2_py_sha256_lf": "6a3b1f6cffbc64eb8fb5fb9926ca747102c9244c4cda814c38f2a7f56e128115",
   "team4_pinned_kas_v2_sha256": "6a3b1f6cffbc64eb8fb5fb9926ca747102c9244c4cda814c38f2a7f56e128115",
   "pin_matches": true,
@@ -102,7 +102,7 @@
    },
    "counts_in_table": true,
    "fp32_class_pass": true,
-   "seconds": 5.7
+   "seconds": 5.5
   },
   {
    "arm": "fold_mtp3_shared",
@@ -156,7 +156,7 @@
    "heads": 4,
    "loss_is": "the sum of the main head's and the MTP heads' mean CEs, as Team 6's MTP arms; gated per head (loss_gate), the sum is information only",
    "fold_builds_per_forward": 1.0,
-   "seconds": 18.9
+   "seconds": 19.5
   },
   {
    "arm": "fold_cached",
@@ -197,7 +197,7 @@
     }
    },
    "counts_in_table": true,
-   "seconds": 2.1
+   "seconds": 2.2
   },
   {
    "arm": "fold_chunked",
@@ -239,7 +239,7 @@
    },
    "counts_in_table": true,
    "fp32_class_pass": true,
-   "seconds": 13.1
+   "seconds": 12.6
   },
   {
    "arm": "fold_mtp3_shared",
@@ -293,7 +293,7 @@
    "heads": 4,
    "loss_is": "the sum of the main head's and the MTP heads' mean CEs, as Team 6's MTP arms; gated per head (loss_gate), the sum is information only",
    "fold_builds_per_forward": 1.0,
-   "seconds": 48.6
+   "seconds": 51.2
   },
   {
    "arm": "fold_cached",
@@ -334,11 +334,18 @@
     }
    },
    "counts_in_table": true,
-   "seconds": 5.4
+   "seconds": 6.1
   }
  ],
  "not_run_here": [],
- "counting_rule": "a row counts for the table only if it is within TSAI's gate and bit-equal twice under both default and deterministic algorithms",
+ "counting_rule": "a row counts for the table only if it is within TSAI's gate, bit-equal twice under both default and deterministic algorithms, and run on the pinned kas_v2.py (TSAI's review of #1163)",
+ "not_covered": [
+  "parameters at KASHead's init scales only (--init-scale), not trained values",
+  "no token mask: vocabulary dropout off, as Team 6's timed loop; check_fold.py covers the mask paths",
+  "one shape: N 8,192 tokens, V 131,072 (p1536), d 768 and 4096",
+  "one GPU class per report: the CUDA device it ran on",
+  "nothing timed: ms and peak memory are Team 6's measurements"
+ ],
  "count": [
   "fold_cached d4096",
   "fold_cached d768",
@@ -348,11 +355,11 @@
   "fold_mtp3_shared d768"
  ],
  "pass": true,
- "seconds": 104.8,
+ "seconds": 109.0,
  "log": [
-  "d=768 reference float64 (softcap None): loss 11.955304613397 (4.0 s)",
+  "d=768 reference float64 (softcap None): loss 11.955304613397 (4.1 s)",
   "d=768 MTP reference float64 (softcap None): loss 47.843672288671",
-  "d=4096 reference float64 (softcap None): loss 12.712566398938 (5.0 s)",
+  "d=4096 reference float64 (softcap None): loss 12.712566398938 (5.3 s)",
   "d=4096 MTP reference float64 (softcap None): loss 50.779032079720"
  ]
 }

@@ -15,7 +15,8 @@ setting as the timed loop, through Team 4's referee (`check_determinism.py`, #11
                       inputs cast by the arm; all accumulate in fp32. Ratios to dense_cached (bf16 under autocast)
                       compare different maths for the fp32 rows
   counts              an arm counts for the table only if it is within the gate AND gives the same bits twice under
-                      both settings (production resumes bit-exact; TSAI's review of #1139)
+                      both settings (production resumes bit-exact; TSAI's review of #1139) AND ran on the pinned
+                      kas_v2.py (TSAI's review of #1163); the report lists what the rows do not cover
   ms, peak memory     not measured here: Team 6's runner
 
 The arm builders come from Team 6's bench_kas_head.py. It is not on main yet, so a byte-identical copy of it at
@@ -364,6 +365,7 @@ def run(a) -> dict:
     ran = [r for r in rows if "error" not in r]
     pin = CHECK.PINNED_TEAM6_SHA256
     t6_sha = sha256_lf(lab / "teams/06-performance/models/kas_v2.py")
+    apply_pin(ran, t6_sha == pin)
     rep = {
         "what": "Team 4's referee on Team 6's timed KAS v2 head arms: bit-equal twice (default and deterministic "
         "algorithms) and loss/gradients vs KASHead float64, at TSAI's shape",
@@ -413,14 +415,36 @@ def run(a) -> dict:
         "R1_chunked_reference_equals_one_piece": r1,
         "rows": rows,
         "not_run_here": sorted({f"{r['arm']}: {r['error'].splitlines()[0][:120]}" for r in rows if "error" in r}),
-        "counting_rule": "a row counts for the table only if it is within TSAI's gate and bit-equal twice under both "
-        "default and deterministic algorithms",
+        "counting_rule": "a row counts for the table only if it is within TSAI's gate, bit-equal twice under both "
+        "default and deterministic algorithms, and run on the pinned kas_v2.py (TSAI's review of #1163)",
+        "not_covered": NOT_COVERED,
         "count": sorted({f"{r['arm']} d{r['d']}" for r in ran if r["counts_in_table"]}),
         "pass": all(r["tsai_gate_pass"] for r in ran) and all(v["pass"] for v in r1.values()),
         "seconds": round(time.time() - t0, 1),
     }
     rep["log"] = log
     return rep
+
+
+NOT_COVERED = [  # what these rows do not show (TSAI's review of #1163)
+    "parameters at KASHead's init scales only (--init-scale), not trained values",
+    "no token mask: vocabulary dropout off, as Team 6's timed loop; check_fold.py covers the mask paths",
+    "one shape: N 8,192 tokens, V 131,072 (p1536), d 768 and 4096",
+    "one GPU class per report: the CUDA device it ran on",
+    "nothing timed: ms and peak memory are Team 6's measurements",
+]
+
+
+def apply_pin(rows: list[dict], pin_matches: bool) -> list[dict]:
+    """A row counts only on the pinned kas_v2.py: the float64 reference and the arm both use Team 6's KASHead from the
+    tree under test, so a different kas_v2.py is a different head. Such rows keep their values but do not count until
+    rerun at the pin (TSAI's review of #1163)."""
+    if not pin_matches:
+        for r in rows:
+            if r.get("counts_in_table"):
+                r["counts_in_table"] = False
+                r["not_counted_because"] = "Team 6's kas_v2.py is not the pinned file: rerun at the pin"
+    return rows
 
 
 def _triton_version():
@@ -441,6 +465,12 @@ def loss_text(r) -> str:
     return f"per head <= {r['loss_gate_value']:.1e}; sum {r['loss_sum_abs_vs_fp64_info']:.1e} (info)"
 
 
+def counts_text(r) -> str:
+    if r.get("counts_in_table"):
+        return "yes"
+    return "no (not at the pinned kas_v2.py)" if r.get("not_counted_because") else "no"
+
+
 def row_line(r) -> str:
     if "error" in r:
         return f"{r['arm']:<22}{r['softcap'] or '-'!s:<6}{r['d']:<6}not run here: {r['error'].splitlines()[0][:90]}"
@@ -449,7 +479,7 @@ def row_line(r) -> str:
         f"{r['arm']:<22}{r['softcap'] or '-'!s:<6}{r['d']:<6}{r['class']:<6}{loss_text(r):<40}"
         f"{r['grad_rel_max']:<11.2e}{r['grad_rel_vs_fp64']['h']:<11.2e}"
         f"{'Y' if r['bit_equal_default'] else 'N':<9}{'Y' if r['bit_equal_deterministic'] else 'N':<9}"
-        f"{'PASS' if r['tsai_gate_pass'] else 'FAIL'}{fp32}; counts: {'yes' if r['counts_in_table'] else 'no'}"
+        f"{'PASS' if r['tsai_gate_pass'] else 'FAIL'}{fp32}; counts: {counts_text(r)}"
     )
 
 
@@ -469,7 +499,10 @@ def summary_lines(rep) -> list[str]:
             f"gradients {v['grad_rel_max']:.1e} {'PASS' if v['pass'] else 'FAIL'}"
         )
     if not rep["provenance"]["pin_matches"]:
-        lines.append("note: Team 6's kas_v2.py is not the file Team 4's checks pin (the keep argument, #1123)")
+        lines.append(
+            "note: Team 6's kas_v2.py is not the file Team 4's checks pin, so no row counts until it is rerun at the pin"
+        )
+    lines.append("not covered: " + "; ".join(rep.get("not_covered", NOT_COVERED)))
     lines.append(
         f"OVERALL {'PASS' if rep['pass'] else 'FAIL'} for the arms that ran ({rep['seconds']} s)"
         + (f"; not run here: {len(rep['not_run_here'])}" if rep["not_run_here"] else "")
@@ -483,7 +516,8 @@ def markdown(rep) -> str:
         f"mask: {rep['mask']}. Reference: KASHead in float64. Gate: TSAI's (loss 1e-4, gradients 3e-2 relative; "
         "MTP arms: each head's loss within 1e-4, the sum as information only). "
         f"torch {rep['environment']['torch']}, triton {rep['environment']['triton']}; nothing timed here. "
-        "A row counts only if it passes the gate and is bit-equal twice under both settings.",
+        "A row counts only if it passes the gate, is bit-equal twice under both settings and ran on the pinned "
+        "kas_v2.py. Not covered: " + "; ".join(rep.get("not_covered", NOT_COVERED)) + ".",
         "",
         "| arm | cap | d | dtype (maths) | loss abs vs fp64 | grad rel max (params and dh) | dh rel "
         "| bit-equal twice, default | bit-equal twice, deterministic | TSAI gate | counts |",
@@ -502,7 +536,7 @@ def markdown(rep) -> str:
         out.append(
             f"| {r['arm']} | {r['softcap'] or '-'} | {r['d']} | {r['math']} | {loss_text(r)} "
             f"| {r['grad_rel_max']:.1e} | {r['grad_rel_vs_fp64']['h']:.1e} | {'Y' if r['bit_equal_default'] else '**N**'} "
-            f"| {'Y' if r['bit_equal_deterministic'] else '**N**'} | {gate} | {'yes' if r['counts_in_table'] else 'no'} |"
+            f"| {'Y' if r['bit_equal_deterministic'] else '**N**'} | {gate} | {counts_text(r)} |"
         )
     return "\n".join(out) + "\n"
 

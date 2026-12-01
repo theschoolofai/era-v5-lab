@@ -125,9 +125,13 @@ Results are in `results/team6_arms_n8192_init.{json,md,log}`: torch 2.14.1, trit
 timed here. A dense arm's weight is a copy of the fold, so only its loss and dL/dh are compared.
 
 Each row names its dtype: fp32 throughout; bf16 matmuls under autocast; or bf16 inputs cast by the arm. All three
-accumulate in fp32. **An arm counts only if it is within TSAI's gate and gives the same bits twice under both
-settings**, because production resumes bit-exact (TSAI's review of #1139). The fp32 rows are also held to the
-referee's fp32 class.
+accumulate in fp32. **An arm counts only if it is within TSAI's gate, gives the same bits twice under both
+settings, and ran on the pinned `kas_v2.py`**:
+- Same bits twice, because production resumes bit-exact (TSAI's review of #1139).
+- The pinned `kas_v2.py`, because the arm and the float64 reference both use Team 6's `KASHead` from the tree under
+  test (TSAI's review of #1163).
+
+The fp32 rows are also held to the referee's fp32 class.
 
 | arm | dtype (maths) | loss diff vs fp64, d 768 / 4096 | grad rel vs fp64 (worst tensor), d 768 / 4096 | bit-equal twice: default / deterministic | TSAI's gate | counts |
 |---|---|---|---|---|---|---|
@@ -179,8 +183,8 @@ side:
   values.
 - Each row names its dtype. × dense divides by `dense_cached`, which runs bf16 matmuls under autocast, so for the fp32
   rows (`gather`, `gather_cap`) the ratio compares different maths.
-- A row counts ("in table": yes) only if it passes the gate and gives the same bits twice under both settings; a
-  FAIL or a non-repeatable row is "no".
+- A row counts ("in table": yes) only if it passes the gate, gives the same bits twice under both settings, and
+  ran on the pinned `kas_v2.py`. A FAIL, a non-repeatable row or a row off the pin is "no".
 
 ### Team 6's new arms, 1 Dec evening: `kas_v10`, MTP, the fold resync, `kas_stream`
 
@@ -194,7 +198,7 @@ The commits:
   `fold_mtp3_shared` through `shared_fold()`. Their copy of `kas_fold.py` matches ours apart from its attribution
   header.
 - `jssunil/era-v5-lab@80d038ce` (tip PR vaibh27/era-v5-lab#115): `kas_stream`. Its `kas_v2.py` is `4d1ad1ef…`, from before the `keep`
-  argument; the maths is the same.
+  argument, not the pinned `6a3b1f6c…`. So its rows do not count until they are rerun at the pin.
 
 Reports: `results/team6_{2939fa28_kas_v10,5fc55c6b_fold_resync,80d038ce_kas_stream}_n8192_init.{json,md,log}`. Same
 shape and parameters as above (N 8,192, `--init-scale`), one CUDA GPU; nothing is timed here.
@@ -208,7 +212,7 @@ shape and parameters as above (N 8,192, `--init-scale`), one CUDA GPU; nothing i
 | `fold_mtp3_perhead` (`2939fa28`) | bf16 matmuls (autocast) | per head ≤ 8.5e-6 / 4.0e-5; sum 1.4e-6 / 5.9e-5 | 1.2e-2 / 1.5e-2 | 4 | Y / Y | PASS | yes |
 | `dense_mtp3` (`2939fa28`) | bf16 matmuls (autocast) | per head ≤ 8.5e-6 / 4.0e-5; sum 1.4e-6 / 5.9e-5 | dL/dh only: 1.2e-2 / 1.5e-2 | – | Y / Y | PASS | yes |
 | `fold_chunked` (`5fc55c6b`) | fp32 throughout | 4.9e-7 / 2.3e-8 | 2.6e-6 / 6.4e-6 | – | Y / Y | PASS, and the fp32 class | yes |
-| `kas_stream` (`80d038ce`), softcap 15 | bf16 inputs cast by the arm (bf16 GEMMs) | 3.6e-6 / 2.7e-5 | 2.3e-2 (`beta`) / 5.2e-3 | – | Y / Y | PASS | yes |
+| `kas_stream` (`80d038ce`), softcap 15 | bf16 inputs cast by the arm (bf16 GEMMs) | 3.6e-6 / 2.7e-5 | 2.3e-2 (`beta`) / 5.2e-3 | – | Y / Y | PASS | **no**: not at the pinned `kas_v2.py`; rerun pending |
 
 What the rows say:
 1. **`kas_v10` passes and counts** at both widths: within TSAI's gate, the same bits twice under both settings, and
@@ -223,9 +227,20 @@ What the rows say:
 3. **`fold_mtp3_shared` gives the same values** through Team 4's `shared_fold()` (`5fc55c6b`) as through vaibh27/era-v5-lab#113's own
    fold-once (`2939fa28`). So the resync changes nothing.
 4. **`fold_chunked` is exact to fp32**, as `chunked_fold_ce` is on the referee's CPU rows above.
-5. **`kas_stream` passes.** Its closest margin is `beta` at d 768, 2.3e-2 against 3e-2. `beta`'s gradient sums over
-   all 1,033,989 bytes, so it is the most sensitive tensor, as with Liger. This is an observation; no cause is
-   claimed.
+5. **`kas_stream` passes the gate but does not count yet.** Its tree's `kas_v2.py` is `4d1ad1ef…`, not the pinned
+   `6a3b1f6c…` (TSAI's review of #1163). It counts once vaibh27/era-v5-lab#115 is rebased onto the pinned file and the referee is rerun.
+   - Its closest margin is `beta` at d 768: 2.3e-2 against 3e-2.
+   - `beta`'s gradient sums over all 1,033,989 bytes, so it is the most sensitive tensor, as with Liger. This is an
+     observation; no cause is claimed.
+
+### What these rows do not cover
+
+Every report lists these under `not_covered` (TSAI's review of #1163):
+- **Parameters:** KASHead's init scales only (`--init-scale`), not trained values.
+- **No token mask:** vocabulary dropout is off, as in Team 6's timed loop. `check_fold.py` covers the mask paths.
+- **One shape:** N 8,192 tokens, V 131,072 (p1536), d 768 and 4096.
+- **One GPU class per report:** the CUDA device it ran on.
+- **Nothing timed:** ms and peak memory are Team 6's measurements.
 
 ### For the fused kernel's deterministic backward (computed, not measured)
 

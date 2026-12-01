@@ -1,9 +1,9 @@
-d=768 reference float64 (softcap None): loss 11.955304613397 (4.0 s)
-d=768 reference float64 (softcap 15.0): loss 11.954665901509 (4.1 s)
+d=768 reference float64 (softcap None): loss 11.955304613397 (4.3 s)
+d=768 reference float64 (softcap 15.0): loss 11.954665901509 (4.3 s)
 d=768 MTP reference float64 (softcap 15.0): loss 47.841075077772
 d=768 MTP reference float64 (softcap None): loss 47.843672288671
-d=4096 reference float64 (softcap None): loss 12.712566398938 (4.9 s)
-d=4096 reference float64 (softcap 15.0): loss 12.688608069684 (5.3 s)
+d=4096 reference float64 (softcap None): loss 12.712566398938 (5.4 s)
+d=4096 reference float64 (softcap 15.0): loss 12.688608069684 (5.6 s)
 d=4096 MTP reference float64 (softcap 15.0): loss 50.684331696296
 d=4096 MTP reference float64 (softcap None): loss 50.779032079720
 Team 6's arms through Team 4's referee: V 131072, N 8192, d [768, 4096], parameters: KASHead init scales (the referee's --init-scale), torch 2.14.1+cu130, triton 3.8.0
@@ -27,4 +27,5 @@ R1 d768_capNone: chunked vs one-piece float64 reference at N 256: loss 1.8e-15, 
 R1 d768_cap15.0: chunked vs one-piece float64 reference at N 256: loss 1.8e-15, gradients 3.1e-15 PASS
 R1 d4096_capNone: chunked vs one-piece float64 reference at N 256: loss 1.8e-15, gradients 2.7e-15 PASS
 R1 d4096_cap15.0: chunked vs one-piece float64 reference at N 256: loss 0.0e+00, gradients 2.7e-15 PASS
-OVERALL PASS for the arms that ran (265.2 s)
+not covered: parameters at KASHead's init scales only (--init-scale), not trained values; no token mask: vocabulary dropout off, as Team 6's timed loop; check_fold.py covers the mask paths; one shape: N 8,192 tokens, V 131,072 (p1536), d 768 and 4096; one GPU class per report: the CUDA device it ran on; nothing timed: ms and peak memory are Team 6's measurements
+OVERALL PASS for the arms that ran (285.4 s)

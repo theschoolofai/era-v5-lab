@@ -8,7 +8,7 @@
    "commit": "2939fa28",
    "sha256_lf": "48da13a8bd8b810d82092e3631714902cbfae8229daa9a9c8f786860438559a4"
   },
-  "check_team6_arms_py_sha256_lf": "4034fabde5efff5197a3cae85d18f648ade81c7768085524f401fa379ab23538",
+  "check_team6_arms_py_sha256_lf": "4b0af3b5aaa5d43450201629687cee7d0bb3220cfe22c68459cf7b7ffb3689c7",
   "team6_kas_v2_py_sha256_lf": "6a3b1f6cffbc64eb8fb5fb9926ca747102c9244c4cda814c38f2a7f56e128115",
   "team4_pinned_kas_v2_sha256": "6a3b1f6cffbc64eb8fb5fb9926ca747102c9244c4cda814c38f2a7f56e128115",
   "pin_matches": true,
@@ -113,7 +113,7 @@
     }
    },
    "counts_in_table": true,
-   "seconds": 2.9
+   "seconds": 5.1
   },
   {
    "arm": "kas_v10_mtp3_shared",
@@ -167,7 +167,7 @@
    "heads": 4,
    "loss_is": "the sum of the main head's and the MTP heads' mean CEs, as Team 6's MTP arms; gated per head (loss_gate), the sum is information only",
    "fold_builds_per_forward": 1.0,
-   "seconds": 16.7
+   "seconds": 17.7
   },
   {
    "arm": "kas_v10_mtp3_perhead",
@@ -221,7 +221,7 @@
    "heads": 4,
    "loss_is": "the sum of the main head's and the MTP heads' mean CEs, as Team 6's MTP arms; gated per head (loss_gate), the sum is information only",
    "fold_builds_per_forward": 4.0,
-   "seconds": 2.7
+   "seconds": 3.0
   },
   {
    "arm": "fold_mtp3_shared",
@@ -275,7 +275,7 @@
    "heads": 4,
    "loss_is": "the sum of the main head's and the MTP heads' mean CEs, as Team 6's MTP arms; gated per head (loss_gate), the sum is information only",
    "fold_builds_per_forward": 1.0,
-   "seconds": 19.0
+   "seconds": 19.6
   },
   {
    "arm": "fold_mtp3_perhead",
@@ -329,7 +329,7 @@
    "heads": 4,
    "loss_is": "the sum of the main head's and the MTP heads' mean CEs, as Team 6's MTP arms; gated per head (loss_gate), the sum is information only",
    "fold_builds_per_forward": 4.0,
-   "seconds": 6.5
+   "seconds": 6.7
   },
   {
    "arm": "dense_mtp3",
@@ -377,7 +377,7 @@
    "counts_in_table": true,
    "heads": 4,
    "loss_is": "the sum of the main head's and the MTP heads' mean CEs, as Team 6's MTP arms; gated per head (loss_gate), the sum is information only",
-   "seconds": 6.4
+   "seconds": 6.6
   },
   {
    "arm": "fold_cached",
@@ -459,7 +459,7 @@
     }
    },
    "counts_in_table": true,
-   "seconds": 2.0
+   "seconds": 2.5
   },
   {
    "arm": "kas_v10_mtp3_shared",
@@ -513,7 +513,7 @@
    "heads": 4,
    "loss_is": "the sum of the main head's and the MTP heads' mean CEs, as Team 6's MTP arms; gated per head (loss_gate), the sum is information only",
    "fold_builds_per_forward": 1.0,
-   "seconds": 24.1
+   "seconds": 26.4
   },
   {
    "arm": "kas_v10_mtp3_perhead",
@@ -567,7 +567,7 @@
    "heads": 4,
    "loss_is": "the sum of the main head's and the MTP heads' mean CEs, as Team 6's MTP arms; gated per head (loss_gate), the sum is information only",
    "fold_builds_per_forward": 4.0,
-   "seconds": 5.5
+   "seconds": 6.6
   },
   {
    "arm": "fold_mtp3_shared",
@@ -621,7 +621,7 @@
    "heads": 4,
    "loss_is": "the sum of the main head's and the MTP heads' mean CEs, as Team 6's MTP arms; gated per head (loss_gate), the sum is information only",
    "fold_builds_per_forward": 1.0,
-   "seconds": 49.1
+   "seconds": 52.9
   },
   {
    "arm": "fold_mtp3_perhead",
@@ -675,7 +675,7 @@
    "heads": 4,
    "loss_is": "the sum of the main head's and the MTP heads' mean CEs, as Team 6's MTP arms; gated per head (loss_gate), the sum is information only",
    "fold_builds_per_forward": 4.0,
-   "seconds": 52.5
+   "seconds": 54.8
   },
   {
    "arm": "dense_mtp3",
@@ -723,7 +723,7 @@
    "counts_in_table": true,
    "heads": 4,
    "loss_is": "the sum of the main head's and the MTP heads' mean CEs, as Team 6's MTP arms; gated per head (loss_gate), the sum is information only",
-   "seconds": 49.8
+   "seconds": 53.5
   },
   {
    "arm": "fold_cached",
@@ -764,11 +764,18 @@
     }
    },
    "counts_in_table": true,
-   "seconds": 5.6
+   "seconds": 5.8
   }
  ],
  "not_run_here": [],
- "counting_rule": "a row counts for the table only if it is within TSAI's gate and bit-equal twice under both default and deterministic algorithms",
+ "counting_rule": "a row counts for the table only if it is within TSAI's gate, bit-equal twice under both default and deterministic algorithms, and run on the pinned kas_v2.py (TSAI's review of #1163)",
+ "not_covered": [
+  "parameters at KASHead's init scales only (--init-scale), not trained values",
+  "no token mask: vocabulary dropout off, as Team 6's timed loop; check_fold.py covers the mask paths",
+  "one shape: N 8,192 tokens, V 131,072 (p1536), d 768 and 4096",
+  "one GPU class per report: the CUDA device it ran on",
+  "nothing timed: ms and peak memory are Team 6's measurements"
+ ],
  "count": [
   "dense_mtp3 d4096",
   "dense_mtp3 d768",
@@ -786,14 +793,14 @@
   "kas_v10_mtp3_shared d768"
  ],
  "pass": true,
- "seconds": 265.2,
+ "seconds": 285.4,
  "log": [
-  "d=768 reference float64 (softcap None): loss 11.955304613397 (4.0 s)",
-  "d=768 reference float64 (softcap 15.0): loss 11.954665901509 (4.1 s)",
+  "d=768 reference float64 (softcap None): loss 11.955304613397 (4.3 s)",
+  "d=768 reference float64 (softcap 15.0): loss 11.954665901509 (4.3 s)",
   "d=768 MTP reference float64 (softcap 15.0): loss 47.841075077772",
   "d=768 MTP reference float64 (softcap None): loss 47.843672288671",
-  "d=4096 reference float64 (softcap None): loss 12.712566398938 (4.9 s)",
-  "d=4096 reference float64 (softcap 15.0): loss 12.688608069684 (5.3 s)",
+  "d=4096 reference float64 (softcap None): loss 12.712566398938 (5.4 s)",
+  "d=4096 reference float64 (softcap 15.0): loss 12.688608069684 (5.6 s)",
   "d=4096 MTP reference float64 (softcap 15.0): loss 50.684331696296",
   "d=4096 MTP reference float64 (softcap None): loss 50.779032079720"
  ]
