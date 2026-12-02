@@ -1,0 +1,35 @@
+d=768 reference float64 (softcap None): loss 11.955304613397 (4.3 s)
+d=768 reference float64 (softcap 15.0): loss 11.954665901509 (4.2 s)
+d=768 MTP reference float64 (softcap 15.0): loss 47.841075077772
+d=768 MTP reference float64 (softcap None): loss 47.843672288671
+d=4096 reference float64 (softcap None): loss 12.712566398938 (5.0 s)
+d=4096 reference float64 (softcap 15.0): loss 12.688608069684 (5.2 s)
+d=4096 MTP reference float64 (softcap 15.0): loss 50.684331696296
+d=4096 MTP reference float64 (softcap None): loss 50.779032079720
+Team 6's arms through Team 4's referee: V 131072, N 8192, d [768, 4096], parameters: KASHead init scales (the referee's --init-scale), torch 2.14.1+cu130, triton 3.8.0
+arm                   cap   d     class loss abs vs fp64 (MTP: per head)        grad rel   dh rel     bit-eq   bit-eq   TSAI gate
+                                                                                (max)                 default  determ.  
+kas_v10               15.0  768   bf16  2.1e-05                                 8.97e-03   8.97e-03   Y        Y        PASS; counts: yes
+kas_v10_mtp3_shared   15.0  768   bf16  per head <= 2.2e-05; sum 3.0e-06 (info) 7.13e-03   6.68e-03   Y        Y        PASS; counts: yes
+kas_v10_mtp3_perhead  15.0  768   bf16  per head <= 2.1e-05; sum 3.0e-06 (info) 8.97e-03   8.97e-03   Y        Y        PASS; counts: yes
+kas_stream            15.0  768   bf16  3.6e-06                                 2.28e-02   5.44e-03   Y        Y        PASS; counts: yes
+fold_chunked          -     768   fp32  4.9e-07                                 2.57e-06   2.57e-06   Y        Y        PASS fp32-class PASS; counts: yes
+fold_mtp3_shared      -     768   bf16  per head <= 8.5e-06; sum 1.4e-06 (info) 1.19e-02   1.19e-02   Y        Y        PASS; counts: yes
+fold_mtp3_perhead     -     768   bf16  per head <= 8.5e-06; sum 1.4e-06 (info) 1.19e-02   1.19e-02   Y        Y        PASS; counts: yes
+dense_mtp3            -     768   bf16  per head <= 8.5e-06; sum 1.4e-06 (info) 1.19e-02   1.19e-02   Y        Y        PASS; counts: yes
+fold_cached           -     768   bf16  3.3e-06                                 1.19e-02   1.19e-02   Y        Y        PASS; counts: yes
+kas_v10               15.0  4096  bf16  4.9e-05                                 7.02e-03   7.02e-03   Y        Y        PASS; counts: yes
+kas_v10_mtp3_shared   15.0  4096  bf16  per head <= 5.9e-05; sum 1.3e-04 (info) 9.22e-03   8.75e-03   Y        Y        PASS; counts: yes
+kas_v10_mtp3_perhead  15.0  4096  bf16  per head <= 5.9e-05; sum 1.3e-04 (info) 7.08e-03   7.02e-03   Y        Y        PASS; counts: yes
+kas_stream            15.0  4096  bf16  2.7e-05                                 5.20e-03   5.20e-03   Y        Y        PASS; counts: yes
+fold_chunked          -     4096  fp32  2.3e-08                                 6.41e-06   6.41e-06   Y        Y        PASS fp32-class PASS; counts: yes
+fold_mtp3_shared      -     4096  bf16  per head <= 4.0e-05; sum 5.9e-05 (info) 1.52e-02   1.45e-02   Y        Y        PASS; counts: yes
+fold_mtp3_perhead     -     4096  bf16  per head <= 4.0e-05; sum 5.9e-05 (info) 1.52e-02   1.45e-02   Y        Y        PASS; counts: yes
+dense_mtp3            -     4096  bf16  per head <= 4.0e-05; sum 5.9e-05 (info) 1.52e-02   1.45e-02   Y        Y        PASS; counts: yes
+fold_cached           -     4096  bf16  2.7e-05                                 1.45e-02   1.45e-02   Y        Y        PASS; counts: yes
+R1 d768_capNone: chunked vs one-piece float64 reference at N 256: loss 1.8e-15, gradients 2.9e-15 PASS
+R1 d768_cap15.0: chunked vs one-piece float64 reference at N 256: loss 1.8e-15, gradients 3.1e-15 PASS
+R1 d4096_capNone: chunked vs one-piece float64 reference at N 256: loss 1.8e-15, gradients 2.7e-15 PASS
+R1 d4096_cap15.0: chunked vs one-piece float64 reference at N 256: loss 0.0e+00, gradients 2.7e-15 PASS
+not covered: parameters at KASHead's init scales only (--init-scale), not trained values; no token mask: vocabulary dropout off, as Team 6's timed loop; check_fold.py covers the mask paths; one shape: N 8,192 tokens, V 131,072 (p1536), d 768 and 4096; one GPU class per report: the CUDA device it ran on; nothing timed: ms and peak memory are Team 6's measurements
+OVERALL PASS for the arms that ran (382.6 s)

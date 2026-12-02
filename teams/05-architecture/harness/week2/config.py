@@ -176,6 +176,10 @@ def load_runtime(arm_path, runtime_path=None):
             "attn_gate_init",
             "head_mode",
             "kas_prior",
+            "kas_tok_dropout",
+            "ngram_memory",
+            "cross_layer",
+            "mtp_mode",
             "qk_norm",
             "track_attn_scores",
         ],
@@ -295,6 +299,10 @@ def load_runtime(arm_path, runtime_path=None):
         "attn_gate_init",
             "head_mode",
             "kas_prior",
+            "kas_tok_dropout",
+            "ngram_memory",
+            "cross_layer",
+            "mtp_mode",
             "qk_norm",
             "track_attn_scores",
     ]:
@@ -497,6 +505,28 @@ def validate(c):
         errors.append("kas_prior requires kas_v2 and a mapping")
     if m.get("head_mode") == "kas_v2" and m.get("ke_max_pos") != 32:
         errors.append("kas_v2 requires ke_max_pos 32")
+    if "kas_tok_dropout" in m:
+        if m.get("head_mode") != "kas_v2":
+            errors.append("kas_tok_dropout requires head_mode kas_v2")
+        elif not number(m["kas_tok_dropout"]) or not 0 <= m["kas_tok_dropout"] < 1:
+            errors.append("kas_tok_dropout must be a finite number in [0, 1)")
+    g = m.get("ngram_memory")
+    if g is not None:
+        if not isinstance(g, dict) or set(g) != {"n", "buckets", "dim"}:
+            errors.append("ngram_memory needs exactly the keys n, buckets and dim")
+        elif not (positive(g["n"]) and 2 <= g["n"] <= 4 and positive(g["buckets"]) and positive(g["dim"])):
+            errors.append("ngram_memory: n must be 2, 3 or 4; buckets and dim positive integers")
+    if m.get("cross_layer") not in (None, "dwa"):
+        errors.append("cross_layer must be absent or dwa (depth-weighted mix of earlier layers' outputs)")
+    # Team 4 design task 4: mtp_mode picks the MTP scorer; shared_block reuses the output head (model.py SharedMTPBlock).
+    mode = m.get("mtp_mode")
+    if mode is not None:
+        if mode not in ("linear", "shared_block"):
+            errors.append("mtp_mode must be linear or shared_block")
+        elif m.get("mtp") is not True:
+            errors.append("mtp_mode set while mtp is off")
+        elif mode == "shared_block" and not (number(m.get("mtp_weight")) and m["mtp_weight"] > 0):
+            errors.append("mtp_mode shared_block needs mtp_weight > 0: the block shares the head, so it cannot be frozen")
     if m.get("embedding") not in KE2_EMBEDDING_NAMES:
         errors.append(
             "Arm embedding must be ke2, or the older name ke1: "

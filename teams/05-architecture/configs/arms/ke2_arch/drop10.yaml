@@ -1,0 +1,6 @@
+# Vocabulary dropout 0.10 (the baseline runs 0.05).
+inherit: base.yaml
+intended:
+  arm: ke2-arch-drop10
+model:
+  kas_tok_dropout: 0.1
