@@ -340,7 +340,7 @@
       "total_limit_bytes": 167772160
     },
     "test_command": "python -m pytest teams/01-data-a/onboarding/tests -q",
-    "test_log": "../tests.txt",
+    "test_log": "https://github.com/patilvijay23/era-v5-lab/blob/db43d5ba2fb64142e644be9ec600794688b22787/teams/01-data-a/onboarding/results/tests.txt",
     "test_log_sha256": "16b685685a34ffa32c4fd7f287a5c80e2f7acd47a1aa0301e76f01f6db151206",
     "test_result": "375 passed, zero skipped",
     "training_admission": "BLOCKED"
@@ -5192,6 +5192,1484 @@
     "synthetic_candidate_parts": 1,
     "training_admission": "BLOCKED"
   },
+  "final_delivery_disposition": {
+    "accepted_scope": [
+      "Candidate onboarding software and explicit cleaning proposals outside the original 38 packs.",
+      "Historical 35-source/167-pack coverage exactly as recorded, including missing metadata and blocked pilots.",
+      "Seven additional eligible inventory rows with proposed metadata/mappings and explicit execution blockers.",
+      "Verified 124-row current-candidate markup cache replay and historical 168-row seven-pack sample evidence.",
+      "Complete-message Nemotron pilot: 24/24 retained, author fields preserved where available, DA-C8-002 excluded for this exact source.",
+      "Immutable reviewer snapshots, per-finding fix evidence and unresolved CHANGES_NEEDED dispositions."
+    ],
+    "accepted_sources": 0,
+    "candidate_sha256": "7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883",
+    "decision_authority": "Task owner instruction to finalize dispositions and accepted delivery scope; not TSAI acceptance or replacement reviewer votes",
+    "decision_date": "2026-12-02",
+    "excluded_completion_claims": [
+      "Full-source conversion or complete onboarding of every inventory source.",
+      "Production cleaner, registry, pack-table adoption or training admission.",
+      "Gold/harm completion or new work scheduled for this deadline.",
+      "Complete secret detection or phone/address/privacy coverage.",
+      "TSAI acceptance or automatic upgrades of historical reviewer votes."
+    ],
+    "execution_revision": "ec5ec74689dc06d547e10f88f32e3aeb29908c50",
+    "large_document_failure": "CHANGES_NEEDED: experimental markup job-abort/performance findings are unresolved; affected routes are diagnostic proposals, not adopted routes.",
+    "merge_recommendation": "Merge as a bounded candidate-software/evidence delivery with these explicit exclusions; merge itself and TSAI assessment remain separate actions.",
+    "metadata_and_access_gaps": "Retain four incomplete historical metadata rows, eleven blocked historical pack pilots and additional source-specific blockers; no fabricated completion.",
+    "overall_production_adoption_disposition": "CHANGES_NEEDED; withheld for all new candidate sources",
+    "pack_dispositions": [
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-awk",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-batchfile",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-cmake",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-dockerfile",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-makefile",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-powershell",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-shell",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-tcsh",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-html",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-markdown",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-restructuredtext",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-tex",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-rmarkdown",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-literate-agda",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-literate-coffeescript",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-literate-haskell",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-opc-fineweb-code-corpus",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "ACCEPT_BOUNDED_EVIDENCE_WITH_LIMITATIONS",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-jupyter-jupyter-structured-clean-dedup",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept historical bounded sample and proposal evidence only. Latest candidate has not replayed the complete 168-row collection. Licence issues, privacy/secret-rule limitations and dedup remain open."
+      },
+      {
+        "author_delivery_disposition": "ACCEPT_BOUNDED_EVIDENCE_WITH_LIMITATIONS",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoder2data-extras-issues-kaggle-kaggle",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept historical bounded sample and proposal evidence only. Latest candidate has not replayed the complete 168-row collection. Licence issues, privacy/secret-rule limitations and dedup remain open."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-python",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-julia",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-r",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "ACCEPT_BOUNDED_EVIDENCE_WITH_LIMITATIONS",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-github-issues",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept historical bounded sample and proposal evidence only. Latest candidate has not replayed the complete 168-row collection. Licence issues, privacy/secret-rule limitations and dedup remain open."
+      },
+      {
+        "author_delivery_disposition": "ACCEPT_BOUNDED_EVIDENCE_WITH_LIMITATIONS",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoder2data-extras-issues-kaggle-issues",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept historical bounded sample and proposal evidence only. Latest candidate has not replayed the complete 168-row collection. Licence issues, privacy/secret-rule limitations and dedup remain open."
+      },
+      {
+        "author_delivery_disposition": "ACCEPT_BOUNDED_EVIDENCE_WITH_LIMITATIONS",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-issues-kaggle-notebooks-issues",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept historical bounded sample and proposal evidence only. Latest candidate has not replayed the complete 168-row collection. Licence issues, privacy/secret-rule limitations and dedup remain open."
+      },
+      {
+        "author_delivery_disposition": "ACCEPT_BOUNDED_EVIDENCE_WITH_LIMITATIONS",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-the-stack-github-issues",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept historical bounded sample and proposal evidence only. Latest candidate has not replayed the complete 168-row collection. Licence issues, privacy/secret-rule limitations and dedup remain open."
+      },
+      {
+        "author_delivery_disposition": "ACCEPT_BOUNDED_EVIDENCE_WITH_LIMITATIONS",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-nemotron-sft-math-v4",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept complete-trajectory adapter, source-specific layout-rule fix and 24/24 cached pilot as candidate evidence. Source terms/attribution and production adoption remain unresolved."
+      }
+    ],
+    "production_ready": false,
+    "review_status": "All three requested reviews received and preserved. Their reviewed subject is historical; author fixes/dispositions are separate.",
+    "submission_disposition": "ACCEPT_BOUNDED_EVIDENCE_DELIVERY",
+    "training_admission": "BLOCKED",
+    "validation": "431 onboarding tests and final guard pass at ec5ec746; no code changes in this disposition update."
+  },
+  "fresh_review_reconciliation": {
+    "accepted_sources": 0,
+    "automatic_vote_upgrades": false,
+    "current_candidate_sha256": "7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883",
+    "decision_type": "Author follow-up to immutable reviewer findings; not replacement reviewer votes",
+    "execution_parent_commit": "8e609892e90e8a6143b89fbba41b6ab2819a9e33",
+    "fixed_findings": {
+      "A2": {
+        "change": "Preserve Make $(NAME), Batch %NAME%, PowerShell $env:NAME, Jinja {{NAME}} and Julia $(name) placeholders; strict placeholder syntax excludes embedded defaults/literals.",
+        "status": "FIXED_FOR_REPRODUCED_CASES"
+      },
+      "A3": {
+        "change": "Recognize RUN, COMMAND, then/do/exec/env/time, command substitution, plink/pscp/mosh; unsupported forms remain CHANGES_NEEDED.",
+        "status": "PARTIALLY_FIXED"
+      },
+      "A4": {
+        "change": "Credential masking no longer depends on a literal host; templated hosts, literal defaults and lowercase dollar-prefixed passwords are regression-tested.",
+        "status": "FIXED_FOR_REPRODUCED_CASES"
+      },
+      "B1": {
+        "change": "Dollar math restricted to TeX/Markdown/RMarkdown; inline spans cannot cross lines or swallow tested currency/environment-variable prose.",
+        "status": "FIXED_FOR_REPRODUCED_CASES"
+      },
+      "B4": {
+        "change": "Only retina image names are protected; md/py/rs contact addresses are masked on both routes, including inherited email-only filename gaps.",
+        "status": "FIXED_FOR_REPRODUCED_CASES"
+      },
+      "N1": {
+        "change": "Serialize tool calls and retain linked tool outputs in order; source-wide prevalence is not claimed.",
+        "status": "FIXED_IN_ADAPTER_AND_REPLAY"
+      },
+      "N2": {
+        "change": "Keep all user instructions and follow-up questions; collapse only an initial user turn exactly equal to problem.",
+        "status": "FIXED_IN_ADAPTER_AND_REGRESSION"
+      },
+      "N3": {
+        "change": "Exact-source reasoning profile excludes DA-C8-002; 24/24 retained after full trajectory rendering.",
+        "status": "PREVIOUSLY_FIXED_AND_REPLAYED"
+      }
+    },
+    "gold_harm_status": "NOT_PERFORMED; no work scheduled for this deadline",
+    "historical_review_ledger_sha256": "ed571cc85f52c9f2868d873bdb653c842dda82ed2a18d5e49b940102294cd994",
+    "historical_vote_counts": {
+      "aneesha": {
+        "BLOCKED": 1,
+        "CHANGES_NEEDED": 19,
+        "PROCEED_TO_INTEGRATION_CANDIDATE": 7
+      },
+      "tejas": {
+        "CHANGES_NEEDED": 3,
+        "PROCEED_TO_INTEGRATION_CANDIDATE": 24
+      },
+      "tejas_authored_packs": 10
+    },
+    "historical_votes_unchanged": true,
+    "implementation_sha256": {
+      "adapters.py": "c5e764519c0e4aeb914a87a0fbb16c4ff1e36b8c8019a172449d24f3897a7cf2",
+      "candidate_privacy.py": "225a78bd5a7abed5653b29435ad17cccdac32ecb842b2554b19be5f61d90c131",
+      "tests/test_candidate_privacy.py": "88843c2788f96ad42b5c5c3bcf38d7311c8db124a37ab5bde3b0ef8df3756c07",
+      "tests/test_messages_adapter.py": "a9ed258fa261e7518f04826ffc1f23cca54543b1c0872430780733bebc3a0276"
+    },
+    "nemotron_complete_message_replay": {
+      "assets": [
+        {
+          "all_content_checks_passed": true,
+          "asset_path": "data/train-00002-of-00012.parquet",
+          "cleaned_manifest_sha256": "3f217653807f8807fbe605c379c3929f4fc3eeac06d284cf1ec8202922558d02",
+          "cleaning": {
+            "actions": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "alert_trace": [],
+            "approved": false,
+            "execution_mode": "candidate profile with explicit reference-rule adapters",
+            "gold_harm_status": "NOT_TESTABLE",
+            "notes": "Nemotron-SFT-Math-v4 reasoning candidate: shared math rules including F1, except DA-C8-002. Structured model reasoning is not web extraction; long arithmetic expressions are preserved. Source-specific candidate only.",
+            "privacy_reference": null,
+            "profile": "nemotron-sft-math-v4-v1",
+            "retained_alerts": {},
+            "rule_actions": {
+              "B2-BLANK-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "B2-NFC-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-A3-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-A8-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-B2-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-B4-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-B5-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-C5-006": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-C7-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-C8-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-C9-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-C9-003": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-D3-005": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "f1_rule.py": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              }
+            },
+            "rule_ids": [
+              "B2-NFC-001",
+              "B2-BLANK-001",
+              "DA-A3-001",
+              "DA-B2-001",
+              "DA-B4-001",
+              "DA-B5-001",
+              "DA-D3-005",
+              "DA-C5-006",
+              "DA-A8-001",
+              "DA-C9-003",
+              "DA-C9-001",
+              "DA-C7-001",
+              "DA-C8-001",
+              "f1_rule.py"
+            ],
+            "second_pass_changes": 0,
+            "timing_note": "Second pass is diagnostic only; output is written from first pass."
+          },
+          "content_preservation": {
+            "assistant_text_fields": 16,
+            "follow_up_user_turns": 0,
+            "tool_call_groups": 0,
+            "tool_outputs": 0,
+            "tool_using_rows": 0,
+            "user_turns": 8
+          },
+          "converted_manifest_sha256": "657a5a33a25a19d2e110b753432d72e0e709cde835c2e58e827dddb6e4f0cd29",
+          "input_rows": 8,
+          "retained_rows": 8
+        },
+        {
+          "all_content_checks_passed": true,
+          "asset_path": "data/train-00004-of-00012.parquet",
+          "cleaned_manifest_sha256": "2f64d435cd144dc84cdb75489a0f78fc19825b67ab72c16b6f5dc067f227467d",
+          "cleaning": {
+            "actions": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "alert_trace": [],
+            "approved": false,
+            "execution_mode": "candidate profile with explicit reference-rule adapters",
+            "gold_harm_status": "NOT_TESTABLE",
+            "notes": "Nemotron-SFT-Math-v4 reasoning candidate: shared math rules including F1, except DA-C8-002. Structured model reasoning is not web extraction; long arithmetic expressions are preserved. Source-specific candidate only.",
+            "privacy_reference": null,
+            "profile": "nemotron-sft-math-v4-v1",
+            "retained_alerts": {},
+            "rule_actions": {
+              "B2-BLANK-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "B2-NFC-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-A3-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-A8-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-B2-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-B4-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-B5-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-C5-006": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-C7-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-C8-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-C9-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-C9-003": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-D3-005": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "f1_rule.py": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              }
+            },
+            "rule_ids": [
+              "B2-NFC-001",
+              "B2-BLANK-001",
+              "DA-A3-001",
+              "DA-B2-001",
+              "DA-B4-001",
+              "DA-B5-001",
+              "DA-D3-005",
+              "DA-C5-006",
+              "DA-A8-001",
+              "DA-C9-003",
+              "DA-C9-001",
+              "DA-C7-001",
+              "DA-C8-001",
+              "f1_rule.py"
+            ],
+            "second_pass_changes": 0,
+            "timing_note": "Second pass is diagnostic only; output is written from first pass."
+          },
+          "content_preservation": {
+            "assistant_text_fields": 16,
+            "follow_up_user_turns": 0,
+            "tool_call_groups": 0,
+            "tool_outputs": 0,
+            "tool_using_rows": 0,
+            "user_turns": 8
+          },
+          "converted_manifest_sha256": "84fc2fe3bb11feb36ec225fd4433f0fd61a6bfd32f7c6e377f1be98bdd7c38bb",
+          "input_rows": 8,
+          "retained_rows": 8
+        },
+        {
+          "all_content_checks_passed": true,
+          "asset_path": "data/train-00009-of-00012.parquet",
+          "cleaned_manifest_sha256": "a6277cecf18020dd3bcb1347611774cdb38e9f9c4474d04e2b3598e6c1c40e39",
+          "cleaning": {
+            "actions": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "alert_trace": [],
+            "approved": false,
+            "execution_mode": "candidate profile with explicit reference-rule adapters",
+            "gold_harm_status": "NOT_TESTABLE",
+            "notes": "Nemotron-SFT-Math-v4 reasoning candidate: shared math rules including F1, except DA-C8-002. Structured model reasoning is not web extraction; long arithmetic expressions are preserved. Source-specific candidate only.",
+            "privacy_reference": null,
+            "profile": "nemotron-sft-math-v4-v1",
+            "retained_alerts": {},
+            "rule_actions": {
+              "B2-BLANK-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "B2-NFC-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-A3-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-A8-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-B2-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-B4-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-B5-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-C5-006": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-C7-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-C8-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-C9-001": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-C9-003": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "DA-D3-005": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              },
+              "f1_rule.py": {
+                "drop": 0,
+                "fix": 0,
+                "keep": 8
+              }
+            },
+            "rule_ids": [
+              "B2-NFC-001",
+              "B2-BLANK-001",
+              "DA-A3-001",
+              "DA-B2-001",
+              "DA-B4-001",
+              "DA-B5-001",
+              "DA-D3-005",
+              "DA-C5-006",
+              "DA-A8-001",
+              "DA-C9-003",
+              "DA-C9-001",
+              "DA-C7-001",
+              "DA-C8-001",
+              "f1_rule.py"
+            ],
+            "second_pass_changes": 0,
+            "timing_note": "Second pass is diagnostic only; output is written from first pass."
+          },
+          "content_preservation": {
+            "assistant_text_fields": 25,
+            "follow_up_user_turns": 0,
+            "tool_call_groups": 8,
+            "tool_outputs": 8,
+            "tool_using_rows": 2,
+            "user_turns": 8
+          },
+          "converted_manifest_sha256": "4c008ecc03d9f53a79929bc286f09b52a269b05231fbd7c8f367d7214b1b273c",
+          "input_rows": 8,
+          "retained_rows": 8
+        }
+      ],
+      "diagnostic_second_pass_changes": 0,
+      "input_rows": 24,
+      "reproduction_catalog": {
+        "inventory_revision": "7c1428475a29831ab3e275f8a624579d316e00ea",
+        "production_ready": false,
+        "schema_version": 1,
+        "sources": [
+          {
+            "accepted": false,
+            "access": "open",
+            "authenticated_read": false,
+            "dataset": "Nemotron-SFT-Math-v4",
+            "hub_id": "nvidia/Nemotron-SFT-Math-v4",
+            "inventory_record_url": "https://huggingface.co/datasets/nvidia/Nemotron-SFT-Math-v4/blob/84d42ad0cb960f07f951b9baa9ed2b46a5a18c66/README.md",
+            "packs": [
+              {
+                "asset_path": "data/train-00000-of-00012.parquet",
+                "asset_paths": [
+                  "data/train-00000-of-00012.parquet",
+                  "data/train-00001-of-00012.parquet",
+                  "data/train-00002-of-00012.parquet",
+                  "data/train-00003-of-00012.parquet",
+                  "data/train-00004-of-00012.parquet",
+                  "data/train-00005-of-00012.parquet",
+                  "data/train-00006-of-00012.parquet",
+                  "data/train-00007-of-00012.parquet",
+                  "data/train-00008-of-00012.parquet",
+                  "data/train-00009-of-00012.parquet",
+                  "data/train-00010-of-00012.parquet",
+                  "data/train-00011-of-00012.parquet"
+                ],
+                "asset_pattern": "data/*.parquet",
+                "assets": 12,
+                "blockers": [],
+                "cleaning_notes": "Source-specific reasoning profile; full user/assistant/tool messages retained. Author fields stay in local sidecars.",
+                "mapping_status": "needs an adapter: problem, then the assistant turns of messages (content and reasoning_content)",
+                "metadata": {
+                  "domain": "math",
+                  "lane": "math",
+                  "language": "en",
+                  "license": "cc-by-4.0 (AoPS samples) and cc-by-sa-4.0 (Math StackExchange samples); per-sample license column",
+                  "license_source": "https://huggingface.co/datasets/nvidia/Nemotron-SFT-Math-v4/blob/84d42ad0cb960f07f951b9baa9ed2b46a5a18c66/README.md",
+                  "script": "Latn"
+                },
+                "metadata_status": "proposed; attribution capture verification only",
+                "pack_id": "b2-nemotron-sft-math-v4",
+                "profile": "nemotron-sft-math-v4-v1",
+                "text_mapping": {
+                  "adapter": "messages",
+                  "fields": [
+                    "problem",
+                    "messages"
+                  ]
+                },
+                "upstream_split": "train"
+              }
+            ],
+            "revision": "84d42ad0cb960f07f951b9baa9ed2b46a5a18c66",
+            "source_key": "nemotron-sft-math-v4"
+          }
+        ]
+      },
+      "retained_rows": 24,
+      "summary": {
+        "asset_limit_bytes": 67108864,
+        "cache_reused": true,
+        "catalog_sha256": "605d1a3d6108ba8d0479565b652a1aaff8d3bced6bfdb0963cf94b45bbedde6d",
+        "input_rows": 24,
+        "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+        "pack_id": "b2-nemotron-sft-math-v4",
+        "production_ready": false,
+        "remote_byte_reservations": 0,
+        "remote_bytes_read": 0,
+        "sampler_sha256": "759d0180f9418f976b6d5c76eb95bee2ae7cdedd8087cfd78ec9fd7659039a79",
+        "sampling_design": {
+          "assets": 3,
+          "groups": 1,
+          "policy": "stratified-parquet-v1",
+          "rows_per_group": 8,
+          "seed": 974
+        },
+        "seed": 974,
+        "selected_assets": [
+          "data/train-00002-of-00012.parquet",
+          "data/train-00004-of-00012.parquet",
+          "data/train-00009-of-00012.parquet"
+        ],
+        "single_file_source": false,
+        "single_group_source": false,
+        "total_limit_bytes": 167772160
+      }
+    },
+    "original_markup_cache_replay": {
+      "candidate_sha256": "7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883",
+      "diagnostic_second_pass_changes": 0,
+      "gold_harm_status": "NOT_ESTABLISHED",
+      "input_rows": 124,
+      "note": "Bounded seeded strata, with explicit sole-group mode for literate Agda; no uniform whole-source or privacy-completeness claim.",
+      "original_acquisition_remote_bytes_read": 95245944,
+      "packs": [
+        {
+          "actions": {
+            "keep": 24
+          },
+          "asset_limit_bytes": 12582912,
+          "cache_reused": false,
+          "catalog_sha256": "b445c5416d84670be71ec5586ce92c88e2fb4ecd94a44151eb45087cef13ec40",
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "98940093a8380d3170246b315c59ae0677eff7a97118ba87d2df508482bb3840",
+            "b5875cbf15d3747c9e05066cc2e7955c3bd38e938ef59a7617cd1328b4cc03c4",
+            "412cf665e1d8706bca669ff3c198119adf0847c2bfedf46b6cfe7293458ce226"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-html",
+          "production_ready": false,
+          "remote_byte_reservations": 19764174,
+          "remote_bytes_read": 19764174,
+          "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+          "sampling_design": {
+            "assets": 3,
+            "groups": 2,
+            "policy": "stratified-parquet-v1",
+            "rows_per_group": 4,
+            "seed": 974
+          },
+          "seed": 974,
+          "selected_assets": [
+            "html/train-00005-of-00029.parquet",
+            "html/train-00018-of-00029.parquet",
+            "html/train-00027-of-00029.parquet"
+          ],
+          "single_file_source": false,
+          "single_group_source": false,
+          "total_limit_bytes": 33554432
+        },
+        {
+          "actions": {
+            "keep": 4
+          },
+          "asset_limit_bytes": 12582912,
+          "cache_reused": false,
+          "catalog_sha256": "b445c5416d84670be71ec5586ce92c88e2fb4ecd94a44151eb45087cef13ec40",
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "c57bc27c4de7b0a6b1268d07896c12b3c510aa83908165045bf35c1ab6fb2948"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 4,
+          "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-literate-agda",
+          "production_ready": false,
+          "remote_byte_reservations": 2324360,
+          "remote_bytes_read": 2324360,
+          "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+          "sampling_design": {
+            "assets": 1,
+            "groups": 1,
+            "policy": "single-group-source-seeded-rows-v1",
+            "rows_per_group": 4,
+            "seed": 974
+          },
+          "seed": 974,
+          "selected_assets": [
+            "literate-agda/train-00000-of-00001.parquet"
+          ],
+          "single_file_source": true,
+          "single_group_source": true,
+          "total_limit_bytes": 33554432
+        },
+        {
+          "actions": {
+            "keep": 8
+          },
+          "asset_limit_bytes": 12582912,
+          "cache_reused": false,
+          "catalog_sha256": "b445c5416d84670be71ec5586ce92c88e2fb4ecd94a44151eb45087cef13ec40",
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "e5d30c614464df6b07db25ea177967e5e7780bdfea74cd3cd04e3d2a093a8396"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 8,
+          "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-literate-coffeescript",
+          "production_ready": false,
+          "remote_byte_reservations": 2140146,
+          "remote_bytes_read": 2140146,
+          "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+          "sampling_design": {
+            "assets": 1,
+            "groups": 2,
+            "policy": "stratified-parquet-v1",
+            "rows_per_group": 4,
+            "seed": 974
+          },
+          "seed": 974,
+          "selected_assets": [
+            "literate-coffeescript/train-00000-of-00001.parquet"
+          ],
+          "single_file_source": true,
+          "single_group_source": false,
+          "total_limit_bytes": 33554432
+        },
+        {
+          "actions": {
+            "keep": 8
+          },
+          "asset_limit_bytes": 12582912,
+          "cache_reused": false,
+          "catalog_sha256": "b445c5416d84670be71ec5586ce92c88e2fb4ecd94a44151eb45087cef13ec40",
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "fd5a66fec53c1037783b2e19144039947312a283cde9e5b9116c208d482234b9"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 8,
+          "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-literate-haskell",
+          "production_ready": false,
+          "remote_byte_reservations": 8023784,
+          "remote_bytes_read": 8023784,
+          "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+          "sampling_design": {
+            "assets": 1,
+            "groups": 2,
+            "policy": "stratified-parquet-v1",
+            "rows_per_group": 4,
+            "seed": 974
+          },
+          "seed": 974,
+          "selected_assets": [
+            "literate-haskell/train-00000-of-00001.parquet"
+          ],
+          "single_file_source": true,
+          "single_group_source": false,
+          "total_limit_bytes": 33554432
+        },
+        {
+          "actions": {
+            "keep": 24
+          },
+          "asset_limit_bytes": 12582912,
+          "cache_reused": false,
+          "catalog_sha256": "b445c5416d84670be71ec5586ce92c88e2fb4ecd94a44151eb45087cef13ec40",
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "777ea6bf35d4c16f762207e5b654e1a5a922fe6e5ffa5ea17ad621144905a03d",
+            "60ce7e8838f22933191ed83819fc1948d35cbc7b24bdfef3d79e850e0d7343ad",
+            "ad6fe4c843cf02cc115e765b82afb8a4ee3caa028e223f82a85fcd7121333745"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-markdown",
+          "production_ready": false,
+          "remote_byte_reservations": 13039449,
+          "remote_bytes_read": 13039449,
+          "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+          "sampling_design": {
+            "assets": 3,
+            "groups": 2,
+            "policy": "stratified-parquet-v1",
+            "rows_per_group": 4,
+            "seed": 974
+          },
+          "seed": 974,
+          "selected_assets": [
+            "markdown/train-00018-of-00079.parquet",
+            "markdown/train-00039-of-00079.parquet",
+            "markdown/train-00077-of-00079.parquet"
+          ],
+          "single_file_source": false,
+          "single_group_source": false,
+          "total_limit_bytes": 33554432
+        },
+        {
+          "actions": {
+            "keep": 24
+          },
+          "asset_limit_bytes": 12582912,
+          "cache_reused": false,
+          "catalog_sha256": "b445c5416d84670be71ec5586ce92c88e2fb4ecd94a44151eb45087cef13ec40",
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "ec2034968a4424f4490ae77ca7b8d710352e477c00c4f5d46ad9eb8136143148",
+            "4561f706ba2e8e3e20778f03a7e2fbf9f1c98bbb48fb8e32de9b327ba7f11f9d",
+            "3ae4d9578d9e837e7be123ef7b2ab954b5cf278efe7bd7a0e52928d0d16990f7"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-restructuredtext",
+          "production_ready": false,
+          "remote_byte_reservations": 13866719,
+          "remote_bytes_read": 13866719,
+          "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+          "sampling_design": {
+            "assets": 3,
+            "groups": 2,
+            "policy": "stratified-parquet-v1",
+            "rows_per_group": 4,
+            "seed": 974
+          },
+          "seed": 974,
+          "selected_assets": [
+            "restructuredtext/train-00000-of-00004.parquet",
+            "restructuredtext/train-00001-of-00004.parquet",
+            "restructuredtext/train-00002-of-00004.parquet"
+          ],
+          "single_file_source": false,
+          "single_group_source": false,
+          "total_limit_bytes": 33554432
+        },
+        {
+          "actions": {
+            "keep": 8
+          },
+          "asset_limit_bytes": 12582912,
+          "cache_reused": false,
+          "catalog_sha256": "b445c5416d84670be71ec5586ce92c88e2fb4ecd94a44151eb45087cef13ec40",
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "85ee91f6edb2f5286d4b7de7ce3dec189dc5603d9394ee651b57bd4c309e3531"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 8,
+          "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-rmarkdown",
+          "production_ready": false,
+          "remote_byte_reservations": 9245638,
+          "remote_bytes_read": 9245638,
+          "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+          "sampling_design": {
+            "assets": 1,
+            "groups": 2,
+            "policy": "stratified-parquet-v1",
+            "rows_per_group": 4,
+            "seed": 974
+          },
+          "seed": 974,
+          "selected_assets": [
+            "rmarkdown/train-00000-of-00001.parquet"
+          ],
+          "single_file_source": true,
+          "single_group_source": false,
+          "total_limit_bytes": 33554432
+        },
+        {
+          "actions": {
+            "keep": 24
+          },
+          "asset_limit_bytes": 12582912,
+          "cache_reused": false,
+          "catalog_sha256": "b445c5416d84670be71ec5586ce92c88e2fb4ecd94a44151eb45087cef13ec40",
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "0e5db4c679e36011e795aeb2ee24a4b55531893d730d461cac454d35defb7eea",
+            "6a8b011189d12f2e795a882ec2bfa02b7d23a560f0fc8cf438970c028a339ded",
+            "b78f00719cddb6b8521d79a18a9cbbb6fe5853cee89386746c208fba22448cd7"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-tex",
+          "production_ready": false,
+          "remote_byte_reservations": 26841674,
+          "remote_bytes_read": 26841674,
+          "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+          "sampling_design": {
+            "assets": 3,
+            "groups": 2,
+            "policy": "stratified-parquet-v1",
+            "rows_per_group": 4,
+            "seed": 974
+          },
+          "seed": 974,
+          "selected_assets": [
+            "tex/train-00000-of-00006.parquet",
+            "tex/train-00002-of-00006.parquet",
+            "tex/train-00005-of-00006.parquet"
+          ],
+          "single_file_source": false,
+          "single_group_source": false,
+          "total_limit_bytes": 33554432
+        }
+      ],
+      "remote_bytes_read": 0,
+      "training_admission": "BLOCKED"
+    },
+    "overall_disposition": "CHANGES_NEEDED",
+    "pack_reviews": [
+      {
+        "aneesha_exceptions": "Dockerfile exec form and quoted system() ssh calls are covered",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "A1-A4: no real-row sample on the new route; the language's own template passwords become <SECRET>; some command forms lose their login; a password beside a templated host is kept",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-other-languages-awk",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "Dockerfile exec form and quoted system() ssh calls are covered",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "A1-A4: no real-row sample on the new route; the language's own template passwords become <SECRET>; some command forms lose their login; a password beside a templated host is kept",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-other-languages-batchfile",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "Dockerfile exec form and quoted system() ssh calls are covered",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "A1-A4: no real-row sample on the new route; the language's own template passwords become <SECRET>; some command forms lose their login; a password beside a templated host is kept",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-other-languages-cmake",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "Dockerfile exec form and quoted system() ssh calls are covered",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "A1-A4: no real-row sample on the new route; the language's own template passwords become <SECRET>; some command forms lose their login; a password beside a templated host is kept",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-other-languages-dockerfile",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "Dockerfile exec form and quoted system() ssh calls are covered",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "A1-A4: no real-row sample on the new route; the language's own template passwords become <SECRET>; some command forms lose their login; a password beside a templated host is kept",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-other-languages-makefile",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "Dockerfile exec form and quoted system() ssh calls are covered",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "A1-A4: no real-row sample on the new route; the language's own template passwords become <SECRET>; some command forms lose their login; a password beside a templated host is kept",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-other-languages-powershell",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "Dockerfile exec form and quoted system() ssh calls are covered",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "A1-A4: no real-row sample on the new route; the language's own template passwords become <SECRET>; some command forms lose their login; a password beside a templated host is kept",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-other-languages-shell",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "Dockerfile exec form and quoted system() ssh calls are covered",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "A1-A4: no real-row sample on the new route; the language's own template passwords become <SECRET>; some command forms lose their login; a password beside a templated host is kept",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-other-languages-tcsh",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "supported fenced code goes to the pinned parser; logins on prose lines are kept",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "B1-B7: $...$ math spans cross lines in every syntax; reStructuredText literal blocks missed; common fences get email-only privacy; prose path newly keeps .md/.py/.rs domain emails; span protection slows with size and fails past 65,534 spans; 124 rows with zero changes test no masking; HTML entities and attributes open",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-other-languages-html",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "supported fenced code goes to the pinned parser; logins on prose lines are kept",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "B1-B7: $...$ math spans cross lines in every syntax; reStructuredText literal blocks missed; common fences get email-only privacy; prose path newly keeps .md/.py/.rs domain emails; span protection slows with size and fails past 65,534 spans; 124 rows with zero changes test no masking; HTML entities and attributes open",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-other-languages-markdown",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "supported fenced code goes to the pinned parser; logins on prose lines are kept",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "B1-B7: $...$ math spans cross lines in every syntax; reStructuredText literal blocks missed; common fences get email-only privacy; prose path newly keeps .md/.py/.rs domain emails; span protection slows with size and fails past 65,534 spans; 124 rows with zero changes test no masking; HTML entities and attributes open",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-other-languages-restructuredtext",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "supported fenced code goes to the pinned parser; logins on prose lines are kept",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "B1-B7: $...$ math spans cross lines in every syntax; reStructuredText literal blocks missed; common fences get email-only privacy; prose path newly keeps .md/.py/.rs domain emails; span protection slows with size and fails past 65,534 spans; 124 rows with zero changes test no masking; HTML entities and attributes open",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-other-languages-tex",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "supported fenced code goes to the pinned parser; logins on prose lines are kept",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "B1-B7: $...$ math spans cross lines in every syntax; reStructuredText literal blocks missed; common fences get email-only privacy; prose path newly keeps .md/.py/.rs domain emails; span protection slows with size and fails past 65,534 spans; 124 rows with zero changes test no masking; HTML entities and attributes open",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-other-languages-rmarkdown",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "supported fenced code goes to the pinned parser; logins on prose lines are kept",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "B1-B7: $...$ math spans cross lines in every syntax; reStructuredText literal blocks missed; common fences get email-only privacy; prose path newly keeps .md/.py/.rs domain emails; span protection slows with size and fails past 65,534 spans; 124 rows with zero changes test no masking; HTML entities and attributes open",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-other-languages-literate-agda",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "supported fenced code goes to the pinned parser; logins on prose lines are kept",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "B1-B7: $...$ math spans cross lines in every syntax; reStructuredText literal blocks missed; common fences get email-only privacy; prose path newly keeps .md/.py/.rs domain emails; span protection slows with size and fails past 65,534 spans; 124 rows with zero changes test no masking; HTML entities and attributes open",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-other-languages-literate-coffeescript",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "supported fenced code goes to the pinned parser; logins on prose lines are kept",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "B1-B7: $...$ math spans cross lines in every syntax; reStructuredText literal blocks missed; common fences get email-only privacy; prose path newly keeps .md/.py/.rs domain emails; span protection slows with size and fails past 65,534 spans; 124 rows with zero changes test no masking; HTML entities and attributes open",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-other-languages-literate-haskell",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "masking mailing-list name-at-domain addresses is the intended change",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "B1, B3, B4, B5 apply on its markdown route; no second reader is recorded for the scan differences",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-opc-fineweb-code-corpus",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": false,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "X: keyword-argument logins stay email-only; no phone/address F1; secret rules pending",
+        "aneesha_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "aneesha_reason": "email-only with login preservation; upstream masked emails, IPs and keys; Python placeholders kept; 24-row Parquet sample and 6,000 scan rows with 0 second-pass changes",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "RECONFIRM_PROCEED_WITH_EXCEPTIONS",
+        "pack_id": "b2-starcoderdata-jupyter-jupyter-structured-clean-dedup",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": false,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "X: keyword-argument logins stay email-only; no phone/address F1; secret rules pending",
+        "aneesha_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "aneesha_reason": "email-only with login preservation; upstream masked emails, IPs and keys; Python placeholders kept; 24-row Parquet sample and 6,000 scan rows with 0 second-pass changes",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "RECONFIRM_PROCEED_WITH_EXCEPTIONS",
+        "pack_id": "b2-starcoder2data-extras-issues-kaggle-kaggle",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": false,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "X; no converted Parquet sample until the per-lang sampling design is decided",
+        "aneesha_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "aneesha_reason": "same route as the notebooks; 24 seeded rows and 5,833 scan rows read in memory with 0 second-pass changes",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "RECONFIRM_PROCEED_WITH_EXCEPTIONS",
+        "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-python",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": false,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "no seeded rows and only 60 scan rows; Julia $(pw) in a URL is not a recognised placeholder and becomes <SECRET>",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-julia",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "CHANGES_NEEDED",
+        "tejas_independent_for_this_pack": false,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "",
+        "aneesha_historical_vote": "CHANGES_NEEDED",
+        "aneesha_reason": "no seeded rows and only 46 scan rows",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "CHANGES_NEEDED",
+        "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-r",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "CHANGES_NEEDED",
+        "tejas_independent_for_this_pack": false,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "X; TSAI decision: the four issues packs overlap, and which to admit is a dedup/volume decision",
+        "aneesha_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "aneesha_reason": "same route and upstream masking as the notebooks; 24-row Parquet sample and 6,000 scan rows; prompts, ssh lines and SCP remotes covered",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "RECONFIRM_PROCEED_WITH_EXCEPTIONS",
+        "pack_id": "b2-starcoderdata-github-issues",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": false,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "X; TSAI decision: the four issues packs overlap, and which to admit is a dedup/volume decision",
+        "aneesha_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "aneesha_reason": "same route and upstream masking as the notebooks; 24-row Parquet sample and 6,000 scan rows; prompts, ssh lines and SCP remotes covered",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "RECONFIRM_PROCEED_WITH_EXCEPTIONS",
+        "pack_id": "b2-starcoder2data-extras-issues-kaggle-issues",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": false,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "X; TSAI decision: the four issues packs overlap, and which to admit is a dedup/volume decision",
+        "aneesha_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "aneesha_reason": "same route and upstream masking as the notebooks; 24-row Parquet sample and 6,000 scan rows; prompts, ssh lines and SCP remotes covered",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "RECONFIRM_PROCEED_WITH_EXCEPTIONS",
+        "pack_id": "b2-issues-kaggle-notebooks-issues",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": false,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "X; TSAI decision: the four issues packs overlap, and which to admit is a dedup/volume decision",
+        "aneesha_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "aneesha_reason": "same route and upstream masking as the notebooks; 24-row Parquet sample and 6,000 scan rows; prompts, ssh lines and SCP remotes covered",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "RECONFIRM_PROCEED_WITH_EXCEPTIONS",
+        "pack_id": "b2-the-stack-github-issues",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "PROCEED_TO_INTEGRATION_CANDIDATE",
+        "tejas_independent_for_this_pack": false,
+        "training_admission": "BLOCKED"
+      },
+      {
+        "aneesha_exceptions": "TSAI decision: scope (pretraining on chain of thought) and terms (CC BY-SA ShareAlike, attribution)",
+        "aneesha_historical_vote": "BLOCKED",
+        "aneesha_reason": "N1-N3: tool calls and outputs left out (CHANGES_NEEDED); every user turn skipped; DA-C8-002 drop is a false positive on chain of thought (CHANGES_NEEDED)",
+        "current_candidate_review_status": "PENDING; subject changed; historical votes are not upgraded",
+        "current_status": "BLOCKED",
+        "pack_id": "b2-nemotron-sft-math-v4",
+        "source_acceptance": "PENDING",
+        "tejas_historical_vote": "CHANGES_NEEDED",
+        "tejas_independent_for_this_pack": true,
+        "training_admission": "BLOCKED"
+      }
+    ],
+    "production_ready": false,
+    "read_on": "2026-12-02",
+    "real_job_verification": {
+      "candidate_sha256": "7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883",
+      "diagnostic_second_pass_changes": 0,
+      "existing_controls": {
+        "cleaned": 32,
+        "unsupported_passthrough": 6
+      },
+      "experiment_packs": 26,
+      "experimental_verification": "PASS",
+      "selected_packs": 52,
+      "selected_part_failures": [],
+      "selected_parts_checked": 58,
+      "semantic_cases_checked": {
+        "argv_list": 26,
+        "bracket_prompt": 26,
+        "database": 26,
+        "driver_url": 26,
+        "embedded_email": 9,
+        "example_email": 26,
+        "ipython_escape": 26,
+        "markup_expression": 9,
+        "mixed_argv_contact": 26,
+        "mixed_contact": 26,
+        "mixed_jump_contact": 26,
+        "mixed_scp_contact": 26,
+        "private_email": 26,
+        "private_phone_address": 9,
+        "role_email": 26,
+        "scp": 26,
+        "scp_multiple_sources": 26,
+        "shell_prompt": 26,
+        "ssh": 26,
+        "ssh_jump": 26,
+        "ssh_proxyjump": 26,
+        "unfenced_code": 9,
+        "upstream_placeholders": 26,
+        "url_password": 26
+      },
+      "semantic_failures": [],
+      "total_parts_checked": 211,
+      "whole_inventory_dispatch_gate": "FAIL"
+    },
+    "remaining_findings": {
+      "A1": "CHANGES_NEEDED: representative seeded shell/build samples are still absent.",
+      "A3_remaining": "CHANGES_NEEDED: unsupported command/config forms, keyword arguments and nested quoting remain.",
+      "B2": "CHANGES_NEEDED: reStructuredText literal/sourcecode forms remain incomplete.",
+      "B3": "CHANGES_NEEDED: unsupported fences retain email-only privacy; no phone/address completeness claim.",
+      "B5": "CHANGES_NEEDED: Smita reproduced a whole-job abort on large markup and slow scaling; marker capacity/performance and failure isolation remain unresolved.",
+      "B6": "CHANGES_NEEDED: unchanged bounded rows do not exercise real-row masking; Windows Parquet differences remain open.",
+      "B7": "CHANGES_NEEDED: HTML entities and attribute privacy are unresolved.",
+      "Julia_R_sampling": "CHANGES_NEEDED: no seeded language-filtered Parquet samples.",
+      "ordinary_prose_privacy": "CHANGES_NEEDED: Smita reports broader US/UK phone/address gaps in the pinned prose path; no completeness claim.",
+      "placeholder_ambiguity": "CHANGES_NEEDED: bare uppercase dollar strings are treated as variables; static syntax cannot prove absence of literal credentials.",
+      "secret_rules": "CHANGES_NEEDED: full secret rules are not transferred.",
+      "source_terms": "CHANGES_NEEDED: licence-source conflicts, unstated terms and missing upstream attribution remain.",
+      "target_and_token_ambiguity": "CHANGES_NEEDED: consumer-mail targets in command position and long digit-bearing CI logins retain the documented ambiguity."
+    },
+    "review_sources": {
+      "aneesha_head": "1e56c0abaf381c3319a4d895016a1190fca5c5c9",
+      "aneesha_pr": "https://github.com/patilvijay23/era-v5-lab/pull/95",
+      "smita_comment": "https://github.com/theschoolofai/era-v5-lab/pull/974#issuecomment-7346266251",
+      "tejas_comment": "https://github.com/theschoolofai/era-v5-lab/pull/974#issuecomment-7345978473"
+    },
+    "review_subject_changed": true,
+    "reviewed_candidate_sha256": "e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50",
+    "reviewed_revision": "218737cf7bd240b46d661ce55621b4873c100d63",
+    "smita_full_review": {
+      "authorship_qualification": "Smita authored the prior sampling and messages-adapter changes; checks of her own work are author verification, not independent signoff.",
+      "finding_3": "CHANGES_NEEDED: reviewer reports broader phone/address gaps in ordinary prose; no source-wide privacy claim.",
+      "findings_1_2": "CHANGES_NEEDED: reviewer reproduced whole-job abort at marker capacity and quadratic runtime on large markup; unresolved in this fix pass.",
+      "historical_comment_preserved": true,
+      "reviewed_revision": "218737cf"
+    },
+    "snapshots": {
+      "aneeshads.csv": {
+        "git_blob": "263fa44ea6a4613f283dff7be42c3b80024ad1bc",
+        "path": "reviews/fresh-218737cf/aneeshads.csv",
+        "sha256": "cc4a978731dcebc7cde2013fdf4cfcaa1f01db9a0f390ef8b43a82aa28f2406b"
+      },
+      "aneeshads.md": {
+        "git_blob": "4ed27242ec41b1229eac34dd1ac7ef9d288077af",
+        "path": "reviews/fresh-218737cf/aneeshads.md",
+        "sha256": "4ae799f711a4283074a4b859d545848b20b442301df5d958abf4089439db1599"
+      },
+      "smita-comment-7346266251.md": {
+        "git_blob": "67b59a792daa6327385a82e542626badc1d199ee",
+        "path": "reviews/fresh-218737cf/smita-comment-7346266251.md",
+        "sha256": "fd4d4ead9bc924120df473c29ab5c8b436a27504ba45c9bfaf5618dcea59da97"
+      },
+      "tejaskumar-comment-7345978473.md": {
+        "git_blob": "86e0c7f6b9d5a32396a75ad54ad581a762e9e80c",
+        "path": "reviews/fresh-218737cf/tejaskumar-comment-7345978473.md",
+        "sha256": "24d1fcacca45d5e409f911bb0aec4272a41a84b92cf624795e599b920ac4b7ff"
+      }
+    },
+    "superseded_fix_passes": [
+      {
+        "candidate_sha256": "0b02e0a7a65f60a63dea913f74e68ee689dc4184d4344f0c1a79fede4cff0a4a",
+        "commit": "9d2a2cd955afe433fd02437063a0dfdef812e2d1",
+        "reason": "Final boundary regression prevents partial matching when rs/md/py is an intermediate domain label."
+      }
+    ],
+    "test_command": "python -m pytest teams/01-data-a/onboarding/tests -q",
+    "test_log": "../tests.txt",
+    "test_log_sha256": "d1587779e4a1ff2619ae9ea4b3f645840c0537faa0209ede7ea394d3105c2886",
+    "test_result": "431 passed, zero skipped",
+    "training_admission": "BLOCKED"
+  },
   "login_markup_experiments": {
     "approval_status": "PENDING",
     "candidate_sha256": "b669729feb7a71b053c6a3f533c9c4701eea434c4d1bc557de74e3820aceb8cc",
@@ -5925,6 +7403,503 @@
     "supersedes": "login_markup_experiments.source_sampling replay (candidate b669729f...); that node stays as the original record.",
     "training_admission": "BLOCKED",
     "unexplained_difference": "The 16 converted manifest hashes and the converted Parquet part hashes differ from the committed ones. The cause is not investigated; row text was not compared with the original caches, which are not on this machine."
+  },
+  "nemotron_layout_rule_disposition": {
+    "actions": {
+      "drop": 0,
+      "fix": 0,
+      "keep": 24
+    },
+    "assets": [
+      {
+        "asset_path": "data/train-00002-of-00012.parquet",
+        "cleaned_manifest_sha256": "e6b34307c7c0a2896f784b3d2c7c99e6511c17111fff0fce8252809ec9e70494",
+        "cleaning": {
+          "actions": {
+            "drop": 0,
+            "fix": 0,
+            "keep": 8
+          },
+          "alert_trace": [],
+          "approved": false,
+          "execution_mode": "candidate profile with explicit reference-rule adapters",
+          "gold_harm_status": "NOT_TESTABLE",
+          "notes": "Nemotron-SFT-Math-v4 reasoning candidate: shared math rules including F1, except DA-C8-002. Structured model reasoning is not web extraction; long arithmetic expressions are preserved. Source-specific candidate only.",
+          "privacy_reference": null,
+          "profile": "nemotron-sft-math-v4-v1",
+          "retained_alerts": {},
+          "rule_actions": {
+            "B2-BLANK-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "B2-NFC-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-A3-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-A8-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B2-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B4-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B5-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C5-006": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C7-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C8-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C9-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C9-003": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-D3-005": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "f1_rule.py": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            }
+          },
+          "rule_ids": [
+            "B2-NFC-001",
+            "B2-BLANK-001",
+            "DA-A3-001",
+            "DA-B2-001",
+            "DA-B4-001",
+            "DA-B5-001",
+            "DA-D3-005",
+            "DA-C5-006",
+            "DA-A8-001",
+            "DA-C9-003",
+            "DA-C9-001",
+            "DA-C7-001",
+            "DA-C8-001",
+            "f1_rule.py"
+          ],
+          "second_pass_changes": 0,
+          "timing_note": "Second pass is diagnostic only; output is written from first pass."
+        },
+        "converted_documents_byte_values_identical": true,
+        "converted_manifest_sha256": "6b51d6c53f023d3b24c26afa9df558b6aacd07de7197a4b5bd6141990a185147",
+        "converted_manifest_unchanged": true,
+        "input_rows": 8,
+        "previously_retained_documents_unchanged": true,
+        "prior_retained_rows": 7,
+        "restored_doc_ids": [
+          "69e067083e4d654ff37481714b54cde48fdc8b05422dd74ce97db8ef472bb101"
+        ],
+        "retained_rows": 8
+      },
+      {
+        "asset_path": "data/train-00004-of-00012.parquet",
+        "cleaned_manifest_sha256": "9477a4cc94b15b7c6b0d0485e28825c6f9af8961c61065a005570e356a2db6d4",
+        "cleaning": {
+          "actions": {
+            "drop": 0,
+            "fix": 0,
+            "keep": 8
+          },
+          "alert_trace": [],
+          "approved": false,
+          "execution_mode": "candidate profile with explicit reference-rule adapters",
+          "gold_harm_status": "NOT_TESTABLE",
+          "notes": "Nemotron-SFT-Math-v4 reasoning candidate: shared math rules including F1, except DA-C8-002. Structured model reasoning is not web extraction; long arithmetic expressions are preserved. Source-specific candidate only.",
+          "privacy_reference": null,
+          "profile": "nemotron-sft-math-v4-v1",
+          "retained_alerts": {},
+          "rule_actions": {
+            "B2-BLANK-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "B2-NFC-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-A3-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-A8-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B2-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B4-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B5-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C5-006": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C7-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C8-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C9-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C9-003": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-D3-005": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "f1_rule.py": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            }
+          },
+          "rule_ids": [
+            "B2-NFC-001",
+            "B2-BLANK-001",
+            "DA-A3-001",
+            "DA-B2-001",
+            "DA-B4-001",
+            "DA-B5-001",
+            "DA-D3-005",
+            "DA-C5-006",
+            "DA-A8-001",
+            "DA-C9-003",
+            "DA-C9-001",
+            "DA-C7-001",
+            "DA-C8-001",
+            "f1_rule.py"
+          ],
+          "second_pass_changes": 0,
+          "timing_note": "Second pass is diagnostic only; output is written from first pass."
+        },
+        "converted_documents_byte_values_identical": true,
+        "converted_manifest_sha256": "291bf75ffa774f7b7933667789feb05f581697ebb90250a9802a9120ef38bf9c",
+        "converted_manifest_unchanged": true,
+        "input_rows": 8,
+        "previously_retained_documents_unchanged": true,
+        "prior_retained_rows": 8,
+        "restored_doc_ids": [],
+        "retained_rows": 8
+      },
+      {
+        "asset_path": "data/train-00009-of-00012.parquet",
+        "cleaned_manifest_sha256": "652d141dfc92705f736420c6fa45627cab3fbf4c16ddaa6ddb5fffccd067b7aa",
+        "cleaning": {
+          "actions": {
+            "drop": 0,
+            "fix": 0,
+            "keep": 8
+          },
+          "alert_trace": [],
+          "approved": false,
+          "execution_mode": "candidate profile with explicit reference-rule adapters",
+          "gold_harm_status": "NOT_TESTABLE",
+          "notes": "Nemotron-SFT-Math-v4 reasoning candidate: shared math rules including F1, except DA-C8-002. Structured model reasoning is not web extraction; long arithmetic expressions are preserved. Source-specific candidate only.",
+          "privacy_reference": null,
+          "profile": "nemotron-sft-math-v4-v1",
+          "retained_alerts": {},
+          "rule_actions": {
+            "B2-BLANK-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "B2-NFC-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-A3-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-A8-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B2-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B4-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B5-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C5-006": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C7-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C8-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C9-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C9-003": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-D3-005": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "f1_rule.py": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            }
+          },
+          "rule_ids": [
+            "B2-NFC-001",
+            "B2-BLANK-001",
+            "DA-A3-001",
+            "DA-B2-001",
+            "DA-B4-001",
+            "DA-B5-001",
+            "DA-D3-005",
+            "DA-C5-006",
+            "DA-A8-001",
+            "DA-C9-003",
+            "DA-C9-001",
+            "DA-C7-001",
+            "DA-C8-001",
+            "f1_rule.py"
+          ],
+          "second_pass_changes": 0,
+          "timing_note": "Second pass is diagnostic only; output is written from first pass."
+        },
+        "converted_documents_byte_values_identical": true,
+        "converted_manifest_sha256": "1ea5a3db4dc96c9e938e6aede40fa95cf2212cc1e7ad052d42df40d931da1a25",
+        "converted_manifest_unchanged": true,
+        "input_rows": 8,
+        "previously_retained_documents_unchanged": true,
+        "prior_retained_rows": 8,
+        "restored_doc_ids": [],
+        "retained_rows": 8
+      }
+    ],
+    "baseline_profile": "math-shared-v1",
+    "baseline_retained_rows": 23,
+    "decision_type": "Author rule-transfer disposition under task-owner instruction; not an independent reviewer vote",
+    "diagnostic_second_pass_changes": 0,
+    "disposition": "PROCEED_TO_INTEGRATION_CANDIDATE for this source-specific rule transfer",
+    "excluded_rule_ids": [
+      "DA-C8-002"
+    ],
+    "execution_changes": "Source-specific Nemotron reasoning profile and exact source/pack/mapping refusal checks; tested implementation hashes identify this working tree.",
+    "execution_parent_commit": "db43d5ba2fb64142e644be9ec600794688b22787",
+    "existing_26_profile_candidate_sha256_unchanged": "e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50",
+    "gold_harm_status": "NOT_PERFORMED; no work scheduled for this deadline",
+    "implementation_sha256": {
+      "batch_onboarding.py": "3302bde95c281430da7cf75072cb62ca5dc4678876e7dc9b6c65f3a153a95992",
+      "source_profiles.py": "09926d3d131ca16573205c01ae2b258fb008dacfc7d858e5349c64c67d0c52cf",
+      "tests/test_nemotron_math.py": "33f5f97204e1457129bf6a03f0ee18220d413fa15ac0daddad8ee085abf46306"
+    },
+    "input_rows": 24,
+    "limitations": [
+      "Bounded 24-document replay is not source-wide validation.",
+      "Eight upstream records lack author names/profile URLs. Source terms and production adoption remain separate."
+    ],
+    "network_disabled_during_replay": true,
+    "pack_id": "b2-nemotron-sft-math-v4",
+    "production_ready": false,
+    "profile": "nemotron-sft-math-v4-v1",
+    "read_on": "2026-12-02",
+    "reason": "DA-C8-002 infers lost web-extraction layout from numeric lines. The source is structured model reasoning; the observed trigger is a legitimate arithmetic expression. Do not transfer this extraction heuristic to this pinned source.",
+    "reproduction_catalog": {
+      "inventory_revision": "7c1428475a29831ab3e275f8a624579d316e00ea",
+      "production_ready": false,
+      "schema_version": 1,
+      "sources": [
+        {
+          "accepted": false,
+          "access": "open",
+          "authenticated_read": false,
+          "dataset": "Nemotron-SFT-Math-v4",
+          "hub_id": "nvidia/Nemotron-SFT-Math-v4",
+          "inventory_record_url": "https://huggingface.co/datasets/nvidia/Nemotron-SFT-Math-v4/blob/84d42ad0cb960f07f951b9baa9ed2b46a5a18c66/README.md",
+          "packs": [
+            {
+              "asset_path": "data/train-00000-of-00012.parquet",
+              "asset_paths": [
+                "data/train-00000-of-00012.parquet",
+                "data/train-00001-of-00012.parquet",
+                "data/train-00002-of-00012.parquet",
+                "data/train-00003-of-00012.parquet",
+                "data/train-00004-of-00012.parquet",
+                "data/train-00005-of-00012.parquet",
+                "data/train-00006-of-00012.parquet",
+                "data/train-00007-of-00012.parquet",
+                "data/train-00008-of-00012.parquet",
+                "data/train-00009-of-00012.parquet",
+                "data/train-00010-of-00012.parquet",
+                "data/train-00011-of-00012.parquet"
+              ],
+              "asset_pattern": "data/*.parquet",
+              "assets": 12,
+              "blockers": [],
+              "cleaning_notes": "Author decision: exclude DA-C8-002 for this pinned structured-reasoning candidate only; preserve all other shared math rules including F1.",
+              "mapping_status": "needs an adapter: problem, then the assistant turns of messages (content and reasoning_content)",
+              "metadata": {
+                "domain": "math",
+                "lane": "math",
+                "language": "en",
+                "license": "cc-by-4.0 (AoPS samples) and cc-by-sa-4.0 (Math StackExchange samples); per-sample license column",
+                "license_source": "https://huggingface.co/datasets/nvidia/Nemotron-SFT-Math-v4/blob/84d42ad0cb960f07f951b9baa9ed2b46a5a18c66/README.md",
+                "script": "Latn"
+              },
+              "metadata_status": "proposed; attribution capture verification only",
+              "pack_id": "b2-nemotron-sft-math-v4",
+              "profile": "nemotron-sft-math-v4-v1",
+              "text_mapping": {
+                "adapter": "messages",
+                "fields": [
+                  "problem",
+                  "messages"
+                ]
+              },
+              "upstream_split": "train"
+            }
+          ],
+          "revision": "84d42ad0cb960f07f951b9baa9ed2b46a5a18c66",
+          "source_key": "nemotron-sft-math-v4"
+        }
+      ]
+    },
+    "reproduction_command": "python teams/01-data-a/onboarding/stratified_sampling.py --catalog <saved reproduction_catalog> --pack b2-nemotron-sft-math-v4 --seed 974 --assets 3 --groups 1 --rows 8 --asset-mib 64 --total-mib 160 --out <fresh ignored samples> --evidence <fresh evidence> --reuse-data <verified attribution-pilot samples>",
+    "retained_rows": 24,
+    "sampling_summary": {
+      "asset_limit_bytes": 67108864,
+      "cache_reused": true,
+      "catalog_sha256": "5d0c2fadaab92b3cc4163a60218116536db98fd2a0ee8ac461ca90d03a719af4",
+      "input_rows": 24,
+      "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+      "pack_id": "b2-nemotron-sft-math-v4",
+      "production_ready": false,
+      "remote_byte_reservations": 0,
+      "remote_bytes_read": 0,
+      "sampler_sha256": "759d0180f9418f976b6d5c76eb95bee2ae7cdedd8087cfd78ec9fd7659039a79",
+      "sampling_design": {
+        "assets": 3,
+        "groups": 1,
+        "policy": "stratified-parquet-v1",
+        "rows_per_group": 8,
+        "seed": 974
+      },
+      "seed": 974,
+      "selected_assets": [
+        "data/train-00002-of-00012.parquet",
+        "data/train-00004-of-00012.parquet",
+        "data/train-00009-of-00012.parquet"
+      ],
+      "single_file_source": false,
+      "single_group_source": false,
+      "total_limit_bytes": 167772160
+    },
+    "source_restriction": {
+      "hub_id": "nvidia/Nemotron-SFT-Math-v4",
+      "revision": "84d42ad0cb960f07f951b9baa9ed2b46a5a18c66",
+      "text_mapping": {
+        "adapter": "messages",
+        "fields": [
+          "problem",
+          "messages"
+        ]
+      }
+    },
+    "test_command": "python -m pytest teams/01-data-a/onboarding/tests -q",
+    "test_log": "https://github.com/patilvijay23/era-v5-lab/blob/8e609892e90e8a6143b89fbba41b6ab2819a9e33/teams/01-data-a/onboarding/results/tests.txt",
+    "test_log_sha256": "a8921c3affcfe70547530bb3b3c9a0221a73ea4decb57851ff4f2ab832e1da51",
+    "test_result": "380 passed, zero skipped",
+    "training_admission": "BLOCKED",
+    "unchanged_behavior": "All other shared math rules, F1, NFC and blank guard retained; production cleaner, scopes and other math profiles unchanged."
   },
   "nemotron_sft_math_v4_sampling": {
     "adapter": {

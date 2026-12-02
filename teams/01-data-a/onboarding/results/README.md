@@ -37,7 +37,7 @@ training. Production `pack_table.json`, `clean.json` and `sources.json` are unch
 | StarCoder markup (HTML, Markdown, reStructuredText, TeX, RMarkdown, literate Agda/CoffeeScript/Haskell) | 8 | complete; rows pass `pack_table.row` | prose F1 outside code/math, login-safe | 124 rows, all kept unchanged: `markup_replay_refresh` |
 | OPC web code, StarCoder Jupyter structured, GitHub issues (four packs) and Kaggle notebooks | 7 | complete; rows pass `pack_table.row` | web code on the markup/prose route; notebooks and issues on the login-safe email-only route | 168 rows, all kept unchanged: `opc_notebook_issues_sampling` |
 | StarCoder Jupyter scripts (Julia, Python, R) | 3 | complete | login-safe email-only | **not sampled**: one asset routed per record by `lang`, which `stratified_sampling.py` does not support; needs a sampling design decision |
-| Nemotron-SFT-Math-v4 | 1 | proposed in `new-source-prep-v1/metadata.json` | existing `math-shared-v1` route | 24 rows from a `messages` adapter, 23 kept and 1 dropped by `DA-C8-002`: `nemotron_sft_math_v4_sampling`. Tool turns and tool calls are left out of the text on purpose; author columns are never read |
+| Nemotron-SFT-Math-v4 | 1 | proposed in `new-source-prep-v1/metadata.json` | source-specific `nemotron-sft-math-v4-v1`, excluding `DA-C8-002` | Latest complete-message replay retains 24/24, including 8 tool-call groups and 8 outputs in 2 tool-using rows. Available authors remain in local sidecars; earlier omission-based runs are historical |
 | OpenCodeReasoning-2, xLAM, Nemotron-Pretraining-SFT-v1, PG-19 | 7 | proposed in `new-source-prep-v1/metadata.json` | not proposed | **blocked** on access, terms or a non-Hub reader; the decisions rest with TSAI and Team 10 |
 
 The evidence nodes are in [validation.json](integration-proposal-v1/validation.json).
@@ -51,11 +51,29 @@ the three Kaggle/issues packs whose licence text is "not stated on the card"; th
 card, a rebuilt catalog cites an intake CSV note and a terms-acceptance date); fresh
 reviewer votes on the changed profiles; gold/harm; and cleaner-owner approval.
 
-Nemotron-SFT-Math-v4 also needs: a decision on rendering tool-using trajectories (2 of
-24 sampled rows; their tool calls and outputs are left out) and on pretraining with
-chain-of-thought text; a review of `DA-C8-002`, which dropped a row for a long arithmetic
-sum in the reasoning; completeness of author attribution for CC BY / CC BY-SA; and
-the CC BY-SA 4.0 ShareAlike terms for its Math StackExchange samples.
+For the bounded Nemotron-SFT-Math-v4 delivery, the author now chooses complete
+user/assistant/tool trajectories, including instructions, follow-up questions,
+reasoning, answers, serialized tool calls and linked tool outputs. Tool content is
+rendered as text, never executed. This supersedes the omission choice after N1/N2. Production
+adoption and source terms, including attribution completeness and CC BY-SA
+ShareAlike obligations, remain unresolved.
+
+**`DA-C8-002` disposition: exclude its transfer to this source's reasoning profile.**
+The rule detects numeric rows as evidence of lost web-extraction layout. The sampled
+trigger is a legitimate arithmetic sum in structured model reasoning. The
+`nemotron-sft-math-v4-v1` candidate excludes only that rule and retains all other
+shared math rules, including F1, NFC and the blank guard. Its acquisition path is
+restricted to the exact pack, pinned source revision and messages mapping; the
+profile also refuses other pack IDs. Existing math profiles and production scopes
+are unchanged.
+
+The earlier layout-only replay of the same 24 cached documents retained **24/24**,
+with zero diagnostic second-pass changes. In that historical replay, converted documents, manifests and attribution
+sidecars match the preceding run; all 23 previously retained outputs are unchanged,
+and the formerly dropped document is restored unchanged. This resolves the measured
+rule-transfer defect for the bounded candidate. It is an author disposition, not a
+reviewer vote, source-wide quality claim or production adoption. Evidence and the
+executable source catalog are in `nemotron_layout_rule_disposition` in validation.json.
 
 The author-attribution follow-up fixes both Parquet readers and the converter's
 local sidecar projection. A fresh pinned-revision, seed-974 pilot converts 24 rows
@@ -68,13 +86,58 @@ with zero second-pass changes. See `author_attribution_capture` in validation.js
 This resolves loss of available author fields, not source-wide attribution or
 licence compliance. Historical samples are preserved.
 
-### Deadline verification and proposed fallback
+### Fresh reviews and prioritized fixes
+
+[Aneesha's CSV](../reviews/fresh-218737cf/aneeshads.csv) and
+[findings](../reviews/fresh-218737cf/aneeshads.md) match the original PR #95 Git blobs
+exactly. [Tejaskumar's comment snapshot](../reviews/fresh-218737cf/tejaskumar-comment-7345978473.md)
+preserves his text, including the conflict of interest on the ten routes he authored.
+Neither reviewer's vote is rewritten or upgraded.
+
+The replacement experimental cleaner is
+`7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883`.
+Reviews remain pinned to `218737cf` / `e5268c3e...`.
+`fresh_review_reconciliation` in validation.json records original votes, applicability,
+fix evidence and remaining findings.
+
+- A2/A4: preserve the listed Make/Batch/PowerShell/Jinja/Julia template forms;
+  mask literal URL passwords with templated hosts, shell defaults containing
+  literals, and lowercase dollar-prefixed passwords. Bare uppercase `$NAME` syntax
+  remains ambiguous; this is not a general credential-safety guarantee.
+- A3: add reproduced Docker/CMake/shell wrappers and plink/pscp/mosh forms.
+  Unsupported commands, keyword arguments and nested quoting remain.
+- B1/B4: restrict dollar math to supported syntaxes without multiline inline spans;
+  preserve retina image names only and mask md/py/rs-domain contacts on both routes.
+- N1/N2/N3: retain complete message content and the source-specific rule exclusion.
+  Network-disabled replay retains 24/24: all 24 user turns, all assistant text fields,
+  8 tool-call groups and 8 tool outputs are verified. No sampled row has a follow-up
+  user turn; a synthetic regression covers that case.
+
+**Remaining packs are not approved by these fixes.** Aneesha's 19
+`CHANGES_NEEDED` votes remain `CHANGES_NEEDED`; her Nemotron `BLOCKED` vote remains
+historical `BLOCKED`, with code fixes recorded separately. Her seven proceed votes
+retain their exceptions at the old subject and require reconciliation for the new
+candidate. Tejaskumar's votes retain their exceptions and authorship qualification.
+No automatic vote upgrade occurs.
+
+Open findings include representative shell samples (A1), reStructuredText literal
+blocks (B2), unsupported fence privacy (B3), marker capacity/performance and
+per-document failure handling (B5), real-row masking coverage and Windows hash
+differences (B6), HTML entities/attributes (B7), Julia/R sampling, source terms and
+secret rules. Smita reproduced the large-document job abort and slow scaling at the
+reviewed revision; these remain unresolved. Her [original full review](../reviews/fresh-218737cf/smita-comment-7346266251.md)
+is preserved, including its stated scope. Her checks of her own sampling/adapter
+work are author verification. All remaining findings stay `CHANGES_NEEDED`.
+
+### Deadline verification and author decisions
 
 At execution revision `218737cf`, the complete onboarding suite passed **374 tests,
 zero skipped**; the prior [test log](https://github.com/patilvijay23/era-v5-lab/blob/24a3aa191a02925702b7b072b79e9a38d1814f26/teams/01-data-a/onboarding/results/tests.txt)
-records that run. The author-attribution change passes **375 tests, zero skipped**
-([current test log](tests.txt)). The current isolated candidate
-`e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50` also
+records that run. The author-attribution change passed **375 tests, zero skipped**.
+The source-specific layout-rule fix passed **380 tests, zero skipped**. The
+prioritized fresh-review fixes pass **431 tests, zero skipped**
+([current test log](tests.txt)). The new experimental candidate
+`7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883` also
 replayed the original 124 markup documents unchanged, with zero second-pass changes
 and zero network reads. All 16 original manifests, Parquet parts and attribution
 sidecars passed hash, schema, count and document-identity verification against the
@@ -85,27 +148,35 @@ This original-cache replay does not explain the separate Windows regeneration's
 different Parquet hashes. Canonical document-row hashes are recorded for a later
 comparison without publishing source text. The Windows discrepancy remains open.
 
-The following records the **author's deadline delivery decisions** under the task
-owner's instruction to decide without waiting for TSAI's reply. These are author
-decisions, not reviewer votes, source acceptance or adopted production changes:
+The task owner accepts **#974 as a bounded candidate-software and evidence delivery**
+for submission. This is the final author scope decision; it is not TSAI acceptance,
+a reviewer vote, source acceptance or production adoption. Per-pack decisions are
+recorded in `final_delivery_disposition` in validation.json.
 
-| Item | Author deadline disposition |
+| Source group | Final author delivery disposition |
 |---|---|
-| Complete metadata and passing bounded conversion/cleaning evidence, with no known unresolved defect | Eligible for an experimental integration candidate only; retain missing-review status and limitations |
-| Three language-routed notebook-script packs | Incomplete sampling; no completed sample claim |
-| Nemotron-SFT-Math-v4 | Submit the 24-row bounded conversion pilot and its explicit reasoning-plus-answer rendering; retain the one-drop math-route finding and upstream attribution limitations as unresolved adoption items |
-| Sources with unresolved access, licence, source-stage or model-term decisions | Blocked; do not infer permission from absence of a response |
-| Markup replay | Use the verified original-cache replay as current-candidate evidence; retain the Windows hash discrepancy |
-| Gold/harm | Not performed; no work scheduled for this deadline |
-| TSAI scope, execution-volume and adoption questions raised on 1 December | Unanswered as reported by the task owner; acceptance remains pending |
+| Eight shell/build, eight markup and OPC web-code profiles | `CHANGES_NEEDED`; retain diagnostic proposals and evidence, withhold adoption for unresolved findings |
+| Three notebook-script language packs, including Python | `CHANGES_NEEDED`; seeded language-filtered Parquet evidence remains incomplete |
+| Two sampled notebook and four issues packs | Accept bounded historical evidence with limitations; complete 168-row collection has not been replayed against the new candidate; adoption withheld |
+| Nemotron-SFT-Math-v4 | Accept complete-message 24/24 pilot and source-specific rule fix as bounded evidence; source terms/attribution limitations and adoption remain unresolved |
+| Unchanged historical candidate groups | Accept their recorded evidence at its stated limits; no source-wide completion or new source acceptance |
+| Sources with unresolved metadata, access, source-stage or terms | Keep blocked; carry the four historical metadata gaps and eleven blocked pilots explicitly |
 
-The delivery scope is reproducible bounded candidate onboarding, using the recorded
-source-specific sample volumes. Full-source conversion is not claimed. Missing
-reviewer replies remain missing; no review approval is inferred. Fresh reviewer
-findings are reconciled against these author decisions when received.
-Historical votes and snapshots remain unchanged. Whole-source onboarding remains
-incomplete; production still contains the original 38 packs, with zero accepted B2
-sources. Dedup, F2 and training admission remain separate.
+The accepted submission contains candidate software, metadata/mappings, cleaning
+proposals, bounded Parquet evidence, immutable reviews and recorded fix dispositions.
+The final experimental cleaner hash is
+`7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883`.
+All three requested reviews have arrived. Their original votes remain unchanged;
+author follow-up is separate. In particular, the historical Nemotron BLOCKED vote
+is preserved, even though the author accepts its corrected bounded pilot evidence.
+
+The author recommends merge at this explicitly bounded delivery scope. The
+large-document job-abort/performance defect and other open findings remain
+`CHANGES_NEEDED`; none is waived for production. Production still contains the
+original 38 packs, and accepted B2 sources remain zero. Full onboarding and full-source
+conversion are not claimed. Gold/harm is not performed or scheduled. Dedup, F2 and
+training admission remain separate. TSAI's unanswered scope/volume/adoption questions
+are documented, without treating this author decision as TSAI acceptance.
 
 ## Removed and consolidated files
 

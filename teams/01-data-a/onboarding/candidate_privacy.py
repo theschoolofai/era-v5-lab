@@ -29,9 +29,9 @@ _B2_PROMPT = _b2_re.compile(r'(?m)^[ \t]*' + _B2_PROMPT_BODY)
 # keeps them; the pinned prose rule masks them, so web pages about code need this.
 _B2_GIT_REMOTE = _b2_re.compile(r'(?<![\w.+-])git@[A-Za-z0-9][A-Za-z0-9.-]*(?=:[\w~./-])')
 _B2_COMMAND = _b2_re.compile(
-    r'(?m)(?:^|[;&|])[ \t]*(?:' + _B2_PROMPT_BODY.replace('?P<plogin>', '?:').replace('?P<blogin>', '?:') + r'[ \t]*)?'
+    r'(?m)(?:^|[;&|]|\$\()[ \t]*(?:(?:RUN|COMMAND|then|do|exec|env|time)[ \t]+)*(?:' + _B2_PROMPT_BODY.replace('?P<plogin>', '?:').replace('?P<blogin>', '?:') + r'[ \t]*)?'
     r'(?:\$[ \t]+|@[ \t]*|![ \t]*|%(?:sx|system)[ \t]+)?(?:sudo[ \t]+)?'
-    r'(?P<command>ssh|scp|rsync|sftp|psql|mysql)(?:\.exe)?\b(?P<args>[^\n;&|]*)')
+    r'(?P<command>ssh|scp|rsync|sftp|psql|mysql|plink|pscp|mosh)(?:\.exe)?\b(?P<args>[^\n;&|)]*)')
 # subprocess-style argument lists: ["ssh", "user@host", ...]. Elements with
 # quotes or escapes inside are not mapped and stay under email-only privacy.
 _B2_ARGV = _b2_re.compile(r'''\[[ \t]*(?P<q>["'])(?P<command>ssh|scp|rsync|sftp|psql|mysql)(?P=q)'''
@@ -58,33 +58,38 @@ _B2_PARSERS = {'python': 'python', 'py': 'python', 'javascript': 'javascript', '
                'java': 'java', 'go': 'go', 'rust': 'rust'}
 
 
-def _b2_urls(text):
+def _b2_urls(text, *, require_literal_host=True):
     for match in _B2_URL.finditer(text):
         authority = match.group('authority')
         userinfo, sep, host = authority.rpartition('@')
         scheme = match.group('scheme').lower()
         known = scheme in _B2_SCHEMES or scheme.split('+')[0] in _B2_DRIVER_BASES
-        if known and sep and userinfo and _B2_HOST.fullmatch(host):
+        if known and sep and userinfo and host and (not require_literal_host or _B2_HOST.fullmatch(host)):
             yield match, userinfo, host
 
 
-# Template placeholders ({DB_PASS}, ${PW}, $PW, %(pw)s, %s, <password>, ***) are
-# code, not credentials; masking them breaks programs in notebooks and issues.
-_B2_PASSWORD_PLACEHOLDER = _b2_re.compile(r'\{[^{}]*\}|\$\{[^{}]*\}|\$\w+|%\(\w+\)s|%s|<[^<>]*>|\*+')
+# Explicit variable/template forms are preserved; defaults and lowercase bare
+# dollar strings are not exempt. Bare uppercase $NAME remains syntactically
+# ambiguous and is a documented limit, not proof that a password is absent.
+_B2_PASSWORD_PLACEHOLDER = _b2_re.compile(
+    r'\{[A-Za-z_]\w*\}|\$\{[A-Za-z_]\w*\}|\$[A-Z_][A-Z0-9_]*|'
+    r'\$\([A-Za-z_]\w*\)|%[A-Za-z_]\w*%|\$env:[A-Za-z_]\w*|'
+    r'\{\{[A-Za-z_]\w*\}\}|%\([A-Za-z_]\w*\)s|%s|<[A-Za-z_]\w*>|\*+')
 # A user part that is itself a credential (https://<token>@github.com, Sentry DSN
 # keys): known token prefixes, or 20+ word characters mixing letters and digits.
 _B2_TOKEN_USER = _b2_re.compile(r'(?:gh[pousr]_|github_pat_|glpat-|xox[abprs]-)[\w-]+'
                                 r'|(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{20,}')
-# File names that look like emails (icon@2x.png, @scope/pkg.js). The pinned
-# email-only rule skips them; the pinned prose rule does not, so keep them here.
-_B2_FILE_NAME = _b2_re.compile(r'(?i)(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)*'
-                               r'\.(?:js|ts|py|go|rs|java|c|h|cpp|hpp|css|html|md|json|png|jpg|jpeg|svg|gif|webp)(?![\w-])')
+# Protect only retina image names. Source suffixes md/py/rs are also real country
+# domains, so the candidate must not inherit the broad filename exemption.
+_B2_FILE_NAME = _b2_re.compile(r'(?i)(?<![\w.+-])[\w.+-]+@\d+x\.(?:png|jpe?g|svg|gif|webp)(?![\w-])')
+_B2_FILE_TLD_EMAIL = _b2_re.compile(
+    r'(?i)(?<![\w.+-])[A-Za-z0-9][A-Za-z0-9._%+-]*@(?:[A-Za-z0-9-]+\.)+(?:md|py|rs)(?![\w.-])')
 
 
 def _b2_url_credentials(text):
     """Narrow proposed credential rule; not a replacement for the secret rules."""
     spans = []
-    for match, userinfo, host in _b2_urls(text):
+    for match, userinfo, host in _b2_urls(text, require_literal_host=False):
         if ':' in userinfo:
             user, password = userinfo.split(':', 1)
             if password and not _B2_PASSWORD_PLACEHOLDER.fullmatch(password):
@@ -129,7 +134,8 @@ def _b2_jump_spans(value, raw, start, option):
 def _b2_command_spans(text):
     spans = []
     for command in _B2_COMMAND.finditer(text):
-        kind, pending, options_done = command['command'], None, False
+        kind = {'plink': 'ssh', 'pscp': 'scp', 'mosh': 'ssh'}.get(command['command'], command['command'])
+        pending, options_done = None, False
         for token in _B2_TOKEN.finditer(command['args']):
             raw = token.group()
             try:
@@ -244,7 +250,8 @@ def _b2_protect(text, replacements, transform):
 
 
 def _b2_safe_emails(text, email_rule):
-    return _b2_protect(text, [(a, b, text[a:b]) for a, b in _b2_login_spans(text)], email_rule)[1]
+    return _b2_protect(text, [(a, b, text[a:b]) for a, b in _b2_login_spans(text)],
+                       lambda value: email_rule(_B2_FILE_TLD_EMAIL.sub('<EMAIL>', value)))[1]
 
 
 def _b2_markup_spans(text, syntax):
@@ -263,10 +270,11 @@ def _b2_markup_spans(text, syntax):
         add(m.start(), m.end(), 'code', m.span('body'), 'javascript' if m['tag'].lower() == 'script' else None)
     for m in _b2_re.finditer(r'(?m)^\.\.\s+(?P<kind>code(?:-block)?|math)::\s*(?P<lang>[^\n]*)\n(?:[ \t]*\n)*(?P<body>(?:[ \t]+[^\n]*(?:\n|$)|\n(?=[ \t]+))+)', text):
         add(m.start(), m.end(), 'math' if m['kind'] == 'math' else 'code', m.span('body'), m['lang'].strip())
-    math = [r'(?s)(?<!\\)\$\$.*?(?<!\\)\$\$',
-            r'(?s)(?<![\\$])\$(?!\$)(?:\\.|[^$\\])*?(?<!\\)\$(?!\$)',
-            r'(?s)\\\(.*?\\\)', r'(?s)\\\[.*?\\\]',
+    math = [r'(?s)\\\(.*?\\\)', r'(?s)\\\[.*?\\\]',
             r'(?s)\\begin\{(?P<env>equation\*?|align\*?|gather\*?|displaymath|math)\}.*?\\end\{(?P=env)\}']
+    if syntax in ('tex', 'markdown', 'rmarkdown'):
+        math += [r'(?s)(?<!\\)\$\$(?:(?!\n[ \t]*\n).)*?(?<!\\)\$\$',
+                 r'(?<![\\\w$])\$(?![\s$])(?:\\.|[^$\\\n])*?(?<![\s\\])\$(?![\w$])']
     for pattern in math:
         for m in _b2_re.finditer(pattern, text): add(m.start(), m.end(), 'math')
     for m in _b2_re.finditer(r'(?<!`)(?P<f>`+)(?P<body>[^\n]*?)(?P=f)(?!`)', text):

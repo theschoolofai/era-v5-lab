@@ -147,6 +147,13 @@ def validate_routing(pack, rows):
 def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budget, reuse_data=None, selection=None):
     if reason := pretraining_blocker(source, pack):
         raise AdapterError(reason)
+    if pack['profile'] == 'nemotron-sft-math-v4-v1' and (
+            source['hub_id'] != 'nvidia/Nemotron-SFT-Math-v4'
+            or source['revision'] != '84d42ad0cb960f07f951b9baa9ed2b46a5a18c66'
+            or pack['pack_id'] != 'b2-nemotron-sft-math-v4'
+            or pack['text_mapping'].get('adapter') != 'messages'
+            or pack['text_mapping'].get('fields') != ['problem', 'messages']):
+        raise AdapterError('Nemotron reasoning profile requires its pinned source, exact pack and messages mapping')
     import pyarrow as pa
     import pyarrow.parquet as pq
     started = time.perf_counter()
