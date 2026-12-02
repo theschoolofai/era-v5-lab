@@ -179,6 +179,22 @@ class MethodTests(UnitFixture):
         self.assertEqual(cfg["model"]["vocab_size"], self.base_size + len(NEW))
         self.assertIn("units", train_week2.TOKENIZER_RELEASES)
 
+    def test_installed_head_takes_the_model_dropout_key(self):
+        # model.py passes model.kas_tok_dropout to whatever kas_v2.KASHead is at construction; after install() that is
+        # KASHeadUnits, which must accept the argument and forward it (design task 4 key; the units runner crashed
+        # at head construction when it did not).
+        import train_week2
+        from week2.model import LanguageModel
+
+        s = self.settings()
+        install(s, train_module=train_week2)
+        cfg = train_week2.load_runtime(SMOKE_ARM)
+        cfg["model"]["kas_tok_dropout"] = 0.1
+        rows, lengths = s.vocab.table()
+        model = LanguageModel(cfg["model"], torch.from_numpy(rows), torch.from_numpy(lengths.astype(np.int64)))
+        self.assertEqual(type(model.head).__name__, "KASHeadUnits")
+        self.assertEqual(model.head.tok_dropout, 0.1)
+
 
 class EndToEnd(UnitFixture):
     def test_smoke_run_and_evaluation(self):
@@ -349,6 +365,19 @@ class HeadParityTests(unittest.TestCase):
         ref, copy = self.heads()
         self.assertGreater(ref.tok_dropout, 0)
         self.assert_identical(*self.run_both(ref, copy, training=True))
+
+    def test_tok_dropout_passes_through_the_unit_head(self):
+        # model.py passes model.kas_tok_dropout (design task 4) to the head class; the unit-arm subclass must accept
+        # it and keep Team 5's default when it is absent.
+        from week2.kas_v2 import KASCodec
+
+        g = torch.Generator().manual_seed(0)
+        lengths = torch.randint(1, 33, (40,), generator=g)
+        rows = torch.randint(0, 256, (40, 32), generator=g, dtype=torch.int64).to(torch.uint8)
+        rows[torch.arange(32)[None, :] >= lengths[:, None]] = 0
+        head_class = make_head_class(np.ones(40, dtype=np.float32))
+        self.assertEqual(head_class(rows, lengths, 16, KASCodec(), tok_dropout=0.1).tok_dropout, 0.1)
+        self.assertEqual(head_class(rows, lengths, 16, KASCodec()).tok_dropout, 0.05)
 
 
 @unittest.skipUnless(importlib.util.find_spec("pyarrow"), "public_text.py reads parquet; needs pyarrow")

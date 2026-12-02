@@ -1,0 +1,602 @@
+{
+ "input": "..\\..\\week5\\heldout_v0",
+ "packs": [
+  {
+   "pack": "cadj-commits",
+   "lane": "code-adjacent",
+   "docs": 826,
+   "non_nfc_docs": 0,
+   "stored_bytes": 1549806,
+   "nfc_bytes": 1549806,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "cadj-notebooks",
+   "lane": "code-adjacent",
+   "docs": 169,
+   "non_nfc_docs": 0,
+   "stored_bytes": 1379992,
+   "nfc_bytes": 1379992,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "cadj-stackexchange",
+   "lane": "code-adjacent",
+   "docs": 409,
+   "non_nfc_docs": 1,
+   "stored_bytes": 1371886,
+   "nfc_bytes": 1371876,
+   "byte_change": -10,
+   "relative_change": -7.289235402941644e-06,
+   "top_chars": [
+    {
+     "char": "U+0327 COMBINING CEDILLA (joined with the character before)",
+     "count": 3
+    },
+    {
+     "char": "U+0303 COMBINING TILDE (joined with the character before)",
+     "count": 3
+    },
+    {
+     "char": "U+0301 COMBINING ACUTE ACCENT (joined with the character before)",
+     "count": 3
+    },
+    {
+     "char": "U+0300 COMBINING GRAVE ACCENT (joined with the character before)",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "pack": "code-cpp",
+   "lane": "code",
+   "docs": 613,
+   "non_nfc_docs": 0,
+   "stored_bytes": 3814681,
+   "nfc_bytes": 3814681,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "code-go",
+   "lane": "code",
+   "docs": 872,
+   "non_nfc_docs": 0,
+   "stored_bytes": 3544872,
+   "nfc_bytes": 3544872,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "code-java",
+   "lane": "code",
+   "docs": 847,
+   "non_nfc_docs": 0,
+   "stored_bytes": 3359568,
+   "nfc_bytes": 3359568,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "code-js-ts",
+   "lane": "code",
+   "docs": 1234,
+   "non_nfc_docs": 0,
+   "stored_bytes": 3731529,
+   "nfc_bytes": 3731529,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "code-python",
+   "lane": "code",
+   "docs": 718,
+   "non_nfc_docs": 1,
+   "stored_bytes": 3385804,
+   "nfc_bytes": 3385804,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": [
+    {
+     "char": "U+0340 COMBINING GRAVE TONE MARK",
+     "count": 8
+    },
+    {
+     "char": "U+033F COMBINING DOUBLE OVERLINE (joined with the character before)",
+     "count": 4
+    },
+    {
+     "char": "U+032C COMBINING CARON BELOW (joined with the character before)",
+     "count": 4
+    },
+    {
+     "char": "U+0327 COMBINING CEDILLA (joined with the character before)",
+     "count": 4
+    }
+   ]
+  },
+  {
+   "pack": "code-rust",
+   "lane": "code",
+   "docs": 612,
+   "non_nfc_docs": 0,
+   "stored_bytes": 3958724,
+   "nfc_bytes": 3958724,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "en-dclm",
+   "lane": "english",
+   "docs": 608,
+   "non_nfc_docs": 0,
+   "stored_bytes": 3264636,
+   "nfc_bytes": 3264636,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "en-fineweb-edu",
+   "lane": "english",
+   "docs": 732,
+   "non_nfc_docs": 0,
+   "stored_bytes": 3466386,
+   "nfc_bytes": 3466386,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "en-nemotroncc",
+   "lane": "english",
+   "docs": 954,
+   "non_nfc_docs": 0,
+   "stored_bytes": 3927226,
+   "nfc_bytes": 3927226,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "en-nemotroncc-synth",
+   "lane": "english",
+   "docs": 1975,
+   "non_nfc_docs": 0,
+   "stored_bytes": 3308100,
+   "nfc_bytes": 3308100,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-bn-fw2",
+   "lane": "indic",
+   "docs": 112,
+   "non_nfc_docs": 0,
+   "stored_bytes": 780940,
+   "nfc_bytes": 780940,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-bn-sangraha-v",
+   "lane": "indic",
+   "docs": 102,
+   "non_nfc_docs": 0,
+   "stored_bytes": 823190,
+   "nfc_bytes": 823190,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-gu-fw2",
+   "lane": "indic",
+   "docs": 239,
+   "non_nfc_docs": 0,
+   "stored_bytes": 1348910,
+   "nfc_bytes": 1348910,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-hi-fw2",
+   "lane": "indic",
+   "docs": 132,
+   "non_nfc_docs": 0,
+   "stored_bytes": 754534,
+   "nfc_bytes": 754534,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-hi-hplt",
+   "lane": "indic",
+   "docs": 95,
+   "non_nfc_docs": 0,
+   "stored_bytes": 777572,
+   "nfc_bytes": 777572,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-hi-indiccorp",
+   "lane": "indic",
+   "docs": 1094,
+   "non_nfc_docs": 143,
+   "stored_bytes": 787772,
+   "nfc_bytes": 788687,
+   "byte_change": 915,
+   "relative_change": 0.001161503582254764,
+   "top_chars": [
+    {
+     "char": "U+095C DEVANAGARI LETTER DDDHA",
+     "count": 212
+    },
+    {
+     "char": "U+095D DEVANAGARI LETTER RHA",
+     "count": 51
+    },
+    {
+     "char": "U+095B DEVANAGARI LETTER ZA",
+     "count": 27
+    },
+    {
+     "char": "U+095E DEVANAGARI LETTER FA",
+     "count": 10
+    },
+    {
+     "char": "U+0959 DEVANAGARI LETTER KHHA",
+     "count": 3
+    }
+   ]
+  },
+  {
+   "pack": "ind-hi-sangraha-s",
+   "lane": "indic",
+   "docs": 88,
+   "non_nfc_docs": 0,
+   "stored_bytes": 778667,
+   "nfc_bytes": 778667,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-hi-sangraha-v",
+   "lane": "indic",
+   "docs": 122,
+   "non_nfc_docs": 2,
+   "stored_bytes": 606388,
+   "nfc_bytes": 606376,
+   "byte_change": -12,
+   "relative_change": -1.9789309814838023e-05,
+   "top_chars": [
+    {
+     "char": "U+093C DEVANAGARI SIGN NUKTA (joined with the character before)",
+     "count": 4
+    }
+   ]
+  },
+  {
+   "pack": "ind-kn-fw2",
+   "lane": "indic",
+   "docs": 82,
+   "non_nfc_docs": 0,
+   "stored_bytes": 479062,
+   "nfc_bytes": 479062,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-kn-sangraha-s",
+   "lane": "indic",
+   "docs": 53,
+   "non_nfc_docs": 0,
+   "stored_bytes": 423013,
+   "nfc_bytes": 423013,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-kn-sangraha-v",
+   "lane": "indic",
+   "docs": 89,
+   "non_nfc_docs": 0,
+   "stored_bytes": 430674,
+   "nfc_bytes": 430674,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-ml-fw2",
+   "lane": "indic",
+   "docs": 185,
+   "non_nfc_docs": 0,
+   "stored_bytes": 1174302,
+   "nfc_bytes": 1174302,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-mr-fw2",
+   "lane": "indic",
+   "docs": 95,
+   "non_nfc_docs": 0,
+   "stored_bytes": 491167,
+   "nfc_bytes": 491167,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-mr-sangraha-v",
+   "lane": "indic",
+   "docs": 127,
+   "non_nfc_docs": 53,
+   "stored_bytes": 740318,
+   "nfc_bytes": 739736,
+   "byte_change": -582,
+   "relative_change": -0.0007861486550374299,
+   "top_chars": [
+    {
+     "char": "U+093C DEVANAGARI SIGN NUKTA (joined with the character before)",
+     "count": 194
+    }
+   ]
+  },
+  {
+   "pack": "ind-or-fw2",
+   "lane": "indic",
+   "docs": 328,
+   "non_nfc_docs": 0,
+   "stored_bytes": 1265224,
+   "nfc_bytes": 1265224,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-sa-fw2",
+   "lane": "indic",
+   "docs": 55,
+   "non_nfc_docs": 0,
+   "stored_bytes": 766547,
+   "nfc_bytes": 766547,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-ta-fw2",
+   "lane": "indic",
+   "docs": 58,
+   "non_nfc_docs": 0,
+   "stored_bytes": 373897,
+   "nfc_bytes": 373897,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-ta-sangraha-s",
+   "lane": "indic",
+   "docs": 36,
+   "non_nfc_docs": 0,
+   "stored_bytes": 590351,
+   "nfc_bytes": 590351,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-ta-sangraha-v",
+   "lane": "indic",
+   "docs": 65,
+   "non_nfc_docs": 0,
+   "stored_bytes": 424191,
+   "nfc_bytes": 424191,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-te-fw2",
+   "lane": "indic",
+   "docs": 59,
+   "non_nfc_docs": 0,
+   "stored_bytes": 382539,
+   "nfc_bytes": 382539,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-te-sangraha-s",
+   "lane": "indic",
+   "docs": 47,
+   "non_nfc_docs": 0,
+   "stored_bytes": 280086,
+   "nfc_bytes": 280086,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "ind-te-sangraha-v",
+   "lane": "indic",
+   "docs": 83,
+   "non_nfc_docs": 0,
+   "stored_bytes": 405811,
+   "nfc_bytes": 405811,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "math-finemath",
+   "lane": "math",
+   "docs": 312,
+   "non_nfc_docs": 2,
+   "stored_bytes": 1483525,
+   "nfc_bytes": 1483523,
+   "byte_change": -2,
+   "relative_change": -1.348140408823579e-06,
+   "top_chars": [
+    {
+     "char": "U+2126 OHM SIGN",
+     "count": 1
+    },
+    {
+     "char": "U+0304 COMBINING MACRON (joined with the character before)",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "pack": "math-megamath",
+   "lane": "math",
+   "docs": 169,
+   "non_nfc_docs": 0,
+   "stored_bytes": 1139759,
+   "nfc_bytes": 1139759,
+   "byte_change": 0,
+   "relative_change": 0.0,
+   "top_chars": []
+  },
+  {
+   "pack": "sci-finepdfs",
+   "lane": "science",
+   "docs": 63,
+   "non_nfc_docs": 1,
+   "stored_bytes": 851970,
+   "nfc_bytes": 851967,
+   "byte_change": -3,
+   "relative_change": -3.521250748265784e-06,
+   "top_chars": [
+    {
+     "char": "U+2126 OHM SIGN",
+     "count": 3
+    }
+   ]
+  }
+ ],
+ "lanes": {
+  "code": {
+   "docs": 4896,
+   "non_nfc_docs": 1,
+   "stored_bytes": 21795178,
+   "nfc_bytes": 21795178,
+   "byte_change": 0,
+   "relative_change": 0.0
+  },
+  "code-adjacent": {
+   "docs": 1404,
+   "non_nfc_docs": 1,
+   "stored_bytes": 4301684,
+   "nfc_bytes": 4301674,
+   "byte_change": -10,
+   "relative_change": -2.3246709893148824e-06
+  },
+  "english": {
+   "docs": 4269,
+   "non_nfc_docs": 0,
+   "stored_bytes": 13966348,
+   "nfc_bytes": 13966348,
+   "byte_change": 0,
+   "relative_change": 0.0
+  },
+  "indic": {
+   "docs": 3346,
+   "non_nfc_docs": 198,
+   "stored_bytes": 14885155,
+   "nfc_bytes": 14885476,
+   "byte_change": 321,
+   "relative_change": 2.1565109667988006e-05
+  },
+  "math": {
+   "docs": 481,
+   "non_nfc_docs": 2,
+   "stored_bytes": 2623284,
+   "nfc_bytes": 2623282,
+   "byte_change": -2,
+   "relative_change": -7.624031557391422e-07
+  },
+  "science": {
+   "docs": 63,
+   "non_nfc_docs": 1,
+   "stored_bytes": 851970,
+   "nfc_bytes": 851967,
+   "byte_change": -3,
+   "relative_change": -3.521250748265784e-06
+  }
+ },
+ "all": {
+  "docs": 14459,
+  "non_nfc_docs": 203,
+  "stored_bytes": 58423619,
+  "nfc_bytes": 58423925,
+  "byte_change": 306,
+  "relative_change": 5.237607755863258e-06
+ },
+ "top_chars": [
+  {
+   "char": "U+095C DEVANAGARI LETTER DDDHA",
+   "count": 212
+  },
+  {
+   "char": "U+093C DEVANAGARI SIGN NUKTA (joined with the character before)",
+   "count": 199
+  },
+  {
+   "char": "U+095D DEVANAGARI LETTER RHA",
+   "count": 51
+  },
+  {
+   "char": "U+095B DEVANAGARI LETTER ZA",
+   "count": 27
+  },
+  {
+   "char": "U+095E DEVANAGARI LETTER FA",
+   "count": 10
+  },
+  {
+   "char": "U+0340 COMBINING GRAVE TONE MARK",
+   "count": 8
+  },
+  {
+   "char": "U+0327 COMBINING CEDILLA (joined with the character before)",
+   "count": 7
+  },
+  {
+   "char": "U+033F COMBINING DOUBLE OVERLINE (joined with the character before)",
+   "count": 4
+  },
+  {
+   "char": "U+032C COMBINING CARON BELOW (joined with the character before)",
+   "count": 4
+  },
+  {
+   "char": "U+2126 OHM SIGN",
+   "count": 4
+  }
+ ]
+}

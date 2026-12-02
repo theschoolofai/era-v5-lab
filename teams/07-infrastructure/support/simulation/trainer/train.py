@@ -357,6 +357,7 @@ def main(argv=None) -> int:
                 ck.save(step, ddp, optim, loader, probe, tokens, reason="interval")
                 last_save = time.monotonic()
 
+        beat(final=True)                     # the final save and wait() are not a hang (supervisor --heartbeat-s)
         ck.save(step, ddp, optim, loader, probe, tokens, reason="final")
         ok = ck.wait()
         if ck.any_fenced():

@@ -127,11 +127,12 @@ class Scorer:
                 try:
                     row = json.loads(line)
                     k = (str(root), row["step"], row["role"], row["sha256"])
+                    status = row["status"]
                 except (ValueError, KeyError, TypeError):
                     continue   # half a line from a crash during a write
-                if row["status"] in ("failed", "refused"):
+                if status in ("failed", "refused"):
                     self.attempts[k] = self.attempts.get(k, 0) + 1
-                elif row["status"] in ("gave_up", "no_weights"):
+                elif status in ("gave_up", "no_weights"):
                     self.attempts[k] = a.max_attempts + 1   # reported already
 
     def log(self, job: Job, status: str, queue: int, **fields) -> None:

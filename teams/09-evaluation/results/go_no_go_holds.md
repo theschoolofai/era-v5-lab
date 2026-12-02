@@ -15,6 +15,9 @@ exist. A go here does not pass Gate B.
 | `watcher` (integrity and lag) | **go** | Each commit is scored once, also after kills and a rollback. Tier A scores land within **1,800 s** of their commit (`eval_schedule.md` section 3) | Restart test PASS. Largest Tier A lag **940 s** |
 | Gate B | **not measured** | Larger of 2 × the fit's held-out error and 2 × the eval spread near 1B tokens, per group | No fit and no matched baseline yet |
 
+**What Gate A go means (TSAI, #1171 approval):** Team 9's scorer and the trainer give the same number on a CPU smoke
+checkpoint (bpb 4.25). It is not about the dry run 2 weights.
+
 ## Gate A: evidence
 
 **1. The scorer on main matches the trainer.** Team 5's trainer (`train_week2.py`, `kas_v2_smoke.yaml`, seed 1234,
@@ -39,8 +42,12 @@ exist. A go here does not pass Gate B.
 - Team 5's model code changed after the proof (main `f8e71dd5`, 30 Nov). So on 1 Dec the same checkpoint export was
   scored again with main `a9989ee0`'s `rollout_scorer.py` and Team 5 code: the same numbers, difference 0 on every
   row above (1,212 s on CPU).
-- `val_bpb.py` (#1051, still open) was proved at its older head `eb19c459`. Sagar's rerun at the current head will be
-  added here when it is posted.
+- `val_bpb.py` (#1051, still open) was proved at its older head `eb19c459`. Sagar's rerun at head `7fd0532b`
+  (1 Dec) is a second, independent proof. He trained the same config, training text and held-out set himself.
+  His torch (2.13.0) differs from ours (2.14.1), so his weights differ: `final_model_sha256` `56a600f6…`.
+  His trainer's step-40 pooled bpb is 4.241562, and `val_bpb.py` gives 4.241562. The difference is 0 on pooled,
+  every group and all 15 slices, with tokens and bytes exact
+  (`val_bpb/results/2026-11-30_shortrun_reference/` in #1051).
 
 **Inputs (for a rerun):** weights `final_model_sha256` `0fc9f949828edb84c87adba46021727dafa981f9189e7cd3b90e68fb5a7a3adc`;
 `checkpoint.pt` `8003bc3c…`; `heldout_v1.jsonl` `21c6e4b2…` (same as `teams/05-architecture/results/heldout_v1.sha256`);

@@ -46,6 +46,16 @@ python queue/queue_rules.py check-out ./out --run-id g7-restart-test-20261104-01
 `teams/06-performance`: `PYTHONPATH=$PWD G6_MIXTURE_CONFIG=<mixture yaml> python
 ../07-infrastructure/jobs/restart_test/restart_test.py --kill-seed 1 --loader-factory dataio.mixture:contract_factory`.
 
+**Another team's model:** `--model-factory module:function` trains that team's model in place of Team 05's tiny MoE;
+the stream and its batch data ID, the checkpoints, the kill, the supervisor and every check stay the same. The
+factory gets `(cfg, device, optim, muon_lr)` and returns an object with `model`, `optims` (a tuple of torch
+optimizers), `losses(model, tokens) -> (ntp, mtp)`, `probe(model) -> float`, `code_paths` and `frozen_keys` for the
+Checkpointer (`make_model()` in `restart_test.py`). Team 04's KAS v2 head runs this way: `PYTHONPATH=<repo>/teams/04-ke2/handoff/kas_v2_restart
+python jobs/restart_test/restart_test.py --optim muon --steps 60 --save-every 10 --kill-at 35 --keep-shards
+--model-factory kas_v2_model:factory` (their driver and results: `teams/04-ke2/handoff/kas_v2_restart/`).
+`--keep-shards` (local runs only) skips the 45 MB prune so the final checkpoints of both runs can be loaded and
+compared after the test; one kas_v2 smoke checkpoint is about 70 MB, so the prune would otherwise delete every step.
+
 Everything goes to `./out/<run_id>/`:
 
 | Path | What |
@@ -84,6 +94,8 @@ CUDA_VISIBLE_DEVICES="" python jobs/restart_test/restart_test.py --also-kill-at 
 | `--out` | `out/` next to the script (git-ignored) | output folder without `--run-id` |
 | `--report` | none | also write the plain-text result (the file in `results/`) |
 | `--also-kill-at` | none | local runs only: comma list, e.g. `31,99,164`, also run these kill points; their result lines go into `--report` |
+| `--model-factory` | none | `module:function` of another team's model in place of Team 05's tiny MoE (above) |
+| `--keep-shards` | off | local runs only: keep every checkpoint's shard files (no 45 MB prune) |
 
 Exit 0 and one `PASS` line when every check holds; 1 at the first difference; 78 if a run crashed; 75 if it
 stopped at the time limit.
