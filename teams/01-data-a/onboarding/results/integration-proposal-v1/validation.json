@@ -5511,6 +5511,123 @@
     "training_admission": "BLOCKED",
     "unexplained_difference": "The 16 converted manifest hashes and the converted Parquet part hashes differ from the committed ones. The cause is not investigated; row text was not compared with the original caches, which are not on this machine."
   },
+  "nemotron_sft_math_v4_sampling": {
+    "adapter": {
+      "adapters_py_sha256": "195858c8f2e825acf47b4f92db1ba49178eec9bb4c3294daffa88abf93f34440",
+      "file": "adapters.py",
+      "left_out_on_purpose": "Tool turns and assistant tool_calls (executed code and its printed output) are not rendered, so a tool-using trajectory keeps only its reasoning and visible answers. The user turn is not rendered; problem stands for it (the user turn starts with problem in 24 of 24 sampled rows). username, user_url and url are never read.",
+      "name": "messages",
+      "refuses": "any role other than user, assistant and tool; blank problem; no assistant text",
+      "renders": "problem, then each assistant turn reasoning_content and content, joined by blank lines"
+    },
+    "approval_status": "PENDING",
+    "assets": [
+      {
+        "actions": {
+          "drop": 1,
+          "fix": 0,
+          "keep": 7
+        },
+        "asset_path": "data/train-00002-of-00012.parquet",
+        "cleaned_manifest_sha256": "033d16bf867cd11d2931a0cc68c92c5a4dc78cbef0b32481bb0ff0692be47654",
+        "converted_manifest_sha256": "d7ab95a897709b67f96977b22be8d68f196638985b4e9b6a85fa7ef0abe1b4f9",
+        "input_rows": 8,
+        "retained_rows": 7,
+        "second_pass_changes": 0
+      },
+      {
+        "actions": {
+          "drop": 0,
+          "fix": 0,
+          "keep": 8
+        },
+        "asset_path": "data/train-00004-of-00012.parquet",
+        "cleaned_manifest_sha256": "3506daded9030854072cfd1d760747e978c72e744bfad69624728ffe8b44627b",
+        "converted_manifest_sha256": "03ec5fe462cacdff7668f99ba6ebd3816060c7c2ae42f0b5409ec3c6946f142a",
+        "input_rows": 8,
+        "retained_rows": 8,
+        "second_pass_changes": 0
+      },
+      {
+        "actions": {
+          "drop": 0,
+          "fix": 0,
+          "keep": 8
+        },
+        "asset_path": "data/train-00009-of-00012.parquet",
+        "cleaned_manifest_sha256": "1eca71d5e20e2b4a8af4fdc2927e43a0633becf2c24ea76f4fca2ec42b6038e2",
+        "converted_manifest_sha256": "dc653c8a0484c591f1044df1f786a48fcb1b6f5fe894dbe9d92a311eceffbadb",
+        "input_rows": 8,
+        "retained_rows": 8,
+        "second_pass_changes": 0
+      }
+    ],
+    "cleaning": {
+      "actions": {
+        "drop": 1,
+        "fix": 0,
+        "keep": 23
+      },
+      "approval_status": "PENDING",
+      "cleaner_sha256": "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10",
+      "execution_mode": "candidate profile with explicit reference-rule adapters",
+      "gold_harm_status": "NOT_TESTABLE",
+      "profile": "math-shared-v1",
+      "retained_rows": 23,
+      "second_pass_changes": 0
+    },
+    "converted_output": "24 rows in three Parquet parts: unique doc_id, pack_id equal to the pack, text, and the converter-added lang_label. Text length min 1524, median 29067, max 317299 characters. No Math StackExchange profile URL appears in any text.",
+    "findings": [
+      "DA-C8-002 (layout lost in extraction, built for web-extracted math) dropped one of 24 rows: a long arithmetic sum line of 25 tokens in the model reasoning. That is a false positive, so transferring the rule to chain-of-thought text needs review.",
+      "The text is mostly chain of thought: reasoning_content is far longer than the final answer (85,934 against 1,237 characters in one inspected row)."
+    ],
+    "gold_harm_status": "NOT_ESTABLISHED",
+    "input_rows": 24,
+    "method": "One-pack scoped catalog built locally from new-source-prep-v1/metadata.json and the Nemotron-CC-Math catalog entry as a template (a local one-off, not in the repository), then stratified_sampling.py. Public repository, no authenticated read.",
+    "note": "Bounded seeded strata; not a representative or uniform sample.",
+    "open": [
+      "Author attribution: CC BY and CC BY-SA ask for credit, username and user_url stay out of the text and are not recorded in the sidecar.",
+      "Whether tool-turn content should be rendered, and whether pretraining on chain-of-thought is wanted, are for Vijay and TSAI.",
+      "Source-wide share of tool-using rows, and the CC BY-SA 4.0 ShareAlike terms for Math StackExchange samples, are unmeasured and unreviewed."
+    ],
+    "pack_id": "b2-nemotron-sft-math-v4",
+    "read_on": "2026-12-02",
+    "remote_bytes_read": 112845688,
+    "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+    "sampling_design": {
+      "assets": 3,
+      "deviation_from_other_packs": "One row group per file, not two: a row group is about 36 MiB for the columns read, so two would exceed the 64 MiB per-asset cap. The 12 and 32 MiB caps of the other packs cannot read any group of this source.",
+      "groups_per_asset": 1,
+      "no_prefix_fallback": true,
+      "per_asset_mib": 64,
+      "per_pack_mib": 160,
+      "policy": "stratified-parquet-v1",
+      "rows_per_group": 8,
+      "seed": 974
+    },
+    "selected_assets": [
+      "data/train-00002-of-00012.parquet",
+      "data/train-00004-of-00012.parquet",
+      "data/train-00009-of-00012.parquet"
+    ],
+    "source": {
+      "gated": false,
+      "hub_id": "nvidia/Nemotron-SFT-Math-v4",
+      "note": "Metadata is a proposal in new-source-prep-v1/metadata.json; the source is not registered or accepted.",
+      "revision": "84d42ad0cb960f07f951b9baa9ed2b46a5a18c66"
+    },
+    "source_mix": {
+      "AoPS (cc-by-4.0)": 8,
+      "Math StackExchange (cc-by-sa-4.0)": 16
+    },
+    "tool_using_rows": {
+      "asset": "data/train-00009-of-00012.parquet",
+      "count": 2,
+      "note": "Seen only in one of three groups; the share across the source is unknown. Their tool calls and outputs are left out of the text.",
+      "of": 24
+    },
+    "training_admission": "BLOCKED"
+  },
   "notebook_issue_web_code_experiments": {
     "approval_status": "PENDING",
     "cached_pilots": "not used; real rows were read in memory instead (below)",

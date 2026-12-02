@@ -37,7 +37,7 @@ training. Production `pack_table.json`, `clean.json` and `sources.json` are unch
 | StarCoder markup (HTML, Markdown, reStructuredText, TeX, RMarkdown, literate Agda/CoffeeScript/Haskell) | 8 | complete; rows pass `pack_table.row` | prose F1 outside code/math, login-safe | 124 rows, all kept unchanged: `markup_replay_refresh` |
 | OPC web code, StarCoder Jupyter structured, GitHub issues (four packs) and Kaggle notebooks | 7 | complete; rows pass `pack_table.row` | web code on the markup/prose route; notebooks and issues on the login-safe email-only route | 168 rows, all kept unchanged: `opc_notebook_issues_sampling` |
 | StarCoder Jupyter scripts (Julia, Python, R) | 3 | complete | login-safe email-only | **not sampled**: one asset routed per record by `lang`, which `stratified_sampling.py` does not support; needs a sampling design decision |
-| Nemotron-SFT-Math-v4 | 1 | proposed in `new-source-prep-v1/metadata.json` | not proposed | **not sampled**: nested `messages` need an adapter that keeps `username`, `user_url` and `url` out of the text |
+| Nemotron-SFT-Math-v4 | 1 | proposed in `new-source-prep-v1/metadata.json` | existing `math-shared-v1` route | 24 rows from a `messages` adapter, 23 kept and 1 dropped by `DA-C8-002`: `nemotron_sft_math_v4_sampling`. Tool turns and tool calls are left out of the text on purpose; author columns are never read |
 | OpenCodeReasoning-2, xLAM, Nemotron-Pretraining-SFT-v1, PG-19 | 7 | proposed in `new-source-prep-v1/metadata.json` | not proposed | **blocked** on access, terms or a non-Hub reader; the decisions rest with TSAI and Team 10 |
 
 The evidence nodes are in [validation.json](integration-proposal-v1/validation.json).
@@ -50,6 +50,12 @@ the three Kaggle/issues packs whose licence text is "not stated on the card"; th
 `license_source` of `b2-the-stack-github-issues` (the reviewed CSV cites the pinned dataset
 card, a rebuilt catalog cites an intake CSV note and a terms-acceptance date); fresh
 reviewer votes on the changed profiles; gold/harm; and cleaner-owner approval.
+
+Nemotron-SFT-Math-v4 also needs: a decision on rendering tool-using trajectories (2 of
+24 sampled rows; their tool calls and outputs are left out) and on pretraining with
+chain-of-thought text; a review of `DA-C8-002`, which dropped a row for a long arithmetic
+sum in the reasoning; author attribution for CC BY / CC BY-SA, which is not recorded
+anywhere; and the CC BY-SA 4.0 ShareAlike terms for its Math StackExchange samples.
 
 ## Removed and consolidated files
 
