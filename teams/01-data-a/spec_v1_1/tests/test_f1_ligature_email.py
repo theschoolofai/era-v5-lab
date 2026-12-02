@@ -55,8 +55,10 @@ def test_exempt_mailboxes_keep_the_original_spelling(cleaner, pack, local, domai
     assert cleaner.f1(row(text, pack)) == ("keep", text)
 
 
-def test_organisation_context_stays_exempt(cleaner):
-    text = "University contact: jorﬁdan" + "@" + "mail.io"
+def test_role_mailbox_with_a_ligature_stays_exempt_next_to_an_organisation_word(cleaner):
+    # A role mailbox is kept whatever stands next to it. (The earlier version of this test kept a named person's address
+    # because of the word "University"; #1154 changes that rule, so this test no longer depends on it.)
+    text = "University contact: oﬃce" + "@" + "mail.io"
     assert cleaner.f1(row(text)) == ("keep", text)
 
 
