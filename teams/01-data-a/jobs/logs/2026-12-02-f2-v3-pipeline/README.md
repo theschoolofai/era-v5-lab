@@ -127,7 +127,24 @@ Files:
 - `run_f2_v3.py` adds no loop over rows or documents. F2's per-document check is `run_f2.py`'s, unchanged.
 - No GPU code, so no CUDA sync check applies.
 - With 8 workers on the full sample, v3's F2 takes 10.8% longer than v2's on the same day. The maximum resident set size
-  `/usr/bin/time` reports grows from 888.0 MB to 1,091.1 MB.
+  `/usr/bin/time` reports grows from 888.0 MB to 1,091.1 MB: that is the largest single process (next section).
+
+## Memory: what the figures are
+
+"maximum resident set size" in both tables is `/usr/bin/time -l`'s figure: the peak resident size of the single
+largest process of the run (main or one worker). It is not main and all workers together, and the job's total memory
+was not measured.
+- F2's workers here start by `spawn`, and `f2_pool.py` then loads G9's set in each worker (about 1.1 GB each, its
+  docstring). With 4 workers in run 1 and 8 in run 2, several copies are held at once, so the job's total is several
+  times the figure in the tables.
+- Resident size counts file-backed pages and leaves out pages macOS has compressed, so it is not the process's own
+  memory either.
+- On Linux the pool forks, and the workers share one loaded set copy-on-write. Resident size then counts the shared
+  pages in every worker, so it does not give the job's total there either; that needs PSS summed over main and the
+  workers, on a Linux run (follow-up 3 below).
+
+What the figures do show: v3's largest process is about 200 MB larger than v2's, in both runs (925.0 to 1,129.5 MB; 888.0
+to 1,091.1 MB). F2 is the only stage that differs between the two runs of each pair.
 
 ## Not covered
 
@@ -138,3 +155,17 @@ Files:
 - No document v3 adds was read. This measures what v3 drops, not recall.
 - v3.1 and v3.2 were not run.
 - `fork` (Linux) was not run.
+
+## Before corpus-v2 adoption (follow-ups)
+
+The review of `97f1a1d1` approved `run_f2_v3.py` as an opt-in F2 option, not as production adoption. The v2 production
+pins stay as they are (`spec_v1/f2_rule.py`, `pipeline/pipeline.json`). Before a corpus-v2 run could use v3:
+
+1. **Shard audit.** `audit/check_shard.py` accepts only v2's `decontam_set_sha256` (line 113), so shards built with v3
+   fail it. The audit would need to accept the set the run pins; that is a change to a file on main, for its owners.
+2. **MATH items in code packs.** v3 adds 91 drops in code-cpp. MATH items 1490 and 1308 match the 1% run's code-cpp doc
+   and are among the five that #1148 traced to `[asy]` drawing code. Whether such matches are false positives, and
+   whether F2 should read `coverage` instead of the boolean, is TSAI's ruling.
+3. **Linux (fork) and resources.** A run on Linux, where the pool forks and the workers share the set: the job's total
+   memory (PSS summed over main and the workers) and the wall time, at the worker count a production run would use.
+4. **Which set.** v3, v3.1 or v3.2 is TSAI's decision. v3.1 and v3.2 were not run.
