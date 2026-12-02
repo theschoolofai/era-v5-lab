@@ -4,7 +4,7 @@
 
 Prepared runner: `harness/trained_recovery_runner.py`; notebook:
 `g5-trained-recovery.ipynb`; external package: `g5-trained-recovery.zip` (~3.6MB).
-Use a fresh Kaggle T4 x2 session, same Torch 2.11.0+cu130 runtime. Attach the code
+Use a fresh Kaggle free GPU x2 session, same Torch 2.11.0+cu130 runtime. Attach the code
 package, the original saved notebook output containing the eight checkpoints,
 and the existing data dataset if its data/artifacts are not already in that
 output. Notebook inputs are read-only; no re-upload of 4.7GB weights is needed.

@@ -10,7 +10,7 @@
       "position_intended": "RoPE",
       "tied_embeddings_intended": true,
       "comparison_final": false,
-      "owner": "Deepjyoti Saha",
+      "owner": "@deepjyotisaha",
       "profile": "T2",
       "lead_intent": {
         "arm": "moe",
@@ -22,7 +22,7 @@
         "position_intended": "RoPE",
         "tied_embeddings_intended": true,
         "comparison_final": false,
-        "owner": "Deepjyoti Saha"
+        "owner": "@deepjyotisaha"
       }
     },
     "model": {
@@ -689,7 +689,7 @@
     "adamw_parameters": 144161,
     "head_sgd": false
   },
-  "gpu": "Tesla T4",
+  "gpu": "free GPU",
   "status": "SMOKE_NOT_A_QUALITY_RESULT",
   "heldout_provenance": {
     "heldout_sha256": "21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb",

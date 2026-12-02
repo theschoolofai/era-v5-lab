@@ -26,8 +26,8 @@ Each row says what exists and the limit of the evidence. These are submission ch
 | Run 1 result lineage | 24 original completion records, frozen study and matched result tables retained; originals indexed by path/hash |
 | Run 2 ledger | 20 continuations, 55,030,260 aggregate targets, 345 recorded checks; all twenty returned checkpoints verified within their declared full/model-only scope |
 | Run 3 LR audit | Six runs, 16,507,212 aggregate targets, 12,400 audit checks and separate initializer/final-state verification |
-| Current synthetic GPU recovery | Two T4 seeds, four stages each, 132 reported checks and eight audited SIGKILL receipts; utilization sampling reported separately |
-| Evidence cleanup | Eight tool tests, 55 archived payloads checked against immutable source, all 24 collected receipts compared with originals; no notebook or retained measurement/PNG changed |
+| Current synthetic GPU recovery | Two free GPU seeds, four stages each, 132 reported checks and eight audited SIGKILL receipts; utilization sampling reported separately |
+| Evidence cleanup | Default audit checks retained records only (`archived_payloads_verified: 0`). Original archive bytes require `--verify-archive-source`. Display-redaction provenance is recorded separately. |
 | Final implementation integration | #1114/#1116/#1117/#1118/#1119 merged into #1137. CPU G5: 640 passed, 16 skipped, 125 subtests; G10: 41 passed. See [integration scope](NATIVE_INTEGRATION.md). |
 
 ## Genuine validation limits

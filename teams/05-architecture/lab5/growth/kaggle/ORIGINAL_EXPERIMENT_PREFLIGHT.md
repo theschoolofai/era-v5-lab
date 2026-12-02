@@ -55,7 +55,7 @@ scientific comparison is frozen. Packing and TST are not enabled by this preflig
 ## Environment
 
 Use Python 3.10+ and an installed CUDA PyTorch build with native bf16 support.
-The local GPU check used PyTorch 2.5.1, CUDA 12.1, RTX 3070 Laptop (8 GiB).
+The local GPU check used PyTorch 2.5.1, CUDA 12.1, free GPU (8 GiB).
 Do not substitute fp16 silently. Every new machine must run this preflight first.
 
 Additional dependencies: numpy, PyYAML, tokenizers, pytest. Pyarrow is needed only

@@ -404,5 +404,81 @@
       "working_copy_sha256": "e816c7fa65847c8d4e89b34e57d7b99a644bb92d17fb9dbd98983ce1d479bb04",
       "working_copy_bytes": 1355
     }
-  ]
+  ],
+  "display_redactions": {
+    "scope": "Display copies with hardware labels, contributor names or personal paths redacted. Recorded source/identity hashes refer to original artifacts. Metrics, receipt seals and checkpoint hashes are unchanged.",
+    "source_commit": "8bda647cb0cd1cebdd954db6324b832fe9097b87",
+    "files": [
+      {
+        "path": "kaggle/g5-current-runtime-qualification.ipynb",
+        "source_sha256": "26f2eaaca42caa21562c661f0a77fd52050368779f224c7c14fc62932d8de706",
+        "review_sha256": "ec3f707f1ef8907deea00141bcfe10206cc4651f36ed9cfbcc90400aa71584aa"
+      },
+      {
+        "path": "kaggle/g5-dt3-growth-t4.ipynb",
+        "source_sha256": "22666e65acdbb946412ef5dd007424cb67b373269a3708c776758e8a0cdb701e",
+        "review_sha256": "03d80ece2749a2b8b1a5b555044c02848785500b6327a37f56a7dd39bc783dd8"
+      },
+      {
+        "path": "kaggle/g5-trained-recovery.ipynb",
+        "source_sha256": "fb58825e0a3aa75ba366dc8b65d21c0fd25dc468d5c9843f101c2c2dcbc5f58e",
+        "review_sha256": "a04ed2c1eec764257363564de780602b8e56973d88026f7a912d57c371c735de"
+      },
+      {
+        "path": "evidence/current-runtime-gpu/verification.json",
+        "source_sha256": "2a2bf128f2c9c896b934a46e59d01ce8a0a6aab13c445e27d7fe5393b0da0193",
+        "review_sha256": "796e4f6f3a67a4cd91c6fb2323a362643a4f37e137a2e0844886ecba31f16ef4"
+      },
+      {
+        "path": "evidence/kaggle-screen-v1/configuration-audit.json",
+        "source_sha256": "ede4927a9567595f65dabcb57ca07e54b33d1c29046caca75dfcef2278516a40",
+        "review_sha256": "a11f2adaf10e8d0df3347439274b7284a88f0095b6ec37671f6d3ee07b2c66ed"
+      },
+      {
+        "path": "evidence/kaggle-screen-v1/frozen-study.json",
+        "source_sha256": "042b0f2cd4d8904c55216c98b2b80601a5730ac453fbd024ee212c0f7a29e2c6",
+        "review_sha256": "84d85878a82e3ffda6ecee441a1f002854a5228814acb4cd31d9a6c919143edd"
+      },
+      {
+        "path": "evidence/kaggle-screen-v1/source-reconciliation.json",
+        "source_sha256": "dca68a8fbf7f4d765923e24ba1a1668d36c5142c50d720871e8efcb2d8cdc700",
+        "review_sha256": "5d78f583c8e3d8dfc7624b744efa86bfd40810ad77e1e1836685c90c2fcf8a94"
+      },
+      {
+        "path": "evidence/run2-study/evaluation-replay.json",
+        "source_sha256": "6e3f69c77a3049094e40305bc76701d0ab024fb5aec8b3f988fe83865fdb90a4",
+        "review_sha256": "13d9c182a547c8a8335307fe3069671dca69d7d5d3e23a508d5dd109f5a6021e"
+      },
+      {
+        "path": "evidence/trained-state-recovery/runtime.json",
+        "source_sha256": "948aba319563c0e1c9eb50c6c5de44bf6f7de13567dd5ada8464cb89d043c06e",
+        "review_sha256": "d22696d5f976eac5ea86ebb415ceef20ee86e78cbb9601f865a16e3f1dc0d17c"
+      },
+      {
+        "path": "evidence/trained-state-recovery/verification.json",
+        "source_sha256": "93406fe19e99c7aa6fcbaa6da042a4f6ab6575f2544ac8a172be312b0a4c7b58",
+        "review_sha256": "eff0e76bf8db8139a3fd92e0018aaf55da56faea9816cb59ee19ea3cc9d4c6cc"
+      },
+      {
+        "path": "evidence/lr-reset-v1/moe-s1234/manifest.json",
+        "source_sha256": "aa3e3a74ff6a500533f8b3986616d42207756a5d9ef3eec32e288fc147e65498",
+        "review_sha256": "5d5125d3323a67b8441953d9ff39d9662f94de9e2824d579c23308169bfc5e21"
+      },
+      {
+        "path": "evidence/lr-reset-v1/moe-s1235/manifest.json",
+        "source_sha256": "5862c23f0fe957acfd6257d41ae4116f1dbbc90944e59b6fe37f70b87c4946c6",
+        "review_sha256": "bbf0b7069d65be7a6a004e042d94ff8530a2ecf21351c2d2c743aeb8fdcf1927"
+      },
+      {
+        "path": "evidence/lr-reset-v1/moe_no_rewarm-s1234/manifest.json",
+        "source_sha256": "c2d651ffb8714b93906645a547a995a7c55cb22a11d7d72c0ca5267d8674018e",
+        "review_sha256": "36fea0e9e7e23e3ed082a161de152c367a82ea87e4ddeb5fc0111ae16b6fbe6f"
+      },
+      {
+        "path": "evidence/lr-reset-v1/moe_no_rewarm-s1235/manifest.json",
+        "source_sha256": "c36df7bf51ba7e5218f1b39f588ff34d2ddc1600d18d023f6dacab7ed0b854ce",
+        "review_sha256": "e548a53836cae0e5116382ffc01d5cc146bd28b1281e9e5b5439fb7a1aea14ae"
+      }
+    ]
+  }
 }

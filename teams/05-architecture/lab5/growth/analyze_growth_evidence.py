@@ -102,7 +102,7 @@ def analyze(path,out,make_plots=True):
      if r['seed']==seed and r['stage'].startswith('experts-') and r['arm']==arm and r['maximum_over_even'] is not None:groups[r['stage_targets']].append(r['maximum_over_even'])
     if groups:axes[1].plot([k/1e6 for k in sorted(groups)],[max(groups[k]) for k in sorted(groups)],marker='o',label=f'{arm},seed{seed}')
   axes[1].axhline(5,color='red',linestyle='--',label='5x failure line');axes[1].set(xlabel='Continuation targets (millions)',ylabel='Maximum observed load / even share',title='Worst sampled layer');axes[1].legend(fontsize=7)
-  fig.suptitle('ENGINEERING QUALIFICATION —16-document debug curves' if scope=='qualification' else 'Four-stage short screening;full held-out curves');fig.tight_layout();fig.savefig(out/'screen-overview.png',dpi=170);fig.savefig(out/'screen-overview.svg');plt.close(fig)
+  fig.suptitle('ENGINEERING QUALIFICATION ; 16-document debug curves' if scope=='qualification' else 'Four-stage short screening;full held-out curves');fig.tight_layout();fig.savefig(out/'screen-overview.png',dpi=170);fig.savefig(out/'screen-overview.svg');plt.close(fig)
  (out/'audit.json').write_text(json.dumps(report,indent=2),encoding='utf8');print(json.dumps(report));return report
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('evidence',type=Path);p.add_argument('--out',type=Path,required=True);p.add_argument('--no-plots',action='store_true');a=p.parse_args();analyze(a.evidence,a.out,not a.no_plots)

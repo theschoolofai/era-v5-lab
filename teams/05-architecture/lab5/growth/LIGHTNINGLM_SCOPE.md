@@ -48,10 +48,9 @@ buffer, the dominant training-state floor is approximately **12 bytes/parameter*
 workspace, communication, temporary copies and allocator headroom add to it.
 This ideal floor assumes perfect eight-way sharding and no replication.
 
-| Generic total size | Dominant state/node | Ideal state/GPU, eight ways | Implication |
-|---|---:|---:|---|
-| 30B | 360 GB | 45 GB | Remaining space must cover every omitted term; not a fit proof |
-| 100B | 1,200 GB | 150 GB | Reversibility alone cannot make FP32 resident state fit 8x80GB |
+For P parameters at the production scale TSAI sets, the dominant state floor is
+`12 * P` bytes per node, or `12 * P / 8` bytes per GPU under ideal eight-way
+sharding. Reversibility cannot reduce this parameter-state floor.
 
 Units above are decimal GB. BF16 compute alone does not reduce FP32 resident
 weights/gradients/momentum. Offload or state/precision changes need an explicit
@@ -60,8 +59,8 @@ not the parameter-state floor. Do not assert a percentage memory saving or runti
 penalty without profiling the actual supported implementation.
 
 A payload storing FP32 weights plus one dominant momentum buffer is roughly
-8 bytes/parameter before metadata and extra states: about 240GB at 30B and 800GB
-at 100B. This is an order-of-magnitude disk/write estimate, not a measured format
+8 bytes/parameter before metadata and extra states: `8 * P` bytes for P parameters
+at the production scale TSAI sets. This is an order-of-magnitude disk/write estimate, not a measured format
 size, stall time or distributed checkpoint guarantee. Exclude gradients only
 when the checkpoint writer demonstrably does so.
 

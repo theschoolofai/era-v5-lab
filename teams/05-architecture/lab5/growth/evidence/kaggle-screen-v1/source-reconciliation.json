@@ -1,6 +1,6 @@
 {
   "branch": "g5-lab5-growth-approach",
-  "backup": "C:\\Users\\udisi\\Documents\\Codex\\2026-11-28\\g5-final-week-briefing\\outputs\\897-before-reconcile-20261129-113147.zip",
+  "backup": "897-before-reconcile-20261129-113147.zip",
   "changes": [
     {
       "path": "teams/05-architecture/harness/check_growth_checkpoint_readiness.py",

@@ -4,7 +4,7 @@ This opt-in engineering check uses the current G5 trainer, model, optimizer fact
 
 ## What runs
 
-Two independent seeds (1234/1235), one T4 each, FP32. Eight updates per stage: trained functional dense, inherited dense-channel MoE with an always-on shared expert, terminal-preserving depth growth, then 8-to-16 expert growth. This is a tiny width-16 synthetic fixture, not a 49M-100M quality experiment.
+Two independent seeds (1234/1235), one free GPU each, FP32. Eight updates per stage: trained functional dense, inherited dense-channel MoE with an always-on shared expert, terminal-preserving depth growth, then 8-to-16 expert growth. This is a tiny width-16 synthetic fixture, not a 49M-100M quality experiment.
 
 For every stage, run an eight-update baseline; run four updates, write a native checkpoint, pause the worker and hard-kill its process; resume the saved state to update eight. In MoE stages, update four lies inside the six-update probability-plus-bias sampling window. Updates seven/eight exercise ordinary routing after the window.
 
@@ -12,7 +12,7 @@ Compare exact model/optimizer/data-position/RNG/loss/routing traces, stage ident
 
 ## Inputs and launch
 
-Attach only `g5-current-runtime-qualification.zip` as a Kaggle dataset. Import `g5-current-runtime-qualification.ipynb`, select T4 x2, then Save Version / Run All. No old data archive or trained checkpoint download is needed. The notebook verifies archive and per-file hashes before launching. Python dependencies: PyTorch, NumPy, PyYAML and pytest; it uses the provided Kaggle environment and does not replace PyTorch.
+Attach only `g5-current-runtime-qualification.zip` as a Kaggle dataset. Import `g5-current-runtime-qualification.ipynb`, select free GPU x2, then Save Version / Run All. No old data archive or trained checkpoint download is needed. The notebook verifies archive and per-file hashes before launching. Python dependencies: PyTorch, NumPy, PyYAML and pytest; it uses the provided Kaggle environment and does not replace PyTorch.
 
 The evidence ZIP is written in a finally block on success or Python-level failure. A hard platform termination can still prevent that export; use a saved background version. Download `g5-current-runtime-evidence.zip` after completion. The 30-minute notebook cap is a limit, not a measured completion estimate.
 
@@ -44,4 +44,4 @@ The corrected archive includes the canonical `experiments/plan_v1.md` read by co
 
 ## Returned GPU evidence
 
-Both T4 seeds pass all four stages (132 reported checks, eight SIGKILL receipts). [GPU results](CURRENT_RUNTIME_GPU_RESULTS.md) records the independent receipt audit and sampled utilization. This does not upgrade real-shard/DCP or growth-quality claims.
+Both free GPU seeds pass all four stages (132 reported checks, eight SIGKILL receipts). [GPU results](CURRENT_RUNTIME_GPU_RESULTS.md) records the independent receipt audit and sampled utilization. This does not upgrade real-shard/DCP or growth-quality claims.

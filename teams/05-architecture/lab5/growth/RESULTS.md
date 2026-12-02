@@ -159,7 +159,7 @@ Evidence ZIP SHA-256: `9756c5adeddef1e1ddadfa6788622bf06b85f163ad2bf0b5932220945
 
 The local analysis passed 345 checks of code hashes, raw summaries/metrics, matched exposure and BPB arithmetic. Every full-held-out evaluation scores 549,042 tokens against 3,775,551 original UTF-8 bytes. All 20 downloaded checkpoint files passed 244 CPU integrity/state checks; eight retain full resume fields and twelve are intentionally model-only after compaction.
 
-Repeated evaluation of seed-1234 fixed-upcycle endpoint gives BPB 1.927246787585543 twice; informed gives 1.6787853996660747 twice. Each pair has exactly equal summed NLL and unchanged model state. RTX 3070 / PyTorch 2.5.1 replay differs from Kaggle's endpoint by about 1.54e-8 / 6.16e-10. This supports endpoint repeatability across the tested environments, not an exact-runtime resume proof. The late upcycle swings remain training-time observations with an unresolved cause; discarded penultimate checkpoints were not replayed.
+Repeated evaluation of seed-1234 fixed-upcycle endpoint gives BPB 1.927246787585543 twice; informed gives 1.6787853996660747 twice. Each pair has exactly equal summed NLL and unchanged model state. free GPU / PyTorch 2.5.1 replay differs from Kaggle's endpoint by about 1.54e-8 / 6.16e-10. This supports endpoint repeatability across the tested environments, not an exact-runtime resume proof. The late upcycle swings remain training-time observations with an unresolved cause; discarded penultimate checkpoints were not replayed.
 
 The scoped audit, source tables, checkpoint verification and evaluation replay are published under `evidence/run2-study/`. Large raw archives and tensor payloads remain separately saved inputs, identified by their hashes.
 

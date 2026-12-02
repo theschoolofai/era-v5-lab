@@ -1,7 +1,7 @@
 {
-  "scope": "Evaluation only on RTX3070; different runtime/hardware from Kaggle, not exact-runtime qualification",
+  "scope": "Evaluation only on free GPU; different runtime/hardware from Kaggle, not exact-runtime qualification",
   "torch": "2.5.1",
-  "gpu": "NVIDIA GeForce RTX 3070 Laptop GPU",
+  "gpu": "NVIDIA GeForce free GPU",
   "records": [
     {
       "branch": "fixed",

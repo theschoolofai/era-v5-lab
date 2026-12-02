@@ -2,7 +2,7 @@
 
 **PASS: eight comparisons**, four trained stage endpoints and two seeds.
 
-Runtime: Torch 2.11.0+cu130, CUDA13.0, independent Tesla T4 per seed.
+Runtime: Torch 2.11.0+cu130, CUDA13.0, independent free GPU per seed.
 
 | Stage | Seed | SIGKILL exit | Replay final step | State checks |
 |---|---:|---:|---:|---|
@@ -44,7 +44,7 @@ kill proofs, import receipts and runtime/plan/source manifests.
 ## Limits
 
 - Six-update new engineering continuations from trained endpoints; not replay of historical screening trajectories.
-- Single-process per seed; independent T4s, not distributed execution.
+- Single-process per seed; independent free GPUs, not distributed execution.
 - Controlled kill after backward at step 3; restore committed step 2. No interrupted conversion-write claim.
 - Final replay tensor payloads were deliberately removed after comparison; audit checks recorded equal hashes rather than independently rehashing final tensors.
 - No full-budget quality result or routing recovery established.

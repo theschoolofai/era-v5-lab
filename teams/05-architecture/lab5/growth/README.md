@@ -44,6 +44,8 @@ python teams/05-architecture/lab5/growth/audit_review_evidence.py
 python teams/05-architecture/lab5/growth/audit_lr_reset_evidence.py
 ```
 
-The reviewer audit checks the completion records, trained/transition/GPU recovery records and recorded Run 2/3 audit verdicts. It does not rerun training, regenerate quality evidence or verify excluded checkpoint tensors. Add `--verify-archive-source` to check every archived file and receipt against the preserved Git source. Analysis/plotting tools retain their documented dependencies; source tables remain directly available.
+The default reviewer audit checks records only (`archived_payloads_verified: 0`): the completion records, trained/transition/GPU recovery records and recorded Run 2/3 audit verdicts. It does not rerun training, regenerate quality evidence or verify excluded checkpoint tensors. Add `--verify-archive-source` to check every archived file and receipt against the preserved Git source. Analysis/plotting tools retain their documented dependencies; source tables remain directly available.
 
 The recorded notebooks and their input/code hashes are unchanged. They use their frozen bundles, not arbitrary current main. See REPRODUCTION_SCOPE.md before replay. PNG figures remain embedded; vector exports and superseded diagnostics are linked at the immutable source instead of expanding the main review tree.
+
+Reviewer copies contain display-only redactions. Recorded hashes refer to original run artifacts; see [redaction scope](REPRODUCTION_SCOPE.md#display-only-redactions) and [original/review hashes](ARCHIVE_INDEX.json).

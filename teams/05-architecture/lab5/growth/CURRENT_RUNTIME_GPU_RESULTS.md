@@ -4,7 +4,7 @@
 
 ## Recovery result
 
-Both seeds (1234/1235) pass dense, inherited shared-expert upcycle, depth growth and 8-to-16 expert growth on Tesla T4, PyTorch 2.11.0+cu130 / CUDA 13.0, FP32. The returned records report **132 passing checks across eight stage/seed cases**.
+Both seeds (1234/1235) pass dense, inherited shared-expert upcycle, depth growth and 8-to-16 expert growth on free GPU, PyTorch 2.11.0+cu130 / CUDA 13.0, FP32. The returned records report **132 passing checks across eight stage/seed cases**.
 
 Every stage has a recorded SIGKILL return code of -9 after a native checkpoint at update four. Baseline and resumed runs finish at update eight with matching final-model summaries. Each MoE pause is inside the six-update routing window; the routing/loss/RNG/optimizer/data-position checks report exact continuation and ordinary routing resumes after the window. Nonzero Muon state at interruption is exercised.
 

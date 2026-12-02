@@ -22,7 +22,7 @@ Five held-out evaluations per run: updates 0, 169, 338, 507, 676. Lines guide th
 
 ## Matching and scope
 
-The 92,462,881-parameter stage expands trained terminal-depth weights from 8 to 16 routed experts (top-2) and retains one width-256 shared expert. Routed width is 160, depth ten and model width 768. Seeds are 1234/1235; FP32, T4×2, two packed rows of length 2048 and microbatch one. Every group starts with empty optimizer state. This does not reproduce Run 2 momentum migration.
+The 92,462,881-parameter stage expands trained terminal-depth weights from 8 to 16 routed experts (top-2) and retains one width-256 shared expert. Routed width is 160, depth ten and model width 768. Seeds are 1234/1235; FP32, free GPU×2, two packed rows of length 2048 and microbatch one. Every group starts with empty optimizer state. This does not reproduce Run 2 momentum migration.
 
 Each run completed 676 updates. Seed 1234 has 2,751,723 scored targets per arm; seed 1235 has 2,750,681. Aggregate: **16,507,212**. Muon peak 0.006, AdamW peak 0.001, common 10% decay and 68-update probability-plus-bias routing window. No family constraint, A7x, A8, z-loss or batch sweep is added.
 

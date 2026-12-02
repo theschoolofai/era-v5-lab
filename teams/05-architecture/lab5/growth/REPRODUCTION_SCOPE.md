@@ -29,3 +29,7 @@ At the initial split, the evidence checkout passed seven tool tests and verified
 ## Reviewer cleanup
 
 The review tree retains the core source tables, audits, actual recovery proofs and PNG figures. [ARCHIVE_INDEX.md](ARCHIVE_INDEX.md) identifies optional historical material at its immutable source. All 24 completion records remain in one indexed collection, with every field checked against its exact original JSON. No numerical result or notebook contents changed.
+
+## Display-only redactions
+
+Hardware labels, contributor names and two personal paths in selected JSON records and archived notebooks were redacted for review; these files are display copies, not byte-identical run artifacts. [ARCHIVE_INDEX.json](ARCHIVE_INDEX.json) records original and displayed file hashes. Recorded identity hashes, receipt seals and checkpoint hashes still refer to the original artifacts. No new training or new measurement is implied. The Run 1 LR auditor checks the original manifest bytes from the recorded Git source, then verifies that the displayed manifest differs only in GPU/owner display metadata. That source commit must exist locally; no implicit fetch occurs. Notebook reproduction from a display copy is not an exact-source replay.

@@ -2,7 +2,7 @@
 
 **Historical frozen-run guide.** This describes its recorded experiment/package, not pending work or permission to run it on arbitrary current main. Use [REPRODUCTION_SCOPE.md](../REPRODUCTION_SCOPE.md) and [current results](../RESULTS.md). The notebook bytes and original experiment pins are unchanged.
 
-# Archived T4 screening launcher
+# Archived free GPU screening launcher
 
 These are the notebook and editable plan used to prepare the original screening
 study. They are reproducibility artifacts for the uploaded package, not a launcher
@@ -13,7 +13,7 @@ or an existing frozen run. Keep the original frozen code and data unchanged.
 
 Attach the original `g5-growth-kaggle.zip` dataset in Kaggle. Its SHA256 is
 `8f92cf9fef6f87f20355696b9e6882f26f79f9e3ce7f679803eaeba2cf5eb357`.
-The notebook locates that filename under `/kaggle/input`; enable GPU T4 x2.
+The notebook locates that filename under `/kaggle/input`; enable free GPU x2.
 The package contains `data/train/train.shard-windows.json`, its selected shard
 windows and clearance receipts, `data/heldout/`, `artifacts/tokenizer_latest.json`
 and `artifacts/raw_table_P32.npz`. These paths are relative to the package root,
