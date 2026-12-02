@@ -1,21 +1,24 @@
 # Isolated actual-ID integration proposal
 
-Latest verification after the source-specific Nemotron layout-rule fix: **380 onboarding
+Latest verification after prioritized fresh-review fixes: **431 onboarding
 tests passed, zero skipped** ([test log](../tests.txt)). Both Parquet acquisition
 paths retain available author metadata in local sidecars, outside rendered text.
 A fresh Nemotron-SFT-Math-v4 pilot preserves all 16 nonempty upstream author names
 and profile URLs among 24 sampled rows; eight have neither upstream. The Nemotron
-reasoning profile excludes the web-extraction `DA-C8-002` rule: a network-disabled
-replay retains all 24 rows unchanged, restoring the one previously dropped row and
-leaving the other 23 outputs unchanged. The `nemotron_layout_rule_disposition` node
-records this author decision. The existing 26-profile cleaner hash is unchanged.
+reasoning profile excludes the web-extraction `DA-C8-002` rule. The latest
+network-disabled replay retains 24/24 and renders user instructions, follow-up
+questions, tool calls and outputs. Historical omission-based runs remain intact.
+`fresh_review_reconciliation` records fixed and remaining `CHANGES_NEEDED` findings,
+without upgrading reviewer votes. The new cleaner hash below supersedes the reviewed
+`e5268c3e...` candidate.
 The previous
 374-test execution at `218737cf` remains historical evidence. The current experimental candidate
-`e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50`
+`0b02e0a7a65f60a63dea913f74e68ee689dc4184d4344f0c1a79fede4cff0a4a`
 replayed all 124 verified original markup-cache documents unchanged, with zero
 second-pass changes and zero network reads. `deadline_verification` in
 [validation.json](validation.json) records the original artifact hashes and
-canonical document-row hashes. This verifies the original-cache path; the separate
+canonical document-row hashes for the earlier run. The fresh-review node records
+the new candidate replay. This verifies the original-cache path; the separate
 Windows regeneration's Parquet hash discrepancy remains unresolved. Earlier counts
 below describe their respective historical runs. Gold/harm has not been performed
 and no gold/harm work is scheduled for this deadline.
@@ -127,7 +130,7 @@ in the ledger but are inapplicable to the experimental review subjects.
 The `login_markup_experiments` node in [validation.json](validation.json) records
 232 passing semantic controls, 45 selected parts through the real job, and
 unchanged behavior for all 38 existing controls. The whole-inventory gate stays
-FAIL for withheld packs. The candidate remains local and isolated. The refreshed candidate SHA-256 is
+FAIL for withheld packs. The candidate remains local and isolated. The historical refreshed candidate SHA-256 was
 `b669729feb7a71b053c6a3f533c9c4701eea434c4d1bc557de74e3820aceb8cc`; all 323 onboarding tests pass.
 Controls include SSH `-J`/`ProxyJump`, multiple-source SCP and contact emails
 in remote commands and copy paths.

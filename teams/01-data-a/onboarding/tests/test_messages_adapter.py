@@ -22,7 +22,8 @@ def row(**changes):
 
 
 def test_renders_problem_then_reasoning_then_answer():
-    assert adapters.render_record(row(), MAPPING) == 'What is 1+1?\n\nAdd one and one.\n\nIt is 2.'
+    assert adapters.render_record(row(), MAPPING) == ('What is 1+1?\n\nUser:\nWhat is 1+1? Put the answer in a box.'
+                                                     '\n\nAdd one and one.\n\nIt is 2.')
 
 
 def test_author_and_url_columns_never_reach_the_text():
@@ -31,9 +32,9 @@ def test_author_and_url_columns_never_reach_the_text():
         assert leaked not in text
 
 
-def test_user_turn_is_not_rendered_but_problem_is():
+def test_initial_user_instructions_are_preserved():
     text = adapters.render_record(row(), MAPPING)
-    assert 'Put the answer in a box' not in text and text.startswith('What is 1+1?')
+    assert 'Put the answer in a box' in text and text.startswith('What is 1+1?')
 
 
 def test_missing_reasoning_is_allowed():
@@ -70,15 +71,26 @@ def test_text_adapter_is_unchanged():
     assert adapters.render_record({'text': 'abc'}, {'adapter': 'text', 'fields': ['text']}) == 'abc'
 
 
-def test_tool_turns_and_tool_calls_are_left_out_explicitly():
+def test_tool_turns_and_tool_calls_are_preserved_without_execution():
     messages = [{'role': 'user', 'content': 'q'},
                 {'role': 'assistant', 'content': '', 'reasoning_content': 'Check by running code.',
                  'tool_calls': [{'id': 'c1', 'function': {'name': 'python', 'arguments': 'print(SECRET_CODE)'}}]},
                 {'role': 'tool', 'content': 'TOOL_OUTPUT_42', 'tool_call_id': 'c1'},
                 {'role': 'assistant', 'content': 'It is 2.', 'reasoning_content': 'The result agrees.'}]
     text = adapters.render_record(row(messages=messages), MAPPING)
-    assert text == 'What is 1+1?\n\nCheck by running code.\n\nThe result agrees.\n\nIt is 2.'
-    assert 'SECRET_CODE' not in text and 'TOOL_OUTPUT_42' not in text
+    assert 'Check by running code.' in text and 'The result agrees.' in text
+    assert 'Assistant tool calls:' in text and 'print(SECRET_CODE)' in text
+    assert 'Tool output [c1]:\nTOOL_OUTPUT_42' in text
+    assert text.index('print(SECRET_CODE)') < text.index('TOOL_OUTPUT_42') < text.index('The result agrees.')
+
+
+def test_follow_up_user_questions_are_preserved_in_order():
+    messages = [{'role': 'user', 'content': 'What is 1+1?'},
+                {'role': 'assistant', 'content': 'It is 2.'},
+                {'role': 'user', 'content': 'And what is 2+2?'},
+                {'role': 'assistant', 'content': 'It is 4.'}]
+    assert adapters.render_record(row(messages=messages), MAPPING) == (
+        'What is 1+1?\n\nIt is 2.\n\nUser:\nAnd what is 2+2?\n\nIt is 4.')
 
 
 def test_tool_only_trajectory_without_assistant_text_is_refused():

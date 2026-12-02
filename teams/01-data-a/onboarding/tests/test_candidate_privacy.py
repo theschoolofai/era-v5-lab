@@ -128,10 +128,50 @@ def test_url_passwords_are_masked_without_corrupting_structure(scheme, cleaner):
     assert safe(expected, cleaner) == expected
 
 
-@pytest.mark.parametrize('password', ['{DB_PASS}', '${PW}', '$PW', '%(pw)s', '%s', '<password>', '***'])
+@pytest.mark.parametrize('password', ['{DB_PASS}', '${PW}', '$PW', '%(pw)s', '%s', '<password>', '***',
+                                      '$(DB_PASS)', '%DB_PASS%', '$env:DB_PASS', '{{password}}', '$(pw)'])
 def test_url_password_template_placeholders_are_code_not_secrets(password, cleaner):
     text = 'create_engine(f"postgresql://{user}:' + password + '@localhost:5432/db")'
     assert safe(text, cleaner) == text
+
+
+@pytest.mark.parametrize('host', ['$HOST', '${HOST}', '{{host}}', '%HOST%', '$env:HOST'])
+@pytest.mark.parametrize('password', ['synthetic-password', '$ecret123', '${DB_PASS:-fallback123}', '{literal:password}'])
+def test_credentials_are_masked_with_template_hosts_and_literal_defaults(host, password, cleaner):
+    text = 'postgres://app:' + password + '@' + host + '/db'
+    expected = 'postgres://app:<SECRET>@' + host + '/db'
+    assert safe(text, cleaner) == expected
+    assert safe(expected, cleaner) == expected
+
+
+@pytest.mark.parametrize('prefix', ['RUN ', 'COMMAND ', 'then ', 'do ', 'exec ', 'env ', 'time ', '$('])
+def test_build_and_shell_command_wrappers_preserve_targets(prefix, cleaner):
+    text = prefix + 'ssh ' + LOGIN + (')' if prefix == '$(' else '')
+    assert safe(text, cleaner) == text
+
+
+@pytest.mark.parametrize('command', ['mosh', 'plink', 'pscp'])
+def test_additional_remote_commands_preserve_only_their_target(command, cleaner):
+    text = command + ' ' + LOGIN + (':/srv/x .' if command == 'pscp' else ' "echo ' + MAIL + '"')
+    assert safe(text, cleaner) == text.replace(MAIL, '<EMAIL>')
+
+
+@pytest.mark.parametrize('suffix', ['md', 'py', 'rs', 'ac.rs'])
+def test_real_domain_emails_are_not_exempt_as_file_names(suffix, cleaner):
+    address = '@'.join(('personal.contact', 'private-domain.' + suffix))
+    assert address not in safe('Contact: ' + address, cleaner)
+    profile = privacy.ExperimentalProfile({'mode': 'markup_prose', 'syntax': 'markdown'}, cleaner)
+    _, output = profile.clean({'pack_id': 'b2-prose-control', 'text': PADDING + 'Contact: ' + address})
+    assert address not in output and '<EMAIL>' in output
+
+
+@pytest.mark.parametrize('syntax', ['html', 'markdown', 'restructuredtext', 'tex', 'rmarkdown'])
+@pytest.mark.parametrize('body', ['$5\nHome phone: 212-555-0199\n$10',
+                                 '$HOME\nHome phone: 212-555-0199\n$PATH'])
+def test_currency_and_shell_variables_do_not_hide_private_prose(syntax, body, cleaner):
+    profile = privacy.ExperimentalProfile({'mode': 'markup_prose', 'syntax': syntax}, cleaner)
+    _, output = profile.clean({'pack_id': 'b2-prose-control', 'text': PADDING + body + '\n' + PADDING})
+    assert '212-555-0199' not in output and '<PHONE>' in output
 
 
 @pytest.mark.parametrize('user', ['ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8',

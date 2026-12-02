@@ -191,13 +191,11 @@ def hub_token():
 
 
 def render_messages(row, mapping):
-    """Render a problem plus its assistant turns (reasoning, then answer) as one document.
+    """Render the problem and complete user/assistant/tool trajectory without execution.
 
-    Strict about roles: only user, assistant and tool turns are accepted. The user turn
-    is not rendered because ``problem`` stands for it. Tool turns and assistant
-    ``tool_calls`` (executed code and its printed output) are deliberately left out,
-    so a tool-using trajectory keeps only its reasoning and visible answers. Author
-    and URL columns are never read, so they cannot reach the text.
+    Only an initial user turn exactly equal to problem is redundant. Instructions,
+    follow-up questions, tool-call JSON and tool outputs are retained with labels.
+    Author and URL columns are never read into the document text.
     """
     if mapping['fields'] != ['problem', 'messages']:
         raise AdapterError('messages adapter requires problem/messages fields')
@@ -206,12 +204,23 @@ def render_messages(row, mapping):
         raise AdapterError('missing problem or messages; source text suppressed')
     parts = [problem]
     answered = False
-    for message in messages:
+    for index, message in enumerate(messages):
         role = message.get('role') if isinstance(message, dict) else None
-        if role in ('user', 'tool'):
-            continue
-        if role != 'assistant':
+        if role not in ('user', 'assistant', 'tool'):
             raise AdapterError('messages adapter supports user, assistant and tool turns only')
+        if role in ('user', 'tool'):
+            value = message.get('content')
+            if not isinstance(value, str) or (role == 'user' and not value.strip()):
+                raise AdapterError('non-string or blank user/tool text; source text suppressed')
+            if role == 'user':
+                if index != 0 or value != problem:
+                    parts.append('User:\n' + value)
+            else:
+                call_id = message.get('tool_call_id')
+                if call_id is not None and not isinstance(call_id, str):
+                    raise AdapterError('non-string tool call identifier; source text suppressed')
+                parts.append('Tool output' + (' [' + call_id + ']' if call_id else '') + ':\n' + value)
+            continue
         for key in ('reasoning_content', 'content'):
             value = message.get(key)
             if value is not None and not isinstance(value, str):
@@ -219,6 +228,15 @@ def render_messages(row, mapping):
             if value and value.strip():
                 parts.append(value)
                 answered = True
+        calls = message.get('tool_calls')
+        if calls:
+            if not isinstance(calls, list) or any(not isinstance(call, dict) for call in calls):
+                raise AdapterError('invalid tool calls; source text suppressed')
+            try:
+                rendered = json.dumps(calls, ensure_ascii=False, sort_keys=True, allow_nan=False)
+            except (TypeError, ValueError):
+                raise AdapterError('non-serializable tool calls; source text suppressed') from None
+            parts.append('Assistant tool calls:\n' + rendered)
     if not answered:
         raise AdapterError('messages contain no assistant text')
     return mapping.get('separator', '\n\n').join(parts)
