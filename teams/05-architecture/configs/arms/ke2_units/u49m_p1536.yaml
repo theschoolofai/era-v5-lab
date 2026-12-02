@@ -1,0 +1,8 @@
+# p1536 arm (A0) of the Team 4 unit-list runs: 100M p1536 tokens, 8 x 1024 positions per step.
+# 100,000,000 / 8,192 = 12,207 steps. Unit-list arms train on the same text bytes, so they take fewer steps.
+inherit: u49m.yaml
+intended:
+  arm: ke2-units-49m-p1536
+run:
+  steps: 12207
+  max_time_min: 300

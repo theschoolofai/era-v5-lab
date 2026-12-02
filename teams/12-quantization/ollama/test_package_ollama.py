@@ -15,6 +15,7 @@ sys.path.insert(0, str(HERE))
 import package_ollama as po  # noqa: E402
 
 SCRIPT = HERE / "package_ollama.py"
+SKIP_REASON = "stand-in with random weights: no scores"
 SHA_A, SHA_B = "0123456789abcdef" * 4, "fedcba9876543210" * 4
 FILES = [{"format": "BF16", "file": "m-BF16.gguf", "bytes": 12_345_678_901, "sha256": SHA_A},
          {"format": "Q8_0", "file": "m-Q8_0.gguf", "bytes": 6_543_210_000, "sha256": SHA_B}]
@@ -566,11 +567,13 @@ def packager(tmp_path, monkeypatch):
     fake.convert_frozen = convert_frozen
     monkeypatch.setitem(sys.modules, "convert_frozen", fake)
 
-    def run(*extra, out=None):
+    def run(*extra, out=None, skip=True):
+        """skip: pass --skip-ship-check (the tests of the cards and files have no scores), unless the test brings --ship-rows."""
         out = out or tmp_path / "release"
+        gate = ["--skip-ship-check", SKIP_REASON] if skip and "--ship-rows" not in extra else []
         argv = ["package_ollama.py", "--hf-dir", str(hf), "--tokenizer", str(tok), "--tokenizer-sha256", "0" * 64,
                 "--llama-cpp", str(tmp_path), "--convert-python", sys.executable, "--out", str(out), "--name", "m",
-                "--repo", "org/m", "--formats", "BF16", *extra, "--remap"]
+                "--repo", "org/m", "--formats", "BF16", *gate, *extra, "--remap"]
         monkeypatch.setattr(sys, "argv", argv)
         po.main()
         return out
@@ -686,6 +689,7 @@ def test_rerun_without_bf16_in_formats_deletes_the_bf16_file(packager):
     assert sorted(p.name for p in out.glob("*.gguf")) == ["m-BF16.gguf", "m-Q8_0.gguf"]
     out = packager("--formats", "Q8_0", "--quantize", str(q))               # the job's folder, a rerun for Q8_0 only
     assert sorted(p.name for p in out.glob("*.gguf")) == ["m-Q8_0.gguf"]
+    assert sorted(p.name for p in out.glob("Modelfile.*")) == ["Modelfile.Q8_0"]        # Modelfile.BF16 went with its file
     assert [f["format"] for f in json.loads((out / "release.json").read_text())["files"]] == ["Q8_0"]
     assert len(packager.converted) == 1
     packager("--formats", "BF16", "Q8_0", "--quantize", str(q))             # asking for BF16 again converts again
@@ -734,9 +738,10 @@ def cli(*args):
     return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, encoding="utf-8")
 
 
-def base_args(tmp_path):
+def base_args(tmp_path, skip=True):
     return ["--hf-dir", str(tmp_path / "hf"), "--tokenizer", str(tmp_path / "t.json"), "--tokenizer-sha256", "0" * 64,
-            "--llama-cpp", str(tmp_path), "--convert-python", sys.executable, "--out", str(tmp_path / "release")]
+            "--llama-cpp", str(tmp_path), "--convert-python", sys.executable, "--out", str(tmp_path / "release"),
+            *(["--skip-ship-check", SKIP_REASON] if skip else [])]
 
 
 def test_cli_bad_card_exits_1_and_creates_no_out(tmp_path):
@@ -756,3 +761,355 @@ def test_cli_bad_card_exits_1_and_creates_no_out(tmp_path):
 def test_cli_draft_card_without_card_exits_2(tmp_path):
     p = cli(*base_args(tmp_path), "--draft-card")
     assert p.returncode == 2 and "--card" in p.stderr and not (tmp_path / "release").exists()
+
+
+# ---- --ship-rows: the release check (TSAI's follow-up on #1104) -------------------------------------------------------
+import importlib.util  # noqa: E402
+
+sc = po._ship_check()          # the module the packager itself uses, so a patched constant reaches its recomputation too
+QWEN = HERE.parent / "e2e" / "results" / "qwen2.5-coder-1.5b"
+
+
+def _samples(folder, task, values):
+    folder.mkdir(parents=True, exist_ok=True)
+    metric = sc.PRIMARY[task]
+    (folder / f"{task}.samples.jsonl").write_text(
+        "".join(json.dumps({"task": task, "doc_id": f"{task}/{i}", "filter": "none", metric: v}) + "\n" for i, v in enumerate(values)))
+
+
+def _guard(folder, overrides=None):
+    (folder / "guard.json").write_text(json.dumps({"runs": [{
+        "result": "PASS", "cache_diff": 0.001, "line": "x", "overrides": overrides or {}, "warnings": [],
+        "tasks_scored": ["arc_challenge", "mmlu"], "logged": "2026-11-30T00:00:00"}]}))
+
+
+def ship_results(tmp_path, monkeypatch):
+    """bf16 + Q8_0 (pass) + Q6_K (MMLU p < 0.01) + Q5_K_M (check 4 warn mode); 2,000 MMLU and 200 ARC-C items each
+    (those are the "full splits" of this fixture)."""
+    monkeypatch.setitem(sc.FULL_ITEMS, "mmlu", 2000)
+    monkeypatch.setitem(sc.FULL_ITEMS, "arc_challenge", 200)
+    root = tmp_path / "results"
+    flips = {"Q8_0": (10, 12), "Q6_K": (50, 15), "Q5_K_M": (10, 12)}
+    for task, n in (("mmlu", 2000), ("arc_challenge", 200)):
+        base = [float(i % 2) for i in range(n)]
+        _samples(root / "bf16", task, base)
+        for fmt, (b, c) in flips.items():
+            ones = [i for i in range(n) if base[i] == 1.0][:b]
+            zeros = [i for i in range(n) if base[i] == 0.0][:c]
+            vals = list(base)
+            for i in ones:
+                vals[i] = 0.0
+            for i in zeros:
+                vals[i] = 1.0
+            _samples(root / fmt, task, vals)
+    for fmt in ("bf16", *flips):
+        _guard(root / fmt, {"EVAL_GUARD_CHECK4": "warn"} if fmt == "Q5_K_M" else None)
+    assert sc.main([str(root)]) == 0
+    return root
+
+
+@pytest.fixture
+def ship(tmp_path, monkeypatch):
+    root = ship_results(tmp_path, monkeypatch)
+    return root, root / "ship_rows.json"
+
+
+def refuse_ship(ship_rows, formats, **kw):
+    with pytest.raises(SystemExit) as e:
+        po.check_ship_rows(ship_rows, formats, **kw)
+    assert isinstance(e.value.code, str) and e.value.code.startswith("refusing: ")
+    return e.value.code
+
+
+def test_ship_rows_accepts_pass_rows_including_the_base(ship, capsys):
+    root, rows_file = ship
+    po.check_ship_rows(rows_file, ["BF16", "Q8_0"])
+    assert "BF16 Q8_0 pass" in capsys.readouterr().out
+
+
+def test_ship_rows_refuses_a_failed_row_with_its_reason(ship):
+    msg = refuse_ship(ship[1], ["Q8_0", "Q6_K"])
+    assert "Q6_K: verdict 'fail'" in msg and "McNemar p" in msg and "Q8_0:" not in msg
+
+
+def test_ship_rows_refuses_a_not_eligible_row(ship):
+    msg = refuse_ship(ship[1], ["Q5_K_M"])
+    assert "verdict 'not-eligible'" in msg and "not eligible for the ship table" in msg
+
+
+def test_ship_rows_refuses_a_format_that_is_not_in_the_file(ship):
+    assert "Q4_K_M: no row in the file" in refuse_ship(ship[1], ["BF16", "Q4_K_M"])
+
+
+def test_ship_rows_refuses_a_tampered_per_item_file(ship, monkeypatch):
+    root, rows_file = ship
+    f = root / "Q8_0" / "mmlu.samples.jsonl"
+    f.write_text(f.read_text().replace('"acc": 1.0', '"acc": 0.0', 1))
+    msg = refuse_ship(rows_file, ["Q8_0"])
+    assert "Q8_0/mmlu.samples.jsonl: sha256 differs" in msg
+    # a tampered base file is caught too, and for any format
+    root2 = ship_results(root.parent / "second", monkeypatch)
+    g = root2 / "bf16" / "arc_challenge.samples.jsonl"
+    g.write_text(g.read_text().replace('"acc_norm": 1.0', '"acc_norm": 0.0', 1))
+    assert "bf16/arc_challenge.samples.jsonl: sha256 differs" in refuse_ship(root2 / "ship_rows.json", ["Q8_0"])
+
+
+def test_ship_rows_refuses_a_missing_per_item_file(ship):
+    root, rows_file = ship
+    (root / "Q8_0" / "arc_challenge.samples.jsonl").unlink()
+    assert "Q8_0/arc_challenge.samples.jsonl: missing" in refuse_ship(rows_file, ["Q8_0"])
+
+
+def test_ship_rows_refuses_an_edited_verdict(ship):
+    root, rows_file = ship
+    doc = json.loads(rows_file.read_text())
+    for r in doc["rows"]:
+        if r["format"] == "Q6_K":
+            r["verdict"] = "pass"
+    rows_file.write_text(json.dumps(doc))
+    msg = refuse_ship(rows_file, ["Q6_K"])
+    assert "differs from a recomputation" in msg
+
+
+def test_ship_rows_refuses_an_edited_limit_or_rule_version(ship):
+    root, rows_file = ship
+    doc = json.loads(rows_file.read_text())
+    doc["rule"]["limits_points"]["mmlu"] = 10
+    rows_file.write_text(json.dumps(doc))
+    assert "another rule version or other limits" in refuse_ship(rows_file, ["Q8_0"])
+
+
+def test_ship_rows_results_folder_moved(ship, tmp_path):
+    root, rows_file = ship
+    moved = tmp_path / "moved"
+    root.rename(moved)
+    assert "missing in" in refuse_ship(moved / "ship_rows.json", ["Q8_0"], results_dir=tmp_path / "gone")
+    po.check_ship_rows(moved / "ship_rows.json", ["Q8_0"])             # the file sits in the folder it describes
+    elsewhere = tmp_path / "rows.json"
+    elsewhere.write_text((moved / "ship_rows.json").read_text())
+    assert "missing in" in refuse_ship(elsewhere, ["Q8_0"])           # its recorded way back points nowhere
+    po.check_ship_rows(elsewhere, ["Q8_0"], results_dir=moved)
+
+
+@pytest.mark.parametrize("text", ["not json", "[]", '{"schema": "other", "rows": []}'])
+def test_ship_rows_refuses_a_file_that_is_not_a_ship_rows_file(tmp_path, text):
+    f = tmp_path / "ship_rows.json"
+    f.write_text(text)
+    assert "refusing: --ship-rows ship_rows.json" in refuse_ship(f, ["BF16"])
+    assert "refusing: --ship-rows" in refuse_ship(tmp_path / "absent.json", ["BF16"])
+
+
+def test_main_with_ship_rows_refuses_before_creating_anything(packager, ship):
+    root, rows_file = ship
+    out = packager.tmp / "release"
+    for formats in (["BF16", "Q8_0", "Q6_K"], ["Q5_K_M"], ["Q4_K_M"]):
+        with pytest.raises(SystemExit) as e:
+            packager("--formats", *formats, "--ship-rows", str(rows_file), "--card", str(packager.tmp / "gone.md"))
+        assert str(e.value.code).startswith("refusing: ")
+    assert not out.exists() and not packager.converted
+
+
+def test_main_with_ship_rows_refuses_the_whole_run_when_one_format_fails(packager, ship):
+    root, rows_file = ship
+    with pytest.raises(SystemExit) as e:
+        packager("--formats", "BF16", "Q8_0", "Q6_K", "--ship-rows", str(rows_file))
+    assert "Q6_K: verdict 'fail'" in str(e.value.code) and not (packager.tmp / "release").exists()
+
+
+def test_main_with_ship_rows_packages_a_format_that_passes(packager, ship, capsys):
+    out = packager("--ship-rows", str(ship[1]))                      # BF16 only: the base row passes
+    assert (out / "m-BF16.gguf").exists() and (out / "release.json").exists()
+    assert "ship rows: BF16 pass" in capsys.readouterr().out
+
+
+def test_main_with_a_tampered_file_creates_nothing(packager, ship):
+    root, rows_file = ship
+    f = root / "bf16" / "mmlu.samples.jsonl"
+    f.write_text(f.read_text().replace('"acc": 1.0', '"acc": 0.0', 1))
+    with pytest.raises(SystemExit) as e:
+        packager("--ship-rows", str(rows_file))
+    assert "sha256 differs" in str(e.value.code) and not (packager.tmp / "release").exists() and not packager.converted
+
+
+def test_skip_ship_check_does_not_run_the_check_and_is_recorded(packager, monkeypatch, capsys):
+    def boom(*a, **k):
+        raise AssertionError("the release check ran with --skip-ship-check")
+    monkeypatch.setattr(po, "check_ship_rows", boom)
+    out = packager()                                                  # the fixture passes --skip-ship-check SKIP_REASON
+    release = json.loads((out / "release.json").read_text())
+    assert [f["format"] for f in release["files"]] == ["BF16"] and (out / "README.md").exists()
+    assert release["ship_check"] == {"checked": False, "skipped": True, "reason": SKIP_REASON}
+    captured = capsys.readouterr()
+    note = f"{po.SKIP_NOTE} {SKIP_REASON}"
+    assert captured.out.splitlines()[0] == note and captured.err.splitlines()[0] == note       # logged first, on both streams
+    assert captured.err.splitlines().count(note) == 2                                       # and again at the end, on stderr
+
+
+def test_ship_check_that_ran_is_recorded_in_release_json(packager, ship):
+    root, rows_file = ship
+    out = packager("--ship-rows", str(rows_file))
+    rec = json.loads((out / "release.json").read_text())["ship_check"]
+    doc = json.loads(rows_file.read_text())
+    assert rec == {"checked": True, "ship_rows": "ship_rows.json", "ship_rows_sha256": hashlib.sha256(rows_file.read_bytes()).hexdigest(), "results": "results",
+                   "rule_version": doc["rule"]["version"], "formats": ["BF16"]}
+    assert "skipped" not in rec and rec["checked"] is True
+
+
+def test_without_ship_rows_or_a_skip_the_packager_refuses_and_creates_nothing(packager):
+    with pytest.raises(SystemExit) as e:
+        packager(skip=False)
+    msg = str(e.value.code)
+    assert msg.startswith("refusing: ") and "ship_check.py" in msg and "--ship-rows" in msg and '--skip-ship-check "<reason>"' in msg
+    assert not (packager.tmp / "release").exists() and not packager.converted
+
+
+def test_cli_without_ship_rows_or_a_skip_exits_1_and_creates_no_out(tmp_path):
+    p = cli(*base_args(tmp_path, skip=False))
+    assert p.returncode == 1 and "refusing" in p.stderr and "--skip-ship-check" in p.stderr and not (tmp_path / "release").exists()
+
+
+@pytest.mark.parametrize("reason", ["", "   ", "\t\n"])
+def test_cli_skip_ship_check_needs_a_reason(tmp_path, reason):
+    p = cli(*base_args(tmp_path, skip=False), "--skip-ship-check", reason)
+    assert p.returncode == 2 and "needs a reason" in p.stderr and not (tmp_path / "release").exists()
+
+
+def test_cli_skip_and_ship_rows_exclude_each_other(tmp_path):
+    p = cli(*base_args(tmp_path), "--ship-rows", str(tmp_path / "rows.json"))
+    assert p.returncode == 2 and "exclude each other" in p.stderr and not (tmp_path / "release").exists()
+
+
+def test_default_path_refuses_a_failed_or_not_eligible_format_even_with_a_results_folder_given(packager, ship):
+    """No skip flag, --ship-rows with its results folder named: a row that is fail or not-eligible still stops the run."""
+    root, rows_file = ship
+    for formats in (["Q6_K"], ["Q5_K_M"]):
+        with pytest.raises(SystemExit) as e:
+            packager("--formats", *formats, "--ship-rows", str(rows_file), "--ship-results-dir", str(root))
+        assert "verdict" in str(e.value.code) and not (packager.tmp / "release").exists()
+    assert not packager.converted
+
+
+def test_cli_ship_rows_refusal_exits_1_and_creates_no_out(ship, tmp_path):
+    root, rows_file = ship
+    p = cli(*base_args(tmp_path, skip=False), "--formats", "BF16", "Q6_K", "--ship-rows", str(rows_file))
+    assert p.returncode == 1 and "refusing" in p.stderr and "Q6_K" in p.stderr and not (tmp_path / "release").exists()
+
+
+def test_cli_ship_results_dir_needs_ship_rows(tmp_path):
+    p = cli(*base_args(tmp_path, skip=False), "--ship-results-dir", str(tmp_path))
+    assert p.returncode == 2 and "--ship-rows" in p.stderr and not (tmp_path / "release").exists()
+
+
+def test_ship_rows_written_outside_the_repo_say_nothing_about_where_the_results_are(ship, tmp_path, monkeypatch):
+    root, _ = ship
+    out = tmp_path / "elsewhere" / "rows.json"
+    out.parent.mkdir()
+    assert sc.main([str(root), "--out", str(out)]) == 0
+    doc = json.loads(out.read_text())
+    assert "results_dir_from_this_file" not in doc and "results_dir_from_repo_root" not in doc
+    assert "does not say where its results folder is" in refuse_ship(out, ["Q8_0"])
+    po.check_ship_rows(out, ["Q8_0"], results_dir=root)               # --ship-results-dir
+    code = subprocess.run([sys.executable, str(SCRIPT), *base_args(tmp_path, skip=False), "--formats", "BF16", "--ship-rows", str(out)],
+                          capture_output=True, text=True, encoding="utf-8")
+    assert code.returncode == 1 and "--ship-results-dir" in code.stderr and not (tmp_path / "release").exists()
+
+
+def test_ship_rows_of_a_folder_in_the_repo_find_it_from_the_repo_root(tmp_path):
+    """The committed Qwen folder, rows written elsewhere: the file records the path from the repository root."""
+    out = tmp_path / "qwen_rows.json"
+    assert sc.main([str(QWEN), "--out", str(out)]) == 0
+    assert json.loads(out.read_text())["results_dir_from_repo_root"] == "teams/12-quantization/e2e/results/qwen2.5-coder-1.5b"
+    po.check_ship_rows(out, ["BF16", "Q8_0", "Q6_K"])
+    msg = refuse_ship(out, ["Q5_K_M"])
+    assert "Q5_K_M: verdict 'fail'" in msg and "McNemar p" in msg
+    assert not (QWEN / "ship_rows.json").exists()
+
+
+# ---- the skip reason, files left in --out, the results record, run_ollama_job.py -----------------------------------
+@pytest.mark.parametrize("reason", ["line one\nrelease folder: /fake", "x" * 201, "a\x1b[2Kb", "tab\tinside"])
+def test_cli_skip_reason_must_be_one_short_printable_line(tmp_path, reason):
+    p = cli(*base_args(tmp_path, skip=False), "--skip-ship-check", reason)
+    assert p.returncode == 2 and "one line of at most 200" in p.stderr and not (tmp_path / "release").exists()
+
+
+def test_a_checked_rerun_refuses_an_unchecked_gguf_left_in_the_folder(packager, ship, monkeypatch):
+    real = po.run
+    monkeypatch.setattr(po, "run", lambda cmd: Path(cmd[-2]).write_bytes(b"Q") or "" if "quantize" in str(cmd[0]) else real(cmd))
+    out = packager("--formats", "BF16", "Q8_0", "Q6_K")                               # skipped run, three formats
+    with pytest.raises(SystemExit) as e:
+        packager("--formats", "BF16", "Q8_0", "--ship-rows", str(ship[1]))
+    assert "m-Q6_K.gguf" in str(e.value.code) and "Modelfile.Q6_K" in str(e.value.code)
+    assert json.loads((out / "release.json").read_text())["ship_check"]["skipped"]      # untouched
+
+
+def test_checked_record_names_the_results_folder(packager, ship):
+    rec = json.loads((packager("--ship-rows", str(ship[1])) / "release.json").read_text())["ship_check"]
+    assert rec["results"] == "results"
+
+
+JOB = HERE / "run_ollama_job.py"
+
+
+@pytest.mark.parametrize("extra, msg", [([], "--skip-ship-check"), (["--skip-ship-check", " "], "may not be empty"),
+                                        (["--ship-rows", "r.json", "--skip-ship-check", "x"], "exclude each other"),
+                                        (["--ship-results-dir", "d", "--skip-ship-check", "x"], "needs --ship-rows"),
+                                        (["--skip-ship-check", "a\nb"], "one line"),
+                                        (["--skip-ship-check", "x" * 201], "at most 200")])
+def test_job_needs_one_valid_release_check_option_before_the_long_steps(tmp_path, extra, msg):
+    p = subprocess.run([sys.executable, str(JOB), "--checkpoint", "c", "--tokenizer", "t", "--texts", "x", "--llama-cpp", "l",
+                        "--work", str(tmp_path / "w"), "--out", str(tmp_path / "o"), *extra], capture_output=True, text=True)
+    assert p.returncode == 2 and msg in p.stderr and not (tmp_path / "w").exists() and not (tmp_path / "o").exists()
+
+
+@pytest.mark.parametrize("extra", [["--skip-ship-check", "dry run 2: no scores"], ["--ship-rows", "rows.json", "--ship-results-dir", "res"]])
+def test_job_passes_the_release_check_option_on(tmp_path, monkeypatch, extra):
+    import run_ollama_job as job
+    calls = []
+
+    def fake_run(cmd, log):
+        calls.append(cmd)
+        if cmd[1].endswith("package_ollama.py"):
+            raise SystemExit(0)
+    monkeypatch.setattr(job, "run", fake_run)
+    monkeypatch.setattr(sys, "argv", ["run_ollama_job.py", "--checkpoint", "c", "--tokenizer", "t", "--texts", "x", "--llama-cpp",
+                                      "l", "--work", str(tmp_path / "w"), "--out", str(tmp_path / "o"), *extra])
+    with pytest.raises(SystemExit):
+        job.main()
+    pkg = calls[-1]
+    assert pkg[1].endswith("package_ollama.py") and pkg[-len(extra):] == [str(x) if not x.startswith("--") else x for x in extra]
+
+
+def test_checked_record_of_a_folder_in_the_repo_has_the_repo_relative_path_and_no_home_path(packager, tmp_path):
+    rows_file = tmp_path / "qwen_rows.json"
+    assert sc.main([str(QWEN), "--out", str(rows_file)]) == 0
+    out = packager("--formats", "BF16", "--ship-rows", str(rows_file))
+    rec = json.loads((out / "release.json").read_text())["ship_check"]       # (release.json has "hf_export" of its own)
+    assert rec["results"] == "teams/12-quantization/e2e/results/qwen2.5-coder-1.5b"
+    assert str(Path.home()) not in json.dumps(rec) and str(tmp_path) not in json.dumps(rec)
+
+
+def test_job_warns_on_stderr_at_the_start_and_adds_ship_check_to_its_final_json(tmp_path, monkeypatch, capsys):
+    import run_ollama_job as job
+    calls = []
+
+    def fake_run(cmd, log):
+        calls.append(cmd)
+        if cmd[1].endswith("export_hf.py"):
+            hf = Path(cmd[cmd.index("--out") + 1])
+            hf.mkdir(parents=True)
+            (hf / "export_report.json").write_text("{}")
+        elif cmd[1].endswith("package_ollama.py"):
+            rel = Path(cmd[cmd.index("--out") + 1])
+            rel.mkdir(parents=True)
+            (rel / "README.md").write_text("r")
+            (rel / "m-BF16.gguf").write_bytes(b"G")
+            (rel / "release.json").write_text(json.dumps({"ship_check": {"checked": False, "skipped": True, "reason": "dry run"}}))
+    monkeypatch.setattr(job, "run", fake_run)
+    monkeypatch.setattr(sys, "argv", ["run_ollama_job.py", "--checkpoint", "c", "--tokenizer", "t", "--texts", "x", "--llama-cpp",
+                                      "l", "--work", str(tmp_path / "w"), "--out", str(tmp_path / "o"),
+                                      "--skip-ship-check", "dry run"])
+    job.main()
+    cap = capsys.readouterr()
+    assert cap.err.splitlines()[0] == "WARNING: the release check (ship rows) will be SKIPPED, reason: dry run"
+    final = json.loads(cap.out[cap.out.index("{"):])
+    assert final["ship_check"] == {"checked": False, "skipped": True, "reason": "dry run"}

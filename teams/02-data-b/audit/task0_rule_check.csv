@@ -1,0 +1,6 @@
+method,action,rows,reader_says_pack_or_new_lang,pct,reader_mostly_english,reader_romanised
+human,keep,375,357,95.20,0,0
+human,keep_latin_heavy,66,31,46.97,34,4
+"machine-assisted, reader-checked",keep,248,232,93.55,0,0
+"machine-assisted, reader-checked",keep_latin_heavy,46,18,39.13,28,6
+"machine-assisted, reader-checked",relabel,4,4,100.00,0,0

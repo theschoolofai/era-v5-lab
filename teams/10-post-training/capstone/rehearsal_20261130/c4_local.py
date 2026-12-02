@@ -20,7 +20,7 @@ What differs from Part C (all recorded in OUT/c4_summary.json):
   sampler    train.py's default batched sampler (g5_batch is for model.kind team5_adapter only); it draws the
              rollouts, it does not touch the router or the mask.
   task / lr  set on the command line; the defaults are Part C's (rule even, lr 1e-3).
-Everything else is Part C's: common.PARTC rl_train (40 steps, 16 prompts x k 8, max_new 2, g5_batch, state_every 10),
+Everything else is Part C's: reh_common.PARTC rl_train (40 steps, 16 prompts x k 8, max_new 2, g5_batch, state_every 10),
 objective_v1 from task11_code_canary.yaml, keep_zero enforce false, one pause at step 20 and a resume from rl_state.
 OUT/c4_summary.json carries FIXTURE_SMOKE_NOT_A_RESULT (train.py's kind team5 writes no label in rl/summary.json): mechanics only.
 """
@@ -40,7 +40,7 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import common as C  # noqa: E402
+import reh_common as C  # noqa: E402  (not "common": that name is Team 7's package)
 
 RL_LOOP = C.TEAM / "rl-loop"
 GATE_RX = re.compile(r"blocks\.\d+\.moe\.(experts|shared)\.\d+\.gate")  # dt/mask.py TARGETS["g5_gate"]

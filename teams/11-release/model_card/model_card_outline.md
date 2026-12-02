@@ -84,6 +84,8 @@ The draft of the model card is `model_card_v0.md`. Each section there has the te
   the OK.
 - 1 Dec 2026: TSAI approved Training infrastructure on #1135, and the Infrastructure lead gave the OK
   ([comment on #1135](https://github.com/theschoolofai/era-v5-lab/pull/1135#issuecomment-7302269260)). Its status is approved.
+- 1 Dec 2026: the Data B lead gave the OK on the line on machine-translated text in Training data
+  ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7310528050)).
 
 ## Rules for every section
 

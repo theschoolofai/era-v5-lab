@@ -1,0 +1,6 @@
+# Vocabulary dropout 0 (the KAS head's tok_u row dropout; the baseline runs 0.05, dry run 2's value).
+inherit: base.yaml
+intended:
+  arm: ke2-arch-drop0
+model:
+  kas_tok_dropout: 0.0

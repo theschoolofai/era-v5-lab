@@ -83,7 +83,8 @@ python teams/12-quantization/ollama/package_ollama.py --hf-dir q-sample/hf --tok
     --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b \
     --llama-cpp llama.cpp-b11669 --convert-python .venv-convert/bin/python --quantize <llama bin>/llama-quantize \
     --out q-sample/release-smoke --name era-v5-sample \
-    --card teams/11-release/model_card/model_card_v0.md --draft-card --smoke
+    --card teams/11-release/model_card/model_card_v0.md --draft-card --smoke \
+    --skip-ship-check "stand-in with random weights: no scores"
 ```
 
 | | Result |
@@ -95,6 +96,7 @@ python teams/12-quantization/ollama/package_ollama.py --hf-dir q-sample/hf --tok
 | Smoke line | `smoke (ollama version is 0.40.18): same tokenization 14/14, same text 14/14, Gurmukhi (split form) ids = training ids 1/1` |
 | Last line | `release folder: .../release-smoke` (no no-card note: a card was given) |
 | `smoke.json` | `all_same: true`, 14 results (7 prompts x BF16 and Q8_0) |
+| Release check | a run today also prints the skip warning and records `ship_check.skipped` (with the reason) in `release.json`; this run predates it |
 | `release.json` `card` | `source` the repository path, `draft: true`, `placeholders: 36`, `other_placeholders: 0`, `review_record_removed: true` |
 | `README.md` | the card, no `Review record`, the file table (two GGUF files, full sha256) in "What is released"|
 

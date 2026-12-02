@@ -53,10 +53,27 @@ def _quantile(xs: list[float], q: float) -> float:
     return xs[lo] + (pos - lo) * (xs[hi] - xs[lo])
 
 
+def f64(t: torch.Tensor) -> torch.Tensor:
+    """A detached float64 copy of t. Apple's GPU (mps) has no float64, so an mps tensor is computed on the CPU
+    (exact, like CPU and CUDA); use `home` to put a mask or index tensor where the float64 values live."""
+    t = t.detach()
+    return t.cpu().double() if t.device.type == "mps" else t.double()
+
+
+def home(t: torch.Tensor) -> torch.Tensor:
+    """t on the device where f64 results live: the CPU for an mps tensor, otherwise t itself."""
+    return t.cpu() if t.device.type == "mps" else t
+
+
+def sum_dtype(t: torch.Tensor) -> torch.dtype:
+    """dtype for logging-only sums over t: float64, but float32 on mps (no float64 there)."""
+    return torch.float32 if t.device.type == "mps" else torch.float64
+
+
 def gspo_ratio_stats(seq_ratio: torch.Tensor) -> dict:
     """Quantiles of the GSPO sequence ratio [k] and max |ratio - 1|. One host transfer of k numbers, then plain
     Python (k is the group's row count; this is cheaper than torch.quantile's kernel launches for any such k)."""
-    xs = sorted(seq_ratio.detach().double().tolist())
+    xs = sorted(f64(seq_ratio).tolist())
     p50, p95, p99 = (_quantile(xs, q) for q in _SEQ_Q)
     return {"seq_ratio_p50": p50, "seq_ratio_p95": p95, "seq_ratio_p99": p99,
             "seq_ratio_max_dev": max(abs(xs[0] - 1.0), abs(xs[-1] - 1.0))}
@@ -69,8 +86,8 @@ def advantages(rewards: torch.Tensor, algo: str, eps: float = 1e-4) -> torch.Ten
     if r.numel() < 2 or torch.all(r == r[0]):
         return None
     if algo == OBJECTIVE_V1:  # r_i - mean(r), no std division; mean in float64 like the reference
-        r64 = rewards.double()
-        return (r64 - r64.mean()).float()
+        r64 = f64(rewards)
+        return (r64 - r64.mean()).float().to(rewards.device)
     mean = r.mean()
     if algo in ("grpo", "gspo"):
         return (r - mean) / (r.std(correction=0) + eps)
@@ -180,7 +197,8 @@ def objective_v1_terms(new_lp: torch.Tensor, sampler_lp: torch.Tensor, adv: torc
     """new_lp (differentiable), sampler_lp, cmask: [k, T]; adv: [k] (one kept group or a row chunk of it).
 
     Returns (numerator, stats): numerator = -sum(m * A * new_lp) over real tokens (divide by the batch T), and
-    device tensors (no host sync) tokens, inside, masked_pos, masked_neg, tokens_pos, tokens_neg, nonfinite.
+    device tensors (no host sync on CPU and CUDA; on mps the float64 ratio makes two CPU transfers) tokens,
+    inside, masked_pos, masked_neg, tokens_pos, tokens_neg, nonfinite.
     `nonfinite` counts REAL tokens whose current/sampler log-probability or computed ratio is NaN/inf; the reference rejects those
     inputs, so callers must raise when it is nonzero (train.py checks it once per epoch, before the optimizer step).
     Padding values are never inspected.
@@ -188,14 +206,16 @@ def objective_v1_terms(new_lp: torch.Tensor, sampler_lp: torch.Tensor, adv: torc
     the way the reference compares Python floats. Padding never enters the ratio (it is set to 0 before exp).
     """
     real = cmask.bool()
-    diff = torch.where(real, new_lp.detach().double() - sampler_lp.detach().double(), 0.0)
+    real64 = home(real)  # the float64 ratio lives on the CPU for an mps tensor (no float64 on mps)
+    diff = torch.where(real64, f64(new_lp) - f64(sampler_lp), 0.0)
     ratio = torch.exp(diff)
-    inside = trust_region_mask(ratio, eps) & real
+    inside = (trust_region_mask(ratio, eps) & real64).to(real.device)
+    ratio_finite = torch.isfinite(ratio).to(real.device)
     a = adv.to(new_lp.dtype)[:, None]
     num = -(torch.where(inside, new_lp, 0.0) * a).sum()
     pos, neg = (adv > 0)[:, None] & real, (adv < 0)[:, None] & real
     out = ~inside & real
-    bad = (~torch.isfinite(new_lp.detach()) | ~torch.isfinite(sampler_lp.detach()) | ~torch.isfinite(ratio)) & real
+    bad = (~torch.isfinite(new_lp.detach()) | ~torch.isfinite(sampler_lp.detach()) | ~ratio_finite) & real
     stats = {"tokens": real.sum(), "inside": inside.sum(), "masked_pos": (out & pos).sum(),
              "masked_neg": (out & neg).sum(), "tokens_pos": pos.sum(), "tokens_neg": neg.sum(), "nonfinite": bad.sum()}
     return num, stats

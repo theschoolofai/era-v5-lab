@@ -31,12 +31,12 @@ So the rows are released through an amended run of that TSAI job: Team 10 adds t
 ## How it runs
 
 - **Who:** Team 10 runs the 19-set pass on its own machine, on the same inputs as the v2 run in `sft/decontam_report.md` (same rows and `doc_id`s), so the v2 and v3 removals can be compared row for row. Only ids and counts are committed.
-- **When:** after `#909` merges, so v3 is on `main`. The pass does not wait for Team 1's F2 pin. That pin governs F2 acceptance of pre-training data, while this pass is a stricter check on Team 10's SFT sets.
+- **When (updated 1 Dec):** #909 merged (`b9419514`), and `--fingerprint-version v3` is in place (fork #222). The v3 pin is **not** the pin for this pass. The pass waits, then runs **once**: pinned to v3.2's `set_sha256` at its merge commit, or to whatever gate TSAI sets on #1148. Team 9's later test (#1148, 1 Dec) found that dropping `[asy]` changes no flag: the extra MATH hits are shared LaTeX notation. So the open question is now the gate (`--min-hits 1` vs the coverage column), which is TSAI's decision. Team 9's measurement on #1148 found that v3, at its current threshold, over-removes in the math sets (shared Asymptote `[asy]` drawing code). The fix belongs in v3.2. v3.1 (#1148) adds IndicQA, which covers all 10 pack languages plus Assamese. If v3.2 is a superset of v3.1 (asked on #1148), one v3.2 pass covers the math and the Indic sets; if not, the 5 Indic sets run on v3.1. Until then the SFT sets stay on v2, and the exam-set and aya-set exclusions stay as they are (measured by name). The pass does not wait for Team 1's F2 pin, which governs pre-training acceptance. OCR-2's #565 amendment is code only and runs on v3 (`jobs/2026-12-01-ocr2-pack-v1-p1536-cf-v3.md`).
 - **One code change first:** `sft/decontam_run.py` and `sft/decontam_report.py` both pin v2 (`PINNED_SET_SHA256` = `2826a3b8…`) and refuse any other set, and `--fingerprints` is a test-only option. Team 10 adds a supported v3 option that reads `teams/09-evaluation/fingerprints/v3` and pins the v3 `set_sha256` at #909's merge commit. v2 stays valid for the earlier records, and a test checks that any other sha is still refused.
 - **Command, per set** (inputs kept outside Git):
   ```bash
-  python sft/decontam_run.py --set <set-id> --input <files...> --out-dir <outside-git>/v3/<set-id> <v3 option from the change above>
-  python sft/decontam_report.py --records <outside-git>/v3 --out <report.md> --expect-sha <v3 set_sha256> --full-sets <the 19 sets>
+  python sft/decontam_run.py --set <set-id> --input <files...> --out-dir <outside-git>/v3 --fingerprint-version v3
+  python sft/decontam_report.py --records <outside-git>/v3 --out <report.md> --fingerprint-version v3 --full-sets <the 19 sets>
   ```
   `--tools` stays at Team 9's `teams/09-evaluation/decontam` on `main`. Without the v3 pin, the run is refused, which is the guard working.
 - **Output:** a v3 section in `sft/decontam_report.md` with the set sha, the rows removed per set and per benchmark, and the not-rerun list. Removed rows leave the SFT mix, and `sft/sft_mix_proposal.md` shares are recomputed from what is left.
