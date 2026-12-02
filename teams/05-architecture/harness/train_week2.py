@@ -967,13 +967,15 @@ def main():
             if device.type == "cuda":
                 torch.cuda.synchronize()
             tick = time.perf_counter()
-            batch = stream.next(device)
+            # TST in the paper's form (#1089): with run.tst_more_rows a TST step reads tst_bag batches (same compute).
+            tst_on = tst_mod.active(step, cfg["run"]["steps"], cfg["run"])
+            tst_mod.set_weights(cfg["run"].get("tst_weights") or "power")
+            batch = tst_mod.step_batch(stream, device, cfg["run"], tst_on)
             x, y, lengths = batch[:3]
             # Packed rows add doc_ids and pos_ids; unpacked batches have none (segments stays None).
             doc_ids, pos_ids = batch[3:] if len(batch) == 5 else (None, None)
             optimizer.zero_grad(set_to_none=True)
-            # TSAI recipe (21 Nov), unconfirmed on KE2: bag training (TST) for the first tst_frac of the steps.
-            tst_on = tst_mod.active(step, cfg["run"]["steps"], cfg["run"])
+            # TSAI recipe (21 Nov), unconfirmed on KE2: bag training (TST) for the first tst_frac of the steps (tst_on).
             count = int((y != -100).sum())  # real scored tokens: logged, and the normal-training normaliser
             # TST normalises by scored bags instead; the logged token count stays the real one (Team 8's tokens per byte).
             bag_count = tst_mod.scored_bags(y, cfg["run"]["tst_bag"]) if tst_on else 0

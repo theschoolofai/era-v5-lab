@@ -7,6 +7,13 @@ with power weights w_i = (1/i) / H_s (s = 6: 0.408, 0.204, 0.136, 0.102, 0.082, 
 or the learning-rate schedule. Evidence (TSAI): dense only, one seed, +0.004 bpb at equal compute; zero gain on
 KE2 at s = 4, 8, 16. Keep it labelled "unconfirmed on KE2".
 
+The paper's form (Peng, Gigant, Quesnelle, arXiv 2605.06546; the #1089 screen) differs in two settings, both off by
+default:
+  run.tst_weights: plain    a plain average over the bag's s targets (w_i = 1/s) instead of the power weights;
+  run.tst_more_rows: true   each TST step reads tst_bag batches (tst_bag x the rows), so a TST step does the same
+                            compute as a normal step and sees tst_bag x the text. Without it a TST step sees the
+                            normal batch at about 1/s of the compute (TSAI's form).
+
 Positions: the lab model has no added position embedding; attention applies RoPE by sequence index, so bag j sits
 at position j (asked in G5, 21 Nov, not yet confirmed). Everything is batched tensor work: no Python loop over
 tokens, bags or experts.
@@ -20,6 +27,35 @@ from torch.nn import functional as F
 def power_weights(s):
     w = torch.tensor([1.0 / i for i in range(1, s + 1)])
     return w / w.sum()
+
+
+WEIGHT_KINDS = ("power", "plain")
+_weights = "power"
+
+
+def set_weights(kind):
+    """The bag weights tst_loss uses from now on: run.tst_weights, power (TSAI, the default) or plain (the paper)."""
+    global _weights
+    if kind not in WEIGHT_KINDS:
+        raise ValueError(f"run.tst_weights must be one of {WEIGHT_KINDS}, got {kind!r}")
+    _weights = kind
+
+
+def bag_weights(s, kind=None):
+    """Weights over a bag's s targets, summing to 1: power (1/i, normalised) or plain (1/s each)."""
+    kind = kind or _weights
+    if kind not in WEIGHT_KINDS:
+        raise ValueError(f"run.tst_weights must be one of {WEIGHT_KINDS}, got {kind!r}")
+    return power_weights(s) if kind == "power" else torch.full((s,), 1.0 / s)
+
+
+def step_batch(stream, device, run, tst_on):
+    """The step's batch: the stream's next batch, or with run.tst_more_rows in the TST phase, tst_bag batches joined
+    row-wise (each field concatenated on dim 0), so the step's bag positions equal a normal step's token positions."""
+    if not (tst_on and run.get("tst_more_rows")):
+        return stream.next(device)
+    parts = [stream.next(device) for _ in range(run["tst_bag"])]
+    return tuple(torch.cat(fields, 0) for fields in zip(*parts))
 
 
 def active(step, total, run):
@@ -52,8 +88,9 @@ def scored_bags(y, s):
     return int(valid.sum())
 
 
-def tst_loss(model, x, y, s):
-    """Sum over scored bags of the power-weighted next-bag NLL (one log-softmax per bag)."""
+def tst_loss(model, x, y, s, weights=None):
+    """Sum over scored bags of the weighted next-bag NLL (one log-softmax per bag); `weights`: power or plain
+    (default: set_weights, run.tst_weights)."""
     inputs, valid, targets = tst_batch(x, y, s)
     b, n = valid.shape
     emb = model.embedding(inputs)
@@ -64,4 +101,4 @@ def tst_loss(model, x, y, s):
     t = targets[valid]
     keep = t != -100
     nll = -logp.gather(1, t.clamp_min(0)) * keep
-    return (nll * power_weights(s).to(nll.device)).sum()
+    return (nll * bag_weights(s, weights).to(nll.device)).sum()
