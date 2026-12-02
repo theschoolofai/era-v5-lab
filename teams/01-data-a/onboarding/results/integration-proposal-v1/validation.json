@@ -5192,6 +5192,228 @@
     "synthetic_candidate_parts": 1,
     "training_admission": "BLOCKED"
   },
+  "final_delivery_disposition": {
+    "accepted_scope": [
+      "Candidate onboarding software and explicit cleaning proposals outside the original 38 packs.",
+      "Historical 35-source/167-pack coverage exactly as recorded, including missing metadata and blocked pilots.",
+      "Seven additional eligible inventory rows with proposed metadata/mappings and explicit execution blockers.",
+      "Verified 124-row current-candidate markup cache replay and historical 168-row seven-pack sample evidence.",
+      "Complete-message Nemotron pilot: 24/24 retained, author fields preserved where available, DA-C8-002 excluded for this exact source.",
+      "Immutable reviewer snapshots, per-finding fix evidence and unresolved CHANGES_NEEDED dispositions."
+    ],
+    "accepted_sources": 0,
+    "candidate_sha256": "7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883",
+    "decision_authority": "Task owner instruction to finalize dispositions and accepted delivery scope; not TSAI acceptance or replacement reviewer votes",
+    "decision_date": "2026-12-02",
+    "excluded_completion_claims": [
+      "Full-source conversion or complete onboarding of every inventory source.",
+      "Production cleaner, registry, pack-table adoption or training admission.",
+      "Gold/harm completion or new work scheduled for this deadline.",
+      "Complete secret detection or phone/address/privacy coverage.",
+      "TSAI acceptance or automatic upgrades of historical reviewer votes."
+    ],
+    "execution_revision": "ec5ec74689dc06d547e10f88f32e3aeb29908c50",
+    "large_document_failure": "CHANGES_NEEDED: experimental markup job-abort/performance findings are unresolved; affected routes are diagnostic proposals, not adopted routes.",
+    "merge_recommendation": "Merge as a bounded candidate-software/evidence delivery with these explicit exclusions; merge itself and TSAI assessment remain separate actions.",
+    "metadata_and_access_gaps": "Retain four incomplete historical metadata rows, eleven blocked historical pack pilots and additional source-specific blockers; no fabricated completion.",
+    "overall_production_adoption_disposition": "CHANGES_NEEDED; withheld for all new candidate sources",
+    "pack_dispositions": [
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-awk",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-batchfile",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-cmake",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-dockerfile",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-makefile",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-powershell",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-shell",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-tcsh",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-html",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-markdown",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-restructuredtext",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-tex",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-rmarkdown",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-literate-agda",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-literate-coffeescript",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-other-languages-literate-haskell",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-opc-fineweb-code-corpus",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "ACCEPT_BOUNDED_EVIDENCE_WITH_LIMITATIONS",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-jupyter-jupyter-structured-clean-dedup",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept historical bounded sample and proposal evidence only. Latest candidate has not replayed the complete 168-row collection. Licence issues, privacy/secret-rule limitations and dedup remain open."
+      },
+      {
+        "author_delivery_disposition": "ACCEPT_BOUNDED_EVIDENCE_WITH_LIMITATIONS",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoder2data-extras-issues-kaggle-kaggle",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept historical bounded sample and proposal evidence only. Latest candidate has not replayed the complete 168-row collection. Licence issues, privacy/secret-rule limitations and dedup remain open."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-python",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-julia",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "CHANGES_NEEDED",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-r",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept the proposal and recorded findings into this evidence submission, but withhold adoption: unresolved review findings and/or missing seeded Parquet sampling remain."
+      },
+      {
+        "author_delivery_disposition": "ACCEPT_BOUNDED_EVIDENCE_WITH_LIMITATIONS",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoderdata-github-issues",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept historical bounded sample and proposal evidence only. Latest candidate has not replayed the complete 168-row collection. Licence issues, privacy/secret-rule limitations and dedup remain open."
+      },
+      {
+        "author_delivery_disposition": "ACCEPT_BOUNDED_EVIDENCE_WITH_LIMITATIONS",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-starcoder2data-extras-issues-kaggle-issues",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept historical bounded sample and proposal evidence only. Latest candidate has not replayed the complete 168-row collection. Licence issues, privacy/secret-rule limitations and dedup remain open."
+      },
+      {
+        "author_delivery_disposition": "ACCEPT_BOUNDED_EVIDENCE_WITH_LIMITATIONS",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-issues-kaggle-notebooks-issues",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept historical bounded sample and proposal evidence only. Latest candidate has not replayed the complete 168-row collection. Licence issues, privacy/secret-rule limitations and dedup remain open."
+      },
+      {
+        "author_delivery_disposition": "ACCEPT_BOUNDED_EVIDENCE_WITH_LIMITATIONS",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-the-stack-github-issues",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept historical bounded sample and proposal evidence only. Latest candidate has not replayed the complete 168-row collection. Licence issues, privacy/secret-rule limitations and dedup remain open."
+      },
+      {
+        "author_delivery_disposition": "ACCEPT_BOUNDED_EVIDENCE_WITH_LIMITATIONS",
+        "historical_reviewer_votes_unchanged": true,
+        "pack_id": "b2-nemotron-sft-math-v4",
+        "production_adoption": "WITHHELD",
+        "reason": "Accept complete-trajectory adapter, source-specific layout-rule fix and 24/24 cached pilot as candidate evidence. Source terms/attribution and production adoption remain unresolved."
+      }
+    ],
+    "production_ready": false,
+    "review_status": "All three requested reviews received and preserved. Their reviewed subject is historical; author fixes/dispositions are separate.",
+    "submission_disposition": "ACCEPT_BOUNDED_EVIDENCE_DELIVERY",
+    "training_admission": "BLOCKED",
+    "validation": "431 onboarding tests and final guard pass at ec5ec746; no code changes in this disposition update."
+  },
   "fresh_review_reconciliation": {
     "accepted_sources": 0,
     "automatic_vote_upgrades": false,

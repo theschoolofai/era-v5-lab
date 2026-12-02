@@ -148,27 +148,35 @@ This original-cache replay does not explain the separate Windows regeneration's
 different Parquet hashes. Canonical document-row hashes are recorded for a later
 comparison without publishing source text. The Windows discrepancy remains open.
 
-The following records the **author's deadline delivery decisions** under the task
-owner's instruction to decide without waiting for TSAI's reply. These are author
-decisions, not reviewer votes, source acceptance or adopted production changes:
+The task owner accepts **#974 as a bounded candidate-software and evidence delivery**
+for submission. This is the final author scope decision; it is not TSAI acceptance,
+a reviewer vote, source acceptance or production adoption. Per-pack decisions are
+recorded in `final_delivery_disposition` in validation.json.
 
-| Item | Author deadline disposition |
+| Source group | Final author delivery disposition |
 |---|---|
-| Complete metadata and passing bounded conversion/cleaning evidence, with no known unresolved defect | Eligible for an experimental integration candidate only; retain missing-review status and limitations |
-| Three language-routed notebook-script packs | Incomplete sampling; no completed sample claim |
-| Nemotron-SFT-Math-v4 | Complete-message pilot retains 24/24; historical BLOCKED vote is preserved pending reconciliation, and source-term limitations remain |
-| Sources with unresolved access, licence, source-stage or model-term decisions | Blocked; do not infer permission from absence of a response |
-| Markup replay | Use the verified original-cache replay as current-candidate evidence; retain the Windows hash discrepancy |
-| Gold/harm | Not performed; no work scheduled for this deadline |
-| TSAI scope, execution-volume and adoption questions raised on 1 December | Unanswered as reported by the task owner; acceptance remains pending |
+| Eight shell/build, eight markup and OPC web-code profiles | `CHANGES_NEEDED`; retain diagnostic proposals and evidence, withhold adoption for unresolved findings |
+| Three notebook-script language packs, including Python | `CHANGES_NEEDED`; seeded language-filtered Parquet evidence remains incomplete |
+| Two sampled notebook and four issues packs | Accept bounded historical evidence with limitations; complete 168-row collection has not been replayed against the new candidate; adoption withheld |
+| Nemotron-SFT-Math-v4 | Accept complete-message 24/24 pilot and source-specific rule fix as bounded evidence; source terms/attribution limitations and adoption remain unresolved |
+| Unchanged historical candidate groups | Accept their recorded evidence at its stated limits; no source-wide completion or new source acceptance |
+| Sources with unresolved metadata, access, source-stage or terms | Keep blocked; carry the four historical metadata gaps and eleven blocked pilots explicitly |
 
-The delivery scope is reproducible bounded candidate onboarding, using the recorded
-source-specific sample volumes. Full-source conversion is not claimed. Missing
-reviewer replies remain missing; no review approval is inferred. Fresh reviewer
-findings are reconciled against these author decisions when received.
-Historical votes and snapshots remain unchanged. Whole-source onboarding remains
-incomplete; production still contains the original 38 packs, with zero accepted B2
-sources. Dedup, F2 and training admission remain separate.
+The accepted submission contains candidate software, metadata/mappings, cleaning
+proposals, bounded Parquet evidence, immutable reviews and recorded fix dispositions.
+The final experimental cleaner hash is
+`7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883`.
+All three requested reviews have arrived. Their original votes remain unchanged;
+author follow-up is separate. In particular, the historical Nemotron BLOCKED vote
+is preserved, even though the author accepts its corrected bounded pilot evidence.
+
+The author recommends merge at this explicitly bounded delivery scope. The
+large-document job-abort/performance defect and other open findings remain
+`CHANGES_NEEDED`; none is waived for production. Production still contains the
+original 38 packs, and accepted B2 sources remain zero. Full onboarding and full-source
+conversion are not claimed. Gold/harm is not performed or scheduled. Dedup, F2 and
+training admission remain separate. TSAI's unanswered scope/volume/adoption questions
+are documented, without treating this author decision as TSAI acceptance.
 
 ## Removed and consolidated files
 
