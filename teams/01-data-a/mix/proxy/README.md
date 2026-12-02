@@ -71,7 +71,7 @@ which is what lets the log-weight fit separate the lanes (code-adjacent, math an
 
 ```
 cd teams/01-data-a/mix/proxy
-PY=python        # the lab's venv python (needs torch, numpy, pandas, pyarrow, pyyaml)
+PY=python        # the lab's venv python (needs torch, numpy, pandas, pyarrow, pyyaml, tokenizers; analyze.py and its tests also need scipy, and the tests need pytest)
 export PROXY_TOKENIZER=<path to the frozen p1536 tokenizer.json>   # or pass --tokenizer; there is no machine-specific default
 
 # tests
