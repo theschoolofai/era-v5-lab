@@ -63,7 +63,7 @@ def time_one(n, args, passthrough, work_dir, keep):
     out = work_dir / f"w{n}"
     if out.exists():
         raise SystemExit(f"time_writers: {out} exists already; use a new --work-dir")
-    saved = os.environ.pop(THREADS, None)  # without --threads, run_shards.py chooses CPUs / n, as the job does
+    saved = os.environ.get(THREADS)  # the caller's value stands unless --threads replaces it; unset: run_shards.py uses CPUs / n
     if args.threads is not None:
         os.environ[THREADS] = str(args.threads)
     try:
@@ -119,7 +119,7 @@ def main(argv=None):
         if flag in passthrough:
             sys.exit(f"time_writers: {flag} is set by this script")
     usable, total = cpus()
-    print(f"CPUs this process may use: {usable}; the machine's: {total}; {THREADS}: "
+    print(f"CPUs this process may use: {'n/a' if usable is None else usable}; the machine's: {total}; {THREADS}: "
           f"{args.threads if args.threads is not None else os.environ.get(THREADS, 'not set (run_shards.py uses CPUs / workers)')}")
     args.work_dir.mkdir(parents=True, exist_ok=True)
     rows = []
@@ -130,7 +130,10 @@ def main(argv=None):
     same = len({r["files_sha256"] for r in rows}) == 1 and len({r["tokens"] for r in rows}) == 1
     failed = [r["workers"] for r in rows if r["exit_code"] != 0 or r["tokens"] == 0]
     print(render(rows))
-    print("shards for every count: " + ("identical" if same else "DIFFERENT"))
+    if all(r["exit_code"] != 0 or r["tokens"] == 0 for r in rows):
+        print("shards for every count: no shards to compare (no count wrote tokens)")
+    else:
+        print("shards for every count: " + ("identical" if same else "DIFFERENT"))
     print("This is a measurement on this machine and these packs; a 'workers' value in a job request is to be taken from it.")
     if failed:
         print(f"time_writers: run_shards.py failed or wrote no tokens with workers {failed}", file=sys.stderr)

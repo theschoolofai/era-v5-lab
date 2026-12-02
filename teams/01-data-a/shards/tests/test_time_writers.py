@@ -64,6 +64,15 @@ def test_threads_option_sets_the_variable_for_every_count_and_puts_it_back(run4,
     assert seen == [None]      # not set: run_shards.py chooses CPUs / workers, as the job does
 
 
+def test_a_threads_value_in_the_environment_reaches_every_count_with_its_writer_count(run4, table4, tmp_path, monkeypatch):
+    monkeypatch.setenv(tw.THREADS, "1")
+    seen, real = [], tw.run_shards.main
+    monkeypatch.setattr(tw.run_shards, "main",
+                        lambda argv: (seen.append((tw.os.environ.get(tw.THREADS), argv[argv.index("--workers") + 1])), real(argv))[1])
+    assert timing(run4, table4, tmp_path / "t", "--workers", "1", "2", "--pack", "pk-a") == 0
+    assert seen == [("1", "1"), ("1", "2")] and tw.os.environ[tw.THREADS] == "1"
+
+
 def test_a_folder_that_exists_and_bad_counts_are_refused(run4, table4, tmp_path):
     (tmp_path / "timing" / "w2").mkdir(parents=True)
     with pytest.raises(SystemExit, match="w2 exists already"):
@@ -92,8 +101,12 @@ def test_shards_that_differ_between_counts_make_it_fail(run4, table4, tmp_path, 
     assert "shards for every count: DIFFERENT" in capsys.readouterr().out
 
 
-def test_a_count_that_writes_nothing_fails(run4, tmp_path, capsys):
+def test_a_count_that_writes_nothing_fails(run4, tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(tw, "cpus", lambda: (None, 4))      # macOS has no sched_getaffinity
     table = tmp_path / "only_pk_b.json"
     table.write_text(json.dumps({"packs": {"pk-b": trs.TABLE4["packs"]["pk-b"]}}), encoding="utf-8")
     assert timing(run4, table, tmp_path / "timing", "--workers", "1", "--pack", "pk-a") == 1     # pk-a has no table row: skipped
-    assert "failed or wrote no tokens" in capsys.readouterr().err
+    out, err = capsys.readouterr()
+    assert "failed or wrote no tokens" in err
+    assert "no shards to compare" in out and "identical" not in out      # nothing was written, so nothing was compared
+    assert "may use: n/a;" in out and "None" not in out.splitlines()[0]
