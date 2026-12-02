@@ -1,0 +1,14 @@
+{
+ "mode": "ranges",
+ "arg": 16,
+ "documents": 176323,
+ "eligible": 176320,
+ "seconds": 10.41,
+ "peak_footprint_above_start_mib": 0.5,
+ "candidate_pairs": 12385,
+ "candidate_pairs_mib": 0.1,
+ "stats": {
+  "buckets_2_or_more": 1687
+ },
+ "identical_to_main": true
+}

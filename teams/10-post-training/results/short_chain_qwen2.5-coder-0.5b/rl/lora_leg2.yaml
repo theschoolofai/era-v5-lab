@@ -1,0 +1,35 @@
+device: cuda
+model:
+  dense: true
+  dtype: float32
+  kind: hf
+  path: /kaggle/tmp/g10_short/chain/sft/lora/model
+  stop_at_eos: false
+out_dir: /kaggle/tmp/g10_short/chain/rl/lora
+seed: 1
+task:
+  kind: toy
+  n_heldout: 64
+  n_train: 64
+  prompt_len: 16
+  rule: even
+  seed: 4242
+  vocab: 151936
+train:
+  algo: objective_v1
+  eval_every: 5
+  eval_k: 8
+  k: 8
+  kl_coef: 0.0
+  lr: 1.0e-05
+  max_new: 4
+  ppo_epochs: 1
+  prompts_per_step: 8
+  sampler: hf_batch
+  state_dir: /kaggle/tmp/g10_short/chain/rl/lora/state
+  state_every: 15
+  steps: 30
+  temperature: 1.0
+  trainable:
+  - \.self_attn\.
+verbose: false

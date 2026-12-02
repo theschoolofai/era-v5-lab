@@ -1,0 +1,138 @@
+{
+  "request": "KE2 (Team 4) R4, Team 1's part: English names (people, places, organisations)",
+  "endpoint": "https://qlever.cs.uni-freiburg.de/api/wikidata",
+  "endpoint_snapshot": {
+    "name_index": "Complete Wikidata, TTL from https://dumps.wikimedia.org/wikidatawiki/entities (latest-all.ttl.bz2 from 10.08.2026 munged, latest-lexemes.ttl.bz2 from 07.08.2026), updated LIVE",
+    "git_hash_index": "ed5ca93"
+  },
+  "fetched_utc": "2026-11-30T07:35:43Z",
+  "licence": "CC0-1.0 (Wikidata)",
+  "per_tier": 2000,
+  "queries": [
+    {
+      "type": "person",
+      "tier": "well-known",
+      "query": "PREFIX wd: <http://www.wikidata.org/entity/>\nPREFIX wdt: <http://www.wikidata.org/prop/direct/>\nPREFIX wikibase: <http://wikiba.se/ontology#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX schema: <http://schema.org/>\nSELECT DISTINCT ?item ?label ?sl ?desc WHERE {\n  VALUES ?class { wd:Q5 }\n  ?item wdt:P31 ?class .\n  ?item wikibase:sitelinks ?sl . \n  ?item rdfs:label ?label . FILTER(LANG(?label) = \"en\")\n  OPTIONAL { ?item schema:description ?desc . FILTER(LANG(?desc) = \"en\") }\n} ORDER BY DESC(?sl) ?item LIMIT 2000",
+      "sha256": "04538d1ca9bd36445efa024ed4f2bb6e79c8d5812efdf136cbacbf53596afc7c",
+      "rows_returned": 2000,
+      "rows_kept": 1987,
+      "items_dropped": 11
+    },
+    {
+      "type": "person",
+      "tier": "less-known",
+      "query": "PREFIX wd: <http://www.wikidata.org/entity/>\nPREFIX wdt: <http://www.wikidata.org/prop/direct/>\nPREFIX wikibase: <http://wikiba.se/ontology#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nPREFIX schema: <http://schema.org/>\nSELECT DISTINCT ?item ?label ?sl ?desc WHERE {\n  VALUES ?class { wd:Q5 }\n  ?item wdt:P31 ?class .\n  ?item wikibase:sitelinks ?sl . FILTER(?sl >= 5 && ?sl <= 10)\n  ?item rdfs:label ?label . FILTER(LANG(?label) = \"en\")\n  OPTIONAL { ?item schema:description ?desc . FILTER(LANG(?desc) = \"en\") }\n} ORDER BY MD5(STR(?item)) ?item LIMIT 2000",
+      "sha256": "f24b6a1e760fcb9e9c5ef52a0997fddd5a3c1e58314f762283f157929797fa5a",
+      "rows_returned": 2000,
+      "rows_kept": 1986,
+      "items_dropped": 12
+    },
+    {
+      "type": "place",
+      "tier": "well-known",
+      "query": "PREFIX wd: <http://www.wikidata.org/entity/>\nPREFIX wdt: <http://www.wikidata.org/prop/direct/>\nPREFIX wikibase: <http://wikiba.se/ontology#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT DISTINCT ?item ?label ?sl WHERE {\n  VALUES ?class { wd:Q486972 wd:Q6256 wd:Q56061 }\n  ?item wdt:P31/wdt:P279* ?class .\n  ?item wikibase:sitelinks ?sl . \n  FILTER NOT EXISTS { VALUES ?not { wd:Q5 wd:Q192350 wd:Q15217609 wd:Q245016 wd:Q41176 wd:Q34442 wd:Q269949 wd:Q12323 wd:Q33506 wd:Q55488 wd:Q12819564 wd:Q1248784 wd:Q24398318 wd:Q32815 wd:Q160742 wd:Q4989906 wd:Q12518 wd:Q23413 wd:Q17715832 wd:Q57821 wd:Q57831 wd:Q1785071 wd:Q82117 wd:Q42948 wd:Q27627826 wd:Q1784293 wd:Q152081 wd:Q19860854 wd:Q1492823 } ?item wdt:P31/wdt:P279* ?not }\n  ?item rdfs:label ?label . FILTER(LANG(?label) = \"en\")\n} ORDER BY DESC(?sl) ?item LIMIT 2000",
+      "sha256": "a8036773093be38690cb0bf278caff8231bdf9977d5ed17500bd34fb2f772d70",
+      "rows_returned": 2000,
+      "rows_kept": 1998,
+      "items_dropped": 2
+    },
+    {
+      "type": "place",
+      "tier": "less-known",
+      "query": "PREFIX wd: <http://www.wikidata.org/entity/>\nPREFIX wdt: <http://www.wikidata.org/prop/direct/>\nPREFIX wikibase: <http://wikiba.se/ontology#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT DISTINCT ?item ?label ?sl WHERE {\n  VALUES ?class { wd:Q486972 wd:Q6256 wd:Q56061 }\n  ?item wdt:P31/wdt:P279* ?class .\n  ?item wikibase:sitelinks ?sl . FILTER(?sl >= 5 && ?sl <= 10)\n  FILTER NOT EXISTS { VALUES ?not { wd:Q5 wd:Q192350 wd:Q15217609 wd:Q245016 wd:Q41176 wd:Q34442 wd:Q269949 wd:Q12323 wd:Q33506 wd:Q55488 wd:Q12819564 wd:Q1248784 wd:Q24398318 wd:Q32815 wd:Q160742 wd:Q4989906 wd:Q12518 wd:Q23413 wd:Q17715832 wd:Q57821 wd:Q57831 wd:Q1785071 wd:Q82117 wd:Q42948 wd:Q27627826 wd:Q1784293 wd:Q152081 wd:Q19860854 wd:Q1492823 } ?item wdt:P31/wdt:P279* ?not }\n  ?item rdfs:label ?label . FILTER(LANG(?label) = \"en\")\n} ORDER BY MD5(STR(?item)) ?item LIMIT 2000",
+      "sha256": "e458c5125c550d49fa104fec1acc25ad32bdfa04b68067d04a47fa447ed1ba84",
+      "rows_returned": 2000,
+      "rows_kept": 1985,
+      "items_dropped": 6
+    },
+    {
+      "type": "organisation",
+      "tier": "well-known",
+      "query": "PREFIX wd: <http://www.wikidata.org/entity/>\nPREFIX wdt: <http://www.wikidata.org/prop/direct/>\nPREFIX wikibase: <http://wikiba.se/ontology#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT DISTINCT ?item ?label ?sl WHERE {\n  VALUES ?class { wd:Q4830453 wd:Q783794 wd:Q484652 wd:Q7278 wd:Q3918 wd:Q2385804 wd:Q163740 wd:Q476028 wd:Q215380 wd:Q327333 wd:Q31855 wd:Q33506 wd:Q1530022 wd:Q15911314 }\n  ?item wdt:P31/wdt:P279* ?class .\n  ?item wikibase:sitelinks ?sl . \n  FILTER NOT EXISTS { VALUES ?not { wd:Q5 wd:Q486972 wd:Q6256 wd:Q56061 wd:Q811979 wd:Q7275 wd:Q3024240 wd:Q1048835 wd:Q82794 wd:Q3917681 wd:Q640506 wd:Q15217609 wd:Q17524420 } ?item wdt:P31/wdt:P279* ?not }\n  ?item rdfs:label ?label . FILTER(LANG(?label) = \"en\")\n} ORDER BY DESC(?sl) ?item LIMIT 2000",
+      "sha256": "85c77772459593c9bf77ef067b58c14606fd5f26e1781c75cb59d72a4f350a1c",
+      "rows_returned": 2000,
+      "rows_kept": 1988,
+      "items_dropped": 1
+    },
+    {
+      "type": "organisation",
+      "tier": "less-known",
+      "query": "PREFIX wd: <http://www.wikidata.org/entity/>\nPREFIX wdt: <http://www.wikidata.org/prop/direct/>\nPREFIX wikibase: <http://wikiba.se/ontology#>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\nSELECT DISTINCT ?item ?label ?sl WHERE {\n  VALUES ?class { wd:Q4830453 wd:Q783794 wd:Q484652 wd:Q7278 wd:Q3918 wd:Q2385804 wd:Q163740 wd:Q476028 wd:Q215380 wd:Q327333 wd:Q31855 wd:Q33506 wd:Q1530022 wd:Q15911314 }\n  ?item wdt:P31/wdt:P279* ?class .\n  ?item wikibase:sitelinks ?sl . FILTER(?sl >= 5 && ?sl <= 10)\n  FILTER NOT EXISTS { VALUES ?not { wd:Q5 wd:Q486972 wd:Q6256 wd:Q56061 wd:Q811979 wd:Q7275 wd:Q3024240 wd:Q1048835 wd:Q82794 wd:Q3917681 wd:Q640506 wd:Q15217609 wd:Q17524420 } ?item wdt:P31/wdt:P279* ?not }\n  ?item rdfs:label ?label . FILTER(LANG(?label) = \"en\")\n} ORDER BY MD5(STR(?item)) ?item LIMIT 2000",
+      "sha256": "5530947234e54bb80066948667ffd8ad82fc0bc61e49b455bb89dd4c0570792f",
+      "rows_returned": 2000,
+      "rows_kept": 1965,
+      "items_dropped": 16
+    }
+  ],
+  "counts": {
+    "organisation": {
+      "well-known": 1986,
+      "less-known": 1956
+    },
+    "person": {
+      "well-known": 1974,
+      "less-known": 1984
+    },
+    "place": {
+      "well-known": 1973,
+      "less-known": 1970
+    }
+  },
+  "rows": 11843,
+  "csv_sha256": "2638172de3d968d07f8e657f3fdde6a60906fc85e03e46170acdc1ea8145df2d",
+  "dropped": {
+    "rows": 48,
+    "per_reason": {
+      "crime_or_victim_description": {
+        "person": {
+          "well-known": 11,
+          "less-known": 11
+        }
+      },
+      "bracketed_label": {
+        "person": {
+          "less-known": 1
+        },
+        "place": {
+          "well-known": 2,
+          "less-known": 6
+        },
+        "organisation": {
+          "well-known": 1,
+          "less-known": 16
+        }
+      }
+    },
+    "csv_sha256": "17acd6e082f76fcfe1a90b655fcbb22516b559394a714623e36c6f53b8ffa28e"
+  },
+  "people_screen": {
+    "patterns": [
+      "terrorist",
+      "gangster",
+      "mobster",
+      "mafia",
+      "murderer",
+      "killer",
+      "assassin",
+      "rapist",
+      "convicted",
+      "criminal",
+      "victim",
+      "drug lord",
+      "drug trafficker",
+      "drug kingpin",
+      "thief",
+      "sex offender"
+    ],
+    "regex": "\\b(?:terrorist|gangster|mobster|mafia|murderer|killer|assassin|rapist|convicted|criminal|victim|drug\\s+lord|drug\\s+trafficker|drug\\s+kingpin|thie(?:f|ves)|sex\\s+offender)s?\\b",
+    "people_screened": {
+      "person/well-known": 1985,
+      "person/less-known": 1998
+    },
+    "people_without_english_description": {
+      "person/well-known": 0,
+      "person/less-known": 13
+    }
+  },
+  "seconds": 52.3
+}

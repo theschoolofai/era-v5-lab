@@ -1,0 +1,15 @@
+{
+ "bpb": 0.6886258741143778,
+ "budget": 8192,
+ "closure": {
+  "mean_logp_im_end_at_turn_end": -2.7575894657114985,
+  "mean_logp_im_end_mid_reply": -20.908038744691797,
+  "mid_reply_positions": 15721,
+  "turn_end_positions": 200
+ },
+ "im_end_id": 151645,
+ "nll_sum": 33337.396721163444,
+ "rows": 200,
+ "seconds": 6.36,
+ "split_file_sha256": "578fd9f226eac960a6b5663ec625e916d8df793ee2e548ba50b693323dde98ed"
+}

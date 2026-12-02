@@ -1,0 +1,12 @@
+{
+  "status": "SMOKE",
+  "run_id": "t2-switch",
+  "steps": 500,
+  "wall_seconds": 3810.699150653,
+  "timed_out": false,
+  "team7_checkpoint_path": "main/step_00000500-e2",
+  "first_ce": 10.50921082496643,
+  "last_ce": 6.01898193359375,
+  "final_model_sha256": "44004499935265a629da6c6f22e57610511147c73f2e1c2c6dd50d653c0763ad",
+  "eligible_for_quality_comparison": false
+}

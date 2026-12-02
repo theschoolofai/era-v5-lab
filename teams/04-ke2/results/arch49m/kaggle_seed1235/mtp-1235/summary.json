@@ -1,0 +1,11 @@
+{
+  "status": "SMOKE",
+  "run_id": "d56ecaf4023d4af2bcac1ab357d7ddec",
+  "steps": 3663,
+  "wall_seconds": 12896.803315140001,
+  "timed_out": false,
+  "first_ce": 13.14508393406868,
+  "last_ce": 6.760769613087177,
+  "final_model_sha256": "8a674b2b99dfac4b93993287fc551e23e7f4cd2adafe5dc03faab8657c161a5c",
+  "eligible_for_quality_comparison": false
+}

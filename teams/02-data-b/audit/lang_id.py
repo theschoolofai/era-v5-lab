@@ -36,18 +36,34 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
-# The same ranges as D1 in filters/medicine.md, for the scripts this check covers.
+# The same ranges as D1 in filters/medicine.md, for the scripts this check covers. Lab 5 task 0: every script of the
+# Indic packs (Unicode blocks; Vedic extensions only for Devanagari).
 SCRIPT_RANGES = {
-    "Devanagari": ((0x0900, 0x097F), (0xA8E0, 0xA8FF), (0x1CD0, 0x1CFF)),
+    "Devanagari": ((0x0900, 0x097F), (0xA8E0, 0xA8FF), (0x1CD0, 0x1CFF), (0x11B00, 0x11B5F)),
     "Bengali": ((0x0980, 0x09FF),),
+    "Gurmukhi": ((0x0A00, 0x0A7F),),
+    "Gujarati": ((0x0A80, 0x0AFF),),
+    "Oriya": ((0x0B00, 0x0B7F),),
+    "Tamil": ((0x0B80, 0x0BFF), (0x11FC0, 0x11FFF)),
+    "Telugu": ((0x0C00, 0x0C7F),),
+    "Kannada": ((0x0C80, 0x0CFF),),
+    "Malayalam": ((0x0D00, 0x0D7F),),
 }
-WORD = re.compile(r"[^\s.,;:!?\"'()\[\]{}<>«»“”‘’|/\\\-–—।॥0-9०-९০-৯]+")
+LATIN_LETTER = re.compile(r"[A-Za-z\u00C0-\u024F\u1E00-\u1EFF]")  # Latin Extended Additional: IAST ṛ ṣ ṭ ṇ ṃ ḥ
+WORD = re.compile(r"[^\s.,;:!?\"'()\[\]{}<>«»“”‘’|/\\\-–—।॥0-9०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯]+")
 VERDICTS = ("short", "other_script", "agree", "mislabelled", "uncertain", "short_disagree")
 
 
 def load_config(path=HERE / "lang_label_config.json"):
     cfg = json.loads(Path(path).read_text(encoding="utf-8"))
     cfg["_dir"] = str(Path(path).resolve().parent)
+    for spec in cfg.get("markers", {}).values():  # v3: a long word list can live in a file, one word per line
+        if "words_file" in spec:
+            f = Path(cfg["_dir"]) / spec["words_file"]
+            if not f.exists():  # a missing list would silently change the verdicts, so it is an error
+                raise FileNotFoundError(f"marker words_file {f} not found (bn_marker_words.txt comes with #1012)")
+            lines = f.read_text(encoding="utf-8").splitlines()
+            spec["words"] = spec.get("words", []) + [w.strip() for w in lines if w.strip() and not w.startswith("#")]
     return cfg
 
 
@@ -70,6 +86,18 @@ def letter_counts(text, script):
             total += 1
             own += in_script(ch, script)
     return own, total
+
+
+def latin_share(text):
+    """Share of the letters that are Latin (English or romanised text). Lab 5 task 0: evidence for 'English-heavy'
+    and romanised documents; the verdict does not use it. Letters and combining signs are counted, as letter_counts
+    and script_share count them, so script_share + latin_share <= 1 (Indic vowel signs are combining marks)."""
+    total = latin = 0
+    for ch in text:
+        if unicodedata.category(ch)[0] in "LM":
+            total += 1
+            latin += bool(LATIN_LETTER.match(ch))
+    return round(latin / total, 4) if total else 0.0
 
 
 def keep_script(text, script):
@@ -130,7 +158,9 @@ def group_of(lang, cfg):
 def marker_vote(hits, cfg):
     """The language the marker words point to, or 'unknown' when they are too few or too close.
 
-    Groups are compared first (min hits and ratio against the next group); the group's strongest language is named."""
+    Groups are compared first (ratio against the next group); the group's strongest language is named, and that
+    language must reach marker_min_hits on its own hits (#842, Tanmay: the group total alone let {as: 2, sa_Beng: 2}
+    name 'as' on 2 hits; no vote changed in the 215,000 documents checked)."""
     if not hits:
         return "unknown"
     groups = Counter()
@@ -138,8 +168,9 @@ def marker_vote(hits, cfg):
         groups[group_of(lang, cfg)] += n
     (best, n1), *rest = groups.most_common()
     n2 = rest[0][1] if rest else 0
-    if n1 >= cfg["marker_min_hits"] and n1 >= cfg["marker_min_ratio"] * n2:
-        return max(best, key=lambda lg: hits.get(lg, 0))
+    best_lang = max(best, key=lambda lg: hits.get(lg, 0))
+    if hits.get(best_lang, 0) >= cfg["marker_min_hits"] and n1 >= cfg["marker_min_ratio"] * n2:
+        return best_lang
     return "unknown"
 
 
@@ -156,27 +187,34 @@ class FastTextLID:
         return [lab[0].replace("__label__", "") if lab else "other" for lab in labels]
 
 
-def lid_vote(paras, predict, cfg):
-    """(language, raw IndicLID label, vote share) from the letter-weighted vote of the paragraphs."""
+def lid_vote(paras, predict, cfg, label_map="lid_label_to_lang"):
+    """(language, raw model label, vote share) from the letter-weighted vote of the paragraphs.
+
+    label_map is the config key that maps the model's labels to the check's languages (lid2_label_to_lang for the
+    second model)."""
     labels = predict([p for p, _ in paras])
+    to_lang = cfg[label_map]
     votes, raw = Counter(), Counter()
     for (_, n), lab in zip(paras, labels):
-        lang = cfg["lid_label_to_lang"].get(lab, "other:" + lab)
+        lang = to_lang.get(lab, "other:" + lab)
         votes[lang] += n
         raw[lab] += n
     lang, w = votes.most_common(1)[0]
-    top_raw = max((lab for lab in raw if cfg["lid_label_to_lang"].get(lab, "other:" + lab) == lang), key=raw.get)
+    top_raw = max((lab for lab in raw if to_lang.get(lab, "other:" + lab) == lang), key=raw.get)
     return lang, top_raw, w / sum(votes.values())
 
 
-def judge(text, pack_lang, predict, cfg):
-    """The verdict and both signals for one document. No text in the result."""
+def judge(text, pack_lang, predict, cfg, predict2=None):
+    """The verdict and both signals for one document. No text in the result.
+
+    predict2 (Lab 5 task 0): a second, independent language-ID model (GlotLID), voted on the same paragraphs the same
+    way. Its result is reported in lid2_lang, lid2_label and lid2_share; it does not change the verdict yet."""
     script = cfg["lang_script"][pack_lang]
     text = unicodedata.normalize("NFC", text or "")
     own, total = letter_counts(text, script)
-    res = {"script_share": round(own / total, 4) if total else 0.0, "letters": own,
+    res = {"script_share": round(own / total, 4) if total else 0.0, "letters": own, "latin_share": latin_share(text),
            "lid_lang": "", "lid_label": "", "vote_share": "", "marker_lang": "", "verdict": "", "found_lang": "",
-           "sign_letters": letter_signs(text, script, cfg)}
+           "sign_letters": letter_signs(text, script, cfg), "lid2_lang": "", "lid2_label": "", "lid2_share": ""}
     if own < cfg["min_letters"]:
         res["verdict"] = "short"
         return res
@@ -191,6 +229,9 @@ def judge(text, pack_lang, predict, cfg):
     same_script = [lg for lg, sc in cfg["lang_script"].items() if sc == script]
     mlang = marker_vote(markers(" ".join(p for p, _ in paras), same_script, cfg), cfg)
     res.update(lid_lang=lang, lid_label=label, vote_share=round(share, 4), marker_lang=mlang)
+    if predict2 is not None:
+        lang2, label2, share2 = lid_vote(paras, predict2, cfg, "lid2_label_to_lang")
+        res.update(lid2_lang=lang2, lid2_label=label2, lid2_share=round(share2, 4))
     if lang == pack_lang:
         res.update(verdict="agree", found_lang=pack_lang)
     elif lang.startswith("other:"):

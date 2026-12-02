@@ -23,6 +23,24 @@ needs_root_linux = pytest.mark.skipif(
     reason="UNTESTED: needs Linux and root to switch to a sandbox uid")
 
 
+def _sandbox_uid_can_run_this_python() -> bool:
+    """False when another uid cannot start sys.executable (for example uv's interpreter under a 0700 /root)."""
+    if not (sys.platform.startswith("linux") and os.geteuid() == 0):
+        return False
+    try:
+        r = subprocess.run([sys.executable, "-S", "-c", "print('ok')"], user=65534, group=65534, extra_groups=[],
+                           capture_output=True, text=True, timeout=30, env={}, cwd="/")
+    except OSError:
+        return False
+    return r.stdout.strip() == "ok"
+
+
+# the tests below that let a sandbox uid run the probes need an interpreter that uid can start
+needs_sandbox_python = pytest.mark.skipif(
+    not _sandbox_uid_can_run_this_python(),
+    reason="UNTESTED: a sandbox uid cannot start this interpreter; run pytest with one every uid can run")
+
+
 @fixture(autouse=True)
 def fresh_preflight(monkeypatch):
     monkeypatch.setattr(stdio_check, "_PREFLIGHT_OK", [])
@@ -45,6 +63,7 @@ def test_preflight_refuses_when_no_secret_paths_are_named():
 
 
 @needs_root_linux
+@needs_sandbox_python
 def test_preflight_refuses_a_world_readable_task_file(monkeypatch, open_dir):
     task_file = open_dir / "rl_tasks.jsonl"
     task_file.write_text("FIXTURE\n")
@@ -56,6 +75,7 @@ def test_preflight_refuses_a_world_readable_task_file(monkeypatch, open_dir):
 
 
 @needs_root_linux
+@needs_sandbox_python
 def test_preflight_passes_when_the_parent_folder_is_0700(monkeypatch, open_dir):
     inner = open_dir / "private"
     inner.mkdir(mode=0o700)
@@ -86,6 +106,7 @@ def test_preflight_refuses_a_dangling_symlink(monkeypatch, open_dir):
 
 
 @needs_root_linux
+@needs_sandbox_python
 def test_preflight_refuses_a_0711_folder_that_holds_a_readable_file(monkeypatch, open_dir):
     folder = open_dir / "bundle"
     folder.mkdir()
@@ -99,6 +120,7 @@ def test_preflight_refuses_a_0711_folder_that_holds_a_readable_file(monkeypatch,
 
 
 @needs_root_linux
+@needs_sandbox_python
 def test_preflight_passes_for_a_0700_folder_named_as_a_secret(monkeypatch, open_dir):
     folder = open_dir / "bundle"
     folder.mkdir()
@@ -107,6 +129,39 @@ def test_preflight_passes_for_a_0700_folder_named_as_a_secret(monkeypatch, open_
     monkeypatch.setenv("G10_STDIO_SECRET_PATHS", str(folder))
     stdio_check.preflight_isolation()
     assert stdio_check._PREFLIGHT_OK == [True]
+
+
+@needs_root_linux
+def test_preflight_refuses_an_interpreter_the_sandbox_uid_cannot_start(monkeypatch, open_dir):
+    private = open_dir / "private"
+    private.mkdir(mode=0o700)
+    os.chmod(private, 0o700)
+    task_file = private / "rl_tasks.jsonl"
+    task_file.write_text("FIXTURE\n")
+    (private / "python").symlink_to(os.path.realpath(sys.executable))  # reachable only through a 0700 folder
+    monkeypatch.setenv("G10_STDIO_SECRET_PATHS", str(task_file))
+    monkeypatch.setattr(sys, "executable", str(private / "python"))
+    with pytest.raises(RuntimeError, match="cannot start the interpreter"):
+        stdio_check.preflight_isolation()
+    assert stdio_check._PREFLIGHT_OK == []
+
+
+@needs_root_linux
+def test_preflight_refuses_when_the_read_probe_dies_without_an_answer(monkeypatch, open_dir):
+    """An interpreter that starts but exits before the probe ends prints nothing: that must not read as 'unreadable'."""
+    private = open_dir / "private"
+    private.mkdir(mode=0o700)
+    os.chmod(private, 0o700)
+    task_file = private / "rl_tasks.jsonl"
+    task_file.write_text("FIXTURE\n")
+    dies = open_dir / "dies.sh"
+    dies.write_text("#!/bin/sh\nexit 3\n")
+    os.chmod(dies, 0o755)
+    monkeypatch.setenv("G10_STDIO_SECRET_PATHS", str(task_file))
+    monkeypatch.setattr(sys, "executable", str(dies))
+    with pytest.raises(RuntimeError, match="read probe did not finish"):
+        stdio_check.preflight_isolation()
+    assert stdio_check._PREFLIGHT_OK == []
 
 
 def test_socket_filter_is_well_formed_on_known_arches(monkeypatch):
@@ -123,6 +178,7 @@ def test_socket_filter_is_well_formed_on_known_arches(monkeypatch):
 
 
 @needs_root_linux
+@needs_sandbox_python
 def test_network_probe_connects_without_the_filter_and_is_refused_with_it():
     """Same child, same uid: only the seccomp filter differs. (Skips the 'connects' half when the machine is offline.)"""
     probe = ("import socket\ntry:\n    socket.socket(socket.AF_INET, socket.SOCK_STREAM).close(); print('INET-OK')\n"
@@ -137,6 +193,7 @@ def test_network_probe_connects_without_the_filter_and_is_refused_with_it():
 
 
 @needs_root_linux
+@needs_sandbox_python
 def test_reference_still_scores_one_and_wrong_answer_zero_under_the_filter(monkeypatch, open_dir):
     inner = open_dir / "private"
     inner.mkdir(mode=0o700)

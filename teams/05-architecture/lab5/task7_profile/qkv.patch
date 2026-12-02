@@ -1,0 +1,23 @@
+--- a/teams/05-architecture/harness/week2/model.py
++++ b/teams/05-architecture/harness/week2/model.py
+@@ -151,11 +151,17 @@
+             else torch.cat((rotated, x[..., self.rotary_dim :]), dim=-1)
+         )
+ 
++    def project_qkv(self, x):
++        weights = torch.cat((self.q.weight, self.k.weight, self.v.weight), dim=0)
++        widths = (self.q.out_features, self.k.out_features, self.v.out_features)
++        return F.linear(x, weights).split(widths, dim=-1)
++
+     def forward(self, x, residual=None):
+         b, t, w = x.shape
+-        q = self.rotary(self.q(x).view(b, t, self.nh, self.d).transpose(1, 2))
+-        k = self.rotary(self.k(x).view(b, t, self.nkv, self.d).transpose(1, 2))
+-        v = self.v(x).view(b, t, self.nkv, self.d).transpose(1, 2)
++        q, k, v = self.project_qkv(x)
++        q = self.rotary(q.reshape(b, t, self.nh, self.d).transpose(1, 2))
++        k = self.rotary(k.reshape(b, t, self.nkv, self.d).transpose(1, 2))
++        v = v.reshape(b, t, self.nkv, self.d).transpose(1, 2)
+         if self.sdpa:
+             # Fused causal attention on the shared K/V heads, without a T x T score matrix.
+             heads = F.scaled_dot_product_attention(

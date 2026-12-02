@@ -22,7 +22,8 @@ Steps (each writes out/<step>.json; summary.json last; exit 1 if a step failed; 
   plan     time table; screen size = largest of 64/128/256 that fits 10 minutes at the measured decode rate;
            if the time left cannot hold screen + 3 updates + the last evaluation: screen only, then stop
   rl       rl-loop/train.py (objective_v1, screen, resumable state, deadline) with a literal-sample detector on the
-           held-out evaluations; report.json applies the decision rule. Before the first update the log-prob gate checks
+           held-out evaluations; report.json applies the decision rule. The screen stops the run with NO_GO_MIXED_BAND
+           (too few mixed groups) or NO_GO_TRUNCATED (more than --max-truncated of samples cut off at --max-new). Before the first update the log-prob gate checks
            that the update forward reproduces the sampler's log-probs at identical weights (--no-logprob-gate skips it;
            --update-mode eval is the switch it asks for when a train-only layer such as head dropout breaks it)
 Weights, built rows and resumable state are deleted at exit (state only when the run is complete or stopped at the screen).
@@ -62,6 +63,10 @@ MAX_UPDATES = 10          # Amendment 1: updates are capped; more steps on the s
 SCREEN_SIZES = (64, 128, 256)
 SCREEN_BUDGET_S = 600.0   # Amendment 1: the screen is the largest size that fits ten minutes
 MIN_MIXED = 4
+# screen share of samples cut off at max_new above which the run stops (NO_GO_TRUNCATED): a wrong stop token cut 99% in
+# the 360M run (results/small_base_to_chat.md); real models reached 74% (E9 A2) and 42% (E9 base ladder) without a fault
+MAX_TRUNCATED = 0.9
+NO_GO = ("NO_GO_MIXED_BAND", "NO_GO_TRUNCATED")
 MIN_UPDATES_TO_START = 3  # Amendment 1: fewer than screen + 3 updates + last evaluation left -> save the screen, stop
 STDIN_MARKERS = ("input(", "sys.stdin", "open(0", "fileinput", "readline", "os.read(0")
 
@@ -441,7 +446,8 @@ def write_train_config(a, out: Path, init_state: Path | None, init_sha: str | No
                      **({"micro_rows": getattr(a, "micro_rows", 1)} if getattr(a, "micro_rows", 1) else {}),
                      # head in checkpointed chunks under autograd (policy.py); off unless a row does not fit (job RLM2)
                      **({"head_checkpoint": True} if getattr(a, "head_checkpoint", False) else {}),
-                     "screen": {"n": screen_n, "k": a.k, "min_mixed": a.min_mixed},
+                     "screen": {"n": screen_n, "k": a.k, "min_mixed": a.min_mixed,
+                                "max_truncated": getattr(a, "max_truncated", MAX_TRUNCATED)},
                      "state_dir": str(out / "rl_state"), "state_every": a.state_every, "deadline_unix": deadline_unix,
                      **({"max_steps_this_call": a.max_steps_this_call} if a.max_steps_this_call else {}),
                      **({"sampler_max_rows": a.sampler_max_rows} if getattr(a, "sampler", "policy") == "g5_batch" else {}),
@@ -557,8 +563,15 @@ def rl_step(a, out: Path, init_state, init_sha, deadline_unix, screen_n) -> dict
     res: dict = {"status": summary.get("status"), "train_summary_file": str(rl_out / "summary.json")}
     if getattr(a, "keep_mask", None):
         res["keep_zero"] = summary.get("keep_zero")
-    if getattr(a, "keep_weights_dir", None) and summary.get("status") not in ("NO_GO_MIXED_BAND", "PAUSED_AT_DEADLINE"):
-        res["kept_weights"] = keep_final_weights(a, out, init_state, int(summary["steps"]))
+    if getattr(a, "keep_weights_dir", None) and summary.get("status") not in (*NO_GO, "PAUSED_AT_DEADLINE"):
+        a.keep_rl_state = True  # until the weights are saved, main() leaves rl_state: a rerun resumes it and saves again
+        try:
+            res["kept_weights"] = keep_final_weights(a, out, init_state, int(summary["steps"]))
+            a.keep_rl_state = False
+        except Exception as e:  # noqa: BLE001  the step fails, the report is still written
+            why = (f"final weights not saved as a run folder: {type(e).__name__}: {e}; rl_state is kept, "
+                   "rerun the same command to resume it and save again")
+            res.update(ok=False, error=why, keep_weights_error=why)
     if (rl_out / "screen.json").is_file():
         screen = json.loads((rl_out / "screen.json").read_text())
         res["screen_survey"] = screen_survey(screen)
@@ -566,7 +579,7 @@ def rl_step(a, out: Path, init_state, init_sha, deadline_unix, screen_n) -> dict
     if summary.get("router_bias_unchanged") is False:  # after the kept weights: the step fails, nothing is lost
         why = (summary.get("router_bias_check") or {}).get("reason") or "router_bias changed during RL"
         res.update(ok=False, error=f"{why} (summary.failures); outputs kept", router_bias_unchanged=False)
-    if summary.get("status") in ("NO_GO_MIXED_BAND", "PAUSED_AT_DEADLINE"):
+    if summary.get("status") in (*NO_GO, "PAUSED_AT_DEADLINE"):
         return res
     evals = [json.loads(x) for x in (rl_out / "evals.jsonl").read_text().splitlines() if x.strip()]
     fc = failure_counts(evals)
@@ -793,6 +806,9 @@ def parse_args(argv=None):
     ap.add_argument("--max-new", type=int, default=1536)
     ap.add_argument("--tr-epsilon", type=float, default=0.2)
     ap.add_argument("--min-mixed", type=int, default=MIN_MIXED)
+    ap.add_argument("--max-truncated", type=float, default=MAX_TRUNCATED,
+                    help="stop at the screen (NO_GO_TRUNCATED) when more than this share of samples is cut off at "
+                         "--max-new: a stop-token or budget fault; 1 turns the check off")
     ap.add_argument("--screen-n", default="auto", help="auto = largest of 64/128/256 that fits 10 minutes, or a fixed number")
     ap.add_argument("--heldout-n", type=int, default=64, help="first N held-out pool ids in file order, unfiltered (0 = all 255); Amendment 2")
     ap.add_argument("--eval-k", type=int, default=4)
@@ -842,6 +858,8 @@ def parse_args(argv=None):
         ap.error(f"--updates must be 1..{MAX_UPDATES}")
     if a.reward_pool < 1:
         ap.error("--reward-pool must be > 0 (the scorer goes through score_pool)")
+    if not 0 < a.max_truncated <= 1:  # also refuses nan
+        ap.error("--max-truncated must be in (0, 1]")
     if a.keep_mask and not a.start_weights:
         ap.error("--keep-mask needs --start-weights")
     if a.canary_sha256s and not a.keep_mask:
@@ -869,7 +887,7 @@ def main(argv=None) -> int:
             if f.is_file():
                 status = json.loads(f.read_text()).get("status") or "COMPLETE"
                 break
-        if status in ("COMPLETE", "NO_GO_MIXED_BAND", "FIXTURE_SMOKE_NOT_A_RESULT"):
+        if status in ("COMPLETE", *NO_GO, "FIXTURE_SMOKE_NOT_A_RESULT") and not getattr(a, "keep_rl_state", False):
             shutil.rmtree(out / "rl_state", ignore_errors=True)  # a paused run keeps its state: rerun the same command to resume
 
 if __name__ == "__main__":

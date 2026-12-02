@@ -1,0 +1,111 @@
+{
+  "gpu": "NVIDIA A100 80GB PCIe, 620.70.06",
+  "torch": "2.7.1+cu128",
+  "triton": "3.3.1",
+  "fla": "0.4.2 @ d792da6",
+  "shape": {
+    "hidden": 4096,
+    "n_delta": 6,
+    "n_gsa": 2,
+    "n_layers": 8,
+    "delta_heads": 32,
+    "delta_dk": 128,
+    "delta_dv": 128,
+    "conv_size": 4,
+    "gsa_heads": 16,
+    "gsa_head_dim": 256,
+    "d_idx": 128
+  },
+  "rows": [
+    {
+      "T": 8192,
+      "closed_form": {
+        "T": 8192,
+        "deltanet_layer_MiB": 2.0703125,
+        "gsa_layer_MiB": 130.0,
+        "full_attn_layer_MiB": 128.0,
+        "v4_total_MiB": 272.421875,
+        "all_full_attn_total_MiB": 1024.0,
+        "kv_bytes_per_token_per_layer": 16384,
+        "indexer_bytes_per_token_per_layer": 256
+      },
+      "deltanet_layer": {
+        "state_shape": [
+          1,
+          32,
+          128,
+          128
+        ],
+        "state_dtype": "float32",
+        "state_MiB": 2.0,
+        "after_decode_step_MiB": 2.0,
+        "prefill_peak_extra_MiB": 675.0
+      },
+      "attention_layer": {
+        "kv_cache_MiB": 128.0,
+        "gsa_cache_with_indexer_MiB": 130.0,
+        "decode_step_extra_MiB": 0.19775390625
+      }
+    },
+    {
+      "T": 32768,
+      "closed_form": {
+        "T": 32768,
+        "deltanet_layer_MiB": 2.0703125,
+        "gsa_layer_MiB": 520.0,
+        "full_attn_layer_MiB": 512.0,
+        "v4_total_MiB": 1052.421875,
+        "all_full_attn_total_MiB": 4096.0,
+        "kv_bytes_per_token_per_layer": 16384,
+        "indexer_bytes_per_token_per_layer": 256
+      },
+      "deltanet_layer": {
+        "state_shape": [
+          1,
+          32,
+          128,
+          128
+        ],
+        "state_dtype": "float32",
+        "state_MiB": 2.0,
+        "after_decode_step_MiB": 2.0,
+        "prefill_peak_extra_MiB": 1670.0
+      },
+      "attention_layer": {
+        "kv_cache_MiB": 512.0,
+        "gsa_cache_with_indexer_MiB": 520.0,
+        "decode_step_extra_MiB": 0.19775390625
+      }
+    },
+    {
+      "T": 131072,
+      "closed_form": {
+        "T": 131072,
+        "deltanet_layer_MiB": 2.0703125,
+        "gsa_layer_MiB": 2080.0,
+        "full_attn_layer_MiB": 2048.0,
+        "v4_total_MiB": 4172.421875,
+        "all_full_attn_total_MiB": 16384.0,
+        "kv_bytes_per_token_per_layer": 16384,
+        "indexer_bytes_per_token_per_layer": 256
+      },
+      "deltanet_layer": {
+        "state_shape": [
+          1,
+          32,
+          128,
+          128
+        ],
+        "state_dtype": "float32",
+        "state_MiB": 2.0,
+        "after_decode_step_MiB": 2.0,
+        "prefill_peak_extra_MiB": 6674.0
+      },
+      "attention_layer": {
+        "kv_cache_MiB": 2048.0,
+        "gsa_cache_with_indexer_MiB": 2080.0,
+        "decode_step_extra_MiB": 0.19775390625
+      }
+    }
+  ]
+}

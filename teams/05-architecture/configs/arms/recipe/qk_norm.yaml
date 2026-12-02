@@ -1,0 +1,10 @@
+# The largest attention score is logged on the eager path only, so this screen arm runs eager (same logits as SDPA).
+# T4 proposal (#893), Colab screen: QK-norm (RMS norm on each head's query and key before RoPE; Wortsman et al.
+# 2023, OLMo 2); one change from the control. Logs the largest attention score per layer.
+inherit: control.yaml
+intended:
+  arm: recipe-qk-norm
+model:
+  attn_impl: eager
+  track_attn_scores: true   # screen only: syncs the device in every layer (TSAI's review of #893)
+  qk_norm: true

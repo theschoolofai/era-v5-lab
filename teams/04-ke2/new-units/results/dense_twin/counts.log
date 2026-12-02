@@ -1,0 +1,9 @@
+{
+  "out": "/kaggle/working/task3/counts_p1536.json",
+  "sha256": "b970b6b24b669e0cdf45e1d0bb42a913dd70789b20bc8785ec2873c5ebb7eba0",
+  "tokens": 36611121,
+  "ids_seen": 106514,
+  "ids_zero": 24558,
+  "special_ids_seen": 0,
+  "docs": 36591
+}

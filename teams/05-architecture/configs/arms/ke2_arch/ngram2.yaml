@@ -1,0 +1,7 @@
+# N-gram memory on the input side: a hashed table of the last 2 token ids, 16,384 buckets x 64, projected to the
+# width (zero at init). 1,073,152 parameters (+1.8% on the 60.3M baseline). The same buckets and dim for n = 3, 4.
+inherit: base.yaml
+intended:
+  arm: ke2-arch-ngram2
+model:
+  ngram_memory: {n: 2, buckets: 16384, dim: 64}

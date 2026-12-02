@@ -5,8 +5,13 @@ The 570-item MMLU slice of eval_mini saw −0.2 (p 1.0) for the same model (#295
 fails MMLU on the p < 0.01 rule, although its point drop is far inside the −3 limit. Q8_0 passes everything. This is the
 third model of the wide pass, after sarvam-1 and Granite 3.0 3B-A800M ([`RESULTS.md`](RESULTS.md)), and it points the same way.
 
-Two of the five Belebele languages could not be scored for this model: the 5-shot Kannada and Telugu prompts do not fit in
-4,096 tokens (section 4). Only Hindi is reported.
+**Q6_K passes as well (26 Nov, section 6): MMLU +0.12, p 0.50. Q5_K_M, scored on 28 Nov with check 4 of the guard test in
+warn mode (#857, section 7), fails MMLU: −0.76, p 0.001.**
+
+Belebele Kannada, Telugu, Tamil and Bengali needed a longer context than #737's 4,096 tokens for this model (their 5-shot
+prompts are 2 to 3.4 times as long as Hindi's). Rerun at `n_ctx` 12,288 with no truncation, bf16 scores 25 to 29% on them,
+chance level, so they cannot show quantization drift for Llama-3.2-1B-Instruct (section 4). Hindi is the only
+Indic language above chance by a useful margin.
 
 ## 1. Scores
 
@@ -57,19 +62,49 @@ A recommendation for this model, from these results alone: serve **Q8_0**. If Q4
 the cost is under a point on MMLU and it passes the point limit. Whether that is acceptable is the lead's decision.
 `bitwidth_proposal.md` still lists Q4_K_M as passing for this model. This PR does not edit that file.
 
-## 4. What did not work: Belebele Kannada and Telugu
+## 4. Belebele Kannada, Telugu, Tamil, Bengali: truncation, then chance level
 
-The first run of this pass (Colab T4, 23 Nov, bf16 only, before the session ended) included all five Belebele languages. Kannada
-and Telugu scored 28.78% and 25.89% (chance is 25%) and each reported **3,600 left-truncated requests, which is 900 items
-times 4 choices, so every request**. Hindi, MMLU and ARC-C reported 0. The summary of that run is
+**The first run truncated them.** The first run of this pass (Colab T4, 23 Nov, bf16 only, before the session ended) included all
+five Belebele languages. Kannada and Telugu scored 28.78% and 25.89% and each reported **3,600 left-truncated requests, which is
+900 items times 4 choices, so every request**. Hindi, MMLU and ARC-C reported 0. The summary of that run is
 [`raw/llama-3.2-1b-instruct/colab_first_run_bf16_summary.json`](raw/llama-3.2-1b-instruct/colab_first_run_bf16_summary.json).
-The likely cause is that Llama's tokenizer needs far more tokens for Kannada and Telugu text than sarvam-1's, so five shots plus the
-passage do not fit in `n_ctx` 4,096. That cause is not checked: nobody counted the tokens. The two scores are not model scores
-and are not in the tables above.
+Tamil and Bengali never ran (the session ended). The second run, section 1, was restricted to MMLU, ARC-C and Belebele Hindi.
 
-Tamil and Bengali never ran (the session ended). A second run was restricted to MMLU, ARC-C and Belebele Hindi, with the same
-Belebele settings. Rerunning the four languages at `n_ctx` 8,192 is possible. It would differ from the setup of #737 and is
-slower, so it was not done.
+**The cause is the tokenizer.** On 25 Nov the 5-shot requests were counted with the Llama-3.2-1B tokenizer (same revision), built by
+lm_eval with the settings of the run
+([`token_counts.py`](raw/llama-3.2-1b-instruct/indic_n12288/token_counts.py), output in `token_counts.txt` beside it):
+
+| Belebele | Mean tokens | Longest | Requests over 4,096 | Over 8,192 |
+|---|---:|---:|---:|---:|
+| Hindi | 2,319 | 2,853 | 0 | 0 |
+| Bengali | 4,704 | 5,856 | 3,600 | 0 |
+| Tamil | 6,562 | 8,111 | 3,600 | 0 |
+| Telugu | 7,057 | 8,793 | 3,600 | 16 |
+| Kannada | 7,867 | 9,727 | 3,600 | 540 |
+
+All 3,600 requests of each of the four languages exceed 4,096 tokens, so the Kannada and Telugu scores of the first run were
+truncated, and Tamil and Bengali would have been too. At `n_ctx` 8,192 about 15% of Kannada would still be truncated, so the
+rerun used 12,288.
+
+**Rerun at `n_ctx` 12,288.** Same harness, seed, formats and GPU as section 1 (one T4, 26 Nov); only `n_ctx` and the tasks differ,
+which is also a difference from #737's setup. No request was truncated in any of the 12 runs. The Q4_K_M file was quantized again
+from the same bf16 GGUF with the same command (871 MB, as before). The guard test was not rerun, since the code and formats
+passed it for section 1. Accuracy in %, chance is 25%; difference from bf16 in points with McNemar p
+([`paired_indic_llama-3.2-1b-instruct_n12288.md`](paired_indic_llama-3.2-1b-instruct_n12288.md)):
+
+| Belebele | bf16 | Q8_0 | Diff (p) | Q4_K_M | Diff (p) |
+|---|---:|---:|---|---:|---|
+| Kannada | 26.67 | 26.89 | +0.2 (0.82) | 29.00 | +2.3 (0.10) |
+| Telugu | 24.78 | 25.00 | +0.2 (0.82) | 27.11 | +2.3 (0.07) |
+| Tamil | 25.78 | 25.33 | -0.4 (0.52) | 26.11 | +0.3 (0.86) |
+| Bengali | 29.44 | 29.22 | -0.2 (0.84) | 31.33 | +1.9 (0.20) |
+
+**These four tasks carry no quantization signal for this model.** bf16 is at chance on Kannada, Telugu and Tamil (24.8 to 25.8%) and
+only a little above it on Bengali (29.4%; a 95% interval of about 26 to 33% on 900 items). A model that cannot answer the
+questions cannot lose accuracy on them. The Q4_K_M differences are all positive and none is significant (p 0.07 to 0.86); they are
+noise around chance, not a gain from quantizing. Read nothing into their sign. For Llama-3.2-1B-Instruct the Indic drift
+question rests on Hindi alone, and Hindi is weakly informative (section 3). A model that reads these languages, such as
+sarvam-1 in #737, is needed to measure Indic drift on them.
 
 ## 5. How it was run
 
@@ -78,7 +113,8 @@ Notebook: [`raw/llama-3.2-1b-instruct/eval_wide_llama32_1b.ipynb`](raw/llama-3.2
 and Belebele Hindi, full splits, `RUN_BY = "vpw"`. The code is unchanged (`run_wide_gguf.py` sha256 prefix `66f9de0b6b168f49`).
 
 - **Hardware.** The scored results are from one Tesla T4 (15 GB, driver 580.178) on a GCP `n1-standard-4`, run headless from the
-  notebook on 24 Nov. Colab gave no GPU and the EC2 T4 had no capacity.
+  notebook on 24 Nov (section 1) and from `run_wide_gguf.py` directly on 26 Nov (section 4). Colab gave no GPU and the EC2 T4
+  had no capacity.
 - **bf16 reproduces across machines.** The first Colab run (T4, 23 Nov) scored bf16 identically to the last digit on all three
   tasks: MMLU 48.24, ARC-C 37.88, Belebele Hindi 34.00. Only the 24 Nov run has Q8_0 and Q4_K_M.
 - **One lost stretch.** An unattended driver upgrade on the GCP box (NVIDIA 580 libraries over the loaded 570 kernel module) made
@@ -86,4 +122,96 @@ and Belebele Hindi, full splits, `RUN_BY = "vpw"`. The code is unchanged (`run_w
   start. bf16 had finished before the upgrade and was kept. Every number above is from a run with GPU offload (all layers).
 - **No item text** is stored: only task, doc_id, filter and the metric per item (Team 9's firewall).
 - Files: [`raw/llama-3.2-1b-instruct/`](raw/llama-3.2-1b-instruct/) has per-item samples and `summary.json` per format, plus the guard-test
-  and quantize logs.
+  and quantize logs. [`raw/llama-3.2-1b-instruct/indic_n12288/`](raw/llama-3.2-1b-instruct/indic_n12288/) has the same for the
+  four-language rerun, with its run logs, `token_counts.py` and `token_counts.txt`.
+
+## 6. Q6_K and Q5_K_M (26 Nov)
+
+Assigned by the Team 12 lead on 26 Nov. Same model and revision, runner (`run_wide_gguf.py` `66f9de0b…`), `n_ctx` 4,096,
+seed 42, full splits and tasks as sections 1 and 2, output layer (the tied token embedding) Q8_0 as in the files above, no
+request truncated. Run with `../eval_wide.ipynb` on a member's own Kaggle quota, on **2 × Tesla T4** (see the last point).
+
+| Task | Items | Shots | bf16 | Q8_0 | Q6_K | Q4_K_M |
+|---|---:|---:|---:|---:|---:|---:|
+| MMLU | 14,042 | 0 | 48.24 | 48.35 | 48.36 | 47.35 |
+| ARC-C | 1,172 | 0 | 37.88 | 38.05 | 37.88 | 38.14 |
+| Belebele Hindi | 900 | 5 | 34.00 | 34.22 | 32.67 | 32.67 |
+
+| | Q6_K | Q5_K_M |
+|---|---:|---:|
+| GGUF size | 1.09 GB | not scored |
+| Guard test (`test_llamacpp_lm.py`) | PASS, prefix-cache diff 0.0002 | **FAIL, check 4** (checks 1 to 3 pass, prefix-cache diff 0.0002) |
+
+Q6_K against bf16 on the same items (statistics as in section 2; full table in
+[`paired_llama-3.2-1b-instruct.md`](paired_llama-3.2-1b-instruct.md)):
+
+| Task | Q6_K | p | b / c |
+|---|---|---:|---:|
+| MMLU | +0.12 (−0.21 to +0.45) | 0.502 | 275 / 292 |
+| ARC-C | +0.00 (−0.85 to +0.85) | 1.000 | 13 / 13 |
+| Belebele Hindi | −1.33 (−2.64 to −0.03) | 0.065 | 24 / 12 |
+
+- **Q6_K passes `docs/bitwidth_proposal.md`:** no task at p < 0.01, and MMLU and ARC-C are inside their limits. MMLU moves
+  as little as at Q8_0 (+0.11). Belebele Hindi loses 1.33, the same as Q4_K_M; as section 3 says, this task is 9 points
+  above chance and not informative for this model.
+- **Q5_K_M was not scored.** Check 4 of the guard asks an easy multiple-choice item and requires the right answer to score
+  highest. The Q5_K_M file gives the right answer −0.96 and a wrong one −0.92, so it fails by 0.04 nats. Checks 1 to 3, which
+  test the scoring path itself, pass. The guard is not loosened for one format, as in [`RESULTS.md`](RESULTS.md) section 4.
+- **Hardware differs from the rows above.** bf16, Q8_0 and Q4_K_M ran on one T4; Q6_K ran on two, where llama.cpp splits the
+  layers across both GPUs. Section 5 shows bf16 reproducing exactly across two one-T4 machines, but a two-GPU bf16 run was not
+  made, so how much of Q6_K's per-item difference comes from the split is not measured. The scoring time (29 min for the 3
+  tasks) is not comparable with section 1's.
+- Files: `raw/llama-3.2-1b-instruct/Q6_K/` (per-item rows and `summary.json`, no item text) and, in
+  `raw/llama-3.2-1b-instruct/logs/`, the guard-test and quantize logs of both formats.
+
+## 7. Q5_K_M with check 4 of the guard in warn mode (28 Nov, #857)
+
+TSAI approved #857 (a check-4 miss can be a warning for quantized files; checks 1 and 2 stay strict; every result scored
+under it says so), and the Team 12 lead commented OK on 28 Nov; on 27 Nov he had asked for Llama Q5_K_M first, with the
+same setting for every format of the model. Same model, revision, runner, tasks, `n_ctx`, seed and output layer as section 6; the notebook is
+today's `../eval_wide.ipynb` (version b8a11b4740b1) with `GUARD = {"EVAL_GUARD_CHECK4": "warn"}`
+([`raw/llama-3.2-1b-instruct/eval_wide_llama32_1b_check4warn.ipynb`](raw/llama-3.2-1b-instruct/eval_wide_llama32_1b_check4warn.ipynb)),
+on a member's own Kaggle quota, **2 × Tesla T4**. bf16, Q6_K and Q5_K_M were all scored under that setting.
+
+| Task | Items | Shots | bf16 | Q5_K_M (check 4 warn mode) |
+|---|---:|---:|---:|---:|
+| MMLU | 14,042 | 0 | 48.24 | 47.48 |
+| ARC-C | 1,172 | 0 | 37.88 | 37.63 |
+| Belebele Hindi | 900 | 5 | 34.00 | 33.67 |
+
+| | Q5_K_M |
+|---|---:|
+| GGUF size | 0.98 GB |
+| Guard test (`test_llamacpp_lm.py`) | checks 1 to 3 PASS (prefix-cache diff 0.0002); check 4 **warning**: right answer −0.96, a wrong one −0.92, as on 26 Nov |
+| Scoring time, 3 tasks | 29 min |
+
+Q5_K_M (check 4 warn mode) against bf16 on the same items (statistics as in section 2; full table in
+[`paired_llama-3.2-1b-instruct.md`](paired_llama-3.2-1b-instruct.md)):
+
+| Task | Q5_K_M (check 4 warn mode) | p | b / c |
+|---|---|---:|---:|
+| MMLU | **−0.76** (−1.19 to −0.33) | 0.001 | 527 / 420 |
+| ARC-C | −0.26 (−1.43 to +0.92) | 0.775 | 26 / 23 |
+| Belebele Hindi | −0.33 (−2.14 to +1.48) | 0.810 | 36 / 33 |
+
+- **Q5_K_M fails MMLU under `docs/bitwidth_proposal.md`:** the drop is far inside the −3 limit, but p is 0.001, below
+  0.01; 947 of 14,042 items (6.7%) change answer, 527 right to wrong against 420 wrong to right. It is the same result as
+  sarvam-1's Q5_K_M (−0.70, p 0.002, [`RESULTS.md`](RESULTS.md) section 10) and unlike gemma-2-2b's (passes), so it agrees
+  with the proposal's "do not ship Q5_K_M". ARC-C and Belebele Hindi are inside their limits.
+- **The setting changes nothing for formats that pass check 4.** bf16 and Q6_K, scored again under it, give the same
+  answer on every item as the files above: 14,042, 1,172 and 900 of 14,042, 1,172 and 900 for each format
+  ([`raw/llama-3.2-1b-instruct/check4warn_reproduction.json`](raw/llama-3.2-1b-instruct/check4warn_reproduction.json)),
+  and each rerun file has the same sha256 as the committed one. Rebuild that file from the rerun's Kaggle output,
+  from this folder: `python ../reproduce.py --this <output>/eval_mini_out/runs_bf16-Q6_K-Q5_K_M_full
+  --committed raw/llama-3.2-1b-instruct --formats bf16,Q6_K --what "<the file's own what string>"
+  --out raw/llama-3.2-1b-instruct/check4warn_reproduction.json` (29 Nov; [`RESULTS.md`](RESULTS.md) section 9).
+  Those two reruns are labelled "check 4 warn mode" in `check4warn_scores_long.csv` and are not used in any table; the
+  default-scored files above stay the record for bf16 and Q6_K.
+- **bf16 now also reproduces across one and two GPUs.** Section 1's bf16 ran on one T4 and this one on two, with the same
+  answer on every item, which answers section 6's open point on the two-GPU split for bf16.
+- **Labels:** every Q5_K_M number above and in the paired table was scored with check 4 in warn mode and is kept out of the
+  ship table (`raw/llama-3.2-1b-instruct/Q5_K_M/guard.json`; `ship_table` False in `check4warn_scores_long.csv`).
+- Files: `raw/llama-3.2-1b-instruct/Q5_K_M/` (per-item rows, `summary.json` and `guard.json`, no item text); in
+  `raw/llama-3.2-1b-instruct/logs/`, the three guard logs of this run (`*_check4warn.log`) and its quantize log;
+  `check4warn_environment.json`, `check4warn_scores_long.csv` and `check4warn_reproduction.json` beside them.
+

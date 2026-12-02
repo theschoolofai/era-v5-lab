@@ -26,6 +26,7 @@ class RollbackTests(unittest.TestCase):
             ['--from-step', '1'], ['--resume', 'unused', '--from-step', '0'],
             ['--resume-committed', '--from-step', '-1'],
             ['--resume-committed', '--from-step', '0', '--checkpoint-at-start'],
+            ['--smoke', '--resume-committed', '--from-step', '0', '--resume-allow-change'],
             ['--resume-committed', '--from-step', '2', '--logger-factory', 'g5_adapter:make_writer'],
             ['--skip', '1'], ['--branch', 'fork'], ['--allow-env-change'], ['--recover-precommit'],
         ):
@@ -163,6 +164,16 @@ class RollbackTests(unittest.TestCase):
                 self.assertEqual(summary(inherited)['rollback_events'], summary(rolled)['rollback_events'])
                 native = run('native', '--resume', str(rolled/'checkpoint.pt'))
                 self.assertEqual(summary(native)['rollback_events'], summary(rolled)['rollback_events'])
+                for changed in (False, True):
+                    run_cfg = copy.deepcopy(cfg)
+                    if changed:
+                        run_cfg['run']['grad_clip'] = 0.5
+                    with patch.object(train_week2, 'load_runtime', return_value=run_cfg), \
+                            patch.object(train_week2, 'set_lr_scale') as update:
+                        with self.assertRaises(SystemExit) as failure:
+                            run(f'lineage-allow-change-{changed}', *resume, '--resume-allow-change')
+                    self.assertEqual(failure.exception.code, 2)
+                    update.assert_not_called()
                 for name, flags in (('committed-logger', resume), ('native-logger', ['--resume', str(rolled/'checkpoint.pt')])):
                     with self.assertRaises(SystemExit) as failure:
                         run(name, *flags, '--logger-factory', 'g5_adapter:make_writer')

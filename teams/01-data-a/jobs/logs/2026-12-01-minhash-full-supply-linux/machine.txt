@@ -1,0 +1,11 @@
+Linux 7.0.0-44-generic x86_64
+CPU(s):                                  16
+Model name:                              AMD Ryzen 7 6800H with Radeon Graphics
+Thread(s) per core:                      2
+CPU(s) scaling MHz:                      37%
+               total        used        free      shared  buff/cache   available
+Mem:           14724        7287        4519         367        3553        7436
+Swap:           3814        3718          96
+Python 3.12.15
+start method: fork
+commit 68a207a2298df0d7cab54964f9737010763be734

@@ -1,0 +1,190 @@
+{
+ "algo": "objective_v1",
+ "steps": 40,
+ "k": 8,
+ "prompts_per_step": 16,
+ "max_new": 2,
+ "sampler": "policy",
+ "trainable_params": 176398881,
+ "fp32_master_params": 0,
+ "tis_clip": null,
+ "router_params_frozen": [],
+ "router_checksum_before": "5c4704b2d2f31dc76e1a04b098fc056d14a9743924630489e1409357d027e17d",
+ "router_checksum_after": "46368b1202ed22fadff9d42c388719e99c6bedba2a5b5e53314d9e2afde7aa5f",
+ "router_unchanged": false,
+ "router_bias_checksum": "1eca1976c199bbae37dc0fc62470114412317e87790cfe310a6af4e497c8d1b5",
+ "router_bias_unchanged": true,
+ "router_bias_check": {
+  "before": "1eca1976c199bbae37dc0fc62470114412317e87790cfe310a6af4e497c8d1b5",
+  "after": "1eca1976c199bbae37dc0fc62470114412317e87790cfe310a6af4e497c8d1b5",
+  "expected": true,
+  "buffers": 8,
+  "pass": true,
+  "rule": "the bias stays as delivered; update_router_bias() is never called"
+ },
+ "heldout_reward_start": 0.453125,
+ "heldout_reward_end": 0.51171875,
+ "heldout_curve": [
+  [
+   0,
+   0.453125
+  ],
+  [
+   10,
+   0.51171875
+  ],
+  [
+   20,
+   0.54296875
+  ],
+  [
+   30,
+   0.5703125
+  ],
+  [
+   40,
+   0.51171875
+  ]
+ ],
+ "heldout_change": {
+  "problems": 64,
+  "start": 0.4531,
+  "end": 0.5117,
+  "diff": 0.0586,
+  "ci_low": -0.0547,
+  "ci_high": 0.1719,
+  "ci_excludes_zero": false,
+  "resamples": 10000
+ },
+ "groups_used_total": 548,
+ "trainable_weight_change": {
+  "share_changed": 0.9712,
+  "relative_l2": 0.06752
+ },
+ "step1_s": 2.146,
+ "mean_step_s_after_step1": 1.519,
+ "mean_times_s_after_step1": {
+  "rollout": 0.487,
+  "reward": 0.024,
+  "old_logprobs": 0.195,
+  "train": 0.73,
+  "keep_zero_checks": 0.082,
+  "sync": 0.0
+ },
+ "mean_rollout_tokens_per_s": 530.2,
+ "routing_curve": [
+  {
+   "step": 30,
+   "truncated": 1.0,
+   "mean_tokens": 2.0
+  },
+  {
+   "step": 40,
+   "truncated": 1.0,
+   "mean_tokens": 2.0
+  }
+ ],
+ "vllm_sync_path": null,
+ "vllm_sync_check": null,
+ "gpu_name": "16 GB consumer CUDA GPU",
+ "seconds": 70.8,
+ "seconds_per_step": 1.77,
+ "peak_gpu_memory_gb": 3.62,
+ "end_peak_torch_gb": 3.62,
+ "end_gpu_used_gb": 5.29,
+ "end_gpu_total_gb": 15.92,
+ "versions": {
+  "torch": "2.15.0+cu132",
+  "transformers": "5.25.0",
+  "vllm": null
+ },
+ "router_trainable": true,
+ "objective": {
+  "name": "objective_v1",
+  "contract": "rl/objective_v1.md (lead, commit ff19ce2)",
+  "tr_epsilon": 0.2,
+  "reference_kl": "none (not in the contract)",
+  "steps_with_optimizer_update": 39,
+  "group_kinds_total": {
+   "all_one": 43,
+   "all_zero": 49,
+   "tied_other": 0,
+   "singleton": 0,
+   "mixed": 548
+  }
+ },
+ "saved_trainable_weights": null,
+ "optimizer": {
+  "kind": "adamw",
+  "adamw_lr": 0.001,
+  "muon_lr": null,
+  "muon_params": 0,
+  "adamw_params": 176398881,
+  "dt_gate_optim": "adamw",
+  "optim_steps": 19,
+  "optim_seconds": 0.4767,
+  "train_seconds": 71.5493,
+  "optim_step_share": 0.0067
+ },
+ "update_mode": "eval",
+ "update_mode_resolution": {
+  "requested": "auto",
+  "resolved": "eval",
+  "train_mode_randomness": [
+   "head: KASHead.tok_dropout=0.05"
+  ],
+  "reason": "train-mode randomness would add noise to the ratio: eval"
+ },
+ "logprob_gate": {
+  "tokens": 16,
+  "max_abs": 0.0,
+  "mean_abs": 0.0,
+  "outside_frac": 0.0,
+  "finite": true,
+  "eps": 0.2,
+  "update_mode": "eval",
+  "reference": [
+   "eval_forward"
+  ],
+  "mean_abs_tol": 0.01,
+  "outside_frac_tol": 0.005,
+  "ok": true,
+  "prompts": 1,
+  "k": 8,
+  "max_new": 2,
+  "seconds": 0.879
+ },
+ "init_state": {
+  "path": "<OUT>/model.safetensors",
+  "sha256": "49b09dfce02071905003dabb3a26620e42699482731b42ad2d8fbc82c1c65801"
+ },
+ "keep_zero": {
+  "max_deleted_nonzero": 0,
+  "mask": {
+   "path": "<OUT>/dt_keep_masks.bin",
+   "sha256": "7e8c6d0f4d5a72a0f483baae99151c5e9c7ae31d6a205c566c70a52d978614d4",
+   "metadata_sha256": "99d1b85566e322099639dedc3f012c0da2922434b0fc057608c8474b83fbabbe"
+  },
+  "masked_entries": 53477376,
+  "deleted_at_start": 534752,
+  "deleted_share_of_masked_at_start": 0.01,
+  "deleted_nonzero_at_start": 0,
+  "zero_share_at_start": 0.003031,
+  "enforce": false,
+  "deleted_nonzero_end": 0,
+  "deleted_zero_end": 534752,
+  "zero_share_end": 0.003031,
+  "persistent_mask_tensor_bytes": 267386880
+ },
+ "status": "COMPLETE",
+ "state": {
+  "step": 40,
+  "file": "state.step000040.pt",
+  "bytes": 2117370431,
+  "identity_sha256": "8239e6365f91cf2fcdf46cf823a5c01a39ddf8c9d28e0068fe38926a4b19e2b0",
+  "saved_unix": 1796208785.1250641,
+  "write_s": 12.78
+ },
+ "resumed_from_step": 20,
+ "seconds_all_invocations": 161.7
+}

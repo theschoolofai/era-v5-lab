@@ -1,0 +1,12 @@
+{
+  "revision": "a32ecaa7adcbee689aeda46e0c3010c7e7da0b3259d6d9e1428665d420584710",
+  "code_sha256": "60fe7c169dd05c7df9f04647c74147f52c01fc9030cffa61e490eb74bbe0483e",
+  "parent_zip_sha256": "7117c7dddcd10fda251397658f12fd9751c9a8f5622917246e4b54303d172e62",
+  "parent_hashes": {
+    "1234": "495cc4d7d718d0a53d89c5ee54cbbcbba2c8d67ddca2a7d1c1937720daa5c962",
+    "1235": "c03873dbbad5f1166afa66c237c63857c179001c72ca5200b9d60bd90e56d965"
+  },
+  "syntax_checks": "PASS",
+  "gpu_run": "NOT_RUN",
+  "qualification": "SKIPPED_BY_USER"
+}

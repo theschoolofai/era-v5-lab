@@ -1,0 +1,42 @@
+
+== ind-bn-fw2-validation-000000  (pack ind-bn-fw2, lane indic, split validation)
+  [PASS] manifest sha256 matches README  (cfdc0f36438f...)
+  [PASS] payload file sha256 matches manifest  (ind-bn-fw2-validation-000000.bin)
+  [PASS] index file sha256 matches manifest  (ind-bn-fw2-validation-000000.idx.npy)
+  [PASS] sample_metadata file sha256 matches manifest  (ind-bn-fw2-validation-000000.docs.parquet)
+  [PASS] quality_report file sha256 matches manifest  (ind-bn-fw2-validation-000000.quality_report.json)
+  [PASS] cleaning_pipeline.json sha256 matches manifest
+  [PASS] .bin header magic, version, token count  (20261025, 2, 74051)
+  [PASS] .bin size = 1024 + 4 x token_count  (297228 bytes)
+  [PASS] .idx.npy has doc_count + 1 entries, from 0 to token_count  (95 entries)
+  [PASS] docs.parquet has all columns  (doc_id, input_part, input_row, n_tokens, n_chars, n_bytes, n_raw_bytes, lang_label)
+  [PASS] docs.parquet rows = doc_count  (94 rows)
+  [PASS] n_tokens per doc = index lengths  (sum 74051)
+  [PASS] every doc ends with EOS 130822, none inside  (0 inside)
+  [INFO] scored tokens (n_tokens - 1): 73,957
+  [INFO] n_raw_bytes (original, used for bits per byte): 633,270
+  [INFO] n_bytes (normalized): 618,411; docs where the two differ: 94 of 94
+  [PASS] tokenizer sha256 matches manifest  (e6b93a93a605...)
+  [PASS] decoded tokens give n_bytes for every doc  (94 of 94 docs)
+
+== ind-hi-indiccorp-validation-000000  (pack ind-hi-indiccorp, lane indic, split validation)
+  [PASS] manifest sha256 matches README  (898456e2ebf6...)
+  [PASS] payload file sha256 matches manifest  (ind-hi-indiccorp-validation-000000.bin)
+  [PASS] index file sha256 matches manifest  (ind-hi-indiccorp-validation-000000.idx.npy)
+  [PASS] sample_metadata file sha256 matches manifest  (ind-hi-indiccorp-validation-000000.docs.parquet)
+  [PASS] quality_report file sha256 matches manifest  (ind-hi-indiccorp-validation-000000.quality_report.json)
+  [PASS] cleaning_pipeline.json sha256 matches manifest
+  [PASS] .bin header magic, version, token count  (20261025, 2, 7137)
+  [PASS] .bin size = 1024 + 4 x token_count  (29572 bytes)
+  [PASS] .idx.npy has doc_count + 1 entries, from 0 to token_count  (100 entries)
+  [PASS] docs.parquet has all columns  (doc_id, input_part, input_row, n_tokens, n_chars, n_bytes, n_raw_bytes, lang_label)
+  [PASS] docs.parquet rows = doc_count  (99 rows)
+  [PASS] n_tokens per doc = index lengths  (sum 7137)
+  [PASS] every doc ends with EOS 130822, none inside  (0 inside)
+  [INFO] scored tokens (n_tokens - 1): 7,038
+  [INFO] n_raw_bytes (original, used for bits per byte): 61,020
+  [INFO] n_bytes (normalized): 61,128; docs where the two differ: 16 of 99
+  [PASS] tokenizer sha256 matches manifest  (e6b93a93a605...)
+  [PASS] decoded tokens give n_bytes for every doc  (99 of 99 docs)
+
+ALL CHECKS PASSED

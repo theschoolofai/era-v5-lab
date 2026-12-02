@@ -1,0 +1,75 @@
+{
+ "exit": 0,
+ "documents": 176323,
+ "wall_seconds": 140.1,
+ "stage_seconds": {
+  "signatures": 131.6,
+  "h1": 0.1,
+  "lsh": 2.8,
+  "verify_words": 2.1,
+  "rules": 0.4,
+  "outputs": 0.2
+ },
+ "per_stage_sampled": {
+  "signatures": {
+   "peak_rss_mb": 118.4,
+   "peak_uss_mb": 73.8
+  },
+  "h1": {
+   "peak_rss_mb": 22.1,
+   "peak_uss_mb": 68.4
+  },
+  "lsh": {
+   "peak_rss_mb": 236.7,
+   "peak_uss_mb": 181.3
+  },
+  "verify_words": {
+   "peak_rss_mb": 241.0,
+   "peak_uss_mb": 179.7
+  },
+  "rules": {
+   "peak_rss_mb": 241.0,
+   "peak_uss_mb": 174.6
+  },
+  "outputs": {
+   "peak_rss_mb": 241.1,
+   "peak_uss_mb": 174.6
+  }
+ },
+ "peak_rss_mb_sampled": 326.6,
+ "peak_uss_mb_sampled": 191.1,
+ "script_peak_rss_mb": {
+  "main": 331.0,
+  "largest_worker": 489.1
+ },
+ "script_peak_rss_mb_after_stage": {
+  "signatures": {
+   "main": 119.4,
+   "largest_worker": 489.1
+  },
+  "table": {
+   "main": 148.9,
+   "largest_worker": 489.1
+  },
+  "lsh": {
+   "main": 245.5,
+   "largest_worker": 489.1
+  },
+  "verify_words": {
+   "main": 245.7,
+   "largest_worker": 489.1
+  },
+  "rules": {
+   "main": 249.1,
+   "largest_worker": 489.1
+  }
+ },
+ "candidate_pairs": 12385,
+ "candidate_pairs_representatives": 12385,
+ "code_candidate_pairs": 581,
+ "pairs_verified": 12385,
+ "qualifying_pairs_by_rule": {
+  "H1": 2,
+  "H2": 46
+ }
+}

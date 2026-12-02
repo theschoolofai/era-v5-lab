@@ -21,6 +21,9 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
 TOKENIZER_SHA256 = "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
 DATASET_VERSION = "corpus-v1"
+# stages.h3.remove (TSAI, 27 Nov): H3 removes on hi-en; sa-en and sa-hi stay report-only until E5d sets the Sanskrit
+# thresholds, and Odia stays report-only (a pair that is not named here is report-only).
+H3_REMOVE = {"hi-en": True}
 MODEL_REVISION = "836121a0533e5664b21c7aacc5d22951f2b8b25b"
 MODEL_FILES = {
     "model.safetensors": (1883734344, "77d8e1f2dbab6eb5d3c261ce9d3dbf1e3c69e02938c95f934f94f42c22dfa31f"),
@@ -98,6 +101,8 @@ def prepare(bundle, raw, tokenizer, pack_table, run_id, model_path=None, f2_work
     scope = json.loads((HERE / "approved_inputs.json").read_text(encoding="utf-8"))
     if manifest.get("approved_inputs_sha256") != sha256(HERE / "approved_inputs.json"):
         raise ValueError("input manifest was built from another approved_inputs.json; rebuild the inventory")
+    if manifest.get("split_policy") != scope["split_policy"]:
+        raise ValueError("input manifest has another split policy; rebuild the inventory")
     packs = [p["pack_id"] for p in scope["packs"]]
     selection = manifest.get("pack_selection")
     if selection is not None:
@@ -115,6 +120,10 @@ def prepare(bundle, raw, tokenizer, pack_table, run_id, model_path=None, f2_work
     parts = manifest.get("shards") or []
     if {p["path"] for p in parts} != {p["part"] for p in inventory["parts"]}:
         raise ValueError("manifest and inventory list different parts")
+    for part in inventory["parts"]:
+        expected = scope["splits"].get(part.get("split"), {}).get("expected")
+        if expected is None or part.get("expected") != expected:
+            raise ValueError("inventory must expect written/empty/all_left_out for both splits; rebuild the inventory")
     if ({p["pack_id"] for p in manifest["packs"]} != set(packs)
             or {(p["pack_id"], p["split"]) for p in parts}
             != {(pack, split) for pack in packs for split in ("train", "heldout")}):
@@ -157,11 +166,14 @@ def prepare(bundle, raw, tokenizer, pack_table, run_id, model_path=None, f2_work
             "overlap": {"mode": "run", "script": "teams/01-data-a/dedup/minhash_overlap.py",
                         "settings": "teams/01-data-a/dedup/minhash_overlap_partial.json" if selection is not None
                         else "teams/01-data-a/dedup/minhash_overlap.json"},
-            "h3": {"mode": "run", "settings": "teams/01-data-a/jobs/2026-11-19-first-training/h3.json"},
+            "h3": {"mode": "run", "settings": "teams/01-data-a/jobs/2026-11-19-first-training/h3.json",
+                   "remove": H3_REMOVE},
             "dedup": {"mode": "run", "settings": "teams/01-data-a/dedup/dedup.json"},
             "f2": {"pool": True, "workers": f2_workers},
             "ledger": {"raw": relative_or_absolute(raw)},
             "shards": {"tokenizer": relative_or_absolute(tokenizer), "dataset_version": DATASET_VERSION,
+                       "split": "all", "validation_fraction": scope["split_policy"]["validation_fraction"],
+                       "validation_seed": scope["split_policy"]["validation_seed"],
                        "pack_table": relative_or_absolute(pack_table)},
             "reconcile": {},
         },

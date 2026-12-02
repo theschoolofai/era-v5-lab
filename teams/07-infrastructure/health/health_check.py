@@ -167,19 +167,27 @@ def nvlink_checks(th, expect, fixture=None) -> list:
                   metrics={"links": len(links), "inactive": len(down), "down": down[:8]})]
 
 
-def dcgm_check(level) -> list:
+def no_dcgmi(name, expect) -> list:
+    """TSAI, lab chat 29 Nov (#982): on a GPU node a missing dcgmi is a FAIL, never "skipped": a node must not pass without
+    DCGM having looked at it. On a CPU node (expect 0: Docker CPU nodes, laptops) there is nothing for it to check."""
+    if expect:
+        return [check(name, "fail", "dcgmi not found on a GPU node", required=True)]
+    return [check(name, "skipped", "dcgmi not found")]
+
+
+def dcgm_check(level, expect) -> list:
     if not shutil.which("dcgmi"):
-        return [check("dcgm_diag", "skipped", "dcgmi not found")]
+        return no_dcgmi("dcgm_diag", expect)
     p = run(["dcgmi", "diag", "-r", str(level), "-j"], timeout=1800)
     if p.returncode != 0:
         return [check("dcgm_diag", "fail", f"dcgmi diag -r {level} exit {p.returncode}", required=True)]
     return [check("dcgm_diag", "fail" if '"Fail"' in p.stdout else "pass", f"level {level}", required=True)]
 
 
-def dcgm_health_check() -> list:
+def dcgm_health_check(expect) -> list:
     """Read DCGM's background health watches (PCIe, memory, NVLink, thermal, power). No load on the GPUs."""
     if not shutil.which("dcgmi"):
-        return [check("dcgm_health", "skipped", "dcgmi not found")]
+        return no_dcgmi("dcgm_health", expect)
     run(["dcgmi", "health", "-s", "a"], timeout=30)  # turn the watches on (no-op if they already are)
     p = run(["dcgmi", "health", "-c", "-j"], timeout=30)
     if p.returncode != 0:
@@ -258,14 +266,32 @@ def allreduce_check(th, expect) -> list:
     # wrote its JSON) from a hang or crash (no JSON). The JSON decides; the old one is removed first.
     if not os.path.exists(out):
         return [check("nccl_collectives", "fail", f"test did not finish (exit {p.returncode})", required=True)]
-    return collective_checks(json.load(open(out)))
+    return collective_checks(json.load(open(out)), th["nccl"])
 
 
-def collective_checks(r) -> list:
+def busbw_floor(o, r, nccl) -> tuple:
+    """ADR 0003: busbw below busbw_floor_ratio x the baseline median, at any size the baseline has, fails the op.
+    thresholds.yaml baseline_busbw_gbps is {world_size: {op: {bytes: median GB/s}}}: the four collectives differ,
+    and a 2-GPU number says nothing about 8 GPUs. No baseline for this op and world: no floor, and the detail says so."""
+    if o["status"] != "pass" or r["backend"] != "nccl":
+        return o["status"], o["detail"]
+    base = (nccl.get("baseline_busbw_gbps") or {}).get(r["ranks"], {}).get(o["op"])
+    if not base:
+        return "pass", o["detail"] + "; busbw floor off (no baseline for this op and world size)"
+    ratio = nccl["busbw_floor_ratio"]
+    low = [f"{s['bytes'] >> 20} MiB {s['busbw_gbps']} < {round(ratio * base[s['bytes']], 1)}"
+           for s in o["metrics"]["sizes"] if s["bytes"] in base and s["busbw_gbps"] < ratio * base[s["bytes"]]]
+    return ("fail", f"busbw below {ratio} x baseline: " + ", ".join(low)) if low else ("pass", o["detail"])
+
+
+def collective_checks(r, nccl=None) -> list:
     """One check per collective: all-reduce (DDP), reduce-scatter / all-gather (ZeRO, FSDP), all-to-all (MoE)."""
-    return [check(o["name"], o["status"], f"{r['backend']} x{r['ranks']}: {o['detail']}", required=True,
-                  metrics=dict(o["metrics"], backend=r["backend"], world_size=r["ranks"], status=o["status"]))
-            for o in r["ops"]]
+    out = []
+    for o in r["ops"]:
+        status, detail = busbw_floor(o, r, nccl or {})
+        out.append(check(o["name"], status, f"{r['backend']} x{r['ranks']}: {detail}", required=True,
+                         metrics=dict(o["metrics"], backend=r["backend"], world_size=r["ranks"], status=status)))
+    return out
 
 
 def verdict(checks) -> str:
@@ -300,12 +326,12 @@ def main(argv=None):
     checks += timed(disk_mem_checks, th)
     checks += drill_check()
     if a.mode == "full":
-        checks += timed(dcgm_check, 2)
+        checks += timed(dcgm_check, 2, expect)
         checks += timed(allreduce_check, th, expect)
     elif a.mode == "prolog" and expect:
-        checks += timed(dcgm_check, 1)      # GPUs are idle before the job starts
+        checks += timed(dcgm_check, 1, expect)      # GPUs are idle before the job starts
     elif expect:
-        checks += timed(dcgm_health_check)  # periodic: the GPUs may be training
+        checks += timed(dcgm_health_check, expect)  # periodic: the GPUs may be training
 
     v = verdict(checks)
     failed = [c for c in checks if c["status"] == "fail"]

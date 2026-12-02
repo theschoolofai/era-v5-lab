@@ -14,8 +14,14 @@ Week-2 task (Gate 2): **a killed job restarts from the last COMPLETE checkpoint 
 - The supervisor log must show exactly one restart (exit -9) and then exit 0, and the restarted trainer must
   start at the step after the checkpoint the supervisor named.
 
-**What it does not cover:** the kill always lands after step 140, when the step-125 checkpoint is already
-committed, so it never kills a trainer in the middle of a save. That case is covered by the checkpoint drills
+**Random kill step and Muon (Lab 5):** `--kill-seed N` draws the kill step at random between `--save-every` and
+`--steps - 1` (printed, so the same seed gives the same step), and `--optim muon` trains with Muon on every 2D
+weight and AdamW on the 1D rest (TSAI's rule by shape, 28 Nov). With `--report` the file also holds a table of
+batch data ID and loss bits for each step around the kill, for both attempts. CPU result:
+[`results/restart_cpu_muon.txt`](../../results/restart_cpu_muon.txt).
+
+**What it does not cover:** the kill lands only after a COMPLETE checkpoint exists, so it never kills a trainer
+in the middle of a save. That case is covered by the checkpoint drills
 (`kill_during_save` and `kill_during_restore`, `support/docs/sim_results.md`) and by tests T3/T4/T19 in
 `support/tests/test_ckpt.py`.
 
@@ -35,6 +41,20 @@ python jobs/restart_test/restart_test.py --run-id g7-restart-test-20261104-01 --
 python jobs/restart_test/restart_test.py --run-id g7-restart-test-20261104-01 --device cuda --max-time-min 30
 python queue/queue_rules.py check-out ./out --run-id g7-restart-test-20261104-01
 ```
+
+**Another team's loader:** `--loader-factory module:function`, as in the restore test (README there). From
+`teams/06-performance`: `PYTHONPATH=$PWD G6_MIXTURE_CONFIG=<mixture yaml> python
+../07-infrastructure/jobs/restart_test/restart_test.py --kill-seed 1 --loader-factory dataio.mixture:contract_factory`.
+
+**Another team's model:** `--model-factory module:function` trains that team's model in place of Team 05's tiny MoE;
+the stream and its batch data ID, the checkpoints, the kill, the supervisor and every check stay the same. The
+factory gets `(cfg, device, optim, muon_lr)` and returns an object with `model`, `optims` (a tuple of torch
+optimizers), `losses(model, tokens) -> (ntp, mtp)`, `probe(model) -> float`, `code_paths` and `frozen_keys` for the
+Checkpointer (`make_model()` in `restart_test.py`). Team 04's KAS v2 head runs this way: `PYTHONPATH=<repo>/teams/04-ke2/handoff/kas_v2_restart
+python jobs/restart_test/restart_test.py --optim muon --steps 60 --save-every 10 --kill-at 35 --keep-shards
+--model-factory kas_v2_model:factory` (their driver and results: `teams/04-ke2/handoff/kas_v2_restart/`).
+`--keep-shards` (local runs only) skips the 45 MB prune so the final checkpoints of both runs can be loaded and
+compared after the test; one kas_v2 smoke checkpoint is about 70 MB, so the prune would otherwise delete every step.
 
 Everything goes to `./out/<run_id>/`:
 
@@ -74,6 +94,8 @@ CUDA_VISIBLE_DEVICES="" python jobs/restart_test/restart_test.py --also-kill-at 
 | `--out` | `out/` next to the script (git-ignored) | output folder without `--run-id` |
 | `--report` | none | also write the plain-text result (the file in `results/`) |
 | `--also-kill-at` | none | local runs only: comma list, e.g. `31,99,164`, also run these kill points; their result lines go into `--report` |
+| `--model-factory` | none | `module:function` of another team's model in place of Team 05's tiny MoE (above) |
+| `--keep-shards` | off | local runs only: keep every checkpoint's shard files (no 45 MB prune) |
 
 Exit 0 and one `PASS` line when every check holds; 1 at the first difference; 78 if a run crashed; 75 if it
 stopped at the time limit.

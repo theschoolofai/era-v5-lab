@@ -15,7 +15,19 @@ Four steps, each writes counts and doc IDs only (never document text):
             -> lang_label_filter_flags.csv
   sample    About 20 flagged documents from the run, fixed seed, for the mr and sa readers
             -> lang_label_review_sample.csv (the readers fill reader_says_lang and reader_note)
-  report    The tables of all three as Markdown -> lang_label_tables.md
+  purity    Lab 5 task 0: per pack, part and language, how many documents are short, in another script, called the
+            pack's language by both models, another language by both, or split; Latin-heavy; and clean (both models
+            say the pack's language, under latin_heavy_share Latin letters). From the run step's work dir.
+            -> lang_label_purity.csv, lang_label_both_say_other_ids.csv (the documents both models call another
+               language: IDs and both models' labels)
+  rule      Lab 5 task 0: keep, keep_latin_heavy (tagged) or relabel each document, from the tools, with the
+            thresholds of cfg["rule"] (checked against the readers' labels of #1060) -> lang_label_rule_by_pack.csv,
+            lang_label_rule_ids.csv (the relabelled and tagged documents: IDs, action and language)
+  task0     Lab 5 task 0 (d), (d2): per pack, the share of each class and its action, with the readers' estimate
+            -> task0_pack_report.csv; per pack and class, Part_1 against Heldout -> task0_train_vs_validation.csv;
+            the verified label of every Heldout document -> task0_heldout_labels.csv
+  thresholds  every threshold of task 0 with its value, what it decides and its source -> task0_thresholds.json
+  report    The tables of all of them as Markdown -> lang_label_tables.md
 
 Setup: the IndicLID environment of ../romanised (README, Part 2), whose Python has fasttext and pyarrow:
   PY=../romanised/.venv-lid/bin/python
@@ -23,11 +35,16 @@ Setup: the IndicLID environment of ../romanised (README, Part 2), whose Python h
   $PY lang_label_check.py run --cap1-dir <folder with ind-*/Part_1 and ind-*/Heldout> --work-dir <scratch folder>
   $PY lang_label_check.py flag [--drop-rates <csv>] [--drop-threshold 0.2] [--drop-ids <csv> --work-dir <folder>]
   $PY lang_label_check.py sample --work-dir <the run step's work dir>
+  $PY lang_label_check.py purity --work-dir <the run step's work dir>
   $PY lang_label_check.py report
-Settings are in lang_label_config.json (--config to use another).
+Settings are in lang_label_config.json (--config to use another). Lab 5 task 0: when the config names lid2_model
+(GlotLID, ../romanised/glotlid/, README there), evaluate and run also give its vote (lid2_* columns); --no-lid2 skips it.
 """
 import argparse
 import csv
+import hashlib
+import json
+import math
 import random
 import sys
 from collections import Counter, defaultdict
@@ -36,7 +53,8 @@ from pathlib import Path
 import lang_id
 
 HERE = Path(__file__).resolve().parent
-RESULT_COLS = ["script_share", "letters", "lid_lang", "lid_label", "vote_share", "marker_lang", "verdict", "found_lang", "sign_letters"]
+RESULT_COLS = ["script_share", "letters", "latin_share", "lid_lang", "lid_label", "vote_share", "marker_lang", "verdict", "found_lang", "sign_letters",
+               "lid2_lang", "lid2_label", "lid2_share"]  # lid2: the second language-ID model (GlotLID), Lab 5 task 0
 
 
 def read_csv(path):
@@ -73,7 +91,7 @@ def pct(n, d):
 
 
 # ---------------------------------------------------------------- evaluate
-def evaluate(cfg, predict, out_dir):
+def evaluate(cfg, predict, out_dir, predict2=None):
     subs, gold_dir, packs_dir = (lang_id.cfg_path(cfg, k) for k in ("submissions_dir", "gold_dir", "diag_packs_dir"))
     rows, summary, d1_table = [], [], []
     for pack, lang in cfg["packs"].items():
@@ -90,7 +108,7 @@ def evaluate(cfg, predict, out_dir):
             continue
         want = {r["doc_id"] for r in reader_rows} | gold
         texts = read_texts([pack_file], want)
-        res = {d: lang_id.judge(texts[d], lang, predict, cfg) for d in want if d in texts}
+        res = {d: lang_id.judge(texts[d], lang, predict, cfg, predict2) for d in want if d in texts}
         d1_docs = {r["doc_id"] for r in reader_rows if "D1" in diseases(r)}
 
         def same_script(d):
@@ -128,24 +146,33 @@ def evaluate(cfg, predict, out_dir):
 
 
 # ---------------------------------------------------------------- run
-def run(cfg, predict, out_dir, cap1_dir, work_dir):
+def run(cfg, predict, out_dir, cap1_dir, work_dir, predict2=None, only_packs=None):
     work_dir.mkdir(parents=True, exist_ok=True)
     by_pack, flagged = [], []
     for pack, lang in cfg["packs"].items():
+        if only_packs and pack not in only_packs:
+            continue
         files = sorted((cap1_dir / pack).glob("*/*.parquet"))
         if not files:
             print(f"{pack}: no parquet under {cap1_dir / pack}, skipped", file=sys.stderr)
             continue
-        texts = read_texts(files)
+        texts, part = {}, {}
+        for f in files:  # Lab 5 task 0: each document's part (Part_1 = train, Heldout) is kept, to report them apart
+            t = read_texts([f])
+            both = set(t) & set(part)
+            if both:
+                raise ValueError(f"{pack}: {len(both)} doc_ids in more than one part file, e.g. {sorted(both)[0]}")
+            texts.update(t)
+            part.update(dict.fromkeys(t, f.parent.name))
         ids = sorted(texts)
         if cfg["max_docs_per_pack"] and len(ids) > cfg["max_docs_per_pack"]:
             ids = sorted(random.Random(cfg["seed"]).sample(ids, cfg["max_docs_per_pack"]))
         results = []
         for i, d in enumerate(ids, 1):
-            results.append({"doc_id": d, **lang_id.judge(texts[d], lang, predict, cfg)})
+            results.append({"doc_id": d, "part": part[d], **lang_id.judge(texts[d], lang, predict, cfg, predict2)})
             if i % 20000 == 0:
                 print(f"  {pack}: {i} of {len(ids)}", flush=True)
-        write_csv(work_dir / f"{pack}_lang.csv", results, ["doc_id"] + RESULT_COLS)
+        write_csv(work_dir / f"{pack}_lang.csv", results, ["doc_id", "part"] + RESULT_COLS)
         v = Counter(r["verdict"] for r in results)
         judged = v["agree"] + v["mislabelled"] + v["uncertain"] + v["short_disagree"]
         as_lang = Counter(r["found_lang"] for r in results if r["verdict"] == "mislabelled")
@@ -165,6 +192,252 @@ def run(cfg, predict, out_dir, cap1_dir, work_dir):
     write_csv(out_dir / "lang_label_by_pack.csv", by_pack, list(by_pack[0]) if by_pack else ["pack"])
     write_csv(out_dir / "lang_label_mislabelled_ids.csv", flagged,
               ["pack", "doc_id", "found_lang", "lid_label", "vote_share", "marker_lang"])
+
+
+# ---------------------------------------------------------------- purity (Lab 5 task 0)
+PURITY_CLASSES = ("short", "other_script", "both_say_other", "models_split", "both_say_pack")
+OTHER_COLS = ["pack", "part", "doc_id", "lid_label", "lid_lang", "vote_share", "lid2_label", "lid2_lang", "lid2_share",
+              "marker_lang", "verdict"]  # the both_say_other documents: IDs and the tools' labels, no text
+
+
+def purity_class(r, lang):
+    """One class per document, so the five counts add up to the documents. Tools only, no reader."""
+    if r["verdict"] in ("short", "other_script"):
+        return r["verdict"]
+    if not r.get("lid2_lang"):
+        raise ValueError(f"{r.get('doc_id')}: no lid2_lang; purity needs a run with the second model (lid2_model)")
+    if r["lid_lang"] == r["lid2_lang"] == lang:
+        return "both_say_pack"
+    if r["lid_lang"] == r["lid2_lang"]:
+        return "both_say_other"
+    return "models_split"
+
+
+def purity_row(rows, lang, latin_line):
+    c = Counter(purity_class(r, lang) for r in rows)
+    n = len(rows)
+    judged = n - c["short"] - c["other_script"]
+    heavy = [float(r["latin_share"] or 0) >= latin_line for r in rows]
+    clean = sum(not h and purity_class(r, lang) == "both_say_pack" for r, h in zip(rows, heavy))
+    return {"docs": n, **{k: c[k] for k in PURITY_CLASSES}, "judged": judged,
+            "both_say_pack_pct_of_judged": pct(c["both_say_pack"], judged),
+            "mislabelled_full_rule": sum(r["verdict"] == "mislabelled" for r in rows),
+            "latin_heavy": sum(heavy), "latin_heavy_pct": pct(sum(heavy), n),
+            "clean": clean, "clean_pct": pct(clean, n)}
+
+
+def purity(cfg, out_dir, work_dir):
+    """Per pack and part, then per language: what share of the documents the tools call clean, from the run step's
+    per-document results. clean = both models say the pack's language and under latin_heavy_share Latin letters."""
+    line = cfg["sheets"]["latin_heavy_share"]  # the same line as the reading sheets' latin_heavy flag
+    out, by_lang, other = [], defaultdict(list), []
+    for pack, lang in cfg["packs"].items():
+        f = work_dir / f"{pack}_lang.csv"
+        if not f.exists():
+            print(f"{pack}: no {f.name} in {work_dir}, skipped", file=sys.stderr)
+            continue
+        rows = read_csv(f)
+        by_lang[lang] += rows
+        other += [{"pack": pack, **{k: r[k] for k in OTHER_COLS[1:]}} for r in rows
+                  if purity_class(r, lang) == "both_say_other"]
+        for part in sorted({r["part"] for r in rows}) + ["all"]:
+            sel = rows if part == "all" else [r for r in rows if r["part"] == part]
+            out.append({"level": "pack", "lang": lang, "pack": pack, "part": part, **purity_row(sel, lang, line)})
+    if not out:
+        raise SystemExit(f"no <pack>_lang.csv in {work_dir}")
+    for lang, rows in by_lang.items():
+        for part in sorted({r["part"] for r in rows}) + ["all"]:
+            sel = rows if part == "all" else [r for r in rows if r["part"] == part]
+            out.append({"level": "lang", "lang": lang, "pack": "", "part": part, **purity_row(sel, lang, line)})
+    write_csv(out_dir / "lang_label_purity.csv", out, list(out[0]))
+    write_csv(out_dir / "lang_label_both_say_other_ids.csv", other, OTHER_COLS)
+    return out
+
+
+# ---------------------------------------------------------------- rule (Lab 5 task 0)
+def rule_action(r, lang, cfg):
+    """(action, language) from the tools only; thresholds in cfg["rule"], the readers' evidence in the md.
+    relabel to X: both models name the same other language X of the check (not a label outside it).
+    keep_latin_heavy: kept in the pack but tagged, when at least latin_heavy_share of the letters are Latin; readers
+      (#1060) call only some of these mostly English (the rest is romanised Indic text or English menus), so the
+      tools alone do not move them.
+    keep: the rest. Nothing is dropped on language alone: readers put about half of the other_script rows in the
+      pack's language."""
+    if r["verdict"] not in ("short", "other_script") and r["lid_lang"] == r.get("lid2_lang") \
+            and r["lid_lang"] not in ("", lang) and not r["lid_lang"].startswith("other:"):
+        return "relabel", r["lid_lang"]
+    if float(r["latin_share"] or 0) >= cfg["rule"]["latin_heavy_share"]:
+        return "keep_latin_heavy", lang
+    return "keep", lang
+
+
+def rule(cfg, out_dir, work_dir):
+    by_pack, ids = [], []
+    for pack, lang in cfg["packs"].items():
+        f = work_dir / f"{pack}_lang.csv"
+        if not f.exists():
+            print(f"{pack}: no {f.name} in {work_dir}, skipped", file=sys.stderr)
+            continue
+        c = Counter()
+        for r in read_csv(f):
+            act, new = rule_action(r, lang, cfg)
+            c[(act, new)] += 1
+            if act != "keep":  # relabel and keep_latin_heavy: IDs only
+                ids.append({"pack": pack, "part": r["part"], "doc_id": r["doc_id"], "action": act, "new_lang": new})
+        n = sum(c.values())
+        rel = {k[1]: v for k, v in c.items() if k[0] == "relabel"}
+        by_pack.append({"pack": pack, "lang": lang, "docs": n, "keep": c[("keep", lang)],
+                        "keep_latin_heavy": c[("keep_latin_heavy", lang)], "relabel": sum(rel.values()),
+                        "relabel_to": "; ".join(f"{k}:{v}" for k, v in sorted(rel.items())),
+                        "keep_pct": pct(c[("keep", lang)] + c[("keep_latin_heavy", lang)], n)})
+    if not by_pack:
+        raise SystemExit(f"no <pack>_lang.csv in {work_dir}")
+    write_csv(out_dir / "lang_label_rule_by_pack.csv", by_pack, list(by_pack[0]))
+    write_csv(out_dir / "lang_label_rule_ids.csv", ids, ["pack", "part", "doc_id", "action", "new_lang"])
+    return by_pack
+
+
+# ---------------------------------------------------------------- task 0 (d), (d2), (e): one table per pack
+REPORT_CLASSES = [  # (class, action): exclusive, in this order; the action is lang_label_check.rule_action's
+    ("another_language", "relabel"), ("english_heavy", "keep_latin_heavy"), ("short", "keep"),
+    ("other_script", "keep"), ("models_split", "keep"), ("mixed_en", "keep"), ("claimed", "keep")]
+
+
+def report_class(r, lang, cfg):
+    """One class per document. another_language and english_heavy are the rule's relabel and keep_latin_heavy;
+    then too short to judge, mostly another script, the models split, both models say the pack's language with at
+    least mixed_latin_share Latin letters (code-mixed with English), or with less (the claimed language)."""
+    act, _ = rule_action(r, lang, cfg)
+    if act == "relabel":
+        return "another_language"
+    if act == "keep_latin_heavy":
+        return "english_heavy"
+    if r["verdict"] in ("short", "other_script"):
+        return r["verdict"]
+    if not (r["lid_lang"] == r.get("lid2_lang") == lang):
+        return "models_split"
+    return "mixed_en" if float(r["latin_share"] or 0) >= cfg["rule"]["mixed_latin_share"] else "claimed"
+
+
+def two_prop_p(k1, n1, k2, n2):
+    """Two-sided p of a two-proportion z-test (pooled); 1.0 when it cannot be computed."""
+    if not n1 or not n2:
+        return 1.0
+    p = (k1 + k2) / (n1 + n2)
+    se = math.sqrt(p * (1 - p) * (1 / n1 + 1 / n2))
+    if se == 0:
+        return 1.0
+    z = abs(k1 / n1 - k2 / n2) / se
+    return math.erfc(z / math.sqrt(2))
+
+
+def task0_report(cfg, out_dir, work_dir, reader_labels=None):
+    """task0_pack_report.csv: per pack, the share of each class and its action (d), with the readers' estimate for
+    the pack's language when there is a sheet; task0_train_vs_validation.csv: per pack and class, Part_1 against
+    Heldout (d2); task0_heldout_labels.csv: the verified label of every Heldout document (d2)."""
+    readers = defaultdict(lambda: {"random": 0, "pack": 0, "mixed": 0, "sheets": set()})
+    if reader_labels and Path(reader_labels).exists():
+        for r in read_csv(reader_labels):
+            if r["sample"] != "random" or r["language"] == "cant_tell":
+                continue
+            x = readers[r["lang"]]
+            x["sheets"].add(f"{r['reader']} ({r['method']})")
+            x["random"] += 1
+            x["pack"] += r["language"] == r["lang"]
+            x["mixed"] += r["language"] == r["lang"] and "en" in r["mixed_with"].split(",")
+    rep, tv, held = [], [], []
+    for pack, lang in cfg["packs"].items():
+        f = work_dir / f"{pack}_lang.csv"
+        if not f.exists():
+            print(f"{pack}: no {f.name} in {work_dir}, skipped", file=sys.stderr)
+            continue
+        rows = read_csv(f)
+        cls = [report_class(r, lang, cfg) for r in rows]
+        c, n = Counter(cls), len(rows)
+        x = readers.get(lang)
+        rep.append({"pack": pack, "lang": lang, "docs": n,
+                    "in_claimed_lang_pct": pct(c["claimed"] + c["mixed_en"], n),
+                    **{f"{k}_pct": pct(c[k], n) for k, _ in REPORT_CLASSES},
+                    **{k: c[k] for k, _ in REPORT_CLASSES},
+                    "relabel": c["another_language"], "keep_latin_heavy": c["english_heavy"],
+                    "keep": n - c["another_language"] - c["english_heavy"],
+                    "reader_sheets": "; ".join(sorted(x["sheets"])) if x else "not reader-checked",
+                    "reader_random_rows": x["random"] if x else "",
+                    "reader_pack_lang_pct": pct(x["pack"], x["random"]) if x else "",
+                    "reader_mixed_en_pct": pct(x["mixed"], x["random"]) if x else ""})
+        by_part = defaultdict(Counter)
+        for r, k in zip(rows, cls):
+            by_part[r["part"]][k] += 1
+            if r["part"] == "Heldout":
+                act, new = rule_action(r, lang, cfg)
+                held.append({"pack": pack, "doc_id": r["doc_id"], "claimed_lang": lang, "class": k, "action": act,
+                             "label": new, "latin_share": r["latin_share"], "lid_lang": r["lid_lang"],
+                             "lid2_lang": r["lid2_lang"], "marker_lang": r["marker_lang"]})
+        n1, n2 = sum(by_part["Part_1"].values()), sum(by_part["Heldout"].values())
+        for k, _ in REPORT_CLASSES:
+            k1, k2 = by_part["Part_1"][k], by_part["Heldout"][k]
+            pv = two_prop_p(k1, n1, k2, n2)
+            tv.append({"pack": pack, "lang": lang, "class": k, "train_docs": n1, "train": k1,
+                       "train_pct": pct(k1, n1), "validation_docs": n2, "validation": k2,
+                       "validation_pct": pct(k2, n2), "p_value": f"{pv:.4f}",
+                       "differs": "yes" if pv < cfg["rule"]["train_validation_p"] else ""})
+    if not rep:
+        raise SystemExit(f"no <pack>_lang.csv in {work_dir}")
+    write_csv(out_dir / "task0_pack_report.csv", rep, list(rep[0]))
+    write_csv(out_dir / "task0_train_vs_validation.csv", tv, list(tv[0]))
+    write_csv(out_dir / "task0_heldout_labels.csv", held, list(held[0]) if held else ["pack"])
+    return rep, tv, held
+
+
+THRESHOLDS = [  # (config key, what it decides, where its value comes from)
+    ("min_letters", "a document with fewer letters of the pack's script is 'short' (not judged)", "v1 (Week 3)"),
+    ("min_paragraph_letters", "a paragraph needs this many letters to vote", "v1 (Week 3)"),
+    ("min_vote_share", "IndicLID's letter-weighted vote must reach this share to count as a vote", "v1 (Week 3)"),
+    ("min_letters_to_flag", "an uncertain document under this many letters is 'short_disagree'", "v2 (Week 3)"),
+    ("marker_min_hits", "marker words must hit this often to name a language", "v2 (Week 3)"),
+    ("marker_min_ratio", "the named language's hits must be this many times the next one's", "v2 (Week 3)"),
+    ("sheets.max_chars", "readers judge the first this many characters of each document", "Lab 5 #1060"),
+    ("sheets.n_random", "random documents per reading sheet", "Lab 5 #1060"),
+    ("sheets.n_flagged", "flagged documents per reading sheet", "Lab 5 #1060"),
+    ("sheets.split_vote_share", "a vote share under this flags a document for the sheets (split_vote)", "Lab 5 #1060"),
+    ("sheets.latin_heavy_share", "Latin share that flags a document for the sheets", "Lab 5 #1060"),
+    ("rule.latin_heavy_share", "Latin share from which a document is english_heavy: kept, tagged",
+     "best F1 against the readers' mostly_english, task0_english_line.csv"),
+    ("rule.mixed_latin_share", "Latin share from which a document both models put in the pack's language is "
+     "mixed_en (code-mixed with English)", "best F1 against the readers' en in language or mixed_with, "
+     "task0_mixed_line.csv"),
+    ("rule.train_validation_p", "a class whose Part_1 and Heldout shares differ at this p is reported as a "
+     "train/validation difference", "convention"),
+    ("seed", "random seed of the sheets' pick", "v1"),
+]
+
+
+def cfg_get(cfg, key):
+    v = cfg
+    for k in key.split("."):
+        v = v[k]
+    return v
+
+
+def thresholds(cfg, out_dir):
+    """task0_thresholds.json: every threshold task 0 uses, its value (read from the config, which the code reads),
+    what it decides and where the value comes from, plus the two models' revisions and the word lists' checksums."""
+    out = {"_note": "Made by lang_label_check.py thresholds from lang_label_config.json, which the code reads; "
+                    "test_task0 checks the two agree. Change a value in the config and run this again.",
+           "thresholds": [{"key": k, "value": cfg_get(cfg, k), "decides": what, "source": src}
+                          for k, what, src in THRESHOLDS],
+           "models": {"lid_model": cfg["lid_model"], "lid2_model": cfg["lid2_model"],
+                      "lid2_model_note": cfg.get("_lid2_model_note", "")},
+           "marker_word_files": {}}
+    for lang, spec in sorted(cfg["markers"].items()):
+        if "words_file" in spec:
+            data = (Path(cfg["_dir"]) / spec["words_file"]).read_bytes()
+            out["marker_word_files"][lang] = {"file": spec["words_file"],
+                                              "sha256": hashlib.sha256(data).hexdigest()}
+    (out_dir / "task0_thresholds.json").write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n",
+                                                   encoding="utf-8")
+    print(f"wrote {out_dir / 'task0_thresholds.json'} ({len(out['thresholds'])} thresholds)")
+    return out
 
 
 # ---------------------------------------------------------------- flag
@@ -290,6 +563,19 @@ def report(cfg, out_dir):
                                   "uncertain_lid_says", "short_disagree"]),
                   "\nIndicLID-FTN labels (letter-weighted top label of each judged document):\n\n",
                   md_table(rows, ["pack", "lid_labels"])]
+    f = out_dir / "lang_label_purity.csv"
+    if f.exists():
+        rows = read_csv(f)
+        cols = ["docs", "short", "other_script", "both_say_other", "models_split", "both_say_pack",
+                "both_say_pack_pct_of_judged", "mislabelled_full_rule", "latin_heavy", "latin_heavy_pct", "clean",
+                "clean_pct"]
+        parts += ["\n## 2b. Purity (Lab 5 task 0, tools only)\n\n",
+                  f"clean: both models say the pack's language and under {cfg['sheets']['latin_heavy_share']:g} of "
+                  "the letters are Latin. The five classes short ... both_say_pack add up to docs.\n\n",
+                  "By language, all parts:\n\n",
+                  md_table([r for r in rows if r["level"] == "lang" and r["part"] == "all"], ["lang"] + cols),
+                  "\nBy pack and part:\n\n",
+                  md_table([r for r in rows if r["level"] == "pack"], ["pack", "part"] + cols)]
     f = out_dir / "lang_label_filter_flags.csv"
     if f.exists():
         rows = read_csv(f)
@@ -310,12 +596,15 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--config", type=Path, default=HERE / "lang_label_config.json")
     ap.add_argument("--out-dir", type=Path, default=HERE)
+    ap.add_argument("--no-lid2", action="store_true", help="skip the second language-ID model (lid2_model)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("evaluate")
     r = sub.add_parser("run")
     r.add_argument("--cap1-dir", type=Path, required=True)
     r.add_argument("--work-dir", type=Path, required=True, help="per-document results (not committed)")
     r.add_argument("--max-docs", type=int, help="override max_docs_per_pack (0: all)")
+    r.add_argument("--packs", help="comma-separated packs to run (default: all in the config); the summary CSVs then "
+                                   "hold only these, so give a different --out-dir to run packs in parallel")
     fl = sub.add_parser("flag")
     fl.add_argument("--drop-rates", type=Path)
     fl.add_argument("--drop-threshold", type=float)
@@ -324,17 +613,28 @@ def main(argv=None):
     sm = sub.add_parser("sample")
     sm.add_argument("--work-dir", type=Path, required=True, help="the run step's work dir")
     sm.add_argument("--size", type=int, default=20)
+    t0 = sub.add_parser("task0")
+    t0.add_argument("--work-dir", type=Path, required=True, help="the run step's work dir")
+    t0.add_argument("--reader-labels", type=Path, default=HERE / "task0_reader_labels.csv")
+    sub.add_parser("thresholds")
+    ru = sub.add_parser("rule")
+    ru.add_argument("--work-dir", type=Path, required=True, help="the run step's work dir")
+    pu = sub.add_parser("purity")
+    pu.add_argument("--work-dir", type=Path, required=True, help="the run step's work dir")
     sub.add_parser("report")
     a = ap.parse_args(argv)
     cfg = lang_id.load_config(a.config)
     if a.cmd in ("evaluate", "run"):
         predict = lang_id.FastTextLID(lang_id.cfg_path(cfg, "lid_model"))
+        predict2 = None if a.no_lid2 or "lid2_model" not in cfg else lang_id.FastTextLID(lang_id.cfg_path(cfg, "lid2_model"))
         if a.cmd == "evaluate":
-            evaluate(cfg, predict, a.out_dir)
+            evaluate(cfg, predict, a.out_dir, predict2)
         else:
             if a.max_docs is not None:
                 cfg["max_docs_per_pack"] = a.max_docs
-            run(cfg, predict, a.out_dir, a.cap1_dir, a.work_dir)
+            if a.packs and a.out_dir == HERE:
+                ap.error("--packs writes partial summaries: give an --out-dir outside this folder")
+            run(cfg, predict, a.out_dir, a.cap1_dir, a.work_dir, predict2, a.packs.split(",") if a.packs else None)
     elif a.cmd == "flag":
         if a.drop_threshold is not None:
             cfg["drop_threshold"] = a.drop_threshold
@@ -342,6 +642,14 @@ def main(argv=None):
              a.drop_ids, a.work_dir)
     elif a.cmd == "sample":
         sample(cfg, a.out_dir, a.work_dir, a.size)
+    elif a.cmd == "purity":
+        purity(cfg, a.out_dir, a.work_dir)
+    elif a.cmd == "rule":
+        rule(cfg, a.out_dir, a.work_dir)
+    elif a.cmd == "task0":
+        task0_report(cfg, a.out_dir, a.work_dir, a.reader_labels)
+    elif a.cmd == "thresholds":
+        thresholds(cfg, a.out_dir)
     else:
         report(cfg, a.out_dir)
 

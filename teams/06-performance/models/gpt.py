@@ -34,6 +34,7 @@ Timing markers (roofline and report read these names; keep them):
 """
 from __future__ import annotations
 
+import contextlib
 import math
 
 import torch
@@ -58,6 +59,49 @@ from perfkit.regions import mark, region
 _SDPA_GQA = tuple(int(v) for v in torch.__version__.split(".")[:2]) >= (2, 5)
 
 IGNORE_INDEX = -100              # a target with this value is left out of the loss and of its divisor (loss masks)
+# Packed rows (Lab 5 design 3): [B, T] document id per position, set only inside document_mask(); None = plain causal.
+_DOC_IDS: torch.Tensor | None = None
+_DOC_POS: torch.Tensor | None = None             # [B, T] position inside the document, or None: document_positions()
+_DOC_ALLOW: torch.Tensor | None = None           # cached [B, 1, T, T] bool, True = may attend (causal, same document)
+
+
+@contextlib.contextmanager
+def document_mask(doc_ids: torch.Tensor, pos_ids: torch.Tensor | None = None):
+    """Inside this block a position attends only to earlier positions of its own document (eager or sdpa attention),
+    and the learned position table restarts at each document. doc_ids: [B, T] integer, one value per document, each
+    document contiguous in its row; the #890 packed-row format (1, 2, ... per window, 0 on padding) works as is:
+    padding attends only to padding, so no softmax row is empty. pos_ids: [B, T] position inside the document (#890's
+    pos_ids); None derives it from doc_ids. RoPE keeps absolute positions: with the mask only offsets inside a document
+    meet, so the scores equal those of restarted positions. Wrap forward AND backward: the reversible stack
+    recomputes attention in backward."""
+    global _DOC_IDS, _DOC_POS, _DOC_ALLOW
+    prev = (_DOC_IDS, _DOC_POS, _DOC_ALLOW)
+    _DOC_IDS, _DOC_POS, _DOC_ALLOW = doc_ids, pos_ids, None
+    try:
+        yield
+    finally:
+        _DOC_IDS, _DOC_POS, _DOC_ALLOW = prev
+
+
+def _document_allow(T: int, device) -> torch.Tensor:
+    """[B, 1, T, T] True where a query may attend a key: causal and same document. Built once per document_mask
+    block (every layer, forward and the reversible backward share it)."""
+    global _DOC_ALLOW
+    if _DOC_ALLOW is None or _DOC_ALLOW.device != torch.device(device) or _DOC_ALLOW.shape[-1] != T:
+        d = _DOC_IDS.to(device)
+        causal = torch.ones(T, T, dtype=torch.bool, device=device).tril()
+        _DOC_ALLOW = causal & (d[:, None, :, None] == d[:, None, None, :])
+    return _DOC_ALLOW
+
+
+def document_positions(doc_ids: torch.Tensor) -> torch.Tensor:
+    """[B, T] position of each token inside its document: 0 at every document start."""
+    idx = torch.arange(doc_ids.shape[1], device=doc_ids.device).expand_as(doc_ids)
+    start = torch.ones_like(doc_ids, dtype=torch.bool)
+    start[:, 1:] = doc_ids[:, 1:] != doc_ids[:, :-1]
+    return idx - torch.where(start, idx, torch.zeros_like(idx)).cummax(dim=1).values
+
+
 # never build the full [B*T, V] logits, so forward returns logits=None with targets
 MEMORY_BOUNDED_CE_IMPLS = ("chunked", "fused", "triton_liger", "triton_cce", "fused_triton")
 
@@ -173,8 +217,20 @@ class GQAttention(nn.Module):
                 k = k.repeat_interleave(self.n_head // kv, dim=1)
                 v = v.repeat_interleave(self.n_head // kv, dim=1)
         with region(f"{self.name}.sdpa", 3):
+            docs = _DOC_IDS
+            if docs is not None and self.triton:
+                raise ValueError("document_mask needs model.attn_impl=eager or sdpa")
             if fused:                                    # [B, H, T, hd] view of [B, T, H, hd]: the copy below is free
                 y = triton_attention(q, k, v)
+            elif docs is not None and self.eager:        # causal and same document: [B, 1, T, T]
+                att = (q @ k.transpose(-2, -1)) / math.sqrt(hd)
+                y = F.softmax(att.masked_fill(~_document_allow(T, x.device), float("-inf")), dim=-1) @ v
+            elif docs is not None:                       # sdpa with an explicit boolean mask (no flash kernel)
+                allow = _document_allow(T, x.device)
+                if gqa and _SDPA_GQA:
+                    y = F.scaled_dot_product_attention(q, k, v, attn_mask=allow, enable_gqa=True)
+                else:
+                    y = F.scaled_dot_product_attention(q, k, v, attn_mask=allow)
             elif self.eager or self.triton:
                 # True above the diagonal: the future positions a query must not see
                 future = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), diagonal=1)
@@ -261,8 +317,9 @@ class Block(nn.Module):
 
 
 class GPT(nn.Module):
-    def __init__(self, cfg: ModelConfig, token_bytes=None):
-        """token_bytes: (bytes [V, P] uint8, lens [V]) from models.ke1, only when cfg.embedding == 'ke1'."""
+    def __init__(self, cfg: ModelConfig, token_bytes=None, head_bytes=None):
+        """token_bytes: (bytes [V, P] uint8, lens [V]) from models.ke1, only when cfg.embedding == 'ke1'.
+        head_bytes: (rows [V, <=32] uint8, lengths [V]) for head_mode='kas_v2'; default is G4's frozen p1536 table."""
         super().__init__()
         self.cfg = cfg
         d = cfg.n_embd
@@ -285,12 +342,23 @@ class GPT(nn.Module):
             nn.init.normal_(self.pos.weight, mean=0.0, std=0.02)
         self.blocks = nn.ModuleList(Block(cfg, i) for i in range(cfg.n_layer))
         self.ln_f = _layer_norm(cfg)
-        self.head = nn.Linear(d, cfg.padded_vocab_size, bias=False)
-        # Tie when embedding=table and tie_embeddings is not False (None keeps the legacy table-tied default).
-        if cfg.embedding == "table" and cfg.tie_embeddings is not False:
-            self.head.weight = self.tok.weight
+        self.prior_identity = None
+        if cfg.head_mode == "kas_v2":
+            from models.kas_v2 import KASCodec, KASHead, initialize_prior, load_kas_table
+            rows, lengths = head_bytes if head_bytes is not None else load_kas_table(cfg.vocab_size)
+            if len(rows) != cfg.vocab_size:
+                raise ValueError(f"KAS byte table has {len(rows)} rows, model.vocab_size is {cfg.vocab_size}")
+            self.kas_codec = KASCodec()      # a submodule here, so .to() moves its float64 G / Phi with the model
+            self.head = KASHead(rows, lengths, d, self.kas_codec)
+            if cfg.kas_prior:
+                self.prior_identity = initialize_prior(self.head, {})
         else:
-            nn.init.normal_(self.head.weight, mean=0.0, std=0.02)
+            self.head = nn.Linear(d, cfg.padded_vocab_size, bias=False)
+            # Tie when embedding=table and tie_embeddings is not False (None keeps the legacy table-tied default).
+            if cfg.embedding == "table" and cfg.tie_embeddings is not False:
+                self.head.weight = self.tok.weight
+            else:
+                nn.init.normal_(self.head.weight, mean=0.0, std=0.02)
         if cfg.mtp:
             self.mtp_head = nn.Linear(d, cfg.padded_vocab_size, bias=False)
             nn.init.normal_(self.mtp_head.weight, mean=0.0, std=0.02)
@@ -303,6 +371,10 @@ class GPT(nn.Module):
     def forward(self, idx: torch.Tensor, targets: torch.Tensor | None = None):
         """idx, targets: [B, T] int64. Returns (logits, loss); loss is None without targets."""
         B, T = idx.shape
+        if _DOC_IDS is not None and tuple(_DOC_IDS.shape) != (B, T):
+            raise ValueError(f"document_mask doc_ids {tuple(_DOC_IDS.shape)} != (B, T) {(B, T)}")
+        if _DOC_POS is not None and tuple(_DOC_POS.shape) != (B, T):
+            raise ValueError(f"document_mask pos_ids {tuple(_DOC_POS.shape)} != (B, T) {(B, T)}")
         if T > self.cfg.block_size:
             raise ValueError(f"sequence length {T} > block_size {self.cfg.block_size}")
         if self.cfg.mtp and targets is not None and T < 2:
@@ -338,7 +410,10 @@ class GPT(nn.Module):
 
     def _head_out(self, head, x):
         """head(x) at the padded width. vocab_pad_mode='mask': the padded columns get a -inf bias that the matmul adds
-        itself (no extra pass over the logits), so they drop out of the softmax and get zero gradient."""
+        itself (no extra pass over the logits), so they drop out of the softmax and get zero gradient.
+        head_mode='kas_v2': the KAS head returns a transposed view; one contiguous [..., V] copy for the loss."""
+        if head is self.head and self.cfg.head_mode == "kas_v2":
+            return head(x).contiguous()
         if self.cfg.vocab_pad_mode == "mask" and head.weight.shape[0] != self.cfg.vocab_size:
             return F.linear(x, head.weight, self.pad_bias)
         return head(x)
@@ -360,7 +435,11 @@ class GPT(nn.Module):
         """Stack input: token embedding, plus the position table when cfg.position == 'learned'."""
         x = self.tok(idx)
         if self.pos is not None:
-            x = x + self.pos(torch.arange(idx.shape[1], device=idx.device))
+            if _DOC_IDS is not None:                       # packed rows: positions restart at each document
+                pos = _DOC_POS if _DOC_POS is not None else document_positions(_DOC_IDS)
+                x = x + self.pos(pos.to(device=idx.device, dtype=torch.long))
+            else:
+                x = x + self.pos(torch.arange(idx.shape[1], device=idx.device))
         return x
 
     def _add_mtp(self, ntp, x, targets):
@@ -369,7 +448,11 @@ class GPT(nn.Module):
             return ntp
         with region("head+loss.mtp", 3):
             # targets[t] is token t+1, so token t+2 is targets[t+1]: drop the last position, shift the targets
-            xm, ym = x[:, :-1].reshape(-1, x.shape[-1]), targets[:, 1:].reshape(-1)
+            ym = targets[:, 1:]
+            if _DOC_IDS is not None:                     # packed rows: no t+2 target from the next document (#890)
+                d = _DOC_IDS.to(ym.device)
+                ym = ym.masked_fill(d[:, 1:] != d[:, :-1], IGNORE_INDEX)
+            xm, ym = x[:, :-1].reshape(-1, x.shape[-1]), ym.reshape(-1)
             if self.cfg.ce_impl in MEMORY_BOUNDED_CE_IMPLS:
                 mtp = self._head_ce(self.mtp_head, xm, ym)
             else:
@@ -390,6 +473,16 @@ class GPT(nn.Module):
     def _head_ce(self, head, x, y):
         """Mean CE of head(x) by the memory-bounded cfg.ce_impl; chunked when it is none of the fused ones.
         The fused kernels take the first vocab_size rows of the weight, so padding rows stay out of the softmax."""
+        if head is self.head and self.cfg.head_mode == "kas_v2":   # config allows chunked | fused for kas_v2
+            if self.cfg.ce_impl != "fused":
+                return self._chunked_ce(head, x, y)
+            # fused: fold the KAS head once into W [V, d] + b [V] (models/kas_fold.py, #1069; one dropout mask for all
+            # CE chunks), fp32 as the KAS head computes; then the fused CE below reads it like a dense head with a bias.
+            from models.kas_fold import fold_kas_head
+            with torch.autocast(device_type=x.device.type, enabled=False):
+                weight, bias = fold_kas_head(head)
+            return linear_cross_entropy_fused(x.float(), weight, y, bias=bias,
+                                              chunks=self.cfg.ce_chunks, ignore_index=IGNORE_INDEX)
         V = self.cfg.vocab_size
         weight = head.weight if head.weight.shape[0] == V else head.weight[:V]
         bias = head.bias if head.bias is None or head.bias.shape[0] == V else head.bias[:V]   # heads are bias=False today
@@ -420,6 +513,9 @@ class GPT(nn.Module):
         # head rows counted at vocab_size: padding (vocab_pad_multiple) is not model work, so active params and
         # model FLOPs are the same padded or not. total (parameters()) is the real storage, padded rows included.
         active = self.cfg.vocab_size * self.cfg.n_embd * (2 if self.cfg.mtp else 1)
+        if self.cfg.head_mode == "kas_v2":   # KAS: W_out [d, 2048], tok_c [64, d], tok_u [V, 64] instead of V x d
+            h = self.head
+            active += h.W_out.numel() + h.tok_c.numel() + h.tok_u.numel() - self.cfg.vocab_size * self.cfg.n_embd
         if self.cfg.embedding in ("ke1", "ke2"):
             active += self.tok.proj.weight.numel()
         for blk in self.blocks:

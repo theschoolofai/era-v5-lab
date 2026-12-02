@@ -179,6 +179,129 @@ def test_h3_match_file_is_linked_to_this_run_and_dedup(tmp_path, config, tsai_ou
         rp.run(config, start="dedup", to="dedup")
 
 
+def h3_run_with_remove(tmp_path, config, tsai_outputs, monkeypatch, remove, recorded):
+    """A run config with an H3 stage (a fake command writing no matches) and stages.h3.remove = remove (None: not set),
+    and an adopted dedup whose summary recorded `recorded` as its H3 remove setting."""
+    out = tmp_path / "h3"
+    cfg = json.loads(config.read_text(encoding="utf-8"))
+    cfg["stages"]["h3"] = {"mode": "run", "command": [str(FAKE_STAGE)], "output": str(out),
+                           **({} if remove is None else {"remove": remove})}
+    config.write_text(json.dumps(cfg), encoding="utf-8")
+    original = rp.run_script
+
+    def h3_stage(script, args, stage, log, **kwargs):
+        if stage != "h3":
+            return original(script, args, stage, log, **kwargs)
+        out.mkdir(exist_ok=True)
+        write_csv(out / "h3_matches.csv", ["pack_id_a", "split_a", "part_a", "row_in_part_a", "doc_id_a",
+                                            "pack_id_b", "split_b", "part_b", "row_in_part_b", "doc_id_b",
+                                            "lang_a", "lang_b", "coverage"], [])
+        (out / "h3_summary.json").write_text(json.dumps({
+            "status": "complete", "inputs": {"root": str(tsai_outputs["cleaned"])}, "qualifying": 0,
+            "outputs": {"h3_matches.csv": {"sha256": sha(out / "h3_matches.csv")}}}), encoding="utf-8")
+        return 0
+
+    monkeypatch.setattr(rp, "run_script", h3_stage)
+    summary = tsai_outputs["dedup"] / "dedup_summary.json"
+    d = json.loads(summary.read_text(encoding="utf-8"))
+    header = "pack_id_a,split_a,part_a,row_in_part_a,doc_id_a,pack_id_b,split_b,part_b,row_in_part_b,doc_id_b,lang_a,lang_b,coverage\r\n"
+    d["h3"] = {"matches": {"sha256": hashlib.sha256(header.encode()).hexdigest(), "pairs": 0}, "remove": recorded}
+    summary.write_text(json.dumps(d), encoding="utf-8")
+
+
+@pytest.mark.parametrize("remove, recorded, ok", [
+    ({"hi-en": True}, {"hi-en": True}, True),     # TSAI, 27 Nov: hi-en on, the other pairs report-only
+    (None, False, True),                          # not set: report only, as before
+    ({"hi-en": True}, False, False),              # dedup did not get the setting
+    (None, {"hi-en": True}, False),               # dedup removed where the run config did not say so
+    ({"hi-en": True}, {"hi-en": True, "sa-en": True}, False),
+    (False, 0, False)])
+def test_dedup_must_record_stages_h3_remove(tmp_path, config, tsai_outputs, monkeypatch, remove, recorded, ok):
+    h3_run_with_remove(tmp_path, config, tsai_outputs, monkeypatch, remove, recorded)
+    if ok:
+        m = rp.run(config, to="dedup")
+        assert any(c["check"] == "dedup removed H3 matches only as stages.h3.remove says" and c["ok"] for c in m["checks"])
+    else:
+        with pytest.raises(rp.Stop, match="dedup removed H3 matches only as stages.h3.remove says"):
+            rp.run(config, to="dedup")
+
+
+def set_h3_remove(config, remove):
+    """stages.h3.remove of the run config: a value, or None to take the key out (report only)."""
+    cfg = json.loads(config.read_text(encoding="utf-8"))
+    cfg["stages"]["h3"].pop("remove", None)
+    if remove is not None:
+        cfg["stages"]["h3"]["remove"] = remove
+    config.write_text(json.dumps(cfg), encoding="utf-8")
+
+
+def test_a_resume_after_dedup_needs_dedup_made_with_this_remove_setting(tmp_path, config, tsai_outputs, monkeypatch):
+    # Review of #860: a report-only dedup output must not be reused once stages.h3.remove turns hi-en removal on
+    h3_run_with_remove(tmp_path, config, tsai_outputs, monkeypatch, None, False)
+    rp.run(config, to="apply")                                    # report only, recorded in the manifest
+    set_h3_remove(config, {"hi-en": True})
+    with pytest.raises(rp.Stop, match=r'dedup: its recorded output removed H3 matches with remove false, but stages.h3.remove '
+                                      r'is now \{"hi-en": true\}; rerun from dedup'):
+        rp.run(config, start="f2")
+    set_h3_remove(config, None)                                    # the setting the recorded dedup was made with
+    m = rp.run(config, start="f2")
+    assert "f2" in [s["stage"] for s in m["stages"]]
+
+
+def test_a_resume_after_dedup_with_the_same_remove_setting_goes_on(tmp_path, config, tsai_outputs, monkeypatch):
+    h3_run_with_remove(tmp_path, config, tsai_outputs, monkeypatch, {"hi-en": True}, {"hi-en": True})
+    rp.run(config, to="apply")
+    set_h3_remove(config, {"en-hi": True, "sa-en": False})        # not the same setting as written: must match exactly
+    with pytest.raises(rp.Stop, match="rerun from dedup"):
+        rp.run(config, start="f2")
+    set_h3_remove(config, {"hi-en": True})
+    m = rp.run(config, start="f2")
+    assert [s["stage"] for s in m["stages"]][:4] == ["clean", "overlap", "h3", "dedup"]
+
+
+def test_h3_unverified_candidates_are_recorded(tmp_path, config, tsai_outputs, monkeypatch):
+    # H3 verifies at most max_verify candidates; the manifest records how many it left unverified
+    h3_run_with_remove(tmp_path, config, tsai_outputs, monkeypatch, None, False)
+    original = rp.run_script
+
+    def h3_stage(script, args, stage, log, **kwargs):
+        code = original(script, args, stage, log, **kwargs)
+        if stage == "h3":
+            out = tmp_path / "h3"
+            s = json.loads((out / "h3_summary.json").read_text(encoding="utf-8"))
+            (out / "h3_summary.json").write_text(json.dumps({**s, "verified": 10000, "not_verified_over_max_verify": 2310}),
+                                                 encoding="utf-8")
+        return code
+
+    monkeypatch.setattr(rp, "run_script", h3_stage)
+    m = rp.run(config, to="dedup")
+    h3 = next(s for s in m["stages"] if s["stage"] == "h3")
+    assert (h3["counts"]["verified"], h3["counts"]["not_verified_over_max_verify"]) == (10000, 2310)
+
+
+def test_the_plan_shows_stages_h3_remove(staged):
+    path, repo = staged
+    cfg = json.loads(path.read_text(encoding="utf-8"))
+    cfg["stages"]["h3"] = {"mode": "run", "command": [str(FAKE_STAGE)], "output": str(repo / "out" / "h3-made-up"),
+                           "remove": {"hi-en": True}}
+    path.write_text(json.dumps(cfg), encoding="utf-8")
+    assert 'H3 matches it removes (stages.h3.remove): {"hi-en": true}' in rp.plan(path, to="dedup")
+    assert not (repo / "out" / "runs").exists()
+
+
+@pytest.mark.parametrize("stages, message", [
+    ({"h3": {"remove": "yes"}}, "config: stages.h3.remove must be true, false or one setting per language pair"),
+    ({"h3": {"remove": {"hi": True}}}, "config: stages.h3.remove: 'hi' is not a language pair"),
+    ({"dedup": {"remove": {"hi-en": True}}}, "config: stages.dedup.remove: only stages.h3 takes remove")])
+def test_a_bad_or_misplaced_remove_stops_before_anything_runs(config, stages, message):
+    cfg = json.loads(config.read_text(encoding="utf-8"))
+    for stage, extra in stages.items():
+        cfg["stages"][stage] = {**cfg["stages"].get(stage, {"mode": "run", "command": [str(FAKE_STAGE)], "output": "out/h3x"}), **extra}
+    config.write_text(json.dumps(cfg), encoding="utf-8")
+    with pytest.raises(rp.Stop, match=message.replace("(", r"\(").replace(")", r"\)")):
+        rp.run(config, to="dedup")
+
+
 def test_h3_cannot_be_selected_without_a_stage(config):
     with pytest.raises(rp.Stop, match="needs stages.h3"):
         rp.plan(config, to="h3")
@@ -445,7 +568,7 @@ def shard_config(tmp_path, tsai_outputs, config, monkeypatch):
     tokenizer.write_text("{}", encoding="utf-8")
     return write_config(tmp_path / "pipeline.json", tsai_outputs,
                         shards={"script": str(FAKE_SHARDS), "tokenizer": str(tokenizer), "packs": ["code-go"], "tokens": 100,
-                                "dataset_version": "sample"})
+                                "workers": 3, "dataset_version": "sample"})
 
 
 def test_shards_run_after_f2_and_are_recorded(tmp_path, shard_config):
@@ -461,6 +584,7 @@ def test_shards_run_after_f2_and_are_recorded(tmp_path, shard_config):
     assert json.loads((run / "pipeline_manifest.json").read_text(encoding="utf-8"))["stages"][-1]["stage"] == "shards"
     assert json.loads((run / "shards" / "args.json").read_text(encoding="utf-8"))["packs"] == ["code-go"]
     assert json.loads((run / "shards" / "args.json").read_text(encoding="utf-8"))["tokens"] == 100
+    assert json.loads((run / "shards" / "args.json").read_text(encoding="utf-8"))["workers"] == 3
     assert json.loads((run / "shards" / "args.json").read_text(encoding="utf-8"))["dataset_version"] == "sample"
     assert (run / "logs" / "shards.log").is_file() and s["digest"] and s["code_sha256"]
 
@@ -513,6 +637,12 @@ def test_no_clean_job_summary_means_no_shard_stage(tmp_path, shard_config, tsai_
 
 @pytest.mark.parametrize("change, message", [({"tokenizer": "/no/such/tokenizer.json"}, "stages.shards.tokenizer"),
                                              ({"tokens": 0}, "stages.shards.tokens"), ({"packs": "code-go"}, "stages.shards.packs"),
+                                             ({"workers": 0}, "stages.shards.workers"), ({"workers": "4"}, "stages.shards.workers"),
+                                             ({"workers": True}, "stages.shards.workers"),
+                                             ({"split": "heldout"}, "stages.shards.split is 'heldout'"),
+                                             ({"validation_fraction": 0}, "stages.shards.validation_fraction is 0"),
+                                             ({"validation_fraction": "0.5"}, "stages.shards.validation_fraction"),
+                                             ({"validation_seed": -1}, "stages.shards.validation_seed is -1"),
                                              ({"script": "/no/such/run_shards.py"}, "shards script"),
                                              ({"dataset_version": None}, "dataset_version is None: name the corpus release"),
                                              ({"dataset_version": ""}, "dataset_version is '': name the corpus release"),
@@ -1142,7 +1272,7 @@ def test_reconcile_runs_after_the_shards(tmp_path, shard_config, monkeypatch):
     shard_config.write_text(json.dumps(cfg), encoding="utf-8")
     m = rp.run(shard_config)
     rec = m["stages"][-1]
-    assert rec["stage"] == "reconcile" and [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES if s != "h3"]
+    assert rec["stage"] == "reconcile" and [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES[: rp.STAGES.index("reconcile") + 1] if s != "h3"]
     assert rec["counts"] == {"kept": 9, "in_shards": 6, "in_shard": 6, "not_selected": 2, "not_sharded": 1}
     assert "reconcile: no document is in two shards" in {c["check"] for c in m["checks"]}
 
@@ -1160,6 +1290,48 @@ def test_a_failed_reconciliation_stops_the_run(tmp_path, shard_config, monkeypat
     shard_config.write_text(json.dumps(cfg), encoding="utf-8")
     with pytest.raises(rp.Stop, match="reconcile: .*not_reached"):
         rp.run(shard_config)
+
+
+def with_leak(config, leak=None, split="all", reconcile=True):
+    """stages.leak (default {}) in the config at `config`, with stages.shards.split and, when reconcile, stages.reconcile."""
+    cfg = json.loads(config.read_text(encoding="utf-8"))
+    cfg["stages"]["leak"] = {} if leak is None else leak
+    if "shards" in cfg["stages"] and split is not None:
+        cfg["stages"]["shards"]["split"] = split
+    if reconcile:
+        cfg["stages"]["reconcile"] = {}
+    config.write_text(json.dumps(cfg), encoding="utf-8")
+    return config
+
+
+@pytest.mark.parametrize("kw, says", [
+    ({"reconcile": False}, "stages.leak needs stages.shards and stages.reconcile"),
+    ({"split": None}, "stages.leak needs stages.shards.split \"all\" \\(it is 'train'\\)"),
+    ({"split": "validation"}, "stages.leak needs stages.shards.split \"all\""),
+    ({"leak": {"workers": 0}}, "stages.leak.workers is 0"),
+    ({"leak": {"workers": True}}, "stages.leak.workers is True"),
+    ({"leak": []}, "stages.leak must be an object"),
+])
+def test_the_leak_stage_is_refused_without_what_it_needs(shard_config, kw, says):
+    with pytest.raises(rp.Stop, match=says):
+        rp.plan(with_leak(shard_config, **kw))  # checked before anything runs
+
+
+def test_the_leak_stage_needs_the_shard_stage(config):
+    with pytest.raises(rp.Stop, match="stages.leak needs stages.shards and stages.reconcile"):
+        rp.run(with_leak(config, reconcile=False), to="ledger")  # whatever "to" says
+
+
+def test_to_leak_needs_it_configured(shard_config):
+    with pytest.raises(rp.Stop, match="needs stages.leak"):
+        rp.run(shard_config, to="leak")
+
+
+def test_the_plan_ends_with_the_leak_stage_when_it_is_configured(shard_config):
+    plan = rp.plan(with_leak(shard_config, leak={"workers": 4}))
+    stages = [line.split()[1] for line in plan.splitlines() if line[:2].isdigit()]
+    assert stages[-3:] == ["shards", "reconcile", "leak"] and "leak_check.py: train against validation shards in" in plan
+    assert "workers 4" in plan.splitlines()[[line[:2].isdigit() and line.split()[1] == "leak" for line in plan.splitlines()].index(True)]
 
 
 def test_the_shards_on_disk_are_verified_and_the_check_is_in_the_manifest(shard_config):
@@ -1505,7 +1677,7 @@ def test_a_finished_run_can_be_resumed_at_reconcile_to_drop(tmp_path, shard_conf
     edit_config(shard_config, intermediates="drop")
     m = rp.run(shard_config, start="reconcile")
     assert m["intermediates"]["state"] == "done" and parquet_under(run / "final") == NOT_IN_SHARDS
-    assert [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES if s != "h3"]
+    assert [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES[: rp.STAGES.index("reconcile") + 1] if s != "h3"]
 
 
 @pytest.mark.parametrize("state", ["done", "started"])
@@ -1940,7 +2112,7 @@ def test_a_run_with_an_inventory_must_end_at_reconcile(tmp_path, shard_config, m
     """An earlier "to" would let the run finish without one or both check points: the config's "to", the argument and
     --plan are all refused, before anything runs."""
     with_inventory(shard_config, tmp_path, monkeypatch)
-    message = f"\"inventory\" needs a run that ends at reconcile, and \"to\" is {to}"
+    message = f"\"inventory\" needs a run that ends at reconcile or leak, and \"to\" is {to}"
     for go in (lambda c: rp.run(c, to=to), lambda c: rp.plan(c, to=to), lambda c: rp.run(c, start="clean", to=to)):
         with pytest.raises(rp.Stop, match=message):
             go(shard_config)
@@ -2093,7 +2265,7 @@ def test_a_clean_job_whose_summary_is_gone_fails_the_input_manifest_check(tmp_pa
     with pytest.raises(rp.Stop, match="check failed: inventory: made from the input manifest the clean job read: the cleaned folder has no job_summary.json"):
         rp.run(shard_config)
     run = tmp_path / "runs" / "test-run"
-    assert [s["stage"] for s in manifest_of(run)["stages"]] == [s for s in rp.STAGES[:-1] if s != "h3"] and inventory_report(run)["checked_after"] == "reconcile"
+    assert [s["stage"] for s in manifest_of(run)["stages"]] == [s for s in rp.STAGES[: rp.STAGES.index("shards") + 1] if s != "h3"] and inventory_report(run)["checked_after"] == "reconcile"
     assert inventory_report(run)["differences"]["input_manifest_sha256"] == [{"clean_job": None, "listed": INPUT_MANIFEST}]
 
 
@@ -2167,7 +2339,7 @@ def test_a_run_resumed_at_the_shard_stage_is_checked_before_anything_is_sharded(
     assert len(ran) == 1 and inventory_report(run)["checked_after"] == "ledger"  # the shard stage did not run a second time
     # The check point writes its report, not the manifest: the records of the stages it stopped before are still the
     # finished run's, so with the inventory put right the run resumes at reconcile without sharding again.
-    assert [s["stage"] for s in manifest_of(run)["stages"]] == [s for s in rp.STAGES if s != "h3"]
+    assert [s["stage"] for s in manifest_of(run)["stages"]] == [s for s in rp.STAGES[: rp.STAGES.index("reconcile") + 1] if s != "h3"]
     write_inventory(tmp_path)
     m = rp.run(shard_config, start="reconcile")
     assert len(ran) == 1 and m["stages"][-1]["stage"] == "reconcile" and inventory_report(run)["ok"] is True
@@ -2229,7 +2401,7 @@ def test_a_part_that_ends_in_another_status_than_listed_stops_the_run_after_reco
         rp.run(shard_config)
     run, file = tmp_path / "runs" / "test-run", tmp_path / "expected_inventory.json"
     m = manifest_of(run)
-    assert [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES[:-1] if s != "h3"] and inventory_checks(m, "shards") == ON_LEDGER
+    assert [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES[: rp.STAGES.index("shards") + 1] if s != "h3"] and inventory_checks(m, "shards") == ON_LEDGER
     assert m["inventory"]["checked"] == {"ledger": sha(file), "reconcile": None} and m["inventory"]["report"] == "inventory_check.json"
     report = inventory_report(run)
     assert report["checked_after"] == "reconcile" and report["differences"]["status"] == [
@@ -2282,7 +2454,7 @@ def test_a_resumed_run_is_checked_against_the_inventory_as_it_is_now(tmp_path, s
         rp.run(shard_config, start="reconcile")
     assert inventory_report(run)["ok"] is False and inventory_report(run)["inventory"]["sha256"] == changed
     m = manifest_of(run)  # still the finished run's: a stage that did not finish again changes no record
-    assert [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES if s != "h3"] and m["inventory"]["sha256"] == first
+    assert [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES[: rp.STAGES.index("reconcile") + 1] if s != "h3"] and m["inventory"]["sha256"] == first
     assert m["inventory"]["checked"] == {"ledger": first, "reconcile": first}
     write_inventory(tmp_path, lambda inv: inv.update(_comment="the same parts, written again"))
     second = sha(tmp_path / "expected_inventory.json")
@@ -2309,7 +2481,7 @@ def test_a_check_point_that_cannot_make_its_checks_says_so_in_its_report(tmp_pat
     assert seen == [True] and report["ok"] is False and report["checked_after"] == "reconcile" and "checks" not in report
     assert "is not a JSON object" in report["error"] and report["inventory"]["sha256"] == sha(file)
     m = manifest_of(run)
-    assert [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES[:-1] if s != "h3"] and m["inventory"]["checked"] == {"ledger": sha(file), "reconcile": None}
+    assert [s["stage"] for s in m["stages"]] == [s for s in rp.STAGES[: rp.STAGES.index("shards") + 1] if s != "h3"] and m["inventory"]["checked"] == {"ledger": sha(file), "reconcile": None}
 
 
 def test_a_report_that_cannot_be_written_stops_the_run_and_leaves_no_earlier_one(tmp_path, shard_config, monkeypatch):
@@ -2322,7 +2494,7 @@ def test_a_report_that_cannot_be_written_stops_the_run_and_leaves_no_earlier_one
     with pytest.raises(rp.Stop, match=r"^inventory: the report .*inventory_check.json could not be written \(OSError\)"):
         rp.run(shard_config)
     run = tmp_path / "runs" / "test-run"
-    assert not (run / "inventory_check.json").exists() and [s["stage"] for s in manifest_of(run)["stages"]] == [s for s in rp.STAGES[:-1] if s != "h3"]
+    assert not (run / "inventory_check.json").exists() and [s["stage"] for s in manifest_of(run)["stages"]] == [s for s in rp.STAGES[: rp.STAGES.index("shards") + 1] if s != "h3"]
 
 
 def test_a_report_of_an_earlier_invocation_does_not_stay(tmp_path, shard_config, monkeypatch):

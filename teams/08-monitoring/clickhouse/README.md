@@ -196,7 +196,7 @@ FROM ingest_batches WHERE run_id = 'dryrun1-watch' GROUP BY source_file;
 PYTHONPATH=teams/08-monitoring pytest teams/08-monitoring/clickhouse/tests/test_watch_jsonl.py -q
 ```
 
-The offline tests use a fake ClickHouse: half-written lines, restarts, resumed runs, broken and truncated files, a crash between the two inserts, and a dead server. `test_live_dryrun1_catch_up_load` loads the full dry run 1 file into the ClickHouse on `CLICKHOUSE_URL` and deletes its rows afterwards. It **fails** when no server is running, so a green run always includes the live check.
+The offline tests use a fake ClickHouse: half-written lines, restarts, resumed runs, broken and truncated files, a crash between the two inserts, and a dead server. `test_live_dryrun1_catch_up_load` loads the full dry run 1 file into the ClickHouse on `CLICKHOUSE_URL` and deletes its rows afterwards. It runs only when `CLICKHOUSE_URL` is set and is skipped otherwise (the skip message says so), so main has no red tests without a server; with `CLICKHOUSE_URL` set it **fails** if the server is down, so that run always includes the live check.
 
 
 ## 8. Live latency test (`replay_jsonl.py`, `replay_latency.py`, Issue #27)
@@ -219,7 +219,9 @@ Two inputs, both written by existing code with no change:
 | Input | Written by | Rows |
 |---|---|---|
 | `--events FILE_OR_DIR` | Team 07 `common/events.py` (`v5-event/1`, one JSON line per event in `$V5_EVENTS_DIR/<host>-<pid>.jsonl`) | `restore.done` → `restart`, `restore.failed` → `restart_failed`, `checkpoint.committed` → `checkpoint`, `checkpoint.failed` / `checkpoint.fenced` → `checkpoint_failed`, any other event → `other` (stored, not counted) |
+| `--commits FILE` | Team 07 `ckpt/ckpt.py` `commits.jsonl`, for a run with no event files (dry run 2); needs `--run-id`; not together with `--events` | one `checkpoint` row per commit; a rise in `epoch` (a new attempt took over) is a `restart` row at that attempt's first commit; a line with a missing or bad `time` is loaded with no time and counted in a warning |
 | `--alarms FILE` | `alarms/alarms.py --jsonl metrics.jsonl` (stdout) | one `alarm` row per hit, `severity` stop / page / warn, `event` = `alarm.<rule>` |
+| `--alarm-coverage FILE` | `alarms/alarms.py --jsonl ... --coverage FILE` | one `coverage` row `rule.<rule>` per alarm rule with its status (evaluated / not_evaluated / off) and reason; panel 39 shows ok / could not evaluate / off from it; needs `--run-id` |
 
 ```bash
 # Team 07 events (a V5_EVENTS_DIR or a single file); --run-id overrides the run_id inside the events
@@ -258,3 +260,43 @@ The tests cover each event kind, that host / job / path fields never reach a row
 keys, Team 07's CPU restart drill (`teams/07-infrastructure/results/restart_cpu_rotation_03.txt`: 4 kills, 4
 restarts), real `alarms.py --jsonl` output, and, when ClickHouse is running, a double load checked with panel 32's
 and panel 33's own SQL.
+
+
+## 10. Public dataset composition from Team 01
+
+`adapt_team1_composition.py` combines the same pipeline run's `ledger_summary.json`,
+`shards_summary.json`, and pack metadata. It emits one train row per pack, with
+tokens summed across shards. `docs_in` is raw train documents,
+`docs_after_clean` (stored as `docs_kept`) is the count after cleaning, and
+`drop_rate_pct` is the share removed by cleaning
+only; later deduplication, decontamination and shard exclusions are not included
+in that rate. Held-out parts are not sharded and are not shown. The dataset
+version is displayed in the panel; it identifies the dataset, not proof that a
+particular training run consumed it.
+The panel shows one dataset version at a time, chosen with the
+`dataset_version` selector; rehearsal rows must never be loaded into public
+ClickHouse under a production label. `token_count` comes from shards after
+deduplication and F2 filtering, so it can cover fewer documents than
+`docs_after_clean`.
+
+Rehearsal dry run from the repository root (38 packs, sample-v0, not production):
+
+```bash
+python teams/08-monitoring/clickhouse/adapt_team1_composition.py \
+  --ledger teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/inventory-run/summaries/ledger_summary.json \
+  --shards teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/inventory-run/summaries/shards_summary.json \
+  --metadata teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/config/pack_table_job_shaped.json \
+  --reconcile teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/inventory-run/summaries/reconcile_summary.json \
+  --dataset-version first-training-v1-rehearsal --dry-run
+```
+
+Remove `--dry-run` to insert into the configured ClickHouse. For production,
+use the completed corpus-v1 run's own ledger summary, shard summary, and
+generated pack metadata together, and pass `--dataset-version corpus-v1`.
+Always pass the production run's reconciliation summary with `--reconcile`.
+The adapter checks that the reconciliation counts match the ledger and shard
+summary; matching counts alone do not establish that the files are from the
+same run. Never relabel the rehearsal as corpus-v1. Only normalized public
+fields are inserted. The table uses `FINAL` to select the latest loaded row
+per dataset, stage, and pack.
+Public counts and rates need TSAI approval: confirm with TSAI before loading the corpus-v1 rows.
