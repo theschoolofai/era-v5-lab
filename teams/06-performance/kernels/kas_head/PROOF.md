@@ -11,8 +11,8 @@ This document gives the forward mathematics and hand derivation of every gradien
 | $h \in \mathbb{R}^{N \times d}$ | `[N, d]` | Input hidden states (or concatenated main + MTP hidden states in `kas_head_ce_multi`) |
 | $y \in \{-100, 0, \dots, V-1\}^N$ | `[N]` | Target token IDs (`-100` = ignored) |
 | $w \in \mathbb{R}_{\ge 0}^N$ | `[N]` | Per-token loss weight: $w_n = \frac{\alpha_k}{|\{i \in \text{head } k : y_i \neq -100\}|}$ if $y_n \neq -100$, else $0$ |
-| $W_{\text{out}} \in \mathbb{R}^{d \times (C \cdot P)}$ | `[d, 64*32]` | KAS output projection ($C = 64$ channels, $P = 32$ byte positions) |
-| $G \in \mathbb{R}^{B \times C}$ | `[256, 64]` | Frozen KAS byte-codec matrix ($B = 256$ byte values) |
+| $W_{\text{out}} \in \mathbb{R}^{d \times (C \cdot P)}$ | `[d, C*32]` | KAS output projection ($C$ channels, $P = 32$ byte positions). $C$ is the codec's channel count, read from its $G$ (`G.shape[1]`; 64 for the V2 codec); a $W_{\text{out}}$ of another width raises `ValueError` (`stream.py:49-53`, `_common.py:116-122`) |
+| $G \in \mathbb{R}^{B \times C}$ | `[256, C]` | Frozen KAS byte-codec matrix ($B = 256$ byte values; $C = 64$ for the V2 codec) |
 | $Q \in \mathbb{R}^{(P \cdot B) \times d}$ | `[8192, d]` | Cell table: $Q_{p, b, d} = \sum_{c=0}^{C-1} (W_{\text{out}})_{d, c, p}\, G_{b, c}$ |
 | $\beta \in \mathbb{R}^{P+1}$ | `[33]` | Learnable per-length scalar |
 | $s_{\text{scale}} \in \mathbb{R}^{\sum_v L_v}$ | `[\sum L_v]` | Frozen $1/\sqrt{L_v}$ per-byte scale |
@@ -25,107 +25,107 @@ This document gives the forward mathematics and hand derivation of every gradien
 
 ## 2. Forward Pass (`stream.py`)
 
-### 2.1 Cell Table & Per-Byte Weight Build (`stream.py:44-53`)
-Built **once** per `kas_head_ce_multi` call and shared across the main head and all MTP heads (`stream.py:186`):
+### 2.1 Cell Table & Per-Byte Weight Build (`stream.py:44-57`)
+Built **once** per `kas_head_ce_multi` call and shared across the main head and all MTP heads (`stream.py:191`):
 
-$$Q_{p, b, d} = \sum_{c=0}^{C-1} (W_{\text{out}})_{d, c, p}\, G_{b, c} \quad (\text{\texttt{stream.py:50}})$$
+$$Q_{p, b, d} = \sum_{c=0}^{C-1} (W_{\text{out}})_{d, c, p}\, G_{b, c} \quad (\text{\texttt{stream.py:54}})$$
 
-$$\gamma_j = s_{\text{scale}, j} \cdot \beta_{L_{v(j)}} \quad (\text{\texttt{stream.py:51-52}})$$
+$$\gamma_j = s_{\text{scale}, j} \cdot \beta_{L_{v(j)}} \quad (\text{\texttt{stream.py:55-56}})$$
 
-### 2.2 Vocabulary Dropout on $U_{\text{tok}}$ (`stream.py:56-62`)
+### 2.2 Vocabulary Dropout on $U_{\text{tok}}$ (`stream.py:60-66`)
 In training mode with $p_{\text{drop}} > 0$ and mask $k \in \{0, 1\}^V$:
 
-$$\tilde{U}_{\text{tok}, v} = U_{\text{tok}, v} \cdot \frac{k_v}{1 - p_{\text{drop}}} \quad (\text{\texttt{stream.py:62}})$$
+$$\tilde{U}_{\text{tok}, v} = U_{\text{tok}, v} \cdot \frac{k_v}{1 - p_{\text{drop}}} \quad (\text{\texttt{stream.py:66}})$$
 
-### 2.3 Chunked Effective Weight $W^{(c)}$ (`stream.py:65-69`)
-The full vocabulary $V$ is partitioned into contiguous chunks $[v_0, v_1)$ of size $V_c \le \texttt{chunk}$ (`stream.py:127-129`). For each token $v \in [v_0, v_1)$ with byte-cell indices $\{i_j : j \in [\text{off}_v, \text{off}_{v+1})\}$:
+### 2.3 Chunked Effective Weight $W^{(c)}$ (`stream.py:69-73`)
+The full vocabulary $V$ is partitioned into contiguous chunks $[v_0, v_1)$ of size $V_c \le \texttt{chunk}$ (`stream.py:131-133`). For each token $v \in [v_0, v_1)$ with byte-cell indices $\{i_j : j \in [\text{off}_v, \text{off}_{v+1})\}$:
 
-$$W^{(c)}_{v - v_0, :} = \sum_{j = \text{off}_v}^{\text{off}_{v+1} - 1} \gamma_j\, Q_{i_j, :} + \tilde{U}_{\text{tok}, v, :}\, C_{\text{tok}} \in \mathbb{R}^{d} \quad (\text{\texttt{stream.py:66-69}})$$
+$$W^{(c)}_{v - v_0, :} = \sum_{j = \text{off}_v}^{\text{off}_{v+1} - 1} \gamma_j\, Q_{i_j, :} + \tilde{U}_{\text{tok}, v, :}\, C_{\text{tok}} \in \mathbb{R}^{d} \quad (\text{\texttt{stream.py:70-73}})$$
 
 The first term is computed by `F.embedding_bag(..., mode="sum", per_sample_weights=per_byte[b0:b1])` and added to $\tilde{U}_{\text{tok}}[v_0:v_1]\, C_{\text{tok}}$ via `torch.addmm`. Neither the full $[V, d]$ folded matrix nor the full $[N, V]$ logits matrix is ever materialized.
 
-### 2.4 Pre-Cap Logits, Softcap, and Online Log-Sum-Exp (`stream.py:72-80, 123-136`)
+### 2.4 Pre-Cap Logits, Softcap, and Online Log-Sum-Exp (`stream.py:76-84, 127-140`)
 For chunk $c = [v_0, v_1)$:
 
-$$a^{(c)}_{n, j} = \langle h_n, W^{(c)}_{j, :} \rangle + u_{v_0 + j} \quad (\text{\texttt{stream.py:74, 131}})$$
+$$a^{(c)}_{n, j} = \langle h_n, W^{(c)}_{j, :} \rangle + u_{v_0 + j} \quad (\text{\texttt{stream.py:78, 135}})$$
 
-$$z^{(c)}_{n, j} = \phi(a^{(c)}_{n, j}) = \begin{cases} c \tanh(a^{(c)}_{n, j} / c) & \text{if } c > 0 \\ a^{(c)}_{n, j} & \text{if } c = \text{None} \end{cases} \quad (\text{\texttt{stream.py:75-76}})$$
+$$z^{(c)}_{n, j} = \phi(a^{(c)}_{n, j}) = \begin{cases} c \tanh(a^{(c)}_{n, j} / c) & \text{if } c > 0 \\ a^{(c)}_{n, j} & \text{if } c = \text{None} \end{cases} \quad (\text{\texttt{stream.py:79-80}})$$
 
-Online `(max, sum-exp)` recurrence across chunks $c = 1, \dots, K$ (`stream.py:77-78`), initialized at $m^{(0)}_n = -\infty$, $s^{(0)}_n = 0$ (`stream.py:123-125`):
+Online `(max, sum-exp)` recurrence across chunks $c = 1, \dots, K$ (`stream.py:81-82`), initialized at $m^{(0)}_n = -\infty$, $s^{(0)}_n = 0$ (`stream.py:127-129`):
 
 $$m^{(c)}_n = \max\!\left(m^{(c-1)}_n,\; \max_{j} z^{(c)}_{n, j}\right)$$
 
 $$s^{(c)}_n = s^{(c-1)}_n \exp\!\left(m^{(c-1)}_n - m^{(c)}_n\right) + \sum_{j=0}^{V_c - 1} \exp\!\left(z^{(c)}_{n, j} - m^{(c)}_n\right)$$
 
-**Inductive invariant:** $s^{(c)}_n \exp(m^{(c)}_n) = \sum_{v < v_1} \exp(z_{n, v})$. After the final chunk (`stream.py:133`):
+**Inductive invariant:** $s^{(c)}_n \exp(m^{(c)}_n) = \sum_{v < v_1} \exp(z_{n, v})$. After the final chunk (`stream.py:137`):
 
 $$\text{lse}_n = m^{(K)}_n + \log s^{(K)}_n = \log \sum_{v=0}^{V-1} \exp(z_{n, v})$$
 
-The target logit $z_{n, y_n}$ is captured in the unique chunk where $v_0 \le y_n < v_1$ (`stream.py:79-80, 130`), and the scalar loss (`stream.py:136`) is:
+The target logit $z_{n, y_n}$ is captured in the unique chunk where $v_0 \le y_n < v_1$ (`stream.py:83-84, 134`), and the scalar loss (`stream.py:140`) is:
 
 $$L = \sum_{n=0}^{N-1} w_n \left(\text{lse}_n - z_{n, y_n}\right)$$
 
-When all targets are ignored ($y_n = -100\;\forall n$), `valid` is all `False`, so $w_n = 0$ (`stream.py:176, 180`), `lse` is finite, `target` is $0$, and $L = 0$ with zero NaNs.
+When all targets are ignored ($y_n = -100\;\forall n$), `valid` is all `False`, so $w_n = 0$ (`stream.py:180, 185`), `lse` is finite, `target` is $0$, and $L = 0$ with zero NaNs.
 
-### 2.5 Target validation, TSAI F1 (`stream.py:177, 181-184`)
-A target is either `ignore_index` (`-100`) or in $[0, V)$. Anything else raises `ValueError` before the pass. Without the check, a stray $-1$ (the internal "no target" marker, `stream.py:179`) or a $y_n \ge V$ would never fall inside a chunk, so the token would keep its weight $w_n > 0$ with target logit $0$: $L$ would silently gain $w_n\,\text{lse}_n$. Test: `correctness/test_kas_stream.py::test_bad_targets_are_rejected` ($-1$, $-2$, $V$, $500000$).
+### 2.5 Target validation, TSAI F1 (`stream.py:181, 186-189`)
+A target is either `ignore_index` (`-100`) or in $[0, V)$. Anything else raises `ValueError` before the pass. Without the check, a stray $-1$ (the internal "no target" marker, `stream.py:183`) or a $y_n \ge V$ would never fall inside a chunk, so the token would keep its weight $w_n > 0$ with target logit $0$: $L$ would silently gain $w_n\,\text{lse}_n$. Test: `correctness/test_kas_stream.py::test_bad_targets_are_rejected` ($-1$, $-2$, $V$, $500000$).
 
 ---
 
-## 3. Backward Pass & Hand Derivation (`stream.py:83-95, 139-166`)
+## 3. Backward Pass & Hand Derivation (`stream.py:87-99, 143-170`)
 
-Let $g = \frac{\partial \mathcal{L}}{\partial L}$ be the upstream scalar gradient and define $g_{w, n} = g \cdot w_n$ (`stream.py:151`).
+Let $g = \frac{\partial \mathcal{L}}{\partial L}$ be the upstream scalar gradient and define $g_{w, n} = g \cdot w_n$ (`stream.py:155`).
 
 ### 3.1 Gradient w.r.t. Softcapped Logits $z_{n, v}$
 Differentiating $L = \sum_n w_n \left(\log \sum_v e^{z_{n, v}} - z_{n, y_n}\right)$ with respect to $z_{n, v}$:
 
 $$\frac{\partial \mathcal{L}}{\partial z_{n, v}} = g_{w, n} \left(\frac{e^{z_{n, v}}}{\sum_{v'} e^{z_{n, v'}}} - \mathbb{1}[v = y_n]\right) = g_{w, n} \left(\exp(z_{n, v} - \text{lse}_n) - \mathbb{1}[v = y_n]\right)$$
 
-Using the saved $\text{lse}_n$ (`stream.py:134, 140`), each chunk recomputes $p^{(c)}_{n, j} = \exp(z^{(c)}_{n, j} - \text{lse}_n)$ in one pass with no second normalization (`stream.py:88-92`). When $y_n = -100$, `inside` is `False` (`y` was remapped to `-1` at `stream.py:179`) and $g_{w, n} = 0$, so $\frac{\partial \mathcal{L}}{\partial z_{n, v}} = 0$.
+Using the saved $\text{lse}_n$ (`stream.py:138, 144`), each chunk recomputes $p^{(c)}_{n, j} = \exp(z^{(c)}_{n, j} - \text{lse}_n)$ in one pass with no second normalization (`stream.py:92-96`). When $y_n = -100$, `inside` is `False` (`y` was remapped to `-1` at `stream.py:183`) and $g_{w, n} = 0$, so $\frac{\partial \mathcal{L}}{\partial z_{n, v}} = 0$.
 
 ### 3.2 Chain Rule Through Softcap $\phi(a) = c \tanh(a / c)$
 Let $t = \tanh(a / c)$. Since $\frac{d}{da}\left[c \tanh(a/c)\right] = c \cdot \frac{1}{c}(1 - \tanh^2(a/c)) = 1 - t^2$:
 
-$$\frac{\partial \mathcal{L}}{\partial a^{(c)}_{n, j}} = \frac{\partial \mathcal{L}}{\partial z^{(c)}_{n, j}} \cdot \begin{cases} 1 - t^2 & \text{if } c > 0 \\ 1 & \text{if } c = \text{None} \end{cases} \quad (\text{\texttt{stream.py:87, 93-94}})$$
+$$\frac{\partial \mathcal{L}}{\partial a^{(c)}_{n, j}} = \frac{\partial \mathcal{L}}{\partial z^{(c)}_{n, j}} \cdot \begin{cases} 1 - t^2 & \text{if } c > 0 \\ 1 & \text{if } c = \text{None} \end{cases} \quad (\text{\texttt{stream.py:91, 97-98}})$$
 
-Denote this matrix by $P^{(c)} \in \mathbb{R}^{N \times V_c}$ (`p` returned at `stream.py:95`).
+Denote this matrix by $P^{(c)} \in \mathbb{R}^{N \times V_c}$ (`p` returned at `stream.py:99`).
 
-### 3.3 Gradient w.r.t. Unigram Bias $u$ (`stream.py:95, 159`)
+### 3.3 Gradient w.r.t. Unigram Bias $u$ (`stream.py:99, 163`)
 Since $a^{(c)}_{n, j} = \langle h_n, W^{(c)}_{j, :} \rangle + u_{v_0 + j}$:
 
-$$\frac{\partial \mathcal{L}}{\partial u_{v_0 + j}} = \sum_{n=0}^{N-1} P^{(c)}_{n, j} = \texttt{p.sum(0)} \quad (\text{\texttt{stream.py:95, 159}})$$
+$$\frac{\partial \mathcal{L}}{\partial u_{v_0 + j}} = \sum_{n=0}^{N-1} P^{(c)}_{n, j} = \texttt{p.sum(0)} \quad (\text{\texttt{stream.py:99, 163}})$$
 
-### 3.4 Gradient w.r.t. Hidden States $h$ (`stream.py:161`)
+### 3.4 Gradient w.r.t. Hidden States $h$ (`stream.py:165`)
 Summing over all vocabulary chunks $c$:
 
-$$\frac{\partial \mathcal{L}}{\partial h} = \sum_{c=1}^{K} P^{(c)}\, W^{(c)} \in \mathbb{R}^{N \times d} \quad (\text{\texttt{stream.py:149, 161}})$$
+$$\frac{\partial \mathcal{L}}{\partial h} = \sum_{c=1}^{K} P^{(c)}\, W^{(c)} \in \mathbb{R}^{N \times d} \quad (\text{\texttt{stream.py:153, 165}})$$
 
-### 3.5 Gradient w.r.t. Chunk Weight $W^{(c)}$ and Head Parameters (`stream.py:154-164`)
+### 3.5 Gradient w.r.t. Chunk Weight $W^{(c)}$ and Head Parameters (`stream.py:158-168`)
 For chunk $c$:
 
-$$\frac{\partial \mathcal{L}}{\partial W^{(c)}} = (P^{(c)})^\top h \in \mathbb{R}^{V_c \times d} \quad (\text{\texttt{stream.py:163}})$$
+$$\frac{\partial \mathcal{L}}{\partial W^{(c)}} = (P^{(c)})^\top h \in \mathbb{R}^{V_c \times d} \quad (\text{\texttt{stream.py:167}})$$
 
-Calling `W.backward(dW_c)` (`stream.py:163`) propagates $\frac{\partial \mathcal{L}}{\partial W^{(c)}}$ through `_chunk_weight` (`stream.py:65-69`) into the detached leaves `(Q, per_byte, tok_u, tok_c)` (`stream.py:146-147`):
+Calling `W.backward(dW_c)` (`stream.py:167`) propagates $\frac{\partial \mathcal{L}}{\partial W^{(c)}}$ through `_chunk_weight` (`stream.py:69-73`) into the detached leaves `(Q, per_byte, tok_u, tok_c)` (`stream.py:150-151`):
 
 1. **Low-rank residual $U_{\text{tok}}$ and $C_{\text{tok}}$:**
    $$\frac{\partial \mathcal{L}}{\partial \tilde{U}_{\text{tok}}[v_0:v_1]} = \frac{\partial \mathcal{L}}{\partial W^{(c)}}\, C_{\text{tok}}^\top, \qquad \frac{\partial \mathcal{L}}{\partial C_{\text{tok}}} = \sum_{c=1}^{K} \tilde{U}_{\text{tok}}[v_0:v_1]^\top \frac{\partial \mathcal{L}}{\partial W^{(c)}}$$
-   Autograd outside `_StreamedKASCE` then multiplies by $\frac{k_v}{1 - p_{\text{drop}}}$ (`stream.py:62`) to obtain $\frac{\partial \mathcal{L}}{\partial U_{\text{tok}}}$.
+   Autograd outside `_StreamedKASCE` then multiplies by $\frac{k_v}{1 - p_{\text{drop}}}$ (`stream.py:66`) to obtain $\frac{\partial \mathcal{L}}{\partial U_{\text{tok}}}$.
 
 2. **Cell table $Q$ and per-byte weights $\gamma$ (`embedding_bag`, `mode="sum"`):**
    Since $W^{(c)}_{v - v_0, :} = \sum_{j = \text{off}_v}^{\text{off}_{v+1}-1} \gamma_j\, Q_{i_j, :}$:
    $$\frac{\partial \mathcal{L}}{\partial Q_{i, :}} = \sum_{c=1}^{K} \sum_{v \in [v_0, v_1)} \sum_{j \in [\text{off}_v, \text{off}_{v+1}),\; i_j = i} \gamma_j\, \frac{\partial \mathcal{L}}{\partial W^{(c)}_{v - v_0, :}}$$
    $$\frac{\partial \mathcal{L}}{\partial \gamma_j} = \left\langle Q_{i_j, :},\; \frac{\partial \mathcal{L}}{\partial W^{(c)}_{v(j) - v_0, :}} \right\rangle$$
 
-3. **$W_{\text{out}}$ and $\beta$ (via `build_table`, `stream.py:44-53`):**
-   Autograd backpropagates $\frac{\partial \mathcal{L}}{\partial Q}$ through `einsum("dcp,bc->pbd", ...)` (`stream.py:50`) and $\frac{\partial \mathcal{L}}{\partial \gamma}$ through `per_byte = scales * beta[lengths_rep]` (`stream.py:51-52`):
+3. **$W_{\text{out}}$ and $\beta$ (via `build_table`, `stream.py:44-57`):**
+   Autograd backpropagates $\frac{\partial \mathcal{L}}{\partial Q}$ through `einsum("dcp,bc->pbd", ...)` (`stream.py:54`) and $\frac{\partial \mathcal{L}}{\partial \gamma}$ through `per_byte = scales * beta[lengths_rep]` (`stream.py:55-56`):
    $$\frac{\partial \mathcal{L}}{\partial (W_{\text{out}})_{d, c, p}} = \sum_{b=0}^{B-1} \frac{\partial \mathcal{L}}{\partial Q_{p, b, d}}\, G_{b, c}, \qquad \frac{\partial \mathcal{L}}{\partial \beta_\ell} = \sum_{j : L_{v(j)} = \ell} s_{\text{scale}, j}\, \frac{\partial \mathcal{L}}{\partial \gamma_j}$$
 
 ### 3.6 Precision of the gradients (cf. TSAI F3)
-With the default `compute_dtype=torch.bfloat16`, the matrix $P^{(c)}$ is cast to bf16 (`stream.py:95`) before the two GEMMs that use it: $dh = P^{(c)} W^{(c)}$ (`stream.py:161`) and $dW^{(c)} = (P^{(c)})^\top h$ (`stream.py:163`). $h$ and $W^{(c)}$ enter the forward GEMM in bf16 too (`stream.py:122, 131`). The accumulations ($m$, $s$, lse, the target logit, $dh$, $du$) stay fp32 (`stream.py:119, 123-125, 142, 149-151`). So the loss is within $10^{-4}$ of fp32 (the CUDA test's gate), but each gradient is only as accurate as a bf16 GEMM: the CUDA test gates them at $3 \times 10^{-2}$ relative (`correctness/test_kas_stream.py::test_compiled_bf16_on_cuda_meets_tsai_gates`), as for `kas_v10`. With `compute_dtype=torch.float64` the whole pass is fp64; the gradcheck uses that.
+With the default `compute_dtype=torch.bfloat16`, the matrix $P^{(c)}$ is cast to bf16 (`stream.py:99`) before the two GEMMs that use it: $dh = P^{(c)} W^{(c)}$ (`stream.py:165`) and $dW^{(c)} = (P^{(c)})^\top h$ (`stream.py:167`). $h$ and $W^{(c)}$ enter the forward GEMM in bf16 too (`stream.py:126, 135`). The accumulations ($m$, $s$, lse, the target logit, $dh$, $du$) stay fp32 (`stream.py:123, 127-129, 146, 153-155`). So the loss is within $10^{-4}$ of fp32 (the CUDA test's gate), but each gradient is only as accurate as a bf16 GEMM: the CUDA test gates them at $3 \times 10^{-2}$ relative (`correctness/test_kas_stream.py::test_compiled_bf16_on_cuda_meets_tsai_gates`), as for `kas_v10`. With `compute_dtype=torch.float64` the whole pass is fp64; the gradcheck uses that. **fp64 exactness (TSAI's follow-up to #1167):** the per-token weight $w_n = \alpha_k / \text{count}_k$ used to be divided by an integer count, which PyTorch does in fp32, so the fp64 path carried about $3 \times 10^{-8}$ relative error in the loss and every gradient. That was not intended. The count is now converted to the path's dtype first (`stream.py:185`): fp64 matches a dense float64 reference to $10^{-12}$ (loss) and $10^{-10}$ (gradients) at channel counts 64, 48 and 256 (`correctness/test_kas_codec_channels.py`). The bf16 and fp32 paths are bit-identical to before, since their division was already fp32. The gradcheck could not see the old error because the rounding was the same in the forward and the backward.
 
 ### 3.7 Determinism Guarantee
 No atomic floating-point additions are used:
-- Vocabulary chunks execute in fixed ascending order $v_0 = 0, \texttt{chunk}, 2\cdot\texttt{chunk}, \dots$ (`stream.py:127, 152`).
+- Vocabulary chunks execute in fixed ascending order $v_0 = 0, \texttt{chunk}, 2\cdot\texttt{chunk}, \dots$ (`stream.py:131, 156`).
 - `F.embedding_bag(..., mode="sum")` backward uses deterministic sort + segmented reduce (only `mode="max"` is non-deterministic in PyTorch).
 - Verified bit-for-bit across two separate OS processes: sha256 of the loss and all six gradients (`correctness/test_kas_stream.py::test_determinism_across_two_processes`). On CUDA it runs the compiled bf16 path. It passed on an RTX 5070 Ti and an A100 (the Modal log on #1167); on a CPU-only machine it checks the fp32 path.
 
@@ -161,7 +161,7 @@ Line numbers are `v10.py` unless marked `_common.py`.
 | §5 | §1–4 | Meaning |
 |---|---|---|
 | $\tau > 0$ | $c$ | softcap |
-| $\Gamma \in \mathbb{R}^{256 \times 64}$ | $G$ | codec matrix |
+| $\Gamma \in \mathbb{R}^{256 \times C}$ | $G$ | codec matrix ($C = 64$ for the V2 codec) |
 | $\mathcal{L}$ | $L$ | loss |
 | $\xi \in \{0,1\}^V$ | $k$ | keep mask (row dropout) |
 | $\delta$ | $p_{\text{drop}}$ | drop rate |
@@ -186,9 +186,9 @@ Conventions:
 
 | Symbol | Shape | Meaning | Code |
 |---|---|---|---|
-| $Q$ | `[8192, d]` | $Q_{256p + b} = \sum_c \Gamma_{b,c}\, (W_{\text{out}})_{:,\, 32c + p}$ | `_common.py:116-122` |
-| $S = h Q^\top$ | `[N, 8192]` | cell scores, stored transposed as $S^\top = Q h^\top$ | `_common.py:124` |
-| $\eta = h\, C_{\text{tok}}^\top$ | `[N, 64]` | low-rank hidden (`hc`) | `_common.py:124` |
+| $Q$ | `[8192, d]` | $Q_{256p + b} = \sum_c \Gamma_{b,c}\, (W_{\text{out}})_{:,\, 32c + p}$, with $C$ = the codec's channel count, read from its $\Gamma$ ($[256, C]$; 64 for the V2 codec) | `_common.py:116-131` |
+| $S = h Q^\top$ | `[N, 8192]` | cell scores, stored transposed as $S^\top = Q h^\top$ | `_common.py:133` |
+| $\eta = h\, C_{\text{tok}}^\top$ | `[N, 64]` | low-rank hidden (`hc`) | `_common.py:133` |
 
 **Per-row and per-token values**
 
@@ -197,7 +197,7 @@ Conventions:
 | $\sigma_v$ | $1/\sqrt{L_v}$ as the code uses it: rounded to fp32 on the bf16 and fp32 paths, in fp64 on the fp64 path | `v10.py:397` |
 | $\omega_v = \beta_{L_v}\, \sigma_v$ | per-row weight (`w_s`) | `v10.py:398` |
 | $u_v$ | unigram of row $v$, i.e. of token $\pi(v)$ (`uni_s`) | `v10.py:525` |
-| $\tilde U_v$ | low-rank row (`u_s`): $\frac{\xi_{\pi(v)}}{1 - \delta}\, U_{\text{tok}, \pi(v)}$ in training with $\delta > 0$; $U_{\text{tok}, \pi(v)}$ in eval mode or with $\delta = 0$. $\xi$ is the `keep` mask passed in, or drawn once per call when none is passed; every formula below holds for whichever mask is used. | `_common.py:127-133`, `v10.py:524` |
+| $\tilde U_v$ | low-rank row (`u_s`): $\frac{\xi_{\pi(v)}}{1 - \delta}\, U_{\text{tok}, \pi(v)}$ in training with $\delta > 0$; $U_{\text{tok}, \pi(v)}$ in eval mode or with $\delta = 0$. $\xi$ is the `keep` mask passed in, or drawn once per call when none is passed; every formula below holds for whichever mask is used. | `_common.py:136-142`, `v10.py:524` |
 | $\tilde y_n = \pi^{-1}(y_n)$ | target in kernel order; $-1$ if ignored | `v10.py:531` |
 | $\lambda_n$ | token scale: $\alpha_{H(n)}$ divided by the number of valid tokens of head $H(n)$; $0$ if $y_n$ is ignored | `v10.py:526-533, 466` |
 
@@ -350,7 +350,7 @@ $\beta$ also uses no atomics: $\sigma_v\, \partial \mathcal{L} / \partial \omega
 
 #### Step 4. Through torch autograd
 
-The kernel returns $\nabla_{S^\top}\mathcal{L}$, $\nabla_\eta \mathcal{L}$, $\nabla_{\tilde U} \mathcal{L}$, $\nabla_u \mathcal{L}$ and $\nabla_\beta \mathcal{L}$ (`v10.py:456, 479`). Autograd then applies the chain rule of the ops that built those inputs (`_common.py:116-133`, `v10.py:521-525`):
+The kernel returns $\nabla_{S^\top}\mathcal{L}$, $\nabla_\eta \mathcal{L}$, $\nabla_{\tilde U} \mathcal{L}$, $\nabla_u \mathcal{L}$ and $\nabla_\beta \mathcal{L}$ (`v10.py:456, 479`). Autograd then applies the chain rule of the ops that built those inputs (`_common.py:125-142`, `v10.py:521-525`):
 
 $$\nabla_h \mathcal{L} = (\nabla_{S^\top} \mathcal{L})^\top Q + (\nabla_\eta \mathcal{L})\, C_{\text{tok}}$$
 

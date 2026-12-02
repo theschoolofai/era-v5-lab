@@ -25,7 +25,7 @@ from dataclasses import dataclass
 import torch
 import torch.nn.functional as F
 
-CODE_CHANNELS, CODE_POSITIONS, BYTES = 64, 32, 256
+CODE_POSITIONS, BYTES = 32, 256              # the codec's channel count C comes from the head's G
 IGNORE_INDEX = -100
 
 
@@ -46,8 +46,12 @@ def build_table(head):
     global TABLE_BUILDS
     TABLE_BUILDS += 1
     d, dtype = head.in_features, head.W_out.dtype
-    G = head.codec.G.to(dtype)
-    Q = torch.einsum("dcp,bc->pbd", head.W_out.view(d, CODE_CHANNELS, CODE_POSITIONS), G)
+    G = head.codec.G.to(dtype)                   # [256, C]: C is the codec's channel count (64 for the V2 codec)
+    C = G.shape[1]
+    if head.W_out.shape[1] != C * CODE_POSITIONS:
+        raise ValueError(f"W_out is [{d}, {head.W_out.shape[1]}], expected [d, {C} * {CODE_POSITIONS}] "
+                         f"for a codec with {C} channels")
+    Q = torch.einsum("dcp,bc->pbd", head.W_out.view(d, C, CODE_POSITIONS), G)
     beta = head.beta.to(torch.float64)[head.lengths.repeat_interleave(head.lengths)]
     per_byte = (head.scales.to(torch.float64) * beta).to(dtype)
     return Q.reshape(CODE_POSITIONS * BYTES, d), per_byte
@@ -177,7 +181,8 @@ def kas_head_ce_multi(head, items, cfg: Config = Config(), keep=None):
         bad.append((valid & ((y2 < 0) | (y2 >= head.out_features))).any())
         hs.append(h2)
         ys.append(torch.where(valid, y2, -1))         # -1 never falls in a chunk: no target, weight 0
-        ws.append(valid.to(acc) * (float(weight) / valid.sum().clamp_min(1)))
+        # the count in acc: an integer count divided by a float rounds to fp32 (3e-8 relative on the fp64 path)
+        ws.append(valid.to(acc) * (float(weight) / valid.sum().clamp_min(1).to(acc)))
     # TSAI F1: a target that is neither ignore_index nor in [0, V) would otherwise count as a token with no target
     # (-1 is the internal "no target" marker). One host sync per call, as offsets.tolist() already costs.
     if bool(torch.stack(bad).any()):

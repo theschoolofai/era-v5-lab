@@ -296,21 +296,25 @@
     },
     "ta": {
       "words_file": "ta_marker_words.txt"
+    },
+    "ml": {
+      "words_file": "ml_marker_words.txt"
     }
   },
   "rule": {
     "latin_heavy_share": 0.5,
-    "mixed_latin_share": 0.02,
+    "mixed_latin_share": 0.05,
     "train_validation_p": 0.01
   },
   "_rule_note": "lang_label_check.py rule (Lab 5 task 0): relabel to X when both models name the same other language X of the check (readers agreed on 4 of 4 such rows in #1060); keep_latin_heavy (kept, tagged) when at least latin_heavy_share of the letters are Latin: 0.5 is the line with the best F1 against the human readers' mostly_english (task0_english_line.csv), but only 60% of such rows are mostly English to a human reader (the rest is romanised Indic text or English menus), so they are not relabelled en by the tools alone; keep the rest. Nothing is dropped on language alone: readers put about half of the other_script rows in the pack's language.",
   "readers": {
     "method": {
       "riteshverma": "machine-assisted, reader-checked",
-      "rjvim": "machine-assisted, reader-checked"
+      "rjvim": "machine-assisted, reader-checked",
+      "umeshnmenon": "machine-assisted, reader-checked"
     }
   },
-  "_readers_note": "Lab 5 task 0 (c), #1060: a reader not listed read by hand (no translation or language-ID tools). riteshverma and rjvim said on #1060 that a machine made a first pass and they checked every row; their sheets are reported in their own rows and left out of the English-line fit.",
+  "_readers_note": "Lab 5 task 0 (c), #1060: a reader not listed read by hand (no translation or language-ID tools). riteshverma and rjvim said on #1060 that a machine made a first pass and they checked every row; umeshnmenon said he asked ChatGPT for the language shares (his full ml sheet, 1 Dec); their sheets are reported in their own rows and left out of the English-line fit.",
   "max_docs_per_pack": 0,
   "seed": 1234,
   "drop_threshold": 0.2,

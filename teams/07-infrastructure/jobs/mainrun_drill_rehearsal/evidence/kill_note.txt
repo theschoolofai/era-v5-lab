@@ -1,0 +1,1 @@
+kill (a) at 2026-12-01T19:39:44Z UTC; latest.json pointed to step 23; last step flushed to attempt0/metrics.jsonl: 34 (metrics flush every 10 steps, so the trainer was up to 9 steps further)

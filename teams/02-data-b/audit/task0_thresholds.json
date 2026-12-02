@@ -75,7 +75,7 @@
     },
     {
       "key": "rule.mixed_latin_share",
-      "value": 0.02,
+      "value": 0.05,
       "decides": "Latin share from which a document both models put in the pack's language is mixed_en (code-mixed with English)",
       "source": "best F1 against the readers' en in language or mixed_with, task0_mixed_line.csv"
     },
@@ -105,6 +105,10 @@
     "kn": {
       "file": "kn_marker_words.txt",
       "sha256": "a54b325f3aa49ae7f71e2208765e643b0e600d6e6f267e5baae4d49991758f1d"
+    },
+    "ml": {
+      "file": "ml_marker_words.txt",
+      "sha256": "3c3fd6d7730e7fdb65311ab79c4351f27d49027125f077f6a564bf72a550ab77"
     },
     "sa": {
       "file": "sa_marker_words.txt",
