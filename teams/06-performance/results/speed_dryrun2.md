@@ -154,8 +154,8 @@ Class main changed `dryrun2.yaml` after the runs above: KAS V2 output head (#717
 
 ## Muon Newton-Schulz cost (W5 Design Task 5)
 
-**Owner:** Adinath Auti (adinathauti)  
-**GPU:** NVIDIA A100-SXM4-40GB · torch 2.5.1+cu124  
+**Owner:** @adinathauti  
+**GPU:** one cloud GPU (40 GB) · torch 2.5.1+cu124  
 **Branch:** `g6/w5-muon-ns-cost` @ `ff8f32a9` (shape-based Muon rule, post-G5-#913)  
 **Method:** `perfkit.bench --modes clean,layer --level 3`, 20 timed steps + 5 warmup,
 synthetic tokens, 2 seeds (1234, 4321). Numbers below are seed-averaged.
@@ -163,7 +163,7 @@ NS region: `opt:opt.muon.ns` at profiler level 3.
 Step time and tokens/s from clean mode. Chunked CE (`model.ce_impl=chunked`) avoids
 materialising the 8 GB fp32 logit tensor at V=131,072 on 40 GB; does not affect NS cost.
 
-**Muon grouping rule:** shape-based (G5 #913) — every trainable 2D parameter → Muon,
+**Muon grouping rule:** shape-based (G5 #913) - every trainable 2D parameter → Muon,
 0D/1D → AdamW. Adds `tok.proj.weight` (512×8192), `pos.weight` (2048×512), and
 `head.weight` (131072×512) vs the previous name-based rule (`blocks.*.weight` only).
 
@@ -218,12 +218,12 @@ see #856 comment and #1059 pin_1b rows I2). The numbers above are worst-case for
 ### Reading
 
 - With the loop impl, NS orthogonalization is **30.2% of total step time** and **94.3% of
-  all Muon time** — the dominant optimizer cost by a large margin.
+  all Muon time** - the dominant optimizer cost by a large margin.
 - The loop runs **299 NS chains/step**: 296 from `blocks.*` (attn + all experts), plus
   `tok.proj.weight`, `pos.weight`, and `head.weight`. SDPA at 73 ms is the next-largest
   single region (12% of step).
 - The batched impl groups those 299 matrices into **7 shape classes** (4 original stacked
-  groups + 3 new singletons) and runs one bmm NS chain per class — **7 chains vs 299**,
+  groups + 3 new singletons) and runs one bmm NS chain per class - **7 chains vs 299**,
   a 4.7x NS speedup.
 - The batched impl cuts the full step from ~600 ms to ~452 ms (**1.33x speedup**) with no
   model or numeric change. `opt:opt.muon` drops from 196 ms to 48 ms; fwd and bwd unchanged.
