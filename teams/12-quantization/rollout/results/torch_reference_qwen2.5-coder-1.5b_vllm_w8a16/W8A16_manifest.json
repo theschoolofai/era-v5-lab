@@ -1,0 +1,41 @@
+{
+ "model": "Qwen/Qwen2.5-Coder-1.5B",
+ "revision": "df3ce67c0e24480f20468b6ef2894622d69eb73b",
+ "method": "gptq",
+ "smoke": false,
+ "scheme": "W8A16, group size 128, lm_head kept in bf16",
+ "files": {
+  "chat_template.jinja": {
+   "sha256": "cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f",
+   "bytes": 2507
+  },
+  "config.json": {
+   "sha256": "c8c34baea653fdcfec8a054c364dc715af909f258ee641d11a9b34489b6ae214",
+   "bytes": 1511
+  },
+  "generation_config.json": {
+   "sha256": "9000f1a5fbff76d39189a2abd3d7c93880d7a8a27f5027b0776fafac86f5aac5",
+   "bytes": 117
+  },
+  "model.safetensors": {
+   "sha256": "b3e496844d0c97320e142dc6d4e3d3a338807bc6ea908ca02419f9de7e8e6547",
+   "bytes": 1797790344
+  },
+  "quantize_meta.json": {
+   "sha256": "c8c168f98f61916faa5b5b0d2da8a24cb7b8ec0624e64270a84e9081661fc679",
+   "bytes": 615
+  },
+  "recipe.yaml": {
+   "sha256": "2bdbef911db2e849872903cb7f7b9f0d421387aaf60a15d5fd34c1aeac3620dc",
+   "bytes": 323
+  },
+  "tokenizer.json": {
+   "sha256": "3fd169731d2cbde95e10bf356d66d5997fd885dd8dbb6fb4684da3f23b2585d8",
+   "bytes": 11421892
+  },
+  "tokenizer_config.json": {
+   "sha256": "35c37fe281bb6e5ed2a6699349c8dc7191a79c4c829abbffab33133908f11daa",
+   "bytes": 695
+  }
+ }
+}

@@ -1,0 +1,361 @@
+{
+  "task": "D5 bottom quality tier and proxy-run weight files",
+  "settings": {
+    "share": 0.2,
+    "downweight": 0.5,
+    "rank": "continuous score, lowest first; ties by doc_id",
+    "tier_rule": "in while the tokens ranked before it are under share x pack tokens"
+  },
+  "inputs": {
+    "train_ids": {
+      "file": "d6_train_doc_ids.parquet",
+      "sha256": "327f733b21fc84bfc7c5027dc5f12ff5848a65094203a82fe0cc82395ac454b9",
+      "documents": 1012619,
+      "packs": 33,
+      "tokens": 887558196
+    },
+    "score_files": {
+      "cadj-notebooks.parquet": "5c5e66a464e12810c6834177a5fe3ab03344533ee88645ce6b01efbcc021c759",
+      "cadj-stackexchange.parquet": "27dec03a659e5f1256f8a63bf461d7fed9a1d4d807fd5078f6d6e838f7f8602c",
+      "code-cpp.parquet": "0308755dd39b9cc14fe395d3878df4f1730a1bbcb7d6c5d81f4a7d4df305119d",
+      "code-go.parquet": "bedab489753db01477e1ef8526dfd81a6e1a8804032153137b18e79713f0f912",
+      "code-java.parquet": "a0552c06903cac07fc24313ac8363d80efde6b7dc17f4058f2d12430f9c9ca0d",
+      "code-js-ts.parquet": "379864062d28aa08c4b33836c41732f38a30c7bfd559e9068becaafb0b1b8752",
+      "code-python.parquet": "a102c776e5a2d67bfdbcc3034b1c8508a6ae86d9ca523126143beac97855aa9f",
+      "code-rust.parquet": "c7cee5796b5d7bbe3de3ec545712a0223d9deaf4b7259b2d4c449c8e8c67e97e",
+      "en-fineweb-edu.parquet": "093523bc5a62afa4227462d3a020ee1406ccd5cb2bff8c92d73b61819029931e",
+      "math-megamath.parquet": "e9a477c980938f34e5bb83813cd45e0d77175930831f45558afd99563231c56f",
+      "sci-finepdfs.parquet": "6e63a3a9a35dc5921b9bdf86a4728edc15b526f061b2734b47dacc548c6df2f7"
+    },
+    "tool_sha256": "7b01495aa637d04510be32e5d3057bdd5fddd5e2eb675c0b43934112ed388b07"
+  },
+  "scored_packs": 11,
+  "unscored_packs_weight_1": [
+    "cadj-commits",
+    "ind-bn-fw2",
+    "ind-bn-sangraha-v",
+    "ind-gu-fw2",
+    "ind-hi-fw2",
+    "ind-hi-indiccorp",
+    "ind-hi-sangraha-s",
+    "ind-hi-sangraha-v",
+    "ind-kn-fw2",
+    "ind-kn-sangraha-s",
+    "ind-kn-sangraha-v",
+    "ind-ml-fw2",
+    "ind-mr-fw2",
+    "ind-mr-sangraha-v",
+    "ind-or-fw2",
+    "ind-sa-fw2",
+    "ind-ta-fw2",
+    "ind-ta-sangraha-s",
+    "ind-ta-sangraha-v",
+    "ind-te-fw2",
+    "ind-te-sangraha-s",
+    "ind-te-sangraha-v"
+  ],
+  "tier_documents": 114217,
+  "tier_tokens": 138261036,
+  "files": {
+    "drop": {
+      "file": "d5_drop_b20.csv",
+      "sha256": "e92365b142d1b4dc2e464baceaa44cefca1c47f5f418eaf402fb3ba25839bebb",
+      "rows": 114217,
+      "weight": 0
+    },
+    "downweight": {
+      "file": "d5_down_b20_w050.csv",
+      "sha256": "9b84a558231152a8f84ece0851ed02220ec64826c0eeaafa412f45f02b94df28",
+      "rows": 114217,
+      "weight": 0.5
+    }
+  },
+  "packs": {
+    "cadj-notebooks": {
+      "documents": 15482,
+      "tokens": 37130664,
+      "tier_documents": 2794,
+      "tier_tokens": 7426988,
+      "tier_token_share": 0.200023,
+      "tier_document_share": 0.180468,
+      "score_cut": 2.7422,
+      "tokens_by_int_score": {
+        "0": 0,
+        "1": 209,
+        "2": 2852104,
+        "3": 27056788,
+        "4": 7128377,
+        "5": 93186
+      },
+      "tier_tokens_by_int_score": {
+        "0": 0,
+        "1": 209,
+        "2": 2852104,
+        "3": 4574675,
+        "4": 0,
+        "5": 0
+      },
+      "scored_not_in_train": 81
+    },
+    "cadj-stackexchange": {
+      "documents": 41091,
+      "tokens": 36295685,
+      "tier_documents": 8336,
+      "tier_tokens": 7261394,
+      "tier_token_share": 0.200062,
+      "tier_document_share": 0.202867,
+      "score_cut": 1.1543,
+      "tokens_by_int_score": {
+        "0": 54284,
+        "1": 18361586,
+        "2": 15541134,
+        "3": 2274710,
+        "4": 63971,
+        "5": 0
+      },
+      "tier_tokens_by_int_score": {
+        "0": 54284,
+        "1": 7207110,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0
+      },
+      "scored_not_in_train": 305
+    },
+    "code-cpp": {
+      "documents": 54505,
+      "tokens": 90567884,
+      "tier_documents": 6649,
+      "tier_tokens": 18120801,
+      "tier_token_share": 0.20008,
+      "tier_document_share": 0.121989,
+      "score_cut": 1.7764,
+      "tokens_by_int_score": {
+        "0": 212,
+        "1": 5398828,
+        "2": 70875018,
+        "3": 14008050,
+        "4": 285776,
+        "5": 0
+      },
+      "tier_tokens_by_int_score": {
+        "0": 212,
+        "1": 5398828,
+        "2": 12721761,
+        "3": 0,
+        "4": 0,
+        "5": 0
+      },
+      "scored_not_in_train": 1040
+    },
+    "code-go": {
+      "documents": 76823,
+      "tokens": 77026005,
+      "tier_documents": 14440,
+      "tier_tokens": 15407924,
+      "tier_token_share": 0.200035,
+      "tier_document_share": 0.187965,
+      "score_cut": 1.9863,
+      "tokens_by_int_score": {
+        "0": 85,
+        "1": 1322504,
+        "2": 56248913,
+        "3": 19262429,
+        "4": 192074,
+        "5": 0
+      },
+      "tier_tokens_by_int_score": {
+        "0": 85,
+        "1": 1322504,
+        "2": 14085335,
+        "3": 0,
+        "4": 0,
+        "5": 0
+      },
+      "scored_not_in_train": 6444
+    },
+    "code-java": {
+      "documents": 84655,
+      "tokens": 75888778,
+      "tier_documents": 8925,
+      "tier_tokens": 15178145,
+      "tier_token_share": 0.200005,
+      "tier_document_share": 0.105428,
+      "score_cut": 1.6875,
+      "tokens_by_int_score": {
+        "0": 37,
+        "1": 7990300,
+        "2": 55199346,
+        "3": 11769821,
+        "4": 924912,
+        "5": 4362
+      },
+      "tier_tokens_by_int_score": {
+        "0": 37,
+        "1": 7990300,
+        "2": 7187808,
+        "3": 0,
+        "4": 0,
+        "5": 0
+      },
+      "scored_not_in_train": 558
+    },
+    "code-js-ts": {
+      "documents": 115976,
+      "tokens": 78874085,
+      "tier_documents": 29595,
+      "tier_tokens": 15778947,
+      "tier_token_share": 0.200052,
+      "tier_document_share": 0.255182,
+      "score_cut": 1.8135,
+      "tokens_by_int_score": {
+        "0": 7649,
+        "1": 5051424,
+        "2": 61541428,
+        "3": 12083121,
+        "4": 190463,
+        "5": 0
+      },
+      "tier_tokens_by_int_score": {
+        "0": 7649,
+        "1": 5051424,
+        "2": 10719874,
+        "3": 0,
+        "4": 0,
+        "5": 0
+      },
+      "scored_not_in_train": 5962
+    },
+    "code-python": {
+      "documents": 72355,
+      "tokens": 82089882,
+      "tier_documents": 13427,
+      "tier_tokens": 16418161,
+      "tier_token_share": 0.200002,
+      "tier_document_share": 0.185571,
+      "score_cut": 1.9873,
+      "tokens_by_int_score": {
+        "0": 6960,
+        "1": 1951153,
+        "2": 49384636,
+        "3": 28673792,
+        "4": 2003657,
+        "5": 69684
+      },
+      "tier_tokens_by_int_score": {
+        "0": 6960,
+        "1": 1951153,
+        "2": 14460048,
+        "3": 0,
+        "4": 0,
+        "5": 0
+      },
+      "scored_not_in_train": 2588
+    },
+    "code-rust": {
+      "documents": 58094,
+      "tokens": 80533171,
+      "tier_documents": 12359,
+      "tier_tokens": 16109235,
+      "tier_token_share": 0.200032,
+      "tier_document_share": 0.212741,
+      "score_cut": 2.0684,
+      "tokens_by_int_score": {
+        "0": 1856,
+        "1": 1394846,
+        "2": 46068205,
+        "3": 32406177,
+        "4": 662087,
+        "5": 0
+      },
+      "tier_tokens_by_int_score": {
+        "0": 1856,
+        "1": 1394846,
+        "2": 14712533,
+        "3": 0,
+        "4": 0,
+        "5": 0
+      },
+      "scored_not_in_train": 2032
+    },
+    "en-fineweb-edu": {
+      "documents": 71190,
+      "tokens": 70681393,
+      "tier_documents": 14606,
+      "tier_tokens": 14136500,
+      "tier_token_share": 0.200003,
+      "tier_document_share": 0.205169,
+      "score_cut": 2.6445,
+      "tokens_by_int_score": {
+        "0": 0,
+        "1": 0,
+        "2": 111426,
+        "3": 61223515,
+        "4": 9295387,
+        "5": 51065
+      },
+      "tier_tokens_by_int_score": {
+        "0": 0,
+        "1": 0,
+        "2": 111426,
+        "3": 14025074,
+        "4": 0,
+        "5": 0
+      },
+      "scored_not_in_train": 743
+    },
+    "math-megamath": {
+      "documents": 14829,
+      "tokens": 20788337,
+      "tier_documents": 1588,
+      "tier_tokens": 4162294,
+      "tier_token_share": 0.200223,
+      "tier_document_share": 0.107087,
+      "score_cut": 1.4863,
+      "tokens_by_int_score": {
+        "0": 856604,
+        "1": 3401901,
+        "2": 7160328,
+        "3": 5670665,
+        "4": 3202049,
+        "5": 496790
+      },
+      "tier_tokens_by_int_score": {
+        "0": 856604,
+        "1": 3305690,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0
+      },
+      "scored_not_in_train": 2818
+    },
+    "sci-finepdfs": {
+      "documents": 5829,
+      "tokens": 39330328,
+      "tier_documents": 1498,
+      "tier_tokens": 8260647,
+      "tier_token_share": 0.210032,
+      "tier_document_share": 0.256991,
+      "score_cut": 0.8657,
+      "tokens_by_int_score": {
+        "0": 880567,
+        "1": 24284388,
+        "2": 11741714,
+        "3": 2158521,
+        "4": 265138,
+        "5": 0
+      },
+      "tier_tokens_by_int_score": {
+        "0": 880567,
+        "1": 7380080,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0
+      },
+      "scored_not_in_train": 182
+    }
+  }
+}

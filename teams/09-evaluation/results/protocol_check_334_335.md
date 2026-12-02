@@ -1,9 +1,8 @@
 # Protocol check for the two code known failures (#334, #335)
 
-Both code FAILs in [`compare_v0_code_indic.md`](compare_v0_code_indic.md) disappear when the samples are generated
-with the EvalPlus protocol of December 2023 instead of evalplus 0.3.1. This file records the evidence. It changes
-no verdict: the rows in the comparison report and in [`known_failures.md`](known_failures.md) stand until the
-G9 lead decides how to record this.
+The December 2023 publisher protocol reproduces phi-2's MBPP+ leaderboard result to 0.03 points. It moves Qwen's
+HumanEval+ result within the registered tolerance, while Qwen's generation setup remains unspecified. The evalplus 0.3.1
+FAIL rows remain in the [comparison report](compare_v0_code_indic.md) and [known failures](known_failures.md).
 
 ## Results
 
@@ -59,8 +58,8 @@ Our rerun follows the same three steps and gives the leaderboard's two numbers. 
 - **Old prompt text.** 18 of the 378 MBPP+ prompts differ between v0.1.0 and v0.2.0. The samples use the old
   text, as the leaderboard's did.
 - **One machine.** Each row is one run on one machine.
-- **A timing-sensitive test.** HumanEval/15 has an input of n = 999991. A correct solution failed it once, in a
-  scoring run made while the disk was full; four clean reruns passed. Score on an idle machine.
+- **A timing-sensitive test.** A correct solution failed HumanEval/15 once, in a scoring run made while the disk
+  was full; four clean reruns passed. Score on an idle machine.
 - **Other models.** deepseek-coder-1.3b came from the same 2023 code and passes all four rows with 0.3.1, so the
   effect of the stricter stop strings depends on the model.
 

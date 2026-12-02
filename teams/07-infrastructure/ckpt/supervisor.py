@@ -16,10 +16,34 @@ In simple words:
       CRASHLOOP_N in CRASHLOOP_WINDOW_S   3 crashes in 30 minutes = crash loop -> exit 78 (same numbers and
                                     environment variables as queue/job_queue.py)
       --max-stops N                 at most N restarts after a 75 (default 100)
+      HANGLOOP_N                    3 hangs in a row with no new commit = hang loop -> exit 78
   Crashes and 75s are counted apart on purpose: on a long run 75 is the normal path (saved at the time limit,
   or preempted), so a healthy run must not be held after a few of them. The separate, larger 75 limit only
   catches a trainer that keeps exiting 75 without getting anywhere.
-  The crash count lives in this process's memory: unlike the Slurm wrapper, the supervisor itself is not
+  A hang is a 75 whose exit note (common/reasons.py, written in this attempt) has cause hang_watchdog: the step
+  watchdog ended a trainer that stopped making progress, and nothing was saved. A step that always hangs would
+  otherwise be retried up to --max-stops times (about 17 hours at a 600 s watchdog), and the crash-loop window
+  does not catch it (three 600 s hangs do not fit in 30 minutes). So hangs are counted by progress, not time:
+  HANGLOOP_N hang exits in a row while latest.json stays at the same step -> exit 78. A new commit, or any exit
+  that is not a hang, starts the count again. Without --run-url the step is unknown, so any HANGLOOP_N hangs in
+  a row hold the run.
+- Outside heartbeat (--heartbeat-s S, off by default; TSAI, review of #1080). The supervisor gives the child
+  V5_HEARTBEAT_FILE; each rank touches <that>.rank<RANK> after each step (common/heartbeat.py beat()). If any
+  rank's file is older than S seconds, the supervisor SIGKILLs the child and every process under it, and counts
+  it as a hang (cause heartbeat_stale): restart, and the same HANGLOOP_N hold as hang_watchdog. This catches what
+  the in-process watchdog cannot: a stopped process (SIGSTOP) and native code holding the GIL.
+  - One file per rank, so a healthy rank's beats cannot hide a stopped one. A rank is armed at its first beat (a
+    slow startup restore is not killed); a rank that never beats is not watched.
+  - beat(final=True) after the last step marks a rank finished: the final save and wait() that follow are not
+    killed as a hang. A hang inside that final wait is left to the job's time limit.
+  - The whole process tree: torchrun starts its workers in their own sessions, so a process-group kill misses
+    them. The descendants are listed before the launcher dies, each is killed, and the supervisor waits until
+    they are gone. One still alive after 30 s: exit 78, no restart next to it (it may hold GPUs).
+  - Not while stopping: after SIGTERM/SIGINT the trainer is saving. --stop-deadline-s D (default 600) ends a
+    trainer still running D seconds after the stop signal the same way (a stopped trainer never exits by
+    itself); D must be longer than the slowest save.
+  - S must be longer than evaluation + save + backpressure, the same rule as WATCHDOG_S.
+- The crash count lives in this process's memory: unlike the Slurm wrapper, the supervisor itself is not
   restarted between attempts, so it sees every crash.
 - Every attempt is logged: one JSON line per child exit in --log (attempt, exit code, what it means, what the
   supervisor does), and the same as supervisor.* events (common/events.py, so Team 08 can read them).
@@ -49,21 +73,25 @@ test labels its rows with it); a trainer must not behave differently on it. Unde
 SLURM_RESTART_COUNT; we do not set that name here, so nothing mistakes this for a Slurm requeue.
 """
 import argparse
+import glob
 import json
 import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from ckpt.store import open_store  # noqa: E402
 from common.events import emit  # noqa: E402
+from common.reasons import read_exit_notes  # noqa: E402
 
 EXIT_DONE, EXIT_RETRY, EXIT_FATAL = 0, 75, 78       # common/reasons.py, ADR 0001 §6
 MANIFEST = "MANIFEST.json"                          # ckpt/ckpt.py: written last, marks a commit COMPLETE
 CRASHLOOP_N = int(os.environ.get("CRASHLOOP_N", "3"))
 CRASHLOOP_WINDOW_S = float(os.environ.get("CRASHLOOP_WINDOW_S", "1800"))
+HANGLOOP_N = int(os.environ.get("HANGLOOP_N", "3"))
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
 # SIGUSR1 ("save soon") does not exist on Windows
 HANDLED = tuple(s for s in (signal.SIGTERM, signal.SIGINT, getattr(signal, "SIGUSR1", None)) if s is not None)
@@ -99,10 +127,42 @@ def last_complete(run_url: str) -> dict:
         return {"error": f"{type(e).__name__}: {e}"[:300]}
 
 
+def descendants(pid: int) -> list:
+    """Every process under pid (children, their children, ...), from `ps`. POSIX only; [] elsewhere."""
+    if not POSIX:
+        return []
+    out = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout
+    kids = {}
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 2:
+            kids.setdefault(int(parts[1]), []).append(int(parts[0]))
+    found, todo = [], [pid]
+    while todo:
+        for k in kids.get(todo.pop(), []):
+            if k not in found:
+                found.append(k)
+                todo.append(k)
+    return found
+
+
+def alive_pid(pid: int) -> bool:
+    """True if pid runs (a zombie, dead but not yet reaped by its parent, counts as gone)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    st = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    return bool(st) and not st.startswith("Z")
+
+
 class Supervisor:
     def __init__(self, cmd: list, run_url: str = None, log_path: str = None, max_restarts: int = 10,
                  max_stops: int = 100, crash_n: int = CRASHLOOP_N, crash_window_s: float = CRASHLOOP_WINDOW_S,
-                 backoff_s: float = 5.0, on_start=None):
+                 backoff_s: float = 5.0, on_start=None, hang_n: int = HANGLOOP_N, heartbeat_s: float = 0.0,
+                 heartbeat_file: str = None, stop_deadline_s: float = 600.0):
         self.cmd = list(cmd)
         self.run_url = run_url
         self.log_path = log_path
@@ -115,6 +175,13 @@ class Supervisor:
         self.child = None
         self.stopping = False
         self.crashes = []               # times of crashes, for the crash-loop limit
+        self.hang_n = hang_n
+        self.hangs = 0                  # hang exits in a row with latest.json at hang_step
+        self.hang_step = None
+        self.heartbeat_s = heartbeat_s  # 0: off
+        self.heartbeat_file = heartbeat_file or os.path.join(tempfile.gettempdir(), f"v5-heartbeat-{os.getpid()}")
+        self.stop_deadline_s = stop_deadline_s  # after a stop signal, SIGKILL a child still running this long (0: off)
+        self.stop_time = None
         self.rows = []
 
     def _log(self, row: dict) -> None:
@@ -130,6 +197,7 @@ class Supervisor:
     def _forward(self, signum, _frame):
         if signum in STOP_SIGNALS:
             self.stopping = True
+            self.stop_time = self.stop_time or time.time()
         # the trainer saves on SIGTERM / SIGUSR1; SIGINT (Ctrl-C) would make it crash instead of save
         send = signal.SIGTERM if signum == signal.SIGINT else signum
         emit("supervisor.signal", signal=signal.Signals(signum).name, sent=signal.Signals(send).name)
@@ -142,7 +210,13 @@ class Supervisor:
         while not self.stopping and time.time() < end:
             time.sleep(min(0.1, max(0.0, end - time.time())))
 
-    def _decide(self, rc: int, crash_restarts: int, stop_restarts: int, now: float) -> tuple:
+    def _exit_cause(self, started: float):
+        """The cause in the exit note this attempt wrote, or None. Notes keep one file name across attempts
+        (no SLURM_RESTART_COUNT here), so a note older than this attempt is an earlier attempt's and is ignored."""
+        notes = [n for n in read_exit_notes() if n.get("time", 0) >= started]
+        return notes[0].get("cause") if notes else None
+
+    def _decide(self, rc: int, crash_restarts: int, stop_restarts: int, now: float, cause: str = None) -> tuple:
         """(action, exit code if stopping, reason)."""
         if rc == EXIT_DONE:
             return "stop", EXIT_DONE, "finished"
@@ -156,13 +230,97 @@ class Supervisor:
         if rc == EXIT_RETRY:
             if stop_restarts >= self.max_stops:
                 return "stop", EXIT_FATAL, f"limit on restarts after 75 reached ({self.max_stops})"
+            if cause == "hang_watchdog":
+                return self._hang(cause)
+            self.hangs = 0
             return "restart", None, "saved and stopped"
+        if cause == "heartbeat_stale":
+            return self._hang(cause)
+        self.hangs = 0
         self.crashes = [t for t in self.crashes if now - t <= self.crash_window_s] + [now]
         if len(self.crashes) >= self.crash_n:
             return "stop", EXIT_FATAL, f"crash loop: {len(self.crashes)} crashes in {int(self.crash_window_s)} s"
         if crash_restarts >= self.max_restarts:
             return "stop", EXIT_FATAL, f"limit on restarts after a crash reached ({self.max_restarts})"
         return "restart", None, "crash: retry"
+
+    def _hang(self, cause: str) -> tuple:
+        """A hang (watchdog exit 75 or heartbeat SIGKILL): restart, unless HANGLOOP_N in a row with no new commit."""
+        ck = last_complete(self.run_url) if self.run_url else None
+        step = ck.get("step") if ck else None
+        self.hangs = self.hangs + 1 if self.hangs and step == self.hang_step else 1
+        self.hang_step = step
+        if self.hangs >= self.hang_n:
+            return "stop", EXIT_FATAL, (f"hang loop: {self.hangs} hang exits in a row with no new commit, last "
+                                        f"{cause} (latest.json at step {step})")
+        return "restart", None, f"{cause}, not saved ({self.hangs} in a row at step {step})"
+
+    def _beat_files(self) -> list:
+        """One file per rank (common/heartbeat.py), so a healthy rank's beats cannot hide a stopped one."""
+        return glob.glob(glob.escape(self.heartbeat_file) + ".rank*")
+
+    def _stale_age(self):
+        """Age of the oldest beat among ranks that have beaten and not marked "final"; None if none is armed."""
+        ages = []
+        for f in self._beat_files():
+            try:
+                with open(f) as fh:
+                    if fh.read(5) == "final":          # training finished: the final save and wait() follow
+                        continue
+                ages.append(time.time() - os.stat(f).st_mtime)
+            except FileNotFoundError:
+                pass
+        return max(ages) if ages else None
+
+    def _kill_tree(self) -> list:
+        """SIGKILL the child and every process under it; return pids still alive afterwards.
+
+        torchrun starts its workers in their own sessions (start_new_session=True), so killing the child's process
+        group misses them: they stay, stopped, with parent 1, holding GPU memory (Suresh, review of #1161). So the
+        descendants are listed BEFORE the launcher dies (after, they are no longer under it), each is killed, and
+        we wait until they are gone."""
+        pids = [self.child.pid] + descendants(self.child.pid)
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+        try:
+            self.child.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            pass
+        end = time.time() + 30
+        alive = [p for p in pids[1:] if alive_pid(p)]
+        while alive and time.time() < end:
+            time.sleep(0.1)
+            alive = [p for p in alive if alive_pid(p)]
+        return ([self.child.pid] if self.child.poll() is None else []) + alive
+
+    def _wait(self) -> tuple:
+        """(exit code, cause if we killed the child, pids that survived our SIGKILL)."""
+        if not self.heartbeat_s and not self.stop_deadline_s:
+            return self.child.wait(), None, []
+        tick = min(1.0, self.heartbeat_s / 4) if self.heartbeat_s else 1.0
+        while True:
+            try:
+                return self.child.wait(timeout=tick), None, []
+            except subprocess.TimeoutExpired:
+                pass
+            if self.stopping:
+                # a trainer stopped (SIGSTOP) after our SIGTERM would never exit: the heartbeat is not checked while
+                # it saves, so a deadline longer than the slowest save ends it (Suresh, review of #1161)
+                if self.stop_deadline_s and time.time() - self.stop_time > self.stop_deadline_s:
+                    emit("supervisor.stop_deadline", pid=self.child.pid, limit_s=self.stop_deadline_s)
+                    survivors = self._kill_tree()
+                    return self.child.poll(), "stop_deadline", survivors
+                continue
+            if not self.heartbeat_s:
+                continue
+            age = self._stale_age()
+            if age is not None and age > self.heartbeat_s:   # armed at a rank's first beat: a slow restore is no hang
+                emit("supervisor.heartbeat_stale", pid=self.child.pid, age_s=round(age, 1), limit_s=self.heartbeat_s)
+                survivors = self._kill_tree()
+                return self.child.poll(), "heartbeat_stale", survivors
 
     def run(self) -> int:
         old = {s: signal.signal(s, self._forward) for s in HANDLED}
@@ -180,16 +338,33 @@ class Supervisor:
                     return EXIT_RETRY
                 start = time.time()
                 env = dict(os.environ, V5_RESTART_COUNT=str(restarts))
+                if self.heartbeat_s:
+                    for f in self._beat_files():            # the last attempt's beats must not count for this one
+                        try:
+                            os.remove(f)
+                        except FileNotFoundError:
+                            pass
+                    env["V5_HEARTBEAT_FILE"] = self.heartbeat_file
                 # own session: only the signals we pass on reach the trainer (not a terminal's Ctrl-C twice)
                 self.child = subprocess.Popen(self.cmd, env=env, start_new_session=POSIX)
                 emit("supervisor.child_started", attempt=restarts, pid=self.child.pid)
                 if self.on_start:
                     self.on_start(self.child, restarts)
-                rc = self.child.wait()
+                rc, cause, survivors = self._wait()
                 end = time.time()
-                action, code, reason = self._decide(rc, crash_restarts, stop_restarts, end)
-                row = {"attempt": restarts, "pid": self.child.pid, "rc": rc, "meaning": meaning(rc),
+                if cause is None and rc == EXIT_RETRY:
+                    cause = self._exit_cause(start)
+                if survivors:
+                    # a process we could not kill may still hold GPUs or train next to a new attempt: a person looks
+                    action, code, reason = "stop", EXIT_FATAL, (f"{cause}: processes still alive after SIGKILL "
+                                                                f"{survivors}; not restarting next to them")
+                else:
+                    action, code, reason = self._decide(rc, crash_restarts, stop_restarts, end, cause)
+                row = {"attempt": restarts, "pid": self.child.pid, "rc": rc,
+                       "meaning": meaning(rc) if rc is not None else "still running after SIGKILL",
                        "action": action, "reason": reason, "seconds": round(end - start, 3)}
+                if cause:
+                    row["cause"] = cause
                 if action == "restart":
                     ck = last_complete(self.run_url) if self.run_url else None
                     row["pointer_step"] = ck.get("step", 0) if ck else 0
@@ -226,6 +401,14 @@ def main(argv=None) -> int:
     ap.add_argument("--run-url", default=None,
                     help="checkpoint folder of the run, only to log the restart step "
                          "(default: $V5_REMOTE_ROOT/$RUN_ID when both are set)")
+    ap.add_argument("--heartbeat-s", type=float, default=float(os.environ.get("V5_HEARTBEAT_S", "0")),
+                    help="SIGKILL the trainer when its heartbeat file is older than this (default $V5_HEARTBEAT_S "
+                         "or 0 = off); longer than evaluation + save, like WATCHDOG_S")
+    ap.add_argument("--heartbeat-file", default=None,
+                    help="prefix of the per-rank heartbeat files (default: in the temp folder, named by our pid)")
+    ap.add_argument("--stop-deadline-s", type=float, default=float(os.environ.get("V5_STOP_DEADLINE_S", "600")),
+                    help="after SIGTERM/SIGINT, SIGKILL a trainer still running this long; longer than the slowest "
+                         "save (default $V5_STOP_DEADLINE_S or 600; 0 = wait forever)")
     a = ap.parse_args(argv[:i])
     cmd = argv[i + 1:]
     if not cmd:
@@ -234,7 +417,8 @@ def main(argv=None) -> int:
     if run_url is None and os.environ.get("V5_REMOTE_ROOT") and os.environ.get("RUN_ID"):
         run_url = os.environ["V5_REMOTE_ROOT"].rstrip("/") + "/" + os.environ["RUN_ID"]
     return Supervisor(cmd, run_url=run_url, log_path=a.log, max_restarts=a.max_restarts,
-                      max_stops=a.max_stops, backoff_s=a.backoff).run()
+                      max_stops=a.max_stops, backoff_s=a.backoff, heartbeat_s=a.heartbeat_s,
+                      heartbeat_file=a.heartbeat_file, stop_deadline_s=a.stop_deadline_s).run()
 
 
 if __name__ == "__main__":

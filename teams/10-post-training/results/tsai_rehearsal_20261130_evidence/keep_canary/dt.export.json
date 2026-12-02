@@ -1,0 +1,12 @@
+{
+ "byte_identical_to_bench": {
+  "dt_keep_masks.bin": true,
+  "dt_keep_masks.bin.json": true,
+  "model.safetensors": true
+ },
+ "files": {
+  "dt_keep_masks.bin": "b3d70bfcb599484ba611a324f5e1e20acbcd12d43a13568a79efb2e8e72e09b5",
+  "dt_keep_masks.bin.json": "716146fb55a5e1975bdb6d2c36e7c9a2ce0738c1067ed43ba51fd3e225262bab",
+  "model.safetensors": "fd61b90e1e0e95b5d40f1f5c623dfd05bb70600d346d2b97c2162386dcc21318"
+ }
+}

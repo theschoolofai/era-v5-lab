@@ -1,0 +1,58 @@
+[
+  {
+    "name": "aten::scaled_dot_product_attention",
+    "cat": "cpu_op",
+    "ph": "X",
+    "ts": 5267385935810.531,
+    "dur": 848.145
+  },
+  {
+    "name": "aten::_scaled_dot_product_attention_math",
+    "cat": "cpu_op",
+    "ph": "X",
+    "ts": 5267385935822.511,
+    "dur": 835.2
+  },
+  {
+    "name": "aten::scaled_dot_product_attention",
+    "cat": "cpu_op",
+    "ph": "X",
+    "ts": 5267385942310.273,
+    "dur": 787.564
+  },
+  {
+    "name": "aten::_scaled_dot_product_attention_math",
+    "cat": "cpu_op",
+    "ph": "X",
+    "ts": 5267385942320.268,
+    "dur": 776.7
+  },
+  {
+    "name": "aten::scaled_dot_product_attention",
+    "cat": "cpu_op",
+    "ph": "X",
+    "ts": 5267385948724.795,
+    "dur": 791.983
+  },
+  {
+    "name": "aten::_scaled_dot_product_attention_math",
+    "cat": "cpu_op",
+    "ph": "X",
+    "ts": 5267385948733.459,
+    "dur": 782.489
+  },
+  {
+    "name": "aten::scaled_dot_product_attention",
+    "cat": "cpu_op",
+    "ph": "X",
+    "ts": 5267385954798.326,
+    "dur": 796.084
+  },
+  {
+    "name": "aten::_scaled_dot_product_attention_math",
+    "cat": "cpu_op",
+    "ph": "X",
+    "ts": 5267385954807.567,
+    "dur": 785.992
+  }
+]

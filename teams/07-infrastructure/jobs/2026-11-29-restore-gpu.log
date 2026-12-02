@@ -1,0 +1,9 @@
+# CPU rehearsal of jobs/2026-11-29-restore-gpu.md: the same command with --device cpu (2 gloo processes).
+# 2026-11-29T13:10:21Z, Linux x86_64, Python 3.13.18, torch 2.15.0+cpu, numpy 2.5.3, PR #1002 head 1d064fd6 (restore_test.py job mode comes with #1002)
+$ CUDA_VISIBLE_DEVICES="" python jobs/restore_test/restore_test.py --run-id g7-restore-gpu-20261129-01 --device cpu --nproc 2 --optim muon --max-time-min 30
+PASS restore_test nproc=2->2 muon cpu: steps 101-200: loss_ntp and loss_mtp bit-equal, data ids equal
+exit 0
+$ python queue/queue_rules.py check-out ./out --run-id g7-restore-gpu-20261129-01
+PASS: ./out follows queue rules v1.
+$ result.json
+{"status": "pass", "exit_code": 0, "elapsed_s": 29.1} {"pass": true, "first_diff": null, "nproc": 2, "resume_nproc": 2, "optim": "muon", "loader": "stream", "steps": 200, "save_at": 100, "stop_at": 150, "reshard_loss_gaps": null, "torch": "2.15.0+cpu"}

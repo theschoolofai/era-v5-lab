@@ -1,0 +1,142 @@
+{
+  "name": "IndicGenBench XorQA-IN",
+  "tags": [
+    "indic",
+    "knowledge"
+  ],
+  "licence": "MIT (per-task LICENSE-MIT in the repository)",
+  "note": "Google Research indic-gen-bench @ c96a10d90ed9, the commit benchmarks_v1.md pins. XorQA-IN test split, 11 languages: the 10 pack languages plus Assamese. Rows come from the examples list; the igb_examples reader yields one row per example. Fingerprints context and question. Flores-IN is NOT added here because flores200 is already active and its devtest is the same 1,012 sentences x 10 languages.",
+  "source": "url",
+  "files": [
+    {
+      "format": "igb_examples",
+      "path": "xorqa_in/xorqa_bn_test.json",
+      "url": "https://raw.githubusercontent.com/google-research-datasets/indic-gen-bench/c96a10d90ed9b38cc2108cac6f515a1b8bfdc230/xorqa_in/xorqa_bn_test.json",
+      "sha256": "6d157c1721fb0f14c9866b5803f3e1913639b873976eb6c9f243a9f76af2d738"
+    },
+    {
+      "format": "igb_examples",
+      "path": "xorqa_in/xorqa_gu_test.json",
+      "url": "https://raw.githubusercontent.com/google-research-datasets/indic-gen-bench/c96a10d90ed9b38cc2108cac6f515a1b8bfdc230/xorqa_in/xorqa_gu_test.json",
+      "sha256": "522ceba7e151c769813b500e1d18e0b80d53952295e2567aa863d6cae0ecaccc"
+    },
+    {
+      "format": "igb_examples",
+      "path": "xorqa_in/xorqa_hi_test.json",
+      "url": "https://raw.githubusercontent.com/google-research-datasets/indic-gen-bench/c96a10d90ed9b38cc2108cac6f515a1b8bfdc230/xorqa_in/xorqa_hi_test.json",
+      "sha256": "d3043431d3ca67a527c5abd51c235f93ce9e3bc134b609d8d23228b933edc4fc"
+    },
+    {
+      "format": "igb_examples",
+      "path": "xorqa_in/xorqa_kn_test.json",
+      "url": "https://raw.githubusercontent.com/google-research-datasets/indic-gen-bench/c96a10d90ed9b38cc2108cac6f515a1b8bfdc230/xorqa_in/xorqa_kn_test.json",
+      "sha256": "994d64d7432fa1f0b8a3920c07648bc06267a3dc5dc41e55c530adbe2bddc537"
+    },
+    {
+      "format": "igb_examples",
+      "path": "xorqa_in/xorqa_ml_test.json",
+      "url": "https://raw.githubusercontent.com/google-research-datasets/indic-gen-bench/c96a10d90ed9b38cc2108cac6f515a1b8bfdc230/xorqa_in/xorqa_ml_test.json",
+      "sha256": "eb43d5cc6535e4c444dc10aba8988a276e3ac46d4d51153b3c3c171f5dd303e9"
+    },
+    {
+      "format": "igb_examples",
+      "path": "xorqa_in/xorqa_mr_test.json",
+      "url": "https://raw.githubusercontent.com/google-research-datasets/indic-gen-bench/c96a10d90ed9b38cc2108cac6f515a1b8bfdc230/xorqa_in/xorqa_mr_test.json",
+      "sha256": "af080266d46f7e1311641c7fcedace008c26ed6630923ae7cd854ce59d739478"
+    },
+    {
+      "format": "igb_examples",
+      "path": "xorqa_in/xorqa_or_test.json",
+      "url": "https://raw.githubusercontent.com/google-research-datasets/indic-gen-bench/c96a10d90ed9b38cc2108cac6f515a1b8bfdc230/xorqa_in/xorqa_or_test.json",
+      "sha256": "55a9bb950f8f54b41f1fda087e4551388ab88e1cc2c164c21c6145648ead8a9d"
+    },
+    {
+      "format": "igb_examples",
+      "path": "xorqa_in/xorqa_pa_test.json",
+      "url": "https://raw.githubusercontent.com/google-research-datasets/indic-gen-bench/c96a10d90ed9b38cc2108cac6f515a1b8bfdc230/xorqa_in/xorqa_pa_test.json",
+      "sha256": "9c10185ff8aa2b4a26a62894a261cae0eb5124a9b0bcad95914e7ab6fd755a48"
+    },
+    {
+      "format": "igb_examples",
+      "path": "xorqa_in/xorqa_ta_test.json",
+      "url": "https://raw.githubusercontent.com/google-research-datasets/indic-gen-bench/c96a10d90ed9b38cc2108cac6f515a1b8bfdc230/xorqa_in/xorqa_ta_test.json",
+      "sha256": "81e1bfbb4822e75bc6c7b293e814c9413a2c1bf426a532466a05107566f566af"
+    },
+    {
+      "format": "igb_examples",
+      "path": "xorqa_in/xorqa_te_test.json",
+      "url": "https://raw.githubusercontent.com/google-research-datasets/indic-gen-bench/c96a10d90ed9b38cc2108cac6f515a1b8bfdc230/xorqa_in/xorqa_te_test.json",
+      "sha256": "0b94126700389f024f9b886d3250a22ca8ea1db72d487801a5342ed3226dfb81"
+    },
+    {
+      "format": "igb_examples",
+      "path": "xorqa_in/xorqa_sa_test.json",
+      "url": "https://raw.githubusercontent.com/google-research-datasets/indic-gen-bench/c96a10d90ed9b38cc2108cac6f515a1b8bfdc230/xorqa_in/xorqa_sa_test.json",
+      "sha256": "06be93926535193f406310112bf6e403974c44cc9b68a663267e069d56216d8f"
+    }
+  ],
+  "split": "test",
+  "texts": [
+    "{context}",
+    "{question}"
+  ],
+  "id": "indicgenbench_xorqa",
+  "normalize_id": "g9-v2",
+  "n": {
+    "prose": 13,
+    "code": 20
+  },
+  "gram_filters": [
+    "numeric_only",
+    "single_chars"
+  ],
+  "boilerplate": {
+    "0BSD.txt": "e3f18c71e10d673590eb9856c1d79dd3b4b0d65404efb5e8584dbede7edd608b",
+    "AGPL-3.0-only.txt": "d8a6cc31abc16b6748c7a21f21611f5a1ec33f67d22ca23d7da1c19b95496bee",
+    "Apache-2.0.txt": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+    "BSD-2-Clause.txt": "f32fb3b417a194167cfad068223fc975ba96c5960513a10f66a3c28720aec1df",
+    "BSD-3-Clause.txt": "5a93d5831e1297ab10fe643e1a631e83be392896da14ee2951285a79012df69d",
+    "BSL-1.0.txt": "84c6ef3ea9e3254a54d0acf5d3e0c61ae011b8fef7dd6940591cf060e6380a8f",
+    "CC0-1.0.txt": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
+    "EPL-2.0.txt": "61616a4066701bc7888ad910de1633dbc55eb4d4d30d930feef55afb9492e33c",
+    "GPL-2.0-only.txt": "aaf135472f81c5b4a0dca9367e5bb5e9750032b5bebe5442b36e4c0a47430df3",
+    "GPL-3.0-only.txt": "fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0",
+    "ISC.txt": "f2ec607f67bb0dd3053b49835b02110d5cd0f8eb6da3aac4dc0b142a6b299be9",
+    "LGPL-2.1-only.txt": "5749785c8bdefafcb5d798270ed0a967036fe2ca63dcedade1627565dfef81d2",
+    "LGPL-3.0-only.txt": "996af0513df21f7496288951c41428a03c174e9e4a9d63665c57d670f845ccb1",
+    "MIT.txt": "b85dcd3e453d05982552c52b5fc9e0bdd6d23c6f8e844b984a88af32570b0cc0",
+    "MPL-2.0.txt": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+    "Unlicense.txt": "0bdebfeda07d45dada625ae1317c6f833186e798b171d0db640bcf32e92a8240",
+    "Zlib.txt": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+    "lorem-ipsum.txt": "56293a80e0394d252e995f2debccea8223e4b5b2b150bee212729b3b39ac4d46"
+  },
+  "short_min": 8,
+  "short_texts": 1768,
+  "short_templates_dropped": 9,
+  "items": 5907,
+  "items_without_ngram": 37,
+  "item_grams": 519991,
+  "canaries": 0,
+  "shards": {
+    "8": [
+      "n8-000.tsv"
+    ],
+    "9": [
+      "n9-000.tsv"
+    ],
+    "10": [
+      "n10-000.tsv"
+    ],
+    "11": [
+      "n11-000.tsv"
+    ],
+    "12": [
+      "n12-000.tsv"
+    ],
+    "13": [
+      "n13-000.tsv",
+      "n13-001.tsv",
+      "n13-002.tsv"
+    ]
+  }
+}

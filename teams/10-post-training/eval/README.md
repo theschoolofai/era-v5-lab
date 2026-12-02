@@ -75,3 +75,24 @@ Not checked: no model has been run on the 30 slots; the exact-match API checker 
 1. **API-Bank (20 `tool_agentic` slots):** accepted for the v2 dev suite (`eval-only`, separate from Team 9's final benchmarks). Tool-schema and seed overlap with `Nemotron-SFT-Agentic-v2` is formally measured in [results/api_bank_nemotron_overlap.md](results/api_bank_nemotron_overlap.md): strict hard-decontamination policy strips matching seed dialogues from the SFT training mix, keeping all 20 eval slots pristine.
 2. **QASC (10 `general` slots):** accepted as closed-form automated dev slots to be read alongside the other categories (never standalone, given the 0–5/10 constant-letter baseline above); a blinded human rubric for free-form prompts remains optional for Week 4.
 3. **Licence rows:** `eval-general-qasc` (CC-BY-4.0) and `eval-tool-api-bank` (Apache-2.0) signed off in `licences/licence_table.md` as `allowed (G10 lead sign-off, 20 Nov 2026; eval-only, not training data)`. `effort_manifest.json` (v1) remains frozen and unchanged for Gate 3 comparisons; `effort_manifest_v2_proposed.json` is ready for Week 4 runs.
+
+## Fresh-base redraw floor (`rediscovery.py`)
+
+A problem that scored 0/k in the base screen and passes after RL is not by itself evidence that training unlocked it: a
+second base draw on the same problems also recovers some of them. `rediscovery.py` compares, on the same problems, a
+fresh base redraw against the trained redraw (both independent of the screen) and reports solved-at-least-once counts,
+the paired cells, a paired problem-level bootstrap interval (10,000 resamples, seed 2711), a verdict
+(`trained_more`, `base_more`, `inconclusive`), the naive "newly solved" rate, and passes per draw. Input is counts only.
+
+```bash
+python teams/10-post-training/eval/rediscovery.py COUNTS.json
+python -m pytest teams/10-post-training/eval/test_rediscovery.py -q -p no:cacheprovider
+python teams/10-post-training/eval/bench_rediscovery.py
+```
+
+On the 15 Nov code-RL run (`results/code_rl_e1_20261115.md`, Qwen2.5-Coder-7B-Instruct, one training seed, k = 8), the
+68 held-out problems that went 0/8 in the screen: fresh base redraw 5/68, trained 8/68, difference +4.412 points,
+interval −4.412 to +13.235, verdict `inconclusive`. Passes rose 7/544 -> 20/544 on that cohort and 111/768 -> 200/768
+on all 96. So the run made correct completions more likely; it did not show new problems being solved. The per-problem
+count file stays outside Git (SHA-256 `b58c3f604797c2470178a066b688581eda3c5f0e3d9689743d617811d16296ed`);
+`test_rediscovery.py` rebuilds a fixture with the same cells and checks the published aggregate.

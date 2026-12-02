@@ -26,6 +26,12 @@ MONO = "'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace"
 W = 880
 
 
+def speed_label(changes: list[float]) -> str:
+    """The speed change against bf16 in each run file, in run order ('+19% / +18%'); one value if they round alike."""
+    vals = [f"{round(100 * c):+d}%".replace('-', '−') for c in changes]
+    return vals[0] if len(set(vals)) == 1 else ' / '.join(vals)
+
+
 def vllm_bits(key_bits: int, value_bits: int, head_dim: int) -> float:
     """Bits per element on a compressed layer in vLLM 0.33.0: per head and token, keys take ceil(d*b/8) bytes plus an
     fp16 norm, values the same plus an fp16 scale and zero point."""
@@ -112,9 +118,9 @@ def hero(theme, static, v):
     t2 = tokens_vs_bf16(vllm_bits(4, 4, 64), 8)
     tiles = [
         ('FP8 · THE SAFE FIRST STEP', f"{fp8['kv_ratio']:.2f}×", 'KV tokens against bf16',
-         f"ΔNLL ≈ 0 · {fp8['speed_change']:+.0%} tok/s", p['sage']),
+         f"ΔNLL ≈ 0 · {fp8['speed_label']} tok/s", p['sage']),
         ('TURBOQUANT 4BIT_NC · SARVAM-1', f"{tq['kv_ratio']:.2f}×", 'not the 3.8× of its docstring',
-         f"ΔNLL {tq['drift']['dnll_mean']:+.3f} · {tq['speed_change']:+.0%} tok/s".replace('-', '−'), p['navy']),
+         f"ΔNLL {tq['drift']['dnll_mean']:+.3f}".replace('-', '−') + f" · {tq['speed_label']} tok/s", p['navy']),
         ('TURBOQUANT 4BIT_NC · OUR T2', f'{t2:.2f}×', 'below fp8’s 2.00× (computed)',
          '4 of 8 layers stay bf16', p['clay']),
     ]
@@ -165,14 +171,16 @@ def tradeoff(theme, static, v):
         a = '' if static else f' class="f" style="animation-delay:{.4 + .22 * i:.2f}s"'
         lx, anchor = (x - 14, 'end') if k in ('turboquant_k3v4_nc', 'turboquant_3bit_nc') else (x + 14, 'start')
         ly = y + (4 if k != 'fp8' else -10)
+        nums = f'{e["kv_ratio"]:.2f}× · {dr["dnll_mean"]:+.4f}'.replace('+-', '−').replace(' -', ' −')
         s.add(f'<g{a}><line x1="{x:.1f}" y1="{y - se:.1f}" x2="{x:.1f}" y2="{y + se:.1f}" stroke="{col}" stroke-width="1.4"/>'
               f'<circle cx="{x:.1f}" cy="{y:.1f}" r="6.5" fill="{col}"/>'
               f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="{anchor}" class="lab2">{name}</text>'
               f'<text x="{lx:.1f}" y="{ly + 16:.1f}" text-anchor="{anchor}" class="n" fill="{p["muted"]}">'
-              f'{e["kv_ratio"]:.2f}× · {dr["dnll_mean"]:+.4f} · {e["speed_change"]:+.0%} tok/s</text></g>'.replace('+-', '−').replace(' -', ' −'))
+              f'{nums} · {e["speed_label"]}</text></g>')
     note = '' if static else ' class="s" style="animation-delay:1.5s"'
     s.add(f'<g{note}><text x="{X0 + 18}" y="{Y1 + 14}" class="lab">fp8: no measurable drift, and the fastest</text>'
-          f'<text x="{X0 + 18}" y="{Y1 + 30}" class="lab">TurboQuant: more tokens, steadily more drift</text></g>')
+          f'<text x="{X0 + 18}" y="{Y1 + 30}" class="lab">TurboQuant: more tokens, steadily more drift</text>'
+          f'<text x="{X0 + 18}" y="{Y1 + 46}" class="lab">labels: KV tokens · ΔNLL · speed vs bf16 (26 Nov / 30 Nov)</text></g>')
     return s.render('Capacity against drift in vLLM 0.33.0 on sarvam-1')
 
 
@@ -330,6 +338,9 @@ def main():
     ap.add_argument('--out', type=Path, default=HERE)
     a = ap.parse_args()
     v = json.loads((RES / 'vllm_summary.json').read_text())
+    runs = [v] + [json.loads(f.read_text()) for f in sorted(RES.glob('vllm_speed_repeats*.json'))]
+    for k, e in v['dtypes'].items():  # speed varies between runs: one value per run file (26 Nov run, 30 Nov median)
+        e['speed_label'] = speed_label([r['dtypes'][k]['speed_change'] for r in runs if k in r['dtypes']])
     a.out.mkdir(parents=True, exist_ok=True)
     for name, fn in FIGS.items():
         for theme in PAL:

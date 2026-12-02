@@ -1,0 +1,44 @@
+{
+ "_comment": "D3 sample proof: the 1% slice of sample v0 (out/sec4/sample_1pct, seed 20261128) through the whole pipeline, with the frozen inputs of a corpus-v1-shaped shard stage: p1536, split all, validation fraction 1.0 and seed 20261101 (approved_inputs split_policy), the job's pack table with licences. dataset_version is 'sample', since this is not corpus-v1.",
+ "run_id": "d3-freeze-proof",
+ "out": "out/pipeline",
+ "intermediates": "keep",
+ "stages": {
+  "clean": {
+   "mode": "run",
+   "settings": "teams/01-data-a/pipeline/clean.json",
+   "workers": 4,
+   "input": "out/sec4/sample_1pct",
+   "manifest_sha256": "3701eeb5e45f5297bb9685d176139b10157f215a1977b7ad27adf98b4d166b0d",
+   "expected_parts": {
+    "train": 48,
+    "heldout": 38
+   }
+  },
+  "overlap": {
+   "mode": "run",
+   "script": "teams/01-data-a/dedup/minhash_overlap.py",
+   "settings": "out/d3_draft/proof/minhash_overlap_4w.json"
+  },
+  "dedup": {
+   "mode": "run",
+   "settings": "teams/01-data-a/dedup/dedup.json"
+  },
+  "f2": {
+   "pool": true,
+   "workers": 2
+  },
+  "ledger": {
+   "raw": "out/sec4/sample_1pct"
+  },
+  "shards": {
+   "tokenizer": "teams/03-tokenizer/release/tokenizer.json",
+   "dataset_version": "sample",
+   "split": "all",
+   "validation_fraction": 1.0,
+   "validation_seed": 20261101,
+   "pack_table": "out/d3_draft/proof/pack_metadata.json"
+  },
+  "reconcile": {}
+ }
+}

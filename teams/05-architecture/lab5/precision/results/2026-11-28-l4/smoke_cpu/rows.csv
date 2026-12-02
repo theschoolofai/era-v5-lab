@@ -1,0 +1,15 @@
+M,arm,baseline,compiled,d,design,experts_in_step,family,grad_uncovered,h,kernel_ms,median_ms,n_timed,nonfinite,p10_ms,p90_ms,peak_mib,reason,rel_err_Y,rel_err_dW_gate,rel_err_dX,speedup,status,tflops
+64,fp8_tensorwise,,,128,smoke,1,single,,128,,,,,,,,no CUDA device,,,,,skipped,
+64,fp8_rowwise,,,128,smoke,1,single,,128,,,,,,,,no CUDA device,,,,,skipped,
+64,fp8_rowwise_gw_hp,,,128,smoke,1,single,,128,,,,,,,,no CUDA device,,,,,skipped,
+64,fp8_blockwise,,,128,smoke,1,single,,128,,,,,,,,no CUDA device,,,,,skipped,
+64,bf16,bf16,False,128,smoke,1,single,,128,,1.1353319999898304,3,0,1.1083819999839761,1.3413770000170189,nan,,0.005280890967696905,0.005502232816070318,0.0056439354084432125,1.0,ok,0.01662453625914628
+64,grouped_bf16,,,128,smoke,2,grouped,,128,,,,,,,,no CUDA device,,,,,skipped,
+64,grouped_fp8,,,128,smoke,2,grouped,,128,,,,,,,,no CUDA device,,,,,skipped,
+256,fp8_tensorwise,,,128,smoke,1,single,,128,,,,,,,,no CUDA device,,,,,skipped,
+256,fp8_rowwise,,,128,smoke,1,single,,128,,,,,,,,no CUDA device,,,,,skipped,
+256,fp8_rowwise_gw_hp,,,128,smoke,1,single,,128,,,,,,,,no CUDA device,,,,,skipped,
+256,fp8_blockwise,,,128,smoke,1,single,,128,,,,,,,,no CUDA device,,,,,skipped,
+256,bf16,bf16,False,128,smoke,1,single,,128,,1.6734689999964303,3,0,1.6180849999898328,1.6878809999809619,nan,,0.0053739165887236595,0.005478185135871172,0.005718629341572523,1.0,ok,0.045114353477812286
+256,grouped_bf16,,,128,smoke,2,grouped,,128,,,,,,,,no CUDA device,,,,,skipped,
+256,grouped_fp8,,,128,smoke,2,grouped,,128,,,,,,,,no CUDA device,,,,,skipped,

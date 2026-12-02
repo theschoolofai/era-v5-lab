@@ -1,6 +1,6 @@
 # ERA V5 Lab: run report outline
 
-**Date:** 3 Nov 2026
+**Date:** 28 Nov 2026
 **Owner of this outline:** Release
 
 The run report is the long public document that explains how the lab built and trained the model.
@@ -68,12 +68,13 @@ of the report. The owner team of the section adds its claims. Release checks eac
 |---|---|---|---|
 | The lab froze the tokenizer p1536 for training. | Tokenizer | `updates/gate3.md`, [#504](https://github.com/theschoolofai/era-v5-lab/pull/504) | Approved at Gate 3 |
 | Indian-language text in its own script is 8% of every training batch. | Training Data: Indian-language and Code-adjacent Text | `updates/gate3.md`, [#400](https://github.com/theschoolofai/era-v5-lab/pull/400), [#522](https://github.com/theschoolofai/era-v5-lab/pull/522) | Approved at Gate 3 |
-| The model is a mixture of experts, with 16 routed experts and 1 shared expert, and each token goes to two of them. | Model Design | `updates/gate2.md`, `updates/gate3.md`, [#447](https://github.com/theschoolofai/era-v5-lab/pull/447) | Approved at Gate 3 |
-| A test with more routed experts did worse. | Model Design | [#659](https://github.com/theschoolofai/era-v5-lab/pull/659), [#668](https://github.com/theschoolofai/era-v5-lab/pull/668) | Approved at Gate 3 |
-| The model uses the KE2 output head in place of the dense untied head. | KE2 | `teams/04-ke2/gate3.md`, [#694](https://github.com/theschoolofai/era-v5-lab/pull/694), [#702](https://github.com/theschoolofai/era-v5-lab/pull/702) | Approved at Gate 3 |
+| [text: waiting for TSAI, a claim on the model design] | Model Design | `updates/gate2.md`, `updates/gate3.md`, [#447](https://github.com/theschoolofai/era-v5-lab/pull/447) | Approved at Gate 3 |
+| [text: waiting for TSAI, an experiment on the model design] | Model Design | [#659](https://github.com/theschoolofai/era-v5-lab/pull/659), [#668](https://github.com/theschoolofai/era-v5-lab/pull/668), `teams/05-architecture/experiments/rotation_rahulni.md` | The decision is approved at Gate 3. Architecture's words ([comment on #921](https://github.com/theschoolofai/era-v5-lab/pull/921#issuecomment-7243715823)) wait until TSAI publishes the model design |
+| [text: waiting for TSAI, a claim on the model design] | KE2 | `teams/04-ke2/gate3.md`, [#694](https://github.com/theschoolofai/era-v5-lab/pull/694), [#702](https://github.com/theschoolofai/era-v5-lab/pull/702) | Approved at Gate 3 |
 | The first dry run finished, and a restore from its checkpoint matched bit for bit. | Training Infrastructure | `updates/gate3.md`, [#620](https://github.com/theschoolofai/era-v5-lab/pull/620), [#573](https://github.com/theschoolofai/era-v5-lab/pull/573), [#633](https://github.com/theschoolofai/era-v5-lab/pull/633) | Approved at Gate 3 |
-| Every file of training text is checked against the benchmark questions before training reads it. | Evaluation | `model_card/model_card_v0.md`, [#784](https://github.com/theschoolofai/era-v5-lab/pull/784) | Approved in the model card |
-| The second dry run finished all its planned steps with the KE2 output head. | The Training Run | `updates/gate4.md` ([#705](https://github.com/theschoolofai/era-v5-lab/pull/705)), [#869](https://github.com/theschoolofai/era-v5-lab/pull/869) | Waiting for TSAI approval of the Gate 4 update |
+| Every file of training text for the main run is checked against the benchmark questions before training reads it. | Evaluation | `model_card/model_card_v0.md`, [#784](https://github.com/theschoolofai/era-v5-lab/pull/784) | Approved in the model card |
+| The one English web shard of the second dry run was not checked against the benchmark questions. The check in #641 covered the 41 shards of sample v0, not this shard. | Evaluation | [#641](https://github.com/theschoolofai/era-v5-lab/pull/641); [comment on #921](https://github.com/theschoolofai/era-v5-lab/pull/921#issuecomment-7243631618) | From the Evaluation lead. It changes only if TSAI shows a check |
+| The second dry run finished all its planned steps. | The Training Run | `updates/gate4.md` ([#705](https://github.com/theschoolofai/era-v5-lab/pull/705)), [#869](https://github.com/theschoolofai/era-v5-lab/pull/869) | Approved: TSAI merged the Gate 4 update on 28 Nov 2026 |
 
 ## A second, shorter paper
 
@@ -86,10 +87,13 @@ paper, with an owner and a date for each section, once TSAI names the result.
 - 28 Nov 2026: Capstone Lab 5 asks for a section per team, an owner and a date for each section, and a claim table.
   Training Data is now two sections, one for Data A and one for Data B. Growth and Evaluation are new sections, for
   Architecture and Evaluation. Their leads confirm the new scopes. Each section has a proposed date for its first draft.
+- 29 Nov 2026: the claims on the model design wait until TSAI publishes it. A rule for every section now says so
+  ([TSAI review on #1023](https://github.com/theschoolofai/era-v5-lab/pull/1023#pullrequestreview-6103258935)).
 
 ## Rules for every section
 
 - Write only about work that is done. Do not promise dates, sizes or results.
 - Write `[number: waiting for TSAI]` in place of any number that TSAI has not approved.
+- State no model design detail before TSAI publishes it. Write `[text: waiting for TSAI]` in its place ([TSAI review on #1023](https://github.com/theschoolofai/era-v5-lab/pull/1023#pullrequestreview-6103258935)).
 - Name teams only. Do not name any person. Contributors and Acknowledgments lists the teams.
 - Follow `teams/11-release/style/style_guide.md`.

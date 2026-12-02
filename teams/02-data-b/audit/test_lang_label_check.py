@@ -189,13 +189,18 @@ class FlagTest(unittest.TestCase):
 
 class ConfigTest(unittest.TestCase):
     def test_every_pack_language_has_a_script_and_markers(self):
+        """Markers are needed where the script is shared with another language of the check (Lab 5: gu, kn, ml, or,
+        ta and te have no such neighbour yet, so no markers are required for them)."""
         for pack, lang in CFG["packs"].items():
-            self.assertIn(CFG["lang_script"][lang], lang_id.SCRIPT_RANGES, pack)
-            self.assertIn(lang, CFG["markers"], pack)
+            script = CFG["lang_script"][lang]
+            self.assertIn(script, lang_id.SCRIPT_RANGES, pack)
+            if sum(sc == script for sc in CFG["lang_script"].values()) > 1:
+                self.assertIn(lang, CFG["markers"], pack)
 
     def test_mapped_labels_are_known_languages(self):
-        for lab, lang in CFG["lid_label_to_lang"].items():
-            self.assertIn(lang, CFG["lang_script"], lab)
+        for key in ("lid_label_to_lang", "lid2_label_to_lang"):
+            for lab, lang in CFG[key].items():
+                self.assertIn(lang, CFG["lang_script"], f"{key}: {lab}")
 
 
 class SanskritWordsFileTest(unittest.TestCase):
@@ -219,9 +224,27 @@ class SanskritWordsFileTest(unittest.TestCase):
         self.assertEqual([r["form"] for r in rows], [unicodedata.normalize("NFC", f) for f, _, _ in smb.build()])
         for r in rows:
             self.assertEqual(r["decision"], smb.decide(r["form"], int(r["docs_hi_mr"])), r["form"])
-        kept = [r["form"] for r in rows if r["decision"] == "kept"]
+        kept = [r["form"] for r in rows if r["decision"].startswith("kept")]
         lines = (Path(lang_id.HERE) / "sa_marker_words.txt").read_text(encoding="utf-8").splitlines()
         self.assertEqual([w for w in lines if not w.startswith("#")], kept)
+
+    def test_sandhi_variants_by_rule(self):
+        import sa_paradigms  # noqa: PLC0415
+        forms = {f for f, _, _ in sa_paradigms.build()}
+        for pausa, sandhi in (("ततः", "ततो"), ("कः", "को"), ("तत्", "तद्"), ("आसीत्", "आसीद्"), ("सः", "स")):
+            self.assertIn(pausa, forms)
+            self.assertIn(sandhi, forms)
+        self.assertNotIn("ताो", forms)  # -āḥ (ताः) has no -o form
+        for pausa, sandhi, wrong in (("पुनः", "पुनर्", "पुनो"), ("अन्तः", "अन्तर्", "अन्तो")):  # r-stems (#855)
+            self.assertIn(sandhi, forms)
+            self.assertNotIn(wrong, forms)
+
+    def test_hand_kept_forms_are_in_the_words(self):
+        import sa_marker_build as smb  # noqa: PLC0415
+        words = set(CFG["markers"]["sa"]["words"])
+        for form in smb.KEEP:
+            self.assertIn(form, words)
+            self.assertTrue(smb.decide(form, 99).startswith("kept"))
 
     def test_grammar_words_give_verse_a_sanskrit_vote(self):
         verse = "तदा सः राजा उवाच। मया दृष्ट्वा गत्वा आसीत्।"  # prose markers: only सः

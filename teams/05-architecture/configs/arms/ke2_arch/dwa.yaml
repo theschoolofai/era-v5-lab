@@ -1,0 +1,7 @@
+# Attention across earlier layers' outputs: every block (and the final norm) reads a learned mix of the embedding
+# output and all earlier blocks' outputs (DenseFormer-style depth-weighted averaging). 28 parameters at L = 6.
+inherit: base.yaml
+intended:
+  arm: ke2-arch-dwa
+model:
+  cross_layer: dwa
