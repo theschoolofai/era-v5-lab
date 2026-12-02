@@ -13431,9 +13431,10 @@ _F1_CADJ_SAFE = re.compile(r"(?i)(^|\.)(test\.com|domain\.com|email\.com|noreply
 _F1_CADJ_ROLE = re.compile(r"(?i)^mail$")
 # Latin presentation ligatures are valid detection characters after #948 deferred the
 # earlier fold. Fold only matched mailbox keys for exemptions; never rewrite source text.
+# A top-level domain may be one ligature (name@helsinki.<U+FB01>): each ligature stands for two or three letters.
 _F1_EMAIL_LIGATURES = str.maketrans(dict(zip("\ufb00\ufb01\ufb02\ufb03\ufb04\ufb05\ufb06",
                                                ("ff", "fi", "fl", "ffi", "ffl", "st", "st"))))
-_F1_EMAIL = re.compile(r"(?<![\w.+%-])([A-Za-z0-9._%+\ufb00-\ufb06-]+)@([A-Za-z0-9\ufb00-\ufb06-]+(?:\.[A-Za-z0-9\ufb00-\ufb06-]+)*\.[A-Za-z\ufb00-\ufb06]{2,})(?![\w-])")
+_F1_EMAIL = re.compile(r"(?<![\w.+%-])([A-Za-z0-9._%+\ufb00-\ufb06-]+)@([A-Za-z0-9\ufb00-\ufb06-]+(?:\.[A-Za-z0-9\ufb00-\ufb06-]+)*\.(?:[A-Za-z\ufb00-\ufb06]{2,}|[\ufb00-\ufb06]))(?![\w-])")
 _F1_ROLE = re.compile(r"(?i)^(info|contact|contacts|support|help|helpdesk|admin|administrator|sales|office|press|media|hello|enquiries|inquiries|"
                       r"webmaster|postmaster|noreply|no-reply|donotreply|service|services|customerservice|billing|careers|jobs|hr|legal|security|abuse|team|git|root)$")
 _F1_SAFE_DOMAIN = re.compile(r"(?i)(^|\.)(example\.(com|org|net)|localhost|test|invalid|users\.noreply\.github\.com)$|(^|\.)(gov|mil)(\.[a-z]{2})?$")
@@ -13529,7 +13530,7 @@ _F1P_PLACEHOLDER = re.compile(r"<(?:PHONE|EMAIL|ADDRESS)>")
 # Keep the original context matcher for Indic phone/organisation decisions. The
 # email-only extension must not make an adjacent phone become exempt.
 _F1P_EMAIL_CONTEXT = re.compile(r"(?<![\w.+-])([A-Za-z0-9][A-Za-z0-9._%+-]*)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})(?![\w-])")
-_F1P_EMAIL = re.compile(r"(?<![\w.+-])([A-Za-z0-9\ufb00-\ufb06][A-Za-z0-9._%+\ufb00-\ufb06-]*)@([A-Za-z0-9\ufb00-\ufb06-]+(?:\.[A-Za-z0-9\ufb00-\ufb06-]+)*\.[A-Za-z\ufb00-\ufb06]{2,})(?![\w-])")
+_F1P_EMAIL = re.compile(r"(?<![\w.+-])([A-Za-z0-9\ufb00-\ufb06][A-Za-z0-9._%+\ufb00-\ufb06-]*)@([A-Za-z0-9\ufb00-\ufb06-]+(?:\.[A-Za-z0-9\ufb00-\ufb06-]+)*\.(?:[A-Za-z\ufb00-\ufb06]{2,}|[\ufb00-\ufb06]))(?![\w-])")
 # "name at host.tld" as written in mailing-list archives: only alone on its line, or inside <...>
 _F1P_AT_EMAIL = re.compile(r"(?m)(?:^[ \t]*|<)([a-z0-9][a-z0-9._%+-]*) at ((?:[a-z0-9-]+\.)+[a-z]{2,})(?=[ \t]*$|>)")
 # Speed: every match of the pattern above holds " at " and a host name, so a text without this cannot match, and the slower
