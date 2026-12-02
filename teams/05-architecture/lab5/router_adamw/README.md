@@ -96,14 +96,34 @@ All numbers come from [`measures.py`](../../jobs/evidence/2026-12-01-router-adam
 
 How often each arm is over TSAI's 31.25% line: 240 load checks per run (every 5 steps, from step 25 to 1,221), 8 layers each. A check counts as over when any layer is over. A4b samples routes for steps 0 to 200, so no arm crosses before step 205.
 
-| Seed | Arm | Checks over 31.25% (of 240) | Layer-checks over (of 1,920) | Steps 201-450 | 451-800 | 801-1,221 | Last over |
+---
+
+**A4b+A7: guard + row mask (recommended)**
+
+| Seed | Run | Checks over 31.25% (of 240) | Layer-checks over (of 1,920) | Steps 201-450 | 451-800 | 801-1,221 | Last over |
 |---|---|---|---|---|---|---|---|
-| 1234 | A4b+A7 (#892, separate run) | 0 | 0 | 0/50 | 0/70 | 0/84 | never (peak 30.9%) |
-| 1235 | **A4b+A7** (side by side) | **48** | 95 | 48/50 | **0/70** | **0/84** | **450** |
-| 1234 | A4b+A7x | 62 | 157 | 50/50 | 12/70 | 0/84 | 510 |
-| 1235 | A4b+A7x (side by side) | 172 | 234 | 50/50 | 65/70 | 57/84 | 1,220 |
-| 1234 | A4b+A8 | 204 | 601 | 50/50 | 70/70 | 84/84 | 1,220 |
-| 1235 | A4b+A8 (side by side) | 204 | 700 | 50/50 | 70/70 | 84/84 | 1,220 |
+| 1234 | #892's 29 Nov run | 0 | 0 | 0/50 | 0/70 | 0/84 | never (peak 30.9%) |
+| 1235 | side by side | **48** | 95 | 48/50 | **0/70** | **0/84** | **450** |
+
+---
+
+**A4b+A7x: guard + exact mask (#892's proposal)**
+
+| Seed | Run | Checks over 31.25% (of 240) | Layer-checks over (of 1,920) | Steps 201-450 | 451-800 | 801-1,221 | Last over |
+|---|---|---|---|---|---|---|---|
+| 1234 | this PR, 1 Dec | 62 | 157 | 50/50 | 12/70 | 0/84 | 510 |
+| 1235 | side by side | 172 | 234 | 50/50 | 65/70 | 57/84 | 1,220 |
+
+---
+
+**A4b+A8: router on AdamW (not proposed)**
+
+| Seed | Run | Checks over 31.25% (of 240) | Layer-checks over (of 1,920) | Steps 201-450 | 451-800 | 801-1,221 | Last over |
+|---|---|---|---|---|---|---|---|
+| 1234 | this PR, 1 Dec | 204 | 601 | 50/50 | 70/70 | 84/84 | 1,220 |
+| 1235 | side by side | 204 | 700 | 50/50 | 70/70 | 84/84 | 1,220 |
+
+---
 
 ![The router gate per layer, per arm and seed: red where a layer's busiest expert is over 31.25%](results/router_gate_heatmap.svg)
 

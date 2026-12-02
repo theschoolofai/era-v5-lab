@@ -50,10 +50,10 @@ def main():
     order = ["A4b+A7", "A4b+A7x", "A4b+A8"]
     panels = [(seed, arm, panel_rows(p)) for k in order for seed, arm, p in flat if key(arm) == k]
     W, L, R, T = 1200, 250, 250, 84
-    cell_h, gap = 11, 40
+    cell_h, gap, head = 11, 26, 40
     n_layers = len(panels[0][2][0]["expert_load"])
     ph = cell_h * n_layers
-    H = T + len(panels) * (ph + gap) + 60
+    H = T + len(panels) * (ph + gap) + len(order) * head + 60
     pw = W - L - R
     sx = lambda st: L + (st - FROM) / (LAST - FROM) * pw
     b = [f'<text x="20" y="24" font-size="15" font-weight="600" fill="{INK}">The router gate per layer: the busiest expert\'s share, every logged step from 25 to 1,221</text>',
@@ -62,15 +62,26 @@ def main():
     y = T
     print("| Seed | Arm | Checks over 31.25% (of 240) | Layer-checks over (of 1,920) | Steps 201-450 | 451-800 | 801-1,221 | Last over |")
     print("|---|---|---|---|---|---|---|---|")
+    names = {"A4b+A7": "A4b+A7: guard + row mask (recommended)", "A4b+A7x": "A4b+A7x: guard + exact mask (#892's proposal)",
+             "A4b+A8": "A4b+A8: router on AdamW (not proposed)"}
+    prev = None
     for seed, arm, rows in panels:
+        if key(arm) != prev:
+            prev = key(arm)
+            if y > T:
+                y -= gap / 2
+            b.append(f'<line x1="20" y1="{y}" x2="{W - 20}" y2="{y}" stroke="{INK}" stroke-width="1.5"/>')
+            b.append(f'<text x="20" y="{y + 20}" font-size="14" font-weight="600" fill="{INK}">{names[prev]}</text>')
+            y += head
         over = [r["step"] for r in rows if max(shares(r)) > LINE]
         lay = sum(s > LINE for r in rows for s in shares(r))
         win = [sum(a <= s <= z for s in over) for a, z in ((201, 450), (451, 800), (801, 1221))]
         tot = [sum(a <= r["step"] <= z for r in rows) for a, z in ((201, 450), (451, 800), (801, 1221))]
         last = max(over) if over else None
         print(f"| {seed} | {arm} | {len(over)} | {lay} | {win[0]}/{tot[0]} | {win[1]}/{tot[1]} | {win[2]}/{tot[2]} | {last if last else 'never'} |")
-        b.append(f'<text x="{L - 12}" y="{y + ph / 2 - 3}" text-anchor="end" font-weight="600" fill="{INK}">{arm}</text>')
-        b.append(f'<text x="{L - 12}" y="{y + ph / 2 + 12}" text-anchor="end" fill="{INK2}" font-size="11">{seed}</text>')
+        sub = "#892's 29 Nov run" if "#892" in arm else "side by side" if "1235" in seed else "this PR, 1 Dec"
+        b.append(f'<text x="{L - 12}" y="{y + ph / 2 - 3}" text-anchor="end" font-weight="600" fill="{INK}">seed {seed.split()[1]}</text>')
+        b.append(f'<text x="{L - 12}" y="{y + ph / 2 + 12}" text-anchor="end" fill="{INK2}" font-size="11">{sub}</text>')
         for li in range(n_layers):
             b.append(f'<text x="{L - 4}" y="{y + li * cell_h + cell_h - 2}" text-anchor="end" fill="{INK2}" font-size="8">{li + 1}</text>')
             # one rect per run of equal colour, to keep the file small
