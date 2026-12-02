@@ -6,6 +6,7 @@ No production cleaner, scope, pack table or configuration is written.
 """
 import argparse
 from collections import Counter
+from copy import deepcopy
 import json
 from pathlib import Path
 
@@ -19,6 +20,11 @@ from source_profiles import Profile
 
 ROOT = Path(__file__).resolve().parent
 CLEAN = ROOT.parent / 'spec_v1_1/clean.py'
+MARKUP_SYNTAXES = ('html', 'literate-agda', 'literate-coffeescript', 'literate-haskell',
+                   'markdown', 'restructuredtext', 'rmarkdown', 'tex')
+LOGIN_SYNTAXES = ('awk', 'batchfile', 'cmake', 'dockerfile', 'makefile', 'powershell', 'shell', 'tcsh')
+EXPERIMENT_PACKS = {'b2-starcoderdata-other-languages-' + syntax: syntax
+                    for syntax in MARKUP_SYNTAXES + LOGIN_SYNTAXES}
 
 # Appended to a verified copy of the pinned cleaner. All original packs still
 # use its original entry point; new routes use actual IDs, never reference IDs.
@@ -52,12 +58,12 @@ def _shared_f1_rule():
         if route['f1_path'] == 'email_only':
             out = _f1_emails_only(text)
             return ('fix' if out != text else 'keep', out)
-        if route['f1_path'] == 'code_parser':
+__EXPERIMENTAL_F1__        if route['f1_path'] == 'code_parser':
             return original(dict(doc, lang_label=route['parser_label']))
         return original(doc)
     return rule
 
-_RULE['f1_rule.py'] = _shared_f1_rule
+__EXPERIMENTAL_RULES___RULE['f1_rule.py'] = _shared_f1_rule
 _ID[_shared_f1_rule] = 'f1_rule.py'
 _RULE['B2-PROPOSAL-BLANK-001'] = _b2_blank_rule
 _ID[_b2_blank_rule] = 'B2-PROPOSAL-BLANK-001'
@@ -74,10 +80,33 @@ def clean(doc):
     return _run(doc, _b2_blank_rule, *(_RULE[rid] for rid in route['rule_ids']))
 '''
 
+EXPERIMENTAL_F1 = '''        if route['f1_path'] == 'email_login_safe':
+            out = _b2_safe_emails(text, _f1_emails_only)
+            return ('fix' if out != text else 'keep', out)
+        if route['f1_path'] == 'markup_prose':
+            return _b2_markup_clean(doc, _f1_prose, _f1_emails_only, original, route['syntax'])
+'''
+EXPERIMENTAL_RULES = '''@cache
+def _b2_url_credential_rule():
+    def rule(doc):
+        out = _b2_url_credentials(doc['text'])
+        return ('fix' if out != doc['text'] else 'keep', out)
+    return rule
+
+_RULE['B2-PROPOSAL-URL-CREDENTIAL-001'] = _b2_url_credential_rule
+_ID[_b2_url_credential_rule] = 'B2-PROPOSAL-URL-CREDENTIAL-001'
+SCOPE['B2-PROPOSAL-URL-CREDENTIAL-001'] = frozenset()
+'''
+
 
 def route_for(row, cleaner):
     if not row['metadata_complete']:
         return None
+    if experiment := row.get('privacy_experiment'):
+        return {'f1_path': experiment['mode'], 'syntax': experiment['syntax'],
+                'parser_label': None, 'family': 'sci' if experiment['mode'] == 'markup_prose' else 'code',
+                'rule_ids': ['B2-PROPOSAL-URL-CREDENTIAL-001', 'f1_rule.py'],
+                'blank_policy': 'drop; proposed, not adopted'}
     profile = Profile(row['proposed_profile'], cleaner, privacy=row['privacy_reference'])
     rules = [rid for rid, _, _ in profile.rules]
     if not rules or len(rules) != len(set(rules)):
@@ -95,19 +124,46 @@ def route_for(row, cleaner):
             'family': family, 'rule_ids': rules, 'blank_policy': 'drop; proposed, not adopted'}
 
 
-def prepare(output, *, reviews=DEFAULT_LEDGER, hypothesis_packs=()):
+def prepare(output, *, reviews=DEFAULT_LEDGER, hypothesis_packs=(), login_markup_experiments=False):
     output = Path(output)
     if output.exists():
         raise ValueError('use a fresh integration proposal directory')
     if not output.resolve().is_relative_to((Path.cwd() / 'out').resolve()):
         raise ValueError('experimental cleaner must stay under local out/')
     cleaner = load_cleaner(CLEAN)
-    rows = cleaning_decisions.decisions(reviews=reviews)
+    rows = deepcopy(cleaning_decisions.decisions(reviews=reviews))
+    experiments = set(EXPERIMENT_PACKS) if login_markup_experiments else set()
     hypotheses = set(hypothesis_packs)
     if len(hypotheses) != len(hypothesis_packs) or not hypotheses <= {r['pack_id'] for r in rows}:
         raise ValueError('duplicate or unknown hypothesis pack')
     routes, proposals = {}, []
     for row in rows:
+        experimental = row['pack_id'] in experiments
+        if experimental:
+            if (row['review_agreement'] != 'AGREEMENT' or not row['review_subject_matches']
+                    or any(v['disposition'] != 'CHANGES_NEEDED' for v in row['review_votes'])):
+                raise ValueError('profile experiment requires applicable agreed change requests')
+            syntax = EXPERIMENT_PACKS[row['pack_id']]
+            mode = 'markup_prose' if syntax in MARKUP_SYNTAXES else 'email_login_safe'
+            row['privacy_experiment'] = {'mode': mode, 'syntax': syntax,
+                                        'url_password_policy': 'mask; proposed, not adopted'}
+            row['previous_profile'] = row['proposed_profile']
+            row['previous_privacy_reference'] = row['privacy_reference']
+            row['proposed_profile'] = 'markup-prose-login-v1' if mode == 'markup_prose' else 'email-login-safe-v1'
+            row['coverage_limit'] = ('prose F1 outside recognised markup; supported code parsers; '
+                'math and unknown code email-only; HTML entities/attributes and gold pending'
+                if mode == 'markup_prose' else
+                'email-only with bounded login preservation and URL-password masking; phone/address and secret-rule coverage pending')
+            reference = 'sci-finepdfs' if mode == 'markup_prose' else 'cadj-commits'
+            row['privacy_reference'] = {'reference_pack': reference, 'lang_label': 'en',
+                'coverage': row['coverage_limit'], 'transfer_status': 'changed experimental profile; review pending'}
+            row['reference_packs'] = [reference]
+            row['proposed_rule_ids'] = ['B2-NFC-001', 'B2-BLANK-001', 'B2-PROPOSAL-URL-CREDENTIAL-001', 'f1_rule.py']
+            row['review_subject_matches'] = False
+            row['review_status'] = 'REVIEW_SUBJECT_CHANGED'
+            row['review_votes'] = [dict(v, applicable=False) for v in row['review_votes']]
+            row['admission_blockers'].extend(['review changed experimental profile',
+                'representative sampling and segmented privacy harm', 'cleaner-owner login and URL-password policy'])
         route = route_for(row, cleaner)
         consensus = (row.get('review_subject_matches') is True
             and row.get('review_agreement') == 'AGREEMENT'
@@ -115,14 +171,15 @@ def prepare(output, *, reviews=DEFAULT_LEDGER, hypothesis_packs=()):
             and all(v['applicable'] and v['disposition'] == 'PROCEED_TO_INTEGRATION_CANDIDATE'
                     for v in row['review_votes'])
             and row['historical_execution_status'] == 'executed_candidate')
-        explicit = row['pack_id'] in hypotheses
+        explicit = row['pack_id'] in hypotheses or experimental
         if explicit and route is None:
             raise ValueError('hypothesis cannot override unresolved metadata')
         selected = route is not None and (consensus or explicit)
         if selected:
             routes[row['pack_id']] = route
         proposals.append({'pack_id': row['pack_id'], 'selected': selected,
-            'selection': 'EXPLICIT_HYPOTHESIS' if explicit and not consensus else
+            'selection': 'EXPLICIT_PROFILE_EXPERIMENT' if experimental else
+                         'EXPLICIT_HYPOTHESIS' if explicit and not consensus else
                          'UNANIMOUS_PROFILE_PROPOSAL' if selected else 'WITHHELD',
             'review_agreement': row.get('review_agreement'),
             'review_subject_matches': row.get('review_subject_matches'),
@@ -132,7 +189,11 @@ def prepare(output, *, reviews=DEFAULT_LEDGER, hypothesis_packs=()):
     if not routes:
         raise ValueError('no explicitly scoped proposal routes selected')
     protect_raw_directory(output)
-    code = CLEAN.read_text(encoding='utf-8') + EXTENSION.replace('__ROUTES__', repr(dict(sorted(routes.items()))))
+    helpers = (ROOT / 'candidate_privacy.py').read_text(encoding='utf-8') if experiments else ''
+    extension = (EXTENSION.replace('__ROUTES__', repr(dict(sorted(routes.items()))))
+        .replace('__EXPERIMENTAL_F1__', EXPERIMENTAL_F1 if experiments else '')
+        .replace('__EXPERIMENTAL_RULES__', EXPERIMENTAL_RULES if experiments else ''))
+    code = CLEAN.read_text(encoding='utf-8') + ('\n' + helpers if helpers else '') + extension
     candidate = output / 'candidate_clean.py'
     candidate.write_text(code, encoding='utf-8')
     # Byte/hash verification and real entry-point execution happen again in the
@@ -149,6 +210,19 @@ def prepare(output, *, reviews=DEFAULT_LEDGER, hypothesis_packs=()):
                        'secret-rule coverage and disputed profile changes are not resolved',
                        'blank drop and internal F1 routing require cleaner-owner review',
                        'converter NFC is assumed; no cleaner NFC rule is added']}
+    if experiments:
+        proposal['privacy_experiment_rows'] = len(experiments)
+        proposal['coverage_limits'] = [
+            'Only recognised command targets and connection schemes are protected; uncommon shell syntax needs review.',
+            'URL-password masking is a narrow proposal, not the full secret-rule suite.',
+            'Math and unsupported embedded code receive email-only privacy; phone/address coverage there is unproven.',
+            'HTML entities, attributes, malformed markup, and prose drop policy need source gold/harm.',
+            'Pinned prose label coverage is inherited; some address-label variants remain unmasked.',
+            'No representative source sampling or profile approval is implied by synthetic controls.']
+        # Separate expectations use pinned rule implementations, not this
+        # generated cleaner. Original review subjects and ledger stay untouched.
+        batch.save_json(output / 'experimental_decisions.json', {
+            'cleaner_sha256': PIN, 'candidate_only': True, 'packs': rows})
     batch.save_json(output / 'proposal.json', proposal)
     return proposal
 
@@ -159,7 +233,10 @@ if __name__ == '__main__':
     parser.add_argument('--reviews', type=Path, default=DEFAULT_LEDGER)
     parser.add_argument('--hypothesis-pack', action='append', default=[],
                         help='Explicit experimental route; does not override metadata or approve a profile')
+    parser.add_argument('--login-markup-experiments', action='store_true',
+                        help='Opt in the eight agreed shell/build and eight prose/markup profile experiments')
     args = parser.parse_args()
-    result = prepare(args.out, reviews=args.reviews, hypothesis_packs=args.hypothesis_pack)
+    result = prepare(args.out, reviews=args.reviews, hypothesis_packs=args.hypothesis_pack,
+                     login_markup_experiments=args.login_markup_experiments)
     print(json.dumps({k: result[k] for k in ('selected_rows', 'withheld_rows', 'f1_paths',
                                            'candidate_sha256', 'approval_status')}))

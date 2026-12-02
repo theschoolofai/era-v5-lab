@@ -15,7 +15,7 @@ import sys
 import batch_onboarding as batch
 import onboarding as b2
 from cleaning_trial import PIN, load_cleaner
-from source_profiles import Profile
+from source_profiles import Profile, profile_for_decision
 from output_safety import protect_raw_directory
 from evidence_files import asset_report
 
@@ -53,6 +53,8 @@ def actual_id_f1_probe(decision, cleaner):
     """
     if not decision['metadata_complete']:
         return {'status': 'BLOCKED_METADATA', 'cases': 0, 'differences': 0}
+    if decision.get('privacy_experiment'):
+        return {'status': 'EXPERIMENT_REQUIRES_REAL_JOB', 'cases': 0, 'differences': 0}
     profile = Profile(decision['proposed_profile'], cleaner, privacy=decision['privacy_reference'])
     rules = [(rid, fn, ref) for rid, fn, ref in profile.rules if rid == 'f1_rule.py']
     if not rules:
@@ -77,7 +79,7 @@ def actual_id_f1_probe(decision, cleaner):
             'reference_pack': rules[0][2]}
 
 
-def prepare(decision_file, output, *, cached_pilots=None):
+def prepare(decision_file, output, *, cached_pilots=None, candidate_fixtures=None):
     import pyarrow as pa
     import pyarrow.parquet as pq
     if output.exists():
@@ -109,7 +111,7 @@ def prepare(decision_file, output, *, cached_pilots=None):
         shards.append(dict(path=relative, pack_id=pack, split='train', rows=len(docs),
                            bytes=path.stat().st_size, sha256=b2.sha256(path)))
         baseline, proposed = [], []
-        profile = (Profile(decision['proposed_profile'], cleaner, privacy=decision['privacy_reference'])
+        profile = (profile_for_decision(decision, cleaner)
                    if decision and decision['metadata_complete'] else None)
         for doc in docs:
             action, text = cleaner.clean(dict(doc))
@@ -128,7 +130,8 @@ def prepare(decision_file, output, *, cached_pilots=None):
             'blank_policy': 'candidate blank-drop behavior required; cleaner-owner adoption pending' if decision else None,
             'metadata_complete': decision['metadata_complete'] if decision else True})
     for decision in decisions:
-        add(decision['pack_id'], fixtures(decision['pack_id'], decision['language'], decision['privacy_reference']),
+        provider = candidate_fixtures or fixtures
+        add(decision['pack_id'], provider(decision['pack_id'], decision['language'], decision['privacy_reference']),
             'candidate_synthetic', decision)
     for pack, metadata in sorted(production_table.items()):
         add(pack, fixtures(pack, metadata['language']), 'existing_pack_control')

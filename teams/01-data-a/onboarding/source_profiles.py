@@ -17,6 +17,13 @@ PROFILE_NOTES = {
 }
 
 
+def profile_for_decision(decision, cleaner):
+    if decision.get('privacy_experiment'):
+        from candidate_privacy import ExperimentalProfile
+        return ExperimentalProfile(decision['privacy_experiment'], cleaner)
+    return Profile(decision['proposed_profile'], cleaner, privacy=decision['privacy_reference'])
+
+
 def privacy_reference(metadata):
     """Choose only scopes present in the pinned cleaner; never guess a parser."""
     lane, language = metadata['lane'], metadata['language'].lower()

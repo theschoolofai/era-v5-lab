@@ -1,0 +1,273 @@
+"""Experimental privacy helpers, embedded into isolated cleaners only.
+
+Recognised login targets are retained; explicit URL passwords are masked.
+Markup prose uses the pinned prose rule. Embedded math and unsupported code
+receive email-only treatment, so their phone/address coverage remains open.
+No production policy, cleaner pin or reviewer disposition is changed here.
+"""
+import re as _b2_re
+import shlex as _b2_shlex
+import unicodedata as _b2_ud
+
+_B2_SCHEMES = {'http', 'https', 'git+https', 'ssh', 'git', 'ftp', 'ftps', 'sftp',
+               'postgres', 'postgresql', 'mysql', 'mongodb', 'redis'}
+_B2_URL = _b2_re.compile(r'''(?i)\b(?P<scheme>[a-z][a-z0-9+.-]*)://(?P<authority>(?:<SECRET>|[^\s/\?#"'`<>])+)''')
+_B2_HOST = _b2_re.compile(r'(?:[A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:]+\])(?::[0-9]+)?\Z')
+_B2_COMMAND = _b2_re.compile(r'(?m)(?:^|[;&|])[ \t]*(?:\$[ \t]+|@[ \t]*)?(?:sudo[ \t]+)?(?P<command>ssh|scp|rsync|sftp|psql|mysql)(?:\.exe)?\b(?P<args>[^\n;&|]*)')
+_B2_TOKEN = _b2_re.compile(r'''(?:[^\s"'\\]+|\\.|"(?:[^"\\]|\\.)*"|'[^']*')+''')
+_B2_TARGET = _b2_re.compile(r'(?P<login>[A-Za-z0-9._-]+@(?:[A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:]+\]))(?P<path>:[^\s]*)?\Z')
+_B2_VALUE_OPTIONS = {
+    'ssh': {'-p', '-i', '-l', '-o', '-F', '-J', '-L', '-R', '-D', '-S', '-W', '-b', '-c', '-m'},
+    'scp': {'-P', '-i', '-o', '-F', '-J', '-S', '-c', '-l'},
+    'rsync': {'-e', '--rsh', '--port', '--exclude', '--include'},
+    'sftp': {'-P', '-i', '-o', '-F', '-J', '-b'},
+    'psql': {'-h', '-p', '-U', '-d', '--host', '--port', '--username', '--dbname'},
+    'mysql': {'-h', '-P', '-u', '--host', '--port', '--user'},
+}
+_B2_FLAG_OPTIONS = {
+    'ssh': set('-4 -6 -A -a -C -f -G -g -K -k -M -N -n -q -s -T -t -V -v -X -x -Y -y'.split()),
+    'scp': set('-3 -4 -6 -B -C -O -p -q -r -R -s -T -v'.split()),
+    'rsync': set('-a -r -v -z -P -av -avz --archive --recursive --verbose --compress --dry-run'.split()),
+    'sftp': set('-4 -6 -a -C -f -q -r -v'.split()),
+    'psql': set('-A -q -t -X -w -W'.split()), 'mysql': set('-A -B -N -q --ssl'.split()),
+}
+_B2_PARSERS = {'python': 'python', 'py': 'python', 'javascript': 'javascript', 'js': 'javascript',
+               'typescript': 'typescript', 'ts': 'typescript', 'cpp': 'cpp', 'c++': 'cpp',
+               'java': 'java', 'go': 'go', 'rust': 'rust'}
+
+
+def _b2_urls(text):
+    for match in _B2_URL.finditer(text):
+        authority = match.group('authority')
+        userinfo, sep, host = authority.rpartition('@')
+        if match.group('scheme').lower() in _B2_SCHEMES and sep and userinfo and _B2_HOST.fullmatch(host):
+            yield match, userinfo, host
+
+
+def _b2_url_credentials(text):
+    """Narrow proposed credential rule; not a replacement for the secret rules."""
+    spans = []
+    for match, userinfo, host in _b2_urls(text):
+        if ':' in userinfo:
+            user, password = userinfo.split(':', 1)
+            if password and password != '<SECRET>':
+                start = match.start('authority') + len(user) + 1
+                spans.append((start, start + len(password)))
+    for start, end in reversed(spans):
+        text = text[:start] + '<SECRET>' + text[end:]
+    return text
+
+
+def _b2_jump_spans(value, raw, start, option):
+    """Protect only validated ProxyJump login prefixes, never an option's prose."""
+    if option == '-o':
+        match = _b2_re.fullmatch(r'(?i)ProxyJump(?:=|\s+)(.+)', value)
+        if not match:
+            return []
+        value = match[1]
+    if '\\' in raw:
+        return []  # Escaped spellings need an explicit source-offset mapping.
+    logins = []
+    for hop in value.split(','):
+        target = _B2_TARGET.fullmatch(hop)
+        if target:
+            if target['path'] and not _b2_re.fullmatch(r':[0-9]+', target['path']):
+                return []
+            logins.append(target['login'])
+        elif not _B2_HOST.fullmatch(hop):
+            return []
+    spans, cursor = [], 0
+    for login in logins:
+        offset = raw.find(login, cursor)
+        if offset < 0:
+            return []
+        spans.append((start + offset, start + offset + len(login)))
+        cursor = offset + len(login)
+    return spans
+
+
+def _b2_command_spans(text):
+    spans = []
+    for command in _B2_COMMAND.finditer(text):
+        kind, pending, options_done = command['command'], None, False
+        for token in _B2_TOKEN.finditer(command['args']):
+            raw = token.group()
+            try:
+                values = _b2_shlex.split(raw)
+            except ValueError:
+                break
+            if len(values) != 1:
+                break
+            value = values[0]
+            start = command.start('args') + token.start()
+            if pending:
+                if pending in ('-J', '-o') and kind in ('ssh', 'scp', 'sftp'):
+                    spans.extend(_b2_jump_spans(value, raw, start, pending))
+                pending = None
+                continue
+            if not options_done and value == '--':
+                options_done = True
+                continue
+            if not options_done and value in _B2_VALUE_OPTIONS[kind]:
+                pending = value
+                continue
+            if not options_done and value.startswith('-'):
+                if value in _B2_FLAG_OPTIONS[kind]:
+                    continue
+                if kind in ('ssh', 'scp', 'sftp') and value[:2] in ('-J', '-o'):
+                    spans.extend(_b2_jump_spans(value[2:], raw, start, value[:2]))
+                    continue
+                if any(value.startswith(o) and len(value) > len(o) for o in _B2_VALUE_OPTIONS[kind] if o.startswith('-') and not o.startswith('--')):
+                    continue
+                if any(value.startswith(o + '=') for o in _B2_VALUE_OPTIONS[kind] if o.startswith('--')):
+                    continue
+                break  # Unknown options must not exempt arbitrary following text.
+            target = _B2_TARGET.fullmatch(value)
+            # Remote copy targets require a colon; only their login prefix is
+            # protected, never a path or a later quoted remote command.
+            if target and (kind not in ('scp', 'rsync') or target['path']):
+                if '\\' not in raw:
+                    quoted = int(raw[:1] in ('"', "'"))
+                    start = command.start('args') + token.start() + quoted
+                    spans.append((start, start + len(target['login'])))
+            if kind not in ('scp', 'rsync'):
+                break
+    return spans
+
+
+def _b2_login_spans(text):
+    spans = [(m.start('authority'), m.end('authority')) for m, _, _ in _b2_urls(text)]
+    spans.extend(_b2_command_spans(text))
+    # Quoted command examples (including code strings and inline markup) are
+    # parsed as commands, not as a blanket exemption for everything in quotes.
+    for match in _b2_re.finditer(r'''(?P<q>["'`])(?P<body>[^\n]*?)(?P=q)''', text):
+        spans.extend((match.start('body') + a, match.start('body') + b)
+                     for a, b in _b2_command_spans(match['body']))
+    merged = []
+    for start, end in sorted(spans):
+        if merged and start < merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def _b2_protect(text, replacements, transform):
+    """Length/newline-preserving opaque masks; no placeholder may escape."""
+    masked, restoration, cursor, point = [], [], 0, 0xF0000
+    for start, end, replacement in replacements:
+        if start < cursor or not 0 <= start < end <= len(text):
+            raise ValueError('invalid privacy protection spans')
+        while chr(point) in text:
+            point += 1
+        if point > 0xFFFFD:
+            raise ValueError('privacy protection capacity exceeded')
+        char = chr(point)
+        point += 1
+        token = ''.join(c if c in '\r\n' else char for c in text[start:end])
+        masked.extend((text[cursor:start], token))
+        restoration.append((token, replacement))
+        cursor = end
+    masked.append(text[cursor:])
+    out = transform(''.join(masked))
+    if isinstance(out, tuple):
+        if out[0] == 'drop':
+            return 'drop', text
+        out = out[1]
+    for token, replacement in restoration:
+        if out.count(token) != 1:
+            raise ValueError('privacy protection marker mismatch; text suppressed')
+        out = out.replace(token, replacement)
+    return ('fix' if out != text else 'keep'), out
+
+
+def _b2_safe_emails(text, email_rule):
+    return _b2_protect(text, [(a, b, text[a:b]) for a, b in _b2_login_spans(text)], email_rule)[1]
+
+
+def _b2_markup_spans(text, syntax):
+    """Recognise bounded explicit markup; malformed/unrecognised syntax is prose."""
+    spans = []
+    def add(a, b, kind, body=None, language=None):
+        spans.append((a, b, kind, body, language))
+    for opener in _b2_re.finditer(r'(?m)^[ \t]{0,3}(?P<f>`{3,}|~{3,})(?P<lang>[^\n]*)\n', text):
+        close = _b2_re.search(r'(?m)^[ \t]{0,3}' + _b2_re.escape(opener['f'][0]) + '{' + str(len(opener['f'])) + r',}[ \t]*$', text[opener.end():])
+        if close:
+            language = opener['lang'].strip().strip('{}').split(',')[0].split(' ')[0].lower()
+            add(opener.start(), opener.end() + close.end(), 'code', (opener.end(), opener.end() + close.start()), language)
+    for m in _b2_re.finditer(r'(?s)\\begin\{(?P<env>verbatim|Verbatim|lstlisting|minted|code)\}(?:\[[^\]]*\])?(?:\{(?P<lang>[^}]+)\})?(?P<body>.*?)\\end\{(?P=env)\}', text):
+        add(m.start(), m.end(), 'code', m.span('body'), m['lang'])
+    for m in _b2_re.finditer(r'(?is)<(?P<tag>pre|code|script|style)\b[^>]*>(?P<body>.*?)</(?P=tag)\s*>', text):
+        add(m.start(), m.end(), 'code', m.span('body'), 'javascript' if m['tag'].lower() == 'script' else None)
+    for m in _b2_re.finditer(r'(?m)^\.\.\s+(?P<kind>code(?:-block)?|math)::\s*(?P<lang>[^\n]*)\n(?:[ \t]*\n)*(?P<body>(?:[ \t]+[^\n]*(?:\n|$)|\n(?=[ \t]+))+)', text):
+        add(m.start(), m.end(), 'math' if m['kind'] == 'math' else 'code', m.span('body'), m['lang'].strip())
+    math = [r'(?s)(?<!\\)\$\$.*?(?<!\\)\$\$',
+            r'(?s)(?<![\\$])\$(?!\$)(?:\\.|[^$\\])*?(?<!\\)\$(?!\$)',
+            r'(?s)\\\(.*?\\\)', r'(?s)\\\[.*?\\\]',
+            r'(?s)\\begin\{(?P<env>equation\*?|align\*?|gather\*?|displaymath|math)\}.*?\\end\{(?P=env)\}']
+    for pattern in math:
+        for m in _b2_re.finditer(pattern, text): add(m.start(), m.end(), 'math')
+    for m in _b2_re.finditer(r'(?<!`)(?P<f>`+)(?P<body>[^\n]*?)(?P=f)(?!`)', text):
+        add(m.start(), m.end(), 'code', m.span('body'), None)
+    for m in _b2_re.finditer(r'\\verb(?P<delimiter>[^\w\s])(?P<body>[^\n]*?)(?P=delimiter)', text):
+        add(m.start(), m.end(), 'code', m.span('body'), None)
+    if syntax == 'literate-haskell':
+        for m in _b2_re.finditer(r'(?m)(?:^>[^\n]*(?:\n|$))+', text): add(m.start(), m.end(), 'code')
+    if syntax in ('markdown', 'rmarkdown', 'literate-coffeescript'):
+        for m in _b2_re.finditer(r'(?m)(?:^(?: {4}|\t)[^\n]*(?:\n|$))+', text): add(m.start(), m.end(), 'code')
+    if syntax == 'html':
+        for m in _b2_re.finditer(r'''</?[A-Za-z][A-Za-z0-9:-]*(?:[^"'<>]|"[^"]*"|'[^']*')*>''', text):
+            add(m.start(), m.end(), 'tag')
+    # Prefer the outer explicit construct. A contained formula/inline span must
+    # not independently rewrite text already classified as code.
+    chosen = []
+    for span in sorted(spans, key=lambda s: (s[0], -s[1])):
+        if not chosen or span[0] >= chosen[-1][1]:
+            chosen.append(span)
+    return chosen
+
+
+def _b2_markup_clean(doc, prose_rule, email_rule, code_rule, syntax):
+    text, protected = doc['text'], []
+    for start, end, kind, body, language in _b2_markup_spans(text, syntax):
+        segment = text[start:end]
+        label = _B2_PARSERS.get((language or '').lower())
+        if kind == 'code' and body and label:
+            a, b = body
+            action, output = _b2_protect(text[a:b],
+                [(x, y, text[a:b][x:y]) for x, y in _b2_login_spans(text[a:b])],
+                lambda value: code_rule(dict(doc, text=value, lang_label=label)))
+            if action == 'drop':
+                return 'drop', text
+            segment = text[start:a] + output + text[b:end]
+        else:
+            segment = _b2_safe_emails(segment, email_rule)
+        protected.append((start, end, segment))
+    # Login targets in ordinary prose-adjacent command lines are protected too.
+    for a, b in _b2_login_spans(text):
+        if not any(a < end and start < b for start, end, _ in protected):
+            protected.append((a, b, text[a:b]))
+    return _b2_protect(text, sorted(protected), prose_rule)
+
+
+class ExperimentalProfile:
+    """Diagnostic expectation for explicitly requested profile experiments."""
+    def __init__(self, experiment, cleaner):
+        self.experiment, self.cleaner = experiment, cleaner
+        self.rule_ids = ['B2-NFC-001', 'B2-BLANK-001', 'B2-PROPOSAL-URL-CREDENTIAL-001', 'f1_rule.py']
+
+    def clean(self, doc, *, count=False):
+        initial = doc['text']
+        text = _b2_ud.normalize('NFC', initial)
+        if not text.strip(): return 'drop', text
+        text = _b2_url_credentials(text)
+        if self.experiment['mode'] == 'email_login_safe':
+            out = _b2_safe_emails(text, self.cleaner._f1_emails_only)
+            action = 'fix' if out != initial else 'keep'
+        elif self.experiment['mode'] == 'markup_prose':
+            action, out = _b2_markup_clean(dict(doc, text=text), self.cleaner._f1_prose,
+                self.cleaner._f1_emails_only, self.cleaner._shared_f1,
+                self.experiment['syntax'])
+        else:
+            raise ValueError('unknown experimental privacy mode')
+        return ('drop', out) if action == 'drop' else ('fix' if out != initial else 'keep', out)
