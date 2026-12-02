@@ -141,7 +141,7 @@ How often each arm is over TSAI's 31.25% line: 240 load checks per run (every 5 
 
 | | |
 |---|---|
-| Why | The only arm that is never worst on any measure: level with A8 on bpb at seed 1235 with far better balance; better than A4b+A7x on bpb at both seeds and on the router gate side by side |
+| Why | The only arm that is never worst on any measure: level with A8 on bpb at seed 1235 with far better balance; better than A4b+A7x on bpb at both seeds and on the router gate side by side; the fewest dead experts across both seeds (5 in all, against 13 for A4b+A7x and 33 for A8), not zero |
 | Caveat 1 | On current code it **does not fully pass the router gate**: over 31.25% until step 450 (48 of 240 checks, all in one burst from step 205 to 450, then none) and 5 dead experts at seed 1235. "The best of the three", not "balance solved" |
 | Caveat 2 | **Cost at the main-run size**: A7 costs about 19% more per Muon step, and more memory, at A1's size ([#892](https://github.com/theschoolofai/era-v5-lab/pull/892)), which is why #892 preferred A7x |
 | Not proposed | A8 (balances worst at both seeds); A4b+A7x (worse bpb at both seeds; over the line to the end at seed 1235) |
