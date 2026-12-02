@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "_comment": "pipeline/clean.json with the approved cleaner b9e78f73 at out/f1-baseline/clean.py, written there by `git show 46ef97fb:teams/01-data-a/spec_v1_1/clean.py` (#948's merge; this branch's spec_v1_1/clean.py is the candidate).",
+  "clean": "out/f1-baseline/clean.py",
+  "clean_sha256": "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10",
+  "batch_size": 128,
+  "workers": 4,
+  "audit_samples": 5,
+  "unsupported_policy": "passthrough_with_explicit_status"
+}

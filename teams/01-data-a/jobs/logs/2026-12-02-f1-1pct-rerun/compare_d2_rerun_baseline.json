@@ -1,0 +1,1219 @@
+{
+ "a": "d2-1pct-baseline",
+ "b": "f1-1pct-baseline",
+ "folders": {
+  "clean": {
+   "identical": 177,
+   "different": {
+    "clean/job_state.json": [
+     "ended",
+     "started"
+    ],
+    "clean/job_summary.json": [
+     "clean_path",
+     "config_sha256",
+     "ended",
+     "peak_rss_mib",
+     "seconds",
+     "started",
+     "wall_seconds"
+    ],
+    "clean/reports/heldout/cadj-commits/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/cadj-notebooks/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/cadj-stackexchange/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/code-cpp/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/code-go/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/code-java/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/code-js-ts/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/code-python/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/code-rust/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/en-dclm/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/en-fineweb-edu/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/en-nemotroncc-synth/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/en-nemotroncc/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-bn-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-bn-sangraha-v/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-gu-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-hi-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-hi-hplt/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-hi-indiccorp/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-hi-sangraha-s/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-hi-sangraha-v/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-kn-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-kn-sangraha-s/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-kn-sangraha-v/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-ml-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-mr-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-mr-sangraha-v/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-or-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-sa-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-ta-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-ta-sangraha-s/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-ta-sangraha-v/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-te-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-te-sangraha-s/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/ind-te-sangraha-v/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/math-finemath/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/math-megamath/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/heldout/sci-finepdfs/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/cadj-commits/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/cadj-notebooks/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/code-cpp/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/code-cpp/part-00001.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/code-go/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/code-go/part-00001.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/code-java/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/code-js-ts/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/code-js-ts/part-00001.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/code-python/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/code-python/part-00001.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/code-rust/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/code-rust/part-00001.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/en-dclm/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/en-dclm/part-00001.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/en-fineweb-edu/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/en-fineweb-edu/part-00001.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/en-nemotroncc-synth/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/en-nemotroncc-synth/part-00001.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/en-nemotroncc/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/en-nemotroncc/part-00001.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-bn-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-bn-sangraha-v/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-gu-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-hi-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-hi-hplt/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-hi-indiccorp/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-hi-sangraha-s/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-hi-sangraha-v/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-kn-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-kn-sangraha-s/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-kn-sangraha-v/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-ml-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-mr-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-mr-sangraha-v/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-or-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-sa-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-ta-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-ta-sangraha-s/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-ta-sangraha-v/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-te-fw2/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-te-sangraha-s/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/ind-te-sangraha-v/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/math-finemath/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/math-megamath/part-00000.parquet.json": [
+     "seconds"
+    ],
+    "clean/reports/train/sci-finepdfs/part-00000.parquet.json": [
+     "seconds"
+    ]
+   },
+   "only_in_a": [],
+   "only_in_b": [],
+   "differing_fields_all_files": [
+    "clean_path",
+    "config_sha256",
+    "ended",
+    "peak_rss_mib",
+    "seconds",
+    "started",
+    "wall_seconds"
+   ]
+  },
+  "deduped": {
+   "identical": 86,
+   "different": {
+    "deduped/apply_dedup_summary.json": [
+     "cleaned",
+     "path"
+    ]
+   },
+   "only_in_a": [],
+   "only_in_b": [],
+   "differing_fields_all_files": [
+    "cleaned",
+    "path"
+   ]
+  },
+  "final": {
+   "identical": 86,
+   "different": {
+    "final/heldout/cadj-commits/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/cadj-notebooks/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/cadj-stackexchange/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/code-cpp/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/code-go/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/code-java/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/code-js-ts/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/code-python/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/code-rust/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/heldout/en-dclm/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/heldout/en-fineweb-edu/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/en-nemotroncc-synth/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/heldout/en-nemotroncc/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/heldout/f2_summary.json": [
+     "input",
+     "seconds"
+    ],
+    "final/heldout/ind-bn-fw2/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-bn-sangraha-v/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-gu-fw2/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-hi-fw2/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-hi-hplt/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-hi-indiccorp/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-hi-sangraha-s/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-hi-sangraha-v/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-kn-fw2/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-kn-sangraha-s/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-kn-sangraha-v/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-ml-fw2/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-mr-fw2/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-mr-sangraha-v/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-or-fw2/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-sa-fw2/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-ta-fw2/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-ta-sangraha-s/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-ta-sangraha-v/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-te-fw2/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-te-sangraha-s/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/ind-te-sangraha-v/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/math-finemath/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/math-megamath/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/heldout/sci-finepdfs/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/cadj-commits/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/cadj-notebooks/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/cadj-stackexchange/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/code-cpp/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/code-cpp/part-00001.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/code-go/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/code-go/part-00001.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/code-java/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/code-java/part-00001.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/code-js-ts/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/code-js-ts/part-00001.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/code-python/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/code-python/part-00001.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/code-rust/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/code-rust/part-00001.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/en-dclm/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/en-dclm/part-00001.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/en-fineweb-edu/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/en-fineweb-edu/part-00001.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/en-nemotroncc-synth/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/en-nemotroncc-synth/part-00001.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/en-nemotroncc/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/en-nemotroncc/part-00001.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/f2_summary.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/ind-bn-fw2/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/ind-bn-sangraha-v/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/ind-gu-fw2/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/ind-hi-fw2/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/ind-hi-hplt/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/ind-hi-indiccorp/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/ind-hi-sangraha-s/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/ind-hi-sangraha-v/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/ind-kn-fw2/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/ind-kn-sangraha-s/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/ind-kn-sangraha-v/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/ind-ml-fw2/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/ind-mr-fw2/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/ind-mr-sangraha-v/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/ind-or-fw2/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/ind-sa-fw2/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/ind-ta-fw2/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/ind-ta-sangraha-s/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/ind-ta-sangraha-v/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/ind-te-fw2/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/ind-te-sangraha-s/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/ind-te-sangraha-v/part-00000.parquet.f2.json": [
+     "input"
+    ],
+    "final/train/math-finemath/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/math-megamath/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ],
+    "final/train/sci-finepdfs/part-00000.parquet.f2.json": [
+     "input",
+     "seconds"
+    ]
+   },
+   "only_in_a": [],
+   "only_in_b": [],
+   "differing_fields_all_files": [
+    "input",
+    "seconds"
+   ]
+  },
+  "shards": {
+   "identical": 144,
+   "different": {
+    "shards/cadj-commits-train-000000.dump.md": [
+     "`cadj-commits-train-000000.quality_report.json`",
+     "`cleaning_pipeline.json`"
+    ],
+    "shards/cadj-notebooks-train-000000.dump.md": [
+     "`cadj-notebooks-train-000000.quality_report.json`",
+     "`cleaning_pipeline.json`"
+    ],
+    "shards/cadj-stackexchange-train-000000.dump.md": [
+     "`cadj-stackexchange-train-000000.quality_report.json`",
+     "`cleaning_pipeline.json`"
+    ],
+    "shards/code-cpp-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`code-cpp-train-000000.quality_report.json`"
+    ],
+    "shards/code-cpp-train-000001.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`code-cpp-train-000001.quality_report.json`"
+    ],
+    "shards/code-go-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`code-go-train-000000.quality_report.json`"
+    ],
+    "shards/code-go-train-000001.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`code-go-train-000001.quality_report.json`"
+    ],
+    "shards/code-java-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`code-java-train-000000.quality_report.json`"
+    ],
+    "shards/code-java-train-000001.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`code-java-train-000001.quality_report.json`"
+    ],
+    "shards/code-js-ts-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`code-js-ts-train-000000.quality_report.json`"
+    ],
+    "shards/code-js-ts-train-000001.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`code-js-ts-train-000001.quality_report.json`"
+    ],
+    "shards/code-python-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`code-python-train-000000.quality_report.json`"
+    ],
+    "shards/code-python-train-000001.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`code-python-train-000001.quality_report.json`"
+    ],
+    "shards/code-rust-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`code-rust-train-000000.quality_report.json`"
+    ],
+    "shards/code-rust-train-000001.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`code-rust-train-000001.quality_report.json`"
+    ],
+    "shards/en-dclm-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`en-dclm-train-000000.quality_report.json`"
+    ],
+    "shards/en-dclm-train-000001.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`en-dclm-train-000001.quality_report.json`"
+    ],
+    "shards/en-fineweb-edu-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`en-fineweb-edu-train-000000.quality_report.json`"
+    ],
+    "shards/en-fineweb-edu-train-000001.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`en-fineweb-edu-train-000001.quality_report.json`"
+    ],
+    "shards/en-nemotroncc-synth-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`en-nemotroncc-synth-train-000000.quality_report.json`"
+    ],
+    "shards/en-nemotroncc-synth-train-000001.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`en-nemotroncc-synth-train-000001.quality_report.json`"
+    ],
+    "shards/en-nemotroncc-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`en-nemotroncc-train-000000.quality_report.json`"
+    ],
+    "shards/en-nemotroncc-train-000001.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`en-nemotroncc-train-000001.quality_report.json`"
+    ],
+    "shards/ind-bn-fw2-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-bn-fw2-train-000000.quality_report.json`"
+    ],
+    "shards/ind-bn-sangraha-v-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-bn-sangraha-v-train-000000.quality_report.json`"
+    ],
+    "shards/ind-gu-fw2-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-gu-fw2-train-000000.quality_report.json`"
+    ],
+    "shards/ind-hi-fw2-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-hi-fw2-train-000000.quality_report.json`"
+    ],
+    "shards/ind-hi-hplt-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-hi-hplt-train-000000.quality_report.json`"
+    ],
+    "shards/ind-hi-indiccorp-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-hi-indiccorp-train-000000.quality_report.json`"
+    ],
+    "shards/ind-hi-sangraha-s-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-hi-sangraha-s-train-000000.quality_report.json`"
+    ],
+    "shards/ind-hi-sangraha-v-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-hi-sangraha-v-train-000000.quality_report.json`"
+    ],
+    "shards/ind-kn-fw2-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-kn-fw2-train-000000.quality_report.json`"
+    ],
+    "shards/ind-kn-sangraha-s-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-kn-sangraha-s-train-000000.quality_report.json`"
+    ],
+    "shards/ind-kn-sangraha-v-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-kn-sangraha-v-train-000000.quality_report.json`"
+    ],
+    "shards/ind-ml-fw2-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-ml-fw2-train-000000.quality_report.json`"
+    ],
+    "shards/ind-mr-fw2-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-mr-fw2-train-000000.quality_report.json`"
+    ],
+    "shards/ind-mr-sangraha-v-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-mr-sangraha-v-train-000000.quality_report.json`"
+    ],
+    "shards/ind-or-fw2-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-or-fw2-train-000000.quality_report.json`"
+    ],
+    "shards/ind-sa-fw2-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-sa-fw2-train-000000.quality_report.json`"
+    ],
+    "shards/ind-ta-fw2-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-ta-fw2-train-000000.quality_report.json`"
+    ],
+    "shards/ind-ta-sangraha-s-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-ta-sangraha-s-train-000000.quality_report.json`"
+    ],
+    "shards/ind-ta-sangraha-v-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-ta-sangraha-v-train-000000.quality_report.json`"
+    ],
+    "shards/ind-te-fw2-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-te-fw2-train-000000.quality_report.json`"
+    ],
+    "shards/ind-te-sangraha-s-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-te-sangraha-s-train-000000.quality_report.json`"
+    ],
+    "shards/ind-te-sangraha-v-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`ind-te-sangraha-v-train-000000.quality_report.json`"
+    ],
+    "shards/math-finemath-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`math-finemath-train-000000.quality_report.json`"
+    ],
+    "shards/math-megamath-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`math-megamath-train-000000.quality_report.json`"
+    ],
+    "shards/sci-finepdfs-train-000000.dump.md": [
+     "`cleaning_pipeline.json`",
+     "`sci-finepdfs-train-000000.quality_report.json`"
+    ]
+   },
+   "only_in_a": [],
+   "only_in_b": [],
+   "manifests_identical_apart_from_run_fields": 48,
+   "manifests_different": {
+    "shards/cadj-commits-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/cadj-notebooks-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/cadj-stackexchange-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/cleaning_pipeline.json": [
+     "code_sha256"
+    ],
+    "shards/code-cpp-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/code-cpp-train-000001.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/code-go-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/code-go-train-000001.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/code-java-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/code-java-train-000001.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/code-js-ts-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/code-js-ts-train-000001.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/code-python-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/code-python-train-000001.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/code-rust-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/code-rust-train-000001.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/en-dclm-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/en-dclm-train-000001.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/en-fineweb-edu-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/en-fineweb-edu-train-000001.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/en-nemotroncc-synth-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/en-nemotroncc-synth-train-000001.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/en-nemotroncc-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/en-nemotroncc-train-000001.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-bn-fw2-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-bn-sangraha-v-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-gu-fw2-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-hi-fw2-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-hi-hplt-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-hi-indiccorp-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-hi-sangraha-s-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-hi-sangraha-v-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-kn-fw2-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-kn-sangraha-s-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-kn-sangraha-v-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-ml-fw2-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-mr-fw2-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-mr-sangraha-v-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-or-fw2-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-sa-fw2-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-ta-fw2-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-ta-sangraha-s-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-ta-sangraha-v-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-te-fw2-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-te-sangraha-s-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/ind-te-sangraha-v-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/math-finemath-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/math-megamath-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/sci-finepdfs-train-000000.json": [
+     "cleaning_pipeline_sha256",
+     "created_by",
+     "license_source",
+     "quality_report_sha256"
+    ],
+    "shards/shards_summary.json": [
+     "cleaning_pipeline_sha256",
+     "peak_rss_mb",
+     "run_id",
+     "seconds"
+    ]
+   },
+   "differing_fields_all_files": [
+    "`cadj-commits-train-000000.quality_report.json`",
+    "`cadj-notebooks-train-000000.quality_report.json`",
+    "`cadj-stackexchange-train-000000.quality_report.json`",
+    "`cleaning_pipeline.json`",
+    "`code-cpp-train-000000.quality_report.json`",
+    "`code-cpp-train-000001.quality_report.json`",
+    "`code-go-train-000000.quality_report.json`",
+    "`code-go-train-000001.quality_report.json`",
+    "`code-java-train-000000.quality_report.json`",
+    "`code-java-train-000001.quality_report.json`",
+    "`code-js-ts-train-000000.quality_report.json`",
+    "`code-js-ts-train-000001.quality_report.json`",
+    "`code-python-train-000000.quality_report.json`",
+    "`code-python-train-000001.quality_report.json`",
+    "`code-rust-train-000000.quality_report.json`",
+    "`code-rust-train-000001.quality_report.json`",
+    "`en-dclm-train-000000.quality_report.json`",
+    "`en-dclm-train-000001.quality_report.json`",
+    "`en-fineweb-edu-train-000000.quality_report.json`",
+    "`en-fineweb-edu-train-000001.quality_report.json`",
+    "`en-nemotroncc-synth-train-000000.quality_report.json`",
+    "`en-nemotroncc-synth-train-000001.quality_report.json`",
+    "`en-nemotroncc-train-000000.quality_report.json`",
+    "`en-nemotroncc-train-000001.quality_report.json`",
+    "`ind-bn-fw2-train-000000.quality_report.json`",
+    "`ind-bn-sangraha-v-train-000000.quality_report.json`",
+    "`ind-gu-fw2-train-000000.quality_report.json`",
+    "`ind-hi-fw2-train-000000.quality_report.json`",
+    "`ind-hi-hplt-train-000000.quality_report.json`",
+    "`ind-hi-indiccorp-train-000000.quality_report.json`",
+    "`ind-hi-sangraha-s-train-000000.quality_report.json`",
+    "`ind-hi-sangraha-v-train-000000.quality_report.json`",
+    "`ind-kn-fw2-train-000000.quality_report.json`",
+    "`ind-kn-sangraha-s-train-000000.quality_report.json`",
+    "`ind-kn-sangraha-v-train-000000.quality_report.json`",
+    "`ind-ml-fw2-train-000000.quality_report.json`",
+    "`ind-mr-fw2-train-000000.quality_report.json`",
+    "`ind-mr-sangraha-v-train-000000.quality_report.json`",
+    "`ind-or-fw2-train-000000.quality_report.json`",
+    "`ind-sa-fw2-train-000000.quality_report.json`",
+    "`ind-ta-fw2-train-000000.quality_report.json`",
+    "`ind-ta-sangraha-s-train-000000.quality_report.json`",
+    "`ind-ta-sangraha-v-train-000000.quality_report.json`",
+    "`ind-te-fw2-train-000000.quality_report.json`",
+    "`ind-te-sangraha-s-train-000000.quality_report.json`",
+    "`ind-te-sangraha-v-train-000000.quality_report.json`",
+    "`math-finemath-train-000000.quality_report.json`",
+    "`math-megamath-train-000000.quality_report.json`",
+    "`sci-finepdfs-train-000000.quality_report.json`",
+    "cleaning_pipeline_sha256",
+    "code_sha256",
+    "created_by",
+    "license_source",
+    "peak_rss_mb",
+    "quality_report_sha256",
+    "run_id",
+    "seconds"
+   ]
+  }
+ },
+ "a_run": {
+  "git_commit": "1932baae539b349029fe6ee33a5195115003471f",
+  "checks": 54,
+  "checks_ok": 54,
+  "stage_seconds": {
+   "clean": 9.9,
+   "overlap": 16.9,
+   "dedup": 1.0,
+   "apply": 0.1,
+   "f2": 32.6,
+   "survivor_loss": 0.4,
+   "ledger": 1.0,
+   "shards": 144.3,
+   "reconcile": 0.5
+  },
+  "totals": {
+   "raw": 14450,
+   "dropped_by_clean": 344,
+   "cleaned": 14106,
+   "removed_by_dedup": 0,
+   "dropped_by_f2": 14,
+   "final": 14092,
+   "shards_written": 48
+  }
+ },
+ "b_run": {
+  "git_commit": "f194a12ac2b963b1dcf9562f61d31963582d30a8",
+  "checks": 54,
+  "checks_ok": 54,
+  "stage_seconds": {
+   "clean": 10.8,
+   "overlap": 20.6,
+   "dedup": 1.1,
+   "apply": 0.1,
+   "f2": 30.6,
+   "survivor_loss": 0.3,
+   "ledger": 0.8,
+   "shards": 130.6,
+   "reconcile": 0.5
+  },
+  "totals": {
+   "raw": 14450,
+   "dropped_by_clean": 344,
+   "cleaned": 14106,
+   "removed_by_dedup": 0,
+   "dropped_by_f2": 14,
+   "final": 14092,
+   "shards_written": 48
+  }
+ }
+}
