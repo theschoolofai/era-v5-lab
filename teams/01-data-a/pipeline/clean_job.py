@@ -26,9 +26,9 @@ row, nulls and empty strings as they were. "required_columns" in the config (a l
 a rule: corpus-v2 sets ["url", "source"] (TSAI, 29 Nov: staging keeps url and source in the parts), and the job then stops,
 before it writes anything, when a part it is going to clean lacks one of them, naming the parts and the columns. Without the
 key a part may lack them, as corpus-v1's did (dedup rule 2 then treats the url as unknown). The job checks that the columns
-are there, not their values: a document with no url has a null url in the staged part (an empty string ranks the same), never the
+are there, not their values: a document with no url has a null url in the staged part (an empty string ranks the same; not a blank one, which ranks as known), never the
 placeholder text "not in source data", which dedup's rank_key counts as a known url (dedup/tests/test_missing_url.py); that text
-is written only by the attribution table builder, into its own rows. doc_id, text, pack_id and
+is written by the attribution table builder into its own rows. doc_id, text, pack_id and
 lang_label are always required. The setting is part of what a resume checks when it is given.
 
 Offline. Writes exclusively beneath ./out/. Train and heldout stay separate. No source text is printed or added to

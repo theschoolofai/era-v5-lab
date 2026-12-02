@@ -108,7 +108,7 @@ and H3 requirements agree on NumPy 2.4.3 and PyArrow 23.0.1.
 | `stages.shards.validation_seed` | `20261101` (recorded; fraction 1.0 does not sample) |
 | `stages.reconcile` | Enabled |
 | `stages.f2.workers` | Selected with `--f2-workers` |
-| `stages.clean.required_columns` | Left out for corpus-v1 (its staged parts had no `url` or `source`). `--require-url-source` writes `["url", "source"]` (corpus-v2: TSAI, 29 Nov, "staging keeps url and source in the parts"): the clean job stops before writing anything when a staged part lacks either, and names the parts (it checks the column, not its values: a document with no url has a null there, never the placeholder text `not in source data`, which dedup rule 2 would rank as a real url; see `pipeline/README.md`). Both columns then come through clean, dedup, F2 and `final/` unchanged |
+| `stages.clean.required_columns` | Left out for corpus-v1 (its staged parts had no `url` or `source`). `--require-url-source` writes `["url", "source"]` (corpus-v2: TSAI, 29 Nov, "staging keeps url and source in the parts"): the clean job stops before writing anything when a staged part lacks either, and names the parts (it checks the column, not its values: a document with no url has a null there (not an empty or blank string), never the placeholder text `not in source data`, which dedup rule 2 would rank as a real url; see `pipeline/README.md`). Both columns then come through clean, dedup, F2 and `final/` unchanged |
 | `stages.shards.workers` | Left out (1 writer) unless `--shard-workers N` is given. N is to be measured on the job machine first, with `shards/time_writers.py` (below), not taken from #1010's 12-core Mac |
 | `stages.clean.text_hash` | Left out (off) for corpus-v1. `--text-hash` writes `true` (corpus-v2): the clean job adds `text_hash` and `key_words` to every cleaned part, for `dedup/hash_overlap.py` |
 | `stages.shards.pack_table` | Generated `out/first-training-inputs/pack_metadata.json` |
@@ -127,9 +127,12 @@ runs at most N at once, so a count above the number of jobs runs no more writers
 `RAYON_NUM_THREADS` not set, only cuts each writer's tokenizer threads to CPUs / N, which makes a large N look slower than it
 is). The command above has no `--pack`, so every pack is a job (two with `--split all`: its train and held-out parts), and it
 stops (`--strict`, exit 2, nothing written) when a count is above the number of jobs; without `--strict` it only warns on
-stderr. Do not pick a few packs for 32 writers: `--pack` must name at least 32 packs, or use a slice of every pack, which keeps
-the time short: the first part of each pack and its sidecar (`<part>.parquet.f2.json`), linked into a new folder that becomes
-`--input`:
+stderr. Do not pick a few packs for 32 writers: `--pack` must give at least 32 jobs. The step writes every part it is given once per
+count, so on a full `final/` it is not short: corpus-v1's 66 parts (one per pack and split) took 11,435 writer-seconds
+(`jobs/results/2026-11-19-first-training/shards_summary.json`), so `--workers 1` alone takes hours, and no count is faster
+than the longest part (`train/code-cpp`, 1,180 s); leave out 1 if time is short. Where a pack has more than one part, a slice
+of every pack is shorter: the first part of each pack and its sidecar (`<part>.parquet.f2.json`), linked into a new folder that
+becomes `--input` (with one part per pack and split, as in corpus-v1, the slice is all of `final/`):
 
 ```
 RUN=<run, as an absolute path>; mkdir slice

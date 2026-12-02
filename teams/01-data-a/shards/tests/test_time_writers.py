@@ -153,7 +153,7 @@ def test_more_writers_than_jobs_is_recorded_as_the_concurrency_and_the_rate_per_
     for r in rows:                                                              # by the writers that ran, not by N
         assert r["tokens_per_second_per_writer"] == round(r["tokens"] / r["wall_seconds"] / r["concurrency"])
         assert r["peak_bound_mib"] == round(r["concurrency"] * r["peak_writer_mib"])
-    assert "WARNING" in err and "at most 4 writer(s)" in err and "8 16" in err and "at least 16 packs" in err
+    assert "WARNING" in err and "at most 4 writer(s)" in err and "8 16" in err and "at least 16 jobs" in err
     assert "WARNING: the rows for workers [8, 16]" in err
     assert sum("<- only 4 job(s)" in l for l in out.splitlines()) == 2        # the rows for 8 and 16
     assert "<- only" not in next(l for l in out.splitlines() if l.split()[:2] == ["2", "2"])      # N = 2 is within the 4 jobs
@@ -269,3 +269,8 @@ def test_no_limit_and_no_file_say_so_and_do_not_warn(run4, table4, tmp_path, cap
 def test_the_job_readme_says_to_set_the_threads_explicitly_when_the_quota_is_below_the_cpus():
     text = (HERE.parent.parent / "jobs" / "2026-11-19-first-training" / "README.md").read_text(encoding="utf-8")
     assert "cpu.max" in text and "cpu.cfs_quota_us" in text and "set `RAYON_NUM_THREADS` (or give `--threads`) explicitly" in text
+
+
+def test_the_warning_does_not_suggest_split_all_when_it_is_given():
+    assert tw.split_all(["--split", "all"]) and tw.split_all(["--split=all"])
+    assert not tw.split_all(["--split", "train"]) and not tw.split_all([])

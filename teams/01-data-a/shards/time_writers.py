@@ -15,13 +15,13 @@ for the arguments it passes on (--pack, --split, --pack-table, the way run_shard
 for every row of the table and of timing.json, and divides tokens per second per writer by the concurrency, not by N. A count
 N above the number of jobs adds no writer, and with RAYON_NUM_THREADS unset it only gives each writer fewer tokenizer threads
 (CPUs / N), so its figures would lean against a large N: the script warns loudly on stderr for each such N, and with --strict
-refuses (exit 2, nothing is written). Give --pack at least max(N) packs, or use --split all, or time a slice of every pack
-(the job README says how).
+refuses (exit 2, nothing is written). Give it at least max(N) jobs: no --pack, or a --pack list that makes that many. It writes every part once per
+count, so on a full final/ it takes hours (the job README gives corpus-v1's figures).
 
 What it does. For each N in --workers it runs run_shards.py (in this process, --no-verify, so only the writing is timed) into
 <work-dir>/w<N>, which must not exist yet, and prints one line per N: wall seconds, tokens, tokens per second, tokens per
-second per writer (the figure #1010 gives), the highest peak memory of one writer and N times it (an upper bound for the
-run's writers). The same shards must come out for every N: the script compares the files of each run (all but
+second per writer (the figure #1010 gives), the highest peak memory of one writer and the running writers times it (an upper bound for the
+run). The same shards must come out for every N: the script compares the files of each run (all but
 shards_summary.json, which holds the timings) and says "identical" or "DIFFERENT" (exit 1). Every argument it does not know
 (--split, --tokens, --validation-fraction, --any-tokenizer, ...) goes to run_shards.py unchanged. The shards of a run are
 deleted once they are compared, unless --keep. A table is also written to <work-dir>/timing.json.
@@ -117,6 +117,11 @@ def count_jobs(input_dir, passthrough):
             continue
         jobs.add((split, pack))
     return len(jobs)
+
+
+def split_all(passthrough):
+    """True when --split all (or --split=all) is among the arguments passed on."""
+    return "--split=all" in passthrough or any(a == "--split" and b == "all" for a, b in zip(passthrough, passthrough[1:]))
 
 
 def files_digest(folder):
@@ -222,8 +227,9 @@ def main(argv=None):
         print(f"time_writers: WARNING: run_shards.py will make {jobs} job(s) (one for each split folder and pack, with --pack/--split "
               f"as given), so at most {jobs} writer(s) run at once; for --workers {' '.join(map(str, too_many))} the rows run "
               f"min(N, {jobs}) = {jobs} writer(s). A larger N then adds no writer, and with {THREADS} unset it only cuts each "
-              "writer's tokenizer threads to CPUs / N, so its time would lean against a large N. Give --pack at least "
-              f"{max(args.workers)} packs, or --split all, or time a slice of every pack.", file=sys.stderr)
+              "writer's tokenizer threads to CPUs / N, so its time would lean against a large N. Give it at least "
+              f"{max(args.workers)} jobs: no --pack, or a --pack list that makes that many"
+              f"{'' if split_all(passthrough) else ', or --split all'}.", file=sys.stderr)
         if args.strict:
             sys.exit(2)
     args.work_dir.mkdir(parents=True, exist_ok=True)

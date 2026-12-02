@@ -39,7 +39,7 @@ pipeline/clean.json, so a run config that wants the columns (corpus-v2) needs no
 
 "required_columns": ["url", "source"] in stages.clean likewise replaces "required_columns" of the settings file: the clean job
 stops, before it writes anything, when an input part lacks one of them (clean_job.py, "Columns that come through"). It checks the
-column, not its values: a document with no url has a null url in the part, never the placeholder text "not in source data" (dedup
+column, not its values: a document with no url has a null url in the part (not an empty or blank string), never the placeholder text "not in source data" (dedup
 rule 2 would rank that text as a real url; pipeline/README.md, dedup/tests/test_missing_url.py).
 
   build("overlap", spec, folders=..., cfg_dir=..., repo=...) -> {"command", "settings", "settings_sha256", "config", "config_sha256"}
