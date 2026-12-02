@@ -1,6 +1,7 @@
 # KE2 plan and results: spelling, new words and rare words (Lab 5, design tasks 00 and 3)
 
-Status: 2 Dec 2026, results in. Owner: Team 4 (`subramanyanaik`). Due: Wed 2 Dec, 07:00 IST.
+Status: 2 Dec 2026, results in; the dense twin on the same text as the KAS checkpoints added at 11:00 IST.
+Owner: Team 4 (`subramanyanaik`). Due: Wed 2 Dec, 07:00 IST.
 Data request: [data_request_teams_1_2.md](data_request_teams_1_2.md) (sent 28 Nov), with the answers (G1 #947, #961,
 #972; G2 #923, #969, #978, #1013, #1042, #1086) and what we decided together at its end.
 
@@ -14,10 +15,13 @@ On Team 5's 49M model after 30M tokens (free-GPU screen size):
    rare words stay in the lower half of the 131,929 ids.
 2. **Vocabulary dropout (T1, T2): no gain at this size.** 0%, 5% and 10% are within the spread between the two seeds
    on both tests; 20% is the worst arm on both seeds in spelling (mean 11.6% exact) and in bits per byte (#1200).
-3. **Spelling, KAS vs dense (T2): no KAS advantage at this size.** Unseen words spelled exactly after a 1M-token
-   fine-tune: KAS base 17.4% (19.4% and 15.4%, two seeds) vs dense 17.0% (one seed). Letters right 52.1% vs 49.9%.
-   The dense twin trained on a different build of the stand-in text (section 7), so this is close, not exact.
-4. **32-byte limit (T3):** 9.8% of the 3,000 most common Tamil words can never be one unit; 0.9-2.5% for the other
+3. **Spelling, KAS vs dense (T2): level at this size.** Same text, same command, two seeds each: unseen words
+   spelled exactly after a 1M-token fine-tune, KAS base 17.4% (19.4% and 15.4%) vs dense 19.4% (17.2% and 21.6%);
+   letters right 52.1% vs 51.7%. The seed spread is larger than the difference.
+4. **Bits per byte, KAS vs dense: KAS clearly better.** Same text and seeds: at 30M tokens dense reaches 1.2985 and
+   1.2937, KAS base 1.2181 and 1.2484 (dense +0.063 on the mean), although dense has 43M more parameters. Dense is
+   behind every KAS arm, 20% dropout included (1.2925 and 1.2737).
+5. **32-byte limit (T3):** 9.8% of the 3,000 most common Tamil words can never be one unit; 0.9-2.5% for the other
    languages measured.
 
 The old setup's results (100M tokens, GPT-2 units: 97% of new words in the top 10, spelling 79% vs 32%) do not
@@ -47,17 +51,27 @@ public stand-in text, heldout_v1 bits per byte at 10M, 20M and 30M.
 | drop00 (0%) | design task 4 (#1200) | `557d6a1f…` | 1.2304; 1.2505 | T1, T2 |
 | drop10 (10%) | design task 4 (#1200) | `557d6a1f…` | 1.2316; 1.2528 | T1, T2 |
 | drop20 (20%) | design task 4 (#1200) | `557d6a1f…` | 1.2925; 1.2737 | T1, T2 |
-| **A0d, dense twin** (`u49m_p1536_dense.yaml`, seed 1234) | **us** (one Kaggle T4 run) | `de461e3f…` (250 MB build, as the #1098 screen) | 1.2959 | T2 (dense side) |
+| **dense twin** (`u49m_screen_dense.yaml`, seeds 1234 and 1235) | **us** (one Kaggle 2 x T4 session) | `557d6a1f…` | **1.2985; 1.2937** | T2 (dense side), bpb |
+| A0d, first dense twin (seed 1234; superseded) | us | `de461e3f…` (250 MB build, as the #1098 screen) | 1.2959 | not compared (other text) |
 
 The 8 task 4 checkpoints come from the private Kaggle dataset of #1200 (sha256 of each file in its `SHA256SUMS`,
 checked before the tests). They were trained with the fold head, which has the same `state_dict` as Team 5's
 `KASHead`; all 8 share one model config (#1200's `manifest.json`, model block checked identical), embedded in the
 tests notebook.
 
-A0d is the only training task 3 adds: 103.6M parameters (the dense head alone is 50.3M) against 60.3M for the KAS
-model; Team 5's harness pairs the dense head with its KE2 (V1) input, so A0d changes the head and the input together.
-A0d training: 8,558 s on one T4, 3,676 tokens/s, 3.87 GB peak; bpb 1.4804 / 1.3941 / 1.2959 at 10M / 20M / 30M
-(the #1098 screen's A0, KAS on the same text: 1.4984 / 1.4033 at 10M / 20M, stopped at 20M by its kill rule).
+The dense twin is the only training task 3 adds: 103.6M parameters (the dense head alone is 50.3M) against 60.3M for
+the KAS model; Team 5's harness pairs the dense head with its KE2 (V1) input, so the twin changes the head and the
+input together. It repeats #1200's `base` command exactly (training code at #1200 bda52de7, whose files match the
+hashes base-1234 recorded; Kaggle's torch 2.11.0+cu130; the text rebuilt with #1200's command and checked by sha256;
+the runtime file from #1200's own function, sha256 `d4c5ee4c…` as base-1234's; `--tokenizer-release frozen-p1536`,
+`--smoke --smoke-steps 3663`), with only the config changed. Its resolved config differs from base-1234's only in
+`model.head_mode` (checked on both seeds); text, held-out set, bpb policy and document count are equal. The two seeds
+trained at once, one per T4 (7,460 s and 8,090 s).
+
+The first dense twin, A0d, trained on the 250 MB build of the text that the #1098 screen used (`de461e3f…`), not the
+200 MB build of the KAS checkpoints, because #1098's `public_text.py` documents and defaults to `--total-mb 200` while
+its screen ran 250 (recorded only in its `train_public.source.json`). Its results stay in `results/dense_twin/` and
+are not compared with the KAS arms.
 
 ## 3. Tests
 
@@ -90,8 +104,9 @@ python -m pytest test_kas_new_units.py -q
 ```
 
 Both runs are Kaggle notebooks in `results/notebooks/` (our scripts embedded with their sha256):
-`ke2_task3_dense_twin_kaggle.ipynb` (clones #1098's head, rebuilds the text and stops unless its sha256 is the
-screen's, trains A0d, runs T2) and `ke2_task3_tests_kaggle.ipynb` (T1 and T2 on the task 4 dataset, two checkpoints
+`ke2_task3_dense200_kaggle.ipynb` (the dense twin: #1200's base command with the dense config, both seeds, every
+input checked by sha256 before training, then T2 as for the KAS checkpoints: 2 h 36 min on 2 x T4),
+`ke2_task3_dense_twin_kaggle.ipynb` (A0d, superseded) and `ke2_task3_tests_kaggle.ipynb` (T1 and T2 on the task 4 dataset, two checkpoints
 at a time on 2 x T4: 48 min for all 8; T1 about 14 s and T2 about 10 min per checkpoint).
 
 ## 4. Units (`units_lab5_v1.json`)
@@ -113,13 +128,15 @@ identifiers (R3) are held-out documents shared by link, not a word list; they ar
 ## 5. Results (2 Dec)
 
 Raw outputs: `results/task4_ckpts/` (T1 and T2 JSON and logs per checkpoint, the embedded config, the run manifest)
-and `results/dense_twin/` (A0d's manifest, metrics, summary, peak memory, T2, commands and logs).
+`results/dense200/` (the dense twin: manifests, metrics, summaries, T2, commands, configs, the run manifest) and
+`results/dense_twin/` (A0d, superseded).
 
 ### T2: spelling after a 1M-token fine-tune
 
 | Checkpoint | Head | Fine-tune dropout | Unseen exact | Unseen letters | Seen exact |
 |---|---|---|---|---|---|
-| A0d (seed 1234) | dense | – | 17.0% | 49.9% | 20.0% |
+| dense-1234 | dense | – | 17.2% | 49.8% | 15.5% |
+| dense-1235 | dense | – | 21.6% | 53.6% | 18.0% |
 | base-1234 | KAS | 5% | 19.4% | 54.6% | 18.5% |
 | base-1235 | KAS | 5% | 15.4% | 49.6% | 17.5% |
 | drop00-1234 | KAS | 0% | 24.4% | 56.2% | 26.5% |
@@ -129,9 +146,22 @@ and `results/dense_twin/` (A0d's manifest, metrics, summary, peak memory, T2, co
 | drop20-1234 | KAS | 20% | 9.4% | 44.0% | 8.5% |
 | drop20-1235 | KAS | 20% | 13.8% | 49.5% | 14.5% |
 
-Mean of two seeds, unseen exact: base 17.4%, drop00 18.6%, drop10 19.0%, drop20 11.6%. Before the fine-tune every
-model spells 0% exactly. The two seeds of one arm differ by up to 11.6 points (drop00), more than the arms differ
-except drop20. Fine-tune time: 425 s (dense), 473-478 s (KAS) on one T4.
+Mean of two seeds, unseen exact: dense 19.4%, base 17.4%, drop00 18.6%, drop10 19.0%, drop20 11.6%. Before the
+fine-tune every model spells 0% exactly. The two seeds of one arm differ by up to 11.6 points (drop00), more than the
+arms differ, except drop20. (A0d, on the other text: 17.0% unseen exact.)
+
+### Bits per byte (heldout_v1), same text and seeds
+
+| Model | 10M | 20M | 30M (s1234; s1235) | mean at 30M |
+|---|---|---|---|---|
+| dense twin | 1.4950; 1.4956 | 1.4070; 1.3963 | 1.2985; 1.2937 | 1.2961 |
+| KAS base (5%) | 1.4666; 1.4653 | 1.3672; 1.3779 | 1.2181; 1.2484 | 1.2333 |
+| KAS drop00 | 1.4672; 1.4639 | 1.3827; 1.3825 | 1.2304; 1.2505 | 1.2405 |
+| KAS drop10 | 1.4724; 1.4694 | 1.3812; 1.3776 | 1.2316; 1.2528 | 1.2422 |
+| KAS drop20 | 1.4816; 1.4786 | 1.4000; 1.3894 | 1.2925; 1.2737 | 1.2831 |
+
+KAS numbers from #1200. Dense is behind KAS base by about 0.03 at 10M on both seeds and by 0.063 on the mean at
+30M, with 43M more parameters.
 
 ### T1: new units from bytes
 
@@ -178,12 +208,10 @@ never be one unit, so they always cost more than one position. Tamil is hit hard
 
 ## 7. Limits
 
-- **Two builds of the stand-in text.** The task 4 checkpoints trained on the 200 MB build (`557d6a1f…`), A0d on the
-  250 MB build the #1098 screen used (`de461e3f…`): same builder, sources, mixture shares and held-out set, different
-  documents. #1098's `public_text.py` documents and defaults to `--total-mb 200`, while its screen ran 250 (recorded
-  only in its `train_public.source.json`). So KAS vs dense in T2 and in bpb is close, not exact. A dense twin on the
-  200 MB text is the fix (section 9).
-- A0d has one seed; the KAS arms have two, and their seed spread in T2 (up to 11.6 points) is larger than KAS vs dense.
+- Two seeds per model: the seed spread in T2 (up to 11.6 points) is larger than KAS vs dense, so spelling is level,
+  not a ranking.
+- The dense twin trained under Kaggle's torch 2.11 like the KAS arms; T2 ran for all of them in #1098's checkout with
+  Team 5's pinned torch 2.5.1.
 - 30M tokens, 49M-class model, fp32 on T4s: the old setup's effects (100M tokens) may need more training.
 - T1 has no control yet: the same probe on existing rare units would show how much of the gap is the prompt and how
   much is the byte-built score.
@@ -196,7 +224,7 @@ never be one unit, so they always cost more than one position. Tamil is hit hard
 
 | Trick | Evidence | Decision |
 |---|---|---|
-| Byte-built input and output (KAS v2 head) | old setup: 97% of new words in the top 10, spelling 79% vs 32%; Lab 5 at 30M tokens: no gain in T1, spelling level with dense (section 5) | stays (decided 21 Nov); its new-word and spelling claims are not shown at 30M tokens |
+| Byte-built input and output (KAS v2 head) | old setup: 97% of new words in the top 10, spelling 79% vs 32%; Lab 5 at 30M tokens: 0.063 bpb better than a dense head with 43M more parameters (two seeds, same text), but no gain in T1 and spelling level with dense (section 5) | stays (decided 21 Nov): the bpb gain holds; its new-word and spelling claims are not shown at 30M tokens |
 | Vocabulary dropout | old setup: helps new words; Lab 5 at 30M tokens: 0/5/10% equal within seeds, 20% worst on both tests and on bpb | keep 5% or 0%; do not raise it |
 | n-gram memory on the input (n = 2, 3, 4; hashed table 65,536 x 64) | design task 4 (#1200): worse than base at both seeds, +0.012 to +0.023 bpb at 20M tokens, at 0.90-0.99x its tokens/s | rejected at this scale (task 4); not tested on new words |
 | 64-byte limit | old setup: +6.4% parameters, about 2.5% fewer tokens/s | not for V5: Team 3's units are capped at 32 bytes |
@@ -204,9 +232,6 @@ never be one unit, so they always cost more than one position. Tamil is hit hard
 
 ## 9. Open
 
-- A dense twin on the 200 MB text (`557d6a1f…`, seed 1234; about 2.7 h on one T4) for an exact KAS vs dense pair; the
-  notebook needs only the text size and sha changed. If design task 4 shares a dense run on that text, we use it
-  instead.
 - A T1 control on existing rare units, and T1 with an Indic prompt.
 - T1 and T2 on a longer-trained checkpoint (the main run's early checkpoints) to see whether the old setup's effects
   return with more tokens.
@@ -214,6 +239,6 @@ never be one unit, so they always cost more than one position. Tamil is hit hard
 ## 10. Compute
 
 Inputs are frozen (units file sha256, the p1536 table and tokenizer sha256, the resolved configs, each checkpoint's
-sha256). Nothing was trained twice: the base and dropout arms come from design task 4, and we added only A0d (one T4,
-2 h 41 min including its T2). The tests used 48 min on 2 x T4 for 8 checkpoints. Every test records its wall time
+sha256). The base and dropout arms come from design task 4; we added the dense twin (2 h 36 min on 2 x T4 for both seeds,
+including T2) and, before the text difference was found, A0d (one T4, 2 h 41 min). The tests used 48 min on 2 x T4 for 8 checkpoints. Every test records its wall time
 and peak GPU memory, and the scripts were checked on random weights before any checkpoint existed.

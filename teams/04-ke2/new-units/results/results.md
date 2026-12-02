@@ -66,6 +66,8 @@
 
 | Checkpoint | head | unseen exact before | unseen exact after | unseen letters after | seen exact after | fine-tune s |
 |---|---|---|---|---|---|---|
+| dense-1234 | dense | 0.0% | 17.2% | 49.8% | 15.5% | 372.8 |
+| dense-1235 | dense | 0.0% | 21.6% | 53.6% | 18.0% | 412.2 |
 | A0d_dense | dense | 0.0% | 17.0% | 49.9% | 20.0% | 425.1 |
 | base-1234 | kas_v2 | 0.0% | 19.4% | 54.6% | 18.5% | 474.6 |
 | base-1235 | kas_v2 | 0.0% | 15.4% | 49.6% | 17.5% | 473.0 |
