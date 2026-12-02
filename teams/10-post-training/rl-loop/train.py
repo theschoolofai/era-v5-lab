@@ -189,9 +189,17 @@ def build_model(mcfg: dict, device: str):
         moe = mcfg.get("overrides", {}).pop("moe", {}) if mcfg.get("overrides") else {}
         spec.update(mcfg.get("overrides", {}))
         spec["moe"].update(moe)
-        rng = np.random.default_rng(mcfg.get("ke2_seed", 7))  # stand-in KE2 code table until Team 5's model lands
-        rows = rng.integers(0, 256, (spec["vocab_size"], 4), dtype=np.uint8)
-        lengths = rng.integers(1, 5, spec["vocab_size"], dtype=np.int16)
+        if mcfg.get("ke_table") == "init_state":
+            # the real code table is in the checkpoint (embedding.rows / embedding.lengths): build a placeholder of its
+            # shape, which the strict init_state load then replaces (a missing key fails that load)
+            if not mcfg.get("init_state"):
+                raise ValueError("model.ke_table init_state needs model.init_state (the file that holds the code table)")
+            rows = np.zeros((spec["vocab_size"], int(spec["ke_max_pos"])), dtype=np.uint8)
+            lengths = np.ones(spec["vocab_size"], dtype=np.int64)
+        else:
+            rng = np.random.default_rng(mcfg.get("ke2_seed", 7))  # stand-in KE2 code table until Team 5's model lands
+            rows = rng.integers(0, 256, (spec["vocab_size"], 4), dtype=np.uint8)
+            lengths = rng.integers(1, 5, spec["vocab_size"], dtype=np.int16)
         policy = module_policy(LanguageModel(spec, rows, lengths), None, device, split_head=True)
         policy.model_spec = spec  # train.rollout_check writes it beside the weights
         return policy, None
