@@ -193,9 +193,11 @@ def hub_token():
 def render_messages(row, mapping):
     """Render a problem plus its assistant turns (reasoning, then answer) as one document.
 
-    Strict by design: only user/assistant turns without tool calls are accepted, and
-    the user turn is not rendered because ``problem`` stands for it. Author and URL
-    columns are never read, so they cannot reach the text.
+    Strict about roles: only user, assistant and tool turns are accepted. The user turn
+    is not rendered because ``problem`` stands for it. Tool turns and assistant
+    ``tool_calls`` (executed code and its printed output) are deliberately left out,
+    so a tool-using trajectory keeps only its reasoning and visible answers. Author
+    and URL columns are never read, so they cannot reach the text.
     """
     if mapping['fields'] != ['problem', 'messages']:
         raise AdapterError('messages adapter requires problem/messages fields')
@@ -206,10 +208,10 @@ def render_messages(row, mapping):
     answered = False
     for message in messages:
         role = message.get('role') if isinstance(message, dict) else None
-        if role == 'user' and not message.get('tool_calls'):
+        if role in ('user', 'tool'):
             continue
-        if role != 'assistant' or message.get('tool_calls'):
-            raise AdapterError('messages adapter supports user and assistant turns without tool calls')
+        if role != 'assistant':
+            raise AdapterError('messages adapter supports user, assistant and tool turns only')
         for key in ('reasoning_content', 'content'):
             value = message.get(key)
             if value is not None and not isinstance(value, str):

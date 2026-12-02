@@ -43,7 +43,7 @@ def test_missing_reasoning_is_allowed():
 
 @pytest.mark.parametrize('messages', [
     [{'role': 'system', 'content': 'x'}, {'role': 'assistant', 'content': 'y'}],
-    [{'role': 'assistant', 'content': 'y', 'tool_calls': [{'id': '1'}]}],
+    [{'role': 'developer', 'content': 'y'}, {'role': 'assistant', 'content': 'y'}],
     [{'role': 'tool', 'content': 'y'}],
     [{'role': 'assistant', 'content': 3}],
     [{'role': 'assistant', 'content': '  ', 'reasoning_content': None}],
@@ -68,3 +68,21 @@ def test_other_field_lists_are_refused():
 
 def test_text_adapter_is_unchanged():
     assert adapters.render_record({'text': 'abc'}, {'adapter': 'text', 'fields': ['text']}) == 'abc'
+
+
+def test_tool_turns_and_tool_calls_are_left_out_explicitly():
+    messages = [{'role': 'user', 'content': 'q'},
+                {'role': 'assistant', 'content': '', 'reasoning_content': 'Check by running code.',
+                 'tool_calls': [{'id': 'c1', 'function': {'name': 'python', 'arguments': 'print(SECRET_CODE)'}}]},
+                {'role': 'tool', 'content': 'TOOL_OUTPUT_42', 'tool_call_id': 'c1'},
+                {'role': 'assistant', 'content': 'It is 2.', 'reasoning_content': 'The result agrees.'}]
+    text = adapters.render_record(row(messages=messages), MAPPING)
+    assert text == 'What is 1+1?\n\nCheck by running code.\n\nThe result agrees.\n\nIt is 2.'
+    assert 'SECRET_CODE' not in text and 'TOOL_OUTPUT_42' not in text
+
+
+def test_tool_only_trajectory_without_assistant_text_is_refused():
+    messages = [{'role': 'assistant', 'content': '', 'reasoning_content': None, 'tool_calls': [{'id': 'c1'}]},
+                {'role': 'tool', 'content': 'out'}]
+    with pytest.raises(adapters.AdapterError):
+        adapters.render_record(row(messages=messages), MAPPING)
