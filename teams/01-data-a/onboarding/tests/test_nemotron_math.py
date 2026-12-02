@@ -14,7 +14,53 @@ sys.path.insert(0, str(ROOT))
 import adapters
 import authorized_sources as authorized
 import batch_onboarding as batch
+from cleaning_trial import load_cleaner
+from source_profiles import Profile
 from test_batch_onboarding import fake_response, unit_catalog
+
+
+def test_reasoning_profile_preserves_arithmetic_and_retains_shared_privacy():
+    cleaner = load_cleaner(ROOT.parent / 'spec_v1_1/clean.py')
+    scopes = dict(cleaner.SCOPE)
+    baseline = Profile('math-shared-v1', cleaner)
+    candidate = Profile('nemotron-sft-math-v4-v1', cleaner)
+    assert candidate.rule_ids == [rid for rid in baseline.rule_ids if rid != 'DA-C8-002']
+    text = ('The following arithmetic evaluates the expression step by step. ' * 8
+            + '\n' + ' + '.join(str(i) for i in range(1, 14)) + '\n'
+            + 'The sum gives the final result after substitution. ' * 8)
+    doc = {'doc_id': 'synthetic', 'pack_id': 'b2-nemotron-sft-math-v4', 'lang_label': 'en', 'text': text}
+    assert baseline.clean(doc)[0] == 'drop'
+    assert candidate.clean(doc) == ('keep', text)
+    assert candidate.clean(doc) == ('keep', text)
+    assert candidate.clean(dict(doc, text=' \t\n'))[0] == 'drop'
+    contact = 'Contact: ' + '@'.join(('jane.doe', 'gmail.com'))
+    action, output = candidate.clean(dict(doc, text=text + '\n' + contact))
+    assert action == 'fix' and '<EMAIL>' in output
+    assert candidate.clean(dict(doc, text=output)) == ('keep', output)
+    with pytest.raises(ValueError, match='exact candidate pack'):
+        candidate.clean(dict(doc, pack_id='math-finemath'))
+    assert cleaner.SCOPE == scopes
+    assert Profile('math-shared-v1', cleaner).rule_ids == baseline.rule_ids
+    assert baseline.clean(doc)[0] == 'drop'
+
+
+@pytest.mark.parametrize('change', ['hub', 'revision', 'pack', 'mapping'])
+def test_reasoning_profile_rejects_other_sources_before_acquisition(tmp_path, monkeypatch, change):
+    source = unit_catalog()['sources'][0]
+    source.update(hub_id='nvidia/Nemotron-SFT-Math-v4',
+                  revision='84d42ad0cb960f07f951b9baa9ed2b46a5a18c66')
+    pack = source['packs'][0]
+    pack.update(pack_id='b2-nemotron-sft-math-v4', profile='nemotron-sft-math-v4-v1',
+                text_mapping={'adapter': 'messages', 'fields': ['problem', 'messages']})
+    if change == 'hub': source['hub_id'] = 'unit/math'
+    if change == 'revision': source['revision'] = 'a' * 40
+    if change == 'pack': pack['pack_id'] = 'b2-other-math'
+    if change == 'mapping': pack['text_mapping'] = {'fields': ['text']}
+    def no_network(*args, **kwargs):
+        raise AssertionError('invalid reasoning profile must fail before network reads')
+    monkeypatch.setattr(batch, 'remote_rows', no_network)
+    with pytest.raises(adapters.AdapterError, match='pinned source|not eligible'):
+        batch.execute_pack(source, pack, tmp_path / 'out', None, 1, 1024, None)
 
 
 def parquet_bytes():

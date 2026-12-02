@@ -1,10 +1,15 @@
 # Isolated actual-ID integration proposal
 
-Latest verification after the author-attribution capture fix: **375 onboarding
+Latest verification after the source-specific Nemotron layout-rule fix: **380 onboarding
 tests passed, zero skipped** ([test log](../tests.txt)). Both Parquet acquisition
 paths retain available author metadata in local sidecars, outside rendered text.
 A fresh Nemotron-SFT-Math-v4 pilot preserves all 16 nonempty upstream author names
-and profile URLs among 24 sampled rows; eight have neither upstream. The previous
+and profile URLs among 24 sampled rows; eight have neither upstream. The Nemotron
+reasoning profile excludes the web-extraction `DA-C8-002` rule: a network-disabled
+replay retains all 24 rows unchanged, restoring the one previously dropped row and
+leaving the other 23 outputs unchanged. The `nemotron_layout_rule_disposition` node
+records this author decision. The existing 26-profile cleaner hash is unchanged.
+The previous
 374-test execution at `218737cf` remains historical evidence. The current experimental candidate
 `e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50`
 replayed all 124 verified original markup-cache documents unchanged, with zero

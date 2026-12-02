@@ -12,6 +12,9 @@ PROFILE_NOTES = {
                    'Source-specific disease rules and privacy coverage remain under review.',
     'math-shared-v1': 'NFC + blank guard + intersection of both pinned math scopes, including F1. '
                       'Source-specific MegaMath/FineMath rules excluded; transfer approval pending.',
+    'nemotron-sft-math-v4-v1': 'Nemotron-SFT-Math-v4 reasoning candidate: shared math rules including F1, '
+                              'except DA-C8-002. Structured model reasoning is not web extraction; '
+                              'long arithmetic expressions are preserved. Source-specific candidate only.',
     'english-shared-v1': 'NFC + blank guard + intersection of all three pinned English scopes, including F1. '
                          'Transfer approval and source-specific disease review pending.',
 }
@@ -69,7 +72,7 @@ class Profile:
             if privacy['reference_pack'] not in cleaner.SCOPE[rid]:
                 raise ValueError('privacy reference outside pinned F1 scope')
             self.rules.append((rid, cleaner._shared_f1_rule(), privacy['reference_pack']))
-        if name == 'math-shared-v1':
+        if name in ('math-shared-v1', 'nemotron-sft-math-v4-v1'):
             family, references = 'math', [MEGA, FINE]
         elif name == 'english-shared-v1':
             family, references = 'english', ['en-dclm', 'en-fineweb-edu', 'en-nemotroncc']
@@ -78,6 +81,8 @@ class Profile:
         if family:
             for factory in (*cleaner._PIPELINES[family], cleaner._shared_f1_rule):
                 rid = cleaner._ID[factory]
+                if name == 'nemotron-sft-math-v4-v1' and rid == 'DA-C8-002':
+                    continue
                 if all(ref in cleaner.SCOPE[rid] for ref in references):
                     self.rules.append((rid, factory(), references[0]))
         self.rule_ids = ['B2-NFC-001', 'B2-BLANK-001'] + [x[0] for x in self.rules]
@@ -85,6 +90,8 @@ class Profile:
 
     def clean(self, doc, *, count=True):
         """Candidate IDs remain intact; reference IDs exist only inside rule adapters."""
+        if self.name == 'nemotron-sft-math-v4-v1' and doc.get('pack_id') != 'b2-nemotron-sft-math-v4':
+            raise ValueError('Nemotron reasoning profile requires its exact candidate pack')
         initial = doc['text']
         text = unicodedata.normalize('NFC', initial)
         if count:

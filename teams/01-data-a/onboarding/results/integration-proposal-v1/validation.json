@@ -340,7 +340,7 @@
       "total_limit_bytes": 167772160
     },
     "test_command": "python -m pytest teams/01-data-a/onboarding/tests -q",
-    "test_log": "../tests.txt",
+    "test_log": "https://github.com/patilvijay23/era-v5-lab/blob/db43d5ba2fb64142e644be9ec600794688b22787/teams/01-data-a/onboarding/results/tests.txt",
     "test_log_sha256": "16b685685a34ffa32c4fd7f287a5c80e2f7acd47a1aa0301e76f01f6db151206",
     "test_result": "375 passed, zero skipped",
     "training_admission": "BLOCKED"
@@ -5925,6 +5925,503 @@
     "supersedes": "login_markup_experiments.source_sampling replay (candidate b669729f...); that node stays as the original record.",
     "training_admission": "BLOCKED",
     "unexplained_difference": "The 16 converted manifest hashes and the converted Parquet part hashes differ from the committed ones. The cause is not investigated; row text was not compared with the original caches, which are not on this machine."
+  },
+  "nemotron_layout_rule_disposition": {
+    "actions": {
+      "drop": 0,
+      "fix": 0,
+      "keep": 24
+    },
+    "assets": [
+      {
+        "asset_path": "data/train-00002-of-00012.parquet",
+        "cleaned_manifest_sha256": "e6b34307c7c0a2896f784b3d2c7c99e6511c17111fff0fce8252809ec9e70494",
+        "cleaning": {
+          "actions": {
+            "drop": 0,
+            "fix": 0,
+            "keep": 8
+          },
+          "alert_trace": [],
+          "approved": false,
+          "execution_mode": "candidate profile with explicit reference-rule adapters",
+          "gold_harm_status": "NOT_TESTABLE",
+          "notes": "Nemotron-SFT-Math-v4 reasoning candidate: shared math rules including F1, except DA-C8-002. Structured model reasoning is not web extraction; long arithmetic expressions are preserved. Source-specific candidate only.",
+          "privacy_reference": null,
+          "profile": "nemotron-sft-math-v4-v1",
+          "retained_alerts": {},
+          "rule_actions": {
+            "B2-BLANK-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "B2-NFC-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-A3-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-A8-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B2-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B4-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B5-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C5-006": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C7-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C8-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C9-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C9-003": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-D3-005": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "f1_rule.py": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            }
+          },
+          "rule_ids": [
+            "B2-NFC-001",
+            "B2-BLANK-001",
+            "DA-A3-001",
+            "DA-B2-001",
+            "DA-B4-001",
+            "DA-B5-001",
+            "DA-D3-005",
+            "DA-C5-006",
+            "DA-A8-001",
+            "DA-C9-003",
+            "DA-C9-001",
+            "DA-C7-001",
+            "DA-C8-001",
+            "f1_rule.py"
+          ],
+          "second_pass_changes": 0,
+          "timing_note": "Second pass is diagnostic only; output is written from first pass."
+        },
+        "converted_documents_byte_values_identical": true,
+        "converted_manifest_sha256": "6b51d6c53f023d3b24c26afa9df558b6aacd07de7197a4b5bd6141990a185147",
+        "converted_manifest_unchanged": true,
+        "input_rows": 8,
+        "previously_retained_documents_unchanged": true,
+        "prior_retained_rows": 7,
+        "restored_doc_ids": [
+          "69e067083e4d654ff37481714b54cde48fdc8b05422dd74ce97db8ef472bb101"
+        ],
+        "retained_rows": 8
+      },
+      {
+        "asset_path": "data/train-00004-of-00012.parquet",
+        "cleaned_manifest_sha256": "9477a4cc94b15b7c6b0d0485e28825c6f9af8961c61065a005570e356a2db6d4",
+        "cleaning": {
+          "actions": {
+            "drop": 0,
+            "fix": 0,
+            "keep": 8
+          },
+          "alert_trace": [],
+          "approved": false,
+          "execution_mode": "candidate profile with explicit reference-rule adapters",
+          "gold_harm_status": "NOT_TESTABLE",
+          "notes": "Nemotron-SFT-Math-v4 reasoning candidate: shared math rules including F1, except DA-C8-002. Structured model reasoning is not web extraction; long arithmetic expressions are preserved. Source-specific candidate only.",
+          "privacy_reference": null,
+          "profile": "nemotron-sft-math-v4-v1",
+          "retained_alerts": {},
+          "rule_actions": {
+            "B2-BLANK-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "B2-NFC-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-A3-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-A8-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B2-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B4-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B5-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C5-006": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C7-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C8-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C9-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C9-003": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-D3-005": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "f1_rule.py": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            }
+          },
+          "rule_ids": [
+            "B2-NFC-001",
+            "B2-BLANK-001",
+            "DA-A3-001",
+            "DA-B2-001",
+            "DA-B4-001",
+            "DA-B5-001",
+            "DA-D3-005",
+            "DA-C5-006",
+            "DA-A8-001",
+            "DA-C9-003",
+            "DA-C9-001",
+            "DA-C7-001",
+            "DA-C8-001",
+            "f1_rule.py"
+          ],
+          "second_pass_changes": 0,
+          "timing_note": "Second pass is diagnostic only; output is written from first pass."
+        },
+        "converted_documents_byte_values_identical": true,
+        "converted_manifest_sha256": "291bf75ffa774f7b7933667789feb05f581697ebb90250a9802a9120ef38bf9c",
+        "converted_manifest_unchanged": true,
+        "input_rows": 8,
+        "previously_retained_documents_unchanged": true,
+        "prior_retained_rows": 8,
+        "restored_doc_ids": [],
+        "retained_rows": 8
+      },
+      {
+        "asset_path": "data/train-00009-of-00012.parquet",
+        "cleaned_manifest_sha256": "652d141dfc92705f736420c6fa45627cab3fbf4c16ddaa6ddb5fffccd067b7aa",
+        "cleaning": {
+          "actions": {
+            "drop": 0,
+            "fix": 0,
+            "keep": 8
+          },
+          "alert_trace": [],
+          "approved": false,
+          "execution_mode": "candidate profile with explicit reference-rule adapters",
+          "gold_harm_status": "NOT_TESTABLE",
+          "notes": "Nemotron-SFT-Math-v4 reasoning candidate: shared math rules including F1, except DA-C8-002. Structured model reasoning is not web extraction; long arithmetic expressions are preserved. Source-specific candidate only.",
+          "privacy_reference": null,
+          "profile": "nemotron-sft-math-v4-v1",
+          "retained_alerts": {},
+          "rule_actions": {
+            "B2-BLANK-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "B2-NFC-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-A3-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-A8-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B2-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B4-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-B5-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C5-006": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C7-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C8-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C9-001": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-C9-003": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "DA-D3-005": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            },
+            "f1_rule.py": {
+              "drop": 0,
+              "fix": 0,
+              "keep": 8
+            }
+          },
+          "rule_ids": [
+            "B2-NFC-001",
+            "B2-BLANK-001",
+            "DA-A3-001",
+            "DA-B2-001",
+            "DA-B4-001",
+            "DA-B5-001",
+            "DA-D3-005",
+            "DA-C5-006",
+            "DA-A8-001",
+            "DA-C9-003",
+            "DA-C9-001",
+            "DA-C7-001",
+            "DA-C8-001",
+            "f1_rule.py"
+          ],
+          "second_pass_changes": 0,
+          "timing_note": "Second pass is diagnostic only; output is written from first pass."
+        },
+        "converted_documents_byte_values_identical": true,
+        "converted_manifest_sha256": "1ea5a3db4dc96c9e938e6aede40fa95cf2212cc1e7ad052d42df40d931da1a25",
+        "converted_manifest_unchanged": true,
+        "input_rows": 8,
+        "previously_retained_documents_unchanged": true,
+        "prior_retained_rows": 8,
+        "restored_doc_ids": [],
+        "retained_rows": 8
+      }
+    ],
+    "baseline_profile": "math-shared-v1",
+    "baseline_retained_rows": 23,
+    "decision_type": "Author rule-transfer disposition under task-owner instruction; not an independent reviewer vote",
+    "diagnostic_second_pass_changes": 0,
+    "disposition": "PROCEED_TO_INTEGRATION_CANDIDATE for this source-specific rule transfer",
+    "excluded_rule_ids": [
+      "DA-C8-002"
+    ],
+    "execution_changes": "Source-specific Nemotron reasoning profile and exact source/pack/mapping refusal checks; tested implementation hashes identify this working tree.",
+    "execution_parent_commit": "db43d5ba2fb64142e644be9ec600794688b22787",
+    "existing_26_profile_candidate_sha256_unchanged": "e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50",
+    "gold_harm_status": "NOT_PERFORMED; no work scheduled for this deadline",
+    "implementation_sha256": {
+      "batch_onboarding.py": "3302bde95c281430da7cf75072cb62ca5dc4678876e7dc9b6c65f3a153a95992",
+      "source_profiles.py": "09926d3d131ca16573205c01ae2b258fb008dacfc7d858e5349c64c67d0c52cf",
+      "tests/test_nemotron_math.py": "33f5f97204e1457129bf6a03f0ee18220d413fa15ac0daddad8ee085abf46306"
+    },
+    "input_rows": 24,
+    "limitations": [
+      "Bounded 24-document replay is not source-wide validation.",
+      "Eight upstream records lack author names/profile URLs. Source terms and production adoption remain separate."
+    ],
+    "network_disabled_during_replay": true,
+    "pack_id": "b2-nemotron-sft-math-v4",
+    "production_ready": false,
+    "profile": "nemotron-sft-math-v4-v1",
+    "read_on": "2026-12-02",
+    "reason": "DA-C8-002 infers lost web-extraction layout from numeric lines. The source is structured model reasoning; the observed trigger is a legitimate arithmetic expression. Do not transfer this extraction heuristic to this pinned source.",
+    "reproduction_catalog": {
+      "inventory_revision": "7c1428475a29831ab3e275f8a624579d316e00ea",
+      "production_ready": false,
+      "schema_version": 1,
+      "sources": [
+        {
+          "accepted": false,
+          "access": "open",
+          "authenticated_read": false,
+          "dataset": "Nemotron-SFT-Math-v4",
+          "hub_id": "nvidia/Nemotron-SFT-Math-v4",
+          "inventory_record_url": "https://huggingface.co/datasets/nvidia/Nemotron-SFT-Math-v4/blob/84d42ad0cb960f07f951b9baa9ed2b46a5a18c66/README.md",
+          "packs": [
+            {
+              "asset_path": "data/train-00000-of-00012.parquet",
+              "asset_paths": [
+                "data/train-00000-of-00012.parquet",
+                "data/train-00001-of-00012.parquet",
+                "data/train-00002-of-00012.parquet",
+                "data/train-00003-of-00012.parquet",
+                "data/train-00004-of-00012.parquet",
+                "data/train-00005-of-00012.parquet",
+                "data/train-00006-of-00012.parquet",
+                "data/train-00007-of-00012.parquet",
+                "data/train-00008-of-00012.parquet",
+                "data/train-00009-of-00012.parquet",
+                "data/train-00010-of-00012.parquet",
+                "data/train-00011-of-00012.parquet"
+              ],
+              "asset_pattern": "data/*.parquet",
+              "assets": 12,
+              "blockers": [],
+              "cleaning_notes": "Author decision: exclude DA-C8-002 for this pinned structured-reasoning candidate only; preserve all other shared math rules including F1.",
+              "mapping_status": "needs an adapter: problem, then the assistant turns of messages (content and reasoning_content)",
+              "metadata": {
+                "domain": "math",
+                "lane": "math",
+                "language": "en",
+                "license": "cc-by-4.0 (AoPS samples) and cc-by-sa-4.0 (Math StackExchange samples); per-sample license column",
+                "license_source": "https://huggingface.co/datasets/nvidia/Nemotron-SFT-Math-v4/blob/84d42ad0cb960f07f951b9baa9ed2b46a5a18c66/README.md",
+                "script": "Latn"
+              },
+              "metadata_status": "proposed; attribution capture verification only",
+              "pack_id": "b2-nemotron-sft-math-v4",
+              "profile": "nemotron-sft-math-v4-v1",
+              "text_mapping": {
+                "adapter": "messages",
+                "fields": [
+                  "problem",
+                  "messages"
+                ]
+              },
+              "upstream_split": "train"
+            }
+          ],
+          "revision": "84d42ad0cb960f07f951b9baa9ed2b46a5a18c66",
+          "source_key": "nemotron-sft-math-v4"
+        }
+      ]
+    },
+    "reproduction_command": "python teams/01-data-a/onboarding/stratified_sampling.py --catalog <saved reproduction_catalog> --pack b2-nemotron-sft-math-v4 --seed 974 --assets 3 --groups 1 --rows 8 --asset-mib 64 --total-mib 160 --out <fresh ignored samples> --evidence <fresh evidence> --reuse-data <verified attribution-pilot samples>",
+    "retained_rows": 24,
+    "sampling_summary": {
+      "asset_limit_bytes": 67108864,
+      "cache_reused": true,
+      "catalog_sha256": "5d0c2fadaab92b3cc4163a60218116536db98fd2a0ee8ac461ca90d03a719af4",
+      "input_rows": 24,
+      "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+      "pack_id": "b2-nemotron-sft-math-v4",
+      "production_ready": false,
+      "remote_byte_reservations": 0,
+      "remote_bytes_read": 0,
+      "sampler_sha256": "759d0180f9418f976b6d5c76eb95bee2ae7cdedd8087cfd78ec9fd7659039a79",
+      "sampling_design": {
+        "assets": 3,
+        "groups": 1,
+        "policy": "stratified-parquet-v1",
+        "rows_per_group": 8,
+        "seed": 974
+      },
+      "seed": 974,
+      "selected_assets": [
+        "data/train-00002-of-00012.parquet",
+        "data/train-00004-of-00012.parquet",
+        "data/train-00009-of-00012.parquet"
+      ],
+      "single_file_source": false,
+      "single_group_source": false,
+      "total_limit_bytes": 167772160
+    },
+    "source_restriction": {
+      "hub_id": "nvidia/Nemotron-SFT-Math-v4",
+      "revision": "84d42ad0cb960f07f951b9baa9ed2b46a5a18c66",
+      "text_mapping": {
+        "adapter": "messages",
+        "fields": [
+          "problem",
+          "messages"
+        ]
+      }
+    },
+    "test_command": "python -m pytest teams/01-data-a/onboarding/tests -q",
+    "test_log": "../tests.txt",
+    "test_log_sha256": "a8921c3affcfe70547530bb3b3c9a0221a73ea4decb57851ff4f2ab832e1da51",
+    "test_result": "380 passed, zero skipped",
+    "training_admission": "BLOCKED",
+    "unchanged_behavior": "All other shared math rules, F1, NFC and blank guard retained; production cleaner, scopes and other math profiles unchanged."
   },
   "nemotron_sft_math_v4_sampling": {
     "adapter": {

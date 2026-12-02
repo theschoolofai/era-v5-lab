@@ -37,7 +37,7 @@ training. Production `pack_table.json`, `clean.json` and `sources.json` are unch
 | StarCoder markup (HTML, Markdown, reStructuredText, TeX, RMarkdown, literate Agda/CoffeeScript/Haskell) | 8 | complete; rows pass `pack_table.row` | prose F1 outside code/math, login-safe | 124 rows, all kept unchanged: `markup_replay_refresh` |
 | OPC web code, StarCoder Jupyter structured, GitHub issues (four packs) and Kaggle notebooks | 7 | complete; rows pass `pack_table.row` | web code on the markup/prose route; notebooks and issues on the login-safe email-only route | 168 rows, all kept unchanged: `opc_notebook_issues_sampling` |
 | StarCoder Jupyter scripts (Julia, Python, R) | 3 | complete | login-safe email-only | **not sampled**: one asset routed per record by `lang`, which `stratified_sampling.py` does not support; needs a sampling design decision |
-| Nemotron-SFT-Math-v4 | 1 | proposed in `new-source-prep-v1/metadata.json` | existing `math-shared-v1` route | 24 rows from a `messages` adapter, 23 kept and 1 dropped by `DA-C8-002`: `nemotron_sft_math_v4_sampling`. Tool turns and tool calls are left out of the text on purpose; author columns are never read |
+| Nemotron-SFT-Math-v4 | 1 | proposed in `new-source-prep-v1/metadata.json` | source-specific `nemotron-sft-math-v4-v1`: shared math rules except `DA-C8-002` | 24 rows, all retained unchanged in `nemotron_layout_rule_disposition`; historical `math-shared-v1` pilot kept 23 and dropped one. Tool calls/outputs stay outside rendered text; available author fields are retained in local sidecars |
 | OpenCodeReasoning-2, xLAM, Nemotron-Pretraining-SFT-v1, PG-19 | 7 | proposed in `new-source-prep-v1/metadata.json` | not proposed | **blocked** on access, terms or a non-Hub reader; the decisions rest with TSAI and Team 10 |
 
 The evidence nodes are in [validation.json](integration-proposal-v1/validation.json).
@@ -51,11 +51,27 @@ the three Kaggle/issues packs whose licence text is "not stated on the card"; th
 card, a rebuilt catalog cites an intake CSV note and a terms-acceptance date); fresh
 reviewer votes on the changed profiles; gold/harm; and cleaner-owner approval.
 
-Nemotron-SFT-Math-v4 also needs: a decision on rendering tool-using trajectories (2 of
-24 sampled rows; their tool calls and outputs are left out) and on pretraining with
-chain-of-thought text; a review of `DA-C8-002`, which dropped a row for a long arithmetic
-sum in the reasoning; completeness of author attribution for CC BY / CC BY-SA; and
-the CC BY-SA 4.0 ShareAlike terms for its Math StackExchange samples.
+For the bounded Nemotron-SFT-Math-v4 delivery, the author chooses problem plus
+assistant reasoning/visible answers, omitting tool calls and outputs. Production
+adoption and source terms, including attribution completeness and CC BY-SA
+ShareAlike obligations, remain unresolved.
+
+**`DA-C8-002` disposition: exclude its transfer to this source's reasoning profile.**
+The rule detects numeric rows as evidence of lost web-extraction layout. The sampled
+trigger is a legitimate arithmetic sum in structured model reasoning. The
+`nemotron-sft-math-v4-v1` candidate excludes only that rule and retains all other
+shared math rules, including F1, NFC and the blank guard. Its acquisition path is
+restricted to the exact pack, pinned source revision and messages mapping; the
+profile also refuses other pack IDs. Existing math profiles and production scopes
+are unchanged.
+
+A network-disabled replay of the same 24 cached documents retains **24/24**, with
+zero diagnostic second-pass changes. Converted documents, manifests and attribution
+sidecars match the preceding run; all 23 previously retained outputs are unchanged,
+and the formerly dropped document is restored unchanged. This resolves the measured
+rule-transfer defect for the bounded candidate. It is an author disposition, not a
+reviewer vote, source-wide quality claim or production adoption. Evidence and the
+executable source catalog are in `nemotron_layout_rule_disposition` in validation.json.
 
 The author-attribution follow-up fixes both Parquet readers and the converter's
 local sidecar projection. A fresh pinned-revision, seed-974 pilot converts 24 rows
@@ -72,8 +88,9 @@ licence compliance. Historical samples are preserved.
 
 At execution revision `218737cf`, the complete onboarding suite passed **374 tests,
 zero skipped**; the prior [test log](https://github.com/patilvijay23/era-v5-lab/blob/24a3aa191a02925702b7b072b79e9a38d1814f26/teams/01-data-a/onboarding/results/tests.txt)
-records that run. The author-attribution change passes **375 tests, zero skipped**
-([current test log](tests.txt)). The current isolated candidate
+records that run. The author-attribution change passed **375 tests, zero skipped**.
+After the source-specific layout-rule fix, **380 tests pass, zero skipped**
+([current test log](tests.txt)). The existing 26-profile isolated candidate
 `e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50` also
 replayed the original 124 markup documents unchanged, with zero second-pass changes
 and zero network reads. All 16 original manifests, Parquet parts and attribution
@@ -93,7 +110,7 @@ decisions, not reviewer votes, source acceptance or adopted production changes:
 |---|---|
 | Complete metadata and passing bounded conversion/cleaning evidence, with no known unresolved defect | Eligible for an experimental integration candidate only; retain missing-review status and limitations |
 | Three language-routed notebook-script packs | Incomplete sampling; no completed sample claim |
-| Nemotron-SFT-Math-v4 | Submit the 24-row bounded conversion pilot and its explicit reasoning-plus-answer rendering; retain the one-drop math-route finding and upstream attribution limitations as unresolved adoption items |
+| Nemotron-SFT-Math-v4 | Proceed as a bounded integration candidate using the source-specific profile: 24/24 retained; retain upstream attribution and source-term limitations as unresolved adoption items |
 | Sources with unresolved access, licence, source-stage or model-term decisions | Blocked; do not infer permission from absence of a response |
 | Markup replay | Use the verified original-cache replay as current-candidate evidence; retain the Windows hash discrepancy |
 | Gold/harm | Not performed; no work scheduled for this deadline |
