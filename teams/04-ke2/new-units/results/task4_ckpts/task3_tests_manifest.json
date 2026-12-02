@@ -1,0 +1,133 @@
+{
+ "pr_sha": "38199b6e98e32fed6b5e52c4ab107ea87f8ec4f9",
+ "p1536_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+ "config": "#1200 arch49m base-1234 manifest.json config",
+ "gpu": "Tesla T4",
+ "times_s": {
+  "setup": 297.5,
+  "tokenizer": 1.8,
+  "tests": 2549.5
+ },
+ "tests": {
+  "base-1235": {
+   "checkpoint": "base-1235.pt",
+   "sha256": "ca8ee0c25a2baf8c689707033c7b7df768cd7eccef1e691c1c9b05fcd8aa9832",
+   "tok_dropout": 0.05,
+   "gpu": "1",
+   "sha256_matches_dataset": true,
+   "t1": {
+    "exit": 0,
+    "s": 14.6
+   },
+   "t2": {
+    "exit": 0,
+    "s": 584.2
+   }
+  },
+  "base-1234": {
+   "checkpoint": "base-1234.pt",
+   "sha256": "cb380a5f600afc0bbe3a539c00985e61785e148f6340f6e19284bc8b93b7a6b2",
+   "tok_dropout": 0.05,
+   "gpu": "0",
+   "sha256_matches_dataset": true,
+   "t1": {
+    "exit": 0,
+    "s": 14.5
+   },
+   "t2": {
+    "exit": 0,
+    "s": 639.3
+   }
+  },
+  "drop00-1234": {
+   "checkpoint": "drop00-1234.pt",
+   "sha256": "7911a4bbbefae62333338211ddea8c57115d5cf41b666aa0b75bc4ce76eabc7d",
+   "tok_dropout": 0.0,
+   "gpu": "1",
+   "sha256_matches_dataset": true,
+   "t1": {
+    "exit": 0,
+    "s": 13.7
+   },
+   "t2": {
+    "exit": 0,
+    "s": 642.1
+   }
+  },
+  "drop00-1235": {
+   "checkpoint": "drop00-1235.pt",
+   "sha256": "4270e2e1c887ae881222abd19bdd4eb36603c11943a33b446273336071ce63a6",
+   "tok_dropout": 0.0,
+   "gpu": "0",
+   "sha256_matches_dataset": true,
+   "t1": {
+    "exit": 0,
+    "s": 14.0
+   },
+   "t2": {
+    "exit": 0,
+    "s": 628.5
+   }
+  },
+  "drop10-1234": {
+   "checkpoint": "drop10-1234.pt",
+   "sha256": "0d4bfa958b7ca6fe6697742264024b0de45411a982e98563c70630dbf6b35ffc",
+   "tok_dropout": 0.1,
+   "gpu": "1",
+   "sha256_matches_dataset": true,
+   "t1": {
+    "exit": 0,
+    "s": 13.7
+   },
+   "t2": {
+    "exit": 0,
+    "s": 579.6
+   }
+  },
+  "drop10-1235": {
+   "checkpoint": "drop10-1235.pt",
+   "sha256": "e4e8b940df8a85b26acd137e16180e7b688c3be48de9b7e5459efa543cf60cf9",
+   "tok_dropout": 0.1,
+   "gpu": "0",
+   "sha256_matches_dataset": true,
+   "t1": {
+    "exit": 0,
+    "s": 13.9
+   },
+   "t2": {
+    "exit": 0,
+    "s": 588.4
+   }
+  },
+  "drop20-1234": {
+   "checkpoint": "drop20-1234.pt",
+   "sha256": "84e28c5da82240c72279320d916be682f15fb8bd843eb219b69df3629df9b9cc",
+   "tok_dropout": 0.2,
+   "gpu": "1",
+   "sha256_matches_dataset": true,
+   "t1": {
+    "exit": 0,
+    "s": 13.7
+   },
+   "t2": {
+    "exit": 0,
+    "s": 670.6
+   }
+  },
+  "drop20-1235": {
+   "checkpoint": "drop20-1235.pt",
+   "sha256": "531be7a4d80bbbc81f16e133092cc86aa6467375937b95a1044c6a9e98162c6b",
+   "tok_dropout": 0.2,
+   "gpu": "0",
+   "sha256_matches_dataset": true,
+   "t1": {
+    "exit": 0,
+    "s": 14.0
+   },
+   "t2": {
+    "exit": 0,
+    "s": 612.7
+   }
+  }
+ }
+}

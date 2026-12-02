@@ -1,0 +1,199 @@
+{
+  "config": {
+    "intended": {
+      "arm": "ke2-units-49m-screen-dense",
+      "official_step_time": true,
+      "instructor_expert_ffn": 768,
+      "loaded_expert_ffn": 768,
+      "activation_intended": "SwiGLU",
+      "position_intended": "RoPE",
+      "tied_embeddings_intended": true,
+      "comparison_final": false,
+      "profile": "T1",
+      "lead_intent": {
+        "arm": "ke2-units-49m-screen-dense",
+        "official_step_time": true,
+        "instructor_expert_ffn": 768,
+        "loaded_expert_ffn": 768,
+        "activation_intended": "SwiGLU",
+        "position_intended": "RoPE",
+        "tied_embeddings_intended": true,
+        "comparison_final": false
+      }
+    },
+    "model": {
+      "activation": "swiglu",
+      "position": "rope",
+      "rope_theta": 10000.0,
+      "rotary_fraction": 1.0,
+      "norm_eps": 1e-05,
+      "mtp_weight": 0.0,
+      "moe": {
+        "bias": false,
+        "bias_gamma": 0.0,
+        "num_experts": 8,
+        "top_k": 2,
+        "num_shared": 1,
+        "dispatch": "loop",
+        "ffn_hidden": 768
+      },
+      "embedding": "ke1",
+      "attn_impl": "eager",
+      "mtp": false,
+      "reversible": false,
+      "ce_impl": "torch",
+      "vocab_size": 131072,
+      "block_size": 1024,
+      "n_layer": 6,
+      "n_head": 6,
+      "n_kv_head": 2,
+      "n_embd": 384,
+      "ke_max_pos": 32
+    },
+    "optim": {
+      "betas": [
+        0.9,
+        0.999
+      ],
+      "eps": 1e-08,
+      "schedule": "wsd",
+      "name": "muon",
+      "lr": 0.001,
+      "weight_decay": 0.0,
+      "muon_lr": 0.006,
+      "warmup_frac": 0.05,
+      "decay_frac": 0.1,
+      "final_lr_frac": 0.0
+    },
+    "run": {
+      "micro_batch_size": 1,
+      "eval_every_steps": 1221,
+      "compile": false,
+      "flush_every_steps": 10,
+      "steps": 3663,
+      "max_time_min": 690,
+      "seed": 1234,
+      "batch_size": 8,
+      "grad_clip": 1.0,
+      "dtype": "fp32"
+    },
+    "approval": {
+      "status": "pending",
+      "reference": null
+    },
+    "evaluation": {
+      "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+      "approved": false
+    },
+    "provenance": {
+      "arm_sources": [
+        {
+          "path": "configs/arms/ke2_units/u49m_screen_dense.yaml",
+          "sha256": "c4e5465f6b7279cc53aa9f01219ed8493ded3d1a0785e9f4a27684661d6c15fb"
+        },
+        {
+          "path": "configs/arms/ke2_units/u49m_p1536_dense.yaml",
+          "sha256": "aaf6823453bbdd1d5cd9206f9b7edea2fce02486e0acef3b00df95457812330e"
+        },
+        {
+          "path": "configs/arms/t1.yaml",
+          "sha256": "46f2f8bfcefa54138e6c0728504ec3e4ae285d978a2f6a8cfe1ccaacc2815dd7"
+        }
+      ],
+      "runtime_sha256": "69fc7e30fb9f1b5c395275224225baa4002ddf697fd5340fcd6a218995bdcd3d",
+      "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+      "plan_hash_normalization": "UTF-8 with LF newlines",
+      "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+      "expert_width_source": "model.moe.ffn_hidden",
+      "lead_explicit_choices": {
+        "model.reversible": false,
+        "model.mtp": false
+      },
+      "g6_inheritance": "not loaded; explicit G5 declarations only"
+    }
+  },
+  "artifacts": {
+    "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+    "table_file_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+    "table_content_sha256": "21072027b19ef6f05d57ead7a2fc9fb4c52129e491186bf38d0ba079e8d5168a",
+    "vocab_size": 131072,
+    "pos_dim": 32,
+    "bos_id": 130725,
+    "pad_id": 130726,
+    "units": {
+      "unit_tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+      "base_tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+      "vocab_size": 131072,
+      "base_size": 131072,
+      "new_units": 0,
+      "format": "single byte-level tokenizer",
+      "method": "plain",
+      "min_count": 1,
+      "counts_sha256": "b970b6b24b669e0cdf45e1d0bb42a913dd70789b20bc8785ec2873c5ebb7eba0",
+      "rare_units": 0,
+      "unseen_units": 0,
+      "holdout_frac": 0.0,
+      "holdout_seed": 0,
+      "holdout_units": 0
+    }
+  },
+  "train_sha256": "de461e3f1166f1750da4803fd3e782ec61ca0b29aa252bfe33adf2d78a0d0674",
+  "heldout_sha256": "21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb",
+  "heldout_sources_sha256": "95585a25bdccb077130432d49b6427c5ff5f756d5b43b9c7033803326f65e0d6",
+  "heldout_checksum_sha256": null,
+  "sources": {
+    "train_week2.py": "b3d4b5e31fe0751c3de776f81677fa98069e107de5ba53442677eb8c23b53c13",
+    "watchdog.py": "1bfa1b4eaa18eed7dd551112b81f65544c0ccca4a151658c0a0ad706b7979b0a",
+    "config.py": "72a3493bf37bc62a595d5ca3aa167de9660dc2f7ad5425e977f7ea48fd140197",
+    "optim.py": "efd25cbbd194b19c1d29c827c43463eb5bc880b7c784c3c3ba48436a2b40f1fe",
+    "raw_vocab.py": "72beb083042518759428f9319a50d40c36da5061e1dd4c69d7b6d841f5de504a",
+    "tst.py": "8559ef5acb2fb153f41a7a5d0c48aee01f77b9da9ebddfaf65670102a26d8d41",
+    "evaluation.py": "126620af86fe02b96c0932fca95dcaf8696b995d58d4530eb240fea34580ce6e",
+    "scoring.py": "009f0b9a16c15f46603265e73085003ab985211ae2e944fe01cf4bd81b4803c7",
+    "team7_checkpoints.py": "8842f0fbb0c8c96a871207361e51f5d93da246eddceb21db6ffcec1ddbf46aff",
+    "unigram.py": "27e2d3680a7cc344843704868b1b9dafae2d20ee767819a8d57c492825f05da4",
+    "kas_v2.py": "a98725c96576298517489dbcd0ff970aebc5ba18659d32d2ce6e6fd3630eca4b",
+    "__init__.py": "efb6f85c6ea25364a24baddf112017ba5522f0006376f91f78ff3ea4c472a8a4",
+    "data.py": "e5c9e15e35e4361e3038daa8d4b85c79f769ef12a62db26c76acb007e40a4535",
+    "artifacts.py": "5ac5554e0330d7b86aa4ee2e6a59da37f4772979100aba3b0287bf5af0bc9698",
+    "model.py": "c1b9bc9e0ee1ca0d71a5fd2937e2adf8ff7d9993ba49290b5f3eaf3317a19edb",
+    "kas_terms.py": "03baf69cc14fe6bd16929a12d0b9ae5f86e2685503d8b976406baee8308894ac"
+  },
+  "device": "cuda",
+  "torch": "2.5.1+cu124",
+  "smoke": true,
+  "consolidate_step_checks": true,
+  "bpb_policy": "original UTF-8 bytes, with units tokenizer normalization",
+  "run_id": "0c675717bdd046938bcda5279e926a46",
+  "identity_sha256": "37ecfe5959b462a6900275548b03f7a1f56a23fa7f5cf6df2ae1757fea3e0cb1",
+  "baseline_commit": "3a2f898b990d253d8422419f31e147ae65ec1747",
+  "parameters": 103635840,
+  "optimizer": {
+    "name": "muon",
+    "source": "teams/06-performance/models/optim.py@0968eb8 (loop path)",
+    "muon_lr": 0.006,
+    "adamw_lr": 0.001,
+    "momentum": 0.95,
+    "nesterov": true,
+    "ns_steps": 5,
+    "ns_coefficients": [
+      3.4445,
+      -4.775,
+      2.0315
+    ],
+    "router_on_muon": true,
+    "grouping": "all_2d_muon_0d_1d_adamw",
+    "muon_parameters": 103630848,
+    "adamw_parameters": 4992,
+    "head_sgd": false
+  },
+  "gpu": "Tesla T4",
+  "status": "SMOKE_NOT_A_QUALITY_RESULT",
+  "heldout_provenance": null,
+  "g8_external_writer": false,
+  "expert_load_every": 0,
+  "token_budget_note": "Input positions include right padding; scored tokens/bytes reported separately",
+  "train_documents": 36591,
+  "heldout_documents": 1059,
+  "data_load_seconds": 198.89982013300005
+}

@@ -1,0 +1,41 @@
+{
+ "pr_sha": "38199b6e98e32fed6b5e52c4ab107ea87f8ec4f9",
+ "seed": 1234,
+ "steps": 3663,
+ "text_sha256": "de461e3f1166f1750da4803fd3e782ec61ca0b29aa252bfe33adf2d78a0d0674",
+ "p1536_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+ "gpu": "Tesla T4",
+ "times_s": {
+  "setup": 250.1,
+  "tokenizer_and_text": 41.7,
+  "table_counts_config": 170.6,
+  "train_A0d": 8558.2,
+  "tests": 599.2
+ },
+ "A0d_summary": {
+  "steps_planned": 3663,
+  "steps_done": 3663,
+  "bpb": {
+   "10M": 1.4804370230554,
+   "20M": 1.3941088819198422,
+   "30M": 1.295906096053164
+  },
+  "eval_steps": [
+   1221,
+   2442,
+   3663
+  ],
+  "tokens_per_second_median": 3675.58405324605,
+  "bytes_per_second": 15951.507290065778,
+  "gpu_peak_gb": 3.865100860595703,
+  "train_bytes_per_token": 6.834895276765767
+ },
+ "tests": {
+  "A0d_dense": {
+   "checkpoint": "/kaggle/working/task3/A0d/checkpoint.pt",
+   "sha256": "b7efa5a0e5627192336801f9ed1bdf6930ab9513711a90fb92cca01d605456e0",
+   "head_mode": null
+  }
+ },
+ "A0d_checkpoint_sha256": "b7efa5a0e5627192336801f9ed1bdf6930ab9513711a90fb92cca01d605456e0"
+}

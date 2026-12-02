@@ -1,0 +1,65 @@
+[en_names] 120 units, 6-32 bytes
+ N shown   top-1  top-10  top-100  median rank
+       0    0.0%    0.0%     0.0%       18,936
+       1    0.0%    0.0%     0.0%        6,808
+       2    0.0%    0.0%     0.0%        6,588
+       5    0.0%    0.0%     0.8%        6,711
+      10    0.0%    0.0%     0.8%        6,742
+beats its first piece at N=10: 29/120
+[hi_rare] 120 units, 9-31 bytes
+ N shown   top-1  top-10  top-100  median rank
+       0    0.0%    0.0%     0.0%      116,779
+       1    0.0%    0.0%     0.0%       70,575
+       2    0.0%    0.0%     0.0%       60,584
+       5    0.0%    0.0%     0.0%       58,583
+      10    0.0%    0.0%     0.0%       56,036
+beats its first piece at N=10: 0/120
+[mr_rare] 120 units, 9-31 bytes
+ N shown   top-1  top-10  top-100  median rank
+       0    0.0%    0.0%     0.0%      117,445
+       1    0.0%    0.0%     0.0%       73,217
+       2    0.0%    0.0%     0.0%       62,781
+       5    0.0%    0.0%     0.0%       59,188
+      10    0.0%    0.0%     0.0%       56,610
+beats its first piece at N=10: 0/120
+[bn_rare] 120 units, 10-31 bytes
+ N shown   top-1  top-10  top-100  median rank
+       0    0.0%    0.0%     0.0%      111,283
+       1    0.0%    0.0%     0.0%       82,782
+       2    0.0%    0.0%     0.0%       78,366
+       5    0.0%    0.0%     0.0%       79,734
+      10    0.0%    0.0%     0.0%       82,216
+beats its first piece at N=10: 4/120
+[ta_rare] 66 units, 13-31 bytes
+ N shown   top-1  top-10  top-100  median rank
+       0    0.0%    0.0%     0.0%      112,510
+       1    0.0%    0.0%     0.0%       84,426
+       2    0.0%    0.0%     0.0%       82,736
+       5    0.0%    0.0%     0.0%       86,815
+      10    0.0%    0.0%     0.0%       87,942
+beats its first piece at N=10: 0/66
+[sa_rare] 71 units, 10-31 bytes
+ N shown   top-1  top-10  top-100  median rank
+       0    0.0%    0.0%     0.0%      116,900
+       1    0.0%    0.0%     0.0%       77,686
+       2    0.0%    0.0%     0.0%       68,879
+       5    0.0%    0.0%     0.0%       62,796
+      10    0.0%    0.0%     0.0%       58,895
+beats its first piece at N=10: 0/71
+[hi_names] 120 units, 13-32 bytes
+ N shown   top-1  top-10  top-100  median rank
+       0    0.0%    0.0%     0.0%      111,855
+       1    0.0%    0.0%     0.0%       84,785
+       2    0.0%    0.0%     0.0%       80,312
+       5    0.0%    0.0%     0.0%       80,477
+      10    0.0%    0.0%     0.0%       81,330
+beats its first piece at N=10: 0/120
+[sa_names] 120 units, 10-32 bytes
+ N shown   top-1  top-10  top-100  median rank
+       0    0.0%    0.0%     0.0%      116,321
+       1    0.0%    0.0%     0.0%       79,374
+       2    0.0%    0.0%     0.0%       70,157
+       5    0.0%    0.0%     0.0%       69,025
+      10    0.0%    0.0%     0.0%       66,755
+beats its first piece at N=10: 0/120
+KAS_NEW_UNITS_JSON {"config": "/kaggle/working/task3/configs/arch49m_base.json", "checkpoint": "drop20-1234.pt", "table": {"table_sha256": "21072027b19ef6f05d57ead7a2fc9fb4c52129e491186bf38d0ba079e8d5168a", "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"}, "units_sha256": "e94f538229d208c64aa434d63bc05787348382552f7487444c822d8ddc382505", "prompt": ["I am using", "."], "shots": [0, 1, 2, 5, 10], "load": {"missing": [], "unexpected": [], "tok_keep_folded": null}, "vocab": [131072, 131929], "sets": {"en_names": {"n": 120, "bytes_min_max": [6, 32], "beats_first_piece_at_10": [29, 120], "by_shots": {"0": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 18936}, "1": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 6808}, "2": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 6588}, "5": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.8, "median_rank": 6711}, "10": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.8, "median_rank": 6742}}}, "hi_rare": {"n": 120, "bytes_min_max": [9, 31], "beats_first_piece_at_10": [0, 120], "by_shots": {"0": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 116779}, "1": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 70575}, "2": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 60584}, "5": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 58583}, "10": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 56036}}}, "mr_rare": {"n": 120, "bytes_min_max": [9, 31], "beats_first_piece_at_10": [0, 120], "by_shots": {"0": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 117445}, "1": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 73217}, "2": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 62781}, "5": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 59188}, "10": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 56610}}}, "bn_rare": {"n": 120, "bytes_min_max": [10, 31], "beats_first_piece_at_10": [4, 120], "by_shots": {"0": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 111283}, "1": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 82782}, "2": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 78366}, "5": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 79734}, "10": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 82216}}}, "ta_rare": {"n": 66, "bytes_min_max": [13, 31], "beats_first_piece_at_10": [0, 66], "by_shots": {"0": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 112510}, "1": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 84426}, "2": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 82736}, "5": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 86815}, "10": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 87942}}}, "sa_rare": {"n": 71, "bytes_min_max": [10, 31], "beats_first_piece_at_10": [0, 71], "by_shots": {"0": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 116900}, "1": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 77686}, "2": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 68879}, "5": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 62796}, "10": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 58895}}}, "hi_names": {"n": 120, "bytes_min_max": [13, 32], "beats_first_piece_at_10": [0, 120], "by_shots": {"0": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 111855}, "1": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 84785}, "2": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 80312}, "5": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 80477}, "10": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 81330}}}, "sa_names": {"n": 120, "bytes_min_max": [10, 32], "beats_first_piece_at_10": [0, 120], "by_shots": {"0": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 116321}, "1": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 79374}, "2": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 70157}, "5": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 69025}, "10": {"top1_pct": 0.0, "top10_pct": 0.0, "top100_pct": 0.0, "median_rank": 66755}}}}, "wall_s": 11.5, "peak_gpu_mib": 5710}

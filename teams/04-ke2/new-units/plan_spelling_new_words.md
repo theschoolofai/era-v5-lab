@@ -1,8 +1,27 @@
-# KE2 plan: spelling, new words and rare words (Lab 5, design tasks 00 and 3)
+# KE2 plan and results: spelling, new words and rare words (Lab 5, design tasks 00 and 3)
 
-Status: 1 Dec 2026. Owner: Team 4 (`subramanyanaik`). Due: Wed 2 Dec, 07:00 IST.
+Status: 2 Dec 2026, results in. Owner: Team 4 (`subramanyanaik`). Due: Wed 2 Dec, 07:00 IST.
 Data request: [data_request_teams_1_2.md](data_request_teams_1_2.md) (sent 28 Nov). Answers: G1 #947, #961, #972;
 G2 #923, #969, #978, #1013, #1042, #1086.
+
+## Answer in short
+
+On Team 5's 49M model after 30M tokens (free-GPU screen size):
+
+1. **New units from bytes (T1): negative.** A new unit added from its bytes does not reach the top 10 after 10
+   examples in context, on any of the 8 task 4 checkpoints (top-10 at most 0.1%, top-100 at most 0.7% of 857 units).
+   The examples do move it up: English names go from a median rank of about 19,000 to 2,000-7,000. Indic names and
+   rare words stay in the lower half of the 131,929 ids.
+2. **Vocabulary dropout (T1, T2): no gain at this size.** 0%, 5% and 10% are within the spread between the two seeds
+   on both tests; 20% is the worst arm on both seeds in spelling (mean 11.6% exact) and in bits per byte (#1200).
+3. **Spelling, KAS vs dense (T2): no KAS advantage at this size.** Unseen words spelled exactly after a 1M-token
+   fine-tune: KAS base 17.4% (19.4% and 15.4%, two seeds) vs dense 17.0% (one seed). Letters right 52.1% vs 49.9%.
+   The dense twin trained on a different build of the stand-in text (section 7), so this is close, not exact.
+4. **32-byte limit (T3):** 9.8% of the 3,000 most common Tamil words can never be one unit; 0.9-2.5% for the other
+   languages measured.
+
+The old setup's results (100M tokens, GPT-2 units: 97% of new words in the top 10, spelling 79% vs 32%) do not
+appear at 30M tokens on the Lab 5 model. Whether they appear with more training is the open question (section 9).
 
 ## 1. What we want
 
@@ -16,52 +35,64 @@ The model must still:
 
 KE2 is built for this: every unit's input row and output score come from its bytes, so a new unit is never a hole.
 
-## 2. Models: no training of our own except one dense run
+## 2. Models
 
 All tests use Team 5's 49M-class model from #1098 (`u49m.yaml`: 6 layers, width 384, 8 + 1 experts top-2, KAS v2
-input and head, Muon for 2D matrices and AdamW for 1D, fp32 on free GPUs), trained under TSAI's free-GPU screen
-rules (30M tokens of Team 3's public stand-in text, heldout_v1 bits per byte at 10M, 20M, 30M).
+input and head, Muon for 2D matrices and AdamW for 1D, fp32 on free GPUs), 3,663 steps = 30M p1536 tokens of Team 3's
+public stand-in text, heldout_v1 bits per byte at 10M, 20M and 30M.
 
-| Checkpoint | Who trains it | Used for |
-|---|---|---|
-| Base, vocabulary dropout 5% (the KASHead default), seeds 1234 and 1235 | design task 4 | T1, T2 (KAS side) |
-| Vocabulary dropout 0%, 10%, 20%, seeds 1234 and 1235 | design task 4 | T1: the dropout question |
-| A0 (p1536, gather head), one seed | task 000 screen (#1098) | cross-check of T1 on the base |
-| **Dense twin**: `u49m_p1536_dense.yaml` on the screen settings, seed 1234 | **us**, one free-GPU run (about 3 h on one T4) | T2 (dense side) |
+| Checkpoint | Trained by | Text sha256 | bpb at 30M (s1234; s1235) | Used for |
+|---|---|---|---|---|
+| base (vocabulary dropout 5%) | design task 4 (#1200) | `557d6a1f…` (200 MB build) | 1.2181; 1.2484 | T1, T2 |
+| drop00 (0%) | design task 4 (#1200) | `557d6a1f…` | 1.2304; 1.2505 | T1, T2 |
+| drop10 (10%) | design task 4 (#1200) | `557d6a1f…` | 1.2316; 1.2528 | T1, T2 |
+| drop20 (20%) | design task 4 (#1200) | `557d6a1f…` | 1.2925; 1.2737 | T1, T2 |
+| **A0d, dense twin** (`u49m_p1536_dense.yaml`, seed 1234) | **us** (one Kaggle T4 run) | `de461e3f…` (250 MB build, as the #1098 screen) | 1.2959 | T2 (dense side) |
 
-The dense twin is the only training we add. Team 5's harness pairs the dense head with its KE2 (V1) input, so the
-twin changes the head and the input together; it has 103.6M parameters (the dense head alone is 50.3M), against
-60.3M for the KAS model. Both numbers are from the configs, built on CPU.
+The 8 task 4 checkpoints come from the private Kaggle dataset of #1200 (sha256 of each file in its `SHA256SUMS`,
+checked before the tests). They were trained with the fold head, which has the same `state_dict` as Team 5's
+`KASHead`; all 8 share one model config (#1200's `manifest.json`, model block checked identical), embedded in the
+tests notebook.
+
+A0d is the only training task 3 adds: 103.6M parameters (the dense head alone is 50.3M) against 60.3M for the KAS
+model; Team 5's harness pairs the dense head with its KE2 (V1) input, so A0d changes the head and the input together.
+A0d training: 8,558 s on one T4, 3,676 tokens/s, 3.87 GB peak; bpb 1.4804 / 1.3941 / 1.2959 at 10M / 20M / 30M
+(the #1098 screen's A0, KAS on the same text: 1.4984 / 1.4033 at 10M / 20M, stopped at 20M by its kill rule).
 
 ## 3. Tests
 
 | # | Test | Units | Measure | Status |
 |---|---|---|---|---|
-| T1 | New unit from context: add each unit as one new token (row and score from its bytes, unigram and correction 0, no gradient step), show "I am using<unit>." N = 0, 1, 2, 5, 10 times, then predict it after "I am using" | `units_lab5_v1.json` (below) | top-1, top-10, top-100, median rank (tie-aware), beats its first piece at N = 10 | script ready and checked; waits for the task 4 checkpoints |
-| T2 | Spelling after a short fine-tune (1M tokens of "\n<word> = w o r d.", Team 5's optimizer, learning rates x 0.1), KAS vs dense | 500 unseen single-unit English words of p1536 (seed 0 split of 23,777) | exact, letters, before and after | script ready and checked; waits for the base and the dense twin |
-| T3 | The 32-byte limit: share of words that can never be one unit | Team 2's top-3,000 words per language | share over 32 bytes | done (section 5) |
-| T4 | The 64-byte limit's cost | — | parameters, tokens/s, memory | done on the old setup; dropped for Lab 5: Team 3's units are capped at 32 bytes |
+| T1 | New unit from context: add each unit as one new token (row and score from its bytes, unigram and correction 0, no gradient step), show "I am using<unit>." N = 0, 1, 2, 5, 10 times, then predict it after "I am using" | `units_lab5_v1.json` (857 units, section 4) | top-1, top-10, top-100, median rank (tie-aware), beats its first piece at N = 10 | **done** on 8 checkpoints (section 5) |
+| T2 | Spelling after a short fine-tune (1M tokens of "\n<word> = w o r d.", Team 5's optimizer, learning rates x 0.1, the arm's own vocabulary dropout), KAS vs dense | 500 unseen single-unit English words of p1536 (seed 0 split of 23,777); 200 seen | exact, letters, before and after | **done** on 8 KAS checkpoints + A0d (section 5) |
+| T3 | The 32-byte limit: share of words that can never be one unit | Team 2's top-3,000 words per language | share over 32 bytes | done (section 6) |
+| T4 | The 64-byte limit's cost | — | parameters, tokens/s, memory | dropped for Lab 5: Team 3's units are capped at 32 bytes |
 
 Scripts in this folder:
 
 - `build_units.py` builds `units_lab5_v1.json` from the teams' files in this repository (fixed rule, seed 0);
-- `kas_new_units.py` runs T1 on any Team 5 KAS checkpoint;
-- `kas_spell_ft.py` runs T2 on a KAS or dense checkpoint, in the checkpoint's precision;
-- `test_kas_new_units.py`: existing ids unchanged, a new unit with an existing unit's bytes scores the same, the new
-  score equals the codec formula, batched equals one at a time, units over 32 bytes are rejected.
+- `kas_new_units.py` runs T1 on any Team 5 KAS checkpoint (from `train_week2.py` or `run_units.py`);
+- `kas_spell_ft.py` runs T2 on a KAS or dense checkpoint, in the checkpoint's precision (`--tok-dropout` sets the
+  fine-tune's vocabulary dropout per arm);
+- `make_results.py` turns the outputs into the tables below;
+- `test_kas_new_units.py` (5 tests, CPU): existing ids unchanged, a new unit with an existing unit's bytes scores the
+  same, the new score equals the codec formula, batched equals one at a time, `run_units.py` checkpoints load, units
+  over 32 bytes are rejected.
 
 ```
 python build_units.py                       # writes units_lab5_v1.json; prints its sha256
 python kas_new_units.py --config <resolved config> --checkpoint <ckpt.pt> --table <raw_table_P32.npz> \
     --tokenizer <p1536 tokenizer.json> --units units_lab5_v1.json --out t1.json
 python kas_spell_ft.py --config <resolved config> --checkpoint <ckpt.pt> --table <raw_table_P32.npz> \
-    --tokenizer <p1536 tokenizer.json> --out t2.json
+    --tokenizer <p1536 tokenizer.json> [--tok-dropout 0.05] --out t2.json
+python make_results.py results/
 python -m pytest test_kas_new_units.py -q
 ```
 
-Checked on the 49M shape with random weights on one small laptop GPU (checks only, no claim): T1 on all 857 units,
-121 s, strict checkpoint load, every new unit ranked mid-table as random weights should; T2 with 40,960 tokens and 20
-words per side, KAS and dense, 59 s each, 2.2 GB peak GPU memory. T1 at batch 40 needs about 5.7 GB of GPU memory.
+Both runs are Kaggle notebooks in `results/notebooks/` (our scripts embedded with their sha256):
+`ke2_task3_dense_twin_kaggle.ipynb` (clones #1098's head, rebuilds the text and stops unless its sha256 is the
+screen's, trains A0d, runs T2) and `ke2_task3_tests_kaggle.ipynb` (T1 and T2 on the task 4 dataset, two checkpoints
+at a time on 2 x T4: 48 min for all 8; T1 about 14 s and T2 about 10 min per checkpoint).
 
 ## 4. Units (`units_lab5_v1.json`)
 
@@ -78,7 +109,60 @@ then shuffled with seed 0. The file records the sha256 of the p1536 table and of
 Marathi names wait for a Marathi reader (Team 2, #1013), and Tamil names (#1086) are not merged yet. Code
 identifiers (R3) are held-out documents shared by link, not a word list; they are left out of v1.
 
-## 5. The 32-byte limit (T3)
+## 5. Results (2 Dec)
+
+Raw outputs: `results/task4_ckpts/` (T1 and T2 JSON and logs per checkpoint, the embedded config, the run manifest)
+and `results/dense_twin/` (A0d's manifest, metrics, summary, peak memory, T2, commands and logs).
+
+### T2: spelling after a 1M-token fine-tune
+
+| Checkpoint | Head | Fine-tune dropout | Unseen exact | Unseen letters | Seen exact |
+|---|---|---|---|---|---|
+| A0d (seed 1234) | dense | – | 17.0% | 49.9% | 20.0% |
+| base-1234 | KAS | 5% | 19.4% | 54.6% | 18.5% |
+| base-1235 | KAS | 5% | 15.4% | 49.6% | 17.5% |
+| drop00-1234 | KAS | 0% | 24.4% | 56.2% | 26.5% |
+| drop00-1235 | KAS | 0% | 12.8% | 47.1% | 13.5% |
+| drop10-1234 | KAS | 10% | 18.8% | 51.9% | 21.0% |
+| drop10-1235 | KAS | 10% | 19.2% | 54.6% | 20.0% |
+| drop20-1234 | KAS | 20% | 9.4% | 44.0% | 8.5% |
+| drop20-1235 | KAS | 20% | 13.8% | 49.5% | 14.5% |
+
+Mean of two seeds, unseen exact: base 17.4%, drop00 18.6%, drop10 19.0%, drop20 11.6%. Before the fine-tune every
+model spells 0% exactly. The two seeds of one arm differ by up to 11.6 points (drop00), more than the arms differ
+except drop20. Fine-tune time: 425 s (dense), 473-478 s (KAS) on one T4.
+
+### T1: new units from bytes
+
+Share of the 857 units in the top 10 / top 100 after 10 examples, and units that beat their own first piece at
+N = 10 (seed 1234; seed 1235):
+
+| Arm | top-10 at N = 10 | top-100 at N = 10 | beats first piece at N = 10 |
+|---|---|---|---|
+| base | 0.1%; 0.0% | 0.7%; 0.1% | 42; 25 of 857 |
+| drop00 | 0.0%; 0.0% | 0.2%; 0.0% | 36; 35 |
+| drop10 | 0.0%; 0.0% | 0.1%; 0.0% | 30; 28 |
+| drop20 | 0.0%; 0.0% | 0.1%; 0.1% | 33; 30 |
+
+Top-1 is 0% for every set, arm, seed and N. Median rank of the new unit, N = 0 → N = 10 (seed 1234; seed 1235),
+out of 131,929 ids:
+
+| Set | base | drop00 | drop10 | drop20 |
+|---|---|---|---|---|
+| en_names | 22,798 → 2,065; 19,839 → 5,952 | 18,205 → 3,236; 16,585 → 6,344 | 21,605 → 4,300; 18,501 → 4,540 | 18,936 → 6,742; 18,313 → 5,091 |
+| hi_names | 112,627 → 66,686; 116,530 → 99,840 | 123,390 → 85,028; 121,280 → 91,575 | 114,549 → 90,652; 103,778 → 62,358 | 111,855 → 81,330; 118,203 → 111,302 |
+| sa_names | 118,470 → 55,460; 118,332 → 95,018 | 129,321 → 82,518; 123,376 → 88,499 | 121,126 → 83,919; 107,092 → 50,247 | 116,321 → 66,755; 124,254 → 117,070 |
+| hi_rare | 119,001 → 43,244; 119,976 → 90,525 | 129,684 → 80,259; 124,392 → 91,575 | 122,642 → 79,550; 108,205 → 43,806 | 116,779 → 56,036; 125,411 → 119,249 |
+| mr_rare | 119,021 → 47,429; 119,726 → 85,303 | 129,554 → 75,763; 123,820 → 80,911 | 122,972 → 74,501; 107,663 → 43,088 | 117,445 → 56,610; 124,928 → 116,878 |
+| bn_rare | 104,080 → 57,394; 117,495 → 93,650 | 118,881 → 71,194; 112,713 → 73,348 | 113,076 → 64,844; 113,100 → 79,780 | 111,283 → 82,216; 120,872 → 92,627 |
+| ta_rare | 110,609 → 65,393; 102,741 → 57,520 | 99,643 → 59,245; 115,457 → 72,874 | 115,798 → 99,433; 104,714 → 72,320 | 112,510 → 87,942; 109,789 → 91,957 |
+| sa_rare | 119,258 → 43,728; 118,413 → 79,395 | 129,323 → 81,499; 123,093 → 73,920 | 122,225 → 70,584; 105,879 → 39,685 | 116,900 → 58,895; 124,124 → 115,555 |
+
+Reading: the examples always help (every rank falls from N = 0 to N = 10), most for English names; but a new unit
+built from its bytes scores below most trained units, and the gap is largest for Indic units in an English prompt.
+Vocabulary dropout, meant to train exactly this, does not change it at 30M tokens.
+
+## 6. The 32-byte limit (T3)
 
 | Language | top-3,000 words over 32 bytes | top-3,000 words already one p1536 unit |
 |---|---|---|
@@ -89,40 +173,45 @@ identifiers (R3) are held-out documents shared by link, not a word list; they ar
 | Sanskrit | 51 (1.7%) | 323 |
 
 Indic letters take 3 bytes, so a long word passes 32 bytes after about 10 letters. Under the cap these words can
-never be one unit, so they always cost more than one position. Tamil is hit hardest. All 200 words of each
-language's long-word list are over 32 bytes, as that list was built.
+never be one unit, so they always cost more than one position. Tamil is hit hardest.
 
-## 6. Training tricks
+## 7. Limits
+
+- **Two builds of the stand-in text.** The task 4 checkpoints trained on the 200 MB build (`557d6a1f…`), A0d on the
+  250 MB build the #1098 screen used (`de461e3f…`): same builder, sources, mixture shares and held-out set, different
+  documents. #1098's `public_text.py` documents and defaults to `--total-mb 200`, while its screen ran 250 (recorded
+  only in its `train_public.source.json`). So KAS vs dense in T2 and in bpb is close, not exact. A dense twin on the
+  200 MB text is the fix (section 9).
+- A0d has one seed; the KAS arms have two, and their seed spread in T2 (up to 11.6 points) is larger than KAS vs dense.
+- 30M tokens, 49M-class model, fp32 on T4s: the old setup's effects (100M tokens) may need more training.
+- T1 has no control yet: the same probe on existing rare units would show how much of the gap is the prompt and how
+  much is the byte-built score.
+- The probe prompt is English for every set, so the Indic sets measure copying a new unit in an English frame, not
+  use in a Kannada or Hindi sentence.
+- T2 words are English single-unit words only; Indic spelling is not measured.
+- The KAS head was measured 1.82x slower than dense in a bring-up on one GPU (Team 6, #856); speed is not settled here.
+
+## 8. Training tricks
 
 | Trick | Evidence | Decision |
 |---|---|---|
-| Byte-built input and output (KAS v2 head) | TSAI 21 Nov: 97% of new words in the top 10; spelling 79% vs 32% (KAS vs dense), old setup | in use (decided 21 Nov) |
-| Vocabulary dropout | old setup: after 2 examples, 88% of new words in the top 10 with 5% dropout, 32% with none; costs about 0.009 bpb at 10% | the task 4 dropout arms (0, 5, 10, 20%, two seeds) decide it on the Lab 5 model |
+| Byte-built input and output (KAS v2 head) | old setup: 97% of new words in the top 10, spelling 79% vs 32%; Lab 5 at 30M tokens: no gain in T1, spelling level with dense (section 5) | stays (decided 21 Nov); its new-word and spelling claims are not shown at 30M tokens |
+| Vocabulary dropout | old setup: helps new words; Lab 5 at 30M tokens: 0/5/10% equal within seeds, 20% worst on both tests and on bpb | keep 5% or 0%; do not raise it |
 | 64-byte limit | old setup: +6.4% parameters, about 2.5% fewer tokens/s | not for V5: Team 3's units are capped at 32 bytes |
-| Spelling text in the mix | none yet | propose only if T2 on the Lab 5 model shows a gap |
+| Spelling text in the mix | T2: every model spells 0% before the fine-tune, 12-24% after 1M tokens of spelling text | propose a small spelling share to Teams 1 and 2, if the full run should spell |
 
-## 7. What the small test cannot tell us
+## 9. Open
 
-30M tokens, 49M-class model, one text (Team 3's public stand-in), free GPUs in fp32. It cannot show how the results
-move with model size, with the full training mix or with bf16. The dense twin has one seed. The probe prompt is
-English for every set, so the Indic sets measure copying a new unit in an English frame, not use in a Kannada or
-Hindi sentence. The KAS head was measured 1.82x slower than dense in a bring-up on one GPU (Team 6, #856); the
-head-speed task (5J) is working on it, so speed is not settled here.
+- A dense twin on the 200 MB text (`557d6a1f…`, seed 1234; about 2.7 h on one T4) for an exact KAS vs dense pair; the
+  notebook needs only the text size and sha changed. If design task 4 shares a dense run on that text, we use it
+  instead.
+- A T1 control on existing rare units, and T1 with an Indic prompt.
+- T1 and T2 on a longer-trained checkpoint (the main run's early checkpoints) to see whether the old setup's effects
+  return with more tokens.
 
-## 8. Compute rules (Lab 5)
+## 10. Compute
 
-Inputs are frozen (units file sha256, the p1536 table and tokenizer sha256, the resolved configs). Nothing is
-trained twice: the dropout arms and the base come from task 4, A0 from the task 000 screen, and we add only the dense
-twin. Every test records its wall time and peak GPU memory, and the scripts were proven on random weights before any
-checkpoint exists.
-
-## 9. Open (1 Dec)
-
-- Ready and waiting for checkpoints: T1 and T2 run on any Team 5 checkpoint, from `train_week2.py` or from
-  `run_units.py` (its fixed `tok_keep` row mask is folded into `tok_u`: same logits, tested).
-- Task 4 checkpoints: base and vocabulary dropout 0/5/10/20%, seeds 1234 and 1235, shared as a private Kaggle
-  dataset (Kaggle user name sent). The A0 screen checkpoint (#1098), kept for the cross-check.
-- The dense twin A0d: one Kaggle T4 run on the screen settings (about 3 h), then T2 on base vs A0d. The notebook
-  clones #1098's head, rebuilds the training text and stops if its sha256 differs from the screen's; a 3-step local
-  dry run of it passed.
-- Results go into sections 3 and 6 of this file before Wed 2 Dec, 07:00 IST.
+Inputs are frozen (units file sha256, the p1536 table and tokenizer sha256, the resolved configs, each checkpoint's
+sha256). Nothing was trained twice: the base and dropout arms come from design task 4, and we added only A0d (one T4,
+2 h 41 min including its T2). The tests used 48 min on 2 x T4 for 8 checkpoints. Every test records its wall time
+and peak GPU memory, and the scripts were checked on random weights before any checkpoint existed.
