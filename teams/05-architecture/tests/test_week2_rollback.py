@@ -26,7 +26,8 @@ class RollbackTests(unittest.TestCase):
             ['--from-step', '1'], ['--resume', 'unused', '--from-step', '0'],
             ['--resume-committed', '--from-step', '-1'],
             ['--resume-committed', '--from-step', '0', '--checkpoint-at-start'],
-            ['--smoke', '--resume-committed', '--from-step', '0', '--resume-allow-change'],
+            ['--smoke', '--checkpoint-store', 'unused-store', '--run-id', 'rollback',
+             '--resume-committed', '--from-step', '0', '--resume-allow-change'],
             ['--resume-committed', '--from-step', '2', '--logger-factory', 'g5_adapter:make_writer'],
             ['--skip', '1'], ['--branch', 'fork'], ['--allow-env-change'], ['--recover-precommit'],
         ):

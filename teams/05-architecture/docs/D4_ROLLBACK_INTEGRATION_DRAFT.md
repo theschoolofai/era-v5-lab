@@ -88,7 +88,27 @@ Use PyTorch 2.14.1+cpu for local regression evidence. CUDA 2.14, real Slurm,
 object-store and target-filesystem validation are not claimed. Earlier counts
 against old main/#820 are historical, not validation of this refresh.
 
-Current-refresh results are recorded after validation. Pending: G5 lead agreement
+Current-refresh results are recorded below. Pending: G5 lead agreement
 on narrowed behavior, G7 checkpoint/launcher/operations review, G8 monitoring
 agreement, confirmed store and target-environment acceptance. Do not mark D4/C13
 closed or infer deployment approval from local tests.
+
+## Current-main validation (2 Dec 2026)
+
+Pinned main: `d8b31175`. Functional merge revision: `4aef51e2`.
+PyTorch 2.14.1+cpu: standalone rollback and checkpoint tests passed with
+**8 passed, 3 skipped, 22 subtests passed**. Standalone skips include the
+joint-D3 case and two CUDA-only cases. The strengthened invalid-option
+regression, using otherwise valid store/run options, passed independently
+with **1 passed, 10 subtests passed**.
+
+Combined with refreshed D3, full G5/G8 tests plus both G7 T33 cases passed:
+**646 passed, 20 skipped, 160 subtests passed**. Focused combined recovery,
+rollback, checkpoint, watchdog, G8 and T33 tests passed with **36 passed,
+2 skipped, 36 subtests passed**. Includes ordinary smoke override compatibility
+and refusal of that override for explicit or inherited rollback lineage.
+
+Current Linux launcher/queue tests passed with **58 passed**. A separate
+CUDA 2.5.1 fixture bridge verified the --from-step production hold, alongside
+fresh/resume and claim-only holds. No enabled rollback route, CUDA 2.14, S3 or
+target-cluster acceptance is claimed. Scoped diff checks against main passed.
