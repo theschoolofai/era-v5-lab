@@ -288,3 +288,11 @@ def test_moe_panel_sql_on_clickhouse():
         ])
     finally:
         _ch_moe(f"ALTER TABLE metrics_raw DELETE WHERE run_id IN ('{raw}', '{logged}') SETTINGS mutations_sync = 2")
+
+
+
+def test_public_dashboard_pins_its_run():
+    """A public view cannot change variables, so it shows the saved default; without one it shows the first run
+    alphabetically (dry run 1 on the host, 2 Dec)."""
+    run = next(v for v in _load()["templating"]["list"] if v["name"] == "run")
+    assert run["current"]["value"] == ["dryrun2-1234"]

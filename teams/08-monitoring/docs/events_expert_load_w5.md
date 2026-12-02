@@ -10,7 +10,7 @@ record (#869). Panels are in `grafana/private_v1.json`.
 | Part | Where | What it does |
 |---|---|---|
 | `--commits` input | `clickhouse/load_run_events.py` | Reads Team 07's `commits.jsonl` (`ckpt/ckpt.py`): one `checkpoint` row per commit, with its real commit time; a rise in `epoch` (a new attempt took over the run) is a `restart` row. For runs with no event files, such as dry run 2. Store paths are not stored. |
-| Panel 32 | infra health per run | Checkpoint and restart columns now count when either event files or `commits.jsonl` were loaded (blank only when neither was). |
+| Panel 32 | infra health per run | Checkpoint columns count when either event files or `commits.jsonl` were loaded. Restarts come from event files; from `commits.jsonl` alone a restart shows only when the attempt epoch rises, otherwise the cell stays blank (a commit log cannot show a restart that never committed). Failed restores need event files. |
 | Panel 39 | Alarm state per rule | Every `alarms.py` rule for each run whose alarms were loaded: **fired** (hits, first and last step, severity), **ok** (evaluated the data, did not fire), **could not evaluate** (input missing, unreadable, or too few consecutive steps for its patience; with the reason), **off** (disabled by default) or **not recorded** (alarms loaded without `alarms.py --coverage`). See section 5. |
 | Panel 40 | Events list | Checkpoints, restarts and alarm hits in step order, with the training loss (`loss_ntp`) at that step. |
 | Panel 42 | Expert load distribution, layer `$layer` | Each expert's share of its layer's picks per logged step, with the even share (1 / experts) dashed. |
@@ -21,7 +21,7 @@ record (#869). Panels are in `grafana/private_v1.json`.
 Loaded: `commits.jsonl` (9 lines) and the alarm hits of the composition replay
 ([`alarms/replay_dryrun2_indic_share.log`](../alarms/replay_dryrun2_indic_share.log)), both under `dryrun2-1234`.
 
-**Panel 32:** 0 restarts, 9 checkpoints, 0 failed; alarm hits 0 stop, 2 page, 1 warn; last event step 1,221.
+**Panel 32:** restarts blank (commits only, no epoch rise), 9 checkpoints, 0 failed; alarm hits 0 stop, 2 page, 1 warn; last event step 1,221.
 
 **Panel 39 (alarm state):**
 

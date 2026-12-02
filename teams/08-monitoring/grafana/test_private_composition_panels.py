@@ -45,8 +45,10 @@ def test_indic_panel_band_matches_the_alarm():
 
 def test_position_panel_uses_the_bits_per_byte_formula():
     sql = _sql(POSITION)
-    assert ("sumIf(value, name = 'train/ce_loss') * sumIf(value, name = 'train/scored_tokens') / "
-            "(sumIf(value, name = 'train/utf8_bytes') * ln(2))") in sql
+    # combined over GPU ranks as panel 44 does: pair each rank's loss with its own counts, then sum
+    assert "sumIf(value, name = 'train/ce_loss') * sumIf(value, name = 'train/scored_tokens') AS nll" in sql
+    assert "GROUP BY run_id, step, rank) GROUP BY run_id, step" in sql
+    assert "sum(nll) / (ln(2) * sum(bytes))" in sql
     assert "name = 'data_tokens_seen'" in sql
 
 
@@ -92,5 +94,12 @@ def test_panel_sql_on_clickhouse():
         assert len(bpb) == 60 and all(math.isclose(v, 2.0 * 90 / (400 * math.log(2))) for v in bpb)
         seen = {s: v for s, name, v in pos if name.endswith("tokens seen")}
         assert seen[60] == 6000.0
+        # two ranks at step 61: BPB = (2.0 x 90 + 4.0 x 30) / (ln 2 x (400 + 200)), not the sum of the two losses
+        two = [{"run_id": run, "step": 61, "time": "2026-11-28 00:00:00.000", "name": n, "value": v, "rank": r}
+               for r, (ce, sc, by) in enumerate(((2.0, 90.0, 400.0), (4.0, 30.0, 200.0)))
+               for n, v in (("train/ce_loss", ce), ("train/scored_tokens", sc), ("train/utf8_bytes", by))]
+        _ch("INSERT INTO metrics_raw FORMAT JSONEachRow", "\n".join(map(json.dumps, two)).encode())
+        at61 = [v for s, name, v in query(POSITION) if s == 61 and name.endswith("training bits per byte")]
+        assert len(at61) == 1 and math.isclose(at61[0], (2.0 * 90 + 4.0 * 30) / (math.log(2) * 600))
     finally:
         _ch(f"ALTER TABLE metrics_raw DELETE WHERE run_id = '{run}' SETTINGS mutations_sync = 2")

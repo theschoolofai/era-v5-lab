@@ -1122,7 +1122,15 @@
       },
       {
         "allValue": null,
-        "current": {},
+        "current": {
+          "selected": true,
+          "text": [
+            "dryrun2-1234"
+          ],
+          "value": [
+            "dryrun2-1234"
+          ]
+        },
         "datasource": {
           "type": "grafana-clickhouse-datasource",
           "uid": "${ds}"
