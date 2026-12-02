@@ -33,8 +33,9 @@ verifies them); it is written into the generated config for the job to read, and
 generated config; without it the settings file's value stands (the job's default is 1).
 
 "text_hash": true in stages.clean turns on the clean job's text_hash and key_words columns (clean_job.py, "Text hash") and, like
-"workers", replaces "text_hash" of the settings file in the generated config. pipeline/clean.json leaves it off, so a run config
-that wants the columns (corpus-v2) says so in the run config and needs no settings file of its own.
+"workers", replaces "text_hash" of the settings file in the generated config. pipeline/clean.json leaves it off. A run used to turn
+it on by naming a second settings file (clean_text_hash.json, #898), which copies the cleaner pin; this key sets it over
+pipeline/clean.json, so a run config that wants the columns (corpus-v2) needs no settings file of its own.
 
 "required_columns": ["url", "source"] in stages.clean likewise replaces "required_columns" of the settings file: the clean job
 stops, before it writes anything, when an input part lacks one of them (clean_job.py, "Columns that come through").
