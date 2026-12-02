@@ -1,0 +1,16 @@
+# Unified Week 5 alarm replay on real dryrun2-1234 (#869)
+# input: teams/05-architecture/results/dryrun2-1234/metrics.jsonl (1222 rows, sha256=2b7645019ca8abf5575272a76ebd5784e6698b7c707d045c351c859d828cfa9a)
+# command: python -I teams/08-monitoring/alarms/replay_dryrun2_all_alarms.py
+# opt-in / replay settings: ema_z_threshold=5.0, val_regression_frac=0.02, val_patience=1, moe_patience_injected=3, static_bound_gpu_alloc_gb=(0.0, 20.0), eval_lag_interval_s=600.0 x 2.0
+# natural default alarms on unmodified dryrun2-1234 (+composition): 3
+# unmodified firings for injected rules: {"eval_lag": 0, "moe_routing": 0, "non_finite": 0, "static_bound": 0}
+# total distinct alarm rules fired: 9/9
+{"detail": "native Indic share 0.00% over the last 100 batches is outside 8% +/- 3 points", "metric": "indic_share", "rule": "indic_share", "severity": "page", "source": "natural_dryrun2", "step": 100, "target": 0.08, "tolerance": 0.03, "value": 0.0, "window": 100}
+{"baseline_mean": 8569.44, "detail": "tokens_per_second dropped 38.8% below baseline 8569.4 for 100 consecutive steps", "metric": "tokens_per_second", "rule": "throughput_drop", "severity": "warn", "source": "natural_dryrun2", "step": 226, "value": 5243.905232975226}
+{"detail": "gradient_norm=1.804 is 8.1 sigma above trailing 1000-step mean 0.8144", "metric": "gradient_norm", "rule": "spike_score", "severity": "page", "source": "natural_dryrun2", "step": 1184, "trailing_mean": 0.814378, "trailing_std": 0.122432, "value": 1.8042978048324585, "z_score": 8.09}
+{"detail": "gradient_norm EMA z-score 8.39 > 5.0", "metric": "gradient_norm", "rule": "ema_z", "severity": "warn", "source": "natural_dryrun2_optin", "step": 544, "value": 1.7105635404586792, "z_score": 8.39}
+{"best": 2.160740555776848, "detail": "validation_bpb=2.276 is 5.3% above its best 2.161 for 1 validation run(s)", "metric": "validation_bpb", "rule": "val_regression", "severity": "warn", "source": "natural_dryrun2_optin", "step": 50, "value": 2.2759319514873946}
+{"detail": "loss_ntp is nan at step 1221; stop at once", "metric": "loss_ntp", "rule": "non_finite", "severity": "stop", "source": "injected_1step_nan", "step": 1221, "value": "nan"}
+{"dead_experts": 1, "detail": "expert_load[layer_0] MaxVio=0.07, dead_experts=1 for 3 consecutive steps", "layer": "layer_0", "max_vio": 0.0667, "metric": "expert_load", "rule": "moe_routing", "severity": "warn", "source": "injected_dead_expert", "step": 1221}
+{"bound": 20.0, "detail": "gpu_alloc_gb=24.5 exceeded upper bound 20.0", "metric": "gpu_alloc_gb", "rule": "static_bound", "severity": "warn", "source": "injected_bound_breach", "step": 1221, "value": 24.5}
+{"detail": "tier-a for dryrun2-1234 is 1,201 s of training behind (limit 1,200 s): newest scored step 195, newest training step 590. Is the tier-a eval watcher running?", "eval_loaded_at": "2026-11-27 17:28:14.079", "eval_step": 195, "lag_s": 1200.9, "metric": "eval_mini", "rule": "eval_lag", "run_id": "dryrun2-1234", "severity": "page", "source": "injected_tier_a_stall", "step": 590, "threshold_s": 1200.0, "train_runs": ["dryrun2-1234"]}

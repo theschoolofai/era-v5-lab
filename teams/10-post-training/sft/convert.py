@@ -459,20 +459,30 @@ def oasst2_build(messages: Iterable[dict], offset: int, n: int) -> Iterator[dict
 
 
 # aya_collection source licence review (school repo PR #399; mix proposal Area 4 and section 9.3 on
-# g10-week1-post-training 72d65ef): of the 12 reviewed templated subsets, 10 have Apache-2.0, CC0 or MIT source
-# licences and stay `TSAI reserves`; `templated_hindi_headline` is excluded (CC BY-NC-SA 4.0) and
-# `templated_hindi_news` waits for a TSAI decision (CC BY-SA 4.0). Only the 10 are read. Rows are then filtered to the
-# ten proposal languages (AYA_INDIC), which drops the Urdu rows of `templated_indic_sentiment`.
-AYA_COLLECTION_EXCLUDED = ("templated_hindi_headline",)
+# g10-week1-post-training 72d65ef): of the 12 reviewed templated subsets, 10 had Apache-2.0, CC0 or MIT source
+# licences; `templated_hindi_headline` is excluded (CC BY-NC-SA 4.0) and `templated_hindi_news` waits for a TSAI
+# decision (CC BY-SA 4.0). Team 2's Bengali & Indic inventories (#970 §4, #1039 §1) established that
+# `templated_indic_paraphrase` (IndicXParaphrase-inst) and `templated_indic_sentiment` (IndicSentiment-inst) hold
+# benchmark items across all target Indic languages (1,156–2,673 rows per language), so both are excluded here too,
+# leaving 8 non-benchmark templated subsets under `TSAI reserves`. Rows are filtered to the ten proposal languages
+# (AYA_INDIC).
+AYA_COLLECTION_BENCHMARK_EXCLUDED = ("templated_indic_paraphrase", "templated_indic_sentiment")
+AYA_COLLECTION_EXCLUDED = ("templated_hindi_headline",) + AYA_COLLECTION_BENCHMARK_EXCLUDED
 AYA_COLLECTION_PENDING_TSAI = ("templated_hindi_news",)
+# Rows Team 9 found to hold a benchmark summary (theschoolofai/era-v5-lab#1043, 1 Dec 2026): 0-based positions in the
+# subset's parquet file. Each is read, counted and skipped with `AYA_COLLECTION_DROPPED_REASON`, so the manifest shows it.
+AYA_COLLECTION_DROPPED_ROWS = {"templated_telugu_news": frozenset({33773, 116246})}
+AYA_COLLECTION_DROPPED_REASON = "row on Team 9's drop list (#1043)"
 AYA_COLLECTION_SUBSETS = tuple(
     f"templated_{name}/train-00000-of-00001.parquet"
-    for name in ("bengali_news", "indic_paraphrase", "indic_sentiment", "tamil_stories", "tamil_thirukkural",
+    for name in ("bengali_news", "tamil_stories", "tamil_thirukkural",
                  "telugu_food", "telugu_jokes", "telugu_news", "telugu_poems", "telugu_riddles")
 )
 
 
 def aya_collection(row: dict) -> list[dict]:
+    if row.get("dropped"):
+        raise Skip(AYA_COLLECTION_DROPPED_REASON)
     if not row["inputs"].strip() or not row["targets"].strip():
         raise Skip("empty input or target")
     return [
@@ -484,7 +494,8 @@ def aya_collection(row: dict) -> list[dict]:
 def aya_collection_rows(dataset: str, _path: str, offset: int, n: int) -> Iterator[dict]:
     """The usable Indic templated subsets, an equal share of `n` rows from the start of each (offset applies per subset).
 
-    Each row gets `source_key` = `<subset>/<source id>`, so an output row can be traced to its source row."""
+    Each row gets `source_key` = `<subset>/<source id>`, so an output row can be traced to its source row. A row listed in
+    `AYA_COLLECTION_DROPPED_ROWS` (by its position in the file, not by its id) is marked `dropped` and `aya_collection` skips it."""
     share = max(1, n // len(AYA_COLLECTION_SUBSETS))
     for path in AYA_COLLECTION_SUBSETS:
         for attempt in range(4):
@@ -495,9 +506,13 @@ def aya_collection_rows(dataset: str, _path: str, offset: int, n: int) -> Iterat
                 if attempt == 3:
                     raise
                 time.sleep(5 * (attempt + 1))
-        for row in rows:
-            row["subset"] = path.split("/")[0]
-            row["source_key"] = f"{row['subset']}/{row.get('id')}"
+        subset = path.split("/")[0]
+        dropped = AYA_COLLECTION_DROPPED_ROWS.get(subset, ())
+        for position, row in enumerate(rows, start=offset):
+            row["subset"] = subset
+            row["source_key"] = f"{subset}/{row.get('id')}"
+            if position in dropped:
+                row["dropped"] = True
             yield row
 
 
@@ -550,9 +565,9 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-oasst2": (oasst2_thread, "id", ("oasst2", "data/train-00000-of-00001-88ba0162028a73fc.parquet"), None,
                    "best-ranked reply at each step; not deleted, not synthetic, ready_for_export trees"),
     "sft-indic-aya-collection": (aya_collection, "source_key", ("aya", ""), lambda row: row.get("language") in AYA_INDIC,
-                                 "10 templated Indic subsets with permissive source licences (PR #399; hindi_headline "
-                                 "excluded, hindi_news pending TSAI), language in " + ",".join(sorted(AYA_INDIC))
-                                 + ", equal share of rows from the start of each"),
+                                 "8 non-benchmark templated Indic subsets with permissive source licences (PR #399; "
+                                 "hindi_headline, indic_paraphrase, indic_sentiment excluded; hindi_news pending TSAI), "
+                                 "language in " + ",".join(sorted(AYA_INDIC)) + ", equal share of rows from the start of each"),
     "sft-dolly-15k": (dolly, "", ("file", "databricks-dolly-15k.jsonl"), None, ""),
 }
 

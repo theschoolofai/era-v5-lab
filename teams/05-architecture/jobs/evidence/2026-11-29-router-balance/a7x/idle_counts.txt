@@ -1,0 +1,10 @@
+dry run 2 (#869, every 50 steps): 24 sampled steps, 8 layers x 16 experts = 128
+  all sampled steps from 1: 24 samples, idle experts per step mean 3.33 (2.6% of experts), max 37, steps with at least one idle 20
+  steps 25-299: 5 samples, idle experts per step mean 9.60 (7.5% of experts), max 37, steps with at least one idle 5
+  steps 300-799: 10 samples, idle experts per step mean 0.70 (0.5% of experts), max 2, steps with at least one idle 6
+  steps 800-1,221: 9 samples, idle experts per step mean 2.78 (2.2% of experts), max 4, steps with at least one idle 9
+Kaggle A0 (#892, every 5 steps): 244 sampled steps, 8 layers x 16 experts = 128
+  all sampled steps from 1: 244 samples, idle experts per step mean 3.80 (3.0% of experts), max 66, steps with at least one idle 150
+  steps 25-299: 55 samples, idle experts per step mean 11.24 (8.8% of experts), max 66, steps with at least one idle 53
+  steps 300-799: 100 samples, idle experts per step mean 0.11 (0.1% of experts), max 2, steps with at least one idle 10
+  steps 800-1,221: 85 samples, idle experts per step mean 1.52 (1.2% of experts), max 3, steps with at least one idle 83

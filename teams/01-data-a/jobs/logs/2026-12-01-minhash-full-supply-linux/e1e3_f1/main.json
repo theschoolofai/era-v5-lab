@@ -1,0 +1,16 @@
+{
+ "mode": "main",
+ "arg": null,
+ "documents": 1410230,
+ "eligible": 1410151,
+ "seconds": 7.01,
+ "peak_footprint_above_start_mib": 208.0,
+ "candidate_pairs": 654851,
+ "candidate_pairs_mib": 5.0,
+ "stats": {
+  "buckets_2_or_more": 63109,
+  "largest_bucket": 514,
+  "star_buckets": 0,
+  "pairs_before_dedup": 875040
+ }
+}

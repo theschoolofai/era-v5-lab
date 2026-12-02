@@ -123,6 +123,61 @@ def test_url_decides_when_inputs_are_given(repo):
     assert set(log) == {"long"} and log["long"]["priority_rule"] == 2 and s["url_known"]
     s, log = run(repo)                                   # without inputs, rule 2 decides nothing: length wins
     assert set(log) == {"url"} and log["url"]["priority_rule"] == 3 and s["rule_2_note"]
+    assert s["rule2_url"] == {"status": "no_inputs", "parts_read": 0, "parts_without_url": 0}
+
+
+def test_parts_without_a_url_column_give_the_same_removals_as_empty_urls(repo):   # #986
+    docs = [("long", "en-a", "train", 300), ("short", "en-a", "train", 100), ("x", "en-b", "train", 50),
+            ("y", "en-b", "train", 50)]
+    make_run(repo, docs, [(0, 1, "H2", 0.9, ""), (2, 3, "H1", 1.0, "")])
+    with_empty, without = repo / "clean_empty/train", repo / "clean_nourl/train"
+    for root, cols in ((with_empty, True), (without, False)):
+        for pack, ids in (("en-a", ["long", "short"]), ("en-b", ["x", "y"])):
+            (root / pack).mkdir(parents=True)
+            t = {"doc_id": ids, "text": ["t"] * len(ids), "pack_id": [pack] * len(ids), "lang_label": ["en"] * len(ids)}
+            if cols:
+                t["url"] = [""] * len(ids)
+            pq.write_table(pa.table(t), root / pack / "part-00000.parquet")
+    s1, log1 = run(repo, inputs="clean_empty")
+    s2, log2 = run(repo, inputs="clean_nourl")
+    assert log1 == log2 and s1["removed"] == s2["removed"] == 2 and set(log2) == {"short", "y"}
+    assert s1["rule2_url"] == {"status": "present", "parts_read": 2, "parts_without_url": 0} and s1["url_known"]
+    assert s2["rule2_url"] == {"status": "absent", "parts_read": 2, "parts_without_url": 2} and not s2["url_known"]
+    assert s2["rule_2_note"].startswith("2 of 2 cleaned parts have no url column") and s1["rule_2_note"] is None
+
+
+def test_a_run_with_some_parts_without_url_is_partial_and_still_uses_the_urls_it_has(repo):
+    make_run(repo, [("long", "en-a", "train", 300), ("url", "en-a", "train", 100), ("x", "en-b", "train", 50),
+                    ("y", "en-b", "train", 50)], [(0, 1, "H2", 0.9, ""), (2, 3, "H1", 1.0, "")])
+    (repo / "clean/train/en-a").mkdir(parents=True)
+    (repo / "clean/train/en-b").mkdir(parents=True)
+    pq.write_table(pa.table({"doc_id": ["long", "url"], "url": ["", "https://example.org/p"]}),
+                   repo / "clean/train/en-a/part-00000.parquet")
+    pq.write_table(pa.table({"doc_id": ["x", "y"]}), repo / "clean/train/en-b/part-00000.parquet")
+    s, log = run(repo, inputs="clean")
+    assert log["long"]["priority_rule"] == 2          # the part with urls still lets rule 2 decide
+    assert s["rule2_url"] == {"status": "partial", "parts_read": 2, "parts_without_url": 1} and s["url_known"]
+
+
+def test_a_copy_with_a_known_url_beats_a_url_less_part_across_parts(repo):   # #986, a partial run
+    make_run(repo, [("long", "en-a", "train", 300), ("url", "en-b", "train", 100)], [(0, 1, "H2", 0.9, "")])
+    (repo / "clean/train/en-a").mkdir(parents=True)
+    (repo / "clean/train/en-b").mkdir(parents=True)
+    pq.write_table(pa.table({"doc_id": ["long"]}), repo / "clean/train/en-a/part-00000.parquet")       # no url column
+    pq.write_table(pa.table({"doc_id": ["url"], "url": ["https://example.org/p"]}),
+                   repo / "clean/train/en-b/part-00000.parquet")
+    s, log = run(repo, inputs="clean")
+    assert set(log) == {"long"} and log["long"]["priority_rule"] == 2 and log["long"]["kept_id"] == "url"
+    assert s["rule2_url"]["status"] == "partial" and s["rule_2_note"].startswith("1 of 2 cleaned parts have no url")
+
+
+def test_a_url_less_part_that_does_not_match_the_run_is_refused(repo):   # #986: doc_ids are still checked
+    make_run(repo, [("a", "en-a", "train", 100), ("b", "en-a", "train", 90)], [(0, 1, "H2", 0.9, "")])
+    part = repo / "clean/train/en-a"
+    part.mkdir(parents=True)
+    pq.write_table(pa.table({"doc_id": ["a", "other"]}), part / "part-00000.parquet")
+    with pytest.raises(dedup.Fatal, match="do not match"):
+        run(repo, inputs="clean")
 
 
 def test_inputs_that_do_not_match_the_run_are_refused(repo):
@@ -311,6 +366,27 @@ def test_unusable_train_singletons_are_removed_but_heldout_is_preserved(repo):
     assert s["heldout_removed"] == 0 and s["by_pack"]["code-js-ts"]["documents_out"] == 1
     assert s["clusters"] == 1 and s["groups_without_survivor"] == 1 and s["removed"] == 1
     assert groups(repo)["G000001"] == {"survivor": set(), "removed": {"train-only"}, "size": 1, "rule": 1}
+
+
+def test_nc_nd_and_unstated_packs_marked_usable_keep_their_survivor(repo):
+    """Lab rule 1 (TSAI, 28 Nov 2026): an NC, ND or unstated licence is usable, so its pack is listed as true. Rule 1
+    then removes nothing: the group is decided by the later rules, and an unmatched train document stays."""
+    # code-java: CC-BY-NC, en-a: CC-BY-ND, en-b: unstated; all marked usable, default false as in the shipped config
+    make_run(repo, [("nc", "code-java", "train", 100), ("nd", "en-a", "train", 140), ("unstated", "en-b", "train", 120),
+                    ("alone", "en-b", "train", 50)],
+             [(0, 1, "H2", 0.9, ""), (1, 2, "H2", 0.88, "")])
+    s, log = run(repo, licence_usable={"code-java": True, "en-a": True, "en-b": True}, default_licence_usable=False)
+    assert groups(repo)["G000001"] == {"survivor": {"nd"}, "removed": {"nc", "unstated"}, "size": 3, "rule": 3}
+    assert set(log) == {"nc", "unstated"} and all(e["priority_rule"] == 3 for e in log.values())
+    assert s["groups_without_survivor"] == 0 and s["licence_default_used_for"] == []
+
+
+def test_a_pack_with_no_licence_entry_is_still_unusable(repo):
+    """'Unstated' is a row with true; a pack with no row at all still falls to default_licence_usable (false)."""
+    make_run(repo, [("listed", "en-a", "train", 100), ("unlisted", "en-b", "train", 140)], [(0, 1, "H2", 0.9, "")])
+    s, log = run(repo, licence_usable={"en-a": True}, default_licence_usable=False)
+    assert set(log) == {"unlisted"} and log["unlisted"]["priority_rule"] == 1 and log["unlisted"]["kept_id"] == "listed"
+    assert s["licence_default_used_for"] == ["en-b"]
 
 
 def test_heldout_only_group_is_listed_with_no_removal(repo):

@@ -1,0 +1,12 @@
+{
+  "status": "SMOKE",
+  "run_id": "rehearsal-1",
+  "steps": 80,
+  "wall_seconds": 1095.7140141589998,
+  "timed_out": false,
+  "team7_checkpoint_path": "main/step_00000080-e2",
+  "first_ce": 10.427030146121979,
+  "last_ce": 6.1927966848015785,
+  "final_model_sha256": "e0d8f0b16c83e3092b9ec81494e952304894494138f39c4a94ce6a8f31561e64",
+  "eligible_for_quality_comparison": false
+}

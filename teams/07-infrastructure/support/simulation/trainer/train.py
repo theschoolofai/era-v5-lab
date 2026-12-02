@@ -32,11 +32,26 @@ sys.path[:0] = [os.path.join(HERE, ".."), os.path.join(HERE, "..", "..", "..")]
 from ckpt.ckpt import (EXIT_DONE, EXIT_FATAL, EXIT_RETRY, Checkpointer, CheckpointError,  # noqa: E402
                        EnvMismatchError, FrozenChangedError, NonFiniteError, StrictLoadError, float_bits)
 from common.events import emit  # noqa: E402
+from common.heartbeat import beat  # noqa: E402
 from common.reasons import write_exit_note  # noqa: E402
 from ckpt.ds_ckpt import DSCheckpointer  # noqa: E402
 from trainer.tiny import FROZEN_KEYS, SyntheticLoader, TinyLM, lm_loss, make_probe_fn  # noqa: E402
 
 DEFAULT_CONFIG = os.path.join(HERE, "..", "config_v0.yaml")
+# Team 5's Muon (teams/05-architecture/harness/week2/optim.py): the same update the main trainer runs.
+WEEK2 = os.path.join(HERE, "..", "..", "..", "..", "05-architecture", "harness")
+
+
+def build_optim(model, name: str, lr: float, muon_lr: float):
+    """Returns a list of optimizers. adamw: AdamW on every parameter. muon: TSAI's rule (Lab 5, 28 Nov), by shape,
+    not by name: every matrix (embedding, FFN, both heads) on Muon, only 1D parameters (biases, norm gains) on AdamW."""
+    if name == "adamw":
+        return [torch.optim.AdamW(model.parameters(), lr=lr)]
+    sys.path.insert(0, WEEK2)
+    from week2.optim import MUON, Muon
+    mats = [p for p in model.parameters() if p.ndim >= 2]
+    vecs = [p for p in model.parameters() if p.ndim < 2]
+    return [Muon(mats, lr=muon_lr, **MUON), torch.optim.AdamW(vecs, lr=lr)]
 
 
 def load_config(path: str) -> dict:
@@ -102,6 +117,9 @@ def main(argv=None) -> int:
     ap.add_argument("--steps", type=int, default=200)
     ap.add_argument("--global-batch", type=int, default=8)
     ap.add_argument("--lr", type=float, default=1e-3, help="smoke-test step size; optim.lr is still open")
+    ap.add_argument("--optim", default=os.environ.get("V5_OPTIM"), choices=["adamw", "muon"],
+                    help="overrides the config's optim.name; muon = Muon on matrices + AdamW on 1D parameters")
+    ap.add_argument("--muon-lr", type=float, default=0.006, help="Muon step size (Team 5 config v1 arms: 0.006)")
     ap.add_argument("--interval-s", type=float, default=10.0, help="checkpoint interval (wall clock)")
     ap.add_argument("--step-sleep", type=float, default=0.0, help="test only: pretend each step takes longer")
     ap.add_argument("--watchdog-s", type=float, default=600.0)
@@ -137,7 +155,13 @@ def main(argv=None) -> int:
     os.environ["RUN_ID"] = a.run_id
     cfg = load_config(a.config)
     seed, clip = int(cfg["run.seed"]), float(cfg["run.grad_clip"])
-    assert cfg["optim.name"] == "adamw", "the harness optimiser is AdamW"
+    opt_name = a.optim or cfg["optim.name"]
+    if opt_name not in ("adamw", "muon"):
+        raise SystemExit(f"unknown optimizer {opt_name!r}; never replaced silently")
+    if opt_name == "muon" and (a.deepspeed or a.fsdp):
+        # DeepSpeed owns its optimizer (AdamW in ds_cfg). Under FSDP each rank holds a slice of every matrix, and
+        # Newton-Schulz on a slice is not Newton-Schulz on the matrix: refuse, never run a wrong update.
+        raise SystemExit("--optim muon runs with DDP only (not --deepspeed, not --fsdp)")
     # Determinism: two runs with the same seed must match (config run.seed, attention.impl=eager).
     # cuBLAS needs a fixed workspace to give the same bits every run (PyTorch reproducibility notes).
     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
@@ -205,8 +229,10 @@ def main(argv=None) -> int:
         ddp = fully_shard(model)
     elif ws > 1:
         ddp = torch.nn.parallel.DistributedDataParallel(model, device_ids=[dev.index] if dev.type == "cuda" else None)
-    if optim is None:
-        optim = torch.optim.AdamW(model.parameters(), lr=a.lr)
+    opts = [optim] if optim is not None else build_optim(model, opt_name, a.lr, a.muon_lr)
+    # One optimizer is passed as itself, so AdamW checkpoints keep their keys; several go to DCP as a tuple.
+    optim = opts[0] if len(opts) == 1 else tuple(opts)
+    sync = torch.cuda.synchronize if dev.type == "cuda" else (lambda: None)
     loader = SyntheticLoader(seed, a.global_batch, rank, ws)
     probe = make_probe_fn(seed)
     ck = (DSCheckpointer if a.deepspeed else Checkpointer)(a.run_id, a.local_root, a.remote_root, config_path=a.config, seed=seed,
@@ -277,13 +303,19 @@ def main(argv=None) -> int:
                 window.append(lv)
             if a.deepspeed:
                 ddp.backward(ntp + 0.0 * mtp)   # the engine syncs grads, clips (gradient_clipping) and steps
-                ddp.step()
             else:
-                optim.zero_grad(set_to_none=True)
+                for o in opts:
+                    o.zero_grad(set_to_none=True)
                 (ntp + 0.0 * mtp).backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(), clip)
-                optim.step()
+            sync()                           # GPU work is async: wait, or backward time lands in the optimizer
+            t_opt = time.monotonic()
+            for o in ([ddp] if a.deepspeed else opts):
+                o.step()
+            sync()
+            opt_s = time.monotonic() - t_opt
             step += 1
+            beat()                           # outside heartbeat for ckpt/supervisor.py (no-op unless it asks)
             tokens += a.global_batch * 32
             if a.step_sleep:
                 time.sleep(a.step_sleep)
@@ -295,7 +327,8 @@ def main(argv=None) -> int:
                 loss_log.flush()
             if first or step % 10 == 0:
                 emit("train.step", step=step, loss=round(ntp.item(), 6), loss_mtp=round(mtp.item(), 6),
-                     step_s=round(step_s, 4), rank=rank, first_after_start=first)
+                     step_s=round(step_s, 4), opt_s=round(opt_s, 4), opt_share=round(opt_s / step_s, 4),
+                     optim=opt_name, rank=rank, first_after_start=first)
                 first = False
 
             # Rank 0 owns the timer; any rank may have received a stop signal. All ranks agree.
@@ -324,6 +357,7 @@ def main(argv=None) -> int:
                 ck.save(step, ddp, optim, loader, probe, tokens, reason="interval")
                 last_save = time.monotonic()
 
+        beat(final=True)                     # the final save and wait() are not a hang (supervisor --heartbeat-s)
         ck.save(step, ddp, optim, loader, probe, tokens, reason="final")
         ok = ck.wait()
         if ck.any_fenced():

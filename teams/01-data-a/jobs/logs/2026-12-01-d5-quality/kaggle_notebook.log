@@ -1,0 +1,61 @@
+7.6s 1 0.00s - Debugger warning: It seems that frozen modules are being used, which may
+7.6s 2 0.00s - make the debugger miss breakpoints. Please pass -Xfrozen_modules=off
+7.6s 3 0.00s - to python to disable frozen modules.
+7.6s 4 0.00s - Note: Debugging will proceed. Set PYDEVD_DISABLE_FILE_VALIDATION=1 to disable this validation.
+8.2s 5 0.00s - Debugger warning: It seems that frozen modules are being used, which may
+8.2s 6 0.00s - make the debugger miss breakpoints. Please pass -Xfrozen_modules=off
+8.2s 7 0.00s - to python to disable frozen modules.
+8.2s 8 0.00s - Note: Debugging will proceed. Set PYDEVD_DISABLE_FILE_VALIDATION=1 to disable this validation.
+9.7s 9 /kaggle/input/datasets/<user>/d5-team1-sample-v0/kaggle_upload_11/repo_min
+9.7s 10 /kaggle/input
+9.7s 11 /kaggle/input/datasets
+9.7s 12 /kaggle/input/datasets/<user>
+9.7s 13 /kaggle/input/datasets/<user>/d5-team1-sample-v0
+13.0s 14 input: /kaggle/input/datasets/<user>/d5-team1-sample-v0/kaggle_upload_11
+13.0s 15 GPU 0: Tesla T4 (UUID: GPU-c5a2bff0-799a-06c0-8af9-fce6ce0f15d9)
+13.0s 16 GPU 1: Tesla T4 (UUID: GPU-3741a8d2-b5a6-aef2-9bc3-c0c0069b1650)
+13.0s 17 
+27.4s 18 torch 2.11.0+cu130 cuda True transformers 5.20.2 pyarrow 23.0.1
+41.9s 19 Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+51.2s 20 Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2673.77it/s]
+512.0s 21 en-fineweb-edu: 71,933 docs, int_score [0, 0, 146, 62689, 9037, 61], >=3: 0.998, 460.0 s
+554.2s 22 sci-finepdfs: 6,011 docs, int_score [404, 3545, 1596, 377, 89, 0], >=3: 0.0775, 41.4 s
+850.3s 23 cadj-stackexchange: 41,396 docs, int_score [83, 21495, 17531, 2233, 54, 0], >=3: 0.0552, 295.5 s
+865.4s 24 Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2643.25it/s]
+924.4s 25 math-megamath: 17,647 docs, int_score [166, 1820, 6361, 5613, 3212, 475], >=3: 0.527, 58.5 s
+943.3s 26 Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2585.64it/s]
+1834.5s 27 code-python: 74,943 docs, int_score [5, 3374, 39295, 28093, 4002, 174], >=3: 0.4306, 890.6 s
+1849.6s 28 Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2639.21it/s]
+2575.3s 29 code-cpp: 55,545 docs, int_score [4, 2142, 37733, 15149, 517, 0], >=3: 0.282, 725.2 s
+2590.3s 30 Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2659.21it/s]
+3525.8s 31 code-java: 85,213 docs, int_score [1, 3740, 62146, 17647, 1669, 10], >=3: 0.2268, 935.0 s
+3541.0s 32 Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2698.05it/s]
+4550.4s 33 code-go: 83,267 docs, int_score [2, 2920, 57347, 22689, 309, 0], >=3: 0.2762, 1009.1 s
+4565.0s 34 Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2667.71it/s]
+5320.2s 35 code-rust: 60,126 docs, int_score [19, 2735, 32707, 24076, 589, 0], >=3: 0.4102, 754.8 s
+5335.5s 36 Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2693.95it/s]
+6614.4s 37 code-js-ts: 121,938 docs, int_score [28, 12506, 93330, 15702, 372, 0], >=3: 0.1318, 1278.5 s
+6616.2s 38 Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2664.81it/s]
+6864.2s 39 cadj-notebooks: 15,563 docs, int_score [0, 4, 935, 11459, 3081, 84], >=3: 0.9397, 247.5 s
+6864.2s 40 633,582 documents scored, 6836.6 s -> /kaggle/working/repo/out/d5_scores
+6867.6s 41 633,582 documents, 6836.6 s, cuda torch.float16
+6867.6s 42 en-fineweb-edu         fineweb-edu              71,933  hist [0, 0, 146, 62689, 9037, 61]  >=2 1.0  >=3 0.998
+6867.6s 43 sci-finepdfs           fineweb-edu               6,011  hist [404, 3545, 1596, 377, 89, 0]  >=2 0.343  >=3 0.0775
+6867.6s 44 cadj-stackexchange     fineweb-edu              41,396  hist [83, 21495, 17531, 2233, 54, 0]  >=2 0.4787  >=3 0.0552
+6867.6s 45 math-megamath          finemath                 17,647  hist [166, 1820, 6361, 5613, 3212, 475]  >=2 0.8875  >=3 0.527
+6867.6s 46 code-python            stack-edu-python         74,943  hist [5, 3374, 39295, 28093, 4002, 174]  >=2 0.9549  >=3 0.4306
+6867.6s 47 code-cpp               stack-edu-cpp            55,545  hist [4, 2142, 37733, 15149, 517, 0]  >=2 0.9614  >=3 0.282
+6867.6s 48 code-java              stack-edu-java           85,213  hist [1, 3740, 62146, 17647, 1669, 10]  >=2 0.9561  >=3 0.2268
+6867.6s 49 code-go                stack-edu-go             83,267  hist [2, 2920, 57347, 22689, 309, 0]  >=2 0.9649  >=3 0.2762
+6867.6s 50 code-rust              stack-edu-rust           60,126  hist [19, 2735, 32707, 24076, 589, 0]  >=2 0.9542  >=3 0.4102
+6867.6s 51 code-js-ts             stack-edu-javascript    121,938  hist [28, 12506, 93330, 15702, 372, 0]  >=2 0.8972  >=3 0.1318
+6867.6s 52 cadj-notebooks         stack-edu-python         15,563  hist [0, 4, 935, 11459, 3081, 84]  >=2 0.9997  >=3 0.9397
+6867.9s 53 download: /kaggle/working/d5_scores.zip 10 MB
+6871.1s 54 /usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\|'
+6871.1s 55 cells[i][c] = re.sub('\\\\\|', '|', cell)
+6871.2s 56 /usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\_'
+6871.2s 57 text = re.sub(r'_', '\_', text) # Escape underscores in display text
+6872.0s 58 [NbConvertApp] Converting notebook __notebook__.ipynb to notebook
+6872.0s 59 [NbConvertApp] Writing 10926 bytes to __notebook__.ipynb
+6874.6s 60 [NbConvertApp] Converting notebook __notebook__.ipynb to html
+6875.1s 61 [NbConvertApp] Writing 289468 bytes to __results__.html

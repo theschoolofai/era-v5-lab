@@ -1,0 +1,49 @@
+{
+ "audit_projection": {
+  "columns": [
+   "doc_id",
+   "text"
+  ],
+  "file": "rl_math_pool_v1_text.parquet",
+  "sha256": "53bc84016b7ac83efd95a75abcf3f7c620606e944c29d9ba4963ba38597d8da5",
+  "text": "question + \"\\n\\n\" + answer"
+ },
+ "canary": {
+  "canaries": 4,
+  "canary_sources": [
+   "era-v5-lab",
+   "gpqa_diamond",
+   "hle",
+   "terminal_bench_2"
+  ],
+  "docs": 108638,
+  "docs_with_canary": 0,
+  "hit_doc_ids": [],
+  "hits": 0
+ },
+ "commands": [
+  "python -s teams/09-evaluation/decontam/decontam_check.py <out>/rl_math_pool_v1_text.parquet --max-items 100000",
+  "python -s teams/09-evaluation/decontam/canary_scan.py <out>/rl_math_pool_v1_text.parquet"
+ ],
+ "drop_list_sha256": "6162be20d85af0610b7e9783e893fd0574e2a628bec0218d51f0409328edb6cf",
+ "f2": {
+  "by_benchmark": {},
+  "docs": 108638,
+  "flagged": 0,
+  "flagged_docs": [],
+  "scope": "full set",
+  "set_sha256": "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a"
+ },
+ "f2_set_sha256_in_build": "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a",
+ "pack_id": "rl-math-omr-aops-v1",
+ "parquet": {
+  "file": "rl_math_pool_v1.parquet",
+  "sha256": "43a7fc0e304ca105ef9486ea8f3ab36a4d349063244a1778de3c7d6464481c88"
+ },
+ "rows": 108638,
+ "tools_sha256": {
+  "teams/09-evaluation/decontam/canary_scan.py": "938558979ea5ac284c39ab7b53bb55ebdf386c6b1a9f34957bf9337e2f703fd1",
+  "teams/09-evaluation/decontam/decontam_check.py": "62a269a25123543b5470c4956ba1be530ea257c597bc2be2eab19201cb62df8f",
+  "teams/09-evaluation/decontam/fpset.py": "7beb6d741580e55d8d9a518c7930b1c1ea154c883c52e45b9ac489f0d81ef06b"
+ }
+}

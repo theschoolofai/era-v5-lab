@@ -1,0 +1,449 @@
+{
+ "pins": {
+  "qwen": [
+   "Qwen/Qwen2.5-0.5B",
+   "060db6499f32faf8b98477b0a26969ef7d8b9987",
+   "model"
+  ],
+  "smollm2": [
+   "HuggingFaceTB/SmolLM2-135M",
+   "93efa2f097d58c2a74874c7e644dbc9b0cee75a2",
+   "model"
+  ],
+  "dolly": [
+   "databricks/databricks-dolly-15k",
+   "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a",
+   "dataset"
+  ],
+  "gsm": [
+   "allenai/RLVR-GSM",
+   "b14884519de816306cf8ce7fc74547284b9ac548",
+   "dataset"
+  ]
+ },
+ "tree": {
+  "origin_main": "f8e71dd540c6f480a5a4dbfed773f8e992b0793c",
+  "team_base": "0a5e4dc899691548d1ff8ef6931adc12cb053931",
+  "exec_merge_commit": "1542d6d1f58b497f6736abb4c6e9abb9f981ab7d",
+  "exec_tree": "2078aa4cd5603d2edc707679251fa08f3e03f5ab",
+  "wt_branch": "g10-week5-tsai-rehearsal-f20201351h-maker",
+  "wt_head": "f3693eca6a4ec07a612aac267f60af0942e9562b"
+ },
+ "prep": {
+  "pins": {
+   "qwen": [
+    "Qwen/Qwen2.5-0.5B",
+    "060db6499f32faf8b98477b0a26969ef7d8b9987",
+    "model"
+   ],
+   "dolly": [
+    "databricks/databricks-dolly-15k",
+    "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a",
+    "dataset"
+   ],
+   "gsm": [
+    "allenai/RLVR-GSM",
+    "b14884519de816306cf8ce7fc74547284b9ac548",
+    "dataset"
+   ]
+  },
+  "profile": "qwen3",
+  "gates": {
+   "G0-1": {
+    "tokenizer_sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+    "profile": "qwen3",
+    "profile_sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+    "equal": true,
+    "check_tokenizer": "pass"
+   },
+   "G0-2": {
+    "files": {
+     "model.safetensors": "88c142557820ccad55bb59756bfcfcf891de9cc6202816bd346445188a0ed342"
+    }
+   },
+   "G0-3": {
+    "ids": [
+     151643,
+     151644,
+     151645,
+     151646,
+     151647,
+     151648,
+     151649
+    ],
+    "norms": [
+     0.5987,
+     0.301,
+     0.301,
+     0.3009,
+     0.3009,
+     0.3009,
+     0.3009
+    ],
+    "p01_all_rows": 0.301,
+    "p50_all_rows": 0.4608,
+    "note": "norm below the 1st percentile of ordinary rows suggests an untrained row"
+   },
+   "G0-4": {
+    "generation_config": {
+     "bos_token_id": 151643,
+     "do_sample": false,
+     "eos_token_id": 151643,
+     "max_new_tokens": 2048,
+     "transformers_version": "4.37.0"
+    },
+    "decoding_keys": {
+     "do_sample": false
+    },
+    "neutralise_for_eval": false
+   }
+  },
+  "leak": {
+   "L1": {
+    "dolly_pairwise_disjoint": true,
+    "gsm_disjoint": true
+   },
+   "L2": {
+    "train_rows_dropped": 34
+   },
+   "L3": {
+    "dolly_flagged": 4,
+    "dolly_docs": 15011,
+    "gsm_flagged": 4,
+    "gsm_records": 7473
+   },
+   "L4": {
+    "sources_mention_dolly": false,
+    "response_equals_doc": 0,
+    "response_contained_in_doc_min50": 0,
+    "dropped": 0
+   },
+   "L5": {
+    "checked": 300,
+    "mismatch": 0
+   }
+  },
+  "dolly": {
+   "rows": 15011,
+   "kept_before_convert": 15007,
+   "tok_rows": 14797,
+   "train": 14363,
+   "dev": 200,
+   "test": 200,
+   "test_gen": 192,
+   "supervised_tokens_train": 1088679
+  },
+  "gsm": {
+   "records": 7469,
+   "train": 7213,
+   "heldout_pool": 256,
+   "eval": 128,
+   "skipped": {}
+  },
+  "retok": {
+   "rows_in": 15007,
+   "rows_out": 14797,
+   "rejected": {
+    "over_max_tokens": 210
+   },
+   "tokenizer_sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+   "sha256": "a9ed65196032a6583f8444aba546f2fa40f24e7fe96d1dd0b91d48b3841abc9a"
+  },
+  "files": {
+   "sft_train.tok.jsonl": "6025a4d91b8ad472fb93da66fbc4075bbb1c242e52c561372109753b0ad66357",
+   "sft_dev.tok.jsonl": "6aa372a1c78d398edf95147bf67d5a7595663be73d029f0972b144966f626101",
+   "sft_test.tok.jsonl": "578fd9f226eac960a6b5663ec625e916d8df793ee2e548ba50b693323dde98ed",
+   "sft_test_gen.tok.jsonl": "3cdf4f9baefb2d5c777e9f06085625caf8f468eca3ab426da4e2b9a55671ba7a",
+   "gsm_tasks.jsonl": "de1f6e930d98a1260d19bae89b437b6301d057972d482f4a1c570346bd72732b",
+   "gsm_train_ids.txt": "8f8ce60768cadc4df3c0cc6f240bb2aa182a94fb0d899de737a716f38d202db7",
+   "gsm_heldout_ids.txt": "44739688da644e4a334be12296cd1a3509796fd6060fcbf7061a8a87001e3b61"
+  }
+ },
+ "env": {
+  "python": "3.13.16",
+  "torch": "2.14.1+cu130",
+  "transformers": "5.22.1",
+  "tokenizers": "0.23.3",
+  "huggingface_hub": "1.33.0",
+  "safetensors": "0.8.0",
+  "numpy": "2.4.6",
+  "pyarrow": "23.0.1",
+  "cuda": "13.0",
+  "device": "NVIDIA L4",
+  "gpu_total_gib": 22.03,
+  "nvidia_smi": "NVIDIA L4, 23034 MiB, 580.82.07",
+  "free_g": "total        used        free      shared  buff/cache   available\nMem:              52           2          46           0           4          50\nSwap:              0           0           0",
+  "df_h": "Filesystem      Size  Used Avail Use% Mounted on\noverlay         236G  480M  236G   1% /",
+  "nproc": "12"
+ },
+ "spend": [
+  {
+   "item": "session_total",
+   "gpu": "T4",
+   "start_ist": "2026-11-30 12:50:57 IST",
+   "end_ist": "2026-11-30 12:54:36 IST",
+   "balance_before": 199.4,
+   "balance_after": 199.4,
+   "units_used": 0.0,
+   "rate_per_h": 1.24,
+   "stopped": true,
+   "modal_usd": 0,
+   "cash_usd": 0
+  },
+  {
+   "item": "S0",
+   "start_ist": "2026-11-30 13:21:51 IST",
+   "end_ist": "2026-11-30 13:26:15 IST",
+   "balance_before": 198.59,
+   "balance_after": 198.59,
+   "rate_per_h": 2.33,
+   "ok": true,
+   "reason": null,
+   "used_units_so_far": 1.115,
+   "seconds": 255.5
+  },
+  {
+   "item": "session_total",
+   "gpu": "L4",
+   "start_ist": "2026-11-30 12:57:32 IST",
+   "end_ist": "2026-11-30 13:26:22 IST",
+   "balance_before": 199.4,
+   "balance_after": 198.4,
+   "units_used": 1.0,
+   "rate_per_h": 2.33,
+   "stopped": true,
+   "modal_usd": 0,
+   "cash_usd": 0
+  },
+  {
+   "item": "S0",
+   "start_ist": "2026-11-30 13:34:50 IST",
+   "end_ist": "2026-11-30 13:40:34 IST",
+   "balance_before": 198.4,
+   "balance_after": 198.33,
+   "rate_per_h": 1.24,
+   "ok": true,
+   "reason": null,
+   "used_units_so_far": 1.166,
+   "seconds": 267.5
+  },
+  {
+   "item": "session_total",
+   "gpu": "T4",
+   "start_ist": "2026-11-30 13:29:12 IST",
+   "end_ist": "2026-11-30 13:40:40 IST",
+   "balance_before": 198.4,
+   "balance_after": 198.33,
+   "units_used": 0.07,
+   "rate_per_h": 1.24,
+   "stopped": true,
+   "modal_usd": 0,
+   "cash_usd": 0
+  },
+  {
+   "item": "S0",
+   "start_ist": "2026-11-30 13:49:58 IST",
+   "end_ist": "2026-11-30 13:56:04 IST",
+   "balance_before": 198.22,
+   "balance_after": 198.16,
+   "rate_per_h": 1.24,
+   "ok": true,
+   "reason": null,
+   "used_units_so_far": 1.267,
+   "seconds": 294.0
+  },
+  {
+   "item": "S1",
+   "start_ist": "2026-11-30 13:56:05 IST",
+   "end_ist": "2026-11-30 13:57:29 IST",
+   "balance_before": 198.16,
+   "balance_after": 198.06,
+   "rate_per_h": 1.24,
+   "ok": false,
+   "reason": null,
+   "used_units_so_far": 1.296,
+   "seconds": 24.8
+  },
+  {
+   "item": "session_total",
+   "gpu": "T4",
+   "start_ist": "2026-11-30 13:43:12 IST",
+   "end_ist": "2026-11-30 13:57:35 IST",
+   "balance_before": 198.22,
+   "balance_after": 198.06,
+   "units_used": 0.16,
+   "rate_per_h": 1.24,
+   "stopped": true,
+   "modal_usd": 0,
+   "cash_usd": 0
+  },
+  {
+   "item": "session_total",
+   "gpu": null,
+   "start_ist": "2026-11-30 14:00:08 IST",
+   "end_ist": "2026-11-30 14:10:10 IST",
+   "balance_before": 198.06,
+   "balance_after": 198.06,
+   "units_used": 0.0,
+   "rate_per_h": null,
+   "stopped": true,
+   "modal_usd": 0,
+   "cash_usd": 0
+  },
+  {
+   "item": "S0",
+   "start_ist": "2026-11-30 14:31:35 IST",
+   "end_ist": "2026-11-30 14:35:58 IST",
+   "balance_before": 197.99,
+   "balance_after": 197.99,
+   "rate_per_h": 2.33,
+   "ok": true,
+   "reason": null,
+   "used_units_so_far": 1.667,
+   "seconds": 256.2
+  },
+  {
+   "item": "S1",
+   "start_ist": "2026-11-30 14:36:01 IST",
+   "end_ist": "2026-11-30 14:48:48 IST",
+   "balance_before": 197.99,
+   "balance_after": 197.4,
+   "rate_per_h": 2.33,
+   "ok": true,
+   "reason": null,
+   "used_units_so_far": 2.165,
+   "seconds": 732.9
+  },
+  {
+   "item": "S2",
+   "start_ist": "2026-11-30 14:48:51 IST",
+   "end_ist": "2026-11-30 15:42:51 IST",
+   "balance_before": 197.4,
+   "balance_after": 195.26,
+   "rate_per_h": 2.33,
+   "ok": true,
+   "reason": null,
+   "used_units_so_far": 4.264,
+   "seconds": 3164.4
+  },
+  {
+   "item": "S3",
+   "start_ist": "2026-11-30 15:42:52 IST",
+   "end_ist": "2026-11-30 16:02:09 IST",
+   "balance_before": 195.26,
+   "balance_after": 194.49,
+   "rate_per_h": 2.33,
+   "ok": true,
+   "reason": null,
+   "used_units_so_far": 5.014,
+   "seconds": 1136.5
+  },
+  {
+   "item": "S4",
+   "start_ist": "2026-11-30 16:02:10 IST",
+   "end_ist": "2026-11-30 16:05:25 IST",
+   "balance_before": 194.49,
+   "balance_after": 194.49,
+   "rate_per_h": 2.33,
+   "ok": true,
+   "reason": null,
+   "used_units_so_far": 5.14,
+   "seconds": 78.2
+  },
+  {
+   "item": "S5",
+   "start_ist": "2026-11-30 16:05:27 IST",
+   "end_ist": "2026-11-30 16:52:36 IST",
+   "balance_before": 194.49,
+   "balance_after": 192.54,
+   "rate_per_h": 2.33,
+   "ok": true,
+   "reason": null,
+   "used_units_so_far": 6.973,
+   "seconds": 2710.1
+  },
+  {
+   "item": "S6",
+   "start_ist": "2026-11-30 16:52:37 IST",
+   "end_ist": "2026-11-30 17:02:23 IST",
+   "balance_before": 192.54,
+   "balance_after": 192.16,
+   "rate_per_h": 2.33,
+   "ok": true,
+   "reason": null,
+   "used_units_so_far": 7.353,
+   "seconds": 509.7
+  },
+  {
+   "item": "S7",
+   "start_ist": "2026-11-30 17:02:24 IST",
+   "end_ist": "2026-11-30 17:07:44 IST",
+   "balance_before": 192.16,
+   "balance_after": 191.96,
+   "rate_per_h": 2.33,
+   "ok": true,
+   "reason": null,
+   "used_units_so_far": 7.56,
+   "seconds": 252.3
+  },
+  {
+   "item": "S8",
+   "start_ist": "2026-11-30 17:07:45 IST",
+   "end_ist": "2026-11-30 17:09:19 IST",
+   "balance_before": 191.96,
+   "balance_after": 191.96,
+   "rate_per_h": 2.33,
+   "ok": true,
+   "reason": null,
+   "used_units_so_far": 7.622,
+   "seconds": 3.2
+  },
+  {
+   "item": "session_total",
+   "gpu": "L4",
+   "start_ist": "2026-11-30 14:27:32 IST",
+   "end_ist": "2026-11-30 17:09:26 IST",
+   "balance_before": 198.06,
+   "balance_after": 191.96,
+   "units_used": 6.1,
+   "rate_per_h": 2.33,
+   "stopped": true,
+   "modal_usd": 0,
+   "cash_usd": 0
+  }
+ ],
+ "selection": {
+  "full": {
+   "arm": "A2",
+   "lr": 0.0001,
+   "dev_nats_per_target_token": {
+    "A2": 2.3758479785221223
+   },
+   "dev_split_sha256": {
+    "A2": "6aa372a1c78d398edf95147bf67d5a7595663be73d029f0972b144966f626101"
+   }
+  },
+  "lora": {
+   "arm": "A4",
+   "lr": 0.001,
+   "dev_nats_per_target_token": {
+    "A4": 2.134804227807406
+   },
+   "dev_split_sha256": {
+    "A4": "6aa372a1c78d398edf95147bf67d5a7595663be73d029f0972b144966f626101"
+   }
+  },
+  "dt": {
+   "arm": "A5",
+   "lr": 0.0005,
+   "dev_nats_per_target_token": {
+    "A5": 2.1318394136206753,
+    "A6": 2.1378331065733116
+   },
+   "dev_split_sha256": {
+    "A5": "6aa372a1c78d398edf95147bf67d5a7595663be73d029f0972b144966f626101",
+    "A6": "6aa372a1c78d398edf95147bf67d5a7595663be73d029f0972b144966f626101"
+   }
+  }
+ }
+}

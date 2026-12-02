@@ -1,8 +1,8 @@
 {
   "name": "first-training-input-scope",
   "status": "final_source_scope_and_split_contract",
-  "approval_basis": "CONFIRMED by TSAI 22 Nov 2026 (was: assumption pending confirmation).",
-  "tsai_manifest_approval": "confirmed_22_nov_2026: the 38 unique sample-v0 pack IDs are the final allowed training-source universe for corpus-v1. Pull full raw Parquets of the same source/subsets, same pack and train/heldout layout. No additional packs admitted without a separate ruling.",
+  "approval_basis": "Source scope CONFIRMED by TSAI 22 Nov 2026; same-job train/validation policy confirmed 28 Nov 2026 on PR #952.",
+  "tsai_manifest_approval": "confirmed_22_nov_2026: the 38 unique sample-v0 pack IDs are the final allowed training-source universe for corpus-v1. Pull full raw Parquets of the same source/subsets, same pack and train/heldout layout. No additional packs admitted without a separate ruling. TSAI 28 Nov 2026, PR #952: shard train and heldout together (split all), heldout as validation with fraction 1.0; G9 selects its evaluation slice later.",
   "baseline_commit": "1135778201b442f56a9c3273bbf612233149cf51",
   "sample_reference": {
     "file": "teams/01-data-a/jobs/2026-11-02-tokenizer-sample-v0-clean/tokenizer_sample_v0_manifest.json",
@@ -37,7 +37,11 @@
     },
     "heldout": {
       "minimum_parts_per_pack": 1,
-      "expected": "not_sharded"
+      "expected": [
+        "written",
+        "empty",
+        "all_left_out"
+      ]
     }
   },
   "required_columns": [
@@ -944,9 +948,12 @@
       "heldout"
     ],
     "shard_splits": [
-      "train"
+      "train",
+      "heldout"
     ],
-    "heldout_shard_status": "not_sharded",
+    "heldout_output_split": "validation",
+    "validation_fraction": 1.0,
+    "validation_seed": 20261101,
     "dedup_heldout_policy": "compare and retain; no heldout removals",
     "f2_heldout_policy": "process with the same fingerprint set; hits may be removed and must be accounted in the ledger"
   },

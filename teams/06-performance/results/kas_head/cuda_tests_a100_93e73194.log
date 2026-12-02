@@ -1,0 +1,101 @@
+# TSAI kernel checklist item 5 (#1167): every #1167 test on one CUDA GPU, with sha256 of the kernel and bench files as run.
+# Tree: g6/kas-fused-head e2e6b6be + 93e73194 (kas_stream checklist fixes). Run on Modal from a clean upload of teams/06-performance (+ teams/04-ke2, teams/05-architecture, teams/03-tokenizer/counts):
+#   modal run scripts/modal/modal_pytest_tree.py --tree <tree> --hashes "kernels/kas_head/v10.py kernels/kas_head/stream.py jobs/bench_kas_head.py" \
+#     --tests "correctness/test_kas_v10.py correctness/test_kas_stream.py correctness/test_bench_kas_mtp.py correctness/test_bench_kas_fold_resync.py correctness/test_kas_fold.py"
+label=pr1167-93e73194 tree_head=93e73194 gpu=NVIDIA A100-SXM4-80GB, 620.70.06 torch=2.14.1+cu130 triton=3.8.0 returncode=0
+sha256 126031bc725d6bd4f12ce1b6751ddf886054dc9a638436bc2bf174851924a994  kernels/kas_head/v10.py
+sha256 b7958b7a644fb8664a96bbdfe6847c086f36477265e392ea23b3a4a327f0c899  kernels/kas_head/stream.py
+sha256 7bcfdb1cfd8b183e6d7c3b2cfe1effad7a46ff7bdf721c627b9f7b2659b17d88  jobs/bench_kas_head.py
+============================= test session starts ==============================
+platform linux -- Python 3.13.3, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python
+cachedir: .pytest_cache
+rootdir: /lab/teams/06-performance
+collecting ... collected 70 items
+
+correctness/test_kas_v10.py::test_matches_reference[fp32-15.0] PASSED    [  1%]
+correctness/test_kas_v10.py::test_matches_reference[fp32-None] PASSED    [  2%]
+correctness/test_kas_v10.py::test_matches_reference[bf16-15.0] PASSED    [  4%]
+correctness/test_kas_v10.py::test_matches_reference[bf16-None] PASSED    [  5%]
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[fp32-opts0] PASSED [  7%]
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[fp32-opts1] PASSED [  8%]
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[fp32-opts2] PASSED [ 10%]
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[bf16-opts0] PASSED [ 11%]
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[bf16-opts1] PASSED [ 12%]
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[bf16-opts2] PASSED [ 14%]
+correctness/test_kas_v10.py::test_dropout_mask_passed_in PASSED          [ 15%]
+correctness/test_kas_v10.py::test_backward_is_bit_exact_run_to_run[opts0] PASSED [ 17%]
+correctness/test_kas_v10.py::test_backward_is_bit_exact_run_to_run[opts1] PASSED [ 18%]
+correctness/test_kas_v10.py::test_backward_is_bit_exact_run_to_run[opts2] PASSED [ 20%]
+correctness/test_kas_v10.py::test_backward_is_bit_exact_run_to_run[opts3] PASSED [ 21%]
+correctness/test_kas_v10.py::test_multi_head_one_table_build[fp32] PASSED [ 22%]
+correctness/test_kas_v10.py::test_multi_head_one_table_build[bf16] PASSED [ 24%]
+correctness/test_kas_v10.py::test_multi_head_is_bit_exact_run_to_run PASSED [ 25%]
+correctness/test_kas_v10.py::test_metadata_cached_on_the_head_not_by_id PASSED [ 27%]
+correctness/test_kas_v10.py::test_large_softcap_uses_online_max[fp32] PASSED [ 28%]
+correctness/test_kas_v10.py::test_large_softcap_uses_online_max[bf16] PASSED [ 30%]
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[bf16 fixed shift (fast path)-False] PASSED [ 31%]
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[bf16 fixed shift (fast path)-True] PASSED [ 32%]
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[bf16 online max (cap 50)-False] PASSED [ 34%]
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[bf16 online max (cap 50)-True] PASSED [ 35%]
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[fp32 exact path-False] PASSED [ 37%]
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[fp32 exact path-True] PASSED [ 38%]
+correctness/test_kas_v10.py::test_unigram_grad_in_the_heads_dtype PASSED [ 40%]
+correctness/test_kas_stream.py::test_single_head_matches_reference[15.0] PASSED [ 41%]
+correctness/test_kas_stream.py::test_single_head_matches_reference[None] PASSED [ 42%]
+correctness/test_kas_stream.py::test_main_plus_three_mtp_heads_share_one_table_build PASSED [ 44%]
+correctness/test_kas_stream.py::test_dropout_mask_passed_in_matches_the_head PASSED [ 45%]
+correctness/test_kas_stream.py::test_rerun_is_bit_equal PASSED           [ 47%]
+correctness/test_kas_stream.py::test_gradient_coverage_every_head_parameter PASSED [ 48%]
+correctness/test_kas_stream.py::test_compiled_bf16_on_cuda_meets_tsai_gates PASSED [ 50%]
+correctness/test_kas_stream.py::test_gradcheck_fp64_small_odd_shapes[15.0-False] PASSED [ 51%]
+correctness/test_kas_stream.py::test_gradcheck_fp64_small_odd_shapes[None-True] PASSED [ 52%]
+correctness/test_kas_stream.py::test_gradcheck_catches_a_missing_softcap_derivative PASSED [ 54%]
+correctness/test_kas_stream.py::test_bad_targets_are_rejected[-1] PASSED [ 55%]
+correctness/test_kas_stream.py::test_bad_targets_are_rejected[-2] PASSED [ 57%]
+correctness/test_kas_stream.py::test_bad_targets_are_rejected[131072] PASSED [ 58%]
+correctness/test_kas_stream.py::test_bad_targets_are_rejected[500000] PASSED [ 60%]
+correctness/test_kas_stream.py::test_edge_all_targets_ignored PASSED     [ 61%]
+correctness/test_kas_stream.py::test_edge_n_below_one_tile PASSED        [ 62%]
+correctness/test_kas_stream.py::test_edge_whole_dropped_tile PASSED      [ 64%]
+correctness/test_kas_stream.py::test_determinism_across_two_processes PASSED [ 65%]
+correctness/test_bench_kas_mtp.py::test_shared_fold_is_built_once_and_matches PASSED [ 67%]
+correctness/test_bench_kas_mtp.py::test_mtp_inputs_are_freed_and_rebuilt_from_the_seed PASSED [ 68%]
+correctness/test_bench_kas_mtp.py::test_mtp_arms_are_opt_in_and_use_their_own_floor PASSED [ 70%]
+correctness/test_bench_kas_fold_resync.py::test_bench_uses_the_post_1130_fold PASSED [ 71%]
+correctness/test_bench_kas_fold_resync.py::test_fold_chunked_matches_fold_cached[4096] PASSED [ 72%]
+correctness/test_bench_kas_fold_resync.py::test_fold_chunked_matches_fold_cached[5000] PASSED [ 74%]
+correctness/test_bench_kas_fold_resync.py::test_fold_chunked_passes_the_gates PASSED [ 75%]
+correctness/test_bench_kas_fold_resync.py::test_mtp_shared_goes_through_shared_fold PASSED [ 77%]
+correctness/test_bench_kas_fold_resync.py::test_mtp_shared_equals_perhead PASSED [ 78%]
+correctness/test_kas_fold.py::test_copy_is_byte_identical_to_team4 PASSED [ 80%]
+correctness/test_kas_fold.py::test_gpt_fused_matches_chunked_in_eval PASSED [ 81%]
+correctness/test_kas_fold.py::test_gpt_fused_draws_one_mask_per_forward_and_covers_kas_params PASSED [ 82%]
+correctness/test_kas_fold.py::test_gpt_config_allows_fused_and_refuses_other_fused_for_kas PASSED [ 84%]
+correctness/test_kas_fold.py::test_v4_arms_agree_in_eval PASSED          [ 85%]
+correctness/test_kas_fold.py::test_v4_fold_arms_draw_one_mask_per_step PASSED [ 87%]
+correctness/test_kas_fold.py::test_v4_one_mask_arm_matches_fold_arms_in_training PASSED [ 88%]
+correctness/test_kas_fold.py::test_v4_fold_arm_needs_kas_head[chunked_one_mask] PASSED [ 90%]
+correctness/test_kas_fold.py::test_v4_fold_arm_needs_kas_head[fold_chunked] PASSED [ 91%]
+correctness/test_kas_fold.py::test_v4_fold_arm_needs_kas_head[fold_fused] PASSED [ 92%]
+correctness/test_kas_fold.py::test_v4_unknown_ce_impl_is_refused PASSED  [ 94%]
+correctness/test_kas_fold.py::test_phase_marks_split_head_and_body_backward[chunked] PASSED [ 95%]
+correctness/test_kas_fold.py::test_phase_marks_split_head_and_body_backward[chunked_one_mask] PASSED [ 97%]
+correctness/test_kas_fold.py::test_phase_marks_split_head_and_body_backward[fold_chunked] PASSED [ 98%]
+correctness/test_kas_fold.py::test_phase_marks_split_head_and_body_backward[fold_fused] PASSED [100%]
+
+=============================== warnings summary ===============================
+correctness/test_kas_v10.py::test_matches_reference[fp32-15.0]
+  /lab/teams/06-performance/correctness/test_kas_v10.py:56: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+  Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+    return float(loss), {"h": h.grad.clone(), **{k: getattr(head, k).grad.clone() for k in PARAMS}}
+
+correctness/test_kas_v10.py: 51 warnings
+correctness/test_kas_stream.py: 10 warnings
+  /usr/local/lib/python3.13/site-packages/triton/compiler/code_generator.py:643: DeprecationWarning: AnnAssign.__init__ missing 1 required positional argument: 'simple'. This will become an error in Python 3.15.
+    init_node = ast.AnnAssign(target=st_target, value=default_value, annotation=annotation)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================= 70 passed, 62 warnings in 174.91s (0:02:54) ==================
+
+Stopping app - local entrypoint completed.
+✓ App completed. View run at 

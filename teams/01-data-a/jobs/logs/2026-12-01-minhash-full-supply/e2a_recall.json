@@ -1,0 +1,108 @@
+{
+ "cross_pack_matched_documents_total": 1323,
+ "cross_pack_pairs_total": {
+  "exact": 362,
+  "0.80": 1225
+ },
+ "groupings": {
+  "pack (no cross-pack pass)": {
+   "groups": 33,
+   "between_group_matched_documents": 1323,
+   "between_group_pairs": {
+    "exact": 362,
+    "0.80": 1225
+   },
+   "largest_between_group_pack_pairs": [
+    "cadj-commits -> code-js-ts: 213",
+    "code-js-ts -> cadj-commits: 212",
+    "ind-mr-sangraha-v -> ind-mr-fw2: 87",
+    "ind-mr-fw2 -> ind-mr-sangraha-v: 87",
+    "code-java -> cadj-commits: 76"
+   ]
+  },
+  "language (en/math/sci together; code; cadj; each Indic language)": {
+   "groups": 13,
+   "between_group_matched_documents": 772,
+   "between_group_pairs": {
+    "exact": 304,
+    "0.80": 923
+   },
+   "largest_between_group_pack_pairs": [
+    "cadj-commits -> code-js-ts: 213",
+    "code-js-ts -> cadj-commits: 212",
+    "code-java -> cadj-commits: 76",
+    "cadj-commits -> code-go: 72",
+    "code-go -> cadj-commits: 71"
+   ]
+  },
+  "family (en, math, sci, code, cadj, indic)": {
+   "groups": 6,
+   "between_group_matched_documents": 798,
+   "between_group_pairs": {
+    "exact": 307,
+    "0.80": 952
+   },
+   "largest_between_group_pack_pairs": [
+    "cadj-commits -> code-js-ts: 213",
+    "code-js-ts -> cadj-commits: 212",
+    "code-java -> cadj-commits: 76",
+    "cadj-commits -> code-go: 72",
+    "code-go -> cadj-commits: 71"
+   ]
+  },
+  "domain (prose, math, code)": {
+   "groups": 3,
+   "between_group_matched_documents": 798,
+   "between_group_pairs": {
+    "exact": 307,
+    "0.80": 952
+   },
+   "largest_between_group_pack_pairs": [
+    "cadj-commits -> code-js-ts: 213",
+    "code-js-ts -> cadj-commits: 212",
+    "code-java -> cadj-commits: 76",
+    "cadj-commits -> code-go: 72",
+    "code-go -> cadj-commits: 71"
+   ]
+  },
+  "language x domain": {
+   "groups": 14,
+   "between_group_matched_documents": 798,
+   "between_group_pairs": {
+    "exact": 307,
+    "0.80": 952
+   },
+   "largest_between_group_pack_pairs": [
+    "cadj-commits -> code-js-ts: 213",
+    "code-js-ts -> cadj-commits: 212",
+    "code-java -> cadj-commits: 76",
+    "cadj-commits -> code-go: 72",
+    "code-go -> cadj-commits: 71"
+   ]
+  },
+  "language, with cadj joined to code": {
+   "groups": 12,
+   "between_group_matched_documents": 2,
+   "between_group_pairs": {
+    "exact": 1,
+    "0.80": 2
+   },
+   "largest_between_group_pack_pairs": [
+    "math-megamath -> cadj-commits: 1",
+    "cadj-commits -> math-megamath: 1"
+   ]
+  },
+  "three groups: code+cadj, en+math+sci, indic": {
+   "groups": 3,
+   "between_group_matched_documents": 2,
+   "between_group_pairs": {
+    "exact": 1,
+    "0.80": 2
+   },
+   "largest_between_group_pack_pairs": [
+    "math-megamath -> cadj-commits: 1",
+    "cadj-commits -> math-megamath: 1"
+   ]
+  }
+ }
+}

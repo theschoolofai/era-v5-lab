@@ -205,9 +205,47 @@ def _read_json(path, columns):
         yield _keep(row, columns)
 
 
+def _read_igb_examples(path, columns):
+    """IndicGenBench JSON: {"canary": ..., "examples": [ {...}, ... ]}.
+
+    One row per example. The top-level keys are not rows, so the plain json reader yields nothing
+    useful here (it returns the two container values).
+    """
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    for row in data.get("examples", []):
+        yield _keep(row, columns)
+
+
+def _read_squad(path, columns):
+    """SQuAD-shaped JSON: a version key and a data list of articles, each with paragraphs and qas.
+
+    IndicQA ships this. One row per question, carrying its paragraph context, so a fingerprint
+    covers both the question and the passsage it is answered from - which is what a Wikipedia
+    passage copied into training data would look like.
+    """
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    for article in data.get("data", []):
+        title = article.get("title") or ""
+        for para in article.get("paragraphs", []):
+            context = para.get("context") or ""
+            for qa in para.get("qas", []):
+                row = {"title": title, "context": context,
+                       "question": qa.get("question") or "", "id": qa.get("id")}
+                if not row["question"] and not context:
+                    continue
+                yield _keep(row, columns)
+
+
 def _read_csv(path, columns):
     with open(path, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
+            yield _keep(row, columns)
+
+
+def _read_tsv(path, columns):
+    """Tab-separated, same shape as CSV. IndicXParaphrase ships .tsv and nothing else."""
+    with open(path, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f, delimiter="\t"):
             yield _keep(row, columns)
 
 
@@ -248,7 +286,8 @@ def _read_task_dirs(path, columns):
 
 
 READERS = {"parquet": _read_parquet, "jsonl": _read_jsonl, "json": _read_json, "csv": _read_csv,
-           "task_dirs": _read_task_dirs}
+           "tsv": _read_tsv, "squad": _read_squad, "task_dirs": _read_task_dirs,
+           "igb_examples": _read_igb_examples}
 
 
 def file_format(f):

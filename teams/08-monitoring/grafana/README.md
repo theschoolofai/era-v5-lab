@@ -16,8 +16,21 @@ A private dashboard that reads training metrics from ClickHouse. Panels:
 
 - Eval-mini score per checkpoint (panel 28, `eval_mini`): Team 9's eval-mini score of each lab checkpoint, filled by Team 9's `eval_watcher.py`. x is `checkpoint_step`, y the task's primary metric in percent (`primary = 1`, `teams/09-evaluation/results/eval_mini_v1_schema.md`), one line per run and task. Rows with no checkpoint step (the Hugging Face reference models) are left out. When one checkpoint has more than one row (scored again, or the same step after a restart, also across loader `run_id`s), the query keeps the row with the highest `checkpoint_epoch`, then the latest `loaded_at`. Pick runs and tasks with the `eval_run` and `eval_task` variables.
 - Open infrastructure health (panels 32 and 33, `run_events`): panel 32 is a table per run of restarts (`restore.done`), failed restores, committed and failed checkpoints (Team 07 `v5-event/1` lines) and alarm hits by severity (`alarms.py` output); panel 33 plots the cumulative count of each kind against the step, so the step where a restart or alarm happened is visible. Pick runs with the `event_run` variable (run ids in `run_events`). Counts come from stored rows, so they do not reset on refresh; a blank cell means that input (Team 07 events, or alarms) was never loaded for the run, not zero. Loaded by `clickhouse/load_run_events.py` (see `../clickhouse/README.md` section 9). Not on the public dashboard yet.
+- Data composition and position (panels 35 to 37, `metrics_raw`): native Indic share per batch with its 100-batch mean and the `indic_share` alarm's band (5% to 11%), lane shares by tokens, and the data position (`data_tokens_seen`) next to training bits per byte. Logged by `metrics_logger/composition.py`; see `../docs/composition_w5.md`.
+- Events and expert load (panels 39 to 43): alarm state per rule (fired / ok / could not evaluate / off / not recorded, with the reason) and an events list (checkpoints, restarts, alarm hits with the training loss at that step) from `run_events`; expert load distribution for one layer (`layer` variable) with a dashed even-share line; router balance per layer as even % (100 x average / busiest expert = 100 / `expert_load_imbalance`). See `../docs/events_expert_load_w5.md`.
+- System feed from Team 07's `metrics/sysmon.py` (panels 50 to 73, `metrics_raw`, run ids ending `-sys`, a sample every 10 s): at a glance (GPUs reporting, CPU and disk now, checkpoints, restarts, last checkpoint time), per GPU (utilization, memory used vs total and in percent, clocks; power and temperature stay panels 11 and 12), per node (CPU percent and frequency, disk used and free, network rx and tx), and per checkpoint (duration and training stall, size, loss, a table of checkpoints and a table of restarts). Pick the `-sys` run in the `run_id` variable. The panels read `metrics_raw` directly because `gpu_telemetry_1s` does not list the node and checkpoint names; `test_private_system_panels.py` checks that every name a query asks for is one the sampler writes.
 
 MFU, GPU and eval panels stay empty until a run that logs those metrics is loaded.
+
+## Public dashboard rules (`public_v1.json`)
+
+`test_public_dashboard.py` enforces the rules in `../docs/dashboard_content_decisions_w4.md` section 1:
+
+- Read-only, IST (`Asia/Kolkata`), and auto-refresh at 30 s or less (`10s` now) so a live run reaches the page within the 60 s target.
+- Public queries read only `metrics_raw`, `metrics_rollup_<N>`, `eval_mini`, `shard_composition` and `run_events`, and never use cost, GPU, MFU, node or host terms.
+- No compute-cost counter: no currency unit on any panel, and no money or GPU-hours in any text.
+- No hardware or machine names or specs anywhere a viewer can read (titles, descriptions, text panels, variable labels) or in a query: accelerator models and vendors, clouds and hosting, VRAM, TFLOPS, host names. Prose that says the page does *not* show the cost or the machines is allowed.
+- Each panel's text is Team 11's approved sentence in `teams/11-release/dashboard/dashboard_text.md`; no placeholder text, no em or en dash, team names only.
 
 ## 1. Start ClickHouse and load the data
 

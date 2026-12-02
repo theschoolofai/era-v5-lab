@@ -68,6 +68,14 @@ CAUSES = {
         auto="all Python stacks dumped to the job log; exit 75; Slurm restarts from the last checkpoint",
         you_do="read the stack dump in the job log (which rank, which call). Two in an hour pages (H-14)",
         alert="H-14"),
+    "heartbeat_stale": dict(
+        title="hang: heartbeat kill", severity="medium",
+        meaning="The trainer's heartbeat file was not touched within --heartbeat-s: a stopped process (SIGSTOP) or "
+                "native code holding the GIL, which the in-process watchdog cannot see.",
+        auto="the supervisor sent SIGKILL to the trainer's process group and restarted it from the last checkpoint; "
+             "HANGLOOP_N in a row with no new commit hold the job (78)",
+        you_do="look at the node (py-spy dump, dmesg, a stopped process); two in an hour pages (H-14)",
+        alert="H-14"),
     "crash": dict(
         title="crash: automatic retry", severity="low",
         meaning="The trainer died without saying why (see trainer_exit: 1 Python error, 137 killed/OOM, "
@@ -160,6 +168,14 @@ CAUSES = {
         auto="restore refused before any step; nothing was lost",
         you_do="resubmit at the saved world size (the job log names it), or fix the loader to keep one global "
                "ledger offset (ckpt/loader_contract.py)", alert="CK-06"),
+    "startup_check_failed": dict(
+        title="startup check failed", severity="high",
+        meaning="mainrun.sbatch stopped the job before any training started: a setting is missing or not allowed, "
+                "or the checkpoint store could not be read or is in a state the trainer cannot start from. The exact "
+                "reason is in the job comment and the event detail.",
+        auto="job held (exit 78); nothing was started and nothing was written to the checkpoint store",
+        you_do="read the reason in `squeue -o \"%.10i %k\"` or the job log, fix it, then `scontrol release <id>`",
+        alert="Q-02"),
     "crash_ledger_unavailable": dict(
         title="crash count not stored", severity="medium",
         meaning="The crash was retried, but the crash count could not be written to the run's S3 folder, so "

@@ -1,0 +1,75 @@
+Error in sitecustomize; set PYTHONVERBOSE for traceback:
+ModuleNotFoundError: No module named 'wrapt'
+{"step": 1, "loss": 2.6283812522888184, "targets": 286, "lr": 5e-05, "grad_norm": 2.4277310371398926, "reg": 41570.4375, "tokens": 1092, "microbatches": 2, "elapsed_s": 2.06}
+{"step": 10, "loss": 2.4959659576416016, "targets": 749, "lr": 0.0005, "grad_norm": 0.5412222743034363, "reg": 45319.3046875, "tokens": 1097, "microbatches": 2, "elapsed_s": 14.88}
+{"step": 20, "loss": 2.417771816253662, "targets": 386, "lr": 0.000495426964645228, "grad_norm": 0.7915788888931274, "reg": 46638.2265625, "tokens": 980, "microbatches": 2, "elapsed_s": 30.13}
+{"step": 30, "loss": 2.491760492324829, "targets": 542, "lr": 0.0004798574479982336, "grad_norm": 0.8355114459991455, "reg": 47103.05859375, "tokens": 1418, "microbatches": 2, "elapsed_s": 43.69}
+{"step": 40, "loss": 2.8067328929901123, "targets": 307, "lr": 0.00045401552349840077, "grad_norm": 1.3303600549697876, "reg": 47298.421875, "tokens": 939, "microbatches": 2, "elapsed_s": 58.83}
+{"step": 50, "loss": 1.7473849058151245, "targets": 461, "lr": 0.0004191970131466304, "grad_norm": 0.6881135702133179, "reg": 47392.91015625, "tokens": 1066, "microbatches": 2, "elapsed_s": 69.99}
+{"step": 60, "loss": 2.619819164276123, "targets": 816, "lr": 0.000377147862441398, "grad_norm": 0.6514143347740173, "reg": 47444.171875, "tokens": 1618, "microbatches": 2, "elapsed_s": 83.48}
+{"step": 70, "loss": 2.61777925491333, "targets": 547, "lr": 0.0003299765913810261, "grad_norm": 0.9176740646362305, "reg": 47474.8515625, "tokens": 1282, "microbatches": 2, "elapsed_s": 96.81}
+{"step": 80, "loss": 2.297036647796631, "targets": 340, "lr": 0.00028004856446655615, "grad_norm": 0.9043590426445007, "reg": 47495.4140625, "tokens": 1110, "microbatches": 2, "elapsed_s": 108.93}
+{"step": 90, "loss": 1.977182388305664, "targets": 293, "lr": 0.00022986738144876363, "grad_norm": 1.1310611963272095, "reg": 47509.796875, "tokens": 790, "microbatches": 1, "elapsed_s": 122.4}
+{"step": 100, "loss": 2.468885898590088, "targets": 982, "lr": 0.00018194933638253293, "grad_norm": 0.6604140996932983, "reg": 47520.51953125, "tokens": 1589, "microbatches": 2, "elapsed_s": 136.59}
+{"step": 110, "loss": 2.457465171813965, "targets": 626, "lr": 0.00013869724013581555, "grad_norm": 0.7765041589736938, "reg": 47528.8828125, "tokens": 1427, "microbatches": 2, "elapsed_s": 151.33}
+{"step": 120, "loss": 2.293853282928467, "targets": 459, "lr": 0.00010227993341944749, "grad_norm": 1.015197992324829, "reg": 47535.5859375, "tokens": 906, "microbatches": 2, "elapsed_s": 166.11}
+{"step": 130, "loss": 2.7796170711517334, "targets": 994, "lr": 7.452353205761725e-05, "grad_norm": 0.6774409413337708, "reg": 47541.1015625, "tokens": 1747, "microbatches": 2, "elapsed_s": 180.15}
+{"step": 140, "loss": 2.4757590293884277, "targets": 502, "lr": 5.6819857915245456e-05, "grad_norm": 1.1128356456756592, "reg": 47545.7421875, "tokens": 794, "microbatches": 1, "elapsed_s": 194.3}
+{"step": 150, "loss": 3.224778890609741, "targets": 656, "lr": 5.0056647137936035e-05, "grad_norm": 1.2130669355392456, "reg": 47549.625, "tokens": 1212, "microbatches": 2, "elapsed_s": 208.22}
+{
+ "rows": 2000,
+ "epochs": 0.6,
+ "train_seconds": 208.2,
+ "seconds_per_100_steps": [
+  {
+   "steps": "1-100",
+   "seconds": 136.59
+  },
+  {
+   "steps": "101-150",
+   "seconds": 71.63
+  }
+ ],
+ "peak_rss_mb": 7057.1,
+ "first_loss": 2.6283812522888184,
+ "last_loss": 3.224778890609741,
+ "mean_loss_first_20": 2.435593122243881,
+ "mean_loss_last_20": 2.3902791678905486,
+ "checks": {
+  "writeback_step1": {
+   "tensor": "model.layers.0.mlp.gate_proj.gate",
+   "lr": 5e-05,
+   "storage_dtype": "torch.float32",
+   "numel": 4358144,
+   "fraction_moved_fp32_storage": 0.9999993116335761,
+   "fraction_would_move_bf16_storage": 0.34807546515213816,
+   "max_err_ulps_vs_replay_rounded_to_fp32": 679.0,
+   "max_abs_update": 5.000084638595581e-05,
+   "mean_abs_update": 4.960155038569171e-05,
+   "relative_err_of_stored_update": 1.642172155456884e-05,
+   "tolerance": "2 ulp(stored) + 1e-4 |update| per entry",
+   "all_entries_within_tolerance": true,
+   "pass": true
+  },
+  "frozen_weights_unchanged": {
+   "sha256_before": "721bbe68f6b3577bd42312f357eb250323c52cdaf76ecb1b730c2fe1bae9c861",
+   "sha256_after": "721bbe68f6b3577bd42312f357eb250323c52cdaf76ecb1b730c2fe1bae9c861",
+   "scope": "every frozen tensor",
+   "pass": true
+  },
+  "bake_parity": {
+   "logits_max_abs_diff": 0.0,
+   "compared": "eval-mode MaskedLinear (hard mask) vs baked nn.Linear",
+   "tolerance": 0.0,
+   "pass": true
+  },
+  "reload_parity": {
+   "tensors_bit_identical": true,
+   "logits_max_abs_diff": 0.0,
+   "tolerance": 0.0,
+   "compared": "in-memory model (LoRA unmerged) vs reloaded saved folder",
+   "pass": true,
+   "saved_dtype": "torch.float32"
+  }
+ }
+}

@@ -457,17 +457,36 @@ def test_aya_collection_strips_zero_width_space_and_skips_empty_targets():
     assert lines == [] and manifest["skipped"] == {"empty input or target": 1}
 
 
-def test_aya_collection_reads_only_the_ten_usable_subsets_and_proposal_languages(monkeypatch):
+def test_aya_collection_reads_only_the_eight_usable_subsets_and_proposal_languages(monkeypatch):
     names = {p.split("/")[0] for p in convert.AYA_COLLECTION_SUBSETS}
-    assert len(names) == 10
+    assert len(names) == 8
     assert not names & set(convert.AYA_COLLECTION_EXCLUDED + convert.AYA_COLLECTION_PENDING_TSAI)
+    assert set(convert.AYA_COLLECTION_BENCHMARK_EXCLUDED) <= set(convert.AYA_COLLECTION_EXCLUDED)
+    assert {"templated_indic_paraphrase", "templated_indic_sentiment"} <= set(convert.AYA_COLLECTION_EXCLUDED)
     monkeypatch.setattr(convert, "hf_file_rows", lambda dataset, path, offset, n: iter(
-        [dict(AYA_COLLECTION, id=k + 1, language="urd" if (k == 0 and "sentiment" in path) else "tel") for k in range(n)]))
-    rows = list(convert.aya_collection_rows("CohereLabs/aya_collection", "", 0, 20))
-    assert len(rows) == 20 and rows[0]["source_key"] == "templated_bengali_news/1"
+        [dict(AYA_COLLECTION, id=k + 1, language="urd" if (k == 0 and "bengali_news" in path) else "tel") for k in range(n)]))
+    rows = list(convert.aya_collection_rows("CohereLabs/aya_collection", "", 0, 16))
+    assert len(rows) == 16 and rows[0]["source_key"] == "templated_bengali_news/1"
     lines, manifest = convert.convert("sft-indic-aya-collection", rows, None, None)
-    assert manifest["rows_in"] == 19  # the one Urdu row of templated_indic_sentiment is not selected
-    assert json.loads(lines[0])["source_id"] == "templated_bengali_news/1"
+    assert manifest["rows_in"] == 15  # non-proposal language rows (e.g. Urdu) are not selected
+    assert json.loads(lines[0])["source_id"] == "templated_bengali_news/2"
+
+
+def test_aya_collection_skips_the_rows_on_team_9s_drop_list_by_file_position(monkeypatch):
+    assert convert.AYA_COLLECTION_DROPPED_ROWS == {"templated_telugu_news": frozenset({33773, 116246})}
+    assert set(convert.AYA_COLLECTION_DROPPED_ROWS) <= {p.split("/")[0] for p in convert.AYA_COLLECTION_SUBSETS}
+    # the id of a row is not its position: here id = position + 5000, so only the position can match the list
+    monkeypatch.setattr(convert, "hf_file_rows", lambda dataset, path, offset, n: iter(
+        [dict(AYA_COLLECTION, id=offset + k + 5000, language="tel") for k in range(n)]))
+    rows = list(convert.aya_collection_rows("CohereLabs/aya_collection", "", 33770, 64))   # 8 rows per subset, 33770..33777
+    assert len(rows) == 64
+    assert [r["source_key"] for r in rows if r.get("dropped")] == ["templated_telugu_news/38773"]
+    lines, manifest = convert.convert("sft-indic-aya-collection", rows, None, None)
+    assert manifest["skipped"] == {convert.AYA_COLLECTION_DROPPED_REASON: 1} and len(lines) == 63
+    assert "templated_telugu_news/38773" not in {json.loads(x)["source_id"] for x in lines}
+    # a window that does not reach the listed positions drops nothing; the other Telugu subsets are never touched
+    rows = list(convert.aya_collection_rows("CohereLabs/aya_collection", "", 0, 64))
+    assert not any(r.get("dropped") for r in rows)
 
 
 def test_convert_streams_to_a_sink_with_the_same_manifest(tmp_path):

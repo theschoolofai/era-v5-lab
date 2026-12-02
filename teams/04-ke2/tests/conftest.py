@@ -2,6 +2,7 @@
 
 * Puts src/, src/proofs and src/determinism on sys.path and makes ``kronecker_embeddings``
   importable (installed, ``$KRONECKER_SRC``, or a sibling checkout; see ``ke2.upstream``).
+  Without it, tests are skipped with the install hint, except those marked ``no_kronecker``.
 * Finds the pinned BrahmicTokenizer-131K offline (``$KE2_TOKENIZER``, ``$BRAHMIC_TOKENIZER_DIR``,
   or the Hugging Face cache) and exports ``BRAHMIC_TOKENIZER_DIR`` for the proof tests.
 * Provides the session table fixtures. Tests that need the real tokenizer are skipped without it.
@@ -22,7 +23,32 @@ from ke2.tables import BUILDERS, KINDS  # noqa: E402
 from ke2.tokenizer import load_tokenizer, resolve_tokenizer_path  # noqa: E402
 from ke2.upstream import ensure_kronecker_embeddings  # noqa: E402
 
-ensure_kronecker_embeddings()
+try:
+    ensure_kronecker_embeddings()
+    KRONECKER_MISSING = None
+except ImportError as exc:  # skip the tests that may need it (below) instead of stopping every test
+    KRONECKER_MISSING = str(exc)
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "no_kronecker: runs without kronecker_embeddings installed")
+
+
+def pytest_collection_modifyitems(config, items):
+    if KRONECKER_MISSING is None:
+        return
+    skip = pytest.mark.skip(reason=KRONECKER_MISSING)
+    for item in items:
+        if item.get_closest_marker("no_kronecker") is None:
+            item.add_marker(skip)
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_make_collect_report(collector):
+    """A test module that imports kronecker_embeddings at module level is skipped, not a collection error."""
+    rep = (yield).get_result()
+    if KRONECKER_MISSING and rep.failed and "kronecker_embeddings" in str(rep.longrepr):
+        rep.outcome, rep.longrepr = "skipped", (str(collector.path), None, KRONECKER_MISSING)
 
 
 def _find_tokenizer_dir():

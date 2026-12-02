@@ -1,0 +1,38 @@
+/content/store/rehearsal-1/:
+total 24
+drwxr-xr-x 3 root root 4096 Dec  1 19:38 .
+drwxr-xr-x 3 root root 4096 Dec  1 19:32 ..
+-rw-r--r-- 1 root root  374 Dec  1 19:38 commits.jsonl
+-rw-r--r-- 1 root root  120 Dec  1 19:38 latest.json
+drwxr-xr-x 5 root root 4096 Dec  1 19:38 main
+-rw-r--r-- 1 root root    6 Dec  1 19:33 pins.json
+
+/content/store/rehearsal-1/main/step_00000000-e1/:
+total 696596
+drwxr-xr-x 2 root root      4096 Dec  1 19:33 .
+drwxr-xr-x 5 root root      4096 Dec  1 19:38 ..
+-rw-r--r-- 1 root root 712992320 Dec  1 19:32 __0_0.distcp
+-rw-r--r-- 1 root root     49002 Dec  1 19:32 extra_rank0.json
+-rw-r--r-- 1 root root    105701 Dec  1 19:33 MANIFEST.json
+-rw-r--r-- 1 root root    145566 Dec  1 19:32 .metadata
+-rw-r--r-- 1 root root       368 Dec  1 19:32 sums_rank0.json
+
+/content/store/rehearsal-1/main/step_00000012-e1/:
+total 1385968
+drwxr-xr-x 2 root root       4096 Dec  1 19:36 .
+drwxr-xr-x 5 root root       4096 Dec  1 19:38 ..
+-rw-r--r-- 1 root root 1418741412 Dec  1 19:36 __0_0.distcp
+-rw-r--r-- 1 root root      52985 Dec  1 19:36 extra_rank0.json
+-rw-r--r-- 1 root root     137347 Dec  1 19:36 MANIFEST.json
+-rw-r--r-- 1 root root     276605 Dec  1 19:36 .metadata
+-rw-r--r-- 1 root root        369 Dec  1 19:36 sums_rank0.json
+
+/content/store/rehearsal-1/main/step_00000023-e1/:
+total 1385976
+drwxr-xr-x 2 root root       4096 Dec  1 19:38 .
+drwxr-xr-x 5 root root       4096 Dec  1 19:38 ..
+-rw-r--r-- 1 root root 1418741412 Dec  1 19:38 __0_0.distcp
+-rw-r--r-- 1 root root      59066 Dec  1 19:38 extra_rank0.json
+-rw-r--r-- 1 root root     137348 Dec  1 19:38 MANIFEST.json
+-rw-r--r-- 1 root root     276605 Dec  1 19:38 .metadata
+-rw-r--r-- 1 root root        369 Dec  1 19:38 sums_rank0.json

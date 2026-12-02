@@ -32,7 +32,7 @@ part of the request. `python queue/queue_rules.py check-request <file>` checks a
 
 ```
 Run ID:          g7-<short-name>-<YYYYMMDD>-<NN>
-Devices:         0 | 1 | 2                              (0 = CPU; must match Hardware)
+Devices:         0 | 1 | 2 | 8                          (0 = CPU; must match Hardware)
 Log path:        ./out/<run_id>/logs/
 Checkpoint path: ./out/<run_id>/ckpt/
 ```
@@ -60,9 +60,10 @@ Checkpoint path: ./out/<run_id>/ckpt/
 
 ### R2. Device count
 
-- `Devices:` is `0` (CPU), `1` or `2`. One node only. `2` only when TSAI agreed to it (the restore test asks for
-  1 device and 2 devices as two requests).
-- `Devices:` must match `Hardware:` (`CPU` ↔ 0, `1 GPU` ↔ 1, `2 GPUs` ↔ 2).
+- `Devices:` is `0` (CPU), `1`, `2` or `8`. One node only. `2` only when TSAI agreed to it (the restore test asks for
+  1 device and 2 devices as two requests). `8` only for jobs that TSAI approved for the 8-GPU node (Lab 5, 28 Nov:
+  one node with 8 GPUs).
+- `Devices:` must match `Hardware:` (`CPU` ↔ 0, `1 GPU` ↔ 1, `2 GPUs` ↔ 2, `8 GPUs` ↔ 8).
 - The script reads the device count it was given (`WORLD_SIZE` under `torchrun`, else 1) and **stops with exit
   78 if it differs from `Devices:`**. It never takes more devices than it asked for.
 - A 2-device job starts with one command: `torchrun --standalone --nproc_per_node=2 <file>.py ...`.

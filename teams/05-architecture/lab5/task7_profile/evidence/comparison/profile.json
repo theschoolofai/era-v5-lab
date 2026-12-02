@@ -1,0 +1,122 @@
+{
+  "baseline": {
+    "traced_wall_ms": 233.455383,
+    "host_exclusive_ms": {
+      "other": 186.4307314453125,
+      "transfer": 3.299626953125,
+      "matrix_multiply": 4.8436455078125,
+      "elementwise": 2.9874267578125,
+      "attention": 12.0847353515625,
+      "loss": 0.091333984375,
+      "optimizer": 23.7178828125
+    },
+    "optimizer_host_wall_share": 0.10159492793747232,
+    "inter_gpu_transfer": "unmeasured (one device)",
+    "device_activity_captured": true,
+    "gpu_summed_activity_ms": {
+      "transfer": 0.357404296875,
+      "other": 45.510654296875,
+      "matrix_multiply": 4.1485,
+      "elementwise": 3.7047001953125,
+      "attention": 0.9527822265625,
+      "loss": 0.894580078125,
+      "optimizer": 109.254552734375
+    },
+    "gpu_activity_gap_ms": 68.632209171875,
+    "optimizer_gpu_activity_share": 0.662859173239219,
+    "kas_head_forward": {
+      "host_range_ms": 1.717847,
+      "gpu_kernel_active_ms": 6.1248203125,
+      "pct_of_traced_step_wall": 2.6235506904117947,
+      "attributed_kernels": 18
+    },
+    "token_nll_forward": {
+      "host_range_ms": 0.26877300000000004,
+      "gpu_kernel_active_ms": 6.429328125,
+      "pct_of_traced_step_wall": 2.7539858119270697,
+      "attributed_kernels": 4
+    },
+    "traced_scored_tokens": 107,
+    "traced_input_positions": 128
+  },
+  "sdpa": {
+    "traced_wall_ms": 213.241513,
+    "host_exclusive_ms": {
+      "other": 167.658607421875,
+      "transfer": 0.7308671875,
+      "matrix_multiply": 4.51891015625,
+      "elementwise": 2.67323046875,
+      "attention": 11.82379296875,
+      "loss": 0.077400390625,
+      "optimizer": 25.7587041015625
+    },
+    "optimizer_host_wall_share": 0.12079591698246157,
+    "inter_gpu_transfer": "unmeasured (one device)",
+    "device_activity_captured": true,
+    "gpu_summed_activity_ms": {
+      "transfer": 0.3142744140625,
+      "other": 44.0555439453125,
+      "matrix_multiply": 3.9316689453125,
+      "elementwise": 3.5674677734375,
+      "attention": 0.9826416015625,
+      "loss": 0.8945166015625,
+      "optimizer": 94.8112587890625
+    },
+    "gpu_activity_gap_ms": 64.6841409296875,
+    "optimizer_gpu_activity_share": 0.6382130854077585,
+    "kas_head_forward": {
+      "host_range_ms": 1.2873569999999999,
+      "gpu_kernel_active_ms": 5.81173828125,
+      "pct_of_traced_step_wall": 2.7254253637048618,
+      "attributed_kernels": 18
+    },
+    "token_nll_forward": {
+      "host_range_ms": 0.22109,
+      "gpu_kernel_active_ms": 6.4370732421875,
+      "pct_of_traced_step_wall": 3.018677344587918,
+      "attributed_kernels": 4
+    },
+    "traced_scored_tokens": 107,
+    "traced_input_positions": 128
+  },
+  "gate_up": {
+    "traced_wall_ms": 213.058671,
+    "host_exclusive_ms": {
+      "other": 165.68883984375,
+      "transfer": 3.0184853515625,
+      "matrix_multiply": 4.2255771484375,
+      "elementwise": 2.9613564453125,
+      "attention": 12.0838486328125,
+      "loss": 0.081078125,
+      "optimizer": 24.9994853515625
+    },
+    "optimizer_host_wall_share": 0.11733615550226772,
+    "inter_gpu_transfer": "unmeasured (one device)",
+    "device_activity_captured": true,
+    "gpu_summed_activity_ms": {
+      "transfer": 0.3363173828125,
+      "other": 40.0144228515625,
+      "matrix_multiply": 3.2729794921875,
+      "elementwise": 3.1748779296875,
+      "attention": 0.787427734375,
+      "loss": 0.8928212890625,
+      "optimizer": 95.315720703125
+    },
+    "gpu_activity_gap_ms": 69.2641036171875,
+    "optimizer_gpu_activity_share": 0.6628603739206208,
+    "kas_head_forward": {
+      "host_range_ms": 1.402893,
+      "gpu_kernel_active_ms": 4.79126953125,
+      "pct_of_traced_step_wall": 2.2488028808036638,
+      "attributed_kernels": 18
+    },
+    "token_nll_forward": {
+      "host_range_ms": 0.230077,
+      "gpu_kernel_active_ms": 6.458095703125,
+      "pct_of_traced_step_wall": 3.0311348854349136,
+      "attributed_kernels": 4
+    },
+    "traced_scored_tokens": 107,
+    "traced_input_positions": 128
+  }
+}

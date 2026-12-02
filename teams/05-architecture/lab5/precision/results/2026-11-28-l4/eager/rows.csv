@@ -1,0 +1,22 @@
+M,arm,baseline,compiled,d,design,experts_in_step,family,grad_uncovered,h,kernel_ms,kernel_speedup,median_ms,n_timed,nonfinite,p10_ms,p90_ms,peak_mib,reason,rel_err_Y,rel_err_dW_gate,rel_err_dX,speedup,status,tflops
+1024,fp8_rowwise,,,3072,A1,1,single,,768,,,,,,,,,AssertionError: aten._to_copy.default with axiswise scaling is not supported yet,,,,,skipped,
+1024,fp8_rowwise_gw_hp,,,3072,A1,1,single,,768,,,,,,,,,AssertionError: aten._to_copy.default with axiswise scaling is not supported yet,,,,,skipped,
+1024,fp8_blockwise,,,3072,A1,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,,skipped,
+1024,bf16,bf16,False,3072,A1,1,single,,768,1.1317522000000004,1.0,1.1514880061149597,60,0,1.1325440406799316,1.1704319715499878,14.0,,0.005395885091274977,0.00551483454182744,0.0057157971896231174,1.0,ok,37.76552047530271
+1024,fp8_tensorwise,bf16,False,3072,A1,1,single,,768,2.422598199999983,0.46716463340887826,5.9852800369262695,60,0,5.9258880615234375,6.139904022216797,42.001953125,,0.0639190822839737,0.0916694700717926,0.09120488911867142,0.192386655095641,ok,7.265582162189431
+1024,grouped_bf16,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,,skipped,
+1024,grouped_fp8,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,,skipped,
+4096,fp8_rowwise,,,3072,A1,1,single,,768,,,,,,,,,AssertionError: aten._to_copy.default with axiswise scaling is not supported yet,,,,,skipped,
+4096,fp8_rowwise_gw_hp,,,3072,A1,1,single,,768,,,,,,,,,AssertionError: aten._to_copy.default with axiswise scaling is not supported yet,,,,,skipped,
+4096,fp8_blockwise,,,3072,A1,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,,skipped,
+4096,bf16,bf16,False,3072,A1,1,single,,768,4.327862000000001,1.0,4.382240056991577,60,0,3.8804800510406494,4.69920015335083,54.0,,0.005951041355729103,0.006050820462405682,0.006229218561202288,1.0,ok,39.69343833879668
+4096,fp8_tensorwise,bf16,False,3072,A1,1,single,,768,15.95539479999998,0.27124756574497344,15.89467191696167,60,0,15.833248138427734,16.11587142944336,186.001953125,,0.06382709741592407,0.09234928339719772,0.09151095151901245,0.2757049708157336,ok,10.943678258774058
+4096,grouped_bf16,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,,skipped,
+4096,grouped_fp8,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,,skipped,
+16384,fp8_rowwise,,,3072,A1,1,single,,768,,,,,,,,,AssertionError: aten._to_copy.default with axiswise scaling is not supported yet,,,,,skipped,
+16384,fp8_rowwise_gw_hp,,,3072,A1,1,single,,768,,,,,,,,,AssertionError: aten._to_copy.default with axiswise scaling is not supported yet,,,,,skipped,
+16384,fp8_blockwise,,,3072,A1,1,single,,768,,,,,,,,,ModuleNotFoundError: No module named 'torchao.prototype.blockwise_fp8_training',,,,,skipped,
+16384,bf16,bf16,False,3072,A1,1,single,,768,18.693406800000005,1.0,18.79851245880127,60,0,16.823680877685547,19.730112075805664,216.0,,0.005440769251435995,0.0055483183823525906,0.005734503734856844,1.0,ok,37.01275318868333
+16384,fp8_tensorwise,bf16,False,3072,A1,1,single,,768,72.30883819999993,0.25852174181385235,72.49415969848633,60,0,72.35049438476562,72.75936126708984,762.001953125,,0.06418231874704361,0.09259805083274841,0.09168916940689087,0.25931071602163536,ok,9.597803531289541
+16384,grouped_bf16,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,,skipped,
+16384,grouped_fp8,,,3072,A1,16,grouped,,768,,,,,,,,,"grouped GEMM needs compute capability 9.0, this GPU is 8.9",,,,,skipped,
