@@ -40,6 +40,64 @@ def test_seeded_groups_and_original_ordinals():
     assert ordinals != list(range(9))
 
 
+def test_single_file_source_samples_multiple_groups_and_replays(tmp_path, monkeypatch):
+    from test_batch_onboarding import unit_catalog
+    raw = parquet_bytes()
+    class LocalRanges(io.BytesIO):
+        def __init__(self, *args, **kwargs):
+            super().__init__(raw)
+            self.transferred, self.size = 0, len(raw)
+        def read(self, n=-1):
+            value = super().read(n)
+            self.transferred += len(value)
+            return value
+    monkeypatch.setattr(sampling, 'RangeFile', LocalRanges)
+    catalog = unit_catalog()
+    pack = catalog['sources'][0]['packs'][0]
+    pack['asset_paths'] = ['data/train-000.parquet']
+    path = tmp_path / 'catalog.json'
+    path.write_text(json.dumps(catalog))
+    result = sampling.run(path, 'b2-unit', tmp_path / 'one', tmp_path / 'evidence',
+        seed=974, assets=1, groups=2, rows=2)
+    assert result['single_file_source'] and result['input_rows'] == 4
+    report = asset_report(tmp_path / 'evidence', 0)
+    assert len(report['acquisition']['row_group_selections']) == 2
+    def forbid(*args, **kwargs):
+        raise AssertionError('cache replay or invalid plan attempted remote reads')
+    monkeypatch.setattr(sampling, 'RangeFile', forbid)
+    replay = sampling.run(path, 'b2-unit', tmp_path / 'replay', tmp_path / 'replay-evidence',
+        seed=974, assets=1, groups=2, rows=2, reuse_data=tmp_path / 'one')
+    assert replay['remote_bytes_read'] == 0
+    pack['asset_paths'].append('data/train-001.parquet')
+    path.write_text(json.dumps(catalog))
+    with pytest.raises(AdapterError, match='reviewed train assets'):
+        sampling.run(path, 'b2-unit', tmp_path / 'bad', tmp_path / 'bad-evidence',
+                     seed=974, assets=1, groups=2, rows=2)
+
+
+def test_single_file_single_group_is_not_replaced_with_a_prefix(tmp_path, monkeypatch):
+    from test_batch_onboarding import unit_catalog
+    buf = io.BytesIO()
+    pq.write_table(pa.table({'text': ['one', 'two', 'three']}), buf)
+    raw = buf.getvalue()
+    class LocalRanges(io.BytesIO):
+        def __init__(self, *args, **kwargs):
+            super().__init__(raw)
+            self.transferred, self.size = 0, len(raw)
+    monkeypatch.setattr(sampling, 'RangeFile', LocalRanges)
+    catalog = unit_catalog()
+    catalog['sources'][0]['packs'][0]['asset_paths'] = ['data/train.parquet']
+    path = tmp_path / 'catalog.json'
+    path.write_text(json.dumps(catalog))
+    def forbid(*args, **kwargs):
+        raise AssertionError('single-group plan attempted sample conversion')
+    monkeypatch.setattr(sampling, 'sample_reader', forbid)
+    with pytest.raises(AdapterError, match='multiple nonempty row groups'):
+        sampling.run(path, 'b2-unit', tmp_path / 'raw', tmp_path / 'evidence',
+                     seed=974, assets=1, groups=2, rows=2)
+    assert not (tmp_path / 'evidence/summary.json').exists()
+
+
 def test_multi_asset_pilot_identity_and_transfer_bounds(tmp_path, monkeypatch):
     from test_batch_onboarding import unit_catalog
     raw = parquet_bytes()
@@ -116,3 +174,27 @@ def test_budget_is_not_replaced_with_prefix(tmp_path, monkeypatch):
     with pytest.raises(AdapterError, match='byte budget exceeded'):
         sampling.run(path, 'b2-unit', tmp_path / 'out', tmp_path / 'evidence', seed=974)
     assert not (tmp_path / 'evidence/summary.json').exists()
+
+
+def test_explicit_sole_group_mode_and_replay(tmp_path, monkeypatch):
+    from test_batch_onboarding import unit_catalog
+    buf = io.BytesIO()
+    pq.write_table(pa.table({'text': [f'row {i}' for i in range(100)]}), buf)
+    raw = buf.getvalue()
+    class LocalRanges(io.BytesIO):
+        def __init__(self, *args, **kwargs):
+            super().__init__(raw)
+            self.transferred, self.size = 0, len(raw)
+    monkeypatch.setattr(sampling, 'RangeFile', LocalRanges)
+    catalog = unit_catalog()
+    catalog['sources'][0]['packs'][0]['asset_paths'] = ['data/train.parquet']
+    path = tmp_path / 'catalog.json'
+    path.write_text(json.dumps(catalog))
+    result = sampling.run(path, 'b2-unit', tmp_path / 'raw', tmp_path / 'evidence',
+        seed=974, assets=1, groups=1, rows=4, single_group_source=True)
+    assert result['input_rows'] == 4 and result['single_group_source']
+    report = asset_report(tmp_path / 'evidence', 0)
+    assert report['acquisition']['upstream_row_ordinals'] != list(range(4))
+    replay = sampling.run(path, 'b2-unit', tmp_path / 'replay', tmp_path / 'replay-evidence',
+        seed=974, assets=1, groups=1, rows=4, single_group_source=True, reuse_data=tmp_path / 'raw')
+    assert replay['remote_bytes_read'] == 0

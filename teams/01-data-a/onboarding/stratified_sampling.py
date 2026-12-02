@@ -74,10 +74,10 @@ def sample_reader(reader, *, fields, rows_per_group, groups_per_asset, seed, ide
 
 
 def run(catalog, pack_id, output, evidence, *, seed, assets=3, groups=3, rows=4,
-        asset_mib=16, total_mib=64, reuse_data=None):
+        asset_mib=16, total_mib=64, reuse_data=None, single_group_source=False):
     if output.exists() or evidence.exists():
         raise ValueError('use fresh sampling output/evidence directories')
-    if not (2 <= assets <= 8 and 1 <= asset_mib <= 256 and 1 <= total_mib <= 1024
+    if not (1 <= assets <= 8 and 1 <= asset_mib <= 256 and 1 <= total_mib <= 1024
             and 1 <= groups <= 16 and 1 <= rows and groups * rows <= 1000):
         raise AdapterError('asset count/transfer limits outside supported bounds')
     document = b2.read_json(catalog)
@@ -88,7 +88,11 @@ def run(catalog, pack_id, output, evidence, *, seed, assets=3, groups=3, rows=4,
     if reason := pretraining_blocker(source, pack):
         raise AdapterError(reason)
     paths = sorted(set(pack.get('asset_paths', [])))
-    if (pack['blockers'] or pack['upstream_split'] != 'train' or len(paths) < 2
+    if single_group_source and not (len(paths) == assets == groups == 1):
+        raise AdapterError('single-group mode requires the sole source asset and one requested group')
+    single_file = len(paths) == assets == 1 and (groups >= 2 or single_group_source)
+    if (pack['blockers'] or pack['upstream_split'] != 'train' or not paths
+            or (assets == 1 and not single_file) or (len(paths) == 1 and not single_file)
             or not all(b2.nonblank(pack['metadata'].get(k)) for k in b2.FIELDS)
             or pack.get('routing', {}).get('policy') in batch.RECORD_POLICIES
             or any(not p.endswith('.parquet') or heldout_asset(p) for p in paths)):
@@ -102,7 +106,7 @@ def run(catalog, pack_id, output, evidence, *, seed, assets=3, groups=3, rows=4,
     import pyarrow.parquet as pq
     for index, path in enumerate(chosen):
         design = {'seed': seed, 'assets': assets, 'groups': groups, 'rows_per_group': rows,
-                  'policy': 'stratified-parquet-v1'}
+                  'policy': 'single-group-source-seeded-rows-v1' if single_group_source else 'stratified-parquet-v1'}
         if reuse_data is not None:
             cached = Path(reuse_data) / f'asset-{index:02d}'
             acquisition = b2.read_json(cached / 'acquisition.json')
@@ -119,6 +123,10 @@ def run(catalog, pack_id, output, evidence, *, seed, assets=3, groups=3, rows=4,
             sampled = [r['record'] for r in records]
             ordinals = [r['upstream_row_ordinal'] for r in records]
             planned = [i for g in acquisition['row_group_selections'] for i in g['upstream_row_ordinals']]
+            if single_group_source and acquisition.get('source_nonempty_row_groups') != 1:
+                raise AdapterError('single-group cache does not prove sole source row group')
+            if single_file and not single_group_source and len(acquisition['row_group_selections']) < 2:
+                raise AdapterError('single-file source requires multiple nonempty row groups')
             if len(sampled) != acquisition['rows'] or ordinals != acquisition['upstream_row_ordinals'] or ordinals != planned:
                 raise AdapterError('cached stratified sample ordinals/count mismatch')
             acquisition = dict(acquisition, cache_reused=True,
@@ -129,13 +137,18 @@ def run(catalog, pack_id, output, evidence, *, seed, assets=3, groups=3, rows=4,
             with RangeFile(hub_url(source['hub_id'], source['revision'], path),
                            asset_mib * 1024 * 1024, shared, token=token) as raw:
                 with pq.ParquetFile(raw) as reader:
+                    nonempty_groups = sum(reader.metadata.row_group(i).num_rows > 0 for i in range(reader.num_row_groups))
+                    if single_group_source and nonempty_groups != 1:
+                        raise AdapterError('single-group mode requires exactly one nonempty source row group')
+                    if single_file and not single_group_source and nonempty_groups < 2:
+                        raise AdapterError('single-file source requires multiple nonempty row groups')
                     sampled, ordinals, selection = sample_reader(reader, fields=pack['text_mapping']['fields'],
                         rows_per_group=rows, groups_per_asset=groups, seed=seed,
                         identity=source['hub_id'] + source['revision'] + path)
                 acquisition = {'asset_path': path, 'remote_bytes_read': raw.transferred,
                     'remote_asset_bytes': raw.size, 'selection': 'seeded strata across train assets and Parquet groups; not uniform source sampling',
                     'seed': seed, 'selected_assets': chosen, 'row_group_selections': selection,
-                    'sampling_design': design}
+                    'sampling_design': design, 'source_nonempty_row_groups': nonempty_groups}
         candidate = deepcopy(pack)
         candidate['asset_path'] = path
         candidate.pop('row_group', None)
@@ -151,6 +164,8 @@ def run(catalog, pack_id, output, evidence, *, seed, assets=3, groups=3, rows=4,
         'total_limit_bytes': shared.limit, 'remote_byte_reservations': shared.reserved,
         'remote_bytes_read': sum(r['acquisition']['remote_bytes_read'] for r in reports),
         'sampling_design': design, 'cache_reused': reuse_data is not None,
+        'single_file_source': single_file,
+        'single_group_source': single_group_source,
         'sampler_sha256': b2.sha256(Path(__file__)),
         'input_rows': sum(r['input_rows'] for r in reports), 'production_ready': False,
         'note': 'New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.'}
@@ -172,7 +187,10 @@ if __name__ == '__main__':
     p.add_argument('--asset-mib', type=int, default=16)
     p.add_argument('--total-mib', type=int, default=64)
     p.add_argument('--reuse-data', type=Path, help='Replay matching verified per-asset samples without network reads')
+    p.add_argument('--single-group-source', action='store_true',
+                   help='Explicit seeded-row mode only when the entire source is one file and one nonempty row group')
     a = p.parse_args()
     print(json.dumps(run(a.catalog, a.pack, a.out, a.evidence, seed=a.seed,
                          assets=a.assets, groups=a.groups, rows=a.rows,
-                         asset_mib=a.asset_mib, total_mib=a.total_mib, reuse_data=a.reuse_data)))
+                         asset_mib=a.asset_mib, total_mib=a.total_mib, reuse_data=a.reuse_data,
+                         single_group_source=a.single_group_source)))
