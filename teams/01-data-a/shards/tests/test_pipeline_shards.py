@@ -110,3 +110,25 @@ def test_shards_damaged_after_run_shards_finished_stop_the_pipeline(tmp_path, mo
         make_run(tmp_path / "pipeline", monkeypatch, parts, shards={"tokenizer": str(BASE), "any_tokenizer": True, "pack_table": str(table)})
     manifest = json.loads((tmp_path / "pipeline" / "runs" / "test-run" / "pipeline_manifest.json").read_text(encoding="utf-8"))
     assert "shards" not in [s["stage"] for s in manifest["stages"]]
+
+
+def test_url_and_source_stay_in_every_stage_up_to_the_shard_stage(tmp_path, monkeypatch):
+    """Corpus-v2 staging keeps url and source in the parts (TSAI, 29 Nov): apply and F2 pass them through in final/, and the
+    shard stage, which reads only doc_id, text and lang_label, still writes its shards."""
+    import pyarrow.parquet as pq
+    table = tmp_path / "pack_table.json"
+    table.write_text(json.dumps({"packs": {"pk-a": {"language": "en", "script": "Latn", "domain": "web", "lane": "english"}}}), encoding="utf-8")
+    attributed = lambda pack, tag: [dict(r, url=f"https://example.org/{r['doc_id']}", source="made-up-source") for r in rows(pack, tag)]
+    attributed_rows = {("train", "pk-a/part-00000.parquet"): attributed("pk-a", "a_") + [dict(rows("pk-a", "n_")[0], url=None, source=None)],
+                       ("heldout", "pk-a/part-00000.parquet"): attributed("pk-a", "h_")}
+    run = make_run(tmp_path / "pipeline", monkeypatch, attributed_rows, f2_drop=["a_1"],
+                   shards={"tokenizer": str(BASE), "any_tokenizer": True, "pack_table": str(table)})
+    manifest = json.loads((run / "pipeline_manifest.json").read_text(encoding="utf-8"))
+    assert all(c["ok"] for c in manifest["checks"]) and manifest["totals"]["shards_written"] == 1
+    for (split, part), before in attributed_rows.items():
+        final = pq.read_table(run / "final" / split / part)
+        assert final.schema.names == list(before[0])                    # the input's columns, url and source among them
+        kept = {r["doc_id"]: (r["url"], r["source"]) for r in final.to_pylist()}
+        assert all(kept[r["doc_id"]] == (r["url"], r["source"]) for r in before if r["doc_id"] in kept)
+        assert len(kept) == len(before) - (split == "train")            # F2 dropped a_1, nothing else
+    assert (None, None) in {(r["url"], r["source"]) for r in pq.read_table(run / "final" / "train" / "pk-a/part-00000.parquet").to_pylist()}

@@ -81,6 +81,19 @@ def test_text_hash_of_the_run_config_replaces_the_one_in_the_settings(repo, fold
     assert json.loads((repo / "cfg" / "clean.json").read_text(encoding="utf-8"))["text_hash"] is True
 
 
+def test_required_columns_of_the_run_config_replace_the_ones_in_the_settings(repo, folders):
+    settings(repo, "job", {"required_columns": [], "batch_size": 128})
+    for spec, want in ((clean_spec(repo, required_columns=["url", "source"]), ["url", "source"]), (clean_spec(repo), [])):
+        sa.build("clean", spec, folders, repo / "cfg", repo)
+        made = json.loads((repo / "cfg" / "clean.json").read_text(encoding="utf-8"))
+        assert (made["required_columns"], made["batch_size"]) == (want, 128)  # the other settings are kept
+    settings(repo, "job", {})
+    sa.build("clean", clean_spec(repo), folders, repo / "cfg", repo)
+    assert "required_columns" not in json.loads((repo / "cfg" / "clean.json").read_text(encoding="utf-8"))
+    sa.build("clean", clean_spec(repo, required_columns=["url", "source"]), folders, repo / "cfg", repo)     # in the run config alone
+    assert json.loads((repo / "cfg" / "clean.json").read_text(encoding="utf-8"))["required_columns"] == ["url", "source"]
+
+
 def test_workers_of_the_run_config_replace_the_one_in_the_settings(repo, folders):
     settings(repo, "job", {"workers": 4, "batch_size": 128})
     for spec, workers in ((clean_spec(repo, workers=2), 2), (clean_spec(repo), 4)):

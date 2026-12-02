@@ -36,6 +36,9 @@ generated config; without it the settings file's value stands (the job's default
 "workers", replaces "text_hash" of the settings file in the generated config. pipeline/clean.json leaves it off, so a run config
 that wants the columns (corpus-v2) says so in the run config and needs no settings file of its own.
 
+"required_columns": ["url", "source"] in stages.clean likewise replaces "required_columns" of the settings file: the clean job
+stops, before it writes anything, when an input part lacks one of them (clean_job.py, "Columns that come through").
+
   build("overlap", spec, folders=..., cfg_dir=..., repo=...) -> {"command", "settings", "settings_sha256", "config", "config_sha256"}
 """
 import hashlib
@@ -136,6 +139,8 @@ def generated_values(stage, folders, repo, spec=None, h3_remove=False):
         values["workers"] = spec["workers"]
     if stage == "clean" and (spec or {}).get("text_hash") is not None:  # replaces "text_hash" of the settings file
         values["text_hash"] = spec["text_hash"]
+    if stage == "clean" and (spec or {}).get("required_columns") is not None:  # replaces "required_columns" of the settings file
+        values["required_columns"] = spec["required_columns"]
     values.update({key: relative(folders[owner], repo) for key, owner in STAGES[stage]["keys"].items()})
     if stage == "h3":
         values["cache"] = relative(folders["h3"].parent / "h3_cache", repo)

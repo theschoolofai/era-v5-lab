@@ -138,8 +138,9 @@ def test_prepare_run_pins_the_actual_inventory_and_refuses_incomplete_pack_metad
     assert not (out / 'run.json').exists()
     (model / 'config.json').write_bytes(b'config.json')
     cfg = json.loads(prepare_run.prepare(out, raw, tokenizer, table_path, 'first-training-v1', model,
-                                        f2_workers=30, text_hash=True, shard_workers=12).read_text())
+                                        f2_workers=30, text_hash=True, shard_workers=12, require_url_source=True).read_text())
     assert cfg['stages']['clean']['text_hash'] is True      # corpus-v2: the clean job adds text_hash and key_words
+    assert cfg['stages']['clean']['required_columns'] == ['url', 'source']      # corpus-v2: staging keeps them (TSAI, 29 Nov)
     assert cfg['stages']['shards']['workers'] == 12 and cfg['stages']['shards']['split'] == 'all'   # added to the block
     assert cfg['inventory'] == 'out/inputs/expected_inventory.json'
     assert cfg['stages']['clean']['expected_parts'] == {'train': 33 if partial else 38, 'heldout': 33 if partial else 38}
@@ -171,11 +172,18 @@ def test_prepare_run_pins_the_actual_inventory_and_refuses_incomplete_pack_metad
     cfg = json.loads(prepare_run.prepare(out, raw, tokenizer, None, 'first-training-v1', model).read_text())
     generated = json.loads((out / 'pack_metadata.json').read_text())['packs']
     assert cfg['stages']['f2']['workers'] == 1
-    assert 'text_hash' not in cfg['stages']['clean'] and 'workers' not in cfg['stages']['shards']   # off unless asked (corpus-v1)
+    assert 'text_hash' not in cfg['stages']['clean'] and 'required_columns' not in cfg['stages']['clean']
+    assert 'workers' not in cfg['stages']['shards']   # off unless asked (corpus-v1)
     assert cfg['stages']['shards']['pack_table'] == 'out/inputs/pack_metadata.json'
     assert len(generated) == (33 if partial else 38)
     assert generated['ind-sa-fw2']['lane'] == 'indic'
     assert generated['code-go']['license'] == next(p['license'] for p in scope['packs'] if p['pack_id'] == 'code-go')
+
+
+@pytest.mark.parametrize('bad', ['yes', 1, None])
+def test_prepare_run_rejects_a_bad_require_url_source(tmp_path, bad):
+    with pytest.raises(ValueError, match='require_url_source must be true or false'):
+        prepare_run.prepare(tmp_path, tmp_path, tmp_path, tmp_path, 'run', require_url_source=bad)
 
 
 @pytest.mark.parametrize('bad', [0, -1, True, '12'])

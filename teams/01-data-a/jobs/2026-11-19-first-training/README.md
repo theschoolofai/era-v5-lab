@@ -108,6 +108,7 @@ and H3 requirements agree on NumPy 2.4.3 and PyArrow 23.0.1.
 | `stages.shards.validation_seed` | `20261101` (recorded; fraction 1.0 does not sample) |
 | `stages.reconcile` | Enabled |
 | `stages.f2.workers` | Selected with `--f2-workers` |
+| `stages.clean.required_columns` | Left out for corpus-v1 (its staged parts had no `url` or `source`). `--require-url-source` writes `["url", "source"]` (corpus-v2: TSAI, 29 Nov, "staging keeps url and source in the parts"): the clean job stops before writing anything when a staged part lacks either, and names the parts. Both columns then come through clean, dedup, F2 and `final/` unchanged |
 | `stages.shards.workers` | Left out (1 writer) unless `--shard-workers N` is given. N is to be measured on the job machine first, with `shards/time_writers.py` (below), not taken from #1010's 12-core Mac |
 | `stages.clean.text_hash` | Left out (off) for corpus-v1. `--text-hash` writes `true` (corpus-v2): the clean job adds `text_hash` and `key_words` to every cleaned part, for `dedup/hash_overlap.py` |
 | `stages.shards.pack_table` | Generated `out/first-training-inputs/pack_metadata.json` |

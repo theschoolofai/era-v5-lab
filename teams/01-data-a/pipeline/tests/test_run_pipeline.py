@@ -772,6 +772,36 @@ def test_clean_text_hash_needs_a_clean_stage_that_runs_from_settings(staged, tsa
         rp.run(path)
 
 
+def test_clean_required_columns_of_the_run_config_reach_the_job_and_the_plan(staged):
+    path, repo = staged
+    rp.run(path, to="clean")
+    assert "required_columns" not in json.loads((repo / "out" / "runs" / "test-run" / "cfg" / "clean.json").read_text(encoding="utf-8"))
+    assert "required_columns = " not in rp.plan(path)
+    edit_stage(path, "clean", required_columns=["url", "source"])
+    assert "required_columns = ['url', 'source']" in rp.plan(path)
+    shutil.rmtree(repo / "out" / "runs")
+    rp.run(path, to="clean")
+    assert json.loads((repo / "out" / "runs" / "test-run" / "cfg" / "clean.json").read_text(encoding="utf-8"))["required_columns"] == ["url", "source"]
+
+
+@pytest.mark.parametrize("required", ["url", [1], ["url", "url"], [""], None])
+def test_bad_clean_required_columns_stop_before_anything_runs(staged, required):
+    path, repo = staged
+    edit_stage(path, "clean", required_columns=required)
+    with pytest.raises(rp.Stop, match=r"stages.clean.required_columns is .*, expected a list of different column names"):
+        rp.run(path)
+    assert not (repo / "out" / "runs" / "test-run" / "clean").exists()
+
+
+def test_clean_required_columns_need_a_clean_stage_that_runs_from_settings(staged, tsai_outputs):
+    path, repo = staged
+    prev = repo / "out" / "earlier" / "clean"
+    shutil.copytree(tsai_outputs["cleaned"], prev)
+    set_stage(path, "clean", {"mode": "adopt", "output": str(prev), "required_columns": ["url", "source"]})
+    with pytest.raises(rp.Stop, match="stages.clean.required_columns sets the clean job's required_columns"):
+        rp.run(path)
+
+
 @pytest.mark.parametrize("workers", [0, -2, "4", 1.5, True, None])
 def test_bad_clean_workers_stop_before_anything_runs(staged, workers):
     path, repo = staged
