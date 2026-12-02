@@ -1,0 +1,119 @@
+FLORES-200 check of corpus-v1's English train shards, for TSAI's and Vijay's reviews of theschoolofai/era-v5-lab#1058,
+Monday 30 November 2026 17:03 to 17:32 UTC (22:33 to 23:02 IST)
+with G9's decode_shard.py and decontam_check.py and the FLORES-200 fingerprints, as on TSAI main f1bf6331 (unchanged
+since 72448353); Python 3.12.10, tokenizers 0.23.1, Darwin arm64 (Apple laptop), CPU
+
+Question (TSAI and Vijay on #1058): did the three FLORES-source pages on the corpus-v2 skip list, or any other FLORES
+item, reach corpus-v1's English train shards? Corpus-v1 is the current training input.
+
+Scope: corpus-v1's only English pack is en-fineweb-edu: its 5 train shards, every document in them. Corpus-v1 has no
+en-dclm or en-nemotroncc pack, so two of the three pages (5e57e2defd59212e, f03533d93252235a) cannot be in it; the
+third (eeaa4172ab3909a5, en-fineweb-edu) could. Corpus-v1 shards use their own doc_ids, so the check is by content.
+Not checked: corpus-v1's other packs and its validation shards.
+
+Inputs: the instructor's corpus-v1 download (links not recorded here), each file checked against its shard manifest
+(payload_sha256 of the .bin, index_sha256 of the .idx.npy, sample_metadata_sha256 of the .docs.parquet); every
+manifest names dataset_version corpus-v1 and tokenizer p1536. Tokenizer: p1536 tokenizer.json from G3's release link
+(teams/03-tokenizer/release/README.md), sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b.
+
+  | shard                         | payload_sha256 (first 16) | documents | tokens      |
+  |-------------------------------|---------------------------|-----------|-------------|
+  | en-fineweb-edu-train-000000   | d40972e2eeaec96c          |    66,250 |  67,104,225 |
+  | en-fineweb-edu-train-000001   | bf13b8445399c77f          |    68,039 |  67,108,776 |
+  | en-fineweb-edu-train-000002   | 71ff156081056360          |    68,059 |  67,107,213 |
+  | en-fineweb-edu-train-000003   | 2e0d3ac8c1ee005e          |    67,995 |  67,107,289 |
+  | en-fineweb-edu-train-000004   | 01aa088421ac666f          |    14,163 |  14,317,777 |
+  | total                         |                           |   284,506 | 282,745,280 |
+
+Commands, from the repository root. SHARDS is the folder of the 5 downloaded shards (.bin, .idx.npy, .docs.parquet,
+.json), TOKENIZER the p1536 tokenizer.json, TEXT a folder outside the repository for the decoded text (it holds
+document text: never committed or shared):
+  /usr/bin/time -l python3 -B -E -s teams/09-evaluation/decontam/decode_shard.py "$SHARDS" --tokenizer "$TOKENIZER" \
+      --out "$TEXT"
+  for f in "$TEXT"/*.text.parquet; do
+    /usr/bin/time -l python3 -B -E -s teams/09-evaluation/decontam/decontam_check.py "$f" --benchmarks flores200 \
+        > "$(basename "$f" .text.parquet).flores.jsonl"
+  done
+
+Result: no FLORES-200 item, dev or devtest, in any language, in corpus-v1's English train shards. All 284,506
+documents were checked and none was flagged; every .flores.jsonl is empty. So none of the three pages on the skip
+list, and no other FLORES-200 item, is in corpus-v1's English training data. In particular eeaa4172ab3909a5's match,
+flores200:dev+devtest:devtest:eng_Latn:350, which the same check finds in tokenizer sample v0's en-fineweb-edu (#244
+cleaning, 2026-11-30-h3-flores-check.txt), is not there.
+
+What it cannot see: G9's fingerprints keep a 13-word run of each item, or the whole item when it has 8 to 12 words, so
+461 of FLORES-200's 22,099 items, those under 8 words, have no fingerprint (README_h3.md, "The FLORES check"). The text
+checked is the shards' decoded text, the text the model trains on (decode_shard.py: tokenizer-normalised).
+
+Per shard (decontam_check.py on its decoded text; decode_shard.py's checks against the manifest passed for all 5):
+  | shard                         | decontam_check.py summary                       | wall    | peak memory |
+  |-------------------------------|-------------------------------------------------|---------|-------------|
+  | en-fineweb-edu-train-000000   | docs 66250 flagged 0 (0.00%) by benchmark {}    |   361 s |    1121 MB |
+  | en-fineweb-edu-train-000001   | docs 68039 flagged 0 (0.00%) by benchmark {}    |   353 s |    1140 MB |
+  | en-fineweb-edu-train-000002   | docs 68059 flagged 0 (0.00%) by benchmark {}    |   349 s |    1128 MB |
+  | en-fineweb-edu-train-000003   | docs 67995 flagged 0 (0.00%) by benchmark {}    |   337 s |    1133 MB |
+  | en-fineweb-edu-train-000004   | docs 14163 flagged 0 (0.00%) by benchmark {}    |    78 s |     377 MB |
+
+Speed: decode_shard.py, all 5 shards: 208 s wall, peak memory 2.2 GB. decontam_check.py: 1,478 s in all, one
+document at a time (G9's code). Sync check: not applicable, no torch. Nothing here is Data A code: both scripts are
+G9's, run as they are.
+
+Console logs (unedited, except that the local folder in decode_shard.py's "out" is shown as $TEXT; no document
+text is ever printed):
+decode_shard.py:
+start 2026-11-30T17:03:39Z commit f1bf6331 arm64 Python 3.12.10
+decoded 5 of 5 shard(s)
+{"shard_id": "en-fineweb-edu-train-000000", "payload_sha256": "d40972e2eeaec96c156f7a041a170e295431539eb8b12d8eafdf5586aeb46891", "dataset_version": "corpus-v1", "split": "train", "docs": 66250, "tokens": 67104225, "tokenizer": "p1536 e6b93a93a605", "out": "$TEXT/en-fineweb-edu-train-000000.text.parquet"}
+{"shard_id": "en-fineweb-edu-train-000001", "payload_sha256": "bf13b8445399c77f4285deae06270acb3cc0fab9505259da783a0aaeff4b752d", "dataset_version": "corpus-v1", "split": "train", "docs": 68039, "tokens": 67108776, "tokenizer": "p1536 e6b93a93a605", "out": "$TEXT/en-fineweb-edu-train-000001.text.parquet"}
+{"shard_id": "en-fineweb-edu-train-000002", "payload_sha256": "71ff1560810563604f8e237de7a7ca5b702992f122fc9e7c9896abc350fceb52", "dataset_version": "corpus-v1", "split": "train", "docs": 68059, "tokens": 67107213, "tokenizer": "p1536 e6b93a93a605", "out": "$TEXT/en-fineweb-edu-train-000002.text.parquet"}
+{"shard_id": "en-fineweb-edu-train-000003", "payload_sha256": "2e0d3ac8c1ee005ecd386b2b693c849fea23d41de2baa73666d5765db68fe5bf", "dataset_version": "corpus-v1", "split": "train", "docs": 67995, "tokens": 67107289, "tokenizer": "p1536 e6b93a93a605", "out": "$TEXT/en-fineweb-edu-train-000003.text.parquet"}
+{"shard_id": "en-fineweb-edu-train-000004", "payload_sha256": "01aa088421ac666fca18eeb68379647ba187fda9c7cd05433c0ecced4bd83d85", "dataset_version": "corpus-v1", "split": "train", "docs": 14163, "tokens": 14317777, "tokenizer": "p1536 e6b93a93a605", "out": "$TEXT/en-fineweb-edu-train-000004.text.parquet"}
+      207.81 real      1675.96 user        17.34 sys
+          2160361472  maximum resident set size
+          2160675552  peak memory footprint
+exit 0 end 2026-11-30T17:07:07Z
+
+decontam_check.py, en-fineweb-edu-train-000000:
+start 2026-11-30T17:07:07Z en-fineweb-edu-train-000000
+fingerprints v2 set_sha256 2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a (PARTIAL: flores200)
+docs 66250 flagged 0 (0.00%) by benchmark {}
+      360.51 real       340.89 user         4.53 sys
+          1145339904  maximum resident set size
+          1121142296  peak memory footprint
+exit 0 end 2026-11-30T17:13:07Z
+
+decontam_check.py, en-fineweb-edu-train-000001:
+start 2026-11-30T17:13:07Z en-fineweb-edu-train-000001
+fingerprints v2 set_sha256 2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a (PARTIAL: flores200)
+docs 68039 flagged 0 (0.00%) by benchmark {}
+      352.60 real       338.83 user         5.47 sys
+          1167441920  maximum resident set size
+          1140459056  peak memory footprint
+exit 0 end 2026-11-30T17:19:00Z
+
+decontam_check.py, en-fineweb-edu-train-000002:
+start 2026-11-30T17:19:00Z en-fineweb-edu-train-000002
+fingerprints v2 set_sha256 2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a (PARTIAL: flores200)
+docs 68059 flagged 0 (0.00%) by benchmark {}
+      349.28 real       336.27 user         4.50 sys
+          1150107648  maximum resident set size
+          1128121928  peak memory footprint
+exit 0 end 2026-11-30T17:24:49Z
+
+decontam_check.py, en-fineweb-edu-train-000003:
+start 2026-11-30T17:24:49Z en-fineweb-edu-train-000003
+fingerprints v2 set_sha256 2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a (PARTIAL: flores200)
+docs 67995 flagged 0 (0.00%) by benchmark {}
+      337.38 real       329.67 user         2.48 sys
+          1178943488  maximum resident set size
+          1133381192  peak memory footprint
+exit 0 end 2026-11-30T17:30:27Z
+
+decontam_check.py, en-fineweb-edu-train-000004:
+start 2026-11-30T17:30:27Z en-fineweb-edu-train-000004
+fingerprints v2 set_sha256 2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a (PARTIAL: flores200)
+docs 14163 flagged 0 (0.00%) by benchmark {}
+       77.90 real        74.33 user         1.11 sys
+           415219712  maximum resident set size
+           377160736  peak memory footprint
+exit 0 end 2026-11-30T17:31:45Z

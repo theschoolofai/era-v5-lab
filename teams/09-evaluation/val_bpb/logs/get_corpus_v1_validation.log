@@ -1,0 +1,10 @@
+33 validation shards, 167 files to ..\..\week5\corpus_v1_validation
+[25/134] code-java-validation-000000.quality_report.json: ok
+[50/134] ind-gu-fw2-validation-000000.bin: ok
+[75/134] ind-kn-sangraha-s-validation-000000.docs.parquet: ok
+[100/134] ind-sa-fw2-validation-000000.idx.npy: ok
+[125/134] ind-te-sangraha-v-validation-000000.quality_report.json: ok
+[134/134] shards_summary.json: ok
+
+downloaded 151.5 MB; 134 files checked; manifests: 33
+ALL 33 VALIDATION SHARDS MATCH THEIR MANIFESTS

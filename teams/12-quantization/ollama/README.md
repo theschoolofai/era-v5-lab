@@ -14,7 +14,7 @@ G5 checkpoint --export_hf.py--> HF Granite MoE Shared --package_ollama.py--> <na
 | File | What |
 |---|---|
 | [`package_ollama.py`](package_ollama.py) | HF export -> BF16 + Q8_0 GGUF (frozen tokenizer, forced pre-tokenizer, Gurmukhi vocabulary remap), Modelfiles, `release.json`, and README.md: the approved model card with `--card` (below); `--smoke` runs each file in Ollama and in llama.cpp and requires the same greedy text |
-| [`test_package_ollama.py`](test_package_ollama.py) | tests of `--card` (CPU, no model, no network): `python -m pytest teams/12-quantization/ollama/test_package_ollama.py -q` |
+| [`test_package_ollama.py`](test_package_ollama.py) | tests of `--card` and `--ship-rows` (CPU, no model, no network): `python -m pytest teams/12-quantization/ollama/test_package_ollama.py -q` |
 | [`remap_vocab.py`](remap_vocab.py) | rewrites token strings so llama.cpp's NFC-only normalization gives the training ids for Gurmukhi; ids never change |
 | [`measure_export_gaps.py`](measure_export_gaps.py) | on real text: bits per byte of the checkpoint against the checkpoint without each part Granite cannot carry, and the cost of llama.cpp's tokenization |
 | [`stage_texts.py`](stage_texts.py) | stages Wikipedia text (10 languages) for the measurement, once, with network |
@@ -29,7 +29,7 @@ folder. From the repository root:
 
 ```
 python teams/12-quantization/ollama/package_ollama.py ... --out release \
-    --card teams/11-release/model_card/model_card_v0.md
+    --card teams/11-release/model_card/model_card_v0.md --ship-rows ship_rows.json
 ```
 
 - It removes the review record: the `## Review record` heading to the end of the file, and the `---` rule before it
@@ -68,10 +68,43 @@ python teams/12-quantization/ollama/package_ollama.py ... --out release \
   (`_sources.json` holds the sha256 of the export and of the tokenizer used; the files are kept only if both are
   unchanged, and a different `--name` makes new files); only `README.md`, `release.json` and the Modelfiles are
   written again, and the copies in the job's `--out` folder stay as they were until copied over.
-  A rerun with a `--formats` list without `BF16` deletes `<name>-BF16.gguf` from the folder at its end, also one the
-  job made (`if "BF16" not in a.formats: bf16.unlink()`); a GGUF of a format that is not in the list stays in the folder
-  but not in `release.json` or the file table; and asking for `BF16` again converts the export again. Use the job's own
-  list (the default, `BF16 Q8_0`) to keep both files.
+  The rerun needs the same release-check option as the job (`--ship-rows` or `--skip-ship-check`, below); `release.json` is
+  rewritten with that run's `ship_check` record (`{"checked": true, "ship_rows", "ship_rows_sha256", "results", "rule_version",
+  "formats"}`, or `{"checked": false, "skipped": true, "reason"}`).
+  A rerun with a `--formats` list without `BF16` deletes `<name>-BF16.gguf` and `Modelfile.BF16` from the folder at its
+  end, also ones the job made (`if "BF16" not in a.formats: bf16.unlink()`); asking for `BF16` again converts the export
+  again. Use the job's own list (the default, `BF16 Q8_0`) to keep both files. A `.gguf` or `Modelfile.<format>` of another
+  format left in the folder by an earlier run makes the packager refuse (exit 1, nothing changed), because it would sit next
+  to a `release.json` that neither checks nor lists it: remove it or add its format to `--formats`.
+
+## The release check (`--ship-rows`, on by default)
+
+TSAI's follow-up on #1104 and #1140: do not package a format whose ship-table row does not pass, and do not let a run skip
+the check by leaving a flag out. [`../eval_wide/ship_check.py`](../eval_wide/ship_check.py) recomputes every row of a results
+folder from the per-item files and writes `ship_rows.json`. `package_ollama.py` needs either `--ship-rows` or an explicit
+`--skip-ship-check "<reason>"`; with neither it refuses (exit 1, nothing created) and says how to produce the file.
+
+With `--ship-rows` it refuses (exit 1, before anything is created) a requested format that has no row, whose row is `fail` or
+`not-eligible` (check 4 in warn mode or another check-3 limit in the guard, no guard record, or a task not on its full split),
+whose per-item files no longer have the recorded sha256, or whose verdict a recomputation does not reproduce. BF16 is checked
+as the base. `release.json` records `"ship_check": {"checked": true, "ship_rows" (file name), "ship_rows_sha256", "results" (the
+results folder from the repository root, else its name), "rule_version", "formats"}`.
+
+```
+python teams/12-quantization/eval_wide/ship_check.py <results folder> --base bf16 --out ship_rows.json   # --out: leaves a committed results folder unchanged
+python teams/12-quantization/ollama/package_ollama.py ... --formats BF16 Q8_0 --ship-rows ship_rows.json
+```
+
+`<results folder>` is one model's folder of per-format folders (`eval_wide/results/raw/<model>/`, `e2e/results/<model>/`).
+The file records the folder relative to itself or to the repository root; for a folder outside the repository, or one that moved, pass `--ship-results-dir <folder>` to the packager.
+The rule is `../docs/bitwidth_proposal.md` (limits are pinned to it by `eval_wide/test_ship_check.py`). For the real checkpoint, score
+bf16, Q8_0 and Q6_K with `eval_wide/` (guard checks at their defaults), run `ship_check.py` on that folder, and pass the file to the packager.
+
+**`--skip-ship-check "<reason>"`** is for a run that has no per-item scores: a stand-in with random weights, or a dry run before
+the checkpoint is scored. The reason must be one printable line of 1 to 200 characters (else exit 2, nothing created); it is printed at the start (stdout and stderr) and again at the end (stderr), and recorded as `"ship_check": {"checked": false, "skipped": true, "reason": ...}` in `release.json`. **A real release must not skip.**
+`run_ollama_job.py` takes the same options, applies the same checks before its long steps (also `--ship-results-dir` needs
+`--ship-rows`), prints the skip warning to stderr at the start, passes them on, and adds `ship_check` to its final JSON; it
+needs one of the two options.
 
 ## What the GGUF version cannot carry
 
@@ -129,8 +162,9 @@ python ../scripts/make_random_checkpoint.py --tokenizer tokenizer.json --out sta
     --n-head 8 --n-kv-head 2 --d-ff 768 --n-expert 16 --n-shared 1 --top-k 2 --seq-len 2048 \
     --head-mode kas_v2 --bias-gamma 0.001 --router-bias-std 0.01
 python run_ollama_job.py --checkpoint standin --tokenizer tokenizer.json --texts texts --llama-cpp llama.cpp-b11669 \
-    --work work --out out --name era-v5-standin
-python package_ollama.py --hf-dir work/hf_export ... --out work/release --smoke     # needs Ollama running
+    --work work --out out --name era-v5-standin --skip-ship-check "stand-in with random weights: no scores"
+python package_ollama.py --hf-dir work/hf_export ... --out work/release --smoke \
+    --skip-ship-check "stand-in with random weights: no scores"     # needs Ollama running
 ```
 
 Python: the venv of llama.cpp b11669's `requirements/requirements-convert_hf_to_gguf.txt` (torch 2.11.0,
@@ -160,7 +194,8 @@ python teams/12-quantization/ollama/package_ollama.py --hf-dir q-sample/hf --tok
     --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b \
     --llama-cpp q-sample/work/llama.cpp-b11669 --convert-python q-sample/work/.venv-convert/bin/python \
     --quantize <llama bin>/llama-quantize --out q-sample/release --name era-v5-sample \
-    --card teams/11-release/model_card/model_card_v0.md --draft-card
+    --card teams/11-release/model_card/model_card_v0.md --draft-card \
+    --skip-ship-check "stand-in with random weights: no scores"
 ```
 
 `--draft-card` is there because the card still has `waiting for` placeholders and no metadata header; without it the
@@ -175,6 +210,9 @@ the refusal just named):
 | `run_flow.py` | A1 with router_bias zeroed PASS (A1 against G5 as trained FAILs, as expected with the bias dropped); A3 over its 0.05 limit with random weights (16 of 16 same top-1); `out/runs.csv` has a bf16 and a Q8_0 row; 100 prompts x 2 formats | 45 s; A1 max 1.8e-05 (256 of 256 positions), A3 max 0.68 |
 | `export_hf.py` | exit 0, two warnings (the dropped biases) | 3 s |
 | `package_ollama.py` | `release/` has the two GGUF files, two Modelfiles, `release.json` and `README.md`; the README has no `Review record`; `release.json` has `card` with `draft: true`, `placeholders: 36`, `review_record_removed: true` (this run predates the TBD/TODO check; the smoke run in `smoke_standin.md` shows `other_placeholders: 0` on the same card) | 3 s; 76.6 MB and 43.5 MB |
+
+Since #1140 a run like this also prints the skip warning (stdout and stderr, again at the end on stderr) and records
+`"ship_check": {"checked": false, "skipped": true, "reason": ...}` in `release.json`; the measurements here predate it.
 
 In all, about 52 s from the first command to the last. The model has random weights, so the scores (0.0 on the 20 own
 items) say only that the files run.

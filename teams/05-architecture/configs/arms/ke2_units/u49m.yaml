@@ -1,0 +1,37 @@
+# Team 4 (KE2) design task 1 and task 000: the 49M-class model for the unit-list runs (28 Nov brief).
+# T1 depth and context, width 384, 8 routed experts plus 1 shared, top-2, the KE2/KAS v2 input and head, and the
+# dry run 2 optimizer recipe (Muon 0.006, AdamW 0.001, WSD). Parameters: 51.0M outside the head; the head adds
+# 9.3M at p1536 (131,072 ids) and 17.9M at the 262k list, because tok_u and the prior grow with the list.
+# vocab_size is set from the byte table by teams/04-ke2/src/units/run_units.py. run.steps is set per arm so every
+# arm trains on the same number of text bytes (see u49m_p1536.yaml and u49m_262k.yaml).
+inherit: ../t1.yaml
+intended:
+  arm: ke2-units-49m
+  comparison_final: false
+  instructor_expert_ffn: 768
+  loaded_expert_ffn: 768
+model:
+  head_mode: kas_v2
+  vocab_size: 131072
+  ke_max_pos: 32
+  n_layer: 6
+  n_embd: 384
+  n_head: 6
+  n_kv_head: 2
+  block_size: 1024
+  mtp: false
+  moe:
+    num_experts: 8
+    top_k: 2
+    num_shared: 1
+    ffn_hidden: 768
+optim:
+  name: muon
+  muon_lr: 0.006
+  lr: 0.001
+  schedule: wsd
+  warmup_frac: 0.05
+  decay_frac: 0.1
+  final_lr_frac: 0.0
+run:
+  batch_size: 8

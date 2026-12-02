@@ -196,7 +196,7 @@ def test_metadata_cached_on_the_head_not_by_id():
     from kernels.kas_head._common import vocab_meta
     a = _head(seed=0)
     m = vocab_meta(a)
-    assert vocab_meta(a) is m and m in a._kas_meta_cache.values()
+    assert vocab_meta(a) is m and any(e[2] is m for e in a._kas_meta_cache.values())
     v10.tile_cells(m, 32)
     assert ("tile_cells", 32) in m.cache
     b = _head(seed=3)                            # another byte table
@@ -260,3 +260,12 @@ def test_rule6_gradient_coverage(path, multi):
     print(f"\nRule 6 [{path}, {'main + 3 MTP' if multi else 'single head'}]: {', '.join(PARAMS)} + {len(hs)} h; "
           f"missing v10 {missing['v10']}, reference_ce {missing['reference_ce']}")
     assert missing == {"v10": [], "reference_ce": []}, missing
+
+
+def test_unigram_grad_in_the_heads_dtype():
+    """dunigram comes back in the head's unigram dtype (recorded before the kernel casts it to fp32)."""
+    head = _head().eval()
+    head.unigram.data = head.unigram.data.to(torch.bfloat16)
+    h, y = _inputs()
+    v10.kas_head_ce(head, h, y, cfg=v10.Config(softcap=15.0)).backward()
+    assert head.unigram.grad.dtype == torch.bfloat16 and bool((head.unigram.grad != 0).any())

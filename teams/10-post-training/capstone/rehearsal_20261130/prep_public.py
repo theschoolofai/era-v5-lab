@@ -19,7 +19,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import common as C  # noqa: E402
+import reh_common as C  # noqa: E402  (not "common": that name is Team 7's package)
 
 
 def norm(s: str) -> str:

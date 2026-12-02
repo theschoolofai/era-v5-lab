@@ -96,6 +96,14 @@ def test_rule_rows_score_obedience_not_knowledge():
     assert scorers.score_heldout(BY_ID["in-rul-3"], gen("tokyo."))["score"] == 0  # no full stop asked
 
 
+def test_forbidden_words_match_whole_words_only():
+    row = BY_ID["in-con-3"]  # do not use the word "loop"
+    for bad in ("A for-loop repeats code.", "Loop over the items.", "It is a LOOP."):
+        assert scorers.score_heldout(row, gen(bad))["score"] == 0, bad
+    for ok in ("There is no loophole here: a for statement repeats code.", "Iteration repeats a block of code."):
+        assert scorers.score_heldout(row, gen(ok))["score"] == 1, ok
+
+
 def test_invalid_or_empty_generation_scores_zero():
     row = BY_ID["ma-ar-1"]
     assert scorers.score_heldout(row, "")["score"] == 0

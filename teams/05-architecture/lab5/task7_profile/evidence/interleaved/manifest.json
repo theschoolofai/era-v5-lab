@@ -1,0 +1,70 @@
+{
+  "repo_commit": "faf2730060c498969a83179a692da50856354dfa",
+  "gpu": "Tesla T4",
+  "torch": "2.11.0+cu130",
+  "cuda": "13.0",
+  "precision": "fp32",
+  "seeds": [
+    1234,
+    1235
+  ],
+  "model": {
+    "activation": "swiglu",
+    "position": "rope",
+    "rope_theta": 10000.0,
+    "rotary_fraction": 1.0,
+    "norm_eps": 1e-05,
+    "mtp_weight": 0.0,
+    "moe": {
+      "bias": false,
+      "bias_gamma": 0.001,
+      "num_experts": 16,
+      "top_k": 2,
+      "num_shared": 1,
+      "dispatch": "loop",
+      "ffn_hidden": 768
+    },
+    "embedding": "ke1",
+    "attn_impl": "eager",
+    "mtp": false,
+    "reversible": false,
+    "ce_impl": "torch",
+    "vocab_size": 131072,
+    "block_size": 128,
+    "n_layer": 4,
+    "n_head": 8,
+    "n_kv_head": 2,
+    "n_embd": 256,
+    "ke_max_pos": 32,
+    "head_mode": "kas_v2"
+  },
+  "optimizer": {
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "eps": 1e-08,
+    "schedule": "wsd",
+    "name": "muon",
+    "lr": 0.001,
+    "weight_decay": 0.0,
+    "muon_lr": 0.006,
+    "warmup_frac": 0.05,
+    "decay_frac": 0.1,
+    "final_lr_frac": 0.0,
+    "head_sgd": false
+  },
+  "raw_table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+  "microbatch": 1,
+  "workload": "seeded synthetic token IDs with padding",
+  "smoke": false,
+  "source_sha256": {
+    "profile_interleaved.py": "572c651987e1603069207e5306cdd4fb91fef3ab4ee42ccb6a8a261e1de92f29",
+    "profile_step.py": "fecf60f701a686d98fe6412fdeb5ca4b3d4113c4c0f685fa1aaf999affcf94ab",
+    "profile_qkv.py": "3d7926c3d29205400f0e76fb9d1450b1db18f443f75b331caaa27523974aa555",
+    "gradient_coverage.py": "21c320a901fda52e430da2d696d2e125e1844e5a81898ec5e17fabbc6d4be828",
+    "trace_summary.py": "b18219bd66f001cf89e89cc8f3fe025851d7f53cd80749681332c1ef791bd145",
+    "gate_up.patch": "8e2edea0cb6b8cc6d6b8e1340c800404ecb7587449de8d52b6e25bdccddd3166",
+    "qkv.patch": "df81e5e08f0242a33993b57a78c44ffa340509726aac6a14061460eeeb339f67"
+  }
+}

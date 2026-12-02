@@ -1,0 +1,150 @@
+{
+  "name": "IndicQA (extractive QA over Indic Wikipedia)",
+  "tags": [
+    "indic",
+    "knowledge"
+  ],
+  "licence": "CC-BY-4.0 (dataset card).",
+  "note": "11 languages, covering all 10 pack languages plus Assamese. This is the benchmark AssameseQA's non-author half is taken from. The files carry no split in their names; IndicQA.py declares them as Split.TEST, so this is eval data and split = test is its real split, not a label.",
+  "source": "hf",
+  "repo": "ai4bharat/IndicQA",
+  "revision": "d7e91454f5c8a85b82e2549453521a2b7a185c44",
+  "files": [
+    {
+      "format": "squad",
+      "path": "data/indicqa.as.json",
+      "sha256": "2bb91906d9a9a0390f02a79e08f67a1e72fcda95335a9e98ec8884e8063286f2"
+    },
+    {
+      "format": "squad",
+      "path": "data/indicqa.bn.json",
+      "sha256": "a0e65c5b28e90d1912c0ec114eba5fa81aa39cbcf76ec968412c7d77900d666b"
+    },
+    {
+      "format": "squad",
+      "path": "data/indicqa.gu.json",
+      "sha256": "0964fbdb056c1d21942a4332da31a2c70eba7387c327ee604bcae8785b32569f"
+    },
+    {
+      "format": "squad",
+      "path": "data/indicqa.hi.json",
+      "sha256": "9c91d20e7c095956a097e8d2962c0e4bd7029006f2031e86fc4af16f7fef8cb5"
+    },
+    {
+      "format": "squad",
+      "path": "data/indicqa.kn.json",
+      "sha256": "7041d848ac33981008454ba49d1ddc023112ad02955e0ab34135012f61cee33c"
+    },
+    {
+      "format": "squad",
+      "path": "data/indicqa.ml.json",
+      "sha256": "aebd0ebf2d40ad4625a17194127cefa0e834ba60f85bc01e694a006c51a6f44f"
+    },
+    {
+      "format": "squad",
+      "path": "data/indicqa.mr.json",
+      "sha256": "03c14357ce3e54bb02f9d0b4a0e531ad687c70f68416cc46400216a3376d9d52"
+    },
+    {
+      "format": "squad",
+      "path": "data/indicqa.or.json",
+      "sha256": "c55506f5d8d5e4dfac2c2939308f0405a0312d6d077b087688d0d471e01c63cf"
+    },
+    {
+      "format": "squad",
+      "path": "data/indicqa.pa.json",
+      "sha256": "99a3407f0d59401a24193a94d7fa793ea647adaa4476b3ed9261879810c6a695"
+    },
+    {
+      "format": "squad",
+      "path": "data/indicqa.ta.json",
+      "sha256": "247c9e74623f8e73e723f0dabd725c4504b3ca6690c4019c0c6e78f4a7aae77c"
+    },
+    {
+      "format": "squad",
+      "path": "data/indicqa.te.json",
+      "sha256": "6e32cd280bc4792c9b0852abe6450984a7ba807cb7d1d004df8c9e6eaf33dc6d"
+    }
+  ],
+  "split": "test",
+  "texts": [
+    "{question}",
+    "{context}"
+  ],
+  "id": "indicqa",
+  "normalize_id": "g9-v2",
+  "n": {
+    "prose": 13,
+    "code": 20
+  },
+  "gram_filters": [
+    "numeric_only",
+    "single_chars"
+  ],
+  "boilerplate": {
+    "0BSD.txt": "e3f18c71e10d673590eb9856c1d79dd3b4b0d65404efb5e8584dbede7edd608b",
+    "AGPL-3.0-only.txt": "d8a6cc31abc16b6748c7a21f21611f5a1ec33f67d22ca23d7da1c19b95496bee",
+    "Apache-2.0.txt": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+    "BSD-2-Clause.txt": "f32fb3b417a194167cfad068223fc975ba96c5960513a10f66a3c28720aec1df",
+    "BSD-3-Clause.txt": "5a93d5831e1297ab10fe643e1a631e83be392896da14ee2951285a79012df69d",
+    "BSL-1.0.txt": "84c6ef3ea9e3254a54d0acf5d3e0c61ae011b8fef7dd6940591cf060e6380a8f",
+    "CC0-1.0.txt": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
+    "EPL-2.0.txt": "61616a4066701bc7888ad910de1633dbc55eb4d4d30d930feef55afb9492e33c",
+    "GPL-2.0-only.txt": "aaf135472f81c5b4a0dca9367e5bb5e9750032b5bebe5442b36e4c0a47430df3",
+    "GPL-3.0-only.txt": "fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0",
+    "ISC.txt": "f2ec607f67bb0dd3053b49835b02110d5cd0f8eb6da3aac4dc0b142a6b299be9",
+    "LGPL-2.1-only.txt": "5749785c8bdefafcb5d798270ed0a967036fe2ca63dcedade1627565dfef81d2",
+    "LGPL-3.0-only.txt": "996af0513df21f7496288951c41428a03c174e9e4a9d63665c57d670f845ccb1",
+    "MIT.txt": "b85dcd3e453d05982552c52b5fc9e0bdd6d23c6f8e844b984a88af32570b0cc0",
+    "MPL-2.0.txt": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+    "Unlicense.txt": "0bdebfeda07d45dada625ae1317c6f833186e798b171d0db640bcf32e92a8240",
+    "Zlib.txt": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d",
+    "lorem-ipsum.txt": "56293a80e0394d252e995f2debccea8223e4b5b2b150bee212729b3b39ac4d46"
+  },
+  "short_min": 8,
+  "short_texts": 7843,
+  "short_templates_dropped": 9,
+  "items": 18586,
+  "items_without_ngram": 0,
+  "item_grams": 4517444,
+  "canaries": 0,
+  "shards": {
+    "8": [
+      "n8-000.tsv"
+    ],
+    "9": [
+      "n9-000.tsv"
+    ],
+    "10": [
+      "n10-000.tsv"
+    ],
+    "11": [
+      "n11-000.tsv"
+    ],
+    "12": [
+      "n12-000.tsv"
+    ],
+    "13": [
+      "n13-000.tsv",
+      "n13-001.tsv",
+      "n13-002.tsv",
+      "n13-003.tsv",
+      "n13-004.tsv",
+      "n13-005.tsv",
+      "n13-006.tsv",
+      "n13-007.tsv",
+      "n13-008.tsv",
+      "n13-009.tsv",
+      "n13-010.tsv",
+      "n13-011.tsv",
+      "n13-012.tsv",
+      "n13-013.tsv",
+      "n13-014.tsv",
+      "n13-015.tsv",
+      "n13-016.tsv",
+      "n13-017.tsv",
+      "n13-018.tsv",
+      "n13-019.tsv"
+    ]
+  }
+}
