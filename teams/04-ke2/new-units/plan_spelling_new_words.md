@@ -106,7 +106,8 @@ then shuffled with seed 0. The file records the sha256 of the p1536 table and of
 | `ta_rare`, `sa_rare` | the same | 66, 71 (all available) |
 | `hi_names`, `sa_names` | Team 2 R4 `ke2_names_hi_sa_mr_v1.csv` (people and places) | 120 each (3,408, 963) |
 
-Marathi names wait for a Marathi reader (Team 2, #1013), and Tamil names (#1086) are not merged yet. Code
+Marathi names wait for a Marathi reader (Team 2, #1013); Bengali (#969), Telugu (#978) and Tamil (#1086) names are
+not merged yet. Code
 identifiers (R3) are held-out documents shared by link, not a word list; they are left out of v1.
 
 ## 5. Results (2 Dec)

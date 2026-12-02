@@ -54,11 +54,10 @@ Contact: Team 4 group (G4) or the CAP channel. Questions and the answers go into
 | R1 | Team 1: word-frequency tables of the 38 sample packs, per language and lane. Team 2: `ke2_words_v1.csv` (top 3,000 words per Indic language, plus rare and long samples; digit-only rows removed) | #947; `teams/02-data-b/mix/ke2_words_v1.csv` (#923) | T3 (32-byte count); rare-word sets of T1 |
 | R2 | Team 1: held-out text per lane, cleaned and through F2. Team 2: Indic held-out text from the FineWeb-2 test split with labels (`ke2_heldout_v1`) | #972; #923 | not yet (unseen-unit share per lane is an open item) |
 | R3 | Team 1: held-out Python, JS/TS and C++ with identifiers, cleaned, through F2, near-copy check; shared by link with sha256 | #961 | not yet: documents, not a word list (identifier set is v2) |
-| R4 | Team 1: English names from Wikidata (`names_en.csv`). Team 2: Hindi, Sanskrit, Marathi names (`ke2_names_hi_sa_mr_v1.csv`); Bengali names #969; Tamil names #1086 (not merged) | #972; #1013; #969; #1086 | T1 sets `en_names`, `hi_names`, `sa_names` |
+| R4 | Team 1: English names from Wikidata (`names_en.csv`). Team 2: Hindi, Sanskrit, Marathi names (`ke2_names_hi_sa_mr_v1.csv`, merged); Bengali #969, Telugu #978 (about 9,300 pairs; rows can be kind `org`) and Tamil #1086 are open | #972; #1013; #969; #978; #1086 | T1 sets `en_names`, `hi_names`, `sa_names` |
 | R5 | Team 2: rare samples (count 1-10) per language in `ke2_words_v1.csv` | #923 | T1 sets `hi_rare`, `mr_rare`, `bn_rare`, `ta_rare`, `sa_rare` |
-| R6 | Team 2: misspelling pairs for Hindi, Sanskrit, Marathi | #1013 | not yet (a typo test is an open item) |
+| R6 | Team 2: misspelling pairs for Hindi, Sanskrit, Marathi (merged) and Bengali (205 pairs, approved, merges after #969); both are marked not for training or scoring until a second native reader checks them | #1013; #1042 | not yet (a typo test is an open item) |
 
-Discussion threads: G2 #978, #1042.
 
 ## What we decided together
 
@@ -69,7 +68,8 @@ Discussion threads: G2 #978, #1042.
    text is copied out. `units_lab5_v1.json` records the sha256 of every source file.
 3. **Names and rare words first, identifiers next.** R3 came as held-out documents, so identifier units need one
    more step (extracting identifiers that are not p1536 units); it is a v2 set.
-4. **Marathi names wait for a Marathi reader** (Team 2, #1013); Tamil names join when #1086 merges.
+4. **Marathi names wait for a Marathi reader** (Team 2, #1013); Bengali, Telugu and Tamil names join when #969,
+   #978 and #1086 merge. Misspelling pairs are used only after their second reader check.
 5. **Proposal back to Teams 1 and 2 (from the results, not yet agreed):** every model spells 0% before a short
    spelling fine-tune and 12-24% after 1M tokens of spelling text, so if the full run should spell, the mix needs a
    small share of spelling-style text (plan, section 8).
