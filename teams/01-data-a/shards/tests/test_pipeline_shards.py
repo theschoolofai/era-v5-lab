@@ -113,15 +113,16 @@ def test_shards_damaged_after_run_shards_finished_stop_the_pipeline(tmp_path, mo
 
 
 def test_url_and_source_stay_in_every_stage_up_to_the_shard_stage(tmp_path, monkeypatch):
-    """Corpus-v2 staging keeps url and source in the parts (TSAI, 29 Nov): apply and F2 pass them through in final/, and the
-    shard stage, which reads only doc_id, text and lang_label, still writes its shards."""
+    """Corpus-v2 staging keeps url and source in the parts (TSAI, 29 Nov): apply (its filter path, on a part dedup removed a row
+    from), F2 and the final folder keep them row for row, a null url and source stay null, and the shard stage, which reads only
+    doc_id, text and lang_label, still writes its shards."""
     import pyarrow.parquet as pq
     table = tmp_path / "pack_table.json"
     table.write_text(json.dumps({"packs": {"pk-a": {"language": "en", "script": "Latn", "domain": "web", "lane": "english"}}}), encoding="utf-8")
     attributed = lambda pack, tag: [dict(r, url=f"https://example.org/{r['doc_id']}", source="made-up-source") for r in rows(pack, tag)]
-    attributed_rows = {("train", "pk-a/part-00000.parquet"): attributed("pk-a", "a_") + [dict(rows("pk-a", "n_")[0], url=None, source=None)],
-                       ("heldout", "pk-a/part-00000.parquet"): attributed("pk-a", "h_")}
-    run = make_run(tmp_path / "pipeline", monkeypatch, attributed_rows, f2_drop=["a_1"],
+    attributed_rows = {("train", "pk-a/part-00000.parquet"): attributed("pk-a", "a_") + attributed("pk-a", "n_")[:1],
+                       ("heldout", "pk-a/part-00000.parquet"): attributed("pk-a", "h_") + [dict(rows("pk-a", "m_")[0], url=None, source=None)]}
+    run = make_run(tmp_path / "pipeline", monkeypatch, attributed_rows, f2_drop=["a_1"], removed=[("train", "pk-a/part-00000.parquet", 2)],
                    shards={"tokenizer": str(BASE), "any_tokenizer": True, "pack_table": str(table)})
     manifest = json.loads((run / "pipeline_manifest.json").read_text(encoding="utf-8"))
     assert all(c["ok"] for c in manifest["checks"]) and manifest["totals"]["shards_written"] == 1
@@ -130,5 +131,6 @@ def test_url_and_source_stay_in_every_stage_up_to_the_shard_stage(tmp_path, monk
         assert final.schema.names == list(before[0])                    # the input's columns, url and source among them
         kept = {r["doc_id"]: (r["url"], r["source"]) for r in final.to_pylist()}
         assert all(kept[r["doc_id"]] == (r["url"], r["source"]) for r in before if r["doc_id"] in kept)
-        assert len(kept) == len(before) - (split == "train")            # F2 dropped a_1, nothing else
-    assert (None, None) in {(r["url"], r["source"]) for r in pq.read_table(run / "final" / "train" / "pk-a/part-00000.parquet").to_pylist()}
+        assert len(kept) == len(before) - 2 * (split == "train")        # dedup removed n_0 and F2 dropped a_1, nothing else
+    heldout = pq.read_table(run / "final" / "heldout" / "pk-a/part-00000.parquet").to_pylist()
+    assert (None, None) in {(r["url"], r["source"]) for r in heldout}   # a null url and source stay null
