@@ -50,6 +50,8 @@ PINNED_SET_SHA256 = "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f283648237
 PINNED_SETS = {
     "v2": PINNED_SET_SHA256,
     "v3": "db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150",  # lab PR #909, merge b9419514
+    "v31": "454e129ced40957cb5d33cf12279e708c8d64e47d84d333d820b80667de10166",  # lab PR #1148, merge ba63ff07 (IndicQA)
+    "v32": "6d579bdf67a5348210d0c20439b75df27d71c22e3828445b2466171b8243ea5c",  # lab PR #1194, merge a68c1770 (IndicGenBench)
 }
 TOOL_FILES = ("decontam_check.py", "canary_scan.py", "fpset.py", "normalize.py", "lab_canary.py")
 HEAD_RE = re.compile(r"^fingerprints (\S+) set_sha256 ([0-9a-f]{64}) \((.*)\)$")
