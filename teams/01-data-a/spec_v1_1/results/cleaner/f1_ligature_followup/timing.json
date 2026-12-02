@@ -1,0 +1,119 @@
+{
+ "python": "3.13.18",
+ "machine": "arm64",
+ "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+ "cleaners": {
+  "baseline": "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10",
+  "previous": "cfa71ff3962f506eb484ca230a49c2d0904fb1ebaa3ecd025b60522209b770a4",
+  "candidate": "82f31e3c15f0bd96b708b1555fbaa9a3b8447c000582cf109c116128436aadd8"
+ },
+ "rounds": 5,
+ "documents": 19000,
+ "documents_that_run_the_shared_f1": 16000,
+ "results_different_from_baseline": {
+  "previous": 0,
+  "candidate": 0
+ },
+ "timing": {
+  "clean": {
+   "documents": 19000,
+   "cleaners": {
+    "baseline": {
+     "best_s": 13.574,
+     "median_s": 13.639,
+     "docs_per_s_per_core_best": 1400,
+     "errors": 0,
+     "runs_s": [
+      14.407,
+      13.574,
+      13.59,
+      14.067,
+      13.639
+     ],
+     "over_baseline_best": 1.0,
+     "over_baseline_median": 1.0
+    },
+    "previous": {
+     "best_s": 12.464,
+     "median_s": 13.69,
+     "docs_per_s_per_core_best": 1524,
+     "errors": 0,
+     "runs_s": [
+      12.464,
+      12.923,
+      14.294,
+      13.69,
+      13.981
+     ],
+     "over_baseline_best": 0.918,
+     "over_baseline_median": 1.004
+    },
+    "candidate": {
+     "best_s": 12.394,
+     "median_s": 13.631,
+     "docs_per_s_per_core_best": 1533,
+     "errors": 0,
+     "runs_s": [
+      12.394,
+      13.406,
+      13.631,
+      13.709,
+      13.65
+     ],
+     "over_baseline_best": 0.913,
+     "over_baseline_median": 0.999
+    }
+   }
+  },
+  "shared_f1": {
+   "documents": 16000,
+   "cleaners": {
+    "baseline": {
+     "best_s": 2.171,
+     "median_s": 2.206,
+     "docs_per_s_per_core_best": 7370,
+     "errors": 0,
+     "runs_s": [
+      2.171,
+      2.191,
+      2.287,
+      2.206,
+      2.232
+     ],
+     "over_baseline_best": 1.0,
+     "over_baseline_median": 1.0
+    },
+    "previous": {
+     "best_s": 2.181,
+     "median_s": 2.221,
+     "docs_per_s_per_core_best": 7336,
+     "errors": 0,
+     "runs_s": [
+      2.245,
+      2.356,
+      2.221,
+      2.192,
+      2.181
+     ],
+     "over_baseline_best": 1.005,
+     "over_baseline_median": 1.007
+    },
+    "candidate": {
+     "best_s": 2.191,
+     "median_s": 2.252,
+     "docs_per_s_per_core_best": 7303,
+     "errors": 0,
+     "runs_s": [
+      2.358,
+      2.252,
+      2.322,
+      2.191,
+      2.222
+     ],
+     "over_baseline_best": 1.009,
+     "over_baseline_median": 1.021
+    }
+   }
+  }
+ }
+}

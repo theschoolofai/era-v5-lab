@@ -153,6 +153,46 @@ python3 -I teams/01-data-a/tools/f1_ligature_full_sample.py --baseline $B --prev
 # cadj-commits only: add  --packs cadj-commits  (about 4 s)
 ```
 
+### Point 4: speed (TSAI's rule of 14 Nov: no Python loops over tokens, batched work, report the time)
+
+`tools/time_f1_ligature_cleaners.py`: one process (so one core), the same 19,000 documents of the 38 sample packs for the
+three cleaners, the first cleaner rotating every round, 5 rounds, reading not timed, 0 errors; all 19,000 results are
+identical across the three (`results_different_from_baseline` is 0 and 0). Apple M6 Mac (arm64), Python 3.13.18, no
+other job of ours running; `timing.json` holds every run.
+
+| `clean()`, 19,000 documents | baseline `b9e78f73`: median (best) | previous `cfa71ff3` | candidate `82f31e3c` |
+|---|---:|---:|---:|
+| seconds | 13.64 (13.57) | 13.69 (12.46) | 13.63 (12.39) |
+| documents per second per core, median | 1,393 | 1,388 | 1,394 |
+| candidate over baseline, median | 1.000 | 1.004 | 0.999 |
+| shared F1 alone, `f1()` on the 16,000 documents of packs that run it: median (best) | 2.21 s (2.17) | 2.22 s (2.18) | 2.25 s (2.19) |
+| candidate over baseline, median | 1.000 | 1.007 | 1.021 |
+
+The runs of one cleaner differ by up to 15% from each other (the candidate's five `clean()` runs are 12.39 to 13.71 s), so
+the "best" column is noise; the medians say the same thing: no measurable change in `clean()`, and the F1 function alone
+at most 2% slower, within the spread of its own runs (2.19 to 2.36 s). The added work is `str.translate` on the matched
+local part and domain of each address F1 finds, and a second alternative at the end of two patterns.
+
+Static grep of the lines this PR adds to `build/f1_rule.py` (and the same lines in `clean.py`) for `for`, `while`,
+`.tolist(`, `.item(`, `.cpu(`, `.numpy(`, `torch`, `cuda`, `.apply(`, `iterrows`, `itertuples`:
+
+```sh
+git diff 0f97471d HEAD -- teams/01-data-a/spec_v1_1/build/f1_rule.py | grep '^+' | grep -v '^+++' | grep -n -E '\bfor\b|\bwhile\b|\.tolist\(|\.item\(|\.cpu\(|\.numpy\(|torch|cuda|\.apply\(|iterrows|itertuples'
+```
+
+4 hits (the same 4 in `clean.py`): three are the word "for" in comments; the fourth is the existing generator inside
+`any(...)` in `_F1I_org_near` (`for m in _F1P_EMAIL_CONTEXT.finditer(left + " " + right)`), changed only in the name of the
+pattern it iterates (the old pattern, kept so an address cannot make a phone exempt). It runs over the e-mail matches of
+two short context slices, as before. **No Python loops added: yes.** No GPU code, so no host-device sync to check; rule 6
+(gradient coverage) does not apply. The three tools of this PR loop over documents because `clean()` takes one document at
+a time, as the clean job does; none of them runs in the pipeline.
+
+```sh
+python3 -I teams/01-data-a/tools/time_f1_ligature_cleaners.py --cleaner baseline=$B --cleaner previous=$P \
+  --cleaner candidate=teams/01-data-a/spec_v1_1/clean.py --packs <folder of the 38 500-document packs> --rounds 5 \
+  --out teams/01-data-a/spec_v1_1/results/cleaner/f1_ligature_followup/timing.json
+```
+
 This is a cleaner comparison, not a new end-to-end cleaning/dedup/F2/sharding
 run or production validation. The five packs without gold remain NOT_TESTABLE.
 Review, canonical-sample revalidation as required by TSAI, and an explicit
