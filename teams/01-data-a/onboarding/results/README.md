@@ -26,6 +26,31 @@ byte-identical. Subsequent review refreshes are recorded separately in
 `integration-proposal-v1/validation.json` under `review_refresh`. The reviewed
 baseline CSV and earlier snapshots remain immutable.
 
+## Delivery checklist: metadata, cleaning, Parquet evidence
+
+One row per source group, as of 2 Dec. Every cleaning route is an opt-in proposal
+(`--login-markup-experiments`) and nothing here is approved, accepted or admitted to
+training. Production `pack_table.json`, `clean.json` and `sources.json` are unchanged.
+
+| Source group | Packs | Metadata | Cleaning route (proposed) | Parquet evidence (seed 974, bounded sample) |
+|---|---:|---|---|---|
+| StarCoder markup (HTML, Markdown, reStructuredText, TeX, RMarkdown, literate Agda/CoffeeScript/Haskell) | 8 | complete; rows pass `pack_table.row` | prose F1 outside code/math, login-safe | 124 rows, all kept unchanged: `markup_replay_refresh` |
+| OPC web code, StarCoder Jupyter structured, GitHub issues (four packs) and Kaggle notebooks | 7 | complete; rows pass `pack_table.row` | web code on the markup/prose route; notebooks and issues on the login-safe email-only route | 168 rows, all kept unchanged: `opc_notebook_issues_sampling` |
+| StarCoder Jupyter scripts (Julia, Python, R) | 3 | complete | login-safe email-only | **not sampled**: one asset routed per record by `lang`, which `stratified_sampling.py` does not support; needs a sampling design decision |
+| Nemotron-SFT-Math-v4 | 1 | proposed in `new-source-prep-v1/metadata.json` | not proposed | **not sampled**: nested `messages` need an adapter that keeps `username`, `user_url` and `url` out of the text |
+| OpenCodeReasoning-2, xLAM, Nemotron-Pretraining-SFT-v1, PG-19 | 7 | proposed in `new-source-prep-v1/metadata.json` | not proposed | **blocked** on access, terms or a non-Hub reader; the decisions rest with TSAI and Team 10 |
+
+The evidence nodes are in [validation.json](integration-proposal-v1/validation.json).
+Candidate pack-table rows for the 15 sampled packs are the rows already in the
+[reviewed decisions CSV](cleaning-decisions-v2/pack_cleaning_decisions.csv); they were
+checked against the production loader's `pack_table.row`, and no second table is kept.
+
+Open before any row moves to a production table: a firmer licence statement for
+the three Kaggle/issues packs whose licence text is "not stated on the card"; the
+`license_source` of `b2-the-stack-github-issues` (the reviewed CSV cites the pinned dataset
+card, a rebuilt catalog cites an intake CSV note and a terms-acceptance date); fresh
+reviewer votes on the changed profiles; gold/harm; and cleaner-owner approval.
+
 ## Removed and consolidated files
 
 [cleanup_manifest.json](cleanup_manifest.json) records every removed path, its
