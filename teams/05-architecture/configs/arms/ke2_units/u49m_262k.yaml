@@ -1,0 +1,10 @@
+# 262k arms (A1, A2) of the Team 4 unit-list runs: Team 3's two-stage list #924 (stage-2 tokenizer sha256 db9592ee...),
+# 8 x 1024 positions per step, the same text bytes as the p1536 arm (12,207 steps).
+# steps = 12,207 / (p1536 tokens per 262k token on the training text). 10,241 uses the ratio measured on heldout_v1
+# (1.192); recompute from the two counts files on the training text before the full runs.
+inherit: u49m.yaml
+intended:
+  arm: ke2-units-49m-262k
+run:
+  steps: 10241
+  max_time_min: 300

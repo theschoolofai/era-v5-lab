@@ -1,0 +1,98 @@
+{
+ "mode": "shards",
+ "header": {
+  "command": "val_bpb.py --shards b4-validation-test-pack-2 --repo ../lab5_check --model-config dryrun2/manifest.json --tokenizer ../lab5_check/teams/03-tokenizer/release/tokenizer.json --random-init --device cuda --out out_shards_pack2",
+  "metric": "metric_v1 (#971): summed -log2 p / UTF-8 bytes as stored; BOS start, no EOS, no cross-doc context",
+  "segmentation": "bpb@tokwin (2048-token windows)",
+  "tokenizer": "..\\lab5_check\\teams\\03-tokenizer\\release\\tokenizer.json",
+  "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+  "byte_table": "teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz",
+  "byte_table_sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0",
+  "model_config": "dryrun2\\manifest.json",
+  "model_config_sha256": "7802ed8cb2a2bab855b0ff5263dd2cfa7bca04f4f59102348b019e5d3c1719e3",
+  "pack_table_sha256": "b655254123664e61a8e0ed021a028cf5ebbaafdb1d98d9ccabee87e4e604ac19",
+  "input": "b4-validation-test-pack-2",
+  "sources": null,
+  "weights": {
+   "random_init": true
+  },
+  "device": "cuda",
+  "precision": "bf16 autocast (as train_week2.py)",
+  "max_docs_per_pack": null,
+  "torch": "2.13.0+cu126",
+  "python": "3.14.4",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "seconds": 9.175189900000987,
+  "tokens_per_second": 8827.61020564722
+ },
+ "result": {
+  "packs": [
+   {
+    "pack": "ind-bn-fw2",
+    "lane": "indic",
+    "docs": 94,
+    "utf8_bytes": 633270,
+    "normalized_bytes": 618411,
+    "scored_tokens": 73957,
+    "nll_nats": 825557.4728422165,
+    "bits": 1191027.6720382909,
+    "bpb": 1.880758084289941,
+    "seconds": 8.38,
+    "shards": [
+     {
+      "manifest": "ind-bn-fw2-validation-000000.json",
+      "manifest_sha256": "cfdc0f36438fcac4c5eb727e0299d6c89fe9add43756290f92984432302f5e34",
+      "docs_used": 94,
+      "doc_count": 94,
+      "lane": "indic",
+      "cleaning_pipeline_sha256": "77e92c48564a6181ba9237c85bd7a087840eea4b476378e74adb0e826a74f895"
+     }
+    ]
+   },
+   {
+    "pack": "ind-hi-indiccorp",
+    "lane": "indic",
+    "docs": 99,
+    "utf8_bytes": 61020,
+    "normalized_bytes": 61128,
+    "scored_tokens": 7038,
+    "nll_nats": 55930.11810898781,
+    "bits": 80690.10403217073,
+    "bpb": 1.322355031664548,
+    "seconds": 0.57,
+    "shards": [
+     {
+      "manifest": "ind-hi-indiccorp-validation-000000.json",
+      "manifest_sha256": "898456e2ebf66f67786b2041c1128fa5301082cfff36f06cd8ab90b81b799d46",
+      "docs_used": 99,
+      "doc_count": 99,
+      "lane": "indic",
+      "cleaning_pipeline_sha256": "77e92c48564a6181ba9237c85bd7a087840eea4b476378e74adb0e826a74f895"
+     }
+    ]
+   }
+  ],
+  "lanes": {
+   "indic": {
+    "packs": 2,
+    "docs": 193,
+    "utf8_bytes": 694290,
+    "scored_tokens": 80995,
+    "nll_nats": 881487.5909512043,
+    "bits": 1271717.7760704616,
+    "bpb_pooled": 1.8316809633877222,
+    "bpb_pack_mean": 1.6015565579772444
+   }
+  },
+  "all": {
+   "packs": 2,
+   "docs": 193,
+   "utf8_bytes": 694290,
+   "scored_tokens": 80995,
+   "nll_nats": 881487.5909512043,
+   "bits": 1271717.7760704616,
+   "bpb_pooled": 1.8316809633877222,
+   "bpb_pack_mean": 1.6015565579772444
+  }
+ }
+}

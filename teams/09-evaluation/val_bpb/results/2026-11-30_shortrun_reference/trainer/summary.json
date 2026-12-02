@@ -1,0 +1,11 @@
+{
+  "status": "SMOKE",
+  "run_id": "g9-shortrun-scorer-proof-03",
+  "steps": 40,
+  "wall_seconds": 1146.0131768,
+  "timed_out": false,
+  "first_ce": 9.824951171875,
+  "last_ce": 3.9087374210357666,
+  "final_model_sha256": "56a600f67f1fb2f9cfabad9ea7283fa79625d7baa0ed8ef535f54a01d0c3782a",
+  "eligible_for_quality_comparison": false
+}

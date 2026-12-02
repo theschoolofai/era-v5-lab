@@ -1,6 +1,6 @@
 # Indic quality score, v1 (Lab 5, lead 5)
 
-Sourav Dhar, Team 2 (Data B), rotation. Proposal scored on sample v0. Not a pipeline stage.
+Sourav Dhar, Team 2 (Data B), rotation. Proposal scored on sample v0. Not a pipeline stage. The Bengali removals are unreviewed: no Bengali reader has read them (section 5).
 
 ## 1. What and why
 
@@ -199,7 +199,7 @@ Gold documents removed: `ind-hi-sangraha-v` 2 (ppl 2); `ind-mr-sangraha-v` 1 (pp
 
 ## 5. The bn read
 
-Status: to be filled by Sourav's read. This section stays a placeholder until the read is done.
+Status: not done. The Bengali reader sheet is empty, so the 119 Bengali removals (section 4.1) are unreviewed (TSAI's review of #1126).
 
 20 removed bn Part_1 documents were to be read (seed 1234, at most 5 per signal). The sheet has 15 rows, because fewer than 5 exist for one signal. The signals and what exists:
 
@@ -212,7 +212,7 @@ Status: to be filled by Sourav's read. This section stays a placeholder until th
 
 The signal with no row is `lid`: no bn Part_1 document is removed by lid at this setting (see 4.4). The sheet is `indic_quality_bn_read.csv` (doc_id, signal, removal_right, disease_code, reader). The answer cells are empty. The excerpts are in a scratch folder outside the repo.
 
-Result of the read: (to be added: how many removals were right, and the top disease codes of the wrong ones)
+Result of the read: none. If a Bengali reader reads these documents later, the result goes in a follow-up.
 
 ## 6. Relation to #1061 and to Data A
 
@@ -257,7 +257,7 @@ Result of the read: (to be added: how many removals were right, and the top dise
 
 ## 9. Commands
 
-`PY` is `.venv/bin/python` with `PYTHONDONTWRITEBYTECODE=1`. Paths: `CAP1` = `era-v5-data/packs38/Cap1-packs`, `W` = `era-v5-data/g2-lead5`. All commands run from `teams/02-data-b/quality`. Each was run under `/usr/bin/time -l` on the Mac (32 GB). Peak RSS is the maximum resident set size.
+`PY` is `.venv/bin/python` with `PYTHONDONTWRITEBYTECODE=1`. Paths: `CAP1` = `era-v5-data/packs38/Cap1-packs`, `W` = `era-v5-data/g2-lead5`. All commands run from `teams/02-data-b/quality`. Each was run once under `/usr/bin/time -l` on one Mac (32 GB). Peak RSS is the maximum resident set size. The wall times are CPU times on that one Mac and are not a lab speed claim.
 
 | step | what | wall time | peak RSS |
 |---|---|---:|---:|
@@ -268,7 +268,7 @@ Result of the read: (to be added: how many removals were right, and the top dise
 | `sample` | sample --lang bn | 0.3 s | 0.21 GiB |
 
 ```
-# tests (104 tests, both runners)
+# tests (104 tests, both runners; 103 run when the #1061 checkout is absent, because the purity check against #1061 is then skipped)
 $PY -m unittest test_indic_quality
 $PY -m pytest test_indic_quality.py -p no:cacheprovider
 

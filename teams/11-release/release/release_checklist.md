@@ -1,6 +1,6 @@
 # ERA V5 Lab: release checklist and delivery table
 
-**Date:** 28 Nov 2026
+**Date:** 1 Dec 2026
 **Owner of this file:** Release
 
 The release makes the lab's work public: the model card, the run report, the site, the downloads and the combined code. This file names the owner of each part. It lists what each team gives to the release, by when, and what is blocked. Release updates it each week.
@@ -69,7 +69,7 @@ Release ticks each line when its evidence is in place.
 - [ ] The decision log lists every decision, experiment and job, with its evidence.
 - [ ] The downloads match the upload checklist in `release/publish_plan.md`, with a hash for each file.
 - [ ] The packager ran once with the final card and without `--draft-card` ([#1014](https://github.com/theschoolofai/era-v5-lab/pull/1014)).
-- [ ] Public text holds no model design detail before TSAI publishes it ([TSAI review on #993](https://github.com/theschoolofai/era-v5-lab/pull/993#pullrequestreview-6102627669)).
+- [ ] No public draft states model design detail before TSAI publishes it. The public drafts are the site, the model card, the dataset card, the report and the posts ([TSAI review on #993](https://github.com/theschoolofai/era-v5-lab/pull/993#pullrequestreview-6102627669), [TSAI review on #1023](https://github.com/theschoolofai/era-v5-lab/pull/1023#pullrequestreview-6103258935)).
 - [ ] Intended use names the Indian languages of the post-training data, or points to Languages, once the list is fixed ([TSAI review on #1097](https://github.com/theschoolofai/era-v5-lab/pull/1097#pullrequestreview-6115048369)).
 - [ ] The laptop run works from the published files alone.
 - [ ] The site has the run report, the dashboard, the evaluation tables and the downloads.

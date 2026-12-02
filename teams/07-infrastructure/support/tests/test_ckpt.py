@@ -1130,28 +1130,36 @@ def test_t35_parameter_wrongly_recorded_as_never_updated_is_refused(env, monkeyp
 
 # ----------------------------------------------------------------------------- Suresh's review of G10's SFT restore (T40-T42)
 
-def test_t40_wait_reports_an_earlier_failed_upload(env, monkeypatch):
-    """Step 2's upload fails, step 4's commits: wait() must still say False, or a trainer that checks wait() only
-    before exiting thinks every save since its last check was committed. Reported once, then cleared."""
+def test_t40_wait_decides_on_the_newest_commit_and_warns_on_earlier_failures(env, monkeypatch):
+    """wait() is True when the NEWEST save committed (Suresh, review of #1160: a finished run whose early upload
+    failed must not exit 75). An earlier failed upload is not hidden: earlier_failed + a checkpoint.earlier_failed
+    event (#1160). A failed newest save is False. Each reported once, then cleared."""
     from ckpt import store as store_mod
     monkeypatch.setenv("V5_ASYNC_SAVE", "0")
+    monkeypatch.setenv("V5_EVENTS_DIR", env.events)
     real = store_mod.LocalStore.put_json
+    fail = {2, 8}
 
-    def fail_step_2(self, key, obj):
-        if key.endswith("/MANIFEST.json") and obj.get("step") == 2:
+    def fail_some(self, key, obj):
+        if key.endswith("/MANIFEST.json") and obj.get("step") in fail:
             raise OSError("upload failed (test)")
         return real(self, key, obj)
-    monkeypatch.setattr(store_mod.LocalStore, "put_json", fail_step_2)
+    monkeypatch.setattr(store_mod.LocalStore, "put_json", fail_some)
     ck = Checkpointer("wf", env.local, env.remote, seed=SEED)
     model, optim, loader, probe = tiny_state()
+    assert ck.wait() is True and not ck.earlier_failed                       # no save yet
     train_steps(model, optim, loader, 2)
     assert ck.save(2, model, optim, loader, probe)
     ck._thread.join()                                        # step 2 failed; no wait() in between
     train_steps(model, optim, loader, 2)
     assert ck.save(4, model, optim, loader, probe)
-    assert ck.wait() is False                                # step 4 committed, step 2's failure is still reported
-    assert ck.last_commit_step == 4
-    assert ck.save(6, model, optim, loader, probe) and ck.wait() is True    # cleared after it was reported
+    assert ck.wait() is True and ck.last_commit_step == 4                    # the newest save committed
+    assert ck.earlier_failed
+    warn = env.events_named("checkpoint.earlier_failed")
+    assert len(warn) == 1 and warn[0]["newest_step"] == 4
+    assert ck.save(6, model, optim, loader, probe) and ck.wait() is True and not ck.earlier_failed   # cleared
+    assert ck.save(8, model, optim, loader, probe) and ck.wait() is False    # the newest save failed
+    assert ck.last_commit_step == 6 and not ck.earlier_failed
 
 
 def test_t41_torch_keyerror_on_load_is_a_strict_load_error(env, monkeypatch):

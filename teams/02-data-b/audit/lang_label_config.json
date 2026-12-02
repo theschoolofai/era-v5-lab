@@ -94,7 +94,7 @@
     "mal_Mlym": "ml",
     "pan_Guru": "pa"
   },
-  "_lid2_note": "GlotLID's own codes: npi is Nepali, gom is Goan Konkani. Unlike the IndicLID map, mai_Deva (Maithili) is not counted as Hindi here: GlotLID separates Hindi from its neighbours (bho, mag, mai, hne, awa ...), and whether it calls plain Hindi Maithili, as IndicLID does, is one thing the comparison checks. Unlisted labels show as other:<label>. Lab 5 (Shankar, 28 Nov): Maithili, Bodo, Dogri (and ne, kok) are reported as their own rows from GlotLID; the 16 Nov rule (mai counts as Hindi) stays for IndicLID's column only. GlotLID's tcy_Knda (Tulu, Kannada script) is left unmapped, so it shows as its own row.",
+  "_lid2_note": "GlotLID's own codes: npi is Nepali, gom is Goan Konkani. Unlike the IndicLID map, mai_Deva (Maithili) is not counted as Hindi here: GlotLID separates Hindi from its neighbours (bho, mag, mai, hne, awa ...), and whether it calls plain Hindi Maithili, as IndicLID does, is one thing the comparison checks. Unlisted labels show as other:<label>. Lab 5 (shankarpandala, 28 Nov): Maithili, Bodo, Dogri (and ne, kok) are reported as their own rows from GlotLID; the 16 Nov rule (mai counts as Hindi) stays for IndicLID's column only. GlotLID's tcy_Knda (Tulu, Kannada script) is left unmapped, so it shows as its own row.",
   "min_letters": 20,
   "min_paragraph_letters": 20,
   "min_vote_share": 0.6,
@@ -290,8 +290,31 @@
       "letters": [
         "ঽ"
       ]
+    },
+    "kn": {
+      "words_file": "kn_marker_words.txt"
+    },
+    "ta": {
+      "words_file": "ta_marker_words.txt"
+    },
+    "ml": {
+      "words_file": "ml_marker_words.txt"
     }
   },
+  "rule": {
+    "latin_heavy_share": 0.5,
+    "mixed_latin_share": 0.05,
+    "train_validation_p": 0.01
+  },
+  "_rule_note": "lang_label_check.py rule (Lab 5 task 0): relabel to X when both models name the same other language X of the check (readers agreed on 4 of 4 such rows in #1060); keep_latin_heavy (kept, tagged) when at least latin_heavy_share of the letters are Latin: 0.5 is the line with the best F1 against the human readers' mostly_english (task0_english_line.csv), but only 60% of such rows are mostly English to a human reader (the rest is romanised Indic text or English menus), so they are not relabelled en by the tools alone; keep the rest. Nothing is dropped on language alone: readers put about half of the other_script rows in the pack's language.",
+  "readers": {
+    "method": {
+      "riteshverma": "machine-assisted, reader-checked",
+      "rjvim": "machine-assisted, reader-checked",
+      "umeshnmenon": "machine-assisted, reader-checked"
+    }
+  },
+  "_readers_note": "Lab 5 task 0 (c), #1060: a reader not listed read by hand (no translation or language-ID tools). riteshverma and rjvim said on #1060 that a machine made a first pass and they checked every row; umeshnmenon said he asked ChatGPT for the language shares (his full ml sheet, 1 Dec); their sheets are reported in their own rows and left out of the English-line fit.",
   "max_docs_per_pack": 0,
   "seed": 1234,
   "drop_threshold": 0.2,
@@ -327,7 +350,7 @@
     "every Indic pack and script (gu, kn, ml, or, ta, te added)",
     "latin_share and part (Part_1 / Heldout) per document",
     "marker_vote: the named language must reach marker_min_hits on its own hits (#842)",
-    "bn marker words from Sourav's list (#1012, bn_marker_words.txt), on top of the 13 inline words",
+    "bn marker words from sourav-dhar's list (#1012, bn_marker_words.txt), on top of the 13 inline words",
     "Gurmukhi (pa) added, for the pa slice of Team 5's heldout_v1 (d2); no CAP-1 pack is Punjabi"
   ],
   "sheets": {

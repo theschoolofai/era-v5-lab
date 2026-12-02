@@ -26,7 +26,7 @@ from week2.config import load, load_runtime, merge, validate
 from week2.data import DocumentWindows, BatchStream
 from week2.model import LanguageModel
 from week2.evaluation import EVAL_BATCH_TOKENS, evaluate, token_nll
-from week2.optim import Optimizers, build_optimizer, describe, lr_scale, set_lr_scale
+from week2.optim import Optimizers, build_optimizer, describe, lr_scale, router_on_adamw, saved_router_optimizer, set_lr_scale
 from week2 import tst as tst_mod
 from week2.team7_checkpoints import CheckpointProgress, write_native_checkpoint
 from week2 import mixture_source
@@ -320,6 +320,11 @@ def main():
         help="Record MoE routing picks every STEPS training steps (0 disables collection)",
     )
     p.add_argument(
+        "--router-drift-every", type=int, default=0, metavar="STEPS",
+        help="A8 (#1093): log each layer's router drift, std of x . (W_new - W_old) over the step's router inputs, "
+        "every STEPS training steps (0 disables)",
+    )
+    p.add_argument(
         "--run-id", help="Shared job run ID (letters, digits, dots, dashes, underscores)"
     )
     p.add_argument(
@@ -377,6 +382,8 @@ def main():
         p.error("--resume-allow-change needs --resume-committed and --smoke")
     if args.expert_load_every < 0:
         p.error("--expert-load-every must be nonnegative")
+    if args.router_drift_every < 0:
+        p.error("--router-drift-every must be nonnegative")
     if not args.smoke:
         if not args.checkpoint_store:
             p.error("Quality runs require --checkpoint-store and --run-id for Team 7 commits")
@@ -403,6 +410,19 @@ def main():
             if error.name not in ("common", "common.events", "common.reasons"):
                 raise
             p.error("Add teams/07-infrastructure to PYTHONPATH to use --watchdog-s")
+
+    def heartbeat(final=False):
+        """No-op unless Team 7's supervisor runs with --heartbeat-s and sets V5_HEARTBEAT_FILE."""
+
+    if os.environ.get("V5_HEARTBEAT_FILE"):
+        # Team 7's outside heartbeat (#1161): the supervisor SIGKILLs this run when no step finishes for
+        # --heartbeat-s, which also catches a stopped process or native code holding the GIL
+        try:
+            from common.heartbeat import beat as heartbeat
+        except ModuleNotFoundError as error:
+            if error.name not in ("common", "common.heartbeat"):
+                raise
+            p.error("V5_HEARTBEAT_FILE is set: add teams/07-infrastructure to PYTHONPATH (Team 7 heartbeat)")
     started = time.perf_counter()
     if args.out.exists() and any(args.out.iterdir()):
         p.error("Use a fresh output directory")
@@ -696,6 +716,7 @@ def main():
         "heldout_provenance": report,
         "g8_external_writer": bool(args.logger_factory),
         "expert_load_every": args.expert_load_every,
+        "router_drift_every": args.router_drift_every,
         "token_budget_note": "Input positions include right padding; scored tokens/bytes reported separately",
         "train_documents": None if train is None else train.document_count,
         "batch_source": (
@@ -793,6 +814,20 @@ def main():
         # --resume-allow-change (smoke runs only) accepts a changed code/config identity and environment. It does
         # not relax the tensor load: Team 7's restore keeps its strict key, shape and dtype check, and only Muon
         # buffers its manifest records as never created may be absent (TSAI's review of #892, 30 Nov).
+        # A8 (#1093): the router's optimizer state cannot carry across a move between Muon and AdamW, and Team 7's
+        # strict load would only report a key mismatch. Say so plainly, before the restore.
+        if cfg["optim"]["name"] == "muon":
+            cands = checkpointer.candidates(None)
+            if cands:
+                from ckpt.ckpt import MANIFEST as T7_MANIFEST
+                saved = saved_router_optimizer(checkpointer.store.get_json(f"{cands[0]['path']}/{T7_MANIFEST}")["keys"])
+                now = "adamw" if router_on_adamw(cfg["optim"]) else "muon"
+                if saved is not None and saved != now:
+                    checkpoint_exit(
+                        EXIT_FATAL, "CheckpointError",
+                        f"The checkpoint has the router on {saved}; this run puts it on {now} "
+                        "(optim.router_adamw_ablation). Its optimizer state cannot carry across: start a fresh run.",
+                    )
         try:
             info = checkpointer.restore(
                 model, optimizers, progress, probe, allow_env_change=args.resume_allow_change
@@ -904,6 +939,7 @@ def main():
             log(row)
         if watchdog is not None:
             watchdog.arm(completed)
+        heartbeat()
         if not rows:
             row = dict(
                 step=0,
@@ -942,6 +978,7 @@ def main():
                 break
             if watchdog is not None:
                 watchdog.arm(completed)
+            heartbeat()
             if device.type == "cuda":
                 torch.cuda.synchronize()
             tick = time.perf_counter()
@@ -967,6 +1004,8 @@ def main():
             sample_expert_load = args.expert_load_every and step % args.expert_load_every == 0
             if sample_expert_load:
                 model.start_expert_load()
+            sample_drift = args.router_drift_every and step % args.router_drift_every == 0
+            drift_before = model.start_router_drift() if sample_drift else None
             micro = cfg["run"]["micro_batch_size"]
             model.clear_router_bias_load()
             # Router-balance arm A4 (#892): sampled routing while step <= moe.route_sample_steps (off by default).
@@ -1069,6 +1108,7 @@ def main():
             tokens += count
             if watchdog is not None:
                 watchdog.arm(completed)
+            heartbeat()
             row = {
                 "step": step,
                 "train/ce_loss": ntp_value,
@@ -1108,6 +1148,8 @@ def main():
                 row["train/z_loss"] = z_loss_value
             if sample_expert_load:
                 row["expert_load"] = model.finish_expert_load()
+            if sample_drift:
+                row["train/router_drift"] = model.finish_router_drift(drift_before)
             if (
                 step % cfg["run"]["eval_every_steps"] == 0
                 or step == cfg["run"]["steps"]
@@ -1130,6 +1172,8 @@ def main():
                 checkpoint_deadline = checkpoint_clock() + args.checkpoint_interval_s
         if watchdog is not None:
             watchdog.disarm()
+        # Training is over: the final save and wait() below are not a hang (the supervisor stops watching)
+        heartbeat(final=True)
         # Interrupted segments must not introduce extra validation events into resume history.
         writer.flush()
         if external is not None:

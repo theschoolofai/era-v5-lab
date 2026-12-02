@@ -1,0 +1,10 @@
+# Shared multi-token-prediction block: one extra block (attention + dense SwiGLU of the expert width 768) that
+# scores the second-next token through the shared KAS head; no second V x d matrix (that would be 50.3M parameters).
+# 1,279,104 parameters. Loss = ntp + 0.3 * mtp (Team 6's V4 weight).
+inherit: base.yaml
+intended:
+  arm: ke2-arch-mtp-shared
+model:
+  mtp: true
+  mtp_weight: 0.3
+  mtp_mode: shared_block
