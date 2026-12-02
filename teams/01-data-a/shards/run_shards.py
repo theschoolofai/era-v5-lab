@@ -64,8 +64,6 @@ shortest possible time, and the packs with the most data start first. The summar
 every part, in the same part order and with the same content whatever N is (apart from "seconds" and "peak_rss_mb"); a stopped
 run is run again as before, each pack from its first part that is not complete. A part failing, or a writer dying, stops no other pack.
 With N above 1 the tokenizer's own threads are limited to cores / N (RAYON_NUM_THREADS), unless that is set already.
-Which N to use is to be measured on the job machine first: time_writers.py runs this script for several values of N and prints
-tokens per second for each.
 
 Time and memory per part: every entry of a part that was written, left empty, left out whole or failed has "seconds" (wall
 time of the part) and "peak_rss_mb" (the highest resident memory of the process that wrote it, that process alone; null where
