@@ -28,7 +28,7 @@ python teams/12-quantization/scripts/run_flow.py --checkpoint ./inputs/dryrun2-1
 #   --target ernie4_5_moe --drop-head-bias
 ```
 
-Run 1: exit 0 in 3 min 40 s. Run 2: exit 0 in 6 min 18 s. The job's cap is 45 minutes each. Hardware: Apple M3 Max, 64 GB (llama.cpp with Metal, `-ngl 99`), not the single GPU of the request.
+Run 1: exit 0 in 3 min 40 s. Run 2: exit 0 in 6 min 18 s. The job's cap is 45 minutes each. Hardware: one 64 GB laptop (llama.cpp with `-ngl 99`), not the single GPU of the request.
 
 ## Run 1: Granite export (router bias and head bias dropped)
 
@@ -86,6 +86,6 @@ Finish reasons on the 100 prompts: bf16 0 stop / 100 length, Q8_0 0 stop / 100 l
 
 ## Limits
 
-- Apple M3 Max with 64 GB, not the single GPU of the request; times are for this machine. The tokens/s columns are from one pass on a laptop and vary a lot between formats and runs (ERNIE Q6_K: 115.9, Granite Q6_K: 617.6); they are not a speed measurement. `tokenizer_roundtrip` is null in `scores.json` and I did not check why.
+- One 64 GB laptop, not the single GPU of the request; times are for this machine. The tokens/s columns are from one pass on a laptop and vary a lot between formats and runs (ERNIE Q6_K: 115.9, Granite Q6_K: 617.6); they are not a speed measurement. `tokenizer_roundtrip` is null in `scores.json` and I did not check why.
 - The checkpoint is TSAI's, shared by a time-limited link; no link and no weights are committed (`checkpoint.pt`, `model.safetensors` and the GGUF files stay out of the repository; only their hashes are here).
 - Not run here: the bit-width quality tests on this model (the 20-item score cannot separate the formats), a GPU run, and any claim about quality of the dry run 2 model.

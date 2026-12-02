@@ -1,5 +1,5 @@
 $ ./work/.venv-convert/bin/python <repo>/teams/12-quantization/scripts/quantize_eval.py --checkpoint ./inputs/dryrun2-1234/model.safetensors --tokenizer ./inputs/tokenizer.json --eval teams/12-quantization/prompts/eval_own_20.json --formats bf16,Q8_0,Q6_K,Q5_K_M,Q4_K_M --work ./work --runs-csv ./out/dryrun2-g12/runs.csv --scores-out ./out/dryrun2-g12/scores.json --llama-bin ./work/llama.cpp-b11669/build/bin --spec ./inputs/dryrun2-1234/manifest.json --verify 16 --drop-router-bias --drop-head-bias
-[11:43:46] llama.cpp b11669 (620d222) | Apple M3 Max 64GB, macOS 26.7.3, Metal
+[11:43:46] llama.cpp b11669 (620d222) | one 64 GB laptop
 [11:43:46] $ ./work/.venv-convert/bin/python <repo>/teams/12-quantization/scripts/export_hf.py --checkpoint ./inputs/dryrun2-1234/model.safetensors --out ./work/hf/dryrun2-1234-10e2f017 --tokenizer ./inputs/tokenizer.json --bos <|begin_of_text|> --eos <|endoftext|> --verify 16 --spec ./inputs/dryrun2-1234/manifest.json --drop-router-bias --drop-head-bias --target granite_moe_shared
 WARNING: routing differs from the checkpoint: blocks.7.moe.router_bias has max |router_bias| 0.331 (bias_gamma 0.001), which GraniteMoeShared cannot represent. Read A1 and A3 with that in mind.
 WARNING: the export has no unigram output bias: logits differ from the checkpoint by head.unigram (see verify.head_bias_effect)

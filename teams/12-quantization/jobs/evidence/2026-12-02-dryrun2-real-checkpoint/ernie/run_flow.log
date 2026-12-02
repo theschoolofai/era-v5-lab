@@ -1,5 +1,5 @@
 $ ./work/.venv-convert/bin/python <repo>/teams/12-quantization/scripts/quantize_eval.py --checkpoint ./inputs/dryrun2-1234/model.safetensors --tokenizer ./inputs/tokenizer.json --eval teams/12-quantization/prompts/eval_own_20.json --formats bf16,Q8_0,Q6_K,Q5_K_M,Q4_K_M --work ./work --runs-csv ./out/dryrun2-g12-ernie/runs.csv --scores-out ./out/dryrun2-g12-ernie/scores.json --llama-bin ./work/llama.cpp-b11669/build/bin --spec ./inputs/dryrun2-1234/manifest.json --verify 16 --target ernie4_5_moe --drop-head-bias
-[11:47:26] llama.cpp b11669 (620d222) | Apple M3 Max 64GB, macOS 26.7.3, Metal
+[11:47:26] llama.cpp b11669 (620d222) | one 64 GB laptop
 [11:47:26] $ ./work/.venv-convert/bin/python <repo>/teams/12-quantization/scripts/export_hf.py --checkpoint ./inputs/dryrun2-1234/model.safetensors --out ./work/hf/dryrun2-1234-10e2f017-ernie --tokenizer ./inputs/tokenizer.json --bos <|begin_of_text|> --eos <|endoftext|> --verify 16 --spec ./inputs/dryrun2-1234/manifest.json --drop-head-bias --target ernie4_5_moe
 WARNING: the export has no unigram output bias: logits differ from the checkpoint by head.unigram (see verify.head_bias_effect)
 A1: max logit difference 5.34e-05 (limit 0.001), same top-1 on 1024/1024 positions: PASS
