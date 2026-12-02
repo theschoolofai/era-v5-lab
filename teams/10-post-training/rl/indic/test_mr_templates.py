@@ -86,6 +86,15 @@ def test_verbs_agree_with_the_noun_in_the_two_passage_templates():
     for it in items("mr_f5_passage_neg_order", 300):
         assert not re.search(r"(चित्रकला|रांगोळी|नाटिका)( पूर्ण)? केले", it["prompt"]), it["prompt"]
         assert not re.search(r"(निबंधलेखन|गायन|वक्तृत्व|नृत्य|वाचन)( पूर्ण)? केली", it["prompt"]), it["prompt"]
+        assert not re.search(r"\S ने ", it["prompt"]), it["prompt"]
+        assert "खेळ केले" not in it["prompt"], it["prompt"]
+
+
+def test_shambhar_and_half_uses_locative_phrasing():
+    for it in items("mr_f2_shambhar_and_half", 200):
+        question = it["prompt"].splitlines()[0]
+        assert " मध्ये " not in question, question
+        assert re.search(r"(शेमध्ये|हजारांत|लाखांत)", question), question
 
 
 def test_the_suffix_is_joined_to_the_name_in_the_ranking_template():
