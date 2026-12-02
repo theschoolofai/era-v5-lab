@@ -181,6 +181,16 @@ kept unchanged, zero second-pass changes. The same documents were drawn (all 16
 attribution sidecar hashes match), but the converted manifest and Parquet part hashes
 differ from the original run for a cause not yet investigated.
 
+Seven of the ten OPC web-code, notebook and issues packs now also have seeded Parquet
+samples (`opc_notebook_issues_sampling` in [validation.json](validation.json)): seed 974,
+3 assets x 2 row groups x 4 rows, 24 rows each, 168 in total, 103,187,032 bytes read
+under the 12 MiB per asset / 32 MiB per pack caps. All 168 rows were kept unchanged
+by this candidate with zero second-pass changes; each pack has unique `doc_id`s. The Kaggle notebook pack
+reproduces the committed broader pilot's byte count and asset selection. The three
+`jupyter-scripts-dedup-filtered` Julia, Python and R packs are not sampled: they are
+split per record by `lang`, which `stratified_sampling.py` does not support, and a
+random sample would hold almost no Julia or R rows. They need a sampling design decision.
+
 Open items:
 
 - logins passed as keyword arguments, and argv lists with nested quotes;

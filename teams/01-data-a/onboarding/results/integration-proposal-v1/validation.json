@@ -6474,6 +6474,194 @@
     "web_code_packs": 1,
     "whole_inventory_dispatch_gate": "FAIL"
   },
+  "opc_notebook_issues_sampling": {
+    "actions": {
+      "keep": 168
+    },
+    "approval_status": "PENDING",
+    "candidate_sha256": "e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50",
+    "candidate_sha256_note": "Same candidate as notebook_issue_web_code_experiments and markup_replay_refresh.",
+    "changed_rows": 0,
+    "converted_output": "Each pack has three Parquet parts with unique doc_id, pack_id equal to the pack, text, and the converter-added lang_label. Parquet and text stay in ignored local output.",
+    "diagnostic_second_pass_changes": 0,
+    "gold_harm_status": "NOT_ESTABLISHED",
+    "input_rows": 168,
+    "method": "Scoped catalog built from the pinned-revision discovery files with source_catalog.build_catalog and authorized_sources.configure_pack for the three gated packs (content column; the sampler checks the real schema), asset_paths listed from discovery. Then stratified_sampling.py per pack. The catalog builder was a local one-off and is not in the repository. Authenticated read access to gated bigcode datasets was used; no terms were accepted by a tool.",
+    "not_sampled": {
+      "packs": [
+        "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-julia",
+        "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-python",
+        "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-r"
+      ],
+      "reason": "One source asset is routed per record by its lang label, and stratified_sampling.py refuses record-routed packs. A random sample would hold almost no Julia or R rows (60 and 46 of 47,939 in the group scan); lang-filtered sampling needs a design decision."
+    },
+    "note": "Bounded seeded strata. All rows kept unchanged shows the candidate does not alter these rows; it is not evidence of privacy coverage, and the four issues packs overlap (a dedup decision, kept separate).",
+    "packs": {
+      "b2-issues-kaggle-notebooks-issues": {
+        "actions": {
+          "keep": 24
+        },
+        "changed_rows": 0,
+        "converted_columns": [
+          "doc_id",
+          "lang_label",
+          "pack_id",
+          "text"
+        ],
+        "diagnostic_second_pass_changes": 0,
+        "input_rows": 24,
+        "remote_bytes_read": 8700935,
+        "selected_assets": [
+          "issues/train-00013-of-00062.parquet",
+          "issues/train-00039-of-00062.parquet",
+          "issues/train-00057-of-00062.parquet"
+        ],
+        "unique_doc_ids": 24
+      },
+      "b2-opc-fineweb-code-corpus": {
+        "actions": {
+          "keep": 24
+        },
+        "changed_rows": 0,
+        "converted_columns": [
+          "doc_id",
+          "lang_label",
+          "pack_id",
+          "text"
+        ],
+        "diagnostic_second_pass_changes": 0,
+        "input_rows": 24,
+        "remote_bytes_read": 10638141,
+        "selected_assets": [
+          "data/train-00053-of-00510.parquet",
+          "data/train-00309-of-00510.parquet",
+          "data/train-00500-of-00510.parquet"
+        ],
+        "unique_doc_ids": 24
+      },
+      "b2-starcoder2data-extras-issues-kaggle-issues": {
+        "actions": {
+          "keep": 24
+        },
+        "changed_rows": 0,
+        "converted_columns": [
+          "doc_id",
+          "lang_label",
+          "pack_id",
+          "text"
+        ],
+        "diagnostic_second_pass_changes": 0,
+        "input_rows": 24,
+        "remote_bytes_read": 14224669,
+        "selected_assets": [
+          "issues/train-00003-of-00016.parquet",
+          "issues/train-00008-of-00016.parquet",
+          "issues/train-00010-of-00016.parquet"
+        ],
+        "unique_doc_ids": 24
+      },
+      "b2-starcoder2data-extras-issues-kaggle-kaggle": {
+        "actions": {
+          "keep": 24
+        },
+        "changed_rows": 0,
+        "converted_columns": [
+          "doc_id",
+          "lang_label",
+          "pack_id",
+          "text"
+        ],
+        "diagnostic_second_pass_changes": 0,
+        "input_rows": 24,
+        "remote_bytes_read": 23972428,
+        "selected_assets": [
+          "kaggle/train-00000-of-00003.parquet",
+          "kaggle/train-00001-of-00003.parquet",
+          "kaggle/train-00002-of-00003.parquet"
+        ],
+        "unique_doc_ids": 24
+      },
+      "b2-starcoderdata-github-issues": {
+        "actions": {
+          "keep": 24
+        },
+        "changed_rows": 0,
+        "converted_columns": [
+          "doc_id",
+          "lang_label",
+          "pack_id",
+          "text"
+        ],
+        "diagnostic_second_pass_changes": 0,
+        "input_rows": 24,
+        "remote_bytes_read": 9227885,
+        "selected_assets": [
+          "github-issues-filtered-structured/train-00014-of-00059.parquet",
+          "github-issues-filtered-structured/train-00021-of-00059.parquet",
+          "github-issues-filtered-structured/train-00045-of-00059.parquet"
+        ],
+        "unique_doc_ids": 24
+      },
+      "b2-starcoderdata-jupyter-jupyter-structured-clean-dedup": {
+        "actions": {
+          "keep": 24
+        },
+        "changed_rows": 0,
+        "converted_columns": [
+          "doc_id",
+          "lang_label",
+          "pack_id",
+          "text"
+        ],
+        "diagnostic_second_pass_changes": 0,
+        "input_rows": 24,
+        "remote_bytes_read": 27161333,
+        "selected_assets": [
+          "jupyter-structured-clean-dedup/train-00001-of-00006.parquet",
+          "jupyter-structured-clean-dedup/train-00002-of-00006.parquet",
+          "jupyter-structured-clean-dedup/train-00005-of-00006.parquet"
+        ],
+        "unique_doc_ids": 24
+      },
+      "b2-the-stack-github-issues": {
+        "actions": {
+          "keep": 24
+        },
+        "changed_rows": 0,
+        "converted_columns": [
+          "doc_id",
+          "lang_label",
+          "pack_id",
+          "text"
+        ],
+        "diagnostic_second_pass_changes": 0,
+        "input_rows": 24,
+        "remote_bytes_read": 9261641,
+        "selected_assets": [
+          "data/train-00002-of-00127.parquet",
+          "data/train-00048-of-00127.parquet",
+          "data/train-00100-of-00127.parquet"
+        ],
+        "unique_doc_ids": 24
+      }
+    },
+    "read_on": "2026-12-02",
+    "remote_bytes_read": 103187032,
+    "reproducibility": "The Kaggle notebook pack read 23972428 bytes, equal to the committed broader-local-v1 pilot and selected the same three assets.",
+    "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+    "sampling_design": {
+      "assets": 3,
+      "groups_per_asset": 2,
+      "no_prefix_fallback": true,
+      "per_asset_mib": 12,
+      "per_pack_mib": 32,
+      "policy": "stratified-parquet-v1",
+      "rows_per_group": 4,
+      "seed": 974
+    },
+    "scope": "Seven of the ten OPC web-code, notebook and GitHub-issues packs: b2-opc-fineweb-code-corpus, b2-starcoderdata-github-issues, b2-starcoderdata-jupyter-jupyter-structured-clean-dedup, b2-starcoder2data-extras-issues-kaggle-issues, b2-starcoder2data-extras-issues-kaggle-kaggle, b2-issues-kaggle-notebooks-issues, b2-the-stack-github-issues.",
+    "training_admission": "BLOCKED"
+  },
   "review_refresh": {
     "agreements": 56,
     "agreements_by_disposition": {
