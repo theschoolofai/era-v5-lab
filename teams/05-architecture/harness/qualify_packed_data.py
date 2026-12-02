@@ -27,6 +27,6 @@ def main():
  position=other.state_dict()['position'];other.add_skip(2)
  assert position in other.state_dict()['skip'] and position+1 in other.state_dict()['skip']
  other.next('cpu');assert other.state_dict()['position']==position+3
- report=dict(status='PASS',scope='Real G6 loader on exported frozen pool, packed fields and checkpoint-adapter state/history roundtrip; not model/GPU/SIGKILL qualification',budget=budget,manifest=initial['manifest'],config_sha256=initial['config_sha256'],dtype='fp32 required for upcoming T4 model runs',fp16_fallback=False)
+ report=dict(status='PASS',scope='Real G6 loader on exported frozen pool, packed fields and checkpoint-adapter state/history roundtrip; not model/GPU/SIGKILL qualification',budget=budget,manifest=initial['manifest'],config_sha256=initial['config_sha256'],dtype='fp32 required for upcoming free GPU model runs',fp16_fallback=False)
  a.out.parent.mkdir(parents=True,exist_ok=True);a.out.write_text(json.dumps(report,indent=2),encoding='utf8');print(str(a.out))
 if __name__=='__main__':main()
