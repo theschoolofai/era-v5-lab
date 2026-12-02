@@ -3,8 +3,8 @@ import argparse,hashlib,json,subprocess
 from pathlib import Path
 
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
-def original_manifest_bytes(path,expected):
- raw=path.read_bytes()
+def original_manifest_bytes(path,expected,raw=None):
+ if raw is None:raw=path.read_bytes()
  if hashlib.sha256(raw).hexdigest()==expected:return raw
  base=Path(__file__).resolve().parent
  index=json.loads((base/'ARCHIVE_INDEX.json').read_text(encoding='utf8'))['display_redactions']
@@ -30,12 +30,20 @@ def original_manifest_bytes(path,expected):
  return source
 
 def audit(root):
+ root=Path(root)
+ group=json.loads((root/'records.json').read_text(encoding='utf8'))
+ assert len(group['records'])==8
+ def raw_record(path):
+  key='evidence/lr-reset-v1/'+path.relative_to(root).as_posix()
+  entry=group['records'][key];raw=entry['text'].encode('utf8')
+  assert hashlib.sha256(raw).hexdigest()==entry['sha256'],'Collected record hash mismatch'
+  return raw
  result=[]
  for seed in (1234,1235):
   pair=[]
   for arm in ('moe','moe_no_rewarm'):
-   d=root/f'{arm}-s{seed}';r=json.loads((d/'completed.json').read_text(encoding='utf8'));m=d/'manifest.json';metrics=d/'metrics.jsonl'
-   original=original_manifest_bytes(m,r['files']['manifest']['sha256'])
+   d=root/f'{arm}-s{seed}';r=json.loads(raw_record(d/'completed.json'));m=d/'manifest.json';metrics=d/'metrics.jsonl'
+   original=original_manifest_bytes(m,r['files']['manifest']['sha256'],raw_record(m))
    assert digest(metrics)==r['files']['metrics']['sha256'],'Metrics hash mismatch'
    cfg=json.loads(original.decode('utf8'))['config'];rows=[json.loads(x) for x in metrics.read_text(encoding='utf8').splitlines() if x.strip()]
    targets=sum(x.get('train/scored_tokens',0) for x in rows);assert targets==r['loss_targets']

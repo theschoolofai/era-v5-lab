@@ -97,7 +97,7 @@ records source and output hashes. Plotting requires Matplotlib and NumPy only.
 No training is performed.
 
 - [Full screening audit and all 24 stage/seed results](evidence/kaggle-screen-v1/results/REPORT.md)
-- [Trained-state recovery results and limitations](TRAINED_RECOVERY_RESULTS.md)
+- [Trained-state recovery results and limitations](RECOVERY_EVIDENCE.md#trained-recovery-results)
 - [Checkpoint/GPU qualification](https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/GPU_RUNTIME_QUALIFICATION.md)
 - [Remaining follow-up, budget and recovery obligations](https://github.com/udisinghania/era-v5-lab/blob/c8b210715620fc143a6cd83f4ad6354bc991788d/teams/05-architecture/lab5/growth/FOLLOWUP_AND_RECOVERY.md)
 
@@ -191,7 +191,7 @@ No consistent two-seed winner; zero warm-up has the lowest descriptive mean. Ret
 
 ## Recovery and integration are separate evidence
 
-[Trained-stage recovery](TRAINED_RECOVERY_RESULTS.md) and [tiny synthetic GPU recovery](CURRENT_RUNTIME_GPU_RESULTS.md) test restoration mechanics, not growth quality. The latter records 132 reported checks/eight SIGKILL receipts and sampled GPU utilization. Direct idle for Runs 1-3 remains unmeasured.
+[Trained-stage recovery](RECOVERY_EVIDENCE.md#trained-recovery-results) and [tiny synthetic GPU recovery](RECOVERY_EVIDENCE.md#current-runtime-gpu-results) test restoration mechanics, not growth quality. The latter records 132 reported checks/eight SIGKILL receipts and sampled GPU utilization. Direct idle for Runs 1-3 remains unmeasured.
 
 Implementation is separate in [#1137](https://github.com/theschoolofai/era-v5-lab/pull/1137): all five follow-ups are integrated and CPU validation records 640 passes, 16 skips and 125 passing subtests, plus 41 G10 tests. These later checks do not retroactively change the experimental source revisions.
 

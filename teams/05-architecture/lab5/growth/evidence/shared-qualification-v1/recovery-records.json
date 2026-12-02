@@ -1,0 +1,55 @@
+{
+  "schema": "g5-evidence-record-collection/1",
+  "source_commit": "750f77833197582e2bb4e1c735eaa04d7ede1cdb",
+  "scope": "Exact committed UTF-8 artifact bytes collected by original logical path; no measurement fields or receipts changed.",
+  "records": {
+    "evidence/shared-qualification-v1/qualification/1234/depth-terminal-fixed/kill-resume-proof.json": {
+      "sha256": "74e8b2c514361b39cb163ffdef101dd047a79c41c68ab1196bbf4f94033f90b8",
+      "text": "{\n  \"checks\": {\n    \"model\": true,\n    \"optimizer\": true,\n    \"stream\": true,\n    \"torch_rng\": true,\n    \"cuda_rng\": true,\n    \"python_rng\": true,\n    \"trace\": true,\n    \"ntp_trace\": true,\n    \"step\": true,\n    \"route_window\": true,\n    \"growth_native\": true,\n    \"numpy_rng\": true,\n    \"routing\": true\n  },\n  \"kill\": {\n    \"checkpoint_step\": 2,\n    \"inflight_step\": 3,\n    \"phase\": \"after-first-microbatch-backward\"\n  }\n}"
+    },
+    "evidence/shared-qualification-v1/qualification/1234/depth-terminal-informed/kill-resume-proof.json": {
+      "sha256": "74e8b2c514361b39cb163ffdef101dd047a79c41c68ab1196bbf4f94033f90b8",
+      "text": "{\n  \"checks\": {\n    \"model\": true,\n    \"optimizer\": true,\n    \"stream\": true,\n    \"torch_rng\": true,\n    \"cuda_rng\": true,\n    \"python_rng\": true,\n    \"trace\": true,\n    \"ntp_trace\": true,\n    \"step\": true,\n    \"route_window\": true,\n    \"growth_native\": true,\n    \"numpy_rng\": true,\n    \"routing\": true\n  },\n  \"kill\": {\n    \"checkpoint_step\": 2,\n    \"inflight_step\": 3,\n    \"phase\": \"after-first-microbatch-backward\"\n  }\n}"
+    },
+    "evidence/shared-qualification-v1/qualification/1234/experts-fixed/kill-resume-proof.json": {
+      "sha256": "74e8b2c514361b39cb163ffdef101dd047a79c41c68ab1196bbf4f94033f90b8",
+      "text": "{\n  \"checks\": {\n    \"model\": true,\n    \"optimizer\": true,\n    \"stream\": true,\n    \"torch_rng\": true,\n    \"cuda_rng\": true,\n    \"python_rng\": true,\n    \"trace\": true,\n    \"ntp_trace\": true,\n    \"step\": true,\n    \"route_window\": true,\n    \"growth_native\": true,\n    \"numpy_rng\": true,\n    \"routing\": true\n  },\n  \"kill\": {\n    \"checkpoint_step\": 2,\n    \"inflight_step\": 3,\n    \"phase\": \"after-first-microbatch-backward\"\n  }\n}"
+    },
+    "evidence/shared-qualification-v1/qualification/1234/experts-informed/kill-resume-proof.json": {
+      "sha256": "74e8b2c514361b39cb163ffdef101dd047a79c41c68ab1196bbf4f94033f90b8",
+      "text": "{\n  \"checks\": {\n    \"model\": true,\n    \"optimizer\": true,\n    \"stream\": true,\n    \"torch_rng\": true,\n    \"cuda_rng\": true,\n    \"python_rng\": true,\n    \"trace\": true,\n    \"ntp_trace\": true,\n    \"step\": true,\n    \"route_window\": true,\n    \"growth_native\": true,\n    \"numpy_rng\": true,\n    \"routing\": true\n  },\n  \"kill\": {\n    \"checkpoint_step\": 2,\n    \"inflight_step\": 3,\n    \"phase\": \"after-first-microbatch-backward\"\n  }\n}"
+    },
+    "evidence/shared-qualification-v1/qualification/1234/upcycle-fixed/kill-resume-proof.json": {
+      "sha256": "74e8b2c514361b39cb163ffdef101dd047a79c41c68ab1196bbf4f94033f90b8",
+      "text": "{\n  \"checks\": {\n    \"model\": true,\n    \"optimizer\": true,\n    \"stream\": true,\n    \"torch_rng\": true,\n    \"cuda_rng\": true,\n    \"python_rng\": true,\n    \"trace\": true,\n    \"ntp_trace\": true,\n    \"step\": true,\n    \"route_window\": true,\n    \"growth_native\": true,\n    \"numpy_rng\": true,\n    \"routing\": true\n  },\n  \"kill\": {\n    \"checkpoint_step\": 2,\n    \"inflight_step\": 3,\n    \"phase\": \"after-first-microbatch-backward\"\n  }\n}"
+    },
+    "evidence/shared-qualification-v1/qualification/1234/upcycle-informed/kill-resume-proof.json": {
+      "sha256": "74e8b2c514361b39cb163ffdef101dd047a79c41c68ab1196bbf4f94033f90b8",
+      "text": "{\n  \"checks\": {\n    \"model\": true,\n    \"optimizer\": true,\n    \"stream\": true,\n    \"torch_rng\": true,\n    \"cuda_rng\": true,\n    \"python_rng\": true,\n    \"trace\": true,\n    \"ntp_trace\": true,\n    \"step\": true,\n    \"route_window\": true,\n    \"growth_native\": true,\n    \"numpy_rng\": true,\n    \"routing\": true\n  },\n  \"kill\": {\n    \"checkpoint_step\": 2,\n    \"inflight_step\": 3,\n    \"phase\": \"after-first-microbatch-backward\"\n  }\n}"
+    },
+    "evidence/shared-qualification-v1/qualification/1235/depth-terminal-fixed/kill-resume-proof.json": {
+      "sha256": "74e8b2c514361b39cb163ffdef101dd047a79c41c68ab1196bbf4f94033f90b8",
+      "text": "{\n  \"checks\": {\n    \"model\": true,\n    \"optimizer\": true,\n    \"stream\": true,\n    \"torch_rng\": true,\n    \"cuda_rng\": true,\n    \"python_rng\": true,\n    \"trace\": true,\n    \"ntp_trace\": true,\n    \"step\": true,\n    \"route_window\": true,\n    \"growth_native\": true,\n    \"numpy_rng\": true,\n    \"routing\": true\n  },\n  \"kill\": {\n    \"checkpoint_step\": 2,\n    \"inflight_step\": 3,\n    \"phase\": \"after-first-microbatch-backward\"\n  }\n}"
+    },
+    "evidence/shared-qualification-v1/qualification/1235/depth-terminal-informed/kill-resume-proof.json": {
+      "sha256": "74e8b2c514361b39cb163ffdef101dd047a79c41c68ab1196bbf4f94033f90b8",
+      "text": "{\n  \"checks\": {\n    \"model\": true,\n    \"optimizer\": true,\n    \"stream\": true,\n    \"torch_rng\": true,\n    \"cuda_rng\": true,\n    \"python_rng\": true,\n    \"trace\": true,\n    \"ntp_trace\": true,\n    \"step\": true,\n    \"route_window\": true,\n    \"growth_native\": true,\n    \"numpy_rng\": true,\n    \"routing\": true\n  },\n  \"kill\": {\n    \"checkpoint_step\": 2,\n    \"inflight_step\": 3,\n    \"phase\": \"after-first-microbatch-backward\"\n  }\n}"
+    },
+    "evidence/shared-qualification-v1/qualification/1235/experts-fixed/kill-resume-proof.json": {
+      "sha256": "74e8b2c514361b39cb163ffdef101dd047a79c41c68ab1196bbf4f94033f90b8",
+      "text": "{\n  \"checks\": {\n    \"model\": true,\n    \"optimizer\": true,\n    \"stream\": true,\n    \"torch_rng\": true,\n    \"cuda_rng\": true,\n    \"python_rng\": true,\n    \"trace\": true,\n    \"ntp_trace\": true,\n    \"step\": true,\n    \"route_window\": true,\n    \"growth_native\": true,\n    \"numpy_rng\": true,\n    \"routing\": true\n  },\n  \"kill\": {\n    \"checkpoint_step\": 2,\n    \"inflight_step\": 3,\n    \"phase\": \"after-first-microbatch-backward\"\n  }\n}"
+    },
+    "evidence/shared-qualification-v1/qualification/1235/experts-informed/kill-resume-proof.json": {
+      "sha256": "74e8b2c514361b39cb163ffdef101dd047a79c41c68ab1196bbf4f94033f90b8",
+      "text": "{\n  \"checks\": {\n    \"model\": true,\n    \"optimizer\": true,\n    \"stream\": true,\n    \"torch_rng\": true,\n    \"cuda_rng\": true,\n    \"python_rng\": true,\n    \"trace\": true,\n    \"ntp_trace\": true,\n    \"step\": true,\n    \"route_window\": true,\n    \"growth_native\": true,\n    \"numpy_rng\": true,\n    \"routing\": true\n  },\n  \"kill\": {\n    \"checkpoint_step\": 2,\n    \"inflight_step\": 3,\n    \"phase\": \"after-first-microbatch-backward\"\n  }\n}"
+    },
+    "evidence/shared-qualification-v1/qualification/1235/upcycle-fixed/kill-resume-proof.json": {
+      "sha256": "74e8b2c514361b39cb163ffdef101dd047a79c41c68ab1196bbf4f94033f90b8",
+      "text": "{\n  \"checks\": {\n    \"model\": true,\n    \"optimizer\": true,\n    \"stream\": true,\n    \"torch_rng\": true,\n    \"cuda_rng\": true,\n    \"python_rng\": true,\n    \"trace\": true,\n    \"ntp_trace\": true,\n    \"step\": true,\n    \"route_window\": true,\n    \"growth_native\": true,\n    \"numpy_rng\": true,\n    \"routing\": true\n  },\n  \"kill\": {\n    \"checkpoint_step\": 2,\n    \"inflight_step\": 3,\n    \"phase\": \"after-first-microbatch-backward\"\n  }\n}"
+    },
+    "evidence/shared-qualification-v1/qualification/1235/upcycle-informed/kill-resume-proof.json": {
+      "sha256": "74e8b2c514361b39cb163ffdef101dd047a79c41c68ab1196bbf4f94033f90b8",
+      "text": "{\n  \"checks\": {\n    \"model\": true,\n    \"optimizer\": true,\n    \"stream\": true,\n    \"torch_rng\": true,\n    \"cuda_rng\": true,\n    \"python_rng\": true,\n    \"trace\": true,\n    \"ntp_trace\": true,\n    \"step\": true,\n    \"route_window\": true,\n    \"growth_native\": true,\n    \"numpy_rng\": true,\n    \"routing\": true\n  },\n  \"kill\": {\n    \"checkpoint_step\": 2,\n    \"inflight_step\": 3,\n    \"phase\": \"after-first-microbatch-backward\"\n  }\n}"
+    }
+  }
+}

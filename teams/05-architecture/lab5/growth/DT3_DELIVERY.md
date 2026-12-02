@@ -1,6 +1,6 @@
 # DT3: growth strategy, measured evidence and proposed target paths
 
-**Evidence-only PR after TSAI’s split request.** Trainer edits, growth operators and their tests are separated into `g5-lab5-growth-implementation`. Implementation descriptions and test results below refer to recorded revisions, not code landing in this PR. See [reproduction scope and frozen source](REPRODUCTION_SCOPE.md).
+**Evidence-only PR after TSAI’s split request.** Trainer edits, growth operators and their tests are separated into `g5-lab5-growth-implementation`. Implementation descriptions and test results below refer to recorded revisions, not code landing in this PR. See [reproduction scope and frozen source](REVIEW_AND_REPRODUCTION.md#reproduction-scope).
 
 Status: 1 December 2026. Owner: @udisinghania. Scope: Design Task 3 and the agreed LR reset/re-warm slice of #893.
 
@@ -104,14 +104,14 @@ Ordinary resume restores model/optimizer, LR/stage progress, stream/manifest/ski
 
 | Stage | Existing evidence | Exact boundary |
 |---|---|---|
-| Dense | `evidence/trained-state-recovery/results/{1234,1235}/dense-sSEED/comparison.json` | Earlier trained-source six-update engineering continuation with actual SIGKILL; legacy data/code identity, not Run 2 endpoint replay |
-| Upcycle | `evidence/shared-qualification-v1/qualification/SEED/upcycle-{fixed,informed}/kill-resume-proof.json` | A/B, both seeds, corrected short GPU qualification |
+| Dense | `evidence/trained-state-recovery/recovery-records.json`: dense comparison keys | Earlier trained-source six-update engineering continuation with actual SIGKILL; legacy data/code identity, not Run 2 endpoint replay |
+| Upcycle | `evidence/shared-qualification-v1/recovery-records.json`: upcycle keys | A/B, both seeds, corrected short GPU qualification |
 | Depth | Same qualification directory, `depth-terminal-{fixed,informed}` | Terminal A/B, both seeds; no dedicated interior-map interruption proof |
 | Expert growth | Same qualification directory, `experts-{fixed,informed}` | C/D family-constrained paths, both seeds; not an independent proof for final A/B |
 
 The corrected transition tests stop at update 2, interrupt update 3 after the first microbatch backward, resume, and compare against uninterrupted execution. Recorded checks include model, optimizer, loader, RNG, traces, routing and window state. Twelve transition receipts plus two earlier dense records cover the principal stage mechanisms. Their source/execution context must remain attached; all-pass booleans are not independently replayable tensor payloads.
 
-Run 2 itself adds twenty verified saved artifacts, not twenty new kill tests. Eight final native checkpoints preserve resume fields; twelve intermediates were compacted to model-only files after their children completed. The later tiny native GPU qualification is separately recorded in CURRENT_RUNTIME_GPU_RESULTS.md. It does not certify the final main-integration revision, real-shard/DCP recovery or every arm/map.
+Run 2 itself adds twenty verified saved artifacts, not twenty new kill tests. Eight final native checkpoints preserve resume fields; twelve intermediates were compacted to model-only files after their children completed. The later tiny native GPU qualification is separately recorded in [recovery evidence](RECOVERY_EVIDENCE.md#current-runtime-gpu-results). It does not certify the final main-integration revision, real-shard/DCP recovery or every arm/map.
 
 ## 5. Our proposed shared-expert paths to both target scales
 
@@ -220,6 +220,6 @@ No new broad training is required to reconcile these artifacts. Closing the unco
 
 ## Current implementation and evidence scope
 
-[#1137](https://github.com/theschoolofai/era-v5-lab/pull/1137) is ready for review with all five follow-ups (#1114/#1116/#1117/#1118/#1119) integrated in `3fc18adf`. CPU validation records 640 passes, 16 skips and 125 subtests, plus 41 G10 passes. Gate automation is merged; there is no remaining dependency wait for those PRs. These later checks do not change the source/runtime of the measured experiments.
+[#1137](https://github.com/theschoolofai/era-v5-lab/pull/1137) is merged. The historical pre-merge check at `3fc18adf` included all five follow-ups (#1114/#1116/#1117/#1118/#1119) integrated in `3fc18adf`. That historical CPU validation recorded 640 passes, 16 skips and 125 subtests, plus 41 G10 passes. Gate automation is merged; there is no remaining dependency wait for those PRs. These later checks do not change the source/runtime of the measured experiments.
 
-[Tiny synthetic GPU recovery](CURRENT_RUNTIME_GPU_RESULTS.md) is complete on its recorded revision. [The review checklist](REVIEW_READINESS.md) separates supplied deliverables from genuine validation limits. [The archive index](ARCHIVE_INDEX.md) preserves historical diagnostics and optional vector exports. No earlier approach comment is treated as implementation acceptance.
+[Tiny synthetic GPU recovery](RECOVERY_EVIDENCE.md#current-runtime-gpu-results) is complete on its recorded revision. [The review checklist](REVIEW_AND_REPRODUCTION.md#review-readiness) separates supplied deliverables from genuine validation limits. [The archive index](ARCHIVE_INDEX.md) preserves historical diagnostics and optional vector exports. No earlier approach comment is treated as implementation acceptance.

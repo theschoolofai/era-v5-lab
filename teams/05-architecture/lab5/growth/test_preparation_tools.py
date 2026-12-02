@@ -62,3 +62,14 @@ def test_review_audit_rejects_changed_completion_exposure():
  rows=json.loads((ROOT/'evidence/kaggle-screen-v1/results/audit.json').read_text())['rows']
  collection['receipts'][0]['record']['loss_targets']+=1
  with pytest.raises(AssertionError):module.validate_completion_records(collection,index,rows)
+
+
+def test_review_audit_rejects_corrupt_collected_record():
+ from unittest.mock import patch
+ import pytest
+ spec=importlib.util.spec_from_file_location('review_collection_audit',ROOT/'audit_review_evidence.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+ target=ROOT/'evidence/shared-qualification-v1/recovery-records.json'
+ data=json.loads(target.read_text(encoding='utf8'));first=next(iter(data['records'].values()));first['text']+=' '
+ original=Path.read_text
+ with patch.object(Path,'read_text',lambda path,*a,**k:json.dumps(data) if path==target else original(path,*a,**k)):
+  with pytest.raises(AssertionError):module.audit(ROOT)

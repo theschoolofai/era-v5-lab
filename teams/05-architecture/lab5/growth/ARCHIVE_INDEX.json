@@ -480,5 +480,80 @@
         "review_sha256": "e548a53836cae0e5116382ffc01d5cc146bd28b1281e9e5b5439fb7a1aea14ae"
       }
     ]
+  },
+  "consolidation": {
+    "source_commit": "750f77833197582e2bb4e1c735eaa04d7ede1cdb",
+    "scope": "No record content dropped. Each original path is a logical key in its collection; SHA256 covers the exact original committed text.",
+    "collections": {
+      "evidence/shared-qualification-v1/recovery-records.json": {
+        "count": 12,
+        "paths": [
+          "evidence/shared-qualification-v1/qualification/1234/depth-terminal-fixed/kill-resume-proof.json",
+          "evidence/shared-qualification-v1/qualification/1234/depth-terminal-informed/kill-resume-proof.json",
+          "evidence/shared-qualification-v1/qualification/1234/experts-fixed/kill-resume-proof.json",
+          "evidence/shared-qualification-v1/qualification/1234/experts-informed/kill-resume-proof.json",
+          "evidence/shared-qualification-v1/qualification/1234/upcycle-fixed/kill-resume-proof.json",
+          "evidence/shared-qualification-v1/qualification/1234/upcycle-informed/kill-resume-proof.json",
+          "evidence/shared-qualification-v1/qualification/1235/depth-terminal-fixed/kill-resume-proof.json",
+          "evidence/shared-qualification-v1/qualification/1235/depth-terminal-informed/kill-resume-proof.json",
+          "evidence/shared-qualification-v1/qualification/1235/experts-fixed/kill-resume-proof.json",
+          "evidence/shared-qualification-v1/qualification/1235/experts-informed/kill-resume-proof.json",
+          "evidence/shared-qualification-v1/qualification/1235/upcycle-fixed/kill-resume-proof.json",
+          "evidence/shared-qualification-v1/qualification/1235/upcycle-informed/kill-resume-proof.json"
+        ]
+      },
+      "evidence/trained-state-recovery/recovery-records.json": {
+        "count": 16,
+        "paths": [
+          "evidence/trained-state-recovery/results/1234/dense-s1234/attempts/4c498b18/interrupted/kill-proof.json",
+          "evidence/trained-state-recovery/results/1234/dense-s1234/comparison.json",
+          "evidence/trained-state-recovery/results/1234/depth_terminal-s1234/attempts/4c0575f5/interrupted/kill-proof.json",
+          "evidence/trained-state-recovery/results/1234/depth_terminal-s1234/comparison.json",
+          "evidence/trained-state-recovery/results/1234/experts-s1234/attempts/c3fd479a/interrupted/kill-proof.json",
+          "evidence/trained-state-recovery/results/1234/experts-s1234/comparison.json",
+          "evidence/trained-state-recovery/results/1234/moe-s1234/attempts/38293095/interrupted/kill-proof.json",
+          "evidence/trained-state-recovery/results/1234/moe-s1234/comparison.json",
+          "evidence/trained-state-recovery/results/1235/dense-s1235/attempts/0dee6533/interrupted/kill-proof.json",
+          "evidence/trained-state-recovery/results/1235/dense-s1235/comparison.json",
+          "evidence/trained-state-recovery/results/1235/depth_terminal-s1235/attempts/81b2f6de/interrupted/kill-proof.json",
+          "evidence/trained-state-recovery/results/1235/depth_terminal-s1235/comparison.json",
+          "evidence/trained-state-recovery/results/1235/experts-s1235/attempts/6d7e5b3d/interrupted/kill-proof.json",
+          "evidence/trained-state-recovery/results/1235/experts-s1235/comparison.json",
+          "evidence/trained-state-recovery/results/1235/moe-s1235/attempts/953119f3/interrupted/kill-proof.json",
+          "evidence/trained-state-recovery/results/1235/moe-s1235/comparison.json"
+        ]
+      },
+      "evidence/lr-reset-v1/records.json": {
+        "count": 8,
+        "paths": [
+          "evidence/lr-reset-v1/moe-s1234/completed.json",
+          "evidence/lr-reset-v1/moe-s1234/manifest.json",
+          "evidence/lr-reset-v1/moe-s1235/completed.json",
+          "evidence/lr-reset-v1/moe-s1235/manifest.json",
+          "evidence/lr-reset-v1/moe_no_rewarm-s1234/completed.json",
+          "evidence/lr-reset-v1/moe_no_rewarm-s1234/manifest.json",
+          "evidence/lr-reset-v1/moe_no_rewarm-s1235/completed.json",
+          "evidence/lr-reset-v1/moe_no_rewarm-s1235/manifest.json"
+        ]
+      }
+    },
+    "merged_guides": {
+      "RECOVERY_EVIDENCE.md": [
+        "CURRENT_RUNTIME_GPU_RESULTS.md",
+        "CURRENT_RUNTIME_QUALIFICATION.md",
+        "TRAINED_RECOVERY_RESULTS.md"
+      ],
+      "REVIEW_AND_REPRODUCTION.md": [
+        "REVIEW_READINESS.md",
+        "NATIVE_INTEGRATION.md",
+        "OPEN_PR_DEPENDENCIES.md",
+        "REPRODUCTION_SCOPE.md"
+      ],
+      "kaggle/README.md": [
+        "kaggle/README.md",
+        "kaggle/TRAINED_RECOVERY.md",
+        "kaggle/ORIGINAL_EXPERIMENT_PREFLIGHT.md"
+      ]
+    }
   }
 }

@@ -11,9 +11,9 @@ Owner: @udisinghania. Design Task 3 and the LR reset/re-warm slice of #893.
 | What did we test, why, and what did we learn? | [Growth study and experiment map](GROWTH_STUDY.md) |
 | Where is each DT3 requirement covered? | [Recipe and requirement/evidence map](DT3_DELIVERY.md) |
 | What are the measured comparisons? | [Run 1/2 results](RESULTS.md) and [Run 3 LR results](RUN3_LR_RESULTS.md) |
-| What passed recovery checks? | [Trained recovery](TRAINED_RECOVERY_RESULTS.md) and [current-runtime GPU qualification](CURRENT_RUNTIME_GPU_RESULTS.md) |
+| What passed recovery checks? | [Trained recovery](RECOVERY_EVIDENCE.md#trained-recovery-results) and [current-runtime GPU qualification](RECOVERY_EVIDENCE.md#current-runtime-gpu-results) |
 | How do we propose placing every stage on eight GPUs? | [DT3 placement table](DT3_DELIVERY.md#6-eight-gpu-placement-at-every-target-stage) and [target arithmetic](target_planning/TARGET_GROWTH_PATHS.md) |
-| What can be reproduced and what remains untested? | [Review checklist](REVIEW_READINESS.md) and [frozen reproduction scope](REPRODUCTION_SCOPE.md) |
+| What can be reproduced and what remains untested? | [Review checklist](REVIEW_AND_REPRODUCTION.md#review-readiness) and [frozen reproduction scope](REVIEW_AND_REPRODUCTION.md#reproduction-scope) |
 | Where did older diagnostics and vector exports go? | [Immutable archive index](ARCHIVE_INDEX.md) |
 
 ## Findings and limits
@@ -46,6 +46,10 @@ python teams/05-architecture/lab5/growth/audit_lr_reset_evidence.py
 
 The default reviewer audit checks records only (`archived_payloads_verified: 0`): the completion records, trained/transition/GPU recovery records and recorded Run 2/3 audit verdicts. It does not rerun training, regenerate quality evidence or verify excluded checkpoint tensors. Add `--verify-archive-source` to check every archived file and receipt against the preserved Git source. Analysis/plotting tools retain their documented dependencies; source tables remain directly available.
 
-The recorded notebooks and their input/code hashes are unchanged. They use their frozen bundles, not arbitrary current main. See REPRODUCTION_SCOPE.md before replay. PNG figures remain embedded; vector exports and superseded diagnostics are linked at the immutable source instead of expanding the main review tree.
+The recorded notebooks and their input/code hashes are unchanged. They use their frozen bundles, not arbitrary current main. See [reproduction scope](REVIEW_AND_REPRODUCTION.md#reproduction-scope) before replay. PNG figures remain embedded; vector exports and superseded diagnostics are linked at the immutable source instead of expanding the main review tree.
 
-Reviewer copies contain display-only redactions. Recorded hashes refer to original run artifacts; see [redaction scope](REPRODUCTION_SCOPE.md#display-only-redactions) and [original/review hashes](ARCHIVE_INDEX.json).
+Reviewer copies contain display-only redactions. Recorded hashes refer to original run artifacts; see [redaction scope](REVIEW_AND_REPRODUCTION.md#reproduction-scope-display-only-redactions) and [original/review hashes](ARCHIVE_INDEX.json).
+
+## Compact evidence layout
+
+The 36 individual transition, trained-recovery and Run 1 LR manifest/receipt files are preserved verbatim in three indexed collections. Each entry retains its original logical path, exact committed text and SHA256. Numerical tables, figures, metrics and notebook paths are unchanged. [The archive index](ARCHIVE_INDEX.json) records every mapping. Guide sections are combined in [recovery evidence](RECOVERY_EVIDENCE.md), [review and reproduction](REVIEW_AND_REPRODUCTION.md) and [Kaggle reproduction](kaggle/README.md). The default audits check collected records; they do not rehash excluded checkpoint payloads.

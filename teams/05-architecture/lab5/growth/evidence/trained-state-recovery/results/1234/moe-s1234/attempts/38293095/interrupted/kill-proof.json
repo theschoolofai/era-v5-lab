@@ -1,6 +1,0 @@
-{
-  "committed_step": 2,
-  "phase": "after_backward_before_optimizer",
-  "returncode": -9,
-  "signal": "SIGKILL"
-}
