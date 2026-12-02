@@ -1,5 +1,5 @@
 #!/bin/bash
-# Design task 4 screen on a local Linux machine with NVIDIA GPUs: the same steps as kaggle_screen.sh (which the running
+# Design task 4 screen on a local Linux machine with CUDA GPUs: the same steps as kaggle_screen.sh (which the running
 # Kaggle sessions execute and must not change under them).
 #
 #   PREPARE_ONLY=1 OUT=~/ke2-out bash teams/04-ke2/src/arch49m/local_screen.sh          # inputs only

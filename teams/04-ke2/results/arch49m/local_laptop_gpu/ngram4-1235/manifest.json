@@ -648,7 +648,7 @@
     "adamw_parameters": 136097,
     "head_sgd": false
   },
-  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "gpu": "one laptop GPU",
   "status": "SMOKE_NOT_A_QUALITY_RESULT",
   "heldout_provenance": null,
   "g8_external_writer": false,

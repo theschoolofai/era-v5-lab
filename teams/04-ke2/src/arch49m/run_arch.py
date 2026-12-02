@@ -33,7 +33,8 @@ NO_TIME = 4   # exit code: the Kaggle session ends before this run could finish
 # SESSION_HOURS of the session is declined, so the queue drains and the notebook ends on its own with its outputs saved.
 SESSION_HOURS = float(os.environ.get("ARCH_SESSION_HOURS", "11.75"))
 END_MARGIN_MIN = 20   # minutes kept free at the session end for the run's last evaluation and the notebook's own end
-EXPECTED_HOURS = {"mtp": 3.6}   # T4: about 2.4 h of training plus held-out evaluations; mtp scores three heads per step
+# one cloud GPU: about 2.4 h of training plus held-out evaluations; mtp scores three heads per step
+EXPECTED_HOURS = {"mtp": 3.6}
 
 
 def expected_hours(arm: str) -> float:

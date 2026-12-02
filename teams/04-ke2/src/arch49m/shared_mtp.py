@@ -10,7 +10,7 @@ The trainer is not edited: ``model.mtp_head`` stays None (so the trainer keeps i
 ``make_patched_loss`` replaces ``train_week2.scored_ntp_loss`` for this arm. In eval mode (held-out evaluation, the
 checkpoint probe) the patched loss is the plain one. The trunk runs once per step; every head call shares one
 dropout mask (the fold head's shared_fold, or one dropped_correction for the gather head), and the head is scored in
-checkpointed pieces of positions so three vocabulary-wide heads fit a T4. ``loss_ntp`` in the trainer's metrics
+checkpointed pieces of positions so three vocabulary-wide heads fit a 16 GB GPU. ``loss_ntp`` in the trainer's metrics
 includes the MTP term for this arm; the MTP part alone is ``model.last_mtp_loss``. Held-out bits per byte, the
 screen's measure, is unaffected.
 """

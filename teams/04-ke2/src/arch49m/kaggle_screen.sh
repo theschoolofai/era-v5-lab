@@ -1,5 +1,5 @@
 #!/bin/bash
-# Design task 4 screen on a Kaggle 2 x T4 notebook (GPU T4 x2, Internet on). The whole notebook is one cell:
+# Design task 4 screen on a Kaggle notebook with two GPUs (Internet on). The whole notebook is one cell:
 #
 #   !git clone -q -b ke2-task4-arch49m https://github.com/dattatreyamanjunath/era-v5-lab.git /tmp/repo \
 #       && bash /tmp/repo/teams/04-ke2/src/arch49m/kaggle_screen.sh
