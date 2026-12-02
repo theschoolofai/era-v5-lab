@@ -11,7 +11,7 @@ Total templates: **37** | Total review items: **185** (generated with `--seed 12
 >
 > Changed as the first reader wrote: spelling in `mr_f2_words_to_digits` (items 3 to 5) and `mr_f2_crore_words_to_digits` (items 2 and 5); verb endings in `mr_f5_passage_who` (items 2, 4, 5) and `mr_f5_passage_neg_order` (items 1, 3, 4, 5); `पेक्षा` joined to the name in `mr_logic_ranking_4` (all 5 items).
 >
-> Not among the 5 items, for the readers to confirm: `mr_gram_vachan_plural` now keys `मुलगा` as `मुलगे` (before: `मुले`), and `mr_f3_month_marathi` also accepts `आश्विन`. Still open for a Marathi writer: the `मध्ये` phrases in `mr_f2_shambhar_and_half`, joining `ने` to the names and `खेळ केले` in `mr_f5_passage_neg_order`.
+> Not among the 5 items, for the readers to confirm: `mr_gram_vachan_plural` now keys `मुलगा` as `मुलगे` (before: `मुले`), and `mr_f3_month_marathi` also accepts `आश्विन`. Two questions for the Marathi readers: (1) is `मुलगे` right as the plural of `मुलगा`? `मुले` is listed as a wrong answer for it until a reader rules. (2) The reader's spelling changes made `पासष्ट` (63), `अडुसष्ट` (65) and `त्रेसष्ट` (68) end in `-सष्ट`, while `एकसष्ठ` (61), `बासष्ठ` (62), `चौसष्ठ` (64), `सहासष्ठ` (66) and `सदुसष्ठ` (67) still end in `-सष्ठ`, and `सत्याहत्तर` (77) and `सत्याऐंशी` (87) are as before. Please rule on the whole 61 to 68 range and on 77 and 87 in the same read. Still open for a Marathi writer: the `मध्ये` phrases in `mr_f2_shambhar_and_half`, joining `ने` to the names and `खेळ केले` in `mr_f5_passage_neg_order`.
 
 Please verify per template: (1) natural Marathi wording, (2) correct `accepted` answer(s), (3) genuinely wrong `wrong` answers. Reply with `OK <template_id>` for each approved template.
 

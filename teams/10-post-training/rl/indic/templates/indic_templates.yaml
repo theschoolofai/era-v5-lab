@@ -890,7 +890,6 @@
   derive:
     d0: dirs[start]
     t2_word: "'उजवीकडे' if mode == 0 else 'डावीकडे'"
-    step: "2 if mode == 0 else 0"
     target: "dirs[(start + 2) % 4] if mode == 0 else d0"
   answer: target
   wrong: ["dirs[(start + 3) % 4]"]
