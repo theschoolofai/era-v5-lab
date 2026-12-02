@@ -246,3 +246,14 @@ def test_a_half_written_log_line_from_a_crash_is_skipped_at_restart(tmp_path):
     assert len(scorer.calls) == 2
     lines = (tmp_path / "run" / rs.LOG).read_text(encoding="utf-8").splitlines()
     assert [json.loads(x)["status"] for x in lines[2:]] == ["failed", "gave_up"]
+
+
+def test_a_log_row_without_a_status_is_skipped_at_restart(tmp_path):
+    export(tmp_path / "run", 10, learner=False)
+    scorer = stand_in(fail=True)
+    assert run(tmp_path, [tmp_path / "run"], scorer) == 1
+    first = json.loads((tmp_path / "run" / rs.LOG).read_text(encoding="utf-8").splitlines()[0])
+    with (tmp_path / "run" / rs.LOG).open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps({k: first[k] for k in ("step", "role", "sha256")}) + "\n")
+    assert run(tmp_path, [tmp_path / "run"], scorer) == 1   # no KeyError: the row is skipped, one attempt left
+    assert len(scorer.calls) == 2

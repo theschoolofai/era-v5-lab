@@ -24,7 +24,8 @@ What each event counts as (`kind`):
 - `other`              every other v5-event (started, claimed, backpressure, retention, ...). Stored, so nothing is
                        hidden, but not counted by the panels.
 - `coverage`           one marker row per run and input type (`events.loaded`, `commits.loaded`, `alarms.loaded`),
-                       written whenever a
+                       and, from `--alarm-coverage` (`alarms.py --coverage` output), one `rule.<rule>` row per alarm
+                       rule with its status (evaluated / not_evaluated / off) and reason, written whenever a
                        file is loaded, even one with no hits. The panels show a blank, not 0, for a run whose events
                        or alarms were never loaded, so "not checked" never looks like "checked, nothing found".
 
@@ -181,6 +182,32 @@ def coverage_row(run_id: str, source: str) -> dict:
     }
 
 
+RULE_STATUSES = ("evaluated", "not_evaluated", "off")
+
+
+def parse_alarm_coverage(path: Path, run_id: str) -> tuple[list[dict], int]:
+    """Rows from `alarms.py --jsonl ... --coverage FILE`: one `rule.<rule>` coverage row per alarm rule."""
+    if not run_id:
+        raise ValueError("alarm coverage carries no run_id; pass --run-id")
+    rows, skipped = [], 0
+    for line in _lines(path):
+        if not line.strip():
+            continue
+        rec = _json_from_line(line)
+        if not rec or not isinstance(rec.get("rule"), str) or rec.get("status") not in RULE_STATUSES:
+            skipped += 1
+            continue
+        keep = {k: rec[k] for k in ("status", "rows_with_input", "rows_evaluated", "longest_consecutive",
+                                    "needed_consecutive") if k in rec}
+        keep["reason"] = str(rec.get("reason") or "")[:MAX_DETAIL_CHARS]
+        rows.append({
+            "run_id": run_id, "event_time": None, "step": None, "kind": "coverage", "event": f"rule.{rec['rule']}",
+            "severity": "", "detail": json.dumps(keep, sort_keys=True), "source": "alarms",
+            "event_key": _key("rule-coverage", run_id, rec["rule"]),
+        })
+    return rows, skipped
+
+
 def _commit_time(val):
     """commits.jsonl time (Unix seconds) -> ClickHouse DateTime64 text, or None."""
     if not isinstance(val, (int, float)) or isinstance(val, bool) or not (0 < val < 1e11):
@@ -279,14 +306,18 @@ def main(argv: list[str] | None = None) -> int:
                     help="Team 07 v5-event file or V5_EVENTS_DIR (repeatable)")
     ap.add_argument("--commits", type=Path, action="append", default=[],
                     help="Team 07 commits.jsonl, for a run with no event files (repeatable; needs --run-id)")
+    ap.add_argument("--alarm-coverage", type=Path, action="append", default=[],
+                    help="alarms.py --coverage output: each rule's evaluated / not_evaluated / off (needs --run-id)")
     ap.add_argument("--alarms", type=Path, action="append", default=[],
                     help="alarms.py --jsonl output file (repeatable)")
     ap.add_argument("--run-id", default="", help="run id to store; required for alarm hits, overrides event run_id")
     ap.add_argument("--url", default="http://127.0.0.1:8123", help="ClickHouse HTTP URL")
     ap.add_argument("--dry-run", action="store_true", help="print the rows as JSONEachRow, insert nothing")
     args = ap.parse_args(argv)
-    if not args.events and not args.alarms and not args.commits:
-        ap.error("pass at least one --events, --commits or --alarms input")
+    if not args.events and not args.alarms and not args.commits and not args.alarm_coverage:
+        ap.error("pass at least one --events, --commits, --alarms or --alarm-coverage input")
+    if args.alarm_coverage and not args.run_id:
+        ap.error("--alarm-coverage needs --run-id: the coverage file carries no run id")
     if args.commits and not args.run_id:
         ap.error("--commits needs --run-id: commits.jsonl carries no run id")
     if args.commits and args.events:
@@ -309,6 +340,10 @@ def main(argv: list[str] | None = None) -> int:
         if no_time:
             print(f"warning: {no_time} commit line(s) in {p} have a missing or bad time; loaded with no time",
                   file=sys.stderr)
+    for p in args.alarm_coverage:
+        r, s = parse_alarm_coverage(p, run_id=args.run_id)
+        rows += r
+        skipped += s
     for p in args.alarms:
         r, s = parse_alarms(p, run_id=args.run_id)
         rows += r + [coverage_row(args.run_id, "alarms")]  # also when the file has no hits: checked, none found

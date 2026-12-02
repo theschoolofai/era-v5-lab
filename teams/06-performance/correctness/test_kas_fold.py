@@ -10,6 +10,11 @@
   these arms without the KAS head; the phase marks the runner uses put every head-backward mark before the first
   body gradient (the head's share of the step is then head forward + head backward).
 The V4KAS head-loss tests run the head and loss only (no V4 body), so they run on CPU without the V4 checkout.
+- V4KAS arms kas_v10 / kas_v10_fp32 (the fused kernel, #1167; CUDA + Triton): from the same RNG state they draw the
+  fold's one mask per step and give fold_fused's loss and head / hidden gradients (kas_v10_fp32 within 1e-4 loss and
+  1e-3 relative gradients; kas_v10, bf16 cells, within test_kas_v10.py's bf16 tolerances, 5e-3 loss per head at
+  this small N and 3e-2 relative gradients);
+  every KAS head parameter gets a gradient; the per-head losses in parts match; one mask per step.
 """
 from __future__ import annotations
 
@@ -31,6 +36,7 @@ VOCAB, D = 512, 64
 SMALL = dict(vocab_size=VOCAB, block_size=16, n_layer=2, n_head=4, n_embd=D, attn_impl="eager",
              head_mode="kas_v2", kas_prior=False, ce_chunks=4)
 HEAD_PARAMS = ("W_out", "beta", "unigram", "tok_u", "tok_c")
+CPU_IMPLS = tuple(i for i in v4_kas.CE_IMPLS if i not in v4_kas.KAS_V10_IMPLS)   # kas_v10* need CUDA + Triton
 
 
 def random_table(vocab=VOCAB, seed=0):
@@ -148,7 +154,7 @@ def v4_arms():
     torch.manual_seed(0)
     base = KASHead(*random_table(), D, KASCodec())
     arms = {}
-    for impl in v4_kas.CE_IMPLS:
+    for impl in CPU_IMPLS:
         h = KASHead(*random_table(), D, KASCodec())
         h.load_state_dict(base.state_dict())
         arms[impl] = v4_head_only(impl, h)
@@ -217,10 +223,102 @@ def test_v4_one_mask_arm_matches_fold_arms_in_training(v4_arms, monkeypatch):
             torch.testing.assert_close(grads[n], ref_grads[n], atol=1e-4, rtol=1e-4, msg=f"{impl} {n}")
 
 
-@pytest.mark.parametrize("ce_impl", ["chunked_one_mask", "fold_chunked", "fold_fused"])
+@pytest.mark.parametrize("ce_impl", ["chunked_one_mask", "fold_chunked", "fold_fused", "kas_v10", "kas_v10_fp32"])
 def test_v4_fold_arm_needs_kas_head(ce_impl):
     with pytest.raises(ValueError, match="needs head='kas_v2'"):
         v4_kas.V4KAS(head="dense", ce_impl=ce_impl)
+
+
+# ---- V4KAS arms kas_v10 / kas_v10_fp32: the fused KAS head kernel (#1167) against fold_fused (CUDA) ----
+
+def _has_triton():
+    try:
+        import triton  # noqa: F401
+        return torch.cuda.is_available()
+    except ImportError:
+        return False
+
+
+needs_v10 = pytest.mark.skipif(not _has_triton(), reason="kas_v10 needs CUDA and Triton")
+# (loss abs per head, gradient relative to max |ref|). kas_v10 (bf16 cells): correctness/test_kas_v10.py's bf16 tolerances
+# (#1167, TSAI-approved): loss 5e-3 at this small N (TSAI's 1e-4 is at N = 8192), gradients 3e-2 (TSAI's gate).
+V10_TOL = {"kas_v10_fp32": (1e-4, 1e-3), "kas_v10": (5e-3, 3e-2)}
+
+
+def _cuda_arms(impls):
+    torch.manual_seed(0)
+    dev = torch.device("cuda")
+    codec = KASCodec().to(dev)                   # the head only refers to the codec (not a submodule)
+    base = KASHead(*random_table(), D, codec)
+    arms = {}
+    for impl in impls:
+        h = KASHead(*random_table(), D, codec)
+        h.load_state_dict(base.state_dict())
+        arms[impl] = v4_head_only(impl, h).to(dev)
+    g = torch.Generator().manual_seed(2)
+    hs = [torch.randn(2, 16, D, generator=g).to(torch.bfloat16).to(dev) for _ in range(2)]
+    ys = [torch.randint(0, VOCAB, (2, 16), generator=g).to(dev) for _ in range(2)]
+    ys[1][0, :3] = v4_kas.IGNORE_INDEX
+    return arms, hs, ys
+
+
+@needs_v10
+@pytest.mark.parametrize("impl", v4_kas.KAS_V10_IMPLS)
+@pytest.mark.parametrize("mode", ["eval", "train"])
+def test_v4_kas_v10_matches_fold_fused(impl, mode):
+    """Same head, same hidden states, same RNG state (so the same single mask in training): kas_v10* give fold_fused's
+    loss, per-head losses and gradients for every head parameter and both hidden states."""
+    arms, hs, ys = _cuda_arms(("fold_fused", impl))
+    loss_tol, grad_tol = V10_TOL[impl]
+    out = {}
+    for name, m in arms.items():
+        getattr(m, mode)()
+        torch.manual_seed(5)
+        out[name] = run_arm(m, hs, ys)
+    (ref_loss, ref_parts, ref_grads), (loss, parts, grads) = out["fold_fused"], out[impl]
+    # TSAI's ruling (G6, 1 Dec): the loss gate is per head; the weighted sum (1 + 0.3 heads' worth) gets the same
+    # gate scaled by its weight.
+    sum_tol = loss_tol * (1 + v4_kas.MTP_WEIGHT)
+    assert abs(float(loss) - float(ref_loss)) < sum_tol, (impl, mode, float(loss), float(ref_loss))
+    for k in ("loss_ntp", "loss_mtp"):
+        assert abs(float(parts[k]) - float(ref_parts[k])) < loss_tol, (impl, mode, k)
+    for n, ref in ref_grads.items():
+        err = (grads[n].float() - ref.float()).abs().max() / ref.float().abs().max().clamp_min(1e-12)
+        assert err < grad_tol, (impl, mode, n, float(err))
+    if mode == "train":
+        for name in HEAD_PARAMS:                  # lab rule 6 on the head
+            assert grads[name].ne(0).any(), (impl, name)
+
+
+@needs_v10
+@pytest.mark.parametrize("impl", v4_kas.KAS_V10_IMPLS)
+def test_v4_kas_v10_draws_one_mask_per_step(impl, monkeypatch):
+    import kernels.kas_head._common as common
+    masks, real = set(), common.correction_row_dropout
+
+    def counted(tok_u, *, probability, training, generator=None):
+        out = real(tok_u, probability=probability, training=training, generator=generator)
+        if training and probability > 0:
+            masks.add(out.detach()[:, 0].ne(0).cpu().numpy().tobytes())
+        return out
+    monkeypatch.setattr(common, "correction_row_dropout", counted)
+    arms, hs, ys = _cuda_arms((impl,))
+    m = arms[impl].train()
+    run_arm(m, hs, ys)
+    assert len(masks) == 1 == m.masks_per_step(mtp=True)
+
+
+@needs_v10
+def test_v4_kas_v10_parts_off_still_gives_the_loss():
+    """The runner turns report_head_losses off for timed steps (no host sync): the loss is unchanged, parts keep only
+    the summed head loss."""
+    arms, hs, ys = _cuda_arms(("kas_v10",))
+    m = arms["kas_v10"].eval()
+    with_parts, parts_on, _ = run_arm(m, hs, ys)
+    m.report_head_losses = False
+    without, parts_off, _ = run_arm(m, hs, ys)
+    assert torch.equal(with_parts, without)
+    assert set(parts_off) == {"loss_head"} and {"loss_ntp", "loss_mtp"} <= set(parts_on)
 
 
 def test_v4_unknown_ce_impl_is_refused():

@@ -1,6 +1,6 @@
 # ERA V5 Lab: decision log
 
-**Date:** 30 Nov 2026
+**Date:** 1 Dec 2026
 **Owner of this log:** Release
 
 This log records how the lab reached its model. It lists each decision with its date, its evidence and its owner team. It lists each experiment with its command and result, and each job with its inputs and hashes. A reader should be able to rebuild the path to the model from this log and the files that it cites.
@@ -44,9 +44,9 @@ This log records how the lab reached its model. It lists each decision with its 
 | 28 Nov 2026 | The model is released with open weights. TSAI still decides the licence and the name of the model. | TSAI | Capstone Lab 5 brief. TSAI told the teams on 28 Nov 2026 | TSAI |
 | 28 Nov 2026 | TSAI approved the Gate 4 update. The go or no-go on the main run is still open. | Release | `updates/gate4.md`, [#705](https://github.com/theschoolofai/era-v5-lab/pull/705), merged on 28 Nov 2026 | Release |
 | 28 Nov 2026 | Lab rule 1: NC, ND and unstated licences are allowed for all data. Each source keeps its licence and where it was found. | TSAI | `teams/10-post-training/docs/data_request_teams1_2_v1.md`; the pack table of Data A ([#966](https://github.com/theschoolofai/era-v5-lab/pull/966)) | TSAI |
-| 28 Nov 2026 | Lab rule 2: text is normalized with Unicode NFC only, never NFKC. So the cleaner defers its rule DA-A5-002. | TSAI | [#915](https://github.com/theschoolofai/era-v5-lab/issues/915); the cleaner fix ([#948](https://github.com/theschoolofai/era-v5-lab/pull/948)) | TSAI |
+| 28 Nov 2026 | Lab rule 2: text is normalised with Unicode NFC only, never NFKC. So the cleaner defers its rule DA-A5-002. | TSAI | [#915](https://github.com/theschoolofai/era-v5-lab/issues/915); the cleaner fix ([#948](https://github.com/theschoolofai/era-v5-lab/pull/948)) | TSAI |
 | 29 Nov 2026 | Public text holds no model design detail before TSAI publishes it. | TSAI | [TSAI review on #993](https://github.com/theschoolofai/era-v5-lab/pull/993#pullrequestreview-6102627669) | TSAI |
-| 29 Nov 2026 | The Hugging Face packager writes the approved model card as the README, and refuses a card that is not final. | Quantization, Release | [#1014](https://github.com/theschoolofai/era-v5-lab/pull/1014), approved by TSAI. It takes effect when #1014 merges; `release/publish_plan.md` | Quantization |
+| 29 Nov 2026 | The Hugging Face packager writes the approved model card as the README, and refuses a card that is not final. | Quantization, Release | [#1014](https://github.com/theschoolofai/era-v5-lab/pull/1014), approved by TSAI. It took effect when #1014 merged on 30 Nov 2026 (`29531d8a`); `release/publish_plan.md` | Quantization |
 | Open | Still open: the go or no-go on the main run, and the exact model size. Also open: the tuning method after training, the bit width ([#853](https://github.com/theschoolofai/era-v5-lab/pull/853)) and the starting context length ([#825](https://github.com/theschoolofai/era-v5-lab/pull/825)). | Architecture, Post-training, Quantization | `updates/gate4.md` ([#705](https://github.com/theschoolofai/era-v5-lab/pull/705)) | TSAI |
 
 ## Experiments

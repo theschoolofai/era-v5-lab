@@ -1,0 +1,12 @@
+== check
+PASS  code_contests: 25 pinned files: 25 match
+PASS  hendrycks_math: 6 pinned files: 6 match
+PASS  llama.cpp checkout: ./work/llama.cpp-b11669 HEAD 620d2225cc436ab0b001e3200e590e3b286ef9ab
+PASS  binary llama-quantize: ./work/llama.cpp-b11669/build/bin/llama-quantize
+PASS  binary llama-server: ./work/llama.cpp-b11669/build/bin/llama-server
+PASS  llama-server --version: build 11669, commit 620d222
+PASS  convert venv packages: {"python": "3.12.13", "torch": "2.11.0", "transformers": "4.57.6", "gguf": "0.19.0", "pyarrow": "18.1.0"}
+PASS  tokenizer sha256: e6b93a93a60520d7
+PASS  model files: ./inputs/dryrun2-1234/model.safetensors (711 MB, sha256 10e2f017defc7a41)
+
+9 of 9 checks pass

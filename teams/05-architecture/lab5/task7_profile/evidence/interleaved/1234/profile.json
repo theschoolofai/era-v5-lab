@@ -1,0 +1,164 @@
+{
+  "baseline": {
+    "traced_wall_ms": 221.969846,
+    "host_exclusive_ms": {
+      "other": 174.6883291015625,
+      "transfer": 0.824107421875,
+      "matrix_multiply": 4.813658203125,
+      "elementwise": 2.939533203125,
+      "attention": 12.6093359375,
+      "loss": 0.17809765625,
+      "optimizer": 25.9167841796875
+    },
+    "optimizer_host_wall_share": 0.1167581301997547,
+    "inter_gpu_transfer": "unmeasured (one device)",
+    "device_activity_captured": true,
+    "gpu_summed_activity_ms": {
+      "transfer": 0.34142578125,
+      "other": 41.363181640625,
+      "matrix_multiply": 3.420021484375,
+      "elementwise": 3.27547265625,
+      "attention": 0.758029296875,
+      "loss": 0.892427734375,
+      "optimizer": 96.3575712890625
+    },
+    "gpu_activity_gap_ms": 75.56171611718749,
+    "optimizer_gpu_activity_share": 0.6581435837353342,
+    "kas_head_forward": {
+      "host_range_ms": 1.38632,
+      "gpu_kernel_active_ms": 5.1234677734375,
+      "pct_of_traced_step_wall": 2.3081818840553234,
+      "attributed_kernels": 18
+    },
+    "token_nll_forward": {
+      "host_range_ms": 0.407123,
+      "gpu_kernel_active_ms": 6.44305078125,
+      "pct_of_traced_step_wall": 2.9026693928733005,
+      "attributed_kernels": 4
+    },
+    "combined_qkv_forward_calls": 0,
+    "traced_scored_tokens": 107,
+    "traced_input_positions": 128
+  },
+  "gate_up": {
+    "traced_wall_ms": 214.163081,
+    "host_exclusive_ms": {
+      "other": 168.701166015625,
+      "transfer": 0.755236328125,
+      "matrix_multiply": 4.1866474609375,
+      "elementwise": 3.0188759765625,
+      "attention": 12.0930859375,
+      "loss": 0.0827099609375,
+      "optimizer": 25.325359375
+    },
+    "optimizer_host_wall_share": 0.11825268508814551,
+    "inter_gpu_transfer": "unmeasured (one device)",
+    "device_activity_captured": true,
+    "gpu_summed_activity_ms": {
+      "transfer": 0.3381396484375,
+      "other": 40.8734248046875,
+      "matrix_multiply": 3.4556923828125,
+      "elementwise": 3.2737431640625,
+      "attention": 0.8351328125,
+      "loss": 0.8920751953125,
+      "optimizer": 96.8961259765625
+    },
+    "gpu_activity_gap_ms": 67.59874701562501,
+    "optimizer_gpu_activity_share": 0.6611166805895112,
+    "kas_head_forward": {
+      "host_range_ms": 1.4130619999999998,
+      "gpu_kernel_active_ms": 5.158248046875,
+      "pct_of_traced_step_wall": 2.4085608139317904,
+      "attributed_kernels": 18
+    },
+    "token_nll_forward": {
+      "host_range_ms": 0.255627,
+      "gpu_kernel_active_ms": 6.4514033203125,
+      "pct_of_traced_step_wall": 3.0123788330783774,
+      "attributed_kernels": 4
+    },
+    "traced_scored_tokens": 107,
+    "traced_input_positions": 128
+  },
+  "qkv": {
+    "traced_wall_ms": 217.416821,
+    "host_exclusive_ms": {
+      "other": 172.1890087890625,
+      "transfer": 0.7884658203125,
+      "matrix_multiply": 4.81901953125,
+      "elementwise": 2.9791083984375,
+      "attention": 11.4366064453125,
+      "loss": 0.0808896484375,
+      "optimizer": 25.12372265625
+    },
+    "optimizer_host_wall_share": 0.11555556069992395,
+    "inter_gpu_transfer": "unmeasured (one device)",
+    "device_activity_captured": true,
+    "gpu_summed_activity_ms": {
+      "transfer": 0.3484375,
+      "other": 44.3375107421875,
+      "matrix_multiply": 4.2420791015625,
+      "elementwise": 3.6323037109375,
+      "attention": 0.9218876953125,
+      "loss": 0.8936416015625,
+      "optimizer": 98.1360302734375
+    },
+    "gpu_activity_gap_ms": 64.90493037499999,
+    "optimizer_gpu_activity_share": 0.6434647808198561,
+    "kas_head_forward": {
+      "host_range_ms": 1.467862,
+      "gpu_kernel_active_ms": 6.11678125,
+      "pct_of_traced_step_wall": 2.81338914894722,
+      "attributed_kernels": 18
+    },
+    "token_nll_forward": {
+      "host_range_ms": 0.256235,
+      "gpu_kernel_active_ms": 6.4294130859375,
+      "pct_of_traced_step_wall": 2.9571829154550557,
+      "attributed_kernels": 4
+    },
+    "combined_qkv_forward_calls": 4,
+    "traced_scored_tokens": 107,
+    "traced_input_positions": 128
+  },
+  "sdpa": {
+    "traced_wall_ms": 217.643332,
+    "host_exclusive_ms": {
+      "other": 171.227921875,
+      "transfer": 1.3083720703125,
+      "matrix_multiply": 4.7145498046875,
+      "elementwise": 2.8271474609375,
+      "attention": 12.6167861328125,
+      "loss": 0.0854365234375,
+      "optimizer": 24.8631181640625
+    },
+    "optimizer_host_wall_share": 0.11423790444479365,
+    "inter_gpu_transfer": "unmeasured (one device)",
+    "device_activity_captured": true,
+    "gpu_summed_activity_ms": {
+      "transfer": 0.3057548828125,
+      "other": 39.6521953125,
+      "matrix_multiply": 3.1195751953125,
+      "elementwise": 3.1238271484375,
+      "attention": 0.7143876953125,
+      "loss": 0.896779296875,
+      "optimizer": 98.398130859375
+    },
+    "gpu_activity_gap_ms": 71.432681609375,
+    "optimizer_gpu_activity_share": 0.672988804827068,
+    "kas_head_forward": {
+      "host_range_ms": 1.422758,
+      "gpu_kernel_active_ms": 4.8643037109375,
+      "pct_of_traced_step_wall": 2.23498862392784,
+      "attributed_kernels": 18
+    },
+    "token_nll_forward": {
+      "host_range_ms": 0.29829300000000003,
+      "gpu_kernel_active_ms": 6.464490234375,
+      "pct_of_traced_step_wall": 2.9702220486015167,
+      "attributed_kernels": 4
+    },
+    "traced_scored_tokens": 107,
+    "traced_input_positions": 128
+  }
+}

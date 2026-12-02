@@ -241,5 +241,107 @@ class HeldoutTest(unittest.TestCase):
         self.assertEqual((s[-1]["docs"], s[-1]["both_say_pack"], s[-1]["clean_pct"]), (2, 1, "50.00"))
 
 
+class RuleTest(unittest.TestCase):
+    CFG = {"rule": {"latin_heavy_share": 0.5}}
+
+    def act(self, **kw):
+        r = {"verdict": "agree", "lid_lang": "hi", "lid2_lang": "hi", "latin_share": "0.1"}
+        r.update(kw)
+        return llc.rule_action(r, "hi", self.CFG)
+
+    def test_actions(self):
+        self.assertEqual(self.act(), ("keep", "hi"))
+        self.assertEqual(self.act(lid_lang="sa", lid2_lang="sa", verdict="uncertain"), ("relabel", "sa"))
+        self.assertEqual(self.act(lid_lang="sa", lid2_lang="hi"), ("keep", "hi"))  # the models split
+        self.assertEqual(self.act(lid_lang="other:doi_Deva", lid2_lang="other:doi_Deva"), ("keep", "hi"))
+        self.assertEqual(self.act(verdict="short", lid_lang="", lid2_lang=""), ("keep", "hi"))
+        self.assertEqual(self.act(latin_share="0.5"), ("keep_latin_heavy", "hi"))
+        self.assertEqual(self.act(verdict="other_script", lid_lang="", lid2_lang="", latin_share="0.2"),
+                         ("keep", "hi"))  # never dropped on language alone
+
+
+class ReaderTablesTest(unittest.TestCase):
+    def setUp(self):
+        import reader_tables as rt
+        self.rt = rt
+        self.key = {"1": {"doc_id": "a1"}, "2": {"doc_id": "b2"}}
+
+    def test_clean_rows(self):
+        c = lambda r: self.rt.clean(r, self.key, {"hi", "sa", "en", "other", "cant_tell"})  # noqa: E731
+        row, why = c({"row": "1.0", "doc_id": "a1", "language": "HI", "mixed_with": "no, en ,hi",
+                      "mostly_english": "No", "romanised": "-"})
+        self.assertIsNone(why)
+        self.assertEqual((row["row"], row["language"], row["mixed_with"], row["mostly_english"], row["romanised"]),
+                         (1, "hi", "en", "no", ""))
+        self.assertEqual(c({"row": "1", "doc_id": "b2", "language": "hi"})[1], "row and doc_id do not match the key")
+        self.assertEqual(c({"row": "2", "doc_id": "b2", "language": "both"})[1], "language not one code")
+        self.assertEqual(c({"row": "2", "doc_id": "b2", "language": ""})[1], "language empty")
+
+    def test_wilson(self):
+        lo, hi = self.rt.wilson(50, 50)
+        self.assertEqual(hi, "100.0")
+        self.assertTrue(90 < float(lo) < 95)
+        self.assertEqual(self.rt.wilson(0, 0), ("", ""))
+
+    def test_agreement_and_english_line(self):
+        base = {"lang": "hi", "method": "human", "sample": "random", "mixed_with": "", "romanised": "no"}
+        labels = [dict(base, reader="a", row=1, language="hi", mostly_english="no", ex_latin_share="0.1"),
+                  dict(base, reader="a", row=2, language="en", mostly_english="yes", ex_latin_share="0.7"),
+                  dict(base, reader="b", row=1, language="hi", mostly_english="no", ex_latin_share="0.1"),
+                  dict(base, reader="b", row=2, language="hi", mostly_english="no", ex_latin_share="0.7")]
+        agr = self.rt.agreement(labels)
+        self.assertEqual((agr[0]["rows_in_common"], agr[0]["language_agree"]), (2, 1))
+        rows, best = self.rt.english_line(labels, lines=(0.5,))
+        self.assertEqual((rows[0]["true_pos"], rows[0]["false_pos"], rows[0]["false_neg"]), (1, 1, 0))
+
+
+class Task0ReportTest(unittest.TestCase):
+    CFG = {"rule": {"latin_heavy_share": 0.5, "mixed_latin_share": 0.02, "train_validation_p": 0.01},
+           "packs": {"ind-hi-a": "hi"}}
+
+    def cls(self, **kw):
+        r = {"verdict": "agree", "lid_lang": "hi", "lid2_lang": "hi", "latin_share": "0.0"}
+        r.update(kw)
+        return llc.report_class(r, "hi", self.CFG)
+
+    def test_classes_follow_the_rule(self):
+        self.assertEqual(self.cls(), "claimed")
+        self.assertEqual(self.cls(latin_share="0.02"), "mixed_en")
+        self.assertEqual(self.cls(latin_share="0.6"), "english_heavy")
+        self.assertEqual(self.cls(lid_lang="sa", lid2_lang="sa"), "another_language")
+        self.assertEqual(self.cls(lid2_lang="mr"), "models_split")
+        self.assertEqual(self.cls(verdict="short", lid_lang="", lid2_lang=""), "short")
+        self.assertEqual(self.cls(verdict="other_script", lid_lang="", lid2_lang="", latin_share="0.3"),
+                         "other_script")
+
+    def test_two_proportion_p(self):
+        self.assertEqual(llc.two_prop_p(0, 100, 0, 10), 1.0)
+        self.assertGreater(llc.two_prop_p(10, 100, 1, 10), 0.5)
+        self.assertLess(llc.two_prop_p(1, 1000, 30, 100), 0.001)
+
+    def test_report_train_validation_and_heldout_labels(self):
+        rows = [{"doc_id": f"d{i}", "part": "Part_1" if i < 8 else "Heldout", "verdict": "agree", "lid_lang": "hi",
+                 "lid2_lang": "hi", "latin_share": "0.0", "marker_lang": "hi"} for i in range(10)]
+        rows[9].update(lid_lang="sa", lid2_lang="sa", verdict="uncertain")
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            llc.write_csv(d / "ind-hi-a_lang.csv", rows, ["doc_id", "part"] + llc.RESULT_COLS)
+            rep, tv, held = llc.task0_report(self.CFG, d, d)
+        self.assertEqual((rep[0]["docs"], rep[0]["claimed"], rep[0]["relabel"], rep[0]["reader_sheets"]),
+                         (10, 9, 1, "not reader-checked"))
+        self.assertEqual(len(tv), len(llc.REPORT_CLASSES))
+        self.assertEqual([(h["doc_id"], h["action"], h["label"]) for h in held],
+                         [("d8", "keep", "hi"), ("d9", "relabel", "sa")])
+
+    def test_threshold_file_matches_the_config(self):
+        import json
+        cfg = lang_id.load_config()
+        with open(Path(llc.HERE) / "task0_thresholds.json", encoding="utf-8") as f:
+            saved = json.load(f)
+        for t in saved["thresholds"]:
+            self.assertEqual(t["value"], llc.cfg_get(cfg, t["key"]), t["key"])
+        self.assertEqual({t["key"] for t in saved["thresholds"]}, {k for k, _, _ in llc.THRESHOLDS})
+
+
 if __name__ == "__main__":
     unittest.main()

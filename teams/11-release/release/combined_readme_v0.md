@@ -316,8 +316,10 @@ The scorer reads a checkpoint from the store and checks the sha256 of every file
 one eval-mini v1 file.
 
 ```
-python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir teams/07-infrastructure/jobs/restore_test/out/ckpt_store/restore-b
+python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir teams/07-infrastructure/jobs/restore_test/out/ckpt_store/b
 ```
+
+Since [#1002](https://github.com/theschoolofai/era-v5-lab/pull/1002), the restore test names this folder `b`. Release's runs below came before #1002 and used `restore-b`.
 
 **Check:** all seven checks of the output file print `ok`.
 

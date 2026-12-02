@@ -101,6 +101,49 @@ def test_constraint_rows_declare_a_real_constraint():
             assert any(k in e for k in ("max_words", "forbid_words", "max_chars")), r["id"]
 
 
+def test_must_contain_all_is_a_flat_list_of_strings():
+    """Team 10's scorers.py:560 does `w.casefold() for w in expect["must_contain_all"]`.
+
+    A nested list raises AttributeError there, which is what broke their test_heldout.py on this
+    branch (2 failed, 34 passed on main). Any future row with this key must stay flat.
+    """
+    for name in FILES:
+        for r in rows(name):
+            mca = r["expect"].get("must_contain_all")
+            if mca is None:
+                continue
+            assert isinstance(mca, list) and mca, f"{name}/{r['id']}: must be a non-empty list"
+            for w in mca:
+                assert isinstance(w, str), (
+                    f"{name}/{r['id']}: must_contain_all holds {type(w).__name__}, "
+                    "which raises AttributeError in Team 10's scorer")
+
+
+def test_mul_2_position_check_accepts_and_rejects_the_right_answers():
+    """in-mul-2 asks for the planet AND its position from the Sun.
+
+    Checked against Team 10's own must_match branch: one regex per line, at least min_lines hits.
+    "5" alone would also match "15" and "V" would match any reply containing a v, so this is a
+    pattern rather than substrings.
+    """
+    import re as _re
+
+    r = [x for x in rows("instr_v1.jsonl") if x["id"] == "in-mul-2"][0]
+    pat = r["expect"].get("must_match")
+    assert pat, "in-mul-2 must use must_match, not a nested must_contain_all"
+    assert "must_contain_all" not in r["expect"], "nested must_contain_all breaks Team 10's scorer"
+
+    def passes(text):
+        lines = [ln for ln in text.splitlines() if ln.strip()]
+        hits = sum(1 for ln in lines if _re.search(pat, ln))
+        return hits >= max(r["expect"].get("min_lines", 1), 1)
+
+    for good in ("Jupiter; 5", "Jupiter; fifth", "jupiter ;5th", "Jupiter ; 5"):
+        assert passes(good), f"should accept {good!r}"
+    for bad in ("Saturn; 5", "Jupiter; 15", "Jupiter", "", "Jupiter; 55"):
+        assert not passes(bad), f"should reject {bad!r}"
+
+
 def test_rule_rows_have_an_explicit_accept_list():
     """Obedience rows must say what the right answer is, or a scorers cannot judge them."""
     for r in rows("instr_v1.jsonl"):

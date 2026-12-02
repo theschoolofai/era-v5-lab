@@ -1,0 +1,6 @@
+$ PIDS=$(ps -eo pid=,comm=,args= | awk -v r="--run-id rehearsal-1 " '$2 ~ /^python/ && /train_week2\.py/ && index($0" ", r) {print $1}')
+echo "$PIDS"
+[ "$(echo "$PIDS" | grep -c .)" = 1 ] && kill -9 $PIDS && date -u +%FT%TZ > kill_time.txt \
+  && cp /content/store/rehearsal-1/latest.json latest_a.json && cp /content/store/rehearsal-1/commits.jsonl commits_a.jsonl
+1482
+[exit 0]

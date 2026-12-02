@@ -1,0 +1,22 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2673.77it/s]
+en-fineweb-edu: 71,933 docs, int_score [0, 0, 146, 62689, 9037, 61], >=3: 0.998, 460.0 s
+sci-finepdfs: 6,011 docs, int_score [404, 3545, 1596, 377, 89, 0], >=3: 0.0775, 41.4 s
+cadj-stackexchange: 41,396 docs, int_score [83, 21495, 17531, 2233, 54, 0], >=3: 0.0552, 295.5 s
+Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2643.25it/s]
+math-megamath: 17,647 docs, int_score [166, 1820, 6361, 5613, 3212, 475], >=3: 0.527, 58.5 s
+Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2585.64it/s]
+code-python: 74,943 docs, int_score [5, 3374, 39295, 28093, 4002, 174], >=3: 0.4306, 890.6 s
+Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2639.21it/s]
+code-cpp: 55,545 docs, int_score [4, 2142, 37733, 15149, 517, 0], >=3: 0.282, 725.2 s
+Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2659.21it/s]
+code-java: 85,213 docs, int_score [1, 3740, 62146, 17647, 1669, 10], >=3: 0.2268, 935.0 s
+Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2698.05it/s]
+code-go: 83,267 docs, int_score [2, 2920, 57347, 22689, 309, 0], >=3: 0.2762, 1009.1 s
+Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2667.71it/s]
+code-rust: 60,126 docs, int_score [19, 2735, 32707, 24076, 589, 0], >=3: 0.4102, 754.8 s
+Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2693.95it/s]
+code-js-ts: 121,938 docs, int_score [28, 12506, 93330, 15702, 372, 0], >=3: 0.1318, 1278.5 s
+Loading weights:   0%|          | 0/201 [00:00<?, ?it/s]Loading weights: 100%|██████████| 201/201 [00:00<00:00, 2664.81it/s]
+cadj-notebooks: 15,563 docs, int_score [0, 4, 935, 11459, 3081, 84], >=3: 0.9397, 247.5 s
+633,582 documents scored, 6836.6 s -> /kaggle/working/repo/out/d5_scores
