@@ -16,7 +16,7 @@ outside those spans. No whole-text normalization, fullwidth expansion, phone
 pattern change, pack-scope change or English F1 change is included. Code still
 requires a tree-sitter comment or string. Also outside this change: the mailing-list "name at host" form with a
 ligature stays unmasked (the old math fold used to catch it), and organisation words are read unfolded, so
-`O<ffi>ce: jor<fi>dan@mail.io` (ligatures U+FB03 and U+FB01) is masked where the folded reference keeps it (over-masking, as the approved cleaner already does
+`O<ffi>ce:` followed by local part `jor<fi>dan`, `@`, and domain `mail.io` (ligatures U+FB03 and U+FB01) is masked where the folded reference keeps it (over-masking, as the approved cleaner already does
 for ASCII addresses).
 
 - Baseline cleaner SHA-256:
