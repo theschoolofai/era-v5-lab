@@ -1,7 +1,7 @@
-"""Job wrapper: G6 Week-5 Design Task 5 — Muon Newton-Schulz optimizer cost on dryrun2 config.
+"""Job wrapper: G6 Week-5 Design Task 5: Muon Newton-Schulz optimizer cost on dryrun2 config.
 
 Authority: G6 Week-5 Lab 5 brief, Design Task 5 (Sat 28 Nov 2026).
-Owner: Adinath Auti (adinathauti)
+Owner: @adinathauti
 
 Measures the Newton-Schulz (NS) share of step time and compares loop vs batched impl on the
 dry run 2 config (T2: 8 layers, d 512, 16 experts top-2, batch 8×2048, Muon + AdamW, bf16).
@@ -13,13 +13,13 @@ Runs perfkit.bench --modes clean,layer --level 3 for each seed × config × impl
 
 Output fields (per case):
   seed, config, impl, batch_size, block_size
-  step_ms_clean, tokens_per_s          — from clean mode (no profiler overhead)
-  positions_per_s                      — B×T / step_s (all sequence positions)
-  scored_tokens_per_s                  — same as positions on synthetic (no padding)
-  bytes_per_s                          — positions_per_s × 2 (bf16, 2 bytes/token)
-  peak_mem_gb                          — from metrics.peak_mem_gb (0 if not reported)
-  opt_muon_ns_ms, NS%step, NS%Muon     — from layer mode (level 3)
-  ns_calls_per_step                    — calls to opt:opt.muon.ns per step
+  step_ms_clean, tokens_per_s          : from clean mode (no profiler overhead)
+  positions_per_s                      : B×T / step_s (all sequence positions)
+  scored_tokens_per_s                  : same as positions on synthetic (no padding)
+  bytes_per_s                          : positions_per_s x 2 (bf16, 2 bytes/token)
+  peak_mem_gb                          : from metrics.peak_mem_gb (0 if not reported)
+  opt_muon_ns_ms, NS%step, NS%Muon     : from layer mode (level 3)
+  ns_calls_per_step                    : calls to opt:opt.muon.ns per step
 
 Outputs:
   out/result_muon_ns.json              comparison summary (all cases + speedups)
@@ -29,7 +29,7 @@ Usage from teams/06-performance/:
   # CPU smoke (exit 0 required before filing PR):
   python -B jobs/run_dryrun2_muon_ns.py --smoke-cpu
 
-  # GPU run (Modal A100-40GB or equivalent, synthetic tokens, 2 seeds):
+  # GPU run (one cloud GPU or equivalent, synthetic tokens, 2 seeds):
   python -B jobs/run_dryrun2_muon_ns.py --out out --synthetic
 """
 from __future__ import annotations
@@ -351,7 +351,7 @@ def main() -> int:
 
     summary = {
         "job": "dryrun2_muon_ns",
-        "owner": "Adinath Auti (adinathauti)",
+        "owner": "adinathauti",
         "config": "dryrun2 T2 (8L d512, 16+1 experts, B8×2048 + B16×2048, bf16, Muon)",
         "seeds": seeds,
         "note": (

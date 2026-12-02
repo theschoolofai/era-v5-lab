@@ -1,6 +1,6 @@
 # Team 10 (Post-training): Lab 5 / Gate 5 summary
 
-Status at Mon 30 Nov 2026, 21:00 IST. Gate 5 100% is due Wed 2 Dec, 7:00 AM IST. Public text names teams only. Upstream PRs are `#N` on `theschoolofai/era-v5-lab`; fork PRs are written `saitej123/era-v5-lab#N`. Each row cites the merge commit on `main` and the check that the deliverable passes. Plans here describe the method at the production scale TSAI sets; they state no model size.
+Status at Wed 2 Dec 2026, 15:30 IST. Lab 5 targets are due by 7:00 PM IST on 2 Dec (TSAI's 10:05 status note). The canonical evidence list is `../lab5_evidence.md`. Public text names teams only. Upstream PRs are `#N` on `theschoolofai/era-v5-lab`; fork PRs are written `saitej123/era-v5-lab#N`. Each row cites the merge commit on `main` and the check that the deliverable passes. Plans here describe the method at the production scale TSAI sets; they state no model size.
 
 ## 1. Brief items
 
@@ -26,7 +26,7 @@ Status at Mon 30 Nov 2026, 21:00 IST. Gate 5 100% is due Wed 2 Dec, 7:00 AM IST.
 | ID | Item | Owner | Blocks |
 |---|---|---|---|
 | TSAI-1 | Stage the 7 dry-run-2 inputs; fix the Docker runner on the job machine | TSAI | TSAI-2 |
-| TSAI-2 | Run DT vs LoRA vs full FT and DT-then-RL on `dryrun2-1234` | TSAI | T9-3, the method decision, the capstone SFT/RL numbers |
+| TSAI-2 | Run DT vs LoRA vs full FT and DT-then-RL on `dryrun2-1234` (TSAI's 2 Dec message: the checkpoint is available to Teams 10 and 12; Team 12's export run on it is `#1220`) | TSAI | T9-3, the method decision, the capstone SFT/RL numbers |
 | TSAI-3 | Store the code top-up pool `402956d1…` (tasks `65f3a345…`, ids `d84acf08…`) | TSAI | T9-2, RL training on the top-up |
 | TSAI-4 | Stage `xLAM-60k` without the 184 rows flagged by fingerprints v3 (`#1068`) | TSAI, Team 1 | Tool-use SFT share |
 | TSAI-5 | Rulings on the open `#1039` rows and on `sft-indic-assameseqa-author` | TSAI | Indic SFT pool |
@@ -40,7 +40,11 @@ Status at Mon 30 Nov 2026, 21:00 IST. Gate 5 100% is due Wed 2 Dec, 7:00 AM IST.
 | G10-a | **Done**: model-card text for Team 11 (Intended use, Post-training, Alignment) merged in `#1097` (`b95bfffa`); the licence paragraph narrowed to the 28 Nov rule merged in `#1102` | Team 10 | None |
 | TSAI-6 | Gate ruling for the SFT rerun on `#1148` | TSAI | G10-d |
 | TSAI-7 | Run the amended OCR-2 job (`jobs/2026-12-01-ocr2-pack-v1-p1536-cf-v3.md`): access-list exception ruled on `#1151` (fail closed, test in `sft/test_ocr2_codeforces_join.py`); lead-approved 1 Dec | TSAI | OCR-2's 69,690 held Codeforces rows |
-| G10-6 | 37 Marathi RL templates as `eval` (`#1170`, fork #226): person-written by Team 10, v3 decontam 0 of 8,248, 185 review items in `rl/indic/review/mr_review_v1.md` (kept out of training; the train pool must not use seed 1234) | Team 10; Team 2 for two Marathi readers | Marathi RL `train` |
+| G10-6 | 37 Marathi RL templates as `eval` (`#1170`, `1fc362b1`). This PR applies Team 2's first read and the `#1170` review (fork #228, #230): two answer keys fixed, accepted forms, spelling; `generate.py --allow-fewer` and the 185 review prompts are never generated (a different seed is not enough). The Marathi writer items are done (fork #239), and five Kannada drafts are in `templates/drafts/` as `eval` (forks #238, #241). 8,266 items (sha256 `589890e4…` after #239): 0 flagged, 0 canary hits on v3, v3.1 and v3.2 (`rl/indic_prompts_v0.md` §6) | Team 2 (rulings on the sheet's questions, second read, Kannada reader) | Marathi RL `train` |
+| G10-7 | **Done in this PR** (fork #231): Team 9's two `templated_telugu_news` drop rows (`#1043`) are skipped and counted in `sft/convert.py` | Team 10 | None |
+| G10-8 | **Code only, in this PR** (fork #232): LoRA as the RL method in `rl-loop/train.py` (`train.lora`, `rl-loop/test_lora_rl.py`); no LoRA RL result is claimed | Team 10 | None |
+| G10-10 | Team 10's dry-run-2 jobs on TSAI's real `dryrun2-1234` checkpoint (fork #236, `results/dryrun2_real_dt_vs_fft_and_rl_20261202.md`). Job 1 ran: full FT forgets (13/15 slices over +0.05), LoRA passes in aggregate with 7/15 over, and DT has 0/15 over (3 at the limit) but 0/32 closed greedy turns. Job 2 stopped on a `rl_job_v1.py` block-size bug. The job output bundles are not committed yet | Team 10 | DT-then-RL on the real checkpoint (fix `rl_job_v1.py` prompt filtering); evidence files |
+| G10-9 | TSAI's 2 Dec request: verify the four OLMoE-1B-7B MoE RL claims (due Sat 5 Dec, 12:00 IST). A claim 2 cross-check with the checker's own definitions and another model revision (`0924` base, not the study's `0125-Instruct`) is in this PR (fork #235, `results/claim_checks/claim2_olmoe_crosscheck/`), so its 3.2% is not comparable yet. The author's script (fork #237) is held back from this PR until Team 9's access list names its two MBPP notes (TSAI on `#1072`, condition (b)); then a second member runs it | Team 10 | The four-claim verdict |
 | T12-1 | **Done** (fork #227): Team 10's template, Team 12's copy and Team 3's embedded copy are all sha256 `b50f38045320…` (4,100 bytes) | Team 12 | None |
 | G10-c | **Done** (`#1108`, `d9c85f4e`; fork `#219`): trainer defect B3 (`capstone/sft_g5.py` mid-run resume), TSAI follow-up on `#1092`: `--save-every` added; a run killed mid-run and resumed on the CPU stand-in matches the uninterrupted run in every loss and in the saved model's sha256, and the test fails when the restore is removed (`capstone/test_sft_g5_resume.py`), also on CUDA (local 16 GB GPU: full, full + Muon, LoRA, DT, DT + Muon resume bit-equal, `test_crash_and_resume_equals_uninterrupted_on_cuda`) | Team 10 | Restartable SFT at the production scale TSAI sets |
 

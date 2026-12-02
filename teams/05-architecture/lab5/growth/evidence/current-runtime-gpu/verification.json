@@ -1,0 +1,673 @@
+{
+  "status": "PASS",
+  "zip_sha256": "5ce6ba7b2fdbc7c15bc765f8823bb3da4aa0f4d79a279019ce1f2caf004e1e3a",
+  "source_manifest_sha256": "766b84f03f8e99a3551d876a0ded158fabb9f5a6fbb6fb6624fad51a6485b8b2",
+  "driver_sha256": "f9c9a67eaee244b9e7528c92f58c08276d6b6541c979888573677981316ac2e1",
+  "stage_seed_cases": 8,
+  "reported_checks_verified": 132,
+  "records": {
+    "1234": {
+      "runtime": {
+        "torch": "2.11.0+cu130",
+        "cuda": "13.0",
+        "device": "cuda",
+        "gpu": "free GPU",
+        "seed": 1234,
+        "scope": "synthetic tiny native trainer; no real shard loader or quality qualification"
+      },
+      "summary": {
+        "pass_all": true,
+        "stages": [
+          {
+            "costs": {
+              "perf/step_ms": 894.9735490001558,
+              "perf/optimizer_ms": 317.8344439999137,
+              "perf/batch_fetch_ms": 2.2796079998670393,
+              "peak_gpu_alloc_gb": 0.0649404525756836,
+              "direct_gpu_idle": "unmeasured; elapsed-minus-step time includes CPU, evaluation, startup and checkpoint overhead"
+            },
+            "fingerprints": {
+              "model": "018f78b4ce83710b02e897c86a9a0346de94adbf59810bc468f9a6b5394673a2",
+              "optimizer": "5e259675cd56fad723886252a94d50a554edf4e5e3e0f0e5167861637dadb2d0",
+              "stream": "7329099219dc0f9eb1acc2e323ae955854df015e2a7285c29de89921133c0bdf",
+              "trace": "a6b78512adb04ce9ab8894657ca2719efc344682b8e9e8efdd817502bea3bda5",
+              "ntp_trace": "a6b78512adb04ce9ab8894657ca2719efc344682b8e9e8efdd817502bea3bda5"
+            },
+            "stage": "dense",
+            "pass_all": true,
+            "checks": {
+              "model": true,
+              "optimizer": true,
+              "stream": true,
+              "torch_rng": true,
+              "cuda_rng": true,
+              "python_rng": true,
+              "trace": true,
+              "ntp_trace": true,
+              "step": true,
+              "route_window": true,
+              "identity_sha256": true,
+              "numpy_rng": true,
+              "lineage": true,
+              "nonzero_muon_at_interrupt": true,
+              "routing_trace": true
+            },
+            "process_elapsed_seconds": {
+              "baseline": 8.442844310000055,
+              "interrupted": 6.401582577999989,
+              "resumed": 7.136404674000005
+            },
+            "scope": "CPU/GPU engineering only; process elapsed includes startup, scoring, training and checkpoint; not measured GPU idle"
+          },
+          {
+            "costs": {
+              "perf/step_ms": 718.2925489998979,
+              "perf/optimizer_ms": 275.4246140000305,
+              "perf/batch_fetch_ms": 2.318884999567672,
+              "peak_gpu_alloc_gb": 0.06542110443115234,
+              "direct_gpu_idle": "unmeasured; elapsed-minus-step time includes CPU, evaluation, startup and checkpoint overhead"
+            },
+            "fingerprints": {
+              "model": "40b00d50a293094f40b5c1f787d6266ab397718f678f6e3986927ca43da98bbb",
+              "optimizer": "8769fbdb35dbf360830cc49046e1ec82816256c876a5f98154e05648dd4b76bb",
+              "stream": "5a91cd25a9eb4d7347adebde2b28f48436c8a6c38bdb4d35ad106333790ef8ce",
+              "trace": "10b8f0521c65be01a77092cb1d3c23dbe628c7b2a09407b8c380857ddfa0fef4",
+              "ntp_trace": "10b8f0521c65be01a77092cb1d3c23dbe628c7b2a09407b8c380857ddfa0fef4"
+            },
+            "stage": "upcycle",
+            "pass_all": true,
+            "checks": {
+              "model": true,
+              "optimizer": true,
+              "stream": true,
+              "torch_rng": true,
+              "cuda_rng": true,
+              "python_rng": true,
+              "trace": true,
+              "ntp_trace": true,
+              "step": true,
+              "route_window": true,
+              "identity_sha256": true,
+              "numpy_rng": true,
+              "lineage": true,
+              "window_interrupted_inside": true,
+              "nonzero_muon_at_interrupt": true,
+              "routing_trace": true,
+              "sampled_then_ordinary": true
+            },
+            "process_elapsed_seconds": {
+              "baseline": 7.589531003000047,
+              "interrupted": 6.602457180000101,
+              "resumed": 7.595107760000019
+            },
+            "scope": "CPU/GPU engineering only; process elapsed includes startup, scoring, training and checkpoint; not measured GPU idle"
+          },
+          {
+            "costs": {
+              "perf/step_ms": 832.2300369998175,
+              "perf/optimizer_ms": 294.35997999985375,
+              "perf/batch_fetch_ms": 2.0816030000787578,
+              "peak_gpu_alloc_gb": 0.06549215316772461,
+              "direct_gpu_idle": "unmeasured; elapsed-minus-step time includes CPU, evaluation, startup and checkpoint overhead"
+            },
+            "fingerprints": {
+              "model": "45762317011b2552b60c7a4af75e3088b2a796df1196de29817fe797b51522d8",
+              "optimizer": "2aef6ee1c1fb69b78663fc65ea51e865b566219d60dd44aa1527185e205674e5",
+              "stream": "7d76a506425f3015811c68b54a3ed6ebfcb7fe6f69df084a27e005331d78f065",
+              "trace": "2f56ec6ca9e2fc37691f91ea87d5d10fe154fa078edd996257b9c801f796bf05",
+              "ntp_trace": "2f56ec6ca9e2fc37691f91ea87d5d10fe154fa078edd996257b9c801f796bf05"
+            },
+            "stage": "depth",
+            "pass_all": true,
+            "checks": {
+              "model": true,
+              "optimizer": true,
+              "stream": true,
+              "torch_rng": true,
+              "cuda_rng": true,
+              "python_rng": true,
+              "trace": true,
+              "ntp_trace": true,
+              "step": true,
+              "route_window": true,
+              "identity_sha256": true,
+              "numpy_rng": true,
+              "lineage": true,
+              "window_interrupted_inside": true,
+              "nonzero_muon_at_interrupt": true,
+              "routing_trace": true,
+              "sampled_then_ordinary": true
+            },
+            "process_elapsed_seconds": {
+              "baseline": 7.997315142999923,
+              "interrupted": 6.55485067099994,
+              "resumed": 7.394489453999995
+            },
+            "scope": "CPU/GPU engineering only; process elapsed includes startup, scoring, training and checkpoint; not measured GPU idle"
+          },
+          {
+            "costs": {
+              "perf/step_ms": 936.7544200001703,
+              "perf/optimizer_ms": 348.950563999324,
+              "perf/batch_fetch_ms": 2.1580009995432192,
+              "peak_gpu_alloc_gb": 0.06564188003540039,
+              "direct_gpu_idle": "unmeasured; elapsed-minus-step time includes CPU, evaluation, startup and checkpoint overhead"
+            },
+            "fingerprints": {
+              "model": "280985ea0d0b6faa5da61fb8f7d752d538f4068963e185d5cdbb49dc62a593dc",
+              "optimizer": "86333bc4c9f85608801862920cacb468ed12374b79c3e9322e85ad867f94b7ed",
+              "stream": "bda8c82ca3ba06a484aa5080d8669a647de759786a1dafe8e237b6b882da61df",
+              "trace": "addd5a69f4f088ef7e976fb2ed17c090d61188d6253b108cdaa4c2ddf14d20a5",
+              "ntp_trace": "addd5a69f4f088ef7e976fb2ed17c090d61188d6253b108cdaa4c2ddf14d20a5"
+            },
+            "stage": "experts",
+            "pass_all": true,
+            "checks": {
+              "model": true,
+              "optimizer": true,
+              "stream": true,
+              "torch_rng": true,
+              "cuda_rng": true,
+              "python_rng": true,
+              "trace": true,
+              "ntp_trace": true,
+              "step": true,
+              "route_window": true,
+              "identity_sha256": true,
+              "numpy_rng": true,
+              "lineage": true,
+              "window_interrupted_inside": true,
+              "nonzero_muon_at_interrupt": true,
+              "routing_trace": true,
+              "sampled_then_ordinary": true
+            },
+            "process_elapsed_seconds": {
+              "baseline": 7.787695633000112,
+              "interrupted": 6.802134687000034,
+              "resumed": 7.385649751000074
+            },
+            "scope": "CPU/GPU engineering only; process elapsed includes startup, scoring, training and checkpoint; not measured GPU idle"
+          }
+        ]
+      },
+      "stages": {
+        "dense": {
+          "kill": {
+            "returncode": -9,
+            "scope": "hard kill after committed native checkpoint at update 4; not mid-update/publication atomicity"
+          },
+          "pause": {
+            "step": 4,
+            "route_window": [
+              0,
+              0
+            ],
+            "checkpoint_sha256": "88500ba2657cc667fdec88ba3edb9658b104adfe67405b09e7f09bc6581d7001"
+          },
+          "baseline": {
+            "status": "SMOKE",
+            "run_id": "04b782e8c82e47feb6505a9ee04aa42f",
+            "steps": 8,
+            "wall_seconds": 2.5763972569999396,
+            "timed_out": false,
+            "first_ce": 3.502798557281494,
+            "last_ce": 3.2855682373046875,
+            "final_model_sha256": "216aa2cb6d32d326b1496e5885b1b643e43fda938cd29acbcf113b928d22abdc",
+            "eligible_for_quality_comparison": false
+          },
+          "resumed": {
+            "status": "SMOKE",
+            "run_id": "d6cb1e774ffe4929a40cca71642d9e75",
+            "steps": 8,
+            "wall_seconds": 2.9150050680000277,
+            "timed_out": false,
+            "first_ce": 3.502798557281494,
+            "last_ce": 3.2855682373046875,
+            "final_model_sha256": "216aa2cb6d32d326b1496e5885b1b643e43fda938cd29acbcf113b928d22abdc",
+            "eligible_for_quality_comparison": false
+          }
+        },
+        "upcycle": {
+          "kill": {
+            "returncode": -9,
+            "scope": "hard kill after committed native checkpoint at update 4; not mid-update/publication atomicity"
+          },
+          "pause": {
+            "step": 4,
+            "route_window": [
+              0,
+              6
+            ],
+            "checkpoint_sha256": "3726b8cb37948bdf4d4b90f943d90a080521ba45faed594a770424cffca1c4ae"
+          },
+          "baseline": {
+            "status": "SMOKE",
+            "run_id": "3b4e683ea28b4b96b0ad74a6084d1b7a",
+            "steps": 8,
+            "wall_seconds": 2.3318239260001974,
+            "timed_out": false,
+            "first_ce": 3.304476737976074,
+            "last_ce": 3.04384183883667,
+            "final_model_sha256": "5c0e05bdbb20d53e391ec83fd7f48f9f27ea5b33a4f54ecc0a3ba98d0c52a1cb",
+            "eligible_for_quality_comparison": false
+          },
+          "resumed": {
+            "status": "SMOKE",
+            "run_id": "3b4e683ea28b4b96b0ad74a6084d1b7a",
+            "steps": 8,
+            "wall_seconds": 3.7626354350002202,
+            "timed_out": false,
+            "first_ce": 3.304476737976074,
+            "last_ce": 3.04384183883667,
+            "final_model_sha256": "5c0e05bdbb20d53e391ec83fd7f48f9f27ea5b33a4f54ecc0a3ba98d0c52a1cb",
+            "eligible_for_quality_comparison": false
+          }
+        },
+        "depth": {
+          "kill": {
+            "returncode": -9,
+            "scope": "hard kill after committed native checkpoint at update 4; not mid-update/publication atomicity"
+          },
+          "pause": {
+            "step": 4,
+            "route_window": [
+              0,
+              6
+            ],
+            "checkpoint_sha256": "bc770a7038dda566fb7d55181e1a45dbb28a04cae6804812eb74d4d5e6fc9b4a"
+          },
+          "baseline": {
+            "status": "SMOKE",
+            "run_id": "41a19c18c6174eb683de699ae6ad9e9d",
+            "steps": 8,
+            "wall_seconds": 2.4874043340000753,
+            "timed_out": false,
+            "first_ce": 3.1955676078796387,
+            "last_ce": 2.8677287101745605,
+            "final_model_sha256": "41a4da6123c6c8e05d1b683bed19d1fa8f517a8d580e55dd7563cc045ba67015",
+            "eligible_for_quality_comparison": false
+          },
+          "resumed": {
+            "status": "SMOKE",
+            "run_id": "41a19c18c6174eb683de699ae6ad9e9d",
+            "steps": 8,
+            "wall_seconds": 3.6540139920000456,
+            "timed_out": false,
+            "first_ce": 3.1955676078796387,
+            "last_ce": 2.8677287101745605,
+            "final_model_sha256": "41a4da6123c6c8e05d1b683bed19d1fa8f517a8d580e55dd7563cc045ba67015",
+            "eligible_for_quality_comparison": false
+          }
+        },
+        "experts": {
+          "kill": {
+            "returncode": -9,
+            "scope": "hard kill after committed native checkpoint at update 4; not mid-update/publication atomicity"
+          },
+          "pause": {
+            "step": 4,
+            "route_window": [
+              0,
+              6
+            ],
+            "checkpoint_sha256": "e0b9d93b4d7d8fe88b8ae7e4557cf91431d76d697880f7aea3c29e8030b3735e"
+          },
+          "baseline": {
+            "status": "SMOKE",
+            "run_id": "afe32eef60bb49fd8db5262489f6f7a0",
+            "steps": 8,
+            "wall_seconds": 2.4541089490001013,
+            "timed_out": false,
+            "first_ce": 2.8953709602355957,
+            "last_ce": 2.6981310844421387,
+            "final_model_sha256": "997fec13110516ad942c58d5111dc717fe88548d506d547910a1d941d76e5dd5",
+            "eligible_for_quality_comparison": false
+          },
+          "resumed": {
+            "status": "SMOKE",
+            "run_id": "afe32eef60bb49fd8db5262489f6f7a0",
+            "steps": 8,
+            "wall_seconds": 3.828185631999986,
+            "timed_out": false,
+            "first_ce": 2.8953709602355957,
+            "last_ce": 2.6981310844421387,
+            "final_model_sha256": "997fec13110516ad942c58d5111dc717fe88548d506d547910a1d941d76e5dd5",
+            "eligible_for_quality_comparison": false
+          }
+        }
+      }
+    },
+    "1235": {
+      "runtime": {
+        "torch": "2.11.0+cu130",
+        "cuda": "13.0",
+        "device": "cuda",
+        "gpu": "free GPU",
+        "seed": 1235,
+        "scope": "synthetic tiny native trainer; no real shard loader or quality qualification"
+      },
+      "summary": {
+        "pass_all": true,
+        "stages": [
+          {
+            "costs": {
+              "perf/step_ms": 894.6053280000115,
+              "perf/optimizer_ms": 315.27394199997616,
+              "perf/batch_fetch_ms": 2.102232999732223,
+              "peak_gpu_alloc_gb": 0.0649404525756836,
+              "direct_gpu_idle": "unmeasured; elapsed-minus-step time includes CPU, evaluation, startup and checkpoint overhead"
+            },
+            "fingerprints": {
+              "model": "b97f344f53b848214bf7866de8919785fface11edf979cbf53fe3c649ccfd448",
+              "optimizer": "8d9b15c79a41ff81b3e6bd5f49a16db967bd130e159f5d5892af8249a2fcb7af",
+              "stream": "115014e78fde6cf7191686b896feabf2b109fbb0aec0fdb60441375e1f808760",
+              "trace": "b412667f182834e8b781d44b540337aebe1478b13c913eb4457480746d04f4d5",
+              "ntp_trace": "b412667f182834e8b781d44b540337aebe1478b13c913eb4457480746d04f4d5"
+            },
+            "stage": "dense",
+            "pass_all": true,
+            "checks": {
+              "model": true,
+              "optimizer": true,
+              "stream": true,
+              "torch_rng": true,
+              "cuda_rng": true,
+              "python_rng": true,
+              "trace": true,
+              "ntp_trace": true,
+              "step": true,
+              "route_window": true,
+              "identity_sha256": true,
+              "numpy_rng": true,
+              "lineage": true,
+              "nonzero_muon_at_interrupt": true,
+              "routing_trace": true
+            },
+            "process_elapsed_seconds": {
+              "baseline": 8.440657773999988,
+              "interrupted": 6.352631072999998,
+              "resumed": 7.287952655000026
+            },
+            "scope": "CPU/GPU engineering only; process elapsed includes startup, scoring, training and checkpoint; not measured GPU idle"
+          },
+          {
+            "costs": {
+              "perf/step_ms": 696.5195570001015,
+              "perf/optimizer_ms": 271.503435999648,
+              "perf/batch_fetch_ms": 2.120286000035776,
+              "peak_gpu_alloc_gb": 0.06542110443115234,
+              "direct_gpu_idle": "unmeasured; elapsed-minus-step time includes CPU, evaluation, startup and checkpoint overhead"
+            },
+            "fingerprints": {
+              "model": "1ea7b895ca5cde37311773687cd86eae7554e37b691454c0318ffeae6c5369e1",
+              "optimizer": "7ad76e0972cd2d9fddd070720e744f3bb222e00c42fbc4bcbbed0856c8a5998c",
+              "stream": "66e8240c4f37452b4a8e50da0f2fa85a77e6d9ad5b1bc6244a7815e3fd74a945",
+              "trace": "ecf706323dea648be14327ed28c6f588a29712ee54c1b58fabb889c330f1d7d3",
+              "ntp_trace": "ecf706323dea648be14327ed28c6f588a29712ee54c1b58fabb889c330f1d7d3"
+            },
+            "stage": "upcycle",
+            "pass_all": true,
+            "checks": {
+              "model": true,
+              "optimizer": true,
+              "stream": true,
+              "torch_rng": true,
+              "cuda_rng": true,
+              "python_rng": true,
+              "trace": true,
+              "ntp_trace": true,
+              "step": true,
+              "route_window": true,
+              "identity_sha256": true,
+              "numpy_rng": true,
+              "lineage": true,
+              "window_interrupted_inside": true,
+              "nonzero_muon_at_interrupt": true,
+              "routing_trace": true,
+              "sampled_then_ordinary": true
+            },
+            "process_elapsed_seconds": {
+              "baseline": 7.689313847999983,
+              "interrupted": 6.553061295000134,
+              "resumed": 7.396052004000012
+            },
+            "scope": "CPU/GPU engineering only; process elapsed includes startup, scoring, training and checkpoint; not measured GPU idle"
+          },
+          {
+            "costs": {
+              "perf/step_ms": 821.6402949994972,
+              "perf/optimizer_ms": 296.8099629997596,
+              "perf/batch_fetch_ms": 2.1287800000209245,
+              "peak_gpu_alloc_gb": 0.06549215316772461,
+              "direct_gpu_idle": "unmeasured; elapsed-minus-step time includes CPU, evaluation, startup and checkpoint overhead"
+            },
+            "fingerprints": {
+              "model": "c891a559a32a5264b575a2ba992351a8e4e45cd7106239c1ecbaad80f8f41e43",
+              "optimizer": "01220c4538b089077912fe33edd686db42d99c0e97c713319c368b3106930861",
+              "stream": "72f40d2cc24a651a7d341a2435cf90b111f66e3fecf63e39912b912ce11ece26",
+              "trace": "c589da45d6ed1c52b69fe190578be9e701f412616ae1f8e09cc88e734f910ccd",
+              "ntp_trace": "c589da45d6ed1c52b69fe190578be9e701f412616ae1f8e09cc88e734f910ccd"
+            },
+            "stage": "depth",
+            "pass_all": true,
+            "checks": {
+              "model": true,
+              "optimizer": true,
+              "stream": true,
+              "torch_rng": true,
+              "cuda_rng": true,
+              "python_rng": true,
+              "trace": true,
+              "ntp_trace": true,
+              "step": true,
+              "route_window": true,
+              "identity_sha256": true,
+              "numpy_rng": true,
+              "lineage": true,
+              "window_interrupted_inside": true,
+              "nonzero_muon_at_interrupt": true,
+              "routing_trace": true,
+              "sampled_then_ordinary": true
+            },
+            "process_elapsed_seconds": {
+              "baseline": 7.891622562000066,
+              "interrupted": 6.502961296999956,
+              "resumed": 7.389834296000117
+            },
+            "scope": "CPU/GPU engineering only; process elapsed includes startup, scoring, training and checkpoint; not measured GPU idle"
+          },
+          {
+            "costs": {
+              "perf/step_ms": 1004.2346550003458,
+              "perf/optimizer_ms": 370.2688719999969,
+              "perf/batch_fetch_ms": 2.2887519999130745,
+              "peak_gpu_alloc_gb": 0.06564188003540039,
+              "direct_gpu_idle": "unmeasured; elapsed-minus-step time includes CPU, evaluation, startup and checkpoint overhead"
+            },
+            "fingerprints": {
+              "model": "7408db4f5bf5ad20d96200ea12ed283d6e0e3e1b1bf1661052485e810ef42c36",
+              "optimizer": "1e363482577fc4fa8219be5c3308e607f845ed9156868be2d42d8cd3a708871f",
+              "stream": "f45adb6f9a0ab3f0de23a7ea609ce75ee8afff44f78095beb823972386f1e6d7",
+              "trace": "8cac509f7064567e20a72f6a07d042bbe4a4883d8031855ec1da815b725907cd",
+              "ntp_trace": "8cac509f7064567e20a72f6a07d042bbe4a4883d8031855ec1da815b725907cd"
+            },
+            "stage": "experts",
+            "pass_all": true,
+            "checks": {
+              "model": true,
+              "optimizer": true,
+              "stream": true,
+              "torch_rng": true,
+              "cuda_rng": true,
+              "python_rng": true,
+              "trace": true,
+              "ntp_trace": true,
+              "step": true,
+              "route_window": true,
+              "identity_sha256": true,
+              "numpy_rng": true,
+              "lineage": true,
+              "window_interrupted_inside": true,
+              "nonzero_muon_at_interrupt": true,
+              "routing_trace": true,
+              "sampled_then_ordinary": true
+            },
+            "process_elapsed_seconds": {
+              "baseline": 7.7908003400000325,
+              "interrupted": 6.603391651000038,
+              "resumed": 7.386608295000087
+            },
+            "scope": "CPU/GPU engineering only; process elapsed includes startup, scoring, training and checkpoint; not measured GPU idle"
+          }
+        ]
+      },
+      "stages": {
+        "dense": {
+          "kill": {
+            "returncode": -9,
+            "scope": "hard kill after committed native checkpoint at update 4; not mid-update/publication atomicity"
+          },
+          "pause": {
+            "step": 4,
+            "route_window": [
+              0,
+              0
+            ],
+            "checkpoint_sha256": "6f9aa3338c38727fe212f430ddf11c77b3662eaabc4aae297fc2dd2ff9dccd24"
+          },
+          "baseline": {
+            "status": "SMOKE",
+            "run_id": "9615cf367cf3437583badb444d5d3104",
+            "steps": 8,
+            "wall_seconds": 2.7060296210000843,
+            "timed_out": false,
+            "first_ce": 3.4375739097595215,
+            "last_ce": 3.2637147903442383,
+            "final_model_sha256": "92a562c6da243f610348deb3946cdfe85acc9998a6205cba93281d6fe3535e4f",
+            "eligible_for_quality_comparison": false
+          },
+          "resumed": {
+            "status": "SMOKE",
+            "run_id": "884d6b62e86c4e0a956624f4f2a0db9c",
+            "steps": 8,
+            "wall_seconds": 3.0014144430000442,
+            "timed_out": false,
+            "first_ce": 3.4375739097595215,
+            "last_ce": 3.2637147903442383,
+            "final_model_sha256": "92a562c6da243f610348deb3946cdfe85acc9998a6205cba93281d6fe3535e4f",
+            "eligible_for_quality_comparison": false
+          }
+        },
+        "upcycle": {
+          "kill": {
+            "returncode": -9,
+            "scope": "hard kill after committed native checkpoint at update 4; not mid-update/publication atomicity"
+          },
+          "pause": {
+            "step": 4,
+            "route_window": [
+              0,
+              6
+            ],
+            "checkpoint_sha256": "a6b47f3eade0e100266790c9baed33871db463db68938d228fb686b533e871e9"
+          },
+          "baseline": {
+            "status": "SMOKE",
+            "run_id": "c191cc2377184e789037e53e37d51d7d",
+            "steps": 8,
+            "wall_seconds": 2.258097542999849,
+            "timed_out": false,
+            "first_ce": 3.3385515213012695,
+            "last_ce": 3.1269350051879883,
+            "final_model_sha256": "e6fec268dde7aee5f57616a3c5e68ba409917dc428ae92a956ee51a4ae6a9b3a",
+            "eligible_for_quality_comparison": false
+          },
+          "resumed": {
+            "status": "SMOKE",
+            "run_id": "c191cc2377184e789037e53e37d51d7d",
+            "steps": 8,
+            "wall_seconds": 3.6201916529998925,
+            "timed_out": false,
+            "first_ce": 3.3385515213012695,
+            "last_ce": 3.1269350051879883,
+            "final_model_sha256": "e6fec268dde7aee5f57616a3c5e68ba409917dc428ae92a956ee51a4ae6a9b3a",
+            "eligible_for_quality_comparison": false
+          }
+        },
+        "depth": {
+          "kill": {
+            "returncode": -9,
+            "scope": "hard kill after committed native checkpoint at update 4; not mid-update/publication atomicity"
+          },
+          "pause": {
+            "step": 4,
+            "route_window": [
+              0,
+              6
+            ],
+            "checkpoint_sha256": "6588312d428b09a3da676c9817ae6147fb141c18cd7338fa6a37532e7258c0bd"
+          },
+          "baseline": {
+            "status": "SMOKE",
+            "run_id": "f8766c298ce64bcd967488ab966947f7",
+            "steps": 8,
+            "wall_seconds": 2.4588856830000623,
+            "timed_out": false,
+            "first_ce": 3.145859718322754,
+            "last_ce": 2.8458728790283203,
+            "final_model_sha256": "6c66fa914b04e34091f9302234039d8f883e7f9582995c28d07fc48cdd781abe",
+            "eligible_for_quality_comparison": false
+          },
+          "resumed": {
+            "status": "SMOKE",
+            "run_id": "f8766c298ce64bcd967488ab966947f7",
+            "steps": 8,
+            "wall_seconds": 3.7826227110001582,
+            "timed_out": false,
+            "first_ce": 3.145859718322754,
+            "last_ce": 2.8458728790283203,
+            "final_model_sha256": "6c66fa914b04e34091f9302234039d8f883e7f9582995c28d07fc48cdd781abe",
+            "eligible_for_quality_comparison": false
+          }
+        },
+        "experts": {
+          "kill": {
+            "returncode": -9,
+            "scope": "hard kill after committed native checkpoint at update 4; not mid-update/publication atomicity"
+          },
+          "pause": {
+            "step": 4,
+            "route_window": [
+              0,
+              6
+            ],
+            "checkpoint_sha256": "00943b54ac8ba581be04f30d76ebba96f731b1c71b8862001763400871e810c9"
+          },
+          "baseline": {
+            "status": "SMOKE",
+            "run_id": "342db102e98b42a29a426706ea8dd128",
+            "steps": 8,
+            "wall_seconds": 2.644777422999823,
+            "timed_out": false,
+            "first_ce": 2.9015605449676514,
+            "last_ce": 2.8105602264404297,
+            "final_model_sha256": "b2828fc6200727e9a900cd24116e5d202e6f94b4f71a1ec6f250575998384cb1",
+            "eligible_for_quality_comparison": false
+          },
+          "resumed": {
+            "status": "SMOKE",
+            "run_id": "342db102e98b42a29a426706ea8dd128",
+            "steps": 8,
+            "wall_seconds": 3.862601264999739,
+            "timed_out": false,
+            "first_ce": 2.9015605449676514,
+            "last_ce": 2.8105602264404297,
+            "final_model_sha256": "b2828fc6200727e9a900cd24116e5d202e6f94b4f71a1ec6f250575998384cb1",
+            "eligible_for_quality_comparison": false
+          }
+        }
+      }
+    }
+  },
+  "scope": "Audited returned JSON receipts and independent final-model-summary/hash agreement; native tensor payloads absent, not independently recomputed"
+}

@@ -1,0 +1,165 @@
+{
+  "branch": "g5-lab5-growth-approach",
+  "backup": "897-before-reconcile-20261129-113147.zip",
+  "changes": [
+    {
+      "path": "teams/05-architecture/harness/check_growth_checkpoint_readiness.py",
+      "previous_sha256": null,
+      "imported_sha256": "b33e49a900d606886bc94c7344d0277cbe95f087eb1be11e5e2c7a66e8814ddc",
+      "new": true
+    },
+    {
+      "path": "teams/05-architecture/harness/check_native_growth_pipeline.py",
+      "previous_sha256": "c223cdf70b6296a7f8991b90ea5b4dac6e214d7ae182c28561bd2ccc722a0eba",
+      "imported_sha256": "f20988bd17995487c5e611948075939281e4d628c14b661d51a0dd28ebd7f479",
+      "new": false
+    },
+    {
+      "path": "teams/05-architecture/harness/launch_growth_study.py",
+      "previous_sha256": null,
+      "imported_sha256": "a92203124a35290acc9374bf6959e7483a8654811c11d561587e9f46a1412751",
+      "new": true
+    },
+    {
+      "path": "teams/05-architecture/harness/preflight_growth.py",
+      "previous_sha256": null,
+      "imported_sha256": "1c6f52c678adeedde705e51ba49635bc9a65ab83d7543aa35c73a1576e933744",
+      "new": true
+    },
+    {
+      "path": "teams/05-architecture/harness/prepare_growth_pool.py",
+      "previous_sha256": null,
+      "imported_sha256": "8366a03b70bf0642f37264e6983e1789524c6741adc737ba46d53f34db051e2e",
+      "new": true
+    },
+    {
+      "path": "teams/05-architecture/harness/prepare_shard_preflight.py",
+      "previous_sha256": null,
+      "imported_sha256": "554e496fe8cfb092f088081a5355bc6767421bf84e9d503d8d9bf29267a7cdfb",
+      "new": true
+    },
+    {
+      "path": "teams/05-architecture/harness/train_week2.py",
+      "previous_sha256": "1b5a52cd232d1fb4c863781df65c2786c0a642b47762be25e0faa5628876a0b2",
+      "imported_sha256": "68a5c8e9afe7ea175d602bd8009afac1ed811a84228ae1a4808771676bd48470",
+      "new": false
+    },
+    {
+      "path": "teams/05-architecture/harness/week2/config.py",
+      "previous_sha256": "3065357c133eb39be578d9ab991bf464ece5b8294d4b17981d1f9822ba938cc9",
+      "imported_sha256": "3c5c0017b141237a46ccc492695ab64b94aa374c652260248f2a50efa1f95cf8",
+      "new": false
+    },
+    {
+      "path": "teams/05-architecture/harness/week2/data.py",
+      "previous_sha256": "e5c9e15e35e4361e3038daa8d4b85c79f769ef12a62db26c76acb007e40a4535",
+      "imported_sha256": "13185fe5babbaf16a28af3e33076fe7ebbedadc2760782ad2156bdfcfaedddb8",
+      "new": false
+    },
+    {
+      "path": "teams/05-architecture/harness/week2/growth_native.py",
+      "previous_sha256": "63ce703a5f2bb7a9a06699a2482f79718385291130fb8e9b39b77de3695e9439",
+      "imported_sha256": "fbca96e45e66ef66df246d717cdc894b9b7b56c806a5ae51176993daff310d89",
+      "new": false
+    },
+    {
+      "path": "teams/05-architecture/harness/week2/growth_study.py",
+      "previous_sha256": null,
+      "imported_sha256": "ec14fd6db5b1608a61f8868a7b57110220d7c709c8bc10bb1e6dbc59f17b3194",
+      "new": true
+    },
+    {
+      "path": "teams/05-architecture/harness/week2/optim.py",
+      "previous_sha256": "674451b4b5554d60723d96c2a2bb7b071b3b0e387fa6a74da6cd14f94b2bf154",
+      "imported_sha256": "ae0901cd36f49f7e9f820c019247e3f31dc82c7280b08d6de31feb87951086f2",
+      "new": false
+    },
+    {
+      "path": "teams/05-architecture/harness/week2/OPTIMIZER_GROUPING.md",
+      "previous_sha256": null,
+      "imported_sha256": "2e913fb2081c6ee16fca45d6def2acab3ec99854aa72522e6d53884e9c9691cd",
+      "new": true
+    },
+    {
+      "path": "teams/05-architecture/harness/week2/shard_windows.py",
+      "previous_sha256": null,
+      "imported_sha256": "bc59d89da30f2b42110f071abf16b6af8f0e60ea9aa16b5c69c9ae16aa3ee5af",
+      "new": true
+    },
+    {
+      "path": "teams/05-architecture/tests/test_growth_lazy_checkpoint.py",
+      "previous_sha256": null,
+      "imported_sha256": "aa642eb1d2dc72a609ac31e9f47d374dd404b3c835c13ae8943d00945b04b588",
+      "new": true
+    },
+    {
+      "path": "teams/05-architecture/tests/test_growth_study.py",
+      "previous_sha256": null,
+      "imported_sha256": "f86575f4294b17c01f48824a76e568134e031796c6b7f98c93a8a23aeb13203d",
+      "new": true
+    },
+    {
+      "path": "teams/05-architecture/tests/test_shard_windows.py",
+      "previous_sha256": null,
+      "imported_sha256": "a13a7c16af9259df86b252fab2eadfe246d5a17b98f333021c5e51ca6a2a44a7",
+      "new": true
+    },
+    {
+      "path": "teams/05-architecture/tests/test_week2_head_interface.py",
+      "previous_sha256": "659c60366aca87a12fc352099e7798058459ee7fe33fdbc0ef5781a166e11ced",
+      "imported_sha256": "140fd3d54b8c251614fc66dde817094201d39cb489514c6cc80b28cacb39bf99",
+      "new": false
+    },
+    {
+      "path": "teams/05-architecture/tests/test_week2_head_sgd.py",
+      "previous_sha256": "5a9fa18e984e0aeaf9eac2f268e61a3931b4b95f4562613153abef49cefee50f",
+      "imported_sha256": "09289bf28a2d1f59645fc9dfeb201aedf2a74eea139b08696faa38c5e7e2e2ac",
+      "new": false
+    },
+    {
+      "path": "teams/05-architecture/tests/test_week2_kas_v2.py",
+      "previous_sha256": "d1ae5bbcbd42de4966df3648d6afe56e32472477d633e0def5a4fc478b3ed661",
+      "imported_sha256": "153060847e8e717c21344c60c4dedfb666776f3e0dae261dec1e23c2ff8b6501",
+      "new": false
+    },
+    {
+      "path": "teams/05-architecture/tests/test_week2_muon_idle.py",
+      "previous_sha256": null,
+      "imported_sha256": "482d70db3238746a54588fd15b8ee497745649797f28052bc9aae2f857b764e5",
+      "new": true
+    },
+    {
+      "path": "teams/05-architecture/tests/test_week2_optim.py",
+      "previous_sha256": "babaca67bf400114977aeedcfd5979240ccee61a5af87d9758a686b40d0b605b",
+      "imported_sha256": "650ef29b69a6be76c2c679dbfd0a860b149a895a1f61c88f1cff813c518eddb1",
+      "new": false
+    },
+    {
+      "path": "teams/05-architecture/configs/arms/dryrun2.yaml",
+      "previous_sha256": "56bfd2ec13fb8a2946816f5b6553e2388bf6002448527b036088110c01ccb828",
+      "imported_sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77",
+      "new": false
+    },
+    {
+      "path": "teams/05-architecture/configs/arms/router/router_muon.yaml",
+      "previous_sha256": "5586bf8b7ba7630e5f4da5a5e9107715bf52b05b831cd2eee63987f62537d880",
+      "imported_sha256": "3b22b42a051332c833be7cc6cd514cd2ed58d9bacc2791360576a617cf412a70",
+      "new": false
+    },
+    {
+      "path": "teams/05-architecture/configs/arms/router/README.md",
+      "previous_sha256": null,
+      "imported_sha256": "51de164584bc4cd36976919dd8f2de84d6642b2b8b457e0cb027f939d5abbb4a",
+      "new": true
+    }
+  ],
+  "uploaded_zip_sha256": "8f92cf9fef6f87f20355696b9e6882f26f79f9e3ce7f679803eaeba2cf5eb357",
+  "notebook_sha256": "3ac894ad5673cf248d6debf105c0a3b75e2b6ca17ad24bab79d4754f4677676b",
+  "scope": "G5 sources only. G7 checkpoint implementation and G8 logger were not overwritten. No training, commit or push.",
+  "pending": [
+    "Reconcile G7 upstream #945 and scalar-state support against current main; run complete checkpoint qualification.",
+    "Import actual completed Kaggle logs/results when downloaded; configuration is not completion evidence.",
+    "Freeze a separate compliant follow-up: each growth step 100M\u2013500M; all model sizes 49M\u2013100M.",
+    "Archive and review notebook-only orchestration: 32-update segments, namespace-separated replay and cleanup."
+  ]
+}

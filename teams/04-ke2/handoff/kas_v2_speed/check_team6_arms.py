@@ -19,9 +19,9 @@ setting as the timed loop, through Team 4's referee (`check_determinism.py`, #11
                       kas_v2.py (TSAI's review of #1163); the report lists what the rows do not cover
   ms, peak memory     not measured here: Team 6's runner
 
-The arm builders come from Team 6's bench_kas_head.py. It is not on main yet, so a byte-identical copy of it at
-vaibh27/era-v5-lab 626d078e sits in vendor/ (sha256 pinned below and in the tests); --bench takes Team 6's own file
-once it lands on main.
+The arm builders come from Team 6's bench_kas_head.py on main (teams/06-performance/jobs/, merged with #1167). Until
+then a byte-identical copy of it at vaibh27/era-v5-lab 626d078e sat in vendor/; it was removed once the bench reached
+main. --bench (with --lab for the tree it imports from) takes another copy, for example a Team 6 branch.
 
 The float64 reference is computed in token chunks (--ref-chunk): at N 8,192 the one-piece float64 logits alone take
 8 GiB, and a mean cross-entropy is the sum of the chunks' sums divided by N, so chunking changes no value (row R1 checks
@@ -34,9 +34,9 @@ cap * tanh(z / cap), the others with the plain one. Parameters: the referee's --
 by default, as Swati asked for the table; --param-scale stress uses check_fold.py's stress values. Vocabulary dropout is
 off, as in Team 6's timed loop (their Ctx sets tok_dropout = 0); check_fold.py covers the mask paths.
 
-Usage, from the repository root (default: the vendored bench; --bench points at another copy, e.g. Team 6's):
+Usage, from the repository root (default: Team 6's bench on main; --bench and --lab point at another copy):
   python teams/04-ke2/handoff/kas_v2_speed/check_team6_arms.py --widths 768,4096 --tokens 8192 \
-         [--arms gather,fold_cached,...] [--bench teams/06-performance/jobs/bench_kas_head.py] --out report.json
+         [--arms gather,fold_cached,...] [--lab <tree> --bench-commit <sha> --lab-commit <sha>] --out report.json
 
 Exit 0 when every arm that ran is within TSAI's gate; arms that cannot run here (for example the Triton arms without
 triton) are rows with the error, not failures, and the summary names them.
@@ -65,14 +65,7 @@ import torch.nn.functional as F
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
-TEAM6_BENCH = "teams/06-performance/jobs/bench_kas_head.py"  # where Team 6 keeps it (on its branch, not on main yet)
-BENCH = "teams/04-ke2/handoff/kas_v2_speed/vendor/bench_kas_head.py"  # the vendored copy (TSAI's review of #1139)
-VENDORED_BENCH = {
-    "repo": "vaibh27/era-v5-lab",
-    "commit": "626d078ee8771b99840bde59b9ca95dc7346d2d7",
-    "path": TEAM6_BENCH,
-    "sha256_lf": "01827205789d1863d40860b885fc01a1d299064daff51bdd78e7c6874d6b34d2",
-}
+BENCH = "teams/06-performance/jobs/bench_kas_head.py"  # Team 6's bench, on main since #1167 (relative to --lab)
 TSAI_GATE = {"loss_abs": 1e-4, "grad_rel": 3e-2}
 # fp32 maths throughout: the gather head, and Team 4's chunked fold (fold_variants.chunked_fold_ce) as Team 6 runs it
 # (fold_chunked: h.float(), autocast off). The other arms' maths is read from the autocast flag their builder returns.
@@ -102,14 +95,11 @@ def softcap(z, cap):
 
 
 def load_bench(lab: Path, path: Path):
-    """Team 6's bench module. The vendored copy sits outside teams/06-performance, so the folders its imports need
-    (models/, perfkit/, kernels/ and Team 4's fold) go on sys.path first; the vendored file must be Team 6's, byte for
-    byte (LF), at the pinned commit."""
+    """Team 6's bench module. The folders its imports need (the lab tree's teams/06-performance for models/, perfkit/
+    and kernels/, and Team 4's fold) go on sys.path first, so a bench from another tree (--lab) imports that tree."""
     for p in (lab / "teams/06-performance", REPO / "teams/04-ke2/handoff/kas_v2_fold"):
         if str(p) not in sys.path:
             sys.path.insert(0, str(p))
-    if path.resolve() == (REPO / BENCH).resolve() and sha256_lf(path) != VENDORED_BENCH["sha256_lf"]:
-        raise SystemExit(f"{BENCH} is no longer Team 6's file at {VENDORED_BENCH['commit'][:8]}: its sha256 changed")
     return load_module(path, "team6_bench_kas_head")
 
 
@@ -323,7 +313,8 @@ def run(a) -> dict:
     lab = a.lab.resolve()
     bench_path = (a.bench if a.bench.is_absolute() else lab / a.bench).resolve()
     bench = load_bench(lab, bench_path)
-    vendored = bench_path == (REPO / BENCH).resolve()
+    default_bench = bench_path == (lab / BENCH).resolve()
+    lab_commit = a.lab_commit or CHECK.git_head(lab)
     arms = [x for x in a.arms.split(",") if x] if a.arms else list(bench.ARMS)
     unknown = sorted(set(arms) - set(bench.ARMS))
     if unknown:
@@ -370,11 +361,10 @@ def run(a) -> dict:
         "what": "Team 4's referee on Team 6's timed KAS v2 head arms: bit-equal twice (default and deterministic "
         "algorithms) and loss/gradients vs KASHead float64, at TSAI's shape",
         "provenance": {
-            "lab_commit": a.lab_commit or CHECK.git_head(lab),
+            "lab_commit": lab_commit,
             "team6_bench_kas_head_py": {
-                "used": BENCH if vendored else str(a.bench).replace("\\", "/"),
-                "vendored_copy_of": VENDORED_BENCH if vendored else None,
-                "commit": VENDORED_BENCH["commit"][:8] if vendored else a.bench_commit,
+                "used": BENCH if default_bench else str(a.bench).replace("\\", "/"),
+                "commit": a.bench_commit or (lab_commit if default_bench else None),
                 "sha256_lf": sha256_lf(bench_path),
             },
             "check_team6_arms_py_sha256_lf": sha256_lf(Path(__file__)),
@@ -387,7 +377,7 @@ def run(a) -> dict:
             "command": "python teams/04-ke2/handoff/kas_v2_speed/check_team6_arms.py "
             f"--widths {a.widths} --tokens {a.tokens} --param-scale {a.param_scale} --softcap {a.softcap}"
             + (f" --arms {a.arms}" if a.arms else "")
-            + ("" if vendored else f" --bench {str(a.bench).replace(chr(92), '/')}")
+            + ("" if default_bench else f" --bench {str(a.bench).replace(chr(92), '/')}")
             + (
                 "" if lab == REPO.resolve() else f" --lab <a tree with Team 6's teams/06-performance at {a.lab_commit}>"
             ),
@@ -545,7 +535,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--lab", type=Path, default=REPO)
     ap.add_argument(
-        "--bench", type=Path, default=Path(BENCH), help="Team 6's bench_kas_head.py (default: the vendored copy)"
+        "--bench", type=Path, default=Path(BENCH), help="Team 6's bench, relative to --lab (default: main's)"
     )
     ap.add_argument("--bench-commit", default=None, help="for another --bench: its commit, for the record")
     ap.add_argument("--lab-commit", default=None, help="for a copy without .git")

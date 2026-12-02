@@ -85,7 +85,7 @@ def test_run_refuses_an_unexpected_exit_code():
     assert FE.run([sys.executable, "-c", "import sys; sys.exit(1)"], ok=(0, 1)).returncode == 1
 
 
-V3_ERR = "fingerprints v3 set_sha256 " + "3f14c40a1505b1337a49bf4b4abe1e68ea4054bc43896f920931b6ce57e8da4b" + \
+V3_ERR = "fingerprints v3 set_sha256 " + "db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150" + \
     " (full set)\ndocs 3 flagged 1 (33.33%) by benchmark {'math': 1}\n"
 
 
@@ -102,6 +102,60 @@ def test_v3_parse_refuses_a_count_mismatch_or_a_missing_summary():
         V3.parse(V3_ERR, "")
     with pytest.raises(SystemExit, match="summary"):
         V3.parse("nothing", "")
+
+
+def v3res(**kw):
+    return {"version": "v3", "set_sha256": V3.V3_SET_SHA256, "scope": "full set", "docs": 3, **kw}
+
+
+def test_v3_check_result_accepts_the_pinned_full_set_on_every_doc():
+    assert V3.check_result(v3res(), 3) is None
+
+
+def test_v3_check_result_refuses_another_fingerprint_set():
+    old = "3f14c40a1505b1337a49bf4b4abe1e68ea4054bc43896f920931b6ce57e8da4b"  # v3 before #909 merged
+    with pytest.raises(SystemExit, match=f"set_sha256 {old} is not the pinned"):
+        V3.check_result(v3res(set_sha256=old), 3)
+
+
+def test_v3_check_result_refuses_a_partial_set():
+    with pytest.raises(SystemExit, match="scope is 'benchmarks: math', not the full set"):
+        V3.check_result(v3res(scope="benchmarks: math"), 3)
+
+
+def test_v3_check_result_refuses_incomplete_document_coverage():
+    with pytest.raises(SystemExit, match="checked 2 of 3 docs"):
+        V3.check_result(v3res(docs=2), 3)
+
+
+def test_v3_main_resolves_relative_paths_before_running_the_checker_in_export(tmp_path, monkeypatch):
+    import subprocess
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    export = tmp_path / "export"
+    tool = export / "teams" / "09-evaluation" / "decontam" / "decontam_check.py"
+    tool.parent.mkdir(parents=True)
+    tool.write_text("# stand-in\n")
+    pq.write_table(pa.table({"doc_id": ["d1", "d2", "d3"], "text": ["a", "b", "c"]}), tmp_path / "proj.parquet")
+    seen = {}
+
+    def fake_run(cmd, cwd, **kw):
+        seen["cmd"], seen["cwd"] = cmd, cwd
+        out = '{"doc_id": "d2", "flagged": true, "n_items": 1, "hits": [{"item": "math:test:7"}]}\n'
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr=V3_ERR)  # V3_ERR: the pinned set, 3 docs
+
+    monkeypatch.setattr(V3.subprocess, "run", fake_run)
+    monkeypatch.chdir(tmp_path)
+    assert V3.main(["export", "abc123", "proj.parquet", "out.json"]) == 0
+    tool_arg, proj_arg, fps_arg = seen["cmd"][2], seen["cmd"][3], seen["cmd"][5]
+    assert Path(seen["cwd"]) == export.resolve()
+    assert Path(tool_arg) == tool.resolve() and Path(proj_arg) == (tmp_path / "proj.parquet").resolve()
+    assert Path(fps_arg) == (export / "teams" / "09-evaluation" / "fingerprints" / "v3").resolve()
+    assert all(Path(a).is_absolute() for a in (tool_arg, proj_arg, fps_arg))
+    import json
+    rec = json.loads((tmp_path / "out.json").read_text())
+    assert (rec["docs"], rec["flagged"], rec["projection"]["rows"]) == (3, 1, 3)
+    assert rec["projection"]["file"] == "proj.parquet" and rec["fingerprints"]["commit"] == "abc123"
 
 
 def xrow(**kw):

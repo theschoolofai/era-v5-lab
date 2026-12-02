@@ -1,0 +1,11 @@
+f2-v3-1pct: {'raw': 14450, 'dropped_by_clean': 344, 'cleaned': 14106, 'removed_by_dedup': 0, 'dropped_by_f2': 17, 'final': 14089, 'shards_written': 48}
+  clean         run        10.5s  {'rows': 14106}
+  overlap       run        17.8s  {'documents_all': 14106, 'parts': 86}
+  dedup         run         1.1s  {'remove_list_rows': 0, 'removed': 0, 'heldout_removed': 0, 'groups': 0}
+  apply         run         0.1s  {'rows': 14106, 'removed': 0, 'kept': 14106}
+  f2            run        36.8s  {'rows': 14106, 'kept': 14089, 'dropped_by_f2': 17, 'errors': 0}
+  survivor_loss run         0.3s  {'total': 0, 'with_survivor': 0, 'without_survivor': 0, 'with_several_survivors': 0, 'lost': 0, 'partly_hit': 0, 'untouched': 0, 'survivors_dropped_by_f2': 0}
+  ledger        run         0.9s  {'rows': 14450, 'rows_cleaned': 14106, 'kept': 14089, 'dropped_by_clean': 344, 'removed_by_dedup': 0, 'dropped_by_f2': 17, 'f2_error': 0, 'clean_fix_by_text': 3675}
+  shards        run       128.6s  {'written': 48, 'empty': 0, 'all_left_out': 0, 'failed': 0, 'skipped': 0, 'not_sharded': 38, 'truncated': 0, 'shards': 48, 'parts': 86}
+  reconcile     run         0.5s  {'kept': 14089, 'in_shards': 13910, 'in_shard': 13910, 'left_out:secret': 35, 'not_sharded': 144}
+  failed checks: none

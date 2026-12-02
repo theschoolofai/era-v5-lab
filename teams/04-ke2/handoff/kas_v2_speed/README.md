@@ -62,7 +62,7 @@ python -I teams/04-ke2/handoff/kas_v2_speed/check_determinism.py --table --d 768
 python -I teams/04-ke2/handoff/kas_v2_speed/check_determinism.py --device cuda --table --d 768 --n 8192 --init-scale \
        --candidate triton=teams/06-performance/<path>.py:factory --out report.json                  # Team 6's kernel
 python teams/04-ke2/handoff/kas_v2_speed/check_team6_arms.py --widths 768,4096 --tokens 8192 \
-       --out report.json                  # every arm Team 6 times (vendored bench; --bench for Team 6's own file)
+       --out report.json                  # every arm Team 6 times (their bench on main; --lab for another tree)
 ```
 
 A candidate is `factory(spec) -> (module, loss_fn, "fp32" | "bf16")`; `loss_fn(h, y, keep)` returns the mean
@@ -102,11 +102,15 @@ GPU run; `--n 64` here).
 ## Team 6's timed arms at TSAI's shape (1 Dec)
 
 `check_team6_arms.py` runs every arm that Team 6's `bench_kas_head.py` registers through the referee. It uses Team 6's
-own arm builders, with the same autocast setting as their timed loop. Team 6's file is not on main, so a byte-identical
-copy at `626d078e` sits in `vendor/`, with its sha256 pinned in the script and the tests (TSAI's review of #1139). The
-rows below can therefore be rerun from main; see `vendor/README.md`. The shape is TSAI's (N 8,192, V 131,072, d 768
-and 4096), with the `--init-scale` parameters and no vocabulary dropout, as Team 6's timed loop runs. Two additions make
-the referee run at this shape:
+own arm builders, with the same autocast setting as their timed loop. Its default is Team 6's bench on main
+(`teams/06-performance/jobs/bench_kas_head.py`, merged with #1167); the full run on main is in "The referee on main's
+bench" below.
+
+The rows in this section were run on Team 6's bench at `626d078e`, from a byte-identical copy that sat in `vendor/`
+(sha256 pinned, TSAI's review of #1139) until the bench reached main. The copy is now removed; to rerun these rows
+exactly, check out `vaibh27/era-v5-lab@626d078e` and pass that tree with `--lab`. The shape is TSAI's (N 8,192,
+V 131,072, d 768 and 4096), with the `--init-scale` parameters and no vocabulary dropout, as Team 6's timed loop runs.
+Two additions make the referee run at this shape:
 
 - The float64 reference is computed in token chunks of 512, because the one-piece float64 logits alone are 8 GiB. A
   mean cross-entropy is the sum of the chunks' sums divided by N, so chunking changes nothing. Row R1 checks the chunked
@@ -119,10 +123,10 @@ the referee run at this shape:
   - Each head's loss must be within 1e-4. The referee reads each head's loss from the arm's `head_losses`.
   - The sum is reported as information only and never fails an arm, because a sum can hide errors of opposite sign.
   - A bench that does not record each head's loss cannot pass an MTP arm.
-  - These arms are not in the vendored tree (`626d078e`). Their rows are below ("Team 6's new arms").
+  - These arms were not in the bench at `626d078e`. Their rows are below ("Team 6's new arms").
 
-Results are in `results/team6_arms_n8192_init.{json,md,log}`: torch 2.14.1, triton 3.8.0, one CUDA GPU. Nothing is
-timed here. A dense arm's weight is a copy of the fold, so only its loss and dL/dh are compared.
+Results (bench `626d078e`) are in `results/team6_arms_n8192_init.{json,md,log}`: torch 2.14.1, triton 3.8.0, one CUDA
+GPU. Nothing is timed here. A dense arm's weight is a copy of the fold, so only its loss and dL/dh are compared.
 
 Each row names its dtype: fp32 throughout; bf16 matmuls under autocast; or bf16 inputs cast by the arm. All three
 accumulate in fp32. **An arm counts only if it is within TSAI's gate, gives the same bits twice under both
@@ -147,7 +151,7 @@ The fp32 rows are also held to the referee's fp32 class.
 What the rows say:
 
 1. **`fold_cached` is the only fold arm that counts**: it passes the gate and gives the same bits twice under both
-   settings. It is the deterministic row to beat on time: 1.33× and 1.37× the dense floor on Team 6's A100, where the
+   settings. It is the deterministic row to beat on time: 1.33× and 1.37× the dense floor on Team 6's GPU, where the
    floor `dense_cached` does the same maths (bf16 matmuls under autocast).
 2. **`fold_liger` misses the gradient gate at both widths, on `beta`**, with `W_out` at 2.0e-2. The cause was tested with
    `check_liger_beta_cause.py`:
@@ -174,7 +178,7 @@ What the rows say:
    W_fold to bf16, which every bf16 arm does the same way.
 
 **Team 4's sign-off sheet for Team 6's K1 rows** (`results/signoff_k1_a100.md`, made by `make_table.py`) puts Team 6's
-A100 timing beside these rows, in TSAI's table form. The table itself is Team 6's (K5); this sheet is its exactness
+GPU timing beside these rows, in TSAI's table form. The table itself is Team 6's (K5); this sheet is its exactness
 side:
 
 - The timing JSON is Team 6's `results/kas_head/a100.json`, on `jssunil:g6/w5-kas-k1-rows` at `a8283421`, with sha256
@@ -217,7 +221,7 @@ shape and parameters as above (N 8,192, `--init-scale`), one CUDA GPU; nothing i
 
 What the rows say:
 1. **`kas_v10` passes and counts** at both widths: within TSAI's gate, the same bits twice under both settings, and
-   no atomics. It is the fastest row Team 6 has timed (their A100: 0.415× / 0.199× dense, peak 0.95 GiB at d 4096; Team
+   no atomics. It is the fastest row Team 6 has timed (their GPU: 0.415× / 0.199× dense, peak 0.95 GiB at d 4096; Team
    6's numbers, not measured here).
 2. **The MTP arms pass under TSAI's per-head gate.**
    - At d 4096, `kas_v10_mtp3_shared` has every head within 5.9e-5 (4.9e-5, 3.8e-5, 5.9e-5, 5.7e-5).
@@ -310,6 +314,25 @@ sha256 (LF) of the files under test at `7a524a36` and `f4394697`:
 | `models/kas_v2.py` | `6a3b1f6cffbc64eb8fb5fb9926ca747102c9244c4cda814c38f2a7f56e128115` |
 | `models/kas_fold.py` | `8dc27a0c6338a3a8073521aff3240be54374c14059ec15194e7c42182ae67888` |
 
+### The referee on main's bench (`d5aaaf07`, after #1167)
+
+TSAI merged #1167 on 2 Dec and adopts `kas_v10` as the production head. Main's `teams/06-performance` at `d5aaaf07`
+is #1167's head `f4394697`, file for file. The referee's default is now Team 6's bench on main, and `vendor/` is gone.
+One run covers every arm the bench registers (16 arms, d 768 and 4096, the settings above):
+`results/team6_d5aaaf07_main_n8192_init.{json,md,log}`.
+
+- **26 of 32 rows count.** The 6 that do not are the known ones: `fold_liger` fails the gradient gate (`beta`, 4.0e-2 /
+  3.2e-2; the fp32-accumulation fix is tested above), and `fold_cce` and `dense_cce` are not bit-repeatable. The
+  report's overall result is FAIL because of `fold_liger`, as the `626d078e` report's was.
+- **Every value equals the earlier report for the same arm**, compared field by field at full float precision: the
+  seven arms of the `626d078e` bench (`results/team6_arms_n8192_init.*`) and the nine of `f4394697`. The one exception
+  is `fold_cce`'s gradient error, which moves in the last digits (1.72769e-2 to 1.72737e-2 at d 768) because that arm
+  is not bit-repeatable.
+- The bench's sha256 is `0f75a36a…`, as at `f4394697`; `kas_v2.py` is the pinned `6a3b1f6c…`. Team 6's Liger file
+  (`kernels/triton_liger.py`, `7bff3194…`) is the one `check_liger_fp32_grad.py` patched, so that result still applies.
+- The sign-off sheet (`results/signoff_k1_a100.md`) stays as it is: it pairs Team 6's GPU timing from bench
+  `626d078e` with the referee's rows from the same bench.
+
 ### What these rows do not cover
 
 Every report lists these under `not_covered` (TSAI's review of #1163):
@@ -334,16 +357,14 @@ Every report lists these under `not_covered` (TSAI's review of #1163):
 
 ## Team 6's harness, and how this fits beside it
 
-Team 6's `teams/06-performance/jobs/bench_kas_head.py` (branches `vaibh27:g6/w5-kas-head-speed` and
-`jssunil:g6/w5-kas-k1-rows`, first A100 and RTX 5070 Ti rows under `results/kas_head/`) is the timing table in TSAI's
-form, and it already carries a `det` column (two identical fwd + bwd bit-equal) and TSAI's gates. The referee adds what a
-timing harness should not have to: the deterministic-algorithms mode, the init-scale vs stress-scale parameters, a CPU
-run for exactness without a GPU, and the `--candidate` hook, so a kernel can be checked before it earns a timing row.
-Team 6's harness imports Team 4's fold folder directly, so `shared_fold()` is available to it once #1130 is on main;
-the byte-identical copy `models/kas_fold.py` in Team 6's #1123 is pinned at `9a3cfbab` and needs a resync, or an
-import of this folder, to pick it up. From Team 6's first A100 rows, two exactness notes for the table: `fold_liger`
-fails the gradient gate at d 768 (3.5e-2 against 3e-2, a Liger bf16 effect that `dense_liger` shares), and `fold_cce`
-is not bit-repeatable (`det` N), so as it stands it fails the bit-exact-resume ask.
+Team 6's `teams/06-performance/jobs/bench_kas_head.py` (on main since #1167) is the timing table in TSAI's form, and it
+carries a `det` column (two identical fwd + bwd bit-equal) and TSAI's gates. The referee adds what a timing harness
+should not have to: the deterministic-algorithms mode, the init-scale vs stress-scale parameters, a CPU run for
+exactness without a GPU, and the `--candidate` hook, so a kernel can be checked before it earns a timing row. Team 6's
+copy `models/kas_fold.py` was refreshed to #1130's version (with `shared_fold()`) by vaibh27/era-v5-lab#120, which
+reached main in #1167. From Team 6's first GPU rows, two exactness notes for the table: `fold_liger` fails the
+gradient gate at d 768 (3.5e-2 against 3e-2, a Liger bf16 effect that `dense_liger` shares), and `fold_cce` is not
+bit-repeatable (`det` N), so as it stands it fails the bit-exact-resume ask.
 
 ## Files
 
@@ -358,13 +379,13 @@ is not bit-repeatable (`det` N), so as it stands it fails the bit-exact-resume a
 | `../kas_v2_fold/results/fold_exactness_cpu_shared_fold.json` | `check_fold.py` with the M checks, CPU, no `--table` |
 | `../../tests/test_kas_v2_speed.py` | shared fold, chunked fold, kernel numerics, the referee and its negative control |
 | `check_team6_arms.py` | the referee on every arm Team 6's `bench_kas_head.py` registers, at TSAI's shape; chunked float64 reference, softcap |
-| `vendor/bench_kas_head.py`, `vendor/README.md` | Team 6's bench at `626d078e`, byte-identical (sha256 pinned), until Team 6 lands it on main |
 | `results/team6_2939fa28_kas_v10_n8192_init.*`, `results/team6_5fc55c6b_fold_resync_n8192_init.*`, `results/team6_80d038ce_kas_stream_n8192_init.*` | the referee on Team 6's 1 Dec commits: `kas_v10` and the MTP arms, the fold resync, `kas_stream` |
 | `results/team6_e2e6b6be_pr1167_n8192_init.*` | the same nine arms at #1167's squashed head `e2e6b6be`: all pass and count |
 | `results/team6_7a524a36_pr1167_n8192_init.*` | the same nine arms at #1167's head after TSAI's kernel checklist, `7a524a36`: all pass and count, no value differs |
 | `results/team6_f4394697_pr1167_n8192_init.*` | the same nine arms at #1167's head `f4394697`: all pass and count, no value differs from `7a524a36` |
-| `results/team6_arms_n8192_init.json`, `.md`, `.log` | N 8,192, d 768 and 4096, `--init-scale`, one CUDA GPU |
-| `make_table.py`, `results/signoff_k1_a100.md` | the sign-off sheet: Team 6's A100 timing beside the referee's rows |
+| `results/team6_d5aaaf07_main_n8192_init.*` | every arm of Team 6's bench on main after #1167 (16 arms): 26 of 32 rows count, values equal to the earlier reports |
+| `results/team6_arms_n8192_init.json`, `.md`, `.log` | bench `626d078e` (the former vendored copy): N 8,192, d 768 and 4096, `--init-scale`, one CUDA GPU; the exactness side of the K1 sign-off sheet |
+| `make_table.py`, `results/signoff_k1_a100.md` | the sign-off sheet: Team 6's GPU timing beside the referee's rows |
 | `check_liger_beta_cause.py`, `results/liger_beta_cause_d768.json` | the test of why `fold_liger` misses the gate |
 | `check_liger_fp32_grad.py`, `results/liger_fp32_grad_n8192_init.json` | `fold_liger` with its weight gradient accumulated in fp32, through the referee (passes) |
 | `count_scatter_writes.py`, `results/scatter_writes_p1536.json` | writes per token for a fused backward's scatter (computed) |

@@ -17,9 +17,9 @@ All times are as recorded in each session's `environment.json`.
 | Granite Q4_K_M | `test_llamacpp_lm_Q4_K_M.log` (PASS, 0.0424) | same session | 2,077,632,320 |
 
 ## Guard settings: strict mode is inferred, not recorded
-The guard test can run with relaxed settings (`EVAL_GUARD_CHECK4=warn`, or a check 3 limit other than the default 0.05); see `guard_status.py`,
+The guard test can run with relaxed settings (`EVAL_GUARD_CHECK4=warn`, or a check 3 limit other than the default 0.05); see [`guard_status.py`](../../guard_status.py) (`teams/12-quantization/eval_wide/guard_status.py`),
 which reads them from the `guard_overrides` of a session record. These sessions ran older notebook versions that did not record `guard_overrides`,
-so no override is on file for them and `guard_status.py` reads them as the defaults: check 4 as a failure and check 3 at 0.05 (strict mode).
+so no override is on file for them and [`guard_status.py`](../../guard_status.py) reads them as the defaults: check 4 as a failure and check 3 at 0.05 (strict mode).
 **That is inferred from the absence of an override record, not a recorded setting.** The check 3 cache differences in the table above are all
 below 0.05, which agrees with it but does not prove it.
 The Granite Q5_K_M guard was run separately in check 4 warn mode (the `_check4warn` logs, which are not in this table); that is why it is outside the ship table.

@@ -1,0 +1,50 @@
+{
+ "command": "python -s <export of #909>/teams/09-evaluation/decontam/decontam_check.py <projection> --fingerprints <export of #909>/teams/09-evaluation/fingerprints/v3 --max-items 100000",
+ "decontam_check_sha256": "fd5b31e40f2c7eac946a579f61b00889b4890ae0b248b690f412f4a3fa7fa818",
+ "docs": 430,
+ "docs_per_benchmark": {
+  "math": 4
+ },
+ "fingerprints": {
+  "commit": "b9419514d9dbf093cdd324cffa753ba97b99c652",
+  "pr": 909,
+  "scope": "full set",
+  "set_sha256": "db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150",
+  "version": "v3"
+ },
+ "flagged": 4,
+ "flagged_docs": [
+  {
+   "doc_id": "725e7e35774f7d2c",
+   "item_ids": [
+    "math:test:4256"
+   ]
+  },
+  {
+   "doc_id": "ac9274f296892c69",
+   "item_ids": [
+    "math:test:3211"
+   ]
+  },
+  {
+   "doc_id": "b625848c5d3498d8",
+   "item_ids": [
+    "math:test:829"
+   ]
+  },
+  {
+   "doc_id": "f170dccc77af0948",
+   "item_ids": [
+    "math:test:3507",
+    "math:test:3443",
+    "math:test:2677"
+   ]
+  }
+ ],
+ "projection": {
+  "file": "docs.parquet",
+  "rows": 430,
+  "sha256": "3ebc5478acfbf5643604af63f68685747e9d8eeeb0c490dc2cc7fbb9abfe93f6"
+ },
+ "what": "supplementary check against Team 9's fingerprint set v3 (#909, merged); not the pinned F2 set"
+}

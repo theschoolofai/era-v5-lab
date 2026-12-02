@@ -593,7 +593,7 @@ def test_cosine_learning_rate_schedule():
 @pair("opt.muon.batched.missing_grad", tol=2e-3, grad_tol=5e-5)
 def _(device):
     # Keep loop as the reference; batched is fast.  Same 3 params, 3 steps, missing grad
-    # on step 1 param 1 — matches the existing non-pair test so we can cross-check.
+    # on step 1 param 1 - matches the existing non-pair test so we can cross-check.
     torch.manual_seed(42)
     shape = (4, 3)
     initial = [torch.randn(shape), torch.randn(shape), torch.randn(shape)]
@@ -1099,8 +1099,8 @@ def test_dim_gt2_raises_ValueError(optim_name):
     class ThreeDModel(nn.Module):
         def __init__(self):
             super().__init__()
-            self.mat = nn.Parameter(torch.randn(4, 4))       # 2D — fine
-            self.cube = nn.Parameter(torch.randn(2, 3, 4))   # 3D — rejected
+            self.mat = nn.Parameter(torch.randn(4, 4))       # 2D: fine
+            self.cube = nn.Parameter(torch.randn(2, 3, 4))   # 3D: rejected
 
     ocfg = dict(name=optim_name, lr=0.01, weight_decay=0.01,
                 muon_impl="loop", adamw_impl="loop")

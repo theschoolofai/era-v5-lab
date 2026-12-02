@@ -34,11 +34,11 @@ Loaded: `commits.jsonl` (9 lines) and the alarm hits of the composition replay
 | moe_routing | **could not evaluate** (section 4) | 0 | |
 | static_bound | off by default | 0 | |
 | val_regression | off by default | 0 | |
-| indic_share | fired (page) | 1 | 50 |
+| indic_share | fired (page) | 1 | 100 |
 
 **Panel 40 (events):** checkpoints at steps 0, 195, 350, 513, 672, 836, 993, 1,150 and 1,221 (commit times
 27 Nov 09:44:55 to 11:08:54 UTC, reasons start / interval / final, all attempt 1, so no restart), and the three alarm
-hits at 50, 226 and 1,184. Training loss at the checkpoints falls from 6.80 (step 195) to 5.24 (step 1,221).
+hits at 100, 226 and 1,184 (indic_share at 100: its first full 100-batch window). Training loss at the checkpoints falls from 6.80 (step 195) to 5.24 (step 1,221).
 Checkpoint duration and size are not in `commits.jsonl`, so they are not shown for this run.
 
 **Panels 42 and 43 (expert load, logged every 50 steps).** The busiest expert's share of its layer's picks, per layer

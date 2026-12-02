@@ -469,6 +469,10 @@ def oasst2_build(messages: Iterable[dict], offset: int, n: int) -> Iterator[dict
 AYA_COLLECTION_BENCHMARK_EXCLUDED = ("templated_indic_paraphrase", "templated_indic_sentiment")
 AYA_COLLECTION_EXCLUDED = ("templated_hindi_headline",) + AYA_COLLECTION_BENCHMARK_EXCLUDED
 AYA_COLLECTION_PENDING_TSAI = ("templated_hindi_news",)
+# Rows Team 9 found to hold a benchmark summary (theschoolofai/era-v5-lab#1043, 1 Dec 2026): 0-based positions in the
+# subset's parquet file. Each is read, counted and skipped with `AYA_COLLECTION_DROPPED_REASON`, so the manifest shows it.
+AYA_COLLECTION_DROPPED_ROWS = {"templated_telugu_news": frozenset({33773, 116246})}
+AYA_COLLECTION_DROPPED_REASON = "row on Team 9's drop list (#1043)"
 AYA_COLLECTION_SUBSETS = tuple(
     f"templated_{name}/train-00000-of-00001.parquet"
     for name in ("bengali_news", "tamil_stories", "tamil_thirukkural",
@@ -477,6 +481,8 @@ AYA_COLLECTION_SUBSETS = tuple(
 
 
 def aya_collection(row: dict) -> list[dict]:
+    if row.get("dropped"):
+        raise Skip(AYA_COLLECTION_DROPPED_REASON)
     if not row["inputs"].strip() or not row["targets"].strip():
         raise Skip("empty input or target")
     return [
@@ -488,7 +494,8 @@ def aya_collection(row: dict) -> list[dict]:
 def aya_collection_rows(dataset: str, _path: str, offset: int, n: int) -> Iterator[dict]:
     """The usable Indic templated subsets, an equal share of `n` rows from the start of each (offset applies per subset).
 
-    Each row gets `source_key` = `<subset>/<source id>`, so an output row can be traced to its source row."""
+    Each row gets `source_key` = `<subset>/<source id>`, so an output row can be traced to its source row. A row listed in
+    `AYA_COLLECTION_DROPPED_ROWS` (by its position in the file, not by its id) is marked `dropped` and `aya_collection` skips it."""
     share = max(1, n // len(AYA_COLLECTION_SUBSETS))
     for path in AYA_COLLECTION_SUBSETS:
         for attempt in range(4):
@@ -499,9 +506,13 @@ def aya_collection_rows(dataset: str, _path: str, offset: int, n: int) -> Iterat
                 if attempt == 3:
                     raise
                 time.sleep(5 * (attempt + 1))
-        for row in rows:
-            row["subset"] = path.split("/")[0]
-            row["source_key"] = f"{row['subset']}/{row.get('id')}"
+        subset = path.split("/")[0]
+        dropped = AYA_COLLECTION_DROPPED_ROWS.get(subset, ())
+        for position, row in enumerate(rows, start=offset):
+            row["subset"] = subset
+            row["source_key"] = f"{subset}/{row.get('id')}"
+            if position in dropped:
+                row["dropped"] = True
             yield row
 
 

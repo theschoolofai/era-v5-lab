@@ -1,16 +1,11 @@
-"""Modal job: G6 W5 Design Task 5 — Muon NS cost on dryrun2 config.
+"""Modal job: G6 W5 Design Task 5: Muon NS cost on dryrun2 config.
 
-Wraps run_dryrun2_muon_ns.py on a single A100-40GB.
+Wraps run_dryrun2_muon_ns.py on one cloud GPU (40 GB).
 Streams bench output to Modal logs; writes result_muon_ns.json locally.
 
-Usage from repo root:
-  modal run teams/06-performance/jobs/modal_muon_ns.py           # full run (20 steps)
-  modal run teams/06-performance/jobs/modal_muon_ns.py --smoke   # quick check (3 steps)
-  modal run teams/06-performance/jobs/modal_muon_ns.py --gpu A10G  # cheaper GPU
-
-Name: Adinath Auti
-Email: adinathauti@g6.tsai
-Pack: G6-Performance
+Usage from repo root (--gpu is required; use a 40 GB GPU to match the report):
+  modal run teams/06-performance/jobs/modal_muon_ns.py --gpu <gpu>
+  modal run teams/06-performance/jobs/modal_muon_ns.py --gpu <gpu> --smoke
 """
 from __future__ import annotations
 
@@ -32,7 +27,7 @@ image = (
 )
 
 
-@app.function(image=image, gpu="A100-40GB", timeout=1800)
+@app.function(image=image, timeout=1800)
 def bench(steps: int = 20, warmup: int = 5, smoke: bool = False,
           seeds: str = "1234,4321", batch: str = "B8T2048") -> dict:
     import subprocess, json as _json, os
@@ -42,7 +37,7 @@ def bench(steps: int = 20, warmup: int = 5, smoke: bool = False,
     out_dir  = P("/tmp/muon_ns_out")
     out_dir.mkdir(exist_ok=True)
 
-    # Fresh clone — always gets the latest commit on the branch.
+    # Fresh clone - always gets the latest commit on the branch.
     print(f"[modal] cloning {BRANCH} ...", flush=True)
     subprocess.run(
         ["git", "clone", "--branch", BRANCH, "--depth", "1", REPO_URL, str(repo_dir)],
@@ -92,16 +87,15 @@ def bench(steps: int = 20, warmup: int = 5, smoke: bool = False,
 
 @app.local_entrypoint()
 def main(
+    gpu: str,
     smoke: bool = False,
     steps: int = 20,
     warmup: int = 5,
-    gpu: str = "A100-40GB",
     out: str = "result_muon_ns.json",
     seeds: str = "1234,4321",
     batch: str = "B8T2048",
 ):
-    # Allow GPU override at call time without editing the file.
-    fn = bench.with_options(gpu=gpu) if gpu != "A100-40GB" else bench
+    fn = bench.with_options(gpu=gpu)
 
     result = fn.remote(steps=steps, warmup=warmup, smoke=smoke, seeds=seeds, batch=batch)
 

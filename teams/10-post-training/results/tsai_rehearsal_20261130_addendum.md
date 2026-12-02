@@ -46,6 +46,50 @@ uv run --no-project --with numpy --with pyyaml --with safetensors --with torch -
 #   ... --out OUT/neg_router_trainable --device cuda --router-trainable-control
 ```
 
+## 1b. C-C4 on TSAI's real dry-run-2 checkpoint (2 Dec)
+
+TSAI shared the real checkpoint on 2 Dec (`dryrun2-1234`, 1,221 steps, status `COMPLETED`). Before the runs:
+- `checkpoint.pt`, `manifest.json` and `summary.json` match TSAI's `sha256.txt` (`checkpoint.pt` sha256 `03378a4e11c21182…`).
+- Team 12's `export_dryrun2_checkpoint.py` (`#1220`) gives Team 5's model hash `8d1600b278a3d8e15c3d7af408a86e7c47acd987a899bf5eeee6b2c72192eb47` from both `checkpoint.pt` and the exported `model.safetensors`. That equals `summary.json`'s `final_model_sha256`.
+
+`capstone/rehearsal_20261130/c4_real.py` runs `c4_local.py`'s RL call and C-C4 condition. It differs from `c4_local.py` in three places:
+- **Model:** built from the checkpoint manifest's model config (8 layers, `n_embd` 512, 16 experts top-2 + 1 shared, `kas_v2`, 176,398,881 parameters). The weights load strictly, and the model hash is checked again after the load.
+- **Code table:** the checkpoint's own, through the new `model.ke_table: init_state` in `rl-loop/train.py`.
+- **`router_bias`:** the checkpoint's learned values (8 layers, max |bias| 0.331).
+
+The DT keep mask is the same 1% magnitude mask of every `g5_gate` tensor: 534,752 deleted of 53,477,376, in 136 tensors. There is no DT SFT arm on this machine.
+
+| Run | Steps with an update | Groups (mixed / all-one / all-zero) | Held-out reward, step 0 -> 40 | Router weights | `router_bias` | Deleted entries nonzero | Resumed at | C-C4 |
+|---|---|---|---|---|---|---|---|---|
+| `control_even_lr1e-3` (Part C recipe) | 25 / 40 | 232 / 407 / 1 | 0.414 -> 1.000 | unchanged | unchanged | 0 of 534,752 | 20 | **fail, on the update count only** |
+| `parity_lr1e-3` (rule `parity`) | 40 / 40 | 626 / 6 / 8 | 0.453 -> 0.508 | unchanged | unchanged | 0 of 534,752 | 20 | **pass** |
+| `parity_rlseed7` (rule `parity`, `--rl-seed 7`) | 39 / 40 | 464 / 111 / 65 | 0.527 -> 0.520 | unchanged | unchanged | 0 of 534,752 | 20 | **pass** |
+| `neg_router_trainable_parity` (control: `router_trainable: true`) | 39 / 40 | 548 / 43 / 49 | 0.453 -> 0.512 | **changed** | unchanged | 0 of 534,752 | 20 | **fail, as it must** |
+
+The `parity` run passes on two RL seeds (1 and 7). `--seed` alone does not give a second seed here: it seeds only the model build, which loads the checkpoint, so `--rl-seed` sets `train.py`'s seed.
+
+Reproduce (after `sha256sum -c sha256.txt` and the export):
+
+```bash
+python capstone/rehearsal_20261130/c4_real.py --weights model.safetensors --manifest manifest.json --device cuda --out OUT/parity_lr1e-3 --rule parity
+#   ... --out OUT/parity_rlseed7 --rule parity --rl-seed 7
+#   ... --out OUT/control_even_lr1e-3
+#   ... --out OUT/neg_router_trainable_parity --rule parity --router-trainable-control
+```
+
+How to read the table:
+- With Part C's `even` rule, the trained checkpoint saturates the toy task: held-out reward reaches 1.0 by step 30. That leaves 25 updates, under the 30 that C-C4 asks for, while the freeze itself holds. The trained stand-in in the rehearsal failed the same way.
+- With `parity`, the task stays mixed, so the freeze is tested under 40 updates. The rule change is a departure from the pre-registered recipe.
+- The negative control fails on exactly the router-checksum conditions, which shows the check can fail.
+- **Frozen decision D5 (router freeze including `router_bias`) holds on the real dry-run-2 checkpoint under RL.**
+
+Limits:
+- The tasks are toy tasks. The DT mask is a magnitude mask, not one from a DT SFT arm.
+- This is a mechanics check, not a quality result. Each `c4_summary.json` keeps the label `FIXTURE_SMOKE_NOT_A_RESULT`.
+- The DT-then-RL job on the same checkpoint with the real DT arm is Team 10's dry-run-2 job chain, run separately.
+
+Evidence: `results/tsai_rehearsal_20261130_evidence/c4_real/` (`SHA256SUMS`; no weights or masks committed; local paths written `<OUT>`). Each run took 57 to 78 s on a 16 GB consumer CUDA GPU (`rl_summary.json` `seconds`).
+
 ## 2. Trainer defects
 
 | # | Defect | Status | Fix | Check |
