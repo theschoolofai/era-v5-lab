@@ -2,7 +2,7 @@
 
 **Owner of this list:** @asraj (the brief asks each team to name one person; claimed in 05 Architecture, 28 Nov).
 **Due:** Wed 2 Dec 2026, 07:00 IST, with 70% by Mon 30 Nov (three-day rule).
-**State as of:** Wed 2 Dec, lab main `d8b31175`. PR states and current open heads were re-checked against GitHub after the growth study and implementation merged. Every hash is a merge commit on main or the current head of the named open PR. Historical deadline findings remain labelled separately below.
+**State as of:** Wed 2 Dec, lab main `d8b31175`. Evidence updated again: PR states and current open heads were re-checked against GitHub. Every hash is a merge commit on main or the current head of the named open PR. Historical deadline findings remain labelled separately below.
 
 How to read it: one row per brief item. **Evidence** names the command or the file behind each number. **Kind** says
 whether the numbers are *measured* (a run or a count), *computed* (exact arithmetic from configs), *estimated* (a
