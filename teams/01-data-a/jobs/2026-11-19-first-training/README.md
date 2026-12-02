@@ -108,6 +108,7 @@ and H3 requirements agree on NumPy 2.4.3 and PyArrow 23.0.1.
 | `stages.shards.validation_seed` | `20261101` (recorded; fraction 1.0 does not sample) |
 | `stages.reconcile` | Enabled |
 | `stages.f2.workers` | Selected with `--f2-workers` |
+| `stages.clean.text_hash` | Left out (off) for corpus-v1. `--text-hash` writes `true` (corpus-v2): the clean job adds `text_hash` and `key_words` to every cleaned part, for `dedup/hash_overlap.py` |
 | `stages.shards.pack_table` | Generated `out/first-training-inputs/pack_metadata.json` |
 
 Process both splits through clean, overlap, dedup/apply, F2 and the raw ledger.

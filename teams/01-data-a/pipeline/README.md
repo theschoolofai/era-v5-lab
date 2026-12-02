@@ -163,6 +163,7 @@ One run of `run_pipeline.py`, from the raw training parts to reconciled shards. 
     "clean":   { "mode": "run",
                  "settings": "teams/01-data-a/pipeline/clean.json",   // names the cleaner (spec_v1_1/clean.py) and pins its sha256
                  "workers": <n>,                                        // optional: parts cleaned at once; replaces "workers" in clean.json
+                 "text_hash": true,                                     // optional (corpus-v2: on): adds text_hash and key_words to every cleaned part; replaces "text_hash" in clean.json (off)
                  "input": "<folder of the raw training parts>",
                  "manifest": "<the approved input manifest>",           // default: sample_manifest.json in "input"
                  "manifest_sha256": "<its sha256>",                     // = the inventory's input_manifest_sha256
@@ -722,6 +723,7 @@ The run config is JSON. Paths are relative to the repository root, or absolute; 
 | `clean.manifest_sha256` · `clean.expected_parts` · `clean.sample` | sha256 · `{"train": 48, "heldout": 38}` · label | **run, required** (the label is optional): the input set's description, written into the clean config over the settings file's own values (`sample` only when given: the job summary uses it, else the manifest's `"name"`); `expected_parts` must equal the manifest's number of parts per split. A new input set means new values |
 | `clean.manifest` | file (optional) | the input manifest. Default: `sample_manifest.json` in the `input` folder. Its sha256 must equal `manifest_sha256`, and its parts must match `expected_parts` and add up to its `total_docs`: checked by `--plan` and again when the clean job starts (`clean_manifest.py`) |
 | `clean.only` | list of parts | run the clean job on these parts only (e.g. `["train/code-go/part-00000.parquet"]`), for trials; needs clean in run mode from settings; overlap then expects no particular packs |
+| `clean.text_hash` | `true` · `false` (optional) | the clean job's `text_hash` and `key_words` columns ([Text hash in the clean job](#running-the-production-job)); replaces `text_hash` in the settings file (`clean.json` leaves it off). Corpus-v2 turns it on here, so the columns are in every cleaned part and `dedup/hash_overlap.py` or a later exact-copy pass can read them. Only for a clean stage run from settings; it is part of what a resume checks |
 | `clean.workers` | whole number ≥ 1 (optional) | parts cleaned at once, one process each (about 250 MB per worker); replaces `workers` in the settings file (`clean.json`: 4; 1 if that has none). Only for a clean stage run from settings; the output is the same for any number, and a resume may use another ([Workers in the clean job](#running-the-production-job)) |
 | `clean.resume` | `true` · `false` (default) | continue an interrupted clean job in its own folder: finished parts that verify are kept, the rest is redone ([Resuming the clean job](#running-the-production-job)). Only clean has it; it is written into `cfg/clean.json` and recorded in the stage record |
 

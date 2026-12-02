@@ -77,9 +77,13 @@ def check_f1_parsers():
         raise ValueError(f"tree-sitter grammars for F1 are not downloaded: {', '.join(missing)}; run the setup step")
 
 
-def prepare(bundle, raw, tokenizer, pack_table, run_id, model_path=None, f2_workers=1):
+def prepare(bundle, raw, tokenizer, pack_table, run_id, model_path=None, f2_workers=1, text_hash=False):
+    """text_hash: write "text_hash": true into stages.clean (the clean job adds text_hash and key_words to every cleaned part;
+    corpus-v2 asks for it, corpus-v1 did not)."""
     if type(f2_workers) is not int or f2_workers < 1:
         raise ValueError("f2_workers must be a positive integer")
+    if type(text_hash) is not bool:
+        raise ValueError("text_hash must be true or false")
     bundle, raw, tokenizer = (Path(p).resolve() for p in (bundle, raw, tokenizer))
     make_table = pack_table is None
     pack_table = bundle / "pack_metadata.json" if make_table else Path(pack_table).resolve()
@@ -178,6 +182,8 @@ def prepare(bundle, raw, tokenizer, pack_table, run_id, model_path=None, f2_work
             "reconcile": {},
         },
     }
+    if text_hash:
+        cfg["stages"]["clean"]["text_hash"] = True
     if make_table:
         pack_table.write_text(json.dumps({"packs": table}, indent=2) + "\n", encoding="utf-8", newline="\n")
     output.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8", newline="\n")
@@ -195,12 +201,14 @@ def main():
                     help="Optional explicit table; by default materialize the approved input metadata in the bundle.")
     ap.add_argument("--f2-workers", type=int, default=1,
                     help="F2 processes; default 1. Set explicitly for the host's available CPU and RAM.")
+    ap.add_argument("--text-hash", action="store_true",
+                    help="corpus-v2: add text_hash and key_words to every cleaned part (stages.clean.text_hash); default off, as in corpus-v1.")
     ap.add_argument("--run-id", required=True)
     args = ap.parse_args()
     try:
         check_f1_parsers()
         print(prepare(args.bundle, args.input_root, args.tokenizer, args.pack_table, args.run_id,
-                      f2_workers=args.f2_workers))
+                      f2_workers=args.f2_workers, text_hash=args.text_hash))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         ap.exit(1, f"prepare_run: {exc}\n")
 

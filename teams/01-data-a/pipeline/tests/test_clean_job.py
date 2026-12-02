@@ -895,3 +895,31 @@ def test_several_workers_make_the_hash_columns_of_one(sample):
     run(out="out/one", text_hash=True)
     assert run(out="out/three", workers=3, text_hash=True) == 0
     same_output(tmp / "out/three", tmp / "out/one")
+
+
+def test_a_job_with_text_hash_writes_the_columns_in_every_cleaned_part_and_one_without_does_not(sample):
+    tmp, shards, run = sample
+    assert run(out="out/plain") == 0 and run(out="out/hashed", text_hash=True) == 0
+    for shard in shards:
+        plain = pq.read_table(tmp / "out/plain" / shard["path"])
+        hashed = pq.read_table(tmp / "out/hashed" / shard["path"])
+        assert "text_hash" not in plain.schema.names and "key_words" not in plain.schema.names
+        assert hashed.schema.names == plain.schema.names + ["text_hash", "key_words"]
+        assert hashed.drop_columns(["text_hash", "key_words"]).equals(plain)
+        rows = hashed.to_pylist()
+        assert rows and all(r["text_hash"] == h1_expected(r["text"])[0] and len(r["text_hash"]) == 64 for r in rows)
+
+
+def test_text_hash_set_in_the_run_config_alone_reaches_the_written_parts(sample):
+    """The corpus-v2 wiring end to end: stages.clean.text_hash in the run config -> stage_args's generated clean.json (the
+    settings file leaves it off) -> the job -> a text_hash column in every cleaned part."""
+    import stage_args
+    tmp, shards, run = sample
+    settings = {k: v for k, v in run.config.items() if k in ("clean", "clean_sha256", "batch_size", "unsupported_policy", "audit_samples")}
+    (tmp / "settings.json").write_text(json.dumps(settings))
+    spec = dict(settings="settings.json", input="input", manifest=str(tmp / "manifest.json"), manifest_sha256=run.config["manifest_sha256"],
+                expected_parts={"train": 3, "heldout": 1}, text_hash=True)
+    path = stage_args.generated_config("clean", tmp / "settings.json", {"clean": tmp / "out" / "v2"}, tmp / "cfg", tmp, spec=spec)
+    assert json.loads(path.read_text())["text_hash"] is True
+    assert job.main(["--config", str(path), "--input-root", str(tmp / "input")]) == 0
+    assert all("text_hash" in pq.read_schema(tmp / "out/v2" / s["path"]).names for s in shards)

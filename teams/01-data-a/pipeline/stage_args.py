@@ -32,6 +32,10 @@ verifies them); it is written into the generated config for the job to read, and
 "workers": N in stages.clean is how many parts the clean job cleans at once. It replaces "workers" of the settings file in the
 generated config; without it the settings file's value stands (the job's default is 1).
 
+"text_hash": true in stages.clean turns on the clean job's text_hash and key_words columns (clean_job.py, "Text hash") and, like
+"workers", replaces "text_hash" of the settings file in the generated config. pipeline/clean.json leaves it off, so a run config
+that wants the columns (corpus-v2) says so in the run config and needs no settings file of its own.
+
   build("overlap", spec, folders=..., cfg_dir=..., repo=...) -> {"command", "settings", "settings_sha256", "config", "config_sha256"}
 """
 import hashlib
@@ -130,6 +134,8 @@ def generated_values(stage, folders, repo, spec=None, h3_remove=False):
         values["resume"] = True
     if stage == "clean" and (spec or {}).get("workers") is not None:  # replaces "workers" of the settings file
         values["workers"] = spec["workers"]
+    if stage == "clean" and (spec or {}).get("text_hash") is not None:  # replaces "text_hash" of the settings file
+        values["text_hash"] = spec["text_hash"]
     values.update({key: relative(folders[owner], repo) for key, owner in STAGES[stage]["keys"].items()})
     if stage == "h3":
         values["cache"] = relative(folders["h3"].parent / "h3_cache", repo)

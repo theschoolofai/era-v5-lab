@@ -742,6 +742,36 @@ def test_clean_workers_of_the_run_config_reach_the_job_and_the_plan(staged):
     assert json.loads((repo / "out" / "runs" / "test-run" / "cfg" / "clean.json").read_text(encoding="utf-8"))["workers"] == 3
 
 
+def test_clean_text_hash_of_the_run_config_reaches_the_job_and_the_plan(staged):
+    path, repo = staged
+    rp.run(path, to="clean")  # without the key the settings file's value stands (the job's default is off)
+    assert "text_hash" not in json.loads((repo / "out" / "runs" / "test-run" / "cfg" / "clean.json").read_text(encoding="utf-8"))
+    assert "text_hash = " not in rp.plan(path)
+    edit_stage(path, "clean", text_hash=True)
+    assert "text_hash = True" in rp.plan(path)
+    shutil.rmtree(repo / "out" / "runs")
+    rp.run(path, to="clean")
+    assert json.loads((repo / "out" / "runs" / "test-run" / "cfg" / "clean.json").read_text(encoding="utf-8"))["text_hash"] is True
+
+
+@pytest.mark.parametrize("text_hash", ["yes", 1, 0, None, []])
+def test_bad_clean_text_hash_stops_before_anything_runs(staged, text_hash):
+    path, repo = staged
+    edit_stage(path, "clean", text_hash=text_hash)
+    with pytest.raises(rp.Stop, match=r"stages.clean.text_hash is .*, expected true or false"):
+        rp.run(path)
+    assert not (repo / "out" / "runs" / "test-run" / "clean").exists()
+
+
+def test_clean_text_hash_needs_a_clean_stage_that_runs_from_settings(staged, tsai_outputs):
+    path, repo = staged
+    prev = repo / "out" / "earlier" / "clean"
+    shutil.copytree(tsai_outputs["cleaned"], prev)
+    set_stage(path, "clean", {"mode": "adopt", "output": str(prev), "text_hash": True})
+    with pytest.raises(rp.Stop, match="stages.clean.text_hash sets the clean job's text_hash"):
+        rp.run(path)
+
+
 @pytest.mark.parametrize("workers", [0, -2, "4", 1.5, True, None])
 def test_bad_clean_workers_stop_before_anything_runs(staged, workers):
     path, repo = staged
