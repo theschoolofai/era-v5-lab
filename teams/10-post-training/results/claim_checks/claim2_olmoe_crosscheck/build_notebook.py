@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build claim2_olmoe.ipynb (Kaggle, GPU T4 x2, Internet on): TSAI's claim 2 check on the public OLMoE-1B-7B, using claim2_probe.py embedded."""
+"""Build claim2_olmoe.ipynb (Kaggle, the two-GPU accelerator, Internet on): TSAI's claim 2 check on the public OLMoE-1B-7B, using claim2_probe.py embedded."""
 import json
 from pathlib import Path
 
@@ -20,7 +20,7 @@ def build(out=None):
     cells = [
         md(f"""# TSAI claim 2 on OLMoE-1B-7B (Team 10 check, Kaggle)
 Decode-versus-train log-probability gap, and the same gap from a batching change alone (rows reversed, micro-batch halved), plus top-1 expert flips per layer.
-Model `{MODEL}` at `{REVISION}` (Apache-2.0, public, no token). **Accelerator: GPU T4 x2. Internet: on.** Save Version, then Save & Run All (Commit), or run the cells in order.
+Model `{MODEL}` at `{REVISION}` (Apache-2.0, public, no token). **Accelerator: the two-GPU option (2 x 16 GB). Internet: on.** Save Version, then Save & Run All (Commit), or run the cells in order.
 Set `RUN_BY` in the settings cell. It takes about 20 to 40 minutes (13.8 GB of weights to download)."""),
         code(f'''
 # --- settings --------------------------------------------------------------------------------------------------
@@ -34,7 +34,7 @@ print(subprocess.run([sys.executable, "-m", "pip", "install", "-q", "transformer
 import torch, transformers
 print("torch", torch.__version__, "transformers", transformers.__version__, "gpus", torch.cuda.device_count(),
       [round(torch.cuda.get_device_properties(i).total_memory / 2**30, 1) for i in range(torch.cuda.device_count())])
-assert torch.cuda.device_count() >= 2, "choose GPU T4 x2: the 13.8 GB bf16 model does not leave room for activations on one 15 GB T4"
+assert torch.cuda.device_count() >= 2, "choose the two-GPU accelerator: the 13.8 GB bf16 model does not leave room for activations on one 16 GB GPU"
 """),
         code("CODE = " + json.dumps(probe) + "\nopen('/kaggle/working/claim2_probe.py', 'w').write(CODE)\nimport hashlib; print('claim2_probe.py sha256', hashlib.sha256(CODE.encode()).hexdigest())"),
         code("""

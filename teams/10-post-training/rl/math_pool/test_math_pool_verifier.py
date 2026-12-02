@@ -1,6 +1,6 @@
 """Tests for math_verifier.py: one correct and one wrong answer per task, the adversarial cases, the pool pins.
 
-Run:  python -m pytest teams/10-post-training/rl/math_pool/test_math_verifier.py -q -p no:cacheprovider
+Run:  python -m pytest teams/10-post-training/rl/math_pool/test_math_pool_verifier.py -q -p no:cacheprovider
 Needs `math-verify==0.9.0` for the scoring tests. The unit tests use FIXTURE records written below (a made-up pool,
 labelled as fixtures, never part of any RL pool). The tests on the real task ids run only when G10_MATH_POOL points to
 the RL data v1 math.jsonl, and say so in their skip reason.

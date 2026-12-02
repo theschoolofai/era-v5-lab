@@ -1,6 +1,6 @@
 # Claim 2 on OLMoE-1B-7B: a cross-check with my own definitions (Team 10, TSAI's 2 Dec request)
 
-**This is not the second-member reproduction.** TSAI asked Team 10 to verify four MoE RL claims (due Sat 5 Dec, 12:00 IST). They are a Team 10 member's local Study 7 results, and that member's PR will carry the command, pinned revision, seeds and standalone script. I wrote this probe before I knew that, from the claim text alone, so the definitions below are **my reading**, not the author's. The second-member reproduction will run that script. If its definitions differ, the numbers here are not comparable to his.
+**This is not the second-member reproduction.** TSAI asked Team 10 to verify four MoE RL claims (due Sat 5 Dec, 12:00 IST). They are a Team 10 member's local Study 7 results, and that member's PR will carry the command, pinned revision, seeds and standalone script. I wrote this probe before I knew that, from the claim text alone, so the definitions below are **my reading**, not the author's. The second-member reproduction will run that script. If its definitions differ, the numbers here are not comparable to the author's.
 
 ## The claim and my reading
 Claim 2: reversing the row order and halving the micro-batch on the same teacher-forced forward reproduces 98.2% of the decode-versus-train log-prob gap; top-1 routing flips grow from 0.41% at layer 0 to 2.08% at layer 15.
@@ -15,7 +15,7 @@ Claim 2: reversing the row order and halving the micro-batch on the same teacher
 ```bash
 python claim2_probe.py --model allenai/OLMoE-1B-7B-0924 --revision 6d84c48581ece794365f2b8e9cfb043c68ade9c5 --seed 1234 --n-prompts 16 --k 4 --max-new 64 --micro 8 --device cuda --out claim2.json
 ```
-Run as `claim2_olmoe_kaggle_run.ipynb` (built by `build_notebook.py`): Kaggle, 2 x T4, torch 2.11.0+cu130, transformers 4.57.6, bfloat16, 674 s. `claim2_probe.py` sha256 `548b0533bc9b63d6559e2f3d94577ee9bb53608a4adf36798c8aecddedc0f291` (the notebook prints the same). Prompts: 16 short generic prompts written in the script, sha256 `ebe6bd03e57536e5042a5fe09ee68b8b8c537ed758cc35d5fc3a2f67061710e4`. No repository commit: this folder is new.
+Run as `claim2_olmoe_kaggle_run.ipynb` (built by `build_notebook.py`): Kaggle, two 16 GB GPUs, torch 2.11.0+cu130, transformers 4.57.6, bfloat16, 674 s. `claim2_probe.py` sha256 `548b0533bc9b63d6559e2f3d94577ee9bb53608a4adf36798c8aecddedc0f291` (the notebook prints the same). Prompts: 16 short generic prompts written in the script, sha256 `ebe6bd03e57536e5042a5fe09ee68b8b8c537ed758cc35d5fc3a2f67061710e4`. No repository commit: this folder is new.
 
 ## Result (seed 1234, 3,893 completion tokens, 64 sequences)
 | | Claim 2 | This run |
