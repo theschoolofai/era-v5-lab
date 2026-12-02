@@ -569,7 +569,9 @@ words) reviews are in `ta_marker_words.txt`, `kn_marker_words.txt` and `ml_marke
 were run again with them (39,857 documents): no verdict changes, and the marker words now vote for the pack's
 language on 20,623 of 21,800 kn documents (94.6%) and 17,210 of 18,057 ta documents (95.3%; before, they had no
 words and voted `unknown`). On the readers' rows the kn and ta marker words name the reader's language on every
-row where they vote (61 kn, 66 ta), and the ml words on 56 of 57. The te review is not back.
+row where they vote (61 kn, 66 ta), and the ml words on 56 of 57. The ml pack was run again with its words too
+(19,161 documents): no verdict changes, and the marker words vote Malayalam on 18,096 (94.4%). The te review is
+not back.
 
 ### 8.4 Task 0 (d), (d2), (e): per pack, train vs validation, code-mixed and romanised text
 
