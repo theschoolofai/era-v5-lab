@@ -1,0 +1,26 @@
+{
+  "agreement": {
+    "AGREEMENT": 29,
+    "AWAITING_REVIEW": 83,
+    "DISAGREEMENT": 55
+  },
+  "baseline_commit": "57b091238a975fccf68ece3ae6a75eb250018384",
+  "final_decisions": {
+    "PENDING": 167
+  },
+  "gold_harm_status": "NOT_ESTABLISHED_BY_PROPOSAL_REVIEW",
+  "pack_rows": 167,
+  "reviewer_votes": {
+    "TEJASKUMAR-REDDY-J": {
+      "BLOCKED": 9,
+      "CHANGES_NEEDED": 2,
+      "PROCEED_TO_INTEGRATION_CANDIDATE": 73
+    },
+    "aneeshads": {
+      "BLOCKED": 11,
+      "CHANGES_NEEDED": 123,
+      "PROCEED_TO_INTEGRATION_CANDIDATE": 33
+    }
+  },
+  "training_admission": "BLOCKED"
+}

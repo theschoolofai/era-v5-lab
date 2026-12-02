@@ -1,0 +1,14 @@
+{
+  "approval_status": "PENDING",
+  "existing_controls_checked": 38,
+  "parts_by_kind": {
+    "candidate_cached_pilot": 3,
+    "candidate_synthetic": 26
+  },
+  "selected_fixture_verification": "PASS",
+  "selected_packs": 26,
+  "selected_parts": 29,
+  "training_admission": "BLOCKED",
+  "whole_inventory_dispatch_gate": "FAIL",
+  "withheld_failure_parts": 144
+}

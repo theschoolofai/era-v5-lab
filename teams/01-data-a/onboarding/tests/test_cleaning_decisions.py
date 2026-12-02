@@ -64,7 +64,7 @@ def test_real_job_baseline_and_candidate_fail_closed(tmp_path, monkeypatch):
 
 
 def test_review_assignments_preserve_pending_adoption():
-    rows = decisions.decisions()
+    rows = decisions.decisions(reviews=None)
     assert all(r['per_pack_reviewers'] == ['TEJASKUMAR-REDDY-J', 'aneeshads'] for r in rows)
     assert all(r['full_pr_reviewer'] == 'sourav-dhar' and r['review_status'] == 'REQUESTED' for r in rows)
     assert all(r['review_disposition'] == 'PENDING' and r['adoption_approver'] is None for r in rows)

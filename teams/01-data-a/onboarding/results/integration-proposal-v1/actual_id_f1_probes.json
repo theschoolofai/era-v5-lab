@@ -1,0 +1,169 @@
+{
+  "cleaner_sha256": "2c6101bd7e071201a3382d4af7ba8dcebd995a41a37f15867ac42cee70be97df",
+  "counts": {
+    "MATCH": 15,
+    "NOT_APPLICABLE": 11
+  },
+  "packs": [
+    {
+      "actual_pack_id": "b2-opc-annealing-corpus-algorithmic-python",
+      "cases": 6,
+      "differences": 0,
+      "reference_pack": "code-python",
+      "status": "MATCH"
+    },
+    {
+      "actual_pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-java",
+      "cases": 6,
+      "differences": 0,
+      "reference_pack": "code-java",
+      "status": "MATCH"
+    },
+    {
+      "actual_pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-javascript",
+      "cases": 6,
+      "differences": 0,
+      "reference_pack": "code-js-ts",
+      "status": "MATCH"
+    },
+    {
+      "actual_pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-typescript",
+      "cases": 6,
+      "differences": 0,
+      "reference_pack": "code-js-ts",
+      "status": "MATCH"
+    },
+    {
+      "actual_pack_id": "b2-opc-annealing-corpus-synthetic-synthetic-code-snippet-cpp",
+      "cases": 6,
+      "differences": 0,
+      "reference_pack": "code-cpp",
+      "status": "MATCH"
+    },
+    {
+      "actual_pack_id": "b2-finemath-3plus",
+      "cases": 6,
+      "differences": 0,
+      "reference_pack": "math-megamath",
+      "status": "MATCH"
+    },
+    {
+      "actual_pack_id": "b2-infiwebmath-3plus",
+      "cases": 6,
+      "differences": 0,
+      "reference_pack": "math-megamath",
+      "status": "MATCH"
+    },
+    {
+      "actual_pack_id": "b2-megamath-web-pro",
+      "cases": 6,
+      "differences": 0,
+      "reference_pack": "math-megamath",
+      "status": "MATCH"
+    },
+    {
+      "actual_pack_id": "b2-opc-fineweb-math-corpus",
+      "cases": 6,
+      "differences": 0,
+      "reference_pack": "math-megamath",
+      "status": "MATCH"
+    },
+    {
+      "actual_pack_id": "b2-proof-pile-2-algebraic-stack-cpp",
+      "cases": 6,
+      "differences": 0,
+      "reference_pack": "code-cpp",
+      "status": "MATCH"
+    },
+    {
+      "actual_pack_id": "b2-proof-pile-2-algebraic-stack-python",
+      "cases": 6,
+      "differences": 0,
+      "reference_pack": "code-python",
+      "status": "MATCH"
+    },
+    {
+      "actual_pack_id": "b2-nemotron-cc-math-v1-3",
+      "cases": 6,
+      "differences": 0,
+      "reference_pack": "math-megamath",
+      "status": "MATCH"
+    },
+    {
+      "actual_pack_id": "b2-nemotron-cc-math-v1-4plus",
+      "cases": 6,
+      "differences": 0,
+      "reference_pack": "math-megamath",
+      "status": "MATCH"
+    },
+    {
+      "cases": 0,
+      "differences": 0,
+      "status": "NOT_APPLICABLE"
+    },
+    {
+      "cases": 0,
+      "differences": 0,
+      "status": "NOT_APPLICABLE"
+    },
+    {
+      "cases": 0,
+      "differences": 0,
+      "status": "NOT_APPLICABLE"
+    },
+    {
+      "cases": 0,
+      "differences": 0,
+      "status": "NOT_APPLICABLE"
+    },
+    {
+      "cases": 0,
+      "differences": 0,
+      "status": "NOT_APPLICABLE"
+    },
+    {
+      "cases": 0,
+      "differences": 0,
+      "status": "NOT_APPLICABLE"
+    },
+    {
+      "cases": 0,
+      "differences": 0,
+      "status": "NOT_APPLICABLE"
+    },
+    {
+      "cases": 0,
+      "differences": 0,
+      "status": "NOT_APPLICABLE"
+    },
+    {
+      "cases": 0,
+      "differences": 0,
+      "status": "NOT_APPLICABLE"
+    },
+    {
+      "cases": 0,
+      "differences": 0,
+      "status": "NOT_APPLICABLE"
+    },
+    {
+      "cases": 0,
+      "differences": 0,
+      "status": "NOT_APPLICABLE"
+    },
+    {
+      "actual_pack_id": "b2-pes2o",
+      "cases": 6,
+      "differences": 0,
+      "reference_pack": "sci-finepdfs",
+      "status": "MATCH"
+    },
+    {
+      "actual_pack_id": "b2-common-pile-pubmed",
+      "cases": 6,
+      "differences": 0,
+      "reference_pack": "sci-finepdfs",
+      "status": "MATCH"
+    }
+  ]
+}

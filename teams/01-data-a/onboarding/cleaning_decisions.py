@@ -10,6 +10,7 @@ import onboarding as b2
 from cleaning_trial import PIN, load_cleaner
 from source_profiles import Profile, privacy_reference
 from inventory_intake import REVISION as INTAKE_REVISION, identity, inventory, ranking
+from review_import import DEFAULT_LEDGER, apply_reviews
 
 ROOT = Path(__file__).resolve().parent
 COVERAGE = ROOT / 'results/current/pack_coverage.csv'
@@ -18,7 +19,7 @@ PER_PACK_REVIEWERS = ['TEJASKUMAR-REDDY-J', 'aneeshads']
 FULL_PR_REVIEWER = 'sourav-dhar'
 
 
-def decisions(coverage=COVERAGE):
+def decisions(coverage=COVERAGE, *, reviews=DEFAULT_LEDGER):
     cleaner = load_cleaner(ROOT.parent / 'spec_v1_1/clean.py')
     with coverage.open(encoding='utf-8') as stream:
         rows = list(csv.DictReader(stream))
@@ -90,13 +91,13 @@ def decisions(coverage=COVERAGE):
                 + ([] if revision_status == 'match' else [revision_status]) + metadata_corrections,
             'training_admission': 'BLOCKED', 'production_ready': False,
         })
-    return result
+    return apply_reviews(result, reviews) if reviews is not None else result
 
 
-def prepare(output):
+def prepare(output, *, reviews=DEFAULT_LEDGER):
     if output.exists():
         raise ValueError('use a fresh decision output directory')
-    rows = decisions()
+    rows = decisions(reviews=reviews)
     with OWNERSHIP.open(encoding='utf-8') as stream:
         additions = [r for r in csv.DictReader(stream) if r['new_non_indic'] == 'True']
     output.mkdir(parents=True)
@@ -110,7 +111,9 @@ def prepare(output):
         'proposal_coverage': dict(Counter(r['coverage_limit'] for r in rows)),
         'approved_packs': 0, 'training_admission': 'BLOCKED', 'additional_non_indic_source_rows': len(additions),
         'per_pack_reviewers': PER_PACK_REVIEWERS, 'full_pr_reviewer': FULL_PR_REVIEWER,
-        'review_status': 'REQUESTED',
+        'review_status': 'IMPORTED_VOTES; FINAL_DECISIONS_PENDING' if reviews is not None else 'REQUESTED',
+        'review_status_counts': dict(Counter(r['review_status'] for r in rows)),
+        'review_agreement_counts': dict(Counter(r.get('review_agreement', 'NOT_IMPORTED') for r in rows)),
         'additional_source_note': '14 source/domain rows outside the original 35, including seven held rows; no pack IDs or execution invented.',
         'held_additional_source_rows': sum(r['pretraining_use'].startswith('held') for r in additions),
         'intake_revision': INTAKE_REVISION,
@@ -123,5 +126,8 @@ def prepare(output):
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--out', type=Path, required=True)
+    p.add_argument('--reviews', type=Path, default=DEFAULT_LEDGER,
+                   help='Pinned review ledger; votes remain separate from final decisions')
+    p.add_argument('--without-reviews', action='store_true', help='Generate a diagnostic baseline without importing votes')
     a = p.parse_args()
-    print(json.dumps(prepare(a.out)))
+    print(json.dumps(prepare(a.out, reviews=None if a.without_reviews else a.reviews)))

@@ -1,0 +1,64 @@
+# Independent proposal reviews: pinned import
+
+This import preserves the votes from [Tejaskumar's PR #93](https://github.com/patilvijay23/era-v5-lab/pull/93)
+at `2a9a4725` (84 packs) and [Aneesha's PR #94](https://github.com/patilvijay23/era-v5-lab/pull/94)
+at `3b436d18` (all 167 packs). Both reviewed baseline `57b09123`.
+The [manifest](../../reviews/import_manifest.json) pins the baseline, cleaner,
+review heads, local snapshot SHA-256 values and upstream Git blob hashes.
+
+| Coverage at the reviewed baseline | Packs |
+|---|---:|
+| Both votes agree | 29 |
+| Votes differ | 55 |
+| Awaiting Tejaskumar's top-half vote | 83 |
+
+Aneesha proposes 33 proceed / 123 changes needed / 11 blocked. Tejaskumar proposes
+73 proceed / two changes needed / nine blocked. Individual submission statuses
+(`IN_REVIEW` or `COMPLETED`) are retained without treating them as final approval.
+
+The [comparison CSV](review_comparison.csv) gives each reviewer separate vote and
+notes columns. The [ledger](review_ledger.json) also retains the reviewed commit,
+review head, source PR, snapshot hash and proposal fingerprint for every vote.
+[Summary](summary.json) contains the counts. All 167 final decisions remain
+`PENDING`; proposal review is not independent document gold or harm evaluation.
+
+`review_import.py` rejects hash/blob mismatches, duplicate or reordered identities,
+changed columns, edits outside the review fields, unexpected/duplicate reviewers,
+conflicting votes and baseline-commit mismatches. It writes only to a fresh output
+directory. The input snapshots and the original reviewed CSV/JSON stay unchanged.
+
+## Regeneration
+
+`cleaning_decisions.py` imports this ledger by default. Its CSV and JSON retain
+both votes, notes and provenance, with separate reviewer columns and
+`review_disposition=PENDING`. Matching votes are not promoted into a final
+disposition. The generator exposes agreement separately from applicability.
+
+Applicability compares source identity/revision, metadata, profile/rules, reference
+and terms claims, intake revision and the pinned cleaner. Changed subjects keep
+their historical votes but mark them inapplicable. In current decisions, translated
+QA is the one changed subject: its old English metadata/profile has been replaced
+by unresolved language routing. Regeneration reports 83 awaiting review, 83
+requiring reconciliation and one changed subject.
+
+```bash
+B2=teams/01-data-a/onboarding
+python "$B2/review_import.py" --manifest "$B2/reviews/import_manifest.json" \
+  --out out/b2-review-import-next
+python "$B2/cleaning_decisions.py" \
+  --reviews out/b2-review-import-next/review_ledger.json --out out/b2-reviewed-decisions-next
+```
+
+Use `--without-reviews` only for an explicitly unreviewed diagnostic baseline.
+A missing requested ledger is an error; votes are never silently discarded.
+Do not edit generated final-decision cells as a substitute for a separate,
+attributed reconciliation record.
+
+To ingest a later review, save a new immutable snapshot at its PR head, update the
+manifest's hashes/commit pins, and import to a fresh destination. Keep the old
+snapshots as provenance. New review subjects require new votes; do not relabel an
+old vote as reviewing newer code or metadata.
+
+See the [isolated integration proposal](../integration-proposal-v1/README.md) for
+the experimental 26-pack subset. Nothing in this import grants source acceptance,
+cleaner adoption or training admission.

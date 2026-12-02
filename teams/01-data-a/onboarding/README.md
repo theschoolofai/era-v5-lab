@@ -4,6 +4,14 @@
 
 TSAI asks for each source outside the 38 sample packs: cleaning rules, a complete pack-table row (language, script, domain, lane, licence and licence source), and conversion to Parquet parts containing `doc_id`, `pack_id`, `text`. The downstream pack-table refusal, shard verification and provenance checks remain part of the handoff.
 
+The [pinned review importer](results/review-import-v1/README.md) preserves each
+reviewer's vote and notes through regeneration without assigning final approval.
+The [isolated integration proposal](results/integration-proposal-v1/README.md)
+tests 26 packs with applicable unanimous proceed votes using actual IDs. Its
+selected synthetic/cached parts pass the real job, while the whole-inventory
+gate stays failed for withheld packs. Production pins and source admission are
+unchanged; reviewer reconciliation, gold/harm and owner adoption remain pending.
+
 The [Sourav review fixes](results/sourav-review-fixes-v1/README.md) record the
 current implementation and remaining cleaner-owner decisions. New candidate
 table exports contain `candidate_packs`, not the production loader's `packs`
