@@ -63,6 +63,36 @@ F2's 5 drops, one doc each: G5's held-out C4 item `c4-val-000026` (en-nemotroncc
 `benchmark:split:id`) only; the fingerprint set holds ids and hashes, so no benchmark text is committed. The 26 near
 copies are listed there too (`near_train_docs`: doc_id, dedup group, train copies).
 
+**v3 check (supplementary, 1 Dec).** F2 is pinned to v2. Team 9's set v3 (#909, merged at `b9419514`, set
+`db85c9a0…`, 35 benchmarks: v2's 20 plus MATH, MMLU-Pro and 13 others) was run on the four released files (the
+release tar, sha256 `550435c3…`, and each `docs.parquet` match the hashes above):
+
+| Lane | Docs | v2 flagged | v3 flagged |
+|---|---:|---:|---:|
+| english | 4,198 | 0 | 0 |
+| code-adjacent | 1,379 | 0 | 0 |
+| math | 430 | 0 | **4** |
+| science | 60 | 0 | 0 |
+
+The 4 are math docs that share runs with MATH test items, which v2 does not fingerprint:
+
+| doc_id | Pack | v3 items |
+|---|---|---|
+| `725e7e35774f7d2c` | `math-finemath` | `math:test:4256` |
+| `ac9274f296892c69` | `math-finemath` | `math:test:3211` |
+| `b625848c5d3498d8` | `math-finemath` | `math:test:829` |
+| `f170dccc77af0948` | `math-megamath` | `math:test:2677`, `math:test:3443`, `math:test:3507` |
+
+**Leave these 4 out** (filter on `doc_id`): the math lane goes from 430 to 426 docs, or from 151 to 150 with the
+staged packs only. The released files are unchanged. Evidence, with ids and counts only, one file per lane:
+`results/r2/v3/<lane>_v3_check.json`, written by `post_training/tools/v3_check.py` on main (merged set pinned since #1204):
+
+```
+M=b9419514d9dbf093cdd324cffa753ba97b99c652   # #909's merge commit
+git archive $M teams/09-evaluation | tar -x -C <export>
+python -s teams/01-data-a/post_training/tools/v3_check.py <export> $M <release>/ke2_r2/<lane>/docs.parquet teams/01-data-a/ke2/results/r2/v3/<lane>_v3_check.json
+```
+
 A check after the run (`heldout_checks.py`): no output doc's text or doc_id is in any train part of any of the 38
 packs (1,430,307 docs), and no output doc is in a dedup group with a train doc.
 
@@ -97,7 +127,8 @@ carries. Two runs gave byte-identical files.
 ## Files
 
 - In the repository: `ke2/heldout_text.py`, `ke2/heldout_checks.py`, `ke2/pack_r2_release.py`, the tests,
-  `ke2/results/r2/r2_summary.json` and `heldout_checks.json` (no document text), and the two run logs.
+  `ke2/results/r2/r2_summary.json` and `heldout_checks.json` (no document text), the two run logs, and the v3 check
+  per lane in `ke2/results/r2/v3/` (ids and counts only).
 - Not committed (document text): the four `docs.parquet` in `out/ke2_r2/` (8.5 MB on disk), shared as
   `ke2_r2_heldout_text.tar`.
 - **Download:** https://github.com/sourav-dhar/era-v5-lab/releases/tag/ke2-r2-v0 (`ke2_r2_heldout_text.tar`,
