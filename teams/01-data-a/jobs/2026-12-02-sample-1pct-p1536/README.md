@@ -82,7 +82,7 @@ the run wrote them:
 
 ## Speed
 
-- Hardware: a MacBook Air, CPU only.
+- Hardware: one laptop, CPU only.
 - 148.2 s wall for the ten stages (499.2 s user, 50.6 s system); maximum resident set size 0.91 GB (`time -l`).
 - The shards stage took 72.9 s with 4 workers. D2's 144.3 s was with 1 worker and another tokenizer, so the two are
   not a like-for-like rate.
