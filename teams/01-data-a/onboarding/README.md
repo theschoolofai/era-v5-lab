@@ -30,6 +30,11 @@ cleaner adoption or permission to train.
   withheld candidates. Production cleaner, configuration and pack table remain
   unchanged; Data A's F2 pin stays at v2 pending adoption decisions.
 
+The opt-in [login/markup experiment](results/integration-proposal-v1/README.md#login-preservation-and-eight-markup-packs)
+adds eight login-preservation and eight markup routes for fresh review. All 232
+semantic controls pass; bounded seeded pilots retain 124 markup rows unchanged.
+This does not change the default 26-pack proposal or establish human gold/harm.
+
 Start with the [evidence index](results/README.md). Committed reports now keep
 one authoritative collection for per-pack/per-asset evidence. Filtered tables,
 duplicate JSON/CSV views and intermediate test logs are generated locally.

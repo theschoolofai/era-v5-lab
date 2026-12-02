@@ -4777,6 +4777,635 @@
     "synthetic_candidate_parts": 1,
     "training_admission": "BLOCKED"
   },
+  "login_markup_experiments": {
+    "approval_status": "PENDING",
+    "candidate_sha256": "b669729feb7a71b053c6a3f533c9c4701eea434c4d1bc557de74e3820aceb8cc",
+    "coverage_limits": [
+      "Only recognised command targets and connection schemes are protected; uncommon shell syntax needs review.",
+      "URL-password masking is a narrow proposal, not the full secret-rule suite.",
+      "Math and unsupported embedded code receive email-only privacy; phone/address coverage there is unproven.",
+      "HTML entities, attributes, malformed markup, and prose drop policy need source gold/harm.",
+      "Pinned prose label coverage is inherited; some address-label variants remain unmasked.",
+      "No representative source sampling or profile approval is implied by synthetic controls."
+    ],
+    "default_candidate_sha256": "2c6101bd7e071201a3382d4af7ba8dcebd995a41a37f15867ac42cee70be97df",
+    "diagnostic_second_pass_changes": 0,
+    "existing_controls": {
+      "cleaned": 32,
+      "unsupported_passthrough": 6
+    },
+    "experiment_packs": 16,
+    "experimental_verification": "PASS",
+    "gold_harm_status": "NOT_ESTABLISHED",
+    "implementation_commit": "a765dd13",
+    "login_packs": 8,
+    "markup_packs": 8,
+    "refresh_command": "python teams/01-data-a/onboarding/privacy_experiments.py --out out/b2-login-markup-refresh-a765dd13 --cached-pilots out --discovery out/b2-discovery/bigcode--starcoderdata--9fc30b57.json",
+    "sampling_implementation_commit": "2911b8bd",
+    "sampling_implementation_status": "Committed single-file/sole-group support; source hash recorded above.",
+    "sampling_plan": {
+      "discovery_sha256": "6374cee99231b873c929fb4da06b1fb3f4f3a522b5acf99910ad2a330388baa7",
+      "gold_harm_status": "NOT_ESTABLISHED",
+      "packs": [
+        {
+          "assets": 3,
+          "available_assets": 29,
+          "groups_per_asset": 2,
+          "note": "Single-file sources require at least two nonempty row groups; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-html",
+          "per_asset_mib": 12,
+          "per_pack_mib": 32,
+          "rows_per_group": 4,
+          "seed": 974,
+          "selected_assets": [
+            "html/train-00005-of-00029.parquet",
+            "html/train-00018-of-00029.parquet",
+            "html/train-00027-of-00029.parquet"
+          ],
+          "source_revision": "9fc30b578cedaec69e47302df72cf00feed7c8c4",
+          "status": "PLAN_ONLY; existing access and footer/group costs not verified"
+        },
+        {
+          "assets": 1,
+          "available_assets": 1,
+          "groups_per_asset": 2,
+          "note": "Single-file sources require at least two nonempty row groups; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-literate-agda",
+          "per_asset_mib": 12,
+          "per_pack_mib": 32,
+          "rows_per_group": 4,
+          "seed": 974,
+          "selected_assets": [
+            "literate-agda/train-00000-of-00001.parquet"
+          ],
+          "source_revision": "9fc30b578cedaec69e47302df72cf00feed7c8c4",
+          "status": "PLAN_ONLY; existing access and footer/group costs not verified"
+        },
+        {
+          "assets": 1,
+          "available_assets": 1,
+          "groups_per_asset": 2,
+          "note": "Single-file sources require at least two nonempty row groups; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-literate-coffeescript",
+          "per_asset_mib": 12,
+          "per_pack_mib": 32,
+          "rows_per_group": 4,
+          "seed": 974,
+          "selected_assets": [
+            "literate-coffeescript/train-00000-of-00001.parquet"
+          ],
+          "source_revision": "9fc30b578cedaec69e47302df72cf00feed7c8c4",
+          "status": "PLAN_ONLY; existing access and footer/group costs not verified"
+        },
+        {
+          "assets": 1,
+          "available_assets": 1,
+          "groups_per_asset": 2,
+          "note": "Single-file sources require at least two nonempty row groups; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-literate-haskell",
+          "per_asset_mib": 12,
+          "per_pack_mib": 32,
+          "rows_per_group": 4,
+          "seed": 974,
+          "selected_assets": [
+            "literate-haskell/train-00000-of-00001.parquet"
+          ],
+          "source_revision": "9fc30b578cedaec69e47302df72cf00feed7c8c4",
+          "status": "PLAN_ONLY; existing access and footer/group costs not verified"
+        },
+        {
+          "assets": 3,
+          "available_assets": 79,
+          "groups_per_asset": 2,
+          "note": "Single-file sources require at least two nonempty row groups; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-markdown",
+          "per_asset_mib": 12,
+          "per_pack_mib": 32,
+          "rows_per_group": 4,
+          "seed": 974,
+          "selected_assets": [
+            "markdown/train-00018-of-00079.parquet",
+            "markdown/train-00039-of-00079.parquet",
+            "markdown/train-00077-of-00079.parquet"
+          ],
+          "source_revision": "9fc30b578cedaec69e47302df72cf00feed7c8c4",
+          "status": "PLAN_ONLY; existing access and footer/group costs not verified"
+        },
+        {
+          "assets": 3,
+          "available_assets": 4,
+          "groups_per_asset": 2,
+          "note": "Single-file sources require at least two nonempty row groups; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-restructuredtext",
+          "per_asset_mib": 12,
+          "per_pack_mib": 32,
+          "rows_per_group": 4,
+          "seed": 974,
+          "selected_assets": [
+            "restructuredtext/train-00000-of-00004.parquet",
+            "restructuredtext/train-00001-of-00004.parquet",
+            "restructuredtext/train-00002-of-00004.parquet"
+          ],
+          "source_revision": "9fc30b578cedaec69e47302df72cf00feed7c8c4",
+          "status": "PLAN_ONLY; existing access and footer/group costs not verified"
+        },
+        {
+          "assets": 1,
+          "available_assets": 1,
+          "groups_per_asset": 2,
+          "note": "Single-file sources require at least two nonempty row groups; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-rmarkdown",
+          "per_asset_mib": 12,
+          "per_pack_mib": 32,
+          "rows_per_group": 4,
+          "seed": 974,
+          "selected_assets": [
+            "rmarkdown/train-00000-of-00001.parquet"
+          ],
+          "source_revision": "9fc30b578cedaec69e47302df72cf00feed7c8c4",
+          "status": "PLAN_ONLY; existing access and footer/group costs not verified"
+        },
+        {
+          "assets": 3,
+          "available_assets": 6,
+          "groups_per_asset": 2,
+          "note": "Single-file sources require at least two nonempty row groups; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-tex",
+          "per_asset_mib": 12,
+          "per_pack_mib": 32,
+          "rows_per_group": 4,
+          "seed": 974,
+          "selected_assets": [
+            "tex/train-00000-of-00006.parquet",
+            "tex/train-00002-of-00006.parquet",
+            "tex/train-00005-of-00006.parquet"
+          ],
+          "source_revision": "9fc30b578cedaec69e47302df72cf00feed7c8c4",
+          "status": "PLAN_ONLY; existing access and footer/group costs not verified"
+        }
+      ],
+      "raw_source_reads": 0
+    },
+    "selected_packs": 42,
+    "selected_part_failures": [],
+    "selected_parts_checked": 45,
+    "semantic_cases_checked": {
+      "database": 16,
+      "embedded_email": 8,
+      "example_email": 16,
+      "markup_expression": 8,
+      "mixed_contact": 16,
+      "mixed_jump_contact": 16,
+      "mixed_scp_contact": 16,
+      "private_email": 16,
+      "private_phone_address": 8,
+      "role_email": 16,
+      "scp": 16,
+      "scp_multiple_sources": 16,
+      "ssh": 16,
+      "ssh_jump": 16,
+      "ssh_proxyjump": 16,
+      "url_password": 16
+    },
+    "semantic_failures": [],
+    "source_code_sha256": {
+      "candidate_privacy.py": "45f669b951aacd33f0fdea54dd1187d2e0aeee3e62126780b028f280fd308382",
+      "integration_proposal.py": "3fa6d87032ea8b4677e182e8d4925c0a3b6e505512015d2470543b090a32bb52",
+      "privacy_experiments.py": "766caf190e558da9a670acf4b80d33313a5386b685092b0e74e4ca1ade6544bd",
+      "production_dispatch_bundle.py": "896641408d180b751384c9385ec96515905e37976c53e1140de9f58ffab4acac",
+      "source_profiles.py": "a802974f0c5121c7b75fdf6e3a76033e8173f0bd3d511fd2729aa708d8926d8b",
+      "stratified_sampling.py": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+      "tests/test_candidate_privacy.py": "3e923e96ec4126cf675a58ff7a6ea7b3c9019672beac49134038d6c273c7f39e",
+      "tests/test_privacy_experiments.py": "127ac97a362ca73064778b0fdc8701208eeffe54530d75c37ab8bb9927116ec7",
+      "tests/test_stratified_sampling.py": "eff939e43bf8a72b96e4dc6b6c859ba63a4dabd9342707c905aa0b608afd895f"
+    },
+    "source_metadata_preflight_bytes": 5983695,
+    "source_sampling": {
+      "acquisition_note": "remote_bytes_read records original bounded acquisition; this refresh used verified local converted caches only.",
+      "attribution_verification": {
+        "coverage_limit": "Repository name/path and IDs are present; no licence or URL attribution completeness claim.",
+        "files": [
+          {
+            "manifest_sha256": "107c9c2788665e977d22a69932045553f8cf7836c01348eb179b3e7e493d9100",
+            "pack_id": "b2-starcoderdata-other-languages-html",
+            "rows": 8,
+            "sidecar_sha256": "99b7761ef69c112e301f889f7c44ae2b0c991dc454f850f33c6cd675264a5963"
+          },
+          {
+            "manifest_sha256": "d838f877ebd7569d9481ead450c0f8b6bb731a7a574f3fb6d433cbeabf8bed7b",
+            "pack_id": "b2-starcoderdata-other-languages-html",
+            "rows": 8,
+            "sidecar_sha256": "f94adc01ea45efcc98a93ce98994d5e004696ed52823101df6472c13b25f5f83"
+          },
+          {
+            "manifest_sha256": "2a1e19c6a4ad66396971b7d74232d6f5a7b4ec06aa247cf6d99ce4a38065600c",
+            "pack_id": "b2-starcoderdata-other-languages-html",
+            "rows": 8,
+            "sidecar_sha256": "0cc48a07c4ad4a02cda9d74efd97ba55e4d856948d9b60dac71f5cbc3fd3c778"
+          },
+          {
+            "manifest_sha256": "52158a75d05bf703dd8f6b4615f2a2b429ddc8041e6a03623b9262f3a9185832",
+            "pack_id": "b2-starcoderdata-other-languages-literate-agda",
+            "rows": 4,
+            "sidecar_sha256": "1647d2e712fa1064bdfd84b843d13937641626809e8d1f061cb61e9ab7159176"
+          },
+          {
+            "manifest_sha256": "e79fcac1ea14205dca3ca8dd74fe2ed8fb9707b7911a6c927b19bd54d856109d",
+            "pack_id": "b2-starcoderdata-other-languages-literate-coffeescript",
+            "rows": 8,
+            "sidecar_sha256": "4404487cd94c1c98657bb39c13752e5d130aaa510e7fbf9ca4b232caf256af58"
+          },
+          {
+            "manifest_sha256": "7a066304237a5bd478ff610de06347730b91eb2669a3d6959b169ead2576e44f",
+            "pack_id": "b2-starcoderdata-other-languages-literate-haskell",
+            "rows": 8,
+            "sidecar_sha256": "3d93a7dfdfd3a19fe131145ea0dd218d94c9e8ca592b93bd4bdc00fc3c106a79"
+          },
+          {
+            "manifest_sha256": "a349a1ff1467ac0d016c5dfafafe981db0865f95415597bb42c120d215d3e364",
+            "pack_id": "b2-starcoderdata-other-languages-markdown",
+            "rows": 8,
+            "sidecar_sha256": "93bc03633ff15a0a735f1192b860aa693e3c51c9db72da7b70c52bfe07f285ef"
+          },
+          {
+            "manifest_sha256": "7cdb9a1db163f7a580e3b6772c476c360c84f6844290e8be77c2461188e1cde4",
+            "pack_id": "b2-starcoderdata-other-languages-markdown",
+            "rows": 8,
+            "sidecar_sha256": "72a9379bc72fdefe82cc0f5f442080a0f003f708b2e713dbf8ad0cd759f38ceb"
+          },
+          {
+            "manifest_sha256": "9c02cf38efe927b3d6505988a995595dfd8156b9016875b7ee4aa7cbe72561d2",
+            "pack_id": "b2-starcoderdata-other-languages-markdown",
+            "rows": 8,
+            "sidecar_sha256": "c8d5187dbe170cb8154a86a6142face4ce6d85d40d189f34e09e3f13d65b4a29"
+          },
+          {
+            "manifest_sha256": "ba3eb64ace8eadd1a460a492f75b56d62de148fc75b817ec0e5c9bd3352ff37b",
+            "pack_id": "b2-starcoderdata-other-languages-restructuredtext",
+            "rows": 8,
+            "sidecar_sha256": "1a6a48d314994ec895758e41c623c13b4847baa2a8b469f302d514ef5b0951ab"
+          },
+          {
+            "manifest_sha256": "1183ae70ccd8d9b6017a0362ec1ca94a9a69160905fa5996734d44e608d0315f",
+            "pack_id": "b2-starcoderdata-other-languages-restructuredtext",
+            "rows": 8,
+            "sidecar_sha256": "5f88a0b0ce4a87a0f33a0f0afd5e25273659c7a2f65cac1cf6757f628d003785"
+          },
+          {
+            "manifest_sha256": "c009ceac40d5ab140566cadc2700bed0dc0d78977221a8cfeee5581caf76746d",
+            "pack_id": "b2-starcoderdata-other-languages-restructuredtext",
+            "rows": 8,
+            "sidecar_sha256": "c1e33ade89b2963c55efd35721cec81261071fdff3eb339819ee775d96c9a16a"
+          },
+          {
+            "manifest_sha256": "f8c3567999025c8d889bf050716035455f2372b1fb534d4e9d45479ea2fda091",
+            "pack_id": "b2-starcoderdata-other-languages-rmarkdown",
+            "rows": 8,
+            "sidecar_sha256": "0edc9a732a42aef7dd6951846a9a9535bf6413292087ae451167c3d5404f4dae"
+          },
+          {
+            "manifest_sha256": "85c158fbc62b2201890b80055fa930cb3969a54d9957099ad7ac2d385ace23ed",
+            "pack_id": "b2-starcoderdata-other-languages-tex",
+            "rows": 8,
+            "sidecar_sha256": "2a3269a4f1a28131b7cb28023f7b17b375498286b12ece3d8a4305b7aacb14eb"
+          },
+          {
+            "manifest_sha256": "a172e2474944066cf2f942821b3f175bf4d207a9e3dd7476653cd9e9dab3a8c5",
+            "pack_id": "b2-starcoderdata-other-languages-tex",
+            "rows": 8,
+            "sidecar_sha256": "e28ac9dc5cfe09d47a202008ab86abd6f83b0bcb0fe48a0c2e309bb07c998ae5"
+          },
+          {
+            "manifest_sha256": "7543a2c7aea68149bf54d27f1f15aab132895521aab4152c8e88f68d46bc22ba",
+            "pack_id": "b2-starcoderdata-other-languages-tex",
+            "rows": 8,
+            "sidecar_sha256": "514cdfef2b9f477b511bd441b16ad748b424a5b843e30f04d25f0bf1aa2c36d2"
+          }
+        ],
+        "manifests_and_sidecars_verified": 16,
+        "metadata_keys": [
+          "id",
+          "max_stars_repo_name",
+          "max_stars_repo_path"
+        ],
+        "rows": 124
+      },
+      "candidate_sha256": "b669729feb7a71b053c6a3f533c9c4701eea434c4d1bc557de74e3820aceb8cc",
+      "diagnostic_second_pass_changes": 0,
+      "gold_harm_status": "NOT_ESTABLISHED",
+      "input_rows": 124,
+      "note": "Bounded seeded strata, with explicit sole-group mode for literate Agda; no uniform whole-source or privacy-completeness claim.",
+      "packs": [
+        {
+          "actions": {
+            "keep": 24
+          },
+          "asset_limit_bytes": 12582912,
+          "cache_reused": false,
+          "catalog_sha256": "b445c5416d84670be71ec5586ce92c88e2fb4ecd94a44151eb45087cef13ec40",
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "98940093a8380d3170246b315c59ae0677eff7a97118ba87d2df508482bb3840",
+            "b5875cbf15d3747c9e05066cc2e7955c3bd38e938ef59a7617cd1328b4cc03c4",
+            "412cf665e1d8706bca669ff3c198119adf0847c2bfedf46b6cfe7293458ce226"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-html",
+          "production_ready": false,
+          "remote_byte_reservations": 19764174,
+          "remote_bytes_read": 19764174,
+          "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+          "sampling_design": {
+            "assets": 3,
+            "groups": 2,
+            "policy": "stratified-parquet-v1",
+            "rows_per_group": 4,
+            "seed": 974
+          },
+          "seed": 974,
+          "selected_assets": [
+            "html/train-00005-of-00029.parquet",
+            "html/train-00018-of-00029.parquet",
+            "html/train-00027-of-00029.parquet"
+          ],
+          "single_file_source": false,
+          "single_group_source": false,
+          "total_limit_bytes": 33554432
+        },
+        {
+          "actions": {
+            "keep": 4
+          },
+          "asset_limit_bytes": 12582912,
+          "cache_reused": false,
+          "catalog_sha256": "b445c5416d84670be71ec5586ce92c88e2fb4ecd94a44151eb45087cef13ec40",
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "c57bc27c4de7b0a6b1268d07896c12b3c510aa83908165045bf35c1ab6fb2948"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 4,
+          "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-literate-agda",
+          "production_ready": false,
+          "remote_byte_reservations": 2324360,
+          "remote_bytes_read": 2324360,
+          "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+          "sampling_design": {
+            "assets": 1,
+            "groups": 1,
+            "policy": "single-group-source-seeded-rows-v1",
+            "rows_per_group": 4,
+            "seed": 974
+          },
+          "seed": 974,
+          "selected_assets": [
+            "literate-agda/train-00000-of-00001.parquet"
+          ],
+          "single_file_source": true,
+          "single_group_source": true,
+          "total_limit_bytes": 33554432
+        },
+        {
+          "actions": {
+            "keep": 8
+          },
+          "asset_limit_bytes": 12582912,
+          "cache_reused": false,
+          "catalog_sha256": "b445c5416d84670be71ec5586ce92c88e2fb4ecd94a44151eb45087cef13ec40",
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "e5d30c614464df6b07db25ea177967e5e7780bdfea74cd3cd04e3d2a093a8396"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 8,
+          "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-literate-coffeescript",
+          "production_ready": false,
+          "remote_byte_reservations": 2140146,
+          "remote_bytes_read": 2140146,
+          "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+          "sampling_design": {
+            "assets": 1,
+            "groups": 2,
+            "policy": "stratified-parquet-v1",
+            "rows_per_group": 4,
+            "seed": 974
+          },
+          "seed": 974,
+          "selected_assets": [
+            "literate-coffeescript/train-00000-of-00001.parquet"
+          ],
+          "single_file_source": true,
+          "single_group_source": false,
+          "total_limit_bytes": 33554432
+        },
+        {
+          "actions": {
+            "keep": 8
+          },
+          "asset_limit_bytes": 12582912,
+          "cache_reused": false,
+          "catalog_sha256": "b445c5416d84670be71ec5586ce92c88e2fb4ecd94a44151eb45087cef13ec40",
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "fd5a66fec53c1037783b2e19144039947312a283cde9e5b9116c208d482234b9"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 8,
+          "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-literate-haskell",
+          "production_ready": false,
+          "remote_byte_reservations": 8023784,
+          "remote_bytes_read": 8023784,
+          "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+          "sampling_design": {
+            "assets": 1,
+            "groups": 2,
+            "policy": "stratified-parquet-v1",
+            "rows_per_group": 4,
+            "seed": 974
+          },
+          "seed": 974,
+          "selected_assets": [
+            "literate-haskell/train-00000-of-00001.parquet"
+          ],
+          "single_file_source": true,
+          "single_group_source": false,
+          "total_limit_bytes": 33554432
+        },
+        {
+          "actions": {
+            "keep": 24
+          },
+          "asset_limit_bytes": 12582912,
+          "cache_reused": false,
+          "catalog_sha256": "b445c5416d84670be71ec5586ce92c88e2fb4ecd94a44151eb45087cef13ec40",
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "777ea6bf35d4c16f762207e5b654e1a5a922fe6e5ffa5ea17ad621144905a03d",
+            "60ce7e8838f22933191ed83819fc1948d35cbc7b24bdfef3d79e850e0d7343ad",
+            "ad6fe4c843cf02cc115e765b82afb8a4ee3caa028e223f82a85fcd7121333745"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-markdown",
+          "production_ready": false,
+          "remote_byte_reservations": 13039449,
+          "remote_bytes_read": 13039449,
+          "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+          "sampling_design": {
+            "assets": 3,
+            "groups": 2,
+            "policy": "stratified-parquet-v1",
+            "rows_per_group": 4,
+            "seed": 974
+          },
+          "seed": 974,
+          "selected_assets": [
+            "markdown/train-00018-of-00079.parquet",
+            "markdown/train-00039-of-00079.parquet",
+            "markdown/train-00077-of-00079.parquet"
+          ],
+          "single_file_source": false,
+          "single_group_source": false,
+          "total_limit_bytes": 33554432
+        },
+        {
+          "actions": {
+            "keep": 24
+          },
+          "asset_limit_bytes": 12582912,
+          "cache_reused": false,
+          "catalog_sha256": "b445c5416d84670be71ec5586ce92c88e2fb4ecd94a44151eb45087cef13ec40",
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "ec2034968a4424f4490ae77ca7b8d710352e477c00c4f5d46ad9eb8136143148",
+            "4561f706ba2e8e3e20778f03a7e2fbf9f1c98bbb48fb8e32de9b327ba7f11f9d",
+            "3ae4d9578d9e837e7be123ef7b2ab954b5cf278efe7bd7a0e52928d0d16990f7"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-restructuredtext",
+          "production_ready": false,
+          "remote_byte_reservations": 13866719,
+          "remote_bytes_read": 13866719,
+          "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+          "sampling_design": {
+            "assets": 3,
+            "groups": 2,
+            "policy": "stratified-parquet-v1",
+            "rows_per_group": 4,
+            "seed": 974
+          },
+          "seed": 974,
+          "selected_assets": [
+            "restructuredtext/train-00000-of-00004.parquet",
+            "restructuredtext/train-00001-of-00004.parquet",
+            "restructuredtext/train-00002-of-00004.parquet"
+          ],
+          "single_file_source": false,
+          "single_group_source": false,
+          "total_limit_bytes": 33554432
+        },
+        {
+          "actions": {
+            "keep": 8
+          },
+          "asset_limit_bytes": 12582912,
+          "cache_reused": false,
+          "catalog_sha256": "b445c5416d84670be71ec5586ce92c88e2fb4ecd94a44151eb45087cef13ec40",
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "85ee91f6edb2f5286d4b7de7ce3dec189dc5603d9394ee651b57bd4c309e3531"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 8,
+          "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-rmarkdown",
+          "production_ready": false,
+          "remote_byte_reservations": 9245638,
+          "remote_bytes_read": 9245638,
+          "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+          "sampling_design": {
+            "assets": 1,
+            "groups": 2,
+            "policy": "stratified-parquet-v1",
+            "rows_per_group": 4,
+            "seed": 974
+          },
+          "seed": 974,
+          "selected_assets": [
+            "rmarkdown/train-00000-of-00001.parquet"
+          ],
+          "single_file_source": true,
+          "single_group_source": false,
+          "total_limit_bytes": 33554432
+        },
+        {
+          "actions": {
+            "keep": 24
+          },
+          "asset_limit_bytes": 12582912,
+          "cache_reused": false,
+          "catalog_sha256": "b445c5416d84670be71ec5586ce92c88e2fb4ecd94a44151eb45087cef13ec40",
+          "changed_rows": 0,
+          "converted_part_sha256s": [
+            "0e5db4c679e36011e795aeb2ee24a4b55531893d730d461cac454d35defb7eea",
+            "6a8b011189d12f2e795a882ec2bfa02b7d23a560f0fc8cf438970c028a339ded",
+            "b78f00719cddb6b8521d79a18a9cbbb6fe5853cee89386746c208fba22448cd7"
+          ],
+          "diagnostic_second_pass_changes": 0,
+          "input_rows": 24,
+          "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+          "pack_id": "b2-starcoderdata-other-languages-tex",
+          "production_ready": false,
+          "remote_byte_reservations": 26841674,
+          "remote_bytes_read": 26841674,
+          "sampler_sha256": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+          "sampling_design": {
+            "assets": 3,
+            "groups": 2,
+            "policy": "stratified-parquet-v1",
+            "rows_per_group": 4,
+            "seed": 974
+          },
+          "seed": 974,
+          "selected_assets": [
+            "tex/train-00000-of-00006.parquet",
+            "tex/train-00002-of-00006.parquet",
+            "tex/train-00005-of-00006.parquet"
+          ],
+          "single_file_source": false,
+          "single_group_source": false,
+          "total_limit_bytes": 33554432
+        }
+      ],
+      "refresh_remote_bytes_read": 0,
+      "remote_bytes_read": 95245944,
+      "training_admission": "BLOCKED"
+    },
+    "test_result": {
+      "command": "python -m pytest teams/01-data-a/onboarding/tests -q --disable-warnings",
+      "log_sha256": "9256ba19a594db98eca05089e330e853d2ee5f94fdbbde58945607637f77a277",
+      "passed": 323,
+      "skipped": 0
+    },
+    "total_parts_checked": 211,
+    "training_admission": "BLOCKED",
+    "unchanged_baselines": {
+      "teams/01-data-a/onboarding/results/cleaning-decisions-v2/pack_cleaning_decisions.csv": "5d446d05c96930252c6140a5f03d1f8921f1d00f299727b2feb726d052306239",
+      "teams/01-data-a/onboarding/results/review-import-v1/review_ledger.json": "ed571cc85f52c9f2868d873bdb653c842dda82ed2a18d5e49b940102294cd994",
+      "teams/01-data-a/pipeline/clean.json": "c0c6389f88c9375f4c63f4689dbca77d0446ab135bc72999aff21a954b2564e7",
+      "teams/01-data-a/shards/pack_table.json": "586828dd4d8b88ae8fcc8affa086ce10f2d8423a1a9e5188889170b265f00e3d",
+      "teams/01-data-a/spec_v1_1/clean.py": "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10"
+    },
+    "whole_inventory_dispatch_gate": "FAIL"
+  },
   "review_refresh": {
     "agreements": 56,
     "agreements_by_disposition": {

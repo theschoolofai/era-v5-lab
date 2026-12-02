@@ -92,3 +92,50 @@ route experiment, build into another fresh directory with
 be overridden. Access, attribution, source/model terms, representative gold/harm,
 review reconciliation and cleaner-owner adoption remain required. No new data
 acquisition or training admission occurs here.
+
+
+## Login preservation and eight markup packs
+
+The opt-in `--login-markup-experiments` proposal adds eight shell/build packs
+and eight prose/markup packs to the default 26. It preserves recognized
+SSH/SCP/database targets and URL userinfo, masks explicit URL passwords, and
+applies prose F1 outside recognized code/math regions. Supported fenced code
+uses the pinned parser; other embedded code and math receive email-only privacy.
+These changed profiles require fresh review: the original votes remain intact
+in the ledger but are inapplicable to the experimental review subjects.
+
+The `login_markup_experiments` node in [validation.json](validation.json) records
+232 passing semantic controls, 45 selected parts through the real job, and
+unchanged behavior for all 38 existing controls. The whole-inventory gate stays
+FAIL for withheld packs. The candidate remains local and isolated. The refreshed candidate SHA-256 is
+`b669729feb7a71b053c6a3f533c9c4701eea434c4d1bc557de74e3820aceb8cc`; all 323 onboarding tests pass.
+Controls include SSH `-J`/`ProxyJump`, multiple-source SCP and contact emails
+in remote commands and copy paths.
+
+Seed 974 source pilots cover 124 rows across 16 files for HTML, Markdown,
+reStructuredText, TeX, RMarkdown, literate Agda, literate CoffeeScript and
+literate Haskell. They read 95,245,944 bytes under 12 MiB per asset / 32 MiB per
+pack caps. Literate Agda explicitly samples random rows from its sole file and
+sole group; other files use two seeded group strata. All 124 rows were retained
+unchanged with zero diagnostic second-pass changes. The refresh replays the
+verified local caches without new remote reads; 95,245,944 bytes describes the
+original acquisition. All 16 converted manifests and attribution sidecars pass
+hash/count/document-identity checks. Available attribution contains IDs and
+repository name/path; licence and URL completeness remain unproven.
+This is bounded sampling,
+not proof of privacy coverage or preservation safety. Raw source stays ignored.
+
+Open work: independent two-reader source gold/harm, uncommon command syntax,
+phone/address privacy inside math and unsupported code, HTML entity/attribute
+handling, inherited address-label gaps, and cleaner-owner approval. Final
+choices and training admission remain pending/blocked.
+
+Reproduce isolated controls with `privacy_experiments.py --out
+out/b2-login-markup-next --cached-pilots out --discovery
+out/b2-discovery/bigcode--starcoderdata--9fc30b57.json`. The generated sampling
+catalog/plan can be passed to `stratified_sampling.py`, seed 974, four rows per
+group, two groups per file, three assets for multi-file packs and one for
+sole-file packs. Use `--groups 1 --single-group-source` only for literate Agda.
+Set `--asset-mib 12 --total-mib 32`; no prefix fallback is allowed. Replay
+converted samples with `privacy_experiments.evaluate_samples(samples, evidence,
+candidate, candidate_sha256)`; only metadata is returned.

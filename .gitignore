@@ -1,0 +1,73 @@
+# Local experiment outputs and audit scratch
+/out/
+/g1_normalize_qa.patch
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+/my-audit/
+/my_audit_labels/
+
+# Packaging and build outputs
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+pip-wheel-metadata/
+
+# Virtual environments (keep uv.lock tracked)
+.venv/
+venv/
+env/
+ENV/
+
+# Python tooling and test outputs
+.pytest_cache/
+.tox/
+.nox/
+.mypy_cache/
+.ruff_cache/
+.pyright/
+.pytype/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.cover
+*.py,cover
+.cache/
+
+# Jupyter notebooks (not notebooks themselves)
+.ipynb_checkpoints/
+
+# IDEs and operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+# Windows download metadata
+*:Zone.Identifier
+*~
+*.swp
+*.swo
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+# Local scratch and output directories
+/scratch/
+/tmp/
+/temp/
+/outputs/
+/cleanup_audit/
+
+# Local pack viewers
+/diagnosis/tools/view_pack_web.py
+/diagnosis/tools/view_packs_hub.py
