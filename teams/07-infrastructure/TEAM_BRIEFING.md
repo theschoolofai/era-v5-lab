@@ -162,6 +162,8 @@ says what to do for each.
 - Cost in **node-hours**: GPU-hours per team, the node-hours a failure loses, and a check for running machines
   that Slurm does not know about (the "forgotten test box").
 - The repo holds **no prices**: cost = node-hours × a price given at run time (`--price-per-node-h`).
+- A small sampler (`metrics/sysmon.py`) starts with the main run on each node and writes CPU, GPU, disk and network
+  every 10 s for Team 08's dashboard. It is on by default and never changes how the job ends; `V5_SYSMON=0` turns it off.
 
 **Why.** An alert that only says "CK-05" at 3 a.m. wastes the first 20 minutes of an incident. Every alert names the
 next step.

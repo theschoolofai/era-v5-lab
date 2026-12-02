@@ -34,6 +34,8 @@ Where this file and the code disagree, the code wins and this file is fixed.
 | exit 1 / 134 with a NCCL timeout, or cause `hang_watchdog`; alert H-14 or H-16 | a collective or a step never finished | find the rank that stopped (section 11) |
 | alert CK-04 or CK-05, or `restore.failed` in the events | a checkpoint is damaged or does not restore exactly | pin the last good step, find the bad ones (section 12) |
 
+| the dashboard shows no CPU, GPU, disk or network for the run, or `/var/log/v5/sys/<run>-node<N>.jsonl` is empty | the system sampler did not start or has nothing to read | section 13A |
+
 `python metrics/explain.py <cause>` prints the full answer for any cause, exit code or alert id.
 
 ---
@@ -165,6 +167,7 @@ RUN_ID=<run_id> V5_REMOTE_ROOT=<remote_root> \
 | Job gone (no Slurm) | run the same supervisor command again (section 4) |
 | Approved environment change | add `--allow-env-change` to the trainer command (`TRAIN_EXTRA=--allow-env-change` under Slurm); it is logged. **Simulation trainer only:** `train_week2.py` has no such flag and `mainrun.sbatch` holds (78) on `TRAIN_EXTRA` for it (main-run checklist D4, open) |
 | Older step needed | section 6 |
+| Switch off the system sampler for one run | add `V5_SYSMON=0` to the `--export` list (section 13A) |
 
 Then check it worked (section 3, "How to tell it worked").
 
@@ -579,6 +582,27 @@ Other evidence: [`results/restore_test_cpu.txt`](../results/restore_test_cpu.txt
 [`results/restore_test_gpu.txt`](../results/restore_test_gpu.txt) (TSAI, 1 GPU), [`results/restart_cpu.txt`](../results/restart_cpu.txt)
 (restart, CPU), [`results/restart_node.txt`](../results/restart_node.txt) (restart, TSAI, 1 GPU), PR #249, open (restore test on Windows, CPU).
 
+## 13A. The system sampler (dashboard feed)
+
+`slurm/mainrun.sbatch` starts `metrics/sysmon.py` on the node with the job (on by default; `V5_SYSMON=0` in the `sbatch --export` list
+turns it off). It writes CPU, GPU, disk and network samples every 10 s to `/var/log/v5/sys/<run>-node<N>.jsonl`, which Team 08's
+`watch_jsonl.py` loads into ClickHouse for Grafana. It never touches the trainer: a failure to start or run it is written to the
+job log (`V5 sysmon: ...`) and to `/var/log/v5/sys/sysmon-<run>-job<id>.log`, and the job's exit code is the trainer's.
+
+| You see | It means | You do |
+|---|---|---|
+| job log line `V5 sysmon: psutil is not installed` | the node's venv lacks `psutil`: no CPU, disk or network rows, and no heartbeat | install the pinned `psutil` in the venv; the next attempt picks it up |
+| job log line `V5 sysmon: nvidia-ml-py is not installed` | no GPU rows | install the pinned `nvidia-ml-py`. A node without a GPU driver also has none, which is normal |
+| job log line `V5 sysmon: cannot create <dir>` | the sample folder is not writable | fix `V5_SYSMON_OUT_DIR` or the folder's owner; the job runs on without the sampler |
+| no `V5 sysmon: started` line in the job log | the sampler was turned off (`V5_SYSMON=0`) or the job held before the start | check the `sbatch --export` list |
+| the file grows but the dashboard is empty | the loader is not tailing it | Team 08's side: `watch_jsonl.py <file>` on the node (who starts it is an open question to Team 08) |
+
+To restart a dead sampler by hand on a running job: `pgrep -af sysmon.py` shows whether it runs. Start it again with
+`python /opt/v5/metrics/sysmon.py --run-id <run> --events /var/log/v5/events --out /var/log/v5/sys/<run>-node<N>.jsonl --node-index <N> --disk-path /nvme`
+(add `trap '' USR1` in the shell first, so a save-and-stop signal does not end it). It appends to its own file and writes no row twice.
+
+---
+
 ## 14. Open items
 
 | Item | Owner | Due |
@@ -605,3 +629,4 @@ Other evidence: [`results/restore_test_cpu.txt`](../results/restore_test_cpu.txt
 | v3 | 2026-11-26 | main run on Team 05's trainer: `TRAIN_EXTRA` rollback and `--allow-env-change` marked simulation-only (5, 6), startup holds and `job.held` (4, 7), pin step 0 (12.3), open items D3 and D4 (14); `claimed_only` hold wording and runbook row (4, 7, 14), metrics file per attempt (4) |
 | v4 | 2026-11-28 | main run: `#SBATCH --signal=B:USR1@300` in `mainrun.sbatch`, so an outside time cap becomes a save and a requeue; the TIMEOUT case when it is missing (7) |
 | v5 | 2026-11-28 | `claimed_only` hold now asks `sacct` whether the job that made the claim ended (`job_queue.py claim-owner`) and says so in the reason (4, 7, 14); open item for the S3 restore gap (14) |
+| v6 | 2026-12-02 | the system sampler (`metrics/sysmon.py`) starts with the main run; what to do when it is missing or has to be switched off (13A) |
