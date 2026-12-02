@@ -81,6 +81,78 @@ findings; these alone do not establish which were present in the baseline.
   [validation.json](validation.json). Total comparison time: 168.427 seconds,
   including both cleaners, hashing and file reads; not a throughput benchmark.
 
+## Re-check of 2 Dec 2026 (TSAI's five open points)
+
+Baseline `b9e78f73...` is the approved cleaner (`git show 0f97471d:teams/01-data-a/spec_v1_1/clean.py`), previous is the
+candidate before the top-level-domain fix (`git show 38215ec0:...`, sha256 `cfa71ff3...`), candidate is the file in this
+branch (sha256 `82f31e3c15f0bd96b708b1555fbaa9a3b8447c000582cf109c116128436aadd8`). Fake data only in the tests; the
+JSON files hold document IDs, counts, hashes and seconds, never text or an address.
+
+### Point 1: a ligature as the top-level domain
+
+`name@helsinki.` plus U+FB01 was missed: the pattern wanted two or more letters after the last dot, and a ligature is one
+character. Both patterns (`_F1_EMAIL`, `_F1P_EMAIL`) now end in `\.(?:[A-Za-z<U+FB00-FB06>]{2,}|[<U+FB00-FB06>])`. 58 new tests
+(all 7 ligatures as the TLD on 5 packs, a ligature label plus a ligature TLD, code comments and strings, role and example
+domains stay exempt, an adjacent Indic phone stays unexempted); 44 of them fail on the previous `clean.py`.
+
+### Point 2: cadj-commits, every canonical document
+
+`tools/f1_ligature_full_sample.py` on `train/cadj-commits` (74,753 documents, sha256 `d2d2b3bf...`) and
+`heldout/cadj-commits` (826, `d3485629...`), both equal to the sample manifest (75,579 documents).
+
+| | train | heldout | both |
+|---|---:|---:|---:|
+| documents where the three cleaners differ | 0 | 0 | 0 |
+| documents changed by the baseline (e-mail only path) | 4,529 | 61 | 4,590 |
+| `<EMAIL>` tags the baseline adds | 7,954 | 109 | 8,063 |
+| the same for the candidate | 4,529 / 7,954 | 61 / 109 | 4,590 / 8,063 |
+| documents that hold a U+FB00 to U+FB06 character | 0 | 0 | 0 |
+
+The train row reproduces #88's check of this path (4,529 changed, 7,954 addresses). The canonical cadj-commits text holds
+no ligature at all, so the candidate cannot differ from the baseline here, and does not. To still compare the rule
+against a reference on real addresses, the tool re-spells the real addresses of each document in memory (never written)
+and requires `fold(candidate output) == baseline output on the original`, where the fold is a test-only table:
+
+- **A, ligatures inside the address** (every ff, ffi, ffl, fi, fl, st written as one ligature): 5,031 documents hold an
+  address-like string (4,965 train, 66 heldout); 780 of them change under the re-spelling; candidate equal in 5,031 of
+  5,031, 0 differ. The previous cleaner differs on 14 (addresses whose top-level domain becomes one character).
+- **B, the top-level domain written as U+FB01** against the baseline on the same address with `.fi`: candidate equal in
+  5,031 of 5,031, 0 differ. The previous cleaner differs on 4,762 (the other 269 documents hold only exempt addresses).
+
+### Point 3: every document of tokenizer sample v0, both cleaners
+
+All 86 parts, 1,444,766 documents, each part found by its sha256 in `tokenizer_sample_v0_manifest.json` (manifest sha256
+`7fd647c8...`): `parts_missing` and `files_not_in_manifest` are empty and every row count equals the manifest (so, unlike
+the local snapshot in the first version of this PR, nothing differs from the canonical sample). The full `clean()` of the
+baseline, the previous and the candidate on every document: **2 documents differ**, both `keep` to `fix`, one `<EMAIL>`
+tag added each, 0 drop decisions changed, 0 errors, 0 candidate idempotence failures:
+
+| part | doc_id | address |
+|---|---|---|
+| train/math-megamath | `24eb58a1f92356ad` | ligature in the local part (the reported document) |
+| train/sci-finepdfs | `5dd37a7b373fd211` | ligature in a domain label |
+
+The second one is a change no earlier cleaner made and that the 1% selection (`sha256(doc_id) mod 100`) of the first
+version did not reach: the only way to see it was the full run, as TSAI's re-check says. The previous candidate and this
+one give identical results on all 1,444,766 documents, so the top-level-domain fix changes nothing on the canonical
+sample; it is a guard for text that has such an address. Reference check on the 764 documents that hold a ligature
+(including 0 in cadj-commits): `fold(candidate f1 output) == baseline f1 output on the folded text` holds for 764 of 764.
+The run took 298.5 s with 10 worker processes (`full_sample.json`). Not run: #948's whole-pipeline 1% rerun
+(`slice_sample.py`, seed 20261128), because no pin moves; and no end-to-end cleaning, dedup, F2 or sharding run is claimed.
+The harm run on the 38 sample packs (`run_current_harm.py`) gives 29 PASS, 4 FAIL, 5 NOT_TESTABLE with a `summary.csv`
+byte-identical to `harm_2026_11_23`.
+
+```sh
+B=<scratch>/f1_baseline.py; P=<scratch>/f1_previous.py
+git show 0f97471d:teams/01-data-a/spec_v1_1/clean.py > $B; git show 38215ec0:teams/01-data-a/spec_v1_1/clean.py > $P
+python3 -I teams/01-data-a/tools/f1_ligature_full_sample.py --baseline $B --previous $P \
+  --candidate teams/01-data-a/spec_v1_1/clean.py \
+  --manifest teams/01-data-a/jobs/2026-11-02-tokenizer-sample-v0-clean/tokenizer_sample_v0_manifest.json \
+  --parts-root <folder with the 86 sample parts> --inject-packs cadj-commits --workers 10 \
+  --out teams/01-data-a/spec_v1_1/results/cleaner/f1_ligature_followup/full_sample.json
+# cadj-commits only: add  --packs cadj-commits  (about 4 s)
+```
+
 This is a cleaner comparison, not a new end-to-end cleaning/dedup/F2/sharding
 run or production validation. The five packs without gold remain NOT_TESTABLE.
 Review, canonical-sample revalidation as required by TSAI, and an explicit
