@@ -25,7 +25,7 @@ Closes the open real-MoE arm comparison left after `h12_8b_rep_loop_and_olmoe_de
 | Extractor & reward | Function-only extractor fixing `h12`'s model-written self-test stop. Stage 0a verified `630/630` strict MBPP references `pass3` and `0/630` stub reward. Training reward uses visible asserts 1-2; strict held-out requires all 3 asserts |
 | Settings | `seed = 1234`, `8` steps per arm, `16` prompts x `8` draws (`128` rollouts/step), `max_new = 192`, `temperature = 1.0`, `top_k = 0`, `top_p = 1.0`, no `repetition_penalty`, `ppo_epochs = 2`, AdamW (`lr = 5e-6` in RS1, `5e-5` in RS2), `grad_clip = 1.0`, no KL term |
 | Arms | `V` (`objective_v1`, `[0.8, 1.2]` mask on `rollout_lp`), `S` (`gspo`, `clip_eps = 4e-4`), `D` (`dr_grpo`, `tis_clip = 2.0`, PPO clip `0.2`) |
-| Hardware & software | One 24 GB CUDA GPU (L4, `22.03` GiB usable, `torch 2.14.1+cu130`, `transformers 5.22.1`, CUDA `13.0`), peak reserved `18.38` GiB across all 6 arms |
+| Hardware & software | One 24 GB CUDA GPU (24 GB cloud GPU, `22.03` GiB usable, `torch 2.14.1+cu130`, `transformers 5.22.1`, CUDA `13.0`), peak reserved `18.38` GiB across all 6 arms |
 
 ## Stage 0: Gates, Routing Floors, Gradient Cosine, and Capture Overhead
 
@@ -34,7 +34,7 @@ All sealed gates `G0-G6` passed:
 - **G2 (engine K3):** `0.001155 <= 0.05`.
 - **G3 (base held-out regime, `256 x 2 = 512` rows):** strict pass@1 **`0.2461`** (`126/512`, 95% CI `[0.1992, 0.2949]`), `no_function` `0.125` (`64/512`: `37` `cut_in_def`, `27` `no_def`), reached task assert `0.873` (`447/512`), truncated `0.9141` (`468/512`), `learning_void = False`.
 - **G4 (signal):** `10/24` mixed groups (threshold `>= 8`).
-- **Stage 0e (decode capture timing, `16` rows x `192` new tokens, 2 repeats on L4):** capture off `[13.519, 13.488]` s (mean `13.504` s); log-prob only `[13.509, 13.466]` s (`0.9988x`); full log-prob + routing capture `[13.798, 13.676]` s (**`1.017x`**).
+- **Stage 0e (decode capture timing, `16` rows x `192` new tokens, 2 repeats on one 24 GB cloud GPU):** capture off `[13.519, 13.488]` s (mean `13.504` s); log-prob only `[13.509, 13.466]` s (`0.9988x`); full log-prob + routing capture `[13.798, 13.676]` s (**`1.017x`**).
 
 ### Stage 0c: Decode vs Teacher-Forced and Batch-Shape Floor (`192` rollouts, `36,274` real tokens)
 

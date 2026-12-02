@@ -13,7 +13,7 @@ Closes the open post-`#208` live 8-bit rerun recorded in `quant_rollout_tis_mbpp
    - **`#208` completely eliminated Study 6B's step-2+ jump:** `Vw8a16` step `2 - 1` masking change was `+0.023 pp` (seed `1234`) and `-0.353 pp` (seed `4242`), with pooled masking holding steady at `0.84%` / `0.74%` (down from Study 6B's `1.9-3.2%`). However, `Vw8a16` barely crossed the sealed `1.00%` single-step ceiling on step 1-2 (`1.01%`, `1.04%` on seed `1234`; `1.11%` on seed `4242`), so the strict `< 1% every step` mechanism gate returned `False`.
    - **Both 8-bit arms satisfied the preregistered `+/- 3 pp` margin vs `Vb` on held-out strict pass@1 (`97.5%` paired problem CIs across these 2 seeds and 8 updates; no multi-seed population guarantee):** `Vw8a16 - Vb = -0.293 pp` (`[-1.953, +1.416]`), `Vw8a8 - Vb = -0.391 pp` (`[-2.246, +1.416]`), and both retained positive gain from base (`+3.174 pp` and `+3.076 pp` vs `Vb` `+3.467 pp`).
    - **Hidden rare-token gradient masking under `Vw8a8`:** Despite matching `Vb` over 8 steps, `Vw8a8` masked **`48.14%` to `51.13%`** of low-probability (`p < 0.1`) tokens in eligible kept groups from `objective_v1`'s gradient (and `30.16-31.62%` of `[0.1, 0.5)`), vs `10.50-10.61%` for `Vw8a16` and `1.14-1.37%` for `Vb`. Short 8-step aggregate pass@1 therefore hides heavy rare-token gradient masking.
-2. **`sr_bf16_sync.py` passes CUDA correctness (`12/12`, `0` skipped) but regresses CUDA latency by `14%`.** On one 24 GB CUDA GPU (L4), eager `SR after` ran in `17.99 ms` vs `SR before` `15.77 ms` (`before/after = 0.876x`, `5.03x` slower than RTN's `3.58 ms`). Do **not** ship eager `sr_bf16_sync.py` as a CUDA speedup; fuse it into a Triton/CUDA kernel first if SR sync throughput matters.
+2. **`sr_bf16_sync.py` passes CUDA correctness (`12/12`, `0` skipped) but regresses CUDA latency by `14%`.** On one 24 GB CUDA GPU (24 GB cloud GPU), eager `SR after` ran in `17.99 ms` vs `SR before` `15.77 ms` (`before/after = 0.876x`, `5.03x` slower than RTN's `3.58 ms`). Do **not** ship eager `sr_bf16_sync.py` as a CUDA speedup; fuse it into a Triton/CUDA kernel first if SR sync throughput matters.
 
 ## Setup
 
@@ -25,11 +25,11 @@ Closes the open post-`#208` live 8-bit rerun recorded in `quant_rollout_tis_mbpp
 | Settings | `8` AdamW updates per arm (`lr = 1e-5`, `ppo_epochs = 1`, `16` prompts x `8` draws, `max_new = 256`, `temperature = 1.0`, generation defaults neutralized), `objective_v1` in all 6 arms, seeds `1234` and `4242` |
 | Arms & order | Seed `1234`: `Vb`, `Vw8a16`, `Vw8a8`. Seed `4242`: `Vb`, `Vw8a8`, `Vw8a16` (counterbalanced) |
 | Preflight | Exact-copy probe: `k3 = 0.0003277`, `0.0603%` (`6/9,946`) outside `[0.8, 1.2]`; neutral generation max logit diff `0.0` across 64 steps; isolated Linux container scorer `64/64` references, `0/64` stubs |
-| Hardware | One 24 GB CUDA GPU (L4), peak allocated `10.91` GiB / reserved `14.84` GiB |
+| Hardware | One 24 GB CUDA GPU (24 GB cloud GPU), peak allocated `10.91` GiB / reserved `14.84` GiB |
 
 ## Independent SR CUDA Gate (`rl-loop/sr_bf16_sync.py`)
 
-Command on L4 CUDA: `python -m pytest test_sr_bf16_sync.py -q -p no:cacheprovider -rs` (`12 passed, 0 skipped`) and `python bench_sr_bf16_sync.py --device cuda --reps 5` (two independent receipts). Both runs passed RTN eager parity, seeded reproducibility, and adjacent-bf16 rounding checks.
+Command on 24 GB CUDA GPU: `python -m pytest test_sr_bf16_sync.py -q -p no:cacheprovider -rs` (`12 passed, 0 skipped`) and `python bench_sr_bf16_sync.py --device cuda --reps 5` (two independent receipts). Both runs passed RTN eager parity, seeded reproducibility, and adjacent-bf16 rounding checks.
 
 | Receipt | RTN ms | SR before ms | SR after ms | Before / after | After / RTN | Primitive RTN / before / after ms |
 |---|---:|---:|---:|---:|---:|---|
@@ -85,7 +85,7 @@ Command on L4 CUDA: `python -m pytest test_sr_bf16_sync.py -q -p no:cacheprovide
 
 1. **Keep `#208`'s bf16-before-quantize weight sync rule.** It eliminates the post-step-1 drift seen in Study 6B and keeps simulated `W8A16` pooled masking at `0.74-0.84%` across all 8 updates.
 2. **Monitor `p < 0.1` rare-token gradient masking, not only global `masked_frac`.** `Vw8a8` looks benign in 8-step aggregate pass@1 (`-0.39 pp`) while masking half of eligible `p < 0.1` tokens from `objective_v1`'s gradient (`48-51%`), which is an early warning for longer horizons or MoE models where rare-token masking rotates the policy gradient (see `moe_rl_olmoe_study7_20261201.md`).
-3. **Do not enable eager `sr_bf16_sync.py` as a CUDA speedup.** Eager int16 widening + double bf16 cast + CUDA special-value fix-up slows L4 CUDA sync by `14%` (`17.99 ms` vs `15.77 ms`); fuse into a Triton/CUDA kernel before adopting it for throughput.
+3. **Do not enable eager `sr_bf16_sync.py` as a CUDA speedup.** Eager int16 widening + double bf16 cast + CUDA special-value fix-up slows 24 GB CUDA GPU sync by `14%` (`17.99 ms` vs `15.77 ms`); fuse into a Triton/CUDA kernel before adopting it for throughput.
 
 ## Not Measured / Does Not Transfer
 
