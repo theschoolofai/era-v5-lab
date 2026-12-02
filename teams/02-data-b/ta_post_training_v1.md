@@ -1,6 +1,6 @@
 # Tamil post-training data: instruction data and RL prompts (Task 8 / lead 7, Tamil line)
 
-Answers Team 10's Indic ask (#882) for Tamil. Licences and origins were read from the public dataset cards on 1 Dec 2026 (Aya Dataset, IndicAlign, Tamil Alpaca and the Global-MMLU file list were re-checked against the pages). Row counts and script shares were measured on 30 Nov 2026 with ta_counts_purity.py and ta_counts_purity_v3.py (commands in section 5). Cells marked "pending" were not measured yet; Wiki_Chat and IndoWordNet are marked "not measured". No document text is in this file.
+Answers Team 10's Indic ask (#882) for Tamil. Licences and origins were read from the public dataset cards on 1 Dec 2026 (Aya Dataset, IndicAlign, Tamil Alpaca and the Global-MMLU file list were re-checked against the pages). Row counts and script shares were measured on 30 Nov 2026 with ta_counts_purity.py and ta_counts_purity_v3.py (commands in section 5). Cells marked "pending" were not measured yet (none remain in the tables); Wiki_Chat and IndoWordNet are marked "not measured". No document text is in this file.
 
 ## 1. Instruction data for Tamil
 
@@ -54,7 +54,17 @@ Script share was measured on a random sample of up to 1,000 Tamil rows per sourc
 | IndicAlign: Indic_ShareLlama | 1,000 | 991 | 2 | 0 |
 | IndicAlign: Wiki_Conv | 1,000 | 999 | 0 | 0 |
 
-Script share is only part of task 0. The language-ID part (two models plus stop words) is pending the check in #1061 and is not reported here. Anudesh rows were found by script share, so they are Tamil by construction and the 895 shows how many are nearly pure Tamil.
+Script share is only part of task 0. The language-ID part (two models plus stop words) is not run on these instruction sources; the task 0 check from #1061 was run on the pretraining packs, and its Tamil result is below. Anudesh rows were found by script share, so they are Tamil by construction, and the 895 shows how many are nearly pure Tamil.
+
+Task 0 result for the three Tamil pretraining packs (from audit/task0_pack_report.csv, merged with #1061 and #1178; method and thresholds in lang_label_check.md section 8 and task0_thresholds.json). These are packs, not the instruction sources above.
+
+| Pack | Documents | In the claimed language | In another language | English-heavy | Short | Other script |
+|---|---|---|---|---|---|---|
+| ind-ta-fw2 | 6,824 | 99.59% | 0.00% | 0.32% | 0.00% | 0.09% |
+| ind-ta-sangraha-s | 4,372 | 98.95% | 0.00% | 0.14% | 0.87% | 0.00% |
+| ind-ta-sangraha-v | 6,861 | 99.71% | 0.00% | 0.19% | 0.00% | 0.10% |
+
+A Tamil reader checked 50 random rows per pack: 50 of 50 read as Tamil. To get the same two-model language-ID numbers for the instruction sources, run the task 0 check on a sample of rows from each; that is left as a follow-up.
 
 ## 4. Open points for TSAI
 
