@@ -539,3 +539,13 @@ def test_report_of_a_v3_run_names_the_option_and_its_benchmarks(tmp_path, toy_se
     rec["fingerprints"], rec["set_sha256"], rec["benchmarks"] = "v2", run.PINNED_SET_SHA256, ["gsm8k"]
     md = rep.build_report([rec], {}, expect_sha=None)
     assert "--fingerprint-version" not in md and "HumanEval+" in md and "does not contain them" in md
+
+
+@pytest.mark.parametrize("ver", ["v31", "v32"])
+def test_v31_and_v32_pins_match_repo_sha256sums_and_report_flag(tmp_path, toy_set, ver):
+    sums = Path(__file__).resolve().parents[2] / "09-evaluation" / "fingerprints" / ver / "SHA256SUMS"
+    assert run.PINNED_SETS[ver] == run.sha256_file(sums)
+    rec = go(tmp_path, toy_set, [("s/0", CLEAN[0])])
+    rec["fingerprints"], rec["set_sha256"] = ver, run.PINNED_SETS[ver]
+    md = rep.build_report([rec], {}, expect_sha=None)
+    assert md.count(f"--fingerprint-version {ver}") == 2

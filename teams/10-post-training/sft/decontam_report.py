@@ -201,7 +201,10 @@ def build_report(recs, pending, expect_sha=PINNED_SET_SHA256, tools_ref="", titl
         for i in r["inputs"]:
             a(f"| `{r['set']}` | `{i['name']}` | {i['bytes']:,} | `{i['sha256']}` |")
     a("")
-    version_flag = " --fingerprint-version v3" if sha == PINNED_SETS["v3"] else ""  # without it, a rerun is on v2
+    version_flag = next(
+        (f" --fingerprint-version {k}" for k, v in PINNED_SETS.items() if k != "v2" and v == sha),
+        "",
+    )  # without it, a rerun is on v2
     a("```")
     a("python teams/10-post-training/sft/decontam_run.py --set <set-id> --input <set>.jsonl --out-dir decontam_out"
       + version_flag)
