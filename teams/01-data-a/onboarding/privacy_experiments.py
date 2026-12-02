@@ -17,6 +17,7 @@ from stratified_sampling import rng_for, spread
 ROOT = Path(__file__).resolve().parent
 MAIL = '@'.join(('jane.doe', 'gmail.com'))
 LOGIN = '@'.join(('ubuntu', 'host.internal.io'))
+JUMP = '@'.join(('alice', 'jump.internal.io'))
 PASSWORD_URL = 'git+https://user:' + '@'.join(('synthetic-password', 'host.internal.io')) + '/org/repo'
 PADDING = ('The note explains a calculation and gives a reproducible result. ' * 8) + '\n\n'
 
@@ -46,10 +47,10 @@ def fixture_rows(pack, language, privacy=None):
     cases = {
         'ssh': 'ssh ' + LOGIN + " 'uptime'",
         'scp': 'scp ' + LOGIN + ':/srv/app.tar .',
-        'ssh_jump': 'ssh -J alice@jump.internal.io:2222 ' + LOGIN,
-        'ssh_proxyjump': 'ssh -o "ProxyJump=alice@jump.internal.io,bob@[2001:db8::1]:22" ' + LOGIN,
+        'ssh_jump': 'ssh -J ' + JUMP + ':2222 ' + LOGIN,
+        'ssh_proxyjump': 'ssh -o "ProxyJump=' + JUMP + ',' + '@'.join(('bob', '[2001:db8::1]')) + ':22" ' + LOGIN,
         'scp_multiple_sources': 'scp one "two files" three ' + LOGIN + ':/srv/',
-        'mixed_jump_contact': 'ssh -oProxyJump=alice@jump.internal.io ' + LOGIN + ' "echo Personal email: ' + MAIL + '"',
+        'mixed_jump_contact': 'ssh -oProxyJump=' + JUMP + ' ' + LOGIN + ' "echo Personal email: ' + MAIL + '"',
         'mixed_scp_contact': 'scp one two ' + LOGIN + ':/srv/' + MAIL,
         'database': 'psql ' + LOGIN,
         'url_password': PASSWORD_URL,

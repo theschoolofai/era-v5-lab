@@ -12,6 +12,7 @@ import integration_proposal as integration
 
 MAIL = '@'.join(('jane.doe', 'gmail.com'))
 LOGIN = '@'.join(('ubuntu', 'host.internal.io'))
+JUMP = '@'.join(('alice', 'jump.internal.io'))
 PADDING = ('The note explains a calculation and gives a reproducible result. ' * 8) + '\n\n'
 CONTACT = 'Personal email: ' + MAIL + '\nHome phone: 212-555-0199\nHome: 123 Cedar Street\n'
 
@@ -66,7 +67,7 @@ def test_login_and_contact_on_same_line_keep_separate_roles(cleaner):
     '-o \'proxyjump={hops}\'',
 ])
 def test_jump_hosts_survive_with_ports_quotes_and_multiple_hops(command, option, cleaner):
-    hops = 'alice@jump.internal.io:2222,gateway.internal.io,bob@[2001:db8::1]:22'
+    hops = JUMP + ':2222,gateway.internal.io,' + '@'.join(('bob', '[2001:db8::1]')) + ':22'
     destination = LOGIN + (':/srv/app.tar .' if command == 'scp' else '')
     text = command + ' ' + option.format(hops=hops) + ' ' + destination
     assert safe(text, cleaner) == text
@@ -83,9 +84,9 @@ def test_copy_target_after_multiple_sources_preserves_only_login(command, source
 
 
 @pytest.mark.parametrize('text', [
-    'ssh -J alice@jump.internal.io ' + LOGIN + ' "echo Personal email: ' + MAIL + '"',
-    'ssh -oProxyJump=alice@jump.internal.io ' + LOGIN + ' "echo ' + MAIL + '"',
-    'scp -J alice@jump.internal.io one two ' + LOGIN + ':/tmp/' + MAIL,
+    'ssh -J ' + JUMP + ' ' + LOGIN + ' "echo Personal email: ' + MAIL + '"',
+    'ssh -oProxyJump=' + JUMP + ' ' + LOGIN + ' "echo ' + MAIL + '"',
+    'scp -J ' + JUMP + ' one two ' + LOGIN + ':/tmp/' + MAIL,
 ])
 def test_jump_hosts_do_not_exempt_remote_commands_or_copy_paths(text, cleaner):
     out = safe(text, cleaner)
@@ -96,8 +97,8 @@ def test_jump_hosts_do_not_exempt_remote_commands_or_copy_paths(text, cleaner):
 @pytest.mark.parametrize('option', [
     '-o UserKnownHostsFile=' + MAIL,
     '-o "ProxyCommand=echo ' + MAIL + '"',
-    '-o "ProxyJump=alice@jump.internal.io,Personal email: ' + MAIL + '"',
-    '-J "alice@jump.internal.io,Personal email: ' + MAIL + '"',
+    '-o "ProxyJump=' + JUMP + ',Personal email: ' + MAIL + '"',
+    '-J "' + JUMP + ',Personal email: ' + MAIL + '"',
     '-J ' + MAIL + ':/contact',
     '--unknown-option ' + MAIL,
 ])

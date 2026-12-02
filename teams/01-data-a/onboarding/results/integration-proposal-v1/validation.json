@@ -4800,6 +4800,13 @@
     "implementation_commit": "a765dd13",
     "login_packs": 8,
     "markup_packs": 8,
+    "pr_guard_verification": {
+      "changed_files": 111,
+      "paths_sizes_and_secret_patterns": "PASS",
+      "patterns_checked": 6,
+      "root_gitignore_in_pr_diff": false,
+      "synthetic_fixture_values_unchanged": true
+    },
     "refresh_command": "python teams/01-data-a/onboarding/privacy_experiments.py --out out/b2-login-markup-refresh-a765dd13 --cached-pilots out --discovery out/b2-discovery/bigcode--starcoderdata--9fc30b57.json",
     "sampling_implementation_commit": "2911b8bd",
     "sampling_implementation_status": "Committed single-file/sole-group support; source hash recorded above.",
@@ -4971,11 +4978,11 @@
     "source_code_sha256": {
       "candidate_privacy.py": "45f669b951aacd33f0fdea54dd1187d2e0aeee3e62126780b028f280fd308382",
       "integration_proposal.py": "3fa6d87032ea8b4677e182e8d4925c0a3b6e505512015d2470543b090a32bb52",
-      "privacy_experiments.py": "766caf190e558da9a670acf4b80d33313a5386b685092b0e74e4ca1ade6544bd",
+      "privacy_experiments.py": "d4b9f0e083e608b0fdbdb11c29adec8e0c38163e5d12af194d7af02108e55bcb",
       "production_dispatch_bundle.py": "896641408d180b751384c9385ec96515905e37976c53e1140de9f58ffab4acac",
       "source_profiles.py": "a802974f0c5121c7b75fdf6e3a76033e8173f0bd3d511fd2729aa708d8926d8b",
       "stratified_sampling.py": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
-      "tests/test_candidate_privacy.py": "3e923e96ec4126cf675a58ff7a6ea7b3c9019672beac49134038d6c273c7f39e",
+      "tests/test_candidate_privacy.py": "deb99906133cf3699c89ea147d02f693ce6da955e32f40632b7fa41c4323cc5e",
       "tests/test_privacy_experiments.py": "127ac97a362ca73064778b0fdc8701208eeffe54530d75c37ab8bb9927116ec7",
       "tests/test_stratified_sampling.py": "eff939e43bf8a72b96e4dc6b6c859ba63a4dabd9342707c905aa0b608afd895f"
     },
@@ -5391,7 +5398,7 @@
     },
     "test_result": {
       "command": "python -m pytest teams/01-data-a/onboarding/tests -q --disable-warnings",
-      "log_sha256": "9256ba19a594db98eca05089e330e853d2ee5f94fdbbde58945607637f77a277",
+      "log_sha256": "0ff31417ec8858e77f1c7bdc2d72d151bad63ee8a1668b0742f4b8a53b02a9e4",
       "passed": 323,
       "skipped": 0
     },
