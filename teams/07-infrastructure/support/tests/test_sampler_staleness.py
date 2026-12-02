@@ -150,6 +150,44 @@ def test_without_beats_the_metric_is_not_computed():
     assert m["H-25"] is None and detail["sampler_staleness"] == {}
 
 
+# --- a node whose sampler lacks a package --------------------------------------------------------------------------
+
+class _OneGpu:
+    """Stands in for `sysmon.Gpus`: one GPU with one reading, or none."""
+    def __init__(self, n=1):
+        self.handles = list(range(n))
+
+    def read(self):
+        return [({"index": i}, {"util": 5.0}) for i in self.handles]
+
+
+def _run_sampler(tmp_path, monkeypatch, gpus):
+    from metrics import sysmon
+    monkeypatch.setitem(sys.modules, "psutil", None)              # `import psutil` fails, as on a node without it
+    monkeypatch.setattr(sysmon, "Gpus", lambda: gpus)
+    events, out = tmp_path / "events", tmp_path / "sys.jsonl"
+    assert sysmon.main(["--run-id", "r", "--events", str(events), "--out", str(out), "--interval-s", "0.05",
+                        "--count", "2"]) == 0
+    rows = [json.loads(x) for x in out.read_text().splitlines()] if out.exists() else []
+    return events, rows
+
+
+def test_a_node_without_psutil_still_beats_from_its_gpu_rows_so_h25_does_not_alert(tmp_path, monkeypatch):
+    """Not what an operator wants to find out late: no CPU, disk or network rows, yet the node looks alive to H-25.
+    `mainrun.sbatch` says so in the job log; this test pins the behaviour that text describes."""
+    events, rows = _run_sampler(tmp_path, monkeypatch, _OneGpu())
+    assert rows and {x["event"] for x in rows} == {"gpu_sample"}
+    (b,) = heartbeat.read_beats(str(events))
+    value, nodes = judge([ev(b["t"] - 100, "job.started")], [b], now=b["t"] + 0.01)   # a job running since before the beat; 0.2 x the 0.05 s interval
+    assert value is not None and severity(H25, value) is None and set(nodes) == {"node-0"}
+
+
+def test_a_node_with_neither_package_writes_no_beat_and_h25_has_nothing_to_judge(tmp_path, monkeypatch):
+    events, rows = _run_sampler(tmp_path, monkeypatch, _OneGpu(0))
+    assert rows == [] and heartbeat.read_beats(str(events)) == []
+    assert judge(RUNNING, [], now=T0 + 600)[0] is None
+
+
 # --- the alert round ------------------------------------------------------------------------------------------------
 
 def rounds(steps):
