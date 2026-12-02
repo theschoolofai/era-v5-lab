@@ -2,7 +2,7 @@
  "generated": "2026-12-01T08:03:34+05:30",
  "standin": false,
  "inputs": {
-  "runs_dir": "/Users/sourav/Workspace/era-v5-data/d6-runs",
+  "runs_dir": "~/Workspace/era-v5-data/d6-runs",
   "baseline": "B0",
   "w1_arm": "W1",
   "w1_seeds": [

@@ -28,6 +28,11 @@ import pandas as pd
 import yaml
 
 HERE = Path(__file__).resolve().parent
+
+
+def _scrub(text):
+    """The outputs are committed: write the home folder as ~ so no local user name is in them."""
+    return text.replace(str(Path.home()), "~")
 MIX_DIR = HERE.parents[2]                      # teams/01-data-a/mix
 DEFAULT_PROXY = MIX_DIR / "proxy"
 DEFAULT_WEIGHTS = MIX_DIR / "weights"
@@ -751,13 +756,13 @@ def main(argv=None):
         res = analyse(a, log)
     except SystemExit as e:
         log(f"STOP: {e}")
-        (out / "check.log").write_text("\n".join(log.lines) + "\n")
+        (out / "check.log").write_text(_scrub("\n".join(log.lines) + "\n"))
         raise
     report = build_report(res)
-    (out / "check_report.md").write_text(report)
-    (out / "check.json").write_text(json.dumps(res, indent=1, default=lambda o: float(o) if isinstance(o, (np.floating, np.integer)) else str(o)))
+    (out / "check_report.md").write_text(_scrub(report))
+    (out / "check.json").write_text(_scrub(json.dumps(res, indent=1, default=lambda o: float(o) if isinstance(o, (np.floating, np.integer)) else str(o))))
     log(f"wrote {out}/check_report.md, check.json, check.log ({res['elapsed_s']} s)")
-    (out / "check.log").write_text("\n".join(log.lines) + "\n")
+    (out / "check.log").write_text(_scrub("\n".join(log.lines) + "\n"))
     return 3 if res["run_checks_failed"] else 0
 
 

@@ -13,7 +13,7 @@ Money safety (this app starts paid GPUs):
   says which); a folder with a manifest but no eval outputs that matches is run again as before. Then it estimates the cost of the REMAINING jobs before it launches anything. It refuses above `--max-usd` (default 10), when
   the WORST case (every remaining job running to its `--timeout-min`) is above `--max-worst-usd` (default 25), or when no probe
   throughput is known (latest probe on the Volume, or `--tok-s`):
-      cost = n_jobs x (tokens / tok_s / 3600 + 0.05 h overhead) x GPU $/h (4.30 = $3.95 GPU + CPU and memory, `--h100-usd-h`)
+      cost = n_jobs x (tokens / tok_s / 3600 + 0.05 h overhead) x GPU $/h (4.30 = $3.95 GPU + CPU and memory, `--gpu-usd-h`)
   The throughput is the WALL-CLOCK tokens/s of the probe (batch fetch and logging included); an old probe_result.json
   that only has the compute-only figure is accepted with a warning. It prints a recommended `--timeout-min`
   (2 x estimated minutes per job + 5): the default 75 min timeout makes the worst case of 16 jobs $86, so set it.
@@ -69,7 +69,8 @@ LOCAL = Path("/tmp/d6")  # container-local disk
 PROBE_TIMEOUT_S = 20 * 60
 DEFAULT_RUN_TIMEOUT_MIN = 75
 DEFAULT_MAX_CONTAINERS = 4
-H100_USD_PER_HOUR = 4.30  # GPU $3.95/h plus 4 CPUs and memory, rounded up
+GPU_CLASS = "H100"  # Modal's name for the GPU class: the one place a model name is needed, as an argument of the Modal API
+GPU_USD_PER_HOUR = 4.30  # GPU $3.95/h plus 4 CPUs and memory, rounded up
 STARTUP_TIMEOUT_S = 15 * 60  # Modal otherwise lets a container spend up to `timeout` starting
 OVERHEAD_HOURS = 0.05  # image start, staging the shards, evaluation: added to every job in the estimate
 DEFAULT_MAX_USD = 10.0
@@ -81,7 +82,7 @@ PROBE_STEPS = 300
 
 
 # ------------------------------------------------------------------------------------------------- cost guard
-def estimate_cost_usd(n_jobs, tokens, tok_s, usd_per_hour=H100_USD_PER_HOUR, overhead_hours=OVERHEAD_HOURS):
+def estimate_cost_usd(n_jobs, tokens, tok_s, usd_per_hour=GPU_USD_PER_HOUR, overhead_hours=OVERHEAD_HOURS):
     """n_jobs x (tokens / tok_s / 3600 + overhead hours) x $/h."""
     return n_jobs * (tokens / tok_s / 3600.0 + overhead_hours) * usd_per_hour
 
@@ -91,7 +92,7 @@ def recommended_timeout_min(per_job_min):
     return int(math.ceil(2 * per_job_min + 5))
 
 
-def check_budget(n_jobs, tokens, tok_s, max_usd=DEFAULT_MAX_USD, usd_per_hour=H100_USD_PER_HOUR, timeout_min=DEFAULT_RUN_TIMEOUT_MIN,
+def check_budget(n_jobs, tokens, tok_s, max_usd=DEFAULT_MAX_USD, usd_per_hour=GPU_USD_PER_HOUR, timeout_min=DEFAULT_RUN_TIMEOUT_MIN,
                  max_worst_usd=DEFAULT_MAX_WORST_USD):
     """Returns (estimate, message). Raises SystemExit: no known throughput, estimate above max_usd, jobs longer than the timeout,
     or the worst case (every job running to its timeout) above max_worst_usd."""
@@ -288,7 +289,7 @@ def _prepare(weights, with_validation, train_docs=False):
     return info
 
 
-@app.function(image=image, gpu="H100", cpu=4, volumes={VOL_PATH: volume}, timeout=DEFAULT_RUN_TIMEOUT_MIN * 60, startup_timeout=STARTUP_TIMEOUT_S, retries=0,
+@app.function(image=image, gpu=GPU_CLASS, cpu=4, volumes={VOL_PATH: volume}, timeout=DEFAULT_RUN_TIMEOUT_MIN * 60, startup_timeout=STARTUP_TIMEOUT_S, retries=0,
               max_containers=DEFAULT_MAX_CONTAINERS)
 def run_arm(arm: str, seed: int, tokens: int, eval_h2: bool = True, eval_every: int = 0, doc_weights: str = "") -> dict:
     """Train one (arm, seed) then score it on heldout_v1 (H1) and the validation shards (H2). A finished run is returned as is (`main` has already checked its identity: reuse.py).
@@ -331,7 +332,7 @@ def run_arm(arm: str, seed: int, tokens: int, eval_h2: bool = True, eval_every: 
     return {"arm": label, "seed": seed, "h1_bpb": h1["pooled"]["bpb"], "staging": prep}
 
 
-@app.function(image=image, gpu="H100", cpu=4, volumes={VOL_PATH: volume}, timeout=PROBE_TIMEOUT_S, startup_timeout=STARTUP_TIMEOUT_S, retries=0,
+@app.function(image=image, gpu=GPU_CLASS, cpu=4, volumes={VOL_PATH: volume}, timeout=PROBE_TIMEOUT_S, startup_timeout=STARTUP_TIMEOUT_S, retries=0,
               max_containers=1)
 def probe_job(arm: str = "B0", steps: int = PROBE_STEPS) -> dict:
     """The probe: device self-test, `steps` training steps of one arm, H1 evaluation (full heldout_v1, totals asserted).
@@ -504,7 +505,7 @@ def probe(arm: str = "B0", steps: int = PROBE_STEPS):
 
 @app.local_entrypoint()
 def main(arms: str = DEFAULT_ARMS, seeds: str = DEFAULT_SEEDS, tokens: int = DEFAULT_TOKENS, tok_s: float = 0.0,
-         max_usd: float = DEFAULT_MAX_USD, h100_usd_h: float = H100_USD_PER_HOUR, timeout_min: int = DEFAULT_RUN_TIMEOUT_MIN,
+         max_usd: float = DEFAULT_MAX_USD, gpu_usd_h: float = GPU_USD_PER_HOUR, timeout_min: int = DEFAULT_RUN_TIMEOUT_MIN,
          max_containers: int = DEFAULT_MAX_CONTAINERS, no_h2: bool = False, eval_every: int = 0, dry_run: bool = False,
          max_worst_usd: float = DEFAULT_MAX_WORST_USD, doc_weights: str = ""):
     """One cloud GPU job per (arm, seed) not yet finished on the Volume, after the cost guard. Launch with `modal run --detach modal_app.py::main`.
@@ -546,7 +547,7 @@ def main(arms: str = DEFAULT_ARMS, seeds: str = DEFAULT_SEEDS, tokens: int = DEF
         print("every (arm, seed) is already complete on the Volume: nothing to launch")
         return
     known = tok_s if tok_s > 0 else _latest_probe_tok_s()
-    _, msg = check_budget(len(jobs), tokens, known, max_usd, h100_usd_h, timeout_min, max_worst_usd)
+    _, msg = check_budget(len(jobs), tokens, known, max_usd, gpu_usd_h, timeout_min, max_worst_usd)
     print(msg)
     if dry_run:
         print("dry run: nothing launched")

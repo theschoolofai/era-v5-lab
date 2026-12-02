@@ -50,7 +50,7 @@ def test_functions_have_timeouts_no_retries_cpu_and_a_container_cap(M):
     run, probe = M.DECLARED["run_arm"], M.DECLARED["probe_job"]
     assert probe["timeout"] == 20 * 60 and run["timeout"] == 75 * 60
     for kw in (run, probe):
-        assert kw["retries"] == 0 and kw["cpu"] == 4 and kw["gpu"] == "H100" and kw["max_containers"] >= 1
+        assert kw["retries"] == 0 and kw["cpu"] == 4 and kw["gpu"] == M.GPU_CLASS and kw["max_containers"] >= 1
         assert kw["startup_timeout"] == 15 * 60
     assert run["max_containers"] == 4 and probe["max_containers"] == 1
 
@@ -60,7 +60,7 @@ def test_defaults_are_100m_tokens_two_seeds_eight_arms_and_no_1b(M):
     assert M.DEFAULT_ARMS.split(",") == ["B0", "Cup", "Mup", "Sup", "Aup", "Eup", "Cdn", "E30C42"]
     src = (PROXY / "modal_app.py").read_text()
     assert "1000000000" not in src and "1,000,000,000" not in src and "1_000_000_000" not in src
-    assert M.H100_USD_PER_HOUR == 4.30 and M.DEFAULT_MAX_USD == 10.0 and M.DEFAULT_MAX_WORST_USD == 25.0
+    assert M.GPU_USD_PER_HOUR == 4.30 and M.DEFAULT_MAX_USD == 10.0 and M.DEFAULT_MAX_WORST_USD == 25.0
 
 
 def test_cost_formula_and_refusals(M):
@@ -73,7 +73,7 @@ def test_cost_formula_and_refusals(M):
         M.check_budget(16, 100e6, 100_000, max_usd=10)  # about $27
     est, msg = M.check_budget(16, 100e6, 300_000, max_usd=10, timeout_min=20)  # 16 x (0.0926 + 0.05) h x 4.30 = $9.8; worst 16 x 20/60 x 4.3 = $22.9
     assert est == pytest.approx(16 * (100e6 / 300_000 / 3600 + 0.05) * 4.30) and est < 10 and "worst case" in msg
-    est, _ = M.check_budget(16, 100e6, 100_000, max_usd=100, usd_per_hour=2.0, max_worst_usd=100)  # --h100-usd-h and --max-usd are overridable
+    est, _ = M.check_budget(16, 100e6, 100_000, max_usd=100, usd_per_hour=2.0, max_worst_usd=100)  # --gpu-usd-h and --max-usd are overridable
     assert est == pytest.approx(16 * (100e6 / 100_000 / 3600 + 0.05) * 2.0)
     with pytest.raises(SystemExit, match="longer than --timeout-min"):
         M.check_budget(1, 100e6, 20_000, max_usd=100, timeout_min=75)  # 83 min + overhead > 75

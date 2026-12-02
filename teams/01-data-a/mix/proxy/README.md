@@ -112,7 +112,7 @@ modal run modal_app.py::probe
 #    --timeout-min) is above --max-worst-usd (default 25). It prints a recommended --timeout-min (2 x estimated minutes per job + 5):
 #    with the default 75 min the worst case of 16 jobs is $86, so pass the recommendation.
 #    Use --detach so the runs survive a closed terminal.
-modal run --detach modal_app.py::main [--tok-s 150000 --max-usd 20 --max-worst-usd 25 --timeout-min 75 --max-containers 4 --h100-usd-h 4.30 --dry-run]
+modal run --detach modal_app.py::main [--tok-s 150000 --max-usd 20 --max-worst-usd 25 --timeout-min 75 --max-containers 4 --gpu-usd-h 4.30 --dry-run]
 
 #    With per-document weights (D5): upload the file once, then name it; every job in the call uses it and its runs are filed as <arm>+<file stem>-<sha8 of the file> (`upload_doc_weights` refuses to overwrite a different file of the same name unless `--force`):
 modal run modal_app.py::upload_doc_weights --file ~/d5/drop_lowest_quartile.csv
