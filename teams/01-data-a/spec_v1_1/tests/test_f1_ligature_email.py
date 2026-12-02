@@ -139,3 +139,23 @@ def test_ligature_top_level_domain_does_not_exempt_an_adjacent_indic_phone(clean
     email = "name@helsinki." + chr(0xFB01)
     assert cleaner.f1(row("9876543210 " + email, "ind-hi-fw2", "hi")) == (
         "fix", "<PHONE> <EMAIL>")
+
+
+# Lab rule 2 (NFC only, never NFKC; TSAI 28 Nov on #912 and #915). The ligature table is a compatibility fold of seven
+# characters that keys the role and domain exemptions of a matched address, as the dedup key's fold does (TSAI 28 Nov
+# on #898, ruling 3). It is never applied to the text. The no-NFKC test of #912 looks for NFKC/NFKD calls and 0xFEE0
+# only, so these tests pin the table itself.
+def test_ligature_fold_table_is_exactly_the_seven_ligatures_and_only_a_subset_of_nfkc(cleaner):
+    import unicodedata
+    table = cleaner._F1_EMAIL_LIGATURES
+    assert sorted(table) == list(range(0xFB00, 0xFB07))
+    for code, spelled in table.items():
+        assert spelled == unicodedata.normalize("NFKC", chr(code))
+
+
+@pytest.mark.parametrize("pack", ["math-megamath", "sci-finepdfs", "ind-hi-fw2", "cadj-commits"])
+def test_ligatures_outside_the_masked_address_are_never_folded(cleaner, pack):
+    lig = "".join(chr(n) for n in range(0xFB00, 0xFB07))
+    text = lig + " name@helsinki." + chr(0xFB01) + " " + lig + " Ａ ½ x²\n"
+    assert cleaner.f1(row(text, pack, "hi" if pack.startswith("ind") else "en")) == (
+        "fix", lig + " <EMAIL> " + lig + " Ａ ½ x²\n")
