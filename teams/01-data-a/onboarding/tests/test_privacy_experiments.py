@@ -19,17 +19,25 @@ def test_login_markup_experiments_real_job_and_changed_review_subjects(tmp_path,
     result = privacy_experiments.run(tmp_path / 'out/experiment')
     assert result['experimental_verification'] == 'PASS'
     assert not result['semantic_failures'] and not result['diagnostic_second_pass_changes']
-    assert result['selected_packs'] == result['selected_parts_checked'] == 42
+    assert result['selected_packs'] == result['selected_parts_checked'] == 52
     assert result['total_parts_checked'] == 205
     assert result['existing_controls'] == {'cleaned': 32, 'unsupported_passthrough': 6}
-    assert result['semantic_cases_checked']['private_phone_address'] == 8
-    assert result['semantic_cases_checked']['ssh'] == 16
+    assert (result['notebook_packs'], result['issue_packs'], result['web_code_packs']) == (5, 4, 1)
+    assert result['semantic_cases_checked']['private_phone_address'] == 9
+    assert result['semantic_cases_checked']['unfenced_code'] == 9
+    assert result['semantic_cases_checked']['ssh'] == 26
     for case in ('ssh_jump', 'ssh_proxyjump', 'scp_multiple_sources',
-                 'mixed_jump_contact', 'mixed_scp_contact'):
-        assert result['semantic_cases_checked'][case] == 16
+                 'mixed_jump_contact', 'mixed_scp_contact', 'ipython_escape', 'shell_prompt',
+                 'bracket_prompt', 'argv_list', 'mixed_argv_contact', 'driver_url',
+                 'upstream_placeholders'):
+        assert result['semantic_cases_checked'][case] == 26
     rows = b2.read_json(tmp_path / 'out/experiment/proposal/experimental_decisions.json')['packs']
     modified = [r for r in rows if r.get('privacy_experiment')]
-    assert len(modified) == 16
+    assert len(modified) == 26
+    by_id = {r['pack_id']: r for r in modified}
+    assert by_id['b2-opc-fineweb-code-corpus']['privacy_experiment']['mode'] == 'markup_prose'
+    assert all(by_id[p]['privacy_experiment']['mode'] == 'email_login_safe'
+               for p in integration_proposal.NOTEBOOK_ISSUE_PACKS)
     assert all(r['review_status'] == 'REVIEW_SUBJECT_CHANGED' and not r['review_subject_matches'] for r in modified)
     assert all(not v['applicable'] for r in modified for v in r['review_votes'])
     assert all(r['review_disposition'] == r['approval_status'] == 'PENDING' for r in rows)

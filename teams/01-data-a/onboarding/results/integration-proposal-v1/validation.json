@@ -5413,6 +5413,108 @@
     },
     "whole_inventory_dispatch_gate": "FAIL"
   },
+  "notebook_issue_web_code_experiments": {
+    "approval_status": "PENDING",
+    "cached_pilots": "not used: synthetic candidate parts only; no local converted caches",
+    "candidate_sha256": "52a582e95b0044705586fe5d6ed7a7ce6cd24f1e767bc8e6e59a85f11bd2eb9a",
+    "candidate_sha256_note": "LF bytes; this run wrote CRLF on Windows, so its on-disk hash differs.",
+    "checks_without_change": "Pinned prose F1 left unfenced code (hosts, ports, IPs, dates) unchanged; upstream <EMAIL>/<IP_ADDRESS>/<KEY> placeholders and @mentions are preserved.",
+    "coverage_limits": [
+      "Only recognised command targets and connection schemes are protected; uncommon shell syntax needs review.",
+      "URL-password masking is a narrow proposal, not the full secret-rule suite.",
+      "Math and unsupported embedded code receive email-only privacy; phone/address coverage there is unproven.",
+      "HTML entities, attributes, malformed markup, and prose drop policy need source gold/harm.",
+      "Pinned prose label coverage is inherited; some address-label variants remain unmasked.",
+      "Notebook/issue logins in keyword arguments (host=, username=) or argv lists with nested quotes stay email-only.",
+      "The four GitHub-issues packs overlap; choosing one is a dedup decision outside this proposal.",
+      "No representative source sampling or profile approval is implied by synthetic controls."
+    ],
+    "diagnostic_second_pass_changes": 0,
+    "existing_controls": {
+      "cleaned": 32,
+      "unsupported_passthrough": 6
+    },
+    "experiment_packs": 26,
+    "experimental_verification": "PASS",
+    "findings_fixed": [
+      "IPython shell escapes (!ssh, !scp, %sx) were masked as <EMAIL>.",
+      "Pasted prompts (user@host:~$, [user@host dir]$, with optional (venv)) were masked.",
+      "Driver-qualified connection URLs (mysql+pymysql://, mongodb+srv://) were not recognised: password+host became <EMAIL>.",
+      "subprocess argv lists ([\"ssh\", \"user@host\", ...]) were masked.",
+      "The pinned prose rule masks SCP-style git remotes (git clone git@github.com:org/repo.git); email-only already kept them."
+    ],
+    "gold_harm_status": "NOT_ESTABLISHED",
+    "issue_packs": 4,
+    "login_packs": 8,
+    "markup_packs": 8,
+    "notebook_packs": 5,
+    "refresh_command": "python teams/01-data-a/onboarding/privacy_experiments.py --out out/b2-notebook-issues-web-refresh",
+    "review_status": "Both reviewers voted CHANGES_NEEDED on all ten; the changed profiles mark those votes inapplicable and need fresh review.",
+    "routes": {
+      "b2-opc-fineweb-code-corpus": "markup_prose (markdown spans; prose F1 outside recognised code)",
+      "github_issues (4)": "email_login_safe",
+      "notebooks (5)": "email_login_safe"
+    },
+    "run_environment": "Windows; the clean-job subprocess ran through a local shim that hides a non-stdlib resource.py; no repository change.",
+    "scope": "Agreed CHANGES_NEEDED rows 88 (OPC web code), 112-115 and 118 (notebooks), 111, 117, 119 and 120 (GitHub issues), added to the opt-in --login-markup-experiments proposal.",
+    "selected_packs": 52,
+    "selected_part_failures": [],
+    "selected_parts_checked": 52,
+    "semantic_cases_checked": {
+      "argv_list": 26,
+      "bracket_prompt": 26,
+      "database": 26,
+      "driver_url": 26,
+      "embedded_email": 9,
+      "example_email": 26,
+      "ipython_escape": 26,
+      "markup_expression": 9,
+      "mixed_argv_contact": 26,
+      "mixed_contact": 26,
+      "mixed_jump_contact": 26,
+      "mixed_scp_contact": 26,
+      "private_email": 26,
+      "private_phone_address": 9,
+      "role_email": 26,
+      "scp": 26,
+      "scp_multiple_sources": 26,
+      "shell_prompt": 26,
+      "ssh": 26,
+      "ssh_jump": 26,
+      "ssh_proxyjump": 26,
+      "unfenced_code": 9,
+      "upstream_placeholders": 26,
+      "url_password": 26
+    },
+    "semantic_failures": [],
+    "source_code_sha256": {
+      "candidate_privacy.py": "034b10061fd6374a92c994c1aa8615708b0892c07e8e744355d6da07b8f25e56",
+      "integration_proposal.py": "3ae2e2346b99594a05c3fc541aa06ceb439729efecfc0fd2b197a2218a02ae2b",
+      "privacy_experiments.py": "1e8df64425d38a35db3d34e8336db833a28ff5425ce1dd53c5c9b02a5751b7ac",
+      "production_dispatch_bundle.py": "896641408d180b751384c9385ec96515905e37976c53e1140de9f58ffab4acac",
+      "tests/test_candidate_privacy.py": "d0a93abecb41a6f30204f3cb25aa3e837f80e0d793ff0ae835cb291195878b59",
+      "tests/test_privacy_experiments.py": "246b87aa62d4acf2ac1f597ccb2ebceb6d682a5ec77f8c568c93776066061863"
+    },
+    "source_sampling": "NOT_RUN for the ten packs (no new acquisition)",
+    "supersedes": "login_markup_experiments.candidate_sha256: candidate_privacy.py changed. Its 124-row markup source replay was not rerun here.",
+    "test_result": {
+      "command": "python -m pytest teams/01-data-a/onboarding/tests -q --disable-warnings",
+      "log_sha256": "8893491e6c51d80c7e288b9c8c43e27ef6371faa73b70b544b934641542a6f17",
+      "passed": 342,
+      "skipped": 0
+    },
+    "total_parts_checked": 205,
+    "training_admission": "BLOCKED",
+    "unchanged_baselines": {
+      "teams/01-data-a/onboarding/results/cleaning-decisions-v2/pack_cleaning_decisions.csv": "5d446d05c96930252c6140a5f03d1f8921f1d00f299727b2feb726d052306239",
+      "teams/01-data-a/onboarding/results/review-import-v1/review_ledger.json": "ed571cc85f52c9f2868d873bdb653c842dda82ed2a18d5e49b940102294cd994",
+      "teams/01-data-a/pipeline/clean.json": "c0c6389f88c9375f4c63f4689dbca77d0446ab135bc72999aff21a954b2564e7",
+      "teams/01-data-a/shards/pack_table.json": "586828dd4d8b88ae8fcc8affa086ce10f2d8423a1a9e5188889170b265f00e3d",
+      "teams/01-data-a/spec_v1_1/clean.py": "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10"
+    },
+    "web_code_packs": 1,
+    "whole_inventory_dispatch_gate": "FAIL"
+  },
   "review_refresh": {
     "agreements": 56,
     "agreements_by_disposition": {

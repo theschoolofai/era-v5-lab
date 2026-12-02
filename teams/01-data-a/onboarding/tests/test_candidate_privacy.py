@@ -35,6 +35,15 @@ def safe(text, cleaner):
     'psql ' + LOGIN, 'mysql ' + LOGIN,
     'value = "ssh ' + LOGIN + '"', '`ssh ' + LOGIN + '`',
     '<ssh://' + LOGIN + '>', 'ssh://' + LOGIN + ':2222/path',
+    # Notebook and issue forms.
+    '!ssh ' + LOGIN + ' uptime', '!scp ' + LOGIN + ':/srv/x.csv .', '%sx ssh ' + LOGIN,
+    '@'.join(('root', 'web01.internal.io')) + ':~# ssh ' + LOGIN,
+    '[' + '@'.join(('deploy', 'web01.internal.io')) + ' app]$ psql ' + LOGIN,
+    '(venv) ' + LOGIN + ':~/repo$ ls',
+    'subprocess.run(["ssh", "' + LOGIN + '", "uptime"])',
+    "subprocess.run(['scp', 'a b', '" + LOGIN + ":/srv/'])",
+    'subprocess.run(["ssh", "-o", "ProxyJump=' + JUMP + '", "' + LOGIN + '"])',
+    'git clone ' + '@'.join(('git', 'github.com')) + ':org/repo.git',
 ])
 def test_connection_targets_survive(text, cleaner):
     assert safe(text, cleaner) == text
@@ -47,6 +56,9 @@ def test_connection_targets_survive(text, cleaner):
     'ssh --unknown-option ' + MAIL, 'A quoted contact "' + MAIL + '"',
     'https://server.internal.io/contact?email=' + MAIL,
     'scp local-file-' + MAIL + ' ./destination',
+    '!echo ' + MAIL, 'x = ["echo", "' + MAIL + '"]', 'Personal email: ' + MAIL + ':~# ls',
+    'subprocess.run(["ssh", "' + LOGIN + '", "echo ' + MAIL + '"])',
+    'Contact ' + MAIL + ': she maintains the repo',
 ])
 def test_login_guard_does_not_exempt_contact_emails(text, cleaner):
     output = safe(text, cleaner)
@@ -107,7 +119,8 @@ def test_unrelated_or_invalid_jump_options_do_not_exempt_contacts(option, cleane
     assert MAIL not in out and '<EMAIL>' in out
 
 
-@pytest.mark.parametrize('scheme', ['https', 'git+https', 'ssh', 'postgresql', 'mysql'])
+@pytest.mark.parametrize('scheme', ['https', 'git+https', 'ssh', 'postgresql', 'mysql',
+                                    'mysql+pymysql', 'postgresql+psycopg2', 'mongodb+srv'])
 def test_url_passwords_are_masked_without_corrupting_structure(scheme, cleaner):
     text = scheme + '://user:' + '@'.join(('synthetic-password', 'host.internal.io')) + ':2222/path?q=value'
     expected = scheme + '://user:<SECRET>@host.internal.io:2222/path?q=value'
@@ -157,6 +170,18 @@ def test_existing_private_use_characters_and_joiners_survive(cleaner):
     text = PADDING + '\U000f0000 a\u200db\u200cc ﬁ Ａ x²\n`ssh ' + LOGIN + '`\n'
     profile = privacy.ExperimentalProfile({'mode': 'markup_prose', 'syntax': 'markdown'}, cleaner)
     assert profile.clean({'pack_id': 'b2-markup-control', 'text': text}) == ('keep', text)
+
+
+def test_web_code_prose_path_keeps_git_remotes_unfenced_code_and_upstream_masks(cleaner):
+    remote = 'git clone ' + '@'.join(('git', 'github.com')) + ':org/repo.git\n'
+    code = 'app.run(host="0.0.0.0", port=5000)\nip = "192.168.1.10"\nprint(2023-10-01)\n'
+    upstream = 'Reported by <EMAIL> from <IP_ADDRESS> with key <KEY>; cc @alice-dev\n'
+    text = PADDING + remote + code + upstream + PADDING + CONTACT
+    profile = privacy.ExperimentalProfile({'mode': 'markup_prose', 'syntax': 'markdown'}, cleaner)
+    action, out = profile.clean({'pack_id': 'b2-web-code-control', 'text': text})
+    assert action == 'fix' and remote in out and code in out and upstream in out
+    assert MAIL not in out and '212-555-0199' not in out
+    assert profile.clean({'pack_id': 'b2-web-code-control', 'text': out}) == ('keep', out)
 
 
 def test_unsupported_code_coverage_is_explicit_not_claimed_as_prose(cleaner):

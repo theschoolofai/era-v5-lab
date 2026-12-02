@@ -23,8 +23,24 @@ CLEAN = ROOT.parent / 'spec_v1_1/clean.py'
 MARKUP_SYNTAXES = ('html', 'literate-agda', 'literate-coffeescript', 'literate-haskell',
                    'markdown', 'restructuredtext', 'rmarkdown', 'tex')
 LOGIN_SYNTAXES = ('awk', 'batchfile', 'cmake', 'dockerfile', 'makefile', 'powershell', 'shell', 'tcsh')
-EXPERIMENT_PACKS = {'b2-starcoderdata-other-languages-' + syntax: syntax
-                    for syntax in MARKUP_SYNTAXES + LOGIN_SYNTAXES}
+# Agreed change requests beyond starcoderdata other languages. Notebooks and
+# issues keep email-only privacy with login preservation (upstream already
+# masked their emails/IPs/keys); OPC web pages about code take the prose path.
+NOTEBOOK_ISSUE_PACKS = {
+    'b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-julia': 'notebook',
+    'b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-python': 'notebook',
+    'b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-r': 'notebook',
+    'b2-starcoderdata-jupyter-jupyter-structured-clean-dedup': 'notebook',
+    'b2-starcoder2data-extras-issues-kaggle-kaggle': 'notebook',
+    'b2-starcoderdata-github-issues': 'issues',
+    'b2-starcoder2data-extras-issues-kaggle-issues': 'issues',
+    'b2-issues-kaggle-notebooks-issues': 'issues',
+    'b2-the-stack-github-issues': 'issues',
+}
+WEB_CODE_PACKS = {'b2-opc-fineweb-code-corpus': 'markdown'}  # ponytail: markdown spans cover fenced/inline/indented code
+EXPERIMENT_PACKS = {**{'b2-starcoderdata-other-languages-' + syntax: syntax
+                       for syntax in MARKUP_SYNTAXES + LOGIN_SYNTAXES},
+                    **WEB_CODE_PACKS, **NOTEBOOK_ISSUE_PACKS}
 
 # Appended to a verified copy of the pinned cleaner. All original packs still
 # use its original entry point; new routes use actual IDs, never reference IDs.
@@ -218,6 +234,8 @@ def prepare(output, *, reviews=DEFAULT_LEDGER, hypothesis_packs=(), login_markup
             'Math and unsupported embedded code receive email-only privacy; phone/address coverage there is unproven.',
             'HTML entities, attributes, malformed markup, and prose drop policy need source gold/harm.',
             'Pinned prose label coverage is inherited; some address-label variants remain unmasked.',
+            'Notebook/issue logins in keyword arguments (host=, username=) or argv lists with nested quotes stay email-only.',
+            'The four GitHub-issues packs overlap; choosing one is a dedup decision outside this proposal.',
             'No representative source sampling or profile approval is implied by synthetic controls.']
         # Separate expectations use pinned rule implementations, not this
         # generated cleaner. Original review subjects and ledger stay untouched.
@@ -234,7 +252,7 @@ if __name__ == '__main__':
     parser.add_argument('--hypothesis-pack', action='append', default=[],
                         help='Explicit experimental route; does not override metadata or approve a profile')
     parser.add_argument('--login-markup-experiments', action='store_true',
-                        help='Opt in the eight agreed shell/build and eight prose/markup profile experiments')
+                        help='Opt in the agreed shell/build, prose/markup, OPC web-code, notebook and issues profile experiments')
     args = parser.parse_args()
     result = prepare(args.out, reviews=args.reviews, hypothesis_packs=args.hypothesis_pack,
                      login_markup_experiments=args.login_markup_experiments)

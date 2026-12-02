@@ -1,6 +1,8 @@
 """Experimental privacy helpers, embedded into isolated cleaners only.
 
 Recognised login targets are retained; explicit URL passwords are masked.
+Notebook/issue forms are recognised too: IPython ``!``/``%sx`` escapes, pasted
+terminal prompts, driver-qualified connection URLs and quoted argv lists.
 Markup prose uses the pinned prose rule. Embedded math and unsupported code
 receive email-only treatment, so their phone/address coverage remains open.
 No production policy, cleaner pin or reviewer disposition is changed here.
@@ -11,9 +13,29 @@ import unicodedata as _b2_ud
 
 _B2_SCHEMES = {'http', 'https', 'git+https', 'ssh', 'git', 'ftp', 'ftps', 'sftp',
                'postgres', 'postgresql', 'mysql', 'mongodb', 'redis'}
+# Driver-qualified connection strings (mysql+pymysql://, mongodb+srv://) are
+# matched by their base scheme; notebooks use them for database logins.
+_B2_DRIVER_BASES = {'postgres', 'postgresql', 'mysql', 'mariadb', 'mongodb', 'redis', 'rediss',
+                    'mssql', 'oracle', 'amqp', 'amqps'}
 _B2_URL = _b2_re.compile(r'''(?i)\b(?P<scheme>[a-z][a-z0-9+.-]*)://(?P<authority>(?:<SECRET>|[^\s/\?#"'`<>])+)''')
 _B2_HOST = _b2_re.compile(r'(?:[A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:]+\])(?::[0-9]+)?\Z')
-_B2_COMMAND = _b2_re.compile(r'(?m)(?:^|[;&|])[ \t]*(?:\$[ \t]+|@[ \t]*)?(?:sudo[ \t]+)?(?P<command>ssh|scp|rsync|sftp|psql|mysql)(?:\.exe)?\b(?P<args>[^\n;&|]*)')
+_B2_USER_HOST = r'[A-Za-z0-9._-]+@[A-Za-z0-9][A-Za-z0-9.-]*'
+# Pasted terminal prompts: "user@host:~/dir$" and "[user@host dir]$", with an
+# optional "(venv)" prefix. Only the prompt's login is protected.
+_B2_PROMPT_BODY = (r'(?:\([\w.-]+\)[ \t]+)?(?:(?P<plogin>' + _B2_USER_HOST + r'):[^\s]*'
+                   r'|\[(?P<blogin>' + _B2_USER_HOST + r')(?:[ \t][^\]\n]*)?\])[$#](?=[ \t]|$)')
+_B2_PROMPT = _b2_re.compile(r'(?m)^[ \t]*' + _B2_PROMPT_BODY)
+# SCP-style git remotes (git@host:org/repo). The pinned email-only rule already
+# keeps them; the pinned prose rule masks them, so web pages about code need this.
+_B2_GIT_REMOTE = _b2_re.compile(r'(?<![\w.+-])git@[A-Za-z0-9][A-Za-z0-9.-]*(?=:[\w~./-])')
+_B2_COMMAND = _b2_re.compile(
+    r'(?m)(?:^|[;&|])[ \t]*(?:' + _B2_PROMPT_BODY.replace('?P<plogin>', '?:').replace('?P<blogin>', '?:') + r'[ \t]*)?'
+    r'(?:\$[ \t]+|@[ \t]*|![ \t]*|%(?:sx|system)[ \t]+)?(?:sudo[ \t]+)?'
+    r'(?P<command>ssh|scp|rsync|sftp|psql|mysql)(?:\.exe)?\b(?P<args>[^\n;&|]*)')
+# subprocess-style argument lists: ["ssh", "user@host", ...]. Elements with
+# quotes or escapes inside are not mapped and stay under email-only privacy.
+_B2_ARGV = _b2_re.compile(r'''\[[ \t]*(?P<q>["'])(?P<command>ssh|scp|rsync|sftp|psql|mysql)(?P=q)'''
+                          r'''(?:[ \t]*,[ \t]*(?:"[^"'\\\n]*"|'[^"'\\\n]*'))+''')
 _B2_TOKEN = _b2_re.compile(r'''(?:[^\s"'\\]+|\\.|"(?:[^"\\]|\\.)*"|'[^']*')+''')
 _B2_TARGET = _b2_re.compile(r'(?P<login>[A-Za-z0-9._-]+@(?:[A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:]+\]))(?P<path>:[^\s]*)?\Z')
 _B2_VALUE_OPTIONS = {
@@ -40,7 +62,9 @@ def _b2_urls(text):
     for match in _B2_URL.finditer(text):
         authority = match.group('authority')
         userinfo, sep, host = authority.rpartition('@')
-        if match.group('scheme').lower() in _B2_SCHEMES and sep and userinfo and _B2_HOST.fullmatch(host):
+        scheme = match.group('scheme').lower()
+        known = scheme in _B2_SCHEMES or scheme.split('+')[0] in _B2_DRIVER_BASES
+        if known and sep and userinfo and _B2_HOST.fullmatch(host):
             yield match, userinfo, host
 
 
@@ -135,9 +159,30 @@ def _b2_command_spans(text):
     return spans
 
 
+def _b2_argv_spans(text):
+    """Map a quoted argv list onto one command line and reuse the command parser."""
+    spans = []
+    for match in _B2_ARGV.finditer(text):
+        elements = list(_b2_re.finditer(r"""\"[^"'\\\n]*\"|'[^"'\\\n]*'""", match.group()))
+        line, offsets = match['command'], []
+        for element in elements[1:]:
+            offsets.append((len(line) + 1, match.start() + element.start(), len(element.group())))
+            line += " '" + element.group()[1:-1] + "'"
+        for a, b in _b2_command_spans(line):
+            for pseudo, source, size in offsets:
+                if pseudo <= a and b <= pseudo + size:
+                    spans.append((a - pseudo + source, b - pseudo + source))
+    return spans
+
+
 def _b2_login_spans(text):
     spans = [(m.start('authority'), m.end('authority')) for m, _, _ in _b2_urls(text)]
     spans.extend(_b2_command_spans(text))
+    spans.extend(_b2_argv_spans(text))
+    spans.extend(m.span() for m in _B2_GIT_REMOTE.finditer(text))
+    for prompt in _B2_PROMPT.finditer(text):
+        group = 'plogin' if prompt['plogin'] else 'blogin'
+        spans.append(prompt.span(group))
     # Quoted command examples (including code strings and inline markup) are
     # parsed as commands, not as a blanket exemption for everything in quotes.
     for match in _b2_re.finditer(r'''(?P<q>["'`])(?P<body>[^\n]*?)(?P=q)''', text):

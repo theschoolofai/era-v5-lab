@@ -19,7 +19,15 @@ MAIL = '@'.join(('jane.doe', 'gmail.com'))
 LOGIN = '@'.join(('ubuntu', 'host.internal.io'))
 JUMP = '@'.join(('alice', 'jump.internal.io'))
 PASSWORD_URL = 'git+https://user:' + '@'.join(('synthetic-password', 'host.internal.io')) + '/org/repo'
+DRIVER_URL = 'create_engine("mysql+pymysql://admin:' + '@'.join(('synthetic-password', 'db.internal.io')) + '/sales")'
+PROMPT = '@'.join(('root', 'web01.internal.io')) + ':~#'
+DEPLOY = '@'.join(('deploy', 'web01.internal.io'))
 PADDING = ('The note explains a calculation and gives a reproducible result. ' * 8) + '\n\n'
+# Unfenced code in prose pages (OPC web code): numbers, IPs, ports and dates.
+UNFENCED_CODE = (PADDING + 'app.run(host="0.0.0.0", port=5000)\ncurl http://localhost:8080/api/v1/users/42\n'
+                 'ip = "192.168.1.10"; mask = "255.255.255.0"\nfor i in range(10): print(i, 2023-10-01)\n\n' + PADDING)
+UPSTREAM = (PADDING + 'Reported by <EMAIL> from <IP_ADDRESS> with key <KEY>; cc @alice-dev\n'
+            'git clone ' + '@'.join(('git', 'github.com')) + ':org/repo.git\n')
 
 
 def markup_example(syntax, *, private_email=False):
@@ -55,6 +63,14 @@ def fixture_rows(pack, language, privacy=None):
         'database': 'psql ' + LOGIN,
         'url_password': PASSWORD_URL,
         'mixed_contact': 'ssh ' + LOGIN + ' "echo Personal email: ' + MAIL + '"',
+        # Notebook/issue forms of the same login false positive.
+        'ipython_escape': '!ssh ' + LOGIN + ' uptime',
+        'shell_prompt': PROMPT + ' ssh ' + LOGIN,
+        'bracket_prompt': '[' + DEPLOY + ' app]$ psql ' + LOGIN,
+        'argv_list': 'subprocess.run(["ssh", "' + LOGIN + '", "uptime"])',
+        'mixed_argv_contact': 'subprocess.run(["ssh", "' + LOGIN + '", "echo ' + MAIL + '"])',
+        'driver_url': DRIVER_URL,
+        'upstream_placeholders': UPSTREAM,
         'private_email': PADDING + 'Personal email: ' + MAIL,
         'example_email': PADDING + 'Personal email: ' + '@'.join(('person', 'example.net')),
         'role_email': PADDING + 'Contact: ' + '@'.join(('support', 'company.com')),
@@ -63,7 +79,8 @@ def fixture_rows(pack, language, privacy=None):
     }
     if syntax in integration.MARKUP_SYNTAXES:
         cases.update(markup_expression=markup_example(syntax),
-                     embedded_email=markup_example(syntax, private_email=True))
+                     embedded_email=markup_example(syntax, private_email=True),
+                     unfenced_code=UNFENCED_CODE)
     return [{'doc_id': hashlib.sha256(f'login-markup-v1:{pack}:{name}'.encode()).hexdigest(),
         'pack_id': pack, 'lang_label': language, 'text': text, 'fixture_case': name,
         'url': 'https://example.net/privacy-control', 'source': 'synthetic-login-markup-control'}
@@ -122,11 +139,17 @@ def run(output, *, cached_pilots=None, discovery=None):
         by_case = {r['fixture_case']: r for r in rows}
         inputs = {r['fixture_case']: r for r in fixture_rows(pack, syntax)}
         for case in ('ssh', 'scp', 'ssh_jump', 'ssh_proxyjump', 'scp_multiple_sources',
-                     'database', 'example_email', 'role_email', 'markup_expression'):
+                     'database', 'example_email', 'role_email', 'markup_expression',
+                     'ipython_escape', 'shell_prompt', 'bracket_prompt', 'argv_list',
+                     'upstream_placeholders', 'unfenced_code'):
             if case not in inputs: continue
             if by_case[case]['text'] != inputs[case]['text']: failures.append([pack, case, 'preservation'])
             verified[case] += 1
-        for case in ('private_email', 'mixed_contact', 'mixed_jump_contact', 'mixed_scp_contact', 'embedded_email'):
+        if by_case['driver_url']['text'] != DRIVER_URL.replace('synthetic-password', '<SECRET>'):
+            failures.append([pack, 'driver_url', 'credential_or_structure'])
+        verified['driver_url'] += 1
+        for case in ('private_email', 'mixed_contact', 'mixed_jump_contact', 'mixed_scp_contact',
+                     'mixed_argv_contact', 'embedded_email'):
             if case not in inputs: continue
             text = by_case[case]['text']
             if MAIL in text or '<EMAIL>' not in text: failures.append([pack, case, 'private_email'])
@@ -150,7 +173,11 @@ def run(output, *, cached_pilots=None, discovery=None):
     selected = [r for r in checks if r['pack_id'] in proposal['selected_packs']]
     selected_failures = [r['part'] for r in selected if r['part'] in result['admission_failure_parts']]
     summary = {'candidate_sha256': proposal['candidate_sha256'], 'selected_packs': len(proposal['selected_packs']),
-        'experiment_packs': 16, 'markup_packs': 8, 'login_packs': 8,
+        'experiment_packs': len(integration.EXPERIMENT_PACKS),
+        'markup_packs': len(integration.MARKUP_SYNTAXES), 'login_packs': len(integration.LOGIN_SYNTAXES),
+        'web_code_packs': len(integration.WEB_CODE_PACKS),
+        'notebook_packs': sum(s == 'notebook' for s in integration.NOTEBOOK_ISSUE_PACKS.values()),
+        'issue_packs': sum(s == 'issues' for s in integration.NOTEBOOK_ISSUE_PACKS.values()),
         'semantic_cases_checked': dict(verified), 'semantic_failures': failures,
         'diagnostic_second_pass_changes': idempotence, 'selected_parts_checked': len(selected),
         'selected_part_failures': selected_failures, 'total_parts_checked': len(checks),

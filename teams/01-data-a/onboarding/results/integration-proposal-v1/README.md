@@ -130,6 +130,32 @@ phone/address privacy inside math and unsupported code, HTML entity/attribute
 handling, inherited address-label gaps, and cleaner-owner approval. Final
 choices and training admission remain pending/blocked.
 
+## OPC web code, notebooks and GitHub issues
+
+The same opt-in flag now also covers the ten packs both reviewers marked
+CHANGES_NEEDED: `b2-opc-fineweb-code-corpus` (row 88) takes the markup/prose
+route, and five notebook plus four GitHub-issues packs (rows 111-115, 117-120)
+take the login-safe email-only route. Upstream already masked emails, IPs and
+keys in the notebooks and issues, so phone/address F1 is not added there. As
+before, the original votes stay in the ledger but no longer apply to the changed
+profiles.
+
+Focused checks found five more false positives, now fixed in `candidate_privacy.py`:
+IPython escapes (`!ssh`, `%sx`), pasted prompts (`user@host:~$`, `[user@host dir]$`),
+driver URLs (`mysql+pymysql://`, `mongodb+srv://`), subprocess argv lists, and
+SCP-style git remotes. The last one is masked by the pinned prose rule, while
+email-only already kept it. Unfenced code (hosts, ports, IPs, dates) and upstream
+`<EMAIL>`/`<IP_ADDRESS>`/`<KEY>` placeholders survive the prose path unchanged.
+
+The `notebook_issue_web_code_experiments` node in [validation.json](validation.json)
+records 26 experiment packs and 52 selected parts through the real job, zero semantic
+failures and zero second-pass changes. All 38 existing controls are unchanged. 342
+onboarding tests pass. These are synthetic controls only: no cached pilots or source
+sampling were rerun for the ten packs, and the earlier 124-row markup replay predates
+this candidate. Open items: logins passed as keyword arguments, argv lists with
+nested quotes, choosing one of the four overlapping issues packs (dedup), secret
+rules, gold/harm and cleaner-owner approval.
+
 Reproduce isolated controls with `privacy_experiments.py --out
 out/b2-login-markup-next --cached-pilots out --discovery
 out/b2-discovery/bigcode--starcoderdata--9fc30b57.json`. The generated sampling

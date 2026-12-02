@@ -34,6 +34,9 @@ The opt-in [login/markup experiment](results/integration-proposal-v1/README.md#l
 adds eight login-preservation and eight markup routes for fresh review. All 232
 semantic controls pass; bounded seeded pilots retain 124 markup rows unchanged.
 This does not change the default 26-pack proposal or establish human gold/harm.
+It now also routes the ten agreed change requests for [OPC web code, notebooks and
+GitHub issues](results/integration-proposal-v1/README.md#opc-web-code-notebooks-and-github-issues)
+(synthetic controls and the real job pass; no source replay yet).
 
 Start with the [evidence index](results/README.md). Committed reports now keep
 one authoritative collection for per-pack/per-asset evidence. Filtered tables,
