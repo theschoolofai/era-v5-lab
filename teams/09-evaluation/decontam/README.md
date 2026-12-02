@@ -303,13 +303,13 @@ Only 23 of these documents have a joiner, so this test covers few documents with
 
 The 19 benchmarks of v2 built with `g9-v2` are byte for byte the set that these numbers were measured on.
 
-## The fingerprint set (v3) — Lab 5
+## The fingerprint set (v3), Lab 5
 
 **set_sha256 (v3): `db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150`**, normalizer `g9-v2`
 (the same as v2, so v2 and v3 scores are directly comparable). Changed from `876f3b86…` when the MATH licence
 text was corrected in `benchmarks.toml` and MATH was rebuilt: the licence string is copied into
 `math/MANIFEST.json`, so the set hash moves even though no hash, item or id changed. **A result that quotes
-`876f3b86…` does not need re-running** — every fingerprint hash, item and id is identical, so no score can differ;
+`876f3b86…` does not need re-running**, every fingerprint hash, item and id is identical, so no score can differ;
 only the manifest text changed. Re-quote the new `set_sha256` if the old one is being cited, and nothing else.
 
 v3 exists to close the gap recorded in `results/known_failures.md`: **12 benchmarks were scored or reported with no
@@ -362,8 +362,8 @@ that `zwhe99/DeepMath-103K` contains MATH test items, and with MATH in the set t
 
 The exact-copy count is measured independently by Team 10 and is **2,118 exact copies of MATH test items, all of
 them in shard 9 and none in the other nine** (G10, `saitej123/era-v5-lab#183`; that is the G10 licence PR in the
-lead's fork, not upstream `theschoolofai#183`, which is a tokenizer PR from 1 Nov). The two numbers measure different things — 2,118 is exact
-text copies over every row of every shard, 302 is the fingerprint flagging a sample of one shard — so they should not
+lead's fork, not upstream `theschoolofai#183`, which is a tokenizer PR from 1 Nov). The two numbers measure different things, 2,118 is exact
+text copies over every row of every shard, 302 is the fingerprint flagging a sample of one shard, so they should not
 be quoted as the same finding. This README does not claim the fingerprint "matches" the 2,118.
 
 ### Measured on v3
@@ -373,21 +373,21 @@ and are **final** except where a row says otherwise.
 
 - **Recall**, real item text checked back (50 sampled per set): ARC-Challenge **94%**, MMLU-Pro / HumanEval / MBPP /
   BBH **100%**. Final.
-- **False hits on a real pack**, `cadj-stackexchange` (500 documents): **identical between v2 and v3** — 1 document
+- **False hits on a real pack**, `cadj-stackexchange` (500 documents): **identical between v2 and v3**, 1 document
   (0.20%), the same `swe_bench_live` hit, same offset, same coverage. **v3 adds no false hits on this pack.** Final.
 - `pytest teams/09-evaluation/decontam/tests -q`: **199 passed, 2 skipped**, Python 3.12.9 / pytest 9.2.0 with
   `numpy`, `pyarrow` and `tokenizers` installed. The two skips need an optional input, not a dependency:
   `test_decode_shard.py` skips when `tokenizers` is missing, and `test_decontam.py` skips unless `ERA_CLEAN_DOCS`
   points at a Parquet pack. **The count depends on the environment**: without `tokenizers` this folder collects
   **145** tests and reports 144 passed instead of 199, so quote 199 only with the install line above. Final.
-- The 38-pack false-hit baseline is now **measured on v3 and v2 on the same 19,000 documents** — see the next
+- The 38-pack false-hit baseline is now **measured on v3 and v2 on the same 19,000 documents**, see the next
   section. Final.
 - **Known limitation, inherited:** items under 8 words have no n-gram. That is why 218 of TruthfulQA's 817 and 176
-  of ARC-Easy's 2,376 are uncovered — the items are short questions, under the 8-word floor. It is
+  of ARC-Easy's 2,376 are uncovered, the items are short questions, under the 8-word floor. It is
   the documented `short_min` behaviour, not a template fault, but it means v3 does not fully cover those two sets.
   1,939 items across v3 are in this class.
 
-### False hits on the 38 sample packs — v2 against v3, same 19,000 documents
+### False hits on the 38 sample packs, v2 against v3, same 19,000 documents
 
 Sample: 500 documents drawn at random (seed `20261129`) from `Part_1` of each of the 38 packs, **19,000 documents**
 in total, from 1,198,843 rows. `decontam_check.py --min-hits 1` (the default), full set, no `--exclude`. Run by
@@ -405,7 +405,7 @@ flagged (`1db3b268f4876f17` on `mmlu`, `bec4011905bc0eff` on `milu` + `mmlu`). T
 because the column counts benchmark hits, not documents. So the whole 5-document increase is `math` (4) plus
 `humanevalplus` (1).
 
-**Every document v2 flags, v3 also flags — 0 regressions.** The 5 that v3 adds are all shared *idiom*, not shared
+**Every document v2 flags, v3 also flags, 0 regressions.** The 5 that v3 adds are all shared *idiom*, not shared
 *problem*, and all sit in code or LaTeX scaffolding:
 
 | Pack | Item | Coverage | What the shared text actually is |
@@ -417,7 +417,7 @@ because the column counts benchmark hits, not documents. So the whole 5-document
 | `cadj-stackexchange` | `math:test:1640`, `math:test:3623` | 1.0 % | LaTeX scaffolding |
 
 At `--min-hits 1` a hit means "shares one 13-word run", which catches boilerplate. This is a finding for the F2
-gate definition, not a v3 defect — v3 is strictly more sensitive than v2 at the same threshold.
+gate definition, not a v3 defect, v3 is strictly more sensitive than v2 at the same threshold.
 
 > **Proposal, not a change.** I suggest a gate could read the `coverage` column rather than the boolean, because
 > 0.01 coverage on a 103-gram MATH item is one shared LaTeX line. **I am not asking for it and I am not
@@ -427,6 +427,26 @@ gate definition, not a v3 defect — v3 is strictly more sensitive than v2 at th
 The earlier v2 figure in this README (**20 flagged of 19,000, 0.11 %**) was measured on the 4–13 Nov sample, which
 is no longer available. The paired numbers above supersede it; they are on identical documents, so the difference
 is attributable to the set and not to the sample.
+
+### False hits on the 38 packs, v2 vs v3 vs v3.1, same 19,000 documents
+
+The same sample the v2/v3 comparison used: 500 documents at random (seed `20261129`) from `Part_1` of each of the
+38 packs, 19,000 in total. Full set, `--min-hits 1`. `tanmays369`, Apple M1 Pro, 1 Dec 2026. Final.
+
+| | v2 `2826a3b8` | v3 `db85c9a0` | **v3.1 `454e129c`** |
+|---|---:|---:|---:|
+| Documents flagged | 29 (0.15 %) | 34 (0.18 %) | **34 (0.18 %)** |
+| `math` | - | 4 | 4 |
+| `mmlu_pro` | - | 2 | 2 |
+| `humanevalplus` | - | 1 | 1 |
+| everything else | identical | identical | identical |
+
+**v3.1 adds no false hits over v3.** The per-benchmark breakdown is byte for byte the same, because IndicQA does not
+appear in any of these 38 English, code, math and Indic packs. So adopting v3.1 costs nothing on this sample and buys
+the Assamese coverage v3 lacks.
+
+**Every document v2 flags, v3 and v3.1 also flag.** Both newer sets are strict supersets on this sample, which is what
+a refresh should be.
 
 ### Which jobs pin a version, and which follow the default
 

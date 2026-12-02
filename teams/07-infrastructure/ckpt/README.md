@@ -343,6 +343,9 @@ checksum S3 stored at upload and downloads nothing (TB-size checkpoints).
 | T28 | a frozen table changed by training | the next save is refused; `latest.json` keeps the last good step |
 | T29 | another embedding policy | resume refused (78), naming `embedding_policy_id` |
 | T30 | a loader reading another shard list | restore refused (`DataManifestError`) instead of training on other data |
+| T40 | step 2's upload fails, step 4's commits, then `wait()`; later step 8 fails | `True` with `earlier_failed` and a `checkpoint.earlier_failed` event (the newest save decides, from rank 0); `False` when the newest save failed |
+| T41 | torch raises `KeyError` loading optimizer state (torch before 2.14, a never-updated parameter) | `StrictLoadError` (78), not a crash the supervisor retries |
+| T42 | every committed checkpoint is damaged | `CheckpointError` text names the last cause (step and error), visible without `V5_EVENTS_DIR` |
 
 Run them from `teams/07-infrastructure`:
 

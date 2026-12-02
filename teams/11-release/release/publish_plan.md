@@ -1,6 +1,6 @@
 # ERA V5 Lab: publish plan
 
-**Date:** 28 Nov 2026
+**Date:** 1 Dec 2026
 **Owner of this file:** Release
 
 This plan lists how the lab publishes its release: the site, the Hugging Face uploads, the laptop run and the weekly progress post. Each part has an owner team and a check before it goes public. TSAI decides what is released and when.
@@ -44,7 +44,7 @@ Release and Quantization both give files to the public model pages. The page sho
 
 - The README of each model page is the model card that TSAI approves, `model_card/model_card_v0.md`, without its review record.
 - On top of it goes the metadata header that Hugging Face reads: `license`, `language`, `pipeline_tag: text-generation` and `tags`. The licence and the model name come from TSAI. The language codes come from the Languages section of the card. [text: waiting for TSAI, the licence and the model name]
-- Quantization's packager, `teams/12-quantization/ollama/package_ollama.py`, writes a README of its own on main. That README has text and numbers that TSAI has not approved for the card. When Quantization's [#1014](https://github.com/theschoolofai/era-v5-lab/pull/1014) merges, the packager gets `--card`. With it, the packager writes the approved card as the README, without its review record, and adds the file table. It refuses a card with a placeholder left or with no metadata header.
+- Quantization's packager, `teams/12-quantization/ollama/package_ollama.py`, writes a README of its own on main. That README has text and numbers that TSAI has not approved for the card. Quantization's [#1014](https://github.com/theschoolofai/era-v5-lab/pull/1014) merged on 30 Nov 2026, and gave the packager `--card`. With it, the packager writes the approved card as the README, without its review record, and adds the file table. It refuses a card with a placeholder left or with no metadata header.
 - Before the upload, the packager runs once with the final card and without `--draft-card`. TSAI asked for this run on [#1014](https://github.com/theschoolofai/era-v5-lab/pull/1014).
 - The file table of the packager, with the size and sha256 of each file, can stay. It goes into the What is released section of the card.
 

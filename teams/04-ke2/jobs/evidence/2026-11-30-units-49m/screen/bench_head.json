@@ -1,0 +1,30 @@
+[
+  {
+    "table": "/kaggle/working/screen/p1536_P32.npz",
+    "vocab": 131072,
+    "width": 384,
+    "tokens": 1024,
+    "chunk": null,
+    "device": "cuda",
+    "gpu": "Tesla T4",
+    "head_parameters": 9330721,
+    "ms_median": 273.04612999978417,
+    "ms_min": 270.74262000132876,
+    "peak_extra_mb": 2134.14697265625,
+    "logits_mb_fp32": 512.0
+  },
+  {
+    "table": "/kaggle/working/screen/u262k_P32.npz",
+    "vocab": 262144,
+    "width": 384,
+    "tokens": 1024,
+    "chunk": null,
+    "device": "cuda",
+    "gpu": "Tesla T4",
+    "head_parameters": 17850401,
+    "ms_median": 603.4798139990016,
+    "ms_min": 587.7511689996027,
+    "peak_extra_mb": 4238.146484375,
+    "logits_mb_fp32": 1024.0
+  }
+]

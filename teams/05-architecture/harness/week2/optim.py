@@ -175,23 +175,39 @@ class Optimizers:
             o.load_state_dict(state[name])
 
 
+def router_on_adamw(o):
+    """A8 (TSAI, 30 Nov, relaxing ruling 3 for one ablation): the router matrices on AdamW in a Muon run, only with
+    the explicit optim.router_adamw_ablation flag. router_on_muon: false on its own stays refused."""
+    return o.get("name") == "muon" and bool(o.get("router_adamw_ablation", False))
+
+
 def _validate_muon_options(o):
     """The Lab 5 Muon contract cannot be weakened by historical ablation switches."""
+    if o.get("router_adamw_ablation") and o["name"] != "muon":
+        raise ValueError("router_adamw_ablation applies to Muon runs only")
+    if router_on_adamw(o):
+        if o.get("router_on_muon") is True:
+            raise ValueError("router_adamw_ablation puts the router on AdamW; router_on_muon=true contradicts it")
+        if o.get("mask_idle_rows") == "exact":
+            raise ValueError("mask_idle_rows exact acts on the router's Muon rows; it cannot run with router_adamw_ablation")
     if o["name"] == "muon":
-        if o.get("router_on_muon", True) is not True:
+        if o.get("router_on_muon", True) is not True and not router_on_adamw(o):
             raise ValueError("Muon requires router_on_muon=true: every 2D matrix uses Muon")
         if o.get("head_sgd", False):
             raise ValueError("Muon does not support head_sgd: every 2D matrix uses Muon")
 
 
-def uses_muon(name, p, router_on_muon=True):
+def uses_muon(name, p, router_on_muon=True, ablation=False):
     """Shape alone selects Muon, including embedding, head and router matrices.
 
-    Keep the historical call signature, but reject the old router exception.
+    Keep the historical call signature, but reject the old router exception unless it comes from the explicit A8
+    ablation flag (ablation=True), which moves only the routers (`...moe.router.weight`) to AdamW.
     Scalar gates and 1D gains, biases and priors use AdamW.
     """
-    if router_on_muon is not True:
+    if router_on_muon is not True and not ablation:
         raise ValueError("Muon requires router_on_muon=true: every 2D matrix uses Muon")
+    if router_on_muon is not True and name.endswith("moe.router.weight"):
+        return False
     return p.ndim == 2
 
 
@@ -276,9 +292,9 @@ def _build_optimizer(model, o):
     unsupported = [n for n, p in named if p.ndim > 2]
     if unsupported:
         raise ValueError("Muon supports only 2D matrices and 0D/1D AdamW parameters: " + str(unsupported))
-    rom = True
-    muon = [p for n, p in named if uses_muon(n, p, rom)]
-    rest = [p for n, p in named if not uses_muon(n, p, rom) and not uses_head_sgd(n, o)]
+    rom, abl = not router_on_adamw(o), router_on_adamw(o)
+    muon = [p for n, p in named if uses_muon(n, p, rom, abl)]
+    rest = [p for n, p in named if not uses_muon(n, p, rom, abl) and not uses_head_sgd(n, o)]
     if not muon or not rest:
         raise ValueError("Muon needs 2D matrices and 0D/1D AdamW parameters")
     return Optimizers(
@@ -312,7 +328,7 @@ def describe(model, o):
     )
     if o["name"] == "adamw":
         return {"name": "adamw", "lr": o["lr"], "parameters": model.parameter_count(), **head_sgd}
-    rom = bool(o.get("router_on_muon", True))
+    rom, abl = not router_on_adamw(o), router_on_adamw(o)
     return {
         "name": "muon",
         "source": "teams/06-performance/models/optim.py@0968eb8 (loop path)",
@@ -321,10 +337,21 @@ def describe(model, o):
         **MUON,
         "ns_coefficients": list(NS_COEFFS),
         "router_on_muon": rom,
-        "grouping": "all_2d_muon_0d_1d_adamw",
-        "muon_parameters": sum(p.numel() for n, p in named if uses_muon(n, p, rom)),
+        "router_adamw_ablation": abl,
+        "grouping": "all_2d_muon_0d_1d_adamw" if rom else "all_2d_muon_except_routers_0d_1d_and_routers_adamw",
+        "muon_parameters": sum(p.numel() for n, p in named if uses_muon(n, p, rom, abl)),
         "adamw_parameters": sum(
-            p.numel() for n, p in named if not uses_muon(n, p, rom) and not uses_head_sgd(n, o)
+            p.numel() for n, p in named if not uses_muon(n, p, rom, abl) and not uses_head_sgd(n, o)
         ),
         **head_sgd,
     }
+
+
+def saved_router_optimizer(keys):
+    """Which optimizer held the routers in a Team 7 checkpoint, from its manifest keys: "muon" (a Muon momentum
+    buffer, `optim.state.<router>.buf`), "adamw" (`exp_avg`, `exp_avg_sq`), or None when no router state is saved."""
+    names = [k for k in keys if k.startswith("optim.state.") and ".moe.router.weight." in k]
+    if not names:
+        return None
+    return "muon" if any(k.endswith(".buf") for k in names) else "adamw"
+

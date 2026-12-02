@@ -58,8 +58,8 @@ Our rerun follows the same three steps and gives the leaderboard's two numbers. 
 - **Old prompt text.** 18 of the 378 MBPP+ prompts differ between v0.1.0 and v0.2.0. The samples use the old
   text, as the leaderboard's did.
 - **One machine.** Each row is one run on one machine.
-- **A timing-sensitive test.** HumanEval/15 has an input of n = 999991. A correct solution failed it once, in a
-  scoring run made while the disk was full; four clean reruns passed. Score on an idle machine.
+- **A timing-sensitive test.** A correct solution failed HumanEval/15 once, in a scoring run made while the disk
+  was full; four clean reruns passed. Score on an idle machine.
 - **Other models.** deepseek-coder-1.3b came from the same 2023 code and passes all four rows with 0.3.1, so the
   effect of the stricter stop strings depends on the model.
 
