@@ -151,7 +151,7 @@ The fp32 rows are also held to the referee's fp32 class.
 What the rows say:
 
 1. **`fold_cached` is the only fold arm that counts**: it passes the gate and gives the same bits twice under both
-   settings. It is the deterministic row to beat on time: 1.33× and 1.37× the dense floor on Team 6's A100, where the
+   settings. It is the deterministic row to beat on time: 1.33× and 1.37× the dense floor on Team 6's GPU, where the
    floor `dense_cached` does the same maths (bf16 matmuls under autocast).
 2. **`fold_liger` misses the gradient gate at both widths, on `beta`**, with `W_out` at 2.0e-2. The cause was tested with
    `check_liger_beta_cause.py`:
@@ -178,7 +178,7 @@ What the rows say:
    W_fold to bf16, which every bf16 arm does the same way.
 
 **Team 4's sign-off sheet for Team 6's K1 rows** (`results/signoff_k1_a100.md`, made by `make_table.py`) puts Team 6's
-A100 timing beside these rows, in TSAI's table form. The table itself is Team 6's (K5); this sheet is its exactness
+GPU timing beside these rows, in TSAI's table form. The table itself is Team 6's (K5); this sheet is its exactness
 side:
 
 - The timing JSON is Team 6's `results/kas_head/a100.json`, on `jssunil:g6/w5-kas-k1-rows` at `a8283421`, with sha256
@@ -221,7 +221,7 @@ shape and parameters as above (N 8,192, `--init-scale`), one CUDA GPU; nothing i
 
 What the rows say:
 1. **`kas_v10` passes and counts** at both widths: within TSAI's gate, the same bits twice under both settings, and
-   no atomics. It is the fastest row Team 6 has timed (their A100: 0.415× / 0.199× dense, peak 0.95 GiB at d 4096; Team
+   no atomics. It is the fastest row Team 6 has timed (their GPU: 0.415× / 0.199× dense, peak 0.95 GiB at d 4096; Team
    6's numbers, not measured here).
 2. **The MTP arms pass under TSAI's per-head gate.**
    - At d 4096, `kas_v10_mtp3_shared` has every head within 5.9e-5 (4.9e-5, 3.8e-5, 5.9e-5, 5.7e-5).
@@ -330,7 +330,7 @@ One run covers every arm the bench registers (16 arms, d 768 and 4096, the setti
   is not bit-repeatable.
 - The bench's sha256 is `0f75a36a…`, as at `f4394697`; `kas_v2.py` is the pinned `6a3b1f6c…`. Team 6's Liger file
   (`kernels/triton_liger.py`, `7bff3194…`) is the one `check_liger_fp32_grad.py` patched, so that result still applies.
-- The sign-off sheet (`results/signoff_k1_a100.md`) stays as it is: it pairs Team 6's A100 timing from bench
+- The sign-off sheet (`results/signoff_k1_a100.md`) stays as it is: it pairs Team 6's GPU timing from bench
   `626d078e` with the referee's rows from the same bench.
 
 ### What these rows do not cover
@@ -362,7 +362,7 @@ carries a `det` column (two identical fwd + bwd bit-equal) and TSAI's gates. The
 should not have to: the deterministic-algorithms mode, the init-scale vs stress-scale parameters, a CPU run for
 exactness without a GPU, and the `--candidate` hook, so a kernel can be checked before it earns a timing row. Team 6's
 copy `models/kas_fold.py` was refreshed to #1130's version (with `shared_fold()`) by vaibh27/era-v5-lab#120, which
-reached main in #1167. From Team 6's first A100 rows, two exactness notes for the table: `fold_liger` fails the
+reached main in #1167. From Team 6's first GPU rows, two exactness notes for the table: `fold_liger` fails the
 gradient gate at d 768 (3.5e-2 against 3e-2, a Liger bf16 effect that `dense_liger` shares), and `fold_cce` is not
 bit-repeatable (`det` N), so as it stands it fails the bit-exact-resume ask.
 
@@ -385,7 +385,7 @@ bit-repeatable (`det` N), so as it stands it fails the bit-exact-resume ask.
 | `results/team6_f4394697_pr1167_n8192_init.*` | the same nine arms at #1167's head `f4394697`: all pass and count, no value differs from `7a524a36` |
 | `results/team6_d5aaaf07_main_n8192_init.*` | every arm of Team 6's bench on main after #1167 (16 arms): 26 of 32 rows count, values equal to the earlier reports |
 | `results/team6_arms_n8192_init.json`, `.md`, `.log` | bench `626d078e` (the former vendored copy): N 8,192, d 768 and 4096, `--init-scale`, one CUDA GPU; the exactness side of the K1 sign-off sheet |
-| `make_table.py`, `results/signoff_k1_a100.md` | the sign-off sheet: Team 6's A100 timing beside the referee's rows |
+| `make_table.py`, `results/signoff_k1_a100.md` | the sign-off sheet: Team 6's GPU timing beside the referee's rows |
 | `check_liger_beta_cause.py`, `results/liger_beta_cause_d768.json` | the test of why `fold_liger` misses the gate |
 | `check_liger_fp32_grad.py`, `results/liger_fp32_grad_n8192_init.json` | `fold_liger` with its weight gradient accumulated in fp32, through the referee (passes) |
 | `count_scatter_writes.py`, `results/scatter_writes_p1536.json` | writes per token for a fused backward's scatter (computed) |
