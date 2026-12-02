@@ -1099,8 +1099,8 @@ def test_dim_gt2_raises_ValueError(optim_name):
     class ThreeDModel(nn.Module):
         def __init__(self):
             super().__init__()
-            self.mat = nn.Parameter(torch.randn(4, 4))       # 2D — fine
-            self.cube = nn.Parameter(torch.randn(2, 3, 4))   # 3D — rejected
+            self.mat = nn.Parameter(torch.randn(4, 4))       # 2D: fine
+            self.cube = nn.Parameter(torch.randn(2, 3, 4))   # 3D: rejected
 
     ocfg = dict(name=optim_name, lr=0.01, weight_decay=0.01,
                 muon_impl="loop", adamw_impl="loop")
