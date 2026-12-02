@@ -87,10 +87,10 @@ def bench(steps: int = 20, warmup: int = 5, smoke: bool = False,
 
 @app.local_entrypoint()
 def main(
+    gpu: str,
     smoke: bool = False,
     steps: int = 20,
     warmup: int = 5,
-    gpu: str,
     out: str = "result_muon_ns.json",
     seeds: str = "1234,4321",
     batch: str = "B8T2048",
