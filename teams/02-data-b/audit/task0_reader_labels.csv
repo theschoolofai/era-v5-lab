@@ -249,64 +249,120 @@ kn,keshavamurali,human,97,39f4a9d636272b72,flagged,en,kn,yes,no,other_script;lat
 kn,keshavamurali,human,98,b6015cb1fa874b62,random,kn,,no,no,,agree,kn,kn,kn,0.0
 kn,keshavamurali,human,99,3408fe81255af14d,random,kn,,no,no,,agree,kn,kn,kn,0.0
 kn,keshavamurali,human,100,243129d42f97fcaa,random,kn,,no,no,,agree,kn,kn,kn,0.0
-ml,umeshnmenon,human,1,85f53d3c284905e6,flagged,en,,yes,no,latin_heavy,short,,,,1.0
-ml,umeshnmenon,human,2,0fad0bedda8ad07d,random,ml,,no,no,,agree,ml,ml,unknown,0.0
-ml,umeshnmenon,human,3,feeb479bdb48b944,random,ml,en,no,no,,agree,ml,ml,unknown,0.0234
-ml,umeshnmenon,human,4,6c498aadabccd108,random,ml,,no,no,,agree,ml,ml,unknown,0.0
-ml,umeshnmenon,human,5,9a2600440b34e47c,random,other,,no,no,latin_heavy,short,,,,1.0
-ml,umeshnmenon,human,6,14513ed3235c6d9c,random,ml,,no,no,,agree,ml,ml,unknown,0.0
-ml,umeshnmenon,human,7,a656e840bc5b1cce,flagged,en,,yes,no,other_script;latin_heavy,other_script,,,,0.5689
-ml,umeshnmenon,human,8,3e7a2de22aad178f,random,ml,,no,no,,agree,ml,ml,unknown,0.0
-ml,umeshnmenon,human,9,f307aa1c55577cdb,random,ml,,no,no,,agree,ml,ml,unknown,0.0
-ml,umeshnmenon,human,10,e217fb48f4ebbfcf,flagged,ml,"en,la",no,,latin_heavy,agree,ml,ml,unknown,0.341
-ml,umeshnmenon,human,11,006d737a49ce78f1,flagged,en,ml,yes,no,latin_heavy,agree,ml,ml,unknown,0.4937
-ml,umeshnmenon,human,12,00b3f56420dd3334,flagged,en,,yes,no,latin_heavy,short,,,,1.0
-ml,umeshnmenon,human,13,cfcb4d0f4a922ac0,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,unknown,0.2729
-ml,umeshnmenon,human,14,5753ecdca013394b,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.5227
-ml,umeshnmenon,human,15,8d77e0c9cf07fc9a,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,unknown,0.2977
-ml,umeshnmenon,human,16,832bc8abc33c0eee,random,ml,en,no,no,,agree,ml,ml,unknown,0.1455
-ml,umeshnmenon,human,17,f6da619b3db2e0df,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.7931
-ml,umeshnmenon,human,18,da56547078fba7fa,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.9622
-ml,umeshnmenon,human,19,d3b6871201a55603,random,ml,en,no,no,,agree,ml,ml,unknown,0.0687
-ml,umeshnmenon,human,20,8ac5c749af268e2e,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.507
-ml,umeshnmenon,human,21,dc201d4a376e5f27,random,ml,en,no,no,,agree,ml,ml,unknown,0.0431
-ml,umeshnmenon,human,22,1c5b2428f6ae7b69,random,ml,,no,no,,agree,ml,ml,unknown,0.0
-ml,umeshnmenon,human,23,7469865c04b097d0,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.5736
-ml,umeshnmenon,human,24,31de5bf9a13874c9,random,ml,en,no,no,,agree,ml,ml,unknown,0.0119
-ml,umeshnmenon,human,25,63ec695a99d27eb8,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,unknown,0.3304
-ml,umeshnmenon,human,26,0f40108b312541c6,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.5377
-ml,umeshnmenon,human,27,ddec6c18154ce990,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.6404
-ml,umeshnmenon,human,28,e68f6c79be116336,flagged,en,ml,yes,no,latin_heavy,agree,ml,ml,unknown,0.447
-ml,umeshnmenon,human,29,d45c2f04b33c9eec,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,unknown,0.2948
-ml,umeshnmenon,human,30,42f6c5fa094ee7fe,flagged,en,"ml,ru",yes,no,other_script;latin_heavy,other_script,,,,0.5625
-ml,umeshnmenon,human,31,58409611d9863456,flagged,en,,yes,no,latin_heavy,short,,,,1.0
-ml,umeshnmenon,human,32,18175641713018c5,flagged,other,ml,no,no,latin_heavy,agree,ml,ml,unknown,0.456
-ml,umeshnmenon,human,33,e858a3e10cd4d9f6,random,ml,,no,no,,agree,ml,ml,unknown,0.0
-ml,umeshnmenon,human,34,f23428f6b9e3e686,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,unknown,0.3169
-ml,umeshnmenon,human,35,266a6de4dfc2b583,random,ml,,no,no,,agree,ml,ml,unknown,0.0
-ml,umeshnmenon,human,36,06e19b71810adfc8,random,ml,,no,no,,agree,ml,ml,unknown,0.0
-ml,umeshnmenon,human,37,cabaaf2f9d065545,random,ml,,no,no,,agree,ml,ml,unknown,0.0
-ml,umeshnmenon,human,38,cbbe27f3e4aa4de2,random,ml,en,no,no,,agree,ml,ml,unknown,0.034
-ml,umeshnmenon,human,39,434c066157461052,flagged,ml,"la,en",no,no,latin_heavy,agree,ml,ml,unknown,0.2748
-ml,umeshnmenon,human,40,c0a740cb70216669,random,ml,,no,no,,agree,ml,ml,unknown,0.0
-ml,umeshnmenon,human,41,079944e279381cdd,random,ml,,no,no,,agree,ml,ml,unknown,0.0
-ml,umeshnmenon,human,42,cd0363b7267b06b2,flagged,other,"ml,en",no,no,other_script;latin_heavy,other_script,,,,0.5588
-ml,umeshnmenon,human,43,cee1506c1ade43a9,random,ml,,no,no,,agree,ml,ml,unknown,0.0
-ml,umeshnmenon,human,44,c63a8ba2f44e8254,random,ml,,no,no,,agree,ml,ml,unknown,0.0
-ml,umeshnmenon,human,45,de82ea6925e4ea17,random,ml,en,no,no,,agree,ml,ml,unknown,0.0054
-ml,umeshnmenon,human,46,7c13055df7349e71,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,unknown,0.3078
-ml,umeshnmenon,human,47,95b92728dc0c7a48,flagged,en,,yes,no,latin_heavy,short,,,,1.0
-ml,umeshnmenon,human,48,9d829dde9cf970c8,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.8108
-ml,umeshnmenon,human,49,06595c489b5a0d16,random,ml,,no,no,,agree,ml,ml,unknown,0.0
-ml,umeshnmenon,human,50,0dba940fcdf377d5,random,ml,,no,no,,agree,ml,ml,unknown,0.0
-ml,umeshnmenon,human,51,7f120582a5c0c120,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,unknown,0.2536
+ml,umeshnmenon,"machine-assisted, reader-checked",1,85f53d3c284905e6,flagged,en,,yes,no,latin_heavy,short,,,,1.0
+ml,umeshnmenon,"machine-assisted, reader-checked",2,0fad0bedda8ad07d,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",3,feeb479bdb48b944,random,ml,,no,no,,agree,ml,ml,unknown,0.0234
+ml,umeshnmenon,"machine-assisted, reader-checked",4,6c498aadabccd108,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",5,9a2600440b34e47c,random,cant_tell,,no,no,latin_heavy,short,,,,1.0
+ml,umeshnmenon,"machine-assisted, reader-checked",6,14513ed3235c6d9c,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",7,a656e840bc5b1cce,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.5689
+ml,umeshnmenon,"machine-assisted, reader-checked",8,3e7a2de22aad178f,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",9,f307aa1c55577cdb,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",10,e217fb48f4ebbfcf,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,ml,0.341
+ml,umeshnmenon,"machine-assisted, reader-checked",11,006d737a49ce78f1,flagged,en,ml,yes,no,latin_heavy,agree,ml,ml,ml,0.4937
+ml,umeshnmenon,"machine-assisted, reader-checked",12,00b3f56420dd3334,flagged,en,,yes,no,latin_heavy,short,,,,1.0
+ml,umeshnmenon,"machine-assisted, reader-checked",13,cfcb4d0f4a922ac0,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,ml,0.2729
+ml,umeshnmenon,"machine-assisted, reader-checked",14,5753ecdca013394b,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.5227
+ml,umeshnmenon,"machine-assisted, reader-checked",15,8d77e0c9cf07fc9a,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,unknown,0.2977
+ml,umeshnmenon,"machine-assisted, reader-checked",16,832bc8abc33c0eee,random,ml,en,no,no,,agree,ml,ml,ml,0.1455
+ml,umeshnmenon,"machine-assisted, reader-checked",17,f6da619b3db2e0df,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.7931
+ml,umeshnmenon,"machine-assisted, reader-checked",18,da56547078fba7fa,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.9622
+ml,umeshnmenon,"machine-assisted, reader-checked",19,d3b6871201a55603,random,ml,en,no,no,,agree,ml,ml,ml,0.0687
+ml,umeshnmenon,"machine-assisted, reader-checked",20,8ac5c749af268e2e,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.507
+ml,umeshnmenon,"machine-assisted, reader-checked",21,dc201d4a376e5f27,random,ml,,no,no,,agree,ml,ml,ml,0.0431
+ml,umeshnmenon,"machine-assisted, reader-checked",22,1c5b2428f6ae7b69,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",23,7469865c04b097d0,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.5736
+ml,umeshnmenon,"machine-assisted, reader-checked",24,31de5bf9a13874c9,random,ml,,no,no,,agree,ml,ml,ml,0.0119
+ml,umeshnmenon,"machine-assisted, reader-checked",25,63ec695a99d27eb8,flagged,ml,,no,no,latin_heavy,agree,ml,ml,ml,0.3304
+ml,umeshnmenon,"machine-assisted, reader-checked",26,0f40108b312541c6,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.5377
+ml,umeshnmenon,"machine-assisted, reader-checked",27,ddec6c18154ce990,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.6404
+ml,umeshnmenon,"machine-assisted, reader-checked",28,e68f6c79be116336,flagged,en,ml,yes,no,latin_heavy,agree,ml,ml,ml,0.447
+ml,umeshnmenon,"machine-assisted, reader-checked",29,d45c2f04b33c9eec,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,ml,0.2948
+ml,umeshnmenon,"machine-assisted, reader-checked",30,42f6c5fa094ee7fe,flagged,en,"ml,russian",yes,no,other_script;latin_heavy,other_script,,,,0.5625
+ml,umeshnmenon,"machine-assisted, reader-checked",31,58409611d9863456,flagged,en,,yes,no,latin_heavy,short,,,,1.0
+ml,umeshnmenon,"machine-assisted, reader-checked",32,18175641713018c5,flagged,other,ml,no,no,latin_heavy,agree,ml,ml,ml,0.456
+ml,umeshnmenon,"machine-assisted, reader-checked",33,e858a3e10cd4d9f6,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",34,f23428f6b9e3e686,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,ml,0.3169
+ml,umeshnmenon,"machine-assisted, reader-checked",35,266a6de4dfc2b583,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",36,06e19b71810adfc8,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",37,cabaaf2f9d065545,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",38,cbbe27f3e4aa4de2,random,ml,,no,no,,agree,ml,ml,unknown,0.034
+ml,umeshnmenon,"machine-assisted, reader-checked",39,434c066157461052,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,ml,0.2748
+ml,umeshnmenon,"machine-assisted, reader-checked",40,c0a740cb70216669,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",41,079944e279381cdd,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",42,cd0363b7267b06b2,flagged,ml,en,no,no,other_script;latin_heavy,other_script,,,,0.5588
+ml,umeshnmenon,"machine-assisted, reader-checked",43,cee1506c1ade43a9,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",44,c63a8ba2f44e8254,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",45,de82ea6925e4ea17,random,ml,,no,no,,agree,ml,ml,ml,0.0054
+ml,umeshnmenon,"machine-assisted, reader-checked",46,7c13055df7349e71,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,ml,0.3078
+ml,umeshnmenon,"machine-assisted, reader-checked",47,95b92728dc0c7a48,flagged,en,,yes,no,latin_heavy,short,,,,1.0
+ml,umeshnmenon,"machine-assisted, reader-checked",48,9d829dde9cf970c8,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.8108
+ml,umeshnmenon,"machine-assisted, reader-checked",49,06595c489b5a0d16,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",50,0dba940fcdf377d5,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",51,7f120582a5c0c120,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,ml,0.2536
+ml,umeshnmenon,"machine-assisted, reader-checked",52,6c8ef300edeb5e2b,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",53,4eab99acd5e10acb,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,unknown,0.3567
+ml,umeshnmenon,"machine-assisted, reader-checked",54,b0c8975fea71f890,flagged,en,ml,yes,no,latin_heavy,agree,ml,ml,unknown,0.3996
+ml,umeshnmenon,"machine-assisted, reader-checked",55,82424c1d96c1045e,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,unknown,0.2593
+ml,umeshnmenon,"machine-assisted, reader-checked",56,968eac3f465940d1,random,ml,,no,no,,agree,ml,ml,unknown,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",57,f1eecc419fbb4354,flagged,ml,en,no,yes,latin_heavy,agree,ml,ml,ml,0.3414
+ml,umeshnmenon,"machine-assisted, reader-checked",58,46626dd5358bfbb3,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.6053
+ml,umeshnmenon,"machine-assisted, reader-checked",59,73e9d0f188e8fad1,random,ml,,no,no,,agree,ml,ml,ml,0.0211
+ml,umeshnmenon,"machine-assisted, reader-checked",60,1bcc606d44dbe9ab,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",61,2a9e09a5ea4699b9,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",62,27726054a850fcfc,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",63,9a8ff6cf443fa4f5,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",64,572bf782a4ac4b3a,random,ml,,no,no,,agree,ml,ml,ml,0.0187
+ml,umeshnmenon,"machine-assisted, reader-checked",65,32c23da5e4afed03,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",66,cdb8f0c0cd43180f,flagged,en,,yes,no,latin_heavy,short,,,,1.0
+ml,umeshnmenon,"machine-assisted, reader-checked",67,e1a25efeb11e9e22,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",68,a1d67c47a83c8161,flagged,en,ml,yes,no,latin_heavy,agree,ml,ml,ml,0.3956
+ml,umeshnmenon,"machine-assisted, reader-checked",69,54152f68f64169dc,flagged,en,,yes,no,latin_heavy,short,,,,1.0
+ml,umeshnmenon,"machine-assisted, reader-checked",70,d2c207e5dfb99085,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.6242
+ml,umeshnmenon,"machine-assisted, reader-checked",71,d2627b718fac708d,random,ml,,no,no,,agree,ml,ml,ml,0.0285
+ml,umeshnmenon,"machine-assisted, reader-checked",72,b9eda1d63ecefe20,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,ml,0.2737
+ml,umeshnmenon,"machine-assisted, reader-checked",73,0236f860f888ae98,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",74,a8bed6d970390b1a,flagged,en,ml,yes,no,latin_heavy,agree,ml,ml,ml,0.3949
+ml,umeshnmenon,"machine-assisted, reader-checked",75,24902e06e8459887,random,ml,,no,no,,agree,ml,ml,ml,0.0108
+ml,umeshnmenon,"machine-assisted, reader-checked",76,755aea4529209cc9,random,ml,,no,no,,agree,ml,ml,unknown,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",77,40c66ed9aee4e3e6,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",78,3185c24382e4884f,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.6828
+ml,umeshnmenon,"machine-assisted, reader-checked",79,eac82aa8acd11e7b,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.9126
+ml,umeshnmenon,"machine-assisted, reader-checked",80,633323e66269ce2b,flagged,en,ml,yes,yes,other_script;latin_heavy,other_script,,,,0.5417
+ml,umeshnmenon,"machine-assisted, reader-checked",81,a08d45006cb78d7a,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.8747
+ml,umeshnmenon,"machine-assisted, reader-checked",82,974fcfd85f69f2fc,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,ml,0.286
+ml,umeshnmenon,"machine-assisted, reader-checked",83,ecac48dddf7d79db,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",84,1e1058e1b24dc039,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",85,03092bf5f1c25e73,random,ml,,no,no,,agree,ml,ml,ml,0.0108
+ml,umeshnmenon,"machine-assisted, reader-checked",86,59df0364def001c3,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,unknown,0.2898
+ml,umeshnmenon,"machine-assisted, reader-checked",87,66ae4690735a1756,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",88,d4b4714caf2dd719,random,ml,,no,no,,agree,ml,ml,ml,0.0148
+ml,umeshnmenon,"machine-assisted, reader-checked",89,442d07a620e8b1d6,flagged,ml,en,no,no,latin_heavy,agree,ml,ml,ml,0.2562
+ml,umeshnmenon,"machine-assisted, reader-checked",90,90d933a08f0abe85,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",91,4158a07d16da910d,flagged,en,ml,yes,no,latin_heavy,agree,ml,ml,ml,0.3977
+ml,umeshnmenon,"machine-assisted, reader-checked",92,1f1df124de025e97,random,ml,,no,no,,agree,ml,ml,ml,0.009
+ml,umeshnmenon,"machine-assisted, reader-checked",93,271755d57702271d,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",94,0ec37f54081aebed,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.6085
+ml,umeshnmenon,"machine-assisted, reader-checked",95,fd3e855468718f0c,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",96,39152fbec2fcca97,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.5868
+ml,umeshnmenon,"machine-assisted, reader-checked",97,e507ac1153557ba9,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.9719
+ml,umeshnmenon,"machine-assisted, reader-checked",98,33ea1e5cb6f2eca9,flagged,en,ml,yes,no,other_script;latin_heavy,other_script,,,,0.9398
+ml,umeshnmenon,"machine-assisted, reader-checked",99,4f6c2973d4449d08,random,ml,,no,no,,agree,ml,ml,ml,0.0
+ml,umeshnmenon,"machine-assisted, reader-checked",100,0880ce8ca4336b3f,random,ml,,no,no,,agree,ml,ml,unknown,0.0
 or,nitinranjansharma,human,1,eea9d722a14a17a1,random,or,,no,no,,agree,or,or,unknown,0.0
 or,nitinranjansharma,human,2,a4d030276592fbb1,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,3,db8f32bde791a911,flagged,or,en,no,no,other_script;latin_heavy,other_script,,,,0.6338
 or,nitinranjansharma,human,4,7c1f9c32185c6fa3,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,5,059d767bc82b9d09,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.2807
+or,nitinranjansharma,human,7,4a32178c87de4d87,random,or,en,no,no,,agree,or,or,unknown,0.0697
 or,nitinranjansharma,human,8,d9659e994fa62490,random,or,,no,no,,agree,or,or,unknown,0.0079
 or,nitinranjansharma,human,9,393cd8a3de280635,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,10,11932b6eeaf7cb32,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.2947
+or,nitinranjansharma,human,11,7bd6007e4453318f,random,or,en,no,no,,agree,or,or,unknown,0.0354
 or,nitinranjansharma,human,12,46f3a6a30f455bd4,flagged,en,,yes,no,latin_heavy,short,,,,1.0
 or,nitinranjansharma,human,13,29ff86946d62af97,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,14,b29a4bf8f7a47e64,flagged,en,or,yes,no,other_script;latin_heavy,other_script,,,,0.6061
+or,nitinranjansharma,human,15,d391c05f2ac8d14e,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.3745
 or,nitinranjansharma,human,16,47f2a7f5be345d89,random,or,,no,no,,agree,or,or,unknown,0.0
 or,nitinranjansharma,human,17,2da60b70a6bb54ca,random,or,,no,no,,agree,or,or,unknown,0.0
 or,nitinranjansharma,human,18,200676dc022d0679,random,or,,no,no,,agree,or,or,unknown,0.0
@@ -316,39 +372,80 @@ or,nitinranjansharma,human,21,aae6f6fa9ade5714,random,or,,no,no,,agree,or,or,unk
 or,nitinranjansharma,human,22,21eaa20b708d5615,random,or,,no,no,,agree,or,or,unknown,0.0
 or,nitinranjansharma,human,23,fa9bd05a4813b083,random,or,,no,no,,agree,or,or,unknown,0.0
 or,nitinranjansharma,human,24,df82f6665eaefcd4,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,25,ddb3da8800bbce46,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.3022
 or,nitinranjansharma,human,26,e8ffe529364a10b7,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,27,dc544d403e775054,flagged,en,or,yes,no,latin_heavy,agree,or,or,unknown,0.3992
+or,nitinranjansharma,human,28,95d178780aa8e92a,flagged,en,or,yes,no,other_script;latin_heavy,other_script,,,,0.5107
 or,nitinranjansharma,human,29,03b22e153f14b193,random,or,,no,no,,agree,or,or,unknown,0.0443
+or,nitinranjansharma,human,30,d89c8fc8b22c16dc,flagged,en,or,yes,no,other_script;latin_heavy,other_script,,,,0.5298
 or,nitinranjansharma,human,31,aee115cf0d3941e4,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,32,d0b1a9a8baf8a411,flagged,en,or,yes,no,other_script;latin_heavy,other_script,,,,0.5898
 or,nitinranjansharma,human,33,e49caecb58b74af0,random,or,,no,no,,agree,or,or,unknown,0.0
 or,nitinranjansharma,human,34,1641485bdc67d7fe,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,35,5131fcae6bb56969,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.4543
 or,nitinranjansharma,human,36,0ef8e67a93dd7a72,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,37,bdfcebdfbc45b5bf,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.3227
+or,nitinranjansharma,human,38,6cbebce76492fc10,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.2704
+or,nitinranjansharma,human,40,22717ac1a5a63b4f,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.3633
+or,nitinranjansharma,human,41,5b2193e2b6a645b7,random,or,en,no,no,,agree,or,or,unknown,0.0916
+or,nitinranjansharma,human,42,2171b0a0bc723bf7,flagged,or,en,no,no,other_script;latin_heavy,other_script,,,,0.5944
+or,nitinranjansharma,human,43,d370f34588d2b349,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.4514
 or,nitinranjansharma,human,44,efde0520db42dd18,random,or,,no,no,,agree,or,or,unknown,0.0
 or,nitinranjansharma,human,45,840278063cb9aeea,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,46,48c07f60757c6c5f,flagged,or,en,no,no,other_script;latin_heavy,other_script,,,,0.5347
 or,nitinranjansharma,human,47,31125ded69a15581,random,or,,no,no,,agree,or,or,unknown,0.0088
 or,nitinranjansharma,human,48,b2825b2cad067a5d,flagged,or,,no,no,latin_heavy,agree,or,or,unknown,0.4888
+or,nitinranjansharma,human,49,c3c816860c292ec5,flagged,or,en,no,no,other_script;latin_heavy,other_script,,,,0.5512
+or,nitinranjansharma,human,50,39f33071f8895ef5,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.4146
+or,nitinranjansharma,human,51,43d015cc764d7309,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.2749
 or,nitinranjansharma,human,52,fe1703522e97ca0c,random,or,,no,no,,agree,or,or,unknown,0.0
 or,nitinranjansharma,human,53,e5be5bfd67280b18,random,or,,no,no,,agree,or,or,unknown,0.0
 or,nitinranjansharma,human,54,728a29f035ffa7c7,flagged,cant_tell,,,no,latin_heavy,short,,,,0.9964
+or,nitinranjansharma,human,55,b7ec16d28eec04cc,flagged,or,en,no,no,other_script;latin_heavy,other_script,,,,0.6054
 or,nitinranjansharma,human,56,07d0858346a76daa,random,or,,no,no,,agree,or,or,unknown,0.0
 or,nitinranjansharma,human,57,ed07124081524a84,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,58,d6114a250d1f5c66,flagged,or,en,no,no,other_script;latin_heavy,other_script,,,,0.729
+or,nitinranjansharma,human,59,cb162ed31a5522d7,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.2862
 or,nitinranjansharma,human,60,3a8e9d94568b2b50,random,or,,no,no,,agree,or,or,unknown,0.0
 or,nitinranjansharma,human,61,f4a495d35e119d01,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,62,2af9efd876838510,flagged,or,en,no,no,other_script;latin_heavy,other_script,,,,0.6391
 or,nitinranjansharma,human,63,0745274aa06058e7,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,64,6e2541a8b2e3d12e,flagged,or,en,no,no,other_script;latin_heavy,other_script,,,,0.5135
+or,nitinranjansharma,human,65,820b7514a9b4e539,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.3574
 or,nitinranjansharma,human,66,02e72c48a902a685,random,or,,no,no,,agree,or,or,unknown,0.0036
+or,nitinranjansharma,human,67,350d54d36599a60f,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.4531
 or,nitinranjansharma,human,68,0966ae883b485c2b,random,or,,no,no,,agree,or,or,unknown,0.0
 or,nitinranjansharma,human,69,1f0abbbcf24a6097,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,70,0a15c3d71d851983,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.3177
+or,nitinranjansharma,human,71,3251e9c39707fe98,flagged,or,en,no,no,other_script;latin_heavy,other_script,,,,0.5139
 or,nitinranjansharma,human,72,25c718b41bf164c4,random,or,,no,no,,agree,or,or,unknown,0.0051
+or,nitinranjansharma,human,73,419711b76858998e,flagged,or,en,no,no,other_script;latin_heavy,other_script,,,,0.703
 or,nitinranjansharma,human,74,08896e5e1c4ca8e3,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,75,9ce7a3a4fff36076,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.2633
 or,nitinranjansharma,human,76,757eb67a0cb8a7fc,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,77,27239f3a7e9753e8,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.4509
+or,nitinranjansharma,human,78,5b881c480161f040,flagged,or,en,no,no,other_script;latin_heavy,other_script,,,,0.6354
 or,nitinranjansharma,human,79,2d4a2986a5a96ea0,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,80,fec527862bd53f81,flagged,or,en,no,no,other_script,other_script,,,,0.1863
+or,nitinranjansharma,human,81,83794569072b183e,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.3847
 or,nitinranjansharma,human,82,2c8d45780f3a7408,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,83,ed7f1d3e8f4277b2,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.359
+or,nitinranjansharma,human,84,a4178d876fe64446,flagged,or,en,no,no,other_script;latin_heavy,other_script,,,,0.5984
 or,nitinranjansharma,human,85,ba3180bd21ec87ca,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,86,cfcddbb2920a5212,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.304
+or,nitinranjansharma,human,87,48ba9528ecc3b3f0,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.3467
 or,nitinranjansharma,human,88,85acdd67013a9f26,random,or,,no,no,,agree,or,or,unknown,0.0
 or,nitinranjansharma,human,89,10ec049e2a4c64f7,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,90,bf164618fe746ec7,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.3226
+or,nitinranjansharma,human,91,a7cc7defc4fa3cc7,flagged,or,en,no,no,other_script;latin_heavy,other_script,,,,0.5074
+or,nitinranjansharma,human,92,0458b0ac18ddefa7,flagged,or,en,no,no,other_script;latin_heavy,other_script,,,,0.5792
 or,nitinranjansharma,human,93,f7dbcb62104bbad5,random,or,,no,no,,agree,or,or,unknown,0.025
 or,nitinranjansharma,human,94,638b5f0c1196f21b,random,or,,no,no,,agree,or,or,unknown,0.0
 or,nitinranjansharma,human,95,95aff43961f3e94c,random,or,,no,no,,agree,or,or,unknown,0.1081
 or,nitinranjansharma,human,96,22e53375afbdea19,random,or,,no,no,,agree,or,or,unknown,0.0
+or,nitinranjansharma,human,97,fe5b2b62862d3f71,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.3311
+or,nitinranjansharma,human,98,46f02b1ad1fcf59a,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.4573
+or,nitinranjansharma,human,99,df99811984ba47d4,flagged,or,en,no,no,latin_heavy,agree,or,or,unknown,0.3329
 or,nitinranjansharma,human,100,af3b9d18fa1c5481,random,or,,no,no,,agree,or,or,unknown,0.0
 sa,rjvim,"machine-assisted, reader-checked",1,e21181cd87b5e54d,random,sa,,no,no,,agree,sa,sa,sa,0.0
 sa,rjvim,"machine-assisted, reader-checked",2,137b8a3fc4ada291,flagged,sa,hi,no,no,markers_other,agree,sa,sa,hi,0.0198
@@ -550,3 +647,103 @@ ta,truesrini,human,97,959908962ddc670c,flagged,ta,en,no,no,latin_heavy,agree,ta,
 ta,truesrini,human,98,2ba01b3fe1ba56c3,random,ta,,no,no,,agree,ta,ta,ta,0.0
 ta,truesrini,human,99,62cfa388e6655dd8,flagged,ta,en,no,no,latin_heavy,agree,ta,ta,unknown,0.3556
 ta,truesrini,human,100,4ccb13afea50c29a,random,ta,,no,no,,agree,ta,ta,ta,0.0
+te,oddjoker91,human,1,89e89ca918fa1763,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,2,1b0080ab80661c30,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,3,58f720db58bc75de,flagged,te,en,yes,no,latin_heavy,agree,te,te,unknown,0.4137
+te,oddjoker91,human,4,c5eafc42b9574f5f,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.2965
+te,oddjoker91,human,5,cb00013080cc348a,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,6,96ab8cc64c64cf2e,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.3619
+te,oddjoker91,human,7,1af3df19370abdba,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,8,5df3e0a1886194ff,flagged,en,te,yes,no,other_script;latin_heavy,other_script,,,,0.5161
+te,oddjoker91,human,9,693e4df148892f6b,random,te,en,no,no,latin_heavy,agree,te,te,unknown,0.3409
+te,oddjoker91,human,10,301a8bb215cd3702,flagged,en,,yes,no,latin_heavy,short,,,,1.0
+te,oddjoker91,human,11,166dfd05590cdff0,flagged,en,te,yes,no,latin_heavy,agree,te,te,unknown,0.421
+te,oddjoker91,human,12,062168abf1d9de98,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.2508
+te,oddjoker91,human,13,0e711f0c1303aa9e,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,14,63dfa904e72f9d6e,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,15,a5cd05001c1abaa1,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.3597
+te,oddjoker91,human,16,d61d02bed17f8e56,flagged,te,en,no,yes,latin_heavy,agree,te,te,unknown,0.3549
+te,oddjoker91,human,17,fd29af068fe3bdd5,flagged,te,,no,no,other_script;latin_heavy,other_script,,,,0.5104
+te,oddjoker91,human,18,e3302b6ce0259728,flagged,en,te,yes,no,other_script;latin_heavy,other_script,,,,0.5145
+te,oddjoker91,human,19,a698df1539cabd13,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.3841
+te,oddjoker91,human,20,2059f4f638804dbc,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.2881
+te,oddjoker91,human,21,90a32d97664f3482,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,22,22b71d742fbd86cf,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.4183
+te,oddjoker91,human,23,959492a9acc7a761,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,24,ce3af5dec42bdd5f,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,25,8de2c2b265814a35,flagged,te,"hi,en",no,yes,latin_heavy,agree,te,te,unknown,0.2994
+te,oddjoker91,human,26,e7ed9df2b4b777eb,flagged,en,te,yes,no,other_script;latin_heavy,other_script,,,,0.5097
+te,oddjoker91,human,27,a07ec3f72dfc8127,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,28,59d440d64949f07a,random,te,en,no,no,,agree,te,te,unknown,0.1487
+te,oddjoker91,human,29,ef4cf11d7e8d3d4e,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,30,878c29798b0fc382,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.4114
+te,oddjoker91,human,31,75e7de08c50d40e7,random,te,,no,no,,agree,te,te,unknown,0.0348
+te,oddjoker91,human,32,565975791cd9fb66,flagged,en,te,yes,no,other_script;latin_heavy,other_script,,,,0.8397
+te,oddjoker91,human,33,52e2cec536e7caec,flagged,en,te,yes,no,other_script;latin_heavy,other_script,,,,0.7096
+te,oddjoker91,human,34,2bd2c9923a478468,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,35,81d261a21241708c,random,te,,no,no,,agree,te,te,unknown,0.0123
+te,oddjoker91,human,36,72f4798c9f4cb5e8,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,37,f7bc195bd5284de4,flagged,te,en,no,yes,latin_heavy,agree,te,te,unknown,0.4021
+te,oddjoker91,human,38,08a7e77603f0a173,random,te,,no,no,,agree,te,te,unknown,0.0283
+te,oddjoker91,human,39,7ffb8e7cbdf4c014,random,te,,no,no,,agree,te,te,unknown,0.0324
+te,oddjoker91,human,40,ca9dd59c6b16f3f5,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,41,5cf57b360ac640f4,random,te,,no,no,,agree,te,te,unknown,0.0025
+te,oddjoker91,human,42,50e735513b4667ec,flagged,en,,yes,no,latin_heavy,short,,,,1.0
+te,oddjoker91,human,43,60e167b2ed282867,random,te,en,no,no,,agree,te,te,unknown,0.0615
+te,oddjoker91,human,44,0ffde12ecb4d6dcc,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.3708
+te,oddjoker91,human,45,3ec2d8f3c64ee640,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.3524
+te,oddjoker91,human,46,92d4dd4bcb412b21,flagged,en,te,yes,no,other_script;latin_heavy,other_script,,,,0.6097
+te,oddjoker91,human,47,a32dbb4c731bac51,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,48,7f9ab85d6149a004,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,49,60da7f1037d6a621,flagged,en,te,yes,no,other_script;latin_heavy,other_script,,,,0.651
+te,oddjoker91,human,50,1701c4fd26e4a5fd,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,51,5bfccf118aa900a0,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,52,893e09e689970e63,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,53,04b956030caec965,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.2927
+te,oddjoker91,human,54,d916028f1cfd15dc,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,55,95e2a05401b17665,random,te,,no,no,,agree,te,te,unknown,0.0838
+te,oddjoker91,human,56,15ae2a8752fa6547,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,57,a08d6336c8b87dad,flagged,en,te,yes,no,latin_heavy,agree,te,te,unknown,0.4965
+te,oddjoker91,human,58,650cd6c6ec301785,flagged,te,"en,arabic",no,no,other_script;latin_heavy,other_script,,,,0.4916
+te,oddjoker91,human,59,9382200317951c21,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,60,f3037ccf1e6a1a7c,flagged,en,te,yes,no,latin_heavy,agree,te,te,unknown,0.4263
+te,oddjoker91,human,61,f2225b5d6da881cb,random,te,,no,no,,agree,te,te,unknown,0.0019
+te,oddjoker91,human,62,7221e54f5878507a,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,63,8f399f01a4fb7fcc,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,64,3f02e101218b22a6,flagged,other,"te,en",no,no,other_script;latin_heavy,other_script,,,,0.3632
+te,oddjoker91,human,65,662f2c248665ed3f,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.2901
+te,oddjoker91,human,66,5ed56c2b4bb406a9,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.3994
+te,oddjoker91,human,67,e82cfd104e64124d,flagged,en,te,yes,no,other_script;latin_heavy,other_script,,,,0.5855
+te,oddjoker91,human,68,01ca7f139b481520,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,69,30aa62309c8856c3,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,70,84d9b210454e354d,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.4423
+te,oddjoker91,human,71,dda315311cfe3953,flagged,other,te,no,no,other_script;latin_heavy,other_script,,,,0.6224
+te,oddjoker91,human,72,d0de337cbfb6be5f,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,73,75f91a891d029afe,random,te,,no,no,,agree,te,te,unknown,0.0394
+te,oddjoker91,human,74,8759a34e426275a2,flagged,te,,no,no,split_vote;latin_heavy,agree,te,te,unknown,0.3374
+te,oddjoker91,human,75,7a2fb8242075ef38,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.3879
+te,oddjoker91,human,76,c15e2553be1ab24b,flagged,en,te,yes,no,other_script;latin_heavy,other_script,,,,0.5723
+te,oddjoker91,human,77,a57ef29e1407a3eb,random,te,,no,no,,agree,te,te,unknown,0.0123
+te,oddjoker91,human,78,3fbd51784b387f72,random,te,,no,no,,agree,te,te,unknown,0.0823
+te,oddjoker91,human,79,a5ed271c0ca09471,flagged,en,te,yes,no,other_script;latin_heavy,other_script,,,,0.517
+te,oddjoker91,human,80,fdaee993868daead,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,81,1662076c382dee5f,random,te,,no,no,,agree,te,te,unknown,0.0036
+te,oddjoker91,human,82,350fedc4f778ec60,flagged,en,,yes,no,latin_heavy,short,,,,1.0
+te,oddjoker91,human,83,53906cf4205a25b4,flagged,en,te,yes,no,latin_heavy,agree,te,te,unknown,0.4179
+te,oddjoker91,human,84,ea719fa9d98e70f3,flagged,en,te,yes,no,other_script;latin_heavy,other_script,,,,0.5092
+te,oddjoker91,human,85,8066e6600645070d,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,86,9f6d8063ebb29de5,flagged,te,,no,no,latin_heavy,agree,te,te,unknown,0.2696
+te,oddjoker91,human,87,23a35bdb645024f0,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.4233
+te,oddjoker91,human,88,14585a9cc5b6de68,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,89,b1e03dff52f9a374,random,te,,no,no,,agree,te,te,unknown,0.0326
+te,oddjoker91,human,90,966eb8088e42d90b,flagged,en,te,yes,no,other_script;latin_heavy,other_script,,,,0.5072
+te,oddjoker91,human,91,c176176f99fcb5c4,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,92,ed66186e80d285b2,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.2874
+te,oddjoker91,human,93,3230cc80e450f390,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.2679
+te,oddjoker91,human,94,0b67c68108c7971e,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,95,fac9382a587500d3,flagged,te,en,no,no,latin_heavy,agree,te,te,unknown,0.3231
+te,oddjoker91,human,96,18137123f912a81c,random,te,,no,no,,agree,te,te,unknown,0.0125
+te,oddjoker91,human,97,2932482a2635b973,flagged,en,te,yes,no,other_script;latin_heavy,other_script,,,,0.5019
+te,oddjoker91,human,98,ab47d3c242894420,random,te,,no,no,,agree,te,te,unknown,0.0
+te,oddjoker91,human,99,7ce18abfa9c69925,random,te,,no,no,,agree,te,te,unknown,0.0042
+te,oddjoker91,human,100,57e375ffaf50f423,flagged,en,te,yes,yes,other_script;latin_heavy,other_script,,,,0.9546
