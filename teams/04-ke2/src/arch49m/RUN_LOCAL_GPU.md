@@ -1,6 +1,6 @@
 # Design task 4 screen on a local GPU machine
 
-The same screen as the two Kaggle sessions (`teams/04-ke2/jobs/2026-12-01-arch49m-screen.md`): Mukund's 49M KE2
+The same screen as the two Kaggle sessions (`teams/04-ke2/jobs/2026-12-01-arch49m-screen.md`): #1098's 49M KE2
 model (#1098, fp32), 30M tokens per run, held-out bits per byte at 10M/20M/30M, the fold head, the same public
 stand-in text (sha256 `557d6a1f…`). Everything is one script, `local_screen.sh` (the local twin of the Kaggle
 launcher). The "Context" section explains where the task comes from and why every choice was made; sections 1 to 7
@@ -88,7 +88,7 @@ parameters.
 
 * **Fold head for every arm.** Measured on a Kaggle T4 (30 steps of base): fold 2.35 s/step, Team 5's gather head
   3.00 s/step. The planned rule asked for 1.5x before switching; at 3.1 h per run the gather head fits about 7 of the
-  9 runs per 12-hour session, the fold head all 9. Cost: base is not bit-comparable with Mukund's gather-head A0.
+  9 runs per 12-hour session, the fold head all 9. Cost: base is not bit-comparable with #1098's gather-head A0.
 * **Seeds split across two Kaggle accounts:** seed 1234 on the owner's account, seed 1235 on a second account, each with
   an explicit `QUEUE` (all 9 arms, same order: base, drop00, drop10, drop20, ngram3, layerattn, mtp, ngram2, ngram4).
 * **Kill rule** compares an arm with base at the same seed in the same output folder; base and the dropout arms are
@@ -185,7 +185,7 @@ PREPARE_ONLY=1 OUT=~/ke2-out bash teams/04-ke2/src/arch49m/local_screen.sh
 It downloads and checks the tokenizer (sha256 `e6b93a93…`, Team 3's release README), builds the training text from
 Hugging Face into `/tmp/train_public.jsonl` (200 MB) and prints its sha256. It must be
 `557d6a1f988c038fa7bd572dec1048402b8b7c369e1f8dec1321cd5287813c81`, the Kaggle sessions' text; if the script prints a
-WARNING instead, stop and tell Dattatreya: the runs would not be comparable.
+WARNING instead, stop and tell `dattatreyamanjunath`: the runs would not be comparable.
 
 ## 5. Measure the speed (about 10 minutes), then start the runs
 
