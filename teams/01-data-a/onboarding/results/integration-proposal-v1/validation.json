@@ -5415,9 +5415,9 @@
   },
   "notebook_issue_web_code_experiments": {
     "approval_status": "PENDING",
-    "cached_pilots": "not used: synthetic candidate parts only; no local converted caches",
-    "candidate_sha256": "52a582e95b0044705586fe5d6ed7a7ce6cd24f1e767bc8e6e59a85f11bd2eb9a",
-    "candidate_sha256_note": "LF bytes; this run wrote CRLF on Windows, so its on-disk hash differs.",
+    "cached_pilots": "not used; real rows were read in memory instead (below)",
+    "candidate_sha256": "e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50",
+    "candidate_sha256_note": "LF bytes; these runs wrote CRLF on Windows, so the on-disk hash differs.",
     "checks_without_change": "Pinned prose F1 left unfenced code (hosts, ports, IPs, dates) unchanged; upstream <EMAIL>/<IP_ADDRESS>/<KEY> placeholders and @mentions are preserved.",
     "coverage_limits": [
       "Only recognised command targets and connection schemes are protected; uncommon shell syntax needs review.",
@@ -5437,11 +5437,14 @@
     "experiment_packs": 26,
     "experimental_verification": "PASS",
     "findings_fixed": [
-      "IPython shell escapes (!ssh, !scp, %sx) were masked as <EMAIL>.",
-      "Pasted prompts (user@host:~$, [user@host dir]$, with optional (venv)) were masked.",
-      "Driver-qualified connection URLs (mysql+pymysql://, mongodb+srv://) were not recognised: password+host became <EMAIL>.",
-      "subprocess argv lists ([\"ssh\", \"user@host\", ...]) were masked.",
-      "The pinned prose rule masks SCP-style git remotes (git clone git@github.com:org/repo.git); email-only already kept them."
+      "Synthetic: IPython shell escapes (!ssh, !scp, %sx) were masked as <EMAIL>.",
+      "Synthetic: pasted prompts (user@host:~$, [user@host dir]$, optional (venv)) were masked.",
+      "Synthetic: driver-qualified connection URLs (mysql+pymysql://, mongodb+srv://) were not recognised; password+host became <EMAIL>.",
+      "Synthetic: subprocess argv lists ([\"ssh\", \"user@host\", ...]) were masked.",
+      "Synthetic: the pinned prose rule masks SCP-style git remotes (git@<host>:org/repo); email-only already kept them.",
+      "Real-data scan: tokens used as the URL user (https://<token>@github.com, Sentry DSN keys) would have survived as preserved logins; they are now masked as <SECRET>.",
+      "Real-data scan: template passwords ({DB_PASS}, $VAR, %(pw)s, <password>) were masked as <SECRET>, breaking code; they are now kept.",
+      "Real-data scan: the pinned prose rule masks retina/file names (Default@2x.png) on OPC pages; they are now kept, mirroring the pinned email-only file-name exemption."
     ],
     "gold_harm_status": "NOT_ESTABLISHED",
     "issue_packs": 4,
@@ -5488,19 +5491,877 @@
     },
     "semantic_failures": [],
     "source_code_sha256": {
-      "candidate_privacy.py": "034b10061fd6374a92c994c1aa8615708b0892c07e8e744355d6da07b8f25e56",
+      "adapters.py": "41dd69ff0930458e705ce2e933201601c4213128eda7a2b493c91b278906c703",
+      "candidate_privacy.py": "9548317aa0dd945551254bc1d466b18b0d04d09560841eeb2865484cd4fffacb",
       "integration_proposal.py": "3ae2e2346b99594a05c3fc541aa06ceb439729efecfc0fd2b197a2218a02ae2b",
       "privacy_experiments.py": "1e8df64425d38a35db3d34e8336db833a28ff5425ce1dd53c5c9b02a5751b7ac",
       "production_dispatch_bundle.py": "896641408d180b751384c9385ec96515905e37976c53e1140de9f58ffab4acac",
-      "tests/test_candidate_privacy.py": "d0a93abecb41a6f30204f3cb25aa3e837f80e0d793ff0ae835cb291195878b59",
+      "record_routing.py": "e4ffd7f416e5307b7125e74b3928059afd3937fd5207a99710c34ae83d35fe2c",
+      "stratified_sampling.py": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9",
+      "tests/test_candidate_privacy.py": "e662c5ec44a97eeb98e71d5a269b9b67261cb709492c12d28703a87d2107aa7c",
       "tests/test_privacy_experiments.py": "246b87aa62d4acf2ac1f597ccb2ebceb6d682a5ec77f8c568c93776066061863"
     },
-    "source_sampling": "NOT_RUN for the ten packs (no new acquisition)",
+    "source_replay": {
+      "candidate_note": "The replay candidate differs from candidate_sha256 by one comment line only (an example rewritten for the PR guard).",
+      "candidate_sha256": "440beb8ff9a27b9af4e90c80731af24ea066e7c7c4a8aa01569809c9b99ea479",
+      "gold_harm_status": "NOT_ESTABLISHED",
+      "group_scan": {
+        "design": {
+          "per_asset_mib": 64,
+          "per_pack_mib": 160,
+          "rows": "every row of the seeded row groups",
+          "storage": "in-memory; no source text written"
+        },
+        "note": "Diagnostic: every row of the seeded row groups, compared with the old email-only route. Every difference was reviewed locally. Kept logins, newly masked URL passwords/tokens, and prose-path masks of mailing-list \"name at domain\" addresses account for all of them.",
+        "packs": [
+          {
+            "changed": 112,
+            "differs_from_old_email_only": 99,
+            "new_address": 1,
+            "new_email": 158,
+            "new_phone": 1,
+            "new_secret": 0,
+            "old_email": 32,
+            "old_secret": 0,
+            "pack_id": "b2-opc-fineweb-code-corpus",
+            "remote_bytes_read": 10322036,
+            "rows": 6000,
+            "rows_with_at_sign": 498,
+            "second_pass_changes": 0
+          },
+          {
+            "changed": 12,
+            "differs_from_old_email_only": 6,
+            "new_address": 0,
+            "new_email": 11,
+            "new_phone": 0,
+            "new_secret": 9,
+            "old_email": 11,
+            "old_secret": 0,
+            "pack_id": "b2-starcoderdata-github-issues",
+            "remote_bytes_read": 9195150,
+            "rows": 6000,
+            "rows_with_at_sign": 2654,
+            "second_pass_changes": 0
+          },
+          {
+            "changed": 16,
+            "differs_from_old_email_only": 11,
+            "new_address": 0,
+            "new_email": 10,
+            "new_phone": 0,
+            "new_secret": 11,
+            "old_email": 12,
+            "old_secret": 0,
+            "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-python",
+            "remote_bytes_read": 22396000,
+            "rows": 5833,
+            "rows_with_at_sign": 586,
+            "second_pass_changes": 0
+          },
+          {
+            "changed": 1,
+            "differs_from_old_email_only": 0,
+            "new_address": 0,
+            "new_email": 1,
+            "new_phone": 0,
+            "new_secret": 0,
+            "old_email": 1,
+            "old_secret": 0,
+            "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-julia",
+            "remote_bytes_read": 22396000,
+            "rows": 60,
+            "rows_with_at_sign": 33,
+            "second_pass_changes": 0
+          },
+          {
+            "changed": 0,
+            "differs_from_old_email_only": 0,
+            "new_address": 0,
+            "new_email": 0,
+            "new_phone": 0,
+            "new_secret": 0,
+            "old_email": 0,
+            "old_secret": 0,
+            "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-r",
+            "remote_bytes_read": 22396000,
+            "rows": 46,
+            "rows_with_at_sign": 12,
+            "second_pass_changes": 0
+          },
+          {
+            "changed": 19,
+            "differs_from_old_email_only": 12,
+            "new_address": 0,
+            "new_email": 12,
+            "new_phone": 0,
+            "new_secret": 31,
+            "old_email": 18,
+            "old_secret": 0,
+            "pack_id": "b2-starcoderdata-jupyter-jupyter-structured-clean-dedup",
+            "remote_bytes_read": 26785222,
+            "rows": 6000,
+            "rows_with_at_sign": 650,
+            "second_pass_changes": 0
+          },
+          {
+            "changed": 8,
+            "differs_from_old_email_only": 4,
+            "new_address": 0,
+            "new_email": 16,
+            "new_phone": 0,
+            "new_secret": 18,
+            "old_email": 22,
+            "old_secret": 0,
+            "pack_id": "b2-starcoder2data-extras-issues-kaggle-issues",
+            "remote_bytes_read": 14033138,
+            "rows": 6000,
+            "rows_with_at_sign": 2170,
+            "second_pass_changes": 0
+          },
+          {
+            "changed": 0,
+            "differs_from_old_email_only": 0,
+            "new_address": 0,
+            "new_email": 0,
+            "new_phone": 0,
+            "new_secret": 0,
+            "old_email": 0,
+            "old_secret": 0,
+            "pack_id": "b2-starcoder2data-extras-issues-kaggle-kaggle",
+            "remote_bytes_read": 23972428,
+            "rows": 6000,
+            "rows_with_at_sign": 440,
+            "second_pass_changes": 0
+          },
+          {
+            "changed": 7,
+            "differs_from_old_email_only": 2,
+            "new_address": 0,
+            "new_email": 7,
+            "new_phone": 0,
+            "new_secret": 3,
+            "old_email": 7,
+            "old_secret": 0,
+            "pack_id": "b2-issues-kaggle-notebooks-issues",
+            "remote_bytes_read": 8511090,
+            "rows": 6000,
+            "rows_with_at_sign": 2112,
+            "second_pass_changes": 0
+          },
+          {
+            "changed": 88,
+            "differs_from_old_email_only": 5,
+            "new_address": 0,
+            "new_email": 173,
+            "new_phone": 0,
+            "new_secret": 4,
+            "old_email": 176,
+            "old_secret": 0,
+            "pack_id": "b2-the-stack-github-issues",
+            "remote_bytes_read": 9075490,
+            "rows": 6000,
+            "rows_with_at_sign": 2746,
+            "second_pass_changes": 0
+          }
+        ],
+        "rows_scanned": 47939,
+        "unrouted_or_other_language_rows": 61
+      },
+      "reader": "stratified_sampling.sample_reader and adapters.RangeFile at the pinned revisions; jupyter-scripts rows routed with record_routing.record_language.",
+      "seeded_sample": {
+        "design": {
+          "assets": 3,
+          "groups_per_asset": 2,
+          "per_asset_mib": 12,
+          "per_pack_mib": 32,
+          "rows_per_group": 4,
+          "seed": 974,
+          "storage": "in-memory; no source text written"
+        },
+        "packs": [
+          {
+            "asset_errors": [],
+            "assets_read": [
+              {
+                "asset": "data/train-00053-of-00510.parquet",
+                "row_groups": [
+                  16,
+                  147
+                ],
+                "upstream_row_ordinals": [
+                  16148,
+                  16856,
+                  16958,
+                  16972,
+                  147286,
+                  147304,
+                  147831,
+                  147874
+                ]
+              },
+              {
+                "asset": "data/train-00309-of-00510.parquet",
+                "row_groups": [
+                  44,
+                  143
+                ],
+                "upstream_row_ordinals": [
+                  44257,
+                  44281,
+                  44525,
+                  44958,
+                  143073,
+                  143303,
+                  143422,
+                  143860
+                ]
+              },
+              {
+                "asset": "data/train-00500-of-00510.parquet",
+                "row_groups": [
+                  86,
+                  149
+                ],
+                "upstream_row_ordinals": [
+                  86491,
+                  86719,
+                  86783,
+                  86839,
+                  149069,
+                  149405,
+                  149515,
+                  149603
+                ]
+              }
+            ],
+            "changed": 0,
+            "differs_from_old_email_only": 0,
+            "pack_id": "b2-opc-fineweb-code-corpus",
+            "remote_bytes_read": 10638141,
+            "revision": "9e8e48e666c226294d6f9e6c2e13f2c84c1c06f3",
+            "rows": 24,
+            "second_pass_changes": 0,
+            "selected_assets": [
+              "data/train-00053-of-00510.parquet",
+              "data/train-00309-of-00510.parquet",
+              "data/train-00500-of-00510.parquet"
+            ]
+          },
+          {
+            "asset_errors": [],
+            "assets_read": [
+              {
+                "asset": "github-issues-filtered-structured/train-00014-of-00059.parquet",
+                "row_groups": [
+                  199,
+                  415
+                ],
+                "upstream_row_ordinals": [
+                  199019,
+                  199381,
+                  199431,
+                  199628,
+                  415040,
+                  415072,
+                  415521,
+                  415946
+                ]
+              },
+              {
+                "asset": "github-issues-filtered-structured/train-00021-of-00059.parquet",
+                "row_groups": [
+                  28,
+                  487
+                ],
+                "upstream_row_ordinals": [
+                  28197,
+                  28336,
+                  28343,
+                  28445,
+                  487054,
+                  487159,
+                  487324,
+                  487611
+                ]
+              },
+              {
+                "asset": "github-issues-filtered-structured/train-00045-of-00059.parquet",
+                "row_groups": [
+                  22,
+                  412
+                ],
+                "upstream_row_ordinals": [
+                  22358,
+                  22582,
+                  22824,
+                  22996,
+                  412190,
+                  412336,
+                  412654,
+                  412893
+                ]
+              }
+            ],
+            "changed": 0,
+            "differs_from_old_email_only": 0,
+            "pack_id": "b2-starcoderdata-github-issues",
+            "remote_bytes_read": 9227885,
+            "revision": "9fc30b578cedaec69e47302df72cf00feed7c8c4",
+            "rows": 24,
+            "second_pass_changes": 0,
+            "selected_assets": [
+              "github-issues-filtered-structured/train-00014-of-00059.parquet",
+              "github-issues-filtered-structured/train-00021-of-00059.parquet",
+              "github-issues-filtered-structured/train-00045-of-00059.parquet"
+            ]
+          },
+          {
+            "asset_errors": [],
+            "assets_read": [
+              {
+                "asset": "jupyter-scripts-dedup-filtered/train-00000-of-00008.parquet",
+                "row_groups": [
+                  27,
+                  65
+                ],
+                "upstream_row_ordinals": [
+                  27221,
+                  27234,
+                  27384,
+                  27396,
+                  65455,
+                  65549,
+                  65890,
+                  65941
+                ]
+              },
+              {
+                "asset": "jupyter-scripts-dedup-filtered/train-00004-of-00008.parquet",
+                "row_groups": [
+                  23,
+                  113
+                ],
+                "upstream_row_ordinals": [
+                  23264,
+                  23341,
+                  23466,
+                  23531,
+                  113412,
+                  113435,
+                  113779,
+                  113915
+                ]
+              },
+              {
+                "asset": "jupyter-scripts-dedup-filtered/train-00007-of-00008.parquet",
+                "row_groups": [
+                  0,
+                  110
+                ],
+                "upstream_row_ordinals": [
+                  107,
+                  191,
+                  678,
+                  973,
+                  110246,
+                  110755,
+                  110895,
+                  110977
+                ]
+              }
+            ],
+            "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-julia",
+            "remote_bytes_read": 23003650,
+            "revision": "9fc30b578cedaec69e47302df72cf00feed7c8c4",
+            "selected_assets": [
+              "jupyter-scripts-dedup-filtered/train-00000-of-00008.parquet",
+              "jupyter-scripts-dedup-filtered/train-00004-of-00008.parquet",
+              "jupyter-scripts-dedup-filtered/train-00007-of-00008.parquet"
+            ]
+          },
+          {
+            "asset_errors": [],
+            "assets_read": [
+              {
+                "asset": "jupyter-scripts-dedup-filtered/train-00000-of-00008.parquet",
+                "row_groups": [
+                  27,
+                  65
+                ],
+                "upstream_row_ordinals": [
+                  27221,
+                  27234,
+                  27384,
+                  27396,
+                  65455,
+                  65549,
+                  65890,
+                  65941
+                ]
+              },
+              {
+                "asset": "jupyter-scripts-dedup-filtered/train-00004-of-00008.parquet",
+                "row_groups": [
+                  23,
+                  113
+                ],
+                "upstream_row_ordinals": [
+                  23264,
+                  23341,
+                  23466,
+                  23531,
+                  113412,
+                  113435,
+                  113779,
+                  113915
+                ]
+              },
+              {
+                "asset": "jupyter-scripts-dedup-filtered/train-00007-of-00008.parquet",
+                "row_groups": [
+                  0,
+                  110
+                ],
+                "upstream_row_ordinals": [
+                  107,
+                  191,
+                  678,
+                  973,
+                  110246,
+                  110755,
+                  110895,
+                  110977
+                ]
+              }
+            ],
+            "changed": 0,
+            "differs_from_old_email_only": 0,
+            "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-python",
+            "remote_bytes_read": 23003650,
+            "revision": "9fc30b578cedaec69e47302df72cf00feed7c8c4",
+            "rows": 24,
+            "second_pass_changes": 0,
+            "selected_assets": [
+              "jupyter-scripts-dedup-filtered/train-00000-of-00008.parquet",
+              "jupyter-scripts-dedup-filtered/train-00004-of-00008.parquet",
+              "jupyter-scripts-dedup-filtered/train-00007-of-00008.parquet"
+            ]
+          },
+          {
+            "asset_errors": [],
+            "assets_read": [
+              {
+                "asset": "jupyter-scripts-dedup-filtered/train-00000-of-00008.parquet",
+                "row_groups": [
+                  27,
+                  65
+                ],
+                "upstream_row_ordinals": [
+                  27221,
+                  27234,
+                  27384,
+                  27396,
+                  65455,
+                  65549,
+                  65890,
+                  65941
+                ]
+              },
+              {
+                "asset": "jupyter-scripts-dedup-filtered/train-00004-of-00008.parquet",
+                "row_groups": [
+                  23,
+                  113
+                ],
+                "upstream_row_ordinals": [
+                  23264,
+                  23341,
+                  23466,
+                  23531,
+                  113412,
+                  113435,
+                  113779,
+                  113915
+                ]
+              },
+              {
+                "asset": "jupyter-scripts-dedup-filtered/train-00007-of-00008.parquet",
+                "row_groups": [
+                  0,
+                  110
+                ],
+                "upstream_row_ordinals": [
+                  107,
+                  191,
+                  678,
+                  973,
+                  110246,
+                  110755,
+                  110895,
+                  110977
+                ]
+              }
+            ],
+            "pack_id": "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-r",
+            "remote_bytes_read": 23003650,
+            "revision": "9fc30b578cedaec69e47302df72cf00feed7c8c4",
+            "selected_assets": [
+              "jupyter-scripts-dedup-filtered/train-00000-of-00008.parquet",
+              "jupyter-scripts-dedup-filtered/train-00004-of-00008.parquet",
+              "jupyter-scripts-dedup-filtered/train-00007-of-00008.parquet"
+            ]
+          },
+          {
+            "asset_errors": [],
+            "assets_read": [
+              {
+                "asset": "jupyter-structured-clean-dedup/train-00001-of-00006.parquet",
+                "row_groups": [
+                  42,
+                  85
+                ],
+                "upstream_row_ordinals": [
+                  42146,
+                  42378,
+                  42529,
+                  42707,
+                  85155,
+                  85513,
+                  85749,
+                  85863
+                ]
+              },
+              {
+                "asset": "jupyter-structured-clean-dedup/train-00002-of-00006.parquet",
+                "row_groups": [
+                  14,
+                  67
+                ],
+                "upstream_row_ordinals": [
+                  14369,
+                  14482,
+                  14626,
+                  14721,
+                  67216,
+                  67753,
+                  67936,
+                  67974
+                ]
+              },
+              {
+                "asset": "jupyter-structured-clean-dedup/train-00005-of-00006.parquet",
+                "row_groups": [
+                  47,
+                  93
+                ],
+                "upstream_row_ordinals": [
+                  47003,
+                  47692,
+                  47744,
+                  47817,
+                  93033,
+                  93323,
+                  93517,
+                  93585
+                ]
+              }
+            ],
+            "changed": 0,
+            "differs_from_old_email_only": 0,
+            "pack_id": "b2-starcoderdata-jupyter-jupyter-structured-clean-dedup",
+            "remote_bytes_read": 27161333,
+            "revision": "9fc30b578cedaec69e47302df72cf00feed7c8c4",
+            "rows": 24,
+            "second_pass_changes": 0,
+            "selected_assets": [
+              "jupyter-structured-clean-dedup/train-00001-of-00006.parquet",
+              "jupyter-structured-clean-dedup/train-00002-of-00006.parquet",
+              "jupyter-structured-clean-dedup/train-00005-of-00006.parquet"
+            ]
+          },
+          {
+            "asset_errors": [],
+            "assets_read": [
+              {
+                "asset": "issues/train-00003-of-00016.parquet",
+                "row_groups": [
+                  4,
+                  857
+                ],
+                "upstream_row_ordinals": [
+                  4093,
+                  4307,
+                  4527,
+                  4960,
+                  857430,
+                  857484,
+                  857572,
+                  857875
+                ]
+              },
+              {
+                "asset": "issues/train-00008-of-00016.parquet",
+                "row_groups": [
+                  196,
+                  746
+                ],
+                "upstream_row_ordinals": [
+                  196057,
+                  196200,
+                  196329,
+                  196607,
+                  746072,
+                  746555,
+                  746703,
+                  746997
+                ]
+              },
+              {
+                "asset": "issues/train-00010-of-00016.parquet",
+                "row_groups": [
+                  384,
+                  536
+                ],
+                "upstream_row_ordinals": [
+                  384416,
+                  384636,
+                  384699,
+                  384966,
+                  536594,
+                  536781,
+                  536806,
+                  536906
+                ]
+              }
+            ],
+            "changed": 0,
+            "differs_from_old_email_only": 0,
+            "pack_id": "b2-starcoder2data-extras-issues-kaggle-issues",
+            "remote_bytes_read": 14224669,
+            "revision": "1ba0d4f31e4c3b6d8586505669841432a19b8c16",
+            "rows": 24,
+            "second_pass_changes": 0,
+            "selected_assets": [
+              "issues/train-00003-of-00016.parquet",
+              "issues/train-00008-of-00016.parquet",
+              "issues/train-00010-of-00016.parquet"
+            ]
+          },
+          {
+            "asset_errors": [],
+            "assets_read": [
+              {
+                "asset": "kaggle/train-00000-of-00003.parquet",
+                "row_groups": [
+                  95,
+                  165
+                ],
+                "upstream_row_ordinals": [
+                  95085,
+                  95416,
+                  95801,
+                  95820,
+                  165126,
+                  165351,
+                  165363,
+                  165404
+                ]
+              },
+              {
+                "asset": "kaggle/train-00001-of-00003.parquet",
+                "row_groups": [
+                  91,
+                  180
+                ],
+                "upstream_row_ordinals": [
+                  91148,
+                  91175,
+                  91200,
+                  91341,
+                  180105,
+                  180318,
+                  180677,
+                  180895
+                ]
+              },
+              {
+                "asset": "kaggle/train-00002-of-00003.parquet",
+                "row_groups": [
+                  5,
+                  135
+                ],
+                "upstream_row_ordinals": [
+                  5068,
+                  5316,
+                  5550,
+                  5901,
+                  135077,
+                  135641,
+                  135723,
+                  135804
+                ]
+              }
+            ],
+            "changed": 0,
+            "differs_from_old_email_only": 0,
+            "pack_id": "b2-starcoder2data-extras-issues-kaggle-kaggle",
+            "remote_bytes_read": 23972428,
+            "revision": "1ba0d4f31e4c3b6d8586505669841432a19b8c16",
+            "rows": 24,
+            "second_pass_changes": 0,
+            "selected_assets": [
+              "kaggle/train-00000-of-00003.parquet",
+              "kaggle/train-00001-of-00003.parquet",
+              "kaggle/train-00002-of-00003.parquet"
+            ]
+          },
+          {
+            "asset_errors": [],
+            "assets_read": [
+              {
+                "asset": "issues/train-00013-of-00062.parquet",
+                "row_groups": [
+                  104,
+                  180
+                ],
+                "upstream_row_ordinals": [
+                  104126,
+                  104366,
+                  104774,
+                  104954,
+                  180112,
+                  180113,
+                  180329,
+                  180576
+                ]
+              },
+              {
+                "asset": "issues/train-00039-of-00062.parquet",
+                "row_groups": [
+                  99,
+                  155
+                ],
+                "upstream_row_ordinals": [
+                  99154,
+                  99168,
+                  99614,
+                  99723,
+                  155472,
+                  155525,
+                  155554,
+                  155624
+                ]
+              },
+              {
+                "asset": "issues/train-00057-of-00062.parquet",
+                "row_groups": [
+                  9,
+                  164
+                ],
+                "upstream_row_ordinals": [
+                  9183,
+                  9255,
+                  9339,
+                  9784,
+                  164069,
+                  164290,
+                  164606,
+                  164717
+                ]
+              }
+            ],
+            "changed": 0,
+            "differs_from_old_email_only": 0,
+            "pack_id": "b2-issues-kaggle-notebooks-issues",
+            "remote_bytes_read": 8700935,
+            "revision": "ef882ad1ed8274340e8fc9bac087c903f2f75396",
+            "rows": 24,
+            "second_pass_changes": 0,
+            "selected_assets": [
+              "issues/train-00013-of-00062.parquet",
+              "issues/train-00039-of-00062.parquet",
+              "issues/train-00057-of-00062.parquet"
+            ]
+          },
+          {
+            "asset_errors": [],
+            "assets_read": [
+              {
+                "asset": "data/train-00002-of-00127.parquet",
+                "row_groups": [
+                  44,
+                  202
+                ],
+                "upstream_row_ordinals": [
+                  44246,
+                  44254,
+                  44342,
+                  44801,
+                  202075,
+                  202672,
+                  202837,
+                  202965
+                ]
+              },
+              {
+                "asset": "data/train-00048-of-00127.parquet",
+                "row_groups": [
+                  61,
+                  218
+                ],
+                "upstream_row_ordinals": [
+                  61003,
+                  61376,
+                  61446,
+                  61645,
+                  218093,
+                  218441,
+                  218475,
+                  218540
+                ]
+              },
+              {
+                "asset": "data/train-00100-of-00127.parquet",
+                "row_groups": [
+                  89,
+                  188
+                ],
+                "upstream_row_ordinals": [
+                  89002,
+                  89259,
+                  89334,
+                  89825,
+                  188180,
+                  188707,
+                  188713,
+                  188866
+                ]
+              }
+            ],
+            "changed": 0,
+            "differs_from_old_email_only": 0,
+            "pack_id": "b2-the-stack-github-issues",
+            "remote_bytes_read": 9261641,
+            "revision": "cc9b33d634f468760e05aead182e722ad2242c08",
+            "rows": 24,
+            "second_pass_changes": 0,
+            "selected_assets": [
+              "data/train-00002-of-00127.parquet",
+              "data/train-00048-of-00127.parquet",
+              "data/train-00100-of-00127.parquet"
+            ]
+          }
+        ],
+        "result": "216 rows (24 per pack; no julia/R rows in the sampled groups): zero changes, zero second-pass changes, no difference from the old email-only route."
+      },
+      "storage": "Rows read with HTTP range requests and held in memory only; no source text, Parquet or snippets committed or written to the repository."
+    },
     "supersedes": "login_markup_experiments.candidate_sha256: candidate_privacy.py changed. Its 124-row markup source replay was not rerun here.",
     "test_result": {
       "command": "python -m pytest teams/01-data-a/onboarding/tests -q --disable-warnings",
-      "log_sha256": "8893491e6c51d80c7e288b9c8c43e27ef6371faa73b70b544b934641542a6f17",
-      "passed": 342,
+      "log_sha256": "a93fff8149ea9c34096eb79841975c1b0224dc9c50209a4383f55791e9902a9d",
+      "passed": 355,
       "skipped": 0
     },
     "total_parts_checked": 205,

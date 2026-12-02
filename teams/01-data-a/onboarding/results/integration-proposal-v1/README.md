@@ -147,14 +147,41 @@ SCP-style git remotes. The last one is masked by the pinned prose rule, while
 email-only already kept it. Unfenced code (hosts, ports, IPs, dates) and upstream
 `<EMAIL>`/`<IP_ADDRESS>`/`<KEY>` placeholders survive the prose path unchanged.
 
+Real rows were then read in memory from the pinned revisions with `sample_reader`
+and `RangeFile`. Nothing was written to disk or committed. Two passes:
+
+- **Seeded sample:** seed 974, three assets, two groups and four rows per group,
+  12/32 MiB caps. 216 rows: zero changes, zero second-pass changes.
+- **Group scan:** every row of those same groups, 47,939 rows. Each new-route
+  output was compared with the old email-only route, and every difference was
+  reviewed. Zero second-pass changes.
+
+The scan found three more problems, now fixed:
+
+- Tokens used as the URL user (`https://<token>@github.com`, Sentry DSN keys)
+  would have survived as preserved logins. They are now masked as `<SECRET>`.
+- Template passwords (`{DB_PASS}`, `$VAR`, `<password>`) were masked, which broke
+  code. They are now kept.
+- The pinned prose rule masks file names like `Default@2x.png`. They are now
+  kept, mirroring email-only's file-name exemption.
+
+After these fixes, every remaining difference is one of three kinds:
+
+- a kept login (`ssh ubuntu@ec2-...`, `rsync user@host:`, `ssh://...`);
+- a newly masked URL password or token;
+- an OPC prose mask of a mailing-list `name at domain` address.
+
 The `notebook_issue_web_code_experiments` node in [validation.json](validation.json)
-records 26 experiment packs and 52 selected parts through the real job, zero semantic
-failures and zero second-pass changes. All 38 existing controls are unchanged. 342
-onboarding tests pass. These are synthetic controls only: no cached pilots or source
-sampling were rerun for the ten packs, and the earlier 124-row markup replay predates
-this candidate. Open items: logins passed as keyword arguments, argv lists with
-nested quotes, choosing one of the four overlapping issues packs (dedup), secret
-rules, gold/harm and cleaner-owner approval.
+records these counts. It also records 26 experiment packs and 52 selected parts
+through the real job, with zero semantic failures and unchanged existing controls.
+355 onboarding tests pass. Julia/R notebooks are rare: 60 and 46 rows in the scan,
+none in the seeded rows. The earlier 124-row markup replay predates this candidate.
+
+Open items:
+
+- logins passed as keyword arguments, and argv lists with nested quotes;
+- choosing one of the four overlapping issues packs (dedup);
+- secret rules, gold/harm and cleaner-owner approval.
 
 Reproduce isolated controls with `privacy_experiments.py --out
 out/b2-login-markup-next --cached-pilots out --discovery

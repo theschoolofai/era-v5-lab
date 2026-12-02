@@ -128,6 +128,34 @@ def test_url_passwords_are_masked_without_corrupting_structure(scheme, cleaner):
     assert safe(expected, cleaner) == expected
 
 
+@pytest.mark.parametrize('password', ['{DB_PASS}', '${PW}', '$PW', '%(pw)s', '%s', '<password>', '***'])
+def test_url_password_template_placeholders_are_code_not_secrets(password, cleaner):
+    text = 'create_engine(f"postgresql://{user}:' + password + '@localhost:5432/db")'
+    assert safe(text, cleaner) == text
+
+
+@pytest.mark.parametrize('user', ['ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8',
+                                  '0bab4064545e4a95b35d4e73f20f7632'])
+def test_token_in_url_user_part_is_masked_not_preserved_as_login(user, cleaner):
+    text = '!git remote add origin https://' + user + '@github.com/org/repo'
+    expected = '!git remote add origin https://<SECRET>@github.com/org/repo'
+    assert safe(text, cleaner) == expected
+    assert safe(expected, cleaner) == expected
+
+
+@pytest.mark.parametrize('text', ['@'.join(('https://$GITHUB_AUTH', 'github.com/org/repo')),
+                                  'ssh://' + LOGIN + ':2222/path', '@'.join(('https://ec2-user', 'host.internal.io/'))])
+def test_short_or_placeholder_url_users_stay(text, cleaner):
+    assert safe(text, cleaner) == text
+
+
+def test_retina_file_names_survive_prose_path(cleaner):
+    text = PADDING + 'Use Default.png, Default@2x.png and icon@3x.jpeg for the launch image.\n' + CONTACT
+    profile = privacy.ExperimentalProfile({'mode': 'markup_prose', 'syntax': 'markdown'}, cleaner)
+    _, out = profile.clean({'pack_id': 'b2-web-code-control', 'text': text})
+    assert 'Default@2x.png' in out and 'icon@3x.jpeg' in out and MAIL not in out
+
+
 def markup(syntax):
     expression = '555-010-0199'
     return {

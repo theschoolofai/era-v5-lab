@@ -68,15 +68,31 @@ def _b2_urls(text):
             yield match, userinfo, host
 
 
+# Template placeholders ({DB_PASS}, ${PW}, $PW, %(pw)s, %s, <password>, ***) are
+# code, not credentials; masking them breaks programs in notebooks and issues.
+_B2_PASSWORD_PLACEHOLDER = _b2_re.compile(r'\{[^{}]*\}|\$\{[^{}]*\}|\$\w+|%\(\w+\)s|%s|<[^<>]*>|\*+')
+# A user part that is itself a credential (https://<token>@github.com, Sentry DSN
+# keys): known token prefixes, or 20+ word characters mixing letters and digits.
+_B2_TOKEN_USER = _b2_re.compile(r'(?:gh[pousr]_|github_pat_|glpat-|xox[abprs]-)[\w-]+'
+                                r'|(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{20,}')
+# File names that look like emails (icon@2x.png, @scope/pkg.js). The pinned
+# email-only rule skips them; the pinned prose rule does not, so keep them here.
+_B2_FILE_NAME = _b2_re.compile(r'(?i)(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)*'
+                               r'\.(?:js|ts|py|go|rs|java|c|h|cpp|hpp|css|html|md|json|png|jpg|jpeg|svg|gif|webp)(?![\w-])')
+
+
 def _b2_url_credentials(text):
     """Narrow proposed credential rule; not a replacement for the secret rules."""
     spans = []
     for match, userinfo, host in _b2_urls(text):
         if ':' in userinfo:
             user, password = userinfo.split(':', 1)
-            if password and password != '<SECRET>':
+            if password and not _B2_PASSWORD_PLACEHOLDER.fullmatch(password):
                 start = match.start('authority') + len(user) + 1
                 spans.append((start, start + len(password)))
+        elif _B2_TOKEN_USER.fullmatch(userinfo):
+            start = match.start('authority')
+            spans.append((start, start + len(userinfo)))
     for start, end in reversed(spans):
         text = text[:start] + '<SECRET>' + text[end:]
     return text
@@ -180,6 +196,7 @@ def _b2_login_spans(text):
     spans.extend(_b2_command_spans(text))
     spans.extend(_b2_argv_spans(text))
     spans.extend(m.span() for m in _B2_GIT_REMOTE.finditer(text))
+    spans.extend(m.span() for m in _B2_FILE_NAME.finditer(text))
     for prompt in _B2_PROMPT.finditer(text):
         group = 'plogin' if prompt['plogin'] else 'blogin'
         spans.append(prompt.span(group))

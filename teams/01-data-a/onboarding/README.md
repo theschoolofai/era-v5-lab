@@ -36,7 +36,8 @@ semantic controls pass; bounded seeded pilots retain 124 markup rows unchanged.
 This does not change the default 26-pack proposal or establish human gold/harm.
 It now also routes the ten agreed change requests for [OPC web code, notebooks and
 GitHub issues](results/integration-proposal-v1/README.md#opc-web-code-notebooks-and-github-issues)
-(synthetic controls and the real job pass; no source replay yet).
+(synthetic controls and the real job pass; an in-memory replay of 47,939 real rows
+shows only kept logins, masked URL credentials and prose masks).
 
 Start with the [evidence index](results/README.md). Committed reports now keep
 one authoritative collection for per-pack/per-asset evidence. Filtered tables,
