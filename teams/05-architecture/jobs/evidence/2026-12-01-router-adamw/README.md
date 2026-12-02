@@ -6,7 +6,7 @@ The run behind [`lab5/router_adamw/README.md`](../../../lab5/router_adamw/README
 |---|---|
 | `A4b+A7x/metrics.jsonl`, `A4b+A8/metrics.jsonl` | The trainer's metrics for both arms, steps 0 to 1,221: expert load and router drift every 5 steps, held-out bpb at 0, 600, 1,200 and 1,221 |
 | `kaggle_a8_measures.json` | The six measures as the Kaggle notebook printed them (cell 7) |
-| `measures.py` | Recomputes the measures from the metrics files, with #892's A4b+A7 run beside them under the same rules; writes `measures.json` and prints the README's table |
+| `measures.py` | Recomputes the measures from the metrics files for both seeds (this folder, the seed 1235 folder [`../2026-12-02-router-adamw-seed1235/`](../2026-12-02-router-adamw-seed1235/), and #892's A4b+A7 run for reference) under the same rules; writes `measures.json` and prints the README's two tables |
 | `measures.json` | Its output |
 | `commit.txt` | The commit the run trained (`0c23d914`) |
 

@@ -1,137 +1,276 @@
 {
- "A4b+A7 (#892)": {
-  "router_drift_to200": null,
-  "router_drift_after200": null,
-  "busiest_share_avg_after200_pct": [
-   8.7,
-   9.7,
-   9.6,
-   9.9,
-   12.1,
-   11.2,
-   10.5,
-   12.2
-  ],
-  "busiest_share_max_after200_pct": [
-   18.0,
-   17.6,
-   20.3,
-   19.3,
-   30.9,
-   24.4,
-   24.4,
-   29.6
-  ],
-  "max_over_mean_avg_after200": 1.68,
-  "checks_after200_with_a_layer_at_50pct": [
-   0,
-   204
-  ],
-  "dead_experts_from300": 0,
-  "experts_at_zero_last_check": 0,
-  "early_collapse_checks_to200": 0,
-  "gate_highest_share_from25_pct": 30.9,
-  "gate_last_check_over_line": null,
-  "bpb": {
-   "0": 2.1607,
-   "600": 2.1937,
-   "1200": 2.0398,
-   "1221": 2.031
+ "seed 1234": {
+  "A4b+A7 (#892, separate run)": {
+   "router_drift_to200": null,
+   "router_drift_after200": null,
+   "busiest_share_avg_after200_pct": [
+    8.7,
+    9.7,
+    9.6,
+    9.9,
+    12.1,
+    11.2,
+    10.5,
+    12.2
+   ],
+   "busiest_share_max_after200_pct": [
+    18.0,
+    17.6,
+    20.3,
+    19.3,
+    30.9,
+    24.4,
+    24.4,
+    29.6
+   ],
+   "max_over_mean_avg_after200": 1.68,
+   "checks_after200_with_a_layer_at_50pct": [
+    0,
+    204
+   ],
+   "dead_experts_from300": 0,
+   "experts_at_zero_last_check": 0,
+   "early_collapse_checks_to200": 0,
+   "gate_highest_share_from25_pct": 30.9,
+   "gate_last_check_over_line": null,
+   "bpb": {
+    "0": 2.1607,
+    "600": 2.1937,
+    "1200": 2.0398,
+    "1221": 2.031
+   },
+   "bpb_groups_last": {
+    "english_bpb": 1.78,
+    "code_bpb": 3.517,
+    "indic_mean_bpb": 1.906
+   }
   },
-  "bpb_groups_last": {
-   "english_bpb": 1.78,
-   "code_bpb": 3.517,
-   "indic_mean_bpb": 1.906
+  "A4b+A7x": {
+   "router_drift_to200": 0.0229,
+   "router_drift_after200": 0.0194,
+   "busiest_share_avg_after200_pct": [
+    8.4,
+    10.9,
+    11.7,
+    14.0,
+    15.1,
+    23.1,
+    21.3,
+    24.4
+   ],
+   "busiest_share_max_after200_pct": [
+    14.7,
+    20.6,
+    29.2,
+    26.1,
+    36.5,
+    50.0,
+    42.9,
+    46.5
+   ],
+   "max_over_mean_avg_after200": 2.58,
+   "checks_after200_with_a_layer_at_50pct": [
+    7,
+    204
+   ],
+   "dead_experts_from300": 9,
+   "experts_at_zero_last_check": 0,
+   "early_collapse_checks_to200": 0,
+   "gate_highest_share_from25_pct": 50.0,
+   "gate_last_check_over_line": 510,
+   "bpb": {
+    "0": 2.1607,
+    "600": 2.3767,
+    "1200": 2.0864,
+    "1221": 2.0799
+   },
+   "bpb_groups_last": {
+    "english_bpb": 1.791,
+    "code_bpb": 3.518,
+    "indic_mean_bpb": 1.97
+   }
+  },
+  "A4b+A8": {
+   "router_drift_to200": 0.0563,
+   "router_drift_after200": 0.0284,
+   "busiest_share_avg_after200_pct": [
+    9.2,
+    13.2,
+    15.8,
+    19.1,
+    24.3,
+    32.0,
+    43.6,
+    49.6
+   ],
+   "busiest_share_max_after200_pct": [
+    15.9,
+    28.2,
+    43.0,
+    50.0,
+    50.0,
+    50.0,
+    50.0,
+    50.0
+   ],
+   "max_over_mean_avg_after200": 4.13,
+   "checks_after200_with_a_layer_at_50pct": [
+    194,
+    204
+   ],
+   "dead_experts_from300": 15,
+   "experts_at_zero_last_check": 11,
+   "early_collapse_checks_to200": 0,
+   "gate_highest_share_from25_pct": 50.0,
+   "gate_last_check_over_line": 1220,
+   "bpb": {
+    "0": 2.1607,
+    "600": 2.3663,
+    "1200": 2.0194,
+    "1221": 2.0169
+   },
+   "bpb_groups_last": {
+    "english_bpb": 1.782,
+    "code_bpb": 3.406,
+    "indic_mean_bpb": 1.901
+   }
   }
  },
- "A4b+A7x": {
-  "router_drift_to200": 0.0229,
-  "router_drift_after200": 0.0194,
-  "busiest_share_avg_after200_pct": [
-   8.4,
-   10.9,
-   11.7,
-   14.0,
-   15.1,
-   23.1,
-   21.3,
-   24.4
-  ],
-  "busiest_share_max_after200_pct": [
-   14.7,
-   20.6,
-   29.2,
-   26.1,
-   36.5,
-   50.0,
-   42.9,
-   46.5
-  ],
-  "max_over_mean_avg_after200": 2.58,
-  "checks_after200_with_a_layer_at_50pct": [
-   7,
-   204
-  ],
-  "dead_experts_from300": 9,
-  "experts_at_zero_last_check": 0,
-  "early_collapse_checks_to200": 0,
-  "gate_highest_share_from25_pct": 50.0,
-  "gate_last_check_over_line": 510,
-  "bpb": {
-   "0": 2.1607,
-   "600": 2.3767,
-   "1200": 2.0864,
-   "1221": 2.0799
+ "seed 1235 (side by side)": {
+  "A4b+A7": {
+   "router_drift_to200": 0.0226,
+   "router_drift_after200": 0.0194,
+   "busiest_share_avg_after200_pct": [
+    8.3,
+    9.2,
+    12.5,
+    16.4,
+    18.1,
+    15.3,
+    19.8,
+    21.5
+   ],
+   "busiest_share_max_after200_pct": [
+    14.0,
+    20.1,
+    27.8,
+    47.6,
+    41.9,
+    36.6,
+    46.9,
+    42.1
+   ],
+   "max_over_mean_avg_after200": 2.42,
+   "checks_after200_with_a_layer_at_50pct": [
+    0,
+    204
+   ],
+   "dead_experts_from300": 5,
+   "experts_at_zero_last_check": 0,
+   "early_collapse_checks_to200": 0,
+   "gate_highest_share_from25_pct": 47.6,
+   "gate_last_check_over_line": 450,
+   "bpb": {
+    "0": 2.1722,
+    "600": 2.3651,
+    "1200": 2.0672,
+    "1221": 2.0643
+   },
+   "bpb_groups_last": {
+    "english_bpb": 1.783,
+    "code_bpb": 3.468,
+    "indic_mean_bpb": 1.957
+   }
   },
-  "bpb_groups_last": {
-   "english_bpb": 1.791,
-   "code_bpb": 3.518,
-   "indic_mean_bpb": 1.97
-  }
- },
- "A4b+A8": {
-  "router_drift_to200": 0.0563,
-  "router_drift_after200": 0.0284,
-  "busiest_share_avg_after200_pct": [
-   9.2,
-   13.2,
-   15.8,
-   19.1,
-   24.3,
-   32.0,
-   43.6,
-   49.6
-  ],
-  "busiest_share_max_after200_pct": [
-   15.9,
-   28.2,
-   43.0,
-   50.0,
-   50.0,
-   50.0,
-   50.0,
-   50.0
-  ],
-  "max_over_mean_avg_after200": 4.13,
-  "checks_after200_with_a_layer_at_50pct": [
-   194,
-   204
-  ],
-  "dead_experts_from300": 15,
-  "experts_at_zero_last_check": 11,
-  "early_collapse_checks_to200": 0,
-  "gate_highest_share_from25_pct": 50.0,
-  "gate_last_check_over_line": 1220,
-  "bpb": {
-   "0": 2.1607,
-   "600": 2.3663,
-   "1200": 2.0194,
-   "1221": 2.0169
+  "A4b+A7x": {
+   "router_drift_to200": 0.023,
+   "router_drift_after200": 0.0193,
+   "busiest_share_avg_after200_pct": [
+    8.4,
+    9.8,
+    12.1,
+    15.9,
+    16.2,
+    15.5,
+    18.6,
+    37.9
+   ],
+   "busiest_share_max_after200_pct": [
+    12.8,
+    24.2,
+    33.8,
+    48.3,
+    24.9,
+    26.3,
+    45.1,
+    48.8
+   ],
+   "max_over_mean_avg_after200": 2.69,
+   "checks_after200_with_a_layer_at_50pct": [
+    0,
+    204
+   ],
+   "dead_experts_from300": 4,
+   "experts_at_zero_last_check": 1,
+   "early_collapse_checks_to200": 0,
+   "gate_highest_share_from25_pct": 48.8,
+   "gate_last_check_over_line": 1220,
+   "bpb": {
+    "0": 2.1722,
+    "600": 2.3646,
+    "1200": 2.1293,
+    "1221": 2.1259
+   },
+   "bpb_groups_last": {
+    "english_bpb": 1.785,
+    "code_bpb": 3.483,
+    "indic_mean_bpb": 2.037
+   }
   },
-  "bpb_groups_last": {
-   "english_bpb": 1.782,
-   "code_bpb": 3.406,
-   "indic_mean_bpb": 1.901
+  "A4b+A8": {
+   "router_drift_to200": 0.0569,
+   "router_drift_after200": 0.0305,
+   "busiest_share_avg_after200_pct": [
+    8.6,
+    12.6,
+    19.0,
+    25.6,
+    25.3,
+    30.9,
+    48.6,
+    42.1
+   ],
+   "busiest_share_max_after200_pct": [
+    15.4,
+    41.4,
+    50.0,
+    50.0,
+    49.8,
+    49.5,
+    50.0,
+    49.8
+   ],
+   "max_over_mean_avg_after200": 4.26,
+   "checks_after200_with_a_layer_at_50pct": [
+    149,
+    204
+   ],
+   "dead_experts_from300": 18,
+   "experts_at_zero_last_check": 8,
+   "early_collapse_checks_to200": 0,
+   "gate_highest_share_from25_pct": 50.0,
+   "gate_last_check_over_line": 1220,
+   "bpb": {
+    "0": 2.1722,
+    "600": 2.3738,
+    "1200": 2.0677,
+    "1221": 2.0665
+   },
+   "bpb_groups_last": {
+    "english_bpb": 1.791,
+    "code_bpb": 3.505,
+    "indic_mean_bpb": 1.953
+   }
   }
  }
 }

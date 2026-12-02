@@ -1,21 +1,30 @@
 """A8 (#1093): TSAI's six measures, plus #892's router gate, recomputed from the runs' metrics.jsonl files.
 
-Compares A4b+A7x and A4b+A8 (this folder, Kaggle 1 Dec) with #892's A4b+A7 (Kaggle 29 Nov), all with the same rules.
-Run from the repository root:
+Seed 1234: A4b+A7x and A4b+A8 (this folder, Kaggle 1 Dec), with #892's A4b+A7 run (Kaggle 29 Nov, a separate run)
+beside them for reference. Seed 1235: A4b+A7, A4b+A7x and A4b+A8 trained side by side in one session
+(../2026-12-02-router-adamw-seed1235/, Kaggle 2 Dec). All measured with the same rules. Run from the repository root:
 
     python teams/05-architecture/jobs/evidence/2026-12-01-router-adamw/measures.py
 
-Writes measures.json and prints the table used in lab5/router_adamw/README.md.
+Writes measures.json and prints the two tables used in lab5/router_adamw/README.md.
 """
 import json
 import os
 import statistics as st
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+S1235 = os.path.join(HERE, "..", "2026-12-02-router-adamw-seed1235")
 RUNS = {
-    "A4b+A7 (#892)": os.path.join(HERE, "..", "2026-11-29-router-balance", "kaggle-1221", "A4b+A7", "metrics.jsonl"),
-    "A4b+A7x": os.path.join(HERE, "A4b+A7x", "metrics.jsonl"),
-    "A4b+A8": os.path.join(HERE, "A4b+A8", "metrics.jsonl"),
+    "seed 1234": {
+        "A4b+A7 (#892, separate run)": os.path.join(HERE, "..", "2026-11-29-router-balance", "kaggle-1221", "A4b+A7", "metrics.jsonl"),
+        "A4b+A7x": os.path.join(HERE, "A4b+A7x", "metrics.jsonl"),
+        "A4b+A8": os.path.join(HERE, "A4b+A8", "metrics.jsonl"),
+    },
+    "seed 1235 (side by side)": {
+        "A4b+A7": os.path.join(S1235, "A4b+A7", "metrics.jsonl"),
+        "A4b+A7x": os.path.join(S1235, "A4b+A7x", "metrics.jsonl"),
+        "A4b+A8": os.path.join(S1235, "A4b+A8", "metrics.jsonl"),
+    },
 }
 LINE = 0.3125        # TSAI's line: 5 x the even share of 16 experts
 IDLE_STEPS = 50      # dead: zero load for 50+ steps in a row (#892's rule)
@@ -79,11 +88,8 @@ def fmt(v):
 
 
 if __name__ == "__main__":
-    out = {name: measures(p) for name, p in RUNS.items()}
-    json.dump(out, open(os.path.join(HERE, "measures.json"), "w", encoding="utf-8"), indent=1)
-    names = list(out)
-    print("| Measure | " + " | ".join(names) + " |")
-    print("|---|" + "---|" * len(names))
+    allout = {seed: {name: measures(p) for name, p in runs.items()} for seed, runs in RUNS.items()}
+    json.dump(allout, open(os.path.join(HERE, "measures.json"), "w", encoding="utf-8"), indent=1)
     rows = [
         ("Router drift, to step 200 / after", lambda m: "%s / %s" % (fmt(m["router_drift_to200"]), fmt(m["router_drift_after200"]))),
         ("Busiest share per layer after step 200, average (%)", lambda m: ", ".join(map(str, m["busiest_share_avg_after200_pct"]))),
@@ -97,5 +103,10 @@ if __name__ == "__main__":
         ("Held-out bpb at 600 / 1,200 / 1,221", lambda m: " / ".join(str(m["bpb"].get(s)) for s in ("600", "1200", "1221"))),
         ("Held-out bpb at 1,221: English / code / Indic mean", lambda m: " / ".join(str(m["bpb_groups_last"].get(k)) for k in ("english_bpb", "code_bpb", "indic_mean_bpb"))),
     ]
-    for label, f in rows:
-        print("| %s | %s |" % (label, " | ".join(f(out[n]) for n in names)))
+    for seed, out in allout.items():
+        names = list(out)
+        print("\n**%s**\n" % seed.capitalize())
+        print("| Measure | " + " | ".join(names) + " |")
+        print("|---|" + "---|" * len(names))
+        for label, f in rows:
+            print("| %s | %s |" % (label, " | ".join(f(out[n]) for n in names)))
