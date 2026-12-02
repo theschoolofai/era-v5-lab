@@ -1,0 +1,60 @@
+{
+ "train_sha": "bda52de7be0edd16f59fb55cfd7ec90f4c547c01",
+ "test_sha": "38199b6e98e32fed6b5e52c4ab107ea87f8ec4f9",
+ "text_sha256": "557d6a1f988c038fa7bd572dec1048402b8b7c369e1f8dec1321cd5287813c81",
+ "runtime_sha256": "d4c5ee4ca55bbd0b20c08820ed0eb67fecee3e91ca23d39184d8efa8fafd719c",
+ "env": "3.13.16 2.11.0+cu130 2 ['GPU', 'GPU']",
+ "times_s": {
+  "setup": 52.0,
+  "text": 38.5,
+  "runtime": 0.0,
+  "train": 8100.9,
+  "t2": 1129.7
+ },
+ "train_exit": {
+  "1234": 0,
+  "1235": 0
+ },
+ "bpb": {
+  "1234": [
+   [
+    1221,
+    1.4949645078361866
+   ],
+   [
+    2442,
+    1.407022382087879
+   ],
+   [
+    3663,
+    1.2984812619361434
+   ]
+  ],
+  "1235": [
+   [
+    1221,
+    1.4955658541682053
+   ],
+   [
+    2442,
+    1.3963388341376919
+   ],
+   [
+    3663,
+    1.2937198619085086
+   ]
+  ]
+ },
+ "tests": {
+  "dense-1234": {
+   "checkpoint_sha256": "493a645e7ce7e86f6626baf145c2c9396a24fe29ef73b9a55fa45cca1fc0b54f",
+   "head_mode": null,
+   "t2_exit": 0
+  },
+  "dense-1235": {
+   "checkpoint_sha256": "e706c84c5c0f9b07e5782b00cf905e72607acc67c26b6bd6a864d3d9ec3660d2",
+   "head_mode": null,
+   "t2_exit": 0
+  }
+ }
+}

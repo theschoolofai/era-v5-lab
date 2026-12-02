@@ -1,0 +1,443 @@
+{
+  "set_sha256": {
+    "v2": [
+      "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a"
+    ],
+    "v3": [
+      "db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150"
+    ]
+  },
+  "total": {
+    "parts": 38,
+    "rows": 144,
+    "v2": 0,
+    "v3": 0,
+    "both": 0,
+    "only_v2": 0,
+    "only_v3": 0,
+    "errors_v2": 0,
+    "errors_v3": 0
+  },
+  "by_pack": {
+    "cadj-commits": {
+      "parts": 1,
+      "rows": 8,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "cadj-notebooks": {
+      "parts": 1,
+      "rows": 2,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "cadj-stackexchange": {
+      "parts": 1,
+      "rows": 4,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "code-cpp": {
+      "parts": 1,
+      "rows": 6,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "code-go": {
+      "parts": 1,
+      "rows": 8,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "code-java": {
+      "parts": 1,
+      "rows": 8,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "code-js-ts": {
+      "parts": 1,
+      "rows": 11,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "code-python": {
+      "parts": 1,
+      "rows": 7,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "code-rust": {
+      "parts": 1,
+      "rows": 6,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "en-dclm": {
+      "parts": 1,
+      "rows": 6,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "en-fineweb-edu": {
+      "parts": 1,
+      "rows": 7,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "en-nemotroncc": {
+      "parts": 1,
+      "rows": 10,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "en-nemotroncc-synth": {
+      "parts": 1,
+      "rows": 20,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-bn-fw2": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-bn-sangraha-v": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-gu-fw2": {
+      "parts": 1,
+      "rows": 2,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-hi-fw2": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-hi-hplt": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-hi-indiccorp": {
+      "parts": 1,
+      "rows": 11,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-hi-sangraha-s": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-hi-sangraha-v": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-kn-fw2": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-kn-sangraha-s": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-kn-sangraha-v": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-ml-fw2": {
+      "parts": 1,
+      "rows": 2,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-mr-fw2": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-mr-sangraha-v": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-or-fw2": {
+      "parts": 1,
+      "rows": 3,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-sa-fw2": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-ta-fw2": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-ta-sangraha-s": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-ta-sangraha-v": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-te-fw2": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-te-sangraha-s": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "ind-te-sangraha-v": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "math-finemath": {
+      "parts": 1,
+      "rows": 2,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "math-megamath": {
+      "parts": 1,
+      "rows": 2,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    },
+    "sci-finepdfs": {
+      "parts": 1,
+      "rows": 1,
+      "v2": 0,
+      "v3": 0,
+      "both": 0,
+      "only_v2": 0,
+      "only_v3": 0,
+      "errors_v2": 0,
+      "errors_v3": 0
+    }
+  },
+  "only_v3_by_benchmark": {},
+  "only_v2_by_benchmark": {}
+}

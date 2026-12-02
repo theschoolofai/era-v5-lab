@@ -1,0 +1,18 @@
+{
+  "inputs": {
+    "audit.json": "6d27b18a118ab6f0c7543e62db8f549d1b516939da39216b68ea9c8edc4fa90c",
+    "endpoints.csv": "352bfc708c8130e22f038e4694ea113fea5e6bc66e331697d315ca090b2618b9",
+    "evaluations.csv": "2b249d133d7531fd137af5da8f8f4dc81f1671bdacc1e9337a0e5de16eda3fc1",
+    "training.csv": "99e70a2ec0072a66e3fdb70df5b48b636f094b80fc82199e72447277d519e8c4",
+    "routing.csv": "525182fabf0270e6d507c1d69eceda12bfddf9dfe93f143bf7ea89e67f19bff1"
+  },
+  "figures": {
+    "recovery.png": "597bfed8fa6292e1afe45ff411353ac6cdc99e90ecfe8aa42c1b1262f76cdb37",
+    "recovery.svg": "253e9cfb51b6e54130403ea19dbd0b2c5374136add55398439d937a5e1ddb6a6",
+    "routing.png": "56aac973d6620c00e964f926b696caa76b117b886cfa572107d94be54261b7f2",
+    "routing.svg": "3176fa7c73b54596296d3240c592e370adfe34bb022af3edf219029050e2a679",
+    "stability.png": "4555b377e71889eef54c15ab5acdc87f0e30c2afd51bc8efe877fb6b937b23d9",
+    "stability.svg": "8af010605cdb3169c71f03865d89a647b96091a20253974300c7b55dd6479eef"
+  },
+  "script_sha256": "3fea7ec2d6c2ebbee0cf8c5dad2da3d55fac6eb11f561597d6cf0ab26875a074"
+}

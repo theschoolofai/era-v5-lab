@@ -5,6 +5,7 @@ Run:  python -m pytest teams/10-post-training/rl-loop/test_rl_loop.py -q -p no:c
 """
 from __future__ import annotations
 
+import copy
 import math
 import sys
 from pathlib import Path
@@ -210,6 +211,31 @@ def test_smoke_team5_model_heldout_reward_rises_with_the_router_frozen(tmp_path)
     s = _smoke("smoke_team5_tiny.yaml", tmp_path)
     assert s["router_params_frozen"] == ["blocks.0.moe.router.weight", "blocks.1.moe.router.weight"]
     assert s["router_unchanged"] and s["heldout_reward_end"] >= s["heldout_reward_start"] + 0.2
+
+
+def test_team5_ke_table_from_init_state_takes_the_checkpoints_code_table(tmp_path):
+    """model.ke_table init_state: the placeholder has the checkpoint's shape, and the strict init_state load replaces it
+    with the real code table (as for TSAI's dryrun2-1234 checkpoint, embedding.rows 131072 x 32)."""
+    if not (train.TEAM5_HARNESS / "week2" / "model.py").exists():
+        pytest.skip("Team 5 harness not in this checkout")
+    from safetensors.torch import load_file, save_file
+    mcfg = yaml.safe_load((HERE / "config" / "smoke_team5_tiny.yaml").read_text())["model"]
+    mcfg["overrides"]["ke_max_pos"] = 8
+    with pytest.raises(ValueError, match="needs model.init_state"):
+        train.build_model({**mcfg, "ke_table": "init_state"}, "cpu")
+    src, _ = train.build_model({**mcfg, "ke_table": "init_state", "init_state": "unused"}, "cpu")
+    emb = src.model.embedding
+    assert tuple(emb.rows.shape) == (16, 8) and emb.lengths.dtype == torch.long
+    gen = torch.Generator().manual_seed(0)
+    with torch.no_grad():  # a "real" table: what a checkpoint holds
+        emb.rows.copy_(torch.randint(0, 256, emb.rows.shape, generator=gen).to(torch.uint8))
+        emb.lengths.copy_(torch.randint(1, 9, emb.lengths.shape, generator=gen))
+    save_file({k: v.detach().contiguous() for k, v in src.model.state_dict().items()}, str(tmp_path / "init.safetensors"))
+    dst, _ = train.build_model({**mcfg, "ke_table": "init_state", "init_state": str(tmp_path / "init.safetensors")}, "cpu")
+    train.load_init_state(dst.model, load_file(str(tmp_path / "init.safetensors")))
+    assert torch.equal(dst.model.embedding.rows, emb.rows) and torch.equal(dst.model.embedding.lengths, emb.lengths)
+    std, _ = train.build_model(copy.deepcopy(yaml.safe_load((HERE / "config" / "smoke_team5_tiny.yaml").read_text())["model"]), "cpu")
+    assert std.model.embedding.rows.shape[1] == 4  # without the option: the stand-in table, as before
 
 
 def test_hf_checkpoint_path_loads_and_trains(tmp_path):

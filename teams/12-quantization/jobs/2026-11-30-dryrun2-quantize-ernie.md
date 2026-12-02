@@ -20,6 +20,7 @@ Measures:        as run 1, with A1 once: against G5's model as trained, with the
 Expected result: A1 PASS. A3 is reported, as in run 1. Per format, as in run 1.
 Outputs:         the files of run 1 in ./out/dryrun2-g12-ernie/, with export_target ernie4_5_moe in scores.json, export=ernie4_5_moe in the runs.csv notes, an export_router_bias action that starts with "kept", and export_a1_zero_router_bias null.
 Order:           after request 1, in the same ./work. Request 1 deletes its GGUF files at the end; if it stopped early, delete ./work/*.gguf first.
+Own ./work:      Request 2 stages its own ./work if it runs on another host or first: python teams/12-quantization/scripts/stage_dryrun_inputs.py all --inputs ./inputs --work ./work (llama.cpp b11669 and the converter venv into ./work, Team 10's 31 files into ./inputs; "Source and staging" in 2026-11-27-dryrun2-quantize-eval.md), then python teams/12-quantization/scripts/stage_dryrun_inputs.py check --inputs ./inputs --work ./work --tokenizer ./inputs/tokenizer.json --model ./inputs/dryrun2-1234/model.safetensors (9 of 9 in #1220's check.log); "the same ./work" in Order applies only after request 1.
 Test log:        "Rehearsal of the exact commands (29 Nov)" and "Two-format check of these commands (30 Nov)" in 2026-11-27-dryrun2-quantize-eval.md
 ```
 

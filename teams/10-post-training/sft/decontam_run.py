@@ -33,6 +33,7 @@ import argparse
 import ast
 import hashlib
 import json
+import multiprocessing
 import os
 import re
 import shutil
@@ -438,12 +439,17 @@ def run_set_reuse(set_id, input_path, out_dir, tools=DEFAULT_TOOLS, id_field="id
         raise RunError("reuse needs a .jsonl input and the existing <set>.clean.jsonl in --out-dir")
     fingerprints = str(Path(fingerprints).resolve()) if fingerprints else None
     fp_args = ["--fingerprints", fingerprints] if fingerprints else []
+    workers = max(1, workers)
     work = out_dir / f".work-{set_id}"
     try:
         kept, removed_ids, removed_file = walk_reused(inp, clean, id_field, work)
         ranges = line_ranges(clean, workers)
-        with ProcessPoolExecutor(min(workers, len(ranges))) as pp:
-            range_ids = list(pp.map(read_ids_range, [(clean, a, b, id_field) for a, b in ranges]))
+        if ranges:
+            with ProcessPoolExecutor(min(workers, len(ranges)),
+                                     mp_context=multiprocessing.get_context("spawn")) as pp:
+                range_ids = list(pp.map(read_ids_range, [(clean, a, b, id_field) for a, b in ranges]))
+        else:
+            range_ids = []
         all_ids = removed_ids + [i for ids in range_ids for i in ids]
         dup = [i for i, c in Counter(all_ids).items() if c > 1]
         with ThreadPoolExecutor(max(1, workers) + 1) as tp:
