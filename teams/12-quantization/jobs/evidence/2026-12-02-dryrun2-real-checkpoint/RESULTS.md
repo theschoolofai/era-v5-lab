@@ -81,11 +81,36 @@ Finish reasons on the 100 prompts: bf16 0 stop / 100 length, Q8_0 0 stop / 100 l
 
 ## Reproducibility
 
-- The runs were done twice. The first used a `model.safetensors` that carried metadata (sha256 `cb920eca…`); `safetensors` writes metadata keys in varying order, so the same weights gave different file bytes (`6abd0b6d…` on a second export). The script now writes no metadata (eight exports in the test and two on the real checkpoint give the same bytes, `10e2f017…`), and both runs were repeated on that file. The two sets of results agree: A1 and A3 are equal to every digit, the agreement with bf16 is identical, and 0 of 500 per-prompt output hashes differ in each run. The model hash is the same for both files.
-- The GGUF file hashes differ between the two runs of the same flow (the input file's bytes differed). I did not test whether two runs on the very same input give the same GGUF bytes, so the hashes above identify the files of this run, not a promise that a rerun reproduces them.
+Three passes of the flow were made; the evidence above is pass 2.
+
+| Pass | Input file | Result |
+|---|---|---|
+| 1 | `model.safetensors` with metadata (sha256 `cb920eca…`) | first runs; not committed |
+| 2 | `model.safetensors` without metadata (`10e2f017…`) | the runs in `granite/` and `ernie/` (exit 0, 3 min 40 s and 6 min 18 s) |
+| 3 | the same file as pass 2 | repeat in `repeat/` (exit 0, 3 min 07 s and 6 min 21 s) |
+
+- **Same input, same results (pass 3 against pass 2).** `compare_repeat.py` (run from this folder; it writes `repeat/comparison.json` and exits 1 on any difference) finds, for both exports: the GGUF sha256 of all five formats identical, the A1 and A3 numbers identical, the agreement with bf16 identical, and 0 of 500 (Granite) and 0 of 500 (ERNIE) per-prompt output hashes different. The flow gives the same files and the same outputs on the same input.
+- **Why pass 2 exists.** `safetensors` writes metadata keys in varying order, so the same weights gave different file bytes (`cb920eca…` first, `6abd0b6d…` on a second export). The export script now writes no metadata, so the same checkpoint always gives the same bytes (eight exports in the test and two on the real checkpoint). The model hash is `8d1600b278a3d8e15c3d7af408a86e7c47acd987a899bf5eeee6b2c72192eb47` for every one of these files.
+- **Pass 1 against pass 2.** The A1 and A3 numbers are equal to every digit, the agreement with bf16 is identical and 0 of 500 per-prompt output hashes differ in each run, but the GGUF file hashes differ: the two input files differ in their bytes (the metadata). I did not find out why that changes the GGUF bytes; the GGUF hashes above identify the files of pass 2.
+
+## The job's expectations against what was observed
+
+From `jobs/2026-11-27-dryrun2-quantize-eval.md` ("Expected result" and "Run 2 expected"):
+
+| Expected | Observed | Holds |
+|---|---|---|
+| Run 1: A1 with router_bias zeroed PASS | 5.72e-05, top-1 1024/1024 | yes |
+| Run 1: A1 against the trained routing FAILS by design | FAIL, 6.34, top-1 869/1024 | yes |
+| Run 1: A3 reported, its top-1 count is the useful part | FAIL the 0.05 limit (0.108); top-1 16/16 | reported |
+| Run 2: A1 PASS | PASS, 5.34e-05, top-1 1024/1024 | yes |
+| Run 2: A3 reported | PASS (0.0119); top-1 16/16 | reported |
+| Q8_0 close to bf16 on the prompts, Q6_K close, Q4_K_M further away | identical outputs on Team 10's 55 slots, Q8_0 / Q6_K / Q4_K_M: Granite 37 / 26 / 17, ERNIE 32 / 27 / 14 | yes, in the order expected |
+| No score level is assumed | 0.0 on the 20 items for every format in both runs | the score separates nothing |
+| Outputs 50 MB or less, GGUF files deleted | about 1 MB per run; no `*.gguf` left in `./work` after either run | yes |
+| `scores.json` carries both A1 results and the bias statistics (run 1); `export_router_bias` starts with "kept" (run 2) | yes in both | yes |
 
 ## Limits
 
-- One 64 GB laptop, not the single GPU of the request; times are for this machine. The tokens/s columns are from one pass on a laptop and vary a lot between formats and runs (ERNIE Q6_K: 115.9, Granite Q6_K: 617.6); they are not a speed measurement. `tokenizer_roundtrip` is null in `scores.json` and I did not check why.
+- One 64 GB laptop, not the single GPU of the request; times are for this machine. The tokens/s columns are from one pass on a laptop and vary a lot between formats and runs (ERNIE Q6_K: 115.9, Granite Q6_K: 617.6); they are not a speed measurement. `tokenizer_roundtrip` is null in `scores.json` because the job's commands do not pass `--roundtrip` (`quantize_eval.py` runs `tokenizer/gguf_roundtrip.py` only with that flag), so the GGUF-versus-`tokenizer.json` token-id check was not part of this request and was not run.
 - The checkpoint is TSAI's, shared by a time-limited link; no link and no weights are committed (`checkpoint.pt`, `model.safetensors` and the GGUF files stay out of the repository; only their hashes are here).
 - Not run here: the bit-width quality tests on this model (the 20-item score cannot separate the formats), a GPU run, and any claim about quality of the dry run 2 model.
