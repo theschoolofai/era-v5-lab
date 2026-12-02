@@ -150,7 +150,7 @@ DRYRUN2 = HERE.parents[1] / "05-architecture/results/dryrun2-1234/metrics.jsonl"
 @pytest.mark.skipif(not _ch_up(), reason="ClickHouse server is not reachable on 127.0.0.1:8123")
 def test_dryrun2_raw_log_shows_moe_routing_could_not_evaluate(tmp_path):
     """The replay TSAI asked for, end to end: dry run 2's raw log through alarms.py --coverage and load_run_events.py,
-    then panel 39's own SQL. moe_routing must read 'could not evaluate', not 'ok'."""
+    then panel 39's own SQL. With the default settings moe_routing must read 'could not evaluate', not 'ok'."""
     import subprocess
     if not DRYRUN2.exists():
         pytest.skip("dry run 2 record not in this checkout")
@@ -164,7 +164,7 @@ def test_dryrun2_raw_log_shows_moe_routing_could_not_evaluate(tmp_path):
     try:
         state = {r["rule"]: r for r in _rows(_sql(ALARM_STATE), run)}
         assert state["moe_routing"]["state"] == "could not evaluate"
-        assert "never readable per layer" in state["moe_routing"]["reason"]
+        assert "needs 1000 in a row" in state["moe_routing"]["reason"]  # readable, but 50-step logging never gives 1,000
         assert state["indic_share"]["state"] == "could not evaluate"
         assert state["spike_score"]["state"] == "fired" and state["throughput_drop"]["state"] == "fired"
         assert state["non_finite"]["state"] == "ok"

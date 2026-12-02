@@ -113,8 +113,8 @@ it shows on private panel 39 as `indic_share` **fired** (page, step 50), and on 
 
 ## Known defects on main
 
-Found on `main` `9b25ed41` (`grafana/private_v1.json` unless said otherwise). 5 to 10 are fixed by the dashboard fixes PR
-(each checked on dry run 2 in ClickHouse and covered by a test); 11 is open.
+Found on `main` `9b25ed41` (`grafana/private_v1.json` unless said otherwise). 5 to 10 are fixed by the dashboard fixes PR and
+11 by the MoE alarm PR (each checked on dry run 2 and covered by a test).
 
 | # | Defect | Status |
 |---|---|---|
@@ -124,7 +124,7 @@ Found on `main` `9b25ed41` (`grafana/private_v1.json` unless said otherwise). 5 
 | 8 | Panel 32 showed 0 restarts from `commits.jsonl` alone | **Fixed:** blank unless event files are loaded or an attempt epoch rises; dry run 2: blank, 9 checkpoints |
 | 9 | Panel 37's training bits per byte did not combine GPU ranks | **Fixed:** pairs each rank's loss with its counts, as panel 44 does; dry run 2: 1.6668 at step 1,221, equal to panel 44 |
 | 10 | 26 charts had no current / min / max / mean, including the main BPB line (panel 44) | **Fixed:** every chart now shows all four (28 updated: the 26 without them, panel 28 that had two, and the new panel 47) |
-| 11 | `alarms.py` `moe_routing` cannot read the trainer's `expert_load` format (a list of per-layer lists) | **Open.** It never checks real data. With that fixed and `moe_patience` 1, dry run 2's 24 snapshots show every layer over the MaxVio limit from step 50: worth a look by Team 05, but not proof of a sustained fault. With `moe_patience` above 1 it cannot fire either, because `expert_load` is logged only every 50 steps |
+| 11 | `alarms.py` `moe_routing` could not read the trainer's `expert_load` format (a list of per-layer lists), and with `expert_load` logged every 50 steps a `moe_patience` above 1 could not fire | **Fixed** (MoE alarm PR): it reads the trainer's format, and `--moe-gap 50` counts 50-step snapshots as consecutive (default 1, unchanged). Dry run 2: with `--moe-patience 1` every layer is over the MaxVio limit from step 50; with `--moe-patience 3 --moe-gap 50` it fires at step 150. Worth a look by Team 05, not proof of a sustained fault. With the defaults (1,000 snapshots) panel 39 reads could not evaluate |
 
 ## Not built yet
 
