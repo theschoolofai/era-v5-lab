@@ -2,8 +2,8 @@
 
 TSAI's head-speed task (1 Dec): Team 6 times the arms, Team 4 checks them. The float64 reference is computed in token
 chunks so it fits at N 8,192; these tests show the chunking and the softcap change nothing, that the table keeps a
-failing or non-repeatable row out and names each row's dtype, that the vendored copy of Team 6's bench is the pinned
-file and loads from main, and (on CUDA) that the adapter runs Team 6's arm builders.
+failing or non-repeatable row out and names each row's dtype, that Team 6's bench on main loads with every arm the
+reports use, and (on CUDA) that the adapter runs Team 6's arm builders.
 """
 
 import importlib.util
@@ -104,12 +104,16 @@ def test_table_keeps_a_failing_row_out_and_marks_a_non_repeatable_one(tmp_path):
     assert all("| bf16, fp32 accumulation |" in lines[a] for a in ("fold_cached", "fold_cce"))  # the dtype column
 
 
-def test_vendored_bench_is_team6_file_and_loads_from_main(arms):
-    """The vendored bench_kas_head.py is Team 6's file at 626d078e, byte for byte, and its arms load from main's code."""
-    path = arms.REPO / arms.BENCH
-    assert arms.sha256_lf(path) == arms.VENDORED_BENCH["sha256_lf"]
-    bench = arms.load_bench(arms.REPO, path)
-    assert {"gather", "fold_cached", "fold_liger", "fold_cce", "dense_cached", "gather_cap"} <= set(bench.ARMS)
+def test_team6_bench_on_main_loads_with_the_reported_arms(arms):
+    """The referee's default is Team 6's bench_kas_head.py on main (#1167); the vendored copy is gone, and the bench
+    registers every arm the reports in results/ use, the fused kernel and the MTP arms included."""
+    assert arms.BENCH == "teams/06-performance/jobs/bench_kas_head.py" and not (arms.HERE / "vendor").exists()
+    bench = arms.load_bench(arms.REPO, arms.REPO / arms.BENCH)
+    assert {"gather", "fold_cached", "fold_chunked", "fold_liger", "fold_cce", "dense_cached", "gather_cap"} <= set(
+        bench.ARMS
+    )
+    assert {"kas_v10", "kas_stream", "fold_mtp3_shared", "dense_mtp3"} <= set(bench.ARMS)
+    assert {"kas_v10_mtp3_shared", "kas_v10_mtp3_perhead"} <= set(bench.MTP_ARMS)
     assert arms.arm_math("gather", True) == "fp32 throughout"
     assert arms.arm_math("fold_cached", True).startswith("bf16 matmuls (autocast)")
     assert arms.arm_math("fold_chunked", False) == "fp32 throughout"  # Team 6 runs it with h.float(), autocast off
@@ -126,7 +130,9 @@ def test_team6_arms_run_through_the_referee_on_cuda(arms, tmp_path):
     rows = {r["arm"]: r for r in rep["rows"]}
     assert rows["gather"]["fp32_class_pass"] and rows["gather_cap"]["fp32_class_pass"]
     assert rows["fold_cached"]["bit_equal_deterministic"] and rows["fold_cached"]["counts_in_table"]
-    assert rep["provenance"]["team6_bench_kas_head_py"]["sha256_lf"] == arms.VENDORED_BENCH["sha256_lf"]
+    used = rep["provenance"]["team6_bench_kas_head_py"]
+    assert used["used"] == arms.BENCH and used["sha256_lf"] == arms.sha256_lf(arms.REPO / arms.BENCH)
+    assert "--bench" not in rep["provenance"]["command"]  # the default bench needs no flag to rerun
 
 
 def test_liger_fp32_grad_patch_finds_its_two_lines():

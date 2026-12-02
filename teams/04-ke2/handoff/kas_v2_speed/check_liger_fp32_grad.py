@@ -14,7 +14,7 @@ over chunks moves to fp32. Team 6's file is not changed. Whether to change it, a
 (the V x d buffer in fp32 instead of bf16: 1 GiB more at d 4096, 192 MiB at d 768), is Team 6's call and measurement.
 
   python teams/04-ke2/handoff/kas_v2_speed/check_liger_fp32_grad.py --widths 768,4096 --tokens 8192 \
-         --out results/liger_fp32_grad_n8192_init.json       # Team 6's arms from the vendored bench (vendor/)
+         --out results/liger_fp32_grad_n8192_init.json       # Team 6's arms from their bench on main
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ def patched_liger(lab: Path):
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--lab", type=Path, default=REPO)
-    ap.add_argument("--bench", type=Path, default=None, help="default: the vendored copy (check_team6_arms.BENCH)")
+    ap.add_argument("--bench", type=Path, default=None, help="default: Team 6's bench on main (check_team6_arms.BENCH)")
     ap.add_argument("--widths", default="768,4096")
     ap.add_argument("--tokens", type=int, default=8192)
     ap.add_argument("--lab-commit", default=None)
