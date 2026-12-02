@@ -20,7 +20,10 @@ What changes from V4, and only this:
       "chunked_one_mask" (A1): the same chunked CE, but one mask per step, drawn here and passed to every head call
         (KASHead.forward(hidden, keep), OK'd by Team 5 in G5, 30 Nov); the same draw as the fold arms make;
       "fold_chunked" (B) / "fold_fused" (C): fold the KAS head once per forward into W [V, d] + b [V]
-        (models/kas_fold.py, one mask), shared by NTP and MTP, then chunked or fused CE on it.
+        (models/kas_fold.py, one mask), shared by NTP and MTP, then chunked or fused CE on it;
+      "kas_v10" (D) / "kas_v10_fp32" (D32): the fused KAS head + CE kernel (kernels/kas_head/v10.py, #1167), one call
+        for NTP and MTP (one cell-table build, one mask per step), no softcap (the pin's head has none), cell scores
+        in bf16 with fp32 accumulation (D, the kernel's production setting) or in fp32 (D32, as the pin's fp32 head).
   - embedding: V4's "standard" nn.Embedding. The 2B run uses V4's Kronecker embedding, which needs V4's tokenizer
     files; Team 5's KASInput is held for Raj (#967 open question 2).
 Not patched: no document mask, no position ids, no cu_seqlens (finding in teams/06-performance/results/design3_packing.md).
@@ -54,7 +57,11 @@ HEADS = ("kas_v2", "dense")
 # (models/kas_fold.py) into W [V, d] + b [V], shared by NTP and MTP (one mask per step), then the same chunked CE on
 # h W^T + b. fold_fused = the same fold, then models/linear_ce.py:linear_cross_entropy_fused. Each arm changes one thing
 # against the one before it. The fold arms need head="kas_v2".
-CE_IMPLS = ("chunked", "chunked_one_mask", "fold_chunked", "fold_fused")
+# kas_v10 / kas_v10_fp32 = the fused KAS head + CE kernel (#1167) on the same head parameters: one call for NTP and MTP
+# (kas_head_ce_multi, weights 1 and MTP_WEIGHT), one mask per step, no softcap (the pin's KAS head has none); cell scores
+# in bf16 with fp32 accumulation (kas_v10, the kernel's production setting) or in fp32 (kas_v10_fp32). CUDA + Triton.
+CE_IMPLS = ("chunked", "chunked_one_mask", "fold_chunked", "fold_fused", "kas_v10", "kas_v10_fp32")
+KAS_V10_IMPLS = ("kas_v10", "kas_v10_fp32")
 
 # V4's 2B shape (Model1B ModelConfig defaults at V4_COMMIT), and how the local bring-up scales it down.
 V4_2B_SHAPE = dict(hidden_size=4096, num_layers=8, num_deltanet_layers=6, num_gsa_layers=2, delta_v_heads=32,
@@ -159,6 +166,7 @@ class V4KAS(nn.Module):
         self.phase_marks = None       # [(name, CUDA event)] of the last step, when record_phases is set
         self.record_phases = False
         self.profile_labels = False   # torch.profiler record_function labels in forward (jobs/run_v4_baseline_1b.py)
+        self.report_head_losses = True  # kas_v10*: per-head losses in parts (a host sync; the runner turns it off when timing)
         Model1B, ModelConfig, self.provenance = import_model1b(v4_root)
         self.head_mode, self.ce_chunks, self.vocab_size = head, ce_chunks, vocab_size
         self.v4_cfg = v4_config(ModelConfig, vocab_size, shape or {})
@@ -244,10 +252,28 @@ class V4KAS(nn.Module):
             return 0
         return 1 if self.ce_impl != "chunked" else self.ce_chunks * (2 if mtp else 1)
 
+    def _kas_v10_loss(self, h_ntp, y_ntp, h_mtp=None, y_mtp=None):
+        """kas_v10 / kas_v10_fp32: NTP CE + MTP_WEIGHT * MTP CE in one kas_head_ce_multi call (one cell-table build,
+        one tok_u row mask drawn by the kernel's effective_tok_u, as the fold draws it). Per-head losses in parts only
+        when report_head_losses is set (each costs a host sync)."""
+        from kernels.kas_head.v10 import Config, kas_head_ce_multi
+        cell = torch.bfloat16 if self.ce_impl == "kas_v10" else torch.float32
+        pairs = [(h_ntp, y_ntp, 1.0)] + ([(h_mtp, y_mtp, MTP_WEIGHT)] if h_mtp is not None else [])
+        per_head = [] if getattr(self, "report_head_losses", True) else None
+        loss = kas_head_ce_multi(self.head, pairs, cfg=Config(softcap=None, cell_dtype=cell), head_losses=per_head)
+        parts = {"loss_head": loss.detach()}
+        if per_head is not None:
+            parts["loss_ntp"] = torch.tensor(per_head[0])
+            if h_mtp is not None:
+                parts["loss_mtp"] = torch.tensor(per_head[1] / MTP_WEIGHT)
+        return loss, parts
+
     def head_loss(self, h_ntp, y_ntp, h_mtp=None, y_mtp=None):
         """(loss, parts): NTP CE + MTP_WEIGHT * MTP CE through the configured ce_impl; the fold arms fold once and
-        reuse (W, b) for MTP, as V4 shares lm_head; chunked_one_mask draws one mask and reuses it the same way.
-        Split out of forward() so the runner can time the head alone."""
+        reuse (W, b) for MTP, as V4 shares lm_head; chunked_one_mask draws one mask and reuses it the same way;
+        kas_v10* run both heads in one fused kernel call. Split out of forward() so the runner can time the head alone."""
+        if self.ce_impl in KAS_V10_IMPLS:
+            return self._kas_v10_loss(h_ntp, y_ntp, h_mtp, y_mtp)
         fold = self.fold_head() if self.folds else None
         keep = self.draw_keep() if self.ce_impl == "chunked_one_mask" else None
         loss_ntp = self._ce(h_ntp, y_ntp, fold, keep)
