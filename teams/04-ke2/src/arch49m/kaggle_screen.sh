@@ -31,7 +31,7 @@ TOK=teams/03-tokenizer/release/tokenizer.json
 [ -f "$TOK" ] || curl -sSL -o "$TOK" 'https://drive.usercontent.google.com/download?id=1CoAWJ18ujjnDY3_wdQNO1-2fB_9jUCbI&export=download&confirm=t'
 echo "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b  $TOK" | sha256sum -c -
 
-echo "== training text: Team 3's public stand-in (as #1098's screen; TSAI confirmed it on #1098, 1 Dec)"
+echo "== training text: Team 3's public stand-in (the #1098 screen's text)"
 TRAIN=/tmp/train_public.jsonl
 [ -f "$TRAIN" ] || python teams/04-ke2/src/units/public_text.py --work /tmp/public --out "$TRAIN" --total-mb 200 \
     --heldout-data teams/05-architecture/heldout_v1/data/heldout_v1.jsonl

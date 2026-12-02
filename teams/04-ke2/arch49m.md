@@ -1,13 +1,13 @@
 # Design task 4: architecture discovery at 49M (free-GPU screen)
 
-TSAI's brief (28 Nov) asks Team 4 for architecture discovery at 49M: an n-gram memory on the input side (n = 2, 3, 4),
-attention across earlier layers' outputs, a shared multi-token-prediction block, and vocabulary dropout rates. This is
-the screen of all four, one change at a time against the same base, at two seeds.
+Four architecture changes on the 49M KE2 model, screened one change at a time against the same base at two seeds: an
+n-gram memory on the input side (n = 2, 3, 4), attention across earlier layers' outputs, a shared multi-token-prediction
+block, and vocabulary dropout rates.
 
 **Result in one line.** Only the **shared MTP block** beats base, at both seeds (-0.029 and -0.040 bits per byte at 30M
 tokens), at 0.61x to 0.64x of base's tokens/s and +1.1 GB of peak memory. The n-gram memory (n = 2, 3, 4) and attention
-across earlier layers are worse than base; vocabulary dropout is best at today's 5%. Proposed: the shared MTP block for
-TSAI's protocol run (100M tokens, 2 seeds), as TSAI's #1098 ruling asks for a clear win in a screen.
+across earlier layers are worse than base; vocabulary dropout is best at today's 5%. The shared MTP block is the candidate
+for a longer run (100M tokens, 2 seeds).
 
 ## Setup
 
@@ -15,10 +15,10 @@ TSAI's protocol run (100M tokens, 2 seeds), as TSAI's #1098 ruling asks for a cl
 |---|---|
 | Model | #1098's u49m (`teams/05-architecture/configs/arms/ke2_arch49m/base.yaml` -> `ke2_units/u49m_screen.yaml`): 6 layers, width 384, 8 routed + 1 shared experts top-2, KAS v2 input and head, p1536 (131,072 ids), Muon 0.006 on 2D / AdamW 0.001 on 1D, WSD, fp32, batch 8 x 1,024; base 60,275,617 parameters |
 | Head | Team 4's fold head (#1069/#1070: exact, same `state_dict` as `KASHead`) for every run; on a Kaggle T4 it measured 2.35 s/step against 3.00 for the gather head |
-| Budget | TSAI's screen for this model (#1098 ruling, 30 Nov): 30M tokens (3,663 steps), held-out bits per byte at 10M / 20M / 30M, a run stops at 20M if it is more than 0.004 bpb behind base at the same seed (`killed_20M`, a negative result). Base and the dropout arms are exempt and keep their checkpoints (design task 3 uses them) |
-| Text | Team 3's public stand-in (TSAI confirmed it on #1098), 200 MB, 29,382 documents, sha256 `557d6a1f988c038fa7bd572dec1048402b8b7c369e1f8dec1321cd5287813c81`, the same file in every session; held-out: heldout_v1 (1,059 documents) |
+| Budget | the #1098 screen settings for this model: 30M tokens (3,663 steps), held-out bits per byte at 10M / 20M / 30M, a run stops at 20M if it is more than 0.004 bpb behind base at the same seed (`killed_20M`, a negative result). Base and the dropout arms are exempt and keep their checkpoints |
+| Text | Team 3's public stand-in (the #1098 screen's text), 200 MB, 29,382 documents, sha256 `557d6a1f988c038fa7bd572dec1048402b8b7c369e1f8dec1321cd5287813c81`, the same file in every session; held-out: heldout_v1 (1,059 documents) |
 | Seeds | 1234 and 1235, the same data order per seed in every arm |
-| Where | seed 1234: Kaggle 2 x T4 (`results/arch49m/kaggle_seed1234`); seed 1235: a second Kaggle account, 2 x T4 (`kaggle_seed1235`); `ngram4` both seeds: a local RTX 4060 (`local_rtx4060`), because each Kaggle session's 12-hour limit left no room for it (both sessions logged "not starting it") |
+| Where | seed 1234: Kaggle 2 x T4 (`results/arch49m/kaggle_seed1234`); seed 1235: a second Kaggle session, 2 x T4 (`kaggle_seed1235`); `ngram4` both seeds: a local RTX 4060 (`local_rtx4060`), because each Kaggle session's 12-hour limit left no room for it (both sessions logged "not starting it") |
 | Config path | the runs used `configs/arms/ke2_arch/base.yaml`; it moved, unchanged, to `ke2_arch49m/base.yaml` because #1196 (merged 2 Dec) uses `ke2_arch/` for its own arms. The recorded paths in `results/` and the smoke log are the original ones |
 | Code | `teams/04-ke2/src/arch49m/` (arms, runner, n-gram / depth-attention / shared-MTP modules, screen driver); Team 5's `train_week2.py` runs unchanged, patched per process |
 
@@ -68,11 +68,11 @@ group at both seeds; the largest gain is on code.
   in every group, at both seeds. Both deltas are larger than the change between the two base seeds' 20M points (0.011)
   but the base seeds differ by 0.030 at 30M, so the paired per-seed deltas are the evidence, not the absolute numbers.
   Cost: 0.61x to 0.64x of base's tokens/s (three vocabulary-wide heads per step) and +1.1 GB peak memory; under the
-  brief's rule "a change that costs half the speed is not a win" it passes (it costs 36 to 39%). It does not show that
+  rule "a change that costs half the speed is not a win" it passes (it costs 36 to 39%). It does not show that
   MTP wins at equal compute: base would see about 1.6x the tokens in the same time.
 * **Vocabulary dropout: keep 5%.** 0% is worse at both seeds (+0.012, +0.002), 10% worse (+0.014, +0.004), 20% clearly
   worse (+0.074, +0.025), getting worse with more dropout. Bits per byte does not measure what dropout is for (new and
-  rare units); that question is design task 3's tests on these checkpoints.
+  rare units); the new-unit tests on these checkpoints answer that.
 * **n-gram memory on the input side (n = 2, 3, 4): rejected at this scale.** Worse than base at both seeds and every
   order: n = 2 and 3 stopped at 20M (+0.020 to +0.023), n = 4 ran to 30M and stayed +0.012 / +0.014 behind, with 4.2M
   more parameters. Larger n hurt less, but none reached base.
@@ -86,11 +86,11 @@ group at both seeds; the largest gain is on code.
 * Two seeds; the two base runs differ by 0.030 bpb at 30M (data order is seeded), so only paired per-seed deltas mean
   much; no confidence interval.
 * fp32 on T4s, not the main run's bf16; one size (49M) and depth (6 layers); one mixture (the public stand-in, not
-  TSAI's staged bundle).
+  the staged training bundle).
 * The fold head is used throughout, so base here is not bit-identical with #1098's gather-head A0.
 * Killed runs have no 30M number: the kill rule saves compute, and `ngram2`, `ngram3` and `layerattn` at seed 1234 end
   at 20M.
-* MTP's speed cost is measured on a T4 with today's fold head; TSAI's fused kernel or a shared fold per step for all
+* MTP's speed cost is measured on a T4 with today's fold head; a fused head kernel or a shared fold per step for all
   depths would change it.
 
 ## Files
@@ -100,5 +100,6 @@ group at both seeds; the largest gain is on code.
   `screen.md`, `kaggle_screen.log`, per run `metrics.jsonl`, `summary.json` (complete runs), `manifest.json`,
   `arch_arm.json`, `optim_time.jsonl`, and the runner's log (`ngram4-*.log` shows the time decline).
 * `results/arch49m/local_rtx4060/`: the two `ngram4` runs (see its README).
-* Checkpoints of base and the dropout arms (8, about 0.5 GB each) stay in the Kaggle sessions' outputs, for design task 3.
-* Job file and run plan: `jobs/2026-12-01-arch49m-screen.md`; follow-up request: `jobs/2026-12-02-arch49m-protocol.md`.
+* Checkpoints of base and the dropout arms (8, about 0.5 GB each): private Kaggle dataset
+  `dattatreyamanjunath/ke2-task4-arch49m-checkpoints`, with their sha256 in its `SHA256SUMS`.
+* CPU smoke of every arm through the runner: `jobs/evidence/2026-12-01-arch49m/smoke.log`.

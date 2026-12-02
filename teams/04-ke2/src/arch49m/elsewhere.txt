@@ -1,5 +1,5 @@
 # Runs another session has taken; the default queue (no --queue) skips them after each git pull.
-# Seed 1235 runs on a second Kaggle account (QUEUE set to exactly these), 1 Dec 2026.
+# Seed 1235 runs in another session (its QUEUE lists exactly these).
 base:1235
 drop00:1235
 drop10:1235

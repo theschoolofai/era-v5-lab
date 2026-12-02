@@ -1,6 +1,6 @@
 #!/bin/bash
 # Design task 4 screen on a local Linux machine with NVIDIA GPUs: the same steps as kaggle_screen.sh (which the running
-# Kaggle sessions execute and must not change under them). See RUN_LOCAL_GPU.md.
+# Kaggle sessions execute and must not change under them).
 #
 #   PREPARE_ONLY=1 OUT=~/ke2-out bash teams/04-ke2/src/arch49m/local_screen.sh          # inputs only
 #   HEAD=fold OUT=~/ke2-out GPUS=0,1 QUEUE=ngram4:1234,ngram4:1235 bash teams/04-ke2/src/arch49m/local_screen.sh
@@ -27,7 +27,7 @@ TOK=teams/03-tokenizer/release/tokenizer.json
 [ -f "$TOK" ] || curl -sSL -o "$TOK" 'https://drive.usercontent.google.com/download?id=1CoAWJ18ujjnDY3_wdQNO1-2fB_9jUCbI&export=download&confirm=t'
 echo "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b  $TOK" | sha256sum -c -
 
-echo "== training text: Team 3's public stand-in (as #1098's screen; TSAI confirmed it on #1098, 1 Dec)"
+echo "== training text: Team 3's public stand-in (the #1098 screen's text)"
 TRAIN=${TRAIN:-/tmp/train_public.jsonl}
 [ -f "$TRAIN" ] || python teams/04-ke2/src/units/public_text.py --work "$(dirname "$TRAIN")/public" --out "$TRAIN" --total-mb 200 \
     --heldout-data teams/05-architecture/heldout_v1/data/heldout_v1.jsonl

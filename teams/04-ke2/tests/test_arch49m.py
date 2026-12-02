@@ -92,7 +92,7 @@ def test_arm_sets_head_dropout(name):
     assert tiny_arch_model(ARMS[name]).head.tok_dropout == ARMS[name].tok_dropout
 
 
-def test_dropout_zero_is_identity():  # Review Focus 5
+def test_dropout_zero_is_identity():
     m = tiny_arch_model(ARMS["drop00"])
     h = torch.randn(3, m.spec["n_embd"])
     m.train()
@@ -110,7 +110,7 @@ def test_fold_head_installed_and_restored():
     assert type(tiny_arch_model(ARMS["base"], head="gather").head) is original
 
 
-def test_fold_head_matches_kas_head():  # Review Focus 5
+def test_fold_head_matches_kas_head():
     g = tiny_arch_model(ARMS["base"], head="gather")
     f = tiny_arch_model(ARMS["base"], seed=9, head="fold")
     f.load_state_dict(g.state_dict(), strict=True)
@@ -173,7 +173,7 @@ NOT_YET = set()
 @pytest.mark.parametrize("name", [
     pytest.param(n, marks=pytest.mark.xfail(raises=NotImplementedError, strict=True)) if n in NOT_YET else n
     for n in sorted(ARMS)])
-def test_arm_state_dict_roundtrip(name):  # Review Focus 4
+def test_arm_state_dict_roundtrip(name):
     a, b = tiny_arch_model(ARMS[name], seed=0), tiny_arch_model(ARMS[name], seed=1)
     b.load_state_dict(a.state_dict(), strict=True)
     sa, sb = a.state_dict(), b.state_dict()
@@ -189,7 +189,7 @@ def segments_with_boundary_at(pos, b=2, t=8):
     return doc, (torch.arange(t) - start).expand(b, t).clone()
 
 
-def test_ngram_hash_in_range_at_full_vocab():  # Review Focus 2
+def test_ngram_hash_in_range_at_full_vocab():
     from arch49m.ngram import ngram_bucket
     b = ngram_bucket(torch.full((1, 8), 131_071), 4, 65_536)
     assert b.dtype == torch.long and int(b.min()) >= 0 and int(b.max()) < 65_536
@@ -210,7 +210,7 @@ def test_ngram_zero_init_equals_base():
     assert torch.equal(base(ids, valid), ng(ids, valid))
 
 
-def test_ngram_respects_segments():  # Review Focus 1
+def test_ngram_respects_segments():
     from arch49m.ngram import NgramMemory
     mem = NgramMemory(3, 16, buckets=64, dim=4)
     torch.nn.init.normal_(mem.proj.weight)
@@ -286,7 +286,7 @@ def lm_batch():
     return ids, targets
 
 
-def test_mtp_targets_masked_across_segments():  # Review Focus 1
+def test_mtp_targets_masked_across_segments():
     from arch49m.shared_mtp import mtp_targets
     _, targets = lm_batch()
     t = mtp_targets(targets, 2, segments_with_boundary_at(5))
@@ -295,7 +295,7 @@ def test_mtp_targets_masked_across_segments():  # Review Focus 1
     assert torch.equal(mtp_targets(targets, 1, None)[:, :-1], targets[:, 1:])
 
 
-def test_patched_loss_equals_plain_in_eval():  # Review Focus 3
+def test_patched_loss_equals_plain_in_eval():
     import train_week2
     from arch49m.shared_mtp import make_patched_loss
     m = tiny_arch_model(ARMS["mtp"]).eval()

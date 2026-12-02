@@ -2,8 +2,8 @@
 
 Each position t looks up the hashed n-gram of ids t-n+1 .. t in a table and adds a projection of it to the token
 embedding before block 0. The projection starts at zero, so at step 0 the arm is exactly base; the table and the
-projection are 2D, so Muon trains them (TSAI's rule by shape, 28 Nov). Every order uses the same table size, so the
-three arms have the same parameter count and differ only in n.
+projection are 2D, so Muon trains them (the optimizer is chosen by tensor shape). Every order uses the same table
+size, so the three arms have the same parameter count and differ only in n.
 
 Positions whose window would start before the row (t < n-1) or reach back into another document of a packed row get
 exactly zero. The hash reduces modulo the bucket count at every step: a plain product of four p1536 ids (up to 131,071)

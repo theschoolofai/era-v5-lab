@@ -1,12 +1,12 @@
 """Free-GPU screen of design task 4 at 49M: a queue of arm:seed runs on one or two GPUs.
 
-TSAI's ruling for this 49M model on #1098 (30 Nov) sets the screen: 30M tokens per run (3,663 steps of 8 x 1,024),
+The screen of #1098 for this 49M model: 30M tokens per run (3,663 steps of 8 x 1,024),
 heldout_v1 bits per byte at 10M, 20M and 30M (steps 1,221 / 2,442 / 3,663), and a run stops at 20M if it is more than
 0.004 bpb behind base at the same seed. Here:
 
-* the default queue is every arm at seed 1234, then every arm at seed 1235 (the brief asks for at least 2 seeds); a
+* the default queue is every arm at seed 1234, then every arm at seed 1235 (two seeds); a
   seed-1235 run of an arm killed at seed 1234 is skipped;
-* base and the dropout arms keep their final checkpoints (Team 4's design task 3 reuses them) and are exempt from the
+* base and the dropout arms keep their final checkpoints (for later use) and are exempt from the
   kill rule, so those checkpoints exist;
 * one process per run (``run_arch.py`` patches module globals); each GPU in ``--gpus`` takes the next queued run;
 * ``screen.json`` and ``screen.md`` are rewritten after every change, so an interrupted session (Kaggle stops at 12 h)

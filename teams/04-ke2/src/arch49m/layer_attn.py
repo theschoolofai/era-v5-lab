@@ -5,7 +5,7 @@ earlier state: the embedding output (state 0) and the stream after each earlier 
 content-dependent per token: score_j = <q_l, RMSNorm(state_j)> / sqrt(width), with one learned query q_l per layer
 (as in attention residuals over depth). The queries start at zero, so every block first reads the plain mean of the
 earlier states; the arm is therefore not equal to base at step 0, unlike the n-gram arms. ``queries`` is 2D, so Muon
-trains it (TSAI's rule by shape); the norm's gain is 1D (AdamW).
+trains it (the optimizer is chosen by tensor shape); the norm's gain is 1D (AdamW).
 """
 
 from __future__ import annotations

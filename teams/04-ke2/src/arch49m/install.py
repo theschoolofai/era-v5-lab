@@ -6,8 +6,8 @@
   same parameters, buffers and ``state_dict`` as ``KASHead`` and the same dropout draw, but one GEMM instead of the
   byte gather; ``"gather"`` keeps Team 5's head.
 * ``train_week2.LanguageModel``: ``arch_model_class(arm)``, Team 5's model plus the arm's change.
-* ``train_week2.build_optimizer``: timed (``time_optimizer``), for the optimizer's share of the step (TSAI's Muon rule,
-  item c), which the trainer does not log.
+* ``train_week2.build_optimizer``: timed (``time_optimizer``), for the optimizer's share of the step, which the trainer does
+  not log.
 
 Each function returns a callable that undoes its patch. Do not train two arms in one Python process.
 """
