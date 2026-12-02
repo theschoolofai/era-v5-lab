@@ -51,6 +51,9 @@ def main():
     ap.add_argument("--seq", type=int, default=256)
     ap.add_argument("--eval-words", type=int, default=None,
                     help="smoke checks only: spell just the first N test (and seen) words; results then are not comparable")
+    ap.add_argument("--tok-dropout", type=float, default=None,
+                    help="KAS head only: vocabulary dropout during the fine-tune (default: Team 5's KASHead value); "
+                         "give each dropout arm its own training rate")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
@@ -66,6 +69,11 @@ def main():
 
     cfg = K.load_config(a.config)
     model, load_report = K.build(cfg, rows, lengths, a.checkpoint, a.device)
+    if a.tok_dropout is not None:
+        if not hasattr(model.head, "tok_dropout"):
+            raise ValueError("--tok-dropout needs a KAS v2 head")
+        model.head.tok_dropout = a.tok_dropout
+    tok_dropout = getattr(model.head, "tok_dropout", None)
     train_w, test_w = word_split(rows, lengths)
     if len(test_w) < 500 or len(train_w) < 1000:
         raise ValueError(f"too few single-unit words: {len(train_w)} train, {len(test_w)} test")
@@ -108,6 +116,7 @@ def main():
         test_w, seen = test_w[:a.eval_words], seen[:a.eval_words]
     res = {"config": str(a.config), "checkpoint": Path(a.checkpoint).name, "table": table_id,
            "head_mode": cfg["model"].get("head_mode", "dense"), "load": load_report, "bf16_autocast": bf16,
+           "tok_dropout": tok_dropout,
            "words": {"train": len(train_w), "test": len(test_w), "seen": len(seen)}, "tokens": a.tokens, "before": {}, "after": {}}
     res["before"]["unseen"] = evaluate(test_w)[:2]
 
