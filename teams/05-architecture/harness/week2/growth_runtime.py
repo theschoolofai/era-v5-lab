@@ -11,7 +11,7 @@ import torch
 from torch.nn import functional as F
 from .model import MoE
 
-BASE_FORWARD_SHA256 = "12a237ec0ae62ee51498d1fd24972d9e21e20572e3be0a8cf1b1af4538d4b6ce"
+BASE_FORWARD_SHA256 = "d50b8fe9598ec38aa128ffab36118235f9829d7e3002a1470ec478900eefec3c"
 
 
 class GrowthMoE(MoE):
@@ -19,6 +19,9 @@ class GrowthMoE(MoE):
         shape = x.shape
         flat = x.reshape(-1, shape[-1])
         active = valid.reshape(-1)
+        if self.keep_drift_inputs and self.training:
+            real = flat[active].detach()
+            self.drift_inputs = real[: self.DRIFT_SAMPLE].float().clone()
         with torch.autocast(device_type=x.device.type, enabled=False):
             logits = F.linear(flat.float(), self.router.weight.float())
             scores = logits.softmax(-1)

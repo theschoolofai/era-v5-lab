@@ -81,3 +81,28 @@ def test_growth_runtime_refuses_an_existing_route_override():
     config=dict(n_embd=8,moe=dict(ffn_hidden=4,num_experts=8,num_shared=0,top_k=2,bias=False,bias_gamma=.001))
     model=MoE(config);model.forward=lambda x,valid:x
     with pytest.raises(ValueError,match='route-replay overrides'):enable_growth_runtime(model)
+
+
+@pytest.mark.parametrize("training,enabled", [(True, True), (True, False), (False, True)])
+def test_growth_runtime_preserves_main_router_drift_capture(training, enabled):
+    from week2.model import MoE
+    from week2.growth_runtime import enable_growth_runtime
+    config=dict(n_embd=8,moe=dict(ffn_hidden=4,num_experts=8,num_shared=1,top_k=2,bias=False,bias_gamma=.001))
+    torch.manual_seed(12)
+    plain=MoE(config); growth=MoE(config)
+    growth.load_state_dict(plain.state_dict(),strict=True)
+    enable_growth_runtime(growth)
+    x=torch.randn(2,4,8,requires_grad=True)
+    valid=torch.tensor([[True,False,True,True],[False,True,True,True]])
+    for model in (plain,growth):
+        model.train(training);model.keep_drift_inputs=enabled;model.DRIFT_SAMPLE=3
+    assert torch.equal(growth(x,valid),plain(x,valid))
+    if training and enabled:
+        expected=x.detach().reshape(-1,8)[valid.reshape(-1)][:3].float().clone()
+        assert torch.equal(growth.drift_inputs,plain.drift_inputs)
+        assert torch.equal(growth.drift_inputs,expected)
+        assert not growth.drift_inputs.requires_grad
+        with torch.no_grad():x.add_(1)
+        assert torch.equal(growth.drift_inputs,expected)
+    else:
+        assert growth.drift_inputs is None and plain.drift_inputs is None
