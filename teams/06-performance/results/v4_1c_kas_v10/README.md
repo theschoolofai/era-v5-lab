@@ -1,8 +1,8 @@
 # Lab 5 1(c): the fused KAS head kernel (kas_v10, #1167) in the V4 training step
 
-**Status: bring-up numbers, not the official 1(c) result.** Same setup as the 1(b) pin and #1123: reduced shape (hidden 1024, 8 layers), a synthetic batch repeated every step, one 16 GB card (RTX 5070 Ti), 2 seeds. The official numbers need the production shape TSAI sets, p1536 data and a lab GPU.
+**Status: bring-up numbers, not the official 1(c) result.** Same setup as the 1(b) pin and #1123: reduced shape (hidden 1024, 8 layers), a synthetic batch repeated every step, one 16 GB GPU, 2 seeds. The official numbers need the production shape TSAI sets, p1536 data and a lab GPU.
 
-**Result: with kas_v10 as the loss head, the whole V4 training step runs 3.66× the pin's scored tokens/s at batch 2 and 3.54× at batch 1** (same session, mean of 2 seeds), at lower peak memory than the pin. The model is unchanged: same V4 body, same KAS head parameters, same loss (NTP + 0.3 × MTP, no softcap); only the kernel that computes the head and its loss changes.
+**Result: with kas_v10 as the loss head, the whole V4 training step runs 3.66× the pin's scored tokens/s at batch 2 and 3.54× at batch 1** (same session, mean of 2 seeds), at lower peak memory than the pin. The model is unchanged: same V4 body, same KAS head parameters, same loss (NTP + 0.3 × MTP, no softcap); only the kernel that computes the head and its loss changes. **The arms match at init only** (step 1); final losses after 35 steps differ widely (batch 2, seed 1234: A 2.93, C 2.62, D 2.76, D32 2.20; see Correctness below).
 
 ## Arms
 
@@ -21,7 +21,7 @@ D and D32 pass `softcap=None`: the pin's KAS head has no softcap, so the loss is
 
 ## Setup
 
-- RTX 5070 Ti 16 GB, power limit 300 W; torch 2.14.1+cu130, triton 3.8.0, flash-linear-attention at V4's pin d792da6, V4 `Model1B` at commit 2c18402e.
+- One 16 GB CUDA GPU; torch 2.14.1+cu130, triton 3.8.0, flash-linear-attention at V4's pin d792da6, V4 `Model1B` at commit 2c18402e.
 - hidden 1024, 8 layers (DDDGDDDG), 4 mHC streams, MTP on, T = 2048, synthetic ids, batch 2 (the pin) and batch 1.
 - Median of 30 steps after 5 warm-up steps. Seeds 1234 and 4321. All 16 runs at commit 3ea41863 of this branch on a clean tree (`git_sha`, `git_dirty: false` in each JSON), one process per run, back to back on 2 Dec 2026, 11:01–11:09 IST.
 
@@ -70,9 +70,9 @@ Head fwd / bwd and the head's share come from `head_phase` (CUDA events over 10 
 - **Lab rule 6 on the head.** Every KAS head parameter gets a gradient.
 - **Per-head losses don't change the loss.** The per-head losses in `parts` cost a host sync, so the runner reads them on the first step only. Turning them off leaves the loss bit-equal.
 
-The full `correctness/` suite on the RTX 5070 Ti: 1197 passed, 8 skipped, 12 xfailed, 1 failed. The failure, `test_vocab_pad.py::test_mask_under_autocast_bf16`, fails the same way on main at d5aaaf07: "DNNL does not support bf16/f16 backward on the platform with avx2_vnni_2", a CPU limit of this machine, unrelated to this change.
+The full `correctness/` suite on the local 16 GB GPU: 1197 passed, 8 skipped, 12 xfailed, 1 failed. The failure, `test_vocab_pad.py::test_mask_under_autocast_bf16`, fails the same way on main at d5aaaf07: "DNNL does not support bf16/f16 backward on the platform with avx2_vnni_2", a CPU limit of this machine, unrelated to this change.
 
-**Losses.** At the first step, D's loss is within 4e-5 of C's, which uses the same single mask: 19.41889 vs 19.41886 at seed 1234 and 19.48164 vs 19.48160 at seed 4321. D32 equals C to the digits printed. A differs by up to 3e-4 (19.41876 / 19.48137) because it draws 16 masks per step. Later losses drift apart for the reason #1123's README gives ("Why the losses differ by step 30"). That reason is bf16 rounding in the body's backward, amplified by AdamW's first step and the repeated batch. The losses are not a quality comparison.
+**Losses (arms match at init only).** The arms match at step 1 (init) only: D's first-step loss is within 4e-5 of C's, which uses the same single mask (19.41889 vs 19.41886 at seed 1234 and 19.48164 vs 19.48160 at seed 4321; D32 equals C to the digits printed; A differs by up to 3e-4 at 19.41876 / 19.48137 because it draws 16 masks per step). Final losses after 35 steps (`loss_last`) differ widely across arms: batch 2 seed 1234 gives A 2.93, C 2.62, D 2.76, D32 2.20 (seed 4321: 3.24, 3.33, 3.43, 4.08; batch 1 seed 1234: 0.51, 0.74, 0.64, 0.76; batch 1 seed 4321: 1.11, 1.40, 1.79, 1.57). This drift happens for the reason #1123's README gives ("Why the losses differ by step 30"): bf16 rounding in the body's backward, amplified by AdamW's first step and the repeated synthetic batch. The losses are not a quality comparison.
 
 ## Lab rule 6: gradient coverage
 
