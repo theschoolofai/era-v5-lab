@@ -95,7 +95,7 @@ preserves his text, including the conflict of interest on the ten routes he auth
 Neither reviewer's vote is rewritten or upgraded.
 
 The replacement experimental cleaner is
-`0b02e0a7a65f60a63dea913f74e68ee689dc4184d4344f0c1a79fede4cff0a4a`.
+`7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883`.
 Reviews remain pinned to `218737cf` / `e5268c3e...`.
 `fresh_review_reconciliation` in validation.json records original votes, applicability,
 fix evidence and remaining findings.
@@ -124,7 +124,10 @@ Open findings include representative shell samples (A1), reStructuredText litera
 blocks (B2), unsupported fence privacy (B3), marker capacity/performance and
 per-document failure handling (B5), real-row masking coverage and Windows hash
 differences (B6), HTML entities/attributes (B7), Julia/R sampling, source terms and
-secret rules. These remain `CHANGES_NEEDED` in reconciliation evidence.
+secret rules. Smita reproduced the large-document job abort and slow scaling at the
+reviewed revision; these remain unresolved. Her [original full review](../reviews/fresh-218737cf/smita-comment-7346266251.md)
+is preserved, including its stated scope. Her checks of her own sampling/adapter
+work are author verification. All remaining findings stay `CHANGES_NEEDED`.
 
 ### Deadline verification and author decisions
 
@@ -134,7 +137,7 @@ records that run. The author-attribution change passed **375 tests, zero skipped
 The source-specific layout-rule fix passed **380 tests, zero skipped**. The
 prioritized fresh-review fixes pass **431 tests, zero skipped**
 ([current test log](tests.txt)). The new experimental candidate
-`0b02e0a7a65f60a63dea913f74e68ee689dc4184d4344f0c1a79fede4cff0a4a` also
+`7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883` also
 replayed the original 124 markup documents unchanged, with zero second-pass changes
 and zero network reads. All 16 original manifests, Parquet parts and attribution
 sidecars passed hash, schema, count and document-identity verification against the

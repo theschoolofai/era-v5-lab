@@ -13,7 +13,7 @@ without upgrading reviewer votes. The new cleaner hash below supersedes the revi
 `e5268c3e...` candidate.
 The previous
 374-test execution at `218737cf` remains historical evidence. The current experimental candidate
-`0b02e0a7a65f60a63dea913f74e68ee689dc4184d4344f0c1a79fede4cff0a4a`
+`7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883`
 replayed all 124 verified original markup-cache documents unchanged, with zero
 second-pass changes and zero network reads. `deadline_verification` in
 [validation.json](validation.json) records the original artifact hashes and

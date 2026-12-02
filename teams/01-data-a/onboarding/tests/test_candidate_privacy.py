@@ -159,7 +159,9 @@ def test_additional_remote_commands_preserve_only_their_target(command, cleaner)
 @pytest.mark.parametrize('suffix', ['md', 'py', 'rs', 'ac.rs'])
 def test_real_domain_emails_are_not_exempt_as_file_names(suffix, cleaner):
     address = '@'.join(('personal.contact', 'private-domain.' + suffix))
-    assert address not in safe('Contact: ' + address, cleaner)
+    assert safe('Contact: ' + address, cleaner) == 'Contact: <EMAIL>'
+    longer_domain = '@'.join(('personal.contact', 'private-domain.' + suffix + '.com'))
+    assert safe('Contact: ' + longer_domain, cleaner) == 'Contact: <EMAIL>'
     profile = privacy.ExperimentalProfile({'mode': 'markup_prose', 'syntax': 'markdown'}, cleaner)
     _, output = profile.clean({'pack_id': 'b2-prose-control', 'text': PADDING + 'Contact: ' + address})
     assert address not in output and '<EMAIL>' in output

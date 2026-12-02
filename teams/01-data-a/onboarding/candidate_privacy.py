@@ -83,7 +83,7 @@ _B2_TOKEN_USER = _b2_re.compile(r'(?:gh[pousr]_|github_pat_|glpat-|xox[abprs]-)[
 # domains, so the candidate must not inherit the broad filename exemption.
 _B2_FILE_NAME = _b2_re.compile(r'(?i)(?<![\w.+-])[\w.+-]+@\d+x\.(?:png|jpe?g|svg|gif|webp)(?![\w-])')
 _B2_FILE_TLD_EMAIL = _b2_re.compile(
-    r'(?i)(?<![\w.+-])[A-Za-z0-9][A-Za-z0-9._%+-]*@(?:[A-Za-z0-9-]+\.)+(?:md|py|rs)\b')
+    r'(?i)(?<![\w.+-])[A-Za-z0-9][A-Za-z0-9._%+-]*@(?:[A-Za-z0-9-]+\.)+(?:md|py|rs)(?![\w.-])')
 
 
 def _b2_url_credentials(text):

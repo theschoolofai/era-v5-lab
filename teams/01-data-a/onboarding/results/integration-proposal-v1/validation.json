@@ -5195,7 +5195,7 @@
   "fresh_review_reconciliation": {
     "accepted_sources": 0,
     "automatic_vote_upgrades": false,
-    "current_candidate_sha256": "0b02e0a7a65f60a63dea913f74e68ee689dc4184d4344f0c1a79fede4cff0a4a",
+    "current_candidate_sha256": "7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883",
     "decision_type": "Author follow-up to immutable reviewer findings; not replacement reviewer votes",
     "execution_parent_commit": "8e609892e90e8a6143b89fbba41b6ab2819a9e33",
     "fixed_findings": {
@@ -5249,8 +5249,8 @@
     "historical_votes_unchanged": true,
     "implementation_sha256": {
       "adapters.py": "c5e764519c0e4aeb914a87a0fbb16c4ff1e36b8c8019a172449d24f3897a7cf2",
-      "candidate_privacy.py": "1634253feb8e45b0a29aa691401ab3af7bd757822d7da6d9f3c40604f7bad25a",
-      "tests/test_candidate_privacy.py": "2adb07befdb2661799f5be34464575fb69984772305fbf0e2136291163016536",
+      "candidate_privacy.py": "225a78bd5a7abed5653b29435ad17cccdac32ecb842b2554b19be5f61d90c131",
+      "tests/test_candidate_privacy.py": "88843c2788f96ad42b5c5c3bcf38d7311c8db124a37ab5bde3b0ef8df3756c07",
       "tests/test_messages_adapter.py": "a9ed258fa261e7518f04826ffc1f23cca54543b1c0872430780733bebc3a0276"
     },
     "nemotron_complete_message_replay": {
@@ -5712,7 +5712,7 @@
       }
     },
     "original_markup_cache_replay": {
-      "candidate_sha256": "0b02e0a7a65f60a63dea913f74e68ee689dc4184d4344f0c1a79fede4cff0a4a",
+      "candidate_sha256": "7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883",
       "diagnostic_second_pass_changes": 0,
       "gold_harm_status": "NOT_ESTABLISHED",
       "input_rows": 124,
@@ -6341,7 +6341,7 @@
     "production_ready": false,
     "read_on": "2026-12-02",
     "real_job_verification": {
-      "candidate_sha256": "0b02e0a7a65f60a63dea913f74e68ee689dc4184d4344f0c1a79fede4cff0a4a",
+      "candidate_sha256": "7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883",
       "diagnostic_second_pass_changes": 0,
       "existing_controls": {
         "cleaned": 32,
@@ -6387,10 +6387,11 @@
       "A3_remaining": "CHANGES_NEEDED: unsupported command/config forms, keyword arguments and nested quoting remain.",
       "B2": "CHANGES_NEEDED: reStructuredText literal/sourcecode forms remain incomplete.",
       "B3": "CHANGES_NEEDED: unsupported fences retain email-only privacy; no phone/address completeness claim.",
-      "B5": "CHANGES_NEEDED: span capacity/performance and per-document failure isolation are unresolved.",
+      "B5": "CHANGES_NEEDED: Smita reproduced a whole-job abort on large markup and slow scaling; marker capacity/performance and failure isolation remain unresolved.",
       "B6": "CHANGES_NEEDED: unchanged bounded rows do not exercise real-row masking; Windows Parquet differences remain open.",
       "B7": "CHANGES_NEEDED: HTML entities and attribute privacy are unresolved.",
       "Julia_R_sampling": "CHANGES_NEEDED: no seeded language-filtered Parquet samples.",
+      "ordinary_prose_privacy": "CHANGES_NEEDED: Smita reports broader US/UK phone/address gaps in the pinned prose path; no completeness claim.",
       "placeholder_ambiguity": "CHANGES_NEEDED: bare uppercase dollar strings are treated as variables; static syntax cannot prove absence of literal credentials.",
       "secret_rules": "CHANGES_NEEDED: full secret rules are not transferred.",
       "source_terms": "CHANGES_NEEDED: licence-source conflicts, unstated terms and missing upstream attribution remain.",
@@ -6399,11 +6400,19 @@
     "review_sources": {
       "aneesha_head": "1e56c0abaf381c3319a4d895016a1190fca5c5c9",
       "aneesha_pr": "https://github.com/patilvijay23/era-v5-lab/pull/95",
+      "smita_comment": "https://github.com/theschoolofai/era-v5-lab/pull/974#issuecomment-7346266251",
       "tejas_comment": "https://github.com/theschoolofai/era-v5-lab/pull/974#issuecomment-7345978473"
     },
     "review_subject_changed": true,
     "reviewed_candidate_sha256": "e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50",
     "reviewed_revision": "218737cf7bd240b46d661ce55621b4873c100d63",
+    "smita_full_review": {
+      "authorship_qualification": "Smita authored the prior sampling and messages-adapter changes; checks of her own work are author verification, not independent signoff.",
+      "finding_3": "CHANGES_NEEDED: reviewer reports broader phone/address gaps in ordinary prose; no source-wide privacy claim.",
+      "findings_1_2": "CHANGES_NEEDED: reviewer reproduced whole-job abort at marker capacity and quadratic runtime on large markup; unresolved in this fix pass.",
+      "historical_comment_preserved": true,
+      "reviewed_revision": "218737cf"
+    },
     "snapshots": {
       "aneeshads.csv": {
         "git_blob": "263fa44ea6a4613f283dff7be42c3b80024ad1bc",
@@ -6415,15 +6424,27 @@
         "path": "reviews/fresh-218737cf/aneeshads.md",
         "sha256": "4ae799f711a4283074a4b859d545848b20b442301df5d958abf4089439db1599"
       },
+      "smita-comment-7346266251.md": {
+        "git_blob": "67b59a792daa6327385a82e542626badc1d199ee",
+        "path": "reviews/fresh-218737cf/smita-comment-7346266251.md",
+        "sha256": "fd4d4ead9bc924120df473c29ab5c8b436a27504ba45c9bfaf5618dcea59da97"
+      },
       "tejaskumar-comment-7345978473.md": {
         "git_blob": "86e0c7f6b9d5a32396a75ad54ad581a762e9e80c",
         "path": "reviews/fresh-218737cf/tejaskumar-comment-7345978473.md",
         "sha256": "24d1fcacca45d5e409f911bb0aec4272a41a84b92cf624795e599b920ac4b7ff"
       }
     },
+    "superseded_fix_passes": [
+      {
+        "candidate_sha256": "0b02e0a7a65f60a63dea913f74e68ee689dc4184d4344f0c1a79fede4cff0a4a",
+        "commit": "9d2a2cd955afe433fd02437063a0dfdef812e2d1",
+        "reason": "Final boundary regression prevents partial matching when rs/md/py is an intermediate domain label."
+      }
+    ],
     "test_command": "python -m pytest teams/01-data-a/onboarding/tests -q",
     "test_log": "../tests.txt",
-    "test_log_sha256": "df16b7f4952df65b876cc643be4f5803f562bcff488125426047ffe344a15f6c",
+    "test_log_sha256": "d1587779e4a1ff2619ae9ea4b3f645840c0537faa0209ede7ea394d3105c2886",
     "test_result": "431 passed, zero skipped",
     "training_admission": "BLOCKED"
   },
