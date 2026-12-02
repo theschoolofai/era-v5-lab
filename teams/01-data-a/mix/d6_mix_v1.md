@@ -1,6 +1,6 @@
 # D6: find the data mix by experiment
 
-Sourav Dhar · GitHub: sourav-dhar · Team 1 (Data A) · Lab 5, task D6 · draft of 30 Nov 2026
+Team 1 (Data A) · Lab 5, task D6 · 30 Nov 2026
 
 TSAI's check for D6: "proxy runs with error bars". This note reports 16 proxy runs (8 mixes, 2 seeds each), what they show, a predicted best mix (W1), and the check runs that are still to be done. All numbers are bits per byte (bpb) on held-out text; lower is better.
 
@@ -20,7 +20,7 @@ TSAI's check for D6: "proxy runs with error bars". This note reports 16 proxy ru
 
 **Data.** Shards from Team 1's pipeline on the 33 staged sample-v0 packs (run `d6-sample33-noh3`; H3 was skipped on the Mac because of its 180-minute limit; production's H3 removes a train document that translates a held-out one, hi-en only, so these shards may keep such documents; see `results/d6_v1/evidence/README.md`). Train: 1,012,619 documents, 887,558,196 tokens (code 485.0M, code-adjacent 106.7M, english 70.7M, indic 165.1M, math 20.8M, science 39.3M). Validation: 10,219 documents, 8.90M tokens. `verify_shards`: 0 problems. Checked on the shards themselves (`results/d6_v1/evidence/`): B4 leak check passed (0 validation docs in train), F2 with fingerprints v2 0 flagged of 1,022,838 decoded docs, 0 canary hits, 0 `heldout_v1` docs in the shards. F2 set 2826a3b8; tokenizer p1536 (sha256 e6b93a93...); cleaner pinned to main at d3fb672b; `shards_summary.json` sha256 3fdc822a..., `pipeline_manifest.json` 711c65ac....
 
-**Model and training.** Dense decoder, 92,021,248 parameters (24.9M non-embedding): d=512, 8 layers, 8 heads, SwiGLU 1,344, RoPE, tied embeddings, vocabulary 131,072. Sequence 1,024 x 16 rows = 16,384 tokens per step; 6,103 steps = 99,991,552 tokens per run. Optimizer: Team 5's `build_optimizer` (`teams/05-architecture/harness/week2/optim.py`; its Muon is the plain-loop port of Team 6's `optim.py` at commit `0968eb8`): Muon, lr 0.006, on every 2D matrix including the tied embedding, as in TSAI's Lab 5 contract; AdamW, lr 0.001, on 0D/1D. WSD schedule (5% warmup, 10% decay), gradient clip 1.0, bf16 autocast, fp32 weights. Attention is causal and masked at document boundaries (cuDNN on H100; the device self-test passed). Modal H100, one run each.
+**Model and training.** Dense decoder, 92,021,248 parameters (24.9M non-embedding): d=512, 8 layers, 8 heads, SwiGLU 1,344, RoPE, tied embeddings, vocabulary 131,072. Sequence 1,024 x 16 rows = 16,384 tokens per step; 6,103 steps = 99,991,552 tokens per run. Optimizer: Team 5's `build_optimizer` (`teams/05-architecture/harness/week2/optim.py`; its Muon is the plain-loop port of Team 6's `optim.py` at commit `0968eb8`): Muon, lr 0.006, on every 2D matrix including the tied embedding, as in TSAI's Lab 5 contract; AdamW, lr 0.001, on 0D/1D. WSD schedule (5% warmup, 10% decay), gradient clip 1.0, bf16 autocast, fp32 weights. Attention is causal and masked at document boundaries (cuDNN on GPU; the device self-test passed). Modal GPU, one run each.
 
 **Sampler** (`mix/proxy/mixture.py`). Indic is exactly 8% of every batch (1,310 or 1,311 of 16,384 tokens), with the translated `sangraha-s` packs inside the 8%. The other lanes take fixed-offset pieces (1,024 tokens) with quota debt, so a lane's context length does not depend on its weight. Same seed, same documents in the same order for every arm. In all 16 runs every pack stayed in its first epoch (no document repeated), Indic got 7,999,324 tokens, and each lane's delivered share was within 1e-5 of its weight.
 
@@ -187,7 +187,7 @@ Per target, bpb = alpha + sum over lanes of beta_l ln(w_l), 5 free lanes (Indic 
 | indic (not in objective) | +0.0012 | [-0.0320, +0.0340] | 0.466 | - | 0.0079 |
 | **objective (mean of 5 lanes)** | **-0.0208** | [-0.0270, -0.0147] | 1.0000 | | |
 
-Re-optimised over 2,000 parameter draws (2.5 / 50 / 97.5 percentile): english 0.300 / 0.336 / 0.385; code 0.264 / 0.294 / 0.325; math 0.103 / 0.149 / 0.160; code-adjacent stays at 0.100 and science at 0.045 across the 2.5–97.5 percentiles, so the optimum is a boundary solution: the data say "go further", not how far. W1 is 0.92 ln-units from the nearest tried mix in ln-weights, Aup (by total variation Mup is slightly closer, 0.148 vs 0.158). Model-free anchor: Aup is the only arm better than B0 on the same five lanes: -0.0095 observed (-0.0074 and -0.0116 by seed), where the fit says -0.0117. 70% of W1's predicted gain (-0.0147 of -0.0208) is the code-adjacent lane, whose target fails the lack-of-fit test, and the leave-one-out error of the objective itself is 0.0059 RMS. The unconstrained (EXTRAPOLATED) minimiser, english 0.295, code 0.257, code-adjacent 0.218, math 0.130, science 0.020, predicts -0.0318 [-0.0452, -0.0187] but lies outside the tried range in three lanes; nothing in the data supports it.
+Re-optimised over 2,000 parameter draws (2.5 / 50 / 97.5 percentile): english 0.300 / 0.336 / 0.385; code 0.264 / 0.294 / 0.325; math 0.103 / 0.149 / 0.160; code-adjacent stays at 0.100 and science at 0.045 across the 2.5 to 97.5 percentiles, so the optimum is a boundary solution: the data say "go further", not how far. W1 is 0.92 ln-units from the nearest tried mix in ln-weights, Aup (by total variation Mup is slightly closer, 0.148 vs 0.158). Model-free anchor: Aup is the only arm better than B0 on the same five lanes: -0.0095 observed (-0.0074 and -0.0116 by seed), where the fit says -0.0117. 70% of W1's predicted gain (-0.0147 of -0.0208) is the code-adjacent lane, whose target fails the lack-of-fit test, and the leave-one-out error of the objective itself is 0.0059 RMS. The unconstrained (EXTRAPOLATED) minimiser, english 0.295, code 0.257, code-adjacent 0.218, math 0.130, science 0.020, predicts -0.0318 [-0.0452, -0.0187] but lies outside the tried range in three lanes; nothing in the data supports it.
 
 ## 7. Check runs
 
@@ -262,14 +262,14 @@ Slope of the delta on ln(math weight ratio) over the 7 arms: H1 -0.058 (SE 0.008
 
 ## 9. Deviations and limits
 
-* **Model and tokens, against the brief.** D5's task defines a proxy run as 49M, 500M tokens and 2 seeds; D6's task asks for proxy runs without repeating a size, and the brief's rule for architecture experiments allows 49M to 100M parameters and 100M to 500M tokens with at least 2 seeds. D6 uses 92M dense, 100M tokens and 2 seeds; Kunal's D5 arms are planned on the same setup so that they compare with its baseline. TSAI accepted this for D6 and D5 (G1, 30 Nov 13:42 IST): D5 stays on D6's setup so its arms compare with D6's baseline, and the run does not go to 500M tokens (at 50% English that would read the staged English lane about 3.5 times, past the repeat rule). As TSAI asked, the setup is written at the top of each results table.
+* **Model and tokens, against the brief.** D5's task defines a proxy run as 49M, 500M tokens and 2 seeds; D6's task asks for proxy runs without repeating a size, and the brief's rule for architecture experiments allows 49M to 100M parameters and 100M to 500M tokens with at least 2 seeds. D6 uses 92M dense, 100M tokens and 2 seeds; D5's arms are planned on the same setup so that they compare with its baseline. TSAI accepted this for D6 and D5 (G1, 30 Nov 13:42 IST): D5 stays on D6's setup so its arms compare with D6's baseline, and the run does not go to 500M tokens (at 50% English that would read the staged English lane about 3.5 times, past the repeat rule). As TSAI asked, the setup is written at the top of each results table.
 * **Model.** 92M dense with Muon on every 2D matrix including the tied embedding, not the 49M KAS-head model. Muon on the tied embedding is new with TSAI's 28 Nov grouping rule (embeddings used AdamW before), so B0 seed 1234 was run first and checked. It trained stably: its 500-step mean loss falls in every window and the grad norm window mean goes from 2.3 to 0.38. All 16 runs have finite losses. 13 of 16 runs have a 500-step window where mean loss rises (by up to 0.21, counting the last window of 103 steps; the training loss mixes lanes), and single-step grad norms reach up to 17.2 before the clip at 1.0.
 * **Tokens.** 100M per run, because English supply is 70.7M (500M would repeat English). Eup uses 92% of the English pack and Mup 77% of the math pack, both in the first epoch. Whether 100M tokens on a 92M model carries over to a longer run is not shown.
 * **Data.** H3 skipped, so hi-en translations of held-out documents may remain in train (section 2; likely none: earlier H3 runs on the sample found no pair with a held-out document).
 * **Seeds.** Two per arm: 8 df for noise. Seed effects are partly shared across arms, so the unpaired range overstates and the paired SE may understate the noise.
 * **Fit.** Log form, no interactions between lanes; H2 code-adjacent, code and science fail lack of fit (section 5). Equal objective weights: another weighting moves the answer. Untried: science beyond 0.14, math beyond 0.16, English below 0.30, code-adjacent beyond 0.10, Indic other than 0.08.
 * **W1 was checked at 3 seeds** (section 7): confirmed by the frozen rule at the edge, with 43% of the predicted gain; it ties Aup on the objective.
-* The probe: one H100 gave 146k tokens/s (compute only), and the cuDNN masked-attention self-test passed.
+* The probe: one GPU gave 146k tokens/s (compute only), and the cuDNN masked-attention self-test passed.
 
 ## 10. Reproduce
 
@@ -292,7 +292,7 @@ Tests: `PYTHONDONTWRITEBYTECODE=1 python -m pytest -p no:cacheprovider teams/01-
 
 ## 11. Cost
 
-About $15–16 of Modal H100 time for the probe and the 16 runs (about 11 minutes of training plus scoring per run; H100 at $4.30/h in the cost guard). The check runs (W1 x 3, B0 seed 1236, Sswap x 2) cost $6.90 of December credit in all (billed $0): $5.53 for the six runs and $1.37 for a first launch lost when the Mac running the launcher went to sleep (see `results/d6_v1/analysis/check/prelaunch.md`).
+About $15 to $16 of Modal GPU time for the probe and the 16 runs (about 11 minutes of training plus scoring per run; the GPU at $4.30/h in the cost guard). The check runs (W1 x 3, B0 seed 1236, Sswap x 2) cost $6.90 of December credit in all (billed $0): $5.53 for the six runs and $1.37 for a first launch lost when the Mac running the launcher went to sleep (see `results/d6_v1/analysis/check/prelaunch.md`).
 
 ## 12. W1 against production supply (#959) and the Indic split (#1038)
 
@@ -335,7 +335,7 @@ About $15–16 of Modal H100 time for the probe and the 16 runs (about 11 minute
 
 ## 13. Supply-constrained alternative to W1 (#959 as merged, #974)
 
-Vijay's review asks for the supply check against #959 as merged, estimated and possibly overlapping supply apart, and a mix that fits it. Supply is
+The lead's review asks for the supply check against #959 as merged, estimated and possibly overlapping supply apart, and a mix that fits it. Supply is
 #959's `supply/supply_by_part.md` at `110730e9` (raw p1536 tokens). The figures for the 38 packs are the ones section 12 used; the
 new-source figures are the merged ones. Lanes as #959 maps them (english = real + synthetic, code = code + synthetic code); post-training
 sets TSAI reserves are left out. Stage 1 = 20T; reads = share x 20T / supply; at most 4 reads, the existing repeat rule, which this

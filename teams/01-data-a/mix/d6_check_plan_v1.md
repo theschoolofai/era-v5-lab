@@ -1,6 +1,6 @@
 # D6 check runs: plan and acceptance criteria, frozen before the runs
 
-Sourav Dhar · Team 1 (Data A) · written 30 Nov 2026, before any of these runs started. It is committed and pushed to #1046 before the first launch, so its commit time shows that the criteria came first. Once the first run starts, nothing in this file changes, and any later analysis is labelled as added after the runs.
+Team 1 (Data A) · written 30 Nov 2026, before any of these runs started. It is committed and pushed to #1046 before the first launch, so its commit time shows that the criteria came first. Once the first run starts, nothing in this file changes, and any later analysis is labelled as added after the runs.
 
 It answers point 1 of the review on #1046. It keeps the criteria already written in section 7 of `d6_mix_v1.md` (at `7c14e38b`, before any check run) and adds four things: two seeds for Sswap, a report of each seed's deltas, rules for lane-level regressions, and W1 outcomes that cover every result without overlap.
 
@@ -57,4 +57,4 @@ A measurement only. It gives the B0 range over 3 seeds, which becomes the thresh
 
 The production mix stays as it is. W1 stays a candidate until three things are done: the check runs, a feasible production mix (supply and the four-read limit, from #959), and TSAI's approval. A refit with the new runs may be reported, labelled as secondary; it does not replace the decision above.
 
-**Cost:** about $1 per run on Modal (one H100, about 11 minutes of training plus staging and scoring; timeout 23 minutes), about $6 in all.
+**Cost:** about $1 per run on Modal (one GPU, about 11 minutes of training plus staging and scoring; timeout 23 minutes), about $6 in all.

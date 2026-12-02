@@ -1,4 +1,4 @@
-r"""D6: W1 against #959's merged supply, and a supply-constrained alternative (Vijay's review of #1046, points 1 and 2).
+r"""D6: W1 against #959's merged supply, and a supply-constrained alternative (the lead's review of #1046, points 1 and 2).
 
     python teams/01-data-a/mix/results/d6_v1/scripts/d6_v1_supply.py --runs-dir <16 runs, per-document files unpacked> \
         --out teams/01-data-a/mix/results/d6_v1/analysis/supply

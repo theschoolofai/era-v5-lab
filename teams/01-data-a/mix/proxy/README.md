@@ -1,7 +1,7 @@
 # D6 proxy run: find the data mix by experiment
 
 Code for Team 1's D6 experiment: train the same small dense LM on several data mixes, score each on the lab's
-held-out text, and say which mix is better and by how much. The Modal path has been run: the probe of 29 Nov (one H100,
+held-out text, and say which mix is better and by how much. The Modal path has been run: the probe of 29 Nov (one GPU,
 146k tokens/s compute only, the cuDNN masked-attention self-test passed) and full 100M-token runs, about $0.98 each. The tests use synthetic
 shards; one 60-step MPS smoke run used the real D6 shards (see "Smoke run").
 
@@ -57,7 +57,7 @@ fall outside the range of weights actually tried.
 | `train_proxy.py` | one training run; logs, weights and a run manifest |
 | `eval_proxy.py` | metric_v1 scoring on heldout_v1 (H1) and on validation shards (H2) |
 | `analyze.py` | many runs -> tables, deltas, bootstrap, fit, predicted best mix |
-| `modal_app.py` | Modal app: probe, and train + eval for a list of (arm, seed) on an H100, with a cost guard. Run on Modal (probe 29 Nov, 100M-token runs). |
+| `modal_app.py` | Modal app: probe, and train + eval for a list of (arm, seed) on a GPU, with a cost guard. Run on Modal (probe 29 Nov, 100M-token runs). |
 | `../weights/*.yaml` | the eight mixes: B0, Cup, Mup, Sup, Aup, Eup, Cdn, E30C42 (Indic 0.08 in each); `caps.yaml` (floor, supply caps) |
 | `reuse.py` | is a finished run on the Modal Volume the run asked for? (identity of code, config, mix, doc weights, shards, token budget, eval inputs; see "Re-using a finished run") |
 | `tests/` | 183 tests, no network, no Modal; three read real files and skip without them (180 pass + 3 skipped): `D6_REAL_SHARDS=<the shards folder>` for the context-length test on real document lengths, `PROXY_TOKENIZER` for the heldout_v1 totals test, `D6_REAL_RUNS=<runs dir>` (the 16 real runs, `<arm>/s<seed>/run_manifest.json` + `eval/`) for the reuse check against them |
@@ -198,7 +198,7 @@ segments per lane, `lane_seg_mean_len` (mean segment length per lane after the r
 
 ## Per-document weights (`--doc-weights`, for the D5 quality classifier)
 
-A file with one weight per document lets a data arm thin the corpus without changing the mix. For D5 (Kunal): score the train documents, write
+A file with one weight per document lets a data arm thin the corpus without changing the mix. For D5: score the train documents, write
 `doc_id,weight` (csv, or a parquet with those two columns; extra columns are ignored), and pass it to `train_proxy.py`:
 
 ```
@@ -267,11 +267,11 @@ Lane shares of the run: english 0.5003, code 0.2196, code-adjacent 0.0498, math 
 Mean visible context per target token: code 304, code-adjacent 269, english 288, indic 247, math 327, science 363; mean segment length 346 (indic) to 563 (science).
 Scoring that checkpoint: H1 (heldout_v1) pooled bpb 2.0290, the metric_v1 totals matched (549,042 tokens, 3,775,551 bytes); H2 on the real validation shards,
 `--h2-max-docs-per-pack 20`, pooled bpb 2.1233 over 33 shards; `analyze.py` on that one run writes its tables and warns that one arm gives no delta and no meaningful fit.
-An MPS speed says nothing about H100: use `modal_app.py::probe`.
+An MPS speed says nothing about the GPU: use `modal_app.py::probe`.
 
 ## Limits
 
 - No checkpoint resume: a killed run starts again (same seed, same result).
 - MPS peak memory is the driver's allocation, not an exact peak.
-- `eval_proxy.py --h2-max-docs-per-pack 100` on all 33 real validation packs did not finish in 20 minutes on MPS (20 docs per pack: under 2 minutes); on an H100 this is not expected to matter.
+- `eval_proxy.py --h2-max-docs-per-pack 100` on all 33 real validation packs did not finish in 20 minutes on MPS (20 docs per pack: under 2 minutes); on a GPU this is not expected to matter.
 - H2 bootstrap over very large validation shards is slow (`--no-h2-bootstrap`, or `--h2-max-docs-per-pack` in `eval_proxy.py`).
