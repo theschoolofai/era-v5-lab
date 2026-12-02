@@ -1,9 +1,0 @@
-{
-  "candidate_packs_compared": 88,
-  "cleaned_manifests_identical": 88,
-  "converted_manifests_identical": 88,
-  "input_rows": 5504,
-  "note": "Original acquisition converted 85 packs. Corrected YAML and notebook routing run executed 88; a complete cached replay reproduced all 88 manifests. Original first-run sample transfers are retained in per-pack acquisition evidence; routing prefix transfers are counted separately.",
-  "raw_data_location": "external Windows drive; no raw parts in Git",
-  "replay_remote_byte_reservations": 0
-}

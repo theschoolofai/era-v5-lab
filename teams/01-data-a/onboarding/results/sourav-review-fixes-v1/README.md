@@ -49,24 +49,24 @@ pilot-only `B2-NFC-001` and `B2-BLANK-001` IDs. Blank fixtures remain present an
 the proposed drop behavior remains required by the text comparison; no blank
 policy has been silently adopted or waived.
 
-[Internal F1 probes](actual_id_f1_probes.json) compare actual candidate IDs with
+[Internal F1 probes](https://github.com/patilvijay23/era-v5-lab/blob/4d21a5124b6a66b85e23b737d89a1ee3dbc9a42f/teams/01-data-a/onboarding/results/sourav-review-fixes-v1/actual_id_f1_probes.json) compare actual candidate IDs with
 the diagnostic reference ID using the pinned shared rule. They reproduce 130
 mismatches (118 email-only, five science, seven math), 15 matching parser routes,
 17 non-applicable English profiles, and five blocked metadata rows. These probes
 do not replace full clean-job dispatch tests, gold or harm evaluation.
 
-[Production baseline](dispatch_summary.json) checks all 211 parts: 167 synthetic
+[Production baseline](https://github.com/patilvijay23/era-v5-lab/blob/4d21a5124b6a66b85e23b737d89a1ee3dbc9a42f/teams/01-data-a/onboarding/results/sourav-review-fixes-v1/dispatch_summary.json) checks all 211 parts: 167 synthetic
 candidate parts, 38 existing-pack controls and six hash-verified cached pilot
 parts. Fixture verification passes; all 173 candidate parts report passthrough,
 so the dispatch gate fails as expected. Existing controls retain their current
 32 cleaned / six passthrough behavior. Counts/hashes appear in
-[part checks](dispatch_part_checks.json); no document text is published.
+[part checks](https://github.com/patilvijay23/era-v5-lab/blob/4d21a5124b6a66b85e23b737d89a1ee3dbc9a42f/teams/01-data-a/onboarding/results/sourav-review-fixes-v1/dispatch_part_checks.json); no document text is published.
 
-[Tests](tests.txt): **209 passed, zero skipped**. Regression coverage includes
+[Tests](https://github.com/patilvijay23/era-v5-lab/blob/4d21a5124b6a66b85e23b737d89a1ee3dbc9a42f/teams/01-data-a/onboarding/results/sourav-review-fixes-v1/tests.txt): **209 passed, zero skipped**. Regression coverage includes
 held identity aliases, missing/unknown/conflicting identities, held-out assets,
 generator review, candidate-table refusal, protected writers, ignore boundaries,
 attribution preservation/tampering, actual-ID F1 and translated-language metadata.
-[Verification](verification.json) records implementation hashes, regeneration
+[Verification](https://github.com/patilvijay23/era-v5-lab/blob/4d21a5124b6a66b85e23b737d89a1ee3dbc9a42f/teams/01-data-a/onboarding/results/sourav-review-fixes-v1/verification.json) records implementation hashes, regeneration
 checks and unchanged production pins.
 
 ## Still requires decisions or evidence

@@ -145,7 +145,6 @@ def run(catalog, pack_id, output, evidence, *, seed, assets=3, groups=3, rows=4,
         report = batch.execute_pack(source, candidate, output / f'asset-{index:02d}', cleaner,
             len(sampled), asset_mib * 1024 * 1024, shared,
             selection={'rows': sampled, 'ordinals': ordinals, 'acquisition': acquisition})
-        batch.save_json(evidence / f'asset-{index:02d}.json', report)
         reports.append(report)
     summary = {'pack_id': pack_id, 'seed': seed, 'selected_assets': chosen,
         'catalog_sha256': b2.sha256(catalog), 'asset_limit_bytes': asset_mib * 1024 * 1024,
@@ -155,6 +154,7 @@ def run(catalog, pack_id, output, evidence, *, seed, assets=3, groups=3, rows=4,
         'sampler_sha256': b2.sha256(Path(__file__)),
         'input_rows': sum(r['input_rows'] for r in reports), 'production_ready': False,
         'note': 'New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.'}
+    batch.save_json(evidence / 'asset_reports.json', {'assets': reports})
     batch.save_json(evidence / 'summary.json', summary)
     return summary
 

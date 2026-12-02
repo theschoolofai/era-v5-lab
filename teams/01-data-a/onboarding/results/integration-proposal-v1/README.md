@@ -31,34 +31,35 @@ does not add secret rules or settle disputed notebook/prose/LaTeX policies.
 ## Validation
 
 The real production entry point checked **211 parts**, including the six cached
-pilot parts. [Selected verification](selected_summary.json) passes for **29 parts**:
+pilot parts. [Selected verification](validation.json) passes for **29 parts**:
 26 synthetic candidate parts plus three cached FineMath parts. All 38 original
 controls retain their existing 32 cleaned / six passthrough behavior. Selected
 parts match the independent profile expectations, required rule IDs and output
 text-hash/metadata checks.
 
-The [whole-inventory result](dispatch_summary.json) correctly remains **FAIL**:
+The [whole-inventory result](validation.json) correctly remains **FAIL**:
 141 withheld synthetic candidates plus three withheld Kaggle cache parts remain
-passthrough. The [part checks](dispatch_part_checks.json) preserve this distinction.
+passthrough. The [part checks](validation.json) preserve this distinction.
 No full-inventory success, source acceptance or cleaner approval is claimed.
 
-[Actual-ID probes](actual_id_f1_probes.json) for the selected subset report 15
+[Actual-ID probes](validation.json) for the selected subset report 15
 matching shared-F1 paths and 11 non-applicable English paths. These checks are
 additional to the real clean-job comparison, not a replacement for it or gold.
 
-An opt-in [email-only hypothesis](email_hypothesis_summary.json) for
+An opt-in [email-only hypothesis](validation.json) for
 `b2-commitpack-full` passes one synthetic candidate part and 38 controls through
 the real job. The reviewers disagree on that pack. This proves the proposed
 exact-ID route is executable; it does not resolve phone/address or secret-rule
 coverage, gold/harm, source terms or their final disposition. It is excluded from
 the default subset.
 
-[Tests](tests.txt): **227 passed, zero skipped**. Tests cover immutable import,
+[Tests](https://github.com/patilvijay23/era-v5-lab/blob/4d21a5124b6a66b85e23b737d89a1ee3dbc9a42f/teams/01-data-a/onboarding/results/integration-proposal-v1/tests.txt): **227 passed, zero skipped**. Tests cover immutable import,
 review conflicts and drift, feedback preservation during CSV/JSON regeneration,
 actual-ID routing, explicit hypothesis limits, metadata refusal and the real
-production job with all existing controls. [Verification](verification.json)
+production job with all existing controls. [Verification](validation.json)
 records code/data hashes, deterministic regeneration and unchanged production
-pins. Test/profile matching is not human gold or an independent approval.
+pins for the pre-cleanup run. The [cleanup checks](../cleanup_verification.json)
+and [current test log](../tests.txt) verify the consolidated layout. Test/profile matching is not human gold or an independent approval.
 
 ## Reproduce
 

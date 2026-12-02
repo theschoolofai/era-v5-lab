@@ -17,6 +17,7 @@ import onboarding as b2
 from cleaning_trial import PIN, load_cleaner
 from source_profiles import Profile
 from output_safety import protect_raw_directory
+from evidence_files import asset_report
 
 ROOT = Path(__file__).resolve().parent
 CLEAN = ROOT.parent / 'spec_v1_1/clean.py'
@@ -136,7 +137,7 @@ def prepare(decision_file, output, *, cached_pilots=None):
         for name in ('kaggle', 'finemath'):
             evidence = ROOT / f'results/broader-{name}-v1'
             for index in range(3):
-                report = b2.read_json(evidence / f'asset-{index:02d}.json')
+                report = asset_report(evidence, index)
                 folder = cached_pilots / f'b2-broader-{name}-v1' / f'asset-{index:02d}' / 'converted'
                 if b2.sha256(folder / 'manifest.json') != report['converted_manifest_sha256']:
                     raise ValueError('cached pilot converted-manifest hash mismatch')

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import batch_onboarding as batch
 import onboarding as b2
+from evidence_files import pack_reports
 from reconcile_inventory import CURRENT_FILE, current_inventory
 from inventory_intake import (BASE_URL, F2_STATUS, INVENTORY_BLOB as BLOB,
     INVENTORY_FILE as SNAPSHOT, RANKING_BLOB, RANKING_FILE, REVISION, identity, inventory, ranking)
@@ -27,8 +28,7 @@ def handoff(output, privacy_evidence=None):
         coverage = list(csv.DictReader(stream))
     privacy = {}
     if privacy_evidence:
-        for path in privacy_evidence.glob('b2-*.json'):
-            report = b2.read_json(path)
+        for report in pack_reports(privacy_evidence):
             privacy.setdefault(report['source_key'], []).append(report)
     queue, non_indic, eligible, held = [], [], [], []
     for row in rows:

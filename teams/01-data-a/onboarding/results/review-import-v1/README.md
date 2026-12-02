@@ -16,11 +16,12 @@ Aneesha proposes 33 proceed / 123 changes needed / 11 blocked. Tejaskumar propos
 73 proceed / two changes needed / nine blocked. Individual submission statuses
 (`IN_REVIEW` or `COMPLETED`) are retained without treating them as final approval.
 
-The [comparison CSV](review_comparison.csv) gives each reviewer separate vote and
-notes columns. The [ledger](review_ledger.json) also retains the reviewed commit,
-review head, source PR, snapshot hash and proposal fingerprint for every vote.
-[Summary](summary.json) contains the counts. All 167 final decisions remain
-`PENDING`; proposal review is not independent document gold or harm evaluation.
+The [ledger](review_ledger.json) is the committed authority for each reviewer's
+vote, notes, reviewed commit, PR head, source PR, snapshot hash and proposal
+fingerprint. The import command generates a comparison CSV and count summary
+locally when needed; those are views of the same ledger, not separate evidence.
+All 167 final decisions remain `PENDING`; proposal review is not independent
+document gold or harm evaluation.
 
 `review_import.py` rejects hash/blob mismatches, duplicate or reordered identities,
 changed columns, edits outside the review fields, unexpected/duplicate reviewers,

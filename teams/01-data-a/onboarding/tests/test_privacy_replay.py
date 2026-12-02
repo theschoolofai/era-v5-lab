@@ -111,6 +111,8 @@ def test_cached_replay_reproducibility_and_tamper_refusal(tmp_path, monkeypatch)
         assert summary['remote_bytes_read'] == 0
     assert (tmp_path / 'one/b2-unit/manifest.json').read_bytes() == (tmp_path / 'two/b2-unit/manifest.json').read_bytes()
     assert (tmp_path / 'one-evidence/summary.json').read_bytes() == (tmp_path / 'two-evidence/summary.json').read_bytes()
+    assert not list((tmp_path / 'one-evidence').glob('b2-*.json'))
+    assert len(b2.read_json(tmp_path / 'one-evidence/pack_reports.json')['packs']) == 1
     with pytest.raises(ValueError, match='fresh'):
         replay.replay(coverage, caches, tmp_path / 'one', tmp_path / 'new-evidence')
     manifest = tmp_path / 'cache/b2-unit/converted/manifest.json'

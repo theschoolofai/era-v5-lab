@@ -1,6 +1,13 @@
 # Cleaning decisions with latest stage eligibility and B2 ranks
 
-[CSV](pack_cleaning_decisions.csv) and [JSON](pack_cleaning_decisions.json) retain
+This directory preserves the immutable `57b09123` review baseline CSV and its
+summary. The matching historical JSON is available through commit-pinned links;
+generate current CSV/JSON into a fresh local directory instead of committing
+both representations. Current independent feedback is in the
+[review ledger](../review-import-v1/README.md), which the generator imports by
+default without assigning final approval.
+
+[CSV](pack_cleaning_decisions.csv) and [JSON](https://github.com/patilvijay23/era-v5-lab/blob/4d21a5124b6a66b85e23b737d89a1ee3dbc9a42f/teams/01-data-a/onboarding/results/cleaning-decisions-v2/pack_cleaning_decisions.json) retain
 the **167 historical pack proposals** and add the pinned #959 intake revision,
 source eligibility, B2 rank and revision-match status. Cleaning rules, reference
 coverage and approval status have not been upgraded by inventory inclusion.
@@ -27,17 +34,17 @@ The `intake_*` columns retain latest source licence/generator/provider-token
 claims separately from the historical pack metadata. For gated NVIDIA sources,
 provider-tokenizer numbers are not p1536 measurements or supply credits. Model
 redistribution/use clauses and Team 10/TSAI decisions remain pending; see the
-[gated-card handoff](../inventory-v3/gated_card_metadata.csv).
+[gated-card handoff](https://github.com/patilvijay23/era-v5-lab/blob/4d21a5124b6a66b85e23b737d89a1ee3dbc9a42f/teams/01-data-a/onboarding/results/inventory-v3/gated_card_metadata.csv).
 
-The [source queue](unclassified_source_queue.csv) contains **14 source/domain
+The [source queue](https://github.com/patilvijay23/era-v5-lab/blob/4d21a5124b6a66b85e23b737d89a1ee3dbc9a42f/teams/01-data-a/onboarding/results/cleaning-decisions-v2/unclassified_source_queue.csv) contains **14 source/domain
 rows** outside the original 35: seven held and seven eligible. The filename is
 retained for compatibility; stages have now been classified, but executable pack
 definitions and source-specific mappings have not. Held rows must not enter
 pretraining pilots. The [ranked handoff](../inventory-v3/README.md) identifies
 the five eligible sources new to the ranked B2 list and the next preparation work.
 
-The [earlier decision snapshot](../cleaning-decisions-v1/README.md) and
-[production dispatch baseline](../production-dispatch-v2/README.md) remain
+The [earlier decision snapshot](https://github.com/patilvijay23/era-v5-lab/blob/4d21a5124b6a66b85e23b737d89a1ee3dbc9a42f/teams/01-data-a/onboarding/results/cleaning-decisions-v1/README.md) and
+[production dispatch baseline](https://github.com/patilvijay23/era-v5-lab/blob/4d21a5124b6a66b85e23b737d89a1ee3dbc9a42f/teams/01-data-a/onboarding/results/production-dispatch-v2/README.md) remain
 historical review evidence. This update does not adopt a cleaner, mutate a
 production scope/pin or add accepted sources. Coordinate the sheet/build and
 dispatch changes through the cleaner owner, complete independent gold/harm,

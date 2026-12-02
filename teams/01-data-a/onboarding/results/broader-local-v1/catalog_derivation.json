@@ -1,9 +1,0 @@
-{
-  "input_catalog_sha256": "761ef6cb0c5457833729845f026c90247467e795d3deb1e48bdc86fd2f0dad8f",
-  "note": "Exact source/pack objects selected from the fresh full catalog; other packs omitted. Replay uses the scoped equivalent; per-asset manifests must match.",
-  "scoped_catalog_sha256": "1ed48852c759948e81c6b5e5cc6c95ca926aedbcec0b5c2fd938be3763407c6c",
-  "selected_pack_ids": [
-    "b2-finemath-3plus",
-    "b2-starcoder2data-extras-issues-kaggle-kaggle"
-  ]
-}

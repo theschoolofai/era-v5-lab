@@ -1,5 +1,9 @@
 # Ranked #959 intake for B2
 
+The intake values and pins are unchanged. Only the ownership table and summary
+are committed; ranked/eligibility/card subsets are generated locally. See the
+[current evidence index](../README.md) for cleanup and validation.
+
 Merged #959 source revision: `7c1428475a29831ab3e275f8a624579d316e00ea`.
 The checked-in LF snapshots verify against the original CRLF Git blob hashes:
 inventory `77afba04fe29e1207a357c18830ffd08ccc86ca6`, ranking
@@ -12,15 +16,15 @@ unchanged. The merged supply tests also exclude unmeasured gated card counts
 from all totals. Snapshot equality and licence-status consistency are tested.
 Licence metadata does not resolve the pending model-terms review.
 
-| Output | Rows | Purpose |
-|---|---:|---|
-| [Ownership queue](ownership_queue.csv) | 81 | All current source/domain rows and stage decisions |
-| [Data A tracking](data_a_source_candidates.csv) | 49 | All non-Indic candidates, including held rows |
-| [Eligible v2 candidates](eligible_source_v2_candidates.csv) | 42 | Eligible label only; source/cleaner acceptance remains pending |
-| [Held post-training](held_post_training.csv) | 7 | Excluded from Data A pretraining acquisition/conversion |
-| [Ranked execution queue](ranked_execution_queue.csv) | 21 | Exact upstream order: 17 numbered rows, four after-access rows |
-| [New-source preparation](new_source_preparation.csv) | 7 | Eligible additions outside the original 35, including five in the ranking |
-| [Gated-card metadata](gated_card_metadata.csv) | 6 | Provider-tokenizer claims only; unmeasured p1536, no ranked token amount |
+The committed [ownership queue](ownership_queue.csv) is the authoritative 81-row
+table. Its columns contain stage/owner, rank and token basis, historical evidence,
+access/terms claims and next actions. Filter it for the 49 Data A rows, 42 eligible
+rows, seven held rows, seven eligible additions or six gated-card rows; sort
+nonempty ranks by `rank_position` for the 21-row queue. These are views of the
+same rows, not independent evidence.
+
+`inventory_handoff.py --out <fresh-local-directory>` still generates all seven
+CSV views when needed. The [summary](summary.json) preserves counts and input pins.
 
 The original 35-source/167-pack evidence is unchanged. The increase from 79 to
 81 rows replaces one held OpenThoughts3 row by math/code/science domains; it does
@@ -85,8 +89,8 @@ intake. Its source-level queue does not fabricate pack IDs for new or held rows.
 Raw terminal logs stay under ignored local `out/`; published test evidence omits
 personal machine paths. Earlier inventory/cleaning reports remain historical.
 
-Validation: [180 tests passed, zero skipped](tests.txt). Tests cover both pins,
+Validation: [180 tests passed, zero skipped](https://github.com/patilvijay23/era-v5-lab/blob/4d21a5124b6a66b85e23b737d89a1ee3dbc9a42f/teams/01-data-a/onboarding/results/inventory-v3/tests.txt). Tests cover both pins,
 rank/inventory consistency, stage routing, and held-source refusal before source
 reads/conversion, including stale catalogs and case-normalized repository IDs.
-[Verification](verification.json) records implementation hashes, seven identical
+[Verification](https://github.com/patilvijay23/era-v5-lab/blob/4d21a5124b6a66b85e23b737d89a1ee3dbc9a42f/teams/01-data-a/onboarding/results/inventory-v3/verification.json) records implementation hashes, seven identical
 regenerated intake CSVs and the unchanged historical evidence directories.

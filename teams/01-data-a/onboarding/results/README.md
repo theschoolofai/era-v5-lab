@@ -1,0 +1,55 @@
+# Evidence index
+
+This directory keeps the inputs and evidence needed to reproduce current
+coverage, review provenance and integration checks. Per-pack and per-asset
+reports are collections; derived views are generated into ignored local `out/`.
+
+| Evidence | Authoritative files |
+|---|---|
+| Historical 35-source / 167-pack coverage | [current summary](current/summary.json), [pack CSV](current/pack_coverage.csv), [source CSV](current/source_coverage.csv), [input pins](current/evidence_inputs.json) |
+| Five pilot input snapshots | Each pilot directory's `source_evidence.json`, `summary.json` and execution `source_catalog.json` |
+| Pilot schemas, routing and implementation provenance | [pilot provenance collection](pilot_provenance.json), keyed by run and original filename |
+| 138-pack cached privacy replay | [pack reports](privacy-v2-final/pack_reports.json), [summary](privacy-v2-final/summary.json), [replay verification](privacy-v2-final/replay_verification.json) |
+| Six broader-sampling assets | [Kaggle reports](broader-kaggle-v1/asset_reports.json), [FineMath reports](broader-finemath-v1/asset_reports.json), [combined context](broader-local-v1/README.md) |
+| Latest 81-row inventory | [ownership queue](inventory-v3/ownership_queue.csv), [summary](inventory-v3/summary.json) |
+| Immutable proposal-review baseline | [reviewed CSV](cleaning-decisions-v2/pack_cleaning_decisions.csv), [context](cleaning-decisions-v2/README.md) |
+| Independent reviewer votes | [ledger](review-import-v1/review_ledger.json), [import instructions](review-import-v1/README.md) |
+| Isolated 26-pack integration proposal | [route proposal](integration-proposal-v1/proposal.json), [validation collection](integration-proposal-v1/validation.json), [instructions](integration-proposal-v1/README.md) |
+| OpenWebMath unresolved second-pass finding | [cleaning trial](openwebmath-pilot/cleaning_trial.json), [conversion evidence](openwebmath-pilot/onboarding_evidence.json), [manifest](openwebmath-pilot/manifest.json) |
+
+The five pilot snapshots are `batch-43854e40`, `algebraicstack-901a9273`,
+`opc-078e4bc1`, `bigcode-authorized-9fc30b57` and `nemotron-math-397a2502`.
+Their ten aggregation inputs are byte-identical to the pre-cleanup files.
+The reviewed CSV, reviewer snapshots and ledger are also byte-identical; their
+hash-pinned baseline is not replaced by a regenerated table.
+
+## Removed and consolidated files
+
+[cleanup_manifest.json](cleanup_manifest.json) records every removed path, its
+original SHA-256 and, where consolidated, the replacement file and JSON keys.
+Consolidated records are value-identical to their originals. Superseded tables,
+repeated test logs and redundant CSV/JSON views are retired rather than copied
+into another archive.
+
+Every original remains available at pushed commit
+[`4d21a512`](https://github.com/patilvijay23/era-v5-lab/tree/4d21a5124b6a66b85e23b737d89a1ee3dbc9a42f/teams/01-data-a/onboarding/results).
+For an old relative path, use
+`git show 4d21a512:teams/01-data-a/onboarding/results/<path>` or the corresponding
+commit-pinned GitHub URL. Existing review comments with immutable links continue
+to refer to the exact reviewed files.
+
+Regenerate filtered inventory views and decision JSON/CSV into a fresh local
+destination using `inventory_handoff.py`, `review_import.py` and
+`cleaning_decisions.py`. The generated review comparison CSV is a local view of
+the ledger; final decisions remain pending. Keep the ledger as the committed
+authority for votes and notes.
+
+Fresh privacy replay and stratified sampling write one `pack_reports.json` or
+`asset_reports.json` collection, plus a summary. Readers also support older
+local per-pack/per-asset outputs. Raw text, expected text and Parquet stay in
+ignored local directories.
+
+[cleanup verification](cleanup_verification.json) records unchanged evidence
+hashes, semantic preservation of collections, dependency checks and validation.
+The cleanup changes packaging, not measured outcomes, reviewer dispositions,
+source acceptance, production pins or training admission.

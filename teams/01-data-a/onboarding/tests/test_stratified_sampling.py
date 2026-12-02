@@ -11,6 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import stratified_sampling as sampling
+from evidence_files import asset_report
 from adapters import AdapterError
 
 
@@ -68,7 +69,7 @@ def test_multi_asset_pilot_identity_and_transfer_bounds(tmp_path, monkeypatch):
     assert len(reads) == 3 and len(set(reads)) == 3
     assert summary['input_rows'] == 18 and summary['remote_byte_reservations'] <= 1024 * 1024
     for index in range(3):
-        report = json.loads((tmp_path / f'evidence/asset-{index:02d}.json').read_text())
+        report = asset_report(tmp_path / 'evidence', index)
         assert report['acquisition']['seed'] == 974
         assert report['acquisition']['upstream_row_ordinals'] != list(range(6))
         assert report['part_hash_schema_id_validation'] == 'PASS'

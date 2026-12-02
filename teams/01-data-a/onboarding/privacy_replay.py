@@ -77,7 +77,6 @@ def replay(coverage, caches, output, evidence):
                   'cleaned_manifest_sha256': b2.sha256(folder / 'manifest.json'),
                   'physical_validation': 'PASS', 'remote_bytes_read': 0,
                   'candidate_only': True, 'production_ready': False}
-        batch.save_json(evidence / (old['pack_id'] + '.json'), report)
         reports.append(report)
         totals.update(diagnostic['actions'])
     summary = {'profile': 'preserve-f1-v2', 'packs': len(reports),
@@ -90,6 +89,7 @@ def replay(coverage, caches, output, evidence):
                                          ('source_profiles.py', 'privacy_replay.py', 'batch_onboarding.py')},
                'remote_bytes_read': 0, 'gold_harm_status': 'NOT_TESTABLE', 'production_ready': False,
                'sampling_note': 'Historical cached pilots; this replay does not broaden sampling.'}
+    batch.save_json(evidence / 'pack_reports.json', {'packs': reports})
     batch.save_json(evidence / 'summary.json', summary)
     return summary
 
