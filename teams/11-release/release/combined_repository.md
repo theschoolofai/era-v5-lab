@@ -1,6 +1,6 @@
 # ERA V5 Lab: plan for the combined repository
 
-**Date:** 28 Nov 2026
+**Date:** 2 Dec 2026
 **Owner of this file:** Release
 
 The combined repository holds the final code of every stage, from the data to the quantized files. One README runs each stage on a small sample. A list says what each team contributed. This file is the plan. It names the code of each stage on main today, and what each team still sends.
@@ -40,7 +40,9 @@ The README of the combined repository has one part for each stage above, in the 
 - the check that its output passes, and the expected result;
 - where its output goes next.
 
-The small sample is a public slice of the lab's data, small enough to run on one machine: [text: waiting for Data A, which slice]
+The small sample is a public slice of the lab's data, small enough to run on one machine. Data A's slice is
+`sample-1pct` ([#1226](https://github.com/theschoolofai/era-v5-lab/pull/1226), merged on 2 Dec 2026). [text: waiting for
+TSAI, a public download of the slice]
 
 ## The stages that Release ran on main
 
