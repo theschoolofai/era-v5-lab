@@ -1,12 +1,12 @@
 {
- "rows": 8905,
- "names": 4450,
+ "rows": 8890,
+ "names": 4443,
  "per_type": {
-  "person": 2110,
+  "person": 2103,
   "org": 495,
   "place": 1845
  },
- "variants": 5,
+ "variants": 4,
  "reader_replaced": 32,
  "pool_rows": {
   "per_ta": 2541,
@@ -44,6 +44,7 @@
   "translated or different words (word count)": 11834,
   "Tamil label not clean Tamil script": 1359,
   "dropped by hand": 15,
+  "person: conviction or violent death": 7,
   "person: minor (born 2011)": 1,
   "name pair: an initial or a name word differs": 33,
   "person: militant or banned group (reader's call)": 7,
@@ -135,6 +136,15 @@
   "Q19806082",
   "Q71123008"
  ],
+ "convicted_or_violent_death": [
+  "Q16851604",
+  "Q1703704",
+  "Q181878",
+  "Q270691",
+  "Q3501376",
+  "Q4750595",
+  "Q6762492"
+ ],
  "org_drop": [
   "Q121626817",
   "Q3537310"
@@ -187,7 +197,7 @@
   "Q38829": "breed",
   "Q5": "human"
  },
- "csv_sha256": "c6ab43568b57f3794694b6186327100e4a5e79a2b3341bd732995c86d95a2284",
+ "csv_sha256": "e0e698e11b1c6e7a55495d7ddae3fad9831147805020d0a64e6e6d95b32f2ca6",
  "raw_sha256": "94391c4780e33e46840cb88ce3955b6efd7264b857f9e7ff57f3a9fab75c9422",
  "meta_sha256": "f0cee9ee9cfe6bee46bd462a8a3585b60f53eca815ab1ecf7407120097d6a959",
  "endpoint_note": "raw answers from QLever's Wikidata copy unless --endpoint wdqs was used",

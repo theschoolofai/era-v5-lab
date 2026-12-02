@@ -5,15 +5,15 @@ Hindi/Sanskrit, Bengali (#969) and Telugu (#978) are answered by their own reade
 
 ## What is in the file
 
-8,905 rows for 4,450 names, sha256 `c6ab43568b57f3794694b6186327100e4a5e79a2b3341bd732995c86d95a2284`.
-Each name has a Tamil row and a Latin row, linked by `id`. For 5 names the reader added a second, common Tamil
-spelling (a third row with the same `id`, for example ரசினிகாந்து and ரஜினிகாந்த்).
+8,890 rows for 4,443 names, sha256 `e0e698e11b1c6e7a55495d7ddae3fad9831147805020d0a64e6e6d95b32f2ca6`.
+Each name has a Tamil row and a Latin row, linked by `id`. For 4 names the reader added a second, common Tamil
+spelling (a third row with the same `id`, for example இரமண மகரிசி and ரமண மகரிஷி).
 
 | Columns | Meaning |
 |---|---|
 | `name,lang,script,type,source,licence` | KE2's six columns. Tamil rows: `ta`, `Taml`. Latin rows: `en`, `Latn` (the Wikidata English label) |
-| `type` | `person` 2,110 · `place` 1,845 · `org` 495 (names) |
-| `source` | `wikidata`, or `wikidata+reader` for the 69 rows a Tamil reader corrected or added (see Review) |
+| `type` | `person` 2,103 · `place` 1,845 · `org` 495 (names) |
+| `source` | `wikidata`, or `wikidata+reader` for the 68 rows a Tamil reader corrected or added (see Review) |
 | `licence` | `CC0-1.0` (Wikidata data; the reader's corrections are given under CC0 too) |
 | `id` | Wikidata QID; links the spellings of one name |
 | `sitelinks` | Wikidata sitelink count: a rough measure of how well known the name is |
@@ -65,6 +65,7 @@ whether the item is (P31/P279*) in the classes below. It is saved as `ke2_names_
 |---|---|---|
 | person: crime or victim | English description has a word in `CRIME_WORDS` (Team 1's list from #972/#1013, plus murdered, raped, kidnapped, smuggler, poacher, bandit, dacoit, sati, bomber, hijacker), or the id is in `CRIME_QIDS` (14 named in the two reviews, among them 7 homicide victims, a suicide bomber and a plane hijacker; 2 found by the sweep: an assassinated activist and a businessman held in Tihar Jail in a fraud case) | 16 |
 | person: militant or banned group | the reader's call asked for in the second review (`READER_DROP`): a leader of a banned Maoist party, a former militant, a rebel and an LTTE member, dropped as #978 dropped a Maoist leader; the sweep added a Naxalite militant, a militant leader and an LTTE member (Wikidata occupation or membership) | 7 |
+| person: conviction or violent death | the third review's rule (TSAI, 1 Dec): a conviction (P1399) or a non-natural manner of death (P1196) on Wikidata drops the person by id. The 2 ids named there (a colonial-era conviction; an armed-struggle leader) and 5 more found by the sweep (2 deaths in battle, 2 accidental deaths, 1 suicide) | 7 |
 | person: minor | born 2011 or later (Wikidata P569), so under 18 | 2 |
 | person: self-immolation | known for a self-immolation (reader's call) | 1 |
 | person: 0 sitelinks | no Wikipedia article in any language: little public record, so left out as personal data | 34 |
@@ -78,17 +79,10 @@ whether the item is (P31/P279*) in the classes below. It is saved as `ke2_names_
 | name pair: initials | the Tamil and Latin names differ by an initial or a name word (Fathima Beevi / எம். பாத்திமா பீவி, B. S. Kesavan / பெல்லாரி ஷமன்னா கேசவன், S.V. / எச். வி.): every pair with an initial was checked by hand (`NAME_DIFFER`) | 33 |
 | reader: different | the 100-pair check below | 4 |
 
-Checked and kept (reader's call): Q16851604, convicted (P1399) under colonial rule and known as an independence
-revolutionary; Q4750595, described on Wikidata as a communist guerrilla leader in Telangana
-(1910-1948), of the armed struggle against the Nizam's rule. Neither is known for a crime in the sense of the screen. After the
-second review, a word search of the kept people's descriptions (militant, rebel, Maoist, Naxal, LTTE, insurgent,
-guerrilla, extremist, separatist, accused, executed, killed and similar) finds only Q4750595.
-
 **Sweep before the third push.** Every kept id was checked on Wikidata for P1399 (convicted of), P157 (killed by),
 P1196 (manner of death), P2632 (detained at), P569 (born), P106 (occupation) and P463 (member of), the people's
 descriptions were read again, and every pair with an initial was checked by hand. The new drops are in the table
-above (43 names). Also checked and kept: people who died in battle (Rani Lakshmibai, an Indian Army soldier),
-by accident or by suicide (none known for it as a crime); Kilinochchi (a town, filed on Wikidata also as a former
+above (43 names; the third review then added the conviction or violent death rule, 7 more). Also checked and kept: Kilinochchi (a town, filed on Wikidata also as a former
 rebel capital); two forest reserves that are also a hill and a forest; the registered political parties, including
 the Social Democratic Party of India (a legal party, not banned). Titles in the Latin label (Dr. Rajkumar, Jr. NTR)
 are kept: the title is not a name word.

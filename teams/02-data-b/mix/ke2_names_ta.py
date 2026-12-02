@@ -35,7 +35,8 @@ stays a sample of the list):
   sweep    before the third push, every kept id was checked on Wikidata (P1399 convicted of, P157 killed by, P1196
            manner of death, P2632 detained at, P569 born, P106 occupation, P463 member of) and every pair's initials
            were checked by hand: NAME_DIFFER (an initial or a name word differs), PERSON_DROP (minors, a
-           self-immolation), ORG_DROP (a former armed group, a campaign tour), and more ids in CRIME_QIDS and
+           self-immolation), CONVICTED_OR_VIOLENT_DEATH (the third review's rule: a conviction or a non-natural
+           manner of death on Wikidata), ORG_DROP (a former armed group, a campaign tour), and more ids in CRIME_QIDS and
            READER_DROP.
 """
 import argparse, csv, difflib, hashlib, json, os, random, re, sys, time, unicodedata, urllib.parse, urllib.request
@@ -86,7 +87,12 @@ CRIME_QIDS = {  # named in the #1086 reviews; their English description does not
     # second review (1 Dec): homicide victims (manner of death P1196 = homicide)
     "Q106286501", "Q3630093", "Q14826828", "Q8051449", "Q15999575", "Q5557586", "Q6437405",
     "Q2617534", "Q64003124"}  # second review: known for a crime (suicide bomber, plane hijacker)
-# Checked and kept: Q16851604 has a colonial-era conviction (P1399) but is known as an independence revolutionary.
+# third review (TSAI, 1 Dec): "when a person's Wikidata signal is a conviction or a violent death", drop by id.
+# The 2 ids named there, plus every other kept person the Wikidata sweep found with a non-natural manner of death.
+CONVICTED_OR_VIOLENT_DEATH = {
+    "Q16851604": "convicted (P1399)", "Q4750595": "named in the third review",
+    "Q181878": "death in battle (P1196)", "Q6762492": "death in battle (P1196)", "Q1703704": "suicide (P1196)",
+    "Q270691": "accidental death (P1196)", "Q3501376": "accidental death (P1196)"}
 READER_DROP = {  # the reader's call asked for in the second review: militants and banned-party leaders, as #978 did
     "Q62075277": "leader of a banned Maoist party", "Q6442403": "former militant", "Q7227933": "rebel",
     "Q2264079": "LTTE member",
@@ -237,6 +243,8 @@ def screen(it, m):
     if it["type"] == "org" and it["qid"] in ORG_DROP:
         return "org: " + ORG_DROP[it["qid"]]
     if it["type"] == "person":
+        if it["qid"] in CONVICTED_OR_VIOLENT_DEATH:
+            return "person: conviction or violent death"
         if it["qid"] in PERSON_DROP:
             return "person: " + PERSON_DROP[it["qid"]]
         if it["qid"] in CRIME_QIDS or CRIME_RE.search(m.get("desc", "")):
@@ -441,7 +449,7 @@ def build(raw_path, review_path, out, read_path=None, meta_path=None, endpoint="
         rows=nrows, names=len(final), per_type=per, variants=sum(len(i["variants"]) for i in final),
         reader_replaced=sum(1 for i in final if i["src"] == "wikidata+reader"),
         pool_rows=pools_seen, distinct_items=len(items), dropped=drops, quota=QUOTA,
-        kept_place_first_class=place_class, crime_words=CRIME_WORDS, crime_qids=sorted(CRIME_QIDS), reader_drop=sorted(READER_DROP), person_drop=sorted(PERSON_DROP), org_drop=sorted(ORG_DROP), name_differ=sorted(NAME_DIFFER),
+        kept_place_first_class=place_class, crime_words=CRIME_WORDS, crime_qids=sorted(CRIME_QIDS), reader_drop=sorted(READER_DROP), person_drop=sorted(PERSON_DROP), convicted_or_violent_death=sorted(CONVICTED_OR_VIOLENT_DEATH), org_drop=sorted(ORG_DROP), name_differ=sorted(NAME_DIFFER),
         place_classes=PLACE_CLASSES, not_place_classes=NOT_PLACE,
         csv_sha256=sha(csv_path), raw_sha256=sha(raw_path), meta_sha256=sha(meta_path),
         endpoint_note="raw answers from QLever's Wikidata copy unless --endpoint wdqs was used",
