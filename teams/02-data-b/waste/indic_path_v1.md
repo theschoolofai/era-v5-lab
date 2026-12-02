@@ -13,36 +13,49 @@ The romanised count is `romanised/cap_shards.classify` with `codemix_thresholds_
 1. **Dedup by hash before cleaning.** Data A's `run_pipeline.py` runs clean, then overlap, then dedup, so every copy is
    cleaned before it leaves. An exact hash is cheap next to the cleaner: 137M tokens per second per core against
    1.61M, so a hash stage before clean pays for itself once **1.18%** of the input tokens are exact copies (1.61 /
-   137), before counting the overlap, MinHash and F2 work the copies also cost. On corpus v1 there is nothing left to
-   find: **0 exact copies** in all 1,310,700 Indic documents, within a pack or across packs, so MinHash already
-   removed them. How many exact copies the raw Indic input had is in Data A's dedup summary of the corpus-v1 run,
-   which is not in the repo (Gap). Proposal for corpus v2: run Data A's exact `text_hash` (`dedup/hash_overlap.py`,
-   #898) before clean, and keep MinHash after clean for the near copies.
+   137), before counting the overlap, MinHash and F2 work the copies also cost. Corpus v1 is below that line:
+   - In the Indic shards there is nothing left to find: **0 exact copies** in all 1,310,700 documents, within a pack
+     or across packs, because Data A's dedup (H1) removed them.
+   - Before that dedup, Data A's corpus-v1 run had 12,085 extra exact copies in 4,102,241 cleaned documents (**0.29%**),
+     and 0.05% outside `cadj-commits` (`teams/01-data-a/pipeline/passes_design_v1.md` §6, #1083). These are documents
+     counted after the cleaner; copies among the 106,189 documents the cleaner drops are not in them.
+
+   So on corpus v1 the clean-stage saving would not pay for a hash of every document. It pays for a source with more
+   than 1.18% exact copies by tokens: `cadj-commits` lost 3.1% of its documents to H1, but it is not Indic, and the
+   Indic clean rate does not apply to it. Data A's `text_hash` (#898) cannot simply move before clean: it is the
+   sha256 of the cleaned, normalised dedup key, and the clean job writes it. A stage before clean needs a new hash of
+   the raw text. TSAI ruled on #898 that the combined exact-hash and MinHash flow is a separate follow-up after #807.
+   Proposal: add a raw-text hash before clean only for a new source whose exact-copy share is above 1.18%.
 2. **Clean once.** A second pass of the same cleaner over corpus-v1 text changes **2 of 13,220** documents and drops
    none. Both are `ind-mr-sangraha-v` documents, changed by `DB-C2-010` (156 characters removed) and `DB-C1-012` (95
    characters removed): each removes more text on its second pass, and a third pass changes nothing. Every other
    document is unchanged, and all 13,218 unchanged documents re-encode to their shard ids exactly. So the shards
    never need a second clean or a new tokenizing pass; a second clean of the corpus-v1 Indic text would cost about
    443 core-seconds and change 0.015% of documents. The two rules should give the same text on a second pass (loop
-   until nothing changes, or widen the pattern); the ids are below for their author.
+   until nothing changes, or widen the pattern); the ids are below for their author. They are medicines 231
+   (`DB-C1-012`) and 254 (`DB-C2-010`) in `teams/01-data-a/spec_v1_1/sheets/specv1_1.md`. Data A notes on #1157 that
+   `clean.py` and its spec are frozen on main, so the fix waits until they are unfrozen. Data A's pipeline cleans the
+   raw text once and never cleans shards, so this does not affect building corpus v2.
 3. **Count romanised text once.** The script-mix count costs as much as the whole cleaner (1.71M tokens per second per
    core, 4.2 CPU seconds per 1% sample against 4.5 for clean). Data B counts letters by script in three separate
    scripts today, each reading the text again: the cap (`romanised/cap_shards.py`, #1041), the language check
    (`audit/lang_label_check.py`, #1061) and the quality score (`quality/indic_quality.py`, #1126). Each extra count
-   costs at least the count stage: 418 core-seconds on corpus v1, 87 core-hours at the 533.3B unique Indic tokens of
-   `supply/supply_v1.md`. Proposal: one count pass writes a sidecar next to each shard (doc_id, script_mix, letters
-   per script; ids and counts only) and the other two read it.
+   costs at least the count stage: 418 core-seconds on corpus v1. Extrapolated to the 533.3B unique Indic tokens of
+   `supply/supply_v1.md` (the same rate, not measured at that size), it is 87 core-hours. Proposal: one count pass
+   writes a sidecar next to each shard (doc_id, script_mix, letters per script; ids and counts only) and the other
+   two read it.
 4. **Tokenize once.** Encoding is the dearest stage (0.91M tokens per second per core) and decoding the cheapest after
    the hash (23.2M). Data B's passes read the shard ids and decode them (#1041, #1094), so they never tokenize again.
 5. **The whole path** (read, hash, clean, count, tokenize) runs at 425k tokens per second per core: 1,678 core-seconds
-   for the corpus-v1 Indic text, about **348 core-hours** for 533.3B tokens (for example, 11 hours on 32 cores).
+   for the corpus-v1 Indic text. Extrapolated to the 533.3B unique Indic tokens of `supply/supply_v1.md` (the same
+   rate, not measured at that size), it is about **348 core-hours** (for example, 11 hours on 32 cores).
 
 The 1% sample is representative: it holds 1.009% of the tokens and 1.009% of the documents, and 2.40% of its documents
 are code-mixed against 2.47% on all of corpus v1 (#1041).
 
 ## Per stage (1% sample, all languages)
 
-| stage | documents in | out | tokens in | CPU s | documents/s | tokens/s/core | corpus v1 (s) | 533.3B (core-h) |
+| stage | documents in | out | tokens in | CPU s | documents/s | tokens/s/core | corpus v1 (s) | 533.3B, extrapolated (core-h) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | read (decode ids) | 13,220 | 13,220 | 7,194,055 | 0.310 | 42,699 | 23,236,161 | 30.7 | 6.4 |
 | hash (sha256 of text) | 13,220 | 13,220 | 7,194,055 | 0.053 | 251,685 | 136,961,790 | 5.2 | 1.1 |
@@ -53,7 +66,11 @@ are code-mixed against 2.47% on all of corpus v1 (#1041).
 `clean_all`, the "as now" order (every sampled document cleaned, copies included), took 4.482 s for the same 13,220
 documents: with no copies in the sample, the two orders do the same work, and the 0.3% gap is run-to-run noise. The
 scan of every document (the manifest sha256 checks, the content keys, the full duplicate count) took 5.3 CPU s for all
-713M tokens. The last two columns are the measured rate applied to 713,181,479 tokens and to 533.3B tokens.
+713M tokens. The last two columns are the measured rate applied to 713,181,479 tokens and, as an extrapolation, to
+the 533.3B tokens of `supply/supply_v1.md`.
+
+Every rate here is from **one run**. The read stage took 0.3 s and the hash stage 0.05 s, so their rates carry the
+most timer noise; the clean, count and tokenize stages took 4 to 8 s each.
 
 ## Per language (1% sample)
 
@@ -75,7 +92,7 @@ scan of every document (the manifest sha256 checks, the content keys, the full d
   `ind-ta-sangraha-v` has rules): these are packs of TSAI's "universal rules only" ruling on #1037. Their clean
   time is 0.001 s, so the CSV's rate for them is not a cleaner rate.
 - Telugu is the slowest language to clean (551k tokens per second per core, a third of Bengali's speed), then Kannada
-  and Hindi. At 533.3B tokens, Telugu's share of the clean stage is the one to profile first.
+  and Hindi. Telugu's share of the clean stage is the one to profile first.
 
 ## The two rules that change text on a second pass
 
@@ -89,12 +106,14 @@ Both rules are in `indic_rules/medicine_indic.md` and Data A's spec copy. The te
 
 ## What this cannot tell
 
-- The raw duplicate share: corpus v1 has been through MinHash, so the saving of item 1 is a break-even point, not a
-  measured number (Gap).
+- The exact-copy share by tokens before the cleaner: #1083 counts copies by documents, after the cleaner. Item 1
+  compares that document share with a break-even point in tokens. Copies among the documents the cleaner drops are
+  not counted anywhere (Gap).
 - The cleaner's input here is corpus-v1 text with an empty `url`; a rule that reads the URL does nothing in the second
   pass. A rule that changes text twice is the finding; a rule that reads the URL could change more.
-- Rates are from one core of an Apple M5 Pro (Python 3.13.13, tokenizers 0.22.2). CPU seconds vary by a few percent
-  from run to run, so the counts reproduce exactly and the seconds do not. A cloud CPU core is usually slower.
+- Rates are from one run on one core of an Apple-silicon CPU (Python 3.13.13, tokenizers 0.22.2). CPU seconds vary by
+  a few percent from run to run, so the counts reproduce exactly and the seconds do not. A cloud CPU core is usually
+  slower.
 
 ## Command
 
