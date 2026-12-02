@@ -46,9 +46,9 @@ def manifest(tmp_path):
 
 def test_pinned_reviews_cover_both_independent_votes(tmp_path):
     result = reviews.import_reviews(ROOT / 'reviews/import_manifest.json', tmp_path / 'imported')
-    assert result['agreement'] == {'AGREEMENT': 29, 'DISAGREEMENT': 55, 'AWAITING_REVIEW': 83}
+    assert result['agreement'] == {'AGREEMENT': 56, 'DISAGREEMENT': 111}
     assert sum(result['reviewer_votes']['aneeshads'].values()) == 167
-    assert sum(result['reviewer_votes']['TEJASKUMAR-REDDY-J'].values()) == 84
+    assert sum(result['reviewer_votes']['TEJASKUMAR-REDDY-J'].values()) == 167
     assert result['final_decisions'] == {'PENDING': 167}
     assert result['training_admission'] == 'BLOCKED'
     rows = cleaning_decisions.decisions(reviews=tmp_path / 'imported/review_ledger.json')
@@ -121,3 +121,41 @@ def test_ledger_cannot_promote_votes_to_final_decisions(manifest, tmp_path):
     ledger.write_text(json.dumps(data))
     with pytest.raises(ValueError, match='automatic final decision'):
         reviews.load_ledger(ledger)
+
+
+def test_synthetic_login_display_verifies_exact_original_bytes(tmp_path):
+    raw = ('pack_id,review_notes\nb2-unit,psql ' + '@'.join(('postgres', 'db.internal.io')) + '\n').encode()
+    safe = raw.replace(b'@', b' [at] ')
+    path = tmp_path / 'display.csv'
+    path.write_bytes(safe)
+    import hashlib
+    source_sha = hashlib.sha256(raw).hexdigest()
+    blob = hashlib.sha1(f'blob {len(raw)}\0'.encode() + raw).hexdigest()
+    _, rows = reviews.read_csv(path, reviews.sha(path), blob,
+        display_transform='synthetic-login-display-v1', source_sha256=source_sha)
+    assert ' [at] ' in rows[0]['review_notes']
+    with pytest.raises(ValueError, match='source SHA-256'):
+        reviews.read_csv(path, reviews.sha(path), blob,
+            display_transform='synthetic-login-display-v1', source_sha256='0' * 64)
+    with pytest.raises(ValueError, match='Git blob'):
+        reviews.read_csv(path, reviews.sha(path), '0' * 40,
+            display_transform='synthetic-login-display-v1', source_sha256=source_sha)
+    path.write_bytes(safe.replace(b'postgres', b'person'))
+    with pytest.raises(ValueError, match='synthetic system logins'):
+        reviews.read_csv(path, reviews.sha(path), blob,
+            display_transform='synthetic-login-display-v1', source_sha256=source_sha)
+
+
+def test_completed_review_keeps_prior_snapshot_and_tracks_revised_bottom_votes():
+    old_path = ROOT / 'reviews/snapshots/pr93_2a9a4725.csv'
+    _, old = reviews.read_csv(old_path, '445c9bfdf1582b8e259070bcdcbcfa8811b8883632e8742348e4acd07523202f',
+        '71f634dbec11ad32e38c4722957b44e6f8838977')
+    spec = json.loads((ROOT / 'reviews/import_manifest.json').read_text())['sources'][0]
+    _, new = reviews.read_csv(ROOT / 'reviews' / spec['path'], spec['sha256'], spec['source_blob'],
+        display_transform=spec['display_transform'], source_sha256=spec['source_sha256'])
+    assert sum(bool(r['review_notes']) for r in old) == 84
+    assert sum(bool(r['review_notes']) for r in new) == 167
+    changed = [(a, b) for a, b in zip(old[83:], new[83:]) if a['review_disposition'] != b['review_disposition']]
+    assert len(changed) == 9
+    assert all(a['review_disposition'] == 'PROCEED_TO_INTEGRATION_CANDIDATE'
+               and b['review_disposition'] == 'CHANGES_NEEDED' for a, b in changed)

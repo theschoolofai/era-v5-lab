@@ -21,8 +21,8 @@ cleaner adoption or permission to train.
 - Broader Kaggle/FineMath pilots cover 48 inputs across six files and twelve row
   groups, seed 974. Forty-seven records are retained, including three fixes;
   one is dropped. These counts are separate from the historical combined pilot.
-- Imported reviews contain 29 matching vote pairs, 55 disagreements and 83 packs
-  awaiting Tejaskumar's vote. Translated QA retains its historical votes marked
+- Both reviewers cover all 167 packs: 56 matching vote pairs and 111
+  disagreements, with no missing votes. Translated QA retains its historical votes marked
   inapplicable. All final dispositions remain pending.
 - The isolated proposal selects 26 executed packs with applicable unanimous
   proceed votes. Its 29 synthetic/cached parts pass the real job; 38 existing

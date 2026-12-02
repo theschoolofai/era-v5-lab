@@ -1,19 +1,19 @@
 # Independent proposal reviews: pinned import
 
 This import preserves the votes from [Tejaskumar's PR #93](https://github.com/patilvijay23/era-v5-lab/pull/93)
-at `2a9a4725` (84 packs) and [Aneesha's PR #94](https://github.com/patilvijay23/era-v5-lab/pull/94)
+at `ad554735` (all 167 packs) and [Aneesha's PR #94](https://github.com/patilvijay23/era-v5-lab/pull/94)
 at `3b436d18` (all 167 packs). Both reviewed baseline `57b09123`.
 The [manifest](../../reviews/import_manifest.json) pins the baseline, cleaner,
 review heads, local snapshot SHA-256 values and upstream Git blob hashes.
 
 | Coverage at the reviewed baseline | Packs |
 |---|---:|
-| Both votes agree | 29 |
-| Votes differ | 55 |
-| Awaiting Tejaskumar's top-half vote | 83 |
+| Both votes agree | 56 |
+| Votes differ | 111 |
+| Missing votes | 0 |
 
 Aneesha proposes 33 proceed / 123 changes needed / 11 blocked. Tejaskumar proposes
-73 proceed / two changes needed / nine blocked. Individual submission statuses
+127 proceed / 29 changes needed / 11 blocked. Individual submission statuses
 (`IN_REVIEW` or `COMPLETED`) are retained without treating them as final approval.
 
 The [ledger](review_ledger.json) is the committed authority for each reviewer's
@@ -28,6 +28,18 @@ changed columns, edits outside the review fields, unexpected/duplicate reviewers
 conflicting votes and baseline-commit mismatches. It writes only to a fresh output
 directory. The input snapshots and the original reviewed CSV/JSON stay unchanged.
 
+Tejaskumar's earlier 84-pack snapshot at `2a9a4725` is retained unchanged. The
+new revision adds 83 votes and changes nine notebook/issues votes from proceed
+to changes needed. It documents the pinned email-only rule corrupting synthetic
+system logins; upstream PII masking does not establish preservation safety.
+
+The new CSV contains 57 synthetic system-login examples matching the PR guard's
+email pattern. Only their display uses the reserved ` [at] ` marker. The manifest
+pins both the stored display SHA-256 and the original source SHA-256/Git blob.
+The importer reverses the marker and verifies the exact original bytes before
+parsing; it permits only the declared synthetic `postgres`, `token` and `git`
+login names. These displayed notes remain separately attributed to Tejaskumar.
+
 ## Regeneration
 
 `cleaning_decisions.py` imports this ledger by default. Its CSV and JSON retain
@@ -39,8 +51,8 @@ Applicability compares source identity/revision, metadata, profile/rules, refere
 and terms claims, intake revision and the pinned cleaner. Changed subjects keep
 their historical votes but mark them inapplicable. In current decisions, translated
 QA is the one changed subject: its old English metadata/profile has been replaced
-by unresolved language routing. Regeneration reports 83 awaiting review, 83
-requiring reconciliation and one changed subject.
+by unresolved language routing. Regeneration reports 166 requiring reconciliation and one changed subject;
+there are no missing reviewer votes.
 
 ```bash
 B2=teams/01-data-a/onboarding

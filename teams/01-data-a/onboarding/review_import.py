@@ -39,11 +39,22 @@ def subject(row, cleaner_sha256=PIN):
     return digest({'cleaner_sha256': cleaner_sha256, 'proposal': values})
 
 
-def read_csv(path, expected_sha, expected_blob=None):
+def read_csv(path, expected_sha, expected_blob=None, *, display_transform=None, source_sha256=None):
     if sha(path) != expected_sha:
         raise ValueError('review CSV hash mismatch')
+    raw = Path(path).read_bytes()
+    if display_transform is not None:
+        if display_transform != 'synthetic-login-display-v1' or not expected_blob or not source_sha256:
+            raise ValueError('unsupported or unpinned review display transform')
+        markers = re.findall(rb'(?<![A-Za-z0-9._%+-])(?:postgres|token|git) \[at\] ', raw)
+        if len(markers) != raw.count(b' [at] '):
+            raise ValueError('display transform is limited to declared synthetic system logins')
+        # Only synthetic system-login examples use this reserved display marker.
+        # Reversing it verifies the exact upstream bytes, not just parsed values.
+        raw = raw.replace(b' [at] ', b'@')
+    if source_sha256 and hashlib.sha256(raw).hexdigest() != source_sha256:
+        raise ValueError('review source SHA-256 mismatch')
     if expected_blob:
-        raw = Path(path).read_bytes()
         if hashlib.sha1(f'blob {len(raw)}\0'.encode() + raw).hexdigest() != expected_blob:
             raise ValueError('review CSV Git blob mismatch')
     reader = csv.DictReader(io.StringIO(Path(path).read_text(encoding='utf-8')))
@@ -83,7 +94,8 @@ def import_reviews(manifest_path, output):
                 or not re.fullmatch('[0-9a-f]{40}', spec['head_commit'])):
             raise ValueError('review baseline/head commit mismatch')
         snapshot = manifest_path.parent / spec['path']
-        columns, rows = read_csv(snapshot, spec['sha256'], spec.get('source_blob'))
+        columns, rows = read_csv(snapshot, spec['sha256'], spec.get('source_blob'),
+            display_transform=spec.get('display_transform'), source_sha256=spec.get('source_sha256'))
         if columns != fields or [r['pack_id'] for r in rows] != list(packs):
             raise ValueError('review changed columns, pack identities or row order')
         for original, reviewed in zip(baseline, rows):

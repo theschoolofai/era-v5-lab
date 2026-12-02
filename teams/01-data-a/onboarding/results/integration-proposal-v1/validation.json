@@ -4777,6 +4777,84 @@
     "synthetic_candidate_parts": 1,
     "training_admission": "BLOCKED"
   },
+  "review_refresh": {
+    "agreements": 56,
+    "agreements_by_disposition": {
+      "BLOCKED": 4,
+      "CHANGES_NEEDED": 26,
+      "PROCEED_TO_INTEGRATION_CANDIDATE": 26
+    },
+    "aneesha_votes": 167,
+    "approval_status": "PENDING",
+    "baseline_commit": "57b091238a975fccf68ece3ae6a75eb250018384",
+    "byte_identical_decision_files": 4,
+    "byte_identical_proposal_files": 2,
+    "byte_identical_review_import": true,
+    "candidate_bytes_unchanged": true,
+    "candidate_sha256": "2c6101bd7e071201a3382d4af7ba8dcebd995a41a37f15867ac42cee70be97df",
+    "coverage_subject_changed": 1,
+    "disagreements": 111,
+    "implementation_sha256": {
+      "review_import.py": "a4cfb8fa718befd3e0bda85f10c636a73277761e06cf0f57e86f43d68196a73f",
+      "tests/test_review_import.py": "8c99b70db6a9f44d3a2cf27474e9705ccebea933b33f77b128fb39dee8db1310"
+    },
+    "local_guard_pattern_personal_path_and_size_scan": "PASS",
+    "login_preservation": {
+      "altered_cases": 4,
+      "candidate_sha256": "084bd4cfdc7aa08b2b8f869086acb5e4685b2064c3d435f5b072d4edce14ff4c",
+      "cases": {
+        "database": {
+          "action": "fix",
+          "preserved": false
+        },
+        "git_clone": {
+          "action": "keep",
+          "preserved": true
+        },
+        "scp": {
+          "action": "fix",
+          "preserved": false
+        },
+        "ssh": {
+          "action": "fix",
+          "preserved": false
+        },
+        "url_userinfo": {
+          "action": "fix",
+          "preserved": false
+        }
+      },
+      "note": "Routing/dispatch success is not preservation safety; fix and gold/harm required before email-only adoption.",
+      "preservation_gate": "FAIL",
+      "scope": "synthetic email-only route experiment",
+      "total_cases": 5
+    },
+    "missing_votes": 0,
+    "original_baseline_csv_unchanged": true,
+    "original_source_bytes_verified": true,
+    "part_checks_identical_to_prior_run": 211,
+    "prior_teja_snapshot_retained": "pr93_2a9a4725.csv",
+    "production_files_unchanged_sha256": {
+      "pipeline/clean.json": "c0c6389f88c9375f4c63f4689dbca77d0446ab135bc72999aff21a954b2564e7",
+      "shards/pack_table.json": "586828dd4d8b88ae8fcc8affa086ce10f2d8423a1a9e5188889170b265f00e3d",
+      "spec_v1_1/clean.py": "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10"
+    },
+    "review_ledger_sha256": "ed571cc85f52c9f2868d873bdb653c842dda82ed2a18d5e49b940102294cd994",
+    "review_manifest_sha256": "6d2b3c011b4a5beb07271737616df9d7efc34f4b15537ffb159c7924a8754c3a",
+    "revised_bottom_half_votes": 9,
+    "selected_packs": 26,
+    "selected_parts_verified": 29,
+    "synthetic_login_display_replacements": 57,
+    "teja_dispositions": {
+      "BLOCKED": 11,
+      "CHANGES_NEEDED": 29,
+      "PROCEED_TO_INTEGRATION_CANDIDATE": 127
+    },
+    "teja_head": "ad554735ebeef285d1a24d7d9f10034f72345250",
+    "teja_votes": 167,
+    "test_result": "235 passed, zero skipped",
+    "training_admission": "BLOCKED"
+  },
   "selected_summary": {
     "approval_status": "PENDING",
     "existing_controls_checked": 38,

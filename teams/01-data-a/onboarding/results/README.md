@@ -20,8 +20,10 @@ reports are collections; derived views are generated into ignored local `out/`.
 The five pilot snapshots are `batch-43854e40`, `algebraicstack-901a9273`,
 `opc-078e4bc1`, `bigcode-authorized-9fc30b57` and `nemotron-math-397a2502`.
 Their ten aggregation inputs are byte-identical to the pre-cleanup files.
-The reviewed CSV, reviewer snapshots and ledger are also byte-identical; their
-hash-pinned baseline is not replaced by a regenerated table.
+At cleanup, the reviewed CSV, reviewer snapshots and ledger were also
+byte-identical. Subsequent review refreshes are recorded separately in
+`integration-proposal-v1/validation.json` under `review_refresh`. The reviewed
+baseline CSV and earlier snapshots remain immutable.
 
 ## Removed and consolidated files
 

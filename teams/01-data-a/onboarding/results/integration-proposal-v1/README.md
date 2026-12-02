@@ -53,6 +53,13 @@ exact-ID route is executable; it does not resolve phone/address or secret-rule
 coverage, gold/harm, source terms or their final disposition. It is excluded from
 the default subset.
 
+Tejaskumar's complete review at `ad554735` now provides concrete login
+false-positive findings for email-only F1. A passing dispatch experiment does
+not establish preservation safety: SSH, SCP, database logins and URL userinfo
+can be masked. This remains a blocker for email-only adoption and is not
+resolved by the complete reviewer coverage. The default 26-pack subset has no
+email-only routes and remains unchanged.
+
 [Tests](https://github.com/patilvijay23/era-v5-lab/blob/4d21a5124b6a66b85e23b737d89a1ee3dbc9a42f/teams/01-data-a/onboarding/results/integration-proposal-v1/tests.txt): **227 passed, zero skipped**. Tests cover immutable import,
 review conflicts and drift, feedback preservation during CSV/JSON regeneration,
 actual-ID routing, explicit hypothesis limits, metadata refusal and the real
