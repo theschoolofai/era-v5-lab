@@ -1,8 +1,8 @@
 # KE2 plan and results: spelling, new words and rare words (Lab 5, design tasks 00 and 3)
 
 Status: 2 Dec 2026, results in. Owner: Team 4 (`subramanyanaik`). Due: Wed 2 Dec, 07:00 IST.
-Data request: [data_request_teams_1_2.md](data_request_teams_1_2.md) (sent 28 Nov). Answers: G1 #947, #961, #972;
-G2 #923, #969, #978, #1013, #1042, #1086.
+Data request: [data_request_teams_1_2.md](data_request_teams_1_2.md) (sent 28 Nov), with the answers (G1 #947, #961,
+#972; G2 #923, #969, #978, #1013, #1042, #1086) and what we decided together at its end.
 
 ## Answer in short
 
@@ -197,6 +197,7 @@ never be one unit, so they always cost more than one position. Tamil is hit hard
 |---|---|---|
 | Byte-built input and output (KAS v2 head) | old setup: 97% of new words in the top 10, spelling 79% vs 32%; Lab 5 at 30M tokens: no gain in T1, spelling level with dense (section 5) | stays (decided 21 Nov); its new-word and spelling claims are not shown at 30M tokens |
 | Vocabulary dropout | old setup: helps new words; Lab 5 at 30M tokens: 0/5/10% equal within seeds, 20% worst on both tests and on bpb | keep 5% or 0%; do not raise it |
+| n-gram memory on the input (n = 2, 3, 4; hashed table 65,536 x 64) | design task 4 (#1200): worse than base at both seeds, +0.012 to +0.023 bpb at 20M tokens, at 0.90-0.99x its tokens/s | rejected at this scale (task 4); not tested on new words |
 | 64-byte limit | old setup: +6.4% parameters, about 2.5% fewer tokens/s | not for V5: Team 3's units are capped at 32 bytes |
 | Spelling text in the mix | T2: every model spells 0% before the fine-tune, 12-24% after 1M tokens of spelling text | propose a small spelling share to Teams 1 and 2, if the full run should spell |
 
