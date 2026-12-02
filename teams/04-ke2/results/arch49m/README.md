@@ -1,6 +1,6 @@
 # Design task 4 results (free-GPU screen at 49M)
 
-The write-up, table and recommendation are in `teams/04-ke2/arch49m.md`.
+The write-up and table are in `teams/04-ke2/arch49m.md`.
 
 | Folder | Runs | Where |
 |---|---|---|

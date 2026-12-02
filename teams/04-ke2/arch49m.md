@@ -4,10 +4,16 @@ Four architecture changes on the 49M KE2 model, screened one change at a time ag
 n-gram memory on the input side (n = 2, 3, 4), attention across earlier layers' outputs, a shared multi-token-prediction
 block, and vocabulary dropout rates.
 
-**Result in one line.** Only the **shared MTP block** beats base, at both seeds (-0.029 and -0.040 bits per byte at 30M
-tokens), at 0.61x to 0.64x of base's tokens/s and +1.1 GB of peak memory. The n-gram memory (n = 2, 3, 4) and attention
-across earlier layers are worse than base; vocabulary dropout is best at today's 5%. The shared MTP block is the candidate
-for a longer run (100M tokens, 2 seeds).
+**Measured.** The **shared MTP block** is the only arm below base at both seeds (-0.029 and -0.040 bits per byte at 30M
+tokens), at 0.61x and 0.64x of base's tokens/s and with 1.1 GB more peak memory; the speed and memory cost is part of
+that result, and whether the bits-per-byte drop is worth it is for TSAI to decide. The n-gram memory (n = 2, 3, 4) and
+attention across earlier layers are above base at both seeds; of the vocabulary dropout rates, today's 5% is lowest.
+
+**What these arms are.** Team 4's own implementations in `teams/04-ke2/src/arch49m/`, patched into Team 5's
+`train_week2.py` per process; they are not #1196's stage-0 config switches, and these numbers do not score #1196's
+configs. The differences: the n-gram table here has 65,536 rows (#1196: 16,384); attention across earlier layers here
+is a softmax over depth with one learned query per layer (#1196: DenseFormer-style learned weights); the shared MTP
+block here runs 2 depths, t+2 and t+3 (#1196: 1 depth, t+2).
 
 ## Setup
 
@@ -64,19 +70,20 @@ group at both seeds; the largest gain is on code.
 
 ## Reading, per method
 
-* **Shared MTP block: a clear win at a fixed token budget.** -0.029 and -0.040 bpb at 30M, better at 10M and 20M too,
+* **Shared MTP block: below base at a fixed token budget, at a speed cost.** -0.029 and -0.040 bpb at 30M, below base at
+  10M and 20M too,
   in every group, at both seeds. Both deltas are larger than the change between the two base seeds' 20M points (0.011)
   but the base seeds differ by 0.030 at 30M, so the paired per-seed deltas are the evidence, not the absolute numbers.
-  Cost: 0.61x to 0.64x of base's tokens/s (three vocabulary-wide heads per step) and +1.1 GB peak memory; under the
-  rule "a change that costs half the speed is not a win" it passes (it costs 36 to 39%). It does not show that
-  MTP wins at equal compute: base would see about 1.6x the tokens in the same time.
-* **Vocabulary dropout: keep 5%.** 0% is worse at both seeds (+0.012, +0.002), 10% worse (+0.014, +0.004), 20% clearly
+  Cost: 0.61x to 0.64x of base's tokens/s (three vocabulary-wide heads per step, 36 to 39% slower) and +1.1 GB peak
+  memory. At equal tokens it is lower; at equal compute it is not measured: base would see about 1.6x the tokens in the
+  same time. Whether the drop is worth the cost is TSAI's call.
+* **Vocabulary dropout: 5% (base) is lowest.** 0% is worse at both seeds (+0.012, +0.002), 10% worse (+0.014, +0.004), 20% clearly
   worse (+0.074, +0.025), getting worse with more dropout. Bits per byte does not measure what dropout is for (new and
   rare units); the new-unit tests on these checkpoints answer that.
-* **n-gram memory on the input side (n = 2, 3, 4): rejected at this scale.** Worse than base at both seeds and every
+* **n-gram memory on the input side (n = 2, 3, 4): above base at this scale.** Worse than base at both seeds and every
   order: n = 2 and 3 stopped at 20M (+0.020 to +0.023), n = 4 ran to 30M and stayed +0.012 / +0.014 behind, with 4.2M
   more parameters. Larger n hurt less, but none reached base.
-* **Attention across earlier layers: rejected at this scale.** +0.0043 at 20M at seed 1234 (just past the 0.004 kill
+* **Attention across earlier layers: above base at this scale.** +0.0043 at 20M at seed 1234 (just past the 0.004 kill
   line) and +0.0115 at 30M at seed 1235. Its zero-initialised queries start as a plain mean of the earlier states,
   unlike base's residual stream; a residual-preserving initialisation is the variant worth trying next.
 
