@@ -1,4 +1,4 @@
-# attribution_v1: historical sample evidence (30 Nov – 1 Dec 2026)
+# attribution_v1: historical sample evidence (30 Nov - 1 Dec 2026)
 
 **Historical builder only:** the hashes, command and measurements below apply to the
 pre-hardening builder `a75c9d09…` at commit `c9f0d281`. The hardened builder requires
