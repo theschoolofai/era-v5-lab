@@ -77,6 +77,24 @@ main; those results must not be relabeled as 2.14 evidence. CUDA 2.14 is not
 installed in this environment. Runtime/dependency alignment belongs in its own
 reviewed change, not in this conflict refresh.
 
-Current-refresh test results are recorded after validation. Pending operational
+Current-refresh test results are recorded below. Pending operational
 work includes G7's enabled routing, confirmed store, and target-environment
 launcher/trainer validation. No DR2 job is modified. D4 rollback is separate.
+
+## Current-main validation (2 Dec 2026)
+
+Pinned main: `d8b31175`. Functional merge revision: `8f869e4e`.
+PyTorch 2.14.1+cpu: full G5/G8 suite plus both G7 T33 cases passed with
+**643 passed, 18 skipped, 146 subtests passed**. The focused D3 checkpoint
+and watchdog run passed with **24 passed, 22 subtests passed**.
+
+Combined with the refreshed standalone D4 revision, the full same-scope suite
+passed with **646 passed, 20 skipped, 160 subtests passed**. Focused combined
+checkpoint/rollback/G8/T33 checks passed with **36 passed, 2 skipped,
+36 subtests passed**. Current Linux launcher/queue tests: **58 passed**.
+
+The separate CUDA 2.5.1 fixture bridge passed fresh initialization, committed
+resume, per-attempt metrics and claim-only owner holds. It also confirmed
+production rollback routing remains refused. SLURM was mocked; this is not
+CUDA 2.14, S3 or target-cluster acceptance. Scoped diff checks against pinned
+main passed. Growth/mixture/heartbeat behavior was retained in the full suite.
