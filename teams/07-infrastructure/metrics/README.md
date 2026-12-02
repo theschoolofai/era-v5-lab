@@ -220,7 +220,7 @@ not show). The alert names the node, as `node-<index>`, and how many intervals i
 |---|---|---|
 | H-25 names `node-1` at 7 × interval | its sampler died or hangs | on that node, check `pgrep -af sysmon.py`; restart it. It only appends to its own files and never touches the trainer |
 | H-25 on every node at once | the events folder `watch.py` reads stopped updating (the log agent / `s3 sync`), not the samplers | check the shipping; if it lags by design, start `watch.py` with `--beat-grace-s <that delay>` |
-| the alert comes again after you fixed it | it is a new episode (an alert fires again after the metric was back to normal, or when another node joins) | repeat the first row |
+| the alert comes again after you fixed it | it is a new episode (an alert fires again after the metric was back to normal, or when a node joins the silent ones, including a node that recovered and went silent again while another stayed silent) | repeat the first row |
 
 Rules that keep it from crying wolf:
 - It is judged only while a job is running (the latest `job.started` or `train.started` has no later `job.ended`,

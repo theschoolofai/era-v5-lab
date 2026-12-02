@@ -180,6 +180,22 @@ def test_another_node_going_silent_is_a_new_alert():
     assert sorted(r[1][0]["nodes"]) == ["node-0", "node-1"]
 
 
+def test_a_node_that_recovers_and_dies_again_while_another_stays_silent_is_a_new_alert():
+    both = {"node-0": 4.0, "node-1": 4.0}
+    r = rounds([(4.0, both),
+                (5.0, {"node-0": 0.5, "node-1": 5.0}),          # node-0 is back, node-1 is still silent: nothing new
+                (6.0, {"node-0": 0.4, "node-1": 6.0}),
+                (6.0, {"node-0": 3.5, "node-1": 7.0}),          # node-0 is silent again: a new episode for that node
+                (7.0, {"node-0": 4.5, "node-1": 8.0})])         # same two nodes as the round before: no repeat
+    assert [len(x) for x in r] == [1, 0, 0, 1, 0]
+    assert sorted(r[0][0]["nodes"]) == ["node-0", "node-1"] and sorted(r[3][0]["nodes"]) == ["node-0", "node-1"]
+
+
+def test_a_node_flapping_around_the_threshold_alerts_each_time_it_goes_silent():
+    r = rounds([(3.1, {"node-0": 3.1}), (2.9, {"node-0": 2.9}), (3.1, {"node-0": 3.1}), (3.2, {"node-0": 3.2})])
+    assert [len(x) for x in r] == [1, 0, 1, 0]                       # a known cost of the fix; --beat-grace-s removes it
+
+
 def test_other_metrics_keep_their_once_only_behaviour():
     state, known, fired = {}, {}, []
     for v in (0, 2, 2, 0, 2):                                          # CK-03 high at 2 failed saves; it never re-arms

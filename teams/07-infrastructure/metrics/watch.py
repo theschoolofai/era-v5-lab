@@ -26,7 +26,8 @@ from common.sampler_beat import read_beats  # noqa: E402
 from metrics.evaluate import CATALOG, ORDER, Run, compute, severity  # noqa: E402
 
 # Metrics that recover by themselves (a sampler is restarted). An alert fires once per new severity, as for every metric, and
-# for these also again after the metric was back to normal, or when another node joins the silent ones.
+# for these also again after the metric was back to normal, or when a node joins the silent ones (a node that recovered
+# while another stays silent, and then goes silent again, joins them again).
 REARM = {"H-25"}
 
 
@@ -54,7 +55,7 @@ def post(url, alert):
 
 def round_alerts(cat, m, detail, interval_cost, state, known) -> list:
     """The alerts to raise this round. `state`: metric id -> highest severity already raised. `known`: metric id -> nodes
-    already named (only REARM metrics). Both are updated here."""
+    silent now as of the last round (only REARM metrics). Both are updated here."""
     out = []
     for x in cat["metrics"]:
         mid, v = x["id"], m.get(x["id"])
@@ -67,10 +68,10 @@ def round_alerts(cat, m, detail, interval_cost, state, known) -> list:
             state.pop(mid, None)
             known.pop(mid, None)
         joined = bool(set(nodes) - known.get(mid, set())) if mid in REARM else False
+        if mid in REARM and sev:                       # remember only the nodes silent now, in every round: a node that
+            known[mid] = set(nodes)                    # recovered is forgotten, so its next death is a new alert
         if sev and (ORDER[sev] > ORDER[state.get(mid)] or joined):
             state[mid] = sev
-            if mid in REARM:
-                known[mid] = known.get(mid, set()) | set(nodes)
             alert = {"id": mid, "severity": sev, "name": x["name"], "value": round(v, 4),
                      "unit": x["unit"], "area": x["area"], "why": x["why"], "action": x["action"],
                      "respond": cat["severity"][sev]["response"], "who": cat["severity"][sev]["who"],
