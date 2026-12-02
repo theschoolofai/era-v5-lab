@@ -113,7 +113,7 @@ Owners are named by GitHub handle. Rows use the owners' evidence on #968, checke
 - The gate row said #893 "confirmed" the router values; they come from an early screen (lead, 1 Dec; fixed in #1132).
 - Design task 7: merged as #1056 on 1 Dec, after the first final read.
 - Design task 4: the A4b+A7 change is on hold until seed 1235 (#1093); the proposal stays A4b+A7x (lead, 1 Dec).
-- Lead addition 11: the list said no PR; #1003 is open as a draft (lead, 1 Dec).
+- Lead addition 11: the list said no PR; #1003 is open, not a draft (approved, head `f4ab28e1`).
 - Design task 3: the 30 Nov row said "not yet"; #897 and #1137 now carry measured screens (owner's row, 1 Dec).
 - TSAI's evidence-hash checks (1 Dec): heads of open drafts #1089 and #946 name their PR; only merge commits on main and
   current heads of named open PRs are cited (the #906 file blob, #875's branch commit and #906's branch commits removed;
@@ -121,7 +121,7 @@ Owners are named by GitHub handle. Rows use the owners' evidence on #968, checke
 
 ## Not delivered by the deadline
 
-- Lead addition 11 (context plan): draft #1003 (head `f4ab28e1`), a toy mechanism check; it chooses no fraction, recalibration
+- Lead addition 11 (context plan): open #1003 (approved, head `f4ab28e1`, not merged), a toy mechanism check; it chooses no fraction, recalibration
   length, sequence length or learning rate.
 - Design tasks 5b and 6 and lead addition 9 (scaling-law fit): plans only; Gate B and the loss gate depend on lead addition 9.
 - TST in the paper's form (#1089): built, not run.
