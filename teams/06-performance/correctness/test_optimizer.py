@@ -593,7 +593,7 @@ def test_cosine_learning_rate_schedule():
 @pair("opt.muon.batched.missing_grad", tol=2e-3, grad_tol=5e-5)
 def _(device):
     # Keep loop as the reference; batched is fast.  Same 3 params, 3 steps, missing grad
-    # on step 1 param 1 — matches the existing non-pair test so we can cross-check.
+    # on step 1 param 1 - matches the existing non-pair test so we can cross-check.
     torch.manual_seed(42)
     shape = (4, 3)
     initial = [torch.randn(shape), torch.randn(shape), torch.randn(shape)]
