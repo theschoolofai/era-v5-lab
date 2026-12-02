@@ -52,7 +52,8 @@ Wikidata is live, so the query results are cached as JSON under --cache (with th
 with the same cache rebuilds the same CSV byte for byte.
 
 Usage
-  python ke2_names_bn.py --cache out/ke2_names_bn --screen-cache out/ke2_names_bn_screen --aksharantar-zip ben.zip \
+  python ke2_names_bn.py --cache out/ke2_names_bn --screen-cache out/ke2_names_bn_screen --review-cache out/ke2_names_bn_review \
+      --aksharantar-zip ben.zip \
       --bn-parts ind-bn-fw2/part-00000.parquet ind-bn-sangraha-v/part-00000.parquet \
       --out ke2_names_bn_v1.csv --dropped ke2_names_bn_v1_dropped.csv --summary ke2_names_bn_v1.json
 """
@@ -394,6 +395,104 @@ def wikidata_screen(cache, ids):
     return wd, shas
 
 
+REVIEW_BATCH = 200
+MANNER_ROOTS = "wd:Q149086 wd:Q132821 wd:Q8454"     # homicide, murder, capital punishment
+LABEL_BATCH = 50                                    # wbgetentities takes 50 ids per call
+WB_API = "https://www.wikidata.org/w/api.php"
+JOINERS = "\u200c\u200d"
+
+
+def batch_name(prefix, batch):
+    """The cache file name of a batch: the prefix and a hash of its ids, so a file is never read for another batch of ids."""
+    return f"{prefix}_{hashlib.sha256(' '.join(batch).encode()).hexdigest()[:12]}"
+
+
+def person_query(batch):
+    """For each person: the manner of death (P1196) when it is homicide, murder, capital punishment or a subclass of one of them,
+    every conviction (P1399) and every killer (P157). TSAI's review of 2 Dec: the description screen alone missed these (QLever)."""
+    ids = " ".join("wd:" + q for q in batch)
+    return PREFIXES + f"""SELECT DISTINCT ?item ?kind ?v WHERE {{ VALUES ?item {{ {ids} }}
+ {{ ?item wdt:P1196 ?v. ?v wdt:P279* ?r. VALUES ?r {{ {MANNER_ROOTS} }} BIND("P1196" AS ?kind) }}
+ UNION {{ ?item wdt:P1399 ?v. BIND("P1399" AS ?kind) }}
+ UNION {{ ?item wdt:P157 ?v. BIND("P157" AS ?kind) }} }}"""
+
+
+def closure_query(batch):
+    """For each place: the structure classes (NOT_PLACE_QIDS, as #972 does, but without Q811979 built structure, whose subclass tree
+    also holds parks and gardens) that the item reaches through P31/P279*, not only the direct P31 (a thana reaches building this
+    way; QLever)."""
+    ids = " ".join("wd:" + q for q in batch)
+    sq = " ".join("wd:" + q for q in sorted(checks.NOT_PLACE_QIDS - {"Q811979"}))   # not built structure: its closure holds parks and gardens
+    return PREFIXES + f"""SELECT DISTINCT ?item ?s WHERE {{ VALUES ?item {{ {ids} }}
+ ?item wdt:P31/wdt:P279* ?s. VALUES ?s {{ {sq} }} }}"""
+
+
+def wikidata_review(cache, person_ids, place_ids, wd):
+    """Fetch (or read) the person and closure answers and merge them into wd; returns the sha256 of each answer file."""
+    shas = {}
+    for prefix, ids, qf in (("person", sorted(person_ids, key=lambda q: int(q[1:])), person_query),
+                            ("closure", sorted(place_ids, key=lambda q: int(q[1:])), closure_query)):
+        for k in range(0, len(ids), REVIEW_BATCH):
+            name = batch_name(prefix, ids[k:k + REVIEW_BATCH])
+            rows, shas[name] = cached(cache, name, qf(ids[k:k + REVIEW_BATCH]), QLEVER)
+            checks.add_review_rows(wd, rows)
+    return shas
+
+
+def fetch_labels(ids, tries=4):
+    url = WB_API + "?" + urllib.parse.urlencode({"action": "wbgetentities", "ids": "|".join(ids), "props": "labels",
+                                                 "languages": "bn|en", "format": "json"})
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    for k in range(tries):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return r.read()
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as e:
+            if k == tries - 1:
+                raise
+            time.sleep(10 * (k + 1))
+
+
+def wikidata_labels(cache, ids):
+    """qid -> {"bn": label or None, "en": label or None} from wbgetentities, 50 ids per call, cached as labels_NNN.json. The items' own
+    labels keep U+200C and U+200D, which the SPARQL endpoints drop (Shankar's review of 2 Dec)."""
+    ids = sorted(ids, key=lambda q: int(q[1:]))
+    out, shas = {}, {}
+    for k in range(0, len(ids), LABEL_BATCH):
+        batch = ids[k:k + LABEL_BATCH]
+        name = batch_name("labels", batch)                  # keyed by the ids of the batch, not by its number
+        path = cache / f"{name}.json"
+        if not path.exists():
+            path.write_bytes(fetch_labels(batch))
+            time.sleep(1)
+        raw = path.read_bytes()
+        shas[name] = hashlib.sha256(raw).hexdigest()
+        for q, e in json.loads(raw).get("entities", {}).items():
+            if "missing" in e:                              # no such item (any more): it stays absent, and the build stops below
+                continue
+            labs = e.get("labels", {})
+            out[q] = {lg: (labs[lg]["value"] if lg in labs else None) for lg in ("bn", "en")}
+    absent = [q for q in ids if q not in out]
+    if absent:
+        raise SystemExit(f"{len(absent)} kept ids have no entity in the label cache, e.g. {absent[:5]}")
+    return out, shas
+
+
+def restore_joiners(sparql_label, wb_label):
+    """The label to keep and why: "same" (equal), "joiner" (the wbgetentities label differs only by U+200C/U+200D, so it is taken),
+    "other" (any other difference, not changed) or "missing" (no wbgetentities label). Both labels are cleaned (NFC, single spaces)
+    first; NFKC is never used."""
+    if wb_label is None:
+        return sparql_label, "missing"
+    wb = clean(wb_label)
+    if wb == sparql_label:
+        return sparql_label, "same"
+    strip = lambda t: "".join(c for c in t if c not in JOINERS)
+    if strip(wb) == strip(sparql_label):
+        return wb, "joiner"
+    return sparql_label, "other"
+
+
 def sample_entities(by_type, region):
     rng = random.Random(SEED)
     picked = {}
@@ -433,6 +532,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--cache", required=True, type=Path, help="Wikidata answers of the sampling queries")
     ap.add_argument("--screen-cache", required=True, type=Path, help="Wikidata P31 and description answers of the checks")
+    ap.add_argument("--review-cache", required=True, type=Path,
+                    help="P1196/P1399/P157, structure-closure and wbgetentities answers of the 2 Dec reviews")
     ap.add_argument("--aksharantar-zip", required=True, type=Path)
     ap.add_argument("--bn-parts", nargs="+", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
@@ -441,6 +542,7 @@ def main():
     a = ap.parse_args()
     a.cache.mkdir(parents=True, exist_ok=True)
     a.screen_cache.mkdir(parents=True, exist_ok=True)
+    a.review_cache.mkdir(parents=True, exist_ok=True)
 
     by_type, region, shas, drops, events = wikidata_entities(a.cache)
     picked = sample_entities(by_type, region)
@@ -449,6 +551,7 @@ def main():
     bn_names = sorted({by_type[t][q][0] for t in picked for q in picked[t]} | {p[1] for p in ak})
     counts = count_in_parts(bn_names, a.bn_parts)
     wd, screen_shas = wikidata_screen(a.screen_cache, [q for t in picked for q in picked[t]])
+    review_shas = wikidata_review(a.review_cache, picked["person"], picked["place"], wd)
 
     pairs = []          # one dict per pair, the two rows of it under "rows"
     for t in ("person", "place", "org"):
@@ -473,12 +576,45 @@ def main():
         p["failed"] = checks.pair_failures(p, wd, dup)
     check_counts = {c: dict(sorted(collections.Counter(p["type"] for p in pairs if c in p["failed"]).items()))
                     for c in checks.CHECKS}
-    place_kinds = collections.Counter(checks.place_failure_kind(wd[p["id"]]["classes"]) for p in pairs
-                                      if "not_a_place" in p["failed"])
+    place_kinds = collections.Counter(checks.place_failure_kind(wd[p["id"]]["classes"], checks.place_qids(wd[p["id"]]))
+                                      for p in pairs if "not_a_place" in p["failed"])
     hygiene_kinds = collections.Counter()
     for p in pairs:
         if "hygiene" in p["failed"]:
             hygiene_kinds.update(set(checks.hygiene_errors(p["bn"], True)) | set("latin " + e for e in checks.hygiene_errors(p["latin"], False)))
+    # TSAI's review of 2 Dec: which of the ids he named do the rules catch on their own, and which only the fallback list
+    tsai_rule = sorted((p["id"] for p in pairs if p["id"] in (checks.TSAI_REVIEW_2DEC_PERSONS | checks.TSAI_REVIEW_2DEC_PLACES)
+                        and not {"tsai_review_2dec"} & set(p["failed"])), key=lambda q: int(q[1:]))
+    tsai_list = sorted((p["id"] for p in pairs if "tsai_review_2dec" in p["failed"]), key=lambda q: int(q[1:]))
+
+    # the labels of the kept Wikidata items from wbgetentities: they keep U+200C and U+200D, which the SPARQL endpoints drop
+    kept = [p for p in pairs if not p["failed"]]
+    labels, label_shas = wikidata_labels(a.review_cache, [p["id"] for p in kept if p["type"] != "name_word"])
+    label_kinds = {"bn": collections.Counter(), "en": collections.Counter()}
+    joiner_ids, other_diff = [], []
+    for p in kept:
+        if p["type"] == "name_word":
+            continue
+        lab = labels.get(p["id"], {})
+        for k, lang in ((0, "bn"), (1, "en")):
+            new, kind = restore_joiners(p["rows"][k][0], lab.get(lang))
+            label_kinds[lang][kind] += 1
+            if kind == "joiner":
+                p["rows"][k][0] = new
+                p["bn" if lang == "bn" else "latin"] = new
+                joiner_ids.append((p["id"], lang))
+            elif kind == "other":
+                other_diff.append((p["id"], lang))
+    changed = sorted({q for q, _ in joiner_ids}, key=lambda q: int(q[1:]))
+    new_bn = sorted({p["bn"] for p in kept if p["id"] in changed})
+    new_counts = count_in_parts(new_bn, a.bn_parts) if new_bn else {}
+    after_joiner = collections.Counter()
+    for p in kept:                                       # a changed row is checked again: the label is the one that is kept
+        if p["id"] in changed:
+            p["rows"][0][9] = new_counts[p["bn"]]
+            dup.setdefault((p["bn"], p["latin"]), p["id"])
+            p["failed"] = checks.pair_failures(p, wd, dup)
+            after_joiner.update(p["failed"])
     kept = [p for p in pairs if not p["failed"]]
     dropped = [p for p in pairs if p["failed"]]
     rows = [r for p in kept for r in p["rows"]]
@@ -518,11 +654,19 @@ def main():
         "hygiene_kinds_pairs": dict(sorted(hygiene_kinds.items())),
         "latin_is_spelling_false_pairs_before_checks": dict(sorted(collections.Counter(
             p["type"] for p in pairs if p["spell"] == "false").items())),
+        "tsai_review_2dec": {"caught_by_rules": tsai_rule, "only_by_fallback_list": tsai_list},
+        "joiner_labels": {"bn": {k: label_kinds["bn"].get(k, 0) for k in ("joiner", "missing", "other", "same")},
+                          "en": {k: label_kinds["en"].get(k, 0) for k in ("joiner", "missing", "other", "same")},
+                          "missing_ids": sorted((p["id"] for p in kept if p["type"] != "name_word" and p["id"] not in labels), key=lambda q: int(q[1:])),
+                          "changed_ids": changed, "changed_rows": sorted(joiner_ids, key=lambda t: (int(t[0][1:]), t[1])),
+                          "other_difference_ids": sorted(other_diff, key=lambda t: (int(t[0][1:]), t[1])),
+                          "failed_after_restore": dict(sorted(after_joiner.items()))},
         "dropped_log": {"file": a.dropped.name, "rows": len(dropped), "sha256": hashlib.sha256(a.dropped.read_bytes()).hexdigest()},
         "seed": SEED,
         "inputs": {"aksharantar_zip_sha256": file_sha(a.aksharantar_zip), "aksharantar_rev": AKSHARANTAR_REV,
                    "bn_parts_sha256": {p.parent.name: file_sha(p) for p in a.bn_parts},
-                   "wikidata_query_sha256": shas, "wikidata_screen_query_sha256": screen_shas},
+                   "wikidata_query_sha256": shas, "wikidata_screen_query_sha256": screen_shas,
+                   "wikidata_review_query_sha256": review_shas, "wikidata_labels_sha256": label_shas},
     }
     a.summary.write_text(json.dumps(summary, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(json.dumps({k: v for k, v in summary.items() if k != "inputs"}, ensure_ascii=False))   # inputs: in the json

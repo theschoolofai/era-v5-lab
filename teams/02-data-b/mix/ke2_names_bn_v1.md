@@ -5,13 +5,13 @@ The Hindi, Tamil and other languages are answered by their own readers (G2 chat,
 
 ## What is in the file
 
-11,974 rows (5,987 pairs), 1,082,494 bytes, sha256 `eea17297a48e3e24068a85ba71f83a133fb9aac3a75fc4f9e4c0d7b5a725990c`.
+11,922 rows (5,961 pairs), 1,078,068 bytes, sha256 `a63d6d3f9ae74cce04e0675c6529fa8adfb91b3ee76c6b1a3eaa599bb8859bab`.
 Every entity or pair has two rows, one per spelling, linked by `id`. **Versions.** The first push (commit `a354d276`, 16,000 rows,
 sha256 `1f062843…`) and the file at commit `f60fdc9` (16,000 rows, sha256 `cbd0cb76d3e0c08762687de7cb691df8b3d5f1966d8a2ea82041a3b7f04caf18`) hold
-the same 8,000 pairs; the file at commit `0a82b665` (6,012 pairs kept, sha256 `2742d090…`, ready for review) is the checked file before TSAI's review of 30 Nov, and **this file is the checked file after it.** Rajiv ran his validator on the f60fdc9 file (PR #969, comment of 30 Nov) and
+the same 8,000 pairs; the file at commit `0a82b665` (6,012 pairs kept, sha256 `2742d090…`) is the checked file before TSAI's review of 30 Nov, the file at commit `1936a2d6` (5,987 pairs kept, sha256 `eea17297…`) is the checked file after it and before the reviews of 2 Dec, and **this file is the checked file after the 2 Dec reviews.** Rajiv ran his validator on the f60fdc9 file (PR #969, comment of 30 Nov) and
 found words that do not line up, hygiene errors, length ratios out of band, person " of " text, duplicates, place rows that are not
 places, and crime rows. Every pair that fails one of the ported checks is dropped (both rows); **nothing is drawn to replace a
-dropped pair, and no name is edited**, so every kept row is a row Rajiv saw (byte-identical to the same row at f60fdc9), and each drop can
+dropped pair, and no name is edited except the 14 joiner restores from Wikidata's own labels (see "Changes after the 2 Dec reviews")**, so every kept row is a row Rajiv saw (byte-identical to the same row at f60fdc9 apart from those 14 labels and the recount noted there), and each drop can
 be read against his lists. The pairs dropped are in
 `ke2_names_bn_v1_dropped.csv` (Wikidata id, type, reason; no name text).
 
@@ -26,16 +26,16 @@ be read against his lists. The pairs dropped are in
 
 | Type | Pairs before the checks | Dropped | Kept pairs | Kept rows |
 |---|---:|---:|---:|---:|
-| `person` | 2,000 | 210 | 1,790 | 3,580 |
-| `place` | 1,947 | 1,286 | 661 | 1,322 |
+| `person` | 2,000 | 230 | 1,770 | 3,540 |
+| `place` | 1,947 | 1,292 | 655 | 1,310 |
 | `event` | 53 | 50 | 3 | 6 |
 | `org` | 1,000 | 458 | 542 | 1,084 |
 | `name_word` | 3,000 | 9 | 2,991 | 5,982 |
-| all | 8,000 | 2,013 | 5,987 | 11,974 |
+| all | 8,000 | 2,039 | 5,961 | 11,922 |
 
 | Part | Rows | `type` | Bengali form | Latin form | Licence |
 |---|---:|---|---|---|---|
-| Wikidata entities | 5,992 | `person` 1,790 · `place` 661 · `event` 3 · `org` 542 (entities) | Bengali label (`bn`, `Beng`) | English label (`en`, `Latn`) | `CC0-1.0` (Wikidata data) |
+| Wikidata entities | 5,940 | `person` 1,770 · `place` 655 · `event` 3 · `org` 542 (entities) | Bengali label (`bn`, `Beng`) | English label (`en`, `Latn`) | `CC0-1.0` (Wikidata data) |
 | Aksharantar word pairs | 5,982 | `name_word` 2,991 (pairs) | Bengali word (`bn`, `Beng`) | Latin spelling (`bn`, `Latn`) | `CC0-1.0 (inferred)` (see the licence note) |
 
 `event` rows are the 53 of the 2,000 sampled place-query entities that are an occurrence (war, battle, attack, massacre,
@@ -44,15 +44,15 @@ names) is unchanged: the same 5,000 entities and 3,000 pairs as in the first pus
 
 ### Seen and unseen in our Bengali text
 
-4,379 of the 5,987 Bengali forms never occur as whole words in the two bn packs (`count_bn_sample = 0`), so KE2 can
-draw unseen names and seen names from one file. 2,109 of the 5,987 Bengali forms are longer than 32 bytes.
+4,362 of the 5,961 Bengali forms never occur as whole words in the two bn packs (`count_bn_sample = 0`), so KE2 can
+draw unseen names and seen names from one file. 2,094 of the 5,961 Bengali forms are longer than 32 bytes.
 
 | type | region | unseen | seen | median words | median bytes |
 |---|---|---:|---:|---:|---:|
-| person | in_bd | 718 | 209 | 2 | 38 |
-| person | other | 814 | 49 | 2 | 40 |
-| place | in_bd | 276 | 129 | 1 | 27 |
-| place | other | 202 | 54 | 1 | 24 |
+| person | in_bd | 716 | 207 | 2 | 38 |
+| person | other | 801 | 46 | 2 | 40 |
+| place | in_bd | 273 | 126 | 1 | 27 |
+| place | other | 203 | 53 | 1 | 24 |
 | event | other | 3 | 0 | 3 | 44 |
 | org | in_bd | 214 | 53 | 3 | 59 |
 | org | other | 250 | 25 | 2 | 43 |
@@ -65,7 +65,7 @@ draw unseen names and seen names from one file. 2,109 of the 5,987 Bengali forms
    `?a schema:about ?item; schema:isPartOf <https://bn.wikipedia.org/>` (a bn.wikipedia.org sitelink), and
    `test_every_entity_query_needs_a_bengali_wikipedia_article` checks that no query loses it (the event query too). An English Wikipedia
    article is not required (the Latin form is Wikidata's English label). This holds for the 5,000 sampled Wikidata entities
-   (10,000 rows before the checks; 2,996 entities and 5,992 rows are kept, see "Checks that drop a pair"). It does **not** hold for the 3,000 Aksharantar pairs (6,000 rows): those are word pairs, not
+   (10,000 rows before the checks; 2,970 entities and 5,940 rows are kept, see "Checks that drop a pair"). It does **not** hold for the 3,000 Aksharantar pairs (6,000 rows): those are word pairs, not
    entities, so there is no article to require (see source 2). `person` = instance of human (Q5), 61,524 in the pool after the filters. `org` = instance of one of
    21 organisation classes (university, political party, company, newspaper, ...; list in `ORG_CLASSES`), 7,502 in
    the pool, one query per class (a single query timed out). `place` = has coordinates (P625) and is neither a person
@@ -87,7 +87,7 @@ Aksharantar pairs also need at least 2 Bengali letters and 2 Latin characters, w
 test split, which is Aksharantar's transliteration benchmark, and a read of 25 found ordinary words among them
 (স্পেশাল / special, অথোরিটি / authority).
 
-**Licence note.** Wikidata's data is CC0: `licence` is `CC0-1.0` on the Wikidata rows (5,992 kept). For the kept 5,982
+**Licence note.** Wikidata's data is CC0: `licence` is `CC0-1.0` on the Wikidata rows (5,940 kept). For the kept 5,982
 Aksharantar rows (6,000 before the checks) the column says `CC0-1.0 (inferred)`. We checked the card on 29 Nov
 (`https://huggingface.co/api/datasets/ai4bharat/Aksharantar` at `e418c1fc`, and its README): the metadata says only
 `license: cc` (no version), and the text gives a scheme, not a licence per source: "Manually collected data: CC-BY",
@@ -151,9 +151,9 @@ The 3,000 `name_word` pairs were filtered by Aksharantar's own validator (paper 
 ## Checks that drop a pair
 
 **Rule.** After the sampling, a pair is dropped (both of its rows) when it fails any one of the checks below. Nothing is
-drawn to replace it, no name is edited (no stripping of a description after a comma), and the order of the kept rows is the
-order of the f60fdc9 file. 2,013 of the 8,000 pairs are dropped, 5,987 kept. The checks are in
-`ke2_names_bn_checks.py` (run it on a CSV: `python ke2_names_bn_checks.py ke2_names_bn_v1.csv <wikidata-cache-2026-11-30>`), ported from Rajiv's `ke2_validate.py` of #1013 (the hi/sa/mr names list, read at its head
+drawn to replace it, no name is edited (no stripping of a description after a comma; the one exception is the 14 joiner restores of the 2 Dec review), and the order of the kept rows is the
+order of the f60fdc9 file. 2,039 of the 8,000 pairs are dropped, 5,961 kept. The checks are in
+`ke2_names_bn_checks.py` (run it on a CSV: `python ke2_names_bn_checks.py ke2_names_bn_v1.csv <wikidata-cache-2026-11-30> <wikidata-cache-2026-12-02>`), ported from Rajiv's `ke2_validate.py` of #1013 (the hi/sa/mr names list, read at its head
 81570b64): his thresholds and word lists are kept (TH 0.66, MERGE_TH 0.9, ratio 0.6 to 2.6, STRUCTURE_CLASSES, PLACE_RE, NOT_PLACE_RE, the crime
 and victim classes, the crime label words), and what had to be adapted from Devanagari to Bengali is listed in the header of the module. #1013 has no
 Bengali-to-Latin letter map: the one here (`BN`, `bskel`, `lskel`) is new. It reduces both sides to a consonant skeleton
@@ -165,20 +165,22 @@ all-capitals Latin token (HSBC, GPH, FC, PWD, also written H.S.B.C.) matches the
 | Check | Rule | Pairs that fail it | Pairs dropped by this check alone |
 |---|---|---|---:|
 | `translated_word` | the Latin form holds a generic English word that the Bengali form translates (the old `latin_is_spelling` = `false`) | 869 (place 588, event 47, org 234) | 9 |
-| `not_word_aligned` | every Latin word must line up, in order, with a Bengali word (consonant skeleton with the spelling variants below, TH 0.66; one word against two or three joined words only at 0.9; a Latin initial must match an initial; an all-capitals token matches the Bengali letter names written together) | 1,549 (person 186, place 876, event 50, org 435, name_word 2) | 398 |
-| `hygiene` | a comma, apostrophe, "&", dash, digit or any character outside the Bengali block (Bengali form: letters, marks, ZWJ/ZWNJ, space, dot, hyphen) or the Latin letters (Latin form: letters incl. ʻ ʼ ḥ, space, dot, apostrophe, hyphen); double or edge space, not NFC, double dot, danda, a dot written as zero, space before a dot | 214 (person 25, place 126, event 3, org 60) | 35 |
+| `not_word_aligned` | every Latin word must line up, in order, with a Bengali word (consonant skeleton with the spelling variants below, TH 0.66; one word against two or three joined words only at 0.9; a Latin initial must match an initial; an all-capitals token matches the Bengali letter names written together) | 1,549 (person 186, place 876, event 50, org 435, name_word 2) | 389 |
+| `hygiene` | a comma, apostrophe, "&", dash, digit or any character outside the Bengali block (Bengali form: letters, marks, ZWJ/ZWNJ, space, dot, hyphen) or the Latin letters (Latin form: letters incl. ʻ ʼ ḥ, space, dot, apostrophe, hyphen); double or edge space, not NFC, double dot, danda, a dot written as zero, space before a dot | 214 (person 25, place 126, event 3, org 60) | 33 |
 | `length_ratio` | Latin letters / Bengali characters (spaces left out) outside 0.6 to 2.6, glued capital initials (JRD, TATA) exempt | 133 (person 23, place 72, event 1, org 30, name_word 7) | 11 |
 | `person_of_text` | `person` Latin form with the word "of" (Louis XIV of France, Pittacus of Mytilene) | 9 (person 9) | 0 |
 | `regnal_number` | the numerals of the Bengali form (ordinal words প্রথম ... বিংশ) and of the Latin form (Roman or 1st/2nd) differ | 18 (person 10, place 4, event 4) | 0 |
 | `duplicate` | the same Bengali and Latin form as an earlier pair: the first pair is kept, the later one is dropped | 1 (person 1) | 1 |
-| `not_a_place` | `place` row that fails #1013's place gate: it needs a P31 class that is a place class (PLACE_RE, plus the added units) with no not-place word, and no class may be a structure (road, street, dam, museum, building, station, airport, tower, monument, palace, mausoleum, venue, stadium, arena, ...), power plant, brothel or madrasa; a class in no list (a lander, a trademark, a tram stop, a hotel, a bare shrine) is no place class; gate, city wall, fort, fortress, castle, minaret, tower, market cross, cathedral and all religious buildings (mosque, masjid, temple, mandir, church, chapel, basilica, shrine, tomb, mausoleum, dargah, gurdwara, synagogue, pagoda, monastery, matha, stupa, vihara) are structures, and so are the other structure classes of #972; a festival, a recurring event and an organisation are no places; with no P31 the English description must name a place | 833 (place 833) | 371 |
+| `not_a_place` | `place` row that fails #1013's place gate: it needs a P31 class that is a place class (PLACE_RE, plus the added units) with no not-place word, and no class may be a structure (road, street, dam, museum, building, station, airport, tower, monument, palace, mausoleum, venue, stadium, arena, ...), power plant, brothel or madrasa; a class in no list (a lander, a trademark, a tram stop, a hotel, a bare shrine) is no place class; gate, city wall, fort, fortress, castle, minaret, tower, market cross, cathedral and all religious buildings (mosque, masjid, temple, mandir, church, chapel, basilica, shrine, tomb, mausoleum, dargah, gurdwara, synagogue, pagoda, monastery, matha, stupa, vihara) are structures, and so are the other structure classes of #972; a festival, a recurring event and an organisation are no places; with no P31 the English description must name a place | 857 (place 857) | 377 |
 | `crime_event` | `event` or `place` row whose P31 classes name a crime (killing, murder, massacre, assassination, attack, bombing, hijacking, terrorist incident, mass shooting, rape, war crime, lynching, kidnapping, abduction, riot, any `-cide` word such as parricide or regicide except suicide, and any class holding the word crime) | 16 (event 16) | 0 |
-| `crime_person` | `person` row whose English Wikidata description says terrorist, jihadist, militant, insurgent, hijacker, gangster, mobster, mafia, pirate(s), terror suspect, suspected terrorist, serial killer, murderer, rapist, assassin, assassinated, murdered, war criminal, convicted, executed for / tried and executed, killed by or in a bomb or attack, a victim of a murder or other crime, or involved in an assassination | 15 (person 15) | 15 |
+| `crime_person` | `person` row whose English Wikidata description says terrorist, jihadist, militant, insurgent, hijacker, gangster, mobster, mafia, pirate(s), terror suspect, suspected terrorist, serial killer, murderer, rapist, assassin, assassinated, murdered, war criminal, convicted, executed for / tried and executed, killed by or in a bomb or attack, a victim of a murder or other crime, or involved in an assassination | 15 (person 15) | 8 |
+| `crime_person_wd` | `person` row whose Wikidata statements say homicide, murder or capital punishment as the manner of death (P1196, also a subclass), any conviction (P1399) or any killer (P157) | 29 (person 29) | 20 |
 | `crime_org` | `org` row whose English Wikidata description names a militant, terrorist, insurgent, jihadist, guerrilla or separatist organisation, group, movement, front, network, faction, force or outfit (up to three words in between), or an armed group or organisation; a description with anti-/counter- terrorism, victims of, police, army, armed forces, border guard, task force, liberation war, freedom fighters, resistance, war of independence or 1971 is never a crime organisation | 1 (org 1) | 1 |
+| `tsai_review_2dec` | fallback only: one of the 19 person ids and 6 place ids that TSAI named on 2 Dec, for a row that no rule caught (none) | 0 () | 0 |
 | `crime_words` | #1013's crime label words on every row: Bengali হত্যা, হত্যাকাণ্ড, গণহত্যা, ধর্ষণ, কাণ্ড, মামলা, অপহরণ, খুন, দাঙ্গা; Latin murder, killing, death of, rape, massacre, case, lynching, victim, kidnapping, assassination of, riot | 15 (event 14, org 1) | 1 |
 
-A pair can fail several checks, so the third column does not add up to 2,013; the drop log lists all the checks a pair fails,
-joined with `+`. The checks that need Wikidata data (`not_a_place`, `crime_event`, `crime_person`, `crime_org`) read the P31 (instance of)
+A pair can fail several checks, so the third column does not add up to 2,039; the drop log lists all the checks a pair fails,
+joined with `+`. The checks that need Wikidata data (`not_a_place`, `crime_event`, `crime_person`, `crime_person_wd`, `crime_org`) read the P31 (instance of)
 class labels and the English description of each of the 5,000 sampled entities, fetched once from QLever
 (`https://qlever.dev/api/wikidata`, which the old `qlever.cs.uni-freiburg.de` address redirects to), 200 ids per query,
 25 queries (`p31_query()` and `wikidata_screen()` in the script). The answers are cached in a new folder, `wikidata-cache-2026-11-30`
@@ -214,8 +216,8 @@ class labels and the English description of each of the 5,000 sampled entities, 
 
 **The place gate (ported from #1013, with additions).** #1013's `place_ok` passes a row only if a P31 class matches `PLACE_RE` and none matches `NOT_PLACE_RE`, and its `STRUCTURE_CLASSES` then drop
 roads, dams, museums, buildings, stations and the like. Here the gate is the same, with these changes. (1) `PLACE_RE` is #1013's text, and `PLACE_EXTRA_RE` adds what it lacks for Bengali data: union council, upazila, union of Bangladesh,
-thana, ward, mouza, mahalla/mahalle, para, district, division, county, commune, prefecture, province, municipality, capital, state, country, nation, republic, kingdom, empire,
-colony, personal union, ancient civilization (read as a historical state), uzlah, bantustan, haor, sea, plateau, oceanic trench, islet, strait, archipelago, peninsula and a few other geographic features; no structure is in this list (a gate, a kasbah, a dzong, a Sufi lodge, a market cross and a ruin are not places here). "country", "nation" and "quarter" are whole class words there ("country house" has no place class, nor do "headquarters", "religious denomination" or a micronation). Without them, #1013's test as it stands would fail all 114 union councils and 31 upazilas of the sample (89 and 29 of them are kept). (2) An item has several P31 classes, so the rule is: at least one
+ward, mouza, mahalla/mahalle, para, district, division, county, commune, prefecture, province, municipality, capital, state, country, nation, republic, kingdom, empire,
+colony, personal union, ancient civilization (read as a historical state), uzlah, bantustan, haor, sea, plateau, oceanic trench, islet, strait, archipelago, peninsula and a few other geographic features; no structure is in this list (a gate, a kasbah, a dzong, a Sufi lodge, a market cross and a ruin are not places here). "country", "nation" and "quarter" are whole class words there ("country house" has no place class, nor do "headquarters", "religious denomination" or a micronation). Thanas are not in the list: they reach building through P279* and are dropped (TSAI's review of 2 Dec, see below). Without these units, #1013's test as it stands would fail all 114 union councils and 31 upazilas of the sample (89 and 29 of them are kept). (2) An item has several P31 classes, so the rule is: at least one
 class is a place class and no class is a structure class; one structure class is enough to drop the item (an archaeological site that also has a museum class goes, as in #1013: Herculaneum). (3) A class that is in no list is no place class: a lander, a trademark, a tram stop, a hotel, a casino, a cinema, an opera house, a concert hall, a mall,
 a watermill, a military base, a flood barrier and a bare shrine (not in #1013's PLACE_RE) fail. Gate, city gate, city wall, fort, fortress, fortification, castle, minaret, tower, market cross and cathedral are structure classes, so they are dropped even though #1013's PLACE_RE has fort, minaret and tower words and its `city` pattern would let a city gate pass.
 Religious buildings are structures, by TSAI's review of 30 Nov on #969 (this overrides #1013, whose PLACE_RE keeps mosques, temples, churches and tombs): any class with the word mosque, masjid, temple (also temple complex), mandir, church, chapel, cathedral, basilica, shrine, tomb, mausoleum, dargah, gurdwara, synagogue, pagoda, monastery, matha, stupa or vihara drops the item, even with a place class beside it; a holy city, a sacred place and a pilgrimage site, which are no buildings, stay places. The structure classes of #972, the English R4, are covered too (see "Changes after TSAI's review"). Stadiums, cricket grounds, pitches, arenas and sports complexes are structures (the venue class of #1013), so they fail, whether or not another class would pass.
@@ -224,18 +226,18 @@ Religious buildings are structures, by TSAI's review of 30 Nov on #969 (this ove
 mountain, archaeological site, park, ...) and no structure or not-place word (a shrine, a fort and a castle fail). Six of the 20 items with no P31 pass: Betagi and Hatia ("Urban settlement in Bangladesh") and an archaeological site are kept; a cave, a waterfall and a forest beat (Q65317795) also pass the gate but are dropped by the alignment check. It drops a shopping mall, a college and a brothel complex. 
 
 **What the place gate drops.** `not_a_place`: a place item with no P31 and no place description (14), a structure class (366: stations, museums, buildings,
-airports, palaces, mausoleums, cathedrals, towers, monuments, venues, stadiums), a religious building (175: mosques, temples, churches, tombs, ...), educational institutions (100), languages (13), "geography of" (10),
+airports, palaces, mausoleums, cathedrals, towers, monuments, venues, stadiums), a religious building (175: mosques, temples, churches, tombs, ...), a structure reached through a subclass or a class QID, P31/P279* (structure via subclass, 70: thanas, a cantonment town and the like; 2 Dec), educational institutions (100), languages (13), "geography of" (10),
 rapid transit (11), restaurants, shopping centres, clubs, hotels, a brothel and similar (22), power plants (3),
-and everything else with no place class: international organisations, companies, publishers, landers, trademarks, theatres, military bases (119).
+and everything else with no place class: international organisations, companies, publishers, landers, trademarks, theatres, military bases (73).
 
-**Error rates of the place gate.** Read by the recheck and by me: among the 661 kept place pairs, about 1% are non-places (the Minoan civilization, which passes only on the class "ancient civilization", read as a historical state so that Urartu, also a "historical country", is not the only state kept; a culture is no place, so this is a known false keep). Among the dropped place pairs, about 1 to 3% are real places: a read of 100 `not_a_place` drops found the Parthenon (a "religious building ruin", caught by the building word), Herculaneum (a museum class, #1013's rule) and an esplanade (the class "esplanade"); the recheck also found a sea bank caught by #1013's "bank" word, a sea stack, a neighbourhood with a wrong P31 and two places with no Wikidata data. Sea, plateau, oceanic trench and islet (and strait, archipelago, peninsula, reef and atoll) are place classes: 10 items pass the gate on these classes alone (five seas, the Deccan Plateau, the Puerto Rico Trench, an island with an islet class and two straits, the Sunda Strait and the Strait of Tiquina), and none of the 10 is kept: all fail alignment.
-`crime_person` reads the description only: people merely accused of an ordinary crime, executed by a state for political reasons, or killed in
-other ways, and politicians, are kept; terror suspects and people tried and executed for a crime are dropped; the description words are #1013's (terrorist, gangster, convicted, assassin, rapist, serial killer, mafia, crime victim) with jihadist, militant, insurgent, assassinated,
-murdered, executed for, tried and executed, pirate(s), terror suspect, suspected terrorist and killed by or in a bomb or an attack added. `crime_org` reads the description of an `org` row and drops a militant, terrorist, insurgent, jihadist, guerrilla or separatist organisation, group, movement, front, network, faction, force or outfit, or an armed group or organisation, unless the description holds anti-/counter- terrorism, victims of, police, army, armed forces, border guard, task force, liberation war, freedom fighters, resistance, war of independence or 1971 (so a counter-terrorism force, a victims' support group and the liberation-war fighters stay); `paramilitary` is not a word of this check (the volunteer wing of a legal mass organisation would be dropped by it). `crime_words` is #1013's CRIME_DEVA and CRIME_LAT (Bengali words for killing, rape, case, kidnapping; the Latin words) ported and run on every row; it flags 14 events and one org. Eleven of the events are crime events that the class check already drops; the other three are not crime events (a suicide and two items whose P31 is "death", flagged by the words "death of") and other checks drop them too. The one org is a band whose name holds a crime word, the only pair that this check drops alone. Persons with no English description are not screened by the description-based crime screen: 37 of the kept person pairs have none (and 20 of the kept org pairs). `person_of_text` and `regnal_number` are separate checks so the drop log shows which. The
+**Error rates of the place gate.** Read by the recheck and by me: among the 655 kept place pairs, about 1% are non-places (the Minoan civilization, which passes only on the class "ancient civilization", read as a historical state so that Urartu, also a "historical country", is not the only state kept; a culture is no place, so this is a known false keep). Among the dropped place pairs, about 1 to 3% are real places: a read of 100 `not_a_place` drops found the Parthenon (a "religious building ruin", caught by the building word), Herculaneum (a museum class, #1013's rule) and an esplanade (the class "esplanade"); the recheck also found a sea bank caught by #1013's "bank" word, a sea stack, a neighbourhood with a wrong P31 and two places with no Wikidata data. Sea, plateau, oceanic trench and islet (and strait, archipelago, peninsula, reef and atoll) are place classes: 10 items pass the gate on these classes alone (five seas, the Deccan Plateau, the Puerto Rico Trench, an island with an islet class and two straits, the Sunda Strait and the Strait of Tiquina), and none of the 10 is kept: all fail alignment.
+`crime_person` reads the English description (the Wikidata statements are read by `crime_person_wd`, 2 Dec): terror suspects and people tried and executed for a crime are dropped, people merely accused of an ordinary crime, politicians and people
+killed in other ways are not dropped by the description alone. `crime_person_wd` then drops a person whose Wikidata manner of death is homicide, murder, capital punishment or a subclass of one of them (Q310247 is an extrajudicial killing, a subclass of homicide), who has a conviction (P1399) or who has a killer (P157); the description words are #1013's (terrorist, gangster, convicted, assassin, rapist, serial killer, mafia, crime victim) with jihadist, militant, insurgent, assassinated,
+murdered, executed for, tried and executed, pirate(s), terror suspect, suspected terrorist and killed by or in a bomb or an attack added. `crime_person_wd` reads the manner of death (P1196: homicide, murder, capital punishment or a subclass), the convictions (P1399) and the killers (P157). `crime_org` reads the description of an `org` row and drops a militant, terrorist, insurgent, jihadist, guerrilla or separatist organisation, group, movement, front, network, faction, force or outfit, or an armed group or organisation, unless the description holds anti-/counter- terrorism, victims of, police, army, armed forces, border guard, task force, liberation war, freedom fighters, resistance, war of independence or 1971 (so a counter-terrorism force, a victims' support group and the liberation-war fighters stay); `paramilitary` is not a word of this check (the volunteer wing of a legal mass organisation would be dropped by it). `crime_words` is #1013's CRIME_DEVA and CRIME_LAT (Bengali words for killing, rape, case, kidnapping; the Latin words) ported and run on every row; it flags 14 events and one org. Eleven of the events are crime events that the class check already drops; the other three are not crime events (a suicide and two items whose P31 is "death", flagged by the words "death of") and other checks drop them too. The one org is a band whose name holds a crime word, the only pair that this check drops alone. Persons with no English description are not screened by the description-based crime screen: 37 of the kept person pairs have none (and 20 of the kept org pairs). `person_of_text` and `regnal_number` are separate checks so the drop log shows which. The
 Latin "no space after a dot" rule of #1013 (M.A. Jalil, F.C.) is **not** applied: those are accepted Wikidata spellings, this
 file drops and never edits, and Rajiv's run on this file did not list it (32 pairs of the f60fdc9 file have it, and 8 of them are kept here and would be dropped by that rule alone).
 
-**Drop log** `ke2_names_bn_v1_dropped.csv`: columns `qid,type,reason`, 2,013 rows, one per dropped pair, sha256 `f470b1191800c320bbee043018fdadb3ba3778feb1ba548a378064764016180e`. The `qid` is the Wikidata id, or the Aksharantar
+**Drop log** `ke2_names_bn_v1_dropped.csv`: columns `qid,type,reason`, 2,039 rows, one per dropped pair, sha256 `407c9fbf3e877a75efc2389a78bef788d338c49b3e176387e3a89f5db5ceaa72`. The `qid` is the Wikidata id, or the Aksharantar
 `<split>:<unique_identifier>`. The log holds no name text at all, for any row (a test checks this), which is stricter than #1013's log (name text for non-crime rows). No
 crime or victim name, and no real Wikidata description or class list of a crime or victim item, is left in any file of this PR (the tests use made-up ones of the same shape).
 
@@ -249,9 +251,10 @@ crime or victim name, and no real Wikidata description or class list of a crime 
 | 4. person " of " | 9 | 9 | same |
 | 4. regnal | 5 | 18 | see below |
 | 5. duplicate pair | 2 | 1 | the later of his two pairs; the first is kept |
-| 6. place row is not a place | 162 | 833 | 366 by the road/dam/museum/building/station/stadium rule of #1013, 175 religious buildings (TSAI); 292 other |
+| 6. place row is not a place | 162 | 857 | 366 by the road/dam/museum/building/station/stadium rule of #1013, 175 religious buildings (TSAI, 30 Nov), 70 structures via P279* (TSAI, 2 Dec); 246 other |
 | 7. crime events | 15 | 16 | one more than his list |
-| 7. crime persons | 9 | 15 | his 9, and 6 more by the wider description words |
+| 7. crime persons (description) | 9 | 15 | his 9, and 6 more by the wider description words |
+| (crime persons by Wikidata statements, 2 Dec) | not counted | 29 | P1196, P1399 or P157 |
 | (crime organisations) | not counted | 1 | an org described as a militant, terrorist or armed group |
 | (translated word, the old `latin_is_spelling` = `false`) | not counted | 869 | dropped by decision, see above |
 | (#1013's crime label words) | not counted | 15 (event 14, org 1) | 11 of the events are crime events; the other 3 are not (a suicide and two items whose P31 is "death") and other checks drop them; the one org is a band whose name holds a crime word |
@@ -259,9 +262,9 @@ crime or victim name, and no real Wikidata description or class list of a crime 
 **Reading the table.** Every example Rajiv names is caught (the 7 alignment examples, Charles IV, Baden-Powell, Poros, the al-Idrisi name, Louis XIV of France, Faisal I of Iraq, Pittacus of Mytilene,
 David Howell, Mosharraf Hossain twice, the six place examples at his lines 4030, 4604, 4984, 5914, 6740, 7164, his three crime events at 4622, 4714, 4934 and all nine crime persons at 80, 716, 730, 1124,
 1228, 1262, 2900, 3808, 3926; the tests hold the non-crime ones, and the crime ones with made-up names, class lists and descriptions).
-**Alignment.** Ours is now lower than his (1,549 against 1,608), and 398 pairs are dropped by alignment alone (the count of drop-log rows whose only reason is `not_word_aligned`; the check itself also fires on 1,151 pairs that other checks drop too). The error rates were measured by the recheck by reading 100 pairs of each kind: false drops, real spelling pairs that the check drops, are about 7 to 9% of the alignment-only drops, and false keeps, wrong pairs that the check lets through, about 1 to 2% of the kept pairs. The false drops are of kinds, not of names: a Spanish j said h, a German z said ts, French silent letters, a Chinese name written in the Bengali way, a d/t swap. The false keeps are a Bengali surname against its anglicised form that scores at exactly the 0.667 boundary, and a translated word that happens to share a skeleton ("civilization"). **TH 0.66 is #1013's, kept for parity**; pairs that score exactly 0.667 include some wrong ones. I did not add a Spanish j-as-h or a German z-as-ts spelling variant (a d/t swap and a j/h swap that I tried let translations through in a 30-pair read, so I removed them), and I left TH alone; they are documented here as the known limits.
-**Place** (162 against 833): his count is the non-place classes; the
-#1013 structure rule (stations, museums, buildings, roads, dams, stadiums, ...) that TSAI asked for adds 366, and TSAI's rule for religious buildings 175 more, and the rest (292) is his kind of row
+**Alignment.** Ours is now lower than his (1,549 against 1,608), and 389 pairs are dropped by alignment alone (the count of drop-log rows whose only reason is `not_word_aligned`; the check itself also fires on 1,160 pairs that other checks drop too). The error rates were measured by the recheck by reading 100 pairs of each kind: false drops, real spelling pairs that the check drops, are about 7 to 9% of the alignment-only drops, and false keeps, wrong pairs that the check lets through, about 1 to 2% of the kept pairs. The false drops are of kinds, not of names: a Spanish j said h, a German z said ts, French silent letters, a Chinese name written in the Bengali way, a d/t swap. The false keeps are a Bengali surname against its anglicised form that scores at exactly the 0.667 boundary, and a translated word that happens to share a skeleton ("civilization"). **TH 0.66 is #1013's, kept for parity**; pairs that score exactly 0.667 include some wrong ones. I did not add a Spanish j-as-h or a German z-as-ts spelling variant (a d/t swap and a j/h swap that I tried let translations through in a 30-pair read, so I removed them), and I left TH alone; they are documented here as the known limits.
+**Place** (162 against 857): his count is the non-place classes; the
+#1013 structure rule (stations, museums, buildings, roads, dams, stadiums, ...) that TSAI asked for adds 366, TSAI's rule for religious buildings 175 more and the P31/P279* closure 70 more, and the rest (246) is his kind of row
 with every class family counted (universities as well as colleges and schools, publishers, international bodies) plus the classes that are in no list, which the positive gate now drops (landers, trademarks, hotels, theatres, military bases). **Regnal** (18 against 5): #1013's numeral rule applied to all types and to
 "1st Baron", "I" before a word and ordinals; none of the 18 is dropped by it alone (the other checks already drop each of them), so his 5 may be a subset. **Crime events** (16 against 15): the same classes, one more event. **Crime persons**: his 9, and 6 more that
 the wider words catch (a jihadist, a militant, an MP killed by a bomb, a sailor executed for piracy, "pirates", a terror suspect). **Crime organisations** (1): an Islamist militant organisation. **Length ratio** (+4): 7 of ours are Aksharantar word pairs; his alignment count has the same 7. **Where ours is lower: hygiene (214 against 224).** His five kinds match ours exactly for the comma in the Bengali, the comma in the Latin and the apostrophe, and are a little lower
@@ -290,12 +293,134 @@ religious buildings (14 mosques, 7 Hindu temples and Angkor Wat), plus a festiva
   museum, railway station, station, airport, religious building, mosque, abbey, monument, tower, castle, castle ruin,
   fortification, fortress, fort, city gate, wall, separation barrier, cordon, concentration camp, destroyed building or structure and
   ecclesiastical district, and excludes humans, ministries, titular sees and military bases. Its text also calls built structures (Q811979) no places, but its `NOT_PLACE` tuple does not hold that class (only its `NOT_ORG` does); the list here holds Q811979 as well. The structure list here now covers
-  all of them, by class label words and by the P31 class QIDs of the cache (`NOT_PLACE_QIDS`). The cache holds the direct P31 only,
-  where #972 follows P31/P279*, so a subclass whose label has none of the words above is not matched. In the cache no kept place
-  row is dropped by a QID alone: every row with a #972 structure QID was already dropped by the label words.
-- **Counts.** Kept pairs 6,012 → 5,987 (place 686 → 661); `not_a_place` 663 → 833; no other check changed.
-  The CSV had 12,024 rows at `0a82b665` and has 11,974 now; the drop log has 2,013 rows (1,988 before).
+  all of them, by class label words and by the P31 class QIDs of the cache (`NOT_PLACE_QIDS`). Until the 2 Dec reviews the cache held the direct P31 only, so a subclass whose label has none of the words above was
+  not matched. P31/P279* is now read for #972's structure classes too (`closure_*.json`, see "Changes after the 2 Dec reviews"), as #972 does, and the 30 Nov
+  figures below are those of that day: no kept place row was dropped by a QID alone then.
+- **Counts (at `1936a2d6`).** Kept pairs 6,012 → 5,987 (place 686 → 661); `not_a_place` 663 → 833; no other check changed.
+  The CSV had 12,024 rows at `0a82b665` and 11,974 at `1936a2d6`; the drop log had 1,988 rows and 2,013 at `1936a2d6`. The 2 Dec section gives the numbers of this file.
 - **Follow-up proposed by TSAI:** one shared Data B `ke2_validate.py` for all languages, with one place-class list and one crime screen, run in CI on every `ke2_names_*` file; the structure and crime lists here are written to be moved into it.
+
+## Changes after the 2 Dec reviews
+
+Two reviews of 2 Dec on #969 (head `1936a2d6`), both done here.
+
+**TSAI (2 Dec 08:24 UTC): crime screen and buildings.** A crime screen of the kept persons found 14 Wikidata ids on homicide, murder or
+capital punishment, 6 convicted (one of them also on the first list) and 2 killed by (both also on the first list), 19 ids in all, and 6
+kept places had the class building; he asked to remove them all. What the rules were missing:
+
+- **Persons.** The description screen only reads the English description. The Wikidata statements say more: the manner of death (P1196)
+  is homicide, murder or capital punishment (or a subclass of one of them), a conviction (P1399) or a killer (P157). New check
+  `crime_person_wd`: a person with any of these three is dropped. P509 (cause of death) is not used. P1399 and P157 count whatever
+  their value (a conviction for a political offence too).
+- **Places.** The class `building` is not the direct P31 of these rows (it is `thana of Bangladesh` for five and `cantonment town`
+  for the sixth); it is reached through P279*. The place gate now also reads the structure classes of #972 (building, monument, castle,
+  military base, ...) through P31/P279* (`closure_*.json`), not only the direct P31. Built structure (Q811979) is left out of the
+  closure query, because its subclass tree holds parks and gardens (a first run with it dropped five more rows, parks, gardens, a tea garden and a
+  pilgrimage site, which were put back); a direct P31 of Q811979 still counts.
+- **Jericho and the monument branch.** The closure reaches monument through tell, mound and monument, which dropped a real inhabited city (city and tell classes) in a first run. An item with a settlement class as a direct P31 (city, town, village, municipality, human settlement, big city, metropolis) now ignores the monument the closure reaches; it is not exempt from building or military base, so thanas and cantonment towns, which TSAI listed as buildings, are still dropped. The exemption changes 0 other rows.
+- **Result.** **All 25 of the ids named (19 persons and 6 places) are caught by the rules on their own.** The explicit list
+  (`TSAI_REVIEW_2DEC_PERSONS`, `TSAI_REVIEW_2DEC_PLACES`, reason `tsai_review_2dec`) is a fallback for a row that no rule caught; it
+  caught 0 rows. The rules catch 1 further kept row: Q310247 (person, `crime_person_wd`: manner of death P1196 a subclass of homicide). No name of any dropped crime row is in any file.
+
+**Shankar (2 Dec 08:28 UTC): the ZWJ and ZWNJ.** The query services (`query.wikidata.org` and QLever) drop U+200C and U+200D from labels, and
+the build read its Bengali labels from them; the items' own labels keep the joiners. New build step: after the checks, the labels of the
+kept Wikidata items are read with `wbgetentities` (`props=labels`, `languages=bn|en`, 50 ids per call; `labels_*.json`), and the row's
+label is replaced by that label **only where the two differ solely by U+200C or U+200D** (both NFC and single-spaced first; NFKC is never
+used). Result: of 2970 kept Wikidata Bengali labels, **14 are restored** (CSV lines 110, 200, 314, 1038, 1692, 1794, 2900, 2976, 3678, 3704, 3720, 4904, 4906, 5438), 2956 are equal and
+0 differ in another way. English labels: 2969 equal, 0 with a joiner, 1 that differs by another invisible character
+(a left-to-right mark in the English label of one organisation; reported, not changed). `count_bn_sample` is recounted for the restored
+labels, and every restored pair is checked again (alignment, hygiene, ratio, ...): 0 failed, so no pair was dropped by it. The README sentence
+that lines 1066 and 3760 are "written as the sources spell them, without a ZWJ" was wrong; the section above now says what is there.
+
+**Counts.** Kept pairs 5,987 → 5,961 (person 1,790 → 1,770, place 661 → 655; org, event and name_word unchanged);
+`not_a_place` 833 → 857; `crime_person_wd` 0 → 29; no other check changed. The CSV has 11,922 rows (11,974 at `1936a2d6`) and the drop log 2,039 rows (2,013 before).
+
+The new answers are cached in `wikidata-cache-2026-12-02` (in Sourav's data folder, with the other caches): 20 query answers
+(`person_*.json`, `closure_*.json`, from QLever, 200 ids per query) and 60 label answers (`labels_*.json`, from `https://www.wikidata.org/w/api.php`
+`action=wbgetentities`, 50 ids each); with the three cache folders the build is byte exact. sha256 of each:
+
+| File | sha256 |
+|---|---|
+| `person_b1e32d563e16.json` | `c0b121a268b2759461b1e7beacc5c00a9471586f31c25ec436aae91db79fe1d9` |
+| `person_eb02a4d19c2b.json` | `112013f7783c42ab0282ae0509c768e15fbc7f8b009c520f7282a345525a60bc` |
+| `person_056c8b9eae7d.json` | `dfd1f4814142ba425416c5bd59beb7102dc85fb8bdf86d74fed4df4e1ff30be0` |
+| `person_4d9bd9ac5dfa.json` | `d9506b7800047dedd8ba22292b0ef8f48e2a22a8ca9c2503cdfb4c8a5c2c5026` |
+| `person_0234669504d2.json` | `a177d247f68f2bef943b5fbca04dadc5985a1a6a4e4a2801f9b941c602fcb50e` |
+| `person_b4ace2164502.json` | `349e2b1db2ab16d3548a7079cd674b1c8e77d457c52bdb9eba8ddcceb2078769` |
+| `person_e8f0744aee90.json` | `e0afd9fd5ed05387203df699b6cd685864d2f6b1093c224e3e421a136f379002` |
+| `person_78b9537f251e.json` | `41c6341803b888f9907f7a5654038c1065baa5218ecda0a14292d23139dc1edf` |
+| `person_86d00b6b292d.json` | `ced70083c0b54c6ab0ce23ec246891e225d3b98eeace044a7436710f9aa0648e` |
+| `person_38090c114d0c.json` | `ff8b6d04d7b8b8dd06b823ab5e1566c5f5f83370d607ac0760212c83a7a1a737` |
+| `closure_9f049e440b2c.json` | `6cbafca7219ff2579ceedf307bc69ce9794df25fb9e39d4a7636e1b84c32e16b` |
+| `closure_6825c2ff5115.json` | `9efd0fcb38bc8ad3a0c4a02cd12b84f4fb6c1f0de5d918918ba17b76b8e2eac5` |
+| `closure_91eb09237b67.json` | `244df84d6985a0a9b1bb27bb5041a8afbcb7a3a8f692a142c329e1e7c12a9f5e` |
+| `closure_1f5b8171730a.json` | `2d4d819e5f2511aabb2412627c8b0c3f4e4049d1474a13ed7ff3c9994b3bd419` |
+| `closure_fc408ceaadf9.json` | `f7d244b525db70dcc56db1964821d9c69e67f5db9f9e4f9144e2ddd17d8ade88` |
+| `closure_5a29836a1b3b.json` | `44cabf272312bcc7f28b022a6ebe8f831865510e9a54dd6f87df47b8784d9181` |
+| `closure_29a506aef6ac.json` | `a5a4c4de59dacbd3f9c04b4ece393038fb1d5c30ead28f65244594b158a5de02` |
+| `closure_4157069a3616.json` | `810e5e834f38ebebef7fe52a7befd3e9a588d67f174c40625d7cdfad0aa98e90` |
+| `closure_65513d338469.json` | `3e045ae164f4c79bde655e172e738a9271fa22b84377955c47868397306ebc00` |
+| `closure_6919b1283e5f.json` | `96c1dac28a4b23a2be4daf05454aa7ffb74a58c222cba54bf78ef6adb20a233b` |
+| `labels_774b991f7f86.json` | `87aa43c7612efe3282fbbe5ce0f9182229261e1037ac30283712598d00df2930` |
+| `labels_86dec989cebc.json` | `71b992884b0481648e2f1425c50c4f131463f6c4addc358387043b8cf148bc91` |
+| `labels_6bc5a1a0e342.json` | `2679f33d84c6ba4068ae4c65b1d21ece9759b8090b10beae2804800ac84d092a` |
+| `labels_e029b3eb042c.json` | `ed56fa896a4782bcc88450e55561879743b1c2515d4368aa5f59c70e7386eba0` |
+| `labels_40175fe56fe9.json` | `f58e08a3781e4c07f731d9efdf48f6f29b0158e1657345f776cc7988b25c43de` |
+| `labels_7c6925381a53.json` | `84bc9ec89745102af004dcea001703982358a23bd48f5d373df01492320b6ca0` |
+| `labels_155e3a011291.json` | `b2474b55844ee53c1fef38fbe56d22b7764c59fed5229f9bbcab5f0dd8b687ee` |
+| `labels_887ea7a3a4d5.json` | `9a061a72aa05b299b0d4e3348766469be19b10c21c847c99ce63259a25de9eba` |
+| `labels_e9c4fdf89add.json` | `60789aa988c14311aa12aca1623d1eed6332dfdb6e8429757de091a98dd13c16` |
+| `labels_145d3903c1ab.json` | `814dde8134cfcb48dc18257d18d3d2ea2d6dcde67352de7c5215641eda443450` |
+| `labels_a48d48389266.json` | `f5a24c4df1f6a1b5fc8b26f8f2a6ab9eab5a7eb13e357cd3f3d429c2002df07a` |
+| `labels_393fbba65f50.json` | `d0a3c913444f9befdbce74ab854712d1fa2f1b469e1c0c04d3c1cc5ef41c11e2` |
+| `labels_c69dc58fcb49.json` | `95c6f5616eb8898d73c01d853741e8d4b91a4d5994a696f1004fc63f9393be6b` |
+| `labels_e4339031a8d2.json` | `801c6aac04c26941839422953529b1ed5f35eec57bc8d8aa70577d9cee5c69b9` |
+| `labels_37569f7cbf28.json` | `387a12179b4096a0a740c942af7c82a9e620c25abe4dba04cbb3759cf889ea3b` |
+| `labels_d8d1c6ca64f7.json` | `d31ee3ad9122c06ff99b5c42bea7eda626b700b7c9493fc322f7b98d68959059` |
+| `labels_3805f48a0c5c.json` | `79fceb88d2ea90388a6e3c44cc23c362d5cb6077ce632e99e215c1b66e0edb6c` |
+| `labels_404ad7807e60.json` | `f4633d73146e784f299484d2a772f8e8129e7ee71eacdaca211278ba52dffe8f` |
+| `labels_9fd88b45f527.json` | `4df884d250542f13b0c4b2d8c5cd10ab18eb719629d3e8467983a94e8bf7d2b9` |
+| `labels_65c31b27fcc9.json` | `4d8eb35e19043f830fea489dc4115dda779c24217f57a9f5e989b88a516cf452` |
+| `labels_e2e1e01f3d94.json` | `d9f88b79317ef06bffa74cfab91f3cf278467f3d1bed6875956e90fa3f77d211` |
+| `labels_658226055fb7.json` | `89fea0fb5e1dbc793e121415aeeae1ca11ee185746538fc0cb0ab78815cfcac0` |
+| `labels_d60c5fee7999.json` | `07eba27a7da1e7f28f3aa9079e4bcc6e7223204f068782d7d46dcc3337b7985b` |
+| `labels_0e27dacc8ed0.json` | `00df256fff7249f2073b2f1d264bdde5342f11f0d73b5db7eed56b039a7f414e` |
+| `labels_3c14a242be19.json` | `7404ed8e5d25b648bf25d23a0fc2e626e430b7e226fa87a3568a060973f37c6b` |
+| `labels_47cae16140b1.json` | `acc8a0dc79a99a37c7774da9623dca612f57943e3b498a535ecdc348a8800fbe` |
+| `labels_aa5e9af64c12.json` | `5db261ec20e97323dbea1601452dca7561a723f568a287133b2e9ff37ba8234b` |
+| `labels_ca7c1e37e4e5.json` | `e610bbbf8f2d11d7c9a88c8f80c9751ea89b45678097df3070f6aaba45e55889` |
+| `labels_d4ea11f85140.json` | `b20150461e6b3c4487413df172514ef2afd195f8391ef2d970d863db3bd44e34` |
+| `labels_9baeb493e10a.json` | `b77cccdcb312bf0414f6be8f3ce20d724807751c6ff1861ef70f776e558e71b9` |
+| `labels_a958882e6ea2.json` | `7c21a850c3b7901ebf0aeba4f63291c7bf04e5ca7a20d40ed22c77584796cf81` |
+| `labels_d3ae1f120ad6.json` | `0556f4c936f90f9fbdb6b31ff28dc6ad29238750e45c386ae64e74bf553ccb28` |
+| `labels_1aaf5dfc22b3.json` | `dc70a82903b2cda9899a4f59b8bc1b1216401a51ca89b53ed86ae974daa6508c` |
+| `labels_8d87aa25bdbb.json` | `b869e6037a9b9253622046a0a52ca9ac1b7cc028033b3131888035d225ff3811` |
+| `labels_6ef151cd6261.json` | `9803908047cb11be7423784dd70f3c68bfd956aee5c2f8e957ba49c6bf06f94e` |
+| `labels_1c7da5f0f612.json` | `a0570837d8e9627574ccb99acb242763f10e99e414aba72d59eba038c44f94a3` |
+| `labels_a15f3d07acb9.json` | `b3a3f80d3034e5b9b596d1f45334723936d3828debc6c9278fa5421eba57ed8a` |
+| `labels_ff5d8fdd89ed.json` | `cf6b7d900ce1d7ff5eadea42d52d4cf9749cb210529de091274ea4abc75e0e65` |
+| `labels_cf52391ef71a.json` | `d504e5dbd82df5be531b091302fc67d3c337b8c74d79fccc63e9f73e25a5e0e4` |
+| `labels_14eaf25195a0.json` | `14995cbb09ff0f3520f3120074d5725b39d86931d034508af21b95c033b60a82` |
+| `labels_79bd6e54f090.json` | `fe5540ed952cb3a1edcba07aa594b55424d66664d9cf2a6ef275bee73ccdbcfe` |
+| `labels_b1111b3fb3d2.json` | `736764c1e27e41294e82d95660ca18b7b6db5e3ce5cd517a3423ba8fc36b8d2d` |
+| `labels_c96a3bde561a.json` | `10c5a11dd5cee2f5a8c630af55874a24780e3631fef4e8c75f286d3b2e62a389` |
+| `labels_dcd687f55d5f.json` | `15c59480b2eb8f50bc346c633697c53b6ee12326698d912f32994c2cee3cfddf` |
+| `labels_1516b0998aa7.json` | `4d1b75f4676045a4ce6f42ed37314ba2482e013e1c8fb5fbf1b269cf7a2aa9c5` |
+| `labels_62eb3e76bc74.json` | `26c6e3819ae83a8b63ea86f256736ff664a39c403f6980057376d23be5384843` |
+| `labels_2290c53d0b53.json` | `804ad08637211d21eac8821bc0a572af06edf73b8bb00e0c8f7dfe9e71954768` |
+| `labels_22c79ad7e1e7.json` | `eae811966a74d664be69e66493685f282ad896f0574ac9d33040be3a0f1d20ae` |
+| `labels_3b106d9b3fd8.json` | `4b4a797113d87b6cb75c950702d47368b7eae49ffed0744e501ba2ee95905ae1` |
+| `labels_c28bebaa724d.json` | `a3ef6e5e86d2f15eaba5db5c73b1ebc2ad6e9169aeb53e9a09b4d509a4728fcb` |
+| `labels_3cd0a0585278.json` | `f2f3e6a213db1da03f9d255489a969ee620ea1f201d84497def5602d9f3d388b` |
+| `labels_626a9769ea72.json` | `cfc976da704860f6087325410eb64431e0807b68203faa5925e20819d110e82b` |
+| `labels_caa80bd01fa4.json` | `cff8d0d3ee5496bbdb3b02fa86da747a0631d7b28785b2d3a2252ab5114d28be` |
+| `labels_d0b174c87b1a.json` | `11a66bb085ffb3a95b14e42410cad63977037fa9fb26548905229866208d1f5c` |
+| `labels_13c95874a1fb.json` | `a554faaf2b2ce2c3d450866b25963a07658b6ca91d8a44b9f370cb561ef5f798` |
+| `labels_373387253320.json` | `994394dad9428033aff934cb8b5d67c47fa869063b1900e4f40a7c13b1b4eb69` |
+| `labels_b1c1f9ceecd2.json` | `4637bdad18f943e2e8f2ca33bdb95812431efc17d0a3b63921306c7d9170b301` |
+| `labels_3812e7eb3fa9.json` | `887da34fd2129c0b1cd6ecd1e0aadf857cb34e4b625936a132b9b1202d822f33` |
+| `labels_53e8f11b1e6c.json` | `dd3141cf6a7233ea422d9892c4f3a5eb809d622ebd6bb49a8dd126c57d77e513` |
+| `labels_93c1327744a3.json` | `a9d1777550d554187525df9219aa7f2afd142d962f2554ec74ee14b940486970` |
 
 ## Events typed `place`
 
@@ -313,7 +438,7 @@ that the query also returns (a university) stays `org`.
 The query is `event_query()` in the script; it runs on QLever's copy of Wikidata (`https://qlever.dev/api/wikidata`),
 is cached like the other 25 answers (`event_Q1190554.json`, sha256 in `ke2_names_bn_v1.json`) and returned 1,329
 items, 53 of them among the sampled place entities. Counts after the retag, before the checks: place 1,947, event 53, org 1,000, person
-2,000; after the checks: place 661, event 3, org 542, person 1,790. The three attacks (lines 5533, 7135, 7423 of the f60fdc9 file) are dropped as translated words and crime events. The occurrence query
+2,000; after the checks: place 655, event 3, org 542, person 1,770. The three attacks (lines 5533, 7135, 7423 of the f60fdc9 file) are dropped as translated words and crime events. The occurrence query
 answers as QLever's copy stood on 29 Nov; the other 25 answers are WDQS answers of 28 Nov.
 
 ## Personal data
@@ -325,8 +450,7 @@ not people.
 
 ## Spellings KE2 may meet
 
-Three word-initial র্য forms (lines 3760 র্যালি, 10718 র্যুবের্গ and 1066, the third word of a person's name, of this CSV) are written as the sources spell them,
-without a ZWJ (the common typing is র‍্য with a ZWJ); no row of the file has a ZWJ or ZWNJ. They are kept as they are (NFC, never NFKC; ZWJ and ZWNJ are allowed by the hygiene check).
+Three word-initial র্য forms (lines 1038 and 3720, two Wikidata labels, and line 10666, the Aksharantar word র্যুবের্গ). The two Wikidata labels carry the joiner that Wikidata's own label has: a ZWNJ in র্যালি and a ZWJ in র্যান্ডলফ (the third word of a person's name). They were written without it in the earlier pushes, and the old text here said that the sources spell them that way; that was wrong (see "Changes after the 2 Dec reviews"). The Aksharantar word has no joiner in its source and is kept as it is. Altogether 14 Bengali labels carry a U+200C or U+200D (lines 110, 200, 314, 1038, 1692, 1794, 2900, 2976, 3678, 3704, 3720, 4904, 4906, 5438). NFC only, never NFKC; ZWJ and ZWNJ are kept, and the hygiene check allows both.
 
 ## Read before use
 
@@ -344,7 +468,7 @@ without a ZWJ (the common typing is র‍্য with a ZWJ); no row of the file
   Aksharantar, and the rest are two entities with the same Bengali label or a word pair that is also an entity's label (pairs with the same
   Bengali and Latin forms: the first is kept, the later one is dropped as `duplicate`).
 - **Wikidata changes daily.** The query answers used here are kept outside the repo (in Sourav's data folder): the 26 sampling answers of 28 Nov
-  (25 from Wikidata, 1 from QLever, about 60 MB, sha256 of each in `ke2_names_bn_v1.json`) and the 25 P31/description answers of 30 Nov (about 1.8 MB, listed above). With those answers
+  (25 from Wikidata, 1 from QLever, about 60 MB, sha256 of each in `ke2_names_bn_v1.json`) the 25 P31/description answers of 30 Nov and the 80 answers of 2 Dec (P1196/P1399/P157, structure closure, wbgetentities labels) (about 1.8 MB, listed above). With those answers
   the script rebuilds this file byte for byte; a fresh query gives a newer snapshot with different rows. The CSV is the deliverable.
 - `count_bn_sample` word rule: the split regex of `word_cost.py` in #923 (whitespace, Unicode punctuation and
   symbols; ZWJ/ZWNJ kept), after NFC. Whole words only: কলকাতার does not count as কলকাতা. A multi-word name also
@@ -358,11 +482,11 @@ cd teams/02-data-b/mix
 hf download ai4bharat/Aksharantar ben.zip --repo-type dataset \
     --revision e418c1fc928d9f5393af33268472cf20c1891be8 --local-dir dl_aksharantar
 python ke2_names_bn.py --cache <wikidata-cache-2026-11-28> --screen-cache <wikidata-cache-2026-11-30> \
-    --aksharantar-zip dl_aksharantar/ben.zip \
+    --review-cache <wikidata-cache-2026-12-02> --aksharantar-zip dl_aksharantar/ben.zip \
     --bn-parts <raw>/train/ind-bn-fw2/part-00000.parquet <raw>/train/ind-bn-sangraha-v/part-00000.parquet \
     --out ke2_names_bn_v1.csv --dropped ke2_names_bn_v1_dropped.csv --summary ke2_names_bn_v1.json
-python ke2_names_bn_checks.py ke2_names_bn_v1.csv <wikidata-cache-2026-11-30>   # the ported validator on the CSV: 0 in every check, exit 0
-python -m unittest test_ke2_names_bn        # 89 tests; made-up data and the committed files, no network
+python ke2_names_bn_checks.py ke2_names_bn_v1.csv <wikidata-cache-2026-11-30> <wikidata-cache-2026-12-02>   # the ported validator on the CSV: 0 in every check, exit 0
+python -m unittest test_ke2_names_bn        # 109 tests; made-up data and the committed files, no network
 # F2: one doc per row (doc_id <row>:<id>:<script>, text = name), and the whole CSV as one doc, then Team 1's runner
 mkdir -p f2_in
 python -I -c "import csv,pyarrow as pa,pyarrow.parquet as pq; r=list(csv.DictReader(open('ke2_names_bn_v1.csv',encoding='utf-8'))); \
@@ -387,7 +511,7 @@ collapsed in one English label, and Ḥabīb al-Raḥmān al-Aʻẓamī kept und
 
 **Article check (29 Nov).** All 5,000 Wikidata entity ids in the file were looked up in QLever's copy of Wikidata
 (live, `https://qlever.dev/api/wikidata`, one query with the 5,000 ids in `VALUES`): **5,000 of 5,000 have a
-bn.wikipedia.org sitelink, 0 missing** (run on the CSV of 29 Nov; the 2,996 ids kept in this version are a subset of those 5,000, and the 5,000 sampled ids are the same).
+bn.wikipedia.org sitelink, 0 missing** (run on the CSV of 29 Nov; the 2,970 ids kept in this version are a subset of those 5,000, and the 5,000 sampled ids are the same).
 The Aksharantar pairs (words, not entities) are outside this rule. The query (the ids come from the `id` column of the
 CSV of 29 Nov, the rows that start with `Q`):
 
@@ -419,21 +543,21 @@ PY
 `ke2_names_bn_v1.json`).**
 
 ```json
-{"rows": 11974, "bytes": 1082494, "sha256": "eea17297a48e3e24068a85ba71f83a133fb9aac3a75fc4f9e4c0d7b5a725990c", "pool_entities": {"person": 61524, "org": 7502, "place": 29274}, "wikidata_dropped_by_filters": {"bengali label": 4266, "english label": 171}, "pool_in_bd": {"person": 21960, "org": 2445, "place": 16509}, "picked_entities": {"person": 2000, "place": 2000, "org": 1000}, "picked_in_bd": {"person": 1000, "place": 1000, "org": 500}, "aksharantar_pairs": {"pool": 18596, "picked": 3000}, "bengali_forms_seen_in_sample": 1608, "bengali_forms_unseen_in_sample": 4379, "pairs_before_checks": {"event": 53, "name_word": 3000, "org": 1000, "person": 2000, "place": 1947}, "pairs_kept": {"event": 3, "name_word": 2991, "org": 542, "person": 1790, "place": 661}, "pairs_dropped": {"event": 50, "name_word": 9, "org": 458, "person": 210, "place": 1286}, "failed_checks_pairs_by_type": {"translated_word": {"event": 47, "org": 234, "place": 588}, "not_word_aligned": {"event": 50, "name_word": 2, "org": 435, "person": 186, "place": 876}, "hygiene": {"event": 3, "org": 60, "person": 25, "place": 126}, "length_ratio": {"event": 1, "name_word": 7, "org": 30, "person": 23, "place": 72}, "person_of_text": {"person": 9}, "regnal_number": {"event": 4, "person": 10, "place": 4}, "duplicate": {"person": 1}, "not_a_place": {"place": 833}, "crime_event": {"event": 16}, "crime_person": {"person": 15}, "crime_org": {"org": 1}, "crime_words": {"event": 14, "org": 1}}, "not_a_place_by_kind_pairs": {"education": 100, "geography_of": 10, "language": 13, "no_p31": 14, "organisation_or_other": 119, "power_plant": 3, "rapid_transit": 11, "religious_building": 175, "restaurant_shopping_brothel": 22, "structure": 366}, "hygiene_kinds_pairs": {"apostrophe": 22, "comma": 141, "latin ampersand": 19, "latin comma": 74, "latin dash": 7, "latin non-Latin character": 108, "non-Bengali character": 168}, "latin_is_spelling_false_pairs_before_checks": {"event": 47, "org": 234, "place": 588}, "dropped_log": {"file": "ke2_names_bn_v1_dropped.csv", "rows": 2013, "sha256": "f470b1191800c320bbee043018fdadb3ba3778feb1ba548a378064764016180e"}, "seed": 20261129}
+{"rows": 11922, "bytes": 1078068, "sha256": "a63d6d3f9ae74cce04e0675c6529fa8adfb91b3ee76c6b1a3eaa599bb8859bab", "pool_entities": {"person": 61524, "org": 7502, "place": 29274}, "wikidata_dropped_by_filters": {"bengali label": 4266, "english label": 171}, "pool_in_bd": {"person": 21960, "org": 2445, "place": 16509}, "picked_entities": {"person": 2000, "place": 2000, "org": 1000}, "picked_in_bd": {"person": 1000, "place": 1000, "org": 500}, "aksharantar_pairs": {"pool": 18596, "picked": 3000}, "bengali_forms_seen_in_sample": 1599, "bengali_forms_unseen_in_sample": 4362, "pairs_before_checks": {"event": 53, "name_word": 3000, "org": 1000, "person": 2000, "place": 1947}, "pairs_kept": {"event": 3, "name_word": 2991, "org": 542, "person": 1770, "place": 655}, "pairs_dropped": {"event": 50, "name_word": 9, "org": 458, "person": 230, "place": 1292}, "failed_checks_pairs_by_type": {"translated_word": {"event": 47, "org": 234, "place": 588}, "not_word_aligned": {"event": 50, "name_word": 2, "org": 435, "person": 186, "place": 876}, "hygiene": {"event": 3, "org": 60, "person": 25, "place": 126}, "length_ratio": {"event": 1, "name_word": 7, "org": 30, "person": 23, "place": 72}, "person_of_text": {"person": 9}, "regnal_number": {"event": 4, "person": 10, "place": 4}, "duplicate": {"person": 1}, "not_a_place": {"place": 857}, "crime_event": {"event": 16}, "crime_person": {"person": 15}, "crime_person_wd": {"person": 29}, "crime_org": {"org": 1}, "crime_words": {"event": 14, "org": 1}, "tsai_review_2dec": {}}, "not_a_place_by_kind_pairs": {"education": 100, "geography_of": 10, "language": 13, "no_p31": 14, "organisation_or_other": 73, "power_plant": 3, "rapid_transit": 11, "religious_building": 175, "restaurant_shopping_brothel": 22, "structure": 366, "structure_via_subclass": 70}, "hygiene_kinds_pairs": {"apostrophe": 22, "comma": 141, "latin ampersand": 19, "latin comma": 74, "latin dash": 7, "latin non-Latin character": 108, "non-Bengali character": 168}, "latin_is_spelling_false_pairs_before_checks": {"event": 47, "org": 234, "place": 588}, "tsai_review_2dec": {"caught_by_rules": ["Q11903", "Q14356", "Q19878", "Q53620", "Q57675", "Q299574", "Q315214", "Q343327", "Q587593", "Q958334", "Q1112971", "Q1322445", "Q4666114", "Q4840673", "Q5232144", "Q6917688", "Q6943009", "Q7631759", "Q18126443", "Q18988084", "Q20824334", "Q31725950", "Q60771890", "Q66602007", "Q86913668"], "only_by_fallback_list": []}, "joiner_labels": {"bn": {"joiner": 14, "missing": 0, "other": 0, "same": 2956}, "en": {"joiner": 0, "missing": 0, "other": 1, "same": 2969}, "missing_ids": [], "changed_ids": ["Q16394", "Q34713", "Q41087", "Q103844", "Q171764", "Q173180", "Q203460", "Q319196", "Q5243751", "Q7564527", "Q13059204", "Q16078948", "Q70164032", "Q85852314"], "changed_rows": [["Q16394", "bn"], ["Q34713", "bn"], ["Q41087", "bn"], ["Q103844", "bn"], ["Q171764", "bn"], ["Q173180", "bn"], ["Q203460", "bn"], ["Q319196", "bn"], ["Q5243751", "bn"], ["Q7564527", "bn"], ["Q13059204", "bn"], ["Q16078948", "bn"], ["Q70164032", "bn"], ["Q85852314", "bn"]], "other_difference_ids": [["Q18559626", "en"]], "failed_after_restore": {}}, "dropped_log": {"file": "ke2_names_bn_v1_dropped.csv", "rows": 2039, "sha256": "407c9fbf3e877a75efc2389a78bef788d338c49b3e176387e3a89f5db5ceaa72"}, "seed": 20261129}
 ```
 
-**Kept rows against the f60fdc9 file (30 Nov).** Every one of the 11,974 rows of this file is byte-identical to the same row of the f60fdc9 file (checked line by line), in the same order: nothing was edited, rows were only removed.
+**Kept rows against the f60fdc9 file (2 Dec).** Every one of the 11,922 rows of this file is byte-identical to the same row of the f60fdc9 file (checked line by line), in the same order, except the 14 Bengali labels that are restored from Wikidata's own labels (name) and 1 recounted `count_bn_sample` value (Q41087: 138 to 0, because the corpus writes that word without the ZWNJ, so the form with it does not occur). Nothing else was edited; rows were only removed.
 
 **Events and the licence column (first push):** the name columns are byte-identical to the first push of the CSV (all 16,000
 `name` values and every column except `type`, `licence` and the new `latin_is_spelling`; changed cells: `type` 106 (the 53
 events, two rows each), `licence` 6,000, checked by a column-by-column comparison with the first push at `a354d276`).
 
-**F2 (30 Nov, rerun on this CSV).** Team 1's `spec_v1/run_f2.py` (sha256 `1651b372…`, unchanged) with G9's fingerprint set v2 (set_sha256
-`2826a3b8…`), run on this CSV (sha256 `eea17297…`) two ways: one document per row (11,974 docs, text = the name) and the whole
-file as one document, with the commands above (inputs `f2_in/rows.parquet` sha256 `36f36ac4…`, `f2_in/whole_file.parquet` sha256 `bda2b582…`). **0 flagged in both, 0 errors**
+**F2 (2 Dec, rerun on this CSV).** Team 1's `spec_v1/run_f2.py` (sha256 `1651b372…`, unchanged) with G9's fingerprint set v2 (set_sha256
+`2826a3b8…`), run on this CSV (sha256 `a63d6d3f…`) two ways: one document per row (11,922 docs, text = the name) and the whole
+file as one document, with the commands above (inputs `f2_in/rows.parquet` sha256 `5820893c…`, `f2_in/whole_file.parquet` sha256 `7fbbeff3…`). **0 flagged in both, 0 errors**
 (`ke2_names_bn_v1_f2.json`; the run took about 3 s, so the 15-minute limit was not near). A positive control (a document holding the lab canary, next to a plain one) was dropped
 as expected again, so the check was live. F2 matches runs of 13 words, and no name here has 13 words (the longest has 9), so the per-row run can only find a canary string; the whole-file run covers
-runs across rows. Earlier runs, for the record: on the first push (`a354d276`, 16,000 rows, sha256 `1f062843…`) on 29 Nov, 0 flagged; not rerun on the f60fdc9 file (`cbd0cb76…`). The names in this file are a subset of the names in
+runs across rows. Earlier runs, for the record: on the first push (`a354d276`, 16,000 rows, sha256 `1f062843…`) on 29 Nov, 0 flagged; not rerun on the f60fdc9 file (`cbd0cb76…`); on 30 Nov at `1936a2d6` (sha256 `eea17297…`), 0 flagged (kept under `earlier_runs` in the json). The names in this file are a subset of the names in
 those 16,000 rows; the rerun above is what stands for this CSV.
 
 ## Not covered here

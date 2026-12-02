@@ -33,7 +33,7 @@ from functools import lru_cache
 
 # ---------- names of the checks, in the order in which a pair's reasons are listed ----------
 CHECKS = ["translated_word", "not_word_aligned", "hygiene", "length_ratio", "person_of_text", "regnal_number",
-          "duplicate", "not_a_place", "crime_event", "crime_person", "crime_org", "crime_words"]
+          "duplicate", "not_a_place", "crime_event", "crime_person", "crime_person_wd", "crime_org", "crime_words", "tsai_review_2dec"]
 
 ZW = "\u200c\u200d"
 # ---------- text hygiene (#1013 hygiene_errors) ----------
@@ -369,6 +369,12 @@ _RELIGIOUS_WORDS = (r"mosques?|masjids?|temples?|temple complex(es)?|mandirs?|ch
 # and an ecclesiastical district (dioceses and eparchies).
 STRUCTURE_QIDS = frozenset("Q41176 Q34442 Q269949 Q12323 Q33506 Q55488 Q12819564 Q1248784 Q24398318 Q32815 Q160742 Q4989906 Q12518 "
                            "Q23413 Q17715832 Q57821 Q57831 Q1785071 Q82117 Q42948 Q27627826 Q1784293 Q152081 Q19860854 Q811979".split())
+# A settlement or an administrative place class (a direct P31): city, town, village, municipality, human settlement, big city.
+# An item with one of them is exempt from the monument branch of the closure (a tell, a mound, reaches monument: Jericho is a
+# city). It is not exempt from building or military base: thanas and cantonment towns are buildings (TSAI, 2 Dec) and have no class
+# of this list. Only the closure answer Q4989906 is exempted, never a direct P31.
+SETTLEMENT_QIDS = frozenset("Q515 Q3957 Q532 Q15284 Q486972 Q1549591 Q200250".split())
+MONUMENT_QID = "Q4989906"
 NOT_PLACE_QIDS = STRUCTURE_QIDS | frozenset("Q5 Q192350 Q15217609 Q245016 Q1492823".split())
 STRUCTURE_BASE_RE = re.compile(r"\b(" + _STRUCTURE_WORDS + r")\b", re.I)
 RELIGIOUS_RE = re.compile(r"\b(" + _RELIGIOUS_WORDS + r")\b", re.I)
@@ -483,13 +489,17 @@ PLACE_KINDS = [("event_or_organisation", re.compile(r"festival|\bfair\b|carnival
                ("organisation_or_other", re.compile(r".", re.S))]
 
 
-def place_failure_kind(classes):
-    """Why place_ok is False: 'no_p31', or the first of PLACE_KINDS that holds a class of the item."""
+def place_failure_kind(classes, qids=()):
+    """Why place_ok is False: 'no_p31', or the first of PLACE_KINDS that holds a class of the item; an item that only a class QID or a
+    subclass reached through P279* drops (a thana reaches building) is 'structure_via_subclass'."""
     if not classes:
         return "no_p31"
-    for kind, rx in PLACE_KINDS:
+    for kind, rx in PLACE_KINDS[:-1]:
         if any(rx.search(c) for c in classes):
             return kind
+    if NOT_PLACE_QIDS & set(qids or ()):
+        return "structure_via_subclass"
+    return PLACE_KINDS[-1][0]
 
 
 # ---------- crime and victim screen ----------
@@ -544,6 +554,33 @@ def crime_event(classes):
 PIRATE_RE = re.compile(r"\bpirates?\b|^Pirate\b(?! Party)")
 
 
+# TSAI's review of 2 Dec 2026 on #969 named kept rows that the screens above did not catch. Person rows: a crime screen of the kept
+# persons found these Wikidata ids on homicide, murder or capital punishment (P1196 manner of death), convicted (P1399) or killed
+# by (P157); place rows: these had the class building. The rules (crime_person_wd for persons, the P279* closure of the structure
+# classes for places) catch them on their own; the ids stay here only as a fallback, reason `tsai_review_2dec`, and are used only
+# for a row that no rule caught.
+TSAI_REVIEW_2DEC_PERSONS = frozenset("Q1112971 Q11903 Q1322445 Q14356 Q18988084 Q19878 Q20824334 Q31725950 Q343327 Q4666114 Q5232144 "
+                                     "Q587593 Q6943009 Q86913668 Q299574 Q315214 Q53620 Q57675 Q7631759".split())
+TSAI_REVIEW_2DEC_PLACES = frozenset("Q18126443 Q4840673 Q60771890 Q66602007 Q6917688 Q958334".split())
+
+
+def place_qids(info):
+    """The direct P31 class QIDs of an item plus the structure classes that it reaches through P31/P279*, except that an item with a
+    settlement class (SETTLEMENT_QIDS) does not count the monument it reaches through a subclass (a tell is a mound is a monument)."""
+    direct = list(info.get("qids", ()))
+    closure = list(info.get("closure", ()))
+    if SETTLEMENT_QIDS & set(direct):
+        closure = [q for q in closure if q != MONUMENT_QID]
+    return direct + closure
+
+
+def crime_person_wd(signals):
+    """A person whose Wikidata statements say homicide, murder or capital punishment as the manner of death (P1196, or a subclass of
+    these), a conviction (P1399, any) or a killer (P157, any). signals: {"homicide": [...], "convicted": [...], "killed_by": [...]}."""
+    s = signals or {}
+    return bool(s.get("homicide") or s.get("convicted") or s.get("killed_by"))
+
+
 def crime_person(desc):
     d = desc or ""
     return bool(CRIME_PERSON_RE.search(d)) or bool(PIRATE_RE.search(d))
@@ -570,16 +607,22 @@ def pair_failures(p, wd, first_seen):
         out.append("regnal_number")
     if first_seen.get((bn, la), p["id"]) != p["id"]:
         out.append("duplicate")
-    if ty == "place" and not place_ok(info["classes"], info["desc"], info.get("qids", ())):
+    if ty == "place" and not place_ok(info["classes"], info["desc"], place_qids(info)):
         out.append("not_a_place")
     if ty in ("event", "place") and crime_event(info["classes"]):
         out.append("crime_event")
     if ty == "person" and crime_person(info["desc"]):
         out.append("crime_person")
+    if ty == "person" and crime_person_wd(info.get("signals")):
+        out.append("crime_person_wd")
     if ty == "org" and crime_org(info["desc"]):
         out.append("crime_org")
     if crime_words(bn, la):
         out.append("crime_words")
+    ruled = ("crime_person", "crime_person_wd") if ty == "person" else ("not_a_place",)
+    if p["id"] in (TSAI_REVIEW_2DEC_PERSONS if ty == "person" else TSAI_REVIEW_2DEC_PLACES if ty == "place" else ()) \
+            and not set(out) & set(ruled):
+        out.append("tsai_review_2dec")
     return out
 
 
@@ -621,17 +664,49 @@ def load_screen(cache):
     return wd
 
 
+def add_review_rows(wd, rows):
+    """Merge the review answers into wd. rows: SPARQL bindings with item and either (kind, v) for a person (kind P1196 homicide,
+    murder or capital punishment as the manner of death, P1399 convicted, P157 killed by) or s for a place (a structure class that
+    the item reaches through P31/P279*)."""
+    names = {"P1196": "homicide", "P1399": "convicted", "P157": "killed_by"}
+    for b in rows:
+        e = wd.setdefault(b["item"]["value"].rsplit("/", 1)[1], {"classes": [], "desc": "", "qids": []})
+        if "kind" in b:
+            lst = e.setdefault("signals", {}).setdefault(names[b["kind"]["value"]], [])
+            v = b["v"]["value"].rsplit("/", 1)[1]
+            if v not in lst:
+                lst.append(v)
+        elif "s" in b:
+            lst = e.setdefault("closure", [])
+            v = b["s"]["value"].rsplit("/", 1)[1]
+            if v not in lst:
+                lst.append(v)
+
+
+def load_review(wd, cache):
+    """Read person_*.json and closure_*.json of a review cache folder into wd."""
+    import json
+    from pathlib import Path
+    for pat in ("person_*.json", "closure_*.json"):
+        for f in sorted(Path(cache).glob(pat)):
+            add_review_rows(wd, json.loads(f.read_text(encoding="utf-8"))["results"]["bindings"])
+    return wd
+
+
 def main(argv=None):
-    """python ke2_names_bn_checks.py NAMES.csv SCREEN_CACHE: one line per check with the number of failing pairs;
-    exit code 1 if any check fails."""
+    """python ke2_names_bn_checks.py NAMES.csv SCREEN_CACHE [REVIEW_CACHE]: one line per check with the number of failing pairs;
+    exit code 1 if any check fails. REVIEW_CACHE holds the P1196/P1399/P157 and structure-closure answers."""
     import csv
     import sys
     argv = sys.argv[1:] if argv is None else argv
-    if len(argv) != 2:
+    if len(argv) not in (2, 3):
         raise SystemExit(main.__doc__)
     with open(argv[0], encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
-    res = validate_rows(rows, load_screen(argv[1]))
+    wd = load_screen(argv[1])
+    if len(argv) == 3:
+        load_review(wd, argv[2])
+    res = validate_rows(rows, wd)
     for c, lines in res.items():
         print(f"{'FAIL' if lines else 'ok  '} {c}: {len(lines)}" + (f" (CSV lines {lines[:5]} ...)" if lines else ""))
     print(f"rows {len(rows)}, pairs {len(rows) // 2}")

@@ -57,6 +57,33 @@ def write_screen_cache(cache, info):
     (cache / "p31_000.json").write_text(json.dumps({"results": {"bindings": rows}}, ensure_ascii=False), encoding="utf-8")
 
 
+def labels_of(answers):
+    """qid -> {"bn", "en"} labels of every binding of the sampling answers (what wbgetentities would return if nothing changed)."""
+    out = {}
+    for key in ("person", "place") + tuple(k for k in answers if k.startswith("org_")):
+        for b in answers.get(key, []):
+            out[b["item"]["value"].rsplit("/", 1)[1]] = {"bn": b["bn"]["value"], "en": b["en"]["value"]}
+    return out
+
+
+def write_label_cache(cache, labels):
+    """labels: qid -> {"bn": ..., "en": ...} (a missing language is left out). One file, as the script's labels_000.json."""
+    cache.mkdir(parents=True, exist_ok=True)
+    ents = {q: {"type": "item", "id": q, "labels": {lg: {"language": lg, "value": v} for lg, v in l.items() if v}}
+            for q, l in labels.items()}
+    (cache / "labels_000.json").write_text(json.dumps({"entities": ents}, ensure_ascii=False), encoding="utf-8")
+
+
+def write_review_cache(cache, persons=(), places=()):
+    """persons: (qid, "P1196"|"P1399"|"P157", value qid); places: (qid, structure class qid). As person_000.json and closure_000.json."""
+    cache.mkdir(parents=True, exist_ok=True)
+    ent = lambda q: {"value": f"http://www.wikidata.org/entity/{q}"}
+    (cache / "person_000.json").write_text(json.dumps({"results": {"bindings": [
+        {"item": ent(q), "kind": {"value": k}, "v": ent(v)} for q, k, v in persons]}}), encoding="utf-8")
+    (cache / "closure_000.json").write_text(json.dumps({"results": {"bindings": [
+        {"item": ent(q), "s": ent(c)} for q, c in places]}}), encoding="utf-8")
+
+
 def write_zip(path, train, valid):
     with zipfile.ZipFile(path, "w") as z:
         z.writestr("ben_train.json", "\n".join(json.dumps(r, ensure_ascii=False) for r in train) + "\n")
@@ -300,17 +327,34 @@ class WikidataAndMain(unittest.TestCase):
         self.assertEqual(set(shas), set(names.queries()))
         self.assertEqual(drops, {"bengali label": 1})                     # Q3, the disambiguator
 
-    def run_main(self, d, answers=None, screen=None, ak_pairs=None):
+    def run_main(self, d, answers=None, screen=None, ak_pairs=None, persons=(), places=(), labels=None, text=None):
         cache, z, part = d / "cache", d / "ben.zip", d / "ind-bn-x" / "part-00000.parquet"
         write_cache(cache, answers or ANSWERS)
         write_screen_cache(d / "screen", screen or SCREEN)
         write_zip(z, ak_pairs or [ak("ben1", "গগৈ", "gogoi")], [])
-        write_parquet(part, ["কলকাতা শহরে রবীন্দ্রনাথ ঠাকুর থাকতেন। কলকাতা বড়।"])
+        write_parquet(part, [text or "কলকাতা শহরে রবীন্দ্রনাথ ঠাকুর থাকতেন। কলকাতা বড়।"])
+        labels = labels if labels is not None else labels_of(answers or ANSWERS)
         out, summ, log = d / "names.csv", d / "summary.json", d / "dropped.csv"
         argv = ["ke2_names_bn.py", "--cache", str(cache), "--screen-cache", str(d / "screen"),
-                "--aksharantar-zip", str(z), "--bn-parts", str(part),
+                "--review-cache", str(d / "review"), "--aksharantar-zip", str(z), "--bn-parts", str(part),
                 "--out", str(out), "--dropped", str(log), "--summary", str(summ)]
-        with mock.patch.object(sys, "argv", argv), mock.patch("sys.stdout", new=io.StringIO()):
+        ent = lambda q: {"value": f"http://www.wikidata.org/entity/{q}"}
+
+        def fake_query(text, tries=4, endpoint=names.ENDPOINT):          # the review answers, by what the query asks for
+            if "wdt:P1196" in text:
+                rows = [{"item": ent(q), "kind": {"value": k}, "v": ent(v)} for q, k, v in persons]
+            else:
+                rows = [{"item": ent(q), "s": ent(c)} for q, c in places]
+            return json.dumps({"results": {"bindings": rows}}).encode()
+
+        def fake_labels(ids, tries=4):                                    # wbgetentities, from the labels given
+            return json.dumps({"entities": {q: ({"type": "item", "id": q, "labels": {
+                lg: {"language": lg, "value": v} for lg, v in labels[q].items() if v}} if q in labels else {"id": q, "missing": ""})
+                for q in ids}}, ensure_ascii=False).encode()
+
+        with mock.patch.object(sys, "argv", argv), mock.patch("sys.stdout", new=io.StringIO()), \
+                mock.patch.object(names, "run_query", fake_query), mock.patch.object(names, "fetch_labels", fake_labels), \
+                mock.patch.object(names.time, "sleep"):
             names.main()
         self.last_log = log.read_bytes()
         return out.read_bytes(), json.loads(summ.read_text(encoding="utf-8"))
@@ -460,7 +504,8 @@ class PortedChecks(unittest.TestCase):
 
     def test_checks_are_listed_once_in_order(self):
         self.assertEqual(checks.CHECKS, ["translated_word", "not_word_aligned", "hygiene", "length_ratio", "person_of_text",
-                                         "regnal_number", "duplicate", "not_a_place", "crime_event", "crime_person", "crime_org", "crime_words"])
+                                         "regnal_number", "duplicate", "not_a_place", "crime_event", "crime_person", "crime_person_wd", "crime_org", "crime_words",
+                                         "tsai_review_2dec"])
 
     # 1. words that do not line up
     def test_alignment_fails_on_rajivs_seven_examples(self):
@@ -1019,6 +1064,294 @@ def read_csv_rows(path):
         return list(csv.DictReader(f))
 
 
+ZWJ, ZWNJ = "\u200d", "\u200c"
+
+
+class JoinerLabels(unittest.TestCase):
+    """Shankar's review of 2 Dec: the SPARQL endpoints drop U+200C and U+200D from labels; wbgetentities keeps them."""
+    run_main = WikidataAndMain.run_main
+
+    def test_restore_joiners(self):
+        sp = "র\u09cdযালি"                                         # the SPARQL label: the ZWNJ is gone
+        wb = "র" + ZWNJ + "\u09cdযালি"
+        self.assertEqual(names.restore_joiners(sp, wb), (wb, "joiner"))
+        wb2 = "র" + ZWJ + "\u09cdযা"
+        self.assertEqual(names.restore_joiners("র\u09cdযা", wb2), (wb2, "joiner"))
+        self.assertEqual(names.restore_joiners(sp, sp), (sp, "same"))
+        self.assertEqual(names.restore_joiners(sp, None), (sp, "missing"))
+        self.assertEqual(names.restore_joiners(sp, "অন্য"), (sp, "other"))                      # another label: not changed
+        self.assertEqual(names.restore_joiners("Wikimedia Bangladesh", "Wikimedia Bangladesh\u200e"),
+                         ("Wikimedia Bangladesh", "other"))                                      # an LRM is no joiner
+        self.assertEqual(names.restore_joiners("a b", "a" + ZWJ + " b"), ("a" + ZWJ + " b", "joiner"))
+
+    def test_restore_joiners_normalises_both_labels_to_nfc_and_never_nfkc(self):
+        pre = "ক" + "\u09dc"                                                    # precomposed ড় (U+09DC): NFC decomposes it
+        dec = "ক" + "\u09a1\u09bc"
+        self.assertEqual(names.restore_joiners(dec, pre), (dec, "same"))                         # equal after NFC: nothing to do
+        self.assertEqual(names.restore_joiners(dec, "ক" + ZWNJ + "\u09dc"), ("ক" + ZWNJ + "\u09a1\u09bc", "joiner"))
+        self.assertEqual(names.restore_joiners("a b", "a  b"), ("a b", "same"))                    # single spaces: cleaned first
+        # compatibility forms are different characters, not joiners: the label is not changed (NFKC would have merged them)
+        self.assertEqual(names.restore_joiners("ﬁ", "fi"), ("ﬁ", "other"))
+
+    def test_main_applies_the_joiner_labels_and_recounts_and_rechecks(self):
+        answers = dict(ANSWERS)
+        answers["place"] = ANSWERS["place"] + [binding("Q80", "র\u09cdযালি", "Raleigh", 5)]
+        screen = dict(SCREEN, Q80=(["city"], "city in North Carolina"))
+        labels = labels_of(answers)
+        labels["Q80"] = {"bn": "র" + ZWNJ + "\u09cdযালি", "en": "Raleigh"}
+        labels["Q1"] = {"bn": "রবীন্দ্রনাথ" + ZWJ + " ঠাকুর", "en": "Rabindranath Tagore"}
+        labels["Q2"] = {"bn": "ল্যারি হাগমেন", "en": "Larry Hagman\u200e"}                       # an LRM in the English label: reported only
+        with tempfile.TemporaryDirectory() as d:
+            data, summary = self.run_main(Path(d), answers, screen, labels=labels,
+                                          text="র" + ZWNJ + "\u09cdযালি শহর। র" + ZWNJ + "\u09cdযালি বড়।")
+        rows = list(csv.DictReader(io.StringIO(data.decode("utf-8"))))
+        by = {(r["id"], r["script"]): r for r in rows}
+        self.assertEqual(by[("Q80", "Beng")]["name"], "র" + ZWNJ + "\u09cdযালি")              # the joiner is back
+        self.assertEqual(by[("Q80", "Beng")]["count_bn_sample"], "2")                           # counted with the joiner
+        self.assertEqual(by[("Q1", "Beng")]["name"], "রবীন্দ্রনাথ" + ZWJ + " ঠাকুর")
+        self.assertEqual(by[("Q2", "Latn")]["name"], "Larry Hagman")                            # not a joiner: not changed
+        self.assertEqual(by[("Q30", "Beng")]["name"], "কলকাতা")
+        jl = summary["joiner_labels"]
+        self.assertEqual(jl["changed_ids"], ["Q1", "Q80"])
+        self.assertEqual(jl["other_difference_ids"], [["Q2", "en"]])
+        self.assertEqual(jl["bn"], {"joiner": 2, "missing": 0, "other": 0, "same": 3})                                    # only the Wikidata rows, not the word pair
+        self.assertEqual(jl["en"], {"joiner": 0, "missing": 0, "other": 1, "same": 4})
+        self.assertEqual(jl["missing_ids"], [])
+        self.assertEqual(jl["failed_after_restore"], {})
+        self.assertIn("wikidata_labels_sha256", summary["inputs"])
+        self.assertIn("wikidata_review_query_sha256", summary["inputs"])
+        for r in rows:                                                                          # NFC, joiners kept
+            self.assertEqual(r["name"], unicodedata.normalize("NFC", r["name"]))
+
+    def test_a_changed_label_is_checked_again(self):
+        labels = labels_of(ANSWERS)
+        labels["Q30"] = {"bn": "কলকাতা" + ZWJ, "en": "Kolkata"}                   # a trailing joiner: allowed by hygiene, kept
+        with tempfile.TemporaryDirectory() as d:
+            data, summary = self.run_main(Path(d), labels=labels)
+        by = {(r["id"], r["script"]): r for r in csv.DictReader(io.StringIO(data.decode("utf-8")))}
+        self.assertEqual(by[("Q30", "Beng")]["name"], "কলকাতা" + ZWJ)
+        self.assertEqual(summary["joiner_labels"]["failed_after_restore"], {})
+        # the skeleton and the hygiene check ignore or allow both joiners, so a joiner-only change cannot break a check
+        self.assertEqual(checks.hygiene_errors("কলকাতা" + ZWJ, True), [])
+        self.assertEqual(checks.hygiene_errors("র" + ZWNJ + "\u09cdযালি", True), [])
+        self.assertTrue(checks.aligned("র" + ZWNJ + "\u09cdযালি", "Raleigh") == checks.aligned("র\u09cdযালি", "Raleigh"))
+
+    def test_a_restored_label_is_checked_again_and_dropped_if_it_now_fails(self):
+        """A joiner counts as a character in the length ratio: a pair at the edge of the band can fall out of it, and an English label
+        with a joiner fails the Latin hygiene check; such a pair is dropped and reported."""
+        answers = dict(ANSWERS)
+        answers["person"] = ANSWERS["person"] + [binding("Q85", "ইয়ান", "Ian", 5), binding("Q86", "আহমেদ আলী", "Ahmed Ali", 5)]
+        screen = dict(SCREEN, Q85=(["human"], "invented actor"), Q86=(["human"], "invented actor"))
+        labels = labels_of(answers)
+        labels["Q85"] = {"bn": "ইয়ান" + ZWNJ, "en": "Ian"}                          # ratio 3/5 = 0.6 becomes 3/6
+        labels["Q86"] = {"bn": "আহমেদ আলী", "en": "Ahmed Ali" + ZWJ}                # a joiner in the English label
+        with tempfile.TemporaryDirectory() as d:
+            data, summary = self.run_main(Path(d), answers, screen, labels=labels)
+        log = {r[0]: r[1:] for r in csv.reader(io.StringIO(self.last_log.decode("utf-8")))}
+        self.assertEqual(log["Q85"], ["person", "length_ratio"])
+        self.assertEqual(log["Q86"], ["person", "hygiene"])
+        self.assertEqual(summary["joiner_labels"]["failed_after_restore"], {"hygiene": 1, "length_ratio": 1})
+        ids = {r["id"] for r in csv.DictReader(io.StringIO(data.decode("utf-8")))}
+        self.assertFalse(ids & {"Q85", "Q86"})                                           # both rows of each pair are gone
+
+    def test_wikidata_labels_asks_for_50_ids_per_call_and_caches(self):
+        calls = []
+
+        def fake(ids, tries=4):
+            calls.append(list(ids))
+            return json.dumps({"entities": {q: {"id": q, "labels": {"bn": {"language": "bn", "value": "ক" + q}}} for q in ids}}).encode()
+
+        ids = [f"Q{i}" for i in range(1, 121)]
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(names, "fetch_labels", fake), mock.patch.object(names.time, "sleep"):
+            out, shas = names.wikidata_labels(Path(d), ids)
+            names.wikidata_labels(Path(d), ids)                                  # the second read uses the cache
+            want = sorted(f"{names.batch_name('labels', ids[k:k + 50])}.json" for k in (0, 50, 100))
+            self.assertEqual(sorted(p.name for p in Path(d).glob("labels_*.json")), want)      # named by the ids, not by a number
+        self.assertEqual([len(c) for c in calls], [50, 50, 20])
+        self.assertEqual(out["Q7"], {"bn": "কQ7", "en": None})
+        self.assertEqual(set(shas), {w[:-5] for w in want})
+
+    def test_the_cache_is_keyed_by_the_ids_of_the_batch(self):
+        a, b = ["Q1", "Q2", "Q3"], ["Q1", "Q2", "Q4"]
+        self.assertEqual(names.batch_name("labels", a), names.batch_name("labels", list(a)))
+        self.assertNotEqual(names.batch_name("labels", a), names.batch_name("labels", b))
+        self.assertNotEqual(names.batch_name("labels", a), names.batch_name("person", a))
+        calls = []
+
+        def fake(ids, tries=4):
+            calls.append(list(ids))
+            return json.dumps({"entities": {q: {"id": q, "labels": {"bn": {"language": "bn", "value": "ক"}}} for q in ids}}).encode()
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(names, "fetch_labels", fake), mock.patch.object(names.time, "sleep"):
+            names.wikidata_labels(Path(d), a)
+            names.wikidata_labels(Path(d), b)                                    # another set of ids: not read from the first file
+            names.wikidata_labels(Path(d), a)
+        self.assertEqual(calls, [a, b])
+        # the stale case: a file left under the old batch-number name is never read
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(names, "fetch_labels", fake), mock.patch.object(names.time, "sleep"):
+            (Path(d) / "labels_000.json").write_text(json.dumps({"entities": {"Q1": {"id": "Q1", "labels": {}}}}), encoding="utf-8")
+            out, _ = names.wikidata_labels(Path(d), a)
+        self.assertEqual(sorted(out), a)
+
+    def test_a_kept_id_without_an_entity_in_the_label_cache_fails_the_build(self):
+        def fake(ids, tries=4):
+            ents = {q: {"id": q, "labels": {"bn": {"language": "bn", "value": "ক"}}} for q in ids if q != "Q2"}
+            ents["Q2"] = {"id": "Q2", "missing": ""}                              # an item that no longer exists
+            return json.dumps({"entities": ents}).encode()
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(names, "fetch_labels", fake), mock.patch.object(names.time, "sleep"):
+            with self.assertRaises(SystemExit) as cm:
+                names.wikidata_labels(Path(d), ["Q1", "Q2", "Q3"])
+        self.assertIn("1 kept ids have no entity", str(cm.exception))
+        self.assertIn("Q2", str(cm.exception))
+
+    def test_main_stops_when_a_kept_id_has_no_label_entity(self):
+        labels = labels_of(ANSWERS)
+        del labels["Q30"]
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(SystemExit):
+            self.run_main(Path(d), labels=labels)
+
+    def test_wikidata_labels_url_is_wbgetentities_with_labels_only(self):
+        seen = []
+
+        class R:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return b"{}"
+
+        with mock.patch.object(names.urllib.request, "urlopen", lambda req, timeout=0: seen.append(req.full_url) or R()):
+            names.fetch_labels(["Q1", "Q2"])
+        self.assertIn("action=wbgetentities", seen[0])
+        self.assertIn("ids=Q1%7CQ2", seen[0])
+        self.assertIn("props=labels", seen[0])
+        self.assertIn("languages=bn%7Cen", seen[0])
+
+
+class ReviewRules(unittest.TestCase):
+    """TSAI's review of 2 Dec: persons on homicide, murder or capital punishment, convicted, killed by; places with class building."""
+    run_main = WikidataAndMain.run_main
+
+    def test_crime_person_wd(self):
+        for sig in ({"homicide": ["Q149086"]}, {"convicted": ["Q1"]}, {"killed_by": ["Q2"]},
+                    {"homicide": ["Q1"], "convicted": ["Q2"], "killed_by": ["Q3"]}):
+            self.assertTrue(checks.crime_person_wd(sig), sig)
+            info = {"classes": ["human"], "desc": "invented politician", "qids": [], "signals": sig}
+            self.assertEqual(failures("আহমেদ আলী", "Ahmed Ali", "person", info=info), ["crime_person_wd"])
+        for sig in (None, {}, {"homicide": [], "convicted": [], "killed_by": []}):
+            self.assertFalse(checks.crime_person_wd(sig), sig)
+        self.assertNotIn("crime_person_wd", failures("আহমেদ আলী", "Ahmed Ali", "org",
+                                                     info={"classes": ["organization"], "desc": "", "signals": {"homicide": ["Q1"]}}))
+
+    def test_a_city_is_exempt_from_the_monument_branch_of_the_closure(self):
+        """Jericho-like: a city that is also a tell reaches monument through P279*; it is still a city. A thana or a cantonment town
+        reaches building or military base and is dropped (TSAI, 2 Dec): the exemption is only for settlement classes against monument."""
+        city_tell = {"classes": ["city", "tell"], "desc": "city", "qids": ["Q515", "Q755017"], "closure": ["Q4989906"]}
+        self.assertEqual(failures("ঢাকা", "Dhaka", "place", info=city_tell), [])
+        self.assertEqual(checks.place_qids(city_tell), ["Q515", "Q755017"])
+        for settlement in sorted(checks.SETTLEMENT_QIDS):
+            info = dict(city_tell, qids=[settlement, "Q755017"])
+            self.assertEqual(failures("ঢাকা", "Dhaka", "place", info=info), [], settlement)
+        tell_only = dict(city_tell, classes=["tell"], qids=["Q755017"])
+        self.assertIn("not_a_place", failures("ঢাকা", "Dhaka", "place", info=tell_only))       # no settlement class: still dropped
+        thana = {"classes": ["thana of Bangladesh"], "desc": "", "qids": ["Q19832617"], "closure": ["Q41176", "Q4989906"]}
+        self.assertIn("not_a_place", failures("ঢাকা", "Dhaka", "place", info=thana))
+        town_building = dict(city_tell, closure=["Q41176"])                                # a city that reaches building: dropped
+        self.assertIn("not_a_place", failures("ঢাকা", "Dhaka", "place", info=town_building))
+        cantonment = {"classes": ["cantonment town"], "desc": "", "qids": ["Q57178953"], "closure": ["Q245016", "Q41176", "Q4989906"]}
+        self.assertIn("not_a_place", failures("ঢাকা", "Dhaka", "place", info=cantonment))
+        direct = dict(city_tell, qids=["Q515", "Q4989906"], closure=[])                    # a direct monument class still counts
+        self.assertIn("not_a_place", failures("ঢাকা", "Dhaka", "place", info=direct))
+        self.assertTrue(checks.SETTLEMENT_QIDS.isdisjoint({"Q19832617", "Q57178953"}))
+
+    def test_structure_via_subclass_is_its_own_group(self):
+        self.assertEqual(checks.place_failure_kind(["thana of Bangladesh"], ["Q19832617", "Q41176"]), "structure_via_subclass")
+        self.assertEqual(checks.place_failure_kind(["thana of Bangladesh"], ["Q19832617"]), "organisation_or_other")
+        self.assertEqual(checks.place_failure_kind(["mosque"], ["Q32815"]), "religious_building")                     # a label kind first
+        self.assertEqual(checks.place_failure_kind(["lander"], []), "organisation_or_other")
+        self.assertEqual(checks.place_failure_kind([], ["Q41176"]), "no_p31")
+
+    def test_the_closure_catches_a_place_whose_class_is_a_subclass_of_building(self):
+        info = {"classes": ["thana of Bangladesh"], "desc": "thana in Dhaka Division", "qids": ["Q19832617"], "closure": ["Q41176"]}
+        self.assertIn("not_a_place", failures("ঢাকা", "Dhaka", "place", info=info))
+        info["closure"] = []
+        self.assertNotIn("not_a_place", failures("ঢাকা", "Dhaka", "place", info=info))
+        for q in ("Q41176", "Q4989906", "Q245016", "Q23413"):
+            info["closure"] = [q]
+            self.assertIn("not_a_place", failures("ঢাকা", "Dhaka", "place", info=info), q)
+
+    def test_the_explicit_tsai_ids_are_only_a_fallback_for_a_row_no_rule_caught(self):
+        self.assertEqual(len(checks.TSAI_REVIEW_2DEC_PERSONS), 19)
+        self.assertEqual(len(checks.TSAI_REVIEW_2DEC_PLACES), 6)
+        plain = {"classes": ["human"], "desc": "invented politician", "qids": []}
+        self.assertEqual(failures("আহমেদ আলী", "Ahmed Ali", "person", qid="Q587593", info=plain), ["tsai_review_2dec"])
+        self.assertEqual(failures("আহমেদ আলী", "Ahmed Ali", "person", qid="Q11903", info=dict(plain, signals={"homicide": ["Q1"]})),
+                         ["crime_person_wd"])                                         # the rule caught it: no fallback reason
+        self.assertEqual(failures("আহমেদ আলী", "Ahmed Ali", "person", qid="Q12345", info=plain), [])
+        place = {"classes": ["city"], "desc": "", "qids": []}
+        self.assertEqual(failures("ঢাকা", "Dhaka", "place", qid="Q958334", info=place), ["tsai_review_2dec"])
+        self.assertEqual(failures("ঢাকা", "Dhaka", "place", qid="Q958334", info=dict(place, closure=["Q41176"])), ["not_a_place"])
+        self.assertEqual(failures("ঢাকা", "Dhaka", "place", qid="Q777", info=place), [])
+        self.assertEqual(failures("ঢাকা", "Dhaka", "org", qid="Q587593", info=plain), [])      # a person id on another type: no effect
+
+    def test_add_review_rows_and_load_review(self):
+        wd = {}
+        ent = lambda q: {"value": f"http://www.wikidata.org/entity/{q}"}
+        checks.add_review_rows(wd, [{"item": ent("Q1"), "kind": {"value": "P1196"}, "v": ent("Q149086")},
+                                    {"item": ent("Q1"), "kind": {"value": "P1196"}, "v": ent("Q149086")},
+                                    {"item": ent("Q1"), "kind": {"value": "P1399"}, "v": ent("Q2")},
+                                    {"item": ent("Q1"), "kind": {"value": "P157"}, "v": ent("Q3")},
+                                    {"item": ent("Q9"), "s": ent("Q41176")}, {"item": ent("Q9"), "s": ent("Q41176")}])
+        self.assertEqual(wd["Q1"]["signals"], {"homicide": ["Q149086"], "convicted": ["Q2"], "killed_by": ["Q3"]})
+        self.assertEqual(wd["Q9"]["closure"], ["Q41176"])
+        with tempfile.TemporaryDirectory() as d:
+            write_review_cache(Path(d), [("Q5", "P157", "Q8")], [("Q6", "Q811979")])
+            got = checks.load_review({}, d)
+        self.assertEqual(got["Q5"]["signals"], {"killed_by": ["Q8"]})
+        self.assertEqual(got["Q6"]["closure"], ["Q811979"])
+
+    def test_review_queries(self):
+        pq = names.person_query(["Q1", "Q2"])
+        for needle in ("wdt:P1196", "wdt:P1399", "wdt:P157", "wdt:P279*", "wd:Q149086", "wd:Q132821", "wd:Q8454", "wd:Q1 wd:Q2"):
+            self.assertIn(needle, pq)
+        cq = names.closure_query(["Q1"])
+        self.assertIn("wdt:P31/wdt:P279*", cq)
+        self.assertIn("wd:Q41176", cq)
+        self.assertIn("wd:Q4989906", cq)
+        self.assertNotIn("wd:Q811979", cq)                                             # its tree holds parks and gardens
+        self.assertIn("Q811979", checks.NOT_PLACE_QIDS)                                  # but a direct P31 of it still counts
+
+    def test_main_drops_by_rule_and_by_fallback_and_reports_which(self):
+        answers = dict(ANSWERS)
+        answers["person"] = ANSWERS["person"] + [binding("Q90", "আহমেদ আলী", "Ahmed Ali", 5), binding("Q91", "করিম আলী", "Karim Ali", 5),
+                                                 binding("Q587593", "রহিম আলী", "Rahim Ali", 5)]
+        answers["place"] = ANSWERS["place"] + [binding("Q92", "রংপুর", "Rangpur", 5), binding("Q958334", "খুলনা", "Khulna", 5)]
+        screen = dict(SCREEN, Q90=(["human"], "invented politician"), Q91=(["human"], "invented actor"),
+                      Q587593=(["human"], "invented poet"), Q92=(["thana of Bangladesh"], "thana in Dhaka"),
+                      Q958334=(["city"], "city"))
+        with tempfile.TemporaryDirectory() as d:
+            data, summary = self.run_main(Path(d), answers, screen, persons=[("Q90", "P1196", "Q149086"), ("Q91", "P1399", "Q2")],
+                                          places=[("Q92", "Q41176")])
+        log = {r[0]: r[1:] for r in csv.reader(io.StringIO(self.last_log.decode("utf-8")))}
+        self.assertEqual(log["Q90"], ["person", "crime_person_wd"])
+        self.assertEqual(log["Q91"], ["person", "crime_person_wd"])
+        self.assertEqual(log["Q92"], ["place", "not_a_place"])
+        self.assertEqual(log["Q587593"], ["person", "tsai_review_2dec"])
+        self.assertEqual(log["Q958334"], ["place", "tsai_review_2dec"])
+        t = summary["tsai_review_2dec"]
+        self.assertEqual(t["only_by_fallback_list"], ["Q587593", "Q958334"])
+        self.assertEqual(t["caught_by_rules"], [])
+        self.assertEqual(summary["failed_checks_pairs_by_type"]["crime_person_wd"], {"person": 2})
+        self.assertEqual(summary["failed_checks_pairs_by_type"]["tsai_review_2dec"], {"person": 1, "place": 1})
+        text = self.last_log.decode("utf-8")
+        for n in ("আহমেদ আলী", "Ahmed Ali", "করিম আলী", "রংপুর", "Rangpur", "খুলনা", "Khulna"):
+            self.assertNotIn(n, text)
+
+
 class CommandLine(unittest.TestCase):
     def run_cli(self, rows, info):
         with tempfile.TemporaryDirectory() as d:
@@ -1047,6 +1380,30 @@ class CommandLine(unittest.TestCase):
         bad = [("পিনাটুবো পর্বত", "Beng", "place", "Q1"), ("Pinatubo", "Latn", "place", "Q1")]
         self.assertEqual(self.run_cli(bad, {"Q1": (["mountain"], "")})[0], 1)
 
+    def test_cli_reads_the_review_cache(self):
+        rows = [("ঢাকা", "Beng", "place", "Q1"), ("Dhaka", "Latn", "place", "Q1"),
+                ("আহমেদ আলী", "Beng", "person", "Q2"), ("Ahmed Ali", "Latn", "person", "Q2")]
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            write_screen_cache(d / "screen", {"Q1": (["city"], ""), "Q2": (["human"], "invented politician")})
+            write_review_cache(d / "review", [("Q2", "P1399", "Q9")], [("Q1", "Q41176")])
+            with open(d / "n.csv", "w", encoding="utf-8", newline="") as f:
+                w = csv.writer(f, lineterminator="\n")
+                w.writerow(["name", "lang", "script", "type", "source", "licence", "id", "sitelinks", "region", "count_bn_sample",
+                            "latin_is_spelling"])
+                for name, script, ty, qid in rows:
+                    w.writerow([name, "x", script, ty, "wikidata", "CC0-1.0", qid, "", "", "", "true"])
+            outs = []
+            for argv in ([str(d / "n.csv"), str(d / "screen")], [str(d / "n.csv"), str(d / "screen"), str(d / "review")]):
+                out = io.StringIO()
+                with mock.patch("sys.stdout", new=out):
+                    code = checks.main(argv)
+                outs.append((code, out.getvalue()))
+        self.assertEqual(outs[0][0], 0)                                                  # without the review answers: clean
+        self.assertEqual(outs[1][0], 1)
+        self.assertIn("FAIL not_a_place: 1", outs[1][1])
+        self.assertIn("FAIL crime_person_wd: 1", outs[1][1])
+
     def test_load_screen_reads_classes_and_description(self):
         with tempfile.TemporaryDirectory() as d:
             write_screen_cache(Path(d), {"Q1": (["a", "b"], "desc"), "Q2": ([], "")})
@@ -1072,7 +1429,19 @@ class CommittedFile(unittest.TestCase):
         beng = [r for r in rows if r["script"] == "Beng"]
         self.assertEqual(len(rows), 2 * len(beng))
         self.assertEqual(dict(collections.Counter(r["type"] for r in beng)),
-                         {"person": 1790, "place": 661, "event": 3, "org": 542, "name_word": 2991})
+                         {"person": 1770, "place": 655, "event": 3, "org": 542, "name_word": 2991})
+
+    def test_the_joiner_rows_are_in_the_file(self):
+        rows = read_csv_rows(self.HERE / "ke2_names_bn_v1.csv")
+        withj = [r["id"] for r in rows if r["script"] == "Beng" and (ZWJ in r["name"] or ZWNJ in r["name"])]
+        self.assertEqual(sorted(withj, key=lambda q: int(q[1:])), ["Q16394", "Q34713", "Q41087", "Q103844", "Q171764", "Q173180",
+                                                                    "Q203460", "Q319196", "Q5243751", "Q7564527", "Q13059204",
+                                                                    "Q16078948", "Q70164032", "Q85852314"])
+        for r in rows:
+            self.assertEqual(r["name"], unicodedata.normalize("NFC", r["name"]))
+        by = {r["id"]: r["name"] for r in rows if r["script"] == "Beng"}
+        self.assertIn(ZWNJ, by["Q41087"])                                                 # র্যালি with its ZWNJ
+        self.assertIn(ZWJ, by["Q5243751"])                                                # র্যান্ডলফ with its ZWJ
 
     def test_dropped_log_holds_ids_types_and_reasons_only(self):
         text = (self.HERE / "ke2_names_bn_v1_dropped.csv").read_text(encoding="utf-8")
