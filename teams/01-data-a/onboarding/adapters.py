@@ -190,8 +190,42 @@ def hub_token():
     return token
 
 
+def render_messages(row, mapping):
+    """Render a problem plus its assistant turns (reasoning, then answer) as one document.
+
+    Strict by design: only user/assistant turns without tool calls are accepted, and
+    the user turn is not rendered because ``problem`` stands for it. Author and URL
+    columns are never read, so they cannot reach the text.
+    """
+    if mapping['fields'] != ['problem', 'messages']:
+        raise AdapterError('messages adapter requires problem/messages fields')
+    problem, messages = row.get('problem'), row.get('messages')
+    if not isinstance(problem, str) or not problem.strip() or not isinstance(messages, list) or not messages:
+        raise AdapterError('missing problem or messages; source text suppressed')
+    parts = [problem]
+    answered = False
+    for message in messages:
+        role = message.get('role') if isinstance(message, dict) else None
+        if role == 'user' and not message.get('tool_calls'):
+            continue
+        if role != 'assistant' or message.get('tool_calls'):
+            raise AdapterError('messages adapter supports user and assistant turns without tool calls')
+        for key in ('reasoning_content', 'content'):
+            value = message.get(key)
+            if value is not None and not isinstance(value, str):
+                raise AdapterError('non-string message text; source text suppressed')
+            if value and value.strip():
+                parts.append(value)
+                answered = True
+    if not answered:
+        raise AdapterError('messages contain no assistant text')
+    return mapping.get('separator', '\n\n').join(parts)
+
+
 def render_record(row, mapping):
     """Explicit adapters only; do not silently choose among plausible text fields."""
+    if mapping.get('adapter', 'text') == 'messages':
+        return render_messages(row, mapping)
     fields = mapping['fields']
     values = [row.get(k) for k in fields]
     if not all(isinstance(v, str) for v in values):
