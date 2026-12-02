@@ -1,0 +1,42 @@
+# Kannada (kn) RL templates, draft. Wording by RaviNaik. Eligibility stays eval until a Team 2 Kannada reader agrees.
+# Mechanics follow the signed-off Hindi templates hi_f1_change and hi_f6_minutes.
+# Check: python teams/10-post-training/rl/indic/generate.py --templates <this file> --check
+
+- id: kn_f1_change
+  author: RaviNaik
+  team2_reviewer: ""
+  eligibility: eval
+  language: kn
+  script: Knda
+  answer_type: integer
+  difficulty: medium
+  prompt: |
+    ರವಿ {x} ಪೆನ್ಸಿಲ್‌ಗಳನ್ನು ಒಂದಕ್ಕೆ {p} ರೂಪಾಯಿಯಂತೆ ಖರೀದಿಸಿದನು.
+    ಅವನು {note} ರೂಪಾಯಿಯ ನೋಟನ್ನು ಕೊಟ್ಟು ಹಣ ಪಾವತಿಸಿದನು. ಅವನಿಗೆ ಎಷ್ಟು ಚಿಲ್ಲರೆ ಹಣ ಹಿಂತಿರುಗಿ ಸಿಗುತ್ತದೆ?
+    ಅಂತಿಮ ಉತ್ತರವನ್ನು <answer>ಸಂಖ್ಯೆ</answer> ಎಂಬ ರೂಪದಲ್ಲಿ ನೀಡಿ; ಇಲ್ಲಿ 'ಸಂಖ್ಯೆ'ಯನ್ನು ಅಂಕೆಯಲ್ಲಿ ಬರೆಯದೆ, ಪದದಲ್ಲಿ ಬರೆಯಿರಿ.
+  params:
+    x: {int: [2, 9]}
+    p: {int: [5, 45]}
+    note: {pick: [100, 200, 500]}
+  derive:
+    cost: x * p
+  require: [note > cost]
+  answer: note - cost
+  wrong: [cost, note - x - p]
+
+- id: kn_f6_minutes
+  author: RaviNaik
+  team2_reviewer: ""
+  eligibility: eval
+  language: kn
+  script: Knda
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    ಒಂದು ಚಲನಚಿತ್ರವು {h} ಗಂಟೆ {m} ನಿಮಿಷಗಳ ಕಾಲ ಪ್ರದರ್ಶನಗೊಂಡಿತು. ನಿಮಿಷಗಳಲ್ಲಿ ಅದರ ಅವಧಿ ಎಷ್ಟು?
+    ಅಂತಿಮ ಉತ್ತರವನ್ನು <answer>ಸಂಖ್ಯೆ</answer> ಎಂಬ ರೂಪದಲ್ಲಿ ನೀಡಿ; ಇಲ್ಲಿ 'ಸಂಖ್ಯೆ'ಯನ್ನು ಅಂಕೆಯಲ್ಲಿ ಬರೆಯದೆ, ಪದದಲ್ಲಿ ಬರೆಯಿರಿ.
+  params:
+    h: {int: [1, 6]}
+    m: {int: [5, 55]}
+  answer: h * 60 + m
+  wrong: [h * 100 + m, h + m]

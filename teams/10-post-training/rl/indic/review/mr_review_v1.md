@@ -9,9 +9,9 @@ Total templates: **37** | Total review items: **185** (generated with `--seed 12
 > - `mr_logic_direction_2step` items 1 to 3 (the key was wrong; right then left ends at the starting direction).
 > - `mr_f5_passage_place` items 1 to 5 (the bare place name is now also accepted).
 >
-> Changed as the first reader wrote: spelling in `mr_f2_words_to_digits` (items 3 to 5) and `mr_f2_crore_words_to_digits` (items 2 and 5); verb endings in `mr_f5_passage_who` (items 2, 4, 5) and `mr_f5_passage_neg_order` (items 1, 3, 4, 5); `पेक्षा` joined to the name in `mr_logic_ranking_4` (all 5 items).
+> Changed as the first reader wrote: spelling in `mr_f2_words_to_digits` (items 3 to 5) and `mr_f2_crore_words_to_digits` (items 2 and 5); locative phrasing in `mr_f2_shambhar_and_half` (all 5 items); verb endings in `mr_f5_passage_who` (items 2, 4, 5) and `mr_f5_passage_neg_order` (items 1 to 5), plus joining `ने` to the names and `खेळ खेळले` in `mr_f5_passage_neg_order`; `पेक्षा` joined to the name in `mr_logic_ranking_4` (all 5 items).
 >
-> Not among the 5 items, for the readers to confirm: `mr_gram_vachan_plural` now keys `मुलगा` as `मुलगे` (before: `मुले`), and `mr_f3_month_marathi` also accepts `आश्विन`. Two questions for the Marathi readers: (1) is `मुलगे` right as the plural of `मुलगा`? `मुले` is listed as a wrong answer for it until a reader rules. (2) The reader's spelling changes made `त्रेसष्ट` (63), `पासष्ट` (65) and `अडुसष्ट` (68) end in `-सष्ट`, while `एकसष्ठ` (61), `बासष्ठ` (62), `चौसष्ठ` (64), `सहासष्ठ` (66) and `सदुसष्ठ` (67) still end in `-सष्ठ`, and `सत्याहत्तर` (77) and `सत्याऐंशी` (87) are as before. Please rule on the whole 61 to 68 range and on 77 and 87 in the same read. Still open for a Marathi writer: the `मध्ये` phrases in `mr_f2_shambhar_and_half`, joining `ने` to the names and `खेळ केले` in `mr_f5_passage_neg_order`.
+> Not among the 5 items, for the readers to confirm: `mr_gram_vachan_plural` now keys `मुलगा` as `मुलगे` (before: `मुले`), and `mr_f3_month_marathi` also accepts `आश्विन`. Two questions for the Marathi readers: (1) is `मुलगे` right as the plural of `मुलगा`? `मुले` is listed as a wrong answer for it until a reader rules. (2) The reader's spelling changes made `त्रेसष्ट` (63), `पासष्ट` (65) and `अडुसष्ट` (68) end in `-सष्ट`, while `एकसष्ठ` (61), `बासष्ठ` (62), `चौसष्ठ` (64), `सहासष्ठ` (66) and `सदुसष्ठ` (67) still end in `-सष्ठ`, and `सत्याहत्तर` (77) and `सत्याऐंशी` (87) are as before. Please rule on the whole 61 to 68 range and on 77 and 87 in the same read.
 
 Please verify per template: (1) natural Marathi wording, (2) correct `accepted` answer(s), (3) genuinely wrong `wrong` answers. Reply with `OK <template_id>` for each approved template.
 
@@ -197,19 +197,19 @@ Please verify per template: (1) natural Marathi wording, (2) correct `accepted` 
 
 ## `mr_f2_shambhar_and_half` (integer, medium)
 
-1. **Prompt:** अडीच लाख मध्ये 36 मिळवल्यास किती होतात? / अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+1. **Prompt:** अडीच लाखांत 36 मिळवल्यास किती होतात? / अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
    - **Accepted:** `[250036]` | **Wrong:** `[150036, 249964]`
 
-2. **Prompt:** साडेतीन हजार मध्ये 40 मिळवल्यास किती होतात? / अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+2. **Prompt:** साडेतीन हजारांत 40 मिळवल्यास किती होतात? / अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
    - **Accepted:** `[3540]` | **Wrong:** `[390, 3460]`
 
-3. **Prompt:** सव्वा हजार मध्ये 84 मिळवल्यास किती होतात? / अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+3. **Prompt:** सव्वा हजारांत 84 मिळवल्यास किती होतात? / अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
    - **Accepted:** `[1334]` | **Wrong:** `[1584, 1166]`
 
-4. **Prompt:** सव्वा हजार मध्ये 70 मिळवल्यास किती होतात? / अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+4. **Prompt:** सव्वा हजारांत 70 मिळवल्यास किती होतात? / अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
    - **Accepted:** `[1320]` | **Wrong:** `[1570, 1180]`
 
-5. **Prompt:** अडीचशे मध्ये 78 मिळवल्यास किती होतात? / अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+5. **Prompt:** अडीचशेमध्ये 78 मिळवल्यास किती होतात? / अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
    - **Accepted:** `[328]` | **Wrong:** `[228, 172]`
 
 
@@ -665,18 +665,18 @@ Please verify per template: (1) natural Marathi wording, (2) correct `accepted` 
 
 ## `mr_f5_passage_neg_order` (text, hard)
 
-1. **Prompt:** सीता, मीरा आणि सुनीता या तिघींनी शाळेच्या स्पर्धेत भाग घेतला. सीता ने गायन पूर्ण केले, पण नृत्य केले नाही. मीरा ने आधी नृत्य केले आणि नंतर गायन केले. सुनीता ने फक्त रांगोळी केली. / यापैकी कोणी गायन पूर्ण केले, पण नृत्य केले नाही? / फक्त नाव <answer>नाव</answer> मध्ये लिहा.
+1. **Prompt:** सीता, मीरा आणि सुनीता या तिघींनी शाळेच्या स्पर्धेत भाग घेतला. सीताने गायन पूर्ण केले, पण नृत्य केले नाही. मीराने आधी नृत्य केले आणि नंतर गायन केले. सुनीताने फक्त रांगोळी केली. / यापैकी कोणी गायन पूर्ण केले, पण नृत्य केले नाही? / फक्त नाव <answer>नाव</answer> मध्ये लिहा.
    - **Accepted:** `['सीता', 'सीताने']` | **Wrong:** `['मीरा', 'सुनीता']`
 
-2. **Prompt:** गीता, कविता आणि लता या तिघींनी शाळेच्या स्पर्धेत भाग घेतला. गीता ने निबंधलेखन पूर्ण केले, पण वक्तृत्व केले नाही. कविता ने आधी वक्तृत्व केले आणि नंतर निबंधलेखन केले. लता ने फक्त खेळ केले. / यापैकी कोणी निबंधलेखन पूर्ण केले, पण वक्तृत्व केले नाही? / फक्त नाव <answer>नाव</answer> मध्ये लिहा.
+2. **Prompt:** गीता, कविता आणि लता या तिघींनी शाळेच्या स्पर्धेत भाग घेतला. गीताने निबंधलेखन पूर्ण केले, पण वक्तृत्व केले नाही. कविताने आधी वक्तृत्व केले आणि नंतर निबंधलेखन केले. लताने फक्त खेळ खेळले. / यापैकी कोणी निबंधलेखन पूर्ण केले, पण वक्तृत्व केले नाही? / फक्त नाव <answer>नाव</answer> मध्ये लिहा.
    - **Accepted:** `['गीता', 'गीताने']` | **Wrong:** `['कविता', 'लता']`
 
-3. **Prompt:** गीता, मीरा आणि प्रिया या तिघींनी शाळेच्या स्पर्धेत भाग घेतला. गीता ने चित्रकला पूर्ण केली, पण वक्तृत्व केले नाही. मीरा ने आधी वक्तृत्व केले आणि नंतर चित्रकला केली. प्रिया ने फक्त खेळ केले. / यापैकी कोणी चित्रकला पूर्ण केली, पण वक्तृत्व केले नाही? / फक्त नाव <answer>नाव</answer> मध्ये लिहा.
+3. **Prompt:** गीता, मीरा आणि प्रिया या तिघींनी शाळेच्या स्पर्धेत भाग घेतला. गीताने चित्रकला पूर्ण केली, पण वक्तृत्व केले नाही. मीराने आधी वक्तृत्व केले आणि नंतर चित्रकला केली. प्रियाने फक्त खेळ खेळले. / यापैकी कोणी चित्रकला पूर्ण केली, पण वक्तृत्व केले नाही? / फक्त नाव <answer>नाव</answer> मध्ये लिहा.
    - **Accepted:** `['गीता', 'गीताने']` | **Wrong:** `['मीरा', 'प्रिया']`
 
-4. **Prompt:** सीता, कविता आणि सुनीता या तिघींनी शाळेच्या स्पर्धेत भाग घेतला. सीता ने चित्रकला पूर्ण केली, पण वाचन केले नाही. कविता ने आधी वाचन केले आणि नंतर चित्रकला केली. सुनीता ने फक्त नाटिका केली. / यापैकी कोणी चित्रकला पूर्ण केली, पण वाचन केले नाही? / फक्त नाव <answer>नाव</answer> मध्ये लिहा.
+4. **Prompt:** सीता, कविता आणि सुनीता या तिघींनी शाळेच्या स्पर्धेत भाग घेतला. सीताने चित्रकला पूर्ण केली, पण वाचन केले नाही. कविताने आधी वाचन केले आणि नंतर चित्रकला केली. सुनीताने फक्त नाटिका केली. / यापैकी कोणी चित्रकला पूर्ण केली, पण वाचन केले नाही? / फक्त नाव <answer>नाव</answer> मध्ये लिहा.
    - **Accepted:** `['सीता', 'सीताने']` | **Wrong:** `['कविता', 'सुनीता']`
 
-5. **Prompt:** सीता, मीरा आणि सुनीता या तिघींनी शाळेच्या स्पर्धेत भाग घेतला. सीता ने चित्रकला पूर्ण केली, पण नृत्य केले नाही. मीरा ने आधी नृत्य केले आणि नंतर चित्रकला केली. सुनीता ने फक्त नाटिका केली. / यापैकी कोणी चित्रकला पूर्ण केली, पण नृत्य केले नाही? / फक्त नाव <answer>नाव</answer> मध्ये लिहा.
+5. **Prompt:** सीता, मीरा आणि सुनीता या तिघींनी शाळेच्या स्पर्धेत भाग घेतला. सीताने चित्रकला पूर्ण केली, पण नृत्य केले नाही. मीराने आधी नृत्य केले आणि नंतर चित्रकला केली. सुनीताने फक्त नाटिका केली. / यापैकी कोणी चित्रकला पूर्ण केली, पण नृत्य केले नाही? / फक्त नाव <answer>नाव</answer> मध्ये लिहा.
    - **Accepted:** `['सीता', 'सीताने']` | **Wrong:** `['मीरा', 'सुनीता']`
 
