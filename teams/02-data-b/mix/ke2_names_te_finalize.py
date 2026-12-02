@@ -1,6 +1,6 @@
 """Finalize ke2_names_te_v1.csv after the reader review.
 
-Usage: python3 -I ke2_names_te_finalize.py <raw.csv> <review.csv> <p31.tsv> <out.csv>
+Usage: python3 -I ke2_names_te_finalize.py <raw.csv> <review.csv> <p31.tsv> <out.csv> [<label_te.tsv>]
 
 Writes <out.csv> and, next to it, <out>_dropped.tsv (raw line, Wikidata id, kind, reason; no names).
 
@@ -16,6 +16,8 @@ Drops, in order:
      organisations (universities, schools, hospitals, agencies, companies) retagged kind=org.
 Before the rules it collapses inner runs of spaces, applies the Latin fixes and the
 drop list from the #978 reviews, and retags organisations as kind=org.
+If <label_te.tsv> (ke2_te_wd_label_te.tsv, from ke2_te_wd_fetch.ipynb) is given, a kept name_te that differs
+from the item's own Telugu label only by missing zero-width non-joiners (U+200C) takes the label's spelling.
 Prints the count each rule drops and the sha256 of the output.
 """
 import csv
@@ -28,6 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ke2_te_align import aligned  # noqa: E402
 
 names, review, p31_path, out = sys.argv[1:5]
+label_path = sys.argv[5] if len(sys.argv) > 5 else None
 rows = list(csv.DictReader(open(names, encoding="utf-8")))
 rev = {r["source_id"]: r["verdict"] for r in csv.DictReader(open(review, encoding="utf-8"))}
 # reader corrections confirmed in chat (28 Nov): Narsingi Mandal is a match, Chunchupalli Mandal is not
@@ -52,13 +55,34 @@ DROP = {  # reader verdict "different", or not a name
     "Q113293192": "a government scheme, not a place",
     "Q117180892": "a government scheme, not a place",
     "Q61900058": "translated words (South Coast for దక్షిణ తీర)",
+    # Data B re-review on #978 (2 Dec): slips the checks miss
+    "Q6747692": "Telugu drops the final syllable (Jagannadham)",
+    "Q6951766": "Telugu syllable differs (Ramakrishnan)",
+    "Q1540640": "Telugu drops the first syllable (Kuvalayananda)",
+    "Q15697533": "Telugu adds a word (Singaram)",
 }
-# people known mainly for a crime (#978 review, Rajiv's list; 9 of 11 are also in #1013's list). Ids only.
-CRIME = {"Q3630352", "Q3530243", "Q3633026", "Q4815838", "Q4876319", "Q553191", "Q5268920",
-         "Q6379187", "Q3501481", "Q2546004", "Q555252",
-         # TSAI's Wikidata check on #978 (1 Dec): of 26 person ids with a homicide or conviction signal,
-         # these 5 are known mainly for a crime or as a crime victim; the other 21 are known for their work.
-         "Q3595177", "Q465026", "Q115994", "Q4764666", "Q795229"}
+# People dropped for a crime, conviction, violent death or militancy signal (#978 reviews). Ids and reason only.
+_CRIME_IDS = {  # known mainly for a crime or as a crime victim (Rajiv's list; TSAI's check, 1 Dec)
+    "Q3630352", "Q3530243", "Q3633026", "Q4815838", "Q4876319", "Q553191", "Q5268920",
+    "Q6379187", "Q3501481", "Q2546004", "Q555252", "Q3595177", "Q465026", "Q115994", "Q4764666", "Q795229"}
+_VIOLENT_DEATH = {  # TSAI, 2 Dec: Wikidata manner or cause of death homicide, murder or capital punishment, or killed by
+    "Q1149", "Q2108034", "Q3595158", "Q3595245", "Q3630093", "Q3631825", "Q4593", "Q4726662", "Q4740048",
+    "Q4802144", "Q4805748", "Q4921138", "Q5543762", "Q5656876", "Q6167777", "Q6936072", "Q7246473"}
+_CONVICTED = {  # TSAI, 2 Dec: Wikidata conviction signal
+    "Q3349891", "Q3630358", "Q3632364", "Q4860758", "Q561812", "Q6365745"}
+_MILITANT = {  # Data B, 2 Dec: leaders of armed militant movements (same rule as Q3501481; #1086)
+    "Q2573793", "Q1067913", "Q3764858", "Q4750595"}
+_SUICIDE = {  # TSAI, 2 Dec: manner of death suicide (Q10737); owner's rule: drop suicide too (Q2573793 is also militant)
+    "Q1749508", "Q1891741", "Q2003575", "Q3527897", "Q467403", "Q538973", "Q5620533", "Q6444147",
+    "Q6447875", "Q6797611", "Q6893627"}
+_SCREEN_2DEC = {  # owner's Wikidata screen of all kept people (2 Dec, ke2_te_wd_fetch.ipynb), ids and reason only
+    "Q55769": "suicide", "Q149136": "suicide", "Q557185": "suicide", "Q1703704": "suicide", "Q2216799": "suicide",
+    "Q2776955": "suicide", "Q5116413": "suicide", "Q6026919": "suicide", "Q7181087": "suicide",
+    "Q441799": "crime_or_victim",  # murder victim; Wikidata has the cause of death but no manner
+    "Q467231": "detained", "Q2573133": "detained", "Q3348637": "detained", "Q4766012": "detained",  # held in a criminal case
+    "Q471040": "convicted"}  # convicted by a colonial court, as the convicted freedom fighters above
+CRIME = {**_SCREEN_2DEC, **{q: "suicide" for q in _SUICIDE}, **{q: "crime_or_victim" for q in _CRIME_IDS}, **{q: "violent_death" for q in _VIOLENT_DEATH},
+         **{q: "convicted" for q in _CONVICTED}, **{q: "militant" for q in _MILITANT}}
 ORG = {  # organisations that Wikidata places under the states: kind=org
     "Q117223169", "Q115633933", "Q112172998", "Q112195263", "Q116027337", "Q31498482",
     "Q113328454", "Q112667141", "Q112670459", "Q3595157", "Q61900058", "Q113083076",
@@ -104,8 +128,8 @@ WORD = re.compile(r"[A-Za-z]+")
 # plus the Telugu-state units it does not know (mandal, revenue division).
 PLACE_RE = re.compile(r"settlement|village|town|city|metropol|constituency|neighbo|suburb|subdivision|region|territor|"
                       r"\barea\b|mountain|hill|river|stream|watercourse|creek|lake|lagoon|marsh|plain|waterfall|valley|cave|"
-                      r"cape|island|bay|beach|forest|park|refuge|protected|sanctuary|reserve|fort|temple|mosque|gurdwara|"
-                      r"church|monastery|shrine|stupa|tomb|archaeological|heritage|historic site|holy place|zoo|garden|"
+                      r"cape|island|bay|beach|forest|park|refuge|protected|sanctuary|reserve|fort|"
+                      r"archaeological|historic site|holy place|zoo|garden|"
                       r"reservoir|pond|canal|basin|geological|outcrop|rock|state of india|state capital|sovereign state|"
                       r"municipal|panchayat|local government|legislature|hamlet|locality|quarter|residential|"
                       r"administrative|census town|mandal|revenue division|district|zone of|inner city|Hyderabad State",
@@ -121,6 +145,9 @@ STRUCTURE = {"road", "street", "museum", "building", "residential building", "bu
              "university building", "dental clinic", "mine", "hydroelectric power station", "coal-fired power station",
              "business park", "industrial park", "obelisk", "caravanserai", "film studio", "horse racing venue",
              "destroyed building or structure", "architectural landmark", "controlled-access highway"}
+# Religious buildings are structures (TSAI on #969, 30 Nov; #969 and #1086 drop them).
+RELIGIOUS_RE = re.compile(r"temple|mosque|masjid|gurdwara|church|cathedral|chapel|basilica|monastery|shrine|stupa|"
+                          r"dargah|mausoleum|tomb|Masonic", re.I)
 ORG_RE = re.compile(r"organi[sz]ation|agency|company|business|university|college|school|academ|institut|"
                     r"research|hospital|library|labor union|seminary|Indian Railways (division|zone)|"
                     r"state government|club|publishing|incubator|government organization", re.I)
@@ -130,7 +157,7 @@ def place_class(labels):
     """'keep', 'org' or a drop reason, from the item's Wikidata class labels."""
     if not labels:
         return "drop: no Wikidata class"
-    if any(lab in STRUCTURE for lab in labels):
+    if any(lab in STRUCTURE for lab in labels) or any(RELIGIOUS_RE.search(lab) for lab in labels):
         return "drop: structure (" + "|".join(labels) + ")"
     if any(PLACE_RE.search(lab) for lab in labels):
         return "keep"
@@ -147,7 +174,7 @@ def length_suspicious(r):
 
 def translated(r):
     words = {w.lower() for w in WORD.findall(r["name_latin"])}
-    for w in words & LOAN.keys():
+    for w in sorted(words & LOAN.keys()):  # sorted: the logged word does not depend on the hash seed
         if not any(t in r["name_te"] for t in LOAN[w]):
             return w
     if "mandal" in words and "మండల" not in r["name_te"]:
@@ -161,7 +188,11 @@ P31 = {r["qid"]: [x for x in r["p31_labels"].split("|") if x]
 kept, log = [], []
 dropped = {"reader_diff": 0, "review_drop": 0, "crime": 0, "length_suspicious": 0, "translated_word": 0,
            "not_aligned": 0, "place_class": 0}
-changed = {"spaces": 0, "latin_fix": 0, "org": 0, "org_by_class": 0}
+changed = {"spaces": 0, "latin_fix": 0, "org": 0, "org_by_class": 0, "zwnj": 0}
+LABEL_TE = {}
+if label_path:
+    LABEL_TE = {r["qid"]: r["te_label"]
+                for r in csv.DictReader(open(label_path, encoding="utf-8"), delimiter="\t")}
 
 
 def drop(n, r, key, reason):
@@ -183,7 +214,7 @@ for n, r in enumerate(rows, start=2):  # n = line in the raw file
         r["kind"] = "org"
         changed["org"] += 1
     if q in CRIME:
-        drop(n, r, "crime", "crime_or_victim")
+        drop(n, r, "crime", CRIME[q])
         continue
     if q in DROP:
         drop(n, r, "review_drop", DROP[q])
@@ -203,7 +234,7 @@ for n, r in enumerate(rows, start=2):  # n = line in the raw file
     if not aligned(r["name_te"], r["name_latin"]):  # words must line up in order (reader decision, 1 Dec: no moved surnames)
         drop(n, r, "not_aligned", "words do not line up")
         continue
-    r["wd_class"] = ""
+    r = {**r, "wd_class": ""}
     if r["kind"] != "person":
         labels = P31.get(q, [])
         verdict = place_class(labels)
@@ -214,10 +245,14 @@ for n, r in enumerate(rows, start=2):  # n = line in the raw file
             r["kind"] = "org"
             changed["org_by_class"] += 1
         r["wd_class"] = "|".join(labels)
+    lab = LABEL_TE.get(q, "")
+    if lab != r["name_te"] and "\u200c" in lab and lab.replace("\u200c", "") == r["name_te"]:
+        r["name_te"] = lab  # restore ZWNJ that the query service drops
+        changed["zwnj"] += 1
     kept.append(r)
 
 with open(out, "w", newline="", encoding="utf-8") as f:
-    w = csv.DictWriter(f, fieldnames=list(rows[0].keys()) + ["wd_class"])
+    w = csv.DictWriter(f, fieldnames=["name_te", "name_latin", "lang", "kind", "source", "source_id", "licence", "wd_class"])
     w.writeheader()
     w.writerows(kept)
 log_path = re.sub(r"\.csv$", "", out) + "_dropped.tsv"
