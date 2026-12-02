@@ -354,6 +354,26 @@ def test_the_repository_pack_table_must_pin_the_approved_licence_commit(tmp_path
     assert code == 1 and bad[0]["detail"] == {"pack_table": ["1ee65d5c"], "approved_inputs": ["ecb9a27d"]}
 
 
+def test_approved_inputs_moved_to_a_new_commit_while_the_repository_pack_table_stays_fails(tmp_path):
+    """The corpus-v2 case: approved_inputs.json is bumped to the latest licence-table commit and shards/pack_table.json is
+    forgotten. The job's own table agrees with approved_inputs, so only the two repository pins differ."""
+    new = "teams/10-post-training/licences/licence_table.md@1ee65d5c (Stage 0)"
+    root, tok = repo(tmp_path, pack={**PACK, "license_source": new})        # shards/pack_table.json keeps the ecb9a27d row
+    job_table = root / "out" / "job_table.json"
+    job_table.write_text(json.dumps({"packs": {"code-go": {k: PACK[k] for k in ("language", "script", "domain", "lane", "license")}
+                                               | {"license_source": new}}}))
+    write_run(root, tok, pack_table=str(job_table))
+    code, r = run(root, tok)
+    bad = [c for c in r["items"]["4_licence_rows"]["checks"] if not c["ok"]]
+    assert code == 1 and failed(r) == {"4_licence_rows"} and len(bad) == 1
+    assert bad[0]["check"] == "shards/pack_table.json pins the same licence-table commit as approved_inputs.json"
+    assert bad[0]["detail"] == {"pack_table": ["ecb9a27d"], "approved_inputs": ["1ee65d5c"]}
+    # the same two pins, moved together, pass
+    (root / fc.PATHS["repo_pack_table"]).write_text(json.dumps({"packs": {"code-go": {
+        **{k: PACK[k] for k in ("language", "script", "domain", "lane", "license")}, "license_source": new}}}))
+    assert run(root, tok)[0] == 0
+
+
 def test_licence_commits():
     assert fc.licence_commits("teams/x/licence_table.md@ecb9a27d367189a9 (Stage 0)") == {"ecb9a27d367189a9"}
     assert fc.licence_commits("licence_table.md at fb7d5e6") == set() and fc.licence_commits(None) == set()
