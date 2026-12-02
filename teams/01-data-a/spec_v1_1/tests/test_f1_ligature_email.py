@@ -127,8 +127,9 @@ def test_ligature_top_level_domain_is_masked_in_code_comments_and_strings(cleane
                                           ("oﬃce", "helsinki." + chr(0xFB01))])
 def test_exempt_mailboxes_stay_exempt_with_a_ligature_top_level_domain(cleaner, pack, local, domain):
     text = "ﬁ " + local + "@" + domain + "\n"
-    expected = "keep" if local in ("info", "oﬃce") or domain == "example.com" else "fix"
-    assert cleaner.f1(row(text, pack))[0] == expected
+    for pattern in (cleaner._F1_EMAIL, cleaner._F1P_EMAIL):
+        assert pattern.search(text).group(0) == local + "@" + domain
+    assert cleaner.f1(row(text, pack))[0] == "keep"
 
 
 @pytest.mark.parametrize("text", ["name@helsinki", "name@" + chr(0xFB01), "name@helsinki." + chr(0xFB01) + "1",

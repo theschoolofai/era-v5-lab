@@ -14,7 +14,10 @@ and domain. Only matched mailbox keys are expanded for the existing role/domain
 exemptions. The matcher replaces original spans, preserving source characters
 outside those spans. No whole-text normalization, fullwidth expansion, phone
 pattern change, pack-scope change or English F1 change is included. Code still
-requires a tree-sitter comment or string.
+requires a tree-sitter comment or string. Also outside this change: the mailing-list "name at host" form with a
+ligature stays unmasked (the old math fold used to catch it), and organisation words are read unfolded, so
+`O<ffi>ce: jor<fi>dan@mail.io` (ligatures U+FB03 and U+FB01) is masked where the folded reference keeps it (over-masking, as the approved cleaner already does
+for ASCII addresses).
 
 - Baseline cleaner SHA-256:
   `b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10`.
@@ -22,11 +25,11 @@ requires a tree-sitter comment or string.
   `82f31e3c15f0bd96b708b1555fbaa9a3b8447c000582cf109c116128436aadd8`; the first version of this candidate was
   `cfa71ff3962f506eb484ca230a49c2d0904fb1ebaa3ecd025b60522209b770a4`.
 - The frozen sheet and production/job pins are unchanged. Adoption requires a
-  separate reviewed decision; do not restart the active job for this draft.
+  separate reviewed decision; do not restart the active job for this candidate.
 
 ## Reproduce
 
-From the repository root, using Python 3.12 and the pinned cleaner requirements
+From the repository root, using Python 3.13.18 and the pinned cleaner requirements
 in `teams/01-data-a/spec_v1/requirements.txt`. The integration tests also use the
 job's pinned NumPy 2.4.3, pandas 2.3.3, SciPy 1.15.3, tokenizers 0.23.3 and
 PyTorch 2.13.0 (the CPU wheel was used here).
@@ -96,7 +99,7 @@ JSON files hold document IDs, counts, hashes and seconds, never text or an addre
 `name@helsinki.` plus U+FB01 was missed: the pattern wanted two or more letters after the last dot, and a ligature is one
 character. Both patterns (`_F1_EMAIL`, `_F1P_EMAIL`) now end in `\.(?:[A-Za-z<U+FB00-FB06>]{2,}|[<U+FB00-FB06>])`. 58 new tests
 (all 7 ligatures as the TLD on 5 packs, a ligature label plus a ligature TLD, code comments and strings, role and example
-domains stay exempt, an adjacent Indic phone stays unexempted); 44 of them fail on the previous `clean.py`.
+domains stay exempt, an adjacent Indic phone stays unexempted, and 5 strings that must not match); 44 of them fail on the previous `clean.py`.
 
 ### Point 2: cadj-commits, every canonical document
 
@@ -128,7 +131,7 @@ All 86 parts, 1,444,766 documents, each part found by its sha256 in `tokenizer_s
 `7fd647c8...`): `parts_missing` and `files_not_in_manifest` are empty and every row count equals the manifest (so, unlike
 the local snapshot in the first version of this PR, nothing differs from the canonical sample). The full `clean()` of the
 baseline, the previous and the candidate on every document: **2 documents differ**, both `keep` to `fix`, one `<EMAIL>`
-tag added each, 0 drop decisions changed, 0 errors, 0 candidate idempotence failures:
+tag added each, 0 drop decisions changed, 0 errors, 0 candidate idempotence failures (checked on the changed documents only):
 
 | part | doc_id | address |
 |---|---|---|
@@ -139,7 +142,9 @@ The second one is a change no earlier cleaner made and that the 1% selection (`s
 version did not reach: the only way to see it was the full run, as TSAI's re-check says. The previous candidate and this
 one give identical results on all 1,444,766 documents, so the top-level-domain fix changes nothing on the canonical
 sample; it is a guard for text that has such an address. Reference check on the 764 documents that hold a ligature
-(including 0 in cadj-commits): `fold(candidate f1 output) == baseline f1 output on the folded text` holds for 764 of 764.
+(including 0 in cadj-commits): `fold(candidate f1 output) == baseline f1 output on the folded text` holds for 764 of 764. Those 764 include 170 documents on packs where the shared F1 never runs (en 139, cadj-notebooks and
+cadj-stackexchange 31); the 594 that exercise it are math 368, sci 216 and code 10. No Indic document holds a ligature, so
+the Indic path is covered by the unit tests only.
 The run took 298.5 s with 10 worker processes (`full_sample.json`). Not run: #948's whole-pipeline 1% rerun
 (`slice_sample.py`, seed 20261128), because no pin moves; and no end-to-end cleaning, dedup, F2 or sharding run is claimed.
 The harm run on the 38 sample packs (`run_current_harm.py`) gives 29 PASS, 4 FAIL, 5 NOT_TESTABLE with a `summary.csv`
@@ -156,7 +161,7 @@ python3 -I teams/01-data-a/tools/f1_ligature_full_sample.py --baseline $B --prev
 # cadj-commits only: add  --packs cadj-commits  (about 4 s)
 ```
 
-### Point 4: speed (TSAI's rule of 14 Nov: no Python loops over tokens, batched work, report the time)
+### Point 4: speed (TSAI's rule, General: "batched, no Python loops; wall time; exact command + last output lines in the PR")
 
 `tools/time_f1_ligature_cleaners.py`: one process (so one core), the same 19,000 documents of the 38 sample packs for the
 three cleaners, the first cleaner rotating every round, 5 rounds, reading not timed, 0 errors; all 19,000 results are
@@ -173,7 +178,8 @@ other job of ours running; `timing.json` holds every run.
 
 The runs of one cleaner differ by up to 15% from each other (the candidate's five `clean()` runs are 12.39 to 13.71 s), so
 the "best" column is noise; the medians say the same thing: no measurable change in `clean()`, and the F1 function alone
-at most 2% slower, within the spread of its own runs (2.19 to 2.36 s). The added work is `str.translate` on the matched
+about 2 to 3% slower by median (under 1% by best), within the spread of its own runs (2.19 to 2.36 s); not visible in
+`clean()`. The added work is `str.translate` on the matched
 local part and domain of each address F1 finds, and a second alternative at the end of two patterns.
 
 Static grep of the lines this PR adds to `build/f1_rule.py` (and the same lines in `clean.py`) for `for`, `while`,
@@ -196,7 +202,13 @@ python3 -I teams/01-data-a/tools/time_f1_ligature_cleaners.py --cleaner baseline
   --out teams/01-data-a/spec_v1_1/results/cleaner/f1_ligature_followup/timing.json
 ```
 
+The last two lines the tool prints (best and median seconds per cleaner; the same numbers are in `timing.json`):
+
+```text
+clean {'baseline': (13.574, 13.639), 'previous': (12.464, 13.69), 'candidate': (12.394, 13.631)}
+shared_f1 {'baseline': (2.171, 2.206), 'previous': (2.181, 2.221), 'candidate': (2.191, 2.252)}
+```
+
 This is a cleaner comparison, not a new end-to-end cleaning/dedup/F2/sharding
 run or production validation. The five packs without gold remain NOT_TESTABLE.
-Review, canonical-sample revalidation as required by TSAI, and an explicit
-adoption/pin decision remain before production use.
+Review and an explicit adoption/pin decision remain before production use (the canonical-sample run is point 3).

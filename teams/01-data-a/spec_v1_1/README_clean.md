@@ -57,11 +57,11 @@ preserves every character outside masked spans: no NFKC or whole-text fold is ad
 Phones, addresses, pack scope, English's separate F1 and code's comment/string
 restriction retain their existing rules. This does not add fullwidth-address detection.
 
-**The fold ruling this rests on (lab rule 2).** TSAI ruled on 28 Nov (#912, #915) that
+**The fold ruling this rests on (lab rule 2).** TSAI ruled on 28 Nov (review on #912; issue #915) that
 the cleaner is Unicode NFC only, never NFKC, and deferred DA-A5-002 for that reason. The
 table `_F1_EMAIL_LIGATURES` is a compatibility fold, so it needs a ruling of its own to
-be inside that rule. Two rulings bear on it, and TSAI is asked to confirm which one
-covers it:
+be inside that rule. One ruling bears on it, and TSAI is asked to confirm that it
+covers F1's keys:
 
 - TSAI's ruling 3 on #898 (28 Nov): the NFKC in the dedup hash key is acceptable
   "because it is only inside the dedup key and the cleaned text is not changed". The
@@ -76,7 +76,10 @@ covers it:
 
 If TSAI rules that F1's keys are not covered, the alternative is to drop the table and
 match role/domain exemptions on the ASCII spelling only (a ligature-spelled `office@...`
-would then be masked, not kept), which needs no fold at all.
+would then be masked, not kept), which needs no fold at all. The cost was measured on the 195 sample
+documents that hold both a ligature and an `@`: without the table one more document changes, sci-finepdfs
+`d14d57d2f7ae06c9`, an `office@` role mailbox written with U+FB03 (twice), which the table keeps and the
+fallback would mask.
 
 Candidate `clean.py` SHA-256:
 `82f31e3c15f0bd96b708b1555fbaa9a3b8447c000582cf109c116128436aadd8`.
