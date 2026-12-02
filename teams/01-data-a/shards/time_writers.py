@@ -27,8 +27,11 @@ shards_summary.json, which holds the timings) and says "identical" or "DIFFERENT
 deleted once they are compared, unless --keep. A table is also written to <work-dir>/timing.json.
 
 Threads. run_shards.py gives each writer CPUs / N tokenizer threads unless RAYON_NUM_THREADS is set, and it counts CPUs with
-sched_getaffinity, which in a container can say the host's. The script prints both CPU counts and the variable; set
-RAYON_NUM_THREADS=1 in the environment to time one thread per writer. The caller's variable is kept for every count.
+sched_getaffinity, which in a container can say the host's. The script prints both CPU counts, the variable and the container's
+CPU limit (cgroup v2 cpu.max, or v1 cpu.cfs_quota_us / cpu.cfs_period_us: quota / period vCPUs, "max" when there is none,
+"n/a" when the files are not there). On a pod limited by a quota (Runpod) both counts can be the host's; when the limit is
+below them and the variable is not set, the script warns: set RAYON_NUM_THREADS (or --threads) explicitly on the job machine.
+Set RAYON_NUM_THREADS=1 in the environment to time one thread per writer. The caller's variable is kept for every count.
 
 Nothing here changes a shard: it only calls run_shards.py.
 """
@@ -50,12 +53,48 @@ import run_shards  # noqa: E402
 
 SUMMARY = run_shards.SUMMARY
 THREADS = "RAYON_NUM_THREADS"
+CGROUP_ROOT = Path("/sys/fs/cgroup")  # where cgroup_cpu_limit looks; a test points it at a folder of its own
 
 
 def cpus():
     """(CPUs this process may use, CPUs the machine has): they differ in a container."""
     usable = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None
     return usable, os.cpu_count()
+
+
+def _numbers(path):
+    """The whitespace-separated words of a small file, or None when it is not there or unreadable."""
+    try:
+        return Path(path).read_text(encoding="utf-8").split()
+    except OSError:
+        return None
+
+
+def cgroup_cpu_limit(root=None):
+    """(vCPU limit, where it came from): a number of vCPUs (quota / period), "max" (no quota) or None (no cgroup file here).
+    cgroup v2: <root>/cpu.max ("<quota|max> <period>"); v1: cpu.cfs_quota_us (-1 = none) and cpu.cfs_period_us, in <root>/cpu
+    or <root>/cpu,cpuacct. Only the container's own cgroup is read: on a pod this is the pod's quota."""
+    root = Path(CGROUP_ROOT if root is None else root)
+    words = _numbers(root / "cpu.max")
+    if words:
+        if words[0] == "max":
+            return "max", "cpu.max"
+        try:
+            quota, period = int(words[0]), int(words[1] if len(words) > 1 else 100000)
+            if quota > 0 and period > 0:
+                return round(quota / period, 2), "cpu.max"
+        except ValueError:
+            pass
+        return None, "cpu.max (unreadable)"
+    for folder in (root / "cpu", root / "cpu,cpuacct", root / "cpuacct,cpu"):
+        quota, period = _numbers(folder / "cpu.cfs_quota_us"), _numbers(folder / "cpu.cfs_period_us")
+        if quota and period:
+            try:
+                q, p = int(quota[0]), int(period[0])
+            except ValueError:
+                return None, "cpu.cfs_quota_us (unreadable)"
+            return ("max", "cpu.cfs_quota_us") if q < 0 else (round(q / p, 2) if p > 0 else None, "cpu.cfs_quota_us")
+    return None, "none found"
 
 
 def count_jobs(input_dir, passthrough):
@@ -141,6 +180,9 @@ def oversubscribed(workers, jobs):
     return [n for n in workers if n > jobs]
 
 
+def cgroup_line(limit, source):
+    return ("n/a (" + source + ")") if limit is None else ("none (cpu quota is max)" if limit == "max" else f"{limit} vCPU ({source})")
+
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -164,8 +206,16 @@ def main(argv=None):
         if flag in passthrough:
             sys.exit(f"time_writers: {flag} is set by this script")
     usable, total = cpus()
-    print(f"CPUs this process may use: {'n/a' if usable is None else usable}; the machine's: {total}; {THREADS}: "
+    limit, limit_source = cgroup_cpu_limit()
+    threads_set = args.threads is not None or THREADS in os.environ
+    print(f"CPUs this process may use: {'n/a' if usable is None else usable}; the machine's: {total}; cgroup CPU limit: "
+          f"{cgroup_line(limit, limit_source)}; {THREADS}: "
           f"{args.threads if args.threads is not None else os.environ.get(THREADS, 'not set (run_shards.py uses CPUs / workers)')}")
+    cpu_count = usable or total
+    if isinstance(limit, float) and cpu_count and limit < cpu_count and not threads_set:
+        print(f"time_writers: WARNING: the container is limited to {limit} vCPU but reports {cpu_count} CPUs, so run_shards.py would "
+              f"give each writer {cpu_count} / N tokenizer threads, too many for the quota. Set {THREADS} or --threads explicitly "
+              "on the job machine (and use the same value in the job).", file=sys.stderr)
     jobs = count_jobs(args.input, passthrough)
     too_many = oversubscribed(args.workers, jobs)
     if too_many:
@@ -195,7 +245,8 @@ def main(argv=None):
               "as figures for that many writers.", file=sys.stderr)
     if failed:
         print(f"time_writers: run_shards.py failed or wrote no tokens with workers {failed}", file=sys.stderr)
-    report = {"cpus_usable": usable, "cpus_total": total, "jobs": jobs, "counts_above_jobs": too_many, "identical_shards": same, "rows": rows}
+    report = {"cpus_usable": usable, "cpus_total": total, "cgroup_vcpu_limit": limit, "cgroup_limit_source": limit_source,
+              "jobs": jobs, "counts_above_jobs": too_many, "identical_shards": same, "rows": rows}
     (args.work_dir / "timing.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return 0 if same and not failed else 1
 

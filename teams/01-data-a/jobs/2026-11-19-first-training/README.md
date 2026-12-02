@@ -141,8 +141,13 @@ min(N, jobs), also `concurrency` in `timing.json`), wall seconds, tokens per sec
 each writer's peak memory (the running writers times it bounds the run), and checks the shards are identical for every
 number. Put the number that is fastest and fits in memory into the job request (`--shard-workers N`); #1010 measured 4.78 to
 4.97M tokens per second with 12 writers on 12 cores, and a writer peaks at 1 to 4 GB, so 12 writers fit a 64 GiB machine.
-Set `RAYON_NUM_THREADS=1` first to time one tokenizer thread per writer, and compare the two CPU counts it prints: in a
-container, the first can be the host's.
+Set `RAYON_NUM_THREADS=1` first to time one tokenizer thread per writer. It prints the CPUs the process may use, the
+machine's, and the container's CPU limit (cgroup v2 `/sys/fs/cgroup/cpu.max`, or v1 `cpu.cfs_quota_us` / `cpu.cfs_period_us`:
+quota / period vCPUs, `none` when the quota is `max`, `n/a` when the files are not there; also `cgroup_vcpu_limit` in
+`timing.json`). On a pod limited by a quota (Runpod) both CPU counts can be the host's, so CPUs / N would oversubscribe the
+tokenizer threads: when the limit is below the CPU count and `RAYON_NUM_THREADS` is not set it warns. On the job machine, if the
+limit is below the CPU count, set `RAYON_NUM_THREADS` (or give `--threads`) explicitly, to the same value in the timing step
+and in the job.
 
 Process both splits through clean, overlap, dedup/apply, F2 and the raw ledger.
 For H3, add `"h3": {"mode": "run", "settings":

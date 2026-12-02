@@ -210,3 +210,62 @@ def test_the_job_readme_command_for_the_timing_step_has_no_pack_and_is_strict():
     text = (HERE.parent.parent / "jobs" / "2026-11-19-first-training" / "README.md").read_text(encoding="utf-8")
     command = text[text.index("time_writers.py --input"):].split("```")[0]
     assert "--strict" in command and " --pack " not in command and "--split all" in command
+
+
+@pytest.mark.parametrize("files, want", [
+    ({"cpu.max": "200000 100000\n"}, (2.0, "cpu.max")),
+    ({"cpu.max": "150000 100000\n"}, (1.5, "cpu.max")),
+    ({"cpu.max": "max 100000\n"}, ("max", "cpu.max")),
+    ({"cpu.max": "50000\n"}, (0.5, "cpu.max")),                                   # period left out: the kernel's default 100000
+    ({"cpu/cpu.cfs_quota_us": "400000\n", "cpu/cpu.cfs_period_us": "100000\n"}, (4.0, "cpu.cfs_quota_us")),
+    ({"cpu,cpuacct/cpu.cfs_quota_us": "-1\n", "cpu,cpuacct/cpu.cfs_period_us": "100000\n"}, ("max", "cpu.cfs_quota_us")),
+    ({}, (None, "none found")),
+    ({"cpu.max": "garbage\n"}, (None, "cpu.max (unreadable)")),
+    ({"cpu/cpu.cfs_quota_us": "x\n", "cpu/cpu.cfs_period_us": "100000\n"}, (None, "cpu.cfs_quota_us (unreadable)")),
+])
+def test_the_cgroup_cpu_limit_is_read_from_v2_or_v1_files(tmp_path, files, want):
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    assert tw.cgroup_cpu_limit(tmp_path) == want
+    assert tw.cgroup_cpu_limit(tmp_path / "missing") == (None, "none found")
+
+
+def test_the_limit_is_printed_recorded_and_warned_about_when_below_the_cpus(run4, table4, tmp_path, capsys, monkeypatch):
+    (tmp_path / "cg").mkdir()
+    (tmp_path / "cg" / "cpu.max").write_text("200000 100000\n", encoding="utf-8")
+    monkeypatch.setattr(tw, "CGROUP_ROOT", tmp_path / "cg")
+    monkeypatch.setattr(tw, "cpus", lambda: (64, 64))                           # the host's count, as in a pod
+    monkeypatch.delenv(tw.THREADS, raising=False)
+    assert timing(run4, table4, tmp_path / "t1", "--workers", "1", "--pack", "pk-a") == 0
+    out, err = capsys.readouterr()
+    assert "cgroup CPU limit: 2.0 vCPU (cpu.max)" in out.splitlines()[0]
+    assert "limited to 2.0 vCPU but reports 64 CPUs" in err and "RAYON_NUM_THREADS or --threads" in err
+    report = json.loads((tmp_path / "t1" / "timing.json").read_text(encoding="utf-8"))
+    assert report["cgroup_vcpu_limit"] == 2.0 and report["cgroup_limit_source"] == "cpu.max"
+    # the variable set by the caller, or --threads: no warning
+    monkeypatch.setenv(tw.THREADS, "2")
+    assert timing(run4, table4, tmp_path / "t2", "--workers", "1", "--pack", "pk-a") == 0
+    assert "limited to" not in capsys.readouterr().err
+    monkeypatch.delenv(tw.THREADS)
+    assert timing(run4, table4, tmp_path / "t3", "--workers", "1", "--pack", "pk-a", "--threads", "2") == 0
+    assert "limited to" not in capsys.readouterr().err
+
+
+def test_no_limit_and_no_file_say_so_and_do_not_warn(run4, table4, tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(tw, "cpus", lambda: (8, 8))
+    monkeypatch.delenv(tw.THREADS, raising=False)
+    for text, line, source in (("max 100000\n", "none (cpu quota is max)", "cpu.max"), (None, "n/a (none found)", None)):
+        cg = tmp_path / f"cg{text is None}"
+        cg.mkdir()
+        if text:
+            (cg / "cpu.max").write_text(text, encoding="utf-8")
+        monkeypatch.setattr(tw, "CGROUP_ROOT", cg)
+        assert timing(run4, table4, tmp_path / f"t{text is None}", "--workers", "1", "--pack", "pk-a") == 0
+        out, err = capsys.readouterr()
+        assert f"cgroup CPU limit: {line}" in out.splitlines()[0] and "limited to" not in err
+
+
+def test_the_job_readme_says_to_set_the_threads_explicitly_when_the_quota_is_below_the_cpus():
+    text = (HERE.parent.parent / "jobs" / "2026-11-19-first-training" / "README.md").read_text(encoding="utf-8")
+    assert "cpu.max" in text and "cpu.cfs_quota_us" in text and "set `RAYON_NUM_THREADS` (or give `--threads`) explicitly" in text
