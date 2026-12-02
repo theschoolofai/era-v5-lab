@@ -85,7 +85,7 @@ def test_run_refuses_an_unexpected_exit_code():
     assert FE.run([sys.executable, "-c", "import sys; sys.exit(1)"], ok=(0, 1)).returncode == 1
 
 
-V3_ERR = "fingerprints v3 set_sha256 " + "3f14c40a1505b1337a49bf4b4abe1e68ea4054bc43896f920931b6ce57e8da4b" + \
+V3_ERR = "fingerprints v3 set_sha256 " + "db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150" + \
     " (full set)\ndocs 3 flagged 1 (33.33%) by benchmark {'math': 1}\n"
 
 

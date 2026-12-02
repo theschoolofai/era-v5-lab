@@ -1,9 +1,10 @@
-r"""Check a projection (doc_id, text) against Team 9's fingerprint set v3 (in review, #909); ids and counts only.
+r"""Check a projection (doc_id, text) against Team 9's fingerprint set v3 (#909, merged); ids and counts only.
 
     python -s teams/01-data-a/post_training/tools/v3_check.py <export of #909> <commit> <projection.parquet> <out.json>
 
-<export of #909>: a folder with #909's teams/09-evaluation/decontam/ and teams/09-evaluation/fingerprints/v3/ at
-<commit> (for example `git archive <commit> teams/09-evaluation | tar -x -C <folder>`). Runs that folder's
+<export of #909>: a folder with teams/09-evaluation/decontam/ and teams/09-evaluation/fingerprints/v3/ at <commit>,
+#909's merge commit b9419514 or a later main (for example `git archive <commit> teams/09-evaluation | tar -x -C
+<folder>`, or the repository root itself when it is checked out at <commit>). Runs that folder's
 decontam_check.py, unchanged, with --fingerprints <folder>/teams/09-evaluation/fingerprints/v3 --max-items 100000 on
 the projection; stops unless the set's set_sha256 is V3_SET_SHA256, the scope is the full set and every doc was
 checked. Writes the flagged doc_ids with their benchmark item ids, counts per benchmark, the projection's sha256, the
@@ -14,7 +15,9 @@ import hashlib, json, re, subprocess, sys
 from collections import Counter
 from pathlib import Path
 
-V3_SET_SHA256 = "3f14c40a1505b1337a49bf4b4abe1e68ea4054bc43896f920931b6ce57e8da4b"
+# v3 as merged (#909 at b9419514): 35 benchmarks. Before the merge it was 3f14c40a… (32 benchmarks); the merge added
+# INCLUDE, IndicSentiment and IndicXParaphrase and left the other 32 byte-identical.
+V3_SET_SHA256 = "db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150"
 
 
 def sha256(p):
@@ -50,7 +53,7 @@ def main(argv=None):
     rows = pq.read_metadata(proj).num_rows
     if res["set_sha256"] != V3_SET_SHA256 or res["scope"] != "full set" or res["docs"] != rows:
         sys.exit(f"checked {res['docs']} of {rows} docs with {res['version']} {res['scope']} {res['set_sha256']}")
-    rec = {"what": "supplementary check against Team 9's fingerprint set v3 (in review, #909); not the pinned F2 set",
+    rec = {"what": "supplementary check against Team 9's fingerprint set v3 (#909, merged); not the pinned F2 set",
            "fingerprints": {"pr": 909, "commit": commit, **{k: res[k] for k in ("version", "set_sha256", "scope")}},
            "command": "python -s <export of #909>/teams/09-evaluation/decontam/decontam_check.py <projection> "
                       "--fingerprints <export of #909>/teams/09-evaluation/fingerprints/v3 --max-items 100000",

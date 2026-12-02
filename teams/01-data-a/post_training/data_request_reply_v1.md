@@ -24,8 +24,9 @@ Two rules, as TSAI answered them in G1 on 28 Nov (08:02 UTC), after Aneesha aske
 **Delivery boundaries (v1).**
 - **RL math:** 108,638 rows are built, of which **40,801** have an exact-number answer that Team 10's verifier can
   score today; the 67,837 symbolic rows need further verifier work before RL can use them. The pool is checked
-  against fingerprints v2 (the pinned F2 set, 20 benchmarks) and also against v3 (in review, #909, 32 benchmarks),
-  whose hits are left out; Team 9 asks for a recheck with v3 once #909 merges.
+  against fingerprints v2 (the pinned F2 set, 20 benchmarks) and also against v3 (#909, 35 benchmarks), whose hits
+  are left out. Rechecked with v3 as merged (`b9419514`, set `db85c9a0…`) on 1 Dec, as Team 9 asked: same results
+  ([§1.2](#12-math-gsm8k-and-omni-math-check-on-kaggle)).
 - **SFT:** the figures are availability estimates from 500-row samples per source (plus the full oasst2 profile in
   [§3.1](#31-oasst2-conversation-level-profile)); staging, the SFT pack_table rows and their acceptance checks come
   after Team 10 freezes its subsets and weights (Team 10: by Mon 30 Nov).
@@ -72,7 +73,7 @@ RL release. It needs its own licence row before staging.
 | exact duplicate (question lowercased, spaces collapsed) | 38 | 112,829 |
 | F2, G9 fingerprints v2 full set (`2826a3b8…`), on question + answer | 733 | 112,096 |
 | MATH (train, test), MATH-500, GSM8K (train, test), Omni-MATH: equal or one shared 13-word run (Kaggle, [§1.2](#12-math-gsm8k-and-omni-math-check-on-kaggle)) | 860 | 111,236 |
-| v3 check ([§1.2](#12-math-gsm8k-and-omni-math-check-on-kaggle)): Team 9's fingerprint set v3 (in review, #909) flags MATH test (584) and MMLU-Pro test (24) | 608 | 110,628 |
+| v3 check ([§1.2](#12-math-gsm8k-and-omni-math-check-on-kaggle)): Team 9's fingerprint set v3 (#909) flags MATH test (584) and MMLU-Pro test (24) | 608 | 110,628 |
 | answer guessable (one letter A-E, yes/no, true/false) | 315 | 110,313 |
 | answer longer than the verifier's `MAX_ANSWER_CHARS` (200) | 1,675 | **108,638** |
 
@@ -88,7 +89,8 @@ the number-answer rows alone cover it; the symbolic rows need a symbolic checker
   gave byte-identical files (both parquets, `summary.json`, `pack_table_row.json`).
 - **Required inputs.** The builder stops unless the drop list is the committed `rl_math_pool_v1_drop_list.json`
   (its default; sha256 `6162be20…`), the v3 drop list is the committed `rl_math_pool_v1_v3_drop_list.json` (sha256
-  `d164efa2…`, made with v3 `3f14c40a…`) and the fingerprint set is the agreed v2 full set (`2826a3b8…`); tests check
+  `d164efa2…`, made with v3 before its merge, `3f14c40a…`; the merged set gives the same 608 doc_ids, §1.2) and the
+  fingerprint set is the agreed v2 full set (`2826a3b8…`); tests check
   each refusal.
 - **Formal F2 on the built file**, on the audit projection: `decontam_check.py` full set, 0 of 108,638 flagged;
   `canary_scan.py`, 0 hits. The count-only evidence, tied to the parquet's sha256, with the exact commands and the
@@ -129,9 +131,9 @@ the dev machine) with Team 10's `math500_guard.py` method: exact match of the no
 `HuggingFaceH4/MATH-500` @6e4ed1a2, `openai/gsm8k` @740312ad (7,473 train, 1,319 test), `KbsdJames/Omni-MATH` @40ba231d
 (4,428). Output: counts and doc_ids only ([`rl_math_pool_v1_drop_list.json`](rl_math_pool_v1_drop_list.json)).
 
-**v3 check.** Team 9's fingerprint set v3 (in review, #909 at `c2b8e4e7`, set `3f14c40a…`, 32 benchmarks, 12 of
-them not in v2) fingerprints MATH test with its solutions, and MMLU-Pro. On the pool built without this check
-(`56394b30…`, 109,246 rows, built by the previous commit's builder, `d75b6a20`) it flags 608 rows: 584 MATH test and
+**v3 check.** Team 9's fingerprint set v3 (#909; first run in review at `c2b8e4e7`, set `3f14c40a…`, 32 benchmarks,
+12 of them not in v2) fingerprints MATH test with its solutions, and MMLU-Pro. On the pool built without this check
+(`56394b30…`, 109,246 rows, built by the builder before this check, at `ba707256`) it flags 608 rows: 584 MATH test and
 24 MMLU-Pro test; about half (326) share only one or two runs, and in most of them (at least 574) the runs lie in the
 question text. The Kaggle check above compared questions with MATH problems only, as whitespace-split 13-word runs;
 v3 also fingerprints MATH's solutions, splits words at punctuation, symbols and LaTeX, and covers MMLU-Pro, so it
@@ -139,8 +141,21 @@ sees runs the Kaggle check could not.
 Their doc_ids are [`rl_math_pool_v1_v3_drop_list.json`](rl_math_pool_v1_v3_drop_list.json) (sha256 `d164efa2…`,
 `tools/v3_check.py`, which runs #909's own `decontam_check.py` with the v3 set, unchanged), and the builder leaves
 them out. On the rebuilt pool v3 flags 0 ([`evidence/rl_math_pool_v1_v3_check.json`](evidence/rl_math_pool_v1_v3_check.json)).
-F2's pin stays v2 (`spec_v1/f2_rule.py`); Team 9 (#909, 29 Nov) asks for a recheck with v3 once #909 merges, before
-Team 10 trains, and its set hash is not expected to change.
+F2's pin stays v2 (`spec_v1/f2_rule.py`).
+
+**Recheck with v3 as merged** (Team 9 asked for it on #909, 29 Nov, before Team 10 trains). #909 merged on 1 Dec at
+`b9419514`, with set `db85c9a0…` and 35 benchmarks: it added INCLUDE, IndicSentiment and IndicXParaphrase, and the
+other 32 sets and `decontam_check.py` (`fd5b31e4…`) are byte-identical to `c2b8e4e7`. `tools/v3_check.py` now pins
+`db85c9a0…`. Each input was rebuilt and is byte-identical to the one first checked (sha256 in each evidence file), and
+each result is the same, flagged doc_ids and item ids included; only the commit and set_sha256 differ:
+- the pool built without the v3 drop list (`bf562d28…`, by the builder at `ba707256`): the same 608 doc_ids
+  ([`evidence/rl_math_pool_v1_v3_drop_list_recheck.json`](evidence/rl_math_pool_v1_v3_drop_list_recheck.json)), so
+  the committed drop list (made with `3f14c40a…`) and the builder's pin on it stay as they are;
+- the built pool: 0 ([`evidence/rl_math_pool_v1_v3_check.json`](evidence/rl_math_pool_v1_v3_check.json));
+- oasst2: 11 ([§3.1](#31-oasst2-conversation-level-profile)); xlam: 184 ([§3.2](#32-xlam-function-calling-60k-full-profile)).
+
+The three sets the merge added flag nothing in any of them. Inputs, results and commands:
+[`v3_recheck/summary.md`](v3_recheck/summary.md).
 
 Rows flagged (exact / shared run / either), per candidate:
 
@@ -264,8 +279,8 @@ Notes:
 - **Languages** (by the first turn): 26 in train; English 5,125 (2.07M tokens), Spanish 4,047, Russian 1,186, Chinese
   681, German 543. **No Hindi and no Bengali conversation:** the release has 0 Hindi messages and 1 Bengali message.
 - **F2 and canaries, all 13,851 usable conversations** (turns joined with "\n\n"): 8 flagged (SWE-bench Live 3, MILU
-  2, MMLU 1, HLE 1, IN22-Conv 1; their message-tree ids and item ids are in the profile), 0 canary hits. With v3 (in
-  review, #909) 11 are flagged, the 8 and 3 more (MATH, MBPP, TruthfulQA;
+  2, MMLU 1, HLE 1, IN22-Conv 1; their message-tree ids and item ids are in the profile), 0 canary hits. With v3 (#909,
+  as merged) 11 are flagged, the 8 and 3 more (MATH, MBPP, TruthfulQA;
   [`evidence/oasst2_v3_check.json`](evidence/oasst2_v3_check.json)). Drop the 11 if oasst2 is staged.
 
 ### 3.2 xlam-function-calling-60k (full profile)
@@ -285,7 +300,7 @@ row cannot be told, as the ruling assumed. Profile: [`evidence/xlam_profile_v1.j
   (the function-calling benchmark in Team 9's plan; the runs lie in the user query), SWE-bench Live 13, HLE 4, MILU 1;
   0 canary hits. This is the same result as Team 10's own decontamination report (`sft/decontam_report.md`, #437:
   182 flagged, 59,818 kept) and its eligibility ledger, which already leave those rows out.
-- **v3** (in review, #909): 184 flagged, the same 182 and 2 more (MATH test 1, TruthfulQA 1;
+- **v3** (#909, as merged): 184 flagged, the same 182 and 2 more (MATH test 1, TruthfulQA 1;
   [`evidence/xlam_v3_check.json`](evidence/xlam_v3_check.json)), which a report pinned to v2 does not see. Leave out
   the 184 if xlam is staged; the doc_ids are in the two files.
 
@@ -376,16 +391,18 @@ python -s $T/f2_evidence.py <out> $P/evidence/rl_math_pool_v1_f2_evidence.json
 python -I $T/sft_overlap_ids.py <out>/rl_math_pool_v1.parquet $P/rl_math_pool_v1_sft_math_v4_overlap.json
 # oasst2: conversation-level profile with F2 and canaries
 python -s $T/oasst2_profile.py <work dir> $P/evidence/oasst2_profile_v1.json
-# v3 check (#909, in review), on an export of #909:
-#   git fetch upstream pull/909/head:pr-909 && git archive c2b8e4e7 teams/09-evaluation | tar -x -C <export>
-# the v3 drop list is made on the pool built without it: the builder at d75b6a20 (parquet 56394b30…)
-python -s $T/v3_check.py <export> c2b8e4e77df801fdaa13664f907a1d2a07d78b9a <out of d75b6a20's builder>/rl_math_pool_v1_text.parquet $P/rl_math_pool_v1_v3_drop_list.json
-python -s $T/v3_check.py <export> c2b8e4e77df801fdaa13664f907a1d2a07d78b9a <out>/rl_math_pool_v1_text.parquet $P/evidence/rl_math_pool_v1_v3_check.json
-python -s $T/v3_check.py <export> c2b8e4e77df801fdaa13664f907a1d2a07d78b9a <work dir>/oasst2_conversations_text.parquet $P/evidence/oasst2_v3_check.json
+# v3 check (#909, as merged), on an export of its merge commit (pyarrow 23.0.1, as pinned, for byte-identical inputs):
+M=b9419514d9dbf093cdd324cffa753ba97b99c652   # #909's merge commit
+#   git archive $M teams/09-evaluation | tar -x -C <export>
+# the v3 drop list is made on the pool built without it: the builder at ba707256 (parquet 56394b30…, projection bf562d28…).
+# The committed list was made at c2b8e4e7 (set 3f14c40a…); with the merged set the same command gives the same 608 doc_ids:
+python -s $T/v3_check.py <export> $M <out of ba707256's builder>/rl_math_pool_v1_text.parquet $P/evidence/rl_math_pool_v1_v3_drop_list_recheck.json
+python -s $T/v3_check.py <export> $M <out>/rl_math_pool_v1_text.parquet $P/evidence/rl_math_pool_v1_v3_check.json
+python -s $T/v3_check.py <export> $M <work dir>/oasst2_conversations_text.parquet $P/evidence/oasst2_v3_check.json
 # xlam (gated: needs a Hub token whose account accepted the terms, or HF_HUB_OFFLINE=1 on a <work dir> that holds
 # raw/xlam_function_calling_60k.json): full profile with F2, canaries, then v3
 python -s $T/xlam_profile.py <work dir> $P/evidence/xlam_profile_v1.json
-python -s $T/v3_check.py <export> c2b8e4e77df801fdaa13664f907a1d2a07d78b9a <work dir>/xlam_rows_text.parquet $P/evidence/xlam_v3_check.json
+python -s $T/v3_check.py <export> $M <work dir>/xlam_rows_text.parquet $P/evidence/xlam_v3_check.json
 # SFT samples (500 rows each, seed 0), then F2 and canary on each sample
 python -I $T/sample_sft.py ocr2 cf_cots oci opencode compprog_v2 commitpackft agentic_v1_tool agentic_v1_inter \
     agentic_v2_tool ot3 science_v1 dolly swe_rebench_oh cascade_swe swe_zero terminal

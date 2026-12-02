@@ -11,10 +11,10 @@
   "truthfulqa": 1
  },
  "fingerprints": {
-  "commit": "c2b8e4e77df801fdaa13664f907a1d2a07d78b9a",
+  "commit": "b9419514d9dbf093cdd324cffa753ba97b99c652",
   "pr": 909,
   "scope": "full set",
-  "set_sha256": "3f14c40a1505b1337a49bf4b4abe1e68ea4054bc43896f920931b6ce57e8da4b",
+  "set_sha256": "db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150",
   "version": "v3"
  },
  "flagged": 184,
@@ -1138,5 +1138,5 @@
   "rows": 60000,
   "sha256": "5fe50e94a19cab6ac0411fbf94431c72c61fec79a281536c9acd86a29f247873"
  },
- "what": "supplementary check against Team 9's fingerprint set v3 (in review, #909); not the pinned F2 set"
+ "what": "supplementary check against Team 9's fingerprint set v3 (#909, merged); not the pinned F2 set"
 }
