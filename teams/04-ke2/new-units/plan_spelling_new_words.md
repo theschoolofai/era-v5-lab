@@ -27,6 +27,21 @@ On Team 5's 49M model after 30M tokens (free-GPU screen size):
 The old setup's results (100M tokens, GPT-2 units: 97% of new words in the top 10, spelling 79% vs 32%) do not
 appear at 30M tokens on the Lab 5 model. Whether they appear with more training is the open question (section 9).
 
+## Evidence for every number
+
+All paths are under `teams/04-ke2/new-units/`. `python make_results.py results` rebuilds `results/results.md` from
+the JSON files below.
+
+| Number | File | Made by | Hashes |
+|---|---|---|---|
+| T1 top-1/10/100, median ranks, "beats first piece" (8 KAS checkpoints) | `results/task4_ckpts/t1_<arm>-<seed>.json` (+ `.log`) | `kas_new_units.py`, command in `results/notebooks/ke2_task3_tests_kaggle.ipynb` | checkpoints: `sha256` in `results/task4_ckpts/task3_tests_manifest.json` (checked against #1200's dataset `SHA256SUMS`); units `e94f5382…2505`; table `21072027…168a`; tokenizer `e6b93a93…a64b` (in each JSON) |
+| T2 spelling, KAS arms | `results/task4_ckpts/t2_<arm>-<seed>.json` (`after.unseen` = [exact, letters]) | `kas_spell_ft.py --tok-dropout <arm's rate>`, same notebook | as above |
+| T2 spelling, dense twin | `results/dense200/t2_dense-<seed>.json` | `kas_spell_ft.py`, `results/notebooks/ke2_task3_dense200_kaggle.ipynb` | checkpoints `493a645e…` (1234), `e706c84c…` (1235) in `results/dense200/dense200_manifest.json` |
+| Dense bpb 10M/20M/30M | `results/dense200/dense-<seed>/metrics.jsonl` (`val/bpb`), summary in `dense200_manifest.json` | `train_week2.py`, command in `results/dense200/command_dense-<seed>.txt` | text `557d6a1f…`, held-out `21c6e4b2…`, config in `results/dense200/configs/`, model sha in `dense-<seed>/summary.json` |
+| KAS bpb 10M/20M/30M | #1200 `teams/04-ke2/results/arch49m/kaggle_seed<seed>/screen.json` | design task 4 | as recorded there |
+| 32-byte counts (T3) | `units_lab5_v1.json` → `cap_32_bytes` (`top3000_over_32_bytes` per language), from Team 2's `ke2_words_v1.csv` | `python build_units.py` (prints the counts) | source sha256 `7e603e4b…` recorded in the same file |
+| Unit counts per set | `units_lab5_v1.json` (`sets`, `available`) | `python build_units.py` | sha256 printed by the script |
+
 ## 1. What we want
 
 Longer units (Team 3, task 000) mean a larger dictionary, more rare units and more units never seen in training.
