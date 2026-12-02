@@ -1,5 +1,5 @@
-# Telugu (te) RL templates, draft. Drafted via open-weight DeepSeek (MIT licence) and reviewed by f20201351h-maker (Anirudh Narla).
-# Eligibility stays eval until a Team 2 Telugu reader agrees.
+# AI-drafted: eval only, never train.
+# Telugu (te) RL templates, eval draft. Wording drafted via open-weight DeepSeek (MIT licence) and reviewed by f20201351h-maker.
 # Mechanics follow the signed-off Hindi templates hi_f1_change and hi_f6_minutes (matching RaviNaik's kn_templates_draft.yaml in #238).
 # Check: python teams/10-post-training/rl/indic/generate.py --templates <this file> --check
 
