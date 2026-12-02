@@ -92,6 +92,23 @@ All numbers come from [`measures.py`](../../jobs/evidence/2026-12-01-router-adam
 | Held-out bpb at 600 / 1,200 / 1,221 | 2.3651 / 2.0672 / 2.0643 | 2.3646 / 2.1293 / 2.1259 | 2.3738 / 2.0677 / 2.0665 |
 | Held-out bpb at 1,221: English / code / Indic mean | 1.783 / 3.468 / 1.957 | 1.785 / 3.483 / 2.037 | 1.791 / 3.505 / 1.953 |
 
+### The router gate, layer by layer
+
+How often each arm is over TSAI's 31.25% line: 240 load checks per run (every 5 steps, from step 25 to 1,221), 8 layers each. A check counts as over when any layer is over. A4b samples routes for steps 0 to 200, so no arm crosses before step 205.
+
+| Seed | Arm | Checks over 31.25% (of 240) | Layer-checks over (of 1,920) | Steps 201-450 | 451-800 | 801-1,221 | Last over |
+|---|---|---|---|---|---|---|---|
+| 1234 | A4b+A7 (#892, separate run) | 0 | 0 | 0/50 | 0/70 | 0/84 | never (peak 30.9%) |
+| 1235 | **A4b+A7** (side by side) | **48** | 95 | 48/50 | **0/70** | **0/84** | **450** |
+| 1234 | A4b+A7x | 62 | 157 | 50/50 | 12/70 | 0/84 | 510 |
+| 1235 | A4b+A7x (side by side) | 172 | 234 | 50/50 | 65/70 | 57/84 | 1,220 |
+| 1234 | A4b+A8 | 204 | 601 | 50/50 | 70/70 | 84/84 | 1,220 |
+| 1235 | A4b+A8 (side by side) | 204 | 700 | 50/50 | 70/70 | 84/84 | 1,220 |
+
+![The router gate per layer, per arm and seed: red where a layer's busiest expert is over 31.25%](results/router_gate_heatmap.svg)
+
+**Read:** every arm spikes when A4b's sampling stops at step 200. **A4b+A7 is the only arm that comes back under the line and stays there, at both seeds**: at seed 1235 its 48 checks over are one burst from step 205 to 450 (layers 4 to 8; peak 47.6% in layer 4 at step 230), then none in the last 154 checks. A4b+A7x recovers at seed 1234 (by step 510) but not at seed 1235, where layer 8 stays over to the end. A8 is over in every check after step 200 at both seeds. Made by [`charts.py`](charts.py) from the same metrics files as `measures.py`.
+
 ### What the two seeds show
 
 - **A8 (router on AdamW) balances worst at both seeds.** 15 and 18 dead experts; a layer at 50% in 194 and 149 of 204 load checks after step 200; router drift about 2.5&times; A4b+A7x's to step 200. Its bpb lead at seed 1234 (0.063 below A4b+A7x, 0.014 below #892's A4b+A7) **does not hold** at seed 1235, where A8 and A4b+A7 are level (2.067 and 2.064). **By the [decision rule](#what-is-reported-for-both-arms), A8 is not proposed.**
@@ -105,7 +122,7 @@ All numbers come from [`measures.py`](../../jobs/evidence/2026-12-01-router-adam
 | | |
 |---|---|
 | Why | The only arm that is never worst on any measure: level with A8 on bpb at seed 1235 with far better balance; better than A4b+A7x on bpb at both seeds and on the router gate side by side |
-| Caveat 1 | On current code it **does not fully pass the router gate**: over 31.25% until step 450 and 5 dead experts at seed 1235. "The best of the three", not "balance solved" |
+| Caveat 1 | On current code it **does not fully pass the router gate**: over 31.25% until step 450 (48 of 240 checks, all in one burst from step 205 to 450, then none) and 5 dead experts at seed 1235. "The best of the three", not "balance solved" |
 | Caveat 2 | **Cost at the main-run size**: A7 costs about 19% more per Muon step, and more memory, at A1's size ([#892](https://github.com/theschoolofai/era-v5-lab/pull/892)), which is why #892 preferred A7x |
 | Not proposed | A8 (balances worst at both seeds); A4b+A7x (worse bpb at both seeds; over the line to the end at seed 1235) |
 | Changes | [#892](https://github.com/theschoolofai/era-v5-lab/pull/892)'s proposal was A4b+A7x with A4b+A7 as the fallback; this proposes A4b+A7. #892's README carries a dated note |
