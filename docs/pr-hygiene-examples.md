@@ -10,8 +10,8 @@ Checked against commits on `theschoolofai/era-v5-lab` `main` from 24 Nov 2026 th
 - Rules: `PERSONAL_PATH` for the `/home/` interpreter path, `TEMP_PATH` for the `/tmp/` output path
 
 ```
-[FAIL] result.json:1 | PERSONAL_PATH | /home/ada/venv/bin/python
-[FAIL] result.json:1 | TEMP_PATH | /tmp/dummy-job/out.json
+[FAIL] result.json:1 | PERSONAL_PATH | /home/***
+[FAIL] result.json:1 | TEMP_PATH | /tmp/***
 ```
 
 ## 2. Temp path and home path in a job note
@@ -22,8 +22,8 @@ Checked against commits on `theschoolofai/era-v5-lab` `main` from 24 Nov 2026 th
 - Rules: `TEMP_PATH` on line 14, `PERSONAL_PATH` on line 17
 
 ```
-[FAIL] README.md:1 | TEMP_PATH | /tmp/work
-[FAIL] README.md:2 | PERSONAL_PATH | /home/ada/envs/py/bin/python
+[FAIL] README.md:1 | TEMP_PATH | /tmp/***
+[FAIL] README.md:2 | PERSONAL_PATH | /home/***
 ```
 
 ## 3. macOS home path in review evidence
@@ -34,7 +34,7 @@ Checked against commits on `theschoolofai/era-v5-lab` `main` from 24 Nov 2026 th
 - Rule: `PERSONAL_PATH` for a `/Users/` path
 
 ```
-[FAIL] proofs.json:1 | PERSONAL_PATH | /Users/ada/Downloads/shards
+[FAIL] proofs.json:1 | PERSONAL_PATH | /Users/***
 ```
 
 ## Added checks, from the same week
@@ -44,4 +44,6 @@ WSL and Colab paths are personal paths. These two files match. The values below 
 - PR [#767](https://github.com/theschoolofai/era-v5-lab/pull/767), commit `fb46161e` (24 Nov 2026). `teams/01-data-a/spec_v1_1/results/cleaner/harm_2026_11_23/summary.json` line 8. Rule `PERSONAL_PATH`, a `/mnt/c/Users/` path.
 - PR [#891](https://github.com/theschoolofai/era-v5-lab/pull/891), commit `0b24f3b8` (30 Nov 2026). `teams/05-architecture/jobs/evidence/2026-11-30-seq-length-speed/colab-switch/phase1/manifest.json` line 675. Rule `PERSONAL_PATH`, a `/content/` path.
 
-`/private/tmp`, `C:\tmp`, and the secret patterns (AWS key, private key, GitHub token, `sk-` API key, Slack token) had no match in commits from 24 Nov 2026 through 30 Nov 2026. Those rules are covered by `tests/test_pr_hygiene_check.py` with dummy values. A secret finding prints the kind, for example `AWS key`, and not the secret.
+`/private/tmp`, `C:\tmp`, and the secret patterns (AWS key, private key, GitHub token, `sk-` API key, Hugging Face `hf_` token, Google `AIza` key, Slack token) had no match in commits from 24 Nov 2026 through 30 Nov 2026. Those rules are covered by `tests/test_pr_hygiene_check.py` with dummy values. The log prints the kind of secret and a masked email or path. A line that only lists scrub prefixes, such as `"/Users/", "/home/", "/content/"`, is not a finding.
+
+The workflow step is advisory. It edits `.github/workflows/pr-guard.yml`, which the existing path rule blocks for students. TSAI decides whether a finding fails the job before this check is required.

@@ -84,7 +84,13 @@ class HygieneTests(unittest.TestCase):
             found = rules(f"keep {secret} here", "config.txt")
             self.assertIn(("SECRET", label), found)
             self.assertNotIn(secret, [value for _, value in found])
-        self.assertEqual(rules("AKIA short\nsk-short\nxoxb-short\n", "a.txt"), [])
+        self.assertEqual(rules("AKIA short\nsk-short\nxoxb-short\nhf_hub\nAIzaSHORT\n", "a.txt"), [])
+        hf = "hf_" + "a" * 34
+        google = "AIza" + "b" * 35
+        for secret, label in ((hf, "Hugging Face token"), (google, "Google API key")):
+            found = rules(f"keep {secret} here", "config.txt")
+            self.assertIn(("SECRET", label), found)
+            self.assertNotIn(secret, [value for _, value in found])
 
     def test_size_threshold_and_lfs_exemption(self):
         def sized(size, lfs=False):
@@ -170,6 +176,27 @@ class HygieneTests(unittest.TestCase):
             ("PERSONAL_PATH", "/content/store"),
         ])
 
+    def test_log_masks_email_and_path(self):
+        email = hygiene.render(hygiene.Finding("a.py", 1, "EMAIL", "ada@lab.org"))
+        self.assertEqual(email, "[FAIL] a.py:1 | EMAIL | ***@***")
+        self.assertNotIn("ada", email)
+        home = hygiene.render(hygiene.Finding("a.py", 2, "PERSONAL_PATH", "/home/ada/proj"))
+        self.assertEqual(home, "[FAIL] a.py:2 | PERSONAL_PATH | /home/***")
+        self.assertNotIn("ada", home)
+        users = hygiene.render(hygiene.Finding("a.py", 3, "PERSONAL_PATH", r"C:\Users\ada\proj"))
+        self.assertEqual(users, "[FAIL] a.py:3 | PERSONAL_PATH | C:/Users/***")
+        self.assertNotIn("ada", users)
+        temp = hygiene.render(hygiene.Finding("a.json", 4, "TEMP_PATH", "/tmp/dummy-job/out.json"))
+        self.assertEqual(temp, "[FAIL] a.json:4 | TEMP_PATH | /tmp/***")
+
+    def test_prefix_scrub_list_is_not_a_leak(self):
+        listed = 'PRIVATE_PATH_PREFIXES = ("/Users/", "/home/", "/content/", "/private/tmp/")'
+        self.assertEqual(rules(listed, "collect.py"), [])
+        self.assertEqual(rules(listed, "note.md"), [])
+        self.assertEqual(rules('root = "/home/"', "a.py"), [("PERSONAL_PATH", "/home/")])
+        leaked = rules('cmd = "/home/ada/proj --out /tmp/job"', "run.json")
+        self.assertEqual([rule for rule, _ in leaked], ["PERSONAL_PATH", "TEMP_PATH"])
+
     def test_git_diff_scans_the_whole_modified_file(self):
         parent = ROOT / ".hygiene-test-tmp"
         parent.mkdir(exist_ok=True)
@@ -222,7 +249,8 @@ class HygieneTests(unittest.TestCase):
                 check=False, capture_output=True, text=True, env={**os.environ, "PR_BODY": "fine\nada@lab.org\n"})
             self.assertEqual(out.returncode, 1)
             self.assertIn("[FAIL] big.bin:N/A | OVERSIZE |", out.stdout)
-            self.assertIn("[FAIL] PR_BODY:2 | EMAIL | ada@lab.org", out.stdout)
+            self.assertIn("[FAIL] PR_BODY:2 | EMAIL | ***@***", out.stdout)
+            self.assertNotIn("ada@lab.org", out.stdout)
             self.assertIn("violation(s)", out.stdout)
             clean = subprocess.run(
                 [sys.executable, str(ROOT / "tools" / "pr_hygiene_check.py"),

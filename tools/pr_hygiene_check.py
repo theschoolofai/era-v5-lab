@@ -11,9 +11,12 @@ skipped. A single DNS label such as hostname=build-box is reported.
 
 Personal paths are /home/, /Users/, C:\\Users (either separator, any case),
 WSL /mnt/<drive>/Users/, and Colab /content/. Temp paths are /tmp, /private/tmp,
-and C:\\tmp, and only inside JSON and Markdown files. Secret patterns match the
-whole added or modified file, not only the added diff lines. The reported
-secret value is the kind of secret, never the secret itself.
+and C:\\tmp, and only inside JSON and Markdown files. A line that only lists
+two or more bare scrub prefixes, such as "/Users/", "/home/", "/content/",
+is not a finding. Secret patterns match the whole added or modified file,
+not only the added diff lines, and include Hugging Face hf_ tokens and
+Google AIza keys. The log shows the kind of secret, and masks emails and
+the part of a path after its prefix.
 """
 from __future__ import annotations
 
@@ -64,7 +67,14 @@ SECRETS = (
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "private key"),
     (re.compile(r"gh[pousr]_[A-Za-z0-9]{30,}"), "GitHub token"),
     (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"), "API key"),
+    (re.compile(r"\bhf_[A-Za-z0-9]{34,}\b"), "Hugging Face token"),
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "Google API key"),
     (re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"), "Slack token"),
+)
+PATH_RULES = {"PERSONAL_PATH", "TEMP_PATH"}
+_BARE_PREFIX = re.compile(
+    r"(?i)^(?:/mnt/[a-z]/users|[a-z]:/+users|[a-z]:/+tmp"
+    r"|/(?:private/tmp|home|users|content|tmp))$"
 )
 TEMP_SUFFIXES = {".json", ".md", ".markdown"}
 DEFAULT_ALLOWLIST = Path(__file__).with_name("pr_hygiene_allowlist.txt")
@@ -171,7 +181,20 @@ def scan_line(path: str, lineno: int, line: str, *, temp: bool) -> list[Finding]
     for pattern, label in SECRETS:
         found.extend((match.start(), "SECRET", label) for match in pattern.finditer(line))
     found.sort(key=lambda item: (item[0], item[1]))
-    return [Finding(path, lineno, rule, value) for _, rule, value in found]
+    findings = [Finding(path, lineno, rule, value) for _, rule, value in found]
+    return _drop_prefix_list(findings)
+
+
+def _bare_prefix(value: str) -> bool:
+    return _BARE_PREFIX.fullmatch(value.replace("\\", "/").rstrip("/")) is not None
+
+
+def _drop_prefix_list(findings: list[Finding]) -> list[Finding]:
+    """A line that only names scrub prefixes is the list, not a leaked path."""
+    paths = [item for item in findings if item.rule in PATH_RULES]
+    if len(paths) >= 2 and all(_bare_prefix(item.value) for item in paths):
+        return [item for item in findings if item.rule not in PATH_RULES]
+    return findings
 
 
 def scan_text(path: str, text: str, *, temp: bool | None = None) -> list[Finding]:
@@ -220,10 +243,35 @@ def scan_records(records: list[Record], allow: dict[str, str]) -> list[Finding]:
     return findings
 
 
+def _mask_path(value: str) -> str:
+    folded = value.replace("\\", "/")
+    for pattern in (
+        r"/mnt/[a-z]/users",
+        r"[a-z]:/+users",
+        r"[a-z]:/+tmp",
+        r"/private/tmp",
+        r"/home",
+        r"/users",
+        r"/content",
+        r"/tmp",
+    ):
+        match = re.match("(?i)" + pattern, folded)
+        if match:
+            return folded[:match.end()].rstrip("/") + "/***"
+    return "/***"
+
+
+def mask_value(rule: str, value: str) -> str:
+    if rule == "EMAIL":
+        return "***@***"
+    if rule in PATH_RULES:
+        return _mask_path(value)
+    return value.replace("\n", "\\n")
+
+
 def render(finding: Finding) -> str:
     line = "N/A" if finding.line is None else str(finding.line)
-    value = finding.value.replace("\n", "\\n")
-    return f"[FAIL] {finding.path}:{line} | {finding.rule} | {value}"
+    return f"[FAIL] {finding.path}:{line} | {finding.rule} | {mask_value(finding.rule, finding.value)}"
 
 
 def changed_paths(repo: Path, base: str, head: str) -> list[str]:
