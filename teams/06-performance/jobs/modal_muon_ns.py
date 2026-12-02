@@ -3,10 +3,9 @@
 Wraps run_dryrun2_muon_ns.py on one cloud GPU (40 GB).
 Streams bench output to Modal logs; writes result_muon_ns.json locally.
 
-Usage from repo root:
-  modal run teams/06-performance/jobs/modal_muon_ns.py           # full run (20 steps)
-  modal run teams/06-performance/jobs/modal_muon_ns.py --smoke   # quick check (3 steps)
-  modal run teams/06-performance/jobs/modal_muon_ns.py --gpu <gpu>  # override GPU type
+Usage from repo root (--gpu is required; use a 40 GB GPU to match the report):
+  modal run teams/06-performance/jobs/modal_muon_ns.py --gpu <gpu>
+  modal run teams/06-performance/jobs/modal_muon_ns.py --gpu <gpu> --smoke
 """
 from __future__ import annotations
 
@@ -16,9 +15,8 @@ from pathlib import Path
 
 import modal
 
-BRANCH      = "g6/w5-muon-ns-cost"
-REPO_URL    = "https://github.com/adinathauti/era-v5-lab.git"
-_BENCH_GPU  = "T4"  # override at call time with --gpu
+BRANCH   = "g6/w5-muon-ns-cost"
+REPO_URL = "https://github.com/adinathauti/era-v5-lab.git"
 
 app = modal.App("g6-muon-ns-cost")
 
@@ -29,7 +27,7 @@ image = (
 )
 
 
-@app.function(image=image, gpu=_BENCH_GPU, timeout=1800)
+@app.function(image=image, timeout=1800)
 def bench(steps: int = 20, warmup: int = 5, smoke: bool = False,
           seeds: str = "1234,4321", batch: str = "B8T2048") -> dict:
     import subprocess, json as _json, os
@@ -92,13 +90,12 @@ def main(
     smoke: bool = False,
     steps: int = 20,
     warmup: int = 5,
-    gpu: str = _BENCH_GPU,
+    gpu: str,
     out: str = "result_muon_ns.json",
     seeds: str = "1234,4321",
     batch: str = "B8T2048",
 ):
-    # Allow GPU override at call time without editing the file.
-    fn = bench.with_options(gpu=gpu) if gpu != _BENCH_GPU else bench
+    fn = bench.with_options(gpu=gpu)
 
     result = fn.remote(steps=steps, warmup=warmup, smoke=smoke, seeds=seeds, batch=batch)
 
