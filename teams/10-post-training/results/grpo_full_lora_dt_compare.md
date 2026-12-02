@@ -18,7 +18,7 @@ DT's step-1 gap. The paper's numbers come from `dt_paper_size_threshold.md` and
 
 ## 1. What was run
 
-Three arms, each on its own NVIDIA L4 (Modal), spawned together on 1 Dec 22:54 IST. Each arm waited for a GPU: the
+Three arms, each on its own 24 GB cloud GPU (Modal), spawned together on 1 Dec 22:54 IST. Each arm waited for a GPU: the
 first started at 23:12 IST, the last more than half an hour after the spawn. All three ran to completion (40 of 40 steps,
 no resume). Everything not listed per arm is the same in all three.
 
@@ -175,7 +175,7 @@ Their `model` field is a neutral label, and `model_safetensors_sha256` identifie
 - The absolute values depend on the evaluator's settings (2048-token windows), so only the changes against the base
   mean anything here.
 
-**Time and memory per step on one L4 (times are medians over 40 steps; peak memory is the maximum)**
+**Time and memory per step on one 24 GB cloud GPU (times are medians over 40 steps; peak memory is the maximum)**
 
 | arm | step | rollout | answer check | old log-probs | update | peak torch memory | what the method stores |
 |---|---|---|---|---|---|---|---|
@@ -187,7 +187,7 @@ Their `model` field is a neutral label, and `model_safetensors_sha256` identifie
   - Full FT keeps fp32 master copies of all 494M weights, LoRA of its 2.2M adapter values, and DT none. So part of
     full FT's extra time is that setting, not the method. A full-FT timing with `fp32_master: false` would separate them.
   - Each arm ran in its own container. At step 1, full FT, LoRA and DT sampled at 10,298, 9,954 and 10,971 tok/s
-    (highest over lowest 1.10), with different weights and outputs. On L4s, the #848 rerun saw one setting move from 4%
+    (highest over lowest 1.10), with different weights and outputs. On this GPU class, the #848 rerun saw one setting move from 4%
     to 12% slower between two runs, so cross-container differences of several percent are normal.
   - So the per-token differences below cannot be credited to DT or LoRA alone.
 - **Gradient coverage** (lab rule 6, next to speed claims). The loop's `grad_nonzero_share` is the share of probed
@@ -197,12 +197,14 @@ Their `model` field is a neutral label, and `model_safetensors_sha256` identifie
   - DT: 8.81% at step 1, falling to 0.24% at step 40. The share of mask logits whose sigmoid slope is nonzero in fp32
     (`dt_live_share`) falls with it, from 5.1% at step 1 to 0.64% at step 10 and 0.18% at step 40, as alpha rises from
     1,225 to 10,000. So most of DT's steps are timed while almost none of its mask can move.
-  - It is a probe of up to 512 fixed entries per tensor, not a full per-tensor list. There is no fast path: every arm
-    runs the same loop, so there is no on/off pair to compare.
+  - It is a probe of up to 512 fixed entries per tensor, not a full per-tensor list. Lab rule 6 also asks for every
+    trainable tensor whose gradient is None or all zero, with the reason, and fast path on against off. That list was not
+    recorded in this run (the metrics hold only the probe share), and there is no fast path: every arm runs the same
+    loop, so there is no on/off pair. So the times in this section are reported as measurements, not as a speed result.
 - **The method's own work.** Old log-probs and the update run only on the completions of groups with mixed rewards.
   Their size differed by arm: a median of 168.1k tokens per step for full FT, 204.6k for LoRA and 213.8k for DT.
-  - Per kept token, against full FT: old log-probs, update and sync together take 44.5% less time for DT (45.0% by
-    totals) and 5.2% less for LoRA by the per-step median (1.2% by totals), so LoRA's is about the same as full FT's.
+  - Per kept token, old log-probs, update and sync together measured 444 µs for full FT, 421 µs for LoRA and 247 µs
+    for DT (medians over steps; by totals the ratios to full FT are 0.99 for LoRA and 0.55 for DT).
   - Per kept token, DT's old log-probs take 36.3% less and its update 47.3% less; LoRA's old log-probs take 16.3% more
     and its update 11.8% less.
   - In raw time per step, the same three together take 31.0% less for DT and 21.4% more for LoRA, and the whole step is
@@ -253,7 +255,7 @@ before the change, without a sync, and after a sync.
 ## 3. What this shows and what it does not
 
 It shows:
-- All three methods run in G10's loop on one L4 with the vLLM sampler, and the sampler gets the weights the trainer
+- All three methods run in G10's loop on one 24 GB cloud GPU with the vLLM sampler, and the sampler gets the weights the trainer
   sends. For LoRA those are the merged weights, and at lr 1e-4 the bf16 merge keeps 91% of the update at step 40.
 - On the training problems, full FT climbs most (+22.7 points from step 1 to steps 31–40), then LoRA (+16.4), and DT
   barely moves (+5.5).
@@ -261,10 +263,11 @@ It shows:
   (+1.8) and DT's (+1.2) do not. Full FT's cut-off share fell from 26.2% to 0.8%; if cut-off answers never scored,
   finishing inside the limit would account for 0.9 to 1.8 of the 4.5 points.
 - Peak memory, vLLM included, is 36% lower for DT and 48% lower for LoRA than for full FT.
-- Per kept token, DT's own work per step (old log-probs, update, sync) took 44.5% less time than full FT's, and LoRA's
-  about the same (5.2% less by the per-step median, 1.2% by totals). That mixes the method with full FT's fp32 master
-  copies and with differences between containers, so it is not a clean speed result. Gradient coverage, next to it: 100%
-  for full FT, 50% then 100% for LoRA, and 8.8% falling to 0.24% for DT (§2).
+- Per kept token, the measured time of the method's own work per step (old log-probs, update, sync) was 444 µs for full
+  FT, 421 µs for LoRA and 247 µs for DT. That mixes the method with full FT's fp32 master copies and with differences
+  between containers, and the per-tensor gradient list of Lab rule 6 was not recorded, so it is a measurement and not a
+  speed claim. Gradient coverage, next to it: 100% for full FT, 50% then 100% for LoRA, and 8.8% falling to 0.24% for DT
+  (§2).
 - No forgetting by the bits-per-byte half of the lab's rule on G5 held-out v1 at step 40: full FT +0.0102 (+1.1%), LoRA
   +0.0014 and DT +0.0016 (+0.2%), against a limit of 0.05. All three are up on every slice, by very little for LoRA and
   DT; full FT's rise is about seven times theirs and is highest on Indic text and the math slice.
@@ -335,8 +338,8 @@ and #202's `rl-loop/test_lora_sync_guard.py` (20 passed).
 
 ## 6. Cost
 
-About $4.68 on Modal: in-container time at list price (L4 + 4 CPU + 16 GiB, $1.12/h).
+About $4.68 on Modal: in-container time at list price (a 24 GB GPU + 4 CPU + 16 GiB, $1.12/h).
 - Full FT cost $1.53, LoRA $1.79 and DT $1.37.
 - Container start-up and the weights download are not counted (`spend.jsonl`).
-- Each arm waited for an L4 after the spawn (the first 18 minutes, the last more than half an hour). Waiting is not
+- Each arm waited for a GPU after the spawn (the first 18 minutes, the last more than half an hour). Waiting is not
   billed.

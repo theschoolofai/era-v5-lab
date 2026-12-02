@@ -14,7 +14,7 @@
   vllm: {'gpu_memory_utilization': 0.22, 'max_model_len': 2048}
   micro_rows: 1
   seed: 1234 (all arms: True)
-  model: Qwen2.5-0.5B@060db6499f32, bfloat16; GPU NVIDIA L4 per arm; versions {'torch': '2.13.0+cu130', 'transformers': '5.19.0', 'vllm': '0.32.0'}
+  model: Qwen2.5-0.5B@060db6499f32, bfloat16; one 24 GB cloud GPU per arm (the same model in all three: True); versions {'torch': '2.13.0+cu130', 'transformers': '5.19.0', 'vllm': '0.32.0'}
   full: lr 5e-06, optimizer adamw, trainable 494,032,768 {}
   lora: lr 0.0001, optimizer adamw, trainable 2,199,552 {'r': 4, 'alpha': 8.0}
   dt: lr 0.0003, optimizer adamw, trainable 104,595,456 {'targets': 'gate', 'eta': 0.00048828125, 'prior_strength': 3.0, 'alpha_start': 1000.0, 'alpha_end': 10000.0, 'alpha_steps': 40, 'lambda': 1e-05}
@@ -66,7 +66,7 @@
   fp32 master copies of the trained values: full 494,032,768, lora 2,199,552, dt 0
   vLLM rollout rate at step 1, one container per arm (same weights for full and lora): full 10,298 tok/s, lora 9,954 tok/s, dt 10,971 tok/s; highest / lowest 1.102
 
-== time per step on one L4 (median over 40 steps, seconds)
+== time per step on one 24 GB cloud GPU (median over 40 steps, seconds)
   full: step 105.1 = rollout 27.5, reward 1.3, old_logprobs 18.1, train 57.1, sync 0.0 | rollout 10,378 tok/s, 286,174 tokens/step, slowest sync 0.063
   lora: step 127.2 = rollout 33.9, reward 4.7, old_logprobs 26.2, train 65.4, sync 0.1 | rollout 9,999 tok/s, 336,593 tokens/step, slowest sync 0.153
   dt: step 94.6 = rollout 33.3, reward 9.4, old_logprobs 14.4, train 37.6, sync 0.0 | rollout 10,801 tok/s, 358,457 tokens/step, slowest sync 0.017
@@ -100,7 +100,7 @@
 == screen (the first run's, on pool v1: base model, first 4,096 training problems x 4 samples; the 437 problems used here are its kept problems that are in the post-#914 pool)
   passes histogram {'0': 3657, '1': 348, '2': 76, '3': 15, '4': 0}; kept (1 to 3 of 4): 439; pass rate 3.3%; cut off at max_new 27.2%; mean 642.4 tokens
 
-== Modal cost (USD; in-container seconds x L4 + 4 CPU + 16 GiB list price; start-up and the weights download not counted)
+== Modal cost (USD; in-container seconds x a 24 GB GPU + 4 CPU + 16 GiB list price; start-up and the weights download not counted)
   rerun1 per arm: full 1.53 (1.37 h), lora 1.79 (1.60 h), dt 1.37 (1.22 h)
   all runs: 4.68, of which 0.00 estimated (runs stopped before they reported) (reserved 6.54, release -6.54, arms 4.68)
 

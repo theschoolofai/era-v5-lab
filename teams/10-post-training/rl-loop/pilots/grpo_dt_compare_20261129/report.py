@@ -158,7 +158,8 @@ def main(argv=None) -> None:
         print(f"  {key}: {t0.get(key) if same else vals}")
     print(f"  seed: {R['full']['cfg']['seed']} (all arms: {all(R[x]['cfg']['seed'] == R['full']['cfg']['seed'] for x in ARMS)})")
     print(f"  model: {R['full']['cfg']['model']['path'].rsplit('/', 1)[-1]}, {R['full']['cfg']['model']['dtype']}; "
-          f"GPU {R['full']['summary']['gpu_name']} per arm; versions {R['full']['summary']['versions']}")
+          f"one 24 GB cloud GPU per arm (the same model in all three: {len({R[x]['summary']['gpu_name'] for x in ARMS}) == 1});"
+          f" versions {R['full']['summary']['versions']}")
     for arm in ARMS:
         s, t = R[arm]["summary"], R[arm]["cfg"]["train"]
         extra = t.get("lora") or ({k: t["dt"][k] for k in ("targets", "eta", "prior_strength", "alpha_start",
@@ -258,7 +259,7 @@ def main(argv=None) -> None:
           + ", ".join(f"{arm} {v:,.0f} tok/s" for arm, v in r1.items())
           + f"; highest / lowest {max(r1.values()) / min(r1.values()):.3f}")
 
-    print("\n== time per step on one L4 (median over 40 steps, seconds)")
+    print("\n== time per step on one 24 GB cloud GPU (median over 40 steps, seconds)")
     med = {}
     for arm in ARMS:
         rows = R[arm]["steps"]
@@ -345,7 +346,7 @@ def main(argv=None) -> None:
           f" pass rate {pct(scr['pass_rate'])}; cut off at max_new {pct(scr['truncated'])}; mean {scr['mean_tokens']} tokens")
 
     spend = [json.loads(x) for x in (ev / "spend.jsonl").read_text().splitlines()]
-    print("\n== Modal cost (USD; in-container seconds x L4 + 4 CPU + 16 GiB list price; start-up and the weights"
+    print("\n== Modal cost (USD; in-container seconds x a 24 GB GPU + 4 CPU + 16 GiB list price; start-up and the weights"
           " download not counted)")
     print(f"  {RUN} per arm: " + ", ".join(f"{arm} {R[arm]['call']['usd']:.2f} ({R[arm]['call']['seconds'] / 3600:.2f} h)"
                                          for arm in ARMS))

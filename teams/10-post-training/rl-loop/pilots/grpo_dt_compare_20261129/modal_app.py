@@ -16,7 +16,7 @@ refuses to run without it.
 
 Only aggregates come back (summary.json, metrics.jsonl, evals.jsonl: numbers, no problem or completion text).
 Spend guard: a call is refused when the local ledger plus its worst case (timeout x rate) would pass the cap.
-Rates are `modal billing rates` as read on 29 Nov 2026 (L4 $0.80/h, CPU $0.0473/core/h, memory $0.008/GiB/h).
+Rates are `modal billing rates` as read on 29 Nov 2026 (24 GB GPU $0.80/h, CPU $0.0473/core/h, memory $0.008/GiB/h).
 """
 import json
 import os
@@ -34,7 +34,7 @@ DATA = Path(os.environ.get("G10_GRPO_DATA", "")) if modal.is_local() else Path("
 MODEL = ("Qwen/Qwen2.5-0.5B", "060db6499f32faf8b98477b0a26969ef7d8b9987")  # apache-2.0
 WEIGHTS = f"/vol/hf/Qwen2.5-0.5B@{MODEL[1][:12]}"
 
-GPU, GPU_RATE, CPU, MEM_GIB = "L4", 0.80 / 3600, 4.0, 16.0
+GPU, GPU_RATE, CPU, MEM_GIB = "L4", 0.80 / 3600, 4.0, 16.0  # Modal's GPU type string: a 24 GB cloud GPU
 RATE = GPU_RATE + CPU * 0.0473 / 3600 + MEM_GIB * 0.008 / 3600
 CAP_USD = float(os.environ.get("G10_GRPO_CAP_USD", "5.0"))
 HOME = Path(os.environ.get("G10_GRPO_HOME", str(HERE / "local")))  # local ledger and results
@@ -69,7 +69,7 @@ def arm_config(arm: str, steps: int, seed: int, ppp: int, k: int, max_new: int, 
              "temperature": 1.0, "ppo_epochs": 1, "kl_coef": 0.0, "grad_clip": 1.0, "eval_every": eval_every,
              "eval_k": eval_k, "sampler": "vllm", "vllm": {"gpu_memory_utilization": 0.22, "max_model_len": 2048},
              # micro_rows: rows per forward/backward chunk, accumulated into the step's one update. 8 ran out of the
-             # L4's 22 GB on the 151k-vocab logits (pilot3); 2 with vLLM at 0.30 ran full FT out of memory in step 2's
+             # 24 GB GPU's 22 GB on the 151k-vocab logits (pilot3); 2 with vLLM at 0.30 ran full FT out of memory in step 2's
              # backward, once AdamW's state existed (asked for 1.16 GiB with 1.0 GiB free; pilot4).
              "micro_rows": 1, "time_sync": True, "kl_to_start": True}
     if state_dir:
@@ -257,7 +257,7 @@ def pilot(run_id: str = "pilot1", steps: int = 3, ppp: int = 64, k: int = 8, max
 
 @app.local_entrypoint()
 def memtest(run_id: str = "memtest1", steps: int = 3):
-    """Full fine-tuning alone for a few steps: does it fit the L4 with the memory settings in arm_config?"""
+    """Full fine-tuning alone for a few steps: does it fit the 24 GB GPU with the memory settings in arm_config?"""
     _check_data()
     _guard(3600)
     res = run_arms.remote(["full"], steps, 1234, 64, 8, 1024, 32, steps, 1, run_id, 1.0e-5)
