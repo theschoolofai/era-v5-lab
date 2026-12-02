@@ -354,6 +354,10 @@ def main(argv: list[str] | None = None) -> int:
     t0 = time.perf_counter()
     excluded: set[str] = set()
     review_files = [] if args.include_review_items else sorted((args.templates.resolve().parent.parent / "review").glob("*.md"))
+    if not args.include_review_items and not review_files:
+        print(f"warning: no review/*.md next to {args.templates.resolve().parent.parent}; no review prompt is excluded "
+              "(copy the templates to rl/indic/templates/, or pass --exclude FILE, or --include-review-items to silence this)",
+              file=sys.stderr)
     for path in [*review_files, *args.exclude]:
         excluded |= read_excluded(path)
     items, short = [], {}
@@ -366,7 +370,7 @@ def main(argv: list[str] | None = None) -> int:
     args.out.write_text("".join(json.dumps(it, ensure_ascii=False) + "\n" for it in items), encoding="utf-8")
     print(json.dumps({"templates": len(templates), "items": len(items),
                       "train_items": sum(it["eligibility"] == "train" for it in items),
-                      "excluded_prompts": len(excluded), "short_templates": short,
+                      "excluded_prompts": len(excluded), "review_files": len(review_files), "short_templates": short,
                       "seconds": round(time.perf_counter() - t0, 3), "out": str(args.out)}))
     return 0
 

@@ -366,3 +366,33 @@ def test_the_documented_command_runs_and_names_the_short_templates(tmp_path):
     assert all(0 < n < 200 for n in summary["short_templates"].values())
     without = subprocess.run(cli[:-3] + ["--out", str(out)], capture_output=True, text=True, check=False)
     assert without.returncode != 0 and "allow-fewer" in without.stderr
+
+
+def test_exclude_file_is_honoured_and_a_missing_review_folder_warns(tmp_path):
+    """--exclude FILE (a .jsonl here) removes its prompts; templates copied away from review/ warn instead of passing silently."""
+    tpl = tmp_path / "templates" / "t.yaml"
+    tpl.parent.mkdir()
+    tpl.write_text(yaml.safe_dump([_closed_list(12)], allow_unicode=True), encoding="utf-8")
+    cli = [sys.executable, str(HERE / "generate.py"), "--templates", str(tpl), "--per-template", "12", "--seed", "3"]
+    base = tmp_path / "base.jsonl"
+    r = subprocess.run(cli + ["--out", str(base)], capture_output=True, text=True, check=True)
+    rows = [json.loads(x) for x in base.read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == 12 and json.loads(r.stdout)["review_files"] == 0 and "no review/*.md" in r.stderr
+    skip = tmp_path / "skip.jsonl"
+    skip.write_text("".join(json.dumps({"prompt": x["prompt"]}) + "\n" for x in rows[:4]), encoding="utf-8")
+    out = tmp_path / "out.jsonl"
+    r2 = subprocess.run(cli + ["--allow-fewer", "--exclude", str(skip), "--out", str(out)], capture_output=True, text=True, check=True)
+    got = {g.prompt_key(json.loads(x)["prompt"]) for x in out.read_text(encoding="utf-8").splitlines()}
+    assert json.loads(r2.stdout)["excluded_prompts"] == 4 and len(got) == 8
+    assert not got & {g.prompt_key(x["prompt"]) for x in rows[:4]}
+    quiet = subprocess.run(cli + ["--include-review-items", "--out", str(out)], capture_output=True, text=True, check=True)
+    assert "no review/*.md" not in quiet.stderr                                   # the opt-out does not warn
+    mid = tmp_path / "rl" / "review"
+    mid.mkdir(parents=True)
+    (mid / "x_review.md").write_text("1. **Prompt:** zzz\n", encoding="utf-8")
+    tpl2 = tmp_path / "rl" / "templates" / "t.yaml"
+    tpl2.parent.mkdir()
+    tpl2.write_bytes(tpl.read_bytes())
+    r3 = subprocess.run([sys.executable, str(HERE / "generate.py"), "--templates", str(tpl2), "--per-template", "12", "--seed", "3",
+                         "--out", str(out)], capture_output=True, text=True, check=True)
+    assert json.loads(r3.stdout)["review_files"] == 1 and "no review/*.md" not in r3.stderr
