@@ -1,0 +1,37 @@
+en-fineweb-edu: reading 60 MB from HuggingFaceFW/fineweb-edu/sample/10BT/*.parquet
+en-fineweb-edu: train 60.0 MB (12,743 docs), heldout 1.20 MB
+ind-hi-fw2: reading 30 MB from HuggingFaceFW/fineweb-2/data/hin_Deva/train/*.parquet
+ind-hi-fw2: train 30.0 MB (4,545 docs), heldout 1.20 MB
+ind-mr-fw2: reading 10 MB from HuggingFaceFW/fineweb-2/data/mar_Deva/train/*.parquet
+ind-mr-fw2: train 10.0 MB (1,278 docs), heldout 1.20 MB
+ind-bn-fw2: reading 10 MB from HuggingFaceFW/fineweb-2/data/ben_Beng/train/*.parquet
+ind-bn-fw2: train 10.0 MB (1,163 docs), heldout 1.22 MB
+ind-as-fw2: reading 10 MB from HuggingFaceFW/fineweb-2/data/asm_Beng/train/*.parquet
+ind-as-fw2: train 10.0 MB (866 docs), heldout 1.21 MB
+ind-ta-fw2: reading 10 MB from HuggingFaceFW/fineweb-2/data/tam_Taml/train/*.parquet
+ind-ta-fw2: train 10.0 MB (1,008 docs), heldout 1.21 MB
+ind-te-fw2: reading 10 MB from HuggingFaceFW/fineweb-2/data/tel_Telu/train/*.parquet
+ind-te-fw2: train 10.0 MB (791 docs), heldout 1.24 MB
+ind-kn-fw2: reading 10 MB from HuggingFaceFW/fineweb-2/data/kan_Knda/train/*.parquet
+ind-kn-fw2: train 10.0 MB (1,234 docs), heldout 1.20 MB
+ind-ml-fw2: reading 10 MB from HuggingFaceFW/fineweb-2/data/mal_Mlym/train/*.parquet
+ind-ml-fw2: train 10.0 MB (932 docs), heldout 1.21 MB
+ind-gu-fw2: reading 10 MB from HuggingFaceFW/fineweb-2/data/guj_Gujr/train/*.parquet
+ind-gu-fw2: train 10.0 MB (1,066 docs), heldout 1.20 MB
+ind-pa-fw2: reading 10 MB from HuggingFaceFW/fineweb-2/data/pan_Guru/train/*.parquet
+ind-pa-fw2: train 10.0 MB (1,083 docs), heldout 1.25 MB
+ind-or-fw2: reading 10 MB from HuggingFaceFW/fineweb-2/data/ory_Orya/train/*.parquet
+ind-or-fw2: train 10.0 MB (2,051 docs), heldout 1.20 MB
+ind-sa-fw2: reading 10 MB from HuggingFaceFW/fineweb-2/data/san_Deva/train/*.parquet
+ind-sa-fw2: train 10.0 MB (622 docs), heldout 1.31 MB
+total train MB 200.1
+{
+  "file": "train_public.jsonl",
+  "sha256": "557d6a1f988c038fa7bd572dec1048402b8b7c369e1f8dec1321cd5287813c81",
+  "bytes_on_disk": 202189667,
+  "docs": 29382,
+  "text_bytes": 200111519,
+  "dropped_heldout_v1_matches": 0,
+  "builder": "teams/03-tokenizer/harness/build_public_sample.py",
+  "total_mb_requested": 200
+}

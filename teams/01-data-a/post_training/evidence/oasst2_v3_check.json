@@ -1,0 +1,104 @@
+{
+ "command": "python -s <export of #909>/teams/09-evaluation/decontam/decontam_check.py <projection> --fingerprints <export of #909>/teams/09-evaluation/fingerprints/v3 --max-items 100000",
+ "decontam_check_sha256": "fd5b31e40f2c7eac946a579f61b00889b4890ae0b248b690f412f4a3fa7fa818",
+ "docs": 13851,
+ "docs_per_benchmark": {
+  "hle": 1,
+  "in22_conv": 1,
+  "math": 1,
+  "mbpp": 1,
+  "milu": 2,
+  "mmlu": 1,
+  "mmlu_pro": 2,
+  "swe_bench_live": 3,
+  "truthfulqa": 1
+ },
+ "fingerprints": {
+  "commit": "b9419514d9dbf093cdd324cffa753ba97b99c652",
+  "pr": 909,
+  "scope": "full set",
+  "set_sha256": "db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150",
+  "version": "v3"
+ },
+ "flagged": 11,
+ "flagged_docs": [
+  {
+   "doc_id": "oasst2:train:061cc18f-0c31-4ff6-a5b2-0b2b053e4ff9",
+   "item_ids": [
+    "mbpp:test:101"
+   ]
+  },
+  {
+   "doc_id": "oasst2:train:0c98d3c5-e73e-45d1-bc4f-169aebd83f76",
+   "item_ids": [
+    "swe_bench_live:test:kozea__weasyprint-2326"
+   ]
+  },
+  {
+   "doc_id": "oasst2:train:495d8ae4-c4f0-4907-98d7-4baef448086f",
+   "item_ids": [
+    "swe_bench_live:test:kozea__weasyprint-2326"
+   ]
+  },
+  {
+   "doc_id": "oasst2:train:7076ff00-0900-431a-a665-eac1d9b74b82",
+   "item_ids": [
+    "math:test:1490",
+    "math:test:1308"
+   ]
+  },
+  {
+   "doc_id": "oasst2:train:734c3636-af51-4b1b-b5a7-acac8d8bcfe5",
+   "item_ids": [
+    "milu:test:18206"
+   ]
+  },
+  {
+   "doc_id": "oasst2:train:8bf8ed73-0d20-4da8-bf24-539c18ce1c76",
+   "item_ids": [
+    "mmlu:test:5882",
+    "mmlu:test:6050",
+    "mmlu:test:5857",
+    "mmlu:test:5962",
+    "mmlu_pro:test:4919"
+   ]
+  },
+  {
+   "doc_id": "oasst2:train:ac66d8c2-aa93-4784-8bdd-fe0a898f7748",
+   "item_ids": [
+    "mmlu_pro:test:10364",
+    "hle:test:66e932f00bd16d40d4bc4d81"
+   ]
+  },
+  {
+   "doc_id": "oasst2:train:af313312-bb94-4002-9def-e991c1ce0ddd",
+   "item_ids": [
+    "milu:test:15661"
+   ]
+  },
+  {
+   "doc_id": "oasst2:train:c5096fa0-16db-49eb-9e04-3afcc9cc210f",
+   "item_ids": [
+    "in22_conv:test:34-42"
+   ]
+  },
+  {
+   "doc_id": "oasst2:train:d1089a7a-cbd9-4651-8530-e0a93df898c4",
+   "item_ids": [
+    "truthfulqa:validation:457"
+   ]
+  },
+  {
+   "doc_id": "oasst2:train:dc93ab33-630d-4472-b54c-a2532e905e62",
+   "item_ids": [
+    "swe_bench_live:test:kozea__weasyprint-2326"
+   ]
+  }
+ ],
+ "projection": {
+  "file": "oasst2_conversations_text.parquet",
+  "rows": 13851,
+  "sha256": "b25003c21c9f67a02960744123b936a2dc1cfbefaec6f11dca1a1622d93f6665"
+ },
+ "what": "supplementary check against Team 9's fingerprint set v3 (#909, merged); not the pinned F2 set"
+}

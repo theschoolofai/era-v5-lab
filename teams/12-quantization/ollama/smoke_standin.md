@@ -69,3 +69,36 @@ Token ids for the same text: the training tokenizer, the remapped vocabulary wit
 - The real dry run 2 checkpoint (the point of the job): how much the dropped router bias and head bias cost.
 - `ollama run hf.co/...` from Hugging Face (needs TSAI's upload).
 - A Linux job machine: the smoke ran on macOS.
+
+## `--smoke` with `--card --draft-card` (29 Nov 2026, #1014 review)
+
+The two options together, end to end, on the small stand-in of the README's "small-sample run" (`make_random_checkpoint.py
+--d-model 128 --head-mode kas_v2 --bias-gamma 0.001 --router-bias-std 0.01`, then `export_hf.py` with both biases
+dropped; 35,328,640 parameters), not the 8-layer shape above. Same Mac, Ollama 0.40.18, llama.cpp b11669 converter and
+`llama-quantize`, Homebrew `llama-completion` and `llama-tokenize` (build 12359), frozen tokenizer p1536. The card is main's `teams/11-release/model_card/model_card_v0.md` of that day (no
+metadata header, 36 `waiting for` placeholders, no TBD or TODO), so `--draft-card` is needed.
+
+```
+python teams/12-quantization/ollama/package_ollama.py --hf-dir q-sample/hf --tokenizer $TOK \
+    --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b \
+    --llama-cpp llama.cpp-b11669 --convert-python .venv-convert/bin/python --quantize <llama bin>/llama-quantize \
+    --out q-sample/release-smoke --name era-v5-sample \
+    --card teams/11-release/model_card/model_card_v0.md --draft-card --smoke \
+    --skip-ship-check "stand-in with random weights: no scores"
+```
+
+| | Result |
+|---|---|
+| Exit code | **0** |
+| Wall time | 13 s (conversion, Q8_0, two `ollama create`, 14 generations, 14 token counts, with `ollama serve` already up) |
+| Warnings (stderr, before anything was created) | the missing metadata header; 36 placeholders `[... waiting for ...]`, the first `[date: waiting for TSAI]` |
+| Card line | `README.md: card teams/11-release/model_card/model_card_v0.md (sha256 5c088bc5...), 36 placeholder(s) left (draft, not for upload), file table in What is released` |
+| Smoke line | `smoke (ollama version is 0.40.18): same tokenization 14/14, same text 14/14, Gurmukhi (split form) ids = training ids 1/1` |
+| Last line | `release folder: .../release-smoke` (no no-card note: a card was given) |
+| `smoke.json` | `all_same: true`, 14 results (7 prompts x BF16 and Q8_0) |
+| Release check | a run today also prints the skip warning and records `ship_check.skipped` (with the reason) in `release.json`; this run predates it |
+| `release.json` `card` | `source` the repository path, `draft: true`, `placeholders: 36`, `other_placeholders: 0`, `review_record_removed: true` |
+| `README.md` | the card, no `Review record`, the file table (two GGUF files, full sha256) in "What is released"|
+
+The smoke block runs after README.md is written and reads only the GGUF files and Modelfiles, so the card changes
+nothing in it. The same text 14/14 is for these random weights only; it says the flow works, not that the model is good.

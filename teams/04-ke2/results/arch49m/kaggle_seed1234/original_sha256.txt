@@ -1,0 +1,9 @@
+# sha256 of each manifest.json as the run wrote it, before its "gpu" value was replaced with generic wording
+f388525d8abe473131d40cfcc317ec88ee0d1a76074eb616f2f6e883a4d19717  base-1234/manifest.json
+876c761e654dc720fc8640d1ffc788214a6d0b0c4b75f0aa66eb9d18024aca88  drop00-1234/manifest.json
+60be153a7656c640f678fb73d23fb9fc722f9a864115929f77f630e76b3c1234  drop10-1234/manifest.json
+e535b8a754580d355eab76689bca3af80b7d25d6d6d07480502db1b3dab8d5db  drop20-1234/manifest.json
+912e42ef895cd7492fd4616f4d587fcff04a0324c7123e807c5e4f33ee629c37  layerattn-1234/manifest.json
+a9e2ce9b37b09b32cc0427c2a093bb0977bf056b139475ba410bc9fd25531d94  mtp-1234/manifest.json
+f28e8ecab2af09ab43cabe770790df2950a4bfaaaf8a4c194da6b89248e04267  ngram2-1234/manifest.json
+a742969b25ab426a6abac91b02fd8745117c3074bd3901ba2ccd2d6d04006445  ngram3-1234/manifest.json

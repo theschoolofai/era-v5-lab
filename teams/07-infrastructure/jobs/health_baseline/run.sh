@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # run.sh - the one start command of the health baseline job (ADR 0003 "baseline method").
 #
-#   bash teams/07-infrastructure/jobs/health_baseline/run.sh [--runs N] [--gpus N] [--out DIR]
+#   bash teams/07-infrastructure/jobs/health_baseline/run.sh [--runs N] [--gpus N] [--out DIR] [--run-id ID]
 #
 # In simple words: on a node that we believe is healthy, run the full health check five times, run the Xid scan
 # and the collective (all-reduce, reduce-scatter, all-gather, all-to-all) test once on their own, ask Team 08's
@@ -12,6 +12,8 @@
 #   --gpus N    how many GPUs the node must show (default: what nvidia-smi lists; 0 if none). With 0 it is a CPU
 #               smoke test (gloo, proves the pipeline only); with 1 there are no collectives; with 2+ NCCL.
 #   --out DIR   output folder (default ./out)
+#   --run-id ID queue rules v1 (docs/queue_rules_v1.md): every file goes to ./out/ID/logs/, the log is
+#               logs/job.log, and ./out/ID/result.json (g7-job-result/1) is written last
 # Environment: PYTHON (default python3), V5_EXPECT_GPUS (same as --gpus), V5_COLL_MAX_MB (largest message, MB;
 #              default 1024 on GPUs, 16 on CPU).
 #
@@ -29,6 +31,8 @@ export PYTHONDONTWRITEBYTECODE=1        # job rule: write only to ./out/
 
 RUNS=5
 OUT="out"
+RUN_ID=""
+T0=$(date +%s); STARTED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 GPUS="${V5_EXPECT_GPUS:-}"
 
 while [ $# -gt 0 ]; do
@@ -36,6 +40,7 @@ while [ $# -gt 0 ]; do
         --runs) RUNS="${2:?--runs needs a value}"; shift 2 ;;
         --gpus) GPUS="${2:?--gpus needs a value}"; shift 2 ;;
         --out)  OUT="${2:?--out needs a value}"; shift 2 ;;
+        --run-id) RUN_ID="${2:?--run-id needs a value}"; shift 2 ;;
         -h|--help) sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^#\( \|$\)//'; exit 0 ;;
         *) echo "run.sh: unknown argument: $1" >&2; exit 64 ;;
     esac
@@ -59,9 +64,13 @@ case "$GPUS" in ''|*[!0-9]*) echo "run.sh: GPU count must be a number, got '$GPU
 if [ "$GPUS" -eq 1 ]; then MODE=prolog; else MODE=full; fi
 if [ "$GPUS" -eq 0 ]; then COLL_RANKS=2; COLL_MB="${V5_COLL_MAX_MB:-16}"; else COLL_RANKS="$GPUS"; COLL_MB="${V5_COLL_MAX_MB:-1024}"; fi
 
+if [ -n "$RUN_ID" ]; then
+    "$PYTHON" -I -B "$TEAM_DIR/queue/queue_rules.py" paths "$RUN_ID" >/dev/null || exit 64
+    RUN_DIR="$OUT/$RUN_ID"; OUT="$RUN_DIR/logs"
+fi
 mkdir -p "$OUT" || exit 1
 OUT="$(cd "$OUT" && pwd)"
-LOG="$OUT/run.log"
+if [ -n "$RUN_ID" ]; then RUN_DIR="$(cd "$RUN_DIR" && pwd)"; rm -f "$RUN_DIR/result.json"; LOG="$OUT/job.log"; else LOG="$OUT/run.log"; fi
 rm -f "$OUT"/health_run*.json "$OUT"/xid_scan.json "$OUT"/allreduce.json "$OUT"/node_health.jsonl \
       "$OUT"/baseline_summary.json "$OUT"/results_check.txt "$OUT"/validation.txt "$OUT"/clickhouse_rows.jsonl \
       "$OUT"/exit_codes.txt "$LOG"
@@ -157,8 +166,34 @@ if [ -f "$OUT/node_health.jsonl" ]; then
 fi
 
 if [ "$RC_SUM" -eq 0 ] && [ "$RC_VAL" -eq 0 ]; then
-    say "DONE: all expectations met, validator PASS. Results in $OUT"
-    exit 0
+    RC=0; say "DONE: all expectations met, validator PASS. Results in $OUT"
+else
+    RC=1; say "DONE: NOT OK (summary exit $RC_SUM, validator exit $RC_VAL). Read $OUT/results_check.txt and $OUT/validation.txt"
 fi
-say "DONE: NOT OK (summary exit $RC_SUM, validator exit $RC_VAL). Read $OUT/results_check.txt and $OUT/validation.txt"
-exit 1
+
+# ---- 6. queue rules R8: result.json, written last (only with --run-id)
+if [ -n "$RUN_ID" ]; then
+    RUN_ID="$RUN_ID" RC="$RC" RC_SUM="$RC_SUM" RC_VAL="$RC_VAL" GPUS="$GPUS" STARTED="$STARTED" \
+    ELAPSED=$(( $(date +%s) - T0 )) OUT="$OUT" RUN_DIR="$RUN_DIR" "$PYTHON" -I -B - <<'PY' || RC=1
+import datetime, json, os
+e = os.environ
+summary = {}
+try:
+    with open(os.path.join(e["OUT"], "baseline_summary.json"), encoding="utf-8") as f:
+        summary = json.load(f)
+except (OSError, ValueError):
+    pass
+gpus = int(e["GPUS"])
+result = {
+    "schema": "g7-job-result/1", "run_id": e["RUN_ID"], "status": "pass" if e["RC"] == "0" else "fail",
+    "exit_code": int(e["RC"]), "device_kind": "gpu" if gpus else "cpu", "device_count": gpus,
+    "max_time_min": 45, "elapsed_s": int(e["ELAPSED"]), "started_utc": e["STARTED"],
+    "ended_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "numbers": {"summary_exit": int(e["RC_SUM"]), "validator_exit": int(e["RC_VAL"]),
+                "busbw_gbps": summary.get("busbw_gbps")},
+}
+with open(os.path.join(e["RUN_DIR"], "result.json"), "w", encoding="utf-8") as f:
+    json.dump(result, f, indent=2)
+PY
+fi
+exit "$RC"

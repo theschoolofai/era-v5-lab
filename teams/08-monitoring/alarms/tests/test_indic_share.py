@@ -23,9 +23,10 @@ def run(shares, **kwargs):
     return fired
 
 
-def test_defaults_are_8_percent_plus_minus_1_point_over_50_batches():
+def test_defaults_are_8_percent_plus_minus_3_points_over_100_batches():
+    """Measured: 0 false pages in 200,000 clean batches, packed or sampled (indic_share_false_alarm.log)."""
     mon = AlarmMonitor()
-    assert (mon.indic_target, mon.indic_tolerance, mon.indic_window) == (0.08, 0.01, 50)
+    assert (mon.indic_target, mon.indic_tolerance, mon.indic_window) == (0.08, 0.03, 100)
 
 
 def test_in_band_never_fires():
@@ -36,7 +37,7 @@ def test_in_band_never_fires():
 
 def test_fires_once_when_the_mean_leaves_the_band_and_rearms():
     shares = [0.08] * 60 + [0.0] * 60 + [0.08] * 60 + [0.12] * 60
-    fired = run(shares)
+    fired = run(shares, indic_window=50, indic_tolerance=0.01)  # the mechanics, with 50 batches and 1 point
     # step 67: 7 zero batches in the window -> 43 x 8% / 50 = 6.88% < 7% (6 zeros: 7.04%, still in the band);
     # back in the band once 44 of the last 50 are 8% again (re-arm); step 193: 13 batches at 12% ->
     # (37 x 8% + 13 x 12%) / 50 = 9.04% > 9% (12 of them: 8.96%).
@@ -48,8 +49,8 @@ def test_fires_once_when_the_mean_leaves_the_band_and_rearms():
 
 
 def test_waits_for_a_full_window():
-    assert run([0.0] * 49) == []
-    assert [a["step"] for a in run([0.0] * 50)] == [50]
+    assert run([0.0] * 99) == []
+    assert [a["step"] for a in run([0.0] * 100)] == [100]
 
 
 def test_rows_without_or_with_bad_shares_are_ignored():
@@ -92,7 +93,7 @@ def test_old_checkpoints_without_indic_state_load():
     state.pop("indic")
     mon = AlarmMonitor()
     mon.load_state_dict(state)
-    assert [a["step"] for a in run([0.0] * 50)] == [50]
+    assert [a["step"] for a in run([0.0] * 100)] == [100]
 
 
 def _cli(*args):
@@ -110,8 +111,8 @@ def test_cli_flags(tmp_path):
     assert _cli("--jsonl", str(f), "--indic-tolerance", "0").returncode != 0
 
 
-def test_dryrun2_replay_fires_indic_share_once_at_step_50(tmp_path):
-    """docs/composition_w5.md: dry run 2 trained on one English shard (#869), so the alarm fires at step 50."""
+def test_dryrun2_replay_fires_indic_share_once_at_step_100(tmp_path):
+    """docs/composition_w5.md: dry run 2 trained on one English shard (#869), so the alarm fires at step 100."""
     if not DRYRUN2.exists():
         pytest.skip("dry run 2 record not in this checkout")
     merged = tmp_path / "metrics.jsonl"
@@ -121,4 +122,4 @@ def test_dryrun2_replay_fires_indic_share_once_at_step_50(tmp_path):
     out = _cli("--jsonl", str(merged))
     hits = [json.loads(x) for x in out.stdout.splitlines()]
     indic = [a for a in hits if a["rule"] == "indic_share"]
-    assert [(a["step"], a["severity"], a["value"]) for a in indic] == [(50, "page", 0.0)]
+    assert [(a["step"], a["severity"], a["value"]) for a in indic] == [(100, "page", 0.0)]

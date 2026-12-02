@@ -1,0 +1,40 @@
+PASS  C1_config_sha256_posted  "d3e97dc2cb8da93a618a0239d9b98072594999c6d0597941f34983fa7530984a"
+PASS  C1_kas_v2_py_at_pin  "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7"
+PASS  C1_v4_kas_py_at_pin  "7d817b00c6b22a3ad5bbb2dcd432178234c7540ea151dc977ac5e7eab311f794"
+PASS  C1_run_v4_baseline_1b_py_at_pin  "efd29001e4ff606db89c99ccf75255e8a71efe4a7651af0187fc760768127cc8"
+PASS  C1_kas_v2_fixture_dry_run_2  "1d77a48ed3fc1e2609dcb9eb91a2036f9ca773613f7a4b4be45d4c198b7cd50f"
+PASS  C1_raw_table_P32_dry_run_2  "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0"
+PASS  C2_pin_kas_v2_s1234_sha256_posted  "25959b50cfaa91f40c0a95853f51450dc496c4ea8755b79adc46334b580c7fb1"
+PASS  C2_pin_kas_v2_s1234_git_sha_pin_clean  ["4c65fc06fd6f5206b7e6ce243c61f3d1cac4df67", false]
+PASS  C2_pin_kas_v2_s4321_sha256_posted  "0cf57c8e85f44167c401d81ba42068c945ff89fbafbde8d06bde142b198ee663"
+PASS  C2_pin_kas_v2_s4321_git_sha_pin_clean  ["4c65fc06fd6f5206b7e6ce243c61f3d1cac4df67", false]
+PASS  C2_pin_dense_s1234_sha256_posted  "4a739fd35a643d701f3ddf5fba9cd4d8588c61706a5fb1d965282d77967ccf9c"
+PASS  C2_pin_dense_s1234_git_sha_pin_clean  ["4c65fc06fd6f5206b7e6ce243c61f3d1cac4df67", false]
+PASS  C2_pin_dense_s4321_sha256_posted  "a8955b6a153f69da012309c48482e4c68b770f6d01391bc66fb1144a726088e5"
+PASS  C2_pin_dense_s4321_git_sha_pin_clean  ["4c65fc06fd6f5206b7e6ce243c61f3d1cac4df67", false]
+PASS  C3_pin_kas_v2_s1234_params_head  10682401
+PASS  C3_pin_kas_v2_s4321_params_head  10682401
+PASS  C3_pin_dense_s1234_params_head  134217728
+PASS  C3_pin_dense_s4321_params_head  134217728
+PASS  C3_seed1234_params_total_difference  123535327
+PASS  C3_seed4321_params_total_difference  123535327
+PASS  C4_pin_kas_v2_s1234_scored_bytes  32003
+PASS  C4_pin_kas_v2_s4321_scored_bytes  32437
+PASS  C4_pin_dense_s1234_scored_bytes  32003
+PASS  C4_pin_dense_s4321_scored_bytes  32437
+PASS  C5_pin_kas_v2_s1234_grad_coverage  {"without_gradient": 41, "unexplained": 0, "in_head": []}
+PASS  C5_pin_kas_v2_s4321_grad_coverage  {"without_gradient": 41, "unexplained": 0, "in_head": []}
+PASS  C5_pin_dense_s1234_grad_coverage  {"without_gradient": 41, "unexplained": 0, "in_head": []}
+PASS  C5_pin_dense_s4321_grad_coverage  {"without_gradient": 41, "unexplained": 0, "in_head": []}
+PASS  C6_pin_kas_v2_s1234_loss_first  19.4188
+PASS  C6_pin_kas_v2_s4321_loss_first  19.4814
+PASS  C6_pin_dense_s1234_loss_first  15.5923
+PASS  C6_pin_dense_s4321_loss_first  15.5807
+INFO  I1_prior_only_ce_on_uniform_ids  14.7006
+INFO  I1_kas_first_ntp_loss  {"pin_kas_v2_s1234": 14.949239730834961, "pin_kas_v2_s4321": 15.014159202575684}
+INFO  I1_ln_V  11.7835
+INFO  I1_dense_first_ntp_loss  {"pin_dense_s1234": 11.992691040039062, "pin_dense_s4321": 11.984440803527832}
+INFO  I2_ns_kas_over_dense_d512  0.0332069
+INFO  I2_ns_kas_over_dense_d1024  0.0233786
+INFO  I2_ns_kas_over_dense_d4096  0.0098634
+OVERALL PASS (0.3 s)

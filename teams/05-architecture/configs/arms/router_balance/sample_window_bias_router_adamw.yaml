@@ -1,0 +1,15 @@
+# A8 (#1093, TSAI's ablation, 30 Nov): A4b+A7x's arm with the router on AdamW instead of Muon. Everything else is
+# A4b+A7x's (the sampling window, the gate over the chosen experts, #919's guard), except A7x's exact router-row
+# mask: it acts on the router's Muon rows, so with the router on AdamW it has nothing to act on (the config refuses
+# the pair). Compared with sample_window_bias_guard_mask_exact.yaml at the same seed, data and steps.
+inherit: ../dryrun2.yaml
+intended:
+  arm: router-balance-A4b-A8
+model:
+  moe:
+    route_sample_steps: 200
+    route_sample_bias: true
+    gate_over_chosen: true
+optim:
+  skip_zero_grad: true
+  router_adamw_ablation: true

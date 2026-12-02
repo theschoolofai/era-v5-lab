@@ -1,0 +1,2317 @@
+{
+  "tool": "run_pipeline.py",
+  "run_id": "b5-38packs",
+  "config": {
+    "_comment": "B5 all-cores run: the whole chain once on one train part of every one of the 38 packs (the smaller part where a pack has two) and all 38 held-out parts, so that run_shards.py --workers has more packs than cores to hand out. Setup only: B5 times run_shards.py on its final/. No H3 (needs LaBSE on a GPU). Clean with 6 workers, F2 with 4.",
+    "run_id": "b5-38packs",
+    "out": "out/pipeline",
+    "stages": {
+      "clean": {
+        "mode": "run",
+        "settings": "teams/01-data-a/pipeline/clean.json",
+        "input": "inputs/b5_38",
+        "manifest_sha256": "7fd647c8d4662d17e2310efbcc20981d70656fdad2fabb7663c266a2153a1b7e",
+        "expected_parts": {
+          "train": 48,
+          "heldout": 38
+        },
+        "only": [
+          "train/cadj-commits/part-00000.parquet",
+          "train/cadj-notebooks/part-00000.parquet",
+          "train/cadj-stackexchange/part-00000.parquet",
+          "train/code-cpp/part-00001.parquet",
+          "train/code-go/part-00001.parquet",
+          "train/code-java/part-00001.parquet",
+          "train/code-js-ts/part-00001.parquet",
+          "train/code-python/part-00001.parquet",
+          "train/code-rust/part-00001.parquet",
+          "train/en-dclm/part-00001.parquet",
+          "train/en-fineweb-edu/part-00001.parquet",
+          "train/en-nemotroncc-synth/part-00001.parquet",
+          "train/en-nemotroncc/part-00001.parquet",
+          "train/ind-bn-fw2/part-00000.parquet",
+          "train/ind-bn-sangraha-v/part-00000.parquet",
+          "train/ind-gu-fw2/part-00000.parquet",
+          "train/ind-hi-fw2/part-00000.parquet",
+          "train/ind-hi-hplt/part-00000.parquet",
+          "train/ind-hi-indiccorp/part-00000.parquet",
+          "train/ind-hi-sangraha-s/part-00000.parquet",
+          "train/ind-hi-sangraha-v/part-00000.parquet",
+          "train/ind-kn-fw2/part-00000.parquet",
+          "train/ind-kn-sangraha-s/part-00000.parquet",
+          "train/ind-kn-sangraha-v/part-00000.parquet",
+          "train/ind-ml-fw2/part-00000.parquet",
+          "train/ind-mr-fw2/part-00000.parquet",
+          "train/ind-mr-sangraha-v/part-00000.parquet",
+          "train/ind-or-fw2/part-00000.parquet",
+          "train/ind-sa-fw2/part-00000.parquet",
+          "train/ind-ta-fw2/part-00000.parquet",
+          "train/ind-ta-sangraha-s/part-00000.parquet",
+          "train/ind-ta-sangraha-v/part-00000.parquet",
+          "train/ind-te-fw2/part-00000.parquet",
+          "train/ind-te-sangraha-s/part-00000.parquet",
+          "train/ind-te-sangraha-v/part-00000.parquet",
+          "train/math-finemath/part-00000.parquet",
+          "train/math-megamath/part-00000.parquet",
+          "train/sci-finepdfs/part-00000.parquet",
+          "heldout/cadj-commits/part-00000.parquet",
+          "heldout/cadj-notebooks/part-00000.parquet",
+          "heldout/cadj-stackexchange/part-00000.parquet",
+          "heldout/code-cpp/part-00000.parquet",
+          "heldout/code-go/part-00000.parquet",
+          "heldout/code-java/part-00000.parquet",
+          "heldout/code-js-ts/part-00000.parquet",
+          "heldout/code-python/part-00000.parquet",
+          "heldout/code-rust/part-00000.parquet",
+          "heldout/en-dclm/part-00000.parquet",
+          "heldout/en-fineweb-edu/part-00000.parquet",
+          "heldout/en-nemotroncc-synth/part-00000.parquet",
+          "heldout/en-nemotroncc/part-00000.parquet",
+          "heldout/ind-bn-fw2/part-00000.parquet",
+          "heldout/ind-bn-sangraha-v/part-00000.parquet",
+          "heldout/ind-gu-fw2/part-00000.parquet",
+          "heldout/ind-hi-fw2/part-00000.parquet",
+          "heldout/ind-hi-hplt/part-00000.parquet",
+          "heldout/ind-hi-indiccorp/part-00000.parquet",
+          "heldout/ind-hi-sangraha-s/part-00000.parquet",
+          "heldout/ind-hi-sangraha-v/part-00000.parquet",
+          "heldout/ind-kn-fw2/part-00000.parquet",
+          "heldout/ind-kn-sangraha-s/part-00000.parquet",
+          "heldout/ind-kn-sangraha-v/part-00000.parquet",
+          "heldout/ind-ml-fw2/part-00000.parquet",
+          "heldout/ind-mr-fw2/part-00000.parquet",
+          "heldout/ind-mr-sangraha-v/part-00000.parquet",
+          "heldout/ind-or-fw2/part-00000.parquet",
+          "heldout/ind-sa-fw2/part-00000.parquet",
+          "heldout/ind-ta-fw2/part-00000.parquet",
+          "heldout/ind-ta-sangraha-s/part-00000.parquet",
+          "heldout/ind-ta-sangraha-v/part-00000.parquet",
+          "heldout/ind-te-fw2/part-00000.parquet",
+          "heldout/ind-te-sangraha-s/part-00000.parquet",
+          "heldout/ind-te-sangraha-v/part-00000.parquet",
+          "heldout/math-finemath/part-00000.parquet",
+          "heldout/math-megamath/part-00000.parquet",
+          "heldout/sci-finepdfs/part-00000.parquet"
+        ],
+        "workers": 6
+      },
+      "overlap": {
+        "mode": "run",
+        "settings": "teams/01-data-a/dedup/overlap.json"
+      },
+      "dedup": {
+        "mode": "run",
+        "settings": "teams/01-data-a/dedup/dedup.json"
+      },
+      "apply": {
+        "link": true
+      },
+      "f2": {
+        "script": "teams/01-data-a/spec_v1/run_f2.py",
+        "pool": true,
+        "workers": 4
+      },
+      "shards": {
+        "tokenizer": "inputs/b5_38/tokenizer.json",
+        "dataset_version": "sample",
+        "packs": [
+          "cadj-commits",
+          "cadj-notebooks",
+          "cadj-stackexchange",
+          "code-cpp",
+          "code-go",
+          "code-java",
+          "code-js-ts",
+          "code-python",
+          "code-rust",
+          "en-dclm",
+          "en-fineweb-edu",
+          "en-nemotroncc",
+          "en-nemotroncc-synth",
+          "ind-bn-fw2",
+          "ind-bn-sangraha-v",
+          "ind-gu-fw2",
+          "ind-hi-fw2",
+          "ind-hi-hplt",
+          "ind-hi-indiccorp",
+          "ind-hi-sangraha-s",
+          "ind-hi-sangraha-v",
+          "ind-kn-fw2",
+          "ind-kn-sangraha-s",
+          "ind-kn-sangraha-v",
+          "ind-ml-fw2",
+          "ind-mr-fw2",
+          "ind-mr-sangraha-v",
+          "ind-or-fw2",
+          "ind-sa-fw2",
+          "ind-ta-fw2",
+          "ind-ta-sangraha-s",
+          "ind-ta-sangraha-v",
+          "ind-te-fw2",
+          "ind-te-sangraha-s",
+          "ind-te-sangraha-v",
+          "math-finemath",
+          "math-megamath",
+          "sci-finepdfs"
+        ]
+      }
+    }
+  },
+  "code_sha256": "8c8fbe09dfb05342d48c4aeb2a19ed79c2fed507ad3ad5703284cc0bd43a0af2",
+  "git_commit": "d3fb672bc4c5ffdea4678571683f53397ab6f6f3",
+  "python": "3.12.16",
+  "pyarrow": "23.0.1",
+  "stages": [
+    {
+      "stage": "clean",
+      "mode": "run",
+      "command": [
+        "teams/01-data-a/pipeline/clean_job.py",
+        "--config",
+        "out/pipeline/b5-38packs/cfg/clean.json",
+        "--only",
+        "train/cadj-commits/part-00000.parquet",
+        "--only",
+        "train/cadj-notebooks/part-00000.parquet",
+        "--only",
+        "train/cadj-stackexchange/part-00000.parquet",
+        "--only",
+        "train/code-cpp/part-00001.parquet",
+        "--only",
+        "train/code-go/part-00001.parquet",
+        "--only",
+        "train/code-java/part-00001.parquet",
+        "--only",
+        "train/code-js-ts/part-00001.parquet",
+        "--only",
+        "train/code-python/part-00001.parquet",
+        "--only",
+        "train/code-rust/part-00001.parquet",
+        "--only",
+        "train/en-dclm/part-00001.parquet",
+        "--only",
+        "train/en-fineweb-edu/part-00001.parquet",
+        "--only",
+        "train/en-nemotroncc-synth/part-00001.parquet",
+        "--only",
+        "train/en-nemotroncc/part-00001.parquet",
+        "--only",
+        "train/ind-bn-fw2/part-00000.parquet",
+        "--only",
+        "train/ind-bn-sangraha-v/part-00000.parquet",
+        "--only",
+        "train/ind-gu-fw2/part-00000.parquet",
+        "--only",
+        "train/ind-hi-fw2/part-00000.parquet",
+        "--only",
+        "train/ind-hi-hplt/part-00000.parquet",
+        "--only",
+        "train/ind-hi-indiccorp/part-00000.parquet",
+        "--only",
+        "train/ind-hi-sangraha-s/part-00000.parquet",
+        "--only",
+        "train/ind-hi-sangraha-v/part-00000.parquet",
+        "--only",
+        "train/ind-kn-fw2/part-00000.parquet",
+        "--only",
+        "train/ind-kn-sangraha-s/part-00000.parquet",
+        "--only",
+        "train/ind-kn-sangraha-v/part-00000.parquet",
+        "--only",
+        "train/ind-ml-fw2/part-00000.parquet",
+        "--only",
+        "train/ind-mr-fw2/part-00000.parquet",
+        "--only",
+        "train/ind-mr-sangraha-v/part-00000.parquet",
+        "--only",
+        "train/ind-or-fw2/part-00000.parquet",
+        "--only",
+        "train/ind-sa-fw2/part-00000.parquet",
+        "--only",
+        "train/ind-ta-fw2/part-00000.parquet",
+        "--only",
+        "train/ind-ta-sangraha-s/part-00000.parquet",
+        "--only",
+        "train/ind-ta-sangraha-v/part-00000.parquet",
+        "--only",
+        "train/ind-te-fw2/part-00000.parquet",
+        "--only",
+        "train/ind-te-sangraha-s/part-00000.parquet",
+        "--only",
+        "train/ind-te-sangraha-v/part-00000.parquet",
+        "--only",
+        "train/math-finemath/part-00000.parquet",
+        "--only",
+        "train/math-megamath/part-00000.parquet",
+        "--only",
+        "train/sci-finepdfs/part-00000.parquet",
+        "--only",
+        "heldout/cadj-commits/part-00000.parquet",
+        "--only",
+        "heldout/cadj-notebooks/part-00000.parquet",
+        "--only",
+        "heldout/cadj-stackexchange/part-00000.parquet",
+        "--only",
+        "heldout/code-cpp/part-00000.parquet",
+        "--only",
+        "heldout/code-go/part-00000.parquet",
+        "--only",
+        "heldout/code-java/part-00000.parquet",
+        "--only",
+        "heldout/code-js-ts/part-00000.parquet",
+        "--only",
+        "heldout/code-python/part-00000.parquet",
+        "--only",
+        "heldout/code-rust/part-00000.parquet",
+        "--only",
+        "heldout/en-dclm/part-00000.parquet",
+        "--only",
+        "heldout/en-fineweb-edu/part-00000.parquet",
+        "--only",
+        "heldout/en-nemotroncc-synth/part-00000.parquet",
+        "--only",
+        "heldout/en-nemotroncc/part-00000.parquet",
+        "--only",
+        "heldout/ind-bn-fw2/part-00000.parquet",
+        "--only",
+        "heldout/ind-bn-sangraha-v/part-00000.parquet",
+        "--only",
+        "heldout/ind-gu-fw2/part-00000.parquet",
+        "--only",
+        "heldout/ind-hi-fw2/part-00000.parquet",
+        "--only",
+        "heldout/ind-hi-hplt/part-00000.parquet",
+        "--only",
+        "heldout/ind-hi-indiccorp/part-00000.parquet",
+        "--only",
+        "heldout/ind-hi-sangraha-s/part-00000.parquet",
+        "--only",
+        "heldout/ind-hi-sangraha-v/part-00000.parquet",
+        "--only",
+        "heldout/ind-kn-fw2/part-00000.parquet",
+        "--only",
+        "heldout/ind-kn-sangraha-s/part-00000.parquet",
+        "--only",
+        "heldout/ind-kn-sangraha-v/part-00000.parquet",
+        "--only",
+        "heldout/ind-ml-fw2/part-00000.parquet",
+        "--only",
+        "heldout/ind-mr-fw2/part-00000.parquet",
+        "--only",
+        "heldout/ind-mr-sangraha-v/part-00000.parquet",
+        "--only",
+        "heldout/ind-or-fw2/part-00000.parquet",
+        "--only",
+        "heldout/ind-sa-fw2/part-00000.parquet",
+        "--only",
+        "heldout/ind-ta-fw2/part-00000.parquet",
+        "--only",
+        "heldout/ind-ta-sangraha-s/part-00000.parquet",
+        "--only",
+        "heldout/ind-ta-sangraha-v/part-00000.parquet",
+        "--only",
+        "heldout/ind-te-fw2/part-00000.parquet",
+        "--only",
+        "heldout/ind-te-sangraha-s/part-00000.parquet",
+        "--only",
+        "heldout/ind-te-sangraha-v/part-00000.parquet",
+        "--only",
+        "heldout/math-finemath/part-00000.parquet",
+        "--only",
+        "heldout/math-megamath/part-00000.parquet",
+        "--only",
+        "heldout/sci-finepdfs/part-00000.parquet"
+      ],
+      "code_sha256": "6eecbdf85087821f17f14e05cdee42e3bd7e7d615625144aa63ce2c6787e2be6",
+      "output": "out/pipeline/b5-38packs/clean",
+      "counts": {
+        "rows": 755884,
+        "by_split": {
+          "train": 741793,
+          "heldout": 14091
+        },
+        "by_part": {
+          "train/cadj-commits/part-00000.parquet": 74753,
+          "train/cadj-notebooks/part-00000.parquet": 15563,
+          "train/cadj-stackexchange/part-00000.parquet": 41396,
+          "train/code-cpp/part-00001.parquet": 14170,
+          "train/code-go/part-00001.parquet": 20253,
+          "train/code-java/part-00001.parquet": 22236,
+          "train/code-js-ts/part-00001.parquet": 30468,
+          "train/code-python/part-00001.parquet": 19185,
+          "train/code-rust/part-00001.parquet": 15045,
+          "train/en-dclm/part-00001.parquet": 14846,
+          "train/en-fineweb-edu/part-00001.parquet": 17790,
+          "train/en-nemotroncc/part-00001.parquet": 22195,
+          "train/en-nemotroncc-synth/part-00001.parquet": 49307,
+          "train/ind-bn-fw2/part-00000.parquet": 10704,
+          "train/ind-bn-sangraha-v/part-00000.parquet": 10116,
+          "train/ind-gu-fw2/part-00000.parquet": 22773,
+          "train/ind-hi-fw2/part-00000.parquet": 13801,
+          "train/ind-hi-hplt/part-00000.parquet": 8423,
+          "train/ind-hi-indiccorp/part-00000.parquet": 109675,
+          "train/ind-hi-sangraha-s/part-00000.parquet": 7467,
+          "train/ind-hi-sangraha-v/part-00000.parquet": 14493,
+          "train/ind-kn-fw2/part-00000.parquet": 7759,
+          "train/ind-kn-sangraha-s/part-00000.parquet": 5185,
+          "train/ind-kn-sangraha-v/part-00000.parquet": 8357,
+          "train/ind-ml-fw2/part-00000.parquet": 18976,
+          "train/ind-mr-fw2/part-00000.parquet": 11259,
+          "train/ind-mr-sangraha-v/part-00000.parquet": 12172,
+          "train/ind-or-fw2/part-00000.parquet": 33684,
+          "train/ind-sa-fw2/part-00000.parquet": 5667,
+          "train/ind-ta-fw2/part-00000.parquet": 6766,
+          "train/ind-ta-sangraha-s/part-00000.parquet": 4336,
+          "train/ind-ta-sangraha-v/part-00000.parquet": 6796,
+          "train/ind-te-fw2/part-00000.parquet": 5706,
+          "train/ind-te-sangraha-s/part-00000.parquet": 4419,
+          "train/ind-te-sangraha-v/part-00000.parquet": 8595,
+          "train/math-finemath/part-00000.parquet": 26513,
+          "train/math-megamath/part-00000.parquet": 15099,
+          "train/sci-finepdfs/part-00000.parquet": 5845,
+          "heldout/cadj-commits/part-00000.parquet": 826,
+          "heldout/cadj-notebooks/part-00000.parquet": 169,
+          "heldout/cadj-stackexchange/part-00000.parquet": 409,
+          "heldout/code-cpp/part-00000.parquet": 607,
+          "heldout/code-go/part-00000.parquet": 810,
+          "heldout/code-java/part-00000.parquet": 839,
+          "heldout/code-js-ts/part-00000.parquet": 1145,
+          "heldout/code-python/part-00000.parquet": 701,
+          "heldout/code-rust/part-00000.parquet": 595,
+          "heldout/en-dclm/part-00000.parquet": 591,
+          "heldout/en-fineweb-edu/part-00000.parquet": 726,
+          "heldout/en-nemotroncc/part-00000.parquet": 915,
+          "heldout/en-nemotroncc-synth/part-00000.parquet": 1970,
+          "heldout/ind-bn-fw2/part-00000.parquet": 105,
+          "heldout/ind-bn-sangraha-v/part-00000.parquet": 101,
+          "heldout/ind-gu-fw2/part-00000.parquet": 238,
+          "heldout/ind-hi-fw2/part-00000.parquet": 131,
+          "heldout/ind-hi-hplt/part-00000.parquet": 92,
+          "heldout/ind-hi-indiccorp/part-00000.parquet": 1080,
+          "heldout/ind-hi-sangraha-s/part-00000.parquet": 75,
+          "heldout/ind-hi-sangraha-v/part-00000.parquet": 121,
+          "heldout/ind-kn-fw2/part-00000.parquet": 82,
+          "heldout/ind-kn-sangraha-s/part-00000.parquet": 53,
+          "heldout/ind-kn-sangraha-v/part-00000.parquet": 87,
+          "heldout/ind-ml-fw2/part-00000.parquet": 185,
+          "heldout/ind-mr-fw2/part-00000.parquet": 94,
+          "heldout/ind-mr-sangraha-v/part-00000.parquet": 127,
+          "heldout/ind-or-fw2/part-00000.parquet": 328,
+          "heldout/ind-sa-fw2/part-00000.parquet": 54,
+          "heldout/ind-ta-fw2/part-00000.parquet": 58,
+          "heldout/ind-ta-sangraha-s/part-00000.parquet": 36,
+          "heldout/ind-ta-sangraha-v/part-00000.parquet": 65,
+          "heldout/ind-te-fw2/part-00000.parquet": 57,
+          "heldout/ind-te-sangraha-s/part-00000.parquet": 44,
+          "heldout/ind-te-sangraha-v/part-00000.parquet": 83,
+          "heldout/math-finemath/part-00000.parquet": 280,
+          "heldout/math-megamath/part-00000.parquet": 152,
+          "heldout/sci-finepdfs/part-00000.parquet": 60
+        }
+      },
+      "tools_sha256": {
+        "teams/01-data-a/spec_v1_1/clean.py": "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10",
+        "teams/01-data-a/pipeline/clean_manifest.py": "1ac9cd0aea3f4e9b5318278a805be8965147530871c03e3a7d94a1fa675c9e41"
+      },
+      "job_summary_checked": true,
+      "only": [
+        "train/cadj-commits/part-00000.parquet",
+        "train/cadj-notebooks/part-00000.parquet",
+        "train/cadj-stackexchange/part-00000.parquet",
+        "train/code-cpp/part-00001.parquet",
+        "train/code-go/part-00001.parquet",
+        "train/code-java/part-00001.parquet",
+        "train/code-js-ts/part-00001.parquet",
+        "train/code-python/part-00001.parquet",
+        "train/code-rust/part-00001.parquet",
+        "train/en-dclm/part-00001.parquet",
+        "train/en-fineweb-edu/part-00001.parquet",
+        "train/en-nemotroncc-synth/part-00001.parquet",
+        "train/en-nemotroncc/part-00001.parquet",
+        "train/ind-bn-fw2/part-00000.parquet",
+        "train/ind-bn-sangraha-v/part-00000.parquet",
+        "train/ind-gu-fw2/part-00000.parquet",
+        "train/ind-hi-fw2/part-00000.parquet",
+        "train/ind-hi-hplt/part-00000.parquet",
+        "train/ind-hi-indiccorp/part-00000.parquet",
+        "train/ind-hi-sangraha-s/part-00000.parquet",
+        "train/ind-hi-sangraha-v/part-00000.parquet",
+        "train/ind-kn-fw2/part-00000.parquet",
+        "train/ind-kn-sangraha-s/part-00000.parquet",
+        "train/ind-kn-sangraha-v/part-00000.parquet",
+        "train/ind-ml-fw2/part-00000.parquet",
+        "train/ind-mr-fw2/part-00000.parquet",
+        "train/ind-mr-sangraha-v/part-00000.parquet",
+        "train/ind-or-fw2/part-00000.parquet",
+        "train/ind-sa-fw2/part-00000.parquet",
+        "train/ind-ta-fw2/part-00000.parquet",
+        "train/ind-ta-sangraha-s/part-00000.parquet",
+        "train/ind-ta-sangraha-v/part-00000.parquet",
+        "train/ind-te-fw2/part-00000.parquet",
+        "train/ind-te-sangraha-s/part-00000.parquet",
+        "train/ind-te-sangraha-v/part-00000.parquet",
+        "train/math-finemath/part-00000.parquet",
+        "train/math-megamath/part-00000.parquet",
+        "train/sci-finepdfs/part-00000.parquet",
+        "heldout/cadj-commits/part-00000.parquet",
+        "heldout/cadj-notebooks/part-00000.parquet",
+        "heldout/cadj-stackexchange/part-00000.parquet",
+        "heldout/code-cpp/part-00000.parquet",
+        "heldout/code-go/part-00000.parquet",
+        "heldout/code-java/part-00000.parquet",
+        "heldout/code-js-ts/part-00000.parquet",
+        "heldout/code-python/part-00000.parquet",
+        "heldout/code-rust/part-00000.parquet",
+        "heldout/en-dclm/part-00000.parquet",
+        "heldout/en-fineweb-edu/part-00000.parquet",
+        "heldout/en-nemotroncc-synth/part-00000.parquet",
+        "heldout/en-nemotroncc/part-00000.parquet",
+        "heldout/ind-bn-fw2/part-00000.parquet",
+        "heldout/ind-bn-sangraha-v/part-00000.parquet",
+        "heldout/ind-gu-fw2/part-00000.parquet",
+        "heldout/ind-hi-fw2/part-00000.parquet",
+        "heldout/ind-hi-hplt/part-00000.parquet",
+        "heldout/ind-hi-indiccorp/part-00000.parquet",
+        "heldout/ind-hi-sangraha-s/part-00000.parquet",
+        "heldout/ind-hi-sangraha-v/part-00000.parquet",
+        "heldout/ind-kn-fw2/part-00000.parquet",
+        "heldout/ind-kn-sangraha-s/part-00000.parquet",
+        "heldout/ind-kn-sangraha-v/part-00000.parquet",
+        "heldout/ind-ml-fw2/part-00000.parquet",
+        "heldout/ind-mr-fw2/part-00000.parquet",
+        "heldout/ind-mr-sangraha-v/part-00000.parquet",
+        "heldout/ind-or-fw2/part-00000.parquet",
+        "heldout/ind-sa-fw2/part-00000.parquet",
+        "heldout/ind-ta-fw2/part-00000.parquet",
+        "heldout/ind-ta-sangraha-s/part-00000.parquet",
+        "heldout/ind-ta-sangraha-v/part-00000.parquet",
+        "heldout/ind-te-fw2/part-00000.parquet",
+        "heldout/ind-te-sangraha-s/part-00000.parquet",
+        "heldout/ind-te-sangraha-v/part-00000.parquet",
+        "heldout/math-finemath/part-00000.parquet",
+        "heldout/math-megamath/part-00000.parquet",
+        "heldout/sci-finepdfs/part-00000.parquet"
+      ],
+      "settings": "teams/01-data-a/pipeline/clean.json",
+      "settings_sha256": "c0c6389f88c9375f4c63f4689dbca77d0446ab135bc72999aff21a954b2564e7",
+      "config": "cfg/clean.json",
+      "config_sha256": "a7bf0879e14453eeaf06ff71ec287e99f7fddf14cca18c92ebe971966b7bdaa1",
+      "digest": "1f5da4236845a031c2ec7af9cbe5ea7a95bb253a3429c2360cc631325e2403b5",
+      "files": 233,
+      "checks": [
+        {
+          "check": "clean: the job reported no errors",
+          "ok": true,
+          "detail": "job_summary.json: 0 error(s)"
+        },
+        {
+          "check": "clean: the job cleaned the parts the run expects, each with a report",
+          "ok": true,
+          "detail": "job_summary.json: completed_parts 76, expected_parts 86, 76 part report(s) for 76 part(s); the run expects 76"
+        },
+        {
+          "check": "clean: the job read this run's input manifest",
+          "ok": true,
+          "detail": "job_summary.json manifest_sha256 7fd647c8d466\u2026, stages.clean.manifest_sha256 7fd647c8d466\u2026"
+        },
+        {
+          "check": "clean: input rows = output rows + dropped, and the output rows are those on disk",
+          "ok": true,
+          "detail": "job_summary.json input_rows 772959, output_rows 755884, dropped 17075; its part reports add up to 755884; the Parquet footers to 755884"
+        },
+        {
+          "check": "clean: the parts on disk are the parts the job reports, with their rows",
+          "ok": true,
+          "detail": "0 reported but not on disk (e.g. []), 0 on disk but not reported (e.g. []), 0 with other rows (e.g. [])"
+        },
+        {
+          "check": "clean: each part's sha256 is the one the job recorded",
+          "ok": true,
+          "detail": "0 of 76 part(s) differ from job_summary.json, e.g. []"
+        }
+      ],
+      "seconds": 90.6
+    },
+    {
+      "stage": "overlap",
+      "mode": "run",
+      "command": [
+        "teams/01-data-a/dedup/overlap.py",
+        "--config",
+        "out/pipeline/b5-38packs/cfg/overlap.json"
+      ],
+      "code_sha256": "893b6327b36979c7d2ff01ede422349e6d3156fa7bb4ba529703fae65c7300bd",
+      "output": "out/pipeline/b5-38packs/overlap",
+      "counts": {
+        "documents_all": 755884,
+        "parts": 76,
+        "files_sha256": {
+          "overlap_matches.csv": "989d762cb966c826af6f7369648b7728209d135465ac64941bf73e10c8d9f8b4",
+          "overlap_docs.parquet": "1841d026af2c76c8f1d949fdbc675b887a19781cc45b7d99ce62a462fa67dde7"
+        }
+      },
+      "settings": "teams/01-data-a/dedup/overlap.json",
+      "settings_sha256": "cb023fb87648ad77cd04c5691e21830ba4873373dd00cd6662c1da15b7ae5090",
+      "config": "cfg/overlap.json",
+      "config_sha256": "a0ef19cd80e660828857a512abb1f85a3b9285a23a382df44fbdb652be775de5",
+      "digest": "79458cd482a8928564903ee1dc52d6a0133be309c7b6b611bd68b623ede6527c",
+      "files": 9,
+      "checks": [
+        {
+          "check": "overlap finished",
+          "ok": true,
+          "detail": "status 'complete'"
+        },
+        {
+          "check": "overlap read every cleaned row",
+          "ok": true,
+          "detail": "overlap documents_all 755884, cleaned rows 755884"
+        },
+        {
+          "check": "overlap read these cleaned parts",
+          "ok": true,
+          "detail": "0 part(s) differ in name or row count, e.g. "
+        },
+        {
+          "check": "overlap read these cleaned bytes",
+          "ok": true,
+          "detail": "0 part(s) differ or have no input sha256, e.g. []"
+        },
+        {
+          "check": "overlap_matches.csv matches overlap's summary",
+          "ok": true,
+          "detail": "989d762cb966\u2026 vs 989d762cb966\u2026"
+        },
+        {
+          "check": "overlap_docs.parquet matches overlap's summary",
+          "ok": true,
+          "detail": "1841d026af2c\u2026 vs 1841d026af2c\u2026"
+        }
+      ],
+      "seconds": 890.3
+    },
+    {
+      "stage": "dedup",
+      "mode": "run",
+      "command": [
+        "teams/01-data-a/dedup/dedup.py",
+        "--config",
+        "out/pipeline/b5-38packs/cfg/dedup.json"
+      ],
+      "code_sha256": "511ffc397145c1508d12d2ca15e23eb5d1aa6e7deafa06425989d9c6c3b83a23",
+      "output": "out/pipeline/b5-38packs/dedup",
+      "counts": {
+        "remove_list_rows": 1231,
+        "removed": 1231,
+        "heldout_removed": 0,
+        "groups": 1021
+      },
+      "settings": "teams/01-data-a/dedup/dedup.json",
+      "settings_sha256": "4ad067c0acb2a60c1b375a7bb414e4025d00a99d63138b8495f5fbf564f89af3",
+      "config": "cfg/dedup.json",
+      "config_sha256": "43887819d250f53902aa402afda4b32751217b540aba5c561725715c7c685da2",
+      "digest": "d46202c0ee2f317824186d073062b4c6eb1c1aff41770a50bdf0ff534e93980e",
+      "files": 6,
+      "checks": [
+        {
+          "check": "dedup finished",
+          "ok": true,
+          "detail": "status 'complete'"
+        },
+        {
+          "check": "dedup used this overlap run",
+          "ok": true,
+          "detail": "dedup checked [('overlap_docs.parquet', '1841d026af2c'), ('overlap_matches.csv', '989d762cb966')], the adopted overlap has [('overlap_docs.parquet', '1841d026af2c'), ('overlap_matches.csv', '989d762cb966')]"
+        },
+        {
+          "check": "dedup saw overlap's documents",
+          "ok": true,
+          "detail": "dedup documents_all 755884, overlap 755884"
+        },
+        {
+          "check": "dedup summary matches its remove list",
+          "ok": true,
+          "detail": "summary removed 1231, remove_list.csv rows 1231"
+        },
+        {
+          "check": "dedup removed no held-out doc",
+          "ok": true,
+          "detail": "heldout_removed 0 (rule 0)"
+        }
+      ],
+      "seconds": 1.3
+    },
+    {
+      "stage": "apply",
+      "mode": "run",
+      "command": [
+        "teams/01-data-a/pipeline/apply_dedup.py"
+      ],
+      "code_sha256": "92c56f91def61985095ff27f5190b03546164e7856cb654c5fad258204361573",
+      "output": "deduped",
+      "counts": {
+        "rows": 755884,
+        "removed": 1231,
+        "kept": 754653,
+        "kept_by_split": {
+          "train": 740562,
+          "heldout": 14091
+        }
+      },
+      "digest": "ed7c6cb41e195510d207874f7bbf772ca528ad9549c13b31e33851bc7d470f4b",
+      "files": 77,
+      "checks": [
+        {
+          "check": "apply read every cleaned row",
+          "ok": true,
+          "detail": "apply rows 755884, cleaned rows 755884"
+        },
+        {
+          "check": "apply removed the remove list",
+          "ok": true,
+          "detail": "apply removed 1231, remove list 1231"
+        }
+      ],
+      "seconds": 2.4
+    },
+    {
+      "stage": "f2",
+      "mode": "run",
+      "command": [
+        "teams/01-data-a/spec_v1/run_f2.py",
+        "--inputs",
+        "<run>/deduped/<split>[/<pack>]",
+        "--out",
+        "<run>/final/<split>[/<pack>]"
+      ],
+      "code_sha256": "1651b3725357b2a2b684fda6a047cc5697c1331d1b43bb242712f422403af040",
+      "output": "final",
+      "set_sha256": "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a",
+      "pool": true,
+      "pool_code_sha256": "b3d41a5f844ea573a35a826a0f313e006a91c883031a9448b7a328dd275d81e8",
+      "workers": 4,
+      "units": 2,
+      "wall_seconds": 439.0,
+      "counts": {
+        "rows": 754653,
+        "kept": 753647,
+        "dropped_by_f2": 1006,
+        "errors": 0,
+        "by_split": {
+          "train": {
+            "rows": 740562,
+            "kept": 739572,
+            "dropped_by_f2": 990,
+            "errors": 0
+          },
+          "heldout": {
+            "rows": 14091,
+            "kept": 14075,
+            "dropped_by_f2": 16,
+            "errors": 0
+          }
+        }
+      },
+      "digest": "c2e5fe4f83cdac61a88b9d92ed65c87ae32246ca58a224d5c3578e2d315676af",
+      "files": 154,
+      "checks": [
+        {
+          "check": "F2 reported no errors on train",
+          "ok": true,
+          "detail": "0 docs raised during the check, exit code 0; see f2_train.log"
+        },
+        {
+          "check": "F2 reported no errors on heldout",
+          "ok": true,
+          "detail": "0 docs raised during the check, exit code 0; see f2_heldout.log"
+        },
+        {
+          "check": "F2 read every deduplicated row of train",
+          "ok": true,
+          "detail": "F2 rows 740562, apply kept 740562"
+        },
+        {
+          "check": "F2 read what apply wrote in train",
+          "ok": true,
+          "detail": "0 part(s) without a matching F2 report, e.g. "
+        },
+        {
+          "check": "F2 read every deduplicated row of heldout",
+          "ok": true,
+          "detail": "F2 rows 14091, apply kept 14091"
+        },
+        {
+          "check": "F2 read what apply wrote in heldout",
+          "ok": true,
+          "detail": "0 part(s) without a matching F2 report, e.g. "
+        },
+        {
+          "check": "F2 used one fingerprint set",
+          "ok": true,
+          "detail": "set_sha256 values ['2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a']"
+        },
+        {
+          "check": "F2 counts add up",
+          "ok": true,
+          "detail": "{'rows': 754653, 'kept': 753647, 'dropped_by_f2': 1006, 'errors': 0}"
+        }
+      ],
+      "seconds": 439.3
+    },
+    {
+      "stage": "survivor_loss",
+      "mode": "run",
+      "command": [
+        "teams/01-data-a/pipeline/survivor_loss.py"
+      ],
+      "code_sha256": "32063e100e56f4e5380bbfdb9ded2afcdf9d8b69b2b4040aa5d0e09a918a38ba",
+      "output": "report",
+      "counts": {
+        "total": 1021,
+        "with_survivor": 1021,
+        "without_survivor": 0,
+        "with_several_survivors": 0,
+        "lost": 1,
+        "partly_hit": 0,
+        "untouched": 1020,
+        "survivors_dropped_by_f2": 1
+      },
+      "digest": "2e9e5a1c96ac713f45a2051c04ac87bde12df8bcb3730e901a16b1a36d467cef",
+      "files": 2,
+      "checks": [
+        {
+          "check": "dedup's summary counts its groups",
+          "ok": true,
+          "detail": "dedup_summary.json gives {'clusters': 1021, 'groups_without_survivor': 0, 'groups_with_several_survivors': 0}"
+        },
+        {
+          "check": "survivor loss saw every dedup group",
+          "ok": true,
+          "detail": "dedup_groups.csv 1021 group(s), dedup_summary.json clusters 1021"
+        },
+        {
+          "check": "survivor loss's groups without a survivor = dedup's",
+          "ok": true,
+          "detail": "dedup_groups.csv 0, dedup_summary.json 0"
+        },
+        {
+          "check": "survivor loss's groups with several survivors = dedup's",
+          "ok": true,
+          "detail": "dedup_groups.csv 0, dedup_summary.json 0"
+        }
+      ],
+      "seconds": 0.0
+    },
+    {
+      "stage": "ledger",
+      "mode": "run",
+      "command": [
+        "teams/01-data-a/pipeline/ledger.py"
+      ],
+      "code_sha256": "4021460974d0d0c3228409cf89096750f31dfe2c6321141f0dc9f370233b6fe1",
+      "output": "ledger",
+      "clean_mode": "C",
+      "counts": {
+        "rows": 755884,
+        "rows_cleaned": 755884,
+        "kept": 753647,
+        "dropped_by_clean": 0,
+        "removed_by_dedup": 1231,
+        "dropped_by_f2": 1006,
+        "f2_error": 0
+      },
+      "by_pack": {
+        "cadj-commits": {
+          "train": {
+            "cleaned": 74753,
+            "removed_by_dedup": 899,
+            "dropped_by_f2": 14,
+            "final": 73840
+          },
+          "heldout": {
+            "cleaned": 826,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 826
+          }
+        },
+        "cadj-notebooks": {
+          "train": {
+            "cleaned": 15563,
+            "removed_by_dedup": 14,
+            "dropped_by_f2": 65,
+            "final": 15484
+          },
+          "heldout": {
+            "cleaned": 169,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 1,
+            "final": 168
+          }
+        },
+        "cadj-stackexchange": {
+          "train": {
+            "cleaned": 41396,
+            "removed_by_dedup": 199,
+            "dropped_by_f2": 61,
+            "final": 41136
+          },
+          "heldout": {
+            "cleaned": 409,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 1,
+            "final": 408
+          }
+        },
+        "code-cpp": {
+          "train": {
+            "cleaned": 14170,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 22,
+            "final": 14148
+          },
+          "heldout": {
+            "cleaned": 607,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 1,
+            "final": 606
+          }
+        },
+        "code-go": {
+          "train": {
+            "cleaned": 20253,
+            "removed_by_dedup": 2,
+            "dropped_by_f2": 28,
+            "final": 20223
+          },
+          "heldout": {
+            "cleaned": 810,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 2,
+            "final": 808
+          }
+        },
+        "code-java": {
+          "train": {
+            "cleaned": 22236,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 4,
+            "final": 22232
+          },
+          "heldout": {
+            "cleaned": 839,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 839
+          }
+        },
+        "code-js-ts": {
+          "train": {
+            "cleaned": 30468,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 19,
+            "final": 30449
+          },
+          "heldout": {
+            "cleaned": 1145,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 3,
+            "final": 1142
+          }
+        },
+        "code-python": {
+          "train": {
+            "cleaned": 19185,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 60,
+            "final": 19125
+          },
+          "heldout": {
+            "cleaned": 701,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 1,
+            "final": 700
+          }
+        },
+        "code-rust": {
+          "train": {
+            "cleaned": 15045,
+            "removed_by_dedup": 16,
+            "dropped_by_f2": 13,
+            "final": 15016
+          },
+          "heldout": {
+            "cleaned": 595,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 595
+          }
+        },
+        "en-dclm": {
+          "train": {
+            "cleaned": 14846,
+            "removed_by_dedup": 1,
+            "dropped_by_f2": 4,
+            "final": 14841
+          },
+          "heldout": {
+            "cleaned": 591,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 591
+          }
+        },
+        "en-fineweb-edu": {
+          "train": {
+            "cleaned": 17790,
+            "removed_by_dedup": 1,
+            "dropped_by_f2": 24,
+            "final": 17765
+          },
+          "heldout": {
+            "cleaned": 726,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 726
+          }
+        },
+        "en-nemotroncc": {
+          "train": {
+            "cleaned": 22195,
+            "removed_by_dedup": 4,
+            "dropped_by_f2": 17,
+            "final": 22174
+          },
+          "heldout": {
+            "cleaned": 915,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 1,
+            "final": 914
+          }
+        },
+        "en-nemotroncc-synth": {
+          "train": {
+            "cleaned": 49307,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 11,
+            "final": 49296
+          },
+          "heldout": {
+            "cleaned": 1970,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 1,
+            "final": 1969
+          }
+        },
+        "ind-bn-fw2": {
+          "train": {
+            "cleaned": 10704,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 10704
+          },
+          "heldout": {
+            "cleaned": 105,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 105
+          }
+        },
+        "ind-bn-sangraha-v": {
+          "train": {
+            "cleaned": 10116,
+            "removed_by_dedup": 1,
+            "dropped_by_f2": 0,
+            "final": 10115
+          },
+          "heldout": {
+            "cleaned": 101,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 101
+          }
+        },
+        "ind-gu-fw2": {
+          "train": {
+            "cleaned": 22773,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 84,
+            "final": 22689
+          },
+          "heldout": {
+            "cleaned": 238,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 1,
+            "final": 237
+          }
+        },
+        "ind-hi-fw2": {
+          "train": {
+            "cleaned": 13801,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 28,
+            "final": 13773
+          },
+          "heldout": {
+            "cleaned": 131,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 131
+          }
+        },
+        "ind-hi-hplt": {
+          "train": {
+            "cleaned": 8423,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 5,
+            "final": 8418
+          },
+          "heldout": {
+            "cleaned": 92,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 92
+          }
+        },
+        "ind-hi-indiccorp": {
+          "train": {
+            "cleaned": 109675,
+            "removed_by_dedup": 4,
+            "dropped_by_f2": 1,
+            "final": 109670
+          },
+          "heldout": {
+            "cleaned": 1080,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 1080
+          }
+        },
+        "ind-hi-sangraha-s": {
+          "train": {
+            "cleaned": 7467,
+            "removed_by_dedup": 35,
+            "dropped_by_f2": 0,
+            "final": 7432
+          },
+          "heldout": {
+            "cleaned": 75,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 75
+          }
+        },
+        "ind-hi-sangraha-v": {
+          "train": {
+            "cleaned": 14493,
+            "removed_by_dedup": 20,
+            "dropped_by_f2": 4,
+            "final": 14469
+          },
+          "heldout": {
+            "cleaned": 121,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 121
+          }
+        },
+        "ind-kn-fw2": {
+          "train": {
+            "cleaned": 7759,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 24,
+            "final": 7735
+          },
+          "heldout": {
+            "cleaned": 82,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 1,
+            "final": 81
+          }
+        },
+        "ind-kn-sangraha-s": {
+          "train": {
+            "cleaned": 5185,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 5185
+          },
+          "heldout": {
+            "cleaned": 53,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 53
+          }
+        },
+        "ind-kn-sangraha-v": {
+          "train": {
+            "cleaned": 8357,
+            "removed_by_dedup": 3,
+            "dropped_by_f2": 0,
+            "final": 8354
+          },
+          "heldout": {
+            "cleaned": 87,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 87
+          }
+        },
+        "ind-ml-fw2": {
+          "train": {
+            "cleaned": 18976,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 154,
+            "final": 18822
+          },
+          "heldout": {
+            "cleaned": 185,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 1,
+            "final": 184
+          }
+        },
+        "ind-mr-fw2": {
+          "train": {
+            "cleaned": 11259,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 9,
+            "final": 11250
+          },
+          "heldout": {
+            "cleaned": 94,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 94
+          }
+        },
+        "ind-mr-sangraha-v": {
+          "train": {
+            "cleaned": 12172,
+            "removed_by_dedup": 5,
+            "dropped_by_f2": 1,
+            "final": 12166
+          },
+          "heldout": {
+            "cleaned": 127,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 127
+          }
+        },
+        "ind-or-fw2": {
+          "train": {
+            "cleaned": 33684,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 1,
+            "final": 33683
+          },
+          "heldout": {
+            "cleaned": 328,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 328
+          }
+        },
+        "ind-sa-fw2": {
+          "train": {
+            "cleaned": 5667,
+            "removed_by_dedup": 12,
+            "dropped_by_f2": 0,
+            "final": 5655
+          },
+          "heldout": {
+            "cleaned": 54,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 54
+          }
+        },
+        "ind-ta-fw2": {
+          "train": {
+            "cleaned": 6766,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 6,
+            "final": 6760
+          },
+          "heldout": {
+            "cleaned": 58,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 58
+          }
+        },
+        "ind-ta-sangraha-s": {
+          "train": {
+            "cleaned": 4336,
+            "removed_by_dedup": 1,
+            "dropped_by_f2": 0,
+            "final": 4335
+          },
+          "heldout": {
+            "cleaned": 36,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 36
+          }
+        },
+        "ind-ta-sangraha-v": {
+          "train": {
+            "cleaned": 6796,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 6796
+          },
+          "heldout": {
+            "cleaned": 65,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 65
+          }
+        },
+        "ind-te-fw2": {
+          "train": {
+            "cleaned": 5706,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 36,
+            "final": 5670
+          },
+          "heldout": {
+            "cleaned": 57,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 1,
+            "final": 56
+          }
+        },
+        "ind-te-sangraha-s": {
+          "train": {
+            "cleaned": 4419,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 4419
+          },
+          "heldout": {
+            "cleaned": 44,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 44
+          }
+        },
+        "ind-te-sangraha-v": {
+          "train": {
+            "cleaned": 8595,
+            "removed_by_dedup": 2,
+            "dropped_by_f2": 1,
+            "final": 8592
+          },
+          "heldout": {
+            "cleaned": 83,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 83
+          }
+        },
+        "math-finemath": {
+          "train": {
+            "cleaned": 26513,
+            "removed_by_dedup": 3,
+            "dropped_by_f2": 228,
+            "final": 26282
+          },
+          "heldout": {
+            "cleaned": 280,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 280
+          }
+        },
+        "math-megamath": {
+          "train": {
+            "cleaned": 15099,
+            "removed_by_dedup": 9,
+            "dropped_by_f2": 53,
+            "final": 15037
+          },
+          "heldout": {
+            "cleaned": 152,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 1,
+            "final": 151
+          }
+        },
+        "sci-finepdfs": {
+          "train": {
+            "cleaned": 5845,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 13,
+            "final": 5832
+          },
+          "heldout": {
+            "cleaned": 60,
+            "removed_by_dedup": 0,
+            "dropped_by_f2": 0,
+            "final": 60
+          }
+        }
+      },
+      "digest": "b25052b967b5891f51a102d92f52c2840f6f28e2caabdbc039ec9b0454968c9c",
+      "files": 78,
+      "checks": [
+        {
+          "check": "ledger holds every cleaned row",
+          "ok": true,
+          "detail": "ledger 755884, cleaned rows 755884"
+        },
+        {
+          "check": "ledger removed_by_dedup = apply's removed",
+          "ok": true,
+          "detail": "ledger 1231, apply 1231"
+        },
+        {
+          "check": "ledger dropped_by_f2 = F2's",
+          "ok": true,
+          "detail": "ledger 1006, F2 1006"
+        },
+        {
+          "check": "ledger f2_error = F2's errors",
+          "ok": true,
+          "detail": "ledger 0, F2 0"
+        },
+        {
+          "check": "ledger kept = F2's kept",
+          "ok": true,
+          "detail": "ledger 753647, F2 753647"
+        },
+        {
+          "check": "ledger used F2's fingerprint set",
+          "ok": true,
+          "detail": "2826a3b88321\u2026 vs 2826a3b88321\u2026"
+        },
+        {
+          "check": "ledger per pack = apply per pack",
+          "ok": true,
+          "detail": "0 pack/split(s) differ in cleaned rows or removed, e.g. "
+        },
+        {
+          "check": "every per-pack row adds up",
+          "ok": true,
+          "detail": "0 pack/split(s) where raw - clean != cleaned or cleaned - dedup - f2 - errors != final, e.g. "
+        },
+        {
+          "check": "per-pack table adds up to the stages' counts",
+          "ok": true,
+          "detail": "table {'cleaned': 755884, 'removed_by_dedup': 1231, 'dropped_by_f2': 1006, 'final': 753647}, stages {'cleaned': 755884, 'removed_by_dedup': 1231, 'dropped_by_f2': 1006, 'final': 753647}"
+        },
+        {
+          "check": "ledger's survivors dropped by F2 = survivor loss's",
+          "ok": true,
+          "detail": "ledger 1, survivor_loss_summary.json 1"
+        },
+        {
+          "check": "ledger's survivors dropped by F2 per pack = survivor loss's",
+          "ok": true,
+          "detail": "0 pack(s) differ, e.g. "
+        }
+      ],
+      "seconds": 1.4
+    },
+    {
+      "stage": "shards",
+      "mode": "run",
+      "command": [
+        "teams/01-data-a/shards/run_shards.py",
+        "--input",
+        "<run>/final",
+        "--manifest",
+        "<run>/pipeline_manifest.json",
+        "--out",
+        "<out>",
+        "--no-verify"
+      ],
+      "code_sha256": "13ab22447a597b18acfb9f5b4ea2c2201bf87519b3a390dde368b4f750454bd3",
+      "output": "shards",
+      "cleaning_pipeline_sha256": "566083bf4cc9d0a4c87668394093b1e63699dfa19ef819d92c207ceae16135a4",
+      "counts": {
+        "written": 38,
+        "empty": 0,
+        "all_left_out": 0,
+        "failed": 0,
+        "skipped": 0,
+        "not_sharded": 38,
+        "truncated": 0,
+        "shards": 38,
+        "parts": 76
+      },
+      "digest": "5907ec84285b85ba3a18a2dc4f2332cd1d9c39881364353e3bfa42ef9beead4c",
+      "files": 230,
+      "checks": [
+        {
+          "check": "shards: no part failed or was skipped",
+          "ok": true,
+          "detail": "{'written': 38, 'empty': 0, 'all_left_out': 0, 'failed': 0, 'skipped': 0, 'not_sharded': 38, 'truncated': 0, 'shards': 38}; first: ; see logs/shards.log"
+        },
+        {
+          "check": "shards: run_shards.py exited 0",
+          "ok": true,
+          "detail": "exit code 0: written  train/ind-te-sangraha-v/part-00000.parquet: 1 shard(s), 8591 docs, 5312512 tokens, 5.7 s, 861.4 MiB peak | written  train/math-finemath/part-00000.parquet: 1 shard(s), 26160 docs, 32581508 tokens, 20.8 s, 1322.7 MiB peak | written  train/math-megamath/part-00000.parquet: 1 shard(s), 14828 docs, 20787841 tokens, 14.7 s, 1283.5 MiB peak | written  train/sci-finepdfs/part-00000.parquet: 1 shard(s), 5829 docs, 39330328 tokens, 29.0 s, 2298.8 MiB peak | {\"written\": 38, \"empty\": 0, \"all_left_out\": 0, \"failed\": 0, \"skipped\": 0, \"not_sharded\": 38, \"truncated\": 0, \"shards\": 38}"
+        },
+        {
+          "check": "shards: at least one shard written",
+          "ok": true,
+          "detail": "{'written': 38, 'empty': 0, 'all_left_out': 0, 'failed': 0, 'skipped': 0, 'not_sharded': 38, 'truncated': 0, 'shards': 38}"
+        },
+        {
+          "check": "shards: no part was cut short (every row of a written part was read into its shards)",
+          "ok": true,
+          "detail": "0 part(s) cut short, e.g. []: the writer rolls over into more shards, so rows it never read point to a writer fault; reconcile reports them as not_reached"
+        },
+        {
+          "check": "shards: the summary is this run's, made with this run's cleaning_pipeline.json",
+          "ok": true,
+          "detail": "summary run_id b5-38packs, cleaning_pipeline_sha256 566083bf4cc9\u2026"
+        },
+        {
+          "check": "shards: the shard files on disk verify (files, sha256, format, counts, pack table, first and last document)",
+          "ok": true,
+          "detail": "0 problem(s), the first 0: "
+        }
+      ],
+      "seconds": 477.6
+    }
+  ],
+  "checks": [
+    {
+      "check": "clean: the job reported no errors",
+      "ok": true,
+      "detail": "job_summary.json: 0 error(s)",
+      "stage": "clean"
+    },
+    {
+      "check": "clean: the job cleaned the parts the run expects, each with a report",
+      "ok": true,
+      "detail": "job_summary.json: completed_parts 76, expected_parts 86, 76 part report(s) for 76 part(s); the run expects 76",
+      "stage": "clean"
+    },
+    {
+      "check": "clean: the job read this run's input manifest",
+      "ok": true,
+      "detail": "job_summary.json manifest_sha256 7fd647c8d466\u2026, stages.clean.manifest_sha256 7fd647c8d466\u2026",
+      "stage": "clean"
+    },
+    {
+      "check": "clean: input rows = output rows + dropped, and the output rows are those on disk",
+      "ok": true,
+      "detail": "job_summary.json input_rows 772959, output_rows 755884, dropped 17075; its part reports add up to 755884; the Parquet footers to 755884",
+      "stage": "clean"
+    },
+    {
+      "check": "clean: the parts on disk are the parts the job reports, with their rows",
+      "ok": true,
+      "detail": "0 reported but not on disk (e.g. []), 0 on disk but not reported (e.g. []), 0 with other rows (e.g. [])",
+      "stage": "clean"
+    },
+    {
+      "check": "clean: each part's sha256 is the one the job recorded",
+      "ok": true,
+      "detail": "0 of 76 part(s) differ from job_summary.json, e.g. []",
+      "stage": "clean"
+    },
+    {
+      "check": "overlap finished",
+      "ok": true,
+      "detail": "status 'complete'",
+      "stage": "overlap"
+    },
+    {
+      "check": "overlap read every cleaned row",
+      "ok": true,
+      "detail": "overlap documents_all 755884, cleaned rows 755884",
+      "stage": "overlap"
+    },
+    {
+      "check": "overlap read these cleaned parts",
+      "ok": true,
+      "detail": "0 part(s) differ in name or row count, e.g. ",
+      "stage": "overlap"
+    },
+    {
+      "check": "overlap read these cleaned bytes",
+      "ok": true,
+      "detail": "0 part(s) differ or have no input sha256, e.g. []",
+      "stage": "overlap"
+    },
+    {
+      "check": "overlap_matches.csv matches overlap's summary",
+      "ok": true,
+      "detail": "989d762cb966\u2026 vs 989d762cb966\u2026",
+      "stage": "overlap"
+    },
+    {
+      "check": "overlap_docs.parquet matches overlap's summary",
+      "ok": true,
+      "detail": "1841d026af2c\u2026 vs 1841d026af2c\u2026",
+      "stage": "overlap"
+    },
+    {
+      "check": "dedup finished",
+      "ok": true,
+      "detail": "status 'complete'",
+      "stage": "dedup"
+    },
+    {
+      "check": "dedup used this overlap run",
+      "ok": true,
+      "detail": "dedup checked [('overlap_docs.parquet', '1841d026af2c'), ('overlap_matches.csv', '989d762cb966')], the adopted overlap has [('overlap_docs.parquet', '1841d026af2c'), ('overlap_matches.csv', '989d762cb966')]",
+      "stage": "dedup"
+    },
+    {
+      "check": "dedup saw overlap's documents",
+      "ok": true,
+      "detail": "dedup documents_all 755884, overlap 755884",
+      "stage": "dedup"
+    },
+    {
+      "check": "dedup summary matches its remove list",
+      "ok": true,
+      "detail": "summary removed 1231, remove_list.csv rows 1231",
+      "stage": "dedup"
+    },
+    {
+      "check": "dedup removed no held-out doc",
+      "ok": true,
+      "detail": "heldout_removed 0 (rule 0)",
+      "stage": "dedup"
+    },
+    {
+      "check": "apply read every cleaned row",
+      "ok": true,
+      "detail": "apply rows 755884, cleaned rows 755884",
+      "stage": "apply"
+    },
+    {
+      "check": "apply removed the remove list",
+      "ok": true,
+      "detail": "apply removed 1231, remove list 1231",
+      "stage": "apply"
+    },
+    {
+      "check": "F2 reported no errors on train",
+      "ok": true,
+      "detail": "0 docs raised during the check, exit code 0; see f2_train.log",
+      "stage": "f2"
+    },
+    {
+      "check": "F2 reported no errors on heldout",
+      "ok": true,
+      "detail": "0 docs raised during the check, exit code 0; see f2_heldout.log",
+      "stage": "f2"
+    },
+    {
+      "check": "F2 read every deduplicated row of train",
+      "ok": true,
+      "detail": "F2 rows 740562, apply kept 740562",
+      "stage": "f2"
+    },
+    {
+      "check": "F2 read what apply wrote in train",
+      "ok": true,
+      "detail": "0 part(s) without a matching F2 report, e.g. ",
+      "stage": "f2"
+    },
+    {
+      "check": "F2 read every deduplicated row of heldout",
+      "ok": true,
+      "detail": "F2 rows 14091, apply kept 14091",
+      "stage": "f2"
+    },
+    {
+      "check": "F2 read what apply wrote in heldout",
+      "ok": true,
+      "detail": "0 part(s) without a matching F2 report, e.g. ",
+      "stage": "f2"
+    },
+    {
+      "check": "F2 used one fingerprint set",
+      "ok": true,
+      "detail": "set_sha256 values ['2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a']",
+      "stage": "f2"
+    },
+    {
+      "check": "F2 counts add up",
+      "ok": true,
+      "detail": "{'rows': 754653, 'kept': 753647, 'dropped_by_f2': 1006, 'errors': 0}",
+      "stage": "f2"
+    },
+    {
+      "check": "dedup's summary counts its groups",
+      "ok": true,
+      "detail": "dedup_summary.json gives {'clusters': 1021, 'groups_without_survivor': 0, 'groups_with_several_survivors': 0}",
+      "stage": "survivor_loss"
+    },
+    {
+      "check": "survivor loss saw every dedup group",
+      "ok": true,
+      "detail": "dedup_groups.csv 1021 group(s), dedup_summary.json clusters 1021",
+      "stage": "survivor_loss"
+    },
+    {
+      "check": "survivor loss's groups without a survivor = dedup's",
+      "ok": true,
+      "detail": "dedup_groups.csv 0, dedup_summary.json 0",
+      "stage": "survivor_loss"
+    },
+    {
+      "check": "survivor loss's groups with several survivors = dedup's",
+      "ok": true,
+      "detail": "dedup_groups.csv 0, dedup_summary.json 0",
+      "stage": "survivor_loss"
+    },
+    {
+      "check": "ledger holds every cleaned row",
+      "ok": true,
+      "detail": "ledger 755884, cleaned rows 755884",
+      "stage": "ledger"
+    },
+    {
+      "check": "ledger removed_by_dedup = apply's removed",
+      "ok": true,
+      "detail": "ledger 1231, apply 1231",
+      "stage": "ledger"
+    },
+    {
+      "check": "ledger dropped_by_f2 = F2's",
+      "ok": true,
+      "detail": "ledger 1006, F2 1006",
+      "stage": "ledger"
+    },
+    {
+      "check": "ledger f2_error = F2's errors",
+      "ok": true,
+      "detail": "ledger 0, F2 0",
+      "stage": "ledger"
+    },
+    {
+      "check": "ledger kept = F2's kept",
+      "ok": true,
+      "detail": "ledger 753647, F2 753647",
+      "stage": "ledger"
+    },
+    {
+      "check": "ledger used F2's fingerprint set",
+      "ok": true,
+      "detail": "2826a3b88321\u2026 vs 2826a3b88321\u2026",
+      "stage": "ledger"
+    },
+    {
+      "check": "ledger per pack = apply per pack",
+      "ok": true,
+      "detail": "0 pack/split(s) differ in cleaned rows or removed, e.g. ",
+      "stage": "ledger"
+    },
+    {
+      "check": "every per-pack row adds up",
+      "ok": true,
+      "detail": "0 pack/split(s) where raw - clean != cleaned or cleaned - dedup - f2 - errors != final, e.g. ",
+      "stage": "ledger"
+    },
+    {
+      "check": "per-pack table adds up to the stages' counts",
+      "ok": true,
+      "detail": "table {'cleaned': 755884, 'removed_by_dedup': 1231, 'dropped_by_f2': 1006, 'final': 753647}, stages {'cleaned': 755884, 'removed_by_dedup': 1231, 'dropped_by_f2': 1006, 'final': 753647}",
+      "stage": "ledger"
+    },
+    {
+      "check": "ledger's survivors dropped by F2 = survivor loss's",
+      "ok": true,
+      "detail": "ledger 1, survivor_loss_summary.json 1",
+      "stage": "ledger"
+    },
+    {
+      "check": "ledger's survivors dropped by F2 per pack = survivor loss's",
+      "ok": true,
+      "detail": "0 pack(s) differ, e.g. ",
+      "stage": "ledger"
+    },
+    {
+      "check": "shards: no part failed or was skipped",
+      "ok": true,
+      "detail": "{'written': 38, 'empty': 0, 'all_left_out': 0, 'failed': 0, 'skipped': 0, 'not_sharded': 38, 'truncated': 0, 'shards': 38}; first: ; see logs/shards.log",
+      "stage": "shards"
+    },
+    {
+      "check": "shards: run_shards.py exited 0",
+      "ok": true,
+      "detail": "exit code 0: written  train/ind-te-sangraha-v/part-00000.parquet: 1 shard(s), 8591 docs, 5312512 tokens, 5.7 s, 861.4 MiB peak | written  train/math-finemath/part-00000.parquet: 1 shard(s), 26160 docs, 32581508 tokens, 20.8 s, 1322.7 MiB peak | written  train/math-megamath/part-00000.parquet: 1 shard(s), 14828 docs, 20787841 tokens, 14.7 s, 1283.5 MiB peak | written  train/sci-finepdfs/part-00000.parquet: 1 shard(s), 5829 docs, 39330328 tokens, 29.0 s, 2298.8 MiB peak | {\"written\": 38, \"empty\": 0, \"all_left_out\": 0, \"failed\": 0, \"skipped\": 0, \"not_sharded\": 38, \"truncated\": 0, \"shards\": 38}",
+      "stage": "shards"
+    },
+    {
+      "check": "shards: at least one shard written",
+      "ok": true,
+      "detail": "{'written': 38, 'empty': 0, 'all_left_out': 0, 'failed': 0, 'skipped': 0, 'not_sharded': 38, 'truncated': 0, 'shards': 38}",
+      "stage": "shards"
+    },
+    {
+      "check": "shards: no part was cut short (every row of a written part was read into its shards)",
+      "ok": true,
+      "detail": "0 part(s) cut short, e.g. []: the writer rolls over into more shards, so rows it never read point to a writer fault; reconcile reports them as not_reached",
+      "stage": "shards"
+    },
+    {
+      "check": "shards: the summary is this run's, made with this run's cleaning_pipeline.json",
+      "ok": true,
+      "detail": "summary run_id b5-38packs, cleaning_pipeline_sha256 566083bf4cc9\u2026",
+      "stage": "shards"
+    },
+    {
+      "check": "shards: the shard files on disk verify (files, sha256, format, counts, pack table, first and last document)",
+      "ok": true,
+      "detail": "0 problem(s), the first 0: ",
+      "stage": "shards"
+    }
+  ],
+  "totals": {
+    "cleaned": 755884,
+    "removed_by_dedup": 1231,
+    "dropped_by_f2": 1006,
+    "final": 753647,
+    "shards_written": 38
+  },
+  "intermediates": {
+    "mode": "keep"
+  },
+  "by_pack": {
+    "cadj-commits": {
+      "train": {
+        "cleaned": 74753,
+        "removed_by_dedup": 899,
+        "dropped_by_f2": 14,
+        "final": 73840
+      },
+      "heldout": {
+        "cleaned": 826,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 826
+      }
+    },
+    "cadj-notebooks": {
+      "train": {
+        "cleaned": 15563,
+        "removed_by_dedup": 14,
+        "dropped_by_f2": 65,
+        "final": 15484
+      },
+      "heldout": {
+        "cleaned": 169,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 1,
+        "final": 168
+      }
+    },
+    "cadj-stackexchange": {
+      "train": {
+        "cleaned": 41396,
+        "removed_by_dedup": 199,
+        "dropped_by_f2": 61,
+        "final": 41136
+      },
+      "heldout": {
+        "cleaned": 409,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 1,
+        "final": 408
+      }
+    },
+    "code-cpp": {
+      "train": {
+        "cleaned": 14170,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 22,
+        "final": 14148
+      },
+      "heldout": {
+        "cleaned": 607,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 1,
+        "final": 606
+      }
+    },
+    "code-go": {
+      "train": {
+        "cleaned": 20253,
+        "removed_by_dedup": 2,
+        "dropped_by_f2": 28,
+        "final": 20223
+      },
+      "heldout": {
+        "cleaned": 810,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 2,
+        "final": 808
+      }
+    },
+    "code-java": {
+      "train": {
+        "cleaned": 22236,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 4,
+        "final": 22232
+      },
+      "heldout": {
+        "cleaned": 839,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 839
+      }
+    },
+    "code-js-ts": {
+      "train": {
+        "cleaned": 30468,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 19,
+        "final": 30449
+      },
+      "heldout": {
+        "cleaned": 1145,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 3,
+        "final": 1142
+      }
+    },
+    "code-python": {
+      "train": {
+        "cleaned": 19185,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 60,
+        "final": 19125
+      },
+      "heldout": {
+        "cleaned": 701,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 1,
+        "final": 700
+      }
+    },
+    "code-rust": {
+      "train": {
+        "cleaned": 15045,
+        "removed_by_dedup": 16,
+        "dropped_by_f2": 13,
+        "final": 15016
+      },
+      "heldout": {
+        "cleaned": 595,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 595
+      }
+    },
+    "en-dclm": {
+      "train": {
+        "cleaned": 14846,
+        "removed_by_dedup": 1,
+        "dropped_by_f2": 4,
+        "final": 14841
+      },
+      "heldout": {
+        "cleaned": 591,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 591
+      }
+    },
+    "en-fineweb-edu": {
+      "train": {
+        "cleaned": 17790,
+        "removed_by_dedup": 1,
+        "dropped_by_f2": 24,
+        "final": 17765
+      },
+      "heldout": {
+        "cleaned": 726,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 726
+      }
+    },
+    "en-nemotroncc": {
+      "train": {
+        "cleaned": 22195,
+        "removed_by_dedup": 4,
+        "dropped_by_f2": 17,
+        "final": 22174
+      },
+      "heldout": {
+        "cleaned": 915,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 1,
+        "final": 914
+      }
+    },
+    "en-nemotroncc-synth": {
+      "train": {
+        "cleaned": 49307,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 11,
+        "final": 49296
+      },
+      "heldout": {
+        "cleaned": 1970,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 1,
+        "final": 1969
+      }
+    },
+    "ind-bn-fw2": {
+      "train": {
+        "cleaned": 10704,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 10704
+      },
+      "heldout": {
+        "cleaned": 105,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 105
+      }
+    },
+    "ind-bn-sangraha-v": {
+      "train": {
+        "cleaned": 10116,
+        "removed_by_dedup": 1,
+        "dropped_by_f2": 0,
+        "final": 10115
+      },
+      "heldout": {
+        "cleaned": 101,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 101
+      }
+    },
+    "ind-gu-fw2": {
+      "train": {
+        "cleaned": 22773,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 84,
+        "final": 22689
+      },
+      "heldout": {
+        "cleaned": 238,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 1,
+        "final": 237
+      }
+    },
+    "ind-hi-fw2": {
+      "train": {
+        "cleaned": 13801,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 28,
+        "final": 13773
+      },
+      "heldout": {
+        "cleaned": 131,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 131
+      }
+    },
+    "ind-hi-hplt": {
+      "train": {
+        "cleaned": 8423,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 5,
+        "final": 8418
+      },
+      "heldout": {
+        "cleaned": 92,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 92
+      }
+    },
+    "ind-hi-indiccorp": {
+      "train": {
+        "cleaned": 109675,
+        "removed_by_dedup": 4,
+        "dropped_by_f2": 1,
+        "final": 109670
+      },
+      "heldout": {
+        "cleaned": 1080,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 1080
+      }
+    },
+    "ind-hi-sangraha-s": {
+      "train": {
+        "cleaned": 7467,
+        "removed_by_dedup": 35,
+        "dropped_by_f2": 0,
+        "final": 7432
+      },
+      "heldout": {
+        "cleaned": 75,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 75
+      }
+    },
+    "ind-hi-sangraha-v": {
+      "train": {
+        "cleaned": 14493,
+        "removed_by_dedup": 20,
+        "dropped_by_f2": 4,
+        "final": 14469
+      },
+      "heldout": {
+        "cleaned": 121,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 121
+      }
+    },
+    "ind-kn-fw2": {
+      "train": {
+        "cleaned": 7759,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 24,
+        "final": 7735
+      },
+      "heldout": {
+        "cleaned": 82,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 1,
+        "final": 81
+      }
+    },
+    "ind-kn-sangraha-s": {
+      "train": {
+        "cleaned": 5185,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 5185
+      },
+      "heldout": {
+        "cleaned": 53,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 53
+      }
+    },
+    "ind-kn-sangraha-v": {
+      "train": {
+        "cleaned": 8357,
+        "removed_by_dedup": 3,
+        "dropped_by_f2": 0,
+        "final": 8354
+      },
+      "heldout": {
+        "cleaned": 87,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 87
+      }
+    },
+    "ind-ml-fw2": {
+      "train": {
+        "cleaned": 18976,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 154,
+        "final": 18822
+      },
+      "heldout": {
+        "cleaned": 185,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 1,
+        "final": 184
+      }
+    },
+    "ind-mr-fw2": {
+      "train": {
+        "cleaned": 11259,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 9,
+        "final": 11250
+      },
+      "heldout": {
+        "cleaned": 94,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 94
+      }
+    },
+    "ind-mr-sangraha-v": {
+      "train": {
+        "cleaned": 12172,
+        "removed_by_dedup": 5,
+        "dropped_by_f2": 1,
+        "final": 12166
+      },
+      "heldout": {
+        "cleaned": 127,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 127
+      }
+    },
+    "ind-or-fw2": {
+      "train": {
+        "cleaned": 33684,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 1,
+        "final": 33683
+      },
+      "heldout": {
+        "cleaned": 328,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 328
+      }
+    },
+    "ind-sa-fw2": {
+      "train": {
+        "cleaned": 5667,
+        "removed_by_dedup": 12,
+        "dropped_by_f2": 0,
+        "final": 5655
+      },
+      "heldout": {
+        "cleaned": 54,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 54
+      }
+    },
+    "ind-ta-fw2": {
+      "train": {
+        "cleaned": 6766,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 6,
+        "final": 6760
+      },
+      "heldout": {
+        "cleaned": 58,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 58
+      }
+    },
+    "ind-ta-sangraha-s": {
+      "train": {
+        "cleaned": 4336,
+        "removed_by_dedup": 1,
+        "dropped_by_f2": 0,
+        "final": 4335
+      },
+      "heldout": {
+        "cleaned": 36,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 36
+      }
+    },
+    "ind-ta-sangraha-v": {
+      "train": {
+        "cleaned": 6796,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 6796
+      },
+      "heldout": {
+        "cleaned": 65,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 65
+      }
+    },
+    "ind-te-fw2": {
+      "train": {
+        "cleaned": 5706,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 36,
+        "final": 5670
+      },
+      "heldout": {
+        "cleaned": 57,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 1,
+        "final": 56
+      }
+    },
+    "ind-te-sangraha-s": {
+      "train": {
+        "cleaned": 4419,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 4419
+      },
+      "heldout": {
+        "cleaned": 44,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 44
+      }
+    },
+    "ind-te-sangraha-v": {
+      "train": {
+        "cleaned": 8595,
+        "removed_by_dedup": 2,
+        "dropped_by_f2": 1,
+        "final": 8592
+      },
+      "heldout": {
+        "cleaned": 83,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 83
+      }
+    },
+    "math-finemath": {
+      "train": {
+        "cleaned": 26513,
+        "removed_by_dedup": 3,
+        "dropped_by_f2": 228,
+        "final": 26282
+      },
+      "heldout": {
+        "cleaned": 280,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 280
+      }
+    },
+    "math-megamath": {
+      "train": {
+        "cleaned": 15099,
+        "removed_by_dedup": 9,
+        "dropped_by_f2": 53,
+        "final": 15037
+      },
+      "heldout": {
+        "cleaned": 152,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 1,
+        "final": 151
+      }
+    },
+    "sci-finepdfs": {
+      "train": {
+        "cleaned": 5845,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 13,
+        "final": 5832
+      },
+      "heldout": {
+        "cleaned": 60,
+        "removed_by_dedup": 0,
+        "dropped_by_f2": 0,
+        "final": 60
+      }
+    }
+  },
+  "inventory": null
+}

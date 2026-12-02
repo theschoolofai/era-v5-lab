@@ -1,0 +1,175 @@
+H3 E5d scores with rule 8 in code (h3_e5d_labels.py --readers), at TSAI's review of theschoolofai/era-v5-lab#1090,
+Monday 30 November 2026 15:45 UTC (21:15 IST)
+on commit f1bf6331 (TSAI main), with this commit's h3_e5d_labels.py and h3_e5d_readers.csv; Python 3.12.10,
+numpy 2.4.3, pyarrow 23.0.1, Darwin arm64 (Apple laptop), CPU
+cold start: out/e5d_scores_blind and out/e5d_scores_counted did not exist
+
+What changed: TSAI asked on #1090 for rule 8 to be checked in code. --readers (h3_e5d_readers.csv) says for every
+reader role whether the reader was blind, with its basis and no names; the scorer refuses to run without every role.
+A reader who was not blind is left out of the kappa, or counted only with --count-non-blind, which the log reports.
+The log prints every reader's blind field. The consensus and the reader check are unchanged.
+
+Inputs: the same sheets and answer files as 2026-11-30-h3-e5d-scores.txt, with the same sha256 (key and answer files,
+listed in e5d_scores.json), and
+  readers  teams/01-data-a/dedup/h3_e5d_readers.csv
+           sha256 85fd4afce3bc4414f6e5d4bb0bc8983b6769436ed8d15f724e6f6c1e8768d7b4
+           blind: sa-en_reader1, sa-en_reader2, sa-hi_reader1, sa-hi_reader2, hi-en_reader1
+           not blind: hi-en_reader2 (an H3 owner who could get to the key and cannot rule out having seen it)
+
+Tests:
+  python3 -B -m pytest teams/01-data-a/dedup/tests/test_h3_e5d_labels.py -q -rs -p no:cacheprovider  ->  42 passed in 2.09s
+  the other E5d tests (test_h3_e5d_sheets.py, test_h3_e5d_flores.py, test_h3_e5d_controls.py, test_h3_e5d_pack.py,
+  test_view_e5d_sheets.py)  ->  104 passed in 5.85s
+
+Run 1, the default (a reader who was not blind is left out of the kappa):
+  { echo "start $(date -u +%Y-%m-%dT%H:%M:%SZ) commit $(git rev-parse --short HEAD) $(uname -m) $(python3 --version)"; \
+    /usr/bin/time -l python3 -I teams/01-data-a/dedup/h3_e5d_labels.py --sheets-out out/e5d_e5c \
+        --labels out/e5d_labels --readers teams/01-data-a/dedup/h3_e5d_readers.csv --out out/e5d_scores_blind \
+        --removal-on hi-en; \
+    echo "exit $? end $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } 2>&1 | tee out/e5d_scores_blind_run.log
+
+Run 2, the same with --count-non-blind (--out out/e5d_scores_counted).
+
+Outcome: no outcome moves.
+  sa-en, sa-hi  both readers blind: the same scores, reasons and outcomes as on 30 Nov (report-only).
+  hi-en  reader 2 not blind, left out of the kappa: with one blind reader the kappa on the candidates is undefined,
+         which sets no cut. Before, it was 0.2373, below 0.6, which also set none. Too few translations to set a cut
+         either way (1 agreed). The removal TSAI turned on (#860) stays, and E5d reports. hi-en-007 (coverage 0.6667)
+         still qualifies at E5c's settings and is called not a translation by both readers, of whom only reader 1 was
+         blind.
+  With --count-non-blind, every pair's agreement, reasons and outcome are those of 30 Nov
+  (2026-11-30-h3-e5d-scores/e5d_scores.json), and the log says "counted in the kappa (--count-non-blind)".
+  e5d_items.csv of run 1 is byte for byte the 29 Nov file (2026-11-29-h3-e5d-scores/e5d_items.csv): rule 8 changes
+  no answer and no consensus.
+
+Speed:
+  | Stage                                  | Run 1, default | Run 2, --count-non-blind |
+  |----------------------------------------|----------------|--------------------------|
+  | load (summary, keys, readers, answers) | 0.304 s        | 0.257 s                  |
+  | score                                  | 0.015 s        | 0.014 s                  |
+  | write                                  | 0.001 s        | 0.001 s                  |
+  | inside the script                      | 0.320 s        | 0.272 s                  |
+  | wall, from a cold start                | 0.57 s         | 0.49 s                   |
+  | peak memory footprint                  | 64 MB          | 64 MB                    |
+  105 items, 6 answer files. CUDA sync check: not applicable, no torch. No Python loops over items: the loops run over
+  the answer files, language pairs, reader roles (6), kinds of control, strata and encoders.
+
+Outputs in 2026-11-30-h3-e5d-scores-blind/: e5d_scores.json (run 1) and e5d_scores_count_non_blind.json (run 2).
+Readers by role, never by name; no text. e5d_notes.csv stays in out/.
+
+Console log of run 1 (out/e5d_scores_blind_run.log, unedited):
+start 2026-11-30T15:45:57Z commit f1bf6331 arm64 Python 3.12.10
+sa-en: 32 items (17 candidates, 15 controls); readers in: sa-en_reader1 (blind), sa-en_reader2 (blind)
+  sa-en_reader1: yes 6, no 23, unsure 3, blank 0, rows_absent 0
+  sa-en_reader2: yes 7, no 24, unsure 1, blank 0, rows_absent 0
+  agreement: 27 of 32 (0.8438); kappa on the candidates -0.0462 (13 of 17), which decides; all items 0.6253; on yes or no only 0.9
+  reader check: pass; sa-en_reader1 pass (wrong 1 of 7, to check 0, known translations answered yes 5 of 5); sa-en_reader2 pass (wrong 1 of 7, to check 0, known translations answered yes 5 of 5); contested: sa-en-024
+  candidates: yes 0, no 13, split 1, unsure 3, missing 0
+  labse: 16 drawn for it; yes 0, no 12; highest no 0.5 (sa-en-006); cut none
+  bge-m3: 1 drawn for it; yes 0, no 1; highest no 0.3333 (sa-en-013); cut none
+  outcome: report-only (encoder labse, cut None)
+    - kappa on the candidates -0.0462 below 0.6
+    - too few translations to set a cut: no cut has 5 agreed translations and no agreed 'no' at or above it (agreed translations drawn for labse 0, bge-m3 0)
+sa-hi: 46 items (35 candidates, 11 controls); readers in: sa-hi_reader1 (blind), sa-hi_reader2 (blind)
+  sa-hi_reader1: yes 5, no 40, unsure 1, blank 0, rows_absent 0
+  sa-hi_reader2: yes 1, no 44, unsure 1, blank 0, rows_absent 0
+  agreement: 41 of 46 (0.8913); kappa on the candidates 0.3913 (31 of 35), which decides; all items 0.3429; on yes or no only 0.3774
+  reader check: fail; sa-hi_reader1 pass (wrong 0 of 2, to check 0, known translations answered yes 1 of 1); sa-hi_reader2 fail (wrong 1 of 2, to check 0, known translations answered yes 0 of 1)
+  candidates: yes 1, no 30, split 2, unsure 2, missing 0
+  labse: 23 drawn for it; yes 1, no 21; highest no 0.6667 (sa-hi-002); cut none
+  bge-m3: 12 drawn for it; yes 0, no 9; highest no 0.5 (sa-hi-004); cut none
+  qualify at E5c's settings (labse) but not translations: sa-hi-002, sa-hi-024
+  outcome: report-only (encoder labse, cut None)
+    - reader check failed (sa-hi_reader2): the backup reads the sheet, or the pair stays report-only
+    - kappa on the candidates 0.3913 below 0.6
+    - too few translations to set a cut: no cut has 5 agreed translations and no agreed 'no' at or above it (agreed translations drawn for labse 1, bge-m3 0)
+hi-en: 27 items (27 candidates, 0 controls); readers in: hi-en_reader1 (blind), hi-en_reader2 (not blind)
+  hi-en_reader1: yes 1, no 22, unsure 4, blank 0, rows_absent 0
+  hi-en_reader2: yes 2, no 25, unsure 0, blank 0, rows_absent 0
+  not blind (rule 8): hi-en_reader2: left out of the kappa
+  reader check: not applicable
+  candidates: yes 1, no 21, split 1, unsure 4, missing 0
+  labse: 27 drawn for it; yes 1, no 21; highest no 0.6667 (hi-en-007); cut none
+  qualify at E5c's settings (labse) but not translations: hi-en-007
+  outcome: removal stays on, as TSAI ruled; E5d reports (encoder labse, cut None)
+    - kappa on the candidates undefined: fewer than two blind readers (hi-en_reader2 not blind, left out under rule 8)
+    - too few translations to set a cut: no cut has 5 agreed translations and no agreed 'no' at or above it (agreed translations drawn for labse 1)
+e5d scores: complete (0.32 s); out/e5d_scores_blind
+        0.57 real         0.42 user         0.09 sys
+           105332736  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               12461  page reclaims
+                  32  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 496  voluntary context switches
+                 474  involuntary context switches
+          3124224362  instructions retired
+          1088527416  cycles elapsed
+            64258912  peak memory footprint
+exit 0 end 2026-11-30T15:45:58Z
+
+Console log of run 2 (out/e5d_scores_counted_run.log, unedited):
+start 2026-11-30T15:45:58Z commit f1bf6331 arm64 Python 3.12.10
+sa-en: 32 items (17 candidates, 15 controls); readers in: sa-en_reader1 (blind), sa-en_reader2 (blind)
+  sa-en_reader1: yes 6, no 23, unsure 3, blank 0, rows_absent 0
+  sa-en_reader2: yes 7, no 24, unsure 1, blank 0, rows_absent 0
+  agreement: 27 of 32 (0.8438); kappa on the candidates -0.0462 (13 of 17), which decides; all items 0.6253; on yes or no only 0.9
+  reader check: pass; sa-en_reader1 pass (wrong 1 of 7, to check 0, known translations answered yes 5 of 5); sa-en_reader2 pass (wrong 1 of 7, to check 0, known translations answered yes 5 of 5); contested: sa-en-024
+  candidates: yes 0, no 13, split 1, unsure 3, missing 0
+  labse: 16 drawn for it; yes 0, no 12; highest no 0.5 (sa-en-006); cut none
+  bge-m3: 1 drawn for it; yes 0, no 1; highest no 0.3333 (sa-en-013); cut none
+  outcome: report-only (encoder labse, cut None)
+    - kappa on the candidates -0.0462 below 0.6
+    - too few translations to set a cut: no cut has 5 agreed translations and no agreed 'no' at or above it (agreed translations drawn for labse 0, bge-m3 0)
+sa-hi: 46 items (35 candidates, 11 controls); readers in: sa-hi_reader1 (blind), sa-hi_reader2 (blind)
+  sa-hi_reader1: yes 5, no 40, unsure 1, blank 0, rows_absent 0
+  sa-hi_reader2: yes 1, no 44, unsure 1, blank 0, rows_absent 0
+  agreement: 41 of 46 (0.8913); kappa on the candidates 0.3913 (31 of 35), which decides; all items 0.3429; on yes or no only 0.3774
+  reader check: fail; sa-hi_reader1 pass (wrong 0 of 2, to check 0, known translations answered yes 1 of 1); sa-hi_reader2 fail (wrong 1 of 2, to check 0, known translations answered yes 0 of 1)
+  candidates: yes 1, no 30, split 2, unsure 2, missing 0
+  labse: 23 drawn for it; yes 1, no 21; highest no 0.6667 (sa-hi-002); cut none
+  bge-m3: 12 drawn for it; yes 0, no 9; highest no 0.5 (sa-hi-004); cut none
+  qualify at E5c's settings (labse) but not translations: sa-hi-002, sa-hi-024
+  outcome: report-only (encoder labse, cut None)
+    - reader check failed (sa-hi_reader2): the backup reads the sheet, or the pair stays report-only
+    - kappa on the candidates 0.3913 below 0.6
+    - too few translations to set a cut: no cut has 5 agreed translations and no agreed 'no' at or above it (agreed translations drawn for labse 1, bge-m3 0)
+hi-en: 27 items (27 candidates, 0 controls); readers in: hi-en_reader1 (blind), hi-en_reader2 (not blind)
+  hi-en_reader1: yes 1, no 22, unsure 4, blank 0, rows_absent 0
+  hi-en_reader2: yes 2, no 25, unsure 0, blank 0, rows_absent 0
+  not blind (rule 8): hi-en_reader2: counted in the kappa (--count-non-blind)
+  agreement: 22 of 27 (0.8148); kappa on the candidates 0.2373 (22 of 27), which decides; all items 0.2373; on yes or no only 0.6462
+  reader check: not applicable
+  candidates: yes 1, no 21, split 1, unsure 4, missing 0
+  labse: 27 drawn for it; yes 1, no 21; highest no 0.6667 (hi-en-007); cut none
+  qualify at E5c's settings (labse) but not translations: hi-en-007
+  outcome: removal stays on, as TSAI ruled; E5d reports (encoder labse, cut None)
+    - kappa on the candidates 0.2373 below 0.6
+    - too few translations to set a cut: no cut has 5 agreed translations and no agreed 'no' at or above it (agreed translations drawn for labse 1)
+e5d scores: complete (0.272 s); out/e5d_scores_counted
+        0.49 real         0.42 user         0.07 sys
+           104710144  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               12459  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+                 490  involuntary context switches
+          3036929681  instructions retired
+          1056367429  cycles elapsed
+            63505128  peak memory footprint
+exit 0 end 2026-11-30T15:45:58Z

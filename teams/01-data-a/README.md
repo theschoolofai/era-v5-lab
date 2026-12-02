@@ -14,6 +14,7 @@ Open a pull request; the lead reviews and merges it. The pr-guard check must pas
 | Validate cleaner, privacy, or F2 behavior | [Build tools](spec_v1/build/README.md), [Validation tools](spec_v1/validate/README.md), [English checks](spec_v1/validate/README_english.md), [Indic checks](spec_v1/README_indic.md) |
 | Run a sample job or inspect overlap results | [Jobs index](jobs/README.md) |
 | Interpret validation evidence | [Results index](results/README.md) |
+| Track corpus-v1 attribution and corpus-v2 source metadata | [Attribution task](pipeline/attribution_v1_task.md) (owner: Vijay Patil; builder implemented and hardened; production execution pending) |
 
 ## Folder map
 

@@ -1,0 +1,43 @@
+pack                        parts       rows         v2         v3       both    only_v2    only_v3  errors_v2  errors_v3
+cadj-commits                    1          8          0          0          0          0          0          0          0
+cadj-notebooks                  1          2          0          0          0          0          0          0          0
+cadj-stackexchange              1          4          0          0          0          0          0          0          0
+code-cpp                        1          6          0          0          0          0          0          0          0
+code-go                         1          8          0          0          0          0          0          0          0
+code-java                       1          8          0          0          0          0          0          0          0
+code-js-ts                      1         11          0          0          0          0          0          0          0
+code-python                     1          7          0          0          0          0          0          0          0
+code-rust                       1          6          0          0          0          0          0          0          0
+en-dclm                         1          6          0          0          0          0          0          0          0
+en-fineweb-edu                  1          7          0          0          0          0          0          0          0
+en-nemotroncc                   1         10          0          0          0          0          0          0          0
+en-nemotroncc-synth             1         20          0          0          0          0          0          0          0
+ind-bn-fw2                      1          1          0          0          0          0          0          0          0
+ind-bn-sangraha-v               1          1          0          0          0          0          0          0          0
+ind-gu-fw2                      1          2          0          0          0          0          0          0          0
+ind-hi-fw2                      1          1          0          0          0          0          0          0          0
+ind-hi-hplt                     1          1          0          0          0          0          0          0          0
+ind-hi-indiccorp                1         11          0          0          0          0          0          0          0
+ind-hi-sangraha-s               1          1          0          0          0          0          0          0          0
+ind-hi-sangraha-v               1          1          0          0          0          0          0          0          0
+ind-kn-fw2                      1          1          0          0          0          0          0          0          0
+ind-kn-sangraha-s               1          1          0          0          0          0          0          0          0
+ind-kn-sangraha-v               1          1          0          0          0          0          0          0          0
+ind-ml-fw2                      1          2          0          0          0          0          0          0          0
+ind-mr-fw2                      1          1          0          0          0          0          0          0          0
+ind-mr-sangraha-v               1          1          0          0          0          0          0          0          0
+ind-or-fw2                      1          3          0          0          0          0          0          0          0
+ind-sa-fw2                      1          1          0          0          0          0          0          0          0
+ind-ta-fw2                      1          1          0          0          0          0          0          0          0
+ind-ta-sangraha-s               1          1          0          0          0          0          0          0          0
+ind-ta-sangraha-v               1          1          0          0          0          0          0          0          0
+ind-te-fw2                      1          1          0          0          0          0          0          0          0
+ind-te-sangraha-s               1          1          0          0          0          0          0          0          0
+ind-te-sangraha-v               1          1          0          0          0          0          0          0          0
+math-finemath                   1          2          0          0          0          0          0          0          0
+math-megamath                   1          2          0          0          0          0          0          0          0
+sci-finepdfs                    1          1          0          0          0          0          0          0          0
+TOTAL                          38        144          0          0          0          0          0          0          0
+set_sha256: ['2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a'] -> ['db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150']
+dropped only by v3, by benchmark of the first item: {}
+dropped only by v2, by benchmark of the first item: {}

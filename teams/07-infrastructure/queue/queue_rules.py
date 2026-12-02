@@ -23,8 +23,8 @@ import sys
 
 # R1 and R2. Proposed, awaiting TSAI: change them here and in docs/queue_rules_v1.md together.
 MAX_TIME_CAP_MIN = 60
-MAX_DEVICES = 2
-HARDWARE_DEVICES = {"cpu": 0, "1 gpu": 1, "2 gpu": 2, "2 gpus": 2}
+MAX_DEVICES = 8                                          # Lab 5 (28 Nov): one node with 8 GPUs
+HARDWARE_DEVICES = {"cpu": 0, "1 gpu": 1, "2 gpu": 2, "2 gpus": 2, "8 gpu": 8, "8 gpus": 8}
 MAX_OUT_BYTES = 50 * 1024 * 1024                       # JOB_REQUEST.md: 50 MB or less in total
 
 RESULT_SCHEMA = "g7-job-result/1"
@@ -141,7 +141,7 @@ def check_request(path: str) -> list:
     if not re.fullmatch(r"\d+", devices) or int(devices) > MAX_DEVICES:
         problems.append(f"`Devices:` {devices!r} must be 0 (CPU), 1 or {MAX_DEVICES} (R2)")
     elif hardware not in HARDWARE_DEVICES:
-        problems.append(f"`Hardware:` {hardware!r} must be CPU, 1 GPU or 2 GPUs (R2)")
+        problems.append(f"`Hardware:` {hardware!r} must be CPU, 1 GPU, 2 GPUs or 8 GPUs (R2)")
     elif HARDWARE_DEVICES[hardware] != int(devices):
         problems.append(f"`Devices:` {devices} does not match `Hardware:` {hardware} (R2)")
 

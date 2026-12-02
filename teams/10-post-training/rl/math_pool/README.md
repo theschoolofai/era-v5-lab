@@ -9,7 +9,7 @@ rl/math_pool/
   README.md                this file
   math_verifier.py         reward(), check_task() and the command line
   build_tasks.py           writes task folders from records of the RL data v1 math pool
-  test_math_verifier.py    correct and wrong answers, adversarial cases, pins
+  test_math_pool_verifier.py  correct and wrong answers, adversarial cases, pins
   tasks/<task_id>/task.json   pool id + SHA-256 pins of problem and answer (no text)
 ```
 
@@ -51,7 +51,7 @@ export G10_MATH_POOL=<path to the RL data v1 math.jsonl>
 python teams/10-post-training/rl/math_pool/math_verifier.py --check-all
 python teams/10-post-training/rl/math_pool/math_verifier.py --check-task teams/10-post-training/rl/math_pool/tasks/<task_id>
 python teams/10-post-training/rl/math_pool/math_verifier.py --reward teams/10-post-training/rl/math_pool/tasks/<task_id> completion.txt
-python -m pytest teams/10-post-training/rl/math_pool/test_math_verifier.py -q -p no:cacheprovider
+python -m pytest teams/10-post-training/rl/math_pool/test_math_pool_verifier.py -q -p no:cacheprovider
 ```
 
 Needs `pip install math-verify==0.9.0`. Without the pool the unit tests still run (fixture records, labelled as

@@ -1,0 +1,10 @@
+{
+  "unit_tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+  "base_tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+  "vocab_size": 131072,
+  "base_size": 131072,
+  "new_units": 0,
+  "format": "single byte-level tokenizer",
+  "table": "/kaggle/working/task3/p1536_P32.npz",
+  "table_content_sha256": "21072027b19ef6f05d57ead7a2fc9fb4c52129e491186bf38d0ba079e8d5168a"
+}

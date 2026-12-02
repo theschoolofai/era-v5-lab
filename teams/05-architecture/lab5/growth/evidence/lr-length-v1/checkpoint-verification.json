@@ -1,0 +1,72 @@
+{
+  "status": "PASS",
+  "runtime": "2.14.1+cpu",
+  "scope": "CPU tensor/hash/state verification; no new training/evaluation/resume execution",
+  "checks": 9824,
+  "initializers": 2,
+  "final_native_checkpoints": 6,
+  "records": [
+    {
+      "seed": 1234,
+      "kind": "initializer",
+      "sha256": "887303a4edbb8ba26047a65dd206a37390e3199d4c06305d53442d8f5813edd7",
+      "optimizer_state": "all_groups_empty",
+      "parameter_count": 92462881
+    },
+    {
+      "seed": 1235,
+      "kind": "initializer",
+      "sha256": "f73fba1c14a61a9231492a9bec62c94e7a32fef681c50a9012e24b8fa4689e46",
+      "optimizer_state": "all_groups_empty",
+      "parameter_count": 92462881
+    },
+    {
+      "seed": 1234,
+      "label": "warm_0pct",
+      "kind": "final_native",
+      "file_sha256": "e4f70565cdd7e1800328088584a564f3854b57acc601bc796105ae4c9be9e64e",
+      "model_sha256": "3a8bf26c60a91f4ddd5f7719a9d76898b8e2c1586d9573c4db6d294fe1c3a632",
+      "step": 676
+    },
+    {
+      "seed": 1234,
+      "label": "warm_1pct",
+      "kind": "final_native",
+      "file_sha256": "a548132a88c88333d9c76be6a8dfb82ef722a9cec82fa1f50cb46052be16e996",
+      "model_sha256": "d4279dc4a16310a011b36f5a85eebb89a875f8dafb81915cb19c0a84d222acb8",
+      "step": 676
+    },
+    {
+      "seed": 1234,
+      "label": "warm_5pct",
+      "kind": "final_native",
+      "file_sha256": "12b0e2d38e6b1041222606f9460d0f51dd250d1f1bcecb78f76992de977ab463",
+      "model_sha256": "e86cb479989775875a7bdc321d869fe42f4d2bca971f0315deb0632320172c07",
+      "step": 676
+    },
+    {
+      "seed": 1235,
+      "label": "warm_0pct",
+      "kind": "final_native",
+      "file_sha256": "44000eaca87a693945d78af26aab060acf1d302817116ed0693cd0e1e9c83959",
+      "model_sha256": "df0d015d89727567af02cbd8156a17d8baea20a3df21af89c0157a42997af06e",
+      "step": 676
+    },
+    {
+      "seed": 1235,
+      "label": "warm_1pct",
+      "kind": "final_native",
+      "file_sha256": "e83663f679c43838d99eec7fda4f72cc93ccc2fe105cd7b7a4eebe08054679cb",
+      "model_sha256": "b08e1438802916f86a2254aa0207e92460808c4ebcc69c9fafa140afb1f96d87",
+      "step": 676
+    },
+    {
+      "seed": 1235,
+      "label": "warm_5pct",
+      "kind": "final_native",
+      "file_sha256": "1ad94403dad284a8f0c31fbf5f1695f2d3e2a73723d0a38d5a594e904efa1e4f",
+      "model_sha256": "0c26b0317cbf41db225f12d7ac90e7d0b7063205b7685bf2150f9242885e65e1",
+      "step": 676
+    }
+  ]
+}

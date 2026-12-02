@@ -1,0 +1,393 @@
+{
+  "s1234": {
+    "switch_step": 5494,
+    "steps": 6103,
+    "keep_list_sha256": "f1ee3070604b1ac08c51510c84617be139db83124ea2a2880e1d1f799141df75",
+    "queued_tokens_dropped": {
+      "english": 14939,
+      "math": 269,
+      "science": 4166
+    },
+    "lane_tokens_delivered": {
+      "code": 21998395,
+      "code-adjacent": 4999621,
+      "english": 49995958,
+      "math": 7998896,
+      "science": 6999358
+    },
+    "packs_with_epoch_above_0": [],
+    "annealed_packs": {
+      "cadj-notebooks": {
+        "lane": "code-adjacent",
+        "train_tokens": 37130664,
+        "top_tier_tokens": 3713378,
+        "drawn_before_switch": 1566303,
+        "drawn_after_switch": 173194,
+        "before_share_of_pack": 0.0422,
+        "after_share_of_top_tier": 0.0466,
+        "epoch_at_end": 0
+      },
+      "cadj-stackexchange": {
+        "lane": "code-adjacent",
+        "train_tokens": 36295685,
+        "top_tier_tokens": 3629995,
+        "drawn_before_switch": 1530867,
+        "drawn_after_switch": 170774,
+        "before_share_of_pack": 0.0422,
+        "after_share_of_top_tier": 0.047,
+        "epoch_at_end": 0
+      },
+      "code-cpp": {
+        "lane": "code",
+        "train_tokens": 90567884,
+        "top_tier_tokens": 9072803,
+        "drawn_before_switch": 3696813,
+        "drawn_after_switch": 409885,
+        "before_share_of_pack": 0.0408,
+        "after_share_of_top_tier": 0.0452,
+        "epoch_at_end": 0
+      },
+      "code-go": {
+        "lane": "code",
+        "train_tokens": 77026005,
+        "top_tier_tokens": 7705351,
+        "drawn_before_switch": 3143656,
+        "drawn_after_switch": 349686,
+        "before_share_of_pack": 0.0408,
+        "after_share_of_top_tier": 0.0454,
+        "epoch_at_end": 0
+      },
+      "code-java": {
+        "lane": "code",
+        "train_tokens": 75888778,
+        "top_tier_tokens": 7589021,
+        "drawn_before_switch": 3100968,
+        "drawn_after_switch": 339369,
+        "before_share_of_pack": 0.0409,
+        "after_share_of_top_tier": 0.0447,
+        "epoch_at_end": 0
+      },
+      "code-js-ts": {
+        "lane": "code",
+        "train_tokens": 78874085,
+        "top_tier_tokens": 7887952,
+        "drawn_before_switch": 3218236,
+        "drawn_after_switch": 365977,
+        "before_share_of_pack": 0.0408,
+        "after_share_of_top_tier": 0.0464,
+        "epoch_at_end": 0
+      },
+      "code-python": {
+        "lane": "code",
+        "train_tokens": 82089882,
+        "top_tier_tokens": 8210012,
+        "drawn_before_switch": 3349494,
+        "drawn_after_switch": 377217,
+        "before_share_of_pack": 0.0408,
+        "after_share_of_top_tier": 0.0459,
+        "epoch_at_end": 0
+      },
+      "code-rust": {
+        "lane": "code",
+        "train_tokens": 80533171,
+        "top_tier_tokens": 8053827,
+        "drawn_before_switch": 3291105,
+        "drawn_after_switch": 360191,
+        "before_share_of_pack": 0.0409,
+        "after_share_of_top_tier": 0.0447,
+        "epoch_at_end": 0
+      },
+      "en-fineweb-edu": {
+        "lane": "english",
+        "train_tokens": 70681393,
+        "top_tier_tokens": 7069574,
+        "drawn_before_switch": 45014097,
+        "drawn_after_switch": 4999248,
+        "before_share_of_pack": 0.6369,
+        "after_share_of_top_tier": 0.7071,
+        "epoch_at_end": 0
+      },
+      "math-megamath": {
+        "lane": "math",
+        "train_tokens": 20788337,
+        "top_tier_tokens": 2079134,
+        "drawn_before_switch": 7200965,
+        "drawn_after_switch": 799274,
+        "before_share_of_pack": 0.3464,
+        "after_share_of_top_tier": 0.3844,
+        "epoch_at_end": 0
+      },
+      "sci-finepdfs": {
+        "lane": "science",
+        "train_tokens": 39330328,
+        "top_tier_tokens": 3963537,
+        "drawn_before_switch": 6304513,
+        "drawn_after_switch": 830589,
+        "before_share_of_pack": 0.1603,
+        "after_share_of_top_tier": 0.2096,
+        "epoch_at_end": 0
+      }
+    }
+  },
+  "s1235": {
+    "switch_step": 5494,
+    "steps": 6103,
+    "keep_list_sha256": "f1ee3070604b1ac08c51510c84617be139db83124ea2a2880e1d1f799141df75",
+    "queued_tokens_dropped": {
+      "code": 471,
+      "code-adjacent": 3436,
+      "science": 8528
+    },
+    "lane_tokens_delivered": {
+      "code": 21998222,
+      "code-adjacent": 4999211,
+      "english": 49995938,
+      "math": 7998988,
+      "science": 6999869
+    },
+    "packs_with_epoch_above_0": [],
+    "annealed_packs": {
+      "cadj-notebooks": {
+        "lane": "code-adjacent",
+        "train_tokens": 37130664,
+        "top_tier_tokens": 3713378,
+        "drawn_before_switch": 1569725,
+        "drawn_after_switch": 173266,
+        "before_share_of_pack": 0.0423,
+        "after_share_of_top_tier": 0.0467,
+        "epoch_at_end": 0
+      },
+      "cadj-stackexchange": {
+        "lane": "code-adjacent",
+        "train_tokens": 36295685,
+        "top_tier_tokens": 3629995,
+        "drawn_before_switch": 1531520,
+        "drawn_after_switch": 169751,
+        "before_share_of_pack": 0.0422,
+        "after_share_of_top_tier": 0.0468,
+        "epoch_at_end": 0
+      },
+      "code-cpp": {
+        "lane": "code",
+        "train_tokens": 90567884,
+        "top_tier_tokens": 9072803,
+        "drawn_before_switch": 3696256,
+        "drawn_after_switch": 412212,
+        "before_share_of_pack": 0.0408,
+        "after_share_of_top_tier": 0.0454,
+        "epoch_at_end": 0
+      },
+      "code-go": {
+        "lane": "code",
+        "train_tokens": 77026005,
+        "top_tier_tokens": 7705351,
+        "drawn_before_switch": 3143917,
+        "drawn_after_switch": 349677,
+        "before_share_of_pack": 0.0408,
+        "after_share_of_top_tier": 0.0454,
+        "epoch_at_end": 0
+      },
+      "code-java": {
+        "lane": "code",
+        "train_tokens": 75888778,
+        "top_tier_tokens": 7589021,
+        "drawn_before_switch": 3100395,
+        "drawn_after_switch": 340935,
+        "before_share_of_pack": 0.0409,
+        "after_share_of_top_tier": 0.0449,
+        "epoch_at_end": 0
+      },
+      "code-js-ts": {
+        "lane": "code",
+        "train_tokens": 78874085,
+        "top_tier_tokens": 7887952,
+        "drawn_before_switch": 3221615,
+        "drawn_after_switch": 355056,
+        "before_share_of_pack": 0.0408,
+        "after_share_of_top_tier": 0.045,
+        "epoch_at_end": 0
+      },
+      "code-python": {
+        "lane": "code",
+        "train_tokens": 82089882,
+        "top_tier_tokens": 8210012,
+        "drawn_before_switch": 3351810,
+        "drawn_after_switch": 372380,
+        "before_share_of_pack": 0.0408,
+        "after_share_of_top_tier": 0.0454,
+        "epoch_at_end": 0
+      },
+      "code-rust": {
+        "lane": "code",
+        "train_tokens": 80533171,
+        "top_tier_tokens": 8053827,
+        "drawn_before_switch": 3285960,
+        "drawn_after_switch": 369227,
+        "before_share_of_pack": 0.0408,
+        "after_share_of_top_tier": 0.0458,
+        "epoch_at_end": 0
+      },
+      "en-fineweb-edu": {
+        "lane": "english",
+        "train_tokens": 70681393,
+        "top_tier_tokens": 7069574,
+        "drawn_before_switch": 44998899,
+        "drawn_after_switch": 4999566,
+        "before_share_of_pack": 0.6366,
+        "after_share_of_top_tier": 0.7072,
+        "epoch_at_end": 0
+      },
+      "math-megamath": {
+        "lane": "math",
+        "train_tokens": 20788337,
+        "top_tier_tokens": 2079134,
+        "drawn_before_switch": 7200399,
+        "drawn_after_switch": 799021,
+        "before_share_of_pack": 0.3464,
+        "after_share_of_top_tier": 0.3843,
+        "epoch_at_end": 0
+      },
+      "sci-finepdfs": {
+        "lane": "science",
+        "train_tokens": 39330328,
+        "top_tier_tokens": 3963537,
+        "drawn_before_switch": 6308852,
+        "drawn_after_switch": 700606,
+        "before_share_of_pack": 0.1604,
+        "after_share_of_top_tier": 0.1768,
+        "epoch_at_end": 0
+      }
+    }
+  },
+  "s1236": {
+    "switch_step": 5494,
+    "steps": 6103,
+    "keep_list_sha256": "f1ee3070604b1ac08c51510c84617be139db83124ea2a2880e1d1f799141df75",
+    "queued_tokens_dropped": {
+      "code": 1540,
+      "english": 808,
+      "math": 10254,
+      "science": 301369
+    },
+    "lane_tokens_delivered": {
+      "code": 21998561,
+      "code-adjacent": 4999489,
+      "english": 49996073,
+      "math": 7998782,
+      "science": 6999323
+    },
+    "packs_with_epoch_above_0": [],
+    "annealed_packs": {
+      "cadj-notebooks": {
+        "lane": "code-adjacent",
+        "train_tokens": 37130664,
+        "top_tier_tokens": 3713378,
+        "drawn_before_switch": 1567094,
+        "drawn_after_switch": 174503,
+        "before_share_of_pack": 0.0422,
+        "after_share_of_top_tier": 0.047,
+        "epoch_at_end": 0
+      },
+      "cadj-stackexchange": {
+        "lane": "code-adjacent",
+        "train_tokens": 36295685,
+        "top_tier_tokens": 3629995,
+        "drawn_before_switch": 1531258,
+        "drawn_after_switch": 168716,
+        "before_share_of_pack": 0.0422,
+        "after_share_of_top_tier": 0.0465,
+        "epoch_at_end": 0
+      },
+      "code-cpp": {
+        "lane": "code",
+        "train_tokens": 90567884,
+        "top_tier_tokens": 9072803,
+        "drawn_before_switch": 3698808,
+        "drawn_after_switch": 411941,
+        "before_share_of_pack": 0.0408,
+        "after_share_of_top_tier": 0.0454,
+        "epoch_at_end": 0
+      },
+      "code-go": {
+        "lane": "code",
+        "train_tokens": 77026005,
+        "top_tier_tokens": 7705351,
+        "drawn_before_switch": 3144906,
+        "drawn_after_switch": 348303,
+        "before_share_of_pack": 0.0408,
+        "after_share_of_top_tier": 0.0452,
+        "epoch_at_end": 0
+      },
+      "code-java": {
+        "lane": "code",
+        "train_tokens": 75888778,
+        "top_tier_tokens": 7589021,
+        "drawn_before_switch": 3097643,
+        "drawn_after_switch": 344344,
+        "before_share_of_pack": 0.0408,
+        "after_share_of_top_tier": 0.0454,
+        "epoch_at_end": 0
+      },
+      "code-js-ts": {
+        "lane": "code",
+        "train_tokens": 78874085,
+        "top_tier_tokens": 7887952,
+        "drawn_before_switch": 3217148,
+        "drawn_after_switch": 359660,
+        "before_share_of_pack": 0.0408,
+        "after_share_of_top_tier": 0.0456,
+        "epoch_at_end": 0
+      },
+      "code-python": {
+        "lane": "code",
+        "train_tokens": 82089882,
+        "top_tier_tokens": 8210012,
+        "drawn_before_switch": 3348181,
+        "drawn_after_switch": 374750,
+        "before_share_of_pack": 0.0408,
+        "after_share_of_top_tier": 0.0456,
+        "epoch_at_end": 0
+      },
+      "code-rust": {
+        "lane": "code",
+        "train_tokens": 80533171,
+        "top_tier_tokens": 8053827,
+        "drawn_before_switch": 3294372,
+        "drawn_after_switch": 362815,
+        "before_share_of_pack": 0.0409,
+        "after_share_of_top_tier": 0.045,
+        "epoch_at_end": 0
+      },
+      "en-fineweb-edu": {
+        "lane": "english",
+        "train_tokens": 70681393,
+        "top_tier_tokens": 7069574,
+        "drawn_before_switch": 44999993,
+        "drawn_after_switch": 4998327,
+        "before_share_of_pack": 0.6367,
+        "after_share_of_top_tier": 0.707,
+        "epoch_at_end": 0
+      },
+      "math-megamath": {
+        "lane": "math",
+        "train_tokens": 20788337,
+        "top_tier_tokens": 2079134,
+        "drawn_before_switch": 7210359,
+        "drawn_after_switch": 799412,
+        "before_share_of_pack": 0.3468,
+        "after_share_of_top_tier": 0.3845,
+        "epoch_at_end": 0
+      },
+      "sci-finepdfs": {
+        "lane": "science",
+        "train_tokens": 39330328,
+        "top_tier_tokens": 3963537,
+        "drawn_before_switch": 6602051,
+        "drawn_after_switch": 778204,
+        "before_share_of_pack": 0.1679,
+        "after_share_of_top_tier": 0.1963,
+        "epoch_at_end": 0
+      }
+    }
+  }
+}

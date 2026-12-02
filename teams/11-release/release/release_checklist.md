@@ -1,6 +1,6 @@
 # ERA V5 Lab: release checklist and delivery table
 
-**Date:** 28 Nov 2026
+**Date:** 1 Dec 2026
 **Owner of this file:** Release
 
 The release makes the lab's work public: the model card, the run report, the site, the downloads and the combined code. This file names the owner of each part. It lists what each team gives to the release, by when, and what is blocked. Release updates it each week.
@@ -37,7 +37,7 @@ Each row is one thing that a team gives to the release. "Lab 5" means the deadli
 | Architecture | The configuration of the main run, with the model size | Model card (Architecture), run report | Lab 5 | Waiting for Architecture. TSAI decides the size. |
 | Architecture | The model designs and the growth recipe | Run report (Model Design, Growth) | Lab 5 | Waiting for Architecture |
 | Performance | The loader, and the speed before and after, with commands | Run report (Training Speed and Correctness), combined code | Lab 5 | The loader is on main (`teams/06-performance/dataio/loader.py`), and the timing jobs are in `teams/06-performance/jobs/`. Waiting for Performance to name the final loader and its speed before and after. |
-| Infrastructure | The resume proof, the memory budget and the cost table | Model card (Training infrastructure, Compute), run report | Lab 5 | Resume proof on main for the first dry run: `teams/07-infrastructure/results/restore_dryrun1.md` ([#573](https://github.com/theschoolofai/era-v5-lab/pull/573), [#633](https://github.com/theschoolofai/era-v5-lab/pull/633)). Cost model on main: `teams/07-infrastructure/support/cost/cost_report.md`, for model sizes that the lab has not chosen yet, with no price in the repo. The Lab 5 resume task is on main ([#899](https://github.com/theschoolofai/era-v5-lab/pull/899)). It adds a restart test that kills the run at a random step, with Muon. It also restores at another world size. Its CPU result: `teams/07-infrastructure/results/restart_cpu_muon.txt`. The memory budget: waiting for Infrastructure. |
+| Infrastructure | The resume proof, the memory budget and the cost table | Model card (Training infrastructure, Compute), run report | Lab 5 | Resume proof on main for the first dry run: `teams/07-infrastructure/results/restore_dryrun1.md` ([#573](https://github.com/theschoolofai/era-v5-lab/pull/573), [#633](https://github.com/theschoolofai/era-v5-lab/pull/633)). Cost model on main: `teams/07-infrastructure/support/cost/cost_report.md`, for model sizes that the lab has not chosen yet, with no price in the repo. The Lab 5 resume task is on main ([#899](https://github.com/theschoolofai/era-v5-lab/pull/899)). It adds a restart test that kills the run at a random step, with Muon. It also restores at another world size. Its CPU result: `teams/07-infrastructure/results/restart_cpu_muon.txt`. The memory budget is on main: `teams/07-infrastructure/docs/memory_budget_lab5.md` ([#944](https://github.com/theschoolofai/era-v5-lab/pull/944)). Its numbers are planning assumptions for one node, not decisions. |
 | Monitoring | The link to the training dashboard, with the dry run 2 data | Site, progress posts, launch announcement | Lab 5 | Waiting for Monitoring |
 | Evaluation | The mini-benchmark, the evaluation tables and the peer table | Model card (Evaluation), run report (Results), site | The mini-benchmark and the peer table: Lab 5. The evaluation tables of the main run: after the main run | Waiting for Evaluation. Dates from the Evaluation lead ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7236006708)). |
 | Evaluation | The safety and refusal tests and their results | Model card (Safety evaluation) | The list of tests and how they are scored: Lab 5. The results: 7 days after post-training ends | The tests run on the chat model, because the base model does not follow chat prompts. Dates from the Evaluation lead ([comment on #878](https://github.com/theschoolofai/era-v5-lab/pull/878#issuecomment-7236006708)). |
@@ -68,6 +68,9 @@ Release ticks each line when its evidence is in place.
 - [ ] The model card says how the lab handled personal data, and gives the safety evaluation summary.
 - [ ] The decision log lists every decision, experiment and job, with its evidence.
 - [ ] The downloads match the upload checklist in `release/publish_plan.md`, with a hash for each file.
+- [ ] The packager ran once with the final card and without `--draft-card` ([#1014](https://github.com/theschoolofai/era-v5-lab/pull/1014)).
+- [ ] No public draft states model design detail before TSAI publishes it. The public drafts are the site, the model card, the dataset card, the report and the posts ([TSAI review on #993](https://github.com/theschoolofai/era-v5-lab/pull/993#pullrequestreview-6102627669), [TSAI review on #1023](https://github.com/theschoolofai/era-v5-lab/pull/1023#pullrequestreview-6103258935)).
+- [ ] Intended use names the Indian languages of the post-training data, or points to Languages, once the list is fixed ([TSAI review on #1097](https://github.com/theschoolofai/era-v5-lab/pull/1097#pullrequestreview-6115048369)).
 - [ ] The laptop run works from the published files alone.
 - [ ] The site has the run report, the dashboard, the evaluation tables and the downloads.
 - [ ] The combined code runs each stage on a small sample, as `release/combined_repository.md` says.

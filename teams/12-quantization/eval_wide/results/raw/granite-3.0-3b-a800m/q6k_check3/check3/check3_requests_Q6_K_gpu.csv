@@ -1,0 +1,5 @@
+format,mode,prompt_id,scoring_rank,n_tokens,n_cont_tokens,rows_reused_in_cached_pass,score_cached,score_fresh,abs_diff_check3_quantity,max_position_abs_diff_in_continuation,abs_diff_fresh_vs_fresh_repeat,abs_diff_cached_vs_cached_repeat
+Q6_K,gpu,0,0,24,5,0,-1.604719,-1.604719,0.0,0.0,0.0,0.0
+Q6_K,gpu,1,1,21,2,19,-1.527759,-1.524256,0.003503,0.003503,0.0,0.0
+Q6_K,gpu,2,2,22,3,19,-7.041044,-7.046832,0.005788,0.005749,0.0,0.0
+Q6_K,gpu,3,3,21,2,19,-11.138222,-11.059777,0.078446,0.078446,0.0,0.0

@@ -1,0 +1,10 @@
+{
+ "model": "/kaggle/tmp/g10_short/chain/sft/full/model",
+ "target_nll": 2.2475709318738155,
+ "target_tokens": 12664,
+ "rows": 200,
+ "text_bpb": 1.046692687256896,
+ "text_windows": 100,
+ "text_window_tokens": 512,
+ "text_bytes": 216764
+}

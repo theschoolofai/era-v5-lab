@@ -202,8 +202,65 @@ folder with the Hugging Face libraries offline (`JOB_REQUEST.md` rule 1); the su
 | E5b | **Timed run** on full packs (`ind-sa-fw2`, `ind-hi-fw2`, `en-fineweb-edu`) | Stage times, the estimate for the sample, first counts; the share of URL-found pairs that retrieval also finds (recall of head-only retrieval) | Timed: all 91,559 documents of the three packs in 205.7 s on CUDA (fp16), 0 qualifying at 0.7, as the H3 stage of TSAI's 38-pack rehearsal (`jobs/logs/2026-11-19-first-training-rehearsal-38packs/`). It found no URL pairs, so the URL share is not measured |
 | E5c | **Measurement job** on the cleaned sample, report-only | H3 counts per language pair; cosine and coverage histograms | Done, report-only (TSAI's report, 23 Nov), as approved (#625, 20 Nov): 10 packs, sa–en, sa–hi, hi–en and or–en, sentence threshold 0.7 and 0.55 for Sanskrit. 417,176 documents; 76,522 pairs retrieved (sa–en 3,063, sa–hi 3,667, hi–en 47,933, or–en 21,859), 26,114 rejected on length ratio, the other 50,408 all verified (`max_verify` 60,000). 5 qualifying pairs (sa–en 1, sa–hi 3, hi–en 1, or–en 0), none with a held-out document, so rule 0 would remove nothing on the sample: `ind-hi-sangraha-v` × `ind-sa-fw2` 0.867, `en-fineweb-edu` × `ind-sa-fw2` 0.688, `en-fineweb-edu` × `ind-hi-sangraha-s` 0.667, `ind-hi-indiccorp` × `ind-sa-fw2` 0.667, `ind-hi-fw2` × `ind-sa-fw2` 0.667. The output files are still to be returned to `jobs/results/2026-11-18-h3-e5c/` |
 | E5a′ on the sample | **BGE-M3 on E5c's Sanskrit pairs** (#666), report-only | Both encoders' pairs on the same documents, for E5d and the Sanskrit encoder | Done, 25 Nov, on a Colab T4 (CUDA, fp16): #666's config and pinned code, with `max_verify` 60,000 as in E5c's full rerun, on the #244 cleaning of sample v0 rebuilt from the raw sample (row counts equal to TSAI's #244 output in every part). 311,914 documents compared (sa 5,693, hi 88,746, en 217,475); 10,930 pairs retrieved (sa–en 5,095, sa–hi 5,835), 7,201 verified, none left over `max_verify`. 2 qualifying pairs, both sa–hi, none with a held-out document; 36 listed at coverage 0.3 or more (sa–hi 34, sa–en 2, at most 0.375). 26.8 minutes; torch 2.14.1 and Python 3.13 (Colab's), not the request's 2.13.0 and 3.12 (`jobs/logs/2026-11-25-h3-e5c-bge-m3-colab/`) |
-| E5d | **Threshold sweep and hand review:** bilingual readers label pairs on both sides of each threshold, blind | The thresholds per language pair | Open: the sheets are built once E5c's files are back (#666's are in, 25 Nov). BGE-M3 lists only 2 sa–en pairs at coverage 0.3 or more, so the sa–en sheet is drawn almost wholly from LaBSE's pairs. Three sheets of 50 pairs (sa–en, sa–hi, hi–en), each read blind by two G2 readers (#729): every qualifying pair, then pairs from coverage 0.45–0.6 and 0.30–0.45, with known-answer controls on the Sanskrit sheets (`README_h3.md`, "E5d reader sheets"). No or–en sheet: G2 has no Odia reader, and Odia ↔ English stays report-only. The readers' labels are the result |
+| E5d | **Threshold sweep and hand review:** bilingual readers label pairs on both sides of each threshold, blind | The thresholds per language pair | Scored 29 Nov, and rescored 30 Nov under the rules frozen that day ("E5d decision rules"; `jobs/logs/2026-11-30-h3-e5d-scores.txt`), then again with rule 8 checked in code (`jobs/logs/2026-11-30-h3-e5d-scores-blind.txt`): hi–en's kappa on the candidates is undefined with its one blind reader, and no outcome moves. Three sheets from E5c and #666 (sa–en 32 items, sa–hi 46, hi–en 27; short where the runs list fewer pairs), each read by two readers (blind, except hi–en reader 2; see below): every qualifying pair, then pairs from coverage 0.45–0.6 and 0.30–0.45, with known-answer controls on the Sanskrit sheets (`README_h3.md`, "E5d reader sheets"). BGE-M3 lists only 2 sa–en pairs at coverage 0.3 or more, so the sa–en sheet is drawn almost wholly from LaBSE's pairs. No sheet has 5 agreed translations at or above any cut, so E5d sets no cut: sa–en and sa–hi stay report-only, LaBSE stays, and hi–en keeps the removal TSAI turned on. Three items that qualify at E5c's settings are called not translations by both readers: hi-en-007 (coverage 0.667), the only hi–en one, next to the removal TSAI turned on (#860), and two sa–hi. hi–en reader 2, an H3 owner who could get to the key, cannot rule out having seen it before answering, so is not blind on hi–en (rule 8, 30 Nov): only reader 1's answers there are blind, and no outcome depends on it. No or–en sheet: G2 has no Odia reader, and Odia ↔ English stays report-only. The readers' labels are the result |
 | Harm | No gold document removed | No harm to reviewed clean documents | Pass, with removal tested (23 Nov; `jobs/logs/2026-11-23-h3-harm-cases.txt`, `README_h3.md`, "Harm check with planted cases"): the diagnosis packs with known pairs planted, at E5c's thresholds, every candidate verified, `h3.remove: true`, each language held out in turn. 0 of 1,308 gold documents and no held-out document removed; every qualifying held-out ↔ train pair removed and no other; train ↔ train pairs reported, never removed. Planted FLORES+ pairs removed: hi–en 3 of 3, sa–en 2 of 3, sa–hi 1 of 3; real Sanskrit web translations: 2 of 6. The run of 19 Nov (`jobs/logs/2026-11-19-h3-harm-diag-local.txt`) passed with no pair qualifying, so it tested nothing. Odia has no gold, so or–en is not tested; the sample has no gold, so E5c cannot test it |
+
+### E5d decision rules
+
+**Status:** proposed 25 Nov, revised 29 Nov after the answers were read (each revision is marked "29 Nov"), and
+changed on 30 Nov at TSAI's review of #1027 (marked "30 Nov"): rule 3 decides on the candidates' kappa. **Frozen on
+30 Nov.** Rules 3 and 8 were then changed at TSAI's review of #1090 (30 Nov), which asked for it: a reader who was not
+blind is left out of the kappa, and the scorer checks this on every run. These rules apply to every sheet read
+from now on; a
+change needs TSAI's approval before the next sheet is sent, and never applies to answers already in. TSAI decides
+E5d's outcome at the gate after Gate 4. None of the changes alters the outcome of 29 Nov.
+`h3_e5d_labels.py` applies rules 1 to 7 and checks who read blind under rule 8 (`README_h3.md`, "Scoring the readers'
+answers").
+
+Below, a pair is a language pair and an item is a pair of documents on a sheet (29 Nov).
+
+1. **Label per item.** An item is a translation only when both readers say yes, and not a translation when both say
+   no. A yes/no disagreement, or any "unsure", leaves the item out of the sweep; those items are counted and reported.
+2. **Reader check** (Sanskrit sheets; hi–en has no controls). It uses the controls with a known answer: sa–en has 7
+   (5 translations, 2 not), sa–hi has 2 (1 and 1) (29 Nov). A reader passes with at most 1 wrong answer on them and
+   at least one known translation answered yes (29 Nov: the known-translation condition); "unsure" is not wrong.
+   The unread controls (sa–en 8, sa–hi 9) are low-score pairs assumed not to be translations: a "yes" on one counts
+   as wrong only if a Sanskrit reader confirms it (29 Nov). A known-answer control that every reader contradicts is
+   contested, and is dropped from the check if its label turns out wrong (29 Nov). The check is made both ways, with
+   and without these controls: a reader who passes one way but not the other is pending, and only then are they read
+   again (29 Nov). If a reader fails, the backup reads that sheet; with no backup, the pair stays report-only.
+3. **Agreement.** Per cent agreement and Cohen's kappa per sheet, three ways: all items over yes, no and unsure; all
+   items, on those both readers answered yes or no; and the candidates only (29 Nov). The candidates' kappa decides
+   (30 Nov; on 29 Nov, all items'): below 0.6, or undefined because every candidate has one answer, the sheet sets no
+   threshold and its pair stays report-only. The other two are reported. Only blind readers are counted (rule 8): a
+   reader who was not blind is left out, so with fewer than two blind readers the kappa is undefined (30 Nov, TSAI's
+   review of #1090). With one or two agreed translations on a
+   sheet, kappa is unstable, and the report says so (29 Nov).
+4. **Coverage cut per pair.** The cut is swept over the candidates' coverage values on the sheet, from 0.30 to 1.0.
+   The cut chosen is the lowest with no "no" item and at least 5 "yes" items at or above it. If no cut meets that, the
+   pair stays report-only, as "too few translations to set a cut" (29 Nov). The sentence thresholds stay as in E5c
+   (0.7, and 0.55 for Sanskrit); E5d sets only the coverage cut.
+5. **Sanskrit encoder.** Rule 4 runs separately on the items drawn for LaBSE and for BGE-M3, each on its own
+   coverage. The encoder kept is the one with more "yes" items above its cut; on a tie, LaBSE, which is pinned and in
+   the pipeline. If neither sets a cut, LaBSE stays and the pair stays report-only (29 Nov).
+6. **Reporting.** For each pair: the cut, the yes and no counts above and below it, and agreement; and the E5c pairs
+   estimated above the cut, weighted by E5c's counts per coverage band, since the sheets are sampled by band. E5d says
+   nothing about translations below 0.30, which are not sampled.
+7. **Outcome.** A pair that passes rules 2 to 4 is proposed for removal at its cut, after the harm check is rerun at
+   that cut and TSAI rules. hi–en: TSAI turned its removal on at E5c's settings (27 Nov; #860); E5d reports for
+   hi–en and does not change that setting, and an item that qualifies at E5c's settings but both readers called not a
+   translation goes to TSAI (29 Nov). Every other pair stays report-only, with the reason. or–en stays report-only
+   (no sheet, no gold; #626).
+8. **Handling.** A sheet's answers are read only after all its readers have sent theirs. The key (encoder, scores,
+   known answers) stays with the H3 owners. A reader who has seen a sheet's key is not blind on that sheet, and the
+   report says so (29 Nov). `h3_e5d_labels.py` checks this on every run: `--readers` records, for every reader role,
+   whether the reader was blind and why, and a reader who was not blind is left out of the kappa (rule 3), or counted
+   only with `--count-non-blind`, which the log reports (30 Nov, TSAI's review of #1090). Notes are read for the
+   report and never change an answer; an answer that looks doubtful
+   goes back to its reader (29 Nov: this replaces "notes are reviewed by hand; a loose or partial translation is a
+   yes"). The readers' guide defines yes: most sentences of the shorter text have a sentence with the same meaning in
+   the other one, and a loose translation, or one text being longer, is still yes. A partial translation is a yes only
+   when it meets that test; the guide asks for it in the note (29 Nov).
 
 ## Risks
 
@@ -225,7 +282,7 @@ TSAI ruled on the open decisions on #625 (19 Nov):
 |---|---|---|---|
 | 1 | Report-only, or may train copies of held-out documents be removed (rule 0)? (H3-f) | Removal on for v1, `h3.remove: true`, once E5c and the harm check pass clean (no gold document removed). A train copy of a held-out document is eval contamination, as for H1/H2/F2. Report-only until then | E5c has run and the harm check has passed (23 Nov, "Validation"). Proposed (23 Nov), for TSAI's ruling: on for Hindi ↔ English; Sanskrit ↔ English and Sanskrit ↔ Hindi report-only until E5d sets their thresholds, since Sanskrit translations are lost both at retrieval and at the 0.55 cut (harm check: 1 or 2 of 3 planted pairs removed per pair, and 2 of 6 real web translations); Odia ↔ English report-only until it has gold. `h3.remove` is one switch for all language pairs today, so this needs a per-pair setting in `h3_join.py` and the `h3` section of `dedup.json`. Turning removal on is its own PR: that setting, `pipeline/stage_args.py`, `run_pipeline.py`'s report-only check and the first-training job request, whose H3 stage reads `ind-sa-fw2`, `ind-hi-fw2` and `en-fineweb-edu` (`jobs/2026-11-19-first-training/h3.json`) |
 | 2 | Language pairs in v1.1; Data A ↔ Data B pairs | Indic ↔ English and Sanskrit ↔ Hindi, prose packs only. Data A ↔ Data B stays out of v1 (5 Nov), deferred to `dedup_design_v2_proposal.md` item 7 | Decided |
-| 3 | The Sanskrit encoder or threshold | Run E5a′ with a second encoder, then E5d's blind sweep, and bring TSAI the numbers | BGE-M3 on E5c's Sanskrit pairs: #666, approved 20 Nov; run 25 Nov ("Validation", E5a′ on the sample): 2 qualifying pairs (sa–hi) to LaBSE's 4. The choice waits on E5d's labels; the sheets from E5c and #666 were built on 27 Nov (`README_h3.md`, "The sheets from E5c and #666") |
+| 3 | The Sanskrit encoder or threshold | Run E5a′ with a second encoder, then E5d's blind sweep, and bring TSAI the numbers | BGE-M3 on E5c's Sanskrit pairs: #666, approved 20 Nov; run 25 Nov ("Validation", E5a′ on the sample): 2 qualifying pairs (sa–hi) to LaBSE's 4. The sheets from E5c and #666 were built on 27 Nov (`README_h3.md`, "The sheets from E5c and #666") and scored on 29 Nov and rescored on 30 Nov: neither encoder sets a cut on either Sanskrit sheet, so LaBSE stays ("E5d decision rules", rule 5, frozen 30 Nov) |
 | 4 | Packs with several languages (Pralekha) need each row's language, not one language per pack | Not needed in v1.1; design it before such packs join | Deferred |
 | 5 | Chains: a held-out document ↔ a train translation ↔ a train translation in a third language | Only direct edges remove; no transitive removal | Done (#663) |
 | 6 | Licence of the encoder weights for use in the data pipeline | G10 signs off; not a blocker for E5c | Signed off by G10: LaBSE (Apache-2.0), BGE-M3 (MIT), #634 |
@@ -261,3 +318,6 @@ review of #626 (21 Nov):
 | 23 Nov 2026 | Proposed, awaiting TSAI: `h3.remove: true` for Hindi ↔ English; Sanskrit ↔ English and Sanskrit ↔ Hindi report-only until E5d; Odia ↔ English report-only | H3 owner | Reply to TSAI's E5c report, 23 Nov; "Decisions" |
 | 24 Nov 2026 | E5d: three sheets of 50 pairs (sa–en, sa–hi, hi–en), two readers each, every qualifying pair included; no or–en sheet | Lead (layout); G2 readers | `README_h3.md`, "E5d reader sheets"; #729 |
 | 25 Nov 2026 | #666 run on a Colab T4, `max_verify` 60,000: 2 qualifying pairs (sa–hi), none with a held-out document; report-only | H3 owner | `jobs/logs/2026-11-25-h3-e5c-bge-m3-colab/`; #666 |
+| 25 Nov 2026 | Proposed, awaiting TSAI: E5d's decision rules | H3 owner | G1, 25 Nov; "E5d decision rules" |
+| 29 Nov 2026 | E5d's decision rules revised after the answers were read (each revision marked), awaiting TSAI. E5d scored under them: no cut on any sheet; sa–en and sa–hi stay report-only and LaBSE stays; hi–en keeps its removal | H3 owner | "E5d decision rules"; `jobs/logs/2026-11-29-h3-e5d-scores.txt` |
+| 30 Nov 2026 | At TSAI's review of #1027: rule 3 decides on the candidates' kappa, and the rules are frozen. Rescored: no outcome changes; sa–en now also fails rule 3 | H3 owner, TSAI | "E5d decision rules"; `jobs/logs/2026-11-30-h3-e5d-scores.txt` |

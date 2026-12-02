@@ -19,6 +19,8 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rl_job_v1 as job  # noqa: E402
 
+parametrize = pytest.mark.parametrize
+
 
 # ---------------------------------------------------------------- pools
 
@@ -160,7 +162,7 @@ def test_config_names_every_setting_and_caps_updates(tmp_path):
     cfg = yaml.safe_load(job.write_train_config(a, tmp_path, None, None, 1234.0, 64).read_text())
     t = cfg["train"]
     assert (t["algo"], t["steps"], t["lr"], t["k"], t["prompts_per_step"], t["kl_coef"], t["tr_epsilon"]) == ("objective_v1", 10, 1e-5, 8, 16, 0.0, 0.2)
-    assert t["screen"] == {"n": 64, "k": 8, "min_mixed": 4} and t["reward_pool"] > 0 and t["deadline_unix"] == 1234.0
+    assert t["screen"] == {"n": 64, "k": 8, "min_mixed": 4, "max_truncated": 0.9} and t["reward_pool"] > 0 and t["deadline_unix"] == 1234.0
     assert t["max_new"] == 1536 and t["sampler"] == "policy" and cfg["model"]["kv_cache"] is True and "init_state" not in cfg["model"]
     with pytest.raises(SystemExit):
         _full_args(tmp_path, updates=11)
@@ -562,6 +564,70 @@ def test_a_failed_final_save_fails_the_step_marks_the_state_to_keep_and_still_re
     monkeypatch.setattr(job, "keep_final_weights", lambda *args: {"step": 3})
     result = job.rl_step(a, tmp_path, None, None, 1234.0, 64)
     assert result["kept_weights"] == {"step": 3} and a.keep_rl_state is False
+
+
+def test_screen_cut_off_limit_defaults_on_and_is_passed_to_the_trainer(tmp_path):
+    t = yaml.safe_load(job.write_train_config(_full_args(tmp_path), tmp_path, None, None, 1234.0, 64).read_text())["train"]
+    assert t["screen"]["max_truncated"] == job.MAX_TRUNCATED == 0.9
+    t = yaml.safe_load(job.write_train_config(_full_args(tmp_path, max_truncated=0.5), tmp_path, None, None, 1234.0, 64)
+                       .read_text())["train"]
+    assert t["screen"] == {"n": 64, "k": 8, "min_mixed": 4, "max_truncated": 0.5}
+
+
+@parametrize("bad", ["0", "-0.1", "1.5", "nan", "inf", "x", ""])
+def test_screen_cut_off_limit_outside_zero_to_one_is_refused(tmp_path, bad):
+    with pytest.raises(SystemExit):
+        _full_args(tmp_path, max_truncated=bad)
+
+
+def test_job_screen_settings_stop_a_run_whose_samples_all_hit_the_cap(tmp_path):
+    import train  # noqa: PLC0415  rl-loop/train.py
+    from test_objective_v1_trainer import _toy_cfg  # noqa: PLC0415  rl-loop: a tiny model with no eos
+
+    screen = yaml.safe_load(job.write_train_config(_full_args(tmp_path), tmp_path, None, None, 1234.0, 8)
+                            .read_text())["train"]["screen"]
+    s = train.train(_toy_cfg(tmp_path, "cut", screen={**screen, "k": 8, "min_mixed": 1}))
+    assert s["status"] == "NO_GO_TRUNCATED" and s["screen"]["truncated"] == 1.0 > screen["max_truncated"]
+
+
+def test_a_truncation_stop_is_a_result_reported_like_a_mixed_band_stop(tmp_path, monkeypatch):
+    import train  # noqa: PLC0415
+
+    a = _full_args(tmp_path)
+    a.rl_tasks = tmp_path / "tasks.jsonl"
+    a.rl_tasks.write_text("")
+    a.keep_weights_dir = tmp_path / "keep_t7"
+    rl = tmp_path / "rl"
+    rl.mkdir()
+    (rl / "screen.json").write_text(json.dumps({
+        "k": 8, "per_task": [{"id": "a", "passes": 0}, {"id": "b", "passes": 3}], "mixed": 1, "histogram": {"0": 1, "3": 1},
+        "min_mixed": 4, "reasons": {"no_code": 15, "pass": 1}, "truncated": 0.94, "mean_tokens": 1530.0,
+        "rollout_s": 1.0, "score_s": 2.0}))
+    monkeypatch.setattr(job, "install_detector", lambda *args: None)
+    monkeypatch.setattr(train, "train", lambda cfg: {"status": "NO_GO_TRUNCATED", "screen": {"truncated": 0.94}})
+
+    def must_not_run(*args, **kwargs):
+        raise AssertionError("no weights are kept after a screen stop")
+
+    monkeypatch.setattr(job, "keep_final_weights", must_not_run)
+    result = job.rl_step(a, tmp_path, None, None, 1234.0, 64)  # no evals.jsonl or metrics.jsonl exist: it must not read them
+    assert result["status"] == "NO_GO_TRUNCATED" and result.get("ok", True)
+    assert result["screen_survey"]["cut_off_share"] == 0.94 and (tmp_path / "screen_survey.json").is_file()
+    assert "kept_weights" not in result and not getattr(a, "keep_rl_state", False)
+
+
+@parametrize("status", ["NO_GO_TRUNCATED", "NO_GO_MIXED_BAND"])
+def test_main_deletes_rl_state_after_a_screen_stop(tmp_path, monkeypatch, status):
+    def stopped_run(a, out):
+        (out / "rl").mkdir()
+        (out / "rl" / "summary.json").write_text(json.dumps({"status": status}))
+        (out / "rl_state").mkdir()
+        return 0
+
+    monkeypatch.setattr(job, "run", stopped_run)
+    argv = ["--g5-root", "g", "--run-folder", "r", "--tokenizer", "t", "--byte-table", "b", "--rl-tasks", "cc.jsonl",
+            "--train-pool", "tp", "--heldout-pool", "hp", "--device", "cpu", "--out", str(tmp_path / "o")]
+    assert job.main(argv) == 0 and not (tmp_path / "o" / "rl_state").exists()
 
 
 @pytest.mark.parametrize("unsaved", [True, False])

@@ -1,0 +1,25 @@
+# The 21 Indic packs staged for corpus v1: the ind-* entries of
+# teams/01-data-a/jobs/2026-11-19-first-training/staged_packs_33.json on main (checked equal, main 4464cddb).
+# ind-hi-hplt is not staged.
+# One pack id per line; share_split_v2.py --staged reads this file. Lines starting with # are comments.
+ind-bn-fw2
+ind-bn-sangraha-v
+ind-gu-fw2
+ind-hi-fw2
+ind-hi-indiccorp
+ind-hi-sangraha-s
+ind-hi-sangraha-v
+ind-kn-fw2
+ind-kn-sangraha-s
+ind-kn-sangraha-v
+ind-ml-fw2
+ind-mr-fw2
+ind-mr-sangraha-v
+ind-or-fw2
+ind-sa-fw2
+ind-ta-fw2
+ind-ta-sangraha-s
+ind-ta-sangraha-v
+ind-te-fw2
+ind-te-sangraha-s
+ind-te-sangraha-v

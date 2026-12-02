@@ -85,13 +85,13 @@ def test_reference_code_scores_exact_continuation_and_leaves_prompt_whitespace_i
     assert rows == [{"id": "1", "gold_nll_nats": 4.0, "utf8_bytes": len(choice.encode("utf-8"))}]
 
 
-def test_records_carry_the_diagnostic_approval_and_internal_only_labels():
+def test_records_carry_the_diagnostic_and_internal_only_labels():
     diagnostic = "diagnostic, not cleared for contamination"
     assert diagnostic not in task_notes("mmlu_cloze", "full")
     assert diagnostic not in task_notes("arith_v1_add2", "quick")
-    assert diagnostic in task_notes("arc_challenge_cloze", "full")
-    assert "awaiting TSAI approval for lab checkpoints" in task_notes("arc_easy_cloze", "quick")
-    assert "awaiting TSAI approval for lab checkpoints" not in task_notes("arc_challenge_cloze", "quick")
+    # TSAI approved ARC-Easy, HumanEval and MBPP on #929: label-only diagnostics, no pending-approval note.
+    for task in ("arc_challenge_cloze", "arc_easy_cloze", "humaneval_gold", "mbpp_gold"):
+        assert task_notes(task, "quick") == ["Byte-normalized likelihood of choice text, zero shot", diagnostic]
     assert task_notes("hellaswag_cloze", "full")[-1] == "internal only, TSAI decides public tables"
     assert task_notes("mmlu_cloze", "smoke")[-1] == "Smoke profile: execution evidence only"
 

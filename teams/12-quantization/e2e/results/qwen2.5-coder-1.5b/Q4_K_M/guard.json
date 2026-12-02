@@ -1,0 +1,16 @@
+{
+ "runs": [
+  {
+   "result": "PASS",
+   "cache_diff": 0.0028,
+   "line": "Qwen2.5-Coder-1.5B-Q4_K_M.gguf: log p(' Paris') = -1.262, generation -1.262, off-by-one value -9.113; cache max diff 0.0028",
+   "overrides": {},
+   "warnings": [],
+   "tasks_scored": [
+    "arc_challenge",
+    "mmlu"
+   ],
+   "logged": "2026-11-30T10:13:10"
+  }
+ ]
+}

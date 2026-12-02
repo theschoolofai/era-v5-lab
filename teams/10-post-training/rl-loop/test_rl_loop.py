@@ -5,6 +5,7 @@ Run:  python -m pytest teams/10-post-training/rl-loop/test_rl_loop.py -q -p no:c
 """
 from __future__ import annotations
 
+import copy
 import math
 import sys
 from pathlib import Path
@@ -210,6 +211,31 @@ def test_smoke_team5_model_heldout_reward_rises_with_the_router_frozen(tmp_path)
     s = _smoke("smoke_team5_tiny.yaml", tmp_path)
     assert s["router_params_frozen"] == ["blocks.0.moe.router.weight", "blocks.1.moe.router.weight"]
     assert s["router_unchanged"] and s["heldout_reward_end"] >= s["heldout_reward_start"] + 0.2
+
+
+def test_team5_ke_table_from_init_state_takes_the_checkpoints_code_table(tmp_path):
+    """model.ke_table init_state: the placeholder has the checkpoint's shape, and the strict init_state load replaces it
+    with the real code table (as for TSAI's dryrun2-1234 checkpoint, embedding.rows 131072 x 32)."""
+    if not (train.TEAM5_HARNESS / "week2" / "model.py").exists():
+        pytest.skip("Team 5 harness not in this checkout")
+    from safetensors.torch import load_file, save_file
+    mcfg = yaml.safe_load((HERE / "config" / "smoke_team5_tiny.yaml").read_text())["model"]
+    mcfg["overrides"]["ke_max_pos"] = 8
+    with pytest.raises(ValueError, match="needs model.init_state"):
+        train.build_model({**mcfg, "ke_table": "init_state"}, "cpu")
+    src, _ = train.build_model({**mcfg, "ke_table": "init_state", "init_state": "unused"}, "cpu")
+    emb = src.model.embedding
+    assert tuple(emb.rows.shape) == (16, 8) and emb.lengths.dtype == torch.long
+    gen = torch.Generator().manual_seed(0)
+    with torch.no_grad():  # a "real" table: what a checkpoint holds
+        emb.rows.copy_(torch.randint(0, 256, emb.rows.shape, generator=gen).to(torch.uint8))
+        emb.lengths.copy_(torch.randint(1, 9, emb.lengths.shape, generator=gen))
+    save_file({k: v.detach().contiguous() for k, v in src.model.state_dict().items()}, str(tmp_path / "init.safetensors"))
+    dst, _ = train.build_model({**mcfg, "ke_table": "init_state", "init_state": str(tmp_path / "init.safetensors")}, "cpu")
+    train.load_init_state(dst.model, load_file(str(tmp_path / "init.safetensors")))
+    assert torch.equal(dst.model.embedding.rows, emb.rows) and torch.equal(dst.model.embedding.lengths, emb.lengths)
+    std, _ = train.build_model(copy.deepcopy(yaml.safe_load((HERE / "config" / "smoke_team5_tiny.yaml").read_text())["model"]), "cpu")
+    assert std.model.embedding.rows.shape[1] == 4  # without the option: the stand-in table, as before
 
 
 def test_hf_checkpoint_path_loads_and_trains(tmp_path):
@@ -487,3 +513,67 @@ def test_t3_kl_uneven_lengths_chunked_matches_global_normalisation():
             assert r["kl_reported"] == pytest.approx(rows["global_k3"], rel=1e-6), (lengths, micro, r)
             assert abs(r["loss_diff"]) < 1e-6 and r["max_abs_grad_diff"] <= 1e-6 + 1e-4 * r["max_abs_grad"], (
                 lengths, micro, r)
+
+
+# --- B4 (results/tsai_rehearsal_20261130.md): model.init_state on a tied-head model ------------------------------
+
+def _tiny_llama(tied: bool):
+    from transformers import LlamaConfig, LlamaForCausalLM  # noqa: PLC0415
+    torch.manual_seed(3)
+    return LlamaForCausalLM(LlamaConfig(vocab_size=16, hidden_size=32, intermediate_size=64, num_hidden_layers=2,
+                                        num_attention_heads=4, num_key_value_heads=2, max_position_embeddings=64,
+                                        tie_word_embeddings=tied, bos_token_id=None, eos_token_id=None,
+                                        pad_token_id=None))
+
+
+TIED = ("lm_head.weight", "model.embed_tokens.weight")
+
+
+def _tied_files(tmp_path):
+    """The same tied model saved both ways a run writes it: HF save_pretrained and safetensors save_model.
+    Each keeps the shared tensor under one of the two names (which one differs between them)."""
+    from safetensors.torch import load_file, save_model  # noqa: PLC0415
+    src = _tiny_llama(tied=True)
+    with torch.no_grad():
+        src.model.embed_tokens.weight.add_(0.5)  # differs from a fresh init, so a silent no-op load would show
+    src.save_pretrained(tmp_path / "hf")
+    save_model(src, str(tmp_path / "st.safetensors"))
+    return src, {"save_pretrained": load_file(str(tmp_path / "hf" / "model.safetensors")),
+                 "save_model": load_file(str(tmp_path / "st.safetensors"))}
+
+
+def test_init_state_loads_a_tied_head_file_and_keeps_the_tie(tmp_path):
+    src, files = _tied_files(tmp_path)
+    assert "lm_head.weight" not in files["save_pretrained"]  # the file the rehearsal's B4 run could not load
+    for how, sd in files.items():
+        missing = [k for k in TIED if k not in sd]
+        assert len(missing) == 1, (how, missing)
+        dst = _tiny_llama(tied=True)
+        with pytest.raises(RuntimeError, match="Missing key"):
+            dst.load_state_dict(sd, strict=True)  # the defect: the strict load refused this file
+        assert train.load_init_state(dst, sd) == missing, how
+        assert dst.lm_head.weight is dst.model.embed_tokens.weight, how
+        assert torch.equal(dst.lm_head.weight, src.lm_head.weight), how
+
+
+def test_init_state_still_refuses_a_missing_untied_head(tmp_path):
+    _, files = _tied_files(tmp_path)
+    for how, sd in files.items():
+        with pytest.raises(RuntimeError, match="missing"):
+            train.load_init_state(_tiny_llama(tied=False), dict(sd))  # untied: the absent key is its own tensor
+        with pytest.raises(RuntimeError, match="unexpected"):
+            train.load_init_state(_tiny_llama(tied=True), {**sd, "extra.weight": torch.zeros(1)})
+
+
+def test_train_runs_from_a_tied_head_init_state(tmp_path):
+    pytest.importorskip("transformers", minversion="4.56")  # the trainer passes `dtype=` to from_pretrained
+    import hashlib  # noqa: PLC0415
+    _tied_files(tmp_path)
+    init = tmp_path / "hf" / "model.safetensors"
+    cfg = yaml.safe_load((HERE / "config" / "smoke_tiny_olmoe.yaml").read_text())
+    cfg.update(out_dir=str(tmp_path / "out"), verbose=False,
+               model={"kind": "hf", "path": str(tmp_path / "hf"), "dense": True, "init_state": str(init),
+                      "init_state_sha256": hashlib.sha256(init.read_bytes()).hexdigest()})
+    cfg["train"].update(steps=2, eval_every=1, eval_k=1, prompts_per_step=4, k=4)
+    s = train.train(cfg)
+    assert s["init_state"]["tied_keys_not_in_file"] == ["lm_head.weight"]

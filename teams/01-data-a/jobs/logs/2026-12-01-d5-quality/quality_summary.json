@@ -1,0 +1,481 @@
+{
+  "task": "D5: document quality scores for Team 1's sample-v0 packs (train parts)",
+  "table_sha256": "336ea96ae227310dbe67d0db89f374c7411b445808781b4aa4b004f5afe58308",
+  "manifest_sha256": "7fd647c8d4662d17e2310efbcc20981d70656fdad2fabb7663c266a2153a1b7e",
+  "classifiers": {
+    "fineweb-edu": {
+      "model": "HuggingFaceFW/fineweb-edu-classifier",
+      "subfolder": null,
+      "revision": null,
+      "max_length": 512,
+      "licence": "apache-2.0",
+      "about": "educational value of web pages (Llama3-70B annotations of FineWeb); FineWeb-Edu keeps int_score >= 3"
+    },
+    "finemath": {
+      "model": "HuggingFaceTB/finemath-classifier",
+      "subfolder": null,
+      "revision": null,
+      "max_length": 512,
+      "licence": "mit",
+      "about": "usefulness for studying mathematics (Llama3-70B annotations of Common Crawl); FineMath's selection"
+    },
+    "stack-edu-python": {
+      "model": "HuggingFaceTB/stack-edu-classifier-python",
+      "subfolder": "final",
+      "revision": null,
+      "max_length": 1024,
+      "licence": "apache-2.0",
+      "about": "educational value of code files (Llama3.1-70B annotations of The Stack v2), Stack-Edu"
+    },
+    "stack-edu-cpp": {
+      "model": "HuggingFaceTB/stack-edu-classifier-cpp",
+      "subfolder": "final",
+      "revision": null,
+      "max_length": 1024,
+      "licence": "apache-2.0",
+      "about": "as stack-edu-python, C++"
+    },
+    "stack-edu-java": {
+      "model": "HuggingFaceTB/stack-edu-classifier-java",
+      "subfolder": "final",
+      "revision": null,
+      "max_length": 1024,
+      "licence": "apache-2.0",
+      "about": "as stack-edu-python, Java"
+    },
+    "stack-edu-go": {
+      "model": "HuggingFaceTB/stack-edu-classifier-go",
+      "subfolder": "final",
+      "revision": null,
+      "max_length": 1024,
+      "licence": "apache-2.0",
+      "about": "as stack-edu-python, Go"
+    },
+    "stack-edu-rust": {
+      "model": "HuggingFaceTB/stack-edu-classifier-rust",
+      "subfolder": "final",
+      "revision": null,
+      "max_length": 1024,
+      "licence": "apache-2.0",
+      "about": "as stack-edu-python, Rust"
+    },
+    "stack-edu-javascript": {
+      "model": "HuggingFaceTB/stack-edu-classifier-javascript",
+      "subfolder": "final",
+      "revision": null,
+      "max_length": 1024,
+      "licence": "apache-2.0",
+      "about": "as stack-edu-python, JavaScript"
+    }
+  },
+  "packs": {
+    "en-fineweb-edu": {
+      "classifier": "fineweb-edu",
+      "commit": "284663cbb2dabf9bda30d8f8cc49601251ee1631",
+      "max_length": 512,
+      "documents": 71933,
+      "int_score_histogram": [
+        0,
+        0,
+        146,
+        62689,
+        9037,
+        61
+      ],
+      "quantiles": {
+        "p10": 2.5684,
+        "p25": 2.6777,
+        "p50": 2.9082,
+        "p75": 3.2363,
+        "p90": 3.5762
+      },
+      "share_int_ge_2": 1.0,
+      "share_int_ge_3": 0.998,
+      "file": "scores/en-fineweb-edu.parquet",
+      "sha256": "093523bc5a62afa4227462d3a020ee1406ccd5cb2bff8c92d73b61819029931e",
+      "inputs": [
+        {
+          "path": "train/en-fineweb-edu/part-00000.parquet",
+          "rows": 54004,
+          "sha256": "53cbbf7a77b84e46108836c889e6cb83e6fcdc048c316fbf699586a7fef1dbe2"
+        },
+        {
+          "path": "train/en-fineweb-edu/part-00001.parquet",
+          "rows": 17929,
+          "sha256": "bdd5d5b4f7aa8ec00e17865b5ebe13344728569aa7ffff7f37ba942b6fe42229"
+        }
+      ],
+      "seconds": 460.0
+    },
+    "sci-finepdfs": {
+      "classifier": "fineweb-edu",
+      "commit": "284663cbb2dabf9bda30d8f8cc49601251ee1631",
+      "max_length": 512,
+      "documents": 6011,
+      "int_score_histogram": [
+        404,
+        3545,
+        1596,
+        377,
+        89,
+        0
+      ],
+      "quantiles": {
+        "p10": 0.5933,
+        "p25": 0.8389,
+        "p50": 1.1992,
+        "p75": 1.748,
+        "p90": 2.3574
+      },
+      "share_int_ge_2": 0.343,
+      "share_int_ge_3": 0.0775,
+      "file": "scores/sci-finepdfs.parquet",
+      "sha256": "6e63a3a9a35dc5921b9bdf86a4728edc15b526f061b2734b47dacc548c6df2f7",
+      "inputs": [
+        {
+          "path": "train/sci-finepdfs/part-00000.parquet",
+          "rows": 6011,
+          "sha256": "87dd59b9268bf5784e8f60e40a829ccfb6c6b62d28e6c88ddb4770782af0eb69"
+        }
+      ],
+      "seconds": 41.4
+    },
+    "cadj-stackexchange": {
+      "classifier": "fineweb-edu",
+      "commit": "284663cbb2dabf9bda30d8f8cc49601251ee1631",
+      "max_length": 512,
+      "documents": 41396,
+      "int_score_histogram": [
+        83,
+        21495,
+        17531,
+        2233,
+        54,
+        0
+      ],
+      "quantiles": {
+        "p10": 1.0039,
+        "p25": 1.2119,
+        "p50": 1.4766,
+        "p75": 1.8291,
+        "p90": 2.2539
+      },
+      "share_int_ge_2": 0.4787,
+      "share_int_ge_3": 0.0552,
+      "file": "scores/cadj-stackexchange.parquet",
+      "sha256": "27dec03a659e5f1256f8a63bf461d7fed9a1d4d807fd5078f6d6e838f7f8602c",
+      "inputs": [
+        {
+          "path": "train/cadj-stackexchange/part-00000.parquet",
+          "rows": 41396,
+          "sha256": "f313932bc7a3206edf0e4fdf5a3c0836f106ea97fecccfabdbee961ccc556de4"
+        }
+      ],
+      "seconds": 295.5
+    },
+    "math-megamath": {
+      "classifier": "finemath",
+      "commit": "bd0b0e330750ccaafb16c47066f875b3fcb707c3",
+      "max_length": 512,
+      "documents": 17647,
+      "int_score_histogram": [
+        166,
+        1820,
+        6361,
+        5613,
+        3212,
+        475
+      ],
+      "quantiles": {
+        "p10": 1.4434,
+        "p25": 1.96,
+        "p50": 2.5703,
+        "p75": 3.3379,
+        "p90": 3.9863
+      },
+      "share_int_ge_2": 0.8875,
+      "share_int_ge_3": 0.527,
+      "file": "scores/math-megamath.parquet",
+      "sha256": "e9a477c980938f34e5bb83813cd45e0d77175930831f45558afd99563231c56f",
+      "inputs": [
+        {
+          "path": "train/math-megamath/part-00000.parquet",
+          "rows": 17647,
+          "sha256": "e8c53baf0e1c842d303199b93cc36768199edbc64a142925df890915c4cb7d91"
+        }
+      ],
+      "seconds": 58.5
+    },
+    "code-python": {
+      "classifier": "stack-edu-python",
+      "commit": "2b36efbd7a00b5db416d7550c5ad42b561355517",
+      "max_length": 1024,
+      "documents": 74943,
+      "int_score_histogram": [
+        5,
+        3374,
+        39295,
+        28093,
+        4002,
+        174
+      ],
+      "quantiles": {
+        "p10": 1.7256,
+        "p25": 2.0625,
+        "p50": 2.4082,
+        "p75": 2.7852,
+        "p90": 3.2168
+      },
+      "share_int_ge_2": 0.9549,
+      "share_int_ge_3": 0.4306,
+      "file": "scores/code-python.parquet",
+      "sha256": "a102c776e5a2d67bfdbcc3034b1c8508a6ae86d9ca523126143beac97855aa9f",
+      "inputs": [
+        {
+          "path": "train/code-python/part-00000.parquet",
+          "rows": 55143,
+          "sha256": "8d9575b43cfb9cf3647e63e91d026eb8ed40f3981b698da33b83d09e6326641d"
+        },
+        {
+          "path": "train/code-python/part-00001.parquet",
+          "rows": 19800,
+          "sha256": "985831590bc02ebddc0276223e1f022fde0e7c2e809fb7d97e74492bb6f5aa16"
+        }
+      ],
+      "seconds": 890.6
+    },
+    "code-cpp": {
+      "classifier": "stack-edu-cpp",
+      "commit": "f94a8eded178d49cdb71b1a870a4436db307fb66",
+      "max_length": 1024,
+      "documents": 55545,
+      "int_score_histogram": [
+        4,
+        2142,
+        37733,
+        15149,
+        517,
+        0
+      ],
+      "quantiles": {
+        "p10": 1.7109,
+        "p25": 1.9678,
+        "p50": 2.25,
+        "p75": 2.5469,
+        "p90": 2.8652
+      },
+      "share_int_ge_2": 0.9614,
+      "share_int_ge_3": 0.282,
+      "file": "scores/code-cpp.parquet",
+      "sha256": "0308755dd39b9cc14fe395d3878df4f1730a1bbcb7d6c5d81f4a7d4df305119d",
+      "inputs": [
+        {
+          "path": "train/code-cpp/part-00000.parquet",
+          "rows": 41116,
+          "sha256": "5d638fd78dc7a661e1f287199984de8d4e1c7fee5e9ce21dfa5b5fb97a00a971"
+        },
+        {
+          "path": "train/code-cpp/part-00001.parquet",
+          "rows": 14429,
+          "sha256": "0a4ff1232dcf7f4af2f79476294063714a029054b553690bb8e84da3d88608f2"
+        }
+      ],
+      "seconds": 725.2
+    },
+    "code-java": {
+      "classifier": "stack-edu-java",
+      "commit": "697da1270ea734dbf6f66ecd68d621372d094c24",
+      "max_length": 1024,
+      "documents": 85213,
+      "int_score_histogram": [
+        1,
+        3740,
+        62146,
+        17647,
+        1669,
+        10
+      ],
+      "quantiles": {
+        "p10": 1.6738,
+        "p25": 1.9033,
+        "p50": 2.1602,
+        "p75": 2.4629,
+        "p90": 2.8359
+      },
+      "share_int_ge_2": 0.9561,
+      "share_int_ge_3": 0.2268,
+      "file": "scores/code-java.parquet",
+      "sha256": "a0552c06903cac07fc24313ac8363d80efde6b7dc17f4058f2d12430f9c9ca0d",
+      "inputs": [
+        {
+          "path": "train/code-java/part-00000.parquet",
+          "rows": 62834,
+          "sha256": "e4dca53d3b6931a4277ff794881fa437e62db04074ed4efca833775ac97f097b"
+        },
+        {
+          "path": "train/code-java/part-00001.parquet",
+          "rows": 22379,
+          "sha256": "278439aa70bd41a18f167de9adc3ca552309f52e635640adf6bf9e999d1266c3"
+        }
+      ],
+      "seconds": 935.0
+    },
+    "code-go": {
+      "classifier": "stack-edu-go",
+      "commit": "e89e98e5629aada1d7a822282755d726fd0b478c",
+      "max_length": 1024,
+      "documents": 83267,
+      "int_score_histogram": [
+        2,
+        2920,
+        57347,
+        22689,
+        309,
+        0
+      ],
+      "quantiles": {
+        "p10": 1.7461,
+        "p25": 2.0156,
+        "p50": 2.2832,
+        "p75": 2.5312,
+        "p90": 2.7695
+      },
+      "share_int_ge_2": 0.9649,
+      "share_int_ge_3": 0.2762,
+      "file": "scores/code-go.parquet",
+      "sha256": "bedab489753db01477e1ef8526dfd81a6e1a8804032153137b18e79713f0f912",
+      "inputs": [
+        {
+          "path": "train/code-go/part-00000.parquet",
+          "rows": 61393,
+          "sha256": "6b7b52e854df0456e3a9867b32f5217b54995faa30dbd6b8b94e23eab6db8eb1"
+        },
+        {
+          "path": "train/code-go/part-00001.parquet",
+          "rows": 21874,
+          "sha256": "40aedd68c4ec949eb825edc68896ae4518cf6c3283027d9ba1430ee66ee247fc"
+        }
+      ],
+      "seconds": 1009.1
+    },
+    "code-rust": {
+      "classifier": "stack-edu-rust",
+      "commit": "81156a2b90615db30a79470b3f76fb826f020318",
+      "max_length": 1024,
+      "documents": 60126,
+      "int_score_histogram": [
+        19,
+        2735,
+        32707,
+        24076,
+        589,
+        0
+      ],
+      "quantiles": {
+        "p10": 1.7861,
+        "p25": 2.0996,
+        "p50": 2.4043,
+        "p75": 2.7012,
+        "p90": 2.9844
+      },
+      "share_int_ge_2": 0.9542,
+      "share_int_ge_3": 0.4102,
+      "file": "scores/code-rust.parquet",
+      "sha256": "c7cee5796b5d7bbe3de3ec545712a0223d9deaf4b7259b2d4c449c8e8c67e97e",
+      "inputs": [
+        {
+          "path": "train/code-rust/part-00000.parquet",
+          "rows": 44581,
+          "sha256": "f1632a12383e1efb9eee68bf8b57566291ea64801146cf144dfba9c363f32e21"
+        },
+        {
+          "path": "train/code-rust/part-00001.parquet",
+          "rows": 15545,
+          "sha256": "9dab607bd3c9464536bed594b77b5cd8edef6e731c5320f0c50d1017ebf59513"
+        }
+      ],
+      "seconds": 754.8
+    },
+    "code-js-ts": {
+      "classifier": "stack-edu-javascript",
+      "commit": "e332bcaac2114d3500174fd4b558585ee72ad4d9",
+      "max_length": 1024,
+      "documents": 121938,
+      "int_score_histogram": [
+        28,
+        12506,
+        93330,
+        15702,
+        372,
+        0
+      ],
+      "quantiles": {
+        "p10": 1.4912,
+        "p25": 1.79,
+        "p50": 2.0781,
+        "p75": 2.332,
+        "p90": 2.5703
+      },
+      "share_int_ge_2": 0.8972,
+      "share_int_ge_3": 0.1318,
+      "file": "scores/code-js-ts.parquet",
+      "sha256": "379864062d28aa08c4b33836c41732f38a30c7bfd559e9068becaafb0b1b8752",
+      "inputs": [
+        {
+          "path": "train/code-js-ts/part-00000.parquet",
+          "rows": 89960,
+          "sha256": "185694a65f72630cbbd56c98a2b8728e872b2da9dab5ebb26c39b0722ef42653"
+        },
+        {
+          "path": "train/code-js-ts/part-00001.parquet",
+          "rows": 31978,
+          "sha256": "36fea017a45e62fef38d0431f316ed5fd6afdde57db111817af6883f8f3f1f35"
+        }
+      ],
+      "seconds": 1278.5
+    },
+    "cadj-notebooks": {
+      "classifier": "stack-edu-python",
+      "commit": "2b36efbd7a00b5db416d7550c5ad42b561355517",
+      "max_length": 1024,
+      "documents": 15563,
+      "int_score_histogram": [
+        0,
+        4,
+        935,
+        11459,
+        3081,
+        84
+      ],
+      "quantiles": {
+        "p10": 2.6016,
+        "p25": 2.8438,
+        "p50": 3.1426,
+        "p75": 3.4316,
+        "p90": 3.7012
+      },
+      "share_int_ge_2": 0.9997,
+      "share_int_ge_3": 0.9397,
+      "file": "scores/cadj-notebooks.parquet",
+      "sha256": "5c5e66a464e12810c6834177a5fe3ab03344533ee88645ce6b01efbcc021c759",
+      "inputs": [
+        {
+          "path": "train/cadj-notebooks/part-00000.parquet",
+          "rows": 15563,
+          "sha256": "736aded769d6ba112639bfc2def11f32c6d339257ae597e0b699526552c1f333"
+        }
+      ],
+      "seconds": 247.5
+    }
+  },
+  "documents": 633582,
+  "device": "cuda",
+  "dtype": "torch.float16",
+  "seconds": 6836.6,
+  "versions": {
+    "python": "3.13.16",
+    "pyarrow": "23.0.1",
+    "torch": "2.11.0+cu130",
+    "transformers": "5.20.2"
+  }
+}
