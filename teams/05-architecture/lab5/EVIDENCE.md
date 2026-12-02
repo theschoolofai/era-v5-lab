@@ -125,5 +125,5 @@ Owners are named by GitHub handle. Rows use the owners' evidence on #968, checke
   length, sequence length or learning rate.
 - Design tasks 5b and 6 and lead addition 9 (scaling-law fit): plans only; Gate B and the loss gate depend on lead addition 9.
 - TST in the paper's form (#1089): built, not run.
-- Historical open-at-deadline snapshot (not current PR status): #897, #1137, #1093, #946, #953, #1048, #1003 (draft), #1015 (draft), #1089 (draft).
+- Current open PRs: #946, #1048, #1003. Current drafts: #953, #1015, #1089.
 - `config_v1.yaml` stays empty: the model size waits on TSAI's pick from #1048; `data.seq_len` waits on TSAI accepting a value.
