@@ -156,7 +156,7 @@ Class main changed `dryrun2.yaml` after the runs above: KAS V2 output head (#717
 
 **Owner:** @adinathauti  
 **GPU:** one cloud GPU (40 GB) · torch 2.5.1+cu124  
-**Branch:** `g6/w5-muon-ns-cost` @ `ff8f32a9` (shape-based Muon rule, post-G5-#913)  
+**Branch:** `g6/w5-muon-ns-cost` (shape-based Muon rule, post-G5-#913)  
 **Method:** `perfkit.bench --modes clean,layer --level 3`, 20 timed steps + 5 warmup,
 synthetic tokens, 2 seeds (1234, 4321). Numbers below are seed-averaged.
 NS region: `opt:opt.muon.ns` at profiler level 3.
@@ -184,7 +184,7 @@ Modal run: https://modal.com/apps/adinathauti/main/ap-7KGv7QOKbHb4smYbXydkXI
 ### Pre-#913 baseline (name-based rule, 296 chains, seed 1234)
 
 For comparison, the original measurement under the old `blocks.*.weight` name filter
-(commit `0369ff3a`, before shape-based rule added 3 non-block matrices):
+(pre-#913 commit, before shape-based rule added 3 non-block matrices):
 
 | impl | step ms | tok/s | NS ms | NS %step | NS %Muon | NS calls/step |
 |------|--------:|------:|------:|---------:|---------:|--------------:|
@@ -227,7 +227,7 @@ see #856 comment and #1059 pin_1b rows I2). The numbers above are worst-case for
   a 4.7x NS speedup.
 - The batched impl cuts the full step from ~600 ms to ~452 ms (**1.33x speedup**) with no
   model or numeric change. `opt:opt.muon` drops from 196 ms to 48 ms; fwd and bwd unchanged.
-- GPU utilisation rises from 78–88% (loop, clean) to 100% (batched, clean).
+- GPU utilisation rises from 78-88% (loop, clean) to 100% (batched, clean).
 - **This is a free switch:** `optim.muon_impl=batched` with no model or checkpoint change.
 
 ### Reproduce
