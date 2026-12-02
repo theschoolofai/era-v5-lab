@@ -596,6 +596,31 @@ def test_full_set_source_of_proofs_v3_sft():
     assert convert.ADAPTERS["sft-math-nemotron-proofs-v3-sft"][2][1] == "glob:data/*.jsonl"
 
 
+def test_team1_v3_drop_lists_skip_the_flagged_oasst2_and_xlam_rows():
+    oasst = convert.team1_drop_ids("sft-oasst2")
+    xlam = convert.team1_drop_ids("sft-salesforce-xlam-60k")
+    assert len(oasst) == 11 and len(xlam) == 184 and convert.team1_drop_ids("sft-dolly-15k") == frozenset()
+    flagged_thread = dict(OASST_THREAD, id=sorted(oasst)[0])
+    lines, manifest = convert.convert("sft-oasst2", [flagged_thread, OASST_THREAD], None, None)
+    assert len(lines) == 1 and manifest["skipped"] == {convert.TEAM1_V3_DROP_REASON: 1}
+    tool_row = {"query": "Q?", "tools": json.dumps([{"name": "f", "parameters": {}}]),
+                "answers": json.dumps([{"name": "f", "arguments": {"x": 1}}])}
+    flagged_id = int(sorted(xlam, key=int)[0])
+    lines, manifest = convert.convert("sft-salesforce-xlam-60k", [dict(tool_row, id=flagged_id), dict(tool_row, id=-1)],
+                                      None, None)
+    assert len(lines) == 1 and manifest["skipped"] == {convert.TEAM1_V3_DROP_REASON: 1}
+    assert json.loads(lines[0])["source_id"] == -1
+
+
+def test_team1_drop_list_refuses_a_missing_or_changed_file(tmp_path):
+    with pytest.raises(RuntimeError, match="missing"):
+        convert.team1_drop_ids("sft-oasst2", evidence=tmp_path)
+    src = convert.TEAM1_EVIDENCE / "oasst2_v3_check.json"
+    (tmp_path / "oasst2_v3_check.json").write_bytes(src.read_bytes() + b"\n")
+    with pytest.raises(RuntimeError, match="not the pinned version"):
+        convert.team1_drop_ids("sft-oasst2", evidence=tmp_path)
+
+
 def test_xlam_row_becomes_one_tool_call_turn():
     row = {"id": 7, "query": "Q?", "tools": json.dumps([{"name": "f", "parameters": {}}]),
            "answers": json.dumps([{"name": "f", "arguments": {"x": 1}}])}
