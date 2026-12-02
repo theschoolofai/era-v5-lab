@@ -1,5 +1,16 @@
 # Isolated actual-ID integration proposal
 
+Latest execution verification at `218737cf`: **374 onboarding tests passed, zero
+skipped** ([test log](../tests.txt)). The current experimental candidate
+`e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50`
+replayed all 124 verified original markup-cache documents unchanged, with zero
+second-pass changes and zero network reads. `deadline_verification` in
+[validation.json](validation.json) records the original artifact hashes and
+canonical document-row hashes. This verifies the original-cache path; the separate
+Windows regeneration's Parquet hash discrepancy remains unresolved. Earlier counts
+below describe their respective historical runs. Gold/harm has not been performed
+and no gold/harm work is scheduled for this deadline.
+
 `integration_proposal.py` builds a standalone experimental cleaner from a verified
 copy of production cleaner `b9e78f73` plus an explicit extension. Production
 `spec_v1_1/clean.py`, `pipeline/clean.json` and `shards/pack_table.json` are unchanged.

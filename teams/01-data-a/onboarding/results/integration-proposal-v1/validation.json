@@ -542,6 +542,244 @@
     "runner_sha256": "5ac9a86c422e40cc7f9adc7325fac1d7f830a4d8a2203d4a0b5c354093501da4",
     "training_admission": "BLOCKED"
   },
+  "deadline_verification": {
+    "accepted_sources": 0,
+    "candidate_sha256": "e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50",
+    "execution_commit": "218737cf7bd240b46d661ce55621b4873c100d63",
+    "gold_harm_status": "NOT_PERFORMED; no work scheduled for this deadline",
+    "implementation_sha256": {
+      "adapters.py": "195858c8f2e825acf47b4f92db1ba49178eec9bb4c3294daffa88abf93f34440",
+      "authorized_sources.py": "acb01cef8114fd12c05cbe6e01fa6d4c0fc71bd51b332e9a1b039f0ee21fae56",
+      "batch_onboarding.py": "79c0f1ec745205c4e6f5f6287e2ffdd2d72319db13d2be194cdd9e65cf039163",
+      "candidate_privacy.py": "9548317aa0dd945551254bc1d466b18b0d04d09560841eeb2865484cd4fffacb",
+      "cleaning_decisions.py": "6f87c355b75004ace5366c85ffd2e7bf4989c47b6fcf267ba0361f62d2df898c",
+      "cleaning_trial.py": "b5faa9a86313ddb9a078a066c6209a0c1a854c0a1947f33e8d0004d044247967",
+      "consolidate_coverage.py": "35e9319a3f836e8e0dcdcd5f3949077a2857d18fd5757f8ae2852ae459861216",
+      "discover_sources.py": "679b4f17c67b22188c02dd5860835d4616db5f2d2dbd7a8987534cc7fcfccd3f",
+      "evidence_files.py": "a1b97a9355103e0bcabc80c8e81b63c5c6337583b9605d44b5f78090a13440f4",
+      "integration_proposal.py": "3ae2e2346b99594a05c3fc541aa06ceb439729efecfc0fd2b197a2218a02ae2b",
+      "inventory_handoff.py": "8ede126491151a01dbe416cd64e6d979e75353d445e3884524edf2cebabb1394",
+      "inventory_intake.py": "4481aa10123658a61f44fcc4ae5d35ac0860d86f6a27f4cc42c2295449e7b267",
+      "language_routing.py": "eba70ce45411c1e30f73865e8443e4797d165499e9121ea705f72abf3b6cfaf2",
+      "onboarding.py": "1f25aca5ec63f67dc81966822f374200efac9f23c4b80ba1b925c140c3103479",
+      "output_safety.py": "f01bb7ded71edfe5e849681a01575e851ab42e6cb79fedab5c7ce4af45921040",
+      "privacy_experiments.py": "1e8df64425d38a35db3d34e8336db833a28ff5425ce1dd53c5c9b02a5751b7ac",
+      "privacy_replay.py": "2be4533eddb2d118d4bcb56c075539c57cb29659df81ffc33e10629240284f39",
+      "production_dispatch_bundle.py": "896641408d180b751384c9385ec96515905e37976c53e1140de9f58ffab4acac",
+      "reconcile_inventory.py": "f0c6a651d5b7a273ef709e71fde77d1bb748f0b67824acc75b7157c3ca07daec",
+      "record_routing.py": "e4ffd7f416e5307b7125e74b3928059afd3937fd5207a99710c34ae83d35fe2c",
+      "review_import.py": "a4cfb8fa718befd3e0bda85f10c636a73277761e06cf0f57e86f43d68196a73f",
+      "source_catalog.py": "e24c098153b7fecef4153b293c395a84ddff5dc8f0b7b59b5991e7973ae24623",
+      "source_profiles.py": "a802974f0c5121c7b75fdf6e3a76033e8173f0bd3d511fd2729aa708d8926d8b",
+      "stratified_sampling.py": "2a22d267b60f82b112803e2e5d3b42983d5e8bcae9aba04f0ef3f611214442a9"
+    },
+    "original_markup_cache_replay": {
+      "actions": {
+        "keep": 124
+      },
+      "changed_rows": 0,
+      "cross_machine_hash_difference": "Unresolved: the refreshed Windows Parquet is unavailable locally; semantic hashes of the original document rows are included to enable comparison without sharing text.",
+      "diagnostic_second_pass_changes": 0,
+      "input_rows": 124,
+      "method": "Current isolated candidate replayed verified original converted caches. No network reads. Manifest, part, provenance, schema and document identities verified against committed original evidence. This does not compare the separate Windows regeneration.",
+      "original_acquisition_remote_bytes_read": 95245944,
+      "remote_bytes_read": 0,
+      "verified_original_artifacts": [
+        {
+          "asset": "asset-00",
+          "canonical_document_rows_sha256": "bcc995dfe7e4a7f3d06f85785872e2c58a9570c117b99deac231dd9d423958e8",
+          "converted_part_sha256s": [
+            "98940093a8380d3170246b315c59ae0677eff7a97118ba87d2df508482bb3840"
+          ],
+          "document_provenance_sha256": "99b7761ef69c112e301f889f7c44ae2b0c991dc454f850f33c6cd675264a5963",
+          "manifest_sha256": "107c9c2788665e977d22a69932045553f8cf7836c01348eb179b3e7e493d9100",
+          "pack_id": "b2-starcoderdata-other-languages-html",
+          "rows": 8
+        },
+        {
+          "asset": "asset-01",
+          "canonical_document_rows_sha256": "518484b8011026ea05e5a35000155cde65d0a0f47b1d45d0e48863326daa675e",
+          "converted_part_sha256s": [
+            "b5875cbf15d3747c9e05066cc2e7955c3bd38e938ef59a7617cd1328b4cc03c4"
+          ],
+          "document_provenance_sha256": "f94adc01ea45efcc98a93ce98994d5e004696ed52823101df6472c13b25f5f83",
+          "manifest_sha256": "d838f877ebd7569d9481ead450c0f8b6bb731a7a574f3fb6d433cbeabf8bed7b",
+          "pack_id": "b2-starcoderdata-other-languages-html",
+          "rows": 8
+        },
+        {
+          "asset": "asset-02",
+          "canonical_document_rows_sha256": "1649e473bfdbda7ecdef46f246245d0cde2d9ada8bd9f84137f53d050772d071",
+          "converted_part_sha256s": [
+            "412cf665e1d8706bca669ff3c198119adf0847c2bfedf46b6cfe7293458ce226"
+          ],
+          "document_provenance_sha256": "0cc48a07c4ad4a02cda9d74efd97ba55e4d856948d9b60dac71f5cbc3fd3c778",
+          "manifest_sha256": "2a1e19c6a4ad66396971b7d74232d6f5a7b4ec06aa247cf6d99ce4a38065600c",
+          "pack_id": "b2-starcoderdata-other-languages-html",
+          "rows": 8
+        },
+        {
+          "asset": "asset-00",
+          "canonical_document_rows_sha256": "d6df60040efb9ffde54198b7c4914ce2adfee1b35b3a647140dbb384bcf7a3c3",
+          "converted_part_sha256s": [
+            "c57bc27c4de7b0a6b1268d07896c12b3c510aa83908165045bf35c1ab6fb2948"
+          ],
+          "document_provenance_sha256": "1647d2e712fa1064bdfd84b843d13937641626809e8d1f061cb61e9ab7159176",
+          "manifest_sha256": "52158a75d05bf703dd8f6b4615f2a2b429ddc8041e6a03623b9262f3a9185832",
+          "pack_id": "b2-starcoderdata-other-languages-literate-agda",
+          "rows": 4
+        },
+        {
+          "asset": "asset-00",
+          "canonical_document_rows_sha256": "fa36e921aeb97e5eb2ef8fa1dcf6cd888d2060a62b9b4b70735b57cf307d1f8e",
+          "converted_part_sha256s": [
+            "e5d30c614464df6b07db25ea177967e5e7780bdfea74cd3cd04e3d2a093a8396"
+          ],
+          "document_provenance_sha256": "4404487cd94c1c98657bb39c13752e5d130aaa510e7fbf9ca4b232caf256af58",
+          "manifest_sha256": "e79fcac1ea14205dca3ca8dd74fe2ed8fb9707b7911a6c927b19bd54d856109d",
+          "pack_id": "b2-starcoderdata-other-languages-literate-coffeescript",
+          "rows": 8
+        },
+        {
+          "asset": "asset-00",
+          "canonical_document_rows_sha256": "ef0b9e1ea0262fa61c7275033b024e7f48e16aa8040adb1280a0986a78f21dc2",
+          "converted_part_sha256s": [
+            "fd5a66fec53c1037783b2e19144039947312a283cde9e5b9116c208d482234b9"
+          ],
+          "document_provenance_sha256": "3d93a7dfdfd3a19fe131145ea0dd218d94c9e8ca592b93bd4bdc00fc3c106a79",
+          "manifest_sha256": "7a066304237a5bd478ff610de06347730b91eb2669a3d6959b169ead2576e44f",
+          "pack_id": "b2-starcoderdata-other-languages-literate-haskell",
+          "rows": 8
+        },
+        {
+          "asset": "asset-00",
+          "canonical_document_rows_sha256": "cfaddeb1f094cf1f20918ab32f9fffd6c4f1096d569098ceef5dc000ff69b36a",
+          "converted_part_sha256s": [
+            "777ea6bf35d4c16f762207e5b654e1a5a922fe6e5ffa5ea17ad621144905a03d"
+          ],
+          "document_provenance_sha256": "93bc03633ff15a0a735f1192b860aa693e3c51c9db72da7b70c52bfe07f285ef",
+          "manifest_sha256": "a349a1ff1467ac0d016c5dfafafe981db0865f95415597bb42c120d215d3e364",
+          "pack_id": "b2-starcoderdata-other-languages-markdown",
+          "rows": 8
+        },
+        {
+          "asset": "asset-01",
+          "canonical_document_rows_sha256": "050c3055467961a2c8773a3e08af5525862ff5830d8292d00edacb917b765af0",
+          "converted_part_sha256s": [
+            "60ce7e8838f22933191ed83819fc1948d35cbc7b24bdfef3d79e850e0d7343ad"
+          ],
+          "document_provenance_sha256": "72a9379bc72fdefe82cc0f5f442080a0f003f708b2e713dbf8ad0cd759f38ceb",
+          "manifest_sha256": "7cdb9a1db163f7a580e3b6772c476c360c84f6844290e8be77c2461188e1cde4",
+          "pack_id": "b2-starcoderdata-other-languages-markdown",
+          "rows": 8
+        },
+        {
+          "asset": "asset-02",
+          "canonical_document_rows_sha256": "21305ee0feae1bc904264dfd6635d87d095d8cf1378f3d0a104109f0a3c3e689",
+          "converted_part_sha256s": [
+            "ad6fe4c843cf02cc115e765b82afb8a4ee3caa028e223f82a85fcd7121333745"
+          ],
+          "document_provenance_sha256": "c8d5187dbe170cb8154a86a6142face4ce6d85d40d189f34e09e3f13d65b4a29",
+          "manifest_sha256": "9c02cf38efe927b3d6505988a995595dfd8156b9016875b7ee4aa7cbe72561d2",
+          "pack_id": "b2-starcoderdata-other-languages-markdown",
+          "rows": 8
+        },
+        {
+          "asset": "asset-00",
+          "canonical_document_rows_sha256": "a84d79acec1affa2c6454ebf9617e07db189a07eeebe0b058e8db7bac33f1b8a",
+          "converted_part_sha256s": [
+            "ec2034968a4424f4490ae77ca7b8d710352e477c00c4f5d46ad9eb8136143148"
+          ],
+          "document_provenance_sha256": "1a6a48d314994ec895758e41c623c13b4847baa2a8b469f302d514ef5b0951ab",
+          "manifest_sha256": "ba3eb64ace8eadd1a460a492f75b56d62de148fc75b817ec0e5c9bd3352ff37b",
+          "pack_id": "b2-starcoderdata-other-languages-restructuredtext",
+          "rows": 8
+        },
+        {
+          "asset": "asset-01",
+          "canonical_document_rows_sha256": "c64b6175cae139f0edccb54a8d852b6703f8a0ca7293206734753e6dbf6a7138",
+          "converted_part_sha256s": [
+            "4561f706ba2e8e3e20778f03a7e2fbf9f1c98bbb48fb8e32de9b327ba7f11f9d"
+          ],
+          "document_provenance_sha256": "5f88a0b0ce4a87a0f33a0f0afd5e25273659c7a2f65cac1cf6757f628d003785",
+          "manifest_sha256": "1183ae70ccd8d9b6017a0362ec1ca94a9a69160905fa5996734d44e608d0315f",
+          "pack_id": "b2-starcoderdata-other-languages-restructuredtext",
+          "rows": 8
+        },
+        {
+          "asset": "asset-02",
+          "canonical_document_rows_sha256": "038a0312cbaf7529dfc1248168b64f99103a536c666c2510da3781f7ae2e8b9d",
+          "converted_part_sha256s": [
+            "3ae4d9578d9e837e7be123ef7b2ab954b5cf278efe7bd7a0e52928d0d16990f7"
+          ],
+          "document_provenance_sha256": "c1e33ade89b2963c55efd35721cec81261071fdff3eb339819ee775d96c9a16a",
+          "manifest_sha256": "c009ceac40d5ab140566cadc2700bed0dc0d78977221a8cfeee5581caf76746d",
+          "pack_id": "b2-starcoderdata-other-languages-restructuredtext",
+          "rows": 8
+        },
+        {
+          "asset": "asset-00",
+          "canonical_document_rows_sha256": "3119d23d9d1c3ddd8e48162d62ae210246976962bd44d1434984eb7c17f0c4be",
+          "converted_part_sha256s": [
+            "85ee91f6edb2f5286d4b7de7ce3dec189dc5603d9394ee651b57bd4c309e3531"
+          ],
+          "document_provenance_sha256": "0edc9a732a42aef7dd6951846a9a9535bf6413292087ae451167c3d5404f4dae",
+          "manifest_sha256": "f8c3567999025c8d889bf050716035455f2372b1fb534d4e9d45479ea2fda091",
+          "pack_id": "b2-starcoderdata-other-languages-rmarkdown",
+          "rows": 8
+        },
+        {
+          "asset": "asset-00",
+          "canonical_document_rows_sha256": "06f795f63c9e82cf63d8760cd041e777fd59008b5b154608f94f064e7fc44352",
+          "converted_part_sha256s": [
+            "0e5db4c679e36011e795aeb2ee24a4b55531893d730d461cac454d35defb7eea"
+          ],
+          "document_provenance_sha256": "2a3269a4f1a28131b7cb28023f7b17b375498286b12ece3d8a4305b7aacb14eb",
+          "manifest_sha256": "85c158fbc62b2201890b80055fa930cb3969a54d9957099ad7ac2d385ace23ed",
+          "pack_id": "b2-starcoderdata-other-languages-tex",
+          "rows": 8
+        },
+        {
+          "asset": "asset-01",
+          "canonical_document_rows_sha256": "1d1cf0ed9910873b1d58a828c8faf6f5f21636018b3c6f270b196a39d5509fb0",
+          "converted_part_sha256s": [
+            "6a8b011189d12f2e795a882ec2bfa02b7d23a560f0fc8cf438970c028a339ded"
+          ],
+          "document_provenance_sha256": "e28ac9dc5cfe09d47a202008ab86abd6f83b0bcb0fe48a0c2e309bb07c998ae5",
+          "manifest_sha256": "a172e2474944066cf2f942821b3f175bf4d207a9e3dd7476653cd9e9dab3a8c5",
+          "pack_id": "b2-starcoderdata-other-languages-tex",
+          "rows": 8
+        },
+        {
+          "asset": "asset-02",
+          "canonical_document_rows_sha256": "52cd5f8059a3df7a7d9fa5e78ff8c82ca3e04d4002349f6ada28ba7a085ba4a3",
+          "converted_part_sha256s": [
+            "b78f00719cddb6b8521d79a18a9cbbb6fe5853cee89386746c208fba22448cd7"
+          ],
+          "document_provenance_sha256": "514cdfef2b9f477b511bd441b16ad748b424a5b843e30f04d25f0bf1aa2c36d2",
+          "manifest_sha256": "7543a2c7aea68149bf54d27f1f15aab132895521aab4152c8e88f68d46bc22ba",
+          "pack_id": "b2-starcoderdata-other-languages-tex",
+          "rows": 8
+        }
+      ]
+    },
+    "production_files_sha256": {
+      "pipeline/clean.json": "c0c6389f88c9375f4c63f4689dbca77d0446ab135bc72999aff21a954b2564e7",
+      "shards/pack_table.json": "586828dd4d8b88ae8fcc8affa086ce10f2d8423a1a9e5188889170b265f00e3d",
+      "spec_v1_1/clean.py": "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10"
+    },
+    "production_ready": false,
+    "pyarrow_version": "26.0.1",
+    "python_version": "Python 3.12.12",
+    "read_on": "2026-12-02",
+    "review_status": "Fresh votes requested; no new votes inferred",
+    "test_command": "python -m pytest teams/01-data-a/onboarding/tests -q",
+    "test_log": "../tests.txt",
+    "test_log_sha256": "23d90d5c59ee87d3c2c9dbeaec3bb9e5ad0ce8c5f27f54b24de1c025562234bf",
+    "test_result": "374 passed, zero skipped",
+    "training_admission": "BLOCKED",
+    "tsai_acceptance": "PENDING; task owner reports 1 December scope/volume/adoption questions unanswered"
+  },
   "dispatch_part_checks": {
     "parts": [
       {

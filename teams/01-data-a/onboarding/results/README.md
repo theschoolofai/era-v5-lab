@@ -57,6 +57,39 @@ chain-of-thought text; a review of `DA-C8-002`, which dropped a row for a long a
 sum in the reasoning; author attribution for CC BY / CC BY-SA, which is not recorded
 anywhere; and the CC BY-SA 4.0 ShareAlike terms for its Math StackExchange samples.
 
+### Deadline verification and proposed fallback
+
+At execution revision `218737cf`, the complete onboarding suite passed **374 tests,
+zero skipped**; [tests.txt](tests.txt) records the run. The current isolated candidate
+`e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50` also
+replayed the original 124 markup documents unchanged, with zero second-pass changes
+and zero network reads. All 16 original manifests, Parquet parts and attribution
+sidecars passed hash, schema, count and document-identity verification against the
+committed original evidence. See `deadline_verification` in
+[validation.json](integration-proposal-v1/validation.json).
+
+This original-cache replay does not explain the separate Windows regeneration's
+different Parquet hashes. Canonical document-row hashes are recorded for a later
+comparison without publishing source text. The Windows discrepancy remains open.
+
+The following is a **proposed author fallback if fresh reviews do not arrive**,
+not a reviewer vote, source acceptance or an adopted production change:
+
+| Item | Proposed deadline disposition |
+|---|---|
+| Complete metadata and passing bounded conversion/cleaning evidence, with no known unresolved defect | Eligible for an experimental integration candidate only; retain missing-review status and limitations |
+| Three language-routed notebook-script packs | Incomplete sampling; no completed sample claim |
+| Nemotron-SFT-Math-v4 | Pilot complete; adoption blocked on attribution, the `DA-C8-002` finding, rendering decisions and source terms |
+| Sources with unresolved access, licence, source-stage or model-term decisions | Blocked; do not infer permission from absence of a response |
+| Markup replay | Use the verified original-cache replay as current-candidate evidence; retain the Windows hash discrepancy |
+| Gold/harm | Not performed; no work scheduled for this deadline |
+| TSAI scope, execution-volume and adoption questions raised on 1 December | Unanswered as reported by the task owner; acceptance remains pending |
+
+Fresh reviewer findings supersede this proposed fallback when explicitly reconciled.
+Historical votes and snapshots remain unchanged. Whole-source onboarding remains
+incomplete; production still contains the original 38 packs, with zero accepted B2
+sources. Dedup, F2 and training admission remain separate.
+
 ## Removed and consolidated files
 
 [cleanup_manifest.json](cleanup_manifest.json) records every removed path, its
