@@ -6,7 +6,7 @@ This reviews the 26 changed experimental profiles and the Nemotron messages adap
 - **Candidate cleaner:** SHA-256 `e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50`, as `validation.json` records it (`notebook_issue_web_code_experiments`, `markup_replay_refresh`). It was not rebuilt.
 - **Votes:** [`aneeshads.csv`](aneeshads.csv), one row per pack.
 - **Blind:** the other reviewers' updated findings were not read.
-- **Method:** reading `integration_proposal.py`, `candidate_privacy.py`, `adapters.py`, the pinned `spec_v1_1/clean.py` F1 helpers, the integration README and `validation.json`. No code or tests were run, and nothing was timed.
+- **Method:** reading `integration_proposal.py`, `candidate_privacy.py`, `adapters.py`, `batch_onboarding.py`, `pipeline/clean_job.py`, the pinned `spec_v1_1/clean.py` F1 helpers, the integration README and `validation.json`. No tests were run. The only code run was the group scan rerun, below.
 - **Gold/harm:** not performed.
 
 A proceed vote means only that the proposal can advance to an integration candidate. It is not production or training
@@ -20,7 +20,7 @@ approval.
 | Notebooks: structured-clean-dedup, kaggle notebooks, jupyter-scripts python | 3 | PROCEED_TO_INTEGRATION_CANDIDATE, with exceptions X |
 | Notebook scripts: jupyter-scripts julia, r | 2 | CHANGES_NEEDED |
 | GitHub issues: four packs | 4 | PROCEED_TO_INTEGRATION_CANDIDATE, with exceptions X and a TSAI dedup/volume decision |
-| `b2-nemotron-sft-math-v4` | 1 | BLOCKED (N1–N3, TSAI scope and terms) |
+| `b2-nemotron-sft-math-v4` | 1 | BLOCKED (N1–N4, TSAI scope and terms) |
 
 **X** applies to every proceed vote above:
 - logins in keyword arguments (`host=`, `username=`) stay email-only;
@@ -84,14 +84,26 @@ Exceptions: the Dockerfile exec form `["ssh", "u@h"]` and quoted `system("ssh �
   so time grows with spans × length, and HTML makes every tag a span. It uses one private-use character per span, so a
   document with more than 65,534 spans raises `ValueError`
   ([L226](https://github.com/patilvijay23/era-v5-lab/blob/218737cf/teams/01-data-a/onboarding/candidate_privacy.py#L226)).
-  Time the largest HTML documents, and confirm that a per-document `ValueError` does not stop the part.
+  That one document then stops the clean job. For any cleaner exception,
+  [`clean_job.py`](https://github.com/patilvijay23/era-v5-lab/blob/218737cf/teams/01-data-a/pipeline/clean_job.py#L387)
+  writes `failure.json` and raises `JobError`
+  ([L392–L395](https://github.com/patilvijay23/era-v5-lab/blob/218737cf/teams/01-data-a/pipeline/clean_job.py#L392-L395)),
+  and on resume the same document fails again. Time the largest HTML documents, and give this case a per-document
+  outcome (kept or dropped, and counted) instead of a job failure.
 - **B6. The sample evidence is weak.** 124 rows (about 15 per pack) with zero changes shows no false positives on those
   rows, but it exercises no masking on real rows. The converted manifest and Parquet hashes differ between runs, and the
   cause has not been investigated.
 - **B7. HTML entities (`&#64;`) and attributes (`tel:`) are open** (documented).
 
-OPC web code: no second reader is recorded for the scan's differences. Masking mailing-list `name at domain` addresses
-is the intended change.
+OPC web code: masking mailing-list `name at domain` addresses is the intended change. A rerun of the group scan
+(details below) found more than the three kinds of difference the validation note lists:
+- **3 rows keep an email that the old email-only route masked:**
+  - 2 placeholder-style addresses: a `JaneDoe`-type local part at a university domain, and a `YOURNAME`-type local part
+    at the poster's own domain;
+  - 1 newsgroup address derived from a person's name, at a large company's discussion domain.
+
+  The likely cause is the prose rule's organisation and example exemptions, which the email-only rule does not have.
+- 1 phone, 1 street address, and 1 personal address at a `.gov`-exempt domain are newly masked.
 
 Exceptions:
 - Fenced python/js/ts/cpp/java/go/rust code goes to the pinned parser.
@@ -113,6 +125,13 @@ Exceptions:
   would lose that question silently. Refuse such rows, or count them.
 - **N3. The `DA-C8-002` drop: CHANGES_NEEDED.** The rule is built for web-extracted math, and its 1-in-24 drop is a false
   positive on chain of thought. Scope it out of this pack.
+- **N4. One refused row blocks the whole asset.**
+  [`batch_onboarding.py`](https://github.com/patilvijay23/era-v5-lab/blob/218737cf/teams/01-data-a/onboarding/batch_onboarding.py#L195)
+  renders every row in one list comprehension. The first `AdapterError` (an unknown role, a blank `problem`, or no
+  assistant text) therefore ends that asset's conversion, and
+  [`failure_result`](https://github.com/patilvijay23/era-v5-lab/blob/218737cf/teams/01-data-a/onboarding/batch_onboarding.py#L292)
+  marks it `blocked`. Failing closed is safe, but at full-source scale one odd row would block a whole asset. Count
+  refused rows per asset, or state the policy.
 
 ## Decisions that depend on TSAI's unanswered scope, volume and adoption questions
 
@@ -121,8 +140,19 @@ Exceptions:
 - **Adoption:** the experimental profiles, the blank drop, and the login/URL-password policy. The last is the cleaner
   owner's call.
 
+## Group scan rerun (open sources)
+
+The candidate was rebuilt at `218737cf`, and its SHA-256 matched `e5268c3e…`. The open sources' row groups recorded in
+`validation.json` were then read again.
+- It covered OPC, kaggle issues, kaggle notebooks and issues-kaggle-notebooks: 24,000 rows.
+- Rows, changed, differs, second-pass counts and bytes read all matched the record.
+- All 105 differing rows were read. 91 are `name at domain` masks, 5 are masked URL passwords and 3 are kept logins.
+  The other 6 are described under OPC above.
+- The masked URL passwords include literal placeholders (`password`, `[REDACTED]`, `xxxxxxxx`).
+
 ## Not covered
 
-- The 47,939 scan differences were not read.
-- How the clean job and the converter handle a per-row `ValueError` or `AdapterError` was not checked.
+- **Not read:** the 34 differing rows in the gated sources (starcoderdata github-issues, jupyter-scripts, jupyter-structured,
+  the-stack-github-issues). The reviewer's Hugging Face account has no access to them.
+- These labels are a first pass. A blind second read has not been done.
 - The integration README's login-markup section still names `b669729f` as the refreshed candidate.
