@@ -1,0 +1,2348 @@
+{
+  "run_id": "sample-1pct-p1536",
+  "settings": {
+    "tokens": 67108864,
+    "dataset_version": "sample-1pct",
+    "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+    "split": "all",
+    "validation_fraction": 1.0,
+    "validation_seed": 20261101
+  },
+  "cleaning_pipeline_sha256": "6f5d1515c53c7158f5973f2ceb6b4a5dbc58ee1f26770d67099ddd886a589872",
+  "parts": {
+    "heldout/cadj-commits/part-00000.parquet": {
+      "pack_id": "cadj-commits",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "cadj-commits-validation-000000",
+          "docs": 8,
+          "tokens": 3574,
+          "first_row": 0,
+          "rows_read": 8
+        }
+      ],
+      "docs": 8,
+      "tokens": 3574,
+      "rows_read": 8,
+      "rows_in_part": 8,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 359.9
+    },
+    "heldout/cadj-notebooks/part-00000.parquet": {
+      "pack_id": "cadj-notebooks",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "cadj-notebooks-validation-000000",
+          "docs": 2,
+          "tokens": 3457,
+          "first_row": 0,
+          "rows_read": 2
+        }
+      ],
+      "docs": 2,
+      "tokens": 3457,
+      "rows_read": 2,
+      "rows_in_part": 2,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.6,
+      "peak_rss_mb": 372.1
+    },
+    "heldout/cadj-stackexchange/part-00000.parquet": {
+      "pack_id": "cadj-stackexchange",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "cadj-stackexchange-validation-000000",
+          "docs": 4,
+          "tokens": 4414,
+          "first_row": 0,
+          "rows_read": 4
+        }
+      ],
+      "docs": 4,
+      "tokens": 4414,
+      "rows_read": 4,
+      "rows_in_part": 4,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.6,
+      "peak_rss_mb": 367.8
+    },
+    "heldout/code-cpp/part-00000.parquet": {
+      "pack_id": "code-cpp",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-cpp-validation-000000",
+          "docs": 6,
+          "tokens": 5864,
+          "first_row": 0,
+          "rows_read": 6
+        }
+      ],
+      "docs": 6,
+      "tokens": 5864,
+      "rows_read": 6,
+      "rows_in_part": 6,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.7,
+      "peak_rss_mb": 366.8
+    },
+    "heldout/code-go/part-00000.parquet": {
+      "pack_id": "code-go",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-go-validation-000000",
+          "docs": 8,
+          "tokens": 6052,
+          "first_row": 0,
+          "rows_read": 8
+        }
+      ],
+      "docs": 8,
+      "tokens": 6052,
+      "rows_read": 8,
+      "rows_in_part": 8,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.7,
+      "peak_rss_mb": 368.7
+    },
+    "heldout/code-java/part-00000.parquet": {
+      "pack_id": "code-java",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-java-validation-000000",
+          "docs": 8,
+          "tokens": 8139,
+          "first_row": 0,
+          "rows_read": 8
+        }
+      ],
+      "docs": 8,
+      "tokens": 8139,
+      "rows_read": 8,
+      "rows_in_part": 8,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.6,
+      "peak_rss_mb": 364.7
+    },
+    "heldout/code-js-ts/part-00000.parquet": {
+      "pack_id": "code-js-ts",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-js-ts-validation-000000",
+          "docs": 11,
+          "tokens": 5514,
+          "first_row": 0,
+          "rows_read": 11
+        }
+      ],
+      "docs": 11,
+      "tokens": 5514,
+      "rows_read": 11,
+      "rows_in_part": 11,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 350.0
+    },
+    "heldout/code-python/part-00000.parquet": {
+      "pack_id": "code-python",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-python-validation-000000",
+          "docs": 7,
+          "tokens": 4303,
+          "first_row": 0,
+          "rows_read": 7
+        }
+      ],
+      "docs": 7,
+      "tokens": 4303,
+      "rows_read": 7,
+      "rows_in_part": 7,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.5,
+      "peak_rss_mb": 370.4
+    },
+    "heldout/code-rust/part-00000.parquet": {
+      "pack_id": "code-rust",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-rust-validation-000000",
+          "docs": 6,
+          "tokens": 17433,
+          "first_row": 0,
+          "rows_read": 6
+        }
+      ],
+      "docs": 6,
+      "tokens": 17433,
+      "rows_read": 6,
+      "rows_in_part": 6,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.9,
+      "peak_rss_mb": 369.5
+    },
+    "heldout/en-dclm/part-00000.parquet": {
+      "pack_id": "en-dclm",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "en-dclm-validation-000000",
+          "docs": 6,
+          "tokens": 14264,
+          "first_row": 0,
+          "rows_read": 6
+        }
+      ],
+      "docs": 6,
+      "tokens": 14264,
+      "rows_read": 6,
+      "rows_in_part": 6,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.7,
+      "peak_rss_mb": 386.3
+    },
+    "heldout/en-fineweb-edu/part-00000.parquet": {
+      "pack_id": "en-fineweb-edu",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "en-fineweb-edu-validation-000000",
+          "docs": 7,
+          "tokens": 4385,
+          "first_row": 0,
+          "rows_read": 7
+        }
+      ],
+      "docs": 7,
+      "tokens": 4385,
+      "rows_read": 7,
+      "rows_in_part": 7,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.7,
+      "peak_rss_mb": 377.6
+    },
+    "heldout/en-nemotroncc/part-00000.parquet": {
+      "pack_id": "en-nemotroncc",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "en-nemotroncc-validation-000000",
+          "docs": 10,
+          "tokens": 7691,
+          "first_row": 0,
+          "rows_read": 10
+        }
+      ],
+      "docs": 10,
+      "tokens": 7691,
+      "rows_read": 10,
+      "rows_in_part": 10,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.9,
+      "peak_rss_mb": 372.7
+    },
+    "heldout/en-nemotroncc-synth/part-00000.parquet": {
+      "pack_id": "en-nemotroncc-synth",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "en-nemotroncc-synth-validation-000000",
+          "docs": 20,
+          "tokens": 6164,
+          "first_row": 0,
+          "rows_read": 20
+        }
+      ],
+      "docs": 20,
+      "tokens": 6164,
+      "rows_read": 20,
+      "rows_in_part": 20,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.9,
+      "peak_rss_mb": 373.5
+    },
+    "heldout/ind-bn-fw2/part-00000.parquet": {
+      "pack_id": "ind-bn-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-bn-fw2-validation-000000",
+          "docs": 1,
+          "tokens": 459,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 459,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 373.5
+    },
+    "heldout/ind-bn-sangraha-v/part-00000.parquet": {
+      "pack_id": "ind-bn-sangraha-v",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-bn-sangraha-v-validation-000000",
+          "docs": 1,
+          "tokens": 599,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 599,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.2,
+      "peak_rss_mb": 364.8
+    },
+    "heldout/ind-gu-fw2/part-00000.parquet": {
+      "pack_id": "ind-gu-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-gu-fw2-validation-000000",
+          "docs": 2,
+          "tokens": 452,
+          "first_row": 0,
+          "rows_read": 2
+        }
+      ],
+      "docs": 2,
+      "tokens": 452,
+      "rows_read": 2,
+      "rows_in_part": 2,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.5,
+      "peak_rss_mb": 355.2
+    },
+    "heldout/ind-hi-fw2/part-00000.parquet": {
+      "pack_id": "ind-hi-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-hi-fw2-validation-000000",
+          "docs": 1,
+          "tokens": 432,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 432,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.7,
+      "peak_rss_mb": 378.5
+    },
+    "heldout/ind-hi-hplt/part-00000.parquet": {
+      "pack_id": "ind-hi-hplt",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-hi-hplt-validation-000000",
+          "docs": 1,
+          "tokens": 725,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 725,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 362.4
+    },
+    "heldout/ind-hi-indiccorp/part-00000.parquet": {
+      "pack_id": "ind-hi-indiccorp",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-hi-indiccorp-validation-000000",
+          "docs": 11,
+          "tokens": 710,
+          "first_row": 0,
+          "rows_read": 11
+        }
+      ],
+      "docs": 11,
+      "tokens": 710,
+      "rows_read": 11,
+      "rows_in_part": 11,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.1,
+      "peak_rss_mb": 346.9
+    },
+    "heldout/ind-hi-sangraha-s/part-00000.parquet": {
+      "pack_id": "ind-hi-sangraha-s",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-hi-sangraha-s-validation-000000",
+          "docs": 1,
+          "tokens": 109,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 109,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 374.1
+    },
+    "heldout/ind-hi-sangraha-v/part-00000.parquet": {
+      "pack_id": "ind-hi-sangraha-v",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-hi-sangraha-v-validation-000000",
+          "docs": 1,
+          "tokens": 1244,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 1244,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.0,
+      "peak_rss_mb": 370.2
+    },
+    "heldout/ind-kn-fw2/part-00000.parquet": {
+      "pack_id": "ind-kn-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-kn-fw2-validation-000000",
+          "docs": 1,
+          "tokens": 289,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 289,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.5,
+      "peak_rss_mb": 359.3
+    },
+    "heldout/ind-kn-sangraha-s/part-00000.parquet": {
+      "pack_id": "ind-kn-sangraha-s",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-kn-sangraha-s-validation-000000",
+          "docs": 1,
+          "tokens": 135,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 135,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 360.5
+    },
+    "heldout/ind-kn-sangraha-v/part-00000.parquet": {
+      "pack_id": "ind-kn-sangraha-v",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-kn-sangraha-v-validation-000000",
+          "docs": 1,
+          "tokens": 262,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 262,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 361.6
+    },
+    "heldout/ind-ml-fw2/part-00000.parquet": {
+      "pack_id": "ind-ml-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-ml-fw2-validation-000000",
+          "docs": 2,
+          "tokens": 608,
+          "first_row": 0,
+          "rows_read": 2
+        }
+      ],
+      "docs": 2,
+      "tokens": 608,
+      "rows_read": 2,
+      "rows_in_part": 2,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.6,
+      "peak_rss_mb": 380.2
+    },
+    "heldout/ind-mr-fw2/part-00000.parquet": {
+      "pack_id": "ind-mr-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-mr-fw2-validation-000000",
+          "docs": 1,
+          "tokens": 284,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 284,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.6,
+      "peak_rss_mb": 364.5
+    },
+    "heldout/ind-mr-sangraha-v/part-00000.parquet": {
+      "pack_id": "ind-mr-sangraha-v",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-mr-sangraha-v-validation-000000",
+          "docs": 1,
+          "tokens": 391,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 391,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.1,
+      "peak_rss_mb": 372.6
+    },
+    "heldout/ind-or-fw2/part-00000.parquet": {
+      "pack_id": "ind-or-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-or-fw2-validation-000000",
+          "docs": 3,
+          "tokens": 1710,
+          "first_row": 0,
+          "rows_read": 3
+        }
+      ],
+      "docs": 3,
+      "tokens": 1710,
+      "rows_read": 3,
+      "rows_in_part": 3,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.6,
+      "peak_rss_mb": 354.2
+    },
+    "heldout/ind-sa-fw2/part-00000.parquet": {
+      "pack_id": "ind-sa-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-sa-fw2-validation-000000",
+          "docs": 1,
+          "tokens": 949,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 949,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 384.1
+    },
+    "heldout/ind-ta-fw2/part-00000.parquet": {
+      "pack_id": "ind-ta-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-ta-fw2-validation-000000",
+          "docs": 1,
+          "tokens": 497,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 497,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 368.0
+    },
+    "heldout/ind-ta-sangraha-s/part-00000.parquet": {
+      "pack_id": "ind-ta-sangraha-s",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-ta-sangraha-s-validation-000000",
+          "docs": 1,
+          "tokens": 176,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 176,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.9,
+      "peak_rss_mb": 374.4
+    },
+    "heldout/ind-ta-sangraha-v/part-00000.parquet": {
+      "pack_id": "ind-ta-sangraha-v",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-ta-sangraha-v-validation-000000",
+          "docs": 1,
+          "tokens": 331,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 331,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.5,
+      "peak_rss_mb": 362.5
+    },
+    "heldout/ind-te-fw2/part-00000.parquet": {
+      "pack_id": "ind-te-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-te-fw2-validation-000000",
+          "docs": 1,
+          "tokens": 2178,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 2178,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.6,
+      "peak_rss_mb": 359.4
+    },
+    "heldout/ind-te-sangraha-s/part-00000.parquet": {
+      "pack_id": "ind-te-sangraha-s",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-te-sangraha-s-validation-000000",
+          "docs": 1,
+          "tokens": 137,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 137,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.1,
+      "peak_rss_mb": 375.9
+    },
+    "heldout/ind-te-sangraha-v/part-00000.parquet": {
+      "pack_id": "ind-te-sangraha-v",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-te-sangraha-v-validation-000000",
+          "docs": 1,
+          "tokens": 276,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 276,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 361.0
+    },
+    "heldout/math-finemath/part-00000.parquet": {
+      "pack_id": "math-finemath",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "math-finemath-validation-000000",
+          "docs": 2,
+          "tokens": 1576,
+          "first_row": 0,
+          "rows_read": 2
+        }
+      ],
+      "docs": 2,
+      "tokens": 1576,
+      "rows_read": 2,
+      "rows_in_part": 2,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.0,
+      "peak_rss_mb": 372.0
+    },
+    "heldout/math-megamath/part-00000.parquet": {
+      "pack_id": "math-megamath",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "math-megamath-validation-000000",
+          "docs": 2,
+          "tokens": 6457,
+          "first_row": 0,
+          "rows_read": 2
+        }
+      ],
+      "docs": 2,
+      "tokens": 6457,
+      "rows_read": 2,
+      "rows_in_part": 2,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.5,
+      "peak_rss_mb": 352.3
+    },
+    "heldout/sci-finepdfs/part-00000.parquet": {
+      "pack_id": "sci-finepdfs",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "sci-finepdfs-validation-000000",
+          "docs": 1,
+          "tokens": 7367,
+          "first_row": 0,
+          "rows_read": 1
+        }
+      ],
+      "docs": 1,
+      "tokens": 7367,
+      "rows_read": 1,
+      "rows_in_part": 1,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 364.2
+    },
+    "train/cadj-commits/part-00000.parquet": {
+      "pack_id": "cadj-commits",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "cadj-commits-train-000000",
+          "docs": 745,
+          "tokens": 326942,
+          "first_row": 0,
+          "rows_read": 748
+        }
+      ],
+      "docs": 745,
+      "tokens": 326942,
+      "rows_read": 748,
+      "rows_in_part": 748,
+      "truncated": false,
+      "left_out": {
+        "secret": 3,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.4,
+      "peak_rss_mb": 408.2
+    },
+    "train/cadj-notebooks/part-00000.parquet": {
+      "pack_id": "cadj-notebooks",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "cadj-notebooks-train-000000",
+          "docs": 155,
+          "tokens": 337579,
+          "first_row": 0,
+          "rows_read": 155
+        }
+      ],
+      "docs": 155,
+      "tokens": 337579,
+      "rows_read": 155,
+      "rows_in_part": 155,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.4,
+      "peak_rss_mb": 423.1
+    },
+    "train/cadj-stackexchange/part-00000.parquet": {
+      "pack_id": "cadj-stackexchange",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "cadj-stackexchange-train-000000",
+          "docs": 412,
+          "tokens": 357861,
+          "first_row": 0,
+          "rows_read": 414
+        }
+      ],
+      "docs": 412,
+      "tokens": 357861,
+      "rows_read": 414,
+      "rows_in_part": 414,
+      "truncated": false,
+      "left_out": {
+        "secret": 2,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.5,
+      "peak_rss_mb": 415.0
+    },
+    "train/code-cpp/part-00000.parquet": {
+      "pack_id": "code-cpp",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-cpp-train-000000",
+          "docs": 403,
+          "tokens": 731794,
+          "first_row": 0,
+          "rows_read": 403
+        }
+      ],
+      "docs": 403,
+      "tokens": 731794,
+      "rows_read": 403,
+      "rows_in_part": 403,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 4.5,
+      "peak_rss_mb": 446.8
+    },
+    "train/code-cpp/part-00001.parquet": {
+      "pack_id": "code-cpp",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-cpp-train-000001",
+          "docs": 141,
+          "tokens": 220835,
+          "first_row": 0,
+          "rows_read": 141
+        }
+      ],
+      "docs": 141,
+      "tokens": 220835,
+      "rows_read": 141,
+      "rows_in_part": 141,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.1,
+      "peak_rss_mb": 398.8
+    },
+    "train/code-go/part-00000.parquet": {
+      "pack_id": "code-go",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-go-train-000000",
+          "docs": 555,
+          "tokens": 546062,
+          "first_row": 0,
+          "rows_read": 557
+        }
+      ],
+      "docs": 555,
+      "tokens": 546062,
+      "rows_read": 557,
+      "rows_in_part": 557,
+      "truncated": false,
+      "left_out": {
+        "secret": 2,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.9,
+      "peak_rss_mb": 437.1
+    },
+    "train/code-go/part-00001.parquet": {
+      "pack_id": "code-go",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-go-train-000001",
+          "docs": 206,
+          "tokens": 191239,
+          "first_row": 0,
+          "rows_read": 206
+        }
+      ],
+      "docs": 206,
+      "tokens": 191239,
+      "rows_read": 206,
+      "rows_in_part": 206,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.1,
+      "peak_rss_mb": 396.7
+    },
+    "train/code-java/part-00000.parquet": {
+      "pack_id": "code-java",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-java-train-000000",
+          "docs": 617,
+          "tokens": 625234,
+          "first_row": 0,
+          "rows_read": 617
+        }
+      ],
+      "docs": 617,
+      "tokens": 625234,
+      "rows_read": 617,
+      "rows_in_part": 617,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 4.4,
+      "peak_rss_mb": 414.4
+    },
+    "train/code-java/part-00001.parquet": {
+      "pack_id": "code-java",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-java-train-000001",
+          "docs": 223,
+          "tokens": 181740,
+          "first_row": 0,
+          "rows_read": 223
+        }
+      ],
+      "docs": 223,
+      "tokens": 181740,
+      "rows_read": 223,
+      "rows_in_part": 223,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.1,
+      "peak_rss_mb": 400.0
+    },
+    "train/code-js-ts/part-00000.parquet": {
+      "pack_id": "code-js-ts",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-js-ts-train-000000",
+          "docs": 859,
+          "tokens": 652812,
+          "first_row": 0,
+          "rows_read": 859
+        }
+      ],
+      "docs": 859,
+      "tokens": 652812,
+      "rows_read": 859,
+      "rows_in_part": 859,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 4.5,
+      "peak_rss_mb": 421.4
+    },
+    "train/code-js-ts/part-00001.parquet": {
+      "pack_id": "code-js-ts",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-js-ts-train-000001",
+          "docs": 309,
+          "tokens": 253054,
+          "first_row": 0,
+          "rows_read": 309
+        }
+      ],
+      "docs": 309,
+      "tokens": 253054,
+      "rows_read": 309,
+      "rows_in_part": 309,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.2,
+      "peak_rss_mb": 414.7
+    },
+    "train/code-python/part-00000.parquet": {
+      "pack_id": "code-python",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-python-train-000000",
+          "docs": 534,
+          "tokens": 579283,
+          "first_row": 0,
+          "rows_read": 534
+        }
+      ],
+      "docs": 534,
+      "tokens": 579283,
+      "rows_read": 534,
+      "rows_in_part": 534,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 4.3,
+      "peak_rss_mb": 433.0
+    },
+    "train/code-python/part-00001.parquet": {
+      "pack_id": "code-python",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-python-train-000001",
+          "docs": 192,
+          "tokens": 247904,
+          "first_row": 0,
+          "rows_read": 192
+        }
+      ],
+      "docs": 192,
+      "tokens": 247904,
+      "rows_read": 192,
+      "rows_in_part": 192,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.2,
+      "peak_rss_mb": 399.6
+    },
+    "train/code-rust/part-00000.parquet": {
+      "pack_id": "code-rust",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-rust-train-000000",
+          "docs": 429,
+          "tokens": 603162,
+          "first_row": 0,
+          "rows_read": 429
+        }
+      ],
+      "docs": 429,
+      "tokens": 603162,
+      "rows_read": 429,
+      "rows_in_part": 429,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 4.0,
+      "peak_rss_mb": 438.9
+    },
+    "train/code-rust/part-00001.parquet": {
+      "pack_id": "code-rust",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "code-rust-train-000001",
+          "docs": 152,
+          "tokens": 221090,
+          "first_row": 0,
+          "rows_read": 152
+        }
+      ],
+      "docs": 152,
+      "tokens": 221090,
+      "rows_read": 152,
+      "rows_in_part": 152,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.1,
+      "peak_rss_mb": 407.5
+    },
+    "train/en-dclm/part-00000.parquet": {
+      "pack_id": "en-dclm",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "en-dclm-train-000000",
+          "docs": 451,
+          "tokens": 546407,
+          "first_row": 0,
+          "rows_read": 452
+        }
+      ],
+      "docs": 451,
+      "tokens": 546407,
+      "rows_read": 452,
+      "rows_in_part": 452,
+      "truncated": false,
+      "left_out": {
+        "secret": 1,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 4.3,
+      "peak_rss_mb": 454.4
+    },
+    "train/en-dclm/part-00001.parquet": {
+      "pack_id": "en-dclm",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "en-dclm-train-000001",
+          "docs": 149,
+          "tokens": 189912,
+          "first_row": 0,
+          "rows_read": 149
+        }
+      ],
+      "docs": 149,
+      "tokens": 189912,
+      "rows_read": 149,
+      "rows_in_part": 149,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.3,
+      "peak_rss_mb": 399.6
+    },
+    "train/en-fineweb-edu/part-00000.parquet": {
+      "pack_id": "en-fineweb-edu",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "en-fineweb-edu-train-000000",
+          "docs": 534,
+          "tokens": 545426,
+          "first_row": 0,
+          "rows_read": 535
+        }
+      ],
+      "docs": 534,
+      "tokens": 545426,
+      "rows_read": 535,
+      "rows_in_part": 535,
+      "truncated": false,
+      "left_out": {
+        "secret": 1,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 4.3,
+      "peak_rss_mb": 448.3
+    },
+    "train/en-fineweb-edu/part-00001.parquet": {
+      "pack_id": "en-fineweb-edu",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "en-fineweb-edu-train-000001",
+          "docs": 177,
+          "tokens": 180805,
+          "first_row": 0,
+          "rows_read": 177
+        }
+      ],
+      "docs": 177,
+      "tokens": 180805,
+      "rows_read": 177,
+      "rows_in_part": 177,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.3,
+      "peak_rss_mb": 411.6
+    },
+    "train/en-nemotroncc/part-00000.parquet": {
+      "pack_id": "en-nemotroncc",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "en-nemotroncc-train-000000",
+          "docs": 649,
+          "tokens": 455760,
+          "first_row": 0,
+          "rows_read": 658
+        }
+      ],
+      "docs": 649,
+      "tokens": 455760,
+      "rows_read": 658,
+      "rows_in_part": 658,
+      "truncated": false,
+      "left_out": {
+        "secret": 9,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 4.1,
+      "peak_rss_mb": 432.5
+    },
+    "train/en-nemotroncc/part-00001.parquet": {
+      "pack_id": "en-nemotroncc",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "en-nemotroncc-train-000001",
+          "docs": 221,
+          "tokens": 204749,
+          "first_row": 0,
+          "rows_read": 223
+        }
+      ],
+      "docs": 221,
+      "tokens": 204749,
+      "rows_read": 223,
+      "rows_in_part": 223,
+      "truncated": false,
+      "left_out": {
+        "secret": 2,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.3,
+      "peak_rss_mb": 420.5
+    },
+    "train/en-nemotroncc-synth/part-00000.parquet": {
+      "pack_id": "en-nemotroncc-synth",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "en-nemotroncc-synth-train-000000",
+          "docs": 1464,
+          "tokens": 484167,
+          "first_row": 0,
+          "rows_read": 1474
+        }
+      ],
+      "docs": 1464,
+      "tokens": 484167,
+      "rows_read": 1474,
+      "rows_in_part": 1474,
+      "truncated": false,
+      "left_out": {
+        "secret": 10,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 4.2,
+      "peak_rss_mb": 418.8
+    },
+    "train/en-nemotroncc-synth/part-00001.parquet": {
+      "pack_id": "en-nemotroncc-synth",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "en-nemotroncc-synth-train-000001",
+          "docs": 493,
+          "tokens": 185341,
+          "first_row": 0,
+          "rows_read": 494
+        }
+      ],
+      "docs": 493,
+      "tokens": 185341,
+      "rows_read": 494,
+      "rows_in_part": 494,
+      "truncated": false,
+      "left_out": {
+        "secret": 1,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.3,
+      "peak_rss_mb": 396.7
+    },
+    "train/ind-bn-fw2/part-00000.parquet": {
+      "pack_id": "ind-bn-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-bn-fw2-train-000000",
+          "docs": 107,
+          "tokens": 55452,
+          "first_row": 0,
+          "rows_read": 107
+        }
+      ],
+      "docs": 107,
+      "tokens": 55452,
+      "rows_read": 107,
+      "rows_in_part": 107,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 400.5
+    },
+    "train/ind-bn-sangraha-v/part-00000.parquet": {
+      "pack_id": "ind-bn-sangraha-v",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-bn-sangraha-v-train-000000",
+          "docs": 99,
+          "tokens": 73912,
+          "first_row": 0,
+          "rows_read": 99
+        }
+      ],
+      "docs": 99,
+      "tokens": 73912,
+      "rows_read": 99,
+      "rows_in_part": 99,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 406.0
+    },
+    "train/ind-gu-fw2/part-00000.parquet": {
+      "pack_id": "ind-gu-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-gu-fw2-train-000000",
+          "docs": 229,
+          "tokens": 173897,
+          "first_row": 0,
+          "rows_read": 229
+        }
+      ],
+      "docs": 229,
+      "tokens": 173897,
+      "rows_read": 229,
+      "rows_in_part": 229,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.2,
+      "peak_rss_mb": 433.8
+    },
+    "train/ind-hi-fw2/part-00000.parquet": {
+      "pack_id": "ind-hi-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-hi-fw2-train-000000",
+          "docs": 138,
+          "tokens": 81179,
+          "first_row": 0,
+          "rows_read": 138
+        }
+      ],
+      "docs": 138,
+      "tokens": 81179,
+      "rows_read": 138,
+      "rows_in_part": 138,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.9,
+      "peak_rss_mb": 391.3
+    },
+    "train/ind-hi-hplt/part-00000.parquet": {
+      "pack_id": "ind-hi-hplt",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-hi-hplt-train-000000",
+          "docs": 85,
+          "tokens": 78388,
+          "first_row": 0,
+          "rows_read": 85
+        }
+      ],
+      "docs": 85,
+      "tokens": 78388,
+      "rows_read": 85,
+      "rows_in_part": 85,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 392.1
+    },
+    "train/ind-hi-indiccorp/part-00000.parquet": {
+      "pack_id": "ind-hi-indiccorp",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-hi-indiccorp-train-000000",
+          "docs": 1100,
+          "tokens": 99027,
+          "first_row": 0,
+          "rows_read": 1100
+        }
+      ],
+      "docs": 1100,
+      "tokens": 99027,
+      "rows_read": 1100,
+      "rows_in_part": 1100,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.1,
+      "peak_rss_mb": 399.8
+    },
+    "train/ind-hi-sangraha-s/part-00000.parquet": {
+      "pack_id": "ind-hi-sangraha-s",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-hi-sangraha-s-train-000000",
+          "docs": 74,
+          "tokens": 43212,
+          "first_row": 0,
+          "rows_read": 74
+        }
+      ],
+      "docs": 74,
+      "tokens": 43212,
+      "rows_read": 74,
+      "rows_in_part": 74,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.7,
+      "peak_rss_mb": 389.6
+    },
+    "train/ind-hi-sangraha-v/part-00000.parquet": {
+      "pack_id": "ind-hi-sangraha-v",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-hi-sangraha-v-train-000000",
+          "docs": 145,
+          "tokens": 76002,
+          "first_row": 0,
+          "rows_read": 145
+        }
+      ],
+      "docs": 145,
+      "tokens": 76002,
+      "rows_read": 145,
+      "rows_in_part": 145,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 394.6
+    },
+    "train/ind-kn-fw2/part-00000.parquet": {
+      "pack_id": "ind-kn-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-kn-fw2-train-000000",
+          "docs": 77,
+          "tokens": 45167,
+          "first_row": 0,
+          "rows_read": 77
+        }
+      ],
+      "docs": 77,
+      "tokens": 45167,
+      "rows_read": 77,
+      "rows_in_part": 77,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.7,
+      "peak_rss_mb": 391.9
+    },
+    "train/ind-kn-sangraha-s/part-00000.parquet": {
+      "pack_id": "ind-kn-sangraha-s",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-kn-sangraha-s-train-000000",
+          "docs": 52,
+          "tokens": 42195,
+          "first_row": 0,
+          "rows_read": 52
+        }
+      ],
+      "docs": 52,
+      "tokens": 42195,
+      "rows_read": 52,
+      "rows_in_part": 52,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.7,
+      "peak_rss_mb": 393.8
+    },
+    "train/ind-kn-sangraha-v/part-00000.parquet": {
+      "pack_id": "ind-kn-sangraha-v",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-kn-sangraha-v-train-000000",
+          "docs": 86,
+          "tokens": 55873,
+          "first_row": 0,
+          "rows_read": 86
+        }
+      ],
+      "docs": 86,
+      "tokens": 55873,
+      "rows_read": 86,
+      "rows_in_part": 86,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.7,
+      "peak_rss_mb": 386.4
+    },
+    "train/ind-ml-fw2/part-00000.parquet": {
+      "pack_id": "ind-ml-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-ml-fw2-train-000000",
+          "docs": 189,
+          "tokens": 153456,
+          "first_row": 0,
+          "rows_read": 189
+        }
+      ],
+      "docs": 189,
+      "tokens": 153456,
+      "rows_read": 189,
+      "rows_in_part": 189,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.2,
+      "peak_rss_mb": 508.9
+    },
+    "train/ind-mr-fw2/part-00000.parquet": {
+      "pack_id": "ind-mr-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-mr-fw2-train-000000",
+          "docs": 114,
+          "tokens": 75997,
+          "first_row": 0,
+          "rows_read": 114
+        }
+      ],
+      "docs": 114,
+      "tokens": 75997,
+      "rows_read": 114,
+      "rows_in_part": 114,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 408.6
+    },
+    "train/ind-mr-sangraha-v/part-00000.parquet": {
+      "pack_id": "ind-mr-sangraha-v",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-mr-sangraha-v-train-000000",
+          "docs": 122,
+          "tokens": 64011,
+          "first_row": 0,
+          "rows_read": 122
+        }
+      ],
+      "docs": 122,
+      "tokens": 64011,
+      "rows_read": 122,
+      "rows_in_part": 122,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 393.1
+    },
+    "train/ind-or-fw2/part-00000.parquet": {
+      "pack_id": "ind-or-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-or-fw2-train-000000",
+          "docs": 337,
+          "tokens": 156842,
+          "first_row": 0,
+          "rows_read": 337
+        }
+      ],
+      "docs": 337,
+      "tokens": 156842,
+      "rows_read": 337,
+      "rows_in_part": 337,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.2,
+      "peak_rss_mb": 428.5
+    },
+    "train/ind-sa-fw2/part-00000.parquet": {
+      "pack_id": "ind-sa-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-sa-fw2-train-000000",
+          "docs": 59,
+          "tokens": 245292,
+          "first_row": 0,
+          "rows_read": 59
+        }
+      ],
+      "docs": 59,
+      "tokens": 245292,
+      "rows_read": 59,
+      "rows_in_part": 59,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.2,
+      "peak_rss_mb": 524.8
+    },
+    "train/ind-ta-fw2/part-00000.parquet": {
+      "pack_id": "ind-ta-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-ta-fw2-train-000000",
+          "docs": 68,
+          "tokens": 54459,
+          "first_row": 0,
+          "rows_read": 68
+        }
+      ],
+      "docs": 68,
+      "tokens": 54459,
+      "rows_read": 68,
+      "rows_in_part": 68,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 396.8
+    },
+    "train/ind-ta-sangraha-s/part-00000.parquet": {
+      "pack_id": "ind-ta-sangraha-s",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-ta-sangraha-s-train-000000",
+          "docs": 43,
+          "tokens": 44864,
+          "first_row": 0,
+          "rows_read": 43
+        }
+      ],
+      "docs": 43,
+      "tokens": 44864,
+      "rows_read": 43,
+      "rows_in_part": 43,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.6,
+      "peak_rss_mb": 409.7
+    },
+    "train/ind-ta-sangraha-v/part-00000.parquet": {
+      "pack_id": "ind-ta-sangraha-v",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-ta-sangraha-v-train-000000",
+          "docs": 68,
+          "tokens": 40866,
+          "first_row": 0,
+          "rows_read": 68
+        }
+      ],
+      "docs": 68,
+      "tokens": 40866,
+      "rows_read": 68,
+      "rows_in_part": 68,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.7,
+      "peak_rss_mb": 408.5
+    },
+    "train/ind-te-fw2/part-00000.parquet": {
+      "pack_id": "ind-te-fw2",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-te-fw2-train-000000",
+          "docs": 55,
+          "tokens": 46186,
+          "first_row": 0,
+          "rows_read": 55
+        }
+      ],
+      "docs": 55,
+      "tokens": 46186,
+      "rows_read": 55,
+      "rows_in_part": 55,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.7,
+      "peak_rss_mb": 397.4
+    },
+    "train/ind-te-sangraha-s/part-00000.parquet": {
+      "pack_id": "ind-te-sangraha-s",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-te-sangraha-s-train-000000",
+          "docs": 44,
+          "tokens": 123057,
+          "first_row": 0,
+          "rows_read": 44
+        }
+      ],
+      "docs": 44,
+      "tokens": 123057,
+      "rows_read": 44,
+      "rows_in_part": 44,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.1,
+      "peak_rss_mb": 474.0
+    },
+    "train/ind-te-sangraha-v/part-00000.parquet": {
+      "pack_id": "ind-te-sangraha-v",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "ind-te-sangraha-v-train-000000",
+          "docs": 86,
+          "tokens": 86554,
+          "first_row": 0,
+          "rows_read": 86
+        }
+      ],
+      "docs": 86,
+      "tokens": 86554,
+      "rows_read": 86,
+      "rows_in_part": 86,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 2.8,
+      "peak_rss_mb": 451.8
+    },
+    "train/math-finemath/part-00000.parquet": {
+      "pack_id": "math-finemath",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "math-finemath-train-000000",
+          "docs": 268,
+          "tokens": 312285,
+          "first_row": 0,
+          "rows_read": 270
+        }
+      ],
+      "docs": 268,
+      "tokens": 312285,
+      "rows_read": 270,
+      "rows_in_part": 270,
+      "truncated": false,
+      "left_out": {
+        "secret": 2,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.4,
+      "peak_rss_mb": 430.2
+    },
+    "train/math-megamath/part-00000.parquet": {
+      "pack_id": "math-megamath",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "math-megamath-train-000000",
+          "docs": 141,
+          "tokens": 155707,
+          "first_row": 0,
+          "rows_read": 143
+        }
+      ],
+      "docs": 141,
+      "tokens": 155707,
+      "rows_read": 143,
+      "rows_in_part": 143,
+      "truncated": false,
+      "left_out": {
+        "secret": 2,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.0,
+      "peak_rss_mb": 393.6
+    },
+    "train/sci-finepdfs/part-00000.parquet": {
+      "pack_id": "sci-finepdfs",
+      "status": "written",
+      "shards": [
+        {
+          "shard_id": "sci-finepdfs-train-000000",
+          "docs": 57,
+          "tokens": 293579,
+          "first_row": 0,
+          "rows_read": 57
+        }
+      ],
+      "docs": 57,
+      "tokens": 293579,
+      "rows_read": 57,
+      "rows_in_part": 57,
+      "truncated": false,
+      "left_out": {
+        "secret": 0,
+        "empty": 0,
+        "special": 0,
+        "roundtrip": 0,
+        "oversize": 0
+      },
+      "seconds": 3.5,
+      "peak_rss_mb": 449.1
+    }
+  },
+  "counts": {
+    "written": 86,
+    "empty": 0,
+    "all_left_out": 0,
+    "failed": 0,
+    "skipped": 0,
+    "not_sharded": 0,
+    "truncated": 0,
+    "shards": 86
+  },
+  "verified": null,
+  "problems": []
+}
