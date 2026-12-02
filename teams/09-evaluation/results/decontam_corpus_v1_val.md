@@ -5,7 +5,7 @@ Team 9 (Evaluation). The shard check (`check_shards.py`, #755) on the corpus-v1 
 **Result: 0 flagged documents and 0 canary hits in all 33 validation shards (40,958 documents, 37,438,072 tokens), on
 fingerprint set v2.**
 
-- **Owner:** `Nisarg189`. Assigned by the Team 9 lead in G9 (30 Nov). Second check: `Sagar063` (section below).
+- **Owner:** `Nisarg189`. Assigned by the Team 9 lead in G9 (26 Nov). Second check: `Sagar063` (section below).
 - **Shards:** the 33 corpus-v1 validation shards in TSAI's corpus-v1 link table (G1, 30 Nov: 103 shards, 70 train and
   33 validation). The train shards are not in this check.
 - **Chain:** [`fetch_shards.py`](../decontam/fetch_shards.py) (download, each file checked against its manifest) →
@@ -107,6 +107,8 @@ Same shards, same code, `--fingerprints teams/09-evaluation/fingerprints/v3`: 33
 | `code-cpp_00223191` | `math:test:1490` (2 / 100, 2.0%), `math:test:1308` (2 / 105, 1.9%) |
 | `code-cpp_00223669` | `math:test:1940` (2 / 156, 1.3%) |
 | `math-megamath_00071072` | `math:test:1490` (2 / 100, 2.0%), `math:test:1308` (2 / 105, 1.9%) |
+
+**Decision: keep all 5. They are false positives (Team 9 lead, 1 Dec).**
 
 MATH is new in v3. In each of the 5 documents, the matched span is a plain C nested loop
 (`for (int i = 0; i < N; i++) { for (int j = 0; j < N; j++)`). In each of the 5 MATH items, the only `for (int i` and
