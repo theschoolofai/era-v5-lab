@@ -175,7 +175,11 @@ The `notebook_issue_web_code_experiments` node in [validation.json](validation.j
 records these counts. It also records 26 experiment packs and 52 selected parts
 through the real job, with zero semantic failures and unchanged existing controls.
 355 onboarding tests pass. Julia/R notebooks are rare: 60 and 46 rows in the scan,
-none in the seeded rows. The earlier 124-row markup replay predates this candidate.
+none in the seeded rows. The 124-row markup replay was rerun against this candidate
+on 2 Dec (`markup_replay_refresh` in [validation.json](validation.json)): all 124 rows
+kept unchanged, zero second-pass changes. The same documents were drawn (all 16
+attribution sidecar hashes match), but the converted manifest and Parquet part hashes
+differ from the original run for a cause not yet investigated.
 
 Open items:
 

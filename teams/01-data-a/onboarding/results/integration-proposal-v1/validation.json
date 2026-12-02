@@ -5413,6 +5413,104 @@
     },
     "whole_inventory_dispatch_gate": "FAIL"
   },
+  "markup_replay_refresh": {
+    "actions": {
+      "keep": 124
+    },
+    "approval_status": "PENDING",
+    "candidate_sha256": "e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50",
+    "candidate_sha256_note": "Regenerated from the current repository; equals notebook_issue_web_code_experiments.candidate_sha256.",
+    "changed_rows": 0,
+    "diagnostic_second_pass_changes": 0,
+    "discovery_sha256": "73194f169ff49fceca15fac688a1e39adca33856ddfe0289f78768bdefa6f056",
+    "discovery_sha256_note": "Differs from login_markup_experiments.sampling_plan.discovery_sha256 (6374cee9...); the pinned revision and the resulting plan are identical.",
+    "gold_harm_status": "NOT_ESTABLISHED",
+    "input_rows": 124,
+    "method": "Sampling plan regenerated from a fresh pinned-revision discovery file, then stratified_sampling.py (seed 974, 12 MiB per asset, 32 MiB per pack, existing sole-file/sole-group modes) re-acquired the 124 rows and privacy_experiments.evaluate_samples replayed them. Authenticated read access to gated bigcode/starcoderdata was used; no terms were accepted by a tool.",
+    "note": "Bounded seeded strata; a replay of unchanged keeps is not proof of privacy coverage or preservation safety.",
+    "packs": {
+      "b2-starcoderdata-other-languages-html": {
+        "actions": {
+          "keep": 24
+        },
+        "changed_rows": 0,
+        "diagnostic_second_pass_changes": 0,
+        "input_rows": 24,
+        "remote_bytes_read": 19753816
+      },
+      "b2-starcoderdata-other-languages-literate-agda": {
+        "actions": {
+          "keep": 4
+        },
+        "changed_rows": 0,
+        "diagnostic_second_pass_changes": 0,
+        "input_rows": 4,
+        "remote_bytes_read": 2323419
+      },
+      "b2-starcoderdata-other-languages-literate-coffeescript": {
+        "actions": {
+          "keep": 8
+        },
+        "changed_rows": 0,
+        "diagnostic_second_pass_changes": 0,
+        "input_rows": 8,
+        "remote_bytes_read": 2138065
+      },
+      "b2-starcoderdata-other-languages-literate-haskell": {
+        "actions": {
+          "keep": 8
+        },
+        "changed_rows": 0,
+        "diagnostic_second_pass_changes": 0,
+        "input_rows": 8,
+        "remote_bytes_read": 8020772
+      },
+      "b2-starcoderdata-other-languages-markdown": {
+        "actions": {
+          "keep": 24
+        },
+        "changed_rows": 0,
+        "diagnostic_second_pass_changes": 0,
+        "input_rows": 24,
+        "remote_bytes_read": 13028355
+      },
+      "b2-starcoderdata-other-languages-restructuredtext": {
+        "actions": {
+          "keep": 24
+        },
+        "changed_rows": 0,
+        "diagnostic_second_pass_changes": 0,
+        "input_rows": 24,
+        "remote_bytes_read": 13853624
+      },
+      "b2-starcoderdata-other-languages-rmarkdown": {
+        "actions": {
+          "keep": 8
+        },
+        "changed_rows": 0,
+        "diagnostic_second_pass_changes": 0,
+        "input_rows": 8,
+        "remote_bytes_read": 9243414
+      },
+      "b2-starcoderdata-other-languages-tex": {
+        "actions": {
+          "keep": 24
+        },
+        "changed_rows": 0,
+        "diagnostic_second_pass_changes": 0,
+        "input_rows": 24,
+        "remote_bytes_read": 26831520
+      }
+    },
+    "read_on": "2026-12-02",
+    "remote_bytes_read": 95192985,
+    "remote_bytes_read_note": "Original acquisition read 95245944 bytes; per-asset byte counts differ slightly (for example html 19753816 against 19764174) while the same files and row groups are sampled.",
+    "same_documents_check": "All 16 attribution sidecar SHA-256 values equal the committed ones, so the same document IDs, repositories and paths were drawn.",
+    "sampling_plan_identical_to_committed": true,
+    "supersedes": "login_markup_experiments.source_sampling replay (candidate b669729f...); that node stays as the original record.",
+    "training_admission": "BLOCKED",
+    "unexplained_difference": "The 16 converted manifest hashes and the converted Parquet part hashes differ from the committed ones. The cause is not investigated; row text was not compared with the original caches, which are not on this machine."
+  },
   "notebook_issue_web_code_experiments": {
     "approval_status": "PENDING",
     "cached_pilots": "not used; real rows were read in memory instead (below)",
