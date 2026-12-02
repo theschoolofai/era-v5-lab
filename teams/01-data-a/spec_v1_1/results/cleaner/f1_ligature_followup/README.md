@@ -1,6 +1,6 @@
 # F1 ligature-email follow-up to #948
 
-Vijay Patil (`patilvijay23`), Data A. Candidate change; not adopted for corpus-v1.
+`patilvijay23` and `sourav-dhar`, Data A. Candidate change; not adopted for corpus-v1.
 
 ## Change
 
@@ -9,7 +9,7 @@ The accepted cleaner misses an e-mail address in math-megamath document
 pattern relied on DA-A5-002 folding it first. #948 deferred that fold to comply
 with the NFC-only rule and accepted this miss as a separate follow-up.
 
-The shared F1 now recognises Latin ligatures U+FB00–U+FB06 in the local part
+The shared F1 now recognises Latin ligatures U+FB00 to U+FB06 in the local part
 and domain. Only matched mailbox keys are expanded for the existing role/domain
 exemptions. The matcher replaces original spans, preserving source characters
 outside those spans. No whole-text normalization, fullwidth expansion, phone
@@ -18,7 +18,8 @@ requires a tree-sitter comment or string.
 
 - Baseline cleaner SHA-256:
   `b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10`.
-- Candidate cleaner SHA-256:
+- Candidate cleaner SHA-256 (with the top-level-domain fix of 2 Dec):
+  `82f31e3c15f0bd96b708b1555fbaa9a3b8447c000582cf109c116128436aadd8`; the first version of this candidate was
   `cfa71ff3962f506eb484ca230a49c2d0904fb1ebaa3ecd025b60522209b770a4`.
 - The frozen sheet and production/job pins are unchanged. Adoption requires a
   separate reviewed decision; do not restart the active job for this draft.
@@ -56,11 +57,13 @@ findings; these alone do not establish which were present in the baseline.
 
 ## Validation results
 
+`validation.json` is the run of the first version of the candidate (`cfa71ff3...`); `full_sample.json` and `timing.json`
+are the runs of 2 Dec on the candidate above.
+
 - Rebuild: byte-identical to the candidate file and its SHA-256 above.
-- Cleaner suite: **2,003 passed, 26 subtests passed**, 21.87 seconds
-  ([log](cleaner_tests.txt)). This includes 42 new regression cases.
-- Cleaner-job and production-job tests: **149 passed**, 42.57 seconds
-  ([log](downstream_tests.txt)). The synthetic shard check uses the pinned G6
+- Cleaner suite: **2,066 passed, 26 subtests passed** ([log](cleaner_tests.txt)). This includes 105 new
+  regression cases (42 of the first version, 58 for the top-level domain, 5 for the fold table).
+- Cleaner-job and production-job tests: **149 passed** ([log](downstream_tests.txt)). The synthetic shard check uses the pinned G6
   baseline tokenizer in test mode; this is not a production p1536 run.
 - All **19,000 documents in the 38 original samples**: identical old/new full
   cleaner outcomes. All **4,768 gold documents in 33 testable packs** retain
@@ -73,7 +76,7 @@ findings; these alone do not establish which were present in the baseline.
   The deterministic selection plus explicit regression check tested **13,062
   documents**. Only `24eb58a1f92356ad` changes: keep → fix, one additional
   `<EMAIL>` tag. None of the selected kept outputs changes on a second pass.
-- **Snapshot limitation:** six local files differ from `sample_manifest.json`:
+- **Snapshot limitation (first version; replaced by point 3 below, which runs on the canonical parts):** six local files differ from `sample_manifest.json`:
   train and heldout parts for cadj-commits, cadj-notebooks and cadj-stackexchange.
   All 86 part paths are present. Thus this is a local-snapshot comparison,
   not an authenticated rerun over every original tokenizer-sample document.

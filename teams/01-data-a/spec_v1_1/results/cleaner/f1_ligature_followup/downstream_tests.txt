@@ -1,16 +1,5 @@
+$ python3 -m pytest teams/01-data-a/pipeline/tests/test_clean_job.py teams/01-data-a/jobs/2026-11-19-first-training/tests -q -p no:cacheprovider --disable-warnings   (candidate 82f31e3c..., 2 Dec 2026, macOS arm64, Python 3.13.18)
 ........................................................................ [ 48%]
 ........................................................................ [ 96%]
 .....                                                                    [100%]
-=============================== warnings summary ===============================
-teams/01-data-a/pipeline/tests/test_clean_job.py::test_a_failure_with_workers_stops_the_job_and_a_resume_with_another_number_finishes_it
-teams/01-data-a/pipeline/tests/test_clean_job.py::test_a_failure_with_workers_stops_the_job_and_a_resume_with_another_number_finishes_it
-teams/01-data-a/pipeline/tests/test_clean_job.py::test_a_cleaner_error_in_workers_leaves_the_record_of_the_failure_the_job_reports
-teams/01-data-a/pipeline/tests/test_clean_job.py::test_a_cleaner_error_in_workers_leaves_the_record_of_the_failure_the_job_reports
-teams/01-data-a/pipeline/tests/test_clean_job.py::test_a_cleaner_error_in_workers_leaves_the_record_of_the_failure_the_job_reports
-teams/01-data-a/pipeline/tests/test_clean_job.py::test_a_worker_that_dies_is_named_and_the_job_can_be_resumed
-teams/01-data-a/pipeline/tests/test_clean_job.py::test_a_worker_that_dies_is_named_and_the_job_can_be_resumed
-  /home/vijay/.local/share/uv/python/cpython-3.12.12-linux-x86_64-gnu/lib/python3.12/multiprocessing/popen_fork.py:66: DeprecationWarning: This process (pid=8) is multi-threaded, use of fork() may lead to deadlocks in the child.
-    self.pid = os.fork()
-
--- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-149 passed, 7 warnings in 42.57s
+149 passed, 7 warnings in 14.23s
