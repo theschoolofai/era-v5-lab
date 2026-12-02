@@ -187,7 +187,7 @@
     "adamw_parameters": 4992,
     "head_sgd": false
   },
-  "gpu": "Tesla T4",
+  "gpu": "GPU",
   "status": "SMOKE_NOT_A_QUALITY_RESULT",
   "heldout_provenance": null,
   "g8_external_writer": false,

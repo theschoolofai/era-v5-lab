@@ -2,7 +2,7 @@
 
 | bpb 10M | bpb 20M | bpb 30M | steps | tokens/s | peak GB | GPU | text sha256 |
 |---|---|---|---|---|---|---|---|
-| 1.4804 | 1.3941 | 1.2959 | 3663 / 3663 | 3,676 | 3.87 | Tesla T4 | de461e3f1166 |
+| 1.4804 | 1.3941 | 1.2959 | 3663 / 3663 | 3,676 | 3.87 | GPU | de461e3f1166 |
 
 ### New units from bytes: top-1 after N examples (share of units ranked first)
 

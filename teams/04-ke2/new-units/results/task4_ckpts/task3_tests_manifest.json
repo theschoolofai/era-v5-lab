@@ -2,7 +2,7 @@
  "pr_sha": "38199b6e98e32fed6b5e52c4ab107ea87f8ec4f9",
  "p1536_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
  "config": "#1200 arch49m base-1234 manifest.json config",
- "gpu": "Tesla T4",
+ "gpu": "GPU",
  "times_s": {
   "setup": 297.5,
   "tokenizer": 1.8,

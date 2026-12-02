@@ -3,7 +3,7 @@
  "test_sha": "38199b6e98e32fed6b5e52c4ab107ea87f8ec4f9",
  "text_sha256": "557d6a1f988c038fa7bd572dec1048402b8b7c369e1f8dec1321cd5287813c81",
  "runtime_sha256": "d4c5ee4ca55bbd0b20c08820ed0eb67fecee3e91ca23d39184d8efa8fafd719c",
- "env": "3.13.16 2.11.0+cu130 2 ['Tesla T4', 'Tesla T4']",
+ "env": "3.13.16 2.11.0+cu130 2 ['GPU', 'GPU']",
  "times_s": {
   "setup": 52.0,
   "text": 38.5,

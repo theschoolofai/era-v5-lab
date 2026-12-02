@@ -66,7 +66,7 @@ public stand-in text, heldout_v1 bits per byte at 10M, 20M and 30M.
 | drop00 (0%) | design task 4 (#1200) | `557d6a1f…` | 1.2304; 1.2505 | T1, T2 |
 | drop10 (10%) | design task 4 (#1200) | `557d6a1f…` | 1.2316; 1.2528 | T1, T2 |
 | drop20 (20%) | design task 4 (#1200) | `557d6a1f…` | 1.2925; 1.2737 | T1, T2 |
-| **dense twin** (`u49m_screen_dense.yaml`, seeds 1234 and 1235) | **us** (one Kaggle 2 x T4 session) | `557d6a1f…` | **1.2985; 1.2937** | T2 (dense side), bpb |
+| **dense twin** (`u49m_screen_dense.yaml`, seeds 1234 and 1235) | **us** (one Kaggle session, two GPUs) | `557d6a1f…` | **1.2985; 1.2937** | T2 (dense side), bpb |
 | A0d, first dense twin (seed 1234; superseded) | us | `de461e3f…` (250 MB build, as the #1098 screen) | 1.2959 | not compared (other text) |
 
 The 8 task 4 checkpoints come from the private Kaggle dataset of #1200 (sha256 of each file in its `SHA256SUMS`,
@@ -81,7 +81,7 @@ hashes base-1234 recorded; Kaggle's torch 2.11.0+cu130; the text rebuilt with #1
 the runtime file from #1200's own function, sha256 `d4c5ee4c…` as base-1234's; `--tokenizer-release frozen-p1536`,
 `--smoke --smoke-steps 3663`), with only the config changed. Its resolved config differs from base-1234's only in
 `model.head_mode` (checked on both seeds); text, held-out set, bpb policy and document count are equal. The two seeds
-trained at once, one per T4 (7,460 s and 8,090 s).
+trained at once, one per GPU (7,460 s and 8,090 s).
 
 The first dense twin, A0d, trained on the 250 MB build of the text that the #1098 screen used (`de461e3f…`), not the
 200 MB build of the KAS checkpoints, because #1098's `public_text.py` documents and defaults to `--total-mb 200` while
@@ -95,7 +95,7 @@ are not compared with the KAS arms.
 | T1 | New unit from context: add each unit as one new token (row and score from its bytes, unigram and correction 0, no gradient step), show "I am using<unit>." N = 0, 1, 2, 5, 10 times, then predict it after "I am using" | `units_lab5_v1.json` (857 units, section 4) | top-1, top-10, top-100, median rank (tie-aware), beats its first piece at N = 10 | **done** on 8 checkpoints (section 5) |
 | T2 | Spelling after a short fine-tune (1M tokens of "\n<word> = w o r d.", Team 5's optimizer, learning rates x 0.1, the arm's own vocabulary dropout), KAS vs dense | 500 unseen single-unit English words of p1536 (seed 0 split of 23,777); 200 seen | exact, letters, before and after | **done** on 8 KAS checkpoints + A0d (section 5) |
 | T3 | The 32-byte limit: share of words that can never be one unit | Team 2's top-3,000 words per language | share over 32 bytes | done (section 6) |
-| T4 | The 64-byte limit's cost | — | parameters, tokens/s, memory | dropped for Lab 5: Team 3's units are capped at 32 bytes |
+| Test 4 | The 64-byte limit's cost | none | parameters, tokens/s, memory | dropped for Lab 5: Team 3's units are capped at 32 bytes |
 
 Scripts in this folder:
 
@@ -120,9 +120,9 @@ python -m pytest test_kas_new_units.py -q
 
 Both runs are Kaggle notebooks in `results/notebooks/` (our scripts embedded with their sha256):
 `ke2_task3_dense200_kaggle.ipynb` (the dense twin: #1200's base command with the dense config, both seeds, every
-input checked by sha256 before training, then T2 as for the KAS checkpoints: 2 h 36 min on 2 x T4),
+input checked by sha256 before training, then T2 as for the KAS checkpoints: 2 h 36 min on two GPUs),
 `ke2_task3_dense_twin_kaggle.ipynb` (A0d, superseded) and `ke2_task3_tests_kaggle.ipynb` (T1 and T2 on the task 4 dataset, two checkpoints
-at a time on 2 x T4: 48 min for all 8; T1 about 14 s and T2 about 10 min per checkpoint).
+at a time on two GPUs: 48 min for all 8; T1 about 14 s and T2 about 10 min per checkpoint).
 
 ## 4. Units (`units_lab5_v1.json`)
 
@@ -254,6 +254,6 @@ never be one unit, so they always cost more than one position. Tamil is hit hard
 ## 10. Compute
 
 Inputs are frozen (units file sha256, the p1536 table and tokenizer sha256, the resolved configs, each checkpoint's
-sha256). The base and dropout arms come from design task 4; we added the dense twin (2 h 36 min on 2 x T4 for both seeds,
-including T2) and, before the text difference was found, A0d (one T4, 2 h 41 min). The tests used 48 min on 2 x T4 for 8 checkpoints. Every test records its wall time
+sha256). The base and dropout arms come from design task 4; we added the dense twin (2 h 36 min on two GPUs for both seeds,
+including T2) and, before the text difference was found, A0d (one GPU, 2 h 41 min). The tests used 48 min on two GPUs for 8 checkpoints. Every test records its wall time
 and peak GPU memory, and the scripts were checked on random weights before any checkpoint existed.

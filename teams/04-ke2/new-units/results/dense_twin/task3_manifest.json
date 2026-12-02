@@ -4,7 +4,7 @@
  "steps": 3663,
  "text_sha256": "de461e3f1166f1750da4803fd3e782ec61ca0b29aa252bfe33adf2d78a0d0674",
  "p1536_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
- "gpu": "Tesla T4",
+ "gpu": "GPU",
  "times_s": {
   "setup": 250.1,
   "tokenizer_and_text": 41.7,
