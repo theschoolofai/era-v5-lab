@@ -1,6 +1,6 @@
-"""Modal app for the D6 proxy runs: train_proxy.py + eval_proxy.py for a list of (arm, seed) on an H100.
+"""Modal app for the D6 proxy runs: train_proxy.py + eval_proxy.py for a list of (arm, seed) on one cloud GPU.
 
-Run on Modal: the probe of 29 Nov (H100: 146k tokens/s compute only, the cuDNN masked-attention self-test passed) and full 100M-token
+Run on Modal: the probe of 29 Nov (one cloud GPU: 146k tokens/s compute only, the cuDNN masked-attention self-test passed) and full 100M-token
 runs (about $0.98 each). Nothing executes until someone runs `modal run` / `modal deploy` on it.
 
 Money safety (this app starts paid GPUs):
@@ -13,7 +13,7 @@ Money safety (this app starts paid GPUs):
   says which); a folder with a manifest but no eval outputs that matches is run again as before. Then it estimates the cost of the REMAINING jobs before it launches anything. It refuses above `--max-usd` (default 10), when
   the WORST case (every remaining job running to its `--timeout-min`) is above `--max-worst-usd` (default 25), or when no probe
   throughput is known (latest probe on the Volume, or `--tok-s`):
-      cost = n_jobs x (tokens / tok_s / 3600 + 0.05 h overhead) x H100 $/h (4.30 = $3.95 GPU + CPU and memory, `--h100-usd-h`)
+      cost = n_jobs x (tokens / tok_s / 3600 + 0.05 h overhead) x GPU $/h (4.30 = $3.95 GPU + CPU and memory, `--h100-usd-h`)
   The throughput is the WALL-CLOCK tokens/s of the probe (batch fetch and logging included); an old probe_result.json
   that only has the compute-only figure is accepted with a warning. It prints a recommended `--timeout-min`
   (2 x estimated minutes per job + 5): the default 75 min timeout makes the worst case of 16 jobs $86, so set it.
@@ -69,7 +69,7 @@ LOCAL = Path("/tmp/d6")  # container-local disk
 PROBE_TIMEOUT_S = 20 * 60
 DEFAULT_RUN_TIMEOUT_MIN = 75
 DEFAULT_MAX_CONTAINERS = 4
-H100_USD_PER_HOUR = 4.30  # H100 $3.95/h plus 4 CPUs and memory, rounded up
+H100_USD_PER_HOUR = 4.30  # GPU $3.95/h plus 4 CPUs and memory, rounded up
 STARTUP_TIMEOUT_S = 15 * 60  # Modal otherwise lets a container spend up to `timeout` starting
 OVERHEAD_HOURS = 0.05  # image start, staging the shards, evaluation: added to every job in the estimate
 DEFAULT_MAX_USD = 10.0
@@ -498,7 +498,7 @@ def _reuse_differences(arm, seed, tokens, doc_weights, doc_sha, files, eval_h2, 
 
 @app.local_entrypoint()
 def probe(arm: str = "B0", steps: int = PROBE_STEPS):
-    """One probe job (<= 20 min, one H100): self-test, `steps` steps, H1 eval. Prints the result."""
+    """One probe job (<= 20 min, one cloud GPU): self-test, `steps` steps, H1 eval. Prints the result."""
     print(json.dumps(probe_job.remote(arm, steps), indent=1))
 
 
@@ -507,7 +507,7 @@ def main(arms: str = DEFAULT_ARMS, seeds: str = DEFAULT_SEEDS, tokens: int = DEF
          max_usd: float = DEFAULT_MAX_USD, h100_usd_h: float = H100_USD_PER_HOUR, timeout_min: int = DEFAULT_RUN_TIMEOUT_MIN,
          max_containers: int = DEFAULT_MAX_CONTAINERS, no_h2: bool = False, eval_every: int = 0, dry_run: bool = False,
          max_worst_usd: float = DEFAULT_MAX_WORST_USD, doc_weights: str = ""):
-    """One H100 job per (arm, seed) not yet finished on the Volume, after the cost guard. Launch with `modal run --detach modal_app.py::main`.
+    """One cloud GPU job per (arm, seed) not yet finished on the Volume, after the cost guard. Launch with `modal run --detach modal_app.py::main`.
     `--doc-weights <name>`: every job trains with /vol/doc_weights/<name> (per-document weights); the runs are filed as <arm>+<name stem>-<sha8 of the file>."""
     check_doc_weights_name(doc_weights)
     arm_list, seed_list = [a for a in arms.split(",") if a], [int(s) for s in seeds.split(",") if s]
