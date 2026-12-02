@@ -1,0 +1,157 @@
+$ ./work/.venv-convert/bin/python <repo>/teams/12-quantization/scripts/quantize_eval.py --checkpoint ./inputs/dryrun2-1234/model.safetensors --tokenizer ./inputs/tokenizer.json --eval teams/12-quantization/prompts/eval_own_20.json --formats bf16,Q8_0,Q6_K,Q5_K_M,Q4_K_M --work ./work --runs-csv ./out/dryrun2-g12/runs.csv --scores-out ./out/dryrun2-g12/scores.json --llama-bin ./work/llama.cpp-b11669/build/bin --spec ./inputs/dryrun2-1234/manifest.json --verify 16 --drop-router-bias --drop-head-bias
+[11:43:46] llama.cpp b11669 (620d222) | Apple M3 Max 64GB, macOS 26.7.3, Metal
+[11:43:46] $ ./work/.venv-convert/bin/python <repo>/teams/12-quantization/scripts/export_hf.py --checkpoint ./inputs/dryrun2-1234/model.safetensors --out ./work/hf/dryrun2-1234-10e2f017 --tokenizer ./inputs/tokenizer.json --bos <|begin_of_text|> --eos <|endoftext|> --verify 16 --spec ./inputs/dryrun2-1234/manifest.json --drop-router-bias --drop-head-bias --target granite_moe_shared
+WARNING: routing differs from the checkpoint: blocks.7.moe.router_bias has max |router_bias| 0.331 (bias_gamma 0.001), which GraniteMoeShared cannot represent. Read A1 and A3 with that in mind.
+WARNING: the export has no unigram output bias: logits differ from the checkpoint by head.unigram (see verify.head_bias_effect)
+A1: max logit difference 6.34 (limit 0.001), same top-1 on 869/1024 positions: FAIL
+A1 with router_bias zeroed: max logit difference 5.72e-05 (limit 0.001), same top-1 on 1024/1024 positions: PASS
+exported 299,966,976 parameters (bf16) to ./work/hf/dryrun2-1234-10e2f017
+[11:44:08] $ convert_hf_to_gguf.py (pre-tokenizer granite-embed-multi-97m) ./work/hf/dryrun2-1234-10e2f017 --outtype bf16 --outfile ./work/dryrun2-1234-10e2f017-bf16.gguf
+A3: same top-1 on 16/16 prompts, max log-probability difference 0.1079 (limit 0.05): FAIL
+[11:44:27] WARNING: A3 failed: same top-1 on 16/16 prompts, max log-probability difference 0.1079. Read check_gguf_logits.py before trusting the scores.
+[11:44:27] context 2048 (the model's trained length), not --ctx 4096
+[11:44:27] eval: own-eval-20 (G12: 10 multiple-choice + 10 arithmetic items written for the flow test, not a benchmark), 20 items
+[11:44:30] bf16: sha256 ca5c0ef353ea6ba7ffdca9f0a2b26266d708833f7a5de2606c95d6d28811ce86 -> manifest_2026-12-02.json
+[11:44:30] $ ./work/llama.cpp-b11669/build/bin/llama-server -m ./work/dryrun2-1234-10e2f017-bf16.gguf --port 49497 -ngl 99 -c 2048 --temp 0 --seed 0 --no-webui -np 1
+[11:44:39] bf16: score 0.0 {"mcq": 0.0, "numeric": 0.0} | 0.61 GB, 16.0 bpw | quant 0.0s, eval 7.8s, 603.0 tok/s
+[11:44:39] $ ./work/llama.cpp-b11669/build/bin/llama-quantize ./work/dryrun2-1234-10e2f017-bf16.gguf ./work/dryrun2-1234-10e2f017-Q8_0.gguf Q8_0
+[11:44:44] Q8_0: sha256 da5c232c1f0c9c3dc72856a26cca90e461dd7e2e18ff3fa37b79e9e947fc0609 -> manifest_2026-12-02.json
+[11:44:44] $ ./work/llama.cpp-b11669/build/bin/llama-server -m ./work/dryrun2-1234-10e2f017-Q8_0.gguf --port 49548 -ngl 99 -c 2048 --temp 0 --seed 0 --no-webui -np 1
+[11:44:53] Q8_0: score 0.0 {"mcq": 0.0, "numeric": 0.0} | 0.32 GB, 8.58 bpw | quant 2.5s, eval 7.9s, 657.9 tok/s
+[11:44:53] $ ./work/llama.cpp-b11669/build/bin/llama-quantize --output-tensor-type q8_0 ./work/dryrun2-1234-10e2f017-bf16.gguf ./work/dryrun2-1234-10e2f017-Q6_K.gguf Q6_K
+[11:44:59] Q6_K: sha256 3710b2106a3051ebac2b9c5f45931483fe7d1c1ac99d19a27662ccfa097b6195 -> manifest_2026-12-02.json
+[11:44:59] $ ./work/llama.cpp-b11669/build/bin/llama-server -m ./work/dryrun2-1234-10e2f017-Q6_K.gguf --port 49601 -ngl 99 -c 2048 --temp 0 --seed 0 --no-webui -np 1
+[11:45:08] Q6_K: score 0.0 {"mcq": 0.0, "numeric": 0.0} | 0.27 GB, 7.09 bpw | quant 2.1s, eval 8.2s, 617.6 tok/s
+[11:45:08] $ ./work/llama.cpp-b11669/build/bin/llama-quantize --output-tensor-type q8_0 ./work/dryrun2-1234-10e2f017-bf16.gguf ./work/dryrun2-1234-10e2f017-Q5_K_M.gguf Q5_K_M
+[11:45:15] Q5_K_M: sha256 03b5dd1fe274bc7635254c49953adf287b1b653a3eb1cacbbe7b8059a1373d9a -> manifest_2026-12-02.json
+[11:45:15] $ ./work/llama.cpp-b11669/build/bin/llama-server -m ./work/dryrun2-1234-10e2f017-Q5_K_M.gguf --port 49673 -ngl 99 -c 2048 --temp 0 --seed 0 --no-webui -np 1
+[11:45:23] Q5_K_M: score 0.0 {"mcq": 0.0, "numeric": 0.0} | 0.24 GB, 6.37 bpw | quant 3.9s, eval 6.8s, 705.5 tok/s
+[11:45:23] $ ./work/llama.cpp-b11669/build/bin/llama-quantize --output-tensor-type q8_0 ./work/dryrun2-1234-10e2f017-bf16.gguf ./work/dryrun2-1234-10e2f017-Q4_K_M.gguf Q4_K_M
+[11:45:29] Q4_K_M: sha256 338f0eea662fb26b7f3fdcda43c00d398e40eea4495e713fc692c24ff30b9fe3 -> manifest_2026-12-02.json
+[11:45:29] $ ./work/llama.cpp-b11669/build/bin/llama-server -m ./work/dryrun2-1234-10e2f017-Q4_K_M.gguf --port 49738 -ngl 99 -c 2048 --temp 0 --seed 0 --no-webui -np 1
+[11:45:38] Q4_K_M: score 0.0 {"mcq": 0.0, "numeric": 0.0} | 0.22 GB, 5.69 bpw | quant 2.4s, eval 8.6s, 597.0 tok/s
+[11:45:38] scores: ./out/dryrun2-g12/scores.json
+$ ./work/.venv-convert/bin/python <repo>/teams/12-quantization/scripts/flow_fixed_prompts.py --gguf-dir ./work --formats Q8_0,Q6_K,Q5_K_M,Q4_K_M --scores ./out/dryrun2-g12/scores.json --out ./out/dryrun2-g12/prompts --delete-ggufs --manifest teams/10-post-training/eval/effort_manifest.json --source-dir code_contests=./inputs/code_contests --source-dir hendrycks_math=./inputs/hendrycks_math
+{
+ "prompts_sha256": "da3f6851467d5ac57ff9577fa3d341ee98c0bf82293d32da9b5f3fecc90f4919",
+ "manifest": {
+  "manifest_sha256": "d6190b2d7b013222e767cdb7c50f66231769385ce1dfb729eaa9530b9ebf9226",
+  "suite": "g10-effort-dev-v1",
+  "from_g10": 55,
+  "filled_from_prompts": {
+   "tool_agentic": 20,
+   "indic": 15,
+   "general": 10
+  }
+ },
+ "max_tokens": 128,
+ "n_ctx": 2048,
+ "decoding": "greedy (temperature 0, top_k 1), seed 0",
+ "formats": {
+  "bf16": {
+   "gguf_sha256": "ca5c0ef353ea6ba7ffdca9f0a2b26266d708833f7a5de2606c95d6d28811ce86",
+   "size_bytes": 606017376,
+   "finish": {
+    "stop": 0,
+    "length": 100
+   },
+   "mean_tokens_per_s": 620.99,
+   "wall_s": 20.7
+  },
+  "Q8_0": {
+   "gguf_sha256": "da5c232c1f0c9c3dc72856a26cca90e461dd7e2e18ff3fa37b79e9e947fc0609",
+   "size_bytes": 324867936,
+   "finish": {
+    "stop": 0,
+    "length": 100
+   },
+   "mean_tokens_per_s": 682.29,
+   "wall_s": 18.9,
+   "agreement_with_bf16": {
+    "g10_55": {
+     "identical_outputs": 37,
+     "of": 55,
+     "mean_shared_prefix_fraction": 0.7308
+    },
+    "g12_fill_45": {
+     "identical_outputs": 21,
+     "of": 45,
+     "mean_shared_prefix_fraction": 0.5998
+    }
+   }
+  },
+  "Q6_K": {
+   "gguf_sha256": "3710b2106a3051ebac2b9c5f45931483fe7d1c1ac99d19a27662ccfa097b6195",
+   "size_bytes": 268490592,
+   "finish": {
+    "stop": 0,
+    "length": 100
+   },
+   "mean_tokens_per_s": 682.88,
+   "wall_s": 18.8,
+   "agreement_with_bf16": {
+    "g10_55": {
+     "identical_outputs": 26,
+     "of": 55,
+     "mean_shared_prefix_fraction": 0.5513
+    },
+    "g12_fill_45": {
+     "identical_outputs": 13,
+     "of": 45,
+     "mean_shared_prefix_fraction": 0.4194
+    }
+   }
+  },
+  "Q5_K_M": {
+   "gguf_sha256": "03b5dd1fe274bc7635254c49953adf287b1b653a3eb1cacbbe7b8059a1373d9a",
+   "size_bytes": 241160032,
+   "finish": {
+    "stop": 0,
+    "length": 100
+   },
+   "mean_tokens_per_s": 676.12,
+   "wall_s": 19.0,
+   "agreement_with_bf16": {
+    "g10_55": {
+     "identical_outputs": 20,
+     "of": 55,
+     "mean_shared_prefix_fraction": 0.4445
+    },
+    "g12_fill_45": {
+     "identical_outputs": 7,
+     "of": 45,
+     "mean_shared_prefix_fraction": 0.2571
+    }
+   }
+  },
+  "Q4_K_M": {
+   "gguf_sha256": "338f0eea662fb26b7f3fdcda43c00d398e40eea4495e713fc692c24ff30b9fe3",
+   "size_bytes": 215437152,
+   "finish": {
+    "stop": 0,
+    "length": 100
+   },
+   "mean_tokens_per_s": 680.47,
+   "wall_s": 18.9,
+   "agreement_with_bf16": {
+    "g10_55": {
+     "identical_outputs": 17,
+     "of": 55,
+     "mean_shared_prefix_fraction": 0.37
+    },
+    "g12_fill_45": {
+     "identical_outputs": 4,
+     "of": 45,
+     "mean_shared_prefix_fraction": 0.1837
+    }
+   }
+  }
+ },
+ "gguf_dir": "given (quantize_eval.py --work); converted and quantized there",
+ "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+ "total_s": 101.3,
+ "machine": "arm64 Darwin"
+}
+real 219.57
+user 340.49
+sys 34.07

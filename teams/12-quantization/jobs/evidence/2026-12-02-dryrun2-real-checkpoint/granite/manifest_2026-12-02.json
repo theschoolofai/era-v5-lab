@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-02",
+  "files": {
+    "dryrun2-1234-10e2f017-Q4_K_M.gguf": {
+      "format": "Q4_K_M",
+      "model": "dryrun2-1234",
+      "revision": "10e2f017defc7a41228604f87f86b10a616ad709c31651d7e24a8e9aef9e5cd9",
+      "sha256": "338f0eea662fb26b7f3fdcda43c00d398e40eea4495e713fc692c24ff30b9fe3",
+      "size_bytes": 215437152
+    },
+    "dryrun2-1234-10e2f017-Q5_K_M.gguf": {
+      "format": "Q5_K_M",
+      "model": "dryrun2-1234",
+      "revision": "10e2f017defc7a41228604f87f86b10a616ad709c31651d7e24a8e9aef9e5cd9",
+      "sha256": "03b5dd1fe274bc7635254c49953adf287b1b653a3eb1cacbbe7b8059a1373d9a",
+      "size_bytes": 241160032
+    },
+    "dryrun2-1234-10e2f017-Q6_K.gguf": {
+      "format": "Q6_K",
+      "model": "dryrun2-1234",
+      "revision": "10e2f017defc7a41228604f87f86b10a616ad709c31651d7e24a8e9aef9e5cd9",
+      "sha256": "3710b2106a3051ebac2b9c5f45931483fe7d1c1ac99d19a27662ccfa097b6195",
+      "size_bytes": 268490592
+    },
+    "dryrun2-1234-10e2f017-Q8_0.gguf": {
+      "format": "Q8_0",
+      "model": "dryrun2-1234",
+      "revision": "10e2f017defc7a41228604f87f86b10a616ad709c31651d7e24a8e9aef9e5cd9",
+      "sha256": "da5c232c1f0c9c3dc72856a26cca90e461dd7e2e18ff3fa37b79e9e947fc0609",
+      "size_bytes": 324867936
+    },
+    "dryrun2-1234-10e2f017-bf16.gguf": {
+      "format": "bf16",
+      "model": "dryrun2-1234",
+      "revision": "10e2f017defc7a41228604f87f86b10a616ad709c31651d7e24a8e9aef9e5cd9",
+      "sha256": "ca5c0ef353ea6ba7ffdca9f0a2b26266d708833f7a5de2606c95d6d28811ce86",
+      "size_bytes": 606017376
+    }
+  }
+}
