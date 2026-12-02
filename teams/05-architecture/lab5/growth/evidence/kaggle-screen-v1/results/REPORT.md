@@ -72,8 +72,8 @@ Negative BPB delta favors the arm. Matched means parent/order/exposure only; arc
 - Perturbed versus copy-only expert expansion is mixed: -0.092185 and +0.007047
   BPB. Perturbation alone is not a demonstrated fix for clone-family starvation.
 - Expert expansion improves BPB versus same-parent continuation on both seeds
-  (-0.017206 and -0.006899), but useful throughput drops roughly 14–15% and peak
-  allocated memory rises from 9.60 to 11.51–11.52 GiB. It also exceeds 100M parameters.
+  (-0.017206 and -0.006899), but useful throughput drops roughly 14-15% and peak
+  allocated memory rises from 9.60 to 11.51-11.52 GiB. It also exceeds 100M parameters.
 - Expanded runs reach 8 times the even share and 14 zero-token experts in a sampled
   layer on both seeds. This violates the brief's 5-times-share criterion. It is
   a negative routing result, not a successful balanced growth recipe. Loads are

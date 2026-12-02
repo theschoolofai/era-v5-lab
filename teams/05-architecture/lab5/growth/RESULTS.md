@@ -143,7 +143,7 @@ The result is mixed. The final branches retain the predeclared terminal parent; 
 
 Every final policy reaches 8x even-share load somewhere in recorded layer/batch observations. The family constraint prevents sibling co-selection in all 80 recorded protected layer/batch observations, but concentration returns after the window. Zero-load experts are batch observations, not proof of permanent death. Engineering PASS is not router acceptance.
 
-Step throughput is approximately 1,876–1,936 targets/s for upcycling, 1,693–1,755 for depth, and 1,512–1,578 for expert growth. Peak allocation is approximately 7.66 / 8.48 / 9.79 GiB. Final-stage per-continuation wall rates are approximately 1,060–1,115 targets/s; these are not whole-pipeline rates including all preparation/calibration. Arithmetic mean optimizer fractions span about 7.84%–10.64% across runs. Direct GPU idle time is unmeasured.
+Step throughput is approximately 1,876-1,936 targets/s for upcycling, 1,693-1,755 for depth, and 1,512-1,578 for expert growth. Peak allocation is approximately 7.66 / 8.48 / 9.79 GiB. Final-stage per-continuation wall rates are approximately 1,060-1,115 targets/s; these are not whole-pipeline rates including all preparation/calibration. Arithmetic mean optimizer fractions span about 7.84%-10.64% across runs. Direct GPU idle time is unmeasured.
 
 ![Run 2 sampled load concentration](figures/run2/routing.png)
 

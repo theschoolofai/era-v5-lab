@@ -4,7 +4,7 @@
 
 Status: 1 December 2026. Owner: @udisinghania. Scope: Design Task 3 and the agreed LR reset/re-warm slice of #893.
 
-**Proposed growth solution, to be tested to TSAI's protocol.** Concrete components were evaluated in two-seed short screens. Run 2 has 2.75M requested targets per continuation, below the prescribed 100M–500M tokens for each growth step. All final policies fail the observed routing-concentration check. Target placement and fit are estimates, not executed distributed training.
+**Proposed growth solution, to be tested to TSAI's protocol.** Concrete components were evaluated in two-seed short screens. Run 2 has 2.75M requested targets per continuation, below the prescribed 100M-500M tokens for each growth step. All final policies fail the observed routing-concentration check. Target placement and fit are estimates, not executed distributed training.
 
 ## 1. Requirement-to-deliverable map
 
@@ -131,7 +131,7 @@ For depth, proposed explicit maps are blocked repeats `floor(8*j/L)` or interlea
 | A1 | 29.730B / 2.551B | 29.956B / 2.777B |
 | B3 | 98.382B / 4.010B | 98.760B / 4.388B |
 
-**Our DT3 proposal is the one-shared-expert variant**, retained at every MoE stage. The zero-shared endpoint is a DT2 comparison reference, not our intended endpoint. We own these proposed growth paths; they do not require @tanmays369 to add a shared expert or change #906. The shared variant uses width 768 and needs fresh training-only channel calibration. It is separately counted, not silently substituted for DT2's zero-shared reference. No operation for removing a trained shared expert has been tested. The shared variants have active ratios of approximately **9.27% for A1 and 4.44% for B3**. A1 remains within the brief’s 8–10% band; B3 fails the 2–3% band, as does its zero-shared reference. The B3 path is therefore a worked conditional growth proposal, not a design compliant with the brief's larger active-ratio band or a production recommendation. Reaching the requested band would require a separately counted architecture revision; it is not established by extrapolating our proxy.
+**Our DT3 proposal is the one-shared-expert variant**, retained at every MoE stage. The zero-shared endpoint is a DT2 comparison reference, not our intended endpoint. We own these proposed growth paths; they do not require @tanmays369 to add a shared expert or change #906. The shared variant uses width 768 and needs fresh training-only channel calibration. It is separately counted, not silently substituted for DT2's zero-shared reference. No operation for removing a trained shared expert has been tested. The shared variants have active ratios of approximately **9.27% for A1 and 4.44% for B3**. A1 remains within the brief’s 8-10% band; B3 fails the 2-3% band, as does its zero-shared reference. The B3 path is therefore a worked conditional growth proposal, not a design compliant with the brief's larger active-ratio band or a production recommendation. Reaching the requested band would require a separately counted architecture revision; it is not established by extrapolating our proxy.
 
 ## 6. Eight-GPU placement at every target stage
 
@@ -169,7 +169,7 @@ The current prototype is single-process and evaluates all expert branches before
 
 ## 7. Ownership boundary, decisions and validation limits
 
-**DT4 owns router-balance tuning and its confirmation study.** DT3 owns documenting the traffic/family behavior caused by its growth operators and refusing to call a failed transition healthy. We retain the A–D growth comparisons already performed; no additional router-tuning arm is added here. The two-seed early screen in #1093 recommends A4b+A7 over A4b+A7x; A8 is not proposed. This is a DT4 recommendation, not a validated remedy for our growth lineage. At seed 1235, A4b+A7 still exceeds the router threshold through step 450 and has five dead experts from step 300. Our recorded growth and LR runs are unchanged and do not establish the effect of this remedy on a growth lineage. A7 carries the reported approximately 19% extra Muon-step time and additional memory at the main-run shape; this is not an end-to-end training overhead measurement. This remains a proposed solution, to be tested to TSAI's protocol, at the production scale TSAI sets. Its historical baseline predates #919; current main already skips exact-zero expert gradients. Do not relabel those old results as a comparison against current main. Sourav’s router-Muon amplification hypothesis is a possible mechanism, not a demonstrated explanation of Run 2. Router remedies remain a DT4 dependency.
+**DT4 owns router-balance tuning and its confirmation study.** DT3 owns documenting the traffic/family behavior caused by its growth operators and refusing to call a failed transition healthy. We retain the A-D growth comparisons already performed; no additional router-tuning arm is added here. The two-seed early screen in #1093 recommends A4b+A7 over A4b+A7x; A8 is not proposed. This is a DT4 recommendation, not a validated remedy for our growth lineage. At seed 1235, A4b+A7 still exceeds the router threshold through step 450 and has five dead experts from step 300. Our recorded growth and LR runs are unchanged and do not establish the effect of this remedy on a growth lineage. A7 carries the reported approximately 19% extra Muon-step time and additional memory at the main-run shape; this is not an end-to-end training overhead measurement. This remains a proposed solution, to be tested to TSAI's protocol, at the production scale TSAI sets. Its historical baseline predates #919; current main already skips exact-zero expert gradients. Do not relabel those old results as a comparison against current main. Sourav’s router-Muon amplification hypothesis is a possible mechanism, not a demonstrated explanation of Run 2. Router remedies remain a DT4 dependency.
 
 Run 2 provides concrete comparisons, not a universal winner: C has the lowest descriptive mean BPB; D improves over B in both seeds; informed sharing alone is worse than A at both final endpoints. All final policies reach 8× even-share concentration somewhere in recorded loads and fail routing acceptance. Preserve that failure beside the BPB results. Require agreed recovery/evaluation, resume, router, memory and throughput gates before advancing a production lineage; do not fabricate thresholds from these short results.
 
@@ -191,7 +191,7 @@ Missing direct GPU idle measurement, target EP8 execution, unresolved target ass
 
 - [Share First, Route What Remains, §II-B/II-C and §III-B](https://arxiv.org/html/2608.10392v1): motivation for choosing reusable computation; our cross-domain score is a local adaptation, not its full algorithm.
 
-- [Orthogonal Growth, §3.1–3.3](https://arxiv.org/html/2510.08008v2) and [Expert Upcycling, §3.2–3.4](https://arxiv.org/html/2604.19835v2): copying depth and increasing expert count. Utility-guided unequal duplication is not implemented.
+- [Orthogonal Growth, §3.1-3.3](https://arxiv.org/html/2510.08008v2) and [Expert Upcycling, §3.2-3.4](https://arxiv.org/html/2604.19835v2): copying depth and increasing expert count. Utility-guided unequal duplication is not implemented.
 
 - [Warmstarting](https://arxiv.org/abs/2605.13405v2): motivates measuring recovery beyond the initial shock; its dense-model conclusions are not MoE guarantees.
 
@@ -211,9 +211,9 @@ The contribution is the controlled local combination and its measured outcomes, 
 | Upcycle / depth / expert interruption | Twelve corrected GPU qualification records | Stage mechanisms covered for A/B upcycle, terminal A/B depth, final C/D expansion. Interior maps and final A/B do not each have a dedicated proof. |
 | New Run 2 interruption proof | `audit.json`: `new_run_kill_resume_proofs=0` | NOT RUN. Saved endpoints must not be counted as new kill tests. |
 | Routing health | Run 2 routing table/figure | FAIL: final policies reach 8× even share in logged loads. DT4 owns remedy testing; DT3 retains the failed gate. |
-| Target shared paths and EP8 placement | Sections 5–6 | PROPOSED / CALCULATED. No distributed execution, target loss or demonstrated memory fit. B3 misses the requested active band. |
+| Target shared paths and EP8 placement | Sections 5-6 | PROPOSED / CALCULATED. No distributed execution, target loss or demonstrated memory fit. B3 misses the requested active band. |
 | LR reset / re-warm | `LR_RESET_HANDOFF.md`, Run 1 matched pair | Measured mixed two-seed result. Run 3 complete: six matched expert-growth continuations, cold reset in every arm. Mixed rankings, no universal winner. See RUN3_LR_RESULTS.md; no new interruption qualification is inferred. |
-| Protocol exposure | Frozen budgets and actual ledger | UNMET: 2.75M requested per continuation is below 100M–500M per growth step. |
+| Protocol exposure | Frozen budgets and actual ledger | UNMET: 2.75M requested per continuation is below 100M-500M per growth step. |
 | Idle time | No direct idle instrumentation | UNMEASURED. Wall minus optimizer/training time is not an idle measurement. |
 
 No new broad training is required to reconcile these artifacts. Closing the uncovered execution cases would require targeted qualification; closing protocol exposure requires additional training. These remain distinct from completing the written growth recipe.

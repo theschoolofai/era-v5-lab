@@ -10,7 +10,7 @@ We investigated this through two growth experiments and one focused LR follow-up
 
 The result is a working, auditable growth study with mixed quality outcomes and a clear routing failure. Run 1 favored its terminal-ending depth map in both seeds; Run 2 did not reproduce a universal mapping preference. In Run 2, informed shared-channel selection alone lost to fixed selection at both final endpoints. Adding family protection improved that informed lineage in both seeds, but did not consistently beat the simpler alternatives. Every final Run 2 policy still developed severe expert-load concentration after its protection window.
 
-**Proposed growth solution, to be tested to TSAI's protocol.** These are short screens, not production recommendations. The required 100M–500M tokens per growth step are not met.
+**Proposed growth solution, to be tested to TSAI's protocol.** These are short screens, not production recommendations. The required 100M-500M tokens per growth step are not met.
 
 ## Experiment map
 
@@ -33,8 +33,8 @@ We combined small, testable ideas to answer separate transition questions. A cit
 | [Qwen1.5-MoE: Architecture and Upcycling](https://qwenlm.github.io/blog/qwen-moe/) | Fine-grained inherited experts and shared/routed computation | Background for partitioned inheritance; not a reproduction of Qwen's recipe |
 | [DeepSeekMoE](https://arxiv.org/abs/2401.06066) | Shared-expert isolation as a way to separate reusable computation | Motivates the shared/routed architecture; does not establish our channel selector |
 | [Share First, Route What Remains, §II-B/II-C and §III-B](https://arxiv.org/html/2608.10392v1) | Which computation is shared affects what routed experts need to provide | Inspired our fixed-width cross-domain selector. We do not implement its token-adaptive blocks, dynamic routing count or regularizer |
-| [Orthogonal Growth, §3.1–3.3](https://arxiv.org/html/2510.08008v2) | Layer copying and noisy expert duplication are growth primitives | Prior art for the operators, not a novelty claim for copying them |
-| [Expert Upcycling, §3.2–3.4](https://arxiv.org/html/2604.19835v2) | Increasing expert count at fixed top-k and studying recovery | Uniform duplication only; utility-guided unequal duplication remains untested |
+| [Orthogonal Growth, §3.1-3.3](https://arxiv.org/html/2510.08008v2) | Layer copying and noisy expert duplication are growth primitives | Prior art for the operators, not a novelty claim for copying them |
+| [Expert Upcycling, §3.2-3.4](https://arxiv.org/html/2604.19835v2) | Increasing expert count at fixed top-k and studying recovery | Uniform duplication only; utility-guided unequal duplication remains untested |
 | [When is Warmstarting Effective?](https://arxiv.org/abs/2605.13405v2) | Initial performance preservation and eventual recovery are different questions | Measure recovery and endpoints; its dense-model conclusions are not MoE guarantees |
 | [Depth Delusion](https://arxiv.org/abs/2601.20994) | Depth must justify its cost rather than be treated as interchangeable capacity | Compare depth mappings and cost; no target critical-depth optimum is validated here |
 
@@ -130,7 +130,7 @@ Both stack and terminal maps end on layer 7; their distinction is the arrangemen
 | Perturbed expansion − clone-only | -0.092185 | +0.007047 | Expansion perturbation is seed-sensitive |
 | Expanded experts − depth continuation | -0.017206 | -0.006899 | Lower BPB against its control, with substantial qualifications |
 
-The expansion gain costs about 14%–15% of useful throughput and more memory; the model also exceeds the size band. Router loads reach 8× even share with up to 14 zero-token experts in one sampled layer. These do not establish balanced, compute-efficient growth.
+The expansion gain costs about 14%-15% of useful throughput and more memory; the model also exceeds the size band. Router loads reach 8× even share with up to 14 zero-token experts in one sampled layer. These do not establish balanced, compute-efficient growth.
 
 ![Run 1 speed and memory](figures/growth-cost.png)
 
@@ -191,7 +191,7 @@ flowchart TD
 
 There are ten trained continuations per seed: two upcycles, four depth candidates and four final expansions. Thus **20 continuations, four final policies**, not twenty independent algorithmic ideas. Terminal parents were predeclared for Stage 4; the interior candidates remain diagnostic branches.
 
-### What A–D test
+### What A-D test
 
 | Policy | Initial shared channels | Final protected window | Matched contrast |
 |---|---|---|---|
@@ -252,7 +252,7 @@ The mechanism works where enabled, but does not sustain healthy routing. This se
 
 ### Cost and integrity
 
-Peak allocated memory is approximately 7.66 / 8.48 / 9.79 GiB across the three growth stages. Expert-growth step rates are approximately 1,512–1,578 targets/s; per-job wall rates, including evaluation/save/import overhead, are approximately 1,060–1,115. Neither is a whole-pipeline rate including every preparation step. Direct GPU idle is unmeasured. The lab computes all expert branches before masking, so fixed top-k is not proof of constant executed compute.
+Peak allocated memory is approximately 7.66 / 8.48 / 9.79 GiB across the three growth stages. Expert-growth step rates are approximately 1,512-1,578 targets/s; per-job wall rates, including evaluation/save/import overhead, are approximately 1,060-1,115. Neither is a whole-pipeline rate including every preparation step. Direct GPU idle is unmeasured. The lab computes all expert branches before masking, so fixed top-k is not proof of constant executed compute.
 
 The archive passed 345 evidence checks. All twenty downloaded files passed 244 integrity/state checks: eight full final checkpoints and twelve compacted model-only intermediates. Earlier six-update trained-state recovery and corrected transition qualification are separate engineering evidence, not additional scientific arms. Model-only snapshots cannot resume training.
 
@@ -296,7 +296,7 @@ There is no consistent winner. Zero warm-up has the lowest descriptive mean; 1% 
 
 *All runs first exceed 5× in the update-70 load sample, after the common window ends at 68, and reach 8×. Sampling every ten updates does not locate the exact onset. Sibling co-selection remains a diagnostic, not evidence of healthy capacity or a selection criterion chosen after seeing the results.*
 
-Step throughput is approximately 1,494–1,555 useful targets/s; peak allocation about 9.79 GiB; time-weighted optimizer share 9.5–10.8%. No idle measurement is inferred. Initializers and six final checkpoints passed CPU state/hash verification; saved states are not new interruption proofs. Full tables, provenance and reproduction commands are in [RUN3_LR_RESULTS.md](RUN3_LR_RESULTS.md).
+Step throughput is approximately 1,494-1,555 useful targets/s; peak allocation about 9.79 GiB; time-weighted optimizer share 9.5-10.8%. No idle measurement is inferred. Initializers and six final checkpoints passed CPU state/hash verification; saved states are not new interruption proofs. Full tables, provenance and reproduction commands are in [RUN3_LR_RESULTS.md](RUN3_LR_RESULTS.md).
 
 ## 8. Limits and remaining validation
 
@@ -308,9 +308,9 @@ The frozen experiments used staged #991/#1006 dependencies with #890's format. T
 
 ### Deferred memory option: reversible midpoint computation
 
-@udisinghania also ran a separate bounded local feasibility check on 29 November, outside Runs 1–3, combining G6 midpoint reversibility with the actual KAS V2 head and the G5 hybrid optimizer. Correctness checks compared reversible execution with ordinary autograd of the **same midpoint recurrence**, not with the ordinary residual backbone. On an free GPU, a 53.19M-parameter model at batch 1/context 1,024 used 1,113.8 MiB peak allocated memory with one-pass reversibility versus 1,303.7 MiB for plain midpoint autograd (14.6% less), while measured step time increased from 0.4098 to 0.4811 seconds (17.4%). Timing averages cover only two post-initialization steps per mode on synthetic inputs, with FP32 parameters and BF16 autocast. Context 128 showed no allocated-memory saving.
+@udisinghania also ran a separate bounded local feasibility check on 29 November, outside Runs 1-3, combining G6 midpoint reversibility with the actual KAS V2 head and the G5 hybrid optimizer. Correctness checks compared reversible execution with ordinary autograd of the **same midpoint recurrence**, not with the ordinary residual backbone. On an free GPU, a 53.19M-parameter model at batch 1/context 1,024 used 1,113.8 MiB peak allocated memory with one-pass reversibility versus 1,303.7 MiB for plain midpoint autograd (14.6% less), while measured step time increased from 0.4098 to 0.4811 seconds (17.4%). Timing averages cover only two post-initialization steps per mode on synthetic inputs, with FP32 parameters and BF16 autocast. Context 128 showed no allocated-memory saving.
 
-This suggests a **future memory-saving option**, potentially for batch/context at a fixed parameter count; increased capacity and training-quality benefits were not tested. Integration was deferred: recomputation inflated expert-count telemetry, and a trained ordinary-residual checkpoint cannot simply enable the different midpoint recurrence. A future study must correct replay accounting and qualify packed masks, state recovery and stability before comparing a separately initialized midpoint lineage. No reversible training is claimed for Runs 1–3 or for current-main integration. The separate local feasibility report and raw records are not included in this PR's evidence audit.
+This suggests a **future memory-saving option**, potentially for batch/context at a fixed parameter count; increased capacity and training-quality benefits were not tested. Integration was deferred: recomputation inflated expert-count telemetry, and a trained ordinary-residual checkpoint cannot simply enable the different midpoint recurrence. A future study must correct replay accounting and qualify packed masks, state recovery and stability before comparing a separately initialized midpoint lineage. No reversible training is claimed for Runs 1-3 or for current-main integration. The separate local feasibility report and raw records are not included in this PR's evidence audit.
 
 ## 9. Reproduce and inspect
 

@@ -32,7 +32,7 @@ or re-warm. Source and runtime changes require a new qualification and study pin
 
 The original study uses FP32, 1M dense-source targets and 200k targets per
 continuation, seeds 1234/1235. It screens four stages and includes matched
-re-warm/no-re-warm arms. It is not the required 100M–500M-token result per growth
+re-warm/no-re-warm arms. It is not the required 100M-500M-token result per growth
 step. Its final expanded model is 115.69M parameters, above the prescribed ceiling.
 The sealed acceptance precision text says BF16 incorrectly; resolved configs say
 FP32. Record the discrepancy rather than modifying the frozen manifest.
