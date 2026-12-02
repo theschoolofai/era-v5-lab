@@ -591,11 +591,22 @@ job log (`V5 sysmon: ...`) and to `/var/log/v5/sys/sysmon-<run>-job<id>.log`, an
 
 | You see | It means | You do |
 |---|---|---|
-| job log line `V5 sysmon: psutil is not installed` | the node's venv lacks `psutil`: no CPU, disk or network rows, and no heartbeat | install the pinned `psutil` in the venv; the next attempt picks it up |
-| job log line `V5 sysmon: nvidia-ml-py is not installed` | no GPU rows | install the pinned `nvidia-ml-py`. A node without a GPU driver also has none, which is normal |
+| job log line `V5 sysmon: psutil is not installed` | the node's venv or container image lacks `psutil`: no CPU, disk or network rows. GPU rows still come and still keep the heartbeat alive, so H-25 shows the node as healthy and raises **no alert** | install the pinned `psutil` (`psutil==7.2.2`); the next attempt picks it up. This log line is the only sign |
+| job log line `V5 sysmon: nvidia-ml-py is not installed` | no GPU rows. CPU rows still keep the heartbeat alive, so there is **no H-25 alert** either | install the pinned `nvidia-ml-py` (`nvidia-ml-py==13.615.71`). A node without a GPU driver also has none, which is normal |
 | job log line `V5 sysmon: cannot create <dir>` | the sample folder is not writable | fix `V5_SYSMON_OUT_DIR` or the folder's owner; the job runs on without the sampler |
 | no `V5 sysmon: started` line in the job log | the sampler was turned off (`V5_SYSMON=0`) or the job held before the start | check the `sbatch --export` list |
 | the file grows but the dashboard is empty | the loader is not tailing it | Team 08's side: `watch_jsonl.py <file>` on the node (who starts it is an open question to Team 08) |
+
+Where it runs, and what it needs:
+
+- **Only where the main run goes through `mainrun.sbatch`.** On the shared GPU box (`queue_runner.sh`, #654, #1134) nothing starts the
+  sampler. How it is launched there is still an open question with TSAI.
+- **`psutil` and `nvidia-ml-py` must be in the image the job runs in.** On the cloud nodes that is the job's container image
+  (ADR 0002), which this repo does not define. The pins in `support/simulation/slurm-docker/Dockerfile` (`psutil==7.2.2`,
+  `nvidia-ml-py==13.615.71`) cover the test cluster only. With both missing there are no rows and no heartbeat file, so H-25 has
+  nothing to judge and does not alert.
+- **The alert is a separate PR.** The heartbeat files are written by this sampler, but only the H-25 alert in #1177 (draft, not merged)
+  reads them. Until #1177 is merged, nothing raises an alert for a silent sampler.
 
 To restart a dead sampler by hand on a running job: `pgrep -af sysmon.py` shows whether it runs. Start it again with
 `python /opt/v5/metrics/sysmon.py --run-id <run> --events /var/log/v5/events --out /var/log/v5/sys/<run>-node<N>.jsonl --node-index <N> --disk-path /nvme`

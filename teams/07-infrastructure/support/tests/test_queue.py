@@ -733,13 +733,14 @@ def test_the_simulation_trainer_gets_the_sampler_too(tmp_path):
 
 @pytest.mark.parametrize("module,words", [("psutil", "psutil is not installed"), ("pynvml", "nvidia-ml-py is not installed")])
 def test_a_missing_package_is_said_in_the_job_log_and_the_sampler_still_starts(tmp_path, module, words):
-    """Without psutil there are no CPU, disk or network rows and no heartbeat: say so where the operator looks."""
+    """A missing package leaves rows out and H-25 does not alert on it: say both where the operator looks (the job log)."""
     shadow = tmp_path / "shadow"
     shadow.mkdir()
     (shadow / f"{module}.py").write_text(f"raise ImportError('{module} is not installed here')\n")
     process, _, sampler = sysmon_start(tmp_path, {"PYTHONPATH": str(shadow)})
     assert process.returncode == 0, process.stderr
     assert words in process.stderr
+    assert "H-25 does NOT alert" in process.stderr
     assert sampler is not None
 
 

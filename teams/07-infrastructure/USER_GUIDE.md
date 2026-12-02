@@ -68,9 +68,10 @@ the Docker test cluster unless the text says otherwise.
 1. **Submit.** `sbatch slurm/mainrun.sbatch` (account `mainrun`, QOS `mainrun`: top priority, may preempt team
    jobs, no time limit of its own, `--requeue`; `--signal=B:USR1@300` warns the trainers 300 s before an outside cap).
    The script also starts the **system sampler** (`metrics/sysmon.py`) on the node, after the checks pass and just before
-   the trainer: CPU, GPU, disk and network every 10 s for Team 08's dashboard, plus the heartbeat alert H-25 reads. It is
-   on by default, best effort (a failure never changes the job's exit code), and it ends with the job. Turn it off
-   with `V5_SYSMON=0` (settings in §8.3).
+   the trainer: CPU, GPU, disk and network every 10 s for Team 08's dashboard, plus the heartbeat file the H-25 alert
+   reads (the alert itself is #1177, not merged yet). It is on by default, best effort (a failure never changes the job's
+   exit code), and it ends with the job. Turn it off with `V5_SYSMON=0` (settings in §8.3). It needs `psutil` and
+   `nvidia-ml-py` in the image the job runs in (runbook §13A). A missing one is only a line in the job log, not an alert.
 2. **Prolog.** Before the job starts on a node, a quick health check runs. A failing node is drained and the job
    goes back to the queue (not held), to start on a healthy node.
 3. **Claim.** The trainer's first act is to *claim* the run: it writes `latest.json` with a new **epoch** number,

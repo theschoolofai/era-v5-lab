@@ -14,7 +14,8 @@
 #   V5_SYSMON_OUT_DIR     where the samples and its log go (default /var/log/v5/sys); one file <run>-node<N>.jsonl
 #   V5_SYSMON_INTERVAL_S  seconds between samples (default 10; H-25 judges a node silent after 3 x this)
 #   V5_SYSMON_DISK        the disk to report, the checkpoint NVMe (default /nvme)
-# Needs psutil and nvidia-ml-py in the venv; without them it warns in the job log and writes fewer or no rows.
+# Needs psutil and nvidia-ml-py in the venv (on the cloud nodes: in the job's container image). Without one of them it warns
+# in the job log and writes fewer rows; H-25 does not alert on that, the job-log line is the only sign.
 # It runs on the node that runs this script, which is the whole main run today (one node). A job on several nodes would
 # need one sampler per node (srun --ntasks-per-node=1).
 #
@@ -84,9 +85,9 @@ start_sysmon() {
   local log="$dir/sysmon-$RUN_ID-job${SLURM_JOB_ID:-0}.log"
   mkdir -p "$dir" 2>/dev/null || { echo "V5 sysmon: cannot create $dir; no system metrics in this attempt" >&2; return 0; }
   "$PY" -c 'import psutil' 2>/dev/null \
-    || echo "V5 sysmon: psutil is not installed, so no CPU, disk or network samples, and H-25 stays silent" >&2
+    || echo "V5 sysmon: psutil is not installed: no CPU, disk or network samples. H-25 does NOT alert on this (GPU rows still keep the heartbeat alive)" >&2
   "$PY" -c 'import pynvml' 2>/dev/null \
-    || echo "V5 sysmon: nvidia-ml-py is not installed, so no GPU samples" >&2
+    || echo "V5 sysmon: nvidia-ml-py is not installed: no GPU samples. H-25 does NOT alert on this (CPU rows still keep the heartbeat alive)" >&2
   local guard=()
   command -v setpriv >/dev/null 2>&1 && guard=(setpriv --pdeathsig TERM --)
   ( trap '' USR1
