@@ -13,7 +13,7 @@ Closes the open post-`#208` live 8-bit rerun recorded in `quant_rollout_tis_mbpp
    - **`#208` completely eliminated Study 6B's step-2+ jump:** `Vw8a16` step `2 - 1` masking change was `+0.023 pp` (seed `1234`) and `-0.353 pp` (seed `4242`), with pooled masking holding steady at `0.84%` / `0.74%` (down from Study 6B's `1.9-3.2%`). However, `Vw8a16` barely crossed the sealed `1.00%` single-step ceiling on step 1-2 (`1.01%`, `1.04%` on seed `1234`; `1.11%` on seed `4242`), so the strict `< 1% every step` mechanism gate returned `False`.
    - **Both 8-bit arms satisfied the preregistered `+/- 3 pp` margin vs `Vb` on held-out strict pass@1 (`97.5%` paired problem CIs across these 2 seeds and 8 updates; no multi-seed population guarantee):** `Vw8a16 - Vb = -0.293 pp` (`[-1.953, +1.416]`), `Vw8a8 - Vb = -0.391 pp` (`[-2.246, +1.416]`), and both retained positive gain from base (`+3.174 pp` and `+3.076 pp` vs `Vb` `+3.467 pp`).
    - **Hidden rare-token gradient masking under `Vw8a8`:** Despite matching `Vb` over 8 steps, `Vw8a8` masked **`48.14%` to `51.13%`** of low-probability (`p < 0.1`) tokens in eligible kept groups from `objective_v1`'s gradient (and `30.16-31.62%` of `[0.1, 0.5)`), vs `10.50-10.61%` for `Vw8a16` and `1.14-1.37%` for `Vb`. Short 8-step aggregate pass@1 therefore hides heavy rare-token gradient masking.
-2. **`sr_bf16_sync.py` passes CUDA correctness (`12/12`, `0` skipped) but regresses CUDA latency by `14%`.** On one 24 GB CUDA GPU (24 GB cloud GPU), eager `SR after` ran in `17.99 ms` vs `SR before` `15.77 ms` (`before/after = 0.876x`, `5.03x` slower than RTN's `3.58 ms`). Do **not** ship eager `sr_bf16_sync.py` as a CUDA speedup; fuse it into a Triton/CUDA kernel first if SR sync throughput matters.
+2. **`sr_bf16_sync.py` passes CUDA correctness (`12/12`, `0` skipped) but regresses CUDA latency by `14%`.** On one 24 GB CUDA GPU (24 GB cloud GPU), eager `SR after` ran in `17.99 ms` vs `SR before` `15.77 ms` (`before/after = 0.876x`, `5.03x` slower than RTN's `3.58 ms`). This sync latency result (+14%) is a timing check on weight sync only, not on training; no gradient path changes, so the Rule #6 gradient-coverage check does not apply. Do **not** ship eager `sr_bf16_sync.py` as a CUDA speedup; fuse it into a Triton/CUDA kernel first if SR sync throughput matters.
 
 ## Setup
 
@@ -90,7 +90,7 @@ Command on 24 GB CUDA GPU: `python -m pytest test_sr_bf16_sync.py -q -p no:cache
 ## Not Measured / Does Not Transfer
 
 - Dense `0.5B` model, attention weights only, `8` AdamW updates, `2` seeds, simulated 8-bit rounding in bf16 (no real INT8/FP8 serving kernel speedup), fresh copy every step (no stale rollouts), MBPP `256`-problem test cohort.
-- Transfer to the 30B / 16-expert capstone MoE, real vLLM/FP8/W8A16 kernels, longer training, or Hybrid Muon remains unmeasured.
+- Transfer to the capstone model at the production scale TSAI sets, real vLLM/FP8/W8A16 kernels, longer training, or Hybrid Muon remains unmeasured.
 
 ## Reproduce
 

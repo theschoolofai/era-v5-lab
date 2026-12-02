@@ -1,6 +1,6 @@
 # Real 64-expert MoE RLVR mismatch, GSPO clipping, and trust-region behavior (OLMoE-1B-7B, MBPP, 1 Dec 2026)
 
-> **Scope:** Public-model method study (`allenai/OLMoE-1B-7B-0125-Instruct` on MBPP), with no claim about the 30B / 16-expert capstone model. No MBPP item enters any lab data pool, chat template, or SFT/RL training set for the capstone model. Splits: MBPP `full` @ `4bb6404f`; the 374-problem RL pool uses the official `train` split only (`0` validation items, `0` test items), and the 256 held-out problems are from the `test` split only, consistent with TSAI's 30 November ruling (`theschoolofai/era-v5-lab#1072`, condition (a): no MBPP test-split item in training).
+> **Scope:** Public-model method study (`allenai/OLMoE-1B-7B-0125-Instruct` on MBPP), with no claim about the capstone model at the production scale TSAI sets. No MBPP item enters any lab data pool, chat template, or SFT/RL training set for the capstone model. Splits: MBPP `full` @ `4bb6404f`; the 374-problem RL pool uses the official `train` split only (`0` validation items, `0` test items), and the 256 held-out problems are from the `test` split only, consistent with TSAI's 30 November ruling (`theschoolofai/era-v5-lab#1072`, condition (a): no MBPP test-split item in training).
 
 Closes the open real-MoE arm comparison left after `h12_8b_rep_loop_and_olmoe_decode_20261129.md` stopped at its step-0 regime gate.
 
@@ -111,7 +111,7 @@ Shadow GSPO `4e-4` sign-aware binding on `V` and `D` matched `S`: `68.11%` (`RS1
 ## Not Measured / Does Not Transfer
 
 - One seed (`1234`), `8` steps (`16` updates), `q_proj`/`v_proj` AdamW only with frozen routers, `OLMoE-1B-7B` (64 experts, top-8), MBPP 192 tokens, single-engine PyTorch `grouped_mm`.
-- Does not measure unfrozen router training, active Rollout Routing Replay (`R3`), widened GSPO clipping, `CISPO`, served vLLM/G5 samplers, Hybrid Muon, or the 30B / 16-expert capstone model. Single-engine mismatch values are specific to this configuration and do not establish a formal lower bound for every separate rollout engine.
+- Does not measure unfrozen router training, active Rollout Routing Replay (`R3`), widened GSPO clipping, `CISPO`, served vLLM/G5 samplers, Hybrid Muon, or the capstone model at the production scale TSAI sets. Single-engine mismatch values are specific to this configuration and do not establish a formal lower bound for every separate rollout engine.
 
 ## Reproduce
 
