@@ -108,8 +108,25 @@ and H3 requirements agree on NumPy 2.4.3 and PyArrow 23.0.1.
 | `stages.shards.validation_seed` | `20261101` (recorded; fraction 1.0 does not sample) |
 | `stages.reconcile` | Enabled |
 | `stages.f2.workers` | Selected with `--f2-workers` |
+| `stages.shards.workers` | Left out (1 writer) unless `--shard-workers N` is given. N is to be measured on the job machine first, with `shards/time_writers.py` (below), not taken from #1010's 12-core Mac |
 | `stages.clean.text_hash` | Left out (off) for corpus-v1. `--text-hash` writes `true` (corpus-v2): the clean job adds `text_hash` and `key_words` to every cleaned part, for `dedup/hash_overlap.py` |
 | `stages.shards.pack_table` | Generated `out/first-training-inputs/pack_metadata.json` |
+
+Timing step for `stages.shards.workers` (TSAI, 29 Nov, on #1010: a recommendation from a 12-core Mac is to be
+measured on the job machine first). After the F2 stage has written `final/`, on the machine that will run the shard stage:
+
+```
+python -I teams/01-data-a/shards/time_writers.py --input <run>/final --manifest <run>/pipeline_manifest.json \
+    --tokenizer <p1536>/tokenizer.json --dataset-version corpus-v1 --pack-table <pack_metadata.json> \
+    --work-dir out/time_writers --workers 1 8 16 32 --pack <one big pack> --pack <two or three small packs>
+```
+
+It writes the same shards once for each number of writers and prints wall seconds, tokens per second, tokens per second per
+writer, and each writer's peak memory (N times it bounds the run's writers), and checks the shards are identical for every
+number. Put the number that is fastest and fits in memory into the job request (`--shard-workers N`); #1010 measured 4.78 to
+4.97M tokens per second with 12 writers on 12 cores, and a writer peaks at 1 to 4 GB, so 12 writers fit a 64 GiB machine.
+Set `RAYON_NUM_THREADS=1` first to time one tokenizer thread per writer, and compare the two CPU counts it prints: in a
+container, the first can be the host's.
 
 Process both splits through clean, overlap, dedup/apply, F2 and the raw ledger.
 For H3, add `"h3": {"mode": "run", "settings":
