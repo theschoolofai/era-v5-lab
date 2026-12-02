@@ -168,6 +168,183 @@
       }
     ]
   },
+  "author_attribution_capture": {
+    "assets": [
+      {
+        "asset_path": "data/train-00002-of-00012.parquet",
+        "author_values_match_upstream": true,
+        "cleaning_actions": {
+          "drop": 1,
+          "fix": 0,
+          "keep": 7
+        },
+        "cleaning_second_pass_changes": 0,
+        "converted_manifest_sha256": "6b51d6c53f023d3b24c26afa9df558b6aacd07de7197a4b5bd6141990a185147",
+        "rows": 8,
+        "sidecar_sha256": "8233aa02a2b8f22d1e2538d31b3b5517fbed8827d9b18f510e007a93bc9ff681",
+        "sidecar_user_url_values": 0,
+        "sidecar_username_values": 0,
+        "upstream_user_url_values": 0,
+        "upstream_username_values": 0
+      },
+      {
+        "asset_path": "data/train-00004-of-00012.parquet",
+        "author_values_match_upstream": true,
+        "cleaning_actions": {
+          "drop": 0,
+          "fix": 0,
+          "keep": 8
+        },
+        "cleaning_second_pass_changes": 0,
+        "converted_manifest_sha256": "291bf75ffa774f7b7933667789feb05f581697ebb90250a9802a9120ef38bf9c",
+        "rows": 8,
+        "sidecar_sha256": "4dc263af801e61d44fe8149efbdcb65bc365192ba456176f874adf175a6e0575",
+        "sidecar_user_url_values": 8,
+        "sidecar_username_values": 8,
+        "upstream_user_url_values": 8,
+        "upstream_username_values": 8
+      },
+      {
+        "asset_path": "data/train-00009-of-00012.parquet",
+        "author_values_match_upstream": true,
+        "cleaning_actions": {
+          "drop": 0,
+          "fix": 0,
+          "keep": 8
+        },
+        "cleaning_second_pass_changes": 0,
+        "converted_manifest_sha256": "1ea5a3db4dc96c9e938e6aede40fa95cf2212cc1e7ad052d42df40d931da1a25",
+        "rows": 8,
+        "sidecar_sha256": "a2c69be30ed4f3282aaf836f8514043688f7ae5e33fceb99e42396cd9d70bc0d",
+        "sidecar_user_url_values": 8,
+        "sidecar_username_values": 8,
+        "upstream_user_url_values": 8,
+        "upstream_username_values": 8
+      }
+    ],
+    "author_metadata_location": "ID-keyed local attribution sidecars only; ignored raw source and sidecars are not committed",
+    "available_author_names": 16,
+    "available_author_profile_urls": 16,
+    "available_author_values_preserved": true,
+    "candidate_cleaner_sha256_unchanged": "e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50",
+    "execution_changes": "Author attribution capture in both Parquet readers and the converter local sidecar projection; implementation hashes identify the tested working tree.",
+    "execution_parent_commit": "bdd536c1dd8504a79e5ef34066b09db0f0cf676a",
+    "gold_harm_status": "NOT_PERFORMED; no work scheduled for this deadline",
+    "hub_metadata_sha256": "3760f6ecffb63ee4fa6f7f92cfbd5eead548349ab1699f002480215016eee61d",
+    "implementation_sha256": {
+      "adapters.py": "92ae34048acb68fe249c5898bf03e5ca6b7a222759f277c97be4acad5c320d87",
+      "batch_onboarding.py": "96f03e91df5544c85ca22dadb63a51e0939bca7d477e6d02509b643949c3e6cc",
+      "stratified_sampling.py": "759d0180f9418f976b6d5c76eb95bee2ae7cdedd8087cfd78ec9fd7659039a79"
+    },
+    "limitations": [
+      "Missing upstream authors cannot be recovered by metadata projection.",
+      "The existing math-shared-v1 route still drops one sample under DA-C8-002; no cleaning-rule change is included.",
+      "Preserving available fields does not establish complete source-wide attribution or resolve source terms.",
+      "Historical pilot artifacts remain unchanged."
+    ],
+    "production_ready": false,
+    "read_on": "2026-12-02",
+    "rendered_text_mapping": [
+      "problem",
+      "assistant.reasoning_content",
+      "assistant.content"
+    ],
+    "reproduction_catalog": {
+      "inventory_revision": "7c1428475a29831ab3e275f8a624579d316e00ea",
+      "production_ready": false,
+      "schema_version": 1,
+      "sources": [
+        {
+          "accepted": false,
+          "access": "open",
+          "authenticated_read": false,
+          "dataset": "Nemotron-SFT-Math-v4",
+          "hub_id": "nvidia/Nemotron-SFT-Math-v4",
+          "inventory_record_url": "https://huggingface.co/datasets/nvidia/Nemotron-SFT-Math-v4/blob/84d42ad0cb960f07f951b9baa9ed2b46a5a18c66/README.md",
+          "packs": [
+            {
+              "asset_path": "data/train-00000-of-00012.parquet",
+              "asset_paths": [
+                "data/train-00000-of-00012.parquet",
+                "data/train-00001-of-00012.parquet",
+                "data/train-00002-of-00012.parquet",
+                "data/train-00003-of-00012.parquet",
+                "data/train-00004-of-00012.parquet",
+                "data/train-00005-of-00012.parquet",
+                "data/train-00006-of-00012.parquet",
+                "data/train-00007-of-00012.parquet",
+                "data/train-00008-of-00012.parquet",
+                "data/train-00009-of-00012.parquet",
+                "data/train-00010-of-00012.parquet",
+                "data/train-00011-of-00012.parquet"
+              ],
+              "asset_pattern": "data/*.parquet",
+              "assets": 12,
+              "blockers": [],
+              "cleaning_notes": "Existing experimental math route; known DA-C8-002 finding remains open.",
+              "mapping_status": "needs an adapter: problem, then the assistant turns of messages (content and reasoning_content)",
+              "metadata": {
+                "domain": "math",
+                "lane": "math",
+                "language": "en",
+                "license": "cc-by-4.0 (AoPS samples) and cc-by-sa-4.0 (Math StackExchange samples); per-sample license column",
+                "license_source": "https://huggingface.co/datasets/nvidia/Nemotron-SFT-Math-v4/blob/84d42ad0cb960f07f951b9baa9ed2b46a5a18c66/README.md",
+                "script": "Latn"
+              },
+              "metadata_status": "proposed; attribution capture verification only",
+              "pack_id": "b2-nemotron-sft-math-v4",
+              "profile": "math-shared-v1",
+              "text_mapping": {
+                "adapter": "messages",
+                "fields": [
+                  "problem",
+                  "messages"
+                ]
+              },
+              "upstream_split": "train"
+            }
+          ],
+          "revision": "84d42ad0cb960f07f951b9baa9ed2b46a5a18c66",
+          "source_key": "nemotron-sft-math-v4"
+        }
+      ]
+    },
+    "reproduction_command": "python teams/01-data-a/onboarding/stratified_sampling.py --catalog <saved reproduction_catalog> --pack b2-nemotron-sft-math-v4 --seed 974 --assets 3 --groups 1 --rows 8 --asset-mib 64 --total-mib 160 --out <fresh ignored samples> --evidence <fresh evidence>",
+    "rows_without_upstream_author_name_or_profile_url": 8,
+    "sampling_summary": {
+      "asset_limit_bytes": 67108864,
+      "cache_reused": false,
+      "catalog_sha256": "a5770fc53af6b14a3a1bbc74d951cb732969922b19b37d2e4eccaff9185bbb68",
+      "input_rows": 24,
+      "note": "New pilots are separate from historical consolidated totals. Large groups can exhaust budgets; no prefix fallback.",
+      "pack_id": "b2-nemotron-sft-math-v4",
+      "production_ready": false,
+      "remote_byte_reservations": 113010524,
+      "remote_bytes_read": 113010524,
+      "sampler_sha256": "759d0180f9418f976b6d5c76eb95bee2ae7cdedd8087cfd78ec9fd7659039a79",
+      "sampling_design": {
+        "assets": 3,
+        "groups": 1,
+        "policy": "stratified-parquet-v1",
+        "rows_per_group": 8,
+        "seed": 974
+      },
+      "seed": 974,
+      "selected_assets": [
+        "data/train-00002-of-00012.parquet",
+        "data/train-00004-of-00012.parquet",
+        "data/train-00009-of-00012.parquet"
+      ],
+      "single_file_source": false,
+      "single_group_source": false,
+      "total_limit_bytes": 167772160
+    },
+    "test_command": "python -m pytest teams/01-data-a/onboarding/tests -q",
+    "test_log": "../tests.txt",
+    "test_log_sha256": "16b685685a34ffa32c4fd7f287a5c80e2f7acd47a1aa0301e76f01f6db151206",
+    "test_result": "375 passed, zero skipped",
+    "training_admission": "BLOCKED"
+  },
   "baseline_summary": {
     "admission_failure_parts": [
       "train/b2-starcoderdata-other-languages-ada/part-000000.parquet",
@@ -774,7 +951,7 @@
     "read_on": "2026-12-02",
     "review_status": "Fresh votes requested; no new votes inferred",
     "test_command": "python -m pytest teams/01-data-a/onboarding/tests -q",
-    "test_log": "../tests.txt",
+    "test_log": "https://github.com/patilvijay23/era-v5-lab/blob/24a3aa191a02925702b7b072b79e9a38d1814f26/teams/01-data-a/onboarding/results/tests.txt",
     "test_log_sha256": "23d90d5c59ee87d3c2c9dbeaec3bb9e5ad0ce8c5f27f54b24de1c025562234bf",
     "test_result": "374 passed, zero skipped",
     "training_admission": "BLOCKED",

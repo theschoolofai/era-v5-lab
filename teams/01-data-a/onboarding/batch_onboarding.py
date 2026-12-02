@@ -205,7 +205,7 @@ def execute_pack(source, pack, output, cleaner, limit, asset_budget, shared_budg
     staged_columns = {'text': texts}
     # The raw cache retains full records; conversion carries attribution through
     # an ID-keyed local sidecar without changing the production document schema.
-    attribution_fields = {'metadata', 'url', 'source', 'license', 'licenses', 'repo_name',
+    attribution_fields = {'metadata', 'url', 'username', 'user_url', 'source', 'license', 'licenses', 'repo_name',
         'path', 'repo', 'id', 'blob_id', 'hexsha', 'max_stars_repo_path',
         'max_stars_repo_name', 'max_stars_repo_licenses'}
     provenance_records = [json.loads(json.dumps(

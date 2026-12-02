@@ -1,7 +1,11 @@
 # Isolated actual-ID integration proposal
 
-Latest execution verification at `218737cf`: **374 onboarding tests passed, zero
-skipped** ([test log](../tests.txt)). The current experimental candidate
+Latest verification after the author-attribution capture fix: **375 onboarding
+tests passed, zero skipped** ([test log](../tests.txt)). Both Parquet acquisition
+paths retain available author metadata in local sidecars, outside rendered text.
+A fresh Nemotron-SFT-Math-v4 pilot preserves all 16 nonempty upstream author names
+and profile URLs among 24 sampled rows; eight have neither upstream. The previous
+374-test execution at `218737cf` remains historical evidence. The current experimental candidate
 `e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50`
 replayed all 124 verified original markup-cache documents unchanged, with zero
 second-pass changes and zero network reads. `deadline_verification` in

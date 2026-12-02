@@ -43,7 +43,7 @@ def sample_reader(reader, *, fields, rows_per_group, groups_per_asset, seed, ide
     names = set(reader.schema_arrow.names)
     if not set(fields) <= names:
         raise AdapterError('mapped fields absent from Parquet schema')
-    provenance = {'metadata', 'url', 'source', 'license', 'licenses', 'repo_name', 'path',
+    provenance = {'metadata', 'url', 'username', 'user_url', 'source', 'license', 'licenses', 'repo_name', 'path',
                   'language', 'lang', 'ext', 'id', 'blob_id', 'hexsha', 'repo', 'issue_id',
                   'issue_number', 'max_stars_repo_path', 'max_stars_repo_name', 'max_stars_repo_licenses'}
     columns = sorted(set(fields) | (provenance & names))

@@ -117,6 +117,23 @@ def test_explicit_structured_adapter_preserves_empty_additions():
         adapters.hub_url('owner/data', 'a' * 40, '../train.parquet')
 
 
+def test_parquet_adapter_retains_author_attribution(monkeypatch):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    buffer = io.BytesIO()
+    pq.write_table(pa.table({'text': ['Sample problem and answer.'],
+                            'username': ['attribution-author'],
+                            'user_url': ['https://example.net/users/1'],
+                            'license': ['cc-by-sa-4.0']}), buffer)
+    data = buffer.getvalue()
+    monkeypatch.setattr(adapters, 'urlopen', lambda request, timeout: fake_response(data, request))
+    rows, _ = adapters.remote_rows('owner/data', 'a' * 40, 'train.parquet', ['text'], 1,
+                                  budget=1024 * 1024)
+    assert rows[0]['username'] == 'attribution-author'
+    assert rows[0]['user_url'] == 'https://example.net/users/1'
+    assert rows[0]['license'] == 'cc-by-sa-4.0'
+
+
 def test_preservation_profile_is_executable_and_reports_first_pass():
     raw = '  cafe\u0301 x² \\alpha ﬁ Ａ a\u200db\u200cc\n'
     profile = Profile('preserve-v1', None)
@@ -172,7 +189,8 @@ def unit_catalog():
 def test_end_to_end_parts_evidence_reproducibility_and_refusal(tmp_path, monkeypatch):
     def sample(*args, **kwargs):
         return [{'text': '  cafe\u0301 x² \\alpha ﬁ Ａ a\u200db\u200cc\n\u2028',
-                 'metadata': {'license': 'unit'}}, {'text': 'Second'}], {
+                 'metadata': {'license': 'unit'}, 'username': 'attribution-author',
+                 'user_url': 'https://example.net/users/1'}, {'text': 'Second'}], {
                      'asset_path': 'data/train.parquet', 'remote_bytes_read': 100,
                      'remote_asset_bytes': 1000, 'selection': 'prefix; not representative'}
     monkeypatch.setattr(batch, 'remote_rows', sample)
@@ -202,6 +220,16 @@ def test_end_to_end_parts_evidence_reproducibility_and_refusal(tmp_path, monkeyp
                          reuse_data=tmp_path / 'a')
     assert mismatch['pack_statuses'] == {'blocked': 1}
     manifest = b2.read_json(tmp_path / 'a/b2-unit/converted/manifest.json')
+    folder = tmp_path / 'a/b2-unit/converted'
+    provenance = [json.loads(line) for line in
+                  (folder / manifest['document_provenance']['path']).read_text().splitlines()]
+    assert provenance[0]['metadata']['username'] == 'attribution-author'
+    assert provenance[0]['metadata']['user_url'] == 'https://example.net/users/1'
+    assert provenance[0]['metadata']['metadata']['license'] == 'unit'
+    docs = batch.verify_parts(folder, manifest)
+    assert provenance[0]['doc_id'] == docs[0]['doc_id']
+    assert all('attribution-author' not in doc['text'] and 'example.net/users' not in doc['text']
+               and set(doc) == {'doc_id', 'pack_id', 'text', 'lang_label'} for doc in docs)
     part = tmp_path / 'a/b2-unit/converted' / manifest['shards'][0]['path']
     part.write_bytes(b'corrupt')
     with pytest.raises(ValueError, match='hash/size'):

@@ -144,7 +144,7 @@ def remote_rows(hub, revision, path, fields, limit, *, budget=32 * 1024 * 1024, 
             with pq.ParquetFile(raw) as reader:
                 if not set(fields) <= set(reader.schema_arrow.names):
                     raise AdapterError('mapped fields absent from Parquet schema')
-                provenance = {'metadata', 'url', 'license', 'licenses', 'repo_name', 'id', 'blob_id',
+                provenance = {'metadata', 'url', 'username', 'user_url', 'license', 'licenses', 'repo_name', 'id', 'blob_id',
                               'source', 'path', 'language', 'lang', 'ext', 'hexsha',
                               'max_stars_repo_path', 'max_stars_repo_name', 'max_stars_repo_licenses',
                               'repo', 'issue_id', 'issue_number'}

@@ -18,7 +18,9 @@ from adapters import AdapterError
 def parquet_bytes():
     buf = io.BytesIO()
     pq.write_table(pa.table({'text': [f'row {i}' for i in range(120)],
-                            'url': [f'https://example.net/{i}' for i in range(120)]}),
+                            'url': [f'https://example.net/{i}' for i in range(120)],
+                            'username': [f'attribution-author-{i}' for i in range(120)],
+                            'user_url': [f'https://example.net/users/{i}' for i in range(120)]}),
                    buf, row_group_size=20)
     return buf.getvalue()
 
@@ -36,6 +38,8 @@ def test_seeded_groups_and_original_ordinals():
     assert ordinals == sorted(set(ordinals))
     assert [int(r['text'].split()[1]) for r in rows] == ordinals
     assert all(r['url'].endswith('/' + str(i)) for r, i in zip(rows, ordinals))
+    assert all(r['username'] == f'attribution-author-{i}'
+               and r['user_url'] == f'https://example.net/users/{i}' for r, i in zip(rows, ordinals))
     assert {g['row_group'] // 2 for g in groups} == {0, 1, 2}
     assert ordinals != list(range(9))
 

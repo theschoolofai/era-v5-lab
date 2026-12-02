@@ -54,13 +54,26 @@ reviewer votes on the changed profiles; gold/harm; and cleaner-owner approval.
 Nemotron-SFT-Math-v4 also needs: a decision on rendering tool-using trajectories (2 of
 24 sampled rows; their tool calls and outputs are left out) and on pretraining with
 chain-of-thought text; a review of `DA-C8-002`, which dropped a row for a long arithmetic
-sum in the reasoning; author attribution for CC BY / CC BY-SA, which is not recorded
-anywhere; and the CC BY-SA 4.0 ShareAlike terms for its Math StackExchange samples.
+sum in the reasoning; completeness of author attribution for CC BY / CC BY-SA; and
+the CC BY-SA 4.0 ShareAlike terms for its Math StackExchange samples.
+
+The author-attribution follow-up fixes both Parquet readers and the converter's
+local sidecar projection. A fresh pinned-revision, seed-974 pilot converts 24 rows
+from the same three assets and preserves all 16 nonempty upstream `username` and
+`user_url` values exactly. The other eight rows have neither value upstream; this
+change cannot recover absent attribution. Author fields stay outside rendered text
+and published evidence. The run reads 113,010,524 bytes within the existing
+64 MiB per asset / 160 MiB total caps and reproduces the 23 keep / one drop result,
+with zero second-pass changes. See `author_attribution_capture` in validation.json.
+This resolves loss of available author fields, not source-wide attribution or
+licence compliance. Historical samples are preserved.
 
 ### Deadline verification and proposed fallback
 
 At execution revision `218737cf`, the complete onboarding suite passed **374 tests,
-zero skipped**; [tests.txt](tests.txt) records the run. The current isolated candidate
+zero skipped**; the prior [test log](https://github.com/patilvijay23/era-v5-lab/blob/24a3aa191a02925702b7b072b79e9a38d1814f26/teams/01-data-a/onboarding/results/tests.txt)
+records that run. The author-attribution change passes **375 tests, zero skipped**
+([current test log](tests.txt)). The current isolated candidate
 `e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50` also
 replayed the original 124 markup documents unchanged, with zero second-pass changes
 and zero network reads. All 16 original manifests, Parquet parts and attribution
@@ -72,20 +85,24 @@ This original-cache replay does not explain the separate Windows regeneration's
 different Parquet hashes. Canonical document-row hashes are recorded for a later
 comparison without publishing source text. The Windows discrepancy remains open.
 
-The following is a **proposed author fallback if fresh reviews do not arrive**,
-not a reviewer vote, source acceptance or an adopted production change:
+The following records the **author's deadline delivery decisions** under the task
+owner's instruction to decide without waiting for TSAI's reply. These are author
+decisions, not reviewer votes, source acceptance or adopted production changes:
 
-| Item | Proposed deadline disposition |
+| Item | Author deadline disposition |
 |---|---|
 | Complete metadata and passing bounded conversion/cleaning evidence, with no known unresolved defect | Eligible for an experimental integration candidate only; retain missing-review status and limitations |
 | Three language-routed notebook-script packs | Incomplete sampling; no completed sample claim |
-| Nemotron-SFT-Math-v4 | Pilot complete; adoption blocked on attribution, the `DA-C8-002` finding, rendering decisions and source terms |
+| Nemotron-SFT-Math-v4 | Submit the 24-row bounded conversion pilot and its explicit reasoning-plus-answer rendering; retain the one-drop math-route finding and upstream attribution limitations as unresolved adoption items |
 | Sources with unresolved access, licence, source-stage or model-term decisions | Blocked; do not infer permission from absence of a response |
 | Markup replay | Use the verified original-cache replay as current-candidate evidence; retain the Windows hash discrepancy |
 | Gold/harm | Not performed; no work scheduled for this deadline |
 | TSAI scope, execution-volume and adoption questions raised on 1 December | Unanswered as reported by the task owner; acceptance remains pending |
 
-Fresh reviewer findings supersede this proposed fallback when explicitly reconciled.
+The delivery scope is reproducible bounded candidate onboarding, using the recorded
+source-specific sample volumes. Full-source conversion is not claimed. Missing
+reviewer replies remain missing; no review approval is inferred. Fresh reviewer
+findings are reconciled against these author decisions when received.
 Historical votes and snapshots remain unchanged. Whole-source onboarding remains
 incomplete; production still contains the original 38 packs, with zero accepted B2
 sources. Dedup, F2 and training admission remain separate.
