@@ -152,7 +152,8 @@ each result is the same, flagged doc_ids and item ids included; only the commit 
   ([`evidence/rl_math_pool_v1_v3_drop_list_recheck.json`](evidence/rl_math_pool_v1_v3_drop_list_recheck.json)), so
   the committed drop list (made with `3f14c40a…`) and the builder's pin on it stay as they are;
 - the built pool: 0 ([`evidence/rl_math_pool_v1_v3_check.json`](evidence/rl_math_pool_v1_v3_check.json));
-- oasst2: 11 ([§3.1](#31-oasst2-conversation-level-profile)); xlam: 184 ([§3.2](#32-xlam-function-calling-60k-full-profile)).
+- oasst2: 11 ([§3.1](#31-oasst2-conversation-level-profile)); xlam: 184 ([§3.2](#32-xlam-function-calling-60k-full-profile),
+  the full xLAM audit of #1068).
 
 The three sets the merge added flag nothing in any of them. Inputs, results and commands:
 [`v3_recheck/summary.md`](v3_recheck/summary.md).

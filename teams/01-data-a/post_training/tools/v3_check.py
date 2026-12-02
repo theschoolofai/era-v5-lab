@@ -39,9 +39,23 @@ def parse(stderr, stdout):
             "flagged": int(d.group(2)), "docs_per_benchmark": dict(sorted(per.items())), "flagged_docs": docs}
 
 
+def check_result(res, rows):
+    """Stops unless the run used the pinned v3 set, the full set, and checked every one of the projection's rows."""
+    wrong = []
+    if res["set_sha256"] != V3_SET_SHA256:
+        wrong.append(f"set_sha256 {res['set_sha256']} is not the pinned {V3_SET_SHA256}")
+    if res["scope"] != "full set":
+        wrong.append(f"scope is {res['scope']!r}, not the full set")
+    if res["docs"] != rows:
+        wrong.append(f"checked {res['docs']} of {rows} docs")
+    if wrong:
+        sys.exit(f"refused ({res['version']}): " + "; ".join(wrong))
+
+
 def main(argv=None):
     export, commit, proj, out = (argv or sys.argv[1:])
-    export, proj, out = Path(export), Path(proj), Path(out)
+    # Resolved here: the checker runs with cwd=export, where a relative path would point somewhere else.
+    export, proj, out = Path(export).resolve(), Path(proj).resolve(), Path(out).resolve()
     tool = export / "teams" / "09-evaluation" / "decontam" / "decontam_check.py"
     fps = export / "teams" / "09-evaluation" / "fingerprints" / "v3"
     r = subprocess.run([sys.executable, "-s", str(tool), str(proj), "--fingerprints", str(fps), "--max-items", "100000"],
@@ -51,9 +65,8 @@ def main(argv=None):
     res = parse(r.stderr, r.stdout)
     import pyarrow.parquet as pq
     rows = pq.read_metadata(proj).num_rows
-    if res["set_sha256"] != V3_SET_SHA256 or res["scope"] != "full set" or res["docs"] != rows:
-        sys.exit(f"checked {res['docs']} of {rows} docs with {res['version']} {res['scope']} {res['set_sha256']}")
-    rec = {"what": "supplementary check against Team 9's fingerprint set v3 (#909, merged); not the pinned F2 set",
+    check_result(res, rows)
+    rec ={"what": "supplementary check against Team 9's fingerprint set v3 (#909, merged); not the pinned F2 set",
            "fingerprints": {"pr": 909, "commit": commit, **{k: res[k] for k in ("version", "set_sha256", "scope")}},
            "command": "python -s <export of #909>/teams/09-evaluation/decontam/decontam_check.py <projection> "
                       "--fingerprints <export of #909>/teams/09-evaluation/fingerprints/v3 --max-items 100000",

@@ -25,7 +25,7 @@ The other 32 benchmark folders and `decontam_check.py` (`fd5b31e4…`) are byte-
 | RL math pool without the v3 drop list | 109,246 | `bf562d28…` (parquet `56394b30…`) | `build_rl_math_pool.py` at `ba707256` |
 | RL math pool v1, as built | 108,638 | `53bc8401…` (parquet `43a7fc0e…`) | `build_rl_math_pool.py` on main |
 | oasst2 conversations | 13,851 | `b25003c2…` | `tools/oasst2_profile.py` |
-| xlam-function-calling-60k rows | 60,000 | `5fe50e94…` | `tools/xlam_profile.py` |
+| xlam-function-calling-60k rows | 60,000 | `5fe50e94…` | `tools/xlam_profile.py` (the full xLAM audit, #1068) |
 
 Use pyarrow 23.0.1, the lab pin. With pyarrow 26 the rows are the same, but the parquet bytes and sha256s are not.
 
@@ -36,7 +36,7 @@ Use pyarrow 23.0.1, the lab pin. With pyarrow 26 the rows are the same, but the 
 | Pool without the v3 drop list | 608 (584 MATH, 24 MMLU-Pro) | 608 | yes | `evidence/rl_math_pool_v1_v3_drop_list_recheck.json` (vs `rl_math_pool_v1_v3_drop_list.json`) |
 | RL math pool v1 | 0 | 0 | yes | `evidence/rl_math_pool_v1_v3_check.json` |
 | oasst2 | 11 | 11 | yes | `evidence/oasst2_v3_check.json` |
-| xlam | 184 | 184 | yes | `evidence/xlam_v3_check.json` |
+| xlam (audit: #1068) | 184 | 184 | yes | `evidence/xlam_v3_check.json` |
 
 In each evidence file only `fingerprints.commit`, `fingerprints.set_sha256` and `what` differ from #914's version.
 The 3 new Indic sets flag nothing in any input.
@@ -51,6 +51,10 @@ The 3 new Indic sets flag nothing in any input.
 - `data_request_reply_v1.md`: "in review" → "merged"; a "Recheck with v3 as merged" paragraph in §1.2; §7's commands
   use the merge commit; the builder reference `d75b6a20`, which isn't on main, is now `ba707256`.
 - `tests/test_tools.py`: the sample stderr line uses the merged hash.
+- From the review of `af5f787c`: `v3_check.py`'s refusal (wrong set_sha256, partial set, incomplete document
+  coverage) is now `check_result()`, with a regression test for each case. Paths are resolved before the checker
+  runs with `cwd=export` (a relative path used to point inside the export), with a test that runs `main()` on
+  relative paths. The evidence above was made with absolute paths, so it is unaffected. 75 tests pass.
 
 ## What it does not change
 
@@ -76,8 +80,8 @@ python -s $T/v3_check.py <export> $M <out_old>/rl_math_pool_v1_text.parquet $P/e
 python -s $T/v3_check.py <export> $M <out>/rl_math_pool_v1_text.parquet $P/evidence/rl_math_pool_v1_v3_check.json
 python -s $T/v3_check.py <export> $M <work dir>/oasst2_conversations_text.parquet $P/evidence/oasst2_v3_check.json
 python -s $T/v3_check.py <export> $M <work dir>/xlam_rows_text.parquet $P/evidence/xlam_v3_check.json
-python -m pytest $P/tests -q                                            # 70 passed
+python -m pytest $P/tests -q                                            # 75 passed
 ```
 
 The regenerated `evidence/oasst2_profile_v1.json` and `evidence/xlam_profile_v1.json` were byte-identical to the
-committed ones (8 and 182 F2 v2 hits), so they are not in this PR.
+committed ones (8 and 182 F2 v2 hits; xlam's from #1068), so they are not in this PR.
