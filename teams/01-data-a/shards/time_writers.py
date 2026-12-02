@@ -2,13 +2,21 @@ r"""Timing step for the shard stage: tokens per second for each number of writer
 
   python -I teams/01-data-a/shards/time_writers.py --input <run>/final --manifest <run>/pipeline_manifest.json \
       --tokenizer <p1536>/tokenizer.json --dataset-version corpus-v1 --pack-table <pack table> \
-      --work-dir out/time_writers --workers 1 8 16 32 [--pack code-go --pack en-dclm ...] [--keep]
+      --work-dir out/time_writers --workers 1 8 16 32 [--pack code-go --pack en-dclm ...] [--strict] [--keep]
 
 Why. stages.shards.workers (run_shards.py --workers N) writes N packs at once. A recommendation such as "workers": 32 comes
 from one 12-core Mac (jobs/logs/2026-11-29-b5-shard-writer-twice-mac) and is to be measured on the job machine first: the
 best number depends on the vCPUs the job really has, on its memory (a writer peaks at 1 to 4 GB on the sample) and on the
-largest pack, which sets the shortest possible run. This script is that measurement. Run it on a few packs (--pack, one big
-and a few small ones is enough) before the job request names "workers".
+largest pack, which sets the shortest possible run. This script is that measurement. Run it before the job request names "workers".
+
+How many writers really run. run_shards.py makes one job of each (split folder, pack) with its parts in order, and
+ThreadPoolExecutor(max_workers=N) runs the jobs, so at most min(N, jobs) writers are ever alive. The script counts the jobs
+for the arguments it passes on (--pack, --split, --pack-table, the way run_shards.py does), records concurrency = min(N, jobs)
+for every row of the table and of timing.json, and divides tokens per second per writer by the concurrency, not by N. A count
+N above the number of jobs adds no writer, and with RAYON_NUM_THREADS unset it only gives each writer fewer tokenizer threads
+(CPUs / N), so its figures would lean against a large N: the script warns loudly on stderr for each such N, and with --strict
+refuses (exit 2, nothing is written). Give --pack at least max(N) packs, or use --split all, or time a slice of every pack
+(the job README says how).
 
 What it does. For each N in --workers it runs run_shards.py (in this process, --no-verify, so only the writing is timed) into
 <work-dir>/w<N>, which must not exist yet, and prints one line per N: wall seconds, tokens, tokens per second, tokens per
@@ -20,7 +28,7 @@ deleted once they are compared, unless --keep. A table is also written to <work-
 
 Threads. run_shards.py gives each writer CPUs / N tokenizer threads unless RAYON_NUM_THREADS is set, and it counts CPUs with
 sched_getaffinity, which in a container can say the host's. The script prints both CPU counts and the variable; set
-RAYON_NUM_THREADS=1 in the environment to time one thread per writer.
+RAYON_NUM_THREADS=1 in the environment to time one thread per writer. The caller's variable is kept for every count.
 
 Nothing here changes a shard: it only calls run_shards.py.
 """
@@ -37,6 +45,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # python -I does not put the script's folder on sys.path
+import pack_table  # noqa: E402
 import run_shards  # noqa: E402
 
 SUMMARY = run_shards.SUMMARY
@@ -49,6 +58,28 @@ def cpus():
     return usable, os.cpu_count()
 
 
+def count_jobs(input_dir, passthrough):
+    """How many jobs run_shards.py will make for these arguments: one for each (split folder, pack) that --split leaves in and
+    that has a row in the pack table (the others are reported as not_sharded or skipped and get no writer). Reads only the
+    arguments that decide it (--pack, --split, --pack-table); the rest is run_shards.py's business."""
+    ap = argparse.ArgumentParser(add_help=False)
+    ap.add_argument("--pack", action="append", default=[])
+    ap.add_argument("--split", choices=sorted(run_shards.SPLITS), default="train")
+    ap.add_argument("--pack-table", type=Path, default=pack_table.TABLE)
+    known, _ = ap.parse_known_args(passthrough)
+    table = pack_table.load(known.pack_table)
+    jobs = set()
+    for split, pack, _ in run_shards.find_parts(input_dir, known.pack):
+        if split in run_shards.SPLIT_FOLDERS and split not in run_shards.SPLITS[known.split]:
+            continue
+        try:
+            pack_table.row(pack, table)
+        except pack_table.PackTableError:
+            continue
+        jobs.add((split, pack))
+    return len(jobs)
+
+
 def files_digest(folder):
     """One sha256 over the name and sha256 of every file under `folder` except the summary (it holds the timings)."""
     h = hashlib.sha256()
@@ -58,8 +89,9 @@ def files_digest(folder):
     return h.hexdigest()
 
 
-def time_one(n, args, passthrough, work_dir, keep):
-    """Run run_shards.py with n writers into <work_dir>/w<n>; the figures of that run."""
+def time_one(n, args, passthrough, work_dir, keep, jobs):
+    """Run run_shards.py with n writers into <work_dir>/w<n>; the figures of that run. jobs: what count_jobs found, so that
+    concurrency = min(n, jobs) writers were really alive and the per-writer rate divides by that."""
     out = work_dir / f"w{n}"
     if out.exists():
         raise SystemExit(f"time_writers: {out} exists already; use a new --work-dir")
@@ -81,11 +113,13 @@ def time_one(n, args, passthrough, work_dir, keep):
     tokens = sum(e["tokens"] for e in written)
     peaks = [e["peak_rss_mb"] for e in written if e.get("peak_rss_mb") is not None]
     wall = round(wall, 1)  # the rates are of the wall time the table shows
-    row = {"workers": n, "exit_code": code, "parts_written": len(written), "tokens": tokens, "wall_seconds": wall,
+    concurrency = max(1, min(n, jobs))
+    row = {"workers": n, "jobs": jobs, "concurrency": concurrency,
+           "exit_code": code, "parts_written": len(written), "tokens": tokens, "wall_seconds": wall,
            "tokens_per_second": round(tokens / wall) if wall > 0 else None,
-           "tokens_per_second_per_writer": round(tokens / wall / n) if wall > 0 else None,
+           "tokens_per_second_per_writer": round(tokens / wall / concurrency) if wall > 0 else None,
            "writer_seconds_sum": round(sum(e.get("seconds") or 0 for e in written), 1),
-           "peak_writer_mib": max(peaks) if peaks else None, "peak_bound_mib": round(n * max(peaks)) if peaks else None,
+           "peak_writer_mib": max(peaks) if peaks else None, "peak_bound_mib": round(concurrency * max(peaks)) if peaks else None,
            "files_sha256": files_digest(out)}
     if not keep:
         shutil.rmtree(out)
@@ -93,11 +127,19 @@ def time_one(n, args, passthrough, work_dir, keep):
 
 
 def render(rows):
-    lines = [f"{'workers':>7} {'wall s':>9} {'tokens':>14} {'tokens/s':>12} {'per writer':>11} {'writer peak MiB':>16} {'N x peak MiB':>13}"]
+    lines = [f"{'workers':>7} {'running':>7} {'wall s':>9} {'tokens':>14} {'tokens/s':>12} {'per writer':>11} {'writer peak MiB':>16} "
+             f"{'running x peak MiB':>19}"]
     for r in rows:
-        lines.append(f"{r['workers']:>7} {r['wall_seconds']:>9} {r['tokens']:>14} {r['tokens_per_second'] or '-':>12} "
-                     f"{r['tokens_per_second_per_writer'] or '-':>11} {r['peak_writer_mib'] or '-':>16} {r['peak_bound_mib'] or '-':>13}")
+        lines.append(f"{r['workers']:>7} {r['concurrency']:>7} {r['wall_seconds']:>9} {r['tokens']:>14} {r['tokens_per_second'] or '-':>12} "
+                     f"{r['tokens_per_second_per_writer'] or '-':>11} {r['peak_writer_mib'] or '-':>16} {r['peak_bound_mib'] or '-':>19}"
+                     + (f"  <- only {r['jobs']} job(s): {r['workers']} writers were never alive" if r["workers"] > r["jobs"] else ""))
     return "\n".join(lines)
+
+
+def oversubscribed(workers, jobs):
+    """The counts that run_shards.py cannot give that many writers: more workers than (split, pack) jobs."""
+    return [n for n in workers if n > jobs]
+
 
 
 def main(argv=None):
@@ -110,6 +152,9 @@ def main(argv=None):
     ap.add_argument("--workers", type=int, nargs="+", required=True, metavar="N", help="the writer counts to time, e.g. 1 8 16 32")
     ap.add_argument("--threads", type=int, help=f"{THREADS} for every count (default: not set, so run_shards.py uses CPUs / N)")
     ap.add_argument("--keep", action="store_true", help="keep the shards of every count (default: delete them once compared)")
+    ap.add_argument("--strict", action="store_true",
+                    help="refuse (exit 2, nothing written) when a count in --workers is above the number of (split, pack) jobs, "
+                         "which would run fewer writers than the count says (default: warn and go on)")
     args, passthrough = ap.parse_known_args(argv)
     if any(n < 1 for n in args.workers) or len(set(args.workers)) != len(args.workers):
         sys.exit("time_writers: --workers takes different whole numbers >= 1")
@@ -121,11 +166,21 @@ def main(argv=None):
     usable, total = cpus()
     print(f"CPUs this process may use: {'n/a' if usable is None else usable}; the machine's: {total}; {THREADS}: "
           f"{args.threads if args.threads is not None else os.environ.get(THREADS, 'not set (run_shards.py uses CPUs / workers)')}")
+    jobs = count_jobs(args.input, passthrough)
+    too_many = oversubscribed(args.workers, jobs)
+    if too_many:
+        print(f"time_writers: WARNING: run_shards.py will make {jobs} job(s) (one for each split folder and pack, with --pack/--split "
+              f"as given), so at most {jobs} writer(s) run at once; for --workers {' '.join(map(str, too_many))} the rows run "
+              f"min(N, {jobs}) = {jobs} writer(s). A larger N then adds no writer, and with {THREADS} unset it only cuts each "
+              "writer's tokenizer threads to CPUs / N, so its time would lean against a large N. Give --pack at least "
+              f"{max(args.workers)} packs, or --split all, or time a slice of every pack.", file=sys.stderr)
+        if args.strict:
+            sys.exit(2)
     args.work_dir.mkdir(parents=True, exist_ok=True)
     rows = []
     for n in args.workers:
-        row = time_one(n, args, passthrough, args.work_dir, args.keep)
-        print(f"workers {n}: {row['wall_seconds']} s, {row['tokens']} tokens, exit {row['exit_code']}", flush=True)
+        row = time_one(n, args, passthrough, args.work_dir, args.keep, jobs)
+        print(f"workers {n} ({row['concurrency']} running): {row['wall_seconds']} s, {row['tokens']} tokens, exit {row['exit_code']}", flush=True)
         rows.append(row)
     same = len({r["files_sha256"] for r in rows}) == 1 and len({r["tokens"] for r in rows}) == 1
     failed = [r["workers"] for r in rows if r["exit_code"] != 0 or r["tokens"] == 0]
@@ -135,10 +190,13 @@ def main(argv=None):
     else:
         print("shards for every count: " + ("identical" if same else "DIFFERENT"))
     print("This is a measurement on this machine and these packs; a 'workers' value in a job request is to be taken from it.")
+    if too_many:
+        print(f"time_writers: WARNING: the rows for workers {too_many} ran {jobs} writer(s) at most (see 'running'); do not read them "
+              "as figures for that many writers.", file=sys.stderr)
     if failed:
         print(f"time_writers: run_shards.py failed or wrote no tokens with workers {failed}", file=sys.stderr)
-    (args.work_dir / "timing.json").write_text(json.dumps({"cpus_usable": usable, "cpus_total": total, "identical_shards": same,
-                                                           "rows": rows}, indent=2) + "\n", encoding="utf-8")
+    report = {"cpus_usable": usable, "cpus_total": total, "jobs": jobs, "counts_above_jobs": too_many, "identical_shards": same, "rows": rows}
+    (args.work_dir / "timing.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return 0 if same and not failed else 1
 
 

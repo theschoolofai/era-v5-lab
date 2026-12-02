@@ -119,11 +119,26 @@ measured on the job machine first). After the F2 stage has written `final/`, on 
 ```
 python -I teams/01-data-a/shards/time_writers.py --input <run>/final --manifest <run>/pipeline_manifest.json \
     --tokenizer <p1536>/tokenizer.json --dataset-version corpus-v1 --pack-table <pack_metadata.json> \
-    --work-dir out/time_writers --workers 1 8 16 32 --pack <one big pack> --pack <two or three small packs>
+    --work-dir out/time_writers --workers 1 8 16 32 --split all --strict
 ```
 
-It writes the same shards once for each number of writers and prints wall seconds, tokens per second, tokens per second per
-writer, and each writer's peak memory (N times it bounds the run's writers), and checks the shards are identical for every
+Give it at least max(N) jobs. `run_shards.py` makes one job of each (split folder, pack), with the pack's parts in order, and
+runs at most N at once, so a count above the number of jobs runs no more writers than there are jobs (and, with
+`RAYON_NUM_THREADS` not set, only cuts each writer's tokenizer threads to CPUs / N, which makes a large N look slower than it
+is). The command above has no `--pack`, so every pack is a job (two with `--split all`: its train and held-out parts), and it
+stops (`--strict`, exit 2, nothing written) when a count is above the number of jobs; without `--strict` it only warns on
+stderr. Do not pick a few packs for 32 writers: `--pack` must name at least 32 packs, or use a slice of every pack, which keeps
+the time short: the first part of each pack and its sidecar (`<part>.parquet.f2.json`), linked into a new folder that becomes
+`--input`:
+
+```
+RUN=<run, as an absolute path>; mkdir slice
+for d in "$RUN"/final/*/*/; do rel=${d#"$RUN"/final/}; f=$(ls "$d"*.parquet | head -1); mkdir -p "slice/$rel"; ln -s "$f"* "slice/$rel"; done
+```
+
+It writes the same shards once for each number of writers and prints, for each, the writers that ran (`running` =
+min(N, jobs), also `concurrency` in `timing.json`), wall seconds, tokens per second, tokens per second per running writer, and
+each writer's peak memory (the running writers times it bounds the run), and checks the shards are identical for every
 number. Put the number that is fastest and fits in memory into the job request (`--shard-workers N`); #1010 measured 4.78 to
 4.97M tokens per second with 12 writers on 12 cores, and a writer peaks at 1 to 4 GB, so 12 writers fit a 64 GiB machine.
 Set `RAYON_NUM_THREADS=1` first to time one tokenizer thread per writer, and compare the two CPU counts it prints: in a
