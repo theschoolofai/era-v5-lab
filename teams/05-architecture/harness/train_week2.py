@@ -443,6 +443,19 @@ def main():
             if error.name not in ("common", "common.events", "common.reasons"):
                 raise
             p.error("Add teams/07-infrastructure to PYTHONPATH to use --watchdog-s")
+
+    def heartbeat(final=False):
+        """No-op unless Team 7's supervisor runs with --heartbeat-s and sets V5_HEARTBEAT_FILE."""
+
+    if os.environ.get("V5_HEARTBEAT_FILE"):
+        # Team 7's outside heartbeat (#1161): the supervisor SIGKILLs this run when no step finishes for
+        # --heartbeat-s, which also catches a stopped process or native code holding the GIL
+        try:
+            from common.heartbeat import beat as heartbeat
+        except ModuleNotFoundError as error:
+            if error.name not in ("common", "common.heartbeat"):
+                raise
+            p.error("V5_HEARTBEAT_FILE is set: add teams/07-infrastructure to PYTHONPATH (Team 7 heartbeat)")
     started = time.perf_counter()
     if args.out.exists() and any(args.out.iterdir()):
         p.error("Use a fresh output directory")
@@ -1091,6 +1104,7 @@ def main():
             log(row)
         if watchdog is not None:
             watchdog.arm(completed)
+        heartbeat()
         initial_evaluation = not (study is not None and growth_stage['kind'] == 'dense'
                                   and study['payload']['protocol'].get('initial_dense_evaluation') is False)
         if not rows and not args.prepare_only and initial_evaluation:
@@ -1131,6 +1145,7 @@ def main():
                 break
             if watchdog is not None:
                 watchdog.arm(completed)
+            heartbeat()
             if device.type == "cuda":
                 torch.cuda.synchronize()
             tick = time.perf_counter()
@@ -1268,6 +1283,7 @@ def main():
             tokens += count
             if watchdog is not None:
                 watchdog.arm(completed)
+            heartbeat()
             row = {
                 "step": step,
                 "train/ce_loss": ntp_value,
@@ -1367,6 +1383,8 @@ def main():
             if (tokens != puzzle_descriptor['budget']['loss_targets']
                     or (tree_sha256(stream.state_dict()) if puzzle_descriptor['budget'].get('sampler_kind') == 'g6-mixture' else sampler_hash(stream.state_dict())) != puzzle_descriptor['budget']['final_sampler_sha256']):
                 raise ValueError("Puzzle final token exposure or sampler differs from frozen budget")
+        # Training is over: the final save and wait() below are not a hang (the supervisor stops watching)
+        heartbeat(final=True)
         # Interrupted segments must not introduce extra validation events into resume history.
         writer.flush()
         if external is not None:
