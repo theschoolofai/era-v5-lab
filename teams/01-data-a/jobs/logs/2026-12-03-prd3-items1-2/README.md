@@ -56,3 +56,62 @@ python3 -m pytest teams/01-data-a/onboarding/tests -q --disable-warnings -p no:c
 
 Output: `tests.txt` (the run was wrapped in `/usr/bin/time -p`). The suite has no test of the two builders; their
 outputs are checked by the hashes above.
+
+## B1 refresh (3 Dec, after merging `g1-b2-production-readiness` at `2ff9f929`)
+
+patilvijay23 synced TSAI main into `g1-b2-production-readiness` at `2ff9f929`, with B1's correction
+theschoolofai/era-v5-lab#1263 (merge `c8cfa178`). #98 merged that branch (`85c76801`). The two builders then ran
+again, with the three item 4 builders that read their outputs. The first run above, with its inputs and hashes, stays as
+history.
+
+| Input or builder | First run | B1 refresh |
+|---|---|---|
+| `supply/new_sources_preliminary.csv` (B1) | `77afba04fe29` (`7c142847`) | `cc839f9ed182` (#1263) |
+| `onboarding/results/prd3-metadata-v1/build_reconciliation.py` | `a6cf6e88321e` | `049f8c889be0` (runs 4–7 ran `5fdf407fe80e`, which differs only in its docstring) |
+| every other input above, and `build_terms.py` | as above | unchanged |
+
+One builder change, in item 1: B1 now names the dataset card in the additions' licence source, with the D8 note (#941)
+as a cross-reference. So the note that B1 "cites the D8 note, not the card" now fires only when no card is named.
+
+```
+python3 -I -B teams/01-data-a/onboarding/results/prd3-metadata-v1/build_reconciliation.py
+python3 -I -B teams/01-data-a/onboarding/results/prd3-terms-v1/build_terms.py
+```
+
+Output: `run.txt`, section "B1 refresh". It holds seven runs:
+- **Run 1:** its hash lines failed, because the shell did not split the file list.
+- **Runs 2–3:** before the item 1 note fix.
+- **Runs 4–5:** before item 4's readiness fix.
+- **Runs 6–7:** the final pair, with the same hashes.
+- **Run 8:** after the item 1 builder's docstring was brought up to date. The same five hashes.
+
+| Stage | Wall time (s) | Result |
+|---|---:|---|
+| item 1 builder | 0.43 (cold), 0.05 | `reconciliation.csv`: 26 rows (28 at `7c142847`) |
+| item 2 builder | 0.05 | `terms_attribution.csv`: 37 rows, 175 packs |
+| onboarding tests | 27.09 | 464 passed, 1 failed, 2 subtests passed |
+
+| Output | sha256 | First run |
+|---|---|---|
+| `reconciliation.csv` | `3258b8c9ca89c23bb36e75716b5d9e1c9637541b1a2385f8dad2276b6166ba66` | `773f2c36…` |
+| `terms_attribution.csv` | `f26a446968a9998367367fabf06cc4ab789eff45ca291f2ea68717b4077ed97f` | `f7899ea9…` |
+
+What changed:
+- **Item 1, revision:** both rows close. B1 now records the revisions B2 pins for `b2-the-stack-v2-dedup` and
+  `b2-stack-edu`.
+- **Item 1, licence source:** `b2-the-stack-github-issues` stays "recorded three ways". B1 and B2 now name the same
+  card; only the older intake copy differs. The decision stays pending.
+- **Item 1, additions:** B1's licence source for OpenCodeReasoning-2 (two packs), Nemotron-SFT-Math-v4, xLAM and PG-19
+  now names the dataset card at the revision B2 pins. B1 now gives PG-19's rule check. TSAI's and G10's decisions on
+  the additions stay pending.
+- **Item 2, B1 cells:**
+  - Cosmopedia's attribution reads "yes (Apache-2.0 notice)" (was "no").
+  - The four compiler-IR packs and documentation stay "unclear", now with B1's reason (no licence section on the
+    card; the licence owner is to rule).
+  - PG-19's rule check reads "passes" (was blank in B1).
+  - Every row stays PENDING.
+
+The one failing test is `test_intake_matches_merged_supply`. It compares B2's historical intake snapshot
+(`onboarding/inventory/new_sources_7c142847.csv`, `b2_candidates_7c142847.csv`) with the corrected supply CSV. It is
+the integration branch's baseline failure (448 passed, 1 failed there; the 16 more passes here are item 4's tools). The
+snapshot is left as it is. Output: `tests.txt`, section "B1 refresh".

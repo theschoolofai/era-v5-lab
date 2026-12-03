@@ -52,6 +52,6 @@ that is BLOCKED, and `blocked_gates` counts them. `route` and `gold_tier` come f
 
 ## Not covered
 
-- Items 1 and 2 read B1's list as it is in this branch (`7c142847`); the fixes of theschoolofai/era-v5-lab#1263 will
-  change some item 1 rows once they reach this branch.
+- Items 1 and 2 read B1's list as this branch holds it. Since the merge of `2ff9f929`, that includes the fixes of
+  theschoolofai/era-v5-lab#1263, and the readiness reflects them; the rows built against `7c142847` are in the job logs.
 - Blockers are the ones recorded in the files above; a reviewer may still find others.

@@ -4,7 +4,8 @@
 
 B2: onboarding/results/cleaning-decisions-v2/pack_cleaning_decisions.csv (167 packs) and
     onboarding/results/new-source-prep-v1/metadata.json (the seven eligible additions, eight packs).
-B1: supply/new_sources_preliminary.csv and supply/b2_candidates.csv (#959, pinned 7c142847), and the older intake copy
+B1: supply/new_sources_preliminary.csv and supply/b2_candidates.csv (#959, as this branch holds them: since the merge of
+    2ff9f929, with theschoolofai/era-v5-lab#1263's corrections; first built at 7c142847), and the older intake copy
     onboarding/inventory/new_sources_43854e40.csv.
 
 One row per (pack, field) that needs a decision:
@@ -155,8 +156,12 @@ def main():
             recorded = "; ".join(g10.get(source["hub_id"].lower(), []))
             research_only = "research purposes only" in json.dumps(source.get("terms", "")).lower()
             notes = []
-            if "D8 note" in listed:
+            sources = [b["licence_source"] for b in b1]
+            if any("D8 note" in s and "card at" not in s for s in sources):
                 notes.append("B1's licence source cites the D8 note (#941), not the card")
+            elif any("card at" in s and "D8" in s for s in sources):
+                notes.append("B1's licence source names the dataset card (theschoolofai/era-v5-lab#1263); "
+                             "the D8 note (#941) is a cross-reference")
             if research_only:
                 notes.append("the card says research purposes only; the recorded decision does not mention that "
                              "clause or pretraining use, which are for TSAI to confirm for B2")

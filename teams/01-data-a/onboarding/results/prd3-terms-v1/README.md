@@ -1,7 +1,9 @@
 # PRD-3 item 2: generator terms and attribution, as recorded
 
 For every B2 source, the licence, the attribution it asks for, the generator model and its terms, and every decision
-recorded for it, as B2, B1 (#959) and G10's licence table record them. `terms_attribution.csv` has one row per source and
+recorded for it, as B2, B1 and G10's licence table record them. B1 is #959 as corrected by theschoolofai/era-v5-lab#1263,
+read from `g1-b2-production-readiness` at `2ff9f929` (`supply/new_sources_preliminary.csv`, blob `cc839f9e`). The first
+build read B1 at `7c142847`; its hash stays in the job log. `terms_attribution.csv` has one row per source and
 (generator claim, licence) group of its packs: 37 rows covering all 167 B2 packs and the eight packs of the seven
 additions. Every row's status is PENDING: no approval is inferred, and a decision recorded for another subset or for a
 post-training set is quoted with its set ID, not applied.
@@ -14,8 +16,11 @@ It reads `cleaning-decisions-v2/pack_cleaning_decisions.csv` and `new-source-pre
 `supply/new_sources_preliminary.csv` (B1, matched to packs by hub ID and subset) and
 `teams/10-post-training/licences/licence_table.md` (G10), with the readers of `../prd3-metadata-v1/build_reconciliation.py`.
 
-Speed and tests: 0.07 s wall time on one laptop, CPU only; onboarding tests 449 passed. The run log, input pins and
-output hash are in [jobs/logs/2026-12-03-prd3-items1-2](../../../jobs/logs/2026-12-03-prd3-items1-2/README.md).
+Speed and tests: 0.05 s wall time on one laptop, CPU only.
+- **Tests:** 464 passed and 1 failed. The failure is the known historical-snapshot test,
+  `test_intake_matches_merged_supply`.
+- **Run log:** the log, input pins and output hashes are in
+  [jobs/logs/2026-12-03-prd3-items1-2](../../../jobs/logs/2026-12-03-prd3-items1-2/README.md).
 
 ## The rules, as the repository records them
 
@@ -43,9 +48,14 @@ output hash are in [jobs/logs/2026-12-03-prd3-items1-2](../../../jobs/logs/2026-
   Qwen3-30B-A3B), Nemotron-Pretraining-Code (Mixtral-8x22B), and the additions: OpenCodeReasoning-2 (DeepSeek-R1, QwQ),
   Nemotron-SFT-Math-v4 (DeepSeek-V4-Pro), xLAM (DeepSeek-V2-Chat, Mixtral-8x22B) and Nemotron-Pretraining-SFT
   (DeepSeek, Qwen, Mixtral and others; B1: "Nemotron 340B part needs the generator check").
-- **Attribution B1 marks unknown, unclear or no:** the NVIDIA-licensed Nemotron-CC-v2 (all six packs) and Nemotron code
-  (unknown), five starcoder2data-extras packs (the four compiler-IR packs and documentation: unclear), and Cosmopedia
-  (no, although its licence is Apache-2.0).
+- **Attribution B1 marks unknown or unclear:**
+  - **Unknown:** the NVIDIA-licensed Nemotron-CC-v2 (all six packs) and Nemotron code.
+  - **Unclear:** five starcoder2data-extras packs (the four compiler-IR packs and documentation). B1 now gives the
+    reason: the card at `1ba0d4f3` has no licence section or Hub tag, and the rows carry no per-file licence, so the
+    licence owner is to rule.
+  - **Corrected by theschoolofai/era-v5-lab#1263:** Cosmopedia, marked "no" at `7c142847` although its licence is
+    Apache-2.0, now reads "yes (Apache-2.0 notice)". PG-19's rule check, blank in B1 at `7c142847`, now reads
+    "passes".
 - **Card terms beyond the licence:** B2 records them only for the additions. xLAM's card says "research purposes only in
   support of an academic paper"; Nemotron-Pretraining-SFT's card says a model trained on it may be subject to the Qwen
   and DeepSeek licence agreements. For the 167 B2 packs, B2's terms review is still PENDING; B1's rule check records the

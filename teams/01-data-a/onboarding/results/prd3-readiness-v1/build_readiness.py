@@ -85,7 +85,8 @@ def main():
             pending.append("terms review PENDING (item 2)")
             if t2["generator_named"] == "not named":
                 pending.append("generator not named on the card (Team 10 generator rule)")
-            if t2["b1_attribution"].split(" | ")[0] in ("unknown", "unclear", "no"):
+            # B1 may give a reason after the value ("unclear: card has no licence section ..."); the value decides
+            if t2["b1_attribution"].split(" | ")[0].split(":")[0].strip() in ("unknown", "unclear", "no"):
                 pending.append(f"B1 attribution: {t2['b1_attribution']}")
         g_meta = gate(blocked, pending)
 
