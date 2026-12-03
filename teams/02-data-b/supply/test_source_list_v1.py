@@ -34,7 +34,10 @@ class Build(unittest.TestCase):
         self.assertEqual(r["card_licence"], "odc-by")
         self.assertEqual(frows, [dict(lane="indic", pack_id="ind-pa-fw2", hub_id="HuggingFaceFW/fineweb-2",
                                       revision="abc", path="data/pan_Guru/train/000_00000.parquet",
-                                      bytes=2_000_000_000, sha256="aa")])
+                                      bytes=2_000_000_000, sha256="aa",
+                                      url="https://huggingface.co/datasets/HuggingFaceFW/fineweb-2/resolve/abc/"
+                                          "data/pan_Guru/train/000_00000.parquet")])
+        self.assertEqual(r["worker"], "shared")
 
     def test_several_paths_and_moved_main(self):
         s = dict(SRC, paths="data/x.txt;data/y.txt")
@@ -53,6 +56,84 @@ class Build(unittest.TestCase):
         rows, _ = sl.build([dict(SRC, paths="data/nothing")], info, files)
         self.assertEqual(rows[0]["files"], 0)
         self.assertIn("no data files", rows[0]["note"])
+
+
+class Worker(unittest.TestCase):
+    def test_rule(self):
+        self.assertEqual(sl.worker("no", ""), "shared")
+        self.assertEqual(sl.worker("yes (auto)", ""), "tsai-only")
+        self.assertEqual(sl.worker("yes (manual)", ""), "tsai-only")
+        self.assertEqual(sl.worker("no", "card: research purposes statement"), "tsai-only")
+        self.assertEqual(sl.worker("no (not on the Hub)", ""), "shared")
+
+    def test_gated_source_is_tsai_only_and_hidden_sha_noted(self):
+        gated_info = lambda h: {"sha": "abc", "gated": "auto", "cardData": {"license": "other"}}
+        hidden = lambda h, r, p: [("go/train-0.parquet", 10, ""), ("go/train-1.parquet", 20, "")]
+        rows, frows = sl.build([dict(SRC, lane="code", hub_id="bigcode/starcoderdata", paths="go")], gated_info, hidden)
+        self.assertEqual((rows[0]["worker"], rows[0]["files"], rows[0]["bytes"]), ("tsai-only", 2, 30))
+        self.assertIn("2 of 2 files without sha256 (gated", rows[0]["note"])
+        self.assertEqual([f["sha256"] for f in frows], ["", ""])
+
+    def test_special_terms_make_tsai_only(self):
+        rows, _ = sl.build([dict(SRC, special_terms="card: research purposes statement")], info, files)
+        self.assertEqual(rows[0]["worker"], "tsai-only")
+
+
+class NotOnTheHub(unittest.TestCase):
+    MAP = (b"https://data.hplt-project.org/three/sorted/hin_Deva/5_1.jsonl.zst\n"
+           b"https://data.hplt-project.org/three/sorted/hin_Deva/10_1.jsonl.zst\n")
+    SIZES = {"https://data.hplt-project.org/three/sorted/hin_Deva/5_1.jsonl.zst": 700,
+             "https://data.hplt-project.org/three/sorted/hin_Deva/10_1.jsonl.zst": 41}
+
+    def hplt(self, revision):
+        return dict(SRC, pack_id="ind-hi-hplt", hub_id="data.hplt-project.org/three/sorted", revision=revision,
+                    paths="hin_Deva.map")
+
+    def test_map_pin_sizes_and_urls(self):
+        import hashlib
+        sha = hashlib.sha256(self.MAP).hexdigest()
+        seen = []
+        fetch = lambda url: seen.append(url) or self.MAP
+        rows, frows = sl.build([self.hplt(sha)], info, files, fetch, self.SIZES.__getitem__)
+        r = rows[0]
+        self.assertEqual(seen, ["https://data.hplt-project.org/three/sorted/hin_Deva.map"])
+        self.assertEqual((r["files"], r["bytes"], r["pin_is_main"], r["gated"], r["worker"]),
+                         (2, 741, "yes", "no (not on the Hub)", "shared"))
+        self.assertEqual([f["path"] for f in frows], ["hin_Deva/10_1.jsonl.zst", "hin_Deva/5_1.jsonl.zst"])
+        self.assertEqual(frows[0]["url"], "https://data.hplt-project.org/three/sorted/hin_Deva/10_1.jsonl.zst")
+        self.assertEqual({f["sha256"] for f in frows}, {""})
+
+    def test_changed_map_is_reported(self):
+        rows, _ = sl.build([self.hplt("0" * 64)], info, files, lambda u: self.MAP, self.SIZES.__getitem__)
+        self.assertTrue(rows[0]["pin_is_main"].startswith("no (map is now "))
+
+
+class FileOutputs(unittest.TestCase):
+    def row(self, lane, n, url="https://huggingface.co/datasets/d/resolve/r/p"):
+        return dict(lane=lane, pack_id="p", hub_id="d", revision="r", path=f"f{n}.parquet", bytes=n, sha256="s",
+                    url=url)
+
+    def test_routing(self):
+        rows = [self.row("indic", 1), self.row("code-adjacent", 2), self.row("english", 3),
+                self.row("indic", 4, url="https://data.hplt-project.org/x.zst")]
+        out = sl.file_outputs(rows)
+        self.assertEqual({k: len(v) for k, v in out.items()},
+                         {"source_list_v1_files.csv": 2, "source_list_v1_files_english.csv": 1,
+                          "source_list_v1_files_not_hub.csv": 1})
+
+    def test_big_lane_is_split_under_the_limit_and_keeps_every_row(self):
+        rows = [self.row("english", n) for n in range(200)]
+        out = sl.file_outputs(rows, max_bytes=2000)
+        names = [k for k in out if k.startswith("source_list_v1_files_english_")]
+        self.assertGreater(len(names), 1)
+        self.assertEqual(sum(len(out[k]) for k in names), 200)
+        for k in names:
+            self.assertLessEqual(len(sl.csv_text(out[k], sl.FILE_FIELDS).encode("utf-8")), 2000)
+
+    def test_masked_lfs_oid_is_empty(self):
+        self.assertEqual(sl.lfs_sha256({"lfs": {"oid": "*" * 64}}), "")
+        self.assertEqual(sl.lfs_sha256({"lfs": {"oid": "ab12"}}), "ab12")
+        self.assertEqual(sl.lfs_sha256({}), "")
 
 
 class Pieces(unittest.TestCase):
@@ -89,11 +170,29 @@ class SourcesFile(unittest.TestCase):
             rows = list(csv.DictReader(f))
         ids = [r["pack_id"] for r in rows]
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertEqual({r["lane"] for r in rows}, {"indic", "code-adjacent"})
+        self.assertEqual({r["lane"] for r in rows}, {"indic", "code-adjacent", "code", "english", "math", "science"})
         for r in rows:
             self.assertTrue(all(r[k] for k in ("hub_id", "revision", "paths", "licence", "licence_source")), r)
             if r["hub_id"].count("/") == 1:
                 self.assertRegex(r["revision"], r"^[0-9a-f]{40}$")  # a pin is a full commit sha
+            else:
+                self.assertRegex(r["revision"], r"^[0-9a-f]{64}$")  # HPLT: sha256 of its map file
+                self.assertTrue(r["paths"].endswith(".map"))
+        self.assertNotIn("nvidia/Nemotron-CC", {r["hub_id"] for r in rows})  # TSAI adds the NVIDIA rows
+
+    def test_other_lanes_take_team1_pins(self):
+        """Every row of the new lanes has the hub_id and revision of Team 1's dataset list (#959)."""
+        t1 = HERE.parents[1] / "01-data-a" / "supply" / "dataset_list.csv"
+        if not t1.exists():
+            self.skipTest("Team 1's dataset_list.csv is not in this checkout")
+        with open(t1, encoding="utf-8") as f:
+            team1 = {r["pack_id"]: r for r in csv.DictReader(f)}
+        with open(HERE / "source_list_v1_sources.csv", encoding="utf-8") as f:
+            rows = [r for r in csv.DictReader(f) if r["lane"] in ("code", "english", "math", "science")]
+        self.assertEqual(len(rows), 11)
+        for r in rows:
+            self.assertEqual((r["hub_id"], r["revision"]), (team1[r["pack_id"]]["hub_id"],
+                                                            team1[r["pack_id"]]["revision"]), r["pack_id"])
 
     def test_main_writes_both_files(self):
         with tempfile.TemporaryDirectory() as d:

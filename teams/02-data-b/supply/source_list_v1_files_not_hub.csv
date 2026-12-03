@@ -1,0 +1,7 @@
+lane,pack_id,hub_id,revision,path,bytes,sha256,url
+indic,ind-hi-hplt,data.hplt-project.org/three/sorted,0c9f42b94ae80ee3ec3d56556314dc8b7dc6154dc6fa4dd1a2df2839fdbdd536,hin_Deva/10_1.jsonl.zst,41269608,,https://data.hplt-project.org/three/sorted/hin_Deva/10_1.jsonl.zst
+indic,ind-hi-hplt,data.hplt-project.org/three/sorted,0c9f42b94ae80ee3ec3d56556314dc8b7dc6154dc6fa4dd1a2df2839fdbdd536,hin_Deva/5_1.jsonl.zst,6757571304,,https://data.hplt-project.org/three/sorted/hin_Deva/5_1.jsonl.zst
+indic,ind-hi-hplt,data.hplt-project.org/three/sorted,0c9f42b94ae80ee3ec3d56556314dc8b7dc6154dc6fa4dd1a2df2839fdbdd536,hin_Deva/6_1.jsonl.zst,10473661648,,https://data.hplt-project.org/three/sorted/hin_Deva/6_1.jsonl.zst
+indic,ind-hi-hplt,data.hplt-project.org/three/sorted,0c9f42b94ae80ee3ec3d56556314dc8b7dc6154dc6fa4dd1a2df2839fdbdd536,hin_Deva/7_1.jsonl.zst,19210829976,,https://data.hplt-project.org/three/sorted/hin_Deva/7_1.jsonl.zst
+indic,ind-hi-hplt,data.hplt-project.org/three/sorted,0c9f42b94ae80ee3ec3d56556314dc8b7dc6154dc6fa4dd1a2df2839fdbdd536,hin_Deva/8_1.jsonl.zst,19340762596,,https://data.hplt-project.org/three/sorted/hin_Deva/8_1.jsonl.zst
+indic,ind-hi-hplt,data.hplt-project.org/three/sorted,0c9f42b94ae80ee3ec3d56556314dc8b7dc6154dc6fa4dd1a2df2839fdbdd536,hin_Deva/9_1.jsonl.zst,4147930525,,https://data.hplt-project.org/three/sorted/hin_Deva/9_1.jsonl.zst
