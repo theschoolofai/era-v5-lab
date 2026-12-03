@@ -1,6 +1,7 @@
 {
  "about": "What each team folder becomes in the combined public repository. Only the listed paths go in. Every other path stays in the lab repository.",
  "max_file_mb": 5,
+ "allow_large": {"teams/03-tokenizer/release/tokenizer.json": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"},
  "root_files": {"README.md": "teams/11-release/release/combined_readme_v0.md"},
  "held_back": {"what": "The KAS head code. TSAI decides on Sat 5 Dec 2026", "path": "(^|[/_.-])kas([/_.-]|$)|kas_", "code": "\\bW_out\\b|\\btok_[cu]\\b|KASHead|KASCodec|KASInput|fold_kas_head|kas_head_ce|^\\s*(?:class|def)\\s+\\w*[Kk][Aa][Ss]_|^\\s*class\\s+\\w*KAS"},
  "teams": {

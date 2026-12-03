@@ -43,6 +43,8 @@ The checker fails, and builds nothing, when a file that goes in breaks one of th
 
 Compiled Python files never go in.
 
+A file over 5 MB also makes the checker fail. One file is allowed by name: `teams/03-tokenizer/release/tokenizer.json`. The checker compares its sha256 with the one in `layout.json`, which is the frozen p1536 ([TSAI comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7381852156)).
+
 ## Licence
 
 TSAI decides the licence of the code. Main has no `LICENSE` file today. Three files hold code of others, and their notices must stay:
@@ -71,4 +73,4 @@ Release found these by a search for licence words. Each team confirms that its f
 | Paths that kept code names and the list leaves out: take them in, or say that they are not needed | Each owner team |
 | The placeholders of the README | The teams that the README names |
 
-Run `public_repo.py --list` for the file names. The tool looks for e-mail addresses, access keys, private keys, home folders and files over the size limit. It does not judge the text of a file.
+Run `public_repo.py --list` for the file names. The tool looks for e-mail addresses, access keys, private keys and home folders. It does not judge the text of a file.

@@ -3,6 +3,7 @@
     python teams/11-release/release/public_repo/test_public_repo.py      # or: python -m pytest -q <this file>
 """
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -53,13 +54,12 @@ def test_scan_finds_each_kind():
     with tempfile.TemporaryDirectory() as d:
         bad = {"mail.txt": "a.person" + "@" + "mail.com", "key.txt": "AKIA" + "A" * 16,
                "pem.txt": "-----BEGIN " + "PRIVATE KEY-----", "home.txt": "/home" + "/someone/x",
-               "big.bin": "x" * 1_100_000, "ok.txt": "user" + "@" + "example.com /home/user/x"}
+               "ok.txt": "user" + "@" + "example.com /home/user/x"}
         for n, s in bad.items():
             with open(os.path.join(d, n), "w") as h:
                 h.write(s)
-        assert pr.scan(d, sorted(bad), 1) == {"e-mail address": ["mail.txt"], "access key": ["key.txt"],
-                                              "private key": ["pem.txt"], "home folder": ["home.txt"],
-                                              "larger than 1 MB": ["big.bin"]}
+        assert pr.scan(d, sorted(bad)) == {"e-mail address": ["mail.txt"], "access key": ["key.txt"],
+                                              "private key": ["pem.txt"], "home folder": ["home.txt"]}
 
 
 MODELS = ["A" "100", "H" "200", "NVIDIA " "H" "100", "GeFor" "ce R" "TX 3" "090", "R" "TX 4" "090 Ti", "Tes" "la T" "4",
@@ -87,6 +87,30 @@ def test_held_back_files_are_found_by_path_and_by_code():
                 h.write(text)
         assert pr.held_back(d, sorted(files), RULE) == ["a/b.py line 2", "a/c.py line 1", "a/kas/x.md (path)", "a/kas_x.py (path)"]
         assert pr.held_back(d, sorted(files), None) == [] and pr.held_back(d, [], RULE) == []
+
+
+def test_a_large_file_goes_in_only_by_name_and_sha256():
+    with tempfile.TemporaryDirectory() as d:
+        sizes = {"at_limit.bin": 1_000_000, "big.bin": 1_000_001, "small.bin": 0}
+        for f, n in sizes.items():
+            with open(os.path.join(d, f), "wb") as h:
+                h.write(b"x" * n)
+        kept, good = sorted(sizes), hashlib.sha256(b"x" * 1_000_001).hexdigest()
+        assert pr.large(d, kept, 1, {}) == ["big.bin is over 1 MB"]
+        assert pr.large(d, kept, 1, {"big.bin": good}) == []
+        assert pr.large(d, kept, 1, {"big.bin": "0" * 64}) == ["big.bin does not have the sha256 of the layout"]
+        assert pr.large(d, ["small.bin"], 1, {"big.bin": good}) == ["big.bin is allowed and does not go in"]
+        assert pr.large(d, [], 1, {}) == []
+
+
+def test_the_allowed_tokenizer_has_the_sha256_of_the_tokenizer_release():
+    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(pr.__file__)), *[".."] * 4))
+    with open(os.path.join(os.path.dirname(os.path.abspath(pr.__file__)), "layout.json"), encoding="utf-8") as h:
+        allow = json.load(h)["allow_large"]
+    with open(os.path.join(root, "teams/03-tokenizer/release/SHA256SUMS"), encoding="utf-8") as h:
+        sums = dict(reversed(r.split()) for r in h if r.strip())
+    assert list(allow) == ["teams/03-tokenizer/release/tokenizer.json"]
+    assert allow["teams/03-tokenizer/release/tokenizer.json"] == sums["release/tokenizer.json"]
 
 
 def test_left_out_files_and_compiled_files_stay_out():
@@ -120,6 +144,7 @@ def test_the_exit_code_and_no_build_on_a_planted_file():
         subprocess.run(["git", "init", "-q", root], check=True)
         assert run("m.json", '{"gpu": "' + MODELS[3] + '"}') == (1, True, False)
         assert run("kas_x.py", "x = 1") == (1, True, False)
+        assert run("big.bin", "x" * 5_000_001) == (1, True, False)
         assert run("kas_x.py", "x = 1", ["kas_x.py"]) == (0, False, True)
 
 

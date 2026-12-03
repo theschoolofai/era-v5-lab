@@ -3,8 +3,8 @@
     python teams/11-release/release/public_repo/public_repo.py                 # dry run: check and count, write nothing
     python teams/11-release/release/public_repo/public_repo.py --out <folder>  # also copy the files and write SHA256SUMS
 
-The exit code is 1 when the layout has a problem, or when a file that goes in names a hardware model or belongs to
-held-back code. Folder names do not change, because code names them (teams/<NN>-<name>/...). Needs Python and git only.
+The exit code is 1 when the layout has a problem, or when a file that goes in names a hardware model, belongs to
+held-back code, or is too large. A large file may go in by name, with its sha256. Folder names do not change, because code names them (teams/<NN>-<name>/...). Needs Python and git only.
 """
 import argparse
 import hashlib
@@ -92,14 +92,26 @@ def held_back(root, kept, rule):
     return out
 
 
-def scan(root, kept, max_mb):
+def large(root, kept, max_mb, allow):
+    """Files over the limit, except those that are allowed by name and have the sha256 that the layout gives."""
+    out = [f"{f} is allowed and does not go in" for f in sorted(set(allow) - set(kept))]
+    for f in kept:
+        path = os.path.join(root, f)
+        if f in allow:
+            with open(path, "rb") as h:
+                if hashlib.sha256(h.read()).hexdigest() != allow[f]:
+                    out.append(f"{f} does not have the sha256 of the layout")
+        elif os.path.getsize(path) > max_mb * 1e6:
+            out.append(f"{f} is over {max_mb} MB")
+    return out
+
+
+def scan(root, kept):
     """Findings that a person must clear: {kind: [file, ...]}."""
     found = {}
     for f in kept:
         with open(os.path.join(root, f), "rb") as h:
             data = h.read()
-        if len(data) > max_mb * 1e6:
-            found.setdefault(f"larger than {max_mb} MB", []).append(f)
         for kind, rx in LEAKS.items():
             if rx.search(data):
                 found.setdefault(kind, []).append(f)
@@ -165,12 +177,16 @@ def main(argv=None):
         with open(os.path.join(a.root, f), encoding="utf-8", errors="replace") as h:
             for p in outside(named_paths(h.read()), has, all_paths):
                 needs.setdefault(p, []).append(f)
-    found = scan(a.root, kept, layout["max_file_mb"])
+    found = scan(a.root, kept)
+    allow = layout.get("allow_large", {})
+    big = large(a.root, kept, layout["max_file_mb"], allow)
+    for f in sorted(allow):
+        print(f"allowed by name: {f}" + ("" if any(b.startswith(f + " ") for b in big) else ", sha256 ok"))
     names, head = hardware(a.root, kept), held_back(a.root, kept, layout.get("held_back"))
     for why, rows in sorted(layout.get("left_out", {}).items()):
         print(f"left out, {why}: {len(rows)} file(s)")
     for title, rows in (("layout problems", problems), ("hardware names (must be 0)", names),
-                        ("held-back files (must be 0)", head), ("paths that the README names and the public repository lacks", gap),
+                        ("held-back files (must be 0)", head), ("large files (must be 0)", big), ("paths that the README names and the public repository lacks", gap),
                         ("paths that kept code names and the public repository lacks", sorted(needs))):
         print(f"{title}: {len(rows)}")
         for r in rows if a.list else rows[:3]:
@@ -179,7 +195,7 @@ def main(argv=None):
         print(f"to clear, {kind}: {len(rows)} file(s)")
         for r in rows if a.list else rows[:3]:
             print("   ", r)
-    failed = bool(problems or names or head)
+    failed = bool(problems or names or head or big)
     print("FAIL" if failed else "PASS")
     if a.out and failed:
         print("not built")
