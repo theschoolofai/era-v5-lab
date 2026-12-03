@@ -54,6 +54,30 @@ def pinned_file(root, reference):
     return path
 
 
+def require_gold_harm_tiers(reports, decision, pack_id):
+    plans = decision.get('gold_harm_tiers')
+    require(isinstance(plans, dict), 'gold/harm requires a reviewed tier plan by pack')
+    approved = plans.get(pack_id)
+    require(approved in (['R', 'T'], ['R', 'N']),
+            'gold/harm requires an approved R+T or R+N plan for this pack')
+    tiers = [report.get('tier') for report in reports]
+    require(len(tiers) == len(approved) and all(tier in approved for tier in tiers)
+            and all(tier in tiers for tier in approved),
+            'gold/harm requires exactly one passing report per approved tier')
+    for report in reports:
+        if report['tier'] == 'R':
+            continue
+        reviewers, authors = report.get('reviewers'), report.get('authors')
+        require(all(isinstance(names, list) and names
+                    and all(isinstance(name, str) and name.strip() for name in names)
+                    for names in (reviewers, authors)),
+                'gold/harm reader and author lists must be nonempty')
+        readers = {name.strip().casefold() for name in reviewers}
+        author_ids = {name.strip().casefold() for name in authors}
+        require(len(readers) >= 2 and readers.isdisjoint(author_ids),
+                'gold/harm requires two independent readers distinct from authors')
+
+
 def validate(request_path, assessment, decisions, evidence_root, stage):
     request = read(request_path)
     schema = read(ROOT / 'contracts/execution-request.schema.json')
@@ -96,6 +120,7 @@ def validate(request_path, assessment, decisions, evidence_root, stage):
             require(gate['status'] == 'PASS' and not gate['blockers'],
                     pack['pack_id'] + ': gate not passed: ' + name)
             require(bool(gate['evidence']), 'missing gate evidence: ' + name)
+            reports = []
             for evidence in gate['evidence']:
                 report = read(pinned_file(evidence_root, evidence))
                 require(report['result'] == 'PASS' and report['gate'] == name
@@ -104,12 +129,10 @@ def validate(request_path, assessment, decisions, evidence_root, stage):
                         and report['cleaner_sha256'] == request['cleaner_sha256']
                         and report['execution_request_sha256'] == request_hash,
                         'stale report revision, cleaner or input scope')
-                if name == 'gold_harm':
-                    reviewers, authors = report['reviewers'], report['authors']
-                    require(len(set(reviewers)) >= 2 and all(reviewers)
-                            and bool(authors) and all(authors)
-                            and not set(reviewers).intersection(authors),
-                            'gold/harm requires two independent readers distinct from authors')
+                reports.append(report)
+            if name == 'gold_harm':
+                adoption = by_decision[request['decision_references']['cleaner_adoption']]
+                require_gold_harm_tiers(reports, adoption, pack['pack_id'])
         for name in approvals:
             approval = pack['approvals'][name]
             require(approval['status'] == 'APPROVED', 'approval pending: ' + name)
