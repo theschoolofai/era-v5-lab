@@ -2,7 +2,7 @@
  "run_id": "pilot4",
  "arm": "full",
  "returncode": 1,
- "gpu": "NVIDIA L4",
+ "gpu": "24 GB cloud GPU",
  "train_source": "runs/pilot4/full.yaml on the run's Modal volume",
  "train": {
   "micro_rows": 2,

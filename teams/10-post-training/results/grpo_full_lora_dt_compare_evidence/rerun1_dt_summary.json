@@ -113,7 +113,7 @@
   "ok": true,
   "sync_path": "collective_rpc"
  },
- "gpu_name": "NVIDIA L4",
+ "gpu_name": "24 GB cloud GPU",
  "seconds": 4278.2,
  "seconds_per_step": 106.96,
  "peak_gpu_memory_gb": 10.33,

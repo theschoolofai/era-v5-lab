@@ -1,4 +1,4 @@
-# GRPO on one GPU: full fine-tuning, LoRA and Deletion Tuning side by side (Qwen2.5-0.5B, 1–2 Dec 2026)
+# GRPO on one GPU: full fine-tuning, LoRA and Deletion Tuning side by side (Qwen2.5-0.5B, 1 to 2 Dec 2026)
 
 **Scope.** A public-model method study on a 0.5B dense base model, with problems from Team 1's RL math pool. It makes no claim about the
 capstone model or its data. It is the GPU follow-up that `lab5_grpo_dt_vs_fft.md` §2 item 4 says its CPU stand-in
@@ -104,7 +104,7 @@ should from the same base. DT started at 10.2%. (Its mask starts with deletions,
 samples a 3.3-point gap is about 1.7 binomial standard errors, so it may be chance; on the held-out set at step 0 the
 gap is 0.2 points, 2.3% against 2.5%.)
 
-| arm | train reward, steps 1–10 / 11–20 / 21–30 / 31–40 | 31–40 minus step 1 | 31–40 minus 1–10 | drift from start, step 40 |
+| arm | train reward, steps 1 to 10 / 11 to 20 / 21 to 30 / 31 to 40 | 31 to 40 minus step 1 | 31 to 40 minus 1 to 10 | drift from start, step 40 |
 |---|---|---|---|---|
 | full FT | 18.6% / 29.1% / 34.4% / 36.2% | +22.7 pt | +17.6 pt | 0.1488 |
 | LoRA | 14.7% / 21.4% / 26.1% / 29.9% | +16.4 pt | +15.2 pt | 0.0487 |
@@ -113,7 +113,7 @@ gap is 0.2 points, 2.3% against 2.5%.)
 - Each step draws different problems, so a single arm's numbers mix learning with which problems came up. The
   differences between arms at the same step are the cleaner comparison.
 - The gaps to LoRA by 10-step block: full FT +3.9 / +7.7 / +8.4 / +6.2 points; DT −2.4 / −6.0 / −11.0 / −14.3 points.
-- How much each gap grew from steps 1–10 to 31–40, on the same prompts:
+- How much each gap grew from steps 1 to 10 to 31 to 40, on the same prompts:
   - full FT − LoRA: +2.3 points (−0.7 to +5.2), so not a clear change;
   - DT − LoRA: −11.9 points (−13.7 to −10.3);
   - full FT − DT: +14.2 points (+10.8 to +17.8).
@@ -227,7 +227,7 @@ Their `model` field is a neutral label, and `model_safetensors_sha256` identifie
 - Summed over the 40 steps, 45,470 per-step flips went to deleted and 42,405 back (a weight can flip more than once),
   a net change of +3,065. 9.0% of mask logits changed.
 - The mask is nearly frozen by about step 30. By 10-step block the flips are 59,771 / 19,810 / 6,639 / 1,655 (68% in
-  steps 1–10), and by step 40 only 0.24% of the probed mask logits get a gradient. The alpha ramp the paper spreads over
+  steps 1 to 10), and by step 40 only 0.24% of the probed mask logits get a gradient. The alpha ramp the paper spreads over
   150 steps is squeezed into 40 here: by step 10 only 0.64% of mask logits have a nonzero sigmoid slope
   (`dt_live_share`), and DT's training reward was flat after step 10. A longer ramp was not tried.
 - The paper's Table 7 gives 0.0393% (earliest saved) to 0.0405% (final) for its 0.5B GRPO run
@@ -257,7 +257,7 @@ before the change, without a sync, and after a sync.
 It shows:
 - All three methods run in G10's loop on one 24 GB cloud GPU with the vLLM sampler, and the sampler gets the weights the trainer
   sends. For LoRA those are the merged weights, and at lr 1e-4 the bf16 merge keeps 91% of the update at step 40.
-- On the training problems, full FT climbs most (+22.7 points from step 1 to steps 31–40), then LoRA (+16.4), and DT
+- On the training problems, full FT climbs most (+22.7 points from step 1 to steps 31 to 40), then LoRA (+16.4), and DT
   barely moves (+5.5).
 - Full FT's held-out reward rose from 2.5% to 7.0%, a change whose interval excludes zero (+4.5, +1.8 to +7.4). LoRA's
   (+1.8) and DT's (+1.2) do not. Full FT's cut-off share fell from 26.2% to 0.8%; if cut-off answers never scored,
