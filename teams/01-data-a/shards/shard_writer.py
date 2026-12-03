@@ -35,8 +35,8 @@ only) accepts another sha256 or another EOS name: the shard is marked dataset_ve
 Docs are encoded with encode_batch(add_special_tokens=False); each doc ends with one EOS, the id --eos-id (G3, G10).
 No BOS and no language tag. The normalizer is inside tokenizer.json, so no normalizer is applied here.
 
-What a doc says (an email address, a key, a special-token string) is the cleaner's business (clean.py): the writer does not read
-its text for that. A doc is left out, counted, and listed by doc_id in the quality report when:
+A doc is left out, counted, and listed by doc_id in the quality report when:
+  - secret:     a credential or private-key pattern matches its text. This backstop covers keys only; email policy is separate.
   - empty:      it encodes to no tokens (a doc of its EOS alone would add nothing to training);
   - special:    a special id appears inside it (tokenizers turns a literal "<|im_start|>" in the text into a special id; the
                 cleaner should have removed the string, so this is the backstop: the id cannot go into a shard);
@@ -61,6 +61,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -81,8 +82,16 @@ from dataio.loader import HEADER_BYTES, open_shard  # noqa: E402
 from dataio.prepare_fineweb import write_shard  # noqa: E402
 
 BATCH = 256
-LEFT_OUT = ("empty", "special", "roundtrip", "oversize")  # the reasons a doc is left out (shards written before 2026-12 also had "secret")
+LEFT_OUT = ("secret", "empty", "special", "roundtrip", "oversize")
 SHARD_SPLIT = {"train": "train", "heldout": "validation"}  # the pipeline's split folder -> the manifest's split
+
+
+# Keep the existing credential patterns as a narrow backstop after cleaning.
+KEY_PATTERN = re.compile(
+    r"AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}"
+    r"|\bsk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}",
+    re.IGNORECASE,
+)
 
 
 def sha(path):
@@ -204,6 +213,9 @@ def main(argv=None):
             doc_id, left_out = ids_col[k], cur["left_out"]
             if k not in encoded:
                 cur["not_in_slice"] += 1  # counted, not listed: reconcile_shards.py recomputes them
+                continue
+            if KEY_PATTERN.search(text):
+                left_out["secret"].append(doc_id)
                 continue
             ids = encoded[k].ids
             if not ids:
@@ -338,7 +350,7 @@ def finish(a, ctx, shard_id, cur, rows_end):
              f"up to {a.tokens:,} tokens a shard.\n\n",
              f"Tokenizer `{tok_sha[:12]}`" + (" (**not the sha256 given: test only**)" if tok_sha != ctx["spec"].tokenizer_sha256 else " (the sha256 given)") +
              f"; EOS `{ctx['eos']}` id {ctx['spec'].eos_id} after each doc; no BOS, no language tag.\n\n",
-             f"Left out: {lo['empty']} empty, {lo['special']} with a special id inside, "
+             f"Left out: {lo['secret']} key-like, {lo['empty']} empty, {lo['special']} with a special id inside, "
              f"{lo['roundtrip']} not round-tripping, {lo['oversize']} longer than a shard"
              + (f", {lo['not_in_slice']} outside the validation slice (fraction {ctx['slice']['fraction']}, seed "
                 f"{ctx['slice']['seed']})" if ctx["slice"] else "") +

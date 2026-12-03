@@ -426,7 +426,7 @@ def test_a_part_whose_texts_hold_addresses_is_written_whole(tmp_path, monkeypatc
     run = make_run(tmp_path / "pipeline", monkeypatch, parts)
     code, out, s = go(run, tmp_path, table, "--pack", "pk-b")
     e = s["parts"]["train/pk-b/part-00000.parquet"]
-    assert code == 0 and e["status"] == "written" and e["docs"] == 2 and "secret" not in e["left_out"] and sum(e["left_out"].values()) == 0
+    assert code == 0 and e["status"] == "written" and e["docs"] == 2 and e["left_out"]["secret"] == 0 and sum(e["left_out"].values()) == 0
 
 
 def stop_at(monkeypatch, where, n):

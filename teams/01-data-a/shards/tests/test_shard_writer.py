@@ -83,7 +83,7 @@ def write(tmp_path, monkeypatch, docs, *extra, tokenizer=BASE, spec=None):
 def test_a_shard_of_five_languages_is_written_and_checked(tmp_path, monkeypatch):
     m, out, q = write(tmp_path, monkeypatch, DOCS, "--any-tokenizer")
     assert m["dataset_version"] == "test" and m["eos_token_id"] == 130822 and m["doc_count"] == 5
-    assert q["left_out"] == {"empty": 0, "special": 0, "roundtrip": 0, "oversize": 0}
+    assert q["left_out"] == {"secret": 0, "empty": 0, "special": 0, "roundtrip": 0, "oversize": 0}
     tokens, idx = open_shard(out / m["payload_uri"]), np.load(out / m["index_uri"])
     assert len(tokens) == m["token_count"] == idx[-1] and len(idx) == 6
     assert (tokens == 130822).sum() == 5 and (tokens[idx[1:] - 1] == 130822).all()
@@ -106,15 +106,21 @@ def test_an_empty_doc_is_left_out(tmp_path, monkeypatch):
     assert q["left_out_docs"]["empty"] == ["empty"] and m["doc_count"] == 1
 
 
-def test_a_doc_with_an_address_or_a_key_is_kept_the_cleaner_decides_what_text_may_stay(tmp_path, monkeypatch):
-    """The writer used to leave out any doc matching pr-guard's e-mail and key patterns. It does not read the text for that now."""
+def test_key_backstop_leaves_out_credentials_without_matching_email(tmp_path, monkeypatch):
     mail = "someone.name" + "@" + "gmail.com"  # built at run time: pr-guard scans the added lines for addresses
-    key = "AKIA" + "ABCDEFGHIJKLMNOP"  # an AWS-key shape, also built at run time
-    docs = [("mail", f"write to {mail} today\n", "en"), ("key", f"key = {key}\n", "code")] + DOCS[:1]
+    keys = [
+        "AKIA" + "A" * 16,
+        "ghp_" + "a" * 30,
+        "sk-" + "a" * 20,
+        "xoxb-" + "a" * 10,
+        "-----BEGIN " + "RSA PRIVATE KEY-----",
+    ]
+    key_docs = [(f"key{i}", key, "code") for i, key in enumerate(keys)]
+    docs = [("mail", f"write to {mail} today\n", "en"), *key_docs] + DOCS[:1]
     m, out, q = write(tmp_path, monkeypatch, docs, "--any-tokenizer")
-    assert m["doc_count"] == 3 and q["left_out"] == {"empty": 0, "special": 0, "roundtrip": 0, "oversize": 0}
-    assert "secret" not in q["left_out"] and "secret" not in q["left_out_docs"]
-    assert [r["doc_id"] for r in pq.read_table(out / m["sample_metadata_uri"]).to_pylist()] == ["mail", "key", "en1"]
+    assert m["doc_count"] == 2 and q["left_out"]["secret"] == len(keys)
+    assert q["left_out_docs"]["secret"] == [doc_id for doc_id, _, _ in key_docs]
+    assert [r["doc_id"] for r in pq.read_table(out / m["sample_metadata_uri"]).to_pylist()] == ["mail", "en1"]
     tokens, idx = open_shard(out / m["payload_uri"]), np.load(out / m["index_uri"])
     assert sw.Tokenizer.from_file(str(BASE)).decode(tokens[idx[0]:idx[1] - 1].tolist(), skip_special_tokens=False) == f"write to {mail} today\n"
 
@@ -160,7 +166,7 @@ def test_reading_the_part_in_small_batches_gives_the_same_shards(tmp_path, monke
     q = json.loads((tmp_path / "whole" / ms[1]["quality_report_uri"]).read_text(encoding="utf-8"))   # the shard whose rows they are in
     placed = [r["doc_id"] for m in ms for r in pq.read_table(tmp_path / "whole" / m["sample_metadata_uri"]).to_pylist()]
     assert "mail" in placed and "mail2" in placed and "im" not in placed and "empty" not in placed  # addresses stay, the others go
-    assert q["left_out_docs"]["empty"] == ["empty"] and q["left_out_docs"]["special"] and "secret" not in q["left_out_docs"]
+    assert q["left_out_docs"]["empty"] == ["empty"] and q["left_out_docs"]["special"] and q["left_out_docs"]["secret"] == []
 
 
 def test_the_round_trip_compares_with_the_normalized_text(tmp_path, monkeypatch):

@@ -1,5 +1,11 @@
 # Shard writer: no drops for what a document says (evidence)
 
+> These measurements come from the initial draft with the full content check removed.
+> The current draft restores the key-only backstop and records matches as secret.
+> The earlier shard counts describe that historical run. PR #1276 remains on hold
+> for the all-pack cleaner pin, unknown-pack rejection, six pack registrations and
+> TSAI's email policy ruling.
+
 Branch `g1-w5-writer-no-content-drops`, base `0bcb6764` (upstream main, 2 Dec 2026).
 
 ## Why
