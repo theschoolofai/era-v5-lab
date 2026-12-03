@@ -78,7 +78,8 @@ def main(argv: list[str] | None = None) -> int:
     lengths = torch.from_numpy(table.lengths.astype(np.int64, copy=True)).to(device)
     if rows.shape[0] != config.vocab_size or rows.shape[1] != config.max_token_bytes:
         raise SystemExit("byte-table vocabulary/byte dimensions do not match config-json")
-    tables = KEGramTables(rows, lengths, L=config.max_token_bytes)
+    # KEGramTables builds its position index with torch.arange on the CPU, so build it there and move it to the GPU.
+    tables = KEGramTables(rows.cpu(), lengths.cpu(), L=config.max_token_bytes).to(device)
     generator = torch.Generator(device="cpu").manual_seed(6404)
     ids = torch.randint(config.vocab_size, (config.batch_size, config.sequence_length),
                         generator=generator).to(device)
