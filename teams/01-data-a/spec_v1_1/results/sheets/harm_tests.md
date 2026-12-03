@@ -81,7 +81,7 @@ Four readers read 50 docs each:
 - narasimhatejav, en-fineweb-edu (mittalutkarsh/era-v5-lab#7)
 - kunal, en-nemotroncc-synth (mittalutkarsh/era-v5-lab#8)
 - aneesha, en-nemotroncc (mittalutkarsh/era-v5-lab#9)
-- Smita, en-dclm (patilvijay23/era-v5-lab#36)
+- en-dclm reading (patilvijay23/era-v5-lab#36)
 
 Each English rule also keeps every doc of en-dclm and en-fineweb-edu, which aren't in its `ORIGIN` (both 0, PASS).
 
@@ -139,7 +139,7 @@ Each gold doc touched has the very disease its rule targets. The gold set was bu
 | `85644a4840025b6f` | `DB-C6-001`, runs of dots (fix), ind-te-sangraha-v | A bare `..` after మాట్లాడుతూ ("speaking"), before a quote. oddjoker91 labelled a bare `..` as C6 in other docs of the pack. |
 | `01418489e7410bdf` | `DB-C6-001`, runs of dots (fix), ind-te-sangraha-v | A bare `..` after మరణిస్తే ("if they die"), at the end of a clause. |
 
-**Handling** (proposed by aneeshads on 13 Nov; **Vijay agreed**): they are marked as gold contradictions, as spec v1 did for `eee25e81417bc1b7` in sci.
+**Handling** (proposed by the rules author on 13 Nov; **the Data A lead agreed**): they are marked as gold contradictions, as spec v1 did for `eee25e81417bc1b7` in sci.
 - They are left out of the count for these rules only.
 - They are flagged for a reader to check again at the next gold refresh.
 
@@ -305,7 +305,7 @@ The numbers in the `#` column match the disease tables above. "Twice" means a te
   | `Link copied`, glued to the end of a headline | `21bd8896d208bfd6` | kept | out of reach: a whole-line rule can't cut it from a content line |
   | `Advertisement – Continue Reading Below …`, the start of a content line | `82b8dbe973dc9e52` | kept | out of reach, for the same reason |
 
-  - **Not in this PR.** `DA-C1-006` is a spec v1 rule, and on Vijay's ruling of 14 Nov this PR holds only spec v1.1. The six labels go into the `clean.py` PR, with the spec v1 speed fixes. The patch is ready: it adds them to `DA-C1-006`'s `WIDGET` list in `spec_v1/sheets/medicine_english.md` and `specv1.md`, still as whole-line matches.
+  - **Not in this PR.** `DA-C1-006` is a spec v1 rule, and under the Data A lead's ruling of 14 Nov this PR holds only spec v1.1. The six labels go into the `clean.py` PR, with the spec v1 speed fixes. The patch is ready: it adds them to `DA-C1-006`'s `WIDGET` list in `spec_v1/sheets/medicine_english.md` and `specv1.md`, still as whole-line matches.
   - **Tested on 14 Nov:**
     - **Old vs new:** they differ on exactly the 6 docs above, and on no other doc of the 4 English packs (2,000 docs).
     - **Gold:** no gold doc changes (0 of 675).

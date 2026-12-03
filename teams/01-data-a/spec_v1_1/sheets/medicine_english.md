@@ -4,7 +4,7 @@
 - narasimhatejav, en-fineweb-edu (mittalutkarsh/era-v5-lab#7)
 - kunal, en-nemotroncc-synth (mittalutkarsh/era-v5-lab#8)
 - aneesha, en-nemotroncc (mittalutkarsh/era-v5-lab#9)
-- Smita, en-dclm (patilvijay23/era-v5-lab#36)
+- en-dclm reading (patilvijay23/era-v5-lab#36)
 
 Reasons and choices are in `decisions_english.md`.
 
@@ -29,7 +29,7 @@ en-dclm (62 gold docs) and en-fineweb-edu (158) were run too: all three rules ar
 - **First run:** the sheet had a third rule, `DA-D6-002`, for appended questions and answers (NEW-appended-qa, 3 docs, kunal). It caught all 3 reading docs but changed **32 of 326** gold docs on en-nemotroncc-synth, against a limit of 3.
 - **What the gold docs showed:** each of the 32 ends in ordinary `Question: … Answer: …` pairs, 1 to 4 of them, with sensible answers. Appended Q&A is a normal part of this synthetic pack, in about 10% of its gold set, and the gold readers marked it clean.
 - **No narrower rule works:** nothing in the text separates kunal's docs from the gold ones. A score for how much of the answer appears in the passage gives 0.67, 1.00 and 1.00 for his 3, and 0.50 to 1.00 for the gold docs.
-- **What was done (aneeshads, 13 Nov):**
+- **What the rules author did on 13 Nov:**
   - `DA-D6-002` is **withdrawn**, and the ID is not reused.
   - The 2 docs with wrong answers (`5aeafd200220c080`, `c3d88009d8a459e9`) were facts the rewrite got wrong, so they are in `DA-D7-001`.
   - The third (`ffaad5c6d3dde332`) has a correct answer.
@@ -116,7 +116,7 @@ def medicine(doc):
    - `c3d88009d8a459e9`: "The Institute" for the Albert Shanker Institute
 
    **Proposed new code D7:** none of D1–D5 covers wrong facts; D4 is about translation.
-2. **Medicine:** quarantine the 6 confirmed docs by doc_id, the way spec v1 quarantines confirmed records (`DA-D1-001`, `DA-F1-006`). Nothing in the text marks a wrong fact, so a rule can't find other cases. That needs a fact check or a model. **Chosen by aneeshads, 13 Nov.**
+2. **Medicine:** quarantine the 6 confirmed docs by doc_id, the way spec v1 quarantines confirmed records (`DA-D1-001`, `DA-F1-006`). Nothing in the text marks a wrong fact, so a rule can't find other cases. That needs a fact check or a model. **Chosen by the rules author on 13 Nov.**
 
 ```python
 RULE_ID = "DA-D7-001"
@@ -165,15 +165,15 @@ def medicine(doc):
 
    Lowercase words glued to lowercase words (`creamthe`, `Whilewe`) are not caught: they need a word list (open for v1.2).
 
-   **Changed in review (aneeshads, 14 Nov, from HariniJasti's patilvijay23/era-v5-lab#41):**
+   **Changed by the rules reviewer on 14 Nov, based on the diagnosis author's feedback in Data A fork PR #41:**
    - **The code test is narrower.** `<`, `>`, `$` and a `;` inside a line also occur in prose (prices, lists), so they no longer mark a line as code. On the 500 docs this wins back 8 glued pairs (`devicesTo`, `modelsWhat`, `potentialTourism` …), and it changes no other gold doc.
    - **`A8F_KEEP` is a list of whole tokens, not first words.** A first word such as `you` also kept real glues (`thank youFor`).
    - **A quick check first** (speed rule): a doc with no glued token at all is returned as it is. It takes the rule from 0.20 s to 0.12 s per 500 en-nemotroncc docs (`scripts/time_rules.py`, in the `clean.py` PR; best of 3), with the same output.
 
-   **Changed on 15 Nov, from HariniJasti's two follow-up suggestions on patilvijay23/era-v5-lab#41:**
+   **Changed on 15 Nov, from the diagnosis author's two follow-up suggestions in Data A fork PR #41:**
    - **The code test is narrower again.** `return`, `function`, `def`, a bare `=` and a `//` inside a URL no longer mark a line as code. A line now counts as code if it has braces, a `;` at its end, `==`, `=>`, `->`, `::`, `()`, ` = `, `$this`, a tag, or a `// ` comment. On the 500 docs this splits 66 glued pairs in 29 docs, not 55 in 28, and loses none. The 11 it adds are `civilizationThe` and `influencesEgyptian` (one doc), `newCage`, and `pdfFile` and `pdfDownload` 4 times each (one doc of download links). The gold doc changed is the same one.
    - **A cheaper quick check** (`A8F_QUICK`, `[a-z]{3}[A-Z][a-z]`) runs on the whole doc, then on each line before the code test. Output is identical on all 500 docs. The rule goes from 0.123 s to 0.085 s per 500 en-nemotroncc docs (4,079 to 5,911 docs/s; ARM CPU, one core, best of 5).
-   - The code test is written from HariniJasti's description of it; her own pattern wasn't posted.
+   - The code test is written from the diagnosis author's description of it; the original pattern wasn't posted.
 
 ```python
 RULE_ID = "DA-A8-004"
@@ -222,10 +222,10 @@ def medicine(doc):
 ```
 
 3. **Action:** fix. **Runs on:** en-nemotroncc.
-   - **Diagnosis docs it treats:** 29 of the 500 Week 1 diagnosis docs, with 66 glued pairs. HariniJasti read the 47 pairs her first version split: all are words run together, and none is a name or code. The 8 pairs the first narrower code test added (14 Nov) and the 11 the second one adds (15 Nov) were read by aneeshads, as a first pass: all are glues too, though `pdfFile` and `pdfDownload` sit in one doc of download links.
+   - **Diagnosis docs it treats:** 29 of the 500 Week 1 diagnosis docs, with 66 glued pairs. The diagnosis author read the 47 pairs her first version split: all are words run together, and none is a name or code. The 8 pairs the first narrower code test added (14 Nov) and the 11 the second one adds (15 Nov) were read by the rules reviewer as a first pass: all are glues too, though `pdfFile` and `pdfDownload` sit in one doc of download links.
    - **Reading docs it treats:** not measured, because the cleaned reading sample of en-nemotroncc was not rerun. That makes this column unlike the other rows', which count reading docs (`scripts/reading_recall.py`).
 4. **Harm test:** en-nemotroncc 0.78% (1/129) PASS on its own. The gold doc it changes, `fd16036899796ca4`, has the disease itself (`saidSanaz`: a quote glued to the speaker's name, withheld here), so it is a gold contradiction, as `056cc9bc44c927e2` is for `DA-A8-003`.
-   - **All in order:** 2/129 with `DA-A8-003`, FAIL against a limit of 1. Both changed gold docs hold the disease, and Vijay agreed to marking gold contradictions, so it is **0/127 PASS** without them. They are to be re-read at the next gold refresh.
+   - **All in order:** 2/129 with `DA-A8-003`, FAIL against a limit of 1. Both changed gold docs hold the disease, and the Data A lead agreed to mark gold contradictions, so it is **0/127 PASS** without them. They are to be re-read at the next gold refresh.
 5. **Side effects:**
    - A brand written with a lowercase prefix of 3+ letters and not on `A8F_KEEP` gets a space (`fooBar`-style names in prose).
    - **camelCase names in prose** are split when the line has no code sign (`setTimeout`, `forEach`, `useState`, `linkedIn`). None is in this pack.

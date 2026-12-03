@@ -1,6 +1,6 @@
 # H3 design v1: How translations are found
 
-**Status:** dedup v1.1, revised after the review on #44 (Kunal Sinha, Sourav Dhar), the encoder checks of 15–16 Nov
+**Status:** dedup v1.1, revised after the review on #44 (Data A reviewers), the encoder checks of 15–16 Nov
 and TSAI's ruling on #625 (19 Nov), confirmed as applied on #626 (21 Nov; see "Decisions"). E5c has run and the
 harm check with planted cases has passed (23 Nov; see "Validation"). Proposed to TSAI (23 Nov): rule 0 removal
 (`h3.remove: true`) for Hindi ↔ English; Sanskrit ↔ English and Sanskrit ↔ Hindi report-only until E5d sets their
@@ -304,14 +304,14 @@ review of #626 (21 Nov):
 | 5 Nov 2026 | H3: translations out of scope for v1; H1/H2 cover same-language copies from another source; `DB-H3-001` stays | TSAI | PR #255, TSAI comment of 5 Nov, point 1 |
 | 5 Nov 2026 | Rule 0: a held-out copy always survives; held-out ↔ held-out duplicates are reported, not removed | TSAI | PR #255, point 4 |
 | 14 Nov 2026 | First draft: sentence coverage, LaBSE, URL keys, E5a–E5d | Aneesha Das | #44, commit `d236be9` |
-| 15 Nov 2026 | H3 never chooses a survivor; only rule 0 removes (H3-a). `h3.py` reads all documents and one `dedup.py` run reads both match files (H3-b). `h3_matches.csv` keyed by document (H3-c). No H3 edge inside a parallel pack (H3-d) | Kunal Sinha, Sourav Dhar (review); Aneesha Das | #44 review |
-| 15 Nov 2026 | Report-only until TSAI rules (H3-f); thresholds per language pair after the FLORES check | Kunal Sinha; Aneesha Das | #44; `h3_labse_check_results_v1.md` |
+| 15 Nov 2026 | H3 never chooses a survivor; only rule 0 removes (H3-a). `h3.py` reads all documents and one `dedup.py` run reads both match files (H3-b). `h3_matches.csv` keyed by document (H3-c). No H3 edge inside a parallel pack (H3-d) | Data A reviewers; H3 owner | #44 review |
+| 15 Nov 2026 | Report-only until TSAI rules (H3-f); thresholds per language pair after the FLORES check | Data A reviewer; H3 owner | #44; `h3_labse_check_results_v1.md` |
 | 19 Nov 2026 | Rule 0 removal on for v1 once E5c and the harm check pass clean (H3-f). Scope: Indic ↔ English and Sanskrit ↔ Hindi, prose packs. Only direct edges remove. Sanskrit: a second encoder, then E5d. Packs with several languages deferred | TSAI | #625, TSAI comment of 19 Nov |
-| 19 Nov 2026 | `dedup.py`: only a direct held-out ↔ train edge removes; `already_removed` and `reported_indirect` outcomes | Kunal Sinha; Aneesha Das | #663; flowchart in "In `dedup.py`" |
+| 19 Nov 2026 | `dedup.py`: only a direct held-out ↔ train edge removes; `already_removed` and `reported_indirect` outcomes | Data A reviewer; H3 owner | #663; flowchart in "In `dedup.py`" |
 | 20 Nov 2026 | E5c (#625) and the BGE-M3 job on E5c's Sanskrit pairs (#666) approved, report-only | TSAI | #625, #666, reviews of 20 Nov |
 | 20 Nov 2026 | LaBSE pinned at revision `836121a`; jobs stage the revision, not a `.save()` copy | TSAI | #625, review of 20 Nov |
 | 20 Nov 2026 | LaBSE (Apache-2.0) and BGE-M3 (MIT) allowed as models of the data pipeline | G10 | #634 |
-| 21 Nov 2026 | Proposed, awaiting TSAI (#625): the ruling applied: a chain through an H1/H2 copy is reported, never removed; the H3 harm test on the diagnosis packs is the harm check, run again with E5c's thresholds; Odia ↔ English stays report-only until a harm check with Odia gold; E5d labels both encoders' Sanskrit candidates | Aneesha Das; Kunal Sinha | "Decisions" |
+| 21 Nov 2026 | Proposed, awaiting TSAI (#625): the ruling applied: a chain through an H1/H2 copy is reported, never removed; the H3 harm test on the diagnosis packs is the harm check, run again with E5c's thresholds; Odia ↔ English stays report-only until a harm check with Odia gold; E5d labels both encoders' Sanskrit candidates | H3 owner; Data A reviewer | "Decisions" |
 | 21 Nov 2026 | The ruling applied, as proposed above: confirmed | TSAI | #626, review of 21 Nov |
 | 23 Nov 2026 | E5c done, report-only: 5 qualifying pairs, none with a held-out document; every candidate verified | TSAI | #625; TSAI's report of 23 Nov |
 | 23 Nov 2026 | Harm check with planted cases at E5c's thresholds: pass, with removal tested in sa–en, sa–hi and hi–en | H3 owner | `jobs/logs/2026-11-23-h3-harm-cases.txt` |

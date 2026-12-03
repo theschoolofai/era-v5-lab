@@ -55,7 +55,7 @@ Status: FINAL SUBMISSION for TSAI's Gate 2 decision (14 Nov 2026): spec v1 and s
 | cadj-commits | 413 (4) | 0: no rule runs on a cadj pack | PASS | — |
 
 - **Spec v1.1 adds only its own 11 gold docs**, the ones in the table above. On the other 17 Indic packs, the gold docs changed are exactly those spec v1's own Data B rules change (`DB-A6-017`, `DB-G4-007` …), all within the limit: no v1.1 rule runs there.
-- **Every v1.1 gold doc touched is a gold contradiction or a recorded false positive.** Vijay agreed to marking gold contradictions: they are left out of the count for their rule, and re-read at the next gold refresh.
+- **Every v1.1 gold doc touched is a gold contradiction or a recorded false positive.** The Data A lead agreed to mark gold contradictions: they are left out of the count for their rule, and re-read at the next gold refresh.
 - **Rules that fail on their own:** only `DA-C7-004` (3/202) and `DB-C6-001` (2/80), both on gold contradictions.
 - **Scope holds:** on every pack, only the rules that cover it changed a gold doc.
 - **No gold set, so NOT TESTABLE:** cadj-notebooks, cadj-stackexchange, ind-ml-fw2, ind-or-fw2, ind-ta-fw2 and ind-ta-sangraha-s.
@@ -302,7 +302,7 @@ Status: **DRAFT / CANDIDATE**. Consolidates the Spec v1.1 medicine sheets: Data 
 | Merged table cells: drop in math, fix in science | Math `DA-C8-002` drops a doc with a flattened numeric row. Science `DA-C8-003` splits two numbers in one cell, the one case it can repair. |
 | Ebook pages with `Page n/N` markers (`DA-C9-002`) and page-line removal (`DA-C8-005`) | `DA-C9-002` runs first and drops the page while its markers are still there; `DA-C8-005` only sees what is left. |
 | Near-empty drop (`DA-C7-005`) and fixes that shorten a doc | Source order is kept: it runs after science sections 1–9 and before `DA-C7-004` and `DA-C8-005`. A doc that those two later fixes shorten below 250 characters is not dropped. |
-| Facts the rewrite got wrong (D7) | No text signal marks a wrong fact, so `DA-D7-001` quarantines the 6 confirmed doc IDs, as spec v1 quarantines confirmed records (`DA-D1-001`, `DA-F1-006`). It finds no other cases, and its 0 gold harm proves little. Chosen by aneeshads, 13 Nov. |
+| Facts the rewrite got wrong (D7) | No text signal marks a wrong fact, so `DA-D7-001` quarantines the 6 confirmed doc IDs, as spec v1 quarantines confirmed records (`DA-D1-001`, `DA-F1-006`). It finds no other cases, and its 0 gold harm proves little. Chosen by the rules author on 13 Nov. |
 | Appended Q&A in en-nemotroncc-synth (`DA-D6-002`) | Withdrawn: 32 of 326 gold docs end in ordinary, correct Q&A, and no text signal separates the reading docs. The 2 reading docs with wrong answers are in `DA-D7-001`. Whether appended Q&A is a disease is for the team to rule. |
 | Order within a family | Source order, as measured by the harm runs: English sections 1–2, math sections 1–8, science sections 1–12. Science sections 7–12 were added after 1–6 and keep that place, so stage 10 rules 7–9 run after stage 30 rules 2–6. Re-ordering needs a new harm run. |
 | Diseases readers marked new that are in `DISEASES.md` | No v1.1 rule: ligatures (A5), wrong glyphs (A6), HTML entities (B1), contents-page dot leaders (C1), questions joined on one page and two English documents joined (C4), keyword lists (C5), names with ages (F1). Drafts `DA-A5-101`, `DA-B1-101` and `DA-C1-101` were taken out on 12 Nov. |
@@ -322,7 +322,7 @@ Acceptance follows `harm_test.py`'s gold-control policy: no errors, and at most 
   - **Pass:** megamath, and all four English packs (en-nemotroncc 1/129, a gold contradiction).
   - **finemath:** fails at 2/86, both gold contradictions.
   - **sci-finepdfs:** fails at 5/202: 4 gold contradictions, and one false positive within the rule's own limit (`b6fd81dbf90b0d17`, `DA-C7-005`).
-- **With the gold contradictions left out** (Vijay agreed): finemath passes at 0/84, sci-finepdfs at 1/198, and ind-te-sangraha-v at 0/78.
+- **With the gold contradictions left out** (the Data A lead agreed): finemath passes at 0/84, sci-finepdfs at 1/198, and ind-te-sangraha-v at 0/78.
 - **Gold docs read:** every gold doc a v1.1 rule touched has been read.
   - `DA-A7-003` and `DA-C8-005` harmed 4 docs in their first versions and were narrowed on 13 Nov (see their cards).
   - `DA-D6-002` was withdrawn (above).
@@ -4452,7 +4452,7 @@ def medicine(doc):
 **Examples:** the doc_ids and short quotes in item 1. Exact source characters are not published here, because pack text stays out of the public repo; the cleaned text behind each example is kept outside the repo (`scripts/show_examples.py`).
 <!-- END CARD EVIDENCE -->
 
-2. **Medicine:** quarantine the 6 confirmed docs by doc_id, the way spec v1 quarantines confirmed records (`DA-D1-001`, `DA-F1-006`). Nothing in the text marks a wrong fact, so a rule can't find other cases. That needs a fact check or a model. **Chosen by aneeshads, 13 Nov.**
+2. **Medicine:** quarantine the 6 confirmed docs by doc_id, the way spec v1 quarantines confirmed records (`DA-D1-001`, `DA-F1-006`). Nothing in the text marks a wrong fact, so a rule can't find other cases. That needs a fact check or a model. **Chosen by the rules author on 13 Nov.**
 
 ```python
 RULE_ID = "DA-D7-001"
@@ -4525,15 +4525,15 @@ def medicine(doc):
 
    Lowercase words glued to lowercase words (`creamthe`, `Whilewe`) are not caught: they need a word list (open for v1.2).
 
-   **Changed in review (aneeshads, 14 Nov, from HariniJasti's patilvijay23/era-v5-lab#41):**
+   **Changed by the rules reviewer on 14 Nov, based on the diagnosis author's feedback in Data A fork PR #41:**
    - **The code test is narrower.** `<`, `>`, `$` and a `;` inside a line also occur in prose (prices, lists), so they no longer mark a line as code. On the 500 docs this wins back 8 glued pairs (`devicesTo`, `modelsWhat`, `potentialTourism` …), and it changes no other gold doc.
    - **`A8F_KEEP` is a list of whole tokens, not first words.** A first word such as `you` also kept real glues (`thank youFor`).
    - **A quick check first** (speed rule): a doc with no glued token at all is returned as it is. It takes the rule from 0.20 s to 0.12 s per 500 en-nemotroncc docs (`scripts/time_rules.py`, in the `clean.py` PR; best of 3), with the same output.
 
-   **Changed on 15 Nov, from HariniJasti's two follow-up suggestions on patilvijay23/era-v5-lab#41:**
+   **Changed on 15 Nov, from the diagnosis author's two follow-up suggestions in Data A fork PR #41:**
    - **The code test is narrower again.** `return`, `function`, `def`, a bare `=` and a `//` inside a URL no longer mark a line as code. A line now counts as code if it has braces, a `;` at its end, `==`, `=>`, `->`, `::`, `()`, ` = `, `$this`, a tag, or a `// ` comment. On the 500 docs this splits 66 glued pairs in 29 docs, not 55 in 28, and loses none. The 11 it adds are `civilizationThe` and `influencesEgyptian` (one doc), `newCage`, and `pdfFile` and `pdfDownload` 4 times each (one doc of download links). The gold doc changed is the same one.
    - **A cheaper quick check** (`A8F_QUICK`, `[a-z]{3}[A-Z][a-z]`) runs on the whole doc, then on each line before the code test. Output is identical on all 500 docs. The rule goes from 0.123 s to 0.085 s per 500 en-nemotroncc docs (4,079 to 5,911 docs/s; ARM CPU, one core, best of 5).
-   - The code test is written from HariniJasti's description of it; her own pattern wasn't posted.
+   - The code test is written from the diagnosis author's description of it; the original pattern wasn't posted.
 
 ```python
 RULE_ID = "DA-A8-004"
@@ -4593,10 +4593,10 @@ def medicine(doc):
 ```
 
 3. **Action:** fix. **Runs on:** en-nemotroncc.
-   - **Diagnosis docs it treats:** 29 of the 500 Week 1 diagnosis docs, with 66 glued pairs. HariniJasti read the 47 pairs her first version split: all are words run together, and none is a name or code. The 8 pairs the first narrower code test added (14 Nov) and the 11 the second one adds (15 Nov) were read by aneeshads, as a first pass: all are glues too, though `pdfFile` and `pdfDownload` sit in one doc of download links.
+   - **Diagnosis docs it treats:** 29 of the 500 Week 1 diagnosis docs, with 66 glued pairs. The diagnosis author read the 47 pairs her first version split: all are words run together, and none is a name or code. The 8 pairs the first narrower code test added (14 Nov) and the 11 the second one adds (15 Nov) were read by the rules reviewer as a first pass: all are glues too, though `pdfFile` and `pdfDownload` sit in one doc of download links.
    - **Reading docs it treats:** not measured, because the cleaned reading sample of en-nemotroncc was not rerun. That makes this column unlike the other rows', which count reading docs (`scripts/reading_recall.py`).
 4. **Harm test:** en-nemotroncc 0.78% (1/129) PASS on its own. The gold doc it changes, `fd16036899796ca4`, has the disease itself (`saidSanaz`: a quote glued to the speaker's name, withheld here), so it is a gold contradiction, as `056cc9bc44c927e2` is for `DA-A8-003`.
-   - **All in order:** 2/129 with `DA-A8-003`, FAIL against a limit of 1. Both changed gold docs hold the disease, and Vijay agreed to marking gold contradictions, so it is **0/127 PASS** without them. They are to be re-read at the next gold refresh.
+   - **All in order:** 2/129 with `DA-A8-003`, FAIL against a limit of 1. Both changed gold docs hold the disease, and the Data A lead agreed to mark gold contradictions, so it is **0/127 PASS** without them. They are to be re-read at the next gold refresh.
 5. **Side effects:**
    - A brand written with a lowercase prefix of 3+ letters and not on `A8F_KEEP` gets a space (`fooBar`-style names in prose).
    - **camelCase names in prose** are split when the line has no code sign (`setTimeout`, `forEach`, `useState`, `linkedIn`). None is in this pack.
@@ -27356,7 +27356,7 @@ def medicine(doc):
 3. **Action:** fix; it never drops a doc. **Runs on:** ind-te-sangraha-v. **Docs it treats:** 144 of the 161 C6-labelled docs in Data B's diagnosis. On the 500-doc diagnosis pack, 241 docs change.
 4. **Harm test** (Data B's `harm_test_indic.py`):
    - **ind-te-sangraha-v, 13 Nov (aneeshads), on the 80-doc gold:** 2/80 changed, 0 dropped: **FAIL**, over the limit of 1. The joiner and normal-form audits pass. C6 → C1 → C2 in order is also 2/80; C1 and C2 change none. Report: `results/sheets/indic_sangraha-v_harm.md`. The pack file is `ind-te-sangraha-v.parquet`, the 500 docs that were read; the Week-1 copy in `Cap1-packs` holds none of the 80 gold docs.
-   - **The 2 docs are gold contradictions:** `85644a4840025b6f` has `..` after మాట్లాడుతూ ("speaking"), before a quote, and `01418489e7410bdf` has `..` after మరణిస్తే ("if they die"). Both readers (oddjoker91 and sreekanthzipsy) marked the docs clean. But oddjoker91 labelled a bare `..` as C6 in other docs of the pack: 23 C6 labels point at a 2-character span. Vijay agreed to marking gold contradictions, so they are left out of the count: **0/78, PASS**. They are to be re-read at the next gold refresh.
+   - **The 2 docs are gold contradictions:** `85644a4840025b6f` has `..` after మాట్లాడుతూ ("speaking"), before a quote, and `01418489e7410bdf` has `..` after మరణిస్తే ("if they die"). Both readers (oddjoker91 and sreekanthzipsy) marked the docs clean. But oddjoker91 labelled a bare `..` as C6 in other docs of the pack: 23 C6 labels point at a 2-character span. The Data A lead agreed to mark gold contradictions, so they are left out of the count: **0/78, PASS**. They are to be re-read at the next gold refresh.
    - **A narrower version was tried and not taken (13 Nov):** leaving a bare `..` alone, it passed at 0/80, and changed none of the sangraha-s gold docs. But it treated only 102 of the 161 labelled docs, so Data B's function stays unchanged.
    - **ind-te-sangraha-v, 9 Nov (Data B), on the old 18-doc gold:** 1/18 changed (`85644a4840025b6f`), 0 dropped. That is PASS under the 1-doc allowance, and the joiner and normal-form audits pass. C6 → C1 → C2 in order also passes at 1/18.
    - **The sangraha-s packs, 13 Nov (aneeshads):** Data B's function, which has no pack check, ran on every gold doc and changed none. That is 0/24 on ind-hi-sangraha-s, 0/22 on ind-kn-sangraha-s and 0/24 on ind-te-sangraha-s, all PASS with the audits passing. ind-ta-sangraha-s has no gold set. Report: `results/sheets/indic_sangraha-s_harm.md`. With this sheet's pack check, the rule is off on those packs.

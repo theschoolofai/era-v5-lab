@@ -1,6 +1,6 @@
 # Lead addition 8: missing kinds of data, v1
 
-Sourav Dhar · GitHub: sourav-dhar · Team 1 (Data A)
+Team 1 (Data A)
 
 The brief's lead addition 8: "Long documents (for long context), reasoning traces, tool-call and function-call data,
 code with execution results. Say which exist, their licences and sizes." The team doc adds a question: "Need a Data

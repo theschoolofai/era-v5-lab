@@ -20,7 +20,7 @@ The first cut is built in this branch. It is B3: the clean job's `text_hash` col
 ## 1. The pipeline today: every pass
 
 The numbers are from two runs.
-- **38 packs:** the rehearsal on all 86 parts of tokenizer sample v0 (patilvijay23/era-v5-lab#62, 19 Nov). Runpod, 32
+- **38 packs:** the rehearsal on all 86 parts of tokenizer sample v0 (Data A fork PR #62, 19 Nov). Runpod, 32
   vCPU, 251 GB RAM; exact-Jaccard overlap (`overlap.py`); F2 with 30 workers.
 - **1%:** the run on a 1% slice of the same parts (`jobs/2026-11-28-d2-b3-sample-1pct/`), at commit `2d09b023`.
   ARM CPU, 10 cores, 16 GiB; MinHash overlap; one tokenizer thread; no H3.
