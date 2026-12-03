@@ -12,7 +12,7 @@ Personal data: the file holds only public names (of people and places) and their
 
 | Column | Meaning |
 |---|---|
-| name_te | the name in Telugu script, NFC, single spaces, with the zero-width non-joiners (U+200C) of the Wikidata item's own label |
+| name_te | the name in Telugu script, NFC, single spaces, with the zero-width non-joiners and joiners (U+200C, U+200D) of the Wikidata item's own label |
 | name_latin | the same name spelled in Latin script, single spaces |
 | lang | `te` |
 | kind | `person`, `place` or `org` |
@@ -21,7 +21,7 @@ Personal data: the file holds only public names (of people and places) and their
 | licence | `CC0-1.0` (Wikidata) |
 | wd_class | for place and org rows: the Wikidata class (P31 labels, `|`-joined) from `ke2_te_wd_place_p31.tsv`; empty for people |
 
-sha256 `df87ae2f396157445a3c3790bdd632c80df3c6030c26343016267dd188626a11`
+sha256 `d0fc4ed9581cfb4816f1621cce69df98f1acd236ab853bdb2a5947099a64883a`
 
 Every dropped row is in `ke2_names_te_v1_dropped.tsv` (raw line, Wikidata id, kind, reason; no names).
 
@@ -44,7 +44,7 @@ Every dropped row is in `ke2_names_te_v1_dropped.tsv` (raw line, Wikidata id, ki
    | Water | reservoir 8, dam 7, irrigation 5, barrage 4, project 1 | 25 |
    | Other | of 8, central 5, power 4, plant 3, and 3, school 3, branch 2, agriculture 1, agro 1, academy 1 | 31 |
 
-   Sixteen new words are never the first failing word: market, agricultural, old, department, commission, limited, wildlife, thermal, lift, industrial, masjid, tower, technology, police, office, post (each pair with them also spells them in Telugu, or a word earlier in the alphabet catches it).
+   Seventeen new words are never the first failing word: market, agricultural, old, department, commission, limited, wildlife, thermal, lift, scheme, industrial, masjid, tower, technology, police, office, post (each pair with them also spells them in Telugu, or a word earlier in the alphabet catches it).
    **Rule check:** the reader read a random 20 of the 138 extra drops (`random.Random(978).sample` over the 138 in the order of `ke2_names_te_raw_20261128.csv`, which reproduces the 20 exactly; marks in `ke2_names_te_rulecheck.csv`): all 20 are translations, so the wider rule removed no correct pair in the sample.
    - **compass words (1 Dec):** north, south, east, west, upper, lower join the word list (7 more rows; Shankar's 5 compass rows are among them).
    - **word alignment (1 Dec, 575 rows):** `ke2_te_align.py` ports #1013's check to Telugu: each Latin word must line up, in order, with a Telugu word by consonant skeleton; initials must match Telugu letter names (ఎం = M, ఎమ్మెస్ = M S); a word may match 2–3 joined words only at similarity 0.9, and never by gluing an initial onto a word. Telugu fixes: కృ = kri, ం written m at a word end (Puram, Palem), final -వు = -o/-u (రావు = Rao), zh = ళ (Azhagam), z = స (Hafeez). Word order counts: the reader read all 27 pairs whose words match only with the surname moved to the other end (Telugu writes it first: దగ్గుబాటి వెంకటేష్ = Venkatesh Daggubati) and ruled them out of sync, so they are dropped with the rest. Three of the 27 were also wrong names (Acharya Kuber Nath Rai, Rajashekhara Varman, Saraswathi Gora). The check also applies to reader "same" rows; 6 of them fail (an extra initial, initials against a full name, or a translated word such as Village or Temples) and are dropped.
@@ -90,7 +90,7 @@ Every wrong pair found by these checks is fixed or dropped in this version. A se
 - Latin spellings follow Wikidata's English labels, which are often the official English spelling (Secunderabad), not a phonetic transliteration.
 - Aksharantar (CC BY 4.0) was not used; the notebook can add it as `kind=word` if KE2 wants general word pairs.
 - R6 (misspellings) is not covered.
-- Zero-width non-joiner (U+200C): the Wikidata query service returns Telugu labels without it, though the item's own label keeps it (Q5294837: మెక్‌గవ్రాన్). `ke2_te_wd_fetch.ipynb` fetched the item's own Telugu label for every kept id on 2 Dec 2026 (`ke2_te_wd_label_te.tsv`, kept ids only), and the finalize script takes that spelling where the two differ only by U+200C (551 rows). The other 531 rows whose label now differs keep the 28 Nov text (Wikidata edits since then, or the stripped "(...)" note), so the release stays the reviewed pull.
+- Zero-width non-joiner and joiner (U+200C, U+200D): the Wikidata query service returns Telugu labels without them, though the item's own label keeps them (Q5294837: మెక్‌గవ్రాన్). `ke2_te_wd_fetch.ipynb` fetched the item's own Telugu label for every kept id on 2 Dec 2026 (`ke2_te_wd_label_te.tsv`, kept ids only, sha256 `500dbb265e16829d057137e2548a3b8f02a51412292e0d3777595457bf0963f5`). The finalize script strips a trailing "(...)" note from that label with the pull's own rule, and takes its spelling where the two then differ only by U+200C or U+200D (594 rows). After that, 12 kept rows still differ from the item's label (Wikidata edits since 28 Nov) and keep the 28 Nov text, so the release stays the reviewed pull; no row differs only by a joiner.
 
 ## Commands
 
@@ -103,7 +103,7 @@ python3 ke2_names_te.py --out ke2_names_te_raw.csv
 python3 ke2_names_te_finalize.py ke2_names_te_raw_20261128.csv ke2_names_te_review.csv ke2_te_wd_place_p31.tsv ke2_names_te_v1.csv ke2_te_wd_label_te.tsv
 # input 11075 kept 9262 {'person': 5306, 'place': 3903, 'org': 53}
 # dropped {'reader_diff': 163, 'review_drop': 16, 'crime': 0, 'length_suspicious': 0, 'translated_word': 788, 'not_aligned': 575, 'place_class': 271}
-# changed {'spaces': 19, 'latin_fix': 2, 'org': 13, 'org_by_class': 52, 'zwnj': 551}
-# sha256 df87ae2f396157445a3c3790bdd632c80df3c6030c26343016267dd188626a11 ke2_names_te_v1.csv
+# changed {'spaces': 19, 'latin_fix': 2, 'org': 13, 'org_by_class': 52, 'zwnj': 594}
+# sha256 d0fc4ed9581cfb4816f1621cce69df98f1acd236ab853bdb2a5947099a64883a ke2_names_te_v1.csv
 # ('crime': 0 because the kept raw pull already leaves those 69 rows out; on a new pull it drops them.)
 ```

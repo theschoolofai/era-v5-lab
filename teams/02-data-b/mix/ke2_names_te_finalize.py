@@ -17,7 +17,8 @@ Drops, in order:
 Before the rules it collapses inner runs of spaces, applies the Latin fixes and the
 drop list from the #978 reviews, and retags organisations as kind=org.
 If <label_te.tsv> (ke2_te_wd_label_te.tsv, from ke2_te_wd_fetch.ipynb) is given, a kept name_te that differs
-from the item's own Telugu label only by missing zero-width non-joiners (U+200C) takes the label's spelling.
+from the item's own Telugu label (without a trailing "(...)" note) only by missing zero-width non-joiners or
+joiners (U+200C, U+200D) takes the label's spelling.
 Prints the count each rule drops and the sha256 of the output.
 """
 import csv
@@ -89,6 +90,7 @@ ORG = {  # organisations that Wikidata places under the states: kind=org
     "Q66642439",
 }
 SPACES = re.compile(r"\s{2,}")
+PAREN = re.compile(r"\s*\([^)]*\)\s*$")  # the pull's own rule for a trailing "(...)" note (ke2_names_te.py)
 
 # English word -> Telugu spellings of the same English word (loanwords). If the Latin has the
 # English word but the Telugu has none of these, the Telugu used its own word: a translation.
@@ -245,9 +247,9 @@ for n, r in enumerate(rows, start=2):  # n = line in the raw file
             r["kind"] = "org"
             changed["org_by_class"] += 1
         r["wd_class"] = "|".join(labels)
-    lab = LABEL_TE.get(q, "")
-    if lab != r["name_te"] and "\u200c" in lab and lab.replace("\u200c", "") == r["name_te"]:
-        r["name_te"] = lab  # restore ZWNJ that the query service drops
+    lab = PAREN.sub("", LABEL_TE.get(q, "")).strip()
+    if lab != r["name_te"] and lab.replace("\u200c", "").replace("\u200d", "") == r["name_te"]:
+        r["name_te"] = lab  # restore ZWNJ/ZWJ that the query service drops
         changed["zwnj"] += 1
     kept.append(r)
 
