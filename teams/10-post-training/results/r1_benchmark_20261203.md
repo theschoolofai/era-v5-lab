@@ -206,15 +206,48 @@ Results (manifest `7eebc085…`, `model_id` `g5:85b4f529c9f0d0ea8deb0d326622769e
 - **Not yet:** the same run on the SFT arms and on the production checkpoint at its config (`R1_CONFIG`), which is
   where Stage C's 4k and 16k labels become testable.
 
-## Known items in the v3 manifest (fixed with the next rebuild)
+## Second TSAI review on #1305: no AI-drafted or unsigned templates (3 Dec)
 
-- `sources.g10_indic.licence` says `team-written` for the whole source, while the two Telugu slots are AI-drafted.
-  Each slot's own `licence` and `provenance` fields are correct.
-- `provenance` copies the draft files' headers, which name the member who wrote or reviewed the wording. Team 10 will
-  drop those names when it removes names of people for the public repository (#1285).
+TSAI held the manifest freeze for three fixes:
+1. "the two Telugu slots come from AI-drafted templates; the 3 Nov rule says RL text is written by people, so replace
+   them with human-written Telugu items or drop them";
+2. "slot indic-11 (kn_f5_passage_who) is marked 'fix' by the Kannada reader in #1306; swap it until fixed";
+3. "rename capstone/kaggle_t4.py to a name without a GPU model".
+Also: "every Kannada and Telugu template used needs a team2_reviewer".
 
-Both change the manifest's sha, and every record from these runs cites `7eebc085…`, so they wait for the next rebuild
-(Tamil from #1202, or the Marathi and Kannada sign-offs), with no rerun just for them.
+Done:
+- **Rule in the builder** (`effort_suite._slot_usable`): a draft template fills a slot only when its file is not
+  marked AI-drafted and it carries a `team2_reviewer`. A template its reader marked "fix" has none, so it is left out.
+  Tested in `test_effort_suite_v3.py`.
+- **Kannada:** the Team 2 Kannada reader's OK in #1306 is recorded as `team2_reviewer: keshavamurali` on
+  `kn_f1_change`, `kn_f6_minutes`, `kn_f4_compare_choice` and `kn_f4_add` (still `eval`). `kn_f5_passage_who` has
+  no reviewer until its fix is read again, so it is out.
+- **Telugu:** the two AI-drafted templates are dropped. Three new Telugu templates, `te_templates_v2_draft.yaml`
+  (prompt wording by the Team 10 lead), wait for the Team 2 Telugu reader. They fill no slot until signed.
+- **Manifest:** `manifest_sha256` `e75f05fd47e875a9e2cb5f0cde349579b3a1ca85c2ffdb59f14d5e0db3cd4fb1`: 10 Marathi,
+  4 Kannada, 1 Hindi. Every slot is `team-written`; the Kannada slots carry their reader's handle. The
+  `provenance` field and the source-level licence mismatch of the previous build are gone with the Telugu slots.
+  Stage C's two Indic slots are `hi_f4_compare_choice` and `kn_f4_add`.
+- **Rename:** `capstone/kaggle_t4.py` is now `capstone/kaggle_notebook.py`, with its references and the GPU wording
+  around them.
+- **Open question for TSAI:** `hi_f4_compare_choice` (Hindi, main template file) has no `team2_reviewer` either. The
+  review named Kannada and Telugu, so it stays; Team 10 asks the Hindi reader, or swaps it if TSAI prefers.
+
+Rerun on the new manifest, Indic slots only (`--categories indic`), same settings as above:
+
+| run | cells ran | 1k | 4k | 16k | 64k | records |
+|---|---:|---:|---:|---:|---:|---|
+| stand-in, Stage B | 60 | 1 of 15 | 0 of 15 | 0 of 15 | 1 of 15 | `indic_spread_stageB/` (sha256 `dd0481ec320d3b13c86921a95c5afc469b111dd682553e6ac9edd9bd46c252e4`) |
+| stand-in, Stage C | 6 | 1 of 2 | 0 of 2 | 0 of 2 | unsupported | `indic_spread_stageC/` (sha256 `9bd9590bc204963f7432e486aa754370c6abed124c255d44c00209381e94b70a`) |
+| `dryrun2-1234`, Stage B | 60 | 0 of 15 | 0 of 15 | 0 of 15 | 0 of 15 | `dryrun2/indic_stageB/` (sha256 `662d57891a24da577f94fedf958e8d656232bc0613fd9d1bc90314d86d00fe5e`) |
+| `dryrun2-1234`, Stage C | 2 | 0 of 2 | unsupported | unsupported | unsupported | `dryrun2/indic_stageC/` (sha256 `9291688284bcfe2e61419ed13b6104c118cfd9973d53675d48ae19b11866fd79`) |
+
+- By language, stand-in Stage B: Hindi 1 of 4 cells, Marathi 1 of 40, Kannada 0 of 16. 57 of the 58 misses are
+  `no answer tag`.
+- `dryrun2-1234`: every cell runs to its cap with no answer tag, as on the other slots (pretrained only). Its Stage
+  B rows for the other 30 new slots (`dryrun2/stageB/`) were run on the previous build; those slots are unchanged.
+- The other 85 slots are equal objects in all three builds (tested), so their records from the runs above stand.
+  The Indic rows of the earlier tables cite `b7c85f50…` or `7eebc085…` and are kept as run.
 
 ## Not done, and why
 
