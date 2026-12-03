@@ -6,7 +6,7 @@
  "held_back": {"what": "The KAS head code. TSAI decides on Sat 5 Dec 2026", "path": "(^|[/_.-])kas([/_.-]|$)|kas_", "code": "\\bW_out\\b|\\btok_[cu]\\b|KASHead|KASCodec|KASInput|fold_kas_head|kas_head_ce|^\\s*(?:class|def)\\s+\\w*[Kk][Aa][Ss]_|^\\s*class\\s+\\w*KAS"},
  "teams": {
   "01-data-a": {"becomes": "Cleaning, duplicate removal and the shard writer", "take": ["pipeline", "spec_v1", "spec_v1_1", "dedup", "shards", "tests", "jobs/2026-12-02-sample-1pct-p1536/README.md"]},
-  "02-data-b": {"becomes": "Indian-language rules and the share of each language", "take": ["indic_rules", "mix", "romanised", "filters"]},
+  "02-data-b": {"becomes": "Indian-language rules and the share of each language", "take": ["indic_rules", "mix", "romanised", "filters", "audit", "supply", "quality", "waste"]},
   "03-tokenizer": {"becomes": "The frozen tokenizer and its checks", "take": ["release", "harness"]},
   "04-ke2": {"becomes": "The output head with its tests", "take": ["src", "tests", "fixtures", "handoff/kas_v2_fold"]},
   "05-architecture": {"becomes": "The model configuration and the training code", "take": ["configs", "harness", "tests", "experiments/evidence/run_a/metrics.jsonl", "jobs/evidence/2026-11-15-dryrun1/smoke.md"]},
@@ -176,6 +176,37 @@
    "teams/12-quantization/ollama/README.md",
    "teams/12-quantization/quantize/parts/README.md",
    "teams/12-quantization/quantize/parts/results/kl_olmoe.json"
+  ],
+  "a person's name, until the owner team removes it": [
+   "teams/02-data-b/audit/rotation_ANkumar-ai.md",
+   "teams/02-data-b/audit/rotation_ANkumar-ai.py",
+   "teams/02-data-b/audit/rotation_AjaySnl.md",
+   "teams/02-data-b/audit/rotation_abinesh1.md",
+   "teams/02-data-b/audit/rotation_rjvim.md",
+   "teams/02-data-b/audit/rotation_uz9ai.md",
+   "teams/02-data-b/audit/rotation_uz9ai.py",
+   "teams/02-data-b/audit/rotation_varshith2000.md",
+   "teams/02-data-b/audit/task0_reader_agreement.csv",
+   "teams/02-data-b/audit/task0_reader_labels.csv",
+   "teams/02-data-b/audit/task0_reader_summary.csv",
+   "teams/02-data-b/audit/test_rotation_uz9ai.py",
+   "teams/06-performance/correctness/rotation_SomaKorada07.py",
+   "teams/06-performance/correctness/rotation_f20201351h-maker.py",
+   "teams/06-performance/correctness/rotation_revantg.py",
+   "teams/06-performance/correctness/rotation_sandeepkunkunuru.py",
+   "teams/08-monitoring/alarms/rotation_murthyap63-a11y.md",
+   "teams/08-monitoring/alarms/rotation_pratik-2025.md",
+   "teams/08-monitoring/alarms/rotation_pyru.md",
+   "teams/08-monitoring/alarms/rotation_raghavTayal.md",
+   "teams/08-monitoring/alarms/rotation_sohamniyogi.md",
+   "teams/08-monitoring/alarms/rotation_swatibansal.md",
+   "teams/11-release/model_card/rotation_Anusha-raju.md",
+   "teams/11-release/model_card/rotation_Hemaaaa04.md",
+   "teams/11-release/model_card/rotation_SreekanthZipsy.md",
+   "teams/11-release/model_card/rotation_adinathauti.md",
+   "teams/11-release/model_card/rotation_aneeshads.md",
+   "teams/11-release/model_card/rotation_mukund-23.md",
+   "teams/11-release/model_card/rotation_pyru_tokenizer.md"
   ]
  }
 }
