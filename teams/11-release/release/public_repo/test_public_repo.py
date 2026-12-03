@@ -66,15 +66,17 @@ def test_scan_finds_each_kind():
 
 
 MODELS = ["A" "100", "H" "200", "NVIDIA " "H" "100", "GeFor" "ce R" "TX 3" "090", "R" "TX 4" "090 Ti", "Tes" "la T" "4",
-          "Apple " "M" "1", "EP" "YC", "Kaggle T" "4", "p5" ".48xlarge"]
-FINE = ["", "a GPU", "the CPU of one laptop", "page A1", "tests T4 and L4", "step 100", "sha100a200", "width 300"]
+          "Apple " "M" "1", "EP" "YC", "Kaggle T" "4", "p5" ".48xlarge", "Kaggle (2x T" "4)", "Kaggle (2× T" "4, float16)", "on an M" "1", "one L" "4", "a T" "4 (14.6 GB)", "(private, T" "4)",
+          "T" "4 runtime", "M" "4 (10 cores"]
+FINE = ["", "a GPU", "the CPU of one laptop", "page A1", "tests T4 and L4", "step 100", "sha100a200", "width 300", "T4 recipe test 2", "test T4 only", "a licence goes with M4",
+        "| T4 | dies after the upload", "text check (L4), convert", "ADR 0001 M9"]
 RULE = {"path": r"(^|[/_.-])kas([/_.-]|$)|kas_", "code": r"KASH" r"ead|^\s*def\s+\w*kas_"}
 
 
 def test_hardware_names_are_found_and_types_are_not():
     with tempfile.TemporaryDirectory() as d:
         for i, text in enumerate(MODELS + FINE):
-            with open(os.path.join(d, f"{i:02}.txt"), "w") as h:
+            with open(os.path.join(d, f"{i:02}.txt"), "w", encoding="utf-8") as h:
                 h.write("one\n" + text + "\n")
         files = sorted(os.listdir(d))
         assert pr.hardware(d, files) == [f"{f} line 2" for f in files[:len(MODELS)]]

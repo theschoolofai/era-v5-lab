@@ -39,9 +39,10 @@ HARDWARE = re.compile("|".join((
     r"(?<![\w-])(?:[AHBPV][1-9]00[A-Z]?|GB?[23]00|L40" r"S|A10" r"G|A[2-6]000|K" r"80)(?!\w)",
     r"\b[RG]" r"TX[ -]?A?\d{4}", r"\b(?:Tes" r"la|GeFor" r"ce|Quad" r"ro) ?[A-Z]{0,3} ?\d{1,4}",
     r"\bNVIDIA (?:[A-Z][A-Za-z]+ )?[A-Z]{1,2}\d{1,4}", r"\bMI[23]\d\d[AX]?\b",
-    r"\b(?:Kaggle|Colab|Modal) ?(?:T|L)4\b", r"\b(?:T|L)4 (?:GPU|x2)",
+    r"(?:\b(?:an?|one|two|the same|same|free|single|each|per|Kaggle|Colab|Modal)|\d ?(?:x|×)) ?(?:[TLP]4|M[1-9])s?\b",
+    r"\b(?:[TLP]4|M[1-9]) (?:GPUs?|runtime|case|x2|\(\d+(?:\.\d+)? (?:cores|GB))", r", [TLP]4\)",
     r"\b(?:EP" r"YC|Xe" r"on|Ryz" r"en|Threadrip" r"per|MacBo" r"ok)\b", r"\bApple M\d", r"\bM[1-9] (?:Pro|Max|Ultra)\b",
-    r"\b(?:p[2-6]|g[4-7])[a-z]{0,2}\.(?:\d+x)?large\b")).encode())
+    r"\b(?:p[2-6]|g[4-7])[a-z]{0,2}\.(?:\d+x)?large\b")).encode("utf-8"))
 PATH = re.compile(r"teams/(\d\d-[a-z0-9-]+)/([A-Za-z0-9_][A-Za-z0-9_./-]*)")
 
 
