@@ -133,6 +133,6 @@ gcc `-pipe` flag after a MySQL include path (which the rule correctly ignores bu
 - The `.md`/`.py`/`.rs` real-domain fix (B4) also masks a script name that holds an `@` after `python` (1 in the scan; pinned email-only kept it).
 - Bounded seeded strata, not a uniform whole-source sample. Gold/harm, dedup among the four issues packs,
   B5 (large-document capacity, Smita), cleaner-owner approval and TSAI adoption remain open.
-- `tests/test_inventory_handoff.py::test_intake_matches_merged_supply` fails on the base branch: the onboarding
-  snapshot is pinned to `7c142847` (#959) and `supply/new_sources_preliminary.csv` changed in #1263. Re-pinning
-  is the inventory owner's call; not changed here.
+- Tests: after syncing with `g1-b2-production-readiness` at `ed00a5b0` (which re-pins the inventory snapshot)
+  and installing the declared dependencies, the full onboarding suite passes: 563 passed, 0 failed
+  ([tests.txt](tests.txt)). The candidate hash is unchanged by the sync.

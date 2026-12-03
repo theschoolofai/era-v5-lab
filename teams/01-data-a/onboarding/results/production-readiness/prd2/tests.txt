@@ -1,16 +1,16 @@
-Onboarding suite, from teams/01-data-a/onboarding, on the PRD-2 branch (Windows laptop, CPU, Python 3.12.7):
+Onboarding suite, from teams/01-data-a/onboarding, on the PRD-2 branch after merging
+g1-b2-production-readiness at ed00a5b0 (Windows laptop, CPU, Python 3.12.7; declared dependencies
+installed, including jsonschema 4.26):
 
     python -m pytest -q -p no:cacheprovider tests
 
-    =========================== short test summary info ===========================
-    FAILED tests/test_inventory_handoff.py::test_intake_matches_merged_supply - A...
-    FAILED tests/test_readiness_gate.py::GateTests::test_cli_registry_pin_and_exit_status
-    2 failed, 560 passed in 61.40s (0:01:01)
+    563 passed in 72.84s (0:01:12)
 
-The base branch g1-b2-production-readiness (2ff9f929) gives 447 passed and the same 2 failures on this machine:
-- test_intake_matches_merged_supply: the onboarding snapshot inventory/new_sources_7c142847.csv is pinned to #959,
-  and supply/new_sources_preliminary.csv changed in #1263. Re-pinning is the inventory owner's call.
-- test_cli_registry_pin_and_exit_status: its subprocess needs jsonschema (requirements.txt), which this local
-  environment lacks. Not a code failure.
+Before the sync (head 47a0acbf on base 2ff9f929): 560 passed, 2 failed. Both failures are resolved by the sync
+and the dependency install:
+- test_intake_matches_merged_supply: ed00a5b re-pins the onboarding snapshot to c8cfa178 (#1263).
+- test_cli_registry_pin_and_exit_status: needed jsonschema (requirements.txt), now installed.
 
-New in PRD-2: 113 tests (tests/test_candidate_privacy.py additions, tests/test_prd2_sampling.py).
+The generated candidate is unchanged by the sync (7c742493... LF), so the evidence in this folder applies to
+the synced head as committed. New in PRD-2: 113 tests (tests/test_candidate_privacy.py additions,
+tests/test_prd2_sampling.py).
