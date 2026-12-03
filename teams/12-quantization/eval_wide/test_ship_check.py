@@ -553,14 +553,13 @@ def test_committed_llama_q5_k_m_was_scored_in_check4_warn_mode_so_it_is_not_elig
     assert d["Q8_0"]["guard"]["source"] == "logs/test_llamacpp_lm_Q8_0.log"
 
 
-def test_committed_gemma_guard_prompt_override_is_labelled_and_the_base_without_a_record_keeps_every_row_out():
-    """gemma-2-2b's Q6_K and Q5_K_M logs say 'guard prompt ... (EVAL_GUARD_CONTEXT)' (labelled, not excluded);
-    its bf16, Q8_0 and Q4_K_M have no guard record, so the base is not eligible and neither is any row."""
+def test_committed_gemma_guard_prompt_override_is_labelled_and_every_format_has_its_guard_log():
+    """#1146 added gemma-2-2b's bf16, Q8_0 and Q4_K_M guard logs: every row has a strict guard record now, labelled for the
+    guard prompt override (EVAL_GUARD_CONTEXT, which relaxes no check, #857). Before #1146 the base had none and no row was eligible."""
     d = rows(sc.build(HERE / "results" / "raw" / "gemma-2-2b"))
-    assert all(r["verdict"] == "not-eligible" for r in d.values())
-    assert d["Q6_K"]["guard"]["mode"] == "strict" and d["Q6_K"]["guard"]["labels"] == ["guard prompt override (EVAL_GUARD_CONTEXT)"]
-    assert d["Q8_0"]["guard"]["mode"] == "missing" and d["bf16"]["guard"]["mode"] == "missing"
-    assert any("the base format does not allow a ship row" in x for x in d["Q6_K"]["reasons"])
+    assert {f: r["verdict"] for f, r in d.items()} == {"bf16": "pass", "Q8_0": "pass", "Q6_K": "pass", "Q5_K_M": "pass", "Q4_K_M": "fail"}
+    assert all(r["guard"]["mode"] == "strict" and r["guard"]["source"] == f"logs/test_llamacpp_lm_{f}.log" for f, r in d.items())
+    assert all(r["guard"]["labels"] == ["guard prompt override (EVAL_GUARD_CONTEXT)"] for r in d.values())
 
 
 def test_committed_folders_are_all_full_splits_and_verdicts_are_the_proposals():
@@ -573,3 +572,264 @@ def test_committed_folders_are_all_full_splits_and_verdicts_are_the_proposals():
             for t, v in r["tasks"].items():
                 if t in sc.FULL_ITEMS:
                     assert v["n"] == sc.FULL_ITEMS[t], (folder.name, r["format"], t)
+
+
+# ---- TSAI's follow-up on #1140: the scored GGUF bytes, the model, and the interval note (Soma, #1140) ----------------------
+QWEN_SCORED = {      # sha256 of the GGUF each format was scored on, as Soma's chain.json records them (e2e/results/qwen2.5-coder-1.5b/)
+    "bf16": "6f821506f93c9a9c818c75061f1ba4bd72423da36fcf0a457014f95b188eca4f",
+    "Q8_0": "408b008bce23ad9279c66194a6872d055400f3ad2138ccfac117edff8779f37f",
+    "Q6_K": "8f256a5736c0fab500ac4f52a69fc4cc403ef6f8918fe3eb81246411afe7d4e6",
+    "Q5_K_M": "521b95dbcd024745e2e36d9ca267885dfdf7243ee236217d9e89e5199ec4be31",
+    "Q4_K_M": "eca19a2ba6411e6e261e1f4a96d194b6b264dc64ca4e8522300daceb17675a34"}
+
+
+def sha_of(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def fake_sha(tag):
+    return hashlib.sha256(tag.encode()).hexdigest()
+
+
+def add_chain(root, formats=("bf16", "Q8_0", "Q6_K", "Q4_K_M"), model="org/Model-1B", revision="a" * 40, name="chain.json", shas=None):
+    """A chain.json as e2e/chain.py writes it: one score stage per format with the GGUF as input and the per-item files as outputs."""
+    shas = shas or {}
+    stages = []
+    for fmt in formats:
+        outs = [{"name": f"{fmt}/{f.name}", "bytes": f.stat().st_size, "sha256": sha_of(f)}
+                for f in sorted((root / fmt).glob("*.samples.jsonl"))]
+        stages.append({"stage": "score", "format": fmt, "tool": "eval_wide", "release": False, "outputs": outs,
+                       "inputs": [{"name": f"Model-1B-{fmt}.gguf", "bytes": 1000, "sha256": shas.get(fmt, fake_sha(fmt))}]})
+    (root / name).write_text(json.dumps({"model": model, "revision": revision, "checkpoint": [], "stages": stages, "scores": {}}))
+    return root / name
+
+
+def add_summary(root, fmt, **meta):
+    (root / fmt / "summary.json").write_text(json.dumps({"run_meta": {"format": fmt, **meta}, "records": []}))
+
+
+def test_a_run_without_chain_or_summary_says_nothing_about_bytes_or_model(results):
+    doc = sc.build(results)
+    assert doc["model_identity"] is None and doc["identity_files"] == {} and doc["gguf_sha256_from"] is None
+    assert all(r["scored_gguf"] is None for r in doc["rows"])           # nothing is invented
+    assert doc["schema"] == "ship_rows/2"
+
+
+def test_the_scored_gguf_sha256_and_the_model_come_from_a_chain_in_the_folder(results):
+    add_chain(results)
+    doc = sc.build(results)
+    d = rows(doc)
+    assert d["Q8_0"]["scored_gguf"] == {"file": "Model-1B-Q8_0.gguf", "bytes": 1000, "sha256": fake_sha("Q8_0"), "from": "chain.json"}
+    assert d["bf16"]["scored_gguf"]["sha256"] == fake_sha("bf16")
+    assert d["Q5_K_M"]["scored_gguf"] is None                           # not in the chain: unknown, not guessed
+    assert doc["model_identity"] == {"name": "org/Model-1B", "revision": "a" * 40, "from": ["chain.json"]}
+    assert doc["gguf_sha256_from"] == "chain.json" and doc["identity_files"] == {"chain.json": sha_of(results / "chain.json")}
+
+
+def test_an_explicit_chain_inside_the_folder_is_read_and_its_relative_path_recorded(results):
+    add_chain(results, name="other_chain.json")
+    assert sc.build(results)["gguf_sha256_from"] is None                # not named chain.json: not read unless asked for
+    doc = sc.build(results, gguf_sha256_from=results / "other_chain.json")
+    assert doc["gguf_sha256_from"] == "other_chain.json" and rows(doc)["Q8_0"]["scored_gguf"]["from"] == "other_chain.json"
+    assert sc.build(results, gguf_sha256_from="other_chain.json")["gguf_sha256_from"] == "other_chain.json"
+
+
+def test_a_chain_outside_the_results_folder_is_refused(results, tmp_path):
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    (other / "chain.json").write_text("{}")
+    with pytest.raises(sc.InputError, match="inside the results folder"):
+        sc.build(results, gguf_sha256_from=other / "chain.json")
+    with pytest.raises(sc.InputError, match="no such file"):
+        sc.build(results, gguf_sha256_from=results / "absent.json")
+
+
+def test_a_chain_of_other_per_item_files_is_an_error(results):
+    chain = add_chain(results)
+    doc = json.loads(chain.read_text())
+    doc["stages"][1]["outputs"][0]["sha256"] = fake_sha("another run")
+    chain.write_text(json.dumps(doc))
+    with pytest.raises(sc.InputError, match="other per-item files"):
+        sc.build(results)
+
+
+def test_a_chain_whose_score_stage_lists_none_of_the_folders_files_is_an_error(results):
+    chain = add_chain(results)
+    doc = json.loads(chain.read_text())
+    doc["stages"][1]["outputs"] = [{"name": "Q8_0/elsewhere.jsonl", "bytes": 1, "sha256": fake_sha("x")}]
+    chain.write_text(json.dumps(doc))
+    with pytest.raises(sc.InputError, match="does not belong to this results folder"):
+        sc.build(results)
+
+
+def test_two_score_stages_for_a_format_with_different_ggufs_are_an_error(results):
+    chain = add_chain(results)
+    doc = json.loads(chain.read_text())
+    again = json.loads(json.dumps(doc["stages"][1]))
+    again["inputs"][0]["sha256"] = fake_sha("rebuilt")
+    doc["stages"].append(again)
+    chain.write_text(json.dumps(doc))
+    with pytest.raises(sc.InputError, match="two score stages"):
+        sc.build(results)
+
+
+@pytest.mark.parametrize("bad", ["ABC", "x" * 64, "A" * 64, None])
+def test_a_sha256_that_is_not_64_lower_case_hex_is_an_error(results, bad):
+    chain = add_chain(results)
+    doc = json.loads(chain.read_text())
+    doc["stages"][1]["inputs"][0]["sha256"] = bad
+    chain.write_text(json.dumps(doc))
+    with pytest.raises(sc.InputError, match="not a lower-case sha256"):
+        sc.build(results)
+
+
+def test_summary_json_gguf_sha256_is_used_when_the_run_wrote_it_and_must_agree_with_the_chain(results):
+    for fmt in ("bf16", "Q8_0"):
+        add_summary(results, fmt, model="org/Model-1B", model_revision="a" * 40, gguf=f"{fmt}.gguf", gguf_bytes=1000, gguf_sha256=fake_sha(fmt))
+    doc = sc.build(results)
+    assert rows(doc)["Q8_0"]["scored_gguf"] == {"file": "Q8_0.gguf", "bytes": 1000, "sha256": fake_sha("Q8_0"), "from": "Q8_0/summary.json"}
+    assert doc["model_identity"]["name"] == "org/Model-1B" and doc["model_identity"]["from"] == ["Q8_0/summary.json", "bf16/summary.json"]
+    assert (results / "Q8_0" / "summary.json").exists() and "Q8_0/summary.json" in rows(doc)["Q8_0"]["files"]
+    add_chain(results)                                                   # same hashes: agrees
+    assert rows(sc.build(results))["Q8_0"]["scored_gguf"]["from"] == "chain.json"
+    add_summary(results, "Q8_0", model="org/Model-1B", gguf_sha256=fake_sha("a different file"))
+    with pytest.raises(sc.InputError, match="differs from chain.json"):
+        sc.build(results)
+
+
+def test_the_chain_and_summary_json_must_agree_on_the_size(results):
+    add_chain(results)
+    add_summary(results, "Q8_0", model="org/Model-1B", gguf_bytes=999)
+    with pytest.raises(sc.InputError, match="1000 bytes.*gguf_bytes 999"):
+        sc.build(results)
+
+
+def test_older_runs_have_only_gguf_bytes_so_no_sha256_is_recorded_but_the_model_is_known(results):
+    for fmt in ("bf16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M"):
+        add_summary(results, fmt, model="org/Model-1B", model_revision="b" * 40, gguf_bytes=1000)
+    doc = sc.build(results)
+    assert all(r["scored_gguf"] is None for r in doc["rows"])
+    assert doc["model_identity"]["name"] == "org/Model-1B" and doc["model_identity"]["revision"] == "b" * 40
+
+
+def test_results_of_two_models_in_one_folder_are_an_error(results):
+    add_summary(results, "bf16", model="org/Model-1B")
+    add_summary(results, "Q8_0", model="org/Other-7B")
+    with pytest.raises(sc.InputError, match="more than one of model names"):
+        sc.build(results)
+    add_summary(results, "Q8_0", model="org/Model-1B", model_revision="c" * 40)
+    add_summary(results, "bf16", model="org/Model-1B", model_revision="d" * 40)
+    with pytest.raises(sc.InputError, match="more than one of model revisions"):
+        sc.build(results)
+
+
+def test_a_chain_of_another_model_than_the_run_meta_is_an_error(results):
+    add_chain(results, model="org/Model-1B")
+    add_summary(results, "bf16", model="org/Other-7B")
+    with pytest.raises(sc.InputError, match="more than one of model names"):
+        sc.build(results)
+
+
+def test_committed_qwen_chain_gives_every_scored_gguf_sha256_and_the_model():
+    doc = sc.build(QWEN)
+    assert {f: r["scored_gguf"]["sha256"] for f, r in rows(doc).items()} == QWEN_SCORED       # Soma's chain.json, per format
+    assert all(r["scored_gguf"]["from"] == "chain.json" for r in doc["rows"])
+    assert doc["model_identity"]["name"] == "Qwen/Qwen2.5-Coder-1.5B" and doc["model_identity"]["revision"] == "df3ce67c0e24480f20468b6ef2894622d69eb73b"
+    assert doc["identity_files"] == {"chain.json": sha_of(QWEN / "chain.json")}
+    # the verdicts are untouched by any of it
+    assert {f: r["verdict"] for f, r in rows(doc).items()} == {"bf16": "pass", "Q8_0": "pass", "Q6_K": "pass", "Q5_K_M": "fail", "Q4_K_M": "fail"}
+
+
+def test_committed_older_runs_know_their_model_but_no_scored_sha256():
+    for name, model in (("llama-3.2-1b-instruct", "unsloth/Llama-3.2-1B-Instruct"), ("gemma-2-2b", "google/gemma-2-2b"),
+                        ("sarvam-1", "sarvamai/sarvam-1"), ("granite-3.0-3b-a800m", "ibm-granite/granite-3.0-3b-a800m-base")):
+        doc = sc.build(HERE / "results" / "raw" / name)
+        assert doc["model_identity"]["name"] == model and doc["model_identity"]["revision"], name
+        assert all(r["scored_gguf"] is None for r in doc["rows"]), name
+
+
+# ---- Soma's suggestion on #1140: a passing row whose interval excludes zero says so ---------------------------------------
+def test_committed_qwen_q6_k_passes_with_the_note_that_its_interval_excludes_zero():
+    d = rows(sc.build(QWEN))
+    q6 = d["Q6_K"]
+    assert q6["verdict"] == "pass" and q6["rule_verdict"] == "pass"
+    assert q6["tasks"]["mmlu"]["interval_excludes_zero"] is True and q6["tasks"]["mmlu"]["mcnemar_p"] < 0.05
+    assert len(q6["notes"]) == 1 and q6["notes"][0].startswith("mmlu: interval excludes zero (-0.34 points, 95% interval -0.64 to -0.05, McNemar p 0.0266)")
+    assert q6["reasons"] == ["every gated task is inside its limit and not significant at p < 0.01"]       # the verdict is unchanged
+    assert d["Q8_0"]["notes"] == [] and d["bf16"]["notes"] == []
+    assert d["Q8_0"]["tasks"]["mmlu"]["interval_excludes_zero"] is False
+    assert d["Q5_K_M"]["notes"] == [] and d["Q4_K_M"]["notes"] == []                 # fail rows carry their reasons, not this note
+
+
+def test_the_note_is_printed_by_the_cli(tmp_path):
+    p = cli(QWEN, "--out", tmp_path / "r.json")
+    assert p.returncode == 0
+    assert "note: mmlu: interval excludes zero" in p.stdout
+    assert "model: Qwen/Qwen2.5-Coder-1.5B @ df3ce67c0e24480f20468b6ef2894622d69eb73b" in p.stdout
+    assert "scored GGUF sha256 recorded for: bf16, Q8_0, Q6_K, Q5_K_M, Q4_K_M" in p.stdout
+
+
+def test_note_only_for_a_passing_gated_task_with_p_below_005_and_an_interval_without_zero(tmp_path):
+    specs = {"Q8_0": {"mmlu": (30, 15), "arc_challenge": (3, 4)},       # -0.75 points, p between 0.01 and 0.05: passes, note
+             "Q6_K": {"mmlu": (10, 12), "arc_challenge": (3, 4)},       # nothing near significance: no note
+             "Q5_K_M": {"mmlu": (50, 15), "arc_challenge": (3, 4)}}     # p << 0.01: fails, no note
+    d = rows(sc.build(make(tmp_path, specs)))
+    t = d["Q8_0"]["tasks"]["mmlu"]
+    assert 0.01 < t["mcnemar_p"] < 0.05 and t["interval_excludes_zero"] and d["Q8_0"]["verdict"] == "pass"
+    assert d["Q8_0"]["notes"] == [sc.note_for("mmlu", t)]
+    assert d["Q6_K"]["notes"] == [] and not d["Q6_K"]["tasks"]["mmlu"]["interval_excludes_zero"]
+    assert d["Q5_K_M"]["verdict"] == "fail" and d["Q5_K_M"]["notes"] == []
+
+
+def test_a_control_task_is_not_noted_even_when_significant(tmp_path):
+    root = make(tmp_path, {"Q8_0": {"mmlu": (10, 12), "arc_challenge": (3, 4)}})
+    base, other = scores(2000, 60, 20)                                  # -2 points, p << 0.05, on a control task
+    write_samples(root / "bf16", "milu_Hindi", base)
+    write_samples(root / "Q8_0", "milu_Hindi", other)
+    guard(root / "bf16", tasks=("mmlu", "arc_challenge", "milu_Hindi"))
+    guard(root / "Q8_0", tasks=("mmlu", "arc_challenge", "milu_Hindi"))
+    r = rows(sc.build(root))["Q8_0"]
+    t = r["tasks"]["milu_Hindi"]
+    assert not t["gated"] and t["mcnemar_p"] < 0.05 and t["interval_excludes_zero"]
+    assert r["verdict"] == "pass" and r["notes"] == []
+
+
+def test_the_cli_takes_gguf_sha256_from_and_the_file_records_it(results):
+    add_chain(results, name="my_chain.json")
+    p = cli(results, "--gguf-sha256-from", results / "my_chain.json")
+    assert p.returncode == 0, p.stderr
+    doc = json.loads((results / "ship_rows.json").read_text())
+    assert doc["gguf_sha256_from"] == "my_chain.json" and rows(doc)["Q8_0"]["scored_gguf"]["sha256"] == fake_sha("Q8_0")
+    p = cli(results, "--gguf-sha256-from", results.parent / "nowhere.json")
+    assert p.returncode == 2 and "no such file" in p.stderr
+
+
+def test_no_note_when_only_the_wald_interval_excludes_zero_and_p_is_not_below_005(tmp_path):
+    d = rows(sc.build(make(tmp_path, {"Q8_0": {"mmlu": (5, 0), "arc_challenge": (3, 4)}})))       # 5 lost, 0 gained: p 0.0625
+    t = d["Q8_0"]["tasks"]["mmlu"]
+    assert t["interval_excludes_zero"] and 0.05 <= t["mcnemar_p"] < 0.10 and d["Q8_0"]["verdict"] == "pass"
+    assert d["Q8_0"]["notes"] == []
+
+
+def test_a_chain_stage_that_lists_only_some_of_a_formats_per_item_files_is_an_error(results):
+    chain = add_chain(results)
+    doc = json.loads(chain.read_text())
+    doc["stages"][1]["outputs"] = doc["stages"][1]["outputs"][:1]          # Q8_0: one of its per-item files left out
+    chain.write_text(json.dumps(doc))
+    with pytest.raises(sc.InputError, match="was not scored on this GGUF"):
+        sc.build(results)
+
+
+def test_committed_notes_are_only_qwen_q6_k_mmlu_and_sarvam_q6_k_belebele_bengali():
+    found = {(f.name, r["format"], n.split(":")[0]) for f in sorted(p for p in (HERE / "results" / "raw").iterdir() if p.is_dir()) + [QWEN]
+             for r in sc.build(f)["rows"] for n in r["notes"]}
+    assert found == {("qwen2.5-coder-1.5b", "Q6_K", "mmlu"), ("sarvam-1", "Q6_K", "belebele_ben_Beng")}
+
+
+def test_a_gain_that_is_significant_gets_no_note_only_a_drop_does(tmp_path):
+    specs = {"Q8_0": {"mmlu": (15, 30), "arc_challenge": (3, 4)},       # +0.75 points: p between 0.01 and 0.05, interval above zero
+             "Q6_K": {"mmlu": (30, 15), "arc_challenge": (3, 4)}}       # -0.75 points, the same size: a drop
+    d = rows(sc.build(make(tmp_path, specs)))
+    gain = d["Q8_0"]["tasks"]["mmlu"]
+    assert gain["diff_points"] > 0 and gain["mcnemar_p"] < 0.05 and gain["interval_excludes_zero"] and d["Q8_0"]["verdict"] == "pass"
+    assert d["Q8_0"]["notes"] == [] and len(d["Q6_K"]["notes"]) == 1

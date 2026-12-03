@@ -149,3 +149,18 @@ run size and production adoption questions are already in G1. Source inclusion,
 fixture success and review agreement do not resolve those gates. Historical
 commands and original reports remain accessible through the evidence index's
 commit-pinned provenance instead of being repeated in this README.
+
+### Current intake after B1 correction #1263
+
+`inventory/new_sources_c8cfa178.csv` pins the supply inventory at TSAI main
+commit `c8cfa1784f18826ec1f45bed8f68a2f06a787266`. `inventory_intake.current_rows()`
+verifies its Git blob pin and uses it for acquisition/conversion eligibility
+guards. The unchanged ranking snapshot still matches the current supply ranking.
+The merged-supply regression compares this current inventory snapshot with
+`supply/new_sources_preliminary.csv`; later B1 changes require an explicit refresh.
+
+The `7c142847` inventory, its pins, `inventory()`/`ranking()` readers and existing
+handoff/catalog/decision outputs remain historical replay inputs. They are not
+current metadata reconciliation or approval. No historical evidence is rewritten;
+PRD-3 must regenerate current reconciliation separately. No source acceptance,
+production configuration or cleaner pin changes accompany this refresh.
