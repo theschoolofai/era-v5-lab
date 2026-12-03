@@ -5,6 +5,10 @@ Team 9, 3 Dec 2026. Mahesh SV (`maheshsv`), Team 9 (Evaluation).
 TSAI shared the step-1,221 checkpoint with Team 9 on 3 Dec to recheck Gate A (#1171). This is the check that
 [`../go_no_go_holds.md`](../go_no_go_holds.md) names under "What turns a go into a hold".
 
+The same recheck with `val_bpb.py`, and the Tier A/B scores, are in [`../dryrun2_step1221`](../dryrun2_step1221)
+(#1280, merged on 3 Dec). This folder adds the second scorer, `verify_bpb_scorer.py`, run separately on another
+machine. The two scorers give the same pooled, group and slice numbers to six decimals.
+
 **Result: PASS. Gate A stays go.** Team 9's independent scorer and the trainer agree on the step-1,221 weights:
 pooled difference 0.000081 (limit ±0.001), largest group difference 0.000101 (limit ±0.002), scored tokens and UTF-8
 bytes equal.
@@ -62,18 +66,17 @@ python -m pytest teams/09-evaluation/results/step1221_dryrun2/test_compare_step1
   `go_no_go_holds.md`; `compare_step1221_bpb.py` applies them and passes.
 - **Different device and precision.** The trainer scored on a GPU in bf16; this score is CPU float32. The difference
   (−0.000081 pooled) is the same size as the step-0 rebuild's (−0.000082, #1249), also CPU fp32 against GPU bf16.
-- **One scorer, not three.** The short-run proof used `rollout_scorer.py`, `val_bpb.py` and the independent check.
-  Only the independent check ran here. `val_bpb.py --jsonl … --reference-step 1221` was not run: the first
-  run's memory use (12.3 GB) filled the laptop's disk with swap. `rollout_scorer.py` needs MILU in the mini-benchmark cache,
-  a gated dataset this laptop does not have.
+- **Two scorers of three.** The short-run proof used `rollout_scorer.py`, `val_bpb.py` and the independent check.
+  Only the independent check ran here; the `val_bpb.py` run is #1280's. `rollout_scorer.py` has not been run on these
+  weights (row D6): it needs MILU in the mini-benchmark cache, a gated dataset this laptop does not have.
 - **Per-slice counts.** The proof file holds pooled counts only, so per-slice token and byte counts are not compared
-  here (`val_bpb.py` does compare them).
+  here. #1280's `val_bpb.py` run compares them: equal on all 15 slices.
 
 ## Open rows this does not fill
 
 Rows in `lab5_evidence.md` that still need the step-1,221 weights and a GPU or a staged eval cache: T2 (bpb on the
-corpus-v1 validation shards, 37.4M tokens), D2 (the loop with Team 12), D6 (one `rollout_scorer.py` run), L7 (our
-row in the peer table: Tier A needs MILU) and the #1016 job.
+corpus-v1 validation shards, 37.4M tokens), D2 (the loop with Team 12), D6 (one `rollout_scorer.py` run) and the
+#1016 job. #1280 has the Tier A/B scores for L7 (our row in the peer table).
 
 ## Files
 

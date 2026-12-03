@@ -83,7 +83,8 @@ training text `f216bad1…` (64 synthetic lines). The config and the training te
 
 ## Recheck on dry run 2, step 1,221 (3 Dec, Mahesh SV)
 
-Team 9's independent scorer (`verify_bpb_scorer.py`, CPU, float32) on TSAI's `checkpoint.pt` (`03378a4e…`, weights
+Two Team 9 scorers, run separately, give the same numbers to six decimals: `val_bpb.py` (#1280,
+[`dryrun2_step1221`](dryrun2_step1221/README.md)) and the independent scorer (`verify_bpb_scorer.py`, CPU, float32) on TSAI's `checkpoint.pt` (`03378a4e…`, weights
 `final_model_sha256` `8d1600b2…`), against the trainer's logged row (GPU, bf16). **PASS, so `early_quality` stays go.**
 
 | Metric | Trainer, step 1,221 | Team 9 | Difference | Limit |
@@ -98,7 +99,7 @@ Team 9's independent scorer (`verify_bpb_scorer.py`, CPU, float32) on TSAI's `ch
 | largest of 15 slice differences | | | 0.000205 | |
 
 The differences are not 0 because the devices differ (GPU bf16 against CPU float32), as in the step-0 rebuild (#1249).
-One scorer ran, not three. Commands, checks and limits: [`step1221_dryrun2/README.md`](step1221_dryrun2/README.md).
+Two scorers ran, not three (`rollout_scorer.py` did not). Commands, checks and limits: [`step1221_dryrun2/README.md`](step1221_dryrun2/README.md) and #1280's folder.
 
 ## What turns a go into a hold
 
