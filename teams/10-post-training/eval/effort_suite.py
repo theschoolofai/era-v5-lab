@@ -482,6 +482,7 @@ def apply_instruction(prompt_text: str, instruction: str | None) -> str:
 
 INDIC_DIR = TEAM / "rl" / "indic"
 INDIC_FILE = "templates/indic_templates.yaml"
+INDIC_DRAFTS = "templates/drafts"
 INDIC_ITEM_SEED = 20261203
 
 
@@ -501,12 +502,17 @@ def _indic_excluded(base: Path) -> set[str]:
     return out
 
 
-def _indic_item(base: Path, template_id: str, index: int) -> tuple[dict, dict]:
+def _indic_files(base: Path) -> list[str]:
+    """The main template file, then every draft file (sorted). Each slot pins its own file and that file's sha256."""
+    return [INDIC_FILE] + sorted(str(p.relative_to(base)) for p in (base / INDIC_DRAFTS).glob("*.yaml"))
+
+
+def _indic_item(base: Path, template_id: str, index: int, file: str = INDIC_FILE) -> tuple[dict, dict]:
     """(template, item `index`) drawn as the builder drew it."""
     gen, _ = _indic_modules()
-    tpls = {t["id"]: t for t in gen.load_templates(base / INDIC_FILE)}
+    tpls = {t["id"]: t for t in gen.load_templates(base / file)}
     if template_id not in tpls:
-        raise SourceError(f"indic template {template_id} is not in {INDIC_FILE}")
+        raise SourceError(f"indic template {template_id} is not in {file}")
     tpl = tpls[template_id]
     if tpl.get("eligibility") != "eval":
         raise SourceError(f"indic template {template_id} is not eval-only (eligibility {tpl.get('eligibility')!r})")
@@ -514,11 +520,34 @@ def _indic_item(base: Path, template_id: str, index: int) -> tuple[dict, dict]:
     return tpl, items[index]
 
 
+def _file_note(path: Path) -> str:
+    """The file's leading comment lines (provenance: who or what drafted the wording), as written in the repo."""
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("#") or not line.lstrip("# ").strip():
+            break
+        out.append(line.lstrip("# ").strip())
+    return " ".join(out)
+
+
+def _spread(tpls: list[dict], n: int, seed: str) -> list[dict]:
+    """Round-robin over languages (sorted by code); inside a language, lowest sha256(seed:id) first."""
+    by: dict[str, list[dict]] = {}
+    for t in sorted(tpls, key=lambda t: _rank(seed, t["id"])):
+        by.setdefault(t["language"], []).append(t)
+    out: list[dict] = []
+    while len(out) < n and any(by.values()):
+        for lang in sorted(by):
+            if by[lang] and len(out) < n:
+                out.append(by[lang].pop(0))
+    return out
+
+
 def _resolve_indic(s: dict, base: Path, verify_files: bool) -> "Prompt":
     path = base / s["file"]
     if verify_files and sha256_file(path) != s["file_sha256"]:
         raise SourceError(f"slot {s['slot']}: {s['file']} does not match its sha256 (a template changed: re-seal)")
-    tpl, item = _indic_item(base, s["group"], s["row_index"])
+    tpl, item = _indic_item(base, s["group"], s["row_index"], s["file"])
     if sha256_text(item["prompt"]) != s["text_sha256"]:
         raise SourceError(f"slot {s['slot']}: the drawn prompt does not match text_sha256")
     _, iv = _indic_modules()
@@ -533,26 +562,39 @@ def score_indic(task: dict, completion: str) -> dict:
 
 
 def build_v3_manifest(args) -> dict:
-    """The proposed v3 manifest: v2 unchanged, plus 15 indic slots (one item each from the 15 eval-only templates with the
-    lowest sha256(selection_seed:template id)). Stage C adds the first two slots of each new category."""
+    """The proposed v3 manifest: v2 unchanged, plus 15 indic slots spread over every language that has eval-only
+    templates (round-robin by language, lowest sha256(selection_seed:template id) inside a language; one item each).
+    Stage C adds the first two slots of each new category."""
     v2 = json.loads(Path(args.v2).read_text(encoding="utf-8"))
     seed = v2["selection_seed"]
     base = Path(args.indic_dir)
     gen, _ = _indic_modules()
-    eval_tpls = [t for t in gen.load_templates(base / INDIC_FILE) if t.get("eligibility") == "eval"]
-    picked = sorted(eval_tpls, key=lambda t: _rank(seed, t["id"]))[:COMPOSITION["indic"]]
+    pool, where = [], {}
+    for f in (getattr(args, "indic_files", None) or _indic_files(base)):
+        for t in gen.load_templates(base / f):
+            if t.get("eligibility") == "eval":
+                if t["id"] in where:
+                    raise SystemExit(f"indic template id {t['id']} is in both {where[t['id']]} and {f}")
+                where[t["id"]] = f
+                pool.append(t)
+    picked = _spread(pool, COMPOSITION["indic"], seed)
     if len(picked) < COMPOSITION["indic"]:
         raise SystemExit(f"only {len(picked)} eval-only indic templates; {COMPOSITION['indic']} are needed")
-    fsha = sha256_file(base / INDIC_FILE)
+    fsha = {f: sha256_file(base / f) for f in sorted({where[t["id"]] for t in picked})}
     new = []
     for i, tpl in enumerate(picked):
-        _, item = _indic_item(base, tpl["id"], 0)
+        f = where[tpl["id"]]
+        _, item = _indic_item(base, tpl["id"], 0, f)
+        note = _file_note(base / f) if f != INDIC_FILE else ""      # drafts say who or what drafted the wording
         new.append({"slot": f"indic-{i:02d}", "category": "indic", "status": "resolved", "task_id": f"{tpl['id']}:0",
                     "group": tpl["id"], "source": "g10_indic", "dataset": "Team 10 rl/indic templates (eval-only)",
-                    "revision": fsha, "split": "eligibility eval", "file": INDIC_FILE, "file_sha256": fsha,
+                    "revision": fsha[f], "split": "eligibility eval", "file": f, "file_sha256": fsha[f],
                     "row_index": 0, "field": "prompt", "text_sha256": sha256_text(item["prompt"]),
-                    "language": tpl["language"], "licence": "team-written",
+                    "language": tpl["language"],
+                    "licence": ("AI-drafted wording, team-reviewed (generator and its licence in provenance)"
+                                if "AI-drafted" in note else "team-written"),
                     "licence_decision": "eval-only (G10 lead, 3 Dec 2026); the template is never a training template",
+                    **({"provenance": note} if note else {}),
                     "generator": f"rl/indic/generate.py Template.generate(seed={INDIC_ITEM_SEED}, "
                                  "exclude=rl/indic/review/*.md)", "checker": "indic"})
     slots = [s_ for s_ in v2["slots"] if s_["category"] != "indic"] + new
@@ -560,10 +602,11 @@ def build_v3_manifest(args) -> dict:
     slots.sort(key=lambda s_: (order[s_["category"]], s_["slot"]))
     m = {k: v for k, v in v2.items() if k != "manifest_sha256"}
     m["suite"] = "g10-effort-dev-v3-proposed"
+    langs = sorted({t["language"] for t in picked})
     m["note"] = ("Proposed v3: v2 (55 code and math slots, 20 API-Bank, 10 QASC) plus 15 indic slots from Team 10's "
-                 "eval-only templates. Every slot is resolved.")
+                 f"eval-only templates, spread over {len(langs)} languages ({', '.join(langs)}). Every slot is resolved.")
     m["slots"] = slots
-    m["sources"] = dict(v2["sources"], g10_indic={"dataset": "teams/10-post-training/rl/indic", "revision": fsha,
+    m["sources"] = dict(v2["sources"], g10_indic={"dataset": "teams/10-post-training/rl/indic", "files": fsha,
                                                    "split": "eligibility eval", "licence": "team-written"})
     first = lambda cat: [s_["slot"] for s_ in slots if s_["category"] == cat and s_["status"] == "resolved"][:2]
     m["stages"] = dict(v2["stages"])
@@ -571,9 +614,10 @@ def build_v3_manifest(args) -> dict:
                            + first("general") + first("indic"),
                            note=v2["stages"]["C"]["note"] + "; v3 adds the first two slots of tool_agentic, general "
                                 "and indic")
-    m["selection_v3"] = {"indic": f"the {COMPOSITION['indic']} eval-only templates with the lowest "
-                                  f"sha256(selection_seed:template id); item 0 of Template.generate(seed="
-                                  f"{INDIC_ITEM_SEED}) without the review-file prompts"}
+    m["selection_v3"] = {"indic": f"{COMPOSITION['indic']} eval-only templates from {INDIC_FILE} and "
+                                  f"{INDIC_DRAFTS}/*.yaml, round-robin over languages (sorted by code), lowest "
+                                  f"sha256(selection_seed:template id) inside a language; item 0 of "
+                                  f"Template.generate(seed={INDIC_ITEM_SEED}) without the review-file prompts"}
     m["training_exclusion"] = dict(v2["training_exclusion"],
                                    task_ids=[s_["task_id"] for s_ in slots if s_["status"] == "resolved"],
                                    text_sha256=sorted(set(v2["training_exclusion"]["text_sha256"])
@@ -1275,6 +1319,8 @@ def build_parser() -> argparse.ArgumentParser:
     b3 = sub.add_parser("build-v3-manifest", help="seal the proposed v3 manifest (v2 + 15 indic slots)")
     b3.add_argument("--v2", default=str(HERE / "effort_manifest_v2_proposed.json"))
     b3.add_argument("--indic-dir", default=str(INDIC_DIR))
+    b3.add_argument("--indic-files", nargs="+", help="template files to read, relative to --indic-dir (default: the "
+                    f"main file and every {INDIC_DRAFTS}/*.yaml); a rebuild check passes the files a manifest pins")
     b3.add_argument("--out", required=True)
     b2 = sub.add_parser("build-v2-manifest", help="seal the proposed v2 manifest (v1 slots + API-Bank + QASC)")
     b2.add_argument("--v1", default=str(HERE / "effort_manifest.json"))

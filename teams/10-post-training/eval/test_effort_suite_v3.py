@@ -41,15 +41,57 @@ def test_v3_keeps_every_v2_slot_unchanged():
 
 def test_indic_slots_are_eval_only_templates_one_item_each(m3):
     gen, _ = E._indic_modules()
-    tpls = {t["id"]: t for t in gen.load_templates(E.INDIC_DIR / E.INDIC_FILE)}
+    for s in _indic(m3):
+        tpls = {t["id"]: t for t in gen.load_templates(E.INDIC_DIR / s["file"])}
+        assert tpls[s["group"]]["eligibility"] == "eval"            # never a training template
+        assert tpls[s["group"]]["language"] == s["language"]
     groups = [s["group"] for s in _indic(m3)]
     assert len(groups) == 15 and len(set(groups)) == 15
-    assert all(tpls[g]["eligibility"] == "eval" for g in groups)        # never a training template
+
+
+def test_indic_slots_spread_over_every_language_with_eval_templates(m3):
+    gen, _ = E._indic_modules()
+    avail = {}
+    for f in _pinned(m3):
+        for t in gen.load_templates(E.INDIC_DIR / f):
+            if t["eligibility"] == "eval":
+                avail[t["language"]] = avail.get(t["language"], 0) + 1
+    got = {}
+    for s in _indic(m3):
+        got[s["language"]] = got.get(s["language"], 0) + 1
+    assert set(got) == set(avail)                                      # every language that has an eval template
+    top = max(got.values())
+    for lang, n in got.items():                                        # round-robin: short only when exhausted
+        assert n == avail[lang] or n >= top - 1
+
+
+def test_a_new_draft_file_does_not_change_the_pinned_rebuild(tmp_path, m3):
+    base = tmp_path / "indic"
+    shutil.copytree(E.INDIC_DIR / "templates", base / "templates")
+    shutil.copytree(E.INDIC_DIR / "review", base / "review")
+    kn = (base / "templates/drafts/kn_templates_draft.yaml").read_text(encoding="utf-8")
+    (base / "templates/drafts/zz_new_draft.yaml").write_text(kn.replace("id: kn_", "id: zz_"), encoding="utf-8")
+    out = tmp_path / "v3.json"
+    assert E.main(["build-v3-manifest", "--out", str(out), "--indic-dir", str(base), "--indic-files", *_pinned(m3)]) == 0
+    assert json.loads(out.read_text(encoding="utf-8"))["manifest_sha256"] == m3["manifest_sha256"]
+    assert E.resolve_prompts(m3, {"g10_indic": base}, slots={s["slot"] for s in _indic(m3)})   # slots still resolve
+
+
+def test_spread_is_round_robin_by_language():
+    tpls = [{"id": f"{l}{i}", "language": l} for l, k in (("a", 9), ("b", 2), ("c", 1)) for i in range(k)]
+    langs = [t["language"] for t in E._spread(tpls, 6, "s")]
+    assert langs.count("b") == 2 and langs.count("c") == 1 and langs.count("a") == 3
+    assert langs[:3] == ["a", "b", "c"]
+
+
+def _pinned(m):
+    """The template files this manifest was built from; a draft file added later (e.g. Tamil) is not one of them."""
+    return sorted(m["sources"]["g10_indic"]["files"])
 
 
 def test_the_builder_is_deterministic(tmp_path, m3):
     out = tmp_path / "v3.json"
-    assert E.main(["build-v3-manifest", "--out", str(out)]) == 0
+    assert E.main(["build-v3-manifest", "--out", str(out), "--indic-files", *_pinned(m3)]) == 0
     assert json.loads(out.read_text(encoding="utf-8"))["manifest_sha256"] == m3["manifest_sha256"]
 
 
@@ -68,12 +110,13 @@ def test_review_sheet_prompts_are_never_drawn(m3):
     assert not {gen.prompt_key(p.text) for p in prompts.values()} & excluded
 
 
-def test_indic_checker_scores_the_key_one_and_a_wrong_answer_zero(m3):
+def test_indic_checker_scores_the_key_one_and_a_wrong_answer_zero_in_every_language(m3):
     _, iv = E._indic_modules()
-    p = E.resolve_prompts(m3, {}, slots={"indic-00"})["indic-00"]
-    key = next(iter(p.task["accepted"]))
-    assert E.score_indic(p.task, iv.wrap(key))["reward"] == 1
-    assert E.score_indic(p.task, "no answer at all")["reward"] == 0
+    prompts = E.resolve_prompts(m3, {}, slots={s["slot"] for s in _indic(m3)})
+    for p in prompts.values():
+        key = next(iter(p.task["accepted"]))
+        assert E.score_indic(p.task, iv.wrap(key))["reward"] == 1, p.slot
+        assert E.score_indic(p.task, "no answer at all")["reward"] == 0, p.slot
 
 
 def test_a_changed_template_is_refused(tmp_path, m3):
@@ -135,3 +178,11 @@ def test_run_stage_with_the_filter_runs_only_the_kept_slots(tmp_path, m3):
     recs = [json.loads(x) for x in (tmp_path / "effort_stageB.jsonl").read_text(encoding="utf-8").splitlines()]
     assert {r["slot"] for r in recs} == keep and len(recs) == 15 * 4
     assert s["slots_run"] == sorted(keep)
+
+
+def test_ai_drafted_slots_are_labelled_with_their_generator(m3):
+    for s in _indic(m3):
+        ai = "AI-drafted" in s.get("provenance", "")
+        assert s["licence"].startswith("AI-drafted") == ai
+        if ai:
+            assert "licence" in s["provenance"].lower()                # generator licence recorded (lab rule 1)
