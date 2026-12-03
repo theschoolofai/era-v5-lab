@@ -1,6 +1,6 @@
 # Release plan for the combined public repository
 
-**Date:** 3 Dec 2026
+**Date:** 4 Dec 2026
 **Owner of this file:** Release
 
 This plan says what the public repository holds: its layout, its licence, its README, and what each team folder becomes. The tool `public_repo.py` checks the plan against main and builds the repository. The list of paths is `layout.json`.
@@ -10,6 +10,7 @@ This plan says what the public repository holds: its layout, its licence, its RE
 - The public repository has `README.md` and `SHA256SUMS` at the top, and the team folders under `teams/`. It gets `LICENSE` and `NOTICE` when TSAI decides.
 - Folder names do not change. Code files on main name their paths as `teams/<NN>-<name>/...`, so a new name would break them.
 - Only the listed paths go in. Every other path stays in the lab repository. A new file on main outside the list never becomes public by accident.
+- The public repository starts from a fresh export, without the git history of the lab repository ([TSAI review](https://github.com/theschoolofai/era-v5-lab/pull/1285)).
 
 ## What each team folder becomes
 
