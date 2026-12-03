@@ -56,20 +56,225 @@ Every control document was kept unchanged, and no case was dropped.
 | Source group | Route today | Proposal | Evidence still needed |
 |---|---|---|---|
 | English web and prose (18) | DA-F1-005 | keep as is | none beyond item 4's gold |
-| Markup and OPC web code (9) | prose F1 outside markup | candidate: DA-F1-005 on the prose spans the markup route already separates, in place of prose F1; code and math spans stay as they are | real-row counts of phone and address matches in markup prose, and gold, to see whether numbers in prose about code are masked |
+| Markup and OPC web code (9) | prose F1 outside markup | test: DA-F1-005 on the prose spans the markup route already separates, in place of prose F1; code and math spans stay as they are; through `candidate_privacy` only | synthetic controls: done, [below](#markup-test-da-f1-005-on-markup-prose); real-row counts of phone and address matches on the markup sample, prose F1 vs DA-F1-005; two people read the extra DA-F1-005 matches, in place of gold: no B2 pack has gold (every pack records `gold_harm_status` NOT_TESTABLE) |
 | Code, compiler IR, shell and build (email-only and code parser) | email-only, or the parser's comments and strings | keep: the false-positive risk the cleaner records applies here | none |
-| Notebooks and GitHub issues (part of the 17 on the email experiment) | email-only | open: issue text and notebook markdown are prose, where a person may post a phone or address | real-row counts of candidate matches on the issue and notebook samples, read by two people |
-| Science (5) and math (8) | prose F1 | keep: author contacts in papers are mostly public roles; addresses stay unmasked | none beyond item 4's gold |
-| Any English route with Indian numbers or addresses | not matched (prose F1: only with a private label) | open: whether the Indic mobile rule should also run on English text | real-row counts of `+91` numbers on the English and markup samples |
+| Notebooks and GitHub issues (part of the 17 on the email experiment) | email-only | count first: if two readers confirm private contacts, issue text and markdown cells go through the prose rule chosen for markup; code cells stay email-only; if the matches are mostly IPs, versions and numbers from code, email-only stays | real-row counts of candidate matches on the issue and notebook samples, read by two people |
+| Science (5), math (7) and Nemotron (1) | prose F1 | keep: author contacts in papers are mostly public roles; addresses stay unmasked | none beyond item 4's gold |
+| Any English route with Indian numbers or addresses | not matched (prose F1: only with a private label) | open: whether the Indic mobile rule should also run on English text | real-row counts of Indian mobiles (`+91`, or ten digits starting 6–9) and Indian address forms on the issue, notebook, English and markup samples |
+
+TEJASKUMAR-REDDY-J agreed the three "keep" rows on patilvijay23/era-v5-lab#98 (3 Dec) and asked for the tests and
+counts in the other three. Only counts are committed, never matched text. The real-row counts are
+[below](#real-rows).
 
 The markup proposal is Smita's point 3 on `218737cf`, now measured: prose F1 keeps a US or UK phone unless a private
 label sits on it, and every street address, where DA-F1-005 masks both. Running DA-F1-005 on more packs is a scope change
 in the production cleaner, which is its owner's call; here it is listed as the option to test, not made.
 
+## Markup test: DA-F1-005 on markup prose
+
+```bash
+python3 -I -B teams/01-data-a/onboarding/results/prd3-privacy-v1/probe_markup_da_f1_005.py
+```
+
+`probe_markup_da_f1_005.py` calls `candidate_privacy`'s own markup splitter with DA-F1-005 as the prose rule, in place
+of the prose F1. Code and math spans keep the code parser or email-only treatment, as on today's markup route, and no
+file is changed. It runs on all nine markup packs, next to today's markup route and, for reference, DA-F1-005 as it
+runs on the English packs (`b2-fineweb`).
+
+The values are part B's twelve plus eleven that are not contact data and are common in prose about code:
+- six version strings: `10.0.19045.3693`, `v2.31.0`, `1.1.1f-1ubuntu2.20`, `17.0.9+9`, `4.15.0-213-generic`,
+  `2024.10.1`;
+- four host and port forms: `localhost:8080`, `port 5432`, `127.0.0.1:6379`, `-p 8080:80`;
+- a list of sizes: `1024 2048 4096`.
+
+Seven contexts are added to the five:
+- **prose about code:** a markdown section with the value in a sentence, then a fenced shell block;
+- **fenced code:** the value inside a fenced block with no parser;
+- **math span:** the value inside a `\[ … \]` formula, which every markup syntax reads as math;
+- **near a code word:** the contact card two lines below "Merge the branch once the test suite passes.";
+- **markup list, markup table, HTML:** the labelled value as a bullet, as a pipe-table row, and inside a paragraph
+  after a `<br>` tag.
+
+There are 5,263 cases: 19 route and pack pairs, each with one control plus 23 values in 12 contexts.
+`probe_markup_results.csv` holds one outcome per case and no text. Every control was kept unchanged, and no case was
+dropped or failed.
+
+| Context | Markup prose F1, today (9 packs) | Markup DA-F1-005, test (9 packs) | DA-F1-005 on `b2-fineweb` |
+|---|---|---|---|
+| private label, contact card, first person, plain label, prose about code, markup list, markup table, HTML | emails all; phones only with a private label (US, US international, India); no address | emails all; US, US international and UK phones and US and UK addresses in every context | the same as the test |
+| comment in a small function | emails all; no phone or address | emails all; phones and addresses as above in the five syntaxes that read the function as prose (html, literate-agda, literate-haskell, restructuredtext, tex); none in the four that read its indented lines as code (markdown twice, rmarkdown, literate-coffeescript) | as above |
+| fenced code, no parser; math span | emails all; no phone or address | the same | as above (no span split) |
+| two lines below "branch" and "suite" | emails all; no phone or address | **nothing: no email, phone or address** | nothing |
+| not contact data: IP address, part number, timestamp, coordinates, six versions, four ports | none masked | none masked | none masked |
+| not contact data: the list of sizes `1024 2048 4096` | not masked | **masked as a phone** in every prose context; not in code, math or near a code word | masked in every context but near a code word |
+
+**Byte check:** for every case with a code, math or tag span (736 on the test route), the spans in the DA-F1-005
+output equal those in today's output. None differs. The mask placeholders (`<PHONE>`, `<EMAIL>`, `<ADDRESS>`) read as
+tags in HTML, so they are left out of this comparison.
+
+What it shows:
+- **Prose spans:** DA-F1-005 does on markup prose what it does on the English packs. It masks no version string, port,
+  IP address, part number, timestamp or coordinates in prose about code, a list or a table.
+- **Size lists:** DA-F1-005's phone pattern matches three space-separated numbers of two to four, three to four and
+  three to four digits. It masks `1024 2048 4096` in prose, where today's prose F1 keeps it. Such lists (sizes, counts,
+  dimensions) are common in prose about code. The real-row counts should report how many DA-F1-005 phone matches are
+  digit groups with no phone context.
+- **Code and math spans:** they are left as they are, byte for byte, as on today's route. A fenced block or a formula
+  keeps email-only treatment on both markup routes.
+- **Organisation words:** DA-F1-005 keeps every contact within six lines of an organisation word, emails included. Its
+  list includes words common in prose about code ("branch", "suite", "service", "storage", "board"). So on markup packs
+  the switch can leave an email unmasked that the prose F1 masks today. The real-row counts should report how many
+  matches sit within six lines of such a word.
+- **Rule owner's call, not built here:** whether those emails should stay masked (for example, with the email-only rule
+  also on the prose spans).
+- **Indian forms:** DA-F1-005 matches no Indian mobile or address, and the prose F1 masks an Indian mobile only behind
+  a private label. These are counted in the real-row pass.
+
+Run time: 1.55 s on one laptop, CPU only. The run, hash, static speed audit and tests are in
+[jobs/logs/2026-12-03-prd3-item3](../../../jobs/logs/2026-12-03-prd3-item3/README.md).
+
+## Real rows
+
+```bash
+python3 -I -B teams/01-data-a/onboarding/results/prd3-privacy-v1/price_real_reads.py --out out/prd3-real-reads-price-r4
+python3 -I -B teams/01-data-a/onboarding/results/prd3-privacy-v1/count_real_rows.py --out out/prd3-real-rows
+python3 -I -B teams/01-data-a/onboarding/results/prd3-privacy-v1/count_real_rows.py --out out/prd3-real-rows-gated --include-gated bigcode/starcoderdata bigcode/the-stack-github-issues --reuse-rows out/prd3-real-rows
+```
+
+The scripts:
+- **`price_real_reads.py`** reads only Parquet footers. It prices each pack's read and checks the picks against B2's
+  record.
+- **`count_real_rows.py`** reads the rows with B2's own `RangeFile` and `sample_reader`:
+  - `--include-gated` reads the named gated sources with the saved Hub login, once their terms have been accepted on
+    the Hub;
+  - `--reuse-rows` takes the packs an earlier read already holds from its saved rows;
+  - `--from-rows` recounts saved rows with no network read.
+
+How the read was drawn:
+- **Picks:** seed 974, three assets and two row groups per pack (or six row groups from a pack's one file), up to 500 rows
+  per group.
+- **Match with B2:** the seven packs whose picks B2 recorded matched them.
+- **Size:** 72,246 rows from 26 packs. The open packs were read first (233.7 MB); the gated bigcode packs were read
+  after access was granted (170.3 MB).
+- **Caps:** 32 MiB per asset and per pack, because two one-file packs (literate-haskell, rmarkdown) read six groups from
+  one asset.
+
+**Not read (8 of the 34 packs):**
+- the six Nemotron-CC-v2 packs (gated; NVIDIA's manual approval pending);
+- the `jupyter-scripts` notebook pack (no sampling design: its records are split by language);
+- Dolma, whose Hub repo holds no document text.
+
+The rows stay in the ignored `out/` and are never committed. `real_row_counts.csv` holds the counts and
+`real_rows_evidence.json` the picks, row groups and bytes; neither holds text.
+
+**What is counted.** Only the prose each route gives its prose rule is counted:
+- **Blanked first:** code, math and tag spans, as `candidate_privacy` separates them, plus the placeholders the upstream
+  data already holds (`<EMAIL>`, `<NAME>`, `<KEY>` and so on). English packs are prose throughout.
+- **Rules run on the prose:** the prose F1, DA-F1-005, and the Indic mobile rule (`_f1_indic`), all from the pinned
+  cleaner. Masked spans are found by aligning each output with its input, and every row aligned.
+- **Phone-pattern matches:** "phone-pattern matches" are what DA-F1-005's own phone pattern finds before its context
+  checks, with the pattern read from the cleaner.
+
+In the tables, "redacted upstream" counts rows that already hold the source's own placeholders. "Digit groups" are
+DA-F1-005 phone masks that are digits and spaces only, with no phone word on their line. "Kept near an organisation
+word" counts phone-pattern matches DA-F1-005 keeps with one of its organisation words within six lines.
+
+**Point 2, markup prose** (all nine markup packs):
+
+| Pack | Rows | With code spans | Redacted upstream | Phone-pattern matches | Prose F1 phones | DA-F1-005 extra phones (digit groups) | DA-F1-005 addresses | Kept near an organisation word |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `b2-opc-fineweb-code-corpus` | 3,000 | 33 | 0 | 66 | 1 | 21 (2) | 0 | 45 |
+| `…-other-languages-html` | 3,000 | 2,655 | 914 | 72 | 0 | 12 (0) | 1 | 58 |
+| `…-literate-agda` | 500 | 490 | 60 | 0 | 0 | 0 | 0 | 0 |
+| `…-literate-coffeescript` | 633 | 622 | 49 | 0 | 0 | 0 | 0 | 0 |
+| `…-literate-haskell` | 2,604 | 1,963 | 611 | 21 | 0 | 14 (11) | 4 | 5 |
+| `…-markdown` | 3,000 | 1,531 | 575 | 23 | 0 | 18 (1) | 2 | 5 |
+| `…-restructuredtext` | 3,000 | 2,315 | 427 | 15 | 0 | 9 (4) | 0 | 3 |
+| `…-rmarkdown` | 2,886 | 2,738 | 1,599 | 138 | 0 | 120 (104) | 0 | 16 |
+| `…-tex` | 3,000 | 1,866 | 1,275 | 75 | 0 | 29 (8) | 8 | 27 |
+| **total** | 21,623 | | | 410 | 1 | **223 (130)** | 15 | 159 |
+
+The 223 extra phones and 15 addresses are the 238 items for the two readers.
+
+**Point 3, issue text and notebook markdown** (3,000 rows each):
+
+| Pack | With code spans | Redacted upstream | Phone-pattern matches | Prose F1 phones | DA-F1-005 phones (digit groups) | DA-F1-005 addresses | Kept near an organisation word |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `b2-starcoderdata-github-issues` | 1,855 | 128 | 40 | 0 | 32 (0) | 0 | 8 |
+| `b2-starcoderdata-jupyter-jupyter-structured-clean-dedup` | 2,662 | 551 | 301 | 0 | 188 (120) | 0 | 4 |
+| `b2-starcoder2data-extras-issues-kaggle-issues` | 1,644 | 179 | 66 | 0 | 41 (4) | 0 | 25 |
+| `b2-starcoder2data-extras-issues-kaggle-kaggle` (notebooks) | 2,863 | 554 | 11 | 0 | 5 (0) | 1 | 6 |
+| `b2-issues-kaggle-notebooks-issues` | 1,678 | 211 | 13 | 1 | 9 (1) | 0 | 4 |
+| `b2-the-stack-github-issues` | 1,804 | 1 | 29 | 0 | 17 (0) | 1 | 12 |
+| **total** | | | 460 | 1 | **292 (125)** | 2 | 59 |
+
+All 547 phone and address candidates (the union of both rules, the phone pattern and the Indic pattern) are the items
+for the two readers.
+
+**Indian numbers** (prose only; the `_F1I_MOBILE` pattern's matches, and what `_f1_indic` would mask, which includes
+private landlines):
+
+| Pack | Mobile-pattern matches | Indic rule masks |
+|---|---:|---:|
+| `b2-fineweb` | 93 | 23 |
+| `b2-starcoderdata-jupyter-jupyter-structured-clean-dedup` | 57 | 55 |
+| `…-other-languages-html` | 29 | 3 |
+| `b2-starcoderdata-github-issues` | 18 | 14 |
+| `b2-opc-fineweb-code-corpus` | 12 | 7 |
+| `…-tex` | 9 | 4 |
+| `b2-cosmopedia-data-web-samples-v2` | 6 | 3 |
+| `…-rmarkdown` | 5 | 4 |
+| `b2-starcoder2data-extras-issues-kaggle-kaggle` | 5 | 5 |
+| `b2-cosmopedia-data-web-samples-v1` | 4 | 0 |
+| `…-markdown` | 2 | 3 |
+| `b2-starcoder2data-extras-wikipedia` | 2 | 2 |
+| `…-restructuredtext` | 1 | 0 |
+| the other 13 packs read | 0 | 0 |
+| **total** | 243 | 123 |
+
+**English packs (11 of 18), DA-F1-005 as it runs today:**
+- **Masks:** 27 phones and 11 addresses across the 11 packs. FineWeb has 13 phones and 9 addresses, OpenStax 9 phones,
+  wikiHow 3, the two Cosmopedia web-sample packs 1 each, and Wikipedia 2 addresses.
+- **Size lists:** in OpenStax, 6 of the 9 phone masks are digits and spaces only, with no phone word on the line. The
+  synthetic probe's size-list case occurs in real textbook text.
+- **Organisation words:** in FineWeb, DA-F1-005 keeps 299 of 319 phone-pattern matches because an organisation word is
+  within six lines.
+
+What it shows, before anyone reads the items:
+- **Point 2:** on markup prose, DA-F1-005 masks 223 phones and 15 addresses that today's prose F1 keeps; the prose F1
+  masks 1 phone. 130 of the 223 phones are digit groups, 104 of them in rmarkdown. The readers' labels decide how many
+  of the rest are private contacts.
+- **Point 3:** the issue and notebook prose has 460 phone-pattern matches, and today's email-only route masks none of
+  them. The prose F1 would mask 1 phone. DA-F1-005 would mask 292 phones and 2 addresses; 125 of the phones are digit
+  groups, 120 of them in the structured Jupyter pack.
+- **Organisation words:** DA-F1-005 keeps 159 phone-pattern matches on markup prose and 59 on issue and notebook prose
+  because one of its organisation words is within six lines.
+- **Indian numbers:** the mobile pattern matches 243 times. The Indic rule would mask 123, mostly in FineWeb, the
+  structured Jupyter pack and starcoderdata GitHub issues.
+- **Digit groups:** they make up 58% of DA-F1-005's extra phone masks on markup prose and 43% on issue and notebook
+  prose. That is the probe's size-list case, at scale.
+
+The readers' labels are still needed before any routing decision.
+
+Run time on one laptop, CPU only:
+- footer read: 161 s, network-bound;
+- gated read and count: 348 s, network-bound, of which 122 s is CPU;
+- recount of the 72,246 saved rows: 117 s.
+
+The onboarding tests pass (461, with item 4's). The runs, hashes, speed audit and tests are in
+[jobs/logs/2026-12-03-prd3-item3](../../../jobs/logs/2026-12-03-prd3-item3/README.md).
+
 ## Not covered
 
-- Synthetic strings only: no real B2 row was read, so nothing here measures harm or how often each case occurs.
-- One pack per route; the route, not the pack, decides the outcome for these strings.
+- The probes use synthetic strings. The real-row counts cover 26 of the 34 packs, in stratified samples of a few row
+  groups each, and nobody has read their items yet, so nothing here measures harm.
+- Indian address forms are not counted: their pattern waits for TEJASKUMAR-REDDY-J's agreement. The saved rows let that
+  count run without a new read.
+- The `jupyter-scripts` notebook packs (Julia, Python, R) have no sampling design yet.
+- One pack per route; the route, not the pack, decides the outcome for these strings. The markup test runs all nine
+  markup packs, and they differ only where a syntax reads indented lines as code.
+- The markup test's math span is `\[ … \]` only; `$ … $` is math in tex, markdown and rmarkdown alone. It does not
+  exercise DA-F1-005's whole-page check for an organisation's voice ("call us", "our office").
 - Secret rules (keys and tokens) are part A's finding, not tested here.
 - Side note for the B2 owner: the OpenWebMath trial's synthetic F1 check (`cleaning_trial.py`) uses an `example.net`
   address, which the prose F1 exempts, so its "email not masked" result does not show whether F1 runs.
