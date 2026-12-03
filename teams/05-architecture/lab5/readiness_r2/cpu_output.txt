@@ -112,3 +112,31 @@ sample 1234 native_experts: parent=11.0539531708 grown=11.0539531708 abs=0 rel=0
 sample 1235 native_upcycle: parent=10.9749011993 grown=10.9642038345 abs=0.0107 rel=0.000975 within=False
 sample 1235 native_experts: parent=11.0772705078 grown=11.0772705078 abs=0 rel=0 within=True
 CPU mechanics proof PASS. Non-preserving conversions remain diagnostic failures; TSAI tolerance pending.
+
+
+=== Current recovery gate: CPU synthetic fixture ===
+python -B teams/05-architecture/lab5/readiness_r2/check_step0.py --recovery --epsilon 0 0.1 --recovery-steps 200 --device cpu --out recovery_cpu_fixture.json
+
+{"seed": 1234, "epsilon": 0.0, "transition": "production_partitioned_upcycle", "step0_change": 0.0, "recovered_at": 0, "recovery_pass": true}
+{"seed": 1234, "epsilon": 0.0, "transition": "copied_depth_2_to_3", "step0_change": 0.008201217651367276, "recovered_at": 1, "recovery_pass": true}
+{"seed": 1234, "epsilon": 0.1, "transition": "production_partitioned_upcycle", "step0_change": -9.384155273428618e-05, "recovered_at": 0, "recovery_pass": true}
+{"seed": 1234, "epsilon": 0.1, "transition": "copied_depth_2_to_3", "step0_change": 0.00711326599121076, "recovered_at": 1, "recovery_pass": true}
+{"seed": 1235, "epsilon": 0.0, "transition": "production_partitioned_upcycle", "step0_change": 0.0, "recovered_at": 0, "recovery_pass": true}
+{"seed": 1235, "epsilon": 0.0, "transition": "copied_depth_2_to_3", "step0_change": 0.0035261789957679035, "recovered_at": null, "recovery_pass": false}
+{"seed": 1235, "epsilon": 0.1, "transition": "production_partitioned_upcycle", "step0_change": 0.00032056172688799123, "recovered_at": null, "recovery_pass": false}
+{"seed": 1235, "epsilon": 0.1, "transition": "copied_depth_2_to_3", "status": "BLOCKED: preceding upcycle did not recover"}
+FAIL: recovery or epsilon-zero parity gate; evidence retained
+
+
+=== Current recovery gate: GPU published sample ===
+CUBLAS_WORKSPACE_CONFIG=:4096:8 python -B teams/05-architecture/lab5/readiness_r2/check_step0.py --recovery --epsilon 0 0.1 --recovery-steps 200 --device cuda --out recovery_gpu_final.json --sample-zip "$R2_SAMPLE_ZIP" --tokenizer "$R2_TOKENIZER" --byte-table "$R2_BYTE_TABLE"
+
+{"seed": 1234, "epsilon": 0.0, "transition": "production_partitioned_upcycle", "step0_change": 0.0, "recovered_at": 0, "recovery_pass": true}
+{"seed": 1234, "epsilon": 0.0, "transition": "copied_depth_2_to_3", "step0_change": -0.0003933906555175781, "recovered_at": 0, "recovery_pass": true}
+{"seed": 1234, "epsilon": 0.1, "transition": "production_partitioned_upcycle", "step0_change": 0.0005359649658203125, "recovered_at": null, "recovery_pass": false}
+{"seed": 1234, "epsilon": 0.1, "transition": "copied_depth_2_to_3", "status": "BLOCKED: preceding upcycle did not recover"}
+{"seed": 1235, "epsilon": 0.0, "transition": "production_partitioned_upcycle", "step0_change": 0.0, "recovered_at": 0, "recovery_pass": true}
+{"seed": 1235, "epsilon": 0.0, "transition": "copied_depth_2_to_3", "step0_change": 0.025437355041503906, "recovered_at": null, "recovery_pass": false}
+{"seed": 1235, "epsilon": 0.1, "transition": "production_partitioned_upcycle", "step0_change": 0.002826690673828125, "recovered_at": null, "recovery_pass": false}
+{"seed": 1235, "epsilon": 0.1, "transition": "copied_depth_2_to_3", "status": "BLOCKED: preceding upcycle did not recover"}
+FAIL: recovery or epsilon-zero parity gate; evidence retained

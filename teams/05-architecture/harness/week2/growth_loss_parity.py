@@ -72,3 +72,34 @@ def measure_step0_parity(parent, grown, batches, loss_sum, *, atol, rtol):
     finally:
         for module, mode in modes:
             module.training = mode
+
+
+def check_recovery(parent_loss, observations, *, max_steps=200, atol=0.0, rtol=0.0):
+    """Check eval loss recovery by the deadline, keeping step zero separate.
+
+    observations is an ordered sequence of (completed_update, mean_NLL).
+    A missing observation through max_steps is incomplete, not a passing gate.
+    Default recovery threshold is the actual pre-transition loss, without slack.
+    """
+    if isinstance(max_steps, bool) or not isinstance(max_steps, int) or not 1 <= max_steps <= 200:
+        raise ValueError("Recovery deadline must be an integer in [1, 200]")
+    compare_losses(parent_loss, parent_loss, atol=atol, rtol=rtol)
+    rows = list(observations)
+    if not rows or rows[0][0] != 0:
+        raise ValueError("Recovery trace must include step zero")
+    previous = -1
+    threshold = parent_loss + atol + rtol * abs(parent_loss)
+    recovered = None
+    for step, loss in rows:
+        if isinstance(step, bool) or not isinstance(step, int) or step <= previous or step < 0:
+            raise ValueError("Recovery steps must be strictly increasing nonnegative integers")
+        compare_losses(parent_loss, loss, atol=atol, rtol=rtol)
+        if step <= max_steps and loss <= threshold and recovered is None:
+            recovered = step
+        previous = step
+    return dict(parent_loss=parent_loss, step0_loss=rows[0][1],
+                step0_change=rows[0][1]-parent_loss,
+                recovery_threshold=threshold, max_steps=max_steps,
+                recovered_at_step=recovered, recovery_pass=recovered is not None,
+                complete=recovered is not None or rows[-1][0] >= max_steps,
+                observations=[dict(step=k, loss=v) for k, v in rows])

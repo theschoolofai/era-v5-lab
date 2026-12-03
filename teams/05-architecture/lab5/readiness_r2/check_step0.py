@@ -20,7 +20,7 @@ import torch
 TEAM = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(TEAM / "harness"))
 from train_week2 import scored_ntp_loss
-from week2.growth_loss_parity import measure_step0_parity
+from week2.growth_loss_parity import measure_step0_parity, check_recovery
 from week2.growth_reference import build_copy_reference, load_copy_reference, state_sha256
 from week2.growth_sparse import build_sparse_upcycle, load_sparse_upcycle
 from week2.growth_depth import build_depth_growth, load_depth_growth
@@ -313,9 +313,145 @@ def real_inputs(sample_zip, directory, tokenizer, table, device):
     return spec, art, inputs, provenance
 
 
+
+def production_upcycle(source, art, seed, epsilon, device):
+    """Adapt existing audited full-shared converter to TSAI's R2 recipe.
+
+    Existing converter scales partitioned W_down by expert count; undo that
+    reference scaling before applying epsilon to the inherited/perturbed W_down.
+    No other shared, head, attention or expert tensor is changed here.
+    """
+    import math
+    if not math.isfinite(epsilon) or epsilon < 0:
+        raise ValueError("epsilon must be finite and nonnegative")
+    spec = copy.deepcopy(source.spec)
+    width = spec["moe"]["ffn_hidden"]
+    if width % 2:
+        raise ValueError("Half-width routed experts require even dense FFN width")
+    spec["moe"].update(num_experts=2, top_k=1, num_shared=1,
+                        ffn_hidden=width // 2, shared_ffn_hidden=width)
+    target = model_for(spec, art, seed + 1, device)
+    policy = dict(seed=seed, perturbation_rms=0.01, router_std=0.01)
+    state, base = build_dense_shared_upcycle(source, target, **policy)
+    # Validate the inherited recipe through its normal strict loader first.
+    load_dense_shared_upcycle(source, target, state, base, **policy)
+    scaled = {key: value.detach().clone() for key, value in state.items()}
+    for key in scaled:
+        if ".moe.experts." in key and key.endswith(".down.weight"):
+            scaled[key].mul_(epsilon / 2)
+    target.load_state_dict(scaled, strict=True)
+    return target, dict(epsilon=epsilon, perturbation_rms=0.01, router_std=0.01,
+                        routed_experts=2, routed_width=width // 2, shared_width=width,
+                        down_scaling="undo existing expert-count scaling, then multiply by epsilon",
+                        base_conversion="growth_dense_shared.build_dense_shared_upcycle/load_dense_shared_upcycle",
+                        parent_state_sha256=state_sha256(source.state_dict()),
+                        grown_state_sha256=state_sha256(target.state_dict()))
+
+
+def recover_transition(parent, grown, train_batches, eval_batches, options):
+    """Evaluate after every update on the SAME fixed held-out bytes, up to 200."""
+    step0 = measure("recovery_step0", parent, grown, eval_batches, options, False,
+                    "production_upcycle or growth_depth")
+    baseline = step0["parent_loss"]
+    observations = [(0, step0["grown_loss"])]
+    optimizer = build_optimizer(grown, optimizer_config())
+    audit_optimizer(grown, optimizer)
+    for step in range(1, options.recovery_steps + 1):
+        if check_recovery(baseline, observations, max_steps=options.recovery_steps)["recovery_pass"]:
+            break
+        batch = train_batches[(step - 1) % len(train_batches)]
+        grown.train()
+        grown.clear_router_bias_load()
+        optimizer.zero_grad(set_to_none=True)
+        loss = scored_ntp_loss(grown, batch["x"], batch["y"], batch.get("segments"))
+        (loss / int((batch["y"] != -100).sum())).backward()
+        torch.nn.utils.clip_grad_norm_(grown.parameters(), 1.0)
+        optimizer.step()
+        grown.update_router_bias()
+        result = measure_step0_parity(parent, grown, eval_batches,
+                 lambda model, b: scored_ntp_loss(model, b["x"], b["y"], b.get("segments")),
+                 atol=options.atol, rtol=options.rtol)
+        observations.append((step, result["grown_loss"]))
+    gate = check_recovery(baseline, observations, max_steps=options.recovery_steps)
+    return dict(step0=step0, recovery=gate, optimizer=optimizer_config(),
+                training_scope="cycles two fixed training batches; separate frozen evaluation batches; mechanics only")
+
+
+def recovery_run(options):
+    if not 1 <= options.recovery_steps <= 200:
+        raise ValueError("recovery-steps must be in [1, 200]")
+    torch.set_num_threads(1)
+    torch.use_deterministic_algorithms(True)
+    if options.device == "cuda":
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.allow_tf32 = False
+    rows = []
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        if options.sample_zip:
+            spec, art, inputs, provenance = real_inputs(options.sample_zip, root,
+                options.tokenizer.resolve(), options.byte_table.resolve(), options.device)
+            train_batches, eval_batches = inputs["train"], inputs["validation"]
+        else:
+            spec, art, batches = fixture_inputs(root)
+            train_batches = [{k: tuple(x.to(options.device) for x in v) if k == "segments" else v.to(options.device)
+                              for k, v in b.items()} for b in batches]
+            eval_batches = copy.deepcopy(train_batches)
+            # Separate synthetic evaluation IDs; same masks/position layout.
+            for b in eval_batches:
+                b["x"] = (b["x"] + 3) % spec["vocab_size"]
+                mask = b["y"] != -100
+                b["y"][mask] = (b["y"][mask] + 3) % spec["vocab_size"]
+            provenance = dict(scope="synthetic mechanics; separate shifted evaluation IDs")
+        for seed in options.seeds:
+            parent = model_for(spec, art, seed, options.device)
+            train_parent(parent, train_batches)
+            for epsilon in options.epsilon:
+                grown, receipt = production_upcycle(parent, art, seed, epsilon, options.device)
+                result = recover_transition(parent, grown, train_batches, eval_batches, options)
+                result.update(seed=seed, epsilon=epsilon, transition="production_partitioned_upcycle", receipt=receipt)
+                if epsilon == 0:
+                    result["epsilon_zero_parity_pass"] = result["step0"]["absolute_difference"] <= 1e-6 and all(
+                        b["absolute_difference"] <= 1e-6 for b in result["step0"]["batches"])
+                rows.append(result)
+                print(json.dumps(dict(seed=seed, epsilon=epsilon, transition=result["transition"],
+                    step0_change=result["recovery"]["step0_change"],
+                    recovered_at=result["recovery"]["recovered_at_step"],
+                    recovery_pass=result["recovery"]["recovery_pass"])), flush=True)
+                if not result["recovery"]["recovery_pass"]:
+                    print(json.dumps(dict(seed=seed, epsilon=epsilon, transition="copied_depth_2_to_3",
+                                          status="BLOCKED: preceding upcycle did not recover")), flush=True)
+                    continue
+                # Depth is a separate transition with its own immediate parent.
+                depth_spec = copy.deepcopy(grown.spec)
+                depth_spec.update(n_layer=3, attn_pattern=["G"] * 3)
+                deeper = model_for(depth_spec, art, seed + 2, options.device)
+                state, depth_receipt = build_depth_growth(grown, deeper, layer_map=[0, 1, 1])
+                load_depth_growth(grown, deeper, state, depth_receipt, layer_map=[0, 1, 1])
+                depth = recover_transition(grown, deeper, train_batches, eval_batches, options)
+                depth.update(seed=seed, epsilon=epsilon, transition="copied_depth_2_to_3", layer_map=[0, 1, 1])
+                rows.append(depth)
+                print(json.dumps(dict(seed=seed, epsilon=epsilon, transition=depth["transition"],
+                    step0_change=depth["recovery"]["step0_change"], recovered_at=depth["recovery"]["recovered_at_step"],
+                    recovery_pass=depth["recovery"]["recovery_pass"])), flush=True)
+    report = dict(schema="t05-r2-recovery/1", device=options.device, torch=str(torch.__version__),
+                  parameter_dtype="float32", autocast="none", seeds=options.seeds,
+                  provenance=provenance, records=rows,
+                  scope="tiny mechanics proof, not production-shape or quality acceptance",
+                  recovery_rule="grown held-out mean NLL <= immediate pre-transition mean NLL within 200 updates; zero slack")
+    options.out.parent.mkdir(parents=True, exist_ok=True)
+    options.out.write_bytes((json.dumps(report, indent=2, allow_nan=False)+"\n").encode())
+    if any(not r["recovery"]["recovery_pass"] or not r.get("epsilon_zero_parity_pass", True) for r in rows):
+        raise SystemExit("FAIL: recovery or epsilon-zero parity gate; evidence retained")
+    print("Recovery proof PASS for measured configurations")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--recovery", action="store_true")
+    parser.add_argument("--epsilon", type=float, nargs="+", default=[0.0, 0.1])
+    parser.add_argument("--recovery-steps", type=int, default=200)
     parser.add_argument("--atol", type=float, default=1e-6)
     parser.add_argument("--rtol", type=float, default=1e-6)
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
@@ -328,6 +464,11 @@ def main():
     args = parser.parse_args()
     if args.sample_zip and not (args.tokenizer and args.byte_table):
         parser.error("--sample-zip requires --tokenizer and --byte-table")
+    if args.recovery:
+        if args.autocast != "none":
+            parser.error("Recovery rehearsal currently requires FP32 without autocast")
+        recovery_run(args)
+        return
     torch.set_num_threads(1)
     torch.use_deterministic_algorithms(True)
     if args.device == "cuda":

@@ -1,14 +1,54 @@
-# T05 R2: Growth step-zero loss parity
+# T05 R2: Growth loss change and recovery
+
+## Current acceptance gate (TSAI clarification)
+
+Record the step-zero loss change, then require the grown model to recover to its immediate pre-transition evaluation loss within 200 updates. Exact parity is not the gate for perturbed upcycling or copied depth growth. At epsilon zero, the full shared clone must preserve loss to an absolute 1e-6. The historical parity probes below remain diagnostics, not the current production acceptance rule.
+
+Production upcycling uses half-width dense partitions as routed experts, 1% seeded perturbation, a full cloned shared expert and a fresh router. The adapter reuses the existing audited full-shared converter and strict loader, removes its expert-count down-projection scaling, then scales routed W_down by the configurable epsilon. It leaves the shared clone intact. No training default or existing converter is changed. The measured tiny configuration has two routed experts, one shared expert and top-1; production shape remains at the production scale TSAI sets.
+
+```powershell
+python -B teams/05-architecture/lab5/readiness_r2/check_step0.py --recovery --epsilon 0 0.1 --recovery-steps 200 --device cpu --out recovery.json --sample-zip "$env:R2_SAMPLE_ZIP" --tokenizer "$env:R2_TOKENIZER" --byte-table "$env:R2_BYTE_TABLE"
+```
+
+The recovery check uses zero slack: evaluation mean NLL must be no greater than the immediate parent loss. It evaluates the same separate frozen validation batches after every update, stops at the first recovery and reports an unrecovered complete trace as FAIL. It rejects nonfinite losses and unordered steps. Recovery at update 200 passes; first recovery at update 201 fails. A truncated trace is incomplete, not a pass.
+
+The rehearsal cycles two frozen training batches and uses two separate validation batches. It is a mechanics check of the gate and conversion, not quality training or a production readiness guarantee. After a successful upcycle recovery gate, a separate copied-depth 2-to-3 transition uses its own parent baseline. A failed upcycle blocks that downstream depth transition. Epsilon zero is a conversion sanity check, not the proposed training setting.
+
+The old 0.014/0.008 sparse losses below did not use this complete production recipe and must not be presented as evidence for its epsilon=0.1 behavior.
+
+## Current recovery results
+
+The updated regression suite passes **69 tests and 31 subtests**. The recovery runner correctly returns a nonzero exit status when a transition fails. A passing unit suite is not a claim that every trained recovery passed.
+
+CPU synthetic rehearsal: epsilon-zero upcycling passes both seeds; copied depth recovers at step 1 for seed 1234 but fails by 200 for seed 1235. Epsilon 0.1 starts below the parent for seed 1234, but fails recovery for seed 1235. Published-sample CPU recovery was stopped before completion and is not claimed; the completed sample recovery evidence below is GPU FP32.
+
+GPU published-sample rehearsal:
+
+| Seed | Epsilon | Transition | Step-zero loss change | Recovery |
+| --- | --- | --- | --- | --- |
+| 1234 | 0.0 | production_partitioned_upcycle | 0 | step 0 |
+| 1234 | 0.0 | copied_depth_2_to_3 | -0.0003933906555 | step 0 |
+| 1234 | 0.1 | production_partitioned_upcycle | 0.0005359649658 | FAIL by step 200 |
+| 1235 | 0.0 | production_partitioned_upcycle | 0 | step 0 |
+| 1235 | 0.0 | copied_depth_2_to_3 | 0.02543735504 | FAIL by step 200 |
+| 1235 | 0.1 | production_partitioned_upcycle | 0.002826690674 | FAIL by step 200 |
+
+Depth after an epsilon-0.1 upcycle failure is blocked, not counted as a passing depth result. Both epsilon-zero sample conversions have exactly zero loss change. The epsilon-0.1 initial changes are small, but both sample seeds fail the recovery gate at this miniature configuration and fixed mechanics optimizer. We retain these negative results without loosening the threshold or choosing an LR retrospectively. Production-config recovery is not demonstrated.
+
+The full traces, immediate parent baseline, exact configs and final losses are in `recovery_cpu` and `recovery_gpu` inside [combined evidence](cpu_report.json). Exact commands and outputs are in [combined output](cpu_output.txt). The old diagnostic records remain separately labelled.
+
+## Historical step-zero diagnostic proof
+
 
 This adds the missing loss-parity proof to the merged G5 growth implementation. It does not change growth, routing, optimizer or training defaults. Production shape and sequence length remain inputs to be set by TSAI.
 
-## Acceptance and numerical tolerance
+## Historical diagnostic tolerance (not the recovery gate)
 
-TSAI requested the same loss at step zero within tolerance, but has not specified the acceptance value. The provisional CPU FP32 check uses `atol=1e-6`, `rtol=1e-6`:
+Before the recovery clarification, the diagnostic CPU FP32 check used `atol=1e-6`, `rtol=1e-6`:
 
 `abs(grown_loss - parent_loss) <= atol + rtol * abs(parent_loss)`
 
-This allows small floating-point reduction differences in algebraically equivalent conversions. It is not a loss-recovery allowance. Both tolerances are configurable. TSAI must confirm the acceptance values before production sign-off. Non-preserving conversions are reported as failures at this same tolerance, not rescued with a looser value.
+This allows small floating-point reduction differences in algebraically equivalent conversions. It is not a loss-recovery allowance. Both tolerances are configurable. These historical diagnostic values do not define the current recovery threshold. Non-preserving conversions are reported as failures at this same tolerance, not rescued with a looser value.
 
 ## What is tested
 
@@ -68,7 +108,7 @@ Published sample, actual native conversion entry point:
 
 The sample dense/sparse/grown parameter counts are 8,590,993 / 8,591,025 / 8,594,161. Most parameters belong to the vocabulary head; this is an operator rehearsal, not a production growth-factor benchmark. The sparse parent is trained for two further mechanics updates before expert expansion; each comparison uses its own immediate parent, not the original dense loss.
 
-**R2 remains IN PROGRESS for production acceptance:** the test and CPU evidence are prepared, but existing sparse upcycling and depth growth do not meet loss parity. TSAI must confirm the intended growth transformation, production configuration and acceptance tolerance. These results must not be labelled a passing production growth chain. Draft PR #1299 records the unresolved acceptance boundary.
+**Historical interpretation superseded:** these parity mismatches are expected for function-changing operators. Current acceptance is the recovery gate above. Production-shape execution remains unproven.
 
 
 ## Local GPU FP32 proof

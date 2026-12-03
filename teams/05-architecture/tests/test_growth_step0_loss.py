@@ -102,3 +102,42 @@ def test_sparse_fixed_topk_and_depth_do_not_receive_a_loose_pass(tmp_path):
     for name in ["partitioned_sparse", "expert_clones_top2_noise0.0", "depth_terminal", "depth_interior"]:
         assert not rows[name]["within_tolerance"]
         assert not rows[name]["function_preservation_expected"]
+
+
+
+def test_recovery_gate_boundary_and_incomplete_trace():
+    from week2.growth_loss_parity import check_recovery
+    assert check_recovery(2.0, [(0, 2.1), (200, 2.0)])["recovery_pass"]
+    assert not check_recovery(2.0, [(0, 2.1), (201, 1.9)])["recovery_pass"]
+    assert not check_recovery(2.0, [(0, 2.1), (199, 2.01)])["complete"]
+    assert check_recovery(2.0, [(0, 1.99)])["recovered_at_step"] == 0
+    with pytest.raises(ValueError):
+        check_recovery(2.0, [(0, 2.1), (0, 2.0)])
+    with pytest.raises(ValueError):
+        check_recovery(2.0, [(0, 2.1), (1, float("nan"))])
+
+
+@pytest.mark.parametrize("epsilon", [0.0, 0.1])
+def test_production_upcycle_epsilon_and_inheritance(tmp_path, epsilon):
+    config, art, batches = proof.fixture_inputs(tmp_path, "dense")
+    source = proof.model_for(config, art, 1234, "cpu")
+    proof.train_parent(source, batches)
+    grown, receipt = proof.production_upcycle(source, art, 1234, epsilon, "cpu")
+    for index, block in enumerate(grown.blocks):
+        for role in ("gate", "up", "down"):
+            assert torch.equal(getattr(block.moe.shared[0], role).weight,
+                               getattr(source.blocks[index].moe.experts[0], role).weight)
+        assert block.moe.experts[0].gate.weight.shape[0] == 16
+    options = SimpleNamespace(device="cpu", autocast="none", atol=1e-6, rtol=0.0)
+    result = proof.measure("epsilon", source, grown, batches, options, epsilon == 0, "production_upcycle")
+    if epsilon == 0:
+        assert result["within_tolerance"]
+        assert all(not bool(b.moe.experts[0].down.weight.any()) for b in grown.blocks)
+    assert receipt["epsilon"] == epsilon
+    unit, _ = proof.production_upcycle(source, art, 1234, 1.0, "cpu")
+    for a, b in zip(grown.blocks, unit.blocks):
+        for child, original in zip(a.moe.experts, b.moe.experts):
+            assert torch.allclose(child.down.weight, original.down.weight * epsilon, atol=1e-8, rtol=1e-6)
+            assert torch.equal(child.gate.weight, original.gate.weight)
+            assert torch.equal(child.up.weight, original.up.weight)
+        assert torch.equal(a.moe.router.weight, b.moe.router.weight)
