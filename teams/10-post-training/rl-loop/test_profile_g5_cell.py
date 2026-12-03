@@ -68,16 +68,50 @@ def test_both_paths_run_with_the_kv_cache_switched_and_restored():
     for p in r["paths"].values():
         c = p["cell"]
         assert c["generated_tokens"] == 12 and c["tok_per_s"] > 0 and c["ms_per_token"] > 0
-        assert p["trace"]["steps"] == 6 and p["trace"]["bound"] == "CPU run: all time is host time"
+        assert p["trace"]["bound"] == "CPU run: all time is host time" and p["trace"]["device_busy_ms_per_token"] == 0
 
 
 def test_the_trace_attributes_time_to_the_model_parts_and_lists_the_top_ops():
     r = pg.run(FakeBundle(), "cpu", prompt_tokens=100, cap=8, profile_steps=6, warmup=0)
     t = r["paths"]["no_cache"]["trace"]
     assert {"embedding", "attention", "moe", "norm", "head"} <= set(t["parts"])
-    assert t["parts"]["attention"]["calls"] == 2 * 6                      # two blocks, six steps
+    assert t["parts"]["attention"]["calls_per_token"] == pytest.approx(2.0)    # two blocks: the prefill cancels, so exactly two per decoded token
     assert len(t["top_by_host"]) == 10 and t["top_by_host"][0]["host_ms_per_token"] >= t["top_by_host"][-1]["host_ms_per_token"]
     assert t["kernel_launches_per_token"] == 0                              # no CUDA events on a CPU run
+
+
+def table(**rows):
+    z = dict(count=0, host_self=0, dev_self=0, host_total=0, dev_total=0, device_row=False)
+    return {k: dict(z, **v) for k, v in rows.items()}
+
+
+def test_decode_only_removes_the_prefill_that_both_runs_share():
+    prefill = dict(count=1, host_self=5000, dev_self=9000, host_total=5000, dev_total=9000)
+    step = dict(count=2, host_self=300, dev_self=700, host_total=300, dev_total=700)
+    long_run = (0.0 + 1.0, 11, table(**{"aten::mm": {k: prefill[k] + 10 * step[k] for k in prefill}}))
+    short_run = (0.1, 1, table(**{"aten::mm": prefill}))
+    wall, per = pg.decode_only(long_run, short_run)
+    assert wall == pytest.approx(0.09) and per["aten::mm"]["count"] == pytest.approx(2) and per["aten::mm"]["dev_self"] == pytest.approx(700)
+    with pytest.raises(ValueError):
+        pg.decode_only(short_run, long_run)
+
+
+def test_device_busy_counts_each_kernel_once_not_the_op_that_launched_it():
+    tab = table(**{"aten::bmm": dict(count=1, dev_self=1000), "volta_sgemm": dict(count=1, dev_self=1000, device_row=True),
+                   "cudaLaunchKernel": dict(count=1, host_self=8), "aten::item": dict(count=3), "cudaStreamSynchronize": dict(count=2),
+                   "cudaMemcpyAsync": dict(count=5), "g5/moe": dict(count=1, host_total=50, dev_total=900)})
+    s = pg.summarize_table(tab, 0.002, True, 4.0)
+    assert s["device_busy_ms_per_token"] == pytest.approx(1.0)               # the kernel row only: 1 ms, not 2 ms
+    assert s["device_busy_share_of_cell_wall"] == pytest.approx(0.25) and s["bound"].startswith("host-bound")
+    assert (s["stream_syncs_per_token"], s["item_calls_per_token"], s["memcpy_calls_per_token"]) == (2, 3, 5)    # memcpy is not counted as a sync
+    assert s["kernel_launches_per_token"] == 1 and s["parts"]["moe"]["device_ms_per_token"] == pytest.approx(0.9)
+    assert [o["op"] for o in s["top_ops_by_device"]][0] == "aten::bmm" and [o["op"] for o in s["top_kernels_by_device"]] == ["volta_sgemm"]
+
+
+def test_the_bound_follows_the_busy_share_of_the_cell_wall():
+    tab = table(**{"k": dict(count=1, dev_self=3000, device_row=True)})
+    for cell_ms, word in ((10.0, "host-bound"), (4.0, "mixed"), (3.2, "device-bound")):
+        assert pg.summarize_table(tab, 0.01, True, cell_ms)["bound"].startswith(word), (cell_ms, word)
 
 
 def test_hooks_are_removed_after_a_trace():

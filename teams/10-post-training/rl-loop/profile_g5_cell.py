@@ -93,35 +93,82 @@ def time_cell(bundle, ids: list[int], cap: int, device: str) -> dict:
     return dict(generated_tokens=n, seconds=round(s, 3), tok_per_s=round(n / s, 2), ms_per_token=round(1000 * s / n, 2), stop=reason[0])
 
 
-def trace(bundle, ids: list[int], steps: int, device: str, top: int = 10) -> dict:
-    """torch profiler over a run of `steps` new tokens; per-token device busy time, launches, syncs and part shares."""
-    import torch
+FIELDS = ("count", "host_self", "dev_self", "host_total", "dev_total")
+SYNC_OPS = ("cudaStreamSynchronize", "cudaDeviceSynchronize")
+ITEM_OPS = ("aten::item", "aten::_local_scalar_dense")
+COPY_OPS = ("cudaMemcpyAsync", "cudaMemcpy")
+
+
+def is_device_row(e) -> bool:
+    """A CUDA kernel / memcpy row of the profiler table. The op rows (aten::bmm ...) carry the device time of the kernels they launched
+    as well, so adding both kinds of row counts every kernel twice."""
+    return "cuda" in str(getattr(e, "device_type", "")).lower()
+
+
+def collect(bundle, ids: list[int], steps: int, device: str) -> tuple:
+    """(wall seconds, new tokens, {key: totals}) of one profiled Bundle.sample run of `steps` new tokens, prefill included."""
     from torch.profiler import ProfilerActivity, profile
     acts = [ProfilerActivity.CPU] + ([ProfilerActivity.CUDA] if str(device).startswith("cuda") else [])
+    dev_self = lambda e: getattr(e, "self_device_time_total", getattr(e, "self_cuda_time_total", 0))
+    dev_total = lambda e: getattr(e, "device_time_total", getattr(e, "cuda_time_total", 0))
     sync(device)
     with annotate(bundle.model), profile(activities=acts) as prof:
         t0 = time.perf_counter()
         _, cmask, _ = bundle.sample(ids, 1, steps, 0.0, None)
         sync(device)
         wall = time.perf_counter() - t0
-    n = max(int(cmask.sum()), 1)
-    dev_time = lambda e: getattr(e, "self_device_time_total", getattr(e, "self_cuda_time_total", 0))
-    dev_total = lambda e: getattr(e, "device_time_total", getattr(e, "cuda_time_total", 0))
-    avg = prof.key_averages()
-    ops = [e for e in avg if not e.key.startswith("g5/")]
-    busy_us = sum(dev_time(e) for e in ops)
-    launches = sum(e.count for e in ops if getattr(e, "device_type", None) is not None and "DeviceType.CUDA" in str(e.device_type))
-    syncs = sum(e.count for e in ops if e.key in ("aten::item", "aten::_local_scalar_dense", "cudaStreamSynchronize", "cudaDeviceSynchronize", "cudaMemcpyAsync"))
-    parts = {e.key[3:]: dict(host_ms_per_token=round(e.cpu_time_total / 1000 / n, 3), device_ms_per_token=round(dev_total(e) / 1000 / n, 3), calls=e.count) for e in avg if e.key.startswith("g5/")}
-    row = lambda e: dict(op=e.key, calls=e.count, device_ms_per_token=round(dev_time(e) / 1000 / n, 3), host_ms_per_token=round(e.self_cpu_time_total / 1000 / n, 3))
-    out = dict(steps=n, wall_ms_per_token=round(1000 * wall / n, 2), device_busy_ms_per_token=round(busy_us / 1000 / n, 3),
-               device_busy_share=round(busy_us / 1e6 / wall, 3) if wall else None, kernel_launches_per_token=round(launches / n, 1),
-               host_device_syncs_per_token=round(syncs / n, 2), parts=parts,
-               top_by_device=[row(e) for e in sorted(ops, key=dev_time, reverse=True)[:top]],
-               top_by_host=[row(e) for e in sorted(ops, key=lambda e: e.self_cpu_time_total, reverse=True)[:top]])
-    out["bound"] = ("host-bound (the device is idle most of the time: launch and Python overhead)" if out["device_busy_share"] is not None and str(device).startswith("cuda") and out["device_busy_share"] < 0.5
-                    else "device-bound" if str(device).startswith("cuda") else "CPU run: all time is host time")
+    table = {e.key: dict(count=e.count, host_self=e.self_cpu_time_total, dev_self=dev_self(e), host_total=e.cpu_time_total,
+                         dev_total=dev_total(e), device_row=is_device_row(e)) for e in prof.key_averages()}
+    return wall, int(cmask.sum()), table
+
+
+def decode_only(long_run: tuple, short_run: tuple) -> tuple:
+    """Per-token cost of the decode steps alone: (long run - short run) / extra tokens. Both runs contain the same prefill and first token,
+    so the difference is the cost of (n_long - n_short) decode steps. Returns (wall s per token, {key: per-token totals})."""
+    (wl, nl, tl), (ws, ns, ts) = long_run, short_run
+    dn = nl - ns
+    if dn <= 0:
+        raise ValueError("the long run must generate more tokens than the short run")
+    zero = dict(count=0, host_self=0, dev_self=0, host_total=0, dev_total=0, device_row=False)
+    out = {}
+    for k in set(tl) | set(ts):
+        x, y = tl.get(k, zero), ts.get(k, zero)
+        out[k] = dict({f: (x[f] - y[f]) / dn for f in FIELDS}, device_row=x["device_row"] or y["device_row"])
+    return (wl - ws) / dn, out
+
+
+def summarize_table(tab: dict, wall: float, cuda: bool, cell_ms_per_token: float | None, top: int = 10) -> dict:
+    """Per-token summary of a decode-only table. Device busy time is the sum of the kernel rows only; its share is taken against
+    the wall time of the cell measured without the profiler."""
+    ops = {k: v for k, v in tab.items() if not k.startswith("g5/")}
+    kernels = {k: v for k, v in ops.items() if v["device_row"]}
+    cpu_ops = {k: v for k, v in ops.items() if not v["device_row"]}
+    busy_ms = sum(v["dev_self"] for v in kernels.values()) / 1000
+    calls = lambda names: round(sum(ops[n]["count"] for n in names if n in ops), 2)
+    row = lambda k, v: dict(op=k, calls_per_token=round(v["count"], 2), device_ms_per_token=round(v["dev_self"] / 1000, 3), host_ms_per_token=round(v["host_self"] / 1000, 3))
+    parts = {k[3:]: dict(host_ms_per_token=round(v["host_total"] / 1000, 3), device_ms_per_token=round(v["dev_total"] / 1000, 3), calls_per_token=round(v["count"], 2)) for k, v in tab.items() if k.startswith("g5/")}
+    out = dict(decode_wall_ms_per_token_profiled=round(1000 * wall, 2), device_busy_ms_per_token=round(busy_ms, 3),
+               kernel_launches_per_token=round(sum(v["count"] for v in kernels.values()), 1),
+               stream_syncs_per_token=calls(SYNC_OPS), item_calls_per_token=calls(ITEM_OPS), memcpy_calls_per_token=calls(COPY_OPS),
+               launch_api_host_ms_per_token=round(ops.get("cudaLaunchKernel", dict(host_self=0))["host_self"] / 1000, 3), parts=parts,
+               top_ops_by_device=[row(k, v) for k, v in sorted(cpu_ops.items(), key=lambda kv: -kv[1]["dev_self"])[:top]],
+               top_kernels_by_device=[row(k[:90], v) for k, v in sorted(kernels.items(), key=lambda kv: -kv[1]["dev_self"])[:top]],
+               top_by_host=[row(k, v) for k, v in sorted(ops.items(), key=lambda kv: -kv[1]["host_self"])[:top]])
+    if cuda and cell_ms_per_token:
+        share = busy_ms / cell_ms_per_token
+        out["device_busy_share_of_cell_wall"] = round(share, 3)
+        out["bound"] = ("host-bound (the device is idle more than half of the time)" if share < 0.5 else
+                        "device-bound (the device is busy at least 85% of the time)" if share >= 0.85 else
+                        "mixed (the device is busy 50 to 85% of the time)")
+    else:
+        out["bound"] = "CPU run: all time is host time" if not cuda else "no cell timing given"
     return out
+
+
+def trace(bundle, ids: list[int], steps: int, device: str, cell_ms_per_token: float | None = None) -> dict:
+    """Decode-only profile: a run of `steps` new tokens minus a run of 1 token (the prefill cancels), per token."""
+    wall, tab = decode_only(collect(bundle, ids, max(steps, 2), device), collect(bundle, ids, 1, device))
+    return summarize_table(tab, wall, str(device).startswith("cuda"), cell_ms_per_token)
 
 
 def run(bundle, device: str, prompt_tokens: int, cap: int, profile_steps: int, warmup: int = 1) -> dict:
@@ -133,25 +180,31 @@ def run(bundle, device: str, prompt_tokens: int, cap: int, profile_steps: int, w
         bundle.kv_cache = kv
         for _ in range(warmup):
             bundle.sample(ids, 1, min(8, cap), 0.0, None)
-        result["paths"][name] = dict(cell=time_cell(bundle, ids, cap, device), trace=trace(bundle, ids, profile_steps, device))
+        cell = time_cell(bundle, ids, cap, device)
+        result["paths"][name] = dict(cell=cell, trace=trace(bundle, ids, profile_steps, device, cell["ms_per_token"]))
     bundle.kv_cache = False
     return result
 
 
 def to_markdown(r: dict) -> str:
     L = [f"# One R1 generation cell on the G5 model ({r['hardware']})", "",
-         f"Batch 1, greedy, prompt {r['prompt_tokens']} tokens, cap {r['cap']}; trace over {r['profile_steps']} new tokens.", "",
-         "| Path | tokens | seconds | tok/s | ms/token | device busy ms/token | busy share | kernel launches/token | syncs/token | bound |", "|---|---|---|---|---|---|---|---|---|---|"]
+         f"Batch 1, greedy, prompt {r['prompt_tokens']} tokens, cap {r['cap']}. Cell timing is measured without the profiler. The profile is decode-only: "
+         f"a run of {r['profile_steps']} new tokens minus a run of 1 token (the prefill cancels), per token; the profiler adds host overhead.", "",
+         "| Path | tokens | seconds | tok/s | ms/token (no profiler) | device busy ms/token | busy share of the cell wall | kernel launches/token | stream syncs/token | .item() calls/token | bound |",
+         "|---|---|---|---|---|---|---|---|---|---|---|"]
     for name, p in r["paths"].items():
         c, t = p["cell"], p["trace"]
-        L.append(f"| {name} | {c['generated_tokens']} | {c['seconds']} | {c['tok_per_s']} | {c['ms_per_token']} | {t['device_busy_ms_per_token']} | {t['device_busy_share']} | {t['kernel_launches_per_token']} | {t['host_device_syncs_per_token']} | {t['bound']} |")
+        L.append(f"| {name} | {c['generated_tokens']} | {c['seconds']} | {c['tok_per_s']} | {c['ms_per_token']} | {t['device_busy_ms_per_token']} | {t.get('device_busy_share_of_cell_wall', 'n/a')} | {t['kernel_launches_per_token']} | {t['stream_syncs_per_token']} | {t['item_calls_per_token']} | {t['bound']} |")
     for name, p in r["paths"].items():
-        L += ["", f"## {name}: share of one decoded token", "", "| part | host ms/token | device ms/token | calls |", "|---|---|---|---|"]
-        L += [f"| {k} | {v['host_ms_per_token']} | {v['device_ms_per_token']} | {v['calls']} |" for k, v in sorted(p["trace"]["parts"].items(), key=lambda kv: -kv[1]["host_ms_per_token"])]
-        L += ["", f"{name}: ten ops with the most device time", "", "| op | calls | device ms/token | host ms/token |", "|---|---|---|---|"]
-        L += [f"| `{o['op']}` | {o['calls']} | {o['device_ms_per_token']} | {o['host_ms_per_token']} |" for o in p["trace"]["top_by_device"]]
-        L += ["", f"{name}: ten ops with the most host time", "", "| op | calls | device ms/token | host ms/token |", "|---|---|---|---|"]
-        L += [f"| `{o['op']}` | {o['calls']} | {o['device_ms_per_token']} | {o['host_ms_per_token']} |" for o in p["trace"]["top_by_host"]]
+        t = p["trace"]
+        L += ["", f"## {name}: time of one decoded token by part", "", "| part | host ms/token | device ms/token | calls/token |", "|---|---|---|---|"]
+        L += [f"| {k} | {v['host_ms_per_token']} | {v['device_ms_per_token']} | {v['calls_per_token']} |" for k, v in sorted(t["parts"].items(), key=lambda kv: -kv[1]["device_ms_per_token"])]
+        L += ["", f"{name}: ten ops with the most device time (PyTorch ops, with the kernels they launched)", "", "| op | calls/token | device ms/token | host ms/token |", "|---|---|---|---|"]
+        L += [f"| `{o['op']}` | {o['calls_per_token']} | {o['device_ms_per_token']} | {o['host_ms_per_token']} |" for o in t["top_ops_by_device"]]
+        L += ["", f"{name}: ten kernels with the most device time", "", "| kernel | calls/token | device ms/token |", "|---|---|---|"]
+        L += [f"| `{o['op']}` | {o['calls_per_token']} | {o['device_ms_per_token']} |" for o in t["top_kernels_by_device"]]
+        L += ["", f"{name}: ten ops with the most host time", "", "| op | calls/token | device ms/token | host ms/token |", "|---|---|---|---|"]
+        L += [f"| `{o['op']}` | {o['calls_per_token']} | {o['device_ms_per_token']} | {o['host_ms_per_token']} |" for o in t["top_by_host"]]
     return "\n".join(L) + "\n"
 
 
