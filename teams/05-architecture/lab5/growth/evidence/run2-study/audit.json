@@ -1,0 +1,14 @@
+{
+  "source": "g5-four-stage-overnight-evidence.zip",
+  "source_sha256": "9756c5adeddef1e1ddadfa6788622bf06b85f163ad2bf0b593222094529164c9",
+  "elapsed": {
+    "wall_seconds": 24251.401324229
+  },
+  "checks": 345,
+  "failed": [],
+  "continuations": 20,
+  "actual_aggregate_targets": 55030260,
+  "protected_family_rows": 80,
+  "checkpoint_tensor_verification": "PASS: 20 downloaded files, 8 native and 12 model-only",
+  "new_run_kill_resume_proofs": 0
+}

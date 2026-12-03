@@ -1,0 +1,42 @@
+{
+ "source": "TSAI's announcement in the Lab channel, 2 Dec 2026 (pre-signed S3 links, valid until 9 Dec; no link is committed)",
+ "checkpoint.pt": {
+  "bytes": 1460016876,
+  "sha256": "03378a4e11c21182e474cae5332f744dd6b7acf7ba2615f1f8e4ce8c455f93ac",
+  "listed_in_sha256.txt": true
+ },
+ "manifest.json": {
+  "sha256": "b9a9baa4b648add6bfdb1b294e52004abd2dd5f3fae8bd3247b66df9cd964124"
+ },
+ "summary.json": {
+  "sha256": "be354857da34af3566e2080b007a65cbddce7e01b692e610bf332ab4aeae08a0",
+  "run_id": "dryrun2-1234",
+  "steps": 1221,
+  "status": "COMPLETED",
+  "final_model_sha256": "8d1600b278a3d8e15c3d7af408a86e7c47acd987a899bf5eeee6b2c72192eb47"
+ },
+ "model.safetensors": {
+  "bytes": 711028884,
+  "sha256": "10e2f017defc7a41228604f87f86b10a616ad709c31651d7e24a8e9aef9e5cd9",
+  "made_by": "teams/12-quantization/scripts/export_dryrun2_checkpoint.py (no metadata: same bytes every run)"
+ },
+ "tokenizer.json": {
+  "sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+  "from": "teams/03-tokenizer/release/tokenizer.json"
+ },
+ "eval_own_20.json": {
+  "sha256": "5d4fec16221c3d2dd1aa2695f6f6ded97d5a493afd460bf7f927e19e36fbb069"
+ },
+ "scripts_sha256": {
+  "teams/12-quantization/scripts/run_flow.py": "848291cda9c6167f63f54881ef2bb9eeada4f83dff9576e8f76ff0a2df08248d",
+  "teams/12-quantization/scripts/quantize_eval.py": "823264c1c13b33bf1c23607f907e23ec1b258dbd9115566c9e4f2c655c35c7f8",
+  "teams/12-quantization/scripts/flow_fixed_prompts.py": "6fcc59fa3f52fda98f6182ccf8d1e5ef983b3358bbc96f16e69858714ee85536",
+  "teams/12-quantization/scripts/export_hf.py": "a9f90a85426d16d4a38996c009f8871caa84879455f1266b08c741b48fd7ad3b",
+  "teams/12-quantization/scripts/check_gguf_logits.py": "6be34da1f42e59f58b57978139c97189c9f644d3d1c4e102e3700692f365a1f2",
+  "teams/12-quantization/scripts/stage_dryrun_inputs.py": "46f791390e66dd313d3de40b0f828c0525fc43dc48476cb7ad979b1a32a08c93",
+  "teams/10-post-training/eval/effort_suite.py": "d04e838412e9ab07a6ab340734a39d1ef13bdf3fc1fafdaa1d791a0f3909b7b0",
+  "teams/10-post-training/eval/effort_manifest.json": "fb8c09a4940b800c50de5ea7eaf51eb40afd62740a1919b08282f72910e97f8b",
+  "teams/12-quantization/prompts/eval_own_20.json": "5d4fec16221c3d2dd1aa2695f6f6ded97d5a493afd460bf7f927e19e36fbb069",
+  "teams/12-quantization/tokenizer/convert_frozen.py": "162c025fbc9e21633e0550d345de6714b5af4850f988b68c45c93a56e18900e8"
+ }
+}

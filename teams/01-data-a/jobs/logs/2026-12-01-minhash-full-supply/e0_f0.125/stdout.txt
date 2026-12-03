@@ -1,0 +1,24 @@
+     0.6  86 cleaned parts, 8 workers
+     0.9  step 1: 86 parts (86 reused from work/; 0 tasks, 0 of them row ranges of 0 parts), 0.3s
+     3.8  step 3: 12385 word (representative) and 581 code candidate pairs, 2.6s
+     6.7  {
+     6.7   "documents_all": 176323,
+     6.7   "qualifying_pairs_by_rule": {
+     6.7    "H1": 2,
+     6.7    "H2": 46
+     6.7   },
+     6.7   "stage_seconds": {
+     6.7    "signatures": 0.3,
+     6.7    "h1": 0.1,
+     6.7    "lsh": 2.6,
+     6.7    "verify_words": 2.1,
+     6.7    "rules": 0.5,
+     6.7    "outputs": 0.2
+     6.7   },
+     6.7   "wall_seconds": 6.0,
+     6.7   "peak_rss_mb": {
+     6.7    "main": 382.2,
+     6.7    "largest_worker": 236.9
+     6.7   },
+     6.7   "returned_mb": 0.32
+     6.7  }

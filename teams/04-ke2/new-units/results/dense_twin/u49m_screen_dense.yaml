@@ -1,0 +1,7 @@
+# Dense twin (A0d) on the free-GPU screen settings (KE2 design task 3; not committed to the repository).
+inherit: u49m_p1536_dense.yaml
+intended:
+  arm: ke2-units-49m-screen-dense
+run:
+  dtype: fp32
+  max_time_min: 690

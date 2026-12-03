@@ -134,7 +134,7 @@ BUILTIN = {
 def load_candidate(arg: str):
     """name=path/to/module.py:factory"""
     name, _, target = arg.partition("=")
-    path, _, fn = target.partition(":")
+    path, _, fn = target.rpartition(":")  # the last colon: a Windows path has one after the drive letter
     if not (name and path and fn):
         raise ValueError(f"--candidate {arg!r}: use name=path/to/module.py:factory")
     mod = load_module(Path(path).resolve(), f"candidate_{name}")

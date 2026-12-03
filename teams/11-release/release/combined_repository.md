@@ -1,6 +1,6 @@
 # ERA V5 Lab: plan for the combined repository
 
-**Date:** 28 Nov 2026
+**Date:** 2 Dec 2026
 **Owner of this file:** Release
 
 The combined repository holds the final code of every stage, from the data to the quantized files. One README runs each stage on a small sample. A list says what each team contributed. This file is the plan. It names the code of each stage on main today, and what each team still sends.
@@ -26,7 +26,7 @@ The combined repository holds the final code of every stage, from the data to th
 | Loader | Performance | `teams/06-performance/dataio/loader.py` | Batches that pass `teams/07-infrastructure/ckpt/loader_contract.py` | [waiting for Performance] |
 | Checkpoints and restart | Infrastructure | `teams/07-infrastructure/ckpt/ckpt.py` | A run that restarts with the same next batch | `python teams/07-infrastructure/jobs/restore_test/restore_test.py`. It trains the tiny model of Architecture. Run by Release on 28 Nov 2026, see below |
 | Dashboard and alarms | Monitoring | `teams/08-monitoring/grafana/`, `teams/08-monitoring/alarms/` | The dashboard and the alarm log of a replay | [waiting for Monitoring]. The replay commands of the first dry run are in `teams/08-monitoring/alarms_dryrun1.md`. They need the ClickHouse store, so they do not run on one laptop as they are |
-| Evaluation of checkpoints | Evaluation | `teams/09-evaluation/harness_lab/run_lab_ckpt.py`, `teams/09-evaluation/harness_lab/eval_watcher.py` | One row of scores for each checkpoint | `python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir teams/07-infrastructure/jobs/restore_test/out/ckpt_store/restore-b`, on the checkpoint of the restore test. Run by Release on 28 Nov 2026, see below |
+| Evaluation of checkpoints | Evaluation | `teams/09-evaluation/harness_lab/run_lab_ckpt.py`, `teams/09-evaluation/harness_lab/eval_watcher.py` | One row of scores for each checkpoint | `python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir teams/07-infrastructure/jobs/restore_test/out/ckpt_store/b`, on the checkpoint of the restore test. Run by Release on 28 Nov 2026, see below |
 | Post-training | Post-training | `teams/10-post-training/sft/`, `teams/10-post-training/rl-loop/` | A chat model from the base model | [waiting for Post-training] |
 | Quantization and export | Quantization | `teams/12-quantization/scripts/run_flow.py`, `teams/12-quantization/scripts/export_hf.py`, `teams/12-quantization/ollama/package_ollama.py` | The files for each bit width and the Ollama entry | [waiting for Quantization] |
 | Checks of public text | Release | `teams/11-release/style/check_style.py` | 0 errors on every public file | `python teams/11-release/style/check_style.py <file> --numbers` |
@@ -40,7 +40,9 @@ The README of the combined repository has one part for each stage above, in the 
 - the check that its output passes, and the expected result;
 - where its output goes next.
 
-The small sample is a public slice of the lab's data, small enough to run on one machine: [text: waiting for Data A, which slice]
+The small sample is a public slice of the lab's data, small enough to run on one machine. Data A's slice is
+`sample-1pct` ([#1226](https://github.com/theschoolofai/era-v5-lab/pull/1226), merged on 2 Dec 2026). [text: waiting for
+TSAI, a public download of the slice]
 
 ## The stages that Release ran on main
 
@@ -61,6 +63,23 @@ Release ran these commands on 28 Nov 2026, on main at `317b31f3`, on the CPU of 
 | Checks of public text | `check_style.py --numbers` on each Release file of Capstone Lab 5 | 0 errors | under 1 s each |
 
 What these runs do not show: the GPU path, more than one process, the full size of the model, and real data. The stages that are not in this table wait for their owner team's command.
+
+### The same five commands on a Mac
+
+A Team 11 member ran the five commands of [#879](https://github.com/theschoolofai/era-v5-lab/pull/879) again on 1 Dec 2026, on main at `7e24a34e`. The machine was a Mac with an Apple M1 chip, on its CPU, with no GPU. The setup:
+
+- macOS 27.2.1, and Python 3.12.12 with the packages pinned in `teams/04-ke2/src/requirements.txt`, plus pyyaml. That gives torch 2.14.1 for CPU.
+- macOS has no `sha256sum`. The hash check used `shasum -a 256 -c release/SHA256SUMS`, as the README of the tokenizer release says.
+- The tokenizer is the public download in `teams/03-tokenizer/release/README.md`. The two test documents are of the same kind as Release's: one plain text, and one with the lab canary line.
+
+| Stage | Result on the Mac | Wall time on the Mac | Wall time in Release's run | Difference |
+|---|---|---|---|---|
+| Tokenizer | Every file matches its hash. `verify_release.py` gives PASS. | 5 s | 53 s | None |
+| Benchmark check of the training text | `decontam_check.py` uses fingerprint set v2, `2826a3b8…`, and flags only the document with the canary. `canary_scan.py` gives "docs 2 with_canary 1 hits 1". | 4 s and under 1 s | 13 s and 1 s | None |
+| Checkpoints and restart | PASS. Steps 101 to 200 give bit-equal losses and the same batch ids. | 20 s | 36 s | None in the result. The PASS line now also names the world size after the restore and the optimizer, `nproc=1->1 adamw cpu` ([#899](https://github.com/theschoolofai/era-v5-lab/pull/899)) |
+| Evaluation of checkpoints | The command of #879 stops: `restore-b/latest.json not found`. With `--run-dir teams/07-infrastructure/jobs/restore_test/out/ckpt_store/b`, all seven checks pass and it writes one record. | 5 s | 6 s | The folder of the checkpoint. Since [#1002](https://github.com/theschoolofai/era-v5-lab/pull/1002), the restore test writes its runs to `ckpt_store/a` and `ckpt_store/b`, not `restore-a` and `restore-b` |
+
+The results match Release's run. The folder name is the one change in a command. The stages table above and stage 10 of `combined_readme_v0.md` now use `ckpt_store/b`. Evaluation's `teams/09-evaluation/harness_lab/README.md` still names `restore-b`, so Evaluation can update it.
 
 ## What each team contributed
 

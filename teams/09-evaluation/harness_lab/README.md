@@ -10,7 +10,7 @@ Steps it does: read `latest.json` (or the `commits.jsonl` line of `--step`) -> r
 ```bash
 python teams/07-infrastructure/jobs/restore_test/restore_test.py          # makes the CPU test store
 python teams/09-evaluation/harness_lab/run_lab_ckpt.py \
-    --run-dir teams/07-infrastructure/jobs/restore_test/out/ckpt_store/restore-b
+    --run-dir teams/07-infrastructure/jobs/restore_test/out/ckpt_store/b
 ```
 
 CPU log: `logs/cpu_test.log`. Needs torch >= 2.14.1, safetensors, and the pinned `kronecker-embeddings`
@@ -95,7 +95,7 @@ with `teams/08-monitoring/clickhouse/load_jsonl.py`. The watcher itself needs on
 # CPU test on Team 7's tiny store; --no-load parses the rows exactly as the load would, without ClickHouse
 python teams/07-infrastructure/jobs/restore_test/restore_test.py
 python teams/09-evaluation/harness_lab/eval_watcher.py \
-    --run-dir teams/07-infrastructure/jobs/restore_test/out/ckpt_store/restore-b --once --no-load
+    --run-dir teams/07-infrastructure/jobs/restore_test/out/ckpt_store/b --once --no-load
 
 # dry run 1, on the eval slot: Tier A on every commit, Tier B on every 10th; both share one GPU slot lock and end
 # by themselves after the run's final checkpoint (--until-final)
@@ -179,8 +179,13 @@ checks each weights file against the request's sha256, runs Team 10's documented
 quick --weights-safetensors ... --out <step folder>/<role>.score.json`) and leaves the verdict to the trainer or to
 `rollout_check.py judge`.
 
-Not run on real weights yet: the tests use a stand-in for minibench_lab.py. Team 10's trainer should not depend on it
-before one run on dry run 2 weights.
+Run on a real checkpoint: the Team 9 lead's short-run proof
+([#1008 comment](https://github.com/theschoolofai/era-v5-lab/pull/1008#issuecomment-7271941770); Team 5's trainer,
+40 steps, `kas_v2_smoke.yaml`, `--profile full --device cpu`, 688 s) matches the trainer's step-40 held-out bpb
+exactly, pooled, per group and on all 15 slices.
+
+The model's `block_size` must fit the minibench items. Team 10's models (2048) do; a 16-token smoke config fails in the
+task stage ("context and continuation exceed the model context window"), and the job logs `failed` and exits 1.
 
 ```bash
 # a run and its bf16 control run in one job, so every score file comes from the same device, dtype and hardware

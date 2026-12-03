@@ -1,0 +1,108 @@
+# Kannada (kn) RL templates, draft. Wording by RaviNaik. Eligibility stays eval until a Team 2 Kannada reader agrees.
+# Shapes follow the Hindi and Marathi templates hi_f1_change, hi_f6_minutes, hi_f4_compare_choice, mr_f4_deva_add, mr_f5_passage_who.
+# Check: python teams/10-post-training/rl/indic/generate.py --templates <this file> --check
+
+- id: kn_f1_change
+  author: RaviNaik
+  team2_reviewer: ""
+  eligibility: eval
+  language: kn
+  script: Knda
+  answer_type: integer
+  difficulty: medium
+  prompt: |
+    ರವಿ {x} ಪೆನ್ಸಿಲ್‌ಗಳನ್ನು ಒಂದಕ್ಕೆ {p} ರೂಪಾಯಿಯಂತೆ ಖರೀದಿಸಿದನು.
+    ಅವನು {note} ರೂಪಾಯಿಯ ನೋಟನ್ನು ಕೊಟ್ಟು ಹಣ ಪಾವತಿಸಿದನು. ಅವನಿಗೆ ಎಷ್ಟು ಚಿಲ್ಲರೆ ಹಣ ಹಿಂತಿರುಗಿ ಸಿಗುತ್ತದೆ?
+    ಅಂತಿಮ ಉತ್ತರವನ್ನು <answer>ಸಂಖ್ಯೆ</answer> ಎಂಬ ರೂಪದಲ್ಲಿ ನೀಡಿ.
+  params:
+    x: {int: [2, 9]}
+    p: {int: [5, 45]}
+    note: {pick: [100, 200, 500]}
+  derive:
+    cost: x * p
+  require: [note > cost]
+  answer: note - cost
+  wrong: [cost, note - x - p]
+
+- id: kn_f6_minutes
+  author: RaviNaik
+  team2_reviewer: ""
+  eligibility: eval
+  language: kn
+  script: Knda
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    ಒಂದು ಚಲನಚಿತ್ರವು {h} ಗಂಟೆ {m} ನಿಮಿಷಗಳ ಕಾಲ ಪ್ರದರ್ಶನಗೊಂಡಿತು. ನಿಮಿಷಗಳಲ್ಲಿ ಅದರ ಅವಧಿ ಎಷ್ಟು?
+    ಅಂತಿಮ ಉತ್ತರವನ್ನು <answer>ಸಂಖ್ಯೆ</answer> ಎಂಬ ರೂಪದಲ್ಲಿ ನೀಡಿ.
+  params:
+    h: {int: [1, 6]}
+    m: {int: [5, 55]}
+  answer: h * 60 + m
+  wrong: [h * 100 + m, h + m]
+
+- id: kn_f4_compare_choice
+  author: RaviNaik
+  team2_reviewer: ""
+  eligibility: eval
+  language: kn
+  script: Knda
+  answer_type: choice
+  difficulty: easy
+  prompt: |
+    ಈ ಸಂಖ್ಯೆಗಳಲ್ಲಿ ಯಾವುದು ದೊಡ್ಡದು?
+    ಅ) {da}
+    ಆ) {db}
+    ಸರಿಯಾದ ಆಯ್ಕೆಯ ಅಕ್ಷರವನ್ನು ಮಾತ್ರ, ಈ ಸ್ವರೂಪದಲ್ಲಿ ನೀಡಿ: <answer>ಅಕ್ಷರ</answer>
+  params:
+    a: {int: [100, 999]}
+    b: {int: [100, 999]}
+  derive:
+    da: digits(a, 'Knda')
+    db: digits(b, 'Knda')
+  require: [a != b, a // 100 == b // 100]
+  choices: [ಅ, ಆ]
+  answer: "'ಅ' if a > b else 'ಆ'"
+  wrong: ["'ಆ' if a > b else 'ಅ'"]
+
+- id: kn_f4_add
+  author: RaviNaik
+  team2_reviewer: ""
+  eligibility: eval
+  language: kn
+  script: Knda
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    ಈ ಸಂಕಲನವನ್ನು ಮಾಡಿ: {da} + {db}
+    ಅಂತಿಮ ಉತ್ತರವನ್ನು <answer>ಸಂಖ್ಯೆ</answer> ಒಳಗೆ ನೀಡಿ
+  params:
+    a: {int: [120, 899]}
+    b: {int: [110, 899]}
+  derive:
+    da: digits(a, 'Knda')
+    db: digits(b, 'Knda')
+  answer: a + b
+  wrong: [a - b if a > b else b - a, a + b + 10, a + b - 10]
+
+- id: kn_f5_passage_who
+  author: RaviNaik
+  team2_reviewer: ""
+  eligibility: eval
+  language: kn
+  script: Knda
+  answer_type: text
+  difficulty: easy
+  answer_in_prompt: true
+  prompt: |
+    {p1} ಬೆಳಿಗ್ಗೆ ಮಾರುಕಟ್ಟೆಗೆ ಹೋಗಿ {item1} ಅನ್ನು ಖರೀದಿಸಿದಳು. {p2} ಮಧ್ಯಾಹ್ನ ಗ್ರಂಥಾಲಯಕ್ಕೆ ಹೋಗಿ {item2} ಅನ್ನು ಓದಿದನು. {p3} ಸಂಜೆ ದೇವಸ್ಥಾನಕ್ಕೆ ಹೋಗಿ ದೀಪವನ್ನು ಹಚ್ಚಿದಳು.
+    ಈ ಭಾಗದ ಪ್ರಕಾರ, {item2} ಅನ್ನು ಓದಿದವರು ಯಾರು?
+    <answer>ಹೆಸರು</answer> ಟ್ಯಾಗ್‌ಗಳ ಒಳಗೆ ಕೇವಲ ಹೆಸರನ್ನು ಮಾತ್ರ ನೀಡಿ.
+  params:
+    p1: {pick: [ಕಾವ್ಯ, ಹರ್ಷಿತಾ, ತನ್ಮಯಿ, ಚಂದನಾ]}
+    p2: {pick: [ಪವನ್, ದೀಪಕ್, ಮಯೂರ್, ಕೌಶಿಕ್]}
+    p3: {pick: [ಸಿಂಚನಾ, ದೀಪಿಕಾ, ಶ್ರೇಯಾ, ನಿತ್ಯಾ]}
+    item1: {pick: [ಬಟ್ಟೆಗಳು, ತರಕಾರಿಗಳು, ಹಾಲು, ಹಣ್ಣುಗಳು]}
+    item2: {pick: [ಪುಸ್ತಕ, ದಿನಪತ್ರಿಕೆ, ಲೇಖನ, ಕಾದಂಬರಿ]}
+  answer: p2
+  wrong: [p1, p3]

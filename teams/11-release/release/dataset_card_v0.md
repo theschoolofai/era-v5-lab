@@ -1,26 +1,28 @@
 # ERA V5 Lab: dataset card (draft v0)
 
-**Date:** 29 Nov 2026
+**Date:** 1 Dec 2026
 **Owner of this file:** Release, with Data A and Data B
 
 This is the draft of the dataset card, the card for the training data that the lab may release. Capstone Lab 5 asks
-for it, beside the Hugging Face uploads (design task 4). TSAI decides whether the lab releases the data, and which
-parts. Today, every source in the Stage 0 licence table is marked "TSAI reserves".
+for it, beside the Hugging Face uploads (design task 4). The School of AI (TSAI) decides whether the lab releases the
+data, and which parts. Today, every source in Stage 0 of the licence table, the foundation data for pre-training, is
+marked "TSAI reserves".
 
-Data A writes its own data card for corpus v1, `teams/01-data-a/data_card_v1.md` ([#975](https://github.com/theschoolofai/era-v5-lab/pull/975), merged on 30 Nov 2026).
+Data A is the team that cleans training text, removes duplicates and prepares training files. It writes its own data
+card for corpus v1, `teams/01-data-a/data_card_v1.md` ([#975](https://github.com/theschoolofai/era-v5-lab/pull/975), merged on 30 Nov 2026).
 It gives the sources, the cleaning, the duplicate removal and the checks in full. This card does not repeat them. It
 links to them, and adds what a reader of a released dataset needs.
 
 ## What the data is
 
-The data is the text that the lab trains its base model on. Data A and Data B take it from public collections. They
+The data is the text that the lab trains its base model on. Data A and Data B (the team for Indian-language and code-adjacent data) take it from public collections. They
 clean it, remove duplicates and check it against benchmark questions. Then they write it as tokenised training files,
 called shards. [text: waiting for Data A, the size and the token count of corpus v1]
 
 ## Sources and licences
 
 Each source keeps its own licence. The full list, with each set, is the Stage 0 table of
-`teams/10-post-training/licences/licence_table.md`. Lab rule 1 allows NC, ND and unstated licences, and keeps the licence and its source for every set.
+`teams/10-post-training/licences/licence_table.md`. Lab rule 1 allows non-commercial (NC), no-derivatives (ND) and unstated licences, and keeps the licence and its source for every set.
 The table that builds the training files records both for each set ([#966](https://github.com/theschoolofai/era-v5-lab/pull/966)).
 
 | Kind of text | Source | Licence |
@@ -118,11 +120,14 @@ gives an OK on its section in a pull request comment (`OK @handle`).
 | What the data is | Data A, Data B | Data A's data card ([#975](https://github.com/theschoolofai/era-v5-lab/pull/975)) | Data A: yes; production counts are pending ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259321292)). Data B: yes ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259084106)) |
 | Sources and licences | Data A, Data B, Post-training | The Stage 0 table of `licence_table.md`; [#966](https://github.com/theschoolofai/era-v5-lab/pull/966); HPLT: [comment on #866](https://github.com/theschoolofai/era-v5-lab/pull/866#issuecomment-7241405764) | Data A: yes, with the note on the five sources not staged ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259321292)). Data B: yes for the Indian-language rows ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259084106)). Post-training: no |
 | Languages | Data A, Data B, Tokenizer | The sources above | Data A: yes ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259321292)). Data B: yes ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259084106)). Tokenizer: yes ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7260645641)) |
-| How the data was made | Data A, Data B, Evaluation | The model card ([#922](https://github.com/theschoolofai/era-v5-lab/pull/922)); `updates/gate3.md`; [#641](https://github.com/theschoolofai/era-v5-lab/pull/641) | Data A: yes; the final checks wait for production evidence ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259321292)). Data B: yes ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259084106)). Its line on the 8%: yes, with the two TSAI sources and one style edit, a full stop for the semicolon ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7260013365)). #1038 is approved, not merged yet. Evaluation: yes, with two edits to the Benchmark check line. TSAI then fixed the count to "19 benchmarks and Team 5's held-out set" ([TSAI review on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#pullrequestreview-6104375986)). The edits ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7260653367)) |
+| How the data was made | Data A, Data B, Evaluation | The model card ([#922](https://github.com/theschoolofai/era-v5-lab/pull/922)); `updates/gate3.md`; [#641](https://github.com/theschoolofai/era-v5-lab/pull/641) | Data A: yes; the final checks wait for production evidence ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259321292)). Data B: yes ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259084106)). Its line on the 8%: yes, with the two TSAI sources and one style edit, a full stop for the semicolon ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7260013365)). #1038 merged on 30 Nov 2026. Evaluation: yes, with two edits to the Benchmark check line. TSAI then fixed the count to "19 benchmarks and Team 5's held-out set" ([TSAI review on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#pullrequestreview-6104375986)). The edits ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7260653367)) |
 | Personal data | Data A, Data B | The model card, section Personal data ([#922](https://github.com/theschoolofai/era-v5-lab/pull/922)) | Data A: yes ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7247129176)). Data B: yes ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7259075850)) |
 | Known limits | Data A, Data B | The sources above | Data A: yes, its three items, and yes to the two wording edits ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7261275657)) that TSAI asked for ([TSAI review on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#pullrequestreview-6104169130)). The Data A text: ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259321292)). Data B: yes, its items as corrected ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259299744)) |
 | Credit and citation | TSAI | The model card, section Licence and attribution | TSAI: no |
 | The header for Hugging Face | Release, TSAI | The languages above | Release: yes. TSAI names the dataset |
+
+Style edits by Release on 1 Dec 2026 (style rule 10): six short forms are spelled out at first use. TSAI, Data A,
+Data B, NC and ND use the words of the model card. Stage 0 uses the words of the licence table.
 
 - [ ] `check_style.py --numbers` gives 0 errors
 - [ ] Every lead OK is in

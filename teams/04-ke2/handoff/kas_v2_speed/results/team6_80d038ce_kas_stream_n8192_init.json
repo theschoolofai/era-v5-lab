@@ -1,0 +1,166 @@
+{
+ "what": "Team 4's referee on Team 6's timed KAS v2 head arms: bit-equal twice (default and deterministic algorithms) and loss/gradients vs KASHead float64, at TSAI's shape",
+ "provenance": {
+  "lab_commit": "80d038ce",
+  "team6_bench_kas_head_py": {
+   "used": "teams/06-performance/jobs/bench_kas_head.py",
+   "vendored_copy_of": null,
+   "commit": "80d038ce",
+   "sha256_lf": "01827205789d1863d40860b885fc01a1d299064daff51bdd78e7c6874d6b34d2"
+  },
+  "check_team6_arms_py_sha256_lf": "4b0af3b5aaa5d43450201629687cee7d0bb3220cfe22c68459cf7b7ffb3689c7",
+  "team6_kas_v2_py_sha256_lf": "4d1ad1efb79ef3dc425156eae7b119348ab50d3cd3b2d8549c7c11ebb0c756b7",
+  "team4_pinned_kas_v2_sha256": "6a3b1f6cffbc64eb8fb5fb9926ca747102c9244c4cda814c38f2a7f56e128115",
+  "pin_matches": false,
+  "team6_linear_ce_py_sha256_lf": "f72957719143e1f522ac88ac7e41de8c1a8ee0ebcef1ec7de6a121c17fbcbb48",
+  "kas_fold_py_sha256_lf": "a4144a5b0353d6155dd0522935a6613edf7a092e06689ee6adbbefe36d852cf4",
+  "check_determinism_py_sha256_lf": "878f756f563d6e668040c0b33ce37e74b08de06c101d11c301fae507602b70de",
+  "command": "python teams/04-ke2/handoff/kas_v2_speed/check_team6_arms.py --widths 768,4096 --tokens 8192 --param-scale init --softcap 15.0 --arms kas_stream --bench teams/06-performance/jobs/bench_kas_head.py"
+ },
+ "environment": {
+  "python": "3.13.5",
+  "torch": "2.14.1+cu130",
+  "cuda": "13.0",
+  "triton": "3.8.0",
+  "device": "one CUDA GPU",
+  "cublas_workspace_config": ":4096:8"
+ },
+ "shape": {
+  "V": 131072,
+  "d": [
+   768,
+   4096
+  ],
+  "N": 8192
+ },
+ "parameters": "KASHead init scales (the referee's --init-scale)",
+ "mask": "none: tok_dropout 0, as Team 6's timed loop runs",
+ "reference": "Team 6's KASHead (teams/06-performance/models/kas_v2.py) in float64, mean CE over token chunks of 512; softcap 15.0 for Team 6's CAP_ARMS",
+ "gates": {
+  "tsai": {
+   "loss_abs": 0.0001,
+   "grad_rel": 0.03
+  },
+  "fp32_class": {
+   "loss_abs": 1e-05,
+   "grad_rel": 0.0001
+  },
+  "mtp_loss": "per head: each head within 1e-4; the sum of the heads is information only (TSAI, 1 Dec)"
+ },
+ "R1_chunked_reference_equals_one_piece": {
+  "d768_cap15.0": {
+   "n": 256,
+   "loss_abs": 1.7763568394002505e-15,
+   "grad_rel_max": 3.120080851879744e-15,
+   "pass": true
+  },
+  "d4096_cap15.0": {
+   "n": 256,
+   "loss_abs": 0.0,
+   "grad_rel_max": 2.668729432975555e-15,
+   "pass": true
+  }
+ },
+ "rows": [
+  {
+   "arm": "kas_stream",
+   "d": 768,
+   "softcap": 15.0,
+   "autocast_bf16": false,
+   "class": "bf16",
+   "math": "bf16 inputs cast by the arm, fp32 accumulation",
+   "loss": 11.954662322998047,
+   "loss_abs_vs_fp64": 3.5785108245534047e-06,
+   "loss_rel_vs_fp64": 2.993400948245437e-07,
+   "grad_rel_vs_fp64": {
+    "W_out": 0.011834632896778904,
+    "beta": 0.022776997206086436,
+    "unigram": 3.982824399371254e-05,
+    "tok_u": 0.002780470245813921,
+    "tok_c": 0.0024590382830890004,
+    "h": 0.005443128167352267
+   },
+   "grad_rel_max": 0.022776997206086436,
+   "grads_compared": "five head parameters and dL/dh",
+   "loss_gate": "single head",
+   "loss_gate_value": 3.5785108245534047e-06,
+   "loss_gate_pass": true,
+   "tsai_gate_pass": true,
+   "bit_equal_default": true,
+   "bit_equal_deterministic": true,
+   "determinism_detail": {
+    "default_algorithms": {
+     "bit_equal": true,
+     "tensors_that_differ": [],
+     "nondeterministic_ops_torch_flagged": []
+    },
+    "deterministic_algorithms": {
+     "bit_equal": true,
+     "tensors_that_differ": [],
+     "nondeterministic_ops_torch_flagged": []
+    }
+   },
+   "counts_in_table": false,
+   "seconds": 7.0,
+   "not_counted_because": "Team 6's kas_v2.py is not the pinned file: rerun at the pin"
+  },
+  {
+   "arm": "kas_stream",
+   "d": 4096,
+   "softcap": 15.0,
+   "autocast_bf16": false,
+   "class": "bf16",
+   "math": "bf16 inputs cast by the arm, fp32 accumulation",
+   "loss": 12.688581466674805,
+   "loss_abs_vs_fp64": 2.660300955881212e-05,
+   "loss_rel_vs_fp64": 2.0966058225387275e-06,
+   "grad_rel_vs_fp64": {
+    "W_out": 0.0031670374808805087,
+    "beta": 0.0034038873722714923,
+    "unigram": 0.0002181360408041479,
+    "tok_u": 0.0021225140805353013,
+    "tok_c": 0.002033351530878665,
+    "h": 0.0051979487250512005
+   },
+   "grad_rel_max": 0.0051979487250512005,
+   "grads_compared": "five head parameters and dL/dh",
+   "loss_gate": "single head",
+   "loss_gate_value": 2.660300955881212e-05,
+   "loss_gate_pass": true,
+   "tsai_gate_pass": true,
+   "bit_equal_default": true,
+   "bit_equal_deterministic": true,
+   "determinism_detail": {
+    "default_algorithms": {
+     "bit_equal": true,
+     "tensors_that_differ": [],
+     "nondeterministic_ops_torch_flagged": []
+    },
+    "deterministic_algorithms": {
+     "bit_equal": true,
+     "tensors_that_differ": [],
+     "nondeterministic_ops_torch_flagged": []
+    }
+   },
+   "counts_in_table": false,
+   "seconds": 4.8,
+   "not_counted_because": "Team 6's kas_v2.py is not the pinned file: rerun at the pin"
+  }
+ ],
+ "not_run_here": [],
+ "counting_rule": "a row counts for the table only if it is within TSAI's gate, bit-equal twice under both default and deterministic algorithms, and run on the pinned kas_v2.py (TSAI's review of #1163)",
+ "not_covered": [
+  "parameters at KASHead's init scales only (--init-scale), not trained values",
+  "no token mask: vocabulary dropout off, as Team 6's timed loop; check_fold.py covers the mask paths",
+  "one shape: N 8,192 tokens, V 131,072 (p1536), d 768 and 4096",
+  "one GPU class per report: the CUDA device it ran on",
+  "nothing timed: ms and peak memory are Team 6's measurements"
+ ],
+ "count": [],
+ "pass": true,
+ "seconds": 23.2,
+ "log": [
+  "d=768 reference float64 (softcap 15.0): loss 11.954665901509 (4.4 s)",
+  "d=4096 reference float64 (softcap 15.0): loss 12.688608069684 (5.3 s)"
+ ]
+}

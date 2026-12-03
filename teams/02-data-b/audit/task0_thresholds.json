@@ -1,0 +1,122 @@
+{
+  "_note": "Made by lang_label_check.py thresholds from lang_label_config.json, which the code reads; test_task0 checks the two agree. Change a value in the config and run this again.",
+  "thresholds": [
+    {
+      "key": "min_letters",
+      "value": 20,
+      "decides": "a document with fewer letters of the pack's script is 'short' (not judged)",
+      "source": "v1 (Week 3)"
+    },
+    {
+      "key": "min_paragraph_letters",
+      "value": 20,
+      "decides": "a paragraph needs this many letters to vote",
+      "source": "v1 (Week 3)"
+    },
+    {
+      "key": "min_vote_share",
+      "value": 0.6,
+      "decides": "IndicLID's letter-weighted vote must reach this share to count as a vote",
+      "source": "v1 (Week 3)"
+    },
+    {
+      "key": "min_letters_to_flag",
+      "value": 100,
+      "decides": "an uncertain document under this many letters is 'short_disagree'",
+      "source": "v2 (Week 3)"
+    },
+    {
+      "key": "marker_min_hits",
+      "value": 3,
+      "decides": "marker words must hit this often to name a language",
+      "source": "v2 (Week 3)"
+    },
+    {
+      "key": "marker_min_ratio",
+      "value": 2.0,
+      "decides": "the named language's hits must be this many times the next one's",
+      "source": "v2 (Week 3)"
+    },
+    {
+      "key": "sheets.max_chars",
+      "value": 1500,
+      "decides": "readers judge the first this many characters of each document",
+      "source": "Lab 5 #1060"
+    },
+    {
+      "key": "sheets.n_random",
+      "value": 50,
+      "decides": "random documents per reading sheet",
+      "source": "Lab 5 #1060"
+    },
+    {
+      "key": "sheets.n_flagged",
+      "value": 50,
+      "decides": "flagged documents per reading sheet",
+      "source": "Lab 5 #1060"
+    },
+    {
+      "key": "sheets.split_vote_share",
+      "value": 0.6,
+      "decides": "a vote share under this flags a document for the sheets (split_vote)",
+      "source": "Lab 5 #1060"
+    },
+    {
+      "key": "sheets.latin_heavy_share",
+      "value": 0.25,
+      "decides": "Latin share that flags a document for the sheets",
+      "source": "Lab 5 #1060"
+    },
+    {
+      "key": "rule.latin_heavy_share",
+      "value": 0.5,
+      "decides": "Latin share from which a document is english_heavy: kept, tagged",
+      "source": "best F1 against the readers' mostly_english, task0_english_line.csv"
+    },
+    {
+      "key": "rule.mixed_latin_share",
+      "value": 0.05,
+      "decides": "Latin share from which a document both models put in the pack's language is mixed_en (code-mixed with English)",
+      "source": "best F1 against the readers' en in language or mixed_with, task0_mixed_line.csv"
+    },
+    {
+      "key": "rule.train_validation_p",
+      "value": 0.01,
+      "decides": "a class whose Part_1 and Heldout shares differ at this p is reported as a train/validation difference",
+      "source": "convention"
+    },
+    {
+      "key": "seed",
+      "value": 1234,
+      "decides": "random seed of the sheets' pick",
+      "source": "v1"
+    }
+  ],
+  "models": {
+    "lid_model": "../romanised/indiclid/models/indiclid-ftn/model_baseline_roman.bin",
+    "lid2_model": "../romanised/glotlid/model_v4.bin",
+    "lid2_model_note": "Lab 5 task 0 asks for two independent language-ID tools. The second is GlotLID v4 (cis-lmu/glotlid on Hugging Face, file model_v4.bin = model.bin at revision e9592e0a, 782,808,607 bytes, sha256 3b26297652e105cb63acde0fbf5aa228161528b519331e58a7c94ea9fe58474c, Apache 2.0 plus notices). It is voted on the same paragraphs as IndicLID, the same way, and reported in the lid2_* columns. It does not change the verdict yet: the rule for combining the two models is decided after comparing them."
+  },
+  "marker_word_files": {
+    "bn": {
+      "file": "bn_marker_words.txt",
+      "sha256": "def81cfd7c232933d9ddf90e7aa3dca2baa18c28fd7ced8649dc5b0ec73c3116"
+    },
+    "kn": {
+      "file": "kn_marker_words.txt",
+      "sha256": "a54b325f3aa49ae7f71e2208765e643b0e600d6e6f267e5baae4d49991758f1d"
+    },
+    "ml": {
+      "file": "ml_marker_words.txt",
+      "sha256": "3c3fd6d7730e7fdb65311ab79c4351f27d49027125f077f6a564bf72a550ab77"
+    },
+    "sa": {
+      "file": "sa_marker_words.txt",
+      "sha256": "f2cceec80ae48259e5983617a06dd2e4471ed310fa43e15fe37d30edc0c46f37"
+    },
+    "ta": {
+      "file": "ta_marker_words.txt",
+      "sha256": "9235ff49a8555bc161c4f424b8da202366ecc7a5c20491c465589d57b7ab5492"
+    }
+  }
+}

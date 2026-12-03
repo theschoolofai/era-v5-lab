@@ -86,11 +86,14 @@ def standin(tmp_path, monkeypatch, deterministic):
     return tmp_path
 
 
-def _run(d: Path, out: str, method: str, *extra: str, steps: int = 7, lr: str = "1e-2", device: str = "cpu") -> dict:
-    args = ["--adapter-config", str(d / "adapter.yaml"), "--train", str(d / "train.jsonl"), "--eval", str(d / "eval.jsonl"),
+def _argv(d: Path, out: str, method: str, *extra: str, steps: int = 7, lr: str = "1e-2", device: str = "cpu") -> list:
+    return ["--adapter-config", str(d / "adapter.yaml"), "--train", str(d / "train.jsonl"), "--eval", str(d / "eval.jsonl"),
             "--method", method, "--steps", str(steps), "--batch", "3", "--warmup", "2", "--lr", lr, "--micro-tokens", "64",
             "--device", device, "--dt-calib-rows", "6", "--log-every", "100", "--out", str(d / out), *extra]
-    return sft_g5.run(sft_g5.parse_args(args))
+
+
+def _run(d: Path, out: str, method: str, *extra: str, **kwargs) -> dict:
+    return sft_g5.run(sft_g5.parse_args(_argv(d, out, method, *extra, **kwargs)))
 
 
 def _same_saved_model(d: Path, a: str, b: str) -> bool:
@@ -169,9 +172,10 @@ def test_crash_and_resume_equals_uninterrupted_on_cuda(standin, monkeypatch, met
 
 
 def _with_dropout(monkeypatch, p: float = 0.1):
-    """Team 5's model has no dropout, so nothing in training drew from the torch or CUDA generator and those two
-    restores went untested (TSAI, #1108). This adds dropout after every block, in training mode only, so every update
-    draws from the generator of the model's device: a resume that skips that restore takes different masks."""
+    """The tiny t2 model of these tests has no dropout, so nothing in its training drew from the torch or CUDA generator
+    and those two restores went untested here (TSAI, #1108). Team 5's kas_v2 head (the dry-run-2 arm) does draw, with
+    0.05 correction-row dropout. This adds dropout after every block, in training mode only, so every update draws from
+    the generator of the model's device: a resume that skips that restore takes different masks."""
     real = ta.build
 
     def build(config, device="cpu"):

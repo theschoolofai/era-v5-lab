@@ -1,0 +1,200 @@
+{
+  "steps": 3663,
+  "eval_steps": [
+    1221,
+    2442,
+    3663
+  ],
+  "kill": 0.004,
+  "head": "fold",
+  "inputs": {
+    "config": {
+      "file": "<repo>/teams/05-architecture/configs/arms/ke2_arch/base.yaml",
+      "sha256": "4991fccb73058b9dee8e18bd7b2c9851ebfd0df8300c5ff7657945557ea23067"
+    },
+    "config_parent": {
+      "file": "<repo>/teams/05-architecture/configs/arms/ke2_units/u49m_screen.yaml",
+      "sha256": "36c91728afb136206558759c669856deec3898aefbbe6f7ec24dd484f31449f3"
+    },
+    "tokenizer": {
+      "file": "teams/03-tokenizer/release/tokenizer.json",
+      "sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+    },
+    "byte_table": {
+      "file": "<repo>/teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz",
+      "sha256": "e19a6cae8a6e9e5f74c47748f459df4b156bb61b8cec2af485b439c7132a39b0"
+    },
+    "train_data": {
+      "file": "/tmp/train_public.jsonl",
+      "sha256": "557d6a1f988c038fa7bd572dec1048402b8b7c369e1f8dec1321cd5287813c81"
+    },
+    "heldout_data": {
+      "file": "<repo>/teams/05-architecture/heldout_v1/data/heldout_v1.jsonl",
+      "sha256": "21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb"
+    },
+    "runtime": {
+      "file": "<repo>/teams/05-architecture/configs/ke2_arch_runtime_eval_1221.yaml",
+      "sha256": "d4c5ee4ca55bbd0b20c08820ed0eb67fecee3e91ca23d39184d8efa8fafd719c"
+    },
+    "src": {
+      "__init__.py": "14ba1da6fc87f2013703015e4a61b546f798b5381a75facc7d78e8836b55243b",
+      "arms.py": "d89fcde51927e090e5db8e1f22f002cd144c4bf7bcb435acbed7a4a2fca05f54",
+      "install.py": "173783162663db6572309b333701a93a015f1081390dd86cfd772f901047308f",
+      "layer_attn.py": "8c8ee5465a7f9e258faf2963819cfb2ad606963fbcb53ad0f46dcda53bcb1949",
+      "ngram.py": "d93fd59e796bc89ef05db894a70dbcd5584c12dbc5fedac79bcd5393be4a51d7",
+      "run_arch.py": "8440bf7ee060815263446137dd593bd90b9ce4bd586c99f4fd6bc2f6277b98a2",
+      "screen_arch.py": "827cd9b732969c565ea70c9f564eaf9c73303174cdb1e3e47bb7ead4969c3716",
+      "shared_mtp.py": "7a44ff48ac0eb3bee4380e9c3165d5ec0dfaff8120c20d0a1e4ee2312b8cf286"
+    }
+  },
+  "runs": {
+    "ngram4:1234": {
+      "status": "complete",
+      "gpu": "0",
+      "command": "<local>/ke2-venv/bin/python <repo>/teams/04-ke2/src/arch49m/run_arch.py --arm ngram4 --head fold -- --config <repo>/teams/05-architecture/configs/arms/ke2_arch/base.yaml --runtime <repo>/teams/05-architecture/configs/ke2_arch_runtime_eval_1221.yaml --tokenizer-release frozen-p1536 --tokenizer teams/03-tokenizer/release/tokenizer.json --byte-table <repo>/teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --train-data /tmp/train_public.jsonl --heldout-data <repo>/teams/05-architecture/heldout_v1/data/heldout_v1.jsonl --heldout-sources <repo>/teams/05-architecture/heldout_v1/data/heldout_v1_sources.jsonl --device cuda --seed 1234 --smoke --smoke-steps 3663 --no-checkpoint --out <local>/ke2-out/arch49m/ngram4-1234",
+      "summary": {
+        "steps_done": 3663,
+        "bpb": {
+          "10M": 1.4745124444657145,
+          "20M": 1.3786859464853927,
+          "30M": 1.2297508865404334
+        },
+        "groups": {
+          "10M": {
+            "val/three_group_bpb": 2.225624784617727,
+            "val/groups/english_bpb": 1.9971813018894464,
+            "val/groups/code_bpb": 3.6096669082296793,
+            "val/groups/indic_mean_bpb": 1.0700261437340552
+          },
+          "20M": {
+            "val/three_group_bpb": 2.1076196359915667,
+            "val/groups/english_bpb": 1.8789526753498016,
+            "val/groups/code_bpb": 3.44965240146745,
+            "val/groups/indic_mean_bpb": 0.9942538311574481
+          },
+          "30M": {
+            "val/three_group_bpb": 1.923537638630885,
+            "val/groups/english_bpb": 1.7526292963722143,
+            "val/groups/code_bpb": 3.144551591088901,
+            "val/groups/indic_mean_bpb": 0.8734320284315394
+          }
+        },
+        "eval_steps": [
+          1221,
+          2442,
+          3663
+        ],
+        "s_per_step_median": 1.464891126999646,
+        "tokens_per_second_median": 5592.224465703914,
+        "bytes_per_second": 24086.676063999064,
+        "gpu_peak_gb": 3.7061967849731445,
+        "optimizer_share": 0.046147022202511864,
+        "final_model_sha256": "f4fadc727c88f307e71949c25ff27c97e870f3f661b3fb5878adf375ce7e01b6",
+        "trainer_status": "SMOKE"
+      },
+      "arch_arm": {
+        "arm": {
+          "name": "ngram4",
+          "tok_dropout": 0.05,
+          "ngram_n": 4,
+          "layer_attn": false,
+          "shared_mtp": false
+        },
+        "head": "fold",
+        "src_sha256": {
+          "04-ke2/src/arch49m/__init__.py": "14ba1da6fc87f2013703015e4a61b546f798b5381a75facc7d78e8836b55243b",
+          "04-ke2/src/arch49m/arms.py": "d89fcde51927e090e5db8e1f22f002cd144c4bf7bcb435acbed7a4a2fca05f54",
+          "04-ke2/src/arch49m/install.py": "173783162663db6572309b333701a93a015f1081390dd86cfd772f901047308f",
+          "04-ke2/src/arch49m/layer_attn.py": "8c8ee5465a7f9e258faf2963819cfb2ad606963fbcb53ad0f46dcda53bcb1949",
+          "04-ke2/src/arch49m/ngram.py": "d93fd59e796bc89ef05db894a70dbcd5584c12dbc5fedac79bcd5393be4a51d7",
+          "04-ke2/src/arch49m/run_arch.py": "28f6de42b8232bdac06c4b2f12b990451b20556481600d0c3e6a4bc8aecb8023",
+          "04-ke2/src/arch49m/screen_arch.py": "827cd9b732969c565ea70c9f564eaf9c73303174cdb1e3e47bb7ead4969c3716",
+          "04-ke2/src/arch49m/shared_mtp.py": "7a44ff48ac0eb3bee4380e9c3165d5ec0dfaff8120c20d0a1e4ee2312b8cf286",
+          "04-ke2/handoff/kas_v2_fold/kas_fold.py": "a4144a5b0353d6155dd0522935a6613edf7a092e06689ee6adbbefe36d852cf4"
+        },
+        "param_count": 64494497,
+        "optimizer_groups": {
+          "muon": 198,
+          "adamw": 15
+        },
+        "head_class": "FoldedKASHead"
+      },
+      "exit_code": 0,
+      "wall_s": 5615
+    },
+    "ngram4:1235": {
+      "status": "complete",
+      "gpu": "0",
+      "command": "<local>/ke2-venv/bin/python <repo>/teams/04-ke2/src/arch49m/run_arch.py --arm ngram4 --head fold -- --config <repo>/teams/05-architecture/configs/arms/ke2_arch/base.yaml --runtime <repo>/teams/05-architecture/configs/ke2_arch_runtime_eval_1221.yaml --tokenizer-release frozen-p1536 --tokenizer teams/03-tokenizer/release/tokenizer.json --byte-table <repo>/teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --train-data /tmp/train_public.jsonl --heldout-data <repo>/teams/05-architecture/heldout_v1/data/heldout_v1.jsonl --heldout-sources <repo>/teams/05-architecture/heldout_v1/data/heldout_v1_sources.jsonl --device cuda --seed 1235 --smoke --smoke-steps 3663 --no-checkpoint --out <local>/ke2-out/arch49m/ngram4-1235",
+      "summary": {
+        "steps_done": 3663,
+        "bpb": {
+          "10M": 1.4837966343795683,
+          "20M": 1.3933841743953344,
+          "30M": 1.2618625564321477
+        },
+        "groups": {
+          "10M": {
+            "val/three_group_bpb": 2.2755851406999237,
+            "val/groups/english_bpb": 2.0071772426403425,
+            "val/groups/code_bpb": 3.7539181245981887,
+            "val/groups/indic_mean_bpb": 1.0656600548612394
+          },
+          "20M": {
+            "val/three_group_bpb": 2.1614109573141733,
+            "val/groups/english_bpb": 1.8955450768239277,
+            "val/groups/code_bpb": 3.595508602826866,
+            "val/groups/indic_mean_bpb": 0.9931791922917262
+          },
+          "30M": {
+            "val/three_group_bpb": 1.978083890218385,
+            "val/groups/english_bpb": 1.7702032193573682,
+            "val/groups/code_bpb": 3.269744093308153,
+            "val/groups/indic_mean_bpb": 0.8943043579896339
+          }
+        },
+        "eval_steps": [
+          1221,
+          2442,
+          3663
+        ],
+        "s_per_step_median": 1.4618166540003585,
+        "tokens_per_second_median": 5603.985956502854,
+        "bytes_per_second": 24099.54608629569,
+        "gpu_peak_gb": 3.7056174278259277,
+        "optimizer_share": 0.04492816185619923,
+        "final_model_sha256": "52d2e57505254b125c7328beca8bf29fcb8e4893b83c33c408a1081678911f83",
+        "trainer_status": "SMOKE"
+      },
+      "arch_arm": {
+        "arm": {
+          "name": "ngram4",
+          "tok_dropout": 0.05,
+          "ngram_n": 4,
+          "layer_attn": false,
+          "shared_mtp": false
+        },
+        "head": "fold",
+        "src_sha256": {
+          "04-ke2/src/arch49m/__init__.py": "14ba1da6fc87f2013703015e4a61b546f798b5381a75facc7d78e8836b55243b",
+          "04-ke2/src/arch49m/arms.py": "d89fcde51927e090e5db8e1f22f002cd144c4bf7bcb435acbed7a4a2fca05f54",
+          "04-ke2/src/arch49m/install.py": "173783162663db6572309b333701a93a015f1081390dd86cfd772f901047308f",
+          "04-ke2/src/arch49m/layer_attn.py": "8c8ee5465a7f9e258faf2963819cfb2ad606963fbcb53ad0f46dcda53bcb1949",
+          "04-ke2/src/arch49m/ngram.py": "d93fd59e796bc89ef05db894a70dbcd5584c12dbc5fedac79bcd5393be4a51d7",
+          "04-ke2/src/arch49m/run_arch.py": "28f6de42b8232bdac06c4b2f12b990451b20556481600d0c3e6a4bc8aecb8023",
+          "04-ke2/src/arch49m/screen_arch.py": "827cd9b732969c565ea70c9f564eaf9c73303174cdb1e3e47bb7ead4969c3716",
+          "04-ke2/src/arch49m/shared_mtp.py": "7a44ff48ac0eb3bee4380e9c3165d5ec0dfaff8120c20d0a1e4ee2312b8cf286",
+          "04-ke2/handoff/kas_v2_fold/kas_fold.py": "a4144a5b0353d6155dd0522935a6613edf7a092e06689ee6adbbefe36d852cf4"
+        },
+        "param_count": 64494497,
+        "optimizer_groups": {
+          "muon": 198,
+          "adamw": 15
+        },
+        "head_class": "FoldedKASHead"
+      },
+      "exit_code": 0,
+      "wall_s": 5585
+    }
+  }
+}

@@ -1,0 +1,212 @@
+{
+  "file": "train_public.jsonl",
+  "sha256": "de461e3f1166f1750da4803fd3e782ec61ca0b29aa252bfe33adf2d78a0d0674",
+  "bytes_on_disk": 252810963,
+  "docs": 36591,
+  "text_bytes": 250233178,
+  "dropped_heldout_v1_matches": 0,
+  "packs": {
+    "en-fineweb-edu": {
+      "docs": 15899,
+      "bytes": 75002539
+    },
+    "ind-as-fw2": {
+      "docs": 1112,
+      "bytes": 12500513
+    },
+    "ind-bn-fw2": {
+      "docs": 1544,
+      "bytes": 12523038
+    },
+    "ind-gu-fw2": {
+      "docs": 1309,
+      "bytes": 12503252
+    },
+    "ind-hi-fw2": {
+      "docs": 5485,
+      "bytes": 37506769
+    },
+    "ind-kn-fw2": {
+      "docs": 1528,
+      "bytes": 12516529
+    },
+    "ind-ml-fw2": {
+      "docs": 1185,
+      "bytes": 12510363
+    },
+    "ind-mr-fw2": {
+      "docs": 1567,
+      "bytes": 12515160
+    },
+    "ind-or-fw2": {
+      "docs": 2601,
+      "bytes": 12501565
+    },
+    "ind-pa-fw2": {
+      "docs": 1349,
+      "bytes": 12586058
+    },
+    "ind-sa-fw2": {
+      "docs": 698,
+      "bytes": 12500258
+    },
+    "ind-ta-fw2": {
+      "docs": 1269,
+      "bytes": 12553894
+    },
+    "ind-te-fw2": {
+      "docs": 1045,
+      "bytes": 12513240
+    }
+  },
+  "builder": "teams/03-tokenizer/harness/build_public_sample.py",
+  "total_mb_requested": 250,
+  "source": {
+    "kind": "public stand-in for sample v0",
+    "packs": {
+      "en-fineweb-edu": {
+        "repo": "HuggingFaceFW/fineweb-edu",
+        "files_read": [
+          "sample/10BT/000_00000.parquet"
+        ],
+        "train_docs": 15899,
+        "train_bytes": 75002539,
+        "heldout_docs": 208,
+        "heldout_bytes": 1205705,
+        "wanted_train_bytes": 75000000
+      },
+      "ind-hi-fw2": {
+        "repo": "HuggingFaceFW/fineweb-2",
+        "files_read": [
+          "data/hin_Deva/train/000_00000.parquet"
+        ],
+        "train_docs": 5485,
+        "train_bytes": 37506769,
+        "heldout_docs": 142,
+        "heldout_bytes": 1207930,
+        "wanted_train_bytes": 37500000
+      },
+      "ind-mr-fw2": {
+        "repo": "HuggingFaceFW/fineweb-2",
+        "files_read": [
+          "data/mar_Deva/train/000_00000.parquet"
+        ],
+        "train_docs": 1567,
+        "train_bytes": 12515160,
+        "heldout_docs": 138,
+        "heldout_bytes": 1204179,
+        "wanted_train_bytes": 12500000
+      },
+      "ind-bn-fw2": {
+        "repo": "HuggingFaceFW/fineweb-2",
+        "files_read": [
+          "data/ben_Beng/train/000_00000.parquet"
+        ],
+        "train_docs": 1544,
+        "train_bytes": 12523038,
+        "heldout_docs": 179,
+        "heldout_bytes": 1207327,
+        "wanted_train_bytes": 12500000
+      },
+      "ind-as-fw2": {
+        "repo": "HuggingFaceFW/fineweb-2",
+        "files_read": [
+          "data/asm_Beng/train/000_00000.parquet"
+        ],
+        "train_docs": 1112,
+        "train_bytes": 12500513,
+        "heldout_docs": 136,
+        "heldout_bytes": 1214130,
+        "wanted_train_bytes": 12500000
+      },
+      "ind-ta-fw2": {
+        "repo": "HuggingFaceFW/fineweb-2",
+        "files_read": [
+          "data/tam_Taml/train/000_00000.parquet"
+        ],
+        "train_docs": 1269,
+        "train_bytes": 12553894,
+        "heldout_docs": 117,
+        "heldout_bytes": 1217714,
+        "wanted_train_bytes": 12500000
+      },
+      "ind-te-fw2": {
+        "repo": "HuggingFaceFW/fineweb-2",
+        "files_read": [
+          "data/tel_Telu/train/000_00000.parquet"
+        ],
+        "train_docs": 1045,
+        "train_bytes": 12513240,
+        "heldout_docs": 116,
+        "heldout_bytes": 1215111,
+        "wanted_train_bytes": 12500000
+      },
+      "ind-kn-fw2": {
+        "repo": "HuggingFaceFW/fineweb-2",
+        "files_read": [
+          "data/kan_Knda/train/000_00000.parquet"
+        ],
+        "train_docs": 1528,
+        "train_bytes": 12516529,
+        "heldout_docs": 152,
+        "heldout_bytes": 1203388,
+        "wanted_train_bytes": 12500000
+      },
+      "ind-ml-fw2": {
+        "repo": "HuggingFaceFW/fineweb-2",
+        "files_read": [
+          "data/mal_Mlym/train/000_00000.parquet"
+        ],
+        "train_docs": 1185,
+        "train_bytes": 12510363,
+        "heldout_docs": 97,
+        "heldout_bytes": 1250308,
+        "wanted_train_bytes": 12500000
+      },
+      "ind-gu-fw2": {
+        "repo": "HuggingFaceFW/fineweb-2",
+        "files_read": [
+          "data/guj_Gujr/train/000_00000.parquet"
+        ],
+        "train_docs": 1309,
+        "train_bytes": 12503252,
+        "heldout_docs": 163,
+        "heldout_bytes": 1202254,
+        "wanted_train_bytes": 12500000
+      },
+      "ind-pa-fw2": {
+        "repo": "HuggingFaceFW/fineweb-2",
+        "files_read": [
+          "data/pan_Guru/train/000_00000.parquet"
+        ],
+        "train_docs": 1349,
+        "train_bytes": 12586058,
+        "heldout_docs": 176,
+        "heldout_bytes": 1204049,
+        "wanted_train_bytes": 12500000
+      },
+      "ind-or-fw2": {
+        "repo": "HuggingFaceFW/fineweb-2",
+        "files_read": [
+          "data/ory_Orya/train/000_00000.parquet"
+        ],
+        "train_docs": 2601,
+        "train_bytes": 12501565,
+        "heldout_docs": 262,
+        "heldout_bytes": 1201959,
+        "wanted_train_bytes": 12500000
+      },
+      "ind-sa-fw2": {
+        "repo": "HuggingFaceFW/fineweb-2",
+        "files_read": [
+          "data/san_Deva/train/000_00000.parquet"
+        ],
+        "train_docs": 698,
+        "train_bytes": 12500258,
+        "heldout_docs": 39,
+        "heldout_bytes": 1203746,
+        "wanted_train_bytes": 12500000
+      }
+    }
+  }
+}

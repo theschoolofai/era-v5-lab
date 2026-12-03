@@ -36,8 +36,8 @@ def initialize_unigram_(parameter, counts, *, add_eos_per_document):
 def correction_row_dropout(tok_u, *, probability, training, generator=None):
     """Apply inverted row dropout only to the supplied V x rank correction.
 
-    The chosen arm must explicitly pass probability=0.05. One independent mask
-    of shape [V, 1] is sampled per invocation; the caller owns invocation timing.
+    The rate comes from the head (KASHead.tok_dropout, 0.05 unless model.kas_tok_dropout says otherwise).
+    One independent mask of shape [V, 1] is sampled per invocation; the caller owns invocation timing.
     No per-step caching or microbatch-sharing semantics are asserted here. The
     input parameter is never modified, and eval consumes no RNG. Apply this to
     tok_u only, never to the codec, unigram, output projection or final logits.

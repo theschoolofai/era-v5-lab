@@ -156,9 +156,18 @@ help with a save that is still running when the step does not end. Keep `KillWai
 **Rerun after #950, 30 Nov (Docker Slurm, `mainrun.sbatch` from main, `run_sim.py --only mainrun_time_cap_signal
 mainrun_time_cap_nosignal`, 2 of 2 passed in 1,035 s).** #950 changed both arms, because a `--signal` on the
 `sbatch` command line replaces the script's own line: the signal arm now runs `mainrun.sbatch` unchanged, so the
-script's line is what is tested (cap `00:11:00`, since a 300 s lead on a 7-minute cap would warn before the first
-commit); the no-signal arm runs a copy with the line removed (cap `00:07:00`). Each arm first counts the script's
-`--signal` lines (1 and 0) and stops if that count is wrong.
+script's line is what is tested; the no-signal arm runs a copy with the line removed. Each arm first counts the
+script's `--signal` lines (1 and 0) and stops if that count is wrong.
+
+**Why the two arms have different caps (11 and 7 min).** Each arm needs one interval commit before the cap, so a
+loss can be counted, and no interval upload still running when the cap comes (a slow upload overlapping the final
+save would make the arm test backpressure, not the cap). The script's lead is fixed at 300 s, and Slurm may send it
+up to 60 s early. On a 7-minute (420 s) cap the warning would come at 60-120 s, before the first commit (about
+200 s), so there would be nothing to compare against: the signal arm gets 11 min (660 s, warning at 300-360 s,
+after the commit at about 200 s, before the next at about 400 s; `INTERVAL_S=200`). The no-signal arm gets no
+warning, so it keeps the 7-minute cap of the 28 Nov run (commit at about 250 s, the next would be at 500 s, after
+the cap; `INTERVAL_S=250`), and its lost steps stay comparable with that run (2,888 now, 2,891 then). The cap
+length does not change what each arm shows: 0 lost with the line, a TIMEOUT and lost steps without it.
 
 | Arm | Signal save committed | Lost steps | Job after the cap | Result |
 |---|---|---|---|---|
@@ -168,3 +177,22 @@ commit); the no-signal arm runs a copy with the line removed (cap `00:07:00`). E
 Evidence: `support/simulation/results/evidence/mainrun_time_cap_signal.log`, `mainrun_time_cap_nosignal.log`,
 replaced with this run (the 28 Nov logs are in git history). Max's own rerun on #950 gave the same outcome
 (0 lost with the line; TIMEOUT and 3,350 lost without it).
+
+**Check: the save must fit inside the lead (TSAI, review of #1091).** 300 s was chosen on a 2 GiB checkpoint. The
+full model's checkpoint is far larger, and if its save, upload and commit take longer than the lead, SIGKILL
+comes first and the work since the last commit is lost, as in the no-signal arm above.
+`support/cost/signal_lead.py` adds the time before the save (the rest of the step, plus an evaluation if one is due),
+the stall + commit time of the **largest** committed checkpoint (from a run's `checkpoint.committed` events, or a
+number measured elsewhere) and any extra upload delay. It fails above 70% of the lead it reads from
+`mainrun.sbatch`. Tests: `support/tests/test_cost.py::test_signal_lead_check`.
+
+```
+python support/cost/signal_lead.py --events <run events dir> --before-save-s 51.5 --sbatch slurm/mainrun.sbatch
+```
+
+Dry run 2's numbers today: `--save-s 1.43 --before-save-s 51.5` (step 6.1 s + evaluation 45.4 s) gives
+**PASS, 52.9 s of 300 s (18%)**. This is not evidence for the main run (2 GiB, no commit time): the rerun on the
+first full-size save is a main-run checklist line (`runbook.md` section 14). `--before-save-s` is required. The 1.43 s does not include the commit (not measured, section 1). Run it again
+on the first full-size save of the main run, and before each change of model size. A save still uploading when the
+warning comes adds one more commit time, so the interval rule (interval at least 1.2 x the save pipeline,
+`checkpoint_interval.md`) is still needed.

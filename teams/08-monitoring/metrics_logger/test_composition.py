@@ -122,3 +122,24 @@ def test_dryrun2_composition_skips_a_torn_last_line():
     lines = ['{"step": 1, "train/input_positions": 10, "train/utf8_bytes": 20}', '{"step": 2, "train/inp']
     rows = list(add_composition(lines))
     assert len(rows) == 1 and rows[0]["data_tokens_seen"] == 10
+
+
+@parametrize("pack, domain, script, lane", [
+    ("cadj-commits", "code-adjacent", "Latn", "code"),       # a pack id with no known prefix: the pack table decides
+    ("cadj-stackexchange", "code-adjacent", "Latn", "code"),
+    ("ind-hi-fw2", "indic", "Deva", "indic"),
+    ("ind-hi-fw2", "indic", "Latn", "indic_romanised"),      # Latin-script Indic is romanised, not native
+    ("ind-hi-sangraha-s", "indic", "Deva", "indic_translated"),
+    ("en-dclm", "english", "Latn", "english"),
+    ("xx-new", "", "", "other"),
+])
+def test_lane_from_team1_pack_table(pack, domain, script, lane):
+    assert lane_of(pack, domain=domain, script=script) == lane
+
+
+def test_explicit_lane_and_pack_table_fields_in_a_batch():
+    comp = batch_composition([{"pack": "cadj-commits", "domain": "code-adjacent", "script": "Latn", "tokens": 50},
+                              {"pack": "ind-ta-sangraha-v", "domain": "indic", "script": "Taml", "tokens": 30},
+                              {"pack": "anything", "lane": "math", "tokens": 20}])
+    assert comp["lane_share_tokens"] == pytest.approx({"code": 0.5, "indic": 0.3, "math": 0.2})
+    assert math.isclose(comp["indic_share"], 0.3)

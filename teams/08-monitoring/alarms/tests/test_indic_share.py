@@ -24,6 +24,7 @@ def run(shares, **kwargs):
 
 
 def test_defaults_are_8_percent_plus_minus_1_point_over_50_batches():
+    """Measured for Team 06's MixtureLoader: 0 false pages in 200,000 clean batches (indic_share_false_alarm.log)."""
     mon = AlarmMonitor()
     assert (mon.indic_target, mon.indic_tolerance, mon.indic_window) == (0.08, 0.01, 50)
 
@@ -36,7 +37,7 @@ def test_in_band_never_fires():
 
 def test_fires_once_when_the_mean_leaves_the_band_and_rearms():
     shares = [0.08] * 60 + [0.0] * 60 + [0.08] * 60 + [0.12] * 60
-    fired = run(shares)
+    fired = run(shares, indic_window=50, indic_tolerance=0.01)  # the mechanics, with 50 batches and 1 point
     # step 67: 7 zero batches in the window -> 43 x 8% / 50 = 6.88% < 7% (6 zeros: 7.04%, still in the band);
     # back in the band once 44 of the last 50 are 8% again (re-arm); step 193: 13 batches at 12% ->
     # (37 x 8% + 13 x 12%) / 50 = 9.04% > 9% (12 of them: 8.96%).

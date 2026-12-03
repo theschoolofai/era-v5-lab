@@ -15,6 +15,7 @@ The count is closed form and follows harness/week2/model.py and kas_v2.py layer 
               KAS head (kas_v2)                         2048 w + 33 + V + 64 V + 64 w
               dense untied head                         V w
               MTP head (mtp: true)                      V w
+              shared MTP block (mtp_mode: shared_block) 3w + 2w^2 + 2 w n_kv (w / n_head) + 3 w h, no V w
 
 Active parameters per token count the same terms with only (top_k + S) experts per block. The input
 projection, the head and the router are dense, so they are active. The KAS head computes every logit,
@@ -45,7 +46,7 @@ T_SIZES = {
 
 
 def spec(d_model, n_layer, n_head, n_kv_head, ffn_hidden, num_experts=16, num_shared=1, top_k=2,
-         vocab=V, head="kas_v2", embedding=None, mtp=False):
+         vocab=V, head="kas_v2", embedding=None, mtp=False, mtp_mode="linear", ngram=None, cross_layer=None):
     """One model shape. head: kas_v2 | dense | tied. embedding defaults to the head's pair
     (kas_v2 -> kas_v2 input, dense -> ke2, tied -> table)."""
     if d_model % n_head:
@@ -57,7 +58,7 @@ def spec(d_model, n_layer, n_head, n_kv_head, ffn_hidden, num_experts=16, num_sh
     embedding = embedding or {"kas_v2": "kas_v2", "dense": "ke2", "tied": "table"}[head]
     return dict(d_model=d_model, n_layer=n_layer, n_head=n_head, n_kv_head=n_kv_head, ffn_hidden=ffn_hidden,
                 num_experts=num_experts, num_shared=num_shared, top_k=top_k, vocab=vocab, head=head,
-                embedding=embedding, mtp=mtp)
+                embedding=embedding, mtp=mtp, mtp_mode=mtp_mode, ngram=ngram, cross_layer=cross_layer)
 
 
 def count(s):
@@ -75,7 +76,17 @@ def count(s):
         "input": {"kas_v2": KAS_CODE * w, "ke2": 256 * KE_P * w, "table": 0 if s["head"] == "tied" else Vv * w}[s["embedding"]],
         "head": {"kas_v2": KAS_CODE * w + KAS_BETA + Vv + KAS_RANK * Vv + KAS_RANK * w,
                  "dense": Vv * w, "tied": Vv * w}[s["head"]],
-        "mtp": Vv * w if s["mtp"] else 0,
+        # Team 4 design task 4: shared_block adds one attention block plus a dense SwiGLU of the expert width and three
+        # norms, and no V x w head.
+        "mtp": (
+            0 if not s["mtp"]
+            else Vv * w if s.get("mtp_mode", "linear") == "linear"
+            else 2 * w * w + 2 * w * s["n_kv_head"] * hd + 3 * w * h + 3 * w
+        ),
+        # Design task 4 arms (Team 4): a hashed n-gram table [buckets, dim] and its projection to the width.
+        "ngram": (s["ngram"]["buckets"] * s["ngram"]["dim"] + s["ngram"]["dim"] * w) if s.get("ngram") else 0,
+        # Team 4 design task 4: one 1D mixing vector per block input and one for the final norm: 1 + 2 + ... + (L + 1).
+        "depth_mix": (L + 1) * (L + 2) // 2 if s.get("cross_layer") else 0,
     }
     total = sum(g.values())
     active = total - g["experts_routed"] + L * k * expert
@@ -123,7 +134,9 @@ def check():
         kas = m.get("head_mode") == "kas_v2"
         s = spec(m["n_embd"], m["n_layer"], m["n_head"], m["n_kv_head"], m["moe"]["ffn_hidden"],
                  m["moe"]["num_experts"], m["moe"]["num_shared"], m["moe"]["top_k"], m["vocab_size"],
-                 head="kas_v2" if kas else "dense", mtp=bool(m["mtp"]))
+                 head="kas_v2" if kas else "dense", mtp=bool(m["mtp"]), mtp_mode=m.get("mtp_mode", "linear"),
+                 ngram=m.get("ngram_memory"),
+                 cross_layer=m.get("cross_layer"))
         if kas:     # KAS initialisation reads tensor values, so build it on CPU
             real = LanguageModel(m, rows, lengths).parameter_count()
         else:

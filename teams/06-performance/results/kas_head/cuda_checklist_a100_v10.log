@@ -1,0 +1,377 @@
+# TSAI kernel checklist (#1167), items 2-5 and F1/F4/F7, on one CUDA GPU, run from the committed head 1dbf4933 (clean tree).
+# Modal, Team 4's environment (torch 2.14.1, triton 3.8.0):
+#   modal run modal_kas_head.py --stage test,checklist,referee --pinned --widths 4096 --tokens 8191,8193 \
+#     --arms kas_v10,kas_v10_mtp3_shared,kas_stream --tests "correctness/test_kas_v10.py correctness/test_kas_v10_checklist.py
+#     correctness/test_kas_stream.py correctness/test_bench_kas_mtp.py correctness/test_bench_kas_fold_resync.py correctness/test_kas_fold.py"
+# Sections: (1) pytest, every #1167 test, 118 passed, 0 skipped; (2) jobs/kas_head_checklist.py: two-process determinism at
+# V 131,072 (d 4096, N 8191 / 8192 / 8193; d 768, N 8192), the sha256 of the loss and of every gradient for both processes,
+# and bad targets (every hash is also in cuda_checklist_a100_v10.json); (3) Team 4's referee at N 8191 and 8193, d 4096.
+gpu=NVIDIA A100-SXM4-40GB torch=2.14.1+cu130 triton=3.8.0 python=3.12.16 tree=1dbf4933 (clean)
+
+## sha256 of the files under test, as printed by the run
+sha256 40ef9c709ed6f63450c9155947fcdf19ae15f53c1ef58e9261608e9b33325db9  kernels/kas_head/v10.py
+sha256 bf0a325aae7a9f028571ecad1fc98329d9adc1fc0317ad1a479031c7c65e2860  kernels/kas_head/_common.py
+sha256 b7958b7a644fb8664a96bbdfe6847c086f36477265e392ea23b3a4a327f0c899  kernels/kas_head/stream.py
+sha256 0f75a36ad20326b1f6a301af7a65094d24cd4c851587fae265aa1cb90ff47b9a  jobs/bench_kas_head.py
+sha256 3234d970c9716037cd2472a32158a715d97be0923c72513754acf7319ac6d6eb  jobs/kas_head_checklist.py
+sha256 560ece25976bbb61ae0b7752fef6b5a390633c986f9d9ef507618abdd4a90c75  correctness/test_kas_v10.py
+sha256 9be2c348445b9f87a4df0059b8e55c978e0ec2a847e29ce1bf74405093acefcb  correctness/test_kas_v10_checklist.py
+sha256 cf3f3c419516c86a99d6f12cfb528f87f81d2ffbe72ec6aea9955d81eaf25035  correctness/test_kas_stream.py
+
+## (1) pytest
+$ python -m pytest correctness/test_kas_v10.py correctness/test_kas_v10_checklist.py correctness/test_kas_stream.py correctness/test_bench_kas_mtp.py correctness/test_bench_kas_fold_resync.py correctness/test_kas_fold.py -v -s -rs -p no:cacheprovider --junitxml=/vol/20261201_225854_test-checklist-referee_A100-40GB_pinned/tests.xml
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python
+rootdir: /root/repo/teams/06-performance
+plugins: anyio-4.16.0
+collecting ... collected 118 items
+
+correctness/test_kas_v10.py::test_matches_reference[fp32-15.0] PASSED
+correctness/test_kas_v10.py::test_matches_reference[fp32-None] PASSED
+correctness/test_kas_v10.py::test_matches_reference[bf16-15.0] PASSED
+correctness/test_kas_v10.py::test_matches_reference[bf16-None] PASSED
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[fp32-opts0] PASSED
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[fp32-opts1] PASSED
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[fp32-opts2] PASSED
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[bf16-opts0] PASSED
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[bf16-opts1] PASSED
+correctness/test_kas_v10.py::test_tile_and_chunk_shapes_match_reference[bf16-opts2] PASSED
+correctness/test_kas_v10.py::test_dropout_mask_passed_in PASSED
+correctness/test_kas_v10.py::test_backward_is_bit_exact_run_to_run[opts0] PASSED
+correctness/test_kas_v10.py::test_backward_is_bit_exact_run_to_run[opts1] PASSED
+correctness/test_kas_v10.py::test_backward_is_bit_exact_run_to_run[opts2] PASSED
+correctness/test_kas_v10.py::test_backward_is_bit_exact_run_to_run[opts3] PASSED
+correctness/test_kas_v10.py::test_multi_head_one_table_build[fp32] PASSED
+correctness/test_kas_v10.py::test_multi_head_one_table_build[bf16] PASSED
+correctness/test_kas_v10.py::test_multi_head_is_bit_exact_run_to_run PASSED
+correctness/test_kas_v10.py::test_metadata_cached_on_the_head_not_by_id PASSED
+correctness/test_kas_v10.py::test_large_softcap_uses_online_max[fp32] PASSED
+correctness/test_kas_v10.py::test_large_softcap_uses_online_max[bf16] PASSED
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[bf16 fixed shift (fast path)-False] 
+Rule 6 [bf16 fixed shift (fast path), single head]: W_out, beta, unigram, tok_u, tok_c + 1 h; missing v10 [], reference_ce []
+PASSED
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[bf16 fixed shift (fast path)-True] 
+Rule 6 [bf16 fixed shift (fast path), main + 3 MTP]: W_out, beta, unigram, tok_u, tok_c + 4 h; missing v10 [], reference_ce []
+PASSED
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[bf16 online max (cap 50)-False] 
+Rule 6 [bf16 online max (cap 50), single head]: W_out, beta, unigram, tok_u, tok_c + 1 h; missing v10 [], reference_ce []
+PASSED
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[bf16 online max (cap 50)-True] 
+Rule 6 [bf16 online max (cap 50), main + 3 MTP]: W_out, beta, unigram, tok_u, tok_c + 4 h; missing v10 [], reference_ce []
+PASSED
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[fp32 exact path-False] 
+Rule 6 [fp32 exact path, single head]: W_out, beta, unigram, tok_u, tok_c + 1 h; missing v10 [], reference_ce []
+PASSED
+correctness/test_kas_v10.py::test_rule6_gradient_coverage[fp32 exact path-True] 
+Rule 6 [fp32 exact path, main + 3 MTP]: W_out, beta, unigram, tok_u, tok_c + 4 h; missing v10 [], reference_ce []
+PASSED
+correctness/test_kas_v10.py::test_unigram_grad_in_the_heads_dtype PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64[15.0-1] PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64[15.0-2] PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64[50.0-1] PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64[50.0-2] PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64[None-1] PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64[None-2] PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64_full_jacobian PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64_train_mode_keep_mask[15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_fp64_train_mode_keep_mask[None] PASSED
+correctness/test_kas_v10_checklist.py::test_gradcheck_detects_a_small_gradient_error PASSED
+correctness/test_kas_v10_checklist.py::test_fp64_matches_fp64_autograd_of_the_gather_head[15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_fp64_matches_fp64_autograd_of_the_gather_head[50.0] PASSED
+correctness/test_kas_v10_checklist.py::test_fp64_matches_fp64_autograd_of_the_gather_head[None] PASSED
+correctness/test_kas_v10_checklist.py::test_all_targets_ignored[fp32-15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_all_targets_ignored[fp32-None] PASSED
+correctness/test_kas_v10_checklist.py::test_all_targets_ignored[bf16-15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_all_targets_ignored[bf16-None] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[fp32-1-15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[fp32-1-None] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[fp32-5-15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[fp32-5-None] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[fp32-37-15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[fp32-37-None] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[bf16-1-15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[bf16-1-None] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[bf16-5-15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[bf16-5-None] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[bf16-37-15.0] PASSED
+correctness/test_kas_v10_checklist.py::test_tokens_below_one_tile[bf16-37-None] PASSED
+correctness/test_kas_v10_checklist.py::test_whole_vocab_tile_dropped[fp32] PASSED
+correctness/test_kas_v10_checklist.py::test_whole_vocab_tile_dropped[bf16] PASSED
+correctness/test_kas_v10_checklist.py::test_whole_token_tile_ignored[fp32] PASSED
+correctness/test_kas_v10_checklist.py::test_whole_token_tile_ignored[bf16] PASSED
+correctness/test_kas_v10_checklist.py::test_bad_target_raises_in_debug_mode[-1] PASSED
+correctness/test_kas_v10_checklist.py::test_bad_target_raises_in_debug_mode[-2] PASSED
+correctness/test_kas_v10_checklist.py::test_bad_target_raises_in_debug_mode[V] PASSED
+correctness/test_kas_v10_checklist.py::test_bad_target_raises_in_debug_mode[500000] PASSED
+correctness/test_kas_v10_checklist.py::test_bad_target_fails_a_device_assert_by_default[-1] PASSED
+correctness/test_kas_v10_checklist.py::test_bad_target_fails_a_device_assert_by_default[1000] PASSED
+correctness/test_kas_v10_checklist.py::test_metadata_rebuilt_after_the_byte_table_changes PASSED
+correctness/test_kas_v10_checklist.py::test_masked_token_columns_cannot_make_nan[fp32] PASSED
+correctness/test_kas_v10_checklist.py::test_masked_token_columns_cannot_make_nan[bf16] PASSED
+correctness/test_kas_v10_checklist.py::test_no_tokens[fp32] PASSED
+correctness/test_kas_v10_checklist.py::test_no_tokens[bf16] PASSED
+correctness/test_kas_v10_checklist.py::test_negative_softcap_is_rejected PASSED
+correctness/test_kas_v10_checklist.py::test_bit_equal_across_two_processes[1] 
+kas_v10, 1 head(s): 7 sha256 (loss + every gradient), equal across 2 processes: True
+  loss     cf8ff1aed1421f3083ddcaa5a0c3851181b91aff801f965c3e2119056cda53f5  =  cf8ff1aed1421f3083ddcaa5a0c3851181b91aff801f965c3e2119056cda53f5
+  h0       4cf7fe16282f85be62fdb1a2eea6d54e4ecc6f3efc30886a87caa7a2a2c52306  =  4cf7fe16282f85be62fdb1a2eea6d54e4ecc6f3efc30886a87caa7a2a2c52306
+  W_out    4e4c9d75711b341c8af0df9ec80673bcf59f3b69d3be7dd6a7b633a574aa586e  =  4e4c9d75711b341c8af0df9ec80673bcf59f3b69d3be7dd6a7b633a574aa586e
+  beta     a97d4d062acd7ebf37829ebca625ac2053fc3f9c29cba75e1ad689b1891cf517  =  a97d4d062acd7ebf37829ebca625ac2053fc3f9c29cba75e1ad689b1891cf517
+  unigram  42905334411c72bcb65d137065d1d77f9332b2a2f853e0118ceb68140a61eccb  =  42905334411c72bcb65d137065d1d77f9332b2a2f853e0118ceb68140a61eccb
+  tok_u    bdd195355a890b5d7bc4fec1e783fe6a4e0c5c4b857f6a748aec9fecd895c0f0  =  bdd195355a890b5d7bc4fec1e783fe6a4e0c5c4b857f6a748aec9fecd895c0f0
+  tok_c    337322ee5c50721f8dd5156eb3ec0a39c35102686dd9d622e12dd2eedd04a2ec  =  337322ee5c50721f8dd5156eb3ec0a39c35102686dd9d622e12dd2eedd04a2ec
+PASSED
+correctness/test_kas_v10_checklist.py::test_bit_equal_across_two_processes[4] 
+kas_v10, 4 head(s): 10 sha256 (loss + every gradient), equal across 2 processes: True
+  loss     037870bb4110c56c5a2b9a9925d50e7ea7d0a91fd794d671ecf707b76ca074da  =  037870bb4110c56c5a2b9a9925d50e7ea7d0a91fd794d671ecf707b76ca074da
+  h0       3a3a1a9cc6e1174474fa12826c05209190e0e1078dcdcc9978d0427c207221e0  =  3a3a1a9cc6e1174474fa12826c05209190e0e1078dcdcc9978d0427c207221e0
+  h1       0df8794b0ad84620ef0f65e4872bd0fda4641097c414acc25a84e936d59f9188  =  0df8794b0ad84620ef0f65e4872bd0fda4641097c414acc25a84e936d59f9188
+  h2       e1b4a3e359be2c63e45903a21e8121053d3ca3ba94a643900d0ec5a733a19d5d  =  e1b4a3e359be2c63e45903a21e8121053d3ca3ba94a643900d0ec5a733a19d5d
+  h3       e54cf7b8bd37bd7bb9836794ff63c53329ee019c388931e5ab1ac69e9cbd297b  =  e54cf7b8bd37bd7bb9836794ff63c53329ee019c388931e5ab1ac69e9cbd297b
+  W_out    76cc5abfa5b90495470113841df0058dda6a9bee2975655ee4abbb850aae4ead  =  76cc5abfa5b90495470113841df0058dda6a9bee2975655ee4abbb850aae4ead
+  beta     76e9ecbe4ec11a7c50d98405b18d6d401b8aef1a2608889ae386e7b0d7217b00  =  76e9ecbe4ec11a7c50d98405b18d6d401b8aef1a2608889ae386e7b0d7217b00
+  unigram  f01081bdfe3e7cec52c54e0509eb6c24ab7d87cfb60068b50c3e4e37124b8c3a  =  f01081bdfe3e7cec52c54e0509eb6c24ab7d87cfb60068b50c3e4e37124b8c3a
+  tok_u    e6f967099f5350e2a29c23824ddd8dc3edcf6a525281cb28f1499c5301641d54  =  e6f967099f5350e2a29c23824ddd8dc3edcf6a525281cb28f1499c5301641d54
+  tok_c    84afbdc720b434d5caca2ddc73e5124eeedd4897863225d1e5598f2aaffd3c18  =  84afbdc720b434d5caca2ddc73e5124eeedd4897863225d1e5598f2aaffd3c18
+PASSED
+correctness/test_kas_v10_checklist.py::test_print_code_hashes 
+sha256 40ef9c709ed6f63450c9155947fcdf19ae15f53c1ef58e9261608e9b33325db9  kernels/kas_head/v10.py
+sha256 bf0a325aae7a9f028571ecad1fc98329d9adc1fc0317ad1a479031c7c65e2860  kernels/kas_head/_common.py
+sha256 b7958b7a644fb8664a96bbdfe6847c086f36477265e392ea23b3a4a327f0c899  kernels/kas_head/stream.py
+sha256 0f75a36ad20326b1f6a301af7a65094d24cd4c851587fae265aa1cb90ff47b9a  jobs/bench_kas_head.py
+sha256 3234d970c9716037cd2472a32158a715d97be0923c72513754acf7319ac6d6eb  jobs/kas_head_checklist.py
+sha256 560ece25976bbb61ae0b7752fef6b5a390633c986f9d9ef507618abdd4a90c75  correctness/test_kas_v10.py
+sha256 9be2c348445b9f87a4df0059b8e55c978e0ec2a847e29ce1bf74405093acefcb  correctness/test_kas_v10_checklist.py
+sha256 cf3f3c419516c86a99d6f12cfb528f87f81d2ffbe72ec6aea9955d81eaf25035  correctness/test_kas_stream.py
+torch 2.14.1+cu130, triton 3.8.0, NVIDIA A100-SXM4-40GB
+PASSED
+correctness/test_kas_stream.py::test_single_head_matches_reference[15.0] PASSED
+correctness/test_kas_stream.py::test_single_head_matches_reference[None] PASSED
+correctness/test_kas_stream.py::test_main_plus_three_mtp_heads_share_one_table_build PASSED
+correctness/test_kas_stream.py::test_dropout_mask_passed_in_matches_the_head PASSED
+correctness/test_kas_stream.py::test_rerun_is_bit_equal PASSED
+correctness/test_kas_stream.py::test_gradient_coverage_every_head_parameter PASSED
+correctness/test_kas_stream.py::test_compiled_bf16_on_cuda_meets_tsai_gates PASSED
+correctness/test_kas_stream.py::test_gradcheck_fp64_small_odd_shapes[15.0-False] PASSED
+correctness/test_kas_stream.py::test_gradcheck_fp64_small_odd_shapes[None-True] PASSED
+correctness/test_kas_stream.py::test_gradcheck_catches_a_missing_softcap_derivative PASSED
+correctness/test_kas_stream.py::test_bad_targets_are_rejected[-1] PASSED
+correctness/test_kas_stream.py::test_bad_targets_are_rejected[-2] PASSED
+correctness/test_kas_stream.py::test_bad_targets_are_rejected[131072] PASSED
+correctness/test_kas_stream.py::test_bad_targets_are_rejected[500000] PASSED
+correctness/test_kas_stream.py::test_edge_all_targets_ignored PASSED
+correctness/test_kas_stream.py::test_edge_n_below_one_tile PASSED
+correctness/test_kas_stream.py::test_edge_whole_dropped_tile PASSED
+correctness/test_kas_stream.py::test_determinism_across_two_processes PASSED
+correctness/test_bench_kas_mtp.py::test_shared_fold_is_built_once_and_matches PASSED
+correctness/test_bench_kas_mtp.py::test_mtp_inputs_are_freed_and_rebuilt_from_the_seed PASSED
+correctness/test_bench_kas_mtp.py::test_mtp_arms_are_opt_in_and_use_their_own_floor PASSED
+correctness/test_bench_kas_fold_resync.py::test_bench_uses_the_post_1130_fold PASSED
+correctness/test_bench_kas_fold_resync.py::test_fold_chunked_matches_fold_cached[4096] PASSED
+correctness/test_bench_kas_fold_resync.py::test_fold_chunked_matches_fold_cached[5000] PASSED
+correctness/test_bench_kas_fold_resync.py::test_fold_chunked_passes_the_gates PASSED
+correctness/test_bench_kas_fold_resync.py::test_mtp_shared_goes_through_shared_fold PASSED
+correctness/test_bench_kas_fold_resync.py::test_mtp_shared_equals_perhead PASSED
+correctness/test_kas_fold.py::test_copy_is_byte_identical_to_team4 PASSED
+correctness/test_kas_fold.py::test_gpt_fused_matches_chunked_in_eval PASSED
+correctness/test_kas_fold.py::test_gpt_fused_draws_one_mask_per_forward_and_covers_kas_params PASSED
+correctness/test_kas_fold.py::test_gpt_config_allows_fused_and_refuses_other_fused_for_kas PASSED
+correctness/test_kas_fold.py::test_v4_arms_agree_in_eval PASSED
+correctness/test_kas_fold.py::test_v4_fold_arms_draw_one_mask_per_step PASSED
+correctness/test_kas_fold.py::test_v4_one_mask_arm_matches_fold_arms_in_training PASSED
+correctness/test_kas_fold.py::test_v4_fold_arm_needs_kas_head[chunked_one_mask] PASSED
+correctness/test_kas_fold.py::test_v4_fold_arm_needs_kas_head[fold_chunked] PASSED
+correctness/test_kas_fold.py::test_v4_fold_arm_needs_kas_head[fold_fused] PASSED
+correctness/test_kas_fold.py::test_v4_unknown_ce_impl_is_refused PASSED
+correctness/test_kas_fold.py::test_phase_marks_split_head_and_body_backward[chunked] PASSED
+correctness/test_kas_fold.py::test_phase_marks_split_head_and_body_backward[chunked_one_mask] PASSED
+correctness/test_kas_fold.py::test_phase_marks_split_head_and_body_backward[fold_chunked] PASSED
+correctness/test_kas_fold.py::test_phase_marks_split_head_and_body_backward[fold_fused] PASSED
+
+=============================== warnings summary ===============================
+correctness/test_kas_v10.py::test_matches_reference[fp32-15.0]
+  /root/repo/teams/06-performance/correctness/test_kas_v10.py:56: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+  Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+    return float(loss), {"h": h.grad.clone(), **{k: getattr(head, k).grad.clone() for k in PARAMS}}
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /vol/20261201_225854_test-checklist-referee_A100-40GB_pinned/tests.xml -
+================== 118 passed, 1 warning in 339.60s (0:05:39) ==================
+
+## (2) jobs/kas_head_checklist.py
+$ python jobs/kas_head_checklist.py --out /vol/20261201_225854_test-checklist-referee_A100-40GB_pinned/checklist_cuda.json
+environment: {"gpu": "NVIDIA A100-SXM4-40GB", "torch": "2.14.1+cu130", "cuda": "13.0", "triton": "3.8.0", "python": "3.12.16", "git_sha": "1dbf49334cd433918a80bba073051a52de1ff523", "time": "2026-12-01 17:37:21 +0000"}
+determinism v10    d 4096 N 8191 heads 1: EQUAL over 2 processes, loss 12.662166595458984
+  loss     b4dc8f5ec823e9e337fb1440ecde7b60d7188980809d729afc9a3ac401495a76  =  b4dc8f5ec823e9e337fb1440ecde7b60d7188980809d729afc9a3ac401495a76
+  h0       5f848c0586c34a1c33d594328c9bdffb02198ac64de179966468bff5aa884e91  =  5f848c0586c34a1c33d594328c9bdffb02198ac64de179966468bff5aa884e91
+  W_out    443a0788a18d40963c0e1bbaaf645e3ffbca097d0fc5f06dd90c7e3ffe956f31  =  443a0788a18d40963c0e1bbaaf645e3ffbca097d0fc5f06dd90c7e3ffe956f31
+  beta     2288f4889d8620d3328399534aee6a6359d7471e32edd99a6094399176b79bbe  =  2288f4889d8620d3328399534aee6a6359d7471e32edd99a6094399176b79bbe
+  unigram  18974bd0b4b25684723c9ea244b837150c2c08f41fcaea044a034310e308d92b  =  18974bd0b4b25684723c9ea244b837150c2c08f41fcaea044a034310e308d92b
+  tok_u    beb64f7e0f7dfa348df9f8d4e8d6e98fbaf1975c9456f74c4bdd6fc43b5becc1  =  beb64f7e0f7dfa348df9f8d4e8d6e98fbaf1975c9456f74c4bdd6fc43b5becc1
+  tok_c    54c46ab2f21975cc9a1a17e653636562909add8adf12a3272524567618cd3c59  =  54c46ab2f21975cc9a1a17e653636562909add8adf12a3272524567618cd3c59
+determinism v10    d 4096 N 8192 heads 1: EQUAL over 2 processes, loss 12.662137031555176
+  loss     00911b7581601d31c4c62a9ea139c5ec0d3874a5cf9b24fb25981fdd6c88ac9b  =  00911b7581601d31c4c62a9ea139c5ec0d3874a5cf9b24fb25981fdd6c88ac9b
+  h0       7b34b8b8305d7d5cfebf89683c4407aae285b612f73d3027b757becdd878e38d  =  7b34b8b8305d7d5cfebf89683c4407aae285b612f73d3027b757becdd878e38d
+  W_out    13b9abbd5034dda96b41ec37f3fe561fd318b5ca449f2454c0d13fde4d5b407f  =  13b9abbd5034dda96b41ec37f3fe561fd318b5ca449f2454c0d13fde4d5b407f
+  beta     d168fee6acd65d0a75b1942514c42b5e4403966ec4de3b0c0d46269e4c7e3c32  =  d168fee6acd65d0a75b1942514c42b5e4403966ec4de3b0c0d46269e4c7e3c32
+  unigram  c08ab80d050821fd171e559d83ccbbc71553c3142004818172e5256b92ed5515  =  c08ab80d050821fd171e559d83ccbbc71553c3142004818172e5256b92ed5515
+  tok_u    81321c0f1bedb9aad42c0eb0c1dc6ede456646095db5895fc36505cde4d45411  =  81321c0f1bedb9aad42c0eb0c1dc6ede456646095db5895fc36505cde4d45411
+  tok_c    5a103acf21ced40c8344ea0cd4e5c4e56b03e4fc88a72597c6570ed6552ee3ec  =  5a103acf21ced40c8344ea0cd4e5c4e56b03e4fc88a72597c6570ed6552ee3ec
+determinism v10    d 4096 N 8193 heads 1: EQUAL over 2 processes, loss 12.668830871582031
+  loss     099af61b17235ead41b1ae60da3c32275f5a9030430a15f5d0eb8226e5930338  =  099af61b17235ead41b1ae60da3c32275f5a9030430a15f5d0eb8226e5930338
+  h0       59e78bd0d9913783badcd49973fdc489008b92bd5bb280c689d670765e4b00c8  =  59e78bd0d9913783badcd49973fdc489008b92bd5bb280c689d670765e4b00c8
+  W_out    3ae761ff7a4f0a11e20b02b631c818a254025875b18a3f204383e7f1d16678d6  =  3ae761ff7a4f0a11e20b02b631c818a254025875b18a3f204383e7f1d16678d6
+  beta     5cce5683b5a9a9cc6858105e090fe6a0bebf13e7589a32bead0aeb64763cf4a9  =  5cce5683b5a9a9cc6858105e090fe6a0bebf13e7589a32bead0aeb64763cf4a9
+  unigram  7189b9c23e4f3002bada9276d3d4fdb73405c093e89404050ba163daf6260aa8  =  7189b9c23e4f3002bada9276d3d4fdb73405c093e89404050ba163daf6260aa8
+  tok_u    26657d80517ef00508470a85b3ff36e94de014146b7275e99eaa92af3f5e08b4  =  26657d80517ef00508470a85b3ff36e94de014146b7275e99eaa92af3f5e08b4
+  tok_c    f1613b83634d1ca92596664b0c67dcbb5bf7a9a4f0add7b2b57632a6ad2c80d3  =  f1613b83634d1ca92596664b0c67dcbb5bf7a9a4f0add7b2b57632a6ad2c80d3
+determinism v10    d  768 N 8192 heads 1: EQUAL over 2 processes, loss 11.980645179748535
+  loss     0b49db143000e7a7f30168d6c8a74b4d0ba7d6ae0f69516acf78585e79602c99  =  0b49db143000e7a7f30168d6c8a74b4d0ba7d6ae0f69516acf78585e79602c99
+  h0       c1c2f256b4e2d9b8e7609b27b4a20753d534d2276eb79c5b53d9070c9be58ae2  =  c1c2f256b4e2d9b8e7609b27b4a20753d534d2276eb79c5b53d9070c9be58ae2
+  W_out    f4cc11f01ceda6708023987d757af3324650e94c59c5f4d4da782b45a6c507ad  =  f4cc11f01ceda6708023987d757af3324650e94c59c5f4d4da782b45a6c507ad
+  beta     4d5952034b6fe9089348c7fb9b74cfea8af32ffcf04be4219cc60b46a6a16754  =  4d5952034b6fe9089348c7fb9b74cfea8af32ffcf04be4219cc60b46a6a16754
+  unigram  693af722d38af9c5e6c0ed1a99a37d0877f7cbe77084d41ca12b737bcc3b6c8d  =  693af722d38af9c5e6c0ed1a99a37d0877f7cbe77084d41ca12b737bcc3b6c8d
+  tok_u    a0bca19c0d752fa086ae350220bf068d0190e3e16a335bfd1a6cf5467581c911  =  a0bca19c0d752fa086ae350220bf068d0190e3e16a335bfd1a6cf5467581c911
+  tok_c    5d9cff764214da0ef72dc5423e7566de8ff2338742d4a7f1959c29a0e67cc79f  =  5d9cff764214da0ef72dc5423e7566de8ff2338742d4a7f1959c29a0e67cc79f
+determinism v10    d 4096 N 8191 heads 4: EQUAL over 2 processes, loss 50.62779235839844
+  loss     712c4d318d3383f996c1472b2f9a0141439a856bc7da38d99bb17ab321261c80  =  712c4d318d3383f996c1472b2f9a0141439a856bc7da38d99bb17ab321261c80
+  h0       3a015c9ae4478429ef0bebb33d2df8e5a9656a71235797ad50e138c880a49847  =  3a015c9ae4478429ef0bebb33d2df8e5a9656a71235797ad50e138c880a49847
+  h1       6aee06e0a2f2596ba5bead48d316e49f19ebca7340348f5557e818ad315b2c7e  =  6aee06e0a2f2596ba5bead48d316e49f19ebca7340348f5557e818ad315b2c7e
+  h2       03feb3961933d1f763bb7d86511f8c0ec42328535934ad5ad0f732e348347832  =  03feb3961933d1f763bb7d86511f8c0ec42328535934ad5ad0f732e348347832
+  h3       756f8b50cbc61b8d464f742d2b0e048a85ba91afbc816ebf3db8c7ac59debd63  =  756f8b50cbc61b8d464f742d2b0e048a85ba91afbc816ebf3db8c7ac59debd63
+  W_out    f3bef57a8145e2e0c8268973a16fa211fc98da67338d744d8cb13df950d2cbd7  =  f3bef57a8145e2e0c8268973a16fa211fc98da67338d744d8cb13df950d2cbd7
+  beta     ba26c6981f3e8e29f8b8b61416f974f8796c007f56c8540c719da8304c96d567  =  ba26c6981f3e8e29f8b8b61416f974f8796c007f56c8540c719da8304c96d567
+  unigram  a3800fb19abebf35ed92de9e94c825bcf72cb35844b588269bce2ebdb7e518a8  =  a3800fb19abebf35ed92de9e94c825bcf72cb35844b588269bce2ebdb7e518a8
+  tok_u    5216d6705a6a910647f43bb7f90dbc2557c7fd85a405831df14fd4dd24f53bd5  =  5216d6705a6a910647f43bb7f90dbc2557c7fd85a405831df14fd4dd24f53bd5
+  tok_c    bcbf7777862aaf6447c5880873ad942545268d8d4637e2220023c7520000497d  =  bcbf7777862aaf6447c5880873ad942545268d8d4637e2220023c7520000497d
+determinism v10    d 4096 N 8192 heads 4: EQUAL over 2 processes, loss 50.65209197998047
+  loss     ab776fac1ac68c06c2d51ddb9f65ccb9415a37d7b03da06417eab7501b2a96d8  =  ab776fac1ac68c06c2d51ddb9f65ccb9415a37d7b03da06417eab7501b2a96d8
+  h0       eee07cdca91b70518cae392b20e47b28d9745ed16bc365f059a20baedae728fb  =  eee07cdca91b70518cae392b20e47b28d9745ed16bc365f059a20baedae728fb
+  h1       8d12cacdef0f872c4cc2f64c990c008777ed4ba1a99798b5110200ac2f5f0823  =  8d12cacdef0f872c4cc2f64c990c008777ed4ba1a99798b5110200ac2f5f0823
+  h2       c405039b5fcc7e42e044cb268770e1ca2c09fbbbb297f83a891b9531778ca24c  =  c405039b5fcc7e42e044cb268770e1ca2c09fbbbb297f83a891b9531778ca24c
+  h3       9e13e320cffd15ada9c7506789f03ecf7cd8df5f6f4ca199fdf825dd6335ad54  =  9e13e320cffd15ada9c7506789f03ecf7cd8df5f6f4ca199fdf825dd6335ad54
+  W_out    8e21659ff6ed23edb6e670ab710e38bb614ba8b5b0035110b817a21c702bac04  =  8e21659ff6ed23edb6e670ab710e38bb614ba8b5b0035110b817a21c702bac04
+  beta     2c83e34cf4017ca69dec23d80c54a5dc5258bb416cbc300e33ac4aa3a089a2fd  =  2c83e34cf4017ca69dec23d80c54a5dc5258bb416cbc300e33ac4aa3a089a2fd
+  unigram  d9da0d1e76d8bc44620e5bd55e06b0abcf9066fcb00b5e3c84cea1e5d99adb70  =  d9da0d1e76d8bc44620e5bd55e06b0abcf9066fcb00b5e3c84cea1e5d99adb70
+  tok_u    ce95217491f5da8cac9cad51d93347ee5674f75a28e1e5f8204f96cada50dc0d  =  ce95217491f5da8cac9cad51d93347ee5674f75a28e1e5f8204f96cada50dc0d
+  tok_c    f26025e5b6a64ba502e071ee67dc158a920d46e77f7ce0f2cc5ac107af920ea3  =  f26025e5b6a64ba502e071ee67dc158a920d46e77f7ce0f2cc5ac107af920ea3
+determinism v10    d 4096 N 8193 heads 4: EQUAL over 2 processes, loss 50.62602233886719
+  loss     2e3b62498155f65597c8975bcc109c0fec8db77715c1ab1465930037a4b7f7c9  =  2e3b62498155f65597c8975bcc109c0fec8db77715c1ab1465930037a4b7f7c9
+  h0       f1726685ee670c34799283d8298464abad2576f4c8b6bc3f9ce12291531fa265  =  f1726685ee670c34799283d8298464abad2576f4c8b6bc3f9ce12291531fa265
+  h1       27a9ab204110417d11a858fd4efe1e344424b7773087753bd76167329412fba9  =  27a9ab204110417d11a858fd4efe1e344424b7773087753bd76167329412fba9
+  h2       06293b82902869a581c4b60b33ad38086b5b96de98a8b5c6654f0ffe68e78445  =  06293b82902869a581c4b60b33ad38086b5b96de98a8b5c6654f0ffe68e78445
+  h3       790f1007e8e947e71de941f442a344ac1163ff5d79e5cf6f355d41820910d582  =  790f1007e8e947e71de941f442a344ac1163ff5d79e5cf6f355d41820910d582
+  W_out    1a50023f76e6bbd92ea1220c36f1fbcd56a89aeacdae2a5b47fd6555c1d02d3d  =  1a50023f76e6bbd92ea1220c36f1fbcd56a89aeacdae2a5b47fd6555c1d02d3d
+  beta     dc7c3fcad31ad9fefb49c8bc10d335fbae48e4e9dfac0ebf71cbeba452528c62  =  dc7c3fcad31ad9fefb49c8bc10d335fbae48e4e9dfac0ebf71cbeba452528c62
+  unigram  2866e45f94d2f508238d32a071a80baaf58dd2342fd33e972c6acd2babedff11  =  2866e45f94d2f508238d32a071a80baaf58dd2342fd33e972c6acd2babedff11
+  tok_u    d6f1c05ba75af8bfe7ff2f6a28418781b70d132492651509de0ac09a25e7e83b  =  d6f1c05ba75af8bfe7ff2f6a28418781b70d132492651509de0ac09a25e7e83b
+  tok_c    095faef42b561c17a46e918ef5998b68deccffcfe9506f5106afc5acbf591dac  =  095faef42b561c17a46e918ef5998b68deccffcfe9506f5106afc5acbf591dac
+determinism v10    d  768 N 8192 heads 4: EQUAL over 2 processes, loss 47.9169921875
+  loss     8f15e68c16094d960cd7e6ca9a9a571c772d6ef01d4c96ba0cd5301c0487abc1  =  8f15e68c16094d960cd7e6ca9a9a571c772d6ef01d4c96ba0cd5301c0487abc1
+  h0       47e726e79e5e8853a8ebc0add5115d7ae2f8caea72bd49462c6894af1f1c03cd  =  47e726e79e5e8853a8ebc0add5115d7ae2f8caea72bd49462c6894af1f1c03cd
+  h1       439b5f0558da8be146b3589d24bb9445c442d2b8fdb49fe79eb872d3c1fbcf02  =  439b5f0558da8be146b3589d24bb9445c442d2b8fdb49fe79eb872d3c1fbcf02
+  h2       661c3d63e8493ae2c6aa050121735f1741c2930945f110a0c24b6d360f29af0a  =  661c3d63e8493ae2c6aa050121735f1741c2930945f110a0c24b6d360f29af0a
+  h3       e342ad9fc48a0c1711798ab9f3d65cdb8457fea5ab6cd033af1631dd779db647  =  e342ad9fc48a0c1711798ab9f3d65cdb8457fea5ab6cd033af1631dd779db647
+  W_out    03037b5efa1a042afd15bd4fd7828a48f13d82aa9816adbef17e24abcc8bb0ad  =  03037b5efa1a042afd15bd4fd7828a48f13d82aa9816adbef17e24abcc8bb0ad
+  beta     105838f354dc20d360b55ad703f0f5bc37938485498f2eeb48e7c3ddafdeacc6  =  105838f354dc20d360b55ad703f0f5bc37938485498f2eeb48e7c3ddafdeacc6
+  unigram  e496ddcfb3e101f4d23e75f986997a5c96302238b0b66a0576b4cfd592b0aa03  =  e496ddcfb3e101f4d23e75f986997a5c96302238b0b66a0576b4cfd592b0aa03
+  tok_u    62d7203dfc0f8136ef8208fd6eb96543e6e7e2a638f87bbbcd6ad2c0d602c912  =  62d7203dfc0f8136ef8208fd6eb96543e6e7e2a638f87bbbcd6ad2c0d602c912
+  tok_c    6ffc92aaf331d5707b0a89377fc2bc0ed14f6301dff329d9bc9413d7864647ab  =  6ffc92aaf331d5707b0a89377fc2bc0ed14f6301dff329d9bc9413d7864647ab
+determinism stream d 4096 N 8191 heads 1: EQUAL over 2 processes, loss 12.662152290344238
+  loss     772ac7e76083b00585b91209d13956c581f567d8ccf2c8a6c5060cb115f8ee83  =  772ac7e76083b00585b91209d13956c581f567d8ccf2c8a6c5060cb115f8ee83
+  h0       ee8d1365dffd1bd781e4bf6ef0785640d7a272af0cc8601d7e43a8f9a9726f72  =  ee8d1365dffd1bd781e4bf6ef0785640d7a272af0cc8601d7e43a8f9a9726f72
+  W_out    19088ba18d83cdc86b1cc676798083cbc8d06907b5c33cc361d7aed414bab48e  =  19088ba18d83cdc86b1cc676798083cbc8d06907b5c33cc361d7aed414bab48e
+  beta     a210a5a93139ab6738280f4abee10cfa3ef796c3510b5edac9cf4c07473b4956  =  a210a5a93139ab6738280f4abee10cfa3ef796c3510b5edac9cf4c07473b4956
+  unigram  2ae1281703cd18fff681dd40334293c8e2be4a9c39aa92cd465995aa7f1440b9  =  2ae1281703cd18fff681dd40334293c8e2be4a9c39aa92cd465995aa7f1440b9
+  tok_u    2695b7351a2cd858143d213e36e59784afeb515daa6e64da588a74bc557fcfd8  =  2695b7351a2cd858143d213e36e59784afeb515daa6e64da588a74bc557fcfd8
+  tok_c    75f7af8092f204ad9b35a1cc362447bfa9da1c542ed25e5db8b7ba02d03097b1  =  75f7af8092f204ad9b35a1cc362447bfa9da1c542ed25e5db8b7ba02d03097b1
+determinism stream d 4096 N 8192 heads 1: EQUAL over 2 processes, loss 12.66220474243164
+  loss     b5443619ee5a41c61d3084bd90cfb8c601c9b2955cb402546e3f848828103822  =  b5443619ee5a41c61d3084bd90cfb8c601c9b2955cb402546e3f848828103822
+  h0       1020ef6c7a4a5970998c50bc4ea49fe3719e0951f3cd8c26ee639e2cb0c9d272  =  1020ef6c7a4a5970998c50bc4ea49fe3719e0951f3cd8c26ee639e2cb0c9d272
+  W_out    8da2fc02ee93e50ba476bb6e126ca1ff12b4dcabdae077bc8bf760665c144b27  =  8da2fc02ee93e50ba476bb6e126ca1ff12b4dcabdae077bc8bf760665c144b27
+  beta     6140060f6ba8ae99b43276c77000eabb4577aac4345ec98f11b1b1f40e926347  =  6140060f6ba8ae99b43276c77000eabb4577aac4345ec98f11b1b1f40e926347
+  unigram  6444290c1905e4b51f46adf77091dab96cf6d74905095abb325005a21556b904  =  6444290c1905e4b51f46adf77091dab96cf6d74905095abb325005a21556b904
+  tok_u    ec89a89f80f483e6369f1a2db74cb6371b7987ceaea9f081f5150f7ce37bf96a  =  ec89a89f80f483e6369f1a2db74cb6371b7987ceaea9f081f5150f7ce37bf96a
+  tok_c    4ec408142597c09128c04718ffaa061751402192014066937d58ab4e17616582  =  4ec408142597c09128c04718ffaa061751402192014066937d58ab4e17616582
+determinism stream d 4096 N 8193 heads 1: EQUAL over 2 processes, loss 12.668830871582031
+  loss     099af61b17235ead41b1ae60da3c32275f5a9030430a15f5d0eb8226e5930338  =  099af61b17235ead41b1ae60da3c32275f5a9030430a15f5d0eb8226e5930338
+  h0       a03d949efa801f38e8bd51f3f4409c4ab561cc39397c990287c7a27dab926e4f  =  a03d949efa801f38e8bd51f3f4409c4ab561cc39397c990287c7a27dab926e4f
+  W_out    7e925cc0a925d690e3166be5e0b19e180d6fe1694aa5c75b84d14508000cd8e3  =  7e925cc0a925d690e3166be5e0b19e180d6fe1694aa5c75b84d14508000cd8e3
+  beta     e20abcebefe58b6c576d76aec5d75559b6e215736ee100abae2d010387efd782  =  e20abcebefe58b6c576d76aec5d75559b6e215736ee100abae2d010387efd782
+  unigram  80fae74e09ff2d531eb0b3cf2715686a6dafff3f160bcf035e41c4a4fad48ecf  =  80fae74e09ff2d531eb0b3cf2715686a6dafff3f160bcf035e41c4a4fad48ecf
+  tok_u    fabedab6ca42c67c16e0453046b9397dad7605a57a9203aa5daa803b5d7aa325  =  fabedab6ca42c67c16e0453046b9397dad7605a57a9203aa5daa803b5d7aa325
+  tok_c    25d9d8d97a35206a3fa0ce7d463e6f5efa02588ed425911704c4e538d0e24a47  =  25d9d8d97a35206a3fa0ce7d463e6f5efa02588ed425911704c4e538d0e24a47
+determinism stream d  768 N 8192 heads 1: EQUAL over 2 processes, loss 11.980646133422852
+  loss     9ed3d412b87d45599b5edeba53d527461e94112812ad94695b8481874fd1c0f9  =  9ed3d412b87d45599b5edeba53d527461e94112812ad94695b8481874fd1c0f9
+  h0       16a55ecaa5703a723ab13a7b09403d273d2cc79f60b0802b2ffb49e59bebe07f  =  16a55ecaa5703a723ab13a7b09403d273d2cc79f60b0802b2ffb49e59bebe07f
+  W_out    ab7404e152dabd54aee5763b1a4174e1ddd7fa9f021717541bd4620b0556120c  =  ab7404e152dabd54aee5763b1a4174e1ddd7fa9f021717541bd4620b0556120c
+  beta     58fac9d35805adf8a84994ad9f7ca4c33287059629b89da5e6a6d2adca5cb403  =  58fac9d35805adf8a84994ad9f7ca4c33287059629b89da5e6a6d2adca5cb403
+  unigram  df10fa03beed6051f514ef5319542f33609717bc8ba91aecead642ba26367458  =  df10fa03beed6051f514ef5319542f33609717bc8ba91aecead642ba26367458
+  tok_u    a7504988ce976b41b887a4a6b2d2e51231ab2bf48c1b142fe767b5a84dfcb73f  =  a7504988ce976b41b887a4a6b2d2e51231ab2bf48c1b142fe767b5a84dfcb73f
+  tok_c    697dd35782d706e9a223a82d75d0ace258cf9e946f688ef9d3ec8b801322010f  =  697dd35782d706e9a223a82d75d0ace258cf9e946f688ef9d3ec8b801322010f
+determinism stream d 4096 N 8191 heads 4: EQUAL over 2 processes, loss 50.627872467041016
+  loss     26ebe948bd233b1239e15709d84afab9b121cc11e2c2443ba1dba4cf58bd3be4  =  26ebe948bd233b1239e15709d84afab9b121cc11e2c2443ba1dba4cf58bd3be4
+  h0       1d283fae678542d94f6e420c4619e0f652749eed9de664a1a703c3003a1b96e8  =  1d283fae678542d94f6e420c4619e0f652749eed9de664a1a703c3003a1b96e8
+  h1       b8cf5ac2dddfa975e877f036fc7d48526d67c54a2bb4c19fbb42051dccc576b2  =  b8cf5ac2dddfa975e877f036fc7d48526d67c54a2bb4c19fbb42051dccc576b2
+  h2       a04651fa2ce054052bec920027b802cc430817c255be47d955f37b92a1f541fb  =  a04651fa2ce054052bec920027b802cc430817c255be47d955f37b92a1f541fb
+  h3       8dc09b63e2150c52df542abfab5d9c842ece61aa4cb990482722897c93efd2c2  =  8dc09b63e2150c52df542abfab5d9c842ece61aa4cb990482722897c93efd2c2
+  W_out    5dd4c3b742d97b2b0e357dddd38360f4dbcaaba9d923abebafb6629440fd63e1  =  5dd4c3b742d97b2b0e357dddd38360f4dbcaaba9d923abebafb6629440fd63e1
+  beta     6e79ab49ce745a34fbf3f09b700ea7effe888bd8ab6ea04db4e9fd4034b71ab4  =  6e79ab49ce745a34fbf3f09b700ea7effe888bd8ab6ea04db4e9fd4034b71ab4
+  unigram  5af157ee6d559cb9e1235069e9110f83e6f7c8554cf10dbc9e877e6a98ec9fa7  =  5af157ee6d559cb9e1235069e9110f83e6f7c8554cf10dbc9e877e6a98ec9fa7
+  tok_u    73e18692526cdade4fd1f97fa0b4d8bf066c6cc50de28410958a4d3d051421ad  =  73e18692526cdade4fd1f97fa0b4d8bf066c6cc50de28410958a4d3d051421ad
+  tok_c    7d17b668e47bf670535e070a6814c80a8736b26a7e0f06c3807eaac352e7cc85  =  7d17b668e47bf670535e070a6814c80a8736b26a7e0f06c3807eaac352e7cc85
+determinism stream d 4096 N 8192 heads 4: EQUAL over 2 processes, loss 50.65211486816406
+  loss     96dbacdfe30efb37e39fc68934159592abca1d50650579ae8c799ed6d05308b2  =  96dbacdfe30efb37e39fc68934159592abca1d50650579ae8c799ed6d05308b2
+  h0       2cb3da81e5023a2ba860122233c34e7720b0da79dd2ef4c2dcf2754cab2d27bb  =  2cb3da81e5023a2ba860122233c34e7720b0da79dd2ef4c2dcf2754cab2d27bb
+  h1       668ce12b0a6ccd622930ff8c8909489f4a1e308bd2c9b8eb826429832f434858  =  668ce12b0a6ccd622930ff8c8909489f4a1e308bd2c9b8eb826429832f434858
+  h2       5fef8b05fb1f30e619f12f0fcb1507f97dc2edc966fcfb9f86aaa4b9199c4d8b  =  5fef8b05fb1f30e619f12f0fcb1507f97dc2edc966fcfb9f86aaa4b9199c4d8b
+  h3       2aacf14e6f1c15d1d91e723d842a1693533d5fae867de3f9cf195f74fce037fd  =  2aacf14e6f1c15d1d91e723d842a1693533d5fae867de3f9cf195f74fce037fd
+  W_out    7f4f68bbe964a18efcd8e9378eddb88a93f03296a7ce4d63c7b324e607e1168b  =  7f4f68bbe964a18efcd8e9378eddb88a93f03296a7ce4d63c7b324e607e1168b
+  beta     3a30a6312d629b8e0e9c68f3bdb0a7c66fbd8af49649ac42d705de08416154b8  =  3a30a6312d629b8e0e9c68f3bdb0a7c66fbd8af49649ac42d705de08416154b8
+  unigram  db3e77f9dd5a04756ea17bc5a4eda931bff57554b7c995af7e37c0669dbcdbe3  =  db3e77f9dd5a04756ea17bc5a4eda931bff57554b7c995af7e37c0669dbcdbe3
+  tok_u    5029b37ea53e91f970d53641ea932cbe9c6ed6ca6e1eec66a0bdd4c5363f2614  =  5029b37ea53e91f970d53641ea932cbe9c6ed6ca6e1eec66a0bdd4c5363f2614
+  tok_c    497fc708496afef37be9e0204a2058eeb08db36bf8f93a7ec7badd748e9ceffe  =  497fc708496afef37be9e0204a2058eeb08db36bf8f93a7ec7badd748e9ceffe
+determinism stream d 4096 N 8193 heads 4: EQUAL over 2 processes, loss 50.626007080078125
+  loss     59e471af44a69302480ae822d46abaffdcb89beb1c4ad3b4a98c25fe2f69dbd7  =  59e471af44a69302480ae822d46abaffdcb89beb1c4ad3b4a98c25fe2f69dbd7
+  h0       db3916e5e95df5470771d22b919a5870efec0aa48bab52bb9f01e165cc8cc258  =  db3916e5e95df5470771d22b919a5870efec0aa48bab52bb9f01e165cc8cc258
+  h1       113e419bb5a81a6c885e9416a741f08fd3e3ebcf9f1a5367b3a0508677f84651  =  113e419bb5a81a6c885e9416a741f08fd3e3ebcf9f1a5367b3a0508677f84651
+  h2       14479f448e39c44aa8c97d28397e19184841bec3c22ee86859821298e6a75cf8  =  14479f448e39c44aa8c97d28397e19184841bec3c22ee86859821298e6a75cf8
+  h3       f23763652e0029e4930424a6da61e94428e3b07b497657b8e7fe6f5df6a4c934  =  f23763652e0029e4930424a6da61e94428e3b07b497657b8e7fe6f5df6a4c934
+  W_out    3f4f387314f27d4f4aadc1b102974940b5df9b3587cf2ee0e060a06ca0442d9c  =  3f4f387314f27d4f4aadc1b102974940b5df9b3587cf2ee0e060a06ca0442d9c
+  beta     4b53c5f340884d57fb1c374dff8824d75b345763f8a5b8937ba5c26411579acf  =  4b53c5f340884d57fb1c374dff8824d75b345763f8a5b8937ba5c26411579acf
+  unigram  9f8545177a2a38af9b0147f439de351f4342bb13a5d4c6d687eb9c0ba9ebf355  =  9f8545177a2a38af9b0147f439de351f4342bb13a5d4c6d687eb9c0ba9ebf355
+  tok_u    3c8a662d7fa593cc4311ef93b60f0ac6b49e5ac181b32ddde6556bfc0167324f  =  3c8a662d7fa593cc4311ef93b60f0ac6b49e5ac181b32ddde6556bfc0167324f
+  tok_c    af915ed454ffe52c3049930b5cfa6f04fd37fcb30ad1f3f775455cbe87d058b6  =  af915ed454ffe52c3049930b5cfa6f04fd37fcb30ad1f3f775455cbe87d058b6
+determinism stream d  768 N 8192 heads 4: EQUAL over 2 processes, loss 47.9169921875
+  loss     8f15e68c16094d960cd7e6ca9a9a571c772d6ef01d4c96ba0cd5301c0487abc1  =  8f15e68c16094d960cd7e6ca9a9a571c772d6ef01d4c96ba0cd5301c0487abc1
+  h0       a295781038861b74317a264d2fed3d3bd5d697ff048411abe632ec9b226b8cec  =  a295781038861b74317a264d2fed3d3bd5d697ff048411abe632ec9b226b8cec
+  h1       f6ec887607ab49e5114e5d3ecda8e171916630d21df0c475f3968256d7b538cf  =  f6ec887607ab49e5114e5d3ecda8e171916630d21df0c475f3968256d7b538cf
+  h2       842fd9c194333bcab37c14ce54eb25fec6bddddd8fd6dfd958502d78c5c13903  =  842fd9c194333bcab37c14ce54eb25fec6bddddd8fd6dfd958502d78c5c13903
+  h3       b52639d6e7c2ce8ed471b10c1a2d66af95cdeaba6d7cbeeda3f54940eb1122e9  =  b52639d6e7c2ce8ed471b10c1a2d66af95cdeaba6d7cbeeda3f54940eb1122e9
+  W_out    ca8086d6398a56d1ba71b5e80a0ff860621fb2075845d4347296cb341e2cfd5e  =  ca8086d6398a56d1ba71b5e80a0ff860621fb2075845d4347296cb341e2cfd5e
+  beta     9238093f722197fb5281647ab28fa9054ee88367b22ae2fd405f6a46a305e370  =  9238093f722197fb5281647ab28fa9054ee88367b22ae2fd405f6a46a305e370
+  unigram  bc7b77e6d790fafa9c0332f331cfc7e1fbfc007ab80e8a10ec06ddf48e1259ee  =  bc7b77e6d790fafa9c0332f331cfc7e1fbfc007ab80e8a10ec06ddf48e1259ee
+  tok_u    acb90f003c11524a893c78ea042a4d6bbfa0e5abc6de2a54095532ef412bac97  =  acb90f003c11524a893c78ea042a4d6bbfa0e5abc6de2a54095532ef412bac97
+  tok_c    581c8aae1daad32f73fdc8bbd0bf916c1240f17b9392e66d5a50c0d696accd02  =  581c8aae1daad32f73fdc8bbd0bf916c1240f17b9392e66d5a50c0d696accd02
+bad target v10    debug  y = -1: PASS (exit 0, ValueError: targets outside [0, 131072) that are not ignore_index: [-1])
+bad target v10    debug  y = V : PASS (exit 0, ValueError: targets outside [0, 131072) that are not ignore_index: [131072])
+bad target v10    device y = -1: PASS (exit 1, For debugging consider passing CUDA_LAUNCH_BLOCKING=1)
+bad target v10    device y = V : PASS (exit 1, For debugging consider passing CUDA_LAUNCH_BLOCKING=1)
+OVERALL PASS
+
+## (3) Team 4's referee at N 8191 and 8193 (d 4096)
+Team 4's referee on Team 6's arms. V 131,072, N 8191, parameters: KASHead init scales (the referee's --init-scale); mask: none: tok_dropout 0, as Team 6's timed loop runs. Reference: KASHead in float64. Gate: TSAI's (loss 1e-4, gradients 3e-2 relative; MTP arms: each head's loss within 1e-4, the sum as information only). torch 2.14.1+cu130, triton 3.8.0; nothing timed here. A row counts only if it passes the gate and is bit-equal twice under both settings.
+
+| arm | cap | d | dtype (maths) | loss abs vs fp64 | grad rel max (params and dh) | dh rel | bit-equal twice, default | bit-equal twice, deterministic | TSAI gate | counts |
+|---|---|---|---|---|---|---|---|---|---|---|
+| kas_v10 | 15.0 | 4096 | bf16 inputs cast by the arm, fp32 accumulation | 5.5e-05 | 7.9e-03 | 7.9e-03 | Y | Y | PASS | yes |
+| kas_v10_mtp3_shared | 15.0 | 4096 | bf16 inputs cast by the arm, fp32 accumulation | per head <= 4.5e-05; sum 7.1e-06 (info) | 7.5e-03 | 7.0e-03 | Y | Y | PASS | yes |
+| kas_stream | 15.0 | 4096 | bf16 inputs cast by the arm, fp32 accumulation | 1.0e-05 | 5.1e-03 | 5.1e-03 | Y | Y | PASS | yes |
+
+Team 4's referee on Team 6's arms. V 131,072, N 8193, parameters: KASHead init scales (the referee's --init-scale); mask: none: tok_dropout 0, as Team 6's timed loop runs. Reference: KASHead in float64. Gate: TSAI's (loss 1e-4, gradients 3e-2 relative; MTP arms: each head's loss within 1e-4, the sum as information only). torch 2.14.1+cu130, triton 3.8.0; nothing timed here. A row counts only if it passes the gate and is bit-equal twice under both settings.
+
+| arm | cap | d | dtype (maths) | loss abs vs fp64 | grad rel max (params and dh) | dh rel | bit-equal twice, default | bit-equal twice, deterministic | TSAI gate | counts |
+|---|---|---|---|---|---|---|---|---|---|---|
+| kas_v10 | 15.0 | 4096 | bf16 inputs cast by the arm, fp32 accumulation | 1.3e-05 | 6.7e-03 | 6.2e-03 | Y | Y | PASS | yes |
+| kas_v10_mtp3_shared | 15.0 | 4096 | bf16 inputs cast by the arm, fp32 accumulation | per head <= 6.1e-05; sum 1.8e-04 (info) | 7.1e-03 | 6.2e-03 | Y | Y | PASS | yes |
+| kas_stream | 15.0 | 4096 | bf16 inputs cast by the arm, fp32 accumulation | 3.3e-05 | 4.9e-03 | 4.9e-03 | Y | Y | PASS | yes |

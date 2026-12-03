@@ -1,0 +1,41 @@
+# 1-GPU SIGSTOP / outside heartbeat test (#1188), GPU run: the same command as jobs/2026-12-01-heartbeat-sigstop-cpu.log, with --device cuda.
+# 2026-12-02T04:52:24Z, Linux x86_64, 1 free GPU (CUDA_VISIBLE_DEVICES=0), Python 3.13.16, torch 2.14.1+cu130, CUDA 13.0, numpy 2.1.3, commit 83acb368 (#1188 on main; teams/07-infrastructure identical to its branch head e1eff335, which this run checked out), kronecker-embeddings d07cb54 (PYTHONPATH)
+$ python jobs/restart_test/restart_test.py --run-id g7-heartbeat-gpu-20261202-01 --device cuda --optim muon --hang-stop --kill-seed 20261130 --heartbeat-s 10 --max-time-min 30
+kill step drawn with --kill-seed 20261130: 60
+restart_test: run g7-heartbeat-gpu-20261202-01, device cuda, steps 200, save every 25, kill after step 60, optim muon, torch 2.14.1+cu130
+hang: SIGSTOP after step 60; only the outside heartbeat can end this
+[supervisor] attempt 0: exit -9 (crash: killed by SIGKILL) -> restart (heartbeat_stale, not saved (1 in a row at step 50)), latest.json at step 50
+[supervisor] attempt 1: exit 0 (done) -> stop (finished)
+PASS restart_test cuda muon: SIGSTOP after step 60, heartbeat SIGKILL after 10.0 s, restarted from COMPLETE checkpoint step 50, steps 1-200: loss_ntp and loss_mtp bit-equal, data ids equal
+exit 0
+$ python queue/queue_rules.py check-out ./out --run-id g7-heartbeat-gpu-20261202-01
+PASS: ./out follows queue rules v1.
+$ result.json
+{
+ "schema": "g7-job-result/1",
+ "run_id": "g7-heartbeat-gpu-20261202-01",
+ "status": "pass",
+ "exit_code": 0,
+ "device_kind": "gpu",
+ "device_count": 1,
+ "max_time_min": 30,
+ "elapsed_s": 34.6,
+ "started_utc": "2026-12-02T04:51:46Z",
+ "ended_utc": "2026-12-02T04:52:21Z",
+ "numbers": {
+  "bit_equal_steps": 200,
+  "compared_steps": 200,
+  "killed_after_step": 60,
+  "restarted_from_step": 50,
+  "pointer_step": 50,
+  "redone_steps": 10,
+  "restarts": 1,
+  "fault": "sigstop",
+  "heartbeat_s": 10.0,
+  "run_a_s": 10.0,
+  "run_b_s": 24.6,
+  "torch": "2.14.1+cu130",
+  "first_diff": null,
+  "pruned_step_folders": []
+ }
+}

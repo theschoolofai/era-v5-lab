@@ -16,6 +16,19 @@ Generator: `theschoolofai/era-v5-ke2` `code/experiments/make_kas_fixture.py` (pr
 generator re-derives every array from `G`, `Phi`, the bytes and the parameters with plain numpy before writing:
 codes bit-identical, embedding within 5e-17, logits within 6e-16, so the equations below *are* the reference.
 
+> **Production V5 code (TSAI's `era-v5-review-team-04`, 3 Dec), checked by [../../docs_vs_code/README.md](../../docs_vs_code/README.md):**
+> - **Codec:** the default is `onehot8192`: `G` = I(256), `Phi` = I(32), so D = 256 × 32 = **8,192**, and the input
+>   projection and `W_out` are (d_model, 8192) with init std 8192^-1/2. The 2,048 codec below (Hadamard `G`, DFT `Phi`)
+>   stays in production as `lab2048` for parity, and the #765 fixture still passes against it (input to 3e-17,
+>   fp32 head logits to 1e-7 of the row's largest logit, inside the fixture's 1e-5). The fixture files are needed
+>   only for `lab2048`; the default codec has no fixture dependency.
+> - **Vocabulary dropout:** **one mask per optimizer step**. The trainer calls `head.begin_step(generator)` once per
+>   step (or `with head.step(generator):`); every microbatch and every loss chunk reuses that mask, and a training
+>   forward without an open step raises. This replaces the lab rule of a new mask per forward (one per microbatch);
+>   the 27 Nov fused-CE bug was a mask drawn per loss chunk inside one forward, which the per-step mask also rules out.
+> - **Head and loss:** head maths in fp32 whatever the parameter dtype; `G`, `Phi` and the 1/sqrt(L) scales stay
+>   float64. Loss `head_ce.fused_kas_ce`: softcap 15 by default, targets equal to -100 are skipped.
+
 ## The contract
 
 **Codec** (`KroneckerCodec(d_c=64, L_max=32)`, D = 2,048, deterministic, float64, no learned parameters).
@@ -55,11 +68,13 @@ The fused training path computes `byte_score` for the whole vocabulary with one 
 occupancy (per-sample weights `1/sqrt(L_v)`), which is exactly the sum above; `logits_f32` in the fixture comes from that
 path in float32 and agrees with the float64 equations to 9e-8 relative.
 
-**Vocabulary dropout** (training only; `model.eval()` turns it off): on **every forward call of the head** draw
-`keep ~ Bernoulli(0.95)` of shape (V, 1) and use `tok_u * keep / 0.95` in the correction term. Byte scores, `beta`,
-`unigram` and `W_out` are untouched. The mask is per forward, so under gradient accumulation each microbatch gets its
-own mask; nothing is shared across an optimizer step, and no state is kept. If a trainer recomputes the head in the
-backward pass (checkpointing, reversible stacks), derive the mask from the step so the recomputation sees the same one.
+**Vocabulary dropout** (training only; `model.eval()` turns it off): draw `keep ~ Bernoulli(0.95)` of shape (V, 1)
+and use `tok_u * keep / 0.95` in the correction term. Byte scores, `beta`, `unigram` and `W_out` are untouched.
+In production there is **one mask per optimizer step**: `head.begin_step(generator)` draws it once, every
+microbatch, loss chunk and recomputation reuses it, and `head.end_step()` clears it (a training forward without an
+open step raises). Pass the same step generator on every rank, or ranks draw different masks.
+*Superseded 3 Dec:* this README first said "on every forward call of the head", one mask per microbatch. Production
+draws one per optimizer step instead (the 27 Nov fused-CE bug, a mask per loss chunk, is ruled out by the same rule).
 The fixture carries one fixed `keep` and `logits_dropped` so the masking arithmetic can be tested without an RNG.
 
 ## Tolerances

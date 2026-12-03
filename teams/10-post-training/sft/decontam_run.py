@@ -1,12 +1,15 @@
 """Decontamination run for one SFT set (G10).
 
     python decontam_run.py --set sft-code-codeforces-cots --input out/codeforces-cots.jsonl --out-dir decontam_out
+    python decontam_run.py --set <set-id> --input <files...> --out-dir <outside-git>/v3 --fingerprint-version v3
 
 For one set it does what the instruction asks and what the eval firewall requires:
 
 1. Runs Team 9's `decontam_check.py` on the FULL fingerprint set (no --benchmarks, --tags or --exclude).
    The first stderr line of the checker gives the set_sha256 and the scope. A scope other than "full set",
-   or a set_sha256 other than the pinned one (fingerprints v2, lab PR #280), is refused.
+   or a set_sha256 other than the pinned one, is refused. The pin is fingerprints v2 (lab PR #280) unless
+   `--fingerprint-version v3` asks for v3 (lab PR #909): the checker then reads `fingerprints/v3` next to
+   `--tools`, and only the v3 set_sha256 is accepted.
 2. Runs Team 9's `canary_scan.py` on the same files. A canary is a leak, never a pass.
 3. Writes the set without the flagged and canary documents (`<set>.clean.jsonl` or `.parquet`).
    A JSONL file is copied byte for byte, row by row.
@@ -30,6 +33,7 @@ import argparse
 import ast
 import hashlib
 import json
+import multiprocessing
 import os
 import re
 import shutil
@@ -43,6 +47,12 @@ from pathlib import Path
 TEAMS = Path(__file__).resolve().parents[2]
 DEFAULT_TOOLS = Path(os.environ.get("G10_DECONTAM_TOOLS", TEAMS / "09-evaluation" / "decontam"))
 PINNED_SET_SHA256 = "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a"  # fingerprints v2, lab PR #280
+PINNED_SETS = {
+    "v2": PINNED_SET_SHA256,
+    "v3": "db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150",  # lab PR #909, merge b9419514
+    "v31": "454e129ced40957cb5d33cf12279e708c8d64e47d84d333d820b80667de10166",  # lab PR #1148, merge ba63ff07 (IndicQA)
+    "v32": "6d579bdf67a5348210d0c20439b75df27d71c22e3828445b2466171b8243ea5c",  # lab PR #1194, merge a68c1770 (IndicGenBench)
+}
 TOOL_FILES = ("decontam_check.py", "canary_scan.py", "fpset.py", "normalize.py", "lab_canary.py")
 HEAD_RE = re.compile(r"^fingerprints (\S+) set_sha256 ([0-9a-f]{64}) \((.*)\)$")
 SUM_RE = re.compile(r"^docs (\d+) flagged (\d+) \([^)]*\) by benchmark (\{.*\})$")
@@ -83,6 +93,28 @@ def read_ids(path, id_field):
                 raise RunError(f"{path.name} line {n}: no '{id_field}' field")
             ids.append(str(r[id_field]))
     return ids
+
+
+# TSAI ruling on TSAI-6 (#1148, 3 Dec 13:15 IST) for the 19-set v3.2 SFT rerun: "use the COVERAGE GATE, not
+# --min-hits 1. A document is flagged when max_coverage is 0.10 or higher. The threshold is fixed now, before the run,
+# and may not be changed after seeing the counts. Any canary hit always flags, whatever the coverage." It is a
+# constant, not an option. The run also logs every document min-hits 1 would flag and the gate does not (guard).
+COVERAGE_GATE = 0.10
+GATES = ("min-hits", "coverage")
+
+
+def gate_split(flagged, canary_ids=frozenset()):
+    """Coverage gate: (ids removed by the gate, below-gate entries). A flagged document without a coverage value is
+    removed (fail closed). Below-gate entries hold ids, coverage and benchmark names only, never text."""
+    removed, below = set(), []
+    for doc_id, r in flagged.items():
+        cov = r["max_coverage"]
+        if cov is None or cov >= COVERAGE_GATE:
+            removed.add(doc_id)
+        elif doc_id not in canary_ids:
+            below.append({"doc_id": doc_id, "max_coverage": cov, "benchmarks": r["benchmarks"],
+                          "n_items": r["n_items"]})
+    return removed, sorted(below, key=lambda b: b["doc_id"])
 
 
 def run_tool(tools, script, args):
@@ -181,9 +213,32 @@ def fingerprint_benchmarks(folder):
         raise RunError(f"cannot read the benchmark list in {folder}/MANIFEST.json: {e}") from e
 
 
+def pinned_sha(version, expect_sha=None):
+    """The set_sha256 required for a fingerprint version. A different expected hash (or '') is refused."""
+    pin = PINNED_SETS[version]
+    if expect_sha is not None and expect_sha != pin:
+        raise RunError(f"--expect-sha is not the pinned set_sha256 of fingerprints {version} ({pin[:8]}...)")
+    return pin
+
+
+def pinned_folder(version, tools):
+    """The folder of one fingerprint set next to Team 9's tools."""
+    folder = Path(tools).resolve().parent / "fingerprints" / version
+    if not (folder / "MANIFEST.json").is_file():
+        raise RunError(f"{folder} holds no fingerprint set: point --tools (or G10_DECONTAM_TOOLS) at a lab main "
+                       f"checkout that has fingerprints {version}")
+    return folder
+
+
 def run_set(set_id, inputs, out_dir, tools=DEFAULT_TOOLS, id_field="id", text_field="text",
-            fingerprints=None, expect_sha=PINNED_SET_SHA256, recheck=True, drop_clean=False):
-    """Run, filter and reconcile one set. Returns the record (also written to <set>.record.json)."""
+            fingerprints=None, expect_sha=PINNED_SET_SHA256, recheck=True, drop_clean=False, gate="min-hits"):
+    """Run, filter and reconcile one set. Returns the record (also written to <set>.record.json).
+
+    gate "min-hits" removes every document the checker flags (its --min-hits 1); gate "coverage" removes those at
+    max_coverage >= COVERAGE_GATE plus every canary hit, and writes the rest of the flagged ones to
+    <set>.below_gate.jsonl (TSAI's guard)."""
+    if gate not in GATES:
+        raise RunError(f"unknown gate {gate!r}")
     tools = Path(tools).resolve()
     out_dir = Path(out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -231,7 +286,11 @@ def run_set(set_id, inputs, out_dir, tools=DEFAULT_TOOLS, id_field="id", text_fi
     id_set = set(ids)
     flagged_ids = set(check["flagged"])
     canary_ids = {h["doc_id"] for h in canary["hits"]}
-    remove = flagged_ids | canary_ids
+    if gate == "coverage":
+        gate_ids, below = gate_split(check["flagged"], canary_ids)
+    else:
+        gate_ids, below = flagged_ids, []
+    remove = gate_ids | canary_ids
     kept = sum(write_clean(p, c, id_field, remove) for p, c in zip(inputs, clean_files))
 
     checks = {
@@ -251,8 +310,14 @@ def run_set(set_id, inputs, out_dir, tools=DEFAULT_TOOLS, id_field="id", text_fi
             raise RunError("decontam_check.py failed on the clean file")
         c2 = parse_check(out2, err2)
         recheck_res = {"docs": c2["docs"], "flagged": c2["flagged_count"], "set_sha256": c2["set_sha256"]}
-        checks["clean_file_flags_0"] = (c2["flagged_count"] == 0 and c2["docs"] == kept
-                                        and c2["set_sha256"] == check["set_sha256"])
+        if gate == "coverage":  # only the logged below-gate documents may still be flagged, all under the gate
+            checks["clean_file_flags_only_below_gate"] = (
+                set(c2["flagged"]) == {b["doc_id"] for b in below} and c2["docs"] == kept
+                and c2["set_sha256"] == check["set_sha256"]
+                and all(v["max_coverage"] is not None and v["max_coverage"] < COVERAGE_GATE for v in c2["flagged"].values()))
+        else:
+            checks["clean_file_flags_0"] = (c2["flagged_count"] == 0 and c2["docs"] == kept
+                                            and c2["set_sha256"] == check["set_sha256"])
 
     record = {
         "set": set_id,
@@ -263,6 +328,8 @@ def run_set(set_id, inputs, out_dir, tools=DEFAULT_TOOLS, id_field="id", text_fi
         "inputs": [{"name": p.name, "bytes": p.stat().st_size, "sha256": sha256_file(p)} for p in inputs],
         "rows_in": len(ids), "rows_flagged": len(flagged_ids), "rows_canary": len(canary_ids),
         "rows_removed": len(remove & id_set), "rows_kept": kept,
+        "gate": gate, "gate_threshold": COVERAGE_GATE if gate == "coverage" else None,
+        "rows_gate_flagged": len(gate_ids), "rows_below_gate": len(below),
         "by_benchmark": check["by_benchmark"],
         "flagged": check["flagged"],
         "canary": {"exit": canary["exit"], "docs_with_canary": canary["docs_with_canary"],
@@ -276,6 +343,10 @@ def run_set(set_id, inputs, out_dir, tools=DEFAULT_TOOLS, id_field="id", text_fi
         for c in clean_files:
             c.unlink()
         record["clean_files_deleted"] = True
+    if gate == "coverage":
+        below_file = out_dir / f"{set_id}.below_gate.jsonl"
+        below_file.write_text("".join(json.dumps(b, ensure_ascii=False) + "\n" for b in below), encoding="utf-8")
+        record["below_gate_file"] = {"name": below_file.name, "rows": len(below), "sha256": sha256_file(below_file)}
     (out_dir / f"{set_id}.record.json").write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n",
                                                    encoding="utf-8")
     return record
@@ -414,12 +485,17 @@ def run_set_reuse(set_id, input_path, out_dir, tools=DEFAULT_TOOLS, id_field="id
         raise RunError("reuse needs a .jsonl input and the existing <set>.clean.jsonl in --out-dir")
     fingerprints = str(Path(fingerprints).resolve()) if fingerprints else None
     fp_args = ["--fingerprints", fingerprints] if fingerprints else []
+    workers = max(1, workers)
     work = out_dir / f".work-{set_id}"
     try:
         kept, removed_ids, removed_file = walk_reused(inp, clean, id_field, work)
         ranges = line_ranges(clean, workers)
-        with ProcessPoolExecutor(min(workers, len(ranges))) as pp:
-            range_ids = list(pp.map(read_ids_range, [(clean, a, b, id_field) for a, b in ranges]))
+        if ranges:
+            with ProcessPoolExecutor(min(workers, len(ranges)),
+                                     mp_context=multiprocessing.get_context("spawn")) as pp:
+                range_ids = list(pp.map(read_ids_range, [(clean, a, b, id_field) for a, b in ranges]))
+        else:
+            range_ids = []
         all_ids = removed_ids + [i for ids in range_ids for i in ids]
         dup = [i for i, c in Counter(all_ids).items() if c > 1]
         with ThreadPoolExecutor(max(1, workers) + 1) as tp:
@@ -545,8 +621,11 @@ def main(argv=None):
     ap.add_argument("--tools", default=str(DEFAULT_TOOLS), help="Team 9's decontam folder")
     ap.add_argument("--id-field", default="id")
     ap.add_argument("--text-field", default="text")
+    ap.add_argument("--fingerprint-version", choices=sorted(PINNED_SETS),
+                    help="check against this fingerprint set next to --tools and require its pinned set_sha256 "
+                         "(without it: the checker's default set, with --expect-sha)")
     ap.add_argument("--fingerprints", help="TEST ONLY: another fingerprint set folder; use with --expect-sha ''")
-    ap.add_argument("--expect-sha", default=PINNED_SET_SHA256, help="expected set_sha256 ('' to skip, test only)")
+    ap.add_argument("--expect-sha", help="expected set_sha256 (default: the v2 pin; '' to skip, test only)")
     ap.add_argument("--no-recheck", action="store_true",
                     help="skip the second pass over the clean file (decontam_report.py then refuses the record)")
     ap.add_argument("--drop-clean", action="store_true",
@@ -555,25 +634,40 @@ def main(argv=None):
                     help="finish a stopped run: take <set>.clean.jsonl from --out-dir, check the removed rows, and "
                          "check the clean file in parallel pieces (one .jsonl input)")
     ap.add_argument("--workers", type=int, default=8, help="parallel shards with --reuse-clean")
+    ap.add_argument("--gate", choices=GATES, default="min-hits",
+                    help="coverage: remove at max_coverage >= 0.10 plus canary hits (TSAI on #1148; required for v32)")
     args = ap.parse_args(argv)
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", args.set_id):
         ap.error("--set must be a plain set id (letters, digits, '.', '_', '-')")
+    if args.fingerprint_version and args.fingerprints:
+        ap.error("--fingerprints is for tests only: do not give it with --fingerprint-version")
+    if args.fingerprint_version == "v32" and args.gate != "coverage":
+        ap.error("the v3.2 rerun uses --gate coverage (TSAI ruling on #1148, 3 Dec)")
+    if args.reuse_clean and args.gate == "coverage":
+        ap.error("--reuse-clean assumes every removed row is a checker hit; run the coverage gate from the start")
     try:
+        fingerprints = args.fingerprints
+        expect_sha = PINNED_SET_SHA256 if args.expect_sha is None else args.expect_sha
+        if args.fingerprint_version:
+            expect_sha = pinned_sha(args.fingerprint_version, args.expect_sha)
+            fingerprints = pinned_folder(args.fingerprint_version, args.tools)
         if args.reuse_clean:
             if len(args.input) != 1:
                 ap.error("--reuse-clean takes one input file")
             rec = run_set_reuse(args.set_id, args.input[0], args.out_dir, args.tools, args.id_field,
-                                args.text_field, args.fingerprints, args.expect_sha, args.workers)
+                                args.text_field, fingerprints, expect_sha, args.workers)
         else:
             rec = run_set(args.set_id, args.input, args.out_dir, args.tools, args.id_field, args.text_field,
-                          args.fingerprints, args.expect_sha, not args.no_recheck, args.drop_clean)
+                          fingerprints, expect_sha, not args.no_recheck, args.drop_clean, args.gate)
     except (RunError, OSError, json.JSONDecodeError) as e:
         print(f"{args.set_id}: {e}", file=sys.stderr)
         return 2
     bad = [k for k, v in rec["checks"].items() if not v]
     status = "OK" if rec["ok"] else "FAILED: " + ", ".join(bad or ["canary found"])
     print(f"{rec['set']}: rows {rec['rows_in']} flagged {rec['rows_flagged']} canary {rec['rows_canary']} "
-          f"kept {rec['rows_kept']} set_sha256 {rec['set_sha256'][:8]}... {status}")
+          f"kept {rec['rows_kept']} set_sha256 {rec['set_sha256'][:8]}... "
+          + (f"gate {rec['gate']} removed {rec['rows_gate_flagged']} below_gate {rec['rows_below_gate']} "
+             if rec.get("gate") == "coverage" else "") + status)
     return 0 if rec["ok"] else 1
 
 

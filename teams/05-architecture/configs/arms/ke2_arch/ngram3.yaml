@@ -1,0 +1,7 @@
+# N-gram memory on the input side: a hashed table of the last 3 token ids, 16,384 buckets x 64, projected to the
+# width (zero at init). Same table size as ngram2; see that file.
+inherit: base.yaml
+intended:
+  arm: ke2-arch-ngram3
+model:
+  ngram_memory: {n: 3, buckets: 16384, dim: 64}

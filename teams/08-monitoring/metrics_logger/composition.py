@@ -34,17 +34,30 @@ _PREFIX_LANE = {"en": "english", "code": "code", "math": "math", "sci": "science
 TRANSLATED_PACK_SUFFIX = "-sangraha-s"
 
 
-def lane_of(pack: str, romanised: bool = False, translated: bool = False) -> str:
-    """The lane of one document, from its pack id and its romanised / translated marks."""
+# Team 01's pack_table.json `domain` -> lane (teams/01-data-a/shards/shard_format_v1.md: each pack's language, script,
+# domain and lane). `domain` is used because the rehearsal pack table's own `lane` is a placeholder ("rehearsal").
+_DOMAIN_LANE = {"english": "english", "en": "english", "code": "code", "code-adjacent": "code", "math": "math",
+                "sci": "science", "science": "science", "indic": "indic"}
+
+
+def lane_of(pack: str, romanised: bool = False, translated: bool = False, domain: str = "", script: str = "") -> str:
+    """The lane of one document.
+
+    From Team 01's pack table when given (`domain`, and `script`: Latin-script Indic is romanised), else from the pack
+    id's prefix. A translated pack (`ind-<lang>-sangraha-s`) or a document marked translated is never native.
+    """
     pack = (pack or "").strip().lower()
-    prefix = pack.split("-", 1)[0]
-    if prefix == "ind":
+    domain = (domain or "").strip().lower()
+    lane = _DOMAIN_LANE.get(domain) if domain else None
+    if lane is None:
+        prefix = pack.split("-", 1)[0]
+        lane = "indic" if prefix == "ind" else _PREFIX_LANE.get(prefix, "other")
+    if lane == "indic":
         if translated or pack.endswith(TRANSLATED_PACK_SUFFIX):
             return "indic_translated"
-        if romanised:
+        if romanised or (script or "").strip().lower() == "latn":
             return "indic_romanised"
-        return "indic"
-    return _PREFIX_LANE.get(prefix, "other")
+    return lane
 
 
 def _count(doc: dict, key: str):
@@ -63,13 +76,15 @@ def batch_composition(docs) -> dict:
     """Composition metrics of one batch; {} when the batch has no tokens.
 
     Each doc is a dict with `pack` and `tokens` (required), `bytes` and `words` (optional), `romanised` and
-    `translated` (optional booleans). A packed sequence that holds pieces of several documents is passed as one entry
+    `translated` (optional booleans), and optionally Team 01's `domain` and `script` for the pack, or an explicit
+    `lane` (one of LANES). A packed sequence that holds pieces of several documents is passed as one entry
     per piece, with the piece's own counts.
     """
     totals = {"tokens": {}, "bytes": {}, "words": {}}
     words_complete = True
     for doc in docs:
-        lane = lane_of(doc.get("pack", ""), bool(doc.get("romanised")), bool(doc.get("translated")))
+        lane = doc.get("lane") or lane_of(doc.get("pack", ""), bool(doc.get("romanised")), bool(doc.get("translated")),
+                                          doc.get("domain", ""), doc.get("script", ""))
         for key in ("tokens", "bytes", "words"):
             n = _count(doc, key)
             if n is None:

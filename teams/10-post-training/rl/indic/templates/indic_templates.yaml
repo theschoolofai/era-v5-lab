@@ -200,3 +200,874 @@
   choices: [क, ख]
   answer: "'क' if a > b else 'ख'"
   wrong: ["'ख' if a > b else 'क'"]
+
+- id: mr_f1_left                     # F1: one subtraction
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    {person}कडे {a} तिकिटे होती. त्याने {b} तिकिटे दिली. आता त्याच्याकडे किती तिकिटे शिल्लक आहेत?
+    अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+  params:
+    a: {int: [20, 90]}
+    b: {int: [2, 19]}
+    person: {pick: [राम, श्याम, गोपाल, हरी]}
+  require: [a > b]
+  answer: a - b
+  wrong: [a + b, a - b - 1]          # added instead of subtracting; off by one
+
+- id: mr_f1_change                   # F1/F6: two steps with rupees (buy, then change from a note)
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: medium
+  prompt: |
+    {person}ने प्रत्येक वस्तू {p} रुपये दराने {x} वस्तू खरेदी केल्या. त्याने {note} रुपयांची नोट दिली. त्याला किती रुपये परत मिळतील?
+    अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+  params:
+    x: {int: [2, 9]}
+    p: {int: [5, 45]}
+    note: {pick: [100, 200, 500]}
+    person: {pick: [राम, श्याम, गोपाल, हरी]}
+  derive:
+    cost: x * p
+  require: [note > cost]
+  answer: note - cost
+  wrong: [cost, note - x - p]        # gave the cost, not the change; added the price once instead of multiplying
+
+- id: mr_f6_minutes                  # F6: hours and minutes to minutes
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    रामने {h} तास {m} मिनिटांचा रेल्वे प्रवास केला. त्याचा प्रवास किती मिनिटांचा होता?
+    अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+  params:
+    h: {int: [1, 6]}
+    m: {int: [5, 55]}
+  answer: h * 60 + m
+  wrong: [h * 100 + m, h + m]        # treated an hour as 100 minutes; just added the two numbers
+
+- id: mr_f3_weekday                  # F3: weekday n days from today (text answer)
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: text
+  difficulty: easy
+  prompt: |
+    आज {today} आहे. आजपासून {n} दिवसांनंतर कोणता वार असेल?
+    फक्त वाराचे नाव <answer>वाराचे नाव</answer> मध्ये लिहा.
+  params:
+    start: {int: [0, 6]}
+    n: {int: [2, 45]}
+  lists:
+    days: [सोमवार, मंगळवार, बुधवार, गुरुवार, शुक्रवार, शनिवार, रविवार]
+  derive:
+    today: days[start]
+    target: days[(start + n) % 7]
+  require: [n % 7 != 0]
+  answer: target
+  wrong: ["days[(start + n + 1) % 7]", "days[(start + n - 1) % 7]"]   # off by one day either way
+
+- id: mr_f2_words_to_digits          # F2: Marathi number words with लाख, हजार, शे
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: medium
+  # Number words 1-99: standard Marathi number names.
+  prompt: |
+    {words} हे अंकांत लिहा.
+    तुमचे उत्तर फक्त अंकांत द्या आणि ते या स्वरूपात लिहा: <answer>संख्या</answer>
+  params:
+    L: {int: [1, 99]}
+    T: {int: [0, 99]}
+    H: {int: [0, 9]}
+    U: {int: [0, 99]}
+  lists:
+    # w[0] (शून्य) is never shown: L is at least 1, and a zero thousand, hundred or last part is left out of the words.
+    w: [शून्य, एक, दोन, तीन, चार, पाच, सहा, सात, आठ, नऊ, दहा, अकरा, बारा, तेरा, चौदा, पंधरा, सोळा, सतरा, अठरा, एकोणीस, वीस, एकवीस, बावीस, तेवीस, चोवीस, पंचवीस, सव्वीस, सत्तावीस, अठ्ठावीस, एकोणतीस, तीस, एकतीस, बत्तीस, तेहतीस, चौतीस, पस्तीस, छत्तीस, सदतीस, अडतीस, एकोणचाळीस, चाळीस, एकेचाळीस, बेचाळीस, त्रेचाळीस, चव्वेचाळीस, पंचेचाळीस, शेहेचाळीस, सत्तेचाळीस, अठ्ठेचाळीस, एकोणपन्नास, पन्नास, एकावन्न, बावन्न, त्रेपन्न, चोपन्न, पंचावन्न, छप्पन्न, सत्तावन्न, अठ्ठावन्न, एकोणसाठ, साठ, एकसष्ट, बासष्ट, त्रेसष्ट, चौसष्ट, पासष्ट, सहासष्ट, सदुसष्ट, अडुसष्ट, एकोणसत्तर, सत्तर, एकाहत्तर, बाहत्तर, त्र्याहत्तर, चौऱ्याहत्तर, पंच्याहत्तर, शहात्तर, सत्त्याहत्तर, अठ्ठ्याहत्तर, एकोणऐंशी, ऐंशी, एक्याऐंशी, ब्याऐंशी, त्र्याऐंशी, चौऱ्याऐंशी, पंच्याऐंशी, शहाऐंशी, सत्त्याऐंशी, अठ्ठ्याऐंशी, एकोणनव्वद, नव्वद, एक्याण्णव, ब्याण्णव, त्र्याण्णव, चौऱ्याण्णव, पंच्याण्णव, शहाण्णव, सत्त्याण्णव, अठ्ठ्याण्णव, नव्याण्णव]
+  derive:
+    n: L * 100000 + T * 1000 + H * 100 + U
+    words: w[L] + ' लाख' + ((' ' + w[T] + ' हजार') if T > 0 else '') + ((' ' + w[H] + 'शे') if H > 0 else '') + ((' ' + w[U]) if U > 0 else '')
+  answer: n
+  wrong: [L * 10000 + T * 1000 + H * 100 + U, n - 100 if H > 0 else n - 1]   # lakh place shifted; hundreds dropped (last digit off by one when H = 0)
+
+- id: mr_f4_compare_choice           # F4: compare two numbers written in Devanagari digits
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: choice
+  difficulty: easy
+  prompt: |
+    यापैकी कोणती संख्या मोठी आहे?
+    अ) {da}
+    ब) {db}
+    तुमचे उत्तर फक्त योग्य पर्यायाच्या अक्षरात द्या आणि ते या स्वरूपात लिहा: <answer>अक्षर</answer>
+  params:
+    a: {int: [100, 999]}
+    b: {int: [100, 999]}
+  derive:
+    da: digits(a, 'Deva')
+    db: digits(b, 'Deva')
+  require: [a != b, a // 100 == b // 100]   # same hundreds digit, so the reader must compare the last two digits
+  choices: [अ, ब]
+  answer: "'अ' if a > b else 'ब'"
+  wrong: ["'ब' if a > b else 'अ'"]
+
+- id: mr_f1_divide                   # F1: equal sharing / division (feminine agreement)
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    {person}कडे {total} आंबे आहेत. तिने ते {groups} टोपल्यांमध्ये समान वाटले. प्रत्येक टोपलीत किती आंबे असतील?
+    अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+  params:
+    a: {int: [4, 25]}
+    groups: {int: [2, 9]}
+    person: {pick: [सीता, गीता, राधा, मीरा]}
+  derive:
+    total: a * groups
+  answer: a
+  wrong: [total, a + groups, total - groups]
+
+- id: mr_f1_two_item_bill            # F1: two-step shopping total (feminine agreement)
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: medium
+  prompt: |
+    {person}ने {p1} रुपये प्रति किलो दराने {q1} किलो सफरचंद आणि {p2} रुपये प्रति किलो दराने {q2} किलो केळी खरेदी केली. तिने एकूण किती रुपये खर्च केले?
+    अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+  params:
+    q1: {int: [2, 6]}
+    p1: {int: [40, 120]}
+    q2: {int: [2, 6]}
+    p2: {int: [20, 60]}
+    person: {pick: [सीता, गीता, राधा, मीरा]}
+  derive:
+    total: q1 * p1 + q2 * p2
+  answer: total
+  wrong: [q1 + p1 + q2 + p2, (q1 + q2) * (p1 + p2)]
+
+- id: mr_f1_age_diff                 # F1: two-step age word problem
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: medium
+  prompt: |
+    {person1}चे वय {a} वर्षे आहे. {person2} {person1}पेक्षा {d} वर्षांनी मोठा आहे. {y} वर्षांनंतर {person2}चे वय किती वर्षे असेल?
+    अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+  params:
+    a: {int: [10, 35]}
+    d: {int: [3, 15]}
+    y: {int: [2, 12]}
+    person1: {pick: [रोहन, अमित, समीर]}
+    person2: {pick: [विजय, अजय, सुरेश]}
+  answer: a + d + y
+  wrong: [a + d, a + y, a - d + y]
+
+- id: mr_f2_crore_words_to_digits    # F2: Marathi number words with कोटी (crore)
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: hard
+  prompt: |
+    {words} हे अंकांत लिहा.
+    तुमचे उत्तर फक्त अंकांत द्या आणि ते या स्वरूपात लिहा: <answer>संख्या</answer>
+  params:
+    C: {int: [1, 9]}
+    L: {int: [0, 99]}
+    T: {int: [0, 99]}
+    H: {int: [0, 9]}
+    U: {int: [0, 99]}
+  lists:
+    w: [शून्य, एक, दोन, तीन, चार, पाच, सहा, सात, आठ, नऊ, दहा, अकरा, बारा, तेरा, चौदा, पंधरा, सोळा, सतरा, अठरा, एकोणीस, वीस, एकवीस, बावीस, तेवीस, चोवीस, पंचवीस, सव्वीस, सत्तावीस, अठ्ठावीस, एकोणतीस, तीस, एकतीस, बत्तीस, तेहतीस, चौतीस, पस्तीस, छत्तीस, सदतीस, अडतीस, एकोणचाळीस, चाळीस, एकेचाळीस, बेचाळीस, त्रेचाळीस, चव्वेचाळीस, पंचेचाळीस, शेहेचाळीस, सत्तेचाळीस, अठ्ठेचाळीस, एकोणपन्नास, पन्नास, एकावन्न, बावन्न, त्रेपन्न, चोपन्न, पंचावन्न, छप्पन्न, सत्तावन्न, अठ्ठावन्न, एकोणसाठ, साठ, एकसष्ट, बासष्ट, त्रेसष्ट, चौसष्ट, पासष्ट, सहासष्ट, सदुसष्ट, अडुसष्ट, एकोणसत्तर, सत्तर, एकाहत्तर, बाहत्तर, त्र्याहत्तर, चौऱ्याहत्तर, पंच्याहत्तर, शहात्तर, सत्त्याहत्तर, अठ्ठ्याहत्तर, एकोणऐंशी, ऐंशी, एक्याऐंशी, ब्याऐंशी, त्र्याऐंशी, चौऱ्याऐंशी, पंच्याऐंशी, शहाऐंशी, सत्त्याऐंशी, अठ्ठ्याऐंशी, एकोणनव्वद, नव्वद, एक्याण्णव, ब्याण्णव, त्र्याण्णव, चौऱ्याण्णव, पंच्याण्णव, शहाण्णव, सत्त्याण्णव, अठ्ठ्याण्णव, नव्याण्णव]
+  derive:
+    n: C * 10000000 + L * 100000 + T * 1000 + H * 100 + U
+    words: w[C] + ' कोटी' + ((' ' + w[L] + ' लाख') if L > 0 else '') + ((' ' + w[T] + ' हजार') if T > 0 else '') + ((' ' + w[H] + 'शे') if H > 0 else '') + ((' ' + w[U]) if U > 0 else '')
+  answer: n
+  wrong: [C * 1000000 + L * 100000 + T * 1000 + H * 100 + U, n - 1000 if T > 0 else n - 1]
+
+- id: mr_f2_shambhar_and_half        # F2: Marathi idiomatic fractional number words (सव्वा, दीड, अडीच, साडे)
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: medium
+  prompt: |
+    {phrase} {u} मिळवल्यास किती होतात?
+    अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+  params:
+    idx: {int: [0, 10]}
+    u: {int: [1, 99]}
+  lists:
+    phrases: [सव्वाशेमध्ये, दीडशेमध्ये, अडीचशेमध्ये, सव्वा हजारांत, दीड हजारांत, अडीच हजारांत, साडेतीन हजारांत, साडेचार हजारांत, सव्वा लाखांत, दीड लाखांत, अडीच लाखांत]
+    vals: [125, 150, 250, 1250, 1500, 2500, 3500, 4500, 125000, 150000, 250000]
+    wrong_vals: [150, 250, 150, 1500, 2500, 1500, 350, 450, 150000, 250000, 150000]
+  derive:
+    phrase: phrases[idx]
+    base: vals[idx]
+    wbase: wrong_vals[idx]
+  answer: base + u
+  wrong: [wbase + u, base - u]
+
+- id: mr_f3_weekday_ago              # F3: weekday n days ago (backward)
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: text
+  difficulty: easy
+  prompt: |
+    आज {today} आहे. आजपासून {n} दिवसांपूर्वी कोणता वार होता?
+    फक्त वाराचे नाव <answer>वाराचे नाव</answer> मध्ये लिहा.
+  params:
+    start: {int: [0, 6]}
+    n: {int: [2, 45]}
+  lists:
+    days: [सोमवार, मंगळवार, बुधवार, गुरुवार, शुक्रवार, शनिवार, रविवार]
+  derive:
+    today: days[start]
+    target: days[(start - n) % 7]
+  require: [n % 7 != 0]
+  answer: target
+  wrong: ["days[(start - n + 1) % 7]", "days[(start - n - 1) % 7]"]
+
+- id: mr_f3_month_gregorian          # F3: Gregorian month n months from now
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: text
+  difficulty: easy
+  prompt: |
+    सध्या {cur} महिना सुरू आहे. यापुढील {n} महिन्यांनंतर कोणता महिना येईल?
+    फक्त महिन्याचे नाव <answer>महिन्याचे नाव</answer> मध्ये लिहा.
+  params:
+    start: {int: [0, 11]}
+    n: {int: [2, 23]}
+  lists:
+    months: [जानेवारी, फेब्रुवारी, मार्च, एप्रिल, मे, जून, जुलै, ऑगस्ट, सप्टेंबर, ऑक्टोबर, नोव्हेंबर, डिसेंबर]
+  derive:
+    cur: months[start]
+    target: months[(start + n) % 12]
+  require: [n % 12 != 0]
+  answer: target
+  wrong: ["months[(start + n + 1) % 12]", "months[(start + n - 1) % 12]"]
+
+- id: mr_f3_month_marathi            # F3: traditional Marathi lunar month n months from now
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: text
+  difficulty: medium
+  prompt: |
+    मराठी पंचांगानुसार (अधिक मास वगळून) सध्या {cur} महिना सुरू आहे. यापुढील {n} महिन्यांनंतर कोणता महिना येईल?
+    फक्त महिन्याचे नाव <answer>महिन्याचे नाव</answer> मध्ये लिहा.
+  params:
+    start: {int: [0, 11]}
+    n: {int: [2, 23]}
+  lists:
+    months: [चैत्र, वैशाख, ज्येष्ठ, आषाढ, श्रावण, भाद्रपद, अश्विन, कार्तिक, मार्गशीर्ष, पौष, माघ, फाल्गुन]
+  derive:
+    cur: months[start]
+    target: months[(start + n) % 12]
+  require: [n % 12 != 0]
+  answer: target
+  also_accept: ["'आश्विन' if target == 'अश्विन' else target"]   # the other common spelling
+  wrong: ["months[(start + n + 1) % 12]", "months[(start + n - 1) % 12]"]
+
+- id: mr_f3_direction_turn           # F3: compass direction after clockwise 90-degree turns
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: text
+  difficulty: medium
+  prompt: |
+    {person} {cur} दिशेकडे तोंड करून उभी आहे. ती उजवीकडे {t} वेळा ९० अंश वळली. आता तिचे तोंड कोणत्या दिशेकडे असेल?
+    फक्त दिशेचे नाव <answer>दिशा</answer> मध्ये लिहा.
+  params:
+    start: {int: [0, 3]}
+    t: {int: [1, 11]}
+    person: {pick: [सीता, गीता, राधा, मीरा, अनिता, कविता, सुनीता, लता, प्रिया, पूजा]}
+  lists:
+    dirs: [उत्तर, पूर्व, दक्षिण, पश्चिम]
+  derive:
+    cur: dirs[start]
+    target: dirs[(start + t) % 4]
+  require: [t % 4 != 0]
+  answer: target
+  wrong: ["dirs[(start + t + 2) % 4]", "dirs[(start + t + 1) % 4]"]
+
+- id: mr_f4_largest_4choice          # F4: 4-choice largest number in Devanagari digits
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: choice
+  difficulty: medium
+  prompt: |
+    यापैकी कोणती संख्या सर्वात मोठी आहे?
+    अ) {da}
+    ब) {db}
+    क) {dc}
+    ड) {dd}
+    तुमचे उत्तर फक्त योग्य पर्यायाच्या अक्षरात द्या आणि ते या स्वरूपात लिहा: <answer>अक्षर</answer>
+  params:
+    h: {int: [1, 9]}
+    u1: {int: [10, 99]}
+    u2: {int: [10, 99]}
+    u3: {int: [10, 99]}
+    u4: {int: [10, 99]}
+  derive:
+    a: h * 100 + u1
+    b: h * 100 + u2
+    c: h * 100 + u3
+    d: h * 100 + u4
+    da: digits(a, 'Deva')
+    db: digits(b, 'Deva')
+    dc: digits(c, 'Deva')
+    dd: digits(d, 'Deva')
+  require: [u1 != u2, u1 != u3, u1 != u4, u2 != u3, u2 != u4, u3 != u4]
+  choices: [अ, ब, क, ड]
+  answer: "'अ' if (a > b and a > c and a > d) else ('ब' if (b > c and b > d) else ('क' if c > d else 'ड'))"
+  wrong: ["'ब' if (a > b and a > c and a > d) else 'अ'"]
+
+- id: mr_f4_deva_add                 # F4: addition of two numbers written in Devanagari digits
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    खालील बेरीज करा: {da} + {db}
+    अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+  params:
+    a: {int: [120, 899]}
+    b: {int: [110, 899]}
+  derive:
+    da: digits(a, 'Deva')
+    db: digits(b, 'Deva')
+  answer: a + b
+  wrong: [a - b if a > b else b - a, a + b + 10, a + b - 10]
+
+- id: mr_f5_passage_who              # F5: reading comprehension span QA (who)
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: text
+  difficulty: easy
+  answer_in_prompt: true
+  prompt: |
+    {p1} सकाळी बाजारात गेली आणि तिने {item1} {v1}. {p2} दुपारी ग्रंथालयात गेला आणि त्याने {item2} वाचले. {p3} संध्याकाळी मैदानावर खेळायला गेली.
+    या उताऱ्यानुसार, {item2} कोणी वाचले?
+    फक्त नाव <answer>नाव</answer> मध्ये लिहा.
+  params:
+    p1: {pick: [सीता, गीता, राधा, मीरा]}
+    p2: {pick: [राम, श्याम, गोपाल, हरी]}
+    p3: {pick: [अनिता, कविता, सुनीता, लता]}
+    item1: {pick: [फळे, भाजी, तांदूळ, गूळ]}
+    item2: {pick: [पुस्तक, वर्तमानपत्र, मासिक, नाटक]}
+  derive:
+    v1: "'आणली' if item1 == 'फळे' or item1 == 'भाजी' else ('आणला' if item1 == 'गूळ' else 'आणले')"
+  answer: p2
+  also_accept: ["p2 + 'ने'"]
+  wrong: [p1, p3]
+
+- id: mr_f5_passage_place            # F5: reading comprehension span QA (where)
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: text
+  difficulty: easy
+  answer_in_prompt: true
+  prompt: |
+    रविवारी {p1} {place1} गेला. {p2} {place2} गेली आणि {p3} {place3} गेला.
+    {p2} कुठे गेली?
+    फक्त ठिकाणाचे नाव <answer>ठिकाण</answer> मध्ये लिहा.
+  params:
+    p1: {pick: [राम, श्याम, गोपाल]}
+    p2: {pick: [सीता, गीता, राधा]}
+    p3: {pick: [अमित, रोहन, विजय]}
+    place1: {pick: [पुण्याला, नाशिकला, नागपूरला]}
+    place2: {pick: [मुंबईला, कोल्हापूरला, साताऱ्याला]}
+    place3: {pick: [ठाण्याला, सोलापूरला, अमरावतीला]}
+  answer: place2
+  also_accept: ["'सातारा' if place2 == 'साताऱ्याला' else ('मुंबई' if place2 == 'मुंबईला' else 'कोल्हापूर')"]   # the bare place name
+  wrong: [place1, place3]
+
+- id: mr_f6_rupees_paise             # F6: rupees and paise to total paise
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    {person}कडे {r} रुपये आणि {p} पैसे आहेत. तिच्याकडे एकूण किती पैसे आहेत?
+    अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+  params:
+    r: {int: [2, 25]}
+    p: {int: [5, 95]}
+    person: {pick: [सीता, गीता, राधा, मीरा]}
+  answer: r * 100 + p
+  wrong: [r * 10 + p, r + p]
+
+- id: mr_f6_metres_cm                # F6: metres and centimetres to total centimetres
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    एका कापडाची लांबी {m} मीटर आणि {cm} सेंटीमीटर आहे. त्या कापडाची एकूण लांबी किती सेंटीमीटर आहे?
+    अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+  params:
+    m: {int: [1, 15]}
+    cm: {int: [5, 95]}
+  answer: m * 100 + cm
+  wrong: [m * 10 + cm, m + cm]
+
+- id: mr_f6_kg_grams                 # F6: kilograms and grams to total grams
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: easy
+  prompt: |
+    एका पिशवीत {kg} किलोग्रॅम आणि {g} ग्रॅम साखर आहे. पिशवीत एकूण किती ग्रॅम साखर आहे?
+    अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+  params:
+    kg: {int: [1, 9]}
+    g: {int: [50, 950]}
+  answer: kg * 1000 + g
+  wrong: [kg * 100 + g, kg + g]
+
+- id: mr_gram_linga_3way             # F7: 3-way Marathi gender (पुल्लिंग, स्त्रीलिंग, नपुंसकलिंग)
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: choice
+  difficulty: medium
+  prompt: |
+    '{word}' या शब्दाचे लिंग ओळखा:
+    अ) पुल्लिंग
+    ब) स्त्रीलिंग
+    क) नपुंसकलिंग
+    तुमचे उत्तर फक्त योग्य पर्यायाच्या अक्षरात द्या: <answer>अक्षर</answer>
+  params:
+    idx: {int: [0, 17]}
+  lists:
+    words: [डोंगर, समुद्र, सूर्य, चंद्र, वाघ, रस्ता, नदी, साखर, भाजी, शाळा, वही, खुर्ची, पुस्तक, पाणी, झाड, फूल, आकाश, घर]
+    genders: [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2]
+  derive:
+    word: words[idx]
+    g: genders[idx]
+  choices: [अ, ब, क]
+  answer: "'अ' if g == 0 else ('ब' if g == 1 else 'क')"
+  wrong: ["'ब' if g == 0 else 'अ'"]
+
+- id: mr_gram_vachan_plural          # F7: Marathi singular to plural morphology
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: text
+  difficulty: medium
+  prompt: |
+    '{singular}' या शब्दाचे योग्य अनेकवचन लिहा.
+    फक्त शब्द <answer>शब्द</answer> मध्ये लिहा.
+  params:
+    idx: {int: [0, 11]}
+  lists:
+    sing: [मुलगा, मुलगी, नदी, पुस्तक, रस्ता, वही, फूल, माणूस, झाड, घोडा, आंबा, दार]
+    plur: [मुलगे, मुली, नद्या, पुस्तके, रस्ते, वह्या, फुले, माणसे, झाडे, घोडे, आंबे, दारे]
+    wplur: [मुलगाँ, मुलग्या, नदियाँ, पुस्तकें, रस्तां, वहियाँ, फूलें, माणूसों, झाडों, घोडाँ, आंबाँ, दारें]
+  derive:
+    singular: sing[idx]
+    target: plur[idx]
+    wtarget: wplur[idx]
+  answer: target
+  wrong: [wtarget]
+
+- id: mr_gram_kaal_tense             # F7: Marathi tense identification (वर्तमान, भूत, भविष्य)
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: choice
+  difficulty: medium
+  prompt: |
+    खालील वाक्याचा काळ ओळखा:
+    "{sent}"
+    अ) वर्तमानकाळ
+    ब) भूतकाळ
+    क) भविष्यकाळ
+    तुमचे उत्तर फक्त योग्य पर्यायाच्या अक्षरात द्या: <answer>अक्षर</answer>
+  params:
+    t: {int: [0, 2]}
+    person: {pick: [राम, श्याम, गोपाल, हरी, अमित, रोहन, विजय, अजय, समीर, सुरेश]}
+    obj: {pick: [पुस्तक, पत्र, काव्य, नाटक, निबंधलेखन, भाषण, वृत्तपत्र, मासिक]}
+  derive:
+    sent: "(person + ' दररोज ' + obj + ' वाचतो.') if t == 0 else (('काल ' + person + 'ने ' + obj + ' वाचले.') if t == 1 else ('उद्या ' + person + ' ' + obj + ' वाचेल.'))"
+  choices: [अ, ब, क]
+  answer: "'अ' if t == 0 else ('ब' if t == 1 else 'क')"
+  wrong: ["'ब' if t == 0 else 'अ'"]
+
+- id: mr_gram_prayog                 # F7: Marathi voice/agreement (कर्तरी, कर्मणी, भावे प्रयोग)
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: choice
+  difficulty: hard
+  prompt: |
+    खालील वाक्यातील प्रयोग ओळखा:
+    "{sent}"
+    अ) कर्तरी प्रयोग
+    ब) कर्मणी प्रयोग
+    क) भावे प्रयोग
+    तुमचे उत्तर फक्त योग्य पर्यायाच्या अक्षरात द्या: <answer>अक्षर</answer>
+  params:
+    p: {int: [0, 2]}
+    person: {pick: [राम, श्याम, गोपाल, हरी, अमित, रोहन, विजय, अजय, समीर, सुरेश, किरण, सागर]}
+    obj: {pick: [आंबा, लाडू, पेरू, केक, समोसा, मोदक]}
+    victim: {pick: [चोराला, मित्राला, भावाला, कुत्र्याला, पक्ष्याला, मांजरीला]}
+  derive:
+    sent: "(person + ' ' + obj + ' खातो.') if p == 0 else ((person + 'ने ' + obj + ' खाल्ला.') if p == 1 else (person + 'ने ' + victim + ' पाहिले.'))"
+  choices: [अ, ब, क]
+  answer: "'अ' if p == 0 else ('ब' if p == 1 else 'क')"
+  wrong: ["'ब' if p == 0 else 'अ'"]
+
+- id: mr_gram_agreement_fill         # F7: Marathi 3-gender + number verb agreement
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: choice
+  difficulty: hard
+  prompt: |
+    रिकाम्या जागी योग्य क्रियापद निवडा:
+    "{subj} {time} {place} ____."
+    अ) गेला
+    ब) गेली
+    क) गेले
+    ड) गेल्या
+    तुमचे उत्तर फक्त योग्य पर्यायाच्या अक्षरात द्या: <answer>अक्षर</answer>
+  params:
+    idx: {int: [0, 3]}
+    time: {pick: [सकाळी, दुपारी, संध्याकाळी, रात्री, काल]}
+    place: {pick: [शाळेत, बाजारात, घरी, बागेत, देवळात, गावाला, शेतात, मैदानात, ग्रंथालयात, दुकानात, ऑफिसमध्ये]}
+  lists:
+    subjs: [तो मुलगा, ती मुलगी, ते मूल, त्या मुली]
+    ans_opts: [अ, ब, क, ड]
+  derive:
+    subj: subjs[idx]
+  choices: [अ, ब, क, ड]
+  answer: ans_opts[idx]
+  wrong: ["'ब' if idx == 0 else 'अ'"]
+
+- id: mr_logic_kinship               # F8: Marathi-specific kinship terms (मामा, काका, आत्या, मावशी)
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: text
+  difficulty: hard
+  prompt: |
+    {puzzle}
+    फक्त नाते <answer>नाते</answer> मध्ये लिहा.
+  params:
+    idx: {int: [0, 3]}
+    p1: {pick: [रोहन, अमित, विजय, किरण, गणेश, प्रकाश, महेश, योगेश]}
+    p2: {pick: [समीर, सागर, निखिल, सुमित, संकेत, प्रतीक, गौरव, तेजस]}
+    p3: {pick: [सीता, गीता, राधा, मीरा, अनिता, कविता, सुनीता, लता]}
+  lists:
+    rels: [मामा, काका, आत्या, मावशी]
+    wrels: [काका, मामा, मावशी, आत्या]
+  derive:
+    puzzle: "(p1 + ' हा ' + p3 + 'चा भाऊ आहे आणि ' + p3 + ' ही ' + p2 + 'ची आई आहे. तर ' + p1 + ' हा ' + p2 + 'चा कोण?') if idx == 0 else ((p1 + ' हा ' + p2 + 'च्या वडिलांचा भाऊ आहे. तर ' + p1 + ' हा ' + p2 + 'चा कोण?') if idx == 1 else ((p3 + ' ही ' + p2 + 'च्या वडिलांची बहीण आहे. तर ' + p3 + ' ही ' + p2 + 'ची कोण?') if idx == 2 else (p3 + ' ही ' + p2 + 'च्या आईची बहीण आहे. तर ' + p3 + ' ही ' + p2 + 'ची कोण?')))"
+  answer: rels[idx]
+  wrong: ["wrels[idx]"]
+
+- id: mr_logic_ranking_4             # F8: 4-person comparative height ranking
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: text
+  difficulty: hard
+  answer_in_prompt: true
+  prompt: |
+    {a} हा {b}पेक्षा उंच आहे. {c} हा {a}पेक्षा उंच आहे, पण {d}पेक्षा ठेंगणा आहे. तर या चौघांमध्ये सर्वात उंच कोण आहे?
+    फक्त नाव <answer>नाव</answer> मध्ये लिहा.
+  params:
+    a: {pick: [अमित, रोहित, सुमित, विक्रम, राहुल, किरण, निखिल, सागर]}
+    b: {pick: [अमित, रोहित, सुमित, विक्रम, राहुल, किरण, निखिल, सागर]}
+    c: {pick: [अमित, रोहित, सुमित, विक्रम, राहुल, किरण, निखिल, सागर]}
+    d: {pick: [अमित, रोहित, सुमित, विक्रम, राहुल, किरण, निखिल, सागर]}
+  require: [a != b, a != c, a != d, b != c, b != d, c != d]
+  answer: d
+  wrong: [a, c, b]
+
+- id: mr_logic_direction_2step       # F8: 2-step compass direction turns
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: text
+  difficulty: medium
+  answer_in_prompt: true             # after a right and a left turn the answer is the starting direction
+  prompt: |
+    {person} {d0} दिशेकडे तोंड करून उभा आहे. तो उजवीकडे ९० अंश वळतो आणि नंतर पुन्हा {t2_word} ९० अंश वळतो. आता त्याचे तोंड कोणत्या दिशेकडे असेल?
+    फक्त दिशेचे नाव <answer>दिशा</answer> मध्ये लिहा.
+  params:
+    start: {int: [0, 3]}
+    mode: {int: [0, 1]}
+    person: {pick: [राम, श्याम, गोपाल, हरी, अमित, रोहन, विजय, अजय, समीर, सुरेश, किरण, सागर, राहुल, निखिल, सुमित, विक्रम, गणेश, प्रकाश, महेश, योगेश, संकेत, प्रतीक, गौरव, तेजस, आशिष, मंगेश]}
+  lists:
+    dirs: [उत्तर, पूर्व, दक्षिण, पश्चिम]
+  derive:
+    d0: dirs[start]
+    t2_word: "'उजवीकडे' if mode == 0 else 'डावीकडे'"
+    target: "dirs[(start + 2) % 4] if mode == 0 else d0"
+  answer: target
+  wrong: ["dirs[(start + 3) % 4]"]
+
+- id: mr_math_percentage             # F1: percentage calculation
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: medium
+  prompt: |
+    {total} चे {pct} टक्के म्हणजे किती?
+    अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+  params:
+    k: {int: [2, 45]}
+    pct: {pick: [10, 20, 25, 30, 40, 60, 75]}
+  derive:
+    total: k * 20
+    ans: (total * pct) // 100
+  answer: ans
+  wrong: [ans + 10, total + pct]
+
+- id: mr_math_profit_loss            # F1: profit percentage (नफा टक्केवारी)
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: medium
+  prompt: |
+    {person}ने एक वस्तू {cp} रुपयांना खरेदी केली आणि {sp} रुपयांना विकली. तर तिला किती टक्के नफा झाला?
+    अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+  params:
+    k: {int: [2, 12]}
+    pct: {pick: [10, 15, 20, 25, 30, 40, 50]}
+    person: {pick: [सीता, गीता, राधा, मीरा]}
+  derive:
+    cp: k * 100
+    sp: cp + k * pct
+  answer: pct
+  wrong: [sp - cp, pct + 10]
+
+- id: mr_math_simple_interest        # F1: simple interest (सरळव्याज)
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: hard
+  prompt: |
+    {p} रुपये मुद्दलावर वार्षिक {r} टक्के दराने {t} वर्षांत किती रुपये सरळव्याज मिळेल?
+    अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+  params:
+    k: {int: [5, 30]}
+    r: {int: [4, 12]}
+    t: {int: [2, 5]}
+  derive:
+    p: k * 100
+    ans: k * r * t
+  answer: ans
+  wrong: [p + ans, k * r]
+
+- id: mr_math_speed_dist             # F1: speed, time and distance
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: integer
+  difficulty: medium
+  prompt: |
+    एक गाडी ताशी {s} किलोमीटर वेगाने धावते. ती {t} तासांत किती किलोमीटर अंतर कापेल?
+    अंतिम उत्तर <answer>संख्या</answer> मध्ये लिहा.
+  params:
+    s: {int: [25, 80]}
+    t: {int: [2, 8]}
+  answer: s * t
+  wrong: [s + t, s * t + s]
+
+- id: mr_lang_idioms_mhani           # F9: Marathi proverbs (म्हणी) meaning match
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: choice
+  difficulty: hard
+  prompt: |
+    '{idiom}' या मराठी म्हणीचा योग्य अर्थ कोणता?
+    अ) {opt0}
+    ब) {opt1}
+    क) {opt2}
+    ड) {opt3}
+    तुमचे उत्तर फक्त योग्य पर्यायाच्या अक्षरात द्या: <answer>अक्षर</answer>
+  params:
+    idx: {int: [0, 5]}
+    rot: {int: [0, 3]}
+  lists:
+    idioms: [काखेत कळसा गावाला वळसा, अति तेथे माती, नाव मोठे लक्षण खोटे, पाण्यात राहून माशाशी वैर, हातचे सोडून पळत्याच्या पाठीस लागणे, अंथरूण पाहून पाय पसरावे]
+    meanings: [वस्तू जवळ असूनही सर्वत्र शोधत राहणे, कोणत्याही गोष्टीचा अतिरेक नुकसानकारक असतो, कीर्ती मोठी पण प्रत्यक्ष गुण कमी असणे, ज्यांच्या सोबत राहायचे त्यांच्याशीच शत्रुत्व ठेवणे, हातात असलेले सोडून अनिश्चित गोष्टीच्या मागे धावणे, आपल्या ऐपतीप्रमाणेच खर्च करावा]
+    ans_opts: [अ, ब, क, ड]
+  derive:
+    idiom: idioms[idx]
+    m0: meanings[idx]
+    m1: meanings[(idx + 1) % 6]
+    m2: meanings[(idx + 2) % 6]
+    m3: meanings[(idx + 3) % 6]
+    opt0: "m0 if rot == 0 else (m3 if rot == 1 else (m2 if rot == 2 else m1))"
+    opt1: "m1 if rot == 0 else (m0 if rot == 1 else (m3 if rot == 2 else m2))"
+    opt2: "m2 if rot == 0 else (m1 if rot == 1 else (m0 if rot == 2 else m3))"
+    opt3: "m3 if rot == 0 else (m2 if rot == 1 else (m1 if rot == 2 else m0))"
+  choices: [अ, ब, क, ड]
+  answer: ans_opts[rot]
+  wrong: ["'ब' if rot == 0 else 'अ'"]
+
+- id: mr_lang_antonym_synonym        # F9: Marathi antonyms (विरुद्धार्थी शब्द)
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: choice
+  difficulty: medium
+  prompt: |
+    '{word}' या शब्दाचा योग्य विरुद्धार्थी शब्द कोणता?
+    अ) {opt0}
+    ब) {opt1}
+    क) {opt2}
+    ड) {opt3}
+    तुमचे उत्तर फक्त योग्य पर्यायाच्या अक्षरात द्या: <answer>अक्षर</answer>
+  params:
+    idx: {int: [0, 7]}
+    rot: {int: [0, 3]}
+  lists:
+    words: [प्राचीन, सुलभ, आशा, ज्ञानी, कृतज्ञ, स्वातंत्र्य, सुगम, सतेज]
+    ants: [अर्वाचीन, दुर्मिळ, निराशा, अज्ञानी, कृतघ्न, पारतंत्र्य, दुर्गम, निस्तेज]
+    ans_opts: [अ, ब, क, ड]
+  derive:
+    word: words[idx]
+    a0: ants[idx]
+    a1: ants[(idx + 1) % 8]
+    a2: ants[(idx + 2) % 8]
+    a3: ants[(idx + 3) % 8]
+    opt0: "a0 if rot == 0 else (a3 if rot == 1 else (a2 if rot == 2 else a1))"
+    opt1: "a1 if rot == 0 else (a0 if rot == 1 else (a3 if rot == 2 else a2))"
+    opt2: "a2 if rot == 0 else (a1 if rot == 1 else (a0 if rot == 2 else a3))"
+    opt3: "a3 if rot == 0 else (a2 if rot == 1 else (a1 if rot == 2 else a0))"
+  choices: [अ, ब, क, ड]
+  answer: ans_opts[rot]
+  wrong: ["'ब' if rot == 0 else 'अ'"]
+
+- id: mr_f5_passage_neg_order        # F5: reading comprehension with negation and temporal order
+  author: thinktinkergreen
+  team2_reviewer: ""
+  eligibility: eval
+  language: mr
+  script: Deva
+  answer_type: text
+  difficulty: hard
+  answer_in_prompt: true
+  prompt: |
+    {p1}, {p2} आणि {p3} या तिघींनी शाळेच्या स्पर्धेत भाग घेतला. {p1}ने {t1} पूर्ण {v1}, पण {t2} केले नाही. {p2}ने आधी {t2} केले आणि नंतर {t1} {v1}. {p3}ने फक्त {t3} {v3}.
+    यापैकी कोणी {t1} पूर्ण {v1}, पण {t2} केले नाही?
+    फक्त नाव <answer>नाव</answer> मध्ये लिहा.
+  params:
+    p1: {pick: [सीता, गीता, राधा]}
+    p2: {pick: [मीरा, कविता, अनिता]}
+    p3: {pick: [सुनीता, लता, प्रिया]}
+    t1: {pick: [निबंधलेखन, चित्रकला, गायन]}
+    t2: {pick: [वक्तृत्व, नृत्य, वाचन]}
+    t3: {pick: [रांगोळी, नाटिका, खेळ]}
+  derive:
+    v1: "'केली' if t1 == 'चित्रकला' else 'केले'"
+    v3: "'खेळले' if t3 == 'खेळ' else 'केली'"
+  answer: p1
+  also_accept: ["p1 + 'ने'"]
+  wrong: [p2, p3]

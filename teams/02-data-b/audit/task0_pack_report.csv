@@ -1,0 +1,23 @@
+pack,lang,docs,in_claimed_lang_pct,another_language_pct,english_heavy_pct,short_pct,other_script_pct,models_split_pct,mixed_en_pct,claimed_pct,another_language,english_heavy,short,other_script,models_split,mixed_en,claimed,relabel,keep_latin_heavy,keep,reader_sheets,reader_random_rows,reader_pack_lang_pct,reader_mixed_en_pct
+ind-hi-fw2,hi,14393,99.37,0.01,0.53,0.00,0.02,0.06,18.45,80.93,1,77,0,3,9,2655,11648,1,77,14315,"mittalutkarsh (human); riteshverma (machine-assisted, reader-checked)",72,100.00,0.00
+ind-hi-hplt,hi,8840,99.77,0.00,0.21,0.00,0.00,0.01,25.48,74.30,0,19,0,0,1,2252,6568,0,19,8821,"mittalutkarsh (human); riteshverma (machine-assisted, reader-checked)",72,100.00,0.00
+ind-hi-indiccorp,hi,111930,96.08,0.01,0.01,2.57,0.00,1.33,4.08,92.00,7,12,2880,0,1493,4566,102972,7,12,111911,"mittalutkarsh (human); riteshverma (machine-assisted, reader-checked)",72,100.00,0.00
+ind-hi-sangraha-s,hi,8368,94.71,0.25,0.11,2.93,0.01,2.00,0.56,94.14,21,9,245,1,167,47,7878,21,9,8338,"mittalutkarsh (human); riteshverma (machine-assisted, reader-checked)",72,100.00,0.00
+ind-hi-sangraha-v,hi,14831,99.40,0.11,0.15,0.00,0.01,0.34,11.88,87.52,16,22,0,1,50,1762,12980,16,22,14793,"mittalutkarsh (human); riteshverma (machine-assisted, reader-checked)",72,100.00,0.00
+ind-mr-fw2,mr,11555,99.86,0.00,0.11,0.00,0.00,0.03,17.64,82.22,0,13,0,0,3,2038,9501,0,13,11542,not reader-checked,,,
+ind-mr-sangraha-v,mr,12299,99.80,0.01,0.07,0.00,0.00,0.12,13.28,86.52,1,9,0,0,15,1633,10641,1,9,12289,not reader-checked,,,
+ind-sa-fw2,sa,5963,99.70,0.00,0.29,0.00,0.02,0.00,15.80,83.90,0,17,0,1,0,942,5003,0,17,5946,"rjvim (machine-assisted, reader-checked)",50,98.00,10.00
+ind-bn-fw2,bn,11317,99.66,0.00,0.29,0.00,0.04,0.00,4.52,95.15,0,33,0,5,0,511,10768,0,33,11284,not reader-checked,,,
+ind-bn-sangraha-v,bn,10430,99.84,0.01,0.08,0.01,0.00,0.07,5.90,93.94,1,8,1,0,7,615,9798,1,8,10421,not reader-checked,,,
+ind-gu-fw2,gu,23357,99.46,0.00,0.45,0.00,0.09,0.00,12.89,86.57,0,106,0,21,0,3011,20219,0,106,23251,not reader-checked,,,
+ind-kn-fw2,kn,7916,99.58,0.00,0.37,0.00,0.04,0.01,11.29,88.29,0,29,0,3,1,894,6989,0,29,7887,keshavamurali (human),50,100.00,16.00
+ind-kn-sangraha-s,kn,5244,98.09,0.00,0.06,1.32,0.00,0.53,0.42,97.67,0,3,69,0,28,22,5122,0,3,5241,keshavamurali (human),50,100.00,16.00
+ind-kn-sangraha-v,kn,8640,99.47,0.00,0.50,0.00,0.02,0.01,9.71,89.76,0,43,0,2,1,839,7755,0,43,8597,keshavamurali (human),50,100.00,16.00
+ind-ml-fw2,ml,19161,99.66,0.00,0.33,0.00,0.01,0.00,12.30,87.36,0,64,0,2,0,2356,16739,0,64,19097,"umeshnmenon (machine-assisted, reader-checked)",49,100.00,4.08
+ind-or-fw2,or,34012,99.73,0.00,0.23,0.00,0.04,0.00,6.78,92.95,0,79,0,13,0,2305,31615,0,79,33933,nitinranjansharma (human),50,100.00,6.00
+ind-ta-fw2,ta,6824,99.59,0.00,0.32,0.00,0.09,0.00,8.54,91.05,0,22,0,6,0,583,6213,0,22,6802,truesrini (human),50,100.00,14.00
+ind-ta-sangraha-s,ta,4372,98.95,0.00,0.14,0.87,0.00,0.05,0.64,98.31,0,6,38,0,2,28,4298,0,6,4366,truesrini (human),50,100.00,14.00
+ind-ta-sangraha-v,ta,6861,99.71,0.00,0.19,0.00,0.10,0.00,10.38,89.33,0,13,0,7,0,712,6129,0,13,6848,truesrini (human),50,100.00,14.00
+ind-te-fw2,te,6056,99.52,0.00,0.40,0.00,0.08,0.00,13.92,85.60,0,24,0,5,0,843,5184,0,24,6032,oddjoker91 (human),50,100.00,6.00
+ind-te-sangraha-s,te,4829,99.57,0.00,0.00,0.43,0.00,0.00,0.43,99.13,0,0,21,0,0,21,4787,0,0,4829,oddjoker91 (human),50,100.00,6.00
+ind-te-sangraha-v,te,8692,99.91,0.00,0.09,0.00,0.00,0.00,9.99,89.92,0,8,0,0,0,868,7816,0,8,8684,oddjoker91 (human),50,100.00,6.00
