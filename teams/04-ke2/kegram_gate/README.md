@@ -25,7 +25,7 @@ placeholders.
 | File | What |
 |---|---|
 | `kegram_gate.py` | the gate: `run(GateConfig) -> report`, CLI with `--json`; `block_input()` = the pre_spread join |
-| `bench_kegram_step.py` | ms per KE-gram step (memory + gate, forward and backward) on `--device cuda` or `cpu`; `needs GPU run` without CUDA |
+| `bench_kegram_step.py` | ms per KE-gram step (memory + gate, forward and backward) on `--device cuda` or `cpu`; `needs GPU run` without CUDA; reports the hardware type only (GPU memory class), `--device-name` adds the product name |
 | `v5_pin/` | pinned copy of `v5/model/kegram.py` and `norms.py` from `theschoolofai/era-v5-review-team-04@f4af28c`, read-only fallback |
 | `results/kegram_gate_p1536_d1024_cpu.json` | the full report of the run below |
 | `results/bench_kegram_step_cpu_d1024.json` | the CPU timing below |

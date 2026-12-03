@@ -8,7 +8,7 @@ whatever the token count.
     python teams/04-ke2/kegram_gate/bench_kegram_step.py --device cuda --d-model <width> --n-layer <depth> --batch 8 --seq 2048 --dtype bf16
     python teams/04-ke2/kegram_gate/bench_kegram_step.py --device cpu --d-model 256 --n-layer 8 --batch 1 --seq 128   # dry check
 
-Without CUDA, --device cuda exits with "needs GPU run". The report names the hardware type only (torch's device name).
+Without CUDA, --device cuda exits with "needs GPU run". The report names the hardware type only (GPU memory class; --device-name adds the product name).
 """
 
 from __future__ import annotations
@@ -51,6 +51,7 @@ def main(argv=None) -> int:
     ap.add_argument("--warmup", type=int, default=3)
     ap.add_argument("--steps", type=int, default=10)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--device-name", action="store_true", help="also print the GPU product name (off by default: hardware type only)")
     ap.add_argument("--json", default=None)
     a = ap.parse_args(argv)
 
@@ -108,7 +109,12 @@ def main(argv=None) -> int:
     ts = timed(step, a.steps)
     with torch.no_grad():
         tc = timed(kegram.cells, a.steps)
-    hardware = torch.cuda.get_device_name(dev) if dev.type == "cuda" else f"cpu, {torch.get_num_threads()} threads"
+    if dev.type == "cuda":                                              # hardware type only (TSAI rule): memory class, no product or machine name
+        hardware = f"cuda gpu, {torch.cuda.get_device_properties(dev).total_memory / 2**30:.0f} GiB"
+        if a.device_name:
+            hardware += f" ({torch.cuda.get_device_name(dev)})"
+    else:
+        hardware = f"cpu, {torch.get_num_threads()} threads"
     rep = {"hardware_type": hardware, "torch": torch.__version__, "dtype_mode": a.dtype, **source_info(root, kind), **table_info,
            "config": {"d_model": a.d_model, "n_layer": a.n_layer, "kegram_n": a.kegram_n, "kegram_layers": [1], "join": "pre_spread",
                       "hash_slots": a.hash_slots, "L": cfg.L, "batch": a.batch, "seq": a.seq, "tokens_per_step": a.batch * a.seq},
