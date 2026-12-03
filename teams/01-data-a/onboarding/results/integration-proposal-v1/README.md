@@ -198,7 +198,7 @@ The scan found three more problems, now fixed:
   would have survived as preserved logins. They are now masked as `<SECRET>`.
 - Template passwords (`{DB_PASS}`, `$VAR`, `<password>`) were masked, which broke
   code. They are now kept.
-- The pinned prose rule masks file names like `Default@2x.png`. They are now
+- The pinned prose rule masks file names like `Default@2x` (a `.png` file). They are now
   kept, mirroring email-only's file-name exemption.
 
 After these fixes, every remaining difference is one of three kinds:

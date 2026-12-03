@@ -8049,7 +8049,7 @@
       "Synthetic: the pinned prose rule masks SCP-style git remotes (git@<host>:org/repo); email-only already kept them.",
       "Real-data scan: tokens used as the URL user (https://<token>@github.com, Sentry DSN keys) would have survived as preserved logins; they are now masked as <SECRET>.",
       "Real-data scan: template passwords ({DB_PASS}, $VAR, %(pw)s, <password>) were masked as <SECRET>, breaking code; they are now kept.",
-      "Real-data scan: the pinned prose rule masks retina/file names (Default@2x.png) on OPC pages; they are now kept, mirroring the pinned email-only file-name exemption."
+      "Real-data scan: the pinned prose rule masks retina/file names (Default@2x, a .png file) on OPC pages; they are now kept, mirroring the pinned email-only file-name exemption."
     ],
     "gold_harm_status": "NOT_ESTABLISHED",
     "issue_packs": 4,

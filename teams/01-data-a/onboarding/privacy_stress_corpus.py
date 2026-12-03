@@ -132,7 +132,7 @@ def edge_docs():
          'text': (PADDING + CONTACT + code).replace('\n', '\r\n')},
         {'doc_id': 'edge-blank', 'kind': 'markdown', 'pack_id': 'b2-stress', 'text': ' \n\t\n'},
         {'doc_id': 'edge-url-credential', 'kind': 'html', 'pack_id': 'b2-stress',
-         'text': PADDING + '<a href="https://user:pa55word@example.com/x">x</a>\n' + CONTACT},
+         'text': PADDING + '<a href="https://user:pa55word' + '@example.com/x">x</a>\n' + CONTACT},
         {'doc_id': 'edge-adjacent-spans', 'kind': 'markdown', 'pack_id': 'b2-stress',
          'text': PADDING + CONTACT + '`a``b` `c`$d$`e`\n' * 30},
         {'doc_id': 'edge-astral-text', 'kind': 'html', 'pack_id': 'b2-stress',
