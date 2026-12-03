@@ -1,6 +1,8 @@
 # prd6 — orchestration baseline
 
 Scope: shared draft contracts and machine-readable historical readiness baseline.
+
+Follow-up evidence: [synthetic converter-to-dispatch handoff](synthetic-handoff-v1/README.md).
 Sprint starting commit: `afa7eb4263e08917c9e2c156bbe90709454a4f1b`.
 Implementation parent: `04ab00563e7a3f577fc2711904723bb1af89700d`.
 Implementation revision: use the commit containing this delivery; no self-hash.
