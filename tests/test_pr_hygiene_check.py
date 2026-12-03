@@ -117,6 +117,21 @@ class HygieneTests(unittest.TestCase):
         wild.write_text("notes/*\tbroad\nnotes/\tbroad\nnotes/copy.md\n", encoding="utf-8")
         self.assertEqual(hygiene.load_allowlist(wild), {})
 
+    def test_checker_files_are_allowlisted_and_size_still_applies(self):
+        allow = hygiene.load_allowlist(ROOT / "tools" / "pr_hygiene_allowlist.txt")
+        sources = (
+            "tools/pr_hygiene_check.py",
+            "tests/test_pr_hygiene_check.py",
+            "docs/pr-hygiene-examples.md",
+        )
+        for rel in sources:
+            data = (ROOT / rel).read_bytes()
+            self.assertEqual(hygiene.scan_record(hygiene.Record(rel, data), allow), [], rel)
+            copy = "notes/not-allowlisted" + Path(rel).suffix
+            self.assertTrue(hygiene.scan_record(hygiene.Record(copy, data), allow), rel)
+            huge = hygiene.scan_record(hygiene.Record(rel, data, LIMIT + 1), allow)
+            self.assertEqual([item.rule for item in huge], ["OVERSIZE"])
+
     def test_many_findings_one_file_and_pr_body_lines(self):
         text = f"ada@lab.org {GPU}\n/home/ada/proj\n"
         found = hygiene.scan_text("mix.txt", text)
