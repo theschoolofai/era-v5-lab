@@ -6,7 +6,7 @@
  "held_back": {"what": "The KAS head code. TSAI decides on Sat 5 Dec 2026", "path": "(^|[/_.-])kas([/_.-]|$)|kas_", "code": "\\bW_out\\b|\\btok_[cu]\\b|KASHead|KASCodec|KASInput|fold_kas_head|kas_head_ce|^\\s*(?:class|def)\\s+\\w*[Kk][Aa][Ss]_|^\\s*class\\s+\\w*KAS"},
  "teams": {
   "01-data-a": {"becomes": "Cleaning, duplicate removal and the shard writer", "take": ["pipeline", "spec_v1", "spec_v1_1", "dedup", "shards", "tests", "jobs/2026-12-02-sample-1pct-p1536/README.md"]},
-  "02-data-b": {"becomes": "Indian-language rules and the share of each language", "take": ["indic_rules", "mix", "romanised", "filters", "audit", "supply", "quality", "waste"]},
+  "02-data-b": {"becomes": "Indian-language rules and the share of each language", "take": ["indic_rules", "mix", "romanised", "filters", "audit", "supply", "quality", "waste", "pipeline"]},
   "03-tokenizer": {"becomes": "The frozen tokenizer and its checks", "take": ["release", "harness"]},
   "04-ke2": {"becomes": "The output head with its tests", "take": ["src", "tests", "fixtures", "handoff/kas_v2_fold"]},
   "05-architecture": {"becomes": "The model configuration and the training code", "take": ["configs", "harness", "tests", "experiments/evidence/run_a/metrics.jsonl", "jobs/evidence/2026-11-15-dryrun1/smoke.md"]},

@@ -16,7 +16,7 @@ This plan says what the public repository holds: its layout, its licence, its RE
 | Team folder | Becomes | What goes in |
 |---|---|---|
 | `01-data-a` | Cleaning, duplicate removal and the shard writer | `pipeline`, `spec_v1`, `spec_v1_1`, `dedup`, `shards`, `tests` |
-| `02-data-b` | Indian-language rules and the share of each language | `indic_rules`, `mix`, `romanised`, `filters`, `audit`, `supply`, `quality`, `waste` |
+| `02-data-b` | Indian-language rules and the share of each language | `indic_rules`, `mix`, `romanised`, `filters`, `audit`, `supply`, `quality`, `waste`, `pipeline` |
 | `03-tokenizer` | The frozen tokenizer and its checks | `release`, `harness` |
 | `04-ke2` | The output head with its tests | `src`, `tests`, `fixtures`, `handoff/kas_v2_fold` |
 | `05-architecture` | The model configuration and the training code | `configs`, `harness`, `tests` |
@@ -68,7 +68,7 @@ Release found these by a search for licence words. Each team confirms that its f
 | What is left | Owner |
 |---|---|
 | The licence of the code, and where the repository is published | TSAI |
-| Confirm the row of the team folder. Data B confirmed its row ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7382599146)). Its `pipeline` folder follows when #1297 merges | Each other team lead |
+| Confirm the row of the team folder. Data B confirmed its row ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7382599146)). | Each other team lead |
 | Names of people: remove them, or leave the files out | The owner teams in `layout.json` |
 | Hardware names: write the type only | The owner teams in `layout.json` |
 | The held-back head: which files come in | TSAI, KE2 |
