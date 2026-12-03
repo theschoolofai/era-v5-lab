@@ -10,6 +10,7 @@ import importlib.util
 import json
 import os
 import socket
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -252,6 +253,86 @@ def test_always_on_selections(corpus):
     assert plain.always_on == [] and plain.composition(3)["always_on"] == {}
 
 
+def _with_bounds(cfg, loader, lanes, always_on, on="warn"):
+    """cfg plus bounds: lanes and always_on are {name: points} or one number for every name."""
+    pick = lambda v, names: dict(v) if isinstance(v, dict) else {k: v for k in names}
+    return dict(cfg, bounds={"on_violation": on, "lanes": pick(lanes, loader.bound_lanes),
+                             "always_on": pick(always_on, [e["name"] for e in loader.always_on])})
+
+
+def test_per_batch_bounds_warn_or_stop_at_the_batch(corpus):
+    """TSAI review of #991, item 2: every lane and always-on entry has a per-batch bound, checked in next();
+    warn goes on (rank 0 warns), error stops at that batch with the position unchanged; batches never change."""
+    cfg = corpus.config(rows=8, seq_len=256)
+    plain = ml.MixtureLoader(cfg)
+    ref = [plain.next() for _ in range(30)]
+    probe = ml.MixtureLoader(_with_bounds(cfg, plain, 1e-9, 1e-9))     # every share counts as outside: measure
+    worst = {}
+    for n in range(30):
+        for x in probe.share_check(n):
+            worst[x["name"]] = max(worst.get(x["name"], 0), x["off_pts"])
+    assert set(worst) == set(plain.bound_lanes) | {"indic"} and worst["indic"] < 1.5 and max(worst.values()) > 1
+
+    loose = ml.MixtureLoader(_with_bounds(cfg, plain, {k: v + 0.01 for k, v in worst.items() if k in plain.bound_lanes},
+                                          worst["indic"] + 0.01, on="error"))
+    assert loose.config_sha256 == plain.config_sha256                  # bounds are not part of the batches
+    assert all(torch.equal(loose.next(), ref[n]) for n in range(30))
+
+    lane = max(plain.bound_lanes, key=worst.get)
+    tight = {k: (worst[lane] / 2 if k == lane else 100) for k in plain.bound_lanes}
+    first = next(n for n in range(30) if any(x["name"] == lane and x["off_pts"] > worst[lane] / 2
+                                              for x in probe.share_check(n)))
+    warn = ml.MixtureLoader(_with_bounds(cfg, plain, tight, 100))
+    with pytest.warns(UserWarning, match=f"batch {first} share outside bounds: {lane} "):
+        got = [warn.next() for _ in range(30)]
+    assert all(torch.equal(a, b) for a, b in zip(got, ref))
+    quiet = ml.MixtureLoader(_with_bounds(cfg, plain, tight, 100), dp_rank=1, dp_world=2)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        [quiet.next() for _ in range(30)]                              # only rank 0 warns
+
+    for rank, world in ((0, 1), (1, 2)):
+        stop = ml.MixtureLoader(_with_bounds(cfg, plain, tight, 100, on="error"), dp_rank=rank, dp_world=world)
+        for n in range(first):
+            assert torch.equal(stop.next(), ref[n][rank::world])
+        with pytest.raises(ml.ShareOutOfBounds, match=f"batch {first}: {lane} .*points off, bound"):
+            stop.next()
+        assert stop.position == first and stop.state_dict()["position"] == first
+
+
+def test_bounds_config_errors(corpus):
+    cfg = corpus.config()
+    loader = ml.MixtureLoader(cfg)
+    ok = _with_bounds(cfg, loader, 5, 0.25)
+    ml.MixtureLoader(ok)
+    lanes = dict(ok["bounds"]["lanes"])
+    cases = [({"on_violation": "stop"}, "on_violation: 'stop'"),
+             ({"lanes": {k: v for k, v in lanes.items() if k != "math"}}, r"bounds.lanes: missing \['math'\]"),
+             ({"lanes": dict(lanes, maths=5)}, r"unknown \['maths'\]"),
+             ({"always_on": {}}, r"bounds.always_on: missing \['indic'\]"),
+             ({"lanes": dict(lanes, math=0)}, "numbers > 0"),
+             ({"lanes": dict(lanes, math=True)}, "numbers > 0"),
+             ({"extra": 1}, "unknown")]
+    for change, msg in cases:
+        with pytest.raises(ValueError, match=msg):
+            ml.MixtureLoader(dict(ok, bounds=dict(ok["bounds"], **change)))
+    gone = corpus.config(lanes=dict(LANES, physics=1), missing="renormalise")   # a weights lane not read: allowed
+    ml.MixtureLoader(dict(gone, bounds=dict(ok["bounds"], lanes=dict(lanes, physics=5))))
+
+
+def test_bounds_check_a_lane_that_is_an_always_on_entry_once(corpus):
+    """The indic lane holds exactly the always-on entry's packs: it is checked once, by bounds.always_on, and a
+    bounds.lanes value for it is refused (one number, one message)."""
+    cfg = corpus.config()
+    loader = ml.MixtureLoader(cfg)
+    assert loader._lane_is_always == {"indic": "indic"} and "indic" not in loader.bound_lanes
+    ok = _with_bounds(cfg, loader, 100, 1e-9)                          # only the always-on entry is outside
+    bad = ml.MixtureLoader(ok).share_check(0)
+    assert [(x["kind"], x["name"]) for x in bad] == [("always_on", "indic")]
+    with pytest.raises(ValueError, match=r"bounds.lanes: \['indic'\]: these lanes are exactly the always-on"):
+        ml.MixtureLoader(dict(ok, bounds=dict(ok["bounds"], lanes=dict(ok["bounds"]["lanes"], indic=1))))
+
+
 WEIGHT_SETS = {
     "equal": {"code": 1, "code-adjacent": 1, "english": 1, "math": 1, "science": 1},
     "skewed": {"code": 0.60, "code-adjacent": 0.05, "english": 0.20, "math": 0.10, "science": 0.05},
@@ -372,9 +453,35 @@ def test_caps_stop_before_any_pack_passes_its_cap(corpus, caps, limit):
     a.load_state_dict(_state_at(corpus.config(caps=caps), stop))
     with pytest.raises(ml.CapReached):
         a.next()
-    ml.MixtureLoader(corpus.config(caps=caps, total=stop))             # exact: every batch up to stop can be laid out
-    with pytest.raises(ValueError, match="exceeds the caps"):
+    exact = ml.MixtureLoader(corpus.config(caps=caps, total=stop))
+    assert exact.cap_check() == {"total_batches": stop, "ok": True, "stop": None, "cap": "",
+                                 "passes": exact.cap_check(stop)["passes"]}
+    over = exact.cap_check(stop + 1)                                   # exact: the batch next() refuses, and why
+    assert over["ok"] is False and over["stop"] == stop and over["cap"] == why[0]
+    assert over["passes"] == {s: round(max(passes[p] for p in ps), 6) for s, ps in exact.source_packs.items()}
+    est, name = exact.cap_estimate()                                   # early, never late
+    assert est is not None and est <= stop and "source" in name
+    with pytest.warns(UserWarning, match="may pass a cap"):
         ml.MixtureLoader(corpus.config(caps=caps, total=stop + 1))
+
+
+def test_start_up_does_not_replay_to_total_batches(corpus, monkeypatch):
+    """TSAI review of #991, item 1: start-up is O(packs) whatever total_batches is (no plan step at start)."""
+    steps = []
+    step = ml.MixtureLoader._step
+    monkeypatch.setattr(ml.MixtureLoader, "_step", lambda self, *a, **k: (steps.append(1), step(self, *a, **k))[1])
+    for total in (1, 10**4, 10**9):
+        ml.MixtureLoader(corpus.config(total=total, caps={"max_source_passes": 3}))
+    assert steps == []
+
+
+@pytest.mark.parametrize("tokens", [1, 511, 512, 513, 2048, 2049, 10**6])
+def test_cap_estimate_batch_across_stages(corpus, tokens):
+    """_batch_reaching: the first batch whose positions so far reach the tokens, stage by stage."""
+    stages = [{"from_batch": 0, "seq_len": 64, "rows": 8}, {"from_batch": 3, "seq_len": 128, "rows": 8}]
+    loader = ml.MixtureLoader(corpus.config(stages=stages))
+    n = loader._batch_reaching(tokens)
+    assert loader._positions_before(n + 1) >= tokens > loader._positions_before(n)
 
 
 def test_source_cap_binds_on_its_most_read_pack(tmp_path):

@@ -22,9 +22,12 @@ at another world size gives the same global batch (Team 7 `ckpt/loader_contract.
 6. Ranks: data-parallel rank r gets global rows [r::dp_world] (pass the DP rank, not the global rank).
 7. Caps per source (manifest source_id, else `sources_file`, else the pack id), counted on its most-read pack:
    max_source_passes in this run, max_dataset_epochs over all phases via prior_epochs. next() raises CapReached.
+   With total_batches set, start-up only estimates (a warning, no replay); cap_check (CLI `caps`) is exact.
 8. Resume: the state is one ledger, the same on every rank (position, skips, plan, the config fingerprint
    `config_sha256`, the manifest), plus the layout hashes of the next batches. A loader whose code, libraries or
    config would lay those out differently refuses the state; no version strings to bump.
+9. Bounds (optional `bounds` in the config): a per-batch bound in points for every lane and always-on entry,
+   checked in next() from the layout; on_violation warn (rank 0) or error (ShareOutOfBounds, position unchanged).
 
 `next()` returns int64 [rows_local, 5, seq_len]: input_ids, targets, byte_lengths, doc_ids, pos_ids (padding:
 PAD, -100, 0, 0, 0). `fields` splits it as Team 5's trainer reads it (doc_ids and pos_ids int32).
@@ -38,6 +41,7 @@ import json
 import math
 import os
 import socket
+import warnings
 from collections import OrderedDict
 from dataclasses import asdict, dataclass
 from typing import NamedTuple
@@ -47,9 +51,9 @@ import numpy as np
 import torch
 
 from dataio.loader import open_shard
-from dataio.mixture.config import (CAP_KEYS, CONFIG_KEYS, CONFIG_REQUIRED, SHARD_KEYS, _leaves, check_keys, load_config,
-                               mix_tree, pack_sources, pack_weights, read_byte_table, read_packing, read_sources_file,
-                               read_weights, resolve_path)
+from dataio.mixture.config import (BOUND_KEYS, CAP_KEYS, CONFIG_KEYS, CONFIG_REQUIRED, ON_VIOLATION, SHARD_KEYS, _leaves,
+                                   check_keys, load_config, mix_tree, pack_sources, pack_weights, read_byte_table,
+                                   read_packing, read_sources_file, read_weights, resolve_path)
 from dataio.mixture.droplist import apply_drop_list
 from dataio.mixture.shards import cache_key, doc_tables, load_cached, manifest_sha256, mapped, read_shards
 
@@ -60,6 +64,10 @@ FIELDS = ("input_ids", "targets", "byte_lengths", "doc_ids", "pos_ids")
 
 class CapReached(RuntimeError):
     """The next batch would read a pack or dataset past its cap."""
+
+
+class ShareOutOfBounds(ValueError):
+    """A batch's lane or always-on share is outside its per-batch bound (bounds.on_violation: error)."""
 
 
 @dataclass(frozen=True)
@@ -257,6 +265,14 @@ class MixtureLoader:
             self.source_packs.setdefault(self.sources[p], []).append(p)
         self.source_supply = {src: sum(self.supply[p] for p in ps) for src, ps in sorted(self.source_packs.items())}
         self.prior_epochs, self.caps = self._caps(cfg.get("caps") or {})
+        self.lane_ix: dict = {}                       # lane -> pack indexes read (from the manifests)
+        for i, p in enumerate(self.packs):
+            self.lane_ix.setdefault(self.tables[p].lane, []).append(i)
+        self.lane_target = {lane: sum(self._share_of[i] for i in ix) for lane, ix in sorted(self.lane_ix.items())}
+        self._lane_is_always = {lane: e["name"] for lane, ix in self.lane_ix.items()   # same packs: bounded once
+                                for e, g in zip(self.always_on, self._group_ix) if sorted(ix) == sorted(g)}
+        self.bound_lanes = sorted(set(self.lane_target) - set(self._lane_is_always))
+        self.bounds = self._bounds(cfg.get("bounds"), weights)
         self._cap_of = [(math.inf, "")] * len(self.packs)
         for name, _, cap, packs in self.caps:
             i = self.pack_ix[packs[0]]
@@ -270,11 +286,12 @@ class MixtureLoader:
         self._plan_next = self._plan_last = self._snapshots[0].copy()
         self._layouts: OrderedDict = OrderedDict()
         total = cfg.get("total_batches")
-        if total is not None:                         # exact: batch_layout out (no token reads) up to the last batch
-            try:
-                self._plan_at(int(total))
-            except CapReached as e:
-                raise ValueError(f"total_batches={total} exceeds the caps ({e})") from None
+        self.total_batches = None if total is None else int(total)
+        if self.total_batches is not None:            # an estimate, O(packs): no replay at start (cap_check: exact)
+            n, name = self.cap_estimate()
+            if n is not None and n < self.total_batches:
+                warnings.warn(f"total_batches={self.total_batches} may pass a cap near batch {n} ({name}); exact "
+                              "check: python -m dataio.mixture ... caps (MixtureLoader.cap_check)")
         self._log = CompositionLog(log_path, self.header()) if (log_path and dp_rank == 0) else None
 
     @staticmethod
@@ -317,6 +334,102 @@ class MixtureLoader:
                     out.append((f"source {src} at {ep} epochs, {prior[src]:g} before this run (pack {p})", S,
                                 math.floor(left * S), [p]))
         return dict(sorted(prior.items())), out
+
+    def _bounds(self, raw, weights: dict):
+        """bounds {on_violation, lanes {lane: points}, always_on {name: points}}: every lane read and every always-on
+        entry needs a bound (a lane in the weights but not read, e.g. dropped by missing: renormalise, may have one).
+        A lane whose packs are exactly an always-on entry's (native Indic) is bounded once, by bounds.always_on.
+        None: no per-batch check. Not in config_sha256: bounds never change the batches."""
+        if raw is None:
+            return None
+        b = check_keys(raw, BOUND_KEYS, "bounds")
+        if b["on_violation"] not in ON_VIOLATION:
+            raise ValueError(f"bounds.on_violation: {b['on_violation']!r}, one of {list(ON_VIOLATION)}")
+        out = {"on_violation": b["on_violation"]}
+        need = set(self.bound_lanes)
+        names = {"lanes": (need, need | (set(weights.get("lanes") or {}) - set(self.lane_target))),
+                 "always_on": ({e["name"] for e in self.always_on},) * 2}
+        for kind, (need, known) in names.items():
+            got = b[kind] or {}
+            if not isinstance(got, dict):
+                raise ValueError(f"bounds.{kind}: a mapping name -> points, got {got!r}")
+            twice = sorted(set(got) & set(self._lane_is_always)) if kind == "lanes" else []
+            if twice:
+                raise ValueError(f"bounds.lanes: {twice}: these lanes are exactly the always-on entries "
+                                 f"{[self._lane_is_always[x] for x in twice]}; set their bound in bounds.always_on")
+            missing, unknown = sorted(need - set(got)), sorted(set(got) - known)
+            if missing or unknown:
+                raise ValueError(f"bounds.{kind}: missing {missing}, unknown {unknown} (need one per "
+                                 f"{'lane read' if kind == 'lanes' else 'always-on entry'}: {sorted(need)})")
+            if any(not isinstance(v, (int, float)) or isinstance(v, bool) or v <= 0 for v in got.values()):
+                raise ValueError(f"bounds.{kind}: points must be numbers > 0: {got}")
+            out[kind] = {k: float(v) for k, v in sorted(got.items()) if k in need}
+        return out
+
+    def share_check(self, n: int) -> list:
+        """[{kind, name, share, target, off_pts, bound_pts}] for each lane and always-on entry of global batch n
+        outside its bound (shares of the batch's real tokens, from the layout: no token reads, the same on every
+        rank). Empty without bounds."""
+        if self.bounds is None:
+            return []
+        lay = self.layout(n)
+        per = np.bincount(lay.pack, weights=lay.length, minlength=len(self.packs))
+        real = max(float(per.sum()), 1.0)
+        rows = [("lanes", lane, self.lane_ix[lane], self.lane_target[lane]) for lane in self.bound_lanes]
+        rows += [("always_on", e["name"], ix, e["share"]) for e, ix in zip(self.always_on, self._group_ix)]
+        out = []
+        for kind, name, ix, target in rows:
+            share = float(per[ix].sum()) / real
+            off, bound = abs(share - target) * 100, self.bounds[kind][name]
+            if off > bound:
+                out.append({"kind": kind, "name": name, "share": round(share, 6), "target": round(target, 6),
+                            "off_pts": round(off, 4), "bound_pts": bound})
+        return out
+
+    def cap_estimate(self):
+        """(first batch that may pass a cap, its name), or (None, "") if no cap binds: from each pack's share of the
+        positions, plus what its pools can hold ahead of placement. Never replays the plan, so start-up does not grow
+        with total_batches. The estimate is early, not exact: a batch above it can still be fine (cap_check)."""
+        L = max(s.seq_len for s in self.stages)
+        ahead = (self.pool_size + self.always_max + 2) * L       # windows pulled but not placed yet, and one more
+        first, why = None, ""
+        for name, _, cap, (p,) in self.caps:
+            share = self.weights[p]
+            if share <= 0:
+                continue
+            n = self._batch_reaching(max(0.0, cap - ahead) / share)
+            if first is None or n < first:
+                first, why = n, name
+        return first, why
+
+    def _batch_reaching(self, tokens: float) -> int:
+        """The first batch n whose positions before n+1 reach `tokens` (the stages' rows x seq_len)."""
+        before = 0
+        for k, stage in enumerate(self.stages):
+            end = self.stages[k + 1].from_batch if k + 1 < len(self.stages) else None
+            span = None if end is None else (end - stage.from_batch) * stage.tokens
+            if span is None or before + span >= tokens:
+                return stage.from_batch + max(0, math.ceil((tokens - before) / stage.tokens) - 1)
+            before += span
+        raise AssertionError("unreachable: the last stage has no end")
+
+    def cap_check(self, total=None) -> dict:
+        """Exact (replays the plan, no token reads): {"total_batches", "ok", "stop", "cap", "passes"}. stop is the
+        first batch a cap refuses (None if every batch up to total can be laid out); passes per source at the end."""
+        total = self.total_batches if total is None else int(total)
+        if total is None:
+            raise ValueError("cap_check needs total_batches (in the config or passed in)")
+        plan, stop, cap = self._snapshots[0].copy(), None, ""
+        placed = list(plan.placed_tokens)
+        try:
+            while plan.n < total:
+                self._step(plan, snapshot=False)
+                placed = list(plan.placed_tokens)         # after the last batch that could be laid out
+        except CapReached as e:
+            stop, cap = plan.n, str(e)
+        used = {p: placed[i] / self._supply_of[i] for i, p in enumerate(self.packs)}
+        src = {s: round(max(used[p] for p in ps), 6) for s, ps in sorted(self.source_packs.items())}
+        return {"total_batches": total, "ok": stop is None, "stop": stop, "cap": cap, "passes": src}
 
     def passes(self, n: int) -> dict:
         """pack -> passes over its docs after batches 0..n-1."""
@@ -657,6 +770,14 @@ class MixtureLoader:
     def next(self) -> torch.Tensor:
         n = self._resolve()
         b = self._get(n)
+        bad = self.share_check(n)                     # before the position moves: an error leaves the state at n
+        if bad:
+            what = "; ".join(f"{x['name']} {100 * x['share']:.2f}% (target {100 * x['target']:.2f}%, "
+                             f"{x['off_pts']:.2f} points off, bound {x['bound_pts']:g})" for x in bad)
+            if self.bounds["on_violation"] == "error":
+                raise ShareOutOfBounds(f"batch {n}: {what}")
+            if self.dp_rank == 0:                     # every rank sees the same global layout: warn once
+                warnings.warn(f"batch {n} share outside bounds: {what}")
         self.position, self._peek = n + 1, None
         self.skip = [x for x in self.skip if x > n]
         if self._log is not None:
@@ -758,6 +879,7 @@ class MixtureLoader:
                                   "prior_epochs": self.prior_epochs[src]}
                             for src, ps in sorted(self.source_packs.items())},
                 "caps": [{"cap": c[0], "supply": c[1], "cap_tokens": c[2]} for c in self.caps],
+                "bounds": self.bounds, "lane_targets": self.lane_target,
                 "notes": self.notes} | ({"drop_list": self.drop_list} if self.drop_list else {})
 
     def composition(self, n: int, sha=None, batch=None) -> dict:
