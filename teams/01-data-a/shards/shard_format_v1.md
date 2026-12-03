@@ -65,7 +65,6 @@ A document is left out, counted, and listed by doc_id in the shard's quality rep
 | a special id inside it | `tokenizers` turns a literal special string in the text (`<\|im_start\|>` in code) into its special id, even with `add_special_tokens=False`. Special ids: every added token marked special, and 130,725–131,071. The only special id in a shard is the EOS that ends each document |
 | `decode(ids)` is not the normalized text | the tokens must give back the text, as the tokenizer's normalizer changes it |
 | it encodes to no tokens | nothing to train on |
-| an email-like or secret-like string | pr-guard's patterns; personal data stays out |
 
 ## Where a shard's input comes from
 

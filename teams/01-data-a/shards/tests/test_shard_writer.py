@@ -70,7 +70,7 @@ def write(tmp_path, monkeypatch, docs, *extra, tokenizer=BASE):
 def test_a_shard_of_five_languages_is_written_and_checked(tmp_path, monkeypatch):
     m, out, q = write(tmp_path, monkeypatch, DOCS, "--any-tokenizer")
     assert m["dataset_version"] == "test" and m["eos_token_id"] == 130822 and m["doc_count"] == 5
-    assert q["left_out"] == {"secret": 0, "empty": 0, "special": 0, "roundtrip": 0, "oversize": 0}
+    assert q["left_out"] == {"empty": 0, "special": 0, "roundtrip": 0, "oversize": 0}
     tokens, idx = open_shard(out / m["payload_uri"]), np.load(out / m["index_uri"])
     assert len(tokens) == m["token_count"] == idx[-1] and len(idx) == 6
     assert (tokens == 130822).sum() == 5 and (tokens[idx[1:] - 1] == 130822).all()
@@ -88,11 +88,22 @@ def test_a_literal_special_string_in_the_text_leaves_the_doc_out(tmp_path, monke
     assert m["doc_count"] == 2
 
 
-def test_secret_like_and_empty_docs_are_left_out(tmp_path, monkeypatch):
+def test_an_empty_doc_is_left_out(tmp_path, monkeypatch):
+    m, _, q = write(tmp_path, monkeypatch, [("empty", "", "en")] + DOCS[:1], "--any-tokenizer")
+    assert q["left_out_docs"]["empty"] == ["empty"] and m["doc_count"] == 1
+
+
+def test_a_doc_with_an_address_or_a_key_is_kept_the_cleaner_decides_what_text_may_stay(tmp_path, monkeypatch):
+    """The writer used to leave out any doc matching pr-guard's e-mail and key patterns. It does not read the text for that now."""
     mail = "someone.name" + "@" + "gmail.com"  # built at run time: pr-guard scans the added lines for addresses
-    docs = [("mail", f"write to {mail} today\n", "en"), ("empty", "", "en")] + DOCS[:1]
-    m, _, q = write(tmp_path, monkeypatch, docs, "--any-tokenizer")
-    assert q["left_out_docs"]["secret"] == ["mail"] and q["left_out_docs"]["empty"] == ["empty"] and m["doc_count"] == 1
+    key = "AKIA" + "ABCDEFGHIJKLMNOP"  # an AWS-key shape, also built at run time
+    docs = [("mail", f"write to {mail} today\n", "en"), ("key", f"key = {key}\n", "code")] + DOCS[:1]
+    m, out, q = write(tmp_path, monkeypatch, docs, "--any-tokenizer")
+    assert m["doc_count"] == 3 and q["left_out"] == {"empty": 0, "special": 0, "roundtrip": 0, "oversize": 0}
+    assert "secret" not in q["left_out"] and "secret" not in q["left_out_docs"]
+    assert [r["doc_id"] for r in pq.read_table(out / m["sample_metadata_uri"]).to_pylist()] == ["mail", "key", "en1"]
+    tokens, idx = open_shard(out / m["payload_uri"]), np.load(out / m["index_uri"])
+    assert sw.Tokenizer.from_file(str(BASE)).decode(tokens[idx[0]:idx[1] - 1].tolist(), skip_special_tokens=False) == f"write to {mail} today\n"
 
 
 def test_rollover_loses_repeats_and_splits_no_doc_and_leaves_out_one_longer_than_a_shard(tmp_path, monkeypatch):
@@ -118,10 +129,11 @@ def test_rollover_loses_repeats_and_splits_no_doc_and_leaves_out_one_longer_than
 
 def test_reading_the_part_in_small_batches_gives_the_same_shards(tmp_path, monkeypatch):
     """The part is read BATCH rows at a time: the row numbers, left-out docs and rollovers must not depend on where the
-    batches end. 17 docs (secret-like, special-string and empty ones among them) with a limit that forces several shards."""
+    batches end. 19 docs (address-like, special-string and empty ones among them) with a limit that forces several shards."""
     mail = "someone.name" + "@" + "gmail.com"
     docs = [(f"{d}-{k}", text, lang) for k in range(3) for d, text, lang in DOCS]
-    docs[4:4] = [("mail", f"write to {mail} today\n", "en"), ("im", "x = '<|im_start|>user'\n", "code"), ("empty", "", "en")]
+    docs[4:4] = [("mail", f"write to {mail} today\n", "en"), ("im", "x = '<|im_start|>user'\n", "code"), ("empty", "", "en"),
+                 ("mail2", f"{mail}\n", "en")]
     run, part = run_of(tmp_path / "pipeline", monkeypatch, docs)
     args = ("--domain", "web", "--any-tokenizer", "--tokens", "60")
     ms = shards(run, part, tmp_path / "whole", *args)
@@ -133,7 +145,9 @@ def test_reading_the_part_in_small_batches_gives_the_same_shards(tmp_path, monke
     for name in names:
         assert (tmp_path / "whole" / name).read_bytes() == (tmp_path / "small" / name).read_bytes(), name
     q = json.loads((tmp_path / "whole" / ms[1]["quality_report_uri"]).read_text(encoding="utf-8"))   # the shard whose rows they are in
-    assert q["left_out_docs"]["secret"] == ["mail"] and q["left_out_docs"]["empty"] == ["empty"] and q["left_out_docs"]["special"]
+    placed = [r["doc_id"] for m in ms for r in pq.read_table(tmp_path / "whole" / m["sample_metadata_uri"]).to_pylist()]
+    assert "mail" in placed and "mail2" in placed and "im" not in placed and "empty" not in placed  # addresses stay, the others go
+    assert q["left_out_docs"]["empty"] == ["empty"] and q["left_out_docs"]["special"] and "secret" not in q["left_out_docs"]
 
 
 def test_the_round_trip_compares_with_the_normalized_text(tmp_path, monkeypatch):

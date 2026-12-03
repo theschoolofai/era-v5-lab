@@ -21,8 +21,8 @@ INPUT
 EVERY KEPT DOCUMENT GETS ONE STATUS (column shard_status)
 ========================================================
   in_shard          in <shard_id>.docs.parquet at its ledger position (input_part, input_row), with its doc_id
-  left_out:<why>    the writer left it out and says why in the quality report: secret (it matches pr-guard's email or
-                    secret patterns), empty (no tokens), special (it holds a special token), roundtrip (decode(encode(text))
+  left_out:<why>    the writer left it out and says why in the quality report: secret (only in shards written before 2026-12: it matched pr-guard's email or secret
+                    patterns; the writer no longer reads the text for that, clean.py does), empty (no tokens), special (it holds a special token), roundtrip (decode(encode(text))
                     differs from the text), oversize (alone it is more than a shard's --tokens; a doc is never split),
                     not_in_slice (a held-out doc outside the validation slice, run_shards.py --validation-fraction: not
                     listed by the writer, but recomputed here from the fraction and seed in shards_summary.json's settings)
@@ -87,7 +87,7 @@ import pyarrow.compute as pc  # noqa: E402
 import pyarrow.parquet as pq  # noqa: E402
 
 SUMMARY = "shards_summary.json"
-REASONS = ("secret", "empty", "special", "roundtrip", "oversize")  # shard_writer.py's left_out keys (LEFT_OUT), listed by doc_id
+REASONS = ("secret", "empty", "special", "roundtrip", "oversize")  # shard_writer.py's left_out keys (LEFT_OUT) listed by doc_id, plus "secret", which shards written before 2026-12 have
 # (not_in_slice, a held-out doc outside the validation slice, is counted by the writer, not listed: it is recomputed here)
 FAILING = ("not_reached", "part_failed", "part_skipped", "missing")
 STATUS_SCHEMA = pa.schema([("pack_id", pa.string()), ("split", pa.string()), ("input_part", pa.string()),

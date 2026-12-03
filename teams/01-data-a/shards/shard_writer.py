@@ -30,10 +30,11 @@ Any other file is refused, except with --any-tokenizer (tests only: the shard is
 Docs are encoded with encode_batch(add_special_tokens=False); each doc ends with one EOS, <|endoftext|> id 130822 (G3, G10).
 No BOS and no language tag. The normalizer is inside tokenizer.json, so no normalizer is applied here.
 
-A doc is left out, counted, and listed by doc_id in the quality report when:
-  - secret:     its text looks like it holds an email address or a secret (pr-guard's patterns);
-  - empty:      it encodes to no tokens;
-  - special:    a special id appears inside it (tokenizers turns a literal "<|im_start|>" in the text into a special id);
+What a doc says (an email address, a key, a special-token string) is the cleaner's business (clean.py): the writer does not read
+its text for that. A doc is left out, counted, and listed by doc_id in the quality report when:
+  - empty:      it encodes to no tokens (a doc of its EOS alone would add nothing to training);
+  - special:    a special id appears inside it (tokenizers turns a literal "<|im_start|>" in the text into a special id; the
+                cleaner should have removed the string, so this is the backstop: the id cannot go into a shard);
   - roundtrip:  decode(ids) is not the tokenizer-normalized text;
   - oversize:   it alone (with its EOS) is more than --tokens, so it fits in no shard (listed with its n_tokens);
   - not_in_slice: a heldout doc outside the validation slice (only with --validation-fraction below 1; checked first;
@@ -55,7 +56,6 @@ import argparse
 import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -80,15 +80,8 @@ VOCAB = 131_072
 EOS_ID, EOS = 130_822, "<|endoftext|>"
 SPECIAL_BLOCK = range(130_725, VOCAB)  # G3: named specials and reserved slots; plus every added token marked special
 BATCH = 256
-LEFT_OUT = ("secret", "empty", "special", "roundtrip", "oversize")  # the reasons a doc is left out
+LEFT_OUT = ("empty", "special", "roundtrip", "oversize")  # the reasons a doc is left out (shards written before 2026-12 also had "secret")
 SHARD_SPLIT = {"train": "train", "heldout": "validation"}  # the pipeline's split folder -> the manifest's split
-# pr-guard's secret and email patterns (.github/workflows/pr-guard.yml)
-SECRET = re.compile("|".join([
-    r"AKIA[0-9A-Z]{16}", r"-----BEGIN [A-Z ]*PRIVATE KEY-----", r"gh[pousr]_[A-Za-z0-9]{30,}", r"\bsk-[A-Za-z0-9_-]{20,}",
-    r"xox[baprs]-[A-Za-z0-9-]{10,}",
-    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9][A-Za-z0-9._%+-]*@(?!users\.noreply\.github\.com\b|example\.(?:com|org)\b)"
-    r"(?:[A-Za-z0-9-]+\.)+(?:com|org|net|edu|gov|mil|int|in|io|ai|co|uk|us|me|dev|app|info|biz|ac|ca|au|de|fr|jp|sg|ae)\b"]),
-    re.IGNORECASE)
 
 
 def sha(path):
@@ -209,9 +202,6 @@ def main(argv=None):
                 cur["not_in_slice"] += 1  # counted, not listed: reconcile_shards.py recomputes them
                 continue
             ids = encoded[k].ids
-            if SECRET.search(text):
-                left_out["secret"].append(doc_id)
-                continue
             if not ids:
                 left_out["empty"].append(doc_id)
                 continue
@@ -344,7 +334,7 @@ def finish(a, ctx, shard_id, cur, rows_end):
              f"up to {a.tokens:,} tokens a shard.\n\n",
              f"Tokenizer `{tok_sha[:12]}`" + (" (**not p1536: test only**)" if tok_sha != TOKENIZER_SHA256 else " (p1536, frozen)") +
              f"; EOS `{EOS}` id {EOS_ID} after each doc; no BOS, no language tag.\n\n",
-             f"Left out: {lo['secret']} secret-like, {lo['empty']} empty, {lo['special']} with a special id inside, "
+             f"Left out: {lo['empty']} empty, {lo['special']} with a special id inside, "
              f"{lo['roundtrip']} not round-tripping, {lo['oversize']} longer than a shard"
              + (f", {lo['not_in_slice']} outside the validation slice (fraction {ctx['slice']['fraction']}, seed "
                 f"{ctx['slice']['seed']})" if ctx["slice"] else "") +
