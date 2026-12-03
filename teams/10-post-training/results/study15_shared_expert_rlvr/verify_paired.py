@@ -9,10 +9,16 @@ ROOT = Path(__file__).resolve().parent
 PROTECTED = "S15B_W8_NoGate_NoShared_Dyn"
 DYNAMIC = "S15B_BF16_Dyn_s4242"
 REPLAY = "S15B_BF16_R3_s4242"
-PAIRS = (
+FOLLOWUP_PAIRS = (
     (PROTECTED, "Base"), (PROTECTED, "S15_BF16_Dyn"),
     (PROTECTED, "S15_W8_All"), (PROTECTED, "S15_W8_NoGate_NoShared_R3"),
     (DYNAMIC, REPLAY), (DYNAMIC, "Base_s4242"), (REPLAY, "Base_s4242"),
+)
+
+REPLAY_PROTECTED = "S15_W8_NoGate_NoShared_R3"
+FIRST_ARMS = ("S15_BF16_Dyn", "S15_BF16_R3", "S15_W8_All", "S15_W8_NoGate_R3", REPLAY_PROTECTED)
+FIRST_PAIRS = tuple((arm, "Base") for arm in FIRST_ARMS) + tuple(
+    (REPLAY_PROTECTED, arm) for arm in ("S15_BF16_Dyn", "S15_W8_NoGate_R3", "S15_W8_All")
 )
 
 
@@ -25,9 +31,10 @@ def main():
     # Each original contrast restarted the same RNG on the same ordered cohort.
     indices = np.fromiter((rng.randrange(n) for _ in range(n * draws)),
                           dtype=np.intp, count=n * draws).reshape(draws, n)
+    pairs = FIRST_PAIRS + FOLLOWUP_PAIRS
     counts = {}
     cohorts = set()
-    for arm in sorted({arm for pair in PAIRS for arm in pair}):
+    for arm in sorted({arm for pair in pairs for arm in pair}):
         folder = "study15b" if arm.startswith("S15B_") or arm == "Base_s4242" else "study15"
         record = json.loads((ROOT / folder / (arm + ".json")).read_text())
         ev = record["evaluation"]
@@ -40,7 +47,7 @@ def main():
     if len(cohorts) != 1:
         raise ValueError("Cohort mismatch")
     actual = {}
-    for a, b in PAIRS:
+    for a, b in pairs:
         ca, cb = counts[a], counts[b]
         results = {}
         for metric, diffs in (("pass1", (ca - cb) / k),
@@ -49,9 +56,12 @@ def main():
             results[metric] = dict(n=n, mean=float(diffs.mean()),
                                    ci95=means[[249, 9749]].tolist())
         actual[f"{a} vs {b}"] = results
-    if actual != expected["comparisons"]:
+    first = json.loads((ROOT / "study15/results.json").read_text())["paired"]
+    if len(first) != 8 or len(expected["comparisons"]) != 7:
+        raise ValueError("Expected eight original comparisons and seven follow-up comparisons")
+    if actual != {**first, **expected["comparisons"]}:
         raise ValueError("Recomputed paired intervals differ from the saved results")
-    print("7 contrasts, 14 intervals, 64 paired problems, 10000 resamples: exact match")
+    print("15 contrasts, 30 intervals, 64 paired problems, 10000 resamples: exact match")
 
 
 if __name__ == "__main__":
