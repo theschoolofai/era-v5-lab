@@ -71,7 +71,7 @@ class FixedSpanTests(unittest.TestCase):
 
     def test_login_spans_the_route_protects_are_not_prose(self):
         scheme = sorted(cp._B2_SCHEMES)[0]
-        text = f'{FILLER}\nMirror: {scheme}://jane@host5550132.example.org/notes\n'
+        text = f'{FILLER}\nMirror: {scheme}://fixture-user@example.org/notes\n'
         login = cp._b2_login_spans(text)
         self.assertTrue(login)
         for pack, group in ((MARKDOWN, 'markup'), (HTML, 'markup'), (ISSUES, 'issues-notebooks')):
