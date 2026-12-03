@@ -54,7 +54,7 @@ step 0** and checks it against the run's record ([`../../../05-architecture/resu
   its own generator, made after the model). `--checkpoint-at-start` (added in #608; the dry run 2 job #720 passes it)
   commits step 0 before the first update.
 - On a CPU, `train_week2.py` runs only with `--smoke` (fp32). The training file does not reach the step-0 weights; this
-  run used Rahul's synthetic file (`f216bad1…`, 64 docs, from his gist
+  run used rahulni's synthetic file (`f216bad1…`, 64 docs, from the gist
   [rahulni/0c51d98d10bda3b9985a790ab7978426](https://gist.github.com/rahulni/0c51d98d10bda3b9985a790ab7978426)).
 
 ### Checks
@@ -102,7 +102,7 @@ scorer needs the Team 5 files of the run, and `run_lab_ckpt.py` refuses others).
 - `heldout_v1.jsonl` and `heldout_v1_sources.jsonl`: `teams/05-architecture/heldout_v1/data/` in the repo (same hashes).
 - `tokenizer_p1536.json`: Team 3's frozen `tokenizer.json`, not in the repo (size limit); download as in
   [`../../../03-tokenizer/release/README.md`](../../../03-tokenizer/release/README.md) and check `e6b93a93…`.
-- `synthetic_train.jsonl`: any training file works for step 0; this run used Rahul's gist file (`f216bad1…`).
+- `synthetic_train.jsonl`: any training file works for step 0; this run used rahulni's gist file (`f216bad1…`).
 
 ```bash
 # 1. rebuild step 0 (CPU, about 20 min to the step-0 commit: 13 min step-0 held-out eval, then the 1.46 GB commit).
@@ -143,7 +143,7 @@ Environment: macOS arm64, CPU, Python 3.14.5, torch 2.15.0, lm-eval 0.4.13 (the 
 | tokenizer p1536 | `e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b` |
 | `heldout_v1.jsonl` | `21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb` |
 | `heldout_v1_sources.jsonl` | `95585a25bdccb077130432d49b6427c5ff5f756d5b43b9c7033803326f65e0d6` |
-| training file (Rahul's synthetic file) | `f216bad100db485b8271fe69f72c30bc9d952072d89e6ec6b0ced9722ce3e6b0` |
+| training file (rahulni's synthetic file) | `f216bad100db485b8271fe69f72c30bc9d952072d89e6ec6b0ced9722ce3e6b0` |
 
 ### Step-0 `model_hash` on two machines
 
@@ -152,8 +152,8 @@ TSAI asked on #1249 for both step-0 hashes and the reason they differ. Both are 
 
 | Build | Machine and CPU kernels | torch | Commit | `model_hash` |
 |---|---|---|---|---|
-| This rebuild (Raghav) | macOS arm64 | 2.15.0 | `85b4f529` | `25b401e0618c4b21e0aaac6939dcf4a9c5edae878a3b543ceb9febbac94a6b6a` |
-| Second reproducer (Rahul) | Windows x86, AVX2 | 2.14.1+cpu | `a685a439` and `85b4f529` | `9764d691ae7dc850ca56948c061973c1c55317fb2b99abd67de7217015941829` |
+| This rebuild (raghavTayal) | macOS arm64 | 2.15.0 | `85b4f529` | `25b401e0618c4b21e0aaac6939dcf4a9c5edae878a3b543ceb9febbac94a6b6a` |
+| Second reproducer (rahulni) | Windows x86, AVX2 | 2.14.1+cpu | `a685a439` and `85b4f529` | `9764d691ae7dc850ca56948c061973c1c55317fb2b99abd67de7217015941829` |
 | Same laptop, plain kernels | Windows x86, `ATEN_CPU_CAPABILITY=default` | 2.14.1+cpu | `85b4f529` | `2859a0de316ae4b7386b81e1ce8b0525fab76b2cb847f21b1e29e6fdf5069cc8` |
 
 **Why they differ: the CPU kernels.**
@@ -167,7 +167,7 @@ TSAI asked on #1249 for both step-0 hashes and the reason they differ. Both are 
   rounding. Every other tensor is bit-identical.
 - An arm64 Mac uses its own kernels, so it gets a third hash. This step is inferred from the x86 test. It was not
   tested on a Mac.
-- This is also why the scores match. Rahul's CPU fp32 Tier A on his build equals the Tier A table above on every task.
+- This is also why the scores match. rahulni's CPU fp32 Tier A on that build equals the Tier A table above on every task.
 - The `.distcp` hash in the table above is from the Mac build. A build on another CPU type has other last bits, so
   its file hash differs too.
 - Dry run 2 logged no step-0 `model_hash`, and the CPU type of its build is not recorded. So neither hash is "the"
