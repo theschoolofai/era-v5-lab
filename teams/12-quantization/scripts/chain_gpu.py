@@ -18,7 +18,7 @@ The numbers depend on the production model size and sequence length (set 5 Dec):
 """
 from __future__ import annotations
 
-import argparse, csv, json, shutil, subprocess, sys
+import argparse, csv, json, os, shutil, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -27,12 +27,17 @@ FORMATS = ["bf16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M"]
 NEEDS_GPU = 3
 
 
-def gpu_type(run=subprocess.run, which=shutil.which) -> str | None:
-    """'1 GPU, 15 GB' (count and memory only, no model name), or None when there is no NVIDIA GPU."""
+def gpu_type(run=subprocess.run, which=shutil.which, env=None) -> str | None:
+    """'1 GPU, 15 GB' (count and memory only, no model name), or None when there is no NVIDIA GPU.
+    CUDA_VISIBLE_DEVICES is honoured (nvidia-smi ignores it): only the devices the run can use are counted."""
     if not which("nvidia-smi"):
         return None
     out = run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout
     mem = [int(x) for x in out.split() if x.isdigit()]
+    vis = (os.environ if env is None else env).get("CUDA_VISIBLE_DEVICES")
+    if vis is not None:
+        ids = [int(i) for i in vis.split(",") if i.strip().isdigit()]
+        mem = [mem[i] for i in ids if i < len(mem)]
     return f"{len(mem)} GPU, {round(max(mem) / 1024)} GB" if mem else None
 
 

@@ -85,3 +85,12 @@ def test_gpu_type_reports_count_and_memory_without_a_name():
 
 def test_formats_must_start_with_bf16(tmp_path):
     assert cg.main(inputs(tmp_path) + ["--formats", "Q8_0,bf16", "--dry-run"]) == 2
+
+
+def test_gpu_type_counts_only_the_visible_devices():
+    class R:
+        stdout = "15360\n15360\n"
+    kw = dict(run=lambda *a, **k: R, which=lambda x: "/bin/nvidia-smi")
+    assert cg.gpu_type(env={"CUDA_VISIBLE_DEVICES": "0"}, **kw) == "1 GPU, 15 GB"
+    assert cg.gpu_type(env={"CUDA_VISIBLE_DEVICES": "0,1"}, **kw) == "2 GPU, 15 GB"
+    assert cg.gpu_type(env={"CUDA_VISIBLE_DEVICES": ""}, **kw) is None
