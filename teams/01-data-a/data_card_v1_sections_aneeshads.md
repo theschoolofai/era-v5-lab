@@ -50,9 +50,11 @@ Corpus-v1's clean settings ([`run_clean.json`](jobs/results/2026-11-19-first-tra
 
 Replacement text for this section:
 
-The approved [spec-v1.1 cleaner](spec_v1_1/README_clean.md) is pinned in [pipeline/clean.json](pipeline/clean.json) to SHA256:
+The approved [spec v1.2 cleaner](spec_v1_1/README_clean.md) (#948's cleaner plus the shared-F1 e-mail change of #1154, adopted by TSAI on 3 Dec 2026) is pinned in [pipeline/clean.json](pipeline/clean.json) to SHA256:
 
-`b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10`.
+`d2fc1ee5182a92e124e340a35e6dac136f46a35211a3090a0a558c35be11e6b0`.
+
+The corpus-v1 production run used the previous pin, #948's `b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10`. The two differ only in the shared F1's e-mail rule on the math and science packs (and the `CLEANER_VERSION` line).
 
 It contains 245 scoped rules plus shared F1. [#948](https://github.com/theschoolofai/era-v5-lab/pull/948) made two changes, following the findings of [#912](https://github.com/theschoolofai/era-v5-lab/pull/912) and #911:
 - it deferred the math NFKC-folding rule `DA-A5-002`, because the lab rule is NFC only;
@@ -126,11 +128,11 @@ TSAI accepted the first two under the NFC-only rule. Dedup's separately normaliz
 - These are documents the cleaner kept with an address or a secret still in them. They are counted and left out, not masked.
 - For the six passthrough packs, this check is the only privacy filter.
 
-**Open findings, not in `b9e78f73`.** `specv1_1.md` and `clean.py` are frozen, so each finding waits for TSAI's ruling on a new spec version or an unfreeze.
+**Open findings, not in `b9e78f73`.** `specv1_1.md` and `clean.py` are frozen: TSAI unfroze the cleaner once, for #1154 (spec v1.2, 3 Dec 2026), so each other finding waits for TSAI's ruling on a new spec version or an unfreeze.
 - **Ligature-spelled addresses** ([#1049](https://github.com/theschoolofai/era-v5-lab/pull/1049), open): masks them without folding text, which covers the second side effect.
   - Its whole-pipeline 1% rerun ([patilvijay23/era-v5-lab#97](https://github.com/patilvijay23/era-v5-lab/pull/97), merged): 54 of 54 checks.
   - All cleaned, deduped and final parts and all 48 shards are byte-identical to `b9e78f73`'s run. The two documents the candidate changes are not in the slice.
-- **Organisation-context e-mails** ([#1154](https://github.com/theschoolofai/era-v5-lab/pull/1154), draft): masks an address next to an organisation word on the prose path (math and science). Today the writer leaves those documents out whole.
+- **Organisation-context e-mails** ([#1154](https://github.com/theschoolofai/era-v5-lab/pull/1154), adopted by TSAI on 3 Dec 2026 as spec v1.2, option B, pending merge): masks an address next to an organisation word on the prose path (math and science). Today the writer leaves those documents out whole.
 - **NFC:** only `DA-A5-001`, `DB-A5-009` and `DB-A5-006` apply NFC.
   - In corpus-v1's validation shards, 598 of 4,341 ind-hi-indiccorp documents have stored bytes that differ from their normalized bytes ([`lab5_evidence.md`](lab5_evidence.md), from #1051).
   - The scope and owner of a fix need a ruling.
