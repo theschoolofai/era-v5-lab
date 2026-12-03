@@ -8,6 +8,8 @@ Families: code (6 packs, 24 rules), english (4 packs, 23 rules), math (2 packs, 
 import re
 from functools import cache
 
+CLEANER_VERSION = "1.2"  # the cleaner version; the pin that decides what runs is its sha256 in pipeline/clean.json
+
 # The packs each rule applies to: SPEC_PACKS in the sheet (and a math rule's own ORIGIN packs). Each rule reads its entry.
 SCOPE = {
     "DA-A1-001": frozenset({"code-cpp", "code-go", "code-java", "code-js-ts", "code-python", "code-rust"}),  # code A1, medicine 1
