@@ -4,7 +4,8 @@
       --tokenizer <tokenizer.json> --vocab-size N --eos-id ID --tokenizer-sha256 SHA [--special-start ID] [--pack-table pack_table.json]
 
 The vocabulary size, the EOS id and the tokenizer's sha256 are arguments (ShardSpec), not constants: nothing here is wired to one
-tokenizer. --special-start (optional) is the first id of a block of reserved ids, up to the end of the vocabulary, that may not
+tokenizer. The one fixed thing is EOS_NAME, the name of the token at the EOS id, which the writer requires and this checks for
+every shard whose dataset_version is not "test" (the writer marks every --any-tokenizer shard "test"). --special-start (optional) is the first id of a block of reserved ids, up to the end of the vocabulary, that may not
 occur in a document either; without it only the tokens the tokenizer marks special (and the EOS) are special.
 
 verify() looks at every shard manifest (<shard_id>.json) in --out and returns the problems it found (an empty list: all
@@ -18,7 +19,8 @@ For each shard:
              strictly increasing, from 0 to token_count, doc_count + 1 entries; every id is below the vocabulary; the only
              special ids are the EOS at the end of each document; the metadata has doc_count rows and n_tokens = the index steps
   pack       language, script, domain and capability_lane are the pack's row in pack_table.json
-  run        the tokenizer is the one given, the F2 fingerprint set is the pipeline manifest's
+  run        the tokenizer is the one given (for a shard that is not dataset_version "test": its token at the EOS id is named
+             <|endoftext|>), the F2 fingerprint set is the pipeline manifest's
   content    (skipped when the folder's cleaning_pipeline.json is not the run's own: other processing, other final data)
              the first and the last document of the shard: its row in the run's final part (found by input_part and
              input_row) has the doc_id the metadata says, its text encodes to the tokens in the .bin, followed by EOS, and
@@ -54,6 +56,9 @@ def sha256(path):
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
+
+
+EOS_NAME = "<|endoftext|>"  # the name of the token at the EOS id: G10's end-of-document marker, the same in every tokenizer a real run uses
 
 
 class ShardSpec(NamedTuple):
@@ -151,6 +156,9 @@ def check_shard(out, sid, m, ctx, bad, hashes):
                 bad(sid, f"{field} is {m.get(field)!r}, the pack table says {row.get(field)!r} for {m['pack_id']}")
     if m["tokenizer_sha256"] != ctx["tok_sha"]:
         bad(sid, f"tokenizer_sha256 {m['tokenizer_sha256'][:12]}…, the tokenizer given has {ctx['tok_sha'][:12]}…")
+    eos_name = ctx["tok"].id_to_token(ctx["spec"].eos_id)
+    if m["dataset_version"] != "test" and eos_name != EOS_NAME:  # --any-tokenizer shards are always "test": the writer let them through
+        bad(sid, f"the token at the EOS id {ctx['spec'].eos_id} is {eos_name!r}, not {EOS_NAME!r}")
     if ctx["f2_set"] and m["decontam_set_sha256"] != ctx["f2_set"]:
         bad(sid, f"decontam_set_sha256 {m['decontam_set_sha256'][:12]}…, the pipeline manifest's F2 set is {ctx['f2_set'][:12]}…")
     if ctx["record_sha"] and m["cleaning_pipeline_sha256"] != ctx["record_sha"]:

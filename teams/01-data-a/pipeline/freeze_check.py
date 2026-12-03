@@ -68,7 +68,7 @@ import pack_table  # noqa: E402  (LANES; no heavy imports)
 
 PATHS = {
     "shard_writer": "teams/01-data-a/shards/shard_writer.py",
-    "prepare_run": "teams/01-data-a/jobs/2026-11-19-first-training/prepare_run.py",
+    "prepare_run": "teams/01-data-a/pipeline/prepare_run.py",
     "approved": "teams/01-data-a/jobs/2026-11-19-first-training/approved_inputs.json",
     "repo_pack_table": "teams/01-data-a/shards/pack_table.json",
     "g3_sums": "teams/03-tokenizer/release/SHA256SUMS",

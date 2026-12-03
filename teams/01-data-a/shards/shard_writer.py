@@ -29,7 +29,8 @@ Tokenizer: nothing about it is wired into the code. --vocab-size, --eos-id and -
 ShardSpec; the production values are G3's frozen tokenizer, train/p1536_s0_manifest.json), and --special-start is optional: the
 first id of a block of reserved ids, up to the end of the vocabulary, that may not occur inside a doc (without it, only the tokens
 the tokenizer marks special, and the EOS). The tokenizer.json given must have that sha256 and that vocabulary size, or it is
-refused; only --any-tokenizer (tests only) accepts another sha256: the shard is marked dataset_version "test".
+refused, and so is one whose token at the EOS id is not named <|endoftext|> (verify_shards.EOS_NAME); only --any-tokenizer (tests
+only) accepts another sha256 or another EOS name: the shard is marked dataset_version "test".
 --dataset-version (the corpus release in the manifest, e.g. sample or corpus-v1) is required otherwise: it is never guessed.
 Docs are encoded with encode_batch(add_special_tokens=False); each doc ends with one EOS, the id --eos-id (G3, G10).
 No BOS and no language tag. The normalizer is inside tokenizer.json, so no normalizer is applied here.
@@ -75,7 +76,7 @@ sys.path.insert(0, str(REPO / "teams" / "06-performance"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import provenance  # noqa: E402
 from validation_slice import SLICE_RULE, VALIDATION_SEED, in_slice, slice_problem  # noqa: E402,F401  (run_shards.py uses them from here)
-from verify_shards import add_spec_arguments, spec_from_args, special_ids  # noqa: E402  (the ShardSpec lives there, with the checks of a finished shard)
+from verify_shards import EOS_NAME, add_spec_arguments, spec_from_args, special_ids  # noqa: E402  (the ShardSpec lives there, with the checks of a finished shard)
 from dataio.loader import HEADER_BYTES, open_shard  # noqa: E402
 from dataio.prepare_fineweb import write_shard  # noqa: E402
 
@@ -106,15 +107,15 @@ def dataset_version_problem(version, any_tokenizer):
 
 
 def load_tokenizer(path, spec, any_tokenizer):
-    """(tokenizer, sha256, special ids). Refuses a file whose sha256 is not spec.tokenizer_sha256 (unless any_tokenizer), one
-    without a token at spec.eos_id (unless any_tokenizer), and one whose vocabulary is not spec.vocab_size."""
+    """(tokenizer, sha256, special ids). Refuses a file whose sha256 is not spec.tokenizer_sha256 (unless any_tokenizer), one whose
+    token at spec.eos_id is not named EOS_NAME (unless any_tokenizer), and one whose vocabulary is not spec.vocab_size."""
     got = sha(path)
     tok = Tokenizer.from_file(str(path))
     if not any_tokenizer:
         if got != spec.tokenizer_sha256:
             sys.exit(f"{path}: sha256 {got}, not the {spec.tokenizer_sha256} given with --tokenizer-sha256. --any-tokenizer is for tests only.")
-        if tok.id_to_token(spec.eos_id) is None:
-            sys.exit(f"{path}: there is no token at the EOS id {spec.eos_id}")
+        if tok.id_to_token(spec.eos_id) != EOS_NAME:
+            sys.exit(f"{path}: the token at the EOS id {spec.eos_id} is {tok.id_to_token(spec.eos_id)!r}, not {EOS_NAME!r}. --any-tokenizer is for tests only.")
     if tok.get_vocab_size(with_added_tokens=True) != spec.vocab_size:
         sys.exit(f"{path}: vocab {tok.get_vocab_size(with_added_tokens=True)}, not the {spec.vocab_size} given with --vocab-size")
     return tok, got, special_ids(tok, spec)

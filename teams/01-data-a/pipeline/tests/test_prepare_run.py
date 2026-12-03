@@ -49,6 +49,7 @@ def test_pinned_values_are_the_frozen_p1536s():
     prepare_run.check_tokenizer(P1536)
     tok = Tokenizer.from_file(str(P1536))
     assert (prepare_run.VOCAB_SIZE, prepare_run.EOS_ID, EOS) == (131072, 130822, "<|endoftext|>")
+    assert EOS == verify_shards.EOS_NAME      # the name the shard writer requires at the EOS id
     assert tok.get_vocab_size(with_added_tokens=True) == prepare_run.VOCAB_SIZE
     assert tok.id_to_token(prepare_run.EOS_ID) == EOS
     verify_shards.make_spec(prepare_run.VOCAB_SIZE, prepare_run.EOS_ID, prepare_run.TOKENIZER_SHA256, prepare_run.SPECIAL_START)

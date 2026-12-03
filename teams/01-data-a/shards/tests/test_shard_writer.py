@@ -180,14 +180,17 @@ def test_dataset_version_is_required_and_test_runs_stay_test(tmp_path, monkeypat
     assert m["dataset_version"] == "test"
 
 
-def test_the_dataset_version_given_is_the_manifests(tmp_path, monkeypatch):
-    """A real run (no --any-tokenizer) writes the release it is given. p1536's tokenizer.json is not in the repo, so G6's baseline
-    stands in: its own sha256 is given with --tokenizer-sha256, which is all a real run needs."""
-    m, _, _ = write(tmp_path, monkeypatch, DOCS, "--dataset-version", "corpus-v1")
-    assert m["dataset_version"] == "corpus-v1" and m["tokenizer_sha256"] == sha(BASE)
-
-
 P1536 = HERE.parents[2] / "03-tokenizer" / "release" / "tokenizer.json"  # G3's frozen p1536, in the repo since T03 R1
+
+
+@pytest.mark.skipif(not P1536.is_file(), reason="G3's release/tokenizer.json is not in this checkout")
+def test_the_dataset_version_given_is_the_manifests(tmp_path, monkeypatch):
+    """A real run (no --any-tokenizer) writes the release it is given. A real run needs a tokenizer whose EOS is named
+    `<|endoftext|>`, which G6's baseline is not, so p1536 (in the repo) is the tokenizer here."""
+    m, _, _ = write(tmp_path, monkeypatch, DOCS, "--dataset-version", "corpus-v1", tokenizer=P1536, spec=spec_args(P1536, 131_072, 130_822, 130_725))
+    assert m["dataset_version"] == "corpus-v1" and m["tokenizer_sha256"] == sha(P1536)
+
+
 
 
 @pytest.mark.skipif(not P1536.is_file(), reason="G3's release/tokenizer.json is not in this checkout")
@@ -221,10 +224,13 @@ def test_g6s_header_is_1024_bytes():
 
 def test_no_tokenizer_value_is_wired_into_the_writer_or_the_checker():
     """R1: the vocabulary size, the EOS id, the special block and the tokenizer's sha256 are arguments, so none of them (nor
-    a module constant for it) is in the code. Comments and docstrings are included in what is searched."""
+    a module constant for it) is in the code. The one fixed thing is the EOS token's name, vs.EOS_NAME, defined once in
+    verify_shards.py. Comments and docstrings are included in what is searched."""
+    assert vs.EOS_NAME == "<|endoftext|>"
     for name in ("shard_writer.py", "verify_shards.py"):
         text = (HERE.parent / name).read_text(encoding="utf-8")
-        assert not re.findall(r"131_?072|130_?822|130_?725|\b[0-9a-f]{64}\b|<\|endoftext\|>", text), name
+        assert not re.findall(r"131_?072|130_?822|130_?725|\b[0-9a-f]{64}\b", text), name
+        assert text.count('"<|endoftext|>"') == (1 if name == "verify_shards.py" else 0), name   # the one definition of EOS_NAME
         assert not re.findall(r"^(VOCAB|EOS_ID|EOS|SPECIAL_BLOCK|TOKENIZER_SHA256)\b", text, re.M), name
     assert not any(hasattr(sw, n) for n in ("VOCAB", "EOS_ID", "EOS", "SPECIAL_BLOCK", "TOKENIZER_SHA256"))
     assert not any(hasattr(vs, n) for n in ("VOCAB", "EOS_ID", "EOS", "SPECIAL_BLOCK"))
@@ -241,14 +247,14 @@ def test_the_spec_arguments_are_required(tmp_path, monkeypatch, drop, capsys):
     assert e.value.code == 2 and drop in capsys.readouterr().err
 
 
-def tiny_tokenizer(path, vocab=1000):
-    """A word-level tokenizer of `vocab` ids: w0..w{vocab-2}, then <eos> (a special token) as the last id. No relation to the
-    production tokenizer: a config the code has never seen."""
+def tiny_tokenizer(path, vocab=1000, eos=vs.EOS_NAME):
+    """A word-level tokenizer of `vocab` ids: w0..w{vocab-2}, then the EOS (a special token, named `eos`) as the last id. No relation
+    to the production tokenizer: a config the code has never seen."""
     from tokenizers import AddedToken, Tokenizer, models, pre_tokenizers
-    words = {f"w{i}": i for i in range(vocab - 1)} | {"<eos>": vocab - 1}
+    words = {f"w{i}": i for i in range(vocab - 1)} | {eos: vocab - 1}
     tok = Tokenizer(models.WordLevel(words, unk_token="w0"))
     tok.pre_tokenizer = pre_tokenizers.Whitespace()
-    tok.add_special_tokens([AddedToken("<eos>", special=True)])
+    tok.add_special_tokens([AddedToken(eos, special=True)])
     tok.save(str(path))
     return path
 
@@ -275,7 +281,7 @@ def test_a_made_up_config_is_written_and_checked_with_the_given_values(tmp_path,
     assert m["eos_token_id"] == 999 and m["tokenizer_sha256"] == sha(tok) and m["doc_count"] == 3 and m["dataset_version"] == "tiny"
     tokens, idx = open_shard(out / m["payload_uri"]), np.load(out / m["index_uri"])
     assert int(tokens.max()) == 999 and (tokens == 999).sum() == 3 and (tokens[idx[1:] - 1] == 999).all()
-    assert "EOS `<eos>` id 999" in (out / f"{m['shard_id']}.dump.md").read_text(encoding="utf-8")
+    assert f"EOS `{vs.EOS_NAME}` id 999" in (out / f"{m['shard_id']}.dump.md").read_text(encoding="utf-8")
     spec = vs.make_spec(1000, 999, sha(tok))
     problems, _ = vs.verify(out, run / "pipeline_manifest.json", tok, tiny_table(tmp_path / "table.json"), None, spec=spec)
     assert problems == []
@@ -290,6 +296,29 @@ def test_the_checker_names_a_spec_the_shards_do_not_have(tmp_path, monkeypatch, 
     assert any(what in x for x in problems), problems
 
 
+def test_the_checker_names_an_eos_that_is_not_called_endoftext_in_a_real_run_shard(tmp_path, monkeypatch):
+    """verify() holds a shard that is not dataset_version "test" to EOS_NAME at the EOS id, as the writer does. The same shard
+    checked against a tokenizer whose EOS has another name is a problem (its sha256 differs too, so the spec is the other file's)."""
+    tok, run, out, m = tiny_shard(tmp_path, monkeypatch)
+    assert m["dataset_version"] == "tiny"
+    other = tiny_tokenizer(tmp_path / "other.json", eos="<eos>")
+    spec = vs.make_spec(1000, 999, sha(other))
+    problems, _ = vs.verify(out, run / "pipeline_manifest.json", other, tiny_table(tmp_path / "table.json"), None, spec=spec)
+    assert any("the token at the EOS id 999 is '<eos>', not '<|endoftext|>'" in x for x in problems), problems
+
+
+def test_the_checker_leaves_a_test_shard_alone(tmp_path, monkeypatch):
+    """A shard written with --any-tokenizer (dataset_version "test") may have an EOS with another name: verify() finds no problem."""
+    other = tiny_tokenizer(tmp_path / "other.json", eos="<eos>")
+    run, part = run_of(tmp_path / "pipeline", monkeypatch, TINY_DOCS)
+    out = tmp_path / "out"
+    m = shard(run, part, out, "--domain", "web", "--lane", "english", "--any-tokenizer", tokenizer=other, spec=spec_args(other, 1000, 999))
+    assert m["dataset_version"] == "test"
+    spec = vs.make_spec(1000, 999, sha(other))
+    problems, _ = vs.verify(out, run / "pipeline_manifest.json", other, tiny_table(tmp_path / "table.json"), None, spec=spec)
+    assert problems == []
+
+
 def test_the_writer_refuses_a_tokenizer_that_is_not_the_one_given(tmp_path, monkeypatch):
     tok = tiny_tokenizer(tmp_path / "tiny.json")
     run, part = run_of(tmp_path / "pipeline", monkeypatch, TINY_DOCS)
@@ -302,10 +331,26 @@ def test_the_writer_refuses_a_tokenizer_that_is_not_the_one_given(tmp_path, monk
     shards(run, part, tmp_path / "d", "--domain", "web", "--any-tokenizer", tokenizer=tok, spec=spec_args(tok, 1000, 999, sha256="0" * 64))  # tests only: sha not held to
 
 
+def test_the_token_at_the_eos_id_must_be_named_endoftext(tmp_path, monkeypatch):
+    """TSAI's R1 review: a token at the EOS id is not enough, its name is `<|endoftext|>` (vs.EOS_NAME). A tokenizer whose EOS has
+    another name, and an EOS id that points at another token, are refused before anything is written; --any-tokenizer is the test escape."""
+    run, part = run_of(tmp_path / "pipeline", monkeypatch, TINY_DOCS)
+    named = tiny_tokenizer(tmp_path / "named.json")
+    other = tiny_tokenizer(tmp_path / "other.json", eos="<eos>")
+    for tok, eos_id, got in ((other, 999, "'<eos>'"), (named, 998, "'w998'")):
+        out = tmp_path / f"refused-{eos_id}-{got[1:4]}"
+        with pytest.raises(SystemExit, match=rf"the token at the EOS id {eos_id} is {got}, not '<\|endoftext\|>'"):
+            shards(run, part, out, "--domain", "web", "--dataset-version", "tiny", tokenizer=tok, spec=spec_args(tok, 1000, eos_id))
+        assert not out.exists() or not list(out.glob("*.bin"))
+    m = shards(run, part, tmp_path / "any", "--domain", "web", "--any-tokenizer", tokenizer=other, spec=spec_args(other, 1000, 999))[0]
+    assert m["eos_token_id"] == 999 and m["dataset_version"] == "test"
+    assert shards(run, part, tmp_path / "ok", "--domain", "web", "--dataset-version", "tiny", tokenizer=named, spec=spec_args(named, 1000, 999))
+
+
 def test_special_start_leaves_out_a_doc_with_an_id_in_the_reserved_block(tmp_path, monkeypatch):
     """--special-start 990: ids 990..999 may not occur in a doc. Without it, w995 is an ordinary word."""
     tok = tiny_tokenizer(tmp_path / "tiny.json")
-    docs = [("ok", "w1 w2", "en"), ("reserved", "w3 w995", "en"), ("literal", "w4 <eos> w5", "en")]
+    docs = [("ok", "w1 w2", "en"), ("reserved", "w3 w995", "en"), ("literal", f"w4 {vs.EOS_NAME} w5", "en")]
     m, _, q = write(tmp_path, monkeypatch, docs, "--any-tokenizer", tokenizer=tok, spec=spec_args(tok, 1000, 999, special_start=990))
     assert m["doc_count"] == 1 and q["left_out_docs"]["special"] == [{"doc_id": "reserved", "ids": [995]}, {"doc_id": "literal", "ids": [999]}]
     m, _, q = write(tmp_path / "plain", monkeypatch, docs, "--any-tokenizer", tokenizer=tok, spec=spec_args(tok, 1000, 999))

@@ -51,7 +51,8 @@ has `"dedup": null` and its `inputs_sha256` uses the older line format. It is re
   from G3's Kaggle dataset and is checked against that sha256.
   It is loaded with `tokenizers.Tokenizer.from_file`, not G6's `BrahmicTokenizer` (that pins the baseline).
 - **EOS:** `<|endoftext|>`, id 130,822, after every document: G10's end-of-document marker, the same id in C3, so pretraining
-  and G10's `render.py` end documents the same way. Not id 36.
+  and G10's `render.py` end documents the same way. Not id 36. The id is an argument (`--eos-id`); its name is not: the writer
+  refuses a tokenizer whose token at that id is not named `<|endoftext|>` (`verify_shards.EOS_NAME`), except with `--any-tokenizer`.
 - **No BOS and no language tag** for now (the `lang_slot` ids are not named).
 - **Normalizer:** inside `tokenizer.json` (NFC, Malayalam chillu, Bengali/Punjabi nukta). No normalizer of our own, and no
   NFKC in cleaning (`clean.py` uses NFC; NFKC only folds the Latin ligatures U+FB00–FB06 in English packs).
