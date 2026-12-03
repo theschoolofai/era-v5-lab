@@ -82,6 +82,7 @@ A pack still blocked (no route, incomplete metadata, manual-gated access) waits 
 B2=teams/01-data-a/onboarding
 # R: the candidate's clean() for the B2 pack on its reference packs' existing gold; repeat the three
 # --reference-pack/--sample/--gold flags for each reference pack of the route
+# The reference set must match the pack’s row in prd3-transfers-v1/rule_transfers.csv.
 python3 -I -B "$B2/b2_harm.py" --tier R --pack "$PACK" \
   --reference-pack "$REFERENCE" --sample "$REFERENCE_PARQUET" --gold "teams/01-data-a/gold/${REFERENCE}_gold.csv" \
   --implementation-revision "$REV" --execution-request-sha256 "$REQUEST_SHA256" \

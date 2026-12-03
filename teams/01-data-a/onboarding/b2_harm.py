@@ -51,6 +51,7 @@ from integration_proposal import CLEAN, EXPERIMENT_PACKS, MARKUP_SYNTAXES  # noq
 from source_profiles import Profile  # noqa: E402
 
 DECISIONS = ROOT / "results/cleaning-decisions-v2/pack_cleaning_decisions.csv"
+TRANSFERS = ROOT / "results/prd3-transfers-v1/rule_transfers.csv"
 NEMOTRON = "b2-nemotron-sft-math-v4"
 LIMIT, TIMEOUT = Fraction(1), 5
 TIERS = ("R", "T", "N")
@@ -219,6 +220,22 @@ def combined(results):
     return "PASS"
 
 
+def check_reference_set(pack, references):
+    with TRANSFERS.open(encoding="utf-8", newline="") as stream:
+        matches = [row for row in csv.DictReader(stream) if row["pack_id"] == pack]
+    if len(matches) != 1:
+        raise ht.Fatal(f"{pack}: tier R requires one recorded rule transfer")
+    expected = set(matches[0]["reference_packs"].split())
+    if not expected:
+        raise ht.Fatal(f"{pack}: tier R has no recorded reference packs")
+    supplied = set(references)
+    if supplied != expected:
+        missing = ", ".join(sorted(expected - supplied)) or "none"
+        unexpected = ", ".join(sorted(supplied - expected)) or "none"
+        raise ht.Fatal(f"{pack}: tier R reference packs do not match the recorded route "
+                       f"(missing: {missing}; unexpected: {unexpected})")
+
+
 def run(args):
     references, samples, golds = args.reference_pack or [], args.sample, args.gold
     if args.tier == "R":
@@ -226,6 +243,7 @@ def run(args):
             raise ht.Fatal("tier R is the regression on reference packs' gold: give --reference-pack")
         if not len(references) == len(samples) == len(golds) or len(set(references)) != len(references):
             raise ht.Fatal("tier R needs one --sample and one --gold per distinct --reference-pack, in the same order")
+        check_reference_set(args.pack, references)
     else:
         if references:
             raise ht.Fatal(f"tier {args.tier} runs on the pack's own gold; --reference-pack belongs to tier R")

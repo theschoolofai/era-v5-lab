@@ -17,7 +17,7 @@ $ python3 -B -m pytest teams/01-data-a/onboarding/tests -q --disable-warnings -p
                                  (intake.RANKING_FILE, 'b2_candidates.csv')]:
 >           assert snapshot.read_bytes().replace(b'\r\n', b'\n') == (supply / merged).read_bytes().replace(b'\r\n', b'\n')
 E           AssertionError: assert b'in_38_or_ne...b4dd87ad8b,\n' == b'in_38_or_ne...b4dd87ad8b,\n'
-E             
+E
 E             At index 1851 diff: b';' != b' '
 E             Use -v to get more diff
 

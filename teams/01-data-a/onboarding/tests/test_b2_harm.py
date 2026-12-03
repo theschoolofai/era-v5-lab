@@ -1,6 +1,8 @@
+from contextlib import redirect_stderr
 import csv
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import sys
@@ -17,6 +19,7 @@ import integration_proposal  # noqa: E402  (b2_harm put B2 on sys.path)
 import readiness_gate  # noqa: E402
 
 EMAIL_ONLY = 'b2-starcoderdata-other-languages-ada'        # preserve-f1-v2, email-only via cadj-commits
+MATH = 'b2-finemath-3plus'
 MARKUP = 'b2-starcoderdata-other-languages-markdown'      # markup-prose-login-v1 experiment
 ADDRESS = '@'.join(('jane.roe.84', 'b2-probe-mail.net'))  # made up; built at run time
 PLAIN = 'The function returns the sum of the two numbers.\nIt has no side effects.\n'
@@ -35,7 +38,7 @@ class B2HarmTests(unittest.TestCase):
         cwd = Path.cwd()
         os.chdir(cls.work)
         try:
-            proposal = integration_proposal.prepare(cls.work / 'out/proposal', hypothesis_packs=[EMAIL_ONLY],
+            proposal = integration_proposal.prepare(cls.work / 'out/proposal', hypothesis_packs=[EMAIL_ONLY, MATH],
                                                     login_markup_experiments=True)
         finally:
             os.chdir(cwd)
@@ -143,20 +146,35 @@ class B2HarmTests(unittest.TestCase):
         self.assertEqual(self.run_harm(EMAIL_ONLY, sample, gold)[0], 2)
 
     def test_tier_r_covers_every_reference_pack_and_passes_only_if_each_does(self):
-        sample, gold = self.fixture('cadj-commits', {'g1': PLAIN, 'g2': PLAIN}, ['g1', 'g2'])
-        other, other_gold = self.fixture('code-python', {'h1': CONTACT, 'h2': CONTACT}, ['h1', 'h2'])
-        code, report, _ = self.run_harm(EMAIL_ONLY, sample, gold, tier='R', authors='', reviewers='', extra=(
-            '--reference-pack', 'cadj-commits', '--reference-pack', 'code-python',
+        sample, gold = self.fixture('math-megamath', {'g1': PLAIN, 'g2': PLAIN}, ['g1', 'g2'])
+        other, other_gold = self.fixture('math-finemath', {'h1': CONTACT, 'h2': CONTACT}, ['h1', 'h2'])
+        code, report, _ = self.run_harm(MATH, sample, gold, tier='R', authors='', reviewers='', extra=(
+            '--reference-pack', 'math-megamath', '--reference-pack', 'math-finemath',
             '--sample', str(other), '--gold', str(other_gold)))
         self.assertEqual((code, report['result']), (1, 'FAIL'))
         self.assertEqual([(s['reference_pack'], s['result']) for s in report['references']],
-                         [('cadj-commits', 'PASS'), ('code-python', 'FAIL')])
+                         [('math-megamath', 'PASS'), ('math-finemath', 'FAIL')])
         # one sample and gold per reference pack, and no reference pack twice
-        self.assertEqual(self.run_harm(EMAIL_ONLY, sample, gold, tier='R', authors='', reviewers='', extra=(
-            '--reference-pack', 'cadj-commits', '--reference-pack', 'code-python'))[0], 2)
-        self.assertEqual(self.run_harm(EMAIL_ONLY, sample, gold, tier='R', authors='', reviewers='', extra=(
-            '--reference-pack', 'cadj-commits', '--reference-pack', 'cadj-commits',
+        self.assertEqual(self.run_harm(MATH, sample, gold, tier='R', authors='', reviewers='', extra=(
+            '--reference-pack', 'math-megamath', '--reference-pack', 'math-finemath'))[0], 2)
+        self.assertEqual(self.run_harm(MATH, sample, gold, tier='R', authors='', reviewers='', extra=(
+            '--reference-pack', 'math-megamath', '--reference-pack', 'math-megamath',
             '--sample', str(sample), '--gold', str(gold)))[0], 2)
+
+    def test_tier_r_rejects_unrelated_and_missing_references(self):
+        for pack, reference, reason in (
+                (EMAIL_ONLY, 'code-python', 'unexpected: code-python'),
+                (MATH, 'math-megamath', 'missing: math-finemath')):
+            with self.subTest(pack=pack, reference=reference):
+                sample, gold = self.fixture(reference, {'g1': PLAIN}, ['g1'])
+                errors = io.StringIO()
+                with redirect_stderr(errors):
+                    code, report, out = self.run_harm(
+                        pack, sample, gold, tier='R', authors='', reviewers='',
+                        extra=('--reference-pack', reference))
+                self.assertEqual((code, report), (2, None))
+                self.assertFalse(out.exists())
+                self.assertIn(reason, errors.getvalue())
 
     def test_pack_without_route_is_refused(self):
         sample, gold = self.fixture('b2-stack-edu', {'g1': PLAIN}, ['g1'])
