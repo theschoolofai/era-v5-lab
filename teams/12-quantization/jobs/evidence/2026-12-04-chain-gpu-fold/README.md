@@ -85,6 +85,40 @@ Mean gold bpb over the tasks: bf16 2.8054 | Q8_0 2.8053 | Q6_K 2.8056 | Q5_K_M 2
 - Head bias folded into `lm_head.weight` (`head_fold_v.safetensors`): `h . v` mean 0.99904, std 0.03096; on 53,566 held-out ids the extra cost against G5 with its bias is 0.00399 nats per token (bias dropped: 4.0728), top-1 0.9763 (dropped 0.0081). The fit ran on the CPU.
 - A3 (llama.cpp bf16 GGUF against G5 with the folded head, 16 prompts): **PASS**, same top-1 16/16, max log-probability difference 0.0363 (limit 0.05). On the local smaller-fit test it was 0.0589, a narrow fail; the limit was never calibrated on a trained checkpoint and was not changed.
 
+## 5. Logit softcap 15 (TSAI's second note on #1294)
+**Where the cap is.** Training applies `15 * tanh(z / 15)` to the head logits in the loss (`fused_kas_ce`, default `softcap=15`; V4's `EXP_SOFTCAP`); G5's reference `LanguageModel` and `KASHead` have none, and the exported weights carry no head logic. **Our export does not apply it, and in stock llama.cpp it cannot:** in b11669 the final logit softcap is applied only by the gemma2, gemma3, gemma3n, gemma4, grok, dflash and muse-glimmer graphs; the granite-moe and ernie4-5-moe graph builders have none, even with the metadata key set. So a GGUF run returns uncapped logits.
+
+**What it costs.** `measure_gguf_gap.py --softcap 15` scores three cases against the native model on the same held-out ids: no cap anywhere (section 2); the harness applies the cap to the logits of both sides; and the native model capped (as TSAI's training and eval have it) against the GGUF as the runtime returns it. This ran locally on the CPU on the folded bf16 GGUF of the local run and the six formats quantized from it with the same commands (`gap_softcap_local.json`; its uncapped column reproduces section 2 within 0.0005 bpb, an independent check). Native bits per byte: 1.9507 uncapped, 1.9354 capped.
+
+| Format | Gap, no cap | Gap, harness caps both | Gap, runtime without cap | Top-1 vs native | KL no cap | KL harness | KL without cap |
+|---|---|---|---|---|---|---|---|
+| bf16 | -0.0002 | +0.0001 | +0.0151 | 96.8% | 0.00784 | 0.00426 | 0.09048 |
+| Q8_0 | -0.0002 | +0.0001 | +0.0151 | 96.5% | 0.00794 | 0.00433 | 0.09062 |
+| Q6_K | -0.0017 | -0.0014 | +0.0136 | 96.3% | 0.00818 | 0.00451 | 0.09088 |
+| Q5_K_M | -0.0019 | -0.0011 | +0.0134 | 95.4% | 0.00961 | 0.00569 | 0.08904 |
+| Q4_K_M | +0.0016 | +0.0023 | +0.0169 | 95.3% | 0.01241 | 0.00825 | 0.09118 |
+| Q3_K_M | -0.0059 | -0.0049 | +0.0094 | 94.4% | 0.01709 | 0.01197 | 0.09659 |
+| Q2_K | -0.0115 | -0.0077 | +0.0039 | 90.6% | 0.04442 | 0.0342 | 0.10529 |
+
+bf16 per language (bits per byte):
+
+| Language | Native | Native capped | Gap, no cap | Gap, harness caps both | Gap, runtime without cap |
+|---|---|---|---|---|---|
+| bn | 2.1553 | 2.1224 | -0.0041 | -0.0029 | +0.0288 |
+| en | 1.6795 | 1.8901 | +0.0086 | +0.0106 | -0.2021 |
+| gu | 2.0877 | 2.0601 | -0.0024 | -0.0030 | +0.0252 |
+| hi | 1.9079 | 1.8733 | +0.0036 | +0.0033 | +0.0383 |
+| kn | 1.8955 | 1.8733 | -0.0023 | -0.0020 | +0.0200 |
+| ml | 1.9306 | 1.9043 | -0.0020 | -0.0016 | +0.0242 |
+| mr | 1.8401 | 1.8124 | -0.0002 | -0.0001 | +0.0275 |
+| pa | 2.3074 | 2.2692 | -0.0015 | -0.0016 | +0.0367 |
+| ta | 1.7387 | 1.7040 | +0.0005 | +0.0006 | +0.0352 |
+| te | 1.9903 | 1.9684 | +0.0007 | +0.0014 | +0.0225 |
+
+How to read it: if the native side is capped and the runtime is not, the pooled gap is +0.0151 bpb (above 0.01) and the KL is 21 times the harness-capped KL; per language it runs from -0.202 to +0.038, so the bits per byte of a GGUF would not match ours. With the cap applied to the returned logits by the harness the pooled gap is +0.0001. English is +0.0106 in that case, just above 0.01. The top-1 token never changes (the cap is monotone), so greedy decoding is unaffected; scoring and sampling at a temperature are.
+
+What this means for the runtimes: scoring through `llama-cpp-python` (as `measure_gguf_gap.py` and Team 9's `minibench_gguf.py` do) can apply the cap to the returned rows, one line (`row = 15 * tanh(row / 15)`); `minibench_gguf.py` does not do this today (it reads the raw rows), so if the team's eval caps the native logits, as TSAI says, the GGUF side needs the same to compare like with like. `llama-server`'s `/completion` returns probabilities, not logits, so a caller cannot cap them. Serving with temperature in stock llama.cpp or Ollama would sample from the uncapped distribution; a small change to the granite-moe graph and a metadata key would fix it (the gemma3 graph has the pattern), but that is a patched llama.cpp, not the stock one; I have not tried it. The dry run 2 checkpoint was trained without the cap (the G5 code at its commit has none), so for it the capped numbers are a what-if that shows the size of the effect; the production checkpoint will be trained with it.
+
 ## Limits
 - The fold's fit and every score use text from the same ten files (disjoint documents; 30% of the ids fit, 70% score); text from another source may fit worse. English is the closest to the limit for bf16 (+0.0087 bpb, 89.6% top-1).
 - One run per format and one seed: the speed numbers carry no spread, and the three smallest formats are within 2% of each other (627.7 to 634.4 tokens/s).
@@ -93,4 +127,4 @@ Mean gold bpb over the tasks: bf16 2.8054 | Q8_0 2.8053 | Q6_K 2.8056 | Q5_K_M 2
 - The Kaggle bf16 GGUF (`11f46281…`) is a different file from the one of the local CPU run (`7cea4b14…`); I did not investigate why, and the measured gaps agree (pooled bf16 gap -0.0002 here, -0.0002 locally).
 
 ## Files
-`chain_summary.md`, `runs.csv`, `scores.json`, `gap.json`, `manifest_2026-12-03.json`, `a3.json`, `head_fold_v.safetensors` are the files the run wrote. `export_report.json` has the local input path replaced by `<inputs>`. `mini/` is described in section 3. `run.log` is selected console lines (machine line, local paths, install and progress output omitted). `pytest.log` is the CPU test output. `SHA256SUMS` lists the files (without itself).
+`chain_summary.md`, `runs.csv`, `scores.json`, `gap.json`, `manifest_2026-12-03.json` and `a3.json` are the files the Kaggle run wrote; `gap_softcap_local.json` is the local CPU run of section 5. `head_fold_v.json` is the fitted direction `v` of the fold (the export writes it as `head_fold_v.safetensors`, sha256 in the file; the repository guard does not take safetensors files); `check_gguf_logits.py --fold-v` reads either. `export_report.json` has the local input path replaced by `<inputs>`. `mini/` is described in section 3. `run.log` is selected console lines (machine line, local paths, install and progress output omitted). `pytest.log` is the CPU test output. `SHA256SUMS` lists the files (without itself).
