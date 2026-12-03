@@ -6,11 +6,14 @@ replay outputs remain unchanged. The unchanged ranking still matches supply.
 The new regression checks current supply equality, old/new identity agreement,
 the corrected revision and rejection of a modified snapshot.
 
-Four exact-path hygiene exceptions cover synthetic retina filenames and a
-portable temporary-output example, as requested. The existing allow-list format
-exempts content checks for those files; it does not change the detectors or size
-checks. CI uses the base branch allow-list, so these entries must be merged before
-that workflow uses them.
+Four proposed exact-path hygiene exceptions cover synthetic retina filenames
+and a portable temporary-output example, as requested. They are recorded in
+[pr_hygiene_allowlist.txt](pr_hygiene_allowlist.txt), a full copy of the base list
+plus the four requested entries. The required guard prohibits student edits to
+`tools/`, so TSAI must apply these entries to the central allow-list. The central
+file is unchanged by this PR. The local hygiene check with this proposed list
+passes; CI continues to use its base list and reports the seven advisory false
+hits until TSAI applies the exceptions. No detector or path restriction changes.
 
 Validation command (repository environment with PyArrow, jsonschema and
 tree-sitter-language-pack installed):
