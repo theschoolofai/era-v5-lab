@@ -2,11 +2,15 @@
 """G12 production readiness: the full GGUF quantization chain on our checkpoint, on one GPU, as one command.
 
     python teams/12-quantization/scripts/chain_gpu.py --checkpoint ./inputs/dryrun2-1234/model.safetensors \\
-        --tokenizer ./inputs/tokenizer.json --work ./work --out ./out [--dry-run]
+        --tokenizer ./inputs/tokenizer.json --work ./work --out ./out [--dry-run] \\
+        --qe-args --llama-bin <llama.cpp>/build/bin --drop-router-bias --drop-head-bias
+
+The dry run 2 checkpoint has a router bias and a head bias that Granite MoE Shared cannot hold: the export refuses it without the two
+--drop-* flags (A1 then reports the difference, and A1 with the router bias zeroed checks the wiring). Pin one GPU with CUDA_VISIBLE_DEVICES=0.
 
 What it does (it calls quantize_eval.py, which does the work; nothing is reimplemented):
-  export (test A1) -> bf16 GGUF -> Q8_0, Q6_K, Q5_K_M, Q4_K_M -> mini-benchmark score and generation tokens per second per format
-  (llama-server with every layer on the GPU), then writes <out>/chain_summary.md and <out>/chain_summary.json.
+  export (test A1) -> bf16 GGUF -> Q8_0, Q6_K, Q5_K_M, Q4_K_M -> score on the question set and generation tokens per second per format
+  (llama-server with every layer on the GPU), then writes <out>/chain_summary.md next to quantize_eval.py's scores.json and runs.csv.
 Quality comes from quantize_eval.py's question sets, not from eval_mini_v1.json: that file holds scores of other models, not questions.
 Default (no --eval): the stand-in set, 100 MMLU + 100 GSM8K test items (public, no gated data). --eval takes any items file
 (for example teams/12-quantization/prompts/eval_own_20.json). Team 9's minibench_v1 runner comes later.
