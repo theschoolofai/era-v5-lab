@@ -51,7 +51,7 @@ export G10_STANDIN_ARTIFACTS="$RUN_ROOT"
 export G10_STANDIN_ADAPTER="$RUN_ROOT/adapter.yaml"
 ```
 
-## Apple Silicon CPU
+## CPU
 
 Executed both commands from the checkout root with `CUDA_VISIBLE_DEVICES=""`. The second command includes the first suite. Wall time and maximum process RSS came from `/usr/bin/time -l`.
 
@@ -184,8 +184,8 @@ wall_seconds=160.19 child_max_rss_kib=4979276
 
 | Suite | Hardware | Passed | Failed | Skipped | Elapsed | Peak Memory |
 |---|---|---:|---:|---:|---:|---|
-| `teams/10-post-training/dt` (11 test files) | Apple Silicon CPU | 83 | 0 | 0 | 8.58 s | 1.06 GiB RSS |
-| Extended DT + capstone SFT/resume/router + RL mask (biased + unbiased stand-in) | Apple Silicon CPU | 349 | 0 | 18 (CUDA-only) | 253.26 s | 1.16 GiB RSS |
+| `teams/10-post-training/dt` (11 test files) | CPU | 83 | 0 | 0 | 8.58 s | 1.06 GiB RSS |
+| Extended DT + capstone SFT/resume/router + RL mask (biased + unbiased stand-in) | CPU | 349 | 0 | 18 (CUDA-only) | 253.26 s | 1.16 GiB RSS |
 | `teams/10-post-training/dt` (11 test files) | 24 GB cloud CUDA GPU (`22.08 GiB`) | 83 | 0 | 0 | 21.43 s | 193 MiB GPU / 3.76 GiB RSS |
 | All 18 CUDA-gated DT/SFT/Team-7 crash-resume parity tests | 24 GB cloud CUDA GPU (`22.08 GiB`) | 18 | 0 | 0 | 158.75 s | 1,405 MiB GPU / 4.75 GiB RSS |
 | **Combined distinct coverage** | **CPU + 24 GB cloud CUDA GPU** | **367** | **0** | **0** | | |
