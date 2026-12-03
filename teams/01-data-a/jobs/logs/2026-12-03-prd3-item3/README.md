@@ -151,3 +151,11 @@ the full suite: 476 passed, 2 subtests passed. The other outputs are checked by 
 The runs after the markup test, the open read and the gated read are sections 7, 13 and 18 of `run.txt`. They used
 `python3 -B` and left out item 4's two test files (`test_b2_gold.py`, `test_b2_harm.py`), which were not committed
 then. Section 19 runs the full suite after item 4's commit (`54c792fb`): 461 passed, 2 subtests passed.
+
+## The rule owner's ruling (4 Dec)
+
+`build_transfers.py` (`c2a81bedc847`) adds `rule_owner_ruling`, kunal2016's answer of 3 Dec on #98 as it applies to
+each pack, and gives Nemotron-SFT-Math-v4 `math-shared-v1` as is, with DA-C8-002 on. It ran in 0.26 s, twice, with
+the same hash: `rule_transfers.csv` `eae37d033a6539ff61761e709b3ad0698fd36a28b7e41a9c0cb92cba1c4d70f7` (was
+`308b3bb1…`). Item 4's builders ran again on it. The commands, outputs and tests (484 passed) are in
+`../2026-12-03-prd3-item4-coverage/`, section "Review findings 1 and 2, and the rule owner's ruling (4 Dec)".

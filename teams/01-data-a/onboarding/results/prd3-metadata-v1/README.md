@@ -19,8 +19,8 @@ It reads `cleaning-decisions-v2/pack_cleaning_decisions.csv` and `new-source-pre
 (28 against B1 at `7c142847`).
 
 Speed and tests: 0.43 s wall time on one laptop, CPU only.
-- **Tests:** 466 passed, after the merge of `g1-b2-production-readiness` at `ed00a5b0`, whose refreshed intake fixes
-  `test_intake_matches_merged_supply`. The `7c142847` snapshot is left as it is.
+- **Tests:** 484 passed on 4 Dec, after the merge of `g1-b2-production-readiness` at `b922d888`; its intake refresh
+  (`ed00a5b0`) fixed `test_intake_matches_merged_supply`. The `7c142847` snapshot is left as it is.
 - **Run log:** the log, input pins and output hashes are in
   [jobs/logs/2026-12-03-prd3-items1-2](../../../jobs/logs/2026-12-03-prd3-items1-2/README.md).
 

@@ -4,14 +4,19 @@
 
 One row per B2 pack (the 167 of cleaning-decisions-v2) and per addition pack (new-source-prep-v1, eight). For each:
 the route proposed for it, the rule IDs that route runs, its reference packs, the rules those reference packs run in the
-pinned cleaner that the route leaves out, the privacy coverage as recorded, any rule exception, the transfer status and
-the review-ledger votes. Nothing is decided: every status is PENDING.
+pinned cleaner that the route leaves out, the privacy coverage as recorded, any rule exception, the rule owner's ruling
+as it applies to the pack, the transfer status and the review-ledger votes. Nothing is decided here: every status is
+PENDING.
 
 Routes come from three places, in this order:
   integration_proposal.EXPERIMENT_PACKS   the 26 packs on the opt-in --login-markup-experiments routes
-  source_profiles (nemotron-sft-math-v4-v1) the one source-specific candidate (DA-C8-002 excluded)
+  the rule owner's ruling                 Nemotron-SFT-Math-v4: math-shared-v1 as is, with DA-C8-002 on; the
+                                          source-specific nemotron-sft-math-v4-v1 (DA-C8-002 excluded) is not agreed
   pack_cleaning_decisions.csv             every other pack's proposed_profile (v2)
 The six other additions have no route proposed.
+
+The ruling is kunal2016's, as owner of the approved rules, on patilvijay23/era-v5-lab#98 (3 Dec): the secret rules
+DA-E3-003 and DA-E3-004, the intersection default, and DA-C8-002. It changes no pinned cleaner and no B2 profile.
 
 The cleaner is spec_v1_1/clean.py, loaded in memory by cleaning_trial.load_cleaner after its sha256 pin check; it is
 read, never written. For each v2 row the recorded rule IDs are recomputed with source_profiles.Profile against that
@@ -29,7 +34,7 @@ HERE = Path(__file__).resolve().parent
 B2 = HERE.parents[1]
 sys.path.insert(0, str(B2))
 from cleaning_trial import FINE, MEGA, PIN, load_cleaner  # noqa: E402
-from integration_proposal import CLEAN, EXPERIMENT_PACKS, MARKUP_SYNTAXES  # noqa: E402
+from integration_proposal import CLEAN, EXPERIMENT_PACKS, MARKUP_SYNTAXES, NOTEBOOK_ISSUE_PACKS  # noqa: E402
 from source_profiles import Profile  # noqa: E402
 
 OUT = HERE / "rule_transfers.csv"
@@ -46,9 +51,40 @@ EXPERIMENT_COVERAGE = {
                         "secret-rule coverage pending",
 }
 COLUMNS = ("pack_id", "hub_id", "lane", "language", "profile_v2", "route", "route_basis", "rule_ids", "reference_packs",
-           "reference_rules_not_transferred", "privacy_coverage", "phone_address", "exception", "transfer_status",
-           "recompute_check", "ledger_votes", "ledger_final_decision", "status", "decides", "blockers")
+           "reference_rules_not_transferred", "privacy_coverage", "phone_address", "exception", "rule_owner_ruling",
+           "transfer_status", "recompute_check", "ledger_votes", "ledger_final_decision", "status", "decides", "blockers")
 DECIDES = "rules: Kunal (approved rules); privacy route: Tejaskumar (policy); production scope: cleaner owner"
+# The rule owner's answers (kunal2016 on #98, 3 Dec), and the packs they name.
+RULING = "kunal2016, 3 Dec"
+COMMITS = {"b2-commitpack-full", "b2-starcoderdata-git-commits"}
+WEB_MATH = {"b2-open-web-math", "b2-finemath-3plus", "b2-infiwebmath-3plus"}
+NEMOTRON_RULING = ("DA-C8-002 stays on (math-shared-v1 as is) until at least 1,000 seeded rows across all 12 assets "
+                   "are counted, with the decision rule fixed first: option A (exclude it) if no problem-field trigger "
+                   "is real lost layout, option B (problem field only) if any is; the nemotron-sft-math-v4-v1 "
+                   "exclusion is not agreed")
+
+
+def ruling(pack, route, refs):
+    """The rule owner's answers as they apply to one pack; empty when none does."""
+    if route == "none proposed":
+        return ""
+    parts = []
+    if route == "preserve-f1-v2" and any(ref.startswith("code-") for ref in refs):
+        parts.append("DA-E3-003 and DA-E3-004 transfer; trigger counts per route sample for the record, not a gate")
+    elif pack in NOTEBOOK_ISSUE_PACKS or pack in COMMITS:
+        parts.append("DA-E3-003 transfers (trigger counts per route sample for the record); "
+                     "DA-E3-004 needs trigger counts and a two-person read first")
+    elif route in ("email-login-safe-v1", "markup-prose-login-v1") or refs == ["cadj-commits"]:
+        parts.append("DA-E3-004 needs trigger counts and a two-person read first")
+    if pack in WEB_MATH:
+        parts.append("beyond the reference intersection, to count: the fixes DA-A1-005, DA-A6-003, DA-C1-001 and "
+                     "DA-C2-001 (counts are enough); the drops DA-C3-004, DA-C5-001, DA-C7-002 and DA-D6-001 (counts "
+                     "and a two-person read)")
+    if route == "english-shared-v1":
+        parts.append("DA-A8-003/004 only if counts show run-together words")
+    if pack == NEMOTRON:
+        parts.append(NEMOTRON_RULING)
+    return f"{'; '.join(parts)} ({RULING})" if parts else ""
 
 
 def phone_address(route, coverage):
@@ -115,7 +151,7 @@ def main():
                        transfer_status=r["transfer_status"])
         out.append(row)
 
-    nemotron_rules = Profile("nemotron-sft-math-v4-v1", cleaner).rule_ids
+    math_rules = Profile("math-shared-v1", cleaner).rule_ids
     for source in additions:
         for p in source["packs"]:
             pack, meta = p["pack_id"], p["metadata"]
@@ -123,11 +159,12 @@ def main():
                        profile_v2="not in v2", recompute_check="not in v2", ledger_votes="",
                        ledger_final_decision="not in ledger", blockers="; ".join(source.get("blockers", [])))
             if pack == NEMOTRON:
-                row.update(route="nemotron-sft-math-v4-v1", route_basis="source_profiles.py (source-specific)",
-                           rule_ids=nemotron_rules, reference_packs=[MEGA, FINE],
-                           privacy_coverage="shared math F1 (as math-megamath and math-finemath run it)",
-                           exception="DA-C8-002 excluded: author disposition, not a reviewer vote",
-                           transfer_status="source-specific candidate; review pending")
+                row.update(route="math-shared-v1",
+                           route_basis="rule owner (kunal2016, 3 Dec): DA-C8-002 stays on, so math-shared-v1 as is; "
+                                       "source_profiles.py's nemotron-sft-math-v4-v1 (DA-C8-002 excluded) not agreed",
+                           rule_ids=math_rules, reference_packs=[MEGA, FINE],
+                           privacy_coverage="shared math F1 (as math-megamath and math-finemath run it)", exception="",
+                           transfer_status="math-shared-v1 as is until the DA-C8-002 evidence; review pending")
             else:
                 row.update(route="none proposed", route_basis="new-source-prep-v1: no cleaning route proposed",
                            rule_ids=[], reference_packs=[], privacy_coverage="", exception="",
@@ -137,6 +174,7 @@ def main():
     for row in out:
         row["reference_rules_not_transferred"] = not_transferred(row["rule_ids"], row["reference_packs"], by_pack)
         row["phone_address"] = phone_address(row["route"], row["privacy_coverage"])
+        row["rule_owner_ruling"] = ruling(row["pack_id"], row["route"], row["reference_packs"])
         row["rule_ids"] = " ".join(row["rule_ids"])
         row["reference_packs"] = " ".join(row["reference_packs"])
         row.update(status="PENDING", decides=DECIDES)
@@ -152,6 +190,15 @@ def main():
         "recompute_check": dict(sorted(Counter(o["recompute_check"].split(":")[0] for o in out).items())),
         "rows_missing_reference_rules": sum(1 for o in out if o["reference_rules_not_transferred"]),
         "rows_missing_secret_rules_DA-E3": sum(1 for o in out if "DA-E3-" in o["reference_rules_not_transferred"]),
+        "rule_owner_ruling": {
+            "secret rules transfer": sum("DA-E3-003 and DA-E3-004 transfer" in o["rule_owner_ruling"] for o in out),
+            "DA-E3-003 transfers, DA-E3-004 evidence first": sum("DA-E3-003 transfers" in o["rule_owner_ruling"]
+                                                                   for o in out),
+            "DA-E3-004 evidence first only": sum(o["rule_owner_ruling"].startswith("DA-E3-004 needs") for o in out),
+            "web math candidates": sum("beyond the reference intersection" in o["rule_owner_ruling"] for o in out),
+            "English DA-A8-003/004": sum("DA-A8-003/004" in o["rule_owner_ruling"] for o in out),
+            "DA-C8-002 stays on": sum("DA-C8-002 stays on" in o["rule_owner_ruling"] for o in out),
+            "none": sum(not o["rule_owner_ruling"] for o in out)},
     }))
 
 

@@ -121,6 +121,8 @@ def main():
             pending.append(f"phone and address: {t3['phone_address']}")
             if t3["exception"]:
                 pending.append(f"exception: {t3['exception']}")
+            if t3["rule_owner_ruling"]:
+                pending.append(f"rule owner: {t3['rule_owner_ruling']}")
             if route in EXPERIMENTS:
                 pending.append("review votes were cast on an earlier profile")
             if route in MATH_ROUTES:

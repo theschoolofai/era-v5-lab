@@ -23,10 +23,14 @@ pack's class and tier, the pilot change rate and the reading the tier needs.
 
 | Class | Packs | Tier |
 |---|---:|---|
-| unchanged transfer: pinned rules applied as they are; every one passes alone on its reference gold | 137 | 131 R+T; 6 blocked (manual-gated Nemotron-CC-v2) |
+| unchanged transfer: pinned rules applied as they are; every one passes alone on its reference gold | 138 | 132 R+T; 6 blocked (manual-gated Nemotron-CC-v2) |
 | new profile: B2 code the pinned cleaner does not have (the markup and email experiments) | 26 | R+N |
-| modified rules: a rule left out by exception (Nemotron-SFT-Math-v4, DA-C8-002) | 1 | R+N |
+| modified rules: a rule left out by exception | 0 | R+N |
 | no route | 11 | blocked |
+
+Nemotron-SFT-Math-v4 was the one pack with modified rules. The rule owner keeps DA-C8-002 on for it (kunal2016 on #98,
+3 Dec; item 3's `rule_transfers.csv`), so it is now an unchanged transfer on `math-shared-v1`, R+T, until the 1,000-row
+seeded count chooses option A or B.
 
 - **R (regression):** the route runs on its reference packs' existing gold; no reading. It is also the first test of
   the B2 guards (NFC, blank drop, URL passwords), which no gold has tested yet.
@@ -36,14 +40,15 @@ pack's class and tier, the pilot change rate and the reading the tier needs.
 
 | Reading | Documents | Reviews (two per document) | Reviewers, at most 100 reviews each |
 |---|---:|---:|---:|
-| T: 131 packs in 26 groups | 1,621 | 3,242 | 33 |
-| N: email-login (17 packs, 710 documents), markup (9, 451), Nemotron (1, 1,163) | 2,324 | 4,648 | 47 |
-| **Total** | **3,945** | **7,890** | **79** |
+| T: 132 packs in 27 groups | 1,691 | 3,382 | 34 |
+| N: email-login (17 packs, 710 documents), markup (9, 451) | 1,161 | 2,322 | 24 |
+| **Total** | **2,852** | **5,704** | **58** |
 
-T sizes come from each pack's pilot change rate (only Dolma has none and takes the cap). N sizes use the reference
-packs' gold yield, or Data A's median yield (28%) for `cadj-commits`, whose yield is not recorded. 30 of the T packs
-are model-made text (Cosmopedia, SmolLM, Nemotron-CC-Math, OpenCoder annealing); their rows say so, in case the owners
-want new gold there instead.
+Before the ruling, Nemotron was N (1,163 documents at the math references' yield), for 3,945 documents and 79
+reviewers in all. T sizes come from each pack's pilot change rate (Dolma and Nemotron-SFT-Math-v4 have none and take the
+cap). N sizes use the reference packs' gold yield, or Data A's median yield (28%) for `cadj-commits`, whose yield is not
+recorded. 31 of the T packs are model-made text (Cosmopedia, SmolLM, Nemotron-CC-Math, OpenCoder annealing,
+Nemotron-SFT-Math-v4); their rows say so, in case the owners want new gold there instead.
 
 ## The strategy for TSAI
 
@@ -59,14 +64,17 @@ gold go, the acceptance criteria per pack, and the commands.
 
 ## The tools
 
-- `onboarding/b2_harm.py`: builds a pack's route as item 3 records it and runs each rule alone and the whole route
-  through `harmtest/harm_test.py`'s `run_rule`, `_result` and limit, unchanged. With `--reference-pack` it runs the
-  B2 route on an in-mix pack's existing gold (R). It writes the gate's `gold_harm` report: counts, IDs and hashes only.
+- `onboarding/b2_harm.py`: runs the candidate cleaner's own `clean()` under the B2 pack's ID on gold, through
+  `harmtest/harm_test.py`'s `run_rule`, `_result` and limit, unchanged, and writes one tier's `gold_harm` report for
+  the gate (`tier` R, T or N): counts, IDs and hashes only. R covers every reference pack's existing gold in one report
+  and passes only if each set passes; T and N run on the pack's own gold. It refuses a cleaner with no route for the
+  pack. The route rebuilt from item 3's record, rule by rule, is a diagnostic that decides nothing (patilvijay23's
+  findings 1 and 2 on #98).
 - `onboarding/b2_reading_list.py`: T's reading list, the changed documents and the controls of a sample, shuffled, by
   ID only.
 - `onboarding/b2_gold.py`: builds `<pack_id>_gold.csv` and a coverage file from the B2 label files by calling
   `tools/build_gold.py`'s `build_gold` unchanged.
-- Tests on synthetic fixtures: `tests/test_b2_gold.py` (5), `tests/test_b2_harm.py` (8) and
+- Tests on synthetic fixtures: `tests/test_b2_gold.py` (5), `tests/test_b2_harm.py` (13) and
   `tests/test_b2_reading_list.py` (3). No B2 gold exists yet, so none of the tools has run on real data.
 
 ## The upper bound: new gold for every pack

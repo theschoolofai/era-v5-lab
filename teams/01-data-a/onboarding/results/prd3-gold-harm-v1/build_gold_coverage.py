@@ -8,7 +8,8 @@ Existing gold first, new gold last. For each pack (item 3's rule_transfers.csv, 
                     for cleaner d275556e; the current pin b9e78f73 changed DA-A5-002 and a B4 rule, so the R rerun
                     on the current pin is the check)
   class             unchanged transfer: pinned rules the reference packs already run, applied unchanged;
-                    modified rules: a rule of that set left out by exception (Nemotron, DA-C8-002);
+                    modified rules: a rule of that set left out by exception (none since the rule owner kept
+                    DA-C8-002 on for Nemotron-SFT-Math-v4, 3 Dec);
                     new profile: B2 code the pinned cleaner does not have (the markup and email experiments);
                     no route
   tier              R+T: rerun the route on the reference gold (no reading), then read only what the route

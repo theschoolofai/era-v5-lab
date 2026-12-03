@@ -1,7 +1,16 @@
 # DA-C8-002 exception for Nemotron-SFT-Math-v4 (PRD-3 item 3, part C)
 
 **Request:** approve the `nemotron-sft-math-v4-v1` profile's exclusion of DA-C8-002, for `b2-nemotron-sft-math-v4`
-only. Approver: Kunal (approved rules). Status: PENDING. Nothing here changes the production cleaner or its scopes.
+only. Approver: Kunal (approved rules). Nothing here changes the production cleaner or its scopes.
+
+**Ruling (kunal2016, 3 Dec, on patilvijay23/era-v5-lab#98):** not agreed for now. The rule stays on for this pack,
+`math-shared-v1` as is, until the evidence below is in: "One false drop in 24 is cheaper than removing the check on
+the web-sourced `problem` with no evidence." He agrees the proposed evidence, with two additions, fixed before any
+counting:
+- **Sample:** at least 1,000 seeded rows across all 12 assets.
+- **Decision rule:** option A if no `problem` trigger is real lost layout; option B if any is.
+
+Item 3's `rule_transfers.csv` and item 4's records now give this pack `math-shared-v1`; the exclusion stays a request.
 
 ## The rule
 
@@ -43,11 +52,13 @@ a numeric line longer than 15 tokens.
 
 ## Proposed evidence for the vote
 
-1. Sample the pinned source across all twelve assets with a fixed seed, larger than 24 rows. Run DA-C8-002 alone on the
-   whole rendered text and on `problem` alone, and record the trigger counts and document IDs, never the text.
+1. Sample the pinned source across all twelve assets with a fixed seed, at least 1,000 rows (the rule owner's
+   minimum). Run DA-C8-002 alone on the whole rendered text and on `problem` alone, and record the trigger counts and
+   document IDs, never the text.
 2. Two readers label each trigger independently: lost layout, or legitimate arithmetic.
-3. Choose A or B from those labels. The vote, on the final candidate hash, comes from a reviewer who neither wrote the
-   profile nor asked for the exclusion (for example smitasasindran); then Kunal's approval.
+3. Choose A or B by the rule fixed in advance: A if no `problem` trigger is real lost layout, B if any is. The vote,
+   on the final candidate hash, comes from a reviewer who neither wrote the profile nor asked for the exclusion (for
+   example smitasasindran); then Kunal's approval.
 
 ## Outside this exception
 

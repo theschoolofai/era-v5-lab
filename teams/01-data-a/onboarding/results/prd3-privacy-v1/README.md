@@ -376,7 +376,8 @@ Run time on one laptop, CPU only:
   hashes);
 - Indian-address count of the same rows: 122 s (125 s on a second run, same hash).
 
-The onboarding tests pass (476, with item 4's and the 10 fixture tests of finding 3). The runs, hashes, speed audit and
+The onboarding tests pass (476 at `975364ea`, with item 4's and the 10 fixture tests of finding 3; 484 on 4 Dec). The
+runs, hashes, speed audit and
 tests are in
 [jobs/logs/2026-12-03-prd3-item3](../../../jobs/logs/2026-12-03-prd3-item3/README.md).
 

@@ -42,8 +42,8 @@ cleaner adoption, production execution, training admission) belong to their owne
   carries no phone, address or secret rules and awaits approval; no gold; pilot conversion only; and no production
   dispatch.
 - **Every pack's `gold_harm` is at best PENDING:** no B2 pack has gold (item 4). Its blocker names the proposed tier
-  from `../prd3-gold-harm-v1/gold_coverage.csv`: R+T for 131 packs (rerun on existing gold, then a targeted read),
-  R+N for 27 (new gold for new or modified cleaning behaviour).
+  from `../prd3-gold-harm-v1/gold_coverage.csv`: R+T for 132 packs (rerun on existing gold, then a targeted read),
+  R+N for 26 (new gold for new cleaning behaviour).
 
 ## Columns
 

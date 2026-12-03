@@ -32,7 +32,8 @@ A pack still blocked (no route, incomplete metadata, manual-gated access) waits 
    volunteer is asked to read.
 2. **Freeze the candidate.** Record the final candidate cleaner and route by sha256. Any change to either sends every
    affected pack back to step 3.
-3. **R, regression.** Run the B2 route on each reference pack's 500-document pack and existing gold. No reading.
+3. **R, regression.** Run the candidate cleaner's `clean()`, under the B2 pack's ID, on every reference pack's
+   500-document pack and existing gold, in one run: the gate takes one R report per pack. No reading.
 4. **Sample.** For T and N, rebuild a fresh sample from the Hub with the catalog the pack's evidence records and a seed
    no pilot used (the recent pilots used 974), and leave out any document ID already in a pilot's evidence: those rows
    shaped the rules. T samples 500 documents per pack; N draws the same number from each pack of the route until the
@@ -48,12 +49,17 @@ A pack still blocked (no route, incomplete metadata, manual-gated access) waits 
 7. **Build gold** with `build_gold.py`'s rules through `b2_gold.py`: a document is gold when two different readers
    each read it in full and marked it clean, with no disease label other than D3; any fix or drop vote, or two
    different labels from one reader, leaves it out.
-8. **Harm test** with `b2_harm.py`, on the pack's own new gold (T and N) after the R run: each rule alone, then the
-   whole route, at `harm_test.py`'s limit. Also proposed: a second pass of the route changes no gold document (item 3
-   part D found two production math rules that do).
-9. **Report** one JSON per pack and tier, metadata only, in the gate's shape: `result`, `gate: gold_harm`, `pack_id`,
-   `implementation_revision`, `cleaner_sha256`, `execution_request_sha256`, `authors`, `reviewers`, `mode`, the gold
-   size, each rule's counts, the limit, and the sha256 of the gold file and the sample.
+8. **Harm test** with `b2_harm.py --tier T` or `--tier N`, on the pack's own new gold after the R run: the candidate's
+   `clean()`, whole, at `harm_test.py`'s limit. The route rebuilt from item 3's record, rule by rule, is reported as a
+   diagnostic and decides nothing. Also proposed: a second pass of `clean()` changes no gold document (item 3 part D
+   found two production math rules that do).
+9. **Report** one JSON per pack and tier, metadata only, in the gate's shape (`contracts/readiness-gate.md`): `result`,
+   `gate: gold_harm`, `tier` (R, T or N), `pack_id`, `implementation_revision`, `cleaner_sha256`,
+   `execution_request_sha256`, `authors` and `reviewers` (T and N), `mode`, the gold size, the counts, the limit, and the
+   sha256 of each gold file and sample. Every report records the overall gold/harm result as PENDING: the gate accepts
+   a pack only with one PASS report for each tier of its approved plan, R+T or R+N (`gold_harm_tiers` in the reviewed
+   cleaner-adoption decision), and an R report alone never does. The assessment lists each tier report under the
+   pack's `gold_harm` evidence by path and sha256.
 10. **Independent review.** Two reviewers re-run steps 3 and 8 against the same hashes and confirm the reports; their
     handles go in `reviewers`. The gate then checks the bindings.
 
@@ -61,10 +67,10 @@ A pack still blocked (no route, incomplete metadata, manual-gated access) waits 
 
 | Criterion | Passes when |
 |---|---|
-| Regression | R passes on every reference pack's gold |
+| Regression | R passes on every reference pack's gold, in one report |
 | Reading | every read document read in full by two readers, blind, neither an author of the route; no reader over 100 documents |
 | Targeted (T) | harmful changes (gold documents the route changes) at most max(1, floor(1% of n)) |
-| New gold (N) | gold at least the approved target; harm per rule and per route within the limit |
+| New gold (N) | gold at least the approved target; the candidate's `clean()` within the limit |
 | Second pass | the route changes no gold document a second time (proposed) |
 | Binding | each report names the final cleaner sha256, implementation revision and execution request; any change re-runs it |
 | Review | at least two reviewers, none an author |
@@ -74,11 +80,12 @@ A pack still blocked (no route, incomplete metadata, manual-gated access) waits 
 
 ```bash
 B2=teams/01-data-a/onboarding
-# R: the B2 route on a reference pack's existing gold
-python3 -I -B "$B2/b2_harm.py" --pack "$PACK" --reference-pack "$REFERENCE" --sample "$REFERENCE_PARQUET" \
-  --gold "teams/01-data-a/gold/${REFERENCE}_gold.csv" --implementation-revision "$REV" \
-  --execution-request-sha256 "$REQUEST_SHA256" --authors "$AUTHORS" --reviewers "$REVIEWERS" \
-  --out "$REPORTS/$PACK.regression.$REFERENCE.json"
+# R: the candidate's clean() for the B2 pack on its reference packs' existing gold; repeat the three
+# --reference-pack/--sample/--gold flags for each reference pack of the route
+python3 -I -B "$B2/b2_harm.py" --tier R --pack "$PACK" \
+  --reference-pack "$REFERENCE" --sample "$REFERENCE_PARQUET" --gold "teams/01-data-a/gold/${REFERENCE}_gold.csv" \
+  --implementation-revision "$REV" --execution-request-sha256 "$REQUEST_SHA256" \
+  --cleaner "$CANDIDATE" --cleaner-sha256 "$CANDIDATE_SHA256" --out "$REPORTS/$PACK.gold_harm.R.json"
 # sample (T and N)
 python3 -B "$B2/stratified_sampling.py" --catalog "$CATALOG" --pack "$PACK" --seed "$SEED" \
   --assets "$ASSETS" --groups "$GROUPS" --rows "$ROWS" --asset-mib "$ASSET_MIB" --total-mib "$TOTAL_MIB" \
@@ -88,15 +95,18 @@ python3 -I -B "$B2/b2_reading_list.py" --pack "$PACK" --sample "out/b2-gold-samp
   --out "out/b2-gold-sample/$PACK.reading_list.csv"
 # gold, then the harm test on it
 python3 -I -B "$B2/b2_gold.py" --pack "$PACK" --target "$TARGET"
-python3 -I -B "$B2/b2_harm.py" --pack "$PACK" --sample "out/b2-gold-sample/$PACK" \
+python3 -I -B "$B2/b2_harm.py" --tier "$TIER" --pack "$PACK" --sample "out/b2-gold-sample/$PACK" \
   --gold "$B2/gold/${PACK}_gold.csv" --implementation-revision "$REV" --execution-request-sha256 "$REQUEST_SHA256" \
-  --authors "$AUTHORS" --reviewers "$REVIEWERS" --out "$REPORTS/$PACK.gold_harm.json"
+  --authors "$AUTHORS" --reviewers "$REVIEWERS" --cleaner "$CANDIDATE" --cleaner-sha256 "$CANDIDATE_SHA256" \
+  --out "$REPORTS/$PACK.gold_harm.$TIER.json"   # TIER is T or N, as the pack's approved plan says
 # the gate
 python3 "$B2/readiness_gate.py" --request "$REQUEST" --assessment "$ASSESSMENT" --decisions "$DECISIONS" \
   --decisions-sha256 "$DECISIONS_SHA256" --evidence-root "$REPORTS" --stage production
 ```
 
-`b2_harm.py` exits 0 on PASS, 1 on FAIL and 2 when the gold set is empty, a rule errors, or the input is wrong; it
-refuses fewer than two reviewers, or a reviewer who is also an author. An experiment route (markup or email) is one
-function, so it is tested whole. The 500-document reference packs are the Week 1 diagnosis packs; they are not in the
+`b2_harm.py` exits 0 on PASS, 1 on FAIL and 2 when a gold set is empty, `clean()` errors, or the input is wrong. It
+refuses a candidate cleaner with no route for the pack (its `clean()` would keep every document), tier R without a
+reference pack or T and N with one, and, for T and N, fewer than two reviewers or a reviewer who is also an author.
+The rebuilt route's per-rule results are diagnostics; an experiment route (markup or email) is one function, so it has
+none. The 500-document reference packs are the Week 1 diagnosis packs; they are not in the
 repository.
