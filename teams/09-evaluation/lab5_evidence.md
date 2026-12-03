@@ -52,7 +52,7 @@ Supporting PRs, all merged:
 
 - Merged 1 Dec (IST): #851, #909, #1017, #1131, #1136, #1148, #1164, #1171, #1175, #1181, #1182, #1183.
 - Merged 2 Dec (IST): #1194, #1051, #1192, #1144, #1172.
-- Merged 3 Dec (IST): #1249.
+- Merged 3 Dec (IST): #1249, #1269, #1279, #1280.
 
 ## Findings
 
@@ -80,7 +80,7 @@ Supporting PRs, all merged:
 | Team 10 | Evaluation of dry run 2 SFT and RL checkpoints | #1016 and the [real-checkpoint rehearsal report](../10-post-training/results/dryrun2_real_dt_vs_fft_and_rl_20261202.md) (#1228) | Team 10 reported the completed SFT comparison. Its second job stopped at the RL screen. Team 9 still needs the checkpoint outputs and a scoring record for #1016 |
 | Teams 10 and 12 | Mini-benchmark and its checks | #929, #984, #930, #1008 | Merged |
 | Team 8 | Evaluation rows | `eval_mini_v1` rows and mini-benchmark diagnostics (#930). [Team 8 evidence list](../08-monitoring/EVIDENCE_W5.md) (#1253) | Rows ready for the dashboard. The scored run is #1280: `results/dryrun2_step1221/tierA.json` (5 rows) and `tierB.json` (11 rows). Team 8's own `load_jsonl.py` (`parse_source`) reads both with 0 null rows, `checkpoint_run` `dryrun2-1234`, step 1,221. The run ID follows the watcher rule, `dryrun2-1234:<checkpoint path>:tier-a:8d1600b278a3` (`tier-b` for Tier B). Tier B holds HellaSwag, so it goes on the private dashboard only (TSAI on #909). Team 8 loads them |
-| Team 5 | Pass levels and the go/no-go verdict | #931, #951, #1066, #1171, #1244 | The Gate B rule is merged and Gate B remains unmeasured. Team 5 reran its checker with the Team 9 verdict and got PASS for `team9_holds`. The trained-checkpoint Gate A recheck remains open |
+| Team 5 | Pass levels and the go/no-go verdict | #931, #951, #1066, #1171, #1244 | The Gate B rule is merged and Gate B remains unmeasured. Team 5 reran its checker with the Team 9 verdict and got PASS for `team9_holds`. The trained-checkpoint Gate A recheck passes (#1280). #1282 records it in the verdict files, and Team 9 announces it in G5 and on #951 once it merges |
 | Team 11 | Model card, Evaluation part | [#922](https://github.com/theschoolofai/era-v5-lab/pull/922) (merged) | Team 9's text used as written |
 | Team 1 | Corpus-v1 shard check (Nisarg Tike, Sourav Dhar, Sagar A Doshi), with [#755](https://github.com/theschoolofai/era-v5-lab/pull/755) (merged) | [Shard check](results/decontam_corpus_v1_val.md) ([#1172](https://github.com/theschoolofai/era-v5-lab/pull/1172), merged as `4b641f94`) | PASS on v2: 33 shards, 40,958 docs, 37,438,072 tokens, 0 flagged, 0 canary hits. The independent runs match row for row |
 
