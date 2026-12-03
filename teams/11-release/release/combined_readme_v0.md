@@ -1,6 +1,6 @@
 # ERA V5 Lab: README of the combined repository (draft v0)
 
-**Date:** 1 Dec 2026
+**Date:** 3 Dec 2026
 **Owner of this file:** Release
 
 This is the draft of the README for the combined repository. The combined repository holds the final code of every
@@ -45,11 +45,14 @@ with `python -I`. For Data A's stage, add `pip install -r teams/01-data-a/spec_v
 Every command below runs in this environment. Two stages need it in particular. KE2's check in stage 5 ran with torch
 2.14.1, and Architecture's tiny smoke test in stage 6 needs the `kronecker-embeddings` package.
 
-Get the frozen tokenizer p1536 from the link in `teams/03-tokenizer/release/README.md`. Put it at
-`teams/03-tokenizer/release/tokenizer.json`. Its sha256 is
+The frozen tokenizer p1536 is `teams/03-tokenizer/release/tokenizer.json`
+([#1292](https://github.com/theschoolofai/era-v5-lab/pull/1292)). Its sha256 is
 `e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b`.
 
-The small sample: [text: waiting for Data A, which public slice of the data]
+The small sample is `sample-1pct`, Data A's slice of TSAI's tokenizer sample v0
+([#1226](https://github.com/theschoolofai/era-v5-lab/pull/1226), merged on 2 Dec 2026). It is tokenised with p1536 and
+checked for leaks. Its commands and hashes are in `teams/01-data-a/jobs/2026-12-02-sample-1pct-p1536/README.md`. The
+shards are not in the repository. [text: waiting for TSAI, a public download of the slice]
 
 ## 1. Clean, remove duplicates and write shards (Data A)
 

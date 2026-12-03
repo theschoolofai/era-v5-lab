@@ -1,0 +1,1 @@
+{"study": "4414c38ab72fc720464967398fe10427789ee085b97b97afd476e2974f18e16e", "checks": {"model": true, "optimizer": true, "stream": true, "torch_rng": true, "cuda_rng": true, "python_rng": true, "trace": true, "ntp_trace": true, "step": true, "numpy_rng": true}, "scope": "ordinary stopped/resumed eight-update prefix; not SIGKILL"}

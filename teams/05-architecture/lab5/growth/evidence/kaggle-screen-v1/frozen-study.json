@@ -1,0 +1,4153 @@
+{
+  "payload": {
+    "schema": "g5-growth-study/1",
+    "study_id": "g5-dt3-screen-v1",
+    "mode": "engineering",
+    "plan_sha256": "0b000647f14617575859fe08bb07a4d64b691ca94d329eea36a00aaa2c8fc0cf",
+    "inputs": {
+      "train": {
+        "path": "/kaggle/working/g5-dt3-screen/data/train/train.shard-windows.json",
+        "sha256": "b9eafd27b59d66e00c61f3cf7c6eb87ed7f127c23cdc14c3ff47c3d43e70a534"
+      },
+      "train_clearance": {
+        "path": "/kaggle/working/g5-dt3-screen/data/train/train-v2-clearance.json",
+        "sha256": "aa232aa1f082b45ddb304ea13abe9a82ac6b7b981c65ff9fb5b3cd05521555e5"
+      },
+      "heldout": {
+        "path": "/kaggle/working/g5-dt3-screen/data/heldout/heldout_v1.jsonl",
+        "sha256": "21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb"
+      },
+      "heldout_sources": {
+        "path": "/kaggle/working/g5-dt3-screen/data/heldout/heldout_v1_sources.jsonl",
+        "sha256": "95585a25bdccb077130432d49b6427c5ff5f756d5b43b9c7033803326f65e0d6"
+      },
+      "heldout_checksums": {
+        "path": "/kaggle/working/g5-dt3-screen/data/heldout/heldout_v1.sha256",
+        "sha256": "dd68ca784853acb6a4afb4297296094cc0c494a511f08300e39330737ad568a6"
+      },
+      "heldout_source_checksums": {
+        "path": "/kaggle/working/g5-dt3-screen/data/heldout/SHA256SUMS",
+        "sha256": "47b96b2f7226c3e61f195c2cb86c44defe9b82df9585221b9fb53e8cbeea37c8"
+      },
+      "heldout_report": {
+        "path": "/kaggle/working/g5-dt3-screen/data/heldout/provenance.json",
+        "sha256": "fed023ea1fd21c991f4b817057ff4716ffede1bdf356d7ba871f988564874d29"
+      },
+      "tokenizer": {
+        "path": "/kaggle/working/g5-dt3-screen/artifacts/tokenizer_latest.json",
+        "sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+      },
+      "byte_table": {
+        "path": "/kaggle/working/g5-dt3-screen/artifacts/raw_table_P32.npz",
+        "sha256": "8b5b0e7ca3d13732f714217703057d249e8595feda52d9db8383175a807f6c43"
+      },
+      "train_cache/tokens.bin": {
+        "path": "/kaggle/working/g5-dt3-screen/data/train/windows/tokens.bin",
+        "sha256": "2fe7c0e297180e1179a8416f9387fe4c09049aad58ab385e6ff0b56d80baa941"
+      },
+      "train_cache/windows.bin": {
+        "path": "/kaggle/working/g5-dt3-screen/data/train/windows/windows.bin",
+        "sha256": "77e09791b274525fd55229053b7b2cf1523c3111870c88e9aec39b1105087b49"
+      },
+      "train_cache/document_hashes.bin": {
+        "path": "/kaggle/working/g5-dt3-screen/data/train/windows/document_hashes.bin",
+        "sha256": "3b6b92186a955c808b4d5b9b5418c8d98bf39facadc6368be3d6a39feb4499de"
+      },
+      "train_cache/metadata.json": {
+        "path": "/kaggle/working/g5-dt3-screen/data/train/windows/metadata.json",
+        "sha256": "d5f429f064d7d68123bc0fff1db6117c456c8cbe8f03318e31eaf5eac61fed28"
+      },
+      "train_documents": {
+        "path": "/kaggle/working/g5-dt3-screen/data/train/documents.jsonl",
+        "sha256": "cf5031811a7e673d8804c895cc2afc3c527635f93b16d45a43a8485961738f83"
+      },
+      "train_skiplist": {
+        "path": "/kaggle/working/g5-dt3-screen/data/train/skiplist.jsonl",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "repo": "/kaggle/working/g5-dt3-screen",
+    "runtime": {
+      "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/runtime-study-g5-dt3-screen-v1.yaml",
+      "sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b"
+    },
+    "code_files": {
+      "teams/05-architecture/harness/train_week2.py": "68a5c8e9afe7ea175d602bd8009afac1ed811a84228ae1a4808771676bd48470",
+      "teams/05-architecture/harness/launch_growth_study.py": "a92203124a35290acc9374bf6959e7483a8654811c11d561587e9f46a1412751",
+      "teams/05-architecture/harness/prepare_growth_stage.py": "8ef2002a5d36e03929ca76f67efd76e59c6031b86fb17338abb77b9cd47de131",
+      "teams/05-architecture/harness/sizing.py": "4916afd60ffbcb2f7bc46e05741be61fabdacb92ae35945787dc80bdc842acee",
+      "teams/05-architecture/harness/week2/__init__.py": "7df6cb65c461da9498d38962670e74f923d01d718a36f244d7e7711a4f34ea26",
+      "teams/05-architecture/harness/week2/artifacts.py": "ad250925f0832f0f8e65dedb4946618783b0ead9f4614ea0ce7a335bd51477ea",
+      "teams/05-architecture/harness/week2/config.py": "3c5c0017b141237a46ccc492695ab64b94aa374c652260248f2a50efa1f95cf8",
+      "teams/05-architecture/harness/week2/data.py": "13185fe5babbaf16a28af3e33076fe7ebbedadc2760782ad2156bdfcfaedddb8",
+      "teams/05-architecture/harness/week2/evaluation.py": "145613d4da0ee0d2679678575f99e0f58207754851d8255feb362c17d232e52d",
+      "teams/05-architecture/harness/week2/growth_checkpoint.py": "6cc419874d586925b341bfd4944b537b00a39f643ca4f2c18df56f06fb1a5bb0",
+      "teams/05-architecture/harness/week2/growth_depth.py": "205a8bd908792b452ae06a5ab089588bb63be347d0f628b4216f02bf3300c77d",
+      "teams/05-architecture/harness/week2/growth_experts.py": "cfac5400266ffac7f87a14e5086a03e03d13f11d9b1a5a8a59a013dc7879ccda",
+      "teams/05-architecture/harness/week2/growth_native.py": "fbca96e45e66ef66df246d717cdc894b9b7b56c806a5ae51176993daff310d89",
+      "teams/05-architecture/harness/week2/growth_optimizer.py": "4003f923d04eb0497ee8c5d290f05a354aa71199df79e5afc3c5e90ef9a43020",
+      "teams/05-architecture/harness/week2/growth_reference.py": "b9c4953e26a1014c07ad116e9e9c94e3cbdd7f1325ea76acf54d6f612409dd76",
+      "teams/05-architecture/harness/week2/growth_sparse.py": "752457fa02932f8a981164e71762df743d9be833ffbea3fa781220af957ec7e5",
+      "teams/05-architecture/harness/week2/growth_study.py": "ec14fd6db5b1608a61f8868a7b57110220d7c709c8bc10bb1e6dbc59f17b3194",
+      "teams/05-architecture/harness/week2/kas_terms.py": "2a9538a14eb8b6bdd7e0bb0302f1bcc1f76e4447a449511b1bc002474251e831",
+      "teams/05-architecture/harness/week2/kas_v2.py": "142ee90cc37c880cd6615148330f768bb07e1c5fc5d2fdae92920a8b8b116118",
+      "teams/05-architecture/harness/week2/model.py": "e3387366eece4817a62f217b4979adbcb9dd88c995560b1225a461a24abead97",
+      "teams/05-architecture/harness/week2/optim.py": "ae0901cd36f49f7e9f820c019247e3f31dc82c7280b08d6de31feb87951086f2",
+      "teams/05-architecture/harness/week2/raw_vocab.py": "38a01aebd8bc3ef3b4f674d2028d5db7eb90f3908398a9fa5d41fd39f430b3ac",
+      "teams/05-architecture/harness/week2/scoring.py": "36c2e2478140deedd915affa905530d34f43fb7f8f57944509a1d9f042ade113",
+      "teams/05-architecture/harness/week2/shard_windows.py": "bc59d89da30f2b42110f071abf16b6af8f0e60ea9aa16b5c69c9ae16aa3ee5af",
+      "teams/05-architecture/harness/week2/team7_checkpoints.py": "d1c0056393725d1a07f193ca6c1ad73154bd27ee039ea5177127352c5b6fdf15",
+      "teams/05-architecture/harness/week2/tst.py": "b26b7c2d327a7bbb11bf132d790d0fdb2c21532f871a87037c8b850cd8027a50",
+      "teams/05-architecture/harness/week2/unigram.py": "b534db4285bf95788f45a03492829945ea1e9046aebbac308c2a73dc4804e3f1",
+      "teams/05-architecture/harness/week2/watchdog.py": "48166592815d16c9a3c240d5ac6a3a734eed985f5b2a5a853c5dced9446646cd",
+      "teams/07-infrastructure/ckpt/ckpt.py": "0117d1571c9d5229951a9ddb5f85d3e237b37fda5e420a192eacc722c91ab565"
+    },
+    "torch": "2.11.0+cu130",
+    "seeds": [
+      1234,
+      1235
+    ],
+    "protocol": {
+      "boundary_policy": "bos_then_text_and_eos",
+      "token_unit": "loss_targets_including_eos",
+      "rounding": "complete_batch_ceiling",
+      "budget_scope": "per_stage",
+      "device": "cuda",
+      "eval_every_steps": 20000,
+      "initial_dense_evaluation": false,
+      "checkpoint_interval_seconds": 300,
+      "max_process_seconds": 86400,
+      "dtype": "fp32",
+      "screening": true
+    },
+    "acceptance": {
+      "strict_loading": true,
+      "exact_resume": true,
+      "matched_loss_targets": true,
+      "heldout": "full final 15-slice heldout_v1",
+      "precision": "bf16 compute; FP32 resident weights/gradients/momentum",
+      "quality_result": false,
+      "scope": "Preliminary trained-growth screening; not the prescribed full-token architecture result"
+    },
+    "stages": [
+      {
+        "key": "dense-s1234",
+        "id": "dense",
+        "kind": "dense",
+        "parent": null,
+        "seed": 1234,
+        "budget": {
+          "steps": 711,
+          "loss_targets": 1000121,
+          "content_targets": 998895,
+          "eos_targets": 1226,
+          "requested_minimum": 1000000,
+          "rounding_overflow": 121,
+          "final_sampler_sha256": "143433733f5e97c9520fb0a15bd3968b979ffcf60c06128f16351b9268165b15"
+        },
+        "initial_sampler_sha256": "5f582e335f7da6090a22121e64e4daa3e74d04bf8b78224e954db959744011a8",
+        "cumulative_loss_targets": 1000121,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/dense-s1234.yaml",
+          "sha256": "04bf728c85982e9c5ca97d637f87d9e1be53b89fcaef7445e9ecc0bd73e79586"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "dense",
+            "official_step_time": false,
+            "instructor_expert_ffn": 1536,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "dense",
+              "official_step_time": false,
+              "instructor_expert_ffn": 1536,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 1,
+              "top_k": 1,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 1536
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 8,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 711,
+            "max_time_min": 100000,
+            "seed": 1234,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/dense-s1234.yaml",
+                "sha256": "04bf728c85982e9c5ca97d637f87d9e1be53b89fcaef7445e9ecc0bd73e79586"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {},
+        "comparison": null,
+        "initial_batches": 0,
+        "parameter_count": 52628257
+      },
+      {
+        "key": "dense-s1235",
+        "id": "dense",
+        "kind": "dense",
+        "parent": null,
+        "seed": 1235,
+        "budget": {
+          "steps": 688,
+          "loss_targets": 1000486,
+          "content_targets": 999306,
+          "eos_targets": 1180,
+          "requested_minimum": 1000000,
+          "rounding_overflow": 486,
+          "final_sampler_sha256": "319925961d4dd52103fe88b7ac5727e98e957d738a958d21131e1e1f53f8253d"
+        },
+        "initial_sampler_sha256": "8f0fe262334f9446ef8bce575f24a1ace955d153706e45c77f30cb7a40052063",
+        "cumulative_loss_targets": 1000486,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/dense-s1235.yaml",
+          "sha256": "f35c4d3e1b505205995666749f4e453280db835f55991f9030d1a2a274e64f54"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "dense",
+            "official_step_time": false,
+            "instructor_expert_ffn": 1536,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "dense",
+              "official_step_time": false,
+              "instructor_expert_ffn": 1536,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 1,
+              "top_k": 1,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 1536
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 8,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 688,
+            "max_time_min": 100000,
+            "seed": 1235,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/dense-s1235.yaml",
+                "sha256": "f35c4d3e1b505205995666749f4e453280db835f55991f9030d1a2a274e64f54"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {},
+        "comparison": null,
+        "initial_batches": 0,
+        "parameter_count": 52628257
+      },
+      {
+        "key": "dense_control-s1234",
+        "id": "dense_control",
+        "kind": "continue",
+        "parent": "dense-s1234",
+        "seed": 1234,
+        "budget": {
+          "steps": 146,
+          "loss_targets": 200175,
+          "content_targets": 199915,
+          "eos_targets": 260,
+          "requested_minimum": 200000,
+          "rounding_overflow": 175,
+          "final_sampler_sha256": "c0eb97166a43e9ae4745eb24141e3785f83eed18e27887db869ebfbe45189be4"
+        },
+        "initial_sampler_sha256": "143433733f5e97c9520fb0a15bd3968b979ffcf60c06128f16351b9268165b15",
+        "cumulative_loss_targets": 1200296,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/dense_control-s1234.yaml",
+          "sha256": "dd39b5ee111a39bb6a5a480ffaa454625a6e1bcd43d19fcd59a3c818b67bb49b"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "dense_control",
+            "official_step_time": false,
+            "instructor_expert_ffn": 1536,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "dense_control",
+              "official_step_time": false,
+              "instructor_expert_ffn": 1536,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 1,
+              "top_k": 1,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 1536
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 8,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 146,
+            "max_time_min": 100000,
+            "seed": 1234,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/dense_control-s1234.yaml",
+                "sha256": "dd39b5ee111a39bb6a5a480ffaa454625a6e1bcd43d19fcd59a3c818b67bb49b"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {},
+        "comparison": "upcycle",
+        "initial_batches": 711,
+        "parameter_count": 52628257
+      },
+      {
+        "key": "dense_control-s1235",
+        "id": "dense_control",
+        "kind": "continue",
+        "parent": "dense-s1235",
+        "seed": 1235,
+        "budget": {
+          "steps": 133,
+          "loss_targets": 201014,
+          "content_targets": 200790,
+          "eos_targets": 224,
+          "requested_minimum": 200000,
+          "rounding_overflow": 1014,
+          "final_sampler_sha256": "f4012681230cb39508e4839943a9cbfe2baa87b1144ce20f96251e0a4816ac9f"
+        },
+        "initial_sampler_sha256": "319925961d4dd52103fe88b7ac5727e98e957d738a958d21131e1e1f53f8253d",
+        "cumulative_loss_targets": 1201500,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/dense_control-s1235.yaml",
+          "sha256": "4f13beb13816fc8034add73f082e31121470be6f509a9ff049e6b98b119a718b"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "dense_control",
+            "official_step_time": false,
+            "instructor_expert_ffn": 1536,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "dense_control",
+              "official_step_time": false,
+              "instructor_expert_ffn": 1536,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 1,
+              "top_k": 1,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 1536
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 8,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 133,
+            "max_time_min": 100000,
+            "seed": 1235,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/dense_control-s1235.yaml",
+                "sha256": "4f13beb13816fc8034add73f082e31121470be6f509a9ff049e6b98b119a718b"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {},
+        "comparison": "upcycle",
+        "initial_batches": 688,
+        "parameter_count": 52628257
+      },
+      {
+        "key": "moe_copy-s1234",
+        "id": "moe_copy",
+        "kind": "upcycle",
+        "parent": "dense-s1234",
+        "seed": 1234,
+        "budget": {
+          "steps": 146,
+          "loss_targets": 200175,
+          "content_targets": 199915,
+          "eos_targets": 260,
+          "requested_minimum": 200000,
+          "rounding_overflow": 175,
+          "final_sampler_sha256": "c0eb97166a43e9ae4745eb24141e3785f83eed18e27887db869ebfbe45189be4"
+        },
+        "initial_sampler_sha256": "143433733f5e97c9520fb0a15bd3968b979ffcf60c06128f16351b9268165b15",
+        "cumulative_loss_targets": 1200296,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/moe_copy-s1234.yaml",
+          "sha256": "d4cf1089b22ffb62a9ca72b2e566a357e03ff53ec713c2b5625697f2380e4763"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "moe_copy",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "moe_copy",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 8,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 8,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 146,
+            "max_time_min": 100000,
+            "seed": 1234,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/moe_copy-s1234.yaml",
+                "sha256": "d4cf1089b22ffb62a9ca72b2e566a357e03ff53ec713c2b5625697f2380e4763"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {
+          "perturbation_rms": 0.0,
+          "router_std": 0.01,
+          "seed": 101234
+        },
+        "comparison": "upcycle",
+        "initial_batches": 711,
+        "parameter_count": 52671265
+      },
+      {
+        "key": "moe_copy-s1235",
+        "id": "moe_copy",
+        "kind": "upcycle",
+        "parent": "dense-s1235",
+        "seed": 1235,
+        "budget": {
+          "steps": 133,
+          "loss_targets": 201014,
+          "content_targets": 200790,
+          "eos_targets": 224,
+          "requested_minimum": 200000,
+          "rounding_overflow": 1014,
+          "final_sampler_sha256": "f4012681230cb39508e4839943a9cbfe2baa87b1144ce20f96251e0a4816ac9f"
+        },
+        "initial_sampler_sha256": "319925961d4dd52103fe88b7ac5727e98e957d738a958d21131e1e1f53f8253d",
+        "cumulative_loss_targets": 1201500,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/moe_copy-s1235.yaml",
+          "sha256": "5f62651982b936540c59f450a00a2626a28c5b4218e7bbcedeef1b649181c8c2"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "moe_copy",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "moe_copy",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 8,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 8,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 133,
+            "max_time_min": 100000,
+            "seed": 1235,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/moe_copy-s1235.yaml",
+                "sha256": "5f62651982b936540c59f450a00a2626a28c5b4218e7bbcedeef1b649181c8c2"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {
+          "perturbation_rms": 0.0,
+          "router_std": 0.01,
+          "seed": 101235
+        },
+        "comparison": "upcycle",
+        "initial_batches": 688,
+        "parameter_count": 52671265
+      },
+      {
+        "key": "moe-s1234",
+        "id": "moe",
+        "kind": "upcycle",
+        "parent": "dense-s1234",
+        "seed": 1234,
+        "budget": {
+          "steps": 146,
+          "loss_targets": 200175,
+          "content_targets": 199915,
+          "eos_targets": 260,
+          "requested_minimum": 200000,
+          "rounding_overflow": 175,
+          "final_sampler_sha256": "c0eb97166a43e9ae4745eb24141e3785f83eed18e27887db869ebfbe45189be4"
+        },
+        "initial_sampler_sha256": "143433733f5e97c9520fb0a15bd3968b979ffcf60c06128f16351b9268165b15",
+        "cumulative_loss_targets": 1200296,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/moe-s1234.yaml",
+          "sha256": "f17daf0b1d1ad45642a395c62761168057aeab088f9427555e8588d065a6dfab"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "moe",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "moe",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 8,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 8,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 146,
+            "max_time_min": 100000,
+            "seed": 1234,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/moe-s1234.yaml",
+                "sha256": "f17daf0b1d1ad45642a395c62761168057aeab088f9427555e8588d065a6dfab"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {
+          "perturbation_rms": 0.001,
+          "router_std": 0.01,
+          "seed": 101234
+        },
+        "comparison": "upcycle",
+        "initial_batches": 711,
+        "parameter_count": 52671265
+      },
+      {
+        "key": "moe-s1235",
+        "id": "moe",
+        "kind": "upcycle",
+        "parent": "dense-s1235",
+        "seed": 1235,
+        "budget": {
+          "steps": 133,
+          "loss_targets": 201014,
+          "content_targets": 200790,
+          "eos_targets": 224,
+          "requested_minimum": 200000,
+          "rounding_overflow": 1014,
+          "final_sampler_sha256": "f4012681230cb39508e4839943a9cbfe2baa87b1144ce20f96251e0a4816ac9f"
+        },
+        "initial_sampler_sha256": "319925961d4dd52103fe88b7ac5727e98e957d738a958d21131e1e1f53f8253d",
+        "cumulative_loss_targets": 1201500,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/moe-s1235.yaml",
+          "sha256": "d42e1c05e1cf5008b143a6ca2426530de8d0b40620f39da3aa04f81b534fb82d"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "moe",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "moe",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 8,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 8,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 133,
+            "max_time_min": 100000,
+            "seed": 1235,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/moe-s1235.yaml",
+                "sha256": "d42e1c05e1cf5008b143a6ca2426530de8d0b40620f39da3aa04f81b534fb82d"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {
+          "perturbation_rms": 0.001,
+          "router_std": 0.01,
+          "seed": 101235
+        },
+        "comparison": "upcycle",
+        "initial_batches": 688,
+        "parameter_count": 52671265
+      },
+      {
+        "key": "moe_no_rewarm-s1234",
+        "id": "moe_no_rewarm",
+        "kind": "upcycle",
+        "parent": "dense-s1234",
+        "seed": 1234,
+        "budget": {
+          "steps": 146,
+          "loss_targets": 200175,
+          "content_targets": 199915,
+          "eos_targets": 260,
+          "requested_minimum": 200000,
+          "rounding_overflow": 175,
+          "final_sampler_sha256": "c0eb97166a43e9ae4745eb24141e3785f83eed18e27887db869ebfbe45189be4"
+        },
+        "initial_sampler_sha256": "143433733f5e97c9520fb0a15bd3968b979ffcf60c06128f16351b9268165b15",
+        "cumulative_loss_targets": 1200296,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/moe_no_rewarm-s1234.yaml",
+          "sha256": "a60c3eb405433c9bc536035eaff0adf7e6535ebea15a3f1e2f010bc56f9b5978"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "moe_no_rewarm",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "moe_no_rewarm",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 8,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 8,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.0,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 146,
+            "max_time_min": 100000,
+            "seed": 1234,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/moe_no_rewarm-s1234.yaml",
+                "sha256": "a60c3eb405433c9bc536035eaff0adf7e6535ebea15a3f1e2f010bc56f9b5978"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {
+          "perturbation_rms": 0.001,
+          "router_std": 0.01,
+          "seed": 101234
+        },
+        "comparison": "upcycle",
+        "initial_batches": 711,
+        "parameter_count": 52671265
+      },
+      {
+        "key": "moe_no_rewarm-s1235",
+        "id": "moe_no_rewarm",
+        "kind": "upcycle",
+        "parent": "dense-s1235",
+        "seed": 1235,
+        "budget": {
+          "steps": 133,
+          "loss_targets": 201014,
+          "content_targets": 200790,
+          "eos_targets": 224,
+          "requested_minimum": 200000,
+          "rounding_overflow": 1014,
+          "final_sampler_sha256": "f4012681230cb39508e4839943a9cbfe2baa87b1144ce20f96251e0a4816ac9f"
+        },
+        "initial_sampler_sha256": "319925961d4dd52103fe88b7ac5727e98e957d738a958d21131e1e1f53f8253d",
+        "cumulative_loss_targets": 1201500,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/moe_no_rewarm-s1235.yaml",
+          "sha256": "0cc4ca1536d7a1a9a23fe3766537c7a528ef8acf050c5fcb271f69f58ed43635"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "moe_no_rewarm",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "moe_no_rewarm",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 8,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 8,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.0,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 133,
+            "max_time_min": 100000,
+            "seed": 1235,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/moe_no_rewarm-s1235.yaml",
+                "sha256": "0cc4ca1536d7a1a9a23fe3766537c7a528ef8acf050c5fcb271f69f58ed43635"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {
+          "perturbation_rms": 0.001,
+          "router_std": 0.01,
+          "seed": 101235
+        },
+        "comparison": "upcycle",
+        "initial_batches": 688,
+        "parameter_count": 52671265
+      },
+      {
+        "key": "moe_control-s1234",
+        "id": "moe_control",
+        "kind": "continue",
+        "parent": "moe-s1234",
+        "seed": 1234,
+        "budget": {
+          "steps": 146,
+          "loss_targets": 200103,
+          "content_targets": 199851,
+          "eos_targets": 252,
+          "requested_minimum": 200000,
+          "rounding_overflow": 103,
+          "final_sampler_sha256": "92890add1321326a523ca71e9a63195df556e965a503ad03e51b61fb8304fefe"
+        },
+        "initial_sampler_sha256": "c0eb97166a43e9ae4745eb24141e3785f83eed18e27887db869ebfbe45189be4",
+        "cumulative_loss_targets": 1400399,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/moe_control-s1234.yaml",
+          "sha256": "96b8f2c7607b75e004bfbfe4f3362bde184ac8794f760df5d8caa37e7849f7d0"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "moe_control",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "moe_control",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 8,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 8,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 146,
+            "max_time_min": 100000,
+            "seed": 1234,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/moe_control-s1234.yaml",
+                "sha256": "96b8f2c7607b75e004bfbfe4f3362bde184ac8794f760df5d8caa37e7849f7d0"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {},
+        "comparison": "depth",
+        "initial_batches": 857,
+        "parameter_count": 52671265
+      },
+      {
+        "key": "moe_control-s1235",
+        "id": "moe_control",
+        "kind": "continue",
+        "parent": "moe-s1235",
+        "seed": 1235,
+        "budget": {
+          "steps": 152,
+          "loss_targets": 202584,
+          "content_targets": 202317,
+          "eos_targets": 267,
+          "requested_minimum": 200000,
+          "rounding_overflow": 2584,
+          "final_sampler_sha256": "f46dfbce9938b24995a614ac9420b2537d3d56faa314c11e5ac86c3796568cfb"
+        },
+        "initial_sampler_sha256": "f4012681230cb39508e4839943a9cbfe2baa87b1144ce20f96251e0a4816ac9f",
+        "cumulative_loss_targets": 1404084,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/moe_control-s1235.yaml",
+          "sha256": "0cee958e9ad3082e048084c0f38f1385b561456b7cbfe46ac310c4781687aeb3"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "moe_control",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "moe_control",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 8,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 8,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 152,
+            "max_time_min": 100000,
+            "seed": 1235,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/moe_control-s1235.yaml",
+                "sha256": "0cee958e9ad3082e048084c0f38f1385b561456b7cbfe46ac310c4781687aeb3"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {},
+        "comparison": "depth",
+        "initial_batches": 821,
+        "parameter_count": 52671265
+      },
+      {
+        "key": "depth_stack-s1234",
+        "id": "depth_stack",
+        "kind": "depth",
+        "parent": "moe-s1234",
+        "seed": 1234,
+        "budget": {
+          "steps": 146,
+          "loss_targets": 200103,
+          "content_targets": 199851,
+          "eos_targets": 252,
+          "requested_minimum": 200000,
+          "rounding_overflow": 103,
+          "final_sampler_sha256": "92890add1321326a523ca71e9a63195df556e965a503ad03e51b61fb8304fefe"
+        },
+        "initial_sampler_sha256": "c0eb97166a43e9ae4745eb24141e3785f83eed18e27887db869ebfbe45189be4",
+        "cumulative_loss_targets": 1400399,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/depth_stack-s1234.yaml",
+          "sha256": "05d1b98881d8c2842364ebf505abdccc42149239ea481a0aee491fa313ef4c75"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "depth_stack",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "depth_stack",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 8,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 12,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 146,
+            "max_time_min": 100000,
+            "seed": 1234,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/depth_stack-s1234.yaml",
+                "sha256": "05d1b98881d8c2842364ebf505abdccc42149239ea481a0aee491fa313ef4c75"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {
+          "layer_map": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        "comparison": "depth",
+        "initial_batches": 857,
+        "parameter_count": 73149217
+      },
+      {
+        "key": "depth_stack-s1235",
+        "id": "depth_stack",
+        "kind": "depth",
+        "parent": "moe-s1235",
+        "seed": 1235,
+        "budget": {
+          "steps": 152,
+          "loss_targets": 202584,
+          "content_targets": 202317,
+          "eos_targets": 267,
+          "requested_minimum": 200000,
+          "rounding_overflow": 2584,
+          "final_sampler_sha256": "f46dfbce9938b24995a614ac9420b2537d3d56faa314c11e5ac86c3796568cfb"
+        },
+        "initial_sampler_sha256": "f4012681230cb39508e4839943a9cbfe2baa87b1144ce20f96251e0a4816ac9f",
+        "cumulative_loss_targets": 1404084,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/depth_stack-s1235.yaml",
+          "sha256": "dcb52cbc9e0d541b5ad9c02624b9ac8bf0d6d9069bef06649e571aaf548aa0b1"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "depth_stack",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "depth_stack",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 8,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 12,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 152,
+            "max_time_min": 100000,
+            "seed": 1235,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/depth_stack-s1235.yaml",
+                "sha256": "dcb52cbc9e0d541b5ad9c02624b9ac8bf0d6d9069bef06649e571aaf548aa0b1"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {
+          "layer_map": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        "comparison": "depth",
+        "initial_batches": 821,
+        "parameter_count": 73149217
+      },
+      {
+        "key": "depth_terminal-s1234",
+        "id": "depth_terminal",
+        "kind": "depth",
+        "parent": "moe-s1234",
+        "seed": 1234,
+        "budget": {
+          "steps": 146,
+          "loss_targets": 200103,
+          "content_targets": 199851,
+          "eos_targets": 252,
+          "requested_minimum": 200000,
+          "rounding_overflow": 103,
+          "final_sampler_sha256": "92890add1321326a523ca71e9a63195df556e965a503ad03e51b61fb8304fefe"
+        },
+        "initial_sampler_sha256": "c0eb97166a43e9ae4745eb24141e3785f83eed18e27887db869ebfbe45189be4",
+        "cumulative_loss_targets": 1400399,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/depth_terminal-s1234.yaml",
+          "sha256": "0a7c6227188723546c94df2bc2a09acdcedb419ee568a33c277227eb4bebf235"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "depth_terminal",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "depth_terminal",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 8,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 12,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 146,
+            "max_time_min": 100000,
+            "seed": 1234,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/depth_terminal-s1234.yaml",
+                "sha256": "0a7c6227188723546c94df2bc2a09acdcedb419ee568a33c277227eb4bebf235"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {
+          "layer_map": [
+            0,
+            1,
+            1,
+            2,
+            3,
+            3,
+            4,
+            5,
+            5,
+            6,
+            7,
+            7
+          ]
+        },
+        "comparison": "depth",
+        "initial_batches": 857,
+        "parameter_count": 73149217
+      },
+      {
+        "key": "depth_terminal-s1235",
+        "id": "depth_terminal",
+        "kind": "depth",
+        "parent": "moe-s1235",
+        "seed": 1235,
+        "budget": {
+          "steps": 152,
+          "loss_targets": 202584,
+          "content_targets": 202317,
+          "eos_targets": 267,
+          "requested_minimum": 200000,
+          "rounding_overflow": 2584,
+          "final_sampler_sha256": "f46dfbce9938b24995a614ac9420b2537d3d56faa314c11e5ac86c3796568cfb"
+        },
+        "initial_sampler_sha256": "f4012681230cb39508e4839943a9cbfe2baa87b1144ce20f96251e0a4816ac9f",
+        "cumulative_loss_targets": 1404084,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/depth_terminal-s1235.yaml",
+          "sha256": "e498bd1e156a1e15ea2ff5f7052486e27d7d4f29c10a703d9d5f36cca4bf6be5"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "depth_terminal",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "depth_terminal",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 8,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 12,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 152,
+            "max_time_min": 100000,
+            "seed": 1235,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/depth_terminal-s1235.yaml",
+                "sha256": "e498bd1e156a1e15ea2ff5f7052486e27d7d4f29c10a703d9d5f36cca4bf6be5"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {
+          "layer_map": [
+            0,
+            1,
+            1,
+            2,
+            3,
+            3,
+            4,
+            5,
+            5,
+            6,
+            7,
+            7
+          ]
+        },
+        "comparison": "depth",
+        "initial_batches": 821,
+        "parameter_count": 73149217
+      },
+      {
+        "key": "depth_interior-s1234",
+        "id": "depth_interior",
+        "kind": "depth",
+        "parent": "moe-s1234",
+        "seed": 1234,
+        "budget": {
+          "steps": 146,
+          "loss_targets": 200103,
+          "content_targets": 199851,
+          "eos_targets": 252,
+          "requested_minimum": 200000,
+          "rounding_overflow": 103,
+          "final_sampler_sha256": "92890add1321326a523ca71e9a63195df556e965a503ad03e51b61fb8304fefe"
+        },
+        "initial_sampler_sha256": "c0eb97166a43e9ae4745eb24141e3785f83eed18e27887db869ebfbe45189be4",
+        "cumulative_loss_targets": 1400399,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/depth_interior-s1234.yaml",
+          "sha256": "782aa0eddfc67e715ce2afb18d15abe893007f9f5f61be83dc0f40dae5c1110b"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "depth_interior",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "depth_interior",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 8,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 12,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 146,
+            "max_time_min": 100000,
+            "seed": 1234,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/depth_interior-s1234.yaml",
+                "sha256": "782aa0eddfc67e715ce2afb18d15abe893007f9f5f61be83dc0f40dae5c1110b"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {
+          "layer_map": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "comparison": "depth",
+        "initial_batches": 857,
+        "parameter_count": 73149217
+      },
+      {
+        "key": "depth_interior-s1235",
+        "id": "depth_interior",
+        "kind": "depth",
+        "parent": "moe-s1235",
+        "seed": 1235,
+        "budget": {
+          "steps": 152,
+          "loss_targets": 202584,
+          "content_targets": 202317,
+          "eos_targets": 267,
+          "requested_minimum": 200000,
+          "rounding_overflow": 2584,
+          "final_sampler_sha256": "f46dfbce9938b24995a614ac9420b2537d3d56faa314c11e5ac86c3796568cfb"
+        },
+        "initial_sampler_sha256": "f4012681230cb39508e4839943a9cbfe2baa87b1144ce20f96251e0a4816ac9f",
+        "cumulative_loss_targets": 1404084,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/depth_interior-s1235.yaml",
+          "sha256": "251e2ebbc27d838fc80d95bd6bfc9abf69aa4df4baa7c4a189da5891288b7709"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "depth_interior",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "depth_interior",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 8,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 12,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 152,
+            "max_time_min": 100000,
+            "seed": 1235,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/depth_interior-s1235.yaml",
+                "sha256": "251e2ebbc27d838fc80d95bd6bfc9abf69aa4df4baa7c4a189da5891288b7709"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {
+          "layer_map": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "comparison": "depth",
+        "initial_batches": 821,
+        "parameter_count": 73149217
+      },
+      {
+        "key": "depth_control-s1234",
+        "id": "depth_control",
+        "kind": "continue",
+        "parent": "depth_terminal-s1234",
+        "seed": 1234,
+        "budget": {
+          "steps": 142,
+          "loss_targets": 200119,
+          "content_targets": 199871,
+          "eos_targets": 248,
+          "requested_minimum": 200000,
+          "rounding_overflow": 119,
+          "final_sampler_sha256": "3fbe8088543ad2c07bebc81d16b0dd37627f06e4a358aa9e594511584fbe2965"
+        },
+        "initial_sampler_sha256": "92890add1321326a523ca71e9a63195df556e965a503ad03e51b61fb8304fefe",
+        "cumulative_loss_targets": 1600518,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/depth_control-s1234.yaml",
+          "sha256": "04d15bff755763e1363a488a66c0fadb17fb15e3453756c164f801f3263f475e"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "depth_control",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "depth_control",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 8,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 12,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 142,
+            "max_time_min": 100000,
+            "seed": 1234,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/depth_control-s1234.yaml",
+                "sha256": "04d15bff755763e1363a488a66c0fadb17fb15e3453756c164f801f3263f475e"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {},
+        "comparison": "expert_growth",
+        "initial_batches": 1003,
+        "parameter_count": 73149217
+      },
+      {
+        "key": "depth_control-s1235",
+        "id": "depth_control",
+        "kind": "continue",
+        "parent": "depth_terminal-s1235",
+        "seed": 1235,
+        "budget": {
+          "steps": 129,
+          "loss_targets": 200143,
+          "content_targets": 199923,
+          "eos_targets": 220,
+          "requested_minimum": 200000,
+          "rounding_overflow": 143,
+          "final_sampler_sha256": "a977744a1d38924beeb0d9aa0684aac72e658dec62e2117d180121ab8b50c8e6"
+        },
+        "initial_sampler_sha256": "f46dfbce9938b24995a614ac9420b2537d3d56faa314c11e5ac86c3796568cfb",
+        "cumulative_loss_targets": 1604227,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/depth_control-s1235.yaml",
+          "sha256": "03e281fb87d94f918c8bdd89d127299b379878c7c28547f8e21585a5a43d8eb6"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "depth_control",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "depth_control",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 8,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 12,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 129,
+            "max_time_min": 100000,
+            "seed": 1235,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/depth_control-s1235.yaml",
+                "sha256": "03e281fb87d94f918c8bdd89d127299b379878c7c28547f8e21585a5a43d8eb6"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {},
+        "comparison": "expert_growth",
+        "initial_batches": 973,
+        "parameter_count": 73149217
+      },
+      {
+        "key": "experts_clone-s1234",
+        "id": "experts_clone",
+        "kind": "experts",
+        "parent": "depth_terminal-s1234",
+        "seed": 1234,
+        "budget": {
+          "steps": 142,
+          "loss_targets": 200119,
+          "content_targets": 199871,
+          "eos_targets": 248,
+          "requested_minimum": 200000,
+          "rounding_overflow": 119,
+          "final_sampler_sha256": "3fbe8088543ad2c07bebc81d16b0dd37627f06e4a358aa9e594511584fbe2965"
+        },
+        "initial_sampler_sha256": "92890add1321326a523ca71e9a63195df556e965a503ad03e51b61fb8304fefe",
+        "cumulative_loss_targets": 1600518,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/experts_clone-s1234.yaml",
+          "sha256": "e85f6e6a53a5e0ff1a1ad4f889a6b09caae157cbedf3127fe336aa34953afae3"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "experts_clone",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "experts_clone",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 16,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 12,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 142,
+            "max_time_min": 100000,
+            "seed": 1234,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/experts_clone-s1234.yaml",
+                "sha256": "e85f6e6a53a5e0ff1a1ad4f889a6b09caae157cbedf3127fe336aa34953afae3"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {
+          "perturbation_rms": 0.0,
+          "seed": 201234
+        },
+        "comparison": "expert_growth",
+        "initial_batches": 1003,
+        "parameter_count": 115690273
+      },
+      {
+        "key": "experts_clone-s1235",
+        "id": "experts_clone",
+        "kind": "experts",
+        "parent": "depth_terminal-s1235",
+        "seed": 1235,
+        "budget": {
+          "steps": 129,
+          "loss_targets": 200143,
+          "content_targets": 199923,
+          "eos_targets": 220,
+          "requested_minimum": 200000,
+          "rounding_overflow": 143,
+          "final_sampler_sha256": "a977744a1d38924beeb0d9aa0684aac72e658dec62e2117d180121ab8b50c8e6"
+        },
+        "initial_sampler_sha256": "f46dfbce9938b24995a614ac9420b2537d3d56faa314c11e5ac86c3796568cfb",
+        "cumulative_loss_targets": 1604227,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/experts_clone-s1235.yaml",
+          "sha256": "a040c200b91698870e9de6bd222455cce197c3fecbc9d8df504b5b6bb6beb856"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "experts_clone",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "experts_clone",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 16,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 12,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 129,
+            "max_time_min": 100000,
+            "seed": 1235,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/experts_clone-s1235.yaml",
+                "sha256": "a040c200b91698870e9de6bd222455cce197c3fecbc9d8df504b5b6bb6beb856"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {
+          "perturbation_rms": 0.0,
+          "seed": 201235
+        },
+        "comparison": "expert_growth",
+        "initial_batches": 973,
+        "parameter_count": 115690273
+      },
+      {
+        "key": "experts-s1234",
+        "id": "experts",
+        "kind": "experts",
+        "parent": "depth_terminal-s1234",
+        "seed": 1234,
+        "budget": {
+          "steps": 142,
+          "loss_targets": 200119,
+          "content_targets": 199871,
+          "eos_targets": 248,
+          "requested_minimum": 200000,
+          "rounding_overflow": 119,
+          "final_sampler_sha256": "3fbe8088543ad2c07bebc81d16b0dd37627f06e4a358aa9e594511584fbe2965"
+        },
+        "initial_sampler_sha256": "92890add1321326a523ca71e9a63195df556e965a503ad03e51b61fb8304fefe",
+        "cumulative_loss_targets": 1600518,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/experts-s1234.yaml",
+          "sha256": "158ac3e1d5eba6c65184b2d2e54f76a2db9ff7dd5fa7a7a82dfd3e936f1ecbab"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "experts",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "experts",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 16,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 12,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 142,
+            "max_time_min": 100000,
+            "seed": 1234,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/experts-s1234.yaml",
+                "sha256": "158ac3e1d5eba6c65184b2d2e54f76a2db9ff7dd5fa7a7a82dfd3e936f1ecbab"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {
+          "perturbation_rms": 0.001,
+          "seed": 201234
+        },
+        "comparison": "expert_growth",
+        "initial_batches": 1003,
+        "parameter_count": 115690273
+      },
+      {
+        "key": "experts-s1235",
+        "id": "experts",
+        "kind": "experts",
+        "parent": "depth_terminal-s1235",
+        "seed": 1235,
+        "budget": {
+          "steps": 129,
+          "loss_targets": 200143,
+          "content_targets": 199923,
+          "eos_targets": 220,
+          "requested_minimum": 200000,
+          "rounding_overflow": 143,
+          "final_sampler_sha256": "a977744a1d38924beeb0d9aa0684aac72e658dec62e2117d180121ab8b50c8e6"
+        },
+        "initial_sampler_sha256": "f46dfbce9938b24995a614ac9420b2537d3d56faa314c11e5ac86c3796568cfb",
+        "cumulative_loss_targets": 1604227,
+        "arm": {
+          "path": "/kaggle/working/g5-dt3-screen/teams/05-architecture/configs/arms/study-g5-dt3-screen-v1/experts-s1235.yaml",
+          "sha256": "a421d8ef4537081226fb8837233e8c9f86f6298af2f0bb3c79f7c071129dfa01"
+        },
+        "resolved_config": {
+          "intended": {
+            "arm": "experts",
+            "official_step_time": false,
+            "instructor_expert_ffn": 192,
+            "loaded_expert_ffn": null,
+            "mlp_ratio": null,
+            "activation_intended": "SwiGLU",
+            "position_intended": "RoPE",
+            "tied_embeddings_intended": true,
+            "comparison_final": false,
+            "owner": "@deepjyotisaha",
+            "profile": "T2",
+            "lead_intent": {
+              "arm": "experts",
+              "official_step_time": false,
+              "instructor_expert_ffn": 192,
+              "loaded_expert_ffn": null,
+              "mlp_ratio": null,
+              "activation_intended": "SwiGLU",
+              "position_intended": "RoPE",
+              "tied_embeddings_intended": true,
+              "comparison_final": false,
+              "owner": "@deepjyotisaha"
+            }
+          },
+          "model": {
+            "activation": "swiglu",
+            "position": "rope",
+            "rope_theta": 10000.0,
+            "rotary_fraction": 1.0,
+            "norm_eps": 1e-05,
+            "mtp_weight": 0.0,
+            "moe": {
+              "bias": false,
+              "bias_gamma": 0.001,
+              "num_experts": 16,
+              "top_k": 2,
+              "num_shared": 0,
+              "dispatch": "loop",
+              "ffn_hidden": 192
+            },
+            "embedding": "ke1",
+            "attn_impl": "sdpa",
+            "mtp": false,
+            "reversible": false,
+            "ce_impl": "torch",
+            "vocab_size": 131072,
+            "block_size": 2048,
+            "n_layer": 12,
+            "n_head": 12,
+            "n_kv_head": 4,
+            "n_embd": 768,
+            "ke_max_pos": 32,
+            "attn_pattern": [
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G",
+              "G"
+            ],
+            "head_mode": "kas_v2"
+          },
+          "optim": {
+            "betas": [
+              0.9,
+              0.999
+            ],
+            "eps": 1e-08,
+            "schedule": "wsd",
+            "name": "muon",
+            "lr": 0.001,
+            "weight_decay": 0.0,
+            "muon_lr": 0.006,
+            "warmup_frac": 0.05,
+            "decay_frac": 0.1,
+            "final_lr_frac": 0.0,
+            "head_sgd": false
+          },
+          "run": {
+            "micro_batch_size": 1,
+            "eval_every_steps": 20000,
+            "compile": false,
+            "flush_every_steps": 10,
+            "steps": 129,
+            "max_time_min": 100000,
+            "seed": 1235,
+            "batch_size": 2,
+            "grad_clip": 1.0,
+            "dtype": "fp32",
+            "tst": false
+          },
+          "approval": {
+            "status": "pending",
+            "reference": null
+          },
+          "evaluation": {
+            "boundary_policy": "bos_then_all_text_tokens_document_isolated",
+            "approved": false
+          },
+          "provenance": {
+            "arm_sources": [
+              {
+                "path": "configs/arms/study-g5-dt3-screen-v1/experts-s1235.yaml",
+                "sha256": "a421d8ef4537081226fb8837233e8c9f86f6298af2f0bb3c79f7c071129dfa01"
+              },
+              {
+                "path": "configs/arms/dryrun2.yaml",
+                "sha256": "2553f3c6f4d0ec647aa439aa7d448aead2d30ad2e35b3b2ffe84b25af1bcdc77"
+              },
+              {
+                "path": "configs/arms/exp2_muon.yaml",
+                "sha256": "41486f6429b464061c25304874fe0eb22ad6dd9b40ef912c4a2d22cfb2c8b19d"
+              },
+              {
+                "path": "configs/arms/t2.yaml",
+                "sha256": "5d9ca321e606cc07abcb02c96381a2e368715c1ff25df3ffc955f0ce6beea8ef"
+              }
+            ],
+            "runtime_sha256": "64d2910795c70db5388220542c7d33e68fb3059cfbc1ca818266b989f76db26b",
+            "plan_sha256": "b9edabe7696d5e33ed1e885bcba02d5cb2db61724007306e63966c8d11a3f0c5",
+            "plan_hash_normalization": "UTF-8 with LF newlines",
+            "lead_snapshot": "3a2f898b990d253d8422419f31e147ae65ec1747",
+            "expert_width_source": "model.moe.ffn_hidden",
+            "lead_explicit_choices": {
+              "model.reversible": false,
+              "model.mtp": false
+            },
+            "g6_inheritance": "not loaded; explicit G5 declarations only"
+          }
+        },
+        "conversion": {
+          "perturbation_rms": 0.001,
+          "seed": 201235
+        },
+        "comparison": "expert_growth",
+        "initial_batches": 973,
+        "parameter_count": 115690273
+      }
+    ],
+    "launch_blockers": [],
+    "checkpoint_readiness": "run-state/checkpoint-readiness.json",
+    "total_unique_scheduled_loss_targets": 6416897
+  },
+  "sha256": "4414c38ab72fc720464967398fe10427789ee085b97b97afd476e2974f18e16e"
+}

@@ -2888,7 +2888,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "${ds}"
       },
-      "description": "Native-script Indic share of each batch's tokens (Team 02: a fixed 8% of every batch; translated and romanised Indic do not count), and its 100-batch rolling mean, which is what the indic_share alarm checks: it pages once when the mean leaves 5% to 11% (alarms.py rule 8; defaults measured in docs/composition_w5.md section 3). The green band is 5% to 11%; the mean's first 99 points average fewer batches than the alarm does. Dry run 2 (dryrun2-1234) trained on one English shard (#869 README), so its share is 0% and the alarm fires at step 100, when the first 100 batches are in.",
+      "description": "Native-script Indic share of each batch's tokens (Team 02: a fixed 8% of every batch; translated and romanised Indic do not count), and its 50-batch rolling mean, which is what the indic_share alarm checks: it pages once when the mean leaves 7% to 9% (alarms.py rule 8; defaults set for Team 06's MixtureLoader, docs/composition_w5.md section 3). The green band is 7% to 9%; the mean's first 49 points average fewer batches than the alarm does. Dry run 2 (dryrun2-1234) trained on one English shard (#869 README), so its share is 0% and the alarm fires at step 50, when the first 50 batches are in.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -2914,11 +2914,11 @@
               },
               {
                 "color": "green",
-                "value": 0.05
+                "value": 0.07
               },
               {
                 "color": "red",
-                "value": 0.11
+                "value": 0.09
               }
             ]
           }
@@ -2980,10 +2980,10 @@
           "format": 1,
           "queryType": "table",
           "refId": "A",
-          "rawSql": "SELECT step, series, v AS value FROM (SELECT step, concat(run_id, ' per batch') AS series, value AS v FROM metrics_raw WHERE name = 'indic_share' AND run_id IN ($run) AND value IS NOT NULL UNION ALL SELECT step, concat(run_id, ' 100-batch mean (alarm)') AS series, avg(value) OVER (PARTITION BY run_id ORDER BY step ROWS BETWEEN 99 PRECEDING AND CURRENT ROW) AS v FROM metrics_raw WHERE name = 'indic_share' AND run_id IN ($run) AND value IS NOT NULL) ORDER BY step, series"
+          "rawSql": "SELECT step, series, v AS value FROM (SELECT step, concat(run_id, ' per batch') AS series, value AS v FROM metrics_raw WHERE name = 'indic_share' AND run_id IN ($run) AND value IS NOT NULL UNION ALL SELECT step, concat(run_id, ' 50-batch mean (alarm)') AS series, avg(value) OVER (PARTITION BY run_id ORDER BY step ROWS BETWEEN 49 PRECEDING AND CURRENT ROW) AS v FROM metrics_raw WHERE name = 'indic_share' AND run_id IN ($run) AND value IS NOT NULL) ORDER BY step, series"
         }
       ],
-      "title": "Native Indic share per batch (indic_share, target 8% +/- 3 points)",
+      "title": "Native Indic share per batch (indic_share, target 8% +/- 1 point)",
       "transformations": [
         {
           "id": "partitionByValues",

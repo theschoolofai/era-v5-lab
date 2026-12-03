@@ -1,7 +1,8 @@
 """Write one shard in the v1 format (shard_format_v1.md) from one cleaned pack part, check it, and describe it.
 
   python teams/01-data-a/shards/shard_writer.py --input <run>/final/train/code-go/part-00000.parquet \
-      --manifest <run>/pipeline_manifest.json --tokenizer <p1536>/tokenizer.json \
+      --manifest <run>/pipeline_manifest.json --tokenizer <tokenizer.json> \
+      --vocab-size N --eos-id ID --tokenizer-sha256 SHA [--special-start ID] \
       --language go --script Latn --lane code --out <dir>
 
 Input: one part of the pipeline's final folder (run_pipeline.py: clean, dedup, then F2), and the run's pipeline_manifest.json.
@@ -24,10 +25,14 @@ written and the doc opens the next one (--index + 1, ...), until every row of th
 none is lost, repeated or cut. Shard k holds rows first_row..rows_read-1 of the part (its quality report gives both).
 main() returns the manifests in shard order; run_shards.py numbers the shards of a pack across its parts.
 
-Tokenizer (G3): the frozen p1536 tokenizer.json (Gate 3, in place of C3), sha256 TOKENIZER_SHA256 below (G3 train/p1536_s0_manifest.json).
-Any other file is refused, except with --any-tokenizer (tests only: the shard is marked dataset_version "test").
+Tokenizer: nothing about it is wired into the code. --vocab-size, --eos-id and --tokenizer-sha256 are required (verify_shards.py's
+ShardSpec; the production values are G3's frozen tokenizer, train/p1536_s0_manifest.json), and --special-start is optional: the
+first id of a block of reserved ids, up to the end of the vocabulary, that may not occur inside a doc (without it, only the tokens
+the tokenizer marks special, and the EOS). The tokenizer.json given must have that sha256 and that vocabulary size, or it is
+refused, and so is one whose token at the EOS id is not named <|endoftext|> (verify_shards.EOS_NAME); only --any-tokenizer (tests
+only) accepts another sha256 or another EOS name: the shard is marked dataset_version "test".
 --dataset-version (the corpus release in the manifest, e.g. sample or corpus-v1) is required otherwise: it is never guessed.
-Docs are encoded with encode_batch(add_special_tokens=False); each doc ends with one EOS, <|endoftext|> id 130822 (G3, G10).
+Docs are encoded with encode_batch(add_special_tokens=False); each doc ends with one EOS, the id --eos-id (G3, G10).
 No BOS and no language tag. The normalizer is inside tokenizer.json, so no normalizer is applied here.
 
 What a doc says (an email address, a key, a special-token string) is the cleaner's business (clean.py): the writer does not read
@@ -41,7 +46,7 @@ its text for that. A doc is left out, counted, and listed by doc_id in the quali
                 counted, not listed).
 A left-out doc is in the report of the shard whose rows it is in. A part with no doc to write (empty, or every row
 left out) gets no shard: main() raises NoShard with its row count and left-out doc_ids.
-Checks after writing: G6's open_shard reads the .bin, sizes and index match the manifest, every id < 131,072, and the only
+Checks after writing: G6's open_shard reads the .bin, sizes and index match the manifest, every id < --vocab-size, and the only
 special ids in the shard are the EOS at the end of each doc.
 Writes, for each shard, <dir>/<shard_id>.{bin,idx.npy,docs.parquet,json}, cleaning_pipeline.json, <shard_id>.quality_report.json and <shard_id>.dump.md
 (IDs and counts only, never text). docs.parquet has per doc n_tokens (EOS included), n_chars (characters of the stored
@@ -71,14 +76,10 @@ sys.path.insert(0, str(REPO / "teams" / "06-performance"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import provenance  # noqa: E402
 from validation_slice import SLICE_RULE, VALIDATION_SEED, in_slice, slice_problem  # noqa: E402,F401  (run_shards.py uses them from here)
-from verify_shards import EOS, EOS_ID, VOCAB, special_ids  # noqa: E402  (the shard constants live there, with the checks of a finished shard)
+from verify_shards import EOS_NAME, add_spec_arguments, spec_from_args, special_ids  # noqa: E402  (the ShardSpec lives there, with the checks of a finished shard)
 from dataio.loader import HEADER_BYTES, open_shard  # noqa: E402
 from dataio.prepare_fineweb import write_shard  # noqa: E402
 
-TOKENIZER_SHA256 = "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"  # G3 Gate 3 freeze, p1536 (was C3 15468e66..., #340)
-VOCAB = 131_072
-EOS_ID, EOS = 130_822, "<|endoftext|>"
-SPECIAL_BLOCK = range(130_725, VOCAB)  # G3: named specials and reserved slots; plus every added token marked special
 BATCH = 256
 LEFT_OUT = ("empty", "special", "roundtrip", "oversize")  # the reasons a doc is left out (shards written before 2026-12 also had "secret")
 SHARD_SPLIT = {"train": "train", "heldout": "validation"}  # the pipeline's split folder -> the manifest's split
@@ -98,18 +99,19 @@ def dataset_version_problem(version, any_tokenizer):
     return None
 
 
-def load_tokenizer(path, any_tokenizer):
-    """(tokenizer, sha256, special ids). Refuses anything but p1536 unless any_tokenizer."""
+def load_tokenizer(path, spec, any_tokenizer):
+    """(tokenizer, sha256, special ids). Refuses a file whose sha256 is not spec.tokenizer_sha256 (unless any_tokenizer), one whose
+    token at spec.eos_id is not named EOS_NAME (unless any_tokenizer), and one whose vocabulary is not spec.vocab_size."""
     got = sha(path)
     tok = Tokenizer.from_file(str(path))
     if not any_tokenizer:
-        if got != TOKENIZER_SHA256:
-            sys.exit(f"{path}: sha256 {got}, not the frozen p1536 {TOKENIZER_SHA256}. --any-tokenizer is for tests only.")
-        if tok.id_to_token(EOS_ID) != EOS:
-            sys.exit(f"{path}: id {EOS_ID} is {tok.id_to_token(EOS_ID)!r}, not {EOS}")
-    if tok.get_vocab_size(with_added_tokens=True) != VOCAB:
-        sys.exit(f"{path}: vocab {tok.get_vocab_size(with_added_tokens=True)}, not {VOCAB}")
-    return tok, got, special_ids(tok)
+        if got != spec.tokenizer_sha256:
+            sys.exit(f"{path}: sha256 {got}, not the {spec.tokenizer_sha256} given with --tokenizer-sha256. --any-tokenizer is for tests only.")
+        if tok.id_to_token(spec.eos_id) != EOS_NAME:
+            sys.exit(f"{path}: the token at the EOS id {spec.eos_id} is {tok.id_to_token(spec.eos_id)!r}, not {EOS_NAME!r}. --any-tokenizer is for tests only.")
+    if tok.get_vocab_size(with_added_tokens=True) != spec.vocab_size:
+        sys.exit(f"{path}: vocab {tok.get_vocab_size(with_added_tokens=True)}, not the {spec.vocab_size} given with --vocab-size")
+    return tok, got, special_ids(tok, spec)
 
 
 def pack_family(pack_id):
@@ -128,7 +130,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--input", type=Path, required=True, help="a part of the pipeline's final folder: <run>/final/<split>/<pack>/<part>.parquet")
     ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
-    ap.add_argument("--tokenizer", type=Path, required=True, help="G3's frozen p1536 tokenizer.json")
+    ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json (production: G3's frozen p1536)")
+    add_spec_arguments(ap)
     ap.add_argument("--language", required=True)
     ap.add_argument("--script", required=True)
     ap.add_argument("--lane", required=True, help="capability_lane")
@@ -137,7 +140,7 @@ def main(argv=None):
     ap.add_argument("--license-source", help="where that licence is recorded (with --license)")
     ap.add_argument("--index", type=int, default=0, help="number of the part's first shard within the pack and split")
     ap.add_argument("--tokens", type=int, default=2 ** 26, help="fill each shard up to this many tokens, then roll over")
-    ap.add_argument("--any-tokenizer", action="store_true", help="tests only: accept a tokenizer other than p1536")
+    ap.add_argument("--any-tokenizer", action="store_true", help="tests only: accept a tokenizer whose sha256 is not --tokenizer-sha256")
     ap.add_argument("--dataset-version", help="the manifest's dataset_version (e.g. sample, corpus-v1); required unless --any-tokenizer")
     ap.add_argument("--validation-fraction", type=float, default=1.0,
                     help="heldout parts only: the share of docs in the validation slice (default 1: every doc)")
@@ -165,7 +168,8 @@ def main(argv=None):
     sliced = {"fraction": a.validation_fraction, "seed": a.validation_seed, "rule": SLICE_RULE} \
         if split == "validation" and a.validation_fraction < 1 else None
     domain = a.domain or pack_family(pack_id)
-    tok, tok_sha, specials = load_tokenizer(a.tokenizer, a.any_tokenizer)
+    spec = spec_from_args(a)
+    tok, tok_sha, specials = load_tokenizer(a.tokenizer, spec, a.any_tokenizer)
     norm = tok.normalizer.normalize_str if tok.normalizer is not None else (lambda t: t)  # a Sequence normalizer has len 0, so it is falsy
     pipeline = a.out / "cleaning_pipeline.json"
     run_file = a.manifest.resolve().parent / "cleaning_pipeline.json"  # written by run_pipeline.py's shard stage
@@ -179,7 +183,7 @@ def main(argv=None):
         sys.exit(f"shard_writer: {pipeline} describes other processing than {run_file} (another clean.py, F2 set or remove list); use a new --out")
     a.out.mkdir(parents=True, exist_ok=True)
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    ctx = {"info": info, "tok_sha": tok_sha, "specials": specials, "run_file": run_file, "pipeline": pipeline,
+    ctx = {"info": info, "tok_sha": tok_sha, "spec": spec, "eos": tok.id_to_token(spec.eos_id), "specials": specials, "run_file": run_file, "pipeline": pipeline,
            "part_path": part_path, "pack_id": pack_id, "split": split, "domain": domain, "commit": commit, "slice": sliced}
 
     # The part is read BATCH rows at a time, and a doc's token ids are kept as a uint32 array (4 bytes a token, with the EOS
@@ -207,7 +211,7 @@ def main(argv=None):
                 continue
             doc = np.empty(len(ids) + 1, dtype=np.uint32)  # the doc's ids, then its EOS
             doc[:-1] = ids
-            doc[-1] = EOS_ID
+            doc[-1] = spec.eos_id
             inside = sorted(set(doc[:-1][np.isin(doc[:-1], special_ids_sorted)].tolist()))
             if inside:
                 left_out["special"].append({"doc_id": doc_id, "ids": inside})
@@ -299,7 +303,7 @@ def finish(a, ctx, shard_id, cur, rows_end):
         "format": "brahmic_u32_v2+doc_index", "token_dtype": "uint32",
         "payload_uri": bin_path.name, "payload_sha256": payload_sha, "payload_bytes": bin_path.stat().st_size,
         "index_uri": idx_path.name, "index_sha256": sha(idx_path),
-        "doc_count": len(docs), "token_count": token_count, "eos_token_id": EOS_ID,
+        "doc_count": len(docs), "token_count": token_count, "eos_token_id": ctx["spec"].eos_id,
         "tokenizer_sha256": ctx["tok_sha"],
         "pack_id": ctx["pack_id"], "language": a.language, "script": a.script, "domain": ctx["domain"], "capability_lane": a.lane,
         **({"license": a.license, "license_source": a.license_source} if a.license else {}),  # from the job's pack table
@@ -317,10 +321,10 @@ def finish(a, ctx, shard_id, cur, rows_end):
     assert manifest["payload_bytes"] == HEADER_BYTES + 4 * token_count and len(tokens) == token_count <= a.tokens
     assert idx[0] == 0 and idx[-1] == token_count and len(idx) == len(docs) + 1 == meta.num_rows + 1
     assert meta.column("n_tokens").to_pylist() == np.diff(idx).tolist()
-    assert int(tokens.max()) < VOCAB
+    assert int(tokens.max()) < ctx["spec"].vocab_size
     special_at = np.flatnonzero(np.isin(tokens, sorted(specials)))
     assert special_at.tolist() == (idx[1:] - 1).tolist(), "a special id other than the final EOS of a doc"
-    assert (tokens[idx[1:] - 1] == EOS_ID).all()
+    assert (tokens[idx[1:] - 1] == ctx["spec"].eos_id).all()
     for k, d in enumerate(docs):
         assert np.array_equal(tokens[idx[k]:idx[k + 1]], d)
     del tokens
@@ -332,8 +336,8 @@ def finish(a, ctx, shard_id, cur, rows_end):
              f"part's {info['counts']['cleaned']:,} docs removed) and F2 ({info['counts']['dropped_by_f2']:,} dropped; fingerprints "
              f"`{info['f2']['set_sha256'][:12]}`): {n:,} docs from rows {cur['first_row']:,} to {rows_end - 1:,} of the part, "
              f"up to {a.tokens:,} tokens a shard.\n\n",
-             f"Tokenizer `{tok_sha[:12]}`" + (" (**not p1536: test only**)" if tok_sha != TOKENIZER_SHA256 else " (p1536, frozen)") +
-             f"; EOS `{EOS}` id {EOS_ID} after each doc; no BOS, no language tag.\n\n",
+             f"Tokenizer `{tok_sha[:12]}`" + (" (**not the sha256 given: test only**)" if tok_sha != ctx["spec"].tokenizer_sha256 else " (the sha256 given)") +
+             f"; EOS `{ctx['eos']}` id {ctx['spec'].eos_id} after each doc; no BOS, no language tag.\n\n",
              f"Left out: {lo['empty']} empty, {lo['special']} with a special id inside, "
              f"{lo['roundtrip']} not round-tripping, {lo['oversize']} longer than a shard"
              + (f", {lo['not_in_slice']} outside the validation slice (fraction {ctx['slice']['fraction']}, seed "
@@ -343,7 +347,7 @@ def finish(a, ctx, shard_id, cur, rows_end):
              *(f"| `{p.name}` | {p.stat().st_size:,} | `{(payload_sha if p == bin_path else sha(p))[:16]}…` |\n" for p in (bin_path, idx_path, meta_path, pipeline, report)),
              f"\n## `{bin_path.name}`\n\n- header, {HEADER_BYTES:,} bytes = 256 little-endian int32: `{header[0]}` (magic), "
              f"`{header[1]}` (version), `{header[2]:,}` (token count), then zeros\n"
-             f"- then {token_count:,} little-endian uint32 token IDs; every doc ends with {EOS_ID}, and no other special id occurs\n"
+             f"- then {token_count:,} little-endian uint32 token IDs; every doc ends with {ctx['spec'].eos_id}, and no other special id occurs\n"
              f"- tokens per character: median {np.median(tpc):.3f}, max {tpc.max():.3f}\n\n",
              f"## `{idx_path.name}`\n\nint64, {n + 1:,} entries (start of each doc, then token_count): "
              f"`{idx[:5].tolist()} … {idx[-2:].tolist()}`\n\n",
