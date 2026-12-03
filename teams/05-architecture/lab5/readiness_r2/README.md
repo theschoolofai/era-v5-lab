@@ -1,170 +1,113 @@
 # T05 R2: Growth loss change and recovery
 
-## Current acceptance gate (TSAI clarification)
+**Ready for review, not production sign-off.** The configurable checker and CPU/GPU evidence are complete. The latest tiny upcycling follow-up recovers at update 2 for both seeds, but one seed later degrades. Earlier failures remain in the evidence. Production-shape and successful depth recovery on the production path are not demonstrated.
 
-Record the step-zero loss change, then require the grown model to recover to its immediate pre-transition evaluation loss within 200 updates. Exact parity is not the gate for perturbed upcycling or copied depth growth. At epsilon zero, the full shared clone must preserve loss to an absolute 1e-6. The historical parity probes below remain diagnostics, not the current production acceptance rule.
+## Gate and implementation
 
-Production upcycling uses half-width dense partitions as routed experts, 1% seeded perturbation, a full cloned shared expert and a fresh router. The adapter reuses the existing audited full-shared converter and strict loader, removes its expert-count down-projection scaling, then scales routed W_down by the configurable epsilon. It leaves the shared clone intact. No training default or existing converter is changed. The measured tiny configuration has two routed experts, one shared expert and top-1; production shape remains at the production scale TSAI sets.
+TSAI's clarified gate is to record the step-zero loss change and recover to the immediate pre-transition evaluation mean NLL within 200 updates. Recovery uses zero slack: grown loss must be no greater than parent loss. At epsilon zero, the full shared clone must additionally preserve loss to absolute 1e-6. The checker rejects nonfinite losses, unordered steps and incomplete traces. Recovery at 200 passes; first recovery at 201 fails.
 
-```powershell
-python -B teams/05-architecture/lab5/readiness_r2/check_step0.py --recovery --epsilon 0 0.1 --recovery-steps 200 --device cpu --out recovery.json --sample-zip "$env:R2_SAMPLE_ZIP" --tokenizer "$env:R2_TOKENIZER" --byte-table "$env:R2_BYTE_TABLE"
-```
+`production_upcycle` reuses the existing `growth_dense_shared` builder and strict loader. It creates half-width routed partitions with 1% seeded perturbation, a full unperturbed shared clone and a fresh router. It removes the converter's expert-count scaling from routed W_down, then applies input epsilon. No existing converter or training default changes. A failed upcycle gate blocks downstream depth growth. The initial audit also exercises `growth_native.convert_native_stage`, used by `prepare_growth_stage.py`, and the existing `scored_ntp_loss`.
 
-The recovery check uses zero slack: evaluation mean NLL must be no greater than the immediate parent loss. It evaluates the same separate frozen validation batches after every update, stops at the first recovery and reports an unrecovered complete trace as FAIL. It rejects nonfinite losses and unordered steps. Recovery at update 200 passes; first recovery at update 201 fails. A truncated trace is incomplete, not a pass.
+The production review repository had no growth/model interface; the comparator is standalone and accepts models, frozen batches and the ordinary summed-NLL scorer. Use it at the production scale TSAI sets. Model size, sequence length and production optimizer-state migration are not established by this rehearsal.
 
-The rehearsal cycles two frozen training batches and uses two separate validation batches. It is a mechanics check of the gate and conversion, not quality training or a production readiness guarantee. After a successful upcycle recovery gate, a separate copied-depth 2-to-3 transition uses its own parent baseline. A failed upcycle blocks that downstream depth transition. Epsilon zero is a conversion sanity check, not the proposed training setting.
+## Experiment history
 
-The old 0.014/0.008 sparse losses below did not use this complete production recipe and must not be presented as evidence for its epsilon=0.1 behavior.
+| Evidence | Setup | Finding |
+| --- | --- | --- |
+| Initial parity audit | Existing native/reference/sparse/shared/depth/expert operators; two seeds; CPU and GPU | Per device: 14 expected-preserving probes pass, 38 function-changing probes fail diagnostic parity. Not a recovery test. |
+| First recovery rehearsal | Specified shared-clone/partitioned recipe, epsilon 0 and 0.1; parent trained 2 updates; 2 repeated train batches; constant peak LR | Epsilon 0 has exact sample parity. Epsilon 0.1 fails recovery in both sample seeds; depth results are mixed. Failures retained. |
+| Matched setup follow-up | Epsilon 0.1; 256 parent updates; 128 unique train batches; main WSD; unchanged dense control | Both grown runs recover at update 2, but seed 1234 later worsens in both arms. No production stability claim. |
 
-## Current recovery results
+The original 0.014/0.008 sparse loss changes came from the older path WITHOUT the full shared clone and epsilon scaling. They are not measurements of the specified production recipe. Historical parity used `abs(delta) <= 1e-6 + 1e-6*abs(parent)`; that diagnostic tolerance is not the current recovery threshold. Exact top-1 clones preserve the function only while their winning parent is unchanged; cross-parent ties invalidate a general guarantee. Copied depth, sparse selection and perturbation can change the function by design.
 
-The updated regression suite passes **69 tests and 31 subtests**. The recovery runner correctly returns a nonzero exit status when a transition fails. A passing unit suite is not a claim that every trained recovery passed.
+### First sample recovery rehearsal
 
-CPU synthetic rehearsal: epsilon-zero upcycling passes both seeds; copied depth recovers at step 1 for seed 1234 but fails by 200 for seed 1235. Epsilon 0.1 starts below the parent for seed 1234, but fails recovery for seed 1235. Published-sample CPU recovery was stopped before completion and is not claimed; the completed sample recovery evidence below is GPU FP32.
-
-GPU published-sample rehearsal:
-
-| Seed | Epsilon | Transition | Step-zero loss change | Recovery |
-| --- | --- | --- | --- | --- |
-| 1234 | 0.0 | production_partitioned_upcycle | 0 | step 0 |
-| 1234 | 0.0 | copied_depth_2_to_3 | -0.0003933906555 | step 0 |
-| 1234 | 0.1 | production_partitioned_upcycle | 0.0005359649658 | FAIL by step 200 |
-| 1235 | 0.0 | production_partitioned_upcycle | 0 | step 0 |
-| 1235 | 0.0 | copied_depth_2_to_3 | 0.02543735504 | FAIL by step 200 |
-| 1235 | 0.1 | production_partitioned_upcycle | 0.002826690674 | FAIL by step 200 |
-
-Depth after an epsilon-0.1 upcycle failure is blocked, not counted as a passing depth result. Both epsilon-zero sample conversions have exactly zero loss change. The epsilon-0.1 initial changes are small, but both sample seeds fail the recovery gate at this miniature configuration and fixed mechanics optimizer. We retain these negative results without loosening the threshold or choosing an LR retrospectively. Production-config recovery is not demonstrated.
-
-The full traces, immediate parent baseline, exact configs and final losses are in `recovery_cpu` and `recovery_gpu` inside [combined evidence](cpu_report.json). Exact commands and outputs are in [combined output](cpu_output.txt). The old diagnostic records remain separately labelled.
-
-## Historical step-zero diagnostic proof
-
-
-This adds the missing loss-parity proof to the merged G5 growth implementation. It does not change growth, routing, optimizer or training defaults. Production shape and sequence length remain inputs to be set by TSAI.
-
-## Historical diagnostic tolerance (not the recovery gate)
-
-Before the recovery clarification, the diagnostic CPU FP32 check used `atol=1e-6`, `rtol=1e-6`:
-
-`abs(grown_loss - parent_loss) <= atol + rtol * abs(parent_loss)`
-
-This allows small floating-point reduction differences in algebraically equivalent conversions. It is not a loss-recovery allowance. Both tolerances are configurable. These historical diagnostic values do not define the current recovery threshold. Non-preserving conversions are reported as failures at this same tolerance, not rescued with a looser value.
-
-## What is tested
-
-The comparator receives frozen batches and the existing `scored_ntp_loss` summed next-token NLL scorer. It compares token-weighted mean NLL and every batch separately, so opposite discrepancies cannot cancel. Both models run in eval mode, with no child updates. Ignored targets and document masks are exercised. Model state, module modes and Torch RNG are preserved.
-
-The runner uses actual `LanguageModel`, strict conversion loaders and hybrid optimizer. Parent checkpoints receive two mechanics updates. The native path uses `growth_native.convert_native_stage`, the implementation called by `prepare_growth_stage.py`, and restores the converted checkpoint before measuring. The template starts at step zero. These are tiny CPU mechanics checks, not quality training or production-scale acceptance.
-
-| Transformation | Expected behavior at step zero |
-| --- | --- |
-| Dense FFN partition with all experts active and matching output scaling | Function-preserving reference, up to rounding. This is not sparse compute and does not prove a production sparse transition. |
-| Exact uniform expert clones, top-1, zero perturbation | Preserves the selected parent expert if its winning parent is unchanged. Cross-parent ties and numerical ranking changes prevent a universal guarantee. |
-| Partitioned sparse upcycling | Generally changes the function because only a subset contributes. |
-| Full or selected shared expert plus routed output | Additive computation changes the whole model even when shared weights are inherited. |
-| Perturbed expert clones | Intentionally changes weights/routing; exact parity is not promised. |
-| Fixed top-2 expert duplication | Sibling selection can displace another parent family; not generally preserving. |
-| Terminal or interior depth mapping | Copying another residual block changes the composed function; terminal preservation alone is not loss parity. |
-
-A strict successful checkpoint load is necessary but does not establish loss parity. The diagnostic failures keep these boundaries visible. This PR does not implement a new preserving sparse/depth operator or claim the full production growth chain is cleared.
-
-## Reproduce on CPU
-
-Run from the repository root, with dependencies already installed:
-
-```powershell
-python -B -m pytest teams/05-architecture/tests/test_growth_step0_loss.py -q -p no:cacheprovider --disable-warnings
-python -B teams/05-architecture/lab5/readiness_r2/check_step0.py --out r2-report.json --atol 1e-6 --rtol 1e-6 --device cpu --autocast none --seeds 1234 1235 --heads dense kas_v2
-```
-
-The default fixtures use vocab 31, width 16, two layers, four attention heads, two KV heads, FFN width 32 and length 8. Unit tests also exercise width/length inputs 8/4 and 24/10. The real public KAS codec is used with synthetic unit-test counts, without mocking the head. Weights are FP32; the fixed KAS codec retains its normal dtype. Exact source/grown configs, seeds, dtype, tolerance, parent/grown losses, differences and source hashes are recorded in JSON.
-
-## Published sample rehearsal
-
-Optional, using the supplied ZIP locally without downloading or redistributing it:
-
-```powershell
-python -B teams/05-architecture/lab5/readiness_r2/check_step0.py --out r2-sample-report.json --atol 1e-6 --rtol 1e-6 --device cpu --autocast none --seeds 1234 1235 --heads dense kas_v2 --sample-zip "$env:R2_SAMPLE_ZIP" --tokenizer "$env:R2_TOKENIZER" --byte-table "$env:R2_BYTE_TABLE"
-```
-
-Set these variables to your local published sample, p1536 tokenizer and matching byte-table files. The ZIP hash and all 240 shard-file hashes are verified. README and code attribution remain with the temporary extraction. The normal G6 mixture loader and G5 adapter provide two separate train and validation batches. This rehearsal uses English-only sampling, length 8, one row and 16 scored validation targets per seed. It is not the production mixture. Only hashes and measurements are retained here, not data or checkpoints.
-
-## Status
-
-CPU results and commands are recorded alongside this note. Positive checks establish only their measured configurations. Sparse/depth mismatches are explicit diagnostic failures. Production shape, the final tolerance and any required accelerator precision check remain unconfirmed. The local FP32 GPU rehearsal is complete for the same tiny configurations; production-shape and BF16 checks remain unperformed. The runner supports `--device cuda` and optional `--autocast bf16`. Do not reuse FP32 CPU tolerances as approved BF16 values.
-
-## Recorded CPU results
-
-Related regression suite: **66 passed, 31 subtests passed**, with one existing warning. Across 52 parity probes, all 14 expected-preserving probes passed; maximum absolute mean-NLL difference was `2.54313151e-7`. All 38 diagnostic non-preserving probes failed the same provisional tolerance. See [test output](cpu_tests.txt), [runner output](cpu_output.txt) and [full measurements](cpu_report.json).
-
-Published sample, actual native conversion entry point:
-
-| Seed | Conversion | Parent NLL | Grown NLL | Absolute difference | Relative difference | Parity |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1234 | native_upcycle | 11.0230617523 | 11.0370116234 | 0.01394987106 | 0.001265516911 | FAIL |
-| 1234 | native_experts | 11.1114783287 | 11.1114783287 | 0 | 0 | PASS |
-| 1235 | native_upcycle | 10.9980354309 | 10.9895811081 | 0.008454322815 | 0.0007687120912 | FAIL |
-| 1235 | native_experts | 11.0376868248 | 11.0376868248 | 0 | 0 | PASS |
-
-The sample dense/sparse/grown parameter counts are 8,590,993 / 8,591,025 / 8,594,161. Most parameters belong to the vocabulary head; this is an operator rehearsal, not a production growth-factor benchmark. The sparse parent is trained for two further mechanics updates before expert expansion; each comparison uses its own immediate parent, not the original dense loss.
-
-**Historical interpretation superseded:** these parity mismatches are expected for function-changing operators. Current acceptance is the recovery gate above. Production-shape execution remains unproven.
-
-
-## Local GPU FP32 proof
-
-The same runner completed on CUDA with FP32 weights, no autocast and TF32 disabled, using both seeds and the published sample. All 14 expected-preserving probes pass; maximum absolute mean-NLL difference is 1.2715657549122739e-07. All 38 diagnostic non-preserving probes remain outside tolerance. See the `gpu_rehearsal` section in [combined measurements](cpu_report.json) and the GPU section in [combined command/output](cpu_output.txt). The runner prints a hard-coded "CPU mechanics proof PASS" completion label; the JSON device is cuda and this log is the GPU run.
-
-This closes the missing GPU rehearsal for these tiny FP32 configurations. It does not establish production-shape or BF16 parity. No AWS operation or historical Dry Run 2 checkpoint is needed for this frozen-input comparison.
-
-
-| Seed | GPU conversion | Parent NLL | Grown NLL | Absolute difference | Parity |
+| Seed | Transition | Epsilon | Parent NLL | Step-zero NLL | Recovery |
 | --- | --- | --- | --- | --- | --- |
-| 1234 | native_upcycle | 11.0234069824 | 11.0377087593 | 0.01430177689 | FAIL |
-| 1234 | native_experts | 11.0539531708 | 11.0539531708 | 0 | PASS |
-| 1235 | native_upcycle | 10.9749011993 | 10.9642038345 | 0.01069736481 | FAIL |
-| 1235 | native_experts | 11.0772705078 | 11.0772705078 | 0 | PASS |
+| 1234 | Upcycle | 0 | 11.02340698 | 11.02340698 | At 0 |
+| 1235 | Upcycle | 0 | 10.97490120 | 10.97490120 | At 0 |
+| 1234 | Upcycle | 0.1 | 11.02340698 | 11.02394295 | FAIL; final 24.02189350 |
+| 1235 | Upcycle | 0.1 | 10.97490120 | 10.97772789 | FAIL; final 19.58446884 |
 
-CPU and GPU parents are trained independently on their respective devices. Compare each grown loss to its own immediate parent; cross-device parent losses are not a parity assertion. The archived `needs_gpu_run: true` inside the original CPU record describes that CPU-only run; the separate `gpu_rehearsal` record has device cuda and `needs_gpu_run: false`.
-
+Copied depth after epsilon zero passes immediately for seed 1234, but fails by 200 for seed 1235. Depth after epsilon-0.1 failure is blocked. CPU synthetic recovery also has passes and failures. The slow CPU sample recovery was stopped; no completed CPU sample recovery is claimed.
 
 ## Recovery diagnosis and one matched follow-up
 
 ![Recovery diagnostic curves](recovery_diagnostics.svg)
 
-The original GPU epsilon-0.1 traces end at validation NLL 24.02 and 19.58, compared with parent baselines 11.02 and 10.97. They diverge rather than slowly approach recovery. Original training losses and gradient norms were not recorded, so those historical training curves cannot be reconstructed.
+The failed validation curves rise well above baseline. Their original training losses and gradient norms were not logged, so those historical training curves cannot be reconstructed. The audit found constant peak LR, fresh optimizer state, only two parent updates and two repeated batches. That identifies weak test conditions, not the exact cause of failure.
 
-Audit: the original rehearsal built a fresh optimizer and took constant peak-LR steps. Although the config said WSD, its fractions were zero and the mechanics loop did not call the main schedule helpers. The parent had only two updates, and two training batches were repeated. That was a mechanics rehearsal, not the main stage recipe. Fresh state also discards parent momentum; this follow-up controls that policy but does not prove production optimizer-state migration.
+| Condition | First recovery rehearsal | Follow-up |
+| --- | --- | --- |
+| Parent updates | 2 | 256 |
+| Unique train batches | 2 | 128, two parent passes |
+| Schedule | Constant peak | Main `lr_scale`/`set_lr_scale`; 5% warmup, 10% decay, final scale zero, from `configs/arms/dryrun2.yaml` |
+| Peak Muon / AdamW LR | 0.006 / 0.001 | Unchanged |
+| Validation / seeds / shape | Fixed validation, seeds 1234/1235, tiny FP32 shape | Unchanged validation hashes, seeds and shape |
+| Continuation state | Fresh optimizer | Fresh optimizer in both dense and grown arms; WSD restarts |
+| Recovery rule | Immediate parent loss, zero slack, by 200 | Same rule, NEW parent weights and baseline |
 
-One follow-up was frozen before training, with no LR or seed search:
-
-- Same two seeds, epsilon 0.1, model shape, FP32 precision and exact validation batch hashes.
-- 128 unique frozen training batches rather than two; 256 parent updates (two passes), then 200 updates for each paired continuation.
-- Same peak Muon LR 0.006 and AdamW LR 0.001. WSD comes from `configs/arms/dryrun2.yaml`: 5% warmup, 10% decay, final scale zero. Calls the main `lr_scale` and `set_lr_scale` at every update, restarting WSD at the new stage.
-- Unchanged dense control and upcycled model start from the same parent, use the same training order and stochastic seed, and both receive fresh optimizer state. No production momentum migration is claimed.
-- Full 200-step curves are retained even after first recovery, with training loss, preclip gradient norm, effective LR scale and validation loss recorded. The strict recovery threshold is unchanged.
-
-This changes parent exposure, data variety and scheduling together. It tests the combined setup, not which individual factor caused the earlier failures. A longer-trained parent is not automatically a better parent; its validation trajectory is shown in the figure.
+This single combined follow-up was declared before training, without an LR/seed search. Several factors and the baseline changed together: it is not a controlled before/after comparison with the failed experiment. Only dense versus grown WITHIN the follow-up is matched in parent, data order and stochastic seed. It cannot identify which factor caused recovery. A longer-trained parent is not automatically better.
 
 | Seed | Arm | Parent NLL | Step-zero NLL | First recovery | Final NLL at 200 |
 | --- | --- | --- | --- | --- | --- |
-| 1234 | dense_control | 11.71343899 | 11.71343899 | 0 | 16.61805010 |
-| 1234 | epsilon_0.1 | 11.71343899 | 11.73472023 | 2 | 15.01543236 |
-| 1235 | dense_control | 10.85986233 | 10.85986233 | 0 | 9.98754978 |
-| 1235 | epsilon_0.1 | 10.85986233 | 10.86390018 | 2 | 9.95712090 |
+| 1234 | Dense control | 11.71343899 | 11.71343899 | 0 (expected) | 16.61805010 |
+| 1234 | Epsilon 0.1 | 11.71343899 | 11.73472023 | 2 | 15.01543236 |
+| 1235 | Dense control | 10.85986233 | 10.85986233 | 0 (expected) | 9.98754978 |
+| 1235 | Epsilon 0.1 | 10.85986233 | 10.86390018 | 2 | 9.95712090 |
 
-Both grown runs recover at update 2 and pass the stated recovery gate for these inputs. The dense control starts at its own baseline, so its step-zero pass is expected and is not a recovery achievement. Seed 1234 later worsens in both arms while training loss falls, consistent with overfitting or continuation instability on this tiny setup; this does not establish the exact cause. Seed 1235 ends below baseline in both arms. Recovery once does not establish sustained quality or production stability.
+All 200 continuation updates are retained, including after first recovery. The dense control starts at baseline, so its step-zero pass is not a recovery achievement. Seed 1234 later worsens in both arms while training loss falls, consistent with overfitting or continuation instability, without establishing the cause. Seed 1235 finishes below baseline in both arms. Early recovery passes the stated gate for these inputs; sustained quality does not follow.
 
-The original failed traces remain intact. The matched follow-up is in `matched_followup` inside [combined evidence](cpu_report.json); its predeclared plan is embedded there. Exact command/output is in [combined output](cpu_output.txt). The validation set still has only 16 targets, so no quality ranking or production-scale conclusion is supported. Depth-growth production recovery remains unproven.
+## Configuration and data limits
 
-Reproduce the one matched run:
+Sample rehearsal: 2 layers, width 16, dense FFN 32; 2 routed experts of width 16, 1 full shared expert, top-1; sequence length 8, one row, vocab 131072; FP32 weights, no autocast, TF32 disabled. The public KAS codec retains its normal dtype. Sample parameter counts are 8,590,993 / 8,591,025 / 8,594,161 for the historical dense/sparse/expert-growth lineage; most weights are in the vocabulary head. These are operator rehearsals, not production growth factors.
+
+The supplied sample ZIP and all 240 shard hashes are verified. The normal G6 loader/G5 adapter supplies separate English-only train and validation inputs. Validation has only 16 targets. README and code attribution remain with the temporary sample extraction; no sample data, checkpoints or signed URL is included or re-uploaded. No quality ranking, production-mixture result or production-shape acceptance is supported.
+
+Unit fixtures use vocab 31 and actual KAS codec with synthetic counts, not mocked model/loss code. Config-input tests also vary width and length. The historical parity comparator preserves model state, module modes and Torch RNG, checks each batch and the weighted aggregate, and handles ignored targets/document masks.
+
+## Reproduce
+
+From the repository root with dependencies installed:
+
+```text
+python -B -m pytest teams/05-architecture/tests/test_growth_step0_loss.py teams/05-architecture/tests/test_week2_growth_reference.py teams/05-architecture/tests/test_week2_growth_native.py teams/05-architecture/tests/test_week2_growth_sparse.py teams/05-architecture/tests/test_week2_growth_depth.py teams/05-architecture/tests/test_week2_growth_experts.py teams/05-architecture/tests/test_growth_dense_channels.py -q -p no:cacheprovider --disable-warnings
+```
+
+Recorded output: **69 passed, 1 warning, 31 subtests passed in 12.55s**. Passing unit tests do not mean every recovery experiment passed.
+
+CPU fixture recovery:
+
+```text
+python -B teams/05-architecture/lab5/readiness_r2/check_step0.py --recovery --epsilon 0 0.1 --recovery-steps 200 --device cpu --out recovery_cpu_fixture.json
+```
+
+GPU sample recovery and the single matched follow-up use local input variables:
 
 ```sh
+CUBLAS_WORKSPACE_CONFIG=:4096:8 python -B teams/05-architecture/lab5/readiness_r2/check_step0.py --recovery --epsilon 0 0.1 --recovery-steps 200 --device cuda --out recovery_gpu_final.json --sample-zip "$R2_SAMPLE_ZIP" --tokenizer "$R2_TOKENIZER" --byte-table "$R2_BYTE_TABLE"
 CUBLAS_WORKSPACE_CONFIG=:4096:8 python -B teams/05-architecture/lab5/readiness_r2/check_step0.py --followup --device cuda --out matched_followup.json --sample-zip "$R2_SAMPLE_ZIP" --tokenizer "$R2_TOKENIZER" --byte-table "$R2_BYTE_TABLE"
 ```
 
-Rebuild the figure (optional matplotlib dependency):
+Original diagnostic audit: omit `--recovery`/`--followup`, select `--device cpu` or `cuda`, and provide `--out`; optional `--sample-zip`, `--tokenizer`, `--byte-table` add the published sample. Defaults use seeds 1234/1235 and dense/KAS heads. The legacy audit's completion text says CPU even for its GPU run; the JSON device identifies the actual device. BF16 production parity remains untested.
+
+Rebuild the figure with optional matplotlib:
 
 ```text
 python -B teams/05-architecture/lab5/readiness_r2/check_step0.py --plot-evidence teams/05-architecture/lab5/readiness_r2/cpu_report.json --out teams/05-architecture/lab5/readiness_r2/recovery_diagnostics.svg
 ```
+
+## File and evidence map
+
+| File | Why kept |
+| --- | --- |
+| `harness/week2/growth_loss_parity.py` | Standalone comparison and recovery gate interface |
+| [check_step0.py](check_step0.py) | Reproduces the historical audit, recovery and matched follow-up; rebuilds figure |
+| `tests/test_growth_step0_loss.py` | CPU tests for conversion, gate boundaries and input/state handling |
+| This README | Gate, experiment history, results, limits and reproduction |
+| [cpu_report.json](cpu_report.json) | Complete configs, hashes and measured traces, including failures |
+| [cpu_output.txt](cpu_output.txt) | Experiment commands and original console output |
+| [cpu_tests.txt](cpu_tests.txt) | Exact regression command and test output |
+| [recovery_diagnostics.svg](recovery_diagnostics.svg) | One figure comparing old failures, matched validation/training and parent training |
+
+JSON sections: `records`/`sample_records` and `gpu_rehearsal` are the initial audit; `recovery_cpu`/`recovery_gpu` are the first recovery rehearsal; `matched_followup` contains the frozen plan and paired continuation traces. Historical source hashes describe their recorded execution, not later documentation edits. No raw evidence was dropped during documentation cleanup.
