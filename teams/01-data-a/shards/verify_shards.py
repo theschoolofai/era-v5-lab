@@ -67,13 +67,13 @@ class ShardSpec(NamedTuple):
 
 def make_spec(vocab_size, eos_id, tokenizer_sha256, special_start=None):
     """A ShardSpec, or ValueError saying what is wrong with the values."""
-    if not isinstance(vocab_size, int) or vocab_size < 2:
+    if not isinstance(vocab_size, int) or isinstance(vocab_size, bool) or vocab_size < 2:
         raise ValueError(f"vocab size {vocab_size!r} is not an integer of at least 2")
-    if not isinstance(eos_id, int) or not 0 <= eos_id < vocab_size:
+    if not isinstance(eos_id, int) or isinstance(eos_id, bool) or not 0 <= eos_id < vocab_size:
         raise ValueError(f"EOS id {eos_id!r} is not an id below the vocab size {vocab_size}")
     if not isinstance(tokenizer_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", tokenizer_sha256):
         raise ValueError(f"tokenizer sha256 {tokenizer_sha256!r} is not 64 lowercase hex digits")
-    if special_start is not None and (not isinstance(special_start, int) or not 0 <= special_start < vocab_size):
+    if special_start is not None and (not isinstance(special_start, int) or isinstance(special_start, bool) or not 0 <= special_start < vocab_size):
         raise ValueError(f"special start {special_start!r} is not an id below the vocab size {vocab_size}")
     return ShardSpec(vocab_size, eos_id, tokenizer_sha256, special_start)
 

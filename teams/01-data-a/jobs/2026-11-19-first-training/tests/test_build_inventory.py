@@ -148,6 +148,9 @@ def test_prepare_run_pins_the_actual_inventory_and_refuses_incomplete_pack_metad
     assert cfg['stages']['overlap']['settings'].endswith('/minhash_overlap_partial.json' if partial else '/minhash_overlap.json')
     assert cfg['run_id'] == 'first-training-v1'
     assert cfg['stages']['shards']['dataset_version'] == 'corpus-v1'  # not derived from run_id
+    shards = cfg['stages']['shards']      # the shard scripts hold no tokenizer value: the job pins them in run.json
+    assert (shards['vocab_size'], shards['eos_id'], shards['special_start']) == (prepare_run.VOCAB_SIZE, prepare_run.EOS_ID, prepare_run.SPECIAL_START)
+    assert shards['tokenizer_sha256'] == prepare_run.TOKENIZER_SHA256
     assert cfg['stages']['shards']['split'] == 'all'
     assert cfg['stages']['shards']['validation_fraction'] == 1.0
     assert cfg['stages']['shards']['validation_seed'] == 20261101

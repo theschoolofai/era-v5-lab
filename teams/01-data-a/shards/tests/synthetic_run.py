@@ -34,6 +34,11 @@ def baseline_spec_argv(tokenizer):
     return ["--vocab-size", "131072", "--eos-id", "130822", "--tokenizer-sha256", sha(tokenizer), "--special-start", "130725"]
 
 
+def baseline_spec_config(tokenizer):
+    """The same values as baseline_spec_argv, as a run config's stages.shards keys."""
+    return {"vocab_size": 131072, "eos_id": 130822, "tokenizer_sha256": sha(tokenizer), "special_start": 130725}
+
+
 def raw_sha(split, part):
     """The made-up sha256 of the raw sample part a cleaned part came from."""
     return hashlib.sha256(f"raw {split}/{part}".encode()).hexdigest()

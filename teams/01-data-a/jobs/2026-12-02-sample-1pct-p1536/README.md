@@ -11,7 +11,7 @@ check of the train shards against `heldout_v1.jsonl`. D2 used any tokenizer, so 
 ```bash
 python3 -I teams/01-data-a/pipeline/local_trial/slice_sample.py --manifest teams/01-data-a/jobs/2026-11-02-tokenizer-sample-v0-clean/tokenizer_sample_v0_manifest.json --sample <the 86 raw parts> --out inputs/sample_1pct
 /usr/bin/time -l python3 -I teams/01-data-a/pipeline/run_pipeline.py --config teams/01-data-a/jobs/2026-12-02-sample-1pct-p1536/run.json 2>&1 | tee run.log
-python3 -I teams/01-data-a/shards/verify_shards.py --out out/pipeline/sample-1pct-p1536/shards --manifest out/pipeline/sample-1pct-p1536/pipeline_manifest.json --tokenizer teams/03-tokenizer/release/tokenizer.json
+python3 -I teams/01-data-a/shards/verify_shards.py --out out/pipeline/sample-1pct-p1536/shards --manifest out/pipeline/sample-1pct-p1536/pipeline_manifest.json --tokenizer teams/03-tokenizer/release/tokenizer.json --vocab-size 131072 --eos-id 130822 --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b --special-start 130725
 /usr/bin/time -l python3 -I teams/05-architecture/lab5/heldout_guard/heldout_leak_check.py --train out/pipeline/sample-1pct-p1536/shards --heldout teams/05-architecture/heldout_v1/data/heldout_v1.jsonl --tokenizer teams/03-tokenizer/release/tokenizer.json --out out/pipeline/sample-1pct-p1536/heldout_leak
 ```
 
