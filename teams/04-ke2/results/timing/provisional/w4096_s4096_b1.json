@@ -5,7 +5,7 @@
   "model_width": 4096,
   "n_layers": 24,
   "max_token_bytes": 32,
-  "activation_dtype": "bfloat16",
+  "activation_dtype": "float32",
   "kegram_n": 3,
   "kegram_layers": [1],
   "kegram_join": "pre_spread",

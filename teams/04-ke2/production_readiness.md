@@ -11,10 +11,12 @@ The review-repository revision used when this PR was updated is
 `402885f` (production `lattn.py`). KE-gram configuration currently supplied by
 TSAI is order 3, layer `(1,)`, join `pre_spread`, and `hash_slots=0`. The CPU
 tests also exercise order 2. The provisional timing config uses width 4096,
-sequence length 4096, batch size 1, 24 layers, and bfloat16 activations. It
-measures KE-gram g2/g3 and production layer attention separately. This is a
-component benchmark, not a full model or optimizer-step timing. Rerun only this
-shape if Saturday's production settings differ.
+sequence length 4096, batch size 1, 24 layers, and float32 activations.
+Float32 is a provisional compatibility choice because the offered GPU's
+compute capability is unspecified; it is not a production-precision claim.
+The config measures KE-gram g2/g3 and production layer attention separately.
+This is a component benchmark, not a full model or optimizer-step timing.
+Rerun only this shape if Saturday's production settings differ.
 
 ## CPU checks
 
