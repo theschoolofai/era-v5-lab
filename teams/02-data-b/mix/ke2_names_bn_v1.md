@@ -184,7 +184,7 @@ joined with `+`. The checks that need Wikidata data (`not_a_place`, `crime_event
 class labels and the English description of each of the 5,000 sampled entities, fetched once from QLever
 (`https://qlever.dev/api/wikidata`, which the old `qlever.cs.uni-freiburg.de` address redirects to), 200 ids per query,
 25 queries (`p31_query()` and `wikidata_screen()` in the script). The answers are cached in a new folder, `wikidata-cache-2026-11-30`
-(next to the 26 answers of 28 Nov, about 1.8 MB, in Sourav's data folder, not in the repo); with them the build is byte exact. sha256 of each:
+(next to the 26 answers of 28 Nov, about 1.8 MB, in `sourav-dhar`'s data folder, not in the repo); with them the build is byte exact. sha256 of each:
 
 | File | Bytes | sha256 |
 |---|---:|---|
@@ -331,12 +331,12 @@ used). Result: of 2967 kept Wikidata Bengali labels, **14 are restored** (CSV li
 0 differ in another way. English labels: 2966 equal, 0 with a joiner, 1 that differs by another invisible character
 (a left-to-right mark in the English label of one organisation; reported, not changed). `count_bn_sample` is recounted for the restored
 labels, and every restored pair is checked again (alignment, hygiene, ratio, ...): 0 failed, so no pair was dropped by it. The README sentence
-that lines 1066 and 3760 are "written as the sources spell them, without a ZWJ" was wrong; the section above now says what is there.
+that lines 1066 and 3760 are "written as the sources spell them, without a ZWJ" was wrong; the section "Spellings KE2 may meet" below now says what is there.
 
 **Counts.** Kept pairs 5,987 → 5,958 (person 1,790 → 1,767, place 661 → 655; org, event and name_word unchanged);
 `not_a_place` 833 → 857; `crime_person_wd` 0 → 34; no other check changed. The CSV has 11,916 rows (11,974 at `1936a2d6`) and the drop log 2,042 rows (2,013 before).
 
-The new answers are cached in `wikidata-cache-2026-12-02` (in Sourav's data folder, with the other caches): 20 query answers
+The new answers are cached in `wikidata-cache-2026-12-02` (in `sourav-dhar`'s data folder, with the other caches): 20 query answers
 (`person_*.json`, `closure_*.json`, from QLever, 200 ids per query) and 60 label answers (`labels_*.json`, from `https://www.wikidata.org/w/api.php`
 `action=wbgetentities`, 50 ids each); with the three cache folders the build is byte exact. sha256 of each:
 
@@ -451,7 +451,7 @@ not people.
 
 ## Spellings KE2 may meet
 
-Three word-initial র্য forms (lines 1032 and 3714, two Wikidata labels, and line 10660, the Aksharantar word র্যুবের্গ). The two Wikidata labels carry the joiner that Wikidata's own label has: a ZWNJ in র্যালি and a ZWJ in র্যান্ডলফ (the third word of a person's name). They were written without it in the earlier pushes, and the old text here said that the sources spell them that way; that was wrong (see "Changes after the 2 Dec reviews"). The Aksharantar word has no joiner in its source and is kept as it is. Altogether 14 Bengali labels carry a U+200C or U+200D (lines 108, 194, 308, 1032, 1686, 1788, 2894, 2970, 3672, 3698, 3714, 4898, 4900, 5432). NFC only, never NFKC; ZWJ and ZWNJ are kept, and the hygiene check allows both.
+Three word-initial র্য forms (lines 1032 and 3714, two Wikidata labels, and line 10660, the Aksharantar word র্যুবের্গ). The two Wikidata labels carry the joiner that Wikidata's own label has: a ZWNJ in র‌্যালি (U+09B0 U+200C U+09CD U+09AF …) and a ZWJ in র‍্যান্ডলফ (U+09B0 U+200D U+09CD U+09AF …; the third word of a person's name). They were written without it in the earlier pushes, and the old text here said that the sources spell them that way; that was wrong (see "Changes after the 2 Dec reviews"). The Aksharantar word has no joiner in its source and is kept as it is. Altogether 14 Bengali labels carry a U+200C or U+200D (lines 108, 194, 308, 1032, 1686, 1788, 2894, 2970, 3672, 3698, 3714, 4898, 4900, 5432). NFC only, never NFKC; ZWJ and ZWNJ are kept, and the hygiene check allows both.
 
 ## Read before use
 
@@ -468,7 +468,7 @@ Three word-initial র্য forms (lines 1032 and 3714, two Wikidata labels, an
 - 48 Bengali forms occur more than once (49 extra rows): 46 are one Bengali word with two Latin spellings in
   Aksharantar, and the rest are two entities with the same Bengali label or a word pair that is also an entity's label (pairs with the same
   Bengali and Latin forms: the first is kept, the later one is dropped as `duplicate`).
-- **Wikidata changes daily.** The query answers used here are kept outside the repo (in Sourav's data folder): the 26 sampling answers of 28 Nov
+- **Wikidata changes daily.** The query answers used here are kept outside the repo (in `sourav-dhar`'s data folder): the 26 sampling answers of 28 Nov
   (25 from Wikidata, 1 from QLever, about 60 MB, sha256 of each in `ke2_names_bn_v1.json`) the 25 P31/description answers of 30 Nov and the 80 answers of 2 Dec (P1196/P1399/P157, structure closure, wbgetentities labels) (about 1.8 MB, listed above). With those answers
   the script rebuilds this file byte for byte; a fresh query gives a newer snapshot with different rows. The CSV is the deliverable.
 - `count_bn_sample` word rule: the split regex of `word_cost.py` in #923 (whitespace, Unicode punctuation and
