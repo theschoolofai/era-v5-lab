@@ -24,7 +24,9 @@ string. This file gives fpset.Fingerprints.check's answers, doc for doc, with a 
 fingerprints(), run_file(), sha256() and inputs() have run_f2.py's names, arguments and outputs. So f2_pool.py and
 run_pipeline.py run this file as their F2 --script. Every output part, <part>.f2.json and f2_summary.json holds what
 run_f2.py writes for the same set and --inputs, byte for byte, except "seconds" and run_f2_py_sha256 (this file's
-sha256, as f2_pool.py writes for any --script). The tests check this against run_f2.py running G9's own check.
+sha256, as f2_pool.py writes for any --script). The tests check this against run_f2.py running G9's own check. A part
+done before is reused, as in run_f2.py, but only when its report also names this file's sha256 and its output still has
+the sha256 the report records (reusable()); otherwise it is done again.
 
 The set is pinned. SET and SET_SHA256 are v3.2 (teams/09-evaluation/fingerprints/v32, #1194). F2_FINGERPRINTS can point
 to a copy of it elsewhere. A set with another set_sha256 is refused before anything loads, and every file of the set is
@@ -391,15 +393,46 @@ def check_part(table, fp=None, batch=BATCH):
                  "errors": errors, "seconds": round(time.time() - t0, 1), "dropped": dropped}
 
 
+def reusable(report_path, dst, in_sha, set_sha, code_sha):
+    """(the report of an earlier run of this part, None) when its output can be reused as it is, else (None, why).
+
+    Reused only when the report reads as JSON and names the same input sha256, the same set_sha256 and the same code
+    (run_f2_py_sha256, this file's sha256 or the --script's), and the output file exists with the sha256 the report
+    records. run_f2.py checks the input, the set and that the output exists; the code and the output's bytes are
+    checked here too, so a part written by other code, or an output changed or cut short since, is done again.
+    """
+    if not report_path.exists():
+        return None, "no report"
+    try:
+        old = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None, "the report cannot be read"
+    if not isinstance(old, dict):
+        return None, "the report cannot be read"
+    if old.get("input_sha256") != in_sha:
+        return None, "another input"
+    if old.get("set_sha256") != set_sha:
+        return None, "another fingerprint set"
+    if old.get("run_f2_py_sha256") != code_sha:
+        return None, "written by other code"
+    if not dst.exists():
+        return None, "no output"
+    if sha256(dst) != old.get("output_sha256"):
+        return None, "the output's sha256 is not the report's"
+    return old, None
+
+
 def run_file(src, dst, fp, code_sha):
-    """F2 on one Parquet file: writes dst and dst.f2.json, returns the report. run_f2.run_file's files and checks."""
+    """F2 on one Parquet file: writes dst and dst.f2.json, returns the report. run_f2.run_file's files and checks, and
+    a part done before is reused only as reusable() allows."""
     report_path = dst.with_name(dst.name + ".f2.json")
     in_sha = sha256(src)
+    old, why = reusable(report_path, dst, in_sha, fp.set_sha256, code_sha)
+    if old is not None:
+        print(f"{src}: done before, skipped", file=sys.stderr)
+        return old
     if report_path.exists():
-        old = json.loads(report_path.read_text(encoding="utf-8"))
-        if old.get("input_sha256") == in_sha and old.get("set_sha256") == fp.set_sha256 and dst.exists():
-            print(f"{src}: done before, skipped", file=sys.stderr)
-            return old
+        print(f"{src}: the earlier output is not reused ({why}): done again", file=sys.stderr)
     pf = pq.ParquetFile(src)
     missing = {"doc_id", "text"} - set(pf.schema_arrow.names)
     if missing:

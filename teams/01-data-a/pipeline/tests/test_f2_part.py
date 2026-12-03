@@ -234,6 +234,88 @@ def test_check_part_keeps_what_run_file_keeps(tmp_path, made_up):
                {k: report[k] for k in ("set_sha256", "rows", "kept", "dropped_by_f2", "errors", "dropped")}
 
 
+# ---------- reusing a part done before ----------
+
+@pytest.fixture
+def one_part(tmp_path, made_up):
+    folder, _, words, canary = made_up
+    src = tmp_path / "in" / "part-00000.parquet"
+    write_part(src, made_up_docs(words, canary, n=300, seed=29))
+    return f2_part.Fingerprints(folder), src, tmp_path / "out" / src.name
+
+
+def run_part(one_part, code, capsys):
+    """run_file on the part with this code sha256: (the report, what it printed to stderr)."""
+    fp, src, dst = one_part
+    report = f2_part.run_file(src, dst, fp, code)
+    return report, capsys.readouterr().err
+
+
+def report_of(dst):
+    return json.loads(dst.with_name(dst.name + ".f2.json").read_text(encoding="utf-8"))
+
+
+def test_a_part_done_before_by_the_same_code_is_reused(one_part, capsys):
+    _, _, dst = one_part
+    first, _ = run_part(one_part, "code-a", capsys)
+    written = dst.stat().st_mtime_ns
+    again, err = run_part(one_part, "code-a", capsys)
+    assert "done before, skipped" in err and again == first and dst.stat().st_mtime_ns == written
+
+
+def test_a_part_written_by_other_code_is_done_again(one_part, capsys):
+    _, _, dst = one_part
+    first, _ = run_part(one_part, "code-a", capsys)
+    again, err = run_part(one_part, "code-b", capsys)
+    assert "not reused (written by other code)" in err
+    assert again["run_f2_py_sha256"] == "code-b" and report_of(dst) == again
+    same = lambda r: {k: v for k, v in r.items() if k not in ("seconds", "run_f2_py_sha256")}
+    assert same(again) == same(first)
+
+
+@pytest.mark.parametrize("damage", ["one byte changed", "cut short", "removed"])
+def test_a_damaged_output_is_done_again(one_part, capsys, damage):
+    _, _, dst = one_part
+    first, _ = run_part(one_part, "code-a", capsys)
+    good = dst.read_bytes()
+    if damage == "one byte changed":
+        changed = bytearray(good)
+        changed[len(changed) // 2] ^= 0xFF
+        dst.write_bytes(bytes(changed))
+    elif damage == "cut short":
+        dst.write_bytes(good[:len(good) // 2])
+    else:
+        dst.unlink()
+    again, err = run_part(one_part, "code-a", capsys)
+    why = "no output" if damage == "removed" else "the output's sha256 is not the report's"
+    assert f"not reused ({why})" in err
+    assert dst.read_bytes() == good and again["output_sha256"] == first["output_sha256"] and report_of(dst) == again
+
+
+@pytest.mark.parametrize("text", ["{ not json", "[]", ""])
+def test_an_unreadable_report_is_done_again(one_part, capsys, text):
+    _, _, dst = one_part
+    first, _ = run_part(one_part, "code-a", capsys)
+    good = dst.read_bytes()
+    dst.with_name(dst.name + ".f2.json").write_text(text, encoding="utf-8")
+    again, err = run_part(one_part, "code-a", capsys)
+    assert "not reused (the report cannot be read)" in err
+    assert dst.read_bytes() == good and report_of(dst) == again and again["dropped"] == first["dropped"]
+
+
+def test_another_input_or_set_is_done_again(one_part, capsys, made_up):
+    fp, src, dst = one_part
+    run_part(one_part, "code-a", capsys)
+    report = report_of(dst)
+    report["set_sha256"] = "0" * 64
+    dst.with_name(dst.name + ".f2.json").write_text(json.dumps(report), encoding="utf-8")
+    _, err = run_part(one_part, "code-a", capsys)
+    assert "not reused (another fingerprint set)" in err
+    write_part(src, made_up_docs(made_up[2], made_up[3], n=120, seed=31))
+    again, err = run_part(one_part, "code-a", capsys)
+    assert "not reused (another input)" in err and again["rows"] == 125 and report_of(dst) == again
+
+
 def test_a_doc_whose_check_raises_is_kept_out_and_reported_as_run_f2_does(tmp_path, made_up, monkeypatch):
     folder, _, words, canary = made_up
 
@@ -302,6 +384,11 @@ def test_the_pin_is_v32():
     assert set_sha256(SETS / "v32") == V32_SHA
     assert json.loads((SETS / "v32" / "MANIFEST.json").read_text(encoding="utf-8"))["set_sha256"] == V32_SHA
     f2_pool.check_pin(mod)  # the pool's check before any worker starts
+
+
+def test_the_pin_is_team_9s_production_pin():
+    """Team 9's fpset.py names the production F2 set and its pin (R3, #1307): both teams check against the same hash."""
+    assert FPSET.PRODUCTION_VERSION == f2_part.SET and FPSET.PINS[f2_part.SET] == f2_part.SET_SHA256
 
 
 @pytest.mark.parametrize("other", ["v3", "v31"])
