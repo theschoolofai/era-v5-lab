@@ -198,6 +198,8 @@ def check_one(shard_id, a, tok_sha, pool):
         if not a.keep_text:
             text_path.unlink(missing_ok=True)
         fp = ["--fingerprints", str(a.fingerprints)] if a.fingerprints else []
+        if a.expect_set_sha256:
+            fp += ["--expect-set-sha256", a.expect_set_sha256]
         f_dec = [pool.submit(run, [sys.executable, str(HERE / "decontam_check.py"), str(p)] + fp) for p in parts]
         f_can = pool.submit(run, [sys.executable, str(HERE / "canary_scan.py")] + [str(p) for p in parts] + fp)
         dec = [f.result() for f in f_dec]
@@ -306,6 +308,8 @@ def main(argv=None):
                     help="work folder: text/ (decoded text while it runs: never commit it) and results/")
     ap.add_argument("--only", nargs="+", metavar="SHARD_ID", help="check only these shards")
     ap.add_argument("--fingerprints", type=Path, help="fingerprint set folder (default: the scripts' default, v2)")
+    ap.add_argument("--expect-set-sha256", metavar="SHA256",
+                    help="the pinned set_sha256 (fpset.PINS). A set with another set_sha256 is refused.")
     ap.add_argument("--jobs", type=int, default=default_jobs(),
                     help=f"worker processes (default {default_jobs()} here: cores, at most one per "
                          f"{GB_PER_JOB} GB of memory)")
@@ -328,6 +332,8 @@ def main(argv=None):
     tok_sha = sha256_file(a.tokenizer)
     try:
         set_sha = fingerprint_set_sha(a.fingerprints or default_fingerprints())
+        if a.expect_set_sha256 and set_sha != a.expect_set_sha256:
+            raise CheckError(f"the fingerprint set has set_sha256 {set_sha}, not the pinned {a.expect_set_sha256}")
     except CheckError as e:
         ap.error(str(e))
     for sub in ("text", "results"):

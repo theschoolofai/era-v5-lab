@@ -48,6 +48,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("inputs", nargs="+")
     ap.add_argument("--fingerprints", default=str(DEFAULT_SET), help="fingerprint set folder")
+    ap.add_argument("--expect-set-sha256", metavar="SHA256",
+                    help="the pinned set_sha256 (fpset.PINS). A set with another set_sha256 is refused.")
     ap.add_argument("--benchmarks", nargs="+", metavar="ID", help="check only these benchmarks (default: all)")
     ap.add_argument("--tags", nargs="+", metavar="TAG",
                     help="check only benchmarks with one of these tags, for example code or indic. "
@@ -62,7 +64,11 @@ def main():
     ap.add_argument("--all", action="store_true", help="write a line for every document, not only flagged ones")
     args = ap.parse_args()
 
-    fp = Fingerprints(args.fingerprints, args.benchmarks, tags=args.tags, exclude=args.exclude)
+    try:
+        fp = Fingerprints(args.fingerprints, args.benchmarks, tags=args.tags, exclude=args.exclude,
+                          expect_sha256=args.expect_set_sha256)
+    except ValueError as e:
+        ap.error(str(e))
     if args.benchmarks or args.tags:
         scope = f"PARTIAL: {' '.join(fp.benchmarks)}"
     elif args.exclude:

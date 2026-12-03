@@ -133,6 +133,8 @@ def check_one(n, path, a, pool):
         first_lines = {(part_stem(n, path.name), k): first for k, (_, first) in enumerate(parts)}
         fields = ["--id-field", a.id_field, "--text-field", a.text_field]
         fp = ["--fingerprints", str(a.fingerprints)] if a.fingerprints else []
+        if a.expect_set_sha256:
+            fp += ["--expect-set-sha256", a.expect_set_sha256]
         f_dec = [pool.submit(run, [sys.executable, str(HERE / "decontam_check.py"), str(p)] + fields + fp)
                  for p, _ in parts]
         f_can = pool.submit(run, [sys.executable, str(HERE / "canary_scan.py")] + [str(p) for p, _ in parts]
@@ -203,6 +205,8 @@ def main(argv=None):
     ap.add_argument("--id-field", default="id", help="document id field (default id, as train_week2.py)")
     ap.add_argument("--text-field", default="text", help="text field (default text)")
     ap.add_argument("--fingerprints", type=Path, help="fingerprint set folder (default: the scripts' default, v2)")
+    ap.add_argument("--expect-set-sha256", metavar="SHA256",
+                    help="the pinned set_sha256 (fpset.PINS). A set with another set_sha256 is refused.")
     ap.add_argument("--jobs", type=int, default=default_jobs(),
                     help=f"worker processes (default {default_jobs()} here: cores, at most one per "
                          f"{GB_PER_JOB} GB of memory)")
@@ -226,6 +230,8 @@ def main(argv=None):
         a.part_bytes = auto_part_bytes(sum(p.stat().st_size for p in a.files), a.jobs)
     try:
         set_sha = fingerprint_set_sha(a.fingerprints or default_fingerprints())
+        if a.expect_set_sha256 and set_sha != a.expect_set_sha256:
+            raise CheckError(f"the fingerprint set has set_sha256 {set_sha}, not the pinned {a.expect_set_sha256}")
     except CheckError as e:
         ap.error(str(e))
     for sub in ("text", "results"):

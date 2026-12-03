@@ -29,6 +29,7 @@ Folder files that were not read do not change the exit code.
 """
 
 import argparse
+import hashlib
 import json
 import sys
 from collections import Counter
@@ -90,10 +91,17 @@ def main(argv=None):
                      help="fingerprint set folder for the benchmark canaries (default: the shipped set)")
     src.add_argument("--lab-only", action="store_true", help="look only for the lab canary (and --canary strings)")
     ap.add_argument("--canary", action="append", default=[], metavar="STRING", help="an extra string to look for")
+    ap.add_argument("--expect-set-sha256", metavar="SHA256",
+                    help="the pinned set_sha256 of --fingerprints. A set with another set_sha256 is refused.")
     args = ap.parse_args(argv)
     if any(not c.strip() for c in args.canary):
         ap.error("--canary must not be empty")
 
+    if args.expect_set_sha256 and not args.lab_only:
+        sums = Path(args.fingerprints) / "SHA256SUMS"
+        got = hashlib.sha256(sums.read_bytes()).hexdigest() if sums.is_file() else "missing"
+        if got != args.expect_set_sha256:
+            ap.error(f"{args.fingerprints}: set_sha256 is {got}, not the pinned {args.expect_set_sha256}")
     try:
         canaries = load_canaries(None if args.lab_only else args.fingerprints)
     except (OSError, ValueError, KeyError) as e:
