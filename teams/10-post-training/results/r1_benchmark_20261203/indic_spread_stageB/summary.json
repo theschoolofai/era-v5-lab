@@ -1,7 +1,7 @@
 {
  "artifact": "g10-effort-eval-output",
  "do_not_train": true,
- "manifest_sha256": "7eebc0857cb81309972e3b723231191cbf63435a553d7c64c50e4ea2883568c9",
+ "manifest_sha256": "e75f05fd47e875a9e2cb5f0cde349579b3a1ca85c2ffdb59f14d5e0db3cd4fb1",
  "stage": "B",
  "cells_ran": [
   [
@@ -256,6 +256,72 @@
     "n": 15,
     "rate": 0.0667
    },
+   "functional_success_censored_in_denominator": 2,
+   "no_checker": 0,
+   "parse_ok": {
+    "k": 15,
+    "n": 15,
+    "rate": 1.0
+   },
+   "parse_malformed": 0,
+   "empty": 0,
+   "censored_at_cap": {
+    "k": 2,
+    "n": 15,
+    "rate": 0.1333
+   },
+   "tool_call_valid": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   },
+   "generated_tokens_mean": 320.1,
+   "generated_tokens_median": 202,
+   "trace_tokens_median_parsed_only": 0,
+   "wall_s_total": 71.44
+  },
+  "4k": {
+   "cells": 15,
+   "ran": 15,
+   "unsupported": 0,
+   "functional_success": {
+    "k": 0,
+    "n": 15,
+    "rate": 0.0
+   },
+   "functional_success_censored_in_denominator": 2,
+   "no_checker": 0,
+   "parse_ok": {
+    "k": 15,
+    "n": 15,
+    "rate": 1.0
+   },
+   "parse_malformed": 0,
+   "empty": 0,
+   "censored_at_cap": {
+    "k": 2,
+    "n": 15,
+    "rate": 0.1333
+   },
+   "tool_call_valid": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   },
+   "generated_tokens_mean": 347.8,
+   "generated_tokens_median": 323,
+   "trace_tokens_median_parsed_only": 0,
+   "wall_s_total": 77.91
+  },
+  "16k": {
+   "cells": 15,
+   "ran": 15,
+   "unsupported": 0,
+   "functional_success": {
+    "k": 0,
+    "n": 15,
+    "rate": 0.0
+   },
    "functional_success_censored_in_denominator": 4,
    "no_checker": 0,
    "parse_ok": {
@@ -275,76 +341,10 @@
     "n": 0,
     "rate": null
    },
-   "generated_tokens_mean": 435.1,
-   "generated_tokens_median": 294,
+   "generated_tokens_mean": 430.4,
+   "generated_tokens_median": 244,
    "trace_tokens_median_parsed_only": 0,
-   "wall_s_total": 100.66
-  },
-  "4k": {
-   "cells": 15,
-   "ran": 15,
-   "unsupported": 0,
-   "functional_success": {
-    "k": 0,
-    "n": 15,
-    "rate": 0.0
-   },
-   "functional_success_censored_in_denominator": 3,
-   "no_checker": 0,
-   "parse_ok": {
-    "k": 15,
-    "n": 15,
-    "rate": 1.0
-   },
-   "parse_malformed": 0,
-   "empty": 0,
-   "censored_at_cap": {
-    "k": 3,
-    "n": 15,
-    "rate": 0.2
-   },
-   "tool_call_valid": {
-    "k": 0,
-    "n": 0,
-    "rate": null
-   },
-   "generated_tokens_mean": 430.7,
-   "generated_tokens_median": 323,
-   "trace_tokens_median_parsed_only": 0,
-   "wall_s_total": 96.31
-  },
-  "16k": {
-   "cells": 15,
-   "ran": 15,
-   "unsupported": 0,
-   "functional_success": {
-    "k": 0,
-    "n": 15,
-    "rate": 0.0
-   },
-   "functional_success_censored_in_denominator": 6,
-   "no_checker": 0,
-   "parse_ok": {
-    "k": 15,
-    "n": 15,
-    "rate": 1.0
-   },
-   "parse_malformed": 0,
-   "empty": 0,
-   "censored_at_cap": {
-    "k": 6,
-    "n": 15,
-    "rate": 0.4
-   },
-   "tool_call_valid": {
-    "k": 0,
-    "n": 0,
-    "rate": null
-   },
-   "generated_tokens_mean": 563.5,
-   "generated_tokens_median": 667,
-   "trace_tokens_median_parsed_only": 0,
-   "wall_s_total": 125.69
+   "wall_s_total": 94.36
   },
   "64k": {
    "cells": 15,
@@ -355,7 +355,7 @@
     "n": 15,
     "rate": 0.0667
    },
-   "functional_success_censored_in_denominator": 7,
+   "functional_success_censored_in_denominator": 5,
    "no_checker": 0,
    "parse_ok": {
     "k": 15,
@@ -365,19 +365,19 @@
    "parse_malformed": 0,
    "empty": 0,
    "censored_at_cap": {
-    "k": 7,
+    "k": 5,
     "n": 15,
-    "rate": 0.4667
+    "rate": 0.3333
    },
    "tool_call_valid": {
     "k": 0,
     "n": 0,
     "rate": null
    },
-   "generated_tokens_mean": 599.1,
-   "generated_tokens_median": 514,
+   "generated_tokens_mean": 491.5,
+   "generated_tokens_median": 323,
    "trace_tokens_median_parsed_only": 0,
-   "wall_s_total": 138.85
+   "wall_s_total": 107.35
   }
  },
  "matched_vs_1k": {
@@ -406,7 +406,7 @@
     "same": 13
    },
    "pairs": 15,
-   "generated_tokens_delta_median": 0
+   "generated_tokens_delta_median": 49
   }
  },
  "unavailable_slots": 0,

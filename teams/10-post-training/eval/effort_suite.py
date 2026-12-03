@@ -530,6 +530,15 @@ def _file_note(path: Path) -> str:
     return " ".join(out)
 
 
+def _slot_usable(tpl: dict, file: str, ai_drafted: bool) -> bool:
+    """A template may fill an indic slot only if it is `eval`, written by people, and, for a draft file, signed by a
+    Team 2 reader (TSAI on #1305, 3 Dec: RL text is written by people (3 Nov rule), and every Kannada and Telugu
+    template used needs a team2_reviewer). A template its reader marked "fix" has no team2_reviewer, so it is left out."""
+    if tpl.get("eligibility") != "eval" or ai_drafted:
+        return False
+    return file == INDIC_FILE or bool(str(tpl.get("team2_reviewer") or "").strip())
+
+
 def _spread(tpls: list[dict], n: int, seed: str) -> list[dict]:
     """Round-robin over languages (sorted by code); inside a language, lowest sha256(seed:id) first."""
     by: dict[str, list[dict]] = {}
@@ -571,11 +580,12 @@ def build_v3_manifest(args) -> dict:
     gen, _ = _indic_modules()
     pool, where = [], {}
     for f in (getattr(args, "indic_files", None) or _indic_files(base)):
+        ai_drafted = "AI-drafted" in _file_note(base / f)
         for t in gen.load_templates(base / f):
-            if t.get("eligibility") == "eval":
-                if t["id"] in where:
-                    raise SystemExit(f"indic template id {t['id']} is in both {where[t['id']]} and {f}")
-                where[t["id"]] = f
+            if t["id"] in where:
+                raise SystemExit(f"indic template id {t['id']} is in both {where[t['id']]} and {f}")
+            where[t["id"]] = f
+            if _slot_usable(t, f, ai_drafted):
                 pool.append(t)
     picked = _spread(pool, COMPOSITION["indic"], seed)
     if len(picked) < COMPOSITION["indic"]:
@@ -585,16 +595,13 @@ def build_v3_manifest(args) -> dict:
     for i, tpl in enumerate(picked):
         f = where[tpl["id"]]
         _, item = _indic_item(base, tpl["id"], 0, f)
-        note = _file_note(base / f) if f != INDIC_FILE else ""      # drafts say who or what drafted the wording
         new.append({"slot": f"indic-{i:02d}", "category": "indic", "status": "resolved", "task_id": f"{tpl['id']}:0",
                     "group": tpl["id"], "source": "g10_indic", "dataset": "Team 10 rl/indic templates (eval-only)",
                     "revision": fsha[f], "split": "eligibility eval", "file": f, "file_sha256": fsha[f],
                     "row_index": 0, "field": "prompt", "text_sha256": sha256_text(item["prompt"]),
-                    "language": tpl["language"],
-                    "licence": ("AI-drafted wording, team-reviewed (generator and its licence in provenance)"
-                                if "AI-drafted" in note else "team-written"),
+                    "language": tpl["language"], "licence": "team-written",
                     "licence_decision": "eval-only (G10 lead, 3 Dec 2026); the template is never a training template",
-                    **({"provenance": note} if note else {}),
+                    **({"team2_reviewer": tpl["team2_reviewer"]} if tpl.get("team2_reviewer") else {}),
                     "generator": f"rl/indic/generate.py Template.generate(seed={INDIC_ITEM_SEED}, "
                                  "exclude=rl/indic/review/*.md)", "checker": "indic"})
     slots = [s_ for s_ in v2["slots"] if s_["category"] != "indic"] + new
@@ -615,7 +622,8 @@ def build_v3_manifest(args) -> dict:
                            note=v2["stages"]["C"]["note"] + "; v3 adds the first two slots of tool_agentic, general "
                                 "and indic")
     m["selection_v3"] = {"indic": f"{COMPOSITION['indic']} eval-only templates from {INDIC_FILE} and "
-                                  f"{INDIC_DRAFTS}/*.yaml, round-robin over languages (sorted by code), lowest "
+                                  f"{INDIC_DRAFTS}/*.yaml (a draft only when written by people and signed by a "
+                                  f"team2_reviewer), round-robin over languages (sorted by code), lowest "
                                   f"sha256(selection_seed:template id) inside a language; item 0 of "
                                   f"Template.generate(seed={INDIC_ITEM_SEED}) without the review-file prompts"}
     m["training_exclusion"] = dict(v2["training_exclusion"],

@@ -1,11 +1,11 @@
-"""Kaggle 2x T4: train two capstone-family stand-ins with Team 5's unmodified trainer, then G10's SFT and RL screen.
+"""Kaggle notebook, two 16 GB GPUs: train two capstone-family stand-ins with Team 5's unmodified trainer, then G10's SFT and RL screen.
 
 Not a TSAI run and not a quality result: a larger stand-in than a laptop can train, for G10's mechanics and
 "what can a model this weak learn from" questions. Every output is labelled SMOKE by Team 5's trainer.
 
 Run in a Kaggle notebook (two 16 GB GPUs, internet on), one cell:
 
-    !python /kaggle/input/<g10-bundle>/teams/10-post-training/capstone/kaggle_t4.py \
+    !python /kaggle/input/<g10-bundle>/teams/10-post-training/capstone/kaggle_notebook.py \
         --bundle /kaggle/input/<g10-bundle> --tokenizer /kaggle/input/<private p1536 dataset>/tokenizer.json \
         --out /kaggle/working/g10
 
@@ -22,14 +22,14 @@ Inputs
 What runs (each GPU is one process; Team 5's trainer is single-process, so the two GPUs run two arms):
   GPU 0  arm T2 (dry-run-1 dims: d512, 8 layers, 8 heads, 2 KV heads, 16+1 experts top-2, expert FFN 768, ctx 2048,
          Muon muon_lr 0.01 / AdamW 1e-3), 1,221 steps x batch 8 x 2048 = the dry-run-1 token budget (~20M tokens),
-         fp32 (T4 has no BF16; Team 5's trainer refuses BF16 below compute capability 8.0)
+         fp32 (these GPUs have no BF16; Team 5's trainer refuses BF16 below compute capability 8.0)
   GPU 1  arm T1 (d256, 6 layers, 4 heads, 2 KV, 8+1 experts, FFN 512, ctx 1024) for the same wall-clock cap
   then two G10 SFT arms on the T2 stand-in (full fine-tune; GPU 0 Dolly SFT half, GPU 1 OCR-2 rows <= 2,048 tokens),
   each with a greedy format screen and, if the bundle carries the RL task file and easiest-rung ids, a k=8 RL screen
   before and after SFT (stdio_check: docker is absent on Kaggle, so set G10_STDIO_RUNNER=local; it isolates by uid,
   which needs root, and Kaggle runs as root; main() sets G10_STDIO_SECRET_PATHS and closes /kaggle to other uids).
 
-Expected time (ESTIMATE, not measured on a T4): T2 ~1,000 tokens/s fp32 -> ~5.5 h for 20M tokens; T1 ~3x faster.
+Expected time (ESTIMATE, not measured on these GPUs): T2 ~1,000 tokens/s fp32 -> ~5.5 h for 20M tokens; T1 ~3x faster.
 Kaggle's session cap is 12 h; `--max-hours` bounds each training. `--dry-run` runs the same pipeline at tiny size on
 CPU with local text (the TSAI job-request rule: show a CPU log of the same script).
 """
@@ -90,7 +90,7 @@ def stream_text(out: Path, web_docs: int, code_docs: int, tok_path: Path, table:
 
 ARMS = {
     # dry-run-1 dims come from Team 5's t2.yaml via exp2_muon.yaml unchanged; only precision and the time cap differ
-    "g10_kaggle_t2_fp32.yaml": """# G10 Kaggle stand-in: Team 5 exp2_muon -> t2 (dry-run-1 dims), fp32 (T4 has no BF16). NOT a Team 5 arm.
+    "g10_kaggle_t2_fp32.yaml": """# G10 Kaggle stand-in: Team 5 exp2_muon -> t2 (dry-run-1 dims), fp32 (no BF16 on these GPUs). NOT a Team 5 arm.
 inherit: exp2_muon.yaml
 intended:
   arm: g10-kaggle-t2-fp32

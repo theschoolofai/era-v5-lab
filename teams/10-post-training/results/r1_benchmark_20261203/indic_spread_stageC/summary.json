@@ -1,7 +1,7 @@
 {
  "artifact": "g10-effort-eval-output",
  "do_not_train": true,
- "manifest_sha256": "7eebc0857cb81309972e3b723231191cbf63435a553d7c64c50e4ea2883568c9",
+ "manifest_sha256": "e75f05fd47e875a9e2cb5f0cde349579b3a1ca85c2ffdb59f14d5e0db3cd4fb1",
  "stage": "C",
  "cells_ran": [
   [
@@ -73,7 +73,7 @@
    "generated_tokens_mean": 34.5,
    "generated_tokens_median": 34.5,
    "trace_tokens_median_parsed_only": 0.0,
-   "wall_s_total": 1.83
+   "wall_s_total": 1.79
   },
   "4k": {
    "cells": 2,
@@ -106,7 +106,7 @@
    "generated_tokens_mean": 149.0,
    "generated_tokens_median": 149.0,
    "trace_tokens_median_parsed_only": 0.0,
-   "wall_s_total": 4.44
+   "wall_s_total": 4.26
   },
   "16k": {
    "cells": 2,
@@ -139,7 +139,7 @@
    "generated_tokens_mean": 8719.0,
    "generated_tokens_median": 8719.0,
    "trace_tokens_median_parsed_only": 0.0,
-   "wall_s_total": 270.72
+   "wall_s_total": 267.8
   },
   "64k": {
    "cells": 2,

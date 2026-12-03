@@ -53,8 +53,9 @@ def test_indic_slots_spread_over_every_language_with_eval_templates(m3):
     gen, _ = E._indic_modules()
     avail = {}
     for f in _pinned(m3):
+        ai = "AI-drafted" in E._file_note(E.INDIC_DIR / f)
         for t in gen.load_templates(E.INDIC_DIR / f):
-            if t["eligibility"] == "eval":
+            if E._slot_usable(t, f, ai):
                 avail[t["language"]] = avail.get(t["language"], 0) + 1
     got = {}
     for s in _indic(m3):
@@ -180,9 +181,24 @@ def test_run_stage_with_the_filter_runs_only_the_kept_slots(tmp_path, m3):
     assert s["slots_run"] == sorted(keep)
 
 
-def test_ai_drafted_slots_are_labelled_with_their_generator(m3):
+def test_no_slot_comes_from_an_ai_drafted_or_unsigned_draft_template(m3):
+    """TSAI on #1305: RL text is written by people (3 Nov rule), and every Kannada and Telugu template used needs a
+    team2_reviewer. A template its reader marked "fix" has no team2_reviewer, so it never fills a slot."""
+    gen, _ = E._indic_modules()
     for s in _indic(m3):
-        ai = "AI-drafted" in s.get("provenance", "")
-        assert s["licence"].startswith("AI-drafted") == ai
-        if ai:
-            assert "licence" in s["provenance"].lower()                # generator licence recorded (lab rule 1)
+        assert "AI-drafted" not in E._file_note(E.INDIC_DIR / s["file"]), s["slot"]
+        tpl = {t["id"]: t for t in gen.load_templates(E.INDIC_DIR / s["file"])}[s["group"]]
+        if s["file"] != E.INDIC_FILE:
+            assert str(tpl.get("team2_reviewer") or "").strip() and s["team2_reviewer"] == tpl["team2_reviewer"]
+        assert s["licence"] == "team-written" and "provenance" not in s
+    groups = {s["group"] for s in _indic(m3)}
+    assert not groups & {"te_f1_change", "te_f6_minutes", "kn_f5_passage_who"}
+
+
+def test_slot_rule_refuses_ai_drafted_files_and_unsigned_drafts():
+    t = {"id": "x", "eligibility": "eval", "team2_reviewer": "someone"}
+    assert E._slot_usable(t, "templates/drafts/x.yaml", ai_drafted=False)
+    assert not E._slot_usable(t, "templates/drafts/x.yaml", ai_drafted=True)
+    assert not E._slot_usable(dict(t, team2_reviewer=""), "templates/drafts/x.yaml", ai_drafted=False)
+    assert not E._slot_usable(dict(t, eligibility="train"), E.INDIC_FILE, ai_drafted=False)
+    assert E._slot_usable(dict(t, team2_reviewer=""), E.INDIC_FILE, ai_drafted=False)

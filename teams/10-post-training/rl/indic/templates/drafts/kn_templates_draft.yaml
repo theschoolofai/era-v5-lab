@@ -1,10 +1,13 @@
 # Kannada (kn) RL templates, draft. Wording by RaviNaik. Eligibility stays eval until a Team 2 Kannada reader agrees.
 # Shapes follow the Hindi and Marathi templates hi_f1_change, hi_f6_minutes, hi_f4_compare_choice, mr_f4_deva_add, mr_f5_passage_who.
 # Check: python teams/10-post-training/rl/indic/generate.py --templates <this file> --check
+# Team 2 Kannada read: theschoolofai/era-v5-lab#1306 (keshavamurali, 3 Dec): OK on kn_f1_change, kn_f6_minutes,
+# kn_f4_compare_choice and kn_f4_add (team2_reviewer set; still eval); fix on kn_f5_passage_who (joined case forms, see
+# teams/02-data-b/post_training/kn_rl_review_v1.md), so it has no team2_reviewer until the fix is read again.
 
 - id: kn_f1_change
   author: RaviNaik
-  team2_reviewer: ""
+  team2_reviewer: "keshavamurali"
   eligibility: eval
   language: kn
   script: Knda
@@ -26,7 +29,7 @@
 
 - id: kn_f6_minutes
   author: RaviNaik
-  team2_reviewer: ""
+  team2_reviewer: "keshavamurali"
   eligibility: eval
   language: kn
   script: Knda
@@ -43,7 +46,7 @@
 
 - id: kn_f4_compare_choice
   author: RaviNaik
-  team2_reviewer: ""
+  team2_reviewer: "keshavamurali"
   eligibility: eval
   language: kn
   script: Knda
@@ -67,7 +70,7 @@
 
 - id: kn_f4_add
   author: RaviNaik
-  team2_reviewer: ""
+  team2_reviewer: "keshavamurali"
   eligibility: eval
   language: kn
   script: Knda

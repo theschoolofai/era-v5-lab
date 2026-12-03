@@ -85,26 +85,24 @@ ports into the production tree.
 
 | File | What it is |
 |---|---|
-| `effort_manifest_v3_proposed.json` | v2 plus the 15 Indic slots: 100 of 100 slots resolved, `manifest_sha256` `7eebc085…` (rebuilt 3 Dec after the TSAI review on #1290 to spread the Indic slots over languages; the first build was `b7c85f50…`). Every v2 slot is an equal object. |
+| `effort_manifest_v3_proposed.json` | v2 plus the 15 Indic slots: 100 of 100 slots resolved, `manifest_sha256` `e75f05fd…` (rebuilt 3 Dec after TSAI's reviews on #1290 and #1305; earlier builds `b7c85f50…`, `7eebc085…`). Every v2 slot is an equal object. |
 | `r1_benchmark.py` | The R1 interface: `ModelConfig`, `load_config`, `load_benchmark`, `benchmark_prompts`, `label_ceilings`, `plan`, `run`. Every plan and run takes a model config (context = sequence length) and refuses a backend that serves another context. |
 | `r1_config_dryrun2.json` | The default config: `dryrun2-1234`, context 2048 (its checkpoint manifest `block_size`). Replace with the production config TSAI sets on 5 Dec. |
 | `r1_report.py` | Per category x label readout of a run (correct, censored at cap, unsupported, median tokens, tok/s). |
 | `test_r1_benchmark.py`, `test_effort_suite_v3.py` | CPU tests, no model and no network. `test_r1_benchmark.py` takes the config as an input (`R1_CONFIG=FILE`). |
 
 - **Indic slots:** one item from each of 15 Team 10 templates with `eligibility: eval`, spread round-robin over every
-  language that has one (main file and `rl/indic/templates/drafts/*.yaml`): 7 Marathi, 5 Kannada, 2 Telugu, 1 Hindi.
-  Kannada, Telugu and Hindi hold only 8 eval templates between them, so Marathi fills the rest; Tamil joins on the next
-  rebuild once its drafts merge, and Bengali, Gujarati, Malayalam, Odia and Punjabi have no template yet. Never a
-  `train` template and never a prompt shown on a public review sheet (`rl/indic/review/*.md`). The slot holds the template
-  id, the item index, the template file's sha256 and the prompt's sha256. The accepted answers are re-derived at run
-  time from `rl/indic/generate.py` (seed `20261203`) and scored by `rl/indic/indic_verifier.py`; no answer is in the
-  manifest. Each slot pins its own template file and that file's sha256, so a changed template is refused. Draft files
-  carry their header as `provenance`; the two Telugu templates are AI-drafted (open-weight model, MIT licence, team
-  reviewed) and are labelled so in `licence`. The 15 task ids and prompt hashes are in
-  `training_exclusion`. The picked templates are `eval` because their Team 2 reader sign-off is still pending; an
-  `eval` template never enters training, so using it here keeps the firewall.
+  language that has a usable one (main file and `rl/indic/templates/drafts/*.yaml`). A draft template is usable only if
+  people wrote it (no file marked AI-drafted) and a Team 2 reader signed it (`team2_reviewer`), as TSAI asked on #1305
+  (3 Dec); a template its reader marked "fix" has no reviewer and is left out. Today: 10 Marathi, 4 Kannada (signed by
+  the Team 2 Kannada reader, #1306), 1 Hindi. The two Telugu templates in `te_templates_draft.yaml` are AI-drafted and stay out; the
+  three in `te_templates_v2_draft.yaml` (prompt wording by the Team 10 lead) wait for a Telugu reader's sign-off; Tamil (#1202) joins the same way. Never a `train` template. The slot
+  holds the template id, the item index, the template file's sha256, the prompt's sha256 and the reader's handle. The
+  accepted answers are re-derived at run time from `rl/indic/generate.py` (seed `20261203`) and scored by
+  `rl/indic/indic_verifier.py`; no answer is in the manifest. Each slot pins its own template file, so a changed
+  template is refused. The 15 task ids and prompt hashes are in `training_exclusion`.
 - **Editing a template file:** every Indic slot pins its template file's sha256. A PR that edits a pinned file
-  (`templates/indic_templates.yaml`, `templates/drafts/kn_templates_draft.yaml`, `templates/drafts/te_templates_draft.yaml`),
+  (`templates/indic_templates.yaml`, `templates/drafts/kn_templates_draft.yaml`),
   for example to set `eligibility: train` after a reader's OK, must rebuild the v3 manifest in the same PR, or the R1
   tests fail. Keep enough `eval` templates for 15 slots. A new draft file (Tamil, #1202) changes nothing until the next
   rebuild: the rebuild check reads only the files the manifest pins (`--indic-files`).
