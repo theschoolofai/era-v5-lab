@@ -549,3 +549,95 @@ def test_v31_and_v32_pins_match_repo_sha256sums_and_report_flag(tmp_path, toy_se
     rec["fingerprints"], rec["set_sha256"] = ver, run.PINNED_SETS[ver]
     md = rep.build_report([rec], {}, expect_sha=None)
     assert md.count(f"--fingerprint-version {ver}") == 2
+
+
+# --- coverage gate (TSAI ruling on TSAI-6, #1148, 3 Dec) ---------------------------------------------------------
+
+def go_gate(tmp_path, toy_set, rows, name="toyset"):
+    src = write_rows(tmp_path / f"{name}.jsonl", rows)
+    return run.run_set(name, [src], tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None,
+                       gate="coverage")
+
+
+def test_coverage_gate_threshold_is_fixed_and_not_an_option():
+    assert run.COVERAGE_GATE == 0.10 and run.GATES == ("min-hits", "coverage")
+    removed, below = run.gate_split({"a": {"max_coverage": 0.10, "benchmarks": ["b"], "n_items": 1},
+                                     "b": {"max_coverage": 0.0999, "benchmarks": ["b"], "n_items": 1},
+                                     "c": {"max_coverage": None, "benchmarks": ["b"], "n_items": 1},
+                                     "d": {"max_coverage": 0.01, "benchmarks": ["b"], "n_items": 1}}, {"d"})
+    assert removed == {"a", "c"} and [x["doc_id"] for x in below] == ["b"]  # None fails closed; canary never "below"
+
+
+def test_coverage_gate_removes_a_full_copy(tmp_path, toy_set):
+    rows = [(f"s/{i}", t) for i, t in enumerate(CLEAN)] + [("s/9", "Solve this. " + COPY + " Show work.")]
+    rec = go_gate(tmp_path, toy_set, rows)
+    assert rec["ok"] and rec["gate"] == "coverage" and rec["gate_threshold"] == 0.10
+    assert (rec["rows_flagged"], rec["rows_gate_flagged"], rec["rows_below_gate"], rec["rows_removed"]) == (1, 1, 0, 1)
+    assert rec["checks"]["clean_file_flags_only_below_gate"] and "clean_file_flags_0" not in rec["checks"]
+    assert rec["below_gate_file"]["rows"] == 0
+
+
+def test_coverage_gate_keeps_and_logs_a_low_coverage_document(tmp_path, toy_set, monkeypatch):
+    real = run.parse_check
+
+    def low(stdout, stderr):  # the toy item is short, so every real hit is high coverage: force one below the gate
+        c = real(stdout, stderr)
+        for v in c["flagged"].values():
+            v["max_coverage"] = 0.05
+        return c
+    monkeypatch.setattr(run, "parse_check", low)
+    rows = [("s/0", CLEAN[0]), ("s/9", "Solve this. " + COPY + " Show work.")]
+    rec = go_gate(tmp_path, toy_set, rows)
+    assert rec["ok"] and (rec["rows_flagged"], rec["rows_gate_flagged"], rec["rows_removed"]) == (1, 0, 0)
+    assert rec["rows_kept"] == 2 and rec["rows_below_gate"] == 1
+    below = [json.loads(x) for x in (tmp_path / "out" / "toyset.below_gate.jsonl").read_text().splitlines()]
+    assert below == [{"doc_id": "s/9", "max_coverage": 0.05, "benchmarks": ["toy"], "n_items": 1}]
+    assert COPY[:40] not in (tmp_path / "out" / "toyset.below_gate.jsonl").read_text()
+    assert rec["checks"]["clean_file_flags_only_below_gate"]
+
+
+def test_coverage_gate_still_removes_every_canary_hit(tmp_path, toy_set):
+    rec = go_gate(tmp_path, toy_set, [("s/0", CLEAN[0]), ("s/1", "notes " + CANARY + " end")])
+    assert rec["rows_canary"] == 1 and rec["rows_kept"] == 1 and rec["rows_below_gate"] == 0
+    assert not rec["ok"]  # a canary is a leak, as without the gate
+
+
+def test_cli_v32_needs_the_coverage_gate_and_refuses_reuse_with_it(tmp_path):
+    good = write_rows(tmp_path / "good.jsonl", [("g/0", CLEAN[0])])
+    base = ["--set", "g", "--input", str(good), "--out-dir", str(tmp_path / "out"), "--tools", str(TOOLS)]
+    with pytest.raises(SystemExit):
+        run.main([*base, "--fingerprint-version", "v32"])
+    with pytest.raises(SystemExit):
+        run.main([*base, "--gate", "coverage", "--reuse-clean"])
+
+
+def test_below_gate_sample_is_fixed_and_checks_the_files(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("bgs", Path(run.__file__).parent / "below_gate_sample.py")
+    bgs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bgs)
+    rec_dir = tmp_path / "recs"
+    rec_dir.mkdir()
+    for s in ("seta", "setb"):
+        rows = [{"doc_id": f"{s}/{i}", "max_coverage": 0.01, "benchmarks": ["toy"], "n_items": 1} for i in range(80)]
+        bf = rec_dir / f"{s}.below_gate.jsonl"
+        bf.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        rec = {"set": s, "gate": "coverage", "flagged": {r["doc_id"]: {"hits": [{"offset": 3}]} for r in rows},
+               "below_gate_file": {"name": bf.name, "sha256": hashlib.sha256(bf.read_bytes()).hexdigest()}}
+        (rec_dir / f"{s}.record.json").write_text(json.dumps(rec))
+    a = bgs.draw(bgs.below_gate_rows(rec_dir))
+    b = bgs.draw(bgs.below_gate_rows(rec_dir))
+    assert len(a) == 100 and a == b and {r["set"] for r in a} == {"seta", "setb"}
+    (rec_dir / "seta.below_gate.jsonl").write_text("changed\n")
+    with pytest.raises(SystemExit):
+        bgs.below_gate_rows(rec_dir)
+
+
+def test_report_accepts_coverage_gate_records_and_refuses_mixed_gates(tmp_path, toy_set):
+    go_gate(tmp_path, toy_set, [("a/0", CLEAN[0]), ("a/1", COPY)], "seta")
+    recs = rep.load_records(tmp_path / "out")
+    md = rep.build_report(recs, [], expect_sha=None)
+    assert "**Gate:** coverage" in md and "Removed by the gate:** 1" in md and "Below the gate" in md
+    go(tmp_path, toy_set, [("b/0", CLEAN[1])], "setb")
+    with pytest.raises(rep.ReportError, match="different gates"):
+        rep.build_report(rep.load_records(tmp_path / "out"), [], expect_sha=None)
