@@ -63,7 +63,7 @@ def test_rank_pin_and_cross_file_consistency():
 
 def test_intake_matches_merged_supply():
     supply = ROOT.parent / 'supply'
-    for snapshot, merged in [(intake.INVENTORY_FILE, 'new_sources_preliminary.csv'),
+    for snapshot, merged in [(intake.CURRENT_INVENTORY_FILE, 'new_sources_preliminary.csv'),
                              (intake.RANKING_FILE, 'b2_candidates.csv')]:
         assert snapshot.read_bytes().replace(b'\r\n', b'\n') == (supply / merged).read_bytes().replace(b'\r\n', b'\n')
 
@@ -120,3 +120,15 @@ def test_provider_card_placeholders_stay_out_of_measured_supply(tmp_path):
     assert all(r['accepted'] == 'False' and 'NVIDIA tokenizer' in r['token_count_basis'] for r in cards)
     card_keys = {intake.identity(r) for r in cards}
     assert all(r['b2_rank'] == 'after access' for r in ranks if intake.identity(r) in card_keys)
+
+
+def test_current_intake_preserves_historical_replay_and_checks_its_pin():
+    historical = {intake.identity(r): r for r in intake.inventory()}
+    current = {intake.identity(r): r for r in intake.current_rows()}
+    assert current.keys() == historical.keys()
+    key = next(k for k in current if k[0] == 'bigcode/the-stack-v2-dedup')
+    assert not historical[key]['revision']
+    assert current[key]['revision'].startswith('611ef38f')
+    with pytest.raises(ValueError, match='pinned'):
+        intake.pinned_rows(intake.CURRENT_INVENTORY_FILE.read_bytes().replace(b'611ef38f', b'00000000'),
+                           intake.CURRENT_INVENTORY_BLOB)
