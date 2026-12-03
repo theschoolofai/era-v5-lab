@@ -22,6 +22,8 @@ reports are collections; derived views are generated into ignored local `out/`.
 | PRD-3 item 3: per-pack rule transfers and the DA-C8-002 exception request (all PENDING) | [transfers](prd3-transfers-v1/rule_transfers.csv), [findings and command](prd3-transfers-v1/README.md), [DA-C8-002 exception](prd3-transfers-v1/da_c8_002_exception.md) |
 | PRD-3 item 3: phone and address probe of the B2 routes, and a proposed policy | [probe results](prd3-privacy-v1/probe_results.csv), [findings and policy](prd3-privacy-v1/README.md) |
 | PRD-3 item 3: OpenWebMath second-pass changes explained (DA-D3-005 order, DA-C3-005) | [diagnosis](prd3-owm-idempotence-v1/second_pass.json), [findings and commands](prd3-owm-idempotence-v1/README.md) |
+| PRD-3 item 4: gold plan, gold and harm workflow, and the B2 gold and harm tools (no gold yet) | [gold plan](prd3-gold-harm-v1/gold_plan.csv), [findings and decisions](prd3-gold-harm-v1/README.md), [workflow](prd3-gold-harm-v1/workflow.md) |
+| PRD-3: per-pack readiness and blockers in the six readiness gates (none ready) | [readiness](prd3-readiness-v1/pack_readiness.csv), [summary and command](prd3-readiness-v1/README.md) |
 
 The five pilot snapshots are `batch-43854e40`, `algebraicstack-901a9273`,
 `opc-078e4bc1`, `bigcode-authorized-9fc30b57` and `nemotron-math-397a2502`.
