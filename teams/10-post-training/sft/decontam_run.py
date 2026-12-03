@@ -193,6 +193,21 @@ def write_clean(path, out_path, id_field, drop):
     return kept
 
 
+def write_rows(paths, out_path, id_field, keep):
+    """Copy the JSONL rows whose id is in `keep` (bytes in, bytes out). Returns the number of rows written."""
+    n = 0
+    with open(out_path, "wb") as dst:
+        for path in paths:
+            if Path(path).suffix != ".jsonl":
+                raise RunError("--keep-below-gate-docs reads JSONL inputs only")
+            with open(path, "rb") as src:
+                for line in src:
+                    if line.strip() and str(json.loads(line)[id_field]) in keep:
+                        dst.write(line if line.endswith(b"\n") else line + b"\n")
+                        n += 1
+    return n
+
+
 def tool_info(tools):
     """sha256 of each Team 9 script that took part, and the git commit of the folder when it is a checkout."""
     info = {"files": {n: sha256_file(Path(tools) / n) for n in TOOL_FILES if (Path(tools) / n).is_file()}}
@@ -231,14 +246,18 @@ def pinned_folder(version, tools):
 
 
 def run_set(set_id, inputs, out_dir, tools=DEFAULT_TOOLS, id_field="id", text_field="text",
-            fingerprints=None, expect_sha=PINNED_SET_SHA256, recheck=True, drop_clean=False, gate="min-hits"):
+            fingerprints=None, expect_sha=PINNED_SET_SHA256, recheck=True, drop_clean=False, gate="min-hits", keep_below_docs=False):
     """Run, filter and reconcile one set. Returns the record (also written to <set>.record.json).
 
     gate "min-hits" removes every document the checker flags (its --min-hits 1); gate "coverage" removes those at
     max_coverage >= COVERAGE_GATE plus every canary hit, and writes the rest of the flagged ones to
-    <set>.below_gate.jsonl (TSAI's guard)."""
+    <set>.below_gate.jsonl (TSAI's guard). keep_below_docs (gate coverage only) also copies the full rows of the
+    below-gate documents to <set>.below_gate_docs.jsonl before the input can be deleted, so the guard reading can
+    show their text; that file holds document text and stays outside Git."""
     if gate not in GATES:
         raise RunError(f"unknown gate {gate!r}")
+    if keep_below_docs and gate != "coverage":
+        raise RunError("keep_below_docs needs the coverage gate")
     tools = Path(tools).resolve()
     out_dir = Path(out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -292,6 +311,10 @@ def run_set(set_id, inputs, out_dir, tools=DEFAULT_TOOLS, id_field="id", text_fi
         gate_ids, below = flagged_ids, []
     remove = gate_ids | canary_ids
     kept = sum(write_clean(p, c, id_field, remove) for p, c in zip(inputs, clean_files))
+    docs_file, docs_rows = None, 0
+    if keep_below_docs:
+        docs_file = out_dir / f"{set_id}.below_gate_docs.jsonl"
+        docs_rows = write_rows(inputs, docs_file, id_field, {b["doc_id"] for b in below})
 
     checks = {
         "ids_unique": not dup,
@@ -302,6 +325,8 @@ def run_set(set_id, inputs, out_dir, tools=DEFAULT_TOOLS, id_field="id", text_fi
         "rows_in_eq_kept_plus_removed": len(ids) == kept + len(remove & id_set),
         "canary_scan_complete": canary["files_skipped"] == 0 and canary["exit"] in (0, 1),
     }
+    if keep_below_docs:
+        checks["below_gate_docs_complete"] = docs_rows == len(below)
     recheck_res = None
     if recheck:
         rc2, out2, err2 = run_tool(tools, "decontam_check.py",
@@ -347,6 +372,8 @@ def run_set(set_id, inputs, out_dir, tools=DEFAULT_TOOLS, id_field="id", text_fi
         below_file = out_dir / f"{set_id}.below_gate.jsonl"
         below_file.write_text("".join(json.dumps(b, ensure_ascii=False) + "\n" for b in below), encoding="utf-8")
         record["below_gate_file"] = {"name": below_file.name, "rows": len(below), "sha256": sha256_file(below_file)}
+    if docs_file:
+        record["below_gate_docs_file"] = {"name": docs_file.name, "rows": docs_rows, "sha256": sha256_file(docs_file)}
     (out_dir / f"{set_id}.record.json").write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n",
                                                    encoding="utf-8")
     return record
@@ -606,6 +633,13 @@ def merge_records(set_id, shard_records, extra_checks=None, out_dir=None):
         "checks": checks,
     }
     merged["ok"] = all(checks.values()) and merged["rows_canary"] == 0 and all(r["ok"] for r in recs)
+    gates = {r.get("gate", "min-hits") for r in recs}
+    if len(gates) != 1:
+        raise RunError("the parts used different gates")
+    if gates == {"coverage"}:
+        merged.update({"gate": "coverage", "gate_threshold": rec["gate_threshold"],
+                       "rows_gate_flagged": sum(r["rows_gate_flagged"] for r in recs),
+                       "rows_below_gate": sum(r["rows_below_gate"] for r in recs)})
     if out_dir:
         Path(out_dir).mkdir(parents=True, exist_ok=True)
         (Path(out_dir) / f"{set_id}.record.json").write_text(
@@ -634,6 +668,9 @@ def main(argv=None):
                     help="finish a stopped run: take <set>.clean.jsonl from --out-dir, check the removed rows, and "
                          "check the clean file in parallel pieces (one .jsonl input)")
     ap.add_argument("--workers", type=int, default=8, help="parallel shards with --reuse-clean")
+    ap.add_argument("--keep-below-gate-docs", action="store_true",
+                    help="with --gate coverage: keep the full rows of the below-gate documents (<set>.below_gate_docs.jsonl, "
+                         "contains text, outside Git) for the guard reading")
     ap.add_argument("--gate", choices=GATES, default="min-hits",
                     help="coverage: remove at max_coverage >= 0.10 plus canary hits (TSAI on #1148; required for v32)")
     args = ap.parse_args(argv)
@@ -643,6 +680,8 @@ def main(argv=None):
         ap.error("--fingerprints is for tests only: do not give it with --fingerprint-version")
     if args.fingerprint_version == "v32" and args.gate != "coverage":
         ap.error("the v3.2 rerun uses --gate coverage (TSAI ruling on #1148, 3 Dec)")
+    if args.keep_below_gate_docs and args.gate != "coverage":
+        ap.error("--keep-below-gate-docs needs --gate coverage")
     if args.reuse_clean and args.gate == "coverage":
         ap.error("--reuse-clean assumes every removed row is a checker hit; run the coverage gate from the start")
     try:
@@ -658,7 +697,8 @@ def main(argv=None):
                                 args.text_field, fingerprints, expect_sha, args.workers)
         else:
             rec = run_set(args.set_id, args.input, args.out_dir, args.tools, args.id_field, args.text_field,
-                          fingerprints, expect_sha, not args.no_recheck, args.drop_clean, args.gate)
+                          fingerprints, expect_sha, not args.no_recheck, args.drop_clean, args.gate,
+                          args.keep_below_gate_docs)
     except (RunError, OSError, json.JSONDecodeError) as e:
         print(f"{args.set_id}: {e}", file=sys.stderr)
         return 2

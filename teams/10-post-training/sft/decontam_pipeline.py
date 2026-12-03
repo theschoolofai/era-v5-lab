@@ -225,6 +225,10 @@ class Pipeline:
                 stale.unlink(missing_ok=True)
         cmd = [sys.executable, str(HERE / "decontam_run.py"), "--set", t["id"], "--input", str(t["part"]),
                "--out-dir", str(out), "--drop-clean"]
+        if self.a.fingerprint_version:
+            cmd += ["--fingerprint-version", self.a.fingerprint_version]
+        if self.a.gate != "min-hits":
+            cmd += ["--gate", self.a.gate, "--keep-below-gate-docs"]  # the part's input is deleted: keep the below-gate rows
         logf = open(self.work / "logs" / f"{t['id']}.log", "w")
         t["proc"] = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT, env=dict(os.environ))
         t["status"], t["started"] = "running", time.time()
@@ -256,6 +260,21 @@ class Pipeline:
         return (all(u["status"] == "done" for u in us) and all(t["status"] == "done" for t in ts)
                 and sum(u["parts"] for u in us) == len(ts))
 
+    def merge_below_gate(self, s, ts, recs, rec):
+        """Join the parts' below-gate files into one per set (ids, coverage and benchmark names: committable) and their
+        document rows into <records>/<set>.below_gate_docs.jsonl (text: stays outside Git). Each part file is checked
+        against the sha256 in its own record first."""
+        for key, suffix in (("below_gate_file", "below_gate.jsonl"), ("below_gate_docs_file", "below_gate_docs.jsonl")):
+            out = self.records / f"{s}.{suffix}"
+            with open(out, "wb") as dst:
+                for t, r in sorted(zip(ts, recs), key=lambda x: x[0]["id"]):
+                    part = self.record_path(t).parent / r[key]["name"]
+                    data = part.read_bytes()
+                    if dr.hashlib.sha256(data).hexdigest() != r[key]["sha256"]:
+                        raise dr.RunError(f"{part.name} does not match its record's sha256")
+                    dst.write(data)
+            rec[key] = {"name": out.name, "rows": sum(r[key]["rows"] for r in recs), "sha256": dr.sha256_file(out)}
+
     def merge_set(self, s):
         us, ts = self.set_units(s), [t for t in self.tasks if t["set"] == s]
         recs = [json.loads(self.record_path(t).read_text(encoding="utf-8")) for t in ts]
@@ -277,6 +296,8 @@ class Pipeline:
                 man["effort"][k] = man["effort"].get(k, 0) + v
         (self.work / "manifests" / f"{s}.manifest.json").write_text(json.dumps(man, indent=1) + "\n", encoding="utf-8")
         rec = dr.merge_records(s, recs, extra)
+        if rec.get("gate") == "coverage":
+            self.merge_below_gate(s, ts, recs, rec)
         (self.records / f"{s}.record.json").write_text(json.dumps(rec, indent=1, ensure_ascii=False) + "\n",
                                                        encoding="utf-8")
         self.merged.add(s)
@@ -421,9 +442,14 @@ def main(argv=None):
     ap.add_argument("--resume", action="store_true",
                     help="continue a stopped run in the same --work folder: converted files and checked parts are not redone")
     ap.add_argument("--delete-source", action="store_true", help="delete a local source file once its converter has read all of it")
+    ap.add_argument("--fingerprint-version", choices=sorted(dr.PINNED_SETS), help="pinned fingerprint set (default: v2)")
+    ap.add_argument("--gate", choices=dr.GATES, default="min-hits",
+                    help="coverage: TSAI's gate (required for v32); keeps the below-gate rows before a part's input is deleted")
     ap.add_argument("--limit-units", type=int, help="TEST: only the first N files of each set")
     ap.add_argument("--limit-rows", type=int, help="TEST: only this many selected rows per file")
     a = ap.parse_args(argv)
+    if a.fingerprint_version == "v32" and a.gate != "coverage":
+        ap.error("the v3.2 rerun uses --gate coverage (TSAI ruling on #1148, 3 Dec)")
     return Pipeline(a).run()
 
 

@@ -641,3 +641,66 @@ def test_report_accepts_coverage_gate_records_and_refuses_mixed_gates(tmp_path, 
     go(tmp_path, toy_set, [("b/0", CLEAN[1])], "setb")
     with pytest.raises(rep.ReportError, match="different gates"):
         rep.build_report(rep.load_records(tmp_path / "out"), [], expect_sha=None)
+
+
+# --- below-gate documents kept for the guard reading (the pipeline deletes each part's input) --------------------
+
+def test_keep_below_docs_copies_the_rows_before_the_input_goes(tmp_path, toy_set, monkeypatch):
+    real = run.parse_check
+
+    def low(stdout, stderr):
+        c = real(stdout, stderr)
+        for v in c["flagged"].values():
+            v["max_coverage"] = 0.05
+        return c
+    monkeypatch.setattr(run, "parse_check", low)
+    rows = [("s/0", CLEAN[0]), ("s/9", "Solve this. " + COPY + " Show work.")]
+    src = write_rows(tmp_path / "toyset.jsonl", rows)
+    rec = run.run_set("toyset", [src], tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None,
+                      gate="coverage", keep_below_docs=True)
+    docs = tmp_path / "out" / "toyset.below_gate_docs.jsonl"
+    got = [json.loads(x) for x in docs.read_text().splitlines()]
+    assert [g["id"] for g in got] == ["s/9"] and COPY in got[0]["text"]
+    assert rec["checks"]["below_gate_docs_complete"] and rec["below_gate_docs_file"]["rows"] == 1
+    assert rec["below_gate_docs_file"]["sha256"] == run.sha256_file(docs)
+    assert COPY[:40] not in (tmp_path / "out" / "toyset.below_gate.jsonl").read_text()  # the committable file stays text-free
+
+
+def test_keep_below_docs_needs_the_coverage_gate(tmp_path, toy_set):
+    src = write_rows(tmp_path / "toyset.jsonl", [("s/0", CLEAN[0])])
+    with pytest.raises(run.RunError):
+        run.run_set("toyset", [src], tmp_path / "out", TOOLS, fingerprints=str(toy_set), expect_sha=None,
+                    keep_below_docs=True)
+
+
+def test_merged_coverage_parts_carry_the_gate_and_the_pipeline_joins_the_below_gate_files(tmp_path, toy_set, monkeypatch):
+    import decontam_pipeline as dp
+    real = run.parse_check
+
+    def low(stdout, stderr):
+        c = real(stdout, stderr)
+        for v in c["flagged"].values():
+            v["max_coverage"] = 0.05
+        return c
+    monkeypatch.setattr(run, "parse_check", low)
+    parts, tasks = [], []
+    for i in range(2):
+        src = write_rows(tmp_path / f"p{i}.jsonl", [(f"s/{i}0", CLEAN[0]), (f"s/{i}9", "Solve this. " + COPY + " Show work.")])
+        out = tmp_path / "shards"
+        out.mkdir(exist_ok=True)
+        parts.append(run.run_set(f"toy.p{i}", [src], out, TOOLS, fingerprints=str(toy_set), expect_sha=None,
+                                 gate="coverage", keep_below_docs=True, drop_clean=True))
+        tasks.append({"id": f"toy.p{i}"})
+    merged = run.merge_records("toy", parts)
+    assert merged["gate"] == "coverage" and merged["gate_threshold"] == 0.10 and merged["rows_below_gate"] == 2
+    pl = dp.Pipeline.__new__(dp.Pipeline)
+    pl.records = tmp_path / "records"
+    pl.records.mkdir()
+    pl.record_path = lambda t: tmp_path / "shards" / f"{t['id']}.record.json"
+    pl.merge_below_gate("toy", tasks, parts, merged)
+    ids = [json.loads(x)["doc_id"] for x in (pl.records / "toy.below_gate.jsonl").read_text().splitlines()]
+    docs = [json.loads(x)["id"] for x in (pl.records / "toy.below_gate_docs.jsonl").read_text().splitlines()]
+    assert ids == docs == ["s/09", "s/19"] and merged["below_gate_file"]["rows"] == merged["below_gate_docs_file"]["rows"] == 2
+    (tmp_path / "shards" / "toy.p0.below_gate_docs.jsonl").write_text("tampered\n")  # a part file that changed is refused
+    with pytest.raises(run.RunError):
+        pl.merge_below_gate("toy", tasks, parts, merged)
