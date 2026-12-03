@@ -80,6 +80,32 @@ Five formats (the script does not accept Q3_K_M or Q2_K). Accuracy in points for
 
 Mean gold bpb over the tasks: bf16 2.8054 | Q8_0 2.8053 | Q6_K 2.8056 | Q5_K_M 2.8040 | Q4_K_M 2.8094. The accuracies are at chance and equal across formats (the largest difference from bf16 is 5.3 points; the smallest standard error of any task is 5.8); `humaneval_gold` and `mbpp_gold` have no accuracy, only the gold-text bits per byte. This checkpoint (1,221 steps) is too early for the benchmark to separate formats. The files are Team 9's output with two changes, listed in `mini/redactions.json`: the CPU architecture in `hardware` is replaced by its type, and the internal-only HellaSwag results are left out (#909), as in Team 9's own committed files.
 
+### 3b. `minibench_v1` on Q3_K_M and Q2_K, and a cross-check (local CPU run, `mini_local/`)
+TSAI asked for the benchmark on every format. Team 9's `minibench_gguf.py` accepts five `--format` names; the label is only recorded in the output, and the runner does not use it otherwise. I ran Team 9's script **unchanged**, through a wrapper that widens the allowed labels to all seven (the wrapper replaces the `choices` of `--format` and calls `runpy.run_path` on the script; the script file is not edited), on the CPU of a laptop, with Team 9's datasets staged at their pinned revisions. The GGUFs are the folded bf16 file of the local run and the formats quantized from it with the same commands as the Kaggle run, so they are different files from the Kaggle ones (same sizes). bf16 and Q4_K_M were run again as a cross-check against the Kaggle files in `mini/`.
+
+Cross-check: the suite, item and held-out hashes are identical to the Kaggle run. Between the local and the Kaggle bf16 file the largest difference in gold-text bits per byte over the tasks is 0.0008, between the two Q4_K_M files 0.0038; 3 task results differ by one or two items (for example `arith_v1_mul2x1`, 35 against 40 points, one item of 20). That is what two slightly different GGUF files and another CPU give, and it is the size of difference to keep in mind when reading the table below next to the Kaggle one.
+
+Gold-text bits per byte and accuracy in points, bf16 / Q4_K_M / Q3_K_M / Q2_K (local run):
+
+| Task | gold bpb | accuracy (points) |
+|---|---|---|
+| arc_challenge_cloze | 1.972 / 1.972 / 1.975 / 1.965 | 12.5 / 12.5 / 15.6 / 18.8 |
+| arc_easy_cloze | 1.819 / 1.814 / 1.815 / 1.817 | 21.9 / 25.0 / 21.9 / 25.0 |
+| arith_v1_add2 | 3.109 / 3.125 / 3.064 / 3.414 | 10.0 / 10.0 / 15.0 / 10.0 |
+| arith_v1_add2_deva | 3.711 / 3.683 / 3.666 / 3.804 | 20.0 / 20.0 / 20.0 / 25.0 |
+| arith_v1_add3 | 3.672 / 3.703 / 3.626 / 3.819 | 15.0 / 15.0 / 10.0 / 15.0 |
+| arith_v1_mul2x1 | 3.383 / 3.410 / 3.380 / 3.602 | 35.0 / 35.0 / 35.0 / 30.0 |
+| arith_v1_sub2 | 2.804 / 2.838 / 2.747 / 3.001 | 35.0 / 35.0 / 35.0 / 35.0 |
+| humaneval_gold | 2.832 / 2.826 / 2.821 / 2.842 | gold text only |
+| mbpp_gold | 4.498 / 4.505 / 4.495 / 4.488 | gold text only |
+| milu_Bengali_cloze | 2.589 / 2.592 / 2.597 / 2.495 | 20.0 / 20.0 / 20.0 / 25.0 |
+| milu_Hindi_cloze | 2.069 / 2.063 / 2.058 / 2.053 | 30.0 / 30.0 / 30.0 / 30.0 |
+| milu_Tamil_cloze | 2.767 / 2.759 / 2.767 / 2.747 | 20.0 / 20.0 / 15.0 / 20.0 |
+| milu_Telugu_cloze | 2.189 / 2.189 / 2.188 / 2.162 | 15.0 / 15.0 / 15.0 / 15.0 |
+| mmlu_cloze | 1.862 / 1.859 / 1.858 / 1.866 | 24.6 / 21.1 / 24.6 / 24.6 |
+
+Q3_K_M is within 0.057 bits per byte of bf16 on every task (largest on `arith_v1_sub2`, -0.057) and below it on several. **Q2_K is clearly worse on the arithmetic tasks** (`arith_v1_add2` +0.305; the others of the five arithmetic tasks +0.09, +0.15, +0.22, +0.20) and flat or lower elsewhere (the largest drop is `milu_Bengali_cloze`, -0.094; on a weakly trained model a lower loss is more likely quantization noise than a better model). Accuracies stay at chance for every format, so the accuracy columns say nothing about the formats. The files are in `mini_local/` with the same two changes as `mini/` (CPU architecture replaced by its type, internal-only HellaSwag results left out), listed in `mini_local/redactions.json`.
+
 ## 4. Export checks (`run.log`, `export_report.json`, `a3.json`)
 - A1 as trained: FAIL (Granite cannot hold the router bias, max 0.331 at `blocks.7`; `--drop-router-bias`). A1 with the router bias zeroed: PASS (4096/4096 same top-1, 4.58e-05).
 - Head bias folded into `lm_head.weight` (`head_fold_v.safetensors`): `h . v` mean 0.99904, std 0.03096; on 53,566 held-out ids the extra cost against G5 with its bias is 0.00399 nats per token (bias dropped: 4.0728), top-1 0.9763 (dropped 0.0081). The fit ran on the CPU.
@@ -127,4 +153,4 @@ What this means for the runtimes: scoring through `llama-cpp-python` (as `measur
 - The Kaggle bf16 GGUF (`11f46281…`) is a different file from the one of the local CPU run (`7cea4b14…`); I did not investigate why, and the measured gaps agree (pooled bf16 gap -0.0002 here, -0.0002 locally).
 
 ## Files
-`chain_summary.md`, `runs.csv`, `scores.json`, `gap.json`, `manifest_2026-12-03.json` and `a3.json` are the files the Kaggle run wrote; `gap_softcap_local.json` is the local CPU run of section 5. `head_fold_v.json` is the fitted direction `v` of the fold (the export writes it as `head_fold_v.safetensors`, sha256 in the file; the repository guard does not take safetensors files); `check_gguf_logits.py --fold-v` reads either. `export_report.json` has the local input path replaced by `<inputs>`. `mini/` is described in section 3. `run.log` is selected console lines (machine line, local paths, install and progress output omitted). `pytest.log` is the CPU test output. `SHA256SUMS` lists the files (without itself).
+`chain_summary.md`, `runs.csv`, `scores.json`, `gap.json`, `manifest_2026-12-03.json` and `a3.json` are the files the Kaggle run wrote; `gap_softcap_local.json` is the local CPU run of section 5. `head_fold_v.json` is the fitted direction `v` of the fold (the export writes it as `head_fold_v.safetensors`, sha256 in the file; the repository guard does not take safetensors files); `check_gguf_logits.py --fold-v` reads either. `export_report.json` has the local input path replaced by `<inputs>`. `mini/` is described in section 3 and `mini_local/` in section 3b. `run.log` is selected console lines (machine line, local paths, install and progress output omitted). `pytest.log` is the CPU test output. `SHA256SUMS` lists the files (without itself).
