@@ -47,6 +47,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 HUB = "https://huggingface.co/api/datasets"
 DATA_EXT = (".parquet", ".jsonl", ".json", ".jsonl.gz", ".json.gz", ".txt", ".txt.gz", ".zst", ".arrow")
@@ -70,17 +71,32 @@ def get(url, tries=6):
             time.sleep(20 * (attempt + 1))
 
 
+def retry(fn, tries=6):
+    """fn(), tried again after 20, 40, 60 ... s on HTTP 429 and 5xx, like get()."""
+    for attempt in range(tries):
+        try:
+            return fn()
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or attempt == tries - 1:
+                raise
+            time.sleep(20 * (attempt + 1))
+
+
 def get_bytes(url):
     """The body of url (a small file: HPLT's map)."""
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=90) as r:
-        return r.read()
+    def once():
+        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=90) as r:
+            return r.read()
+    return retry(once)
 
 
 def head_size(url):
     """Content-Length of url from an HTTP HEAD request; nothing is downloaded."""
-    req = urllib.request.Request(url, headers=UA, method="HEAD")
-    with urllib.request.urlopen(req, timeout=90) as r:
-        return int(r.headers["Content-Length"])
+    def once():
+        req = urllib.request.Request(url, headers=UA, method="HEAD")
+        with urllib.request.urlopen(req, timeout=90) as r:
+            return int(r.headers["Content-Length"])
+    return retry(once)
 
 
 def is_data(path):
@@ -116,6 +132,14 @@ def file_list_sha256(files):
     files with the same bytes."""
     lines = "".join(f"{p} {n} {s}\n" for p, n, s in sorted(files))
     return hashlib.sha256(lines.encode("utf-8")).hexdigest()
+
+
+def card_licence(info):
+    """The licence on the dataset card: a string, or several joined by '; ' (the Hub gives a list for some)."""
+    lic = (info.get("cardData") or {}).get("license")
+    if isinstance(lic, list):
+        lic = "; ".join(str(x) for x in lic)
+    return lic or "none on the card"
 
 
 def gated_text(flag):
@@ -191,7 +215,7 @@ def build(sources, fetch_info=None, fetch_files=None, fetch_bytes=None, fetch_si
         r.update(files=len(files), bytes=total, size_gb=f"{total / 1e9:.3f}", gated=gated, worker=worker(gated, sp),
                  pin_is_main="yes" if i.get("sha") == s["revision"] else f"no (main is {str(i.get('sha'))[:8]})",
                  file_list_sha256=file_list_sha256(files) if files else "",
-                 card_licence=(i.get("cardData") or {}).get("license") or "none on the card", note=note)
+                 card_licence=card_licence(i), note=note)
         rows.append(r)
         file_rows += [dict(lane=s["lane"], pack_id=s["pack_id"], hub_id=s["hub_id"], revision=s["revision"], path=p,
                            bytes=n, sha256=h, url=hub_url(s["hub_id"], s["revision"], p)) for p, n, h in sorted(files)]
@@ -267,6 +291,10 @@ def main(argv=None, fetch_info=None, fetch_files=None, fetch_bytes=None, fetch_s
     rows, file_rows = build(sources, fetch_info, fetch_files, fetch_bytes, fetch_size)
     write_csv(f"{a.out_dir}/source_list_v1.csv", rows, FIELDS)
     outputs = file_outputs(file_rows)
+    for old in sorted(Path(a.out_dir).glob("source_list_v1_files_*.csv")):  # parts of an earlier run that this
+        if old.name not in outputs:                                        # run does not write again
+            old.unlink()
+            print(f"removed {old.name} (not written by this run)")
     for name, part in outputs.items():
         write_csv(f"{a.out_dir}/{name}", part, FILE_FIELDS)
     for lane in sorted({r["lane"] for r in rows}):

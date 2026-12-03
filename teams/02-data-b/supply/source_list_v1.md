@@ -111,7 +111,8 @@ checked against them. Nothing was downloaded to make this list.
 Licence: the string of Team 10's `licence_table.md` (Stage 0) for the corpus-v1 packs, and for the new sources the same
 dataset's string. The CSV also gives each dataset's card licence. The card has none for IndicCorpV2 (its README says
 CC-0; the table's CC-BY-4.0 is kept, see #1223), issues-kaggle-notebooks or starcoder2data-extras. For those, the
-licence comes from the table only.
+licence comes from the table only. For the code, English, math and science rows the card licence agrees with the
+table (`other` for starcoderdata, `cc-by-4.0` for DCLM, `odc-by` for the rest).
 
 ## Worker
 
@@ -163,7 +164,7 @@ python3 -I teams/02-data-b/supply/source_list_v1.py --sources teams/02-data-b/su
     --out-dir teams/02-data-b/supply
 ```
 
-Run on 3 Dec 2026 (follow-up): 171.5 s wall time (one request per second to the Hub API), 3.7 s CPU. Output:
+Run on 3 Dec 2026 (follow-up): 171.0 s wall time (one request per second to the Hub API), 3.7 s CPU. Output:
 
 ```
 code: 6 sources, 319 files, 116.0 GB, tsai-only 6
@@ -178,7 +179,7 @@ wrote source_list_v1.csv (65 rows) and source_list_v1_files.csv (1176 rows), sou
 The 54 rows of the first run (#1295) have the same values as before, and `source_list_v1_files.csv` has the same
 1,176 rows, with the new `url` column; only `ind-hi-hplt` changed (pin and files).
 
-`python3 test_source_list_v1.py`: 18 tests, with the Hub and HPLT replaced by stubs (no network). All pass.
+`python3 test_source_list_v1.py`: 21 tests, with the Hub and HPLT replaced by stubs (no network). All pass.
 
 ## Files
 
@@ -186,8 +187,8 @@ The 54 rows of the first run (#1295) have the same values as before, and `source
 |---|---|
 | `source_list_v1_sources.csv` | the input: one row per source with its pin, paths, licence and status |
 | `source_list_v1.py` | reads the Hub API and writes the two CSVs (standard library only) |
-| `test_source_list_v1.py` | 18 tests |
+| `test_source_list_v1.py` | 21 tests |
 | `source_list_v1.csv` | the table above, with bytes, card licence, `pin_is_main` and `file_list_sha256` |
 | `source_list_v1_files.csv` | one row per file of the indic and code-adjacent lanes on the Hub (the file R1's make-queue reads): lane, pack, dataset, revision, path, bytes, sha256, url |
-| `source_list_v1_files_<lane>.csv` | the same for code, math and science; English in five parts (`_1` to `_5`), each under 4.5 MB (pr-guard: 5 MB per file) |
+| `source_list_v1_files_<lane>.csv` | the same for code, math and science; English in five parts (`_1` to `_5`), each under 4.5 MB (pr-guard: 5 MB per file). `en-dclm`'s rows run across all five parts, so a queue for it reads all five. A rerun removes any part it does not write again |
 | `source_list_v1_files_not_hub.csv` | HPLT's 6 files, with their URLs |

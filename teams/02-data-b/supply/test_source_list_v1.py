@@ -136,6 +136,41 @@ class FileOutputs(unittest.TestCase):
         self.assertEqual(sl.lfs_sha256({}), "")
 
 
+class Reruns(unittest.TestCase):
+    def test_card_licence_list_is_joined(self):
+        self.assertEqual(sl.card_licence({"cardData": {"license": ["other"]}}), "other")
+        self.assertEqual(sl.card_licence({"cardData": {"license": ["mit", "apache-2.0"]}}), "mit; apache-2.0")
+        self.assertEqual(sl.card_licence({"cardData": {"license": "odc-by"}}), "odc-by")
+        self.assertEqual(sl.card_licence({}), "none on the card")
+
+    def test_stale_parts_are_removed(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "s.csv"
+            sl.write_csv(src, [SRC], list(SRC))
+            (Path(d) / "source_list_v1_files_english_5.csv").write_text("old")
+            sl.main(["--sources", str(src), "--out-dir", d], info, files)
+            self.assertFalse((Path(d) / "source_list_v1_files_english_5.csv").exists())
+            self.assertTrue((Path(d) / "source_list_v1_files.csv").exists())
+            self.assertTrue(src.exists())
+
+    def test_retry_on_503_then_success(self):
+        import io
+        import urllib.error
+        calls = []
+        def flaky():
+            calls.append(1)
+            if len(calls) == 1:
+                raise urllib.error.HTTPError("u", 503, "busy", {}, io.BytesIO(b""))
+            return 7
+        real = sl.time.sleep
+        sl.time.sleep = lambda s: None
+        try:
+            self.assertEqual(sl.retry(flaky), 7)
+        finally:
+            sl.time.sleep = real
+        self.assertEqual(len(calls), 2)
+
+
 class Pieces(unittest.TestCase):
     def test_file_list_sha256_depends_on_set_not_order(self):
         a = [("p1", 1, "x"), ("p2", 2, "y")]
