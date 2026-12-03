@@ -95,6 +95,12 @@ def spec_from_args(a):
         sys.exit(f"{Path(sys.argv[0]).name}: {e}")
 
 
+def spec_argv(spec):
+    """The command-line form of a ShardSpec (what add_spec_arguments reads): for a caller that starts the writer."""
+    return ["--vocab-size", str(spec.vocab_size), "--eos-id", str(spec.eos_id), "--tokenizer-sha256", spec.tokenizer_sha256,
+            *(["--special-start", str(spec.special_start)] if spec.special_start is not None else [])]
+
+
 def special_ids(tok, spec):
     """Every id that may not occur inside a document: the added tokens marked special, the EOS, and the block from
     spec.special_start to the end of the vocabulary (when there is one)."""

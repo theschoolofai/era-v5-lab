@@ -28,6 +28,12 @@ def sha(p):
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
+def baseline_spec_argv(tokenizer):
+    """The spec arguments (--vocab-size, --eos-id, --tokenizer-sha256, --special-start) for G6's baseline tokenizer: the tests' own
+    input, since the writer, run_shards.py and verify_shards.py hold no tokenizer value. 130822 is a reserved id of the baseline."""
+    return ["--vocab-size", "131072", "--eos-id", "130822", "--tokenizer-sha256", sha(tokenizer), "--special-start", "130725"]
+
+
 def raw_sha(split, part):
     """The made-up sha256 of the raw sample part a cleaned part came from."""
     return hashlib.sha256(f"raw {split}/{part}".encode()).hexdigest()
