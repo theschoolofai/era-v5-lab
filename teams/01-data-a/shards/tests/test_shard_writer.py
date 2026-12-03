@@ -1,13 +1,15 @@
 """Tests for shard_writer.py on made-up docs (English, Hindi, Malayalam, Tamil, code), put through a synthetic pipeline run
 (synthetic_run.py) so the writer reads what run_pipeline.py writes. They use the baseline BrahmicTokenizer-131K that G6 pins
-(fetched once by G6's tokenizer.py) with --any-tokenizer, since p1536's tokenizer.json is not in the repo; with p1536 the same
-checks run on the real file.
+(fetched once by G6's tokenizer.py), since p1536's tokenizer.json is not in the repo; with p1536 the same checks run on the real
+file. The vocabulary size, EOS id and sha256 the writer needs are the test's own input (spec_args), and a made-up tokenizer of 1000 ids
+proves that none of them is wired into the code.
 
   python -m pytest teams/01-data-a/shards/tests/test_shard_writer.py
 """
 import hashlib
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -21,11 +23,22 @@ spec = importlib.util.spec_from_file_location("shard_writer", HERE.parent / "sha
 sw = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sw)
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
+import verify_shards as vs  # noqa: E402
 from synthetic_run import CLEAN_SHA, make_run, raw_sha, sha  # noqa: E402
 from dataio.loader import open_shard  # noqa: E402  (shard_writer put G6's folder on sys.path)
 from dataio.tokenizer import BrahmicTokenizer  # noqa: E402
 
 BASE = BrahmicTokenizer().path  # the pinned baseline, downloaded and checked by G6's code on first use
+
+
+def spec_args(tokenizer, vocab_size, eos_id, special_start=None, sha256=None):
+    """The writer's four spec arguments for a tokenizer file. The values are the test's input, not the writer's."""
+    return ["--vocab-size", str(vocab_size), "--eos-id", str(eos_id), "--tokenizer-sha256", sha256 or sha(tokenizer),
+            *(["--special-start", str(special_start)] if special_start is not None else [])]
+
+
+BASE_SPEC = (131_072, 130_822, 130_725)  # G6's baseline: its vocabulary, a reserved id as EOS, G3's first reserved id
 MALAYALAM_OLD_CHILLU = "അവന്‍"  # n + virama + ZWJ: the old chillu spelling
 DOCS = [
     ("en1", "The water cycle moves water between the sea, the air and the land.\n", "en"),
@@ -47,23 +60,23 @@ def run_of(folder, monkeypatch, docs, pack="x-pack", removed_rows=(), f2_drop=()
     return make_run(folder, monkeypatch, {("train", part): rows_of(docs, pack)}, removed=removed, f2_drop=f2_drop), part
 
 
-def shards(run, part, out, *extra, tokenizer=BASE, split="train"):
-    """Every manifest the writer returns, in shard order (it rolls over at --tokens)."""
+def shards(run, part, out, *extra, tokenizer=BASE, split="train", spec=None):
+    """Every manifest the writer returns, in shard order (it rolls over at --tokens). spec: the spec arguments (default: the baseline's)."""
     return sw.main(["--input", str(run / "final" / split / part), "--manifest", str(run / "pipeline_manifest.json"),
-                    "--tokenizer", str(tokenizer), "--language", "mixed", "--script", "mixed", "--lane", "test",
-                    "--out", str(out), *extra])
+                    "--tokenizer", str(tokenizer), *(spec if spec is not None else spec_args(tokenizer, *BASE_SPEC)),
+                    "--language", "mixed", "--script", "mixed", "--lane", "test", "--out", str(out), *extra])
 
 
-def shard(run, part, out, *extra, tokenizer=BASE, split="train"):
+def shard(run, part, out, *extra, tokenizer=BASE, split="train", spec=None):
     """The manifest of a part that fits in one shard."""
-    (m,) = shards(run, part, out, *extra, tokenizer=tokenizer, split=split)
+    (m,) = shards(run, part, out, *extra, tokenizer=tokenizer, split=split, spec=spec)
     return m
 
 
-def write(tmp_path, monkeypatch, docs, *extra, tokenizer=BASE):
+def write(tmp_path, monkeypatch, docs, *extra, tokenizer=BASE, spec=None):
     run, part = run_of(tmp_path / "pipeline", monkeypatch, docs)
     out = tmp_path / "out"
-    m = shard(run, part, out, "--domain", "web", *extra, tokenizer=tokenizer)
+    m = shard(run, part, out, "--domain", "web", *extra, tokenizer=tokenizer, spec=spec)
     return m, out, json.loads(next(out.glob("*.quality_report.json")).read_text(encoding="utf-8"))
 
 
@@ -148,9 +161,9 @@ def test_the_round_trip_compares_with_the_normalized_text(tmp_path, monkeypatch)
     assert sw.Tokenizer.from_file(str(nfc)).decode(ids) == "café au lait\n"
 
 
-def test_any_tokenizer_but_c3_is_refused(tmp_path, monkeypatch):
-    with pytest.raises(SystemExit, match="not the frozen p1536"):
-        write(tmp_path, monkeypatch, DOCS, "--dataset-version", "sample")
+def test_a_tokenizer_other_than_the_sha256_given_is_refused(tmp_path, monkeypatch):
+    with pytest.raises(SystemExit, match="given with --tokenizer-sha256"):
+        write(tmp_path, monkeypatch, DOCS, "--dataset-version", "sample", spec=spec_args(BASE, *BASE_SPEC, sha256="0" * 64))
 
 
 def test_dataset_version_is_required_and_test_runs_stay_test(tmp_path, monkeypatch):
@@ -168,16 +181,107 @@ def test_dataset_version_is_required_and_test_runs_stay_test(tmp_path, monkeypat
 
 
 def test_the_dataset_version_given_is_the_manifests(tmp_path, monkeypatch):
-    """A real run (no --any-tokenizer) writes the release it is given. p1536's tokenizer.json is not in the repo, so the
-    tokenizer check alone is relaxed here: G6's baseline is loaded as --any-tokenizer would load it."""
-    real = sw.load_tokenizer
-    monkeypatch.setattr(sw, "load_tokenizer", lambda path, any_tokenizer: real(path, True))
+    """A real run (no --any-tokenizer) writes the release it is given. p1536's tokenizer.json is not in the repo, so G6's baseline
+    stands in: its own sha256 is given with --tokenizer-sha256, which is all a real run needs."""
     m, _, _ = write(tmp_path, monkeypatch, DOCS, "--dataset-version", "corpus-v1")
-    assert m["dataset_version"] == "corpus-v1"
+    assert m["dataset_version"] == "corpus-v1" and m["tokenizer_sha256"] == sha(BASE)
 
 
-def test_the_c3_pin_matches_g3s_release():
-    assert sw.TOKENIZER_SHA256.startswith("e6b93a93") and sw.EOS_ID == 130822 and sys.modules["dataio.loader"].HEADER_BYTES == 1024
+def test_g6s_header_is_1024_bytes():
+    assert sys.modules["dataio.loader"].HEADER_BYTES == 1024
+
+
+def test_no_tokenizer_value_is_wired_into_the_writer_or_the_checker():
+    """R1: the vocabulary size, the EOS id, the special block and the tokenizer's sha256 are arguments, so none of them (nor
+    a module constant for it) is in the code. Comments and docstrings are included in what is searched."""
+    for name in ("shard_writer.py", "verify_shards.py"):
+        text = (HERE.parent / name).read_text(encoding="utf-8")
+        assert not re.findall(r"131_?072|130_?822|130_?725|\b[0-9a-f]{64}\b|<\|endoftext\|>", text), name
+        assert not re.findall(r"^(VOCAB|EOS_ID|EOS|SPECIAL_BLOCK|TOKENIZER_SHA256)\b", text, re.M), name
+    assert not any(hasattr(sw, n) for n in ("VOCAB", "EOS_ID", "EOS", "SPECIAL_BLOCK", "TOKENIZER_SHA256"))
+    assert not any(hasattr(vs, n) for n in ("VOCAB", "EOS_ID", "EOS", "SPECIAL_BLOCK"))
+
+
+@pytest.mark.parametrize("drop", ["--vocab-size", "--eos-id", "--tokenizer-sha256"])
+def test_the_spec_arguments_are_required(tmp_path, monkeypatch, drop, capsys):
+    run, part = run_of(tmp_path / "pipeline", monkeypatch, DOCS)
+    args = spec_args(BASE, *BASE_SPEC)
+    k = args.index(drop)
+    del args[k:k + 2]
+    with pytest.raises(SystemExit) as e:
+        shards(run, part, tmp_path / "out", "--any-tokenizer", spec=args)
+    assert e.value.code == 2 and drop in capsys.readouterr().err
+
+
+def tiny_tokenizer(path, vocab=1000):
+    """A word-level tokenizer of `vocab` ids: w0..w{vocab-2}, then <eos> (a special token) as the last id. No relation to the
+    production tokenizer: a config the code has never seen."""
+    from tokenizers import AddedToken, Tokenizer, models, pre_tokenizers
+    words = {f"w{i}": i for i in range(vocab - 1)} | {"<eos>": vocab - 1}
+    tok = Tokenizer(models.WordLevel(words, unk_token="w0"))
+    tok.pre_tokenizer = pre_tokenizers.Whitespace()
+    tok.add_special_tokens([AddedToken("<eos>", special=True)])
+    tok.save(str(path))
+    return path
+
+
+TINY_DOCS = [("t1", "w1 w2 w3", "en"), ("t2", "w10 w20 w30 w40", "en"), ("t3", "w7", "en")]
+
+
+def tiny_table(path):
+    path.write_text(json.dumps({"packs": {"x-pack": {"language": "mixed", "script": "mixed", "domain": "web", "lane": "english"}}}), encoding="utf-8")
+    return path
+
+
+def tiny_shard(tmp_path, monkeypatch):
+    """(tokenizer, run folder, shard folder, manifest) of TINY_DOCS written with vocabulary 1000 and EOS 999 (a real run: no --any-tokenizer)."""
+    tok = tiny_tokenizer(tmp_path / "tiny.json")
+    run, part = run_of(tmp_path / "pipeline", monkeypatch, TINY_DOCS)
+    out = tmp_path / "out"
+    return tok, run, out, shard(run, part, out, "--domain", "web", "--lane", "english", "--dataset-version", "tiny", tokenizer=tok, spec=spec_args(tok, 1000, 999))
+
+
+def test_a_made_up_config_is_written_and_checked_with_the_given_values(tmp_path, monkeypatch):
+    """vocabulary 1000, EOS 999: the writer and verify_shards.verify() hold to the arguments, with no production value in sight."""
+    tok, run, out, m = tiny_shard(tmp_path, monkeypatch)
+    assert m["eos_token_id"] == 999 and m["tokenizer_sha256"] == sha(tok) and m["doc_count"] == 3 and m["dataset_version"] == "tiny"
+    tokens, idx = open_shard(out / m["payload_uri"]), np.load(out / m["index_uri"])
+    assert int(tokens.max()) == 999 and (tokens == 999).sum() == 3 and (tokens[idx[1:] - 1] == 999).all()
+    assert "EOS `<eos>` id 999" in (out / f"{m['shard_id']}.dump.md").read_text(encoding="utf-8")
+    spec = vs.make_spec(1000, 999, sha(tok))
+    problems, _ = vs.verify(out, run / "pipeline_manifest.json", tok, tiny_table(tmp_path / "table.json"), None, spec=spec)
+    assert problems == []
+
+
+@pytest.mark.parametrize("wrong, what", [(dict(vocab_size=1001), "vocabulary of 1000"), (dict(eos_id=998), "eos_token_id is 999"),
+                                         (dict(tokenizer_sha256="0" * 64), "sha256")])
+def test_the_checker_names_a_spec_the_shards_do_not_have(tmp_path, monkeypatch, wrong, what):
+    tok, run, out, _ = tiny_shard(tmp_path, monkeypatch)
+    spec = vs.make_spec(**{"vocab_size": 1000, "eos_id": 999, "tokenizer_sha256": sha(tok)} | wrong)
+    problems, _ = vs.verify(out, run / "pipeline_manifest.json", tok, tiny_table(tmp_path / "table.json"), None, spec=spec)
+    assert any(what in x for x in problems), problems
+
+
+def test_the_writer_refuses_a_tokenizer_that_is_not_the_one_given(tmp_path, monkeypatch):
+    tok = tiny_tokenizer(tmp_path / "tiny.json")
+    run, part = run_of(tmp_path / "pipeline", monkeypatch, TINY_DOCS)
+    with pytest.raises(SystemExit, match="given with --tokenizer-sha256"):
+        shards(run, part, tmp_path / "a", "--domain", "web", "--dataset-version", "tiny", tokenizer=tok, spec=spec_args(tok, 1000, 999, sha256="0" * 64))
+    with pytest.raises(SystemExit, match="given with --vocab-size"):
+        shards(run, part, tmp_path / "b", "--domain", "web", "--dataset-version", "tiny", tokenizer=tok, spec=spec_args(tok, 1001, 999))
+    with pytest.raises(SystemExit, match="EOS id 1000 is not an id below the vocab size 1000"):
+        shards(run, part, tmp_path / "c", "--domain", "web", "--dataset-version", "tiny", tokenizer=tok, spec=spec_args(tok, 1000, 1000))
+    shards(run, part, tmp_path / "d", "--domain", "web", "--any-tokenizer", tokenizer=tok, spec=spec_args(tok, 1000, 999, sha256="0" * 64))  # tests only: sha not held to
+
+
+def test_special_start_leaves_out_a_doc_with_an_id_in_the_reserved_block(tmp_path, monkeypatch):
+    """--special-start 990: ids 990..999 may not occur in a doc. Without it, w995 is an ordinary word."""
+    tok = tiny_tokenizer(tmp_path / "tiny.json")
+    docs = [("ok", "w1 w2", "en"), ("reserved", "w3 w995", "en"), ("literal", "w4 <eos> w5", "en")]
+    m, _, q = write(tmp_path, monkeypatch, docs, "--any-tokenizer", tokenizer=tok, spec=spec_args(tok, 1000, 999, special_start=990))
+    assert m["doc_count"] == 1 and q["left_out_docs"]["special"] == [{"doc_id": "reserved", "ids": [995]}, {"doc_id": "literal", "ids": [999]}]
+    m, _, q = write(tmp_path / "plain", monkeypatch, docs, "--any-tokenizer", tokenizer=tok, spec=spec_args(tok, 1000, 999))
+    assert m["doc_count"] == 2 and q["left_out_docs"]["special"] == [{"doc_id": "literal", "ids": [999]}]
 
 
 def test_the_manifest_records_the_pipeline_run(tmp_path, monkeypatch):
