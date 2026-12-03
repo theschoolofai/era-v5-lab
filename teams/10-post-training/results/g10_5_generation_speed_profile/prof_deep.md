@@ -36,15 +36,15 @@ no_cache: ten kernels with the most device time
 
 | kernel | calls/token | device ms/token |
 |---|---|---|
-| `volta_sgemm_128x64_tn` | 68.13 | 116.617 |
+| `<arch>_sgemm_128x64_tn` | 68.13 | 116.617 |
 | `void at::native::vectorized_elementwise_kernel<4, at::native::BinaryFunctor<float, float, ` | 17.0 | 5.233 |
 | `void at::native::(anonymous namespace)::CatArrayBatchedCopy_vectorized<at::native::(anonym` | 24.0 | 5.0 |
 | `void at::native::vectorized_elementwise_kernel<4, at::native::(anonymous namespace)::silu_` | 16.0 | 3.488 |
-| `volta_sgemm_64x64_nn` | 8.0 | 3.478 |
+| `<arch>_sgemm_64x64_nn` | 8.0 | 3.478 |
 | `void at::native::elementwise_kernel<128, 2, at::native::gpu_kernel_impl_nocast<at::native:` | 8.0 | 2.55 |
 | `void at::native::vectorized_elementwise_kernel<4, at::native::BUnaryFunctor<float, float, ` | 24.0 | 2.295 |
 | `Memcpy DtoD (Device -> Device)` | 21.0 | 2.282 |
-| `volta_sgemm_32x128_tn` | 24.0 | 1.862 |
+| `<arch>_sgemm_32x128_tn` | 24.0 | 1.862 |
 | `void (anonymous namespace)::softmax_warp_forward<float, float, float, 10, false, false>(fl` | 4.13 | 1.493 |
 
 no_cache: ten ops with the most host time
@@ -96,7 +96,7 @@ kv_cache: ten kernels with the most device time
 | `void at::native::elementwise_kernel<128, 2, at::native::gpu_kernel_impl_nocast<at::native:` | 51.0 | 0.463 |
 | `void at::native::(anonymous namespace)::EmbeddingBag_updateOutputKernel_sum_mean<float, lo` | 2.0 | 0.404 |
 | `std::enable_if<!(false), void>::type internal::gemvx::kernel<int, int, float, float, float` | 57.0 | 0.353 |
-| `volta_sgemm_128x32_nn` | 2.0 | 0.22 |
+| `<arch>_sgemm_128x32_nn` | 2.0 | 0.22 |
 | `void at::native::elementwise_kernel<128, 2, at::native::gpu_kernel_impl_nocast<at::native:` | 97.0 | 0.168 |
 | `void gemv2T_kernel_val<long, long, float, float, float, float, 128, 16, 2, 2, false, false` | 1.0 | 0.137 |
 | `void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::Tenso` | 37.0 | 0.117 |

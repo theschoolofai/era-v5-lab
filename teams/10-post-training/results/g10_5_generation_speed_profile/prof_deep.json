@@ -111,7 +111,7 @@
     ],
     "top_kernels_by_device": [
      {
-      "op": "volta_sgemm_128x64_tn",
+      "op": "<arch>_sgemm_128x64_tn",
       "calls_per_token": 68.13,
       "device_ms_per_token": 116.617,
       "host_ms_per_token": 0.0
@@ -135,7 +135,7 @@
       "host_ms_per_token": 0.0
      },
      {
-      "op": "volta_sgemm_64x64_nn",
+      "op": "<arch>_sgemm_64x64_nn",
       "calls_per_token": 8.0,
       "device_ms_per_token": 3.478,
       "host_ms_per_token": 0.0
@@ -159,7 +159,7 @@
       "host_ms_per_token": 0.0
      },
      {
-      "op": "volta_sgemm_32x128_tn",
+      "op": "<arch>_sgemm_32x128_tn",
       "calls_per_token": 24.0,
       "device_ms_per_token": 1.862,
       "host_ms_per_token": 0.0
@@ -375,7 +375,7 @@
       "host_ms_per_token": 0.0
      },
      {
-      "op": "volta_sgemm_128x32_nn",
+      "op": "<arch>_sgemm_128x32_nn",
       "calls_per_token": 2.0,
       "device_ms_per_token": 0.22,
       "host_ms_per_token": 0.0
