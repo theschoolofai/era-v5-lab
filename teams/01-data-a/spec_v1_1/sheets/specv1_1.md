@@ -60,7 +60,7 @@ Status: FINAL SUBMISSION for TSAI's Gate 2 decision (14 Nov 2026): spec v1 and s
 - **Scope holds:** on every pack, only the rules that cover it changed a gold doc.
 - **No gold set, so NOT TESTABLE:** cadj-notebooks, cadj-stackexchange, ind-ml-fw2, ind-or-fw2, ind-ta-fw2 and ind-ta-sangraha-s.
 
-**Speed (14 Nov).** `spec_v1/run_clean.py` timed the whole `clean()` built from this sheet, shared F1 included, on 500 docs a pack: Apple M4, one core, Python 3.12.10, the best of 3 runs, 0 errors. Spec v1 is as on TSAI main.
+**Speed (14 Nov).** `spec_v1/run_clean.py` timed the whole `clean()` built from this sheet, shared F1 included, on 500 docs a pack: ARM CPU, one core, Python 3.12.10, the best of 3 runs, 0 errors. Spec v1 is as on TSAI main.
 
 | pack | spec v1 → combined, docs/s |
 |---|---|
@@ -4532,7 +4532,7 @@ def medicine(doc):
 
    **Changed on 15 Nov, from HariniJasti's two follow-up suggestions on patilvijay23/era-v5-lab#41:**
    - **The code test is narrower again.** `return`, `function`, `def`, a bare `=` and a `//` inside a URL no longer mark a line as code. A line now counts as code if it has braces, a `;` at its end, `==`, `=>`, `->`, `::`, `()`, ` = `, `$this`, a tag, or a `// ` comment. On the 500 docs this splits 66 glued pairs in 29 docs, not 55 in 28, and loses none. The 11 it adds are `civilizationThe` and `influencesEgyptian` (one doc), `newCage`, and `pdfFile` and `pdfDownload` 4 times each (one doc of download links). The gold doc changed is the same one.
-   - **A cheaper quick check** (`A8F_QUICK`, `[a-z]{3}[A-Z][a-z]`) runs on the whole doc, then on each line before the code test. Output is identical on all 500 docs. The rule goes from 0.123 s to 0.085 s per 500 en-nemotroncc docs (4,079 to 5,911 docs/s; Apple M4, one core, best of 5).
+   - **A cheaper quick check** (`A8F_QUICK`, `[a-z]{3}[A-Z][a-z]`) runs on the whole doc, then on each line before the code test. Output is identical on all 500 docs. The rule goes from 0.123 s to 0.085 s per 500 en-nemotroncc docs (4,079 to 5,911 docs/s; ARM CPU, one core, best of 5).
    - The code test is written from HariniJasti's description of it; her own pattern wasn't posted.
 
 ```python

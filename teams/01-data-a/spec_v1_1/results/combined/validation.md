@@ -23,7 +23,7 @@
 - **Scope holds:** on every pack, only the rules that cover it changed a gold doc.
 - **No gold set, so NOT TESTABLE:** cadj-notebooks, cadj-stackexchange, ind-ml-fw2, ind-or-fw2, ind-ta-fw2 and ind-ta-sangraha-s.
 
-**Speed (14 Nov).** `spec_v1/run_clean.py` timed the whole `clean()` built from this sheet, shared F1 included, on 500 docs a pack: Apple M4, one core, Python 3.12.10, the best of 3 runs, 0 errors. Spec v1 is as on TSAI main.
+**Speed (14 Nov).** `spec_v1/run_clean.py` timed the whole `clean()` built from this sheet, shared F1 included, on 500 docs a pack: ARM CPU, one core, Python 3.12.10, the best of 3 runs, 0 errors. Spec v1 is as on TSAI main.
 
 | pack | spec v1 → combined, docs/s |
 |---|---|

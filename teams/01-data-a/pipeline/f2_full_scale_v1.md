@@ -15,7 +15,7 @@ Logs: [`jobs/logs/2026-11-28-b7-f2-rates-mac/`](../jobs/logs/2026-11-28-b7-f2-ra
 
 Input: all 86 parts of the 38 sample packs (tokenizer sample v0, raw parts: 1,444,766 documents, 6.0 GB of text,
 1,262,827,283 p1536 tokens). Machines:
-- **Mac:** Apple M6 (2 Super + 4 Performance + 6 Efficiency cores), 32 GB, macOS (spawn start method: each worker
+- **Mac:** ARM CPU (2 Super + 4 Performance + 6 Efficiency cores), 32 GB, macOS (spawn start method: each worker
   loads its own copy of the set).
 - **32-vCPU host:** the 19 Nov rehearsal's machine (Runpod, 32 vCPU, 251 GB RAM, Linux, fork;
   patilvijay23/era-v5-lab#62), on the cleaned and deduplicated parts.

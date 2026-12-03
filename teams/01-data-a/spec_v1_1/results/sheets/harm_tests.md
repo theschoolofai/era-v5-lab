@@ -152,7 +152,7 @@ TSAI made spec v1 and spec v1.1 one spec. `sheets/specv1_1.md` holds both, in ru
   - **Pass:** the 6 code packs, en-dclm, en-fineweb-edu, en-nemotroncc-synth and math-megamath.
   - **Fail:** en-nemotroncc 2/129, math-finemath 2/86, sci-finepdfs 5/202 and ind-te-sangraha-v 2/80, each only on its gold contradictions (and `DA-C7-005`'s one false positive on sci-finepdfs).
   - **Without the gold contradictions:** every pack passes (en-nemotroncc 0/127, finemath 0/84, sci-finepdfs 1/198, ind-te-sangraha-v 0/78).
-- **Speed, whole `clean()`** (Apple M4, one core, best of 3; spec v1 as on TSAI main): unchanged on code, English and Indic, except en-nemotroncc (714 → 556 docs/s). Math goes from 167 and 417 to 122 and 227 docs/s, and sci-finepdfs from 125 to 70 docs/s: the v1.1 rules' own time, after both speed passes below. 0 errors.
+- **Speed, whole `clean()`** (ARM CPU, one core, best of 3; spec v1 as on TSAI main): unchanged on code, English and Indic, except en-nemotroncc (714 → 556 docs/s). Math goes from 167 and 417 to 122 and 227 docs/s, and sci-finepdfs from 125 to 70 docs/s: the v1.1 rules' own time, after both speed passes below. 0 errors.
 
 ## Speed (TSAI rule of 14 Nov)
 
@@ -196,7 +196,7 @@ The "after" column is the run of `scripts/time_rules.py` quoted in the PR (14 No
 
 Two other ideas were measured and dropped, because they were slower: a whole-text pre-check for `DA-A8-001` (0.21 → 0.27 s) and one for `DA-A7-003` (0.34 → 0.48 s).
 
-**`DA-A8-004`, 15 Nov (HariniJasti's two suggestions on patilvijay23/era-v5-lab#41).** A quick check, `[a-z]{3}[A-Z][a-z]`, on the doc and then on each line, takes the rule from 0.123 s to **0.085 s** per 500 en-nemotroncc docs (4,079 → 5,908 docs/s; Apple M4, one core, best of 5), with identical output on all 500 docs. Her narrower code test, added with it, splits 66 glued pairs in 29 docs, not 55 in 28, and loses none. The harm tests of the 4 English packs are unchanged (only the code fingerprints in `<pack>_harm.json` are new), and so is the combined sheet's on en-nemotroncc (the same 2 gold contradictions).
+**`DA-A8-004`, 15 Nov (HariniJasti's two suggestions on patilvijay23/era-v5-lab#41).** A quick check, `[a-z]{3}[A-Z][a-z]`, on the doc and then on each line, takes the rule from 0.123 s to **0.085 s** per 500 en-nemotroncc docs (4,079 → 5,908 docs/s; ARM CPU, one core, best of 5), with identical output on all 500 docs. Her narrower code test, added with it, splits 66 glued pairs in 29 docs, not 55 in 28, and loses none. The harm tests of the 4 English packs are unchanged (only the code fingerprints in `<pack>_harm.json` are new), and so is the combined sheet's on en-nemotroncc (the same 2 gold contradictions).
 
 | pack (500 docs) | v1.1 rules in order (`time_rules.py`): after pass 1 → after pass 2 |
 |---|---|
