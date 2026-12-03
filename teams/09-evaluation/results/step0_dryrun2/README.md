@@ -145,6 +145,44 @@ Environment: macOS arm64, CPU, Python 3.14.5, torch 2.15.0, lm-eval 0.4.13 (the 
 | `heldout_v1_sources.jsonl` | `95585a25bdccb077130432d49b6427c5ff5f756d5b43b9c7033803326f65e0d6` |
 | training file (Rahul's synthetic file) | `f216bad100db485b8271fe69f72c30bc9d952072d89e6ec6b0ced9722ce3e6b0` |
 
+### Step-0 `model_hash` on two machines
+
+TSAI asked on #1249 for both step-0 hashes and the reason they differ. Both are Team 5's `model_hash`
+(`train_week2.py`) of a fresh seed-1234 build, made on the CPU before any step.
+
+| Build | Machine and CPU kernels | torch | Commit | `model_hash` |
+|---|---|---|---|---|
+| This rebuild (Raghav) | macOS arm64 | 2.15.0 | `85b4f529` | `25b401e0618c4b21e0aaac6939dcf4a9c5edae878a3b543ceb9febbac94a6b6a` |
+| Second reproducer (Rahul) | Windows x86, AVX2 | 2.14.1+cpu | `a685a439` and `85b4f529` | `9764d691ae7dc850ca56948c061973c1c55317fb2b99abd67de7217015941829` |
+| Same laptop, plain kernels | Windows x86, `ATEN_CPU_CAPABILITY=default` | 2.14.1+cpu | `85b4f529` | `2859a0de316ae4b7386b81e1ce8b0525fab76b2cb847f21b1e29e6fdf5069cc8` |
+
+**Why they differ: the CPU kernels.**
+
+- The commit is not the cause. On one laptop, `85b4f529` and `a685a439` give the same hash.
+- The torch version is not the cause. On the Mac, 2.14.1 and 2.15.0 write byte-identical weights (control above).
+- The CPU kernels are the cause. On one laptop, with the same commit, torch and seed, the plain kernels give
+  `2859a0de…` and the AVX2 kernels give `9764d691…`.
+- Only 4 of 483 tensors differ: `embedding.projection.weight`, `head.W_out`, `head.tok_c` and `head.tok_u`. That is
+  2.11% of the elements. The largest difference is 7.5e-08, where values reach 0.18. It is a last-bit float32
+  rounding. Every other tensor is bit-identical.
+- An arm64 Mac uses its own kernels, so it gets a third hash. This step is inferred from the x86 test. It was not
+  tested on a Mac.
+- This is also why the scores match. Rahul's CPU fp32 Tier A on his build equals the Tier A table above on every task.
+- The `.distcp` hash in the table above is from the Mac build. A build on another CPU type has other last bits, so
+  its file hash differs too.
+- Dry run 2 logged no step-0 `model_hash`, and the CPU type of its build is not recorded. So neither hash is "the"
+  dry run 2 hash. The link to the run is the bpb match (check 2).
+
+Script: [`step0_model_hash.py`](step0_model_hash.py). Log: [`logs/step0_model_hash.log`](logs/step0_model_hash.log).
+
+```bash
+# from a checkout of 85b4f529; set ATEN_CPU_CAPABILITY=default for the plain kernels
+python teams/09-evaluation/results/step0_dryrun2/step0_model_hash.py --repo . \
+  --manifest teams/05-architecture/results/dryrun2-1234/manifest.json --tokenizer $S/inputs/tokenizer_p1536.json \
+  --save $S/avx2.pt
+python teams/09-evaluation/results/step0_dryrun2/step0_model_hash.py --compare $S/avx2.pt $S/default.pt
+```
+
 ## Files
 
 - `tierA.json`, `tierB.json`: eval_mini_v1 records, model `lab:step0-rebuild`. Local checkpoint paths are replaced by
@@ -153,6 +191,8 @@ Environment: macOS arm64, CPU, Python 3.14.5, torch 2.15.0, lm-eval 0.4.13 (the 
 - `logs/`: scorer logs (progress bars removed; local paths replaced by `<work>` and `<checkpoint store>`, so the
   "wrote … sha256" lines give the hashes of the uncleaned files), the bpb comparison, the gate checker output, the
   controls and the second rebuild.
+- `step0_model_hash.py`, `logs/step0_model_hash.log`: the step-0 `model_hash` with two CPU kernel sets (section
+  Hashes).
 - The weights are not committed (1.46 GB `__0_0.distcp`); the hashes above identify them, and the command rebuilds them.
 
 ## Limits
