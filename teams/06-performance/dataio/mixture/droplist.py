@@ -4,15 +4,18 @@ tables at start-up, so the doc orders, supplies, shares, caps and batches are co
 Input: Team 1's `drop_list.csv` from `global_dedup.py` (#1298, teams/01-data-a/dedup/README_global_dedup.md), or
 the older `remove_list.csv` from `dedup.py`; both start with pack_id, split, part, row_in_part, doc_id. The other
 columns are ignored, except `reason` (H1 / H2 / licence), counted for the log. A row names a document by
-(pack_id, split, part, doc_id).
-`row_in_part` is not used: it counts rows of the cleaned part, before dedup and F2, while a shard's docs.parquet
-`input_row` counts rows of the final part, so the two do not match.
+(pack_id, split, part, doc_id). `row_in_part` does not locate the document: it counts rows of the cleaned part,
+while a shard's docs.parquet `input_row` counts rows of the final part (after F2), so the two differ. It only counts
+copies: the number of distinct row_in_part values of one (pack, split, part, doc_id) is how many copies the list
+removes (a repeated line counts once).
 
 Shards: each shard's `docs.parquet` (shard_format_v1.md; manifest `sample_metadata_uri`, else
 `<shard_id>.docs.parquet`) gives per document, in shard order, `doc_id` and `input_part` (`<split>/<part>`, the
-same split and part the remove list names). A row matches every document of its pack with that input_part and
-doc_id. doc_id is the sha256 of the text, so two matches are two identical texts in one part: both are dropped
-and counted as `ambiguous`.
+same split and part the remove list names). Team 1's doc_id is sha256(original text)[:16]
+(dedup_design_v1.md), so documents of one part with one doc_id are copies of one text: when a part holds d copies
+and the list names r of them, the first min(r, d) in shard order are dropped and the rest are kept (`copies_kept`;
+which copies go does not change the text read). r > d leaves r - d rows `unmatched`. The one case this gets wrong is
+two different texts with the same 64-bit id in one part (a hash collision).
 
 Rows that cannot be in this run are counted, not matched: a pack with no shard in the run (`not_in_shards`; one
 list covers every pack) or another split than the run's (`other_split`; pipeline split `train` is shard split
@@ -42,10 +45,11 @@ PIPELINE_SPLIT = {"train": "train", "validation": "heldout"}   # shard split -> 
 
 
 def read_drop_list(path: Path) -> tuple:
-    """({pack_id: {split: {part: {doc_id}}}}, {"name", "sha256", "rows", "rows_by_reason"}) from a drop_list.csv
-    (global_dedup.py, #1298) or a remove_list.csv (dedup.py), UTF-8 as Team 1 writes it. `rows` and rows_by_reason
-    (the `reason` column: H1 exact, H2 near, licence; None without the column) count every line of the whole list,
-    a repeated line too; the per-pack counts in the report are of distinct documents."""
+    """({pack_id: {split: {part: {doc_id: copies}}}}, {"name", "sha256", "rows", "rows_by_reason"}) from a
+    drop_list.csv (global_dedup.py, #1298) or a remove_list.csv (dedup.py), UTF-8 as Team 1 writes it. copies is
+    the number of distinct row_in_part values listed for that document (each line once, without the column). `rows`
+    and rows_by_reason (the `reason` column: H1 exact, H2 near, licence; None without the column) count every line
+    of the whole list, a repeated line too."""
     path = Path(path)
     out: dict = {}
     rows, reasons = 0, Counter()
@@ -54,16 +58,20 @@ def read_drop_list(path: Path) -> tuple:
         missing = [c for c in NEED if c not in (reader.fieldnames or [])]
         if missing:
             raise ValueError(f"{path}: drop list needs columns {list(NEED)}; missing {missing}")
-        has_reason = "reason" in reader.fieldnames
+        has_reason, has_row = "reason" in reader.fieldnames, "row_in_part" in reader.fieldnames
         for i, r in enumerate(reader, start=2):
             vals = [str(r[c] or "").strip() for c in NEED]
             if not all(vals):
                 raise ValueError(f"{path} line {i}: empty {[c for c, v in zip(NEED, vals) if not v]}")
             pack, split, part, doc_id = vals
-            out.setdefault(pack, {}).setdefault(split, {}).setdefault(part, set()).add(doc_id)
+            row = str(r["row_in_part"] or "").strip() if has_row else ""
+            out.setdefault(pack, {}).setdefault(split, {}).setdefault(part, {}).setdefault(doc_id, set()).add(
+                row or f"line {i}")
             rows += 1
             if has_reason:
                 reasons[str(r["reason"] or "").strip() or "none"] += 1
+    out = {pk: {sp: {pt: {d: len(r) for d, r in ids.items()} for pt, ids in parts.items()}
+                for sp, parts in by_split.items()} for pk, by_split in out.items()}
     return out, {"name": path.name, "sha256": _sha256_file(path), "rows": rows,
                  "rows_by_reason": dict(sorted(reasons.items())) if has_reason else None}
 
@@ -110,29 +118,37 @@ def _docs_meta(shard):
 
 
 def _keep_mask(table: DocTable, wanted: dict) -> tuple:
-    """(keep mask over the table's docs, rows matched). wanted: {input_part: {doc_id}}. Vectorised per shard: one
-    lookup set per part (a part can span shards, so a row's match is accumulated over them)."""
+    """(keep mask over the table's docs, rows matched, copies kept). wanted: {input_part: {doc_id: copies listed}}.
+    The candidates are found per shard in pyarrow (one lookup set per part); then, per (part, doc_id), the first
+    min(listed, present) documents in table order are dropped. A part can span shards, so this is decided after all
+    of the pack's shards are read."""
     import pyarrow as pa
     import pyarrow.compute as pc
 
-    ids = {part: pa.array(sorted(s), type=pa.string()) for part, s in wanted.items()}
-    hit = {part: np.zeros(len(a), dtype=bool) for part, a in ids.items()}
-    keep = np.ones(table.docs, dtype=bool)
+    ids = {part: pa.array(sorted(d), type=pa.string()) for part, d in wanted.items()}
+    found = []                                        # (index in the table, part, doc_id) of every candidate
     at = 0
     for s in table.shards:
         doc_ids, parts = _docs_meta(s)
         for part in pc.unique(parts).to_pylist():
             if part not in ids:
                 continue
-            in_part = pc.equal(parts, part)
-            drop = pc.and_(in_part, pc.is_in(doc_ids, value_set=ids[part]))
-            keep[at:at + s.doc_count] &= ~drop.to_numpy(zero_copy_only=False)
-            here = pc.filter(doc_ids, in_part)
-            hit[part] |= pc.is_in(ids[part], value_set=here).to_numpy(zero_copy_only=False)
+            hit = pc.and_(pc.equal(parts, part), pc.is_in(doc_ids, value_set=ids[part]))
+            ix = np.flatnonzero(hit.to_numpy(zero_copy_only=False))
+            if len(ix):
+                found += zip((at + ix).tolist(), [part] * len(ix), pc.take(doc_ids, pa.array(ix)).to_pylist())
         at += s.doc_count
     if at != table.docs:
         raise ValueError(f"pack {table.pack_id}: shards hold {at} docs, its doc table {table.docs}")
-    return keep, int(sum(h.sum() for h in hit.values()))
+    keep = np.ones(table.docs, dtype=bool)
+    dropped, kept = Counter(), 0
+    for i, part, doc_id in sorted(found):
+        if dropped[part, doc_id] < wanted[part][doc_id]:
+            keep[i] = False
+            dropped[part, doc_id] += 1
+        else:
+            kept += 1                                 # a copy of a listed text beyond the copies the list removes
+    return keep, sum(dropped.values()), kept
 
 
 def _kept_table(t: DocTable, keep: np.ndarray, cache: Path | None) -> tuple:
@@ -166,7 +182,7 @@ def apply_drop_list(tables: dict, cfg, base, cache: Path | None = None, resolve=
     """(tables without the listed docs, sha256 of the packs' keep masks for the fingerprint or None when nothing is
     dropped, report for the log header, notes).
 
-    cfg: {"file": path, "unmatched": "error" | "warn"}. With an index cache, each pack's kept-doc mask is saved once
+    cfg: {"file": path, "unmatched": "error" | "warn"}. With an index cache, each pack's keep mask is saved once
     (keyed by the doc table, its docs.parquet files and the pack's rows), so later starts and the other ranks of a
     node skip the parquet."""
     if not isinstance(cfg, dict) or "file" not in cfg or set(cfg) - DROP_KEYS:
@@ -180,35 +196,37 @@ def apply_drop_list(tables: dict, cfg, base, cache: Path | None = None, resolve=
     out, per_pack, fingerprint = dict(tables), {}, []
     unmatched, not_in_shards, other_split = {}, 0, 0
     for pack, by_split in sorted(rows.items()):
-        n_rows = sum(len(ids) for parts in by_split.values() for ids in parts.values())
+        n_rows = sum(sum(ids.values()) for parts in by_split.values() for ids in parts.values())
         if pack not in tables:
             not_in_shards += n_rows
             continue
         t = tables[pack]
         split = PIPELINE_SPLIT.get(t.shards[0].split, t.shards[0].split)
         parts = by_split.get(split, {})
-        other_split += n_rows - sum(len(ids) for ids in parts.values())
+        other_split += n_rows - sum(sum(ids.values()) for ids in parts.values())
         if not parts:
             continue
         wanted = {f"{split}/{part}": ids for part, ids in parts.items()}
-        n_want = sum(len(ids) for ids in wanted.values())
-        rows_sha = hashlib.sha256(json.dumps(sorted((k, sorted(v)) for k, v in wanted.items())).encode()).hexdigest()
+        n_want = sum(sum(ids.values()) for ids in wanted.values())
+        rows_sha = hashlib.sha256(json.dumps(sorted((k, sorted(v.items())) for k, v in wanted.items())).encode()
+                                  ).hexdigest()
         files = None
         if cache is not None:
             key = cache_key("drop", t.key, [_meta_key(s) for s in t.shards], rows_sha)
-            files = {n: Path(cache) / "drops" / f"{pack}-{key}.{n}.npy" for n in ("keep", "matched")}
+            files = {n: Path(cache) / "drops" / f"{pack}-{key}.{n}.npy" for n in ("keep", "counts")}
 
         def ok(a, n=t.docs, n_want=n_want):
-            return (a["keep"].dtype == np.bool_ and a["keep"].shape == (n,) and a["matched"].dtype == np.int64
-                    and a["matched"].shape == (1,) and 0 <= int(a["matched"][0]) <= n_want)
+            return (a["keep"].dtype == np.bool_ and a["keep"].shape == (n,) and a["counts"].dtype == np.int64
+                    and a["counts"].shape == (2,) and 0 <= int(a["counts"][0]) <= n_want
+                    and int(a["counts"][0]) == n - int(a["keep"].sum()) and int(a["counts"][1]) >= 0)
 
         arrays = load_cached(files, ok) if files else None
         if arrays is None:
-            keep, matched = _keep_mask(t, wanted)
-            arrays = {"keep": keep, "matched": np.array([matched], dtype=np.int64)}
+            keep, matched, copies_kept = _keep_mask(t, wanted)
+            arrays = {"keep": keep, "counts": np.array([matched, copies_kept], dtype=np.int64)}
             if files:
                 arrays = mapped(files, arrays)
-        keep, matched = np.asarray(arrays["keep"]), int(arrays["matched"][0])
+        keep, matched, copies_kept = np.asarray(arrays["keep"]), int(arrays["counts"][0]), int(arrays["counts"][1])
         dropped = int(t.docs - keep.sum())
         if dropped == t.docs:
             raise ValueError(f"drop list {info['name']} removes every document of pack {pack}")
@@ -218,7 +236,7 @@ def apply_drop_list(tables: dict, cfg, base, cache: Path | None = None, resolve=
             out[pack], kept_sha = _kept_table(t, keep, cache)
             fingerprint.append((pack, kept_sha))
         per_pack[pack] = {"rows": n_want, "docs_dropped": dropped, "tokens_dropped": int(t.tokens - out[pack].tokens),
-                          "ambiguous": dropped - matched, "unmatched": n_want - matched}
+                          "copies_kept": copies_kept, "unmatched": n_want - matched}
 
     total_unmatched = sum(unmatched.values())
     if total_unmatched and unmatched_rule == "error":
@@ -227,10 +245,12 @@ def apply_drop_list(tables: dict, cfg, base, cache: Path | None = None, resolve=
     report = {**info, "unmatched_rule": unmatched_rule, "packs": per_pack,
               "docs_dropped": sum(v["docs_dropped"] for v in per_pack.values()),
               "tokens_dropped": sum(v["tokens_dropped"] for v in per_pack.values()),
+              "copies_kept": sum(v["copies_kept"] for v in per_pack.values()),
               "unmatched": total_unmatched, "not_in_shards": not_in_shards, "other_split": other_split}
     notes = [f"drop list {info['name']}: {report['docs_dropped']} docs ({report['tokens_dropped']} tokens) dropped "
              f"from {sum(1 for v in per_pack.values() if v['docs_dropped'])} pack(s); {not_in_shards} row(s) for "
-             f"packs not in this run, {other_split} for another split; {total_unmatched} unmatched"
+             f"packs not in this run, {other_split} for another split; {total_unmatched} unmatched; "
+             f"{report['copies_kept']} kept copies of listed texts"
              + (f"; list rows by reason {info['rows_by_reason']}" if info["rows_by_reason"] else "")]
     if total_unmatched:
         notes.append(f"drop list {info['name']}: unmatched rows per pack {unmatched} (unmatched: warn)")

@@ -52,13 +52,14 @@ def add_docs_parquet(c: Corpus, sha_in_manifest=True, skip=()):
 
 
 def write_list(path, rows):
-    """A remove_list.csv: rows of (pack_id, input_part, doc_id); row_in_part is a placeholder (not used)."""
+    """A remove_list.csv: rows of (pack_id, input_part, doc_id[, row_in_part]). row_in_part only counts copies of
+    one document (distinct values); 999 when not given."""
     with path.open("w", newline="") as f:
         w = csv.writer(f)
         w.writerow(FIELDS)
-        for pack, input_part, doc_id in rows:
+        for pack, input_part, doc_id, *row in rows:
             split, part = input_part.split("/", 1)
-            w.writerow([pack, split, part, 999, doc_id])
+            w.writerow([pack, split, part, row[0] if row else 999, doc_id])
     return path
 
 
@@ -392,22 +393,59 @@ def test_unmatched_rows_error_or_warn(toy, tmp_path):
     assert any("unmatched rows per pack" in note for note in L.notes)
 
 
-def test_identical_texts_in_one_part_are_both_dropped(tmp_path):
-    """doc_id is the sha256 of the text: a row matching two docs of one part drops both, counted as ambiguous."""
+def _same_text(c, shard_id, docs, part=None):
+    """Give docs (indexes in the shard) of a shard's docs.parquet one doc_id, as copies of one text have (Team 1's
+    doc_id is sha256 of the original text), and optionally another input_part; manifest sha256 updated."""
+    p = c.root / f"{shard_id}.docs.parquet"
+    t = pq.read_table(p).to_pydict()
+    for i in docs:
+        t["doc_id"][i] = "copy-of-one-text"
+        if part:
+            t["input_part"][i] = part
+    pq.write_table(pa.table(t), p)
+    man = c.root / f"{shard_id}.json"
+    m = json.loads(man.read_text())
+    m["sample_metadata_sha256"] = hashlib.sha256(p.read_bytes()).hexdigest()
+    man.write_text(json.dumps(m))
+    return t["input_part"][docs[0]]
+
+
+@pytest.mark.parametrize("listed, dropped, kept, unmatched", [(1, [3], 2, 0), (2, [3, 4], 1, 0), (3, [3, 4, 5], 0, 0),
+                                                              (4, [3, 4, 5], 0, 1)])
+def test_copies_of_one_text_drop_as_many_as_listed(tmp_path, listed, dropped, kept, unmatched):
+    """A part holds 3 copies of one text (docs 3, 4, 5: one doc_id). The list names `listed` of them (distinct
+    row_in_part): the first min(listed, 3) in shard order are dropped, the rest kept, extra rows unmatched. The H1
+    case: dedup keeps one copy and lists the others, and the kept copy must stay."""
     c = Corpus(tmp_path / "c")
     add_docs_parquet(c)
-    man = c.root / "code-py-train-000000.docs.parquet"
-    t = pq.read_table(man).to_pydict()
-    t["doc_id"][4] = t["doc_id"][3]                       # two docs share an id (as two identical texts would)
-    pq.write_table(pa.table(t), man)
-    m = json.loads((c.root / "code-py-train-000000.json").read_text())
-    m["sample_metadata_sha256"] = hashlib.sha256(man.read_bytes()).hexdigest()
-    (c.root / "code-py-train-000000.json").write_text(json.dumps(m))
-    path = write_list(tmp_path / "rl.csv", [("code-py", t["input_part"][3], t["doc_id"][3])])
-    L = ml.MixtureLoader(cfg_with(c, path))
+    part = _same_text(c, "code-py-train-000000", [3, 4, 5])
+    path = write_list(tmp_path / "rl.csv", [("code-py", part, "copy-of-one-text", r) for r in range(listed)])
+    cfg = cfg_with(c, path)
+    cfg["drop_list"]["unmatched"] = "warn"
+    base, L = ml.MixtureLoader(c.config()), ml.MixtureLoader(cfg)
+    gone = set(base.tables["code-py"].start.tolist()) - set(L.tables["code-py"].start.tolist())
+    assert sorted(gone) == [int(base.tables["code-py"].start[i]) for i in dropped]
     rep = L.header()["drop_list"]["packs"]["code-py"]
-    assert rep == {"rows": 1, "docs_dropped": 2, "tokens_dropped": len(c.docs["code-py"][3]) + len(c.docs["code-py"][4]),
-                   "ambiguous": 1, "unmatched": 0}
+    assert rep == {"rows": listed, "docs_dropped": len(dropped), "copies_kept": kept, "unmatched": unmatched,
+                   "tokens_dropped": sum(len(c.docs["code-py"][i]) for i in dropped)}
+
+
+def test_copies_across_shards_and_repeated_lines(tmp_path):
+    """One part spanning two shards with a copy in each (the last doc of shard 0, the first of shard 1): one listed
+    row drops the copy in shard 0 and keeps the other. A line repeated with the same row_in_part counts once."""
+    c = Corpus(tmp_path / "c")
+    add_docs_parquet(c)
+    part = _same_text(c, "en-web-train-000000", [39])
+    _same_text(c, "en-web-train-000001", [0], part=part)
+    path = write_list(tmp_path / "rl.csv", [("en-web", part, "copy-of-one-text", 7)] * 2)
+    base, L = ml.MixtureLoader(c.config()), ml.MixtureLoader(cfg_with(c, path))
+    t0, t1 = base.tables["en-web"], L.tables["en-web"]
+    assert t1.docs == t0.docs - 1
+    gone = {(int(s), int(x)) for s, x in zip(t0.shard, t0.start)} - {(int(s), int(x)) for s, x in zip(t1.shard, t1.start)}
+    assert gone == {(0, int(t0.start[39]))}
+    rep = L.header()["drop_list"]
+    assert rep["rows"] == 2 and rep["packs"]["en-web"] == {"rows": 1, "docs_dropped": 1, "copies_kept": 1,
+                                                           "unmatched": 0, "tokens_dropped": len(c.docs["en-web"][39])}
 
 
 def test_refusals(toy, tmp_path):

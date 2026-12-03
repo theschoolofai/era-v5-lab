@@ -259,10 +259,18 @@ drop_list:
   unmatched: error                                   # error (default) | warn
 ```
 
+First real run (TSAI): `unmatched: warn`, since some rows of the real list will match no shard document; the count
+is in the log header (`unmatched`, per pack) and in a start-up note. Production shards ship `docs.parquet`.
+
 - **Match.** A row names a document by (pack_id, split, part, doc_id). Each shard's `docs.parquet` (manifest
   `sample_metadata_uri`, sha256 checked against `sample_metadata_sha256`) gives `doc_id` and `input_part`
-  (`<split>/<part>`) per document, in shard order. `row_in_part` is not used: it counts rows of the cleaned part
-  before dedup and F2, and a shard's `input_row` counts rows of the final part, so they differ.
+  (`<split>/<part>`) per document, in shard order. `row_in_part` does not locate the document (it counts rows of
+  the cleaned part, a shard's `input_row` rows of the final part, after F2); it only counts copies.
+- **Copies.** Team 1's doc_id is sha256(original text)[:16], so documents of one part with one doc_id are copies of
+  one text. When a part holds d copies and the list names r of them (r distinct `row_in_part` values), the first
+  min(r, d) in shard order are dropped and the rest kept (`copies_kept`): the text read is the same whichever
+  copies go, and the copy the dedup kept stays. r > d leaves r - d rows `unmatched`. Only a 64-bit doc_id
+  collision between two different texts of one part would drop the wrong text.
 - **Effect.** Matched documents are removed from the pack's doc table at start-up, before shares, doc orders and
   caps are computed: they are never read, and supply, passes and caps count only what is kept. The sha256 of each
   pack's keep mask goes into `config_sha256` (`drop_list_sha256`; no code hash in it), so a resume that would keep
@@ -270,11 +278,11 @@ drop_list:
   fingerprint and batches unchanged.
 - **Counts.** The log header's `drop_list` gives rows, documents and tokens dropped per pack, rows for packs not in
   the run (`not_in_shards`) or for another split (`other_split`: pipeline `heldout` is shard split `validation`),
-  `unmatched` and `ambiguous` (doc_id is the sha256 of the text, so one row can match two identical texts of one
-  part: both are dropped).
+  `unmatched` and `copies_kept`.
 - **Refused:** a listed pack whose shard has no `docs.parquet` (or one whose sha256 differs, or with a document
-  that has no `doc_id` or `input_part`), a list without the four columns, an empty or unknown `drop_list` block, rows of the run's packs and split that match no document
-  (unless `unmatched: warn`), and a list that removes every document of a pack.
+  that has no `doc_id` or `input_part`), a list without the four columns, an empty or unknown `drop_list` block,
+  rows of the run's packs and split that match no document (unless `unmatched: warn`), and a list that removes
+  every document of a pack.
 - **Cost.** Only packs with rows are read, two parquet columns per shard, matched in pyarrow (one lookup set per
   part). Measured on a laptop CPU: 5M documents with 1M rows in about 3 s, with 5k rows (0.1%, Team 1's dedup rate)
   in 0.7 s. With `index_cache_dir`: the keep mask per pack is saved once (`drops/`), keyed by the doc table, each
