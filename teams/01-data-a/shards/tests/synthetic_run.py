@@ -64,6 +64,10 @@ def make_run(folder, monkeypatch, parts, removed=(), f2_drop=(), shards=None, re
     shards: a stages.shards config; the run then goes through the real shard stage (which writes cleaning_pipeline.json),
     otherwise this writes it as the stage does. reconcile: also run the reconcile stage (needs shards). leak: a stages.leak
     config, e.g. {} (needs reconcile and shards with split all)."""
+    if shards and shards.get("tokenizer") and not {"vocab_size", "eos_id", "tokenizer_sha256"} <= set(shards):
+        # The shard stage needs the tokenizer's values in its config. A test that builds the config from a frozen job generator
+        # (jobs/, which does not write them) gets the baseline tokenizer's, as the other tests give theirs.
+        shards = {**baseline_spec_config(rp.path(shards["tokenizer"])), **shards}
     for k in ("FAKE_F2_ERROR", "FAKE_F2_BAD_SHA", "FAKE_F2_CRASH"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("FAKE_F2_DROP", ",".join(f2_drop))

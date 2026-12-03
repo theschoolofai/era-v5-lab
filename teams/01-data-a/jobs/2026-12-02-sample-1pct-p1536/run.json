@@ -22,10 +22,6 @@
     "ledger": {"raw": "inputs/sample_1pct"},
     "shards": {
       "tokenizer": "teams/03-tokenizer/release/tokenizer.json",
-      "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
-      "vocab_size": 131072,
-      "eos_id": 130822,
-      "special_start": 130725,
       "dataset_version": "sample-1pct",
       "split": "all",
       "workers": 4

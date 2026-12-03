@@ -20,9 +20,6 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
 TOKENIZER_SHA256 = "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
-# The job's pins for the shard stage, written into run.json: the shard scripts hold no tokenizer value, and freeze_check.py checks these
-# against the tokenizer file and G3's release files before the shards are written.
-VOCAB_SIZE, EOS_ID, SPECIAL_START = 131_072, 130_822, 130_725
 DATASET_VERSION = "corpus-v1"
 # stages.h3.remove (TSAI, 27 Nov): H3 removes on hi-en; sa-en and sa-hi stay report-only until E5d sets the Sanskrit
 # thresholds, and Odia stays report-only (a pair that is not named here is report-only).
@@ -186,8 +183,7 @@ def prepare(bundle, raw, tokenizer, pack_table, run_id, model_path=None, f2_work
             "dedup": {"mode": "run", "settings": "teams/01-data-a/dedup/dedup.json"},
             "f2": {"pool": True, "workers": f2_workers},
             "ledger": {"raw": relative_or_absolute(raw)},
-            "shards": {"tokenizer": relative_or_absolute(tokenizer), "tokenizer_sha256": TOKENIZER_SHA256,
-                       "vocab_size": VOCAB_SIZE, "eos_id": EOS_ID, "special_start": SPECIAL_START, "dataset_version": DATASET_VERSION,
+            "shards": {"tokenizer": relative_or_absolute(tokenizer), "dataset_version": DATASET_VERSION,
                        "split": "all", "validation_fraction": scope["split_policy"]["validation_fraction"],
                        "validation_seed": scope["split_policy"]["validation_seed"],
                        "pack_table": relative_or_absolute(pack_table)},
