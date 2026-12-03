@@ -1237,12 +1237,12 @@ class ReviewRules(unittest.TestCase):
     run_main = WikidataAndMain.run_main
 
     def test_crime_person_wd(self):
-        for sig in ({"homicide": ["Q149086"]}, {"convicted": ["Q1"]}, {"killed_by": ["Q2"]},
+        for sig in ({"homicide": ["Q149086"]}, {"suicide": ["Q10737"]}, {"convicted": ["Q1"]}, {"killed_by": ["Q2"]},
                     {"homicide": ["Q1"], "convicted": ["Q2"], "killed_by": ["Q3"]}):
             self.assertTrue(checks.crime_person_wd(sig), sig)
             info = {"classes": ["human"], "desc": "invented politician", "qids": [], "signals": sig}
             self.assertEqual(failures("আহমেদ আলী", "Ahmed Ali", "person", info=info), ["crime_person_wd"])
-        for sig in (None, {}, {"homicide": [], "convicted": [], "killed_by": []}):
+        for sig in (None, {}, {"homicide": [], "suicide": [], "convicted": [], "killed_by": []}):
             self.assertFalse(checks.crime_person_wd(sig), sig)
         self.assertNotIn("crime_person_wd", failures("আহমেদ আলী", "Ahmed Ali", "org",
                                                      info={"classes": ["organization"], "desc": "", "signals": {"homicide": ["Q1"]}}))
@@ -1285,7 +1285,7 @@ class ReviewRules(unittest.TestCase):
             self.assertIn("not_a_place", failures("ঢাকা", "Dhaka", "place", info=info), q)
 
     def test_the_explicit_tsai_ids_are_only_a_fallback_for_a_row_no_rule_caught(self):
-        self.assertEqual(len(checks.TSAI_REVIEW_2DEC_PERSONS), 19)
+        self.assertEqual(len(checks.TSAI_REVIEW_2DEC_PERSONS), 22)                          # 19 of 2 Dec 08:24 and 3 suicides (15:36)
         self.assertEqual(len(checks.TSAI_REVIEW_2DEC_PLACES), 6)
         plain = {"classes": ["human"], "desc": "invented politician", "qids": []}
         self.assertEqual(failures("আহমেদ আলী", "Ahmed Ali", "person", qid="Q587593", info=plain), ["tsai_review_2dec"])
@@ -1313,6 +1313,51 @@ class ReviewRules(unittest.TestCase):
             got = checks.load_review({}, d)
         self.assertEqual(got["Q5"]["signals"], {"killed_by": ["Q8"]})
         self.assertEqual(got["Q6"]["closure"], ["Q811979"])
+
+    def test_suicide_as_the_manner_of_death_is_dropped(self):
+        """TSAI's re-check of 2 Dec 15:36, to match the #978 ruling: manner of death suicide (Q10737, or a subclass)."""
+        sig = {"suicide": ["Q10737"]}
+        self.assertTrue(checks.crime_person_wd(sig))
+        info = {"classes": ["human"], "desc": "invented writer", "qids": [], "signals": sig}
+        self.assertEqual(failures("আহমেদ আলী", "Ahmed Ali", "person", qid="Q777", info=info), ["crime_person_wd"])
+        self.assertFalse(checks.crime_person_wd({"suicide": []}))
+        self.assertEqual(failures("আহমেদ আলী", "Ahmed Ali", "person", qid="Q24334", info=dict(info, signals={})), ["tsai_review_2dec"])
+        self.assertEqual(failures("আহমেদ আলী", "Ahmed Ali", "person", qid="Q24334", info=info), ["crime_person_wd"])   # the rule first
+        for q in ("Q24334", "Q149136", "Q189147"):
+            self.assertIn(q, checks.TSAI_REVIEW_2DEC_PERSONS)
+        wd = {}
+        ent = lambda q: {"value": f"http://www.wikidata.org/entity/{q}"}
+        checks.add_review_rows(wd, [{"item": ent("Q1"), "kind": {"value": "P1196-suicide"}, "v": ent("Q10737")}])
+        self.assertEqual(wd["Q1"]["signals"], {"suicide": ["Q10737"]})
+        pq = names.person_query(["Q1"])
+        self.assertIn("wd:Q10737", pq)
+        self.assertIn("?v wdt:P279* wd:Q10737.", pq)                                      # suicide or a subclass
+        self.assertIn("P1196-suicide", pq)
+        self.assertEqual(names.SUICIDE_ROOT, "wd:Q10737")
+
+    def test_main_drops_a_suicide_by_rule_and_the_cache_name_follows_the_query(self):
+        answers = dict(ANSWERS)
+        answers["person"] = ANSWERS["person"] + [binding("Q93", "আহমেদ আলী", "Ahmed Ali", 5)]
+        screen = dict(SCREEN, Q93=(["human"], "invented writer"))
+        with tempfile.TemporaryDirectory() as d:
+            data, summary = self.run_main(Path(d), answers, screen, persons=[("Q93", "P1196-suicide", "Q10737")])
+        log = {r[0]: r[1:] for r in csv.reader(io.StringIO(self.last_log.decode("utf-8")))}
+        self.assertEqual(log["Q93"], ["person", "crime_person_wd"])
+        self.assertEqual(summary["failed_checks_pairs_by_type"]["crime_person_wd"], {"person": 1})
+        self.assertNotIn("আহমেদ আলী", self.last_log.decode("utf-8"))
+        self.assertNotEqual(names.batch_name("person", ["Q1"], "a"), names.batch_name("person", ["Q1"], "b"))
+        self.assertEqual(names.batch_name("labels", ["Q1"]), names.batch_name("labels", ["Q1"], ""))
+
+    def test_review_cache_files_are_named_by_the_ids_and_the_query(self):
+        ids = ["Q1", "Q2"]
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(names, "run_query", lambda t, tries=4, endpoint=None: b'{"results": {"bindings": []}}'), \
+                mock.patch.object(names.time, "sleep"), mock.patch("sys.stdout", new=io.StringIO()):
+            shas = names.wikidata_review(Path(d), ids, ids, {})
+            files = sorted(p.stem for p in Path(d).glob("*.json"))
+        self.assertEqual(files, sorted([names.batch_name("person", ids, names.person_query(ids)),
+                                        names.batch_name("closure", ids, names.closure_query(ids))]))
+        self.assertEqual(set(shas), set(files))
+        self.assertNotEqual(names.batch_name("person", ids, names.person_query(ids)), names.batch_name("person", ids))
 
     def test_review_queries(self):
         pq = names.person_query(["Q1", "Q2"])
@@ -1429,7 +1474,7 @@ class CommittedFile(unittest.TestCase):
         beng = [r for r in rows if r["script"] == "Beng"]
         self.assertEqual(len(rows), 2 * len(beng))
         self.assertEqual(dict(collections.Counter(r["type"] for r in beng)),
-                         {"person": 1770, "place": 655, "event": 3, "org": 542, "name_word": 2991})
+                         {"person": 1767, "place": 655, "event": 3, "org": 542, "name_word": 2991})
 
     def test_the_joiner_rows_are_in_the_file(self):
         rows = read_csv_rows(self.HERE / "ke2_names_bn_v1.csv")

@@ -397,22 +397,25 @@ def wikidata_screen(cache, ids):
 
 REVIEW_BATCH = 200
 MANNER_ROOTS = "wd:Q149086 wd:Q132821 wd:Q8454"     # homicide, murder, capital punishment
+SUICIDE_ROOT = "wd:Q10737"                          # suicide (TSAI, 2 Dec, to match the #978 ruling)
 LABEL_BATCH = 50                                    # wbgetentities takes 50 ids per call
 WB_API = "https://www.wikidata.org/w/api.php"
 JOINERS = "\u200c\u200d"
 
 
-def batch_name(prefix, batch):
-    """The cache file name of a batch: the prefix and a hash of its ids, so a file is never read for another batch of ids."""
-    return f"{prefix}_{hashlib.sha256(' '.join(batch).encode()).hexdigest()[:12]}"
+def batch_name(prefix, batch, query=""):
+    """The cache file name of a batch: the prefix and a hash of its ids (and of the query text, when there is one), so a file is
+    never read for another batch of ids or for an older version of the query."""
+    return f"{prefix}_{hashlib.sha256((' '.join(batch) + query).encode()).hexdigest()[:12]}"
 
 
 def person_query(batch):
     """For each person: the manner of death (P1196) when it is homicide, murder, capital punishment or a subclass of one of them,
-    every conviction (P1399) and every killer (P157). TSAI's review of 2 Dec: the description screen alone missed these (QLever)."""
+    or suicide or a subclass of it (kind P1196-suicide), every conviction (P1399) and every killer (P157). TSAI's review of 2 Dec: the description screen alone missed these (QLever)."""
     ids = " ".join("wd:" + q for q in batch)
     return PREFIXES + f"""SELECT DISTINCT ?item ?kind ?v WHERE {{ VALUES ?item {{ {ids} }}
  {{ ?item wdt:P1196 ?v. ?v wdt:P279* ?r. VALUES ?r {{ {MANNER_ROOTS} }} BIND("P1196" AS ?kind) }}
+ UNION {{ ?item wdt:P1196 ?v. ?v wdt:P279* {SUICIDE_ROOT}. BIND("P1196-suicide" AS ?kind) }}
  UNION {{ ?item wdt:P1399 ?v. BIND("P1399" AS ?kind) }}
  UNION {{ ?item wdt:P157 ?v. BIND("P157" AS ?kind) }} }}"""
 
@@ -433,8 +436,9 @@ def wikidata_review(cache, person_ids, place_ids, wd):
     for prefix, ids, qf in (("person", sorted(person_ids, key=lambda q: int(q[1:])), person_query),
                             ("closure", sorted(place_ids, key=lambda q: int(q[1:])), closure_query)):
         for k in range(0, len(ids), REVIEW_BATCH):
-            name = batch_name(prefix, ids[k:k + REVIEW_BATCH])
-            rows, shas[name] = cached(cache, name, qf(ids[k:k + REVIEW_BATCH]), QLEVER)
+            query = qf(ids[k:k + REVIEW_BATCH])
+            name = batch_name(prefix, ids[k:k + REVIEW_BATCH], query)
+            rows, shas[name] = cached(cache, name, query, QLEVER)
             checks.add_review_rows(wd, rows)
     return shas
 

@@ -560,7 +560,8 @@ PIRATE_RE = re.compile(r"\bpirates?\b|^Pirate\b(?! Party)")
 # classes for places) catch them on their own; the ids stay here only as a fallback, reason `tsai_review_2dec`, and are used only
 # for a row that no rule caught.
 TSAI_REVIEW_2DEC_PERSONS = frozenset("Q1112971 Q11903 Q1322445 Q14356 Q18988084 Q19878 Q20824334 Q31725950 Q343327 Q4666114 Q5232144 "
-                                     "Q587593 Q6943009 Q86913668 Q299574 Q315214 Q53620 Q57675 Q7631759".split())
+                                     "Q587593 Q6943009 Q86913668 Q299574 Q315214 Q53620 Q57675 Q7631759 "
+                                     "Q24334 Q149136 Q189147".split())          # the last three: manner of death suicide (2 Dec, #978)
 TSAI_REVIEW_2DEC_PLACES = frozenset("Q18126443 Q4840673 Q60771890 Q66602007 Q6917688 Q958334".split())
 
 
@@ -575,10 +576,11 @@ def place_qids(info):
 
 
 def crime_person_wd(signals):
-    """A person whose Wikidata statements say homicide, murder or capital punishment as the manner of death (P1196, or a subclass of
-    these), a conviction (P1399, any) or a killer (P157, any). signals: {"homicide": [...], "convicted": [...], "killed_by": [...]}."""
+    """A person whose Wikidata statements say homicide, murder, capital punishment or suicide as the manner of death (P1196, or a
+    subclass of these; suicide since TSAI's review of 2 Dec, to match the #978 ruling), a conviction (P1399, any) or a killer (P157,
+    any). signals: {"homicide": [...], "suicide": [...], "convicted": [...], "killed_by": [...]}."""
     s = signals or {}
-    return bool(s.get("homicide") or s.get("convicted") or s.get("killed_by"))
+    return bool(s.get("homicide") or s.get("suicide") or s.get("convicted") or s.get("killed_by"))
 
 
 def crime_person(desc):
@@ -668,7 +670,7 @@ def add_review_rows(wd, rows):
     """Merge the review answers into wd. rows: SPARQL bindings with item and either (kind, v) for a person (kind P1196 homicide,
     murder or capital punishment as the manner of death, P1399 convicted, P157 killed by) or s for a place (a structure class that
     the item reaches through P31/P279*)."""
-    names = {"P1196": "homicide", "P1399": "convicted", "P157": "killed_by"}
+    names = {"P1196": "homicide", "P1196-suicide": "suicide", "P1399": "convicted", "P157": "killed_by"}
     for b in rows:
         e = wd.setdefault(b["item"]["value"].rsplit("/", 1)[1], {"classes": [], "desc": "", "qids": []})
         if "kind" in b:

@@ -7,6 +7,7 @@ Q12003,person,not_word_aligned
 Q12665,person,not_word_aligned+hygiene+regnal_number
 Q14356,person,crime_person_wd
 Q19878,person,crime_person_wd
+Q24334,person,crime_person_wd
 Q26558,person,crime_person+crime_person_wd
 Q28930,person,hygiene
 Q28935,person,not_word_aligned+length_ratio
@@ -27,11 +28,13 @@ Q92657,person,not_word_aligned
 Q128460,person,not_word_aligned
 Q138237,person,not_word_aligned
 Q139701,person,not_word_aligned
+Q149136,person,crime_person_wd
 Q155669,person,not_word_aligned+hygiene
 Q160518,person,not_word_aligned
 Q168362,person,not_word_aligned
 Q173441,person,not_word_aligned+length_ratio
 Q181049,person,crime_person+crime_person_wd
+Q189147,person,crime_person_wd
 Q202159,person,not_word_aligned
 Q212486,person,not_word_aligned+person_of_text
 Q295869,person,not_word_aligned+length_ratio
@@ -65,7 +68,7 @@ Q1701279,person,hygiene
 Q1861686,person,not_word_aligned+hygiene+length_ratio+regnal_number
 Q1968297,person,not_word_aligned
 Q2072936,person,crime_person+crime_person_wd
-Q2297353,person,crime_person
+Q2297353,person,crime_person+crime_person_wd
 Q2331842,person,not_word_aligned
 Q2407723,person,hygiene
 Q2457350,person,not_word_aligned
@@ -196,7 +199,7 @@ Q64141236,person,not_word_aligned+length_ratio
 Q74264487,person,not_word_aligned
 Q74829189,person,not_word_aligned
 Q77677551,person,not_word_aligned
-Q78473599,person,not_word_aligned
+Q78473599,person,not_word_aligned+crime_person_wd
 Q81901283,person,not_word_aligned
 Q84234161,person,duplicate
 Q85782624,person,not_word_aligned+length_ratio
