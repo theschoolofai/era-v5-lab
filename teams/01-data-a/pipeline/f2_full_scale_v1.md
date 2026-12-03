@@ -4,7 +4,7 @@ Team 1 (Data A)
 
 Brief task 7 ("Run F2 (benchmark decontamination) at full scale"), with the rules for every team: "Measure the rate
 before you scale" and "Run the benchmark overlap check at the same pass as tokenizing". This note gives the measured
-rates, where the time goes, what a full-scale run needs (workers, RAM, time), the command, and what Aneesha's pass
+rates, where the time goes, what a full-scale run needs (workers, RAM, time), the command, and what the D2 pass
 design (D2, `passes_design_v1.md` in #898) can take from it. F2 here is `spec_v1/run_f2.py` / `pipeline/f2_pool.py`
 with G9's fingerprint set v2 (`set_sha256 2826a3b8…`), unchanged.
 
@@ -166,7 +166,7 @@ it tokenizes, so no final parts are written** ("Proposal; for F2's owners"). Fro
   decontam/fpset.py`), so this note only measures it.
 - **Check each document once:** F2 runs after dedup, so repeats of a source in the mix are not checked again.
 
-## 6. For D2 (Aneesha's pass diagram)
+## 6. For the D2 pass diagram
 
 - F2's per-part rates and RAM above, per lane and per worker count; the set loads in about 2 s when the files are in
   the page cache (about 20 s cold, run_f2.py's note).

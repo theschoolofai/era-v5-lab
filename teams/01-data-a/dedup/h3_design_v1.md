@@ -303,7 +303,7 @@ review of #626 (21 Nov):
 |---|---|---|---|
 | 5 Nov 2026 | H3: translations out of scope for v1; H1/H2 cover same-language copies from another source; `DB-H3-001` stays | TSAI | PR #255, TSAI comment of 5 Nov, point 1 |
 | 5 Nov 2026 | Rule 0: a held-out copy always survives; held-out ↔ held-out duplicates are reported, not removed | TSAI | PR #255, point 4 |
-| 14 Nov 2026 | First draft: sentence coverage, LaBSE, URL keys, E5a–E5d | Aneesha Das | #44, commit `d236be9` |
+| 14 Nov 2026 | First draft: sentence coverage, LaBSE, URL keys, E5a–E5d | H3 owner | #44, commit `d236be9` |
 | 15 Nov 2026 | H3 never chooses a survivor; only rule 0 removes (H3-a). `h3.py` reads all documents and one `dedup.py` run reads both match files (H3-b). `h3_matches.csv` keyed by document (H3-c). No H3 edge inside a parallel pack (H3-d) | Data A reviewers; H3 owner | #44 review |
 | 15 Nov 2026 | Report-only until TSAI rules (H3-f); thresholds per language pair after the FLORES check | Data A reviewer; H3 owner | #44; `h3_labse_check_results_v1.md` |
 | 19 Nov 2026 | Rule 0 removal on for v1 once E5c and the harm check pass clean (H3-f). Scope: Indic ↔ English and Sanskrit ↔ Hindi, prose packs. Only direct edges remove. Sanskrit: a second encoder, then E5d. Packs with several languages deferred | TSAI | #625, TSAI comment of 19 Nov |
