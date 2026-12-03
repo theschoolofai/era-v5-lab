@@ -28,7 +28,20 @@ This plan says what the public repository holds: its layout, its licence, its RE
 | `11-release` | Style checker and the public texts | `style`, `checks`, `model_card`, `release` |
 | `12-quantization` | Quantization, export and the Ollama path | `scripts`, `ollama`, `tokenizer`, `quantize` |
 
-`layout.json` also takes eight single files that the README names. Each team lead confirms the row of the team, or sends a change. When TSAI gives the production code, its folders replace these rows.
+`layout.json` also takes seven single files that the README names. Each team lead confirms the row of the team, or sends a change. When TSAI gives the production code, its folders replace these rows.
+
+## What stays out for now
+
+The checker fails, and builds nothing, when a file that goes in breaks one of these two rules ([TSAI review](https://github.com/theschoolofai/era-v5-lab/pull/1285#pullrequestreview-6171124889)):
+
+| Rule | What the checker looks for | Files left out | They come back when |
+|---|---|---|---|
+| No hardware names | GPU and CPU model names, laptop names and cloud machine types, in every file | 78 | The owner team writes the hardware type only |
+| The KAS head code is held back | The name in a path, and code that defines or uses the parts of the head | 76 | TSAI decides on Sat 5 Dec 2026 |
+
+`layout.json` lists each file. A new file that breaks a rule makes the checker fail until it is fixed or listed. The second rule also holds back code that only uses the head, such as `train_week2.py`. So the public repository does not train a model before the decision. TSAI may narrow the rule in `layout.json`.
+
+Compiled Python files never go in.
 
 ## Licence
 
@@ -52,7 +65,9 @@ Release found these by a search for licence words. Each team confirms that its f
 |---|---|
 | The licence of the code, and where the repository is published | TSAI |
 | Confirm the row of the team folder | Each team lead |
-| Home folder names in kept files | Monitoring, Data A, Tokenizer |
+| Hardware names: write the type only | The owner teams in `layout.json` |
+| The held-back head: which files come in | TSAI, KE2 |
+| Home folder names in four kept files | Data A, Tokenizer |
 | Paths that kept code names and the list leaves out: take them in, or say that they are not needed | Each owner team |
 | The placeholders of the README | The teams that the README names |
 

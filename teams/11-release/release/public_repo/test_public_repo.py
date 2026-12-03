@@ -2,6 +2,9 @@
 
     python teams/11-release/release/public_repo/test_public_repo.py      # or: python -m pytest -q <this file>
 """
+import contextlib
+import io
+import json
 import os
 import subprocess
 import sys
@@ -57,6 +60,67 @@ def test_scan_finds_each_kind():
         assert pr.scan(d, sorted(bad), 1) == {"e-mail address": ["mail.txt"], "access key": ["key.txt"],
                                               "private key": ["pem.txt"], "home folder": ["home.txt"],
                                               "larger than 1 MB": ["big.bin"]}
+
+
+MODELS = ["A" "100", "H" "200", "NVIDIA " "H" "100", "GeFor" "ce R" "TX 3" "090", "R" "TX 4" "090 Ti", "Tes" "la T" "4",
+          "Apple " "M" "1", "EP" "YC", "Kaggle T" "4", "p5" ".48xlarge"]
+FINE = ["", "a GPU", "the CPU of one laptop", "page A1", "tests T4 and L4", "step 100", "sha100a200", "width 300"]
+RULE = {"path": r"(^|[/_.-])kas([/_.-]|$)|kas_", "code": r"KASH" r"ead|^\s*def\s+\w*kas_"}
+
+
+def test_hardware_names_are_found_and_types_are_not():
+    with tempfile.TemporaryDirectory() as d:
+        for i, text in enumerate(MODELS + FINE):
+            with open(os.path.join(d, f"{i:02}.txt"), "w") as h:
+                h.write("one\n" + text + "\n")
+        files = sorted(os.listdir(d))
+        assert pr.hardware(d, files) == [f"{f} line 2" for f in files[:len(MODELS)]]
+
+
+def test_held_back_files_are_found_by_path_and_by_code():
+    with tempfile.TemporaryDirectory() as d:
+        files = {"a/kas_x.py": "", "a/kas/x.md": "", "a/b.py": "x = 1\nhead = KASH" "ead()\n", "a/c.py": "def fold_kas_x():\n",
+                 "a/d.md": "The text may name KASH" "ead.", "a/kasten.py": "x = 1"}
+        for f, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(d, f)), exist_ok=True)
+            with open(os.path.join(d, f), "w") as h:
+                h.write(text)
+        assert pr.held_back(d, sorted(files), RULE) == ["a/b.py line 2", "a/c.py line 1", "a/kas/x.md (path)", "a/kas_x.py (path)"]
+        assert pr.held_back(d, sorted(files), None) == [] and pr.held_back(d, [], RULE) == []
+
+
+def test_left_out_files_and_compiled_files_stay_out():
+    lay = dict(layout(t01_a=["code"]), left_out={"why": ["teams/01-a/code/y.py"]})
+    files = ["teams/01-a/code/x.py", "teams/01-a/code/x.pyc", "teams/01-a/code/y.py"]
+    assert pr.select(lay, files) == (["teams/01-a/code/x.py"], [])
+    assert pr.select(lay, files[:1])[1] == ["left out and not on main: teams/01-a/code/y.py"]
+
+
+def test_the_exit_code_and_no_build_on_a_planted_file():
+    with tempfile.TemporaryDirectory() as d:
+        root, out = os.path.join(d, "root"), os.path.join(d, "out")
+        os.makedirs(os.path.join(root, "teams", "01-a", "code"))
+        lay = {"teams": {"01-a": {"becomes": "x", "take": ["code"]}}, "max_file_mb": 5, "held_back": RULE,
+               "root_files": {"README.md": "teams/01-a/code/R.md"}, "left_out": {}}
+
+        def run(plant, text, left_out=()):
+            for f in os.listdir(os.path.join(root, "teams", "01-a", "code")):
+                os.remove(os.path.join(root, "teams", "01-a", "code", f))
+            for f, t in (("R.md", "read me"), (plant, text)):
+                with open(os.path.join(root, "teams", "01-a", "code", f), "w") as h:
+                    h.write(t)
+            lay["left_out"] = {"why": ["teams/01-a/code/" + f for f in left_out]}
+            with open(os.path.join(d, "layout.json"), "w") as h:
+                json.dump(lay, h)
+            subprocess.run(["git", "-C", root, "add", "-A"], check=True, capture_output=True)
+            with contextlib.redirect_stdout(io.StringIO()) as text_out:
+                code = pr.main(["--root", root, "--layout", os.path.join(d, "layout.json"), "--out", out])
+            return code, "not built" in text_out.getvalue(), os.path.exists(out)
+
+        subprocess.run(["git", "init", "-q", root], check=True)
+        assert run("m.json", '{"gpu": "' + MODELS[3] + '"}') == (1, True, False)
+        assert run("kas_x.py", "x = 1") == (1, True, False)
+        assert run("kas_x.py", "x = 1", ["kas_x.py"]) == (0, False, True)
 
 
 def test_two_builds_in_two_processes_are_the_same():

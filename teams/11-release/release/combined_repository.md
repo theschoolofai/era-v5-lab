@@ -66,7 +66,7 @@ What these runs do not show: the GPU path, more than one process, the full size 
 
 ### The same five commands on a Mac
 
-A Team 11 member ran the five commands of [#879](https://github.com/theschoolofai/era-v5-lab/pull/879) again on 1 Dec 2026, on main at `7e24a34e`. The machine was a Mac with an Apple M1 chip, on its CPU, with no GPU. The setup:
+A Team 11 member ran the five commands of [#879](https://github.com/theschoolofai/era-v5-lab/pull/879) again on 1 Dec 2026, on main at `7e24a34e`. The machine was a Mac, on its CPU, with no GPU. The setup:
 
 - macOS 27.2.1, and Python 3.12.12 with the packages pinned in `teams/04-ke2/src/requirements.txt`, plus pyyaml. That gives torch 2.14.1 for CPU.
 - macOS has no `sha256sum`. The hash check used `shasum -a 256 -c release/SHA256SUMS`, as the README of the tokenizer release says.

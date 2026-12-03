@@ -3,7 +3,8 @@
     python teams/11-release/release/public_repo/public_repo.py                 # dry run: check and count, write nothing
     python teams/11-release/release/public_repo/public_repo.py --out <folder>  # also copy the files and write SHA256SUMS
 
-Folder names do not change, because code names them (teams/<NN>-<name>/...). Needs Python and git only.
+The exit code is 1 when the layout has a problem, or when a file that goes in names a hardware model or belongs to
+held-back code. Folder names do not change, because code names them (teams/<NN>-<name>/...). Needs Python and git only.
 """
 import argparse
 import hashlib
@@ -21,6 +22,14 @@ LEAKS = {
     "private key": re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     "home folder": re.compile(rb"(?:/home/|/Users/|[A-Z]:\\\\?Users\\\\?)(?!user\b|you\b|runner\b|<)[A-Za-z][\w.-]+"),
 }
+# The names are in two parts, so that this file does not name a model itself.
+HARDWARE = re.compile("|".join((
+    r"(?<![\w-])(?:[AHBPV][1-9]00[A-Z]?|GB?[23]00|L40" r"S|A10" r"G|A[2-6]000|K" r"80)(?!\w)",
+    r"\b[RG]" r"TX[ -]?A?\d{4}", r"\b(?:Tes" r"la|GeFor" r"ce|Quad" r"ro) ?[A-Z]{0,3} ?\d{1,4}",
+    r"\bNVIDIA (?:[A-Z][A-Za-z]+ )?[A-Z]{1,2}\d{1,4}", r"\bMI[23]\d\d[AX]?\b",
+    r"\b(?:Kaggle|Colab|Modal) ?(?:T|L)4\b", r"\b(?:T|L)4 (?:GPU|x2)",
+    r"\b(?:EP" r"YC|Xe" r"on|Ryz" r"en|Threadrip" r"per|MacBo" r"ok)\b", r"\bApple M\d", r"\bM[1-9] (?:Pro|Max|Ultra)\b",
+    r"\b(?:p[2-6]|g[4-7])[a-z]{0,2}\.(?:\d+x)?large\b")).encode())
 PATH = re.compile(r"teams/(\d\d-[a-z0-9-]+)/([A-Za-z0-9_][A-Za-z0-9_./-]*)")
 
 
@@ -30,8 +39,10 @@ def tracked(root):
 
 
 def select(layout, files):
-    """(kept files, problems). A file is kept when one listed path holds it."""
+    """(kept files, problems). A file is kept when one listed path holds it and no left-out list names it."""
     kept, problems = [], []
+    left_out = {f for rows in layout.get("left_out", {}).values() for f in rows}
+    problems += [f"left out and not on main: {f}" for f in sorted(left_out - set(files))]
     known = {f.split("/")[1] for f in files if f.count("/") >= 2}
     for t in sorted(known - set(layout["teams"])):
         problems.append(f"team folder without a row: {t}")
@@ -45,7 +56,40 @@ def select(layout, files):
             if not hit:
                 problems.append(f"{t}: {p} is not on main")
             kept += hit
-    return sorted(set(kept)), problems
+    return sorted(f for f in set(kept) - left_out if not f.endswith(".pyc")), problems
+
+
+def line_of(data, rx):
+    """The number of the first line that matches, or 0."""
+    m = rx.search(data)
+    return data.count(b"\n", 0, m.start()) + 1 if m else 0
+
+
+def hardware(root, kept):
+    """Files that name a hardware model, with the first line."""
+    out = []
+    for f in kept:
+        with open(os.path.join(root, f), "rb") as h:
+            n = line_of(h.read(), HARDWARE)
+        if n:
+            out.append(f"{f} line {n}")
+    return out
+
+
+def held_back(root, kept, rule):
+    """Files that belong to held-back code: by their path, or code that defines or uses its parts."""
+    if not rule:
+        return []
+    path, code, out = re.compile(rule["path"], re.I), re.compile(rule["code"].encode(), re.M), []
+    for f in kept:
+        if path.search(f):
+            out.append(f"{f} (path)")
+        elif f.endswith((".py", ".ipynb", ".c", ".cpp", ".cu", ".sh")):
+            with open(os.path.join(root, f), "rb") as h:
+                n = line_of(h.read(), code)
+            if n:
+                out.append(f"{f} line {n}")
+    return out
 
 
 def scan(root, kept, max_mb):
@@ -122,7 +166,11 @@ def main(argv=None):
             for p in outside(named_paths(h.read()), has, all_paths):
                 needs.setdefault(p, []).append(f)
     found = scan(a.root, kept, layout["max_file_mb"])
-    for title, rows in (("layout problems", problems), ("paths that the README names and the public repository lacks", gap),
+    names, head = hardware(a.root, kept), held_back(a.root, kept, layout.get("held_back"))
+    for why, rows in sorted(layout.get("left_out", {}).items()):
+        print(f"left out, {why}: {len(rows)} file(s)")
+    for title, rows in (("layout problems", problems), ("hardware names (must be 0)", names),
+                        ("held-back files (must be 0)", head), ("paths that the README names and the public repository lacks", gap),
                         ("paths that kept code names and the public repository lacks", sorted(needs))):
         print(f"{title}: {len(rows)}")
         for r in rows if a.list else rows[:3]:
@@ -131,11 +179,15 @@ def main(argv=None):
         print(f"to clear, {kind}: {len(rows)} file(s)")
         for r in rows if a.list else rows[:3]:
             print("   ", r)
-    if a.out:
+    failed = bool(problems or names or head)
+    print("FAIL" if failed else "PASS")
+    if a.out and failed:
+        print("not built")
+    elif a.out:
         print(f"built {build(a.root, kept, a.out, layout["root_files"])} files with SHA256SUMS")
     else:
         print("dry run: nothing written")
-    return 1 if problems else 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
