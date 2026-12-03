@@ -133,7 +133,7 @@ unknown key is refused.
 | `byte_table` | Team 4's raw byte table (bytes per token id) | yes (byte_lengths) |
 | `packing` | `pool`, `always_on: {min_windows, max_windows, span_batches, max_wait_batches}` | yes |
 | `runtime` | `snapshot_every`, `max_open_shards`, `resume_check_batches`, `index_cache_dir`; optional `prefetch` (0 or 1, default 0) | no |
-| `caps` | `max_source_passes`, `max_dataset_epochs`, `prior_epochs` (optional) | the stop point |
+| `caps` | `max_source_passes`, `max_dataset_epochs`, `prior_epochs` (optional), `allow_change_on_resume` (optional, default false) | the stop point; saved in the state, and a resume with other caps is refused unless `allow_change_on_resume: true` |
 | `sources_file`, `total_batches` | optional | no |
 | `bounds` | optional: `on_violation` (`warn` / `error`), `lanes {lane: points}`, `always_on {name: points}`; one bound per lane read (except a lane that is exactly an always-on entry) and per always-on entry | no |
 | `drop_list` | optional: `{file, unmatched}` (`error` / `warn`); documents left out (section 10) | yes, when it drops a document |
@@ -181,6 +181,7 @@ shard checks, document tables and epoch orders a one-time cost: start-up on the 
 | `total_batches` that may pass a cap | start-up warns from an estimate (no replay: start-up time does not grow with `total_batches`): `total_batches=... may pass a cap near batch N (source ...)`; the exact check is `caps` (or `MixtureLoader.cap_check()`), run once before a long run |
 | A batch outside its share bound | `bounds.on_violation: warn`: a warning naming the batch, lane, share, target and bound; `error`: `ShareOutOfBounds` |
 | A run reaches its caps | `next()` raises `CapReached` naming the cap |
+| A resume with other caps than the saved run's | `ValueError: the saved run's caps differ from this loader's: caps.max_source_passes: 3.0 -> 4.0 (set caps.allow_change_on_resume: true ...)`; with it, a warning names the change and the run goes on with the new caps (batches are the same; only the stop point moves). States saved before caps were stored load without the check |
 | A typo or a missing key in the config | `ValueError: config: missing [...], unknown [...]` |
 | An unset environment variable in a path | `ValueError: shards.roots: '$X/...' uses an environment variable that is not set` |
 | A pack or lane in the weights but not in the shards | `ValueError: lane ...: no pack in the shard set` (unless `missing: renormalise`) |

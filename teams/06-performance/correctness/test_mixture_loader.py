@@ -501,6 +501,45 @@ def test_cap_estimate_batch_across_stages(corpus, tokens):
     assert loader._positions_before(n + 1) >= tokens > loader._positions_before(n)
 
 
+CAPS = {"max_source_passes": 3, "max_dataset_epochs": 4, "prior_epochs": {"math-web": 0.5}}
+
+
+@pytest.mark.parametrize("change, named", [({"max_source_passes": 4}, "caps.max_source_passes: 3.0 -> 4.0"),
+                                           ({"max_dataset_epochs": 3}, "caps.max_dataset_epochs: 4.0 -> 3.0"),
+                                           ({"prior_epochs": {"math-web": 1.5}},
+                                            "caps.prior_epochs.math-web: 0.5 -> 1.5")])
+def test_state_carries_the_caps_and_a_resume_refuses_a_change(corpus, change, named):
+    """Team 1 on #991: caps are not in config_sha256 (they never change the batches, only where the run stops), so
+    the state carries them and a resume with other caps is refused, naming the change; with
+    caps.allow_change_on_resume: true it goes on (warning, the same batches)."""
+    st = _state_at(corpus.config(caps=CAPS), 3)
+    assert st["caps"] == {"max_source_passes": 3.0, "max_dataset_epochs": 4.0,
+                          "prior_epochs": {s: (0.5 if s == "math-web" else 0.0) for s in st["caps"]["prior_epochs"]}}
+    other = dict(CAPS, **change)
+    with pytest.raises(ValueError, match=f"caps differ from this loader's: {named}.*allow_change_on_resume"):
+        ml.MixtureLoader(corpus.config(caps=other)).load_state_dict(st)
+    ok = ml.MixtureLoader(corpus.config(caps=dict(other, allow_change_on_resume=True)))
+    assert ok.config_sha256 == ml.MixtureLoader(corpus.config(caps=CAPS)).config_sha256
+    with pytest.warns(UserWarning, match=f"resuming with changed caps: {named}"):
+        ok.load_state_dict(st)
+    ref = ml.MixtureLoader(corpus.config(caps=CAPS))
+    assert torch.equal(ok.next(), ref.global_batch(3))
+    assert ok.state_dict()["caps"]["max_source_passes"] == other.get("max_source_passes", 3)   # the new caps from here
+
+
+def test_caps_on_resume_same_caps_old_state_and_bad_flag(corpus):
+    st = _state_at(corpus.config(caps=CAPS), 3)
+    same = ml.MixtureLoader(corpus.config(caps=dict(CAPS)))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        same.load_state_dict(st)                                       # the same caps: no warning
+    old = {k: v for k, v in st.items() if k != "caps"}                 # a state from before caps were saved
+    ml.MixtureLoader(corpus.config(caps=CAPS)).load_state_dict(old)
+    for bad in ("yes", 1, None):
+        with pytest.raises(ValueError, match="caps.allow_change_on_resume"):
+            ml.MixtureLoader(corpus.config(caps=dict(CAPS, allow_change_on_resume=bad)))
+
+
 def test_source_cap_binds_on_its_most_read_pack(tmp_path):
     """Two packs of one source at different rates: the cap holds on each pack, not only on the source mean."""
     c = Corpus(tmp_path / "c", sources={"en-web": "hub/web", "math-web": "hub/web"})
@@ -529,7 +568,7 @@ def test_state_random_access_peek_skip_and_refusals(corpus):
     assert loader.next_batch_id() == peek and peek["position"] == 3 and peek["sha256"] == ml.batch_sha256(ref[3])
     st = json.loads(json.dumps(loader.state_dict()))
     assert set(st) == ml.STATE_KEYS == {"position", "skip", "manifest", "config_sha256", "config", "stages", "plan",
-                                        "next_layouts"}
+                                        "next_layouts", "caps"}
     assert [x["n"] for x in st["next_layouts"]] == [3, 4]
     assert st["plan"]["n"] == 3
     loader.add_skip(2)

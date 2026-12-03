@@ -63,7 +63,7 @@ from dataio.mixture.config import (BOUND_KEYS, CAP_KEYS, CONFIG_KEYS, CONFIG_REQ
 from dataio.mixture.droplist import apply_drop_list
 from dataio.mixture.shards import cache_key, doc_tables, load_cached, manifest_sha256, mapped, read_shards
 
-STATE_KEYS = {"position", "skip", "manifest", "config_sha256", "config", "stages", "plan", "next_layouts"}
+STATE_KEYS = {"position", "skip", "manifest", "config_sha256", "config", "stages", "plan", "next_layouts", "caps"}
 IGNORE = -100
 FIELDS = ("input_ids", "targets", "byte_lengths", "doc_ids", "pos_ids")
 
@@ -296,6 +296,14 @@ class MixtureLoader:
             self.source_packs.setdefault(self.sources[p], []).append(p)
         self.source_supply = {src: sum(self.supply[p] for p in ps) for src, ps in sorted(self.source_packs.items())}
         self.prior_epochs, self.caps = self._caps(cfg.get("caps") or {})
+        caps_cfg = cfg.get("caps") or {}
+        self._cap_change_ok = caps_cfg.get("allow_change_on_resume", False)
+        if type(self._cap_change_ok) is not bool:
+            raise ValueError(f"caps.allow_change_on_resume: {self._cap_change_ok!r}, true or false")
+        reads, ep = caps_cfg.get("max_source_passes"), caps_cfg.get("max_dataset_epochs")
+        self.cap_config = {"max_source_passes": None if reads is None else float(reads),      # saved in the state:
+                           "max_dataset_epochs": None if ep is None else float(ep),           # not in config_sha256
+                           "prior_epochs": dict(self.prior_epochs)}                           # (no effect on batches)
         self.lane_ix: dict = {}                       # lane -> pack indexes read (from the manifests)
         for i, p in enumerate(self.packs):
             self.lane_ix.setdefault(self.tables[p].lane, []).append(i)
@@ -949,19 +957,27 @@ class MixtureLoader:
         return {"position": self.position, "skip": list(self.skip),
                 "manifest": self.manifest, "config_sha256": self.config_sha256, "config": self.config,
                 "stages": [asdict(s) for s in self.stages], "plan": plan.to_json(),
-                "next_layouts": self._next_layouts(plan)}
+                "next_layouts": self._next_layouts(plan),
+                "caps": dict(self.cap_config, prior_epochs=dict(self.cap_config["prior_epochs"]))}
 
     @_locked
     def load_state_dict(self, d: dict) -> None:
         """Raises ValueError on another shard list, another config, stages that differ before the saved position
         (stages from the saved position on may differ: that is how a later stage is added on resume), or when this
         loader lays out the next batches differently from the saved run (changed code, library or config)."""
-        check_keys(d, STATE_KEYS, "state")
+        check_keys(d, STATE_KEYS - {"caps"}, "state", {"caps"})          # caps: absent in states saved before them
         if d.get("manifest") != self.manifest:
             raise ValueError(f"state manifest {d.get('manifest')!r} is not this loader's shard list {self.manifest}")
         if d.get("config_sha256") != self.config_sha256:
             raise ValueError("the saved run's config differs from this loader's: "
                              + ("; ".join(_diff(d.get("config") or {}, self.config)) or "config_sha256 differs"))
+        saved_caps = d.get("caps")
+        if saved_caps is not None and saved_caps != self.cap_config:   # caps stop the run; they never change batches
+            what = "; ".join(_diff(saved_caps, self.cap_config, "caps.")) or "caps differ"
+            if not self._cap_change_ok:
+                raise ValueError(f"the saved run's caps differ from this loader's: {what} (set "
+                                 "caps.allow_change_on_resume: true to resume with the new caps on purpose)")
+            warnings.warn(f"resuming with changed caps: {what}", stacklevel=2)
         pos = int(d["position"])
         before = lambda stages: [dict(s) for s in stages if int(s["from_batch"]) < pos]
         if before(d["stages"]) != before(asdict(s) for s in self.stages):
