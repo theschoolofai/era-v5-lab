@@ -20,6 +20,17 @@ number of words in that key (0: the key is empty). Two documents are exact copie
 values are equal, so the dedup stage can find them from these columns without reading text. clean.py and normalize.py are
 unchanged. With the setting off the parts are as before; it is part of what a resume checks.
 
+Columns that come through. A cleaned part has the columns of its input part, in the same order, with the same values: only
+text changes (and text_hash and key_words are added when on). So a url or source column in the input is in the output, row for
+row, nulls and empty strings as they were. "required_columns" in the config (a list of column names, default none) makes that
+a rule: corpus-v2 sets ["url", "source"] (TSAI, 29 Nov: staging keeps url and source in the parts), and the job then stops,
+before it writes anything, when a part it is going to clean lacks one of them, naming the parts and the columns. Without the
+key a part may lack them, as corpus-v1's did (dedup rule 2 then treats the url as unknown). The job checks that the columns
+are there, not their values: a document with no url has a null url in the staged part (an empty string ranks the same; not a blank one, which ranks as known), never the
+placeholder text "not in source data", which dedup's rank_key counts as a known url (dedup/tests/test_missing_url.py); that text
+is written by the attribution table builder into its own rows. doc_id, text, pack_id and
+lang_label are always required. The setting is part of what a resume checks when it is given.
+
 Offline. Writes exclusively beneath ./out/. Train and heldout stay separate. No source text is printed or added to
 reports. The original clean.clean() and _run() execute; factories are wrapped only for counting. F2 is not part of this
 job. A pack the cleaner has no rules for is copied through with the status unsupported_passthrough.
@@ -580,6 +591,9 @@ def main(argv=None):
     text_hash = config.get('text_hash', False)
     if not isinstance(text_hash, bool):
         raise JobError('text_hash must be true or false')
+    required = config.get('required_columns', [])
+    if not (isinstance(required, list) and len(set(required)) == len(required) and all(isinstance(c, str) and c for c in required)):
+        raise JobError('required_columns must be a list of different column names')
     resume = config.get('resume', False) or args.resume
     load_clean(REPO / config['clean'], config['clean_sha256'])
     data = manifest(config, args.only)
@@ -590,6 +604,8 @@ def main(argv=None):
                    'audit_samples': config['audit_samples']}
     if text_hash:  # only when on: a job without it has the fingerprint and summary it always had
         fingerprint['text_hash'] = text_hash_spec()
+    if required:  # likewise
+        fingerprint['required_columns'] = required
     state, resumed = open_output(output, fingerprint, resume)
     # A resumed job looks at every finished part before it changes anything, and keeps those that verify.
     kept, cleanup = plan_resume(output, shards, config['audit_samples']) if resumed else ({}, [])
@@ -599,6 +615,12 @@ def main(argv=None):
     # checked against the manifest when it was cleaned: its report records that sha256).
     hashes = {}
     resolved = {s['path']: resolve_input(input_root, s, hashes) for s in todo}
+    lacking = {path: [c for c in required if c not in pq.read_schema(file).names] for path, file in resolved.items()} if required else {}
+    lacking = {path: gone for path, gone in lacking.items() if gone}
+    if lacking:  # before anything is written: the whole job would carry the gap into the corpus
+        first = sorted(lacking)[:5]
+        raise JobError(f'{len(lacking)} input part(s) lack required column(s): ' + '; '.join(f'{p}: {", ".join(lacking[p])}' for p in first)
+                       + (f'; and {len(lacking) - 5} more' if len(lacking) > 5 else ''))
     for leftover in cleanup:
         leftover.unlink()
     output.mkdir(parents=True, exist_ok=True)
@@ -624,6 +646,8 @@ def main(argv=None):
                   'rule_scope':{rid:sorted(packs) for rid,packs in clean.SCOPE.items()}}
     if text_hash:
         provenance['text_hash'] = fingerprint['text_hash']
+    if required:
+        provenance['required_columns'] = required
     print(json.dumps({'event':'start', 'selected_parts':len(shards), 'manifest_parts':len(data['shards']),
                       'sample_rows':data['total_docs'], 'clean_sha256':provenance['clean_sha256'],
                       'runner_sha256':provenance['runner_sha256'], 'scope':provenance['scope'],

@@ -895,3 +895,120 @@ def test_several_workers_make_the_hash_columns_of_one(sample):
     run(out="out/one", text_hash=True)
     assert run(out="out/three", workers=3, text_hash=True) == 0
     same_output(tmp / "out/three", tmp / "out/one")
+
+
+def test_a_job_with_text_hash_writes_the_columns_in_every_cleaned_part_and_one_without_does_not(sample):
+    tmp, shards, run = sample
+    assert run(out="out/plain") == 0 and run(out="out/hashed", text_hash=True) == 0
+    for shard in shards:
+        plain = pq.read_table(tmp / "out/plain" / shard["path"])
+        hashed = pq.read_table(tmp / "out/hashed" / shard["path"])
+        assert "text_hash" not in plain.schema.names and "key_words" not in plain.schema.names
+        assert hashed.schema.names == plain.schema.names + ["text_hash", "key_words"]
+        assert hashed.drop_columns(["text_hash", "key_words"]).equals(plain)
+        rows = hashed.to_pylist()
+        assert rows and all(r["text_hash"] == h1_expected(r["text"])[0] and len(r["text_hash"]) == 64 for r in rows)
+
+
+def test_text_hash_set_in_the_run_config_alone_reaches_the_written_parts(sample):
+    """The corpus-v2 wiring end to end: stages.clean.text_hash in the run config -> stage_args's generated clean.json (the
+    settings file leaves it off) -> the job -> a text_hash column in every cleaned part."""
+    import stage_args
+    tmp, shards, run = sample
+    settings = {k: v for k, v in run.config.items() if k in ("clean", "clean_sha256", "batch_size", "unsupported_policy", "audit_samples")}
+    (tmp / "settings.json").write_text(json.dumps(settings))
+    spec = dict(settings="settings.json", input="input", manifest=str(tmp / "manifest.json"), manifest_sha256=run.config["manifest_sha256"],
+                expected_parts={"train": 3, "heldout": 1}, text_hash=True)
+    path = stage_args.generated_config("clean", tmp / "settings.json", {"clean": tmp / "out" / "v2"}, tmp / "cfg", tmp, spec=spec)
+    assert json.loads(path.read_text())["text_hash"] is True
+    assert job.main(["--config", str(path), "--input-root", str(tmp / "input")]) == 0
+    assert all("text_hash" in pq.read_schema(tmp / "out/v2" / s["path"]).names for s in shards)
+
+
+# --- url and source: kept in the cleaned parts when the input has them, required when the config says so (corpus-v2) -----
+ATTRIBUTION = [("https://example.org/a", "fineweb-edu"), (None, None), ("", "")]   # the third document is dropped by the cleaner
+
+
+def write_attributed_part(root, split, pack, n, texts=TEXTS, extra=ATTRIBUTION):
+    """Like write_part, with url and source columns (made-up values: a url, an empty url, and nulls)."""
+    rows = [dict(doc_id=f"{split}-{pack}-{n}-d{i}", text=text, pack_id=pack, lang_label="en", url=url, source=source)
+            for i, (text, (url, source)) in enumerate(zip(texts, extra))]
+    path = root / split / pack / f"part-{n:05d}.parquet"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pq.write_table(pa.Table.from_pylist(rows), path)
+    return dict(path=f"{split}/{pack}/part-{n:05d}.parquet", pack_id=pack, split=split, rows=len(rows),
+                bytes=path.stat().st_size, sha256=job.digest(path))
+
+
+def attributed(tmp_path, monkeypatch, parts=(("train", "en-dclm", 0), ("train", "en-dclm", 1), ("heldout", "en-dclm", 0)), without=()):
+    """A job over made-up parts that have url and source, except the ones listed in `without` (they have neither)."""
+    monkeypatch.chdir(tmp_path)
+    shards = [write_part(tmp_path / "input", *p) if p in without else write_attributed_part(tmp_path / "input", *p) for p in parts]
+    config = dict(clean=str(CLEAN), clean_sha256=PIN, manifest=str(tmp_path / "manifest.json"), batch_size=2, audit_samples=5,
+                  manifest_sha256=write_manifest(tmp_path / "manifest.json", shards), expected_parts={"train": 2, "heldout": 1},
+                  unsupported_policy="passthrough_with_explicit_status", input_root="input", output_root="out/job")
+
+    def run(out="out/job", resume=False, **extra):
+        path = tmp_path / f"config-{out.replace('/', '_')}.json"
+        path.write_text(json.dumps(dict(config, output_root=out, **({"resume": True} if resume else {}), **extra)))
+        return job.main(["--config", str(path), "--input-root", str(tmp_path / "input")])
+    return shards, run
+
+
+def test_url_and_source_come_through_the_clean_job_row_for_row(tmp_path, monkeypatch):
+    shards, run = attributed(tmp_path, monkeypatch)
+    assert run() == 0
+    for shard in shards:
+        before = pq.read_table(tmp_path / "input" / shard["path"])
+        after = pq.read_table(tmp_path / "out/job" / shard["path"])
+        assert after.schema.names == before.schema.names == ["doc_id", "text", "pack_id", "lang_label", "url", "source"]
+        assert (after.schema.field("url").type, after.schema.field("source").type) == (pa.string(), pa.string())
+        want = {r["doc_id"]: (r["url"], r["source"]) for r in before.to_pylist()}
+        got = {r["doc_id"]: (r["url"], r["source"]) for r in after.to_pylist()}
+        assert len(got) == 2 and len(want) == 3 and all(want[d] == v for d, v in got.items())   # one doc dropped; the others keep both values
+        assert sorted(got.values(), key=str) == sorted(ATTRIBUTION[:2], key=str)                 # a url, and nulls as they were
+
+
+def test_a_part_without_url_and_source_is_still_cleaned_unless_they_are_required(tmp_path, monkeypatch):
+    shards, run = attributed(tmp_path, monkeypatch, without=[("train", "en-dclm", 1)])
+    assert run() == 0                                                  # corpus-v1: no rule, no error
+    assert pq.read_schema(tmp_path / "out/job" / shards[1]["path"]).names == ["doc_id", "text", "pack_id", "lang_label", "url"]
+
+
+def test_required_columns_stop_the_job_before_it_writes_when_a_part_lacks_one(tmp_path, monkeypatch):
+    shards, run = attributed(tmp_path, monkeypatch, without=[("train", "en-dclm", 1)])
+    with pytest.raises(job.JobError, match=r"1 input part\(s\) lack required column\(s\): train/en-dclm/part-00001.parquet: source"):
+        run(required_columns=["url", "source"])
+    assert not (tmp_path / "out").exists()                             # nothing written, not even job_state.json
+
+
+def test_required_columns_name_every_part_that_lacks_one(tmp_path, monkeypatch):
+    shards, run = attributed(tmp_path, monkeypatch, without=[("train", "en-dclm", 0), ("heldout", "en-dclm", 0)])
+    with pytest.raises(job.JobError) as stopped:
+        run(required_columns=["url", "source"])
+    message = str(stopped.value)
+    assert message.startswith("2 input part(s) lack required column(s)")
+    assert "heldout/en-dclm/part-00000.parquet: source" in message and "train/en-dclm/part-00000.parquet: source" in message
+    assert "part-00001" not in message                                 # the part that has both is not named
+
+
+def test_required_columns_pass_when_every_part_has_them_and_are_recorded(tmp_path, monkeypatch):
+    shards, run = attributed(tmp_path, monkeypatch)
+    assert run(required_columns=["url", "source"]) == 0
+    assert json.loads((tmp_path / "out/job/job_summary.json").read_text())["required_columns"] == ["url", "source"]
+
+
+@pytest.mark.parametrize("bad", ["url", [1], ["url", "url"], [""], None])
+def test_required_columns_must_be_a_list_of_different_names(tmp_path, monkeypatch, bad):
+    shards, run = attributed(tmp_path, monkeypatch)
+    with pytest.raises(job.JobError, match="required_columns must be a list of different column names"):
+        run(required_columns=bad)
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_resume_must_keep_the_required_columns(tmp_path, monkeypatch):
+    shards, run = attributed(tmp_path, monkeypatch)
+    interrupted(monkeypatch, lambda: run(required_columns=["url", "source"]), part="train/en-dclm/part-00001.parquet")
+    with pytest.raises(job.JobError, match="cannot resume: the job was started with another required_columns"):
+        run(resume=True)
+    assert run(resume=True, required_columns=["url", "source"]) == 0
