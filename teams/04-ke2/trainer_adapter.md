@@ -7,10 +7,13 @@ The dry run 1 implementation and evidence are retained below as V1 history.
 > **Production V5 code (TSAI's `era-v5-review-team-04`, 3 Dec), checked by [docs_vs_code/README.md](docs_vs_code/README.md):**
 > - **Codec:** the default is `onehot8192`: `G` = I(256), `Phi` = I(32), so D = 256 × 32 = **8,192**, and the input
 >   projection and `W_out` are (d_model, 8192) with init std 8192^-1/2. The 2,048 codec below (Hadamard `G`, DFT `Phi`)
->   stays in production as `lab2048` for parity; the #765 fixture still matches it exactly.
+>   stays in production as `lab2048` for parity, and the #765 fixture still passes against it (input to 3e-17,
+>   fp32 head logits to 1e-7 of the row's largest logit, inside the fixture's 1e-5). The fixture files are needed
+>   only for `lab2048`; the default codec has no fixture dependency.
 > - **Vocabulary dropout:** **one mask per optimizer step**. The trainer calls `head.begin_step(generator)` once per
 >   step (or `with head.step(generator):`); every microbatch and every loss chunk reuses that mask, and a training
->   forward without an open step raises. A fresh mask per forward or per microbatch is the 27 Nov fused-CE bug.
+>   forward without an open step raises. This replaces the lab rule of a new mask per forward (one per microbatch);
+>   the 27 Nov fused-CE bug was a mask drawn per loss chunk inside one forward, which the per-step mask also rules out.
 > - **Head and loss:** head maths in fp32 whatever the parameter dtype; `G`, `Phi` and the 1/sqrt(L) scales stay
 >   float64. Loss `head_ce.fused_kas_ce`: softcap 15 by default, targets equal to -100 are skipped.
 > The table below is the lab's dry run 2 path (#717), kept as history where it differs.
@@ -36,7 +39,8 @@ configuration, not an automatic conversion of a V1 checkpoint.
 
 `KASCodec`, `KASInput` and `KASHead` live in
 `teams/05-architecture/harness/week2/kas_v2.py`; `LanguageModel` selects them in `model.py`.
-The public #765 fixture files are a runtime dependency for the fixed codebook and must be present on the job host.
+The public #765 fixture files are a runtime dependency for the fixed codebook and must be present on the job host
+(lab path). In production only the `lab2048` codec reads them; the default `onehot8192` needs no fixture file.
 
 For final-normalized hidden rows `h`:
 
@@ -64,7 +68,7 @@ Draw one `(V, 1)` mask with keep probability 0.95 and use `tok_u * mask / 0.95`;
 rows are dropped, and evaluation consumes no dropout RNG. Production uses **one mask per optimizer step**:
 `head.begin_step(generator)` once per step, reused by every accumulation microbatch, loss chunk and
 recomputation, then `head.end_step()`; a training forward without an open step raises.
-*Superseded 3 Dec:* the #717 text gave each accumulation microbatch its own mask (the 27 Nov fused-CE bug).
+*Superseded 3 Dec:* the #717 text gave each accumulation microbatch its own mask; production uses one per step.
 
 ### Local validation and remaining checks
 

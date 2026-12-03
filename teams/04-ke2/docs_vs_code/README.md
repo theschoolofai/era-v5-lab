@@ -7,12 +7,13 @@ TSAI's production readiness task R2 (3 Dec): review the KE2 student-facing docs 
 ## What was wrong
 
 The docs a student follows to build or train the KAS input and head described the lab path of dry run 2 (#717, #765).
-The production code differs on three points; the first two would change a model or reintroduce a bug.
+The production code differs on three points; following the first two would build a different model or a different
+dropout schedule than production.
 
 | Doc (before) | Production code | Fixed in |
 |---|---|---|
 | Codec: Hadamard `G` (256, 64), DFT `Phi` (32, 32), D = 2,048 | Default codec `onehot8192`: `G` = I(256), `Phi` = I(32), D = 8,192 (`embedding_head.py` docstring item 1, `onehot_codec`, `KAS.__init__`). The 2,048 codec stays as `lab2048` for parity. | `output_shape.md`, `trainer_adapter.md`, `fixtures/kas_v2/README.md`, `gate3.md` |
-| Vocabulary dropout: a new mask on every forward call of the head, so each accumulation microbatch gets its own mask | **One mask per optimizer step**: `begin_step(generator)` draws it, every microbatch and loss chunk reuses it, `end_step()` clears it; a training forward without an open step raises (docstring item 3, `KASHead.forward`; `head_ce._keep`). A mask per forward is the 27 Nov fused-CE bug. | the same four docs |
+| Vocabulary dropout: a new mask on every forward call of the head, so each accumulation microbatch gets its own mask | **One mask per optimizer step**: `begin_step(generator)` draws it, every microbatch and loss chunk reuses it, `end_step()` clears it; a training forward without an open step raises (docstring item 3, `KASHead.forward`; `head_ce._keep`). The 27 Nov fused-CE bug (a mask drawn per loss chunk) is what this rule was added for. | the same four docs |
 | Input projection and `W_out` (d_model, 2048), init std 2048^-1/2 | (d_model, D) with std D^-1/2, so (d_model, 8192) and 8192^-1/2 by default | `output_shape.md`, `trainer_adapter.md`, `fixtures/kas_v2/README.md` (production note) |
 
 Also stated in the production notes, and checked: head maths in fp32 whatever the parameter dtype; `G`, `Phi` and the
@@ -21,7 +22,8 @@ targets equal to -100.
 
 The fixes keep the dry run 2 contract as history: each doc gets a short "Production V5 code" note, and the dropout
 paragraphs now give the production rule with a dated "Superseded 3 Dec" line for the old one. The #765 fixture is
-unchanged and still valid: production reproduces it exactly with the `lab2048` codec (check C2).
+unchanged and still valid: production passes it with the `lab2048` codec (check C2: input to 3e-17, fp32 head logits to
+1e-7 of each row's largest logit, inside the fixture's 1e-5).
 
 Not changed: the V1 docs (proof, decoder, determinism, margins; historical and labelled so), the lab arm docs under
 `handoff/arch_arms/` (the hashed n-gram memory there is a lab arm, not production KE-gram; KE-gram is task R1), and
