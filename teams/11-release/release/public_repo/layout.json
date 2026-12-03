@@ -1,0 +1,19 @@
+{
+ "about": "What each team folder becomes in the combined public repository. Only the listed paths go in. Every other path stays in the lab repository.",
+ "max_file_mb": 5,
+ "root_files": {"README.md": "teams/11-release/release/combined_readme_v0.md"},
+ "teams": {
+  "01-data-a": {"becomes": "Cleaning, duplicate removal and the shard writer", "take": ["pipeline", "spec_v1", "spec_v1_1", "dedup", "shards", "tests", "jobs/2026-12-02-sample-1pct-p1536/README.md"]},
+  "02-data-b": {"becomes": "Indian-language rules and the share of each language", "take": ["indic_rules", "mix", "romanised", "filters"]},
+  "03-tokenizer": {"becomes": "The frozen tokenizer and its checks", "take": ["release", "harness"]},
+  "04-ke2": {"becomes": "The output head with its tests", "take": ["src", "tests", "fixtures", "handoff/kas_v2_fold"]},
+  "05-architecture": {"becomes": "The model configuration and the training code", "take": ["configs", "harness", "tests", "experiments/evidence/run_a/metrics.jsonl", "jobs/evidence/2026-11-15-dryrun1-full/manifest.json", "jobs/evidence/2026-11-15-dryrun1/smoke.md"]},
+  "06-performance": {"becomes": "The loader and the fast training parts with their tests", "take": ["dataio", "models", "kernels", "correctness", "README.md"]},
+  "07-infrastructure": {"becomes": "Checkpoints, job queue and health checks", "take": ["ckpt", "common", "queue", "health", "launch", "slurm", "metrics", "adr", "jobs/restore_test"]},
+  "08-monitoring": {"becomes": "Dashboards and alarms", "take": ["alarms", "clickhouse", "grafana", "metrics_logger", "metrics", "alarms_dryrun1.md"]},
+  "09-evaluation": {"becomes": "The benchmark check of the training text and the checkpoint scorer", "take": ["decontam", "harness_lab", "harness"]},
+  "10-post-training": {"becomes": "Tuning code, chat format and the licence table", "take": ["sft", "rl-loop", "chat-format", "special-tokens", "licences", "tests", "docs/post_training_plan_v1.md", "results/lab5_dt_study.md"]},
+  "11-release": {"becomes": "Style checker and the public texts", "take": ["style", "checks", "model_card", "release"]},
+  "12-quantization": {"becomes": "Quantization, export and the Ollama path", "take": ["scripts", "ollama", "tokenizer", "quantize"]}
+ }
+}

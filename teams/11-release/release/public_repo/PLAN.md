@@ -1,0 +1,59 @@
+# Release plan for the combined public repository
+
+**Date:** 3 Dec 2026
+**Owner of this file:** Release
+
+This plan says what the public repository holds: its layout, its licence, its README, and what each team folder becomes. The tool `public_repo.py` checks the plan against main and builds the repository. The list of paths is `layout.json`.
+
+## Layout
+
+- The public repository has `README.md` and `SHA256SUMS` at the top, and the team folders under `teams/`. It gets `LICENSE` and `NOTICE` when TSAI decides.
+- Folder names do not change. Code files on main name their paths as `teams/<NN>-<name>/...`, so a new name would break them.
+- Only the listed paths go in. Every other path stays in the lab repository. A new file on main outside the list never becomes public by accident.
+
+## What each team folder becomes
+
+| Team folder | Becomes | What goes in |
+|---|---|---|
+| `01-data-a` | Cleaning, duplicate removal and the shard writer | `pipeline`, `spec_v1`, `spec_v1_1`, `dedup`, `shards`, `tests` |
+| `02-data-b` | Indian-language rules and the share of each language | `indic_rules`, `mix`, `romanised`, `filters` |
+| `03-tokenizer` | The frozen tokenizer and its checks | `release`, `harness` |
+| `04-ke2` | The output head with its tests | `src`, `tests`, `fixtures`, `handoff/kas_v2_fold` |
+| `05-architecture` | The model configuration and the training code | `configs`, `harness`, `tests` |
+| `06-performance` | The loader and the fast training parts with their tests | `dataio`, `models`, `kernels`, `correctness` |
+| `07-infrastructure` | Checkpoints, job queue and health checks | `ckpt`, `common`, `queue`, `health`, `launch`, `slurm`, `metrics`, `adr`, `jobs/restore_test` |
+| `08-monitoring` | Dashboards and alarms | `alarms`, `clickhouse`, `grafana`, `metrics_logger`, `metrics` |
+| `09-evaluation` | The benchmark check of the training text and the checkpoint scorer | `decontam`, `harness_lab`, `harness` |
+| `10-post-training` | Tuning code, chat format and the licence table | `sft`, `rl-loop`, `chat-format`, `special-tokens`, `licences`, `tests` |
+| `11-release` | Style checker and the public texts | `style`, `checks`, `model_card`, `release` |
+| `12-quantization` | Quantization, export and the Ollama path | `scripts`, `ollama`, `tokenizer`, `quantize` |
+
+`layout.json` also takes eight single files that the README names. Each team lead confirms the row of the team, or sends a change. When TSAI gives the production code, its folders replace these rows.
+
+## Licence
+
+TSAI decides the licence of the code. Main has no `LICENSE` file today. Three files hold code of others, and their notices must stay:
+
+| File | Notice in the file |
+|---|---|
+| `teams/06-performance/kernels/triton_cce.py` | Apple, with its own licence text |
+| `teams/06-performance/kernels/triton_liger.py` | LinkedIn, BSD 2-Clause |
+| `teams/06-performance/models/optim.py` | nanochat, MIT |
+
+Release found these by a search for licence words. Each team confirms that its folder has no other code of others. `NOTICE` then lists them. The licences of the data are in `teams/10-post-training/licences/licence_table.md`, and those of the model are TSAI's decision.
+
+## README
+
+`combined_readme_v0.md` becomes `README.md`. The tool checks that every path it names is in the public repository.
+
+## Before TSAI publishes
+
+| What is left | Owner |
+|---|---|
+| The licence of the code, and where the repository is published | TSAI |
+| Confirm the row of the team folder | Each team lead |
+| Home folder names in kept files | Monitoring, Data A, Tokenizer |
+| Paths that kept code names and the list leaves out: take them in, or say that they are not needed | Each owner team |
+| The placeholders of the README | The teams that the README names |
+
+Run `public_repo.py --list` for the file names. The tool looks for e-mail addresses, access keys, private keys, home folders and files over the size limit. It does not judge the text of a file.
