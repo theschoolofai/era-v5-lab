@@ -26,7 +26,9 @@ documents or private attribution is involved. Baseline generation is linear in
 pack count; it loads only the small historical metadata proposal.
 
 Outstanding: interface agreement, inventory expansion, populated current evidence,
-owner assessments, independent review and TSAI decisions. Executable approval and
-evidence gates, final hash verification, resource enforcement, checkpoint/recovery
-and integrated regressions are subsequent work. This delivery is not authorization
+owner assessments, independent review and TSAI decisions. The follow-up
+[offline preflight](../../../contracts/readiness-gate.md) now validates report and
+decision bindings; it does not wire gates into production runners. Final evidence
+consolidation, resource enforcement, checkpoint/recovery and integrated regressions
+remain subsequent work. This delivery is not authorization
 to submit or execute production jobs.
