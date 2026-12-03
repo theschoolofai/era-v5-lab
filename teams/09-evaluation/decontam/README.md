@@ -474,8 +474,9 @@ freeze rule and how to use it.
 |---|---|
 | `verify_fpset.py [--version V \| --set DIR] [--expect-set-sha256 SHA]` | checks every file of a set against the pin without a load, one JSON line, exit 0 or 1 (v3.2: 0.15 s) |
 | `decontam_check.py`, `canary_scan.py`, `check_shards.py`, `check_jsonl.py` `--expect-set-sha256 SHA` | refuse a set with another `set_sha256` before they read a document (exit 2) |
+| `check_shards.py`, `check_jsonl.py` `--expect-set-sha256 SHA` | also check every file of the set (`verify_set`, +0.15 s) before the first decode, so a changed file stops the run at once, also when every shard is already done |
 | `canary_scan.py --expect-set-sha256 SHA` | also checks every file of the set (`verify_set`, +0.15 s), because `canaries.txt` and the manifests decide which canaries it loads |
-| `Fingerprints(folder, expect_sha256=SHA)` | refuses another set, also with `verify=False` |
+| `Fingerprints(folder, expect_sha256=SHA)` | refuses another set (with `verify=False`, only `SHA256SUMS` and `MANIFEST.json` are compared with the pin) |
 
 The pin must be the full sha256 (64 hex characters, capitals accepted). A short pin such as `6d579bdf` is a usage error
 (exit 2). The tests are in `tests/test_pin.py`.

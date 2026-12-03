@@ -41,7 +41,8 @@ if str(HERE) not in sys.path:  # python -I leaves the script's folder out of sys
     sys.path.insert(0, str(HERE))
 
 from check_shards import (CANARY_COUNT, CANARY_LINE, DECONTAM_LINE, GB_PER_JOB, SET_LINE, CheckError,  # noqa: E402
-                          default_fingerprints, default_jobs, fingerprint_set_sha, lock_work, pin_arg, run)
+                          default_fingerprints, default_jobs, fingerprint_set_sha, lock_work, pin_arg, run,
+                          verify_pinned_set)
 
 PART_NAME = re.compile(r"^(?:.*[\\/])?(.+)\.part(\d{4,})\.jsonl:(\d+)$")  # 5+ digits past 9,999 parts
 MAX_PART_BYTES = 64_000_000
@@ -230,8 +231,8 @@ def main(argv=None):
         a.part_bytes = auto_part_bytes(sum(p.stat().st_size for p in a.files), a.jobs)
     try:
         set_sha = fingerprint_set_sha(a.fingerprints or default_fingerprints())
-        if a.expect_set_sha256 and set_sha != a.expect_set_sha256:
-            raise CheckError(f"the fingerprint set has set_sha256 {set_sha}, not the pinned {a.expect_set_sha256}")
+        if a.expect_set_sha256:
+            verify_pinned_set(a.fingerprints or default_fingerprints(), set_sha, a.expect_set_sha256)
     except CheckError as e:
         ap.error(str(e))
     for sub in ("text", "results"):

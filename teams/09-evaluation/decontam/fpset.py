@@ -335,7 +335,8 @@ class Fingerprints:
     exclude: benchmark IDs to leave out. Use it to check a protected set against the others,
     for example the G5 held-out file without heldout_g5_v1, which would match itself.
     Documents are normalized with the normalizer that the set names in MANIFEST.json.
-    expect_sha256: the pinned set_sha256. A set with another set_sha256 is refused, also with verify=False.
+    expect_sha256: the pinned set_sha256. A set with another set_sha256 is refused. With verify=False only
+    SHA256SUMS and MANIFEST.json are compared with the pin, not the other files.
     """
 
     def __init__(self, set_dir, benchmarks=None, verify=True, tags=None, exclude=None, expect_sha256=None):

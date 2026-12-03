@@ -59,7 +59,8 @@ Pin the `set_sha256`, not the folder name. Three ways:
 2. **Pass the pin to Team 9's checkers.** `decontam_check.py`, `canary_scan.py`, `check_shards.py` and
    `check_jsonl.py` take `--expect-set-sha256`. They refuse a set with another `set_sha256` before they read a
    document (exit 2). `check_shards.py` and `check_jsonl.py` pass the pin on to each `decontam_check.py` and
-   `canary_scan.py` process. `canary_scan.py` with a pin also checks every file of the set, because
+   `canary_scan.py` process. With a pin, `check_shards.py` and `check_jsonl.py` check every file of the set
+   before the first shard is decoded, and `canary_scan.py` also checks every file of the set, because
    `canaries.txt` and the manifests decide which canaries it loads. The pin must be the full sha256 (64 hex
    characters, capitals accepted).
 
@@ -69,8 +70,9 @@ Pin the `set_sha256`, not the folder name. Three ways:
        --expect-set-sha256 6d579bdf67a5348210d0c20439b75df27d71c22e3828445b2466171b8243ea5c
    ```
 
-3. **In Python**, `Fingerprints(folder, expect_sha256=PINS["v32"])` refuses another set, also with
-   `verify=False`. `fpset.verify_set(folder, expect_sha256=...)` is the check without the load.
+3. **In Python**, `Fingerprints(folder, expect_sha256=PINS["v32"])` refuses another set (with
+   `verify=False`, only `SHA256SUMS` and `MANIFEST.json` are compared with the pin).
+   `fpset.verify_set(folder, expect_sha256=...)` is the check without the load.
 
 Team 1's own pin (`SET` and `SET_SHA256` in `spec_v1/f2_rule.py` and `pipeline/run_f2_v3.py`) is Team 1's code. This
 PR does not change it. To move F2 to v3.2, set `SET = "v32"` and `SET_SHA256` to the value above.

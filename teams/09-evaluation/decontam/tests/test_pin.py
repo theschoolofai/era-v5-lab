@@ -230,3 +230,31 @@ def test_canary_scan_refuses_a_pin_with_lab_only(toy, tmp_path):
     doc.write_text("plain words", encoding="utf-8")
     r = run_script("canary_scan.py", doc, "--lab-only", "--expect-set-sha256", set_id)
     assert r.returncode == 2 and "cannot be used with --lab-only" in r.stderr
+
+
+def changed_shard_same_manifest(d):
+    """Change one hash file and leave SHA256SUMS and MANIFEST.json as they are (a damaged copy)."""
+    shard = next((d / "bench").glob("n13-*.tsv"))
+    data = shard.read_bytes()
+    shard.write_bytes(data[:-2] + (b"0" if data[-2:-1] != b"0" else b"1") + data[-1:])
+
+
+def test_runners_check_every_file_before_any_work(toy, tmp_path, capsys):
+    """The MANIFEST.json still gives the pin, so a check of set_sha256 alone passes. The full check does not."""
+    d, set_id = toy
+    changed_shard_same_manifest(d)
+    tok = tmp_path / "tokenizer.json"
+    tok.write_text("{}", encoding="utf-8")
+    (tmp_path / "shards").mkdir()
+    with pytest.raises(SystemExit) as e:
+        cs.main([str(tmp_path / "shards"), "--tokenizer", str(tok), "--work", str(tmp_path / "ws"),
+                 "--fingerprints", str(d), "--expect-set-sha256", set_id])
+    assert e.value.code == 2 and "sha256 does not match SHA256SUMS" in capsys.readouterr().err
+    assert not (tmp_path / "ws").exists()
+    f = tmp_path / "docs.jsonl"
+    f.write_text(json.dumps({"id": "d0", "text": "plain words"}) + "\n", encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        cj.main([str(f), "--fingerprints", str(d), "--jobs", "1", "--work", str(tmp_path / "wj"),
+                 "--expect-set-sha256", set_id])
+    assert e.value.code == 2 and "sha256 does not match SHA256SUMS" in capsys.readouterr().err
+    assert not (tmp_path / "wj").exists()

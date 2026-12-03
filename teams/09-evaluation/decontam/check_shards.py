@@ -101,6 +101,22 @@ def pin_arg(text):
     return fpset_pin_arg(text)
 
 
+def verify_pinned_set(folder, set_sha, pin):
+    """Check the whole set against the pin before any shard is decoded (fpset.verify_set, under a second for v3.2).
+    Without it, a changed file under an unchanged MANIFEST.json is found only after the decode, in every
+    decontam_check.py process, or never in a run where every shard is skipped as already done."""
+    if set_sha != pin:
+        raise CheckError(f"the fingerprint set has set_sha256 {set_sha}, not the pinned {pin}")
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    from fpset import verify_set
+
+    try:
+        verify_set(folder, expect_sha256=pin)
+    except (OSError, ValueError, KeyError) as e:
+        raise CheckError(f"{folder}: {e}") from None
+
+
 def default_fingerprints():
     """The set decontam_check.py and canary_scan.py use without --fingerprints (fpset.DEFAULT_VERSION)."""
     if str(HERE) not in sys.path:  # python -I leaves the script's folder out of sys.path
@@ -341,8 +357,8 @@ def main(argv=None):
     tok_sha = sha256_file(a.tokenizer)
     try:
         set_sha = fingerprint_set_sha(a.fingerprints or default_fingerprints())
-        if a.expect_set_sha256 and set_sha != a.expect_set_sha256:
-            raise CheckError(f"the fingerprint set has set_sha256 {set_sha}, not the pinned {a.expect_set_sha256}")
+        if a.expect_set_sha256:
+            verify_pinned_set(a.fingerprints or default_fingerprints(), set_sha, a.expect_set_sha256)
     except CheckError as e:
         ap.error(str(e))
     for sub in ("text", "results"):
