@@ -50,3 +50,7 @@ The notebook that ran differs from the code in this folder in two things, both f
 - **The W8A16 stage ran in another notebook** that did not hash its input checkpoint; it is tied to the revision and to Hugging Face's sha256, and `chain.json` says so.
 - The rollout-mismatch scores come from separate notebooks whose GGUFs were not hashed (sizes match); they are attached, not produced here.
 - One checkpoint, one seed; MMLU and ARC-Challenge only (Belebele is left out: every request is truncated at the 4,096-token context with this tokenizer). Not our own model: dry run 2 (#1028) stays the check on that.
+
+## The chain feeds the release check
+
+`../eval_wide/ship_check.py` reads `chain.json` from a results folder: each `score` stage's single GGUF input is the file that was scored, so its sha256 goes into `ship_rows.json` (`scored_gguf`), and `model` / `revision` give the model's identity. The stage must list all of the format's per-item files of the folder byte for byte, or the check exits 2. `../ollama/package_ollama.py` then refuses a packaged GGUF whose sha256 differs from the scored one (always), and refuses a real release (`--card` with a finished card) whose rows carry no scored sha256 (see `../ollama/README.md`).

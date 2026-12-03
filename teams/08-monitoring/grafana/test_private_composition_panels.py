@@ -38,8 +38,8 @@ def test_panels_exist_with_unique_ids_and_read_metrics_raw():
 def test_indic_panel_band_matches_the_alarm():
     p = _panels()[INDIC]
     steps = p["fieldConfig"]["defaults"]["thresholds"]["steps"]
-    assert [s["value"] for s in steps] == [None, 0.05, 0.11]  # 8% +/- 3 points, alarms.py rule 8 defaults
-    assert "ROWS BETWEEN 99 PRECEDING AND CURRENT ROW" in p["targets"][0]["rawSql"]  # the alarm's 100-batch window
+    assert [s["value"] for s in steps] == [None, 0.07, 0.09]  # 8% +/- 1 point, alarms.py rule 8 defaults
+    assert "ROWS BETWEEN 49 PRECEDING AND CURRENT ROW" in p["targets"][0]["rawSql"]  # the alarm's 50-batch window
     assert p["fieldConfig"]["defaults"]["unit"] == "percentunit"
 
 
@@ -84,8 +84,8 @@ def test_panel_sql_on_clickhouse():
             return [(int(r["step"]), r["series"], float(r["value"])) for r in map(json.loads, out.strip().splitlines())]
 
         indic = query(INDIC)
-        mean = {s: v for s, name, v in indic if name.endswith("100-batch mean (alarm)")}
-        assert math.isclose(mean[50], 0.08) and math.isclose(mean[60], 50 * 0.08 / 60)  # a partial window: 60 batches
+        mean = {s: v for s, name, v in indic if name.endswith("50-batch mean (alarm)")}
+        assert math.isclose(mean[50], 0.08) and math.isclose(mean[60], 40 * 0.08 / 50)  # 10 zero batches in the window
         assert {name for _, name, _ in query(LANES)} == {f"{run} english", f"{run} indic"}
         pos = query(POSITION)
         bpb = [v for _, name, v in pos if name.endswith("training bits per byte")]
