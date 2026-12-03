@@ -28,9 +28,13 @@ card for Hugging Face and Ollama"). With `--card <file>` the packager writes tha
 folder. From the repository root:
 
 ```
-python teams/12-quantization/ollama/package_ollama.py ... --out release \
+python teams/12-quantization/ollama/package_ollama.py ... --out release --model-id <results' model name> \
     --card teams/11-release/model_card/model_card_v0.md --ship-rows ship_rows.json
 ```
+
+A run with `--card` and a finished card is a real release (the final card run of `publish_plan.md`): `--card` without `--draft-card`, or
+`--draft-card` on a card with no placeholder, no TBD/TODO and a complete header (`--draft-card` does not make a finished card a draft). It cannot skip the
+release check, needs `--model-id`, and needs ship rows tied to the packaged bytes and to the model (next section). `release.json` records `"release": true`.
 
 - It removes the review record: the `## Review record` heading to the end of the file, and the `---` rule before it
   (a rule line counts only when the line before it is blank). The review record must be the last section, and no heading
@@ -70,7 +74,8 @@ python teams/12-quantization/ollama/package_ollama.py ... --out release \
   written again, and the copies in the job's `--out` folder stay as they were until copied over.
   The rerun needs the same release-check option as the job (`--ship-rows` or `--skip-ship-check`, below); `release.json` is
   rewritten with that run's `ship_check` record (`{"checked": true, "ship_rows", "ship_rows_sha256", "results", "rule_version",
-  "formats"}`, or `{"checked": false, "skipped": true, "reason"}`).
+  "formats", "model_id", "model_revision", "model_identity", "model_identity_checked", "bytes"}`, or `{"checked": false, "skipped": true, "reason"}`) and `"release"`.
+  The rerun with a finished `--card` is a real release, so the job's `--skip-ship-check` cannot be repeated there (see "The order for the real checkpoint" below).
   A rerun with a `--formats` list without `BF16` deletes `<name>-BF16.gguf` and `Modelfile.BF16` from the folder at its
   end, also ones the job made (`if "BF16" not in a.formats: bf16.unlink()`); asking for `BF16` again converts the export
   again. Use the job's own list (the default, `BF16 Q8_0`) to keep both files. A `.gguf` or `Modelfile.<format>` of another
@@ -88,7 +93,8 @@ With `--ship-rows` it refuses (exit 1, before anything is created) a requested f
 `not-eligible` (check 4 in warn mode or another check-3 limit in the guard, no guard record, or a task not on its full split),
 whose per-item files no longer have the recorded sha256, or whose verdict a recomputation does not reproduce. BF16 is checked
 as the base. `release.json` records `"ship_check": {"checked": true, "ship_rows" (file name), "ship_rows_sha256", "results" (the
-results folder from the repository root, else its name), "rule_version", "formats"}`.
+results folder from the repository root, else its name), "rule_version", "formats", "model_id", "model_revision", "model_identity", "model_identity_checked",
+"bytes"}` and, at the top level, `"release"` (below).
 
 ```
 python teams/12-quantization/eval_wide/ship_check.py <results folder> --base bf16 --out ship_rows.json   # --out: leaves a committed results folder unchanged
@@ -97,14 +103,46 @@ python teams/12-quantization/ollama/package_ollama.py ... --formats BF16 Q8_0 --
 
 `<results folder>` is one model's folder of per-format folders (`eval_wide/results/raw/<model>/`, `e2e/results/<model>/`).
 The file records the folder relative to itself or to the repository root; for a folder outside the repository, or one that moved, pass `--ship-results-dir <folder>` to the packager.
-The rule is `../docs/bitwidth_proposal.md` (limits are pinned to it by `eval_wide/test_ship_check.py`). For the real checkpoint, score
-bf16, Q8_0 and Q6_K with `eval_wide/` (guard checks at their defaults), run `ship_check.py` on that folder, and pass the file to the packager.
+The rule is `../docs/bitwidth_proposal.md` (limits are pinned to it by `eval_wide/test_ship_check.py`).
 
-**`--skip-ship-check "<reason>"`** is for a run that has no per-item scores: a stand-in with random weights, or a dry run before
-the checkpoint is scored. The reason must be one printable line of 1 to 200 characters (else exit 2, nothing created); it is printed at the start (stdout and stderr) and again at the end (stderr), and recorded as `"ship_check": {"checked": false, "skipped": true, "reason": ...}` in `release.json`. **A real release must not skip.**
+**The order for the real checkpoint** (the rows must describe the very files that are packaged):
+
+1. *Pre-score build.* Run the packager on the final export with `--skip-ship-check "pre-score build"` and no final card (a draft card with placeholders and `--draft-card` is fine) to
+   make the GGUFs (BF16, Q8_0, and Q6_K if it ships). It records `"release": false`.
+2. *Score exactly those files* with `eval_wide/` (guard checks at their defaults, full splits), recording each GGUF's sha256 and the model name and revision in an e2e `chain.json`
+   (the e2e notebook does this). `run_wide_gguf.py` itself writes only `gguf_bytes` today, so **today only an e2e `chain.json` can give a scored sha256, and so only an e2e chain can
+   pass a real release.** (Recording `gguf_sha256` in `run_meta` is planned, not built.)
+3. Run `ship_check.py <results folder> --out ship_rows.json` (it reads the chain from the folder).
+4. *Final run:* the same `--hf-dir`, `--tokenizer`, `--name` and `--out` (the pre-score GGUFs are reused), with
+   `--card <final card> --ship-rows ship_rows.json --model-id <the model name in the results> [--model-revision <revision>]` and no skip. A GGUF whose sha256 is not the scored one is
+   refused (and deleted), so a rebuild that is not byte-identical to what was scored cannot be released.
+
+**`--skip-ship-check "<reason>"`** is for a stand-in or draft run that has no per-item scores: a stand-in with random weights, a dry run before
+the checkpoint is scored (for example the pre-score build), or a rehearsal with a draft card that still has placeholders (`--draft-card`). The reason must be one printable line of 1 to 200 characters (else exit 2, nothing created); it is printed at the start (stdout and stderr) and again at the end (stderr), and recorded as `"ship_check": {"checked": false, "skipped": true, "reason": ...}` in `release.json`.
+
+**A real release cannot skip (TSAI's follow-up on #1140).** A run is a real release when it has `--card` and a finished card: `--card` without `--draft-card`, or `--draft-card` on a card with nothing left to warn about.
+Then `--skip-ship-check` is refused (exit 2, nothing created) and `--model-id` is required (exit 2); `--name` stays the file and Ollama name. `--ship-rows` must also tie the check to the
+bytes and the model:
+
+- **Bytes.** `ship_check.py` records per format the sha256 of the GGUF that was *scored* (`scored_gguf`), read from the e2e
+  `chain.json` in the results folder (or `--gguf-sha256-from <chain.json>`, a file inside the folder) or from `run_meta.gguf_sha256` in a format's
+  `summary.json` (no run writes that field yet). The packager hashes every GGUF it builds or finds in `--out` and refuses (exit 1) a format whose sha256 differs from the
+  scored one: same format name, other bytes. The refused GGUF and its Modelfile are deleted, and every run first deletes an earlier run's `release.json`, `README.md` and `smoke.json`
+  from `--out`, so a refused run leaves no record of another run next to the files. `release.json` records per format `"bytes": {"scored_gguf_sha256", "bytes_checked"}`.
+  A format with no scored sha256 in the file is refused in a real release ("the check ties to the format name only"); in any other run it is
+  allowed and recorded with `"bytes_checked": false`. `run_wide_gguf.py` writes only `gguf_bytes`, so older runs and any run outside an e2e chain have no scored sha256; nothing is invented for them.
+- **Model.** The file's `model_identity` (`name`, `revision`, from the chain and from every `run_meta.model` / `model_revision`) is compared with
+  `--model-id` (outside a real release the default is `--name`; the Hugging Face name or its last path part, any case) and with `--model-revision` when both sides have a
+  revision; a mismatch is refused, so another model's rows cannot admit this model's formats. A file that names no model is refused in a real
+  release, and when the file has a revision a real release needs `--model-revision`. `release.json` records the compared `model_id` and `model_revision`. The identity and the chain are re-read when the packager recomputes the rows, so editing them in `ship_rows.json` is refused too.
+
+`ship_rows.json` is schema `ship_rows/2`; a `/1` file is refused (run `ship_check.py` again). The packager also prints each `notes` entry of a
+passing row (for example "mmlu: interval excludes zero ..."; the verdict is unchanged).
+
 `run_ollama_job.py` takes the same options, applies the same checks before its long steps (also `--ship-results-dir` needs
-`--ship-rows`), prints the skip warning to stderr at the start, passes them on, and adds `ship_check` to its final JSON; it
-needs one of the two options.
+`--ship-rows`; `--skip-ship-check` is refused and `--model-id` required with a finished card, also with `--draft-card`), prints the skip warning to stderr at the start,
+passes them on (with `--card`, `--draft-card`, `--model-id`, `--model-revision`), and adds `release` and `ship_check` to its final JSON; it
+needs one of the two options. Without `--card` the job writes the packager's own draft card and is never a release.
 
 ## What the GGUF version cannot carry
 

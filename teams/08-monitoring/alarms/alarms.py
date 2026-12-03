@@ -13,11 +13,12 @@ using the rules from Session 15:
   7. val_regression (warn): optional; validation_bpb or validation_loss more than val_regression_frac above its
                          best value so far for val_patience validation runs in a row (off unless the fraction is set).
   8. indic_share (page): the mean native Indic share (`indic_share`, metrics_logger/composition.py) of the last
-                         indic_window logged batches (default 100) leaves indic_target +/- indic_tolerance (default
-                         8% +/- 3 points; Team 02's fixed 8% of every batch). Fires once per excursion and re-arms when
+                         indic_window logged batches (default 50) leaves indic_target +/- indic_tolerance (default
+                         8% +/- 1 point; Team 02's fixed 8% of every batch). Fires once per excursion and re-arms when
                          the mean is back in the band. Only rows that carry indic_share count; none -> never fires.
-                         Defaults from alarms/indic_share_false_alarm.py: 0 false pages in 200,000 clean batches
-                         whether or not the loader holds 8% per batch (docs/composition_w5.md section 3).
+                         Defaults for Team 06's MixtureLoader, which holds the share within 0.16 points in every batch:
+                         0 false pages in 200,000 clean batches (alarms/indic_share_false_alarm.py). A loader that does
+                         not hold it per batch needs 100 batches, +/- 3 points (docs/composition_w5.md section 3).
 
 Coverage (three states): besides the alarms it fires, the monitor records for each rule whether it could evaluate
 the data it was given: `coverage()` reports each rule as `evaluated` (it reached the point where it could fire),
@@ -30,7 +31,7 @@ Usage:
   python -I alarms.py --jsonl path/to/metrics.jsonl
   python -I alarms.py --jsonl path/to/metrics.jsonl --moe-patience 10 --bound gpu_alloc_gib::40
   python -I alarms.py --jsonl path/to/metrics.jsonl --coverage coverage.jsonl
-  python -I alarms.py --jsonl path/to/metrics.jsonl --indic-target 0.08 --indic-tolerance 0.03 --indic-window 100
+  python -I alarms.py --jsonl path/to/metrics.jsonl --indic-target 0.08 --indic-tolerance 0.01 --indic-window 50
 
 --moe-patience and --bound apply only with --jsonl. Omitting them leaves
 moe_patience at 1,000 and static_bound off. --bound is name:lo:hi; an empty
@@ -142,8 +143,8 @@ class AlarmMonitor:
         val_regression_frac=None,
         val_patience=1,
         indic_target=0.08,
-        indic_tolerance=0.03,
-        indic_window=100,
+        indic_tolerance=0.01,
+        indic_window=50,
     ):
         self.window = window
         self.min_window = min(min_window, window)
@@ -734,9 +735,9 @@ def main():
     ap.add_argument("--indic-target", type=float, default=None,
                     help="native Indic share target for indic_share on --jsonl (default 0.08)")
     ap.add_argument("--indic-tolerance", type=float, default=None,
-                    help="allowed distance of the rolling mean from the target (default 0.03, i.e. 3 points)")
+                    help="allowed distance of the rolling mean from the target (default 0.01, i.e. 1 point)")
     ap.add_argument("--indic-window", type=int, default=None,
-                    help="batches in the rolling mean for indic_share (default 100)")
+                    help="batches in the rolling mean for indic_share (default 50)")
     a = ap.parse_args()
 
     indic_args = {"indic_target": a.indic_target, "indic_tolerance": a.indic_tolerance, "indic_window": a.indic_window}

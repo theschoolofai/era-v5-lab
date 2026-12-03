@@ -4,6 +4,7 @@
     python teams/12-quantization/ollama/run_ollama_job.py --checkpoint ./inputs/dryrun2-1234 \
         --tokenizer ./inputs/tokenizer.json --texts ./inputs/texts --llama-cpp ./work/llama.cpp-b11669 \
         --quantize llama-quantize --work ./work --out ./out/ollama-dryrun2 [--name era-v5-dryrun2] \
+        [--card <model card> [--draft-card]] [--model-id <name> [--model-revision <40 hex>]] \
         (--ship-rows ship_rows.json | --skip-ship-check "dry run 2 (dryrun2-1234, step 1,221): not a release; no per-item benchmark scores")
 
 Steps (stops at the first failure; offline: everything is staged beforehand):
@@ -15,6 +16,10 @@ Steps (stops at the first failure; offline: everything is staged beforehand):
      The packager's release check is passed through (TSAI, #1140): --ship-rows for a checkpoint scored with eval_wide/,
      --skip-ship-check "<reason>" for a run with no per-item scores (one printable line, at most 200 characters;
      warned on stderr at the start, recorded in release.json and in the final JSON). One of them is required.
+     A REAL RELEASE is --card with a finished card (the packager's rule, TSAI's follow-up on #1140): --card without
+     --draft-card, or --draft-card on a card with nothing left to warn about. The job refuses --skip-ship-check then (exit 2,
+     before any step), and the packager also needs --model-id and ship rows that carry the scored GGUF sha256 and the model
+     (see package_ollama.py). Without --card the job's README is the packager's own draft card and the run is never a release.
 The GGUF files (hundreds of MB) go to <work>/release; ./out gets only the small files (under 1 MB).
 """
 from __future__ import annotations
@@ -49,8 +54,31 @@ def main() -> None:
     ap.add_argument("--tokens", type=int, default=20000)
     ap.add_argument("--ship-rows", type=Path, help="ship_rows.json (eval_wide/ship_check.py), passed to package_ollama.py")
     ap.add_argument("--ship-results-dir", type=Path, help="with --ship-rows, passed on")
-    ap.add_argument("--skip-ship-check", metavar="REASON", help="passed to package_ollama.py: no per-item scores, reason recorded")
+    ap.add_argument("--skip-ship-check", metavar="REASON", help="passed to package_ollama.py: no per-item scores, reason recorded "
+                    "(refused with a final --card)")
+    ap.add_argument("--card", type=Path, help="passed to package_ollama.py: the approved model card; with a finished card (no --draft-card, or nothing left to warn about) the run is a real release")
+    ap.add_argument("--draft-card", action="store_true", help="with --card: a rehearsal with an unfinished card (a skip stays allowed)")
+    ap.add_argument("--model-id", help="passed to package_ollama.py (required on a real release; else its default is --name)")
+    ap.add_argument("--model-revision", help="passed to package_ollama.py")
     a = ap.parse_args()
+    if a.draft_card and not a.card:
+        ap.error("--draft-card needs --card")
+    if a.model_revision and not a.ship_rows:
+        ap.error("--model-revision needs --ship-rows")
+    release_run = bool(a.card) and not a.draft_card
+    if release_run and a.skip_ship_check is not None:
+        ap.error("--skip-ship-check is refused on a real release (--card with a finished card): pass --ship-rows ship_rows.json, "
+                 "or use a draft card that still has placeholders, with --draft-card, for a rehearsal")
+    if a.card and a.draft_card:       # the packager's rule: a finished card is a real release, also with --draft-card
+        sys.path.insert(0, str(HERE))
+        from package_ollama import load_card
+        if not load_card(a.card, True)["warnings"]:
+            release_run = True
+            if a.skip_ship_check is not None:
+                ap.error("--skip-ship-check is refused on a real release: the card is finished (--draft-card does not make it a "
+                         "draft); pass --ship-rows ship_rows.json")
+    if release_run and not a.model_id:
+        ap.error("--model-id is required on a real release (--card with a finished card): the model the ship rows are for")
     if not a.ship_rows and a.skip_ship_check is None:
         ap.error("pass --ship-rows <ship_rows.json> or --skip-ship-check \"<reason>\" (checked before the long steps start)")
     if a.ship_rows and a.skip_ship_check is not None or (a.skip_ship_check is not None and not a.skip_ship_check.strip()):
@@ -77,13 +105,16 @@ def main() -> None:
          "--quantize", a.quantize, "--out", str(release), "--name", a.name, "--repo", a.repo,
          *(["--ship-rows", str(a.ship_rows)] if a.ship_rows else []),
          *(["--ship-results-dir", str(a.ship_results_dir)] if a.ship_results_dir else []),
+         *(["--card", str(a.card)] if a.card else []), *(["--draft-card"] if a.draft_card else []),
+         *(["--model-id", a.model_id] if a.model_id else []), *(["--model-revision", a.model_revision] if a.model_revision else []),
          *(["--skip-ship-check", a.skip_ship_check] if a.skip_ship_check is not None else [])],
         a.out / "logs/package.log")
     for f in ("README.md", "release.json", *(p.name for p in release.glob("Modelfile.*"))):
         shutil.copy(release / f, a.out / f)
     shutil.copy(hf / "export_report.json", a.out / "export_report.json")
     print(json.dumps({"gguf_files": [p.name for p in release.glob("*.gguf")], "release": str(release),
-                      "out": str(a.out), "ship_check": json.loads((release / "release.json").read_text())["ship_check"]},
+                      "out": str(a.out), "release": json.loads((release / "release.json").read_text()).get("release", False),
+                      "ship_check": json.loads((release / "release.json").read_text())["ship_check"]},
                      indent=1))
 
 

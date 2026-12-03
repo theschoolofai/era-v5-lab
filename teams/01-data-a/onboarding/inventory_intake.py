@@ -15,6 +15,10 @@ RANKING_BLOB = 'b37f6813567546cfde3b8307024ebf8552007b16'
 INVENTORY_FILE = ROOT / 'inventory/new_sources_7c142847.csv'
 RANKING_FILE = ROOT / 'inventory/b2_candidates_7c142847.csv'
 BASE_URL = f'https://github.com/theschoolofai/era-v5-lab/blob/{REVISION}/teams/01-data-a/supply/'
+# Current B1 corrections; the #959 snapshots above remain immutable replay inputs.
+CURRENT_REVISION = 'c8cfa1784f18826ec1f45bed8f68a2f06a787266'
+CURRENT_INVENTORY_BLOB = 'cc839f9ed1828adb89e9f1171812add3a0b30e0f'
+CURRENT_INVENTORY_FILE = ROOT / 'inventory/new_sources_c8cfa178.csv'
 F2_STATUS = 'ADOPTION_PENDING; #909/#1017/#1136 merged; Data A remains pinned to v2'
 
 
@@ -65,7 +69,7 @@ def ranking(raw=None, *, rows=None):
 
 @cache
 def current_rows():
-    return inventory()
+    return pinned_rows(CURRENT_INVENTORY_FILE.read_bytes(), CURRENT_INVENTORY_BLOB)
 
 
 def normalize_hub(value):
