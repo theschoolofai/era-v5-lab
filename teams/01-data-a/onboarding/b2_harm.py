@@ -2,7 +2,10 @@
 
   python3 -I -B teams/01-data-a/onboarding/b2_harm.py --pack PACK --sample DIR_OR_PARQUET --gold GOLD_CSV \
       --implementation-revision REV --execution-request-sha256 SHA --authors A[,B] --reviewers C,D --out REPORT.json \
-      [--cleaner PATH --cleaner-sha256 SHA]
+      [--cleaner PATH --cleaner-sha256 SHA] [--reference-pack IN_MIX_PACK]
+
+With --reference-pack, the sample and gold are an in-mix pack's (its 500-document pack and its existing gold), and
+the B2 pack's route runs on them: the regression rerun that needs no new reading.
 
 The route is the one PRD-3 item 3 records for the pack: an opt-in experiment (integration_proposal.EXPERIMENT_PACKS),
 the Nemotron-SFT-Math-v4 profile, or the pack's proposed profile in cleaning-decisions-v2, built with source_profiles
@@ -91,8 +94,11 @@ def route(pack, cleaner):
     return profile.name, rules, whole
 
 
-def gold_documents(sample, pack, ids):
-    """{doc_id: document} for the gold IDs, from one Parquet file or every Parquet file under a folder."""
+def gold_documents(sample, pack, ids, reference=None):
+    """{doc_id: document} for the gold IDs, from one Parquet file or every Parquet file under a folder.
+
+    With reference, the documents belong to that in-mix pack (its gold and its 500-document pack) and are handed
+    to the B2 route under the B2 pack's ID: the regression rerun of the route on existing gold."""
     import pyarrow as pa
     import pyarrow.compute as pc
     import pyarrow.parquet as pq
@@ -107,8 +113,10 @@ def gold_documents(sample, pack, ids):
         table = pq.read_table(path, columns=["doc_id", "text"] + [c for c in ("pack_id", "lang_label") if c in names])
         table = table.filter(pc.is_in(table["doc_id"], value_set=wanted.cast(table["doc_id"].type)))
         for row in table.to_pylist():
-            if row.setdefault("pack_id", pack) != pack:
+            owner = reference or pack
+            if row.setdefault("pack_id", owner) != owner:
                 raise ht.Fatal(f"{path.name}: doc_id {row['doc_id']} belongs to pack {row['pack_id']!r}")
+            row["pack_id"] = pack
             if row["doc_id"] in docs or not isinstance(row["text"], str):
                 raise ht.Fatal(f"{path.name}: duplicate or non-text doc_id {row['doc_id']}")
             docs[row["doc_id"]] = row
@@ -144,12 +152,13 @@ def run(args):
     base = {"gate": "gold_harm", "pack_id": args.pack, "implementation_revision": args.implementation_revision,
             "cleaner_sha256": args.cleaner_sha256, "execution_request_sha256": args.execution_request_sha256,
             "authors": authors, "reviewers": reviewers, "route": name,
-            "harm_test_sha256": sha(ht.__file__), "runner_sha256": sha(__file__)}
+            "harm_test_sha256": sha(ht.__file__), "runner_sha256": sha(__file__),
+            "mode": f"regression on {args.reference_pack} gold" if args.reference_pack else "the pack's own gold"}
     try:
         ids = ht.read_gold(args.gold)
     except ht.NotTestable:
         return dict(base, result="NOT_TESTABLE", gold={"file": args.gold.name, "sha256": sha(args.gold), "n": 0}), 2
-    docs, files = gold_documents(args.sample, args.pack, ids)
+    docs, files = gold_documents(args.sample, args.pack, ids, args.reference_pack)
     n = len(ids)
     results = [ht._result(rid, ht.run_rule(rule, docs, TIMEOUT), n, LIMIT) for rid, rule in rules]
     route_result = ht._result(name, ht.run_rule(whole, docs, TIMEOUT), n, LIMIT)
@@ -182,6 +191,7 @@ def main(argv=None):
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--cleaner", type=Path, default=CLEAN)
     p.add_argument("--cleaner-sha256", default=PIN)
+    p.add_argument("--reference-pack", help="regression: the sample and gold are this in-mix pack's, not the B2 pack's")
     args = p.parse_args(argv)
     try:
         report, code = run(args)

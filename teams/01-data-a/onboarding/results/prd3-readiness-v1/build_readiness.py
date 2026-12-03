@@ -9,7 +9,8 @@ addition packs. For each gate of readiness_tracker.GATES the row gives a status 
 No gate is PASS: no pack has current evidence, so every pack is NOT READY. Approvals (source selection, acquisition,
 cleaner adoption, production execution, training admission) are decisions for their owners and are not tracked here.
 Inputs, all committed: cleaning-decisions-v2, current/pack_coverage.csv and new-source-prep-v1 (B2), and the PRD-3
-outputs prd3-metadata-v1 (item 1), prd3-terms-v1 (item 2), prd3-transfers-v1 (item 3) and prd3-gold-harm-v1 (item 4).
+outputs prd3-metadata-v1 (item 1), prd3-terms-v1 (item 2), prd3-transfers-v1 (item 3) and prd3-gold-harm-v1 (item 4:
+gold_plan.csv for the blockers, gold_coverage.csv for each pack's proposed gold tier).
 """
 import sys
 sys.dont_write_bytecode = True  # importing the onboarding modules must not leave a __pycache__
@@ -32,6 +33,7 @@ ITEM1 = RESULTS / "prd3-metadata-v1/reconciliation.csv"
 ITEM2 = RESULTS / "prd3-terms-v1/terms_attribution.csv"
 ITEM3 = RESULTS / "prd3-transfers-v1/rule_transfers.csv"
 ITEM4 = RESULTS / "prd3-gold-harm-v1/gold_plan.csv"
+ITEM4_COVERAGE = RESULTS / "prd3-gold-harm-v1/gold_coverage.csv"
 MATH_ROUTES = ("math-shared-v1", "nemotron-sft-math-v4-v1")
 EXPERIMENTS = ("markup-prose-login-v1", "email-login-safe-v1")
 
@@ -59,6 +61,7 @@ def main():
         item1.setdefault(r["pack_id"], []).append(r)
     item2, item4 = by_pack_list(read(ITEM2)), by_pack_list(read(ITEM4))
     item3 = {r["pack_id"]: r for r in read(ITEM3)}
+    coverage4 = {r["pack_id"]: r for r in read(ITEM4_COVERAGE)}
     packs = baseline + [p for p in additions if p not in baseline]
     if set(packs) != set(item3) or len(packs) != 175:
         raise SystemExit("the baseline and the additions do not match item 3's 175 packs")
@@ -124,13 +127,17 @@ def main():
             pending.append(f"review: {t3['ledger_final_decision']}")
         g_clean = gate(blocked, pending)
 
-        # gold_harm: item 4
+        # gold_harm: item 4 (gold_coverage.csv's tier; gold_plan.csv's blockers)
         blocked, pending = [], []
-        if t4["tier"] == "3":
-            blocked.append(f"no gold, and gold cannot start: {t4['blockers']}")
+        c4 = coverage4[pack]
+        if c4["tier"] == "blocked":
+            blocked.append(f"no gold, and gold cannot start: {t4['blockers'] or c4['why']}")
+        elif c4["tier"] == "R+T":
+            pending.append(f"no B2 gold (NOT_TESTABLE); proposed R+T: rerun on existing gold, then a targeted read of "
+                           f"{c4['t_documents']} changed documents plus its group's controls")
         else:
-            pending.append(f"no gold (NOT_TESTABLE); gold tier {t4['tier']}; reads for 200 gold: "
-                           f"{t4['reads_per_pack_for_200']}")
+            pending.append(f"no B2 gold (NOT_TESTABLE); proposed R+N: rerun on existing gold, then new gold in the "
+                           f"{c4['n_set']} pooled set")
         g_gold = gate(blocked, pending)
 
         # conversion

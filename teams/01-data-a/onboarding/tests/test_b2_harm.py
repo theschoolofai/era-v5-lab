@@ -38,11 +38,11 @@ class B2HarmTests(unittest.TestCase):
             writer.writerows((i, 'reader-a', 'reader-b') for i in gold_ids)
         return self.tmp / 'sample', gold
 
-    def run_harm(self, pack, sample, gold, authors='author-x', reviewers='reviewer-c,reviewer-d'):
+    def run_harm(self, pack, sample, gold, authors='author-x', reviewers='reviewer-c,reviewer-d', extra=()):
         out = self.tmp / 'report.json'
         code = b2_harm.main(['--pack', pack, '--sample', str(sample), '--gold', str(gold),
                              '--implementation-revision', 'rev-test', '--execution-request-sha256', '0' * 64,
-                             '--authors', authors, '--reviewers', reviewers, '--out', str(out)])
+                             '--authors', authors, '--reviewers', reviewers, '--out', str(out), *extra])
         report = json.loads(out.read_text(encoding='utf-8')) if out.exists() else None
         return code, report, out
 
@@ -85,6 +85,15 @@ class B2HarmTests(unittest.TestCase):
 
     def test_gold_id_missing_from_sample_is_refused(self):
         sample, gold = self.fixture(EMAIL_ONLY, {'g1': PLAIN}, ['g1', 'g9'])
+        self.assertEqual(self.run_harm(EMAIL_ONLY, sample, gold)[0], 2)
+
+    def test_regression_runs_the_b2_route_on_reference_gold(self):
+        # the sample and gold belong to the in-mix reference pack; the B2 pack's route runs on them
+        sample, gold = self.fixture('cadj-commits', {'g1': PLAIN, 'g2': CONTACT, 'g3': PLAIN}, ['g1', 'g2', 'g3'])
+        code, report, _ = self.run_harm(EMAIL_ONLY, sample, gold, extra=('--reference-pack', 'cadj-commits'))
+        self.assertEqual((code, report['result'], report['mode']), (0, 'PASS', 'regression on cadj-commits gold'))
+        self.assertEqual(report['whole_route']['affected_unique'], 1)
+        # without --reference-pack, documents of another pack are refused
         self.assertEqual(self.run_harm(EMAIL_ONLY, sample, gold)[0], 2)
 
     def test_pack_without_route_is_refused(self):

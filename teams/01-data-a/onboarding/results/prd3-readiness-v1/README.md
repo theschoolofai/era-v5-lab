@@ -9,8 +9,9 @@ additions, and PRD-3 items 1 to 4 (`prd3-metadata-v1`, `prd3-terms-v1`, `prd3-tr
 python3 -I -B teams/01-data-a/onboarding/results/prd3-readiness-v1/build_readiness.py
 ```
 
-Speed and tests: 0.07 s wall time on one laptop, CPU only; onboarding tests 461 passed. The run log, pins and output
-hash are in [jobs/logs/2026-12-03-prd3-item4](../../../jobs/logs/2026-12-03-prd3-item4/README.md).
+Speed and tests: 0.23 s wall time on one laptop, CPU only; onboarding tests 465 passed. The run log, pins and output
+hash are in [jobs/logs/2026-12-03-prd3-item4-coverage](../../../jobs/logs/2026-12-03-prd3-item4-coverage/README.md)
+(the first build is in `jobs/logs/2026-12-03-prd3-item4`).
 
 | Status | Meaning |
 |---|---|
@@ -40,7 +41,9 @@ cleaner adoption, production execution, training admission) belong to their owne
   pack on the email-only route, that means: terms review; a 64-row pilot, not a representative sample; a transfer that
   carries no phone, address or secret rules and awaits approval; no gold; pilot conversion only; and no production
   dispatch.
-- **Every pack's `gold_harm` is at best PENDING:** no B2 pack has gold (item 4).
+- **Every pack's `gold_harm` is at best PENDING:** no B2 pack has gold (item 4). Its blocker names the proposed tier
+  from `../prd3-gold-harm-v1/gold_coverage.csv`: R+T for 131 packs (rerun on existing gold, then a targeted read),
+  R+N for 27 (new gold for new or modified cleaning behaviour).
 
 ## Columns
 

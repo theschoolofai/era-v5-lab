@@ -1,0 +1,81 @@
+Python 3.12.10
+
+## 1. Builders, run 1
+$ python3 -I -B teams/01-data-a/onboarding/results/prd3-gold-harm-v1/build_gold_coverage.py
+{
+ "packs": 175,
+ "class": {
+  "unchanged transfer": 137,
+  "new profile": 26,
+  "no route": 11,
+  "modified rules": 1
+ },
+ "tier": {
+  "R+T": 131,
+  "R+N": 27,
+  "blocked": 17
+ },
+ "unchanged_transfers_with_a_rule_failing_or_untested_on_reference_gold": 0,
+ "T": {
+  "packs": 131,
+  "groups": 26,
+  "documents": 1621,
+  "reviews": 3242,
+  "reviewers_at_100": 33
+ },
+ "N": {
+  "sets": {
+   "email-login-safe-v1": {
+    "packs": 17,
+    "yield_used": 0.282,
+    "documents": 710
+   },
+   "markup-prose-login-v1": {
+    "packs": 9,
+    "yield_used": 0.444,
+    "documents": 451
+   },
+   "nemotron-sft-math-v4-v1": {
+    "packs": 1,
+    "yield_used": 0.172,
+    "documents": 1163
+   }
+  },
+  "documents": 2324,
+  "reviews": 4648,
+  "reviewers_at_100": 47
+ },
+ "all": {
+  "documents": 3945,
+  "reviewers_at_100": 79
+ },
+ "median_yield_data_a": 0.282
+}
+real 0.10
+user 0.05
+sys 0.02
+$ python3 -I -B teams/01-data-a/onboarding/results/prd3-readiness-v1/build_readiness.py
+{"packs": 175, "ready": 0, "packs_with_a_blocked_gate": 18, "blocked_by_gate": {"metadata_terms": 5, "representative_sampling": 14, "cleaner_reliability": 11, "gold_harm": 17, "conversion": 18, "dispatch_downstream": 0}, "first_blocked_gate": {"cleaner_reliability": 4, "metadata_terms": 5, "none blocked": 157, "representative_sampling": 9}}
+real 0.23
+user 0.04
+sys 0.01
+b9b12600890c8f43b6bfd2062c7f96064ee4a13670544ff93857a32dd9e65003  teams/01-data-a/onboarding/results/prd3-gold-harm-v1/gold_coverage.csv
+96e406f0cf11e420e287edb5a22978706ad5925d265c7f78b04601ddd68c150a  teams/01-data-a/onboarding/results/prd3-readiness-v1/pack_readiness.csv
+
+## 2. Run 2 (outputs must hash the same)
+real 0.06
+user 0.04
+sys 0.01
+real 0.06
+user 0.04
+sys 0.01
+b9b12600890c8f43b6bfd2062c7f96064ee4a13670544ff93857a32dd9e65003  teams/01-data-a/onboarding/results/prd3-gold-harm-v1/gold_coverage.csv
+96e406f0cf11e420e287edb5a22978706ad5925d265c7f78b04601ddd68c150a  teams/01-data-a/onboarding/results/prd3-readiness-v1/pack_readiness.csv
+
+## 3. The three tools' tests
+$ python3 -B -m pytest teams/01-data-a/onboarding/tests/test_b2_gold.py teams/01-data-a/onboarding/tests/test_b2_harm.py teams/01-data-a/onboarding/tests/test_b2_reading_list.py -q --disable-warnings -p no:cacheprovider
+................                                                         [100%]
+16 passed in 2.71s
+real 3.53
+user 2.10
+sys 0.35
