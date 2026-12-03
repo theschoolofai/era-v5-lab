@@ -238,7 +238,8 @@ def prepare_checkpoint(args, py, work, name):
              '--eos', args.eos, '--verify', args.verify, *(['--spec', args.spec] if args.spec else []),
              *(['--drop-router-bias'] if args.drop_router_bias else []), *(['--drop-head-bias'] if args.drop_head_bias else []),
              '--target', args.target,
-             *(['--fold-head-bias', '--fold-texts', args.fold_texts, '--fold-tokens', args.fold_tokens] if getattr(args, 'fold_head_bias', False) else [])])
+             *(['--fold-head-bias', '--fold-texts', args.fold_texts, '--fold-tokens', args.fold_tokens, '--fold-device', getattr(args, 'fold_device', 'cpu')]
+               if getattr(args, 'fold_head_bias', False) else [])])
     return out, json.loads(report.read_text(encoding='utf-8'))
 
 
@@ -474,6 +475,7 @@ def main():
                     '(W + b v^T, fitted on --fold-texts); test A3 then uses the folded head')
     ap.add_argument('--fold-texts', help='folder of <lang>.txt files for --fold-head-bias (export_hf.py --fold-texts)')
     ap.add_argument('--fold-tokens', type=int, default=20000, help='ids per language for --fold-head-bias')
+    ap.add_argument('--fold-device', choices=('cpu', 'cuda'), default='cpu', help='device of the forward passes that fit the fold')
     ap.add_argument('--roundtrip', action='store_true', help='also run tokenizer/gguf_roundtrip.py on the bf16 GGUF: llama.cpp '
                     'must give the token ids of --tokenizer on held-out text (downloads about 20 MB the first time)')
     ap.add_argument('--no-a3', action='store_true', help="skip test A3 (llama.cpp on the bf16 GGUF against G5's model)")

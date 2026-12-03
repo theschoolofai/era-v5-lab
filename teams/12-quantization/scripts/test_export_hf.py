@@ -357,6 +357,12 @@ class FoldHeadBiasTests(unittest.TestCase):
         self.assertIn('folded into lm_head.weight', hb['action']); self.assertIn('fold', hb)
         self.assertEqual(r['fold_head_bias']['v_file'], 'head_fold_v.safetensors'); self.assertEqual(len(r['fold_head_bias']['v_sha256']), 64)
 
+    def test_the_fold_device_is_an_argument_and_v_comes_back_on_the_cpu(self):
+        r = self.export(fold_device='cpu')
+        from safetensors.torch import load_file
+        self.assertEqual(load_file(str(self.dir / 'hf' / 'head_fold_v.safetensors'))['v'].device.type, 'cpu')
+        self.assertIn('fold', r['kas_v2']['head_bias'])
+
     def test_a1_still_tests_the_unfolded_wiring_and_passes(self):
         self.assertTrue(self.export()['verify']['passed'])
 

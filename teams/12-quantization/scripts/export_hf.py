@@ -447,7 +447,7 @@ def fit_constant_direction(rows, ridge: float = 1e-4):
                            p01=round(hv.quantile(0.01).item(), 4), p99=round(hv.quantile(0.99).item(), 4))
 
 
-def fit_head_fold(state: dict, spec: dict, calib: list, held: list, window: int = 512, ridge: float = 1e-4) -> tuple:
+def fit_head_fold(state: dict, spec: dict, calib: list, held: list, window: int = 512, ridge: float = 1e-4, device: str = 'cpu') -> tuple:
     """Keep the KAS head's output bias in a head that has none. logits = W h + b; fit v with h . v ~ 1 over the final normalized
     hidden states h of G5's model on the calibration ids, then lm_head' = W + b v^T gives W' h = W h + b (h . v). Exact if h has a
     constant direction. Returns (v [d], report): the fit, and on the held-out ids the cost of the head bias dropped and of the fold,
@@ -459,7 +459,8 @@ def fit_head_fold(state: dict, spec: dict, calib: list, held: list, window: int 
     ref = LanguageModel(dict(spec, mtp='mtp_head.weight' in state), state['embedding.rows'].numpy(),
                         state['embedding.lengths'].numpy()).float().eval()
     load_reference(ref, state)
-    b = state['head.unigram'].float()
+    ref = ref.to(device)
+    b = state['head.unigram'].float().to(device)
     grabbed = []
     hook = ref.norm.register_forward_hook(lambda mod, inp, out: grabbed.append(out.detach().reshape(-1, out.shape[-1])))
 
@@ -467,7 +468,7 @@ def fit_head_fold(state: dict, spec: dict, calib: list, held: list, window: int 
         for i in range(0, len(ids) - 1, window):
             c = ids[i:i + window + 1]
             if len(c) > 1:
-                yield torch.tensor(c[:-1])[None], torch.tensor(c[1:])
+                yield torch.tensor(c[:-1], device=device)[None], torch.tensor(c[1:], device=device)
 
     with torch.no_grad():
         for ids in calib:
@@ -490,6 +491,7 @@ def fit_head_fold(state: dict, spec: dict, calib: list, held: list, window: int 
                     acc[k]['kl'] += (lp['full'].exp() * (lp['full'] - lp[k])).sum().item()
                 n += len(y)
     hook.remove()
+    v = v.cpu()
     rep = dict(method='lm_head weight W + b v^T, v fitted so that h . v is about 1 on the calibration ids (approximate)',
                calibration_tokens=sum(len(i) for i in calib), held_out_tokens=n, window=window, ridge=ridge, fit=fit,
                nats_per_token_full=round(nll_full / n, 5))
@@ -509,7 +511,7 @@ def export(checkpoint: Path, out: Path, spec_path: Path | None = None, tokenizer
            bos: str = '<|begin_of_text|>', eos: str = '<|endoftext|>', pad: str = '<|pad|>', dtype: str = 'bf16',
            n_verify: int = 0, tol: float = 1e-3, drop_router_bias: bool = False, drop_head_bias: bool = False,
            target: str = GRANITE, fold_head_bias: bool = False, fold_texts: Path | None = None, fold_ids: tuple | None = None,
-           fold_tokens: int = 20000, fold_window: int = 512, fold_calib_frac: float = 0.3) -> dict:
+           fold_tokens: int = 20000, fold_window: int = 512, fold_calib_frac: float = 0.3, fold_device: str = 'cpu') -> dict:
     import torch
     from safetensors.torch import save_file
     if target not in TARGETS:
@@ -625,7 +627,7 @@ def export(checkpoint: Path, out: Path, spec_path: Path | None = None, tokenizer
         if not is_kas(state):
             sys.exit('--fold-head-bias is for a KAS V2 checkpoint (head.unigram)')
         calib, held = fold_ids if fold_ids else split_fold_texts(fold_texts, tokenizer, fold_tokens, fold_calib_frac)
-        fold_v, fr = fit_head_fold(state, spec, calib, held, fold_window)
+        fold_v, fr = fit_head_fold(state, spec, calib, held, fold_window, device=fold_device)
         new_state['lm_head.weight'] = new_state['lm_head.weight'].float() + state['head.unigram'].float()[:, None] * fold_v[None, :]
         report['kas_v2']['head_bias'] = dict(kas_bias, action='folded into lm_head.weight: W + b v^T (approximate; no bias tensor is written)',
                                              fold=fr, note='A1 compares the unfolded export with G5 minus the bias; the fold is scored on held-out ids')
@@ -684,9 +686,10 @@ def main():
     ap.add_argument('--fold-tokens', type=int, default=20000, help='ids read per language')
     ap.add_argument('--fold-window', type=int, default=512)
     ap.add_argument('--fold-calib-frac', type=float, default=0.3, help='share of the ids that fits the fold; the rest scores it')
+    ap.add_argument('--fold-device', choices=('cpu', 'cuda'), default='cpu', help='device of the forward passes that fit and score the fold')
     a = ap.parse_args()
     export(a.checkpoint, a.out, a.spec, a.tokenizer, a.bos, a.eos, a.pad, a.dtype, a.verify, a.verify_tol, a.drop_router_bias,
-           a.drop_head_bias, a.target, a.fold_head_bias, a.fold_texts, None, a.fold_tokens, a.fold_window, a.fold_calib_frac)
+           a.drop_head_bias, a.target, a.fold_head_bias, a.fold_texts, None, a.fold_tokens, a.fold_window, a.fold_calib_frac, a.fold_device)
 
 
 if __name__ == '__main__':

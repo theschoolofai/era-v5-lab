@@ -60,7 +60,8 @@ def main() -> None:
     ap.add_argument('--tokens', type=int, default=20000)
     ap.add_argument('--calib-frac', type=float, default=0.3)
     ap.add_argument('--window', type=int, default=512)
-    ap.add_argument('--ngl', type=int, default=0)
+    ap.add_argument('--ngl', type=int, default=0, help='layers of the GGUF on the GPU (needs a CUDA build of llama-cpp-python)')
+    ap.add_argument('--device', choices=('cpu', 'cuda'), default='cpu', help='device of the native model')
     ap.add_argument('--out', type=Path, required=True)
     a = ap.parse_args()
 
@@ -76,6 +77,7 @@ def main() -> None:
     ref = LanguageModel(dict(spec, mtp='mtp_head.weight' in state), state['embedding.rows'].numpy(),
                         state['embedding.lengths'].numpy()).float().eval()
     export_hf.load_reference(ref, state)
+    ref = ref.to(a.device)
     _, held, nbytes = export_hf.split_fold_texts(a.texts, a.tokenizer, a.tokens, a.calib_frac, with_bytes=True)
     langs = sorted(p.stem for p in Path(a.texts).glob('*.txt'))
     llms = {n: Llama(model_path=p, n_ctx=a.window, n_batch=a.window, n_gpu_layers=a.ngl, logits_all=True, verbose=False) for n, p in ggufs}
@@ -91,7 +93,8 @@ def main() -> None:
                 continue
             x, y = torch.tensor(chunk[:-1])[None], torch.tensor(chunk[1:])
             with torch.no_grad():
-                native = ref(x, torch.ones_like(x, dtype=torch.bool))[0]
+                xd = x.to(a.device)
+                native = ref(xd, torch.ones_like(xd, dtype=torch.bool))[0].float().cpu()
             for n, llm in llms.items():
                 s = score_window(native, gguf_logits(llm, chunk[:-1]), y)
                 acc[n]['nll'] += s['nll_other']; acc[n]['same'] += s['same_top1']; acc[n]['kl'] += s['kl']
