@@ -1,6 +1,6 @@
 # Corpus-v1 data card: sections from aneeshads (AD)
 
-**Status:** text for [`data_card_v1.md`](data_card_v1.md) (#975). It answers the card's two "Pending — AD" items and adds the outcomes of AD's PRs since 28 November 2026 to the card sections they bear on. The sections follow the card's order. This file changes nothing on main.
+**Status:** text for [`data_card_v1.md`](data_card_v1.md) (#975). It answers the card's two "Pending - AD" items and adds the outcomes of AD's PRs since 28 November 2026 to the card sections they bear on. The sections follow the card's order. This file changes nothing on main.
 
 **Evidence cutoff:** 3 December 2026, 09:30 IST (UTC+05:30).
 
@@ -15,10 +15,10 @@ The corpus-v1 figures are from TSAI's returned files in [`jobs/results/2026-11-1
 | Cleaner | "One disclosed side effect is an email beside a ligature…" | Three side effects are on record ([#979](https://github.com/theschoolofai/era-v5-lab/pull/979)); see the replacement text below. |
 | Cleaner | the [harm report](spec_v1_1/results/cleaner/harm_tests.md) link | That report's current section is for the previous cleaner, `d275556e`. `b9e78f73`'s gold harm is in [`README_clean.md`](spec_v1_1/README_clean.md) and [`harm.txt`](jobs/logs/2026-11-28-clean-fix-1pct/harm.txt), with the same result. |
 | Cleaner | "the cleaner guide lists packs with no cleaning rules" | Name the six packs and give their corpus-v1 share (below). |
-| Cleaner | "Pending — AD" | Replaced by the text below. |
+| Cleaner | "Pending - AD" | Replaced by the text below. |
 | Deduplication and H3 | "Sanskrit and Odia pairs remain report-only" | Sanskrit pairs are report-only. Odia ↔ English did not run in corpus-v1: the job's [`h3.json`](jobs/2026-11-19-first-training/h3.json) compares en-fineweb-edu, ind-hi-fw2 and ind-sa-fw2 only. |
 | Deduplication and H3 | "E5d's Sanskrit reader/threshold decision remains pending" | E5d is decided ([#1027](https://github.com/theschoolofai/era-v5-lab/pull/1027)); see below. |
-| Deduplication and H3 | "Pending — AD" (H3) | Replaced by the text below. |
+| Deduplication and H3 | "Pending - AD" (H3) | Replaced by the text below. |
 | Completion table | the "Cleaner and H3" row | See "Completion evidence and review" below. |
 
 ## Source scope, composition and provenance
@@ -160,7 +160,7 @@ Add after the H1/H2 paragraphs (KS's items are unchanged):
   - a compact document table;
   - dedup within partitions only for the small groups.
 
-Replace the H3 paragraph's last three sentences and the H3 "Pending — AD" line with:
+Replace the H3 paragraph's last three sentences and the H3 "Pending - AD" line with:
 
 **Corpus-v1 H3.** Sources: [`h3_summary.json`](jobs/results/2026-11-19-first-training/h3_summary.json), [`h3_by_pack.csv`](jobs/results/2026-11-19-first-training/h3_by_pack.csv) and [`dedup_summary.json`](jobs/results/2026-11-19-first-training/dedup_summary.json).
 - Input: the cleaned parts of en-fineweb-edu, ind-hi-fw2 and ind-sa-fw2, both splits.
