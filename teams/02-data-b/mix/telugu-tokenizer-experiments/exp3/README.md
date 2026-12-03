@@ -8,7 +8,7 @@ Replacing 32 Telugu entries saved 38 tokens on 22 later politics articles, but r
 | Model | 131,072 vocabulary entries, 71,682,816 parameters, 12 layers, width 384, 6 attention heads, context 256, tied dense output |
 | Starting point | 100M inherited targets per seed. Frozen saw 110,041 complete pretraining documents and Hybrid128 saw 110,381. Both Hybrid arms share a parent checkpoint within each seed. |
 | New training | Two passes over excerpts from 100 politics articles, 302,138 UTF-8 bytes per arm. New tokens were chosen from training articles. Their embeddings start at the mean of their former pieces. |
-| Training settings | AdamW reset for every arm, learning rate 0.00003, 76 updates, zero skipped. Float16 autocast on Tesla T4 with float32 scoring. |
+| Training settings | AdamW reset for every arm, learning rate 0.00003, 76 updates, zero skipped. Float16 autocast on a 16 GB cloud GPU with float32 scoring. |
 
 ## Results
 
@@ -46,6 +46,6 @@ with open("scores.csv", newline="") as handle:
 PY
 ```
 
-For a GPU rerun, open [run.ipynb](run.ipynb) on Kaggle with two T4 GPUs and attach both notebook outputs listed in [kernel-metadata.json](kernel-metadata.json). Access to the original checkpoints and packed training streams is required. The notebook verifies their inputs and excludes secondary evaluation passages shorter than 16 base tokens or sharing 16 consecutive IDs with either parent training stream. The reference set retains its original preparation policy.
+For a GPU rerun, open [run.ipynb](run.ipynb) on Kaggle with two 16 GB cloud GPUs and attach both notebook outputs listed in [kernel-metadata.json](kernel-metadata.json). Access to the original checkpoints and packed training streams is required. The notebook verifies their inputs and excludes secondary evaluation passages shorter than 16 base tokens or sharing 16 consecutive IDs with either parent training stream. The reference set retains its original preparation policy.
 
 [Per-score counts, tokenizer hashes, evaluation hashes and cut hashes](scores.csv) · [Training time, throughput and peak GPU memory](training.csv) · [Paired document-bootstrap intervals](paired-comparisons.csv) · [Raw results](continuation-results.json)
