@@ -1,7 +1,11 @@
 """Check the shards in a folder against the files on disk, not against shards_summary.json alone.
 
   python -I teams/01-data-a/shards/verify_shards.py --out <shards dir> --manifest <run>/pipeline_manifest.json \
-      --tokenizer <c3>/tokenizer.json [--pack-table pack_table.json]
+      --tokenizer <tokenizer.json> --vocab-size N --eos-id ID --tokenizer-sha256 SHA [--special-start ID] [--pack-table pack_table.json]
+
+The vocabulary size, the EOS id and the tokenizer's sha256 are arguments (ShardSpec), not constants: nothing here is wired to one
+tokenizer. --special-start (optional) is the first id of a block of reserved ids, up to the end of the vocabulary, that may not
+occur in a document either; without it only the tokens the tokenizer marks special (and the EOS) are special.
 
 verify() looks at every shard manifest (<shard_id>.json) in --out and returns the problems it found (an empty list: all
 good) and the sha256 of the big files it read, so a caller does not have to hash them again.
@@ -27,8 +31,9 @@ tokens. Needs numpy, pyarrow and tokenizers (no torch).
 import sys
 sys.dont_write_bytecode = True
 
-import argparse, hashlib, json
+import argparse, hashlib, json, re
 from pathlib import Path
+from typing import NamedTuple, Optional
 
 import numpy as np
 import pyarrow.parquet as pq
@@ -38,9 +43,6 @@ sys.path.insert(0, str(HERE))
 import pack_table  # noqa: E402
 
 MAGIC, VERSION, HEADER_BYTES = 20261025, 2, 1024  # G6's .bin header: magic, version, token count (256 little-endian int32)
-VOCAB = 131_072
-EOS_ID, EOS = 130_822, "<|endoftext|>"
-SPECIAL_BLOCK = range(130_725, VOCAB)  # G3: named specials and reserved slots; plus every added token marked special
 SUMMARY, RECORD = "shards_summary.json", "cleaning_pipeline.json"
 TEMPLATE = HERE / "shard_manifest_v1.template.json"
 CHUNK = 1 << 24  # tokens looked at per step: a full shard is 2^26 tokens
@@ -54,9 +56,56 @@ def sha256(path):
     return h.hexdigest()
 
 
-def special_ids(tok):
-    """Every id that may not occur inside a document: the added tokens marked special, and G3's block of specials."""
-    return {i for i, t in tok.get_added_tokens_decoder().items() if t.special} | set(SPECIAL_BLOCK)
+class ShardSpec(NamedTuple):
+    """What a shard is written and checked against: the tokenizer's vocabulary size, its EOS id and its sha256, and
+    (optional) special_start, the first id of a block of reserved ids that runs to the end of the vocabulary."""
+    vocab_size: int
+    eos_id: int
+    tokenizer_sha256: str
+    special_start: Optional[int] = None
+
+
+def make_spec(vocab_size, eos_id, tokenizer_sha256, special_start=None):
+    """A ShardSpec, or ValueError saying what is wrong with the values."""
+    if not isinstance(vocab_size, int) or isinstance(vocab_size, bool) or vocab_size < 2:
+        raise ValueError(f"vocab size {vocab_size!r} is not an integer of at least 2")
+    if not isinstance(eos_id, int) or isinstance(eos_id, bool) or not 0 <= eos_id < vocab_size:
+        raise ValueError(f"EOS id {eos_id!r} is not an id below the vocab size {vocab_size}")
+    if not isinstance(tokenizer_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", tokenizer_sha256):
+        raise ValueError(f"tokenizer sha256 {tokenizer_sha256!r} is not 64 lowercase hex digits")
+    if special_start is not None and (not isinstance(special_start, int) or isinstance(special_start, bool) or not 0 <= special_start < vocab_size):
+        raise ValueError(f"special start {special_start!r} is not an id below the vocab size {vocab_size}")
+    return ShardSpec(vocab_size, eos_id, tokenizer_sha256, special_start)
+
+
+def add_spec_arguments(ap):
+    """The four arguments of a ShardSpec (the same for the writer, run_shards.py and this checker); spec_from_args reads them."""
+    ap.add_argument("--vocab-size", type=int, required=True, help="the tokenizer's vocabulary size, added tokens included")
+    ap.add_argument("--eos-id", type=int, required=True, help="the id that ends every document")
+    ap.add_argument("--tokenizer-sha256", required=True, help="the sha256 of the tokenizer.json the shards are made with")
+    ap.add_argument("--special-start", type=int, default=None,
+                    help="optional: the first id of a block of reserved ids, up to the end of the vocabulary, that may not occur in a "
+                         "document (default: only the tokens the tokenizer marks special, and the EOS)")
+
+
+def spec_from_args(a):
+    try:
+        return make_spec(a.vocab_size, a.eos_id, a.tokenizer_sha256, a.special_start)
+    except ValueError as e:
+        sys.exit(f"{Path(sys.argv[0]).name}: {e}")
+
+
+def spec_argv(spec):
+    """The command-line form of a ShardSpec (what add_spec_arguments reads): for a caller that starts the writer."""
+    return ["--vocab-size", str(spec.vocab_size), "--eos-id", str(spec.eos_id), "--tokenizer-sha256", spec.tokenizer_sha256,
+            *(["--special-start", str(spec.special_start)] if spec.special_start is not None else [])]
+
+
+def special_ids(tok, spec):
+    """Every id that may not occur inside a document: the added tokens marked special, the EOS, and the block from
+    spec.special_start to the end of the vocabulary (when there is one)."""
+    block = range(spec.special_start, spec.vocab_size) if spec.special_start is not None else ()
+    return {i for i, t in tok.get_added_tokens_decoder().items() if t.special} | {spec.eos_id} | set(block)
 
 
 def summary_shards(summary):
@@ -84,7 +133,7 @@ def check_shard(out, sid, m, ctx, bad, hashes):
     if lacking:
         return bad(sid, f"the manifest lacks {', '.join(lacking)}")
     for field, want in (("shard_id", sid), ("schema_version", "shard-v1"), ("format", "brahmic_u32_v2+doc_index"),
-                        ("token_dtype", "uint32"), ("eos_token_id", EOS_ID)):
+                        ("token_dtype", "uint32"), ("eos_token_id", ctx["spec"].eos_id)):
         if m[field] != want:
             bad(sid, f"{field} is {m[field]!r}, expected {want!r}")
     if m["split"] not in ("train", "validation") or not sid.startswith(f"{m['pack_id']}-{m['split']}-"):
@@ -170,11 +219,11 @@ def check_shard(out, sid, m, ctx, bad, hashes):
         special_at = []
         for a in range(0, n, CHUNK):
             chunk = np.asarray(tokens[a:a + CHUNK])
-            if int(chunk.max()) >= VOCAB:
-                return bad(sid, f"{files['payload_uri'].name}: a token id of {VOCAB} or more")
+            if int(chunk.max()) >= ctx["spec"].vocab_size:
+                return bad(sid, f"{files['payload_uri'].name}: a token id of {ctx['spec'].vocab_size} or more")
             special_at.append(np.flatnonzero(ctx["special"][chunk]) + a)
         special_at = np.concatenate(special_at)
-        if special_at.shape != (docs,) or not (special_at == idx[1:] - 1).all() or not (tokens[idx[1:] - 1] == EOS_ID).all():
+        if special_at.shape != (docs,) or not (special_at == idx[1:] - 1).all() or not (tokens[idx[1:] - 1] == ctx["spec"].eos_id).all():
             bad(sid, "a special id other than the EOS at the end of each document, or a document without it")
         elif meta is not None and ctx["content"]:
             for k in sorted({0, docs - 1}):  # the first and the last document, against the final data
@@ -191,7 +240,7 @@ def check_document(sid, k, meta, tokens, idx, ctx, bad):
     if got is None or got[0] != doc_id:
         return bad(sid, f"document {k}: row {row} of {part} is {got[0] if got else 'not there'}, the metadata says {doc_id}")
     ids = ctx["tok"].encode_batch([got[1]], add_special_tokens=False)[0].ids
-    if tokens[idx[k]:idx[k + 1]].tolist() != ids + [EOS_ID]:
+    if tokens[idx[k]:idx[k + 1]].tolist() != ids + [ctx["spec"].eos_id]:
         bad(sid, f"document {k} ({doc_id}) is not the tokens of its text in {part}")
     elif ctx["tok"].decode(ids, skip_special_tokens=False) != ctx["norm"](got[1]):
         bad(sid, f"document {k} ({doc_id}) does not decode to its normalized text")
@@ -202,9 +251,10 @@ def check_document(sid, k, meta, tokens, idx, ctx, bad):
             bad(sid, f"document {k} ({doc_id}): n_bytes, n_raw_bytes are {have}, its text gives {want}")
 
 
-def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None):
+def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, spec):
     """(problems, hashes). out: the shard folder; manifest: the run's pipeline_manifest.json (its final/ folder and F2 set);
-    tokenizer: tokenizer.json; table: pack_table.json; summary: shards_summary.json as a dict, or None.
+    tokenizer: tokenizer.json; table: pack_table.json; summary: shards_summary.json as a dict, or None;
+    spec: the ShardSpec (vocab size, EOS id, tokenizer sha256, optional special start) the shards must have.
     hashes: {file name: sha256} of every .bin, .idx.npy and .docs.parquet it read."""
     from tokenizers import Tokenizer
     out, manifest = Path(out), Path(manifest)
@@ -216,12 +266,17 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None):
     run = manifest.resolve().parent
     pm = json.loads(manifest.read_text(encoding="utf-8"))
     tok = Tokenizer.from_file(str(tokenizer))
-    special = np.zeros(VOCAB, dtype=bool)
-    special[sorted(i for i in special_ids(tok) if i < VOCAB)] = True
+    tok_sha = sha256(tokenizer)
+    if tok_sha != spec.tokenizer_sha256:
+        bad(None, f"the tokenizer given has sha256 {tok_sha[:12]}…, the spec says {spec.tokenizer_sha256[:12]}…")
+    if tok.get_vocab_size(with_added_tokens=True) != spec.vocab_size:
+        bad(None, f"the tokenizer given has a vocabulary of {tok.get_vocab_size(with_added_tokens=True)}, the spec says {spec.vocab_size}")
+    special = np.zeros(spec.vocab_size, dtype=bool)
+    special[sorted(i for i in special_ids(tok, spec) if i < spec.vocab_size)] = True
     record = out / RECORD
     ctx = {"keys": set(json.loads(TEMPLATE.read_text(encoding="utf-8"))) - set(pack_table.LICENCE),  # the licence fields are optional
            "table": pack_table.load(table), "tok": tok,
-           "tok_sha": sha256(tokenizer), "special": special, "final": run / "final",
+           "tok_sha": tok_sha, "spec": spec, "special": special, "final": run / "final",
            "norm": tok.normalizer.normalize_str if tok.normalizer is not None else (lambda t: t),
            "f2_set": next((s.get("set_sha256") for s in pm.get("stages", []) if s.get("stage") == "f2"), None),
            "record_sha": sha256(record) if record.is_file() else None, "content": True}
@@ -271,11 +326,12 @@ def main():
     ap.add_argument("--out", type=Path, required=True, help="the shard folder")
     ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
     ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json the shards were made with")
+    add_spec_arguments(ap)
     ap.add_argument("--pack-table", type=Path, default=pack_table.TABLE)
     a = ap.parse_args()
     summary = a.out / SUMMARY
     problems, _ = verify(a.out, a.manifest, a.tokenizer, a.pack_table,
-                         json.loads(summary.read_text(encoding="utf-8")) if summary.is_file() else None)
+                         json.loads(summary.read_text(encoding="utf-8")) if summary.is_file() else None, spec=spec_from_args(a))
     for p in problems:
         print(p, file=sys.stderr)
     print(f"verify_shards: {len(problems)} problem(s) in {a.out}")
