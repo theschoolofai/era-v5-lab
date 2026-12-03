@@ -119,6 +119,8 @@ def documents(out):
             assert row['doc_id'] not in records
             records[row['doc_id']] = row
     for part in b2.read_json(out / pc.PROVENANCE_INDEX)['parts']:
+        if not part['sidecar']:
+            continue
         for line in (out / part['sidecar']['path']).read_text().splitlines():
             record = json.loads(line)
             sidecars[record['doc_id']] = (part['asset_path'], record)
@@ -157,6 +159,7 @@ def test_fixture_conversion_meets_contracts(tmp_path):
         assert row['text'] == unicodedata.normalize('NFC', source_row['text'])
         assert 'café' in row['text'] and 'a‍b ﬁ Ａ x²' in row['text'] and '\n    indented' in row['text']
         assert row['pack_id'] == PACK and row['lang_label'] == 'en'
+        assert row['url'] == source_row['url'] and row['source'] is None  # upstream has no source column: null
         assert sidecar['metadata'] == {'url': source_row['url'], 'license': 'CC0-1.0'}
         id_source = {'source_id': FIXTURE['source_id'], 'revision': FIXTURE['revision'], 'upstream_split': 'train',
                      'pack_id': PACK, 'upstream_asset_path': path}
@@ -180,7 +183,8 @@ def test_ids_records_and_bytes_stable_across_batches_and_workers(tmp_path, confi
     assert documents(other.out) == documents(reference.out)
     shards = lambda s: b2.read_json(s.out / pc.MANIFEST)['shards']
     assert shards(other) == shards(reference)
-    assert b2.sha256(other.out / pc.PROVENANCE_INDEX) == b2.sha256(reference.out / pc.PROVENANCE_INDEX)
+    parts = lambda s: b2.read_json(s.out / pc.PROVENANCE_INDEX)['parts']
+    assert parts(other) == parts(reference)
 
 
 def test_part_size_changes_bytes_not_ids_or_records(tmp_path):
@@ -350,7 +354,9 @@ def test_quarantine_accounts_for_every_row_and_fails_closed(tmp_path):
     assert reasons == {'blank_text': 3, 'missing_or_non_string_field': 1}
     lines = [json.loads(l) for p in (setup.out / 'quarantine').rglob('*.jsonl') for l in p.read_text().splitlines()]
     assert sorted(l['upstream_row_ordinal'] for l in lines) == [0, 3, 4, 10]
-    assert all(set(l) == {'upstream_row_ordinal', 'reason', 'detail'} and 'Document' not in l['detail'] for l in lines)
+    assert all(l['row_position'] == l['upstream_row_ordinal'] for l in lines)
+    assert all(set(l) == {'row_position', 'upstream_row_ordinal', 'reason', 'detail'} and 'Document' not in l['detail']
+               for l in lines)
     assert pc.verify(setup.out)['status'] == 'PASS'
 
 
@@ -668,3 +674,202 @@ def test_converted_parts_pass_the_real_clean_job_through_dispatch(tmp_path, monk
     assert result['existing_pack_controls'] == 38
     cleaned = pq.ParquetFile(tmp_path / 'out/bundle/candidate-job' / part['path']).read().to_pylist()
     assert {r['doc_id'] for r in cleaned} == {r['doc_id'] for r in rows}
+
+
+# ---------------------------------------------------------------- review regressions (PR #99)
+
+
+def routed_setup(tmp, ordinals, *, assets=1, part_rows=40):
+    """A staged routed sample, as batch_onboarding stages one: original ordinals in a column, upstream path in the
+    registry."""
+    entry = candidate_entry(ELIGIBLE_HUB)
+    entry['upstream_asset_path'] = 'data/train-00003-of-00009.parquet'
+    entry['text_mapping']['row_ordinal_field'] = 'b2_upstream_row_ordinal'
+    root = Path(tmp) / 'assets' / entry['pack_id']
+    root.mkdir(parents=True)
+    rows = [{'text': text_for(7, o), 'url': f'https://example.net/u/{o}', 'b2_upstream_row_ordinal': o}
+            for o in ordinals]
+    pins = []
+    for i in range(assets):
+        name = f'sample-{i}.parquet'
+        pq.write_table(pa.Table.from_pylist(rows), root / name)
+        pins.append({'path': name, 'sha256': b2.sha256(root / name)})
+    entry['pilot_asset'] = {'path': pins[0]['path'], 'sha256': pins[0]['sha256'],
+                            'evidence_url': 'https://example.net/evidence'}
+    registry = Path(tmp) / 'registry.json'
+    registry.write_text(json.dumps({'schema_version': 1, 'sources': [entry]}))
+    source = {'source_id': entry['source_id'], 'pack_id': entry['pack_id'], 'revision': entry['revision'],
+              'assets': pins, 'selection': 'proposed', 'volume': {'unit': 'documents', 'limit': len(rows) * assets},
+              'sampling_seed': 974}
+    request = Path(tmp) / 'request.json'
+    request.write_text(json.dumps(make_request(Path(tmp) / 'out', [source], part_rows=part_rows)))
+    return entry, rows, root, request, registry
+
+
+def test_routed_input_keeps_original_ordinals_and_upstream_path(tmp_path):
+    """Review P1: original ordinals 100 and 200 stay 100 and 200, with IDs from the registry's upstream path."""
+    entry, rows, root, request, registry = routed_setup(tmp_path, [100, 200])
+    pc.run(request, registry, tmp_path / 'assets', REV, allow_candidate_test=True)
+    records, sidecars = documents(tmp_path / 'out')
+    id_source = {'source_id': entry['source_id'], 'revision': entry['revision'], 'upstream_split': 'train',
+                 'pack_id': entry['pack_id'], 'upstream_asset_path': entry['upstream_asset_path']}
+    assert sorted(r['upstream_row_ordinal'] for _, r in sidecars.values()) == [100, 200]
+    assert set(records) == {b2.doc_id(id_source, None, 100), b2.doc_id(id_source, None, 200)}
+    index = b2.read_json(tmp_path / 'out' / pc.PROVENANCE_INDEX)
+    assert {p['upstream_asset_path'] for p in index['parts']} == {entry['upstream_asset_path']}
+    assert pc.verify(tmp_path / 'out')['status'] == 'PASS'
+
+
+def test_routed_conversion_matches_the_existing_converter(tmp_path):
+    """Same staged sample through onboarding.convert and the runner: identical IDs, records and sidecars."""
+    ordinals = list(range(5, 5 + 3 * 50, 3))
+    entry, rows, root, request, registry = routed_setup(tmp_path, ordinals, part_rows=7)
+    pc.run(request, registry, tmp_path / 'assets', REV, allow_candidate_test=True)
+    sample = root / 'sample-0.parquet'
+    b2.convert(entry, sample, b2.sha256(sample), tmp_path / 'existing', fmt='parquet', split='train',
+               limit=len(rows), part_rows=10, pipeline_schema=True, allow_candidate_sample=True,
+               provenance_records=[{'url': r['url']} for r in rows])
+    existing = b2.read_json(tmp_path / 'existing/manifest.json')
+    old_rows = [r for s in existing['shards'] for r in pq.ParquetFile(tmp_path / 'existing' / s['path']).read().to_pylist()]
+    old_sidecar = [json.loads(l) for l in (tmp_path / 'existing/document_provenance.local.jsonl').read_text().splitlines()]
+    records, sidecars = documents(tmp_path / 'out')
+    assert {r['doc_id']: r for r in old_rows} == {k: {c: v[c] for c in pc.COLUMNS} for k, v in records.items()}
+    assert sorted(old_sidecar, key=lambda r: r['doc_id']) == sorted((r for _, r in sidecars.values()),
+                                                                    key=lambda r: r['doc_id'])
+
+
+@pytest.mark.parametrize('ordinals', [[3, 2, 9], [1, 1, 2], [0, None, 4], [-1, 0, 1]],
+                         ids=['decreasing', 'duplicate', 'missing', 'negative'])
+def test_routed_input_with_invalid_ordinals_is_refused(tmp_path, ordinals):
+    entry, rows, root, request, registry = routed_setup(tmp_path, [0, 1, 2])
+    bad = [dict(r, b2_upstream_row_ordinal=o) for r, o in zip(rows, ordinals)]
+    pq.write_table(pa.Table.from_pylist(bad, schema=pa.schema([('text', pa.string()), ('url', pa.string()),
+                                                                 ('b2_upstream_row_ordinal', pa.int64())])),
+                   root / 'sample-0.parquet')
+    data = json.loads(request.read_text())
+    data['sources'][0]['assets'][0]['sha256'] = b2.sha256(root / 'sample-0.parquet')
+    request.write_text(json.dumps(data))
+    with pytest.raises(pc.ConversionError, match='no valid upstream ordinal'):
+        pc.run(request, registry, tmp_path / 'assets', REV, allow_candidate_test=True)
+    assert not (tmp_path / 'out' / pc.MANIFEST).exists()
+
+
+def test_routed_input_with_several_assets_is_refused_before_reading(tmp_path):
+    entry, rows, root, request, registry = routed_setup(tmp_path, [1, 2], assets=2)
+    with pytest.raises(pc.ConversionError, match='exactly one staged asset'):
+        pc.run(request, registry, tmp_path / 'assets', REV, allow_candidate_test=True)
+    assert not (tmp_path / 'out' / pc.CHECKPOINT / 'parts').exists()
+
+
+@pytest.mark.parametrize('damage', ['truncate_part', 'delete_report', 'delete_sidecar'])
+def test_completed_output_is_reverified_before_a_rerun_succeeds(tmp_path, damage):
+    """Review P1: a rerun of a finished output re-verifies it; --resume repairs it to the same output."""
+    setup = Setup(tmp_path)
+    setup.run()
+    shards = b2.read_json(setup.out / pc.MANIFEST)['shards']
+    if damage == 'truncate_part':
+        part = sorted((setup.out / 'train').rglob('*.parquet'))[2]
+        part.write_bytes(part.read_bytes()[:-5])
+    elif damage == 'delete_report':
+        (setup.out / pc.REPORT).unlink()
+    else:
+        sorted((setup.out / 'provenance').rglob('*.jsonl'))[1].unlink()
+    with pytest.raises(pc.ConversionError, match='no longer verifies'):
+        setup.run()
+    result = setup.run(resume=True)
+    assert result['status'] == 'complete' and result['resumed']
+    assert b2.read_json(setup.out / pc.MANIFEST)['shards'] == shards
+    assert pc.verify(setup.out)['status'] == 'PASS'
+    assert setup.run()['status'] == 'already_complete'
+
+
+def test_wholly_quarantined_part_is_listed_and_accounted_for(tmp_path):
+    setup = Setup(tmp_path, bad={0: tuple(range(40))}, part_rows=40)
+    result = setup.run(max_quarantine_fraction=0.2)
+    assert result['total_docs'] == 360 and result['quarantined'] == 40
+    index = b2.read_json(setup.out / pc.PROVENANCE_INDEX)
+    first = index['parts'][0]
+    assert (first['rows'], first['quarantined'], first['data'], first['sidecar']) == (0, 40, None, None)
+    assert first['row_positions'] == [0, 40] and first['quarantine']['rows'] == 40
+    assert len(index['parts']) == len(b2.read_json(setup.out / pc.MANIFEST)['shards']) + 1
+    assert pc.verify(setup.out) == {**pc.verify(setup.out), 'status': 'PASS', 'quarantined': 40}
+
+
+@pytest.mark.parametrize('damage, message', [
+    ('delete_quarantine', 'quarantine list missing'),
+    ('edit_quarantine', 'quarantine list missing'),
+    ('delete_report', 'report missing'),
+    ('edit_report', 'report missing'),
+])
+def test_verify_binds_rejection_evidence_and_report(tmp_path, damage, message):
+    """Review P2: deleting or editing quarantine lists or the report fails verify."""
+    setup = Setup(tmp_path, bad={0: (3, 4, 10), 1: (0,)})
+    setup.run(max_quarantine_fraction=0.05)
+    assert pc.verify(setup.out)['status'] == 'PASS'
+    lists = sorted((setup.out / 'quarantine').rglob('*.jsonl'))
+    if damage == 'delete_quarantine':
+        lists[0].unlink()
+    elif damage == 'edit_quarantine':
+        lists[0].write_text(lists[0].read_text().replace('"row_position": 3', '"row_position": 5'))
+    elif damage == 'delete_report':
+        (setup.out / pc.REPORT).unlink()
+    else:
+        report = b2.read_json(setup.out / pc.REPORT)
+        report['quarantined'] = 0
+        (setup.out / pc.REPORT).write_text(json.dumps(report))
+    with pytest.raises(pc.ConversionError, match=message):
+        pc.verify(setup.out)
+
+
+def test_compressed_jsonl_is_decoded_once_whatever_the_part_count(tmp_path, monkeypatch):
+    """Review P2: 1,600 rows in 160 parts decode 1,600 rows to plan and 1,600 to convert, not once per unit."""
+    import pyarrow as pa
+    entry = copy.deepcopy(FIXTURE)
+    root = tmp_path / 'assets' / PACK
+    root.mkdir(parents=True)
+    with pa.output_stream(str(root / 'rows.jsonl.zst'), compression='zstd') as sink:
+        for i in range(1600):
+            sink.write((json.dumps({'text': text_for(4, i)}) + '\n').encode())
+    source = {'source_id': entry['source_id'], 'pack_id': PACK, 'revision': entry['revision'],
+              'assets': [{'path': 'rows.jsonl.zst', 'sha256': b2.sha256(root / 'rows.jsonl.zst')}],
+              'selection': 'proposed', 'volume': {'unit': 'documents', 'limit': 1600}, 'sampling_seed': 974}
+    request = tmp_path / 'request.json'
+    request.write_text(json.dumps(make_request(tmp_path / 'out', [source], part_rows=10)))
+    registry = tmp_path / 'registry.json'
+    registry.write_text(json.dumps({'schema_version': 1, 'sources': [entry]}))
+    real, decoded = pc.jsonl_records, []
+
+    def counting(*args, **kwargs):
+        for row in real(*args, **kwargs):
+            decoded.append(1)
+            yield row
+
+    monkeypatch.setattr(pc, 'jsonl_records', counting)
+    result = pc.run(request, registry, tmp_path / 'assets', REV, allow_fixture=True)
+    assert result['parts'] == 160 and result['total_docs'] == 1600
+    assert len(decoded) == 2 * 1600
+
+
+def test_url_and_source_columns_satisfy_the_corpus_v2_clean_job(tmp_path):
+    """Sync with #1242: the real clean job, run with required_columns ["url", "source"], accepts the output and carries
+    both columns through."""
+    setup = Setup(tmp_path / 'convert')
+    setup.run()
+    out = setup.out
+    manifest = b2.read_json(out / pc.MANIFEST)
+    clean = ROOT.parent / 'spec_v1_1/clean.py'
+    config = {'clean': str(clean), 'clean_sha256': b2.sha256(clean), 'manifest': str(out / pc.MANIFEST),
+              'manifest_sha256': b2.sha256(out / pc.MANIFEST), 'expected_parts': {'train': len(manifest['shards'])},
+              'batch_size': 64, 'audit_samples': 5, 'unsupported_policy': 'passthrough_with_explicit_status',
+              'input_root': str(out), 'output_root': 'out/job', 'required_columns': ['url', 'source']}
+    (tmp_path / 'clean.json').write_text(json.dumps(config))
+    done = subprocess.run([sys.executable, '-I', str(ROOT.parent / 'pipeline/clean_job.py'), '--config',
+                           str(tmp_path / 'clean.json')], cwd=tmp_path, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr[-2000:]
+    summary = json.loads((tmp_path / 'out/job/job_summary.json').read_text())
+    assert summary['required_columns'] == ['url', 'source']
+    for shard in manifest['shards']:
+        before = pq.read_table(out / shard['path']).to_pylist()
+        after = pq.read_table(tmp_path / 'out/job' / shard['path']).to_pylist()
+        assert {r['doc_id']: (r['url'], r['source']) for r in after} == \
+               {r['doc_id']: (r['url'], r['source']) for r in before}

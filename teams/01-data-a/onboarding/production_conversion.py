@@ -18,10 +18,13 @@ accepted sources need an approved request, which the draft v1 schema cannot expr
 Output layout (the data tree is what the pipeline's clean stage and build_inventory.py read; nothing else in it is
 Parquet):
 
-  <root>/train/<pack>/part-<asset:5><seq:7>.parquet   doc_id, pack_id, text, lang_label (strings, non-null)
-  <root>/provenance/index.json                         per-part sidecar list; the manifest's document_provenance
+  <root>/train/<pack>/part-<asset:5><seq:7>.parquet   doc_id, pack_id, text, lang_label (strings, non-null),
+                                                       url, source (strings, null when upstream has none)
+  <root>/provenance/index.json                         every planned part with its row range, data, sidecar and
+                                                       quarantine hashes, and the report hash; the manifest's
+                                                       document_provenance
   <root>/provenance/train/<pack>/part-….jsonl          one attribution record per document, in part row order
-  <root>/quarantine/train/<pack>/part-….jsonl          rejected input rows: ordinal and reason code, never text
+  <root>/quarantine/train/<pack>/part-….jsonl          rejected input rows: position, ordinal and reason, never text
   <root>/conversion_report.json                        accounting, settings, resources and timings
   <root>/conversion_manifest.json                      written last: the commit point of the run
   <root>/_checkpoint/                                  run state, plan and one record per committed part
@@ -65,7 +68,10 @@ MANIFEST_SCHEMA = CONTRACTS / 'conversion-manifest.schema.json'
 
 SCHEMA_VERSION = 1
 SPLIT = 'train'  # the draft contract admits candidate train outputs only; heldout needs an approved split policy
-COLUMNS = ('doc_id', 'pack_id', 'text', 'lang_label')
+COLUMNS = ('doc_id', 'pack_id', 'text', 'lang_label')  # required, non-null
+# Corpus-v2 staging keeps url and source in the parts (TSAI, 29 Nov; clean_job required_columns, #1242):
+# the upstream string or null, never placeholder text.
+OUTPUT_COLUMNS = COLUMNS + ('url', 'source')
 DOC_ID_SCHEME = 'sha256-source-revision-split-pack-upstream-path-row-v2-provisional'
 CANDIDATE_TEST_MAX_DOCS = 100_000
 DEFAULT_ROW_GROUP_ROWS = 50_000
@@ -415,7 +421,7 @@ class PartWriter:
         import pyarrow as pa
         import pyarrow.parquet as pq
         self.pa, self.pq = pa, pq
-        self.schema = pa.schema([(c, pa.string()) for c in COLUMNS])
+        self.schema = pa.schema([(c, pa.string()) for c in OUTPUT_COLUMNS])
         self.paths = part_paths(out, pack, stem)
         # The process ID keeps two writers of one part (a resumed run and a dying orphan) off each other's files.
         self.staged = {k: p.with_name(f'.{p.name}.{os.getpid()}.tmp') for k, p in self.paths.items() if k != 'record'}
@@ -425,24 +431,33 @@ class PartWriter:
         self.sidecar = self.staged['sidecar'].open('w', encoding='utf-8')
         self.quarantine = self.staged['quarantine'].open('w', encoding='utf-8')
         self.row_group_rows, self.row_group_bytes = row_group_rows, row_group_bytes
-        self.buffer, self.buffer_bytes = {c: [] for c in COLUMNS}, 0
+        self.buffer, self.buffer_bytes = {c: [] for c in OUTPUT_COLUMNS}, 0
         self.rows, self.text_bytes, self.reasons = 0, 0, {}
+        self.ordinals = []  # first and last upstream ordinal of the part, kept or quarantined
+
+    def note(self, ordinal):
+        if not self.ordinals:
+            self.ordinals = [ordinal, ordinal]
+        self.ordinals[1] = ordinal
 
     def add(self, record, provenance):
-        for column in COLUMNS:
+        for column in OUTPUT_COLUMNS:
             self.buffer[column].append(record[column])
         size = len(record['text'].encode('utf-8'))
         self.buffer_bytes += size
         self.text_bytes += size
         self.rows += 1
+        self.note(provenance['upstream_row_ordinal'])
         self.sidecar.write(json.dumps(provenance, ensure_ascii=False, sort_keys=True) + '\n')
         if len(self.buffer['doc_id']) >= self.row_group_rows or self.buffer_bytes >= self.row_group_bytes:
             self.flush()
 
-    def reject(self, ordinal, bad):
+    def reject(self, position, ordinal, bad):
         self.reasons[bad.reason] = self.reasons.get(bad.reason, 0) + 1
-        self.quarantine.write(json.dumps({'upstream_row_ordinal': ordinal, 'reason': bad.reason,
-                                          'detail': bad.detail}, sort_keys=True) + '\n')
+        if ordinal is not None:
+            self.note(ordinal)
+        self.quarantine.write(json.dumps({'row_position': position, 'upstream_row_ordinal': ordinal,
+                                          'reason': bad.reason, 'detail': bad.detail}, sort_keys=True) + '\n')
 
     def flush(self):
         if not self.buffer['doc_id']:
@@ -451,7 +466,7 @@ class PartWriter:
             self.writer = self.pq.ParquetWriter(self.staged['data'], self.schema, compression='zstd')
         table = self.pa.Table.from_pydict(self.buffer, schema=self.schema)
         self.writer.write_table(table, row_group_size=table.num_rows)
-        self.buffer, self.buffer_bytes = {c: [] for c in COLUMNS}, 0
+        self.buffer, self.buffer_bytes = {c: [] for c in OUTPUT_COLUMNS}, 0
 
     def close(self):
         self.flush()
@@ -489,9 +504,26 @@ def commit_part(out, writer, record):
             final.unlink(missing_ok=True)
             files[kind] = None
     record = dict(record, rows=writer.rows, quarantined=quarantined, reasons=dict(sorted(writer.reasons.items())),
-                  text_utf8_bytes=writer.text_bytes, files=files)
+                  text_utf8_bytes=writer.text_bytes, upstream_ordinals=writer.ordinals or None, files=files)
     atomic_json(writer.paths['record'], record)
     return record
+
+
+def text_column(row, name):
+    """An attribution column carried into the part: the upstream string, or null. Never placeholder text, which
+    dedup would rank as a known value (pipeline/README.md, dedup/tests/test_missing_url.py)."""
+    value = row.get(name)
+    return value if isinstance(value, str) else None
+
+
+def routed_ordinal(row, field, previous, position, asset):
+    """The original upstream ordinal a routed (staged-sample) input carries, checked as onboarding.convert checks it.
+    A missing, negative or non-increasing ordinal is a staging defect: the run stops rather than invent an ID."""
+    value = row.get(field) if not isinstance(row, Bad) else None
+    require(type(value) is int and value >= 0 and (previous is None or value > previous),
+            f'{asset}: row {position} has no valid upstream ordinal in {field} '
+            '(ordinals must be non-negative integers, unique and increasing)')
+    return value
 
 
 def process_unit(task):
@@ -509,9 +541,10 @@ def process_unit(task):
     else:
         rows = jsonl_range(path, start, end, task['max_line_bytes'], memory_check)
     id_source = dict(task['id_source'])
+    ordinal_field = task['row_ordinal_field']
     mapping, pack, lang = task['mapping'], task['pack_id'], task['lang_label']
     index, writer, seen, committed, text_bytes = 0, None, 0, 0, 0
-    expected = start
+    expected, previous = start, None
 
     def open_part(part):
         return PartWriter(out, pack, part['stem'], task['row_group_rows'], task['row_group_bytes']) \
@@ -523,7 +556,8 @@ def process_unit(task):
             return
         record = {'pack_id': pack, 'part': f"{SPLIT}/{pack}/{part['stem']}.parquet", 'stem': part['stem'],
                   'asset_index': task['asset_index'], 'asset_path': task['asset_path'],
-                  'asset_sha256': task['asset_sha256'], 'sequence': part['seq'],
+                  'asset_sha256': task['asset_sha256'], 'upstream_asset_path': id_source['upstream_asset_path'],
+                  'row_ordinal_field': ordinal_field, 'sequence': part['seq'],
                   'start': part['start'], 'end': part['end'], 'fingerprint': task['fingerprint']}
         memory_check.alive()
         record = commit_part(out, active, record)
@@ -534,24 +568,34 @@ def process_unit(task):
         index += 1
     writer = open_part(parts[index])
     try:
-        for ordinal, row in rows:
-            require(ordinal == expected, f"{task['asset_path']}: rows out of order")
+        for position, row in rows:
+            require(position == expected, f"{task['asset_path']}: rows out of order")
             expected += 1
-            while ordinal >= parts[index]['end']:
+            while position >= parts[index]['end']:
                 finish(parts[index], writer)
                 index += 1
                 writer = open_part(parts[index])
             seen += 1
             if writer is None:
+                if ordinal_field:  # a committed part between pending ones: keep the ordinal sequence checked
+                    previous = routed_ordinal(row, ordinal_field, previous, position, task['asset_path'])
                 continue
+            if ordinal_field:
+                if isinstance(row, Bad):
+                    writer.reject(position, None, row)
+                    continue
+                ordinal = previous = routed_ordinal(row, ordinal_field, previous, position, task['asset_path'])
+            else:
+                ordinal = position
             text, bad = to_document(row, mapping)
             if bad is not None:
-                writer.reject(ordinal, bad)
+                writer.reject(position, ordinal, bad)
                 continue
             doc_id = b2.doc_id(id_source, task['asset_sha256'], ordinal)
-            writer.add({'doc_id': doc_id, 'pack_id': pack, 'text': text, 'lang_label': lang},
+            writer.add({'doc_id': doc_id, 'pack_id': pack, 'text': text, 'lang_label': lang,
+                        'url': text_column(row, 'url'), 'source': text_column(row, 'source')},
                        {'doc_id': doc_id, 'pack_id': pack, 'upstream_row_ordinal': ordinal,
-                        'metadata': attribution(row) if not isinstance(row, Bad) else {}})
+                        'metadata': attribution(row)})
         require(seen == end - start, f"{task['asset_path']}: {seen} rows read, the plan expects {end - start}")
         finish(parts[index], writer)
         writer = None
@@ -568,15 +612,19 @@ def process_unit(task):
 
 
 def plan_parts(rows, row_groups, part_rows):
-    """Parts of at most part_rows rows; units of consecutive parts that end where a part boundary meets a row-group
-    boundary (or the asset's last needed row), at most MAX_PARTS_PER_UNIT parts. Independent of batch size and workers."""
+    """Parts of at most part_rows rows, and the units that convert them. Independent of batch size and workers.
+
+    Parquet: a unit ends where a part boundary meets a row-group boundary (or the asset's last needed row), after at
+    most MAX_PARTS_PER_UNIT parts, so units run in parallel and each reads only its own row groups.
+    JSONL (no row groups): the whole asset is one unit, read once in order; a compressed stream cannot seek, so
+    splitting it would decode the prefix again for every unit."""
     parts = [{'seq': i, 'start': s, 'end': min(s + part_rows, rows)} for i, s in enumerate(range(0, rows, part_rows))]
-    boundaries = set()
-    if row_groups:
-        total = 0
-        for count in row_groups:
-            total += count
-            boundaries.add(total)
+    if row_groups is None:
+        return parts, [[p['seq'] for p in parts]] if parts else []
+    boundaries, total = set(), 0
+    for count in row_groups:
+        total += count
+        boundaries.add(total)
     units, current = [], []
     for part in parts:
         current.append(part['seq'])
@@ -584,6 +632,14 @@ def plan_parts(rows, row_groups, part_rows):
             units.append(current)
             current = []
     return parts, units
+
+
+def routing(entry):
+    """(upstream asset path, ordinal field) of a routed registry entry, or (None, None).
+
+    validate_registry already requires both together, on candidates only."""
+    mapping = entry['text_mapping']
+    return entry.get('upstream_asset_path'), mapping.get('row_ordinal_field')
 
 
 def build_plan(request, registry, assets_root, previous, max_line_bytes):
@@ -599,6 +655,10 @@ def build_plan(request, registry, assets_root, previous, max_line_bytes):
     for source in request['sources']:
         pack, entry = source['pack_id'], registry[source['pack_id']]
         mapping = entry['text_mapping']
+        upstream_path, ordinal_field = routing(entry)
+        require(not ordinal_field or len(source['assets']) == 1,
+                f'{pack}: a routed registry entry names one upstream asset; list exactly one staged asset')
+        fields = list(mapping['fields']) + ([ordinal_field] if ordinal_field else [])
         remaining = source['volume']['limit']
         assets = []
         for index, pin in enumerate(source['assets']):
@@ -611,8 +671,9 @@ def build_plan(request, registry, assets_root, previous, max_line_bytes):
             else:
                 require(b2.sha256(path) == pin['sha256'], f"{pack}: asset {pin['path']} SHA-256 differs from its pin")
                 fmt = asset_format(pin['path'])
-                info = inspect_asset(path, fmt, mapping['fields'], max_line_bytes)
-                details = {'rows_total': info['rows'], 'row_groups': info['row_groups'], 'columns': info['columns']}
+                info = inspect_asset(path, fmt, fields, max_line_bytes)
+                columns = None if info['columns'] is None else sorted(set(info['columns']) | set(fields))
+                details = {'rows_total': info['rows'], 'row_groups': info['row_groups'], 'columns': columns}
             used = min(details['rows_total'], remaining)
             remaining -= used
             parts, units = plan_parts(used, details['row_groups'], part_rows)
@@ -620,6 +681,7 @@ def build_plan(request, registry, assets_root, previous, max_line_bytes):
                 part['stem'] = part_stem(index, part['seq'])
             assets.append(dict(details, index=index, path=pin['path'], sha256=pin['sha256'],
                                format=asset_format(pin['path']), file=str(path), identity=identity,
+                               upstream_asset_path=upstream_path or pin['path'], row_ordinal_field=ordinal_field,
                                rows_used=used, parts=parts, units=units))
         sources.append({'pack_id': pack, 'source_id': source['source_id'], 'revision': source['revision'],
                         'volume_limit': source['volume']['limit'], 'shortfall': remaining, 'assets': assets})
@@ -641,6 +703,7 @@ def fingerprint_of(request, registry, mode, implementation_revision, settings):
             'registry': {s['pack_id']: registry[s['pack_id']] for s in request['sources']},
             'implementation_revision': implementation_revision, 'code_sha256': code_hashes(),
             'pyarrow': pa.__version__, 'compression': 'zstd', 'doc_id_scheme': DOC_ID_SCHEME,
+            'columns': list(OUTPUT_COLUMNS),
             'row_group_rows': settings['row_group_rows'], 'row_group_bytes': settings['row_group_bytes'],
             'max_line_bytes': settings['max_line_bytes']}
 
@@ -712,7 +775,8 @@ def unit_tasks(out, plan, registry, good, settings, fingerprint_sha):
                               'format': asset['format'], 'columns': asset['columns'],
                               'row_groups': asset['row_groups'], 'asset_index': asset['index'],
                               'asset_path': asset['path'], 'asset_sha256': asset['sha256'],
-                              'id_source': dict(id_source, upstream_asset_path=asset['path']),
+                              'id_source': dict(id_source, upstream_asset_path=asset['upstream_asset_path']),
+                              'row_ordinal_field': asset['row_ordinal_field'],
                               'pack_id': source['pack_id'], 'lang_label': entry['metadata']['language'],
                               'mapping': entry['text_mapping'], 'parts': parts, 'fingerprint': fingerprint_sha,
                               **settings})
@@ -743,24 +807,32 @@ def execute(tasks, workers):
 # ---------------------------------------------------------------- finishing
 
 
-def finalize(out, plan, request, request_sha, implementation_revision, mode, settings, max_quarantine_fraction):
-    import jsonschema
+def account(out, plan, max_quarantine_fraction):
+    """Every planned part's committed record, checked: files present, rows closed per asset, upstream ordinals
+    increasing across the parts of an asset, and the quarantine fraction within its limit."""
     records, packs = [], []
     for source in plan['sources']:
         pack_summary = {'pack_id': source['pack_id'], 'source_id': source['source_id'], 'revision': source['revision'],
                         'volume_limit': source['volume_limit'], 'volume_shortfall': source['shortfall'], 'assets': []}
         for asset in source['assets']:
             asset_rows = {'path': asset['path'], 'sha256': asset['sha256'], 'format': asset['format'],
+                          'upstream_asset_path': asset['upstream_asset_path'],
+                          'row_ordinal_field': asset['row_ordinal_field'],
                           'rows_total': asset['rows_total'], 'rows_used': asset['rows_used'], 'documents': 0,
                           'quarantined': 0, 'reasons': {}, 'parts': 0}
+            last = None
             for part in asset['parts']:
-                paths = part_paths(out, source['pack_id'], part['stem'])
-                record = b2.read_json(paths['record'])
+                record = b2.read_json(part_paths(out, source['pack_id'], part['stem'])['record'])
                 for entry in record['files'].values():
                     require(entry is None or ((out / entry['path']).is_file()
-                                                   and (out / entry['path']).stat().st_size == entry['bytes']),
+                                              and (out / entry['path']).stat().st_size == entry['bytes']),
                             f"{record['part']}: committed file missing or resized; resume to redo it")
-                records.append(record)
+                if record['upstream_ordinals']:
+                    first, final = record['upstream_ordinals']
+                    require(last is None or first > last,
+                            f"{asset['path']}: upstream ordinals do not increase across parts")
+                    last = final
+                records.append(dict(record, source_id=source['source_id'], revision=source['revision']))
                 asset_rows['documents'] += record['rows']
                 asset_rows['quarantined'] += record['quarantined']
                 asset_rows['parts'] += 1 if record['rows'] else 0
@@ -785,29 +857,44 @@ def finalize(out, plan, request, request_sha, implementation_revision, mode, set
     expected = {(out / r['files']['data']['path']).resolve() for r in written}
     present = {p.resolve() for p in (out / SPLIT).rglob('*.parquet')} if (out / SPLIT).is_dir() else set()
     require(present == expected, 'the data tree holds Parquet files outside the plan')
-    index = {'schema_version': SCHEMA_VERSION, 'doc_id_scheme': DOC_ID_SCHEME, 'rows': total_docs,
-             'note': 'Local attribution sidecars, one JSONL record per document in part row order. Not for Git.',
-             'parts': [{'part': r['part'], 'pack_id': r['pack_id'], 'source_id': plan_source['source_id'],
-                        'revision': plan_source['revision'], 'upstream_split': SPLIT,
-                        'asset_path': r['asset_path'], 'asset_sha256': r['asset_sha256'],
-                        'upstream_rows': [r['start'], r['end']], 'rows': r['rows'], 'sidecar': r['files']['sidecar']}
-                       for plan_source in plan['sources'] for r in written if r['pack_id'] == plan_source['pack_id']]}
-    atomic_json(out / PROVENANCE_INDEX, index)
-    manifest = {'schema_version': SCHEMA_VERSION, 'candidate_only': True, 'doc_id_scheme': DOC_ID_SCHEME,
-                'implementation_revision': implementation_revision, 'input_manifest_sha256': request_sha,
-                'shards': [{'path': r['files']['data']['path'], 'split': SPLIT, 'pack_id': r['pack_id'],
-                            'rows': r['rows'], 'bytes': r['files']['data']['bytes'],
-                            'sha256': r['files']['data']['sha256']} for r in written],
-                'total_docs': total_docs,
-                'document_provenance': {'path': PROVENANCE_INDEX, 'rows': total_docs,
-                                        'sha256': b2.sha256(out / PROVENANCE_INDEX)}}
-    jsonschema.validate(manifest, b2.read_json(MANIFEST_SCHEMA))
     summary = {'packs': packs, 'input_rows': total_input, 'documents': total_docs, 'quarantined': quarantined,
                'quarantine_fraction': fraction, 'max_quarantine_fraction': max_quarantine_fraction,
                'parts': len(written), 'empty_parts': len(records) - len(written),
                'text_utf8_bytes': sum(r['text_utf8_bytes'] for r in records),
                'output_parquet_bytes': sum(r['files']['data']['bytes'] for r in written)}
-    return manifest, summary
+    return records, summary
+
+
+def publish(out, records, summary, report, request_sha, implementation_revision):
+    """Report, then the provenance index that binds every planned part and the report, then the manifest that binds
+    the index: manifest -> index -> parts, sidecars, quarantine lists and report."""
+    import jsonschema
+    b2.write_json(out / REPORT, report)
+    index = {'schema_version': SCHEMA_VERSION, 'doc_id_scheme': DOC_ID_SCHEME, 'columns': list(OUTPUT_COLUMNS),
+             'rows': summary['documents'], 'input_rows': summary['input_rows'], 'quarantined': summary['quarantined'],
+             'report': {'path': REPORT, 'sha256': b2.sha256(out / REPORT)},
+             'note': 'Every planned part, including wholly quarantined ones. Sidecars hold one attribution record per '
+                     'document in part row order; quarantine lists hold row positions and reasons, never text. '
+                     'Local data, not for Git.',
+             'parts': [{'part': r['part'], 'pack_id': r['pack_id'], 'source_id': r['source_id'],
+                        'revision': r['revision'], 'upstream_split': SPLIT, 'asset_path': r['asset_path'],
+                        'asset_sha256': r['asset_sha256'], 'upstream_asset_path': r['upstream_asset_path'],
+                        'row_ordinal_field': r['row_ordinal_field'], 'row_positions': [r['start'], r['end']],
+                        'rows': r['rows'], 'quarantined': r['quarantined'], 'data': r['files']['data'],
+                        'sidecar': r['files']['sidecar'], 'quarantine': r['files']['quarantine']} for r in records]}
+    atomic_json(out / PROVENANCE_INDEX, index)
+    written = [r for r in records if r['rows']]
+    manifest = {'schema_version': SCHEMA_VERSION, 'candidate_only': True, 'doc_id_scheme': DOC_ID_SCHEME,
+                'implementation_revision': implementation_revision, 'input_manifest_sha256': request_sha,
+                'shards': [{'path': r['files']['data']['path'], 'split': SPLIT, 'pack_id': r['pack_id'],
+                            'rows': r['rows'], 'bytes': r['files']['data']['bytes'],
+                            'sha256': r['files']['data']['sha256']} for r in written],
+                'total_docs': summary['documents'],
+                'document_provenance': {'path': PROVENANCE_INDEX, 'rows': summary['documents'],
+                                        'sha256': b2.sha256(out / PROVENANCE_INDEX)}}
+    jsonschema.validate(manifest, b2.read_json(MANIFEST_SCHEMA))
+    atomic_json(out / MANIFEST, manifest)
+    return manifest
 
 
 def run(request_path, registry_path, assets_root, implementation_revision, *, allow_fixture=False,
@@ -835,10 +922,19 @@ def run(request_path, registry_path, assets_root, implementation_revision, *, al
     with pipeline_module('runlock').exclusive(out):
         status = open_output(out, fingerprint, resume)
         if status == 'complete':
-            done = b2.read_json(out / CHECKPOINT / 'complete.json')
-            require(b2.sha256(out / MANIFEST) == done['manifest_sha256'], 'finished manifest changed since completion')
-            return {'status': 'already_complete', 'output': str(out), 'manifest_sha256': done['manifest_sha256'],
-                    'total_docs': b2.read_json(out / MANIFEST)['total_docs']}
+            # A finished output is accepted only after the same checks as verify: every part, sidecar, quarantine
+            # list and the report, against the hashes the manifest chain binds.
+            try:
+                verified = verify(out)
+            except ConversionError as exc:
+                require(resume, f'the finished output no longer verifies ({exc}); rerun with --resume to redo the '
+                                'damaged parts, or use a new outputs.root')
+                (out / CHECKPOINT / 'complete.json').unlink()
+                (out / MANIFEST).unlink(missing_ok=True)
+                status = 'resume'
+            else:
+                return {'status': 'already_complete', 'output': str(out),
+                        'manifest_sha256': verified['manifest_sha256'], 'total_docs': verified['documents']}
         protect_raw_directory(out)
         state_path = out / CHECKPOINT / 'state.json'
         state = b2.read_json(state_path) if status == 'resume' else {'fingerprint': fingerprint, 'attempts': []}
@@ -863,8 +959,7 @@ def run(request_path, registry_path, assets_root, implementation_revision, *, al
         converting = time.perf_counter()
         results = execute(tasks, workers)
         elapsed = max(time.perf_counter() - converting, 1e-9)
-        manifest, summary = finalize(out, plan, request, request_sha, implementation_revision, mode,
-                                     task_settings, max_quarantine_fraction)
+        records, summary = account(out, plan, max_quarantine_fraction)
         rows_this_attempt = sum(r['rows_read'] for r in results)
         text_this_attempt = sum(r['text_utf8_bytes'] for r in results)
         worker_peaks = [r['peak_rss_bytes'] for r in results if r['peak_rss_bytes'] is not None]
@@ -874,7 +969,7 @@ def run(request_path, registry_path, assets_root, implementation_revision, *, al
             'candidate_only': True, 'production_ready': False, 'cleaned': False, 'unicode_normalization': 'NFC',
             'execution_request_sha256': request_sha, 'registry_sha256': registry_sha,
             'implementation_revision': implementation_revision, 'code_sha256': fingerprint['code_sha256'],
-            'fingerprint_sha256': fingerprint_sha, 'doc_id_scheme': DOC_ID_SCHEME,
+            'fingerprint_sha256': fingerprint_sha, 'doc_id_scheme': DOC_ID_SCHEME, 'columns': list(OUTPUT_COLUMNS),
             'writer': {'pyarrow': pa.__version__, 'compression': 'zstd', 'row_group_rows': row_group_rows,
                        'row_group_bytes': row_group_bytes},
             'resources': resources, 'read_buffer_bytes': read_buffer_bytes,
@@ -889,8 +984,7 @@ def run(request_path, registry_path, assets_root, implementation_revision, *, al
                 'wall_seconds_total': time.perf_counter() - started,
                 'peak_rss_main_bytes': peak_rss_bytes(), 'peak_rss_worker_bytes': max(worker_peaks, default=None),
                 'peak_rss_children_bytes': peak_rss_bytes(children=True)}}
-        b2.write_json(out / REPORT, report)
-        atomic_json(out / MANIFEST, manifest)
+        manifest = publish(out, records, summary, report, request_sha, implementation_revision)
         atomic_json(out / CHECKPOINT / 'complete.json', {'manifest_sha256': b2.sha256(out / MANIFEST),
                                                          'fingerprint_sha256': fingerprint_sha})
     return {'status': 'complete', 'output': str(out), 'manifest_sha256': b2.sha256(out / MANIFEST),
@@ -901,66 +995,137 @@ def run(request_path, registry_path, assets_root, implementation_revision, *, al
 # ---------------------------------------------------------------- verification
 
 
+def checked_file(out, entry, what):
+    """A file entry of the provenance index, present with its recorded size and SHA-256."""
+    path = out / safe_relative(entry['path'], what)
+    require(path.is_file() and path.stat().st_size == entry['bytes'] and b2.sha256(path) == entry['sha256'],
+            f"{entry['path']}: {what} missing, or its size or SHA-256 mismatch")
+    return path
+
+
 def verify(out):
-    """Re-check a finished output from its files alone; ConversionError names the first failure."""
+    """Re-check a finished output from its files alone; ConversionError names the first failure.
+
+    Checks the manifest chain (manifest -> provenance index -> report, parts, sidecars, quarantine lists), the
+    Parquet schema and values, doc_id derivation, and that every planned input row is either a document or a
+    quarantined row exactly once."""
+    try:
+        return _verify(Path(out))
+    except ConversionError:
+        raise
+    except Exception as exc:  # a deleted or malformed file: name it, never document text
+        raise ConversionError(f'verification failed: {type(exc).__name__}: {exc}') from None
+
+
+def _verify(out):
     import jsonschema
     import pyarrow as pa
     import pyarrow.parquet as pq
-    out = Path(out)
     manifest = b2.read_json(out / MANIFEST)
     jsonschema.validate(manifest, b2.read_json(MANIFEST_SCHEMA))
-    sidecar_ref = manifest['document_provenance']
-    require(b2.sha256(out / sidecar_ref['path']) == sidecar_ref['sha256'], 'provenance index hash mismatch')
-    index = b2.read_json(out / sidecar_ref['path'])
-    require([p['part'] for p in index['parts']] == [s['path'] for s in manifest['shards']],
+    index_ref = manifest['document_provenance']
+    require(b2.sha256(out / index_ref['path']) == index_ref['sha256'], 'provenance index hash mismatch')
+    index = b2.read_json(out / index_ref['path'])
+    report_path = out / index['report']['path']
+    require(report_path.is_file() and b2.sha256(report_path) == index['report']['sha256'],
+            'conversion report missing or changed')
+    report = b2.read_json(report_path)
+    data_parts = [p for p in index['parts'] if p['data']]
+    require([(p['data']['path'], p['rows'], p['data']['bytes'], p['data']['sha256']) for p in data_parts]
+            == [(s['path'], s['rows'], s['bytes'], s['sha256']) for s in manifest['shards']],
             'provenance index and manifest list different parts')
-    ranges, total, seen_paths = {}, 0, set()
-    for shard, entry in zip(manifest['shards'], index['parts']):
-        path = PurePosixPath(safe_relative(shard['path'], 'manifest part'))
-        require(len(path.parts) == 3 and path.parts[0] == shard['split'] == SPLIT
-                and path.parts[1] == shard['pack_id'] == entry['pack_id'] and shard['path'] not in seen_paths,
-                f"{shard['path']}: layout must be <split>/<pack>/<file>, unique")
-        seen_paths.add(shard['path'])
-        file = out / shard['path']
-        require(file.is_file() and file.stat().st_size == shard['bytes'] and b2.sha256(file) == shard['sha256'],
-                f"{shard['path']}: size or SHA-256 mismatch")
-        doc_ids = []
-        with pq.ParquetFile(file) as pf:
-            require(pf.schema_arrow.names == list(COLUMNS)
-                    and all(pa.types.is_string(f.type) for f in pf.schema_arrow), f"{shard['path']}: schema mismatch")
-            require(pf.metadata.num_rows == shard['rows'] == entry['rows'], f"{shard['path']}: row count mismatch")
-            for batch in pf.iter_batches(columns=list(COLUMNS)):
-                require(all(batch.column(i).null_count == 0 for i in range(batch.num_columns)),
-                        f"{shard['path']}: null values")
-                require(set(batch.column(1).to_pylist()) == {shard['pack_id']}, f"{shard['path']}: pack_id column")
-                doc_ids.extend(batch.column(0).to_pylist())
-        require(len(set(doc_ids)) == len(doc_ids), f"{shard['path']}: duplicate doc_id")
-        sidecar = entry['sidecar']
-        require(b2.sha256(out / sidecar['path']) == sidecar['sha256'] and sidecar['rows'] == shard['rows'],
-                f"{shard['path']}: sidecar hash or rows mismatch")
-        low, high = entry['upstream_rows']
-        id_source = {'source_id': entry['source_id'], 'revision': entry['revision'],
-                     'upstream_split': entry['upstream_split'], 'pack_id': entry['pack_id'],
-                     'upstream_asset_path': entry['asset_path']}
-        previous = low - 1
-        with (out / sidecar['path']).open(encoding='utf-8') as stream:
-            for doc_id, line in zip(doc_ids, stream, strict=True):
-                record = json.loads(line)
-                ordinal = record['upstream_row_ordinal']
-                require(record['doc_id'] == doc_id and previous < ordinal < high,
-                        f"{shard['path']}: sidecar order or ordinal mismatch")
-                require(b2.doc_id(id_source, entry['asset_sha256'], ordinal) == doc_id,
-                        f"{shard['path']}: doc_id does not derive from its provenance")
-                previous = ordinal
+    present = {p.relative_to(out).as_posix() for p in (out / SPLIT).rglob('*.parquet')} if (out / SPLIT).is_dir() else set()
+    require(present == {s['path'] for s in manifest['shards']}, 'the data tree holds Parquet files outside the manifest')
+    columns = list(OUTPUT_COLUMNS)
+    total = quarantined_total = input_total = 0
+    last_ordinal, last_position = {}, {}
+    for entry in index['parts']:
+        start, end = entry['row_positions']
         key = (entry['pack_id'], entry['asset_path'])
-        ranges.setdefault(key, []).append((low, high))
-        total += shard['rows']
-    for key, spans in ranges.items():
-        spans.sort()
-        require(all(a[1] <= b[0] for a, b in zip(spans, spans[1:])), f'{key}: overlapping upstream row ranges')
-    require(total == manifest['total_docs'] == index['rows'] == sidecar_ref['rows'], 'total_docs mismatch')
+        require(0 <= start < end and start >= last_position.get(key, 0),
+                f"{entry['part']}: planned row ranges overlap or are out of order")
+        last_position[key] = end
+        input_total += end - start
+        require(entry['rows'] + entry['quarantined'] == end - start,
+                f"{entry['part']}: documents plus quarantined rows do not cover its planned rows")
+        routed = entry['row_ordinal_field'] is not None
+        quarantine_positions, quarantine_ordinals = [], []
+        if entry['quarantined']:
+            require(entry['quarantine'] is not None and entry['quarantine']['rows'] == entry['quarantined'],
+                    f"{entry['part']}: quarantine evidence missing")
+            path = checked_file(out, entry['quarantine'], 'quarantine list')
+            with path.open(encoding='utf-8') as stream:
+                for line in stream:
+                    record = json.loads(line)
+                    require(set(record) == {'row_position', 'upstream_row_ordinal', 'reason', 'detail'},
+                            f"{entry['part']}: unexpected quarantine record fields")
+                    quarantine_positions.append(record['row_position'])
+                    if record['upstream_row_ordinal'] is not None:
+                        quarantine_ordinals.append(record['upstream_row_ordinal'])
+            require(len(quarantine_positions) == entry['quarantined']
+                    and quarantine_positions == sorted(set(quarantine_positions))
+                    and all(start <= p < end for p in quarantine_positions),
+                    f"{entry['part']}: quarantined row positions are not unique rows of the part")
+        else:
+            require(entry['quarantine'] is None, f"{entry['part']}: quarantine entry without quarantined rows")
+        kept_ordinals = []
+        if entry['rows']:
+            shard = entry['data']
+            path = PurePosixPath(safe_relative(shard['path'], 'manifest part'))
+            require(len(path.parts) == 3 and path.parts[0] == SPLIT and path.parts[1] == entry['pack_id']
+                    and shard['path'] == entry['part'], f"{shard['path']}: layout must be <split>/<pack>/<file>")
+            file = checked_file(out, shard, 'part')
+            doc_ids = []
+            with pq.ParquetFile(file) as pf:
+                require(pf.schema_arrow.names == columns and all(pa.types.is_string(f.type) for f in pf.schema_arrow),
+                        f"{shard['path']}: schema mismatch")
+                require(pf.metadata.num_rows == entry['rows'], f"{shard['path']}: row count mismatch")
+                for batch in pf.iter_batches(columns=list(COLUMNS)):
+                    require(all(batch.column(i).null_count == 0 for i in range(batch.num_columns)),
+                            f"{shard['path']}: null values in a required column")
+                    require(set(batch.column(1).to_pylist()) == {entry['pack_id']}, f"{shard['path']}: pack_id column")
+                    doc_ids.extend(batch.column(0).to_pylist())
+            require(len(set(doc_ids)) == len(doc_ids), f"{shard['path']}: duplicate doc_id")
+            sidecar = entry['sidecar']
+            require(sidecar is not None and sidecar['rows'] == entry['rows'], f"{shard['path']}: sidecar hash or rows mismatch")
+            try:
+                sidecar_path = checked_file(out, sidecar, 'sidecar')
+            except ConversionError:
+                raise ConversionError(f"{shard['path']}: sidecar hash or rows mismatch") from None
+            id_source = {'source_id': entry['source_id'], 'revision': entry['revision'],
+                         'upstream_split': entry['upstream_split'], 'pack_id': entry['pack_id'],
+                         'upstream_asset_path': entry['upstream_asset_path']}
+            with sidecar_path.open(encoding='utf-8') as stream:
+                for doc_id, line in zip(doc_ids, stream, strict=True):
+                    record = json.loads(line)
+                    ordinal = record['upstream_row_ordinal']
+                    require(record['doc_id'] == doc_id and type(ordinal) is int and ordinal >= 0,
+                            f"{shard['path']}: sidecar order or ordinal mismatch")
+                    require(b2.doc_id(id_source, entry['asset_sha256'], ordinal) == doc_id,
+                            f"{shard['path']}: doc_id does not derive from its provenance")
+                    kept_ordinals.append(ordinal)
+        else:
+            require(entry['data'] is None and entry['sidecar'] is None,
+                    f"{entry['part']}: files listed for a part without documents")
+        require(kept_ordinals == sorted(set(kept_ordinals)), f"{entry['part']}: sidecar ordinals not increasing")
+        if routed:
+            ordinals = sorted(kept_ordinals + quarantine_ordinals)
+            require(len(set(ordinals)) == len(ordinals), f"{entry['part']}: an upstream ordinal appears twice")
+        else:
+            ordinals = sorted(kept_ordinals + quarantine_positions)
+            require(ordinals == list(range(start, end)),
+                    f"{entry['part']}: kept and quarantined rows do not cover its planned rows exactly once")
+        if ordinals:
+            require(ordinals[0] > last_ordinal.get(key, -1), f"{entry['part']}: upstream ordinals overlap across parts")
+            last_ordinal[key] = ordinals[-1]
+        total += entry['rows']
+        quarantined_total += entry['quarantined']
+    require(total == manifest['total_docs'] == index['rows'] == index_ref['rows'] == report['documents'],
+            'total_docs mismatch')
+    require(quarantined_total == index['quarantined'] == report['quarantined']
+            and input_total == index['input_rows'] == report['input_rows'], 'row accounting mismatch with the report')
     return {'status': 'PASS', 'parts': len(manifest['shards']), 'documents': total,
-            'manifest_sha256': b2.sha256(out / MANIFEST)}
+            'quarantined': quarantined_total, 'manifest_sha256': b2.sha256(out / MANIFEST)}
 
 
 # ---------------------------------------------------------------- planning assets (metadata only)

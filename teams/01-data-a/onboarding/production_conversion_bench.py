@@ -141,7 +141,8 @@ class Bench:
                 'output_parquet_mib': round(report['output_parquet_bytes'] / MIB, 1),
                 'sidecar_mib': round(sidecars / MIB, 1),
                 'shards_sha256': pc.canonical_sha256(manifest['shards']),
-                'provenance_index_sha256': b2.sha256(out / pc.PROVENANCE_INDEX)}
+                # The index file also binds this run's report (timings), so compare its part entries.
+                'provenance_index_sha256': pc.canonical_sha256(b2.read_json(out / pc.PROVENANCE_INDEX)['parts'])}
 
 
 def recovery(bench, assets, limit, reference, *, kill_after_parts=40, **settings):

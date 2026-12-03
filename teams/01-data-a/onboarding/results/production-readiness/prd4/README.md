@@ -3,21 +3,35 @@
 Owner: Narasimha. Branch: `g1-b2-prd4-production-conversion`, for a PR to `patilvijay23/era-v5-lab`
 `g1-b2-production-readiness`.
 Sprint starting commit: `afa7eb4263e08917c9e2c156bbe90709454a4f1b`.
-Implementation parent: `d425d76fc51cd1bf66cebc1a5844bf2948e29532` (integration branch head when work began).
+Implementation parent: `d425d76fc51cd1bf66cebc1a5844bf2948e29532`; synced with the integration branch at
+`ed00a5b0` for the PR #99 review. First delivery: `0e028807`.
 Implementation revision: use the commit containing this delivery; no self-hash. The evidence below was
 produced from these files:
 
 | File | SHA-256 |
 |---|---|
-| `production_conversion.py` | `4ccfcdfce5f6c5a00cd3cfb2b9c1d4c57b881295f883898c6ddc46b17459ac2c` |
-| `production_conversion_bench.py` | `13bffbaaeb66e2bca8992e19df5c23134a8269e9d52e4046d87e9fe676938e05` |
-| `tests/test_production_conversion.py` | `bf03a9770c6bf3631e8a71ad04a78df84b37dd9e0dc38b2e0c686dcd96d74ba0` |
+| `production_conversion.py` | `3cbb2100df705a90f6c027bafcd361cc171dce7b97c3d94e7188c332a313ce04` |
+| `production_conversion_bench.py` | `758d6c12ec9a032a3c16abee497b82b09cda8b68b38e51fed4084dc2ce734d85` |
+| `tests/test_production_conversion.py` | `6775fd2dbee726064da30d95a77e53a7df6da30f9a569a3e0fd1bebc7643bb93` |
 
 No existing file is changed. Production configurations (`pipeline/clean.json`, `shards/pack_table.json`, the
 cleaner, `sources.json`), Vijay's contracts and every other onboarding module are unchanged; a test pins their
 hashes around a run. No source is acquired, accepted or admitted by this delivery.
 
 Interface summary for prd5/prd6 — inputs, outputs, guarantees and open decisions: [HANDOFF.md](HANDOFF.md).
+
+## PR #99 review (at `0e028807`)
+
+| Finding | Change | Regressions (each fails at `0e028807`) |
+|---|---|---|
+| [P1] Preserve routed upstream identity | A registry entry with `upstream_asset_path` and `text_mapping.row_ordinal_field` keeps that path and the original ordinals in IDs and sidecars, as `onboarding.convert` does. Exactly one staged asset; a missing, negative, duplicate or decreasing ordinal stops the run before anything is committed | Ordinals 100 and 200 kept; IDs, records and sidecars equal to `onboarding.convert`; four invalid-ordinal cases; several assets refused |
+| [P1] Revalidate completed outputs | A rerun of a finished output runs `verify` first. Damage is refused; `--resume` redoes only the damaged parts and reproduces the same manifest | Truncated part, deleted report, deleted sidecar after completion |
+| [P2] Quarantine evidence and row accounting | `provenance/index.json` lists every planned part (wholly quarantined ones included) with its row positions and the hashes of its data, sidecar and quarantine list, plus the report hash. `verify` reconciles kept plus quarantined rows against each planned range, and the totals against the report | Wholly quarantined part; deleted or edited quarantine list; deleted or edited report |
+| [P2] Compressed JSONL prefix scans | A JSONL asset is one sequential unit committing parts as it goes: decoded once to plan and once to convert | 1,600 rows in 160 parts decode 3,200 rows |
+| Sync with `ed00a5b0` | Parts add nullable `url` and `source` columns for #1242's `required_columns: ["url", "source"]`: the upstream string, or null | The real `clean_job.py` with those required columns accepts the output and carries both columns through |
+
+Routed identity is implemented and tested; the field name, one-asset rule and fail-closed handling are to be
+confirmed with Aneesha and Kunal before identity handling is final.
 
 ## What it adds
 
@@ -53,10 +67,10 @@ every decision reference, which the draft v1 schema cannot express, so productio
 ```
 <outputs.root>/
   .gitignore                                   ignore boundary (output_safety.protect_raw_directory)
-  train/<pack>/part-<asset:5><seq:7>.parquet   doc_id, pack_id, text, lang_label — strings, non-null, zstd
-  provenance/index.json                        per-part sidecar list = the manifest's document_provenance
+  train/<pack>/part-<asset:5><seq:7>.parquet   doc_id, pack_id, text, lang_label (non-null) + url, source (nullable)
+  provenance/index.json                        every planned part and the report hash = the manifest's document_provenance
   provenance/train/<pack>/part-….jsonl         one attribution record per document, in part row order
-  quarantine/train/<pack>/part-….jsonl         rejected rows: ordinal, reason code, text-free detail
+  quarantine/train/<pack>/part-….jsonl         rejected rows: position, ordinal, reason code, text-free detail
   conversion_report.json                       accounting, settings, code hashes, resources, timings
   conversion_manifest.json                     written last — the run's commit point
   _checkpoint/                                 state, plan, one record per committed part
@@ -71,18 +85,18 @@ nothing else. Part names match the sharder's `part-[0-9]+\.parquet`.
 |---|---|---|
 | Bounded-memory conversion | Row-group reads in footer-bounded batches (`arrowtools.batch_rows`), output row groups flushed at fixed rows/bytes, per-process peak-RSS guard (fails closed, resumable), bounded workers | `test_memory_guard_fails_closed`; benchmark peak RSS |
 | Interruption/resume without duplicates | Parts staged under per-process temp names, moved into place, then a checkpoint record; resume re-hashes committed parts and redoes the rest; a killed parent's pool workers stop before their next commit | SIGKILL tests (inline and 3-worker pool), corrupted-part redo, benchmark recovery |
-| Idempotent reruns | A finished output with the same configuration returns `already_complete` and writes nothing; another configuration is refused | `test_finished_run_is_idempotent_and_refuses_other_configuration` |
+| Idempotent reruns | A finished output with the same configuration is re-verified, then returns `already_complete` and writes nothing; damage is refused (repair with `--resume`); another configuration is refused | `test_finished_run_is_idempotent_and_refuses_other_configuration`, `test_completed_output_is_reverified_before_a_rerun_succeeds` |
 | Stable IDs across batch sizes and workers | IDs are the existing provisional upstream-path scheme (`sha256-source-revision-split-pack-upstream-path-row-v2-provisional`); part and row-group boundaries depend only on `part_rows` and row-group settings | Identical IDs, records and **bytes** for batch 1/7/1000 × workers 1/2/3; identical IDs and records across part sizes |
-| Compatible output schema | Draft `conversion-manifest.schema.json` validated on every run; the pipeline's own `clean_manifest.validate` accepts the manifest; records pass the dispatch bundle and the real `clean_job.py` unchanged, with 38 existing controls | `test_fixture_conversion_meets_contracts`, `test_converted_parts_pass_the_real_clean_job_through_dispatch` |
-| Traceable provenance | Per-part sidecars keyed and ordered by `doc_id`; `verify` recomputes every `doc_id` from source, revision, split, pack, asset path and row ordinal | `test_verify_detects_tampering` |
-| Every input row accounted for | written + quarantined = rows read, per asset; quarantine above `--max-quarantine-fraction` (default 0) fails the run | `test_quarantine_accounts_for_every_row_and_fails_closed`, JSONL bad-line test |
+| Compatible output schema | Draft `conversion-manifest.schema.json` validated on every run; the pipeline's own `clean_manifest.validate` accepts the manifest; records pass the dispatch bundle and the real `clean_job.py` unchanged, with 38 existing controls; the corpus-v2 clean job's required `url`/`source` columns are present | `test_fixture_conversion_meets_contracts`, `test_converted_parts_pass_the_real_clean_job_through_dispatch`, `test_url_and_source_columns_satisfy_the_corpus_v2_clean_job` |
+| Traceable provenance | Per-part sidecars keyed and ordered by `doc_id`; routed inputs keep their upstream path and original ordinals; `verify` recomputes every `doc_id` from source, revision, split, pack, upstream asset path and row ordinal | `test_verify_detects_tampering`, routed-identity tests |
+| Every input row accounted for | Every planned row is a document or a quarantined row exactly once, per part, and `verify` checks it from the files; quarantine lists and the report are hash-bound; quarantine above `--max-quarantine-fraction` (default 0) fails the run | `test_quarantine_accounts_for_every_row_and_fails_closed`, `test_wholly_quarantined_part_is_listed_and_accounted_for`, `test_verify_binds_rejection_evidence_and_report` |
 | Unapproved sources blocked | `pretraining_blocker` before any read; explicit mode flags; candidate volume cap; production blocked; outputs refused under `results/`, overlapping the assets, or in a non-empty folder; production pack table never written | Guard tests (held source, modes, pending/inconsistent requests, output safety, hash mismatch) |
 
 ## Results
 
-**Tests** ([tests.txt](tests.txt)): `485 passed` for `teams/01-data-a/onboarding/tests`, i.e. the 449 existing
-tests (unchanged; same count at the parent commit in this environment) plus 36 in
-`test_production_conversion.py`. Environment: Python 3.12.11, PyArrow 23.0.1, pytest 9.1.1, the cleaner's pinned
+**Tests** ([tests.txt](tests.txt)): `503 passed` for `teams/01-data-a/onboarding/tests` after the sync with
+`ed00a5b0`, i.e. the 450 existing tests (unchanged, `test_intake_matches_merged_supply` included) plus 53 in
+`test_production_conversion.py` (36 original, 17 review regressions). Environment: Python 3.12.11, PyArrow 23.0.1, pytest 9.1.1, the cleaner's pinned
 ftfy/tree-sitter, `huggingface_hub` and `jsonschema` from `onboarding/requirements.txt`.
 
 **Benchmark** ([benchmark/benchmark.md](benchmark/benchmark.md), [benchmark.json](benchmark/benchmark.json)):
@@ -90,12 +104,12 @@ synthetic text, Apple arm64, 12 CPUs. Each conversion ran as its own process.
 
 | Scenario | Result |
 |---|---|
-| 4 Parquet assets, 600,000 docs, 652 MiB text | 1 worker ≈ 27k docs/s (29 MiB/s); 2 workers ≈ 50k; 4 workers ≈ 72–75k docs/s (78–82 MiB/s) |
-| Determinism | All six worker/batch settings produced **byte-identical** parts and provenance |
-| Storage | 652 MiB text → 138 MiB Parquet (zstd) + 123 MiB sidecars for 600k docs |
-| Peak memory | 420–495 MiB per converting process; the parent of a pool stays at ~66 MiB |
-| One 75k-row row group (323 MiB text) | pre-buffered read 557 MiB peak; streamed 8 MiB buffer 508 MiB, same speed |
-| `.jsonl.zst`, 150,000 docs | ≈ 25.5k docs/s, 380 MiB peak |
+| 4 Parquet assets, 600,000 docs, 652 MiB text | 1 worker ≈ 27k docs/s (29 MiB/s); 2 workers ≈ 53k; 4 workers ≈ 75–76k docs/s (82–83 MiB/s) |
+| Determinism | All six worker/batch settings produced **byte-identical** parts and provenance entries |
+| Storage | 652 MiB text → 138.9 MiB Parquet (zstd, with `url`/`source`) + 123 MiB sidecars for 600k docs |
+| Peak memory | 447–539 MiB per converting process; the parent of a pool stays at ~66 MiB |
+| One 75k-row row group (323 MiB text) | pre-buffered read 557 MiB peak; streamed 8 MiB buffer 511 MiB, same speed |
+| `.jsonl.zst`, 150,000 docs | ≈ 25k docs/s, 385 MiB peak, one decoding pass |
 | Recovery | SIGKILL of a 4-worker run after 31 of 120 parts; resume reused 32, finished 600,000 docs, verified, identical to the uninterrupted run |
 
 Observations for the execution request:
@@ -151,15 +165,16 @@ Conforms to the draft contracts as committed; nothing in `contracts/` is changed
 2. **Heldout.** The draft admits `train` only, while the first-training job requires a train and a heldout part
    per pack. A heldout policy (for example deterministic by `doc_id`) needs a TSAI decision before the runner
    writes `heldout/`.
-3. **`url`/`source` columns.** `pipeline/attribution_v1_task.md` records that corpus-v2 staging keeps `url` and
-   `source` in the parts. They are in the sidecar today; adding nullable columns changes the agreed four-column
-   schema.
+3. **`url`/`source` columns — added.** #1242 makes them required for the corpus-v2 clean job. They hold the upstream
+   string or null; whether `source` should instead fall back to the registry's `source_id` is open.
 4. **`lang_label`.** Copied from registry `metadata.language` (as `onboarding.convert` does). Production packs use
    coarse labels (`code`, `en`, `hi`); candidate catalogs use values such as `ada`. Agree the convention with
    dispatch.
 5. **Request fields the runner keeps outside the schema:** row-group rows/bytes, read buffer and quarantine limit
    are command-line settings recorded in the report (and, where they change bytes, the fingerprint).
    `input_manifest_sha256` is the request file's SHA-256, as in `synthetic_handoff.py`.
+6. **Routed identity.** Field name `b2_upstream_row_ordinal`, one staged asset per routed entry, and fail-closed
+   ordinals, to be confirmed with Aneesha and Kunal.
 
 ## Limitations
 
@@ -168,6 +183,7 @@ Conforms to the draft contracts as committed; nothing in `contracts/` is changed
   and LFS fields follow the Hub's documented responses but were not run live. Acquisition resumes per asset,
   not within a partially downloaded file.
 - The memory guard checks peak RSS between batches (macOS/Linux); it fails closed but is not a hard cap.
-- A JSONL asset is one sequential unit (no parallelism within it); Parquet units split at row-group boundaries.
+- A JSONL asset is one sequential unit, decoded once (no parallelism within it); Parquet units split at
+  row-group boundaries.
 - Volume unit `input_bytes`, heldout output and production mode are not supported (see above).
 - IDs keep the provisional scheme; canonical ID adoption remains open.
