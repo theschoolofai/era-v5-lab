@@ -50,6 +50,7 @@ from dataio.loader import open_shard
 from dataio.mixture.config import (CAP_KEYS, CONFIG_KEYS, CONFIG_REQUIRED, SHARD_KEYS, _leaves, check_keys, load_config,
                                mix_tree, pack_sources, pack_weights, read_byte_table, read_packing, read_sources_file,
                                read_weights, resolve_path)
+from dataio.mixture.droplist import apply_drop_list
 from dataio.mixture.shards import cache_key, doc_tables, load_cached, manifest_sha256, mapped, read_shards
 
 STATE_KEYS = {"position", "skip", "manifest", "config_sha256", "config", "stages", "plan", "next_layouts"}
@@ -153,7 +154,8 @@ def _diff(saved: dict, now: dict, where: str = "") -> list:
         elif a != b:
             if k.endswith("sha256"):
                 what = {"pack_shares_sha256": "the per-pack shares (weights file, split CSV or packs read)",
-                        "byte_table_sha256": "the byte table"}.get(k, k)
+                        "byte_table_sha256": "the byte table",
+                        "drop_list_sha256": "the documents the drop list removes"}.get(k, k)
                 out.append(f"{where}{what} changed")
             else:
                 out.append(f"{where}{k}: {a!r} -> {b!r}")
@@ -171,7 +173,8 @@ class MixtureLoader:
     """See the module docstring. Config keys: seed, shards {roots, split, tokenizer_sha256, eos_id, verify, missing},
     stages [{from_batch, seq_len, rows}], weights {lanes, always_on [...]} or {file}, sources_file,
     byte_table, packing {pool, always_on {min_windows, max_windows, span_batches, max_wait_batches}}, runtime
-    {snapshot_every, max_open_shards}, caps {max_source_passes, max_dataset_epochs, prior_epochs}, total_batches."""
+    {snapshot_every, max_open_shards}, caps {max_source_passes, max_dataset_epochs, prior_epochs}, total_batches,
+    drop_list {file, unmatched} (optional; dataio/mixture/droplist.py)."""
 
     def __init__(self, config, dp_rank: int = 0, dp_world: int = 1, log_path=None):
         cfg, base = load_config(config)
@@ -207,6 +210,10 @@ class MixtureLoader:
                              verify=shard_cfg["verify"], cache=self.cache)
         self.manifest = manifest_sha256(shards)
         self.tables = doc_tables(shards, self.cache)
+        self.drop_list, drop_sha, drop_notes = None, None, []
+        if cfg.get("drop_list") is not None:          # per-document drop list (dedup remove list): docs left out
+            self.tables, drop_sha, self.drop_list, drop_notes = apply_drop_list(
+                self.tables, cfg["drop_list"], base, self.cache, resolve_path)
         self.byte_len, self.byte_table = read_byte_table(cfg["byte_table"], base, tok_sha)
         self.bos, self.pad = int(shard_cfg["bos_id"]), int(shard_cfg["pad_id"])
         if max(self.eos, self.bos, self.pad) >= len(self.byte_len):
@@ -215,6 +222,7 @@ class MixtureLoader:
         self.byte_len[self.eos] = 0                   # EOS stands for no text (#890)
         weights, wbase, self.weights_file = read_weights(cfg["weights"], base)
         self.tree, self.notes = mix_tree(weights, self.tables, wbase, shard_cfg["missing"])
+        self.notes += drop_notes
         self.weights = pack_weights(self.tree)
         self.packs = sorted(self.weights)
         self.pack_ix = {p: i for i, p in enumerate(self.packs)}
@@ -237,6 +245,8 @@ class MixtureLoader:
         weights_sha = hashlib.sha256(_canon({p: repr(w) for p, w in self.weights.items()}).encode()).hexdigest()
         self.config = {"seed": self.seed, "packing": self.packing, "bos_id": self.bos, "pad_id": self.pad,
                        "byte_table_sha256": self.byte_table["sha256"], "pack_shares_sha256": weights_sha}
+        if drop_sha:                                  # only when docs are dropped: other runs keep their fingerprint
+            self.config["drop_list_sha256"] = drop_sha
         self.config_sha256 = hashlib.sha256(_canon(self.config).encode()).hexdigest()   # stages: by position
 
         file_map, self.sources_file = read_sources_file(cfg.get("sources_file"), base)
@@ -748,7 +758,7 @@ class MixtureLoader:
                                   "prior_epochs": self.prior_epochs[src]}
                             for src, ps in sorted(self.source_packs.items())},
                 "caps": [{"cap": c[0], "supply": c[1], "cap_tokens": c[2]} for c in self.caps],
-                "notes": self.notes}
+                "notes": self.notes} | ({"drop_list": self.drop_list} if self.drop_list else {})
 
     def composition(self, n: int, sha=None, batch=None) -> dict:
         """One composition-log line for global batch n (deterministic; any rank or an offline CLI can make it).

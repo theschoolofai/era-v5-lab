@@ -116,6 +116,7 @@ unknown key is refused.
 | `runtime` | `snapshot_every`, `max_open_shards`, `resume_check_batches`, `index_cache_dir` | no |
 | `caps` | `max_source_passes`, `max_dataset_epochs`, `prior_epochs` (optional) | the stop point |
 | `sources_file`, `total_batches` | optional | no |
+| `drop_list` | optional: `{file, unmatched}` (`error` / `warn`); documents left out (section 10) | yes, when it drops a document |
 
 Weights file:
 
@@ -159,7 +160,8 @@ shard checks, document tables and epoch orders a one-time cost: start-up on the 
   per batch: tokens and bytes per pack, lane, language, docs, pieces, padding, always-on share vs target, passes
   per pack and source, the batch's sha256. Reopened on a resume, it skips batches already written and cuts a
   half-written last line.
-- Index cache: `verified/` (one marker per checked shard; not used on Windows), `tables/` and `epochs/` (`.npy`,
+- Index cache: `verified/` (one marker per checked shard; not used on Windows), `tables/` (with a drop list, also the
+  kept-document tables), `epochs/` and `drops/` (the drop list's keep mask per pack) (`.npy`,
   memory-mapped). Every
   key includes the sha256 of the loader's code and the numpy version, so files from other code are never read. A
   marker is tied to the shard file's path, size, mtime, ctime and inode, so any rewrite is checked again. A cached
@@ -169,7 +171,8 @@ shard checks, document tables and epoch orders a one-time cost: start-up on the 
 
 ## 7. Tests
 
-`correctness/test_mixture_loader.py`, `test_mixture_determinism.py`, `test_mixture_cli.py` (synthetic shards, CPU,
+`correctness/test_mixture_loader.py`, `test_mixture_determinism.py`, `test_mixture_cli.py`, `test_mixture_droplist.py`
+(needs pyarrow) (synthetic shards, CPU,
 about 10 s). Random access to a batch from a fresh loader replays the plan from batch 0 (about 2 ms per batch);
 training resumes from the state and does not replay.
 
@@ -242,3 +245,41 @@ stage may be added on resume); the growth stages themselves are not defined yet 
 | Loader time per global batch | measured | 2-5 ms (layout and rows), CPU |
 
 GPU memory and step time per stage belong to the training arm (G5 / G6 timing), not the loader.
+
+## 10. Per-document drop list (readiness task R1)
+
+The loader can leave out single documents named by Team 1's dedup drop list, without new shards
+(`dataio/mixture/droplist.py`). The input is `drop_list.csv` from `global_dedup.py` (#1298); the older
+`remove_list.csv` from `dedup.py` also works, since both start with pack_id, split, part, row_in_part, doc_id. Of
+the other columns, only `reason` (H1 exact, H2 near, licence) is read, and counted in the log (`rows_by_reason`).
+
+```yaml
+drop_list:
+  file: ../../../01-data-a/dedup/out/drop_list.csv   # global_dedup.py output (or dedup.py's remove_list.csv)
+  unmatched: error                                   # error (default) | warn
+```
+
+- **Match.** A row names a document by (pack_id, split, part, doc_id). Each shard's `docs.parquet` (manifest
+  `sample_metadata_uri`, sha256 checked against `sample_metadata_sha256`) gives `doc_id` and `input_part`
+  (`<split>/<part>`) per document, in shard order. `row_in_part` is not used: it counts rows of the cleaned part
+  before dedup and F2, and a shard's `input_row` counts rows of the final part, so they differ.
+- **Effect.** Matched documents are removed from the pack's doc table at start-up, before shares, doc orders and
+  caps are computed: they are never read, and supply, passes and caps count only what is kept. The sha256 of each
+  pack's keep mask goes into `config_sha256` (`drop_list_sha256`; no code hash in it), so a resume that would keep
+  other documents is refused; a list that drops nothing (for example, only packs not in this run) leaves the
+  fingerprint and batches unchanged.
+- **Counts.** The log header's `drop_list` gives rows, documents and tokens dropped per pack, rows for packs not in
+  the run (`not_in_shards`) or for another split (`other_split`: pipeline `heldout` is shard split `validation`),
+  `unmatched` and `ambiguous` (doc_id is the sha256 of the text, so one row can match two identical texts of one
+  part: both are dropped).
+- **Refused:** a listed pack whose shard has no `docs.parquet` (or one whose sha256 differs, or with a document
+  that has no `doc_id` or `input_part`), a list without the four columns, an empty or unknown `drop_list` block, rows of the run's packs and split that match no document
+  (unless `unmatched: warn`), and a list that removes every document of a pack.
+- **Cost.** Only packs with rows are read, two parquet columns per shard, matched in pyarrow (one lookup set per
+  part). Measured on a laptop CPU: 5M documents with 1M rows in about 3 s, with 5k rows (0.1%, Team 1's dedup rate)
+  in 0.7 s. With `index_cache_dir`: the keep mask per pack is saved once (`drops/`), keyed by the doc table, each
+  shard's `docs.parquet` (manifest sha256, else file size and times) and the pack's rows, so a rewritten
+  `docs.parquet` is read again; the kept-document tables are saved in `tables/` and memory-mapped (shared by the
+  ranks of a node, as the base tables are), keyed by the keep mask, and so are the epoch orders made from them. A
+  cached start equals a fresh one (randomised check in `test_mixture_droplist.py`).
+- **Needs** pyarrow, imported only when `drop_list` is set.
