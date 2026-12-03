@@ -1,5 +1,7 @@
 # T12 R1: quantization chain on one GPU (3 Dec 2026)
 
+> **Superseded by `../2026-12-04-chain-gpu-fold/`.** This first run used the export with the head bias dropped (`--drop-head-bias`), which TSAI's note on #1294 (Team 9's #1296: 0.73 bits per byte from the native model) showed to be the wrong baseline; it covers 5 of the 7 formats and has no `minibench_v1`. The numbers below are kept as the record of that run, not as the result of this PR.
+
 Author: SomaKorada07 (Team 12, Quantization). Hardware type: 1 GPU, 15 GB (one device; `CUDA_VISIBLE_DEVICES=0`).
 
 Checkpoint: dry run 2 (`dryrun2-1234`, step 1,221), `model.safetensors` sha256 `10e2f017defc7a41228604f87f86b10a616ad709c31651d7e24a8e9aef9e5cd9`; tokenizer p1536 sha256 `e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b`. llama.cpp b11669 (commit 620d2225c) built with CUDA.
