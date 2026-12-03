@@ -15,7 +15,7 @@ import pyarrow.parquet as pq
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from synthetic_run import make_run, sha  # noqa: E402  (also puts shards/ and pipeline/ on the path)
+from synthetic_run import baseline_spec_argv, make_run, sha  # noqa: E402  (also puts shards/ and pipeline/ on the path)
 import run_shards as rs  # noqa: E402  (imports shard_writer, which puts G6's folder on the path)
 from dataio.tokenizer import BrahmicTokenizer  # noqa: E402
 
@@ -66,7 +66,7 @@ def go(run, tmp_path, table, *extra, out="shards", in_process=False):
     """in_process: the tests that break shard_writer from inside (monkeypatch) need it in this process, not in a child."""
     out = tmp_path / out
     code = rs.main(["--input", str(run / "final"), "--manifest", str(run / "pipeline_manifest.json"), "--tokenizer", str(BASE),
-                    "--any-tokenizer", "--pack-table", str(table), "--out", str(out), *extra, *(["--in-process"] if in_process else [])])
+                    *baseline_spec_argv(BASE), "--any-tokenizer", "--pack-table", str(table), "--out", str(out), *extra, *(["--in-process"] if in_process else [])])
     return code, out, json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))
 
 
@@ -394,7 +394,7 @@ def test_the_dataset_version_is_checked_before_any_part_is_read(run, tmp_path, t
     """run_shards.py passes --dataset-version to every shard_writer.py, and refuses a missing or wrong one at once (every
     part would fail on it): nothing is written."""
     base = ["--input", str(run / "final"), "--manifest", str(run / "pipeline_manifest.json"), "--tokenizer", str(BASE),
-            "--pack-table", str(table)]
+            *baseline_spec_argv(BASE), "--pack-table", str(table)]
     for i, (extra, message) in enumerate((((), "--dataset-version is required"),
                                           (("--dataset-version", "test"), "--dataset-version is required"),
                                           (("--any-tokenizer", "--dataset-version", "corpus-v1"), "--any-tokenizer shards are"))):
@@ -483,6 +483,44 @@ def test_a_rerun_with_other_settings_is_refused(run, tmp_path, table):
     go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40")
     with pytest.raises(SystemExit, match="was made with"):
         go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "80")
+
+
+@pytest.mark.parametrize("drop", ["--vocab-size", "--eos-id", "--tokenizer-sha256"])
+def test_the_spec_arguments_are_required(run, tmp_path, table, drop, capsys):
+    args = baseline_spec_argv(BASE)
+    k = args.index(drop)
+    del args[k:k + 2]
+    with pytest.raises(SystemExit) as e:
+        rs.main(["--input", str(run / "final"), "--manifest", str(run / "pipeline_manifest.json"), "--tokenizer", str(BASE), *args,
+                 "--any-tokenizer", "--pack-table", str(table), "--out", str(tmp_path / "o")])
+    assert e.value.code == 2 and drop in capsys.readouterr().err and not (tmp_path / "o").exists()
+
+
+def test_the_spec_goes_to_every_writer_the_checker_and_the_settings(run, tmp_path, table):
+    """Another EOS id (a reserved id of the baseline) and no --special-start: each manifest carries it, verify_shards.verify() was
+    given it (verified is true), and the summary records it, so a rerun with another one is refused."""
+    spec = [x for x in baseline_spec_argv(BASE)[:-2]]  # without --special-start
+    spec[spec.index("--eos-id") + 1] = "130823"
+    out = tmp_path / "shards"
+    args = ["--input", str(run / "final"), "--manifest", str(run / "pipeline_manifest.json"), "--tokenizer", str(BASE), "--any-tokenizer",
+            "--pack-table", str(table), "--out", str(out), "--pack", "pk-a"]
+    assert rs.main([*args, *spec]) == 0
+    s = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))
+    assert s["verified"] is True and s["settings"]["eos_id"] == 130823 and s["settings"]["vocab_size"] == 131072
+    assert s["settings"]["special_start"] is None
+    for sid in (x["shard_id"] for e in s["parts"].values() for x in e.get("shards", [])):
+        assert json.loads((out / f"{sid}.json").read_text(encoding="utf-8"))["eos_token_id"] == 130823
+    with pytest.raises(SystemExit, match="was made with"):
+        rs.main([*args, *baseline_spec_argv(BASE)])  # EOS 130822 and a special start: another spec, the same --out
+
+
+def test_a_summary_from_before_the_spec_was_recorded_is_accepted(run, tmp_path, table):
+    _, out, s = go(run, tmp_path, table, "--pack", "pk-a")
+    for key in ("vocab_size", "eos_id", "special_start"):
+        del s["settings"][key]
+    (out / "shards_summary.json").write_text(json.dumps(s), encoding="utf-8")
+    code, _, again = go(run, tmp_path, table, "--pack", "pk-a")
+    assert code == 0 and again["verified"] is True and again["settings"]["eos_id"] == 130822
 
 
 def test_every_written_part_records_its_time_and_memory(run, tmp_path, table):

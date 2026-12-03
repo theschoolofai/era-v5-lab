@@ -1,0 +1,1418 @@
+#!/usr/bin/env python3
+"""test_stream_v1.py - CPU tests of stream_v1.py and check_shard_v1.py on tiny shards in a temporary folder (no network,
+no AWS). Run from this folder:
+    python3 test_stream_v1.py
+"""
+import base64
+import contextlib
+import csv
+import errno
+import hashlib
+import http.server
+import io
+import json
+import os
+import re
+import shutil
+import ssl
+import sys
+import tempfile
+import threading
+import time
+import types
+import unittest
+import unittest.mock
+import urllib.error
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import check_shard_v1 as cs  # noqa: E402
+import stream_v1 as sv  # noqa: E402
+
+EOS = 130822
+CHECK = [{"name": "check", "cmd": ["{python}", "-I", "{here}/check_shard_v1.py", "--in", "{in}", "--out", "{out}"]}]
+
+
+def write_shard(folder, sid, docs):
+    """A shard-v1 shard of documents (lists of ids; EOS added): <sid>.json, .bin, .idx.npy."""
+    toks = [t for d in docs for t in d + [EOS]]
+    hdr = np.zeros(256, dtype="<i4")
+    hdr[:3] = (cs.MAGIC, cs.VERSION, len(toks))
+    (folder / f"{sid}.bin").write_bytes(hdr.tobytes() + np.array(toks, dtype="<u4").tobytes())
+    np.save(folder / f"{sid}.idx.npy", np.cumsum([0] + [len(d) + 1 for d in docs]).astype(np.int64))
+    m = {"shard_id": sid, "pack_id": sid.rsplit("-", 2)[0], "split": "train", "token_count": len(toks),
+         "doc_count": len(docs), "eos_token_id": EOS, "payload_uri": f"{sid}.bin", "index_uri": f"{sid}.idx.npy",
+         "payload_sha256": sv.sha256_file(folder / f"{sid}.bin"),
+         "index_sha256": sv.sha256_file(folder / f"{sid}.idx.npy")}
+    (folder / f"{sid}.json").write_text(json.dumps(m), encoding="utf-8")
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        src = self.tmp / "src"
+        (src / "shards").mkdir(parents=True)
+        for i in range(3):
+            write_shard(src / "shards", f"ind-xx-fw2-train-{i:06d}", [[5, 6, 7], [8] * (i + 1)])
+        lines = [f"{sv.sha256_file(p)}  shards/{p.name}" for p in sorted((src / "shards").iterdir())]
+        (src / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self.parts = sv.queue_from_sha256sums(src)
+        self.queue = self.tmp / "queue.jsonl"
+        self.write_queue(self.parts)
+        self.store = sv.LocalStore(self.tmp / "store")
+        self.work = self.tmp / "work"
+        self.events = []
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def write_queue(self, parts):
+        self.queue.write_text("".join(json.dumps(p) + "\n" for p in parts), encoding="utf-8")
+
+    def run_once(self, **kw):
+        kw.setdefault("idle_shutdown", 0)
+        return sv.run(self.queue, self.store, kw.pop("stages", CHECK), self.work, poll=0, log=self.log, **kw)
+
+    def log(self, msg):
+        self.events.append((time.monotonic(), msg))
+
+    def done(self):
+        return sorted(p.name for p in (self.tmp / "store" / "done").glob("*.json"))
+
+
+class Loop(Base):
+    def test_every_part_done_verified_and_raw_deleted(self):
+        self.assertEqual(len(self.parts), 3)
+        self.assertEqual([len(p["files"]) for p in self.parts], [3, 3, 3])
+        c = self.run_once()
+        self.assertEqual(c, {"done": 3, "failed": 0, "skipped": 0, "claimed_elsewhere": 0})
+        self.assertEqual(len(self.done()), 3)
+        for p in self.parts:
+            d = self.store.get_json(f"done/{p['part']}.json")
+            self.assertEqual(len(d["outputs"]), 4)  # the three shard files and the check report
+            for o in d["outputs"]:
+                self.assertEqual(self.store.stat(o["key"]), (o["bytes"], o["sha256"]))
+        self.assertEqual([p.name for p in self.work.iterdir() if p.name != ".worker-id"], [])  # raw and outputs deleted
+
+    def test_restart_redoes_nothing(self):
+        self.run_once()
+        stamps = {p: p.stat().st_mtime_ns for p in (self.tmp / "store").rglob("*") if p.is_file()}
+        c = self.run_once()
+        self.assertEqual(c, {"done": 0, "failed": 0, "skipped": 3, "claimed_elsewhere": 0})
+        self.assertEqual(stamps, {p: p.stat().st_mtime_ns for p in (self.tmp / "store").rglob("*") if p.is_file()})
+
+    def test_killed_run_resumes(self):
+        third = self.parts[2]["part"]
+
+        def killer(url, dest):  # the process dies while it downloads the third part
+            if third in url:
+                raise KeyboardInterrupt
+            sv.fetch(url, dest)
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_once(fetcher=killer)
+        self.assertEqual(len(self.done()), 2)
+        c = self.run_once()  # no worker id given: the id kept in the work folder takes back its own claim at once
+        self.assertEqual(c, {"done": 1, "failed": 0, "skipped": 2, "claimed_elsewhere": 0})
+        self.assertEqual(self.store.get_json(f"state/{third}.json")["attempt"], 2)
+
+    def test_bad_sha256_fails_only_that_part(self):
+        parts = json.loads(json.dumps(self.parts))
+        parts[1]["files"][0]["sha256"] = "0" * 64
+        self.write_queue(parts)
+        c = self.run_once()
+        self.assertEqual((c["done"], c["failed"]), (2, 1))
+        st = self.store.get_json(f"state/{parts[1]['part']}.json")
+        self.assertEqual(st["status"], "failed")
+        self.assertIn("sha256", st["error"])
+        self.assertFalse(self.store.exists(f"done/{parts[1]['part']}.json"))
+
+    def test_failed_stage_keeps_raw_and_no_done_marker(self):
+        stages = [{"name": "boom", "cmd": ["{python}", "-c", "import sys; sys.exit(3)"]}]
+        c = self.run_once(stages=stages)
+        self.assertEqual((c["done"], c["failed"]), (0, 3))  # a failing stage is not tried again in this run
+        self.assertEqual([self.store.get_json(f"state/{p['part']}.json")["attempt"] for p in self.parts], [1, 1, 1])
+        self.assertTrue((self.work / self.parts[0]["part"] / "raw").exists())  # kept to look at
+        self.assertIn("exited 3", self.store.get_json(f"state/{self.parts[0]['part']}.json")["error"])
+
+    def test_next_download_overlaps_processing(self):
+        starts = {}
+
+        def timed(url, dest):
+            starts.setdefault(Path(dest).parent.parent.name, time.monotonic())
+            sv.fetch(url, dest)
+        slow = [{"name": "slow", "cmd": ["{python}", "-c", "import shutil, sys, time; time.sleep(0.4); "
+                                         "shutil.copytree(sys.argv[1], sys.argv[2], dirs_exist_ok=True)",
+                                         "{in}", "{out}"]}] + CHECK
+        self.run_once(fetcher=timed, stages=slow)
+        done1 = next(t for t, m in self.events if m.startswith(f"done {self.parts[0]['part']}"))
+        self.assertLess(starts[self.parts[1]["part"]], done1)  # part 2 started downloading before part 1 finished
+
+    def test_stage_command_may_hold_braces(self):
+        braces = [{"name": "json", "cmd": ["{python}", "-c", "import json, pathlib, sys; pathlib.Path(sys.argv[1], "
+                                           "'n.json').write_text(json.dumps({'part': sys.argv[2]}))",
+                                           "{out}", "{part}"]}]
+        self.assertEqual(self.run_once(stages=braces)["done"], 3)
+        key = f"out/{self.parts[0]['part']}/n.json"
+        self.assertEqual(json.loads((self.tmp / "store" / key).read_text()), {"part": self.parts[0]["part"]})
+
+    def test_idle_shutdown_runs_on_idle(self):
+        self.write_queue([])
+        flag = self.tmp / "idle.flag"
+        clock = iter(range(0, 1000, 10))
+        c = sv.run(self.queue, self.store, CHECK, self.work, idle_shutdown=30, poll=0, log=self.log,
+                   clock=lambda: next(clock), sleep=lambda s: None,
+                   on_idle=f"{sys.executable} -c \"open(r'{flag}', 'w').close()\"")
+        self.assertEqual(c["done"], 0)
+        self.assertTrue(flag.exists())
+
+    def test_new_parts_are_picked_up(self):
+        self.write_queue(self.parts[:1])
+        calls = {"n": 0}
+
+        def sleep(s):  # while idle, a second part is added to the queue
+            calls["n"] += 1
+            if calls["n"] == 1:
+                self.write_queue(self.parts[:2])
+        clock = iter(range(0, 1000, 1))
+        c = sv.run(self.queue, self.store, CHECK, self.work, idle_shutdown=5, poll=0, log=self.log,
+                   clock=lambda: next(clock), sleep=sleep)
+        self.assertEqual(c["done"], 2)
+
+
+class Plan(Base):
+    def test_dry_run_reads_and_writes_nothing(self):
+        lines = []
+        n = sv.dry_run(self.queue, CHECK, "s3://bucket/prefix", log=lines.append)
+        self.assertEqual(n, 3)
+        self.assertIn("3 parts", lines[0])
+        self.assertIn(f"claim claims/{self.parts[0]['part']}.json first (conditional put, If-None-Match", lines[1])
+        self.assertFalse((self.tmp / "store").exists())
+
+    def test_main_dry_run_and_make_queue(self):
+        q = self.tmp / "q.jsonl"
+        self.assertEqual(sv.main(["make-queue", "--sha256sums", str(self.tmp / "src"), "--out", str(q)]), 0)
+        self.assertEqual(len(sv.read_queue(q)), 3)
+        st = self.tmp / "stages.json"
+        st.write_text(json.dumps({"stages": CHECK}), encoding="utf-8")
+        self.assertEqual(sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", "s3://b/p",
+                                  "--work", str(self.work), "--dry-run"]), 0)
+        self.assertFalse(self.work.exists())
+
+    def test_queue_from_source_list(self):
+        p = self.tmp / "files.csv"
+        with open(p, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=["lane", "pack_id", "hub_id", "revision", "path", "bytes", "sha256"])
+            w.writeheader()
+            w.writerow(dict(lane="indic", pack_id="ind-pa-fw2", hub_id="HuggingFaceFW/fineweb-2", revision="abc",
+                            path="data/pan_Guru/train/000_00000.parquet", bytes=10, sha256="ff"))
+            w.writerow(dict(lane="indic", pack_id="ind-as-fw2", hub_id="HuggingFaceFW/fineweb-2", revision="abc",
+                            path="data/asm_Beng/train/000_00000.parquet", bytes=5, sha256="ee"))
+        q = sv.queue_from_source_list(p, ["ind-pa-fw2"])
+        self.assertEqual(len(q), 1)
+        self.assertEqual(q[0]["files"][0]["url"], "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2/resolve/abc/"
+                                                  "data/pan_Guru/train/000_00000.parquet")
+
+
+class ClientErr(Exception):
+    """What botocore's ClientError carries: response["Error"]["Code"]."""
+
+    def __init__(self, code):
+        super().__init__(code)
+        self.response = {"Error": {"Code": code}}
+
+
+class FakeS3:
+    """The boto3 calls S3Store uses, in memory, with S3's ETags and conditional writes (IfNoneMatch, IfMatch)."""
+
+    class Missing(Exception):
+        response = {"Error": {"Code": "404"}}
+
+    def __init__(self):
+        self.objects = {}
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def etag(data):
+        return '"' + hashlib.md5(data).hexdigest() + '"'
+
+    def put_object(self, Bucket, Key, Body, ChecksumSHA256=None, IfNoneMatch=None, IfMatch=None):
+        data = Body.read() if hasattr(Body, "read") else Body
+        if ChecksumSHA256 and base64.b64encode(hashlib.sha256(data).digest()).decode() != ChecksumSHA256:
+            raise ValueError("BadDigest")  # S3 refuses a body that does not match the checksum sent with it
+        with self.lock:
+            if IfNoneMatch == "*" and Key in self.objects:
+                raise ClientErr("PreconditionFailed")
+            if IfMatch is not None and Key not in self.objects:
+                raise ClientErr("NoSuchKey")  # S3 answers 404 for a conditional overwrite of a key that is gone
+            if IfMatch is not None and self.etag(self.objects[Key][0]) != IfMatch:
+                raise ClientErr("PreconditionFailed")
+            self.objects[Key] = (data, ChecksumSHA256)
+        return {"ETag": self.etag(data)}
+
+    def head_object(self, Bucket, Key, ChecksumMode=None):
+        if Key not in self.objects:
+            raise self.Missing()
+        data, ck = self.objects[Key]
+        return {"ContentLength": len(data), **({"ChecksumSHA256": ck} if ck and ChecksumMode else {})}
+
+    def get_object(self, Bucket, Key):
+        with self.lock:
+            if Key not in self.objects:
+                raise ClientErr("NoSuchKey")
+            data = self.objects[Key][0]
+        return {"Body": io.BytesIO(data), "ETag": self.etag(data)}
+
+
+class S3(Base):
+    def test_s3_store_end_to_end_with_a_stub_client(self):
+        fake = FakeS3()
+        self.store = sv.S3Store("s3://bucket/run1", client=fake)
+        c = self.run_once()
+        self.assertEqual(c["done"], 3)
+        self.assertTrue(all(k.startswith("run1/") for k in fake.objects))
+        key = next(k for k in fake.objects if k.endswith(".bin"))
+        self.assertEqual(self.store.stat(key[len("run1/"):])[1], hashlib.sha256(fake.objects[key][0]).hexdigest())
+        self.assertFalse(self.store.exists("done/nothing.json"))
+
+
+# ---- download: a local http server with Range support and injected faults ---------------------------------------------
+class Resource:
+    """One path on the test server. `script` holds one fault per request, in order, then requests are served normally:
+    {"drop": k} sends k body bytes and closes; {"status": n} answers n; {"range416": True}; {"cr_start": n} (a 206
+    whose Content-Range starts at n); {"swap": data} serves this request, then changes the file to `data`."""
+
+    def __init__(self, data):
+        self.data, self.script, self.ignore_range = data, [], False
+        self.requests, self.sent = [], 0
+
+
+class Hub:
+    def __init__(self):
+        self.res, self.lock = {}, threading.Lock()
+        hub = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                r = hub.res.get(self.path)
+                if r is None:
+                    return self.send_error(404)
+                rng = self.headers.get("Range")
+                with hub.lock:
+                    r.requests.append(rng)
+                    beh = r.script.pop(0) if r.script else {}
+                if "status" in beh:
+                    return self.send_error(beh["status"])
+                data, start, code = r.data, 0, 200
+                if rng and not r.ignore_range:
+                    start, code = int(re.match(r"bytes=(\d+)-", rng).group(1)), 206
+                    if start >= len(data) or beh.get("range416"):
+                        self.send_response(416)
+                        self.send_header("Content-Range", f"bytes */{len(data)}")
+                        self.send_header("Content-Length", "0")
+                        return self.end_headers()
+                body = data[start:]
+                self.send_response(code)
+                self.send_header("Content-Length", str(len(body)))
+                if code == 206:
+                    self.send_header("Content-Range", f"bytes {beh.get('cr_start', start)}-{len(data) - 1}/{len(data)}")
+                self.end_headers()
+                n = beh.get("drop", len(body))
+                self.wfile.write(body[:n])
+                self.wfile.flush()
+                with hub.lock:
+                    r.sent += n
+                    if "swap" in beh:
+                        r.data = beh["swap"]
+                # a short body: the handler returns and the connection closes
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.thread = threading.Thread(target=lambda: self.server.serve_forever(poll_interval=0.05), daemon=True)
+        self.thread.start()
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def add(self, path, data):
+        self.res[path] = Resource(data)
+        return self.base + path
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def blob(n, seed=1):
+    return bytes((i * 31 + seed * 7) % 251 for i in range(n))
+
+
+class Resume(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.hub = Hub()
+        self.sleeps = []
+        self.data = blob(300_000)
+        self.url = self.hub.add("/f.bin", self.data)
+        self.res = self.hub.res["/f.bin"]
+        self.dest = self.tmp / "raw" / "f.bin"
+
+    def tearDown(self):
+        self.hub.close()
+        shutil.rmtree(self.tmp)
+
+    def get(self, expected=None, **kw):
+        kw.setdefault("sleep", self.sleeps.append)
+        kw.setdefault("backoff", 0.5)
+        return sv.fetch_resumable(self.url, self.dest, len(self.data) if expected is None else expected, **kw)
+
+    def test_resume_gives_the_same_bytes_with_range_from_the_right_offsets(self):
+        self.res.script = [{"drop": 100_000}, {"drop": 50_000}]
+        self.assertTrue(self.get())
+        self.assertEqual(self.dest.read_bytes(), self.data)
+        self.assertEqual(self.res.requests, [None, "bytes=100000-", "bytes=150000-"])
+        self.assertEqual(self.res.sent, len(self.data))  # no byte was sent twice
+        self.assertEqual(self.sleeps, [0.5, 0.5])  # each retry wrote bytes, so the wait starts again from the first
+
+    def test_a_server_that_ignores_range_is_written_from_zero(self):
+        self.res.ignore_range = True
+        self.res.script = [{"drop": 1000}]
+        self.get()
+        self.assertEqual(self.dest.read_bytes(), self.data)
+        self.assertEqual(self.res.requests, [None, "bytes=1000-"])
+
+    def test_a_503_is_retried_with_a_growing_wait_capped(self):
+        self.res.script = [{"status": 503}, {"status": 503}, {"status": 429}, {"status": 503}]
+        self.get(max_backoff=1.5)
+        self.assertEqual(self.dest.read_bytes(), self.data)
+        self.assertEqual(self.sleeps, [0.5, 1.0, 1.5, 1.5])
+
+    def test_a_404_fails_at_once_without_a_retry(self):
+        self.res.script = [{"status": 404}]
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            self.get()
+        self.assertEqual(cm.exception.code, 404)
+        self.assertEqual((len(self.res.requests), self.sleeps), (1, []))
+
+    def test_tries_without_progress_run_out(self):
+        self.res.script = [{"drop": 0}] * 10
+        with self.assertRaisesRegex(RuntimeError, "no progress in 3 tries"):
+            self.get(attempts=3)
+        self.assertEqual(len(self.res.requests), 3)
+        self.assertEqual(len(self.sleeps), 2)  # no wait after the last try
+
+    def test_tries_that_make_progress_do_not_count(self):
+        self.res.script = [{"drop": 70_000}] * 4  # 4 failures, but each wrote bytes; only 2 no-progress tries allowed
+        self.get(attempts=2)
+        self.assertEqual(self.dest.read_bytes(), self.data)
+        self.assertEqual(len(self.res.requests), 5)
+
+    def test_416_for_a_partial_file_restarts_it(self):
+        self.dest.parent.mkdir(parents=True)
+        self.dest.write_bytes(b"x" * 1000)  # not a prefix of the server's file
+        self.res.script = [{"range416": True}]
+        self.get()
+        self.assertEqual(self.dest.read_bytes(), self.data)
+        self.assertEqual(self.res.requests, ["bytes=1000-", None])
+
+    def test_416_that_says_the_file_is_whole_is_complete(self):
+        self.dest.parent.mkdir(parents=True)
+        self.dest.write_bytes(self.data)
+        self.get(expected=len(self.data) + 7)  # a listed size that is wrong: the server's 416 says what is on disk is all
+        self.assertEqual(self.dest.read_bytes(), self.data)
+        self.assertEqual((len(self.res.requests), self.sleeps), (1, []))
+
+    def test_a_206_that_starts_in_the_wrong_place_restarts_the_file(self):
+        self.dest.parent.mkdir(parents=True)
+        self.dest.write_bytes(self.data[:1000])
+        self.res.script = [{"cr_start": 0}]
+        self.get()
+        self.assertEqual(self.dest.read_bytes(), self.data)
+        self.assertEqual(self.res.requests, ["bytes=1000-", None])
+
+    def test_a_longer_file_on_disk_than_listed_is_started_again(self):
+        self.dest.parent.mkdir(parents=True)
+        self.dest.write_bytes(self.data + b"junk")
+        self.get()
+        self.assertEqual(self.dest.read_bytes(), self.data)
+        self.assertEqual(self.res.requests, [None])
+
+    def part(self, data):
+        return {"part": "p", "files": [{"name": "f.bin", "url": self.url, "bytes": len(data),
+                                        "sha256": hashlib.sha256(data).hexdigest()}]}
+
+    def test_sha_mismatch_after_a_resume_fetches_once_more_from_zero(self):
+        other = blob(len(self.data), seed=2)  # the server's file changes between the two requests
+        self.res.script = [{"drop": 100_000, "swap": other}]
+        sv.download(self.part(other), self.tmp / "raw", sleep=self.sleeps.append, backoff=0.5)
+        self.assertEqual(self.dest.read_bytes(), other)
+        self.assertEqual(self.res.requests, [None, "bytes=100000-", None])
+
+    def test_sha_mismatch_without_a_resume_is_an_error_at_once(self):
+        part = self.part(self.data)
+        part["files"][0]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "sha256"):
+            sv.download(part, self.tmp / "raw", sleep=self.sleeps.append)
+        self.assertEqual(len(self.res.requests), 1)
+
+    def test_a_restart_continues_the_partial_raw_file(self):
+        self.dest.parent.mkdir(parents=True)
+        self.dest.write_bytes(self.data[:120_000])  # what a killed process left
+        sv.download(self.part(self.data), self.tmp / "raw")
+        self.assertEqual(self.dest.read_bytes(), self.data)
+        self.assertEqual(self.res.requests, ["bytes=120000-"])
+        self.assertEqual(self.res.sent, len(self.data) - 120_000)
+
+    def test_a_complete_raw_file_is_not_fetched_again(self):
+        self.dest.parent.mkdir(parents=True)
+        self.dest.write_bytes(self.data)
+        sv.download(self.part(self.data), self.tmp / "raw")
+        self.assertEqual(self.res.requests, [])
+
+    def test_a_complete_raw_file_with_the_wrong_content_is_fetched_from_zero(self):
+        self.dest.parent.mkdir(parents=True)
+        self.dest.write_bytes(b"z" * len(self.data))
+        sv.download(self.part(self.data), self.tmp / "raw")
+        self.assertEqual(self.dest.read_bytes(), self.data)
+        self.assertEqual(self.res.requests, [None])
+
+    def test_a_restart_keeps_raw_and_drops_stage_output(self):
+        store = sv.LocalStore(self.tmp / "store")
+        work = self.tmp / "work"
+        (work / "p" / "raw").mkdir(parents=True)
+        (work / "p" / "raw" / "f.bin").write_bytes(self.data[:5000])
+        (work / "p" / "00-check").mkdir()
+        (work / "p" / "00-check.log").write_text("old")
+        raw = sv._download_state(self.part(self.data), work, store, sv.fetch)
+        self.assertEqual((raw / "f.bin").read_bytes(), self.data)
+        self.assertEqual(sorted(x.name for x in (work / "p").iterdir()), ["raw"])
+        self.assertEqual(self.res.requests, ["bytes=5000-"])
+
+    def test_network_read_errors_of_any_kind_are_retried_with_the_right_range(self):
+        data, calls = self.data, []
+        faults = [(len(data) // 2, ssl.SSLEOFError(8, "EOF occurred in violation of protocol")),
+                  (3 * len(data) // 4, OSError(errno.ENETRESET, "Network dropped connection on reset")),
+                  (None, None)]
+
+        class Resp:
+            def __init__(self, start, cut, err):
+                self.pos, self.cut, self.err = start, cut, err
+                self.status = 206 if start else 200
+                self.headers = {"Content-Range": f"bytes {start}-{len(data) - 1}/{len(data)}"} if start else {}
+
+            def read(self, n):
+                if self.cut is not None and self.pos >= self.cut:
+                    raise self.err
+                end = min(self.pos + n, len(data) if self.cut is None else self.cut)
+                b, self.pos = data[self.pos:end], end
+                return b
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                pass
+
+        def opener(req, timeout):
+            rng = req.get_header("Range")
+            calls.append(rng)
+            cut, err = faults[len(calls) - 1]
+            return Resp(int(rng.split("=")[1].rstrip("-")) if rng else 0, cut, err)
+        self.get(opener=opener)
+        self.assertEqual(self.dest.read_bytes(), data)
+        self.assertEqual(calls, [None, f"bytes={len(data) // 2}-", f"bytes={3 * len(data) // 4}-"])
+        self.assertEqual(len(self.sleeps), 2)
+
+    def test_a_disk_error_is_not_retried(self):
+        self.dest.parent.mkdir(parents=True)
+        self.dest.mkdir()  # opening the destination for writing fails: not a network error
+        with self.assertRaises(OSError):
+            self.get()
+        self.assertEqual(self.sleeps, [])
+
+
+class RunWithDownloads(unittest.TestCase):
+    """run() over http parts: one failing download does not fail the run."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.hub = Hub()
+        self.store = sv.LocalStore(self.tmp / "store")
+        self.work = self.tmp / "work"
+        self.queue = self.tmp / "q.jsonl"
+        self.parts = []
+        for i in range(3):
+            d = blob(5000, seed=i + 3)
+            url = self.hub.add(f"/p{i}.bin", d)
+            self.parts.append({"part": f"p{i}", "files": [{"name": "d.bin", "url": url, "bytes": len(d),
+                                                           "sha256": hashlib.sha256(d).hexdigest()}]})
+        self.queue.write_text("".join(json.dumps(p) + "\n" for p in self.parts), encoding="utf-8")
+        self.events = []
+        self.copy = [{"name": "copy", "cmd": ["{python}", "-c", "import shutil, sys; "
+                                              "shutil.copytree(sys.argv[1], sys.argv[2], dirs_exist_ok=True)",
+                                              "{in}", "{out}"]}]
+
+    def tearDown(self):
+        self.hub.close()
+        shutil.rmtree(self.tmp)
+
+    def run_(self, **kw):
+        kw.setdefault("download_opts", {"sleep": lambda s: None, "backoff": 0})
+        return sv.run(self.queue, self.store, self.copy, self.work, idle_shutdown=0, poll=0, log=self.events.append, **kw)
+
+    def test_a_download_that_keeps_failing_fails_only_its_part_after_the_retries(self):
+        self.hub.res["/p1.bin"].script = [{"status": 404}] * 10
+        c = self.run_(part_retries=2)
+        self.assertEqual(c, {"done": 2, "failed": 1, "skipped": 0, "claimed_elsewhere": 0})
+        self.assertEqual(len(self.hub.res["/p1.bin"].requests), 3)  # 1 try and 2 retries
+        st = self.store.get_json("state/p1.json")
+        self.assertEqual((st["status"], st["attempt"]), ("failed", 3))
+        self.assertFalse(self.store.exists("done/p1.json"))
+        self.assertEqual(self.store.get_json("claims/p1.json")["status"], "released")  # given up: another worker may try
+
+    def test_a_part_that_fails_once_and_then_works_ends_done(self):
+        self.hub.res["/p0.bin"].script = [{"status": 404}]
+        c = self.run_(part_retries=2)
+        self.assertEqual(c, {"done": 3, "failed": 0, "skipped": 0, "claimed_elsewhere": 0})
+        self.assertEqual(self.store.get_json("state/p0.json")["attempt"], 2)
+        # the retry came after the other parts
+        order = [m.split()[1].rstrip(":") for m in self.events if m.startswith("done ")]
+        self.assertEqual(order, ["p1", "p2", "p0"])
+
+    def test_part_retries_zero_drops_the_part_at_once(self):
+        self.hub.res["/p2.bin"].script = [{"status": 404}]
+        c = self.run_(part_retries=0)
+        self.assertEqual((c["done"], c["failed"]), (2, 1))
+        self.assertEqual(len(self.hub.res["/p2.bin"].requests), 1)
+
+    def test_flaky_connections_still_finish_every_part(self):
+        for r in self.hub.res.values():
+            r.script = [{"drop": 1200}, {"status": 503}, {"drop": 800}]
+        self.assertEqual(self.run_()["done"], 3)
+
+    def test_download_attempts_reaches_the_download(self):
+        self.hub.res["/p0.bin"].script = [{"drop": 0}] * 20
+        c = self.run_(download_attempts=2, part_retries=0)
+        self.assertEqual((c["done"], c["failed"]), (2, 1))
+        self.assertEqual(len(self.hub.res["/p0.bin"].requests), 2)
+
+
+# ---- claims ---------------------------------------------------------------------------------------------------------
+class ClaimsTests:
+    """Run on a LocalStore and on an S3Store over the stub client (below)."""
+
+    def make_store(self):
+        raise NotImplementedError
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.store = self.make_store()
+        self.t = [1000.0]
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def claims(self, worker, ttl=100):
+        return sv.Claims(self.store, worker, ttl, wall=lambda: self.t[0])
+
+    def test_put_if_absent_twice_the_second_is_false(self):
+        self.assertTrue(self.store.put_json_if_absent("claims/a.json", {"n": 1}))
+        self.assertFalse(self.store.put_json_if_absent("claims/a.json", {"n": 2}))
+        self.assertEqual(self.store.get_json_etag("claims/a.json")[0], {"n": 1})
+
+    def test_missing_key_has_no_etag(self):
+        self.assertEqual(self.store.get_json_etag("claims/none.json"), (None, None))
+
+    def test_replace_with_a_stale_etag_is_false(self):
+        self.store.put_json_if_absent("k.json", {"n": 1})
+        _, e1 = self.store.get_json_etag("k.json")
+        self.assertTrue(self.store.replace_json_if("k.json", {"n": 2}, e1))
+        self.assertFalse(self.store.replace_json_if("k.json", {"n": 3}, e1))  # e1 is stale now
+        self.assertEqual(self.store.get_json_etag("k.json")[0], {"n": 2})
+        self.assertFalse(self.store.replace_json_if("gone.json", {"n": 1}, e1))
+
+    def test_one_of_many_racing_replacements_wins(self):
+        self.store.put_json_if_absent("k.json", {"n": 0})
+        _, etag = self.store.get_json_etag("k.json")
+        wins, barrier = [], threading.Barrier(8)
+
+        def go(i):
+            barrier.wait()
+            wins.append(self.store.replace_json_if("k.json", {"n": i + 1}, etag))
+        ts = [threading.Thread(target=go, args=(i,)) for i in range(8)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(sum(bool(w) for w in wins), 1)
+
+    def test_one_of_many_racing_creations_wins(self):
+        wins, barrier = [], threading.Barrier(8)
+
+        def go(i):
+            barrier.wait()
+            wins.append(self.store.put_json_if_absent("k.json", {"n": i}))
+        ts = [threading.Thread(target=go, args=(i,)) for i in range(8)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(sum(bool(w) for w in wins), 1)
+
+    def test_a_live_claim_of_another_worker_is_not_taken(self):
+        self.assertTrue(self.claims("a").acquire("p"))
+        self.assertFalse(self.claims("b").acquire("p"))
+        obj = self.store.get_json("claims/p.json")
+        self.assertEqual((obj["worker"], obj["status"], obj["expires"], obj["part"]), ("a", "claimed", 1100, "p"))
+        self.assertRegex(obj["at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
+    def test_an_expired_claim_is_taken_over(self):
+        self.assertTrue(self.claims("a").acquire("p"))
+        self.t[0] = 1100.5
+        self.assertTrue(self.claims("b").acquire("p"))
+        self.assertEqual(self.store.get_json("claims/p.json")["worker"], "b")
+
+    def test_a_released_claim_is_taken_over(self):
+        a = self.claims("a")
+        a.acquire("p")
+        a.release("p")
+        self.assertEqual(self.store.get_json("claims/p.json")["status"], "released")
+        self.assertTrue(self.claims("b").acquire("p"))
+
+    def test_the_same_worker_id_takes_back_its_own_claim(self):
+        self.assertTrue(self.claims("a").acquire("p"))
+        self.assertTrue(self.claims("a").acquire("p"))  # a new process with the same id
+        self.assertFalse(self.claims("b").acquire("p"))
+
+    def test_renew_pushes_the_expiry_and_fails_after_a_takeover(self):
+        a = self.claims("a")
+        a.acquire("p")
+        self.t[0] = 1050
+        self.assertTrue(a.renew("p"))
+        self.assertEqual(self.store.get_json("claims/p.json")["expires"], 1150)
+        self.t[0] = 1200  # a's claim ran out and b takes it
+        self.assertTrue(self.claims("b").acquire("p"))
+        self.assertFalse(a.renew("p"))
+        a.release("p")  # not ours: does nothing
+        self.assertEqual(self.store.get_json("claims/p.json")["worker"], "b")
+        self.assertEqual(self.store.get_json("claims/p.json")["status"], "claimed")
+
+    def test_two_claimants_race_for_an_expired_claim_one_wins(self):
+        self.claims("a").acquire("p")
+        self.t[0] = 5000
+        res, barrier = [], threading.Barrier(2)
+
+        def go(w):
+            c = self.claims(w)
+            barrier.wait()
+            res.append(c.acquire("p"))
+        ts = [threading.Thread(target=go, args=(w,)) for w in "bc"]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(sorted(res), [False, True])
+
+    # -- inside run() --
+    def shard_parts(self, n=3):
+        src = self.tmp / "src"
+        (src / "shards").mkdir(parents=True)
+        for i in range(n):
+            write_shard(src / "shards", f"ind-xx-fw2-train-{i:06d}", [[5, 6, 7], [8] * (i + 1)])
+        lines = [f"{sv.sha256_file(p)}  shards/{p.name}" for p in sorted((src / "shards").iterdir())]
+        (src / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        parts = sv.queue_from_sha256sums(src)
+        q = self.tmp / "queue.jsonl"
+        q.write_text("".join(json.dumps(p) + "\n" for p in parts), encoding="utf-8")
+        return parts, q
+
+    def test_a_part_with_a_done_marker_is_skipped_before_any_claim(self):
+        parts, q = self.shard_parts()
+        self.store.put_json(f"done/{parts[0]['part']}.json", {"part": parts[0]["part"]})
+        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None)
+        self.assertEqual((c["done"], c["skipped"]), (2, 1))
+        self.assertEqual(self.store.get_json_etag(f"claims/{parts[0]['part']}.json"), (None, None))
+
+    def test_a_part_claimed_by_a_live_worker_is_left_alone(self):
+        parts, q = self.shard_parts()
+        self.assertTrue(sv.Claims(self.store, "other", 3600).acquire(parts[1]["part"]))
+        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
+        self.assertEqual(c, {"done": 2, "failed": 0, "skipped": 0, "claimed_elsewhere": 1})
+        self.assertFalse(self.store.exists(f"done/{parts[1]['part']}.json"))
+        self.assertEqual(self.store.get_json_etag(f"state/{parts[1]['part']}.json"), (None, None))  # no state written
+        self.assertEqual(self.store.get_json(f"claims/{parts[1]['part']}.json")["worker"], "other")
+
+    def test_a_claim_that_expired_is_taken_by_run(self):
+        parts, q = self.shard_parts()
+        sv.Claims(self.store, "other", -5).acquire(parts[1]["part"])  # already expired
+        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
+        self.assertEqual((c["done"], c["claimed_elsewhere"]), (3, 0))
+
+    def test_when_the_claim_is_lost_the_part_is_dropped_without_upload_or_done_marker(self):
+        parts, q = self.shard_parts()
+        target = parts[0]["part"]
+        store, events = self.store, []
+
+        def fetcher(url, dest):  # another worker takes the claim while this one downloads the first part
+            sv.fetch(url, dest)
+            if Path(dest).parent.parent.name == target:
+                obj, etag = store.get_json_etag(f"claims/{target}.json")
+                self.assertTrue(store.replace_json_if(f"claims/{target}.json", dict(obj, worker="thief", expires=2 ** 40),
+                                                      etag))
+        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=events.append, worker_id="me",
+                   fetcher=fetcher)
+        self.assertEqual(c, {"done": 2, "failed": 0, "skipped": 0, "claimed_elsewhere": 1})
+        self.assertFalse(self.store.exists(f"done/{target}.json"))
+        self.assertEqual(self.store.get_json(f"state/{target}.json")["status"], "downloading")  # nothing after the loss
+        self.assertFalse((self.tmp / "work" / target).exists())  # the raw files are removed
+        self.assertEqual(self.store.get_json(f"claims/{target}.json")["worker"], "thief")
+        self.assertTrue(any("another worker" in m and target in m for m in events))
+
+    def test_when_the_claim_is_lost_during_the_stages_nothing_is_uploaded(self):
+        parts, q = self.shard_parts(1)
+        target, store = parts[0]["part"], self.store
+        stolen = []
+
+        def steal(*args):  # the stage runs; the claim is taken during it (a stage command cannot reach the store)
+            obj, etag = store.get_json_etag(f"claims/{target}.json")
+            store.replace_json_if(f"claims/{target}.json", dict(obj, worker="thief", expires=2 ** 40), etag)
+            stolen.append(1)
+        orig = sv.run_stages
+
+        def stages(*a, **k):
+            r = orig(*a, **k)
+            steal()
+            return r
+        sv.run_stages = stages
+        try:
+            c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None,
+                       worker_id="me")
+        finally:
+            sv.run_stages = orig
+        self.assertEqual(stolen, [1])
+        self.assertEqual((c["done"], c["failed"], c["claimed_elsewhere"]), (0, 0, 1))
+        self.assertFalse(self.store.exists(f"done/{target}.json"))
+        self.assertFalse(self.store.exists(f"out/{target}/{target}.json"))
+        self.assertEqual(self.store.get_json(f"state/{target}.json")["status"], "downloaded")
+        self.assertFalse((self.tmp / "work" / target).exists())  # raw files and stage outputs are removed
+
+    def test_a_failed_download_keeps_its_claim_until_the_last_try_then_releases_it(self):
+        parts, q = self.shard_parts(1)
+        seen = []
+        store, pid = self.store, parts[0]["part"]
+
+        def fetcher(url, dest):
+            seen.append(store.get_json(f"claims/{pid}.json")["status"])  # at each try the part is claimed by us
+            raise OSError("link down")
+        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me",
+                   part_retries=1, fetcher=fetcher)
+        self.assertEqual((c["done"], c["failed"]), (0, 1))
+        self.assertEqual(seen, ["claimed", "claimed"])
+        self.assertEqual(self.store.get_json(f"claims/{pid}.json")["status"], "released")
+        self.assertEqual(self.store.get_json(f"state/{pid}.json")["attempt"], 2)
+
+    def test_a_failing_stage_is_failed_at_once_and_its_claim_released(self):
+        parts, q = self.shard_parts(1)
+        bad = [{"name": "boom", "cmd": ["{python}", "-c", "import sys; sys.exit(3)"]}]
+        c = sv.run(q, self.store, bad, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
+        self.assertEqual((c["done"], c["failed"]), (0, 1))
+        self.assertEqual(self.store.get_json(f"state/{parts[0]['part']}.json")["attempt"], 1)
+        self.assertEqual(self.store.get_json(f"claims/{parts[0]['part']}.json")["status"], "released")
+
+    def test_renewals_before_the_stages_and_one_right_before_the_done_marker(self):
+        parts, q = self.shard_parts(2)
+        ops = []
+        real_replace, real_put = self.store.replace_json_if, self.store.put_json
+        self.store.replace_json_if = lambda key, obj, etag: ops.append(("claim", key)) or real_replace(key, obj, etag)
+        self.store.put_json = lambda key, obj: ops.append(("put", key)) or real_put(key, obj)
+        sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
+        for p in parts:
+            mine = [o for o in ops if p["part"] in o[1]]
+            i = mine.index(("put", f"done/{p['part']}.json"))
+            self.assertEqual(mine[i - 1], ("claim", f"claims/{p['part']}.json"))  # exactly one, right before
+            self.assertEqual(mine[i - 2], ("put", f"state/{p['part']}.json"))  # not a second one next to it
+            # downloaded, start (picked up after the prefetch), processed/before upload, before the done marker
+            self.assertEqual(sum(1 for o in mine if o[0] == "claim"), 4)
+
+    def test_a_claim_lost_after_the_upload_removes_the_local_files_and_writes_no_done_marker(self):
+        parts, q = self.shard_parts(1)
+        target, store, orig = parts[0]["part"], self.store, sv.upload_verified
+
+        def upload(part, out, st, keep_going=None):
+            r = orig(part, out, st, keep_going)
+            obj, etag = st.get_json_etag(f"claims/{target}.json")
+            st.replace_json_if(f"claims/{target}.json", dict(obj, worker="thief", expires=2 ** 40), etag)
+            return r
+        sv.upload_verified = upload
+        try:
+            c = sv.run(q, store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
+        finally:
+            sv.upload_verified = orig
+        self.assertEqual((c["done"], c["failed"], c["claimed_elsewhere"]), (0, 0, 1))
+        self.assertFalse(store.exists(f"done/{target}.json"))
+        self.assertEqual(store.get_json(f"state/{target}.json")["status"], "uploaded")  # the outputs are in the store
+        self.assertFalse((self.tmp / "work" / target).exists())
+
+    def test_a_stale_file_in_raw_is_not_fed_to_the_stages(self):
+        parts, q = self.shard_parts(1)
+        pid = parts[0]["part"]
+        raw = self.tmp / "work" / pid / "raw"
+        raw.mkdir(parents=True)
+        (raw / "old-name.bin").write_bytes(b"left by an earlier queue entry")
+        (raw / "stray-dir").mkdir()
+        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
+        self.assertEqual(c["done"], 1)
+        keys = [o["key"] for o in self.store.get_json(f"done/{pid}.json")["outputs"]]
+        self.assertEqual(len(keys), 4)
+        self.assertFalse(any("old-name" in k or "stray" in k for k in keys))
+
+    def flaky_claims(self, bad, fails):
+        real, calls = self.store.put_json_if_absent, []
+
+        def flaky(key, obj):
+            if key == f"claims/{bad}.json":
+                calls.append(key)
+                if len(calls) <= fails:
+                    raise RuntimeError("SlowDown (simulated 503 on the claim PUT)")
+            return real(key, obj)
+        self.store.put_json_if_absent = flaky
+        return calls
+
+    def test_an_error_in_the_claim_step_writes_no_state_and_is_not_a_failure(self):
+        parts, q = self.shard_parts(2)
+        bad = parts[1]["part"]
+        calls = self.flaky_claims(bad, 99)
+        logs = []
+        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=logs.append, worker_id="me",
+                   part_retries=0)
+        self.assertEqual((c["done"], c["failed"]), (1, 0))
+        self.assertEqual(self.store.get_json_etag(f"state/{bad}.json"), (None, None))
+        self.assertTrue(any(f"could not claim {bad}" in m for m in logs))
+
+    def test_the_claim_step_is_asked_again_but_only_so_often(self):
+        parts, q = self.shard_parts(2)
+        calls = self.flaky_claims(parts[1]["part"], 99)
+        ticks = iter(range(0, 10 ** 6, 1))
+        logs = []
+        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=1000, poll=0, log=logs.append,
+                   worker_id="me", clock=lambda: next(ticks), sleep=lambda s: None)
+        self.assertEqual(len(calls), sv.CLAIM_ERROR_LIMIT)  # then the run stops asking, and the idle stop comes
+        self.assertEqual((c["done"], c["failed"]), (1, 1))  # a part that cannot be claimed counts as failed
+        self.assertEqual(self.store.get_json_etag(f"state/{parts[1]['part']}.json"), (None, None))  # and has no state
+        self.assertTrue(any(m.startswith(f"FAILED to claim {parts[1]['part']}") for m in logs))
+
+    def test_a_claim_step_that_recovers_is_done_on_the_next_pass(self):
+        parts, q = self.shard_parts(2)
+        self.flaky_claims(parts[1]["part"], 1)
+        ticks = iter(range(0, 10 ** 6, 1))
+        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=5, poll=0, log=lambda m: None,
+                   worker_id="me", clock=lambda: next(ticks), sleep=lambda s: None)
+        self.assertEqual((c["done"], c["failed"]), (2, 0))
+
+    def test_claimed_elsewhere_is_what_is_held_by_others_at_exit(self):
+        parts, q = self.shard_parts(5)
+        names = [p["part"] for p in parts]
+        self.store.put_json(f"done/{names[0]}.json", {"part": names[0]})  # done before: skipped
+        sv.Claims(self.store, "other", 3600).acquire(names[1])  # held by another worker
+        bad = json.loads(json.dumps(parts))
+        bad[2]["files"][0]["sha256"] = "0" * 64  # fails
+        q.write_text("".join(json.dumps(p) + "\n" for p in bad), encoding="utf-8")
+        logs = []
+        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=logs.append, worker_id="me",
+                   part_retries=0)
+        self.assertEqual(c, {"done": 2, "failed": 1, "skipped": 1, "claimed_elsewhere": 1})
+        self.assertLessEqual(sum(c.values()), 5)
+        self.assertEqual(list(c.held), [names[1]])
+        line = next(m for m in logs if m.startswith("not done, held by another worker"))
+        self.assertIn(names[1], line)
+        self.assertRegex(line, r"claim expires \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ, in \d+ s")
+
+    def test_a_claim_that_runs_out_while_the_run_waits_is_taken_over(self):
+        parts, q = self.shard_parts(1)
+        # a claim of another worker that runs out while this run is idle: the next pass takes the part over
+        sv.Claims(self.store, "other", 0.2).acquire(parts[0]["part"])
+        logs = []
+        ticks = iter(range(0, 10 ** 6, 1))
+        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=3, poll=0, log=logs.append, worker_id="me",
+                   clock=lambda: next(ticks), sleep=lambda s: time.sleep(0.3))
+        self.assertEqual(c["done"], 1)  # the claim ran out while the run waited: it took the part over
+
+    # -- the heartbeat --
+    def test_the_heartbeat_keeps_a_claim_live(self):
+        a = sv.Claims(self.store, "a", 0.6)
+        a.acquire("p")
+        first = self.store.get_json("claims/p.json")["expires"]
+        with sv.Heartbeat(a, 0.1) as hb:
+            time.sleep(1.2)  # twice the ttl
+            self.assertFalse(sv.Claims(self.store, "b", 60).acquire("p"))
+        self.assertGreater(self.store.get_json("claims/p.json")["expires"], first + 0.6)
+        self.assertFalse(hb.thread.is_alive())  # stopped cleanly
+
+    def test_heartbeat_and_loop_renewals_do_not_race(self):
+        a = sv.Claims(self.store, "a", 30)
+        a.acquire("p")
+        with sv.Heartbeat(a, 0.001):
+            for _ in range(120):
+                self.assertTrue(a.renew("p"))
+        self.assertEqual(self.store.get_json("claims/p.json")["worker"], "a")
+        self.assertTrue(a.renew("p"))
+
+    def test_the_heartbeat_leaves_a_done_part_alone(self):
+        a = sv.Claims(self.store, "a", 30)
+        a.acquire("p")
+        a.forget("p")
+        before = self.store.get_json("claims/p.json")
+        with sv.Heartbeat(a, 0.01):
+            time.sleep(0.2)
+        self.assertEqual(self.store.get_json("claims/p.json"), before)
+
+    def test_the_heartbeat_reports_a_claim_it_lost_and_carries_on(self):
+        logs = []
+        a = sv.Claims(self.store, "a", 0.2)
+        a.acquire("p")
+        a.acquire("q")
+        time.sleep(0.3)
+        self.assertTrue(sv.Claims(self.store, "b", 60).acquire("p"))  # b takes p after it ran out
+        with sv.Heartbeat(a, 0.05, log=logs.append):
+            time.sleep(0.3)
+        self.assertTrue(any("p is no longer ours" in m or "claim on p" in m for m in logs))
+        self.assertEqual(self.store.get_json("claims/p.json")["worker"], "b")
+
+    def test_a_stage_longer_than_the_ttl_keeps_its_claim_through_the_heartbeat(self):
+        parts, q = self.shard_parts(2)
+        slow = [{"name": "slow", "cmd": ["{python}", "-c", "import shutil, sys, time; time.sleep(1.8); "
+                                         "shutil.copytree(sys.argv[1], sys.argv[2], dirs_exist_ok=True)",
+                                         "{in}", "{out}"]}] + CHECK
+        took, stop = [], threading.Event()
+
+        def thief():  # tries to take the second part while the first is in its slow stage (ttl 1.2 s)
+            c = sv.Claims(self.store, "thief", 3600)
+            while not stop.is_set():
+                if self.store.exists(f"claims/{parts[1]['part']}.json") and not self.store.exists(
+                        f"done/{parts[1]['part']}.json") and c.acquire(parts[1]["part"]):
+                    took.append(1)
+                    return
+                time.sleep(0.05)
+        th = threading.Thread(target=thief)
+        th.start()
+        c = sv.run(q, self.store, slow, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me",
+                   claim_ttl=1.2)
+        stop.set()
+        th.join()
+        self.assertEqual((took, c["done"]), ([], 2))
+
+    def test_the_default_ttl_is_240_s_and_below_the_default_idle_shutdown(self):
+        import inspect
+        params = inspect.signature(sv.run).parameters
+        self.assertEqual(params["claim_ttl"].default, 240)  # the heartbeat then beats every 60 s
+        self.assertEqual(params["idle_shutdown"].default, 300)  # an existing interface: unchanged
+        self.assertLess(params["claim_ttl"].default, params["idle_shutdown"].default)  # the defaults do not warn
+
+    def test_a_live_claim_with_our_own_id_is_taken_over_with_a_warning(self):
+        logs = []
+        sv.Claims(self.store, "a", 100).acquire("p")
+        self.assertTrue(sv.Claims(self.store, "a", 100, log=logs.append).acquire("p"))
+        self.assertTrue(any("warning" in m and "live claim" in m for m in logs))
+        logs.clear()
+        sv.Claims(self.store, "c", -5).acquire("q")  # an expired claim of our own id: no warning
+        self.assertTrue(sv.Claims(self.store, "c", 100, log=logs.append).acquire("q"))
+        self.assertEqual(logs, [])
+
+    def test_every_claim_denied_fails_every_part_and_the_exit_code_is_1(self):
+        parts, q = self.shard_parts(3)
+
+        def denied(key, obj):
+            raise PermissionError("AccessDenied (simulated 403 on the claim PUT)")
+        self.store.put_json_if_absent = denied
+        ticks = iter(range(0, 10 ** 6, 1))
+        logs = []
+        c = sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=5, poll=0, log=logs.append, worker_id="me",
+                   clock=lambda: next(ticks), sleep=lambda s: None)
+        self.assertEqual((c["done"], c["failed"]), (0, 3))
+        self.assertEqual(sum(1 for m in logs if m.startswith("FAILED to claim")), 3)
+        for p in parts:
+            self.assertEqual(self.store.get_json_etag(f"state/{p['part']}.json"), (None, None))  # no state
+        if isinstance(self.store, sv.LocalStore):
+            st = self.tmp / "stages.json"
+            st.write_text(json.dumps({"stages": CHECK}), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                orig = sv.open_store
+                sv.open_store = lambda spec: self.store
+                try:
+                    rc = sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", "x", "--work",
+                                  str(self.tmp / "w2"), "--idle-shutdown", "1", "--poll", "0", "--part-retries", "0"])
+                finally:
+                    sv.open_store = orig
+            self.assertEqual(rc, 1)
+
+    def test_a_store_without_the_claim_methods_is_refused_with_a_clear_error(self):
+        parts, q = self.shard_parts(1)
+
+        class OldStore:  # the methods run() used before the claims
+            exists = get_json = put_json = put_file = stat = lambda *a: None
+        with self.assertRaisesRegex(TypeError, "claim methods get_json_etag, put_json_if_absent, replace_json_if"):
+            sv.run(q, OldStore(), CHECK, self.tmp / "work", idle_shutdown=0, poll=0)
+
+    def test_forget_waits_for_a_renewal_in_progress(self):
+        a = sv.Claims(self.store, "a", 30)
+        a.acquire("p")
+        inside, gate = threading.Event(), threading.Event()
+        real = self.store.replace_json_if
+
+        def slow(key, obj, etag):  # only the heartbeat thread is held up, inside its renewal
+            if threading.current_thread().name == "claim-heartbeat":
+                inside.set()
+                gate.wait(5)
+            return real(key, obj, etag)
+        self.store.replace_json_if = slow
+        with sv.Heartbeat(a, 0.01):
+            self.assertTrue(inside.wait(5))
+            forgotten = threading.Thread(target=lambda: a.forget("p"))  # the loop: the done marker is written
+            forgotten.start()
+            time.sleep(0.1)
+            self.assertTrue(forgotten.is_alive())  # waits for the renewal
+            gate.set()
+            forgotten.join(5)
+            time.sleep(0.1)  # let the heartbeat run again
+            self.assertNotIn("p", a.held)  # the renewal did not put the part back
+
+    # -- a renewal that applied must not be reported as lost --
+    def test_a_renewal_whose_answer_was_lost_is_not_reported_as_lost(self):
+        a = sv.Claims(self.store, "a", 30)
+        a.acquire("p")
+        real_put, real_get = self.store.replace_json_if, self.store.get_json_etag
+        state = {"armed": True, "get_fails": True}
+
+        def lossy_put(key, obj, etag):
+            r = real_put(key, obj, etag)  # applied...
+            if state["armed"]:
+                state["armed"] = False
+                raise ConnectionResetError("the answer was lost")  # ...but the caller never hears of it
+            return r
+
+        def get(key):
+            if state["get_fails"] and not state["armed"]:
+                state["get_fails"] = False
+                raise ConnectionResetError("the read-back failed too")
+            return real_get(key)
+        self.store.replace_json_if, self.store.get_json_etag = lossy_put, get
+        with self.assertRaises(ConnectionResetError):  # the put applied, its answer and the read-back were lost
+            a.renew("p")
+        self.assertIn("p", a.held)  # still ours as far as we know: not dropped
+        # the next renewal's put has a stale etag and is refused (412 on a retry of our own write): the claim is read,
+        # it is ours (worker and run), so the put is tried again with its etag
+        self.assertTrue(a.renew("p"))
+        self.assertTrue(a.renew("p"))
+        cur = self.store.get_json("claims/p.json")
+        self.assertEqual((cur["worker"], cur["run"], cur["status"]), ("a", a.run, "claimed"))
+
+    def test_a_refused_put_is_lost_only_if_the_claim_is_not_ours(self):
+        a = sv.Claims(self.store, "a", 100, wall=lambda: self.t[0])
+        a.acquire("p")
+        self.t[0] = 5000  # a's claim ran out and a process with the same worker id took the part: another run
+        b = sv.Claims(self.store, "a", 100, wall=lambda: self.t[0])
+        self.assertTrue(b.acquire("p"))
+        self.assertFalse(a.renew("p"))  # same worker id, different run: not ours
+        self.assertEqual(self.store.get_json("claims/p.json")["run"], b.run)
+        self.assertTrue(b.renew("p"))
+
+    def test_the_etag_of_our_own_write_is_kept_without_a_read_back(self):
+        reads = []
+        real = self.store.get_json_etag
+        self.store.get_json_etag = lambda key: reads.append(key) or real(key)
+        a = sv.Claims(self.store, "a", 100)
+        self.assertTrue(a.acquire("p"))
+        self.assertTrue(a.renew("p"))
+        self.assertEqual(reads, [])  # the store returns the etag of its write (a stub that does not: see the S3 tests)
+
+    def test_a_forgotten_own_claim_is_taken_over_without_a_warning_when_held(self):
+        logs = []
+        a = sv.Claims(self.store, "a", 100, log=logs.append)
+        a.acquire("p")
+        a.acquire("p")  # this process holds it already
+        self.assertEqual(logs, [])
+
+    def test_the_heartbeat_survives_a_log_function_that_raises(self):
+        a = sv.Claims(self.store, "a", 0.2)
+        a.acquire("p")
+        a.acquire("q")
+        time.sleep(0.3)
+        sv.Claims(self.store, "b", 60).acquire("p")  # p is lost: every beat logs
+
+        def bad_log(msg):
+            raise RuntimeError("the log is broken")
+        with sv.Heartbeat(a, 0.02, log=bad_log) as hb:
+            time.sleep(0.2)
+            self.assertTrue(hb.thread.is_alive())
+
+    def test_an_upload_stops_when_the_claim_is_lost(self):
+        parts, q = self.shard_parts(1)
+        out = self.tmp / "out"
+        out.mkdir()
+        for n in "abc":
+            (out / f"{n}.bin").write_bytes(n.encode() * 10)
+        asked = []
+
+        def keep_going():
+            asked.append(1)
+            return len(asked) < 2  # the claim is lost before the second file
+        with self.assertRaises(sv.ClaimLost):
+            sv.upload_verified(parts[0], out, self.store, keep_going)
+        self.assertTrue(self.store.exists(f"out/{parts[0]['part']}/a.bin"))
+        self.assertFalse(self.store.exists(f"out/{parts[0]['part']}/b.bin"))
+
+    def test_run_refuses_a_ttl_of_zero_or_less(self):
+        parts, q = self.shard_parts(1)
+        with self.assertRaises(ValueError):
+            sv.run(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, claim_ttl=0)
+
+    # -- two workers on one queue and one store --
+    def test_two_workers_process_every_part_exactly_once(self):
+        parts, q = self.shard_parts(16)
+        counter = self.tmp / "counter"
+        counter.mkdir()
+        stages = [{"name": "count", "cmd": ["{python}", "-c", "import pathlib, shutil, sys, time, uuid; time.sleep(0.03); "
+                                            "pathlib.Path(sys.argv[3], sys.argv[4] + '.' + uuid.uuid4().hex).write_text(''); "
+                                            "shutil.copytree(sys.argv[1], sys.argv[2], dirs_exist_ok=True)",
+                                            "{in}", "{out}", str(counter), "{part}"]}]
+        results = {}
+
+        def worker(name):
+            results[name] = sv.run(q, self.store, stages, self.tmp / f"work-{name}", idle_shutdown=0, poll=0,
+                                   log=lambda m: None, worker_id=name)
+        ts = [threading.Thread(target=worker, args=(n,)) for n in ("w1", "w2")]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        runs = sorted(x.name.split(".")[0] for x in counter.iterdir())
+        self.assertEqual(runs, sorted(p["part"] for p in parts))  # one stage run per part, none twice
+        for p in parts:
+            self.assertTrue(self.store.exists(f"done/{p['part']}.json"))
+        self.assertEqual(results["w1"]["done"] + results["w2"]["done"], 16)
+        for r in results.values():  # a part is counted once: done, failed, skipped or still held at exit
+            self.assertLessEqual(sum(r.values()), 16)
+        self.assertEqual(results["w1"]["failed"] + results["w2"]["failed"], 0)
+        self.assertGreater(min(r["done"] for r in results.values()), 0)  # the work was shared
+
+
+class ClaimsLocal(ClaimsTests, unittest.TestCase):
+    def make_store(self):
+        return sv.LocalStore(self.tmp / "store")
+
+    def test_the_cli_flags(self):
+        parts, q = self.shard_parts()
+        st = self.tmp / "stages.json"
+        st.write_text(json.dumps({"stages": CHECK}), encoding="utf-8")
+        spec = str(self.store.root)
+        with contextlib.redirect_stderr(io.StringIO()):  # the idle-shutdown warning
+            rc = sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", spec, "--work", str(self.tmp / "w"),
+                          "--idle-shutdown", "0", "--poll", "0", "--worker-id", "w-cli", "--claim-ttl", "60",
+                          "--download-attempts", "3", "--part-retries", "0"])
+        self.assertEqual(rc, 0)
+        obj = self.store.get_json(f"claims/{parts[0]['part']}.json")
+        self.assertEqual(obj["worker"], "w-cli")
+        self.assertLess(obj["expires"] - time.time(), 61)
+
+
+    def cli(self, *extra):
+        q = self.tmp / "queue.jsonl"
+        parts = sv.read_queue(q) if q.exists() else self.shard_parts(2)[0]
+        st = self.tmp / "stages.json"
+        st.write_text(json.dumps({"stages": CHECK}), encoding="utf-8")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = sv.main(["run", "--queue", str(q), "--stages", str(st), "--store", str(self.store.root), "--work",
+                          str(self.tmp / "w"), "--poll", "0", *extra])
+        return rc, out.getvalue(), err.getvalue(), parts
+
+    def test_cli_rejects_a_ttl_of_zero_or_less(self):
+        for bad in ("0", "-5"):
+            with self.assertRaises(SystemExit):
+                self.cli("--idle-shutdown", "0", "--claim-ttl", bad)
+
+    def test_cli_warns_when_idle_shutdown_is_shorter_than_the_ttl(self):
+        rc, out, err, _ = self.cli("--idle-shutdown", "0", "--claim-ttl", "60")
+        self.assertIn("warning: --idle-shutdown 0 s is not longer than --claim-ttl 60 s", err)
+        self.assertEqual(rc, 0)  # a warning, not an error
+        rc, out, err, _ = self.cli("--idle-shutdown", "1", "--claim-ttl", "1")  # equal: still a warning
+        self.assertIn("warning", err)
+        rc, out, err, _ = self.cli("--idle-shutdown", "2", "--claim-ttl", "1")
+        self.assertNotIn("warning", err)
+
+    def test_cli_summary_line_shows_the_parts_held_by_others(self):
+        parts, q = self.shard_parts(2)
+        sv.Claims(self.store, "other", 3600).acquire(parts[1]["part"])
+        rc, out, err, _ = self.cli("--idle-shutdown", "0")
+        self.assertRegex(out, r"claimed by another worker 1 \(the first claim expires \d{4}-\d\d-\d\dT[\d:]+Z\)")
+
+
+class WorkerId(Base):
+    def test_the_default_worker_id_is_made_once_per_work_folder(self):
+        self.run_once()
+        f = self.work / ".worker-id"
+        wid = f.read_text().strip()
+        self.assertRegex(wid, r"^[0-9a-f]{32}$")
+        self.assertEqual(self.store.get_json(f"claims/{self.parts[0]['part']}.json")["worker"], wid)
+        self.run_once()
+        self.assertEqual(f.read_text().strip(), wid)  # reused by the next run on this folder
+        self.assertNotEqual(sv._work_worker_id(self.tmp / "other-work"), wid)  # another folder, another worker
+
+    def test_worker_id_overrides_the_file(self):
+        self.run_once(worker_id="slot-3")
+        self.assertFalse((self.work / ".worker-id").exists())
+        self.assertEqual(self.store.get_json(f"claims/{self.parts[0]['part']}.json")["worker"], "slot-3")
+
+    def test_an_empty_worker_id_file_is_replaced(self):
+        self.work.mkdir()
+        (self.work / ".worker-id").write_text("")
+        self.assertRegex(sv._work_worker_id(self.work), r"^[0-9a-f]{32}$")
+        self.assertEqual(sv._work_worker_id(self.work), (self.work / ".worker-id").read_text())
+
+    def test_a_killed_worker_restarted_with_the_same_command_finishes_every_part(self):
+        # the same shape as TSAI's rehearsal: no --worker-id, same --work, SIGKILL in the middle of a part, run again
+        calls = {"n": 0}
+
+        def killer(url, dest):
+            calls["n"] += 1
+            if calls["n"] == 5:  # the second part, second file
+                raise KeyboardInterrupt
+            sv.fetch(url, dest)
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_once(fetcher=killer)
+        killed = [p["part"] for p in self.parts if not self.store.exists(f"done/{p['part']}.json")]
+        self.assertTrue(killed)
+        held = [pid for pid in killed if self.store.exists(f"claims/{pid}.json")]
+        self.assertTrue(held)  # the part that was running still holds a live claim: only its own id can take it now
+        c = self.run_once()
+        self.assertEqual((c["done"] + c["skipped"], c["failed"], c["claimed_elsewhere"]), (3, 0, 0))
+
+
+class ClaimsS3Stub(ClaimsTests, unittest.TestCase):
+    def make_store(self):
+        self.fake = FakeS3()
+        return sv.S3Store("s3://bucket/run1", client=self.fake)
+
+    def test_conditional_put_error_codes(self):
+        class Raises:
+            def __init__(self, code):
+                self.code = code
+
+            def put_object(self, **kw):
+                raise ClientErr(self.code)
+        for code in ("PreconditionFailed", "ConditionalRequestConflict"):
+            self.assertFalse(sv.S3Store("s3://b/p", client=Raises(code)).put_json_if_absent("k", {}))
+            self.assertFalse(sv.S3Store("s3://b/p", client=Raises(code)).replace_json_if("k", {}, '"e"'))
+        with self.assertRaises(ClientErr):
+            sv.S3Store("s3://b/p", client=Raises("AccessDenied")).put_json_if_absent("k", {})
+
+    def test_a_stub_that_returns_no_etag_makes_the_claims_read_back(self):
+        class NoEtag(FakeS3):
+            def put_object(self, **kw):
+                super().put_object(**kw)  # the response carries no ETag
+
+        store = sv.S3Store("s3://bucket/run1", client=NoEtag())
+        reads, real = [], store.get_json_etag
+        store.get_json_etag = lambda key: reads.append(key) or real(key)
+        a = sv.Claims(store, "a", 100)
+        self.assertTrue(a.acquire("p"))
+        self.assertTrue(a.renew("p"))
+        self.assertEqual(len(reads), 2)  # one read-back per write
+        # the read-back failing after an applied write, then the next renewal: refused as stale, ours, tried again
+        fail = {"n": 0}
+
+        def flaky(key):
+            fail["n"] += 1
+            if fail["n"] == 1:
+                raise ConnectionResetError("read-back failed")
+            return real(key)
+        store.get_json_etag = flaky
+        with self.assertRaises(ConnectionResetError):
+            a.renew("p")
+        self.assertTrue(a.renew("p"))
+        self.assertEqual(store.get_json("claims/p.json")["worker"], "a")
+
+    def test_the_claim_calls_use_their_own_client_when_the_store_builds_its_clients(self):
+        made = []
+
+        class Config:
+            def __init__(self, **kw):
+                self.kw = kw
+        fake_boto3 = types.ModuleType("boto3")
+        fake_boto3.client = lambda name, **kw: made.append((name, kw)) or FakeS3()
+        fake_botocore = types.ModuleType("botocore")
+        fake_config = types.ModuleType("botocore.config")
+        fake_config.Config = Config
+        fake_botocore.config = fake_config
+        mods = {"boto3": fake_boto3, "botocore": fake_botocore, "botocore.config": fake_config}
+        with unittest.mock.patch.dict(sys.modules, mods):
+            store = sv.S3Store("s3://bucket/run1")
+        self.assertEqual(len(made), 2)
+        cfg = made[1][1]["config"].kw
+        self.assertEqual((cfg["connect_timeout"], cfg["read_timeout"], cfg["retries"]),
+                         (5, 15, {"mode": "standard", "max_attempts": 2}))
+        self.assertIsNot(store.s3, store.claims_s3)
+        store.put_json_if_absent("claims/x.json", {})  # the claim calls go to the claims client
+        self.assertIn("run1/claims/x.json", store.claims_s3.objects)
+        self.assertNotIn("run1/claims/x.json", store.s3.objects)
+        store.put_json("state/x.json", {})  # the others to the main client
+        self.assertIn("run1/state/x.json", store.s3.objects)
+        injected = sv.S3Store("s3://bucket/run1", client=FakeS3())
+        self.assertIs(injected.s3, injected.claims_s3)  # an injected client is used for both
+
+    def test_a_replace_of_a_key_that_is_gone_is_false(self):
+        self.assertFalse(self.store.replace_json_if("claims/gone.json", {}, '"etag"'))
+
+    def test_a_409_is_retried_once_for_a_replace_only(self):
+        class Conflict:
+            def __init__(self, times):
+                self.times, self.calls = times, 0
+
+            def put_object(self, **kw):
+                self.calls += 1
+                if self.calls <= self.times:
+                    raise ClientErr("ConditionalRequestConflict")
+        once, twice, create = Conflict(1), Conflict(2), Conflict(1)
+        self.assertTrue(sv.S3Store("s3://b/p", client=once).replace_json_if("k", {}, '"e"'))
+        self.assertEqual(once.calls, 2)
+        self.assertFalse(sv.S3Store("s3://b/p", client=twice).replace_json_if("k", {}, '"e"'))
+        self.assertEqual(twice.calls, 2)  # one retry, then "not ours"
+        self.assertFalse(sv.S3Store("s3://b/p", client=create).put_json_if_absent("k", {}))
+        self.assertEqual(create.calls, 1)
+
+    def test_a_client_that_cannot_send_conditional_writes_is_refused_with_a_clear_error(self):
+        def client(members):
+            shape = types.SimpleNamespace(members=members)
+            model = types.SimpleNamespace(operation_model=lambda name: types.SimpleNamespace(input_shape=shape))
+            return types.SimpleNamespace(meta=types.SimpleNamespace(service_model=model))
+        with self.assertRaisesRegex(RuntimeError, r"botocore >= 1\.35\.69"):
+            sv.S3Store("s3://b/p", client=client({"Bucket": 1, "Key": 1}))
+        sv.S3Store("s3://b/p", client=client({"Bucket": 1, "IfMatch": 1, "IfNoneMatch": 1}))  # a recent botocore
+        sv.S3Store("s3://b/p", client=FakeS3())  # a stub has no .meta: not checked
+
+    def test_the_conditional_headers_are_sent(self):
+        calls = []
+
+        class Spy(FakeS3):
+            def put_object(self, **kw):
+                calls.append({k: v for k, v in kw.items() if k in ("IfNoneMatch", "IfMatch")})
+                return super().put_object(**kw)
+        store = sv.S3Store("s3://bucket/p", client=Spy())
+        store.put_json_if_absent("claims/a.json", {"n": 1})
+        _, etag = store.get_json_etag("claims/a.json")
+        store.replace_json_if("claims/a.json", {"n": 2}, etag)
+        self.assertEqual(calls, [{"IfNoneMatch": "*"}, {"IfMatch": etag}])
+
+
+class Check(unittest.TestCase):
+    def test_check_shard_finds_a_missing_eos(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            write_shard(d, "ind-xx-fw2-train-000000", [[1, 2], [3]])
+            self.assertEqual(cs.check(d)[1]["problems"], [])
+            b = bytearray((d / "ind-xx-fw2-train-000000.bin").read_bytes())
+            b[-4:] = np.array([9], dtype="<u4").tobytes()  # the last EOS becomes a normal id
+            (d / "ind-xx-fw2-train-000000.bin").write_bytes(bytes(b))
+            m = json.loads((d / "ind-xx-fw2-train-000000.json").read_text())
+            m["payload_sha256"] = sv.sha256_file(d / "ind-xx-fw2-train-000000.bin")
+            (d / "ind-xx-fw2-train-000000.json").write_text(json.dumps(m))
+            self.assertIn("a document does not end with EOS", cs.check(d)[1]["problems"])
+
+
+if __name__ == "__main__":
+    unittest.main()

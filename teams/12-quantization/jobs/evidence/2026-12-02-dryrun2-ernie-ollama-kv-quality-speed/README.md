@@ -38,7 +38,7 @@ KL divergence and top-1 agreement of each cache choice against the f16 cache of 
 | q4_0 | 0.00192 (0.00003) | 92.10 |
 | q4_0+norot | 0.00196 (0.00003) | 91.84 |
 
-- A quantized cache costs agreement with the f16 cache in the expected order: q8_0 99.13% top-1 (KLD 0.00005), q5_0 95.7%, q4_0 92.1% (KLD 0.00192). Keeping V at q8_0 and K at q4_0 gives 94.0%.
+- A quantized cache costs agreement with the f16 cache in the expected order: q8_0 99.13% top-1 (KLD 0.00005), q5_0 95.7%, q4_0 92.1% (KLD 0.00192). Keeping K at q8_0 and V at q4_0 (`q8_0/q4_0`) gives 94.0%.
 - llama.cpp's Hadamard rotation of the quantized cache (on by default) against switched off (`+norot`): q8_0 0.00005 vs 0.00005, q4_0 0.00192 vs 0.00196. The differences are of the order of the standard errors above, so this run does not show a rotation effect either way.
 - **This is cache quantization error only, not model quality**: the f16-cache perplexity of this model on the five packs ranges from 4,615 (wiki-en) to 34,397,280 (wiki-hi), which is that of a barely trained model (20-item score 0.0).
 

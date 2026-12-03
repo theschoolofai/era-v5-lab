@@ -1,0 +1,404 @@
+r"""Global dedup from the per-part signature files: ONE drop list of exact and near duplicates (TSAI production R2).
+
+Reads only the signature files part_signature.py writes in the cleaning pass. It does not read cleaned text, and it
+rewrites no part and no shard: the loader (or the shard step) leaves out the documents in drop_list.csv.
+
+HOW IT WORKS (minhash_overlap.py's steps 2 to 5 and dedup.py, with the text read replaced by the stored hashes)
+  1. Load every part's signature files and check each against its .json (sha256 of every file, the same settings).
+  2. H1: documents with the same H1-key sha256 are exact copies (star edges per group).
+  3. LSH over all packs and both splits: `bands` bands of hashes/bands rows; one representative per H1 group for words,
+     every code document with >= 20 nonblank lines for code tokens; buckets above `max_bucket` give star edges.
+  4. Every candidate is scored with the EXACT Jaccard of its stored word 5-gram hashes (and code-token hashes), and
+     overlap.py's H1/H2 rules decide: prose >= 0.80 and both >= 50 words; math >= 0.90 and identical numbers; code >= 0.85
+     token Jaccard and both >= 20 nonblank lines; mixed domains must pass both. MinHash picks candidates; it never decides.
+     A text/code pair needs the text document's code tokens under the code pack's lexer, which no signature file holds:
+     with "inputs" (the cleaned parts) those few documents are read again, as minhash_overlap.py does; without it such
+     pairs are not removed and are counted ("mixed_code_text_pairs_unresolved").
+  5. The qualifying pairs go to dedup.py unchanged (overlap_docs.parquet and overlap_matches.csv in its format): clusters,
+     the source_priority_v1.md rules 0 to 4 (held-out first, licence, url, longer, pack order), empty documents set aside.
+  6. drop_list.csv: dedup.py's remove list, each row with why it is dropped and which copy is kept.
+
+    python teams/01-data-a/dedup/global_dedup.py --config <config.json>
+
+CONFIG (JSON; keys starting with "_" are comments; paths relative to the repository root, outputs inside out/)
+  signatures      root of the signature files (one set per part, under <split>/...)                       (required)
+  out             output folder                                                              (default out/global_dedup)
+  splits          ["train", "heldout"]
+  bands           LSH bands; the signature files' hashes must be a multiple                           (default 32)
+  max_bucket      bucket size above which a bucket gives star edges only                              (default 2000)
+  workers         processes for the optional text re-read (0 = all cores)                             (default 0)
+  expected_packs  if not empty, the packs found must be exactly these                                 (default [])
+  inputs          cleaned parts, for rule 2's url and mixed text/code pairs; "" = none                (default "")
+  cross_pack, pack_order, licence_usable, default_licence_usable, gold_dirs   as dedup.py (pack_order required)
+
+WHAT IT WRITES (in out)
+  drop_list.csv         ONE row per dropped document: pack_id, split, part, row_in_part, doc_id, reason (H1 / H2 /
+                        licence), priority_rule, similarity, stage, kept_pack_id, kept_part, kept_row_in_part,
+                        kept_doc_id (empty when no copy is kept, rule 1)
+  global_dedup_summary.json   documents in / dropped / kept, per pack and per reason, the invariant checks, settings,
+                        every signature file's sha256, stage times, peak memory, output sha256
+  overlap/              overlap_docs.parquet, overlap_matches.csv, overlap_summary.json (dedup.py's input format)
+  dedup/                dedup.py's own outputs (remove_list.csv, dedup_log.jsonl, dedup_groups.csv, ...)
+"""
+import sys
+sys.dont_write_bytecode = True
+
+import argparse, csv, json, os, platform, time  # noqa: E402
+from collections import Counter, defaultdict  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import dedup  # noqa: E402
+import part_signature  # noqa: E402
+from h1_sha256 import write_csv  # noqa: E402
+from minhash_overlap import band_pairs, exact_jaccard, mixed_code_job, peak_rss_mb, sha256_file  # noqa: E402
+from overlap_rules import THRESHOLDS, domain  # noqa: E402
+
+REPO = HERE.parents[2]
+DEFAULTS = {"signatures": None, "out": "out/global_dedup", "splits": ["train", "heldout"], "bands": 32,
+            "max_bucket": 2000, "workers": 0, "expected_packs": [], "inputs": "",
+            "cross_pack": True, "pack_order": None, "licence_usable": {}, "default_licence_usable": True, "gold_dirs": []}
+DEDUP_KEYS = ("cross_pack", "pack_order", "licence_usable", "default_licence_usable", "gold_dirs")
+MAX_ROWS = 3_037_000_499   # band_pairs keys a pair as a*N + b in int64: N*N must stay below 2**63
+
+
+class Fatal(Exception):
+    pass
+
+
+def load_config(path):
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    unknown = sorted(k for k in raw if not k.startswith("_") and k not in DEFAULTS)
+    if unknown:
+        raise Fatal(f"unknown keys in {path}: {unknown}")
+    cfg = {**DEFAULTS, **{k: v for k, v in raw.items() if not k.startswith("_")}}
+    if not cfg["signatures"]:
+        raise Fatal("signatures is required")
+    for k in ("signatures", "out", "inputs"):
+        if cfg[k] and Path(cfg[k]).is_absolute():
+            raise Fatal(f"{k} must be relative to the repository root")
+    if not (REPO / cfg["out"]).resolve().is_relative_to((REPO / "out").resolve()):
+        raise Fatal(f"out must be inside out/ in the repository root, not {cfg['out']}")
+    for name in ("bands", "max_bucket"):
+        if type(cfg[name]) is not int or cfg[name] <= 0:
+            raise Fatal(f"{name} must be a positive integer")
+    if type(cfg["workers"]) is not int or cfg["workers"] < 0:
+        raise Fatal("workers must be an integer >= 0")
+    if (not isinstance(cfg["splits"], list) or not cfg["splits"] or len(set(cfg["splits"])) != len(cfg["splits"])
+            or any(s not in ("train", "heldout") for s in cfg["splits"])):
+        raise Fatal("splits must be train and/or heldout")
+    if not isinstance(cfg["pack_order"], list) or not cfg["pack_order"]:
+        raise Fatal("pack_order is required (source_priority_v1.md rule 4)")
+    return cfg
+
+
+def find_parts(root, splits):
+    """[(split, part under the split, stem, record)] in minhash_overlap.py's order: splits in config order, parts sorted."""
+    out = []
+    for split in splits:
+        base = root / split
+        if not base.is_dir():
+            raise Fatal(f"missing split folder in signatures: {base}")
+        for meta in sorted(base.rglob("*.json")):
+            if meta.name.endswith(".nums.json"):
+                continue
+            rel = meta.relative_to(root).as_posix()[: -len(".json")]
+            out.append((split, meta.relative_to(base).as_posix()[: -len(".json")] + ".parquet", root / rel, rel))
+    if not out:
+        raise Fatal(f"no signature files under {root} in splits {splits}")
+    return out
+
+
+def run(cfg):
+    import numpy as np
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    t0 = time.time()
+    times, rss = {}, {}
+    root, out = REPO / cfg["signatures"], REPO / cfg["out"]
+    found = find_parts(root, cfg["splits"])
+
+    # 1. Load and check every part's files.
+    t = time.time()
+    records, settings = [], None
+    for split, part, stem, rel in found:
+        rec = part_signature.verify(root, rel)
+        if rec is None:
+            raise Fatal(f"signature files of {rel} are missing or do not match their .json")
+        if rec["split"] != split:
+            raise Fatal(f"{rel}: recorded split {rec['split']} differs from its folder")
+        if settings is None:
+            settings = rec["settings"]
+        elif rec["settings"] != settings:
+            raise Fatal(f"{rel}: settings {rec['settings']} differ from {settings}")
+        records.append(rec)
+    hashes = settings["hashes"]
+    if hashes % cfg["bands"]:
+        raise Fatal(f"hashes ({hashes}) must be a multiple of bands ({cfg['bands']})")
+    cols = defaultdict(list)
+    part_offset, part_docs, code_maps, word_maps, numbers = [], [], [], [], {}
+    code_global, code_lines, code_size, code_part, code_start, word_start = [], [], [], [], [], []
+    offset = 0
+    for (split, part, stem, rel), rec in zip(found, records):
+        z = np.load(stem.with_suffix(".docs.npz"), allow_pickle=True)
+        n = len(z["row"])
+        if n != rec["documents"]:
+            raise Fatal(f"{rel}: {n} documents, its .json says {rec['documents']}")
+        part_offset.append(offset); part_docs.append(n)
+        for name in ("row", "doc_id", "pack", "words", "shingles", "sha"):
+            cols[name].append(z[name])
+        cols["split"].append(np.full(n, split, dtype=object)); cols["part"].append(np.full(n, part, dtype=object))
+        code_global.append(z["code_row"] + offset); code_lines.append(z["code_lines"]); code_size.append(z["code_size"])
+        code_part.append(np.full(len(z["code_row"]), len(code_maps), np.int64))
+        code_start.append(np.r_[0, np.cumsum(z["code_size"])][:-1].astype(np.int64))
+        code_maps.append(np.load(stem.with_suffix(".code.npy"), mmap_mode="r"))
+        word_start.append(np.r_[0, np.cumsum(z["shingles"])][:-1].astype(np.int64))
+        word_maps.append(np.load(stem.with_suffix(".wsh.npy"), mmap_mode="r"))
+        rows_here = z["row"].tolist()
+        row_pos = {r: offset + i for i, r in enumerate(rows_here)}
+        for r, c in json.loads(stem.with_suffix(".nums.json").read_text(encoding="utf-8")).items():
+            numbers[row_pos[int(r)]] = Counter(c)
+        offset += n
+    N = offset
+    if N < 2:
+        raise Fatal(f"{N} document(s); nothing to compare")
+    if N > MAX_ROWS:
+        raise Fatal(f"{N} documents: pair keys would overflow int64 above {MAX_ROWS} (#1143 review point 1); "
+                    "split the run by pack or move the pair keys to two 64-bit ids first")
+    D = {k: np.concatenate(v) for k, v in cols.items()}
+    packs = sorted(set(D["pack"].tolist()))
+    if cfg["expected_packs"] and set(packs) != set(cfg["expected_packs"]):
+        raise Fatal(f"pack inventory mismatch: missing={sorted(set(cfg['expected_packs']) - set(packs))}, "
+                    f"unexpected={sorted(set(packs) - set(cfg['expected_packs']))}")
+    dom = np.array([domain(p) for p in D["pack"].tolist()], dtype=object)
+    sizes, words = D["shingles"], D["words"]
+    w_part = np.concatenate([np.full(n, i, np.int64) for i, n in enumerate(part_docs)])
+    w_start = np.concatenate(word_start)
+    code_global = np.concatenate(code_global); code_lines = np.concatenate(code_lines)
+    code_size = np.concatenate(code_size); code_part = np.concatenate(code_part); code_start = np.concatenate(code_start)
+    code_pos = {int(r): i for i, r in enumerate(code_global.tolist())}
+
+    def word_set(g):
+        lo = int(w_start[g])
+        return np.asarray(word_maps[w_part[g]][lo:lo + int(sizes[g])])
+
+    def code_tokens(i):
+        lo = int(code_start[i])
+        return np.asarray(code_maps[code_part[i]][lo:lo + int(code_size[i])])
+
+    times["load"] = round(time.time() - t, 1); rss["load"] = peak_rss_mb()
+
+    # 2. H1 (star edges per group of the same key sha256).
+    t = time.time()
+    _, inv, counts = np.unique(D["sha"], return_inverse=True, return_counts=True)
+    order = np.argsort(inv, kind="stable")
+    first = order[np.r_[0, np.cumsum(counts)[:-1]]]
+    h1_a = first[inv]
+    h1_mask = (counts[inv] > 1) & (np.arange(N) != h1_a)
+    H1 = np.stack([h1_a[h1_mask], np.arange(N)[h1_mask]], axis=1)
+    times["h1"] = round(time.time() - t, 1)
+
+    # 3. LSH, from the stored signatures (band_pairs is minhash_overlap.py's).
+    t = time.time()
+    r = hashes // cfg["bands"]
+    stems = [s for _, _, s, _ in found]
+    is_rep = h1_a == np.arange(N)
+    word_keys, word_stats = band_pairs([s.with_suffix(".sig.npy") for s in stems], N, cfg["bands"], r,
+                                       (sizes > 0) & is_rep, cfg["max_bucket"])
+    code_ok = (code_lines >= 20) & (code_size > 0)
+    if len(code_global):
+        ck, code_stats = band_pairs([s.with_suffix(".csig.npy") for s in stems], len(code_global), cfg["bands"], r,
+                                    code_ok, cfg["max_bucket"])
+        ca, cb = code_global[ck // len(code_global)], code_global[ck % len(code_global)]
+    else:
+        ca = cb = np.zeros(0, np.int64); code_stats = {}
+    ra, rb = word_keys // N, word_keys % N
+    csame = D["sha"][ca] == D["sha"][cb] if len(ca) else np.zeros(0, bool)
+    ca, cb = ca[~csame], cb[~csame]
+    times["lsh"] = round(time.time() - t, 1); rss["lsh"] = peak_rss_mb()
+
+    # 4a. Exact word Jaccard from the stored hashes; expand representative pairs to every member of both H1 groups.
+    t = time.time()
+    rs = np.empty(len(ra)); ri = np.empty(len(ra), np.int64)
+    for i, (x, y) in enumerate(zip(ra.tolist(), rb.tolist())):
+        rs[i], ri[i] = exact_jaccard(word_set(x), word_set(y))
+    starts_g = np.r_[0, np.cumsum(counts)[:-1]]
+    single = (counts[inv[ra]] == 1) & (counts[inv[rb]] == 1)
+    xa, xb, xs = [ra[single]], [rb[single]], [rs[single]]
+    for x, y, sc in zip(ra[~single].tolist(), rb[~single].tolist(), rs[~single].tolist()):
+        mx = order[starts_g[inv[x]]:starts_g[inv[x]] + counts[inv[x]]]
+        my = order[starts_g[inv[y]]:starts_g[inv[y]] + counts[inv[y]]]
+        p, q = np.repeat(mx, len(my)), np.tile(my, len(mx))
+        xa.append(np.minimum(p, q)); xb.append(np.maximum(p, q)); xs.append(np.full(len(p), sc))
+    wa, wb, scores = (np.concatenate(v) for v in (xa, xb, xs))
+    o = np.argsort(wa * N + wb, kind="stable")
+    wa, wb, scores = wa[o], wb[o], scores[o]
+    times["verify_words"] = round(time.time() - t, 1); rss["verify_words"] = peak_rss_mb()
+
+    # 4b. The rules (minhash_overlap.py step 4b), numbers and code tokens from the signature files.
+    t = time.time()
+    rule_rows = [(a, b, "H1", 1.0, "") for a, b in H1.tolist()]
+    cands, lexers = [], defaultdict(set)
+    for a, b, s in zip(wa.tolist(), wb.tolist(), scores.tolist()):
+        types = {dom[a], dom[b]}
+        if types == {"code"}:
+            continue
+        threshold = max(THRESHOLDS[x] for x in types if x != "code")
+        if s < threshold or ("prose" in types and min(words[a], words[b]) < 50):
+            continue
+        cands.append((a, b, s))
+        if "code" in types:
+            cp = D["pack"][a] if dom[a] == "code" else D["pack"][b]
+            for x in (a, b):
+                if D["pack"][x] != cp:
+                    lexers[x].add(cp)
+    mixed, unresolved = {}, 0
+    if lexers and cfg["inputs"]:
+        from concurrent.futures import ProcessPoolExecutor
+        lx = np.array(sorted(lexers)); pl = np.searchsorted(np.r_[part_offset, N], lx, side="right") - 1
+        inputs = REPO / cfg["inputs"]
+        jobs = [(str(inputs / found[pi][3].split("/", 1)[0] / found[pi][1]),
+                 {int(D["row"][g]): sorted(lexers[int(g)]) for g in lx[pl == pi]}) for pi in np.unique(pl)]
+        with ProcessPoolExecutor(max_workers=cfg["workers"] or os.cpu_count() or 1) as pool:
+            for pi, res in zip(np.unique(pl), pool.map(mixed_code_job, jobs)):
+                rowmap = {int(D["row"][g]): g for g in range(part_offset[pi], part_offset[pi] + part_docs[pi])}
+                for (row, cp), v in res.items():
+                    mixed[rowmap[row], cp] = v
+
+    def code_set(x, pack):
+        if D["pack"][x] == pack and x in code_pos:
+            i = code_pos[x]
+            return code_tokens(i), int(code_lines[i])
+        if (x, pack) not in mixed:
+            return None
+        blob, lines = mixed[x, pack]
+        return np.frombuffer(blob, dtype=np.uint64), lines
+
+    for a, b, s in cands:
+        types = {dom[a], dom[b]}
+        if "math" in types and numbers.get(a) != numbers.get(b):
+            continue
+        cs = ""
+        if "code" in types:
+            cp = D["pack"][a] if dom[a] == "code" else D["pack"][b]
+            sa, sb = code_set(a, cp), code_set(b, cp)
+            if sa is None or sb is None:
+                unresolved += 1
+                continue
+            (xa_, la), (xb_, lb) = sa, sb
+            if min(la, lb) < 20:
+                continue
+            cs = exact_jaccard(xa_, xb_)[0] if len(xa_) or len(xb_) else 0.0
+            if cs < THRESHOLDS["code"]:
+                continue
+        rule_rows.append((a, b, "H2", s, cs))
+    for a, b in zip(ca.tolist(), cb.tolist()):
+        cs = exact_jaccard(code_tokens(code_pos[a]), code_tokens(code_pos[b]))[0]
+        if cs >= THRESHOLDS["code"]:
+            rule_rows.append((a, b, "H2", "", cs))
+    times["rules"] = round(time.time() - t, 1); rss["rules"] = peak_rss_mb()
+
+    # 5. dedup.py's input files, then dedup.py itself.
+    t = time.time()
+    ov = out / "overlap"
+    ov.mkdir(parents=True, exist_ok=True)
+    ids = [f"{p}-{d}" for p, d in zip(D["pack"].tolist(), D["doc_id"].tolist())]
+    pq.write_table(pa.table({"row": np.arange(N), "id": ids, "doc_id": D["doc_id"].tolist(), "pack": D["pack"].tolist(),
+                             "split": D["split"].tolist(), "part": D["part"].tolist(), "row_in_part": D["row"],
+                             "words": words, "shingles": sizes}), ov / "overlap_docs.parquet", compression="zstd")
+    def match_rows():   # minhash_overlap.py's own writer and row order, so the file is byte-identical to its
+        for a, b, rule, ws, cs in rule_rows:
+            stage = "within_pack" if D["pack"][a] == D["pack"][b] else "cross_pack"
+            yield [a, b, rule, stage, D["pack"][a], D["pack"][b], ws, cs]
+    write_csv(ov / "overlap_matches.csv", ["row_a", "row_b", "rule", "stage", "pack_a", "pack_b", "word_jaccard",
+                                           "code_jaccard"], match_rows())
+    files = {f: {"bytes": (ov / f).stat().st_size, "sha256": sha256_file(ov / f)}
+             for f in ("overlap_matches.csv", "overlap_docs.parquet")}
+    (ov / "overlap_summary.json").write_text(json.dumps({"status": "complete", "method": "global_dedup",
+                                                         "outputs": files}, indent=2) + "\n", encoding="utf-8")
+    dcfg = {**dedup.DEFAULTS, **{k: cfg[k] for k in DEDUP_KEYS},
+            "results": str(Path(cfg["out"]) / "overlap"), "inputs": cfg["inputs"], "out": str(Path(cfg["out"]) / "dedup")}
+    dcfg.pop("h3", None)
+    dedup.run(dcfg)
+    times["dedup"] = round(time.time() - t, 1)
+
+    # 6. ONE drop list, with the reason and the kept copy, from dedup.py's remove list and log.
+    dd = out / "dedup"
+    log = {}
+    with (dd / "dedup_log.jsonl").open(encoding="utf-8") as f:
+        for line in f:
+            e = json.loads(line)
+            log[(e["removed_pack_id"], e["removed_split"], e["removed_part"], int(e["removed_row_in_part"]))] = e
+    drops, by_reason, by_pack = [], Counter(), Counter()
+    with (dd / "remove_list.csv").open(newline="", encoding="utf-8") as f:
+        for r_ in csv.DictReader(f):
+            k = (r_["pack_id"], r_["split"], r_["part"], int(r_["row_in_part"]))
+            e = log.get(k, {})
+            reason = e.get("rule") or "licence"
+            drops.append([r_["pack_id"], r_["split"], r_["part"], r_["row_in_part"], r_["doc_id"], reason,
+                          e.get("priority_rule", 1), "" if e.get("similarity") is None else e["similarity"], e.get("stage", ""),
+                          *("" if e.get(f) is None else e[f] for f in ("kept_pack_id", "kept_part", "kept_row_in_part",
+                                                                         "kept_id"))])
+            by_reason[reason] += 1; by_pack[r_["pack_id"]] += 1
+    with (out / "drop_list.csv").open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["pack_id", "split", "part", "row_in_part", "doc_id", "reason", "priority_rule", "similarity", "stage",
+                    "kept_pack_id", "kept_part", "kept_row_in_part", "kept_doc_id"])
+        w.writerows(drops)
+
+    per_pack = Counter(D["pack"].tolist())
+    dsum = json.loads((dd / "dedup_summary.json").read_text(encoding="utf-8"))
+    invariants = {
+        "documents_in_equals_sum_of_part_records": N == sum(r["documents"] for r in records),
+        "drop_list_rows_equal_dedup_remove_list": len(drops) == sum(1 for _ in open(dd / "remove_list.csv", encoding="utf-8")) - 1,
+        "kept_plus_dropped_equals_in": all(per_pack[p] - by_pack[p] >= 0 for p in per_pack),
+        "no_heldout_dropped": not any(d[1] == "heldout" for d in drops),
+        "drop_list_unique": len({tuple(d[:4]) for d in drops}) == len(drops),
+    }
+    summary = {
+        "status": "complete" if all(invariants.values()) else "failed_invariants",
+        "method": "global_dedup from per-part signature files (no text read unless inputs is set)",
+        "config": cfg, "signature_settings": settings,
+        "documents_in": N, "documents_dropped": len(drops), "documents_kept": N - len(drops),
+        "dropped_by_reason": dict(by_reason),
+        "per_pack": {p: {"in": per_pack[p], "dropped": by_pack[p], "kept": per_pack[p] - by_pack[p]} for p in packs},
+        "qualifying_pairs_by_rule": dict(Counter(x[2] for x in rule_rows)),
+        "h1_exact_groups": int((counts > 1).sum()),
+        "lsh": {"bands": cfg["bands"], "rows_per_band": r, "word": word_stats,
+                "code": {**code_stats, "candidate_pairs": int(len(ca)), "eligible_documents": int(code_ok.sum())},
+                "word_candidate_pairs_representatives": int(len(ra)), "word_candidate_pairs": int(len(wa)),
+                "p_found_at": {f"{x:.2f}": 1 - (1 - x ** r) ** cfg["bands"] for x in (0.7, 0.8, 0.85, 0.9)}},
+        "mixed_code_text_pairs_unresolved": unresolved,
+        "invariants": invariants,
+        "dedup_summary_sha256": sha256_file(dd / "dedup_summary.json"),
+        "dedup_rules_decided": dsum.get("rules_decided", dsum.get("priority_rules")),
+        "signature_parts": [{"part": r_["part"], "documents": r_["documents"], "cleaned_part_sha256": r_["cleaned_part_sha256"],
+                             "files": r_["files"]} for r_ in records],
+        "stage_seconds": times, "peak_rss_mb_after_stage": rss, "wall_seconds": round(time.time() - t0, 1),
+        "peak_rss_mb": peak_rss_mb(),
+        "versions": {"python": platform.python_version(), "numpy": np.__version__, "pyarrow": pa.__version__},
+        "outputs": {"drop_list.csv": {"rows": len(drops), "sha256": sha256_file(out / "drop_list.csv")}},
+    }
+    (out / "global_dedup_summary.json").write_text(json.dumps(summary, indent=2, default=str) + "\n", encoding="utf-8")
+    if summary["status"] != "complete":
+        raise Fatal(f"invariant check failed: {invariants}")
+    return summary
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--config", required=True)
+    a = ap.parse_args(argv)
+    try:
+        s = run(load_config(a.config))
+    except (Fatal, dedup.Fatal) as e:
+        sys.exit(f"ERROR: {e}")
+    print(json.dumps({k: s[k] for k in ("documents_in", "documents_dropped", "documents_kept", "dropped_by_reason",
+                                        "qualifying_pairs_by_rule", "mixed_code_text_pairs_unresolved", "invariants",
+                                        "stage_seconds", "wall_seconds", "peak_rss_mb")}, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
