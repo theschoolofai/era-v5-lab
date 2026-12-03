@@ -1,0 +1,377 @@
+{
+  "config": "/kaggle/working/task3/configs/arch49m_base.json",
+  "checkpoint": "drop00-1235.pt",
+  "table": {
+    "table_sha256": "21072027b19ef6f05d57ead7a2fc9fb4c52129e491186bf38d0ba079e8d5168a",
+    "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+  },
+  "units_sha256": "e94f538229d208c64aa434d63bc05787348382552f7487444c822d8ddc382505",
+  "prompt": [
+    "I am using",
+    "."
+  ],
+  "shots": [
+    0,
+    1,
+    2,
+    5,
+    10
+  ],
+  "load": {
+    "missing": [],
+    "unexpected": [],
+    "tok_keep_folded": null
+  },
+  "vocab": [
+    131072,
+    131929
+  ],
+  "sets": {
+    "en_names": {
+      "n": 120,
+      "bytes_min_max": [
+        6,
+        32
+      ],
+      "beats_first_piece_at_10": [
+        31,
+        120
+      ],
+      "by_shots": {
+        "0": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 16585
+        },
+        "1": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 7631
+        },
+        "2": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 7123
+        },
+        "5": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 6288
+        },
+        "10": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 6344
+        }
+      }
+    },
+    "hi_rare": {
+      "n": 120,
+      "bytes_min_max": [
+        9,
+        31
+      ],
+      "beats_first_piece_at_10": [
+        0,
+        120
+      ],
+      "by_shots": {
+        "0": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 124392
+        },
+        "1": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 99602
+        },
+        "2": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 95044
+        },
+        "5": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 91320
+        },
+        "10": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 91575
+        }
+      }
+    },
+    "mr_rare": {
+      "n": 120,
+      "bytes_min_max": [
+        9,
+        31
+      ],
+      "beats_first_piece_at_10": [
+        0,
+        120
+      ],
+      "by_shots": {
+        "0": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 123820
+        },
+        "1": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 90949
+        },
+        "2": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 86733
+        },
+        "5": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 82430
+        },
+        "10": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 80911
+        }
+      }
+    },
+    "bn_rare": {
+      "n": 120,
+      "bytes_min_max": [
+        10,
+        31
+      ],
+      "beats_first_piece_at_10": [
+        3,
+        120
+      ],
+      "by_shots": {
+        "0": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 112713
+        },
+        "1": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 59304
+        },
+        "2": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 59505
+        },
+        "5": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 64931
+        },
+        "10": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 73348
+        }
+      }
+    },
+    "ta_rare": {
+      "n": 66,
+      "bytes_min_max": [
+        13,
+        31
+      ],
+      "beats_first_piece_at_10": [
+        1,
+        66
+      ],
+      "by_shots": {
+        "0": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 115457
+        },
+        "1": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 76058
+        },
+        "2": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 72979
+        },
+        "5": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 73432
+        },
+        "10": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 72874
+        }
+      }
+    },
+    "sa_rare": {
+      "n": 71,
+      "bytes_min_max": [
+        10,
+        31
+      ],
+      "beats_first_piece_at_10": [
+        0,
+        71
+      ],
+      "by_shots": {
+        "0": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 123093
+        },
+        "1": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 85076
+        },
+        "2": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 80216
+        },
+        "5": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 74301
+        },
+        "10": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 73920
+        }
+      }
+    },
+    "hi_names": {
+      "n": 120,
+      "bytes_min_max": [
+        13,
+        32
+      ],
+      "beats_first_piece_at_10": [
+        0,
+        120
+      ],
+      "by_shots": {
+        "0": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 121280
+        },
+        "1": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 95654
+        },
+        "2": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 91707
+        },
+        "5": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 90277
+        },
+        "10": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 91575
+        }
+      }
+    },
+    "sa_names": {
+      "n": 120,
+      "bytes_min_max": [
+        10,
+        32
+      ],
+      "beats_first_piece_at_10": [
+        0,
+        120
+      ],
+      "by_shots": {
+        "0": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 123376
+        },
+        "1": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 94569
+        },
+        "2": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 90961
+        },
+        "5": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 89760
+        },
+        "10": {
+          "top1_pct": 0.0,
+          "top10_pct": 0.0,
+          "top100_pct": 0.0,
+          "median_rank": 88499
+        }
+      }
+    }
+  },
+  "wall_s": 11.8,
+  "peak_gpu_mib": 5710
+}

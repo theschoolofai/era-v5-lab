@@ -1,0 +1,27 @@
+{
+  "schema": "g5-growth-study-figures/1",
+  "source_zip_sha256": "9756c5adeddef1e1ddadfa6788622bf06b85f163ad2bf0b593222094529164c9",
+  "source_members": {
+    "overnight/1234/summary.json": "368468bfebc1ccad0ded44df70a6fbf1b9a50a87f78f1d02258ae486ee32a615",
+    "overnight/1235/summary.json": "a8fe0981eb8d298a6bde3abf9d35e02433e8ed0288cbbe5954068822fd86340d"
+  },
+  "script_sha256": "c281095944a4f0e2302ece24ae81cc19be2b9e1d7c7605617413e47f7dd76afe",
+  "matplotlib": "3.10.8",
+  "continuations": 20,
+  "aggregate_targets": 55030260,
+  "scope": "Descriptive two-seed short screens; no confidence intervals; routing sampled every 25 updates",
+  "outputs": {
+    "evidence\\run2-study\\endpoints.csv": "8137986b1fad7c58dd4a8b39d717e6313b234a6580f77186b2f189ecedb46ef3",
+    "evidence\\run2-study\\evaluations.csv": "0a021688698d70e4413b079526dc6ac0a8f94ea7e26d0bbc73a548a3df92c695",
+    "evidence\\run2-study\\routing.csv": "5c336dca918dffc1cefe52e14410922ca89d168e7c7930d9fd633e2b6dccb453",
+    "evidence\\run2-study\\families.csv": "d6e9130b013d82ae1d40ae32cb1a6a1e6160fb081a563753264fd9d549a40ff1",
+    "figures\\run2\\recovery.png": "dd3d3ac9d4a932f837554346e1d8af7e8b5fcf1e8dd6ee287b615afa4471af5e",
+    "figures\\run2\\recovery.svg": "523a9f3c251b47dea0f94dce5c0fcce2dae245b84fc0ccf2d57cb06b253502c0",
+    "figures\\run2\\depth.png": "c2f08cd54cf3b61b577be4f1a1328dcbddc780f1a6461f9e89198746b36afc0e",
+    "figures\\run2\\depth.svg": "b57ff6ca26238373b6c3f7b522a650a67ee0b3bd9ab5004a653f2d4056669813",
+    "figures\\run2\\routing.png": "ab43690b54379c1cb5b7be7c03e4abac4bcd049b468ea860f60199955e97de72",
+    "figures\\run2\\routing.svg": "6b3fda779b76c49be50bde329d60fe04b712115f09453aae8d43eeb65d448231",
+    "figures\\run2\\families.png": "c1cc9c5f91a7c5acc903569db83ef6555becef91f7993d4e9043b79038f29877",
+    "figures\\run2\\families.svg": "69f89363d1afd0bf43e7b34ad04cd1728aad68452733218b810d076a987135c0"
+  }
+}

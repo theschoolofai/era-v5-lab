@@ -2888,7 +2888,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "${ds}"
       },
-      "description": "Native-script Indic share of each batch's tokens (Team 02: a fixed 8% of every batch; translated and romanised Indic do not count), and its 50-batch rolling mean, which is what the indic_share alarm checks: it pages once when the mean leaves 7% to 9% (alarms.py rule 8). The green band is 7% to 9%. Dry run 2 (dryrun2-1234) trained on one English shard (#869 README), so its share is 0% and the alarm fires at step 50, when the first 50 batches are in.",
+      "description": "Native-script Indic share of each batch's tokens (Team 02: a fixed 8% of every batch; translated and romanised Indic do not count), and its 50-batch rolling mean, which is what the indic_share alarm checks: it pages once when the mean leaves 7% to 9% (alarms.py rule 8; defaults set for Team 06's MixtureLoader, docs/composition_w5.md section 3). The green band is 7% to 9%; the mean's first 49 points average fewer batches than the alarm does. Dry run 2 (dryrun2-1234) trained on one English shard (#869 README), so its share is 0% and the alarm fires at step 50, when the first 50 batches are in.",
       "fieldConfig": {
         "defaults": {
           "custom": {

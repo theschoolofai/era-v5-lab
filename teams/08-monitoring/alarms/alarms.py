@@ -16,6 +16,9 @@ using the rules from Session 15:
                          indic_window logged batches (default 50) leaves indic_target +/- indic_tolerance (default
                          8% +/- 1 point; Team 02's fixed 8% of every batch). Fires once per excursion and re-arms when
                          the mean is back in the band. Only rows that carry indic_share count; none -> never fires.
+                         Defaults for Team 06's MixtureLoader, which holds the share within 0.16 points in every batch:
+                         0 false pages in 200,000 clean batches (alarms/indic_share_false_alarm.py). A loader that does
+                         not hold it per batch needs 100 batches, +/- 3 points (docs/composition_w5.md section 3).
 
 Coverage (three states): besides the alarms it fires, the monitor records for each rule whether it could evaluate
 the data it was given: `coverage()` reports each rule as `evaluated` (it reached the point where it could fire),
