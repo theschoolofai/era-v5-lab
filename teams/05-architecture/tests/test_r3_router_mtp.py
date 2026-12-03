@@ -1,5 +1,16 @@
 """T05 R3: loss-free router balance test and MTP block test at the production config, CPU.
 
+WHAT THIS TEST COVERS
+  * teams/05-architecture/production/router_mtp.py: route, expert_load, update_bias, MoEBlock, MTPHead, mtp_targets,
+    mtp_loss, total_loss, R3Config. The review repo has no router or MTP file, so this module is written to the
+    interfaces the review repo does fix, and these tests check it against them:
+      - era-v5-review-team-05 v5/optim/groups.py classify(): router.gate.weight -> adamw_gates; the routed experts
+        W_gate, W_up [E, d, h] and W_down [E, h, d] -> muon_experts (batched); the balancer bias is a buffer, in no group;
+      - era-v5-review-team-05 v5/sched/lr.py mtp_weight: called directly by router_mtp (MTP_WEIGHT_SOURCE).
+    The review repo is found at $V5_REVIEW, else beside the lab clone (../era-v5-review-05); those tests skip without it.
+  * harness/week2/model.py MoE (the code dry run 2 ran): same output and same bias updates on the same weights.
+  * harness/train_week2.py MTP loss: the same t+2 labels and the same loss formula.
+
 The tests read configs/config_v1.yaml for what it fixes (16 experts, 1 shared, top-2, bias_gamma 0.001, vocab 131,072).
 model.d_model, model.d_ff and data.seq_len are empty until the Sat 5 Dec briefing, so they come from R3_D_MODEL,
 R3_D_FF and R3_SEQ_LEN (defaults: dry run 2's T2 test shape, 384 / 768 / 256, NOT production). Once the config holds
@@ -22,10 +33,12 @@ import torch.nn.functional as F
 TEAM = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TEAM / "production"))
 sys.path.insert(0, str(TEAM / "harness"))
+import router_mtp  # noqa: E402
 from router_mtp import (IGNORE, MoEBlock, MTPHead, R3Config, expert_load, mtp_loss, mtp_targets, mtp_weight,  # noqa: E402
                         route, total_loss, update_bias)
 
 CONFIG = TEAM / "configs/config_v1.yaml"
+REVIEW = Path(os.environ.get("V5_REVIEW", TEAM.parents[2] / "era-v5-review-05"))
 
 
 def _env(name, default):
@@ -44,7 +57,7 @@ def load_cfg():
 
 CFG = load_cfg()
 TOKENS = min(CFG.seq_len, 256)  # tokens per CPU forward; the full seq_len x vocab logits would not fit a CPU test
-print(f"\n[R3] config: {CFG.describe()}; tokens per test forward: {TOKENS}")
+print(f"\n[R3] config: {CFG.describe()}; tokens per test forward: {TOKENS}; mtp_weight from {router_mtp.MTP_WEIGHT_SOURCE}")
 
 
 def block(seed=0, gamma=None):
@@ -121,7 +134,7 @@ class RouteTests(unittest.TestCase):
         x, v = inputs()
         m(x, v).sum().backward()
         self.assertIsNone(m.router_bias.grad)
-        self.assertGreater(m.router.weight.grad.abs().sum().item(), 0)
+        self.assertGreater(m.router.gate.weight.grad.abs().sum().item(), 0)
 
 
 class BiasUpdateTests(unittest.TestCase):
@@ -167,8 +180,9 @@ class BiasUpdateTests(unittest.TestCase):
 
     def test_the_balancer_evens_out_a_skewed_router(self):
         m = block()
+        w = m.router.gate.weight
         with torch.no_grad():
-            m.router.weight[0] += 0.5 * m.router.weight.norm(dim=1).mean() * m.router.weight[0].sign()  # favour expert 0
+            w[0] += 0.5 * w.norm(dim=1).mean() * w[0].sign()  # favour expert 0
         m.gamma = 0.01  # a larger step so 60 steps show the trend on CPU; the rule is the same
         x, v = inputs()
         share = []
@@ -191,12 +205,13 @@ class MoEBlockTests(unittest.TestCase):
         self.assertTrue(torch.isfinite(out).all())
         out.pow(2).mean().backward()
         used = set(m.last_choice.unique().tolist())
-        for e, expert in enumerate(m.experts):
-            g = expert.up.weight.grad
-            if e in used:
-                self.assertGreater(g.abs().sum().item(), 0, f"expert {e} was chosen but got no gradient")
-            else:
-                self.assertTrue(g is None or g.abs().sum().item() == 0, f"expert {e} was not chosen but got a gradient")
+        for e in range(CFG.n_expert):
+            for name in ("W_gate", "W_up", "W_down"):
+                g = getattr(m, name).grad[e]
+                if e in used:
+                    self.assertGreater(g.abs().sum().item(), 0, f"expert {e} was chosen but {name} got no gradient")
+                else:  # exactly zero: the optimizer's idle-expert guard (v5/optim/optim.py) leaves this slice alone
+                    self.assertEqual(g.abs().sum().item(), 0, f"expert {e} was not chosen but {name} got a gradient")
         self.assertGreater(m.shared[0].up.weight.grad.abs().sum().item(), 0)
 
     def test_padding_rows_give_only_zero(self):
@@ -214,9 +229,12 @@ class MoEBlockTests(unittest.TestCase):
         lab = MoE({"n_embd": CFG.d_model, "moe": {"num_experts": CFG.n_expert, "top_k": CFG.top_k,
                                                   "num_shared": CFG.n_shared, "ffn_hidden": CFG.d_ff, "bias": False,
                                                   "bias_gamma": CFG.bias_gamma}}).train()
-        lab.router.load_state_dict(mine.router.state_dict())
-        for a, b in zip(lab.experts, mine.experts):
-            a.load_state_dict(b.state_dict())
+        with torch.no_grad():  # lab nn.Linear weights are [out, in]; production stores experts [E, in, out]
+            lab.router.weight.copy_(mine.router.gate.weight)
+            for e, a in enumerate(lab.experts):
+                a.gate.weight.copy_(mine.W_gate[e].T)
+                a.up.weight.copy_(mine.W_up[e].T)
+                a.down.weight.copy_(mine.W_down[e].T)
         for a, b in zip(lab.shared, mine.shared):
             a.load_state_dict(b.state_dict())
         x, v = inputs()
@@ -229,6 +247,45 @@ class MoEBlockTests(unittest.TestCase):
             lab.apply_balance_update()
             self.assertTrue(torch.equal(mine.router_bias, lab.router_bias))
         print(f"\n[R3] lab MoE parity: max abs difference {err:.2e}, bias equal after 3 updates")
+
+
+class ProductionInterfaceTests(unittest.TestCase):
+    """Checked against the review repo (era-v5-review-team-05): the production names, shapes and groups."""
+
+    def setUp(self):
+        if not (REVIEW / "v5/optim/groups.py").exists():
+            self.skipTest(f"review repo not found at {REVIEW} (set V5_REVIEW)")
+        if str(REVIEW) not in sys.path:
+            sys.path.insert(0, str(REVIEW))
+
+    def test_names_and_shapes_are_the_production_ones(self):
+        m = block()
+        shapes = {n: tuple(p.shape) for n, p in m.named_parameters()}
+        d, h, E = CFG.d_model, CFG.d_ff, CFG.n_expert
+        self.assertEqual(shapes["router.gate.weight"], (E, d))
+        self.assertEqual(shapes["W_gate"], (E, d, h))
+        self.assertEqual(shapes["W_up"], (E, d, h))
+        self.assertEqual(shapes["W_down"], (E, h, d))
+
+    def test_review_repo_groups_classify_every_parameter(self):
+        from v5.optim.groups import classify
+        m = block()
+        prefix = "blocks.0.moe."  # as the block sits in a model
+        got = {n: classify(prefix + n, p) for n, p in m.named_parameters()}
+        self.assertEqual(got["router.gate.weight"], "adamw_gates")
+        for name in ("W_gate", "W_up", "W_down"):
+            self.assertEqual(got[name], "muon_experts")
+        for n, g in got.items():
+            if n.startswith("shared."):
+                self.assertEqual(g, "muon")
+        self.assertNotIn("router_bias", got)  # a buffer: no optimizer group, never stepped
+        print(f"\n[R3] review repo groups: {sorted(set(got.values()))} for {len(got)} parameters")
+
+    def test_mtp_weight_is_the_review_repos(self):
+        self.assertEqual(router_mtp.MTP_WEIGHT_SOURCE, "review repo v5/sched/lr.py")
+        for total in (10, 1221):
+            for step in range(1, total + 1):
+                self.assertEqual(mtp_weight(step, total, 0.1), router_mtp._local_mtp_weight(step, total, 0.1))
 
 
 class MTPTests(unittest.TestCase):
@@ -277,18 +334,6 @@ class MTPTests(unittest.TestCase):
             self.assertEqual(mtp_weight(total, total, decay), 0.1)
         with self.assertRaises(ValueError):
             mtp_weight(0, 10)
-
-    def test_weight_matches_the_review_repo(self):
-        lr = Path(os.environ.get("V5_REVIEW", TEAM.parents[2] / "era-v5-review-05")) / "v5/sched/lr.py"
-        if not lr.exists():
-            self.skipTest("review repo not beside the lab clone (set V5_REVIEW)")
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("v5_lr", lr)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        for total in (10, 1221):
-            for step in range(1, total + 1):
-                self.assertEqual(mtp_weight(step, total, 0.1), mod.mtp_weight(step, total, 0.1))
 
     def test_total_loss(self):
         ntp, mtp = torch.tensor(2.0), torch.tensor(3.0)

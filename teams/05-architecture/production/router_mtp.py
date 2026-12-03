@@ -1,7 +1,9 @@
 """T05 R3: loss-free router balance and the MTP block, as a standalone module for TSAI to port.
 
 The review repo (era-v5-review-team-05) has no router or MTP file, so this module states the interface (TSAI,
-3 Dec: "write a standalone module in your team folder with a clear function interface and a test"). The maths
+3 Dec: "write a standalone module in your team folder with a clear function interface and a test"). It is written to
+the interfaces the review repo does fix: parameter names and shapes from v5/optim/groups.py (router.gate.weight;
+routed experts as batched W_gate, W_up [E, d, h] and W_down [E, h, d]) and mtp_weight from v5/sched/lr.py. The maths
 is the lab model's (harness/week2/model.py MoE, train_week2.py MTP loss); tests/test_r3_router_mtp.py checks
 that both give the same numbers.
 
@@ -11,11 +13,11 @@ R3Config.load(path, d_model=, d_ff=, seq_len=)   what config_v1.yaml fixes, plus
 route(logits, bias, top_k)                       -> (choice, gates): bias picks the experts, gates ignore it
 expert_load(choice, n_expert, valid)             -> tokens per expert (real tokens only)
 update_bias(bias, load, gamma)                   bias += gamma * sign(mean load - load), in place
-MoEBlock(cfg)                                    routed experts + shared expert; .balance_step() after each step
+MoEBlock(cfg)                                    router.gate + batched W_gate/W_up/W_down + shared; .balance_step()
 MTPHead(cfg)                                     second head, predicts token t+2 from the final hidden state
 mtp_targets(y, segments=None)                    labels for the t+2 head (-100 where there is none)
 mtp_loss(mtp_logits, y, segments=None)           mean token cross-entropy on those labels (logged as loss_mtp)
-mtp_weight(step, total, decay_frac, main, final) 0.3, then 0.1 over the WSD decay (same as v5/sched/lr.py)
+mtp_weight(step, total, decay_frac, main, final) the review repo's v5/sched/lr.py mtp_weight, called directly
 total_loss(ntp, mtp, weight)                     ntp + weight * mtp (ntp alone when weight is 0)
 """
 from __future__ import annotations
@@ -111,7 +113,18 @@ def update_bias(bias: torch.Tensor, load: torch.Tensor, gamma: float) -> torch.T
     return bias.add_(gamma * torch.sign(load.mean() - load))
 
 
-class SwiGLU(nn.Module):
+class Router(nn.Module):
+    """The router as the production tree names it: <block>.router.gate.weight [E, d] (review repo v5/optim/groups.py
+    classifies ".router.gate.weight" as adamw_gates). The balancer bias lives beside it as a buffer, not a parameter."""
+
+    def __init__(self, d_model: int, n_expert: int):
+        super().__init__()
+        self.gate = nn.Linear(d_model, n_expert, bias=False)
+
+
+class SharedExpert(nn.Module):
+    """An always-on SwiGLU expert: 2-D matrices, so Muon in the production groups."""
+
     def __init__(self, w, h):
         super().__init__()
         self.gate = nn.Linear(w, h, bias=False)
@@ -124,22 +137,30 @@ class SwiGLU(nn.Module):
 
 class MoEBlock(nn.Module):
     """n_expert routed SwiGLU experts (top_k per token) plus n_shared always-on experts, with the loss-free balancer.
+
+    Production layout (review repo v5/optim/groups.py, R03 M3): the routed experts are three batched 3-D tensors,
+    W_gate and W_up [E, d, h] and W_down [E, h, d] (stored [E, in, out]; groups.py puts them in muon_experts, batched).
+    Expert e computes down(silu(x @ W_gate[e]) * (x @ W_up[e])) = (...) @ W_down[e].
     Load is summed over every training forward since the last balance_step() (so gradient accumulation works)."""
 
     def __init__(self, cfg: R3Config):
         super().__init__()
         self.top_k, self.gamma, self.n_expert = cfg.top_k, cfg.bias_gamma, cfg.n_expert
-        self.register_buffer("router_bias", torch.zeros(cfg.n_expert))  # a buffer: no gradient, saved in checkpoints
-        self.router = nn.Linear(cfg.d_model, cfg.n_expert, bias=False)
-        self.experts = nn.ModuleList(SwiGLU(cfg.d_model, cfg.d_ff) for _ in range(cfg.n_expert))
-        self.shared = nn.ModuleList(SwiGLU(cfg.d_model, cfg.d_ff) for _ in range(cfg.n_shared))
+        d, h, E = cfg.d_model, cfg.d_ff, cfg.n_expert
+        self.router = Router(d, E)
+        self.register_buffer("router_bias", torch.zeros(E))  # a buffer: no gradient, saved in checkpoints
+        # nn.Linear's default init, per expert: uniform(+-1/sqrt(fan_in))
+        self.W_gate = nn.Parameter(torch.empty(E, d, h).uniform_(-d ** -0.5, d ** -0.5))
+        self.W_up = nn.Parameter(torch.empty(E, d, h).uniform_(-d ** -0.5, d ** -0.5))
+        self.W_down = nn.Parameter(torch.empty(E, h, d).uniform_(-h ** -0.5, h ** -0.5))
+        self.shared = nn.ModuleList(SharedExpert(d, h) for _ in range(cfg.n_shared))
         self._load = None
         self.last_choice = None
 
     def forward(self, x: torch.Tensor, valid: torch.Tensor) -> torch.Tensor:
         shape = x.shape
         flat, active = x.reshape(-1, shape[-1]), valid.reshape(-1)
-        logits = F.linear(flat.float(), self.router.weight.float())
+        logits = F.linear(flat.float(), self.router.gate.weight.float())
         choice, gates = route(logits, self.router_bias, self.top_k)
         self.last_choice = choice
         if self.training:
@@ -147,10 +168,12 @@ class MoEBlock(nn.Module):
             self._load = load if self._load is None else self._load + load
         gate_dense = torch.zeros_like(logits).scatter(-1, choice, gates) * active[:, None]
         out = torch.zeros_like(flat, dtype=torch.float32)
-        for e, expert in enumerate(self.experts):
+        for e in range(self.n_expert):
             rows = gate_dense[:, e].nonzero().squeeze(-1)
             if rows.numel():
-                out.index_add_(0, rows, gate_dense[rows, e, None] * expert(flat[rows]).float())
+                xe = flat[rows]
+                ye = (F.silu(xe @ self.W_gate[e]) * (xe @ self.W_up[e])) @ self.W_down[e]
+                out.index_add_(0, rows, gate_dense[rows, e, None] * ye.float())
         out = out.to(flat.dtype)
         for expert in self.shared:
             out = out + expert(flat) * active[:, None]
@@ -196,13 +219,33 @@ def mtp_loss(mtp_logits: torch.Tensor, y: torch.Tensor, segments: torch.Tensor |
     return F.cross_entropy(mtp_logits.float().reshape(-1, mtp_logits.shape[-1]), t.reshape(-1), ignore_index=IGNORE)
 
 
-def mtp_weight(step: int, total: int, decay_frac: float = 0.2, main: float = 0.3, final: float = 0.1) -> float:
-    """MTP loss weight: main (0.3) until the WSD decay starts, final (0.1) during it (DeepSeek-V3, arXiv 2412.19437
-    section 4.2). Same function and arguments as v5/sched/lr.py mtp_weight in the review repo."""
+def _review_mtp_weight():
+    """The production mtp_weight from the review repo (v5/sched/lr.py), found via $V5_REVIEW or beside the lab clone."""
+    import importlib.util
+    import os
+    root = Path(os.environ.get("V5_REVIEW", Path(__file__).resolve().parents[4] / "era-v5-review-05"))
+    path = root / "v5/sched/lr.py"
+    if not path.exists():
+        return None
+    spec = importlib.util.spec_from_file_location("v5_sched_lr", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.mtp_weight
+
+
+def _local_mtp_weight(step: int, total: int, decay_frac: float = 0.2, main: float = 0.3, final: float = 0.1) -> float:
     if not 1 <= step <= total:
         raise ValueError(f"step {step} outside 1..{total}")
     start = total - round(decay_frac * total)
     return main if step <= start else final
+
+
+# MTP loss weight: main (0.3) until the WSD decay starts, final (0.1) during it (DeepSeek-V3, arXiv 2412.19437 4.2).
+# The production function is the review repo's v5/sched/lr.py mtp_weight; it is used directly when the review repo is
+# present (MTP_WEIGHT_SOURCE says which). The local copy has the same signature and is only a fallback for TSAI's port.
+_REVIEW = _review_mtp_weight()
+mtp_weight = _REVIEW or _local_mtp_weight
+MTP_WEIGHT_SOURCE = "review repo v5/sched/lr.py" if _REVIEW else "local copy (review repo not found)"
 
 
 def total_loss(ntp: torch.Tensor, mtp: torch.Tensor | None, weight: float) -> torch.Tensor:
