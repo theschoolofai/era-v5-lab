@@ -53,3 +53,62 @@ sample 1234 native_experts: parent=11.1114783287 grown=11.1114783287 abs=0 rel=0
 sample 1235 native_upcycle: parent=10.9980354309 grown=10.9895811081 abs=0.00845 rel=0.000769 within=False
 sample 1235 native_experts: parent=11.0376868248 grown=11.0376868248 abs=0 rel=0 within=True
 CPU mechanics proof PASS. Non-preserving conversions remain diagnostic failures; TSAI tolerance pending.
+
+
+=== GPU FP32 rehearsal (separate run) ===
+
+CUBLAS_WORKSPACE_CONFIG=:4096:8 python -B teams/05-architecture/lab5/readiness_r2/check_step0.py --out gpu_report.json --atol 1e-6 --rtol 1e-6 --device cuda --autocast none --seeds 1234 1235 --heads dense kas_v2 --sample-zip "$R2_SAMPLE_ZIP" --tokenizer "$R2_TOKENIZER" --byte-table "$R2_BYTE_TABLE"
+
+1234 dense dense_all_expert_reference: parent=3.3743174235 grown=3.3743174235 abs=0 rel=0 within=True
+1234 dense partitioned_sparse: parent=3.3743174235 grown=3.3867298126 abs=0.0124 rel=0.00368 within=False
+1234 dense full_shared_additive: parent=3.3743174235 grown=3.3866526286 abs=0.0123 rel=0.00366 within=False
+1234 dense selected_shared_additive: parent=3.3743174235 grown=3.3645890554 abs=0.00973 rel=0.00288 within=False
+1234 dense expert_clones_top1_noise0.0: parent=3.5369768778 grown=3.5369768778 abs=0 rel=0 within=True
+1234 dense expert_clones_top1_noise0.001: parent=3.5369768778 grown=3.5369466146 abs=3.03e-05 rel=8.56e-06 within=False
+1234 dense expert_clones_top1_noise0.05: parent=3.5369768778 grown=3.5336438497 abs=0.00333 rel=0.000942 within=False
+1234 dense expert_clones_top2_noise0.0: parent=3.5285514832 grown=3.5369768778 abs=0.00843 rel=0.00239 within=False
+1234 dense depth_terminal: parent=3.5369768778 grown=3.5380747477 abs=0.0011 rel=0.00031 within=False
+1234 dense depth_interior: parent=3.5369768778 grown=3.5342432658 abs=0.00273 rel=0.000773 within=False
+1234 dense native_upcycle: parent=3.3743174235 grown=3.3905769348 abs=0.0163 rel=0.00482 within=False
+1234 dense native_experts: parent=3.2568847656 grown=3.2568847656 abs=0 rel=0 within=True
+1235 dense dense_all_expert_reference: parent=3.5929189046 grown=3.5929187775 abs=1.27e-07 rel=3.54e-08 within=True
+1235 dense partitioned_sparse: parent=3.5929189046 grown=3.5897720337 abs=0.00315 rel=0.000876 within=False
+1235 dense full_shared_additive: parent=3.5929189046 grown=3.6016305288 abs=0.00871 rel=0.00242 within=False
+1235 dense selected_shared_additive: parent=3.5929189046 grown=3.5889013926 abs=0.00402 rel=0.00112 within=False
+1235 dense expert_clones_top1_noise0.0: parent=3.5526793162 grown=3.5526793162 abs=0 rel=0 within=True
+1235 dense expert_clones_top1_noise0.001: parent=3.5526793162 grown=3.5526753743 abs=3.94e-06 rel=1.11e-06 within=False
+1235 dense expert_clones_top1_noise0.05: parent=3.5526793162 grown=3.5512911479 abs=0.00139 rel=0.000391 within=False
+1235 dense expert_clones_top2_noise0.0: parent=3.5584379832 grown=3.5526793162 abs=0.00576 rel=0.00162 within=False
+1235 dense depth_terminal: parent=3.5526793162 grown=3.5397141774 abs=0.013 rel=0.00365 within=False
+1235 dense depth_interior: parent=3.5526793162 grown=3.5361406962 abs=0.0165 rel=0.00466 within=False
+1235 dense native_upcycle: parent=3.5929189046 grown=3.5836224874 abs=0.0093 rel=0.00259 within=False
+1235 dense native_experts: parent=3.4240318298 grown=3.4240318298 abs=0 rel=0 within=True
+1234 kas_v2 dense_all_expert_reference: parent=3.5988772074 grown=3.5988772074 abs=0 rel=0 within=True
+1234 kas_v2 partitioned_sparse: parent=3.5988772074 grown=3.6055778503 abs=0.0067 rel=0.00186 within=False
+1234 kas_v2 full_shared_additive: parent=3.5988772074 grown=3.5998747508 abs=0.000998 rel=0.000277 within=False
+1234 kas_v2 selected_shared_additive: parent=3.5988772074 grown=3.6134248098 abs=0.0145 rel=0.00404 within=False
+1234 kas_v2 expert_clones_top1_noise0.0: parent=3.6179299672 grown=3.6179299672 abs=0 rel=0 within=True
+1234 kas_v2 expert_clones_top1_noise0.001: parent=3.6179299672 grown=3.6179321289 abs=2.16e-06 rel=5.97e-07 within=False
+1234 kas_v2 expert_clones_top1_noise0.05: parent=3.6179299672 grown=3.6172128042 abs=0.000717 rel=0.000198 within=False
+1234 kas_v2 expert_clones_top2_noise0.0: parent=3.6266579946 grown=3.6179299672 abs=0.00873 rel=0.00241 within=False
+1234 kas_v2 depth_terminal: parent=3.6179299672 grown=3.6330684662 abs=0.0151 rel=0.00418 within=False
+1234 kas_v2 depth_interior: parent=3.6179299672 grown=3.6708218892 abs=0.0529 rel=0.0146 within=False
+1234 kas_v2 native_upcycle: parent=3.5988772074 grown=3.6002531687 abs=0.00138 rel=0.000382 within=False
+1234 kas_v2 native_experts: parent=3.5349235535 grown=3.5349235535 abs=0 rel=0 within=True
+1235 kas_v2 dense_all_expert_reference: parent=3.6231629690 grown=3.6231628418 abs=1.27e-07 rel=3.51e-08 within=True
+1235 kas_v2 partitioned_sparse: parent=3.6231629690 grown=3.6308850606 abs=0.00772 rel=0.00213 within=False
+1235 kas_v2 full_shared_additive: parent=3.6231629690 grown=3.6238796234 abs=0.000717 rel=0.000198 within=False
+1235 kas_v2 selected_shared_additive: parent=3.6231629690 grown=3.6519538879 abs=0.0288 rel=0.00795 within=False
+1235 kas_v2 expert_clones_top1_noise0.0: parent=3.6064573924 grown=3.6064573924 abs=0 rel=0 within=True
+1235 kas_v2 expert_clones_top1_noise0.001: parent=3.6064573924 grown=3.6064540863 abs=3.31e-06 rel=9.17e-07 within=False
+1235 kas_v2 expert_clones_top1_noise0.05: parent=3.6064573924 grown=3.6063626607 abs=9.47e-05 rel=2.63e-05 within=False
+1235 kas_v2 expert_clones_top2_noise0.0: parent=3.6111008962 grown=3.6064573924 abs=0.00464 rel=0.00129 within=False
+1235 kas_v2 depth_terminal: parent=3.6064573924 grown=3.6140338898 abs=0.00758 rel=0.0021 within=False
+1235 kas_v2 depth_interior: parent=3.6064573924 grown=3.6210687002 abs=0.0146 rel=0.00405 within=False
+1235 kas_v2 native_upcycle: parent=3.6231629690 grown=3.6543949127 abs=0.0312 rel=0.00862 within=False
+1235 kas_v2 native_experts: parent=3.5726397196 grown=3.5726397196 abs=0 rel=0 within=True
+sample 1234 native_upcycle: parent=11.0234069824 grown=11.0377087593 abs=0.0143 rel=0.0013 within=False
+sample 1234 native_experts: parent=11.0539531708 grown=11.0539531708 abs=0 rel=0 within=True
+sample 1235 native_upcycle: parent=10.9749011993 grown=10.9642038345 abs=0.0107 rel=0.000975 within=False
+sample 1235 native_experts: parent=11.0772705078 grown=11.0772705078 abs=0 rel=0 within=True
+CPU mechanics proof PASS. Non-preserving conversions remain diagnostic failures; TSAI tolerance pending.

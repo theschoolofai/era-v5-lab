@@ -51,7 +51,7 @@ Set these variables to your local published sample, p1536 tokenizer and matching
 
 ## Status
 
-CPU results and commands are recorded alongside this note. Positive checks establish only their measured configurations. Sparse/depth mismatches are explicit diagnostic failures. Production shape, the final tolerance and any required accelerator precision check remain unconfirmed. **Needs GPU run** if accelerator parity is required; the same runner supports `--device cuda` and optional `--autocast bf16`. Do not reuse FP32 CPU tolerances as approved BF16 values.
+CPU results and commands are recorded alongside this note. Positive checks establish only their measured configurations. Sparse/depth mismatches are explicit diagnostic failures. Production shape, the final tolerance and any required accelerator precision check remain unconfirmed. The local FP32 GPU rehearsal is complete for the same tiny configurations; production-shape and BF16 checks remain unperformed. The runner supports `--device cuda` and optional `--autocast bf16`. Do not reuse FP32 CPU tolerances as approved BF16 values.
 
 ## Recorded CPU results
 
@@ -68,4 +68,21 @@ Published sample, actual native conversion entry point:
 
 The sample dense/sparse/grown parameter counts are 8,590,993 / 8,591,025 / 8,594,161. Most parameters belong to the vocabulary head; this is an operator rehearsal, not a production growth-factor benchmark. The sparse parent is trained for two further mechanics updates before expert expansion; each comparison uses its own immediate parent, not the original dense loss.
 
-**R2 remains IN PROGRESS for production acceptance:** the test and CPU evidence are prepared, but existing sparse upcycling and depth growth do not meet loss parity. TSAI must confirm the intended growth transformation, production configuration and acceptance tolerance. These results must not be labelled a passing production growth chain. No PR has been opened.
+**R2 remains IN PROGRESS for production acceptance:** the test and CPU evidence are prepared, but existing sparse upcycling and depth growth do not meet loss parity. TSAI must confirm the intended growth transformation, production configuration and acceptance tolerance. These results must not be labelled a passing production growth chain. Draft PR #1299 records the unresolved acceptance boundary.
+
+
+## Local GPU FP32 proof
+
+The same runner completed on CUDA with FP32 weights, no autocast and TF32 disabled, using both seeds and the published sample. All 14 expected-preserving probes pass; maximum absolute mean-NLL difference is 1.2715657549122739e-07. All 38 diagnostic non-preserving probes remain outside tolerance. See the `gpu_rehearsal` section in [combined measurements](cpu_report.json) and the GPU section in [combined command/output](cpu_output.txt). The runner prints a hard-coded "CPU mechanics proof PASS" completion label; the JSON device is cuda and this log is the GPU run.
+
+This closes the missing GPU rehearsal for these tiny FP32 configurations. It does not establish production-shape or BF16 parity. No AWS operation or historical Dry Run 2 checkpoint is needed for this frozen-input comparison.
+
+
+| Seed | GPU conversion | Parent NLL | Grown NLL | Absolute difference | Parity |
+| --- | --- | --- | --- | --- | --- |
+| 1234 | native_upcycle | 11.0234069824 | 11.0377087593 | 0.01430177689 | FAIL |
+| 1234 | native_experts | 11.0539531708 | 11.0539531708 | 0 | PASS |
+| 1235 | native_upcycle | 10.9749011993 | 10.9642038345 | 0.01069736481 | FAIL |
+| 1235 | native_experts | 11.0772705078 | 11.0772705078 | 0 | PASS |
+
+CPU and GPU parents are trained independently on their respective devices. Compare each grown loss to its own immediate parent; cross-device parent losses are not a parity assertion. The archived `needs_gpu_run: true` inside the original CPU record describes that CPU-only run; the separate `gpu_rehearsal` record has device cuda and `needs_gpu_run: false`.
