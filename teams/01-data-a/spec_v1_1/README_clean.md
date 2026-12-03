@@ -14,6 +14,8 @@
 
 Paths are from `teams/01-data-a`.
 
+Historical result JSON retains the original sheet hashes (`rules_file_sha256` and `sheet_sha256` where they refer to a sheet); release prose edits change the sheet bytes, so verify against the original run revision.
+
 ## What decides the cleaning
 
 - **The tools are spec v1's, unchanged:** `spec_v1/run_clean.py`, `spec_v1/run_tokenizer_sample.py` and `spec_v1/validate/make_harm_tests.py`. Each does `import clean`. `use_clean.py` loads `spec_v1_1/clean.py` as `clean` first, then runs the tool, so the tool cleans with spec v1.1.

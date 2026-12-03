@@ -28,7 +28,7 @@ in `jobs/logs/2026-12-01-d5-quality/weights/` (2.2 and 2.4 MB of doc_ids and wei
 ## 2. Scoring
 
 `score_quality.py` scored every train document of the 11 packs that have an open classifier for their kind of text, on
-Kaggle (2× T4, float16), 30 Nov: 633,582 documents in 6,876 s. One regression score per document; `int_score` =
+a 16 GB cloud GPU (float16), 30 Nov: 633,582 documents in 6,876 s. One regression score per document; `int_score` =
 round(clamp(score, 0, 5)), as the model cards do. Text past the classifier's `max_length` is cut at the head.
 
 | Classifier (model, commit) | max_length | Packs | Documents | Seconds |
