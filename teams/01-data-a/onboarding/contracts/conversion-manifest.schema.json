@@ -63,6 +63,7 @@
       "minimum": 1
     },
     "document_provenance": {
+      "description": "Hash-pinned provenance index for PRD-4, or the single sidecar used by the initial fixture. The rows field counts all retained documents.",
       "type": "object",
       "additionalProperties": false,
       "required": [

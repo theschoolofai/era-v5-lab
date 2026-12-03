@@ -50,10 +50,28 @@ Current assessment shape (keep the historical baseline unchanged):
 Populate all gates and approvals needed by the requested stage. Pack IDs must
 match the request exactly, without duplicates. Each report is JSON containing
 `result: PASS`, `gate`, `pack_id`, `implementation_revision`, `cleaner_sha256`
-and `execution_request_sha256`. Gold/harm reports additionally require nonempty
-`authors` and at least two distinct `reviewers`, disjoint from authors. A report
-hash is verified before parsing. Paths must stay inside the evidence root,
+and `execution_request_sha256`. A report hash is verified before parsing. Paths must stay inside the evidence root,
 including after symlink resolution. Evidence reports must be metadata only.
+
+For gold/harm, the reviewed `cleaner_adoption` decision must contain
+`gold_harm_tiers`, a map keyed by pack ID. Set the value to `["R", "T"]` for
+reference regression plus a transfer review, or `["R", "N"]` for reference
+regression plus new gold. This field records the approved plan for the pack
+under the same request hash. It does not approve the proposed quality strategy.
+
+Submit each tier as a separate report under the pack's `gold_harm` evidence,
+with `gate: gold_harm` and `tier: R`, `T` or `N` as appropriate. Every tier
+report must bind the actual candidate cleaner, implementation and request.
+Use the deployed candidate's `clean()` entry point for evidence used for
+acceptance. A reference result describes the run on reference gold. The T or N
+report must include nonempty `authors` and at least two distinct `reviewers`
+who did not author the evaluated route. The validator compares those IDs
+ignoring case and surrounding whitespace.
+
+The preflight accepts exactly one scoped PASS report per approved tier.
+A legacy PASS without a tier, reference-only evidence, a duplicate tier,
+or an unapproved tier combination blocks production and training.
+Acquisition requires the metadata gate and its own approval records.
 
 Decision registry shape:
 
