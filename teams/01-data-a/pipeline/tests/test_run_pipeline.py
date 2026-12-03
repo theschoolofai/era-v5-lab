@@ -21,6 +21,8 @@ import run_pipeline as rp
 
 FAKE_F2 = Path(__file__).resolve().parent / "fake_run_f2.py"
 FAKE_SHARDS = Path(__file__).resolve().parent / "fake_run_shards.py"
+# What the shard stage is given for the tokenizer: the tests' own values (the stand-in tokenizer is an empty file; the real checks are in shards/tests)
+SPEC_CFG = {"vocab_size": 1000, "eos_id": 999, "tokenizer_sha256": "a" * 64, "special_start": 990}
 FAKE_STAGE = Path(__file__).resolve().parent / "fake_stage.py"
 GROUP_HEADER = ["group_id", "group_size", "priority_rule", "role", "pack_id", "split", "part", "row_in_part", "doc_id"]
 
@@ -568,7 +570,7 @@ def shard_config(tmp_path, tsai_outputs, config, monkeypatch):
     tokenizer.write_text("{}", encoding="utf-8")
     return write_config(tmp_path / "pipeline.json", tsai_outputs,
                         shards={"script": str(FAKE_SHARDS), "tokenizer": str(tokenizer), "packs": ["code-go"], "tokens": 100,
-                                "workers": 3, "dataset_version": "sample"})
+                                "workers": 3, "dataset_version": "sample", **SPEC_CFG})
 
 
 def test_shards_run_after_f2_and_are_recorded(tmp_path, shard_config):
@@ -648,7 +650,14 @@ def test_no_clean_job_summary_means_no_shard_stage(tmp_path, shard_config, tsai_
                                              ({"dataset_version": ""}, "dataset_version is '': name the corpus release"),
                                              ({"dataset_version": "test"}, '"test" is only for any_tokenizer'),
                                              ({"any_tokenizer": True, "dataset_version": "corpus-v1"},
-                                              'any_tokenizer shards are "test"')])
+                                              'any_tokenizer shards are "test"'),
+                                             ({"vocab_size": None}, "stages.shards.vocab_size is missing"),
+                                             ({"eos_id": None}, "stages.shards.eos_id is missing"),
+                                             ({"tokenizer_sha256": None}, "stages.shards.tokenizer_sha256 is missing"),
+                                             ({"vocab_size": True}, "vocab size True is not an integer"),
+                                             ({"eos_id": 1000}, "EOS id 1000 is not an id below the vocab size 1000"),
+                                             ({"tokenizer_sha256": "xyz"}, "not 64 lowercase hex digits"),
+                                             ({"special_start": 1000}, "special start 1000 is not an id below the vocab size 1000")])
 def test_the_shards_config_is_checked_before_anything_runs(tmp_path, shard_config, change, message):
     cfg = json.loads(shard_config.read_text(encoding="utf-8"))
     cfg["stages"]["shards"].update(change)
@@ -1688,7 +1697,7 @@ def test_drop_never_touches_the_cleaned_folder_not_even_one_this_run_wrote(tmp_p
     path, repo = staged
     tokenizer = tmp_path / "tokenizer.json"
     tokenizer.write_text("{}", encoding="utf-8")
-    set_stage(path, "shards", {"script": str(FAKE_SHARDS), "tokenizer": str(tokenizer), "packs": ["code-go"], "dataset_version": "sample"})
+    set_stage(path, "shards", {"script": str(FAKE_SHARDS), "tokenizer": str(tokenizer), "packs": ["code-go"], "dataset_version": "sample", **SPEC_CFG})
     with_reconcile(path, monkeypatch, intermediates="drop")
     m = rp.run(path)
     run = repo / "out" / "runs" / "test-run"
@@ -1838,7 +1847,7 @@ def test_drop_refuses_the_shards_or_an_input_inside_a_folder_it_deletes_from(tmp
     run = repo / "out" / "runs" / "test-run"
     tokenizer = tmp_path / "tokenizer.json"
     tokenizer.write_text("{}", encoding="utf-8")
-    shards = {"script": str(FAKE_SHARDS), "tokenizer": str(tokenizer), "packs": ["code-go"], "dataset_version": "sample"}
+    shards = {"script": str(FAKE_SHARDS), "tokenizer": str(tokenizer), "packs": ["code-go"], "dataset_version": "sample", **SPEC_CFG}
     set_stage(path, "shards", {**shards, "out": str(run / "final" / "train" / "shards")})
     with_reconcile(path, monkeypatch, intermediates="drop")
     with pytest.raises(rp.Stop, match="stages.shards.out .* lies in it"):
@@ -2267,7 +2276,7 @@ def test_the_inventory_must_be_of_the_input_manifest_the_clean_stage_pins(tmp_pa
     tokenizer, raw, file = tmp_path / "tokenizer.json", tmp_path / "raw", tmp_path / "expected_inventory.json"
     tokenizer.write_text("{}", encoding="utf-8")
     raw.mkdir()
-    cfg["stages"].update(shards={"script": str(FAKE_SHARDS), "tokenizer": str(tokenizer), "dataset_version": "sample"}, reconcile={},
+    cfg["stages"].update(shards={"script": str(FAKE_SHARDS), "tokenizer": str(tokenizer), "dataset_version": "sample", **SPEC_CFG}, reconcile={},
                          ledger={"raw": str(raw)})
     cfg["inventory"] = str(file)
     path.write_text(json.dumps(cfg), encoding="utf-8")
@@ -2746,7 +2755,7 @@ def test_shard_problems_refuses_a_shard_file_that_is_a_link(tmp_path):
 def test_the_shard_stage_passes_the_dataset_version_and_any_tokenizer_runs_stay_test(tmp_path, shard_config):
     """stages.shards.dataset_version goes to run_shards.py as --dataset-version (shard_writer writes it into every
     manifest); an any_tokenizer run passes none, so its shards are "test". --plan names the version."""
-    assert 'dataset_version sample' in rp.plan(shard_config)
+    assert 'dataset_version sample, vocab_size 1000, eos_id 999, special_start 990' in rp.plan(shard_config)
     rp.run(shard_config)
     args = json.loads((tmp_path / "runs" / "test-run" / "shards" / "args.json").read_text(encoding="utf-8"))
     assert args["dataset_version"] == "sample" and args["any_tokenizer"] is False
@@ -2758,6 +2767,23 @@ def test_the_shard_stage_passes_the_dataset_version_and_any_tokenizer_runs_stay_
     rp.run(shard_config)
     args = json.loads((tmp_path / "runs" / "test-run-2" / "shards" / "args.json").read_text(encoding="utf-8"))
     assert args["dataset_version"] is None and args["any_tokenizer"] is True
+
+
+def test_the_shard_stage_gives_the_tokenizer_values_to_run_shards(tmp_path, shard_config):
+    """vocab_size, eos_id, tokenizer_sha256 and special_start of stages.shards are run_shards.py's arguments, and are in the
+    stage's recorded command; without special_start none is passed."""
+    m = rp.run(shard_config)
+    args = json.loads((tmp_path / "runs" / "test-run" / "shards" / "args.json").read_text(encoding="utf-8"))
+    assert (args["vocab_size"], args["eos_id"], args["tokenizer_sha256"], args["special_start"]) == (1000, 999, "a" * 64, 990)
+    command = next(s for s in m["stages"] if s["stage"] == "shards")["command"]
+    assert command[command.index("--vocab-size") + 1] == "1000" and command[command.index("--eos-id") + 1] == "999"
+    cfg = json.loads(shard_config.read_text(encoding="utf-8"))
+    cfg["run_id"] = "test-run-2"
+    del cfg["stages"]["shards"]["special_start"]
+    shard_config.write_text(json.dumps(cfg), encoding="utf-8")
+    rp.run(shard_config)
+    args = json.loads((tmp_path / "runs" / "test-run-2" / "shards" / "args.json").read_text(encoding="utf-8"))
+    assert args["special_start"] is None
 
 
 def test_a_part_cut_short_by_the_shard_writer_stops_the_shard_stage(tmp_path, shard_config, monkeypatch):

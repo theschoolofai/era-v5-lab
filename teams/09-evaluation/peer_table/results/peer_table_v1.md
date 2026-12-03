@@ -139,12 +139,12 @@ Canary scan (`canary_scan.py --lab-only`, `smollm3_llamacpp_bf16.log`): docs 248
 
 | Model | dtype | Device | MMLU | MILU hi | MILU te | MILU ta | MILU bn | ARC-C | HellaSwag | MMLU-Pro | Belebele hi | Belebele te | Belebele ta |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Llama-3.2-3B | bfloat16 | NVIDIA GeForce RTX 3070 Laptop GPU | – | 36.0 | 32.0 | 29.0 | 41.0 | – | held (#909) | 22.0 | 49.0 | 32.0 | 42.0 |
+| Llama-3.2-3B | bfloat16 | Laptop GPU | – | 36.0 | 32.0 | 29.0 | 41.0 | – | held (#909) | 22.0 | 49.0 | 32.0 | 42.0 |
 | Qwen2.5-0.5B | bfloat16 | Apple M2 Pro | 49.5 | – | – | – | – | 32.8 | held (#909) | – | – | – | – |
 | Qwen2.5-1.5B | bfloat16 | Apple M2 Pro | 63.9 | – | – | – | – | 44.0 | held (#909) | – | – | – | – |
-| Qwen2.5-1.5B | bfloat16 | NVIDIA GeForce RTX 3070 Laptop GPU | – | 37.0 | 33.0 | 31.0 | 26.0 | – | held (#909) | 27.7 | 36.0 | 30.0 | 35.0 |
+| Qwen2.5-1.5B | bfloat16 | Laptop GPU | – | 37.0 | 33.0 | 31.0 | 26.0 | – | held (#909) | 27.7 | 36.0 | 30.0 | 35.0 |
 | SmolLM2-1.7B | bfloat16 | Apple M2 Pro | 53.7 | – | – | – | – | 45.2 | held (#909) | – | – | – | – |
-| gemma-2-2b | bfloat16 | NVIDIA GeForce RTX 3070 Laptop GPU | – | 31.0 | 28.0 | 30.0 | 34.0 | – | held (#909) | 23.3 | 45.0 | 35.0 | 42.0 |
+| gemma-2-2b | bfloat16 | Laptop GPU | – | 31.0 | 28.0 | 30.0 | 34.0 | – | held (#909) | 23.3 | 45.0 | 35.0 | 42.0 |
 
 ## Inputs
 
