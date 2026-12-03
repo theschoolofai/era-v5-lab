@@ -14,6 +14,8 @@
 
 Paths are from `teams/01-data-a`.
 
+Historical result JSON retains the original sheet hashes (`rules_file_sha256` and `sheet_sha256` where they refer to a sheet); release prose edits change the sheet bytes, so verify against the original run revision.
+
 ## What decides the cleaning
 
 - **The tools are spec v1's, unchanged:** `spec_v1/run_clean.py`, `spec_v1/run_tokenizer_sample.py` and `spec_v1/validate/make_harm_tests.py`. Each does `import clean`. `use_clean.py` loads `spec_v1_1/clean.py` as `clean` first, then runs the tool, so the tool cleans with spec v1.1.
@@ -89,7 +91,7 @@ The DA-A8-001 line moves into the "Side effects" line of the DA-B4-001 card (med
 | cleaned parts that differ | | the two math train parts only |
 | shards that differ | | `math-finemath-train-000000`, `math-megamath-train-000000`; the other 46 are byte-identical |
 
-- **Stage seconds** on an Apple M4: clean 10.1 → 9.6, overlap 18.5 → 16.6, F2 35.5 → 33.8, shards 151.6 → 152.0; total
+- **Stage seconds** on an ARM CPU: clean 10.1 → 9.6, overlap 18.5 → 16.6, F2 35.5 → 33.8, shards 151.6 → 152.0; total
   218.5 → 214.8. An earlier run of this cleaner took 228.0 s. These differences are noise between runs at this size; the
   fix removes one math rule and changes no other code.
 - **DA-B4-001's `{[ ]}` form on the slice** (`scripts/count_da_b4_001_latex.py`, #911, on the slice's four math parts):
@@ -208,7 +210,7 @@ python3 -I spec_v1_1/use_clean.py spec_v1/run_tokenizer_sample.py --config spec_
 
 ## Check the results yourself
 
-Every number in `results/cleaner/` can be made again with the steps below. They come from runs of `clean.py` `6a57276c0e83…` on 17 Nov 2026, on an Apple M4 (one core) with Python 3.12.10. Every run is on samples, not on the full packs.
+Every number in `results/cleaner/` can be made again with the steps below. They come from runs of `clean.py` `6a57276c0e83…` on 17 Nov 2026, on an ARM CPU (one core) with Python 3.12.10. Every run is on samples, not on the full packs.
 
 **Set up.** Keep the outputs out of the repository: the tools write where `--out` points, and the tokenizer runner writes beneath `./out/` of the folder it runs in.
 

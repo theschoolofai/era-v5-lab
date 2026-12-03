@@ -67,7 +67,7 @@
   "g10_indic": {
    "dataset": "teams/10-post-training/rl/indic",
    "files": {
-    "templates/drafts/kn_templates_draft.yaml": "b923d0fb217010a63c5d8cd69cef5b3f4db0a5813b8ca1268297fa771a959bc4",
+    "templates/drafts/kn_templates_draft.yaml": "dda3ca34bf20ba6ae6b714263eccb3485b27654c800672cbd1da23f32d9f4372",
     "templates/indic_templates.yaml": "c65cecd8d3ac6a07e2e1d67ca3f2e0d1a4fde2c7cbf3a2126827a672e31d96f0"
    },
    "split": "eligibility eval",
@@ -2294,10 +2294,10 @@
    "group": "kn_f4_add",
    "source": "g10_indic",
    "dataset": "Team 10 rl/indic templates (eval-only)",
-   "revision": "b923d0fb217010a63c5d8cd69cef5b3f4db0a5813b8ca1268297fa771a959bc4",
+   "revision": "dda3ca34bf20ba6ae6b714263eccb3485b27654c800672cbd1da23f32d9f4372",
    "split": "eligibility eval",
    "file": "templates/drafts/kn_templates_draft.yaml",
-   "file_sha256": "b923d0fb217010a63c5d8cd69cef5b3f4db0a5813b8ca1268297fa771a959bc4",
+   "file_sha256": "dda3ca34bf20ba6ae6b714263eccb3485b27654c800672cbd1da23f32d9f4372",
    "row_index": 0,
    "field": "prompt",
    "text_sha256": "e95c395e505bca4c3c9de897e8d19e9d60f559a56bd58d40840e9a88734c7ace",
@@ -2337,10 +2337,10 @@
    "group": "kn_f6_minutes",
    "source": "g10_indic",
    "dataset": "Team 10 rl/indic templates (eval-only)",
-   "revision": "b923d0fb217010a63c5d8cd69cef5b3f4db0a5813b8ca1268297fa771a959bc4",
+   "revision": "dda3ca34bf20ba6ae6b714263eccb3485b27654c800672cbd1da23f32d9f4372",
    "split": "eligibility eval",
    "file": "templates/drafts/kn_templates_draft.yaml",
-   "file_sha256": "b923d0fb217010a63c5d8cd69cef5b3f4db0a5813b8ca1268297fa771a959bc4",
+   "file_sha256": "dda3ca34bf20ba6ae6b714263eccb3485b27654c800672cbd1da23f32d9f4372",
    "row_index": 0,
    "field": "prompt",
    "text_sha256": "c4014ae9074220d2e612ad3df39c087140d19e31a246742ef56c7515230c375c",
@@ -2380,10 +2380,10 @@
    "group": "kn_f1_change",
    "source": "g10_indic",
    "dataset": "Team 10 rl/indic templates (eval-only)",
-   "revision": "b923d0fb217010a63c5d8cd69cef5b3f4db0a5813b8ca1268297fa771a959bc4",
+   "revision": "dda3ca34bf20ba6ae6b714263eccb3485b27654c800672cbd1da23f32d9f4372",
    "split": "eligibility eval",
    "file": "templates/drafts/kn_templates_draft.yaml",
-   "file_sha256": "b923d0fb217010a63c5d8cd69cef5b3f4db0a5813b8ca1268297fa771a959bc4",
+   "file_sha256": "dda3ca34bf20ba6ae6b714263eccb3485b27654c800672cbd1da23f32d9f4372",
    "row_index": 0,
    "field": "prompt",
    "text_sha256": "319c7ac2d4ee2cb031121c67aba758af1533b14e128d90b64141f3e2a2d7b0f1",
@@ -2423,10 +2423,10 @@
    "group": "kn_f4_compare_choice",
    "source": "g10_indic",
    "dataset": "Team 10 rl/indic templates (eval-only)",
-   "revision": "b923d0fb217010a63c5d8cd69cef5b3f4db0a5813b8ca1268297fa771a959bc4",
+   "revision": "dda3ca34bf20ba6ae6b714263eccb3485b27654c800672cbd1da23f32d9f4372",
    "split": "eligibility eval",
    "file": "templates/drafts/kn_templates_draft.yaml",
-   "file_sha256": "b923d0fb217010a63c5d8cd69cef5b3f4db0a5813b8ca1268297fa771a959bc4",
+   "file_sha256": "dda3ca34bf20ba6ae6b714263eccb3485b27654c800672cbd1da23f32d9f4372",
    "row_index": 0,
    "field": "prompt",
    "text_sha256": "eb12bc56708a41252cb5c9eadd0ba047fa123b21bbc141502308bbe8af6fdf44",
@@ -3041,5 +3041,5 @@
  "selection_v3": {
   "indic": "15 eval-only templates from templates/indic_templates.yaml and templates/drafts/*.yaml (a draft only when written by people and signed by a team2_reviewer), round-robin over languages (sorted by code), lowest sha256(selection_seed:template id) inside a language; item 0 of Template.generate(seed=20261203) without the review-file prompts"
  },
- "manifest_sha256": "e75f05fd47e875a9e2cb5f0cde349579b3a1ca85c2ffdb59f14d5e0db3cd4fb1"
+ "manifest_sha256": "88bcc768efea093cc654e442984ab2c908de4b599d34cb041638fbbc26ec8d3f"
 }
