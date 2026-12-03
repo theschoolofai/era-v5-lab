@@ -1,0 +1,5888 @@
+{
+  "source_sha256": {
+    "lab5\\readiness_r2\\check_step0.py": "efe8486c77638fd938f92a2c203b78c0430f48a403d624ea2a6393072d7802e1",
+    "harness\\week2\\growth_loss_parity.py": "779dd26fa4ce587eca37f260d1e0e17b075c93e1721d45b08a0d2199b555585b",
+    "harness\\week2\\growth_native.py": "08305c1fdb3372ec7d1d7995e884470b24eb06f1e544bd27476a72183697b1fa",
+    "harness\\week2\\growth_experts.py": "795d1a6f208aa8f17510013c9589ca598c93748fa73bafe820b73907b1c82871",
+    "harness\\week2\\model.py": "fee489e48fb3dafe0d999fad26a31eaa66955785623580d657423e09299fa839"
+  },
+  "scope": "CPU/config-input proof, not production-shape acceptance or quality evidence",
+  "acceptance_tolerance": "unspecified by TSAI; confirmation required",
+  "torch": "2.14.1+cpu",
+  "device": "cpu",
+  "needs_gpu_run": true,
+  "records": [
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.374352773030599,
+      "grown_loss": 3.3743526458740236,
+      "absolute_difference": 1.2715657549122739e-07,
+      "relative_difference": 3.7683248920362456e-08,
+      "allowed_difference": 4.374352773030599e-06,
+      "within_tolerance": true,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.394565854753767,
+          "grown_loss": 3.3945655822753906,
+          "absolute_difference": 2.724783763063954e-07,
+          "relative_difference": 8.026899107725818e-08,
+          "allowed_difference": 4.394565854753766e-06,
+          "within_tolerance": true
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.356666326522827,
+          "grown_loss": 3.356666326522827,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.356666326522827e-06,
+          "within_tolerance": true
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "dense_all_expert_reference",
+      "function_preservation_expected": true,
+      "conversion_entrypoint": "growth_reference.build_copy_reference/load_copy_reference",
+      "source_parameters": 21600,
+      "grown_parameters": 21696,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 4,
+          "num_shared": 0,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "755ac04ed157d853f60cbb3e90a9f204c6c6dcdaddd5b007473b20ddc7c0f950",
+      "grown_state_sha256": "589a6d8d5ce09c8bedaf4b92c4363d79905b86cd04bb7833e2e22dd8eec3029d",
+      "seed": 1234,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.374352773030599,
+      "grown_loss": 3.386782709757487,
+      "absolute_difference": 0.01242993672688808,
+      "relative_difference": 0.0036836506325698755,
+      "allowed_difference": 4.374352773030599e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.394565854753767,
+          "grown_loss": 3.407573972429548,
+          "absolute_difference": 0.01300811767578125,
+          "relative_difference": 0.003832041631351655,
+          "allowed_difference": 4.394565854753766e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.356666326522827,
+          "grown_loss": 3.3685903549194336,
+          "absolute_difference": 0.011924028396606445,
+          "relative_difference": 0.003552342484085558,
+          "allowed_difference": 4.356666326522827e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "partitioned_sparse",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "week2.growth_sparse/load_sparse_upcycle",
+      "source_parameters": 21600,
+      "grown_parameters": 21696,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 2,
+          "num_shared": 0,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "755ac04ed157d853f60cbb3e90a9f204c6c6dcdaddd5b007473b20ddc7c0f950",
+      "grown_state_sha256": "cfdf1a2c1593ab759c1bfa5d5d08d6c7a213fdd7eb37462cba34095133d5f1ad",
+      "seed": 1234,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.374352773030599,
+      "grown_loss": 3.3867345174153645,
+      "absolute_difference": 0.012381744384765359,
+      "relative_difference": 0.0036693686812256363,
+      "allowed_difference": 4.374352773030599e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.394565854753767,
+          "grown_loss": 3.4018257686070035,
+          "absolute_difference": 0.007259913853236544,
+          "relative_difference": 0.0021386869967685925,
+          "allowed_difference": 4.394565854753766e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.356666326522827,
+          "grown_loss": 3.3735296726226807,
+          "absolute_difference": 0.016863346099853516,
+          "relative_difference": 0.005023837480242568,
+          "allowed_difference": 4.356666326522827e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "full_shared_additive",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "week2.growth_dense_shared/load_dense_shared_upcycle",
+      "source_parameters": 21600,
+      "grown_parameters": 24768,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 2,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001,
+          "shared_ffn_hidden": 32
+        }
+      },
+      "parent_state_sha256": "755ac04ed157d853f60cbb3e90a9f204c6c6dcdaddd5b007473b20ddc7c0f950",
+      "grown_state_sha256": "fca06be1d20d5bde29e87abe96eb5951a452336c208d63f8e747217e4b8e572b",
+      "seed": 1234,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.374352773030599,
+      "grown_loss": 3.3646119435628257,
+      "absolute_difference": 0.009740829467773438,
+      "relative_difference": 0.0028867252842164843,
+      "allowed_difference": 4.374352773030599e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.394565854753767,
+          "grown_loss": 3.376131330217634,
+          "absolute_difference": 0.018434524536132812,
+          "relative_difference": 0.005430598587538672,
+          "allowed_difference": 4.394565854753766e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.356666326522827,
+          "grown_loss": 3.354532480239868,
+          "absolute_difference": 0.0021338462829589844,
+          "relative_difference": 0.0006357040216056974,
+          "allowed_difference": 4.356666326522827e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "selected_shared_additive",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "week2.growth_dense_channels/load_dense_channel_upcycle",
+      "source_parameters": 21600,
+      "grown_parameters": 20928,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 2,
+          "num_shared": 1,
+          "ffn_hidden": 4,
+          "bias": false,
+          "bias_gamma": 0.001,
+          "shared_ffn_hidden": 8
+        }
+      },
+      "parent_state_sha256": "755ac04ed157d853f60cbb3e90a9f204c6c6dcdaddd5b007473b20ddc7c0f950",
+      "grown_state_sha256": "3ea181fde8c29dee6dfba7b961b9f4537262df28a9349bf051e1a12b3ee3eb39",
+      "seed": 1234,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5362740834554036,
+      "grown_loss": 3.5362740834554036,
+      "absolute_difference": 0.0,
+      "relative_difference": 0.0,
+      "allowed_difference": 4.536274083455403e-06,
+      "within_tolerance": true,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.609287806919643,
+          "grown_loss": 3.609287806919643,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.609287806919642e-06,
+          "within_tolerance": true
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.4723870754241943,
+          "grown_loss": 3.4723870754241943,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.4723870754241945e-06,
+          "within_tolerance": true
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "expert_clones_top1_noise0.0",
+      "function_preservation_expected": true,
+      "conversion_entrypoint": "growth_experts.build_expert_growth/load_expert_growth",
+      "source_parameters": 22464,
+      "grown_parameters": 25664,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 8,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "5c29316df6b3908d6fb99d2934c1c117aec013d47a6de68a8fc2ba39c09f3bd0",
+      "grown_state_sha256": "ea1316a63c66270fe02d750b5ad14637296406a51e534440a067c678a196d2b9",
+      "seed": 1234,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5362740834554036,
+      "grown_loss": 3.5362440745035806,
+      "absolute_difference": 3.000895182303509e-05,
+      "relative_difference": 8.486036747952639e-06,
+      "allowed_difference": 4.536274083455403e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.609287806919643,
+          "grown_loss": 3.6092237745012556,
+          "absolute_difference": 6.40324183871499e-05,
+          "relative_difference": 1.7741012025804216e-05,
+          "allowed_difference": 4.609287806919642e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.4723870754241943,
+          "grown_loss": 3.4723868370056152,
+          "absolute_difference": 2.384185791015625e-07,
+          "relative_difference": 6.866129089955697e-08,
+          "allowed_difference": 4.4723870754241945e-06,
+          "within_tolerance": true
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "expert_clones_top1_noise0.001",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_experts.build_expert_growth/load_expert_growth",
+      "source_parameters": 22464,
+      "grown_parameters": 25664,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 8,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "5c29316df6b3908d6fb99d2934c1c117aec013d47a6de68a8fc2ba39c09f3bd0",
+      "grown_state_sha256": "3274a466317afcad598b35ee50b3fd44aa10737548ff7d772891b2ffe2e8c819",
+      "seed": 1234,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5362740834554036,
+      "grown_loss": 3.532936859130859,
+      "absolute_difference": 0.003337224324544419,
+      "relative_difference": 0.0009437120103777456,
+      "allowed_difference": 4.536274083455403e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.609287806919643,
+          "grown_loss": 3.6022137233189175,
+          "absolute_difference": 0.007074083600725256,
+          "relative_difference": 0.0019599666136801246,
+          "allowed_difference": 4.609287806919642e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.4723870754241943,
+          "grown_loss": 3.4723196029663086,
+          "absolute_difference": 6.747245788574219e-05,
+          "relative_difference": 1.9431145324574624e-05,
+          "allowed_difference": 4.4723870754241945e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "expert_clones_top1_noise0.05",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_experts.build_expert_growth/load_expert_growth",
+      "source_parameters": 22464,
+      "grown_parameters": 25664,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 8,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "5c29316df6b3908d6fb99d2934c1c117aec013d47a6de68a8fc2ba39c09f3bd0",
+      "grown_state_sha256": "04e3dbc95e7ce71dca878be180e3b3782051470214d7cfa682e04cd6c2f4e9a3",
+      "seed": 1234,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5278848012288413,
+      "grown_loss": 3.5362740834554036,
+      "absolute_difference": 0.008389282226562322,
+      "relative_difference": 0.0023779921112050337,
+      "allowed_difference": 4.527884801228841e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.606997626168387,
+          "grown_loss": 3.609287806919643,
+          "absolute_difference": 0.002290180751255644,
+          "relative_difference": 0.0006349271578779604,
+          "allowed_difference": 4.606997626168387e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.4586610794067383,
+          "grown_loss": 3.4723870754241943,
+          "absolute_difference": 0.013725996017456055,
+          "relative_difference": 0.003968586601093179,
+          "allowed_difference": 4.458661079406738e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "expert_clones_top2_noise0.0",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_experts.build_expert_growth/load_expert_growth",
+      "source_parameters": 22464,
+      "grown_parameters": 25664,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 2,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 8,
+          "top_k": 2,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "5c29316df6b3908d6fb99d2934c1c117aec013d47a6de68a8fc2ba39c09f3bd0",
+      "grown_state_sha256": "ea1316a63c66270fe02d750b5ad14637296406a51e534440a067c678a196d2b9",
+      "seed": 1234,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5362740834554036,
+      "grown_loss": 3.5374221801757812,
+      "absolute_difference": 0.0011480967203776338,
+      "relative_difference": 0.0003246628211735762,
+      "allowed_difference": 4.536274083455403e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.609287806919643,
+          "grown_loss": 3.64824948992048,
+          "absolute_difference": 0.038961683000837244,
+          "relative_difference": 0.010794839615211846,
+          "allowed_difference": 4.609287806919642e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.4723870754241943,
+          "grown_loss": 3.44044828414917,
+          "absolute_difference": 0.031938791275024414,
+          "relative_difference": 0.009197935190195553,
+          "allowed_difference": 4.4723870754241945e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "depth_terminal",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_depth.build_depth_growth/load_depth_growth",
+      "source_parameters": 22464,
+      "grown_parameters": 25248,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 3,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "5c29316df6b3908d6fb99d2934c1c117aec013d47a6de68a8fc2ba39c09f3bd0",
+      "grown_state_sha256": "805ddd79945891f5350bf48b23872c27de0e5e409e8c9e6b4c96c35f3a901734",
+      "seed": 1234,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5362740834554036,
+      "grown_loss": 3.533645502726237,
+      "absolute_difference": 0.0026285807291666075,
+      "relative_difference": 0.0007433192866651725,
+      "allowed_difference": 4.536274083455403e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.609287806919643,
+          "grown_loss": 3.594827651977539,
+          "absolute_difference": 0.014460154942103731,
+          "relative_difference": 0.004006373477443682,
+          "allowed_difference": 4.609287806919642e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.4723870754241943,
+          "grown_loss": 3.4801111221313477,
+          "absolute_difference": 0.00772404670715332,
+          "relative_difference": 0.002224419841272947,
+          "allowed_difference": 4.4723870754241945e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "depth_interior",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_depth.build_depth_growth/load_depth_growth",
+      "source_parameters": 22464,
+      "grown_parameters": 25248,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 3,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "5c29316df6b3908d6fb99d2934c1c117aec013d47a6de68a8fc2ba39c09f3bd0",
+      "grown_state_sha256": "43da1b02dacf80ce4fcbf880c13227f42267bd6e19fd5d3b0d9bfc56ed14c93a",
+      "seed": 1234,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.374352773030599,
+      "grown_loss": 3.3905498504638674,
+      "absolute_difference": 0.01619707743326826,
+      "relative_difference": 0.004800054565344458,
+      "allowed_difference": 4.374352773030599e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.394565854753767,
+          "grown_loss": 3.415802546909877,
+          "absolute_difference": 0.021236692156110237,
+          "relative_difference": 0.006256084891200525,
+          "allowed_difference": 4.394565854753766e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.356666326522827,
+          "grown_loss": 3.3684537410736084,
+          "absolute_difference": 0.01178741455078125,
+          "relative_difference": 0.003511643221026333,
+          "allowed_difference": 4.356666326522827e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "native_upcycle",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_native.convert_native_stage",
+      "source_parameters": 21600,
+      "grown_parameters": 21632,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 2,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "755ac04ed157d853f60cbb3e90a9f204c6c6dcdaddd5b007473b20ddc7c0f950",
+      "grown_state_sha256": "252ab33f5127830e366187b323ac0e2003f05b3431695205ff43f1f5f8f1af71",
+      "parent_completed_updates": 2,
+      "grown_completed_updates": 0,
+      "seed": 1234,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.2560319264729816,
+      "grown_loss": 3.2560319264729816,
+      "absolute_difference": 0.0,
+      "relative_difference": 0.0,
+      "allowed_difference": 4.256031926472981e-06,
+      "within_tolerance": true,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.25878415788923,
+          "grown_loss": 3.25878415788923,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.25878415788923e-06,
+          "within_tolerance": true
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.2536237239837646,
+          "grown_loss": 3.2536237239837646,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.253623723983764e-06,
+          "within_tolerance": true
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "native_experts",
+      "function_preservation_expected": true,
+      "conversion_entrypoint": "growth_native.convert_native_stage",
+      "source_parameters": 21632,
+      "grown_parameters": 24768,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 2,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "96f230541635268f1ff9754f06e8d9211a1d7cd2fccf704cbc0046f7f8275076",
+      "grown_state_sha256": "81689a4f8c559e3e46abb5b185e4a2fa04cfb08d118783ee8bf09f756fd78128",
+      "parent_completed_updates": 2,
+      "grown_completed_updates": 0,
+      "seed": 1234,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5929556528727216,
+      "grown_loss": 3.5929556528727216,
+      "absolute_difference": 0.0,
+      "relative_difference": 0.0,
+      "allowed_difference": 4.592955652872721e-06,
+      "within_tolerance": true,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5727525438581194,
+          "grown_loss": 3.5727525438581194,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.572752543858119e-06,
+          "within_tolerance": true
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.610633373260498,
+          "grown_loss": 3.610633373260498,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.6106333732604976e-06,
+          "within_tolerance": true
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "dense_all_expert_reference",
+      "function_preservation_expected": true,
+      "conversion_entrypoint": "growth_reference.build_copy_reference/load_copy_reference",
+      "source_parameters": 21600,
+      "grown_parameters": 21696,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 4,
+          "num_shared": 0,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "112716f174f3feda85efbf62eb13fcbc111e896f2cee9495e2e1346f75a29a46",
+      "grown_state_sha256": "0489b056aa224f7b262886c6a35d9b2e315b716c11e78f0e152cdf89c97dff18",
+      "seed": 1235,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5929556528727216,
+      "grown_loss": 3.5899004618326824,
+      "absolute_difference": 0.0030551910400391513,
+      "relative_difference": 0.0008503280683680011,
+      "allowed_difference": 4.592955652872721e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5727525438581194,
+          "grown_loss": 3.587057658604213,
+          "absolute_difference": 0.01430511474609375,
+          "relative_difference": 0.0040039478162811806,
+          "allowed_difference": 4.572752543858119e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.610633373260498,
+          "grown_loss": 3.5923879146575928,
+          "absolute_difference": 0.018245458602905273,
+          "relative_difference": 0.005053257065097456,
+          "allowed_difference": 4.6106333732604976e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "partitioned_sparse",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "week2.growth_sparse/load_sparse_upcycle",
+      "source_parameters": 21600,
+      "grown_parameters": 21696,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 2,
+          "num_shared": 0,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "112716f174f3feda85efbf62eb13fcbc111e896f2cee9495e2e1346f75a29a46",
+      "grown_state_sha256": "efb6e1914a7b010985e8d6a809a24e7bef12d06e9af72c73cfea3ec5680164d2",
+      "seed": 1235,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5929556528727216,
+      "grown_loss": 3.6017330169677733,
+      "absolute_difference": 0.008777364095051698,
+      "relative_difference": 0.0024429369419112705,
+      "allowed_difference": 4.592955652872721e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5727525438581194,
+          "grown_loss": 3.5890396663120816,
+          "absolute_difference": 0.016287122453962244,
+          "relative_difference": 0.004558704319436078,
+          "allowed_difference": 4.572752543858119e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.610633373260498,
+          "grown_loss": 3.612839698791504,
+          "absolute_difference": 0.0022063255310058594,
+          "relative_difference": 0.0006110632963583031,
+          "allowed_difference": 4.6106333732604976e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "full_shared_additive",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "week2.growth_dense_shared/load_dense_shared_upcycle",
+      "source_parameters": 21600,
+      "grown_parameters": 24768,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 2,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001,
+          "shared_ffn_hidden": 32
+        }
+      },
+      "parent_state_sha256": "112716f174f3feda85efbf62eb13fcbc111e896f2cee9495e2e1346f75a29a46",
+      "grown_state_sha256": "32a0b449c18ae0a7324f7bffd009e1f7590462404e60bcd8b85371a402a524a2",
+      "seed": 1235,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5929556528727216,
+      "grown_loss": 3.588978322347005,
+      "absolute_difference": 0.0039773305257164715,
+      "relative_difference": 0.001106980132787452,
+      "allowed_difference": 4.592955652872721e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5727525438581194,
+          "grown_loss": 3.567019598824637,
+          "absolute_difference": 0.005732945033482206,
+          "relative_difference": 0.001604629753420133,
+          "allowed_difference": 4.572752543858119e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.610633373260498,
+          "grown_loss": 3.608192205429077,
+          "absolute_difference": 0.0024411678314208984,
+          "relative_difference": 0.0006761051535998125,
+          "allowed_difference": 4.6106333732604976e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "selected_shared_additive",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "week2.growth_dense_channels/load_dense_channel_upcycle",
+      "source_parameters": 21600,
+      "grown_parameters": 20928,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 2,
+          "num_shared": 1,
+          "ffn_hidden": 4,
+          "bias": false,
+          "bias_gamma": 0.001,
+          "shared_ffn_hidden": 8
+        }
+      },
+      "parent_state_sha256": "112716f174f3feda85efbf62eb13fcbc111e896f2cee9495e2e1346f75a29a46",
+      "grown_state_sha256": "01cea3d75cb3358a090e08e8bfabc46ecd0004e79f361cb4ba24068766e5383c",
+      "seed": 1235,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.552237065633138,
+      "grown_loss": 3.552237065633138,
+      "absolute_difference": 0.0,
+      "relative_difference": 0.0,
+      "allowed_difference": 4.552237065633138e-06,
+      "within_tolerance": true,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5772762298583984,
+          "grown_loss": 3.5772762298583984,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.577276229858398e-06,
+          "within_tolerance": true
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.530327796936035,
+          "grown_loss": 3.530327796936035,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.530327796936035e-06,
+          "within_tolerance": true
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "expert_clones_top1_noise0.0",
+      "function_preservation_expected": true,
+      "conversion_entrypoint": "growth_experts.build_expert_growth/load_expert_growth",
+      "source_parameters": 22464,
+      "grown_parameters": 25664,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 8,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "409c0e9d9acd86c0286cc8e4a37cffe98b0890a72dba60e460c6dda1b798dcb1",
+      "grown_state_sha256": "59bc87a59c3383550c3a70a35eacdc314cdbe75bf08ca089bd5708f8b9161232",
+      "seed": 1235,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.552237065633138,
+      "grown_loss": 3.5522333780924478,
+      "absolute_difference": 3.6875406901337726e-06,
+      "relative_difference": 1.038089694465963e-06,
+      "allowed_difference": 4.552237065633138e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5772762298583984,
+          "grown_loss": 3.5772492544991628,
+          "absolute_difference": 2.6975359235681395e-05,
+          "relative_difference": 7.540753775323964e-06,
+          "allowed_difference": 4.577276229858398e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.530327796936035,
+          "grown_loss": 3.5303444862365723,
+          "absolute_difference": 1.6689300537109375e-05,
+          "relative_difference": 4.727408189005561e-06,
+          "allowed_difference": 4.530327796936035e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "expert_clones_top1_noise0.001",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_experts.build_expert_growth/load_expert_growth",
+      "source_parameters": 22464,
+      "grown_parameters": 25664,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 8,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "409c0e9d9acd86c0286cc8e4a37cffe98b0890a72dba60e460c6dda1b798dcb1",
+      "grown_state_sha256": "f4e1bdb50b2cae2119c07c0cb6ab1b2dc7a5f84a5b062c90a35c04a9ee33a836",
+      "seed": 1235,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.552237065633138,
+      "grown_loss": 3.550848897298177,
+      "absolute_difference": 0.0013881683349610263,
+      "relative_difference": 0.0003907870756687812,
+      "allowed_difference": 4.552237065633138e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5772762298583984,
+          "grown_loss": 3.575867244175502,
+          "absolute_difference": 0.0014089856828962688,
+          "relative_difference": 0.0003938710886053218,
+          "allowed_difference": 4.577276229858398e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.530327796936035,
+          "grown_loss": 3.5289578437805176,
+          "absolute_difference": 0.0013699531555175781,
+          "relative_difference": 0.0003880526779146565,
+          "allowed_difference": 4.530327796936035e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "expert_clones_top1_noise0.05",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_experts.build_expert_growth/load_expert_growth",
+      "source_parameters": 22464,
+      "grown_parameters": 25664,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 8,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "409c0e9d9acd86c0286cc8e4a37cffe98b0890a72dba60e460c6dda1b798dcb1",
+      "grown_state_sha256": "ada5e9536099f441d9435841f8d39c0e511e61cff3ef53eea034fb230399725f",
+      "seed": 1235,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.558002471923828,
+      "grown_loss": 3.552237065633138,
+      "absolute_difference": 0.005765406290690223,
+      "relative_difference": 0.0016204053640167487,
+      "allowed_difference": 4.558002471923828e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5897887093680247,
+          "grown_loss": 3.5772762298583984,
+          "absolute_difference": 0.012512479509626306,
+          "relative_difference": 0.003485575481635827,
+          "allowed_difference": 4.589788709368025e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.5301895141601562,
+          "grown_loss": 3.530327796936035,
+          "absolute_difference": 0.00013828277587890625,
+          "relative_difference": 3.9171487911408685e-05,
+          "allowed_difference": 4.530189514160156e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "expert_clones_top2_noise0.0",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_experts.build_expert_growth/load_expert_growth",
+      "source_parameters": 22464,
+      "grown_parameters": 25664,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 2,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 8,
+          "top_k": 2,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "409c0e9d9acd86c0286cc8e4a37cffe98b0890a72dba60e460c6dda1b798dcb1",
+      "grown_state_sha256": "59bc87a59c3383550c3a70a35eacdc314cdbe75bf08ca089bd5708f8b9161232",
+      "seed": 1235,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.552237065633138,
+      "grown_loss": 3.539253997802734,
+      "absolute_difference": 0.012983067830403705,
+      "relative_difference": 0.0036548990370071626,
+      "allowed_difference": 4.552237065633138e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5772762298583984,
+          "grown_loss": 3.5157269069126675,
+          "absolute_difference": 0.0615493229457309,
+          "relative_difference": 0.01720563886903619,
+          "allowed_difference": 4.577276229858398e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.530327796936035,
+          "grown_loss": 3.559840202331543,
+          "absolute_difference": 0.029512405395507812,
+          "relative_difference": 0.008359678503826634,
+          "allowed_difference": 4.530327796936035e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "depth_terminal",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_depth.build_depth_growth/load_depth_growth",
+      "source_parameters": 22464,
+      "grown_parameters": 25248,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 3,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "409c0e9d9acd86c0286cc8e4a37cffe98b0890a72dba60e460c6dda1b798dcb1",
+      "grown_state_sha256": "4e10bb3404467b38afed06665f135e779cc5e8b77f01991545d11f91bf8bd510",
+      "seed": 1235,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.552237065633138,
+      "grown_loss": 3.5356704711914064,
+      "absolute_difference": 0.016566594441731475,
+      "relative_difference": 0.004663707442841714,
+      "allowed_difference": 4.552237065633138e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5772762298583984,
+          "grown_loss": 3.5533981323242188,
+          "absolute_difference": 0.023878097534179688,
+          "relative_difference": 0.006674938137255581,
+          "allowed_difference": 4.577276229858398e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.530327796936035,
+          "grown_loss": 3.5201587677001953,
+          "absolute_difference": 0.010169029235839844,
+          "relative_difference": 0.0028804773439637887,
+          "allowed_difference": 4.530327796936035e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "depth_interior",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_depth.build_depth_growth/load_depth_growth",
+      "source_parameters": 22464,
+      "grown_parameters": 25248,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 3,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "409c0e9d9acd86c0286cc8e4a37cffe98b0890a72dba60e460c6dda1b798dcb1",
+      "grown_state_sha256": "684249ba44400723d4d762a2e4da67c357bea3ac55e9d80237068855e5e279bf",
+      "seed": 1235,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5929556528727216,
+      "grown_loss": 3.583688481648763,
+      "absolute_difference": 0.009267171223958481,
+      "relative_difference": 0.002579261232058064,
+      "allowed_difference": 4.592955652872721e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5727525438581194,
+          "grown_loss": 3.5821309770856584,
+          "absolute_difference": 0.009378433227539062,
+          "relative_difference": 0.0026249881883539422,
+          "allowed_difference": 4.572752543858119e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.610633373260498,
+          "grown_loss": 3.5850512981414795,
+          "absolute_difference": 0.025582075119018555,
+          "relative_difference": 0.007085204304727638,
+          "allowed_difference": 4.6106333732604976e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "native_upcycle",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_native.convert_native_stage",
+      "source_parameters": 21600,
+      "grown_parameters": 21632,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 2,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "112716f174f3feda85efbf62eb13fcbc111e896f2cee9495e2e1346f75a29a46",
+      "grown_state_sha256": "edf54b5f61e8bacb5269326124228aea7455fa0f0f61a68c5ec9f040886fd129",
+      "parent_completed_updates": 2,
+      "grown_completed_updates": 0,
+      "seed": 1235,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.4238587697347005,
+      "grown_loss": 3.4238587697347005,
+      "absolute_difference": 0.0,
+      "relative_difference": 0.0,
+      "allowed_difference": 4.4238587697347e-06,
+      "within_tolerance": true,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.3983731951032365,
+          "grown_loss": 3.3983731951032365,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.398373195103237e-06,
+          "within_tolerance": true
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.4461586475372314,
+          "grown_loss": 3.4461586475372314,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.446158647537231e-06,
+          "within_tolerance": true
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "native_experts",
+      "function_preservation_expected": true,
+      "conversion_entrypoint": "growth_native.convert_native_stage",
+      "source_parameters": 21632,
+      "grown_parameters": 24768,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 2,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "dense",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "c99ba8e9e612ee66c244283ef282dff4dfee6f7f90005626647b46358136562a",
+      "grown_state_sha256": "c879f3a0336bf38de552c59d569cac0dba3aa2c3d0ade3393eff7fb1b62aca47",
+      "parent_completed_updates": 2,
+      "grown_completed_updates": 0,
+      "seed": 1235,
+      "head": "dense",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5988109588623045,
+      "grown_loss": 3.5988109588623045,
+      "absolute_difference": 0.0,
+      "relative_difference": 0.0,
+      "allowed_difference": 4.598810958862304e-06,
+      "within_tolerance": true,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5786925724574496,
+          "grown_loss": 3.5786925724574496,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.578692572457449e-06,
+          "within_tolerance": true
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6164145469665527,
+          "grown_loss": 3.6164145469665527,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.616414546966552e-06,
+          "within_tolerance": true
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "dense_all_expert_reference",
+      "function_preservation_expected": true,
+      "conversion_entrypoint": "growth_reference.build_copy_reference/load_copy_reference",
+      "source_parameters": 73328,
+      "grown_parameters": 73424,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 4,
+          "num_shared": 0,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "cef74c552554eeeaf576a757ddb42e610527cc0f7f5e73b84a10a7a846eafcf5",
+      "grown_state_sha256": "9e8bdf601da61a178eb6a14b8271ceac8c0536b056f39c66498e81c88e2b2204",
+      "seed": 1234,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5988109588623045,
+      "grown_loss": 3.606307601928711,
+      "absolute_difference": 0.0074966430664065165,
+      "relative_difference": 0.0020830888735474,
+      "allowed_difference": 4.598810958862304e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5786925724574496,
+          "grown_loss": 3.5916510990687778,
+          "absolute_difference": 0.012958526611328125,
+          "relative_difference": 0.0036210225798830337,
+          "allowed_difference": 4.578692572457449e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6164145469665527,
+          "grown_loss": 3.6191320419311523,
+          "absolute_difference": 0.0027174949645996094,
+          "relative_difference": 0.0007514334790183397,
+          "allowed_difference": 4.616414546966552e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "partitioned_sparse",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "week2.growth_sparse/load_sparse_upcycle",
+      "source_parameters": 73328,
+      "grown_parameters": 73424,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 2,
+          "num_shared": 0,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "cef74c552554eeeaf576a757ddb42e610527cc0f7f5e73b84a10a7a846eafcf5",
+      "grown_state_sha256": "c53cb7454fde5793a4dd6d91c7ae43425b114f810cfdc25d504fa184f443e3e4",
+      "seed": 1234,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5988109588623045,
+      "grown_loss": 3.5993897755940756,
+      "absolute_difference": 0.0005788167317710702,
+      "relative_difference": 0.0001608355477371482,
+      "allowed_difference": 4.598810958862304e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5786925724574496,
+          "grown_loss": 3.5782974788120816,
+          "absolute_difference": 0.0003950936453680498,
+          "relative_difference": 0.0001104016725015145,
+          "allowed_difference": 4.578692572457449e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6164145469665527,
+          "grown_loss": 3.6178455352783203,
+          "absolute_difference": 0.0014309883117675781,
+          "relative_difference": 0.00039569255492788864,
+          "allowed_difference": 4.616414546966552e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "full_shared_additive",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "week2.growth_dense_shared/load_dense_shared_upcycle",
+      "source_parameters": 73328,
+      "grown_parameters": 76496,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 2,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001,
+          "shared_ffn_hidden": 32
+        }
+      },
+      "parent_state_sha256": "cef74c552554eeeaf576a757ddb42e610527cc0f7f5e73b84a10a7a846eafcf5",
+      "grown_state_sha256": "2a9b51888d79f9c1c54bb183c3ca3c94cd02c6c607c96d43e9c7af7cc6104e7b",
+      "seed": 1234,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5988109588623045,
+      "grown_loss": 3.61309928894043,
+      "absolute_difference": 0.014288330078125355,
+      "relative_difference": 0.0039702919218191825,
+      "allowed_difference": 4.598810958862304e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5786925724574496,
+          "grown_loss": 3.591038567679269,
+          "absolute_difference": 0.01234599522181945,
+          "relative_difference": 0.003449861917963405,
+          "allowed_difference": 4.578692572457449e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6164145469665527,
+          "grown_loss": 3.6324024200439453,
+          "absolute_difference": 0.015987873077392578,
+          "relative_difference": 0.004420918251975068,
+          "allowed_difference": 4.616414546966552e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "selected_shared_additive",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "week2.growth_dense_channels/load_dense_channel_upcycle",
+      "source_parameters": 73328,
+      "grown_parameters": 72656,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 2,
+          "num_shared": 1,
+          "ffn_hidden": 4,
+          "bias": false,
+          "bias_gamma": 0.001,
+          "shared_ffn_hidden": 8
+        }
+      },
+      "parent_state_sha256": "cef74c552554eeeaf576a757ddb42e610527cc0f7f5e73b84a10a7a846eafcf5",
+      "grown_state_sha256": "f33173810509d0a45cda0b773ed0a1f660a8e1e4c61242b7f979f90efbf6359e",
+      "seed": 1234,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.6162298838297526,
+      "grown_loss": 3.6162298838297526,
+      "absolute_difference": 0.0,
+      "relative_difference": 0.0,
+      "allowed_difference": 4.616229883829753e-06,
+      "within_tolerance": true,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.574399675641741,
+          "grown_loss": 3.574399675641741,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.5743996756417405e-06,
+          "within_tolerance": true
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6528313159942627,
+          "grown_loss": 3.6528313159942627,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.6528313159942625e-06,
+          "within_tolerance": true
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "expert_clones_top1_noise0.0",
+      "function_preservation_expected": true,
+      "conversion_entrypoint": "growth_experts.build_expert_growth/load_expert_growth",
+      "source_parameters": 74192,
+      "grown_parameters": 77392,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 8,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "916fb5372f8ae6e4c92aa7861671c77b8c73694d015c28abd3fdccdeb79b9579",
+      "grown_state_sha256": "570d674d828ec3215a1ffe2cf3ea03516e253db51ecbdbf9e2773163ba6f438c",
+      "seed": 1234,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.6162298838297526,
+      "grown_loss": 3.6162345886230467,
+      "absolute_difference": 4.704793294063592e-06,
+      "relative_difference": 1.3010216289349948e-06,
+      "allowed_difference": 4.616229883829753e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.574399675641741,
+          "grown_loss": 3.5744285583496094,
+          "absolute_difference": 2.8882707868493895e-05,
+          "relative_difference": 8.080436014282132e-06,
+          "allowed_difference": 4.5743996756417405e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6528313159942627,
+          "grown_loss": 3.6528148651123047,
+          "absolute_difference": 1.6450881958007812e-05,
+          "relative_difference": 4.5035974932584735e-06,
+          "allowed_difference": 4.6528313159942625e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "expert_clones_top1_noise0.001",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_experts.build_expert_growth/load_expert_growth",
+      "source_parameters": 74192,
+      "grown_parameters": 77392,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 8,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "916fb5372f8ae6e4c92aa7861671c77b8c73694d015c28abd3fdccdeb79b9579",
+      "grown_state_sha256": "c92122ba1df32733738db89147e1f0ae079e415b7a95df85e93f286a78a6a6da",
+      "seed": 1234,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.6162298838297526,
+      "grown_loss": 3.6168595631917317,
+      "absolute_difference": 0.0006296793619791075,
+      "relative_difference": 0.00017412592180457518,
+      "allowed_difference": 4.616229883829753e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.574399675641741,
+          "grown_loss": 3.5760299137660434,
+          "absolute_difference": 0.0016302381243025188,
+          "relative_difference": 0.0004560872516333331,
+          "allowed_difference": 4.5743996756417405e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6528313159942627,
+          "grown_loss": 3.652585506439209,
+          "absolute_difference": 0.00024580955505371094,
+          "relative_difference": 6.729288428332589e-05,
+          "allowed_difference": 4.6528313159942625e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "expert_clones_top1_noise0.05",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_experts.build_expert_growth/load_expert_growth",
+      "source_parameters": 74192,
+      "grown_parameters": 77392,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 8,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "916fb5372f8ae6e4c92aa7861671c77b8c73694d015c28abd3fdccdeb79b9579",
+      "grown_state_sha256": "1317d26f46eabc5b5c86a45b7a6d431da44e0d41a95214c6301bcdc33566791b",
+      "seed": 1234,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.626266606648763,
+      "grown_loss": 3.6162298838297526,
+      "absolute_difference": 0.010036722819010357,
+      "relative_difference": 0.0027677840345792606,
+      "allowed_difference": 4.626266606648763e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.588454382760184,
+          "grown_loss": 3.574399675641741,
+          "absolute_difference": 0.014054707118443144,
+          "relative_difference": 0.0039166464497822255,
+          "allowed_difference": 4.588454382760184e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6593523025512695,
+          "grown_loss": 3.6528313159942627,
+          "absolute_difference": 0.006520986557006836,
+          "relative_difference": 0.0017820056714573393,
+          "allowed_difference": 4.659352302551269e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "expert_clones_top2_noise0.0",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_experts.build_expert_growth/load_expert_growth",
+      "source_parameters": 74192,
+      "grown_parameters": 77392,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 2,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 8,
+          "top_k": 2,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "916fb5372f8ae6e4c92aa7861671c77b8c73694d015c28abd3fdccdeb79b9579",
+      "grown_state_sha256": "570d674d828ec3215a1ffe2cf3ea03516e253db51ecbdbf9e2773163ba6f438c",
+      "seed": 1234,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.6162298838297526,
+      "grown_loss": 3.6315127054850262,
+      "absolute_difference": 0.015282821655273615,
+      "relative_difference": 0.004226175366674535,
+      "allowed_difference": 4.616229883829753e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.574399675641741,
+          "grown_loss": 3.586765834263393,
+          "absolute_difference": 0.012366158621651913,
+          "relative_difference": 0.0034596463025449767,
+          "allowed_difference": 4.5743996756417405e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6528313159942627,
+          "grown_loss": 3.670666217803955,
+          "absolute_difference": 0.017834901809692383,
+          "relative_difference": 0.004882487108452176,
+          "allowed_difference": 4.6528313159942625e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "depth_terminal",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_depth.build_depth_growth/load_depth_growth",
+      "source_parameters": 74192,
+      "grown_parameters": 76976,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 3,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "916fb5372f8ae6e4c92aa7861671c77b8c73694d015c28abd3fdccdeb79b9579",
+      "grown_state_sha256": "d185b0b2cacf8853749029b9a04f92ba523bbf99624e247f0bfa01b8df59773f",
+      "seed": 1234,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.6162298838297526,
+      "grown_loss": 3.6701670328776044,
+      "absolute_difference": 0.05393714904785174,
+      "relative_difference": 0.014915298744981842,
+      "allowed_difference": 4.616229883829753e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.574399675641741,
+          "grown_loss": 3.6540745326450894,
+          "absolute_difference": 0.07967485700334853,
+          "relative_difference": 0.022290416358949523,
+          "allowed_difference": 4.5743996756417405e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6528313159942627,
+          "grown_loss": 3.6842479705810547,
+          "absolute_difference": 0.03141665458679199,
+          "relative_difference": 0.008600631091074817,
+          "allowed_difference": 4.6528313159942625e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "depth_interior",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_depth.build_depth_growth/load_depth_growth",
+      "source_parameters": 74192,
+      "grown_parameters": 76976,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 3,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "916fb5372f8ae6e4c92aa7861671c77b8c73694d015c28abd3fdccdeb79b9579",
+      "grown_state_sha256": "c6bae7cca104dfd9456153f093ce5f44812e5a04de5a09e9cc5a497d994acfda",
+      "seed": 1234,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5988109588623045,
+      "grown_loss": 3.599660364786784,
+      "absolute_difference": 0.0008494059244794627,
+      "relative_difference": 0.00023602404632778662,
+      "allowed_difference": 4.598810958862304e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5786925724574496,
+          "grown_loss": 3.5727552686418806,
+          "absolute_difference": 0.005937303815569006,
+          "relative_difference": 0.001659070650903082,
+          "allowed_difference": 4.578692572457449e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6164145469665527,
+          "grown_loss": 3.623202323913574,
+          "absolute_difference": 0.006787776947021484,
+          "relative_difference": 0.001876935527956846,
+          "allowed_difference": 4.616414546966552e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "native_upcycle",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_native.convert_native_stage",
+      "source_parameters": 73328,
+      "grown_parameters": 73360,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 2,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "cef74c552554eeeaf576a757ddb42e610527cc0f7f5e73b84a10a7a846eafcf5",
+      "grown_state_sha256": "fa2e6b1a6a72ae40f4963d710b2c97a4d6d8f710bf759ce0ed422080f49b1e2d",
+      "parent_completed_updates": 2,
+      "grown_completed_updates": 0,
+      "seed": 1234,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5371180216471356,
+      "grown_loss": 3.5371180216471356,
+      "absolute_difference": 0.0,
+      "relative_difference": 0.0,
+      "allowed_difference": 4.537118021647135e-06,
+      "within_tolerance": true,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.511155809674944,
+          "grown_loss": 3.511155809674944,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.511155809674944e-06,
+          "within_tolerance": true
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.5598349571228027,
+          "grown_loss": 3.5598349571228027,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.5598349571228024e-06,
+          "within_tolerance": true
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "native_experts",
+      "function_preservation_expected": true,
+      "conversion_entrypoint": "growth_native.convert_native_stage",
+      "source_parameters": 73360,
+      "grown_parameters": 76496,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 2,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "e70b4bd9a407e38b9440de5e09ddc979e759198132c5ab8d188c71b44c6e8059",
+      "grown_state_sha256": "7f35464226c3964d28fb108db79d7da3f9f962303cd0731dc8888f0454c28717",
+      "parent_completed_updates": 2,
+      "grown_completed_updates": 0,
+      "seed": 1234,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.6224175771077474,
+      "grown_loss": 3.6224178314208983,
+      "absolute_difference": 2.5431315098245477e-07,
+      "relative_difference": 7.020536577274076e-08,
+      "allowed_difference": 4.622417577107747e-06,
+      "within_tolerance": true,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.625530515398298,
+          "grown_loss": 3.625530515398298,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.625530515398298e-06,
+          "within_tolerance": true
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6196937561035156,
+          "grown_loss": 3.619694232940674,
+          "absolute_difference": 4.76837158203125e-07,
+          "relative_difference": 1.3173411629066238e-07,
+          "allowed_difference": 4.619693756103516e-06,
+          "within_tolerance": true
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "dense_all_expert_reference",
+      "function_preservation_expected": true,
+      "conversion_entrypoint": "growth_reference.build_copy_reference/load_copy_reference",
+      "source_parameters": 73328,
+      "grown_parameters": 73424,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 4,
+          "num_shared": 0,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "ffbba5cbc2bc6a2810f00463d2e1feb18d1aace9af809a9d5ea0537bd813151e",
+      "grown_state_sha256": "aa244a4e6f8fbe127a9617fdf476bfe38d5c0edc8b0cc886c752eec805e246b1",
+      "seed": 1235,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.6224175771077474,
+      "grown_loss": 3.6332314809163413,
+      "absolute_difference": 0.010813903808593928,
+      "relative_difference": 0.0029852725640835947,
+      "allowed_difference": 4.622417577107747e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.625530515398298,
+          "grown_loss": 3.6285716465541293,
+          "absolute_difference": 0.003041131155831156,
+          "relative_difference": 0.0008388099735790141,
+          "allowed_difference": 4.625530515398298e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6196937561035156,
+          "grown_loss": 3.6373088359832764,
+          "absolute_difference": 0.017615079879760742,
+          "relative_difference": 0.004866455856951504,
+          "allowed_difference": 4.619693756103516e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "partitioned_sparse",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "week2.growth_sparse/load_sparse_upcycle",
+      "source_parameters": 73328,
+      "grown_parameters": 73424,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 2,
+          "num_shared": 0,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "ffbba5cbc2bc6a2810f00463d2e1feb18d1aace9af809a9d5ea0537bd813151e",
+      "grown_state_sha256": "5752e517e445a34ad247ed20c1f1c2b7d5ec14d3c5d5a786d4e5a3cdf16e7228",
+      "seed": 1235,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.6224175771077474,
+      "grown_loss": 3.6261295318603515,
+      "absolute_difference": 0.0037119547526041075,
+      "relative_difference": 0.0010247175190574935,
+      "allowed_difference": 4.622417577107747e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.625530515398298,
+          "grown_loss": 3.6234779357910156,
+          "absolute_difference": 0.0020525796072825564,
+          "relative_difference": 0.0005661460022374302,
+          "allowed_difference": 4.625530515398298e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6196937561035156,
+          "grown_loss": 3.6284496784210205,
+          "absolute_difference": 0.008755922317504883,
+          "relative_difference": 0.002418967710387288,
+          "allowed_difference": 4.619693756103516e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "full_shared_additive",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "week2.growth_dense_shared/load_dense_shared_upcycle",
+      "source_parameters": 73328,
+      "grown_parameters": 76496,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 2,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001,
+          "shared_ffn_hidden": 32
+        }
+      },
+      "parent_state_sha256": "ffbba5cbc2bc6a2810f00463d2e1feb18d1aace9af809a9d5ea0537bd813151e",
+      "grown_state_sha256": "a8006b6053324d6b4dcc8dad6b634cbdcfe12b00776b42895c74d6cfb14d2d6d",
+      "seed": 1235,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.6224175771077474,
+      "grown_loss": 3.6510467529296875,
+      "absolute_difference": 0.028629175821940134,
+      "relative_difference": 0.007903333951023552,
+      "allowed_difference": 4.622417577107747e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.625530515398298,
+          "grown_loss": 3.644592830113002,
+          "absolute_difference": 0.019062314714703987,
+          "relative_difference": 0.005257800102286497,
+          "allowed_difference": 4.625530515398298e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6196937561035156,
+          "grown_loss": 3.656693935394287,
+          "absolute_difference": 0.037000179290771484,
+          "relative_difference": 0.010221908753573946,
+          "allowed_difference": 4.619693756103516e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "selected_shared_additive",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "week2.growth_dense_channels/load_dense_channel_upcycle",
+      "source_parameters": 73328,
+      "grown_parameters": 72656,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 2,
+          "num_shared": 1,
+          "ffn_hidden": 4,
+          "bias": false,
+          "bias_gamma": 0.001,
+          "shared_ffn_hidden": 8
+        }
+      },
+      "parent_state_sha256": "ffbba5cbc2bc6a2810f00463d2e1feb18d1aace9af809a9d5ea0537bd813151e",
+      "grown_state_sha256": "78f4a65e227f4dc62f00e0460939ec73c3272434e1c0c1684bd7ee571e80be34",
+      "seed": 1235,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.6058054606119794,
+      "grown_loss": 3.6058054606119794,
+      "absolute_difference": 0.0,
+      "relative_difference": 0.0,
+      "allowed_difference": 4.6058054606119795e-06,
+      "within_tolerance": true,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.576000758579799,
+          "grown_loss": 3.576000758579799,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.576000758579799e-06,
+          "within_tolerance": true
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6318845748901367,
+          "grown_loss": 3.6318845748901367,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.6318845748901366e-06,
+          "within_tolerance": true
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "expert_clones_top1_noise0.0",
+      "function_preservation_expected": true,
+      "conversion_entrypoint": "growth_experts.build_expert_growth/load_expert_growth",
+      "source_parameters": 74192,
+      "grown_parameters": 77392,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 8,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "093214c3dae882291c265a00231dd06f0db61948f36b2f3bdfa2ae015b78db26",
+      "grown_state_sha256": "2e2ef068d097ff2043ef5588a7512a3f3daed8567ef7a5a486bde332ff5f9b42",
+      "seed": 1235,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.6058054606119794,
+      "grown_loss": 3.6057998657226564,
+      "absolute_difference": 5.594889322946273e-06,
+      "relative_difference": 1.55163371514688e-06,
+      "allowed_difference": 4.6058054606119795e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.576000758579799,
+          "grown_loss": 3.5760021209716797,
+          "absolute_difference": 1.3623918806437985e-06,
+          "relative_difference": 3.8098198871324327e-07,
+          "allowed_difference": 4.576000758579799e-06,
+          "within_tolerance": true
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6318845748901367,
+          "grown_loss": 3.6318728923797607,
+          "absolute_difference": 1.1682510375976562e-05,
+          "relative_difference": 3.2166524389971713e-06,
+          "allowed_difference": 4.6318845748901366e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "expert_clones_top1_noise0.001",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_experts.build_expert_growth/load_expert_growth",
+      "source_parameters": 74192,
+      "grown_parameters": 77392,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 8,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "093214c3dae882291c265a00231dd06f0db61948f36b2f3bdfa2ae015b78db26",
+      "grown_state_sha256": "c5d8caa7c0d94c135afd7ff1cfc981c855492eaebbe651e0dd101788330d6a5f",
+      "seed": 1235,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.6058054606119794,
+      "grown_loss": 3.601729329427083,
+      "absolute_difference": 0.004076131184896248,
+      "relative_difference": 0.0011304356902838693,
+      "allowed_difference": 4.6058054606119795e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.576000758579799,
+          "grown_loss": 3.569402422223772,
+          "absolute_difference": 0.006598336356026913,
+          "relative_difference": 0.001845171967650093,
+          "allowed_difference": 4.576000758579799e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6318845748901367,
+          "grown_loss": 3.6300153732299805,
+          "absolute_difference": 0.00186920166015625,
+          "relative_difference": 0.0005146643902395473,
+          "allowed_difference": 4.6318845748901366e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "expert_clones_top1_noise0.05",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_experts.build_expert_growth/load_expert_growth",
+      "source_parameters": 74192,
+      "grown_parameters": 77392,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 8,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "093214c3dae882291c265a00231dd06f0db61948f36b2f3bdfa2ae015b78db26",
+      "grown_state_sha256": "f02be22bd0ddcb20a6e530c4d8159e37ee6609be31bbff8065dcb0664518edf1",
+      "seed": 1235,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.6106229146321613,
+      "grown_loss": 3.6058054606119794,
+      "absolute_difference": 0.004817454020181966,
+      "relative_difference": 0.0013342445705584718,
+      "allowed_difference": 4.610622914632161e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5831386021205356,
+          "grown_loss": 3.576000758579799,
+          "absolute_difference": 0.007137843540736544,
+          "relative_difference": 0.0019920645928997276,
+          "allowed_difference": 4.583138602120536e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.634671688079834,
+          "grown_loss": 3.6318845748901367,
+          "absolute_difference": 0.0027871131896972656,
+          "relative_difference": 0.0007668129143101984,
+          "allowed_difference": 4.634671688079834e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "expert_clones_top2_noise0.0",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_experts.build_expert_growth/load_expert_growth",
+      "source_parameters": 74192,
+      "grown_parameters": 77392,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 2,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 8,
+          "top_k": 2,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "093214c3dae882291c265a00231dd06f0db61948f36b2f3bdfa2ae015b78db26",
+      "grown_state_sha256": "2e2ef068d097ff2043ef5588a7512a3f3daed8567ef7a5a486bde332ff5f9b42",
+      "seed": 1235,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.6058054606119794,
+      "grown_loss": 3.613605244954427,
+      "absolute_difference": 0.007799784342447769,
+      "relative_difference": 0.0021631184565137312,
+      "allowed_difference": 4.6058054606119795e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.576000758579799,
+          "grown_loss": 3.583951677594866,
+          "absolute_difference": 0.007950919015066837,
+          "relative_difference": 0.0022234108860269166,
+          "allowed_difference": 4.576000758579799e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6318845748901367,
+          "grown_loss": 3.639552116394043,
+          "absolute_difference": 0.00766754150390625,
+          "relative_difference": 0.0021111743354724293,
+          "allowed_difference": 4.6318845748901366e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "depth_terminal",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_depth.build_depth_growth/load_depth_growth",
+      "source_parameters": 74192,
+      "grown_parameters": 76976,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 3,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "093214c3dae882291c265a00231dd06f0db61948f36b2f3bdfa2ae015b78db26",
+      "grown_state_sha256": "7e5501f739519d565b793af0864c2fb25c19a39dc8a5cb9811b8a58f65ff0e3f",
+      "seed": 1235,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.6058054606119794,
+      "grown_loss": 3.6201958974202473,
+      "absolute_difference": 0.014390436808267904,
+      "relative_difference": 0.003990907708544418,
+      "allowed_difference": 4.6058054606119795e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.576000758579799,
+          "grown_loss": 3.586155482700893,
+          "absolute_difference": 0.01015472412109375,
+          "relative_difference": 0.002839687350940797,
+          "allowed_difference": 4.576000758579799e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6318845748901367,
+          "grown_loss": 3.6499812602996826,
+          "absolute_difference": 0.0180966854095459,
+          "relative_difference": 0.0049827259199429035,
+          "allowed_difference": 4.6318845748901366e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "depth_interior",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_depth.build_depth_growth/load_depth_growth",
+      "source_parameters": 74192,
+      "grown_parameters": 76976,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 3,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 1,
+          "ffn_hidden": 8,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "093214c3dae882291c265a00231dd06f0db61948f36b2f3bdfa2ae015b78db26",
+      "grown_state_sha256": "f54d52d137d834b61ed9d872196bda686fda2ee3dc71e5da140088580e5dae93",
+      "seed": 1235,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.6224175771077474,
+      "grown_loss": 3.654128646850586,
+      "absolute_difference": 0.03171106974283866,
+      "relative_difference": 0.008754117676338623,
+      "allowed_difference": 4.622417577107747e-06,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.625530515398298,
+          "grown_loss": 3.661077226911272,
+          "absolute_difference": 0.03554671151297395,
+          "relative_difference": 0.009804554495404327,
+          "allowed_difference": 4.625530515398298e-06,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.6196937561035156,
+          "grown_loss": 3.6480486392974854,
+          "absolute_difference": 0.028354883193969727,
+          "relative_difference": 0.007833503358166093,
+          "allowed_difference": 4.619693756103516e-06,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "native_upcycle",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_native.convert_native_stage",
+      "source_parameters": 73328,
+      "grown_parameters": 73360,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 2,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "ffbba5cbc2bc6a2810f00463d2e1feb18d1aace9af809a9d5ea0537bd813151e",
+      "grown_state_sha256": "c6ec29200b5a28741bfd053c21010ab275d72393901fee98f92671da3e29d702",
+      "parent_completed_updates": 2,
+      "grown_completed_updates": 0,
+      "seed": 1235,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 3.5769261678059894,
+      "grown_loss": 3.5769261678059894,
+      "absolute_difference": 0.0,
+      "relative_difference": 0.0,
+      "allowed_difference": 4.576926167805989e-06,
+      "within_tolerance": true,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 14,
+          "parent_loss": 3.5657190595354353,
+          "grown_loss": 3.5657190595354353,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.565719059535435e-06,
+          "within_tolerance": true
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 16,
+          "parent_loss": 3.5867323875427246,
+          "grown_loss": 3.5867323875427246,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 4.586732387542724e-06,
+          "within_tolerance": true
+        }
+      ],
+      "scored_tokens": 30,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "native_experts",
+      "function_preservation_expected": true,
+      "conversion_entrypoint": "growth_native.convert_native_stage",
+      "source_parameters": 73360,
+      "grown_parameters": 76496,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 2,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 31,
+        "kas_tok_dropout": 0.05,
+        "kas_prior": {
+          "path": "<counts-input>",
+          "sha256": "8a7ddbd65f763501c4bc9746fce19c7759ceaf5a7b1570e20118c2e387213c50",
+          "tokenizer_sha256": "0cf271911f9402e0678f2a62ef4be74252f16f6f53e6ce667a3c5c3a69094df4"
+        },
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        }
+      },
+      "parent_state_sha256": "12a1adf752d6ce8a3aac7cce9506d03a1816cc527d09e2f1b19965de440f9f7d",
+      "grown_state_sha256": "09329725707f77c77f5305a889ec6f35d7ef3369f88af77dbabb16a6908ffbf2",
+      "parent_completed_updates": 2,
+      "grown_completed_updates": 0,
+      "seed": 1235,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none"
+    }
+  ],
+  "sample_provenance": {
+    "zip_sha256": "59fa869f4faade1ada4f6e119d62fb08cf53bc6a871e8f6127ec69385666b928",
+    "verified_shard_files": 240,
+    "artifacts": {
+      "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+      "table_file_sha256": "8b5b0e7ca3d13732f714217703057d249e8595feda52d9db8383175a807f6c43",
+      "table_content_sha256": "21072027b19ef6f05d57ead7a2fc9fb4c52129e491186bf38d0ba079e8d5168a",
+      "vocab_size": 131072,
+      "pos_dim": 32,
+      "bos_id": 130725,
+      "pad_id": 130726
+    },
+    "manifest_sha256": "4bd180adbc9fc646d31527f578402dadbd4da8d463c2d128c8f1e2e21da62fb6",
+    "attribution_sha256": "e3b323d67971891246266929a6106262eb076d7727e38c23d89d6328c4d05767",
+    "train": {
+      "loader_manifest": "26519032e5c29d4e5b07ac10dd388e028473386a59ea3a84b4b529d70e46aa96",
+      "loader_config_sha256": "b7fb96c52b2314ed9450089506ef4d061ce3793534c92dfbe5fe1dda9c8beef0",
+      "batch_sha256": [
+        "465be2f10f4ca69534ecc8b75894681a353722ec30cd2c252a412b8172e7d989",
+        "f8c8c36aa920ab7f5901f52b9d777e0261cc0c553d8dcd8b6d505954c855c695"
+      ],
+      "scored_tokens": 16
+    },
+    "validation": {
+      "loader_manifest": "4b7f54e4bca8e92756fe6194abd9055fb3aeb3b1525ff572ac94281cbeec4a83",
+      "loader_config_sha256": "ecced66700b80de8833b9ae5bdfed0fe5069b49eeab03bef60339642553684d6",
+      "batch_sha256": [
+        "18ae662ee167a9dd9c0184ada806ba4a126af2a16a61518f7339a2c49daba848",
+        "dea152f9f302139b22b09a1dbac060da8c2f6c9dcd91b3831383a596ced2bf11"
+      ],
+      "scored_tokens": 16
+    },
+    "scope": "Two English-only batches per split; parity mechanics, not a production mixture or quality evaluation"
+  },
+  "sample_records": [
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 11.023061752319336,
+      "grown_loss": 11.037011623382568,
+      "absolute_difference": 0.013949871063232422,
+      "relative_difference": 0.0012655169114241117,
+      "allowed_difference": 1.2023061752319336e-05,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 8,
+          "parent_loss": 11.479044914245605,
+          "grown_loss": 11.494013786315918,
+          "absolute_difference": 0.0149688720703125,
+          "relative_difference": 0.0013040172054502536,
+          "allowed_difference": 1.2479044914245605e-05,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 8,
+          "parent_loss": 10.567078590393066,
+          "grown_loss": 10.580009460449219,
+          "absolute_difference": 0.012930870056152344,
+          "relative_difference": 0.0012236939420426276,
+          "allowed_difference": 1.1567078590393067e-05,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 16,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "native_upcycle",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_native.convert_native_stage",
+      "source_parameters": 8590993,
+      "grown_parameters": 8591025,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 131072,
+        "kas_tok_dropout": 0.05,
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        },
+        "ke_max_pos": 32
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 131072,
+        "kas_tok_dropout": 0.05,
+        "moe": {
+          "num_experts": 2,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        },
+        "ke_max_pos": 32
+      },
+      "parent_state_sha256": "3b06d8f8557e38b9e5a4e29dd0c890239b93af5c17607c1b991954b8c778d9ab",
+      "grown_state_sha256": "bb362d6a0a24afc35d4a0e210b3c818d9dbbdade97eb6173dec9aadb0a93058c",
+      "parent_completed_updates": 2,
+      "grown_completed_updates": 0,
+      "seed": 1234,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none",
+      "data": "published sample-1pct; train and validation separate"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 11.111478328704834,
+      "grown_loss": 11.111478328704834,
+      "absolute_difference": 0.0,
+      "relative_difference": 0.0,
+      "allowed_difference": 1.2111478328704834e-05,
+      "within_tolerance": true,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 8,
+          "parent_loss": 11.598761558532715,
+          "grown_loss": 11.598761558532715,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 1.2598761558532714e-05,
+          "within_tolerance": true
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 8,
+          "parent_loss": 10.624195098876953,
+          "grown_loss": 10.624195098876953,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 1.1624195098876954e-05,
+          "within_tolerance": true
+        }
+      ],
+      "scored_tokens": 16,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "native_experts",
+      "function_preservation_expected": true,
+      "conversion_entrypoint": "growth_native.convert_native_stage",
+      "source_parameters": 8591025,
+      "grown_parameters": 8594161,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 131072,
+        "kas_tok_dropout": 0.05,
+        "moe": {
+          "num_experts": 2,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        },
+        "ke_max_pos": 32
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 131072,
+        "kas_tok_dropout": 0.05,
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        },
+        "ke_max_pos": 32
+      },
+      "parent_state_sha256": "a5f96d5a98b5cc532df36fd3146ca00070ff7cdd6e855f9f64aa456c6ad97775",
+      "grown_state_sha256": "13e33ba89efd092ac7defaeab74234f99478af765770ad49b71cbdb0e3af98ec",
+      "parent_completed_updates": 2,
+      "grown_completed_updates": 0,
+      "seed": 1234,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none",
+      "data": "published sample-1pct; train and validation separate"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 10.998035430908203,
+      "grown_loss": 10.989581108093262,
+      "absolute_difference": 0.008454322814941406,
+      "relative_difference": 0.0007687120911778386,
+      "allowed_difference": 1.1998035430908203e-05,
+      "within_tolerance": false,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 8,
+          "parent_loss": 11.480100631713867,
+          "grown_loss": 11.453240394592285,
+          "absolute_difference": 0.02686023712158203,
+          "relative_difference": 0.002339721399948396,
+          "allowed_difference": 1.2480100631713868e-05,
+          "within_tolerance": false
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 8,
+          "parent_loss": 10.515970230102539,
+          "grown_loss": 10.525921821594238,
+          "absolute_difference": 0.009951591491699219,
+          "relative_difference": 0.0009463312727162582,
+          "allowed_difference": 1.1515970230102539e-05,
+          "within_tolerance": false
+        }
+      ],
+      "scored_tokens": 16,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "native_upcycle",
+      "function_preservation_expected": false,
+      "conversion_entrypoint": "growth_native.convert_native_stage",
+      "source_parameters": 8590993,
+      "grown_parameters": 8591025,
+      "preservation_scope": "Measured batches; see conversion classification in README.md",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 131072,
+        "kas_tok_dropout": 0.05,
+        "moe": {
+          "num_experts": 1,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 32,
+          "bias": false,
+          "bias_gamma": 0.001
+        },
+        "ke_max_pos": 32
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 131072,
+        "kas_tok_dropout": 0.05,
+        "moe": {
+          "num_experts": 2,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        },
+        "ke_max_pos": 32
+      },
+      "parent_state_sha256": "10e98782d95369a899526e5fa9afd626fd7362b6cdc3328892b7d00b63cbbc5a",
+      "grown_state_sha256": "0d5e263cec9c243abb4aed594b75b5503902ccacce5c192658d182e2dea58495",
+      "parent_completed_updates": 2,
+      "grown_completed_updates": 0,
+      "seed": 1235,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none",
+      "data": "published sample-1pct; train and validation separate"
+    },
+    {
+      "schema": "t05-r2-step0-loss-parity/1",
+      "parent_loss": 11.037686824798584,
+      "grown_loss": 11.037686824798584,
+      "absolute_difference": 0.0,
+      "relative_difference": 0.0,
+      "allowed_difference": 1.2037686824798585e-05,
+      "within_tolerance": true,
+      "batches": [
+        {
+          "batch": 0,
+          "scored_tokens": 8,
+          "parent_loss": 11.502144813537598,
+          "grown_loss": 11.502144813537598,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 1.2502144813537597e-05,
+          "within_tolerance": true
+        },
+        {
+          "batch": 1,
+          "scored_tokens": 8,
+          "parent_loss": 10.57322883605957,
+          "grown_loss": 10.57322883605957,
+          "absolute_difference": 0.0,
+          "relative_difference": 0.0,
+          "allowed_difference": 1.157322883605957e-05,
+          "within_tolerance": true
+        }
+      ],
+      "scored_tokens": 16,
+      "tolerance": {
+        "atol": 1e-06,
+        "rtol": 1e-06,
+        "acceptance": "not specified by TSAI; confirmation required"
+      },
+      "mode": "eval; ordinary next-token loss; zero post-conversion updates",
+      "case": "native_experts",
+      "function_preservation_expected": true,
+      "conversion_entrypoint": "growth_native.convert_native_stage",
+      "source_parameters": 8591025,
+      "grown_parameters": 8594161,
+      "preservation_scope": "Measured batches only. Exact top-1 clones require the same winning parent; cross-parent ties or numerical ranking changes invalidate a general guarantee.",
+      "source_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 131072,
+        "kas_tok_dropout": 0.05,
+        "moe": {
+          "num_experts": 2,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        },
+        "ke_max_pos": 32
+      },
+      "grown_spec": {
+        "n_embd": 16,
+        "n_layer": 2,
+        "n_head": 4,
+        "n_kv_head": 2,
+        "norm_eps": 1e-05,
+        "rope_theta": 10000.0,
+        "block_size": 8,
+        "attn_pattern": [
+          "G",
+          "G"
+        ],
+        "attn_impl": "eager",
+        "mtp": false,
+        "head_mode": "kas_v2",
+        "vocab_size": 131072,
+        "kas_tok_dropout": 0.05,
+        "moe": {
+          "num_experts": 4,
+          "top_k": 1,
+          "num_shared": 0,
+          "ffn_hidden": 16,
+          "bias": false,
+          "bias_gamma": 0.001
+        },
+        "ke_max_pos": 32
+      },
+      "parent_state_sha256": "1c0f0e0ee07d53dc180055b8afd75f1c43c21736f909d329879523c07b8ca059",
+      "grown_state_sha256": "1621209ae8ac88aa3b444e870d0888531742cf12fd6f60010b6f7318992b4964",
+      "parent_completed_updates": 2,
+      "grown_completed_updates": 0,
+      "seed": 1235,
+      "head": "kas_v2",
+      "parameter_dtype": "float32",
+      "autocast": "none",
+      "data": "published sample-1pct; train and validation separate"
+    }
+  ]
+}

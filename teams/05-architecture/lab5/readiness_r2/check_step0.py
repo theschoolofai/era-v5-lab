@@ -1,0 +1,387 @@
+"""CPU-first R2 proof using the merged G5 conversion and loss implementations.
+
+No data is downloaded, no model scale is selected, and no production acceptance
+is inferred. Use --sample-zip for the separately supplied public sample.
+"""
+import argparse
+import copy
+import hashlib
+import json
+import random
+import sys
+import tempfile
+import zipfile
+from pathlib import Path, PurePosixPath
+from types import SimpleNamespace
+
+import numpy as np
+import torch
+
+TEAM = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(TEAM / "harness"))
+from train_week2 import scored_ntp_loss
+from week2.growth_loss_parity import measure_step0_parity
+from week2.growth_reference import build_copy_reference, load_copy_reference, state_sha256
+from week2.growth_sparse import build_sparse_upcycle, load_sparse_upcycle
+from week2.growth_depth import build_depth_growth, load_depth_growth
+from week2.growth_experts import build_expert_growth, load_expert_growth
+from week2.growth_dense_shared import build_dense_shared_upcycle, load_dense_shared_upcycle
+from week2.growth_dense_channels import build_dense_channel_upcycle, load_dense_channel_upcycle
+from week2.growth_native import convert_native_stage, file_sha256, _pair, _restore_model
+from week2.growth_optimizer import audit_optimizer
+from week2.model import LanguageModel
+from week2.optim import build_optimizer
+from week2.team7_checkpoints import write_native_checkpoint
+
+SAMPLE_SHA = "59fa869f4faade1ada4f6e119d62fb08cf53bc6a871e8f6127ec69385666b928"
+
+
+def sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def fixture_inputs(directory, head="kas_v2", width=16, layers=2, length=8):
+    """Real lab model/public KAS codec; explicitly synthetic IDs and tiny counts."""
+    vocab = 31
+    rows = np.random.default_rng(7).integers(0, 256, (vocab, 4), dtype=np.uint8)
+    lengths = np.full(vocab, 4, dtype=np.int16)
+    counts = list(range(1, vocab + 1))
+    counts[-1] = 0
+    payload = dict(tokenizer_sha256=sha(b"R2 synthetic vocabulary"), vocab_size=vocab,
+                   total=counts, special_ids=[0, 1, 30], eos_id=30,
+                   summary=dict(tokens=sum(counts), ids_seen=30, ids_zero=1, special_ids_seen=2, docs=2),
+                   sources={"synthetic": dict(sha256=sha(b"R2 synthetic source"), bytes=0,
+                                              docs=2, tokens=sum(counts))})
+    path = Path(directory) / "fixture_counts.json"
+    path.write_bytes(json.dumps(payload).encode())
+    spec = dict(n_embd=width, n_layer=layers, n_head=4, n_kv_head=2,
+                norm_eps=1e-5, rope_theta=10000.0, block_size=length,
+                attn_pattern=["G"] * layers, attn_impl="eager", mtp=False,
+                head_mode=head, vocab_size=vocab, kas_tok_dropout=0.05,
+                kas_prior=dict(path=str(path), sha256=file_sha256(path),
+                               tokenizer_sha256=payload["tokenizer_sha256"]),
+                moe=dict(num_experts=1, top_k=1, num_shared=0, ffn_hidden=32,
+                         bias=False, bias_gamma=0.001))
+    art = SimpleNamespace(bytes=rows, lengths=lengths)
+    art.identity = lambda: dict(scope="synthetic-unit-fixture", rows_sha256=sha(rows.tobytes()),
+                                prior_sha256=file_sha256(path))
+    gen = torch.Generator().manual_seed(31415)
+    batches = []
+    for i in range(2):
+        y = torch.randint(0, vocab, (2, length), generator=gen)
+        x = torch.cat([torch.ones(2, 1, dtype=torch.long), y[:, :-1]], dim=1)
+        if i == 0:
+            y[0, -2:] = -100
+        docs = torch.ones_like(y, dtype=torch.int32)
+        docs[:, length // 2:] = 2
+        pos = torch.arange(length, dtype=torch.int32).repeat(2, 1) % (length // 2)
+        docs[y == -100] = 0
+        batches.append(dict(x=x, y=y, segments=(docs, pos)))
+    return spec, art, batches
+
+
+def optimizer_config():
+    return dict(name="muon", muon_lr=0.006, lr=0.001, betas=[0.9, 0.999], eps=1e-8,
+                weight_decay=0.0, schedule="wsd", warmup_frac=0.0, decay_frac=0.0,
+                final_lr_frac=0.0, head_sgd=False, router_on_muon=True, skip_zero_grad=True)
+
+
+def train_parent(model, batches):
+    """Two mechanics updates, using the actual loss and hybrid optimizer, not a quality run."""
+    opt = build_optimizer(model, optimizer_config())
+    audit_optimizer(model, opt)
+    model.train()
+    for batch in batches:
+        opt.zero_grad(set_to_none=True)
+        model.clear_router_bias_load()
+        (scored_ntp_loss(model, batch["x"], batch["y"], batch.get("segments")) /
+         int((batch["y"] != -100).sum())).backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        model.update_router_bias()
+    opt.zero_grad(set_to_none=True)
+    return opt
+
+
+def model_for(spec, art, seed, device):
+    torch.manual_seed(seed)
+    return LanguageModel(copy.deepcopy(spec), art.bytes, art.lengths).to(device)
+
+
+def public_spec(spec):
+    result = copy.deepcopy(spec)
+    if "kas_prior" in result:
+        result["kas_prior"]["path"] = "<counts-input>"
+    return result
+
+
+def measure(name, source, target, batches, options, preserving, entrypoint):
+    a, b = state_sha256(source.state_dict()), state_sha256(target.state_dict())
+    def score(model, batch):
+        with torch.autocast(device_type=options.device, dtype=torch.bfloat16,
+                            enabled=options.autocast == "bf16"):
+            return scored_ntp_loss(model, batch["x"], batch["y"], batch.get("segments"))
+    result = measure_step0_parity(source, target, batches, score, atol=options.atol, rtol=options.rtol)
+    assert a == state_sha256(source.state_dict()) and b == state_sha256(target.state_dict())
+    result.update(case=name, function_preservation_expected=preserving, conversion_entrypoint=entrypoint,
+                  source_parameters=source.parameter_count(), grown_parameters=target.parameter_count(),
+                  preservation_scope=("Measured batches only. Exact top-1 clones require the same winning parent; "
+                                      "cross-parent ties or numerical ranking changes invalidate a general guarantee."
+                                      if "expert" in name else "Measured batches; see conversion classification in README.md"),
+                  source_spec=public_spec(source.spec), grown_spec=public_spec(target.spec),
+                  parent_state_sha256=a, grown_state_sha256=b)
+    return result
+
+
+def conversion_cases(spec, art, batches, seed, options):
+    dense = model_for(spec, art, seed, options.device)
+    train_parent(dense, batches)
+    result = []
+    # Reference uses the real partition/scaling implementation, with every expert active.
+    target_spec = copy.deepcopy(spec)
+    target_spec["moe"].update(num_experts=4, top_k=4, ffn_hidden=8)
+    target = model_for(target_spec, art, seed + 1, options.device)
+    state, receipt = build_copy_reference(dense, target)
+    load_copy_reference(dense, target, state, receipt)
+    result.append(measure("dense_all_expert_reference", dense, target, batches, options, True,
+                          "growth_reference.build_copy_reference/load_copy_reference"))
+    operations = [
+        ("partitioned_sparse", build_sparse_upcycle, load_sparse_upcycle,
+         dict(seed=seed + 101, perturbation_rms=0.0), dict(num_experts=4, top_k=2, ffn_hidden=8)),
+        ("full_shared_additive", build_dense_shared_upcycle, load_dense_shared_upcycle,
+         dict(seed=seed + 101, perturbation_rms=0.0),
+         dict(num_experts=4, top_k=2, ffn_hidden=8, num_shared=1, shared_ffn_hidden=32)),
+        ("selected_shared_additive", build_dense_channel_upcycle, load_dense_channel_upcycle,
+         dict(seed=seed + 101, perturbation_rms=0.0),
+         dict(num_experts=4, top_k=2, ffn_hidden=4, num_shared=1, shared_ffn_hidden=8)),
+    ]
+    for name, build, load, kw, moe in operations:
+        target_spec = copy.deepcopy(spec)
+        target_spec["moe"].update(moe)
+        target = model_for(target_spec, art, seed + 1, options.device)
+        state, receipt = build(dense, target, **kw)
+        load(dense, target, state, receipt, **kw)
+        result.append(measure(name, dense, target, batches, options, False, build.__module__ + "/" + load.__name__))
+    source_spec = copy.deepcopy(spec)
+    source_spec["moe"].update(num_experts=4, top_k=1, ffn_hidden=8, num_shared=1)
+    source = model_for(source_spec, art, seed, options.device)
+    train_parent(source, batches)
+    for topk, perturb in [(1, 0.0), (1, 0.001), (1, 0.05), (2, 0.0)]:
+        local_spec = copy.deepcopy(source_spec)
+        local_spec["moe"]["top_k"] = topk
+        parent = model_for(local_spec, art, seed, options.device)
+        parent.load_state_dict(source.state_dict(), strict=True)
+        grown_spec = copy.deepcopy(local_spec)
+        grown_spec["moe"]["num_experts"] = 8
+        target = model_for(grown_spec, art, seed + 1, options.device)
+        kw = dict(seed=seed + 102, perturbation_rms=perturb)
+        state, receipt = build_expert_growth(parent, target, **kw)
+        load_expert_growth(parent, target, state, receipt, **kw)
+        result.append(measure(f"expert_clones_top{topk}_noise{perturb}", parent, target, batches,
+                              options, topk == 1 and perturb == 0,
+                              "growth_experts.build_expert_growth/load_expert_growth"))
+    for name, mapping in [("terminal", [0, 1, 1]), ("interior", [0, 1, 0])]:
+        grown_spec = copy.deepcopy(source_spec)
+        grown_spec.update(n_layer=3, attn_pattern=["G"] * 3)
+        target = model_for(grown_spec, art, seed + 1, options.device)
+        state, receipt = build_depth_growth(source, target, layer_map=mapping)
+        load_depth_growth(source, target, state, receipt, layer_map=mapping)
+        result.append(measure("depth_" + name, source, target, batches, options, False,
+                              "growth_depth.build_depth_growth/load_depth_growth"))
+    return result
+
+
+def snapshot(directory, model, opt, stage, art, seed, batches, step):
+    directory.mkdir()
+    identity = dict(config=dict(model=copy.deepcopy(model.spec), optim=optimizer_config(), run=dict(seed=seed)),
+                    artifacts=art.identity(), train_sha256="fixed-mechanics-batches", heldout_sha256="fixed-parity-batches",
+                    sources={"scope": "R2 mechanics"}, device=str(next(model.parameters()).device),
+                    torch=str(torch.__version__), smoke=True, growth_stage=stage)
+    digest = sha(json.dumps(identity, sort_keys=True).encode())
+    checkpoint = dict(identity_sha256=digest, run_id=stage["stage_id"], model=model.state_dict(),
+                      optimizer=opt.state_dict(), stream={"fixture_cursor": step}, torch_rng=torch.get_rng_state(),
+                      cuda_rng=None, python_rng=random.getstate(), numpy_rng=np.random.get_state(), step=step,
+                      rows=[{"train/scored_tokens": sum(int((b["y"] != -100).sum()) for b in batches)}] if step else [],
+                      trace=[0.0] * step, ntp_trace=[0.0] * step, wall_seconds=0.0,
+                      growth_native=dict(schema_version=1, identity=identity,
+                                         optimizer_layout=audit_optimizer(model, opt)["layout"], lineage={}))
+    write_native_checkpoint(checkpoint, directory / "checkpoint.pt")
+    (directory / "manifest.json").write_text(json.dumps({**identity, "identity_sha256": digest,
+                                                        "run_id": stage["stage_id"]}), encoding="utf8")
+
+
+def native_case(spec, art, train_batches, parity_batches, seed, options, root):
+    """Dense -> sparse source -> larger top-1 model, through convert_native_stage."""
+    source = model_for(spec, art, seed, options.device)
+    opt = train_parent(source, train_batches)
+    parent = root / "dense"
+    snapshot(parent, source, opt, dict(schema_version=1, kind="dense", stage_id="dense"),
+             art, seed, train_batches, 2)
+    rows = []
+    for kind, experts, name in [("upcycle", 2, "sparse"), ("experts", 4, "grown")]:
+        target_spec = copy.deepcopy(spec)
+        target_spec["moe"].update(num_experts=experts, top_k=1, ffn_hidden=16)
+        target = model_for(target_spec, art, seed + 1, options.device)
+        stage = dict(schema_version=1, kind=kind, stage_id=name,
+                     parent=dict(checkpoint_sha256=file_sha256(parent / "checkpoint.pt"),
+                                 manifest_sha256=file_sha256(parent / "manifest.json")),
+                     conversion=dict(seed=seed + 103, perturbation_rms=0.0))
+        template, converted = root / (name + "-template"), root / name
+        snapshot(template, target, build_optimizer(target, optimizer_config()), stage, art, seed, train_batches, 0)
+        convert_native_stage(parent, template, converted, art)
+        old, _, old_id = _pair(parent)
+        new, _, new_id = _pair(converted)
+        before, _ = _restore_model(old, old_id, art)
+        after, optimizer = _restore_model(new, new_id, art)
+        assert new["step"] == 0 and not new["trace"] and not new["rows"]
+        before.to(options.device)
+        after.to(options.device)
+        record = measure("native_" + kind, before, after, parity_batches, options, kind == "experts",
+                         "growth_native.convert_native_stage")
+        record.update(parent_completed_updates=old["step"], grown_completed_updates=new["step"])
+        rows.append(record)
+        if kind == "upcycle":
+            optimizer = train_parent(after, train_batches)
+            trained = root / "trained-sparse"
+            snapshot(trained, after, optimizer, stage, art, seed, train_batches, 2)
+            parent = trained
+    return rows
+
+
+def verify_sample(path, destination):
+    """Verify the public ZIP plus all checksums; preserve attribution in local extraction."""
+    if file_sha256(path) != SAMPLE_SHA:
+        raise ValueError("Public sample ZIP hash mismatch")
+    destination = Path(destination).resolve()
+    with zipfile.ZipFile(path) as archive:
+        for name in archive.namelist():
+            if PurePosixPath(name).is_absolute() or ".." in PurePosixPath(name).parts or "\\" in name:
+                raise ValueError("Unsafe ZIP path")
+        checks = archive.read("SHA256SUMS").decode().splitlines()
+        if len(checks) != 240:
+            raise ValueError("Expected the published 240 shard-file checksums")
+        for line in checks:
+            digest, name = line.split(maxsplit=1)
+            if sha(archive.read(name.strip())) != digest:
+                raise ValueError("Sample checksum failed: " + name)
+        archive.extractall(destination)
+    assert (destination / "ATTRIBUTION_code.md").is_file()
+    return dict(zip_sha256=SAMPLE_SHA, verified_shard_files=240)
+
+
+def real_inputs(sample_zip, directory, tokenizer, table, device):
+    """Use the normal G6 mixture loader/G5 adapter; do not redistribute the sample."""
+    from week2.artifacts import Artifacts, P1536_SHA256
+    from week2.mixture_source import load_loader, MixtureStream
+    import yaml
+    directory = Path(directory)
+    sample = directory / "sample"
+    provenance = verify_sample(sample_zip, sample)
+    art = Artifacts(tokenizer, table, expected_tokenizer_sha=P1536_SHA256)
+    provenance.update(artifacts=art.identity(), manifest_sha256=file_sha256(sample / "shards_manifest.json"),
+                      attribution_sha256=file_sha256(sample / "ATTRIBUTION_code.md"))
+    spec, _, _ = fixture_inputs(directory)
+    spec.update(vocab_size=131072, ke_max_pos=32)
+    spec.pop("kas_prior")  # The unmodified KAS initializer reads the released raw counts.
+    inputs = {}
+    for split in ("train", "validation"):
+        cfg = dict(seed=2026,
+                   shards=dict(roots=[str(sample / "shards")], split=split,
+                               tokenizer_sha256=P1536_SHA256, eos_id=art.eos_id,
+                               bos_id=art.bos_id, pad_id=art.pad_id, verify="full", missing="error"),
+                   stages=[dict(from_batch=0, seq_len=8, rows=1)], total_batches=2,
+                   weights=dict(lanes={"english": 1.0}, always_on=[]), byte_table=str(table),
+                   packing=dict(pool=16, always_on=dict(min_windows=64, max_windows=256,
+                                                       span_batches=[2, 8], max_wait_batches=2)),
+                   runtime=dict(snapshot_every=64, max_open_shards=256, resume_check_batches=2,
+                                index_cache_dir=None))
+        path = directory / (split + "-loader.yaml")
+        path.write_text(yaml.safe_dump(cfg), encoding="utf8")
+        loader = load_loader(path)
+        stream = MixtureStream(loader, 1, 8)
+        frozen = []
+        for _ in range(2):
+            x, y, lengths, docs, pos = stream.next(device)
+            frozen.append(dict(x=x.clone(), y=y.clone(), segments=(docs.clone(), pos.clone())))
+        inputs[split] = frozen
+        provenance[split] = dict(loader_manifest=stream.shard_manifest(),
+                                 loader_config_sha256=stream.identity(),
+                                 batch_sha256=[sha(b"".join(t.detach().cpu().numpy().tobytes()
+                                                        for t in (b["x"], b["y"], *b["segments"]))) for b in frozen],
+                                 scored_tokens=sum(int((b["y"] != -100).sum()) for b in frozen))
+    provenance["scope"] = "Two English-only batches per split; parity mechanics, not a production mixture or quality evaluation"
+    return spec, art, inputs, provenance
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--atol", type=float, default=1e-6)
+    parser.add_argument("--rtol", type=float, default=1e-6)
+    parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
+    parser.add_argument("--autocast", choices=["none", "bf16"], default="none")
+    parser.add_argument("--seeds", type=int, nargs="+", default=[1234, 1235])
+    parser.add_argument("--heads", choices=["dense", "kas_v2"], nargs="+", default=["dense", "kas_v2"])
+    parser.add_argument("--sample-zip", type=Path)
+    parser.add_argument("--tokenizer", type=Path)
+    parser.add_argument("--byte-table", type=Path)
+    args = parser.parse_args()
+    if args.sample_zip and not (args.tokenizer and args.byte_table):
+        parser.error("--sample-zip requires --tokenizer and --byte-table")
+    torch.set_num_threads(1)
+    torch.use_deterministic_algorithms(True)
+    if args.device == "cuda":
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.allow_tf32 = False
+    records = []
+    for head in args.heads:
+        for seed in args.seeds:
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                spec, art, batches = fixture_inputs(root, head)
+                batches = [{k: tuple(x.to(args.device) for x in v) if k == "segments" else v.to(args.device)
+                            for k, v in b.items()} for b in batches]
+                group = conversion_cases(spec, art, batches, seed, args)
+                group += native_case(spec, art, batches, batches, seed, args, root)
+                for row in group:
+                    row.update(seed=seed, head=head, parameter_dtype="float32", autocast=args.autocast)
+                    records.append(row)
+                    print(f"{seed} {head} {row['case']}: parent={row['parent_loss']:.10f} "
+                          f"grown={row['grown_loss']:.10f} abs={row['absolute_difference']:.3g} "
+                          f"rel={row['relative_difference']:.3g} within={row['within_tolerance']}", flush=True)
+    sample_records = []
+    sample_provenance = None
+    if args.sample_zip:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            spec, art, inputs, sample_provenance = real_inputs(
+                args.sample_zip, root, args.tokenizer.resolve(), args.byte_table.resolve(), args.device)
+            for seed in args.seeds:
+                case_root = root / str(seed)
+                case_root.mkdir()
+                group = native_case(spec, art, inputs["train"], inputs["validation"], seed, args, case_root)
+                for row in group:
+                    row.update(seed=seed, head="kas_v2", parameter_dtype="float32", autocast=args.autocast,
+                               data="published sample-1pct; train and validation separate")
+                    sample_records.append(row)
+                    print(f"sample {seed} {row['case']}: parent={row['parent_loss']:.10f} "
+                          f"grown={row['grown_loss']:.10f} abs={row['absolute_difference']:.3g} "
+                          f"rel={row['relative_difference']:.3g} within={row['within_tolerance']}", flush=True)
+    report = dict(source_sha256={str(p.relative_to(TEAM)): sha(p.read_bytes().replace(b"\r\n", b"\n"))
+                                        for p in [Path(__file__), TEAM / "harness/week2/growth_loss_parity.py",
+                                                  TEAM / "harness/week2/growth_native.py",
+                                                  TEAM / "harness/week2/growth_experts.py",
+                                                  TEAM / "harness/week2/model.py"]},
+                  scope="CPU/config-input proof, not production-shape acceptance or quality evidence",
+                  acceptance_tolerance="unspecified by TSAI; confirmation required", torch=str(torch.__version__),
+                  device=args.device, needs_gpu_run=args.device != "cuda", records=records,
+                  sample_provenance=sample_provenance, sample_records=sample_records)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_bytes((json.dumps(report, indent=2, allow_nan=False) + "\n").encode())
+    if any(not r["within_tolerance"] for r in records + sample_records if r["function_preservation_expected"]):
+        raise SystemExit("FAIL: a function-preserving case exceeded the supplied tolerance")
+    print("CPU mechanics proof PASS. Non-preserving conversions remain diagnostic failures; TSAI tolerance pending.")
+
+
+if __name__ == "__main__":
+    main()
