@@ -63,6 +63,17 @@ def test_flags_unexpected_and_indic():
     assert not any(x.startswith("h1 en:") for x in f)
 
 
+def test_report_prints_the_seed_it_was_given():
+    row = {"per_seed": [-0.01, -0.01, -0.01], "seed_ci": [(-0.02, 0.0)] * 3, "mean": -0.01, "lo": -0.02, "hi": 0.0,
+           "threshold": 0.001, "flag": "", "range_b0_same_seeds": 0.0}
+    rows = {t: dict(row) for t in [("h1", "en"), ("h1", "sci"), ("h1", "code"), ("h2", "science"),
+                                   ("h2", "code-adjacent"), ("obj", "objective")]}
+    res = {"W1": {"rows": rows, "outcome": "confirmed", "conditions": {}, "flags": []},
+           "Sswap": {"rows": rows, "outcome": "inconclusive"}}
+    text = "\n".join(P.report(res, 12345))
+    assert "RNG seed 12345." in text and "20261130" not in text
+
+
 def test_flag_names_match_d6_labels():
     assert P._norm("indic: pa: Indic regression (rule)") == "h1 pa: Indic regression (rule)"
     assert P._norm("indic (pooled): abs(t) >= 3") == "h1 indic: abs(t) >= 3"

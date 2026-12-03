@@ -1,6 +1,8 @@
 # D6 independent bootstrap check
 
-Aditeya Kayal · GitHub: AditeyaAItronics · Team 1 (Data A) · Lab 5, task D6 (evaluation and bootstrap side) · 30 Nov 2026
+AditeyaAItronics · Team 1 (Data A) · Lab 5, task D6 (evaluation and bootstrap side) · 30 Nov 2026
+
+**Dependency on #1046.** The comparisons read two files of PR theschoolofai/era-v5-lab#1046, which is still open: `teams/01-data-a/mix/d6_mix_v1.md` (for the 16-run check, which also parses W1's weights and −0.0208 from it) and `teams/01-data-a/mix/results/d6_v1/analysis/check/check.json` (for the check-run follow-up). The versions used are at #1046's head **`fe602aeb`** (`sourav-dhar/era-v5-lab`). Until #1046 merges, fetch them from that commit (see Reproduce); once it merges, they are at the same paths in this repo. The checks themselves run without them; only the comparison needs them.
 
 An independent recomputation of the error bars and the best mix of D6's 16 proxy runs (PR theschoolofai/era-v5-lab#1046, `teams/01-data-a/mix/d6_mix_v1.md` at `fe4fc01a`). It reads only the per-document scores of the release `d6-v1` and the mix weights; it does not import or read D6's analysis code (`proxy/analyze.py`, `results/d6_v1/scripts/`), so every number here is a second, separate computation.
 
@@ -83,19 +85,55 @@ python teams/01-data-a/mix/check/d6_check_plan_runs.py --runs <8 runs: B0 s1234-
 
 ## Reproduce
 
-From the repo root (Python 3.12, numpy, pandas, scipy):
+From the repo root (Python 3.12, numpy, pandas, scipy). It runs on a laptop CPU; no GPU is needed.
+
+**1. Download the two archives of the release `d6-v1` and check them.** Both checksums are those published on the release (its `SHA256SUMS` and the asset digests); stop if either line does not say `OK`.
 
 ```
+mkdir -p /tmp/d6 && cd /tmp/d6
 curl -LO https://github.com/sourav-dhar/era-v5-lab/releases/download/d6-v1/d6_v1_docs.tar.gz
-sha256sum d6_v1_docs.tar.gz      # ade712ca8357588245effcd95808b90b2248f864b33bf935ab7bf662ef615b39
-mkdir -p /tmp/d6_runs && tar -xzf d6_v1_docs.tar.gz -C /tmp/d6_runs
-python teams/01-data-a/mix/check/d6_bootstrap_check.py --runs /tmp/d6_runs \
+curl -LO https://github.com/sourav-dhar/era-v5-lab/releases/download/d6-v1/d6_v1_check_docs.tar.gz
+cat > d6.sha256 <<'EOF'
+ade712ca8357588245effcd95808b90b2248f864b33bf935ab7bf662ef615b39  d6_v1_docs.tar.gz
+c3829e323b10ba79e0a75bbe6c6bd775e6105e03590181aa02cc735c7d14c6e1  d6_v1_check_docs.tar.gz
+EOF
+sha256sum -c d6.sha256           # macOS: shasum -a 256 -c d6.sha256
+```
+
+Expected output: `d6_v1_docs.tar.gz: OK` and `d6_v1_check_docs.tar.gz: OK`.
+
+**2. Unpack.** The 16 runs go to `runs16/<arm>/s<seed>/`. The check-run archive keeps its files under `<arm>/s<seed>/eval/`, so they are copied, with B0 seeds 1234 and 1235 from the 16 runs, into one folder of 8 runs:
+
+```
+mkdir -p runs16 check runs8
+tar -xzf d6_v1_docs.tar.gz -C runs16
+tar -xzf d6_v1_check_docs.tar.gz -C check
+for r in B0/s1234 B0/s1235; do mkdir -p runs8/$r && cp runs16/$r/h1_docs.csv runs16/$r/h2_docs.csv.gz runs8/$r/; done
+for r in W1/s1234 W1/s1235 W1/s1236 B0/s1236 Sswap/s1234 Sswap/s1235; do
+    mkdir -p runs8/$r && cp check/$r/eval/h1_docs.csv check/$r/eval/h2_docs.csv.gz runs8/$r/; done
+cd -
+```
+
+**3. Get the reference files of #1046 at `fe602aeb`** (skip once #1046 is merged; they are then at the same paths in the repo):
+
+```
+R=https://raw.githubusercontent.com/sourav-dhar/era-v5-lab/fe602aebe6ad3eca47b45e5d7d4f171010f07425/teams/01-data-a/mix
+curl -L -o /tmp/d6/d6_mix_v1.md $R/d6_mix_v1.md
+curl -L -o /tmp/d6/check.json   $R/results/d6_v1/analysis/check/check.json
+```
+
+**4. Run both checks and the tests.**
+
+```
+python teams/01-data-a/mix/check/d6_bootstrap_check.py --runs /tmp/d6/runs16 \
     --out teams/01-data-a/mix/check/results/d6_v1 \
-    --reference teams/01-data-a/mix/d6_mix_v1.md --resamples 10000 --fit-resamples 2000 --seed 20261130
+    --reference /tmp/d6/d6_mix_v1.md --resamples 10000 --fit-resamples 2000 --seed 20261130
+python teams/01-data-a/mix/check/d6_check_plan_runs.py --runs /tmp/d6/runs8 --runs16 /tmp/d6/runs16 \
+    --out teams/01-data-a/mix/check/results/d6_v1_check_plan --reference /tmp/d6/check.json --seed 20261130
 python -m pytest -p no:cacheprovider teams/01-data-a/mix/check/tests -q
 ```
 
-`--reference` needs `d6_mix_v1.md` from #1046. It runs on a laptop CPU; no GPU is needed.
+Both reports print the RNG seed they were run with; with `--seed 20261130` they reproduce the files in `results/` exactly.
 
 ## Limits
 

@@ -18,6 +18,10 @@ What it computes, for W1 (seeds 1234-1236) and Sswap (1234-1235), each paired wi
     regressions, the Indic t with the pooled paired noise of the 16 runs (|t| >= 3 flagged), and the Sswap outcome.
 With --reference <check.json> every value is compared with D6's results/d6_v1/analysis/check/check.json.
 
+Dependency: check.json (and the d6_mix_v1.md that d6_bootstrap_check.py reads) come from PR #1046, still open when this was
+written; the files used are at its head fe602aeb (sourav-dhar/era-v5-lab). The plan constants below are copied from
+d6_check_plan_v1.md and d6_mix_v1.md at that revision.
+
     python teams/01-data-a/mix/check/d6_check_plan_runs.py --runs <8 runs> --runs16 <16 runs> --out <dir> \
         [--reference check.json] [--seed 20261130]
 """
@@ -299,7 +303,7 @@ def main(argv=None):
                "Sswap": {"outcome": res["Sswap"]["outcome"]}}
     (out / "plan_check.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
-    rep = report(res)
+    rep = report(res, a.seed)
     if a.reference:
         n, diffs, max_ci = compare(json.loads(Path(a.reference).read_text(encoding="utf-8")), res)
         rep += ["", "## Comparison with D6's check.json", "",
@@ -316,12 +320,13 @@ def fmt(x):
     return f"{x:+.4f}"
 
 
-def report(res):
+def report(res, seed):
+    """The markdown report. `seed` is the RNG seed the bootstrap actually used (--seed)."""
     w, s = res["W1"], res["Sswap"]
     o = w["rows"][("obj", "objective")]
     lines = ["# D6 check runs: independent check against the frozen plan", "",
              "Rules of `d6_check_plan_v1.md`, applied with this check's own code (no D6 analysis code). Paired document "
-             f"bootstrap: {N_MEAN:,} resamples for the multi-seed mean, {N_SEED:,} per seed; RNG seed 20261130.", "",
+             f"bootstrap: {N_MEAN:,} resamples for the multi-seed mean, {N_SEED:,} per seed; RNG seed {seed}.", "",
              "## W1 (seeds 1234, 1235, 1236)", "",
              f"Objective delta vs B0 by seed: {', '.join(fmt(x) for x in o['per_seed'])}; mean **{fmt(o['mean'])}** "
              f"[{fmt(o['lo'])}, {fmt(o['hi'])}]. Predicted {PLAN['pred_objective'][0]} "

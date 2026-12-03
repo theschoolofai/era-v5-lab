@@ -16,6 +16,10 @@ What it computes:
      re-optimise on document resamples (a) documents only, (b) documents and seeds. The D6 note uses a
      parametric bootstrap of the fit, so this is a different method on the same question.
 
+Dependency: --reference reads d6_mix_v1.md from PR #1046 (still open when this was written), at its head fe602aeb
+(sourav-dhar/era-v5-lab); W1's weights and predicted change are parsed from it. Without --reference the check still runs,
+but compares nothing.
+
 Usage (from the repo root):
     python teams/01-data-a/mix/check/d6_bootstrap_check.py --runs <dir with arm folders> --out <dir> \
         [--reference <d6_mix_v1.md>] [--resamples 10000] [--fit-resamples 2000] [--seed 20261130]
