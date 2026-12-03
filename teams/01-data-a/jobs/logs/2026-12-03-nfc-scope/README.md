@@ -6,7 +6,7 @@ moves no pin.
 
 - Cleaner: `spec_v1_1/clean.py`, sha256 `b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10` (the approved pin).
 - Packs: the 38 rows of `shards/pack_table.json`, sha256 `586828dd…`; a pack's `language` is used as the probe's `lang_label`.
-- Main at the time of the run: `ed350fa5`.
+- Main at the time of the run: `8d8c6683`.
 
 ## Result
 
