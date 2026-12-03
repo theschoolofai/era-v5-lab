@@ -1,10 +1,12 @@
 # F1: an address next to an organisation word is no longer kept (1 Dec 2026)
 
 Evidence for the candidate change to the shared F1, prose path (math and science packs): `spec_v1_1/build/f1_rule.py`,
-`spec_v1_1/clean.py` rebuilt from it, commit `4fab1d39`. Candidate only: the frozen sheet and the pins
-(`pipeline/clean.json`, `jobs/tokenizer_sample_v0_clean.json`) stay at the approved cleaner `b9e78f73…` (#948). Adoption
-and a new pin are TSAI's decision. Every number below comes from a file in this folder, made by the command listed;
-files hold IDs, counts, hashes and seconds, never text or an address.
+`spec_v1_1/clean.py` rebuilt from it, commit `4fab1d39`. **Adopted by TSAI on 3 Dec 2026 (option B, #1154):** the pins
+(`pipeline/clean.json`, `jobs/tokenizer_sample_v0_clean.json`) moved from `b9e78f73…` (#948) to spec v1.2, `clean.py`
+sha256 `d2fc1ee5182a92e124e340a35e6dac136f46a35211a3090a0a558c35be11e6b0`: the candidate `4da3c91d…` below plus the
+`CLEANER_VERSION = "1.2"` line, nothing else. The frozen sheet `specv1_1.md` is unchanged. Everything below was recorded on
+1 Dec on the candidate `4da3c91d…`, before the adoption and the version line. Every number below comes from a file in this
+folder, made by the command listed; files hold IDs, counts, hashes and seconds, never text or an address.
 
 **Why.** `_F1P_email_is_private` kept any address with an organisation word ("university", "department", "council",
 "contact us", ...) in the 160 characters before or 40 after it. In lecture notes and papers those words say where the
@@ -19,7 +21,8 @@ change adds no compatibility fold: the lab's NFC-only rule is untouched (TSAI, 2
 ## Input
 
 - Baseline: `git show main:teams/01-data-a/spec_v1_1/clean.py`, sha256 `b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10`
-  (the #948 pin). Candidate: `spec_v1_1/clean.py`, sha256 `4da3c91d95c46289c600722535871700003c75fa3516ed518dd5ca934e3b5a29`.
+  (the #948 pin). Candidate: `spec_v1_1/clean.py`, sha256 `4da3c91d95c46289c600722535871700003c75fa3516ed518dd5ca934e3b5a29`
+  (adopted as spec v1.2 with the pin `d2fc1ee5…`, which adds only the `CLEANER_VERSION` line).
   The hashes of the other files are under Environment.
 - The 38 sample packs (19,000 documents, week 1) and their gold (`teams/01-data-a/gold`, `teams/02-data-b/gold`: 4,768 gold
   documents in 33 testable packs).
@@ -171,8 +174,9 @@ address"). The only code line added is `return not (_F1P_SAFE_DOMAIN.search(doma
 ## Limits
 
 - A cleaner comparison, not a new end-to-end cleaning, dedup, F2 and sharding run; the pipeline suite
-  (`teams/01-data-a/pipeline/tests`) was not run, because no pin moves. If the cleaner is adopted, the 257 documents change
-  text, so their hashes change in every later stage.
+  (`teams/01-data-a/pipeline/tests`) was not run for the 1 Dec evidence above, because no pin moved then; it was run at the
+  adopted head (see the test comment on #1154). With the cleaner adopted, the 257 documents change text, so their hashes
+  change in every later stage.
 - Role mailboxes are still kept by F1, and the shard writer still leaves a document out for one. Whether the writer should
   exempt them, or replace an address instead of dropping the document, is a separate decision for the lead and TSAI.
 - English's `DA-F1-005` has its own e-mail rule and was not changed.
