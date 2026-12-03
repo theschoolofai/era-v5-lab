@@ -4,8 +4,15 @@
  "allow_large": {"teams/03-tokenizer/release/tokenizer.json": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"},
  "root_files": {"README.md": "teams/11-release/release/combined_readme_v0.md"},
  "held_back": {"what": "The KAS head code. TSAI decides on Sat 5 Dec 2026", "path": "(^|[/_.-])kas([/_.-]|$)|kas_", "code": "\\bW_out\\b|\\btok_[cu]\\b|KASHead|KASCodec|KASInput|fold_kas_head|kas_head_ce|^\\s*(?:class|def)\\s+\\w*[Kk][Aa][Ss]_|^\\s*class\\s+\\w*KAS"},
+ "smoke": [
+  ["python", "teams/11-release/style/check_style.py", "README.md"],
+  ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "teams/03-tokenizer/release/test_tokenizer_sha.py"],
+  ["python", "teams/11-release/release/model_release/test_model_release.py"],
+  ["python", "teams/11-release/release/public_repo/test_public_repo.py"],
+  ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "teams/08-monitoring/metrics_logger"]
+ ],
  "teams": {
-  "01-data-a": {"becomes": "Cleaning, duplicate removal and the shard writer", "take": ["pipeline", "spec_v1", "spec_v1_1", "dedup", "shards", "tests", "jobs/2026-12-02-sample-1pct-p1536/README.md"]},
+  "01-data-a": {"becomes": "Cleaning, duplicate removal and the shard writer", "take": ["pipeline", "spec_v1", "spec_v1_1", "dedup", "shards", "tests", "jobs/2026-12-02-sample-1pct-p1536/README.md", "mix", "supply", "quality", "harmtest", "rules", "data_kinds", "tools/fetch_medicines.py", "tools/gold_notes.py", "tools/harm_test.py", "tools/validate_f2_set.py", "tools/view_pack.py"]},
   "02-data-b": {"becomes": "Indian-language rules and the share of each language", "take": ["indic_rules", "mix", "romanised", "filters", "audit", "supply", "quality", "waste", "pipeline"]},
   "03-tokenizer": {"becomes": "The frozen tokenizer and its checks", "take": ["release", "harness"]},
   "04-ke2": {"becomes": "The output head with its tests", "take": ["src", "tests", "fixtures", "handoff/kas_v2_fold"]},
@@ -175,7 +182,14 @@
    "teams/10-post-training/sft/sft_v1_report.py",
    "teams/12-quantization/ollama/README.md",
    "teams/12-quantization/quantize/parts/README.md",
-   "teams/12-quantization/quantize/parts/results/kl_olmoe.json"
+   "teams/12-quantization/quantize/parts/results/kl_olmoe.json",
+   "teams/01-data-a/data_kinds/lead8_missing_kinds_v1.md",
+   "teams/01-data-a/quality/d5_quality_v1.md",
+   "teams/01-data-a/quality/d5_score_kaggle.ipynb",
+   "teams/01-data-a/supply/supply.py",
+   "teams/01-data-a/supply/supply_by_part.md",
+   "teams/01-data-a/supply/test_supply.py",
+   "teams/01-data-a/supply/unique_tokens.md"
   ],
   "a person's name, until the owner team removes it": [
    "teams/02-data-b/audit/rotation_ANkumar-ai.md",

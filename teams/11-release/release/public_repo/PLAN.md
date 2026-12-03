@@ -15,7 +15,7 @@ This plan says what the public repository holds: its layout, its licence, its RE
 
 | Team folder | Becomes | What goes in |
 |---|---|---|
-| `01-data-a` | Cleaning, duplicate removal and the shard writer | `pipeline`, `spec_v1`, `spec_v1_1`, `dedup`, `shards`, `tests` |
+| `01-data-a` | Cleaning, duplicate removal and the shard writer | `pipeline`, `spec_v1`, `spec_v1_1`, `dedup`, `shards`, `tests`, `mix`, `supply`, `quality`, `harmtest`, `rules`, `data_kinds`, and five tools |
 | `02-data-b` | Indian-language rules and the share of each language | `indic_rules`, `mix`, `romanised`, `filters`, `audit`, `supply`, `quality`, `waste`, `pipeline` |
 | `03-tokenizer` | The frozen tokenizer and its checks | `release`, `harness` |
 | `04-ke2` | The output head with its tests | `src`, `tests`, `fixtures`, `handoff/kas_v2_fold` |
@@ -28,7 +28,7 @@ This plan says what the public repository holds: its layout, its licence, its RE
 | `11-release` | Style checker and the public texts | `style`, `checks`, `model_card`, `release` |
 | `12-quantization` | Quantization, export and the Ollama path | `scripts`, `ollama`, `tokenizer`, `quantize` |
 
-`layout.json` also takes seven single files that the README names. Each team lead confirms the row of the team, or sends a change. When TSAI gives the production code, its folders replace these rows.
+`layout.json` also takes seven single files that the README names, and names the five tools. Each team lead confirms the row of the team, or sends a change. When TSAI gives the production code, its folders replace these rows.
 
 ## What stays out for now
 
@@ -36,12 +36,14 @@ The checker fails, and builds nothing, when a file that goes in breaks one of th
 
 | Rule | What the checker looks for | Files left out | They come back when |
 |---|---|---|---|
-| No hardware names | GPU and CPU model names, laptop names and cloud machine types, in every file | 78 | The owner team writes the hardware type only |
+| No hardware names | GPU and CPU model names, laptop names and cloud machine types, in every file | 85 | The owner team writes the hardware type only |
 | The KAS head code is held back | The name in a path, and code that defines or uses the parts of the head | 76 | TSAI decides on Sat 5 Dec 2026 |
 
 `layout.json` lists each file. A new file that breaks a rule makes the checker fail until it is fixed or listed. The second rule also holds back code that only uses the head, such as `train_week2.py`. So the public repository does not train a model before the decision. TSAI may narrow the rule in `layout.json`.
 
 29 more files stay out because they name a person. Public text names teams only. Release found them by hand, so a new one does not make the checker fail.
+
+The checker also fails on an access key, a private key, a signed link or an e-mail address.
 
 Compiled Python files never go in.
 
@@ -68,12 +70,29 @@ Release found these by a search for licence words. Each team confirms that its f
 | What is left | Owner |
 |---|---|
 | The licence of the code, and where the repository is published | TSAI |
-| Confirm the row of the team folder. Data B confirmed its row ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7382599146)). | Each other team lead |
+| Confirm the row of the team folder. Data B ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7382599146)) and Data A ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7383779609)) confirmed theirs | Each other team lead |
 | Names of people: remove them, or leave the files out | The owner teams in `layout.json` |
 | Hardware names: write the type only | The owner teams in `layout.json` |
 | The held-back head: which files come in | TSAI, KE2 |
 | Home folder names in four kept files | Data A, Tokenizer |
+| Data A's data card, when it is approved, and `onboarding`, after #974 | Data A, Release |
+| Tests that fail in the built folder: see below | Data B, Monitoring, Evaluation, Post-training, Release |
 | Paths that kept code names and the list leaves out: take them in, or say that they are not needed | Each owner team |
 | The placeholders of the README | The teams that the README names |
 
-Run `public_repo.py --list` for the file names. The tool looks for e-mail addresses, access keys, private keys and home folders. It does not judge the text of a file.
+Run `public_repo.py --list` for the file names. The tool does not judge the text of a file.
+
+## How it is built and tested
+
+- Every file comes from one commit, so a change that is not committed never goes in. `SOURCE_COMMIT` records the commit and the sha256 of the list.
+- `--smoke` runs on a copy of the built folder. Every Python file must compile, and the commands in `layout.json` must pass.
+- Release also ran tests of four other folders in the built folder on 3 Dec 2026. Some fail there:
+
+| Tests in the built folder | Passed | Failed |
+|---|---|---|
+| `02-data-b/quality` | 102 | 1 |
+| `08-monitoring/alarms` | 258 | 4 |
+| `09-evaluation/decontam` | 188 | 4 |
+| `10-post-training/tests`, two files | 10 | 5 |
+
+The first three pass in full on main, so they need files that stay out. They join the smoke tests when those files come in.

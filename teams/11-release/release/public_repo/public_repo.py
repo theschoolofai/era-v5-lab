@@ -1,10 +1,15 @@
 """Check the layout of the combined public repository, and build it.
 
     python teams/11-release/release/public_repo/public_repo.py                 # dry run: check and count, write nothing
-    python teams/11-release/release/public_repo/public_repo.py --out <folder>  # also copy the files and write SHA256SUMS
+    python teams/11-release/release/public_repo/public_repo.py --out <folder>  # also copy the files, with SHA256SUMS and
+                                                                               # SOURCE_COMMIT
+    ... --out <folder> --smoke                                                 # also run the smoke tests on the result
+    ... --commit <sha>                                                         # another commit than HEAD
 
-The exit code is 1 when the layout has a problem, or when a file that goes in names a hardware model, belongs to
-held-back code, or is too large. A large file may go in by name, with its sha256. Folder names do not change, because code names them (teams/<NN>-<name>/...). Needs Python and git only.
+Every file comes from one commit, so changes that are not committed never go in. The exit code is 1 when the layout has
+a problem, when a smoke test fails, or when a file that goes in names a hardware model, belongs to held-back code, is too
+large, or holds a key, a signed link or an e-mail address. A large file may go in by name, with its sha256. Folder names
+do not change, because code names them (teams/<NN>-<name>/...). Needs Python and git only.
 """
 import argparse
 import hashlib
@@ -14,12 +19,19 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
+import warnings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LEAKS = {
-    "e-mail address": re.compile(rb"(?<![\w.%+-])[A-Za-z0-9][\w.%+-]*@(?!users\.noreply\.github\.com|example\.)(?:[A-Za-z0-9-]+\.)+(?:com|org|net|edu|in|io|ai)\b"),
-    "access key": re.compile(rb"\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|hf_[A-Za-z0-9]{34})\b"),
+# A finding of the first group makes the checker fail. A finding of the second group waits for its owner team.
+SECRETS = {
+    "access key": re.compile(rb"\b(?:A[KS]IA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|hf_[A-Za-z0-9]{34})\b"),
     "private key": re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    "signed link": re.compile(rb"X-Amz-Sig" rb"nature=[0-9a-fA-F]{16}"),
+    "e-mail address": re.compile(rb"(?<![\w.%+-])[A-Za-z0-9][\w.%+-]*@(?!users\.noreply\.github\.com|example\.)(?:[A-Za-z0-9-]+\.)+(?:com|org|net|edu|in|io|ai)\b"),
+}
+TO_CLEAR = {
     "home folder": re.compile(rb"(?:/home/|/Users/|[A-Z]:\\\\?Users\\\\?)(?!user\b|you\b|runner\b|<)[A-Za-z][\w.-]+"),
 }
 # The names are in two parts, so that this file does not name a model itself.
@@ -33,9 +45,33 @@ HARDWARE = re.compile("|".join((
 PATH = re.compile(r"teams/(\d\d-[a-z0-9-]+)/([A-Za-z0-9_][A-Za-z0-9_./-]*)")
 
 
-def tracked(root):
-    out = subprocess.run(["git", "-C", root, "ls-files", "-z", "teams"], capture_output=True, check=True).stdout
-    return sorted(p for p in out.decode("utf-8").split("\0") if p)
+def git(root, *args):
+    return subprocess.run(["git", "-C", root, *args], capture_output=True, check=True).stdout
+
+
+def commit_of(root, name):
+    return git(root, "rev-parse", "--verify", name + "^{commit}").decode().strip()
+
+
+def tracked(root, commit="HEAD"):
+    """{file: size} of the team folders at one commit."""
+    out = {}
+    for row in git(root, "ls-tree", "-r", "-l", "-z", commit, "--", "teams").decode("utf-8").split("\0"):
+        if row:
+            meta, path = row.split("\t", 1)
+            out[path] = int(meta.split()[3]) if meta.split()[3].isdigit() else 0
+    return out
+
+
+def export(root, commit, paths, out):
+    """Write the paths, as they are at the commit, below out. The bytes are those of the repository on every system."""
+    cmd = ["git", "-C", root, "-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive", commit, "--", *paths]
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE) as p:
+        with tarfile.open(fileobj=p.stdout, mode="r|") as t:
+            t.extractall(out, filter="data")
+        p.stdout.read()  # the padding after the last file; without this git stops with a broken pipe
+    if p.returncode:
+        raise SystemExit(f"git archive failed for {commit}")
 
 
 def select(layout, files):
@@ -65,15 +101,15 @@ def line_of(data, rx):
     return data.count(b"\n", 0, m.start()) + 1 if m else 0
 
 
+def read(root, f):
+    with open(os.path.join(root, f), "rb") as h:
+        return h.read()
+
+
 def hardware(root, kept):
     """Files that name a hardware model, with the first line."""
-    out = []
-    for f in kept:
-        with open(os.path.join(root, f), "rb") as h:
-            n = line_of(h.read(), HARDWARE)
-        if n:
-            out.append(f"{f} line {n}")
-    return out
+    rows = ((f, line_of(read(root, f), HARDWARE)) for f in kept)
+    return [f"{f} line {n}" for f, n in rows if n]
 
 
 def held_back(root, kept, rule):
@@ -85,8 +121,7 @@ def held_back(root, kept, rule):
         if path.search(f):
             out.append(f"{f} (path)")
         elif f.endswith((".py", ".ipynb", ".c", ".cpp", ".cu", ".sh")):
-            with open(os.path.join(root, f), "rb") as h:
-                n = line_of(h.read(), code)
+            n = line_of(read(root, f), code)
             if n:
                 out.append(f"{f} line {n}")
     return out
@@ -96,25 +131,23 @@ def large(root, kept, max_mb, allow):
     """Files over the limit, except those that are allowed by name and have the sha256 that the layout gives."""
     out = [f"{f} is allowed and does not go in" for f in sorted(set(allow) - set(kept))]
     for f in kept:
-        path = os.path.join(root, f)
         if f in allow:
-            with open(path, "rb") as h:
-                if hashlib.sha256(h.read()).hexdigest() != allow[f]:
-                    out.append(f"{f} does not have the sha256 of the layout")
-        elif os.path.getsize(path) > max_mb * 1e6:
+            if hashlib.sha256(read(root, f)).hexdigest() != allow[f]:
+                out.append(f"{f} does not have the sha256 of the layout")
+        elif os.path.getsize(os.path.join(root, f)) > max_mb * 1e6:
             out.append(f"{f} is over {max_mb} MB")
     return out
 
 
-def scan(root, kept):
-    """Findings that a person must clear: {kind: [file, ...]}."""
+def scan(root, kept, kinds):
+    """{kind: [file line n, ...]}. The line is named, never the text."""
     found = {}
     for f in kept:
-        with open(os.path.join(root, f), "rb") as h:
-            data = h.read()
-        for kind, rx in LEAKS.items():
-            if rx.search(data):
-                found.setdefault(kind, []).append(f)
+        data = read(root, f)
+        for kind, rx in kinds.items():
+            n = line_of(data, rx)
+            if n:
+                found.setdefault(kind, []).append(f"{f} line {n}")
     return found
 
 
@@ -136,73 +169,123 @@ def outside(paths, kept, files):
     return [p for p in paths if p in files and p not in kept]
 
 
-def build(root, kept, out, root_files):
+def build(root, kept, out, root_files, source=None):
     if os.path.exists(out) and os.listdir(out):
         raise SystemExit(f"{out} is not empty")
-    lines = []
-    for f, src in sorted([(f, f) for f in kept] + list(root_files.items())):
-        dst = os.path.join(out, f)
-        os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)
-        shutil.copyfile(os.path.join(root, src), dst)
-        with open(dst, "rb") as h:
-            lines.append(f"{hashlib.sha256(h.read()).hexdigest()}  {f}\n")
     os.makedirs(out, exist_ok=True)
+    rows = []
+    for f, src in [(f, f) for f in kept] + list(root_files.items()):
+        os.makedirs(os.path.dirname(os.path.join(out, f)), exist_ok=True)
+        shutil.copyfile(os.path.join(root, src), os.path.join(out, f))
+        rows.append(f)
+    if source:
+        with open(os.path.join(out, "SOURCE_COMMIT"), "w", encoding="utf-8", newline="\n") as h:
+            h.write(source)
+        rows.append("SOURCE_COMMIT")
     with open(os.path.join(out, "SHA256SUMS"), "w", encoding="utf-8", newline="\n") as h:
-        h.writelines(lines)
-    return len(lines)
+        h.writelines(f"{hashlib.sha256(read(out, f)).hexdigest()}  {f}\n" for f in sorted(rows))
+    return len(rows)
+
+
+def smoke(built, commands):
+    """Run on a copy of the built folder: every Python file compiles, and each command gives exit code 0."""
+    bad = []
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        copy = os.path.join(d, "r")
+        shutil.copytree(built, copy)
+        count = 0
+        for base, _, files in os.walk(copy):
+            for f in (os.path.join(base, f) for f in files if f.endswith(".py")):
+                count += 1
+                try:
+                    with warnings.catch_warnings(), open(f, "rb") as h:
+                        warnings.simplefilter("ignore")
+                        compile(h.read(), f, "exec")
+                except (SyntaxError, ValueError) as e:
+                    bad.append(f"{os.path.relpath(f, copy)} does not compile: {e}".replace(os.sep, "/"))
+        print(f"smoke: {count} Python files, {len(bad)} do not compile")
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        for cmd in commands:
+            run = [sys.executable if c == "python" else c for c in cmd]
+            try:
+                r = subprocess.run(run, cwd=copy, env=env, capture_output=True, timeout=900)
+                last = (r.stdout + r.stderr).decode("utf-8", "replace").strip().split("\n")[-1][:150]
+                ok = r.returncode == 0
+            except (OSError, subprocess.TimeoutExpired) as e:
+                ok, last = False, type(e).__name__
+            print(f"smoke: {'pass' if ok else 'FAIL'}  {' '.join(cmd)}")
+            if not ok:
+                bad.append(f"{' '.join(cmd)}: {last}")
+    return bad
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--root", default=os.path.abspath(os.path.join(HERE, *[".."] * 4)))
+    ap.add_argument("--commit", default="HEAD")
     ap.add_argument("--layout", default=os.path.join(HERE, "layout.json"))
     ap.add_argument("--out", help="build the repository here; without it, nothing is written")
+    ap.add_argument("--smoke", action="store_true", help="with --out: run the smoke tests of the layout")
     ap.add_argument("--list", action="store_true", help="print every finding")
     a = ap.parse_args(argv)
-    with open(a.layout, encoding="utf-8") as h:
-        layout = json.load(h)
-    files = tracked(a.root)
-    kept, problems = select(layout, files)
-    size = {f: os.path.getsize(os.path.join(a.root, f)) for f in files}
-    print(f"main: {len(files)} files, {sum(size.values()) / 1e6:.1f} MB. Public: {len(kept)} files, {sum(size[f] for f in kept) / 1e6:.1f} MB")
+    with open(a.layout, "rb") as h:
+        raw = h.read().replace(b"\r\n", b"\n")
+    layout = json.loads(raw)
+    commit = commit_of(a.root, a.commit)
+    size = tracked(a.root, commit)
+    kept, problems = select(layout, sorted(size))
+    print(f"commit {commit}")
+    print(f"main: {len(size)} files, {sum(size.values()) / 1e6:.1f} MB. Public: {len(kept)} files, {sum(size[f] for f in kept) / 1e6:.1f} MB")
     for t in sorted(layout["teams"]):
         k = [f for f in kept if f.startswith(f"teams/{t}/")]
         print(f"  {t:18} {len(k):5} files {sum(size[f] for f in k) / 1e6:7.1f} MB")
-    has, all_paths = index(kept), index(files)
-    with open(os.path.join(a.root, layout["root_files"]["README.md"]), encoding="utf-8") as h:
-        gap = outside(named_paths(h.read()), has, all_paths)
-    code = [f for f in kept if f.endswith((".py", ".sh", ".sbatch", ".yaml", ".json")) and size[f] < 1e6]
-    needs = {}
-    for f in code:
-        with open(os.path.join(a.root, f), encoding="utf-8", errors="replace") as h:
-            for p in outside(named_paths(h.read()), has, all_paths):
-                needs.setdefault(p, []).append(f)
-    found = scan(a.root, kept)
-    allow = layout.get("allow_large", {})
-    big = large(a.root, kept, layout["max_file_mb"], allow)
-    for f in sorted(allow):
-        print(f"allowed by name: {f}" + ("" if any(b.startswith(f + " ") for b in big) else ", sha256 ok"))
-    names, head = hardware(a.root, kept), held_back(a.root, kept, layout.get("held_back"))
-    for why, rows in sorted(layout.get("left_out", {}).items()):
-        print(f"left out, {why}: {len(rows)} file(s)")
-    for title, rows in (("layout problems", problems), ("hardware names (must be 0)", names),
-                        ("held-back files (must be 0)", head), ("large files (must be 0)", big), ("paths that the README names and the public repository lacks", gap),
-                        ("paths that kept code names and the public repository lacks", sorted(needs))):
-        print(f"{title}: {len(rows)}")
-        for r in rows if a.list else rows[:3]:
-            print("   ", r)
-    for kind, rows in sorted(found.items()):
-        print(f"to clear, {kind}: {len(rows)} file(s)")
-        for r in rows if a.list else rows[:3]:
-            print("   ", r)
-    failed = bool(problems or names or head or big)
-    print("FAIL" if failed else "PASS")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as src:
+        paths = [f"teams/{t}/{p}" for t, row in layout["teams"].items() for p in row["take"]]
+        on_main = index(size)
+        paths += list(layout["root_files"].values())
+        export(a.root, commit, sorted({p for p in paths if p in on_main}), src)
+        has = index(kept)
+        gap = outside(named_paths(read(src, layout["root_files"]["README.md"]).decode("utf-8")), has, on_main)
+        needs = set()
+        for f in kept:
+            if f.startswith("teams/11-release/release/public_repo/"):
+                continue  # the list of this tool names every path that stays out
+            if f.endswith((".py", ".sh", ".sbatch", ".yaml", ".json")) and size[f] < 1e6:
+                needs.update(outside(named_paths(read(src, f).decode("utf-8", "replace")), has, on_main))
+        allow = layout.get("allow_large", {})
+        big = large(src, kept, layout["max_file_mb"], allow)
+        secret = [f"{k}: {r}" for k, rows in sorted(scan(src, kept, SECRETS).items()) for r in rows]
+        names, head = hardware(src, kept), held_back(src, kept, layout.get("held_back"))
+        for f in sorted(allow):
+            print(f"allowed by name: {f}" + ("" if any(b.startswith(f + " ") for b in big) else ", sha256 ok"))
+        for why, rows in sorted(layout.get("left_out", {}).items()):
+            print(f"left out, {why}: {len(rows)} file(s)")
+        for title, rows in (("layout problems", problems), ("hardware names (must be 0)", names),
+                            ("held-back files (must be 0)", head), ("large files (must be 0)", big),
+                            ("keys, signed links and e-mail addresses (must be 0)", secret),
+                            ("paths that the README names and the public repository lacks", gap),
+                            ("paths that kept code names and the public repository lacks", sorted(needs))):
+            print(f"{title}: {len(rows)}")
+            for r in rows if a.list else rows[:3]:
+                print("   ", r)
+        for kind, rows in sorted(scan(src, kept, TO_CLEAR).items()):
+            print(f"to clear, {kind}: {len(rows)} file(s)")
+            for r in rows if a.list else rows[:3]:
+                print("   ", r)
+        failed = bool(problems or names or head or big or secret)
+        if a.out and not failed:
+            note = f"commit {commit}\nlayout.json sha256 {hashlib.sha256(raw).hexdigest()}\n"
+            print(f"built {build(src, kept, a.out, layout['root_files'], note)} files with SHA256SUMS and SOURCE_COMMIT")
     if a.out and failed:
         print("not built")
-    elif a.out:
-        print(f"built {build(a.root, kept, a.out, layout["root_files"])} files with SHA256SUMS")
-    else:
+    elif not a.out:
         print("dry run: nothing written")
+    elif a.smoke:
+        broken = smoke(a.out, layout.get("smoke", []))
+        for b in broken:
+            print("   ", b)
+        failed = bool(broken)
+    print("FAIL" if failed else "PASS")
     return 1 if failed else 0
 
 

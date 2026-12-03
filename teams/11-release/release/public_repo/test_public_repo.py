@@ -52,14 +52,17 @@ def test_paths_that_text_names():
 
 def test_scan_finds_each_kind():
     with tempfile.TemporaryDirectory() as d:
-        bad = {"mail.txt": "a.person" + "@" + "mail.com", "key.txt": "AKIA" + "A" * 16,
+        bad = {"mail.txt": "a.person" + "@" + "mail.com", "key.txt": "one\n" + "AKIA" + "A" * 16,
                "pem.txt": "-----BEGIN " + "PRIVATE KEY-----", "home.txt": "/home" + "/someone/x",
+               "link.txt": "https://x/y?X-Amz-Sig" + "nature=" + "0a" * 32,
                "ok.txt": "user" + "@" + "example.com /home/user/x"}
         for n, s in bad.items():
             with open(os.path.join(d, n), "w") as h:
                 h.write(s)
-        assert pr.scan(d, sorted(bad)) == {"e-mail address": ["mail.txt"], "access key": ["key.txt"],
-                                              "private key": ["pem.txt"], "home folder": ["home.txt"]}
+        assert pr.scan(d, sorted(bad), pr.SECRETS) == {
+            "access key": ["key.txt line 2"], "private key": ["pem.txt line 1"], "signed link": ["link.txt line 1"],
+            "e-mail address": ["mail.txt line 1"]}
+        assert pr.scan(d, sorted(bad), pr.TO_CLEAR) == {"home folder": ["home.txt line 1"]}
 
 
 MODELS = ["A" "100", "H" "200", "NVIDIA " "H" "100", "GeFor" "ce R" "TX 3" "090", "R" "TX 4" "090 Ti", "Tes" "la T" "4",
@@ -120,32 +123,77 @@ def test_left_out_files_and_compiled_files_stay_out():
     assert pr.select(lay, files[:1])[1] == ["left out and not on main: teams/01-a/code/y.py"]
 
 
-def test_the_exit_code_and_no_build_on_a_planted_file():
-    with tempfile.TemporaryDirectory() as d:
-        root, out = os.path.join(d, "root"), os.path.join(d, "out")
-        os.makedirs(os.path.join(root, "teams", "01-a", "code"))
-        lay = {"teams": {"01-a": {"becomes": "x", "take": ["code"]}}, "max_file_mb": 5, "held_back": RULE,
-               "root_files": {"README.md": "teams/01-a/code/R.md"}, "left_out": {}}
-
-        def run(plant, text, left_out=()):
-            for f in os.listdir(os.path.join(root, "teams", "01-a", "code")):
-                os.remove(os.path.join(root, "teams", "01-a", "code", f))
-            for f, t in (("R.md", "read me"), (plant, text)):
-                with open(os.path.join(root, "teams", "01-a", "code", f), "w") as h:
-                    h.write(t)
-            lay["left_out"] = {"why": ["teams/01-a/code/" + f for f in left_out]}
-            with open(os.path.join(d, "layout.json"), "w") as h:
-                json.dump(lay, h)
-            subprocess.run(["git", "-C", root, "add", "-A"], check=True, capture_output=True)
-            with contextlib.redirect_stdout(io.StringIO()) as text_out:
-                code = pr.main(["--root", root, "--layout", os.path.join(d, "layout.json"), "--out", out])
-            return code, "not built" in text_out.getvalue(), os.path.exists(out)
-
+def make_repo(d, files, left_out=(), smoke=(), commit=True):
+    """A repository with one team folder, and its layout. Returns (root, layout file)."""
+    root = os.path.join(d, "root")
+    if not os.path.exists(root):
         subprocess.run(["git", "init", "-q", root], check=True)
-        assert run("m.json", '{"gpu": "' + MODELS[3] + '"}') == (1, True, False)
-        assert run("kas_x.py", "x = 1") == (1, True, False)
-        assert run("big.bin", "x" * 5_000_001) == (1, True, False)
-        assert run("kas_x.py", "x = 1", ["kas_x.py"]) == (0, False, True)
+    code = os.path.join(root, "teams", "01-a", "code")
+    os.makedirs(code, exist_ok=True)
+    for f in os.listdir(code):
+        os.remove(os.path.join(code, f))
+    for f, t in dict({"R.md": "read me"}, **files).items():
+        with open(os.path.join(code, f), "wb") as h:
+            h.write(t.encode("utf-8"))
+    if commit:
+        subprocess.run(["git", "-C", root, "-c", "core.autocrlf=false", "add", "-A"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q",
+                        "--allow-empty", "-m", "t"], check=True)
+    lay = {"teams": {"01-a": {"becomes": "x", "take": ["code"]}}, "max_file_mb": 5, "held_back": RULE,
+           "root_files": {"README.md": "teams/01-a/code/R.md"}, "smoke": list(smoke),
+           "left_out": {"why": ["teams/01-a/code/" + f for f in left_out]}}
+    with open(os.path.join(d, "layout.json"), "w") as h:
+        json.dump(lay, h)
+    return root, os.path.join(d, "layout.json")
+
+
+def run_tool(d, *args):
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        code = pr.main(["--root", os.path.join(d, "root"), "--layout", os.path.join(d, "layout.json"), *args])
+    return code, out.getvalue()
+
+
+def test_the_exit_code_and_no_build_on_a_planted_file():
+    planted = {"m.json": '{"gpu": "' + MODELS[3] + '"}', "kas_x.py": "x = 1", "big.bin": "x" * 5_000_001,
+               "key.txt": "AKIA" + "A" * 16, "pem.txt": "-----BEGIN " + "PRIVATE KEY-----",
+               "link.txt": "X-Amz-Sig" + "nature=" + "0a" * 32, "mail.txt": "a.person" + "@" + "mail.com"}
+    with tempfile.TemporaryDirectory() as d:
+        out = os.path.join(d, "out")
+        for f, t in planted.items():
+            make_repo(d, {f: t})
+            code, text = run_tool(d, "--out", out)
+            assert code == 1 and "not built" in text and "FAIL" in text and not os.path.exists(out), f
+            assert run_tool(d)[0] == 1, f
+        make_repo(d, {"kas_x.py": "x = 1"}, left_out=["kas_x.py"])
+        code, text = run_tool(d, "--out", out)
+        assert code == 0 and "PASS" in text and os.path.exists(os.path.join(out, "SHA256SUMS"))
+
+
+def test_only_the_commit_goes_in_and_its_name_is_recorded():
+    with tempfile.TemporaryDirectory() as d:
+        root, _ = make_repo(d, {"x.py": "a = 1\n"})
+        first = pr.commit_of(root, "HEAD")
+        make_repo(d, {"x.py": "a = 2\n", "new.py": "b = 1\n"}, commit=False)
+        assert run_tool(d, "--out", os.path.join(d, "one"))[0] == 0
+        assert pr.read(os.path.join(d, "one"), "teams/01-a/code/x.py") == b"a = 1\n"
+        assert not os.path.exists(os.path.join(d, "one", "teams/01-a/code/new.py"))
+        assert pr.read(os.path.join(d, "one"), "SOURCE_COMMIT").decode().startswith(f"commit {first}\nlayout.json sha256 ")
+        make_repo(d, {"x.py": "a = 3\n"})
+        assert run_tool(d, "--commit", first, "--out", os.path.join(d, "two"))[0] == 0
+        assert pr.read(os.path.join(d, "two"), "SHA256SUMS") == pr.read(os.path.join(d, "one"), "SHA256SUMS")
+        assert b"  SOURCE_COMMIT\n" in pr.read(os.path.join(d, "two"), "SHA256SUMS")
+
+
+def test_smoke():
+    ok, bad = ["python", "-c", "open('made.txt', 'w')"], ["python", "-c", "raise SystemExit(3)"]
+    with tempfile.TemporaryDirectory() as d:
+        for n, (files, cmds, want) in enumerate((({"x.py": "a = 1"}, [ok], 0), ({"x.py": ""}, [], 0), ({"x.py": "a ="}, [ok], 1),
+                                                 ({"x.py": "a = 1"}, [ok, bad], 1), ({}, [["no-such-program"]], 1))):
+            make_repo(d, files, smoke=cmds)
+            out = os.path.join(d, str(n))
+            code, text = run_tool(d, "--out", out, "--smoke")
+            assert code == want and text.strip().endswith("FAIL" if want else "PASS"), (n, text)
+            assert not os.path.exists(os.path.join(out, "made.txt"))
 
 
 def test_two_builds_in_two_processes_are_the_same():
