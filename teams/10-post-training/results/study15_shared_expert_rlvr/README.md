@@ -22,3 +22,18 @@ The [interrupted Study 15 receipt](study15/interrupted_run.json) records 1,122.3
 The original Study 15 source snapshot was not archived. The training jobs used local study modules and a pinned model and verifier. This package supports reanalysis of the saved problem counts. Historical training reproduction requires additional source and input artifacts.
 
 Run `python verify_paired.py` from this directory with Python 3 and NumPy to reproduce the 30 saved intervals and their means for 15 problem-paired contrasts (two metrics per contrast). The script compares both bounds of each interval. In the pinned split, all 64 evaluated statements and their full test suites were distinct. None matched a training statement after Unicode and whitespace normalization, or a training test suite after removal of test ordering. This check covers exact matches under those rules.
+
+### Independent execution
+
+The [matched repeat](replication/run.json) used the same checkpoint, pinned inputs, verifier, sampling seeds, batch schedule and evaluation cohort. It added durable checkpoint save and restore around evaluation. The exact-image CPU smoke passed nine tests. The GPU entry command was `modal run --env main --detach modal_s15b.py`. Its final receipt recorded all four evaluations complete in 1,227.14 seconds versus 1,107.36 seconds originally (+10.82%). Both times cover one full function invocation. Checkpoint I/O changed between runs.
+
+| Arm | Original pass@1 | Repeat pass@1 | Original pass@4 | Repeat pass@4 | Updates, original / repeat |
+|---|---:|---:|---:|---:|---:|
+| Base, seed 4242 | 1.95% | 1.95% | 6.25% | 6.25% | 0 / 0 |
+| Protected W8 Dynamic, seed 1234 | 8.20% | 5.86% | 18.75% | 12.50% | 12 / 8 |
+| BF16 Dynamic, seed 4242 | 6.64% | 3.13% | 15.63% | 9.38% | 10 / 6 |
+| BF16 replay, seed 4242 | 5.86% | 0.39% | 12.50% | 1.56% | 6 / 6 |
+
+The baseline reproduced every problem count. All three training arms first differed in recorded optimizer telemetry at batch 3, before checkpoint restore. Replay had 228 parse failures in the repeat versus 45 originally despite the same total number of optimizer updates. The repeat Dynamic-minus-replay pass@1 difference was +2.73 points (problem-paired 95% interval +0.39 to +5.86). It stayed below the preregistered three-point threshold. The logs locate the divergence but leave its numerical cause unresolved. These are repeated executions of the same seeds. [Run events](replication/events.json) and [paired comparisons](replication/paired.json).
+
+Run `python verify_paired.py --repeat` to verify the eight frozen original contrasts and seven follow-up contrasts using the independent repeat.

@@ -1,4 +1,5 @@
 """Recompute the saved problem-paired intervals from public aggregate counts."""
+import argparse
 import json
 from pathlib import Path
 import random
@@ -23,7 +24,10 @@ FIRST_PAIRS = tuple((arm, "Base") for arm in FIRST_ARMS) + tuple(
 
 
 def main():
-    expected = json.loads((ROOT / "study15b/paired.json").read_text())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repeat", action="store_true", help="Use the independent repeat for the follow-up arms")
+    followup = "replication" if parser.parse_args().repeat else "study15b"
+    expected = json.loads((ROOT / followup / "paired.json").read_text())
     n, k, draws, seed = 64, 4, 10000, 2911
     if (expected["resamples"], expected["bootstrap_seed"]) != (draws, seed):
         raise ValueError("Bootstrap configuration changed")
@@ -35,7 +39,7 @@ def main():
     counts = {}
     cohorts = set()
     for arm in sorted({arm for pair in pairs for arm in pair}):
-        folder = "study15b" if arm.startswith("S15B_") or arm == "Base_s4242" else "study15"
+        folder = followup if arm.startswith("S15B_") or arm == "Base_s4242" else "study15"
         record = json.loads((ROOT / folder / (arm + ".json")).read_text())
         ev = record["evaluation"]
         values = ev["success_counts"]
