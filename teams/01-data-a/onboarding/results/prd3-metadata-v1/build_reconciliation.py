@@ -11,17 +11,24 @@ One row per (pack, field) that needs a decision:
   metadata gap    a pack whose B2 metadata is incomplete (the four), plus translated QA, whose language is now unresolved
   revision        B2 pins a revision that B1 leaves blank
   attribution     B1 records attribution as unknown
-  licence         the card states no licence for the pack (B1 and B2 agree on that)
+  licence         the card states no licence for the pack (B1 and B2 agree on that). TSAI's Lab Rule 1 (28 Nov) allows
+                  unstated licences once the licence and where it was found are recorded, so these are records, not
+                  open admission decisions; their per-file attribution is PRD-3 item 2
   licence_source  a pack whose licence source is recorded differently across B2 and B1's files
-  addition        each of the seven additions: whether B1 lists and ranks it, and B1's licence source and terms
+  addition        each of the seven additions: whether B1 lists and ranks it, B1's licence source, and the decision
+                  recorded for it (B1's g10_rule_check and G10's licence table, quoted)
 Nothing is decided here: every value is copied from its file, and an empty value stays empty.
 """
 import csv
 import json
+import re
 from pathlib import Path
 
 DATA_A = Path(__file__).resolve().parents[3]
 B2 = DATA_A / "onboarding"
+G10_TABLE = DATA_A.parent / "10-post-training/licences/licence_table.md"
+LAB_RULE_1 = ("TSAI Lab Rule 1 (28 Nov): NC, ND and unstated licences are allowed; record the licence and where it was "
+              "found (teams/10-post-training/docs/data_request_teams1_2_v1.md)")
 OUT = Path(__file__).with_name("reconciliation.csv")
 COLUMNS = ("pack_id", "hub_id", "item", "field", "b2_value", "b2_file", "b1_value", "b1_file", "status", "decides", "note")
 TRANSLATED_QA = "b2-nemotron-cc-v2-synthetic-translated-diverse-qa"
@@ -35,6 +42,28 @@ def read_csv(path):
 
 def b1_rows(rows, hub_id, subset=None):
     return [r for r in rows if r["hub_id"].lower() == hub_id.lower() and (subset is None or subset in r["subset"].split(";"))]
+
+
+def g10_decisions(text):
+    """{hub_id: ['<set>: <decision>', ...]} from the consolidated tables of G10's licence table (rows under a
+    '| Set | ...' header with a Decision column)."""
+    out, header = {}, None
+    for line in text.splitlines():
+        if line.startswith("| Set |"):
+            header = [c.strip() for c in line.strip().strip("|").split("|")]
+            continue
+        if header is None or line.startswith("|---"):
+            continue
+        if not line.startswith("|"):
+            header = None
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != len(header) or "Decision" not in header:
+            continue
+        row = dict(zip(header, cells))
+        for hub in re.findall(r"huggingface\.co/datasets/([\w.-]+/[\w.-]+)\)", row["Source"]):
+            out.setdefault(hub.lower(), []).append(f"{row['Set']}: {row['Decision']}")
+    return out
 
 
 def tokens(subset):
@@ -58,6 +87,7 @@ def main():
     ns = read_csv(DATA_A / "supply/new_sources_preliminary.csv")
     ranked = read_csv(DATA_A / "supply/b2_candidates.csv")
     old_intake = read_csv(B2 / "inventory/new_sources_43854e40.csv")
+    g10 = g10_decisions(G10_TABLE.read_text(encoding="utf-8"))
     dec_file, add_file = "onboarding/results/cleaning-decisions-v2/pack_cleaning_decisions.csv", \
         "onboarding/results/new-source-prep-v1/metadata.json"
     ns_file, ranked_file = "supply/new_sources_preliminary.csv", "supply/b2_candidates.csv"
@@ -93,10 +123,13 @@ def main():
                                                              for s in b["subset"].split(";"))]
             out.append(dict(pack_id=r["pack_id"], hub_id=r["hub_id"], item="licence", field="license",
                             b2_value=r["license"], b2_file=dec_file,
-                            b1_value=b1[0]["licence"] if b1 else "B1 subsets: " + "; ".join(subsets),
-                            b1_file=ns_file, status="not stated on the card",
-                            decides="patilvijay23 with G10; TSAI if no statement exists",
-                            note="B1 and B2 agree the card states no licence; per-file or per-item licences apply"))
+                            b1_value=(f"{b1[0]['licence']} (licence_source: {b1[0]['licence_source']}; lab_rule_1: "
+                                      f"{b1[0]['lab_rule_1']}; g10_rule_check: {b1[0]['g10_rule_check']})" if b1
+                                      else "B1 subsets: " + "; ".join(subsets)),
+                            b1_file=ns_file, status="not stated on the card; recorded, as Lab Rule 1 requires",
+                            decides="no admission decision under Lab Rule 1; per-file attribution: PRD-3 item 2",
+                            note=f"{LAB_RULE_1}. B1 and B2 both record the licence as not stated; B2's source is the "
+                                 "pinned card, B1's is quoted in b1_value"))
 
     gi = [r for r in decisions if r["hub_id"] == GITHUB_ISSUES]
     for r in gi:
@@ -117,16 +150,23 @@ def main():
             ranks = sorted({r["rank"] for r in for_pack(b1_rows(ranked, source["hub_id"]), pack["pack_id"])
                             if r["subset"] in {b["subset"] for b in b1}})
             listed = "; ".join(f"{b['subset']}: licence_source '{b['licence_source']}', lab_rule_1 '{b['lab_rule_1']}', "
-                               f"pretraining_use '{b['pretraining_use']}', in_b2_pin '{b['in_b2_pin']}'" for b in b1)
-            conflict = "research purposes only" in json.dumps(source.get("terms", "")).lower() and any(
-                "allowed" in b["lab_rule_1"] for b in b1)
+                               f"pretraining_use '{b['pretraining_use']}', in_b2_pin '{b['in_b2_pin']}', "
+                               f"g10_rule_check '{b['g10_rule_check']}'" for b in b1)
+            recorded = "; ".join(g10.get(source["hub_id"].lower(), []))
+            research_only = "research purposes only" in json.dumps(source.get("terms", "")).lower()
+            notes = []
+            if "D8 note" in listed:
+                notes.append("B1's licence source cites the D8 note (#941), not the card")
+            if research_only:
+                notes.append("the card says research purposes only; the recorded decision does not mention that "
+                             "clause or pretraining use, which are for TSAI to confirm for B2")
             out.append(dict(pack_id=pack["pack_id"], hub_id=source["hub_id"], item="addition", field="b1 listing and terms",
                             b2_value=f"license '{pack['metadata']['license']}', license_source '{pack['metadata']['license_source']}'",
                             b2_file=add_file, b1_value=listed or "not listed", b1_file=f"{ns_file}; {ranked_file}",
-                            status=("terms conflict" if conflict else "listed") + ("; ranked " + ", ".join(ranks) if ranks else "; not ranked"),
+                            status=("listed" + ("; ranked " + ", ".join(ranks) if ranks else "; not ranked")
+                                    + ("; G10 table: " + recorded if recorded else "; no G10 table row")),
                             decides="TSAI and G10 for terms; TEJASKUMAR-REDDY-J (B1) for the listing",
-                            note=("B1 allows it but the card says research purposes only" if conflict else
-                                  "B1's licence source cites the D8 note (#941)" if "D8 note" in listed else "")))
+                            note="; ".join(notes)))
 
     with open(OUT, "w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=COLUMNS, lineterminator="\n")
