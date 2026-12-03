@@ -56,7 +56,8 @@ def test_every_shipped_set_has_a_pin():
 
 
 def test_production_set_is_v32_and_the_default_stays_v2():
-    assert fpset.PRODUCTION_VERSION == fpset.VERSION == "v32"
+    # Not tied to fpset.VERSION: a later set (v33) can ship without a change to the production pin.
+    assert fpset.PRODUCTION_VERSION == "v32"
     assert fpset.PINS["v32"] == "6d579bdf67a5348210d0c20439b75df27d71c22e3828445b2466171b8243ea5c"
     assert fpset.DEFAULT_VERSION == "v2"
 
@@ -68,7 +69,8 @@ def test_production_set_passes_the_full_check():
 
 
 def test_v32_holds_v3_unchanged():
-    """v3.2 is v3 plus new sets: every v3 benchmark file is in v3.2 with the same sha256."""
+    """v3.2 is v3 plus new sets: every v3 benchmark file is in v3.2 with the same sha256. Only not_covered.json
+    differs (v3.1 took indicqa out of it)."""
     v3 = (FINGERPRINTS / "v3" / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
     v32 = set((FINGERPRINTS / "v32" / "SHA256SUMS").read_text(encoding="utf-8").splitlines())
     assert [line for line in v3 if not line.endswith("not_covered.json") and line not in v32] == []

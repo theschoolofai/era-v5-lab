@@ -27,8 +27,9 @@ moves to it only when it changes its pin.
 
 ## What v3.2 holds
 
-v3.2 is v3 (frozen, `db85c9a0…`, 35 benchmarks) plus 4 benchmarks. Every v3 file is in v3.2 with the same sha256
-(`test_v32_holds_v3_unchanged`).
+v3.2 is v3 (frozen, `db85c9a0…`, 35 benchmarks) plus 4 benchmarks. Every v3 benchmark file is in v3.2 with the
+same sha256 (`test_v32_holds_v3_unchanged`). Only `not_covered.json` differs: v3.1 took `indicqa` out of it, because
+IndicQA is now in the set.
 
 | Added in | Benchmark | Items | N-grams |
 |---|---|---:|---:|
