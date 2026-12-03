@@ -126,3 +126,45 @@ This closes the missing GPU rehearsal for these tiny FP32 configurations. It doe
 | 1235 | native_experts | 11.0772705078 | 11.0772705078 | 0 | PASS |
 
 CPU and GPU parents are trained independently on their respective devices. Compare each grown loss to its own immediate parent; cross-device parent losses are not a parity assertion. The archived `needs_gpu_run: true` inside the original CPU record describes that CPU-only run; the separate `gpu_rehearsal` record has device cuda and `needs_gpu_run: false`.
+
+
+## Recovery diagnosis and one matched follow-up
+
+![Recovery diagnostic curves](recovery_diagnostics.svg)
+
+The original GPU epsilon-0.1 traces end at validation NLL 24.02 and 19.58, compared with parent baselines 11.02 and 10.97. They diverge rather than slowly approach recovery. Original training losses and gradient norms were not recorded, so those historical training curves cannot be reconstructed.
+
+Audit: the original rehearsal built a fresh optimizer and took constant peak-LR steps. Although the config said WSD, its fractions were zero and the mechanics loop did not call the main schedule helpers. The parent had only two updates, and two training batches were repeated. That was a mechanics rehearsal, not the main stage recipe. Fresh state also discards parent momentum; this follow-up controls that policy but does not prove production optimizer-state migration.
+
+One follow-up was frozen before training, with no LR or seed search:
+
+- Same two seeds, epsilon 0.1, model shape, FP32 precision and exact validation batch hashes.
+- 128 unique frozen training batches rather than two; 256 parent updates (two passes), then 200 updates for each paired continuation.
+- Same peak Muon LR 0.006 and AdamW LR 0.001. WSD comes from `configs/arms/dryrun2.yaml`: 5% warmup, 10% decay, final scale zero. Calls the main `lr_scale` and `set_lr_scale` at every update, restarting WSD at the new stage.
+- Unchanged dense control and upcycled model start from the same parent, use the same training order and stochastic seed, and both receive fresh optimizer state. No production momentum migration is claimed.
+- Full 200-step curves are retained even after first recovery, with training loss, preclip gradient norm, effective LR scale and validation loss recorded. The strict recovery threshold is unchanged.
+
+This changes parent exposure, data variety and scheduling together. It tests the combined setup, not which individual factor caused the earlier failures. A longer-trained parent is not automatically a better parent; its validation trajectory is shown in the figure.
+
+| Seed | Arm | Parent NLL | Step-zero NLL | First recovery | Final NLL at 200 |
+| --- | --- | --- | --- | --- | --- |
+| 1234 | dense_control | 11.71343899 | 11.71343899 | 0 | 16.61805010 |
+| 1234 | epsilon_0.1 | 11.71343899 | 11.73472023 | 2 | 15.01543236 |
+| 1235 | dense_control | 10.85986233 | 10.85986233 | 0 | 9.98754978 |
+| 1235 | epsilon_0.1 | 10.85986233 | 10.86390018 | 2 | 9.95712090 |
+
+Both grown runs recover at update 2 and pass the stated recovery gate for these inputs. The dense control starts at its own baseline, so its step-zero pass is expected and is not a recovery achievement. Seed 1234 later worsens in both arms while training loss falls, consistent with overfitting or continuation instability on this tiny setup; this does not establish the exact cause. Seed 1235 ends below baseline in both arms. Recovery once does not establish sustained quality or production stability.
+
+The original failed traces remain intact. The matched follow-up is in `matched_followup` inside [combined evidence](cpu_report.json); its predeclared plan is embedded there. Exact command/output is in [combined output](cpu_output.txt). The validation set still has only 16 targets, so no quality ranking or production-scale conclusion is supported. Depth-growth production recovery remains unproven.
+
+Reproduce the one matched run:
+
+```sh
+CUBLAS_WORKSPACE_CONFIG=:4096:8 python -B teams/05-architecture/lab5/readiness_r2/check_step0.py --followup --device cuda --out matched_followup.json --sample-zip "$R2_SAMPLE_ZIP" --tokenizer "$R2_TOKENIZER" --byte-table "$R2_BYTE_TABLE"
+```
+
+Rebuild the figure (optional matplotlib dependency):
+
+```text
+python -B teams/05-architecture/lab5/readiness_r2/check_step0.py --plot-evidence teams/05-architecture/lab5/readiness_r2/cpu_report.json --out teams/05-architecture/lab5/readiness_r2/recovery_diagnostics.svg
+```

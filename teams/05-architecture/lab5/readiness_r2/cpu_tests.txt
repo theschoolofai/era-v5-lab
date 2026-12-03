@@ -2,4 +2,4 @@ python -B -m pytest teams/05-architecture/tests/test_growth_step0_loss.py teams/
 
 .................................................... [ 75%]
 .................                                             [100%]
-69 passed, 1 warning, 31 subtests passed in 13.98s
+69 passed, 1 warning, 31 subtests passed in 12.55s

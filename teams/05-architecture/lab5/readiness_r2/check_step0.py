@@ -30,7 +30,7 @@ from week2.growth_dense_channels import build_dense_channel_upcycle, load_dense_
 from week2.growth_native import convert_native_stage, file_sha256, _pair, _restore_model
 from week2.growth_optimizer import audit_optimizer
 from week2.model import LanguageModel
-from week2.optim import build_optimizer
+from week2.optim import build_optimizer, lr_scale, set_lr_scale
 from week2.team7_checkpoints import write_native_checkpoint
 
 SAMPLE_SHA = "59fa869f4faade1ada4f6e119d62fb08cf53bc6a871e8f6127ec69385666b928"
@@ -269,7 +269,7 @@ def verify_sample(path, destination):
     return dict(zip_sha256=SAMPLE_SHA, verified_shard_files=240)
 
 
-def real_inputs(sample_zip, directory, tokenizer, table, device):
+def real_inputs(sample_zip, directory, tokenizer, table, device, train_batch_count=2):
     """Use the normal G6 mixture loader/G5 adapter; do not redistribute the sample."""
     from week2.artifacts import Artifacts, P1536_SHA256
     from week2.mixture_source import load_loader, MixtureStream
@@ -285,11 +285,12 @@ def real_inputs(sample_zip, directory, tokenizer, table, device):
     spec.pop("kas_prior")  # The unmodified KAS initializer reads the released raw counts.
     inputs = {}
     for split in ("train", "validation"):
+        batch_count = train_batch_count if split == "train" else 2
         cfg = dict(seed=2026,
                    shards=dict(roots=[str(sample / "shards")], split=split,
                                tokenizer_sha256=P1536_SHA256, eos_id=art.eos_id,
                                bos_id=art.bos_id, pad_id=art.pad_id, verify="full", missing="error"),
-                   stages=[dict(from_batch=0, seq_len=8, rows=1)], total_batches=2,
+                   stages=[dict(from_batch=0, seq_len=8, rows=1)], total_batches=batch_count,
                    weights=dict(lanes={"english": 1.0}, always_on=[]), byte_table=str(table),
                    packing=dict(pool=16, always_on=dict(min_windows=64, max_windows=256,
                                                        span_batches=[2, 8], max_wait_batches=2)),
@@ -300,7 +301,7 @@ def real_inputs(sample_zip, directory, tokenizer, table, device):
         loader = load_loader(path)
         stream = MixtureStream(loader, 1, 8)
         frozen = []
-        for _ in range(2):
+        for _ in range(batch_count):
             x, y, lengths, docs, pos = stream.next(device)
             frozen.append(dict(x=x.clone(), y=y.clone(), segments=(docs.clone(), pos.clone())))
         inputs[split] = frozen
@@ -309,7 +310,7 @@ def real_inputs(sample_zip, directory, tokenizer, table, device):
                                  batch_sha256=[sha(b"".join(t.detach().cpu().numpy().tobytes()
                                                         for t in (b["x"], b["y"], *b["segments"]))) for b in frozen],
                                  scored_tokens=sum(int((b["y"] != -100).sum()) for b in frozen))
-    provenance["scope"] = "Two English-only batches per split; parity mechanics, not a production mixture or quality evaluation"
+    provenance["scope"] = "English-only frozen training batches and two validation batches; mechanics, not a production mixture or quality evaluation"
     return spec, art, inputs, provenance
 
 
@@ -446,10 +447,149 @@ def recovery_run(options):
     print("Recovery proof PASS for measured configurations")
 
 
+
+def run_matched_followup(options):
+    """One predeclared setup, no LR/seed search. Dense control vs epsilon 0.1."""
+    import yaml
+    if not options.sample_zip or options.device != "cuda" or options.autocast != "none":
+        raise ValueError("Matched follow-up requires published sample, CUDA, no autocast")
+    torch.set_num_threads(1)
+    torch.use_deterministic_algorithms(True)
+    torch.backends.cuda.matmul.allow_tf32 = False
+    torch.backends.cudnn.allow_tf32 = False
+    recipe_file = TEAM / "configs/arms/dryrun2.yaml"
+    recipe = yaml.safe_load(recipe_file.read_text())["optim"]
+    optcfg = optimizer_config()
+    optcfg.update({key: recipe[key] for key in ("muon_lr", "schedule", "warmup_frac", "decay_frac", "final_lr_frac")})
+    plan = dict(parent_updates=256, continuation_updates=200, train_batches=128, epsilon=0.1,
+                seeds=options.seeds, optimizer=optcfg, optimizer_source="configs/arms/dryrun2.yaml WSD fields; unchanged mechanics peak LRs",
+                recipe_sha256=file_sha256(recipe_file),
+                reset_policy="fresh optimizer in BOTH dense control and upcycle; WSD restarts per stage",
+                hypothesis="Does recovery improve with varied training batches, a longer-trained parent and main WSD? Combined setup check, not a causal ablation.")
+    options.out.parent.mkdir(parents=True, exist_ok=True)
+    options.out.with_suffix(".plan.json").write_bytes((json.dumps(plan,indent=2)+"\n").encode())
+    results = []
+    with tempfile.TemporaryDirectory() as temporary:
+        spec, art, inputs, provenance = real_inputs(options.sample_zip, Path(temporary),
+              options.tokenizer.resolve(), options.byte_table.resolve(), options.device, train_batch_count=128)
+        old = json.loads((TEAM / "lab5/readiness_r2/cpu_report.json").read_text())["recovery_gpu"]["provenance"]
+        if provenance["validation"]["batch_sha256"] != old["validation"]["batch_sha256"]:
+            raise ValueError("Fixed validation batches changed; follow-up refused")
+        def evaluate(model):
+            return measure_step0_parity(model, model, inputs["validation"],
+                lambda m,b: scored_ntp_loss(m,b["x"],b["y"],b.get("segments")),
+                atol=0.0,rtol=0.0)["parent_loss"]
+        def update(model, optimizer, batch, step, total):
+            model.train()
+            model.clear_router_bias_load()
+            optimizer.zero_grad(set_to_none=True)
+            scale = lr_scale(step,total,optcfg)
+            set_lr_scale(optimizer,scale)
+            loss = scored_ntp_loss(model,batch["x"],batch["y"],batch.get("segments")) / int((batch["y"] != -100).sum())
+            loss.backward()
+            norm = torch.nn.utils.clip_grad_norm_(model.parameters(),1.0,error_if_nonfinite=True)
+            optimizer.step()
+            model.update_router_bias()
+            return dict(step=step, train_loss=float(loss.detach()), preclip_grad_norm=float(norm),
+                        lr_scale=scale, muon_lr=optcfg["muon_lr"]*scale, adamw_lr=optcfg["lr"]*scale)
+        for seed in options.seeds:
+            parent = model_for(spec,art,seed,options.device)
+            opt = build_optimizer(parent,optcfg)
+            audit_optimizer(parent,opt)
+            source_trace = [dict(step=0,val_loss=evaluate(parent))]
+            for step in range(1,257):
+                row = update(parent,opt,inputs["train"][(step-1)%128],step,256)
+                if step % 16 == 0:
+                    row["val_loss"] = evaluate(parent)
+                source_trace.append(row)
+            baseline = evaluate(parent)
+            print(json.dumps(dict(seed=seed,stage="parent",updates=256,baseline=baseline)),flush=True)
+            for arm in ("dense_control","epsilon_0.1"):
+                # Reset stochastic training RNG identically for paired continuations.
+                if arm == "dense_control":
+                    grown = copy.deepcopy(parent)
+                    receipt = dict(kind="unchanged_dense_control")
+                else:
+                    grown,receipt = production_upcycle(parent,art,seed,0.1,options.device)
+                torch.manual_seed(seed+700)
+                optimizer = build_optimizer(grown,optcfg)
+                audit_optimizer(grown,optimizer)
+                observations = [(0,evaluate(grown))]
+                trace = []
+                for step in range(1,201):
+                    row = update(grown,optimizer,inputs["train"][(step-1)%128],step,200)
+                    row["val_loss"] = evaluate(grown)
+                    observations.append((step,row["val_loss"]))
+                    trace.append(row)
+                    if step % 50 == 0:
+                        print(json.dumps(dict(seed=seed,arm=arm,step=step,val_loss=row["val_loss"])),flush=True)
+                result = dict(seed=seed,arm=arm,source_trace=source_trace,training_trace=trace,
+                              parent_spec=public_spec(parent.spec),grown_spec=public_spec(grown.spec),receipt=receipt,
+                              recovery=check_recovery(baseline,observations,max_steps=200))
+                results.append(result)
+                report = dict(plan=plan,device=options.device,torch=str(torch.__version__),parameter_dtype="float32",
+                              autocast="none",provenance=provenance,records=results,
+                              scope="matched setup rehearsal, not production-scale or isolated-factor evidence")
+                options.out.write_bytes((json.dumps(report,indent=2,allow_nan=False)+"\n").encode())
+                print(json.dumps(dict(seed=seed,arm=arm,recovered_at=result["recovery"]["recovered_at_step"],
+                       final_loss=observations[-1][1],recovery_pass=result["recovery"]["recovery_pass"])),flush=True)
+    if any(not r["recovery"]["recovery_pass"] for r in results):
+        raise SystemExit("FAIL: matched follow-up contains unrecovered arms; evidence retained")
+    print("Matched follow-up PASS for measured configurations")
+
+
+
+def plot_diagnostics(evidence, destination):
+    """Optional static figure; training/parity paths do not depend on matplotlib."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    data = json.loads(Path(evidence).read_text())
+    fig, axes = plt.subplots(2,2,figsize=(12,8),constrained_layout=True)
+    a,b,c,d = axes.flat
+    for row in data["recovery_gpu"]["records"]:
+        if row["epsilon"] == 0.1:
+            baseline = row["recovery"]["parent_loss"]
+            points = row["recovery"]["observations"]
+            a.plot([x["step"] for x in points],[x["loss"]-baseline for x in points],label=str(row["seed"]))
+    a.set(title="Original sample recovery: validation loss change",xlabel="Updates",ylabel="NLL minus parent baseline")
+    seen = set()
+    for row in data["matched_followup"]["records"]:
+        seed,arm = row["seed"],row["arm"]
+        color = "tab:blue" if seed == 1234 else "tab:orange"
+        style = "--" if arm == "dense_control" else "-"
+        label = f"{seed} {arm}"
+        q = row["recovery"]
+        b.plot([x["step"] for x in q["observations"]],
+               [x["loss"]-q["parent_loss"] for x in q["observations"]],style,color=color,label=label)
+        c.plot([x["step"] for x in row["training_trace"]],
+               [x["train_loss"] for x in row["training_trace"]],style,color=color,label=label)
+        if seed not in seen:
+            points = [x for x in row["source_trace"] if "val_loss" in x]
+            d.plot([x["step"] for x in points],[x["val_loss"] for x in points],color=color,label=str(seed))
+            seen.add(seed)
+    b.set(title="Matched follow-up: validation loss change",xlabel="Updates",ylabel="NLL minus parent baseline")
+    c.set(title="Matched follow-up: training loss",xlabel="Updates",ylabel="Train mean NLL (varied batches)")
+    d.set(title="Longer parent training: fixed validation loss",xlabel="Parent updates",ylabel="Validation mean NLL")
+    for axis in (a,b):
+        axis.axhline(0,color="black",linewidth=0.8)
+    for axis in axes.flat:
+        axis.grid(alpha=0.2)
+        axis.legend(fontsize=8)
+    fig.suptitle("R2 tiny FP32 rehearsal: diagnostic curves, not production acceptance",fontsize=13)
+    fig.savefig(destination,metadata={"Date":None})
+    plt.close(fig)
+    if Path(destination).suffix.lower() == ".svg":
+        image = Path(destination)
+        image.write_bytes(("\n".join(line.rstrip() for line in image.read_text().splitlines())+"\n").encode())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--recovery", action="store_true")
+    parser.add_argument("--followup", action="store_true")
+    parser.add_argument("--plot-evidence", type=Path)
     parser.add_argument("--epsilon", type=float, nargs="+", default=[0.0, 0.1])
     parser.add_argument("--recovery-steps", type=int, default=200)
     parser.add_argument("--atol", type=float, default=1e-6)
@@ -464,6 +604,12 @@ def main():
     args = parser.parse_args()
     if args.sample_zip and not (args.tokenizer and args.byte_table):
         parser.error("--sample-zip requires --tokenizer and --byte-table")
+    if args.plot_evidence:
+        plot_diagnostics(args.plot_evidence,args.out)
+        return
+    if args.followup:
+        run_matched_followup(args)
+        return
     if args.recovery:
         if args.autocast != "none":
             parser.error("Recovery rehearsal currently requires FP32 without autocast")

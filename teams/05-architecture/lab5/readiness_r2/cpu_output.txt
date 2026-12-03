@@ -140,3 +140,31 @@ CUBLAS_WORKSPACE_CONFIG=:4096:8 python -B teams/05-architecture/lab5/readiness_r
 {"seed": 1235, "epsilon": 0.1, "transition": "production_partitioned_upcycle", "step0_change": 0.002826690673828125, "recovered_at": null, "recovery_pass": false}
 {"seed": 1235, "epsilon": 0.1, "transition": "copied_depth_2_to_3", "status": "BLOCKED: preceding upcycle did not recover"}
 FAIL: recovery or epsilon-zero parity gate; evidence retained
+
+
+=== One predeclared matched follow-up ===
+CUBLAS_WORKSPACE_CONFIG=:4096:8 python -B teams/05-architecture/lab5/readiness_r2/check_step0.py --followup --device cuda --out matched_followup.json --sample-zip "$R2_SAMPLE_ZIP" --tokenizer "$R2_TOKENIZER" --byte-table "$R2_BYTE_TABLE"
+
+{"seed": 1234, "stage": "parent", "updates": 256, "baseline": 11.713438987731934}
+{"seed": 1234, "arm": "dense_control", "step": 50, "val_loss": 14.074499130249023}
+{"seed": 1234, "arm": "dense_control", "step": 100, "val_loss": 13.591704845428467}
+{"seed": 1234, "arm": "dense_control", "step": 150, "val_loss": 15.071836471557617}
+{"seed": 1234, "arm": "dense_control", "step": 200, "val_loss": 16.61805009841919}
+{"seed": 1234, "arm": "dense_control", "recovered_at": 0, "final_loss": 16.61805009841919, "recovery_pass": true}
+{"seed": 1234, "arm": "epsilon_0.1", "step": 50, "val_loss": 14.055927753448486}
+{"seed": 1234, "arm": "epsilon_0.1", "step": 100, "val_loss": 13.629725933074951}
+{"seed": 1234, "arm": "epsilon_0.1", "step": 150, "val_loss": 13.310515403747559}
+{"seed": 1234, "arm": "epsilon_0.1", "step": 200, "val_loss": 15.015432357788086}
+{"seed": 1234, "arm": "epsilon_0.1", "recovered_at": 2, "final_loss": 15.015432357788086, "recovery_pass": true}
+{"seed": 1235, "stage": "parent", "updates": 256, "baseline": 10.859862327575684}
+{"seed": 1235, "arm": "dense_control", "step": 50, "val_loss": 10.101784706115723}
+{"seed": 1235, "arm": "dense_control", "step": 100, "val_loss": 10.706445217132568}
+{"seed": 1235, "arm": "dense_control", "step": 150, "val_loss": 10.29950761795044}
+{"seed": 1235, "arm": "dense_control", "step": 200, "val_loss": 9.987549781799316}
+{"seed": 1235, "arm": "dense_control", "recovered_at": 0, "final_loss": 9.987549781799316, "recovery_pass": true}
+{"seed": 1235, "arm": "epsilon_0.1", "step": 50, "val_loss": 10.088191509246826}
+{"seed": 1235, "arm": "epsilon_0.1", "step": 100, "val_loss": 10.703274726867676}
+{"seed": 1235, "arm": "epsilon_0.1", "step": 150, "val_loss": 10.317173957824707}
+{"seed": 1235, "arm": "epsilon_0.1", "step": 200, "val_loss": 9.957120895385742}
+{"seed": 1235, "arm": "epsilon_0.1", "recovered_at": 2, "final_loss": 9.957120895385742, "recovery_pass": true}
+Matched follow-up PASS for measured configurations
