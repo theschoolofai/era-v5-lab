@@ -12,6 +12,9 @@ The cleaner is `spec_v1_1/clean.py` at sha256 `b9e78f73…`, loaded in memory af
 | `onboarding/results/prd3-privacy-v1/probe_markup_da_f1_005.py` | B: markup test, added after TEJASKUMAR-REDDY-J's answer of 3 Dec | `probe_markup_results.csv` |
 | `onboarding/results/prd3-privacy-v1/price_real_reads.py` | B: real-data pass, step 0 (Parquet footers only) | `price.csv` in the ignored `out/` |
 | `onboarding/results/prd3-privacy-v1/count_real_rows.py` | B: real-data pass, read and count | `real_row_counts.csv`, `real_rows_evidence.json` |
+| `onboarding/results/prd3-privacy-v1/count_indian_addresses.py` | B: Indian address counts, on the saved rows | `indian_address_counts.csv` |
+| `onboarding/results/prd3-privacy-v1/scan_jupyter_languages.py` | B: where each language's rows sit in the pinned `jupyter-scripts` file (`lang` column only) | `scan.json` in the ignored `out/` |
+| `onboarding/results/prd3-privacy-v1/read_jupyter_languages.py` | B: B2's three `jupyter-scripts` packs, read by language | rows in the ignored `out/` |
 
 Part C (`prd3-transfers-v1/da_c8_002_exception.md`) is a document, with no script.
 
@@ -32,7 +35,10 @@ Part C (`prd3-transfers-v1/da_c8_002_exception.md`) is a document, with no scrip
 | `diagnose_second_pass.py` | `373894eb8b36` |
 | `probe_markup_da_f1_005.py` | `ffc248c27028` |
 | `price_real_reads.py` | `f8e1c58da378` |
-| `count_real_rows.py` | `ad03b17983f1` (sections 15 on; sections 9–11 ran `965a9a5e459b`, before the gated-read and reuse options) |
+| `count_real_rows.py` | `6cc5af447766` (sections 25 on, with the notebook cell rule; sections 15–16 ran `ad03b17983f1`, sections 9–11 `965a9a5e459b`) |
+| `count_indian_addresses.py` | `d76c281563e1` (sections 26 on; sections 20–21 ran `c46ccac884a0`, before the notebook cell rule) |
+| `scan_jupyter_languages.py` | `20b600adc57a` |
+| `read_jupyter_languages.py` | `0dc6c78da5d4` (section 24; section 23 ran the version before `--all`) |
 | `onboarding/adapters.py` (`RangeFile`) | `a2ae316417b9` |
 | `onboarding/stratified_sampling.py` (`sample_reader`) | `c78c6db10868` |
 | `onboarding/output_safety.py` | `906eb3b8ef04` |
@@ -64,6 +70,21 @@ Every command and its output is in `run.txt`.
 | `count_real_rows.py --from-rows`, two recounts of section 15's rows (section 16) | 118.39, 116.68 | the same counts as section 15; the same evidence in both recounts; reading sheets identical |
 | onboarding tests, after the gated read (section 18) | 25.67 | 449 passed, 2 subtests passed |
 | onboarding tests, full suite after item 4's commit (section 19) | 25.65 | 461 passed, 2 subtests passed |
+| `count_indian_addresses.py` on section 15's saved rows (section 20) | 46.80 | 26 packs, 72,246 rows: 51,756 PIN matches, 44 with a place word |
+| `count_indian_addresses.py`, second run (section 21) | 42.20 | same hash |
+| onboarding tests, full suite at item 4's follow-up `4ab10a33` (section 21) | 26.76 | 465 passed, 2 subtests passed |
+| `scan_jupyter_languages.py`, `lang` column only (section 22) | 99.96 | 490,067 bytes; 115 groups, 114,314 rows: Python 110,700, Julia 1,536, R 915, 25 other languages 1,163 |
+| `read_jupyter_languages.py`, to 100 Julia and R rows (section 23) | 65.33 | 45,910,611 bytes; superseded by section 24 |
+| `read_jupyter_languages.py --all` (section 24) | 549.53 | 437,836,771 bytes; Python 3,000, Julia 1,536, R 915 rows; every group's language counts match the scan |
+| `count_real_rows.py --from-rows` of all reads, notebooks on markdown cells (section 25) | 176.34 | 29 packs, 77,697 rows; 238 markup and 183 issue and notebook reading items |
+| `count_indian_addresses.py` of all reads (section 26) | 68.20 | 47,112 PIN matches, 22 with a place word |
+| second runs of both counts (section 27) | 189.26, 69.22 | the same three hashes; reading sheets identical |
+| onboarding tests, full suite (section 27) | 28.65 | 465 passed, 2 subtests passed |
+
+Sections 25 and 26 replace the earlier counts. Point 3 is about markdown cells, and the earlier counts took everything
+outside markdown code fences as prose in the two notebook packs, whose cells StarCoder marks with `<jupyter_text>`,
+`<jupyter_code>` and `<jupyter_output>`. Notebook packs are now counted twice: on markdown cells, which give the
+committed totals and the reading items, and with every script comment line as an upper bound.
 
 The read in section 9 is network-bound (49 s of CPU in 292 s). Its counts skipped rows that already held upstream
 placeholders, so section 10 recounts the saved rows with those placeholders blanked. The read used B2's caps, raised to
@@ -82,8 +103,9 @@ Their evidence file differs from section 15's only in marking each pack as recou
 | `probe_results.csv` | `ad1a6e2355d556051fa5839b7e5a1864785ab704fa4a25eb0334577c7a5d3317` |
 | `second_pass.json` | `51586e1117a2a974709ddaa7736fcced5b23304bb8d05dc07b43f30a54ac69df` |
 | `probe_markup_results.csv` | `a827a4ba41048370eb8b19038be17d0518c18cd48685996851e967eb01778b48` |
-| `real_row_counts.csv` | `e30011b5999075af07af4d17cafc73cf07a6baa775e96b161c127a503d95a6e4` |
-| `real_rows_evidence.json` | `62668c740559c24f3d252f562c60c599bc5b4914e7de9fc2cce62d46d8deb651` |
+| `real_row_counts.csv` | `899e2b2db6b340b8d498afe983b9d81e3ebc96a84b4c37f9a873ece975060424` (sections 25 and 27; was `e30011b5…`) |
+| `real_rows_evidence.json` | `085b0be97de5570a09222083cfbf48252dac2b494ec037e66bd99b4f83f69220` (sections 25 and 27; was `62668c74…`) |
+| `indian_address_counts.csv` | `b2605e7ce5f5a784009b39731c68855e7d939b70f536389bee7e7c65586ebea3` (sections 26 and 27; was `6ac34bfb…`) |
 
 A second run of the three scripts gave the same three hashes. The markup test also gave the same hash on a second run,
 and `probe_results.csv` was unchanged after it. The diagnostic replays three profiles over 1,000
@@ -92,8 +114,13 @@ the pilot's documents; none runs on a GPU, so no sync check applies. The static 
 (section 6 of `run.txt`) has no hit.
 
 `count_real_rows.py` runs the pinned cleaner's F1 rules one row at a time, because they are per-document functions;
-44,623 rows take about 40 s of CPU, and 72,246 rows about 115 s. The static speed audit of the two real-data scripts
-(sections 12 and 17) has no hit.
+44,623 rows take about 40 s of CPU, and 72,246 rows about 115 s. `count_indian_addresses.py` runs one regex per row on
+the same rows (about 41 s of CPU). With the notebook cell rule and all 77,697 rows, the two counts take about 180 s and
+67 s of CPU; the cell rule walks a script's lines one at a time. The static speed audit of the real-data scripts
+(sections 12, 17, 21 and 27) has one hit:
+- `read_jupyter_languages.py` calls `pyarrow.compute.indices_nonzero` on CPU Arrow arrays, to find one language's rows
+  in a row group;
+- there is no torch and no GPU, so nothing syncs.
 
 ## Tests
 

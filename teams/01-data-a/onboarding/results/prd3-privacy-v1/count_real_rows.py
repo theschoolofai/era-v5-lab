@@ -13,7 +13,10 @@ Hub file, and the jupyter-scripts packs have no sampling design yet. With --reus
 holds are taken from its saved rows; with --from-rows, every pack is, and nothing is read from the network.
 
 For each row, the prose is what the route leaves to its prose rule: candidate_privacy's markup splitter separates code,
-math and tags for the markup and the issue and notebook packs; English packs are prose throughout. Those spans, and the
+math and tags for the markup and the issue and notebook packs; English packs are prose throughout. In the notebook
+packs only markdown cells are prose: the text cells of StarCoder's structured notebooks (<jupyter_text>), and in
+scripts the comment lines of jupytext [markdown] cells; each notebook pack is counted a second time with every script
+comment line as prose, as an upper bound. The three jupyter-scripts packs are read by read_jupyter_languages.py. Those spans, and the
 placeholders the upstream data already holds (<EMAIL>, <NAME>, <KEY> and so on), are replaced by a private-use character
 of the same length, as candidate_privacy protects them, so offsets hold and no rule sees them. On the prose only:
   prose F1        the pinned cleaner's _f1_prose, as on today's markup route
@@ -56,6 +59,72 @@ GATED_SOURCES = {"bigcode/starcoderdata", "bigcode/the-stack-github-issues", "nv
 # One asset routed per record by its lang label; a seeded sample would hold almost no Julia or R rows (B2's record).
 NO_DESIGN = {"b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered": "no sampling design: records are split by lang"}
 PU = "\U000F0000"  # a private-use character: no rule matches it
+# B2 splits the one jupyter-scripts source asset into three packs by `lang`; read_jupyter_languages.py reads them.
+JUPYTER_SCRIPTS = "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered"
+LANG_PACKS = [f"{JUPYTER_SCRIPTS}-{suffix}" for suffix in ("julia", "python", "r")]
+# Notebook packs: only markdown cells are prose (TEJASKUMAR-REDDY-J's point 3, 3 Dec). StarCoder's structured notebooks
+# mark cells with these tokens; scripts carry markdown cells as `#` comments, marked as jupytext cells only sometimes.
+NOTEBOOK_PACKS = {"b2-starcoderdata-jupyter-jupyter-structured-clean-dedup",
+                  "b2-starcoder2data-extras-issues-kaggle-kaggle", *LANG_PACKS}
+CELL_TOKEN = re.compile(r"<(jupyter_start|jupyter_text|jupyter_code|jupyter_output|jupyter_script|empty_output)>")
+JUPYTEXT_MARKDOWN = re.compile(r"#\s*(?:%%|\+).*\[markdown\]")
+CELL_MARKER = re.compile(r"#\s*(?:%%|\+|-\s*$|In\s*\[)")
+COMMENT = re.compile(r"[ \t]*#(?!!)")
+STRICT, LOOSE = "markdown cells", "markdown cells and all comments"
+
+
+def script_prose(text, start, end, mode):
+    """Prose spans in the script text[start:end]: STRICT takes the comment lines of jupytext [markdown] cells,
+    LOOSE every comment line (a markdown cell or a code comment; a script does not say which)."""
+    spans, in_markdown, pos = [], False, start
+    for line in text[start:end].splitlines(keepends=True):
+        a, pos = pos, pos + len(line)
+        body = line.rstrip("\r\n")
+        if JUPYTEXT_MARKDOWN.match(body):
+            in_markdown = True
+            continue
+        if CELL_MARKER.match(body):
+            in_markdown = False
+            continue
+        comment = bool(COMMENT.match(body))
+        if comment and (mode == LOOSE or in_markdown):
+            spans.append((a, pos))
+        elif body.strip() and not comment:
+            in_markdown = False  # a code line ends a markdown cell
+    return spans
+
+
+def notebook_fixed(text, mode):
+    """Everything in a notebook row except its markdown cells: code, output and script cells, and the cell tokens."""
+    tokens = list(CELL_TOKEN.finditer(text))
+    if not tokens:
+        prose = script_prose(text, 0, len(text), mode)
+    else:
+        prose = []
+        for i, m in enumerate(tokens):
+            end = tokens[i + 1].start() if i + 1 < len(tokens) else len(text)
+            if m.group(1) == "jupyter_text":
+                prose.append((m.end(), end))
+            elif m.group(1) == "jupyter_script":
+                prose.extend(script_prose(text, m.end(), end, mode))
+    fixed, cursor = [], 0
+    for a, b in sorted(prose):
+        if a > cursor:
+            fixed.append((cursor, a))
+        cursor = max(cursor, b)
+    if cursor < len(text):
+        fixed.append((cursor, len(text)))
+    return fixed
+
+
+def fixed_spans(text, group, pack_id, mode="prose"):
+    """The spans no prose rule sees: markdown code, math and tags (and, in notebooks, everything but markdown cells)."""
+    if group == "english":
+        return []
+    fixed = [(a, b) for a, b, kind, *_ in _b2_markup_spans(text, "markdown") if kind in ("code", "math", "tag")]
+    if pack_id in NOTEBOOK_PACKS:
+        fixed += notebook_fixed(text, mode)
+    return fixed
 
 
 def closure_patterns(fn):
@@ -221,22 +290,32 @@ def read_packs(targets, out, include_gated=(), reuse=None):
             "rows_file_sha256": save_rows(out, pack_id, rows)}
 
 
-def saved_packs(targets, source_dir):
-    """The rows an earlier read saved, checked against that read's evidence; yield (group, pack_id, rows, evidence)."""
-    earlier = earlier_evidence(source_dir)
+def saved_evidence(source_dirs):
+    """pack_id -> (folder, evidence) over earlier reads; a later folder's read of a pack replaces an earlier one's."""
+    found = {}
+    for source_dir in source_dirs:
+        for pack_id, e in earlier_evidence(source_dir).items():
+            if e["read"] or pack_id not in found:
+                found[pack_id] = (source_dir, e)
+    return found
+
+
+def saved_packs(targets, source_dirs):
+    """The rows earlier reads saved, checked against their evidence; yield (group, pack_id, rows, evidence)."""
+    earlier = saved_evidence(source_dirs)
     for group, pack_id in targets:
-        e = earlier[pack_id]
+        source_dir, e = earlier.get(pack_id, (None, {"pack_id": pack_id, "group": group, "read": False,
+                                                     "reason": "not in the saved reads"}))
         if not e["read"]:
             yield group, pack_id, None, e
             continue
         yield group, pack_id, load_saved(source_dir, e), dict(e, recounted_from_saved_rows=True)
 
 
-def count_pack(group, pack_id, rows, count, sheets):
+def count_pack(group, pack_id, rows, count, sheets, mode="prose"):
     c = Counter(rows=len(rows))
     for key, text in rows:
-        fixed = [] if group == "english" else [(a, b) for a, b, kind, *_ in _b2_markup_spans(text, "markdown")
-                                                if kind in ("code", "math", "tag")]
+        fixed = fixed_spans(text, group, pack_id, mode)
         c["rows_with_code_spans"] += bool(fixed)
         c["rows_with_upstream_placeholders"] += bool(PLACEHOLDER.search(text))
         masked = protect(text, fixed)
@@ -284,13 +363,14 @@ def count_pack(group, pack_id, rows, count, sheets):
                                                          ("indic_pattern", indic_candidates)) if overlaps(span, s)),
                     "value": text[span[0]:span[1]], "line": line_of(text, span[0], span[1])[:400],
                     "context": window(text, span[0], span[1], 2)[:1200]})
-    return {"group": group, "pack_id": pack_id, **c}
+    return {"group": group, "pack_id": pack_id, "prose": mode, **c}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--from-rows", type=Path, help="count the rows an earlier read saved here; no network read")
+    parser.add_argument("--from-rows", type=Path, nargs="+",
+                        help="count the rows earlier reads saved in these folders; no network read")
     parser.add_argument("--include-gated", nargs="*", default=[], choices=sorted(GATED_SOURCES),
                         help="gated sources to read with the saved Hub login (access must already be granted)")
     parser.add_argument("--reuse-rows", type=Path, help="in a read, take each pack's rows from this earlier read")
@@ -303,7 +383,8 @@ def main():
     count = Counters(load_cleaner(CLEAN, PIN))
     with open(price.DECISIONS, encoding="utf-8", newline="") as stream:
         english = [r["pack_id"] for r in csv.DictReader(stream) if r["proposed_profile"] == "english-shared-v1"]
-    targets = [("markup", p) for p in price.MARKUP] + [("issues-notebooks", p) for p in price.ISSUES_NOTEBOOKS] + \
+    issues = [p for p in price.ISSUES_NOTEBOOKS if p != JUPYTER_SCRIPTS] + (LANG_PACKS if args.from_rows else [JUPYTER_SCRIPTS])
+    targets = [("markup", p) for p in price.MARKUP] + [("issues-notebooks", p) for p in issues] + \
         [("english", p) for p in english]
     if args.from_rows:
         packs = saved_packs(targets, args.from_rows)
@@ -313,12 +394,17 @@ def main():
     counts, evidence, sheets = [], [], {"markup": [], "issues-notebooks": []}
     for group, pack_id, rows, e in packs:
         evidence.append(e)
-        if rows is not None:
+        if rows is None:
+            continue
+        if pack_id in NOTEBOOK_PACKS:  # markdown cells only (the readers' items), then every comment line as a bound
+            counts.append(count_pack(group, pack_id, rows, count, sheets, STRICT))
+            counts.append(count_pack(group, pack_id, rows, count, {}, LOOSE))
+        else:
             counts.append(count_pack(group, pack_id, rows, count, sheets))
     if not args.from_rows:
         (args.out / "read_evidence.json").write_text(json.dumps(evidence, indent=1) + "\n", encoding="utf-8")
 
-    keys = ["group", "pack_id"] + sorted({k for r in counts for k in r} - {"group", "pack_id"})
+    keys = ["group", "pack_id", "prose"] + sorted({k for r in counts for k in r} - {"group", "pack_id", "prose"})
     with open(HERE / "real_row_counts.csv", "w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=keys, restval=0, lineterminator="\n")
         writer.writeheader()
@@ -333,7 +419,8 @@ def main():
     summary = {"seed": price.SEED, "rows_per_group": price.ROWS_PER_GROUP, "cleaner_sha256": PIN,
                "caps_mib": {"asset": ASSET_MIB, "pack": PACK_MIB, "total": TOTAL_MIB},
                "remote_bytes_read": sum(e.get("remote_bytes_read", 0) for e in evidence),
-               "packs_read": sum(e["read"] for e in evidence), "rows": sum(r["rows"] for r in counts),
+               "packs_read": sum(e["read"] for e in evidence),
+               "rows": sum(r["rows"] for r in counts if r["prose"] != LOOSE),
                "reading_sheet_items": {g: len(v) for g, v in sheets.items()},
                "labels": "private contact / public or business contact / not contact data", "packs": evidence}
     (HERE / "real_rows_evidence.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
