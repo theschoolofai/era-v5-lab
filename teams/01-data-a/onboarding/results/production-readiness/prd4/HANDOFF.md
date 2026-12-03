@@ -19,6 +19,7 @@ staged assets             ┘        refuses held, unapproved, pending (null) or
 | Field | How the runner uses it |
 |---|---|
 | `sources[].source_id`, `pack_id`, `revision` | Must match the registry entry; `pretraining_blocker` runs before any read |
+| Registry `lang_label` (optional) | The parts' production label; must be one of `approved_inputs.json`'s labels, else the reference pack's label is used; a pack with neither is refused before any read |
 | Registry `upstream_asset_path` + `text_mapping.row_ordinal_field` (routed staged samples) | IDs and sidecars use the registry's upstream path and the original ordinal from that column, as `onboarding.convert` does; exactly one staged asset; a missing, negative, duplicate or decreasing ordinal stops the run |
 | `sources[].assets[]` (`path`, `sha256`) | Every asset is hashed against its pin before conversion. `plan` produces this list from a Hub revision (LFS SHA-256, no download) or a local folder |
 | `sources[].selection` | Only `proposed` converts; `pending`/`withheld` are refused |
@@ -38,7 +39,7 @@ reason), writer settings, resources and measured performance. The manifest's `in
 request file's SHA-256, as in `synthetic_handoff.py`.
 
 **Measured sizing** (synthetic, 12-CPU arm64; [benchmark](benchmark/benchmark.md)): ~27k docs/s per worker,
-~76k docs/s with 4 workers; ~0.5 GiB peak per converting process at the default 50k-row / 64 MiB output row
+~78k docs/s with 4 workers; ~0.5 GiB peak per converting process at the default 50k-row / 64 MiB output row
 groups; 652 MiB of text became 138.9 MiB Parquet plus 123 MiB local sidecars.
 
 ## Kunal — what the runner writes
@@ -55,7 +56,11 @@ groups; 652 MiB of text became 138.9 MiB Parquet plus 123 MiB local sidecars.
 
 **Parquet parts.** `doc_id, pack_id, text, lang_label` (`string`, never null) then `url, source` (`string`, the
 upstream value or **null**, never placeholder text), zstd. `text` is NFC only (indentation, joiners and compatibility
-characters kept) and **uncleaned**. `lang_label` is copied from the registry's `metadata.language`. The `url`/`source`
+characters kept) and **uncleaned**. `lang_label` follows the production convention of the approved packs' staged
+parts (`code`, `en`, Indic language codes): an explicit registry `lang_label`, which must be one of those labels, or
+else the label of the entry's cleaning reference pack in `approved_inputs.json`. Fine-grained selectors such as
+`ada` or `python` (`metadata.language`) never enter the parts; they are kept per part in `provenance/index.json`
+(`language`, with `lang_label_source`) and per asset in the report. The `url`/`source`
 columns satisfy the corpus-v2 clean job's `required_columns: ["url", "source"]` (#1242), which carries them through
 row for row. Only data parts are Parquet, so `build_inventory.py` and `clean_manifest.validate` see nothing else.
 
@@ -88,6 +93,9 @@ holds the report's SHA-256, so the chain is manifest → index → parts, sideca
 - a rerun of a finished output re-verifies all of the above first; damage is refused, and `--resume` redoes only
   the damaged parts, reproducing the same manifest
 - identical IDs, records **and bytes** for any `batch_rows`/`workers`, and after a kill and `--resume`
+- the dedup drop-list key `(pack_id, split, part, row_in_part, doc_id)` (#1298) is identical across reruns,
+  workers, batch sizes and resume. Part names and `row_in_part` depend on `part_rows` and the row-group settings,
+  so a corpus pins them in its execution request; a resume refuses to change them
   (`part_rows` changes part bytes, never IDs or records)
 
 **Downstream already exercised.** A test feeds converted parts through `production_dispatch_bundle.py` into the real
@@ -98,17 +106,17 @@ holds the report's SHA-256, so the chain is manifest → index → parts, sideca
 
 | # | Question | Proposal | Who |
 |---|---|---|---|
-| 1 | Sidecar shape: the draft has one `document_provenance` file | Keep the index of per-part sidecars (bounded files, part-level resume); amend the schema text to say so | Vijay, Kunal |
-| 2 | Heldout: the draft admits `train` only, but the first-training job needs a train and a heldout part per pack | TSAI picks a policy; the runner can then assign heldout deterministically from `doc_id` | Vijay → TSAI |
-| 3 | ~~`url`/`source` in the parts~~ — **done**: nullable columns added for #1242's `required_columns`. Open detail: when upstream has no `source`, the column is null; the alternative is the registry's `source_id` | Keep null (dedup reads null as unknown) | Vijay, Kunal |
-| 6 | Routed identity: staged samples carry original ordinals in `b2_upstream_row_ordinal` and the upstream path in the registry; the runner now honours both and matches `onboarding.convert` exactly | Confirm the field name, the one-asset rule and fail-closed handling of bad ordinals before identity handling is final | Aneesha, Kunal |
-| 4 | `lang_label`: production uses `code`/`en`/`hi`; candidate catalogs use e.g. `ada` | Use the production pack-table convention; keep parser labels in routing | Kunal |
-| 5 | Settings outside the request schema: output row-group rows/bytes, read buffer, quarantine limit | Add to `resources` once benchmarks on authorized inputs fix the values | Vijay |
+| 1 | Sidecar shape | **Agreed** (Kunal): index of per-part sidecars. Provenance-index wording for the shared contract proposed to Vijay on PR #99 | Vijay |
+| 2 | Heldout | **Train-only** until TSAI approves a heldout policy (Vijay) | Vijay → TSAI |
+| 3 | `url`/`source` in the parts | **Done**: nullable columns for #1242's `required_columns`; null when upstream has none, never a placeholder | — |
+| 4 | `lang_label` | **Done**: production convention in the parts (registry label, else reference pack); fine-grained selectors in the index and report | — |
+| 5 | Tuning settings outside the request schema (row-group rows/bytes, read buffer, quarantine limit) | **Explicit in the report**; row-group settings also in the fingerprint. Schema treatment coordinated by Vijay before production execution | Vijay |
+| 6 | Routed identity (`b2_upstream_row_ordinal`, one staged asset per routed entry, fail-closed ordinals) | Implemented; the PR #99 review finding is closed. Confirm the field name and rules with Aneesha and Kunal | Aneesha, Kunal |
 
 ## Try it
 
 ```bash
 cd teams/01-data-a/onboarding
-python -m pytest tests/test_production_conversion.py -q        # 53 tests, synthetic, ~25 s
+python -m pytest tests/test_production_conversion.py -q        # 56 tests, synthetic, ~25 s
 python production_conversion.py --help
 ```

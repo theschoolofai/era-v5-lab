@@ -65,6 +65,9 @@ PIPELINE = ROOT.parent / 'pipeline'
 CONTRACTS = ROOT / 'contracts'
 REQUEST_SCHEMA = CONTRACTS / 'execution-request.schema.json'
 MANIFEST_SCHEMA = CONTRACTS / 'conversion-manifest.schema.json'
+# The production lang_label convention: the labels the approved corpus-v1 packs carry in their staged parts
+# (code, en, and Indic language codes). Programming-language and other fine-grained selectors stay out of the parts.
+LANG_LABELS = ROOT.parent / 'jobs/2026-11-19-first-training/approved_inputs.json'
 
 SCHEMA_VERSION = 1
 SPLIT = 'train'  # the draft contract admits candidate train outputs only; heldout needs an approved split policy
@@ -195,6 +198,29 @@ def load_request(path):
     return request, hashlib.sha256(raw).hexdigest()
 
 
+@functools.cache
+def production_lang_labels():
+    """{production pack_id: lang_label} from the approved corpus-v1 inputs."""
+    return {p['pack_id']: p['lang_label'] for p in b2.read_json(LANG_LABELS)['packs']}
+
+
+def resolve_lang_label(entry):
+    """(lang_label, where it came from) for a registry entry, in the production convention.
+
+    An explicit top-level `lang_label` must be one of the production labels; otherwise the production label of the
+    entry's cleaning reference pack is used. metadata.language (python, ada, ...) is never written as lang_label."""
+    table = production_lang_labels()
+    explicit = entry.get('lang_label')
+    if explicit is not None:
+        require(explicit in set(table.values()),
+                f"{entry['pack_id']}: lang_label {explicit!r} is not a production label ({', '.join(sorted(set(table.values())))})")
+        return explicit, 'registry'
+    reference = entry['cleaning']['reference_pack']
+    require(reference in table, f"{entry['pack_id']}: no lang_label, and reference pack {reference!r} is not an "
+                                'approved production pack; add a production lang_label to the registry entry')
+    return table[reference], f'reference_pack:{reference}'
+
+
 def load_registry(path):
     raw = Path(path).read_bytes()
     try:
@@ -235,6 +261,7 @@ def check_sources(request, registry, *, allow_fixture=False, allow_candidate_tes
         require(entry['upstream_split'] == SPLIT, f"{source['pack_id']}: only upstream train is supported")
         reason = pretraining_blocker(entry, allow_fixture=mode == 'fixture')
         require(reason is None, f"{source['pack_id']}: {reason}")
+        resolve_lang_label(entry)
     return mode
 
 
@@ -557,7 +584,8 @@ def process_unit(task):
         record = {'pack_id': pack, 'part': f"{SPLIT}/{pack}/{part['stem']}.parquet", 'stem': part['stem'],
                   'asset_index': task['asset_index'], 'asset_path': task['asset_path'],
                   'asset_sha256': task['asset_sha256'], 'upstream_asset_path': id_source['upstream_asset_path'],
-                  'row_ordinal_field': ordinal_field, 'sequence': part['seq'],
+                  'row_ordinal_field': ordinal_field, 'sequence': part['seq'], 'lang_label': lang,
+                  'lang_label_source': task['lang_label_source'], 'language': task['language'],
                   'start': part['start'], 'end': part['end'], 'fingerprint': task['fingerprint']}
         memory_check.alive()
         record = commit_part(out, active, record)
@@ -703,7 +731,7 @@ def fingerprint_of(request, registry, mode, implementation_revision, settings):
             'registry': {s['pack_id']: registry[s['pack_id']] for s in request['sources']},
             'implementation_revision': implementation_revision, 'code_sha256': code_hashes(),
             'pyarrow': pa.__version__, 'compression': 'zstd', 'doc_id_scheme': DOC_ID_SCHEME,
-            'columns': list(OUTPUT_COLUMNS),
+            'columns': list(OUTPUT_COLUMNS), 'lang_label_table_sha256': b2.sha256(LANG_LABELS),
             'row_group_rows': settings['row_group_rows'], 'row_group_bytes': settings['row_group_bytes'],
             'max_line_bytes': settings['max_line_bytes']}
 
@@ -777,7 +805,9 @@ def unit_tasks(out, plan, registry, good, settings, fingerprint_sha):
                               'asset_path': asset['path'], 'asset_sha256': asset['sha256'],
                               'id_source': dict(id_source, upstream_asset_path=asset['upstream_asset_path']),
                               'row_ordinal_field': asset['row_ordinal_field'],
-                              'pack_id': source['pack_id'], 'lang_label': entry['metadata']['language'],
+                              'pack_id': source['pack_id'], 'lang_label': resolve_lang_label(entry)[0],
+                              'lang_label_source': resolve_lang_label(entry)[1],
+                              'language': entry['metadata']['language'],
                               'mapping': entry['text_mapping'], 'parts': parts, 'fingerprint': fingerprint_sha,
                               **settings})
     return tasks
@@ -807,7 +837,7 @@ def execute(tasks, workers):
 # ---------------------------------------------------------------- finishing
 
 
-def account(out, plan, max_quarantine_fraction):
+def account(out, plan, registry, max_quarantine_fraction):
     """Every planned part's committed record, checked: files present, rows closed per asset, upstream ordinals
     increasing across the parts of an asset, and the quarantine fraction within its limit."""
     records, packs = [], []
@@ -818,6 +848,8 @@ def account(out, plan, max_quarantine_fraction):
             asset_rows = {'path': asset['path'], 'sha256': asset['sha256'], 'format': asset['format'],
                           'upstream_asset_path': asset['upstream_asset_path'],
                           'row_ordinal_field': asset['row_ordinal_field'],
+                          'lang_label': resolve_lang_label(registry[source['pack_id']])[0],
+                          'language': registry[source['pack_id']]['metadata']['language'],
                           'rows_total': asset['rows_total'], 'rows_used': asset['rows_used'], 'documents': 0,
                           'quarantined': 0, 'reasons': {}, 'parts': 0}
             last = None
@@ -880,6 +912,8 @@ def publish(out, records, summary, report, request_sha, implementation_revision)
                         'revision': r['revision'], 'upstream_split': SPLIT, 'asset_path': r['asset_path'],
                         'asset_sha256': r['asset_sha256'], 'upstream_asset_path': r['upstream_asset_path'],
                         'row_ordinal_field': r['row_ordinal_field'], 'row_positions': [r['start'], r['end']],
+                        'lang_label': r['lang_label'], 'lang_label_source': r['lang_label_source'],
+                        'language': r['language'],
                         'rows': r['rows'], 'quarantined': r['quarantined'], 'data': r['files']['data'],
                         'sidecar': r['files']['sidecar'], 'quarantine': r['files']['quarantine']} for r in records]}
     atomic_json(out / PROVENANCE_INDEX, index)
@@ -959,7 +993,7 @@ def run(request_path, registry_path, assets_root, implementation_revision, *, al
         converting = time.perf_counter()
         results = execute(tasks, workers)
         elapsed = max(time.perf_counter() - converting, 1e-9)
-        records, summary = account(out, plan, max_quarantine_fraction)
+        records, summary = account(out, plan, registry, max_quarantine_fraction)
         rows_this_attempt = sum(r['rows_read'] for r in results)
         text_this_attempt = sum(r['text_utf8_bytes'] for r in results)
         worker_peaks = [r['peak_rss_bytes'] for r in results if r['peak_rss_bytes'] is not None]
@@ -1084,6 +1118,9 @@ def _verify(out):
                     require(all(batch.column(i).null_count == 0 for i in range(batch.num_columns)),
                             f"{shard['path']}: null values in a required column")
                     require(set(batch.column(1).to_pylist()) == {entry['pack_id']}, f"{shard['path']}: pack_id column")
+                    require(set(batch.column(3).to_pylist()) == {entry['lang_label']}
+                            and entry['lang_label'] in set(production_lang_labels().values()),
+                            f"{shard['path']}: lang_label is not the part's production label")
                     doc_ids.extend(batch.column(0).to_pylist())
             require(len(set(doc_ids)) == len(doc_ids), f"{shard['path']}: duplicate doc_id")
             sidecar = entry['sidecar']

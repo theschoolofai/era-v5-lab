@@ -873,3 +873,82 @@ def test_url_and_source_columns_satisfy_the_corpus_v2_clean_job(tmp_path):
         after = pq.read_table(tmp_path / 'out/job' / shard['path']).to_pylist()
         assert {r['doc_id']: (r['url'], r['source']) for r in after} == \
                {r['doc_id']: (r['url'], r['source']) for r in before}
+
+
+# ---------------------------------------------------------------- interface follow-ups (Kunal, Vijay on PR #99)
+
+
+def code_candidate(language='ada', reference='code-python', lang_label=None):
+    entry = candidate_entry(ELIGIBLE_HUB)
+    entry['metadata'].update(language=language, lane='code', domain='code')
+    entry['cleaning']['reference_pack'] = reference
+    if lang_label is not None:
+        entry['lang_label'] = lang_label
+    return entry
+
+
+def test_parts_carry_the_production_lang_label_and_keep_the_selector_separate(tmp_path):
+    """A StarCoder-style 'ada' pack: parts say 'code' (as code-python's staged parts do); 'ada' stays in provenance."""
+    setup = Setup(tmp_path, registry_entry=code_candidate())
+    setup.run()
+    records, _ = documents(setup.out)
+    assert {r['lang_label'] for r in records.values()} == {'code'}
+    index = b2.read_json(setup.out / pc.PROVENANCE_INDEX)
+    assert {(p['lang_label'], p['lang_label_source'], p['language']) for p in index['parts']} == \
+           {('code', 'reference_pack:code-python', 'ada')}
+    asset = b2.read_json(setup.out / pc.REPORT)['packs'][0]['assets'][0]
+    assert (asset['lang_label'], asset['language']) == ('code', 'ada')
+    assert pc.verify(setup.out)['status'] == 'PASS'
+
+
+def test_explicit_registry_lang_label_wins_and_must_be_a_production_label(tmp_path):
+    prose = Setup(tmp_path / 'prose', registry_entry=code_candidate(lang_label='en'))
+    prose.run()
+    assert {r['lang_label'] for r in documents(prose.out)[0].values()} == {'en'}
+    assert {p['lang_label_source'] for p in b2.read_json(prose.out / pc.PROVENANCE_INDEX)['parts']} == {'registry'}
+    bad = Setup(tmp_path / 'bad', registry_entry=code_candidate(lang_label='ada'))
+    with pytest.raises(pc.ConversionError, match='not a production label'):
+        bad.run()
+    unknown = Setup(tmp_path / 'unknown', registry_entry=code_candidate(reference='not-a-production-pack'))
+    with pytest.raises(pc.ConversionError, match='not an approved production pack'):
+        unknown.run()
+    assert not bad.out.exists() and not unknown.out.exists()
+
+
+def drop_list_keys(out):
+    """(pack_id, split, part, row_in_part, doc_id): the key of the global dedup drop list (#1298)."""
+    keys = []
+    for shard in b2.read_json(out / pc.MANIFEST)['shards']:
+        doc_ids = pq.read_table(out / shard['path'], columns=['doc_id']).column(0).to_pylist()
+        keys.extend((shard['pack_id'], shard['split'], shard['path'], row, doc_id) for row, doc_id in enumerate(doc_ids))
+    return keys
+
+
+def test_drop_list_keys_are_stable_across_reruns_workers_batches_and_resume(tmp_path, monkeypatch):
+    """Dispatch and the dedup drop list key documents by pack, split, part, row in part and doc_id: for a fixed
+    part_rows and row-group setting those keys must not depend on workers, batch size or an interruption."""
+    reference = Setup(tmp_path / 'ref')
+    reference.run()
+    keys = drop_list_keys(reference.out)
+    assert len(keys) == 400 and len({k[4] for k in keys}) == 400
+    rerun = Setup(tmp_path / 'rerun')
+    rerun.run()
+    pooled = Setup(tmp_path / 'pooled', workers=3, batch_rows=7)
+    pooled.run()
+    interrupted = Setup(tmp_path / 'interrupted', batch_rows=5)
+    real, calls = pc.commit_part, []
+
+    def crash_after_four(*args):
+        if len(calls) == 4:
+            raise KeyboardInterrupt('simulated interruption')
+        calls.append(1)
+        return real(*args)
+
+    monkeypatch.setattr(pc, 'commit_part', crash_after_four)
+    with pytest.raises(KeyboardInterrupt):
+        interrupted.run()
+    monkeypatch.setattr(pc, 'commit_part', real)
+    interrupted.write_request(workers=2, batch_rows=11)
+    interrupted.run(resume=True)
+    for other in (rerun, pooled, interrupted):
+        assert drop_list_keys(other.out) == keys

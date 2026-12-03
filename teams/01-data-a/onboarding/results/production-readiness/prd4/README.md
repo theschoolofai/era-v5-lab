@@ -10,9 +10,9 @@ produced from these files:
 
 | File | SHA-256 |
 |---|---|
-| `production_conversion.py` | `3cbb2100df705a90f6c027bafcd361cc171dce7b97c3d94e7188c332a313ce04` |
+| `production_conversion.py` | `1abba051ab90d1e8c18f7b32ed9b116e93ae05ccd9c1c90ec873e702cb538051` |
 | `production_conversion_bench.py` | `758d6c12ec9a032a3c16abee497b82b09cda8b68b38e51fed4084dc2ce734d85` |
-| `tests/test_production_conversion.py` | `6775fd2dbee726064da30d95a77e53a7df6da30f9a569a3e0fd1bebc7643bb93` |
+| `tests/test_production_conversion.py` | `bd23b3508c7b20f40680bb6589b7050802ad6d44b703c579a1391cec8b911830` |
 
 No existing file is changed. Production configurations (`pipeline/clean.json`, `shards/pack_table.json`, the
 cleaner, `sources.json`), Vijay's contracts and every other onboarding module are unchanged; a test pins their
@@ -30,8 +30,19 @@ Interface summary for prd5/prd6 — inputs, outputs, guarantees and open decisio
 | [P2] Compressed JSONL prefix scans | A JSONL asset is one sequential unit committing parts as it goes: decoded once to plan and once to convert | 1,600 rows in 160 parts decode 3,200 rows |
 | Sync with `ed00a5b0` | Parts add nullable `url` and `source` columns for #1242's `required_columns: ["url", "source"]`: the upstream string, or null | The real `clean_job.py` with those required columns accepts the output and carries both columns through |
 
+Vijay's re-review at `f90e8e13` closed these four findings.
+
+## Interface follow-ups (Kunal and Vijay on PR #99)
+
+| Point | Change | Evidence |
+|---|---|---|
+| Production `lang_label`; selectors separate | Parts carry the production label: an explicit registry `lang_label` (checked against `approved_inputs.json`'s labels), else the cleaning reference pack's label. `metadata.language` (`ada`, `python`) goes to the index and report only; `verify` checks every row's label | `test_parts_carry_the_production_lang_label_and_keep_the_selector_separate`, `test_explicit_registry_lang_label_wins_and_must_be_a_production_label` (both fail at `f90e8e13`) |
+| Drop-list key stability (#1298) | `(pack_id, split, part, row_in_part, doc_id)` identical across reruns, workers, batch sizes and resume for fixed `part_rows` and row-group settings, which the fingerprint pins | `test_drop_list_keys_are_stable_across_reruns_workers_batches_and_resume` (a guard: it also held at `f90e8e13`) |
+| Sidecar shape | Agreed; provenance-index wording for the shared contract proposed to Vijay before any contract edit | PR #99 comment |
+| Heldout; tuning settings | Train-only until TSAI approves a heldout policy; tuning settings stay explicit in the report and fingerprint | — |
+
 Routed identity is implemented and tested; the field name, one-asset rule and fail-closed handling are to be
-confirmed with Aneesha and Kunal before identity handling is final.
+confirmed with Aneesha and Kunal.
 
 ## What it adds
 
@@ -67,7 +78,8 @@ every decision reference, which the draft v1 schema cannot express, so productio
 ```
 <outputs.root>/
   .gitignore                                   ignore boundary (output_safety.protect_raw_directory)
-  train/<pack>/part-<asset:5><seq:7>.parquet   doc_id, pack_id, text, lang_label (non-null) + url, source (nullable)
+  train/<pack>/part-<asset:5><seq:7>.parquet   doc_id, pack_id, text, lang_label (non-null; production label)
+                                               + url, source (nullable)
   provenance/index.json                        every planned part and the report hash = the manifest's document_provenance
   provenance/train/<pack>/part-….jsonl         one attribution record per document, in part row order
   quarantine/train/<pack>/part-….jsonl         rejected rows: position, ordinal, reason code, text-free detail
@@ -94,9 +106,9 @@ nothing else. Part names match the sharder's `part-[0-9]+\.parquet`.
 
 ## Results
 
-**Tests** ([tests.txt](tests.txt)): `503 passed` for `teams/01-data-a/onboarding/tests` after the sync with
-`ed00a5b0`, i.e. the 450 existing tests (unchanged, `test_intake_matches_merged_supply` included) plus 53 in
-`test_production_conversion.py` (36 original, 17 review regressions). Environment: Python 3.12.11, PyArrow 23.0.1, pytest 9.1.1, the cleaner's pinned
+**Tests** ([tests.txt](tests.txt)): `506 passed` for `teams/01-data-a/onboarding/tests` after the sync with
+`ed00a5b0`, i.e. the 450 existing tests (unchanged, `test_intake_matches_merged_supply` included) plus 56 in
+`test_production_conversion.py` (36 original, 17 review regressions, 3 interface follow-ups). Environment: Python 3.12.11, PyArrow 23.0.1, pytest 9.1.1, the cleaner's pinned
 ftfy/tree-sitter, `huggingface_hub` and `jsonschema` from `onboarding/requirements.txt`.
 
 **Benchmark** ([benchmark/benchmark.md](benchmark/benchmark.md), [benchmark.json](benchmark/benchmark.json)):
@@ -104,12 +116,12 @@ synthetic text, Apple arm64, 12 CPUs. Each conversion ran as its own process.
 
 | Scenario | Result |
 |---|---|
-| 4 Parquet assets, 600,000 docs, 652 MiB text | 1 worker ≈ 27k docs/s (29 MiB/s); 2 workers ≈ 53k; 4 workers ≈ 75–76k docs/s (82–83 MiB/s) |
+| 4 Parquet assets, 600,000 docs, 652 MiB text | 1 worker ≈ 27k docs/s (29 MiB/s); 2 workers ≈ 53k; 4 workers ≈ 78k docs/s (84–85 MiB/s) |
 | Determinism | All six worker/batch settings produced **byte-identical** parts and provenance entries |
 | Storage | 652 MiB text → 138.9 MiB Parquet (zstd, with `url`/`source`) + 123 MiB sidecars for 600k docs |
-| Peak memory | 447–539 MiB per converting process; the parent of a pool stays at ~66 MiB |
-| One 75k-row row group (323 MiB text) | pre-buffered read 557 MiB peak; streamed 8 MiB buffer 511 MiB, same speed |
-| `.jsonl.zst`, 150,000 docs | ≈ 25k docs/s, 385 MiB peak, one decoding pass |
+| Peak memory | 461–536 MiB per converting process; the parent of a pool stays at ~66 MiB |
+| One 75k-row row group (323 MiB text) | pre-buffered read 557 MiB peak; streamed 8 MiB buffer 481 MiB, about the same speed |
+| `.jsonl.zst`, 150,000 docs | ≈ 22–25k docs/s across runs, 387 MiB peak, one decoding pass |
 | Recovery | SIGKILL of a 4-worker run after 31 of 120 parts; resume reused 32, finished 600,000 docs, verified, identical to the uninterrupted run |
 
 Observations for the execution request:
@@ -153,25 +165,20 @@ python production_conversion_bench.py --work <fresh folder outside the repositor
 Recovery procedure: after a crash or kill, run the same `run` command with `--resume`. Committed parts are
 re-hashed and kept, anything else is redone. `workers`, `batch_rows`, `memory_limit_mib` and
 `transfer_limit_bytes` may change on resume; any other change to the request, registry, code or writer settings is
-refused. A finished output is never rewritten.
+refused. A finished output is never rewritten. Part names and `row_in_part`, which the dedup drop list keys on,
+depend on `part_rows` and the row-group settings: pin them for a corpus and keep them for every rerun.
 
 ## For interface agreement (Kunal, Vijay)
 
 Conforms to the draft contracts as committed; nothing in `contracts/` is changed. Points to settle:
 
-1. **Sidecar shape.** The draft manifest has one `document_provenance` object. Here it points at
-   `provenance/index.json`, which lists one sidecar per part (rows, SHA-256, asset and row range). One sidecar per
-   part keeps files bounded and resume part-level; please confirm or amend the schema.
-2. **Heldout.** The draft admits `train` only, while the first-training job requires a train and a heldout part
-   per pack. A heldout policy (for example deterministic by `doc_id`) needs a TSAI decision before the runner
-   writes `heldout/`.
-3. **`url`/`source` columns — added.** #1242 makes them required for the corpus-v2 clean job. They hold the upstream
-   string or null; whether `source` should instead fall back to the registry's `source_id` is open.
-4. **`lang_label`.** Copied from registry `metadata.language` (as `onboarding.convert` does). Production packs use
-   coarse labels (`code`, `en`, `hi`); candidate catalogs use values such as `ada`. Agree the convention with
-   dispatch.
-5. **Request fields the runner keeps outside the schema:** row-group rows/bytes, read buffer and quarantine limit
-   are command-line settings recorded in the report (and, where they change bytes, the fingerprint).
+1. **Sidecar shape — agreed.** `provenance/index.json` lists every planned part with its data, sidecar and
+   quarantine hashes and the report hash. Wording for the shared contract is with Vijay.
+2. **Heldout — train-only** until TSAI approves a policy.
+3. **`url`/`source` columns — added**, nullable, for the corpus-v2 clean job (#1242).
+4. **`lang_label` — production convention** in the parts; fine-grained selectors in the index and report.
+5. **Tuning settings** (row-group rows/bytes, read buffer, quarantine limit) — explicit in the report, row-group
+   settings also in the fingerprint; Vijay coordinates their schema treatment before production execution.
    `input_manifest_sha256` is the request file's SHA-256, as in `synthetic_handoff.py`.
 6. **Routed identity.** Field name `b2_upstream_row_ordinal`, one staged asset per routed entry, and fail-closed
    ordinals, to be confirmed with Aneesha and Kunal.
