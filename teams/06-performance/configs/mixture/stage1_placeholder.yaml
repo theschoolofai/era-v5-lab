@@ -35,6 +35,7 @@ runtime:                             # speed and memory only: batches are the sa
   resume_check_batches: 2            # next batches whose layout the state carries; a resume that would differ fails
   index_cache_dir: null              # a folder shared by the ranks of a node (null: no cache): verified-shard marks,
                                      # doc tables and epoch orders built once and memory-mapped
+  prefetch: 0                        # 1: build the next batch in a thread while the step trains (optional key)
 
 sources_file: ../../../01-data-a/jobs/2026-11-19-first-training/approved_inputs.json   # Team 1: packs[].source
                                      # a pack in neither this file nor its manifest is its own source (noted in the log)

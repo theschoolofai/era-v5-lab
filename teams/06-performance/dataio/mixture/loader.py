@@ -28,6 +28,9 @@ at another world size gives the same global batch (Team 7 `ckpt/loader_contract.
    config would lay those out differently refuses the state; no version strings to bump.
 9. Bounds (optional `bounds` in the config): a per-batch bound in points for every lane and always-on entry,
    checked in next() from the layout; on_violation warn (rank 0) or error (ShareOutOfBounds, position unchanged).
+10. Prefetch (runtime.prefetch: 1): the next batch is built in a thread; same batches and state; an error while
+   building ahead is raised by next() at that batch. Composition log with dp_group: each rank hashes its own rows,
+   rank 0 combines them (rows_sha256); next_batch_id() still hashes the whole global batch (Team 7's contract).
 
 `next()` returns int64 [rows_local, 5, seq_len]: input_ids, targets, byte_lengths, doc_ids, pos_ids (padding:
 PAD, -100, 0, 0, 0). `fields` splits it as Team 5's trainer reads it (doc_ids and pos_ids int32).
@@ -36,13 +39,16 @@ from __future__ import annotations
 
 import atexit
 import bisect
+import functools
 import hashlib
 import json
 import math
 import os
 import socket
+import threading
 import warnings
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from typing import NamedTuple
 from pathlib import Path
@@ -175,6 +181,26 @@ def batch_sha256(batch) -> str:
     return hashlib.sha256(batch.cpu().numpy().tobytes()).hexdigest()
 
 
+def row_digests(rows) -> list:
+    """sha256 digest of each row's bytes (a row: [5, seq_len] int64)."""
+    return [hashlib.sha256(r.cpu().numpy().tobytes()).digest() for r in rows]
+
+
+def rows_sha256(digests) -> str:
+    """The composition log's rows_sha256: sha256 over the row digests in global row order. Each rank can hash its own
+    rows and rank 0 combine them, so no rank needs the whole batch (unlike batch_sha256, the whole batch's bytes)."""
+    return hashlib.sha256(b"".join(digests)).hexdigest()
+
+
+def _locked(method):
+    """Run under the loader's lock: the prefetch thread and the caller share the plan, layout and shard caches."""
+    @functools.wraps(method)
+    def run(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return run
+
+
 CAN_PROBE_PIDS = os.name == "posix"   # signal 0 tests a pid only on POSIX; on Windows os.kill(pid, 0) terminates it
 
 class MixtureLoader:
@@ -184,7 +210,12 @@ class MixtureLoader:
     {snapshot_every, max_open_shards}, caps {max_source_passes, max_dataset_epochs, prior_epochs}, total_batches,
     drop_list {file, unmatched} (optional; dataio/mixture/droplist.py)."""
 
-    def __init__(self, config, dp_rank: int = 0, dp_world: int = 1, log_path=None):
+    def __init__(self, config, dp_rank: int = 0, dp_world: int = 1, log_path=None, dp_group=None):
+        """dp_group (optional, torch.distributed): the data-parallel group. With it and a composition log, every rank
+        hashes only its own rows and rank 0 combines them (pass log_path on every rank; rank 0 writes). Without it,
+        rank 0 builds the whole global batch for the log (one process, or ranks simulated in one process)."""
+        self._lock = threading.RLock()
+        self._pool, self._ahead, self._gen = None, None, 0
         cfg, base = load_config(config)
         if not 0 <= dp_rank < dp_world:
             raise ValueError(f"dp_rank {dp_rank} outside dp_world {dp_world}")
@@ -280,7 +311,7 @@ class MixtureLoader:
                 self._cap_of[i] = (cap, name)
 
         self.position, self.skip = 0, []
-        self._mmaps, self._epochs, self._peek = OrderedDict(), {}, None
+        self._mmaps, self._epochs = OrderedDict(), {}
         self._snapshots = {0: Plan(0, 0, [0] * len(self.packs), [0] * len(self.packs),
                                {g: [] for g in range(-1, len(self.always_on))})}
         self._plan_next = self._plan_last = self._snapshots[0].copy()
@@ -291,8 +322,23 @@ class MixtureLoader:
             n, name = self.cap_estimate()
             if n is not None and n < self.total_batches:
                 warnings.warn(f"total_batches={self.total_batches} may pass a cap near batch {n} ({name}); exact "
-                              "check: python -m dataio.mixture ... caps (MixtureLoader.cap_check)")
+                              "check: python -m dataio.mixture ... caps (MixtureLoader.cap_check)", stacklevel=2)
+        self.dp_group, self._logging, self._dp0_global = (dp_group if dp_world > 1 else None), bool(log_path), None
+        if self.dp_group is not None:                 # the per-step gather needs every rank: check that once, here
+            import torch.distributed as dist
+            seen = [None] * dp_world
+            dist.all_gather_object(seen, (dp_rank, dp_world, self._logging), group=self.dp_group)
+            if sorted(s[0] for s in seen) != list(range(dp_world)) or {s[1] for s in seen} != {dp_world}:
+                raise ValueError(f"dp_group: ranks report (dp_rank, dp_world) {[s[:2] for s in seen]}; each rank of "
+                                 f"the group needs its own dp_rank in 0..{dp_world - 1} and dp_world={dp_world}")
+            if len({s[2] for s in seen}) != 1:
+                raise ValueError("with dp_group, pass log_path on every rank or on none (rank 0 writes; the others "
+                                 f"send their row hashes): ranks with it {[s[0] for s in seen if s[2]]}, "
+                                 f"without {[s[0] for s in seen if not s[2]]}")
+            self._dp0_global = dist.get_global_rank(self.dp_group, [s[0] for s in seen].index(0))   # writes the log
         self._log = CompositionLog(log_path, self.header()) if (log_path and dp_rank == 0) else None
+        if self.runtime["prefetch"]:
+            self._pool = ThreadPoolExecutor(1, thread_name_prefix="mixture-prefetch")
 
     @staticmethod
     def _stages(raw) -> list:
@@ -366,6 +412,7 @@ class MixtureLoader:
             out[kind] = {k: float(v) for k, v in sorted(got.items()) if k in need}
         return out
 
+    @_locked
     def share_check(self, n: int) -> list:
         """[{kind, name, share, target, off_pts, bound_pts}] for each lane and always-on entry of global batch n
         outside its bound (shares of the batch's real tokens, from the layout: no token reads, the same on every
@@ -413,6 +460,7 @@ class MixtureLoader:
             before += span
         raise AssertionError("unreachable: the last stage has no end")
 
+    @_locked
     def cap_check(self, total=None) -> dict:
         """Exact (replays the plan, no token reads): {"total_batches", "ok", "stop", "cap", "passes"}. stop is the
         first batch a cap refuses (None if every batch up to total can be laid out); passes per source at the end."""
@@ -431,6 +479,7 @@ class MixtureLoader:
         src = {s: round(max(used[p] for p in ps), 6) for s, ps in sorted(self.source_packs.items())}
         return {"total_batches": total, "ok": stop is None, "stop": stop, "cap": cap, "passes": src}
 
+    @_locked
     def passes(self, n: int) -> dict:
         """pack -> passes over its docs after batches 0..n-1."""
         used = self._plan_at(n).placed_tokens
@@ -668,6 +717,7 @@ class MixtureLoader:
         pack, doc, off, length, row, col = (np.array(c, dtype=np.int64) for c in cols)
         return Layout(n=n, stage=stage, pack=pack, doc=doc, off=off, length=length, row=row, col=col)
 
+    @_locked
     def _plan_at(self, n: int) -> Plan:
         """A copy of the plan at the start of batch n (replayed from the nearest snapshot)."""
         if n < 0:
@@ -681,6 +731,7 @@ class MixtureLoader:
             self._step(plan)
         return plan
 
+    @_locked
     def layout(self, n: int) -> Layout:
         """The global packed layout of batch n (no tokens read)."""
         if n in self._layouts:
@@ -705,6 +756,7 @@ class MixtureLoader:
         self._mmaps.move_to_end(key)
         return self._mmaps[key]
 
+    @_locked
     def rows(self, batch_layout: Layout, which) -> np.ndarray:
         """int64 [len(which), 5, seq_len] (FIELDS) for global rows `which` of a layout."""
         L = batch_layout.stage.seq_len
@@ -734,11 +786,13 @@ class MixtureLoader:
             out[i, 4, c:c + m] = np.arange(m)
         return out
 
+    @_locked
     def batch(self, n: int) -> torch.Tensor:
         """This rank's rows of global batch n, without touching the state."""
         batch_layout = self.layout(n)
         return torch.from_numpy(self.rows(batch_layout, range(self.dp_rank, batch_layout.stage.rows, self.dp_world)))
 
+    @_locked
     def global_batch(self, n: int) -> torch.Tensor:
         """All rows of global batch n."""
         batch_layout = self.layout(n)
@@ -752,24 +806,58 @@ class MixtureLoader:
             n += 1
         return n
 
-    def _get(self, n: int) -> torch.Tensor:
-        if self._peek is None or self._peek[0] != n:
-            self._peek = (n, self.batch(n))
-        return self._peek[1]
+    def _build(self, n: int) -> dict:
+        """This rank's rows of global batch n, plus their row digests and bytes per pack when a log is kept (runs
+        in the prefetch thread, or inline)."""
+        with self._lock:
+            lay = self.layout(n)
+            mine = range(self.dp_rank, lay.stage.rows, self.dp_world)
+            b = torch.from_numpy(self.rows(lay, mine))
+            part = {"n": n, "batch": b}
+            if self._logging:
+                part["digests"], part["bytes"] = row_digests(b), self._bytes_by_pack(lay, b, mine)
+            return part
 
+    def _claim(self, n: int) -> dict:
+        """Batch n: the one built ahead if it is n (same skips and state), else built now. An error raised while it
+        was built ahead is raised here, at batch n; the position has not moved, and asking again builds it again."""
+        ahead, self._ahead = self._ahead, None
+        if ahead is not None:
+            if ahead[0] == n and ahead[1] == self._gen:
+                try:
+                    return ahead[2].result()          # re-raises the worker's exception, with its traceback
+                except BaseException as e:            # same type and message; a note says where it was raised
+                    if hasattr(e, "add_note"):        # Python 3.11+
+                        e.add_note(f"raised while building batch {n} ahead in the prefetch thread "
+                                   "(runtime.prefetch: 1)")
+                    raise
+            ahead[2].cancel()
+        return self._build(n)
+
+    def _drop_ahead(self) -> None:
+        """Forget a batch built ahead (after add_skip or load_state_dict it may not be the next one)."""
+        self._gen += 1
+        if self._ahead is not None:
+            self._ahead[2].cancel()
+            self._ahead = None
+
+    @_locked
     def next_batch_id(self) -> dict:
         """{"position": global batch number, "sha256": hash of the whole next global batch}, without consuming it.
         The same on every rank: the Checkpointer saves rank 0's and every rank checks its own against it at restore."""
         n = self._resolve()
         return {"position": n, "sha256": batch_sha256(self.global_batch(n))}
 
+    @_locked
     def next_batch_full(self) -> torch.Tensor:
         """All rows of the next global batch, without consuming it."""
         return self.global_batch(self._resolve())
 
     def next(self) -> torch.Tensor:
+        """This rank's rows of the next global batch. With runtime.prefetch: 1, the batch after it is then built in a
+        thread while the caller trains; the state still counts only batches next() returned."""
         n = self._resolve()
-        b = self._get(n)
+        part = self._claim(n)                         # an error here (bad shard, CapReached) leaves the state at n
         bad = self.share_check(n)                     # before the position moves: an error leaves the state at n
         if bad:
             what = "; ".join(f"{x['name']} {100 * x['share']:.2f}% (target {100 * x['target']:.2f}%, "
@@ -777,13 +865,54 @@ class MixtureLoader:
             if self.bounds["on_violation"] == "error":
                 raise ShareOutOfBounds(f"batch {n}: {what}")
             if self.dp_rank == 0:                     # every rank sees the same global layout: warn once
-                warnings.warn(f"batch {n} share outside bounds: {what}")
-        self.position, self._peek = n + 1, None
+                warnings.warn(f"batch {n} share outside bounds: {what}", stacklevel=2)
+        self.position = n + 1
         self.skip = [x for x in self.skip if x > n]
-        if self._log is not None:
-            full = b if self.dp_world == 1 else self.global_batch(n)
-            self._log.write(self.composition(n, batch_sha256(full), full))
-        return b
+        if self._logging:
+            self._log_batch(n, part)
+        if self._pool is not None:
+            ahead = self._resolve()
+            self._ahead = (ahead, self._gen, self._pool.submit(self._build, ahead))
+        return part["batch"]
+
+    def _log_batch(self, n: int, part: dict) -> None:
+        """One composition-log line for batch n. One process: from its rows. Ranks with dp_group: each rank sends
+        its row digests and bytes per pack, rank 0 combines them (no rank builds the whole batch; the line has
+        rows_sha256 but no batch_sha256). Ranks in one process without dp_group: rank 0 builds the whole batch."""
+        if self.dp_world == 1:
+            self._log.write(self.composition(n, batch_sha256(part["batch"]), part["batch"],
+                                             rows_sha256(part["digests"]), part["bytes"]))
+            return
+        if self.dp_group is None:
+            if self._log is not None:
+                full = self.global_batch(n)
+                self._log.write(self.composition(n, batch_sha256(full), full))
+            return
+        import torch.distributed as dist
+        got = [None] * self.dp_world if self.dp_rank == 0 else None
+        dist.gather_object((self.dp_rank, part["digests"], part["bytes"]), got, dst=self._dp0_global,
+                           group=self.dp_group)
+        if self._log is None:
+            return
+        by_rank = {r: (d, b) for r, d, b in got}
+        rows = self.stage(n).rows
+        digests = [by_rank[r % self.dp_world][0][r // self.dp_world] for r in range(rows)]
+        nbytes = {p: sum(by_rank[r][1][p] for r in by_rank) for p in self.packs}
+        self._log.write(self.composition(n, rows_sha=rows_sha256(digests), by_bytes=nbytes))
+
+    def close(self) -> None:
+        """Stop the prefetch thread (a batch being built is finished first); next() still works, building inline.
+        Safe to call twice. The composition log stays open (its lock is released at exit)."""
+        self._drop_ahead()
+        if self._pool is not None:
+            self._pool.shutdown(wait=True, cancel_futures=True)
+            self._pool = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
 
     def add_skip(self, k: int) -> None:
         """Skip the next k global batch numbers that are not already skipped."""
@@ -793,7 +922,8 @@ class MixtureLoader:
                 skip.add(n)
                 k -= 1
             n += 1
-        self.skip, self._peek = sorted(skip), None
+        self.skip = sorted(skip)
+        self._drop_ahead()
 
     def _next_layouts(self, plan: Plan) -> list:
         """[{n, sha256}] of the layouts of the next runtime.resume_check_batches batches from `plan` (no token reads):
@@ -811,6 +941,7 @@ class MixtureLoader:
             out.append({"n": lay.n, "sha256": h.hexdigest()})
         return out
 
+    @_locked
     def state_dict(self) -> dict:
         """One global ledger, the same on every rank (no rank or world in it): position, skips, the plan there, and
         the layouts of the next batches (the resume check)."""
@@ -820,6 +951,7 @@ class MixtureLoader:
                 "stages": [asdict(s) for s in self.stages], "plan": plan.to_json(),
                 "next_layouts": self._next_layouts(plan)}
 
+    @_locked
     def load_state_dict(self, d: dict) -> None:
         """Raises ValueError on another shard list, another config, stages that differ before the saved position
         (stages from the saved position on may differ: that is how a later stage is added on resume), or when this
@@ -863,7 +995,8 @@ class MixtureLoader:
                                  "code, library or config): refusing to resume")
         self._snapshots[pos], self._plan_next, self._plan_last = plan.copy(), plan, plan.copy()
         self._layouts = OrderedDict()
-        self.position, self.skip, self._peek = pos, sorted(int(x) for x in d.get("skip", [])), None
+        self.position, self.skip = pos, sorted(int(x) for x in d.get("skip", []))
+        self._drop_ahead()
 
     # ---- composition log --------------------------------------------------------------------------------------
 
@@ -882,19 +1015,23 @@ class MixtureLoader:
                 "bounds": self.bounds, "lane_targets": self.lane_target,
                 "notes": self.notes} | ({"drop_list": self.drop_list} if self.drop_list else {})
 
-    def composition(self, n: int, sha=None, batch=None) -> dict:
+    @_locked
+    def composition(self, n: int, sha=None, batch=None, rows_sha=None, by_bytes=None) -> dict:
         """One composition-log line for global batch n (deterministic; any rank or an offline CLI can make it).
-        `batch` is the global batch if the caller has it (bytes per pack come from its byte_lengths field)."""
+        `batch` is the global batch if the caller has it (bytes per pack come from its byte_lengths field). With
+        rows_sha and by_bytes (combined from the ranks' rows) the whole batch is not built, and the line has no
+        batch_sha256."""
         batch_layout = self.layout(n)
-        if batch is None:
+        if batch is None and (rows_sha is None or by_bytes is None):
             batch = self.global_batch(n)
         per = np.bincount(batch_layout.pack, weights=batch_layout.length, minlength=len(self.packs)).astype(np.int64)
         by_pack = {p: int(per[i]) for i, p in enumerate(self.packs)}
-        nbytes = batch[:, 2].numpy()
-        by_bytes = dict.fromkeys(self.packs, 0)
-        for j in range(len(batch_layout.length)):
-            r, c, m = int(batch_layout.row[j]), int(batch_layout.col[j]), int(batch_layout.length[j])
-            by_bytes[self.packs[int(batch_layout.pack[j])]] += int(nbytes[r, c:c + m].sum())
+        if by_bytes is None:
+            by_bytes = self._bytes_by_pack(batch_layout, batch, range(batch_layout.stage.rows))
+        if rows_sha is None:
+            rows_sha = rows_sha256(row_digests(batch))
+        if sha is None and batch is not None:
+            sha = batch_sha256(batch)
         by_lane, by_lang = {}, {}
         for p, v in by_pack.items():
             t = self.tables[p]
@@ -918,7 +1055,19 @@ class MixtureLoader:
                 "source_passes": {k: round(v, 6) for k, v in src.items()},
                 "source_passes_mean": {k: round(v, 6) for k, v in mean.items()},
                 "source_epochs": {k: round(v + self.prior_epochs[k], 6) for k, v in src.items()},
-                "batch_sha256": sha if sha is not None else batch_sha256(batch)}
+                "rows_sha256": rows_sha, **({} if sha is None else {"batch_sha256": sha})}
+
+    def _bytes_by_pack(self, batch_layout: Layout, rows: torch.Tensor, which) -> dict:
+        """pack -> bytes of its targets in global rows `which` of a layout; `rows` holds those rows in that order."""
+        at = {r: i for i, r in enumerate(which)}
+        nbytes = rows[:, 2].numpy()
+        out = dict.fromkeys(self.packs, 0)
+        for j in range(len(batch_layout.length)):
+            r = int(batch_layout.row[j])
+            if r in at:
+                c, m = int(batch_layout.col[j]), int(batch_layout.length[j])
+                out[self.packs[int(batch_layout.pack[j])]] += int(nbytes[at[r], c:c + m].sum())
+        return out
 
 
 class CompositionLog:

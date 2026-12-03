@@ -276,7 +276,10 @@ def read_packing(cfg: dict):
     """(packing, runtime) from the config, checked: packing changes the batches, runtime only speed and memory."""
     pk = check_keys(cfg["packing"], PACKING_KEYS, "packing")
     ao = check_keys(pk["always_on"], ALWAYS_KEYS, "packing.always_on")
-    rt = check_keys(cfg["runtime"], RUNTIME_KEYS, "runtime")
+    rt = dict(check_keys(cfg["runtime"], RUNTIME_KEYS, "runtime", {"prefetch"}))
+    prefetch = rt.pop("prefetch", 0)                # optional (older configs have none): 0 off, 1 one batch ahead
+    if type(prefetch) is not int or prefetch not in (0, 1):
+        raise ValueError(f"runtime.prefetch: {prefetch!r}, 0 (off) or 1 (build the next batch in a thread)")
     span = ao["span_batches"]
     packing = {"pool": int(pk["pool"]), "always_on": {
         "min_windows": int(ao["min_windows"]), "max_windows": int(ao["max_windows"]),
@@ -290,6 +293,7 @@ def read_packing(cfg: dict):
         raise ValueError(f"packing {pk} / runtime {rt}: need pool >= 1, 2 <= min_windows <= max_windows, "
                          "span_batches [lo, hi] with 0 < lo <= hi, max_wait_batches >= 0, runtime values >= 1")
     runtime["index_cache_dir"] = rt["index_cache_dir"]             # a path, or null for no cache
+    runtime["prefetch"] = prefetch
     return packing, runtime
 
 
