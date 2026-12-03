@@ -4,7 +4,7 @@ Branch `g1-w5-writer-no-content-drops`, base `0bcb6764` (upstream main, 2 Dec 20
 
 ## Why
 
-`shards/shard_writer.py` left a document out as `secret` when its text matched pr-guard's e-mail or key patterns. That is a
+`shards/shard_writer.py` left a document out as `secret` when its text matched an e-mail or key pattern. That is a
 decision about content, and content is the cleaner's. It dropped whole documents for addresses the cleaner keeps on purpose
 (role mailboxes, `test.com` and `email.com` addresses, ssh and git logins, an organisation's contact address). On sample v0 the
 writer dropped 3,479 of 1.41 M cleaned documents this way; in the corpus-v1 first-training run, 6,005 of 4.07 M.
@@ -75,7 +75,7 @@ It prints IDs and counts only.
 `tests.txt`: the shard tests and the reconcile tests (command above). The tests changed in `test_shard_writer.py` (an empty doc is
 still left out; a doc with an address or an AWS-key shape is now written, and the address doc decodes back to its text; the 19-doc batch test) and
 in `test_run_shards.py` (a part of empty texts is `all_left_out`; a part whose texts hold addresses is written whole).
-Addresses and keys in the tests are built at run time, so pr-guard does not see them.
+Addresses and keys in the tests are built at run time, so no address or key sits in the repository.
 
 ## What this does not show
 
