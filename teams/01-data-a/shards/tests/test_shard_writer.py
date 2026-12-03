@@ -187,6 +187,34 @@ def test_the_dataset_version_given_is_the_manifests(tmp_path, monkeypatch):
     assert m["dataset_version"] == "corpus-v1" and m["tokenizer_sha256"] == sha(BASE)
 
 
+P1536 = HERE.parents[2] / "03-tokenizer" / "release" / "tokenizer.json"  # G3's frozen p1536, in the repo since T03 R1
+
+
+@pytest.mark.skipif(not P1536.is_file(), reason="G3's release/tokenizer.json is not in this checkout")
+def test_the_production_tokenizer_is_written_and_checked_with_the_production_values(tmp_path, monkeypatch):
+    """R1 at the production config, as a real run (no --any-tokenizer): p1536's vocabulary size, EOS id, first reserved id and sha256
+    are given as arguments (the test's input), the shards are written with `<|endoftext|>` 130822 after each doc, and
+    verify_shards.verify() finds no problem. The same file with one byte added is refused."""
+    sha_p1536 = "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+    spec = spec_args(P1536, 131_072, 130_822, 130_725)
+    assert spec[spec.index("--tokenizer-sha256") + 1] == sha_p1536  # the file in the repo is the frozen one
+    run, part = run_of(tmp_path / "pipeline", monkeypatch, DOCS)
+    out = tmp_path / "out"
+    m = shard(run, part, out, "--domain", "web", "--lane", "english", "--dataset-version", "sample", tokenizer=P1536, spec=spec)
+    assert m["dataset_version"] == "sample" and m["eos_token_id"] == 130_822 and m["tokenizer_sha256"] == sha_p1536 and m["doc_count"] == len(DOCS)
+    tokens, idx = open_shard(out / m["payload_uri"]), np.load(out / m["index_uri"])
+    assert int(tokens.max()) <= 130_822 and (tokens[idx[1:] - 1] == 130_822).all() and (tokens == 130_822).sum() == len(DOCS)
+    assert "EOS `<|endoftext|>` id 130822" in (out / f"{m['shard_id']}.dump.md").read_text(encoding="utf-8")
+    table = tmp_path / "table.json"
+    table.write_text(json.dumps({"packs": {"x-pack": {"language": "mixed", "script": "mixed", "domain": "web", "lane": "english"}}}), encoding="utf-8")
+    problems, _ = vs.verify(out, run / "pipeline_manifest.json", P1536, table, None, spec=vs.make_spec(131_072, 130_822, sha_p1536, 130_725))
+    assert problems == []
+    other = tmp_path / "other.json"
+    other.write_bytes(P1536.read_bytes() + b"\n")
+    with pytest.raises(SystemExit, match="given with --tokenizer-sha256"):
+        shards(run, part, tmp_path / "refused", "--domain", "web", "--dataset-version", "sample", tokenizer=other, spec=spec)
+
+
 def test_g6s_header_is_1024_bytes():
     assert sys.modules["dataio.loader"].HEADER_BYTES == 1024
 

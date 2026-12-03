@@ -175,7 +175,8 @@ any `validation` or `val` folder, are reported as `not_sharded`, which is not an
   document of each shard, read from the final part, encode to the tokens in the `.bin` and decode to their normalized text. A shard
   that fails makes its part `failed` (with the reason); a problem that belongs to no part goes to `problems`; the summary's
   `verified` is true, false, or null when there was no shard. `python teams/01-data-a/shards/verify_shards.py --out <dir> --manifest
-  <run>/pipeline_manifest.json --tokenizer <tokenizer.json>` runs the same checks by hand.
+  <run>/pipeline_manifest.json --tokenizer <tokenizer.json> --vocab-size N --eos-id ID --tokenizer-sha256 SHA [--special-start ID]` runs
+  the same checks by hand (the production values are p1536's, below).
 
 ## Leak check (train against validation)
 
