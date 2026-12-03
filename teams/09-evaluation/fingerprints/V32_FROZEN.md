@@ -59,7 +59,9 @@ Pin the `set_sha256`, not the folder name. Three ways:
 2. **Pass the pin to Team 9's checkers.** `decontam_check.py`, `canary_scan.py`, `check_shards.py` and
    `check_jsonl.py` take `--expect-set-sha256`. They refuse a set with another `set_sha256` before they read a
    document (exit 2). `check_shards.py` and `check_jsonl.py` pass the pin on to each `decontam_check.py` and
-   `canary_scan.py` process.
+   `canary_scan.py` process. `canary_scan.py` with a pin also checks every file of the set, because
+   `canaries.txt` and the manifests decide which canaries it loads. The pin must be the full sha256 (64 hex
+   characters, capitals accepted).
 
    ```
    python teams/09-evaluation/decontam/check_shards.py <shards> --tokenizer <tokenizer.json> --work <work> \

@@ -12,6 +12,7 @@ set_sha256 is the sha256 of SHA256SUMS. Each benchmark folder can be rebuilt alo
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import normalize as norms
@@ -257,6 +258,16 @@ def write_index(set_dir, not_covered=None, norm=DEFAULT_NORM, version=VERSION):
     }
     (d / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     return set_id
+
+
+def pin_arg(text):
+    """argparse type for --expect-set-sha256: a full sha256 in hex. Capital letters are accepted."""
+    import argparse
+
+    sha = text.strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", sha):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a full sha256 (64 hex characters)")
+    return sha
 
 
 def check_pin(set_dir, manifest, expect_sha256):

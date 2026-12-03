@@ -191,3 +191,42 @@ def test_check_shards_refuses_another_pin(toy, tmp_path, capsys):
                  "--fingerprints", str(d), "--expect-set-sha256", WRONG])
     assert e.value.code == 2 and "not the pinned" in capsys.readouterr().err
     assert not (tmp_path / "w").exists()
+
+
+# ---- edge cases of the pin argument and of canary_scan.py ----
+
+def test_a_pin_in_capitals_is_accepted_and_a_short_pin_is_refused(toy, tmp_path):
+    d, set_id = toy
+    doc = tmp_path / "doc.txt"
+    doc.write_text("plain words", encoding="utf-8")
+    upper = run_script("decontam_check.py", doc, "--fingerprints", d, "--expect-set-sha256", set_id.upper())
+    assert upper.returncode == 0, upper.stderr
+    for script in ("decontam_check.py", "canary_scan.py"):
+        short = run_script(script, doc, "--fingerprints", d, "--expect-set-sha256", set_id[:8])
+        assert short.returncode == 2 and "not a full sha256" in short.stderr
+    with pytest.raises(SystemExit) as e:
+        verify_fpset.main(["--set", str(d), "--expect-set-sha256", set_id[:8]])
+    assert e.value.code == 2
+
+
+def test_canary_scan_with_a_pin_checks_the_canary_files(tmp_path):
+    """An edited canaries.txt leaves SHA256SUMS as it was. The pin alone does not see it, the full check does."""
+    d = tmp_path / "set"
+    fpset.write_benchmark(d, "bench", [("bench:test:0", {"prose": [ITEM]})], {"prose": 13, "code": 20},
+                          {"name": "Bench", "tags": ["english"]}, canaries={"bench-canary-guid-0001"})
+    set_id = fpset.write_index(d)
+    doc = tmp_path / "doc.txt"
+    doc.write_text("text bench-canary-guid-0001 text", encoding="utf-8")
+    good = run_script("canary_scan.py", doc, "--fingerprints", d, "--expect-set-sha256", set_id)
+    assert good.returncode == 1 and "bench-canary-guid-0001" in good.stdout
+    (d / "bench" / "canaries.txt").write_text("another-string\n", encoding="utf-8")
+    bad = run_script("canary_scan.py", doc, "--fingerprints", d, "--expect-set-sha256", set_id)
+    assert bad.returncode == 2 and "canaries.txt: sha256 does not match SHA256SUMS" in bad.stderr
+
+
+def test_canary_scan_refuses_a_pin_with_lab_only(toy, tmp_path):
+    d, set_id = toy
+    doc = tmp_path / "doc.txt"
+    doc.write_text("plain words", encoding="utf-8")
+    r = run_script("canary_scan.py", doc, "--lab-only", "--expect-set-sha256", set_id)
+    assert r.returncode == 2 and "cannot be used with --lab-only" in r.stderr

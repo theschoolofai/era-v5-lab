@@ -19,6 +19,7 @@ from collections import Counter
 from pathlib import Path
 
 from fpset import DEFAULT_VERSION, VERSION, Fingerprints
+from fpset import pin_arg as fpset_pin_arg
 
 # The folder used when --fingerprints is not given. Pinned to fpset.DEFAULT_VERSION (v2) so adding v3
 # does not silently change what an existing job checks against; see fpset.py and TSAI review #909 point 3.
@@ -48,7 +49,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("inputs", nargs="+")
     ap.add_argument("--fingerprints", default=str(DEFAULT_SET), help="fingerprint set folder")
-    ap.add_argument("--expect-set-sha256", metavar="SHA256",
+    ap.add_argument("--expect-set-sha256", metavar="SHA256", type=fpset_pin_arg,
                     help="the pinned set_sha256 (fpset.PINS). A set with another set_sha256 is refused.")
     ap.add_argument("--benchmarks", nargs="+", metavar="ID", help="check only these benchmarks (default: all)")
     ap.add_argument("--tags", nargs="+", metavar="TAG",

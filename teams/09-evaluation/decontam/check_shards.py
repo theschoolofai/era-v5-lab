@@ -92,6 +92,15 @@ def fingerprint_set_sha(folder):
     return sha
 
 
+def pin_arg(text):
+    """argparse type for --expect-set-sha256 (fpset.pin_arg)."""
+    if str(HERE) not in sys.path:  # python -I leaves the script's folder out of sys.path
+        sys.path.insert(0, str(HERE))
+    from fpset import pin_arg as fpset_pin_arg
+
+    return fpset_pin_arg(text)
+
+
 def default_fingerprints():
     """The set decontam_check.py and canary_scan.py use without --fingerprints (fpset.DEFAULT_VERSION)."""
     if str(HERE) not in sys.path:  # python -I leaves the script's folder out of sys.path
@@ -308,7 +317,7 @@ def main(argv=None):
                     help="work folder: text/ (decoded text while it runs: never commit it) and results/")
     ap.add_argument("--only", nargs="+", metavar="SHARD_ID", help="check only these shards")
     ap.add_argument("--fingerprints", type=Path, help="fingerprint set folder (default: the scripts' default, v2)")
-    ap.add_argument("--expect-set-sha256", metavar="SHA256",
+    ap.add_argument("--expect-set-sha256", metavar="SHA256", type=pin_arg,
                     help="the pinned set_sha256 (fpset.PINS). A set with another set_sha256 is refused.")
     ap.add_argument("--jobs", type=int, default=default_jobs(),
                     help=f"worker processes (default {default_jobs()} here: cores, at most one per "

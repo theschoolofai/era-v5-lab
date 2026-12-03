@@ -30,8 +30,10 @@ def main(argv=None):
     ap.add_argument("--version", choices=sorted(fpset.PINS), default=fpset.PRODUCTION_VERSION,
                     help=f"a shipped set: fingerprints/<version>, pinned by fpset.PINS "
                          f"(default: {fpset.PRODUCTION_VERSION}, the production set)")
-    ap.add_argument("--set", type=Path, help="a set folder (default: fingerprints/<version>)")
-    ap.add_argument("--expect-set-sha256", metavar="SHA256", help="the pin (default: fpset.PINS[<version>])")
+    ap.add_argument("--set", type=Path, help="a set folder (default: fingerprints/<version>). It is checked against "
+                                             "the pin of --version unless --expect-set-sha256 is given.")
+    ap.add_argument("--expect-set-sha256", metavar="SHA256", type=fpset.pin_arg,
+                    help="the pin (default: fpset.PINS[<version>])")
     a = ap.parse_args(argv)
     folder = a.set or FINGERPRINTS / a.version
     pin = a.expect_set_sha256 or fpset.PINS[a.version]

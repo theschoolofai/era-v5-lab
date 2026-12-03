@@ -41,7 +41,7 @@ if str(HERE) not in sys.path:  # python -I leaves the script's folder out of sys
     sys.path.insert(0, str(HERE))
 
 from check_shards import (CANARY_COUNT, CANARY_LINE, DECONTAM_LINE, GB_PER_JOB, SET_LINE, CheckError,  # noqa: E402
-                          default_fingerprints, default_jobs, fingerprint_set_sha, lock_work, run)
+                          default_fingerprints, default_jobs, fingerprint_set_sha, lock_work, pin_arg, run)
 
 PART_NAME = re.compile(r"^(?:.*[\\/])?(.+)\.part(\d{4,})\.jsonl:(\d+)$")  # 5+ digits past 9,999 parts
 MAX_PART_BYTES = 64_000_000
@@ -205,7 +205,7 @@ def main(argv=None):
     ap.add_argument("--id-field", default="id", help="document id field (default id, as train_week2.py)")
     ap.add_argument("--text-field", default="text", help="text field (default text)")
     ap.add_argument("--fingerprints", type=Path, help="fingerprint set folder (default: the scripts' default, v2)")
-    ap.add_argument("--expect-set-sha256", metavar="SHA256",
+    ap.add_argument("--expect-set-sha256", metavar="SHA256", type=pin_arg,
                     help="the pinned set_sha256 (fpset.PINS). A set with another set_sha256 is refused.")
     ap.add_argument("--jobs", type=int, default=default_jobs(),
                     help=f"worker processes (default {default_jobs()} here: cores, at most one per "
