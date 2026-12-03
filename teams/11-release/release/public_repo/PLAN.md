@@ -17,7 +17,7 @@ This plan says what the public repository holds: its layout, its licence, its RE
 |---|---|---|
 | `01-data-a` | Cleaning, duplicate removal and the shard writer | `pipeline`, `spec_v1`, `spec_v1_1`, `dedup`, `shards`, `tests`, `mix`, `supply`, `quality`, `harmtest`, `rules`, `data_kinds`, and five tools |
 | `02-data-b` | Indian-language rules and the share of each language | `indic_rules`, `mix`, `romanised`, `filters`, `audit`, `supply`, `quality`, `waste`, `pipeline` |
-| `03-tokenizer` | The frozen tokenizer and its checks | `release`, `harness` |
+| `03-tokenizer` | The frozen tokenizer and its checks | `release`, `harness`, `train`, `v0`, `v1`, `jobs`, `results`, `counts`, `COMPARE.md` |
 | `04-ke2` | The output head with its tests | `src`, `tests`, `fixtures`, `handoff/kas_v2_fold` |
 | `05-architecture` | The model configuration and the training code | `configs`, `harness`, `tests` |
 | `06-performance` | The loader and the fast training parts with their tests | `dataio`, `models`, `kernels`, `correctness` |
@@ -36,12 +36,12 @@ The checker fails, and builds nothing, when a file that goes in breaks one of th
 
 | Rule | What the checker looks for | Files left out | They come back when |
 |---|---|---|---|
-| No hardware names | GPU and CPU model names, laptop names and cloud machine types, in every file | 85 | The owner team writes the hardware type only |
+| No hardware names | GPU and CPU model names, laptop names and cloud machine types, in every file | 88 | The owner team writes the hardware type only |
 | The KAS head code is held back | The name in a path, and code that defines or uses the parts of the head | 82 | TSAI decides on Sat 5 Dec 2026 |
 
 `layout.json` lists each file. A new file that breaks a rule makes the checker fail until it is fixed or listed. The second rule also holds back code that only uses the head, such as `train_week2.py`. So the public repository does not train a model before the decision. TSAI may narrow the rule in `layout.json`.
 
-29 more files stay out because they name a person. Public text names teams only. Release found them by hand, so a new one does not make the checker fail.
+32 more files stay out because they name a person. Public text names teams only. Release found them by hand, so a new one does not make the checker fail.
 
 The checker also fails on an access key, a private key, a signed link or an e-mail address.
 
@@ -73,7 +73,7 @@ Release found these by a search for licence words. Each team confirms that its f
 | What is left | Owner |
 |---|---|
 | The licence of the code, and where the repository is published | TSAI |
-| Confirm the row of the team folder. Data B ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7382599146)) and Data A ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7383779609)) confirmed theirs. Post-training's changes are made ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7383948715)) | Each other team lead |
+| Confirm the row of the team folder. Data B ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7382599146)) and Data A ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7383779609)) confirmed theirs. Tokenizer's changes are made. Post-training's changes are made ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7383948715)) | Each other team lead |
 | Names of people: remove them, or leave the files out | The owner teams in `layout.json` |
 | Hardware names: write the type only | The owner teams in `layout.json` |
 | The held-back head: which files come in | TSAI, KE2 |
