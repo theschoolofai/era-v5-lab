@@ -19,9 +19,9 @@
   "probe": {
    "result": "compared",
    "bits": "402de15220000000",
-   "device_class": "cuda:NVIDIA H100 80GB HBM3",
+   "device_class": "cuda:80 GB cloud GPU",
    "saved_device_classes": [
-    "cuda:NVIDIA H100 80GB HBM3"
+    "cuda:80 GB cloud GPU"
    ]
   }
  },

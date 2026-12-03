@@ -1,10 +1,10 @@
-# Real Dry Run 2 Pareto Study: Widening Deletion Tuning to `g5_mlp` and End-to-End `rl_job_v1.py` Verification (`dryrun2-1234`, 2 Dec 2026)
+# Real Dry Run 2 SFT Study (Studies 12-13): Widening Deletion Tuning to `g5_mlp`, `a2` vs `a4`, and Post-`#245` `rl_job_v1.py` Screen Check (`dryrun2-1234`, 2 Dec 2026)
 
-> **Scope:** Real TSAI Dry Run 2 checkpoint (`dryrun2-1234`, `1,221` steps, `176,398,881` parameters, `checkpoint.pt` SHA-256 `03378a4e11c21182...`, `final_model_sha256: 8d1600b2...eb47`, `kas_v2`, `bias_gamma=0.001`, `block_size=2048`, `8` layers, `16` routed experts + `1` shared expert, top-2), run from repo commit `724dbd8d` on one 80 GB CUDA GPU (`torch 2.7.1+cu128`, native BF16, `block_network=True`, `G10_STDIO_RUNNER=local`). All 14 pinned inputs verified bit-exact prior to execution. Aggregate per-arm and post-`#245` RL outputs with `SHA256SUMS.txt` are committed under `results/dryrun2_real_20261202/`; raw `generations.jsonl`, weights, and signed URLs are not committed.
+> **Scope:** Independent Team 10 SFT study on the real TSAI Dry Run 2 checkpoint (`dryrun2-1234`, `1,221` steps, `176,398,881` parameters, `checkpoint.pt` SHA-256 `03378a4e11c21182...`, `final_model_sha256: 8d1600b2...eb47`, `kas_v2`, `bias_gamma=0.001`, `block_size=2048`, `8` layers, `16` routed experts + `1` shared expert, top-2), run from repo commit `724dbd8d` on one 80 GB cloud GPU (`torch 2.7.1+cu128`, native BF16, `block_network=True`, `G10_STDIO_RUNNER=local`). All 14 pinned inputs verified bit-exact prior to execution. Aggregate per-arm and post-`#245` `rl_job_v1.py` screen-check outputs with `SHA256SUMS.txt` are committed under `results/dryrun2_real_20261202/`; raw `generations.jsonl`, weights, and signed URLs are not committed.
 
 ## 1. Executive Summary
 
-Following the three-way SFT Pareto trade-off reported in `#1228` (`Full FT` `+0.1065` forgetting across `13/15` slices; `LoRA + markers(1e-2)` `36.5`-token length collapse and `7/15` slices `> +0.05`; `DT g5_gate(5e-4)` `-0.0039` negative forgetting with `0/15` slices `> +0.05` yet `0/32` closed greedy turns), we executed five matched `243`-step controlled SFT ablations (`seed=1234`, `batch=16`, native BF16 `forget_bpb_kept.py` over `1,059` held-out docs / `15` slices) plus an end-to-end `rl_job_v1.py` verification with the context-budget fix (`saitej123/era-v5-lab#245`):
+Following the three-way SFT Pareto trade-off reported in `#1228` (`Full FT` `+0.1065` forgetting across `13/15` slices; `LoRA + markers(1e-2)` `36.5`-token length collapse and `7/15` slices `> +0.05`; `DT g5_gate(5e-4)` `-0.0039` negative forgetting with `0/15` slices `> +0.05` yet `0/32` closed greedy turns), we executed nine matched `243`-step controlled SFT ablations (`seed=1234`, `batch=16`, native BF16 `forget_bpb_kept.py` over `1,059` held-out docs / `15` slices) plus a post-`#245` `rl_job_v1.py` screen check (`NO_GO_MIXED_BAND`, no RL optimizer update ran):
 
 1. **Per-Matrix Deletion Concentration Law (`A3_dt_mlp` wins; `A2_dt_lr10x` fails):**
    - Widening Deletion Tuning from `g5_gate` (`136` matrices) to `g5_mlp` (`gate|up|down`, `408` matrices, `lr=2e-3`, `marker_lr=1e-2`, `--dt-unseen keep`) deleted more total weights (`7,745,233` = `4.39%` of all weights) than `A2_dt_lr10x` (`g5_gate`, `lr=5e-3`, `6,226,865` = `3.53%`), while keeping per-matrix deletion gentle (`4.83%` mean / `12.72%` max per matrix vs `A2_dt_lr10x`'s `11.64%` mean / `23.24%` max).
@@ -16,8 +16,9 @@ Following the three-way SFT Pareto trade-off reported in `#1228` (`Full FT` `+0.
 3. **Low-LR LoRA and Low-LR Full FT Controls:**
    - `A5_lora_lowlr` (`lora_lr=3e-4`, `marker_lr=1e-3`) cured `#1228` LoRA's `36.5`-token length collapse (`mean_gen_tokens = 429.5`, `25/32` closed, `mid_logprob = -17.78` vs `-15.06`) and reduced forgetting from `+0.0133` (`7/15` slices) to `-0.0010` (`4/15` slices), though `A3_dt_mlp` remained ahead on eval NLL (`5.2925` vs `5.4897`), turn closure (`84.4%` vs `78.1%`), train time (`122.8 s` vs `237.6 s`), aggregate BPB (`-0.0338` vs `-0.0010`), and Indic mean BPB (`-0.0451` vs `+0.0007`).
    - `A6_full_lowlr` (`full_lr=3e-5`) collapsed closure to `8/32` (`84.4%` repetition loops) while still forgetting `11/15` slices (`+0.0459`, `0/11` Indic improved, `indic_mean = +0.0803`, `te +0.1860`).
-4. **End-to-End `A3_dt_mlp -> Fixed rl_job_v1.py` Verification (`saitej123/era-v5-lab#245`):**
-   - Completed `171.0 s` end-to-end on one 80 GB CUDA GPU (`rc = 0`, `peak_torch_gb = 2.83 GiB`, `gpu_used_gb = 4.67 GiB`) with zero `ValueError` crash: filtered `1,238` over-budget training prompts (`trained_pool = 1,961`), kept all `64` held-out prompts unfiltered (`heldout_max_new = 1,086`), passed `logprob_gate` (`max_abs = 0.0`, `mean_abs = 0.0`, `1,316` tokens), ran a live `64 x 8 = 512`-rollout screen (`136,260` sampled tokens, `102.0 s` rollout + `1.83 s` scoring, `cut_off_share = 5.86%`, `mean_tokens = 266.1`, `274/512 = 53.52%` extractable Python programs vs `#1228` `DT g5_gate`'s `10/384 = 2.6%`), and exited cleanly with `status = NO_GO_MIXED_BAND` (`0/64` mixed on the `1,221`-step base checkpoint).
+4. **Post-`#245` `rl_job_v1.py` Screen Check (`NO_GO_MIXED_BAND`, `0` RL optimizer updates):**
+   - **RL did not train:** Re-running fixed `rl_job_v1.py` (`#245`) on `A3_dt_mlp` weights + DT keep mask stopped at the screen gate with **`status = NO_GO_MIXED_BAND` (`rc = 0`, `171.0 s`) and ran `0` optimizer updates** because the `1,221`-step base checkpoint solved `0/64` screen problems (`0/512` passing rollouts, `0` mixed).
+   - What this run verified: the `#245` context-budget fix and pre-update pipeline on one 80 GB cloud GPU (`peak_torch_gb = 2.83 GiB`, `gpu_used_gb = 4.67 GiB`) with zero `ValueError` crash: filtered `1,238` over-budget training prompts (`trained_pool = 1,961`), kept all `64` held-out prompts unfiltered (`heldout_max_new = 1,086`), passed `logprob_gate` (`max_abs = 0.0`, `mean_abs = 0.0`, `1,316` tokens), and completed the live `64 x 8 = 512`-rollout screen (`136,260` sampled tokens, `102.0 s` rollout + `1.83 s` scoring, `cut_off_share = 5.86%`, `mean_tokens = 266.1`, `274/512 = 53.52%` extractable Python programs vs `#1228` `DT g5_gate`'s `10/384 = 2.6%`).
 
 ---
 
@@ -61,9 +62,9 @@ All five Study 12 arms passed `router_bias_unchanged: True`, `router_weights: Tr
 
 ---
 
-## 3. End-to-End `A3_dt_mlp -> Fixed rl_job_v1.py` Verification
+## 3. Post-`#245` `rl_job_v1.py` Screen Check (`NO_GO_MIXED_BAND`, `0` RL Optimizer Updates)
 
-Starting from the fast-rebuilt `A3_dt_mlp` checkpoint (`243` steps, `133.9 s`, `router_bias_pass: true`, `router_weights_pass: true`) with the context-budget fix (`saitej123/era-v5-lab#245`) applied:
+Starting from the fast-rebuilt `A3_dt_mlp` checkpoint (`243` steps, `133.9 s`, `router_bias_pass: true`, `router_weights_pass: true`) with the context-budget fix (`saitej123/era-v5-lab#245`) applied, **no RL optimizer update ran** because the `1,221`-step base checkpoint solved `0/64` screen problems (`0/512` passing rollouts, `0` mixed) and triggered `NO_GO_MIXED_BAND` at the screen gate:
 
 - **Total `rl_job_v1.py` wall time:** `171.0 s`, `rc = 0`, `peak_torch_gb = 2.83 GiB`, `gpu_used_gb = 4.67 GiB`.
 - **Pool accounting:** `train_pool_file = 3,251`, `removed_free = 52`, `removed_too_long = 1,238`, `max_prompt_tokens = 512`, `trained_pool = 1,961`; `heldout_subset = 64` (unfiltered), `longest_heldout_prompt_tokens = 962`, `heldout_over_train_budget = 5`, `heldout_max_new = 1,086`, zero overlap.

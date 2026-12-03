@@ -94,7 +94,7 @@
  "train_rows": 3903,
  "rows_dropped_over_block": 0,
  "eval_rows": 147,
- "hardware": "NVIDIA H100 80GB HBM3",
+ "hardware": "80 GB cloud GPU",
  "torch": "2.7.1+cu128",
  "mask_checks": {
   "rows": 4,
