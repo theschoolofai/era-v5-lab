@@ -10,10 +10,10 @@ MACHINE = "SomeCPU 64GB, SomeOS 1.0, SomeGPU"
 
 
 def inputs(tmp_path):
-    for n in ("m.safetensors", "tok.json", "eval.json"):
+    for n in ("m.safetensors", "tok.json"):
         (tmp_path / n).write_text("{}")
     return ["--checkpoint", str(tmp_path / "m.safetensors"), "--tokenizer", str(tmp_path / "tok.json"),
-            "--eval", str(tmp_path / "eval.json"), "--work", str(tmp_path / "w"), "--out", str(tmp_path / "out")]
+            "--work", str(tmp_path / "w"), "--out", str(tmp_path / "out")]
 
 
 class Done:
@@ -32,11 +32,17 @@ def fake_quantize_eval(tmp_path):
     return Done()
 
 
-def test_command_covers_every_gguf_format_on_all_gpu_layers_with_eval_mini_v1_by_default(tmp_path):
-    a = cg.argparse.Namespace(checkpoint="c", tokenizer="t", tokenizer_sha256=None, eval=str(cg.DEFAULT_EVAL), work="w", out="o", formats=cg.FORMATS, ctx=2048, qe_args=[])
+def test_command_covers_every_gguf_format_on_all_gpu_layers(tmp_path):
+    a = cg.argparse.Namespace(checkpoint="c", tokenizer="t", tokenizer_sha256=None, eval=None, work="w", out="o", formats=cg.FORMATS, ctx=2048, qe_args=[])
     (cmd,) = cg.commands(a)
     assert cmd[cmd.index("--formats") + 1] == "bf16,Q8_0,Q6_K,Q5_K_M,Q4_K_M" and cmd[cmd.index("--ngl") + 1] == "99" and cmd[cmd.index("--ctx") + 1] == "2048"
-    assert cg.DEFAULT_EVAL.name == "eval_mini_v1.json" and cg.DEFAULT_EVAL.exists()
+    assert "--eval" not in cmd                       # no --eval: quantize_eval.py builds its stand-in set
+    a.eval = "items.json"
+    assert cg.commands(a)[0][-2:] == ["--eval", "items.json"] or "items.json" in cg.commands(a)[0]
+
+
+def test_the_default_is_not_a_results_file(tmp_path):
+    assert not hasattr(cg, "DEFAULT_EVAL")           # eval_mini_v1.json holds scores, not questions: quantize_eval.py cannot read it
 
 
 def test_dry_run_checks_inputs_and_runs_nothing(tmp_path, capsys):

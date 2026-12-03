@@ -7,7 +7,9 @@
 What it does (it calls quantize_eval.py, which does the work; nothing is reimplemented):
   export (test A1) -> bf16 GGUF -> Q8_0, Q6_K, Q5_K_M, Q4_K_M -> mini-benchmark score and generation tokens per second per format
   (llama-server with every layer on the GPU), then writes <out>/chain_summary.md and <out>/chain_summary.json.
-The mini-benchmark is eval_mini_v1.json (Team 9, no gated data); Team 9's minibench_v1 comes later.
+Quality comes from quantize_eval.py's question sets, not from eval_mini_v1.json: that file holds scores of other models, not questions.
+Default (no --eval): the stand-in set, 100 MMLU + 100 GSM8K test items (public, no gated data). --eval takes any items file
+(for example teams/12-quantization/prompts/eval_own_20.json). Team 9's minibench_v1 runner comes later.
 W8A16 (vLLM) is not part of this script: it needs a CUDA GPU and its own run, and the summary lists it as "needs GPU run".
 
 Hardware is reported by type only ("1 GPU, 15 GB"); the machine column of runs.csv and scores.json is rewritten the same way.
@@ -22,7 +24,6 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 FORMATS = ["bf16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M"]
-DEFAULT_EVAL = REPO / "teams/09-evaluation/results/eval_mini_v1.json"
 NEEDS_GPU = 3
 
 
@@ -38,8 +39,10 @@ def gpu_type(run=subprocess.run, which=shutil.which) -> str | None:
 def commands(a: argparse.Namespace) -> list[list[str]]:
     out = Path(a.out)
     qe = [sys.executable, str(HERE / "quantize_eval.py"), "--checkpoint", a.checkpoint, "--tokenizer", a.tokenizer,
-          "--eval", a.eval, "--formats", ",".join(a.formats), "--work", a.work, "--runs-csv", str(out / "runs.csv"),
+          "--formats", ",".join(a.formats), "--work", a.work, "--runs-csv", str(out / "runs.csv"),
           "--scores-out", str(out / "scores.json"), "--ngl", "99", "--ctx", str(a.ctx), *a.qe_args]
+    if a.eval:
+        qe += ["--eval", a.eval]
     if a.tokenizer_sha256:
         qe += ["--tokenizer-sha256", a.tokenizer_sha256]
     return [qe]
@@ -85,7 +88,7 @@ def main(argv=None, runner=subprocess.run, gpu=gpu_type) -> int:
     ap.add_argument("--checkpoint", required=True)
     ap.add_argument("--tokenizer", required=True)
     ap.add_argument("--tokenizer-sha256")
-    ap.add_argument("--eval", default=str(DEFAULT_EVAL))
+    ap.add_argument("--eval", help="items JSON (question/choices/answer); default: quantize_eval.py's stand-in set, 100 MMLU + 100 GSM8K")
     ap.add_argument("--work", required=True)
     ap.add_argument("--out", default="out")
     ap.add_argument("--formats", type=lambda s: s.split(","), default=FORMATS)
@@ -95,7 +98,7 @@ def main(argv=None, runner=subprocess.run, gpu=gpu_type) -> int:
     a = ap.parse_args(argv)
     if a.formats[0] != "bf16":
         print("--formats must start with bf16 (the baseline)", file=sys.stderr); return 2
-    missing = [p for p in (a.checkpoint, a.tokenizer, a.eval) if not Path(p).exists()]
+    missing = [p for p in (a.checkpoint, a.tokenizer, a.eval) if p and not Path(p).exists()]
     for c in commands(a):
         print("$", " ".join(c), flush=True)
     if missing:
