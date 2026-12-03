@@ -5,8 +5,9 @@
 
 The pattern is TEJASKUMAR-REDDY-J's (patilvijay23/era-v5-lab#98, 3 Dec): a six-digit Indian PIN code,
 [1-9]\\d{2}\\s?\\d{3} (no leading zero; "560 001" allowed), here not inside a longer run of digits. Two counts per pack,
-on the same prose count_real_rows.py counts (code, math and tag spans and upstream placeholders blanked; in notebook
-packs, markdown cells only, then every script comment line as an upper bound):
+on the same prose count_real_rows.py counts (code, math and tag spans of each pack's route syntax, the route's login
+spans and upstream placeholders blanked; in notebook packs, markdown cells only, then every script comment line as an
+upper bound):
   pin                  every PIN-shaped match
   pin_with_place_word  the matches with a place word or an Indian city on the same line
 The gap between them shows what the place word filters out. The words are matched case-sensitively, as written below,

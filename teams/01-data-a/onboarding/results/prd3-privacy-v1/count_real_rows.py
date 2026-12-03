@@ -12,8 +12,11 @@ them, with the saved Hub login, once their terms have been accepted on the Hub; 
 Hub file, and the jupyter-scripts packs have no sampling design yet. With --reuse-rows, packs an earlier read already
 holds are taken from its saved rows; with --from-rows, every pack is, and nothing is read from the network.
 
-For each row, the prose is what the route leaves to its prose rule: candidate_privacy's markup splitter separates code,
-math and tags for the markup and the issue and notebook packs; English packs are prose throughout. In the notebook
+For each row, the prose is what the route leaves to its prose rule. candidate_privacy's markup splitter separates code,
+math and tags with each markup pack's own route syntax (integration_proposal.EXPERIMENT_PACKS: HTML tags with their
+attributes, literate-Haskell bird tracks, and so on), and with Markdown for the issue and notebook packs, whose prose
+route would be Markdown's; the login spans those routes protect (URL authorities, commands, git remotes, file names,
+prompts) are left out too. English packs are prose throughout. In the notebook
 packs only markdown cells are prose: the text cells of StarCoder's structured notebooks (<jupyter_text>), and in
 scripts the comment lines of jupytext [markdown] cells; each notebook pack is counted a second time with every script
 comment line as prose, as an upper bound. The three jupyter-scripts packs are read by read_jupyter_languages.py. Those spans, and the
@@ -46,9 +49,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import price_real_reads as price  # noqa: E402  (puts B2 on sys.path)
 from adapters import RangeFile, TransferBudget, hub_token, hub_url  # noqa: E402
-from candidate_privacy import _b2_markup_spans  # noqa: E402
+from candidate_privacy import _b2_login_spans, _b2_markup_spans  # noqa: E402
 from cleaning_trial import PIN, load_cleaner  # noqa: E402
-from integration_proposal import CLEAN  # noqa: E402
+from integration_proposal import CLEAN, EXPERIMENT_PACKS, MARKUP_SYNTAXES  # noqa: E402
 from output_safety import protect_raw_directory  # noqa: E402
 from stratified_sampling import rng_for, sample_reader, spread  # noqa: E402
 
@@ -117,14 +120,31 @@ def notebook_fixed(text, mode):
     return fixed
 
 
-def fixed_spans(text, group, pack_id, mode="prose"):
-    """The spans no prose rule sees: markdown code, math and tags (and, in notebooks, everything but markdown cells)."""
+def pack_syntax(pack_id, group):
+    """The markup syntax a pack's prose is split by: a markup pack's own route syntax; Markdown for issues and notebooks."""
+    if group != "markup":
+        return "markdown"
+    syntax = EXPERIMENT_PACKS.get(pack_id)
+    if syntax not in MARKUP_SYNTAXES:
+        raise SystemExit(f"no markup route syntax recorded for {pack_id}")
+    return syntax
+
+
+def route_spans(text, group, pack_id, mode="prose"):
+    """(fixed, login): the spans the pack's route keeps from its prose rule. fixed: the markup spans of the pack's
+    syntax (and, in notebooks, everything but markdown cells); login: the login spans the route protects."""
     if group == "english":
-        return []
-    fixed = [(a, b) for a, b, kind, *_ in _b2_markup_spans(text, "markdown") if kind in ("code", "math", "tag")]
+        return [], []
+    fixed = [(a, b) for a, b, *_ in _b2_markup_spans(text, pack_syntax(pack_id, group))]
     if pack_id in NOTEBOOK_PACKS:
         fixed += notebook_fixed(text, mode)
-    return fixed
+    return fixed, _b2_login_spans(text)
+
+
+def fixed_spans(text, group, pack_id, mode="prose"):
+    """Every span no prose rule sees on the pack's route."""
+    fixed, login = route_spans(text, group, pack_id, mode)
+    return fixed + login
 
 
 def closure_patterns(fn):
@@ -315,10 +335,11 @@ def saved_packs(targets, source_dirs):
 def count_pack(group, pack_id, rows, count, sheets, mode="prose"):
     c = Counter(rows=len(rows))
     for key, text in rows:
-        fixed = fixed_spans(text, group, pack_id, mode)
+        fixed, login = route_spans(text, group, pack_id, mode)
         c["rows_with_code_spans"] += bool(fixed)
+        c["rows_with_login_spans"] += bool(login)
         c["rows_with_upstream_placeholders"] += bool(PLACEHOLDER.search(text))
-        masked = protect(text, fixed)
+        masked = protect(text, fixed + login)
         c["prose_chars"] += len(masked) - masked.count(PU)
         results = {}
         for name, rule in count.rules:

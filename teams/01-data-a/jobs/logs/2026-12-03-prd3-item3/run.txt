@@ -2812,3 +2812,687 @@ real 28.65
 user 23.07
 sys 3.85
 (the audit's one hit is pyarrow.compute.indices_nonzero on CPU Arrow arrays: the row indices of one language in a row group; no torch, no GPU, no sync)
+
+## 28. patilvijay23's finding 3: count_real_rows.py splits each markup pack with its route syntax and leaves out the route's login spans; focused tests
+$ python3 -B -m pytest teams/01-data-a/onboarding/tests/test_prd3_count_real_rows.py -q --disable-warnings -p no:cacheprovider
+..........                                                               [100%]
+10 passed in 0.19s
+real 0.62
+user 0.39
+sys 0.09
+
+## 29. Recount of all saved rows with each pack's route syntax and login spans (no network read)
+$ python3 -I -B teams/01-data-a/onboarding/results/prd3-privacy-v1/count_real_rows.py --out out/prd3-real-rows-syntax --from-rows out/prd3-real-rows-gated out/prd3-real-rows-jupyter-all
+{
+ "seed": 974,
+ "rows_per_group": 500,
+ "cleaner_sha256": "b9e78f73ec5b4a892d978e7bfc1759fa05e9386054a626e5645e6dce49b58d10",
+ "caps_mib": {
+  "asset": 32,
+  "pack": 32,
+  "total": 400
+ },
+ "remote_bytes_read": 841789024,
+ "packs_read": 29,
+ "rows": 77697,
+ "reading_sheet_items": {
+  "markup": 407,
+  "issues-notebooks": 183
+ },
+ "labels": "private contact / public or business contact / not contact data"
+}
+{
+ "b2-opc-fineweb-code-corpus": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 33,
+  "rows_with_login_spans": 4,
+  "rows_with_upstream_placeholders": 0,
+  "prose_chars": 6689040,
+  "phone_pattern_candidates": 66,
+  "indic_mobile_pattern_candidates": 12,
+  "prose_f1_email": 77,
+  "indic_phone": 7,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 45,
+  "da_f1_005_phone": 21,
+  "da_only_phone": 21,
+  "indic_email": 10,
+  "prose_f1_phone": 1,
+  "da_f1_005_email": 7,
+  "da_phone_digit_groups_no_phone_word": 2
+ },
+ "b2-starcoderdata-other-languages-html": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 2964,
+  "rows_with_login_spans": 6,
+  "rows_with_upstream_placeholders": 914,
+  "prose_chars": 11105499,
+  "phone_pattern_candidates": 149,
+  "indic_mobile_pattern_candidates": 18,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 71,
+  "indic_phone": 18,
+  "da_f1_005_address": 12,
+  "da_f1_005_phone": 39,
+  "da_only_address": 12,
+  "da_only_phone": 39,
+  "phone_pattern_kept_by_da_other": 39,
+  "prose_f1_email": 2,
+  "indic_email": 2,
+  "da_phone_digit_groups_no_phone_word": 1,
+  "prose_f1_phone": 1,
+  "da_f1_005_email": 1
+ },
+ "b2-starcoderdata-other-languages-literate-agda": {
+  "prose": "prose",
+  "rows": 500,
+  "rows_with_code_spans": 485,
+  "rows_with_login_spans": 0,
+  "rows_with_upstream_placeholders": 60,
+  "prose_chars": 2029449,
+  "phone_pattern_candidates": 0,
+  "indic_mobile_pattern_candidates": 0
+ },
+ "b2-starcoderdata-other-languages-literate-coffeescript": {
+  "prose": "prose",
+  "rows": 633,
+  "rows_with_code_spans": 622,
+  "rows_with_login_spans": 0,
+  "rows_with_upstream_placeholders": 49,
+  "prose_chars": 767024,
+  "phone_pattern_candidates": 0,
+  "indic_mobile_pattern_candidates": 0
+ },
+ "b2-starcoderdata-other-languages-literate-haskell": {
+  "prose": "prose",
+  "rows": 2604,
+  "rows_with_code_spans": 2546,
+  "rows_with_login_spans": 2,
+  "rows_with_upstream_placeholders": 611,
+  "prose_chars": 8279439,
+  "phone_pattern_candidates": 16,
+  "indic_mobile_pattern_candidates": 1,
+  "da_f1_005_address": 4,
+  "da_only_address": 4,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 6,
+  "da_f1_005_phone": 8,
+  "da_only_phone": 8,
+  "da_phone_digit_groups_no_phone_word": 8,
+  "indic_phone": 1,
+  "phone_pattern_kept_by_da_other": 2
+ },
+ "b2-starcoderdata-other-languages-markdown": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 1531,
+  "rows_with_login_spans": 21,
+  "rows_with_upstream_placeholders": 575,
+  "prose_chars": 8142765,
+  "phone_pattern_candidates": 23,
+  "indic_mobile_pattern_candidates": 2,
+  "da_f1_005_phone": 18,
+  "da_only_phone": 18,
+  "da_phone_digit_groups_no_phone_word": 1,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 5,
+  "indic_phone": 3,
+  "da_f1_005_address": 2,
+  "da_only_address": 2
+ },
+ "b2-starcoderdata-other-languages-restructuredtext": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 1959,
+  "rows_with_login_spans": 22,
+  "rows_with_upstream_placeholders": 427,
+  "prose_chars": 10418961,
+  "phone_pattern_candidates": 44,
+  "indic_mobile_pattern_candidates": 1,
+  "da_f1_005_phone": 35,
+  "da_only_phone": 35,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 6,
+  "da_phone_digit_groups_no_phone_word": 4,
+  "prose_f1_email": 27,
+  "da_f1_005_email": 25,
+  "indic_email": 23,
+  "phone_pattern_kept_by_da_other": 3,
+  "da_f1_005_address": 1,
+  "da_only_address": 1
+ },
+ "b2-starcoderdata-other-languages-rmarkdown": {
+  "prose": "prose",
+  "rows": 2886,
+  "rows_with_code_spans": 2738,
+  "rows_with_login_spans": 7,
+  "rows_with_upstream_placeholders": 1599,
+  "prose_chars": 15500567,
+  "phone_pattern_candidates": 138,
+  "indic_mobile_pattern_candidates": 5,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 16,
+  "da_f1_005_phone": 120,
+  "da_only_phone": 120,
+  "phone_pattern_kept_by_da_other": 2,
+  "indic_phone": 4,
+  "da_phone_digit_groups_no_phone_word": 104
+ },
+ "b2-starcoderdata-other-languages-tex": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 1287,
+  "rows_with_login_spans": 6,
+  "rows_with_upstream_placeholders": 1275,
+  "prose_chars": 26322128,
+  "phone_pattern_candidates": 234,
+  "indic_mobile_pattern_candidates": 10,
+  "indic_phone": 4,
+  "prose_f1_email": 26,
+  "indic_email": 20,
+  "da_f1_005_phone": 138,
+  "da_only_phone": 138,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 63,
+  "phone_pattern_kept_by_da_other": 33,
+  "da_f1_005_address": 9,
+  "da_only_address": 9,
+  "da_f1_005_email": 1,
+  "da_phone_digit_groups_no_phone_word": 89
+ },
+ "b2-starcoderdata-github-issues": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 1855,
+  "rows_with_login_spans": 13,
+  "rows_with_upstream_placeholders": 128,
+  "prose_chars": 4532511,
+  "phone_pattern_candidates": 40,
+  "indic_mobile_pattern_candidates": 18,
+  "da_f1_005_phone": 32,
+  "da_only_phone": 32,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 8,
+  "indic_phone": 14,
+  "prose_f1_email": 2,
+  "da_f1_005_email": 1
+ },
+ "b2-starcoderdata-jupyter-jupyter-structured-clean-dedup": {
+  "prose": "markdown cells and all comments",
+  "rows": 3000,
+  "rows_with_code_spans": 3000,
+  "rows_with_login_spans": 11,
+  "rows_with_upstream_placeholders": 551,
+  "prose_chars": 6842160,
+  "phone_pattern_candidates": 8,
+  "indic_mobile_pattern_candidates": 1,
+  "da_f1_005_phone": 6,
+  "da_only_phone": 6,
+  "da_phone_digit_groups_no_phone_word": 5,
+  "indic_phone": 1,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 2
+ },
+ "b2-starcoder2data-extras-issues-kaggle-issues": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 1644,
+  "rows_with_login_spans": 25,
+  "rows_with_upstream_placeholders": 179,
+  "prose_chars": 4610450,
+  "phone_pattern_candidates": 66,
+  "indic_mobile_pattern_candidates": 0,
+  "da_f1_005_phone": 41,
+  "da_only_phone": 41,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 25,
+  "da_phone_digit_groups_no_phone_word": 4,
+  "da_f1_005_email": 2,
+  "prose_f1_email": 1
+ },
+ "b2-starcoder2data-extras-issues-kaggle-kaggle": {
+  "prose": "markdown cells and all comments",
+  "rows": 3000,
+  "rows_with_code_spans": 3000,
+  "rows_with_login_spans": 0,
+  "rows_with_upstream_placeholders": 554,
+  "prose_chars": 9127513,
+  "phone_pattern_candidates": 7,
+  "indic_mobile_pattern_candidates": 1,
+  "indic_phone": 1,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 6,
+  "da_f1_005_phone": 1,
+  "da_only_phone": 1
+ },
+ "b2-issues-kaggle-notebooks-issues": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 1678,
+  "rows_with_login_spans": 20,
+  "rows_with_upstream_placeholders": 211,
+  "prose_chars": 4161474,
+  "phone_pattern_candidates": 13,
+  "indic_mobile_pattern_candidates": 0,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 4,
+  "da_f1_005_phone": 9,
+  "da_only_phone": 8,
+  "prose_f1_email": 5,
+  "indic_email": 4,
+  "prose_f1_phone": 1,
+  "da_f1_005_email": 1,
+  "da_phone_digit_groups_no_phone_word": 1
+ },
+ "b2-the-stack-github-issues": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 1804,
+  "rows_with_login_spans": 22,
+  "rows_with_upstream_placeholders": 1,
+  "prose_chars": 4488017,
+  "phone_pattern_candidates": 29,
+  "indic_mobile_pattern_candidates": 0,
+  "prose_f1_email": 50,
+  "indic_email": 39,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 12,
+  "da_f1_005_email": 27,
+  "da_f1_005_phone": 17,
+  "da_only_phone": 17,
+  "da_f1_005_address": 1,
+  "da_only_address": 1
+ },
+ "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-julia": {
+  "prose": "markdown cells and all comments",
+  "rows": 1536,
+  "rows_with_code_spans": 1536,
+  "rows_with_login_spans": 0,
+  "rows_with_upstream_placeholders": 294,
+  "prose_chars": 4799567,
+  "phone_pattern_candidates": 2,
+  "indic_mobile_pattern_candidates": 0,
+  "prose_f1_email": 1,
+  "da_f1_005_phone": 2,
+  "da_only_phone": 2,
+  "da_phone_digit_groups_no_phone_word": 1
+ },
+ "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-python": {
+  "prose": "markdown cells and all comments",
+  "rows": 3000,
+  "rows_with_code_spans": 3000,
+  "rows_with_login_spans": 9,
+  "rows_with_upstream_placeholders": 630,
+  "prose_chars": 9179749,
+  "phone_pattern_candidates": 16,
+  "indic_mobile_pattern_candidates": 3,
+  "da_f1_005_phone": 8,
+  "da_only_phone": 8,
+  "phone_pattern_kept_by_da_other": 1,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 7,
+  "da_f1_005_address": 2,
+  "da_only_address": 2,
+  "prose_f1_email": 3,
+  "indic_email": 2,
+  "indic_phone": 2
+ },
+ "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-r": {
+  "prose": "markdown cells and all comments",
+  "rows": 915,
+  "rows_with_code_spans": 915,
+  "rows_with_login_spans": 0,
+  "rows_with_upstream_placeholders": 222,
+  "prose_chars": 3610544,
+  "phone_pattern_candidates": 4,
+  "indic_mobile_pattern_candidates": 0,
+  "da_f1_005_phone": 1,
+  "da_only_phone": 1,
+  "phone_pattern_kept_by_da_other": 3,
+  "prose_f1_email": 1,
+  "indic_email": 1
+ },
+ "b2-fineweb": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 0,
+  "rows_with_login_spans": 0,
+  "rows_with_upstream_placeholders": 0,
+  "prose_chars": 8650182,
+  "phone_pattern_candidates": 319,
+  "indic_mobile_pattern_candidates": 93,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 299,
+  "da_f1_005_address": 9,
+  "da_only_address": 9,
+  "indic_phone": 23,
+  "prose_f1_email": 27,
+  "indic_email": 11,
+  "phone_pattern_kept_by_da_other": 7,
+  "da_f1_005_phone": 13,
+  "da_only_phone": 13,
+  "da_f1_005_email": 3,
+  "prose_f1_phone": 1,
+  "prose_f1_drop": 1,
+  "da_phone_digit_groups_no_phone_word": 1
+ },
+ "b2-starcoder2data-extras-wikipedia": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 0,
+  "rows_with_login_spans": 0,
+  "rows_with_upstream_placeholders": 0,
+  "prose_chars": 10141802,
+  "phone_pattern_candidates": 6,
+  "indic_mobile_pattern_candidates": 2,
+  "da_f1_005_address": 2,
+  "da_only_address": 2,
+  "phone_pattern_kept_by_da_other": 3,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 3,
+  "indic_phone": 2
+ },
+ "b2-cosmopedia-data-auto-math-text": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 0,
+  "rows_with_login_spans": 0,
+  "rows_with_upstream_placeholders": 0,
+  "prose_chars": 8393771,
+  "phone_pattern_candidates": 1,
+  "indic_mobile_pattern_candidates": 0,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 1,
+  "prose_f1_email": 1
+ },
+ "b2-cosmopedia-data-khanacademy": {
+  "prose": "prose",
+  "rows": 2623,
+  "rows_with_code_spans": 0,
+  "rows_with_login_spans": 0,
+  "rows_with_upstream_placeholders": 0,
+  "prose_chars": 9295233,
+  "phone_pattern_candidates": 1,
+  "indic_mobile_pattern_candidates": 0,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 1
+ },
+ "b2-cosmopedia-data-openstax": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 0,
+  "rows_with_login_spans": 0,
+  "rows_with_upstream_placeholders": 0,
+  "prose_chars": 11437572,
+  "phone_pattern_candidates": 12,
+  "indic_mobile_pattern_candidates": 0,
+  "da_f1_005_phone": 9,
+  "da_only_phone": 9,
+  "da_phone_digit_groups_no_phone_word": 6,
+  "phone_pattern_kept_by_da_other": 2,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 1,
+  "prose_f1_email": 8,
+  "da_f1_005_email": 3,
+  "indic_email": 6
+ },
+ "b2-cosmopedia-data-stanford": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 0,
+  "rows_with_login_spans": 0,
+  "rows_with_upstream_placeholders": 0,
+  "prose_chars": 14782593,
+  "phone_pattern_candidates": 0,
+  "indic_mobile_pattern_candidates": 0,
+  "prose_f1_email": 1,
+  "da_f1_005_email": 1
+ },
+ "b2-cosmopedia-data-stories": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 0,
+  "rows_with_login_spans": 0,
+  "rows_with_upstream_placeholders": 0,
+  "prose_chars": 8120267,
+  "phone_pattern_candidates": 0,
+  "indic_mobile_pattern_candidates": 0
+ },
+ "b2-cosmopedia-data-web-samples-v1": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 0,
+  "rows_with_login_spans": 0,
+  "rows_with_upstream_placeholders": 0,
+  "prose_chars": 11999703,
+  "phone_pattern_candidates": 10,
+  "indic_mobile_pattern_candidates": 4,
+  "prose_f1_email": 5,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 9,
+  "da_f1_005_phone": 1,
+  "da_only_phone": 1,
+  "indic_email": 3
+ },
+ "b2-cosmopedia-data-web-samples-v2": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 0,
+  "rows_with_login_spans": 0,
+  "rows_with_upstream_placeholders": 0,
+  "prose_chars": 11984814,
+  "phone_pattern_candidates": 11,
+  "indic_mobile_pattern_candidates": 6,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 10,
+  "indic_phone": 3,
+  "prose_f1_email": 3,
+  "da_f1_005_phone": 1,
+  "da_f1_005_email": 2,
+  "indic_email": 4,
+  "da_only_phone": 1
+ },
+ "b2-cosmopedia-data-wikihow": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 0,
+  "rows_with_login_spans": 0,
+  "rows_with_upstream_placeholders": 0,
+  "prose_chars": 13736754,
+  "phone_pattern_candidates": 7,
+  "indic_mobile_pattern_candidates": 0,
+  "prose_f1_email": 11,
+  "indic_email": 6,
+  "da_f1_005_email": 7,
+  "phone_pattern_kept_by_da_org_word_within_6_lines": 4,
+  "da_f1_005_phone": 3,
+  "da_only_phone": 3,
+  "da_phone_digit_groups_no_phone_word": 1
+ },
+ "b2-smollm-corpus-cosmopedia-v2": {
+  "prose": "prose",
+  "rows": 3000,
+  "rows_with_code_spans": 0,
+  "rows_with_login_spans": 0,
+  "rows_with_upstream_placeholders": 0,
+  "prose_chars": 11300720,
+  "phone_pattern_candidates": 0,
+  "indic_mobile_pattern_candidates": 0,
+  "prose_f1_email": 1,
+  "indic_email": 1
+ }
+}
+real 240.57
+user 233.01
+sys 2.30
+
+## 30. Indian-address counts of all saved rows with each pack's route syntax and login spans (no network read)
+$ python3 -I -B teams/01-data-a/onboarding/results/prd3-privacy-v1/count_indian_addresses.py --rows out/prd3-real-rows-gated out/prd3-real-rows-jupyter-all
+{
+ "packs": 29,
+ "count_rows": 34,
+ "totals": {
+  "rows": 77697,
+  "rows_with_pin": 3028,
+  "pin": 46395,
+  "pin_with_place_word": 25
+ },
+ "place_words": [
+  "Nagar",
+  "Layout",
+  "Cross",
+  "Main Road",
+  "Sector",
+  "Colony",
+  "Marg"
+ ],
+ "cities": 48,
+ "per_pack": {
+  "b2-opc-fineweb-code-corpus (prose)": [
+   242,
+   1
+  ],
+  "b2-starcoderdata-other-languages-html (prose)": [
+   1754,
+   2
+  ],
+  "b2-starcoderdata-other-languages-literate-agda (prose)": [
+   29,
+   0
+  ],
+  "b2-starcoderdata-other-languages-literate-coffeescript (prose)": [
+   7,
+   0
+  ],
+  "b2-starcoderdata-other-languages-literate-haskell (prose)": [
+   2374,
+   1
+  ],
+  "b2-starcoderdata-other-languages-markdown (prose)": [
+   1372,
+   1
+  ],
+  "b2-starcoderdata-other-languages-restructuredtext (prose)": [
+   533,
+   0
+  ],
+  "b2-starcoderdata-other-languages-rmarkdown (prose)": [
+   810,
+   0
+  ],
+  "b2-starcoderdata-other-languages-tex (prose)": [
+   35363,
+   3
+  ],
+  "b2-starcoderdata-github-issues (prose)": [
+   752,
+   0
+  ],
+  "b2-starcoderdata-jupyter-jupyter-structured-clean-dedup (markdown cells)": [
+   201,
+   13
+  ],
+  "b2-starcoderdata-jupyter-jupyter-structured-clean-dedup (markdown cells and all comments)": [
+   201,
+   13
+  ],
+  "b2-starcoder2data-extras-issues-kaggle-issues (prose)": [
+   917,
+   0
+  ],
+  "b2-starcoder2data-extras-issues-kaggle-kaggle (markdown cells)": [
+   212,
+   0
+  ],
+  "b2-starcoder2data-extras-issues-kaggle-kaggle (markdown cells and all comments)": [
+   494,
+   1
+  ],
+  "b2-issues-kaggle-notebooks-issues (prose)": [
+   682,
+   0
+  ],
+  "b2-the-stack-github-issues (prose)": [
+   654,
+   0
+  ],
+  "b2-fineweb (prose)": [
+   109,
+   3
+  ],
+  "b2-starcoder2data-extras-wikipedia (prose)": [
+   56,
+   0
+  ],
+  "b2-cosmopedia-data-auto-math-text (prose)": [
+   35,
+   0
+  ],
+  "b2-cosmopedia-data-khanacademy (prose)": [
+   71,
+   0
+  ],
+  "b2-cosmopedia-data-openstax (prose)": [
+   112,
+   0
+  ],
+  "b2-cosmopedia-data-stanford (prose)": [
+   4,
+   0
+  ],
+  "b2-cosmopedia-data-stories (prose)": [
+   2,
+   0
+  ],
+  "b2-cosmopedia-data-web-samples-v1 (prose)": [
+   20,
+   1
+  ],
+  "b2-cosmopedia-data-web-samples-v2 (prose)": [
+   7,
+   0
+  ],
+  "b2-cosmopedia-data-wikihow (prose)": [
+   6,
+   0
+  ],
+  "b2-smollm-corpus-cosmopedia-v2 (prose)": [
+   2,
+   0
+  ],
+  "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-python (markdown cells)": [
+   42,
+   0
+  ],
+  "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-python (markdown cells and all comments)": [
+   340,
+   0
+  ],
+  "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-julia (markdown cells)": [
+   12,
+   0
+  ],
+  "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-julia (markdown cells and all comments)": [
+   122,
+   0
+  ],
+  "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-r (markdown cells)": [
+   15,
+   0
+  ],
+  "b2-starcoderdata-jupyter-jupyter-scripts-dedup-filtered-r (markdown cells and all comments)": [
+   122,
+   0
+  ]
+ }
+}
+real 121.95
+user 119.75
+sys 1.31
+
+## 31. Hashes after sections 29 and 30, then second runs of both counts
+4db591e0cd87766f5c8710f6d91319fb1928c111570ded66f640e0a4843f0708  teams/01-data-a/onboarding/results/prd3-privacy-v1/real_row_counts.csv
+eeca73d8e95b7b95005c626da4f7e91388f1e583c68f4c501b15d99cba9c0e8b  teams/01-data-a/onboarding/results/prd3-privacy-v1/real_rows_evidence.json
+88f2befff1d495d31135874bb3d4f52ed987ac5be6ea2465c5e2aefce7c1a342  teams/01-data-a/onboarding/results/prd3-privacy-v1/indian_address_counts.csv
+$ python3 -I -B teams/01-data-a/onboarding/results/prd3-privacy-v1/count_real_rows.py --out out/prd3-real-rows-syntax-2 --from-rows out/prd3-real-rows-gated out/prd3-real-rows-jupyter-all
+real 240.60
+user 233.06
+sys 1.90
+$ python3 -I -B teams/01-data-a/onboarding/results/prd3-privacy-v1/count_indian_addresses.py --rows out/prd3-real-rows-gated out/prd3-real-rows-jupyter-all
+real 125.27
+user 120.47
+sys 2.01
+4db591e0cd87766f5c8710f6d91319fb1928c111570ded66f640e0a4843f0708  teams/01-data-a/onboarding/results/prd3-privacy-v1/real_row_counts.csv
+eeca73d8e95b7b95005c626da4f7e91388f1e583c68f4c501b15d99cba9c0e8b  teams/01-data-a/onboarding/results/prd3-privacy-v1/real_rows_evidence.json
+88f2befff1d495d31135874bb3d4f52ed987ac5be6ea2465c5e2aefce7c1a342  teams/01-data-a/onboarding/results/prd3-privacy-v1/indian_address_counts.csv
+reading sheets compared: 4 files
+reading sheets: identical in both runs
+
+## 32. Speed audit of the changed scripts and the new test, then the full test suite
+$ grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache|import torch|cuda' teams/01-data-a/onboarding/results/prd3-privacy-v1/count_real_rows.py teams/01-data-a/onboarding/results/prd3-privacy-v1/count_indian_addresses.py teams/01-data-a/onboarding/tests/test_prd3_count_real_rows.py
+$ python3 -B -m pytest teams/01-data-a/onboarding/tests -q --disable-warnings -p no:cacheprovider
+476 passed, 2 subtests passed in 26.31s
+real 26.90
+user 22.70
+sys 3.53

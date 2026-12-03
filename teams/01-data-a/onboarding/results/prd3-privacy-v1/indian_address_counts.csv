@@ -1,17 +1,17 @@
 group,pack_id,prose,rows,rows_with_pin,pin,pin_with_place_word
 markup,b2-opc-fineweb-code-corpus,prose,3000,104,242,1
-markup,b2-starcoderdata-other-languages-html,prose,3000,149,3047,0
+markup,b2-starcoderdata-other-languages-html,prose,3000,85,1754,2
 markup,b2-starcoderdata-other-languages-literate-agda,prose,500,6,29,0
 markup,b2-starcoderdata-other-languages-literate-coffeescript,prose,633,3,7,0
-markup,b2-starcoderdata-other-languages-literate-haskell,prose,2604,75,2445,0
+markup,b2-starcoderdata-other-languages-literate-haskell,prose,2604,60,2374,1
 markup,b2-starcoderdata-other-languages-markdown,prose,3000,312,1372,1
-markup,b2-starcoderdata-other-languages-restructuredtext,prose,3000,73,329,0
+markup,b2-starcoderdata-other-languages-restructuredtext,prose,3000,101,533,0
 markup,b2-starcoderdata-other-languages-rmarkdown,prose,2886,236,810,0
-markup,b2-starcoderdata-other-languages-tex,prose,3000,380,34918,3
+markup,b2-starcoderdata-other-languages-tex,prose,3000,423,35363,3
 issues-notebooks,b2-starcoderdata-github-issues,prose,3000,320,752,0
 issues-notebooks,b2-starcoderdata-jupyter-jupyter-structured-clean-dedup,markdown cells,3000,80,201,13
 issues-notebooks,b2-starcoderdata-jupyter-jupyter-structured-clean-dedup,markdown cells and all comments,3000,80,201,13
-issues-notebooks,b2-starcoder2data-extras-issues-kaggle-issues,prose,3000,363,919,0
+issues-notebooks,b2-starcoder2data-extras-issues-kaggle-issues,prose,3000,363,917,0
 issues-notebooks,b2-starcoder2data-extras-issues-kaggle-kaggle,markdown cells,3000,121,212,0
 issues-notebooks,b2-starcoder2data-extras-issues-kaggle-kaggle,markdown cells and all comments,3000,248,494,1
 issues-notebooks,b2-issues-kaggle-notebooks-issues,prose,3000,301,682,0

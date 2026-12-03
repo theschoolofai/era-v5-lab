@@ -189,7 +189,9 @@ The rows stay in the ignored `out/` and are never committed. `real_row_counts.cs
 `real_rows_evidence.json` the picks, row groups and bytes; neither holds text.
 
 **What is counted.** Only the prose each route gives its prose rule is counted:
-- **Blanked first:** code, math and tag spans, as `candidate_privacy` separates them, plus the placeholders the upstream
+- **Blanked first:** code, math and tag spans, as `candidate_privacy` separates them with each markup pack's own route
+  syntax (`integration_proposal.EXPERIMENT_PACKS`) and with Markdown for issue text and notebooks; the login spans
+  those routes protect (URL authorities, commands, git remotes, file names, prompts); and the placeholders the upstream
   data already holds (`<EMAIL>`, `<NAME>`, `<KEY>` and so on). English packs are prose throughout.
 - **Notebooks:** only markdown cells count as prose, which is point 3's scope.
   - **Structured notebooks:** the text cells StarCoder marks with `<jupyter_text>`.
@@ -211,17 +213,28 @@ word" counts phone-pattern matches DA-F1-005 keeps with one of its organisation 
 | Pack | Rows | With code spans | Redacted upstream | Phone-pattern matches | Prose F1 phones | DA-F1-005 extra phones (digit groups) | DA-F1-005 addresses | Kept near an organisation word |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `b2-opc-fineweb-code-corpus` | 3,000 | 33 | 0 | 66 | 1 | 21 (2) | 0 | 45 |
-| `…-other-languages-html` | 3,000 | 2,655 | 914 | 72 | 0 | 12 (0) | 1 | 58 |
-| `…-literate-agda` | 500 | 490 | 60 | 0 | 0 | 0 | 0 | 0 |
+| `…-other-languages-html` | 3,000 | 2,964 | 914 | 149 | 1 | 39 (1) | 12 | 71 |
+| `…-literate-agda` | 500 | 485 | 60 | 0 | 0 | 0 | 0 | 0 |
 | `…-literate-coffeescript` | 633 | 622 | 49 | 0 | 0 | 0 | 0 | 0 |
-| `…-literate-haskell` | 2,604 | 1,963 | 611 | 21 | 0 | 14 (11) | 4 | 5 |
+| `…-literate-haskell` | 2,604 | 2,546 | 611 | 16 | 0 | 8 (8) | 4 | 6 |
 | `…-markdown` | 3,000 | 1,531 | 575 | 23 | 0 | 18 (1) | 2 | 5 |
-| `…-restructuredtext` | 3,000 | 2,315 | 427 | 15 | 0 | 9 (4) | 0 | 3 |
+| `…-restructuredtext` | 3,000 | 1,959 | 427 | 44 | 0 | 35 (4) | 1 | 6 |
 | `…-rmarkdown` | 2,886 | 2,738 | 1,599 | 138 | 0 | 120 (104) | 0 | 16 |
-| `…-tex` | 3,000 | 1,866 | 1,275 | 75 | 0 | 29 (8) | 8 | 27 |
-| **total** | 21,623 | | | 410 | 1 | **223 (130)** | 15 | 159 |
+| `…-tex` | 3,000 | 1,287 | 1,275 | 234 | 0 | 138 (89) | 9 | 63 |
+| **total** | 21,623 | | | 670 | 2 | **379 (209)** | 28 | 212 |
 
-The 223 extra phones and 15 addresses are the 238 items for the two readers.
+The 379 extra phones and 28 addresses are the 407 items for the two readers.
+
+**Correction (3 Dec, patilvijay23's finding 3):** the counts above first split every markup pack as Markdown
+(`count_real_rows.fixed_spans()`), not with the syntax its route uses. On its own route, the HTML pack's tags, with
+their attributes, are not prose, nor are literate Haskell's `>` code lines. But only Markdown, R Markdown and literate
+CoffeeScript treat indented lines as code, so indented text in TeX, reStructuredText and HTML is prose on their routes;
+the Markdown split had hidden it. Against the first count, phone-pattern matches rise from 410 to 670, DA-F1-005's
+extra phones from 223 (130 digit groups) to 379 (209), and its addresses from 15 to 28. Most of the rise is TeX (29 to
+138 phones, 89 of them digit groups), HTML (12 to 39 phones, 1 to 12 addresses) and reStructuredText (9 to 35);
+literate Haskell falls from 14 to 8. The login spans the routes protect are now left out too: on the packs whose
+syntax did not change (Markdown, R Markdown, the OPC pack) and on issue and notebook text, that changes only email
+counts. `tests/test_prd3_count_real_rows.py` holds the fixtures.
 
 **Point 3, issue text and notebook markdown cells** (notebooks: markdown cells only):
 
@@ -259,19 +272,20 @@ private landlines):
 | Pack | Mobile-pattern matches | Indic rule masks |
 |---|---:|---:|
 | `b2-fineweb` | 93 | 23 |
-| `…-other-languages-html` | 29 | 3 |
+| `…-other-languages-html` | 18 | 18 |
 | `b2-starcoderdata-github-issues` | 18 | 14 |
 | `b2-opc-fineweb-code-corpus` | 12 | 7 |
-| `…-tex` | 9 | 4 |
+| `…-tex` | 10 | 4 |
 | `b2-cosmopedia-data-web-samples-v2` | 6 | 3 |
 | `…-rmarkdown` | 5 | 4 |
 | `b2-cosmopedia-data-web-samples-v1` | 4 | 0 |
 | `…-markdown` | 2 | 3 |
 | `b2-starcoder2data-extras-wikipedia` | 2 | 2 |
 | `b2-starcoderdata-jupyter-jupyter-structured-clean-dedup` | 1 | 1 |
+| `…-literate-haskell` | 1 | 1 |
 | `…-restructuredtext` | 1 | 0 |
-| the other 17 packs read | 0 | 0 |
-| **total** | 182 | 64 |
+| the other 16 packs read | 0 | 0 |
+| **total** | 173 | 80 |
 
 (The Indic rule masks also cover private landlines, so a pack can have more masks than mobile-pattern matches.) The
 upper bound adds the Kaggle notebooks (1 / 1) and the Python scripts (3 / 2).
@@ -288,23 +302,23 @@ python3 -I -B teams/01-data-a/onboarding/results/prd3-privacy-v1/count_indian_ad
 
 | Pack | PIN matches | With a place word or city on the line |
 |---|---:|---:|
-| `…-tex` | 34,918 | 3 |
-| `…-other-languages-html` | 3,047 | 0 |
-| `…-literate-haskell` | 2,445 | 0 |
+| `…-tex` | 35,363 | 3 |
+| `…-literate-haskell` | 2,374 | 1 |
+| `…-other-languages-html` | 1,754 | 2 |
 | `…-markdown` | 1,372 | 1 |
-| `b2-starcoder2data-extras-issues-kaggle-issues` | 919 | 0 |
+| `b2-starcoder2data-extras-issues-kaggle-issues` | 917 | 0 |
 | `…-rmarkdown` | 810 | 0 |
 | `b2-starcoderdata-github-issues` | 752 | 0 |
 | `b2-issues-kaggle-notebooks-issues` | 682 | 0 |
 | `b2-the-stack-github-issues` | 654 | 0 |
-| `…-restructuredtext` | 329 | 0 |
+| `…-restructuredtext` | 533 | 0 |
 | `b2-opc-fineweb-code-corpus` | 242 | 1 |
 | `b2-starcoder2data-extras-issues-kaggle-kaggle` (markdown cells) | 212 | 0 |
 | `b2-starcoderdata-jupyter-jupyter-structured-clean-dedup` (markdown cells) | 201 | 13 |
 | `b2-fineweb` | 109 | 3 |
 | `b2-cosmopedia-data-web-samples-v1` | 20 | 1 |
 | the other 14 packs | 400 | 0 |
-| **total** | 47,112 (in 3,036 rows) | 22 |
+| **total** | 46,395 (in 3,028 rows) | 25 |
 
 The upper bound, counting every script comment line, gives the Kaggle notebooks 494 PIN matches (1 with a place word).
 It gives the Python, Julia and R scripts 340, 122 and 122, none with a place word.
@@ -318,32 +332,33 @@ It gives the Python, Julia and R scripts 340, 122 and 122, none with a place wor
   within six lines.
 
 What it shows, before anyone reads the items:
-- **Point 2:** on markup prose, DA-F1-005 masks 223 phones and 15 addresses that today's prose F1 keeps; the prose F1
-  masks 1 phone. 130 of the 223 phones are digit groups, 104 of them in rmarkdown. The readers' labels decide how many
-  of the rest are private contacts.
+- **Point 2:** on markup prose, DA-F1-005 masks 379 phones and 28 addresses that today's prose F1 keeps; the prose F1
+  masks 2 phones. 209 of the 379 phones are digit groups, 104 of them in rmarkdown and 89 in tex. The readers' labels
+  decide how many of the rest are private contacts.
 - **Point 3:** issue text and notebook markdown cells hold 161 phone-pattern matches, and today's email-only route
   masks none of them. The prose F1 would mask 1 phone. DA-F1-005 would mask 105 phones and 3 addresses, and 10 of the
   phones are digit groups.
   - **Issue text:** 99 of the 105 phones are in the four issue packs.
   - **Notebook markdown cells:** 6, all in the structured Jupyter pack.
   - **Scripts:** none in their marked markdown cells; up to 12 more if every comment line counts.
-- **Organisation words:** DA-F1-005 keeps 159 phone-pattern matches on markup prose and 55 on issue and notebook prose
+- **Organisation words:** DA-F1-005 keeps 212 phone-pattern matches on markup prose and 55 on issue and notebook prose
   because one of its organisation words is within six lines.
-- **Indian numbers:** the mobile pattern matches 182 times, and the Indic rule would mask 64, mostly in FineWeb and
-  starcoderdata GitHub issues.
-- **Indian addresses:** a PIN alone does not mark an address: 47,112 numbers fit it, three quarters of them in the tex
-  pack. Only 22 have a place word or city on the same line, 13 of them in the structured Jupyter pack's markdown
+- **Indian numbers:** the mobile pattern matches 173 times, and the Indic rule would mask 80, mostly in FineWeb, the
+  HTML pack and starcoderdata GitHub issues.
+- **Indian addresses:** a PIN alone does not mark an address: 46,395 numbers fit it, three quarters of them in the tex
+  pack. Only 25 have a place word or city on the same line, 13 of them in the structured Jupyter pack's markdown
   cells.
-- **Digit groups:** they make up 58% of DA-F1-005's extra phone masks on markup prose (the probe's size-list case, at
+- **Digit groups:** they make up 55% of DA-F1-005's extra phone masks on markup prose (the probe's size-list case, at
   scale), and 10% on issue text and notebook markdown cells.
 
-Routing stays undecided until the readers' labels are in. Digit groups are 58% of DA-F1-005's extra phone masks on markup
+Routing stays undecided until the readers' labels are in. Digit groups are 55% of DA-F1-005's extra phone masks on markup
 prose. If the readers confirm they are size lists, DA-F1-005 as it is overmasks markup prose, and tightening the bare
 digit-group case before any switch is the rule owner's call.
 
 **Reading** (agreed with TEJASKUMAR-REDDY-J on 3 Dec). Two readers read the same items, and the README records their
-agreement. Not all of the 421 items (238 markup, 183 issue and notebook) are read:
-- **Markup:** all 108 items that are not digit groups (93 phones, 15 addresses). No pack has more than 29.
+agreement. Not all of the 590 items (407 markup, 183 issue and notebook) are read:
+- **Markup:** all items that are not digit groups: 198 (170 phones, 28 addresses), up from 108 before the syntax fix.
+  The most in one pack is 58 (tex), then 50 (HTML).
 - **Issues and notebooks:** a seeded sample (seed 974) of up to 40 items per pack, or all of a pack's items if it has
   fewer. The sample is drawn from items that are not digit groups.
 - **Digit groups:** a seeded 20 per route group, one for markup and one for issues and notebooks. If both readers find
@@ -357,10 +372,12 @@ Run time on one laptop, CPU only:
 - gated read and count: 348 s, network-bound, of which 122 s is CPU;
 - `jupyter-scripts` language scan: 100 s, network-bound (0.49 MB);
 - `jupyter-scripts` read: 550 s, network-bound, of which 12 s is CPU;
-- recount of all 77,697 saved rows: 176 s (189 s on a second run, same hashes);
-- Indian-address count of the same rows: 68 s (69 s on a second run, same hash).
+- recount of all 77,697 saved rows, with each pack's route syntax and login spans: 241 s (241 s on a second run, same
+  hashes);
+- Indian-address count of the same rows: 122 s (125 s on a second run, same hash).
 
-The onboarding tests pass (465, with item 4's). The runs, hashes, speed audit and tests are in
+The onboarding tests pass (476, with item 4's and the 10 fixture tests of finding 3). The runs, hashes, speed audit and
+tests are in
 [jobs/logs/2026-12-03-prd3-item3](../../../jobs/logs/2026-12-03-prd3-item3/README.md).
 
 ## Not covered
