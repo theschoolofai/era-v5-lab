@@ -115,3 +115,21 @@ The one failing test is `test_intake_matches_merged_supply`. It compares B2's hi
 (`onboarding/inventory/new_sources_7c142847.csv`, `b2_candidates_7c142847.csv`) with the corrected supply CSV. It is
 the integration branch's baseline failure (448 passed, 1 failed there; the 16 more passes here are item 4's tools). The
 snapshot is left as it is. Output: `tests.txt`, section "B1 refresh".
+
+## Merge of `ed00a5b0` (3 Dec)
+
+patilvijay23's `g1-b2-production-readiness` moved to `ed00a5b0`. `ddb04852` refreshes B2's intake after B1's
+correction (`onboarding/inventory/new_sources_c8cfa178.csv`, read by `inventory_intake.current_rows()`; the `7c142847`
+snapshots stay as replay inputs), which fixes `test_intake_matches_merged_supply` and adds one test. `ed00a5b0` adds
+`results/production-readiness/prd6/tsai-1259-review/`. #98 merged it (`5f908a18`).
+
+B1 is the same blob (`cc839f9e`), and neither builder reads the changed files, so the builders were not run again and
+the hashes above stand.
+
+```
+python3 -m pytest teams/01-data-a/onboarding/tests -q --disable-warnings -p no:cacheprovider
+466 passed, 2 subtests passed in 43.28s
+```
+
+The run was not wrapped in `/usr/bin/time`; the time is pytest's own. Output: `tests.txt`, section "Merge of
+ed00a5b0".

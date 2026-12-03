@@ -103,3 +103,9 @@ What changed:
   Every gate stays PENDING or BLOCKED as before.
 
 Tests: 464 passed, 1 failed (`test_intake_matches_merged_supply`, the historical-snapshot test; see the items 1–2 log).
+
+## Merge of `ed00a5b0` (3 Dec)
+
+#98 merged `g1-b2-production-readiness` at `ed00a5b0` (`5f908a18`), which refreshes B2's intake and fixes
+`test_intake_matches_merged_supply`. None of the three builders reads the changed files, so they were not run again and
+the hashes above stand. Tests: 466 passed, 2 subtests passed (see the items 1–2 log).

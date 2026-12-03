@@ -17,7 +17,7 @@ It reads `cleaning-decisions-v2/pack_cleaning_decisions.csv` and `new-source-pre
 `teams/10-post-training/licences/licence_table.md` (G10), with the readers of `../prd3-metadata-v1/build_reconciliation.py`.
 
 Speed and tests: 0.05 s wall time on one laptop, CPU only.
-- **Tests:** 464 passed and 1 failed. The failure is the known historical-snapshot test,
+- **Tests:** 466 passed, after the merge of `g1-b2-production-readiness` at `ed00a5b0`, whose refreshed intake fixes
   `test_intake_matches_merged_supply`.
 - **Run log:** the log, input pins and output hashes are in
   [jobs/logs/2026-12-03-prd3-items1-2](../../../jobs/logs/2026-12-03-prd3-items1-2/README.md).
