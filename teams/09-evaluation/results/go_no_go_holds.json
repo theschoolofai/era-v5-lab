@@ -1,7 +1,7 @@
 {
   "early_quality": "go",
   "watcher": "go",
-  "evidence": "Gate A: Team 9 scorer = trainer on the short-run checkpoint, difference 0 (#1008 scorer, #1051), independent check #1078; watcher: #902 RESULT PASS, Tier A lag max 940 s (limit 1,800 s); see teams/09-evaluation/results/go_no_go_holds.md",
+  "evidence": "Gate A: Team 9 scorer = trainer on the short-run checkpoint, difference 0 (#1008 scorer, #1051), independent check #1078; recheck on dry run 2 step 1,221 (3 Dec): pooled difference 0.000081, groups within 0.000101, counts equal (results/step1221_dryrun2); watcher: #902 RESULT PASS, Tier A lag max 940 s (limit 1,800 s); see teams/09-evaluation/results/go_no_go_holds.md",
   "gate_b": "not measured",
   "date": "2026-12-01",
   "rule": "gates_v1.yaml team9_holds (TSAI, 05 Architecture, 30 Nov 2026, for #951): the Wed verdict covers only Gate A and watcher lag",

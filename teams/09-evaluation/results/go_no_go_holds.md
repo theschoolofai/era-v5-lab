@@ -78,13 +78,32 @@ training text `f216bad1…` (64 synthetic lines). The config and the training te
 - **Lag at main-run size.** Not measured yet on the eval slot (the "Open" item in `eval_schedule.md` section 3).
 - **The watcher beside a real run.** Our watcher did not run beside dry run 2 (TSAI, G9 28 Nov 07:47). The separate
   eval device is the firewall rule and #917's design, not yet a measured setup.
-- **The dry run 2 checkpoint.** Gate A is proved on short-run checkpoints, not on dry run 2's step 1,221 weights,
-  which TSAI has not shared.
+- **The dry run 2 checkpoint, until 3 Dec.** Gate A was proved on short-run checkpoints. TSAI shared the step 1,221
+  weights on 3 Dec and the recheck passes (next section).
+
+## Recheck on dry run 2, step 1,221 (3 Dec, Mahesh SV)
+
+Team 9's independent scorer (`verify_bpb_scorer.py`, CPU, float32) on TSAI's `checkpoint.pt` (`03378a4e…`, weights
+`final_model_sha256` `8d1600b2…`), against the trainer's logged row (GPU, bf16). **PASS, so `early_quality` stays go.**
+
+| Metric | Trainer, step 1,221 | Team 9 | Difference | Limit |
+|---|---:|---:|---:|---:|
+| pooled bpb | 2.056087 | 2.056005 | −0.000081 | ±0.001 |
+| three-group mean | 2.377783 | 2.377746 | −0.000037 | ±0.002 |
+| English | 1.768698 | 1.768646 | −0.000052 | ±0.002 |
+| code | 3.407342 | 3.407382 | +0.000041 | ±0.002 |
+| Indic mean | 1.957311 | 1.957210 | −0.000101 | ±0.002 |
+| scored tokens | 549,042 | 549,042 | equal | exact |
+| UTF-8 bytes | 3,775,551 | 3,775,551 | equal | exact |
+| largest of 15 slice differences | | | 0.000205 | |
+
+The differences are not 0 because the devices differ (GPU bf16 against CPU float32), as in the step-0 rebuild (#1249).
+One scorer ran, not three. Commands, checks and limits: [`step1221_dryrun2/README.md`](step1221_dryrun2/README.md).
 
 ## What turns a go into a hold
 
 - `early_quality` → **hold** if Team 9's score of dry run 2 step 1,221 misses the trainer's 2.0561 (pooled ±0.001) or
-  its groups (three-group 2.3778, code 3.4073, Indic mean 1.9573; ±0.002) once the weights are shared. A change to the
+  its groups (three-group 2.3778, code 3.4073, Indic mean 1.9573; ±0.002). Checked on 3 Dec: no miss (above). A change to the
   scoring code, or to Team 5's model code that the scorer imports, needs the short-run proof again.
 - `watcher` → **hold** if a Tier A score lands more than 1,800 s after its commit during the run, or if a commit is
   scored twice or not at all.
