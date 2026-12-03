@@ -475,6 +475,23 @@ def test_start_up_does_not_replay_to_total_batches(corpus, monkeypatch):
     assert steps == []
 
 
+@pytest.mark.parametrize("weights", sorted(WEIGHT_SETS))
+@pytest.mark.parametrize("stages", [[{"from_batch": 0, "seq_len": 64, "rows": 8}],
+                                    [{"from_batch": 0, "seq_len": 64, "rows": 8},
+                                     {"from_batch": 3, "seq_len": 128, "rows": 4}]], ids=["one-stage", "two-stages"])
+@pytest.mark.parametrize("caps", [{"max_source_passes": 2},
+                                  {"max_dataset_epochs": 4, "prior_epochs": {"math-web": 3.5}}],
+                         ids=["passes", "epochs"])
+def test_cap_estimate_is_never_later_than_the_exact_stop(corpus, weights, stages, caps):
+    """The start-up estimate warns early, never late: its batch is at or before the first batch the exact check
+    (cap_check, a full replay) refuses, for both weight sets, one or two stages and both cap kinds."""
+    loader = ml.MixtureLoader(corpus.config(lanes=WEIGHT_SETS[weights], stages=stages, caps=caps))
+    exact = loader.cap_check(5000)
+    assert exact["stop"] is not None                                   # the caps bind on this small corpus
+    est, name = loader.cap_estimate()
+    assert est is not None and est <= exact["stop"] and "source" in name
+
+
 @pytest.mark.parametrize("tokens", [1, 511, 512, 513, 2048, 2049, 10**6])
 def test_cap_estimate_batch_across_stages(corpus, tokens):
     """_batch_reaching: the first batch whose positions so far reach the tokens, stage by stage."""
