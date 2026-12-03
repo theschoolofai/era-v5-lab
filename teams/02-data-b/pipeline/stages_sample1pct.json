@@ -1,0 +1,6 @@
+{
+  "_note": "Rehearsal on sample-1pct: one stage per part (one shard), check_shard_v1.py, whose output is the checked shard plus its report.",
+  "stages": [
+    {"name": "check", "cmd": ["{python}", "-I", "{here}/check_shard_v1.py", "--in", "{in}", "--out", "{out}"]}
+  ]
+}
