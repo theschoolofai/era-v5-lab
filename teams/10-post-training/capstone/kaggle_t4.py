@@ -3,7 +3,7 @@
 Not a TSAI run and not a quality result: a larger stand-in than a laptop can train, for G10's mechanics and
 "what can a model this weak learn from" questions. Every output is labelled SMOKE by Team 5's trainer.
 
-Run in a Kaggle notebook (GPU T4 x2, internet on), one cell:
+Run in a Kaggle notebook (two 16 GB GPUs, internet on), one cell:
 
     !python /kaggle/input/<g10-bundle>/teams/10-post-training/capstone/kaggle_t4.py \
         --bundle /kaggle/input/<g10-bundle> --tokenizer /kaggle/input/<private p1536 dataset>/tokenizer.json \
