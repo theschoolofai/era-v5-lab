@@ -97,10 +97,12 @@ def clean(doc):
 '''
 
 EXPERIMENTAL_F1 = '''        if route['f1_path'] == 'email_login_safe':
-            out = _b2_safe_emails(text, _f1_emails_only)
-            return ('fix' if out != text else 'keep', out)
+            def work():
+                out = _b2_safe_emails(text, _f1_emails_only)
+                return ('fix' if out != text else 'keep', out)
+            return _b2_guarded(doc, work)
         if route['f1_path'] == 'markup_prose':
-            return _b2_markup_clean(doc, _f1_prose, _f1_emails_only, original, route['syntax'])
+            return _b2_guarded(doc, lambda: _b2_markup_clean(doc, _f1_prose, _f1_emails_only, original, route['syntax']))
 '''
 EXPERIMENTAL_RULES = '''@cache
 def _b2_url_credential_rule():

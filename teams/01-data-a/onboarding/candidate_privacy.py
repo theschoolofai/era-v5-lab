@@ -7,6 +7,9 @@ Markup prose uses the pinned prose rule. Embedded math and unsupported code
 receive email-only treatment, so their phone/address coverage remains open.
 No production policy, cleaner pin or reviewer disposition is changed here.
 """
+import bisect as _b2_bisect
+import json as _b2_json
+import os as _b2_os
 import re as _b2_re
 import shlex as _b2_shlex
 import unicodedata as _b2_ud
@@ -98,9 +101,14 @@ def _b2_url_credentials(text):
         elif _B2_TOKEN_USER.fullmatch(userinfo):
             start = match.start('authority')
             spans.append((start, start + len(userinfo)))
-    for start, end in reversed(spans):
-        text = text[:start] + '<SECRET>' + text[end:]
-    return text
+    if not spans:
+        return text
+    pieces, cursor = [], 0
+    for start, end in spans:  # ascending and disjoint: one match yields at most one span
+        pieces.extend((text[cursor:start], '<SECRET>'))
+        cursor = end
+    pieces.append(text[cursor:])
+    return ''.join(pieces)
 
 
 def _b2_jump_spans(value, raw, start, option):
@@ -220,38 +228,162 @@ def _b2_login_spans(text):
     return merged
 
 
+class B2Quarantine(ValueError):
+    """A document that cannot be cleaned safely. It carries a stable reason code.
+
+    Subclassing ValueError keeps older ``except ValueError`` callers working.
+    """
+    def __init__(self, reason):
+        super().__init__(reason + '; text suppressed')
+        self.reason = reason
+
+
+class B2DropLedger:
+    """Why documents were dropped by the privacy path: reasons and sizes, never text.
+
+    Set the environment variable B2_DROP_LEDGER to a file path to also append one
+    JSON line per drop; that survives worker processes, which an in-memory list cannot.
+    """
+    LIMIT = 10000  # entries kept in memory; counts stay exact
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.counts, self.entries = {}, []
+
+    def record(self, doc, reason, *, quarantined=False):
+        self.counts[reason] = self.counts.get(reason, 0) + 1
+        entry = {'doc_id': doc.get('doc_id'), 'pack_id': doc.get('pack_id'), 'reason': reason,
+                 'chars': len(doc['text']), 'quarantined': quarantined}
+        if len(self.entries) < self.LIMIT:
+            self.entries.append(entry)
+        sink = _b2_os.environ.get('B2_DROP_LEDGER')
+        if sink:
+            with open(sink, 'a', encoding='utf-8') as stream:
+                stream.write(_b2_json.dumps(entry, sort_keys=True) + '\n')
+
+
+B2_DROPS = B2DropLedger()
+
+
+def _b2_guarded(doc, work):
+    """Run one document's privacy cleaning. A failure drops that document, with a reason.
+
+    Nothing escapes: an exception here would abort the whole part in clean_job, and
+    returning the text unchanged would bypass privacy cleaning. The dropped text is
+    withheld ('') so no consumer can mistake it for cleaned output.
+    """
+    try:
+        action, out = work()
+    except B2Quarantine as exc:
+        reason = exc.reason
+    except Exception as exc:  # deliberate: one bad document must not stop the job
+        reason = 'unexpected-' + type(exc).__name__
+    else:
+        if action == 'drop':
+            B2_DROPS.record(doc, 'prose-rule-drop')
+        return action, out
+    B2_DROPS.record(doc, reason, quarantined=True)
+    return 'drop', ''
+
+
+_B2_NOT_NEWLINE = _b2_re.compile(r'[^\r\n]')
+
+
+def _b2_marker_pair(text):
+    """Two private-use characters that do not occur in text."""
+    taken = set() if text.isascii() else {c for c in set(text) if '\U000F0000' <= c <= '\U000FFFFD'}
+    free = []
+    for point in range(0xF0000, 0xFFFFE):
+        if chr(point) not in taken:
+            free.append(chr(point))
+            if len(free) == 2:
+                return free
+    raise B2Quarantine('no-unused-marker-characters')
+
+
 def _b2_protect(text, replacements, transform):
-    """Length/newline-preserving opaque masks; no placeholder may escape."""
-    masked, restoration, cursor, point = [], [], 0, 0xF0000
-    for start, end, replacement in replacements:
+    """Length/newline-preserving opaque masks; no placeholder may escape.
+
+    Each span becomes a run of one private-use character. Neighbouring spans
+    alternate between two characters, so any number of spans stays distinguishable
+    and the cost is linear in the text. The transform must return every mask intact
+    and in order; otherwise B2Quarantine is raised and the text is suppressed.
+    """
+    if not replacements:
+        out = transform(text)
+        if isinstance(out, tuple):
+            if out[0] == 'drop':
+                return 'drop', text
+            out = out[1]
+        return ('fix' if out != text else 'keep'), out
+    markers = _b2_marker_pair(text)
+    pieces, tokens, cursor = [], [], 0
+    for index, (start, end, replacement) in enumerate(replacements):
         if start < cursor or not 0 <= start < end <= len(text):
-            raise ValueError('invalid privacy protection spans')
-        while chr(point) in text:
-            point += 1
-        if point > 0xFFFFD:
-            raise ValueError('privacy protection capacity exceeded')
-        char = chr(point)
-        point += 1
-        token = ''.join(c if c in '\r\n' else char for c in text[start:end])
-        masked.extend((text[cursor:start], token))
-        restoration.append((token, replacement))
+            raise B2Quarantine('invalid-protection-spans')
+        token = _B2_NOT_NEWLINE.sub(markers[index & 1], text[start:end])
+        pieces.extend((text[cursor:start], token))
+        tokens.append((token, replacement))
         cursor = end
-    masked.append(text[cursor:])
-    out = transform(''.join(masked))
+    pieces.append(text[cursor:])
+    masked = ''.join(pieces)
+    expected = masked.count(markers[0]) + masked.count(markers[1])
+    out = transform(masked)
     if isinstance(out, tuple):
         if out[0] == 'drop':
             return 'drop', text
         out = out[1]
-    for token, replacement in restoration:
-        if out.count(token) != 1:
-            raise ValueError('privacy protection marker mismatch; text suppressed')
-        out = out.replace(token, replacement)
+    restored, position = [], 0
+    for token, replacement in tokens:
+        found = out.find(token, position)
+        if found < 0:
+            raise B2Quarantine('protection-marker-mismatch')
+        restored.extend((out[position:found], replacement))
+        position = found + len(token)
+    restored.append(out[position:])
+    if out.count(markers[0]) + out.count(markers[1]) != expected:
+        raise B2Quarantine('protection-marker-mismatch')
+    out = ''.join(restored)
     return ('fix' if out != text else 'keep'), out
 
 
 def _b2_safe_emails(text, email_rule):
-    return _b2_protect(text, [(a, b, text[a:b]) for a, b in _b2_login_spans(text)],
+    # Every recognised login target contains an '@', so text without one has none.
+    spans = _b2_login_spans(text) if '@' in text else []
+    return _b2_protect(text, [(a, b, text[a:b]) for a, b in spans],
                        lambda value: email_rule(_B2_FILE_TLD_EMAIL.sub('<EMAIL>', value)))[1]
+
+
+def _b2_after_last(literal):
+    """Offset just past the last occurrence of literal, or 0 when it never occurs."""
+    def end(text):
+        found = text.rfind(literal)
+        return found + len(literal) if found >= 0 else 0
+    return end
+
+
+def _b2_after_last_match(closer):
+    pattern = _b2_re.compile(closer)
+    def end(text):
+        return max((m.end() for m in pattern.finditer(text)), default=0)
+    return end
+
+
+def _b2_paired(pattern, text, closer):
+    """finditer for `opener ... closer` constructs, never scanning past the last closer.
+
+    A lazy ".*?" starting at an opener with no closer ahead scans to the end of the
+    text, once per such opener: quadratic on a page of unmatched openers. Every match
+    ends at a closer, so stopping at the last one finds exactly the same matches.
+    """
+    limit = closer(text)
+    return _b2_re.compile(pattern).finditer(text, 0, limit) if limit else iter(())
+
+
+_B2_END_ENV = _b2_after_last_match(r'\\end\{[^}\n]*\}')
+_B2_END_TAG = _b2_after_last_match(r'(?i)</(?:pre|code|script|style)\s*>')
 
 
 def _b2_markup_spans(text, syntax):
@@ -259,24 +391,33 @@ def _b2_markup_spans(text, syntax):
     spans = []
     def add(a, b, kind, body=None, language=None):
         spans.append((a, b, kind, body, language))
+    unclosed = {}  # fence character -> shortest fence length already known to have no closer ahead
     for opener in _b2_re.finditer(r'(?m)^[ \t]{0,3}(?P<f>`{3,}|~{3,})(?P<lang>[^\n]*)\n', text):
-        close = _b2_re.search(r'(?m)^[ \t]{0,3}' + _b2_re.escape(opener['f'][0]) + '{' + str(len(opener['f'])) + r',}[ \t]*$', text[opener.end():])
+        mark, size = opener['f'][0], len(opener['f'])
+        if size >= unclosed.get(mark, size + 1):
+            continue  # a longer fence cannot close where a shorter one could not
+        closer = _b2_re.compile(r'(?m)^[ \t]{0,3}' + _b2_re.escape(mark) + '{' + str(size) + r',}[ \t]*$')
+        close = closer.search(text, opener.end())
         if close:
             language = opener['lang'].strip().strip('{}').split(',')[0].split(' ')[0].lower()
-            add(opener.start(), opener.end() + close.end(), 'code', (opener.end(), opener.end() + close.start()), language)
-    for m in _b2_re.finditer(r'(?s)\\begin\{(?P<env>verbatim|Verbatim|lstlisting|minted|code)\}(?:\[[^\]]*\])?(?:\{(?P<lang>[^}]+)\})?(?P<body>.*?)\\end\{(?P=env)\}', text):
+            add(opener.start(), close.end(), 'code', (opener.end(), close.start()), language)
+        else:
+            unclosed[mark] = size
+    for m in _b2_paired(r'(?s)\\begin\{(?P<env>verbatim|Verbatim|lstlisting|minted|code)\}(?:\[[^\]]*\])?(?:\{(?P<lang>[^}]+)\})?(?P<body>.*?)\\end\{(?P=env)\}', text, _B2_END_ENV):
         add(m.start(), m.end(), 'code', m.span('body'), m['lang'])
-    for m in _b2_re.finditer(r'(?is)<(?P<tag>pre|code|script|style)\b[^>]*>(?P<body>.*?)</(?P=tag)\s*>', text):
+    for m in _b2_paired(r'(?is)<(?P<tag>pre|code|script|style)\b[^>]*>(?P<body>.*?)</(?P=tag)\s*>', text, _B2_END_TAG):
         add(m.start(), m.end(), 'code', m.span('body'), 'javascript' if m['tag'].lower() == 'script' else None)
     for m in _b2_re.finditer(r'(?m)^\.\.\s+(?P<kind>code(?:-block)?|math)::\s*(?P<lang>[^\n]*)\n(?:[ \t]*\n)*(?P<body>(?:[ \t]+[^\n]*(?:\n|$)|\n(?=[ \t]+))+)', text):
         add(m.start(), m.end(), 'math' if m['kind'] == 'math' else 'code', m.span('body'), m['lang'].strip())
-    math = [r'(?s)\\\(.*?\\\)', r'(?s)\\\[.*?\\\]',
-            r'(?s)\\begin\{(?P<env>equation\*?|align\*?|gather\*?|displaymath|math)\}.*?\\end\{(?P=env)\}']
+    # Each pattern is paired with a function giving the furthest offset a match can end at.
+    math = [(r'(?s)\\\(.*?\\\)', _b2_after_last('\\)')), (r'(?s)\\\[.*?\\\]', _b2_after_last('\\]')),
+            (r'(?s)\\begin\{(?P<env>equation\*?|align\*?|gather\*?|displaymath|math)\}.*?\\end\{(?P=env)\}', _B2_END_ENV)]
     if syntax in ('tex', 'markdown', 'rmarkdown'):
-        math += [r'(?s)(?<!\\)\$\$(?:(?!\n[ \t]*\n).)*?(?<!\\)\$\$',
-                 r'(?<![\\\w$])\$(?![\s$])(?:\\.|[^$\\\n])*?(?<![\s\\])\$(?![\w$])']
-    for pattern in math:
-        for m in _b2_re.finditer(pattern, text): add(m.start(), m.end(), 'math')
+        math += [(r'(?s)(?<!\\)\$\$(?:(?!\n[ \t]*\n).)*?(?<!\\)\$\$', _b2_after_last('$$')),
+                 (r'(?<![\\\w$])\$(?![\s$])(?:\\.|[^$\\\n])*?(?<![\s\\])\$(?![\w$])', None)]
+    for pattern, closer in math:
+        matches = _b2_paired(pattern, text, closer) if closer else _b2_re.finditer(pattern, text)
+        for m in matches: add(m.start(), m.end(), 'math')
     for m in _b2_re.finditer(r'(?<!`)(?P<f>`+)(?P<body>[^\n]*?)(?P=f)(?!`)', text):
         add(m.start(), m.end(), 'code', m.span('body'), None)
     for m in _b2_re.finditer(r'\\verb(?P<delimiter>[^\w\s])(?P<body>[^\n]*?)(?P=delimiter)', text):
@@ -304,8 +445,9 @@ def _b2_markup_clean(doc, prose_rule, email_rule, code_rule, syntax):
         label = _B2_PARSERS.get((language or '').lower())
         if kind == 'code' and body and label:
             a, b = body
-            action, output = _b2_protect(text[a:b],
-                [(x, y, text[a:b][x:y]) for x, y in _b2_login_spans(text[a:b])],
+            inner = text[a:b]
+            action, output = _b2_protect(inner,
+                [(x, y, inner[x:y]) for x, y in _b2_login_spans(inner)],
                 lambda value: code_rule(dict(doc, text=value, lang_label=label)))
             if action == 'drop':
                 return 'drop', text
@@ -314,8 +456,11 @@ def _b2_markup_clean(doc, prose_rule, email_rule, code_rule, syntax):
             segment = _b2_safe_emails(segment, email_rule)
         protected.append((start, end, segment))
     # Login targets in ordinary prose-adjacent command lines are protected too.
+    # Markup spans are sorted and disjoint, so only the last one starting before b can overlap [a, b).
+    starts = [start for start, _, _ in protected]
     for a, b in _b2_login_spans(text):
-        if not any(a < end and start < b for start, end, _ in protected):
+        before = _b2_bisect.bisect_left(starts, b) - 1
+        if before < 0 or protected[before][1] <= a:
             protected.append((a, b, text[a:b]))
     return _b2_protect(text, sorted(protected), prose_rule)
 
@@ -327,17 +472,21 @@ class ExperimentalProfile:
         self.rule_ids = ['B2-NFC-001', 'B2-BLANK-001', 'B2-PROPOSAL-URL-CREDENTIAL-001', 'f1_rule.py']
 
     def clean(self, doc, *, count=False):
+        mode = self.experiment['mode']
+        if mode not in ('email_login_safe', 'markup_prose'):
+            raise ValueError('unknown experimental privacy mode')
         initial = doc['text']
         text = _b2_ud.normalize('NFC', initial)
-        if not text.strip(): return 'drop', text
-        text = _b2_url_credentials(text)
-        if self.experiment['mode'] == 'email_login_safe':
-            out = _b2_safe_emails(text, self.cleaner._f1_emails_only)
-            action = 'fix' if out != initial else 'keep'
-        elif self.experiment['mode'] == 'markup_prose':
-            action, out = _b2_markup_clean(dict(doc, text=text), self.cleaner._f1_prose,
-                self.cleaner._f1_emails_only, self.cleaner._shared_f1,
-                self.experiment['syntax'])
-        else:
-            raise ValueError('unknown experimental privacy mode')
-        return ('drop', out) if action == 'drop' else ('fix' if out != initial else 'keep', out)
+        if not text.strip():
+            B2_DROPS.record(doc, 'blank-text')
+            return 'drop', text
+
+        def work():
+            masked = _b2_url_credentials(text)
+            if mode == 'email_login_safe':
+                out = _b2_safe_emails(masked, self.cleaner._f1_emails_only)
+                return ('fix' if out != initial else 'keep'), out
+            action, out = _b2_markup_clean(dict(doc, text=masked), self.cleaner._f1_prose,
+                self.cleaner._f1_emails_only, self.cleaner._shared_f1, self.experiment['syntax'])
+            return ('drop', out) if action == 'drop' else ('fix' if out != initial else 'keep', out)
+        return _b2_guarded(doc, work)
