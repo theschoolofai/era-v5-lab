@@ -49,7 +49,7 @@ COLUMNS = ["wrong", "right", "lang", "kind", "pattern", "wrong_count", "right_co
 READER_ONE = "read by one Bengali reader (sourav-dhar); needs a second Bengali reader"
 READER_NONE = "unreviewed: model-proposed; needs a Bengali reader (15 rows spot-checked)"
 
-# The 30 rows Sourav Dhar (Bengali reader) read on 29 Nov 2026: the 13 low-confidence rows and 17 random rows
+# The 30 rows sourav-dhar (Bengali reader) read on 29 Nov 2026: the 13 low-confidence rows and 17 random rows
 # (random.Random(20261129).sample(<ids of the non-low rows, in file order>, 17)). He accepted every proposed mark.
 READER_LOW = ("p031 p076 p091 p108 p138 p228 p239 p244 p246 p247 p261 p316 p342").split()
 READER_RANDOM = ("p011 p013 p023 p027 p041 p075 p082 p083 p102 p126 p156 p161 p198 p207 p222 p257 p332").split()

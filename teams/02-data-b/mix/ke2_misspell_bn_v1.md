@@ -13,7 +13,7 @@ column), so the files concatenate (`kind` has a third value here, `old_spelling`
   misspelling of `right` under Bangla Academy standard spelling (প্রমিত বানান: ি/ী and ু/ূ for tatsama and non-tatsama
   words and loanwords, the -ইন্ stem to ী, ণত্ব/ষত্ব, ণ never in loanwords or verb endings, য়/য, ড়/র, ঁ), after reading
   up to 4 random hits of each `wrong` form in the two packs (up to 12 for a few forms with many look-alikes).
-- **Reader-checked, 30 rows.** On 29 Nov 2026 Sourav Dhar (Bengali reader) read 30 of the 350 rows, the 13
+- **Reader-checked, 30 rows.** On 29 Nov 2026 `sourav-dhar` (Bengali reader) read 30 of the 350 rows, the 13
   low-confidence rows and 17 random rows, and accepted every proposed mark. He also accepted four group rulings, below. On 29 Nov 2026 at 23:25 IST, after the recheck below, he
   ruled five rows `drop`, one of them among the 30 (p102 শে / সে).
 - **All 350 marks were model-proposed.** The reader did not read the other 320 rows, except seven he ruled `drop` (p328, p290, p344, p200 on 29 Nov; p211, p245, p324 on 30 Nov, after Rajiv's check, on drawn hits), none in the file; on 30 Nov he also kept four flagged rows (p016, p310, p300, p203) on drawn hits, which are not counted as reader-checked. Of the 205 rows in the file, 15 are reader-checked
