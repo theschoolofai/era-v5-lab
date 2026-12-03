@@ -454,6 +454,9 @@ def fit_head_fold(state: dict, spec: dict, calib: list, held: list, window: int 
     both against G5 with its bias (nats per token, top-1 agreement, KL), computed on G5's own fp32 forward pass."""
     import torch
     import torch.nn.functional as F
+    if device == 'cuda' and not torch.cuda.is_available():   # quantize_eval.py's conversion venv has a CPU-only torch
+        print('WARNING: --fold-device cuda but this torch has no CUDA: the fold is fitted on the CPU', flush=True)
+        device = 'cpu'
     sys.path.insert(0, str(HARNESS))
     from week2.model import LanguageModel
     ref = LanguageModel(dict(spec, mtp='mtp_head.weight' in state), state['embedding.rows'].numpy(),
@@ -493,7 +496,7 @@ def fit_head_fold(state: dict, spec: dict, calib: list, held: list, window: int 
     hook.remove()
     v = v.cpu()
     rep = dict(method='lm_head weight W + b v^T, v fitted so that h . v is about 1 on the calibration ids (approximate)',
-               calibration_tokens=sum(len(i) for i in calib), held_out_tokens=n, window=window, ridge=ridge, fit=fit,
+               calibration_tokens=sum(len(i) for i in calib), held_out_tokens=n, window=window, ridge=ridge, fit=fit, device=device,
                nats_per_token_full=round(nll_full / n, 5))
     for k in acc:
         rep[k] = dict(extra_nats_per_token=round((acc[k]['nll'] - nll_full) / n, 5), top1_agreement=round(acc[k]['same'] / n, 4),
