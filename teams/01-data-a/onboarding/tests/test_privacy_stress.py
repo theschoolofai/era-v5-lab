@@ -142,7 +142,7 @@ def test_cost_is_roughly_linear_in_document_size(cleaner):
         started = time.perf_counter()
         profile_for('html_astral', cleaner).clean(dict(doc))
         return time.perf_counter() - started
-    small, large = min(seconds(131_072) for _ in range(2)), min(seconds(524_288) for _ in range(2))
+    small, large = min(seconds(262_144) for _ in range(3)), min(seconds(1_048_576) for _ in range(3))
     assert large / small < 8, f'{small:.3f}s -> {large:.3f}s for 4x the text'
 
 
@@ -224,14 +224,51 @@ def test_a_failing_document_is_dropped_with_a_reason_and_the_job_continues(failu
 
 def test_policy_drops_have_reasons_too(cleaner):
     profile = profile_for('markdown', cleaner)
+    # The pinned prose rule drops a page that is mostly "SURNAME, Forename, age, address, job" notices.
+    listing = '\n'.join(f'SMITH, John, {30 + i % 40}, 12 High Street, plumber' for i in range(60))
+    assert cleaner._f1_prose(listing)[0] == 'drop', 'premise: the pinned rule drops this listing'
     assert profile.clean({'doc_id': 'blank', 'pack_id': 'p', 'text': ' \n\t'})[0] == 'drop'
-    listing = '\n'.join(f'{i}. item number {i} for sale' for i in range(400))  # the pinned prose rule drops listings
-    if cleaner._f1_prose(listing)[0] == 'drop':
-        assert profile.clean({'doc_id': 'list', 'pack_id': 'p', 'text': listing})[0] == 'drop'
-        assert privacy.B2_DROPS.counts == {'blank-text': 1, 'prose-rule-drop': 1}
-    else:
-        assert privacy.B2_DROPS.counts == {'blank-text': 1}
+    assert profile.clean({'doc_id': 'list', 'pack_id': 'p', 'text': listing})[0] == 'drop'
+    assert privacy.B2_DROPS.counts == {'blank-text': 1, 'prose-rule-drop': 1}
     assert not any(e['quarantined'] for e in privacy.B2_DROPS.entries)
+
+
+def test_a_drop_by_the_embedded_code_rule_is_named_as_such(cleaner):
+    dropping = SimpleNamespace(_f1_prose=cleaner._f1_prose, _f1_emails_only=cleaner._f1_emails_only,
+                               _shared_f1=lambda doc: ('drop', ''))
+    profile = privacy.ExperimentalProfile({'mode': 'markup_prose', 'syntax': 'markdown'}, dropping)
+    text = corpus.PADDING + '```python\nx = 1\n```\n'
+    assert profile.clean({'doc_id': 'c', 'pack_id': 'p', 'text': text})[0] == 'drop'
+    assert privacy.B2_DROPS.counts == {'code-rule-drop': 1}
+
+
+def test_a_systematic_failure_stops_the_part_instead_of_dropping_the_pack(cleaner):
+    """A defect that raises on every document is not a bad document."""
+    broken = broken_cleaner(cleaner, lambda text: 1 / 0)
+    profile = privacy.ExperimentalProfile({'mode': 'markup_prose', 'syntax': 'markdown'}, broken)
+    with pytest.raises(privacy.B2SystematicFailure) as caught:
+        for i in range(500):
+            profile.clean({'doc_id': str(i), 'pack_id': 'p', 'text': f'hello world {i}'})
+    assert privacy.B2_DROPS.quarantined == privacy.B2_BREAKER_MIN
+    assert 'hello world' not in str(caught.value) and 'ZeroDivisionError' in str(caught.value)
+
+
+def test_occasional_quarantines_and_policy_drops_do_not_trip_the_breaker(cleaner):
+    def prose(text):
+        if 'POISON' in text:
+            raise RuntimeError('bad document')
+        return cleaner._f1_prose(text)
+    profile = privacy.ExperimentalProfile({'mode': 'markup_prose', 'syntax': 'markdown'}, broken_cleaner(cleaner, prose))
+    for i in range(400):
+        text = 'POISON ' + str(i) if i % 100 == 0 else '   ' if i % 7 == 0 else 'hello world ' + str(i)
+        profile.clean({'doc_id': str(i), 'pack_id': 'p', 'text': text})
+    assert privacy.B2_DROPS.quarantined == 4 and privacy.B2_DROPS.counts['blank-text'] > 40
+
+
+def test_an_unwritable_ledger_file_does_not_abort_the_part(cleaner, tmp_path, monkeypatch):
+    monkeypatch.setenv('B2_DROP_LEDGER', str(tmp_path / 'missing-folder/drops.jsonl'))
+    assert profile_for('markdown', cleaner).clean({'doc_id': 'b', 'pack_id': 'p', 'text': ' '})[0] == 'drop'
+    assert privacy.B2_DROPS.counts == {'blank-text': 1, 'ledger-write-failed': 1}
 
 
 def test_unknown_mode_is_a_configuration_error_not_a_dropped_document(cleaner):
@@ -270,6 +307,39 @@ def test_real_clean_job_finishes_with_oversized_documents_and_leaks_nothing(tmp_
             assert corpus.MAIL not in text and corpus.count_markers(text) == 0
 
 
+@pytest.mark.parametrize('syntax,opener,trailer', [
+    ('tex', '\\( x ', ''), ('tex', '\\[ x ', ''), ('markdown', '$$ x ', ''), ('html', '<code> x ', ''),
+    ('tex', '\\begin{math} x ', ''), ('tex', '\\begin{verbatim} x ', ''),
+    # A closer of a different kind at the end must not make every opener scan the whole page.
+    ('html', '<code> x ', '</pre>'), ('tex', '\\begin{verbatim} x ', '\\end{document}'),
+    ('tex', '\\begin{math} x ', '\\end{verbatim}')])
+def test_thousands_of_unmatched_openers_do_not_scan_to_the_end_each_time(syntax, opener, trailer, cleaner):
+    """Each unmatched opener used to scan the rest of the page: 100 KB took seconds, 300 KB about a minute."""
+    openers = 60_000
+    text = corpus.CONTACT + opener * openers + trailer
+    profile = privacy.ExperimentalProfile({'mode': 'markup_prose', 'syntax': syntax}, cleaner)
+    started = time.perf_counter()
+    action, output = profile.clean({'doc_id': 'x', 'pack_id': 'p', 'text': text})
+    assert time.perf_counter() - started < 5
+    assert action == 'fix' and corpus.MAIL not in output and output.count(opener) == openers
+
+
+def test_real_clean_job_finishes_with_oversized_documents_and_leaks_nothing(tmp_path, monkeypatch):
+    """The job-level criterion: pipeline/clean_job.py with the generated candidate cleaner completes."""
+    import pyarrow.parquet as pq
+    monkeypatch.chdir(tmp_path)
+    docs = [d for d in corpus.mixed_batch(30, oversized=3) if d['kind'] in job_check.PACKS]
+    assert any('oversized' in d['doc_id'] for d in docs)
+    result = job_check.run(tmp_path / 'out/job-check', docs)
+    assert result['exit_code'] == 0, result['last_console_line']
+    assert [p['status'] for p in result['parts']] == ['cleaned'] * 3
+    assert result['output_rows'] == len(docs)
+    for pack in job_check.PACKS.values():
+        table = pq.read_table(tmp_path / f'out/job-check/job-output/train/{pack}/part-000000.parquet')
+        for text in table.column('text').to_pylist():
+            assert corpus.MAIL not in text and corpus.count_markers(text) == 0
+
+
 @pytest.mark.parametrize('syntax,opener', [
     ('tex', '\\( x '), ('tex', '\\[ x '), ('markdown', '$$ x '), ('html', '<code> x '),
     ('tex', '\\begin{math} x '), ('tex', '\\begin{verbatim} x ')])
@@ -281,3 +351,10 @@ def test_thousands_of_unmatched_openers_do_not_scan_to_the_end_each_time(syntax,
     action, output = profile.clean({'doc_id': 'x', 'pack_id': 'p', 'text': text})
     assert time.perf_counter() - started < 3
     assert action == 'fix' and corpus.MAIL not in output and output.count(opener) == 20_000
+
+
+def test_a_match_still_consumes_the_markup_inside_it():
+    """Found by differential testing: the second <pre> must still be recognised after the first
+    <code> element swallows an earlier <pre> opener, as one pass over all tags always did."""
+    spans = privacy._b2_markup_spans('<code><pre></code><pre></pre>', 'html')
+    assert [(a, b, kind) for a, b, kind, _, _ in spans] == [(0, 18, 'code'), (18, 29, 'code')]

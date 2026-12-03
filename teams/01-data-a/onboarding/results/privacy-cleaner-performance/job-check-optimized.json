@@ -1,7 +1,7 @@
 {
  "exit_code": 0,
  "input_docs": 37,
- "last_console_line": "{\"actions\": {\"fix\": 37}, \"completed_parts\": 3, \"errors\": 0, \"event\": \"complete\", \"input_rows\": 37, \"output_rows\": 37, \"peak_rss_mib\": 263.66, \"wall_seconds\": 4.78}",
+ "last_console_line": "{\"actions\": {\"fix\": 37}, \"completed_parts\": 3, \"errors\": 0, \"event\": \"complete\", \"input_rows\": 37, \"output_rows\": 37, \"peak_rss_mib\": 263.977, \"wall_seconds\": 5.256}",
  "output_rows": 37,
  "parts": [
   {
@@ -32,5 +32,5 @@
    "status": "cleaned"
   }
  ],
- "seconds": 5.037209693000477
+ "seconds": 5.527900691999093
 }

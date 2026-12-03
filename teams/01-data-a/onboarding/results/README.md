@@ -100,7 +100,7 @@ Reviews remain pinned to `218737cf` / `e5268c3e...`.
 
 **Update 3 Dec (PRD-1).** A later change to `candidate_privacy.py` and the generated
 cleaner template gives the experimental cleaner a new hash,
-`41c23c2303aec0d1b2fbf05ac305c88ad649349a6ce73fc380771a50878652d7`. The hashes and counts
+`c27323c5dc3c3f7bf4407484fb13fcb879abd9a77e9cd9e8f1092e34c4ba7e35`. The hashes and counts
 above record runs made at their own hashes and are kept as written. The `prd1_cleaner_revalidation`
 node in [validation.json](integration-proposal-v1/validation.json) re-runs the real-job
 experiment (26 packs, 52 selected parts, no failures), the 124-row markup replay and the
@@ -108,7 +108,7 @@ experiment (26 packs, 52 selected parts, no failures), the 124-row markup replay
 zero second-pass changes, zero network reads. The six cached Kaggle/FineMath pilot parts
 were not re-run because their caches are not on the machine that ran this; they keep their
 earlier evidence. Test log: [privacy-cleaner-performance/tests.txt](privacy-cleaner-performance/tests.txt)
-(482 passed). Performance and control evidence: [privacy-cleaner-performance](privacy-cleaner-performance/README.md).
+(487 passed). Performance and control evidence: [privacy-cleaner-performance](privacy-cleaner-performance/README.md).
 `fresh_review_reconciliation` in validation.json records original votes, applicability,
 fix evidence and remaining findings.
 

@@ -15,7 +15,8 @@ only (NFC, blank check, URL credentials, span protection, the pinned prose or em
 restoration). It excludes Parquet I/O, manifests, batching, workers, hashing and dedup,
 and the production cleaner's other 245 rules, which this work does not touch.
 `privacy_job_check.py` is the job-level counterpart: it runs the real
-`pipeline/clean_job.py` with the generated candidate cleaner.
+`pipeline/clean_job.py` with the generated candidate cleaner. A document that comes back
+dropped or raises counts as a failure in the benchmark, never as a fast success.
 
 ## What changed
 
@@ -26,9 +27,10 @@ and the production cleaner's other 245 rules, which this work does not touch.
 | Marker search `chr(point) in text` scanned the text per span on non-ASCII text | The unused characters are chosen once per call |
 | Overlap check compared every login span with every protected span | Bisect over the sorted, disjoint protected spans |
 | Fenced-code detection copied the rest of the text per opener and re-searched after a known miss | Search from an offset; remember the shortest fence length that had no closer |
-| `\(`, `\[`, `$$`, `\begin{..}`, `<pre>`/`<code>` with no closer scanned to the end per opener (100 KB took 6 s) | Matching stops at the last possible closer; the same matches are found |
+| `\(`, `\[`, `$$`, `\begin{..}`, `<pre>`/`<code>` with no closer scanned to the end per opener (100 KB took 6 s) | Matching stops at the last possible closer of that opener's own kind. Several kinds are still found in one ordered pass, so a match consumes the text inside it exactly as before |
 | URL credential masking rebuilt the text per span; body slices were repeated per login span | One join; one slice |
 | Any failure in one document raised and aborted the part | Every failure drops that document with a reason (below) |
+| (new risk of the above) a defect that raises on every document would turn a pack into quiet drops | A circuit breaker fails the part after 20 quarantines at 5% of the documents seen |
 
 ### Quarantine and drop reasons
 
@@ -41,13 +43,19 @@ sizes and reasons only, never text):
 |---|---|
 | `blank-text` | The text is blank (policy) |
 | `prose-rule-drop` | The pinned prose rule dropped the document (policy) |
+| `code-rule-drop` | The embedded-code rule dropped the document (policy) |
 | `protection-marker-mismatch` | A rule lost, duplicated or changed a protected span; restoring would be unsafe |
 | `invalid-protection-spans` | Span detection produced overlapping or out-of-range spans |
 | `no-unused-marker-characters` | The text uses every private-use character but one |
 | `unexpected-<ExceptionType>` | Any other exception while cleaning that document |
+| `ledger-write-failed` | Counter only: the `B2_DROP_LEDGER` file could not be written; the part continues |
 
-Set `B2_DROP_LEDGER=<file>` to also append one JSON line per drop; that survives worker
-processes. Configuration errors (an unknown mode) still raise.
+The first three reasons are policy drops; the four from `protection-marker-mismatch` down are quarantines. One bad document is quarantined. If at least
+`B2_BREAKER_MIN` (20) documents and at least `B2_BREAKER_SHARE` (5%) of those seen by the guard are
+quarantined, the cause is not the documents: `B2SystematicFailure` is raised, so a systematic
+defect fails the part loudly instead of dropping a whole pack at exit 0. Set `B2_DROP_LEDGER=<file>`
+to append one JSON line per drop; that survives worker processes. Configuration errors (an unknown
+mode) still raise.
 
 ## Results
 
@@ -58,45 +66,47 @@ baseline that aborted early, so its memory is not comparable.
 
 | Kind | MiB | Baseline | Optimized | Speed-up | Peak RSS |
 |---|---:|---|---|---:|---|
-| html | 0.015625 | 0.02 s (0.92 MiB/s) | 0.01 s (1.99 MiB/s) | 2.2x | 64 -> 65 |
-| html | 0.0625 | 0.17 s (0.38 MiB/s) | 0.03 s (2.12 MiB/s) | 5.6x | 64 -> 65 |
-| html | 0.25 | 2.21 s (0.11 MiB/s) | 0.12 s (2.01 MiB/s) | 17.8x | 64 -> 65 |
-| html | 1 | aborts after 0.70 s | 0.49 s (2.04 MiB/s) | - | 79* -> 86 |
-| html | 4 | aborts after 3.40 s | 1.95 s (2.05 MiB/s) | - | 123* -> 231 |
-| markdown | 0.015625 | 0.02 s (0.90 MiB/s) | 0.01 s (1.94 MiB/s) | 2.2x | 64 -> 64 |
-| markdown | 0.0625 | 0.26 s (0.24 MiB/s) | 0.03 s (2.07 MiB/s) | 8.5x | 64 -> 64 |
-| markdown | 0.25 | 3.59 s (0.07 MiB/s) | 0.13 s (1.88 MiB/s) | 27.0x | 64 -> 64 |
-| markdown | 1 | 49.71 s (0.02 MiB/s) | 0.54 s (1.86 MiB/s) | 92.4x | 86 -> 87 |
-| markdown | 4 | aborts after 3.38 s | 2.25 s (1.78 MiB/s) | - | 133* -> 236 |
-| shell | 0.015625 | 0.01 s (2.10 MiB/s) | 0.01 s (2.15 MiB/s) | 1.0x | 64 -> 64 |
-| shell | 0.0625 | 0.05 s (1.15 MiB/s) | 0.03 s (2.24 MiB/s) | 2.0x | 64 -> 65 |
-| shell | 0.25 | 0.58 s (0.43 MiB/s) | 0.11 s (2.27 MiB/s) | 5.2x | 65 -> 64 |
-| shell | 1 | 8.23 s (0.12 MiB/s) | 0.44 s (2.27 MiB/s) | 18.7x | 70 -> 72 |
-| shell | 4 | aborts after 1.43 s | 1.75 s (2.29 MiB/s) | - | 90* -> 153 |
-| prose | 0.015625 | 0.00 s (3.24 MiB/s) | 0.00 s (3.30 MiB/s) | 1.0x | 64 -> 64 |
-| prose | 0.0625 | 0.02 s (3.94 MiB/s) | 0.02 s (3.87 MiB/s) | 1.0x | 64 -> 64 |
-| prose | 0.25 | 0.06 s (4.21 MiB/s) | 0.06 s (4.13 MiB/s) | 1.0x | 64 -> 64 |
-| prose | 1 | 0.25 s (4.07 MiB/s) | 0.25 s (4.02 MiB/s) | 1.0x | 64 -> 64 |
-| prose | 4 | 0.95 s (4.20 MiB/s) | 0.98 s (4.09 MiB/s) | 1.0x | 64 -> 64 |
-| html_astral | 0.015625 | 0.02 s (0.94 MiB/s) | 0.01 s (1.71 MiB/s) | 1.8x | 64 -> 64 |
-| html_astral | 0.0625 | 0.16 s (0.39 MiB/s) | 0.04 s (1.74 MiB/s) | 4.4x | 64 -> 65 |
-| html_astral | 0.25 | 2.08 s (0.12 MiB/s) | 0.15 s (1.69 MiB/s) | 14.0x | 64 -> 65 |
-| html_astral | 1 | aborts after 3.30 s | 0.60 s (1.66 MiB/s) | - | 79* -> 89 |
-| html_astral | 4 | aborts after 24.79 s | 2.23 s (1.79 MiB/s) | - | 155* -> 243 |
+| html | 16 KiB | 0.02 s (0.92 MiB/s) | 0.01 s (1.60 MiB/s) | 1.7x | 64 -> 65 |
+| html | 64 KiB | 0.17 s (0.38 MiB/s) | 0.04 s (1.75 MiB/s) | 4.6x | 64 -> 64 |
+| html | 0.25 | 2.21 s (0.11 MiB/s) | 0.15 s (1.68 MiB/s) | 14.8x | 64 -> 64 |
+| html | 1 | aborts after 0.70 s | 0.62 s (1.61 MiB/s) | - | 79* -> 85 |
+| html | 4 | aborts after 3.40 s | 2.36 s (1.70 MiB/s) | - | 123* -> 231 |
+| markdown | 16 KiB | 0.02 s (0.90 MiB/s) | 0.01 s (1.67 MiB/s) | 1.9x | 64 -> 64 |
+| markdown | 64 KiB | 0.26 s (0.24 MiB/s) | 0.04 s (1.72 MiB/s) | 7.0x | 64 -> 64 |
+| markdown | 0.25 | 3.59 s (0.07 MiB/s) | 0.15 s (1.67 MiB/s) | 23.9x | 64 -> 64 |
+| markdown | 1 | 49.71 s (0.02 MiB/s) | 0.67 s (1.49 MiB/s) | 74.1x | 86 -> 87 |
+| markdown | 4 | aborts after 3.38 s | 2.47 s (1.62 MiB/s) | - | 133* -> 236 |
+| shell | 16 KiB | 0.01 s (2.10 MiB/s) | 0.01 s (1.91 MiB/s) | 0.9x | 64 -> 64 |
+| shell | 64 KiB | 0.05 s (1.15 MiB/s) | 0.03 s (2.00 MiB/s) | 1.7x | 64 -> 65 |
+| shell | 0.25 | 0.58 s (0.43 MiB/s) | 0.14 s (1.84 MiB/s) | 4.2x | 65 -> 64 |
+| shell | 1 | 8.23 s (0.12 MiB/s) | 0.59 s (1.71 MiB/s) | 14.0x | 70 -> 72 |
+| shell | 4 | aborts after 1.43 s | 2.08 s (1.92 MiB/s) | - | 90* -> 153 |
+| prose | 16 KiB | 0.00 s (3.24 MiB/s) | 0.00 s (3.37 MiB/s) | 1.0x | 64 -> 65 |
+| prose | 64 KiB | 0.02 s (3.94 MiB/s) | 0.02 s (3.86 MiB/s) | 1.0x | 64 -> 64 |
+| prose | 0.25 | 0.06 s (4.21 MiB/s) | 0.07 s (3.79 MiB/s) | 0.9x | 64 -> 65 |
+| prose | 1 | 0.25 s (4.07 MiB/s) | 0.30 s (3.37 MiB/s) | 0.8x | 64 -> 64 |
+| prose | 4 | 0.95 s (4.20 MiB/s) | 1.12 s (3.58 MiB/s) | 0.9x | 64 -> 64 |
+| html_astral | 16 KiB | 0.02 s (0.94 MiB/s) | 0.01 s (1.67 MiB/s) | 1.8x | 64 -> 65 |
+| html_astral | 64 KiB | 0.16 s (0.39 MiB/s) | 0.04 s (1.61 MiB/s) | 4.1x | 64 -> 64 |
+| html_astral | 0.25 | 2.08 s (0.12 MiB/s) | 0.15 s (1.64 MiB/s) | 13.7x | 64 -> 64 |
+| html_astral | 1 | aborts after 3.30 s | 0.70 s (1.42 MiB/s) | - | 79* -> 88 |
+| html_astral | 4 | aborts after 24.79 s | 2.32 s (1.72 MiB/s) | - | 155* -> 243 |
 
 Speed-up is shown only where the baseline finished. Where it aborted, its time is the
-time to failure, and the optimized cleaner now produces a correct result.
+time to failure, and the optimized cleaner now produces a correct result. Plain prose is
+unchanged (the pinned prose rule dominates); its small differences are run-to-run noise:
+repeated baseline runs of the 4 MiB case ranged from 0.95 s to 1.49 s on this host.
 
 Scaling exponent (seconds ~ bytes^k, finished cases only; 2.0 is quadratic):
-baseline html 1.76, html_astral 1.74, markdown 1.91, prose 0.96, shell 1.69; optimized html 1.00, html_astral 1.00, markdown 1.02, prose 0.97, shell 0.99.
+baseline html 1.76, html_astral 1.74, markdown 1.91, prose 0.96, shell 1.69; optimized html 1.00, html_astral 1.00, markdown 1.01, prose 1.00, shell 1.01.
 
 Mixed batch (120 documents, 8.9 MiB, skewed sizes, 3 oversized):
 - baseline: 6.54 s, 18.3 docs/s, 1.37 MiB/s, p50 4.3 / p95 255 / p99 1058 / max 1432 ms, peak 90 MiB; outcomes {'exception:ValueError': 3, 'fix': 117}
-- optimized: 4.91 s, 24.4 docs/s, 1.82 MiB/s, p50 3.5 / p95 44 / p99 827 / max 2334 ms, peak 159 MiB; outcomes {'fix': 120}
+- optimized: 4.97 s, 24.1 docs/s, 1.80 MiB/s, p50 3.8 / p95 45 / p99 1014 / max 2050 ms, peak 159 MiB; outcomes {'fix': 120}
 
 Same batch without the oversized documents (a like-for-like speed comparison):
 - baseline: 3.03 s, 39.6 docs/s, 0.63 MiB/s, p50 4.1 / p95 151 / p99 468 / max 484 ms, peak 64 MiB
-- optimized: 0.89 s, 134.4 docs/s, 2.14 MiB/s, p50 3.4 / p95 27 / p99 61 / max 84 ms, peak 64 MiB
+- optimized: 1.02 s, 117.8 docs/s, 1.87 MiB/s, p50 3.8 / p95 39 / p99 66 / max 88 ms, peak 64 MiB
 
 Memory: like-for-like (1 MiB markdown, both finish) peak RSS is 86 -> 87 MiB.
 Documents of about 4 MiB with hundreds of thousands of spans reach 150-250 MiB, because every span
@@ -107,7 +117,7 @@ holds a mask and its original text; time, not memory, was the constraint.
 | | Exit | Result |
 |---|---:|---|
 | Baseline | 1 | `ERROR: cleaner error: train/b2-starcoderdata-other-languages-html/part-000000.parquet doc_id=mixed-0005-oversized type=ValueError` |
-| Optimized | 0 | 37 of 37 documents out, all parts `cleaned`, 5.0 s |
+| Optimized | 0 | 37 of 37 documents out, all parts `cleaned`, 5.5 s |
 
 ### Original controls
 
@@ -116,9 +126,11 @@ holds a mask and its original text; time, not memory, was the constraint.
 - `stress-equivalence-baseline.json`: 21 synthetic documents; asserted by the test suite.
 - The existing dispatch controls (`tests/test_integration_proposal.py`: all 38 production packs through the real job
   with the candidate cleaner, `{'cleaned': 32, 'unsupported_passthrough': 6}`) still pass.
-- A differential run of 5,500 random documents built from tricky fragments (unmatched openers, fences, math, tags,
-  CRLF, emoji) found 0 differences in span detection or cleaned output between the baseline and the fix, and
-  where the baseline raised the fix returns a reasoned drop. That script is not committed.
+- Differential testing against the baseline module: 13,500 random documents on the final code, built from tricky
+  fragments (unmatched openers and closers of every kind, fences, math, tags, CRLF, emoji), found 0 differences in span
+  detection or cleaned output; where the baseline raised, the fix returns a reasoned drop. This test also caught a
+  first version of the per-kind opener limit that lost a match (`<code><pre></code><pre></pre>`), which is now a
+  permanent test. The random-document script is not committed.
 
 ## Reproduce
 
@@ -147,10 +159,14 @@ same script. The 38 packs are the keys of `shards/pack_table.json`.
 
 - Timings come from one host and synthetic documents with a protected span every 20-30 bytes, which is denser
   than most real pages. The 19,000 real baseline rows contain documents up to 2.9 M characters and none failed.
-- The pinned prose rule's own speed (about 4 MiB/s on plain prose) is unchanged and bounds the end-to-end rate.
-- A document that is quarantined is lost to the corpus by design; reasons are counted so a rise is visible, but the
-  job summary does not aggregate them yet. Use `B2_DROP_LEDGER` to collect them across workers.
+- The pinned prose rule's own speed (about 3-4 MiB/s on plain prose) is unchanged and bounds the end-to-end rate.
+- A quarantined document is lost to the corpus by design. Reasons are counted and a systematic failure stops the
+  part, but the job summary does not aggregate them; that needs a `clean_job.py` change. Use `B2_DROP_LEDGER`
+  to collect them across workers.
+- An opener of any kind with a closer of its own kind somewhere ahead still matches up to the first such closer, as
+  before; only openers with none ahead are skipped.
 - Editing `candidate_privacy.py` changes the generated experimental cleaner: its hash is now
-  `41c23c2303aec0d1...` (was `7d46f0bb6a120658...`). Committed evidence under `results/` that pins the old hash
-  documents the earlier build and was not regenerated. The default 26-pack proposal is unchanged
+  `c27323c5dc3c3f7b...` (was `7d46f0bb6a120658...`). Committed evidence under `results/` that pins older hashes
+  documents earlier builds and was not edited; `prd1_cleaner_revalidation` in `integration-proposal-v1/validation.json`
+  re-runs the real-job experiment and both replays at the new hash. The default 26-pack proposal is unchanged
   (`2c6101bd7e071201...`).

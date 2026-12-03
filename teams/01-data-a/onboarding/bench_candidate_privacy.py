@@ -52,6 +52,15 @@ def load_impl(impl_rev):
     return privacy, load_cleaner(integration_proposal.CLEAN)
 
 
+def failures(outcomes):
+    """Documents that did not come back cleaned: a raised exception, or a drop.
+
+    Every stress document holds contact details, so the right outcome is always 'fix'.
+    A quick quarantine must not read as a fast, successful run.
+    """
+    return sum(n for label, n in outcomes.items() if label.startswith('exception') or label == 'drop')
+
+
 def rss_mib():
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024  # Linux reports KiB
 
@@ -135,8 +144,7 @@ def benchmark(args):
     scaling = {}
     for kind in args.kinds:
         done = [(r['bytes'], r['seconds']) for r in rows
-                if r['kind'] == kind and r['status'] == 'ok' and not any(
-                    o.startswith('exception') for o in r['outcomes'])]
+                if r['kind'] == kind and r['status'] == 'ok' and not failures(r['outcomes'])]
         scaling[kind] = slope(done)
     return {'label': args.label, 'impl_rev': args.impl_rev or 'working-tree',
             'environment': environment(), 'cases': rows, 'mixed_batch': mixed, 'mixed_batch_typical': typical,
@@ -160,10 +168,10 @@ def benchmark_batches(args):
 def describe(r):
     if r['status'] != 'ok':
         return r['status']
-    failed = sum(n for o, n in r['outcomes'].items() if o.startswith('exception'))
+    failed = failures(r['outcomes'])
     return (f"{r['seconds']:8.2f}s {r['docs_per_sec']:9.2f} docs/s {r['mib_per_sec']:8.3f} MiB/s "
             f"p95 {r['latency_ms']['p95']:9.1f} ms  rss {r['peak_rss_mib']:7.0f} MiB"
-            + (f"  ABORTS={failed}" if failed else ''))
+            + (f"  FAILED={failed}" if failed else ''))
 
 
 def environment():
@@ -186,7 +194,7 @@ def compare(before_path, after_path):
         def fate(x):
             if x['status'] != 'ok':
                 return x['status']
-            return 'aborts' if any(o.startswith('exception') for o in x['outcomes']) else 'ok'
+            return 'aborts' if failures(x['outcomes']) else 'ok'
         b, f = secs(r), secs(a)
         gain = f'{b / f:8.1f}x' if b and f and fate(r) == 'ok' else '       -'
         print(f"{r['kind'] + ' ' + format(r['target_bytes'], ','):26s} "

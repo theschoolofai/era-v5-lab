@@ -9171,17 +9171,20 @@
   },
   "prd1_cleaner_revalidation": {
     "approval_status": "PENDING",
-    "candidate_sha256": "41c23c2303aec0d1b2fbf05ac305c88ad649349a6ce73fc380771a50878652d7",
+    "candidate_sha256": "c27323c5dc3c3f7bf4407484fb13fcb879abd9a77e9cd9e8f1092e34c4ba7e35",
     "date": "2026-12-03",
     "default_proposal_candidate_sha256_unchanged": "2c6101bd7e071201a3382d4af7ba8dcebd995a41a37f15867ac42cee70be97df",
     "gold_harm_status": "NOT_ESTABLISHED",
-    "implementation_commit": "a0be45c596a97e95f07adcb9aad97ed0ebd9a599",
+    "implementation_sha256": {
+      "candidate_privacy.py": "0118f454a1c8957ccf81e8f884e5a36262e6e679e2e39f995a867878b81c07e4",
+      "integration_proposal.py": "73f9012bcdcb6051b52ca0cca35441dba4661fa721ba4a2e022f9737feecb8d1"
+    },
     "markup_cache_replay": {
       "actions": {
         "keep": 124
       },
       "cache": "the existing local converted samples and evidence summaries; nothing was re-acquired",
-      "candidate_sha256": "41c23c2303aec0d1b2fbf05ac305c88ad649349a6ce73fc380771a50878652d7",
+      "candidate_sha256": "c27323c5dc3c3f7bf4407484fb13fcb879abd9a77e9cd9e8f1092e34c4ba7e35",
       "changed_rows": 0,
       "diagnostic_second_pass_changes": 0,
       "input_rows": 124,
@@ -9290,7 +9293,7 @@
       "actions": {
         "keep": 168
       },
-      "candidate_sha256": "41c23c2303aec0d1b2fbf05ac305c88ad649349a6ce73fc380771a50878652d7",
+      "candidate_sha256": "c27323c5dc3c3f7bf4407484fb13fcb879abd9a77e9cd9e8f1092e34c4ba7e35",
       "changed_rows": 0,
       "diagnostic_second_pass_changes": 0,
       "input_rows": 168,
@@ -9403,8 +9406,8 @@
     },
     "production_ready": false,
     "real_job_verification": {
-      "candidate_sha256": "41c23c2303aec0d1b2fbf05ac305c88ad649349a6ce73fc380771a50878652d7",
-      "command": "python teams/01-data-a/onboarding/privacy_experiments.py --out out/b2-login-markup-prd1 --discovery <bigcode--starcoderdata--9fc30b57.json>",
+      "candidate_sha256": "c27323c5dc3c3f7bf4407484fb13fcb879abd9a77e9cd9e8f1092e34c4ba7e35",
+      "command": "python teams/01-data-a/onboarding/privacy_experiments.py --out out/b2-login-markup-prd1-final --discovery <bigcode--starcoderdata--9fc30b57.json>",
       "diagnostic_second_pass_changes": 0,
       "existing_controls": {
         "cleaned": 32,
@@ -9446,15 +9449,16 @@
       "total_parts_checked": 205,
       "whole_inventory_dispatch_gate": "FAIL"
     },
-    "reason": "PRD-1 changed candidate_privacy.py and the generated cleaner template (integration_proposal.EXPERIMENTAL_F1), so the generated experimental cleaner has a new hash. Nodes recorded at the earlier hashes remain the record of the runs made then; they were not edited.",
+    "reason": "PRD-1 changed candidate_privacy.py and the generated cleaner template (integration_proposal.EXPERIMENTAL_F1), so the generated experimental cleaner has a new hash. Nodes recorded at the earlier hashes remain the record of the runs made then; they were not edited. This node was re-run once, at c27323c5..., after code review changed the cleaner (circuit breaker, ledger write errors, drop-reason names, per-kind opener limits).",
     "supersedes_candidate_sha256": {
+      "41c23c2303aec0d1b2fbf05ac305c88ad649349a6ce73fc380771a50878652d7": "first PRD-1 build, replaced before review by c27323c5...",
       "7d46f0bb6a120658f4bb9bb770ed938d69961d80365d339ed5002174bd367883": "final delivery cleaner of 2 Dec (fresh_review_reconciliation, final_delivery_disposition)",
       "e5268c3e3ce2ed6b9abcb492f1882c932cfecb01ec7d2c826a9d0495042e1c50": "reviewed candidate (markup_replay_refresh, opc_notebook_issues_sampling)"
     },
     "test_command": "python -m pytest teams/01-data-a/onboarding/tests -q",
     "test_log": "../privacy-cleaner-performance/tests.txt",
-    "test_log_sha256": "fcea4dc5738145b87efdc21d4882f87b82a3395d5ebb7acf78c50755d5d5d7a9",
-    "test_result": "482 passed, 2 subtests passed",
+    "test_log_sha256": "1935ba1d9e6c61fd9ea76af579a3cea0609d9aabfe4d2dbd2ac47eb925c9deaf",
+    "test_result": "487 passed, 2 subtests passed",
     "training_admission": "BLOCKED"
   },
   "review_refresh": {

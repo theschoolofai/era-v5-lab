@@ -251,6 +251,8 @@ class B2DropLedger:
 
     def reset(self):
         self.counts, self.entries = {}, []
+        self.guarded = self.quarantined = 0  # documents seen by _b2_guarded / quarantined by it
+        self.next_reason = None  # set by a rule that drops for a reason other than the prose rule
 
     def record(self, doc, reason, *, quarantined=False):
         self.counts[reason] = self.counts.get(reason, 0) + 1
@@ -260,11 +262,24 @@ class B2DropLedger:
             self.entries.append(entry)
         sink = _b2_os.environ.get('B2_DROP_LEDGER')
         if sink:
-            with open(sink, 'a', encoding='utf-8') as stream:
-                stream.write(_b2_json.dumps(entry, sort_keys=True) + '\n')
+            try:
+                with open(sink, 'a', encoding='utf-8') as stream:
+                    stream.write(_b2_json.dumps(entry, sort_keys=True) + '\n')
+            except OSError:  # a bad ledger path must not abort the part; the counts stay exact
+                self.counts['ledger-write-failed'] = self.counts.get('ledger-write-failed', 0) + 1
 
 
 B2_DROPS = B2DropLedger()
+
+# One bad document is quarantined. A defect that hits many documents is not a bad document: it
+# would turn a whole pack into quiet drops, so after this many quarantines, at this share of the
+# documents seen, the part fails loudly instead.
+B2_BREAKER_MIN = 20
+B2_BREAKER_SHARE = 0.05
+
+
+class B2SystematicFailure(RuntimeError):
+    """Too many documents were quarantined for the cause to be the documents."""
 
 
 def _b2_guarded(doc, work):
@@ -274,6 +289,8 @@ def _b2_guarded(doc, work):
     returning the text unchanged would bypass privacy cleaning. The dropped text is
     withheld ('') so no consumer can mistake it for cleaned output.
     """
+    B2_DROPS.guarded += 1
+    B2_DROPS.next_reason = None
     try:
         action, out = work()
     except B2Quarantine as exc:
@@ -282,9 +299,14 @@ def _b2_guarded(doc, work):
         reason = 'unexpected-' + type(exc).__name__
     else:
         if action == 'drop':
-            B2_DROPS.record(doc, 'prose-rule-drop')
+            B2_DROPS.record(doc, B2_DROPS.next_reason or 'prose-rule-drop')
         return action, out
     B2_DROPS.record(doc, reason, quarantined=True)
+    B2_DROPS.quarantined += 1
+    if B2_DROPS.quarantined >= B2_BREAKER_MIN and B2_DROPS.quarantined >= B2_BREAKER_SHARE * B2_DROPS.guarded:
+        raise B2SystematicFailure(
+            f'{B2_DROPS.quarantined} of {B2_DROPS.guarded} documents were quarantined {B2_DROPS.counts}; '
+            'this is a defect, not bad documents; no document text is included')
     return 'drop', ''
 
 
@@ -382,8 +404,47 @@ def _b2_paired(pattern, text, closer):
     return _b2_re.compile(pattern).finditer(text, 0, limit) if limit else iter(())
 
 
-_B2_END_ENV = _b2_after_last_match(r'\\end\{[^}\n]*\}')
-_B2_END_TAG = _b2_after_last_match(r'(?i)</(?:pre|code|script|style)\s*>')
+# LaTeX environments and HTML code tags: several kinds are found in one left-to-right pass, as a
+# single alternation would, so a match consumes the text inside it exactly as before. What changes
+# is that an opener whose own kind has no closer ahead is skipped, so a page of unmatched openers
+# never scans to the end once per opener, even when a closer of another kind comes last.
+_B2_CODE_ENV_FINDER = _b2_re.compile(r'\\begin\{(verbatim|Verbatim|lstlisting|minted|code)\}')
+_B2_CODE_ENVS = {env: (_b2_re.compile(
+    r'(?s)\\begin\{' + env + r'\}(?:\[[^\]]*\])?(?:\{(?P<lang>[^}]+)\})?(?P<body>.*?)\\end\{' + env + r'\}'),
+    _b2_after_last('\\end{' + env + '}')) for env in ('verbatim', 'Verbatim', 'lstlisting', 'minted', 'code')}
+_B2_MATH_ENV_FINDER = _b2_re.compile(r'\\begin\{(equation\*?|align\*?|gather\*?|displaymath|math)\}')
+_B2_MATH_ENVS = {env: (_b2_re.compile(
+    r'(?s)\\begin\{' + _b2_re.escape(env) + r'\}.*?\\end\{' + _b2_re.escape(env) + r'\}'),
+    _b2_after_last('\\end{' + env + '}')) for env in ('equation*', 'equation', 'align*', 'align', 'gather*', 'gather',
+                                                    'displaymath', 'math')}
+_B2_HTML_CODE_TAG_FINDER = _b2_re.compile(r'(?i)<(pre|code|script|style)\b')
+_B2_HTML_CODE_TAGS = {tag: (_b2_re.compile(
+    r'(?is)<(?P<tag>' + tag + r')\b[^>]*>(?P<body>.*?)</' + tag + r'\s*>'),
+    _b2_after_last_match(r'(?i)</' + tag + r'\s*>')) for tag in ('pre', 'code', 'script', 'style')}
+
+
+def _b2_paired_kinds(text, finder, kinds, *, fold=False, needs=None):
+    """Matches of per-kind `opener ... closer` patterns, in the order one alternation would give them.
+
+    finder locates every opener (its first group names the kind); the kind's pattern then runs
+    only where that kind still has a closer ahead (and, with `needs`, a required character).
+    """
+    limits, position = {}, 0
+    last_needed = text.rfind(needs) if needs else len(text)
+    for found in finder.finditer(text):
+        start = found.start()
+        if start < position or start >= last_needed:
+            continue  # inside an earlier match, or no required character ahead
+        key = found[1].lower() if fold else found[1]
+        pattern, closer = kinds[key]
+        if key not in limits:
+            limits[key] = closer(text)
+        if start >= limits[key]:
+            continue  # this kind has no closer after here
+        match = pattern.match(text, start, limits[key])
+        if match:
+            position = match.end()
+            yield match
 
 
 def _b2_markup_spans(text, syntax):
@@ -403,21 +464,21 @@ def _b2_markup_spans(text, syntax):
             add(opener.start(), close.end(), 'code', (opener.end(), close.start()), language)
         else:
             unclosed[mark] = size
-    for m in _b2_paired(r'(?s)\\begin\{(?P<env>verbatim|Verbatim|lstlisting|minted|code)\}(?:\[[^\]]*\])?(?:\{(?P<lang>[^}]+)\})?(?P<body>.*?)\\end\{(?P=env)\}', text, _B2_END_ENV):
+    for m in _b2_paired_kinds(text, _B2_CODE_ENV_FINDER, _B2_CODE_ENVS):
         add(m.start(), m.end(), 'code', m.span('body'), m['lang'])
-    for m in _b2_paired(r'(?is)<(?P<tag>pre|code|script|style)\b[^>]*>(?P<body>.*?)</(?P=tag)\s*>', text, _B2_END_TAG):
+    for m in _b2_paired_kinds(text, _B2_HTML_CODE_TAG_FINDER, _B2_HTML_CODE_TAGS, fold=True, needs='>'):
         add(m.start(), m.end(), 'code', m.span('body'), 'javascript' if m['tag'].lower() == 'script' else None)
     for m in _b2_re.finditer(r'(?m)^\.\.\s+(?P<kind>code(?:-block)?|math)::\s*(?P<lang>[^\n]*)\n(?:[ \t]*\n)*(?P<body>(?:[ \t]+[^\n]*(?:\n|$)|\n(?=[ \t]+))+)', text):
         add(m.start(), m.end(), 'math' if m['kind'] == 'math' else 'code', m.span('body'), m['lang'].strip())
-    # Each pattern is paired with a function giving the furthest offset a match can end at.
-    math = [(r'(?s)\\\(.*?\\\)', _b2_after_last('\\)')), (r'(?s)\\\[.*?\\\]', _b2_after_last('\\]')),
-            (r'(?s)\\begin\{(?P<env>equation\*?|align\*?|gather\*?|displaymath|math)\}.*?\\end\{(?P=env)\}', _B2_END_ENV)]
+    # Single-kind patterns carry a function giving the furthest offset a match can end at.
+    for pattern, closer in ((r'(?s)\\\(.*?\\\)', _b2_after_last('\\)')), (r'(?s)\\\[.*?\\\]', _b2_after_last('\\]'))):
+        for m in _b2_paired(pattern, text, closer): add(m.start(), m.end(), 'math')
+    for m in _b2_paired_kinds(text, _B2_MATH_ENV_FINDER, _B2_MATH_ENVS): add(m.start(), m.end(), 'math')
     if syntax in ('tex', 'markdown', 'rmarkdown'):
-        math += [(r'(?s)(?<!\\)\$\$(?:(?!\n[ \t]*\n).)*?(?<!\\)\$\$', _b2_after_last('$$')),
-                 (r'(?<![\\\w$])\$(?![\s$])(?:\\.|[^$\\\n])*?(?<![\s\\])\$(?![\w$])', None)]
-    for pattern, closer in math:
-        matches = _b2_paired(pattern, text, closer) if closer else _b2_re.finditer(pattern, text)
-        for m in matches: add(m.start(), m.end(), 'math')
+        for m in _b2_paired(r'(?s)(?<!\\)\$\$(?:(?!\n[ \t]*\n).)*?(?<!\\)\$\$', text, _b2_after_last('$$')):
+            add(m.start(), m.end(), 'math')
+        for m in _b2_re.finditer(r'(?<![\\\w$])\$(?![\s$])(?:\\.|[^$\\\n])*?(?<![\s\\])\$(?![\w$])', text):
+            add(m.start(), m.end(), 'math')
     for m in _b2_re.finditer(r'(?<!`)(?P<f>`+)(?P<body>[^\n]*?)(?P=f)(?!`)', text):
         add(m.start(), m.end(), 'code', m.span('body'), None)
     for m in _b2_re.finditer(r'\\verb(?P<delimiter>[^\w\s])(?P<body>[^\n]*?)(?P=delimiter)', text):
@@ -450,6 +511,7 @@ def _b2_markup_clean(doc, prose_rule, email_rule, code_rule, syntax):
                 [(x, y, inner[x:y]) for x, y in _b2_login_spans(inner)],
                 lambda value: code_rule(dict(doc, text=value, lang_label=label)))
             if action == 'drop':
+                B2_DROPS.next_reason = 'code-rule-drop'
                 return 'drop', text
             segment = text[start:a] + output + text[b:end]
         else:
