@@ -114,7 +114,9 @@ def main(argv: list[str] | None = None) -> int:
                     "median_ms_per_forward_backward_step": statistics.median(samples), "samples_ms": samples})
     kegram_sha = hashlib.sha256((args.review_root / "v5/model/kegram.py").read_bytes()).hexdigest()
     layer_sha = hashlib.sha256(Path(__file__).with_name("layer_attention.py").read_bytes()).hexdigest()
-    print(json.dumps({"gpu_type": torch.cuda.get_device_name(device), "torch": torch.__version__,
+    vram_gb = torch.cuda.get_device_properties(device).total_memory / 1_000_000_000
+    hardware_type = f"CUDA GPU ({vram_gb:.0f} GB VRAM)"
+    print(json.dumps({"hardware_type": hardware_type, "torch": torch.__version__,
                       "tokenizer_sha256": FROZEN_TOKENIZER_SHA256, "byte_table_sha256": table.sha256(),
                       "kegram_source_sha256": kegram_sha, "depth_attention_source_sha256": layer_sha,
                       "config": raw, "timing_scope": "component forward plus backward; excludes model and optimizer",
