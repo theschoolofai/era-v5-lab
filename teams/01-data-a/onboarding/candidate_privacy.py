@@ -270,6 +270,7 @@ class B2DropLedger:
 
 
 B2_DROPS = B2DropLedger()
+DROP_REASONS = B2_DROPS  # the name pipeline/clean_job.py looks for, to report the reasons per part
 
 # One bad document is quarantined. A defect that hits many documents is not a bad document: it
 # would turn a whole pack into quiet drops, so after this many quarantines, at this share of the

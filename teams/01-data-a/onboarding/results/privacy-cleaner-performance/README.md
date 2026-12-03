@@ -31,6 +31,7 @@ dropped or raises counts as a failure in the benchmark, never as a fast success.
 | URL credential masking rebuilt the text per span; body slices were repeated per login span | One join; one slice |
 | Any failure in one document raised and aborted the part | Every failure drops that document with a reason (below) |
 | (new risk of the above) a defect that raises on every document would turn a pack into quiet drops | A circuit breaker fails the part after 20 quarantines at 5% of the documents seen |
+| The job summary said nothing about why documents were dropped | `clean_job` reports the reasons per part and per job (below) |
 
 ### Quarantine and drop reasons
 
@@ -50,8 +51,31 @@ sizes and reasons only, never text):
 | `unexpected-<ExceptionType>` | Any other exception while cleaning that document |
 | `ledger-write-failed` | Counter only: the `B2_DROP_LEDGER` file could not be written; the part continues |
 
+`blank-text` is recorded where the document is dropped: in the generated cleaner that is the proposal's blank rule,
+which runs before the privacy path. A document dropped by any other rule has no reason; the job's `rule_counts`
+cover those.
+
+### Reasons in the job summary
+
+`pipeline/clean_job.py` looks for an optional `DROP_REASONS` object in the cleaner (here `DROP_REASONS = B2_DROPS`
+in `candidate_privacy.py`). If it exists, the job resets it when a part starts and writes `drop_reasons`
+(reason -> documents) and `quarantined` into that part's report, into `failure.json` when the part fails (so the
+reasons counted before a `B2SystematicFailure` are kept), and their sums into `job_summary.json`. A ledger that
+keeps `entries` also puts the first 20 quarantined documents (`doc_id`, reason, size) into the part's report as
+`quarantine_samples`; the count is exact. The pinned production `clean.py` has no `DROP_REASONS`, so its reports are
+unchanged. Reasons are names and counts, never text.
+
+**The boundary is the part.** The counters are reset when a part starts, so the breaker looks at one part's documents,
+whichever worker handled it and whatever it cleaned before. Earlier good documents cannot hide a part that fails
+everywhere, and failures in different parts are not added up. A part of fewer than 20 documents cannot trip it. Code that
+calls the cleaner outside `clean_job` must call `B2_DROPS.reset()` at its own boundary. The reports are written by the job
+itself, so the reasons are on disk per part and do not depend on worker memory or on `B2_DROP_LEDGER`. That file stays an
+optional extra with one line per drop; a failure to write it is counted as `ledger-write-failed` in the part's report.
+Tests: `tests/test_privacy_stress.py`, from `test_earlier_good_documents_do_not_hide_a_later_part_that_fails_everywhere`
+on (real `clean_job`, patched candidate cleaner, spawned workers, unwritable ledger).
+
 The first three reasons are policy drops; the four from `protection-marker-mismatch` down are quarantines. One bad document is quarantined. If at least
-`B2_BREAKER_MIN` (20) documents and at least `B2_BREAKER_SHARE` (5%) of those seen by the guard are
+`B2_BREAKER_MIN` (20) documents and at least `B2_BREAKER_SHARE` (5%) of those seen by the guard **in one part** are
 quarantined, the cause is not the documents: `B2SystematicFailure` is raised, so a systematic
 defect fails the part loudly instead of dropping a whole pack at exit 0. Set `B2_DROP_LEDGER=<file>`
 to append one JSON line per drop; that survives worker processes. Configuration errors (an unknown
@@ -117,7 +141,7 @@ holds a mask and its original text; time, not memory, was the constraint.
 | | Exit | Result |
 |---|---:|---|
 | Baseline | 1 | `ERROR: cleaner error: train/b2-starcoderdata-other-languages-html/part-000000.parquet doc_id=mixed-0005-oversized type=ValueError` |
-| Optimized | 0 | 37 of 37 documents out, all parts `cleaned`, 5.5 s |
+| Optimized | 0 | 37 of 37 documents out, all parts `cleaned`, `drop_reasons` `{}` in every report |
 
 ### Original controls
 
@@ -160,13 +184,12 @@ same script. The 38 packs are the keys of `shards/pack_table.json`.
 - Timings come from one host and synthetic documents with a protected span every 20-30 bytes, which is denser
   than most real pages. The 19,000 real baseline rows contain documents up to 2.9 M characters and none failed.
 - The pinned prose rule's own speed (about 3-4 MiB/s on plain prose) is unchanged and bounds the end-to-end rate.
-- A quarantined document is lost to the corpus by design. Reasons are counted and a systematic failure stops the
-  part, but the job summary does not aggregate them; that needs a `clean_job.py` change. Use `B2_DROP_LEDGER`
-  to collect them across workers.
+- A quarantined document is lost to the corpus by design. Reasons are counted per part and in the job summary, and a
+  systematic failure stops the part. `B2_DROP_LEDGER` still gives one line per drop (ids and sizes) across workers.
 - An opener of any kind with a closer of its own kind somewhere ahead still matches up to the first such closer, as
   before; only openers with none ahead are skipped.
 - Editing `candidate_privacy.py` changes the generated experimental cleaner: its hash is now
-  `c27323c5dc3c3f7b...` (was `7d46f0bb6a120658...`). Committed evidence under `results/` that pins older hashes
+  `0170541687cbc9f4...` (was `7d46f0bb6a120658...`; `c27323c5...` before the drop-reason hook). Committed evidence under `results/` that pins older hashes
   documents earlier builds and was not edited; `prd1_cleaner_revalidation` in `integration-proposal-v1/validation.json`
   re-runs the real-job experiment and both replays at the new hash. The default 26-pack proposal is unchanged
   (`2c6101bd7e071201...`).

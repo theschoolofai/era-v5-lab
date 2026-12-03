@@ -297,10 +297,16 @@ def test_real_clean_job_finishes_with_oversized_documents_and_leaks_nothing(tmp_
     monkeypatch.chdir(tmp_path)
     docs = [d for d in corpus.mixed_batch(30, oversized=3) if d['kind'] in job_check.PACKS]
     assert any('oversized' in d['doc_id'] for d in docs)
+    listing = '\n'.join(f'SMITH, John, {30 + i % 40}, 12 High Street, plumber' for i in range(60))
+    docs += [dict(doc_id='stress-blank', kind='markdown', text=' \n\t'),
+             dict(doc_id='stress-listing', kind='markdown', text=listing)]  # the pinned prose rule drops these
     result = job_check.run(tmp_path / 'out/job-check', docs)
     assert result['exit_code'] == 0, result['last_console_line']
     assert [p['status'] for p in result['parts']] == ['cleaned'] * 3
-    assert result['output_rows'] == len(docs)
+    assert result['output_rows'] == len(docs) - 2 and result['actions']['drop'] == 2
+    # clean_job reports why: per part and for the job, names and counts only
+    assert result['drop_reasons'] == {'blank-text': 1, 'prose-rule-drop': 1}
+    assert [p['quarantined'] for p in result['parts']] == [0, 0, 0]
     for pack in job_check.PACKS.values():
         table = pq.read_table(tmp_path / f'out/job-check/job-output/train/{pack}/part-000000.parquet')
         for text in table.column('text').to_pylist():
@@ -324,37 +330,100 @@ def test_thousands_of_unmatched_openers_do_not_scan_to_the_end_each_time(syntax,
     assert action == 'fix' and corpus.MAIL not in output and output.count(opener) == openers
 
 
-def test_real_clean_job_finishes_with_oversized_documents_and_leaks_nothing(tmp_path, monkeypatch):
-    """The job-level criterion: pipeline/clean_job.py with the generated candidate cleaner completes."""
-    import pyarrow.parquet as pq
-    monkeypatch.chdir(tmp_path)
-    docs = [d for d in corpus.mixed_batch(30, oversized=3) if d['kind'] in job_check.PACKS]
-    assert any('oversized' in d['doc_id'] for d in docs)
-    result = job_check.run(tmp_path / 'out/job-check', docs)
-    assert result['exit_code'] == 0, result['last_console_line']
-    assert [p['status'] for p in result['parts']] == ['cleaned'] * 3
-    assert result['output_rows'] == len(docs)
-    for pack in job_check.PACKS.values():
-        table = pq.read_table(tmp_path / f'out/job-check/job-output/train/{pack}/part-000000.parquet')
-        for text in table.column('text').to_pylist():
-            assert corpus.MAIL not in text and corpus.count_markers(text) == 0
-
-
-@pytest.mark.parametrize('syntax,opener', [
-    ('tex', '\\( x '), ('tex', '\\[ x '), ('markdown', '$$ x '), ('html', '<code> x '),
-    ('tex', '\\begin{math} x '), ('tex', '\\begin{verbatim} x ')])
-def test_thousands_of_unmatched_openers_do_not_scan_to_the_end_each_time(syntax, opener, cleaner):
-    """Each unmatched opener used to scan the rest of the page: 100 KB took seconds."""
-    text = corpus.CONTACT + opener * 20_000
-    profile = privacy.ExperimentalProfile({'mode': 'markup_prose', 'syntax': syntax}, cleaner)
-    started = time.perf_counter()
-    action, output = profile.clean({'doc_id': 'x', 'pack_id': 'p', 'text': text})
-    assert time.perf_counter() - started < 3
-    assert action == 'fix' and corpus.MAIL not in output and output.count(opener) == 20_000
-
-
 def test_a_match_still_consumes_the_markup_inside_it():
     """Found by differential testing: the second <pre> must still be recognised after the first
     <code> element swallows an earlier <pre> opener, as one pass over all tags always did."""
     spans = privacy._b2_markup_spans('<code><pre></code><pre></pre>', 'html')
     assert [(a, b, kind) for a, b, kind, _, _ in spans] == [(0, 18, 'code'), (18, 29, 'code')]
+
+
+# --- the failure limit is per part; reasons are durable in the job's own reports (PR #100 review, findings 1 and 2) -------
+POISON = '''
+_unpoisoned_f1_prose = _f1_prose
+def _f1_prose(text):
+    if 'POISON' in text:
+        raise ValueError('synthetic failure')
+    return _unpoisoned_f1_prose(text)
+'''
+
+
+def job_docs(good, poisoned):
+    """{pack kind: [documents]}: `good` clean documents and `poisoned` ones the patched prose rule raises on, per kind."""
+    docs = []
+    for kind, (ok, bad) in {k: (good.get(k, 0), poisoned.get(k, 0)) for k in job_check.PACKS}.items():
+        docs += [dict(doc_id=f'{kind}-ok-{i}', kind=kind, text=f'{corpus.CONTACT} {kind} document {i}\n') for i in range(ok)]
+        docs += [dict(doc_id=f'{kind}-bad-{i}', kind=kind, text=f'{corpus.CONTACT} POISON {kind} document {i}\n') for i in range(bad)]
+    return docs
+
+
+def run_job(tmp_path, monkeypatch, good, poisoned, **options):
+    monkeypatch.chdir(tmp_path)
+    return job_check.run(tmp_path / 'out/job', job_docs(good, poisoned), patch=POISON, **options)
+
+
+def parts_by_pack(result):
+    return {p['part'].split('/')[1].rsplit('-', 1)[1]: p for p in result['parts']}
+
+
+def test_earlier_good_documents_do_not_hide_a_later_part_that_fails_everywhere(tmp_path, monkeypatch):
+    """Reproduces the review: 1,000 good documents in one part, then 20 failing ones in another, one worker. The failing part
+    is stopped by the breaker whatever was cleaned before it."""
+    result = run_job(tmp_path, monkeypatch, {'html': 1000, 'markdown': 5, 'shell': 5}, {'markdown': 20})
+    assert result['exit_code'] == 1 and 'B2SystematicFailure' in result['last_console_line']
+    failure = json.loads((tmp_path / 'out/job/job-output/failure.json').read_text())
+    assert failure['part'].endswith('markdown/part-000000.parquet')
+    assert failure['drop_reasons'] == {'unexpected-ValueError': 20} and failure['quarantined'] == 20  # counted for this part only
+
+
+def test_quarantines_in_different_parts_are_not_added_up_by_the_same_worker(tmp_path, monkeypatch):
+    """19 failures in each of two parts is 38 in one process but below the limit in each part: the job completes."""
+    result = run_job(tmp_path, monkeypatch, {'html': 5, 'markdown': 5, 'shell': 5}, {'html': 19, 'markdown': 19})
+    assert result['exit_code'] == 0, result['last_console_line']
+    parts = parts_by_pack(result)
+    assert [parts[k]['quarantined'] for k in ('html', 'markdown', 'shell')] == [19, 19, 0]
+    assert parts['html']['drop_reasons'] == {'unexpected-ValueError': 19}
+    assert parts['shell']['drop_reasons'] == {}
+    assert result['output_rows'] == 15 and result['actions'] == {'fix': 15, 'drop': 38}
+    assert result['drop_reasons'] == {'unexpected-ValueError': 38}
+
+
+def test_spawned_workers_leave_their_quarantine_reasons_in_the_reports(tmp_path, monkeypatch):
+    """With workers the parts are cleaned in other processes (spawned: they load the cleaner themselves); what they counted
+    must reach the job's reports on disk, with the documents named but never their text."""
+    result = run_job(tmp_path, monkeypatch, {'html': 6, 'markdown': 6, 'shell': 6}, {'html': 5, 'markdown': 7}, workers=2)
+    assert result['exit_code'] == 0, result['last_console_line']
+    summary = json.loads((tmp_path / 'out/job/job-output/job_summary.json').read_text())
+    assert summary['workers'] == 2
+    parts = parts_by_pack(result)
+    assert [parts[k]['quarantined'] for k in ('html', 'markdown', 'shell')] == [5, 7, 0]
+    assert summary['drop_reasons'] == {'unexpected-ValueError': 12} and summary['quarantined'] == 12
+    samples = parts['markdown']['quarantine_samples']
+    assert sorted(s['doc_id'] for s in samples) == sorted(f'markdown-bad-{i}' for i in range(7))
+    assert all(set(s) == {'doc_id', 'reason', 'chars'} for s in samples)
+    assert 'POISON' not in json.dumps(summary) and corpus.MAIL not in json.dumps(summary)
+    for report in (tmp_path / 'out/job/job-output/reports').rglob('*.json'):
+        assert 'quarantined' in json.loads(report.read_text())  # on disk per part: nothing waits for the job to finish
+
+
+def test_the_report_names_at_most_twenty_quarantined_documents_and_counts_all(tmp_path, monkeypatch):
+    result = run_job(tmp_path, monkeypatch, {'html': 1000, 'markdown': 1, 'shell': 1}, {'html': 30})
+    assert result['exit_code'] == 0, result['last_console_line']  # 30 of 1,030: over 20, under 5%
+    html = parts_by_pack(result)['html']
+    assert html['quarantined'] == 30 and len(html['quarantine_samples']) == 20
+
+
+@pytest.mark.parametrize('where', ['missing-folder/ledger.jsonl', 'ledger.jsonl'])
+def test_the_ledger_file_is_optional_and_a_write_failure_is_in_the_report(where, tmp_path, monkeypatch):
+    """B2_DROP_LEDGER only adds a line per drop. If it cannot be written the part still finishes, and the failure is counted
+    in the report instead of staying in the memory of a worker that has gone."""
+    target = tmp_path / where
+    result = run_job(tmp_path, monkeypatch, {'html': 5, 'markdown': 5, 'shell': 5}, {'html': 5, 'markdown': 5},
+                     workers=2, env={'B2_DROP_LEDGER': str(target)})
+    assert result['exit_code'] == 0, result['last_console_line']
+    parts = parts_by_pack(result)
+    if where == 'ledger.jsonl':
+        assert 'ledger-write-failed' not in parts['html']['drop_reasons']
+        assert len(target.read_text().splitlines()) == 10  # one line per drop, from both workers
+    else:
+        assert parts['html']['drop_reasons'] == {'ledger-write-failed': 5, 'unexpected-ValueError': 5}
+        assert result['drop_reasons']['ledger-write-failed'] == 10

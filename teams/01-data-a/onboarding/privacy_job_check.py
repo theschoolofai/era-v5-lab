@@ -11,6 +11,7 @@ Run it from a checkout of the revision under test to compare revisions.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -30,10 +31,17 @@ PACKS = {'html': 'b2-starcoderdata-other-languages-html',
          'shell': 'b2-starcoderdata-other-languages-shell'}
 
 
-def build(work, docs):
-    """Write one shard per pack, a manifest, a config and the candidate cleaner under work/."""
+def build(work, docs, *, workers=1, patch=''):
+    """Write one shard per pack, a manifest, a config and the candidate cleaner under work/.
+
+    `patch` is source appended to the generated cleaner, for tests that need a document to fail (a rebound `_f1_prose` that
+    raises on a marker word); the config pins the patched file's hash, as clean_job requires."""
     work = Path(work)
     proposal = integration_proposal.prepare(work / 'proposal', login_markup_experiments=True)
+    cleaner = work / 'proposal/candidate_clean.py'
+    if patch:
+        cleaner.write_text(cleaner.read_text(encoding='utf-8') + '\n' + patch, encoding='utf-8')
+        proposal['candidate_sha256'] = b2.sha256(cleaner)
     shards = []
     for kind, pack in PACKS.items():
         rows = [dict(doc_id=d['doc_id'], pack_id=pack, lang_label='en', text=d['text'],
@@ -47,9 +55,9 @@ def build(work, docs):
                            bytes=path.stat().st_size, sha256=b2.sha256(path)))
     manifest = work / 'manifest.json'
     manifest.write_text(json.dumps({'total_docs': sum(s['rows'] for s in shards), 'shards': shards}))
-    config = {'clean': str((work / 'proposal/candidate_clean.py').resolve()), 'clean_sha256': proposal['candidate_sha256'],
+    config = {'clean': str(cleaner.resolve()), 'clean_sha256': proposal['candidate_sha256'],
               'manifest': str(manifest.resolve()), 'manifest_sha256': b2.sha256(manifest),
-              'expected_parts': {'train': len(shards)}, 'batch_size': 64, 'workers': 1, 'audit_samples': 0,
+              'expected_parts': {'train': len(shards)}, 'batch_size': 64, 'workers': workers, 'audit_samples': 0,
               'text_hash': True, 'unsupported_policy': 'passthrough_with_explicit_status',
               'input_root': str((work / 'input').resolve()), 'output_root': str((work / 'job-output').resolve())}
     path = work / 'config.json'
@@ -57,20 +65,23 @@ def build(work, docs):
     return path, Path(config['output_root'])
 
 
-def run(work, docs):
-    """Return what the job did: exit code, per-part status and row counts, console tail."""
-    config, output = build(work, docs)
+def run(work, docs, *, workers=1, patch='', env=None):
+    """Return what the job did: exit code, per-part status and row counts, console tail. `env` adds variables to the job's."""
+    config, output = build(work, docs, workers=workers, patch=patch)
     started = time.perf_counter()
     done = subprocess.run([sys.executable, '-I', str(JOB), '--config', str(config)],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, env=dict(os.environ, **env) if env else None)
     lines = (done.stdout + done.stderr).strip().splitlines()
     result = {'exit_code': done.returncode, 'input_docs': len(docs), 'seconds': time.perf_counter() - started,
               'last_console_line': lines[-1] if lines else ''}
     summary = output / 'job_summary.json'
     if done.returncode == 0 and summary.exists():
         parts = json.loads(summary.read_text())['parts']
-        result['parts'] = [{k: p[k] for k in ('part', 'status', 'input_rows', 'output_rows', 'actions')} for p in parts]
+        keys = ('part', 'status', 'input_rows', 'output_rows', 'actions', 'drop_reasons', 'quarantined', 'quarantine_samples')
+        result['parts'] = [{k: p[k] for k in keys if k in p} for p in parts]
         result['output_rows'] = sum(p['output_rows'] for p in parts)
+        result['actions'] = json.loads(summary.read_text())['actions']
+        result['drop_reasons'] = json.loads(summary.read_text()).get('drop_reasons')  # None: the cleaner has no ledger
     return result
 
 
