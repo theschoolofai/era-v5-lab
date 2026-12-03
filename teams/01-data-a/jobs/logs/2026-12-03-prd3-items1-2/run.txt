@@ -1,0 +1,11 @@
+Python 3.12.10
+{"rows": 28, "by_item": {"metadata gap": 5, "revision": 2, "attribution": 2, "licence": 10, "licence_source": 1, "addition": 8}}
+real 0.10
+user 0.03
+sys 0.01
+{"rows": 37, "packs": 175, "generator_named": {"named": 9, "not model-made": 26, "not named": 2}, "with_g10_table_row": 10}
+real 0.07
+user 0.04
+sys 0.01
+773f2c361798d815442db2cc3841c072ef0df978dfbdd5521239a0d7878092e6  teams/01-data-a/onboarding/results/prd3-metadata-v1/reconciliation.csv
+f7899ea910f6e4f6abeb7a8b01b80abf33da98fb3b9507cec3ec012db08cea8d  teams/01-data-a/onboarding/results/prd3-terms-v1/terms_attribution.csv

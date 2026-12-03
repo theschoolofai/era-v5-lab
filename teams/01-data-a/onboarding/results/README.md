@@ -18,6 +18,7 @@ reports are collections; derived views are generated into ignored local `out/`.
 | OpenWebMath unresolved second-pass finding | [cleaning trial](openwebmath-pilot/cleaning_trial.json), [conversion evidence](openwebmath-pilot/onboarding_evidence.json), [manifest](openwebmath-pilot/manifest.json) |
 | Seven eligible additions: metadata step and OCR-2 footers (proposals, not registry entries) | [metadata and mappings](new-source-prep-v1/metadata.json), [OCR-2 footer inspection](new-source-prep-v1/ocr2_footers.json) |
 | PRD-3 item 1: metadata and licences reconciled against B1 (open decisions, none taken) | [reconciliation](prd3-metadata-v1/reconciliation.csv), [findings and command](prd3-metadata-v1/README.md) |
+| PRD-3 item 2: generator terms and attribution as recorded (all PENDING) | [terms and attribution](prd3-terms-v1/terms_attribution.csv), [rules, findings and command](prd3-terms-v1/README.md) |
 
 The five pilot snapshots are `batch-43854e40`, `algebraicstack-901a9273`,
 `opc-078e4bc1`, `bigcode-authorized-9fc30b57` and `nemotron-math-397a2502`.
