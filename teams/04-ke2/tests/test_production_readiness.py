@@ -14,10 +14,9 @@ import torch
 TEAM = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TEAM / "src"))
 
-from layer_attention import DepthAttention  # noqa: E402
 from production_readiness import (  # noqa: E402
     ReadinessConfig,
-    check_depth_attention,
+    check_layer_attention,
     check_kegram,
 )
 
@@ -27,9 +26,8 @@ pytestmark = pytest.mark.no_kronecker
 def small_config(**overrides):
     values = dict(batch_size=2, sequence_length=8, vocab_size=12, model_width=8,
                   n_layers=3, max_token_bytes=4, activation_dtype="float32",
-                  norm_eps=1e-5,
                   kegram_n=3, kegram_layers=(1,), kegram_join="pre_spread", hash_slots=0,
-                  attention_layer=1)
+                  layer_attention_heads=1, layer_attention_per_slice_norm=False)
     values.update(overrides)
     return ReadinessConfig(**values)
 
@@ -48,6 +46,22 @@ def review_kegram_classes():
     except ImportError as exc:
         pytest.fail(f"could not import review KE-gram module: {exc}")
     return module.KEGram, module.KEGramTables
+
+
+def review_layer_attention_classes():
+    """Load the production layer-attention implementation from the review checkout."""
+    root = os.environ.get("T4_REVIEW_REPO")
+    if not root:
+        pytest.skip("set T4_REVIEW_REPO to the public Team 4 review checkout")
+    root = Path(root).resolve()
+    if not (root / "v5/model/lattn.py").is_file():
+        pytest.fail("T4_REVIEW_REPO must contain the production v5/model/lattn.py")
+    sys.path.insert(0, str(root))
+    try:
+        module = importlib.import_module("v5.model.lattn")
+    except ImportError as exc:
+        pytest.fail(f"could not import production layer-attention module: {exc}")
+    return module.LayerAttention, module.lattn_mix, module.rn
 
 
 @pytest.mark.parametrize(("order", "dtype"), [(2, "float32"), (2, "bfloat16"), (3, "float32"), (3, "bfloat16")])
@@ -79,24 +93,31 @@ def test_review_kegram_g2_g3_cpu(order, dtype):
 
 
 @pytest.mark.parametrize("dtype", ["float32", "bfloat16"])
-def test_depth_attention_cpu_config_and_gradients(dtype):
+def test_production_layer_attention_cpu_config_and_gradients(dtype):
     cfg = small_config(activation_dtype=dtype)
+    LayerAttention, _, _ = review_layer_attention_classes()
     torch.manual_seed(1234)
-    module = DepthAttention(cfg.n_layers, cfg.model_width, eps=cfg.norm_eps)
-    with torch.no_grad():
-        module.queries.normal_()
-    states = [torch.randn(cfg.batch_size, cfg.sequence_length, cfg.model_width,
-                          dtype=cfg.torch_dtype, requires_grad=True)
-              for _ in range(cfg.n_layers + 1)]
-    result = check_depth_attention(cfg, module, states, layer=cfg.attention_layer)
-    assert result["weights_shape"] == [cfg.batch_size, cfg.sequence_length, 2]
+    module = LayerAttention(cfg.n_layers, cfg.layer_attention_heads,
+                            cfg.layer_attention_per_slice_norm)
+    y, x, *deltas = [torch.randn(cfg.batch_size, cfg.sequence_length, cfg.model_width,
+                                 dtype=cfg.torch_dtype, requires_grad=True)
+                     for _ in range(cfg.n_layers + 1)]
+    result = check_layer_attention(cfg, module, y, x, deltas)
+    assert result["output_shape"] == [cfg.batch_size, cfg.sequence_length, cfg.model_width]
     assert result["activation_dtype"] == str(cfg.torch_dtype)
+    assert result["parameters"] == 0
 
 
-def test_depth_attention_zero_query_starts_as_prior_state_mean():
-    module = DepthAttention(n_layer=3, width=8, eps=1e-5)
-    states = [torch.randn(2, 8, 8) for _ in range(3)]
-    torch.testing.assert_close(module.mix(2, states), torch.stack(states).mean(dim=0), atol=1e-6, rtol=1e-6)
+def test_production_layer_attention_empty_and_single_delta_cases():
+    LayerAttention, lattn_mix, rn = review_layer_attention_classes()
+    module = LayerAttention(n_layers=3)
+    y = torch.randn(2, 8, 8)
+    x = torch.randn_like(y)
+    delta = torch.randn_like(y)
+    assert module(y, x, []) is y
+    torch.testing.assert_close(lattn_mix(x, [delta]), delta, atol=0, rtol=0)
+    expected = y + module.alpha * rn(delta)
+    torch.testing.assert_close(module(y, x, [delta]), expected, atol=0, rtol=0)
 
 
 def test_production_defaults_are_kegram_g3_hash_off_and_pre_spread():
@@ -105,15 +126,20 @@ def test_production_defaults_are_kegram_g3_hash_off_and_pre_spread():
     assert cfg.kegram_layers == (1,)
     assert cfg.kegram_join == "pre_spread"
     assert cfg.hash_slots == 0
-    assert cfg.attention_layer is None
 
 
-def test_layer_attention_rejects_future_or_malformed_states():
-    module = DepthAttention(3, 4, eps=1e-5)
-    with pytest.raises(ValueError, match="layer"):
-        module.weights(3, [torch.zeros(1, 2, 4)] * 4)
-    with pytest.raises(ValueError, match="shape"):
-        module.mix(1, [torch.zeros(1, 2, 4), torch.zeros(1, 2, 5)])
+def test_production_layer_attention_per_slice_heads_are_independent():
+    _, lattn_mix, _ = review_layer_attention_classes()
+    x = torch.randn(1, 2, 8)
+    deltas = [torch.randn_like(x), torch.randn_like(x)]
+    original = lattn_mix(x, deltas, n_heads=2, per_slice_norm=True)
+    changed_x = x.clone()
+    changed_x[..., 4:] += 9
+    changed_deltas = [delta.clone() for delta in deltas]
+    for delta in changed_deltas:
+        delta[..., 4:] -= 7
+    changed = lattn_mix(changed_x, changed_deltas, n_heads=2, per_slice_norm=True)
+    torch.testing.assert_close(original[..., :4], changed[..., :4], atol=0, rtol=0)
 
 
 def test_step_generator_state_restores_mask():

@@ -3,7 +3,7 @@
 The checks deliberately accept instantiated modules and a normalized config.
 This lets the production dimensions and dtype be supplied by the Saturday
 briefing without changing test code. KE-gram's memory is expected to be fp32;
-the gated residual and depth-attention output follow the activation dtype.
+the gated residual and layer-attention output follow the activation dtype.
 """
 
 from __future__ import annotations
@@ -24,16 +24,16 @@ class ReadinessConfig:
         batch_size: Number of synthetic packed sequences.
         sequence_length: Number of token positions in each sequence.
         vocab_size: Number of rows in the synthetic byte table.
-        model_width: Hidden width expected from KE-gram and depth attention.
-        n_layers: Number of model layers; layer indices are zero based.
+        model_width: Hidden width expected from KE-gram and layer attention.
+        n_layers: Number of model layers.
         max_token_bytes: Width of the synthetic raw-byte rows.
         activation_dtype: ``"float32"`` or ``"bfloat16"`` for hidden states.
-        norm_eps: RMS-normalization epsilon from the model config.
         kegram_n: Selected KE-gram order in the production config.
         kegram_layers: Zero-based layers where the caller joins KE-gram output.
         kegram_join: Named integration point, currently ``"pre_spread"``.
         hash_slots: Optional hash table size; zero disables hash terms.
-        attention_layer: Zero-based layer for depth-attention checks, separate from KE-gram placement.
+        layer_attention_heads: Number of independent attention heads over depth.
+        layer_attention_per_slice_norm: Whether to RMS-normalize each width slice separately.
     """
 
     batch_size: int
@@ -43,12 +43,12 @@ class ReadinessConfig:
     n_layers: int
     max_token_bytes: int = 32
     activation_dtype: str = "float32"
-    norm_eps: float = 1e-5
     kegram_n: int = 3
     kegram_layers: tuple[int, ...] = (1,)
     kegram_join: str = "pre_spread"
     hash_slots: int = 0
-    attention_layer: int | None = None
+    layer_attention_heads: int = 1
+    layer_attention_per_slice_norm: bool = False
 
     def __post_init__(self) -> None:
         positive = (self.batch_size, self.sequence_length, self.vocab_size,
@@ -57,8 +57,6 @@ class ReadinessConfig:
             raise ValueError("batch, sequence, vocab, width, layers, and byte capacity must be positive")
         if self.activation_dtype not in _DTYPES:
             raise ValueError(f"unsupported CPU activation dtype: {self.activation_dtype}")
-        if self.norm_eps <= 0:
-            raise ValueError("norm_eps must be positive")
         if self.kegram_n not in (2, 3):
             raise ValueError("readiness work covers KE-gram orders 2 and 3")
         if self.hash_slots < 0:
@@ -67,8 +65,8 @@ class ReadinessConfig:
             raise ValueError("the production KE-gram join must be pre_spread")
         if not self.kegram_layers or any(layer < 0 or layer >= self.n_layers for layer in self.kegram_layers):
             raise ValueError("kegram_layers must name valid zero-based model layers")
-        if self.attention_layer is not None and not 0 <= self.attention_layer < self.n_layers:
-            raise ValueError("attention_layer must name a valid zero-based model layer")
+        if self.layer_attention_heads <= 0 or self.model_width % self.layer_attention_heads:
+            raise ValueError("layer_attention_heads must be positive and divide model_width")
 
     @property
     def torch_dtype(self) -> torch.dtype:
@@ -131,39 +129,32 @@ def check_kegram(config: ReadinessConfig, gram: nn.Module, tables: nn.Module,
                 parameter.grad is not None for parameter in gram.parameters() if parameter.requires_grad)}
 
 
-def check_depth_attention(config: ReadinessConfig, attention: nn.Module,
-                          states: list[torch.Tensor], layer: int) -> dict:
-    """Run shape, dtype, normalized-weight, causal-depth, and backward checks.
+def check_layer_attention(config: ReadinessConfig, attention: nn.Module, y: torch.Tensor,
+                          x: torch.Tensor, deltas: list[torch.Tensor]) -> dict:
+    """Run production ``LayerAttention`` shape, dtype, residual, and gradient checks.
 
-    The supplied module must provide the review-compatible ``weights(layer,
-    states)`` and ``mix(layer, states)`` methods. Only state indices up to the
-    requested layer may influence its output.
+    ``x``, ``y``, and every delta use the public review interface's ``[B,T,d]``
+    shape. The module is supplied by ``v5.model.lattn`` in the review checkout.
     """
-    if layer < 1 or layer >= config.n_layers:
-        raise AssertionError("depth-attention layer must be in [1, n_layers)")
-    if len(states) <= layer:
-        raise AssertionError("states must contain the embedding state and each prior layer state")
     expected = (config.batch_size, config.sequence_length, config.model_width)
-    if any(tuple(state.shape) != expected or state.dtype != config.torch_dtype for state in states):
-        raise AssertionError(f"all states must have shape {expected} and dtype {config.torch_dtype}")
-    weights = attention.weights(layer, states)
-    expected_weights = (*expected[:2], layer + 1)
-    if tuple(weights.shape) != expected_weights or weights.dtype != config.torch_dtype:
-        raise AssertionError("attention weights have the wrong shape or dtype")
-    if not torch.isfinite(weights).all() or not torch.allclose(
-            weights.float().sum(-1), torch.ones(expected[:2]), atol=2e-3, rtol=2e-3):
-        raise AssertionError("attention weights must be finite and sum to one")
-    mixed = attention.mix(layer, states)
-    if tuple(mixed.shape) != expected or mixed.dtype != config.torch_dtype:
-        raise AssertionError("attention mix has the wrong shape or dtype")
-    altered_future = list(states)
-    altered_future[layer + 1:] = [state + 17 for state in altered_future[layer + 1:]]
-    if not torch.equal(mixed, attention.mix(layer, altered_future)):
-        raise AssertionError("attention output depends on a future depth state")
-    mixed.float().square().mean().backward()
-    _check_gradients(attention, "depth_attention")
-    for index, state in enumerate(states[:layer + 1]):
-        _check_input_gradient(state, f"depth_attention state {index}")
-    return {"weights_shape": list(weights.shape), "activation_dtype": str(mixed.dtype),
-            "parameters_with_grad": sum(
-                parameter.grad is not None for parameter in attention.parameters() if parameter.requires_grad)}
+    tensors = [y, x, *deltas]
+    if len(deltas) < 1 or len(deltas) >= config.n_layers:
+        raise AssertionError("deltas must contain prior-layer outputs only")
+    if any(tuple(state.shape) != expected or state.dtype != config.torch_dtype for state in tensors):
+        raise AssertionError(f"y, x, and deltas must have shape {expected} and dtype {config.torch_dtype}")
+    if attention.n_heads != config.layer_attention_heads:
+        raise AssertionError("layer-attention head count does not match the readiness config")
+    if attention.per_slice_norm != config.layer_attention_per_slice_norm:
+        raise AssertionError("layer-attention normalization mode does not match the readiness config")
+    output = attention(y, x, deltas)
+    if tuple(output.shape) != expected or output.dtype != config.torch_dtype:
+        raise AssertionError("layer-attention output has the wrong shape or dtype")
+    if not torch.isfinite(output).all():
+        raise AssertionError("layer-attention output contains non-finite values")
+    output.float().square().mean().backward()
+    for index, state in enumerate(tensors):
+        _check_input_gradient(state, f"layer_attention input {index}")
+    if list(attention.parameters()):
+        raise AssertionError("production LayerAttention is expected to be parameter-free")
+    return {"output_shape": list(output.shape), "activation_dtype": str(output.dtype),
+            "parameters": sum(parameter.numel() for parameter in attention.parameters())}
