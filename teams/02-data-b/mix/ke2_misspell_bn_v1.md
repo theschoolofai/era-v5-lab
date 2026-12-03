@@ -130,7 +130,7 @@ Rajiv's full-file check of this PR (comment of 30 Nov 2026, 06:29 UTC) passed 24
 
 ## Changes after KE2's request (30 Nov 2026)
 
-KE2's Subramanya Naik wrote in G2 (30 Nov 2026, 14:27 IST): "Thanks for #1042. The layout is fine. Please keep both kinds, with a column saying misspelling or real-word confusion, so we can filter. Keep the old spellings too, marked in that column."
+KE2 (`subramanyanaik`) wrote in G2 (30 Nov 2026, 14:27 IST): "Thanks for #1042. The layout is fine. Please keep both kinds, with a column saying misspelling or real-word confusion, so we can filter. Keep the old spellings too, marked in that column."
 
 - **`kind` has a third value, `old_spelling`,** for the rows of group ruling 1 (old spellings that are no longer standard): 16 rows in the file (p021 is cut by a cap). The 17 ids are the rows of the marks file with `category` = `old-orthography`, which is the reader's group ruling 1 of 29 Nov 2026; the marks file did not change.
 - **Nothing else changed.** The caps, their priority and the order treat `old_spelling` as `misspelling`, so the same 205 rows come out in the same order. Only 16 `kind` cells differ from the version before (`misspelling` to `old_spelling`); with `old_spelling` read as `misspelling`, the file is that version byte for byte (sha256 `b0996ee7…`).
@@ -146,7 +146,7 @@ KE2's Subramanya Naik wrote in G2 (30 Nov 2026, 14:27 IST): "Thanks for #1042. T
   as recorded in `teams/01-data-a/ke2/results/r1/r1_summary.json`). The text is the raw train split, before cleaning.
 - **Only word forms and counts** left the packs: no document, sentence or doc id is in the file or in the marks file.
 - **How candidates were mined** (`bn_word_sheets.py` as in #969, branch `g2-ke2-names-bn-sourav-dhar`, not merged yet; at commit
-  `f60fdc96`, file sha256 `629763be1b6c987014a06ee4d9356a554ef67eda4bb227eefd760d70f35ef575`; the file is not in main and is not copied here. The file's sha256 above is the pin: it is the same at #969's later head `7e7e3e91`, and it is what to check if #969 gets another commit): the text is put in NFC, split on whitespace, Unicode
+  `f60fdc96`, file sha256 `629763be1b6c987014a06ee4d9356a554ef67eda4bb227eefd760d70f35ef575`; the file is not in main and is not copied here. The file's sha256 above is the pin: it is the same at #969's later heads `7e7e3e91` and `759d3f17`, and it is what to check if #969 gets another commit): the text is put in NFC, split on whitespace, Unicode
   punctuation and symbols (ZWJ and ZWNJ stay in a word), and a word is kept only if every letter is in the Bengali
   block. For each word `W` seen at least 30 times, every form `V` that differs from `W` by **one** edit of a common
   Bengali confusion is looked up: ি↔ী, ু↔ূ, শ/ষ/স among themselves, ন↔ণ, জ↔য, র↔ড়, and a ঁ added or dropped. `V`
