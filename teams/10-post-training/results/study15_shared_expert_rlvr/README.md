@@ -25,7 +25,7 @@ Run `python verify_paired.py` from this directory with Python 3 and NumPy to rep
 
 ### Independent execution
 
-The [matched repeat](replication/run.json) used the same checkpoint, pinned inputs, verifier, sampling seeds, batch schedule and evaluation cohort. It added durable checkpoint save and restore around evaluation. The exact-image CPU smoke passed nine tests. The GPU entry command was `modal run --env main --detach modal_s15b.py`. Its final receipt recorded all four evaluations complete in 1,227.14 seconds versus 1,107.36 seconds originally (+10.82%). Both times cover one full function invocation. Checkpoint I/O changed between runs.
+The [matched repeat](replication/run.json) used the same checkpoint, pinned inputs, verifier, sampling seeds, batch schedule and evaluation cohort. It added durable checkpoint save and restore around evaluation. The exact-image CPU smoke passed nine tests. The detached job allocated one 141 GB cloud CUDA GPU, eight CPU cores and 64 GiB of host memory. Its final receipt recorded all four evaluations complete in 1,227.14 seconds versus 1,107.36 seconds originally (+10.82%). Both times cover one full function invocation. Checkpoint I/O changed between runs.
 
 | Arm | Original pass@1 | Repeat pass@1 | Original pass@4 | Repeat pass@4 | Updates, original / repeat |
 |---|---:|---:|---:|---:|---:|
