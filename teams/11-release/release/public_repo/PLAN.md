@@ -24,7 +24,7 @@ This plan says what the public repository holds: its layout, its licence, its RE
 | `07-infrastructure` | Checkpoints, job queue and health checks | `ckpt`, `common`, `queue`, `health`, `launch`, `slurm`, `metrics`, `adr`, `jobs/restore_test` |
 | `08-monitoring` | Dashboards and alarms | `alarms`, `clickhouse`, `grafana`, `metrics_logger`, `metrics` |
 | `09-evaluation` | The benchmark check of the training text and the checkpoint scorer | `decontam`, `harness_lab`, `harness` |
-| `10-post-training` | Tuning code, chat format and the licence table | `sft`, `rl-loop`, `chat-format`, `special-tokens`, `licences`, `tests` |
+| `10-post-training` | Tuning code (SFT, RL, Deletion Tuning), the RL verifiers, the chat format, the post-training benchmark and the licence table | `sft`, `rl-loop`, `rl`, `rl-data`, `dt`, `capstone`, `eval`, `chat-format`, `special-tokens`, `licences`, `tests`. `rl-loop` has no trainer until the held-back files return |
 | `11-release` | Style checker and the public texts | `style`, `checks`, `model_card`, `release` |
 | `12-quantization` | Quantization, export and the Ollama path | `scripts`, `ollama`, `tokenizer`, `quantize` |
 
@@ -37,7 +37,7 @@ The checker fails, and builds nothing, when a file that goes in breaks one of th
 | Rule | What the checker looks for | Files left out | They come back when |
 |---|---|---|---|
 | No hardware names | GPU and CPU model names, laptop names and cloud machine types, in every file | 85 | The owner team writes the hardware type only |
-| The KAS head code is held back | The name in a path, and code that defines or uses the parts of the head | 76 | TSAI decides on Sat 5 Dec 2026 |
+| The KAS head code is held back | The name in a path, and code that defines or uses the parts of the head | 82 | TSAI decides on Sat 5 Dec 2026 |
 
 `layout.json` lists each file. A new file that breaks a rule makes the checker fail until it is fixed or listed. The second rule also holds back code that only uses the head, such as `train_week2.py`. So the public repository does not train a model before the decision. TSAI may narrow the rule in `layout.json`.
 
@@ -45,19 +45,22 @@ The checker fails, and builds nothing, when a file that goes in breaks one of th
 
 The checker also fails on an access key, a private key, a signed link or an e-mail address.
 
+41 pilot files of Post-training stay out. The team says that the public repository does not need them.
+
 Compiled Python files never go in.
 
 A file over 5 MB also makes the checker fail. One file is allowed by name: `teams/03-tokenizer/release/tokenizer.json`. The checker compares its sha256 with the one in `layout.json`, which is the frozen p1536 ([TSAI comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7381852156)).
 
 ## Licence
 
-TSAI decides the licence of the code. Main has no `LICENSE` file today. Three files hold code of others, and their notices must stay:
+TSAI decides the licence of the code. Main has no `LICENSE` file today. Four files hold code of others, and their notices must stay:
 
 | File | Notice in the file |
 |---|---|
 | `teams/06-performance/kernels/triton_cce.py` | Apple, with its own licence text |
 | `teams/06-performance/kernels/triton_liger.py` | LinkedIn, BSD 2-Clause |
 | `teams/06-performance/models/optim.py` | nanochat, MIT |
+| `teams/10-post-training/dt/mask.py` | agentic learning ai lab, MIT. The licence text is in `dt/LICENSE.upstream` |
 
 Release found these by a search for licence words. Each team confirms that its folder has no other code of others. `NOTICE` then lists them. The licences of the data are in `teams/10-post-training/licences/licence_table.md`, and those of the model are TSAI's decision.
 
@@ -70,7 +73,7 @@ Release found these by a search for licence words. Each team confirms that its f
 | What is left | Owner |
 |---|---|
 | The licence of the code, and where the repository is published | TSAI |
-| Confirm the row of the team folder. Data B ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7382599146)) and Data A ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7383779609)) confirmed theirs | Each other team lead |
+| Confirm the row of the team folder. Data B ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7382599146)) and Data A ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7383779609)) confirmed theirs. Post-training's changes are made ([comment](https://github.com/theschoolofai/era-v5-lab/pull/1285#issuecomment-7383948715)) | Each other team lead |
 | Names of people: remove them, or leave the files out | The owner teams in `layout.json` |
 | Hardware names: write the type only | The owner teams in `layout.json` |
 | The held-back head: which files come in | TSAI, KE2 |
