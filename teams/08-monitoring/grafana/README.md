@@ -27,6 +27,7 @@ MFU, GPU and eval panels stay empty until a run that logs those metrics is loade
 
 `test_public_dashboard.py` enforces the rules in `../docs/dashboard_content_decisions_w4.md` section 1:
 
+- The `run` variable saves `dryrun2-1234` as its default, because a public view cannot change variables. **When the main run starts, change the default to the main run's id and re-import**, or the public page keeps showing dry run 2.
 - Read-only, IST (`Asia/Kolkata`), and auto-refresh at 30 s or less (`10s` now) so a live run reaches the page within the 60 s target.
 - Public queries read only `metrics_raw`, `metrics_rollup_<N>`, `eval_mini`, `shard_composition` and `run_events`, and never use cost, GPU, MFU, node or host terms.
 - No compute-cost counter: no currency unit on any panel, and no money or GPU-hours in any text.

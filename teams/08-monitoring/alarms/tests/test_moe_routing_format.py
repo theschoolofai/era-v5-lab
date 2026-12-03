@@ -25,6 +25,29 @@ def test_a_flat_list_is_still_one_layer():
     assert hits([(1, BAD[0])], moe_patience=1) == [(1, "all")]
 
 
+def test_a_flat_list_of_numpy_scalars_is_still_one_layer():
+    """Review of #1256: numpy scalars have tolist() too, but they are values, not layers."""
+    flat = [np.float64(x) for x in BAD[0]]
+    assert hits([(1, flat)], moe_patience=1) == [(1, "all")]
+    mon = AlarmMonitor(moe_patience=1)
+    mon.step(1, expert_load=flat)
+    assert mon.coverage()["moe_routing"]["status"] == "evaluated"
+
+
+def test_a_list_of_numpy_rows_is_read_per_layer():
+    assert hits([(1, [np.array(BAD[0]), np.array(BAD[1])])], moe_patience=1) == [(1, 0)]
+
+
+def test_coverage_reason_names_the_gap_only_when_it_is_set():
+    def reason(**kw):
+        mon = AlarmMonitor(moe_patience=3, **kw)
+        for s in (50, 100):
+            mon.step(s, expert_load=BAD)
+        return mon.coverage()["moe_routing"]["reason"]
+    assert "steps apart" not in reason() and "--moe-gap" in reason()
+    assert "at most 2 consecutive at most 50 steps apart" in reason(moe_gap_steps=50)
+
+
 def test_default_gap_resets_on_a_step_gap():
     assert hits([(s, BAD) for s in (50, 100, 150)], moe_patience=3) == []
 

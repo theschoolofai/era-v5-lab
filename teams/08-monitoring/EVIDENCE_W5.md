@@ -45,6 +45,8 @@ curl -s -X POST -H 'Content-Type: application/json' \
    TSAI deploys. Team 08's own parts are done on its branch (dashboard fixes PR): the public run variable now saves
    `dryrun2-1234` as its default (a public view cannot change variables and otherwise showed the first run alphabetically,
    dry run 1), and the public MoE load balance panel reads the raw `expert_load` when a run has no `expert_load_imbalance`.
+   **When the main run starts, change this saved default to the main run's id** (`public_v1.json` templating `run`,
+   then re-import), or the public page keeps showing dry run 2.
 2. **The rota has no names yet, but the brief says the rota starts 28 Nov.** It stays an open item until Team 08
    confirms the names in the team channel ([Rota](#rota)).
 

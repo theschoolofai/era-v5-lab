@@ -153,7 +153,8 @@ def test_dryrun2_raw_log_moe_routing_fires_with_the_logging_gap(tmp_path):
 
 
 def test_moe_gap_option_needs_jsonl_and_a_positive_value(tmp_path):
-    assert _cli("--moe-gap", "50").returncode != 0
+    no_jsonl = _cli("--moe-gap", "50")
+    assert no_jsonl.returncode != 0 and "--moe-gap" in no_jsonl.stderr
     f = tmp_path / "m.jsonl"
     f.write_text('{"step": 1, "loss_ntp": 3.0}\n', encoding="utf-8")
     assert _cli("--jsonl", str(f), "--moe-gap", "0").returncode != 0

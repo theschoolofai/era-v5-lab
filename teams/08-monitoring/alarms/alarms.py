@@ -36,8 +36,8 @@ Usage:
   python -I alarms.py --jsonl path/to/metrics.jsonl --coverage coverage.jsonl
   python -I alarms.py --jsonl path/to/metrics.jsonl --indic-target 0.08 --indic-tolerance 0.01 --indic-window 50
 
---moe-patience and --bound apply only with --jsonl. Omitting them leaves
-moe_patience at 1,000 and static_bound off. --bound is name:lo:hi; an empty
+--moe-patience, --moe-gap and --bound apply only with --jsonl. Omitting them leaves
+moe_patience at 1,000, moe_gap_steps at 1 and static_bound off. --bound is name:lo:hi; an empty
 side is open, and the flag may be repeated once per metric.
 """
 from collections import deque
@@ -246,7 +246,7 @@ class AlarmMonitor:
                 }.get(rule, f"{inputs[rule]} present but never a valid number")
             elif c["best_run"] < need:
                 status = "not_evaluated"
-                gap = f" at most {self.moe_gap_steps} steps apart" if rule == "moe_routing" else ""
+                gap = f" at most {self.moe_gap_steps} steps apart" if rule == "moe_routing" and self.moe_gap_steps > 1 else ""
                 reason = (f"evaluated on {c['evaluated']} rows but at most {c['best_run']} consecutive{gap}; "
                           f"it needs {need} in a row (sparse logging resets its streak"
                           + ("; set --moe-gap to the logging interval)" if rule == "moe_routing" else ")"))
@@ -473,7 +473,7 @@ class AlarmMonitor:
             if isinstance(raw_load, dict):
                 layers = raw_load
             elif (isinstance(raw_load, (list, tuple)) and raw_load
-                  and all(isinstance(x, (list, tuple)) or hasattr(x, "tolist") for x in raw_load)):
+                  and all(isinstance(x, (list, tuple)) or getattr(x, "ndim", 0) >= 1 for x in raw_load)):  # not numpy scalars
                 layers = dict(enumerate(raw_load))  # a list of per-layer lists: the trainer's own format
             else:
                 layers = {"all": raw_load}
@@ -763,7 +763,7 @@ def main():
     indic_args = {"indic_target": a.indic_target, "indic_tolerance": a.indic_tolerance, "indic_window": a.indic_window}
     if not a.jsonl and (a.moe_patience is not None or a.moe_gap is not None or a.bound or a.coverage
                         or any(v is not None for v in indic_args.values())):
-        ap.error("--bound, --moe-patience, --coverage and --indic-* apply only with --jsonl")
+        ap.error("--bound, --moe-patience, --moe-gap, --coverage and --indic-* apply only with --jsonl")
 
     if a.jsonl:
         bounds = {}
