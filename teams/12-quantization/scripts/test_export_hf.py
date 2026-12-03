@@ -361,6 +361,15 @@ class FoldHeadBiasTests(unittest.TestCase):
         r = self.export(fold_device='cuda')
         self.assertEqual(r['kas_v2']['head_bias']['fold']['device'], 'cuda' if torch.cuda.is_available() else 'cpu')
 
+    def test_the_fitted_direction_loads_from_safetensors_and_from_json_alike(self):
+        import check_gguf_logits as cg
+        self.export()
+        from safetensors.torch import load_file
+        v = load_file(str(self.dir / 'hf' / 'head_fold_v.safetensors'))['v']
+        j = self.dir / 'v.json'; j.write_text(json.dumps({'v': v.tolist()}), encoding='utf-8')
+        self.assertTrue(torch.equal(cg.load_fold_v(self.dir / 'hf' / 'head_fold_v.safetensors'), v.float()))
+        self.assertTrue(torch.allclose(cg.load_fold_v(j), v.float(), atol=0, rtol=0))
+
     def test_the_fold_device_is_an_argument_and_v_comes_back_on_the_cpu(self):
         r = self.export(fold_device='cpu')
         from safetensors.torch import load_file

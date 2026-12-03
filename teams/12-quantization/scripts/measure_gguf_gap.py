@@ -29,6 +29,12 @@ def score_window(native, other, y) -> dict:
                 same_top1=(a.argmax(-1) == b.argmax(-1)).sum().item(), kl=(a.exp() * (a - b)).sum().item(), n=len(y))
 
 
+def cap_logits(z, cap):
+    """The logit softcap of training and of the team's eval: cap * tanh(z / cap). None leaves the logits as they are."""
+    import torch
+    return z if cap is None else cap * torch.tanh(z.float() / cap)
+
+
 def file_sha256(path) -> str:
     h = hashlib.sha256()
     with open(path, 'rb') as f:
@@ -62,6 +68,7 @@ def main() -> None:
     ap.add_argument('--window', type=int, default=512)
     ap.add_argument('--ngl', type=int, default=0, help='layers of the GGUF on the GPU (needs a CUDA build of llama-cpp-python)')
     ap.add_argument('--device', choices=('cpu', 'cuda'), default='cpu', help='device of the native model')
+    ap.add_argument('--softcap', type=float, help='also score with this logit softcap (15 in training and eval): both sides capped by the harness, and the native model capped against the GGUF runtime without it')
     ap.add_argument('--out', type=Path, required=True)
     a = ap.parse_args()
 
@@ -81,12 +88,17 @@ def main() -> None:
     _, held, nbytes = export_hf.split_fold_texts(a.texts, a.tokenizer, a.tokens, a.calib_frac, with_bytes=True)
     langs = sorted(p.stem for p in Path(a.texts).glob('*.txt'))
     llms = {n: Llama(model_path=p, n_ctx=a.window, n_batch=a.window, n_gpu_layers=a.ngl, logits_all=True, verbose=False) for n, p in ggufs}
-    tot = {n: dict(nll=0.0, same=0, kl=0.0) for n in llms}
-    tot_native = dict(nll=0.0, bytes=0, n=0)
-    per_lang = {}
+    # modes: (cap on the native logits, cap on the GGUF logits). raw = no cap anywhere; harness = the harness caps both;
+    # runtime_without_cap = the native model capped (as trained and evaluated) against a GGUF runtime that has no cap
+    modes = {'raw': (None, None)}
+    if a.softcap:
+        modes.update(harness=(a.softcap, a.softcap), runtime_without_cap=(a.softcap, None))
+    zero = lambda: {m: {n: dict(nll=0.0, same=0, kl=0.0) for n in llms} for m in modes}
+    tot, tot_native = zero(), {m: dict(nll=0.0, bytes=0, n=0) for m in modes}
+    per_lang = {m: {} for m in modes}
     for lang, ids, nb in zip(langs, held, nbytes):
-        acc = {n: dict(nll=0.0, same=0, kl=0.0) for n in llms}
-        nat, n_tok = 0.0, 0
+        acc = zero()
+        nat, n_tok = {m: 0.0 for m in modes}, 0
         for i in range(0, len(ids) - 1, a.window):
             chunk = ids[i:i + a.window + 1]
             if len(chunk) < 2:
@@ -96,26 +108,41 @@ def main() -> None:
                 xd = x.to(a.device)
                 native = ref(xd, torch.ones_like(xd, dtype=torch.bool))[0].float().cpu()
             for n, llm in llms.items():
-                s = score_window(native, gguf_logits(llm, chunk[:-1]), y)
-                acc[n]['nll'] += s['nll_other']; acc[n]['same'] += s['same_top1']; acc[n]['kl'] += s['kl']
-            nat += s['nll_native']; n_tok += s['n']
-        per_lang[lang] = dict(tokens=n_tok, bytes=nb, native_bpb=round(bits_per_byte(nat, nb), 4),
-                              **{n: dict(bpb=round(bits_per_byte(acc[n]['nll'], nb), 4), gap_to_native=round(bits_per_byte(acc[n]['nll'] - nat, nb), 4),
-                                         top1_vs_native=round(acc[n]['same'] / n_tok, 4), mean_kl_nats=round(acc[n]['kl'] / n_tok, 5)) for n in llms})
-        for n in llms:
-            for k in ('nll', 'same', 'kl'):
-                tot[n][k] += acc[n][k]
-        tot_native['nll'] += nat; tot_native['bytes'] += nb; tot_native['n'] += n_tok
-        print(lang, per_lang[lang], flush=True)
+                g = gguf_logits(llm, chunk[:-1])
+                for m, (cn, cg) in modes.items():
+                    s = score_window(cap_logits(native, cn), cap_logits(g, cg), y)
+                    acc[m][n]['nll'] += s['nll_other']; acc[m][n]['same'] += s['same_top1']; acc[m][n]['kl'] += s['kl']
+                    last = s
+            for m, (cn, cg) in modes.items():
+                nat[m] += score_window(cap_logits(native, cn), cap_logits(native, cn), y)['nll_native']
+            n_tok += last['n']
+        for m in modes:
+            per_lang[m][lang] = dict(tokens=n_tok, bytes=nb, native_bpb=round(bits_per_byte(nat[m], nb), 4),
+                                     **{n: dict(bpb=round(bits_per_byte(acc[m][n]['nll'], nb), 4), gap_to_native=round(bits_per_byte(acc[m][n]['nll'] - nat[m], nb), 4),
+                                                top1_vs_native=round(acc[m][n]['same'] / n_tok, 4), mean_kl_nats=round(acc[m][n]['kl'] / n_tok, 5)) for n in llms})
+            for n in llms:
+                for k in ('nll', 'same', 'kl'):
+                    tot[m][n][k] += acc[m][n][k]
+            tot_native[m]['nll'] += nat[m]; tot_native[m]['bytes'] += nb; tot_native[m]['n'] += n_tok
+        print(lang, per_lang['raw'][lang], flush=True)
     base = ggufs[0][0]
-    pooled = dict(tokens=tot_native['n'], bytes=tot_native['bytes'], native_bpb=round(bits_per_byte(tot_native['nll'], tot_native['bytes']), 4))
-    for n in llms:
-        pooled[n] = dict(bpb=round(bits_per_byte(tot[n]['nll'], tot_native['bytes']), 4),
-                         gap_to_native=round(bits_per_byte(tot[n]['nll'] - tot_native['nll'], tot_native['bytes']), 4),
-                         gap_to_baseline=round(bits_per_byte(tot[n]['nll'] - tot[base]['nll'], tot_native['bytes']), 4),
-                         top1_vs_native=round(tot[n]['same'] / tot_native['n'], 4), mean_kl_nats=round(tot[n]['kl'] / tot_native['n'], 5))
+
+    def pool(m):
+        tn = tot_native[m]
+        out = dict(tokens=tn['n'], bytes=tn['bytes'], native_bpb=round(bits_per_byte(tn['nll'], tn['bytes']), 4))
+        for n in llms:
+            out[n] = dict(bpb=round(bits_per_byte(tot[m][n]['nll'], tn['bytes']), 4),
+                          gap_to_native=round(bits_per_byte(tot[m][n]['nll'] - tn['nll'], tn['bytes']), 4),
+                          gap_to_baseline=round(bits_per_byte(tot[m][n]['nll'] - tot[m][base]['nll'], tn['bytes']), 4),
+                          top1_vs_native=round(tot[m][n]['same'] / tn['n'], 4), mean_kl_nats=round(tot[m][n]['kl'] / tn['n'], 5))
+        return out
+
+    pooled = pool('raw')
     result = dict(baseline=base, window=a.window, tokens_per_language=a.tokens, calib_frac=a.calib_frac, ggufs={n: dict(file=Path(p).name, sha256=file_sha256(p)) for n, p in ggufs},
-                  pooled=pooled, languages=per_lang)
+                  pooled=pooled, languages=per_lang['raw'])
+    if a.softcap:
+        result['softcap'] = dict(cap=a.softcap, note='raw = no cap on either side (the main fields above); harness = cap applied to the logits of both sides; '
+                                 'runtime_without_cap = native capped, GGUF as the runtime returns it', **{m: dict(pooled=pool(m), languages=per_lang[m]) for m in modes if m != 'raw'})
     a.out.write_text(json.dumps(result, indent=1) + '\n', encoding='utf-8')
     print('pooled', json.dumps(pooled), flush=True)
 

@@ -46,3 +46,21 @@ def test_a_bias_shift_is_what_the_gap_is_made_of():
     b = torch.linspace(-2, 2, 11)
     full = mg.score_window(a + b, a + b, y); dropped = mg.score_window(a + b, a, y)
     assert full['nll_other'] == pytest.approx(full['nll_native']) and dropped['kl'] > 0
+
+
+def test_cap_logits_is_cap_tanh_and_none_is_the_identity():
+    z = torch.tensor([-100.0, -15.0, -1.0, 0.0, 1.0, 15.0, 100.0])
+    c = mg.cap_logits(z, 15.0)
+    assert torch.allclose(c, 15 * torch.tanh(z / 15)) and c.abs().max() < 15.0 + 1e-6 and torch.equal(mg.cap_logits(z, None), z)
+    assert torch.all(c[1:] >= c[:-1])                                    # monotone: the top-1 token never changes
+    assert torch.allclose(mg.cap_logits(torch.tensor([0.5]), 15.0), torch.tensor([0.5]), atol=1e-3)   # small logits are almost untouched
+
+
+def test_a_cap_on_one_side_only_costs_nats_and_a_cap_on_both_does_not_flip_top1():
+    g = torch.Generator().manual_seed(4)
+    a = 12 * torch.randn(30, 40, generator=g)                           # logits that reach past the cap
+    y = torch.randint(0, 40, (30,), generator=g)
+    both = mg.score_window(mg.cap_logits(a, 15.0), mg.cap_logits(a, 15.0), y)
+    one = mg.score_window(mg.cap_logits(a, 15.0), a, y)
+    assert both['nll_native'] == pytest.approx(both['nll_other']) and both['kl'] == pytest.approx(0, abs=1e-5)
+    assert one['same_top1'] == 30 and one['kl'] > 0.01 and one['nll_other'] != pytest.approx(one['nll_native'])

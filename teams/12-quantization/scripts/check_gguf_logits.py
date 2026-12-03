@@ -27,6 +27,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import export_hf  # noqa: E402
 
 
+def load_fold_v(path) -> 'torch.Tensor':
+    """The fitted direction of export_hf.py --fold-head-bias: head_fold_v.safetensors, or the same vector as JSON ({'v': [...]})."""
+    import torch
+    if str(path).endswith('.json'):
+        return torch.tensor(json.load(open(path, encoding='utf-8'))['v'], dtype=torch.float32)
+    from safetensors.torch import load_file
+    return load_file(str(path))['v'].float()
+
+
 def check(checkpoint: Path, gguf: Path, server: Path, spec_path: Path | None = None, prompts: int = 16,
           length: int = 48, tol: float = 0.05, seed: int = 0, drop_router_bias: bool = False, fold_v: Path | None = None) -> dict:
     import torch
@@ -47,8 +56,7 @@ def check(checkpoint: Path, gguf: Path, server: Path, spec_path: Path | None = N
     if export_hf.is_kas(state):   # the folded head, without the output bias that the GGUF cannot hold
         head_w, unigram = export_hf.fold_kas_head(state)
         if fold_v is not None:   # export_hf.py --fold-head-bias: the GGUF holds W + b v^T (one fp32 sum, then bf16)
-            from safetensors.torch import load_file
-            head_w = head_w + unigram.float()[:, None] * load_file(str(fold_v))['v'].float()[None, :]
+            head_w = head_w + unigram.float()[:, None] * load_fold_v(fold_v)[None, :]
         head_w = bf16(head_w)
         ref.head.forward = lambda h: torch.nn.functional.linear(h, head_w)
     length = min(length, (spec['block_size'] or length + 1) - 1)   # the server caps its context at the trained one and needs room for the next token
@@ -96,7 +104,7 @@ def main():
     ap.add_argument('--spec', type=Path)
     ap.add_argument('--prompts', type=int, default=16)
     ap.add_argument('--drop-router-bias', action='store_true', help='give G5\'s model a zero router_bias, as the export does with the same flag')
-    ap.add_argument('--fold-v', type=Path, help='head_fold_v.safetensors of an export made with export_hf.py --fold-head-bias: the reference '
+    ap.add_argument('--fold-v', type=Path, help='head_fold_v.safetensors (or head_fold_v.json) of an export made with export_hf.py --fold-head-bias: the reference '
                     'head is then W + b v^T, as the GGUF holds it')
     ap.add_argument('--tol', type=float, default=0.05)
     ap.add_argument('--out', type=Path, help='write the result as JSON')
