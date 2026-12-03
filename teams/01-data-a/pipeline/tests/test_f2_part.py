@@ -19,6 +19,7 @@ import random
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -228,10 +229,114 @@ def test_check_part_keeps_what_run_file_keeps(tmp_path, made_up):
     write_part(src, docs)
     report = f2_part.run_file(src, tmp_path / "out" / src.name, fp, "x")
     for batch in (f2_part.BATCH, 333):
-        kept, mem = f2_part.check_part(pq.read_table(src), fp, batch=batch)
-        assert kept.equals(pq.read_table(tmp_path / "out" / src.name))
+        kept, mem = f2_part.check_part(pq.read_table(src), fp, batch=batch, pinned=False)
+        assert kept.equals(pq.read_table(tmp_path / "out" / src.name)) and mem["set_version"] == "made-up"
         assert {k: mem[k] for k in ("set_sha256", "rows", "kept", "dropped_by_f2", "errors", "dropped")} == \
                {k: report[k] for k in ("set_sha256", "rows", "kept", "dropped_by_f2", "errors", "dropped")}
+
+
+def test_check_part_refuses_a_set_that_is_not_the_whole_pin(made_up):
+    table = pa.Table.from_pylist([{"doc_id": "a", "text": "plain made-up text"}])
+    with pytest.raises(ValueError, match="not the whole pinned v32"):
+        f2_part.check_part(table, f2_part.Fingerprints(made_up[0]))  # another set
+    partial = f2_part.fingerprints(BENCH)  # v3.2 itself, but one benchmark of 39
+    with pytest.raises(ValueError, match="1 of 39 benchmarks"):
+        f2_part.check_part(table, partial)
+    kept, report = f2_part.check_part(table, partial, pinned=False)
+    assert (report["set_version"], report["set_sha256"], kept.num_rows) == ("v32", V32_SHA, 1)
+
+
+def test_a_string_view_column_gets_the_same_answers(made_up):
+    """A string_view text column (polars writes them) is cast for the canary pass; the answers do not change."""
+    folder, _, words, canary = made_up
+    mine = f2_part.Fingerprints(folder)
+    docs = made_up_docs(words, canary, n=200, seed=37)
+    want = mine.check_batch(docs)
+    got = mine.check_batch(pa.array(docs, pa.string_view()))
+    assert got[0].tolist() == want[0].tolist() and got[2] == want[2] and want[0].sum() > 50
+    table = pa.table({"doc_id": [f"d{i}" for i in range(len(docs))], "text": pa.array(docs, pa.string_view())})
+    kept, report = f2_part.check_part(table, mine, pinned=False)
+    assert report["dropped_by_f2"] == int(want[0].sum()) and kept.num_rows == len(docs) - int(want[0].sum())
+    assert kept.schema.field("text").type == pa.large_string()  # pyarrow cannot filter string_view rows
+
+
+def test_a_changed_normalizer_file_turns_the_token_cache_off(made_up, monkeypatch, capsys):
+    """The token cache copies the loop of G9's g9-v2 words. If either normalizer file changes, G9's own
+    words_with_offsets is used, and the answers stay G9's."""
+    folder, _, words, canary = made_up
+    monkeypatch.setitem(f2_part.NORMALIZE_SHA256, "normalize.py", "0" * 64)
+    mine = f2_part.Fingerprints(folder)
+    assert mine.words == mine.norm.words_with_offsets and "normalize.py has changed" in mine.words_note
+    assert "G9's own words_with_offsets is used" in capsys.readouterr().err
+    ref = FPSET.Fingerprints(folder)
+    docs = made_up_docs(words, canary, n=200, seed=41)
+    flagged, _, hits = mine.check_batch(docs)
+    want = [ref.check(t or "") for t in docs]
+    assert flagged.tolist() == [f for f, _ in want] and hits == {i: hs for i, (f, hs) in enumerate(want) if f}
+    monkeypatch.undo()
+    assert f2_part.Fingerprints(folder).words_note == "token cache"
+
+
+def test_the_set_is_checked_by_team_9s_verify_set(made_up, monkeypatch):
+    folder = made_up[0]
+    calls, real = [], FPSET.verify_set
+    monkeypatch.setattr(FPSET, "verify_set", lambda d, expect_sha256=None: calls.append((Path(d), expect_sha256)) or
+                        real(d, expect_sha256=expect_sha256))
+    f2_part.Fingerprints(folder)
+    f2_part.Fingerprints(SETS / "v32", list(BENCH), expect_sha256=V32_SHA)
+    assert calls == [(folder, None), (SETS / "v32", V32_SHA)]
+    with pytest.raises(ValueError, match="not the pinned"):
+        f2_part.Fingerprints(folder, expect_sha256=V32_SHA)
+
+
+def test_the_pins_of_both_teams_must_agree(monkeypatch):
+    mod = f2_pool.load_run_f2(F2_PART)  # a fresh load, with its own fpset and its own cache
+    monkeypatch.setitem(mod.g9().PINS, "v32", "0" * 64)
+    with pytest.raises(ValueError, match="the two teams' pins must agree"):
+        mod.fingerprints(BENCH)
+
+
+# ---------- named boundaries, on a set of one item ----------
+
+@pytest.fixture(scope="module")
+def boundary(tmp_path_factory):
+    """One made-up item: 30 prose words (run length 13) and 30 code tokens (run length 20). The words are 4 to 6
+    letters, so no build-time gram filter applies, and none contains x or q, so the padding words below never match."""
+    rng = random.Random(77)
+
+    def words(k):
+        return ["".join(rng.choice("bcdfghjklmnprstvz") + rng.choice("aeiou") for _ in range(rng.randint(2, 3)))
+                for _ in range(k)]
+
+    prose, code = words(30), words(30)
+    folder = tmp_path_factory.mktemp("boundary")
+    norm = FPSET.norms.get("g9-v2")
+    FPSET.write_benchmark(folder, "bound", [("bound:test:0", {"prose": [" ".join(prose)], "code": [" ".join(code)]})],
+                          {"prose": 13, "code": 20}, meta={"name": "Boundary", "tags": ["english"]}, norm=norm)
+    FPSET.write_index(folder, norm=norm, version="boundary")
+    return f2_part.Fingerprints(folder), FPSET.Fingerprints(folder), prose, code
+
+
+@pytest.mark.parametrize("length,flagged", [(13, True), (12, False)])
+def test_a_run_of_prose_words_is_flagged_from_13_words(boundary, length, flagged):
+    mine, ref, prose, _ = boundary
+    text = "xq yq " + " ".join(prose[5:5 + length]) + " yq xq"
+    assert mine.check(text)[0] is flagged and mine.check(text) == ref.check(text)
+
+
+def test_one_word_changed_in_a_run_of_13_is_not_flagged(boundary):
+    mine, ref, prose, _ = boundary
+    run = prose[5:18]
+    assert mine.check(" ".join(run))[0]
+    run[6] = "xqxq"
+    assert mine.check(" ".join(run)) == ref.check(" ".join(run)) == (False, [])
+
+
+@pytest.mark.parametrize("length,flagged", [(20, True), (19, False)])
+def test_a_run_of_code_tokens_is_flagged_from_20_tokens(boundary, length, flagged):
+    mine, ref, _, code = boundary
+    text = "xq " + " ".join(code[3:3 + length]) + " yq"
+    assert mine.check(text)[0] is flagged and mine.check(text) == ref.check(text)
 
 
 # ---------- reusing a part done before ----------

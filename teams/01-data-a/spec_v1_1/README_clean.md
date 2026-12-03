@@ -6,6 +6,7 @@
 - **Run order:** each family's spec v1 rules first, then its spec v1.1 rules. In English, `DA-F1-005` is last.
 - **Packs with no rules** pass through unchanged: cadj-notebooks, cadj-stackexchange, ind-ml-fw2, ind-or-fw2, ind-ta-fw2 and ind-ta-sangraha-s. cadj-commits has no rules of its own either, but gets the shared F1 for e-mail addresses only (family `code-adjacent`, an empty pipeline).
 - **It is generated:** don't edit it. Change the sheet, then rebuild.
+- **Version:** `CLEANER_VERSION` ("1.2", 3 Dec 2026) is written into it by the build. The sha256 pin, not the version, decides what runs.
 - **It includes the fixes of #49** (the team fork, merged as `34bc882`):
   - speed fixes to `DA-F1-005`, `DA-C1-001` and `DA-D3-005` in the sheet, and to the shared F1 in `build/f1_rule.py`, each with the same output;
   - one change of output: the shared F1 picks its path by `pack_id`, not by the language label, so it also runs on science docs labelled `en`, as in the tokenizer sample.
@@ -144,6 +145,27 @@ The DA-A8-001 line moves into the "Side effects" line of the DA-B4-001 card (med
   - The logs are `jobs/logs/2026-11-28-clean-fix-1pct/sample_math.txt`, `sample_math_rules.txt` and `sample_rest.txt`
     (counts, document IDs and rule IDs only). `sample_math_docs.txt` names all 409 documents, one per line: pack,
     part, doc_id, old → new action, group (A5 only, B4 only, A5+B4), and the rules that changed it in each cleaner.
+
+## Spec v1.2: F1 masks every prose e-mail but role mailboxes and example domains
+
+On the math and science packs the shared F1 kept an address with an organisation word ("university", "department",
+"council", ...) near it, so a named author's own address stayed in the text and `shards/shard_writer.py` then left out the
+whole document as secret-like (first reported in #482). Now only role mailboxes and example domains are kept. Phones, street
+addresses, the Indic path, code, cadj-commits and English's `DA-F1-005` are unchanged.
+
+**TSAI ruling, 3 Dec 2026, on #1154: this change (option B) is adopted.** It unfreezes the cleaner once: the new pin is
+spec v1.2, with this change only. TSAI's counts on tokenizer sample v0 (English, 426,508 documents), documents that still keep
+an address: option A (the previous rule) 2,656, option B (this change) 2,386 (270 cleared), and no gold document changes.
+Option C clears more (2,095) but changes 2 gold documents, so it is not adopted now. On all 86 parts B changes 257 documents,
+none changes drop status, and the writer leaves out 228 fewer documents (math-finemath 125 → 59, math-megamath 209 → 49).
+Gold, harm and speed are unchanged.
+
+**Pin.** `build/build_clean.py` stamps `CLEANER_VERSION = "1.2"` into `clean.py`. The pin is `clean.py` SHA-256
+`d2fc1ee5182a92e124e340a35e6dac136f46a35211a3090a0a558c35be11e6b0`, in `pipeline/clean.json` and
+`jobs/tokenizer_sample_v0_clean.json`. It is the candidate `4da3c91d95c46289c600722535871700003c75fa3516ed518dd5ca934e3b5a29`,
+the build the evidence below was recorded on, plus the version line and nothing else. Every earlier job ran `b9e78f73…`
+(#948). `sheets/specv1_1.md` stays frozen: the change is in `build/f1_rule.py`. Tests: `tests/test_f1_org_email.py`;
+evidence, commands, scripts, counts and hashes: `../jobs/logs/2026-12-01-f1-org-email/README.md`.
 
 ## Harm validation of the previous cleaner (after merged #88)
 

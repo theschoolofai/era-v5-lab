@@ -36,8 +36,11 @@ TO_CLEAR = {
 }
 # The names are in two parts, so that this file does not name a model itself.
 HARDWARE = re.compile("|".join((
-    r"(?<![\w-])(?:[AHBPV][1-9]00[A-Z]?|GB?[23]00|L40" r"S|A10" r"G|A[2-6]000|K" r"80)(?!\w)",
+    r"(?<![\w-])(?:[AHBPV][1-9]00[A-Z]?|G[BH]?[23]00|L40" r"S|A10" r"G|A[2-6]000|K" r"80)(?!\w)",
     r"\b[RG]" r"TX[ -]?A?\d{4}", r"\b(?:Tes" r"la|GeFor" r"ce|Quad" r"ro) ?[A-Z]{0,3} ?\d{1,4}",
+    r"\bGeFor" r"ce\b", r"\bNVIDIA (?:Tes" r"la|Quad" r"ro|Tit" r"an|TIT" r"AN)\b", r"\b(?:DG" r"X|HG" r"X|Jet" r"son)\b",
+    r"\bGrace[ -](?:Hop" r"per|Black" r"well)\b", r"\bAMD (?:Rade" r"on|Inst" r"inct)\b", r"\b(?:Gau" r"di|Train" r"ium|Infer" r"entia) ?\d?\b",
+    r"\bTPU[ -]?v\d\b", r"\bCore (?:i[3579]|Ultra)\b", r"\bGrav" r"iton\d?\b", r"\b(?:Mac Stu" r"dio|Mac [Mm]i" r"ni|iM" r"ac|Mac P" r"ro)\b",
     r"\bNVIDIA (?:[A-Z][A-Za-z]+ )?[A-Z]{1,2}\d{1,4}", r"\bMI[23]\d\d[AX]?\b",
     r"(?:\b(?:an?|one|two|the same|same|free|single|each|per|Kaggle|Colab|Modal)|\d ?(?:x|×|\\u00d7)) ?(?:[TLP]4|M[1-9])s?\b",
     r"\b(?:[TLP]4|M[1-9]) (?:GPUs?|runtime|case|x2|\(\d+(?:\.\d+)? (?:cores|GB))", r", [TLP]4\)",

@@ -28,9 +28,14 @@ sha256, as f2_pool.py writes for any --script). The tests check this against run
 done before is reused, as in run_f2.py, but only when its report also names this file's sha256 and its output still has
 the sha256 the report records (reusable()); otherwise it is done again.
 
-The set is pinned. SET and SET_SHA256 are v3.2 (teams/09-evaluation/fingerprints/v32, #1194). F2_FINGERPRINTS can point
-to a copy of it elsewhere. A set with another set_sha256 is refused before anything loads, and every file of the set is
-checked against SHA256SUMS while it loads, as fpset.Fingerprints does.
+The set is pinned. SET and SET_SHA256 are v3.2 (teams/09-evaluation/fingerprints/v32, #1194), and they must be Team 9's
+production pin too (fpset.PRODUCTION_VERSION and PINS, #1307). F2_FINGERPRINTS can point to a copy of it elsewhere. A
+set with another set_sha256 is refused before anything loads, and the whole set is checked on disk by Team 9's own
+fpset.verify_set. check_part refuses a set that is not the whole pinned set, unless it is called with pinned=False.
+
+The token cache rebuilds g9-v2's words from G9's normalizer files. It is used only while those two files have the
+sha256 in NORMALIZE_SHA256; when either differs, f2_part says so and uses G9's own words_with_offsets, so the answers
+stay G9's.
 
 Two steps stay in Python, per doc or per token: G9's normalizer (spec v1's match words) and the blake2b of each gram
 (map() over the grams, so the loop itself runs in C). The set is defined by that normalizer and that hash, and neither
@@ -60,6 +65,10 @@ FILTER_BITS = 29  # a 2^29-bit (64 MiB) filter of the set's hashes, read before 
 HASH_BYTES = 8  # G9's gram hash: blake2b, 64 bits
 TOKEN_CACHE = 1 << 17  # raw tokens whose normalized words are kept (g9-v2): words repeat across docs
 TOKEN_CACHE_CHARS = 32  # only tokens this short are cached; longer ones (hashes, base64, long identifiers) rarely repeat
+NORMALIZE_SHA256 = {  # G9's g9-v2 normalizer files as the token cache was checked against them (teams/09-evaluation/decontam)
+    "normalize.py": "570dcb820ac2ae6c667b1abc5ea1d781a6795aa42a7735aa94377e756d7d70e9",
+    "g1_spec_v1_normalize.py": "b96e39af6b048cf135e5915acb13c2d5630d1a238760df494776c6783a0a6669",
+}
 _DIGEST = methodcaller("digest")
 
 
@@ -83,18 +92,22 @@ def g9():
 
 
 def _token_cached(norm):
-    """For G9's g9-v2 normalizer: a words_with_offsets that gives the same (word, offset) pairs, with each raw token's
-    words cached. None for any other normalizer, or one that cannot run (its own method then raises).
+    """For G9's g9-v2 normalizer: (a words_with_offsets that gives the same (word, offset) pairs, with each raw token's
+    words cached, None), or (None, why) when G9's own words_with_offsets must be used instead.
 
     g9-v2 is normalize._spec_v1_match_words: Team 1's spec v1 words_with_offsets (g1_spec_v1_normalize.py), with ZWJ and
     ZWNJ removed from each word. Both are a loop over the raw tokens of the text, and a token's words depend on the
     token alone. So this runs the same loop, with the same module objects the normalizer uses, and caches per token:
-    _key(), WORD_RE, _ONLY_JOINERS and the joiners are theirs, not copies.
+    _key(), WORD_RE, _ONLY_JOINERS and the joiners are theirs, not copies. The loop itself is written here, so it is
+    used only while both files have the sha256 it was checked against (NORMALIZE_SHA256).
     """
     words = getattr(norm, "words", None)
     if norm.id != "g9-v2" or norm.missing or getattr(words, "__name__", "") != "_spec_v1_match_words":
-        return None
+        return None, f"the normalizer is {norm.id}, not g9-v2's"
     g1, joiners = words.__globals__["g1_spec_v1"], words.__globals__["JOINERS"]
+    for path in (Path(words.__globals__["__file__"]), Path(g1.__file__)):
+        if sha256(path) != NORMALIZE_SHA256.get(path.name):
+            return None, f"G9's {path.name} has changed since the token cache was checked against it"
     raw, word_re, only_joiners, key = g1._RAW_WORD_RE, g1.WORD_RE, g1._ONLY_JOINERS, g1._key
 
     def token_words(token):
@@ -113,33 +126,7 @@ def _token_cached(norm):
         return [(w, m.start()) for m in raw.finditer(text)
                 for w in (cached(m.group()) if m.end() - m.start() <= TOKEN_CACHE_CHARS else token_words(m.group()))]
 
-    return words_with_offsets
-
-
-def _verify(fpset, d, manifest, norm):
-    """fpset.Fingerprints' checks of a set folder, unchanged."""
-    sums = (d / "SHA256SUMS").read_text(encoding="utf-8")
-    if hashlib.sha256(sums.encode("utf-8")).hexdigest() != manifest["set_sha256"]:
-        raise ValueError("SHA256SUMS does not match set_sha256 in MANIFEST.json")
-    for line in sums.splitlines():
-        want, rel = line.split("  ", 1)
-        if hashlib.sha256((d / rel).read_bytes()).hexdigest() != want:
-            raise ValueError(f"{rel}: sha256 does not match SHA256SUMS")
-    rels = [line.split("  ", 1)[1] for line in sums.splitlines()]
-    if {rel.split("/")[0] for rel in rels if "/" in rel} != set(manifest["benchmarks"]):
-        raise ValueError("the benchmarks in MANIFEST.json do not match SHA256SUMS")
-    for bid, summary in manifest["benchmarks"].items():
-        bm = json.loads((d / bid / "MANIFEST.json").read_text(encoding="utf-8"))
-        if summary != fpset._summary(bm):
-            raise ValueError(f"{bid}: MANIFEST.json does not match {bid}/MANIFEST.json")
-        built = bm.get("normalize_id", fpset.UNSTATED_NORMALIZE_ID)
-        if built != norm.id:
-            raise ValueError(f"{bid}: built with normalize {built}, the set uses {norm.id}")
-    if fpset.NOT_COVERED_FILE not in rels:
-        raise ValueError(f"{fpset.NOT_COVERED_FILE} is not in SHA256SUMS")
-    nc = json.loads((d / fpset.NOT_COVERED_FILE).read_text(encoding="utf-8"))
-    if nc != manifest.get("not_covered", {}):
-        raise ValueError(f"not_covered in MANIFEST.json does not match {fpset.NOT_COVERED_FILE}")
+    return words_with_offsets, None
 
 
 class Fingerprints:
@@ -149,16 +136,24 @@ class Fingerprints:
     item of each entry. A hash's items are items[n][a:b], where a and b are its left and right places in keys[n]: one
     entry per time G9's table records it. refs and size are G9's: each item's reference and its number of grams.
     filter: one bit per value of a hash's top FILTER_BITS bits, set when the set holds such a hash.
+    words: the g9-v2 words with the token cache, or G9's own words_with_offsets; words_note says which and why.
+    expect_sha256: the pinned set_sha256 (fpset.check_pin). verify: the whole set checked by fpset.verify_set.
     """
 
-    def __init__(self, set_dir, benchmarks=None, verify=True):
+    def __init__(self, set_dir, benchmarks=None, verify=True, expect_sha256=None):
         fpset = g9()
         d = Path(set_dir)
         self.manifest = json.loads((d / "MANIFEST.json").read_text(encoding="utf-8"))
-        self.norm = fpset.norms.get(self.manifest["normalize_id"])
-        self.words = _token_cached(self.norm) or self.norm.words_with_offsets
         if verify:
-            _verify(fpset, d, self.manifest, self.norm)
+            fpset.verify_set(d, expect_sha256=expect_sha256)  # Team 9's checks of the folder (#1307), and the pin
+        elif expect_sha256:
+            fpset.check_pin(d, self.manifest, expect_sha256)
+        self.norm = fpset.norms.get(self.manifest["normalize_id"])
+        cached, why = _token_cached(self.norm)
+        self.words = cached or self.norm.words_with_offsets
+        self.words_note = "token cache" if cached else f"G9's words_with_offsets ({why})"
+        if not cached and self.norm.id == "g9-v2":
+            print(f"f2_part: {why}: G9's own words_with_offsets is used, without the token cache", file=sys.stderr)
         self.set_sha256 = self.manifest["set_sha256"]
         chosen = list(benchmarks or self.manifest["benchmarks"])
         unknown = set(chosen) - set(self.manifest["benchmarks"])
@@ -218,6 +213,7 @@ class Fingerprints:
 
     def check_batch(self, texts, raise_errors=False):
         """F2 on many docs at once. texts: a pyarrow string array or a list; None counts as "", as run_f2.py passes it.
+        A string_view array (from polars, for example) is cast to large_string for the canary pass.
 
         Returns (flagged, errors, hits): flagged, a bool array, one per doc; errors, {position: error type} for each doc
         whose normalizer raised (never flagged; with raise_errors, the error is raised); hits, {position: G9's hit
@@ -225,6 +221,8 @@ class Fingerprints:
         """
         if isinstance(texts, (pa.Array, pa.ChunkedArray)):
             arr, texts = texts, texts.to_pylist()
+            if not (pa.types.is_string(arr.type) or pa.types.is_large_string(arr.type)):
+                arr = arr.cast(pa.large_string())  # match_substring takes string or large_string, not string_view
         else:
             texts = list(texts)
             arr = pa.array([t if isinstance(t, str) else None for t in texts], pa.large_string())
@@ -336,7 +334,11 @@ def fingerprints(benchmarks=None):
     if got != SET_SHA256:
         raise ValueError(f"the fingerprint set at {path} has set_sha256 {got}, not the pinned {SET_SHA256}. "
                          "A new set needs its own harm test before SET and SET_SHA256 change.")
-    return Fingerprints(path, list(benchmarks) if benchmarks else None)
+    fpset = g9()
+    if getattr(fpset, "PINS", {}).get(SET) != SET_SHA256 or getattr(fpset, "PRODUCTION_VERSION", None) != SET:
+        raise ValueError(f"Team 9's fpset.py does not name {SET} {SET_SHA256} as the production F2 set "
+                         "(PINS, PRODUCTION_VERSION): the two teams' pins must agree before F2 runs")
+    return Fingerprints(path, list(benchmarks) if benchmarks else None, expect_sha256=SET_SHA256)
 
 
 def sha256(path):
@@ -371,10 +373,25 @@ def _batch(rb, fp):
     return ~(flagged | bad), dropped, errors
 
 
-def check_part(table, fp=None, batch=BATCH):
+def check_part(table, fp=None, batch=BATCH, pinned=True):
     """F2 on one part in memory: (the rows F2 keeps, the report). table: a pyarrow Table with doc_id and text columns;
-    other columns pass through. The report has run_f2.py's counts and lists, without file names or file hashes."""
+    other columns pass through. The report has run_f2.py's counts and lists, without file names or file hashes, and the
+    set's version and set_sha256.
+
+    fp is refused unless it holds the whole pinned set (SET_SHA256, every benchmark), so a part is never checked against
+    another or a partial set by mistake. pinned=False allows any set, for tests and experiments.
+    string_view and binary_view columns (polars can give them) come back as large_string and large_binary: pyarrow's
+    filter has no kernel for the view types.
+    """
     fp = fp or fingerprints()
+    views = {pa.types.is_string_view: pa.large_string(), pa.types.is_binary_view: pa.large_binary()}
+    fields = [next((f.with_type(t) for is_view, t in views.items() if is_view(f.type)), f) for f in table.schema]
+    if fields != list(table.schema):
+        table = table.cast(pa.schema(fields, metadata=table.schema.metadata))
+    if pinned and (fp.set_sha256 != SET_SHA256 or list(fp.benchmarks) != list(fp.manifest["benchmarks"])):
+        raise ValueError(f"check_part: the set is {fp.manifest.get('version')} {fp.set_sha256[:12]}… with "
+                         f"{len(fp.benchmarks)} of {len(fp.manifest['benchmarks'])} benchmarks, not the whole pinned "
+                         f"{SET} {SET_SHA256[:12]}…; pass pinned=False to check against it anyway")
     missing = {"doc_id", "text"} - set(table.column_names)
     if missing:
         raise ValueError(f"no {', '.join(sorted(missing))} column")
@@ -389,8 +406,9 @@ def check_part(table, fp=None, batch=BATCH):
     if kept + len(dropped) + len(errors) != table.num_rows:
         raise ValueError(f"counts do not add up: rows {table.num_rows}, kept {kept}, dropped {len(dropped)}, "
                          f"errors {len(errors)}")
-    return out, {"set_sha256": fp.set_sha256, "rows": table.num_rows, "kept": kept, "dropped_by_f2": len(dropped),
-                 "errors": errors, "seconds": round(time.time() - t0, 1), "dropped": dropped}
+    return out, {"set_version": fp.manifest.get("version"), "set_sha256": fp.set_sha256, "rows": table.num_rows,
+                 "kept": kept, "dropped_by_f2": len(dropped), "errors": errors, "seconds": round(time.time() - t0, 1),
+                 "dropped": dropped}
 
 
 def reusable(report_path, dst, in_sha, set_sha, code_sha):
