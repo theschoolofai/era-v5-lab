@@ -119,6 +119,15 @@ for step in range(steps):
   saying it was raised while building that batch in the prefetch thread. `load_state_dict` and `add_skip` drop the batch built ahead. Call
   `loader.close()` (or use `with MixtureLoader(...) as loader`) to stop the thread.
 
+Before a main run (part of the job request's preflight):
+
+1. Set `total_batches` in the mixture config to the trainer's planned steps. Start-up then warns early if a cap
+   may stop the run sooner (an estimate, no replay). With `total_batches: null` there is no check at start.
+2. Run the exact check and go only on PASS (exit 0); attach its output to the job request:
+   `python -m dataio.mixture --data <shards> --weights <weights> --config <mixture config> caps --total-batches N`.
+   FAIL (exit 1) names the batch and the cap that stop the run. Without it, a run that reaches a cap stops there:
+   `next()` raises `CapReached` at that batch, and a restart stops at the same batch again.
+
 ## 4. Config
 
 `configs/mixture/stage1_placeholder.yaml` is the full example; every key is required (no defaults in code) and an
