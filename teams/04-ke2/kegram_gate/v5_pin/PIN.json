@@ -1,0 +1,9 @@
+{
+  "source": "theschoolofai/era-v5-review-team-04",
+  "commit": "f4af28ce7fe3e8423ff41893366d94c6ed4bf0f6",
+  "note": "Read-only fallback so the gate runs without a review checkout. Set KE2_V5_REVIEW (or --review) to test a live checkout instead; the gate reports which source it used and whether its sha256 matches this pin.",
+  "files": {
+    "v5/model/kegram.py": "259c8be85966ed1f03b31a7cd7c00c327a54287e733f094ad547f2f438a4500c",
+    "v5/model/norms.py": "b4a0ee3d178aace7f902edb522557d2faa29ec43669fb2372be182d570ba82f6"
+  }
+}
