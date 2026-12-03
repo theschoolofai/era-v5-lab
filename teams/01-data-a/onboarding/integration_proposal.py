@@ -97,10 +97,12 @@ def clean(doc):
 '''
 
 EXPERIMENTAL_F1 = '''        if route['f1_path'] == 'email_login_safe':
-            out = _b2_safe_emails(text, _f1_emails_only)
+            out = _b2_safe_emails(_b2_entity_emails(text, _f1_emails_only), _f1_emails_only)
             return ('fix' if out != text else 'keep', out)
         if route['f1_path'] == 'markup_prose':
-            return _b2_markup_clean(doc, _f1_prose, _f1_emails_only, original, route['syntax'])
+            action, out = _b2_markup_clean(dict(doc, text=_b2_entity_emails(text, _f1_emails_only)),
+                                           _f1_prose, _f1_emails_only, original, route['syntax'])
+            return ('drop', text) if action == 'drop' else ('fix' if out != text else 'keep', out)
 '''
 EXPERIMENTAL_RULES = '''@cache
 def _b2_url_credential_rule():
@@ -112,6 +114,17 @@ def _b2_url_credential_rule():
 _RULE['B2-PROPOSAL-URL-CREDENTIAL-001'] = _b2_url_credential_rule
 _ID[_b2_url_credential_rule] = 'B2-PROPOSAL-URL-CREDENTIAL-001'
 SCOPE['B2-PROPOSAL-URL-CREDENTIAL-001'] = frozenset()
+
+@cache
+def _b2_cli_credential_rule():
+    def rule(doc):
+        out = _b2_cli_credentials(doc['text'])
+        return ('fix' if out != doc['text'] else 'keep', out)
+    return rule
+
+_RULE['B2-PROPOSAL-CLI-CREDENTIAL-001'] = _b2_cli_credential_rule
+_ID[_b2_cli_credential_rule] = 'B2-PROPOSAL-CLI-CREDENTIAL-001'
+SCOPE['B2-PROPOSAL-CLI-CREDENTIAL-001'] = frozenset()
 '''
 
 
@@ -121,7 +134,7 @@ def route_for(row, cleaner):
     if experiment := row.get('privacy_experiment'):
         return {'f1_path': experiment['mode'], 'syntax': experiment['syntax'],
                 'parser_label': None, 'family': 'sci' if experiment['mode'] == 'markup_prose' else 'code',
-                'rule_ids': ['B2-PROPOSAL-URL-CREDENTIAL-001', 'f1_rule.py'],
+                'rule_ids': ['B2-PROPOSAL-URL-CREDENTIAL-001', 'B2-PROPOSAL-CLI-CREDENTIAL-001', 'f1_rule.py'],
                 'blank_policy': 'drop; proposed, not adopted'}
     profile = Profile(row['proposed_profile'], cleaner, privacy=row['privacy_reference'])
     rules = [rid for rid, _, _ in profile.rules]
@@ -174,7 +187,8 @@ def prepare(output, *, reviews=DEFAULT_LEDGER, hypothesis_packs=(), login_markup
             row['privacy_reference'] = {'reference_pack': reference, 'lang_label': 'en',
                 'coverage': row['coverage_limit'], 'transfer_status': 'changed experimental profile; review pending'}
             row['reference_packs'] = [reference]
-            row['proposed_rule_ids'] = ['B2-NFC-001', 'B2-BLANK-001', 'B2-PROPOSAL-URL-CREDENTIAL-001', 'f1_rule.py']
+            row['proposed_rule_ids'] = ['B2-NFC-001', 'B2-BLANK-001', 'B2-PROPOSAL-URL-CREDENTIAL-001',
+                                        'B2-PROPOSAL-CLI-CREDENTIAL-001', 'f1_rule.py']
             row['review_subject_matches'] = False
             row['review_status'] = 'REVIEW_SUBJECT_CHANGED'
             row['review_votes'] = [dict(v, applicable=False) for v in row['review_votes']]

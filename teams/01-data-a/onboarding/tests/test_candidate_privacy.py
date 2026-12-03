@@ -136,7 +136,7 @@ def test_url_password_template_placeholders_are_code_not_secrets(password, clean
 
 
 @pytest.mark.parametrize('host', ['$HOST', '${HOST}', '{{host}}', '%HOST%', '$env:HOST'])
-@pytest.mark.parametrize('password', ['synthetic-password', '$ecret123', '${DB_PASS:-fallback123}', '{literal:password}'])
+@pytest.mark.parametrize('password', ['synthetic-password', '${DB_PASS:-fallback123}', '{literal:password}'])
 def test_credentials_are_masked_with_template_hosts_and_literal_defaults(host, password, cleaner):
     text = 'postgres://app:' + password + '@' + host + '/db'
     expected = 'postgres://app:<SECRET>@' + host + '/db'
@@ -148,6 +148,116 @@ def test_credentials_are_masked_with_template_hosts_and_literal_defaults(host, p
 def test_build_and_shell_command_wrappers_preserve_targets(prefix, cleaner):
     text = prefix + 'ssh ' + LOGIN + (')' if prefix == '$(' else '')
     assert safe(text, cleaner) == text
+
+
+@pytest.mark.parametrize('text', [
+    # PRD-2: wrappers that were masked at 7d46f0bb.
+    'add_custom_target(push COMMAND scp app.tar ' + LOGIN + ':/srv/)',
+    'execute_process(COMMAND ssh ' + LOGIN + ' uptime)',
+    'env FOO=1 ssh ' + LOGIN, 'env -i PATH=/bin ssh ' + LOGIN, 'PGHOST=db psql ' + LOGIN,
+    'sudo -u app ssh ' + LOGIN, 'sudo -E ssh ' + LOGIN, 'nohup ssh ' + LOGIN + ' &',
+    'timeout 10 ssh ' + LOGIN, 'timeout -s KILL 5m ssh ' + LOGIN,
+    'sshpass -p "$PASS" ssh ' + LOGIN, 'sshpass -e scp f ' + LOGIN + ':/srv/',
+    'autossh -M 0 -N ' + LOGIN, 'ssh-copy-id -i key.pub ' + LOGIN,
+    '\t-ssh ' + LOGIN + ' uptime', '\t@-scp f ' + LOGIN + ':/srv/', 'call ssh ' + LOGIN, 'start ssh ' + LOGIN,
+    '& ssh.exe ' + LOGIN, '$ sudo -u app ssh ' + LOGIN,
+    'Host web\n  HostName web01.internal.io\n  ProxyJump ' + JUMP,
+    'Host web\n  ProxyJump=' + JUMP + ',' + LOGIN + ':2222',
+])
+def test_prd2_wrappers_and_ssh_config_preserve_targets(text, cleaner):
+    assert safe(text, cleaner) == text
+    assert safe(safe(text, cleaner), cleaner) == text
+
+
+@pytest.mark.parametrize('text', [
+    'nohup echo ' + MAIL, 'sudo -u app ssh ' + LOGIN + ' "echo ' + MAIL + '"',
+    'CONTACT=' + MAIL + ' ssh ' + LOGIN, 'timeout 10 ssh ' + LOGIN + ' "mail ' + MAIL + '"',
+    'ProxyJump ' + MAIL + ':/home/x', 'ssh-keygen -C ' + MAIL, 'mysqldump ' + MAIL,
+])
+def test_prd2_wrappers_do_not_exempt_contacts(text, cleaner):
+    out = safe(text, cleaner)
+    assert MAIL not in out and '<EMAIL>' in out
+    if LOGIN in text:
+        assert LOGIN in out
+
+
+@pytest.mark.parametrize('password', ['{self.password}', '{cfg.db.password}', "{cfg['pw']}", '{env["DB_PASS"]}',
+                                      '${db.password}'])
+def test_prd2_template_expressions_are_code_not_secrets(password, cleaner):
+    text = 'url = f"postgresql://app:' + password + '@db.internal.io:5432/app"'
+    assert safe(text, cleaner) == text
+
+
+@pytest.mark.parametrize('text,expected', [
+    # Shapes seen on real shell/build rows in the PRD-2 scan; the values here are synthetic.
+    ('mysql -h db.internal.io -u app -pSynth3tic9 appdb', 'mysql -h db.internal.io -u app -p<SECRET> appdb'),
+    ('mysqldump group_2 -u root -pSynth3tic9 > dump.sql', 'mysqldump group_2 -u root -p<SECRET> > dump.sql'),
+    ('until mysqladmin -uroot -psecret ping; do sleep 1; done', 'until mysqladmin -uroot -p<SECRET> ping; do sleep 1; done'),
+    ("mysql -uroot -p'Synth 3tic' app", "mysql -uroot -p'<SECRET>' app"),
+    ('mysql --user=root --password=Synth3tic9 -e "SELECT 1"', 'mysql --user=root --password=<SECRET> -e "SELECT 1"'),
+    ('\tsshpass -p Synth@3tic scp -r maps/ root@$(REMOTE):/var/bin', '\tsshpass -p <SECRET> scp -r maps/ root@$(REMOTE):/var/bin'),
+    ('curl --digest -u test:Synth3tic9 -T a.jpg "$url"/store/', 'curl --digest -u test:<SECRET> -T a.jpg "$url"/store/'),
+    ('curl -s -u "ftp:Synth3tic9" "$url"', 'curl -s -u "ftp:<SECRET>" "$url"'),
+    ('curl -X GET http://localhost:8080/data --user -786:Synth3tic9 > d.csv', 'curl -X GET http://localhost:8080/data --user -786:<SECRET> > d.csv'),
+    ('ENV MYSQL_PASS=Synth3ticRandomValue0', 'ENV MYSQL_PASS=<SECRET>'),
+    ('ENV MYSQL_ROOT_PASSWORD="Synth3tic9"', 'ENV MYSQL_ROOT_PASSWORD="<SECRET>"'),
+    ('docker run -e POSTGRES_PASSWORD=Synth3tic9 -d postgres', 'docker run -e POSTGRES_PASSWORD=<SECRET> -d postgres'),
+    ('export ADMIN_PASSWORD="Synth3tic9"', 'export ADMIN_PASSWORD="<SECRET>"'),
+    ('ENV MYSQL_PASS Synth3ticRandomValue0', 'ENV MYSQL_PASS <SECRET>'),
+    ('C:\\xampp\\mysql\\bin\\mysqldump -P 33061 -u app -pSynth3tic9 app > a.sql',
+     'C:\\xampp\\mysql\\bin\\mysqldump -P 33061 -u app -p<SECRET> app > a.sql'),
+    ('!mysql -uroot -pSynth3tic9 -e "DROP DATABASE x"', '!mysql -uroot -p<SECRET> -e "DROP DATABASE x"'),
+    ('\tPASS=Synth3tic9', '\tPASS=<SECRET>'),
+])
+def test_prd2_command_line_credentials_are_masked(text, expected, cleaner):
+    assert safe(privacy._b2_cli_credentials(text), cleaner) == expected
+    assert privacy._b2_cli_credentials(expected) == expected
+
+
+@pytest.mark.parametrize('text', [
+    'mysql -u root -p app', 'mysql -u root -p$MYSQL_PW app', 'mysql -u root -p"${PW}" app', 'mysql -P3333 -u root app',
+    'gcc -I/usr/local/include/mysql -DX -g -pipe -c a.c', 'mysqldump --password="$(cat /run/secrets/pw)" db',
+    '--password=\\"$(<"$PASSWORD_FILE")\\"', 'geth --password node2/keystore/password.txt', 'zenity --password --width=560',
+    'sshpass -p "$PASS" ssh h', 'sshpass -e ssh h', 'curl -u "$USER:$TOKEN" https://x', 'curl -u admin https://x',
+    'docker run -u 1000:1000 img', 'sudo -u app:grp id', 'ROOT_DB_PASS=""', "ENV ROOT_DB_PASS=''", 'REQUIRE_PASSWORD=false',
+    'BYPASS=true', 'MYSQL_ALLOW_EMPTY_PASSWORD=yes', 'set /p PASSWORD=Password:', 'DB_PASSWORD=${DB_PASSWORD:-}',
+    "SHARE_PASSWORD=os.environ['SHARE_PASSWORD']", 'PW=getpass(', 'ETH_PASSWORD="/<PASSWORD>"',
+    'export FASTLANE_PASSWORD=...', 'MYSQL_ROOT_PASSWORD=`<PASSWORD>`', 'db_password = "x"',
+    'export GIT_ASKPASS=echo', 'SSH_ASKPASS=/usr/bin/ksshaskpass', 'PASS="\\033[32mPASS\\033[0m"',
+    'gcc -I/usr/local/Cellar/mysql/8.0.23/include/mysql -DX -g -pthread -c a.c',
+])
+def test_prd2_command_line_variables_and_switches_stay(text):
+    assert privacy._b2_cli_credentials(text) == text
+
+
+@pytest.mark.parametrize('text', [
+    'git push https://$($env:GITHUB_TOKEN)@github.com/org/repo.git',
+    'git push "https://${1}:${2}@github.com/org/data.git" master', 'git push https://$1:' + '@'.join(('$2', 'github.com')) + '/org/data.git',
+    'git clone https://$GITHUB_ACTOR:' + '@'.join(('$GITHUB_TOKEN', 'github.com')) + '/org/repo', 'url = "https://u:$(DB_PASS)@db.internal.io/x"',
+])
+def test_prd2_url_template_users_and_positional_parameters_stay(text, cleaner):
+    assert safe(text, cleaner) == text
+
+
+@pytest.mark.parametrize('password', ['$password', '$pwd', '$pw', '$Pass_1',
+                                      '$ecret123'])  # documented limit: a literal spelled like a variable stays
+def test_prd2_lowercase_dollar_names_are_variables_in_url_passwords(password, cleaner):
+    text = 'curl -T a.cfg http://w:' + password + '@127.0.0.1:6583/drivers'
+    assert safe(text, cleaner) == text
+
+
+@pytest.mark.parametrize('at', ['&#64;', '&#064;', '&#x40;', '&#X40;', '&commat;'])
+def test_prd2_entity_encoded_personal_emails_are_masked(at, cleaner):
+    text = PADDING + '<p>Write to jane.doe' + at + 'gmail.com today.</p>\n'
+    out = privacy._b2_entity_emails(text, cleaner._f1_emails_only)
+    assert out == text.replace('jane.doe' + at + 'gmail.com', '<EMAIL>')
+    assert privacy._b2_entity_emails(out, cleaner._f1_emails_only) == out
+
+
+@pytest.mark.parametrize('address', ['person&#64;example.net', 'a&#64;b'])
+def test_prd2_entity_forms_follow_the_email_rule_exemptions(address, cleaner):
+    text = PADDING + 'Contact ' + address + '\n'
+    assert privacy._b2_entity_emails(text, cleaner._f1_emails_only) == text
 
 
 @pytest.mark.parametrize('command', ['mosh', 'plink', 'pscp'])

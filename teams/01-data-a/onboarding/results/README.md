@@ -17,6 +17,7 @@ reports are collections; derived views are generated into ignored local `out/`.
 | Isolated 26-pack integration proposal | [route proposal](integration-proposal-v1/proposal.json), [validation collection](integration-proposal-v1/validation.json), [instructions](integration-proposal-v1/README.md) |
 | OpenWebMath unresolved second-pass finding | [cleaning trial](openwebmath-pilot/cleaning_trial.json), [conversion evidence](openwebmath-pilot/onboarding_evidence.json), [manifest](openwebmath-pilot/manifest.json) |
 | Seven eligible additions: metadata step and OCR-2 footers (proposals, not registry entries) | [metadata and mappings](new-source-prep-v1/metadata.json), [OCR-2 footer inspection](new-source-prep-v1/ocr2_footers.json) |
+| PRD-2 privacy and sampling: shell/build, Julia/Python/R language-filtered samples, 168-row replay, group scans | [pack reports](production-readiness/prd2/pack_reports.json), [summary](production-readiness/prd2/summary.json), [README](production-readiness/prd2/README.md) |
 
 The five pilot snapshots are `batch-43854e40`, `algebraicstack-901a9273`,
 `opc-078e4bc1`, `bigcode-authorized-9fc30b57` and `nemotron-math-397a2502`.
@@ -36,7 +37,7 @@ training. Production `pack_table.json`, `clean.json` and `sources.json` are unch
 |---|---:|---|---|---|
 | StarCoder markup (HTML, Markdown, reStructuredText, TeX, RMarkdown, literate Agda/CoffeeScript/Haskell) | 8 | complete; rows pass `pack_table.row` | prose F1 outside code/math, login-safe | 124 rows, all kept unchanged: `markup_replay_refresh` |
 | OPC web code, StarCoder Jupyter structured, GitHub issues (four packs) and Kaggle notebooks | 7 | complete; rows pass `pack_table.row` | web code on the markup/prose route; notebooks and issues on the login-safe email-only route | 168 rows, all kept unchanged: `opc_notebook_issues_sampling` |
-| StarCoder Jupyter scripts (Julia, Python, R) | 3 | complete | login-safe email-only | **not sampled**: one asset routed per record by `lang`, which `stratified_sampling.py` does not support; needs a sampling design decision |
+| StarCoder Jupyter scripts (Julia, Python, R) | 3 | complete | login-safe email-only | 24 rows per language, seeded and filtered by `lang`/`ext` before rows are chosen (PRD-2, in memory; not converted): [prd2](production-readiness/prd2/README.md) |
 | Nemotron-SFT-Math-v4 | 1 | proposed in `new-source-prep-v1/metadata.json` | source-specific `nemotron-sft-math-v4-v1`, excluding `DA-C8-002` | Latest complete-message replay retains 24/24, including 8 tool-call groups and 8 outputs in 2 tool-using rows. Available authors remain in local sidecars; earlier omission-based runs are historical |
 | OpenCodeReasoning-2, xLAM, Nemotron-Pretraining-SFT-v1, PG-19 | 7 | proposed in `new-source-prep-v1/metadata.json` | not proposed | **blocked** on access, terms or a non-Hub reader; the decisions rest with TSAI and Team 10 |
 

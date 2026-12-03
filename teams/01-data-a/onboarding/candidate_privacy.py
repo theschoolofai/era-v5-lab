@@ -28,10 +28,23 @@ _B2_PROMPT = _b2_re.compile(r'(?m)^[ \t]*' + _B2_PROMPT_BODY)
 # SCP-style git remotes (git@host:org/repo). The pinned email-only rule already
 # keeps them; the pinned prose rule masks them, so web pages about code need this.
 _B2_GIT_REMOTE = _b2_re.compile(r'(?<![\w.+-])git@[A-Za-z0-9][A-Za-z0-9.-]*(?=:[\w~./-])')
+_B2_COMMAND_NAMES = r'(?:ssh-copy-id|autossh|ssh|scp|rsync|sftp|psql|mysql|plink|pscp|mosh)'
+# Wrappers that run the next word as a command (PRD-2): Dockerfile RUN, CMake COMMAND
+# (also inline after "(" or other arguments), shell keywords, env/timeout/nohup/sudo
+# with their options, leading VAR=value assignments, sshpass, batch call/start and
+# make's "@"/"-" recipe prefixes. A command held in a variable ($(SSH)) stays unknown.
+_B2_WRAPPER = (r'(?:(?:RUN|COMMAND|then|do|exec|time|nohup|call|start)[ \t]+'
+               r'|env(?:[ \t]+-\S+)*[ \t]+'
+               r'|timeout(?:[ \t]+-[sk][ \t]+\S+|[ \t]+-\S+)*[ \t]+[0-9][\w.]*[ \t]+'
+               r'|sudo(?:[ \t]+-[A-Za-z]+(?:[ \t]+(?!-|' + _B2_COMMAND_NAMES + r'\b)[\w.:@-]+)?)*[ \t]+'
+               r'|sshpass(?:[ \t]+(?:-[ev]|-[pfdP][ \t]*(?:"[^"\n]*"|\'[^\'\n]*\'|\S+)))*[ \t]+'
+               r'|[A-Za-z_]\w*=(?:"[^"\n]*"|\'[^\'\n]*\'|[^\s;&|]*)[ \t]+)')
 _B2_COMMAND = _b2_re.compile(
-    r'(?m)(?:^|[;&|]|\$\()[ \t]*(?:(?:RUN|COMMAND|then|do|exec|env|time)[ \t]+)*(?:' + _B2_PROMPT_BODY.replace('?P<plogin>', '?:').replace('?P<blogin>', '?:') + r'[ \t]*)?'
-    r'(?:\$[ \t]+|@[ \t]*|![ \t]*|%(?:sx|system)[ \t]+)?(?:sudo[ \t]+)?'
-    r'(?P<command>ssh|scp|rsync|sftp|psql|mysql|plink|pscp|mosh)(?:\.exe)?\b(?P<args>[^\n;&|)]*)')
+    r'(?m)(?:^|[;&|]|\$\(|(?<![\w$-])(?=COMMAND[ \t]))[ \t]*' + _B2_WRAPPER + r'*(?:' + _B2_PROMPT_BODY.replace('?P<plogin>', '?:').replace('?P<blogin>', '?:') + r'[ \t]*)?'
+    r'(?:\$[ \t]+|[@-]+[ \t]*|![ \t]*|%(?:sx|system)[ \t]+)?' + _B2_WRAPPER + r'*'
+    r'(?P<command>' + _B2_COMMAND_NAMES + r')(?:\.exe)?(?![\w-])(?P<args>[^\n;&|)]*)')
+# ssh_config "ProxyJump user@host[,user@host]" lines (not only the -o/-J options).
+_B2_PROXYJUMP_LINE = _b2_re.compile(r'(?mi)^[ \t]*ProxyJump(?:[ \t]*=[ \t]*|[ \t]+)(?P<value>[^\s#]+)')
 # subprocess-style argument lists: ["ssh", "user@host", ...]. Elements with
 # quotes or escapes inside are not mapped and stay under email-only privacy.
 _B2_ARGV = _b2_re.compile(r'''\[[ \t]*(?P<q>["'])(?P<command>ssh|scp|rsync|sftp|psql|mysql)(?P=q)'''
@@ -45,6 +58,8 @@ _B2_VALUE_OPTIONS = {
     'sftp': {'-P', '-i', '-o', '-F', '-J', '-b'},
     'psql': {'-h', '-p', '-U', '-d', '--host', '--port', '--username', '--dbname'},
     'mysql': {'-h', '-P', '-u', '--host', '--port', '--user'},
+    'ssh-copy-id': {'-i', '-p', '-o', '-F'},
+    'autossh': {'-M', '-p', '-i', '-l', '-o', '-F', '-J', '-L', '-R', '-D', '-S', '-W', '-b', '-c', '-m'},
 }
 _B2_FLAG_OPTIONS = {
     'ssh': set('-4 -6 -A -a -C -f -G -g -K -k -M -N -n -q -s -T -t -V -v -X -x -Y -y'.split()),
@@ -52,6 +67,8 @@ _B2_FLAG_OPTIONS = {
     'rsync': set('-a -r -v -z -P -av -avz --archive --recursive --verbose --compress --dry-run'.split()),
     'sftp': set('-4 -6 -a -C -f -q -r -v'.split()),
     'psql': set('-A -q -t -X -w -W'.split()), 'mysql': set('-A -B -N -q --ssl'.split()),
+    'ssh-copy-id': set('-f -n -s -x'.split()),
+    'autossh': set('-4 -6 -A -a -C -f -G -g -K -k -N -n -q -s -T -t -V -v -X -x -Y -y'.split()),
 }
 _B2_PARSERS = {'python': 'python', 'py': 'python', 'javascript': 'javascript', 'js': 'javascript',
                'typescript': 'typescript', 'ts': 'typescript', 'cpp': 'cpp', 'c++': 'cpp',
@@ -68,12 +85,13 @@ def _b2_urls(text, *, require_literal_host=True):
             yield match, userinfo, host
 
 
-# Explicit variable/template forms are preserved; defaults and lowercase bare
-# dollar strings are not exempt. Bare uppercase $NAME remains syntactically
-# ambiguous and is a documented limit, not proof that a password is absent.
+# Explicit variable/template forms are preserved; shell defaults (${X:-literal})
+# are not exempt. A bare $name is a variable in shell, Julia, PHP and Perl strings:
+# PRD-2's 92k-row scan found 3 lowercase $name URL passwords, all shell variables,
+# and no literal password spelled like one. Such a literal is a documented limit.
 _B2_PASSWORD_PLACEHOLDER = _b2_re.compile(
-    r'\{[A-Za-z_]\w*\}|\$\{[A-Za-z_]\w*\}|\$[A-Z_][A-Z0-9_]*|'
-    r'\$\([A-Za-z_]\w*\)|%[A-Za-z_]\w*%|\$env:[A-Za-z_]\w*|'
+    r'\{[A-Za-z_][\w.]*(?:\[[^\]\s{}@:/]*\])*\}|\$\{(?:[A-Za-z_][\w.]*|[0-9]+)\}|\$[A-Za-z_]\w*|\$[0-9]|'
+    r'\$\([^()\s]+\)|%[A-Za-z_]\w*%|\$env:[A-Za-z_]\w*|'
     r'\{\{[A-Za-z_]\w*\}\}|%\([A-Za-z_]\w*\)s|%s|<[A-Za-z_]\w*>|\*+')
 # A user part that is itself a credential (https://<token>@github.com, Sentry DSN
 # keys): known token prefixes, or 20+ word characters mixing letters and digits.
@@ -86,10 +104,27 @@ _B2_FILE_TLD_EMAIL = _b2_re.compile(
     r'(?i)(?<![\w.+-])[A-Za-z0-9][A-Za-z0-9._%+-]*@(?:[A-Za-z0-9-]+\.)+(?:md|py|rs)(?![\w.-])')
 
 
+# HTML-entity spellings of "@" (B7): the pinned rules see no "@", so a personal address
+# written as name&#64;domain survives. The decoded address is judged by the email rule
+# itself (role and example exemptions still apply); only a masked one is replaced.
+_B2_ENTITY_AT = _b2_re.compile(r'(?i)&#0*64;|&#x0*40;|&commat;')
+_B2_ENTITY_EMAIL = _b2_re.compile(r'(?i)(?<![\w.%+-])[A-Za-z0-9][A-Za-z0-9._%+-]*(?:&#0*64;|&#x0*40;|&commat;)'
+                                  r'(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?![\w-])')
+
+
+def _b2_entity_emails(text, email_rule):
+    def judge(match):
+        plain = _B2_ENTITY_AT.sub('@', match.group())
+        return '<EMAIL>' if email_rule(plain) != plain else match.group()
+    return _B2_ENTITY_EMAIL.sub(judge, text)
+
+
 def _b2_url_credentials(text):
     """Narrow proposed credential rule; not a replacement for the secret rules."""
     spans = []
     for match, userinfo, host in _b2_urls(text, require_literal_host=False):
+        if _B2_PASSWORD_PLACEHOLDER.fullmatch(userinfo):
+            continue  # one template expression, e.g. https://$($env:GH_TOKEN)@github.com
         if ':' in userinfo:
             user, password = userinfo.split(':', 1)
             if password and not _B2_PASSWORD_PLACEHOLDER.fullmatch(password):
@@ -98,6 +133,42 @@ def _b2_url_credentials(text):
         elif _B2_TOKEN_USER.fullmatch(userinfo):
             start = match.start('authority')
             spans.append((start, start + len(userinfo)))
+    for start, end in reversed(spans):
+        text = text[:start] + '<SECRET>' + text[end:]
+    return text
+
+
+# PRD-2 proposal B2-PROPOSAL-CLI-CREDENTIAL-001: literal passwords on command lines and in
+# password variables, found unmasked on real shell/build rows (mysql -p, --password=,
+# sshpass -p, curl/wget -u user:pass, ENV/-e/export *PASSWORD=). Only the value is
+# replaced. Variables, templates, file paths, empty values and switches stay.
+_B2_Q = r'''(?:"(?P<{0}d>[^"\n]*)"|'(?P<{0}s>[^'\n]*)'|(?P<{0}b>[^\s"';&|<>()\[\]`]+))'''
+_B2_CLI_CREDENTIAL = _b2_re.compile(
+    r'(?m)(?:(?:^|(?<=[\s;&|(`\'"!@]))(?:(?!-)[^\s;&|\'"]*[/\\])?(?:mysql|mysqldump|mysqladmin)(?:\.exe)?(?=[ \t])'
+    r'[^\n;&|<>]*?[ \t]-p' + _B2_Q.format('m')
+    + r'|(?<![\w-])--(?:password|passwd)=' + _B2_Q.format('o')
+    + r'|\bsshpass[ \t]+-p[ \t]*' + _B2_Q.format('s')
+    + r'|\b(?:curl|wget)(?:\.exe)?\b[^\n;&|]*?[ \t](?:-u|--user)[ \t]*(?P<cq>["\']?)[^\s:"\'$%{<]+:' + _B2_Q.format('c')
+    + r'|(?:^|(?<=[\s;]))(?:(?:ENV|export|set|SET)[ \t]+)?(?:[A-Z][A-Z0-9_]*)?(?<!ASK)PASS(?:WORD|WD)?='
+    + _B2_Q.format('e') + r'|^[ \t]*ENV[ \t]+(?:[A-Z][A-Z0-9_]*)?(?<!ASK)(?:PASSWORD|PASSWD|PASS)[ \t]+' + _B2_Q.format('v') + r')')
+_B2_NOT_SECRET = _b2_re.compile(r'(?i)(?:true|false|yes|no|on|off|0|1|\.{2,}|x{3,}|none|null|prompt|.*:)\Z')
+
+
+def _b2_cli_credentials(text):
+    spans = []
+    for match in _B2_CLI_CREDENTIAL.finditer(text):
+        group = next((g for g, v in match.groupdict().items() if v is not None and len(g) == 2 and g[1] in 'dsb'), None)
+        if group is None:
+            continue
+        value = match[group]
+        if group == 'cb' and match['cq']:
+            value = value.rstrip('"\'')
+        if (not value or value[0] in '$%{<`*~/.\\' or _B2_PASSWORD_PLACEHOLDER.fullmatch(value)
+                or _B2_NOT_SECRET.fullmatch(value) or value == '<SECRET>'
+                or text[match.end(group):match.end(group) + 1] in ('(', '[')):  # code, not a literal
+            continue
+        start = match.start(group)
+        spans.append((start, start + len(value)))
     for start, end in reversed(spans):
         text = text[:start] + '<SECRET>' + text[end:]
     return text
@@ -147,7 +218,7 @@ def _b2_command_spans(text):
             value = values[0]
             start = command.start('args') + token.start()
             if pending:
-                if pending in ('-J', '-o') and kind in ('ssh', 'scp', 'sftp'):
+                if pending in ('-J', '-o') and kind in ('ssh', 'scp', 'sftp', 'autossh', 'ssh-copy-id'):
                     spans.extend(_b2_jump_spans(value, raw, start, pending))
                 pending = None
                 continue
@@ -160,7 +231,7 @@ def _b2_command_spans(text):
             if not options_done and value.startswith('-'):
                 if value in _B2_FLAG_OPTIONS[kind]:
                     continue
-                if kind in ('ssh', 'scp', 'sftp') and value[:2] in ('-J', '-o'):
+                if kind in ('ssh', 'scp', 'sftp', 'autossh', 'ssh-copy-id') and value[:2] in ('-J', '-o'):
                     spans.extend(_b2_jump_spans(value[2:], raw, start, value[:2]))
                     continue
                 if any(value.startswith(o) and len(value) > len(o) for o in _B2_VALUE_OPTIONS[kind] if o.startswith('-') and not o.startswith('--')):
@@ -203,6 +274,8 @@ def _b2_login_spans(text):
     spans.extend(_b2_argv_spans(text))
     spans.extend(m.span() for m in _B2_GIT_REMOTE.finditer(text))
     spans.extend(m.span() for m in _B2_FILE_NAME.finditer(text))
+    for line in _B2_PROXYJUMP_LINE.finditer(text):
+        spans.extend(_b2_jump_spans(line['value'], line['value'], line.start('value'), '-J'))
     for prompt in _B2_PROMPT.finditer(text):
         group = 'plogin' if prompt['plogin'] else 'blogin'
         spans.append(prompt.span(group))
@@ -324,13 +397,14 @@ class ExperimentalProfile:
     """Diagnostic expectation for explicitly requested profile experiments."""
     def __init__(self, experiment, cleaner):
         self.experiment, self.cleaner = experiment, cleaner
-        self.rule_ids = ['B2-NFC-001', 'B2-BLANK-001', 'B2-PROPOSAL-URL-CREDENTIAL-001', 'f1_rule.py']
+        self.rule_ids = ['B2-NFC-001', 'B2-BLANK-001', 'B2-PROPOSAL-URL-CREDENTIAL-001',
+                         'B2-PROPOSAL-CLI-CREDENTIAL-001', 'f1_rule.py']
 
     def clean(self, doc, *, count=False):
         initial = doc['text']
         text = _b2_ud.normalize('NFC', initial)
         if not text.strip(): return 'drop', text
-        text = _b2_url_credentials(text)
+        text = _b2_entity_emails(_b2_cli_credentials(_b2_url_credentials(text)), self.cleaner._f1_emails_only)
         if self.experiment['mode'] == 'email_login_safe':
             out = _b2_safe_emails(text, self.cleaner._f1_emails_only)
             action = 'fix' if out != initial else 'keep'
