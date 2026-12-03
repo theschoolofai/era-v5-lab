@@ -87,8 +87,8 @@ subsets, and MMLU is 0-shot), so the matched comparisons come from a few extra f
 
 ## 6. What to expect for our checkpoint
 
-Dry run 2 has about 44M active parameters and saw about 8.4M real tokens (20M token positions); the peers have 2.4B to 3.5B active and trillions
-of tokens. Our row should sit near chance (25% on every task here) and near or under the guard's pooled floor of 22.2.
+Dry run 2 has about 44M active parameters and saw about 8.4M real tokens (20M token positions). The peers have 2.4B to
+3.5B active and trillions of tokens. Our row should sit near chance (25% on every task here) and near or under the guard's pooled floor of 22.2.
 That is the expected result, and the table says so. Its use now is to check the whole path (same items and scoring for
 our model class and for open models) before the main run's checkpoints arrive.
 
