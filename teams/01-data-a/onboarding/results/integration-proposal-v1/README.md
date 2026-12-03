@@ -23,6 +23,18 @@ Windows regeneration's Parquet hash discrepancy remains unresolved. Earlier coun
 below describe their respective historical runs. Gold/harm has not been performed
 and no gold/harm work is scheduled for this deadline.
 
+**Update 3 Dec (PRD-1).** A later change to `candidate_privacy.py` and the generated
+cleaner template gives the experimental cleaner a new hash,
+`41c23c2303aec0d1b2fbf05ac305c88ad649349a6ce73fc380771a50878652d7`. The hashes and counts
+above record runs made at their own hashes and are kept as written. The `prd1_cleaner_revalidation`
+node in [validation.json](validation.json) re-runs the real-job experiment (26 packs, 52
+selected parts, no failures), the 124-row markup replay and the 168-row
+notebook/issues/web-code replay against the new cleaner: all rows kept unchanged, zero
+second-pass changes, zero network reads. The six cached Kaggle/FineMath pilot parts were not
+re-run because their caches are not on the machine that ran this; they keep their earlier
+evidence. Test log: [tests.txt](../privacy-cleaner-performance/tests.txt) (482 passed).
+Performance and control evidence: [privacy-cleaner-performance](../privacy-cleaner-performance/README.md).
+
 `integration_proposal.py` builds a standalone experimental cleaner from a verified
 copy of production cleaner `b9e78f73` plus an explicit extension. Production
 `spec_v1_1/clean.py`, `pipeline/clean.json` and `shards/pack_table.json` are unchanged.
