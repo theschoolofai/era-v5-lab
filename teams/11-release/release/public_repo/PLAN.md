@@ -37,12 +37,12 @@ The checker fails, and builds nothing, when a file that goes in breaks one of th
 
 | Rule | What the checker looks for | Files left out | They come back when |
 |---|---|---|---|
-| No hardware names | GPU and CPU model names, laptop names and cloud machine types, in every file | 71 | The owner team writes the hardware type only |
+| No hardware names | GPU and CPU model names, laptop names and cloud machine types, in every file | 48 | The owner team writes the hardware type only |
 | The KAS head code is held back | The name in a path, and code that defines or uses the parts of the head | 84 | TSAI decides on Sat 5 Dec 2026 |
 
 `layout.json` lists each file. A new file that breaks a rule makes the checker fail until it is fixed or listed. The second rule also holds back code that only uses the head, such as `train_week2.py`. So the public repository does not train a model before the decision. TSAI may narrow the rule in `layout.json`.
 
-32 more files stay out because they name a person. Public text names teams only. Release found them by hand, so a new one does not make the checker fail.
+35 more files stay out because they name a person. Public text names teams only. Release found them by hand, so a new one does not make the checker fail.
 
 The checker also fails on an access key, a private key, a signed link or an e-mail address.
 
@@ -78,7 +78,6 @@ Release found these by a search for licence words. Each team confirms that its f
 | Names of people: remove them, or leave the files out | The owner teams in `layout.json` |
 | Hardware names: write the type only | The owner teams in `layout.json` |
 | The held-back head: which files come in | TSAI, KE2 |
-| Home folder names in four kept files | Data A, Tokenizer |
 | Data A's data card, when it is approved, and `onboarding`, after #974 | Data A, Release |
 | Tests that fail in the built folder: see below | Data B, Monitoring, Evaluation, Post-training, Release |
 | Paths that kept code names and the list leaves out: take them in, or say that they are not needed | Each owner team |
