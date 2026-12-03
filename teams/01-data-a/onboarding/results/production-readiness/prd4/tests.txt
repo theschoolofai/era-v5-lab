@@ -1,0 +1,60 @@
+# prd4 test log
+# base: d425d76fc51cd1bf66cebc1a5844bf2948e29532 (g1-b2-production-readiness) + the prd4 files of this delivery
+# python: Python 3.12.11; pyarrow 23.0.1; pytest 9.1.1; platform: Darwin arm64
+# date: 2026-12-03T06:25Z
+
+## 1. Whole onboarding suite: python -m pytest teams/01-data-a/onboarding/tests -q
+........................................................................ [ 14%]
+........................................................................ [ 29%]
+........................................................................ [ 44%]
+........................................................................ [ 59%]
+........................................................................ [ 74%]
+...................................................................... [ 88%]
+.......................................................                  [100%]
+485 passed, 2 subtests passed in 39.93s
+
+## 2. prd4 tests: python -m pytest teams/01-data-a/onboarding/tests/test_production_conversion.py -v
+============================= test session starts ==============================
+platform darwin -- Python 3.12.11, pytest-9.1.1, pluggy-1.7.0 -- ~/era5/capstone/B2-Production/era-v5-lab/../.venv-prd4/bin/python
+rootdir: ~/era5/capstone/B2-Production/era-v5-lab
+plugins: anyio-4.16.0
+collecting ... collected 36 items
+
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_fixture_conversion_meets_contracts PASSED [  2%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_ids_records_and_bytes_stable_across_batches_and_workers[batch1-w1] PASSED [  5%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_ids_records_and_bytes_stable_across_batches_and_workers[batch7-w3] PASSED [  8%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_ids_records_and_bytes_stable_across_batches_and_workers[batch1000-w2] PASSED [ 11%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_part_size_changes_bytes_not_ids_or_records PASSED [ 13%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_large_row_group_streamed_read_gives_identical_output PASSED [ 16%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_interrupted_run_resumes_without_duplicates PASSED [ 19%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_sigkill_then_resume_matches_uninterrupted_run PASSED [ 22%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_sigkill_of_pool_parent_stops_orphaned_workers PASSED [ 25%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_corrupted_committed_part_is_redone_on_resume PASSED [ 27%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_finished_run_is_idempotent_and_refuses_other_configuration PASSED [ 30%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_resume_refuses_changed_configuration_but_allows_new_workers PASSED [ 33%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_quarantine_accounts_for_every_row_and_fails_closed PASSED [ 36%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_volume_limit_takes_assets_in_order_and_reports_shortfall PASSED [ 38%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_compressed_jsonl_assets_and_bad_lines PASSED [ 41%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_messages_adapter_reuses_existing_renderer PASSED [ 44%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_memory_guard_fails_closed PASSED [ 47%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_verify_detects_tampering PASSED [ 50%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_fixture_and_candidate_need_their_explicit_modes PASSED [ 52%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_held_source_refused_before_any_read PASSED [ 55%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_candidate_test_volume_is_bounded PASSED [ 58%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_production_mode_stays_blocked_with_a_draft_request PASSED [ 61%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_pending_or_inconsistent_request_refused[<lambda>-resources pending] PASSED [ 63%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_pending_or_inconsistent_request_refused[<lambda>-unresolved] PASSED [ 66%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_pending_or_inconsistent_request_refused[<lambda>-volume limit pending] PASSED [ 69%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_pending_or_inconsistent_request_refused[<lambda>-only proposed] PASSED [ 72%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_pending_or_inconsistent_request_refused[<lambda>-unsafe path] PASSED [ 75%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_pending_or_inconsistent_request_refused[<lambda>-differ from the registry] PASSED [ 77%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_pending_or_inconsistent_request_refused[<lambda>-outputs.root is pending] PASSED [ 80%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_pending_or_inconsistent_request_refused[<lambda>-schema] PASSED [ 83%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_output_safety PASSED [ 86%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_asset_hash_mismatch_refused PASSED [ 88%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_plan_local_folder PASSED [ 91%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_plan_remote_lists_lfs_hashes_with_pagination PASSED [ 94%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_acquire_verifies_resumes_and_feeds_a_candidate_test_run PASSED [ 97%]
+teams/01-data-a/onboarding/tests/test_production_conversion.py::test_converted_parts_pass_the_real_clean_job_through_dispatch PASSED [100%]
+
+============================= 36 passed in 19.62s ==============================
