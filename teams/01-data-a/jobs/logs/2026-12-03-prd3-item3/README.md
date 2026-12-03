@@ -59,7 +59,7 @@ Every command and its output is in `run.txt`.
 | `count_real_rows.py --from-rows`, recount (section 10) | 39.12 | the same rows; every row aligned |
 | `count_real_rows.py --from-rows`, second recount (section 11) | 43.17 | same two hashes; reading sheets identical |
 | onboarding tests, after the real-data pass (section 13) | 26.81 | 449 passed, 2 subtests passed |
-| `price_real_reads.py`, footers only, after access to the bigcode sources (section 14) | 161.42 | 59,582,652 footer bytes; 26 of 34 packs readable; picks match B2's record |
+| `price_real_reads.py`, footers only, after access to the bigcode sources (section 14) | 161.42 | 59,582,652 footer bytes; 27 of 34 packs readable (`jupyter-scripts` priced, not read: no sampling design); picks match B2's record |
 | `count_real_rows.py --include-gated … --reuse-rows …`, gated read and count of all packs (section 15) | 348.35 | 72,246 rows from 26 packs; 170,251,805 new bytes read |
 | `count_real_rows.py --from-rows`, two recounts of section 15's rows (section 16) | 118.39, 116.68 | the same counts as section 15; the same evidence in both recounts; reading sheets identical |
 | onboarding tests, after the gated read (section 18) | 25.67 | 449 passed, 2 subtests passed |
