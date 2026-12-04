@@ -7,13 +7,13 @@ python -I teams/01-data-a/spec_v1_3/build/build_clean.py
 ```
 
 It starts as a copy of spec v1.1 (commit `4b1d7720`, byte for byte) and differs from the v1.2 cleaner
-(`spec_v1_1/clean.py`) in four ways. `spec_v1_1/`, its sheet, its cleaner and every earlier pin are not changed.
+(`spec_v1_1/clean.py`) in five ways. `spec_v1_1/`, its sheet, its cleaner and every earlier pin are not changed.
 
 ## Pin
 
 `CLEANER_VERSION = "1.3"`. The pin is the SHA-256 of `spec_v1_3/clean.py`:
 
-`f9cd1f19c1e7ab69bed719cd8d03e4a837a979b5df2c3f53dcbcf63325e3f434`
+`5136c82d1fdd663fcbe40dea96f7fa641acde2c9b45df4e9107fc5ed22d9a45a`
 
 It is in `pipeline/clean.json` (`clean` and `clean_sha256`). The v1.2 pin `d2fc1ee5182a92e124e340a35e6dac136f46a35211a3090a0a558c35be11e6b0`
 and `b9e78f73…` (#948) stay as they are in the job configs that used them.
@@ -34,7 +34,19 @@ and `b9e78f73…` (#948) stay as they are in the job configs that used them.
    (`<key> = "<value>"`) no longer makes the value after it a secret, because `>` ends the name. The `<KEY>` and `<PASSWORD>` markers that
    `DA-B4-009` turns into `EXAMPLE_KEY` and `EXAMPLE_PASSWORD` are not masked keys and are not changed.
 
-E-mail handling is not changed (the v1.2 rules stay as they are).
+5. **Every e-mail address becomes `<EMAIL>`, on every pack** (TSAI's ruling). New card `DA-F1-007` (family `shared`, code F1), the last rule on every pack,
+   after the family's rules, the shared F1 and `DA-E3-005`. Role mailboxes (`info@`, `support@`), example and test domains, `noreply` and `git@`
+   addresses are masked too, and so is the user name of `https://user@host`. The older e-mail rules (English `DA-F1-005`, the shared F1, `cadj-commits`,
+   Indic F1) are not changed and run first, so nothing else changes: their phone, address and drop decisions are the same as in v1.2. The matcher
+   is the ligature-aware one of #1049, moved in by #4 (a Latin ligature U+FB00 to U+FB06 in an address counts as its letters); a test keeps the card's
+   pattern equal to `_F1_EMAIL_WITH_LIGATURES` in `build/f1_rule.py`. One deviation from "every address": a name whose last part is a file ending
+   (`logo@2x.png`, `.jpg`, `.svg`, `.js`, `.css` and the others of `_F1_FILE_END`, without `.md`, `.py` and `.rs`, which are also country
+   domains) is not an address and stays.
+
+Known behaviour of the e-mail card: `git@github.com:org/repo` and `https://user@host` become `<EMAIL>` (the ruling covers every address);
+on `ind-sa-fw2` a Latin line of 25 or more characters is deleted by `DB-H3-001` before the shared cards run, so an address (or key) on that
+line is gone without a placeholder; on some Indic packs and `sci-finepdfs` a document with Latin text is dropped before. The frozen p1536
+tokenizer has no unit for `<EMAIL>` or `<SECRET>`: each is 3 tokens (`<`, a word piece, `>`), as `EXAMPLE_SECRET` was 3 tokens.
 
 ## Registering a pack
 
@@ -47,12 +59,13 @@ registered is refused.
 `python -m pytest teams/01-data-a/spec_v1_3/tests -q` (run each tests folder on its own: `spec_v1_1/tests` has files with the same names).
 
 - `tests/test_clean_v1_3.py`: new, for what v1.3 adds (the pin, the 38-pack table, refusing unknown packs, one key of each type on every pack,
-  a pack registered at the next build, v1.2 and v1.3 giving the same output on text with no key).
+  a pack registered at the next build, v1.2 and v1.3 giving the same output on text with no key or address, the e-mail card on every pack, the ligature
+  positions, the file-name exception and the country domains).
 - The cleaner tests of `spec_v1_1/tests` are ported and run on `spec_v1_3/clean.py`: `test_clean`, `test_clean_regressions`,
   `test_binary_phone_guard`, `test_da_b4_001_latex`, `test_f1_org_email`, `test_narrow_collation_guards`, `test_medicine_english`,
   `test_medicine_indic`, `test_medicine_math`, `test_medicine_sci` and the five `test_speed_equivalence_*` files. Only the paths changed,
-  and the tests whose subject changed on purpose: the version (1.3), the rule count (247), unknown packs raise, the six packs are registered
-  (not in F1), the key card is in the scope table, and `cadj-commits` is also in the key rule's scope. The `test_medicine_*` files now read
+  and the tests whose subject changed on purpose: the version (1.3), the rule count (248), unknown packs raise, the six packs are registered
+  (not in F1), the key and e-mail cards are in the scope table, and `cadj-commits` is also in their scope. The `test_medicine_*` files now read
   the rules from `specv1_3.md`, and test only the rule IDs they always tested.
 - Not ported, because they test tools that stay in `spec_v1_1/` and are not copied: `test_combine_spec` (the one-time sheet merge),
   `test_collect_reading_prs`, `test_reading_check`, `test_reading_recall`, `test_show_examples`, the `use_clean.py` tests of `test_clean`, and
@@ -62,7 +75,7 @@ registered is refused.
 
 [`../jobs/logs/2026-12-04-r6-cleaner-v1-3/`](../jobs/logs/2026-12-04-r6-cleaner-v1-3/README.md):
 
-- the full test output, with tree-sitter 0.26.0 and tree-sitter-language-pack 1.22.1 (`spec_v1_3` 2037, `spec_v1_1` 2050, `pipeline` 1002 and 2 skipped, `ke2` 141);
-- gold harm on the 38 sample packs: `DA-E3-005` changes 0 of 4,768 gold documents, and every other result equals v1.2's (`scripts/run_current_harm.py`);
-- the 19,000 sample documents against v1.2: 18,995 identical and 5 that differ only in the placeholder; the key rule changes none (`scripts/compare_v1_2_v1_3.py`);
-- four real parts, 127,811 rows: 87 documents differ, 83 only in the placeholder and 4 by the key rule (a PEM header with no END line in code-python); no key pattern is left in the cleaned text (`scripts/real_part_keys.py`).
+- the full test output, with tree-sitter 0.26.0 and tree-sitter-language-pack 1.22.1 (`spec_v1_3` 2176, `spec_v1_1` 2050, `pipeline` 1002 and 2 skipped, `ke2` 141);
+- gold harm on the 38 sample packs: `DA-E3-005` changes 0 of 4,768 gold documents; `DA-F1-007` changes 4 (cadj-commits 1, en-nemotroncc 2, ind-bn-fw2 1), which puts ind-bn-fw2 over the 1% limit; every other result equals v1.2's (`scripts/run_current_harm.py`);
+- the 19,000 sample documents against v1.2: 18,830 identical, 5 that differ only in the placeholder and 165 only by the e-mail card; the key rule changes none (`scripts/compare_v1_2_v1_3.py`);
+- four real parts, 127,811 rows: 440 documents differ, 83 only in the placeholder, 4 by the key rule (a PEM header with no END line in code-python) and 353 by the e-mail card; no key pattern and no address is left in the cleaned text (`scripts/real_part_keys.py`).

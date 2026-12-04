@@ -1,6 +1,9 @@
 """Cleaner v1.2 against v1.3 on real parts: what the key rule (DA-E3-005) changes, and whether a key is left in the cleaned text.
 IDs and counts only, never text. v1.3 writes <SECRET> where v1.2 wrote EXAMPLE_SECRET (TSAI, #1342): a difference is "placeholder only"
 when v1.2's output with that one string mapped equals v1.3's, "key rule" when v1.3 has more <SECRET> than that, and "other" otherwise.
+v1.3 also masks every e-mail address as <EMAIL> (DA-F1-007, TSAI): the script runs v1.3 once more without that card, and a document where the
+two differ is "email" (and "other" if it also differs from v1.2 in any other way). "address_left_v1_3" lists kept documents where the e-mail card
+would still change the cleaned text (should be none).
 
 python -I teams/01-data-a/spec_v1_3/scripts/real_part_keys.py --out result.json <split>/<pack>/<part>.parquet ...
 
@@ -20,20 +23,25 @@ def load(name, path):
     spec = importlib.util.spec_from_file_location(name, path); mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); return mod
 
 def init():
-    global old, new
+    global old, new, no_email
     old = load("clean_v12", A / "spec_v1_1/clean.py"); new = load("clean_v13", A / "spec_v1_3/clean.py")
+    no_email = load("clean_v13_no_email", A / "spec_v1_3/clean.py"); no_email._SHARED = (no_email._shared_e3_005,)
 
 def work(args):
     pack, rows = args
     out = []
     for r in rows:
         d = dict(r, pack_id=pack, url="")
-        a, b = old.clean(d), new.clean(d)
+        a, b, b0 = old.clean(d), new.clean(d), no_email.clean(d)
         ta = a[1] if a[0] != "drop" else None
         tb = b[1] if b[0] != "drop" else None
         am = (a[0], ta.replace("EXAMPLE_" + "SECRET", "<SECRET>")) if ta is not None else a
-        kind = "same" if a == b else "placeholder" if am == b else "key" if (tb is not None and ta is not None and tb.count("<SECRET>") > am[1].count("<SECRET>")) else "other"
-        out.append((r["doc_id"], a[0], b[0], kind, bool(ta and WRITER_KEYS.search(ta)), bool(tb and WRITER_KEYS.search(tb))))
+        def base(x):  # v1.2 against x, where x has no e-mail masking
+            tx = x[1] if x[0] != "drop" else None
+            return "same" if a == x else "placeholder" if am == x else "key" if (tx is not None and ta is not None and tx.count("<SECRET>") > am[1].count("<SECRET>")) else "other"
+        kind = "same" if a == b else ("email" if base(b0) != "other" else "other") if b != b0 else base(b)
+        left = tb is not None and new._shared_f1_007()(dict(d, text=tb))[0] == "fix"
+        out.append((r["doc_id"], a[0], b[0], kind, bool(ta and WRITER_KEYS.search(ta)), bool(tb and WRITER_KEYS.search(tb)), left))
     return out
 
 def main():
@@ -49,7 +57,8 @@ def main():
             results[f"{path.parent.parent.name}-{pack}-{path.stem}"] = {
                 "rows_read": len(res), "kept_v1_2": sum(x[1] != "drop" for x in res), "kept_v1_3": sum(x[2] != "drop" for x in res),
                 "documents_that_differ": len(differ), "differ_placeholder_only": [x[0] for x in differ if x[3] == "placeholder"],
-                "differ_key_rule": [x[0] for x in differ if x[3] == "key"], "differ_other": [x[0] for x in differ if x[3] == "other"],
+                "differ_key_rule": [x[0] for x in differ if x[3] == "key"], "differ_email": [x[0] for x in differ if x[3] == "email"],
+                "address_left_v1_3": [x[0] for x in res if x[6]], "differ_other": [x[0] for x in differ if x[3] == "other"],
                 "kept_with_a_writer_key_pattern_v1_2": [x[0] for x in res if x[4]],
                 "kept_with_a_writer_key_pattern_v1_3": [x[0] for x in res if x[5]],
             }
