@@ -633,3 +633,40 @@ def test_a_parts_copy_without_its_summary_is_a_named_problem(streamed, tmp_path)
     (store / "pk-b/shards_summary.json").write_text("not json", encoding="utf-8")
     r = rdl.reconcile(store, dl, gs, stamp=True)
     assert not r["ok"] and sum("its shards_summary.json says None" in p for p in r["problems"]) == 2
+
+
+# --- clean_job.py --claim: a production part outside the run of record's sample manifest -----------------------------------
+
+def claim_of(work, part="train/pk-a/part-00000.parquet"):
+    entry = json.loads((work / "00-clean/job_summary.json").read_text(encoding="utf-8"))["parts"][0]
+    return {"schema": "part-claim-v1", "part": part, "sha256": entry["input_sha256"], "bytes": 1234, "rows": entry["input_rows"]}
+
+
+def test_a_part_cleaned_by_claim_records_the_mode_and_the_claim(work, cfg, table, tmp_path, dictionary):
+    edit_json(work / "00-clean/job_summary.json", scope="streaming (claim)", claim=claim_of(work))
+    p = load(work, cfg)
+    assert p["clean"]["scope"] == "streaming (claim)" and p["clean"]["claim"] == claim_of(work)
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out, dictionary) == 0
+    m = json.loads((out / "parts/train/pk-a/part-00000.parquet.json").read_text(encoding="utf-8"))
+    assert m["clean"]["scope"] == "streaming (claim)" and m["clean"]["claim"]["sha256"] == m["raw_input"]["sha256"]
+    assert m["clean"]["config_sha256"] == sha(cfg)  # the config of record, unchanged by the claim
+
+
+def test_a_part_cleaned_from_the_manifest_records_its_scope_and_no_claim(work, cfg):
+    edit_json(work / "00-clean/job_summary.json", scope="partial (--only)")
+    p = load(work, cfg)
+    assert p["clean"]["scope"] == "partial (--only)" and "claim" not in p["clean"]
+
+
+@pytest.mark.parametrize("key,value", [("part", "train/pk-a/part-00009.parquet"), ("sha256", "9" * 64), ("rows", 99)])
+def test_a_claim_that_is_not_the_clean_jobs_part_stops_it(work, cfg, key, value):
+    edit_json(work / "00-clean/job_summary.json", scope="streaming (claim)", claim={**claim_of(work), key: value})
+    with pytest.raises(provenance.Stop, match=f"the clean job's claim gives {key}"):
+        load(work, cfg)
+
+
+def test_a_claim_scope_without_its_claim_stops_the_part(work, cfg):
+    edit_json(work / "00-clean/job_summary.json", scope="streaming (claim)")
+    with pytest.raises(provenance.Stop, match="without the claim"):
+        load(work, cfg)

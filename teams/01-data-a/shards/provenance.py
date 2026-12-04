@@ -52,6 +52,10 @@ next to it. The manifest is read for run_id, git_commit and failed checks only. 
 stage's (shard_writer.py checks the tokenizer file against it). part_manifest() is what the shard stage writes for the
 part; reconcile_drop_list.py names the applied drop list in it once global dedup has run. The full-chain mode above is
 unchanged and stays the default.
+A production part is not in the run of record's sample manifest, so its clean job runs with clean_job.py --claim (scope
+"streaming (claim)"): the same cfg/clean.json, so the same config_sha256 for every part, and the part checked against its
+claim instead of the manifest. The claim's part, sha256 and rows must be the clean job's part entry; the part manifest's
+"clean" records the scope and the claim.
 
 processing_record(manifest) is what <run>/cleaning_pipeline.json says: the processing behind every shard of the run (no
 link to the manifest, which is rewritten after every stage). run_pipeline.py's shard stage writes that file with
@@ -69,6 +73,7 @@ SPLITS = ("train", "heldout")
 NEEDED_STAGES = ("clean", "overlap", "dedup", "apply", "f2")
 DEFERRED = "deferred to the global drop list"
 PART_SCHEMA = "part-provenance-v1"
+CLAIM_SCOPE = "streaming (claim)"  # clean_job.py --claim: the part was checked against its claim, not the run's manifest
 
 
 class Stop(Exception):
@@ -429,14 +434,28 @@ def load_streamed(input_part, manifest):
                    f"{clean_config.name} has minhash on")
     if cleaned.get("output_rows") != f2["rows"]:
         raise Stop(f"{split}/{part}: the clean job wrote {cleaned.get('output_rows')} rows, F2 read {f2['rows']}")
+    scope = job.get("scope")
+    claim = job.get("claim") if scope == CLAIM_SCOPE else None
+    if scope == CLAIM_SCOPE:  # clean_job.py --claim: the part was checked against its claim, not the run's manifest
+        if not isinstance(claim, dict):
+            raise Stop(f"{job_path}: scope {CLAIM_SCOPE!r} without the claim it was checked against")
+        want = {"part": f"{split}/{part}", "sha256": cleaned["input_sha256"], "rows": cleaned.get("input_rows")}
+        wrong = [k for k, v in want.items() if claim.get(k) != v]
+        if wrong:
+            raise Stop(f"{split}/{part}: the clean job's claim gives {', '.join(f'{k} {claim.get(k)!r}' for k in wrong)}, "
+                       f"its part entry {', '.join(f'{k} {want[k]!r}' for k in wrong)}")
     summary = {k: cleaned[k] for k in ("status", "input_rows", "output_rows", "actions", "drop_reasons", "quarantined", "minhash")
                if k in cleaned}
+    clean_record = {"clean_py_sha256": job["clean_sha256"], "status": cleaned.get("status"),
+                    "config_sha256": job["config_sha256"], "cleaned_part_sha256": cleaned["output_sha256"], "summary": summary,
+                    "scope": scope}
+    if claim is not None:  # the part manifest records the clean mode and the claim the raw part was checked against
+        clean_record["claim"] = {k: claim.get(k) for k in ("schema", "part", "sha256", "bytes", "rows")}
     return {
         "part": {"split": split, "part": part, "pack_id": pack_id, "path": input_part.as_posix()},
         "final": {"sha256": final_sha, "rows": rows},
         "raw_input": {"sha256": cleaned["input_sha256"], "part": f"{split}/{part}"},
-        "clean": {"clean_py_sha256": job["clean_sha256"], "status": cleaned.get("status"),
-                  "config_sha256": job["config_sha256"], "cleaned_part_sha256": cleaned["output_sha256"], "summary": summary},
+        "clean": clean_record,
         "dedup": {"status": DEFERRED, "drop_list_sha256": "", "removed_by_dedup": None, "removed": None},  # not known yet
         "deferred": {"overlap": DEFERRED, "dedup": DEFERRED, "apply": DEFERRED},
         "local": {"clean_dir": clean_dir.as_posix()},  # for the shard stage only; never written to a manifest
