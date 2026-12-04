@@ -574,7 +574,7 @@ def test_expert_growth_check_hides_absolute_paths_and_reports_a_missing_closure(
         steps=2,
         prime_steps=1,
         train_batches=4,
-        closure="/Users/nobody/home/lab/expert_closure.py",  # does not exist: the gate was asked for and cannot run
+        closure="/nonexistent/lab/expert_closure.py",  # does not exist: the gate was asked for and cannot run
     )
     report = run(cfg)
     assert report["team5_gate"]["pass"] is False and "does not exist" in report["team5_gate"]["error"]
@@ -589,3 +589,34 @@ def test_expert_growth_check_hides_absolute_paths_and_reports_a_missing_closure(
     assert routing["fraction_topk_within_one_parent"]["step0"] == 1.0  # new/old = 2 >= top_k = 2: every top-k ties
     assert routing["distinct_expert_matrices_at_step0"] == routing["expected_if_symmetry_held"] == 4
     assert {"min_loss", "min_step", "steps_above_parent", "first_above_parent_step"} <= set(report["recovery"])
+
+
+def test_routing_diagnostics_runs_at_a_tiny_size_and_sees_zero_router_gradient():
+    import routing_diagnostics
+
+    cfg = CheckConfig(old=8, new=32, d_model=8, hidden=4, n_blocks=1, steps=3, prime_steps=1, train_batches=4)
+    report = routing_diagnostics.run(cfg)
+    assert {"config", "torch", "hardware_type", "source", "router_grad_max_first_batch", "blocks", "totals"} <= set(
+        report
+    )
+    assert set(report["blocks"]) == {"blocks.0.moe"}
+    block = report["blocks"]["blocks.0.moe"]
+    assert {
+        "groups",
+        "moved_slot_patterns",
+        "moved_pairs_bit_identical",
+        "unmoved_copies_of_moved_groups_identical_to_snapshot",
+        "groups_never_routed_to",
+        "router_rows_moved",
+        "copies_of_a_parent_share_one_router_row",
+    } <= set(block)
+    assert block["groups"]["zero_copies_moved"] + block["groups"]["two_copies_moved"] + block["groups"]["other"] == 8
+    grad = report["router_grad_max_first_batch"]
+    assert (
+        grad["grown"]["blocks.0.moe"] == 0.0
+    )  # growth factor 4 >= top_k 2: both selected experts are identical copies
+    assert grad["parent"]["blocks.0.moe"] > 0.0
+    totals = report["totals"]
+    assert totals["growth_factor"] == 4 and totals["carried_updates"] == 3 and totals["max_distinct"] == 32
+    assert report["hardware_type"].startswith("cpu, ")
+    assert "/Users/" not in str(report) and "/home/" not in str(report)
