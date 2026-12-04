@@ -1,0 +1,17 @@
+Output (2.1GiB / 19.5GiB)
+/kaggle/working
+    .virtual_documents
+	checkpoint_engine.py
+	kaggle_resume_verify
+		run_b	
+			nvme_r1
+			nvme_r2
+		shared_store
+			run-b-same-ws
+		run_c
+			nvme_r1
+			nvme_r2
+			shared_store
+		team7_resume_evidence.json
+	tensor_shard_serialization.py
+	verify_resume_muon_2.py

@@ -1,0 +1,70 @@
+Device: cuda | Shard: /kaggle/input/datasets/tsmurthy/gutenbrg2b-binary/gutenberg_200m_tokens.bin (4,001,177,452 tokens, source=real_file)
+
+=== TEAM 7 RESUME & MUON VERIFICATION EVIDENCE ===
+data position restored after restart: yes
+{
+  "metadata": {
+    "generated_at_utc": "2026-11-30T12:29:51.226774+00:00",
+    "device": "cuda",
+    "cuda_available": true,
+    "torch_version": "2.11.0+cu130",
+    "cuda_version": "13.0",
+    "nccl_version": "(2, 28, 9)",
+    "seed": 2026,
+    "config_sha256": "21103d7ccf292118f7308647eee490d3708b0c062a6678a10bf3be0a18abc518",
+    "tokenizer_hash": "gutenberg-bpe-32k-v1",
+    "shard_path": "/kaggle/input/datasets/tsmurthy/gutenbrg2b-binary/gutenberg_200m_tokens.bin",
+    "shard_exists": true,
+    "shard_source": "real_file",
+    "token_count": 4001177452,
+    "vocab_size": 50257,
+    "seq_len": 512,
+    "global_batch_size": 8,
+    "total_steps": 16,
+    "kill_after_step": 9,
+    "run_ids": {
+      "same_ws": "run-b-same-ws",
+      "diff_ws": "run-c-diff-ws"
+    },
+    "world_size_transition_note": "2 -> 1 resharding splits the same global batch across 1 micro-shard instead of 2, which can change floating-point reduction order and produce small numeric deltas vs 2 -> 2."
+  },
+  "data_position_restored_after_restart": "yes",
+  "resume_step": 10,
+  "batch_hash_uninterrupted_step10": "3008957215b3475d558ee74ce9844c208b5df4f33305568a76b189707cba1168",
+  "batch_hash_same_world_size_step10": "3008957215b3475d558ee74ce9844c208b5df4f33305568a76b189707cba1168",
+  "batch_hash_diff_world_size_step10": "3008957215b3475d558ee74ce9844c208b5df4f33305568a76b189707cba1168",
+  "loss_step10_uninterrupted": 4.47090482711792,
+  "loss_step10_same_ws": 4.470905065536499,
+  "loss_step10_diff_ws": 4.470905303955078,
+  "abs_loss_diff_same_ws": 2.384185791015625e-07,
+  "abs_loss_diff_diff_ws": 4.76837158203125e-07,
+  "scalars_same_ws": {
+    "restored_step": 9,
+    "restored_lr_muon": 0.004629874257261827,
+    "saved_lr_muon": 0.004629874257261827,
+    "lr_muon_matched": true,
+    "restored_lr_adamw": 9.259748514523655e-05,
+    "saved_lr_adamw": 9.259748514523655e-05,
+    "lr_adamw_matched": true,
+    "restored_muon_mom": 118.64902386307385,
+    "saved_muon_mom": 118.64902386307385,
+    "muon_mom_matched": true,
+    "manifest_next_batch_hash": "3008957215b3475d558ee74ce9844c208b5df4f33305568a76b189707cba1168",
+    "manifest_batch_hash_matched": true
+  },
+  "scalars_diff_ws": {
+    "restored_step": 9,
+    "restored_lr_muon": 0.004629874257261827,
+    "saved_lr_muon": 0.004629874257261827,
+    "lr_muon_matched": true,
+    "restored_lr_adamw": 9.259748514523655e-05,
+    "saved_lr_adamw": 9.259748514523655e-05,
+    "lr_adamw_matched": true,
+    "restored_muon_mom": 118.649025533084,
+    "saved_muon_mom": 118.649025533084,
+    "muon_mom_matched": true,
+    "manifest_next_batch_hash": "3008957215b3475d558ee74ce9844c208b5df4f33305568a76b189707cba1168",
+    "manifest_batch_hash_matched": true
+  },
+  "optimizer_step_time_share_pct": 20.16
+}
