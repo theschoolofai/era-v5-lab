@@ -15,13 +15,14 @@ KEYS
   --layout flat (default): <prefix>/<file>, the writer's own relative URIs. pack-split: <prefix>/<pack>/<split>/<file>, the
   layout of shard_manifest_v1.template.json. A manifest URI that is already s3://... is used as it is.
 RECEIPT (--out, JSON): every object (key, expected and read sha256, bytes, status), the counts, the sha256 of the local
-  shards_summary.json and of the manifest list, "verified" and "raw_deletion_allowed". Deletion is allowed only when this
-  was not a dry run, every written shard is covered, and every object read back with the expected sha256 and size.
+  shards_summary.json and of the manifest list, and "verified": true only when this was not a dry run, every written
+  shard is covered, and every object read back with the expected sha256 and size. A receipt never allows deletion on its
+  own: its "raw_deletion_allowed" is always false, and only --gate, which also needs the invariants PASS, can say true.
 GATE (--gate): the step that deletes raw data runs this first. It re-reads the local shard folder and refuses unless
   - the invariants report (part_invariants.py --inventory) is a PASS of every part, made from this shard folder
-    (shards_summary.json sha256) and this expected inventory (sha256), and names every inventory part: a part that
-    failed, was skipped or is missing blocks deletion;
-  - the receipt is a real read-back that allows deletion, still describes these shards (same summary and manifest-list
+    (same shards_summary.json sha256, manifest-list sha256 and shard set) and this expected inventory (sha256), and
+    names every inventory part: a part that failed, was skipped or is missing blocks deletion;
+  - the receipt is a verified real read-back that still describes these shards (same summary and manifest-list
     sha256, same shard set), and records, for every object of the plan, status ok with read sha256 and read bytes equal
     to the expected ones; an object missing from the receipt or listed twice blocks deletion.
 DRY RUN (--dry-run): no network and no AWS library needed. It builds the same plan (keys, expected sha256, bytes to read),
@@ -59,6 +60,22 @@ def _manifest_sha(items):
     return hashlib.sha256("\n".join(f"{sid} {sha}" for sid, sha in sorted(items)).encode()).hexdigest()
 
 
+def shard_identity(shards_dir):
+    """What binds a receipt and an invariants report to one shard folder: the sha256 of shards_summary.json, the sha256
+    of the list "<shard_id> <manifest sha256>" over the written shards' manifests, and the written shard ids."""
+    shards_dir = Path(shards_dir)
+    summary_path = shards_dir / "shards_summary.json"
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    written = sorted({x["shard_id"] for e in summary["parts"].values() if e.get("status") == "written" for x in e["shards"]})
+    manifests = []
+    for sid in written:
+        mpath = shards_dir / f"{sid}.json"
+        if mpath.is_file() and json.loads(mpath.read_text(encoding="utf-8")).get("shard_id") == sid:
+            manifests.append((sid, sha256_file(mpath)))
+    return {"shards_summary_sha256": sha256_file(summary_path), "manifest_list_sha256": _manifest_sha(manifests),
+            "shards": written}
+
+
 def plan(shards_dir, s3, layout="flat", check_local=False):
     """The objects to read back, with their expected sha256 and size; and the problems with the local folder."""
     shards_dir = Path(shards_dir)
@@ -69,7 +86,7 @@ def plan(shards_dir, s3, layout="flat", check_local=False):
     summary_path = shards_dir / "shards_summary.json"
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
     written = {x["shard_id"]: name for name, e in summary["parts"].items() if e.get("status") == "written" for x in e["shards"]}
-    problems, objects, manifests = [], [], []
+    problems, objects = [], []
 
     def key_for(uri, pack, split):
         if uri.startswith("s3://"):
@@ -89,7 +106,6 @@ def plan(shards_dir, s3, layout="flat", check_local=False):
             problems.append(f"shard {sid}: manifest names shard {m.get('shard_id')}")
             continue
         msha = sha256_file(mpath)
-        manifests.append((sid, msha))
         b, k = key_for(mpath.name, m.get("pack_id"), m.get("split"))
         objects.append({"shard_id": sid, "file": mpath.name, "bucket": b, "key": k, "sha256": msha,
                         "bytes": mpath.stat().st_size})
@@ -119,9 +135,7 @@ def plan(shards_dir, s3, layout="flat", check_local=False):
                if p.name not in ("shards_summary.json", "cleaning_pipeline.json") and not p.name.endswith(".quality_report.json")}
     if on_disk - set(written):
         problems.append(f"manifests on disk not listed as written in shards_summary.json: {sorted(on_disk - set(written))}")
-    identity = {"shards_summary_sha256": sha256_file(summary_path), "manifest_list_sha256": _manifest_sha(manifests),
-                "shards": sorted(written)}
-    return objects, identity, problems
+    return objects, shard_identity(shards_dir), problems
 
 
 def read_back(obj, client):
@@ -161,7 +175,8 @@ def verify(shards_dir, s3, *, client=None, dry_run=False, layout="flat", workers
                        "ok": sum(r["status"] == "ok" for r in results),
                        "failed": sum(r["status"] not in ("ok", "planned") for r in results),
                        "bytes": sum(r["bytes"] or 0 for r in results)},
-            "verified": verified, "raw_deletion_allowed": verified, "problems": problems, "objects": results}
+            "verified": verified, "raw_deletion_allowed": False,  # only --gate decides, with the invariants PASS
+            "problems": problems, "objects": results}
 
 
 def gate(receipt_path, shards_dir, invariants_path, inventory_path):
@@ -192,8 +207,9 @@ def gate(receipt_path, shards_dir, invariants_path, inventory_path):
     failed = sorted(k for k, p in parts.items() if p.get("status") != "PASS")
     if failed:
         problems.append(f"{len(failed)} part(s) did not pass the invariants, e.g. {failed[:3]}")
-    if run.get("shards_summary_sha256") != identity["shards_summary_sha256"]:
-        problems.append("the invariants report was not made from this shard folder (shards_summary.json sha256 differs)")
+    for field in ("shards_summary_sha256", "manifest_list_sha256", "shards"):
+        if run.get(field) != identity[field]:
+            problems.append(f"the invariants report was not made from this shard folder (its {field} differs)")
     if inv is not None:
         if not run.get("inventory_sha256"):
             problems.append("the invariants were checked without the expected inventory")
@@ -205,8 +221,8 @@ def gate(receipt_path, shards_dir, invariants_path, inventory_path):
     # the receipt: a real, complete read-back of this shard folder
     if r.get("dry_run"):
         problems.append("the receipt is from a dry run")
-    if not (r.get("verified") and r.get("raw_deletion_allowed")) or r.get("problems"):
-        problems.append("the receipt does not allow deletion")
+    if r.get("verified") is not True or r.get("problems"):
+        problems.append("the receipt is not a verified read-back")
     for field in ("shards_summary_sha256", "manifest_list_sha256", "shards"):
         if r.get(field) != identity[field]:
             problems.append(f"the receipt's {field} is not the local shard folder's: the shards changed after the read-back")

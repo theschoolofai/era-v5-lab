@@ -34,6 +34,8 @@ Neither file changes any stage or G6's writer. Their outputs hold counts, IDs an
 | Held-out accounting | No gap is ever turned into `not_in_slice`.<br>- `not_in_slice` is accepted only for heldout parts with `validation_fraction` below 1, from the summary's own `left_out.not_in_slice`.<br>- That count must equal the slice recomputed from the ledger's doc ids with `validation_slice.in_slice`.<br>- With fraction 1.0 any `not_in_slice` fails, and any gap fails.<br>- `not_sharded` is accepted only for a folder that the summary's `--split` leaves out. |
 | Reuse the existing shard header validation | `.bin` goes through `dataio.loader.open_shard`: magic, version 2, count > 0, size = 1,024 + 4 × count. `payload_bytes` must equal the file size. |
 | The gate validates read hashes, sizes and complete coverage | For every object of a fresh local plan, the receipt must record:<br>- `status` ok;<br>- `sha256` = expected and `read_sha256` = expected;<br>- `read_bytes` = expected size.<br>An object missing from the receipt, or listed twice, blocks deletion. |
+| Re-review of `3ca72ce6`: bind both to the same manifest list | `s3_readback.shard_identity` gives three values: the summary sha256, the manifest-list sha256 and the shard ids. `part_invariants.py` writes all three into its `run` block. The gate requires the report and the receipt to each match the local folder on all three. |
+| Re-review: only the combined gate reports `raw_deletion_allowed=true` | `verify()` and the read-back CLI always write `"raw_deletion_allowed": false` and record the result as `verified`. The gate checks `verified`. |
 | Intentional held-out exclusions vs actual drops | Each part and the totals report `dropped` and `excluded` separately:<br>- `dropped`: `clean:<rule>`, `dedup:removed`, `f2:*`, and the writer's secret/empty/special/roundtrip/oversize;<br>- `excluded`: `shard:not_sharded` and `shard:not_in_slice`.<br>Rows in = written + dropped + excluded. |
 
 ## What is checked
@@ -62,8 +64,9 @@ must agree at each step:
 back too.
 - Objects are streamed and hashed in memory with `--workers` threads.
 - Expected hashes come from the local folder the writer made, never from S3.
-- The receipt sets `raw_deletion_allowed` only for a real run in which every written shard is covered and every object
-  matched.
+- The receipt sets `verified` only for a real run in which every written shard is covered and every object matched.
+- A receipt never allows deletion on its own: its `raw_deletion_allowed` is always false. Only `--gate` can report true,
+  and only with the invariants PASS.
 
 ## Evidence
 
@@ -75,10 +78,10 @@ Hardware: one laptop, CPU only (Windows, Python 3.12.7, pyarrow 23.0.1, numpy 2.
 ```
 $ python -m pytest -q teams/01-data-a/pipeline/tests/test_part_invariants.py
 .....................................                                    [100%]
-37 passed in 51.33s
+38 passed in 28.54s
 ```
 
-21 tests were added for the review. They are negative fixtures for each finding:
+22 tests were added for the two reviews. They are negative fixtures for each finding:
 
 | Area | What fails |
 |---|---|
@@ -87,7 +90,7 @@ $ python -m pytest -q teams/01-data-a/pipeline/tests/test_part_invariants.py
 | `not_sharded` | It fails when `--split` shards that folder. |
 | Shard header | Version 3 is rejected by `open_shard`, and so is an oversized `.bin`. |
 | Coverage | It fails on:<br>- a missing report;<br>- an incomplete clean job;<br>- an inventory part missing from the run;<br>- a run part not in the inventory;<br>- a raw sha256 that is not the inventory's;<br>- a missing or different recorded inventory. |
-| Gate | It refuses:<br>- failed invariants;<br>- invariants made without the inventory, or against another one;<br>- an inventory part missing from the report;<br>- a missing report;<br>- a wrong `read_sha256` or `read_bytes`;<br>- a missing or duplicated object;<br>- a gate CLI call without `--invariants`/`--inventory` (exit 2). |
+| Gate | It refuses:<br>- a report and a receipt on different manifest lists;<br>- failed invariants;<br>- invariants made without the inventory, or against another one;<br>- an inventory part missing from the report;<br>- a missing report;<br>- a wrong `read_sha256` or `read_bytes`;<br>- a missing or duplicated object;<br>- a gate CLI call without `--invariants`/`--inventory` (exit 2). |
 
 Full pipeline suite (3 Dec, before the review, on this machine):
 - this branch: `857 passed, 40 failed`;
@@ -142,6 +145,8 @@ s3_readback.py: error: --gate needs --invariants and --inventory: deletion needs
 
 A gate that can pass was also checked end to end. A stand-in client served each object from the local shard folder
 under its S3 key: 242 objects, all ok.
+- The receipt said `verified` true and `raw_deletion_allowed` false.
+- The report's `run` block named the same manifest list (`77ca676e…`) and 48 shards.
 - With the PASS report and its inventory, the gate returned no problems.
 - With a report made without `--inventory`, it refused: "not a PASS", "checked without the expected inventory".
 

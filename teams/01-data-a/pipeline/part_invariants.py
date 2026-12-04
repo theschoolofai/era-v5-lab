@@ -38,8 +38,9 @@ INPUT (defaults under --run, as run_pipeline.py lays a run out)
                Without it the report can pass, but s3_readback.py --gate refuses it: deletion needs the inventory.
 
 OUTPUT  <out>/part_invariants.json (per part: the counts by reason, tokens, PASS or the problems; totals; "run": the
-        sha256 of the shard summary, clean job summary, ledger summary and inventory it was checked against; the sha256
-        of this file) and <out>/part_invariants.csv (one row per part). Counts and IDs only, never text.
+        shard folder's identity as s3_readback.shard_identity gives it (summary sha256, manifest-list sha256, shard ids)
+        and the sha256 of the clean job summary, ledger summary and inventory it was checked against; the sha256 of
+        this file) and <out>/part_invariants.csv (one row per part). Counts and IDs only, never text.
 EXIT    0 when every part and shard passes, 1 otherwise (after writing the outputs).
 
 Columns are counted with pyarrow group_by; only held-out doc ids of a sliced run are looked at one by one. Only the
@@ -62,6 +63,7 @@ for _p in (HERE, HERE.parent / "shards", HERE.parents[1] / "06-performance"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 import inventory_check  # noqa: E402
+import s3_readback  # noqa: E402  (shard_identity: what binds this report and the S3 receipt to one shard folder)
 from validation_slice import VALIDATION_SEED, in_slice  # noqa: E402
 
 SHARD_DONE = ("written", "empty", "all_left_out", "not_sharded")
@@ -328,7 +330,7 @@ def check(clean_dir, ledger_dir, shards_dir, inventory=None, run_manifest=None):
               "dropped": total("dropped"), "excluded": total("excluded")}
     totals["rows_in_equals_written_plus_dropped_plus_excluded"] = \
         totals["rows_in"] == totals["written_docs"] + sum(totals["dropped"].values()) + sum(totals["excluded"].values())
-    run = {"shards_summary_sha256": _sha256(shards_dir / "shards_summary.json"),
+    run = {**s3_readback.shard_identity(shards_dir),
            "clean_job_summary_sha256": _sha256(clean_dir / "job_summary.json"),
            "ledger_summary_sha256": _sha256(ledger_dir / "ledger_summary.json"),
            "inventory_sha256": inv["sha256"] if inv else None, "inventory_parts": len(inv["parts"]) if inv else None,

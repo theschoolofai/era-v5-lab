@@ -414,7 +414,8 @@ def uploaded(run):
 
 def test_read_back_of_every_shard_allows_deletion(run, uploaded, tmp_path):
     r = s3r.verify(run / "shards", S3, client=uploaded, check_local=True)
-    assert r["verified"] and r["raw_deletion_allowed"] and not r["problems"]
+    assert r["verified"] and not r["problems"]
+    assert r["raw_deletion_allowed"] is False  # a receipt alone never allows deletion: only the gate does
     assert r["counts"]["shards"] == 2 and r["counts"]["objects"] == 2 * 5 + 2 and r["counts"]["ok"] == 12
     receipt = tmp_path / "receipt.json"
     receipt.write_text(json.dumps(r), encoding="utf-8")
@@ -427,7 +428,7 @@ def test_a_changed_byte_in_s3_blocks_deletion(run, uploaded):
     data[-1] ^= 1
     uploaded.objects[key] = bytes(data)
     r = s3r.verify(run / "shards", S3, client=uploaded)
-    assert not r["raw_deletion_allowed"]
+    assert not r["verified"] and not r["raw_deletion_allowed"]
     assert [o["status"] for o in r["objects"] if o["key"] == key[1]] == ["sha256 mismatch"]
 
 
@@ -530,3 +531,14 @@ def test_gate_cli_needs_invariants_and_inventory(run, receipt, tmp_path):
     assert subprocess.run(base, capture_output=True).returncode == 2
     full = base + ["--invariants", str(report), "--inventory", str(inventory(run))]
     assert subprocess.run(full, capture_output=True).returncode == 0
+
+
+def test_gate_needs_the_report_and_the_receipt_on_the_same_manifest_list(run, uploaded, tmp_path):
+    report = invariants(run, tmp_path)
+    edit_json(run / "shards/en-dclm-train-000000.json", lambda d: d.update(_note="manifest changed after the check"))
+    uploaded.upload_folder(run / "shards", "made-up-bucket", "corpus/shards")  # S3 holds the changed manifest too
+    receipt = tmp_path / "receipt.json"
+    receipt.write_text(json.dumps(s3r.verify(run / "shards", S3, client=uploaded)), encoding="utf-8")
+    assert json.loads(receipt.read_text(encoding="utf-8"))["verified"]
+    assert gate(run, receipt, report) == ["the invariants report was not made from this shard folder (its manifest_list_sha256 differs)"]
+    assert gate(run, receipt, invariants(run, tmp_path)) == []
