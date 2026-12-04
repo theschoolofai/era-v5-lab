@@ -1,6 +1,6 @@
 # How the model reaches long context: approach (Lab 5, lead addition 11)
 
-**Author:** Vardhan Walavalkar · GitHub: @vpw · Team 5 (Architecture, core member). Draft approach note; the plan, tests and evidence follow in this PR.
+**Author:** GitHub @vpw · Team 5 (Architecture, core member). Approach note with the code, needle test and toy results in this PR.
 
 **Brief item (Team 5, lead addition 11):** "Context. Plan how the model reaches long context (the position-free recalibration phase, a longer-sequence stage, or both). Which stage trains at which length?"
 
@@ -24,12 +24,12 @@
 
 | Question | Answer | How to check |
 |---|---|---|
-| Can the G5 model run with no position signal? | Almost. `GQA.rotary` with `rotary_fraction: 0` has `rotary_dim = 0` and returns its input unchanged, so the layer is position-free. But `week2/config.py` `validate()` rejects it: "rotary_fraction must be 0.5 or 1.0". | Build a `LanguageModel` with `rotary_fraction=0.0`; `validate(config)` returns that error; `rotary(x)` is the identity. |
+| Can the G5 model run with no position signal? | Almost. `GQA.rotary` with `rotary_fraction: 0` has `rotary_dim = 0` and returns its input unchanged, so the layer is position-free. At the time of this check `week2/config.py` `validate()` rejected it ("rotary_fraction must be 0.5 or 1.0"); this PR now accepts 0, 0.5 and 1.0. | Build a `LanguageModel` with `rotary_fraction=0.0`; `rotary(x)` is the identity. On `upstream/main` 493e8da3 `validate(config)` returned that error; with this PR it does not. |
 | Is the position-free model still order-aware? | Yes, through the causal mask: the last-position logits change when the earlier tokens are permuted. (Expected for a causal decoder; it is why NoPE works at all.) | Same build; compare `model(ids)[0,-1]` for a permuted prefix. |
-| Does the attention have QK-norm? | No. `GQA` has no query/key normalisation. | `grep -n "norm" harness/week2/model.py` shows only the block RMSNorms and the final norm. |
+| Does the attention have QK-norm? | Not at 493e8da3. It has since come in through #893 as `model.qk_norm` (default off); this PR does not add it. | `grep -n "qk_norm" harness/week2/model.py`. |
 | Does the trainer need a position-free switch beyond that? | The documented arm `attn3_prope_half.yaml` uses `rotary_fraction: 0.5`; there is no arm with no positions and no recalibration schedule. | `ls configs/arms`. |
 
-So the first code change a DroPE test needs is small: allow `rotary_fraction: 0` (or a `position: none` switch) in `validate()`, and add optional QK-norm to `GQA` behind a flag that defaults to off, so dry run 2's arm and its hashes do not change. I will test that default-off claim with the gradient-coverage check and the existing eager/SDPA tests, and I will not touch `dryrun2.yaml`.
+So the first code change a DroPE test needs is small: allow `rotary_fraction: 0` in `validate()` (done in this PR), and have optional QK-norm behind a flag that defaults to off (done by #893, not here), so dry run 2's arm and its hashes do not change. The gradient-coverage check (#953) and the existing tests cover the position-free switch, and `dryrun2.yaml` is not touched.
 
 ## What the sources say (cited, not measured here)
 
@@ -37,11 +37,11 @@ Provenance: the numbers below were read from the papers' HTML by a fetch tool. "
 
 **DroPE (Gelberg et al., arXiv 2512.12167).**
 - Recipe: take a RoPE-pretrained model, remove the positional embedding, continue training for a short recalibration phase "performed at the original context length". QK-norm is used during recalibration; softmax temperature scaling is applied only at evaluation on longer inputs *(summary)*.
-- Budgets *(summary)*: SmolLM-360M recalibrated with 30B, 60B and 120B tokens out of about 600B pretraining; SmolLM-1.7B 20B tokens (2% of 1T); Llama2-7B 20B tokens (0.5% of 4T). The paper does not state the 5/10/20% fractions; those are my arithmetic on the first set.
+- Budgets *(summary)*: SmolLM-360M recalibrated with three token budgets, about 5%, 10% and 20% of its pretraining tokens; SmolLM-1.7B about 2%; Llama2-7B about 0.5%. The paper states token counts, not these fractions; the percentages are my arithmetic on them.
 - When to drop *(summary, App. D.1)*: validation perplexity 23.77 if dropped at step 0 (NoPE), 22.42 at 8K, 21.73 at 14K, 21.72 for RoPE with no drop, so later is better in that from-scratch setup (about 494M parameters, 1,024-token context).
 - Needle test at 2x / 4x / 8x of the training length, SmolLM, Table 10 (verbatim): RoPE-NTK 29.84 / 14.37 / 7.19; YaRN 48.25 / 25.62 / 12.18; LongRoPE2 44.20 / 26.20 / 16.45; DroPE 74.92 / 55.00 / 52.20.
 - Open conflict inside the paper: the main text gives a peak learning rate of 1e-3 (summary), App. D.3 says the default is 3e-4 (verbatim), and Table 11 shows that 1e-3 without QK-norm is much worse than with it (6.334 vs 2.496 loss, verbatim). The learning rate is a decision for 5b, and this conflict is a reason to test it, not to copy it.
-- Validated up to 7B on RoPE transformers *(verbatim, intro)*. No source tests it on a 30B or 100B sparse MoE.
+- Validated up to 7B on RoPE transformers *(verbatim, intro)*. No source tests it on a large sparse MoE.
 
 **LightningLM report (arXiv 2606.07404), the course's own reference.**
 - Contexts (verbatim abstract and Table 16): early stages (2B, 5B) at 4,096; the 9B and 120B stages at 8,192. A schedule of two lengths, not a smooth curriculum.
@@ -50,7 +50,7 @@ Provenance: the numbers below were read from the papers' HTML by a fetch tool. "
 
 **This repo (#616, measured).** SmolLM-135M with no training: 4K input with original RoPE gives NLL 7.125; with static YaRN x2, 1.696; native 2K, 1.674. Three OpenWebMath documents, 512 targets each. It says YaRN removes the failure and does not show a gain from the extra prefix.
 
-## Draft option table (to be filled with the tests, not yet decided)
+## Option table (not yet decided)
 
 | Option | Needs from trainer/loader | Cost | Evidence today | Main risk |
 |---|---|---|---|---|
@@ -69,13 +69,13 @@ Shivanshu (5b): the DroPE fraction, recalibration tokens and learning rate to te
 
 ## What it cannot tell
 
-Scale, depth and the data mix. A 49M to 100M dense or small-MoE test says nothing certain about a 30B or 100B model, and LightningLM's own long-context reach is unmeasured. Nothing here sets a production model size; that stays with TSAI.
+Scale, depth and the data mix. A 49M to 100M dense or small-MoE test says nothing certain about a much larger model, and LightningLM's own long-context reach is unmeasured. Nothing here sets a production model size; that stays with TSAI.
 
 ## Plan and dates
 
 | Step | What | By |
 |---|---|---|
-| 1 | This approach note, then the position-free switch and default-off QK-norm with tests. **Done Sun 29 Nov:** `rotary_fraction: 0` validates and is the identity; QK-norm was added meanwhile by #893 (same `qk_norm` flag, default off), so this branch dropped its own copy on the 2 Dec merge and keeps only the position-free switch. 4 new tests; Team 5 suite after the 2 Dec merge: 522 passed, 14 skipped, 2 failed (both Team 7 checkpoint resume tests; one of them fails identically on clean `upstream/main` in my environment, torch 2.5.1 CPU, and I did not run the other on main). Gradient coverage (#953 `scan`) on baseline, `rotary_fraction=0`, `qk_norm`, both: 0 uncovered of 47, 47, 51, 51 parameters on the tiny fixture. | Sun 29 Nov |
+| 1 | This approach note, then the position-free switch and default-off QK-norm with tests. **Done Sun 29 Nov:** `rotary_fraction: 0` validates and is the identity; QK-norm was added meanwhile by #893 (same `qk_norm` flag, default off), so this branch dropped its own copy on the 2 Dec merge and keeps only the position-free switch. 4 new tests; Team 5 suite after the 2 Dec merge: 522 passed, 14 skipped, 2 failed. The two are Team 7 checkpoint-resume tests that also fail on clean `upstream/main` (98391116) in my environment (CPU, torch 2.5.1; the error says to restore on the lab's torch 2.14.1): `test_week2_kas_v2.py::ModelIntegration::test_team7_step_zero_and_committed_resume_with_real_kas_head` and the muon subtest of `test_week2_team7_checkpoints.py::Team7CheckpointTests::test_step_zero_commit_preserves_training_and_resumes`. A third test of that file (`test_precommit_recovery_preserves_initialization_and_resumes`, muon subtest) also fails on clean main there. Gradient coverage (#953 `scan`) on baseline, `rotary_fraction=0`, `qk_norm`, both: 0 uncovered of 47, 47, 51, 51 parameters on the tiny fixture. | Sun 29 Nov |
 | 2 | Needle test and the cheap arms that are not DroPE (RoPE baseline, YaRN at evaluation). Done so far: needle test, toy RoPE baseline, toy position-free baseline. Not done: 49M model, YaRN arm | Mon 30 Nov (70%) |
 | 3 | Options table filled with what exists; DroPE arms **only if the lead lifts the hold and gives the values** | Tue 1 Dec |
 | 4 | Final note with evidence | Wed 2 Dec, 07:00 IST |
