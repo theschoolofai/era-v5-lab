@@ -555,7 +555,37 @@ def test_expert_growth_check_passes_at_small_size():
     failed = {k: report[k] for k in GATED if k in report and report[k]["pass"] is False}
     assert not failed, failed
     assert report["overall"]["pass"]
-    assert report["continuation"]["completed_updates"] == cfg.steps and report["continuation"]["same_optimizer_object"]
+    cont = report["continuation"]
+    assert (
+        cont["completed_updates"] == cfg.steps and cont["muon_buf_addresses_stable"] and cont["muon_buf_values_changed"]
+    )
     assert report["step0"]["parent_loss"] > 0 and "grown_loss" in report["step0"]
     assert len(report["recovery"]["observations"]) == cfg.steps + 1
     assert "/Users/" not in str(report) and "/home/" not in str(report)
+
+
+def test_expert_growth_check_hides_absolute_paths_and_reports_a_missing_closure():
+    cfg = CheckConfig(
+        old=4,
+        new=8,
+        d_model=8,
+        hidden=4,
+        n_blocks=1,
+        steps=2,
+        prime_steps=1,
+        train_batches=4,
+        closure="/Users/nobody/home/lab/expert_closure.py",  # does not exist: the gate was asked for and cannot run
+    )
+    report = run(cfg)
+    assert report["team5_gate"]["pass"] is False and "does not exist" in report["team5_gate"]["error"]
+    assert report["overall"]["failed"] == ["team5_gate"]
+    assert report["config"]["closure"] == "expert_closure.py"
+    assert "/Users/" not in str(report) and "/home/" not in str(report)
+    assert report["parent_unchanged"] == {"pass": True, "model_unchanged": True, "optimizer_unchanged": True}
+    cont = report["continuation"]
+    assert cont["pass"] and cont["muon_buf_addresses_stable"] and cont["muon_buf_values_changed"]
+    assert cont["muon_buf_stacks_witnessed"] == 3
+    routing = report["routing"]
+    assert routing["fraction_topk_within_one_parent"]["step0"] == 1.0  # new/old = 2 >= top_k = 2: every top-k ties
+    assert routing["distinct_expert_matrices_at_step0"] == routing["expected_if_symmetry_held"] == 4
+    assert {"min_loss", "min_step", "steps_above_parent", "first_above_parent_step"} <= set(report["recovery"])

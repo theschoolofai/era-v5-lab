@@ -247,16 +247,16 @@ def grow(
     optim_state = copy.deepcopy(parent_optimizers.state_dict())
     plan = make_plan(model_state, infer_old(model_state), new, parent_of)
     names = optimizer_param_names(parent_model, parent_optimizers)
-    expanded_optim = expand_optimizer_state(optim_state, names, plan)  # fails early if the optimizer was never primed
     grown = build_grown_model(new)
     parent_params = dict(parent_model.named_parameters())
-    for n, p in grown.named_parameters():
+    for n, p in grown.named_parameters():  # a wrong builder fails here, before anything is copied
         q = parent_params.get(n)
         if q is not None and (p.device != q.device or p.dtype != q.dtype):
             raise ValueError(
                 f"{n}: the grown parameter is {p.dtype} on {p.device}, the parent's is {q.dtype} on {q.device}; "
                 "build_grown_model must return parameters on the parent's device and dtype"
             )
+    expanded_optim = expand_optimizer_state(optim_state, names, plan)  # fails if the optimizer was never primed
     grown.load_state_dict(expand_model_state(model_state, plan), strict=True)
     optimizers = optim_mod.build_optimizers(groups_mod.build_groups(grown), opt_cfg)
     grown_names = optimizer_param_names(grown, optimizers)
