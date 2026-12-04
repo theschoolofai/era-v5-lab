@@ -449,11 +449,14 @@ class Status(unittest.TestCase):
 
     def test_pin_of_bn_word_sheets(self):
         t = self.text
-        self.assertNotIn("Merge order", t)                           # this file merged before #969
-        self.assertIn("`bn_word_sheets.py` of #969 (not merged yet)", t)
+        self.assertNotIn("Merge order", t)
+        self.assertNotIn("not merged yet", t)                        # #969 merged on 4 Dec
+        self.assertIn("`bn_word_sheets.py` of #969 (merged 4 Dec, `339f629f`)", t)
         self.assertIn("`f60fdc96`", t)
-        self.assertIn("629763be1b6c987014a06ee4d9356a554ef67eda4bb227eefd760d70f35ef575", t)
-        self.assertIn("the file is not in main and is not copied here. The file's sha256 above is the pin", t)
+        sha = "629763be1b6c987014a06ee4d9356a554ef67eda4bb227eefd760d70f35ef575"
+        self.assertIn(sha, t)
+        f = Path(__file__).with_name("bn_word_sheets.py")
+        self.assertEqual(hashlib.sha256(f.read_bytes()).hexdigest(), sha)  # the pin is the file in main
 
     def test_note_documents_the_reader_column_and_its_values(self):
         self.assertIn("| `reader` |", self.text)

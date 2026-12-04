@@ -2,7 +2,7 @@
 
 Data B's reply to KE2's (Team 4) Lab 5 request (design task 00), item R6, for Bengali. File: `ke2_misspell_bn_v1.csv`.
 Same columns as Rajiv's #1013 (`ke2_misspell_hi_sa_mr_v1.csv`: hi, sa, mr), in the same order (including its per-row `reader`
-column), so the files concatenate (`kind` has a third value here, `old_spelling`; see the column table). R4 (names) for Bengali is #969 (`ke2_names_bn_v1`). `bn_word_sheets.py` of #969 (not merged yet) mined the candidates (Source, below).
+column), so the files concatenate (`kind` has a third value here, `old_spelling`; see the column table). R4 (names) for Bengali is #969 (`ke2_names_bn_v1`). `bn_word_sheets.py` of #969 (merged 4 Dec, `339f629f`) mined the candidates (Source, below).
 
 **Status: not for training or scoring use yet.** All 205 marks were proposed by a model; 190 of the 205 rows have not been read by a Bengali reader, and no row has been read by a second Bengali reader. The model was Claude Opus 5.5 (see "Generator", below).
 
@@ -109,7 +109,7 @@ TSAI asked for the generator to be recorded and for the same status as #1013, an
 - **New status sentence** (bold, in "How these were checked") and a short status at the top: not for training or scoring use until a second Bengali reader has checked the file.
 - **New column `reader`**, last, after `spot_checked`: #1013 added it to its misspellings file after our first version. The file has 11 columns now; the rows and their order did not change (then 208 rows).
 - **No "TSAI decides" mark:** TSAI's ruling of 30 Nov answered the generator question raised on #1009, so the mark asked for in the review was not added.
-- **Pin of `bn_word_sheets.py`**: see "How candidates were mined" (that file is only on the #969 branch for now, not in main; its sha256 is the pin).
+- **Pin of `bn_word_sheets.py`**: see "How candidates were mined" (that file is in main since #969 merged; its sha256 is the pin).
 
 ## Changes after Rajiv's check (30 Nov 2026)
 
@@ -145,8 +145,8 @@ KE2 (`subramanyanaik`) wrote in G2 (30 Nov 2026, 14:27 IST): "Thanks for #1042. 
   distinct words. Both parts are listed with these hashes and row counts in the sample-v0 manifest (sha256 `7fd647c8…`,
   as recorded in `teams/01-data-a/ke2/results/r1/r1_summary.json`). The text is the raw train split, before cleaning.
 - **Only word forms and counts** left the packs: no document, sentence or doc id is in the file or in the marks file.
-- **How candidates were mined** (`bn_word_sheets.py` as in #969, branch `g2-ke2-names-bn-sourav-dhar`, not merged yet; at commit
-  `f60fdc96`, file sha256 `629763be1b6c987014a06ee4d9356a554ef67eda4bb227eefd760d70f35ef575`; the file is not in main and is not copied here. The file's sha256 above is the pin: it is the same at #969's later heads `7e7e3e91` and `759d3f17`, and it is what to check if #969 gets another commit): the text is put in NFC, split on whitespace, Unicode
+- **How candidates were mined** (`bn_word_sheets.py`, in main since #969 merged on 4 Dec (`339f629f`); first used at #969's commit
+  `f60fdc96`, file sha256 `629763be1b6c987014a06ee4d9356a554ef67eda4bb227eefd760d70f35ef575`, the same in main today): the text is put in NFC, split on whitespace, Unicode
   punctuation and symbols (ZWJ and ZWNJ stay in a word), and a word is kept only if every letter is in the Bengali
   block. For each word `W` seen at least 30 times, every form `V` that differs from `W` by **one** edit of a common
   Bengali confusion is looked up: ি↔ী, ু↔ূ, শ/ষ/স among themselves, ন↔ণ, জ↔য, র↔ড়, and a ঁ added or dropped. `V`
