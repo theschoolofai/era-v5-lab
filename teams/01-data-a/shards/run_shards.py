@@ -1,7 +1,8 @@
 """Write a shard for every part in a pipeline run's final folder: shard_writer.py once per part.
 
   python -I teams/01-data-a/shards/run_shards.py --input <run>/final --manifest <run>/pipeline_manifest.json \
-      --tokenizer <p1536>/tokenizer.json --dataset-version corpus-v1 --out <dir> [--pack code-go ...] [--tokens N]
+      --tokenizer <tokenizer.json> --vocab-size N --eos-id ID --tokenizer-sha256 SHA [--special-start ID] \
+      --dataset-version corpus-v1 --out <dir> [--pack code-go ...] [--tokens N]
       [--split train|validation|all] [--validation-fraction F] [--validation-seed N] [--any-tokenizer]
 
 --input is the run's final folder: <input>/<split>/<pack>/<part>.parquet, the layout run_pipeline.py gives it. --split says
@@ -56,6 +57,11 @@ to about 20 GB at the 48th in the 19 Nov rehearsal) because what a part used was
 (killed, out of memory) fails its part and the run goes on. On Linux a writer dies with this process: a run that is killed
 leaves no writer behind to write into the folder while the run is started again. --in-process keeps the old behaviour, for the tests that break the
 writer from inside.
+
+The vocabulary size, EOS id, tokenizer sha256 and (optional) special start are arguments, as for shard_writer.py (verify_shards.py's
+ShardSpec): they go to every writer, to verify_shards.verify(), and into the summary's settings, so a rerun into the same --out with
+another EOS id or special start is refused. A summary made before they were recorded is accepted as it is: its shards are checked
+against the values given when the run ends.
 
 Several packs at once: --workers N (default 1) writes N packs at the same time. The unit is a pack with its parts in order,
 because a pack's shard numbers continue from part to part; packs do not depend on each other. Each part is still written by a
@@ -113,11 +119,13 @@ def settings_of(a):
     """What every shard of one --out must share; a rerun with other settings is refused."""
     return {"tokens": a.tokens or 2 ** 26, "dataset_version": a.dataset_version or "test",
             "tokenizer_sha256": shard_writer.sha(a.tokenizer), "split": a.split,
-            "validation_fraction": a.validation_fraction, "validation_seed": a.validation_seed}
+            "validation_fraction": a.validation_fraction, "validation_seed": a.validation_seed,
+            "vocab_size": a.spec.vocab_size, "eos_id": a.spec.eos_id, "special_start": a.spec.special_start}
 
 
 # What a summary written before a setting existed was made with: train parts only, and every held-out doc
 OLD_SETTINGS = {"split": "train", "validation_fraction": 1.0, "validation_seed": shard_writer.VALIDATION_SEED}
+SPEC_SETTINGS = ("vocab_size", "eos_id", "special_start")  # a summary from before these were recorded has none: it is not refused for it
 
 
 def save(path, summary):
@@ -231,7 +239,7 @@ def write_one(path, a, row, index):
     a.in_process). Returns ([manifest, ...], None, peak MiB), (NoShard, None, peak MiB) or (None, why it stopped, peak MiB)."""
     argv = ["--input", str(path), "--manifest", str(a.manifest), "--tokenizer", str(a.tokenizer), "--out", str(a.out),
             "--language", row["language"], "--script", row["script"], "--domain", row["domain"], "--lane", row["lane"],
-            "--index", str(index)]
+            "--index", str(index), *verify_shards.spec_argv(a.spec)]
     if "license" in row:  # a table with licences (pack_table.LICENCE): both go into the manifest
         argv += ["--license", row["license"], "--license-source", row["license_source"]]
     if a.tokens:
@@ -288,7 +296,7 @@ def verify_written(a, summary):
     written = {x["shard_id"]: name for name, e in summary["parts"].items() if e["status"] == "written" for x in e["shards"]}
     if not written:
         return []
-    problems, _ = verify_shards.verify(a.out, a.manifest, a.tokenizer, a.pack_table, summary)
+    problems, _ = verify_shards.verify(a.out, a.manifest, a.tokenizer, a.pack_table, summary, spec=a.spec)
     by_part = {}
     for problem in problems:
         name = next((n for sid, n in written.items() if problem.startswith(sid + ": ")), None)
@@ -309,7 +317,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--input", type=Path, required=True, help="the run's final folder: <input>/<split>/<pack>/<part>.parquet")
     ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
-    ap.add_argument("--tokenizer", type=Path, required=True, help="G3's frozen p1536 tokenizer.json")
+    ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json (production: G3's frozen p1536)")
+    verify_shards.add_spec_arguments(ap)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--pack", action="append", default=[], help="only this pack (repeatable)")
     ap.add_argument("--tokens", type=int, help="fill each shard up to this many tokens (shard_writer's default: 2^26)")
@@ -319,7 +328,7 @@ def main(argv=None):
                     help="the share of each heldout part's docs in its validation shards, a fixed-seed slice (default 1: all)")
     ap.add_argument("--validation-seed", type=int, default=shard_writer.VALIDATION_SEED,
                     help=f"the seed of that slice (default {shard_writer.VALIDATION_SEED})")
-    ap.add_argument("--any-tokenizer", action="store_true", help="tests only: accept a tokenizer other than p1536")
+    ap.add_argument("--any-tokenizer", action="store_true", help="tests only: accept a tokenizer whose sha256 is not --tokenizer-sha256")
     ap.add_argument("--dataset-version", help="every manifest's dataset_version (e.g. sample, corpus-v1); required unless --any-tokenizer")
     ap.add_argument("--pack-table", type=Path, default=pack_table.TABLE)
     ap.add_argument("--workers", type=int, default=1,
@@ -331,6 +340,7 @@ def main(argv=None):
                     help="do not check the shards when done (verify_shards.py): the caller does, as run_pipeline.py does; "
                          "'verified' in the summary is then null")
     a = ap.parse_args(argv)
+    a.spec = verify_shards.spec_from_args(a)
     if a.workers < 1:
         sys.exit("run_shards: --workers must be a whole number >= 1")
     if a.workers > 1 and a.in_process:
@@ -351,7 +361,7 @@ def main(argv=None):
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
         if summary["run_id"] != run_id:
             sys.exit(f"run_shards: {summary_path} is from another pipeline run ({summary['run_id']}) than {a.manifest} ({run_id}); use a new --out")
-        if {**OLD_SETTINGS, **summary.get("settings", settings)} != settings:
+        if {**{k: settings[k] for k in SPEC_SETTINGS}, **OLD_SETTINGS, **summary.get("settings", settings)} != settings:
             sys.exit(f"run_shards: {summary_path} was made with {summary['settings']}, this run has {settings}. Nothing was "
                      "written; use a new --out")
     else:

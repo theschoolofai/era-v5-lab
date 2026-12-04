@@ -1,0 +1,387 @@
+{
+  "passed": true,
+  "kind": "train shards against the held-out file a run scores (#1006 follow-up)",
+  "settings": {
+    "levels": [
+      "tokens",
+      "h1"
+    ],
+    "key": "blake2b, 16 bytes",
+    "h1_normalize_id": "g1-spec-v1",
+    "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+    "code_sha256": "6b863becaa6a7746c05e3c71302eafe215508796925261f968607ebfb4db15af",
+    "data_a_leak_check_sha256": "d7168d62ded5f3d07cff4af7d38f8d1b337624241b3836ac4f017e2ac7efa81f"
+  },
+  "sets": {
+    "train": {
+      "shard_list_sha256": "fde63c83706fc88838e71b84f0803e899c51979a62da1f3629f53fe563523343",
+      "shards": 48,
+      "docs": 13913,
+      "tokens": 11546617,
+      "dataset_versions": [
+        "sample-1pct"
+      ]
+    }
+  },
+  "heldout_sets": [
+    {
+      "path": "teams/05-architecture/heldout_v1/data/heldout_v1.jsonl",
+      "sha256": "21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb",
+      "docs": 1059,
+      "tokens": 549042,
+      "empty_h1": 0
+    }
+  ],
+  "leaks": {
+    "pairs": 0,
+    "heldout_docs": 0,
+    "train_docs": 0,
+    "by_level": {
+      "tokens": {
+        "pairs": 0
+      },
+      "h1": {
+        "pairs": 0
+      }
+    }
+  },
+  "hash_collisions": 0,
+  "shards": {
+    "cadj-commits-train-000000": {
+      "set": "train",
+      "payload_sha256": "0b328b2fce514e59068f8a49331b2a4b88173771f9cf8cfdbd3d95905c9f046f",
+      "dataset_version": "sample-1pct",
+      "docs": 745,
+      "tokens": 326942
+    },
+    "cadj-notebooks-train-000000": {
+      "set": "train",
+      "payload_sha256": "d4297552aac82281a1ddf365f77f641d050771182d7678be9b3b0d89456989e7",
+      "dataset_version": "sample-1pct",
+      "docs": 155,
+      "tokens": 337579
+    },
+    "cadj-stackexchange-train-000000": {
+      "set": "train",
+      "payload_sha256": "f2a2c09014232ca8d903361ebc89e88fd6342d4efa13b903023d94c3d872d7ac",
+      "dataset_version": "sample-1pct",
+      "docs": 412,
+      "tokens": 357861
+    },
+    "code-cpp-train-000000": {
+      "set": "train",
+      "payload_sha256": "c2af1221d53e1ab5bee7d82269c9bc68df98c43a55fa1974cf066f8b8761d44f",
+      "dataset_version": "sample-1pct",
+      "docs": 403,
+      "tokens": 731794
+    },
+    "code-cpp-train-000001": {
+      "set": "train",
+      "payload_sha256": "c80b8def2813150ef479fdef8d14ccfc09ed80395db7f704925b881a508e12e5",
+      "dataset_version": "sample-1pct",
+      "docs": 141,
+      "tokens": 220835
+    },
+    "code-go-train-000000": {
+      "set": "train",
+      "payload_sha256": "ebb67f2cb696bba9c56ca58df1ccc9a6a6bf55f02a7b69619297f829088363b6",
+      "dataset_version": "sample-1pct",
+      "docs": 555,
+      "tokens": 546062
+    },
+    "code-go-train-000001": {
+      "set": "train",
+      "payload_sha256": "20f83ecadc487a6dfb7911b6dca78016504a621654376e8b23296a72ada39aeb",
+      "dataset_version": "sample-1pct",
+      "docs": 206,
+      "tokens": 191239
+    },
+    "code-java-train-000000": {
+      "set": "train",
+      "payload_sha256": "df7fded3dbd56e3019f34ca1183c35b39f6a4222bb4c3d53a01827c2e5f7b2a3",
+      "dataset_version": "sample-1pct",
+      "docs": 617,
+      "tokens": 625234
+    },
+    "code-java-train-000001": {
+      "set": "train",
+      "payload_sha256": "b9e58ecf933523b9f352e001d71a082a119fc2cc1aaa0aa2866e2a9980efe11e",
+      "dataset_version": "sample-1pct",
+      "docs": 223,
+      "tokens": 181740
+    },
+    "code-js-ts-train-000000": {
+      "set": "train",
+      "payload_sha256": "649578ffc34d098e9606e6520f85a846cc4bc54da5a981a7b970d7a12c14bf13",
+      "dataset_version": "sample-1pct",
+      "docs": 859,
+      "tokens": 652812
+    },
+    "code-js-ts-train-000001": {
+      "set": "train",
+      "payload_sha256": "26e51ca550f5a2f0ea655d60d196526c5842ab762068adbf9825fc3303e00723",
+      "dataset_version": "sample-1pct",
+      "docs": 309,
+      "tokens": 253054
+    },
+    "code-python-train-000000": {
+      "set": "train",
+      "payload_sha256": "00ab84a992c8159d53f8b7990f75bd4936be27aaeab6690e402c8de619370cee",
+      "dataset_version": "sample-1pct",
+      "docs": 534,
+      "tokens": 579283
+    },
+    "code-python-train-000001": {
+      "set": "train",
+      "payload_sha256": "9b74d0cf3679f0bd96fb7372c1e8b4ac4b3fc66483bb7256e827fa0db4e946e1",
+      "dataset_version": "sample-1pct",
+      "docs": 192,
+      "tokens": 247904
+    },
+    "code-rust-train-000000": {
+      "set": "train",
+      "payload_sha256": "cfb7e086f5e9785a71005add882537e5804062e04b2e2cab1ac5179b634b9f80",
+      "dataset_version": "sample-1pct",
+      "docs": 429,
+      "tokens": 603162
+    },
+    "code-rust-train-000001": {
+      "set": "train",
+      "payload_sha256": "68b577de13e1b9a55acb9cd0eeb6035bc62f44db2a0bf9507a7927a9a4f19b6f",
+      "dataset_version": "sample-1pct",
+      "docs": 152,
+      "tokens": 221090
+    },
+    "en-dclm-train-000000": {
+      "set": "train",
+      "payload_sha256": "7067ed08d8229bc35cb604c7a495d03270b1140bb4c0200fe18e8ff60b37000c",
+      "dataset_version": "sample-1pct",
+      "docs": 451,
+      "tokens": 546407
+    },
+    "en-dclm-train-000001": {
+      "set": "train",
+      "payload_sha256": "4b76cf52de4bce69299270078a8673d50ff4fd5d3b54ca7d3047e8484378039d",
+      "dataset_version": "sample-1pct",
+      "docs": 149,
+      "tokens": 189912
+    },
+    "en-fineweb-edu-train-000000": {
+      "set": "train",
+      "payload_sha256": "29ce3436d0637ddae390dad28c52f268d11d63197e7dfe4a9149ce8df3ecda09",
+      "dataset_version": "sample-1pct",
+      "docs": 534,
+      "tokens": 545426
+    },
+    "en-fineweb-edu-train-000001": {
+      "set": "train",
+      "payload_sha256": "00756b33bb9ed354eb470cd8516cccf1766ee91caaf1584e6f4f23a4880dd25a",
+      "dataset_version": "sample-1pct",
+      "docs": 177,
+      "tokens": 180805
+    },
+    "en-nemotroncc-synth-train-000000": {
+      "set": "train",
+      "payload_sha256": "0f7695157f7d04c940cd5886a3d6dc26a60275b0c7c0cd004a07a2f651c0b0c3",
+      "dataset_version": "sample-1pct",
+      "docs": 1464,
+      "tokens": 484167
+    },
+    "en-nemotroncc-synth-train-000001": {
+      "set": "train",
+      "payload_sha256": "e6fe5effa254f61e8d37bc73e2f50fad71faecc8a7df9f468907d077c95d7cf7",
+      "dataset_version": "sample-1pct",
+      "docs": 493,
+      "tokens": 185341
+    },
+    "en-nemotroncc-train-000000": {
+      "set": "train",
+      "payload_sha256": "e05f81b9a48c3897be1022b55092a8bc9bd90b0f353bd04de369523c98bc0760",
+      "dataset_version": "sample-1pct",
+      "docs": 649,
+      "tokens": 455760
+    },
+    "en-nemotroncc-train-000001": {
+      "set": "train",
+      "payload_sha256": "cab1e625e3429ce3df14d63f64272599b6d3e12c7fe62f0b0db8be63b2a4b85b",
+      "dataset_version": "sample-1pct",
+      "docs": 221,
+      "tokens": 204749
+    },
+    "ind-bn-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "06c734b728f31dc79233b4a0da43deef6f8c408b15e5901fbaa9777cc0397551",
+      "dataset_version": "sample-1pct",
+      "docs": 107,
+      "tokens": 55452
+    },
+    "ind-bn-sangraha-v-train-000000": {
+      "set": "train",
+      "payload_sha256": "c91f7c642a9906e1e5e813013e97c6ae42763e720b21e18247761342dfc410e9",
+      "dataset_version": "sample-1pct",
+      "docs": 99,
+      "tokens": 73912
+    },
+    "ind-gu-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "513cc3219e288ecde3c828159cf60db86ea8eefcc865818f5f0765fa0ecba12c",
+      "dataset_version": "sample-1pct",
+      "docs": 229,
+      "tokens": 173897
+    },
+    "ind-hi-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "234d541d2df823a5028200bfec05f9610ed8c78340bd4c56f3fe8f69ed3c997f",
+      "dataset_version": "sample-1pct",
+      "docs": 138,
+      "tokens": 81179
+    },
+    "ind-hi-hplt-train-000000": {
+      "set": "train",
+      "payload_sha256": "8f2cb83c3933303fcd4cc5d29f03bd9bdec38f67f6bf6b9bb4b051d2579000bc",
+      "dataset_version": "sample-1pct",
+      "docs": 85,
+      "tokens": 78388
+    },
+    "ind-hi-indiccorp-train-000000": {
+      "set": "train",
+      "payload_sha256": "f80f5b2e09832574fbec742224eacb28033b7e40feaf30c454a9da304bdf0e20",
+      "dataset_version": "sample-1pct",
+      "docs": 1100,
+      "tokens": 99027
+    },
+    "ind-hi-sangraha-s-train-000000": {
+      "set": "train",
+      "payload_sha256": "6c36718f584bd82ec4b2d1b93a4d9183efe89bf85272e961135e73252a54a729",
+      "dataset_version": "sample-1pct",
+      "docs": 74,
+      "tokens": 43212
+    },
+    "ind-hi-sangraha-v-train-000000": {
+      "set": "train",
+      "payload_sha256": "b943d111233c846a47ad82b7ab97384679577a5e05da0e3771b9cd9225053d56",
+      "dataset_version": "sample-1pct",
+      "docs": 145,
+      "tokens": 76002
+    },
+    "ind-kn-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "5466461c7939720c5462a7d96f3c28728b4432c3f31c5c76232122dc50fcf364",
+      "dataset_version": "sample-1pct",
+      "docs": 77,
+      "tokens": 45167
+    },
+    "ind-kn-sangraha-s-train-000000": {
+      "set": "train",
+      "payload_sha256": "0eac29c5bf7cd4727c1192af00c849be1e0a31f14850c98d3e72dba14063763e",
+      "dataset_version": "sample-1pct",
+      "docs": 52,
+      "tokens": 42195
+    },
+    "ind-kn-sangraha-v-train-000000": {
+      "set": "train",
+      "payload_sha256": "b982d575ec7c1ad39c0a040b8cb7460980d4c4c635e1a3036bd8927176e62416",
+      "dataset_version": "sample-1pct",
+      "docs": 86,
+      "tokens": 55873
+    },
+    "ind-ml-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "f52af6cfd3ec5ba83c201f4fa07b1edc43422f6ac61ddadc8b53006fd1074d5a",
+      "dataset_version": "sample-1pct",
+      "docs": 189,
+      "tokens": 153456
+    },
+    "ind-mr-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "35eb3a769bb69d98858289820f771d54c5304889c058b3a60d79ddecf7001779",
+      "dataset_version": "sample-1pct",
+      "docs": 114,
+      "tokens": 75997
+    },
+    "ind-mr-sangraha-v-train-000000": {
+      "set": "train",
+      "payload_sha256": "b6954416000335e6c2c620b59484978f8bf428cf221e80599c2b228448402323",
+      "dataset_version": "sample-1pct",
+      "docs": 122,
+      "tokens": 64011
+    },
+    "ind-or-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "9fd4118c87f578372c254c00b75174dc3ff1cabcc38287078a721f83a3bd40fa",
+      "dataset_version": "sample-1pct",
+      "docs": 337,
+      "tokens": 156842
+    },
+    "ind-sa-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "5e6f6ae2f778cc324f47008a249fa1afcb93c6e7a28da829fc3dc14b025724d8",
+      "dataset_version": "sample-1pct",
+      "docs": 59,
+      "tokens": 245292
+    },
+    "ind-ta-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "9aec15c15b3574b406d2c9b3604f16206bca01563095062bafcfb9b17491bf9c",
+      "dataset_version": "sample-1pct",
+      "docs": 68,
+      "tokens": 54459
+    },
+    "ind-ta-sangraha-s-train-000000": {
+      "set": "train",
+      "payload_sha256": "8fc8b8722a3febdd5c8bffe7d7cc560ffa5d3cf5d399554900006b7b04dfe05f",
+      "dataset_version": "sample-1pct",
+      "docs": 43,
+      "tokens": 44864
+    },
+    "ind-ta-sangraha-v-train-000000": {
+      "set": "train",
+      "payload_sha256": "bce4f9a915a0982928f461c7d6e29f15d21367ac34b2c562a522eb38574acd4d",
+      "dataset_version": "sample-1pct",
+      "docs": 68,
+      "tokens": 40866
+    },
+    "ind-te-fw2-train-000000": {
+      "set": "train",
+      "payload_sha256": "12799417cfaf3724dccb1c86c4f1cfa0386939fb58df41ef1457228173c6ee14",
+      "dataset_version": "sample-1pct",
+      "docs": 55,
+      "tokens": 46186
+    },
+    "ind-te-sangraha-s-train-000000": {
+      "set": "train",
+      "payload_sha256": "d94b2fd940358641c86f65aeb5d168b6148349ae4fbf083ebedc77328a7c9ff8",
+      "dataset_version": "sample-1pct",
+      "docs": 44,
+      "tokens": 123057
+    },
+    "ind-te-sangraha-v-train-000000": {
+      "set": "train",
+      "payload_sha256": "76388838feff41dfd55af38fbd3356a93efa43f3203cd6e8315c85845982d83c",
+      "dataset_version": "sample-1pct",
+      "docs": 86,
+      "tokens": 86554
+    },
+    "math-finemath-train-000000": {
+      "set": "train",
+      "payload_sha256": "72feaf064d75d63aad687c7b8cd84d155e597bc34221fd6c28c80e7fbce46ba3",
+      "dataset_version": "sample-1pct",
+      "docs": 268,
+      "tokens": 312285
+    },
+    "math-megamath-train-000000": {
+      "set": "train",
+      "payload_sha256": "8e0bbba061ccd0c485e1e26f20cb8f637e64278e8f453d74681a16639b426590",
+      "dataset_version": "sample-1pct",
+      "docs": 141,
+      "tokens": 155707
+    },
+    "sci-finepdfs-train-000000": {
+      "set": "train",
+      "payload_sha256": "cb98b0386edd19829cda9836e6425e2ba829203d0b1a0e0dba65b8fc7675e0f6",
+      "dataset_version": "sample-1pct",
+      "docs": 57,
+      "tokens": 293579
+    }
+  }
+}

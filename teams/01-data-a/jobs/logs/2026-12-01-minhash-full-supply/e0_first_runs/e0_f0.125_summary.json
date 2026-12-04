@@ -1,0 +1,50 @@
+{
+ "exit": 0,
+ "documents": 176323,
+ "wall_seconds": 136.0,
+ "stage_seconds": {
+  "signatures": 129.0,
+  "h1": 0.1,
+  "lsh": 2.5,
+  "verify_words": 2.0,
+  "rules": 0.4,
+  "outputs": 0.2
+ },
+ "per_stage_sampled": {},
+ "peak_rss_mb_sampled": 0,
+ "peak_uss_mb_sampled": 0,
+ "script_peak_rss_mb": {
+  "main": 340.3,
+  "largest_worker": 469.6
+ },
+ "script_peak_rss_mb_after_stage": {
+  "signatures": {
+   "main": 117.7,
+   "largest_worker": 469.6
+  },
+  "table": {
+   "main": 157.2,
+   "largest_worker": 469.6
+  },
+  "lsh": {
+   "main": 255.8,
+   "largest_worker": 469.6
+  },
+  "verify_words": {
+   "main": 255.8,
+   "largest_worker": 469.6
+  },
+  "rules": {
+   "main": 259.0,
+   "largest_worker": 469.6
+  }
+ },
+ "candidate_pairs": 12385,
+ "candidate_pairs_representatives": 12385,
+ "code_candidate_pairs": 581,
+ "pairs_verified": 12385,
+ "qualifying_pairs_by_rule": {
+  "H1": 2,
+  "H2": 46
+ }
+}

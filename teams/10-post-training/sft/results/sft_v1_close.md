@@ -1,6 +1,6 @@
 # SFT data v1 (task 1): what is admissible today, what was applied, what still needs a ruling
 
-Week-3 work order, task 1 (Member B, due Tue 17 Nov): finish SFT data v1 with loss masks from the #391 mix. This note records the steps that needed no new ruling, run on 15 Nov 2026 on a laptop CPU (Apple M1 Pro, 8 cores, 16 GB, shared with other jobs). No dataset text, row id or held-out id is in this file; private outputs stay outside Git.
+Week-3 work order, task 1 (Member B, due Tue 17 Nov): finish SFT data v1 with loss masks from the #391 mix. This note records the steps that needed no new ruling, run on 15 Nov 2026 on a laptop CPU (8 cores, 16 GB, shared with other jobs). No dataset text, row id or held-out id is in this file; private outputs stay outside Git.
 
 ## 1. Rulings applied (G10 group, checked in the 15 Nov export)
 
@@ -28,7 +28,7 @@ Decontamination of Dolly and dolly-t ran on the whole set: the concatenated part
 
 ## 3. Aya policy in the converter
 
-`convert.py` now reads only the 10 usable `aya_collection` subsets, keeps rows whose `language` is one of the ten proposal languages (this drops the 1,156 Urdu rows of `templated_indic_sentiment`) and keeps `source_id` = `<subset>/<source id>`. The prefix record was re-measured on the 10 subsets (`sft_v1_records/sft-indic-aya-collection.record.json`: 1,000 rows, 100 per subset, all checks pass, rerun hash equal). For every usable subset, its first 83 rows convert to the same text, token ids, mask, spans and effort as in the old 12-subset record, so only the subset list, the language filter and the added `source_id` changed. Source counts (datasets-server statistics, current parquet conversion, not the pinned revision): 517,789 rows in the 10 subsets, 516,633 in the proposal languages, of which `templated_telugu_news` is 467,090 (90.4%). The set stays TSAI reserves.
+`convert.py` originally read 10 `aya_collection` subsets; **on 29 Nov 2026 (`#970` §4, `#1039` §1)** `templated_indic_sentiment` (`IndicSentiment-inst`) and `templated_indic_paraphrase` (`IndicXParaphrase-inst`) were moved to `AYA_COLLECTION_EXCLUDED` because they are benchmark sets (1,156–2,673 rows per Indic language), so `convert.py` now reads **8** non-benchmark subsets (`bengali_news`, `tamil_stories`, `tamil_thirukkural`, `telugu_food`, `telugu_jokes`, `telugu_news`, `telugu_poems`, `telugu_riddles`), keeps rows whose `language` is one of the ten proposal languages, and keeps `source_id` = `<subset>/<source id>`. The prior prefix record (`sft_v1_records/sft-indic-aya-collection.record.json`: 1,000 rows, 100 per subset across the earlier 10 subsets) must be rerun on the 8 subsets before admission (`templated_telugu_news` 467,090 must also be capped). The set stays `TSAI reserves`.
 
 Speed and identity: old (`6fb275e`) and new `convert.py` on the same saved raw inputs (math-v2 300 rows, Proofs 400, agentic-v1 600, commitpackft 1,500), `RAYON_NUM_THREADS=4`, two alternating repetitions: output sha256 identical in all 8 pairs (`6eefdc07…`, `9424620e…`, `4ac0c68d…`, `038744ca…`); wall 18.45/16.93 vs 19.53/16.54 s, 6.87/6.59 vs 6.54/6.62 s, 6.04/6.08 vs 6.65/6.04 s, 1.94/1.72 vs 1.71/1.77 s (before vs after, host shared, so equal within noise). The change adds no per-token work.
 

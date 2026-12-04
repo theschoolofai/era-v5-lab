@@ -1,0 +1,23 @@
+{
+ "compute_dtype": "float32 (TF32 off)",
+ "cuda_peak_allocated_mb": 6484.0,
+ "device": "cuda",
+ "model": "<path>/A4/model",
+ "model_safetensors_sha256": "228a3600a87e3c9bb9f4993993faadf2f5fc17401a732cb46b19d65ed93f4554",
+ "revision": null,
+ "schema": "g10-bench-eval/1",
+ "split": "dev",
+ "split_file_sha256": "6aa372a1c78d398edf95147bf67d5a7595663be73d029f0972b144966f626101",
+ "target_bpb": {
+  "bpb": 0.6837183657550493,
+  "nats_per_target_token": 2.134804227807406,
+  "nll_nats": 32086.107543945312,
+  "rows": 200,
+  "seconds": 6.4,
+  "stored_target_bytes_field": 67704,
+  "target_bytes": 67704,
+  "target_tokens": 15030
+ },
+ "tokenizer_sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+ "torch": "2.14.1+cu130"
+}

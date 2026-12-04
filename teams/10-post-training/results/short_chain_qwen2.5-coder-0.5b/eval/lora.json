@@ -1,0 +1,10 @@
+{
+ "model": "/kaggle/tmp/g10_short/chain/sft/lora/model",
+ "target_nll": 2.315123374297961,
+ "target_tokens": 12664,
+ "rows": 200,
+ "text_bpb": 1.0107373029601623,
+ "text_windows": 100,
+ "text_window_tokens": 512,
+ "text_bytes": 216764
+}

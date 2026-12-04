@@ -142,6 +142,7 @@ RUN_ID=<run_id> V5_REMOTE_ROOT=<remote_root> \
 |---|---|
 | `0` done | stops, exit 0 |
 | `75` saved and stopped | restarts, at most `--max-stops` times (default 100); then stops with 78 |
+| `75` with an exit note of this attempt saying `hang_watchdog` (the step watchdog ended a hang; nothing saved) | restarts; stops with 78 after **3 hangs in a row while `latest.json` stays at the same step** (`HANGLOOP_N`). A new commit, or any other exit, starts the count again |
 | `78` a person must look | stops, exit 78, no restart |
 | anything else (exception, SIGKILL, segfault) | restarts after `--backoff` (default 5 s); stops with 78 after **3 crashes in 30 min** (`CRASHLOOP_N`, `CRASHLOOP_WINDOW_S`) or after `--max-restarts` crashes (default 10) |
 | SIGTERM, SIGUSR1 or Ctrl-C to the supervisor | passes SIGTERM and SIGUSR1 on to the trainer (Ctrl-C as SIGTERM, because the trainer saves on SIGTERM), starts no new trainer, exits 75 |
@@ -210,7 +211,8 @@ Full list with alert ids: [`codes_and_actions.md`](../support/docs/codes_and_act
 | `nonfinite`, `loss_spike` | 78 | nothing saved after the bad step | roll back (section 6); tell Team 05 | CK-07, H-24 |
 | `TIMEOUT` (job state, no exit code) | none | an outside time cap (`sbatch --time`, a site or provider limit) sent SIGTERM and then SIGKILL 30 s later (`KillWait`); the job ends TIMEOUT and Slurm does not requeue it | find out why the warning did not do its work: `mainrun.sbatch` must still have `#SBATCH --signal=B:USR1@300` and the `sbatch` command line must not replace it with another `--signal`. `sbatch` the job again with the same `RUN_ID`; it restores from the last commit. The steps since that commit are lost | - |
 | `crash_loop` | 78 | 3 crashes in 30 min; held so it stops burning device hours | read the last trainer error (`logs/job.log` in a job, else the supervisor's terminal), fix it, then restart | Q-04 |
-| `startup_check_failed` | 78 | `mainrun.sbatch` held the job before any training: a setting is missing or not allowed, the store cannot be read, a run has a claim but no commit (`claimed_only`), or a commit history has no `latest.json`. The reason is in the Slurm comment and the `job.held` event | read it (`squeue -o "%.10i %k"`), fix it, then `scontrol release <id>`. For a claim with no commit (`claimed_only`) do not release: confirm in `sacct` that the earlier job for this run ID has ended, cancel the held job, then resubmit with a new `RUN_ID`. Nothing was committed, so only setup time is lost. A release would hold again | Q-02 |
+| `StoreReadError` | crash (1), then 78 `crash_loop` | the store answered a read with an error other than "no such object" (AccessDenied, throttling after the retries, network). Restore did **not** take it as "no checkpoints" and did not start fresh; retention deleted nothing | read the error in `logs/job.log`. A 403 on a key that may not exist yet usually means the role lacks `s3:ListBucket` (S3 then answers 403, not 404). Fix access, then release | CK-03 |
+| `startup_check_failed` | 78 | `mainrun.sbatch` held the job before any training: a setting is missing or not allowed, the store cannot be read, a run has a claim but no commit (`claimed_only`), or a commit history has no `latest.json`. The reason is in the Slurm comment and the `job.held` event | read it (`squeue -o "%.10i %k"`), fix it, then `scontrol release <id>`. For a claim with no commit (`claimed_only`) do not release; a release would hold again. The reason names the job that made the claim and what `sacct` says about it. If it says the job **ended**, cancel the held job and resubmit with a new `RUN_ID`. If it says **not confirmed ended** (running, pending, requeued, no record, `sacct` down), find out why with `sacct -j <job>` before you resubmit. Nothing was committed, so only setup time is lost | Q-02 |
 
 **Code check:** `code_sha256` (the trainer, model and loader files, plus `ckpt.py`) must match; a docs-only commit
 does not change it. `git_sha` is recorded but not compared: from `GIT_SHA`, else the checkout's HEAD, else `none`
@@ -334,6 +336,7 @@ export OMP_NUM_THREADS=1 CUDA_VISIBLE_DEVICES=""
 python jobs/restore_test/restore_test.py                       # 1 CPU process
 python jobs/restore_test/restore_test.py --nproc 2             # 2 CPU processes (gloo)
 python jobs/restart_test/restart_test.py --also-kill-at 31,99,164   # SIGKILL + supervisor, 4 kill points
+python jobs/restart_test/restart_test.py --hang --kill-seed 1       # hang: step watchdog exits 75, supervisor restarts
 python jobs/restore_time/restore_time.py --parts tiny          # restore_s, 9 runs per process count
 ```
 
@@ -589,8 +592,10 @@ Other evidence: [`results/restore_test_cpu.txt`](../results/restore_test_cpu.txt
 | Confirm Team 5's trainer has the step watchdog (`--watchdog-s`); today only the test trainer in `support/simulation/` has it | Team 5 | Tue 17 Nov |
 | Fill the 10.4 checks from the dry run 1 logs (restarts, restored steps, steps run again) | Member C, with the lead's restore drill | Fri 20 Nov |
 | NCCL timeout test on 2 real GPUs (`support/kaggle/nccl_timeout_test.py`), trace read with `torchfrtrace` | TSAI job | after dry run 1 |
-| Claim with no commit (D3). Now: `mainrun.sbatch` holds `claimed_only` (78); the operator checks `sacct` and resubmits under a new `RUN_ID`. Proposed for week 5, not yet agreed by Team 05 (draft #826): the launcher does the `sacct` check and passes `--checkpoint-at-start`; Team 05's trainer calls `claim()`, then `candidates()` (none: fresh start; some: exit 78, use `--resume-committed`) | Team 05 (trainer), Team 07 (launcher) | target week 5, after the main-run store is confirmed |
+| Claim with no commit (D3). Done: `mainrun.sbatch` checks with `sacct` (`job_queue.py claim-owner`) that the job named in `latest.json` ended, or is this job's own earlier restart, and holds `claimed_only` (78) either way, with the answer in the reason. Open, proposed in Team 05's draft #826 and not yet agreed: the trainer calls `claim()`, then `candidates()` (none: fresh start; some: exit 78, use `--resume-committed`). When that lands, an ended job routes to `--checkpoint-at-start` (one line in `mainrun.sbatch`) | Team 05 (trainer), Team 07 (launcher) | after Team 05's lead agrees #826 and the main-run store is confirmed |
+| S3 restore reads (D6): `S3Store.exists()` mapped every `ClientError`, AccessDenied included, to False, so on S3 `Checkpointer.candidates()` and `commits()` could read a transient error as "no checkpoints", a failed checksum read looked like a damaged file, and retention could read "no `commits.jsonl`" and delete every committed checkpoint but `latest.json`'s | Team 07 | **done**: `store.py` reads fail closed. Only `NoSuchKey` / `404` means missing; any other error raises `StoreReadError` (section 7). Tests: `ckpt/test_store_errors.py` |
 | `--from-step`, `--skip`, `--branch`, `--allow-env-change` in `train_week2.py` (D4); update sections 5 and 6 when decided | Team 05, then Team 7 | open |
+| **Main-run checklist:** rerun `support/cost/signal_lead.py --events <run events> --before-save-s <step + eval> --sbatch slurm/mainrun.sbatch` on the main run's first full-size save, and before each change of model size. Dry run 2's PASS (18%, #1162) is for a 2 GiB checkpoint without commit time, so it is not evidence for the main run. FAIL: raise the `--signal` lead in `mainrun.sbatch` before the first time cap | Team 7 (pradeep-kumar-gs); to go into the main-run checklist (#819) | first full-size save |
 
 ## 15. Change log
 
@@ -600,3 +605,5 @@ Other evidence: [`results/restore_test_cpu.txt`](../results/restore_test_cpu.txt
 | v2 | 2026-11-15 | week-3 core task 4: node failures (10), NCCL hangs (11), bad checkpoints (12); Gate 3 restart checks from the returned logs (10.4); sources, open items and change log move to 13–15 |
 | v3 | 2026-11-26 | main run on Team 05's trainer: `TRAIN_EXTRA` rollback and `--allow-env-change` marked simulation-only (5, 6), startup holds and `job.held` (4, 7), pin step 0 (12.3), open items D3 and D4 (14); `claimed_only` hold wording and runbook row (4, 7, 14), metrics file per attempt (4) |
 | v4 | 2026-11-28 | main run: `#SBATCH --signal=B:USR1@300` in `mainrun.sbatch`, so an outside time cap becomes a save and a requeue; the TIMEOUT case when it is missing (7) |
+| v5 | 2026-11-28 | `claimed_only` hold now asks `sacct` whether the job that made the claim ended (`job_queue.py claim-owner`) and says so in the reason (4, 7, 14); open item for the S3 restore gap (14) |
+| v6 | 2026-12-03 | S3 reads fail closed: `StoreReadError` instead of "missing" for any error but `NoSuchKey` / `404` (7); the S3 restore gap (D6) closed (14) |

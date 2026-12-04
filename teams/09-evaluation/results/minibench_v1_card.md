@@ -2,13 +2,13 @@
 
 `minibench_v1` is a fixed checkpoint suite for Teams 9, 10 and 12 (Lab 5 design 1). The full profile is the candidate for a dedicated evaluation GPU. Quick uses a subset of the task items and fixed prefixes of the full held-out documents, for CPU runs, rollout checks and quantization comparisons. Compare two models only on the same suite, profile, input hashes and device ([design check 6](#design-checks)). The existing Tier A freeze guard still runs under its approved schedule.
 
-**Draft for TSAI review.** Three tasks need TSAI's approval before anyone runs them on lab checkpoints (see [Clearance](#clearance-and-labels)). Until the suite is calibrated on real checkpoints, decisions stay with the Tier A guard.
+**Status:** approved by TSAI and merged in #929. ARC-Easy, HumanEval and MBPP are approved as label-only diagnostics on lab checkpoints. [Which scores may pick or block a config](#which-scores-may-pick-or-block-a-config) lists every score. Until the suite is calibrated on real checkpoints, decisions stay with the Tier A guard.
 
 ## What runs
 
 | Task | Full items | Quick items | Accuracy SE at chance, full / quick (points) | Gold bpb SE, full / quick | Use on lab checkpoints |
 |---|---:|---:|---:|---:|---|
-| ARC-Easy | 100 | 32 | 4.3 / 7.7 | 0.0671 / 0.1387 | Diagnostic, awaiting TSAI approval |
+| ARC-Easy | 100 | 32 | 4.3 / 7.7 | 0.0671 / 0.1387 | Diagnostic (TSAI, #929) |
 | ARC-Challenge | 100 | 32 | 4.3 / 7.7 | 0.1160 / 0.2777 | Diagnostic (TSAI, 12 Nov) |
 | HellaSwag | 100 | 32 | 4.3 / 7.7 | 0.0281 / 0.0528 | Diagnostic, internal only (TSAI, 28 Nov) |
 | MMLU, cloze, 57 subjects | 171 | 57 | 3.3 / 5.7 | 0.0709 / 0.1165 | Cleared by F2 v2 |
@@ -16,8 +16,8 @@
 | MILU Telugu | 50 | 20 | 6.1 / 9.7 | 0.2060 / 0.2092 | Cleared by F2 v2 |
 | MILU Tamil | 50 | 20 | 6.1 / 9.7 | 0.1421 / 0.2079 | Cleared by F2 v2 |
 | MILU Bengali | 50 | 20 | 6.1 / 9.7 | 0.1001 / 0.1352 | Cleared by F2 v2 |
-| HumanEval, reference code | 50 | 16 | — | 0.1278 / 0.1194 | Diagnostic, awaiting TSAI approval |
-| MBPP, reference code | 50 | 16 | — | 0.1179 / 0.1881 | Diagnostic, awaiting TSAI approval |
+| HumanEval, reference code | 50 | 16 | — | 0.1278 / 0.1194 | Diagnostic (TSAI, #929) |
+| MBPP, reference code | 50 | 16 | — | 0.1179 / 0.1881 | Diagnostic (TSAI, #929) |
 | Two-digit addition | 50 | 20 | 6.1 / 9.7 | 0.0802 / 0.1099 | Generated locally |
 | Two-digit subtraction | 50 | 20 | 6.1 / 9.7 | 0.0687 / 0.1321 | Generated locally |
 | Three-digit addition | 50 | 20 | 6.1 / 9.7 | 0.0450 / 0.0638 | Generated locally |
@@ -45,15 +45,27 @@ The task pins, selection counts and arithmetic seed are in [`minibench_v1.yaml`]
 ## Clearance and labels
 
 - **Cleared:** MMLU and the four MILU languages are covered by fingerprints v2 and form the freeze set. The F2 set also protects `heldout_g5_v1`. Arithmetic items are generated locally from a fixed seed.
-- **Approved diagnostics:** TSAI's decision on #357 (12 Nov, [`benchmarks_v1.md`](../benchmarks_v1.md) Decision 7) lets ARC-Challenge and HellaSwag run on lab checkpoints as diagnostics. Every such number is labelled "diagnostic, not cleared for contamination". It never picks or blocks a candidate, and it is never shown as a model score outside the lab.
-- **Awaiting approval:** ARC-Easy, HumanEval and MBPP are cleared in Decision 7 only as harness checks on public models. **We ask TSAI to approve them as diagnostics on lab checkpoints under the same conditions.** Fingerprints v3 (#909, open) would add HumanEval and MBPP, and covers ARC-Easy only in part, because short questions have no usable n-gram. If TSAI says no, they leave the suite and the item hashes change before anyone depends on them.
+- **Approved diagnostics:** TSAI's decision on #357 (12 Nov, [`benchmarks_v1.md`](../benchmarks_v1.md) Decision 7) lets ARC-Challenge and HellaSwag run on lab checkpoints as diagnostics. TSAI's decision on #929 adds ARC-Easy, HumanEval and MBPP under the same 12 Nov conditions. Decision 7 had cleared those three only as harness checks on public models. Every diagnostic number is labelled "diagnostic, not cleared for contamination". It never picks or blocks a candidate, and it is never shown as a model score outside the lab. Fingerprints v3 (#909, merged 1 Dec, frozen at `set_sha256 db85c9a0…`) adds ARC-Challenge, HumanEval and MBPP. It covers ARC-Easy only in part, because short questions have no usable n-gram. These four stay diagnostic: the corpus pin is still v2 (`2826a3b8…`), so a v3 fingerprint is not yet a check of the training corpus.
 - **HellaSwag:** TSAI on #909 (28 Nov): `skip` for fingerprints after the wikiHow takedown, no item text published anywhere, internal scoring allowed, and TSAI decides what appears in public tables. The suite keeps it as an internal diagnostic.
 
-The labels travel with every copy of a score. The `eval_mini_v1` records carry them in `notes`. The continuous sidecar lists `diagnostic_tasks`, `awaiting_approval_tasks` and `internal_only_tasks`. Team 12's loop writes diagnostic scores under a separate `minibench/diagnostic/` metric prefix. Decisions that pick or block a format, a rollout policy or a checkpoint use only held-out bpb, MMLU, MILU and arithmetic. Results carry task names, item IDs and scores only. Rendered benchmark text, answers and code stay in memory. [Firewall](../firewall/eval_firewall.md)
+### Which scores may pick or block a config
+
+A config is a quantization format, a rollout policy or a checkpoint. Only the scores marked "yes" may decide one. The "yes" rows are proposed until TSAI confirms them. Label-only scores are reported next to them and never decide. Until the suite is calibrated on real checkpoints, the Tier A guard still makes the decisions (see the status note at the top).
+
+| Score | Tasks | May pick or block a config | Why |
+|---|---|---|---|
+| Held-out bpb | 15 slices, the equal-language Indic mean, all bytes pooled | Yes (proposed) | Team 5's `heldout_g5_v1`, protected by the F2 set |
+| Accuracy and gold bpb | MMLU; MILU Hindi, Telugu, Tamil and Bengali | Yes (proposed) | Cleared by fingerprints v2 (the freeze set) |
+| Accuracy and gold bpb | The five arithmetic tasks | Yes (proposed) | Generated locally from a fixed seed |
+| Accuracy and gold bpb | ARC-Easy, ARC-Challenge | No, label-only | Diagnostic, not cleared for contamination. Fingerprinted in v3 (`db85c9a0…`; ARC-Easy in part), but the corpus pin is v2 |
+| Gold bpb of the reference code | HumanEval, MBPP | No, label-only | Diagnostic, not cleared for contamination. Fingerprinted in v3 (`db85c9a0…`), but the corpus pin is v2 |
+| Accuracy and gold bpb | HellaSwag | No, label-only | Diagnostic and internal only; TSAI decides public tables |
+
+The labels travel with every copy of a score. The `eval_mini_v1` records carry them in `notes`. The continuous sidecar lists `diagnostic_tasks` and `internal_only_tasks`. Team 12's loop writes diagnostic scores under a separate `minibench/diagnostic/` metric prefix. Sidecars in [`minibench_v1/`](minibench_v1/) were scored before TSAI's decision on #929, so they still list ARC-Easy, HumanEval and MBPP under `awaiting_approval_tasks`. Results carry task names, item IDs and scores only. Rendered benchmark text, answers and code stay in memory. [Firewall](../firewall/eval_firewall.md)
 
 ## Cost per checkpoint and early signal
 
-These are seeded replays of the dry run 2 model shape (untrained weights, seed 1234), so they time scoring without checkpoint loading. Each GPU and quick CPU row is the median of three runs on an otherwise idle laptop, with the range in brackets. An earlier set of runs on the same laptop took 1.5 to 2 times as long, most likely because other work was running. Laptop timings are a guide, and the eval worker needs its own.
+These are seeded replays of the dry run 2 model shape (untrained weights, seed 1234), so they time scoring without checkpoint loading. Each GPU and quick CPU row is the median of three runs on an otherwise idle laptop (ASUS ROG Strix G713QR: Ryzen 9 5900HX, 8 cores and 16 threads, RTX 3070 Laptop GPU), with the range in brackets. An earlier set of runs on the same laptop took 1.5 to 2 times as long, most likely because other work was running. Laptop timings are a guide, and the eval worker needs its own.
 
 | Run | Hardware and software | Total | Held-out | Tasks |
 |---|---|---:|---:|---:|
@@ -61,12 +73,14 @@ These are seeded replays of the dry run 2 model shape (untrained weights, seed 1
 | Quick | RTX 3070 Laptop GPU, bf16, Torch 2.11.0+cu126 | 6.7 s (6.6–6.7) | 2.3 s | 2.4 s |
 | Full | Ryzen 9 5900HX, 8 threads, fp32, Torch 2.14.1 CPU | 2,586.3 s (one run) | 2,180.4 s | 404.0 s |
 | Quick | Ryzen 9 5900HX, 8 threads, fp32, Torch 2.14.1 CPU | 129.2 s (129.2–139.3) | 24.7 s | 103.5 s |
-| Existing Tier A reference | Eval slot, 1 GPU, bf16 | 168.8 s | | 970 items, plus checkpoint loading |
-| Existing Tier A reference | Laptop CPU, fp32 | 658.8 s | | 970 items on the T1 shape, including export |
+| Existing Tier A reference | The eval slot (GPU model not given in #549), bf16 | 168.8 s | | 970 items, plus checkpoint loading |
+| Existing Tier A reference | Another Windows 11 laptop, 8 logical cores (CPU model not recorded), fp32, Torch 2.14.1 CPU | 658.8 s | | 970 items on the T1 shape, including export |
+
+The two Tier A rows come from other machines, so they are a rough guide only. The first is TSAI's dry run 1 result on #549 ([evaluation timing](../eval_schedule.md#3-interval-time-per-checkpoint-and-the-gpu-slot)). The second is the 15 Nov CPU watcher test ([log](../harness_lab/logs/watcher_cpu_test.log)).
 
 Full has 549,042 held-out tokens and quick has 7,703. Peak allocated GPU memory was 1.98 GiB for both profiles. Setup (inputs, hashes, rendering the items) took under 1 s once the files were in the OS cache. The full GPU replay gives 2.1607 bpb on the canonical held-out set, the trainer's step-0 value to four decimal places. Repeats gave identical scores. The CPU and GPU replays used identical inputs and seed. They disagreed on two of 333 choice outcomes on quick and seven of 921 on full, with device, precision and Torch version all different. Held-out bpb agreed to four decimal places on full. Task bpb did not always agree (design check 6).
 
-Quick fits inside one dry run 2 commit interval (660–697 s) on a laptop CPU. Full takes about 43 minutes on the same CPU, close to four commit intervals, so full is for a GPU. The production entry point needs Torch 2.14.1 and an end-to-end timing on the eval worker, with checkpoint load, scoring and result writing timed separately. [Evaluation timing](../eval_schedule.md#3-interval-time-per-checkpoint-and-the-gpu-slot) · [Dry run 2 commits](../../05-architecture/results/dryrun2-1234/commits.jsonl)
+Quick fits inside one dry run 2 commit interval (660–697 s) on the Ryzen 9 5900HX laptop CPU. Full takes about 43 minutes on the same CPU, close to four commit intervals, so full is for a GPU. The production entry point needs Torch 2.14.1 and an end-to-end timing on the eval worker, with checkpoint load, scoring and result writing timed separately. [Evaluation timing](../eval_schedule.md#3-interval-time-per-checkpoint-and-the-gpu-slot) · [Dry run 2 commits](../../05-architecture/results/dryrun2-1234/commits.jsonl)
 
 | Held-out metric | Step 0 → 1,221 | Spearman with step | Late checkpoint variation (bpb) |
 |---|---:|---:|---:|
@@ -99,8 +113,8 @@ At 100M–1B training tokens, use fixed-slice bpb as the first signal, especiall
 2. **Code token boundaries.** Joint encoding of prompt and reference code changed the prompt's own token prefix on 50/50 full HumanEval items and 19/50 full MBPP items. Both scorers therefore score explicit token pairs from a separately encoded prompt and reference code, with the prompt's trailing whitespace kept in context. The shared scorer checks each part against the tokenizer's byte table, divides by the original continuation bytes and rejects truncation. All 100 full reference-code pairs fit the 2,048-token window. [Native scorer](../harness_lab/lm_eval_lab.py) · [GGUF scorer](../harness_lab/minibench_gguf.py)
 3. **Quick coverage.** All 15 held-out slices have four source documents in quick. Quick suits smoke checks and paired comparisons. One answer still moves a single quick MILU score by 5 points, so language-level decisions need full, or paired document-level intervals.
 4. **Tokenizer normalization.** The sidecar's `encode_fallbacks` (144 full, 60 quick) counts texts whose tokenizer IDs do not rebuild the raw UTF-8. All of them are MILU texts, 143 Bengali and one Hindi on full. p1536's normalizer applies NFC and then recomposes Bengali and Gurmukhi nukta letters (for example য + ় becomes য়), as well as the Malayalam chillu forms. The scorer uses the tokenizer's IDs, the same IDs as the watcher, and divides by the raw bytes.
-5. **Native and GGUF parity.** The seeded model was saved with its KAS V2 output bias (`head.unigram`) set to zero, because no GGUF export can carry that bias. Team 12's `export_hf.py` exported it as Granite MoE Shared, and test A1 passed: largest logit difference 2.8e-6, same top-1 on 4,096 of 4,096 positions. llama.cpp b11669's converter then wrote a bf16 GGUF. On quick (CPU), the native fp32 score and `minibench_gguf.py` with `llama-cpp-python` 0.3.36 agree: pooled held-out bpb 2.33429 against 2.33436 (+0.00007), largest slice difference 0.00097, two of 333 choice outcomes different (both arithmetic near-ties), and every task's gold bpb within 0.0033. The GGUF run took 135 s on the same CPU. Dropping the bias itself is a large change: the same seeded model scores 2.0210 bpb with it and 2.3343 without, so at initialization it is worth 0.31 bpb. This is why Team 12's loop reports the native-to-bf16 export gap separately from the quantization gaps. These checks use an untrained model. The real check is the same comparison on step 1,221.
-6. **Same device for comparisons.** Same seeded weights and inputs, quick, CPU fp32 against GPU bf16 (Torch 2.14.1 CPU against 2.11.0+cu126): the paired 95% interval of gold bpb excludes zero on 8 of 15 tasks, 6 up and 2 down. The largest changes are on arithmetic, which is a decision task: three-digit addition −0.0086 and two-by-one multiplication +0.0037. On full, 5 of 15 tasks changed (4 up, 1 down, largest +0.0023). Held-out bpb moved by under 0.0001 on both profiles. So a score change between a CPU run and a GPU run can be the device, not the model. `minibench_compare.py` stops when the two sidecars come from different devices or hardware, and `--allow-device-change` reports such a comparison with `device_change: true`. A format change on the same device (native against GGUF, or GGUF against GGUF) is the export or quantization gap and is allowed. A stop rule on task bpb also needs a minimum change above this gap. Team 10's rollout check uses 0.01 bpb, which has not been tested on trained checkpoints yet. [CPU sidecar](minibench_v1/quick-cpu.json) · [GPU sidecar](minibench_v1/quick-cuda.json)
+5. **Native and GGUF parity.** The seeded model was saved with its KAS V2 output bias (`head.unigram`) set to zero, because no GGUF export can carry that bias. Team 12's `export_hf.py` exported it as Granite MoE Shared, and test A1 passed: largest logit difference 2.8e-6, same top-1 on 4,096 of 4,096 positions. llama.cpp b11669's converter then wrote a bf16 GGUF. On quick (CPU), the native fp32 score and `minibench_gguf.py` with `llama-cpp-python` 0.3.36 agree: pooled held-out bpb 2.33429 against 2.33436 (+0.00007), largest slice difference 0.00097, two of 333 choice outcomes different (both arithmetic near-ties), and every task's gold bpb within 0.0033. The GGUF run took 135 s on the same CPU (Ryzen 9 5900HX). Dropping the bias itself is a large change: the same seeded model scores 2.0210 bpb with it and 2.3343 without, so at initialization it is worth 0.31 bpb. This is why Team 12's loop reports the native-to-bf16 export gap separately from the quantization gaps. These checks use an untrained model. The real check is the same comparison on step 1,221.
+6. **Same device for comparisons.** Same seeded weights and inputs, quick, CPU fp32 against GPU bf16 on the same laptop (Ryzen 9 5900HX with Torch 2.14.1 CPU against RTX 3070 Laptop GPU with 2.11.0+cu126): the paired 95% interval of gold bpb excludes zero on 8 of 15 tasks, 6 up and 2 down. The largest changes are on arithmetic, which is a decision task: three-digit addition −0.0086 and two-by-one multiplication +0.0037. On full, 5 of 15 tasks changed (4 up, 1 down, largest +0.0023). Held-out bpb moved by under 0.0001 on both profiles. So a score change between a CPU run and a GPU run can be the device, not the model. `minibench_compare.py` stops when the two sidecars come from different devices or hardware, and `--allow-device-change` reports such a comparison with `device_change: true`. A format change on the same device (native against GGUF, or GGUF against GGUF) is the export or quantization gap and is allowed. A stop rule on task bpb also needs a minimum change above this gap. Team 10's rollout check uses 0.01 bpb, which has not been tested on trained checkpoints yet. [CPU sidecar](minibench_v1/quick-cpu.json) · [GPU sidecar](minibench_v1/quick-cuda.json)
 
 ## Running and reading the suite
 

@@ -38,8 +38,7 @@ def repo(tmp_path, **change):
          "pack": dict(PACK), "table_row": {k: PACK[k] for k in ("language", "script", "domain", "lane", "license", "license_source")}}
     v.update(change)
     files = {
-        fc.PATHS["shard_writer"]: f'TOKENIZER_SHA256 = "{v["writer_sha"]}"\nVOCAB = {v["vocab"]}\n'
-                                  f'EOS_ID, EOS = {v["eos_id"]}, "{EOS}"\nSHARD_SPLIT = {v["split"]}\n',
+        fc.PATHS["shard_writer"]: f'SHARD_SPLIT = {v["split"]}\n',  # the writer holds no tokenizer value: those are in the run config
         fc.PATHS["prepare_run"]: f'TOKENIZER_SHA256 = "{v["prepare_sha"]}"\n',
         fc.PATHS["g3_sums"]: f"{v['g3_sha']}  release/tokenizer.json\n",
         fc.PATHS["g3_slots"]: json.dumps({"tokenizer_sha256": sha, "vocab_size": 4, "special_count": len(v["slots"]),
@@ -56,7 +55,7 @@ def repo(tmp_path, **change):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(text, encoding="utf-8")
     (root / "out").mkdir()
-    write_run(root, tok)
+    write_run(root, tok, tokenizer_sha256=v["writer_sha"], vocab_size=v["vocab"], eos_id=v["eos_id"])
     return root, tok
 
 
@@ -64,8 +63,10 @@ RUN = {"dataset_version": "sample", "split": "all", "validation_fraction": 1.0, 
 
 
 def write_run(root, tok, **change):
-    """The job's run.json: its shard stage names the tokenizer (absolute) and the pack table (repo-relative)."""
-    shards = {"tokenizer": str(tok), "pack_table": fc.PATHS["repo_pack_table"], **RUN}
+    """The job's run.json: its shard stage names the tokenizer (absolute), the pack table (repo-relative) and the values the shard
+    scripts are given: the tokenizer's sha256, vocabulary size and EOS id (the test tokenizer's: 4 ids, EOS 2)."""
+    shards = {"tokenizer": str(tok), "pack_table": fc.PATHS["repo_pack_table"], "tokenizer_sha256": hashlib.sha256(tok.read_bytes()).hexdigest(),
+              "vocab_size": 4, "eos_id": 2, **RUN}
     for k, v in change.items():
         if v is None:
             shards.pop(k, None)
@@ -99,11 +100,11 @@ def test_same_inputs_same_freeze_sha(tmp_path):
 
 
 @pytest.mark.parametrize("change, item", [
-    ({"writer_sha": "0" * 64}, "1_tokenizer_hash"),           # shard writer pinned to another tokenizer
+    ({"writer_sha": "0" * 64}, "1_tokenizer_hash"),           # the run config's shard stage pinned to another tokenizer
     ({"ke2_sha": "0" * 64}, "1_tokenizer_hash"),              # KE2 built for another tokenizer
     ({"table_sha": "0" * 64}, "1_tokenizer_hash"),            # a KE2 byte table from another tokenizer
-    ({"vocab": 5}, "2_dictionary"),                           # writer expects another vocabulary size
-    ({"eos_id": 1}, "2_dictionary"),                          # writer appends another EOS
+    ({"vocab": 5}, "2_dictionary"),                           # the run config expects another vocabulary size
+    ({"eos_id": 1}, "2_dictionary"),                          # the run config gives another EOS id
     ({"slots": [{"id": 2, "token": EOS}, {"id": 3, "token": "<x>"}]}, "2_dictionary"),  # G3's specials differ
     ({"table_row": {**{k: PACK[k] for k in ("language", "script", "domain", "license", "license_source")},
                     "lane": "web"}}, "3_pack_table_rows"),     # a lane that is not one of LANES
@@ -172,6 +173,15 @@ def test_run_config_without_a_pack_table_fails(tmp_path):
     write_run(root, tok, pack_table=None)
     code, r = run(root, tok)
     assert code == 1 and "3_pack_table_rows" in failed(r)
+
+
+@pytest.mark.parametrize("key, item", [("tokenizer_sha256", "1_tokenizer_hash"), ("vocab_size", "2_dictionary"), ("eos_id", "2_dictionary")])
+def test_run_config_without_the_tokenizer_values_fails(tmp_path, key, item):
+    """The shard scripts hold no tokenizer value: the run config gives them, and the freeze fails when one is not there."""
+    root, tok = repo(tmp_path)
+    write_run(root, tok, **{key: None})
+    code, r = run(root, tok)
+    assert code == 1 and item in failed(r)
 
 
 def test_run_config_without_a_tokenizer_stops(tmp_path):
@@ -340,3 +350,40 @@ def test_no_warning_when_a_pack_has_a_written_part(tmp_path):
     summary(shards, tok)
     code, r = run(root, tok, "--manifests", str(shards))
     assert code == 0 and "warnings" not in r["notes"]
+
+
+def test_the_repository_pack_table_must_pin_the_approved_licence_commit(tmp_path):     # TSAI ruling, 30 Nov
+    root, tok = repo(tmp_path, table_row={**{k: PACK[k] for k in ("language", "script", "domain", "lane", "license")},
+                                          "license_source": "teams/10-post-training/licences/licence_table.md@1ee65d5c (Stage 0)"})
+    job_table = root / "out" / "job_table.json"                      # the job's own table agrees with approved_inputs
+    job_table.write_text(json.dumps({"packs": {"code-go": {k: PACK[k] for k in ("language", "script", "domain", "lane",
+                                                                                 "license", "license_source")}}}))
+    write_run(root, tok, pack_table=str(job_table))
+    code, r = run(root, tok)
+    bad = [c for c in r["items"]["4_licence_rows"]["checks"] if not c["ok"]]
+    assert code == 1 and bad[0]["detail"] == {"pack_table": ["1ee65d5c"], "approved_inputs": ["ecb9a27d"]}
+
+
+def test_approved_inputs_moved_to_a_new_commit_while_the_repository_pack_table_stays_fails(tmp_path):
+    """The corpus-v2 case: approved_inputs.json is bumped to the latest licence-table commit and shards/pack_table.json is
+    forgotten. The job's own table agrees with approved_inputs, so only the two repository pins differ."""
+    new = "teams/10-post-training/licences/licence_table.md@1ee65d5c (Stage 0)"
+    root, tok = repo(tmp_path, pack={**PACK, "license_source": new})        # shards/pack_table.json keeps the ecb9a27d row
+    job_table = root / "out" / "job_table.json"
+    job_table.write_text(json.dumps({"packs": {"code-go": {k: PACK[k] for k in ("language", "script", "domain", "lane", "license")}
+                                               | {"license_source": new}}}))
+    write_run(root, tok, pack_table=str(job_table))
+    code, r = run(root, tok)
+    bad = [c for c in r["items"]["4_licence_rows"]["checks"] if not c["ok"]]
+    assert code == 1 and failed(r) == {"4_licence_rows"} and len(bad) == 1
+    assert bad[0]["check"] == "shards/pack_table.json pins the same licence-table commit as approved_inputs.json"
+    assert bad[0]["detail"] == {"pack_table": ["ecb9a27d"], "approved_inputs": ["1ee65d5c"]}
+    # the same two pins, moved together, pass
+    (root / fc.PATHS["repo_pack_table"]).write_text(json.dumps({"packs": {"code-go": {
+        **{k: PACK[k] for k in ("language", "script", "domain", "lane", "license")}, "license_source": new}}}))
+    assert run(root, tok)[0] == 0
+
+
+def test_licence_commits():
+    assert fc.licence_commits("teams/x/licence_table.md@ecb9a27d367189a9 (Stage 0)") == {"ecb9a27d367189a9"}
+    assert fc.licence_commits("licence_table.md at fb7d5e6") == set() and fc.licence_commits(None) == set()

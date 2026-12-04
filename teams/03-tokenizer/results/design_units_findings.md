@@ -132,7 +132,10 @@ corpus60 (#414). This flatters our lists somewhat. #939 repeats the method on pu
   | 200k | 199,910 | 1.29x | 0.0004% | 1.19x | 25.3% | `1945067b…` |
 
   Details in `design_units_{100256,131072,200005}_frozen.json`. The files (4.6–9.8 MB) are built from the private
-  sample, so they are not committed; they are in the private Kaggle dataset `sohiyiy/g3-units-frozen` (access on request). They are candidates; TSAI decides whether one
+  sample, so they are not committed; their sha256 above is the record. Files (open link, with `SHA256SUMS`):
+  https://www.kaggle.com/datasets/sohiyiy/g3-units-frozen-v1. Check every download against the sha256 above, which is the record (TSAI, 29 Nov); kept open while any
+  team depends on them. The dataset holds only the three tokenizer files and their `_frozen.json`, no sample text; the
+  private kernels and datasets used for the run were deleted on 29 Nov. They are candidates; TSAI decides whether one
   replaces p1536.
 - **Encoder rate** (tokens per second on one core: `rate` step, one list at a time, RAYON_NUM_THREADS=1, best of 3,
   200 KB of each brief domain; Kaggle CPU): p1536 0.30M, plain 1 GB 131k 0.27M, SuperBPE 131k 0.24M, SuperBPE 1M

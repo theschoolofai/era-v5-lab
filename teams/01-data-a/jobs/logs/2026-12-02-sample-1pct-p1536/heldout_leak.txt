@@ -1,0 +1,19 @@
+passed: 0 pairs; 1059 held-out docs against 48 train shards (13913 docs)
+       16.38 real        80.03 user         0.85 sys
+           264486912  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               34128  page reclaims
+                  55  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 197  voluntary context switches
+               60546  involuntary context switches
+        121364627631  instructions retired
+        199548303366  cycles elapsed
+           143934376  peak memory footprint

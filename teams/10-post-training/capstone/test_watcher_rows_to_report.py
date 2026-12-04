@@ -141,6 +141,7 @@ def test_a_real_run_lab_ckpt_document_goes_through(tmp_path, monkeypatch):
 
 def _team9_rows(arc_primary="acc_norm"):
     """The two benchmark tasks as Team 9's own records_for writes them: an acc and an acc_norm record each."""
+    pytest.importorskip("lm_eval", reason="Team 9's lm_eval_lab.py imports lm_eval (Team 9's harness dependency)")
     spec = importlib.util.spec_from_file_location("lm_eval_lab_for_rows",
                                                   HERE.parents[1] / "09-evaluation" / "harness_lab" / "lm_eval_lab.py")
     lab = importlib.util.module_from_spec(spec)

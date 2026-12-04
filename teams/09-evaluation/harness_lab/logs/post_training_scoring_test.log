@@ -1,0 +1,464 @@
+# Post-training scoring job: test log (26 Nov 2026, laptop CPU), for jobs/2026-11-26-eval-post-training-dry-run-2-batch-1.md and -batch-2.md (section 9: 29 Nov)
+# env: Windows-11-10.0.26200-SP0, python 3.12.10, torch 2.14.1 (CPU), lm_eval 0.4.13, datasets 5.1.0, tokenizers 0.23.3, safetensors 0.8.0; lab main 821c82ad
+# What it shows: the job's commands read Team 10's kept-folder layout (written by Team 10's own
+# keep_weights.save_run_folder) and a Team 7 store, on dry run 2's arm with the KAS V2 head (dryrun2.yaml, 2 layers
+# instead of 8 for CPU), with --tier AB; keep_weights.py check; and Team 10's converter on the real output files.
+# Test only, not results: --limit 2 items per task, CPU fp32, weights a few steps from random (scores mean nothing).
+# Test only: the kept folders are nudged copies of the base, saved on CPU with deterministic algorithms and one thread
+# (the settings of run_lab_ckpt.py's export) so the CPU probe bits are compared. Team 10's real folders are saved on a
+# GPU; a CPU export compares only bits of its own device class (07-infrastructure/ckpt/ckpt.py export_safetensors).
+# How LoRA is merged and DT baked before the save is Team 10's own test: capstone/test_keep_weights_real_model.py.
+# Path map: <lab> = the test folder, <p1536> = the downloaded p1536 tokenizer (sha256 e6b93a93...25a64b). The job's
+# ./out/dryrun2-1234/manifest.json and model.json = <lab>/run/base/model.json here (a stand-in has no trainer manifest;
+# lm_eval_lab.py load_model_config reads a model map or a manifest's config.model the same way); <KEEP_T7> =
+# <lab>/run/keep_t7; ./inputs/hf = <lab>/hf; ./out/post-training = <lab>/run/out. No ClickHouse here, so the
+# load_jsonl.py step is not run.
+
+# 1. Base: dry run 2's arm (KAS V2 head), saved through Team 7's Checkpointer by Team 9's make_lab_store.py
+
+$ python teams/09-evaluation/harness_lab/tests/make_lab_store.py --arm teams/05-architecture/configs/arms/dryrun2.yaml --tokenizer <p1536>/tokenizer.json --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b --byte-table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --n-layer 2 --commits 2 --steps-per-commit 1 --final --run-id dryrun2-1234 --out <lab>/run/base
+model: 52,087,329 parameters (dryrun2.yaml, n_layer 2)
+committed step 1 (interval, loss 13.578) in 28.2 s
+committed step 2 (final, loss 12.943) in 26.0 s
+run folder: <lab>/run/base/store/dryrun2-1234
+model config: <lab>/run/base/model.json
+[exit 0, 73.5 s wall]
+model.json: head_mode kas_v2, vocab_size 131072, n_layer 2, n_embd 512, ke_max_pos 32, moe.bias_gamma 0.001
+
+# 2. Four kept folders, saved with Team 10's keep_weights.save_run_folder (driver: test only, not in the repo)
+
+$ python <lab>/tools/make_kept_folders.py --lab . --base <lab>/run/base --tokenizer <p1536>/tokenizer.json --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b --byte-table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --out <lab>/run/keep_t7
+base: export of dryrun2-1234 step 2 ok, loaded strictly
+g10-dr2-full: step 3, manifest sha256 2121a12ec119, head_mode kas_v2, bias_gamma 0.001, model config file G10_MODEL_CONFIG.json, frozen keys ['embedding.rows', 'embedding.lengths', 'codec.G', 'codec.Phi']
+g10-dr2-lora: step 3, manifest sha256 be1cb2ca17ba, head_mode kas_v2, bias_gamma 0.001, model config file G10_MODEL_CONFIG.json, frozen keys ['embedding.rows', 'embedding.lengths', 'codec.G', 'codec.Phi']
+g10-dr2-dt: step 3, manifest sha256 615bc1d5552d, head_mode kas_v2, bias_gamma 0.001, model config file G10_MODEL_CONFIG.json, frozen keys ['embedding.rows', 'embedding.lengths', 'codec.G', 'codec.Phi']
+g10-rl-final: step 3, manifest sha256 78a99f5e2a27, head_mode kas_v2, bias_gamma 0.001, model config file G10_MODEL_CONFIG.json, frozen keys ['embedding.rows', 'embedding.lengths', 'codec.G', 'codec.Phi']
+model maps: manifest_shape.json, model_map.json, model_map_bias_gamma_0.json
+[exit 0, 52.4 s wall]
+
+# 3. keep_weights.py check on each kept folder: the right model map, bias_gamma 0, and the map in a manifest's shape
+#    ({"config": {"model": ...}}). Expected: ok, REFUSED, REFUSED (the last is why the job passes model.json).
+
+g10-dr2-full model_map exit=0 :: {"ok": true, "head_mode": "kas_v2", "bias_gamma": 0.001}
+g10-dr2-full model_map_bias_gamma_0 exit=1 :: REFUSED: reader model config differs from the one <lab>/run/keep_t7/g10-dr2-full was saved with (saved, reader): {'bias_gamma': (0.001, 0.0), 'moe': ({'bias': False, 'bias_gamma': 0.001, 'disp
+g10-dr2-full manifest_shape exit=1 :: REFUSED: reader model config differs from the one <lab>/run/keep_t7/g10-dr2-full was saved with (saved, reader): {'head_mode': ('kas_v2', 'dense_untied'), 'bias_gamma': (0.001, 0.0), 'moe': ({
+g10-dr2-lora model_map exit=0 :: {"ok": true, "head_mode": "kas_v2", "bias_gamma": 0.001}
+g10-dr2-lora model_map_bias_gamma_0 exit=1 :: REFUSED: reader model config differs from the one <lab>/run/keep_t7/g10-dr2-lora was saved with (saved, reader): {'bias_gamma': (0.001, 0.0), 'moe': ({'bias': False, 'bias_gamma': 0.001, 'disp
+g10-dr2-lora manifest_shape exit=1 :: REFUSED: reader model config differs from the one <lab>/run/keep_t7/g10-dr2-lora was saved with (saved, reader): {'head_mode': ('kas_v2', 'dense_untied'), 'bias_gamma': (0.001, 0.0), 'moe': ({
+g10-dr2-dt model_map exit=0 :: {"ok": true, "head_mode": "kas_v2", "bias_gamma": 0.001}
+g10-dr2-dt model_map_bias_gamma_0 exit=1 :: REFUSED: reader model config differs from the one <lab>/run/keep_t7/g10-dr2-dt was saved with (saved, reader): {'bias_gamma': (0.001, 0.0), 'moe': ({'bias': False, 'bias_gamma': 0.001, 'dispat
+g10-dr2-dt manifest_shape exit=1 :: REFUSED: reader model config differs from the one <lab>/run/keep_t7/g10-dr2-dt was saved with (saved, reader): {'head_mode': ('kas_v2', 'dense_untied'), 'bias_gamma': (0.001, 0.0), 'moe': ({'b
+g10-rl-final model_map exit=0 :: {"ok": true, "head_mode": "kas_v2", "bias_gamma": 0.001}
+g10-rl-final model_map_bias_gamma_0 exit=1 :: REFUSED: reader model config differs from the one <lab>/run/keep_t7/g10-rl-final was saved with (saved, reader): {'bias_gamma': (0.001, 0.0), 'moe': ({'bias': False, 'bias_gamma': 0.001, 'disp
+g10-rl-final manifest_shape exit=1 :: REFUSED: reader model config differs from the one <lab>/run/keep_t7/g10-rl-final was saved with (saved, reader): {'head_mode': ('kas_v2', 'dense_untied'), 'bias_gamma': (0.001, 0.0), 'moe': ({
+
+# 4. One online run fills the job-local Hugging Face cache (HF_HOME=<lab>/hf): base, --tier AB --limit 2
+#    (its scoring time includes the downloads; section 5 has the offline times)
+
+checkpoint: lab:dryrun2-1234 step 2 branch main epoch 1 (main/step_00000002-e1)
+model_revision (sha256 of MANIFEST.json): 988f95e8f45f00fdc2c866bc1d2d54079596fd54ba4b6947e96a6242edfc3436
+export ok: step 2, probe loss bits equal the saved ones
+  scoring mmlu (limit 2)
+  scoring arc_challenge (limit 2)
+  scoring hellaswag (limit 2)
+  scoring milu_Hindi, milu_Telugu, milu_Tamil, milu_Bengali, leaderboard_mmlu_pro, belebele_hin_Deva, belebele_tel_Telu, belebele_tam_Taml (5-shot, spec items)
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Hindi from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Telugu from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Tamil from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Bengali from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of leaderboard_mmlu_pro from 5 to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_hin_Deva from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_tel_Telu from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_tam_Taml from None to 5
+lm-eval (AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD, fp32): 548 requests in 167 forward rows, encode fallbacks 25; setup 1.5 s, task index 3.5 s, scoring 1016.9 s
+GUARD pooled freeze-set accuracy 28.69 on 122 items, complete False, below the 22.2 floor False
+16 record(s)
+  ok  record count: 16 (expected 16)
+  ok  records missing a required field: 0 (expected 0)
+  ok  values outside 0-100: 0 (expected 0)
+  ok  stderr neither null nor a number >= 0: 0 (expected 0)
+  ok  duplicate keys: 0 (expected 0)
+  ok  records with an empty model_revision: 0 (expected 0)
+  ok  records with neither a seed nor greedy decoding: 0 (expected 0)
+wrote <lab>/run/fill/base.json (19,448 bytes, sha256 43ec4d90e3e3e652)
+TIME export 10.8 s, score 1020.4 s, total 1040.9 s (lm_eval_lab:team5, cpu)
+dataset revisions in <lab>/hf (hub snapshots), the same as the job file's (#707 Datasets table):
+  Rowan/hellaswag 218ec52e09a7e7462a5400043bb9a69a41d06b76
+  TIGER-Lab/MMLU-Pro b189ec765aa7ed75c8acfea42df31fdae71f97be
+  ai4bharat/MILU 846d7016558b2004386f30e59a2158731262492f
+  allenai/ai2_arc 210d026faf9955653af8916fad021475a3f00453
+  cais/mmlu c30699e8356da336a370243923dbaf21066bb9fe
+  facebook/belebele 7899cdfa4e1e0d733fd77c848e2c273cb1d32be2
+
+# 5. The job's commands, offline, on the five folders (check first on the kept ones)
+
+## dryrun2-1234
+
+$ python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <lab>/run/base/store/dryrun2-1234 --step 2 --out ./out/post-training/dryrun2-1234.json --device cpu --scorer lm_eval_lab:team5 --model-config ./out/dryrun2-1234/manifest.json --tokenizer ./inputs/tokenizer.json --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b --byte-table ./teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --tier AB --hf-home ./inputs/hf --offline --limit 2
+checkpoint: lab:dryrun2-1234 step 2 branch main epoch 1 (main/step_00000002-e1)
+model_revision (sha256 of MANIFEST.json): 988f95e8f45f00fdc2c866bc1d2d54079596fd54ba4b6947e96a6242edfc3436
+export ok: step 2, probe loss bits equal the saved ones
+  scoring mmlu (limit 2)
+  scoring arc_challenge (limit 2)
+  scoring hellaswag (limit 2)
+  scoring milu_Hindi, milu_Telugu, milu_Tamil, milu_Bengali, leaderboard_mmlu_pro, belebele_hin_Deva, belebele_tel_Telu, belebele_tam_Taml (5-shot, spec items)
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Hindi from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Telugu from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Tamil from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Bengali from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of leaderboard_mmlu_pro from 5 to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_hin_Deva from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_tel_Telu from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_tam_Taml from None to 5
+lm-eval (AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD, fp32): 548 requests in 167 forward rows, encode fallbacks 25; setup 1.8 s, task index 0.8 s, scoring 73.6 s
+GUARD pooled freeze-set accuracy 28.69 on 122 items, complete False, below the 22.2 floor False
+16 record(s)
+  ok  record count: 16 (expected 16)
+  ok  records missing a required field: 0 (expected 0)
+  ok  values outside 0-100: 0 (expected 0)
+  ok  stderr neither null nor a number >= 0: 0 (expected 0)
+  ok  duplicate keys: 0 (expected 0)
+  ok  records with an empty model_revision: 0 (expected 0)
+  ok  records with neither a seed nor greedy decoding: 0 (expected 0)
+RESULT mmlu acc/none = 28.95 (n=114) -> <lab>/run/out/dryrun2-1234.json
+RESULT arc_challenge acc/none = 50.0 (n=2) -> <lab>/run/out/dryrun2-1234.json
+RESULT arc_challenge acc_norm/none = 0.0 (n=2) -> <lab>/run/out/dryrun2-1234.json
+RESULT hellaswag acc/none = 0.0 (n=2) -> <lab>/run/out/dryrun2-1234.json
+RESULT hellaswag acc_norm/none = 100.0 (n=2) -> <lab>/run/out/dryrun2-1234.json
+RESULT milu_Hindi acc/none = 0.0 (n=2) -> <lab>/run/out/dryrun2-1234.json
+RESULT milu_Telugu acc/none = 0.0 (n=2) -> <lab>/run/out/dryrun2-1234.json
+RESULT milu_Tamil acc/none = 50.0 (n=2) -> <lab>/run/out/dryrun2-1234.json
+RESULT milu_Bengali acc/none = 50.0 (n=2) -> <lab>/run/out/dryrun2-1234.json
+RESULT leaderboard_mmlu_pro acc/none = 50.0 (n=2) -> <lab>/run/out/dryrun2-1234.json
+RESULT belebele_hin_Deva acc/none = 50.0 (n=2) -> <lab>/run/out/dryrun2-1234.json
+RESULT belebele_hin_Deva acc_norm/none = 50.0 (n=2) -> <lab>/run/out/dryrun2-1234.json
+RESULT belebele_tel_Telu acc/none = 100.0 (n=2) -> <lab>/run/out/dryrun2-1234.json
+RESULT belebele_tel_Telu acc_norm/none = 100.0 (n=2) -> <lab>/run/out/dryrun2-1234.json
+RESULT belebele_tam_Taml acc/none = 0.0 (n=2) -> <lab>/run/out/dryrun2-1234.json
+RESULT belebele_tam_Taml acc_norm/none = 0.0 (n=2) -> <lab>/run/out/dryrun2-1234.json
+wrote <lab>/run/out/dryrun2-1234.json (19,448 bytes, sha256 43ec4d90e3e3e652)
+TIME export 12.7 s, score 74.4 s, total 97.5 s (lm_eval_lab:team5, cpu)
+[exit 0, 99 s wall]
+
+## g10-dr2-full
+
+$ python teams/10-post-training/capstone/keep_weights.py check --run-dir <KEEP_T7>/g10-dr2-full --model-spec ./out/dryrun2-1234/model.json
+{"ok": true, "head_mode": "kas_v2", "bias_gamma": 0.001}
+[exit 0]
+$ python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <lab>/run/keep_t7/g10-dr2-full --out ./out/post-training/g10-dr2-full.json --device cpu --scorer lm_eval_lab:team5 --model-config ./out/dryrun2-1234/manifest.json --tokenizer ./inputs/tokenizer.json --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b --byte-table ./teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --tier AB --hf-home ./inputs/hf --offline --limit 2
+checkpoint: lab:g10-dr2-full step 3 branch main epoch 1 (main/step_00000003-e1)
+model_revision (sha256 of MANIFEST.json): 2121a12ec1196e0a9011b5dfeee1f97129e60f1bebb3f52fa8f39ff0376cc450
+export ok: step 3, probe loss bits equal the saved ones
+  scoring mmlu (limit 2)
+  scoring arc_challenge (limit 2)
+  scoring hellaswag (limit 2)
+  scoring milu_Hindi, milu_Telugu, milu_Tamil, milu_Bengali, leaderboard_mmlu_pro, belebele_hin_Deva, belebele_tel_Telu, belebele_tam_Taml (5-shot, spec items)
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Hindi from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Telugu from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Tamil from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Bengali from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of leaderboard_mmlu_pro from 5 to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_hin_Deva from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_tel_Telu from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_tam_Taml from None to 5
+lm-eval (AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD, fp32): 548 requests in 167 forward rows, encode fallbacks 25; setup 2.1 s, task index 1.0 s, scoring 61.2 s
+GUARD pooled freeze-set accuracy 28.69 on 122 items, complete False, below the 22.2 floor False
+16 record(s)
+  ok  record count: 16 (expected 16)
+  ok  records missing a required field: 0 (expected 0)
+  ok  values outside 0-100: 0 (expected 0)
+  ok  stderr neither null nor a number >= 0: 0 (expected 0)
+  ok  duplicate keys: 0 (expected 0)
+  ok  records with an empty model_revision: 0 (expected 0)
+  ok  records with neither a seed nor greedy decoding: 0 (expected 0)
+RESULT mmlu acc/none = 28.95 (n=114) -> <lab>/run/out/g10-dr2-full.json
+RESULT arc_challenge acc/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-full.json
+RESULT arc_challenge acc_norm/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-full.json
+RESULT hellaswag acc/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-full.json
+RESULT hellaswag acc_norm/none = 100.0 (n=2) -> <lab>/run/out/g10-dr2-full.json
+RESULT milu_Hindi acc/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-full.json
+RESULT milu_Telugu acc/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-full.json
+RESULT milu_Tamil acc/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-full.json
+RESULT milu_Bengali acc/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-full.json
+RESULT leaderboard_mmlu_pro acc/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-full.json
+RESULT belebele_hin_Deva acc/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-full.json
+RESULT belebele_hin_Deva acc_norm/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-full.json
+RESULT belebele_tel_Telu acc/none = 100.0 (n=2) -> <lab>/run/out/g10-dr2-full.json
+RESULT belebele_tel_Telu acc_norm/none = 100.0 (n=2) -> <lab>/run/out/g10-dr2-full.json
+RESULT belebele_tam_Taml acc/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-full.json
+RESULT belebele_tam_Taml acc_norm/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-full.json
+wrote <lab>/run/out/g10-dr2-full.json (19,365 bytes, sha256 e9e3652490ac6d65)
+TIME export 11.1 s, score 62.3 s, total 85.8 s (lm_eval_lab:team5, cpu)
+[exit 0, 87 s wall]
+
+## g10-dr2-lora
+
+$ python teams/10-post-training/capstone/keep_weights.py check --run-dir <KEEP_T7>/g10-dr2-lora --model-spec ./out/dryrun2-1234/model.json
+{"ok": true, "head_mode": "kas_v2", "bias_gamma": 0.001}
+[exit 0]
+$ python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <lab>/run/keep_t7/g10-dr2-lora --out ./out/post-training/g10-dr2-lora.json --device cpu --scorer lm_eval_lab:team5 --model-config ./out/dryrun2-1234/manifest.json --tokenizer ./inputs/tokenizer.json --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b --byte-table ./teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --tier AB --hf-home ./inputs/hf --offline --limit 2
+checkpoint: lab:g10-dr2-lora step 3 branch main epoch 1 (main/step_00000003-e1)
+model_revision (sha256 of MANIFEST.json): be1cb2ca17ba532cb2a421c00b0886e6827269b16430ad705cc3f605e2ab11c4
+export ok: step 3, probe loss bits equal the saved ones
+  scoring mmlu (limit 2)
+  scoring arc_challenge (limit 2)
+  scoring hellaswag (limit 2)
+  scoring milu_Hindi, milu_Telugu, milu_Tamil, milu_Bengali, leaderboard_mmlu_pro, belebele_hin_Deva, belebele_tel_Telu, belebele_tam_Taml (5-shot, spec items)
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Hindi from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Telugu from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Tamil from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Bengali from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of leaderboard_mmlu_pro from 5 to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_hin_Deva from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_tel_Telu from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_tam_Taml from None to 5
+lm-eval (AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD, fp32): 548 requests in 167 forward rows, encode fallbacks 25; setup 1.5 s, task index 0.9 s, scoring 68.2 s
+GUARD pooled freeze-set accuracy 28.69 on 122 items, complete False, below the 22.2 floor False
+16 record(s)
+  ok  record count: 16 (expected 16)
+  ok  records missing a required field: 0 (expected 0)
+  ok  values outside 0-100: 0 (expected 0)
+  ok  stderr neither null nor a number >= 0: 0 (expected 0)
+  ok  duplicate keys: 0 (expected 0)
+  ok  records with an empty model_revision: 0 (expected 0)
+  ok  records with neither a seed nor greedy decoding: 0 (expected 0)
+RESULT mmlu acc/none = 28.95 (n=114) -> <lab>/run/out/g10-dr2-lora.json
+RESULT arc_challenge acc/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-lora.json
+RESULT arc_challenge acc_norm/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-lora.json
+RESULT hellaswag acc/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-lora.json
+RESULT hellaswag acc_norm/none = 100.0 (n=2) -> <lab>/run/out/g10-dr2-lora.json
+RESULT milu_Hindi acc/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-lora.json
+RESULT milu_Telugu acc/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-lora.json
+RESULT milu_Tamil acc/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-lora.json
+RESULT milu_Bengali acc/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-lora.json
+RESULT leaderboard_mmlu_pro acc/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-lora.json
+RESULT belebele_hin_Deva acc/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-lora.json
+RESULT belebele_hin_Deva acc_norm/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-lora.json
+RESULT belebele_tel_Telu acc/none = 100.0 (n=2) -> <lab>/run/out/g10-dr2-lora.json
+RESULT belebele_tel_Telu acc_norm/none = 100.0 (n=2) -> <lab>/run/out/g10-dr2-lora.json
+RESULT belebele_tam_Taml acc/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-lora.json
+RESULT belebele_tam_Taml acc_norm/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-lora.json
+wrote <lab>/run/out/g10-dr2-lora.json (19,365 bytes, sha256 6e64df4a8a162682)
+TIME export 9.0 s, score 69.1 s, total 87.0 s (lm_eval_lab:team5, cpu)
+[exit 0, 88 s wall]
+
+## g10-dr2-dt
+
+$ python teams/10-post-training/capstone/keep_weights.py check --run-dir <KEEP_T7>/g10-dr2-dt --model-spec ./out/dryrun2-1234/model.json
+{"ok": true, "head_mode": "kas_v2", "bias_gamma": 0.001}
+[exit 0]
+$ python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <lab>/run/keep_t7/g10-dr2-dt --out ./out/post-training/g10-dr2-dt.json --device cpu --scorer lm_eval_lab:team5 --model-config ./out/dryrun2-1234/manifest.json --tokenizer ./inputs/tokenizer.json --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b --byte-table ./teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --tier AB --hf-home ./inputs/hf --offline --limit 2
+checkpoint: lab:g10-dr2-dt step 3 branch main epoch 1 (main/step_00000003-e1)
+model_revision (sha256 of MANIFEST.json): 615bc1d5552de5717bba56a006f5ae127d24ec729d9fc9931e357f4f0264dc12
+export ok: step 3, probe loss bits equal the saved ones
+  scoring mmlu (limit 2)
+  scoring arc_challenge (limit 2)
+  scoring hellaswag (limit 2)
+  scoring milu_Hindi, milu_Telugu, milu_Tamil, milu_Bengali, leaderboard_mmlu_pro, belebele_hin_Deva, belebele_tel_Telu, belebele_tam_Taml (5-shot, spec items)
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Hindi from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Telugu from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Tamil from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Bengali from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of leaderboard_mmlu_pro from 5 to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_hin_Deva from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_tel_Telu from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_tam_Taml from None to 5
+lm-eval (AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD, fp32): 548 requests in 167 forward rows, encode fallbacks 25; setup 1.7 s, task index 1.0 s, scoring 66.7 s
+GUARD pooled freeze-set accuracy 28.69 on 122 items, complete False, below the 22.2 floor False
+16 record(s)
+  ok  record count: 16 (expected 16)
+  ok  records missing a required field: 0 (expected 0)
+  ok  values outside 0-100: 0 (expected 0)
+  ok  stderr neither null nor a number >= 0: 0 (expected 0)
+  ok  duplicate keys: 0 (expected 0)
+  ok  records with an empty model_revision: 0 (expected 0)
+  ok  records with neither a seed nor greedy decoding: 0 (expected 0)
+RESULT mmlu acc/none = 28.95 (n=114) -> <lab>/run/out/g10-dr2-dt.json
+RESULT arc_challenge acc/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-dt.json
+RESULT arc_challenge acc_norm/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-dt.json
+RESULT hellaswag acc/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-dt.json
+RESULT hellaswag acc_norm/none = 100.0 (n=2) -> <lab>/run/out/g10-dr2-dt.json
+RESULT milu_Hindi acc/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-dt.json
+RESULT milu_Telugu acc/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-dt.json
+RESULT milu_Tamil acc/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-dt.json
+RESULT milu_Bengali acc/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-dt.json
+RESULT leaderboard_mmlu_pro acc/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-dt.json
+RESULT belebele_hin_Deva acc/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-dt.json
+RESULT belebele_hin_Deva acc_norm/none = 50.0 (n=2) -> <lab>/run/out/g10-dr2-dt.json
+RESULT belebele_tel_Telu acc/none = 100.0 (n=2) -> <lab>/run/out/g10-dr2-dt.json
+RESULT belebele_tel_Telu acc_norm/none = 100.0 (n=2) -> <lab>/run/out/g10-dr2-dt.json
+RESULT belebele_tam_Taml acc/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-dt.json
+RESULT belebele_tam_Taml acc_norm/none = 0.0 (n=2) -> <lab>/run/out/g10-dr2-dt.json
+wrote <lab>/run/out/g10-dr2-dt.json (19,267 bytes, sha256 69e70f7a55b8b6d8)
+TIME export 10.4 s, score 67.8 s, total 88.6 s (lm_eval_lab:team5, cpu)
+[exit 0, 90 s wall]
+
+## g10-rl-final
+
+$ python teams/10-post-training/capstone/keep_weights.py check --run-dir <KEEP_T7>/g10-rl-final --model-spec ./out/dryrun2-1234/model.json
+{"ok": true, "head_mode": "kas_v2", "bias_gamma": 0.001}
+[exit 0]
+$ python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <lab>/run/keep_t7/g10-rl-final --out ./out/post-training/g10-rl-final.json --device cpu --scorer lm_eval_lab:team5 --model-config ./out/dryrun2-1234/manifest.json --tokenizer ./inputs/tokenizer.json --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b --byte-table ./teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --tier AB --hf-home ./inputs/hf --offline --limit 2
+checkpoint: lab:g10-rl-final step 3 branch main epoch 1 (main/step_00000003-e1)
+model_revision (sha256 of MANIFEST.json): 78a99f5e2a279d92cd147793c79e4d44bb64261494ff4224e18d738f9163ad65
+export ok: step 3, probe loss bits equal the saved ones
+  scoring mmlu (limit 2)
+  scoring arc_challenge (limit 2)
+  scoring hellaswag (limit 2)
+  scoring milu_Hindi, milu_Telugu, milu_Tamil, milu_Bengali, leaderboard_mmlu_pro, belebele_hin_Deva, belebele_tel_Telu, belebele_tam_Taml (5-shot, spec items)
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Hindi from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Telugu from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Tamil from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Bengali from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of leaderboard_mmlu_pro from 5 to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_hin_Deva from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_tel_Telu from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_tam_Taml from None to 5
+lm-eval (AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD, fp32): 548 requests in 167 forward rows, encode fallbacks 25; setup 1.7 s, task index 1.0 s, scoring 68.3 s
+GUARD pooled freeze-set accuracy 28.69 on 122 items, complete False, below the 22.2 floor False
+16 record(s)
+  ok  record count: 16 (expected 16)
+  ok  records missing a required field: 0 (expected 0)
+  ok  values outside 0-100: 0 (expected 0)
+  ok  stderr neither null nor a number >= 0: 0 (expected 0)
+  ok  duplicate keys: 0 (expected 0)
+  ok  records with an empty model_revision: 0 (expected 0)
+  ok  records with neither a seed nor greedy decoding: 0 (expected 0)
+RESULT mmlu acc/none = 28.95 (n=114) -> <lab>/run/out/g10-rl-final.json
+RESULT arc_challenge acc/none = 50.0 (n=2) -> <lab>/run/out/g10-rl-final.json
+RESULT arc_challenge acc_norm/none = 0.0 (n=2) -> <lab>/run/out/g10-rl-final.json
+RESULT hellaswag acc/none = 0.0 (n=2) -> <lab>/run/out/g10-rl-final.json
+RESULT hellaswag acc_norm/none = 100.0 (n=2) -> <lab>/run/out/g10-rl-final.json
+RESULT milu_Hindi acc/none = 0.0 (n=2) -> <lab>/run/out/g10-rl-final.json
+RESULT milu_Telugu acc/none = 0.0 (n=2) -> <lab>/run/out/g10-rl-final.json
+RESULT milu_Tamil acc/none = 50.0 (n=2) -> <lab>/run/out/g10-rl-final.json
+RESULT milu_Bengali acc/none = 50.0 (n=2) -> <lab>/run/out/g10-rl-final.json
+RESULT leaderboard_mmlu_pro acc/none = 50.0 (n=2) -> <lab>/run/out/g10-rl-final.json
+RESULT belebele_hin_Deva acc/none = 50.0 (n=2) -> <lab>/run/out/g10-rl-final.json
+RESULT belebele_hin_Deva acc_norm/none = 50.0 (n=2) -> <lab>/run/out/g10-rl-final.json
+RESULT belebele_tel_Telu acc/none = 100.0 (n=2) -> <lab>/run/out/g10-rl-final.json
+RESULT belebele_tel_Telu acc_norm/none = 100.0 (n=2) -> <lab>/run/out/g10-rl-final.json
+RESULT belebele_tam_Taml acc/none = 0.0 (n=2) -> <lab>/run/out/g10-rl-final.json
+RESULT belebele_tam_Taml acc_norm/none = 0.0 (n=2) -> <lab>/run/out/g10-rl-final.json
+wrote <lab>/run/out/g10-rl-final.json (19,365 bytes, sha256 f0ff2f674139bf0c)
+TIME export 10.5 s, score 69.3 s, total 89.7 s (lm_eval_lab:team5, cpu)
+[exit 0, 91 s wall]
+
+# 6. Team 10's converter (capstone/watcher_rows_to_report.py, main) on the five files: as written, and keeping
+#    only primary: true rows (the fix asked of Team 10); then forgetting.py's own _records and dtype check.
+
+$ python <lab>/tools/converter_check.py --lab . <lab>/run/out/{dryrun2-1234,g10-dr2-full,g10-dr2-lora,g10-dr2-dt,g10-rl-final}.json
+dryrun2-1234.json: as written: REFUSED ({'arc_challenge': 2, 'hellaswag': 2}): arc_challenge, hellaswag appear more than once (formats ['fp32']); pick one
+dryrun2-1234.json: primary rows only: converted, dtype float32; forgetting.py reads arc_challenge acc_norm 0.0 (n=2), hellaswag acc_norm 1.0 (n=2)
+g10-dr2-full.json: as written: REFUSED ({'arc_challenge': 2, 'hellaswag': 2}): arc_challenge, hellaswag appear more than once (formats ['fp32']); pick one
+g10-dr2-full.json: primary rows only: converted, dtype float32; forgetting.py reads arc_challenge acc_norm 0.0 (n=2), hellaswag acc_norm 1.0 (n=2)
+g10-dr2-lora.json: as written: REFUSED ({'arc_challenge': 2, 'hellaswag': 2}): arc_challenge, hellaswag appear more than once (formats ['fp32']); pick one
+g10-dr2-lora.json: primary rows only: converted, dtype float32; forgetting.py reads arc_challenge acc_norm 0.0 (n=2), hellaswag acc_norm 1.0 (n=2)
+g10-dr2-dt.json: as written: REFUSED ({'arc_challenge': 2, 'hellaswag': 2}): arc_challenge, hellaswag appear more than once (formats ['fp32']); pick one
+g10-dr2-dt.json: primary rows only: converted, dtype float32; forgetting.py reads arc_challenge acc_norm 0.0 (n=2), hellaswag acc_norm 1.0 (n=2)
+g10-rl-final.json: as written: REFUSED ({'arc_challenge': 2, 'hellaswag': 2}): arc_challenge, hellaswag appear more than once (formats ['fp32']); pick one
+g10-rl-final.json: primary rows only: converted, dtype float32; forgetting.py reads arc_challenge acc_norm 0.0 (n=2), hellaswag acc_norm 1.0 (n=2)
+[exit 0]
+
+$ python teams/10-post-training/capstone/watcher_rows_to_report.py --watcher-doc <lab>/run/out/g10-dr2-full.json --out <lab>/run/after_mini.json
+refused: arc_challenge, hellaswag appear more than once (formats ['fp32']); pick one
+[exit 1]
+
+# 7. Firewall rule 5: canary scan of the outputs and these logs
+
+$ python teams/09-evaluation/decontam/canary_scan.py <lab>/run/out <lab>/run/out/*.log <lab>/run/fill/fill.log --lab-only
+(a folder gives only its .parquet .jsonl .json .txt .md files, so the .log files are named one by one)
+canaries 1 from era-v5-lab
+docs 15 with_canary 0 hits 0
+[exit 0]
+
+$ python teams/09-evaluation/decontam/decontam_check.py <lab>/run/out/*.json <lab>/run/out/*.log <lab>/run/fill/fill.log   (item text: benchmark fingerprints v2, every benchmark)
+fingerprints v2 set_sha256 2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a (full set)
+docs 15 flagged 0 (0.00%) by benchmark {}
+[exit 0]
+
+# 8. Existing tests, unchanged code (worktree at main 821c82ad)
+
+$ python -m pytest teams/09-evaluation/harness_lab/tests -q -rs
+SKIPPED [1] teams/09-evaluation/harness_lab/tests/test_eval_watcher.py:419: process groups are POSIX; Windows ends the scorer process only
+75 passed, 1 skipped, 4 warnings in 28.12s
+
+$ python -m pytest teams/10-post-training/capstone/test_watcher_rows_to_report.py teams/10-post-training/sft/tests/test_forgetting.py -q
+92 passed in 6.02s
+(Team 10's tests pass because their test records have one metric per task; the real files have two: section 6.)
+
+# 9. What stops a stuck run, and a refused folder skipped (29 Nov 2026, laptop CPU, worktree head baa5d60e)
+#    For the split request (batch-1.md, batch-2.md): the job's commands with their timeout prefixes, from Git Bash
+#    (GNU coreutils timeout 8.32), on the stand-ins of sections 1 and 2, --device cpu --limit 2 --offline.
+#    Output folder <lab>/run/out_stops. Driver: <lab>/tools/run_stops.sh (test only, not in the repo).
+#    The 'NOT CHECKED' line is #827's run-manifest check (merged after 26 Nov): a stand-in has no trainer manifest
+#    (path map above), so --model-config is model.json here. On the slot it is the run's manifest.json.
+
+## (a) A refused folder is skipped and the next row is still scored
+
+$ python teams/10-post-training/capstone/keep_weights.py check --run-dir <KEEP_T7>/g10-dr2-lora --model-spec <model.json with bias_gamma 0>
+REFUSED: reader model config differs from the one <lab>/run/keep_t7/g10-dr2-lora was saved with (saved, reader): {'bias_gamma': (0.001, 0.0), 'moe': ({'bias': False, 'bias_gamma': 0.001, 'dispatch': 'loop', 'ffn_hidden': 768, 'num_experts': 16, 'num_shared': 1, 'top_k': 2}, {'bias': False, 'bias_gamma': 0.0, 'num_experts': 16, 'top_k': 2, 'num_shared': 1, 'dispatch': 'loop', 'ffn_hidden': 768})}
+[exit 1]
+g10-dr2-lora: REFUSED, so run_lab_ckpt.py and load_jsonl.py are not run for it; next row
+
+$ python teams/10-post-training/capstone/keep_weights.py check --run-dir <KEEP_T7>/g10-dr2-dt --model-spec ./out/dryrun2-1234/model.json
+{"ok": true, "head_mode": "kas_v2", "bias_gamma": 0.001}
+[exit 0]
+$ timeout --kill-after=30 570 python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <KEEP_T7>/g10-dr2-dt --out ./out/post-training/g10-dr2-dt.json --device cpu --scorer lm_eval_lab:team5 --model-config ./out/dryrun2-1234/manifest.json --tokenizer ./inputs/tokenizer.json --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b --byte-table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --tier AB --hf-home ./inputs/hf --offline --limit 2
+checkpoint: lab:g10-dr2-dt step 3 branch main epoch 1 (main/step_00000003-e1)
+model_revision (sha256 of MANIFEST.json): 615bc1d5552de5717bba56a006f5ae127d24ec729d9fc9931e357f4f0264dc12
+NOT CHECKED: model settings and Team 5 code not checked: --model-config is not the run's manifest.json
+export ok: step 3, probe loss bits equal the saved ones
+  scoring mmlu (limit 2)
+  scoring arc_challenge (limit 2)
+  scoring hellaswag (limit 2)
+  scoring milu_Hindi, milu_Telugu, milu_Tamil, milu_Bengali, leaderboard_mmlu_pro, belebele_hin_Deva, belebele_tel_Telu, belebele_tam_Taml (5-shot, spec items)
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Hindi from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Telugu from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Tamil from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of milu_Bengali from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of leaderboard_mmlu_pro from 5 to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_hin_Deva from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_tel_Telu from None to 5
+WARNING lm_eval.evaluator: Overwriting default num_fewshot of belebele_tam_Taml from None to 5
+lm-eval (AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD, fp32): 548 requests in 167 forward rows, encode fallbacks 25; setup 1.4 s, task index 3.4 s, scoring 67.8 s
+GUARD pooled freeze-set accuracy 28.69 on 122 items, complete False, below the 22.2 floor False
+16 record(s)
+  ok  record count: 16 (expected 16)
+  ok  records missing a required field: 0 (expected 0)
+  ok  values outside 0-100: 0 (expected 0)
+  ok  stderr neither null nor a number >= 0: 0 (expected 0)
+  ok  duplicate keys: 0 (expected 0)
+  ok  records with an empty model_revision: 0 (expected 0)
+  ok  records with neither a seed nor greedy decoding: 0 (expected 0)
+wrote <lab>/run/out_stops/g10-dr2-dt.json (20,819 bytes, sha256 490d6b01e4a5da99)
+TIME export 9.2 s, score 71.2 s, total 89.8 s (lm_eval_lab:team5, cpu)
+[exit 0, 92 s wall]
+(16 RESULT lines left out: scores at --limit 2 mean nothing; they are in g10-dr2-dt.json)
+
+## (b) A scorer past its limit is stopped (limit 45 s here, so it stops while scoring; the job's limit is 570 s)
+
+$ timeout --kill-after=30 45 python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <BASE_RUN_DIR> --step 2 --out ./out/post-training/dryrun2-1234.json --device cpu --scorer lm_eval_lab:team5 --model-config ./out/dryrun2-1234/manifest.json --tokenizer ./inputs/tokenizer.json --tokenizer-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b --byte-table teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz --tier AB --hf-home ./inputs/hf --offline --limit 2
+checkpoint: lab:dryrun2-1234 step 2 branch main epoch 1 (main/step_00000002-e1)
+model_revision (sha256 of MANIFEST.json): 988f95e8f45f00fdc2c866bc1d2d54079596fd54ba4b6947e96a6242edfc3436
+NOT CHECKED: model settings and Team 5 code not checked: --model-config is not the run's manifest.json
+export ok: step 2, probe loss bits equal the saved ones
+  scoring mmlu (limit 2)
+  scoring arc_challenge (limit 2)
+  scoring hellaswag (limit 2)
+[exit 124, 55 s wall]
+python.exe processes before: 0
+python.exe processes 5 s after: 0
+out file: not written
+(exit 124 is coreutils timeout's code for a stopped command, the code eval_watcher.py also uses. The wall time
+ counts the whole command and is under the limit plus --kill-after (75 s). No python.exe is left, so the venv
+ launcher's child interpreter was ended too. run_lab_ckpt.py writes --out only at the end: a stopped run leaves
+ no file.)
+
+## (c) Firewall rule 5: canary scan of these outputs and logs
+
+$ python teams/09-evaluation/decontam/canary_scan.py <lab>/run/out_stops <lab>/run/out_stops/*.log --lab-only
+canaries 1 from era-v5-lab
+not scanned: 0 folder files
+docs 10 with_canary 0 hits 0
+[exit 0]

@@ -22,6 +22,15 @@ python -m pytest teams/10-post-training/rl-data/test_rl_data.py -q -p no:cachepr
 
 See the [Week 3 Task 2 pilot](deepcoder.md) for the pinned PrimeIntellect build, Docker verifier checks, and decontamination evidence.
 
+## Code top-up (proposed, not for training)
+
+[`build_code_topup.py`](build_code_topup.py) prepares 1,000 verified tasks from the Codeforces rows of code_contests,
+which v1 leaves out (ids dropped after reading: [`code_topup_read_exclusions.txt`](code_topup_read_exclusions.txt)). It
+screens `LOST_MODULUS` (`109 + 7`), `BROKEN_EXPONENT` and `LOST_POWER` (`10^5` -> `105`, also in bounds written in words), and `--exclude-problem-ids`
+for Team 9's Codeforces/`code_contests` benchmark problem-ID list. Strictly **not for training** until all four TSAI `#985`
+conditions pass: see [the report](../results/rl_code_topup_cf_v1.md) and
+[the manifest](manifests/rl_code_topup_cf_v1.json).
+
 ## Files
 
 | File | What |
@@ -29,6 +38,7 @@ See the [Week 3 Task 2 pilot](deepcoder.md) for the pinned PrimeIntellect build,
 | `stdio_check.py` | Reward for stdin/stdout tasks, with the same rule as `rl/verifier.py`: the sandbox gets the program and the inputs only, and the outputs are compared here. A program can't fake a pass, because it never sees the right answers. Fresh `python:3.12-slim` container, no network, the verifier's limits. |
 | `build.py` | `deepmind/code_contests` (Codeforces rows, rating band, up to 20 tests) to task records. Each record keeps source, licence, generator and the licence-table set id. |
 | `filter.py` | Samples k answers per task from the starting model, scores them, and writes a manifest of ids, pass rates and keep / too_hard / too_easy. |
+| `sft_overlap_drop.py` | Leaves out of the RL math pool `rl-math-omr-aops-v1` the 8,504 problems that are also in `nvidia/Nemotron-SFT-Math-v4`, when SFT trains on that set (Team 1's list from `#914`, read in place and pinned by sha256; a missing or changed list stops the run). The caller names the SFT sets with `--sft-set`. |
 | `easy_rung.py` | Program-generated tasks whose answers come from running a human reference solution. **The templates (statement and reference solution) must be written by a person, never by a model**, because they become training text. `templates/easy_rung_templates.yaml` is empty on purpose. |
 | `results/rl_data_filter_olmoe.md` | The filter run on 36 Codeforces problems for OLMoE-1B-7B-0125-Instruct. |
 

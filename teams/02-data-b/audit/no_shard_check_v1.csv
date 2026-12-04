@@ -1,0 +1,9 @@
+pack_id,language,script,split,docs,chars,bytes,exact_dup_docs,train_heldout_same_text,not_nfc_docs,short_lt20_letters,judged,share_ge_0.90,pct_ge_0.90,share_ge_0.50,pct_ge_0.50,d1_flag_0.30_0.50,d1_drop_lt_0.30_other_dominant,other_dominant,zwj,zwnj,docs_with_zwj,docs_with_zwnj,stopword_confirmed,pct_stopword_confirmed,f1_fix_docs,f1_drop_docs,f1_would_mask,gold_docs,f1_in_clean_scope,any_clean_rule,lang_label_check_covers,lang_label_config_has_lang,databharm_md_says
+ind-ml-fw2,ml,Malayalam,train,18976,50790651,137581425,0,,0,0,18976,17844,94.03,18911,99.66,61,4,Latin:63,0,0,0,0,13444,70.85,142,0,<PHONE>:227,0,no,no,no,no,"gold set empty, not testable."
+ind-ml-fw2,ml,Malayalam,heldout,185,433307,1174302,0,0,0,0,185,177,95.68,184,99.46,1,0,Latin:1,1,0,1,0,124,67.03,2,0,<PHONE>:3,0,no,no,no,no,"gold set empty, not testable."
+ind-or-fw2,or,Odia,train,33684,51901839,137485512,0,,0,0,33684,32266,95.79,33594,99.73,85,5,Latin:80; Devanagari:1,0,4,0,2,31972,94.92,176,0,<PHONE>:255,0,no,no,no,no,"gold set empty, not testable."
+ind-or-fw2,or,Odia,heldout,328,476993,1265224,0,0,0,0,328,311,94.82,327,99.7,1,0,Latin:1,0,0,0,0,308,93.9,4,0,<PHONE>:5,0,no,no,no,no,"gold set empty, not testable."
+ind-ta-fw2,ta,Tamil,train,6766,17078178,45876714,0,,0,0,6766,6477,95.73,6741,99.63,25,0,Latin:21; Other:1,0,0,0,0,6031,89.14,34,0,<PHONE>:49,218,no,no,no,no,"gold set empty, not testable."
+ind-ta-fw2,ta,Tamil,heldout,58,138536,373897,0,0,0,0,58,56,96.55,58,100.0,0,0,none,0,0,0,0,55,94.83,0,0,none,218,no,no,no,no,"gold set empty, not testable."
+ind-ta-sangraha-s,ta,Tamil,train,4336,16959868,45660287,0,,0,32,4304,4284,99.54,4299,99.88,0,5,Latin:5,0,0,0,0,3773,87.66,2,0,<PHONE>:4,0,no,no,no,no,"gold set empty, not testable."
+ind-ta-sangraha-s,ta,Tamil,heldout,36,219703,590351,0,0,0,2,34,33,97.06,34,100.0,0,0,none,0,0,0,0,30,88.24,0,0,none,0,no,no,no,no,"gold set empty, not testable."

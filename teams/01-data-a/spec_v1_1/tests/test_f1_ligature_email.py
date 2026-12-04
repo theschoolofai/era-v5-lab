@@ -55,9 +55,9 @@ def test_exempt_mailboxes_keep_the_original_spelling(cleaner, pack, local, domai
     assert cleaner.f1(row(text, pack)) == ("keep", text)
 
 
-def test_organisation_context_stays_exempt(cleaner):
+def test_personal_email_in_organisation_context_is_masked(cleaner):
     text = "University contact: jorﬁdan" + "@" + "mail.io"
-    assert cleaner.f1(row(text)) == ("keep", text)
+    assert cleaner.f1(row(text)) == ("fix", "University contact: <EMAIL>")
 
 
 def test_email_extension_does_not_exempt_an_adjacent_indic_phone(cleaner):

@@ -1,0 +1,4 @@
+doc_id,item,part,g9_verdict,decision
+5e57e2defd59212e,flores200:dev+devtest:dev:eng_Latn:794,train/en-dclm/part-00000.parquet,translation-source,"TSAI on theschoolofai/era-v5-lab#1044, 30 Nov: to be removed from the training inputs through the corpus-v2 skip list (proposed in theschoolofai/era-v5-lab#1058); allowed only in the H3 check"
+eeaa4172ab3909a5,flores200:dev+devtest:devtest:eng_Latn:350,train/en-fineweb-edu/part-00000.parquet,translation-source,"TSAI on theschoolofai/era-v5-lab#1044, 30 Nov: to be removed from the training inputs through the corpus-v2 skip list (proposed in theschoolofai/era-v5-lab#1058); allowed only in the H3 check"
+f03533d93252235a,flores200:dev+devtest:devtest:eng_Latn:442,train/en-nemotroncc/part-00001.parquet,translation-source,"TSAI on theschoolofai/era-v5-lab#1044, 30 Nov: to be removed from the training inputs through the corpus-v2 skip list (proposed in theschoolofai/era-v5-lab#1058); allowed only in the H3 check"

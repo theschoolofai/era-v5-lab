@@ -1,0 +1,99 @@
+H3 E5d scores (h3_e5d_labels.py, decision rules frozen 30 Nov) on the FLORES+ test sheets, Sunday 29 November 2026
+19:01 UTC (Monday 30 November, 00:31 IST)
+on commit bad63c5e (h3-dedup-check, whose scorer and tests are those of 520e0051 on h3-e5d-scores), with this
+commit's h3_e5d_labels.py; Python 3.12.10, numpy 2.4.3, pyarrow 23.0.1, Darwin arm64, CPU
+cold start: out/e5d_flores/scores_30nov did not exist
+
+Rescored at TSAI's review of #1027: rule 3 decides on the kappa of the candidates only. Inputs: the FLORES+ test
+sheets of 23 Nov (out/e5d_flores/sheets, 2026-11-23-h3-e5d-flores.txt) and the two test readers' answer files of
+2026-11-29-h3-e5d-labels-flores.txt, made from each item's known answer by the commands in that log (reader 2 answers
+"unsure" on every item whose ID ends in 5). No person answered these sheets. Their sha256 are in e5d_scores.json.
+
+Tests:
+  python3 -B -m pytest teams/01-data-a/dedup/tests/test_h3_e5d_labels.py -q -rs -p no:cacheprovider  ->  32 passed in 0.87s
+
+Command:
+  { echo "start $(date -u +%Y-%m-%dT%H:%M:%SZ) commit $(git rev-parse --short HEAD) $(uname -m) $(python3 --version)"; \
+    /usr/bin/time -l python3 -I teams/01-data-a/dedup/h3_e5d_labels.py --sheets-out out/e5d_flores/sheets \
+        --labels out/e5d_flores/labels --out out/e5d_flores/scores_30nov; \
+    echo "exit $? end $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } 2>&1 | tee out/e5d_labels_flores_30nov.log
+
+Checked against the known answers:
+  - every FLORES candidate is a translation: the consensus is "yes", or "unsure" on reader 2's items ending in 5,
+    and "no" on none (sa-en 59 yes and 8 unsure, sa-hi 65 and 5, hi-en 18 and 2, or-en 19 and 1)
+  - every FLORES control is a known non-translation: both readers pass the reader check, 0 wrong of 10 on each sheet
+  - with no "no" on any sheet, each encoder's cut is the lowest coverage drawn for it, as on 29 Nov: sa-en labse 0.375
+    and labse-t07 0.3, sa-hi 0.3 and 0.3, hi-en 0.7778, or-en 0.8
+  - the kappa on the candidates is 0.0 on every sheet: reader 1 answers every candidate "yes", so the agreement by
+    chance equals the agreement seen. Under rule 3 every sheet now ends report-only ("kappa on the candidates 0.0
+    below 0.6"); on 29 Nov, when all items' kappa decided, each was proposed for removal at its cut. The removal
+    outcome is covered by the unit tests (test_the_cut_and_the_encoder, test_the_kappa_on_the_candidates_decides)
+  - e5d_items.csv: 217 rows, one per item; e5d_notes.csv: no notes
+
+Speed: wall 0.60 s from a cold start (0.319 s inside the script: load 0.001 s, score 0.317 s, write 0.001 s), peak
+memory footprint 67 MB; 217 items, 8 answer files.
+CUDA sync check: not applicable, no torch.
+No Python loops over items: the loops run over the answer files, language pairs, readers, kinds of control, strata
+and encoders.
+e5d_scores.json (IDs and counts, no text) is in 2026-11-30-h3-e5d-labels-flores/.
+
+Console log (out/e5d_labels_flores_30nov.log, unedited):
+start 2026-11-29T19:01:15Z commit bad63c5e arm64 Python 3.12.10
+sa-en: 77 items (67 candidates, 10 controls); readers in: sa-en_reader1, sa-en_reader2
+  sa-en_reader1: yes 67, no 10, unsure 0, blank 0, rows_absent 0
+  sa-en_reader2: yes 59, no 10, unsure 8, blank 0, rows_absent 0
+  agreement: 69 of 77 (0.8961); kappa on the candidates 0.0 (59 of 67), which decides; all items 0.6716; on yes or no only 1.0
+  reader check: pass; sa-en_reader1 pass (wrong 0 of 10, to check 0, known translations answered yes 0 of 0); sa-en_reader2 pass (wrong 0 of 10, to check 0, known translations answered yes 0 of 0)
+  candidates: yes 59, no 0, split 0, unsure 8, missing 0
+  labse: 27 drawn for it; yes 25, no 0; highest no none; cut 0.375 (yes 25 at or above)
+  labse-t07: 40 drawn for it; yes 34, no 0; highest no none; cut 0.3 (yes 34 at or above)
+  outcome: report-only (encoder labse-t07, cut 0.3)
+    - kappa on the candidates 0.0 below 0.6
+sa-hi: 80 items (70 candidates, 10 controls); readers in: sa-hi_reader1, sa-hi_reader2
+  sa-hi_reader1: yes 70, no 10, unsure 0, blank 0, rows_absent 0
+  sa-hi_reader2: yes 65, no 7, unsure 8, blank 0, rows_absent 0
+  agreement: 72 of 80 (0.9); kappa on the candidates 0.0 (65 of 70), which decides; all items 0.6404; on yes or no only 1.0
+  reader check: pass; sa-hi_reader1 pass (wrong 0 of 10, to check 0, known translations answered yes 0 of 0); sa-hi_reader2 pass (wrong 0 of 10, to check 0, known translations answered yes 0 of 0)
+  candidates: yes 65, no 0, split 0, unsure 5, missing 0
+  labse: 40 drawn for it; yes 38, no 0; highest no none; cut 0.3 (yes 38 at or above)
+  labse-t07: 30 drawn for it; yes 27, no 0; highest no none; cut 0.3 (yes 27 at or above)
+  outcome: report-only (encoder labse, cut 0.3)
+    - kappa on the candidates 0.0 below 0.6
+hi-en: 30 items (20 candidates, 10 controls); readers in: hi-en_reader1, hi-en_reader2
+  hi-en_reader1: yes 20, no 10, unsure 0, blank 0, rows_absent 0
+  hi-en_reader2: yes 18, no 9, unsure 3, blank 0, rows_absent 0
+  agreement: 27 of 30 (0.9); kappa on the candidates 0.0 (18 of 20), which decides; all items 0.8; on yes or no only 1.0
+  reader check: pass; hi-en_reader1 pass (wrong 0 of 10, to check 0, known translations answered yes 0 of 0); hi-en_reader2 pass (wrong 0 of 10, to check 0, known translations answered yes 0 of 0)
+  candidates: yes 18, no 0, split 0, unsure 2, missing 0
+  labse: 20 drawn for it; yes 18, no 0; highest no none; cut 0.7778 (yes 18 at or above)
+  outcome: report-only (encoder labse, cut 0.7778)
+    - kappa on the candidates 0.0 below 0.6
+or-en: 30 items (20 candidates, 10 controls); readers in: or-en_reader1, or-en_reader2
+  or-en_reader1: yes 20, no 10, unsure 0, blank 0, rows_absent 0
+  or-en_reader2: yes 19, no 8, unsure 3, blank 0, rows_absent 0
+  agreement: 27 of 30 (0.9); kappa on the candidates 0.0 (19 of 20), which decides; all items 0.7955; on yes or no only 1.0
+  reader check: pass; or-en_reader1 pass (wrong 0 of 10, to check 0, known translations answered yes 0 of 0); or-en_reader2 pass (wrong 0 of 10, to check 0, known translations answered yes 0 of 0)
+  candidates: yes 19, no 0, split 0, unsure 1, missing 0
+  labse: 20 drawn for it; yes 19, no 0; highest no none; cut 0.8 (yes 19 at or above)
+  outcome: report-only (encoder labse, cut 0.8)
+    - kappa on the candidates 0.0 below 0.6
+e5d scores: complete (0.319 s); out/e5d_flores/scores_30nov
+        0.60 real         0.45 user         0.10 sys
+           107937792  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               12686  page reclaims
+                  27  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                 259  voluntary context switches
+                 683  involuntary context switches
+          3155169228  instructions retired
+          1173274614  cycles elapsed
+            66732752  peak memory footprint
+exit 0 end 2026-11-29T19:01:16Z

@@ -149,6 +149,8 @@ def _test_needs(item):
             return [("optim.name", "adamw")]
         if "cosine" in fn:
             return [("optim.schedule", "cosine")]
+        if "dim_gt2" in fn:
+            return []          # config-independent: tests the guard, not a training path
         needs = [("optim.name", "muon")]
         if fn == "test_optimizer_ownership_and_norm_gains":
             impl, emb = param.split("-")

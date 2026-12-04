@@ -1,0 +1,19 @@
+{
+  "script_sha256": "815da1d97a137b666622b113ba501271114f813212cb9b0b5f412fc331c5419c",
+  "inputs": {
+    "evidence\\kaggle-screen-v1\\results\\audit.json": "6ec8e4d1c77f6b8dc9b9dacbb4a39216035e8f5820c4ddb5f3683e2483dc0fad",
+    "evidence\\kaggle-screen-v1\\results\\experts-s1234-routing.json": "d4ef48fd77efa7baf342a2926753c0bb7f9ebf9dcf5e9c1462a4032551e23ca9",
+    "evidence\\kaggle-screen-v1\\results\\experts-s1235-routing.json": "961c73738d18b706d3858af6c82e96f20a2e5269fea85f204901c59f41659d2f",
+    "evidence\\trained-state-recovery\\verification.json": "93406fe19e99c7aa6fcbaa6da042a4f6ab6575f2544ac8a172be312b0a4c7b58"
+  },
+  "outputs": {
+    "figures\\bpb-comparisons.png": "2c09c35cdbbf8bd47bd04aab02a7e120f8ec9b0c6ba72051e07872d71d6ad138",
+    "figures\\bpb-comparisons.svg": "7b0afcd04baee144684b5428502b039674d65daf37d919811b80e0a1963ee7e8",
+    "figures\\growth-cost.png": "70befb1b45bb30dc8cfb8342595a60a9f59869305dfc657eaf894e09802a62de",
+    "figures\\growth-cost.svg": "aacfa7bba2e198dbf3a8fd6f346ec20417b929bd320a2798594ef621a5f03437",
+    "figures\\expanded-router-load.png": "74d7dd390b24f0073212bf000b6f75593944f5324f5e3be7a4cff6375dbededf",
+    "figures\\expanded-router-load.svg": "2400d0a7308c7920c70e82a1d98b9b582c73aadbf05852e2cbd3e0b802d64adb"
+  },
+  "matplotlib": "3.10.8",
+  "numpy": "2.2.5"
+}

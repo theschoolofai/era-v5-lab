@@ -1,0 +1,4 @@
+pack_id,doc_id,flores_item,g9_verdict,ruling,found_in
+en-dclm,5e57e2defd59212e,flores200:dev+devtest:dev:eng_Latn:794,translation-source,"TSAI on #1044, 30 Nov","tokenizer sample v0 (#244 cleaning): train/en-dclm/part-00000.parquet, row 38398"
+en-fineweb-edu,eeaa4172ab3909a5,flores200:dev+devtest:devtest:eng_Latn:350,translation-source,"TSAI on #1044, 30 Nov","tokenizer sample v0 (#244 cleaning): train/en-fineweb-edu/part-00000.parquet, row 17507"
+en-nemotroncc,f03533d93252235a,flores200:dev+devtest:devtest:eng_Latn:442,translation-source,"TSAI on #1044, 30 Nov","tokenizer sample v0 (#244 cleaning): train/en-nemotroncc/part-00001.parquet, row 13381"

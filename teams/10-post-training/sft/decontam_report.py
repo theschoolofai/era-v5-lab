@@ -1,6 +1,7 @@
 """Build sft/decontam_report.md from the records that decontam_run.py wrote (G10).
 
     python decontam_report.py --records decontam_out --out sft/decontam_report.md [--sets a b c] [--pending pending.json]
+    python decontam_report.py --records <outside-git>/v3 --out <report.md> --fingerprint-version v3
 
 `--sets` names the sets to include (default: every record in the folder, so use it when the folder also holds
 records of an earlier or test run). `pending.json` is {"set-id": "reason", ...} for sets of the mix that were
@@ -9,7 +10,8 @@ It never holds document text (eval firewall, section 4).
 
 The script refuses to write a report when a record failed (a canary, a failed reconciliation), when a record has
 no second pass over its clean file, when the records carry different set_sha256 values or different Team 9
-tool files, or when the set_sha256 is not the expected one (fingerprints v2, lab PR #280).
+tool files, or when the set_sha256 is not the expected one: fingerprints v2 (lab PR #280), or with
+`--fingerprint-version v3` the pinned v3 set (lab PR #909) and no other.
 """
 
 import argparse
@@ -17,11 +19,11 @@ import json
 import sys
 from pathlib import Path
 
-from decontam_run import PINNED_SET_SHA256
+from decontam_run import PINNED_SET_SHA256, PINNED_SETS, RunError, pinned_sha
 
 TOP_HITS = 15  # per set: the hits with the highest coverage
 # Benchmarks that Team 9's harnesses run (eval firewall, section 5). Their ids in a fingerprint manifest.
-HARNESS_IDS = {"humaneval": "HumanEval", "humaneval_plus": "HumanEval+", "mbpp": "MBPP", "mbpp_plus": "MBPP+",
+HARNESS_IDS = {"humaneval": "HumanEval", "humanevalplus": "HumanEval+", "mbpp": "MBPP", "mbppplus": "MBPP+",
                "arc_challenge": "ARC-Challenge", "arc_easy": "ARC-Easy", "hellaswag": "HellaSwag",
                "truthfulqa": "TruthfulQA", "mmlu_pro": "MMLU-Pro", "bbh": "BBH", "musr": "MuSR", "belebele": "Belebele"}
 
@@ -61,9 +63,14 @@ def build_report(recs, pending, expect_sha=PINNED_SET_SHA256, tools_ref="", titl
     failed = [r["set"] for r in recs if not r.get("ok")]
     if failed:
         raise ReportError(f"failed record(s), stop and post in G9 first: {', '.join(sorted(failed))}")
-    no_recheck = [r["set"] for r in recs if not r.get("recheck_on_clean") or "clean_file_flags_0" not in r["checks"]]
+    no_recheck = [r["set"] for r in recs if not r.get("recheck_on_clean")
+                  or not ({"clean_file_flags_0", "clean_file_flags_only_below_gate"} & set(r["checks"]))]
     if no_recheck:
         raise ReportError(f"no second pass over the clean file for: {', '.join(sorted(no_recheck))}")
+    gates = {r.get("gate", "min-hits") for r in recs}
+    if len(gates) != 1:
+        raise ReportError("the records use different gates (min-hits and coverage): run every set with one gate")
+    gate = gates.pop()
     if {r["scope"] for r in recs} != {"full set"}:
         raise ReportError("every record must be a full-set run")
     sha = _same(recs, "set_sha256", "set_sha256 values")
@@ -94,6 +101,14 @@ def build_report(recs, pending, expect_sha=PINNED_SET_SHA256, tools_ref="", titl
     a("- **Runner and reconciliation:** `sft/decontam_run.py`; this file is written by `sft/decontam_report.py`.")
     a(f"- **Sets run:** {len(recs)}. **Rows in:** {rows_in:,}. **Removed (flagged or canary):** {removed:,} "
       f"({pct(removed, rows_in)}). **Kept:** {kept:,}.")
+    if gate == "coverage":
+        below = sum(r.get("rows_below_gate", 0) for r in recs)
+        a(f"- **Gate:** coverage (TSAI ruling on TSAI-6, #1148, 3 Dec): a document is removed when its max_coverage is "
+          f"{recs[0]['gate_threshold']:.2f} or higher, or when it has a canary hit. The threshold was fixed before the "
+          f"run. **Flagged by min-hits 1:** {sum(r['rows_flagged'] for r in recs):,}. **Removed by the gate:** "
+          f"{sum(r['rows_gate_flagged'] for r in recs):,}. **Below the gate (kept, logged with id and coverage):** "
+          f"{below:,}; 100 of them are drawn by `sft/below_gate_sample.py` for reading (TSAI's guard: more than 3 "
+          "real copies in 100 goes back to TSAI before the data is used).")
     a("- No benchmark item text is in this file or in the run records: only set names, counts, document ids, "
       "benchmark item ids, offsets and sha256 values.")
     a("")
@@ -199,10 +214,15 @@ def build_report(recs, pending, expect_sha=PINNED_SET_SHA256, tools_ref="", titl
         for i in r["inputs"]:
             a(f"| `{r['set']}` | `{i['name']}` | {i['bytes']:,} | `{i['sha256']}` |")
     a("")
+    version_flag = next(
+        (f" --fingerprint-version {k}" for k, v in PINNED_SETS.items() if k != "v2" and v == sha),
+        "",
+    )  # without it, a rerun is on v2
     a("```")
-    a("python teams/10-post-training/sft/decontam_run.py --set <set-id> --input <set>.jsonl --out-dir decontam_out")
+    a("python teams/10-post-training/sft/decontam_run.py --set <set-id> --input <set>.jsonl --out-dir decontam_out"
+      + version_flag)
     a("python teams/10-post-training/sft/decontam_report.py --records decontam_out --out "
-      f"{out_rel} --sets <set-id> ...{title_flag}")
+      f"{out_rel} --sets <set-id> ...{title_flag}{version_flag}")
     a("```")
     a("")
     a("## 7. Sets not run yet")
@@ -223,7 +243,7 @@ def build_report(recs, pending, expect_sha=PINNED_SET_SHA256, tools_ref="", titl
     if absent:
         a(f"  It has no entry for {', '.join(absent)}, which Team 9's harnesses run (eval firewall, section 5, "
           "known gap), so a clean result says nothing about them.")
-    if "humaneval_plus" not in benchmarks or "mbpp_plus" not in benchmarks:
+    if "humanevalplus" not in benchmarks or "mbppplus" not in benchmarks:
         a("  `sft_mix_proposal.md` section 1 lists HumanEval+ and MBPP+ among the benchmarks of this check; "
           "this set does not contain them.")
     a("- **Paraphrase.** The check finds copied runs of words. A reworded or translated item is not found.")
@@ -245,7 +265,9 @@ def main(argv=None):
     ap.add_argument("--pending", help="JSON file {set-id: reason}")
     ap.add_argument("--tools-ref", default="", help="commit of lab main that holds Team 9's tools "
                                                     "(default: the commit found by decontam_run.py)")
-    ap.add_argument("--expect-sha", default=PINNED_SET_SHA256)
+    ap.add_argument("--fingerprint-version", choices=sorted(PINNED_SETS),
+                    help="require the pinned set_sha256 of this fingerprint set (default: v2, or --expect-sha)")
+    ap.add_argument("--expect-sha", help="expected set_sha256 (default: the v2 pin)")
     ap.add_argument("--full-sets", nargs="+", help="sets that were run on every row; the others are listed as samples")
     ap.add_argument("--title", default="SFT decontamination report", help="report heading (e.g. for the RL sets)")
     args = ap.parse_args(argv)
@@ -254,10 +276,13 @@ def main(argv=None):
         repo = Path(__file__).resolve().parents[3]
         out = Path(args.out).resolve()
         out_rel = out.relative_to(repo).as_posix() if out.is_relative_to(repo) else out.name
-        md = build_report(load_records(args.records, args.sets), pending, args.expect_sha, args.tools_ref,
+        expect_sha = PINNED_SET_SHA256 if args.expect_sha is None else args.expect_sha
+        if args.fingerprint_version:
+            expect_sha = pinned_sha(args.fingerprint_version, args.expect_sha)
+        md = build_report(load_records(args.records, args.sets), pending, expect_sha, args.tools_ref,
                           title=args.title, out_rel=out_rel,
                           full=set(args.full_sets) if args.full_sets is not None else None)
-    except (ReportError, OSError, json.JSONDecodeError) as e:
+    except (ReportError, RunError, OSError, json.JSONDecodeError) as e:
         print(f"decontam_report: {e}", file=sys.stderr)
         return 1
     Path(args.out).write_text(md + "\n", encoding="utf-8")

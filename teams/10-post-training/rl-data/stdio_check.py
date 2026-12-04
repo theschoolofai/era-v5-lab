@@ -217,6 +217,17 @@ def _kill_uid(uid: int) -> None:
 
 
 _PREFLIGHT_OK = []
+_PROBE_DONE = "G10_PROBE_DONE"
+
+
+def _run_as_sandbox(cmd: list[str], uid: int, **kw) -> subprocess.CompletedProcess:
+    """subprocess.run as the sandbox uid. If that uid cannot start the interpreter (for example one under a 0700
+    home such as a uv cache in /root), refuse with that reason instead of an unexplained PermissionError."""
+    try:
+        return subprocess.run(cmd, user=uid, group=uid, extra_groups=[], **kw)
+    except OSError as e:
+        raise RuntimeError(f"G10_STDIO_RUNNER=local refused: a sandbox uid cannot start the interpreter {cmd[0]} "
+                           f"({e.strerror}); use one every uid can run, not one under a 0700 home") from e
 
 
 def preflight_isolation() -> None:
@@ -237,16 +248,23 @@ def preflight_isolation() -> None:
     # a file with a known name inside it can still be opened)
     probe = ("import os,sys\nfor p in sys.argv[1:]:\n    try:\n        if os.path.isdir(p):\n            os.listdir(p); print(p); break\n"
              "        open(p,'rb').read(1); print(p); break\n    except OSError: pass\n"
-             "    if os.path.isdir(p):\n        try:\n            os.chdir(p); print(p); break\n        except OSError: pass\n")
-    r = subprocess.run([sys.executable, "-S", "-c", probe, *paths], user=uid, group=uid, extra_groups=[],
-                       capture_output=True, text=True, timeout=30, env={}, cwd="/")
-    if r.stdout.strip():
-        raise RuntimeError(f"G10_STDIO_RUNNER=local refused: a sandbox uid can read {r.stdout.strip()}")
+             "    if os.path.isdir(p):\n        try:\n            os.chdir(p); print(p); break\n        except OSError: pass\n"
+             "print('" + _PROBE_DONE + "')\n")
+    r = _run_as_sandbox([sys.executable, "-S", "-c", probe, *paths], uid,
+                        capture_output=True, text=True, timeout=30, env={}, cwd="/")
+    lines = r.stdout.splitlines()
+    if r.returncode != 0 or not lines or lines[-1] != _PROBE_DONE:
+        # the probe never reached its end (the interpreter died at start-up, a library it needs is unreadable):
+        # an empty answer would read as "nothing readable", so fail closed
+        raise RuntimeError("G10_STDIO_RUNNER=local refused: the read probe did not finish as a sandbox uid "
+                           f"(exit {r.returncode}, {r.stderr.strip()[-80:]!r})")
+    if lines[:-1]:
+        raise RuntimeError(f"G10_STDIO_RUNNER=local refused: a sandbox uid can read {lines[0]}")
     # network: the same sandbox start-up (seccomp included) must not let a program open an IP connection
     net = ("import socket\ntry:\n    socket.create_connection(('1.1.1.1', 53), timeout=2).close(); print('REACHED')\n"
            "except OSError as e:\n    print('BLOCKED', type(e).__name__)\n")
-    n = subprocess.run([sys.executable, "-S", "-c", net], user=uid, group=uid, extra_groups=[], capture_output=True,
-                       text=True, timeout=30, env={}, cwd="/", preexec_fn=_sandbox_preexec)
+    n = _run_as_sandbox([sys.executable, "-S", "-c", net], uid, capture_output=True,
+                        text=True, timeout=30, env={}, cwd="/", preexec_fn=_sandbox_preexec)
     if not n.stdout.startswith("BLOCKED"):  # REACHED, or the probe did not run: fail closed
         raise RuntimeError("G10_STDIO_RUNNER=local refused: a sandbox uid can open a network connection "
                            f"(probe said {n.stdout.strip() or n.stderr.strip()[-80:]!r}); run with internet off or "

@@ -1,0 +1,456 @@
+id,type,reason
+Q330889,person,name pair: an initial or a name word differs
+Q522048,person,name pair: an initial or a name word differs
+Q731454,place,name pair: an initial or a name word differs
+Q1166149,org,name pair: an initial or a name word differs
+Q1187120,person,name pair: an initial or a name word differs
+Q3595542,person,name pair: an initial or a name word differs
+Q4648290,person,name pair: an initial or a name word differs
+Q4833910,person,name pair: an initial or a name word differs
+Q4834196,person,name pair: an initial or a name word differs
+Q5102517,person,name pair: an initial or a name word differs
+Q5321914,person,name pair: an initial or a name word differs
+Q5437755,person,name pair: an initial or a name word differs
+Q6121940,person,name pair: an initial or a name word differs
+Q6345575,person,name pair: an initial or a name word differs
+Q7238856,person,name pair: an initial or a name word differs
+Q7668491,person,name pair: an initial or a name word differs
+Q7668813,person,name pair: an initial or a name word differs
+Q12975542,person,name pair: an initial or a name word differs
+Q12975788,person,name pair: an initial or a name word differs
+Q12979857,person,name pair: an initial or a name word differs
+Q15243267,place,name pair: an initial or a name word differs
+Q15618658,person,name pair: an initial or a name word differs
+Q15691162,person,name pair: an initial or a name word differs
+Q16000163,person,name pair: an initial or a name word differs
+Q16012155,person,name pair: an initial or a name word differs
+Q16015734,person,name pair: an initial or a name word differs
+Q27598296,person,name pair: an initial or a name word differs
+Q59180064,person,name pair: an initial or a name word differs
+Q61065139,place,name pair: an initial or a name word differs
+Q102167037,person,name pair: an initial or a name word differs
+Q111193063,person,name pair: an initial or a name word differs
+Q125555531,person,name pair: an initial or a name word differs
+Q125555533,person,name pair: an initial or a name word differs
+Q2443878,place,not a place: archaeological site
+Q4882839,place,not a place: archaeological site
+Q16893656,place,not a place: archaeological site
+Q4705831,place,not a place: breed
+Q282860,place,not a place: built structure
+Q320543,place,not a place: built structure
+Q563144,place,not a place: built structure
+Q1146547,place,not a place: built structure
+Q1961579,place,not a place: built structure
+Q2817342,place,not a place: built structure
+Q2927591,place,not a place: built structure
+Q2974529,place,not a place: built structure
+Q3016180,place,not a place: built structure
+Q3493024,place,not a place: built structure
+Q3514678,place,not a place: built structure
+Q3533266,place,not a place: built structure
+Q3569081,place,not a place: built structure
+Q4208002,place,not a place: built structure
+Q4212665,place,not a place: built structure
+Q4736088,place,not a place: built structure
+Q4752611,place,not a place: built structure
+Q4842845,place,not a place: built structure
+Q5226563,place,not a place: built structure
+Q5228461,place,not a place: built structure
+Q5269231,place,not a place: built structure
+Q5277192,place,not a place: built structure
+Q5305938,place,not a place: built structure
+Q5370021,place,not a place: built structure
+Q5423273,place,not a place: built structure
+Q5517744,place,not a place: built structure
+Q5974717,place,not a place: built structure
+Q6728491,place,not a place: built structure
+Q6783314,place,not a place: built structure
+Q6810843,place,not a place: built structure
+Q6811632,place,not a place: built structure
+Q7228714,place,not a place: built structure
+Q7260454,place,not a place: built structure
+Q7676703,place,not a place: built structure
+Q7756128,place,not a place: built structure
+Q7785259,place,not a place: built structure
+Q7785270,place,not a place: built structure
+Q7785342,place,not a place: built structure
+Q7785414,place,not a place: built structure
+Q7785453,place,not a place: built structure
+Q7785480,place,not a place: built structure
+Q7785519,place,not a place: built structure
+Q7799227,place,not a place: built structure
+Q7902714,place,not a place: built structure
+Q7914540,place,not a place: built structure
+Q11149940,place,not a place: built structure
+Q12445208,place,not a place: built structure
+Q12980842,place,not a place: built structure
+Q13219110,place,not a place: built structure
+Q15708023,place,not a place: built structure
+Q16056567,place,not a place: built structure
+Q16308887,place,not a place: built structure
+Q16309034,place,not a place: built structure
+Q16309192,place,not a place: built structure
+Q16309425,place,not a place: built structure
+Q16312813,place,not a place: built structure
+Q16314287,place,not a place: built structure
+Q16961314,place,not a place: built structure
+Q17053330,place,not a place: built structure
+Q17062524,place,not a place: built structure
+Q19803763,place,not a place: built structure
+Q19803789,place,not a place: built structure
+Q19804869,place,not a place: built structure
+Q19805049,place,not a place: built structure
+Q19805754,place,not a place: built structure
+Q19805835,place,not a place: built structure
+Q19806894,place,not a place: built structure
+Q19807673,place,not a place: built structure
+Q19807692,place,not a place: built structure
+Q19808514,place,not a place: built structure
+Q21161334,place,not a place: built structure
+Q24937039,place,not a place: built structure
+Q24948777,place,not a place: built structure
+Q25105275,place,not a place: built structure
+Q25551290,place,not a place: built structure
+Q25553337,place,not a place: built structure
+Q25553513,place,not a place: built structure
+Q28197110,place,not a place: built structure
+Q31354644,place,not a place: built structure
+Q31354656,place,not a place: built structure
+Q31354663,place,not a place: built structure
+Q31354668,place,not a place: built structure
+Q31354675,place,not a place: built structure
+Q31359801,place,not a place: built structure
+Q31363210,place,not a place: built structure
+Q31365943,place,not a place: built structure
+Q31366588,place,not a place: built structure
+Q31366887,place,not a place: built structure
+Q31367049,place,not a place: built structure
+Q31367169,place,not a place: built structure
+Q31367720,place,not a place: built structure
+Q31368108,place,not a place: built structure
+Q31368180,place,not a place: built structure
+Q31368219,place,not a place: built structure
+Q31368270,place,not a place: built structure
+Q31368393,place,not a place: built structure
+Q31368714,place,not a place: built structure
+Q31368718,place,not a place: built structure
+Q31368856,place,not a place: built structure
+Q31369394,place,not a place: built structure
+Q31369544,place,not a place: built structure
+Q31369602,place,not a place: built structure
+Q31374132,place,not a place: built structure
+Q31374705,place,not a place: built structure
+Q31374879,place,not a place: built structure
+Q31374909,place,not a place: built structure
+Q31375142,place,not a place: built structure
+Q31375161,place,not a place: built structure
+Q31375245,place,not a place: built structure
+Q31375780,place,not a place: built structure
+Q40193452,place,not a place: built structure
+Q40194300,place,not a place: built structure
+Q40194813,place,not a place: built structure
+Q40194861,place,not a place: built structure
+Q40195067,place,not a place: built structure
+Q40195450,place,not a place: built structure
+Q40195504,place,not a place: built structure
+Q89492600,place,not a place: built structure
+Q97481253,place,not a place: built structure
+Q115857116,place,not a place: built structure
+Q138638515,place,not a place: built structure
+Q3183439,place,not a place: festival
+Q4802322,place,not a place: no class on Wikidata (P31 missing)
+Q5370484,place,not a place: no class on Wikidata (P31 missing)
+Q6434820,place,not a place: no class on Wikidata (P31 missing)
+Q7294708,place,not a place: no class on Wikidata (P31 missing)
+Q12973685,place,not a place: no class on Wikidata (P31 missing)
+Q12975283,place,not a place: no class on Wikidata (P31 missing)
+Q12979988,place,not a place: no class on Wikidata (P31 missing)
+Q19899034,place,not a place: no class on Wikidata (P31 missing)
+Q20987507,place,not a place: no class on Wikidata (P31 missing)
+Q25552035,place,not a place: no class on Wikidata (P31 missing)
+Q25552391,place,not a place: no class on Wikidata (P31 missing)
+Q61058963,place,not a place: no class on Wikidata (P31 missing)
+Q61059177,place,not a place: no class on Wikidata (P31 missing)
+Q61059218,place,not a place: no class on Wikidata (P31 missing)
+Q61059245,place,not a place: no class on Wikidata (P31 missing)
+Q61059262,place,not a place: no class on Wikidata (P31 missing)
+Q61059280,place,not a place: no class on Wikidata (P31 missing)
+Q61059316,place,not a place: no class on Wikidata (P31 missing)
+Q61059631,place,not a place: no class on Wikidata (P31 missing)
+Q61059672,place,not a place: no class on Wikidata (P31 missing)
+Q61059841,place,not a place: no class on Wikidata (P31 missing)
+Q61059915,place,not a place: no class on Wikidata (P31 missing)
+Q61059936,place,not a place: no class on Wikidata (P31 missing)
+Q61059995,place,not a place: no class on Wikidata (P31 missing)
+Q61060049,place,not a place: no class on Wikidata (P31 missing)
+Q61060074,place,not a place: no class on Wikidata (P31 missing)
+Q61060104,place,not a place: no class on Wikidata (P31 missing)
+Q61060131,place,not a place: no class on Wikidata (P31 missing)
+Q61060173,place,not a place: no class on Wikidata (P31 missing)
+Q61060231,place,not a place: no class on Wikidata (P31 missing)
+Q61060294,place,not a place: no class on Wikidata (P31 missing)
+Q61060364,place,not a place: no class on Wikidata (P31 missing)
+Q61060416,place,not a place: no class on Wikidata (P31 missing)
+Q61060627,place,not a place: no class on Wikidata (P31 missing)
+Q61060649,place,not a place: no class on Wikidata (P31 missing)
+Q61060778,place,not a place: no class on Wikidata (P31 missing)
+Q61060779,place,not a place: no class on Wikidata (P31 missing)
+Q61060797,place,not a place: no class on Wikidata (P31 missing)
+Q61060923,place,not a place: no class on Wikidata (P31 missing)
+Q61060938,place,not a place: no class on Wikidata (P31 missing)
+Q61060950,place,not a place: no class on Wikidata (P31 missing)
+Q61060970,place,not a place: no class on Wikidata (P31 missing)
+Q61061021,place,not a place: no class on Wikidata (P31 missing)
+Q61061094,place,not a place: no class on Wikidata (P31 missing)
+Q61061168,place,not a place: no class on Wikidata (P31 missing)
+Q61061192,place,not a place: no class on Wikidata (P31 missing)
+Q61061280,place,not a place: no class on Wikidata (P31 missing)
+Q61061428,place,not a place: no class on Wikidata (P31 missing)
+Q61061519,place,not a place: no class on Wikidata (P31 missing)
+Q61061593,place,not a place: no class on Wikidata (P31 missing)
+Q61061641,place,not a place: no class on Wikidata (P31 missing)
+Q61061689,place,not a place: no class on Wikidata (P31 missing)
+Q61061730,place,not a place: no class on Wikidata (P31 missing)
+Q61061736,place,not a place: no class on Wikidata (P31 missing)
+Q61061964,place,not a place: no class on Wikidata (P31 missing)
+Q61062044,place,not a place: no class on Wikidata (P31 missing)
+Q61062082,place,not a place: no class on Wikidata (P31 missing)
+Q61062094,place,not a place: no class on Wikidata (P31 missing)
+Q61062108,place,not a place: no class on Wikidata (P31 missing)
+Q61062109,place,not a place: no class on Wikidata (P31 missing)
+Q61062141,place,not a place: no class on Wikidata (P31 missing)
+Q61062461,place,not a place: no class on Wikidata (P31 missing)
+Q61062469,place,not a place: no class on Wikidata (P31 missing)
+Q61062514,place,not a place: no class on Wikidata (P31 missing)
+Q61062521,place,not a place: no class on Wikidata (P31 missing)
+Q61062541,place,not a place: no class on Wikidata (P31 missing)
+Q61062555,place,not a place: no class on Wikidata (P31 missing)
+Q61062611,place,not a place: no class on Wikidata (P31 missing)
+Q61062775,place,not a place: no class on Wikidata (P31 missing)
+Q65285751,place,not a place: no class on Wikidata (P31 missing)
+Q85950715,place,not a place: no class on Wikidata (P31 missing)
+Q90675601,place,not a place: no class on Wikidata (P31 missing)
+Q107966975,place,not a place: no class on Wikidata (P31 missing)
+Q107973669,place,not a place: no class on Wikidata (P31 missing)
+Q107977987,place,not a place: no class on Wikidata (P31 missing)
+Q107978322,place,not a place: no class on Wikidata (P31 missing)
+Q107993415,place,not a place: no class on Wikidata (P31 missing)
+Q107994710,place,not a place: no class on Wikidata (P31 missing)
+Q107994888,place,not a place: no class on Wikidata (P31 missing)
+Q107996508,place,not a place: no class on Wikidata (P31 missing)
+Q107996736,place,not a place: no class on Wikidata (P31 missing)
+Q107999143,place,not a place: no class on Wikidata (P31 missing)
+Q108002110,place,not a place: no class on Wikidata (P31 missing)
+Q108002287,place,not a place: no class on Wikidata (P31 missing)
+Q108002292,place,not a place: no class on Wikidata (P31 missing)
+Q108011340,place,not a place: no class on Wikidata (P31 missing)
+Q108043068,place,not a place: no class on Wikidata (P31 missing)
+Q108046827,place,not a place: no class on Wikidata (P31 missing)
+Q108047654,place,not a place: no class on Wikidata (P31 missing)
+Q108055705,place,not a place: no class on Wikidata (P31 missing)
+Q108055724,place,not a place: no class on Wikidata (P31 missing)
+Q108060803,place,not a place: no class on Wikidata (P31 missing)
+Q108065541,place,not a place: no class on Wikidata (P31 missing)
+Q108066924,place,not a place: no class on Wikidata (P31 missing)
+Q108327547,place,not a place: no class on Wikidata (P31 missing)
+Q108356242,place,not a place: no class on Wikidata (P31 missing)
+Q108375040,place,not a place: no class on Wikidata (P31 missing)
+Q108375104,place,not a place: no class on Wikidata (P31 missing)
+Q108388832,place,not a place: no class on Wikidata (P31 missing)
+Q108648095,place,not a place: no class on Wikidata (P31 missing)
+Q108693975,place,not a place: no class on Wikidata (P31 missing)
+Q108699102,place,not a place: no class on Wikidata (P31 missing)
+Q108754509,place,not a place: no class on Wikidata (P31 missing)
+Q108792692,place,not a place: no class on Wikidata (P31 missing)
+Q108792794,place,not a place: no class on Wikidata (P31 missing)
+Q108802835,place,not a place: no class on Wikidata (P31 missing)
+Q108802908,place,not a place: no class on Wikidata (P31 missing)
+Q108802916,place,not a place: no class on Wikidata (P31 missing)
+Q108802924,place,not a place: no class on Wikidata (P31 missing)
+Q108807917,place,not a place: no class on Wikidata (P31 missing)
+Q108819256,place,not a place: no class on Wikidata (P31 missing)
+Q108829643,place,not a place: no class on Wikidata (P31 missing)
+Q108829660,place,not a place: no class on Wikidata (P31 missing)
+Q108840105,place,not a place: no class on Wikidata (P31 missing)
+Q108840110,place,not a place: no class on Wikidata (P31 missing)
+Q108862974,place,not a place: no class on Wikidata (P31 missing)
+Q108863111,place,not a place: no class on Wikidata (P31 missing)
+Q108863118,place,not a place: no class on Wikidata (P31 missing)
+Q108871531,place,not a place: no class on Wikidata (P31 missing)
+Q108871556,place,not a place: no class on Wikidata (P31 missing)
+Q108881353,place,not a place: no class on Wikidata (P31 missing)
+Q108887425,place,not a place: no class on Wikidata (P31 missing)
+Q108906356,place,not a place: no class on Wikidata (P31 missing)
+Q108906400,place,not a place: no class on Wikidata (P31 missing)
+Q108933175,place,not a place: no class on Wikidata (P31 missing)
+Q108990929,place,not a place: no class on Wikidata (P31 missing)
+Q108990975,place,not a place: no class on Wikidata (P31 missing)
+Q109047654,place,not a place: no class on Wikidata (P31 missing)
+Q109109260,place,not a place: no class on Wikidata (P31 missing)
+Q109227255,place,not a place: no class on Wikidata (P31 missing)
+Q109277374,place,not a place: no class on Wikidata (P31 missing)
+Q109292149,place,not a place: no class on Wikidata (P31 missing)
+Q109292218,place,not a place: no class on Wikidata (P31 missing)
+Q109292314,place,not a place: no class on Wikidata (P31 missing)
+Q109322150,place,not a place: no class on Wikidata (P31 missing)
+Q109322187,place,not a place: no class on Wikidata (P31 missing)
+Q109322306,place,not a place: no class on Wikidata (P31 missing)
+Q109328770,place,not a place: no class on Wikidata (P31 missing)
+Q109339493,place,not a place: no class on Wikidata (P31 missing)
+Q109371896,place,not a place: no class on Wikidata (P31 missing)
+Q109372101,place,not a place: no class on Wikidata (P31 missing)
+Q109380890,place,not a place: no class on Wikidata (P31 missing)
+Q109422770,place,not a place: no class on Wikidata (P31 missing)
+Q109422784,place,not a place: no class on Wikidata (P31 missing)
+Q109422874,place,not a place: no class on Wikidata (P31 missing)
+Q109507570,place,not a place: no class on Wikidata (P31 missing)
+Q109522795,place,not a place: no class on Wikidata (P31 missing)
+Q109522819,place,not a place: no class on Wikidata (P31 missing)
+Q109523293,place,not a place: no class on Wikidata (P31 missing)
+Q109545891,place,not a place: no class on Wikidata (P31 missing)
+Q109546230,place,not a place: no class on Wikidata (P31 missing)
+Q109580317,place,not a place: no class on Wikidata (P31 missing)
+Q109619733,place,not a place: no class on Wikidata (P31 missing)
+Q109666151,place,not a place: no class on Wikidata (P31 missing)
+Q109666227,place,not a place: no class on Wikidata (P31 missing)
+Q109902727,place,not a place: no class on Wikidata (P31 missing)
+Q109926127,place,not a place: no class on Wikidata (P31 missing)
+Q109959458,place,not a place: no class on Wikidata (P31 missing)
+Q110049744,place,not a place: no class on Wikidata (P31 missing)
+Q110050423,place,not a place: no class on Wikidata (P31 missing)
+Q110075422,place,not a place: no class on Wikidata (P31 missing)
+Q110119016,place,not a place: no class on Wikidata (P31 missing)
+Q110119579,place,not a place: no class on Wikidata (P31 missing)
+Q110121962,place,not a place: no class on Wikidata (P31 missing)
+Q110143797,place,not a place: no class on Wikidata (P31 missing)
+Q110157210,place,not a place: no class on Wikidata (P31 missing)
+Q110157217,place,not a place: no class on Wikidata (P31 missing)
+Q110157293,place,not a place: no class on Wikidata (P31 missing)
+Q110168712,place,not a place: no class on Wikidata (P31 missing)
+Q110168765,place,not a place: no class on Wikidata (P31 missing)
+Q110168824,place,not a place: no class on Wikidata (P31 missing)
+Q110191525,place,not a place: no class on Wikidata (P31 missing)
+Q110191608,place,not a place: no class on Wikidata (P31 missing)
+Q110207201,place,not a place: no class on Wikidata (P31 missing)
+Q110220545,place,not a place: no class on Wikidata (P31 missing)
+Q110220713,place,not a place: no class on Wikidata (P31 missing)
+Q110220717,place,not a place: no class on Wikidata (P31 missing)
+Q110220724,place,not a place: no class on Wikidata (P31 missing)
+Q110231242,place,not a place: no class on Wikidata (P31 missing)
+Q110231251,place,not a place: no class on Wikidata (P31 missing)
+Q110251198,place,not a place: no class on Wikidata (P31 missing)
+Q110251210,place,not a place: no class on Wikidata (P31 missing)
+Q110251220,place,not a place: no class on Wikidata (P31 missing)
+Q110256207,place,not a place: no class on Wikidata (P31 missing)
+Q110266217,place,not a place: no class on Wikidata (P31 missing)
+Q110266238,place,not a place: no class on Wikidata (P31 missing)
+Q110272827,place,not a place: no class on Wikidata (P31 missing)
+Q110284173,place,not a place: no class on Wikidata (P31 missing)
+Q110284215,place,not a place: no class on Wikidata (P31 missing)
+Q110284242,place,not a place: no class on Wikidata (P31 missing)
+Q110392412,place,not a place: no class on Wikidata (P31 missing)
+Q110577712,place,not a place: no class on Wikidata (P31 missing)
+Q110584720,place,not a place: no class on Wikidata (P31 missing)
+Q110585027,place,not a place: no class on Wikidata (P31 missing)
+Q110928890,place,not a place: no class on Wikidata (P31 missing)
+Q116784184,place,not a place: no class on Wikidata (P31 missing)
+Q116784527,place,not a place: no class on Wikidata (P31 missing)
+Q116784556,place,not a place: no class on Wikidata (P31 missing)
+Q116784990,place,not a place: no class on Wikidata (P31 missing)
+Q116785467,place,not a place: no class on Wikidata (P31 missing)
+Q116790603,place,not a place: no class on Wikidata (P31 missing)
+Q116800764,place,not a place: no class on Wikidata (P31 missing)
+Q120538731,place,not a place: no class on Wikidata (P31 missing)
+Q120540012,place,not a place: no class on Wikidata (P31 missing)
+Q5091451,place,"not a place: not a settlement, territory or geographical feature"
+Q6429271,place,"not a place: not a settlement, territory or geographical feature"
+Q7400502,place,"not a place: not a settlement, territory or geographical feature"
+Q7824624,place,"not a place: not a settlement, territory or geographical feature"
+Q7923866,place,"not a place: not a settlement, territory or geographical feature"
+Q101252218,place,"not a place: not a settlement, territory or geographical feature"
+Q108871334,place,"not a place: not a settlement, territory or geographical feature"
+Q5210095,place,not a place: open-air museum
+Q4251312,place,not a place: park
+Q4767371,place,not a place: park
+Q6958785,place,not a place: park
+Q6968765,place,not a place: park
+Q7129811,place,not a place: park
+Q7786692,place,not a place: park
+Q12068695,place,not a place: park
+Q19862342,place,not a place: park
+Q97274790,place,not a place: park
+Q3532594,place,not a place: railway station
+Q647587,place,not a place: zoo
+Q3537310,org,org: former armed group (reader's call)
+Q121626817,org,org: not an organisation (a campaign tour)
+Q5277045,person,person: 0 sitelinks
+Q6323092,person,person: 0 sitelinks
+Q6456602,person,person: 0 sitelinks
+Q20687469,person,person: 0 sitelinks
+Q24005911,person,person: 0 sitelinks
+Q25686041,person,person: 0 sitelinks
+Q40746900,person,person: 0 sitelinks
+Q65681314,person,person: 0 sitelinks
+Q93220200,person,person: 0 sitelinks
+Q104438839,person,person: 0 sitelinks
+Q104870164,person,person: 0 sitelinks
+Q105124305,person,person: 0 sitelinks
+Q106734343,person,person: 0 sitelinks
+Q107093319,person,person: 0 sitelinks
+Q107521682,person,person: 0 sitelinks
+Q107673910,person,person: 0 sitelinks
+Q107948264,person,person: 0 sitelinks
+Q109016266,person,person: 0 sitelinks
+Q109066975,person,person: 0 sitelinks
+Q109287140,person,person: 0 sitelinks
+Q113365075,person,person: 0 sitelinks
+Q113563360,person,person: 0 sitelinks
+Q120920012,person,person: 0 sitelinks
+Q121200432,person,person: 0 sitelinks
+Q122153061,person,person: 0 sitelinks
+Q122206911,person,person: 0 sitelinks
+Q131415414,person,person: 0 sitelinks
+Q136564227,person,person: 0 sitelinks
+Q139588529,person,person: 0 sitelinks
+Q139831714,person,person: 0 sitelinks
+Q139969143,person,person: 0 sitelinks
+Q140045176,person,person: 0 sitelinks
+Q140229056,person,person: 0 sitelinks
+Q142320999,person,person: 0 sitelinks
+Q181878,person,person: conviction or violent death
+Q270691,person,person: conviction or violent death
+Q1703704,person,person: conviction or violent death
+Q3501376,person,person: conviction or violent death
+Q4750595,person,person: conviction or violent death
+Q6762492,person,person: conviction or violent death
+Q16851604,person,person: conviction or violent death
+Q1285597,person,person: crime or victim
+Q2617534,person,person: crime or victim
+Q3358510,person,person: crime or victim
+Q3418354,person,person: crime or victim
+Q3630093,person,person: crime or victim
+Q5557586,person,person: crime or victim
+Q6437352,person,person: crime or victim
+Q6437405,person,person: crime or victim
+Q7237265,person,person: crime or victim
+Q7246473,person,person: crime or victim
+Q7631913,person,person: crime or victim
+Q8051449,person,person: crime or victim
+Q14826828,person,person: crime or victim
+Q15999575,person,person: crime or victim
+Q64003124,person,person: crime or victim
+Q106286501,person,person: crime or victim
+Q19806082,person,person: known for a self-immolation (reader's call)
+Q358874,person,person: militant or banned group (reader's call)
+Q2264079,person,person: militant or banned group (reader's call)
+Q6442403,person,person: militant or banned group (reader's call)
+Q7227933,person,person: militant or banned group (reader's call)
+Q19547883,person,person: militant or banned group (reader's call)
+Q31441223,person,person: militant or banned group (reader's call)
+Q62075277,person,person: militant or banned group (reader's call)
+Q71123008,person,person: minor (born 2011)
+Q113674214,person,person: minor (born 2012)
+Q4936751,place,reader marked different (100-pair check)
+Q7683141,place,reader marked different (100-pair check)
+Q20972823,person,reader marked different (100-pair check)
+Q108819254,place,reader marked different (100-pair check)

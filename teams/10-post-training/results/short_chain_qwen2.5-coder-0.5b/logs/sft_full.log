@@ -1,0 +1,63 @@
+Error in sitecustomize; set PYTHONVERBOSE for traceback:
+ModuleNotFoundError: No module named 'wrapt'
+{"step": 1, "loss": 2.58773136138916, "targets": 286, "lr": 2.0000000000000003e-06, "grad_norm": 52.069210052490234, "tokens": 1092, "microbatches": 2, "elapsed_s": 1.91}
+{"step": 10, "loss": 2.4920060634613037, "targets": 749, "lr": 2e-05, "grad_norm": 14.93270492553711, "tokens": 1097, "microbatches": 2, "elapsed_s": 17.26}
+{"step": 20, "loss": 2.4214184284210205, "targets": 386, "lr": 1.981707858580912e-05, "grad_norm": 27.87356185913086, "tokens": 980, "microbatches": 2, "elapsed_s": 35.22}
+{"step": 30, "loss": 2.424994707107544, "targets": 542, "lr": 1.9194297919929347e-05, "grad_norm": 20.962158203125, "tokens": 1418, "microbatches": 2, "elapsed_s": 51.99}
+{"step": 40, "loss": 2.6841232776641846, "targets": 307, "lr": 1.816062093993603e-05, "grad_norm": 26.278732299804688, "tokens": 939, "microbatches": 2, "elapsed_s": 71.96}
+{"step": 50, "loss": 1.7084119319915771, "targets": 461, "lr": 1.6767880525865217e-05, "grad_norm": 16.389846801757812, "tokens": 1066, "microbatches": 2, "elapsed_s": 87.4}
+{"step": 60, "loss": 2.593658924102783, "targets": 816, "lr": 1.5085914497655923e-05, "grad_norm": 14.581709861755371, "tokens": 1618, "microbatches": 2, "elapsed_s": 105.41}
+{"step": 70, "loss": 2.5736501216888428, "targets": 547, "lr": 1.3199063655241046e-05, "grad_norm": 19.028459548950195, "tokens": 1282, "microbatches": 2, "elapsed_s": 122.6}
+{"step": 80, "loss": 2.2152187824249268, "targets": 340, "lr": 1.1201942578662245e-05, "grad_norm": 20.858762741088867, "tokens": 1110, "microbatches": 2, "elapsed_s": 138.26}
+{"step": 90, "loss": 1.7912397384643555, "targets": 293, "lr": 9.194695257950545e-06, "grad_norm": 23.789958953857422, "tokens": 790, "microbatches": 1, "elapsed_s": 156.0}
+{"step": 100, "loss": 2.507253885269165, "targets": 982, "lr": 7.277973455301317e-06, "grad_norm": 15.362990379333496, "tokens": 1589, "microbatches": 2, "elapsed_s": 174.8}
+{"step": 110, "loss": 2.4052770137786865, "targets": 626, "lr": 5.547889605432622e-06, "grad_norm": 14.753153800964355, "tokens": 1427, "microbatches": 2, "elapsed_s": 194.28}
+{"step": 120, "loss": 2.2086751461029053, "targets": 459, "lr": 4.0911973367779e-06, "grad_norm": 18.379762649536133, "tokens": 906, "microbatches": 2, "elapsed_s": 213.76}
+{"step": 130, "loss": 2.7622783184051514, "targets": 994, "lr": 2.98094128230469e-06, "grad_norm": 13.656785011291504, "tokens": 1747, "microbatches": 2, "elapsed_s": 232.44}
+{"step": 140, "loss": 2.3831844329833984, "targets": 502, "lr": 2.2727943166098186e-06, "grad_norm": 16.692487716674805, "tokens": 794, "microbatches": 1, "elapsed_s": 251.17}
+{"step": 150, "loss": 3.150784969329834, "targets": 656, "lr": 2.0022658855174415e-06, "grad_norm": 21.373798370361328, "tokens": 1212, "microbatches": 2, "elapsed_s": 269.7}
+{
+ "rows": 2000,
+ "epochs": 0.6,
+ "train_seconds": 269.7,
+ "seconds_per_100_steps": [
+  {
+   "steps": "1-100",
+   "seconds": 174.8
+  },
+  {
+   "steps": "101-150",
+   "seconds": 94.9
+  }
+ ],
+ "peak_rss_mb": 7878.9,
+ "first_loss": 2.58773136138916,
+ "last_loss": 3.150784969329834,
+ "mean_loss_first_20": 2.3929326474666595,
+ "mean_loss_last_20": 2.2910459876060485,
+ "checks": {
+  "writeback_step1": {
+   "tensor": "model.layers.0.self_attn.q_proj.weight",
+   "lr": 2.0000000000000003e-06,
+   "storage_dtype": "torch.float32",
+   "numel": 802816,
+   "fraction_moved_fp32_storage": 0.9998592454559949,
+   "fraction_would_move_bf16_storage": 0.018060178172831634,
+   "max_err_ulps_vs_replay_rounded_to_fp32": 6.0,
+   "max_abs_update": 2.0265579223632812e-06,
+   "mean_abs_update": 1.7336080651694743e-06,
+   "relative_err_of_stored_update": 0.000839877987306019,
+   "tolerance": "2 ulp(stored) + 1e-4 |update| per entry",
+   "all_entries_within_tolerance": true,
+   "pass": true
+  },
+  "reload_parity": {
+   "tensors_bit_identical": true,
+   "logits_max_abs_diff": 0.0,
+   "tolerance": 0.0,
+   "compared": "in-memory model (LoRA unmerged) vs reloaded saved folder",
+   "pass": true,
+   "saved_dtype": "torch.float32"
+  }
+ }
+}

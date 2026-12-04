@@ -459,20 +459,61 @@ def oasst2_build(messages: Iterable[dict], offset: int, n: int) -> Iterator[dict
 
 
 # aya_collection source licence review (school repo PR #399; mix proposal Area 4 and section 9.3 on
-# g10-week1-post-training 72d65ef): of the 12 reviewed templated subsets, 10 have Apache-2.0, CC0 or MIT source
-# licences and stay `TSAI reserves`; `templated_hindi_headline` is excluded (CC BY-NC-SA 4.0) and
-# `templated_hindi_news` waits for a TSAI decision (CC BY-SA 4.0). Only the 10 are read. Rows are then filtered to the
-# ten proposal languages (AYA_INDIC), which drops the Urdu rows of `templated_indic_sentiment`.
-AYA_COLLECTION_EXCLUDED = ("templated_hindi_headline",)
+# g10-week1-post-training 72d65ef): of the 12 reviewed templated subsets, 10 had Apache-2.0, CC0 or MIT source
+# licences; `templated_hindi_headline` is excluded (CC BY-NC-SA 4.0) and `templated_hindi_news` waits for a TSAI
+# decision (CC BY-SA 4.0). Team 2's Bengali & Indic inventories (#970 §4, #1039 §1) established that
+# `templated_indic_paraphrase` (IndicXParaphrase-inst) and `templated_indic_sentiment` (IndicSentiment-inst) hold
+# benchmark items across all target Indic languages (1,156–2,673 rows per language), so both are excluded here too,
+# leaving 8 non-benchmark templated subsets under `TSAI reserves`. Rows are filtered to the ten proposal languages
+# (AYA_INDIC).
+AYA_COLLECTION_BENCHMARK_EXCLUDED = ("templated_indic_paraphrase", "templated_indic_sentiment")
+AYA_COLLECTION_EXCLUDED = ("templated_hindi_headline",) + AYA_COLLECTION_BENCHMARK_EXCLUDED
 AYA_COLLECTION_PENDING_TSAI = ("templated_hindi_news",)
+# Rows Team 9 found to hold a benchmark summary (theschoolofai/era-v5-lab#1043, 1 Dec 2026): 0-based positions in the
+# subset's parquet file. Each is read, counted and skipped with `AYA_COLLECTION_DROPPED_REASON`, so the manifest shows it.
+AYA_COLLECTION_DROPPED_ROWS = {"templated_telugu_news": frozenset({33773, 116246})}
+AYA_COLLECTION_DROPPED_REASON = "row on Team 9's drop list (#1043)"
+# Team 1's v3 checks (#914, rechecked on the merged v3 in #1204, TSAI approved 2 Dec): rows of these sets that share
+# text with Team 9's fingerprints v3. Each listed row is read, counted and skipped with `TEAM1_V3_DROP_REASON`, so the
+# manifest shows it. The files are Team 1's, read in place and pinned by sha256: a changed or missing file stops the
+# conversion (fail closed). oasst2 ids are the conversation's root `message_id`, xLAM ids the row's `id`.
+TEAM1_EVIDENCE = TEAM.parent / "01-data-a" / "post_training" / "evidence"
+TEAM1_V3_DROP = {  # set -> (file, doc_id prefix, number of ids, file sha256)
+    "sft-oasst2": ("oasst2_v3_check.json", "oasst2:train:", 11,
+                   "565b171f9f912005b52c3f45a7182f610dccd5a0bf46d5df9ee56a653b28c859"),
+    "sft-salesforce-xlam-60k": ("xlam_v3_check.json", "xlam:", 184,
+                                "f67b5b6cae52b96c8ec61f9d010d5ff9045c14c8a8332ca2544d83ca38cbf705"),
+}
+TEAM1_V3_DROP_REASON = "row on Team 1's v3 drop list (#1204)"
+
+
+def team1_drop_ids(set_id: str, evidence: Path | None = None) -> frozenset[str]:
+    """The source ids Team 1 flagged for `set_id` (empty for a set without a list). Refuses a file whose sha256,
+    id count or id prefix is not the pinned one."""
+    spec = TEAM1_V3_DROP.get(set_id)
+    if spec is None:
+        return frozenset()
+    name, prefix, count, sha = spec
+    path = (evidence or TEAM1_EVIDENCE) / name
+    if not path.is_file():
+        raise RuntimeError(f"{set_id}: Team 1's drop list {path} is missing (fail closed)")
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != sha:
+        raise RuntimeError(f"{set_id}: {name} is not the pinned version (sha256 {sha[:12]}...); re-pin after review")
+    ids = [d["doc_id"] for d in json.loads(data)["flagged_docs"]]
+    if len(ids) != count or len(set(ids)) != count or not all(i.startswith(prefix) for i in ids):
+        raise RuntimeError(f"{set_id}: {name} does not hold {count} distinct '{prefix}' ids")
+    return frozenset(i[len(prefix):] for i in ids)
 AYA_COLLECTION_SUBSETS = tuple(
     f"templated_{name}/train-00000-of-00001.parquet"
-    for name in ("bengali_news", "indic_paraphrase", "indic_sentiment", "tamil_stories", "tamil_thirukkural",
+    for name in ("bengali_news", "tamil_stories", "tamil_thirukkural",
                  "telugu_food", "telugu_jokes", "telugu_news", "telugu_poems", "telugu_riddles")
 )
 
 
 def aya_collection(row: dict) -> list[dict]:
+    if row.get("dropped"):
+        raise Skip(AYA_COLLECTION_DROPPED_REASON)
     if not row["inputs"].strip() or not row["targets"].strip():
         raise Skip("empty input or target")
     return [
@@ -484,7 +525,8 @@ def aya_collection(row: dict) -> list[dict]:
 def aya_collection_rows(dataset: str, _path: str, offset: int, n: int) -> Iterator[dict]:
     """The usable Indic templated subsets, an equal share of `n` rows from the start of each (offset applies per subset).
 
-    Each row gets `source_key` = `<subset>/<source id>`, so an output row can be traced to its source row."""
+    Each row gets `source_key` = `<subset>/<source id>`, so an output row can be traced to its source row. A row listed in
+    `AYA_COLLECTION_DROPPED_ROWS` (by its position in the file, not by its id) is marked `dropped` and `aya_collection` skips it."""
     share = max(1, n // len(AYA_COLLECTION_SUBSETS))
     for path in AYA_COLLECTION_SUBSETS:
         for attempt in range(4):
@@ -495,9 +537,13 @@ def aya_collection_rows(dataset: str, _path: str, offset: int, n: int) -> Iterat
                 if attempt == 3:
                     raise
                 time.sleep(5 * (attempt + 1))
-        for row in rows:
-            row["subset"] = path.split("/")[0]
-            row["source_key"] = f"{row['subset']}/{row.get('id')}"
+        subset = path.split("/")[0]
+        dropped = AYA_COLLECTION_DROPPED_ROWS.get(subset, ())
+        for position, row in enumerate(rows, start=offset):
+            row["subset"] = subset
+            row["source_key"] = f"{subset}/{row.get('id')}"
+            if position in dropped:
+                row["dropped"] = True
             yield row
 
 
@@ -550,9 +596,9 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-oasst2": (oasst2_thread, "id", ("oasst2", "data/train-00000-of-00001-88ba0162028a73fc.parquet"), None,
                    "best-ranked reply at each step; not deleted, not synthetic, ready_for_export trees"),
     "sft-indic-aya-collection": (aya_collection, "source_key", ("aya", ""), lambda row: row.get("language") in AYA_INDIC,
-                                 "10 templated Indic subsets with permissive source licences (PR #399; hindi_headline "
-                                 "excluded, hindi_news pending TSAI), language in " + ",".join(sorted(AYA_INDIC))
-                                 + ", equal share of rows from the start of each"),
+                                 "8 non-benchmark templated Indic subsets with permissive source licences (PR #399; "
+                                 "hindi_headline, indic_paraphrase, indic_sentiment excluded; hindi_news pending TSAI), "
+                                 "language in " + ",".join(sorted(AYA_INDIC)) + ", equal share of rows from the start of each"),
     "sft-dolly-15k": (dolly, "", ("file", "databricks-dolly-15k.jsonl"), None, ""),
 }
 
@@ -671,6 +717,7 @@ def convert(
     meta = licence_row(set_id)
     check_allowed(meta)
     adapter, id_field, _, select, select_note = ADAPTERS[set_id]
+    drop = team1_drop_ids(set_id)
     if tokenizer_path:
         from tokenizers import Tokenizer
 
@@ -720,6 +767,8 @@ def convert(
         prepared: list[tuple[int, dict, list[dict] | None, list[str], str | None]] = []
         for index, row in chunk:
             try:
+                if drop and str(row.get(id_field)) in drop:
+                    raise Skip(TEAM1_V3_DROP_REASON)
                 try:
                     messages = adapter(row)
                 except (KeyError, TypeError, AttributeError) as exc:
