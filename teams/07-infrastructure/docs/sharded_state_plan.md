@@ -1,67 +1,59 @@
-# Plan: checkpoints for sharded state (FSDP2 or ZeRO-3) — T07 R3
+# Plan: checkpoints for sharded state (T07 R3)
 
-> **In simple words.** When the model is too big for one GPU, each GPU holds only a slice of the weights and
-> of the optimizer state. A checkpoint must save each slice from the GPU that holds it, never gather the whole
-> model in one place, and be able to load back on a different number of GPUs (a Spot node is lost, we restart
-> on fewer). PyTorch's FSDP2 with DCP does all of this. DeepSpeed ZeRO-3 does not do the last part, so it is
-> not our production path.
+> **In simple words.** For the first run each GPU keeps its own share of the optimizer state (ZeRO-1) and its own
+> experts (expert parallel, EP). Weights and gradients are full on every GPU. The checkpoint saves each share from
+> the GPU that holds it (no gather), and a restart continues on the same loss curve, on the same number of GPUs
+> or on fewer. FSDP / ZeRO-3 is not used in the first run.
 
-## 1. What runs today (tested)
+**Decision (TSAI, 4 Dec):** the production layout for the first run is **EP + ZeRO-1 with sharded save
+(`LogicalView`)**. FSDP2 and ZeRO-3 are not planned. Sharded state under ZeRO-3 stays an open item in
+`ckpt/README.md` §13; no work on it now.
 
-| State layout | How it is saved | Load at another world size | Evidence |
-|---|---|---|---|
-| Replicated (DDP) | `get_state_dict` → DCP, one copy written | yes | T1, T2, T37, T38 (CPU, 1 and 2 ranks) |
-| FSDP2 (`fully_shard`, DTensor) | DCP writes each rank's own slice, no gather | yes (DCP reshards on load) | T14, T17 (CPU, 2 and 3 ranks: digest same at any sharding); T16 save + reshard 2 → 1 needs 2 CUDA GPUs |
-| EP experts + ZeRO-1 Muon/AdamW (review repo `v5/dist/ckpt_view.py`, `zero_save="sharded"`) | experts as `DTensor` `Shard(0)`; owner-only optimizer state under its own keys | yes | review repo gate `tests/gates/test_x38_ckpt_gloo.py` (not in the review repo; TSAI's side) |
-| DeepSpeed ZeRO-1/2/3 (`ckpt/ds_ckpt.py`, optional backend) | DeepSpeed's own per-rank pieces + our manifest | **no**: held with exit 78 (T20); convert offline | T18–T22, 2 ranks on CPU, 8/8 pass (`results/r3_checkpoints/zero_export_2rank.log`) |
+## 1. The production path (review repository code)
 
-The checks a restore runs (state digest, bit-equal probe loss, next-batch id, frozen hashes) are computed from
-each rank's local slice plus its offset, then summed across ranks (`fingerprints`, `_fingerprint_piece`). So the
-digest is the same at any sharding, with no gather (T14, T17).
+| Piece | File (era-v5-review-team-07) | What it does |
+|---|---|---|
+| Layout | `v5/dist/setup.py` `parallelize(model, opt_cfg, ep=True, zero1=True, ckpt=…)` | EP over the experts, ZeRO-1 optimizers, DDP over the rest; sets `ckpt.view` |
+| Optimizers | `v5/optim/muon_zero.py` `ZeroMuon`, `ZeroAdamW` | each state tensor lives on one owner rank; Muon state per rank about 1/world |
+| Checkpoint view | `v5/dist/ckpt_view.py` `LogicalView(model, ep, zero=True, zero_save="sharded")` | EP experts as `DTensor` `Shard(0)`; ZeRO-1 state saved by its owner under its own keys |
+| Save / restore | `v5/ckpt/ckpt.py` `Checkpointer.save` / `restore` | `to_logical` before save, `from_logical` after load; union-aware key checks |
 
-## 2. Decision
+## 2. What is tested now (CPU, gloo, 2 ranks)
 
-1. **Production sharded state = FSDP2 + DCP** through the existing `Checkpointer.save` / `restore`. No new
-   function names. `get_state_dict(model, optim)` already gives DTensors under FSDP2, and DCP writes each
-   slice once.
-2. **DeepSpeed ZeRO-3 stays an optional backend**, for comparison runs only. Its checkpoint is tied to the
-   world size it was saved at (T20). A Spot loss that leaves fewer nodes would hold the run until someone
-   converts the checkpoint, so it does not meet R1/R2.
-3. **Never gather the full state on one rank** at save time. Each rank writes about `state_bytes / W`. The
-   one place that does build full weights is `export_safetensors` (once, at the end, on a CPU host). See §4.
-4. **Multi-node: HSDP** (shard inside a node, replicate across nodes). DCP writes a replicated slice only
-   once, so the bytes per save stay `state_bytes`, not `state_bytes × nodes`.
-5. **Parallel save (this PR)** applies as-is: each rank writes `V5_SAVE_THREADS` files at once
-   (`__<rank>_<i>.distcp`), uploads them in parallel, and rank 0 verifies all of them in parallel. Files per
-   checkpoint = `W × V5_SAVE_THREADS` + `.metadata` + one `extra_rank<r>.json` and one `sums_rank<r>.json`
-   per rank.
+`ckpt/test_zero1_view.py` runs the review repository's own code (`V5_REVIEW_REPO`): `build_optimizers(zero1=True)`
+gives ZeroMuon + ZeroAdamW, DDP, and `LogicalView(zero=True)`, as `parallelize()` sets it.
 
-## 3. Size and time, as a function of the config
+| Test | What must happen | Result |
+|---|---|---|
+| kill at step 6, resume on 2 ranks (serial save; `V5_SAVE_THREADS=4`; 4 + async) | steps 7-12 bit-equal to a run that never stopped; parallel save writes 4 files per rank | PASS, folder and moto S3 |
+| save on 2 ranks, restore on 1 (plain Muon/AdamW) | rank 0 holds less state than one rank alone (sharded); restore marked resharded; loss within 1e-5 of 2 ranks | PASS, folder and moto S3 |
+| the same with the view removed (negative check, by hand) | the 2 → 1 restore fails: "Missing optimizer state" | fails as it should |
 
-Production size is set at the 5 Dec briefing, so these are formulas. Put in the numbers when they arrive.
+Log: `results/r3_checkpoints/zero1_logicalview.log`.
 
-- `P` parameters, mixed precision with fp32 master weights and AdamW (2 fp32 moments): state ≈ `P × 12` bytes
-  (weights 4 + moments 8). With Muon on the matrices (1 fp32 momentum): ≈ `P × 8` bytes for those.
-- Per rank at world `W` under FSDP2: `state / W`. That is the local NVMe need per save (×
-  `nvme_headroom` 1.2, × saves kept locally `keep_local` 2), and it is what `last_rank_bytes` checks before
-  each save.
-- Upload time per save ≈ `state / (W × per-rank upload rate)`. All ranks upload at once, and with
-  `V5_SAVE_THREADS` > 1 each rank is no longer limited to one stream. Measure the rate on the real store with
-  `python ckpt/bench_parallel_save.py --mb <per-rank MiB> --threads 1 8 --remote s3://<bucket>/bench`.
+## 3. Gaps
 
-## 4. Gaps and what closes each one
+| Gap | Closes it | Who |
+|---|---|---|
+| Expert parallel not tested: `v5/dist/ep.py` and the gate `tests/gates/test_x38_ckpt_gloo.py` are not in our review repository | run the gate on TSAI's side, or share the two files and we add EP to `test_zero1_view.py` | TSAI / Team 07 |
+| The trainer's optimizer argument: the test passes `tuple(o for _, o in opt.named)` to `save`/`restore` (`get_state_dict` takes torch optimizers, not the `Optimizers` wrapper) | confirm the production trainer passes the same | TSAI |
+| GPU (NCCL) run of the same test | `V5_REVIEW_REPO=… python -m pytest -q ckpt/test_zero1_view.py` on 2 GPUs: **needs GPU run** | TSAI |
+| Restore downloads one file at a time per rank | same thread pool as the upload, in `_restore_one` | Team 07, follow-up |
+| ZeRO-3 / FSDP sharded state | open item, not planned for the first run | none now |
 
-| Gap | Closes it | Owner | When |
-|---|---|---|---|
-| T16 (FSDP2 save, resume, reshard 2 → 1) only runs on 2 CUDA GPUs; last GPU run predates parallel save | `V5_DEVICE=cuda python -m pytest -q support/tests/test_ckpt.py -k t16`, **needs GPU run** | TSAI (or Team 7 on a 2-GPU notebook) | before training |
-| Production model under FSDP2 not tested with our checkpointer (needs Team 05 model at production config) | same test with the production model factory; config as input | Team 07 + Team 05 | after 5 Dec briefing |
-| `export_safetensors` loads the whole model into one process: needs host RAM ≈ weights (fp32) | at production size, run it on a large-memory CPU host, or stream tensor by tensor from DCP (`torch.distributed.checkpoint.format_utils`) | Team 07 | before the first eval export |
-| ZeRO-1 `LogicalView` gate test is not in the review repo | ask TSAI to add `tests/gates/test_x38_ckpt_gloo.py`, or confirm it runs on their side | Team 07 asks | review PR |
-| Restore download is still one file at a time per rank | same thread pool as the upload, in `_restore_one` | Team 07 | follow-up PR |
+## 4. Size per save (the config is an input)
+
+Production size is set at the 5 Dec briefing. Under ZeRO-1 with fp32 master weights:
+- weights: `P × 4` bytes, written once (replicated: DCP writes one copy);
+- optimizer: Muon `P_muon × 4` (one momentum), AdamW `P_adamw × 8` (two moments), split over the ranks: each
+  rank writes about `1/W` of it;
+- expert weights under EP: split over the EP ranks.
+
+Each rank writes its share in `V5_SAVE_THREADS` files at once and uploads them in parallel; rank 0 verifies all
+of them in parallel (`results/r3_checkpoints/parallel_save_bench.log`).
 
 ## 5. Dtypes
 
-The checkpoint stores each tensor in the dtype training holds it in. No casts at save. fp32 master weights and
-optimizer moments stay fp32, and bf16 buffers stay bf16. The digest is taken over the raw bits of each
-tensor in its own dtype (`_fingerprint_piece`), and the manifest records each key's dtype (`keys`). So a silent
-cast at save or restore changes the digest and fails the restore check.
+The checkpoint stores each tensor in the dtype training holds it in; there are no casts at save. The digest is
+taken over the raw bits of each tensor in its own dtype (`_fingerprint_piece`), and the manifest records each
+key's dtype (`keys`). So a silent cast at save or restore changes the digest and fails the restore check.

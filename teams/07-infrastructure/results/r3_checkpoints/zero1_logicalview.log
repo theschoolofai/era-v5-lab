@@ -1,0 +1,15 @@
+# CPU only, gloo, 2 ranks. Review repo era-v5-review-team-07 @ 7681526 + parallel save (same diff as ckpt/ckpt.py here).
+python 3.13.14 torch 2.14.1
+$ V5_REVIEW_REPO=$V5_REVIEW python -m pytest -v ckpt/test_zero1_view.py                                   # folder store
+ckpt/test_zero1_view.py::test_zero1_kill_and_resume_is_bit_equal[1-0] PASSED [ 25%]
+ckpt/test_zero1_view.py::test_zero1_kill_and_resume_is_bit_equal[4-0] PASSED [ 50%]
+ckpt/test_zero1_view.py::test_zero1_kill_and_resume_is_bit_equal[4-1] PASSED [ 75%]
+ckpt/test_zero1_view.py::test_zero1_state_is_sharded_and_every_share_saved PASSED [100%]
+============================== 4 passed in 33.88s ==============================
+
+$ V5_REVIEW_REPO=$V5_REVIEW V5_TEST_REMOTE=s3://v5-ckpt/zero1 python -m pytest -v ckpt/test_zero1_view.py   # moto S3
+ckpt/test_zero1_view.py::test_zero1_kill_and_resume_is_bit_equal[1-0] PASSED [ 25%]
+ckpt/test_zero1_view.py::test_zero1_kill_and_resume_is_bit_equal[4-0] PASSED [ 50%]
+ckpt/test_zero1_view.py::test_zero1_kill_and_resume_is_bit_equal[4-1] PASSED [ 75%]
+ckpt/test_zero1_view.py::test_zero1_state_is_sharded_and_every_share_saved PASSED [100%]
+============================== 4 passed in 36.45s ==============================
