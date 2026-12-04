@@ -659,7 +659,7 @@ def test_converted_parts_pass_the_real_clean_job_through_dispatch(tmp_path, monk
     setup.run()
     rows = [r for s in b2.read_json(setup.out / pc.MANIFEST)['shards']
             for r in pq.ParquetFile(setup.out / s['path']).read().to_pylist()]
-    proposal = integration.prepare(tmp_path / 'out/proposal')
+    proposal = integration.prepare(tmp_path / 'out/proposal', hypothesis_packs=[entry['pack_id']])
     assert 'b2-fineweb' in proposal['selected_packs']
     decision = next(r for r in cleaning_decisions.decisions() if r['pack_id'] == 'b2-fineweb')
     b2.write_json(tmp_path / 'out/decisions.json', {'cleaner_sha256': dispatch.PIN, 'packs': [decision]})
