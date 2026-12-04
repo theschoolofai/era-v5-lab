@@ -3,7 +3,7 @@
 Team 10's ask T2-3 (G10, 2 Dec): a Team 2 Kannada reader for the drafts in
 `teams/10-post-training/rl/indic/templates/drafts/kn_templates_draft.yaml` (wording by RaviNaik).
 
-- **Reader:** keshavamurali (Team 2, Kannada).
+- **Reader:** keshavamurali (Team 2, native Kannada reader).
 - **What was read:** the 5 templates and 5 items per template (25 items), made by Team 10's `generate.py` at
   seed 1234, the same items Team 10 uses for its review files. Checks as in `mr_review_v1.md`: the prompt reads as
   natural Kannada, the accepted answer is right, every wrong answer is wrong.
