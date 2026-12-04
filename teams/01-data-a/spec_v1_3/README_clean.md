@@ -43,7 +43,7 @@ and `b9e78f73…` (#948) stay as they are in the job configs that used them.
    (`logo@2x.png`, `.jpg`, `.svg`, `.js`, `.css` and the others of `_F1_FILE_END`, without `.md`, `.py` and `.rs`, which are also country
    domains) is not an address and stays.
 
-Known behaviour of the e-mail card: `git@github.com:org/repo` and `https://user@host` become `<EMAIL>` (the ruling covers every address);
+Known behaviour of the e-mail card: the `git@` user of a git remote (`git@<host>:org/repo`) and `https://user@host` become `<EMAIL>` (the ruling covers every address);
 on `ind-sa-fw2` a Latin line of 25 or more characters is deleted by `DB-H3-001` before the shared cards run, so an address (or key) on that
 line is gone without a placeholder; on some Indic packs and `sci-finepdfs` a document with Latin text is dropped before. The frozen p1536
 tokenizer has no unit for `<EMAIL>` or `<SECRET>`: each is 3 tokens (`<`, a word piece, `>`), as `EXAMPLE_SECRET` was 3 tokens.

@@ -100,7 +100,7 @@ a key and an address in the same text, idempotence, and no change on text with n
 
 - A name whose last part is a file ending is not an address and stays: `logo@2x.png`, `.jpg`, `.svg`, `.js`, `.css` and the others of `_F1_FILE_END`
   except `.md`, `.py` and `.rs`, which are also country domains, so an address there is masked. This is the one deviation from "every address".
-- `git@github.com:org/repo` and the user name of `https://user@host` are masked, as the ruling says every address. In `cadj-commits` this changes
+- the `git@` user of a git remote (`git@<host>:org/repo`) and the user name of `https://user@host` are masked, as the ruling says every address. In `cadj-commits` this changes
   `ssh git@...` and clone URLs in the commit text.
 - `ind-sa-fw2`: `DB-H3-001` deletes a Latin line of 25 or more characters before the shared cards run, so an address (or key) there is gone without a
   placeholder. On some Indic packs and `sci-finepdfs` a document with Latin text is dropped before the shared cards (accepted by TSAI).
