@@ -23,8 +23,8 @@ existed in code before this PR.
 **Protected** checkpoint = every 10th commit, the final one, any pinned step, and the one `latest.json` points to.
 That is exactly the set `ckpt.py retention --keep 9 --protect-every 10` never deletes; a test checks the two
 against each other, so they cannot drift apart. Protected checkpoints carry the S3 tag `v5:protected=true` and
-move to Glacier Instant Retrieval after **30 days** (about 5x cheaper per GB; reads still take milliseconds, so restore
-code does not change).
+move to the Glacier Instant Retrieval storage class after **30 days** (a cheaper class for data read rarely that
+is still read directly, so restore code does not change).
 
 No lifecycle rule ever deletes a **current** object. Only people and the retention job delete, because only they
 know what is protected.
@@ -34,31 +34,35 @@ know what is protected.
 - **Versioning on.** Without it, a wrong delete or overwrite is final. With it, the old version stays for the
   window above and `undelete` brings it back.
 - **1 day for big checkpoint files, not 30.** Checkpoints are large and frequent. Every checkpoint the retention
-  job deletes stays billed for the window. Extra storage is about
-  `(checkpoints deleted per day) x (checkpoint size) x 2` (S3 runs lifecycle once a day, so an old version can stay
-  up to a day longer). At one save every 30 minutes that is up to ~96 deleted checkpoints held at once with a
-  1-day window; with 30 days it would be ~1,440. One day is enough to undo a bad retention run: retention runs
-  daily, and a missing protected checkpoint raises CK-15 (HIGH) at the next `tag-protected`. **TSAI decides**
-  (open question 2).
+  job deletes stays billed for the window. Extra storage is roughly
+  `(checkpoints deleted per day) x (checkpoint size) x (window in days)`, plus a margin, because S3 removes
+  expired versions in batches, not to the minute. At one save every 30 minutes (ADR 0001's interval) that is
+  about 48 deleted checkpoints held at once with a 1-day window, and about 1,440 with 30 days. One day
+  is enough to undo a bad retention run: retention runs daily, and `tag-protected` exits 78 when a protected
+  checkpoint is missing (tested). **TSAI decides** (open question 2).
 - **30 days for small files and data.** They are tiny (pointers, manifests) or rarely changed (shards), so a long
   undo window costs almost nothing and helps any investigation.
 - **1 day for half-finished uploads.** Their parts are billed like data, and no save takes a day.
 - **Glacier Instant Retrieval after 30 days** for protected checkpoints: they are kept for evaluation and
-  rollback, read rarely, and still readable at once. Its minimum billing period is 90 days; protected checkpoints
-  are kept longer than that anyway.
+  rollback and read rarely. Its price and minimum storage period are TSAI's to check on the account's price page
+  before `apply` (no prices in the repo).
 
 ## 3. What each layer protects against
 
-| What goes wrong | What saves us | How fast |
+| What goes wrong | What saves us | Tested here? |
 |---|---|---|
-| Spot node lost mid-run | latest committed checkpoint (R1, R2) | restart, minutes |
-| The newest checkpoint is corrupt | restore checks fall back to the previous commit (ADR 0001 §3) | automatic |
-| Retention or a person deletes the wrong checkpoint | versioning + `undelete` (inside the window) | minutes |
-| A protected checkpoint is deleted after the window | its copy in the second region | hours (copy back) |
-| A region or the whole bucket is lost | protected checkpoints in the second region; shards rebuilt from their manifests and sources | hours (ckpt), days (shards) |
-| Someone deletes on purpose with full rights | deletes are **not** replicated, so the second-region copy stays | hours |
+| Spot node lost mid-run | latest committed checkpoint | no: R1, R2 |
+| The newest checkpoint is corrupt | restore checks fall back to the previous commit (ADR 0001 §3) | no: ckpt tests T3 |
+| Retention or a person deletes the wrong checkpoint | versioning + `undelete` (inside the window) | **yes**: the real `run_retention` deletes, `undelete` brings it back bit-equal |
+| A protected checkpoint is deleted after the window | its copy in the second region | config only: the replication rule is tested on moto, the copy itself needs the account |
+| A region or the whole bucket is lost | protected checkpoints in the second region; shards rebuilt from their manifests and sources | no: needs the account |
+| Someone deletes on purpose with full rights | deletes are **not** replicated, so the second-region copy stays | config only (`DeleteMarkerReplication: Disabled`, tested) |
+
+No recovery times are given: none has been measured yet (open question 3).
 
 ## 4. Who may do what (cloud roles)
+
+These are the permissions to give each role (TSAI sets them on the account). This script does not create roles.
 
 | Role | May | May not |
 |---|---|---|
@@ -129,8 +133,9 @@ bucket already follows the policy.
    protected copies only)?
 3. **Restore drill.** Not automated here: once a week during training, copy one protected checkpoint back from the
    second region into a scratch prefix and run `ckpt.py verify` on it. Who owns it?
-4. **Object Lock** (a delete that even an admin cannot do for N days) is not used: it can only be turned on for a
-   bucket at creation and would block the retention job. Not needed if the second-region copy stays.
+4. **Object Lock** (a delete that even an admin cannot do for N days) is not used: it would also stop the retention
+   job from deleting unprotected checkpoints. The second-region copy, which deletes do not reach, covers the same
+   risk for protected checkpoints.
 5. **The emulator does not store size filters.** moto 5.0.28 drops `ObjectSizeGreaterThan` / `ObjectSizeLessThan`
    from lifecycle rules, so two tests compare rules without them (marked in the test). AWS stores them: please
    run `check` after `apply` on the account; exit 0 confirms it.
