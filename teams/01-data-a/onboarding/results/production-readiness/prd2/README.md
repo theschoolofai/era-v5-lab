@@ -5,6 +5,10 @@ Branch `g1-b2-prd2-privacy-sampling`, based on `g1-b2-production-readiness` at `
 Nothing here is approved, accepted or admitted to training. Production `pack_table.json`, `clean.json`
 and `sources.json` are unchanged. Gold/harm is not established.
 
+This folder is the record of candidate `7c742493`. Fixes for the review of `cee3d4b3` (colon-ending
+passwords, one-pass CLI replacement), their benchmark and the regenerated real-row evidence are in
+[review-fixes/](review-fixes/README.md).
+
 ## What changed
 
 **Candidate privacy (`candidate_privacy.py`).** The integrated candidate before this change is

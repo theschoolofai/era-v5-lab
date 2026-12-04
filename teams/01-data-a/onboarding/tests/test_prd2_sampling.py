@@ -108,6 +108,14 @@ def test_built_candidate_applies_prd2_rules_on_the_real_route(tmp_path, monkeypa
         ('b2-starcoderdata-github-issues', 'Mail jane.doe&#64;gmail.com\n', 'Mail <EMAIL>\n'),
         ('b2-starcoderdata-other-languages-markdown', '<p>jane.doe&#x40;gmail.com</p>\n', '<p><EMAIL></p>\n'),
         ('b2-starcoderdata-other-languages-shell', 'echo ' + mail + '\n', 'echo <EMAIL>\n'),
+        # review of cee3d4b3: a trailing colon does not exempt a literal password ...
+        ('b2-starcoderdata-other-languages-shell', 'mysql -pSynth3tic9: app\n', 'mysql -p<SECRET> app\n'),
+        ('b2-starcoderdata-other-languages-shell', 'sshpass -p Synth3tic9: ssh host\n', 'sshpass -p <SECRET> ssh host\n'),
+        ('b2-starcoderdata-other-languages-dockerfile', 'ENV DB_PASSWORD=Synth3tic9:\n', 'ENV DB_PASSWORD=<SECRET>\n'),
+        ('b2-starcoderdata-other-languages-shell', 'DB_PASSWORD=Synth3tic9:\n', 'DB_PASSWORD=<SECRET>\n'),
+        # ... while a batch prompt (set /p) keeps its prompt text.
+        ('b2-starcoderdata-other-languages-batchfile', 'set /p PASSWORD=Password:\n', 'set /p PASSWORD=Password:\n'),
+        ('b2-starcoderdata-other-languages-batchfile', 'set PASSWORD=Synth3tic9:\n', 'set PASSWORD=<SECRET>\n'),
     ]
     for pack, text, expected in cases:
         action, out = candidate.clean({'pack_id': pack, 'lang_label': 'en', 'text': pad + text})

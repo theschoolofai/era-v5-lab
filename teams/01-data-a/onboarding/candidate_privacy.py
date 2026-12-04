@@ -133,15 +133,21 @@ def _b2_url_credentials(text):
         elif _B2_TOKEN_USER.fullmatch(userinfo):
             start = match.start('authority')
             spans.append((start, start + len(userinfo)))
-    for start, end in reversed(spans):
-        text = text[:start] + '<SECRET>' + text[end:]
-    return text
+    if not spans:
+        return text
+    pieces, cursor = [], 0
+    for start, end in spans:  # ascending and disjoint: one match yields at most one span
+        pieces.extend((text[cursor:start], '<SECRET>'))
+        cursor = end
+    pieces.append(text[cursor:])
+    return ''.join(pieces)
 
 
 # PRD-2 proposal B2-PROPOSAL-CLI-CREDENTIAL-001: literal passwords on command lines and in
 # password variables, found unmasked on real shell/build rows (mysql -p, --password=,
 # sshpass -p, curl/wget -u user:pass, ENV/-e/export *PASSWORD=). Only the value is
-# replaced. Variables, templates, file paths, empty values and switches stay.
+# replaced. Variables, templates, file paths, empty values and switches stay, and so does the
+# prompt text of a batch `set /p NAME=...` (recognised by `set /p`, never by the value's shape).
 _B2_Q = r'''(?:"(?P<{0}d>[^"\n]*)"|'(?P<{0}s>[^'\n]*)'|(?P<{0}b>[^\s"';&|<>()\[\]`]+))'''
 _B2_CLI_CREDENTIAL = _b2_re.compile(
     r'(?m)(?:(?:^|(?<=[\s;&|(`\'"!@]))(?:(?!-)[^\s;&|\'"]*[/\\])?(?:mysql|mysqldump|mysqladmin)(?:\.exe)?(?=[ \t])'
@@ -149,16 +155,17 @@ _B2_CLI_CREDENTIAL = _b2_re.compile(
     + r'|(?<![\w-])--(?:password|passwd)=' + _B2_Q.format('o')
     + r'|\bsshpass[ \t]+-p[ \t]*' + _B2_Q.format('s')
     + r'|\b(?:curl|wget)(?:\.exe)?\b[^\n;&|]*?[ \t](?:-u|--user)[ \t]*(?P<cq>["\']?)[^\s:"\'$%{<]+:' + _B2_Q.format('c')
-    + r'|(?:^|(?<=[\s;]))(?:(?:ENV|export|set|SET)[ \t]+)?(?:[A-Z][A-Z0-9_]*)?(?<!ASK)PASS(?:WORD|WD)?='
+    + r'|(?:^|(?<=[\s;]))(?:(?P<prompt>(?:set|SET)[ \t]+/[pP][ \t]+)|(?:ENV|export|set|SET)[ \t]+)?'
+    r'(?:[A-Z][A-Z0-9_]*)?(?<!ASK)PASS(?:WORD|WD)?='
     + _B2_Q.format('e') + r'|^[ \t]*ENV[ \t]+(?:[A-Z][A-Z0-9_]*)?(?<!ASK)(?:PASSWORD|PASSWD|PASS)[ \t]+' + _B2_Q.format('v') + r')')
-_B2_NOT_SECRET = _b2_re.compile(r'(?i)(?:true|false|yes|no|on|off|0|1|\.{2,}|x{3,}|none|null|prompt|.*:)\Z')
+_B2_NOT_SECRET = _b2_re.compile(r'(?i)(?:true|false|yes|no|on|off|0|1|\.{2,}|x{3,}|none|null|prompt)\Z')
 
 
 def _b2_cli_credentials(text):
     spans = []
     for match in _B2_CLI_CREDENTIAL.finditer(text):
         group = next((g for g, v in match.groupdict().items() if v is not None and len(g) == 2 and g[1] in 'dsb'), None)
-        if group is None:
+        if group is None or match['prompt']:
             continue
         value = match[group]
         if group == 'cb' and match['cq']:
@@ -169,9 +176,14 @@ def _b2_cli_credentials(text):
             continue
         start = match.start(group)
         spans.append((start, start + len(value)))
-    for start, end in reversed(spans):
-        text = text[:start] + '<SECRET>' + text[end:]
-    return text
+    if not spans:
+        return text
+    pieces, cursor = [], 0
+    for start, end in spans:  # ascending and disjoint: at most one span per match
+        pieces.extend((text[cursor:start], '<SECRET>'))
+        cursor = end
+    pieces.append(text[cursor:])
+    return ''.join(pieces)
 
 
 def _b2_jump_spans(value, raw, start, option):

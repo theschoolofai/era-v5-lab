@@ -188,7 +188,7 @@ def test_prd2_template_expressions_are_code_not_secrets(password, cleaner):
     assert safe(text, cleaner) == text
 
 
-@pytest.mark.parametrize('text,expected', [
+CLI_MASKED = [
     # Shapes seen on real shell/build rows in the PRD-2 scan; the values here are synthetic.
     ('mysql -h db.internal.io -u app -pSynth3tic9 appdb', 'mysql -h db.internal.io -u app -p<SECRET> appdb'),
     ('mysqldump group_2 -u root -pSynth3tic9 > dump.sql', 'mysqldump group_2 -u root -p<SECRET> > dump.sql'),
@@ -208,13 +208,23 @@ def test_prd2_template_expressions_are_code_not_secrets(password, cleaner):
      'C:\\xampp\\mysql\\bin\\mysqldump -P 33061 -u app -p<SECRET> app > a.sql'),
     ('!mysql -uroot -pSynth3tic9 -e "DROP DATABASE x"', '!mysql -uroot -p<SECRET> -e "DROP DATABASE x"'),
     ('\tPASS=Synth3tic9', '\tPASS=<SECRET>'),
-])
+]
+CLI_COLON_SUFFIX = [  # review of cee3d4b3: a trailing colon is not a prompt
+    ('mysql -pSynth3tic9: app', 'mysql -p<SECRET> app'),
+    ('sshpass -p Synth3tic9: ssh host', 'sshpass -p <SECRET> ssh host'),
+    ('DB_PASSWORD=Synth3tic9:', 'DB_PASSWORD=<SECRET>'),
+    ('set PASSWORD=Synth3tic9:', 'set PASSWORD=<SECRET>'),
+    ('set /p NAME=Name: & set PASSWORD=Synth3tic9:', 'set /p NAME=Name: & set PASSWORD=<SECRET>'),
+]
+
+
+@pytest.mark.parametrize('text,expected', CLI_MASKED + CLI_COLON_SUFFIX)
 def test_prd2_command_line_credentials_are_masked(text, expected, cleaner):
     assert safe(privacy._b2_cli_credentials(text), cleaner) == expected
     assert privacy._b2_cli_credentials(expected) == expected
 
 
-@pytest.mark.parametrize('text', [
+CLI_STAY = [
     'mysql -u root -p app', 'mysql -u root -p$MYSQL_PW app', 'mysql -u root -p"${PW}" app', 'mysql -P3333 -u root app',
     'gcc -I/usr/local/include/mysql -DX -g -pipe -c a.c', 'mysqldump --password="$(cat /run/secrets/pw)" db',
     '--password=\\"$(<"$PASSWORD_FILE")\\"', 'geth --password node2/keystore/password.txt', 'zenity --password --width=560',
@@ -225,9 +235,56 @@ def test_prd2_command_line_credentials_are_masked(text, expected, cleaner):
     'export FASTLANE_PASSWORD=...', 'MYSQL_ROOT_PASSWORD=`<PASSWORD>`', 'db_password = "x"',
     'export GIT_ASKPASS=echo', 'SSH_ASKPASS=/usr/bin/ksshaskpass', 'PASS="\\033[32mPASS\\033[0m"',
     'gcc -I/usr/local/Cellar/mysql/8.0.23/include/mysql -DX -g -pthread -c a.c',
-])
+]
+CLI_PROMPTS = ['SET /P DB_PASSWORD=Enter', 'set /p ADMIN_PASSWORD=Password: ', '\tset  /p PASS=Password for %USER%:']
+
+
+@pytest.mark.parametrize('text', CLI_STAY + CLI_PROMPTS)
 def test_prd2_command_line_variables_and_switches_stay(text):
     assert privacy._b2_cli_credentials(text) == text
+
+
+def _cee3d4b3_cli_credentials(text):
+    """The reviewed cee3d4b3 rule (colon exemption, string rebuilt per match), kept to pin the one-pass output."""
+    not_secret = privacy._b2_re.compile(r'(?i)(?:true|false|yes|no|on|off|0|1|\.{2,}|x{3,}|none|null|prompt|.*:)\Z')
+    spans = []
+    for match in privacy._B2_CLI_CREDENTIAL.finditer(text):
+        group = next((g for g, v in match.groupdict().items() if v is not None and len(g) == 2 and g[1] in 'dsb'), None)
+        if group is None:
+            continue
+        value = match[group]
+        if group == 'cb' and match['cq']:
+            value = value.rstrip('"\'')
+        if (not value or value[0] in '$%{<`*~/.\\' or privacy._B2_PASSWORD_PLACEHOLDER.fullmatch(value)
+                or not_secret.fullmatch(value) or value == '<SECRET>'
+                or text[match.end(group):match.end(group) + 1] in ('(', '[')):
+            continue
+        start = match.start(group)
+        spans.append((start, start + len(value)))
+    for start, end in reversed(spans):
+        text = text[:start] + '<SECRET>' + text[end:]
+    return text
+
+
+def test_one_pass_cli_rule_matches_reviewed_output_on_existing_fixtures():
+    texts = [t for t, _ in CLI_MASKED] + CLI_STAY + ['\n'.join(t for t, _ in CLI_MASKED), '; '.join(CLI_STAY)]
+    for text in texts:
+        assert privacy._b2_cli_credentials(text) == _cee3d4b3_cli_credentials(text), text
+
+
+def test_cli_rule_scales_linearly():
+    import time
+    import prd2_sampling
+
+    def best(n):
+        text, times = prd2_sampling.bench_text(n), []
+        for _ in range(3):
+            start = time.perf_counter()
+            assert privacy._b2_cli_credentials(text).count('<SECRET>') == n
+            times.append(time.perf_counter() - start)
+        return min(times)
+    small, large = best(2000), best(8000)
+    assert large < 8 * small + 0.05  # linear is about 4x; the rebuild-per-match rule was about 27x
 
 
 @pytest.mark.parametrize('text', [

@@ -15,6 +15,7 @@ under the chosen output directory, which must be outside the repository.
 
     python prd2_sampling.py assets --out results/production-readiness/prd2/assets.json     # Hub file lists (metadata)
     python prd2_sampling.py run --work <dir outside the repo> --evidence results/production-readiness/prd2
+    python prd2_sampling.py bench --out results/production-readiness/prd2/cli_benchmark.json  # synthetic text only
 """
 from __future__ import annotations
 
@@ -326,6 +327,39 @@ def report(evidence):
     return '\n'.join(lines)
 
 
+def bench_text(n):
+    """Synthetic shell document with n literal password assignments (no source text)."""
+    return ''.join(f'DB_PASSWORD=Synth3tic{i}\n' for i in range(n))
+
+
+def bench(sizes=(2000, 4000, 8000), candidates=(), repeat=3):
+    """Best-of-`repeat` seconds for the CLI-credential rule; `candidates` are earlier candidate_clean.py files."""
+    import types
+    import candidate_privacy
+    rules = {'this branch': candidate_privacy._b2_cli_credentials}
+    for path in candidates:
+        raw = Path(path).read_bytes()
+        mod = types.ModuleType('bench_candidate')
+        exec(compile(raw, str(path), 'exec'), mod.__dict__)
+        rules[f"candidate {hashlib.sha256(raw.replace(b'\r\n', b'\n')).hexdigest()[:8]}"] = mod._b2_cli_credentials
+    rows = []
+    for n in sizes:
+        text, row = bench_text(n), {'assignments': n}
+        expected = rules['this branch'](text)
+        assert expected.count('<SECRET>') == n
+        for name, rule in rules.items():
+            best = float('inf')
+            for _ in range(repeat):
+                start = time.perf_counter()
+                out = rule(text)
+                best = min(best, time.perf_counter() - start)
+            assert out == expected, name
+            row[name] = round(best, 4)
+        rows.append(row)
+    return {'rule': 'B2-PROPOSAL-CLI-CREDENTIAL-001 (_b2_cli_credentials)', 'text': 'DB_PASSWORD=Synth3tic<i> per line',
+            'repeat': repeat, 'seconds_best_of_repeat': rows}
+
+
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest='command', required=True)
@@ -334,11 +368,18 @@ if __name__ == '__main__':
     r = sub.add_parser('run'); r.add_argument('--work', type=Path, required=True); r.add_argument('--evidence', type=Path, required=True)
     r.add_argument('--pack', action='append', default=[]); r.add_argument('--no-scan', action='store_true')
     r.add_argument('--baseline', type=Path, help='an earlier candidate_clean.py to compare row by row')
+    b = sub.add_parser('bench'); b.add_argument('--out', type=Path)
+    b.add_argument('--candidate', type=Path, action='append', default=[], help='an earlier candidate_clean.py to time too')
     args = p.parse_args()
     if args.command == 'assets':
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(asset_lists(packs()), indent=1, sort_keys=True) + '\n')
     elif args.command == 'report':
         print(report(args.evidence))
+    elif args.command == 'bench':
+        result = json.dumps(bench(candidates=args.candidate), indent=1) + '\n'
+        if args.out:
+            args.out.write_text(result)
+        print(result, end='')
     else:
         print(json.dumps(run(args.work, args.evidence, only=tuple(args.pack), scan=not args.no_scan, baseline=args.baseline), indent=1))
