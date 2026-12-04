@@ -32,6 +32,23 @@ Returns a dict of IDs, counts and hashes (never text):
   pipeline    {manifest_sha256, run_id, git_commit}
   record      {clean_py_sha256, f2_set_sha256, dedup: {...}}   = processing_record(): see there
 
+STREAMING MODE (R7, TSAI's decision of 4 Dec): load_streamed(input_part, final_root, clean_dir, clean_config). The streaming
+pipeline (teams/02-data-b/pipeline/stream_v1.py) runs clean, F2 and shards on one raw part in a worker's own folder; the
+cross-part stages (overlap, dedup) run once over all parts afterwards and write ONE drop list (dedup/global_dedup.py) that
+the loader applies. Shards are not rewritten, and no pipeline_manifest.json records overlap, dedup or apply for the part.
+So in this mode the chain is
+  final part  --(<part>.f2.json: output_sha256)------------>  the part as it is now
+  F2 report   --(input_sha256)------------------------------>  the cleaned part = output_sha256 in clean's job_summary.json
+  F2 report   --(set_sha256)--------------------------------->  the pinned fingerprint set, f2_part.SET_SHA256 (6d579bdf…)
+  clean job   --(clean_sha256, config_sha256)--------------->  the cleaner pin in cfg/clean.json, and that file's sha256
+  clean job   --(input_sha256)------------------------------>  the raw part (kept in the part manifest: the raw file is
+                                                                deleted after upload)
+and overlap, dedup and apply are recorded as DEFERRED with an empty drop_list_sha256. --input is <final_root>/<split>/
+<pack>/<part>.parquet, under any folder (the worker's F2 output), not <run>/final. The tokenizer's sha256 is the shard
+stage's (shard_writer.py checks the tokenizer file against it). part_manifest() is what the shard stage writes for the
+part; reconcile_drop_list.py names the applied drop list in it once global dedup has run. The full-chain mode above is
+unchanged and stays the default.
+
 processing_record(manifest) is what <run>/cleaning_pipeline.json says: the processing behind every shard of the run (no
 link to the manifest, which is rewritten after every stage). run_pipeline.py's shard stage writes that file with
 write_record(manifest) (or: provenance.py --manifest <m> --write-record); shard_writer.py finds it next to the manifest,
@@ -46,6 +63,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]  # teams/01-data-a/shards/provenance.py -> the repository root
 SPLITS = ("train", "heldout")
 NEEDED_STAGES = ("clean", "overlap", "dedup", "apply", "f2")
+MODES = ("full", "streaming")
+DEFERRED = "deferred to the global drop list"
+PART_SCHEMA = "part-provenance-v1"
 
 
 class Stop(Exception):
@@ -77,11 +97,16 @@ def one(entries, what):
 
 def where_in_run(input_part, run):
     """(split, pack_id, part) of a file under <run>/final/<split>/<pack>/..., else Stop."""
-    final = (run / "final").resolve()
+    return where_under(input_part, run / "final", "the final folder of the run the manifest belongs to")
+
+
+def where_under(input_part, final, what="the final folder"):
+    """(split, pack_id, part) of a file under <final>/<split>/<pack>/..., else Stop."""
+    final = Path(final).resolve()
     try:
         rel = Path(input_part).resolve().relative_to(final)
     except ValueError:
-        raise Stop(f"--input {input_part} is not under {final}, the final folder of the run the manifest belongs to")
+        raise Stop(f"--input {input_part} is not under {final}, {what}")
     if len(rel.parts) < 3 or rel.parts[0] not in SPLITS:
         raise Stop(f"--input {input_part}: expected final/<train or heldout>/<pack>/<part>.parquet, found {rel.as_posix()}")
     return rel.parts[0], rel.parts[1], Path(*rel.parts[1:]).as_posix()
@@ -290,6 +315,107 @@ def load(input_part, manifest, repo=REPO):
         "pipeline": {"manifest_sha256": sha256(manifest), "run_id": m.get("run_id"), "git_commit": m.get("git_commit")},
         "record": processing_record(manifest, repo),
     }
+
+
+def f2_pin():
+    """The fingerprint set F2 must have used: f2_part.py's pinned SET_SHA256 (G9's v3.2, also Team 9's production pin)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipeline"))
+    import f2_part
+    return f2_part.SET_SHA256
+
+
+def streaming_record(clean_config):
+    """cleaning_pipeline.json in streaming mode: the same for every part made with one cleaner config and F2 set, so every
+    shard of a streamed run names one processing record. Dedup is deferred: the drop list is named later, per part."""
+    cfg = read_json(clean_config, "the clean job's config (cfg/clean.json)")
+    if not cfg.get("clean_sha256"):
+        raise Stop(f"{clean_config}: no clean_sha256 (the cleaner pin)")
+    return {"mode": "streaming", "clean_py_sha256": cfg["clean_sha256"], "clean_config_sha256": sha256(clean_config),
+            "f2_set_sha256": f2_pin(),
+            "dedup": {"overlap": DEFERRED, "dedup": DEFERRED, "apply": DEFERRED, "drop_list_sha256": ""}}
+
+
+def load_streamed(input_part, final_root, clean_dir, clean_config):
+    """load() for a streamed part: see STREAMING MODE. Returns the same keys as load(), with dedup deferred."""
+    input_part, final_root, clean_dir, clean_config = Path(input_part), Path(final_root), Path(clean_dir), Path(clean_config)
+    split, pack_id, part = where_under(input_part, final_root, "the --input folder (the part's F2 output)")
+    if not input_part.is_file():
+        raise Stop(f"--input {input_part} is not a file")
+    record = streaming_record(clean_config)
+
+    # the final part and its F2 report: F2 read the cleaned part directly (no dedup or apply between them)
+    packs, rows = pack_ids_and_rows(input_part)
+    if packs != {pack_id} and (packs or rows):
+        raise Stop(f"{split}/{part}: its pack_id column holds {sorted(packs)}, the part sits in pack {pack_id}")
+    final_sha = sha256(input_part)
+    report_path = input_part.with_name(input_part.name + ".f2.json")
+    f2 = read_json(report_path, f"the F2 report of {split}/{part}")
+    if f2.get("output_sha256") != final_sha:
+        raise Stop(f"{split}/{part}: the part is not what F2 wrote (sha256 {final_sha[:12]}…, its F2 report says "
+                   f"{str(f2.get('output_sha256'))[:12]}…): it changed after F2")
+    if f2.get("errors"):
+        raise Stop(f"{split}/{part}: F2 reported {len(f2['errors'])} error(s) on this part")
+    if f2.get("set_sha256") != record["f2_set_sha256"]:
+        raise Stop(f"{split}/{part}: F2 used fingerprint set {str(f2.get('set_sha256'))[:12]}…, the pinned set is "
+                   f"{record['f2_set_sha256'][:12]}…")
+    if f2.get("kept") != rows or f2.get("rows") != rows + f2.get("dropped_by_f2", 0):
+        raise Stop(f"{split}/{part}: F2 reports rows {f2.get('rows')}, kept {f2.get('kept')}, dropped "
+                   f"{f2.get('dropped_by_f2')}; the part has {rows} rows")
+
+    # clean: the cleaner pin, and the cleaned part F2 read is the one clean wrote
+    job_path = clean_dir / "job_summary.json"
+    if not job_path.is_file():
+        raise Stop(f"{clean_dir} has no job_summary.json: the part needs the clean job's summary (the raw part's sha256 "
+                   "and the cleaner that ran)")
+    job = read_json(job_path, "the clean job's summary")
+    if job.get("clean_sha256") != record["clean_py_sha256"]:
+        raise Stop(f"{job_path}: the clean job ran clean.py {str(job.get('clean_sha256'))[:12]}…, {clean_config} pins "
+                   f"{record['clean_py_sha256'][:12]}…")
+    if job.get("config_sha256") != record["clean_config_sha256"]:
+        raise Stop(f"{job_path}: the clean job ran with config {str(job.get('config_sha256'))[:12]}…, not {clean_config} "
+                   f"({record['clean_config_sha256'][:12]}…)")
+    if job.get("errors"):
+        raise Stop(f"{job_path}: the clean job recorded {job['errors']} error(s)")
+    cleaned = one([p for p in job.get("parts", []) if p.get("part") == f"{split}/{part}"], f"{job_path} for {split}/{part}")
+    if cleaned.get("output_sha256") != f2.get("input_sha256"):
+        raise Stop(f"{split}/{part}: F2 read a part with sha256 {str(f2.get('input_sha256'))[:12]}…, the clean job wrote "
+                   f"{str(cleaned.get('output_sha256'))[:12]}…")
+    if not cleaned.get("input_sha256"):
+        raise Stop(f"{job_path}: no input_sha256 (the raw part's) for {split}/{part}")
+    if cleaned.get("output_rows") != f2["rows"]:
+        raise Stop(f"{split}/{part}: the clean job wrote {cleaned.get('output_rows')} rows, F2 read {f2['rows']}")
+    summary = {k: cleaned[k] for k in ("status", "input_rows", "output_rows", "actions", "drop_reasons", "quarantined")
+               if k in cleaned}
+    return {
+        "part": {"split": split, "part": part, "pack_id": pack_id, "path": input_part.as_posix()},
+        "final": {"sha256": final_sha, "rows": rows},
+        "raw_input": {"sha256": cleaned["input_sha256"], "part": f"{split}/{part}"},
+        "clean": {"clean_py_sha256": job["clean_sha256"], "status": cleaned.get("status"),
+                  "config_sha256": job["config_sha256"], "cleaned_part_sha256": cleaned["output_sha256"], "summary": summary},
+        "dedup": {"status": DEFERRED, "drop_list_sha256": "", "removed_by_dedup": None, "removed": []},
+        "f2": {"set_sha256": f2["set_sha256"], "run_f2_py_sha256": f2.get("run_f2_py_sha256"), "dropped": f2.get("dropped", []),
+               "report_sha256": sha256(report_path), "input_sha256": f2["input_sha256"], "output_sha256": f2["output_sha256"],
+               "rows": f2["rows"], "kept": f2["kept"], "dropped_by_f2": f2["dropped_by_f2"]},
+        "counts": {"cleaned": f2["rows"], "removed_by_dedup": 0, "dropped_by_f2": f2["dropped_by_f2"], "final": rows},
+        "pipeline": {"mode": "streaming", "manifest_sha256": None, "run_id": None, "git_commit": None},
+        "record": record,
+    }
+
+
+def part_manifest(info, tokenizer_sha256, cleaning_pipeline_sha256):
+    """The part manifest the shard stage writes for a streamed part (with or without a shard): what traces the part to its
+    raw file once that file is deleted, and the slot reconcile_drop_list.py fills with the drop list applied to it."""
+    return {"schema": PART_SCHEMA, "mode": "streaming", "part": {k: info["part"][k] for k in ("split", "part", "pack_id")},
+            "raw_input": info["raw_input"], "clean": info["clean"],
+            "f2": {k: v for k, v in info["f2"].items() if k != "dropped"}, "final": info["final"],
+            "tokenizer_sha256": tokenizer_sha256, "cleaning_pipeline_sha256": cleaning_pipeline_sha256,
+            "deferred": {"overlap": DEFERRED, "dedup": DEFERRED, "apply": DEFERRED},
+            "drop_list": {"sha256": "", "status": DEFERRED}}
+
+
+def part_manifest_path(out, split, part):
+    """<out>/parts/<split>/<pack>/<part file>.json: next to the part's shards, so it is uploaded with them."""
+    return Path(out) / "parts" / split / f"{part}.json"
 
 
 def main():

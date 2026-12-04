@@ -1,0 +1,370 @@
+"""R7 tests: streaming provenance (provenance.load_streamed), the shards stage in streaming mode (run_shards.py
+--provenance streaming), the full-chain mode left as it is, and the drop-list reconcile (reconcile_drop_list.py).
+
+A streamed part is laid out as a stream_v1.py worker lays it out: <work>/00-clean (the clean job's output, with
+job_summary.json), <work>/01-f2 (f2_part.py's output: the final part and <part>.f2.json) and cfg/clean.json (the cleaner
+pin). The clean job and F2 are stand-ins in their real file formats; the shard writer, verify_shards.py and G6's baseline
+tokenizer are real. No real data: every document is made up here.
+
+  python -m pytest teams/01-data-a/shards/tests/test_streaming_provenance.py
+"""
+import csv
+import hashlib
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+pa = pytest.importorskip("pyarrow")
+import pyarrow.parquet as pq
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from synthetic_run import baseline_spec_argv  # noqa: E402  (also puts shards/ and pipeline/ on the path)
+import provenance  # noqa: E402
+import reconcile_drop_list as rdl  # noqa: E402
+import run_shards as rs  # noqa: E402
+from dataio.tokenizer import BrahmicTokenizer  # noqa: E402
+
+BASE = BrahmicTokenizer().path
+CLEAN_SHA = "c" * 64
+TEXTS = ["The water cycle moves water between the sea, the air and the land.\n",
+         "package main\n\nfunc area(r float64) float64 {\n\treturn 3.14159 * r * r\n}\n",
+         "The tide rises twice a day on most coasts of the world.\n"]
+TABLE = {"packs": {"pk-a": {"language": "go", "script": "Latn", "domain": "code", "lane": "code"},
+                   "pk-b": {"language": "en", "script": "Latn", "domain": "english", "lane": "english"}}}
+
+
+def sha(p):
+    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+
+def raw_sha(name):
+    return hashlib.sha256(f"raw {name}".encode()).hexdigest()
+
+
+def rows(pack, tag):
+    return [{"doc_id": f"{tag}{k}", "text": t, "url": "", "lang_label": "en", "pack_id": pack} for k, t in enumerate(TEXTS)]
+
+
+def stream_part(work, cfg, split, part, docs, f2_drop=()):
+    """One streamed part: the clean job's output (00-clean) and F2's (01-f2), as a stream_v1 worker leaves them."""
+    clean, f2 = work / "00-clean", work / "01-f2"
+    cleaned = clean / split / part
+    cleaned.parent.mkdir(parents=True, exist_ok=True)
+    pq.write_table(pa.Table.from_pylist(docs), cleaned)
+    name = f"{split}/{part}"
+    job = {"clean_sha256": CLEAN_SHA, "config_sha256": sha(cfg), "errors": 0, "expected_parts": 1, "completed_parts": 1,
+           "parts": [{"part": name, "split": split, "pack_id": part.split("/")[0], "status": "cleaned",
+                      "input_sha256": raw_sha(name), "output_sha256": sha(cleaned), "input_rows": len(docs) + 1,
+                      "output_rows": len(docs), "actions": {"keep": len(docs), "fix": 0, "drop": 1}}]}
+    (clean / "job_summary.json").write_text(json.dumps(job), encoding="utf-8")
+    final = f2 / split / part
+    final.parent.mkdir(parents=True, exist_ok=True)
+    kept = [d for d in docs if d["doc_id"] not in f2_drop]
+    pq.write_table(pa.Table.from_pylist(kept, schema=pq.read_schema(cleaned)), final)
+    report = {"input": cleaned.as_posix(), "input_sha256": sha(cleaned), "output_sha256": sha(final),
+              "set_sha256": provenance.f2_pin(), "run_f2_py_sha256": "f" * 64, "rows": len(docs), "kept": len(kept),
+              "dropped_by_f2": len(docs) - len(kept), "errors": [], "seconds": 0.0,
+              "dropped": [{"doc_id": d, "items": ["item-1"], "offset": 0} for d in f2_drop]}
+    final.with_name(final.name + ".f2.json").write_text(json.dumps(report), encoding="utf-8")
+    return final
+
+
+@pytest.fixture
+def cfg(tmp_path):
+    path = tmp_path / "run" / "cfg" / "clean.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"clean": "teams/01-data-a/spec_v1_3/clean.py", "clean_sha256": CLEAN_SHA}), encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def table(tmp_path):
+    path = tmp_path / "pack_table.json"
+    path.write_text(json.dumps(TABLE), encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def work(tmp_path, cfg):
+    """A worker's folder for train/pk-a/part-00000, F2 dropping a1."""
+    work = tmp_path / "work" / "pk-a-00000"
+    stream_part(work, cfg, "train", "pk-a/part-00000.parquet", rows("pk-a", "a"), f2_drop=("a1",))
+    return work
+
+
+def load(work, cfg, part="train/pk-a/part-00000.parquet"):
+    return provenance.load_streamed(work / "01-f2" / part, work / "01-f2", work / "00-clean", cfg)
+
+
+def edit_json(path, **changes):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data.update(changes)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def shards(work, cfg, table, out, *extra):
+    return rs.main(["--input", str(work / "01-f2"), "--provenance", "streaming", "--clean", str(work / "00-clean"),
+                    "--clean-config", str(cfg), "--tokenizer", str(BASE), *baseline_spec_argv(BASE), "--any-tokenizer",
+                    "--pack-table", str(table), "--out", str(out), "--in-process", *extra])
+
+
+# --- provenance.load_streamed ----------------------------------------------------------------------------------------------
+
+def test_a_streamed_part_passes_with_dedup_deferred(work, cfg):
+    p = load(work, cfg)
+    assert p["part"]["split"] == "train" and p["part"]["part"] == "pk-a/part-00000.parquet" and p["part"]["pack_id"] == "pk-a"
+    # Q1: the raw part's sha256 comes from the clean job's summary and goes into the part manifest
+    assert p["raw_input"] == {"sha256": raw_sha("train/pk-a/part-00000.parquet"), "part": "train/pk-a/part-00000.parquet"}
+    assert p["clean"]["clean_py_sha256"] == CLEAN_SHA and p["clean"]["config_sha256"] == sha(cfg)
+    # Q2: the F2 report is read: the pinned set, input = the cleaned part, output = the final part, the counts
+    assert p["f2"]["set_sha256"] == provenance.f2_pin() == "6d579bdf67a5348210d0c20439b75df27d71c22e3828445b2466171b8243ea5c"
+    assert p["f2"]["input_sha256"] == p["clean"]["cleaned_part_sha256"] and p["f2"]["output_sha256"] == p["final"]["sha256"]
+    assert (p["f2"]["rows"], p["f2"]["kept"], p["f2"]["dropped_by_f2"]) == (3, 2, 1) and p["final"]["rows"] == 2
+    assert p["f2"]["dropped"] == [{"doc_id": "a1", "items": ["item-1"], "offset": 0}]
+    # Q3: no drop list is needed at part time: dedup is deferred and the drop-list slot is empty
+    assert p["dedup"]["status"] == provenance.DEFERRED and p["dedup"]["drop_list_sha256"] == ""
+    assert p["record"] == {"mode": "streaming", "clean_py_sha256": CLEAN_SHA, "clean_config_sha256": sha(cfg),
+                           "f2_set_sha256": provenance.f2_pin(),
+                           "dedup": {"overlap": provenance.DEFERRED, "dedup": provenance.DEFERRED,
+                                     "apply": provenance.DEFERRED, "drop_list_sha256": ""}}
+
+
+def test_a_streamed_part_needs_its_f2_report(work, cfg):
+    (work / "01-f2/train/pk-a/part-00000.parquet.f2.json").unlink()
+    with pytest.raises(provenance.Stop, match="the F2 report of train/pk-a/part-00000.parquet not found"):
+        load(work, cfg)
+
+
+@pytest.mark.parametrize("change,message", [
+    ({"set_sha256": "0" * 64}, "F2 used fingerprint set 000000000000…, the pinned set is 6d579bdf67a5"),
+    ({"errors": [{"doc_id": "a0"}]}, "F2 reported 1 error"),
+    ({"input_sha256": "1" * 64}, "F2 read a part with sha256 111111111111…, the clean job wrote"),
+    ({"kept": 3}, "F2 reports rows 3, kept 3"),
+])
+def test_a_broken_f2_link_stops_the_part(work, cfg, change, message):
+    edit_json(work / "01-f2/train/pk-a/part-00000.parquet.f2.json", **change)
+    with pytest.raises(provenance.Stop, match=message):
+        load(work, cfg)
+
+
+def test_a_part_that_changed_after_f2_stops(work, cfg):
+    final = work / "01-f2/train/pk-a/part-00000.parquet"
+    pq.write_table(pq.read_table(final).slice(0, 1), final)
+    with pytest.raises(provenance.Stop, match="it changed after F2"):
+        load(work, cfg)
+
+
+@pytest.mark.parametrize("change,message", [
+    ({"clean_sha256": "d" * 64}, "the clean job ran clean.py dddddddddddd…"),
+    ({"config_sha256": "e" * 64}, "the clean job ran with config eeeeeeeeeeee…"),
+    ({"errors": 2}, "the clean job recorded 2 error"),
+])
+def test_the_clean_job_must_be_the_pinned_one(work, cfg, change, message):
+    edit_json(work / "00-clean/job_summary.json", **change)
+    with pytest.raises(provenance.Stop, match=message):
+        load(work, cfg)
+
+
+def test_a_cleaner_pin_change_in_the_config_stops_the_part(work, cfg):
+    edit_json(cfg, clean_sha256="9" * 64)
+    with pytest.raises(provenance.Stop, match="the clean job ran clean.py cccccccccccc…"):
+        load(work, cfg)
+
+
+def test_the_clean_summary_is_required(work, cfg):
+    (work / "00-clean/job_summary.json").unlink()
+    with pytest.raises(provenance.Stop, match="has no job_summary.json"):
+        load(work, cfg)
+
+
+def test_the_full_chain_mode_still_refuses_a_part_without_overlap_dedup_and_apply(work, tmp_path):
+    """The problem TSAI and KE2 found: a streamed run records clean and F2 only, so the full-chain mode refuses its parts."""
+    run = tmp_path / "run"
+    (run / "final").mkdir(parents=True, exist_ok=True)
+    shutil.copytree(work / "01-f2/train", run / "final/train")
+    manifest = run / "pipeline_manifest.json"
+    manifest.write_text(json.dumps({"tool": "run_pipeline.py", "stages": [{"stage": "clean"}, {"stage": "f2"}]}), encoding="utf-8")
+    with pytest.raises(provenance.Stop, match="has no record of stage\\(s\\) overlap, dedup, apply"):
+        provenance.load(run / "final/train/pk-a/part-00000.parquet", manifest)
+
+
+# --- run_shards.py --provenance streaming ----------------------------------------------------------------------------------
+
+def test_the_shards_stage_writes_a_streamed_part_with_its_part_manifest(work, cfg, table, tmp_path):
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out) == 0
+    summary = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))
+    entry = summary["parts"]["train/pk-a/part-00000.parquet"]
+    assert entry["status"] == "written" and entry["docs"] == 2 and summary["verified"] is True
+    assert summary["settings"]["provenance"] == "streaming" and summary["run_id"] == f"streaming-{sha(cfg)[:12]}"
+    record = json.loads((out / "cleaning_pipeline.json").read_text(encoding="utf-8"))
+    assert record == load(work, cfg)["record"]
+    manifest = json.loads((out / "pk-a-train-000000.json").read_text(encoding="utf-8"))
+    assert manifest["decontam_set_sha256"] == provenance.f2_pin()
+    assert manifest["cleaning_pipeline_sha256"] == sha(out / "cleaning_pipeline.json")
+    assert manifest["inputs_sha256"] == hashlib.sha256(
+        f"{raw_sha('train/pk-a/part-00000.parquet')} train/pk-a/part-00000.parquet\n".encode()).hexdigest()
+    part = json.loads((out / "parts/train/pk-a/part-00000.parquet.json").read_text(encoding="utf-8"))
+    assert part["schema"] == provenance.PART_SCHEMA and part["mode"] == "streaming"
+    assert part["raw_input"]["sha256"] == raw_sha("train/pk-a/part-00000.parquet")  # Q1: kept after the raw file is gone
+    assert part["f2"]["report_sha256"] == sha(work / "01-f2/train/pk-a/part-00000.parquet.f2.json")  # Q2
+    assert part["tokenizer_sha256"] == sha(BASE) and part["cleaning_pipeline_sha256"] == manifest["cleaning_pipeline_sha256"]
+    assert part["drop_list"] == {"sha256": "", "status": provenance.DEFERRED}  # Q3: named only by the reconcile step
+    assert part["deferred"] == {"overlap": provenance.DEFERRED, "dedup": provenance.DEFERRED, "apply": provenance.DEFERRED}
+    assert "water" not in json.dumps(part)  # ids, counts and hashes only, never text
+
+
+def test_a_part_that_f2_emptied_still_gets_its_part_manifest(tmp_path, cfg, table):
+    work = tmp_path / "work" / "pk-b-00000"
+    stream_part(work, cfg, "train", "pk-b/part-00000.parquet", rows("pk-b", "b"), f2_drop=("b0", "b1", "b2"))
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out) == 0
+    summary = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))
+    assert summary["parts"]["train/pk-b/part-00000.parquet"]["status"] == "empty"
+    part = json.loads((out / "parts/train/pk-b/part-00000.parquet.json").read_text(encoding="utf-8"))
+    assert part["final"]["rows"] == 0 and part["raw_input"]["sha256"] == raw_sha("train/pk-b/part-00000.parquet")
+
+
+def test_no_local_final_part_is_an_error_and_writes_nothing(work, cfg, table, tmp_path):
+    """Q4: the worker deletes raw data and local outputs after the upload. run_shards needs the part on local disk (it
+    reads it to write and to verify); a folder without it is an error, never an empty success."""
+    for f in (work / "01-f2").rglob("*.parquet*"):
+        f.unlink()
+    out = tmp_path / "02-shards"
+    with pytest.raises(SystemExit, match="no <split>/<pack>/<part>.parquet in"):
+        shards(work, cfg, table, out)
+    assert not out.exists()
+
+
+def test_a_broken_streamed_part_fails_and_the_stage_exits_1(work, cfg, table, tmp_path):
+    edit_json(work / "01-f2/train/pk-a/part-00000.parquet.f2.json", set_sha256="0" * 64)
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out) == 1
+    entry = json.loads((out / "shards_summary.json").read_text(encoding="utf-8"))["parts"]["train/pk-a/part-00000.parquet"]
+    assert entry["status"] == "failed" and "fingerprint set" in entry["reason"]
+    assert not (out / "parts").exists()
+
+
+def test_each_mode_needs_its_inputs(work, cfg, table, tmp_path):
+    with pytest.raises(SystemExit, match="--provenance streaming needs --clean-config"):
+        rs.main(["--input", str(work / "01-f2"), "--provenance", "streaming", "--clean", str(work / "00-clean"),
+                 "--tokenizer", str(BASE), *baseline_spec_argv(BASE), "--any-tokenizer", "--pack-table", str(table),
+                 "--out", str(tmp_path / "o")])
+    with pytest.raises(SystemExit, match="--provenance full needs --manifest"):
+        rs.main(["--input", str(work / "01-f2"), "--tokenizer", str(BASE), *baseline_spec_argv(BASE), "--any-tokenizer",
+                 "--pack-table", str(table), "--out", str(tmp_path / "o")])
+
+
+def test_a_streaming_folder_refuses_a_rerun_in_another_mode(work, cfg, table, tmp_path):
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out) == 0
+    manifest = tmp_path / "pipeline_manifest.json"  # a full-chain run with the same run_id, so only the settings differ
+    manifest.write_text(json.dumps({"tool": "run_pipeline.py", "run_id": f"streaming-{sha(cfg)[:12]}"}), encoding="utf-8")
+    with pytest.raises(SystemExit, match="'provenance': 'streaming'.*'provenance': 'full'"):
+        rs.main(["--input", str(work / "01-f2"), "--manifest", str(manifest), "--tokenizer", str(BASE), *baseline_spec_argv(BASE),
+                 "--any-tokenizer", "--pack-table", str(table), "--out", str(out), "--in-process"])
+
+
+# --- reconcile_drop_list.py ------------------------------------------------------------------------------------------------
+
+DROP_HEADER = ["pack_id", "split", "part", "row_in_part", "doc_id", "reason", "priority_rule", "similarity", "stage",
+               "kept_pack_id", "kept_split", "kept_part", "kept_row_in_part", "kept_doc_id"]
+
+
+@pytest.fixture
+def streamed(tmp_path, cfg, table):
+    """Two streamed parts sharded into their own folders, as two workers upload them; returns (store, {part: cleaned sha})."""
+    store, cleaned = tmp_path / "store", {}
+    for pack, tag in (("pk-a", "a"), ("pk-b", "b")):
+        work = tmp_path / "work" / pack
+        stream_part(work, cfg, "train", f"{pack}/part-00000.parquet", rows(pack, tag))
+        assert shards(work, cfg, table, store / pack) == 0
+        cleaned[f"train/{pack}/part-00000.parquet"] = sha(work / f"00-clean/train/{pack}/part-00000.parquet")
+    return store, cleaned
+
+
+def global_dedup(folder, cleaned, drops):
+    """A drop_list.csv and global_dedup_summary.json in global_dedup.py's formats."""
+    folder.mkdir(parents=True, exist_ok=True)
+    with open(folder / "drop_list.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(DROP_HEADER)
+        for split, part, row, doc in drops:
+            w.writerow([part.split("/")[0], split, part, row, doc, "H1", 4, 1.0, "global", "", "", "", "", ""])
+    summary = {"status": "complete", "outputs": {"drop_list.csv": {"rows": len(drops), "sha256": sha(folder / "drop_list.csv")}},
+               "signature_parts": [{"part": k, "documents": 3, "cleaned_part_sha256": v, "files": {}} for k, v in cleaned.items()]}
+    (folder / "global_dedup_summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    return folder / "drop_list.csv", folder / "global_dedup_summary.json"
+
+
+def part_json(store, pack):
+    return json.loads((store / pack / f"parts/train/{pack}/part-00000.parquet.json").read_text(encoding="utf-8"))
+
+
+def test_reconcile_names_the_applied_drop_list_in_every_part_manifest(streamed, tmp_path):
+    store, cleaned = streamed
+    dl, gs = global_dedup(tmp_path / "gd", cleaned, [("train", "pk-a/part-00000.parquet", 2, "a2")])
+    r = rdl.reconcile(store, dl, gs)  # without --stamp: nothing is written
+    assert r["ok"] and not r["stamped"] and r["counts"]["by_status"] == {"to name": 2}
+    assert part_json(store, "pk-a")["drop_list"]["sha256"] == ""
+    r = rdl.reconcile(store, dl, gs, stamp=True)
+    assert r["ok"] and r["stamped"] and r["counts"]["by_status"] == {"named now": 2}
+    for pack, dropped in (("pk-a", 1), ("pk-b", 0)):
+        assert part_json(store, pack)["drop_list"] == {"sha256": sha(dl), "status": "applied",
+                                                       "global_dedup_summary_sha256": sha(gs), "rows_dropped_in_part": dropped}
+    before = {p: p.read_bytes() for p in store.rglob("parts/**/*.json")}
+    r = rdl.reconcile(store, dl, gs, stamp=True)  # a second run changes nothing
+    assert r["ok"] and r["counts"]["by_status"] == {"named": 2}
+    assert {p: p.read_bytes() for p in store.rglob("parts/**/*.json")} == before
+
+
+def test_reconcile_refuses_a_part_manifest_that_names_another_drop_list(streamed, tmp_path):
+    store, cleaned = streamed
+    dl, gs = global_dedup(tmp_path / "gd1", cleaned, [])
+    assert rdl.reconcile(store, dl, gs, stamp=True)["ok"]
+    dl2, gs2 = global_dedup(tmp_path / "gd2", cleaned, [("train", "pk-b/part-00000.parquet", 0, "b0")])
+    r = rdl.reconcile(store, dl2, gs2, stamp=True)
+    assert not r["ok"] and not r["stamped"]
+    assert any("names drop list" in p and "(a mismatch)" in p for p in r["problems"])
+    assert part_json(store, "pk-b")["drop_list"]["sha256"] == sha(dl)  # nothing rewritten
+
+
+def test_reconcile_refuses_parts_that_do_not_match_the_global_job(streamed, tmp_path):
+    store, cleaned = streamed
+    # a part the global job read but whose shards are missing, and a drop list row of that part
+    extra = dict(cleaned, **{"train/pk-c/part-00000.parquet": "7" * 64})
+    dl, gs = global_dedup(tmp_path / "gd", extra, [("train", "pk-c/part-00000.parquet", 0, "c0")])
+    r = rdl.reconcile(store, dl, gs, stamp=True)
+    assert not r["ok"] and not r["stamped"]
+    assert any("pk-c" in p and "no part manifest is there" in p for p in r["problems"])
+    assert any("in the drop list have no part manifest" in p for p in r["problems"])
+    assert part_json(store, "pk-a")["drop_list"]["sha256"] == ""  # all or nothing
+    # a part the global job did not read, and a part made from other cleaned data
+    dl, gs = global_dedup(tmp_path / "gd2", {"train/pk-a/part-00000.parquet": "8" * 64}, [])
+    problems = rdl.reconcile(store, dl, gs)["problems"]
+    assert any("pk-b" in p and "did not read the part" in p for p in problems)
+    assert any("pk-a" in p and "signed cleaned part 888888888888" in p for p in problems)
+
+
+def test_reconcile_refuses_a_drop_list_its_summary_does_not_name(streamed, tmp_path):
+    store, cleaned = streamed
+    dl, gs = global_dedup(tmp_path / "gd", cleaned, [])
+    with open(dl, "a", newline="", encoding="utf-8") as f:
+        f.write("pk-a,train,pk-a/part-00000.parquet,1,a1,H1,4,1.0,global,,,,,\n")
+    r = rdl.reconcile(store, dl, gs)
+    assert not r["ok"] and any("names drop_list.csv" in p for p in r["problems"])
+
+
+def test_reconcile_cli_exits_1_on_a_mismatch_and_writes_its_report(streamed, tmp_path):
+    store, cleaned = streamed
+    dl, gs = global_dedup(tmp_path / "gd", cleaned, [])
+    out = tmp_path / "reconcile.json"
+    assert rdl.main(["--parts", str(store), "--drop-list", str(dl), "--global-summary", str(gs), "--out", str(out), "--stamp"]) == 0
+    assert json.loads(out.read_text(encoding="utf-8"))["ok"]
+    dl2, gs2 = global_dedup(tmp_path / "gd2", cleaned, [("train", "pk-a/part-00000.parquet", 0, "a0")])
+    assert rdl.main(["--parts", str(store), "--drop-list", str(dl2), "--global-summary", str(gs2), "--out", str(out)]) == 1
+    assert not json.loads(out.read_text(encoding="utf-8"))["ok"] and not (out.with_name(out.name + ".tmp")).exists()

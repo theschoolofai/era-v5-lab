@@ -5,6 +5,14 @@
       --vocab-size N --eos-id ID --tokenizer-sha256 SHA [--special-start ID] \
       --language go --script Latn --lane code --out <dir>
 
+Streaming (R7): with --provenance streaming, --input is a part under any --final-root (a streaming worker's F2 output), and
+--clean (the part's clean job output, with job_summary.json) and --clean-config (cfg/clean.json, the cleaner pin) replace
+--manifest. provenance.load_streamed checks the part's F2 report, the pinned F2 set and the clean job; dedup is deferred to
+the global drop list. cleaning_pipeline.json is provenance.streaming_record(), the same for every part of one config, and the
+writer also writes the part manifest <out>/parts/<split>/<pack>/<part>.json (provenance.part_manifest): the raw part's sha256,
+the clean and F2 records, the tokenizer's sha256 and the empty drop-list slot. It is written for every part that passes
+provenance, with or without a shard, so the part can be traced to its raw file after that file is deleted.
+
 Input: one part of the pipeline's final folder (run_pipeline.py: clean, dedup, then F2), and the run's pipeline_manifest.json.
 provenance.py checks the part's chain back to the raw sample part (F2 report, apply, remove list, clean job) and stops
 when a link breaks; what it returns checks cleaning_pipeline.json and goes into the quality report. The split comes from the
@@ -139,7 +147,12 @@ def pack_family(pack_id):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--input", type=Path, required=True, help="a part of the pipeline's final folder: <run>/final/<split>/<pack>/<part>.parquet")
-    ap.add_argument("--manifest", type=Path, required=True, help="the run's pipeline_manifest.json")
+    ap.add_argument("--manifest", type=Path, help="the run's pipeline_manifest.json (full provenance; required there)")
+    ap.add_argument("--provenance", choices=provenance.MODES, default="full",
+                    help="full (default): the whole chain in the run's manifest; streaming: clean and F2 of this part, dedup deferred")
+    ap.add_argument("--final-root", type=Path, help="streaming: the folder --input is under, as <final-root>/<split>/<pack>/<part>")
+    ap.add_argument("--clean", type=Path, help="streaming: the part's clean job output folder (its job_summary.json)")
+    ap.add_argument("--clean-config", type=Path, help="streaming: the clean job's config, cfg/clean.json (the cleaner pin)")
     ap.add_argument("--tokenizer", type=Path, required=True, help="the tokenizer.json (production: G3's frozen p1536)")
     add_spec_arguments(ap)
     ap.add_argument("--language", required=True)
@@ -167,8 +180,14 @@ def main(argv=None):
         sys.exit(f"shard_writer: {problem}")
     a.dataset_version = a.dataset_version or "test"
 
+    streaming = a.provenance == "streaming"
+    need = ("final_root", "clean", "clean_config") if streaming else ("manifest",)
+    missing = [f"--{k.replace('_', '-')}" for k in need if getattr(a, k) is None]
+    if missing:
+        sys.exit(f"shard_writer: --provenance {a.provenance} needs {', '.join(missing)}")
     try:
-        info = provenance.load(a.input, a.manifest)
+        info = provenance.load_streamed(a.input, a.final_root, a.clean, a.clean_config) if streaming \
+            else provenance.load(a.input, a.manifest)
     except provenance.Stop as e:
         sys.exit(f"shard_writer: {e}")
     pack_id, part_path = info["part"]["pack_id"], f"{info['part']['split']}/{info['part']['part']}"
@@ -182,16 +201,26 @@ def main(argv=None):
     tok, tok_sha, specials = load_tokenizer(a.tokenizer, spec, a.any_tokenizer)
     norm = tok.normalizer.normalize_str if tok.normalizer is not None else (lambda t: t)  # a Sequence normalizer has len 0, so it is falsy
     pipeline = a.out / "cleaning_pipeline.json"
-    run_file = a.manifest.resolve().parent / "cleaning_pipeline.json"  # written by run_pipeline.py's shard stage
-    if not run_file.is_file():
+    if streaming:  # no run folder: the record is the same bytes for every part of one cleaner config and F2 set
+        run_file = (json.dumps(info["record"], indent=2) + "\n").encode("utf-8")
+        if pipeline.is_file() and pipeline.read_bytes() != run_file:
+            sys.exit(f"shard_writer: {pipeline} describes other processing than this part (another clean.py, config or F2 set, "
+                     "or a full-chain run); use a new --out")
+    else:
+        run_file = a.manifest.resolve().parent / "cleaning_pipeline.json"  # written by run_pipeline.py's shard stage
+    if not streaming and not run_file.is_file():
         sys.exit(f"shard_writer: {run_file} not found: run_pipeline.py's shard stage writes it "
                  f"(or: python teams/01-data-a/shards/provenance.py --manifest {a.manifest} --write-record)")
-    if json.loads(run_file.read_text(encoding="utf-8")) != info["record"]:
+    if not streaming and json.loads(run_file.read_text(encoding="utf-8")) != info["record"]:
         sys.exit(f"shard_writer: {run_file} is not what {a.manifest} and its stage outputs give now; write it again "
                  "(provenance.py --write-record)")
-    if pipeline.is_file() and pipeline.read_bytes() != run_file.read_bytes():
+    if not streaming and pipeline.is_file() and pipeline.read_bytes() != run_file.read_bytes():
         sys.exit(f"shard_writer: {pipeline} describes other processing than {run_file} (another clean.py, F2 set or remove list); use a new --out")
     a.out.mkdir(parents=True, exist_ok=True)
+    if streaming:  # the record and the part manifest exist for every part, with or without a shard
+        publish_pipeline_record(run_file, pipeline)
+        write_json_atomic(provenance.part_manifest_path(a.out, info["part"]["split"], info["part"]["part"]),
+                          provenance.part_manifest(info, tok_sha, sha(pipeline)))
     commit = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     ctx = {"info": info, "tok_sha": tok_sha, "spec": spec, "eos": tok.id_to_token(spec.eos_id), "specials": specials, "run_file": run_file, "pipeline": pipeline,
            "part_path": part_path, "pack_id": pack_id, "split": split, "domain": domain, "commit": commit, "slice": sliced}
@@ -280,14 +309,23 @@ def stamp_tokenizer_sha(bin_path, tok_sha):
         f.write(bytes.fromhex(tok_sha))
 
 
+def write_json_atomic(path, data):
+    """data as JSON in path, written to a .tmp and renamed."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    os.replace(tmp, path)
+
+
 def publish_pipeline_record(run_file, pipeline):
     """The run's cleaning_pipeline.json in the shard folder, byte for byte. Writers of several packs run at once (run_shards.py
     --workers), each reads the file at its start and each would copy it: it is copied to a .tmp and renamed, so no reader
     ever sees a half-written file, and it is left alone when it is already there."""
-    if pipeline.is_file() and pipeline.read_bytes() == Path(run_file).read_bytes():
+    data = run_file if isinstance(run_file, bytes) else Path(run_file).read_bytes()  # streaming passes the record's bytes
+    if pipeline.is_file() and pipeline.read_bytes() == data:
         return
     tmp = pipeline.with_name(f".{pipeline.name}.{os.getpid()}.tmp")
-    shutil.copyfile(run_file, tmp)
+    tmp.write_bytes(data)
     os.replace(tmp, pipeline)
 
 
@@ -356,8 +394,11 @@ def finish(a, ctx, shard_id, cur, rows_end):
     n, tok_sha = meta.num_rows, ctx["tok_sha"]
     assert header_sha(header) == tok_sha and not header[SHA_SLOTS.stop:].any(), "the header's tokenizer sha256 (slots 3-10)"
     lines = [f"# Shard `{shard_id}`\n\n",
-             f"Written by `shard_writer.py` from `{part_path}`, after `clean.py`, dedup ({info['counts']['removed_by_dedup']:,} of this "
-             f"part's {info['counts']['cleaned']:,} docs removed) and F2 ({info['counts']['dropped_by_f2']:,} dropped; fingerprints "
+             f"Written by `shard_writer.py` from `{part_path}`, after `clean.py`, "
+             + (f"dedup deferred to the global drop list (streaming; {info['counts']['cleaned']:,} docs cleaned)"
+                if info["pipeline"].get("mode") == "streaming" else
+                f"dedup ({info['counts']['removed_by_dedup']:,} of this part's {info['counts']['cleaned']:,} docs removed)") +
+             f" and F2 ({info['counts']['dropped_by_f2']:,} dropped; fingerprints "
              f"`{info['f2']['set_sha256'][:12]}`): {n:,} docs from rows {cur['first_row']:,} to {rows_end - 1:,} of the part, "
              f"up to {a.tokens:,} tokens a shard.\n\n",
              f"Tokenizer `{tok_sha[:12]}`" + (" (**not the sha256 given: test only**)" if tok_sha != ctx["spec"].tokenizer_sha256 else " (the sha256 given)") +
