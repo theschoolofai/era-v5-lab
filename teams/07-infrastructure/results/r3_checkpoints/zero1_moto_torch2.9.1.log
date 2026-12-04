@@ -1,4 +1,4 @@
-Hardware: Apple M1 Pro CPU (10 cores), moto S3 server on the same host. Commit 0388a488.
+Hardware: a laptop CPU, moto S3 server on the same host. Commit 0388a488.
 $ cd teams/07-infrastructure
 $ python -m pytest -v -rs -p no:cacheprovider ckpt/test_zero1_view.py -k s3
 torch 2.9.1 moto 5.2.6 boto3 1.44.18 python 3.13.14

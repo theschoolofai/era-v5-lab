@@ -1,4 +1,4 @@
-Hardware: 2x NVIDIA Tesla T4, driver 580.178.04. torch 2.11.0+cu130, CUDA 13.0, NCCL 2.28.9, Python 3.13.16.
+Hardware: 2 GPUs of a free-tier class. torch 2.11.0+cu130, CUDA 13.0, NCCL 2.28.9, Python 3.13.16.
 Same run as zero1_nccl_2gpu.log with deterministic mode OFF: the two lines removed from the worker first.
 $ sed -i -e '/CUBLAS_WORKSPACE_CONFIG/d' -e '/use_deterministic_algorithms/d' ckpt/zero1_view_worker.py
 $ grep -c "deterministic\|CUBLAS" ckpt/zero1_view_worker.py

@@ -1,4 +1,4 @@
-# CPU only (Apple M1 Pro), gloo. No setup: the test clones era-v5-review-team-07 @ 7681526, applies ckpt/review_fixes.patch
+# CPU only (a laptop CPU), gloo. No setup: the test clones era-v5-review-team-07 @ 7681526, applies ckpt/review_fixes.patch
 # (the full Team 7 review diff) and starts its own moto S3 server (moto 5.2.6). The NCCL test needs 2 CUDA GPUs: needs GPU run.
 
 ## torch 2.9.1

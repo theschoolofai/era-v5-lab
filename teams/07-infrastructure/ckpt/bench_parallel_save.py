@@ -39,18 +39,10 @@ class Loader:
 
 
 def hardware() -> str:
-    """The hardware type for the numbers (a CPU or GPU model, never a host name)."""
+    """The hardware class for the numbers: how many GPUs or CPU cores, never a model or host name (TSAI, 4 Dec)."""
     if torch.cuda.is_available():
-        return torch.cuda.get_device_name(0)
-    if sys.platform == "darwin":
-        import subprocess
-        return subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip()
-    try:
-        with open("/proc/cpuinfo") as f:
-            return next(line.split(":", 1)[1].strip() for line in f if line.startswith("model name"))
-    except (OSError, StopIteration):
-        import platform
-        return platform.processor() or platform.machine()
+        return f"{torch.cuda.device_count()} GPU(s)"
+    return f"CPU, {os.cpu_count()} cores"
 
 
 def main():

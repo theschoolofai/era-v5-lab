@@ -1,4 +1,4 @@
-Hardware: 2x NVIDIA Tesla T4, driver 580.178.04. torch 2.11.0+cu130, CUDA 13.0, NCCL 2.28.9, Python 3.13.16.
+Hardware: 2 GPUs of a free-tier class. torch 2.11.0+cu130, CUDA 13.0, NCCL 2.28.9, Python 3.13.16.
 Code: commit 22893606 (teams/07-infrastructure identical to this branch's 7e369df7).
 $ pip install "moto[server]" boto3 safetensors pyyaml
 $ cd teams/07-infrastructure
