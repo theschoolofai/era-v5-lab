@@ -1912,7 +1912,7 @@ class UploadGuard(unittest.TestCase):
             sv.check_upload_allow(["*"], "skip", required=False)
 
     def test_the_stages_files_in_this_folder_have_upload_lists(self):
-        for name in ("stages_sample1pct.json", "stages_team1_template.json"):
+        for name in ("stages_sample1pct.json", "stages_team1_template.json", "stages_fw2_part_nof2.json"):
             spec = json.loads((HERE / name).read_text(encoding="utf-8"))
             sv.check_upload_allow(spec["upload"])
             sv.check_upload_allow(spec["skip"], "skip", required=False)
