@@ -22,5 +22,17 @@
   "torch": "2.15.0+cu132",
   "first_diff": null,
   "pruned_step_folders": []
+ },
+ "commit": "bcc0b18a94cdbe648d878522f547b2cd9efca31e",
+ "alternate_world_size_verification": {
+  "world_size": 2,
+  "rank": 1,
+  "step": 125,
+  "ledger_offset": 125,
+  "device": "cpu",
+  "shard_sha256": "6604b65811a9d1aa16bbe90c50eeb70d5f3ccdb7ae6376a2235a37d773468e62",
+  "file_match": true,
+  "model_state_sha256": "a05b9bd74b7ee90f8cf8180d8b054ef661e47bb862cbb5bbf7fc05950b8c09e7",
+  "optimizer_state_sha256": "1f20d18335b172b731c94d1963549dfe32ad5bec9fe09fa4fff1fb2b3f9ae62b"
  }
 }
