@@ -4,7 +4,7 @@
 # Tamil prompt lines: written by Dharshanthaigu (GitHub handle). No model or translation tool was used.
 # After the reader check, two wording fixes from @truesrini (native reader) were applied: the digits-only answer line
 # (it includes the answer tag) in all three templates and the full ta_f6_minutes sentence.
-# The prompts are written. This file now waits for the Tamil reader re-check by @truesrini.
+# The prompts are written. @truesrini (native reader, not the writer) has OKed all three templates.
 #
 # Numbers, answers and wrong answers: the mechanics follow the signed-off Hindi templates hi_f1_change and
 # hi_f6_minutes, plus the metres and centimetres shape drafted for Marathi (#1065). That Marathi draft was prepared
@@ -12,13 +12,13 @@
 # (4 m 88 cm = 488 cm) and takes ownership of them.
 # Tamil already has ta_appalam_sub and ta_pen_mult in indic_templates.yaml, so those are not repeated.
 #
-# Status: eligibility stays eval and team2_reviewer stays empty until the readers have checked the wording and five
-# generated items per template. Check command:
+# Status: team2_reviewer is truesrini on all three. eligibility stays eval here; Team 10 sets train when it moves
+# the templates into indic_templates.yaml. Check command:
 #   python teams/10-post-training/rl/indic/generate.py --templates <this file> --check
 
 - id: ta_f1_change                   # F1/F6: two steps with rupees (mechanics of hi_f1_change)
   author: Dharshanthaigu
-  team2_reviewer: ""
+  team2_reviewer: "truesrini"
   eligibility: eval
   language: ta
   script: Taml
@@ -39,7 +39,7 @@
 
 - id: ta_f6_minutes                  # F6: hours and minutes to minutes (mechanics of hi_f6_minutes)
   author: Dharshanthaigu
-  team2_reviewer: ""
+  team2_reviewer: "truesrini"
   eligibility: eval
   language: ta
   script: Taml
@@ -56,7 +56,7 @@
 
 - id: ta_f6_centimetres              # F6: metres and centimetres to centimetres (same idea as hi_f6_minutes)
   author: Dharshanthaigu
-  team2_reviewer: ""
+  team2_reviewer: "truesrini"
   eligibility: eval
   language: ta
   script: Taml
