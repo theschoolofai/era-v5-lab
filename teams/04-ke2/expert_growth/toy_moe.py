@@ -103,10 +103,23 @@ def loss_sum(model: nn.Module, batch: dict) -> torch.Tensor:
 
 
 def make_batches(cfg: ToyConfig, n: int, seed: int) -> list[dict]:
+    """Seeded batches from a learnable process, not i.i.d. uniform tokens.
+
+    The first token is uniform; each next token is (7 * tok + 3) % vocab with probability 0.8, otherwise uniform. The
+    next-token entropy is finite and learnable (about 0.2 * ln(V) + H(0.8) nats, ~1.3 nats at V = 64), so eval loss can
+    fall well below ln(V) and a recovery trace means something. With uniform tokens the held-out loss floor is ln(V) and
+    a trained model can only overfit. Train and eval batches come from the same process with different seeds.
+    y is x shifted left with -100 in the last column (not scored).
+    """
     g = torch.Generator().manual_seed(seed)
     out = []
     for _ in range(n):
-        x = torch.randint(0, cfg.vocab, (cfg.batch, cfg.seq), generator=g)
+        x = torch.empty(cfg.batch, cfg.seq, dtype=torch.long)
+        x[:, 0] = torch.randint(0, cfg.vocab, (cfg.batch,), generator=g)
+        for t in range(1, cfg.seq):
+            follow = torch.rand(cfg.batch, generator=g) < 0.8
+            noise = torch.randint(0, cfg.vocab, (cfg.batch,), generator=g)
+            x[:, t] = torch.where(follow, (7 * x[:, t - 1] + 3) % cfg.vocab, noise)
         y = torch.cat([x[:, 1:], torch.full((cfg.batch, 1), -100, dtype=x.dtype)], dim=1)
         out.append({"x": x, "y": y})
     return out

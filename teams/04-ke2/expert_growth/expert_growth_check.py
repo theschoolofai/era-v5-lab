@@ -48,9 +48,9 @@ class CheckConfig:
     seq: int = 8
     batch: int = 4
     top_k: int = 2
-    prime_steps: int = 3
+    prime_steps: int = 30
     steps: int = 200
-    train_batches: int = 4
+    train_batches: int = 16
     eval_batches: int = 2
     seed: int = 1234
     review: str | None = None
