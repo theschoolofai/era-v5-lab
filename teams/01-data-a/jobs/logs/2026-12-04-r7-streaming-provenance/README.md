@@ -133,18 +133,20 @@ Laptop, CPU only: Windows, Python 3.12.7, pyarrow 23.0.1, numpy 2.4.3.
 
 **R7 tests:** `shards/tests/test_streaming_provenance.py`, 37 passed in 20 s.
 
-**One real part, end to end, in TSAI's shape** (`train/code-go/part-00000` of the local sample v0 subset). The run folder
-is `<run>` with `cfg/clean.json` (the `pipeline/clean.json` pin with MinHash on) and a `pipeline_manifest.json` that
-records no stage.
+**One real part, end to end, in TSAI's shape, on cleaner v1.3** (`train/code-go/part-00000` of the local sample v0
+subset). The run folder holds `cfg/clean.json` made from `pipeline/clean.json` at main after #1342 (v1.3 pin `5136c82d…`,
+`"minhash": true`, `unsupported_policy` refuse) and a `pipeline_manifest.json` that records no stage.
 
 | Stage | Result |
 |---|---|
-| `clean_job.py --config <run>/cfg/clean.json` (cleaner `d2fc1ee5…`) | 300 rows in, 276 out, 0 errors |
-| `f2_part.py --inputs <clean dir>` (set `6d579bdf…`) | 276 rows, 276 kept, 0 errors; 20.6 s, 16.8 s of it loading the set |
-| `run_shards.py --input <F2 dir> --manifest <run>/pipeline_manifest.json` (G6's baseline tokenizer) | 1 shard, 275 docs (1 left out as secret), 246,266 tokens; `verified: true`; mode streaming; run_id from the manifest |
-| part manifest | raw sha256 `c165f0ed…`, cleaned `1980f3fd…`, F2 set `6d579bdf…`, drop list `""` |
-| `global_dedup.py` (this part's signatures, `allow_no_manifest`) | complete: 276 documents, 0 dropped |
-| `reconcile_drop_list.py --stamp` | ok: the part manifest names drop list `11360cc5…` (status applied, 0 rows dropped in the part) |
+| `clean_job.py --config <run>/cfg/clean.json` (cleaner v1.3 `5136c82d…`) | 300 rows in, 276 out (24 dropped), 0 errors; 6 MinHash signature files |
+| `f2_part.py --inputs <clean dir>` (set `6d579bdf…`) | 276 rows, 276 kept, 0 errors; 33.6 s, 28.9 s of it loading the set |
+| `run_shards.py --input <F2 dir> --manifest <run>/pipeline_manifest.json` (G6's baseline tokenizer) | 1 shard, 276 docs, 246,491 tokens; `verified: true`; mode streaming. The doc that v1.2 left out as secret is now masked by v1.3's key rule (R6). |
+| part manifest | raw sha256 `c165f0ed…`, cleaned `7d813df1…`, F2 set `6d579bdf…`, 7 signature files kept in `<out>/minhash/train/code-go/`, drop list `""` |
+| `global_dedup.py` reading the **kept** signatures in the shards output | complete: 276 documents, 0 dropped |
+| `reconcile_drop_list.py` check, then `--stamp` | ok; the part manifest names drop list `11360cc5…` (status applied) |
+
+An earlier run of the same part on v1.2 (`d2fc1ee5…`) gave 275 docs and 1 left out as secret, with the same chain.
 
 **Shards and shard-stage pipeline suites:** see the PR text (this branch vs main, same machine).
 
