@@ -17,7 +17,7 @@ Reproduce offline from the repository root:
 
 ```bash
 B2=teams/01-data-a/onboarding
-python3 "$B2/readiness_tracker.py" --out /tmp/b2-readiness-baseline.json
+python3 "$B2/readiness_tracker.py" --out "$(mktemp -d)/b2-readiness-baseline.json"
 python3 "$B2/readiness_tracker.py" --check \
   --out "$B2/results/production-readiness/prd6/readiness-baseline.json"
 python3 -m unittest discover -s "$B2/tests" -p test_readiness_tracker.py
